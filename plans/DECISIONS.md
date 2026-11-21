@@ -6598,3 +6598,52 @@ here: cut from the old end, never reword.
     The row moves an opening line only for xbin's own brief (`briefBy`).
   - A waiting binding is held to the warnings its person saw on the
     normal (slow-build) path too, as an early one was (M1).
+
+- **D254 — A person's home is a gocryptfs volume keyed from the vault,
+  mounted only inside a hold's namespaces** (2026-11-21;
+  plans/homes/encrypted-homes.md — the design the owner read on 2026-11-18
+  and approved on 2026-11-21). The owner's goals: the host sees only
+  encrypted homes; homes are encrypted with vault secrets as tile data is;
+  the decrypted mount exists only inside mount namespaces. And his rule for
+  what exists: "homes - must not remove old ones / needs migration".
+  - **The stack**: one gocryptfs volume per account at
+    `homes/.enc/<account id>/vol/`, its password `Barrier.DeriveKey` with a
+    label of its own (`home:<account id>`; not `fs:…`, which a tile scope
+    named `home` could derive). The volume is mounted by the init of a hold
+    (D245's, generalised) on a FUSE fd it opened itself, never in the
+    host's mount namespace, and a session gets a clone of a KERNEL OVERLAY
+    over it — empty lower, the volume as upper, so every write lands in
+    the volume and the home stays read-write and persistent. The overlay is
+    there because a FUSE mount held in a sibling user namespace serves one
+    kuid only (measured); overlayfs reaches its layers with the mounter's
+    credentials. Rejected: gocryptfs mounted on the host as tile data is
+    (the host walks the plaintext); kernel fscrypt (an unlocked key opens
+    the files to every process; not btrfs, xfs, zfs); a LUKS image (needs
+    real root); one bespoke FUSE server for all homes (a new on-disk format
+    of ours, one crash ends everybody's sessions).
+  - **The six questions of the design, each taken as recommended** (the
+    owner overruled none): a sealed vault stops terminals and agent
+    sessions for a person whose home is encrypted, and sealing ends such
+    running sessions; a workspace with no vault passphrase keeps plaintext
+    homes with a standing notice, never forced; migration starts by itself
+    per person, with a setting to turn it off; two releases — A: new homes
+    are born encrypted, existing homes untouched and labelled "not
+    encrypted yet", B: migration; gocryptfs per person; scope is homes and
+    the D245 copies plus sealing agent-session transcripts, with tile
+    data's host-visible mounts and the terminal layers later.
+  - **xbind never deletes a home**: not a migrated original, not a home
+    copy, not a deleted account's, not on failure. A missing or unreadable
+    `state.json` under an existing `homes/.enc/<id>` refuses that person's
+    sessions with the reason — never a guess, never a fresh empty volume,
+    never the plaintext. Where the mount cannot be made (no isolation, no
+    vault, no patched gocryptfs, a kernel that refuses), NEW homes stay
+    plaintext and say why; a home that is already encrypted is refused,
+    never opened another way.
+  - **The root token's `homes/owner` is left alone** — it has no account,
+    so no key: never migrated, never born encrypted. The plan that would
+    give it an account (the privilege model) is not decided and not built.
+  - **What it does not claim**: root on the host, and any process of
+    xbind's own uid, can still reach a mounted home through
+    `/proc/<pid>/root` or the key in memory; an auto-unseal install keeps
+    the passphrase on the host; a migrated home's original stays in the
+    clear until an admin deletes it.

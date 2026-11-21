@@ -1,0 +1,570 @@
+# Encrypted homes
+
+> Status: live
+
+D254. A person's home is a gocryptfs volume keyed from the vault, mounted
+only inside a hold's namespaces and handed to sessions as clones of a kernel
+overlay over it. This is the design the owner read on 2026-11-18 and
+approved on 2026-11-21 ("start impl work for encrypted homes; Makes sense
+with the overlay"), brought up to date with the tree it is being built on.
+
+**How to read the references.** The design was written against v0.3.81 and
+the then-unmerged copy-on-write home (D245). D245 shipped in v0.3.82
+(`internal/sandbox/hold_linux.go`, `internal/term/home.go`,
+`internal/term/homecopy.go`, `plans/wsagent/home-on-untrusted-tiles.md`,
+`docs/changes/2026-11-18-home-on-untrusted-tiles.md`) and three releases
+followed. Every reference below was located again in this tree (v0.3.85's
+candidate) and is given as a file and the function or sentence it means —
+never a line number, which the next commit would move.
+
+**Experiments.** Kernel 7.2.15-arch1, btrfs `/home`, sub-uid mapping, the
+repo's gocryptfs (v2.6.1+xbin). "Measured" without a date is the design's
+measurement of 2026-11-18 (scripts were in a scratch directory and are not
+in the repo); what was measured again on 2026-11-21 by the tests of this
+programme is listed in §0.3.
+
+## 0. Where this stands
+
+### 0.1 The owner's words
+
+- The goals: "1. root OS where xbin is running only sees encrypted homes,
+  2. homes are encrypted with vault secrets as is tile data; 3. ideally root
+  OS (whete xbin runs) does not see the actual encfs mounts (ie they exist
+  only inside mount namespaces - as much as possible to have multi-instance
+  mounts, maybe some cursed internal/hidden mount namespace off of which we
+  bind mount? Or bit more bespoke FUSE?)".
+- Existing data: "homes - must not remove old ones / needs migration".
+  xbind never deletes an existing home, a home copy or any person's data on
+  its own: not after a migration, not at account deletion, not on failure.
+- 2026-11-21: homes stay fully read-write and persistent inside sessions —
+  coding agents keep their session history and databases under `~`, saved
+  sign-ins stay a feature. The overlay has an EMPTY lower and the volume as
+  its upper, so every write lands in the volume.
+
+### 0.2 The six decisions, as taken
+
+The design asked six questions, each with a recommendation. The owner
+overruled none; the recommendations stand.
+
+1. A sealed vault stops terminals and agent sessions for a person whose home
+   is encrypted, and sealing ends such running sessions.
+2. A workspace with no vault passphrase keeps plaintext homes, with a
+   standing notice. Never forced.
+3. Migration (release B) starts by itself, per person, with a setting to
+   turn it off.
+4. **Two releases.** Release A: new homes are born encrypted; existing homes
+   are untouched and labelled "not encrypted yet". Release B: migration.
+5. gocryptfs per person, not a bespoke FUSE server.
+6. Scope: homes and the D245 copies, plus sealing agent-session transcripts
+   (WP9). Tile data's host-visible mounts and the terminal layers later.
+
+`privilege-model.md` (the root token stops being a person) is **not decided
+and not being built**. Wherever this design says "§10" or "if the privilege
+model has landed", the branch taken is "it has not": the root token's
+`homes/owner`, which has no account, is left exactly alone — never
+migrated, never born encrypted, never listed as kept.
+
+### 0.3 What is built, and what was measured again
+
+Release A is WP0–3, the words of WP6, WP7 and WP8 (§8.2): new accounts'
+homes are born encrypted, every existing home is untouched and labelled.
+Release A is **not** migration, not the D245 copies inside the volume
+(WP4), not the admin's "kept" list (WP5).
+
+| Slice | State |
+|---|---|
+| This document, D254 | written |
+| WP1 the gocryptfs patch, its build, the probe | not started |
+| WP0 the hold as a stack | not started |
+| WP2 `internal/homestore` | not started |
+| WP3 terminal integration, WP6 words, WP7 docs, WP8 helpers and the kernel matrix | after an independent security review of WP0–2 |
+| WP4, WP5 (release B), WP9 | not started |
+
+Until WP3, nothing here changes what a workspace does at run time: no
+session is handed an encrypted home, and no home is created encrypted.
+
+Measurements: every number in this document is the design's of 2026-11-18
+unless this section says it was taken again.
+
+---
+
+## Summary
+
+1. A person's home becomes a **gocryptfs volume, one per account**, keyed from the vault exactly as tile data is (`Barrier.DeriveKey` → gocryptfs passfile). Ciphertext lives at `homes/.enc/<account id>/vol/`; a sealed vault means no terminals and no agent sessions for that person. The root token's `homes/owner` has no account and is **left alone** until an account adopts it (§10).
+2. The volume is mounted **only inside a D245 "hold"** (a process in namespaces of its own) and cloned into each session with `open_tree`/`move_mount`. Nothing is ever mounted in the host's mount namespace. Measured: the host's mount table has no entry and a grep of the host's files finds no plaintext.
+3. A session cannot use a FUSE mount held in a sibling user namespace with any uid but root (measured). So the home a session gets is a **kernel overlay over the volume** (empty lower, the volume as upper) — the same trick D245 already uses. It works with every uid; it costs a few behaviour differences (Appendix B).
+4. The D245 copy-on-write layers move **into the same per-person volume**: one process per person, however many tiles.
+5. **Existing homes are migrated by copy + verify, and the old plaintext home is never deleted by xbind** (owner's rule, below). Until an admin deletes it, the host still holds the old plaintext.
+
+### The owner's constraint (2026-11-18, verbatim: "homes - must not remove old ones / needs migration")
+
+- xbind **never deletes an existing plaintext home on its own**: not after a verified migration, not after a time, not at account deletion.
+- Migration copies a home into the encrypted volume and verifies it. The old directory **stays where it is, untouched**, at `homes/<user>/`; xbind stops mounting and writing it from the moment the encrypted copy becomes the one in use.
+- Removing it is a separate, explicit act by an admin: a list "old unencrypted homes kept on this host" (size, since when) with delete-one and delete-all, and `bx homes kept rm`.
+- The same rule covers the D245 home copies (`data/home-copies/…`) and everything else this plan could have deleted (a deleted account's home, a failed migration's source).
+- Consequence, stated plainly: **goal 1 ("the host sees only encrypted homes") is not met for a migrated home until the admin deletes the kept original.** The admin UI and `GET /alerts` say so for as long as one exists. Keeping both costs the home's size a second time on disk.
+
+## The decisions as they were asked
+
+Kept as asked, for their alternatives and costs; what was taken is §0.2
+(every recommendation).
+
+1. **A sealed vault stops terminals and agent sessions, and sealing ends running ones.**
+   Today terminals work while the vault is sealed; only tiles with encrypted data are held. With encrypted homes a session cannot start while sealed, and "seal" has to end the sessions that hold a home (the key sits in their gocryptfs process).
+   *Recommend: yes — it is what "encrypted with the vault, as tile data is" means; tile sandboxes are already stopped on seal (`internal/broker/resenc_wire.go` (`SealResources`)).*
+   Alternative: leave running sessions alive on seal. Cost: "sealed" no longer means "only ciphertext is reachable"; the key stays in memory until the last session ends.
+   Who feels it: installs with **manual unseal** — after every restart nobody gets a terminal until an admin unseals.
+
+2. **Workspaces that never set a vault passphrase keep plaintext homes, with a standing notice.**
+   *Recommend: do not force the vault. Homes stay plaintext and in use; the admin console and `/alerts` say "homes are not encrypted: this workspace has no vault passphrase". Setting one starts migration.*
+   Alternative: refuse sessions until a passphrase is set. Cost: breaks a running workspace on upgrade.
+
+3. **Migration starts by itself, per person, while that person has no open session.**
+   *Recommend: automatic, in the background after unseal, one home at a time, only when the disk keeps a safety margin; a session start interrupts it and the person works on the plaintext home as before; an admin can also press "encrypt now (ends N sessions)". A workspace setting turns the automatic start off.*
+   Alternative: only when an admin clicks. Cost: every existing install stays plaintext until someone finds the button.
+   Note: because originals are kept, automatic migration **doubles** the disk used by homes until the admin deletes the kept ones. That is why the margin exists (§5.4).
+
+4. **Ship in two releases.**
+   *Recommend: release A — new homes are born encrypted, existing homes untouched and labelled "not encrypted yet"; release B — migration. A proves the mount in production before any existing data moves through it.*
+   Alternative: one release. Cost: the first production exposure of the mount and the first bulk copy of people's data happen together.
+
+5. **gocryptfs per person, not a bespoke xbind FUSE server.**
+   *Recommend: gocryptfs. One process (30–80 MB measured) per person **with open sessions**; a crash takes one person's sessions down; the on-disk format is one that exists, is documented and has `-fsck`.*
+   Alternative: one xbind FUSE server for all homes. Saves processes and memory at ~100+ concurrent people. Cost: a new encrypted on-disk format that we would own and have to get reviewed, and one crash ends everybody's sessions. Revisit only if the process count hurts.
+
+6. **Scope: homes and D245 copies now; three neighbours later, in this order.**
+   Homes are not the only plaintext about a person on the host (§1.4). *Recommend adding the small one to this programme and scheduling the others:*
+   (a) agent-session transcripts in `data/agent-history/` — plaintext JSON today; write new ones sealed with `Barrier.EncryptFor` (small; include). Existing plaintext transcripts fall under the same never-delete rule: sealed copies are made, the old files are kept and listed, removed by a click;
+   (b) tile data's decrypted mounts, which **are visible on the host today** at `.xbin/resenc/…` (`internal/resenc/resenc.go` (`MountPath`)) — move them into holds too (next project; goal 3 is otherwise not met for tile data);
+   (c) the per-tile terminal layers `.xbin/term/<tile>/upper` (hold `/root`, `/tmp`, `/etc` of a dev sandbox) — later.
+   Alternative: homes only. Cost: a person's agent conversations stay readable on the host next to their encrypted home.
+
+---
+
+## 1. Threat model
+
+### 1.1 What is closed
+
+| Reader | Today | After (home encrypted, kept original deleted) |
+|---|---|---|
+| Offline copy of the workspace directory **without the passphrase**: a `tar` of the workspace (the documented backup, `docs/install.md` ("To back up, copy the workspace directory")), an rsync to another host, an S3 upload, a filesystem snapshot, a stolen data disk on a manual-unseal install | everything in `homes/` in the clear: agent logins, SSH keys, shell history | ciphertext: file contents, names, symlink targets, xattr values. Visible: the shape of the tree, file sizes (to 4 KiB + header), mtimes, owners and modes |
+| Other unprivileged users on the host | blocked by `0700` on the home (`internal/term/term.go` (`os.MkdirAll(homeDir, 0o700)`)) | blocked the same way; and the mount is unreachable to them (measured: FUSE refuses every kuid but the mounter's) |
+| Host tools run by root or by the service user that walk the filesystem: `updatedb`, backup agents, antivirus, `du`, an admin's `grep -r`, an editor opened in the data directory | read plaintext | see ciphertext. Nothing is mounted in the host's mount namespace, so there is no decrypted path to walk into (measured: 0 host mounts, marker not found — Appendix A, E1/E7) |
+| A host admin browsing `homes/` | reads everything | sees `homes/.enc/<user>/vol/` with encrypted names |
+
+### 1.2 What is only raised (live host, vault unsealed)
+
+Root on the host, and **any process running as xbind's own user**, can still reach the plaintext while a person has a session open. None of these is prevented; each now takes a deliberate step:
+
+- `/proc/<session pid>/root/…/homes/<user>/` — works for the same uid and for root. **Measured**: a host process of xbind's uid read a file of the session's home this way, through the overlay clone and through a raw clone (E7).
+- `nsenter -t <pid> -U -m`, ptrace of a session process or of gocryptfs.
+- The key: gocryptfs holds the volume's master key in memory; xbind holds the vault DEK (`internal/vault/barrier.go`: `Barrier.dek`, mlock best-effort in `setDEK`; the limits are stated in the package comment). Root reads either.
+- Plaintext file data sits in the kernel page cache while mounted, and gocryptfs' heap and the page cache can reach **swap** — encrypted swap is the host's business (unverified on any install).
+
+One reader inside the workspace, not on the host: an **admin's session** keeps `CAP_SYS_ADMIN` in its user namespace today and can re-bind the workspace without its masks (D245's review H1, `plans/wsagent/home-on-untrusted-tiles.md` §2 (review H1)) — so tile code in an admin's session can read every plaintext home, and after this change every *kept original*. Of an encrypted home it finds only ciphertext. `privilege-model.md` Part A (every session gets the member sandbox) closes this; until then it is a reason to delete kept originals sooner.
+
+### 1.3 Auto-unseal installs — what they actually gain
+
+Auto-unseal keeps the passphrase on the host: `/etc/xbin/xbin.env`, mode 0600 (`deploy/install.sh` (the `XBIN_VAULT_PASSPHRASE=` line, `chmod 600`)), and in xbind's process environment (`docs/install.md` ("Env auto-unseal")). (The brief mentions the journal: I found the one-time login URL there, `docs/install.md` ("The login URL is in the log"), and no code that logs the passphrase — not exhaustively verified.)
+
+- **Gained:** copies of the *workspace directory alone* are useless (backups, snapshots, an rsync target, a mis-shared folder); host tools no longer index or copy plaintext; nothing decrypted is mounted where the host sees it.
+- **Not gained:** anyone with the whole disk or root on the host has `/etc/xbin/xbin.env` and decrypts everything offline. Against disk theft an auto-unseal install gains **nothing** unless `/etc` is on another device. Only manual unseal (or a passphrase from an external secret store) closes that.
+
+The UI should label such an install truthfully: "encrypted at rest; this host can unlock by itself".
+
+### 1.4 What this plan does not cover
+
+Still plaintext on the host after this change, per person or per tile:
+
+- the kept original of every migrated home, until an admin deletes it (owner's rule);
+- agent-session transcripts: `data/agent-history/<user>/<tile>/<id>.json` (`internal/term/history.go` (its header), written) — decision 6a;
+- per-tile terminal layers `.xbin/term/<key>/upper` (`internal/term/term.go` (the layer's `upper`/`work`)) — decision 6c;
+- tile source and work trees (workspace files by nature), logs, prefs;
+- tile data **while unsealed**: its decrypted views are ordinary host mounts at `.xbin/resenc/<scope>/<name>` (`internal/resenc/resenc.go` (`MountPath`)), carried into every terminal's mount table by the recursive workspace bind (`internal/term/binds.go` (the recursive workspace bind)) — decision 6b;
+- homes on a workspace run **without `--isolate`** (§3.6) and on hosts where the mount cannot be made (§3.7).
+
+Not provided by gocryptfs: protection against an offline attacker who *rolls back* or deletes individual ciphertext files (each block is authenticated; the tree as a whole is not).
+
+## 2. Keys
+
+### 2.1 Derivation — the tile-data path, a label of its own
+
+Tile data today: `resenc.Manager.password(resID)` calls `Barrier.DeriveKey("fs:"+resID)` — HKDF-SHA256 over the vault DEK — and base64-encodes the 32 bytes as the gocryptfs password, fed on stdin (`internal/resenc/resenc.go` (`Manager.password`); `internal/vault/barrier.go` (`DeriveKey`)). gocryptfs wraps its own random master key with that password in `gocryptfs.conf`.
+
+Homes use the same two functions with the label **`home:<account id>`**. A volume always belongs to an **account**: the label and the directory `homes/.enc/<account id>/` are keyed by the account's id, never by the home key `owner` (the root token's, `internal/term/homes.go` (`HomeKey`, `sanitizeHomeKey`)) — the token is no person and gets no key (§10). For every account today the id *is* the home key (`internal/users/users.go` (`userIDRe`)). Not `fs:home/<key>`: a tile scope named `home` with a resource named after a user would derive the same label (`resLabel`, `internal/broker/resenc_wire.go` (`resLabel`)). New volumes are initialised with `-scryptn 10`, as partition volumes are and for the same reason — the password is already a 256-bit key (`internal/resenc/resenc.go` (`partitionScryptN`)). Measured: init 12 ms, mount 16 ms (default cost: 120 ms each).
+
+The password reaches the hold on an inherited pipe (`-passfile /dev/fd/N`); never argv, environment or disk.
+
+### 2.2 Lifecycle
+
+| Event | What happens |
+|---|---|
+| **Creation** | Lazily, at the person's first session, as homes are created today (`internal/term/term.go` (`os.MkdirAll(homeDir, 0o700)` and `SeedHome` at every open)): `gocryptfs -init` in `homes/.enc/<key>/vol/`, state `encrypted`. Needs the vault unsealed. |
+| **Vault passphrase change** | Nothing. `Barrier.Rekey` re-wraps the DEK and leaves it unchanged (`internal/vault/barrier.go` (`Rekey`)), so every derived password is unchanged — the same as tile data. |
+| **Re-keying one home** | Not planned. `gocryptfs -passwd` only re-wraps the master key (the broker already does this for deployments: `internal/broker/deployseed_copy.go` (the `gocryptfs -passwd` re-wrap)); new data keys mean copying into a new volume — the migration engine can do it later. |
+| **Account deletion** | Sessions end, the hold ends (key out of memory). The ciphertext is **kept**, as a deleted person's plaintext home is kept today (`docs/auth.md` ("their `homes/<old>` stays on disk")); for a partition holder it moves to `data/orphans/<id>-<uid8>/` (`internal/broker/partitionpeople.go` (the move to `data/orphans/<id>-<uid8>/`)) — the move becomes a rename of `homes/.enc/<key>` as well. **Key destruction is the admin's explicit purge**: remove `gocryptfs.conf` first, then the tree. After that the data is unrecoverable on this disk; copies in host backups remain decryptable with the vault passphrase until those backups are pruned. |
+| **Same user id created again** | Gets the old home, as today (the home key is the id). Unchanged, not improved. |
+| **Restore on another host** | Copy the workspace directory (it contains `data/vault/.barrier.json` and `homes/.enc/`), unseal with the passphrase. The derivation is deterministic and `gocryptfs.conf` is self-contained. Not run end to end here. |
+
+### 2.3 A sealed vault
+
+- **Starting a session** for a person whose home is encrypted: refused with "the vault is sealed — an admin has to unseal it before terminals and agent sessions can start (your home is encrypted with it)". `DeriveKey` returns `ErrSealed` (`internal/vault/barrier.go` (`DeriveKey`)); there is no fallback. The launcher learns it before the click from the session's home rule (`internal/term/home.go` (`Manager.HomeRule`)), which gains the reason.
+- **Sealing while sessions run** (`POST /vault-seal`, `internal/broker/vault.go` (`apiVaultSeal`)): after `Seal()`, a new `SealHomes` ends every session that holds an encrypted home (with a line in the session saying why), waits for them, and closes every hold. Then `SealResources` as today. The response gains `endedSessions`. (Decision 1.)
+- A person whose home is **still plaintext** (not migrated, or no vault) is unaffected by seal state.
+
+## 3. The mount
+
+### 3.1 Why a FUSE mount in a hold needs an overlay on top — measured
+
+Sessions and the hold are **sibling** user namespaces with the same uid mapping (`internal/sandbox/hold_linux.go` (its header, "Sibling user namespaces")). The kernel serves a FUSE mount either to the mounter's kuid only, or (`allow_other`) to the mounting user namespace and its children. Experiment E2, sub-uid mapping, clone attached in a sibling namespace:
+
+| What the session gets | root in session | uid 1000 in session |
+|---|---|---|
+| clone of gocryptfs, no `allow_other` | works | **EACCES** on everything |
+| clone of gocryptfs, `allow_other` | **EACCES** | **EACCES** |
+| clone of a **kernel overlay** (`userxattr`, empty lower, upper+work inside the gocryptfs mount) | works | works; files owned 1000:1000 when gocryptfs preserves owners |
+
+The overlay works because overlayfs reaches its layers with the *mounter's* credentials. The kernel accepted gocryptfs as `upperdir`/`workdir` and as `lowerdir` (E1, E3). This is D245's own finding (L5, `plans/wsagent/home-on-untrusted-tiles.md` §4 (review L5)) applied to the real home.
+
+### 3.2 Options compared
+
+| | **A. gocryptfs per person in a hold + kernel overlay** (recommended) | B. gocryptfs on the host, as tile data today | C. one xbind FUSE server for all homes | D. kernel fscrypt | E. LUKS image per person |
+|---|---|---|---|---|---|
+| Plaintext visible in the host mount namespace | no (measured) | **yes**, at a host path; root tools walk it | no (same hold) | **yes** — an unlocked key opens the files to every process with DAC access | yes (needs a host mount) |
+| Needs | user namespaces, FUSE in a userns (as every sandbox root already does: `internal/sandbox/fuseroot_linux.go`), kernel ≥ 5.11 for the overlay | `fusermount3`, and `user_allow_other` in `/etc/fuse.conf` for other uids (`internal/resenc/resenc.go` (`Ensure`: the `user_allow_other` hint)) | as A | ext4/f2fs with the `encrypt` feature turned on by root; not btrfs, xfs, zfs (this dev host's `/home` is btrfs) | real root (`losetup`, `cryptsetup`); xbind runs as an unprivileged user (`deploy/install.sh` (the unit's `User=`)) |
+| Processes / mounts | 1 hold + 1 gocryptfs per person **with open sessions**; 1 FUSE mount + 1 overlay (+1 per untrusted tile in use) | 1 gocryptfs per person | 1 process, N mounts | none | none |
+| Memory | 30 MB idle, 81 MB after a 4.8k-file checkout (measured) | same | shared | none | none |
+| A crash of the server | that person's sessions end | same | **everybody's** sessions end | — | — |
+| On-disk format | gocryptfs (documented, `-fsck`) | same | **new, ours** | ext4's | LUKS |
+| Speed | FUSE + thin overlay (§3.8) | FUSE | FUSE | native | native |
+| Other uids in a session | yes (overlay) | yes with `allow_other` (host-mounted, so every sandbox is a child) | as A | yes | yes |
+| Verdict | **recommended** | fails goal 3 and leaks names to host indexers | decision 5 | fails goals 1 (live) and 3; host-dependent. Details unverified here | not possible unprivileged |
+
+Also considered: *mount on the host, clone into a hold, unmount from the host* — needs `fusermount3`, leaves a window with a host mount, and a `kill -9` in the window leaves one behind; rejected. *Sessions' user namespaces as children of the hold's*, so `allow_other` works and no overlay is needed — the clean end state, and a rewrite of sandbox launch (uid maps through two levels, the D18 ucount pin); not now (§9).
+
+### 3.3 Where things live
+
+```
+homes/
+  <user>/                 plaintext: a home not migrated yet (in use), or the KEPT original
+                          of a migrated one (never mounted, never written by xbind again)
+  .enc/<user>/
+     vol/                 the gocryptfs cipher directory (gocryptfs.conf, encrypted names)
+     state.json           xbind's: state, since, digests, format version
+     lock                 flock'ed by the running hold
+data/home-copies/<user>/<id>/meta.json     D245's metadata — stays xbind's, stays here
+```
+
+Inside the volume (seen only in the hold): `home/` (the person's home), `work/` (the overlay's work directory), `copies/<id>/{upper,work}` (D245 layers).
+
+Why `homes/.enc/` and not `data/`: an operator may have put `homes/` on another disk (`docs/isolation.md` ("an operator's `homes/` → `.homes`, or → another disk"), tested `internal/vm/vm_linux_test.go`); the ciphertext should land on the disk they chose. `homes/` is masked in every sandbox (`internal/term/binds.go` (the `homes` mask)), never bound into one, skipped by the registry and watcher (`internal/util/util.go` (the skipped names)), git-ignored (`internal/term/homes.go` (`ensureGitignoreLine`)). No user id starts with a dot (`internal/users/users.go` (`userIDRe`)), so `.enc` collides with no home.
+
+Why **not** ciphertext in place at `homes/<user>/`: an older xbind binds that path as `$HOME` and seeds dotfiles into it (`internal/term/term.go` (`os.MkdirAll(homeDir, 0o700)` and `SeedHome` at every open)) — it would write plaintext into the cipher directory and show the person garbage. And the kept original has to stay there for a downgrade (§5.6).
+
+The path **inside a session does not change**: `$HOME` is still `<workspace>/homes/<home key>` (absolute paths in tool configs, virtualenvs and agent project keys keep working). The home key is what `term.HomeKey` answers — for an account that adopted the token's home it stays `owner` (§10) — while the volume on disk is named by the account id. `<user>` in the tree above means the account id for `.enc/`, the home key for the plaintext directory and for `data/home-copies/`.
+
+### 3.4 The hold
+
+One **home hold per person**, started by a new package `internal/homestore` (the terminal manager calls it where it calls `homeBind` today, `internal/term/home.go` (`Manager.homeBind`), `internal/term/term.go` (the `m.homeBind` call of a sandboxed start)). It generalises `sandbox.StartHold` (`internal/sandbox/hold_linux.go` (`StartHold`)), whose init mounted exactly one overlay (`holdMount`):
+
+```
+<tmp>/bxhold.<pid>/        private tmpfs (as today)
+  cipher/                  bind of homes/.enc/<user>/vol
+  vol/                     FUSE, mounted by the init itself: fd=N,rootmode=40000,user_id=0,group_id=0,
+                           default_permissions,nosuid,nodev — NO allow_other — served by gocryptfs on /dev/fd/N
+                           (exactly how holdFuse starts fuse-overlayfs, hold_linux.go)
+  empty/                   lower of "own"
+  lower-ro/                read-only bind of vol/home (lower of the copies)
+  root/m/own               overlay: lowerdir=empty, upperdir=vol/home, workdir=vol/work, userxattr
+  root/m/copy-<id>         overlay: lowerdir=lower-ro, upperdir=vol/copies/<id>/upper, workdir=…/work
+```
+
+then pivot into `root/` as today. The socket protocol grows from one byte (`'m'`, `Hold.Mount`) to named requests: `m own`, `m copy <id>` (mounts that overlay on first use), `x copy <id>` (unmount when its last session went), and `raw` — a clone of `vol/` itself, **for xbind's confined helpers only**, never for a session.
+
+- **Why the init mounts FUSE itself, without `allow_other`:** with kernel-level `allow_other`, `statfs` through the overlay returns zeros to *everyone* in a sibling namespace (`df ~` shows 0 bytes); without it, root in the session gets real numbers (measured, E5). Other uids still get zeros — a kernel property (Appendix B).
+- **gocryptfs must serve an inherited `/dev/fuse` fd.** The shipped binary does not: as root it ignores the `/dev/fd/N` convention and mounts a new filesystem over that path (measured, E5). A second small patch beside `hack/gocryptfs-patches/0001-…` (skip the direct mount when the mountpoint is `/dev/fd/N`). With the fd handed over, `-allow_other` only switches on owner preservation in gocryptfs (new files belong to the calling uid — measured with a self-mounted volume; **not yet verified with a handed-over fd**, it needs the patch).
+- **Owner mode:** stock owner preservation, not `-xbin-single-tenant`. Single-tenant keeps every ciphertext file owned by xbind's uid (measured) and would simplify host-side handling, but it is xbin's own 50 KB patch with an unexplained production EIO in its history (D46, `plans/decisions/D001-D099.md`). People's daily work should run on the upstream path. Cost: in sub-uid mode ciphertext files are owned by sub-uids, as plaintext home files are today, so xbind removes and measures them through `confine` (it already does for layers: `internal/term/holdenv.go` (`removeLayer`)).
+- **Lifetime:** reference-counted like D245's (`internal/term/homecopy.go` (`homeCopies.acquire`)): started at the person's first session (or a helper run), ended — pid 1 killed, reaped — when the last reference goes. No linger: a start costs ~16 ms plus a sandbox launch, and a running hold is a key in memory.
+- **One hold per volume:** the init holds `flock(homes/.enc/<user>/lock)` for its lifetime (`sandbox.Spec.Lock` exists for this, `internal/sandbox/sandbox.go` (`Spec.Lock`)). A second hold — a second xbind on the workspace — fails at once. tile data's way of finding a stale daemon by its command line (`internal/resenc/daemon_linux.go` (`daemonsOn`)) does not work here: the path gocryptfs is given is the hold's own.
+- **Death:** a hold that dies by itself ends its sessions with the reason, as today (`internal/term/homecopy.go` (`homeCopies.watch`)). Core dumps off in the hold.
+- **Accounting:** the hold and gocryptfs are outside the session's cgroup leaf, like D245's hold (`plans/wsagent/home-on-untrusted-tiles.md` §11 (review L6c)); encryption CPU is not charged to a tile. Give each home hold a leaf of its own with a memory ceiling (WP2).
+
+### 3.5 How a clone reaches a sandbox
+
+- **Namespace sandbox:** unchanged from D245. `homeBind` returns `sandbox.Bind{Dst: <ws>/homes/<user>, Mount: clone}` (`internal/term/home.go` (`homeBind`)); the init attaches it with `move_mount` on a mount point it walked without following links (`internal/sandbox/sandbox.go` (`Bind.Mount`)). For an encrypted home this is now the path for **both** modes: `own` gets `m own`, a D245 copy gets `m copy <id>`. `Bind.Src` must stop meaning "a host directory to look at" — for a home born encrypted there is none.
+- **VM sandbox (Firecracker / QEMU):** the guest gets the home today as a FUSE filesystem over vsock, served by xbind's shim *inside the namespace jail*, which exports the jail's own view (`internal/sandbox/vm/fusefs/fs_linux.go` (its header), `internal/sandbox/init_vm_linux.go` (its header)). The jail attaches the clone like any sandbox and the shim exports it — D245 already runs a guest on a copy this way (`plans/wsagent/home-on-untrusted-tiles.md` §3 (the VM row)). Three hops (guest FUSE → vsock → overlay → gocryptfs); **speed not measured**.
+- **Confined helpers** (`internal/confine`): a run gets the `raw` clone as a bind. `confine.Cmd.Binds` are `sandbox.Bind`s (`internal/confine/confine.go` (`Cmd.binds`)), so this is `Bind.Mount` allowed there plus a test.
+
+### 3.6 Without `--isolate`
+
+No sandboxes: a session is a host shell with `HOME=homes/<user>` (`internal/term/term.go` (the unsandboxed start: `HOME=`+homeDir)). There is no namespace to hide a mount in, and D245 already says nothing is protected there (`internal/term/home.go` (its header)). **Homes are plaintext in this mode and the row says so.** An xbind started without `--isolate` over a home that is already encrypted refuses that person's sessions with a text naming `--isolate` — the same stance as pinned backends (`docs/isolation.md` → "Pinned backends and tile deployments") — never a plaintext fallback, never a host mount.
+
+Note `make dev` *is* isolated and unseals with a built-in dev key (`Makefile` (`dev`), `internal/boot/vault.go` (`ResolveVaultMode`, `devVaultPassphrase`)): homes there are encrypted with a key everybody knows. It exercises the path; it protects nothing.
+
+### 3.7 When the mount cannot be made
+
+Encryption is **available** when: isolation is on, the vault is initialised (not `--insecure-vault`/`--no-auth` plaintext mode), gocryptfs with the fd patch is present, and a throwaway hold started at boot succeeds (this probes FUSE-in-userns and `userxattr` overlay, i.e. Linux ≥ 5.11, by doing it, not by version). Where it is not available, homes stay plaintext and in use, and the admin sees why. A home that is already encrypted on a host that lost the ability: sessions refused with the reason.
+
+### 3.8 Speed (measured, E4)
+
+Backing store tmpfs, so this is pure overhead — the worst ratio there is. Seconds; 4,823-file / 73 MB source tree.
+
+| Workload | plain tmpfs | gocryptfs only | **overlay + gocryptfs** | D245 copy (reads from lower) |
+|---|---|---|---|---|
+| untar the tree | 0.09 | 1.19 | 1.46–1.63 | — |
+| `git init && add -A && commit` | 0.62 | 2.29 | 2.86–3.08 | — |
+| `git status`, warm | 0.01 | 0.08 | 0.08–0.09 | 0.09 |
+| `find` over 14.5k files | 0.03 | 0.29 | 0.27 | 0.29 |
+| `grep -r` over the tree | 0.07 | 0.43 | 0.36–0.43 | 0.57 |
+| `cp -a` the tree | 0.11 | 1.73 | 1.91–2.44 | 2.34 |
+| 1000 × create+fsync+rename | 0.03 | 0.17 | 0.25–0.28 | 0.31 |
+| `rm -rf` 19k files | 0.17 | 1.11 | 1.15–1.23 | — |
+
+Sequential through the overlay: ~750–900 MiB/s write, ~1.6 GiB/s read. sqlite, 300 commits: 0.23 s (rollback journal), 0.04 s (WAL). Reading: about 3–4 thousand file creations per second on one thread; the overlay adds 20–35 % to creation-heavy work and nothing measurable to reads. Not measured: `npm install`, a real disk, concurrent sessions, the VM path, kernels other than 7.2.
+
+## 4. Every host-side access to a home
+
+Rule (D78): nothing runs as xbind on data a sandbox can write. Each access below either goes away or runs in a confined helper with a clone attached.
+
+### 4.1 Before D245 (v0.3.81; every row still holds on this tree)
+
+| # | Where | What xbind does today | Replacement |
+|---|---|---|---|
+| 1 | `internal/term/term.go` (`os.MkdirAll(homeDir, 0o700)` in the open) | `os.MkdirAll(homes/<user>)` at every open | encrypted: `homestore.Acquire` (creates the volume on first use). The host directory is neither made nor needed. Plaintext state: unchanged |
+| 2 | `internal/term/term.go` (`m.SeedHome`) → `internal/boot/workspace.go` (`seedHomeSkeleton`; wired in `internal/boot/boot.go`, `tm.SeedHome`) | writes missing `.zshrc`/`.bashrc`/`.bash_profile` into the home **as xbind** (`Lstat` then `WriteFile`) — already a write into sandbox-writable data | the hold's init writes them into `vol/home` with `openat2(RESOLVE_BENEATH\|RESOLVE_NO_SYMLINKS)` + `O_EXCL`, from content in its spec |
+| 3 | `internal/term/binds.go` (`pathIsDir(homeDir)`, `realHomeBind`) | `pathIsDir(homeDir)`, then a read-write bind of the host directory | `Bind{Mount: clone}`; no stat of a host path |
+| 4 | `internal/term/binds.go` (`stageView`) | makes the `homes/<user>` mount point in the staged view | unchanged (a mount point in xbind's own view directory) |
+| 5 | `internal/term/term.go` (`ReadGuardSpec.AllowUnder`) | Landlock read guard allows the session's own home path | unchanged: the rule is on the path inside the sandbox, where the clone is mounted (D245 runs with it) |
+| 6 | `internal/term/term.go` (the unsandboxed start) | no-isolation host shell with `HOME=` the directory | §3.6: plaintext only; refused for an encrypted home |
+| 7 | `internal/boot/boot.go` → `internal/term/homes.go` (`MigrateLegacyHome`) | legacy `home/` → `homes/<user>`: a rename; reads a legacy `home/`'s files to test "pristine" | unchanged, runs before anything here; its result is a plaintext home, which then migrates like any other |
+| 8 | `internal/broker/partitionpeople.go` (the move to `data/orphans/<id>-<uid8>/`, at account deletion) | deleted partition holder: renames `homes/<user>` to `data/orphans/<id>-<uid8>/home` | also renames `homes/.enc/<user>` to `…/home-enc` (a rename of xbind's own directory entry; no walk). Purge is the admin's (§2.2) |
+| 9 | `internal/runner/build.go` (`confine.Mask(…"homes")`), `internal/term/binds.go` (the `homes` mask) | masks `homes/` in builds and terminals | unchanged; now also hides `.enc` and kept originals |
+| 10 | sign-in store | not in homes: `data/signins`, sealed with `EncryptFor` (`internal/signins/store.go`) | none. The "signed in in your home" hint is reported by the agent host from inside the sandbox (`internal/term/signin.go`) |
+| 11 | agent history / transcripts | not in homes: `data/agent-history/…` (`internal/term/history.go:96`) | none here; decision 6a |
+| 12 | files API, static serving | never serves `homes/` (`docs/protocol/core.md`, `docs/auth.md`) | none |
+| 13 | sizes | none for homes (no quota: `plans/wsagent/home-on-untrusted-tiles.md` §5 (Quota)) | new: `confine.DiskUsage` of `homes/.enc/<user>/vol` — ciphertext size ≈ plaintext + ~1–2 %, works sealed. Kept originals: `confine.DiskUsage` of `homes/<user>` |
+| 14 | backup / restore | homes are in **no** xbind backup (`internal/backup/backup.go:7-27`: source, data, term layer, deployments) | none; §6 |
+| 15 | `bx` on the host | no command reads a home | new `bx homes …` (§5.5), all through the API |
+| 16 | docs that tell people to touch homes from the host | `docs/getting-started.md` (`cp ~/.zshrc $XBIN_WORKSPACE/homes/<you>/`), `docs/auth.md` ("stays on disk for you to move"), `internal/boot/boot.go` (`mv homes/owner homes/<user>`) | `bx homes import <user> <path>` / `export`; docs rewritten. The `mv` advice still holds for a plaintext home; for an encrypted one it is `bx homes rename` (rename of `.enc/<a>` + `gocryptfs -passwd` re-wrap to the new label, as `deployseed_copy.go:205-223` does) |
+
+### 4.2 D245 (shipped v0.3.82) — additional
+
+| # | Where | Today | Replacement when the person's home is encrypted |
+|---|---|---|---|
+| 17 | `internal/term/homecopy.go` (`prepareCopy`) | makes `upper/`, `work/` under `data/home-copies/…`; **`os.Stat` of the real home** for its mode | the hold makes `vol/copies/<id>/{upper,work}` and reads the mode inside |
+| 18 | `homecopy.go` (`startHold`, `acquire`) | one hold per (person, tile) over host paths | a named overlay in the person's one hold |
+| 19 | `homecopy.go` (`homeCopies.size`, `HomeCopies`) | size by `confine.DiskUsage(<layer>/upper)` | confined `du` with the `raw` clone; needs the vault unsealed — sealed: the last measured size from `meta.json`, marked as such |
+| 20 | `homecopy.go` (`ForgetHomeCopy`, `EndHomeCopySessions`, `FollowHomeCopies`) | forget: `confine.RemoveAll(<layer>)`. As shipped, D245 already follows the owner's rule: a deleted tile's and a deleted account's layers are kept and listed ("its tile is gone"), and only a forget removes one | confined `find -delete` inside the `raw` clone, then the metadata. **Forget stays the person's explicit act**, or an admin's for an account that no longer exists |
+| 21 | `homecopy.go` (`readCopyMeta`, `writeCopyMeta`), `layers.Read/Stamp` | `meta.json`, flavour stamp | unchanged, xbind's own files in `data/`; gains `store: "volume"` |
+| 22 | `internal/server/signinshome.go` | lists copies, forget route | unchanged surface; rows gain `encrypted` |
+
+### 4.3 Tests and harness that poke `homes/` from the host
+
+They need a helper ("write/read a file in X's home") that goes through a session or a confined run when the home is encrypted:
+
+- write fake credentials into a home: `test/llm/sessions_test.go`, `test/llm/onlylive_test.go`;
+- assert a host file after a session wrote it: `internal/vm/vm_linux_test.go`, and the home assertions in `internal/term/home_linux_test.go`, `test/isolated/homecopy_test.go` (the byte-identity checks of the real home hash the host tree);
+- orphans: `internal/broker/partitionops_test.go`;
+- legacy boot fixtures: `test/legacy_workspace_test.go`, `internal/boot/boot_test.go`, `legacy_nodeploy_test.go` — the allowed-paths list gains `homes/.enc/` (compat rule 9);
+- pure path/bind unit tests (`internal/term/{homes,deploy,remote,sessiondir,scope,partition}_test.go`, `internal/sandbox/*_linux_test.go`, `internal/confine/*_test.go`) keep working on plaintext homes; add the encrypted variant where they assert binds.
+
+The UI harness seeds nothing into homes (`hack/ui-harness/passes/agenthomes.js` is about something else).
+
+## 5. Migration
+
+### 5.1 States, per person (`homes/.enc/<user>/state.json`, written atomically)
+
+| State | Home in use | `homes/<user>/` is |
+|---|---|---|
+| *(no `.enc/<user>`)* **plain** | plaintext | the home |
+| **migrating** | plaintext | the home; a partial volume exists beside it |
+| **encrypted** | the volume | absent (born encrypted), or the **kept original** — never mounted or written again |
+
+`.enc/<user>` exists but `state.json` is missing or unreadable → that person's sessions are refused with the reason. Never a guess, never a fresh empty volume, never the plaintext.
+
+### 5.2 When
+
+- **New accounts** (no `homes/<user>` yet): born encrypted (release A).
+- **`homes/owner` with no account** (the root token's home, or a legacy `home/` that boot renamed to it — `internal/boot/boot.go` (the legacy-home migration before `term.MigrateLegacyHome`)): **never migrated, never born encrypted, never touched.** While the token can still open sessions it gets that plaintext home as today, and the list says "not encrypted: the owner key has no account". Once an account adopts it (`privilege-model.md` §B.4), it is that account's plaintext home and migrates like any other — one copy, into `homes/.enc/<account id>/` (§10).
+- **Existing homes** (release B): after the vault unseals, a background worker takes one person at a time who has **no live session**. A restart ends all sessions (`docs/protocol/terminals.md` ("an xbind restart kills them")), so the period after boot is the natural window.
+- A session start for that person while their copy runs: if the copy will finish within a short wait (default 20 s) the start waits and shows progress; otherwise the copy is abandoned for now and the session opens on the plaintext home, exactly as before. The partial volume is kept and resumed later.
+- People who are never idle are listed as "waiting for a moment with no open sessions"; the person or an admin can press **Encrypt now** (ends their sessions, then migrates).
+- Never while sealed, never without the vault (decision 2).
+
+### 5.3 How
+
+All in confined runs (file capabilities, as `confine.CopyTree` — `internal/confine/tree.go` (`CopyTree`)), with `homes/<user>` bound **read-only** and the `raw` clone read-write. A new tool inside the daemon's own `bx` (already bound into sandboxes as the agent host, `internal/term/term.go` (`agentHostPath`)):
+
+1. **Preflight.** Measure the source (`du`), check space (§5.4). Refuse — leave plaintext, record why — a home with mounts beneath it, with overlay artefacts (0:0 character devices, `user.overlay.*` xattrs: they would be read as whiteouts behind the overlay, Appendix B), with xattrs or ACLs the volume will not take, or with a D245 copy written by the fuse-overlayfs flavour (it cannot be mounted by the kernel overlay; the person can forget it).
+2. **Copy** `homes/<user>/` → `vol/home/`, and each of the person's D245 layers `data/home-copies/<user>/<id>/upper` → `vol/copies/<id>/upper` (whiteouts and `user.overlay.*` kept). rsync-like and restartable: a file whose size and mtime already match is skipped. Preserves owners, modes, mtimes, symlinks, hard links, FIFOs, sockets, sparse holes, xattrs.
+3. **Verify.** `bx __treesum` over source and destination, each in its own confined run: one digest over every entry's path, type, mode, uid, gid, size, mtime, link target, xattrs, hard-link grouping and content SHA-256. xbind compares two hex strings. A mismatch (someone edited the plaintext from the host meanwhile) → back to step 2 later.
+4. **Flip.** Under the person's lock — no session can start — write `state: encrypted` with the digest, the time, and the kept original's size. One atomic file write. From here the volume is the home.
+5. **Nothing is removed.** `homes/<user>/` and the old `data/home-copies/<user>/<id>/{upper,work}` stay byte for byte.
+
+A crash anywhere before step 4 leaves `migrating`: the plaintext home was the one in use throughout, so nothing is at risk; the worker resumes. A crash after step 4 has nothing left to do.
+
+### 5.4 Space
+
+Keeping the original means a migrated home is on disk **twice** (ciphertext is the plaintext size plus about 1–2 %: 32 bytes per 4 KiB block, a header per file, one small file per directory) until an admin deletes the kept one.
+
+- A home is migrated only if, after the copy, the filesystem holding `homes/.enc` keeps a margin free: the larger of 10 % of the filesystem and 5 GiB (a workspace setting).
+- **Not enough space → that home is not migrated. It stays plaintext and in use; sessions keep working.** It is listed with "needs X GiB free, Y available". Recommended over refusing sessions: it never breaks a running workspace. Deleting other people's kept originals frees space; the worker retries on its own.
+- ENOSPC during a copy: the copy stops, the partial volume stays (it is ours, and resumable), state stays `migrating`.
+
+### 5.5 What people see
+
+- **The person:** the session row and status bar gain a word — "home: yours · encrypted" / "· not encrypted yet" (D245's `SessionHome`, `internal/term/home.go` (`SessionHome`), gets an additive field). The first session after the flip says once: "Your home is now stored encrypted on this host." Nothing to do.
+- **The admin**, console → workspace → homes, and `bx homes status`:
+  - per person: encrypted / migrating (progress) / not encrypted (why: no vault, no space, waiting for no sessions, a refused item with its path, unavailable on this host);
+  - **"Old unencrypted homes kept on this host"**: each with size and since when, whether it changed after it was encrypted (§5.6), **Delete** per home and **Delete all**, both behind a typed confirmation; `bx homes kept ls`, `bx homes kept rm <user>|--all`. The same list carries the kept D245 layers and the homes of deleted accounts.
+  - This is the **same list** as `privilege-model.md`'s "Kept from before the upgrade" panel and its `bx kept ls|forget` — one panel, one command, several kinds of item (home, home copy, transcripts, prefs, push rows). Whichever plan lands first builds it; `bx homes kept …` is then an alias (§10).
+  - A delete re-checks first: state is `encrypted`, the volume mounts, its digest still matches what was verified at the flip. Then `confine.RemoveAll(homes/<user>)`. It says honestly that deleting is not wiping: filesystem snapshots, host backups and SSD remapping may still hold the data.
+- `GET /alerts` carries two standing notices so that an old admin tile shows them too: "N homes are not encrypted" and "N old unencrypted homes (X GiB) are kept on this host".
+- New routes (additive; documented in a new `docs/protocol/homes.md`, indexed from `docs/protocol.md`): `GET /homes` (admin), `POST /homes/{user}/migrate`, `DELETE /homes/{user}/kept`, `DELETE /homes/kept`, `POST /homes/{user}/export`, `POST /homes/{user}/import`, a `homes` event. `bx homes export` writes a plaintext tree to `<workspace>/homes-export/<user>-<time>/` — an explicit act that puts plaintext on the host, and says so.
+
+### 5.6 Downgrade
+
+`docs/install.md` ("roll back by pinning the previous version") promises "roll back by pinning the previous version"; the compat page's pattern is "downgrading loses no state" (`docs/compat.md` ("Downgrading loses no state")).
+
+- An older xbind knows nothing of `homes/.enc/` and uses `homes/<user>/` — **the kept original**. The person sees their home **as it was on the day it was encrypted**. Everything written since is in the volume, which the older xbind neither reads nor damages. Nothing is lost; it is not visible until the upgrade is redone.
+- How stale: exactly the time since that person's flip. To carry the current home back before a downgrade: `bx homes export --all`, then put each export in place of `homes/<user>` by hand (xbind never overwrites a kept original itself).
+- If the admin already **deleted** the kept original, an older xbind creates an empty home with the skeleton dotfiles. The data is safe in the volume; the person sees an empty home. The delete dialog says this; the migration note says "export before downgrading".
+- After re-upgrading, the volume is authoritative again. A kept original that the older xbind wrote to is flagged "changed after it was encrypted" (a cheap check at boot on the top directory's mtime; the digest when the admin opens the list or deletes) so those changes can be exported rather than silently ignored.
+- A home **born encrypted** has no original: on an older xbind that person gets an empty home. Same remedy (export first). This is the one way release A is visible in a downgrade; it goes in the changelog as a migration note.
+
+### 5.7 Compat checklist (`docs/compat.md`)
+
+Rule 1 (boot migrations additive, idempotent): boot itself changes nothing — the worker runs later, and a second run finds nothing to do. Rule 2 (API additive): new routes and fields only. Rule 6 (CLI superset): new `bx homes` commands. Rule 9: the legacy-boot fixture's allowed list gains `homes/.enc/`. Rule 11: changelog entry; migration note `docs/changes/<date>-encrypted-homes.md` covering decision 1's effect on manual-unseal installs, the host-side `cp` into homes that no longer works for an encrypted home, the downgrade steps, and Appendix B.
+
+## 6. Backup, restore, partitions, QA
+
+- **xbind's own backups do not contain homes** and still will not (`internal/backup/backup.go` (its header)). Homes travel with a copy of the workspace directory (`docs/install.md` ("To back up, copy the workspace directory")). After this change that copy holds ciphertext plus the wrapped vault key (`data/vault/.barrier.json`) — and any kept originals, in the clear, until deleted.
+- **Restore onto a new host:** copy the directory, unseal with the passphrase. A restore gives every tile directory a new identity, so every D245 copy is an orphan and every trust is asked again (`plans/wsagent/home-on-untrusted-tiles.md` §5 (a restored workspace)) — unchanged, and the orphans now sit inside the volume, listed, removed only by a click.
+- **A backup taken while a hold runs** is crash-consistent at best, like any copy of a live filesystem; gocryptfs has no journal. Quiesce (seal, or stop xbind) for a clean one — the same advice as for tile data.
+- **Partitions:** a partition's backend never sees a home (`homes/` is masked for backends and builds, `internal/runner/build.go` (`confine.Mask(…"homes")`)). A person's sessions on a partitioned tile use their one home and start in it (`docs/partitions.md`), so on those tiles the home holds the person's own files — more reason to encrypt it. The partition key hierarchy (volume passwords `fs:.partitions/…`, backup subkeys `internal/broker/backupkeys.go`) is untouched; `home:<user>` is a sibling under the same DEK. Deleting a partition does not touch the home. Partition volumes' idle unmount (`internal/broker/partitionns.go` (`resenc.UnmountIdle`)) has no counterpart here: a home hold ends with its last session.
+- **QA box / updater:** `deploy/qa/xbin-qa-update.sh:37-66` reinstalls with auto-unseal and restarts. A restart ends sessions and holds; after it the vault unseals from the env file and the worker continues any migration. Nothing to change in the script. The QA box is the first place release B's migration should run against a real aged workspace.
+
+## 7. Failure modes — fail closed
+
+| Failure | Behaviour |
+|---|---|
+| Hold or gocryptfs cannot start (no userns, FUSE refused, binary missing or unpatched, wrong key, volume damaged) | the session fails with the reason. No code path leads from an `encrypted` state to a bind of `homes/<user>`: the bind is built from the state, and that state has no source path — D245's own rule (`plans/wsagent/home-on-untrusted-tiles.md` §4) |
+| Vault sealed | refused with the reason (§2.3) |
+| **gocryptfs dies mid-session** (OOM, crash, `kill -9`) | measured (E7): open files answer `ESTALE`, everything else `ENOTCONN`. The hold's init sees its child exit and exits; xbind ends that person's sessions with the reason (`internal/term/homecopy.go` (`homeCopies.watch`)); the next session starts a new hold. Data written and acknowledged before the death is on disk; a write in flight may be lost, as with any crash. `bx homes check <user>` runs `gocryptfs -fsck` confined |
+| **`kill -9` of xbind** | holds see their socket close and exit (`internal/sandbox/hold_linux.go` (`runHold`: the socket's EOF)), taking gocryptfs with them (pid 1 of its namespace); sessions lose their PTY and end. No host mount exists to leak. A session that lingers holds a dead mount — no daemon, no key. The next xbind takes the flock and starts clean; no "recover stale mounts" pass is needed (compare `internal/resenc/resenc.go` (`RecoverStale`)) |
+| **Leaked mounts** | none possible on the host. A mount point directory is only ever inside the hold's private tmpfs, so a failed mount can never lead to plaintext written under a bare mount point on the host's disk. (My own test scripts did exactly that once when a mount failed — the classic leak, and the reason this must hold by construction.) |
+| **ENOSPC** | a write in the session fails with ENOSPC like on any filesystem. gocryptfs preallocates to avoid half-written blocks where the filesystem allows; on btrfs it does not, and a full disk can leave a damaged block — upstream's documented caveat, unverified here. Add a low-space alert on the filesystem holding `homes/` (the disk monitor exists: `internal/broker/diskmon.go`) |
+| **Two xbinds on one workspace** | the second cannot take a volume's flock and its sessions fail with "this home is already being served". Two gocryptfs on one cipher directory never run |
+| Seal / shutdown race with a start | `homestore` keeps an epoch like `resenc`'s (`internal/resenc/resenc.go`: `Manager.epoch`, `record`): a start that began before a seal closes the hold it made |
+| `state.json` unreadable, or `.enc/<user>` without state | sessions refused (§5.1) |
+| The host's `homes/` is a symlink that now dangles (the other disk is not mounted) | the hold's bind fails → refused. Never a new empty volume |
+| A person's hold uses too much memory | its own cgroup leaf; an OOM kill is the "gocryptfs dies" row |
+
+## 8. Tests and work
+
+### 8.1 Tests that prove the claims
+
+Under isolation, real sandboxes, sub-uid and single-uid mapping:
+
+1. **Host sees only ciphertext.** A session writes a random marker into a file's *content*, a file's *name* and an xattr under `~`; with the session still open the test (a) greps every regular file under the workspace root and (b) lists every name — the marker appears nowhere; (c) the same after the session ends. Run for a terminal, an agent session, a D245 copy session and a VM session.
+2. **No host mount.** While sessions are open: xbind's own `/proc/self/mountinfo` has no entry under `homes/`, none of type `fuse.gocryptfs` beyond tile data's, and the count of mounts is what it was before; after 50 open/close cycles: no hold process, no gocryptfs, no mount (as `TestHoldCycles`).
+3. **The honest negative.** A same-uid host process *can* read through `/proc/<pid>/root` — asserted, so the docs' claim stays true to the code.
+4. **Every uid.** In sub-uid mode a non-root uid in the session reads and writes `~`, files are owned by it, a second session sees them; `statfs` as root reports real numbers (D245's `TestHomeCopyNonRootUser` for the real home).
+5. **Semantics** (the list of E3: hard links, rename, xattrs, sockets, FIFOs, flock and POSIX locks **across two sessions**, shared mmap, sqlite in both journal modes, inotify across two sessions, sparse files, 255-byte names).
+6. **Migration byte identity.** A fixture home with every entry kind → migrate → `treesum` equal; the kept original's own digest unchanged before and after; kill the copy at ten points → resume → equal; no space → not migrated, sessions still open on plaintext; a refused item (0:0 device) → not migrated, reason listed; a session start during the copy → the session has the plaintext home, the copy resumes after.
+7. **Never deletes.** After migration, account deletion, tile deletion and a 30-day clock jump, `homes/<user>` and the old copy layers are byte-identical; only the explicit route removes them, and it refuses when the volume does not verify.
+8. **Sealed vault.** A start is refused with the text; sealing ends the sessions, no gocryptfs remains, and the marker test still passes; unseal → the home is as it was.
+9. **Restart and kill.** `kill -9` of xbind with sessions open → no process left holding a key within a bound; restart → sessions open, data intact. `kill -9` of gocryptfs → sessions end with the reason; the next start works.
+10. **Fail closed.** gocryptfs binary removed; unpatched; wrong key (another workspace's vault); `state.json` corrupted; started without `--isolate`: each refuses, and the plaintext kept original is not opened.
+11. **Downgrade.** Boot the previous release (the dev setup keeps one, `hack/dev-setup.sh`) on a migrated workspace: sessions get the kept original, `homes/.enc` is untouched; boot the new one again: the volume is in use and the kept original is flagged if it changed.
+12. **Compat fixture.** The aged-workspace boot test with `homes/.enc/` in its allowed list; second boot changes nothing.
+13. **Kernel matrix** on the QA box and CI images: the oldest supported kernel, Ubuntu 22.04 (5.15), Debian 12 (6.1), Ubuntu 24.04 (6.8) — the hold probe and tests 1, 4, 5.
+
+### 8.2 Work packages
+
+| WP | What | Depends on | Size | Independent security review |
+|---|---|---|---|---|
+| **0** | (D245 shipped in v0.3.82.) Generalise the hold — a spec that is a stack (optional crypt volume, named overlays), named requests on the socket, `raw` clone; `Bind.Mount` usable from `confine.Cmd`; `Bind.Src` no longer stat'ed for a `Mount` bind; D245's layer location behind one function so "inside a volume" can be an answer. D245's behaviour unchanged, its tests green | D245 | M | with WP2 |
+| **1** | gocryptfs patch 0002 (serve an inherited `/dev/fuse` fd as root), build, a boot probe that refuses a binary without it; verify owner preservation with a handed-over fd | — | S | no |
+| **2** | `internal/homestore`: keys (`home:<user>`), volume init, the home hold (FUSE by the init, gocryptfs, `own` overlay, flock, cgroup leaf, no core dumps), refcounts, death watch, seal hook, availability probe | 0, 1 | L | **yes** |
+| **3** | Terminal integration: born-encrypted homes, `homeBind` from state, skeleton seeding in the hold, sealed-vault refusal and wording, `SealHomes` on seal, refusal without `--isolate`, session rows, VM path, tests 1–5, 8–10 | 2 | M | **yes** (with 2) |
+| **4** | D245 copies inside the volume for people with encrypted homes: overlays on demand, size and forget through confined runs with the `raw` clone, orphans by click only | 2, D245 | M | **yes** (the shared-volume question, §9) |
+| **5** | Migration engine: state machine, `bx __treesum`, the restartable copier, preflight refusals, space rule, worker and pre-emption, flip, kept list and explicit delete (shared with `privilege-model.md` B3's panel), export/import/rename, API + `bx homes`, events, alerts, tests 6, 7, 11, 12; the source directory comes from the `HomeKey` resolver, and `owner` without an account is skipped (§10) | 2, 3 (and 4 for people with copies); `privilege-model.md` B3 if it has landed | L | **yes** — a data-loss review more than a security one |
+| **6** | Admin console tab, status-bar words, iOS words | 3, 5 | S–M | no |
+| **7** | Docs: `docs/isolation.md` ($HOME), `docs/getting-started.md`, `docs/auth.md`, `docs/install.md` (backup, vault), `docs/agent-signins.md`, new `docs/protocol/homes.md`, `docs/compat.md`, changelog, the migration note, a DECISIONS entry (D254) | with each | S | no |
+| **8** | Test helpers for §4.3; the kernel matrix | 3 | M | no |
+| **9** | Decision 6a: seal `data/agent-history` with `EncryptFor` | — | S | light |
+
+**Release A (useful first slice): WP0–3, 6 (words only), 7, 8.** New homes are encrypted; existing homes untouched and labelled. **Release B: WP4, 5, rest of 6.** D245 shipped before release A, so plaintext copy layers exist in the wild; WP5 migrates them with the home, under the same keep-the-original rule. Until WP4, a person with an encrypted home has their D245 copies where D245 puts them — plaintext layers under `data/home-copies/` over a lower that is the encrypted home's overlay — which WP3 has to decide: refuse a copy session for an encrypted home until WP4, or ship WP4 in release A.
+
+## 9. Open and unverified
+
+Riskiest unknowns, in order:
+
+1. **Kernels.** Everything was measured on 7.2. `userxattr` overlay with a FUSE upper (whiteouts are `mknod` through gocryptfs, `RENAME_WHITEOUT`, no `O_TMPFILE`) on 5.11–6.8 is **unverified**; so is Ubuntu's AppArmor with this stack. Test 13 before release A.
+2. **gocryptfs under every person's daily work.** Tile data has run on it in production, but homes are a different workload (language servers, package managers, agents writing thousands of small files). The D46 EIO was never explained. Release A limits the exposure to new homes.
+3. **The behaviour differences of Appendix B** with real tools — which ones care about `statfs` zeros for non-root uids, `O_TMPFILE`, or container storage in `$HOME` is unverified.
+4. **Owner preservation over a handed-over fd** — needs WP1 to exist before it can be measured.
+5. **Memory** at scale: 30–80 MB per person with open sessions measured on one tree; growth with very large trees unmeasured.
+6. **VM sessions' speed** through three hops — unmeasured.
+7. **One volume for the home and its untrusted-tile copies.** Code in an untrusted tile already reads the whole home (D245 §9) and now talks to the same gocryptfs process that holds it; a logic bug in gocryptfs reachable from a session could reach the real home's data for writing. The alternative is one volume (and one more process) per copy. For WP4's review.
+8. **Sharing locks and inotify across two sessions' clones** follows from one superblock and D245 relies on it; I measured both only within one clone.
+9. fscrypt's exact limits (unprivileged key add, user namespaces) — not measured; it was rejected on host visibility and filesystem support, which do not depend on them.
+
+Not decided here, deliberately: the nested-user-namespace launch that would remove the overlay (§3.2); moving tile data's mounts into holds (decision 6b); a "direct" (no overlay) home for single-uid hosts — possible, since no other uid exists there, but a second code path.
+
+## 10. Where this plan touches `privilege-model.md`
+
+**Not decided, not being built (§0.2).** This section records how the two would fit; every rule below that says "after adoption" is for a future that may not come, and the rules for `homes/owner` with no account are the ones in force. That plan: the root token stops being a person; on an upgraded install the new admin account **adopts `homes/owner` in place** — a mapping in `data/adoption.json`, read by a resolver behind `term.HomeKey`, no copy, no rename (its §B.4) — and every session gets the member sandbox (Part A). The two plans are consistent under these rules:
+
+| Point | Rule |
+|---|---|
+| **Who owns a volume** | An account, always. Directory `homes/.enc/<account id>/`, label `home:<account id>`. `home:owner` is never derived (`owner` is a reserved id, `internal/users/users.go` (`reservedUserIDs`), so no account can collide with it). |
+| **`homes/owner` with no account yet** | This plan does nothing with it: not migrated, not encrypted, not listed as "kept" — it is the live plaintext home of a principal that has no key. It is shown as "not encrypted: no account". This holds in either shipping order. |
+| **Order** | Adoption first, or in the same release as migration (release B). Release A (new accounts born encrypted) is independent and can ship before or after. If migration ships before adoption, `homes/owner` simply waits. |
+| **After adoption** | The account's plaintext home is `homes/owner` (via the resolver). The migration worker asks the resolver for the source directory, copies it **once** into `homes/.enc/<account id>/vol/home`, verifies, flips. `homes/owner` is then the kept original — the "kept from before" entry that plan expects. No second copy is ever made. |
+| **The path in a session** | Stays `homes/<home key>` — `homes/owner` for the adopted account, before and after encryption — so nothing in the home that names its own path breaks. The volume's name on disk (account id) and the mount path (home key) are deliberately two things; `state.json` records the source directory. If `adoption.json` were lost, the volume is still found by account id; only the mount path would change. |
+| **Adopting into an account that already has a home** | That plan refuses the mapping and offers a confined copy into `~/owner-home`. If the account's home is already encrypted, that copy runs through this plan's import (a confined run with the `raw` clone); `homes/owner` stays, listed. |
+| **Fresh installs** | Its onboarding always sets a vault password and creates the admin account, so the first home is born encrypted and `homes/owner` never exists. `--insecure-vault`: plaintext homes, said so (§3.7) — the same words as its onboarding page. |
+| **Sealed vault** | Decision 1 here (no sessions while sealed) relies on sign-in and its onboarding "Unlock" step working while sealed — they do (`docs/install.md` ("Manual unseal")). |
+| **One "kept" list** | Its "Kept from before the upgrade" panel and `bx kept ls\|forget` are this plan's kept list (§5.5). One implementation, removal through `internal/confine`, nothing without a click. |
+| **Downgrade** | Both plans agree that an older xbind's token login gets `homes/owner`. Under adoption alone that is the account's latest home; **after encryption it is the home as of the flip** (§5.6). The migration note has to say this once, for both. |
+| **Agent history** | It maps `data/agent-history/owner` with the home key. Decision 6a here must seal through the same resolver and keep the plaintext files. |
+| **Part A (member sandbox for everyone)** | Removes the one in-workspace reader of kept originals (§1.2), makes D245's "a copy session is confined" the general case, and removes the only sessions in which the overlay's limits on container storage in `$HOME` could be met (Appendix B). Containers move to VM terminals; there, container storage has to live on the guest's own disk, not in `$HOME` (the guest's `$HOME` is an export of this overlay) — a note for that plan's VM work. |
+| **D-numbers, release notes** | Both take numbers after D245 at merge time; one migration note should cover "the admin account, its adopted home, and its encryption". |
+
+---
+
+## Appendix A — experiments
+
+All in private user + mount (+ pid) namespaces with a sub-uid mapping (`unshare -U -m --map-root-user --map-auto`), tmpfs backing, the repo's helper binaries; nothing left mounted or running. A "hold" namespace mounted the stack; a **sibling** namespace played the session and attached clones passed over a socket (`open_tree(OPEN_TREE_CLONE)` → `SCM_RIGHTS` → `move_mount`), i.e. D245's mechanism.
+
+| # | Question | Result |
+|---|---|---|
+| E1 | Does a `userxattr` kernel overlay accept gocryptfs as upper and work, in a user namespace? | **Yes.** gocryptfs logs "Unimplemented opcode TMPFILE" once; the overlay falls back. Host: no mount in its namespace, only encrypted names, marker not found by grep |
+| E2 | Who can use a clone in a sibling namespace? | Table in §3.1. Raw FUSE: mounter's kuid only, or nobody with `allow_other`. Overlay on top: every uid. Owners are right only when gocryptfs preserves them (`-allow_other` as root, or single-tenant); otherwise a non-root uid's files come out owned by root |
+| E2 | What does the host see of ownership? | Owner-preserving mode: ciphertext files owned by the sub-uid (xbind's uid could not delete my test tree — it took a user namespace). Single-tenant: all owned by xbind's uid |
+| E3 | Semantics through overlay + gocryptfs | Pass: hard links, symlinks, directory rename, rename-over, `user.*` xattrs, `security.capability`, unix sockets, FIFOs, flock, POSIX locks, shared writable mmap, sqlite rollback and WAL, unlink-while-open, 255-byte names, inotify, sparse files, mode bits. `trusted.*` refused (as on any filesystem in a userns). `O_TMPFILE` → `ENOTSUP` |
+| E3 | D245 copy with lower and upper **in the same volume** | Works: reads the real home (also files written after the overlay was mounted), writes and whiteouts land in the layer, the real home is unchanged; `rename(2)` of a directory from the real home → `EXDEV` (`mv` copies), as D245 documents |
+| E4 | Speed | §3.8 |
+| E5 | `statfs` through the stack | Raw gocryptfs: real numbers. Overlay over an `allow_other` mount: **all zeros for everyone**. Overlay over a mount without `allow_other`: real for root in the session, zeros for other uids |
+| E5 | Will gocryptfs serve a FUSE fd the hold mounted (`/dev/fd/N`)? | **No, not this binary**: as root it mounted a new filesystem over the `/dev/fd/3` path instead, and the hold's own mount never answered. Needs the patch (WP1). It does mount by itself in a user namespace without `fusermount3` |
+| E6 | Cost of a volume | init 12 ms / mount 16 ms at `-scryptn 10` (120 ms each at the default); RSS 30 MB idle, 81 MB after untarring 4.8k files; 63 threads; ciphertext 79 MiB for 67 MiB of content on tmpfs |
+| E7 | Host view with a live session; a killed daemon | Host mount table: nothing. Grep of the ciphertext for the marker: nothing. `/proc/<session pid>/root/…` from the same uid: **plaintext readable**. gocryptfs killed: `ESTALE` on open files, `ENOTCONN` elsewhere |
+
+Also learnt: gocryptfs does not exit on SIGTERM while an overlay sits on its mount (it tries to unmount and cannot) — the hold must end it by killing pid 1 of the namespace, which D245's `Close` already does (`internal/sandbox/hold_linux.go` (`Hold.Close`)).
+
+## Appendix B — what is different inside an encrypted home
+
+For the migration note. All follow from "a kernel overlay over a FUSE filesystem".
+
+| Difference | Who notices |
+|---|---|
+| `statfs` reports zeros to non-root uids (`df ~` as another user shows 0) | a tool that checks free space while running as another uid |
+| `O_TMPFILE` is refused (`ENOTSUP`) | programs fall back to a named temp file; glibc's `tmpfile()` does |
+| The home is an overlay: it cannot be the upper directory of another kernel overlay, and a 0:0 character device or `user.overlay.*` xattr created in it is read as a whiteout | rootless container storage kept under `$HOME` with the native overlay driver (admins' unrestricted sessions only; restricted sessions cannot mount at all, and `privilege-model.md` Part A makes every session restricted). Such a home is not migrated (§5.3) |
+| On a D245 copy, `rename(2)` of a directory that exists in the real home → `EXDEV` | already true of D245 |
+| Metadata-heavy work is slower (§3.8) | large checkouts, package installs |
+| The mount is `nosuid,nodev` | a setuid binary in `$HOME` (whether today's bind honours setuid was not checked) |
+| Nothing under `homes/<user>` can be reached from the host | anyone who copied files in from a host shell — use `bx homes import` |
+| File names are limited to 255 bytes as before; file contents, names, link targets and xattr values are encrypted; sizes, times, owners, modes and the shape of the tree are not | — |
