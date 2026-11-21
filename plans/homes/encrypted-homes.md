@@ -507,7 +507,11 @@ never a plaintext home because the vault happened to be sealed. `Probe`
 runs at boot with `Options.NoVault` and `Isolated` from boot's own
 resolution; `Seal` is called from `apiVaultSeal` after `barrier.Seal()`
 with `EndSessions` wired to the terminal manager; `Ended` ends the
-sessions whose lease is done. The root token's sessions never reach the
+sessions whose lease is done. And each session watches its own lease:
+`Lease.Done()` closed means its home answers nothing but errors, whoever
+ended the hold — an open that slips in between a seal's `EndSessions` and
+the hold's end gets a lease that is done at once, and no callback names
+that session. The root token's sessions never reach the
 store (`checkAccount` refuses `owner`). Skeleton dotfiles (§4.1 row 2)
 are still to be written by the hold's init. Open for WP3 to decide: a
 person with an encrypted home on a tile they have not trusted — D245's
