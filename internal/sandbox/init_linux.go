@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 
 	"golang.org/x/sys/unix"
 )
@@ -90,13 +91,11 @@ func runInit(specPath string) error {
 	dbg(s.Debug, "mount propagation rprivate")
 
 	// A private tmpfs to hold the new root and (if needed) the overlay dirs.
-	base := filepath.Join(os.TempDir(), fmt.Sprintf("bxroot.%d", os.Getpid()))
-	if err := os.MkdirAll(base, 0o755); err != nil {
-		return must(err, "mkdir base")
+	base, dropBase, err := privateBase("bxroot.", 0, "mode=0755"+s.tmpfsSize())
+	if err != nil {
+		return err
 	}
-	if err := unix.Mount("tmpfs", base, "tmpfs", 0, "mode=0755"+s.tmpfsSize()); err != nil {
-		return must(err, "mount base tmpfs")
-	}
+	defer dropBase() // (a start that fails: its base goes with it; one that succeeds drops it after the pivot)
 	newroot := filepath.Join(base, "root")
 	if err := os.Mkdir(newroot, 0o755); err != nil {
 		return must(err, "mkdir newroot")
@@ -264,6 +263,7 @@ func runInit(specPath string) error {
 		return must(err, "detach oldroot")
 	}
 	_ = os.Remove("/.oldroot")
+	dropBase() // the base's directory on the host: nothing of this sandbox stays there
 	dbg(s.Debug, "pivot_root done, old root detached")
 
 	// Bring loopback up in our own netns (skip when sharing the host's).
@@ -781,4 +781,52 @@ func mountAt(newroot, rel, source, fstype string, flags uintptr, data string) er
 		return must(err, "mount "+fstype+" at "+rel)
 	}
 	return nil
+}
+
+// privateBase makes the private tmpfs an init builds its new root in, and
+// answers its path and what removes its mount point again.
+//
+// The mount point is a directory this init makes itself, with a name
+// nobody can know before it exists (os.MkdirTemp, mode 0700) — never a
+// fixed one: the init is pid 1 of its pid namespace, so a name made from
+// its pid was the SAME path for every sandbox and every hold of every
+// xbind on the host, in a directory every local user writes (/tmp), and a
+// file put there by anyone stopped them all from starting. The tmpfs is
+// mounted in this init's own mount namespace; the host sees an empty
+// directory, and only until drop.
+//
+// drop removes that directory. Once the init has left the host's tree
+// (pivot_root, the old root detached) the directory is no mount point of
+// this namespace any more and rmdir takes it, through a descriptor of the
+// parent directory opened here — the host's tree being unreachable by
+// path by then. Before that (a start that fails) the tmpfs is unmounted
+// first. Calling it again does nothing.
+func privateBase(prefix string, flags uintptr, data string) (base string, drop func(), err error) {
+	parent, err := unix.Open(os.TempDir(), unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return "", nil, must(err, "open "+os.TempDir())
+	}
+	base, err = os.MkdirTemp(os.TempDir(), prefix)
+	if err != nil {
+		unix.Close(parent)
+		return "", nil, must(err, "mkdir base")
+	}
+	name := filepath.Base(base)
+	var once sync.Once
+	drop = func() {
+		once.Do(func() {
+			defer unix.Close(parent)
+			if err := unix.Unlinkat(parent, name, unix.AT_REMOVEDIR); errors.Is(err, unix.EBUSY) {
+				// still our mount point: the init never left the host's tree
+				if unix.Unmount(base, unix.MNT_DETACH) == nil {
+					_ = unix.Unlinkat(parent, name, unix.AT_REMOVEDIR)
+				}
+			}
+		})
+	}
+	if err := unix.Mount("tmpfs", base, "tmpfs", flags, data); err != nil {
+		drop() // not a mount point: it goes now
+		return "", nil, must(err, "mount base tmpfs")
+	}
+	return base, drop, nil
 }

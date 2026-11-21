@@ -219,6 +219,18 @@ its own** — a *hold* (`sandbox.StartHold`, `internal/sandbox/hold*.go`):
   it to the session's init as an inherited fd (`sandbox.Bind.Mount`), and the
   init attaches it at `homes/<user>` with `move_mount` on the mount point it
   walked without following a symlink (`mountBindsNoFollow`);
+- every request carries an id that its answer echoes, and a request that
+  fails in any way — a timeout, a read or write error, an answer with
+  another id — ENDS the hold (and so its sessions): an answer that comes
+  late is never taken for the answer to a later request. A clone is
+  checked before it is handed on: the hold's filesystem type and the very
+  root the init named when it started (`Hold.checkClone`);
+- the private tmpfs is mounted on a directory the init makes with a name
+  nobody knows beforehand and removes again once it has pivoted
+  (`privateBase`, for every sandbox's init too): the name used to be made
+  from the init's pid, which is 1 in every pid namespace — one path in
+  `/tmp` for every hold and sandbox on the host, where a file put by any
+  local user stopped them all;
 - xbind counts the sessions on a hold (`internal/term/homecopy.go`); the
   last one to end ends the hold (SIGKILL of its pid 1, which takes
   fuse-overlayfs with it; the process is reaped before the count is

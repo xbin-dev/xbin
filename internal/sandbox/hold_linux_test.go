@@ -296,3 +296,195 @@ func TestHoldCycles(t *testing.T) {
 		})
 	}
 }
+
+// A request that fails ENDS the hold, and an answer is only ever taken for
+// the request it names: a late answer can never be handed out as the
+// answer to a later request.
+func TestHoldRequestThatFailsEndsTheHold(t *testing.T) {
+	holdRootfs(t)
+	start := func(t *testing.T) *Hold {
+		lower, upper, work := holdDirs(t)
+		hd, err := StartHold(HoldSpec{Lower: lower, Upper: upper, Work: work}, os.Getuid(), os.Getgid())
+		if err != nil {
+			t.Fatalf("start the hold: %v", err)
+		}
+		t.Cleanup(hd.Close)
+		return hd
+	}
+	ended := func(t *testing.T, hd *Hold) {
+		t.Helper()
+		select {
+		case <-hd.Done():
+		case <-time.After(10 * time.Second):
+			t.Fatal("the hold was not ended")
+		}
+		if f, err := hd.Mount(); err == nil {
+			f.Close()
+			t.Fatal("a clone from a hold whose request failed")
+		} else if !strings.Contains(err.Error(), "the hold was ended") {
+			t.Fatalf("the later request's error: %v", err)
+		}
+	}
+	t.Run("a request that times out", func(t *testing.T) {
+		hd := start(t)
+		f, err := hd.Mount()
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+		old := holdWait
+		holdWait = 300 * time.Millisecond
+		defer func() { holdWait = old }()
+		pid := hd.cmd.Process.Pid
+		if err := syscall.Kill(pid, syscall.SIGSTOP); err != nil { // it answers nothing
+			t.Fatal(err)
+		}
+		defer syscall.Kill(pid, syscall.SIGCONT)
+		f, err = hd.Mount()
+		if err == nil {
+			f.Close()
+			t.Fatal("a clone from a hold that did not answer")
+		}
+		if !strings.Contains(err.Error(), "the hold was ended") {
+			t.Fatalf("the timed-out request's error: %v", err)
+		}
+		// it is ended by the failure itself — not by the next request
+		// finding a stale answer
+		ended(t, hd)
+		if err := syscall.Kill(pid, 0); err == nil {
+			t.Fatalf("the hold's process %d is still there", pid)
+		}
+	})
+	t.Run("an answer to another request", func(t *testing.T) {
+		hd := start(t)
+		// a request the hold answers that Mount never made: its answer is
+		// waiting on the socket when Mount sends its own
+		if _, err := hd.sock.Write([]byte("77 m")); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(100 * time.Millisecond)
+		f, err := hd.Mount()
+		if err == nil {
+			f.Close()
+			t.Fatal("Mount took the answer to another request for its own")
+		}
+		if !strings.Contains(err.Error(), `answered request 1 with "77 ok"`) {
+			t.Fatalf("the error: %v", err)
+		}
+		ended(t, hd)
+	})
+	t.Run("a request the hold refuses is no failure", func(t *testing.T) {
+		hd := start(t)
+		hd.mu.Lock()
+		fd, err := hd.request("x")
+		hd.mu.Unlock()
+		if err == nil || fd >= 0 || !strings.Contains(err.Error(), "unknown request") {
+			t.Fatalf("an unknown request: fd %d, %v", fd, err)
+		}
+		f, err := hd.Mount()
+		if err != nil {
+			t.Fatalf("the hold after a refusal: %v", err)
+		}
+		f.Close()
+	})
+	t.Run("a mount that is not this hold's overlay", func(t *testing.T) {
+		a, b := start(t), start(t)
+		fa, err := a.Mount()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer fa.Close()
+		fb, err := b.Mount()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer fb.Close()
+		if err := a.checkClone(int(fa.Fd())); err != nil {
+			t.Fatalf("its own clone: %v", err)
+		}
+		if err := a.checkClone(int(fb.Fd())); err == nil || !strings.Contains(err.Error(), "another mount than its overlay") {
+			t.Fatalf("another hold's overlay: %v", err)
+		}
+		dir, err := os.Open(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer dir.Close()
+		if err := a.checkClone(int(dir.Fd())); err == nil || !strings.Contains(err.Error(), "not its overlay") {
+			t.Fatalf("a directory that is no overlay: %v", err)
+		}
+	})
+}
+
+// The private tmpfs an init builds its root in is mounted on a directory
+// of its own making, with a name nobody knows beforehand, and that
+// directory is gone again once the init has left the host's tree: a file
+// someone else put at the old fixed names stops nothing, and nothing is
+// left in the temp directory — by a hold, by a sandbox, or by a start that
+// fails.
+func TestBaseDirectoryIsPrivate(t *testing.T) {
+	rootfs := holdRootfs(t)
+	lower, upper, work := holdDirs(t)
+	tmp := filepath.Join(t.TempDir(), "tmp")
+	mkdir(t, tmp)
+	for _, name := range []string{"bxhold.1", "bxroot.1"} { // every init is pid 1 of its namespace
+		if err := os.WriteFile(filepath.Join(tmp, name), []byte("someone else's\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("TMPDIR", tmp)
+	left := func(when string) {
+		t.Helper()
+		ents, err := os.ReadDir(tmp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, e := range ents {
+			names = append(names, e.Name())
+		}
+		if strings.Join(names, " ") != "bxhold.1 bxroot.1" {
+			t.Fatalf("%s: the temp directory holds %v", when, names)
+		}
+		for _, name := range names {
+			if b, _ := os.ReadFile(filepath.Join(tmp, name)); string(b) != "someone else's\n" {
+				t.Fatalf("%s: %s was changed: %q", when, name, b)
+			}
+		}
+	}
+	for name, fuse := range holdFlavours() {
+		hd, err := StartHold(HoldSpec{Lower: lower, Upper: upper, Work: work, Fuse: fuse}, os.Getuid(), os.Getgid())
+		if err != nil {
+			t.Fatalf("%s: a hold beside a file at the old name: %v", name, err)
+		}
+		left(name + ": with the hold up")
+		out := holdRun(t, rootfs, hd, lower, `cat ~/a && echo SANDBOX-''RAN`)
+		if !strings.Contains(out, "SANDBOX-RAN") || !strings.Contains(out, "real-a") {
+			t.Fatalf("%s: a sandbox beside a file at the old name:\n%s", name, out)
+		}
+		left(name + ": after a sandbox")
+		hd.Close()
+		left(name + ": after the hold")
+	}
+	// starts that fail leave nothing either
+	if hd, err := StartHold(HoldSpec{Lower: filepath.Join(lower, "nope"), Upper: upper, Work: work}, os.Getuid(), os.Getgid()); err == nil {
+		hd.Close()
+		t.Fatal("a hold over a lower that is not there")
+	}
+	left("after a hold that failed to start")
+	spec := &Spec{Lower: []string{rootfs}, Binds: []Bind{{Src: filepath.Join(lower, "nope"), Dst: "/mnt/x"}},
+		Entry: "/bin/sh", Argv: []string{"sh", "-c", "true"}, HostUID: os.Getuid(), HostGID: os.Getgid()}
+	cmd, h, err := Launch(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	_ = h.SetupUserns()
+	if err := cmd.Wait(); err == nil {
+		t.Fatal("a sandbox with a bind of nothing started")
+	}
+	h.Cleanup()
+	left("after a sandbox that failed to start")
+}
