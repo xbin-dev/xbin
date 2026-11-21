@@ -1,0 +1,964 @@
+//go:build linux && integration
+
+// Run with: go test -tags=integration ./internal/homestore/
+// Real holds, a real vault, real sandboxes. Needs user namespaces, FUSE, an
+// unpacked rootfs with python3 and setpriv (XBIN_TEST_ROOTFS, or the repo's
+// .rootfs) and xbin's gocryptfs with -xbin-fuse-fd (XBIN_GOCRYPTFS, or
+// bin/gocryptfs); skips otherwise — fails under XBIN_E2E_REQUIRE=1.
+// XBIN_GOCRYPTFS_STOCK, a gocryptfs WITHOUT the mode, adds the "it is
+// refused" cases. XBIN_HOLD_TEST_DIR puts the workspaces on a filesystem
+// of your choice instead of the temp dir. The cgroup leaf's test runs in a
+// delegated scope (systemd-run --user --scope -p Delegate=yes) and skips
+// elsewhere.
+package homestore
+
+import (
+	"bytes"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/xbin-dev/xbin/internal/cgroup"
+	"github.com/xbin-dev/xbin/internal/sandbox"
+	"github.com/xbin-dev/xbin/internal/vault"
+)
+
+// TestMain doubles as the sandbox's re-exec init.
+func TestMain(m *testing.M) {
+	if len(os.Args) > 2 && os.Args[1] == sandbox.InitArg {
+		sandbox.RunInit(os.Args[2])
+	}
+	os.Exit(m.Run())
+}
+
+func itSkip(t *testing.T, why string) {
+	t.Helper()
+	if os.Getenv("XBIN_E2E_REQUIRE") == "1" {
+		t.Fatalf("XBIN_E2E_REQUIRE=1 and this machine can't run the test: %s", why)
+	}
+	t.Skip(why)
+}
+
+// itEnv is what these tests need: the rootfs their sandboxes run on and
+// xbin's gocryptfs.
+func itEnv(t *testing.T) (rootfs, gocryptfs string) {
+	t.Helper()
+	rootfs = os.Getenv("XBIN_TEST_ROOTFS")
+	if rootfs == "" {
+		rootfs, _ = filepath.Abs("../../.rootfs")
+	}
+	if !sandbox.Available() {
+		itSkip(t, "no user namespaces")
+	}
+	for _, tool := range []string{"bin/sh", "usr/bin/python3", "usr/bin/setpriv"} {
+		if _, err := os.Stat(filepath.Join(rootfs, tool)); err != nil {
+			itSkip(t, "no rootfs with "+tool+" (XBIN_TEST_ROOTFS)")
+		}
+	}
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		itSkip(t, "no /dev/fuse")
+	}
+	gocryptfs = os.Getenv("XBIN_GOCRYPTFS")
+	if gocryptfs == "" {
+		gocryptfs, _ = filepath.Abs("../../bin/gocryptfs")
+	}
+	if err := CheckGocryptfs(gocryptfs); err != nil {
+		itSkip(t, err.Error())
+	}
+	return rootfs, gocryptfs
+}
+
+// itRoot is a new workspace root: under XBIN_HOLD_TEST_DIR when set (a
+// real filesystem), else the test's temp dir. It is removed with the test —
+// the test's own tree, which in sub-uid mode holds files of other uids.
+func itRoot(t *testing.T) string {
+	t.Helper()
+	var dir string
+	if base := os.Getenv("XBIN_HOLD_TEST_DIR"); base != "" {
+		var err error
+		if dir, err = os.MkdirTemp(base, "homestore-"); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		dir = filepath.Join(t.TempDir(), "ws")
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			if err == nil && d.IsDir() {
+				_ = os.Chmod(p, 0o700) // (the overlay's work directory is mode 000)
+			}
+			return nil
+		})
+		if os.RemoveAll(dir) != nil {
+			_ = exec.Command("unshare", "-U", "--map-root-user", "--map-auto", "rm", "-rf", "--", dir).Run()
+			_ = os.RemoveAll(dir)
+		}
+	})
+	return dir
+}
+
+// world is a workspace with a real vault and a Store over it.
+type world struct {
+	t       *testing.T
+	root    string
+	rootfs  string
+	barrier *vault.Barrier
+	s       *Store
+
+	mu       sync.Mutex
+	ended    []string // Options.Ended's calls
+	sessions []string // Options.EndSessions' calls
+}
+
+const itPassphrase = "a test passphrase, not a real one"
+
+func newWorld(t *testing.T, mod func(*Options)) *world {
+	t.Helper()
+	rootfs, gocryptfs := itEnv(t)
+	w := &world{t: t, root: itRoot(t), rootfs: rootfs}
+	w.barrier = openVault(t, w.root, true)
+	w.s = w.store(gocryptfs, w.barrier, mod)
+	return w
+}
+
+// openVault opens the workspace's vault, initialising it when asked.
+func openVault(t *testing.T, root string, init bool) *vault.Barrier {
+	t.Helper()
+	b, err := vault.Open(filepath.Join(root, "data", "vault"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if init {
+		err = b.Init(itPassphrase)
+	} else {
+		err = b.Unseal(itPassphrase)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// store makes a Store over the world's workspace.
+func (w *world) store(gocryptfs string, b *vault.Barrier, mod func(*Options)) *Store {
+	o := Options{
+		Root: w.root, Gocryptfs: gocryptfs, Derive: b.DeriveKey, Isolated: true,
+		Ended: func(account, why string) {
+			w.mu.Lock()
+			w.ended = append(w.ended, account)
+			w.mu.Unlock()
+		},
+		EndSessions: func(account, why string) int {
+			w.mu.Lock()
+			w.sessions = append(w.sessions, account+": "+why)
+			w.mu.Unlock()
+			return 0
+		},
+	}
+	if mod != nil {
+		mod(&o)
+	}
+	s := New(o)
+	w.t.Cleanup(s.Close)
+	return s
+}
+
+// run runs script in a sandbox with the lease's home at /home/h and
+// returns what it printed.
+func (w *world) run(l *Lease, script string) string {
+	w.t.Helper()
+	f, err := l.Mount()
+	if err != nil {
+		w.t.Fatalf("mount: %v", err)
+	}
+	return w.runMount(f, script)
+}
+
+func (w *world) runMount(f *os.File, script string) string {
+	t := w.t
+	t.Helper()
+	spec := &sandbox.Spec{
+		Lower: []string{w.rootfs},
+		Binds: []sandbox.Bind{{Dst: "/home/h", Mount: f}},
+		Entry: "/bin/sh", Argv: []string{"sh", "-c", script},
+		Env:     []string{"PATH=" + sandbox.RootfsPATH, "HOME=/home/h"},
+		HostUID: os.Getuid(), HostGID: os.Getgid(),
+		NoFollow: true, FollowBase: true, MountGuard: true,
+	}
+	cmd, h, err := sandbox.Launch(spec)
+	if err != nil {
+		f.Close()
+		t.Fatalf("launch: %v", err)
+	}
+	defer h.Cleanup()
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Start(); err != nil {
+		f.Close()
+		t.Fatalf("start: %v", err)
+	}
+	f.Close() // the init holds its own
+	if err := h.SetupUserns(); err != nil {
+		_ = cmd.Process.Kill()
+		t.Fatalf("userns: %v", err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case <-done:
+	case <-time.After(90 * time.Second):
+		_ = cmd.Process.Kill()
+		t.Fatalf("the sandbox did not end:\n%s", out.String())
+	}
+	return out.String()
+}
+
+func wantAll(t *testing.T, what, out string, wants ...string) {
+	t.Helper()
+	for _, want := range wants {
+		if !strings.Contains(out, want) {
+			t.Fatalf("%s: no %q in\n%s", what, want, out)
+		}
+	}
+}
+
+// holdPids are the processes of account's hold as the host numbers them:
+// the hold's init and its gocryptfs.
+func (w *world) holdPids(s *Store, account string) (init, gocryptfs int) {
+	w.t.Helper()
+	s.mu.Lock()
+	hd := s.holds[account]
+	s.mu.Unlock()
+	if hd == nil {
+		w.t.Fatalf("%s has no hold", account)
+	}
+	init = hd.h.(*sandbox.Hold).Pid()
+	tasks, _ := filepath.Glob(fmt.Sprintf("/proc/%d/task/*/children", init))
+	for _, task := range tasks {
+		b, _ := os.ReadFile(task)
+		for _, f := range strings.Fields(string(b)) {
+			pid, _ := strconv.Atoi(f)
+			if c, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid)); bytes.HasPrefix(c, []byte("gocryptfs\x00")) {
+				return init, pid
+			}
+		}
+	}
+	w.t.Fatalf("the hold %d has no gocryptfs child", init)
+	return 0, 0
+}
+
+// gone waits until the processes are gone.
+func gone(t *testing.T, pids ...int) {
+	t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for _, pid := range pids {
+		for syscall.Kill(pid, 0) == nil {
+			if time.Now().After(deadline) {
+				t.Fatalf("process %d is still there", pid)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+}
+
+// hostMounts is this mount namespace's table, a line per mount.
+func hostMounts(t *testing.T) map[string]bool {
+	t.Helper()
+	b, err := os.ReadFile("/proc/self/mountinfo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]bool{}
+	for _, line := range strings.Split(string(b), "\n") {
+		if f := strings.SplitN(line, " ", 4); len(f) == 4 {
+			out[f[3]] = true
+		}
+	}
+	return out
+}
+
+// noHostMounts fails when the host's mount table — this process's, and
+// pid 1's as far as it can be read — names the workspace, or gained a
+// hold's mount since before.
+func (w *world) noHostMounts(before map[string]bool) {
+	t := w.t
+	t.Helper()
+	for _, table := range []string{"/proc/self/mountinfo", "/proc/1/mountinfo"} {
+		b, err := os.ReadFile(table)
+		if err != nil {
+			if table == "/proc/self/mountinfo" {
+				t.Fatal(err)
+			}
+			t.Logf("%s is not readable here (%v): not checked", table, err)
+			continue
+		}
+		for _, line := range strings.Split(string(b), "\n") {
+			if strings.Contains(line, w.root) {
+				t.Fatalf("%s has a mount in the workspace: %s", table, line)
+			}
+		}
+	}
+	for line := range hostMounts(t) {
+		if !before[line] && (strings.Contains(line, "/bxhold.") || strings.Contains(line, " - fuse.gocryptfs gocryptfs ")) {
+			t.Fatalf("the host's mount table gained a hold's mount: %s", line)
+		}
+	}
+}
+
+// hostReads reads everything under dir as the host can — as its root
+// could: in sub-uid mode through a user namespace with the same mapping —
+// and fails when a name or a file's content holds one of markers. It
+// answers how many regular files it read.
+func hostReads(t *testing.T, dir string, markers ...string) int {
+	t.Helper()
+	out, err := exec.Command("unshare", "-U", "--map-root-user", "--map-auto", "sh", "-c",
+		`cd "$1" && find . -print && find . -type f -exec cat {} + && echo && find . -type f | wc -l`, "sh", dir).Output()
+	if err != nil {
+		// no sub-uid range: every file is ours, but for the overlay's own
+		// work directory (mode 000, empty)
+		var b bytes.Buffer
+		n := 0
+		var locked []string
+		defer func() {
+			for _, p := range locked {
+				_ = os.Chmod(p, 0)
+			}
+		}()
+		err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if fi, e := d.Info(); e == nil && d.IsDir() && fi.Mode().Perm() == 0 {
+				if e := os.Chmod(p, 0o700); e != nil {
+					return e
+				}
+				locked = append(locked, p)
+			}
+			b.WriteString(p + "\n")
+			if d.Type().IsRegular() {
+				data, err := os.ReadFile(p)
+				if err != nil {
+					return err
+				}
+				b.Write(data)
+				n++
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("read %s: %v", dir, err)
+		}
+		out = append(b.Bytes(), []byte("\n"+strconv.Itoa(n)+"\n")...)
+	}
+	for _, m := range markers {
+		if bytes.Contains(out, []byte(m)) {
+			t.Fatalf("the host's files under %s hold the plaintext %q", dir, m)
+		}
+	}
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	n, _ := strconv.Atoi(strings.TrimSpace(lines[len(lines)-1]))
+	return n
+}
+
+// rangeMode reports whether sandboxes here map a range of uids (the
+// sub-uid mode): newuidmap and a range for this user.
+func rangeMode(t *testing.T) bool {
+	return exec.Command("unshare", "-U", "--map-root-user", "--map-auto", "true").Run() == nil
+}
+
+// A home born encrypted, end to end: created, opened by several users at
+// once through ONE hold, written and read back in sandboxes, by root and
+// by another uid; while it is open the host has no mount of it and reads
+// no plaintext name or content anywhere under homes/; the last release
+// ends the hold and gocryptfs; opened again, everything is there.
+func TestHomeEncrypted(t *testing.T) {
+	w := newWorld(t, nil)
+	s := w.s
+	before := hostMounts(t)
+	if err := s.Probe(); err != nil {
+		t.Fatalf("the probe: %v", err)
+	}
+	if ents, _ := os.ReadDir(s.encRoot()); len(ents) != 0 {
+		t.Fatalf("the probe left %v", ents)
+	}
+	t0 := time.Now()
+	if err := s.Create("alice"); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	created := time.Since(t0)
+	if st, err := s.StateOf("alice"); err != nil || st != StateEncrypted {
+		t.Fatalf("state %q %v", st, err)
+	}
+	if _, err := os.Lstat(s.plainHome("alice")); err == nil {
+		t.Fatal("a plaintext home exists for a home born encrypted")
+	}
+
+	// concurrent opens: one hold
+	const n = 12
+	leases := make([]*Lease, n)
+	var wg sync.WaitGroup
+	t0 = time.Now()
+	for i := range leases {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			l, err := s.Acquire("alice")
+			if err != nil {
+				t.Errorf("acquire %d: %v", i, err)
+				return
+			}
+			leases[i] = l
+		}()
+	}
+	wg.Wait()
+	if t.Failed() {
+		return
+	}
+	opened := time.Since(t0)
+	initPid, gcPid := w.holdPids(s, "alice")
+	for _, l := range leases {
+		if l.hd != leases[0].hd {
+			t.Fatal("two holds for one person's concurrent opens")
+		}
+	}
+
+	const nameMark, bodyMark = "NAME-MARK-41c9d0", "BODY-MARK-9ae317-never-on-the-host"
+	one := w.run(leases[0], `cd ~ && echo `+bodyMark+` > `+nameMark+`.txt && mkdir -p .claude/projects && echo '{"session":"history"}' > .claude/projects/s.jsonl && stat -c 'home %u %a' . && stat -f -c 'blocks %b' .`)
+	wantAll(t, "the first session", one, "home 0 700")
+	if strings.Contains(one, "blocks 0\n") {
+		t.Errorf("statfs reports no blocks to root:\n%s", one)
+	}
+	two := w.run(leases[1], `cat ~/`+nameMark+`.txt ~/.claude/projects/s.jsonl && echo more >> ~/.claude/projects/s.jsonl`)
+	wantAll(t, "a second session", two, bodyMark, `{"session":"history"}`)
+
+	if rangeMode(t) {
+		out := w.run(leases[2], `cd ~ && chmod 711 . && mkdir -m 777 pub && setpriv --reuid=1000 --regid=1000 --clear-groups sh -c 'echo by-1000 > ~/pub/w && stat -c "%u:%g %n" ~/pub/w'`)
+		wantAll(t, "a non-root uid", out, "1000:1000 /home/h/pub/w")
+		out = w.run(leases[3], `stat -c "%u:%g %n" ~/pub/w && setpriv --reuid=1000 --regid=1000 --clear-groups cat ~/pub/w`)
+		wantAll(t, "owners in another session", out, "1000:1000 /home/h/pub/w", "by-1000")
+	}
+
+	// the host, with the home open
+	w.noHostMounts(before)
+	homes := filepath.Join(w.root, "homes")
+	if files := hostReads(t, homes, nameMark, bodyMark, "session", "history", ".claude", "by-1000"); files < 5 {
+		t.Fatalf("homes/ holds %d files: the writes did not land in the volume", files)
+	}
+	// what the host does see, and where
+	ents, _ := os.ReadDir(homes)
+	if len(ents) != 1 || ents[0].Name() != encDir {
+		t.Fatalf("homes/ holds %v, want only %s", ents, encDir)
+	}
+	// the key is nowhere a process listing shows it
+	k, err := w.barrier.DeriveKey(keyLabel("alice"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pw := string(mustPassword(t, k))
+	for _, pid := range []int{initPid, gcPid} {
+		for _, f := range []string{"cmdline", "environ"} {
+			b, err := os.ReadFile(fmt.Sprintf("/proc/%d/%s", pid, f))
+			if err != nil {
+				t.Logf("/proc/%d/%s: %v (not checked)", pid, f, err)
+				continue
+			}
+			if bytes.Contains(b, []byte(pw)) {
+				t.Fatalf("the home's password is in /proc/%d/%s", pid, f)
+			}
+		}
+	}
+	rss := vmRSS(gcPid)
+
+	// released one by one: the hold lives until the last
+	for _, l := range leases[:n-1] {
+		l.Release()
+	}
+	if syscall.Kill(initPid, 0) != nil || syscall.Kill(gcPid, 0) != nil {
+		t.Fatal("the hold ended with a lease still out")
+	}
+	leases[n-1].Release()
+	if syscall.Kill(initPid, 0) == nil || syscall.Kill(gcPid, 0) == nil {
+		t.Fatalf("the last release returned with the hold (%d) or gocryptfs (%d) still running: a key is still in memory", initPid, gcPid)
+	}
+	w.noHostMounts(before)
+	hostReads(t, homes, nameMark, bodyMark, "history")
+
+	// opened again: everything is there
+	l, err := s.Acquire("alice")
+	if err != nil {
+		t.Fatalf("re-open: %v", err)
+	}
+	again := w.run(l, `cat ~/`+nameMark+`.txt ~/.claude/projects/s.jsonl`)
+	wantAll(t, "after a re-open", again, bodyMark, `{"session":"history"}`, "more")
+	l.Release()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if len(w.ended) != 0 {
+		t.Errorf("holds this Store ended were reported as deaths: %v", w.ended)
+	}
+	t.Logf("measured here: Create %v; %d concurrent opens (one hold start) %v; gocryptfs RSS with the home open %s", created.Round(time.Millisecond), n, opened.Round(time.Millisecond), rss)
+}
+
+// mustPassword is the password text of a derived key (keys.go's encoding).
+func mustPassword(t *testing.T, k []byte) []byte {
+	t.Helper()
+	s := &Store{o: Options{Derive: func(string) ([]byte, error) { return k, nil }}}
+	pw, err := s.password("x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pw
+}
+
+// vmRSS is a process's resident memory, as /proc says it.
+func vmRSS(pid int) string {
+	b, _ := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
+	for _, line := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(line, "VmRSS:") {
+			return strings.Join(strings.Fields(line)[1:], " ")
+		}
+	}
+	return "(unknown)"
+}
+
+// A sealed vault: an open is refused with the reason; sealing ends the
+// holds — no gocryptfs is left, the host still reads no plaintext — and
+// after the unseal the home is as it was.
+func TestHomeSealedVault(t *testing.T) {
+	w := newWorld(t, nil)
+	s := w.s
+	before := hostMounts(t)
+	if err := s.Create("alice"); err != nil {
+		t.Fatal(err)
+	}
+	l, err := s.Acquire("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const mark = "SEALED-MARK-77b0c2"
+	w.run(l, `echo `+mark+` > ~/f`)
+	initPid, gcPid := w.holdPids(s, "alice")
+
+	// the seal: the vault's key goes, then the homes
+	w.barrier.Seal()
+	accounts, _ := s.Seal("The vault was sealed, so this session was ended: your home is encrypted with it.")
+	if fmt.Sprint(accounts) != "[alice]" {
+		t.Fatalf("sealed %v", accounts)
+	}
+	if syscall.Kill(initPid, 0) == nil || syscall.Kill(gcPid, 0) == nil {
+		t.Fatalf("Seal returned with the hold (%d) or gocryptfs (%d) still running", initPid, gcPid)
+	}
+	select {
+	case <-l.Done():
+	default:
+		t.Fatal("a lease across a seal is not Done")
+	}
+	if f, err := l.Mount(); err == nil {
+		f.Close()
+		t.Fatal("a mount from a sealed home")
+	}
+	w.mu.Lock()
+	if len(w.sessions) != 1 || !strings.HasPrefix(w.sessions[0], "alice: The vault was sealed") {
+		t.Errorf("sessions ended: %q", w.sessions)
+	}
+	if len(w.ended) != 0 {
+		t.Errorf("a seal was reported as a death: %v", w.ended)
+	}
+	w.mu.Unlock()
+	w.noHostMounts(before)
+	hostReads(t, filepath.Join(w.root, "homes"), mark)
+
+	// sealed: refused, with the reason, and nothing started
+	_, err = s.Acquire("alice")
+	if !IsSealed(err) || !strings.Contains(err.Error(), "the vault is sealed — an admin has to unseal it") {
+		t.Fatalf("an open while sealed: %v", err)
+	}
+	if err := s.Create("bob"); !IsSealed(err) {
+		t.Fatalf("a creation while sealed: %v", err)
+	}
+	if _, err := os.Lstat(s.dir("bob")); err == nil {
+		t.Fatal("a home was created while sealed")
+	}
+	if len(s.Holding()) != 0 {
+		t.Fatalf("holding %v while sealed", s.Holding())
+	}
+	l.Release()
+
+	// unsealed: the home is as it was
+	if err := w.barrier.Unseal(itPassphrase); err != nil {
+		t.Fatal(err)
+	}
+	l2, err := s.Acquire("alice")
+	if err != nil {
+		t.Fatalf("after the unseal: %v", err)
+	}
+	defer l2.Release()
+	wantAll(t, "after the unseal", w.run(l2, `cat ~/f`), mark)
+}
+
+// A wrong key — another workspace's vault over this workspace's homes — is
+// refused, and the volume is not touched; so is a gocryptfs without the
+// mode, and an xbind without sandboxes. None of them opens the plaintext
+// directory that sits where a kept original would.
+func TestHomeFailsClosed(t *testing.T) {
+	w := newWorld(t, nil)
+	s := w.s
+	_, gocryptfs := itEnv(t)
+	before := hostMounts(t)
+	if err := s.Create("alice"); err != nil {
+		t.Fatal(err)
+	}
+	l, err := s.Acquire("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.run(l, `echo real > ~/f`)
+	l.Release()
+	// a kept original beside the volume: must never be what a session gets
+	const kept = "KEPT-ORIGINAL-must-not-be-mounted"
+	mustWrite(t, filepath.Join(s.plainHome("alice"), "old"), kept)
+	digest := tree(t, filepath.Join(w.root, "homes"))
+	refused := func(what string, s2 *Store, wants ...string) {
+		t.Helper()
+		l, err := s2.Acquire("alice")
+		if err == nil {
+			out := w.run(l, `ls ~; cat ~/old 2>&1`)
+			l.Release()
+			t.Fatalf("%s: the home was opened:\n%s", what, out)
+		}
+		for _, want := range wants {
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("%s: the refusal %q does not say %q", what, err, want)
+			}
+		}
+		if now := tree(t, filepath.Join(w.root, "homes")); now != digest {
+			t.Fatalf("%s: homes/ changed:\n%s\nwas:\n%s", what, now, digest)
+		}
+		if len(s2.Holding()) != 0 {
+			t.Fatalf("%s: a hold is registered", what)
+		}
+		w.noHostMounts(before)
+	}
+
+	// another vault: its own data key, so another password for "home:alice"
+	otherDir := t.TempDir()
+	other, err := vault.Open(otherDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Init("another workspace's passphrase"); err != nil {
+		t.Fatal(err)
+	}
+	refused("another vault's key", w.store(gocryptfs, other, nil), "could not be mounted", "Password incorrect")
+
+	if stock := os.Getenv("XBIN_GOCRYPTFS_STOCK"); stock != "" {
+		refused("a gocryptfs without the mode", w.store(stock, w.barrier, nil), "lacks -xbin-fuse-fd", "is not opened any other way")
+	} else {
+		t.Log("XBIN_GOCRYPTFS_STOCK is not set: the stock-gocryptfs case is not run")
+	}
+	refused("no gocryptfs", w.store("", w.barrier, nil), "no gocryptfs binary", "is not opened any other way")
+	refused("without sandboxes", w.store(gocryptfs, w.barrier, func(o *Options) { o.Isolated = false }), "--isolate", "is not opened any other way")
+
+	// state.json gone, or damaged: refused, the volume untouched, nothing made
+	state := filepath.Join(s.dir("alice"), stateName)
+	good, _ := os.ReadFile(state)
+	for name, body := range map[string][]byte{"damaged": []byte(`{"v":1,"state":"encr`), "missing": nil} {
+		if body == nil {
+			if err := os.Rename(state, state+".aside"); err != nil { // (the test's own move)
+				t.Fatal(err)
+			}
+		} else if err := os.WriteFile(state, body, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		digest = tree(t, filepath.Join(w.root, "homes"))
+		refused("state.json "+name, s, "this home's state cannot be read")
+		if err := s.Create("alice"); err == nil {
+			t.Fatalf("state.json %s: a new volume was created over the home", name)
+		}
+		if now := tree(t, filepath.Join(w.root, "homes")); now != digest {
+			t.Fatalf("state.json %s: homes/ changed", name)
+		}
+		if body == nil {
+			_ = os.Rename(state+".aside", state)
+		}
+	}
+	if err := os.WriteFile(state, good, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// and the right key still opens it, with what was there
+	l, err = s.Acquire("alice")
+	if err != nil {
+		t.Fatalf("the right key: %v", err)
+	}
+	defer l.Release()
+	out := w.run(l, `cat ~/f; ls ~`)
+	wantAll(t, "the right key", out, "real")
+	if strings.Contains(out, "old") {
+		t.Fatalf("the kept original's file is in the encrypted home:\n%s", out)
+	}
+}
+
+// gocryptfs killed, or the hold killed: reported once, for that person;
+// their state is untouched; nothing is mounted on the host; the next open
+// works and finds the data.
+func TestHomeDeath(t *testing.T) {
+	w := newWorld(t, nil)
+	s := w.s
+	before := hostMounts(t)
+	for _, id := range []string{"alice", "bob"} {
+		if err := s.Create(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lb, err := s.Acquire("bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lb.Release()
+	bobInit, bobGC := w.holdPids(s, "bob")
+	for i, c := range []struct {
+		name   string
+		victim func(init, gc int) int
+	}{
+		{"gocryptfs is killed", func(_, gc int) int { return gc }},
+		{"the hold is killed", func(init, _ int) int { return init }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			l, err := s.Acquire("alice")
+			if err != nil {
+				t.Fatal(err)
+			}
+			w.run(l, fmt.Sprintf(`echo round-%d >> ~/rounds`, i))
+			initPid, gcPid := w.holdPids(s, "alice")
+			stateJSON, _ := os.ReadFile(filepath.Join(s.dir("alice"), stateName))
+			if err := syscall.Kill(c.victim(initPid, gcPid), syscall.SIGKILL); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-l.Done():
+			case <-time.After(20 * time.Second):
+				t.Fatal("the lease was not told its hold is gone")
+			}
+			gone(t, initPid, gcPid)
+			deadline := time.Now().Add(10 * time.Second)
+			for {
+				w.mu.Lock()
+				n := len(w.ended)
+				w.mu.Unlock()
+				if n == i+1 {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("deaths reported: %v, want %d", w.ended, i+1)
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			if f, err := l.Mount(); err == nil {
+				f.Close()
+				t.Fatal("a mount from a dead hold")
+			}
+			if now, _ := os.ReadFile(filepath.Join(s.dir("alice"), stateName)); !bytes.Equal(now, stateJSON) {
+				t.Fatalf("the death changed state.json:\n%s\nwas:\n%s", now, stateJSON)
+			}
+			w.noHostMounts(before)
+			// the next open works, with what was written
+			l2, err := s.Acquire("alice")
+			if err != nil {
+				t.Fatalf("the next open: %v", err)
+			}
+			out := w.run(l2, `cat ~/rounds`)
+			for r := 0; r <= i; r++ {
+				wantAll(t, "the next open", out, fmt.Sprintf("round-%d", r))
+			}
+			l.Release() // the dead hold's lease: releases nothing
+			if s.Open("alice") != 1 {
+				t.Fatalf("open %d after the old lease's release", s.Open("alice"))
+			}
+			l2.Release()
+		})
+	}
+	w.mu.Lock()
+	if fmt.Sprint(w.ended) != "[alice alice]" {
+		t.Errorf("deaths reported: %v", w.ended)
+	}
+	w.mu.Unlock()
+	if syscall.Kill(bobInit, 0) != nil || syscall.Kill(bobGC, 0) != nil {
+		t.Fatal("another person's hold ended")
+	}
+	wantAll(t, "another person's home", w.run(lb, `echo fine`), "fine")
+}
+
+// Two xbinds on one workspace: the second cannot serve a volume the first
+// holds — two gocryptfs never run on one cipher directory.
+func TestHomeOneHoldPerVolume(t *testing.T) {
+	w := newWorld(t, nil)
+	_, gocryptfs := itEnv(t)
+	if err := w.s.Create("alice"); err != nil {
+		t.Fatal(err)
+	}
+	l, err := w.s.Acquire("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.run(l, `echo first > ~/f`)
+	second := w.store(gocryptfs, w.barrier, nil)
+	old := lockWait
+	lockWait = 300 * time.Millisecond
+	defer func() { lockWait = old }()
+	if l2, err := second.Acquire("alice"); err == nil {
+		l2.Release()
+		t.Fatal("a second xbind opened a volume the first is serving")
+	} else if !strings.Contains(err.Error(), "already being served") {
+		t.Fatalf("the refusal: %v", err)
+	}
+	wantAll(t, "the first xbind's session", w.run(l, `cat ~/f`), "first")
+	// the first lets go: the second serves it
+	l.Release()
+	lockWait = old
+	l2, err := second.Acquire("alice")
+	if err != nil {
+		t.Fatalf("the second xbind, after the first let go: %v", err)
+	}
+	defer l2.Release()
+	wantAll(t, "the second xbind's session", w.run(l2, `cat ~/f`), "first")
+}
+
+// The probe, for real: it passes here, leaves nothing, and changes nothing
+// else under homes/; a gocryptfs without the mode is refused with the
+// reason and no volume is made with it.
+func TestHomeProbe(t *testing.T) {
+	w := newWorld(t, nil)
+	_, gocryptfs := itEnv(t)
+	homes := filepath.Join(w.root, "homes")
+	mustWrite(t, filepath.Join(homes, "bob", ".bashrc"), "bob's plaintext home")
+	mustWrite(t, filepath.Join(homes, "owner", ".claude", "x"), "the root token's")
+	before := hostMounts(t)
+	was := tree(t, homes)
+	t0 := time.Now()
+	if err := w.s.Probe(); err != nil {
+		t.Fatalf("the probe: %v", err)
+	}
+	took := time.Since(t0)
+	if ents, _ := os.ReadDir(w.s.encRoot()); len(ents) != 0 {
+		t.Fatalf("the probe left %v", ents)
+	}
+	_ = os.Remove(w.s.encRoot()) // (the test's own: so the trees compare)
+	if now := tree(t, homes); now != was {
+		t.Fatalf("the probe changed homes/:\n%s\nwas:\n%s", now, was)
+	}
+	w.noHostMounts(before)
+	if out, _ := exec.Command("pgrep", "-f", w.root).Output(); len(bytes.TrimSpace(out)) != 0 {
+		t.Fatalf("the probe left a process: %s", out)
+	}
+	t.Logf("measured here: the probe (create a volume, mount it, write through it, remove it) %v", took.Round(time.Millisecond))
+
+	// the vault sealed: the probe still passes (it uses nothing of the vault's)
+	w.barrier.Seal()
+	if err := w.store(gocryptfs, w.barrier, nil).Probe(); err != nil {
+		t.Fatalf("the probe with the vault sealed: %v", err)
+	}
+	_ = w.barrier.Unseal(itPassphrase)
+
+	stock := os.Getenv("XBIN_GOCRYPTFS_STOCK")
+	if stock == "" {
+		t.Skip("XBIN_GOCRYPTFS_STOCK is not set: the stock-gocryptfs case is not run")
+	}
+	s2 := w.store(stock, w.barrier, nil)
+	err := s2.Probe()
+	if err == nil || !strings.Contains(err.Error(), "lacks -xbin-fuse-fd") {
+		t.Fatalf("a stock gocryptfs: %v", err)
+	}
+	if err := s2.Create("carol"); err == nil || !strings.Contains(err.Error(), "lacks -xbin-fuse-fd") {
+		t.Fatalf("a creation with a stock gocryptfs: %v", err)
+	}
+	if _, err := os.Lstat(s2.dir("carol")); err == nil {
+		t.Fatal("a home was created with a gocryptfs that cannot serve it")
+	}
+}
+
+// The processes that hold a home's key: no core dumps, the vault's
+// passphrase not in gocryptfs' environment, and — where xbind has a
+// delegated cgroup — a leaf of their own with a memory ceiling and no swap.
+func TestHomeKeyHolders(t *testing.T) {
+	t.Setenv("XBIN_VAULT_PASSPHRASE", "PASSPHRASE-SENTINEL-must-not-reach-gocryptfs")
+	cg := cgroup.New()
+	w := newWorld(t, func(o *Options) { o.Leaf = CgroupLeaf(cg) })
+	s := w.s
+	if err := s.Create("alice"); err != nil {
+		t.Fatal(err)
+	}
+	l, err := s.Acquire("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.run(l, `echo x > ~/f`)
+	initPid, gcPid := w.holdPids(s, "alice")
+	for _, pid := range []int{initPid, gcPid} {
+		b, err := os.ReadFile(fmt.Sprintf("/proc/%d/limits", pid))
+		if err != nil {
+			t.Fatalf("limits of %d: %v", pid, err)
+		}
+		found := false
+		for _, line := range strings.Split(string(b), "\n") {
+			if strings.HasPrefix(line, "Max core file size") {
+				found = true
+				if f := strings.Fields(line); len(f) < 6 || f[4] != "0" || f[5] != "0" {
+					t.Errorf("process %d may dump core: %s", pid, line)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("no core limit line for %d", pid)
+		}
+	}
+	env, err := os.ReadFile(fmt.Sprintf("/proc/%d/environ", gcPid))
+	if err != nil {
+		t.Logf("gocryptfs' environment is not readable here (%v): not checked", err)
+	} else if bytes.Contains(env, []byte("SENTINEL")) || bytes.Contains(env, []byte("XBIN_")) {
+		t.Errorf("gocryptfs' environment holds xbind's: %q", env)
+	}
+	if hostEnv, err := os.ReadFile(fmt.Sprintf("/proc/%d/environ", initPid)); err == nil && bytes.Contains(hostEnv, []byte("SENTINEL")) {
+		t.Errorf("the hold's init has the vault passphrase in its environment")
+	}
+	cmdline, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", gcPid))
+	args := strings.Split(strings.TrimRight(string(cmdline), "\x00"), "\x00")
+	want := "gocryptfs -fg -q -nosyslog -xbin-fuse-fd"
+	if !strings.HasPrefix(strings.Join(args, " "), want) || !strings.Contains(strings.Join(args, " "), "-passfile /proc/self/fd/5 /c /dev/fd/4") {
+		t.Errorf("gocryptfs runs as %q", args)
+	}
+
+	if !cg.Enabled() {
+		l.Release()
+		itSkip(t, "no delegated cgroup here: the leaf is not checked (run under systemd-run --user --scope -p Delegate=yes)")
+	}
+	for _, pid := range []int{initPid, gcPid} {
+		b, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cgroup", pid))
+		if !strings.Contains(string(b), "comp-home-alice") {
+			t.Errorf("process %d is in cgroup %q, not the home's leaf", pid, strings.TrimSpace(string(b)))
+		}
+	}
+	b, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cgroup", gcPid))
+	leaf := filepath.Join("/sys/fs/cgroup", strings.TrimPrefix(strings.TrimSpace(string(b)), "0::"))
+	for file, want := range map[string]string{"memory.max": strconv.Itoa(HoldMemMax), "memory.swap.max": "0"} {
+		got, err := os.ReadFile(filepath.Join(leaf, file))
+		if err != nil || strings.TrimSpace(string(got)) != want {
+			t.Errorf("%s/%s = %q (%v), want %s", leaf, file, strings.TrimSpace(string(got)), err, want)
+		}
+	}
+	l.Release()
+	if _, err := os.Stat(leaf); err == nil {
+		t.Errorf("the leaf %s is still there after the hold ended", leaf)
+	}
+}

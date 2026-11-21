@@ -76,7 +76,7 @@ Release A is **not** migration, not the D245 copies inside the volume
 | This document, D254 | written |
 | WP1 the gocryptfs patch, its build, the probe | built: `hack/gocryptfs-patches/0002-xbin-fuse-fd.patch`, `hack/build-gocryptfs.sh` (which refuses a build without it), `homestore.CheckGocryptfs` |
 | WP0 the hold as a stack | built: `sandbox.HoldSpec.Volume` + `Overlays`, `StartHoldWith`, `InitVolume`, `Hold.MountOf` / `Raw` / `AddOverlay` / `DropOverlay`, `confine.Mounted`, `term`'s `layerAt` (§3.9). D245's hold is the same code path as before, its tests unchanged and green |
-| WP2 `internal/homestore` | not started |
+| WP2 `internal/homestore` | built, **not wired in**: `Store` (`StateOf`, `Create`, `Acquire` → `Lease.Mount` / `Raw` / `Release`, `Seal`, `Close`, `Probe` / `Available`), `CgroupLeaf`, `CheckGocryptfs` (§3.10). Nothing calls it yet |
 | WP3 terminal integration, WP6 words, WP7 docs, WP8 helpers and the kernel matrix | after an independent security review of WP0–2 |
 | WP4, WP5 (release B), WP9 | not started |
 
@@ -127,6 +127,14 @@ answers "Transport endpoint is not connected" and the hold ends (E7); a
 copy overlay with lower and upper in the same volume (E3). Thirty
 start-and-stop cycles of the stack (hold, gocryptfs, one overlay) take
 0.6–1.6 s in the test.
+
+**Cost, taken again by WP2's tests (E6)**, tmpfs and btrfs, both uid
+modes: creating a home (a hold's namespaces, `gocryptfs -init -scryptn
+10`, state, rename) 8–27 ms; opening one (the hold, gocryptfs, the overlay,
+ready for its first clone) 11–21 ms; the availability probe (create,
+mount, write through a clone, remove) 25–34 ms; gocryptfs with a home open
+and a few files written 20–23 MiB resident (the design: 30 MiB idle).
+Not taken again: §3.8's speed table, the 81 MiB after a large checkout.
 
 **Single-uid hosts** (no sub-uid range: one uid mapped, `setgroups`
 denied): owner preservation cannot be used there — gocryptfs calls
@@ -411,6 +419,101 @@ why.
   says where a layer's upper and work directories are; WP4 gives it its
   second answer.
 
+### 3.10 As built (WP2): `internal/homestore`
+
+A package with tests and a probe. **Nothing calls it**: no session is
+handed an encrypted home and none is created until WP3.
+
+**On disk.** `homes/.enc/<account id>/` holds `vol/` (the cipher
+directory), `state.json` (`{"v":1,"state":"encrypted","account":"<id>",
+"since":…,"born":true}` — `account` is the id the key was derived for,
+so a directory renamed by hand is noticed) and `lock`. `StateOf` answers
+plain (no directory at all), migrating or encrypted; a directory that is
+there with no `state.json`, one that does not parse, a state or a format
+it does not know, another account's, a link or a file in its place, or
+`encrypted` without a volume, is `ErrStateUnreadable` — the person's
+sessions are refused with the reason, and neither `Acquire` nor `Create`
+gets past it or changes anything.
+
+**Birth** (`Create`). For an account with NO home: it refuses an existing
+`homes/.enc/<id>` of any kind and an existing `homes/<id>` (a link there
+counts) — a plaintext home is migrated, never shadowed by an empty volume.
+The volume is made under `homes/.enc/.new-<id>-<random>/` by
+`sandbox.InitVolume`, its `state.json` and `lock` written, and the
+directory given its name by ONE rename that replaces nothing
+(`RENAME_NOREPLACE`). §2.2 had `gocryptfs -init` run in place; that leaves
+a window in which `homes/.enc/<id>` exists without a state, which by this
+document's own rule refuses that person for good. A creation that fails
+removes the files it made, each by name; a directory with anything else
+in it is left whole. A stale `.new-…` from a crash is left alone (it is
+no home: no account id starts with a dot).
+
+**Opening** (`Acquire` → a `Lease`). Per account, under that account's
+lock: state must be encrypted; the host must be able (`Available`); the
+volume's `lock` is flocked (waiting up to 3 s for a hold that is just
+ending, then "this home is already being served"); the key is derived and
+put on a pipe; the hold is started with the `own` overlay (`Upper: home`,
+`Work: work`, an EMPTY lower) in its cgroup leaf. Leases are counted; the
+last `Release` ends the hold and returns once it is reaped. Concurrent
+opens share one hold. A hold that dies by itself is reported once
+(`Options.Ended`) and replaced at the next open — also at one that comes
+before the report is done; the sessions to end are those whose lease is
+`Done`. `Seal` bumps an epoch, ends each person's sessions
+(`Options.EndSessions`), then their hold whether or not a session is
+left; an open that was starting a hold across the seal closes it again.
+
+**Where the key is** — in the package's own words, `doc.go`. In short:
+derived in xbind at the first lease (32 bytes and their base64 text, both
+zeroed once written), then only in a pipe the hold's init passes on and
+never reads, then in gocryptfs (non-dumpable, core limit 0, no swap where
+it has a leaf) until the last lease, a seal or a death kills it. Never an
+argument, an environment variable or a file. The hold's init gets a
+three-variable environment of its own, gocryptfs an empty one: xbind's
+may hold `XBIN_VAULT_PASSPHRASE`.
+
+**The cgroup leaf** (`CgroupLeaf`): `home-<id>` under xbind's delegated
+subtree, `memory.max` 1 GiB (`HoldMemMax` — this document's §3.4 asked for
+a ceiling and named none; the number is the build's, far above the
+measured use, and reaching it ends that one person's sessions),
+`memory.swap.max` 0. Without delegation the hold runs in xbind's cgroup,
+as D245's do.
+
+**Availability** (`Probe`, `Available`; §3.7). Static: sandboxes on, a
+vault (`Options.NoVault` carries boot's reason for none), user namespaces,
+`CheckGocryptfs`. Then by doing it: a throwaway volume under
+`homes/.enc/.probe-<random>/` — on the filesystem homes live on, with a
+random password of its own, so it works while the vault is sealed — is
+created, mounted with the `own` overlay, and xbind itself makes a
+directory, writes, renames, reads and removes a file through a clone.
+xbind works through a clone only there, never in a person's home. The
+throwaway is removed by a walk that cannot leave it (`os.Root`) and that
+refuses any directory without the probe's name, place and marker file.
+
+**What it removes** (`TestNothingOfAPersonsIsRemoved` holds the list, by
+a `removes-ok:` reason on each call): a failed `Create`'s own files; the
+probe's throwaway volume and the probe's own test file inside it; its
+cgroup leaf. One rename: the new volume getting its name, replacing
+nothing. Nothing else — no volume, no plaintext home, no home copy, on no
+path.
+
+**For WP3.** `term.homeBind` asks `StateOf(account id)`: plain or
+migrating → the plaintext bind as today; encrypted → `Acquire`, the bind
+is `sandbox.Bind{Dst: <ws>/homes/<home key>, Mount: lease.Mount()}`,
+`Release` when the sandbox is gone; an error → the session is refused with
+it. A new account with no `homes/<id>` and no `homes/.enc/<id>` gets
+`Create` when `Available()` is nil; when it is not, a plaintext home as
+today, labelled with the reason; when the vault is sealed, a refusal —
+never a plaintext home because the vault happened to be sealed. `Probe`
+runs at boot with `Options.NoVault` and `Isolated` from boot's own
+resolution; `Seal` is called from `apiVaultSeal` after `barrier.Seal()`
+with `EndSessions` wired to the terminal manager; `Ended` ends the
+sessions whose lease is done. The root token's sessions never reach the
+store (`checkAccount` refuses `owner`). Skeleton dotfiles (§4.1 row 2)
+are still to be written by the hold's init. Open for WP3 to decide: a
+person with an encrypted home on a tile they have not trusted — D245's
+copy has a host-path lower, which an encrypted home does not have (refuse
+until WP4, or pull WP4 into release A).
+
 ## 4. Every host-side access to a home
 
 Rule (D78): nothing runs as xbind on data a sandbox can write. Each access below either goes away or runs in a confined helper with a clone attached.
@@ -599,6 +702,55 @@ Riskiest unknowns, in order:
 7. **One volume for the home and its untrusted-tile copies.** Code in an untrusted tile already reads the whole home (D245 §9) and now talks to the same gocryptfs process that holds it; a logic bug in gocryptfs reachable from a session could reach the real home's data for writing. The alternative is one volume (and one more process) per copy. For WP4's review.
 8. **Sharing locks and inotify across two sessions' clones** follows from one superblock and D245 relies on it; I measured both only within one clone.
 9. fscrypt's exact limits (unprivileged key add, user namespaces) — not measured; it was rejected on host visibility and filesystem support, which do not depend on them.
+
+**Since measured** (§0.3): item 4 — owners are preserved over a
+handed-over fd, with `-allow_other`; item 8 — locks and inotify are shared
+across two sessions' clones. Still open: 1 (every test so far ran on 7.2
+only), 2, 3, 5, 6, 7, 9.
+
+### 9.1 For the security review of WP0–2
+
+Questions the build leaves for an independent reader, before WP3 hands a
+home to a session:
+
+1. **What runs in the hold.** Its init keeps every capability in its user
+   namespace (as D245's does) and gocryptfs runs as that namespace's root
+   — it needs `CAP_SETUID`/`CAP_SETGID` for owner preservation and file
+   capabilities for the ciphertext of other uids. Neither has a seccomp
+   filter. Is a narrower profile for gocryptfs worth its risk of breaking
+   a file operation?
+2. **`raw`**, the clone of the volume itself, is given to whoever holds a
+   `Lease`. Only xbind's confined runs are meant to get it (WP4, WP5); a
+   session's sandbox must never. It is a method, not a policy.
+3. **xbind works through a detached clone in the probe** — its own
+   throwaway volume, never a person's. Is that line firm enough, or
+   should the probe run its file work in a confined sandbox too (it then
+   needs the rootfs at boot)?
+4. **The overlay's directories are named to the kernel as
+   `/proc/self/fd/N`**, which is what a session's `/proc/self/mountinfo`
+   then shows for its home (`upperdir=/proc/self/fd/7`). It names nothing
+   of the host; it is odd to read.
+5. **The lock is advisory** (`flock` on `homes/.enc/<id>/lock`): it holds
+   between xbinds, not against a program that ignores it, and its meaning
+   on a network filesystem under `homes/` was not looked at.
+6. **The password's time in the pipe**: from xbind's write until gocryptfs
+   reads it, the hold's init could read it too. The init is xbind's own
+   binary; it is one more process the key passes by, though not through.
+7. **The memory ceiling** (1 GiB, no swap) is a number without a
+   measurement behind it at scale (§9 item 5): too low and a large
+   checkout ends a person's sessions.
+8. **Owner preservation rests on upstream behaviour**: gocryptfs switches
+   it on for `-allow_other` as root. A later gocryptfs that changed that
+   would lose owners silently in the sub-uid mode; `TestHoldStack` and
+   `TestHomeEncrypted` would catch it (their red runs are on record), a
+   host without sub-uids would not notice.
+9. **Same-uid readers** (§1.2) are unchanged by this build: a process of
+   xbind's uid on the host can enter a session's or the hold's namespaces.
+   `PR_SET_DUMPABLE 0` on the init and gocryptfs stops core files, not
+   that.
+10. **A seal that cannot end a session** still ends the hold: the
+    session's home then answers errors. Is "errors" acceptable for the
+    seconds until the session is gone, or should Seal wait and report?
 
 Not decided here, deliberately: the nested-user-namespace launch that would remove the overlay (§3.2); moving tile data's mounts into holds (decision 6b); a "direct" (no overlay) home for single-uid hosts — possible, since no other uid exists there, but a second code path.
 

@@ -151,6 +151,12 @@ func StartHoldWith(hs HoldSpec, o HoldOptions) (*Hold, error) {
 	if err != nil {
 		return nil, err
 	}
+	if hs.Volume != nil {
+		// A stack's init gets a small environment of its own, not xbind's:
+		// xbind's may hold the vault's passphrase (auto-unseal), and a
+		// process that handles a home's key has no use for it.
+		cmd.Env = holdEnv()
+	}
 	if o.Cgroup != nil { // straight into its leaf: nothing it starts is ever outside it
 		cmd.SysProcAttr.UseCgroupFD, cmd.SysProcAttr.CgroupFD = true, int(o.Cgroup.Fd())
 	}
@@ -199,6 +205,18 @@ func StartHoldWith(hs HoldSpec, o HoldOptions) (*Hold, error) {
 		return fail(errors.New(strings.TrimPrefix(msg, "err ")))
 	}
 	return hd, nil
+}
+
+// holdEnv is the environment of a stack's init: what the init itself
+// reads (where its temp directory is, the step trace) and nothing else.
+func holdEnv() []string {
+	env := []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin"}
+	for _, k := range []string{"TMPDIR", "XBIN_SANDBOX_DEBUG"} {
+		if v, ok := os.LookupEnv(k); ok {
+			env = append(env, k+"="+v)
+		}
+	}
+	return env
 }
 
 // InitVolume creates the gocryptfs volume v names — `gocryptfs -init` on
