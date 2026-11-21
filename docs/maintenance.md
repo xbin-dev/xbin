@@ -1593,7 +1593,13 @@ happens when a download fails (with a warning) and when a version override
 the scripts read (`QEMU_VERSION`, `NATIVE=1`, …) is set. `HELPERS=vm`
 narrows it to one group. To rebuild everything from source regardless:
 `make helpers-build` (the Makefile's own `make gocryptfs fuse-overlayfs
-vm-assets` targets still work too). A published key with no URL configured
+vm-assets` targets still work too; `GOCRYPTFS_LOCAL=1 make gocryptfs`
+builds gocryptfs with this machine's go instead of docker — the pinned
+modules, each checked against the hash in `hack/build-gocryptfs.sh`, and
+the same patches; a release's binary still comes from the docker build).
+Either build refuses a gocryptfs that lacks one of xbin's two modes
+(`-xbin-single-tenant`, `-xbin-fuse-fd`: `hack/gocryptfs-patches/`,
+applied in name order). A published key with no URL configured
 fails with what to set.
 
 **CI.** The test job runs `make helpers HELPERS=containerfs` before `make

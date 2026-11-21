@@ -74,7 +74,7 @@ Release A is **not** migration, not the D245 copies inside the volume
 | Slice | State |
 |---|---|
 | This document, D254 | written |
-| WP1 the gocryptfs patch, its build, the probe | not started |
+| WP1 the gocryptfs patch, its build, the probe | built: `hack/gocryptfs-patches/0002-xbin-fuse-fd.patch`, `hack/build-gocryptfs.sh` (which refuses a build without it), `homestore.CheckGocryptfs` |
 | WP0 the hold as a stack | not started |
 | WP2 `internal/homestore` | not started |
 | WP3 terminal integration, WP6 words, WP7 docs, WP8 helpers and the kernel matrix | after an independent security review of WP0–2 |
@@ -85,6 +85,34 @@ session is handed an encrypted home, and no home is created encrypted.
 
 Measurements: every number in this document is the design's of 2026-11-18
 unless this section says it was taken again.
+
+**Taken on 2026-11-21, the one the design could not take before the patch
+existed (§9 item 4) — owners over a handed-over fd.** A user + mount + pid
+namespace with the sub-uid mapping; the process mounts FUSE on an fd it
+opened (`fd=N,rootmode=40000,user_id=0,group_id=0,default_permissions`, no
+`allow_other`) and starts the patched gocryptfs on `/dev/fd/N` with
+`-xbin-fuse-fd`; a `userxattr` overlay with an empty lower over a directory
+of the volume; a process of uid 1000 writes through the overlay.
+
+| gocryptfs run with | uid 1000's file, seen through the overlay | its ciphertext file on the host | root's file |
+|---|---|---|---|
+| `-xbin-fuse-fd -allow_other` | **1000:1000** | owned by the sub-uid that 1000 maps to | 0:0 |
+| `-xbin-fuse-fd` alone | 0:0 — the owner is lost | owned by xbind's uid | 0:0 |
+
+So owners ARE preserved over a handed-over fd, with `-allow_other` (which
+then means only that: gocryptfs mounts nothing, so the kernel's
+`allow_other` is not in play). In the same run: the mount answered 9–11 ms
+after gocryptfs started; `statfs` through the overlay gave real numbers to
+root and zeros to uid 1000 (E5, again); uid 1000 got `EACCES` on the FUSE
+mount itself (E2, again); the namespace's parent had no mount; and the
+stock binary given `-xbin-fuse-fd` exited at once (unknown flag), leaving
+the mount answering `ENOTCONN` — it fails closed.
+
+**Single-uid hosts** (no sub-uid range: one uid mapped, `setgroups`
+denied): owner preservation cannot be used there — gocryptfs calls
+`setgroups` before every create — and is not needed, since uid 0 is the
+only uid a session has. The hold runs gocryptfs without `-allow_other`
+there (§3.4).
 
 ---
 
@@ -413,7 +441,7 @@ Keeping the original means a migrated home is on disk **twice** (ciphertext is t
 
 ### 5.5 What people see
 
-- **The person:** the session row and status bar gain a word — "home: yours · encrypted" / "· not encrypted yet" (D245's `SessionHome`, `internal/term/home.go` (`SessionHome`), gets an additive field). The first session after the flip says once: "Your home is now stored encrypted on this host." Nothing to do.
+- **The person:** the session row and status bar gain a word — "home: yours, encrypted" / "home: yours, not encrypted yet" (D245's `SessionHome`, `internal/term/home.go` (`SessionHome`), gets an additive field). The first session after the flip says once: "Your home is now stored encrypted on this host." Nothing to do.
 - **The admin**, console → workspace → homes, and `bx homes status`:
   - per person: encrypted / migrating (progress) / not encrypted (why: no vault, no space, waiting for no sessions, a refused item with its path, unavailable on this host);
   - **"Old unencrypted homes kept on this host"**: each with size and since when, whether it changed after it was encrypted (§5.6), **Delete** per home and **Delete all**, both behind a typed confirmation; `bx homes kept ls`, `bx homes kept rm <user>|--all`. The same list carries the kept D245 layers and the homes of deleted accounts.
