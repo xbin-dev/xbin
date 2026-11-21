@@ -103,7 +103,7 @@ func (c *homeCopies) size(dir string) int64 {
 			return confine.DiskUsage(ctx, dir)
 		}
 	}
-	n, err := usage(filepath.Join(dir, "upper"))
+	n, err := usage(layerAt(dir).upper)
 	if err != nil {
 		return -1
 	}
@@ -156,6 +156,25 @@ func homeCopyID(ident string) string {
 	return "hc_" + hex.EncodeToString(h[:12])
 }
 
+// copyLayer is WHERE a layer's overlay directories are — the one answer
+// to that question, for mounting, measuring and making them (layerAt).
+// Today every layer's are host directories beside its meta.json. For a
+// person whose home is encrypted they will be directories inside that
+// person's volume (D254: plans/homes/encrypted-homes.md WP4), named to
+// their home's hold rather than bound from the host: host is then false
+// and upper and work are paths inside the volume. meta.json and the stamp
+// stay xbind's own files in dir either way.
+type copyLayer struct {
+	dir         string // data/home-copies/<home key>/<id>
+	host        bool   // upper and work are host directories
+	upper, work string
+}
+
+// layerAt is where the layer at dir keeps what was written through it.
+func layerAt(dir string) copyLayer {
+	return copyLayer{dir: dir, host: true, upper: filepath.Join(dir, "upper"), work: filepath.Join(dir, "work")}
+}
+
 func (m *Manager) homeCopiesRoot(homeKey string) string {
 	return filepath.Join(m.Root, "data", homeCopiesDir, homeKey)
 }
@@ -202,6 +221,7 @@ func writeCopyMeta(dir string, meta copyMeta) error {
 // use, and answers the overlay flavour that wrote the layer ("" for one
 // nothing was written to yet).
 func prepareCopy(dir, lower string, src signins.Source) (stamp string, err error) {
+	layer := layerAt(dir)
 	fresh := false
 	if _, err := os.Lstat(filepath.Join(dir, "meta.json")); errors.Is(err, os.ErrNotExist) {
 		fresh = true
@@ -213,7 +233,7 @@ func prepareCopy(dir, lower string, src signins.Source) (stamp string, err error
 	for _, d := range []struct {
 		p    string
 		mode os.FileMode
-	}{{dir, 0o700}, {filepath.Join(dir, "upper"), mode}, {filepath.Join(dir, "work"), 0o700}} {
+	}{{dir, 0o700}, {layer.upper, mode}, {layer.work, 0o700}} {
 		if err := os.MkdirAll(d.p, d.mode); err != nil {
 			return "", err
 		}
@@ -268,7 +288,8 @@ func (c *homeCopies) startHold(dir, lower string, src signins.Source) (overlayHo
 			return h, nil
 		}
 	}
-	spec := sandbox.HoldSpec{Lower: lower, Upper: filepath.Join(dir, "upper"), Work: filepath.Join(dir, "work")}
+	layer := layerAt(dir)
+	spec := sandbox.HoldSpec{Lower: lower, Upper: layer.upper, Work: layer.work}
 	fuse := sandbox.FuseOverlayfs()
 	try := []string{sandbox.HoldKernel, sandbox.HoldFuse}
 	switch {

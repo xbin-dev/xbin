@@ -143,6 +143,17 @@ func Launch(s *Spec) (*exec.Cmd, *Handle, error) {
 		nextFD++
 		h.hold = parent
 	}
+	// A stack's volume key (HoldVolume.Key): the caller's pipe, the init's
+	// to hand to gocryptfs.
+	if s.Hold != nil && s.Hold.Volume != nil {
+		s.Hold.Volume.KeyFD = 0
+		if k := s.Hold.Volume.Key; k != nil {
+			extra = append(extra, k)
+			h.given = append(h.given, k)
+			s.Hold.Volume.KeyFD = nextFD
+			nextFD++
+		}
+	}
 	// Detached mounts the init attaches (Bind.Mount): the caller's files.
 	for i := range s.Binds {
 		b := &s.Binds[i]

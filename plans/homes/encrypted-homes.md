@@ -75,7 +75,7 @@ Release A is **not** migration, not the D245 copies inside the volume
 |---|---|
 | This document, D254 | written |
 | WP1 the gocryptfs patch, its build, the probe | built: `hack/gocryptfs-patches/0002-xbin-fuse-fd.patch`, `hack/build-gocryptfs.sh` (which refuses a build without it), `homestore.CheckGocryptfs` |
-| WP0 the hold as a stack | not started |
+| WP0 the hold as a stack | built: `sandbox.HoldSpec.Volume` + `Overlays`, `StartHoldWith`, `InitVolume`, `Hold.MountOf` / `Raw` / `AddOverlay` / `DropOverlay`, `confine.Mounted`, `term`'s `layerAt` (§3.9). D245's hold is the same code path as before, its tests unchanged and green |
 | WP2 `internal/homestore` | not started |
 | WP3 terminal integration, WP6 words, WP7 docs, WP8 helpers and the kernel matrix | after an independent security review of WP0–2 |
 | WP4, WP5 (release B), WP9 | not started |
@@ -107,6 +107,26 @@ root and zeros to uid 1000 (E5, again); uid 1000 got `EACCES` on the FUSE
 mount itself (E2, again); the namespace's parent had no mount; and the
 stock binary given `-xbin-fuse-fd` exited at once (unknown flag), leaving
 the mount answering `ENOTCONN` — it fails closed.
+
+**Taken on 2026-11-21, the other one the design had only for one clone
+(§9 item 8) — two clones are one filesystem.** Two sandboxes up at the same
+time, each with its own clone of the `own` overlay
+(`TestHoldStackClonesShareOneSuperblock`): what one writes the other reads
+at once; a `flock` and a POSIX lock (`lockf`) held in one make the
+non-blocking attempt in the other fail; an inotify watch (`IN_CREATE` on
+`~`) in one reports a file the other creates. The same test with the
+second sandbox on the volume's own clone instead (another superblock)
+takes both locks — so it does tell one filesystem from two.
+
+**Also taken again by the tests of WP0** (sub-uid mapping, tmpfs backing):
+the host's mount table (the test's own and pid 1's) has no entry for the
+volume while a hold is up; a recursive read of the cipher directory finds
+no plaintext name or content (E1, E7); the volume's own clone serves root
+of a sandbox and refuses uid 1000 (E2); gocryptfs killed → the clone
+answers "Transport endpoint is not connected" and the hold ends (E7); a
+copy overlay with lower and upper in the same volume (E3). Thirty
+start-and-stop cycles of the stack (hold, gocryptfs, one overlay) take
+0.6–1.6 s in the test.
 
 **Single-uid hosts** (no sub-uid range: one uid mapped, `setgroups`
 denied): owner preservation cannot be used there — gocryptfs calls
@@ -349,6 +369,47 @@ Backing store tmpfs, so this is pure overhead — the worst ratio there is. Seco
 | `rm -rf` 19k files | 0.17 | 1.11 | 1.15–1.23 | — |
 
 Sequential through the overlay: ~750–900 MiB/s write, ~1.6 GiB/s read. sqlite, 300 commits: 0.23 s (rollback journal), 0.04 s (WAL). Reading: about 3–4 thousand file creations per second on one thread; the overlay adds 20–35 % to creation-heavy work and nothing measurable to reads. Not measured: `npm install`, a real disk, concurrent sessions, the VM path, kernels other than 7.2.
+
+### 3.9 As built (WP0–WP1), where it differs from §3.4
+
+The design of §3.4 stands; these are the places the code had to differ, and
+why.
+
+- **gocryptfs is started after the pivot, and everything it needs is in the
+  hold's root.** §3.4 drew `cipher/` and `vol/` beside `root/`, outside the
+  root the hold pivots into. gocryptfs opens its cipher directory BY PATH
+  on every root-level operation, so the path must exist in the root it
+  runs in. The hold's root is `/proc`, `/dev/null` (gocryptfs exits
+  without one), `/c` (the cipher directory, a bind), `/v` (the volume),
+  `/e` (the empty lower), `/m` (a small tmpfs: overlays at `/m/o/<name>`,
+  read-only binds of their lowers at `/m/l/<name>`). The binary is opened
+  before the pivot and run through `/proc/self/fd`; its environment is
+  empty (xbind's own may hold the vault passphrase).
+- **`-xbin-fuse-fd`**, not a silent skip of the direct mount: the patch
+  adds a flag, passed on every run, so a stock binary exits on the unknown
+  flag instead of mounting (§0.3, `hack/gocryptfs-patches/0002`). The
+  password is `-passfile /proc/self/fd/N`, the read end of a pipe.
+- **An overlay's directories are named to the kernel by fd.** `upperdir`
+  and `workdir` are `/proc/self/fd/N` of directories the init opened
+  beneath the volume one component at a time without following a link
+  (`holdDir`): a link planted where an overlay's directory should be is
+  refused, never followed. Two overlays whose upper or work directories
+  lie in one another are refused before the kernel is asked.
+- **The socket's requests**: `m` (D245's one overlay, as before), `m <name>`,
+  `raw`, `o <json>` (mount another overlay), `x <name>` (unmount one). A
+  hold of one overlay answers every message with a clone, as it always
+  did, so xbind's side never sends it a stack request (`errNoStack`).
+- **Creating a volume is a run of its own** (`sandbox.InitVolume`):
+  `gocryptfs -init` in a hold's namespaces, nothing mounted. Opening a
+  volume never creates one: an empty or missing cipher directory is
+  refused.
+- **Owner mode**: `-allow_other` (owner preservation) only where the hold
+  maps more than one uid (§0.3).
+- **`Bind.Src`** of a mount bind is not looked at by `sandbox.SubMode`
+  (a VM's exports); the namespace init never looked at it.
+- **D245's layer location** is `term`'s `layerAt` — the one function that
+  says where a layer's upper and work directories are; WP4 gives it its
+  second answer.
 
 ## 4. Every host-side access to a home
 

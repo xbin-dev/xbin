@@ -71,13 +71,14 @@ const (
 
 // Cmd is one confined run. Paths are host paths; every bind lands at the
 // same path inside, so tools print paths the caller understands — except
-// where the run asks for another path to be shown there (DirFrom, At), which
-// only a sandbox can do: a direct run refuses those (ErrNeedsIsolation).
+// where the run asks for another path to be shown there (DirFrom, At) or
+// for a detached mount to be attached (Mounted), which only a sandbox can
+// do: a direct run refuses those (ErrNeedsIsolation).
 type Cmd struct {
 	Argv    []string       // Argv[0] is looked up in PATH (the sandbox's, or the host's when direct)
 	Dir     string         // working directory; bound read-write unless ReadOnlyDir
 	DirFrom string         // host path mounted at Dir (default Dir itself); needs isolation
-	Binds   []sandbox.Bind // more mounts (read-only, masks, At, …); Dir's bind is added for you
+	Binds   []sandbox.Bind // more mounts (read-only, masks, At, Mounted, …); Dir's bind is added for you
 	Env     []string       // on top of a minimal PATH/HOME/LANG (direct: on top of xbind's env minus GIT_*)
 	Net     Net
 	Stdin   io.Reader
@@ -204,6 +205,7 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 		case NetInternet:
 			spec.Net = "relay"
 		}
+		c.withMounts(spec)
 		var err error
 		cmd, h, err = sandbox.Launch(spec)
 		if err != nil {
@@ -261,6 +263,29 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 	return res, err
 }
 
+// mounts reports whether c carries a detached mount to attach (a
+// sandbox.Bind with Mount set: a clone a hold handed out — the volume of
+// an encrypted home for one of xbind's own file tools, D254).
+func (c Cmd) mounts() bool {
+	for _, b := range c.Binds {
+		if b.Mount != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// withMounts makes spec's root one whose mount points are walked without
+// following a symlink (sandbox.Spec.NoFollow, with the base rootfs's own
+// links followed), which is where the init attaches a detached mount: at
+// the mount point it opened, never at a path resolved again. Only a run
+// that carries one is changed.
+func (c Cmd) withMounts(spec *sandbox.Spec) {
+	if c.mounts() {
+		spec.NoFollow, spec.FollowBase = true, true
+	}
+}
+
 // binds is the sandbox's bind list: Dir first — showing DirFrom when set,
 // the working directory stays Dir — then the caller's binds in order, those
 // made by At unmarked.
@@ -283,7 +308,8 @@ func (c Cmd) binds() []sandbox.Bind {
 }
 
 // directOK refuses a direct run that asks for another path at a destination
-// (D119h): DirFrom naming anything but Dir, or a bind made by At. A bind the
+// (D119h): DirFrom naming anything but Dir, a bind made by At, or a
+// detached mount to attach. A bind the
 // caller builds by hand keeps today's direct behaviour whatever its Src and
 // Dst (the git import's ~/.ssh at /root/.ssh): the direct run already sees
 // the host's own files where the sandbox would show them.
@@ -292,6 +318,11 @@ func (c Cmd) directOK() error {
 		return fmt.Errorf("%w (%s shown at %s)", ErrNeedsIsolation, c.DirFrom, c.Dir)
 	}
 	for _, b := range c.Binds {
+		if b.Mount != nil {
+			// a detached mount exists in a sandbox's namespace or nowhere:
+			// never attached on the host, never replaced by b.Src
+			return fmt.Errorf("%w (a mount is attached at %s)", ErrNeedsIsolation, b.Dst)
+		}
 		if src, ok := strings.CutPrefix(b.Src, atMark); ok {
 			return fmt.Errorf("%w (%s shown at %s)", ErrNeedsIsolation, src, b.Dst)
 		}
@@ -326,6 +357,16 @@ func RW(path string) sandbox.Bind { return sandbox.Bind{Src: path, Dst: path} }
 // anything but confine it fails to mount rather than binding silently.
 func At(src, dst string, ro bool) sandbox.Bind {
 	return sandbox.Bind{Src: atMark + src, Dst: dst, RO: ro}
+}
+
+// Mounted attaches a detached mount — a clone a hold handed out
+// (sandbox.Hold.Raw: the volume of an encrypted home, for one of xbind's
+// own file tools) — at dst; needs isolation. There is no source path: a
+// mount that cannot be attached fails the run, it is never replaced by a
+// bind of something on the host. The file stays the caller's, who closes
+// it once the run has ended.
+func Mounted(mount *os.File, dst string, ro bool) sandbox.Bind {
+	return sandbox.Bind{Dst: dst, Mount: mount, RO: ro}
 }
 
 // atMark prefixes the Src of a bind made by At. A path never holds a NUL, so

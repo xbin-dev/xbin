@@ -1,0 +1,901 @@
+//go:build linux && integration
+
+// Run with: go test -tags=integration -run '^TestHoldStack' ./internal/sandbox/
+// The stack (D254): a gocryptfs volume in a hold and the overlays inside
+// it. Needs user namespaces, FUSE, an unpacked rootfs with python3 and
+// setpriv (XBIN_TEST_ROOTFS, or the repo's .rootfs) and xbin's gocryptfs
+// with -xbin-fuse-fd (XBIN_GOCRYPTFS, or bin/gocryptfs); skips otherwise —
+// fails under XBIN_E2E_REQUIRE=1. XBIN_GOCRYPTFS_STOCK, a gocryptfs
+// WITHOUT the mode, adds the "it is refused" case. XBIN_HOLD_TEST_DIR puts
+// the volumes on a filesystem of your choice instead of the temp dir.
+package sandbox
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+// stackSkip skips, or fails where a run must not pass by running nothing.
+func stackSkip(t *testing.T, why string) {
+	t.Helper()
+	if os.Getenv("XBIN_E2E_REQUIRE") == "1" {
+		t.Fatalf("XBIN_E2E_REQUIRE=1 and this machine can't run the test: %s", why)
+	}
+	t.Skip(why)
+}
+
+// stackEnv is what a stack test needs: the rootfs its sandboxes run on and
+// xbin's gocryptfs.
+func stackEnv(t *testing.T) (rootfs, gocryptfs string) {
+	t.Helper()
+	rootfs = os.Getenv("XBIN_TEST_ROOTFS")
+	if rootfs == "" {
+		rootfs, _ = filepath.Abs("../../.rootfs")
+	}
+	if !Available() {
+		stackSkip(t, "no user namespaces")
+	}
+	for _, tool := range []string{"bin/sh", "usr/bin/python3", "usr/bin/setpriv"} {
+		if _, err := os.Stat(filepath.Join(rootfs, tool)); err != nil {
+			stackSkip(t, "no rootfs with "+tool+" (XBIN_TEST_ROOTFS)")
+		}
+	}
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		stackSkip(t, "no /dev/fuse")
+	}
+	gocryptfs = os.Getenv("XBIN_GOCRYPTFS")
+	if gocryptfs == "" {
+		gocryptfs, _ = filepath.Abs("../../bin/gocryptfs")
+	}
+	out, err := exec.Command(gocryptfs, "-hh").CombinedOutput()
+	if !strings.Contains(string(out), "xbin-fuse-fd") {
+		stackSkip(t, fmt.Sprintf("no gocryptfs with -xbin-fuse-fd at %s (%v) — make helpers, or GOCRYPTFS_LOCAL=1 make gocryptfs", gocryptfs, err))
+	}
+	return rootfs, gocryptfs
+}
+
+// stackDir is a directory for a test's volumes: under XBIN_HOLD_TEST_DIR
+// when set (a real filesystem), else the test's temp dir.
+func stackDir(t *testing.T) string {
+	t.Helper()
+	base := os.Getenv("XBIN_HOLD_TEST_DIR")
+	if base == "" {
+		return t.TempDir()
+	}
+	dir, err := os.MkdirTemp(base, "stack-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stackRemove(dir) })
+	return dir
+}
+
+// stackRemove removes a test's volume directory — the test's own, made by
+// stackDir or under t.TempDir. In the sub-uid mode its ciphertext files
+// belong to sub-uids, which this user cannot unlink: a user namespace with
+// the same mapping can.
+func stackRemove(dir string) {
+	// the overlay's work directory is mode 000: ours to open again
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() {
+			_ = os.Chmod(p, 0o700)
+		}
+		return nil
+	})
+	if os.RemoveAll(dir) == nil {
+		return
+	}
+	_ = exec.Command("unshare", "-U", "--map-root-user", "--map-auto", "rm", "-rf", "--", dir).Run()
+	_ = os.RemoveAll(dir)
+}
+
+const stackPassword = "dGhpcyBpcyBhIHRlc3Qga2V5LCBub3QgYSByZWFsIG9uZQ"
+
+// stackKey is a volume's key as a hold takes it: the read end of a pipe
+// holding the password and a newline.
+func stackKey(t *testing.T, pw string) *os.File {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.WriteString(pw + "\n"); err != nil {
+		t.Fatal(err)
+	}
+	w.Close()
+	t.Cleanup(func() { r.Close() })
+	return r
+}
+
+func stackOpts() HoldOptions { return HoldOptions{HostUID: os.Getuid(), HostGID: os.Getgid()} }
+
+// ownOverlay is a person's own home: an empty lower, every write in the volume.
+var ownOverlay = HoldOverlay{Name: "own", Upper: "home", Work: "work"}
+
+// stackVolume makes a new volume and returns its cipher directory.
+func stackVolume(t *testing.T, gocryptfs string) string {
+	t.Helper()
+	cipher := filepath.Join(stackDir(t), "vol")
+	if err := os.Mkdir(cipher, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stackRemove(cipher) })
+	if err := InitVolume(HoldVolume{Cipher: cipher, Bin: gocryptfs, Key: stackKey(t, stackPassword)}, stackOpts()); err != nil {
+		t.Fatalf("create the volume: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(cipher, "gocryptfs.conf")); err != nil {
+		t.Fatalf("the volume has no gocryptfs.conf: %v", err)
+	}
+	return cipher
+}
+
+// stackStart starts a stack over cipher with the given overlays.
+func stackStart(t *testing.T, gocryptfs, cipher string, overlays ...HoldOverlay) *Hold {
+	t.Helper()
+	hd, err := StartHoldWith(HoldSpec{
+		Volume:   &HoldVolume{Cipher: cipher, Bin: gocryptfs, Key: stackKey(t, stackPassword)},
+		Overlays: overlays,
+	}, stackOpts())
+	if err != nil {
+		t.Fatalf("start the stack: %v", err)
+	}
+	t.Cleanup(hd.Close)
+	return hd
+}
+
+// stackSandbox is a sandbox under way with a clone at /home/h.
+type stackSandbox struct {
+	cmd  *exec.Cmd
+	out  *bytes.Buffer
+	done chan error
+}
+
+// stackLaunch starts script in a sandbox over rootfs with the clone f
+// attached at /home/h and returns at once.
+func stackLaunch(t *testing.T, rootfs string, f *os.File, script string) *stackSandbox {
+	t.Helper()
+	spec := &Spec{
+		Lower: []string{rootfs},
+		Binds: []Bind{{Dst: "/home/h", Mount: f}},
+		Entry: "/bin/sh", Argv: []string{"sh", "-c", script},
+		Env:     []string{"PATH=" + RootfsPATH, "HOME=/home/h"},
+		HostUID: os.Getuid(), HostGID: os.Getgid(),
+		NoFollow: true, FollowBase: true, MountGuard: true,
+	}
+	cmd, h, err := Launch(spec)
+	if err != nil {
+		f.Close()
+		t.Fatalf("launch: %v", err)
+	}
+	sb := &stackSandbox{cmd: cmd, out: &bytes.Buffer{}, done: make(chan error, 1)}
+	cmd.Stdout, cmd.Stderr = sb.out, sb.out
+	if err := cmd.Start(); err != nil {
+		f.Close()
+		h.Cleanup()
+		t.Fatalf("start: %v", err)
+	}
+	f.Close() // the init holds its own
+	if err := h.SetupUserns(); err != nil {
+		_ = cmd.Process.Kill()
+		t.Fatalf("userns: %v", err)
+	}
+	go func() {
+		sb.done <- cmd.Wait()
+		h.Cleanup()
+	}()
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	return sb
+}
+
+// wait is what the sandbox printed, once it has ended.
+func (sb *stackSandbox) wait(t *testing.T) string {
+	t.Helper()
+	select {
+	case <-sb.done:
+	case <-time.After(90 * time.Second):
+		_ = sb.cmd.Process.Kill()
+		t.Fatalf("the sandbox did not end:\n%s", sb.out.String())
+	}
+	return sb.out.String()
+}
+
+// stackRun runs script in a sandbox with a clone of hd's overlay name at
+// /home/h ("raw": the volume itself) and returns what it printed.
+func stackRun(t *testing.T, rootfs string, hd *Hold, name, script string) string {
+	t.Helper()
+	return stackLaunch(t, rootfs, stackClone(t, hd, name), script).wait(t)
+}
+
+func stackClone(t *testing.T, hd *Hold, name string) *os.File {
+	t.Helper()
+	var (
+		f   *os.File
+		err error
+	)
+	if name == "raw" {
+		f, err = hd.Raw()
+	} else {
+		f, err = hd.MountOf(name)
+	}
+	if err != nil {
+		t.Fatalf("clone %s: %v", name, err)
+	}
+	return f
+}
+
+func wantAll(t *testing.T, what, out string, wants ...string) {
+	t.Helper()
+	for _, want := range wants {
+		if !strings.Contains(out, want) {
+			t.Fatalf("%s: no %q in\n%s", what, want, out)
+		}
+	}
+}
+
+// hostMountLines is every line of a mount table that this test could have
+// caused: one that names dir, or a gocryptfs mount.
+func hostMountLines(t *testing.T, table, dir string) []string {
+	t.Helper()
+	b, err := os.ReadFile(table)
+	if err != nil {
+		if table == "/proc/self/mountinfo" {
+			t.Fatal(err)
+		}
+		t.Logf("%s is not readable here (%v): not checked", table, err)
+		return nil
+	}
+	var out []string
+	for _, line := range strings.Split(string(b), "\n") {
+		if strings.Contains(line, dir) {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+// stackNoHostMounts fails when this process's mount namespace — or pid
+// 1's, as far as it can be read — has a mount under dir, or a mount that
+// was not there before and is a hold's: anything at a hold's base
+// directory, or a FUSE filesystem with the source name the hold's init
+// gives the volume ("gocryptfs": tile data's own mounts are named by their
+// cipher directory). before is stackHostMounts' answer from before the
+// stack was started; other programs on this machine mount and unmount
+// meanwhile, so a count would say nothing.
+func stackNoHostMounts(t *testing.T, dir string, before map[string]bool) {
+	t.Helper()
+	for _, table := range []string{"/proc/self/mountinfo", "/proc/1/mountinfo"} {
+		if lines := hostMountLines(t, table, dir); len(lines) > 0 {
+			t.Fatalf("%s has a mount under %s: %s", table, dir, strings.Join(lines, "\n"))
+		}
+	}
+	for line := range stackHostMounts(t) {
+		if before[line] {
+			continue
+		}
+		if strings.Contains(line, "/bxhold.") || strings.Contains(line, " - fuse.gocryptfs gocryptfs ") {
+			t.Fatalf("the host's mount table gained a hold's mount: %s", line)
+		}
+	}
+}
+
+// stackHostMounts is this mount namespace's table, a line per mount (its
+// mount point, type, source and options; not its ids, which are reused).
+func stackHostMounts(t *testing.T) map[string]bool {
+	t.Helper()
+	b, err := os.ReadFile("/proc/self/mountinfo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]bool{}
+	for _, line := range strings.Split(string(b), "\n") {
+		if f := strings.SplitN(line, " ", 4); len(f) == 4 {
+			out[f[3]] = true
+		}
+	}
+	return out
+}
+
+// stackCipherScan reads every entry under the cipher directory from the
+// host and fails when a name or a file's content holds one of markers.
+// It returns how many files it read. Where the host cannot read a file
+// (a sub-uid's, mode 0600) it reads it in a user namespace with the same
+// mapping — the host's root could.
+func stackCipherScan(t *testing.T, cipher string, markers ...string) int {
+	t.Helper()
+	out, err := exec.Command("unshare", "-U", "--map-root-user", "--map-auto", "sh", "-c",
+		`cd "$1" && find . -print && find . -type f -exec cat {} +`, "sh", cipher).Output()
+	if err != nil {
+		// no sub-uid range: every file is ours — but for the overlay's own
+		// work directory, mode 000 and empty, which is opened as its owner may
+		var b bytes.Buffer
+		var locked []string
+		defer func() {
+			for _, p := range locked {
+				_ = os.Chmod(p, 0)
+			}
+		}()
+		err = filepath.WalkDir(cipher, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if fi, e := d.Info(); e == nil && d.IsDir() && fi.Mode().Perm() == 0 {
+				if e := os.Chmod(p, 0o700); e != nil {
+					return e
+				}
+				locked = append(locked, p)
+			}
+			b.WriteString(p + "\n")
+			if d.Type().IsRegular() {
+				data, err := os.ReadFile(p)
+				if err != nil {
+					return err
+				}
+				b.Write(data)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("read the ciphertext: %v", err)
+		}
+		out = b.Bytes()
+	}
+	for _, m := range markers {
+		if bytes.Contains(out, []byte(m)) {
+			t.Fatalf("the host's files under %s hold the plaintext %q", cipher, m)
+		}
+	}
+	n := 0
+	_ = filepath.WalkDir(cipher, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			n++
+		}
+		return nil
+	})
+	return n
+}
+
+// stackRangeMode reports whether sandboxes here map a range of uids.
+func stackRangeMode() bool { return detectIDRanges(os.Getuid(), os.Getgid()) != nil }
+
+// One volume, one overlay with an empty lower, several sandboxes: each
+// reads what the others wrote, every write lands in the volume, the host
+// has no mount and reads no plaintext name or content, a non-root uid
+// reads and writes with owners preserved, and the data is there again
+// under a new hold.
+func TestHoldStack(t *testing.T) {
+	rootfs, gocryptfs := stackEnv(t)
+	cipher := stackVolume(t, gocryptfs)
+	before := stackHostMounts(t)
+	hd := stackStart(t, gocryptfs, cipher, ownOverlay)
+
+	const nameMark, bodyMark = "NAME-MARK-7f3a91", "BODY-MARK-c20e55-never-on-the-host"
+	one := stackRun(t, rootfs, hd, "own",
+		`cd ~ && echo `+bodyMark+` > `+nameMark+`.txt && mkdir -p .claude/projects && echo '{"session":1}' > .claude/projects/s.jsonl && ln -s `+nameMark+`.txt link-to-`+nameMark+` && stat -c 'home %u %a' . && stat -f -c 'blocks %b' . && ls -a`)
+	wantAll(t, "the first sandbox", one, "home 0 700", nameMark+".txt", ".claude")
+	if strings.Contains(one, "blocks 0\n") {
+		t.Errorf("statfs through the overlay reports no blocks to root:\n%s", one)
+	}
+	two := stackRun(t, rootfs, hd, "own", `cd ~ && cat `+nameMark+`.txt .claude/projects/s.jsonl && readlink link-to-`+nameMark+` && echo more >> .claude/projects/s.jsonl && wc -l < .claude/projects/s.jsonl`)
+	wantAll(t, "the second sandbox", two, bodyMark, `{"session":1}`, nameMark+".txt", "2")
+
+	// the host, while the hold is up: no mount, no plaintext
+	stackNoHostMounts(t, filepath.Dir(cipher), before)
+	if n := stackCipherScan(t, cipher, nameMark, bodyMark, "session", ".claude"); n < 4 {
+		t.Fatalf("the cipher directory holds %d files: the writes did not land in the volume", n)
+	}
+
+	// the volume itself: root of a sandbox reads it, another uid cannot
+	raw := stackRun(t, rootfs, hd, "raw", `ls ~ && cat ~/home/`+nameMark+`.txt; setpriv --reuid=1000 --regid=1000 --clear-groups ls ~ 2>&1 | head -1; true`)
+	wantAll(t, "the raw clone", raw, "home", "work", bodyMark)
+	if stackRangeMode() && !strings.Contains(raw, "Permission denied") {
+		t.Errorf("another uid could list the volume itself:\n%s", raw)
+	}
+
+	if stackRangeMode() {
+		// a non-root uid of the session: reads, writes, owns what it wrote
+		out := stackRun(t, rootfs, hd, "own", `cd ~ && chmod 711 . && mkdir -m 777 pub && chmod 644 `+nameMark+`.txt && setpriv --reuid=1000 --regid=1000 --clear-groups sh -c 'cat ~/`+nameMark+`.txt && echo by-1000 > ~/pub/w && mkdir ~/pub/d && stat -c "%u:%g %n" ~/pub/w ~/pub/d'`)
+		wantAll(t, "a non-root uid", out, bodyMark, "1000:1000 /home/h/pub/w", "1000:1000 /home/h/pub/d")
+		// … and another sandbox, as root and as that uid, sees the same owners
+		out = stackRun(t, rootfs, hd, "own", `stat -c "%u:%g %n" ~/pub/w ~/`+nameMark+`.txt && setpriv --reuid=1000 --regid=1000 --clear-groups sh -c 'cat ~/pub/w && echo again >> ~/pub/w && stat -c "%u %n" ~/pub/w'`)
+		wantAll(t, "owners in another sandbox", out, "1000:1000 /home/h/pub/w", "0:0 /home/h/"+nameMark+".txt", "by-1000", "1000 /home/h/pub/w")
+	} else {
+		t.Log("single-uid mapping here: the non-root uid part is not run")
+	}
+
+	pid := hd.Pid()
+	hd.Close()
+	if err := syscall.Kill(pid, 0); err == nil {
+		t.Fatalf("the hold's process %d is still there", pid)
+	}
+	if _, err := hd.MountOf("own"); err == nil {
+		t.Fatal("a clone from a closed hold")
+	}
+	stackNoHostMounts(t, filepath.Dir(cipher), before)
+
+	// a new hold over the same volume: everything is there
+	hd2 := stackStart(t, gocryptfs, cipher, ownOverlay)
+	again := stackRun(t, rootfs, hd2, "own", `cat ~/`+nameMark+`.txt && cat ~/.claude/projects/s.jsonl`)
+	wantAll(t, "after a restart of the hold", again, bodyMark, `{"session":1}`, "more")
+}
+
+// stackPy runs a python script in a sandbox.
+func stackPy(script string) string {
+	return "python3 -c " + shellQuote(script)
+}
+
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+// Two clones of one overlay, in two sandboxes that are up at the same
+// time, are ONE filesystem: a write in one is read in the other at once, a
+// flock and a POSIX lock taken in one block the other, and an inotify
+// watch in one sees what the other creates.
+func TestHoldStackClonesShareOneSuperblock(t *testing.T) {
+	rootfs, gocryptfs := stackEnv(t)
+	cipher := stackVolume(t, gocryptfs)
+	hd := stackStart(t, gocryptfs, cipher, ownOverlay)
+
+	const lib = `
+import ctypes, fcntl, os, select, struct, sys, time
+H = os.path.expanduser("~")
+def wait_for(name, secs=30):
+    end = time.time() + secs
+    while not os.path.exists(H + "/" + name):
+        if time.time() > end:
+            print("TIMEOUT waiting for " + name); sys.exit(1)
+        time.sleep(0.02)
+def touch(name):
+    open(H + "/" + name, "w").close()
+`
+	holder := stackLaunch(t, rootfs, stackClone(t, hd, "own"), stackPy(lib+`
+a = open(H + "/flock.lk", "w"); fcntl.flock(a, fcntl.LOCK_EX)
+b = open(H + "/posix.lk", "w"); fcntl.lockf(b, fcntl.LOCK_EX)
+with open(H + "/shared.txt", "w") as f: f.write("written-by-the-holder\n")
+touch("holder-locked")
+wait_for("watcher-watching")
+touch("made-by-the-holder")
+wait_for("watcher-done")
+print("holder: " + open(H + "/shared.txt").read().strip())
+`))
+	watcher := stackLaunch(t, rootfs, stackClone(t, hd, "own"), stackPy(lib+`
+wait_for("holder-locked")
+print("read: " + open(H + "/shared.txt").read().strip())
+for name, lock in (("flock.lk", lambda f: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)), ("posix.lk", lambda f: fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB))):
+    f = open(H + "/" + name, "r+")
+    try:
+        lock(f); print(name + " NOT-BLOCKED")
+    except OSError as e:
+        print(name + " BLOCKED")
+libc = ctypes.CDLL(None, use_errno=True)
+ifd = libc.inotify_init1(0)
+if libc.inotify_add_watch(ifd, H.encode(), 0x100) < 0:  # IN_CREATE
+    print("inotify_add_watch failed"); sys.exit(1)
+touch("watcher-watching")
+seen, end = False, time.time() + 20
+while not seen and time.time() < end:
+    r, _, _ = select.select([ifd], [], [], 0.5)
+    if not r: continue
+    buf = os.read(ifd, 4096); off = 0
+    while off < len(buf):
+        _, _, _, n = struct.unpack_from("iIII", buf, off)
+        name = buf[off+16:off+16+n].rstrip(b"\0").decode(); off += 16 + n
+        if name == "made-by-the-holder": seen = True
+print("inotify SEEN" if seen else "inotify NOT-SEEN")
+with open(H + "/shared.txt", "a") as f: f.write("and-the-watcher\n")
+touch("watcher-done")
+`))
+	w := watcher.wait(t)
+	h := holder.wait(t)
+	wantAll(t, "the watcher", w, "read: written-by-the-holder", "flock.lk BLOCKED", "posix.lk BLOCKED", "inotify SEEN")
+	wantAll(t, "the holder", h, "and-the-watcher")
+	for _, bad := range []string{"NOT-BLOCKED", "NOT-SEEN", "TIMEOUT"} {
+		if strings.Contains(w+h, bad) {
+			t.Fatalf("%s:\nwatcher:\n%s\nholder:\n%s", bad, w, h)
+		}
+	}
+}
+
+// children are pid's child processes, as the host numbers them.
+func children(pid int) []int {
+	// (a child belongs to the thread that started it)
+	tasks, _ := filepath.Glob(fmt.Sprintf("/proc/%d/task/*/children", pid))
+	var out []int
+	for _, task := range tasks {
+		b, _ := os.ReadFile(task)
+		for _, f := range strings.Fields(string(b)) {
+			if n, err := strconv.Atoi(f); err == nil {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
+// stackGocryptfsPid is the gocryptfs a stack's hold started.
+func stackGocryptfsPid(t *testing.T, hd *Hold) int {
+	t.Helper()
+	for _, pid := range children(hd.Pid()) {
+		if b, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid)); bytes.HasPrefix(b, []byte("gocryptfs\x00")) {
+			return pid
+		}
+	}
+	t.Fatalf("the hold %d has no gocryptfs child (children %v)", hd.Pid(), children(hd.Pid()))
+	return 0
+}
+
+// gocryptfs killed, or the hold killed: the hold is gone, a sandbox's
+// clone answers errors and never the host's files, nothing is mounted on
+// the host, the volume is untouched, and the next hold serves it.
+func TestHoldStackDies(t *testing.T) {
+	rootfs, gocryptfs := stackEnv(t)
+	cipher := stackVolume(t, gocryptfs)
+	before := stackHostMounts(t)
+	const loop = `echo kept > ~/kept.txt; touch ~/up; while cat ~/kept.txt >/dev/null 2>&1; do sleep 0.05; done; cat ~/kept.txt 2>&1; ls ~ 2>&1; echo SANDBOX-''SAW-IT-DIE`
+	for _, c := range []struct {
+		name string
+		kill func(hd *Hold) int
+	}{
+		{"gocryptfs is killed", func(hd *Hold) int { return stackGocryptfsPid(t, hd) }},
+		{"the hold is killed", func(hd *Hold) int { return hd.Pid() }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			hd := stackStart(t, gocryptfs, cipher, ownOverlay)
+			gc := stackGocryptfsPid(t, hd)
+			sb := stackLaunch(t, rootfs, stackClone(t, hd, "own"), loop)
+			// wait until the sandbox is reading
+			probe := stackClone(t, hd, "own")
+			deadline := time.Now().Add(30 * time.Second)
+			for {
+				out := stackLaunch(t, rootfs, probe, `test -e ~/up && echo U''P`).wait(t)
+				if strings.Contains(out, "UP") {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("the sandbox never came up:\n%s", sb.out.String())
+				}
+				probe = stackClone(t, hd, "own")
+			}
+			victim := c.kill(hd)
+			if err := syscall.Kill(victim, syscall.SIGKILL); err != nil {
+				t.Fatalf("kill %d: %v", victim, err)
+			}
+			select {
+			case <-hd.Done():
+			case <-time.After(20 * time.Second):
+				t.Fatal("the hold did not end")
+			}
+			for _, pid := range []int{hd.Pid(), gc} {
+				end := time.Now().Add(10 * time.Second)
+				for syscall.Kill(pid, 0) == nil {
+					if time.Now().After(end) {
+						t.Fatalf("process %d is still there", pid)
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+			}
+			out := sb.wait(t)
+			wantAll(t, "the sandbox whose volume died", out, "SANDBOX-SAW-IT-DIE")
+			if !strings.Contains(out, "Transport endpoint is not connected") && !strings.Contains(out, "Stale file handle") && !strings.Contains(out, "Input/output error") {
+				t.Errorf("the dead clone answered no error:\n%s", out)
+			}
+			if _, err := hd.MountOf("own"); err == nil {
+				t.Fatal("a clone from a dead hold")
+			}
+			stackNoHostMounts(t, filepath.Dir(cipher), before)
+			hd.Close() // (already gone: returns at once)
+			// the next hold: the same data
+			hd2 := stackStart(t, gocryptfs, cipher, ownOverlay)
+			again := stackRun(t, rootfs, hd2, "own", `cat ~/kept.txt`)
+			wantAll(t, "the next hold", again, "kept")
+			hd2.Close()
+		})
+	}
+}
+
+// treeDigest is a digest of every entry under dir: its path, type, size
+// and content. Entries this user cannot read are listed with their error
+// (which is then part of the digest: it must not change either).
+func treeDigest(t *testing.T, dir string) string {
+	t.Helper()
+	var lines []string
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		rel, _ := filepath.Rel(dir, p)
+		if err != nil {
+			lines = append(lines, rel+" ERR "+err.Error())
+			return nil
+		}
+		line := rel + " " + d.Type().String()
+		if d.Type().IsRegular() {
+			if b, err := os.ReadFile(p); err == nil {
+				sum := sha256.Sum256(b)
+				line += " " + strconv.Itoa(len(b)) + " " + hex.EncodeToString(sum[:8])
+			} else {
+				line += " unreadable"
+			}
+		}
+		lines = append(lines, line)
+		return nil
+	})
+	sort.Strings(lines)
+	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
+	return fmt.Sprintf("%d entries %s", len(lines), hex.EncodeToString(sum[:]))
+}
+
+// What cannot be mounted is refused with the reason and changes nothing:
+// a wrong key, a gocryptfs without the mode, a cipher directory that is
+// not there (never made), a volume created twice, overlays that would
+// share a directory.
+func TestHoldStackFailsClosed(t *testing.T) {
+	rootfs, gocryptfs := stackEnv(t)
+	cipher := stackVolume(t, gocryptfs)
+	before := stackHostMounts(t)
+	// something in it first
+	hd := stackStart(t, gocryptfs, cipher, ownOverlay)
+	stackRun(t, rootfs, hd, "own", `echo data > ~/f`)
+	hd.Close()
+	digest := treeDigest(t, cipher)
+	start := func(v HoldVolume, overlays ...HoldOverlay) error {
+		hd, err := StartHoldWith(HoldSpec{Volume: &v, Overlays: overlays}, stackOpts())
+		if err == nil {
+			hd.Close()
+		}
+		return err
+	}
+	refused := func(what string, err error, wants ...string) {
+		t.Helper()
+		if err == nil {
+			t.Fatalf("%s: the hold started", what)
+		}
+		for _, want := range wants {
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("%s: the refusal %q does not say %q", what, err, want)
+			}
+		}
+		if now := treeDigest(t, cipher); now != digest {
+			t.Fatalf("%s: the volume changed: %s, was %s", what, now, digest)
+		}
+		stackNoHostMounts(t, filepath.Dir(cipher), before)
+	}
+
+	t.Run("a wrong key", func(t *testing.T) {
+		t0 := time.Now()
+		refused("a wrong key", start(HoldVolume{Cipher: cipher, Bin: gocryptfs, Key: stackKey(t, "not-the-password")}, ownOverlay),
+			"gocryptfs: it exited before serving the volume", "Password incorrect")
+		if d := time.Since(t0); d > 8*time.Second {
+			t.Errorf("the refusal took %v", d)
+		}
+	})
+	t.Run("no key", func(t *testing.T) {
+		refused("no key", start(HoldVolume{Cipher: cipher, Bin: gocryptfs}, ownOverlay), "no key")
+		empty, w, _ := os.Pipe()
+		w.Close()
+		defer empty.Close()
+		refused("an empty key", start(HoldVolume{Cipher: cipher, Bin: gocryptfs, Key: empty}, ownOverlay), "gocryptfs: it exited before serving the volume")
+	})
+	t.Run("a gocryptfs without the mode", func(t *testing.T) {
+		stock := os.Getenv("XBIN_GOCRYPTFS_STOCK")
+		if stock == "" {
+			t.Skip("XBIN_GOCRYPTFS_STOCK is not set (a gocryptfs without -xbin-fuse-fd)")
+		}
+		refused("a stock gocryptfs", start(HoldVolume{Cipher: cipher, Bin: stock, Key: stackKey(t, stackPassword)}, ownOverlay),
+			"gocryptfs: it exited before serving the volume", "xbin-fuse-fd")
+	})
+	t.Run("no gocryptfs", func(t *testing.T) {
+		refused("no gocryptfs", start(HoldVolume{Cipher: cipher, Bin: "/nonexistent/gocryptfs", Key: stackKey(t, stackPassword)}, ownOverlay), "open gocryptfs")
+	})
+	t.Run("the cipher directory is not there", func(t *testing.T) {
+		gone := filepath.Join(filepath.Dir(cipher), "gone")
+		refused("no cipher directory", start(HoldVolume{Cipher: gone, Bin: gocryptfs, Key: stackKey(t, stackPassword)}, ownOverlay), "the volume's cipher directory")
+		if _, err := os.Lstat(gone); err == nil {
+			t.Fatal("the missing cipher directory was made")
+		}
+		// a dangling link where it should be (the other disk is not mounted)
+		link := filepath.Join(filepath.Dir(cipher), "link")
+		if err := os.Symlink(gone, link); err != nil {
+			t.Fatal(err)
+		}
+		refused("a dangling link", start(HoldVolume{Cipher: link, Bin: gocryptfs, Key: stackKey(t, stackPassword)}, ownOverlay), "the volume's cipher directory")
+	})
+	t.Run("an empty directory is not a volume", func(t *testing.T) {
+		empty := filepath.Join(filepath.Dir(cipher), "empty")
+		mkdir(t, empty)
+		refused("an empty directory", start(HoldVolume{Cipher: empty, Bin: gocryptfs, Key: stackKey(t, stackPassword)}, ownOverlay), "gocryptfs: it exited before serving the volume")
+		if ents, _ := os.ReadDir(empty); len(ents) != 0 {
+			t.Fatalf("mounting an empty directory made a volume in it: %v", ents)
+		}
+	})
+	t.Run("a volume is created once", func(t *testing.T) {
+		err := InitVolume(HoldVolume{Cipher: cipher, Bin: gocryptfs, Key: stackKey(t, "another-password")}, stackOpts())
+		refused("a second -init", err, "gocryptfs -init")
+	})
+	t.Run("overlays", func(t *testing.T) {
+		v := func() HoldVolume { return HoldVolume{Cipher: cipher, Bin: gocryptfs, Key: stackKey(t, stackPassword)} }
+		refused("two overlays over one upper", start(v(), ownOverlay, HoldOverlay{Name: "twin", Upper: "home", Work: "work2"}), "would share a directory")
+		refused("an upper inside another's", start(v(), ownOverlay, HoldOverlay{Name: "inner", Upper: "home/sub", Work: "work2"}), "would share a directory")
+		refused("a bad name", start(v(), HoldOverlay{Name: "../x", Upper: "home", Work: "work"}), "not a plain name")
+		refused("a path that climbs", start(v(), HoldOverlay{Name: "x", Upper: "../home", Work: "work"}), "not plain paths")
+		refused("a lower that is not there", start(v(), HoldOverlay{Name: "x", Lower: "nope", Upper: "u", Work: "w"}), "nope in the volume")
+		refused("a mix", func() error {
+			hd, err := StartHoldWith(HoldSpec{Lower: "/tmp", Upper: "/tmp/u", Work: "/tmp/w", Volume: &HoldVolume{Cipher: cipher, Bin: gocryptfs, Key: stackKey(t, stackPassword)}}, stackOpts())
+			if err == nil {
+				hd.Close()
+			}
+			return err
+		}(), "named overlays only")
+	})
+	t.Run("a hold of one overlay takes no names", func(t *testing.T) {
+		lower, upper, work := holdDirs(t)
+		hd, err := StartHold(HoldSpec{Lower: lower, Upper: upper, Work: work}, os.Getuid(), os.Getgid())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer hd.Close()
+		if err := hd.AddOverlay(HoldOverlay{Name: "x", Upper: "u", Work: "w"}); err == nil {
+			t.Error("AddOverlay on a hold of one overlay")
+		}
+		if err := hd.DropOverlay("x"); err == nil {
+			t.Error("DropOverlay on a hold of one overlay")
+		}
+		if f, err := hd.Raw(); err == nil {
+			f.Close()
+			t.Error("Raw on a hold of one overlay")
+		}
+		if f, err := hd.MountOf("own"); err == nil {
+			f.Close()
+			t.Error("MountOf on a hold of one overlay")
+		}
+		f, err := hd.Mount() // (and it still serves its overlay)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+	})
+	t.Run("a stack's overlays are cloned by name", func(t *testing.T) {
+		hd := stackStart(t, gocryptfs, cipher, ownOverlay)
+		if f, err := hd.Mount(); err == nil {
+			f.Close()
+			t.Fatal("Mount on a stack")
+		}
+	})
+}
+
+// Overlays come and go while the stack runs: a copy-on-write view over
+// the person's home in the SAME volume reads the home as it is now, keeps
+// its writes in its own layer, and leaves the home as it was.
+func TestHoldStackOverlays(t *testing.T) {
+	rootfs, gocryptfs := stackEnv(t)
+	cipher := stackVolume(t, gocryptfs)
+	hd := stackStart(t, gocryptfs, cipher, ownOverlay)
+	stackRun(t, rootfs, hd, "own", `cd ~ && echo real > a && mkdir d && echo deep > d/f`)
+
+	if _, err := hd.MountOf("copy-1"); err == nil || !strings.Contains(err.Error(), `no overlay "copy-1"`) {
+		t.Fatalf("a clone of an overlay that is not mounted: %v", err)
+	}
+	copy1 := HoldOverlay{Name: "copy-1", Lower: "home", Upper: "copies/hc_1/upper", Work: "copies/hc_1/work"}
+	if err := hd.AddOverlay(copy1); err != nil {
+		t.Fatalf("add the copy: %v", err)
+	}
+	if err := hd.AddOverlay(copy1); err == nil || !strings.Contains(err.Error(), "already mounted") {
+		t.Fatalf("the same overlay twice: %v", err)
+	}
+	if err := hd.AddOverlay(HoldOverlay{Name: "copy-2", Lower: "home", Upper: "copies/hc_1/upper", Work: "copies/hc_2/work"}); err == nil || !strings.Contains(err.Error(), "would share a directory") {
+		t.Fatalf("a second overlay over the copy's upper: %v", err)
+	}
+	out := stackRun(t, rootfs, hd, "copy-1", `cd ~ && cat a d/f && echo changed > a && echo new > only-in-the-copy && rm d/f && ls`)
+	wantAll(t, "the copy", out, "real", "deep", "only-in-the-copy")
+	// the home is as it was
+	out = stackRun(t, rootfs, hd, "own", `cd ~ && cat a d/f; ls; echo later > made-later`)
+	wantAll(t, "the home after the copy wrote", out, "real", "deep")
+	if strings.Contains(out, "only-in-the-copy") || strings.Contains(out, "changed") {
+		t.Fatalf("the copy's writes reached the home:\n%s", out)
+	}
+	// the copy sees what the home got since, and keeps its own
+	out = stackRun(t, rootfs, hd, "copy-1", `cd ~ && cat a made-later only-in-the-copy; test -e d/f || echo d-f-''gone`)
+	wantAll(t, "the copy, again", out, "changed", "later", "new", "d-f-gone")
+	// its layer is where the spec says, inside the volume
+	out = stackRun(t, rootfs, hd, "raw", `ls ~/copies/hc_1/upper && cat ~/copies/hc_1/upper/a ~/home/a`)
+	wantAll(t, "the layer in the volume", out, "only-in-the-copy", "changed", "real")
+
+	if err := hd.DropOverlay("copy-1"); err != nil {
+		t.Fatalf("drop the copy: %v", err)
+	}
+	if err := hd.DropOverlay("copy-1"); err == nil {
+		t.Fatal("dropped twice")
+	}
+	if _, err := hd.MountOf("copy-1"); err == nil {
+		t.Fatal("a clone of a dropped overlay")
+	}
+	// dropped is unmounted, not removed: mounted again it has its writes
+	if err := hd.AddOverlay(copy1); err != nil {
+		t.Fatalf("add the copy again: %v", err)
+	}
+	out = stackRun(t, rootfs, hd, "copy-1", `cat ~/a ~/only-in-the-copy`)
+	wantAll(t, "the copy mounted again", out, "changed", "new")
+
+	// a link where an overlay's directory should be is refused, not followed
+	stackRun(t, rootfs, hd, "raw", `ln -s home ~/planted && mkdir ~/realdir && ln -s ../home ~/realdir/upper`)
+	for _, o := range []HoldOverlay{
+		{Name: "via-link", Upper: "planted", Work: "w1"},
+		{Name: "via-deep-link", Upper: "realdir/upper", Work: "w2"},
+	} {
+		if err := hd.AddOverlay(o); err == nil || !strings.Contains(err.Error(), "not a directory of its own") {
+			t.Fatalf("overlay %s over a link: %v", o.Name, err)
+		}
+	}
+}
+
+// A hold's lock: held for as long as the hold lives, by the hold alone.
+func TestHoldStackLock(t *testing.T) {
+	_, gocryptfs := stackEnv(t)
+	cipher := stackVolume(t, gocryptfs)
+	lockPath := filepath.Join(filepath.Dir(cipher), "lock")
+	open := func() *os.File {
+		f, err := os.OpenFile(lockPath, os.O_RDONLY|os.O_CREATE, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	lock := open()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	o := stackOpts()
+	o.Lock = lock
+	hd, err := StartHoldWith(HoldSpec{Volume: &HoldVolume{Cipher: cipher, Bin: gocryptfs, Key: stackKey(t, stackPassword)}, Overlays: []HoldOverlay{ownOverlay}}, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hd.Close()
+	lock.Close() // ours is closed (StartHoldWith did already); the hold has its own
+	other := open()
+	defer other.Close()
+	if err := syscall.Flock(int(other.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
+		t.Fatal("the volume's lock was free while its hold was up")
+	}
+	hd.Close()
+	if err := syscall.Flock(int(other.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatalf("the lock is still held after the hold ended: %v", err)
+	}
+}
+
+// Stacks started and ended leave no process and no mount, and each start
+// finds what the last one left.
+func TestHoldStackCycles(t *testing.T) {
+	rootfs, gocryptfs := stackEnv(t)
+	cipher := stackVolume(t, gocryptfs)
+	before := stackHostMounts(t)
+	n := 30
+	if testing.Short() {
+		n = 5
+	}
+	var pids []int
+	for i := 0; i < n; i++ {
+		hd := stackStart(t, gocryptfs, cipher, ownOverlay)
+		pids = append(pids, hd.Pid(), stackGocryptfsPid(t, hd))
+		if i%10 == 0 {
+			out := stackRun(t, rootfs, hd, "own", fmt.Sprintf("cat ~/n 2>/dev/null; echo %d > ~/n", i))
+			if want := fmt.Sprint(i - 10); i > 0 && !strings.Contains(out, want) {
+				t.Fatalf("cycle %d: the volume lost the last write (want %s):\n%s", i, want, out)
+			}
+		}
+		hd.Close()
+	}
+	for _, pid := range pids {
+		if err := syscall.Kill(pid, 0); err == nil {
+			t.Fatalf("process %d is still running", pid)
+		}
+	}
+	stackNoHostMounts(t, filepath.Dir(cipher), before)
+}

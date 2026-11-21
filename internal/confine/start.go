@@ -103,6 +103,7 @@ func StartTTY(c Cmd, cols, rows int) (*Proc, error) {
 		case NetInternet:
 			spec.Net = "relay"
 		}
+		c.withMounts(spec)
 		var err error
 		cmd, h, err = sandbox.Launch(spec)
 		if err != nil {

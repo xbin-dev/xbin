@@ -14,6 +14,9 @@ func Launch(*Spec) (*exec.Cmd, *Handle, error) { return nil, &Handle{}, ErrUnsup
 // SubMode is Src's mode off Linux; a Sub is unsupported (no sandbox
 // binds here).
 func SubMode(b Bind) (os.FileMode, error) {
+	if b.Mount != nil {
+		return os.ModeDir | 0o755, nil
+	}
 	if b.Sub != "" {
 		return 0, ErrUnsupported
 	}
@@ -66,6 +69,27 @@ type Hold struct{}
 
 // StartHold is unsupported off Linux.
 func StartHold(HoldSpec, int, int) (*Hold, error) { return nil, ErrUnsupported }
+
+// StartHoldWith is unsupported off Linux.
+func StartHoldWith(HoldSpec, HoldOptions) (*Hold, error) { return nil, ErrUnsupported }
+
+// InitVolume is unsupported off Linux.
+func InitVolume(HoldVolume, HoldOptions) error { return ErrUnsupported }
+
+// MountOf is unsupported off Linux.
+func (*Hold) MountOf(string) (*os.File, error) { return nil, ErrUnsupported }
+
+// Raw is unsupported off Linux.
+func (*Hold) Raw() (*os.File, error) { return nil, ErrUnsupported }
+
+// AddOverlay is unsupported off Linux.
+func (*Hold) AddOverlay(HoldOverlay) error { return ErrUnsupported }
+
+// DropOverlay is unsupported off Linux.
+func (*Hold) DropOverlay(string) error { return ErrUnsupported }
+
+// Pid is 0 off Linux (there is no hold).
+func (*Hold) Pid() int { return 0 }
 
 // Flavour is "" off Linux.
 func (*Hold) Flavour() string { return "" }
