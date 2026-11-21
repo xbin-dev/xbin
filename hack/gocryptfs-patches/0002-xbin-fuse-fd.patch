@@ -27,8 +27,9 @@ fails, i.e. never for root.
     defined": a caller that passes it can never end up with a mount of
     gocryptfs' own making. It is also how xbind tells a patched binary
     from a stock one (`gocryptfs -hh` lists the flag).
-  - The process is made non-dumpable (PR_SET_DUMPABLE 0) before the
-    password is read: it will hold a home's master key, and a piped
+  - The process is made non-dumpable (PR_SET_DUMPABLE 0) before any
+    password is read — when mounting, and in an -init or -passwd run given
+    the flag: it handles a home's password and master key, and a piped
     core_pattern ignores RLIMIT_CORE.
   - SIGINT/SIGTERM exit without trying to unmount: the fd is not ours to
     unmount and "fusermount -u -z /dev/fd/N" must not be run on it;
@@ -77,32 +78,46 @@ index fe4ec0b..aaf6a2c 100644
  	if args.xbin_single_tenant && (args.reverse || args.plaintextnames || args.sharedstorage) {
  		tlog.Fatal.Printf("The option -xbin-single-tenant cannot be used with -reverse, -plaintextnames or -sharedstorage")
  		os.Exit(exitcodes.Usage)
-diff --git a/mount.go b/mount.go
-index e41dba6..0ab94ce 100644
---- a/mount.go
-+++ b/mount.go
-@@ -17,6 +17,7 @@ import (
- 	"time"
+diff --git a/main.go b/main.go
+index cd643b5..be405c5 100644
+--- a/main.go
++++ b/main.go
+@@ -12,6 +12,7 @@ import (
+ 	"strings"
  
- 	"golang.org/x/crypto/chacha20poly1305"
+ 	"github.com/hanwen/go-fuse/v2/fuse"
 +	"golang.org/x/sys/unix"
  
- 	"github.com/hanwen/go-fuse/v2/fs"
- 	"github.com/hanwen/go-fuse/v2/fuse"
-@@ -63,7 +64,23 @@ func doMount(args *argContainer) {
+ 	"github.com/rfjakob/gocryptfs/v2/internal/configfile"
+ 	"github.com/rfjakob/gocryptfs/v2/internal/contentenc"
+@@ -141,6 +142,17 @@ func main() {
+ 	// Parse all command-line options (i.e. arguments starting with "-")
+ 	// into "args". Path arguments are parsed below.
+ 	args := parseCliOpts(os.Args)
++	// xbin: with -xbin-fuse-fd this process handles a home's password and
++	// master key — when mounting, and in the -init and -passwd runs xbind
++	// makes with the same flag. No core dump of it, whatever RLIMIT_CORE or
++	// a piped core_pattern say; set before any password is read. (Dumpable
++	// is reset by execve, so the caller cannot set it for us.)
++	if args.xbin_fuse_fd {
++		if err := unix.Prctl(unix.PR_SET_DUMPABLE, 0, 0, 0, 0); err != nil {
++			tlog.Fatal.Printf("-xbin-fuse-fd: PR_SET_DUMPABLE: %v", err)
++			os.Exit(exitcodes.Other)
++		}
++	}
+ 	// Fork a child into the background if "-fg" is not set AND we are mounting
+ 	// a filesystem. The child will do all the work.
+ 	if !args.fg && flagSet.NArg() == 2 {
+diff --git a/mount.go b/mount.go
+index e41dba6..9d7eae6 100644
+--- a/mount.go
++++ b/mount.go
+@@ -63,7 +63,15 @@ func doMount(args *argContainer) {
  			args.mountpoint, args.cipherdir)
  		os.Exit(exitcodes.MountPoint)
  	}
 -	if args.nonempty {
 +	if args.xbin_fuse_fd {
-+		// xbin: this process will hold a home's master key. No core dump
-+		// of it, whatever RLIMIT_CORE or a piped core_pattern say; set
-+		// before the password is read. (Dumpable is reset by execve, so
-+		// the caller cannot set it for us.)
-+		if err := unix.Prctl(unix.PR_SET_DUMPABLE, 0, 0, 0, 0); err != nil {
-+			tlog.Fatal.Printf("-xbin-fuse-fd: PR_SET_DUMPABLE: %v", err)
-+			os.Exit(exitcodes.Other)
-+		}
 +		// xbin: the mountpoint IS an inherited, already mounted /dev/fuse.
 +		// Anything else is refused here, before the password is read: this
 +		// mode must never end in a mount of our own.
@@ -114,7 +129,7 @@ index e41dba6..0ab94ce 100644
  		err = isDir(args.mountpoint)
  	} else if strings.HasPrefix(args.mountpoint, "/dev/fd/") {
  		// Magic fuse fd syntax, do nothing and let go-fuse figure it out.
-@@ -449,7 +466,13 @@ func initGoFuse(rootNode fs.InodeEmbedder, args *argContainer) *fuse.Server {
+@@ -449,7 +457,13 @@ func initGoFuse(rootNode fs.InodeEmbedder, args *argContainer) *fuse.Server {
  		SyncRead: args.serialize_reads,
  		// Attempt to directly call mount(2) before trying fusermount. This means we
  		// can do without fusermount if running as root.
@@ -129,7 +144,7 @@ index e41dba6..0ab94ce 100644
  	}
  
  	mOpts := &fuseOpts.MountOptions
-@@ -592,11 +615,31 @@ func handleSigint(srv *fuse.Server, mountpoint string) {
+@@ -592,11 +606,31 @@ func handleSigint(srv *fuse.Server, mountpoint string) {
  	signal.Notify(ch, syscall.SIGTERM)
  	go func() {
  		<-ch
