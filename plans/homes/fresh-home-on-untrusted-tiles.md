@@ -168,7 +168,9 @@ approval's trust line).
 ```
 
 Fresh is preselected. Trust is a `data-widen` radio (the approval's
-`WidenGuard`): the person's own click, armed, never Enter. Approved with
+`WidenGuard`): the person's own click, armed, never Enter. A start on the
+person's own tile, or one they trust, shows no Home row; a continue of a
+session that is there (no new session) neither. Approved with
 fresh, the answer "fresh" is remembered (`via: "approval"`); with trust,
 the trust is kept as one ticked on the sheet's trust line is today
 (`via: "approval"`, basis-bound). The sign-in line still needs the trust:
@@ -209,7 +211,8 @@ and the trusted chip:
 
 "Use a fresh home here" says first how many sessions with the real home it
 ends (this one included). "Forget this tile's home" asks first and ends the
-sessions on it. A session never switches home while it runs: a change is
+sessions on it. One question is open per window at a time (a second start
+waits for its answer); a start from outside the window opens it to ask. A session never switches home while it runs: a change is
 for new sessions, and the sessions with the real home end.
 
 ## 4. Every start path, and what it does with no answer
@@ -336,7 +339,8 @@ Each shown red without its rule (the change's red-run log).
    view-as are refused (403) on both routes. `TestHomeChoiceRoutes`.
 6. **A start with the capability word and no answer starts nothing** —
    no session, no sandbox, no fresh home made — and answers 409
-   `{needsHome}`. `TestHomeAskStartsNothing`, `TestHomeChoiceRoutes`.
+   `{needsHome}`. `TestHomeAskStartsNothing`, `TestHomeChoiceRoutes`,
+   `TestFreshHomeAskAndSeed`, e2e `TestFreshHomeOnATileThatIsntOnlyYours`.
 7. **A start without the word gets the fresh home, and its first lines
    say so and how to change it.** `TestHomeUnaskedStartsFresh`.
 8. **The workspace agent's start**: fresh by default, trust only by the
@@ -353,7 +357,8 @@ Each shown red without its rule (the change's red-run log).
     stays on the tile's fresh home.** `TestFreshHomeAgentSessions`,
     `TestHomeRule` (keep).
 13. **The skeleton is written by a confined run**, never by xbind's
-    process. `TestFreshHomeSeedIsConfined`.
+    process. `TestFreshHomeAskAndSeed` (the confine trace: one sandboxed
+    `tar`, none on a refused start).
 14. **A terminal's token is never more than its shell**. `TestHomeTerminalToken`.
 
 ## 8. What this supersedes in D245

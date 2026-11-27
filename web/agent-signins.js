@@ -321,7 +321,8 @@ export function homeChoiceWords(q, all = false) {
   const more = editors.length - cut(editors).length + past.length - cut(past).length;
   return {
     title: 'Which home on this tile?',
-    intro: "This tile isn't only yours: someone else owns it or can change its code. Choose what its code may see of your home.",
+    intro: past.length || t.pastMore ? "This tile isn't only yours: someone else could change its code before. Choose what its code may see of your home."
+      : "This tile isn't only yours: someone else owns it or can change its code. Choose what its code may see of your home.",
     facts, more, showAll: `Show all ${editors.length + past.length}`,
     fresh: { label: 'Use a fresh home here', line: 'Nothing from your home is visible to this tile. What you set up here stays here.' },
     trust: {

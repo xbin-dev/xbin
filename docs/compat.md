@@ -432,6 +432,10 @@ differently.
 
 ## A person's home on a tile they have not trusted (D245)
 
+(Superseded for the home itself by D255, below: the copy is now a fresh
+home. What this section says of trust answers, the record of who could
+change a tile, the root token, and removals still holds.)
+
 - **What an upgrade does to an existing workspace:** nothing on disk. No
   home is moved, copied or rewritten; `homes/<user>` stays what it is.
   From the upgrade on, a session on a tile whose source isn't only its
@@ -467,6 +471,40 @@ differently.
 - **Downgrading** an xbind: it knows nothing of `data/home-copies/`,
   mounts the real home read-write on every tile again (the old exposure),
   and leaves the copies untouched for the next upgrade.
+
+## A fresh home on a tile they have not trusted (D255)
+
+- **What an upgrade does to an existing workspace:** nothing to a real
+  home. A session on a tile whose source isn't only its person's — and
+  that they have not trusted — has a **fresh home** for that tile
+  (`data/home-copies/<user>/<tile>/home/`, seeded with the shell skeleton
+  by a confined run) and nothing of the real home. A security fix, marked
+  BREAKING:
+  [changes/2026-11-27-fresh-home-on-untrusted-tiles.md](changes/2026-11-27-fresh-home-on-untrusted-tiles.md).
+- **What D245's copies become:** a layer v0.3.82–85 wrote is adopted at
+  the first session on its tile after the upgrade — its `upper/` IS that
+  tile's fresh home, as the person left it, with only the overlay's
+  whiteouts (0:0 devices, no data) removed. A layer whose `upper` isn't a
+  plain directory is kept untouched and listed; a fresh home starts
+  beside it. Nothing is deleted; `meta.json` gains `v: 2`, `home`,
+  `adopted`/`before`, `chosen`.
+- **Trust answers given before this release still hold** (same meaning,
+  `TrustMeans` 2).
+- **Wire:** `home.mode` reads `fresh` where it read `copy` (an older page
+  shows no home word for it; the app reads only modes it knows) — the
+  breaking part; additive: `GET`/`PUT /agent/signins/home`, `home: "ask"`
+  / `home=ask` on a start (no answer: 409 `{needsHome}`), `ask`,
+  `choice`, `trusted` on a home, `adopted`/`before`/`chosen` on a homes
+  row, the approval's `preview.session.home` and approve body's `home`.
+  A client that sends no `home=ask` is never refused: its session gets
+  the fresh home and says so.
+- **Who sees no change:** sessions on a person's own tiles and on tiles
+  they trust; a one-person workspace; every workspace without
+  `--isolate`.
+- **Downgrading** to v0.3.82–85 mounts a copy over the real home again
+  (an adopted home as its upper, its deletions gone; a home made since,
+  empty); to v0.3.79 or older ignores `data/home-copies/` and mounts the
+  real home read-write everywhere. Nothing is lost either way.
 
 ## Sealed components (system components, D227)
 
