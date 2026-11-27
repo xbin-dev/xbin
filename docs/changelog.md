@@ -10,6 +10,27 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-11-27
+
+- **`bx preview --native` without `--out` writes a new file each time.**
+  The picture went to the fixed name `$TMPDIR/bx-preview-<tile>.png`,
+  which another user of a shared `/tmp` could take first (a link under
+  that name sent the picture over a file of yours). It now goes to
+  `$TMPDIR/bx-preview-<tile>-<random>.png`, a file `bx` makes for this
+  run alone; the path is printed as before. A script that read the fixed
+  name without looking at the output should pass `--out`.
+- **xbind puts its sockets only into a directory that is its own user's.**
+  Where xbind has neither a systemd `RuntimeDirectory` (the install's unit
+  sets one) nor an `$XDG_RUNTIME_DIR` — started by hand from a bare
+  shell, from cron, in a container — its run directory is
+  `$TMPDIR/xbin-<hash>/run`, a name any local user can work out and make
+  first. xbind now uses it only when it is a real directory of its own
+  user's that nobody else can write (as every earlier release made it:
+  an upgrade keeps using its own); otherwise it logs why and uses a
+  private directory beside it, `$TMPDIR/xbin-<hash>-<random>/run`, for
+  that run. `.xbin/run` in the workspace still links to the directory in
+  use.
+
 ## 2026-11-21
 
 - **Security, BREAKING for a delegate that writes its own bodies — a
