@@ -12,6 +12,23 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-27
 
+- **Security: a backend could have xbind send its tile's requests to
+  another tile's backend** (every release up to v0.3.85). A backend's listen
+  socket lives in a directory its own sandbox writes, and xbind — for every
+  proxied request and for the health check — connected to it by name. A
+  backend that put a link under its socket's name (to another tile's
+  socket, or any unix socket xbind's user can reach) had xbind deliver the
+  requests for its tile there, with the `X-XBin-Role`, `X-XBin-User` and
+  `X-XBin-User-Level` xbind sets for each caller — which a backend trusts:
+  admin-role calls on any tile without a grant, acting as anyone who used
+  the first tile. xbind now opens the socket without following any link,
+  connects only to a socket, through the very file it opened, and under
+  `--isolate` only to a listener made by a process of that generation's
+  own sandbox (its pid namespace) that still runs. Who could do it: anyone
+  who writes a tile with a backend, a member's own tile included. Nothing to
+  change on upgrade: backends listen on `$XBIN_SOCKET` in their own process,
+  as every SDK does; one that hands its listening socket to a child and
+  exits is now refused ([elements.md](/docs/elements.md) §Runtimes).
 - **Security: a session could make xbind overwrite a file outside its
   person's home** (every release with per-person homes, up to v0.3.85).
   At each session start xbind writes any missing skeleton dotfile

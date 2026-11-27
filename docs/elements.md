@@ -1001,6 +1001,13 @@ Backends serve plain HTTP on a unix socket xbind hands them
 (`XBIN_SOCKET`). xbind routes `ANY /api/<component>/<path>` to them,
 stripping the prefix (your handler sees `/<path>`).
 
+xbind connects only to a socket at exactly that name: never through a
+symbolic link there, never to anything but a socket, and — in a sandbox
+(`--isolate`) — only to a listener that a process of your backend's own
+sandbox opened and still runs. Listen in the process that serves, as
+`xbin.Serve` and every SDK do: a server that hands its listening socket to
+a child and exits is refused, and so is a socket put there by anyone else.
+
 | runtime | entry default | change behavior |
 |---------|---------------|-----------------|
 | `go` | `./backend` package | `go build` (the build's own go.work, made from your go.mod — §Cross-component code access) → new process → health check → atomic swap → old gets SIGTERM, 30 s drain |
