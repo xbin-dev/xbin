@@ -12,6 +12,19 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-27
 
+- **Security: with per-scope uids, a backend could have xbind chown any
+  file to it** (`--scope-uids`, xbind as root; every release up to
+  v0.3.85). At each provision xbind handed a scope's data directory
+  (`data/resources/<scope key>`) to the scope's uid with a walk by path
+  and a chown that follows links: a link the scope's uid put there — or a
+  directory swapped for one mid-walk, or a hard link to a file from
+  outside — made xbind give that file (the vault, the accounts, a system
+  file) to the backend's uid. Who could do it: a writer of a tile whose
+  backend runs under a per-scope uid. Now the walk goes by descriptor and
+  follows nothing: each entry is chowned through a descriptor of the entry
+  itself; links, devices, a regular file with more than one link, and
+  anything on another filesystem are left as they are. Nothing to change
+  on upgrade.
 - **Security: clone copied files from outside the source tile** (every
   release up to v0.3.85). `POST /api/xbin/clone` walked the source on the
   host by path; a writer of the source swapping one of its directories for
