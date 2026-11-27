@@ -367,3 +367,18 @@ func BenchmarkBackendDial(b *testing.B) {
 func (s backendSock) dialFunc(ctx context.Context) func() (net.Conn, error) {
 	return func() (net.Conn, error) { return s.dial(ctx) }
 }
+
+// covers F5 (review of the sweep fixes) — a generation says it has ended
+// once its process's wait returned, whether xbind retired it or it
+// crashed; before that, and for one the runner didn't start, it hasn't.
+func TestGenEndedWithItsProcess(t *testing.T) {
+	inst := &instance{waitCh: make(chan struct{})}
+	g := Gen{inst}
+	if g.Ended() || (Gen{}).Ended() || (Gen{&instance{}}).Ended() {
+		t.Fatal("ended before its process did")
+	}
+	close(inst.waitCh)
+	if !g.Ended() || g.Retired() {
+		t.Fatalf("after its process's end: ended %v, retired %v (a crash is no retirement)", g.Ended(), g.Retired())
+	}
+}

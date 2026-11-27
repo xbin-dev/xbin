@@ -17,7 +17,10 @@ import (
 // and connects through /proc/self/fd/<that fd>: the kernel's lookup of a
 // magic link lands on the very dentry the fd holds, so what is connected
 // to is the socket the walk found — a name swapped afterwards changes
-// nothing, and a socket unlinked meanwhile answers "connection refused".
+// nothing. A socket unlinked meanwhile is still reached while its listener
+// listens (the fd holds its inode): that is fine, it is the socket the walk
+// found at the name, and a caller's own check of the listener (the
+// runner's, of its pid namespace) applies to it as to any other.
 func dialUnixIn(ctx context.Context, root, rel string) (*net.UnixConn, error) {
 	fd, err := openSocket(root, rel)
 	if err != nil {
