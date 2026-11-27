@@ -404,13 +404,16 @@ async function agentTab(browser) {
 
   // ---- E: the launcher path — a provider picked from the + menu creates the
   // session eagerly, so its model picker is there BEFORE the first prompt ----
+  // (a start asks which home first — D255 — so its tab comes a moment later: startKind resolves once it is there; the
+  // wait is for the NEW tab all the same, not whichever is last)
+  const tabsBefore = await fr(A.page, TILE, (f) => f.tabs.length);
   await fr(A.page, TILE, (f) => f.startKind('agent', 'fake'));
-  await waitFor(A.page, (t) => {
+  await waitFor(A.page, (t, n) => {
     const api = t.frameFor('apps/crawler')?.testApi();
-    if (!api) return false;
+    if (!api || api.tabs.length <= n) return false;
     const ag = api.agent(api.tabs.length - 1);
     return !!ag && !!ag.sessionId && (ag.options || []).some((o) => o.id === 'model');
-  }, null, { timeout: 15000, label: 'the eager agent shows a model picker before any prompt' });
+  }, tabsBefore, { timeout: 15000, label: 'the eager agent shows a model picker before any prompt' });
   const eagerIdx = await fr(A.page, TILE, (f) => f.tabs.length - 1);
   const eagerOpts = await fr(A.page, TILE, (f, t, i) => f.agent(i).options, eagerIdx);
   check(eagerOpts.some((o) => o.id === 'model'), `a model picker is available before the first prompt (${JSON.stringify(eagerOpts)})`);

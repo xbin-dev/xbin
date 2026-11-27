@@ -53,9 +53,11 @@ export function testApi(f) {
     get narrow() { return f._narrow; },
     // the folded status bar's menu (a narrow window's pickers) open or shut — before D202 the tools row
     setTools(v) { if (!v) f._menu = null; else f.renderRoot.querySelector('.status button.fold')?.click(); },
-    newTerm() { f._newTerm(); },
-    newAgent() { f._newAgent(); },
-    startKind(kind, provider, opts) { f._startKind(kind, provider, opts || {}); }, // launcher path (a provider eager-creates)
+    // each resolves once the tab is there — after the home question where one is asked (D255): a pass that answers the
+    // question calls these without awaiting them ((f) => { f.newTerm(); })
+    newTerm() { return f._newTerm(); },
+    newAgent() { return f._newAgent(); },
+    startKind(kind, provider, opts) { return f._startKind(kind, provider, opts || {}); }, // launcher path (a provider eager-creates)
     get handoff() { return f._handoff ? { draft: f._handoff.draft } : null; }, // a new session's launcher asked for: open({session: "new", draft})
     get notOffered() { return notOffered(f.src).map((p) => ({ id: p.id, why: p.unavailable })); }, // the harnesses the tile's rules keep out, and why (D229)
     launcherItems() { return launcherItems(f).map((it) => it.label || it.kind || (it.kind === 'sep' ? '—' : '')); },

@@ -753,8 +753,8 @@ export class BxFrame extends LitElement {
     this._pop.w = el.offsetWidth; this._pop.h = el.offsetHeight; this._saveTerm(); this._popChanged();
   }
 
-  _newTerm() { this._startKind('shell'); }
-  _newAgent() { this._startKind('agent'); }
+  _newTerm() { return this._startKind('shell'); }
+  _newAgent() { return this._startKind('agent'); }
 
   // Start a session of a kind from the launcher (a card or the + menu): a
   // shell opens a <bx-terminal> (maybe running `run` first — a sign-in); an

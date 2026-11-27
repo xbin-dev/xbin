@@ -80,7 +80,8 @@ async function agentSigninTrust(browser) {
     `…the risk, in two sentences (${words.risk})`);
   check(words.yes === 'Trust this tile — use my sign-in' && words.no === 'Start without my sign-in' && words.sameSize && words.sameLook && words.focused === '' && /^Without it, the agent /.test(words.then),
     `…and two choices of the same size and weight, neither focused; what happens without (${JSON.stringify({ yes: words.yes, no: words.no, sameSize: words.sameSize, sameLook: words.sameLook, then: words.then })})`);
-  check(words.text.split(' ').length <= 85, `the whole card is ${words.text.split(' ').length} words: read in a few seconds (the harness agent's name is three words long, twice)`);
+  // (87: D255 added "read and" — on a tile the person trusts the tile's code reads the home, and the card says so)
+  check(words.text.split(' ').length <= 87, `the whole card is ${words.text.split(' ').length} words: read in a few seconds (the harness agent's name is three words long, twice)`);
   await page.locator(`${CARD} button.trust-yes[aria-disabled="false"]`).waitFor({ timeout: 10000 }); // as a person meets it: armed a moment after it shows
   await shotEl(page, `bx-frame[src="${TILE}"] .pop`, 'trust-card-agent-tab');
 
