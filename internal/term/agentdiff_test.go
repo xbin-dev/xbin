@@ -53,7 +53,7 @@ func TestSnapperToolAndTurnDiffs(t *testing.T) {
 	idx, _ := os.ReadFile(filepath.Join(work, ".git", "index"))
 
 	got := make(chan agent.Event, 16)
-	s := newSnapper(work, func(e agent.Event) { got <- e })
+	s := newSnapper(work, work, func(e agent.Event) { got <- e })
 	if s == nil {
 		t.Fatal("no snapper for a git tile")
 	}
@@ -143,7 +143,7 @@ func TestSnapperToolAndTurnDiffs(t *testing.T) {
 
 // Not a git tile: no snapshotter, and every method is nil-safe.
 func TestSnapperOffOutsideRepos(t *testing.T) {
-	var s *snapper = newSnapper(t.TempDir(), func(agent.Event) { t.Fatal("emitted") })
+	var s *snapper = newSnapper(t.TempDir(), t.TempDir(), func(agent.Event) { t.Fatal("emitted") })
 	if s != nil {
 		t.Fatal("a snapper for a non-repo")
 	}

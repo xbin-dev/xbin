@@ -80,6 +80,7 @@ func (j diffJob) key() string {
 // snapper is one session's snapshotter: an ordered worker, so snapshots
 // happen in event order off the pump.
 type snapper struct {
+	root      string // the workspace root, which work lies in: work is bound from it, never through a link (git)
 	work      string // the tile (the work tree)
 	gitDir    string // private
 	emit      func(agent.Event)
@@ -101,7 +102,8 @@ type snapper struct {
 
 // newSnapper starts a snapshotter for a tile that is a git repo (each tile
 // is its own, plans/lifecycle.md); nil when it isn't or git is unusable.
-func newSnapper(work string, emit func(agent.Event)) *snapper {
+// work is the session's directory, in the workspace root.
+func newSnapper(root, work string, emit func(agent.Event)) *snapper {
 	if _, err := os.Stat(filepath.Join(work, ".git")); err != nil {
 		return nil
 	}
@@ -109,7 +111,7 @@ func newSnapper(work string, emit func(agent.Event)) *snapper {
 	if err != nil {
 		return nil
 	}
-	s := &snapper{work: work, gitDir: gd, emit: emit, jobs: make(chan diffJob, 128), kinds: map[string]string{}, settled: map[string]bool{},
+	s := &snapper{root: root, work: work, gitDir: gd, emit: emit, jobs: make(chan diffJob, 128), kinds: map[string]string{}, settled: map[string]bool{},
 		ranges: map[string]diffRange{}, pending: map[string]int{}, full: make(chan struct{}, 1), stopped: make(chan struct{})}
 	ctx, cancel := context.WithTimeout(context.Background(), diffTimeout)
 	defer cancel()
@@ -125,6 +127,15 @@ func newSnapper(work string, emit func(agent.Event)) *snapper {
 // git runs git on the private dir with the tile as work tree, confined and
 // hardened (confine.Git: no system/global config, no fsmonitor, no hooks);
 // no external diff or textconv either — the private config defines none.
+//
+// The work tree is the session's directory, which the session itself — and
+// the person's terminal on the tile — may replace with a link at any time
+// in the session's life: it is bound from the workspace root without
+// following one (confine.ROIn, D257). Bound by its path, a directory above
+// it turned into a link to the workspace root made the next snapshot read
+// xbind's data/, or another person's home, and the turn's patch carried
+// their files. A link in the way fails the snapshot, and the session's
+// diffs go off (run).
 func (s *snapper) git(ctx context.Context, args ...string) ([]byte, error) {
 	full := append([]string{"--git-dir=" + s.gitDir, "--work-tree=" + s.work,
 		"-c", "core.excludesFile=" + filepath.Join(s.gitDir, "xbin-excludes"), "-c", "core.quotePath=false",
@@ -132,7 +143,8 @@ func (s *snapper) git(ctx context.Context, args ...string) ([]byte, error) {
 	if len(args) > 0 && args[0] == "init" {
 		full = args
 	}
-	out, err := confine.GitCmd(ctx, confine.Cmd{Dir: s.gitDir, Binds: []sandbox.Bind{confine.RO(s.work)}, Timeout: diffTimeout}, full...)
+	// bind-ok: Dir is the snapshotter's own directory, made by MkdirTemp (0700, a random name in xbind's temp directory)
+	out, err := confine.GitCmd(ctx, confine.Cmd{Dir: s.gitDir, Binds: []sandbox.Bind{confine.ROIn(s.root, s.work)}, Timeout: diffTimeout}, full...)
 	return []byte(out), err
 }
 

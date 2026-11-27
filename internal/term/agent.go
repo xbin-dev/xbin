@@ -475,7 +475,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		home:   sessionHome{plan: o.home, dir: o.launch.homeCopy},
 		born:   time.Now(), hub: termwire.NewHub(0), // no terminal socket: the hub keeps its activity clock
 	}
-	st.snap = newSnapper(dir, func(e agent.Event) { s.logEvent(m, e) })
+	st.snap = newSnapper(m.Root, dir, func(e agent.Event) { s.logEvent(m, e) })
 	// the person's saved sign-in, taken for this session (signin.go): what
 	// the session carries, and the spawn frame's part
 	var signinSpawn *acp.SpawnSignin

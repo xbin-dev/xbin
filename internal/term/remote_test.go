@@ -417,7 +417,7 @@ func TestTerminalMasksDeploymentState(t *testing.T) {
 				}
 				for _, b := range binds {
 					for _, s := range secret {
-						if b.Src != "" && under(b.Src, s) || !b.Mask && under(filepath.Clean(b.Dst), s) {
+						if b.Src != "" && under(b.Source(), s) || !b.Mask && under(filepath.Clean(b.Dst), s) {
 							t.Errorf("%s: bind %+v re-exposes %s", name, b, s)
 						}
 					}
@@ -456,7 +456,7 @@ func TestTerminalMasksDeploymentState(t *testing.T) {
 		}
 		for _, b := range binds {
 			for _, s := range secret {
-				if b.Src != viewDir && (under(b.Src, s) || under(filepath.Clean(b.Dst), s)) {
+				if b.Src != viewDir && (under(b.Source(), s) || under(filepath.Clean(b.Dst), s)) {
 					t.Errorf("view %s: bind %+v lands in %s", rel, b, s)
 				}
 			}

@@ -319,6 +319,7 @@ func (m *Manager) homeBind(homeDir string, o openOpts) (b *sandbox.Bind, dir str
 	if err != nil {
 		return nil, "", none, none, fmt.Errorf("this tile's copy of your home could not be mounted, and your real home is not opened on %s: %w", pl.src.Tile, err)
 	}
+	// bind-ok: Src is never bound here — the hold's mount is attached (Bind.Mount), Src only says a directory is mounted (homes/<key>, xbind's own entry)
 	return &sandbox.Bind{Src: homeDir, Dst: homeDir, Mount: f}, dir, func() { f.Close() }, func() { f.Close(); rel() }, nil
 }
 

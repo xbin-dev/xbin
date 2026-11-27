@@ -239,6 +239,11 @@ type Manager struct {
 	// it is there, also happens to refuse every mount a session makes
 	beforeRegister func()
 	noReadGuard    bool
+	// beforeLaunch (tests): called by a start once every look at the
+	// session's directory is done and its sandbox is described, just
+	// before the sandbox is launched — where a session of the tile's own
+	// swaps a directory on the path for a link (sessiondir_linux_test.go)
+	beforeLaunch func()
 
 	base      baseState                               // base auto-update: the current base, the remover, notes (basemove.go)
 	stampHook func(dir string, s layers.Stamps) error // tests: stands in for layers.Stamp (Manager.stamp)
@@ -633,7 +638,7 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 		binds = scopedBindsViewHome(m.Root, o.onTile(rel), rel, home, viewDir, o.readable, m.ExtraBinds)
 	}
 	if o.kind == KindAgent { // the daemon's own bx, read-only, is the entry (agent.go)
-		binds = append(binds, sandbox.Bind{Src: m.BxPath, Dst: agentHostPath, RO: true})
+		binds = append(binds, sandbox.Bind{Src: m.BxPath, Dst: agentHostPath, RO: true}) // bind-ok: the daemon's own bx, located at boot beside xbind
 	}
 	dropView := func() {
 		releaseHome() // (every failure below runs this; the session's end does too)
@@ -749,6 +754,9 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 			return nil, nil, nil, "", nil, err
 		}
 		releaseVM = release
+	}
+	if m.beforeLaunch != nil {
+		m.beforeLaunch()
 	}
 	cmd, h, err := sandbox.Launch(spec)
 	if err != nil {
