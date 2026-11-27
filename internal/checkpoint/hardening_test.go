@@ -77,13 +77,20 @@ func TestStoreUsesConfineOnly(t *testing.T) {
 			if len(c.Binds) != 0 {
 				t.Errorf("the estimate binds more than the work tree: %+v", c.Binds)
 			}
+			if c.Root != s.Root {
+				t.Errorf("the estimate's work tree isn't named from the workspace root (D257): %+v", c)
+			}
 			continue
 		default:
 			t.Errorf("run %d: Dir %s (read-only %v), neither the store nor the read-only work tree", i, c.Dir, c.ReadOnlyDir)
 		}
+		if c.Root != "" {
+			t.Errorf("run %d names the store from a root: %+v", i, c)
+		}
 		for _, b := range c.Binds {
-			if !(b.Src == src.WorkTree && b.Dst == src.WorkTree && b.RO) {
-				t.Errorf("run %d binds %+v: only the work tree, read-only, may join the store", i, b)
+			// from the workspace root, never through a link (D257)
+			if !(b.Source() == src.WorkTree && b.Dst == src.WorkTree && b.RO && b.Src == s.Root && b.Sub != "") {
+				t.Errorf("run %d binds %+v: only the work tree, read-only and named from the workspace root, may join the store", i, b)
 			}
 		}
 	}

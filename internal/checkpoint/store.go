@@ -303,7 +303,7 @@ func (s *Store) create(ctx context.Context, dir string) error {
 	if err != nil {
 		return fmt.Errorf("checkpoint store: %w", err)
 	}
-	if _, err := s.script(ctx, confine.Cmd{Dir: dir}, initScript, dir); err != nil {
+	if _, err := s.script(ctx, confine.Cmd{Dir: dir}, initScript, dir); err != nil { // bind-ok: the tile's store, data/checkpoints/<key>.git, an entry xbind made in a directory no sandbox has
 		return fmt.Errorf("checkpoint store: git init: %w", err)
 	}
 	return pin(dir)
@@ -556,7 +556,7 @@ func (s *Store) known(ctx context.Context, tile string) (map[string]meta, error)
 		return k, nil
 	}
 	dir := s.Dir(tile)
-	res, err := s.script(ctx, confine.Cmd{Dir: dir, ReadOnlyDir: true}, knownScript, dir)
+	res, err := s.script(ctx, confine.Cmd{Dir: dir, ReadOnlyDir: true}, knownScript, dir) // bind-ok: the tile's store, data/checkpoints/<key>.git, an entry xbind made in a directory no sandbox has
 	if err != nil {
 		return nil, fmt.Errorf("%s: listing checkpoints: %w", tile, err)
 	}

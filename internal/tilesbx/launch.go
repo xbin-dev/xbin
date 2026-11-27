@@ -204,7 +204,7 @@ func (m *Manager) nsSpec(d *Def, lower, cur string, binds []sandbox.Bind, agent,
 		Lower: []string{lower},
 		Upper: filepath.Join(cur, "upper"),
 		Work:  filepath.Join(cur, "work"),
-		Binds: append([]sandbox.Bind{{Src: m.bxPath, Dst: agentPath, RO: true}}, binds...),
+		Binds: append([]sandbox.Bind{{Src: m.bxPath, Dst: agentPath, RO: true}}, binds...), // bind-ok: the daemon's own bx, located at boot beside xbind
 		Entry: agentPath, Argv: []string{"bx", "__sbx-agent"},
 		Env:      []string{"PATH=" + defaultPATH, "IN_SANDBOX=1"},
 		Hostname: d.Name,
@@ -221,7 +221,11 @@ func (m *Manager) nsSpec(d *Def, lower, cur string, binds []sandbox.Bind, agent,
 // definition says; {source:true} is the tile's code, read-only. The
 // sub-path is resolved by the init beneath the resource's root without
 // following a symlink (Bind.Sub), and every mount point is made without
-// following one (Spec.NoFollow).
+// following one (Spec.NoFollow). The tile's code is named the same way,
+// from the workspace root (D257): a manager tile nested in another has
+// every directory entry on its path owned by the outer tile's writers,
+// and bound by its path it was whatever a link there led to — xbind's
+// data/, for one.
 func (m *Manager) binds(k Key, d *Def) ([]sandbox.Bind, error) {
 	var out []sandbox.Bind
 	for _, mt := range d.Mounts {
@@ -230,7 +234,7 @@ func (m *Manager) binds(k Key, d *Def) ([]sandbox.Bind, error) {
 			if err != nil {
 				return nil, err
 			}
-			out = append(out, sandbox.Bind{Src: root, Dst: mt.At, RO: true})
+			out = append(out, sandbox.Beneath(m.root, root, mt.At, true))
 			continue
 		}
 		ms, err := m.ResourceMount(k, mt.Res)

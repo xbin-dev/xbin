@@ -111,10 +111,13 @@ func (s *Store) Drift(ctx context.Context, src Source, tree string) (int, error)
 	if err := os.WriteFile(filepath.Join(q, "rm"), rm.Bytes(), 0o600); err != nil {
 		return 0, err
 	}
+	// the scratch directory from the store (runs write in the store: its
+	// entries are never followed), the work tree from the workspace root
+	// (capture.go pass)
 	res, err := s.script(ctx, confine.Cmd{
-		Dir:         store,
+		Dir:         store, // bind-ok: the tile's store, data/checkpoints/<key>.git, an entry xbind made in a directory no sandbox has
 		ReadOnlyDir: true,
-		Binds:       []sandbox.Bind{confine.RW(q), confine.RO(src.WorkTree)},
+		Binds:       []sandbox.Bind{confine.RWIn(store, q), confine.ROIn(s.Root, src.WorkTree)},
 		Env:         []string{"GIT_OBJECT_DIRECTORY=" + filepath.Join(q, "objects")},
 	}, driftScript, store, src.WorkTree, q, tree)
 	if err != nil {

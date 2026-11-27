@@ -147,6 +147,7 @@ func (s *Store) materialize(ctx context.Context, tile, tree, root string) error 
 		return fmt.Errorf("materializing: %w", err)
 	}
 	defer os.RemoveAll(tmp) // the index, and the tree unless it moved
+	// bind-ok: tmp is a directory xbind just made (Mkdir, a random name) in .xbin/deploy/<key>, which no sandbox has; dir is the tile's store, data/checkpoints/<key>.git
 	_, err := s.script(ctx, confine.Cmd{Dir: tmp, Binds: []sandbox.Bind{confine.RO(dir)}}, materializeScript, dir, tmp, tree)
 	if err != nil {
 		if code, ok := confine.ExitCode(err); ok && code == 70 {

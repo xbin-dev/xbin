@@ -242,7 +242,7 @@ func (s *Store) AppendLog(ctx context.Context, tile string, e LogEntry) error {
 		tree = emptyTree
 	}
 	date := "@" + strconv.FormatInt(e.FinishedAt.Unix(), 10) + " +0000"
-	res, err := s.script(ctx, confine.Cmd{Dir: dir, Stdin: strings.NewReader(logMessage(e)), Env: []string{
+	res, err := s.script(ctx, confine.Cmd{Dir: dir, Stdin: strings.NewReader(logMessage(e)), Env: []string{ // bind-ok: the tile's store, data/checkpoints/<key>.git, an entry xbind made in a directory no sandbox has
 		"GIT_AUTHOR_NAME=xbin", "GIT_AUTHOR_EMAIL=xbin@localhost", "GIT_AUTHOR_DATE=" + date,
 		"GIT_COMMITTER_NAME=xbin", "GIT_COMMITTER_EMAIL=xbin@localhost", "GIT_COMMITTER_DATE=" + date,
 	}}, appendScript, dir, e.Deployment, tree)
@@ -294,7 +294,7 @@ func (s *Store) Log(ctx context.Context, tile string, q LogQuery) ([]LogEntry, b
 		return nil, false, nil
 	}
 	dir := s.Dir(tile)
-	res, err := s.script(ctx, confine.Cmd{Dir: dir, ReadOnlyDir: true, MaxOutput: logReadMax + 1}, logScript, dir, q.Deployment)
+	res, err := s.script(ctx, confine.Cmd{Dir: dir, ReadOnlyDir: true, MaxOutput: logReadMax + 1}, logScript, dir, q.Deployment) // bind-ok: the tile's store, data/checkpoints/<key>.git, an entry xbind made in a directory no sandbox has
 	if err != nil {
 		return nil, false, fmt.Errorf("%s: reading the deploy log: %w", tile, err)
 	}
