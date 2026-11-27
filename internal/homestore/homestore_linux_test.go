@@ -38,8 +38,16 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 2 && os.Args[1] == sandbox.InitArg {
 		sandbox.RunInit(os.Args[2])
 	}
-	os.Exit(m.Run())
+	code := m.Run()
+	for _, f := range afterTests {
+		f()
+	}
+	os.Exit(code)
 }
+
+// afterTests run once every test has (what the tests built for all of
+// them: the migration tests' bx).
+var afterTests []func()
 
 func itSkip(t *testing.T, why string) {
 	t.Helper()

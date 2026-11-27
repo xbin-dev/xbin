@@ -73,7 +73,7 @@ type copier struct {
 // CopyTree runs spec: the copy, or the probe (spec.Probe).
 func CopyTree(spec CopySpec) (CopyResult, error) {
 	c := &copier{spec: spec, links: map[devKey]string{}, claimed: map[uint64]string{}, buf: make([]byte, 1<<20)}
-	if v := os.Getenv(StopAfterEnv); v != "" {
+	if v := os.Getenv(StopAfterEnv); v != "" && len(spec.Probe) == 0 {
 		n, err := strconv.ParseInt(v, 10, 64)
 		if err != nil || n <= 0 {
 			return c.res, fmt.Errorf("%s=%q", StopAfterEnv, v)

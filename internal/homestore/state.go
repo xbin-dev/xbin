@@ -77,6 +77,43 @@ type stateFile struct {
 	Since int64 `json:"since"`
 	// Born: the home was created encrypted; there is no plaintext original.
 	Born bool `json:"born,omitempty"`
+	// Migration: the home was moved here from its plaintext directory
+	// (migrate.go) — under way while the state is migrating, done and
+	// verified once it is encrypted. Absent for a home born encrypted.
+	// (Fields added within format 1: an xbind that does not know them
+	// reads the state as before.)
+	Migration *Migration `json:"migration,omitempty"`
+}
+
+// Migration is what a migrated home's state says of its move.
+type Migration struct {
+	// Source is the plaintext home it was copied from, relative to the
+	// workspace ("homes/<id>").
+	Source string `json:"source"`
+	// Started is when its volume was made (Unix milliseconds).
+	Started int64 `json:"started"`
+	// Full: the next copy writes every file again — a verify did not
+	// match, and a file changed in place with its mtime set back is not
+	// seen by a copy that skips what has its size and mtime.
+	Full bool `json:"full,omitempty"`
+	// Digest is the digest (internal/hometree, "xbin-treesum/1") that the
+	// source and the volume BOTH had when the home became encrypted, and
+	// Verified when that was (Unix milliseconds). Set at the flip, never
+	// before: an encrypted state without them is a born one.
+	Digest   string `json:"digest,omitempty"`
+	Verified int64  `json:"verified,omitempty"`
+	// Kept is the plaintext original left where it was (the owner's rule:
+	// xbind never removes it): never mounted, never written again.
+	Kept *Kept `json:"kept,omitempty"`
+}
+
+// Kept is a migrated home's plaintext original, as it was at the flip.
+type Kept struct {
+	Path      string `json:"path"`      // relative to the workspace: "homes/<id>"
+	Bytes     int64  `json:"bytes"`     // its files' logical size, each inode once
+	Allocated int64  `json:"allocated"` // what they take on disk
+	Entries   int64  `json:"entries"`
+	Since     int64  `json:"since"` // the flip (Unix milliseconds)
 }
 
 // encMarker is the file that says homes/.enc is xbind's own making: it is
@@ -420,6 +457,14 @@ func readState(dir string, a Account) (stateFile, error) {
 		return refuse("%s is a kept home of a deleted account: it belongs to an earlier account with the id %q, not to this one — it is not opened, moved or removed", dir, a.ID)
 	case st.State != StateMigrating && st.State != StateEncrypted:
 		return refuse("%s says state %q", filepath.Join(dir, stateName), st.State)
+	}
+	if m := st.Migration; m != nil && m.Source != filepath.ToSlash(filepath.Join("homes", a.ID)) {
+		return refuse("%s says its home was moved from %q, which is not %s's", filepath.Join(dir, stateName), m.Source, a.ID)
+	}
+	if st.State == StateEncrypted && st.Migration != nil && st.Migration.Digest == "" {
+		// encrypted by a migration that has no verified digest: never
+		// (the flip writes both at once)
+		return refuse("%s says the home was moved into its volume, and names no verified digest of it", filepath.Join(dir, stateName))
 	}
 	if st.State == StateEncrypted {
 		// the volume it says is the home must be one

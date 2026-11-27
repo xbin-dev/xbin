@@ -60,3 +60,6 @@ func exerciseClone(clone *os.File) error {
 	}
 	return nil
 }
+
+// syncfs puts the filesystem f is on to disk (syncfs(2)).
+func syncfs(f *os.File) error { return unix.Syncfs(int(f.Fd())) }

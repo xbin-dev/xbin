@@ -1,6 +1,7 @@
 package homestore
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -112,6 +113,22 @@ type Store struct {
 	// (sealWaits), and for a volume's lock (sealLocks)
 	sealWaits func()
 	sealLocks func(vol string)
+
+	// the sessions on plaintext homes, by account id (plain.go): how many
+	// hold one now, and how many ever took one (the flip's generation)
+	plain    map[string]int
+	plainGen map[string]uint64
+	// migrations: the accounts whose migration runs now (migrate.go)
+	migrations map[string]bool
+	notesMu    sync.Mutex // the migrations' notes (notes.go), one writer
+
+	// tests: a migration's named points (migrateHook), the flip's write
+	// (writeStateHook), what its confined runs are given (toolEnv) and
+	// what runs them (runTool: confine.Run)
+	migrateHook    func(point string) error
+	writeStateHook func(dir string, st stateFile) error
+	toolEnv        []string
+	runTool        func(context.Context, confine.Cmd) (confine.Result, error)
 }
 
 // held is one person's hold and who has it.
@@ -127,6 +144,10 @@ type held struct {
 	// dropped: it is no longer the account's hold (ended, or dead and
 	// noticed): a lease still out releases nothing
 	dropped bool
+	// migration: the hold of a volume being filled (migrate.go): the
+	// volume and no overlay, leased by the migration alone — never by a
+	// session's open, and its end is nobody's session's
+	migration bool
 	// endErr: why it could not be ended, when it could not
 	endErr error
 }
@@ -140,7 +161,8 @@ type volumeLock struct {
 // New makes a Store. Nothing is made or mounted until it is used; what
 // homes/ resolves to is noted, as the directory every volume is in.
 func New(o Options) *Store {
-	s := &Store{o: o, holds: map[string]*held{}, locks: map[string]*volumeLock{}, stuck: map[string]*stuckHold{}, clock: time.Now}
+	s := &Store{o: o, holds: map[string]*held{}, locks: map[string]*volumeLock{}, stuck: map[string]*stuckHold{}, clock: time.Now,
+		plain: map[string]int{}, plainGen: map[string]uint64{}, migrations: map[string]bool{}}
 	s.homes = s.homesNow()
 	return s
 }
@@ -224,6 +246,11 @@ func (s *Store) Acquire(a Account) (*Lease, error) {
 	}
 	epoch, hd := s.epoch, s.holds[vol]
 	s.mu.Unlock()
+	if hd != nil && hd.migration {
+		// a migration is filling the volume: the home is the plaintext one
+		// until its flip, and this hold is the migration's alone
+		return nil, fmt.Errorf("%w (its state is %s)", ErrNotEncrypted, StateMigrating)
+	}
 	if hd != nil && isDone(hd.h) {
 		// it died: its death is being reported; this open starts a new hold
 		s.drop(hd, false)
@@ -296,6 +323,12 @@ func (s *Store) join(epoch uint64) bool {
 // startHold starts a's hold: the volume, and the overlay of the person's
 // own home over it.
 func (s *Store) startHold(a Account) (h hold, gone func(), err error) {
+	return s.startVolumeHold(a, []sandbox.HoldOverlay{{Name: OwnOverlay, Upper: volHome, Work: volWork, Mode: 0o700}})
+}
+
+// startVolumeHold starts a hold of a's volume with these overlays (none:
+// the volume alone, for a migration's copy).
+func (s *Store) startVolumeHold(a Account, overlays []sandbox.HoldOverlay) (h hold, gone func(), err error) {
 	dir := s.dir(a)
 	lock, err := lockVolume(filepath.Join(dir, lockName))
 	if err != nil {
@@ -328,7 +361,7 @@ func (s *Store) startHold(a Account) (h hold, gone func(), err error) {
 	}
 	spec := sandbox.HoldSpec{
 		Volume:   &sandbox.HoldVolume{Cipher: filepath.Join(dir, volumeDir), Bin: s.o.Gocryptfs, Key: key},
-		Overlays: []sandbox.HoldOverlay{{Name: OwnOverlay, Upper: volHome, Work: volWork, Mode: 0o700}},
+		Overlays: overlays,
 	}
 	h, err = s.startStack(spec, opts)
 	if err != nil {
@@ -452,6 +485,15 @@ func (s *Store) watch(hd *held) {
 	ours := hd.ours
 	s.mu.Unlock()
 	if ours {
+		return
+	}
+	if hd.migration {
+		// a migration's hold: no session holds it, and the copy or digest
+		// that used it fails by itself
+		slog.Warn("homestore: a migration's volume hold ended by itself", "account", hd.a.ID)
+		unlock := s.lock(hd.a.volume())
+		_ = s.drop(hd, false)
+		unlock()
 		return
 	}
 	const why = "Your home stopped being served (its encrypted volume's server ended), so this session was ended. Nothing was lost that had been written; start it again."
@@ -585,7 +627,7 @@ func (s *Store) seal(why string, sessions bool) (accounts []Account, ended int, 
 	}()
 	sort.Slice(open, func(i, j int) bool { return open[i].a.volume() < open[j].a.volume() })
 	for _, hd := range open {
-		if sessions && s.o.EndSessions != nil {
+		if sessions && s.o.EndSessions != nil && !hd.migration {
 			ended += s.o.EndSessions(hd.a, why)
 		}
 		unlock := s.lock(hd.a.volume())

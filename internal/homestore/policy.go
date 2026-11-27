@@ -29,6 +29,7 @@ package homestore
 // an encrypted home.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -243,6 +244,10 @@ func (p *Policy) decide(id string, open bool, again int) (Home, error) {
 	}
 	// plain: the account's own directory on the host, or no home yet
 	switch _, err := os.Lstat(s.plainHome(a)); {
+	case err == nil && s.keptBy(id, uid) != "":
+		// the kept original of an EARLIER account's migrated home: nobody's
+		// now — not given to this account, and not shadowed by a new home
+		return Home{}, s.keptRefusal(id, s.keptBy(id, uid))
 	case err == nil:
 		why, avail := p.notBorn()
 		if why == "" || why == WhyUnavailable {
@@ -298,4 +303,73 @@ func (p *Policy) NewHome() Home {
 		return plain(why, avail, true)
 	}
 	return Home{Encrypted: true, New: true}
+}
+
+// Migrate moves id's plaintext home into its encrypted volume, when an
+// admin asks for it (Store.Migrate; D256). The account must have no live
+// session; nothing here ends one. A sealed vault, a workspace without a
+// vault passphrase, the root token's home and an id that is no account
+// are refused. The operator's switch (--homes-encrypt=off) is about NEW
+// homes: an asked-for migration runs all the same, and says so.
+//
+// An account without an instance is given one — through the users store's
+// one way to one (EnsureUID, which asks Detached first), as a home born
+// encrypted is — once there is a plaintext home to move.
+func (p *Policy) Migrate(ctx context.Context, id string, o MigrateOptions) (Outcome, error) {
+	s := p.Store
+	uid, exists := "", false
+	if p.UID != nil {
+		uid, exists = p.UID(id)
+	}
+	switch {
+	case id == "owner":
+		return Outcome{}, fmt.Errorf("%w: the owner key has no account, and its home (homes/owner) is never moved", ErrNotAnAccount)
+	case !exists || !accountRe.MatchString(id):
+		return Outcome{}, fmt.Errorf("%w: there is no account %q", ErrNotAnAccount, id)
+	case s.o.NoVault != "" || s.o.Derive == nil:
+		return Outcome{}, fmt.Errorf("%w: %s", ErrUnavailable, whySays(WhyNoVault, nil))
+	case p.Sealed != nil && p.Sealed():
+		return Outcome{}, sealedError{err: vault.ErrSealed}
+	}
+	var notes []string
+	if p.Off != nil && p.Off() {
+		notes = append(notes, "new homes are not created encrypted on this host (--homes-encrypt=off); this home was moved because an admin asked for it")
+	}
+	if uid == "" {
+		if det := s.Detached(id, ""); len(det) > 0 {
+			_, err := s.StateOf(Account{ID: id})
+			return Outcome{}, err
+		}
+		if _, err := os.Lstat(s.plainHome(Account{ID: id})); err != nil {
+			return Outcome{Result: ResultNotMigrated, State: StatePlain, Why: "there is no unencrypted home to move (" + s.plainHome(Account{ID: id}) + " is not there)", Notes: notes}, nil
+		}
+		if p.EnsureUID == nil {
+			return Outcome{}, fmt.Errorf("%w: account %s has no instance, and none can be given here", ErrStateUnreadable, id)
+		}
+		var err error
+		if uid, err = p.EnsureUID(id); err != nil {
+			return Outcome{}, fmt.Errorf("%w: the account's identity could not be recorded: %w", ErrStateUnreadable, err)
+		}
+	}
+	out, err := s.Migrate(ctx, Account{ID: id, Instance: uid}, o)
+	out.Notes = append(notes, out.Notes...)
+	return out, err
+}
+
+// HomeState is id's home as an admin's list shows it: its state, and what
+// its migration says (nil: none — plain, or born encrypted). An error is a
+// home that cannot be judged.
+func (p *Policy) HomeState(id string) (State, *Migration, error) {
+	if p.UID == nil {
+		return StatePlain, nil, nil
+	}
+	uid, exists := p.UID(id)
+	if !exists || uid == "" {
+		return StatePlain, nil, nil
+	}
+	st, err := p.Store.stateOf(Account{ID: id, Instance: uid})
+	if err != nil {
+		return "", nil, err
+	}
+	return st.State, st.Migration, nil
 }

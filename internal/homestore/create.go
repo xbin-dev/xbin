@@ -66,6 +66,29 @@ func (s *Store) Create(a Account) error {
 	if err := s.Available(); err != nil {
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
+	if err := s.makeVolume(a, stateFile{State: StateEncrypted, Account: a.ID, Instance: a.Instance, Born: true}); err != nil {
+		return err
+	}
+	// xbind's record, outside homes/ (record.go). The home is there and
+	// whole without it; StateOf writes it at the next look if this fails.
+	if st, err := readState(s.dir(a), a); err == nil {
+		_ = s.record(a, st)
+	}
+	slog.Info("audit", "event", "home.create", "account", a.ID, "encrypted", true)
+	return nil
+}
+
+// makeVolume makes a's volume directory, homes/.enc/<id>.<instance>, with
+// an empty gocryptfs volume keyed for a and the state st — under a's
+// volume lock, which the caller holds, for an account that has no such
+// directory (the caller has judged that). It is built beside its place,
+// under homes/.enc/.new-…, and gets its name by one rename that replaces
+// nothing: a crash before it leaves a directory that is no home (the
+// sweep clears it at the next boot); after it, a whole one. A creation
+// that fails removes what it made — files of its own that no session ever
+// saw — and nothing else. A birth (Create) and a migration's first step
+// (createMigrating) are its two callers.
+func (s *Store) makeVolume(a Account, st stateFile) error {
 	// From here a key is derived and gocryptfs -init runs with it: a seal
 	// waits for this as it waits for an open that starts a hold (join), so
 	// that no gocryptfs of a creation outlives a seal that said "done".
@@ -131,8 +154,7 @@ func (s *Store) Create(a Account) error {
 		return fmt.Errorf("make the new home's lock: %w", err)
 	}
 	lock.Close()
-	state := stateFile{State: StateEncrypted, Account: a.ID, Instance: a.Instance, Born: true}
-	if err := writeState(tmp, state); err != nil {
+	if err := writeState(tmp, st); err != nil {
 		return fmt.Errorf("write the new home's state: %w", err)
 	}
 	// Whole: it stops being "a creation that did not finish" — a named
@@ -156,12 +178,6 @@ func (s *Store) Create(a Account) error {
 		_ = d.Sync()
 		_ = d.Close()
 	}
-	// xbind's record, outside homes/ (record.go). The home is there and
-	// whole without it; StateOf writes it at the next look if this fails.
-	if st, err := readState(s.dir(a), a); err == nil {
-		_ = s.record(a, st)
-	}
-	slog.Info("audit", "event", "home.create", "account", a.ID, "encrypted", true)
 	return nil
 }
 
