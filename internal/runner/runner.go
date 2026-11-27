@@ -56,6 +56,7 @@ func (e *BuildError) Error() string { return "build failed:\n" + e.Output }
 type instance struct {
 	gen          int
 	sock         string
+	listen       backendSock // how xbind reaches its listener (backendsock.go); zero: sock's own directory
 	token        string
 	cmd          *exec.Cmd
 	relay        *relay.Relay     // userspace egress/ingress relay (nil unless plumbed)
@@ -493,6 +494,16 @@ func (r *Runner) startDeployment(c *registry.Component, dep, bin string, gen int
 		r.sbxFail(c, sbx.Start, err)
 		return nil, fmt.Errorf("start backend: %w", err)
 	}
+	listen, err := r.startedListener(sb != nil, cmd.Process.Pid, sp.rel) // backendsock.go: no namespace, no start
+	if err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		logf.Close()
+		cleanup()
+		r.vmRelease(sock)
+		r.sbxFail(c, sbx.Start, err)
+		return nil, fmt.Errorf("start backend: %w", err)
+	}
 	// limits.go: flat while main runs alone; the registry lists the leaf the
 	// generation is placed in
 	leaf := r.leafOf(c, dep)
@@ -505,7 +516,7 @@ func (r *Runner) startDeployment(c *registry.Component, dep, bin string, gen int
 		fmt.Fprintf(logf, "userns setup: %v\n", err)
 	}
 
-	inst := &instance{gen: gen, sock: sock, token: token, cmd: cmd, started: time.Now(), egress: pol.Strings(), waitCh: make(chan struct{}), leaf: leaf, out: out}
+	inst := &instance{gen: gen, sock: sock, listen: listen, token: token, cmd: cmd, started: time.Now(), egress: pol.Strings(), waitCh: make(chan struct{}), leaf: leaf, out: out}
 
 	// Network setup: the init handed back its TUN fd(s) — egress first, then one
 	// per provider client-link, then this component's own lan-ingress legs. The
@@ -596,6 +607,9 @@ func (r *Runner) startDeployment(c *registry.Component, dep, bin string, gen int
 
 	go func() {
 		_ = cmd.Wait()
+		if ns := inst.listen.pidns; ns != nil {
+			ns.Close() // a dial of the ended generation now fails its listener check
+		}
 		unlist()
 		r.sbxExited(c, mode, cmd.ProcessState, inst.started)
 		if inst.relay != nil {

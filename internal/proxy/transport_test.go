@@ -42,9 +42,10 @@ func TestBackendTransportReuse(t *testing.T) {
 	defer srv.Close()
 
 	px := &Proxy{}
-	tr := px.transportFor(sock)
-	if px.transportFor(sock) != tr {
-		t.Fatal("transportFor must cache per socket")
+	gen := fakeGen{sock: sock}
+	tr := px.transportFor(gen)
+	if px.transportFor(gen) != tr {
+		t.Fatal("transportFor must cache per generation")
 	}
 	client := &http.Client{Transport: tr}
 	for i := 0; i < 5; i++ {
@@ -64,7 +65,7 @@ func TestBackendTransportReuse(t *testing.T) {
 	os.Remove(sock)
 	px.sweepTransports()
 	px.trMu.Lock()
-	_, still := px.transports[sock]
+	_, still := px.transports[gen]
 	px.trMu.Unlock()
 	if still {
 		t.Fatal("sweep must evict transports for dead sockets")

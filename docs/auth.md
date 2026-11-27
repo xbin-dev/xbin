@@ -284,7 +284,9 @@ subdomains are other sites and the cookie would be third-party.
 `.xhtml` page or an extensionless HTML file can't run tile-written script as
 the workspace origin (PDFs excepted: browsers won't render them sandboxed).
 And no mode follows a tile's symlink to xbind's own files: in `legacy` a
-symlink may still point at another tile, but one resolving outside the
+symlink may still point at another tile — and what it reaches is served
+only to who may read *that* tile, by that tile's own gate, as its own URL
+is — but one resolving outside the
 workspace or into `.xbin/`, `data/` or `homes/` answers 404 (checked on the
 very file served, so a symlink swapped in mid-request can't win); a FIFO or
 device answers 404 without blocking.

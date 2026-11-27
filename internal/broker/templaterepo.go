@@ -3,6 +3,7 @@ package broker
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/builtins"
 	"github.com/xbin-dev/xbin/internal/confine"
+	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/util"
@@ -63,7 +65,7 @@ func materializeTemplateRepo(root string, tfs fs.FS, name string) error {
 	}
 	// The manifest the repo carries now (nil: a new repo): its "template"
 	// block is the one every later snapshot keeps (templaterepo_block.go).
-	carried, _ := os.ReadFile(filepath.Join(dir, "xbin.json"))
+	carried := readCarriedManifest(root, name)
 	var manifest, served []byte // the embedded manifest, and as the repo serves it
 	// Mirror the embedded files into the working tree.
 	err := fs.WalkDir(tfs, name, func(p string, d fs.DirEntry, err error) error {
@@ -231,7 +233,7 @@ func (b *Broker) templateInstanceUpdates(p auth.Principal) ([]TemplateInstanceUp
 		// tile's writers can point a remote of that name anywhere, and a row
 		// — with a brief that fetches it — must never take their word for it
 		// (review of 2026-11-20, finding 6)
-		name, ok := templateRemoteOf(parseGitConfig(readRepoFile(c.Dir, ".git/config")))
+		name, ok := templateRemoteOf(parseGitConfig(readRepoFile(b.Reg.Root, c.Path, ".git/config")))
 		if !ok {
 			continue
 		}
@@ -380,4 +382,24 @@ func (b *Broker) serveTemplateRepo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.ServeFile(w, r, full)
+}
+
+// readCarriedManifest is the xbin.json the template repo name carries now
+// (nil: none). The repo is xbind's own (.xbin/template-repos), written from
+// the embedded tree; it is read as the file there all the same — no link,
+// no FIFO, at most 1 MiB — like every manifest xbind reads.
+func readCarriedManifest(root, name string) []byte {
+	f, err := fsutil.OpenNoSymlinks(templateReposDir(root), filepath.Join(name, "xbin.json"))
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return nil
+	}
+	b, err := io.ReadAll(io.LimitReader(f, 1<<20+1))
+	if err != nil || len(b) > 1<<20 {
+		return nil
+	}
+	return b
 }

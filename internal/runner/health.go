@@ -1,13 +1,15 @@
 package runner
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -27,43 +29,61 @@ var errNeverAccepted = errors.New("timeout dialing backend socket: the backend l
 // tests.
 var xbindCallGrace = 60 * time.Second
 
-// waitHealthy dials the backend's socket until it answers, the process exits
+// errForeignSocket is a backend whose socket's name, at the health
+// deadline, held something xbind never connects to: a link, a non-socket,
+// or a socket another process listens on (backendsock.go). The text keeps
+// "timeout dialing backend socket" first, as the others do.
+var errForeignSocket = errors.New("timeout dialing backend socket: its name holds no socket of this generation's")
+
+// waitHealthy dials the backend's socket (s: never through a link, never a
+// non-socket, never another process's listener) until it answers, the process exits
 // (exited closes: a VM that dies at boot fails at once, not after the whole
 // health timeout) or the timeout passes. Time the generation spends waiting
 // on xbind's answer to a call of its own (waiting reports one in flight;
 // nil: never) doesn't count, up to xbindCallGrace more: a backend that
 // registers its cron jobs or reads its config before Serve isn't failed
 // because xbind was slow to answer it.
-func waitHealthy(sock string, exited <-chan struct{}, timeout time.Duration, waiting func() bool) error {
-	last := time.Now()
-	deadline := last.Add(timeout)
+func waitHealthy(s backendSock, exited <-chan struct{}, timeout time.Duration, waiting func() bool) error {
+	then := time.Now()
+	deadline := then.Add(timeout)
 	limit := deadline.Add(xbindCallGrace)
 	was := false // a call was in flight at the last look: the time since is xbind's
+	var last error
 	for {
 		now := time.Now()
 		busy := waiting != nil && waiting()
 		if busy || was {
-			if deadline = deadline.Add(now.Sub(last)); deadline.After(limit) {
+			if deadline = deadline.Add(now.Sub(then)); deadline.After(limit) {
 				deadline = limit
 			}
 		}
-		last, was = now, busy
+		then, was = now, busy
 		if !now.Before(deadline) {
 			break
 		}
-		conn, err := net.DialTimeout("unix", sock, 200*time.Millisecond)
+		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		conn, err := s.dial(ctx)
+		cancel()
 		if err == nil {
 			conn.Close()
 			return nil
 		}
+		last = err
 		select {
 		case <-exited:
 			return errExited
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
-	if _, err := os.Stat(sock); errors.Is(err, os.ErrNotExist) {
+	switch {
+	case errors.Is(last, fsutil.ErrEscapes), errors.Is(last, fsutil.ErrNotSocket), errors.Is(last, errNotThisGeneration):
+		return fmt.Errorf("%w: %v", errForeignSocket, last)
+	case errors.Is(last, os.ErrNotExist):
 		return errNeverListened
+	case last == nil: // no dial was made: what is there now
+		if _, err := os.Lstat(filepath.Join(s.root, s.rel)); errors.Is(err, os.ErrNotExist) {
+			return errNeverListened
+		}
 	}
 	return errNeverAccepted
 }

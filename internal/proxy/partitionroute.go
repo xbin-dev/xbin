@@ -21,6 +21,7 @@ package proxy
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -83,11 +84,13 @@ type PartitionRunner interface {
 }
 
 // PartitionGen is the generation of a person's partition a request is sent
-// to: its socket, and whether xbind has retired it since (the runner's
-// Gen). A request a swap of that partition cut off goes to the generation
-// that replaced it, as one to a deployment does (rerouting, D173).
+// to: its socket, how to reach its own listener there, and whether xbind
+// has retired it since (the runner's Gen). A request a swap of that
+// partition cut off goes to the generation that replaced it, as one to a
+// deployment does (rerouting, D173).
 type PartitionGen interface {
 	Sock() string
+	Dial(ctx context.Context) (net.Conn, error)
 	Retired() bool
 }
 

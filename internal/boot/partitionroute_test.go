@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -271,3 +272,6 @@ type testGen struct{ sock string }
 
 func (g testGen) Sock() string  { return g.sock }
 func (g testGen) Retired() bool { return false }
+func (g testGen) Dial(context.Context) (net.Conn, error) {
+	return nil, errors.New("never dialed")
+}

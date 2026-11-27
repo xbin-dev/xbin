@@ -2,9 +2,12 @@ package server
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
 
 	"github.com/xbin-dev/xbin/internal/assetscan"
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/fsutil"
 )
 
 // tileAssetReport is one tile's entry in GET /tile-assets: the scan plus how
@@ -37,7 +40,23 @@ func (s *Server) apiTileAssets(w http.ResponseWriter, r *http.Request) {
 		if !s.sandboxedFrame(c.Path, c) {
 			continue
 		}
-		rep, err := assetscan.Scan(c.Dir, c.Path, assetscan.Options{Owner: s.owningComponent})
+		// the tile's directory reached from the workspace root without a
+		// link: a nested tile's sits in its parent's writable tree, and swapped
+		// for one it must not report another tile's files to this one's
+		// readers. A sealed component's is xbind's own tree, outside the
+		// workspace, which no sandbox writes.
+		var root *os.Root
+		var err error
+		if c.Sealed {
+			root, err = os.OpenRoot(c.Dir)
+		} else {
+			root, err = fsutil.OpenRootIn(s.Reg.Root, filepath.FromSlash(c.Path))
+		}
+		if err != nil {
+			continue // vanished, or no longer this tile's own directory
+		}
+		rep, err := assetscan.ScanRoot(root, c.Path, assetscan.Options{Owner: s.owningComponent})
+		root.Close()
 		if err != nil {
 			continue // vanished mid-scan
 		}

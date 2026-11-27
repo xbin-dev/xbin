@@ -148,9 +148,13 @@ func (s *Server) handleComponentStatic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	f, fi, err := s.openLegacy(cleaned)
+	f, fi, at, err := s.openLegacy(cleaned)
 	if err != nil {
 		http.NotFound(w, r)
+		return
+	}
+	if s.linkedTileRefused(w, r, owner, at) {
+		f.Close()
 		return
 	}
 	name, dirIndex := cleaned, false
@@ -164,11 +168,15 @@ func (s *Server) handleComponentStatic(w http.ResponseWriter, r *http.Request) {
 		// `cleaned` stays the directory: it is the component path the
 		// injection attributes a not-yet-scanned component to.
 		name = path.Join(cleaned, "index.html")
-		if f, fi, err = s.openLegacy(name); err != nil || !fi.Mode().IsRegular() {
+		if f, fi, at, err = s.openLegacy(name); err != nil || !fi.Mode().IsRegular() {
 			if err == nil {
 				f.Close()
 			}
 			http.NotFound(w, r)
+			return
+		}
+		if s.linkedTileRefused(w, r, owner, at) {
+			f.Close()
 			return
 		}
 	}
@@ -180,12 +188,7 @@ func (s *Server) handleComponentStatic(w http.ResponseWriter, r *http.Request) {
 	comp, _, _ := s.Reg.Resolve(cleaned)
 	if isHTMLName(name) {
 		if comp == nil || comp.Manifest.Inject == nil || *comp.Manifest.Inject {
-			body, err := io.ReadAll(f)
-			if err != nil {
-				http.NotFound(w, r)
-				return
-			}
-			s.injectHTML(w, r, body, comp, cleaned, dirIndex)
+			s.injectHTML(w, r, f, comp, cleaned, dirIndex) // a bounded read: what the injection reads, the rest streamed
 			return
 		}
 		// inject:false serves byte-exact, but non-chrome HTML is confined
@@ -209,10 +212,7 @@ func (s *Server) handleComponentStatic(w http.ResponseWriter, r *http.Request) {
 // strict modes a tile's frame its driving user's live read. A signed-in
 // person gets the request-access page instead of a bare 403.
 func (s *Server) tileReadRefused(w http.ResponseWriter, r *http.Request, p auth.Principal, owner string) bool {
-	if isChrome(owner) {
-		return false
-	}
-	if (!p.CanReadTile(owner) && !s.codeGranted(p, owner) && !s.tileSubresourceAuthed(r)) || !s.strictLiveRead(p, owner) {
+	if !s.tileReadable(r, p, owner) {
 		if p.User != nil && p.Component == "" && strings.Contains(r.Header.Get("Accept"), "text/html") {
 			s.serveRequestAccessPage(w, owner)
 			return true
@@ -221,6 +221,12 @@ func (s *Server) tileReadRefused(w http.ResponseWriter, r *http.Request, p auth.
 		return true
 	}
 	return false
+}
+
+// tileReadable is tileReadRefused's rule, without the answer.
+func (s *Server) tileReadable(r *http.Request, p auth.Principal, owner string) bool {
+	return isChrome(owner) ||
+		(p.CanReadTile(owner) || s.codeGranted(p, owner) || s.tileSubresourceAuthed(r)) && s.strictLiveRead(p, owner)
 }
 
 // openLegacy opens a file for the legacy /c/ plane — the dev overlay's copy
@@ -234,32 +240,75 @@ func (s *Server) tileReadRefused(w http.ResponseWriter, r *http.Request, p auth.
 // there (../../.xbin/secret), even one swapped in while a request is in
 // flight, never points xbind at its own credentials; a FIFO never blocks it.
 // The strict modes go further (openStrict: nothing leaves the tile).
-func (s *Server) openLegacy(cleaned string) (*os.File, os.FileInfo, error) {
-	open := func(root string, allow func(string) bool) (*os.File, os.FileInfo, error) {
-		f, _, err := fsutil.OpenResolved(root, cleaned, allow)
+//
+// It answers where the file served is: its path, resolved, relative to the
+// root it was found under — the tile it belongs to is the one a link led to
+// (linkedTileRefused).
+func (s *Server) openLegacy(cleaned string) (*os.File, os.FileInfo, string, error) {
+	open := func(root string, allow func(string) bool) (*os.File, os.FileInfo, string, error) {
+		f, at, err := fsutil.OpenResolved(root, cleaned, allow)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, "", err
 		}
 		fi, err := f.Stat()
 		if err != nil {
 			f.Close()
-			return nil, nil, err
+			return nil, nil, "", err
 		}
-		return f, fi, nil
+		return f, fi, at, nil
 	}
 	if s.Overlay != "" {
 		switch path.Base(cleaned) {
 		case "xbin.json", "scope.json":
 		default:
-			if f, fi, err := open(s.Overlay, nil); err == nil {
+			if f, fi, at, err := open(s.Overlay, nil); err == nil {
 				if fi.Mode().IsRegular() {
-					return f, fi, nil
+					return f, fi, at, nil
 				}
 				f.Close()
 			}
 		}
 	}
 	return open(s.Reg.Root, pathAllowed)
+}
+
+// linkedTileRefused is the legacy plane's gate on a file a link led to,
+// at (its resolved path), when that file belongs to another component than
+// owner, the one the URL names (whose gate the request already passed): a
+// link in one tile may still lead to another's files — legacy's contract —
+// but what it reaches is served only to who that file's own tile admits, by
+// its gate (tileReadRefused: read on it, a code grant, legacy's
+// credential-less subresource rule), the rule a pinned deployment's deps/
+// links follow (D119g, redispatchDeps). Before, a link a tile's writer made
+// (apps/a/x → ../b/secret) showed tile b's files to anyone who reads tile a
+// (sweep 2026-11-27, M2). A deps/ link to a tile the person reads, and a
+// link inside the tile, serve as before. Answers the refusal.
+func (s *Server) linkedTileRefused(w http.ResponseWriter, r *http.Request, owner, at string) bool {
+	if at == "" {
+		return false
+	}
+	if to := s.owningComponent(at); to != owner {
+		return s.tileReadRefused(w, r, auth.PrincipalOf(r), to)
+	}
+	return false
+}
+
+// openLegacyAs is openLegacy for a request that passed owner's gate
+// elsewhere (a deployment URL's work tree, serveQualified): a file a link
+// led into another tile that the gate there refuses is fs.ErrPermission,
+// which that plane answers 404.
+func (s *Server) openLegacyAs(r *http.Request, owner string) func(string) (*os.File, os.FileInfo, error) {
+	return func(name string) (*os.File, os.FileInfo, error) {
+		f, fi, at, err := s.openLegacy(name)
+		if err != nil {
+			return nil, nil, err
+		}
+		if to := s.owningComponent(at); at != "" && to != owner && !s.tileReadable(r, auth.PrincipalOf(r), to) {
+			f.Close()
+			return nil, nil, fs.ErrPermission
+		}
+		return f, fi, nil
+	}
 }
 
 // localRedirect is net/http's (unexported) relative redirect, which
@@ -468,9 +517,24 @@ func placeInjection(body []byte, inject string) []byte {
 	return append(out, body[at:]...)
 }
 
-// injectHTML writes body — a document read through the plane's own opener
-// (openLegacy, openStrict) — with the D4 injection.
-func (s *Server) injectHTML(w http.ResponseWriter, r *http.Request, body []byte, comp *registry.Component, cleaned string, dirIndex bool) {
+// injectScanMax is how much of a document the injection holds in memory:
+// where it goes (after <head>, else after the doctype — the top of every
+// page) and the document's <base> are found in it; the rest of the file
+// is copied as it is. A tile's writer decides how large its pages are, and
+// a document read whole for every request made each one a way to exhaust
+// xbind's memory (sweep 2026-11-27).
+const injectScanMax = 1 << 20
+
+// injectHTML writes the document f — opened through the plane's own opener
+// (openLegacy, openStrict, openPinned) — with the D4 injection: its first
+// injectScanMax bytes are read and placed around it, the rest streamed. A
+// document that can't be read answers 404, as before.
+func (s *Server) injectHTML(w http.ResponseWriter, r *http.Request, f io.Reader, comp *registry.Component, cleaned string, dirIndex bool) {
+	body, err := io.ReadAll(io.LimitReader(f, injectScanMax))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
 	compPath := ""
 	switch {
 	case comp != nil:
@@ -490,7 +554,9 @@ func (s *Server) injectHTML(w http.ResponseWriter, r *http.Request, body []byte,
 
 	s.documentHeaders(w, r, compPath, comp)
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(out)
+	if _, err := w.Write(out); err == nil && len(body) == injectScanMax {
+		_, _ = io.Copy(w, f)
+	}
 }
 
 // documentHeaders sets the headers of an injected document of compPath (a

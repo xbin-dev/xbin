@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/assetscan"
+	"github.com/xbin-dev/xbin/internal/fsutil"
 )
 
 // cmdFix: `bx fix assets [<tile>] [--write] [--dir <path>]` — the owner-run
@@ -50,17 +51,34 @@ func cmdFix(args []string) error {
 		return nil
 	}
 	root := workspaceRoot()
+	given := dir != ""
 	if dir == "" {
 		dir = tileDir(root, tile)
 	}
 	if dir == "" {
 		return fmt.Errorf("can't find %s's files here — run inside the workspace (or its terminal), or pass --dir", tile)
 	}
+	// One handle on the tile's directory for the plan and the write: the
+	// tile's writers may swap things meanwhile (a nested tile's directory
+	// sits in its parent's writable tree), and a write must land in the
+	// directory that was scanned. Found from the workspace root, it is
+	// reached without a link; a --dir is the caller's own word.
+	var tr *os.Root
+	var err error
+	if root != "" && !given {
+		tr, err = fsutil.OpenRootIn(root, filepath.FromSlash(tile))
+	} else {
+		tr, err = os.OpenRoot(dir)
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", tile, err)
+	}
+	defer tr.Close()
 	opt := assetscan.Options{Root: root}
 	if root == "" {
 		opt.Owner = apiOwner()
 	}
-	changes, rep, err := assetscan.Plan(dir, tile, opt)
+	changes, rep, err := assetscan.PlanRoot(tr, tile, opt)
 	if err != nil {
 		return err
 	}
@@ -103,7 +121,7 @@ func cmdFix(args []string) error {
 		fmt.Printf("dry run: %d reference(s) in %d file(s) would become relative — run with --write to apply\n", edits, len(changes))
 		return nil
 	}
-	if err := assetscan.Apply(dir, changes); err != nil {
+	if err := assetscan.ApplyRoot(tr, changes); err != nil {
 		return err
 	}
 	fmt.Printf("rewrote %d reference(s) in %d file(s)\n", edits, len(changes))
