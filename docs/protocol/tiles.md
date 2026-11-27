@@ -177,6 +177,19 @@ POST   /clone                      same authority as /create (the
                                    (docs/overview/03-components.md §Templates).
                                    Secrets/resource data are NOT copied;
                                    unresolvable uses reject the clone.
+                                   The source is read by descriptor,
+                                   following no link: a symbolic link is
+                                   copied as a link (its target as it
+                                   reads), FIFOs, sockets and devices are
+                                   left out, and an entry that changes
+                                   under the copy (a directory swapped
+                                   for a link) fails it → 500 "copy
+                                   failed: … changed while it was read",
+                                   the copy removed. `to` is made by this
+                                   call: 409 "<to> already exists" for
+                                   anything there, 409 "can't clone to
+                                   <to>: a symbolic link or a file is on
+                                   the way to it …" for a link on the way.
 GET    /builtins                   any. optional tile catalog
                                    [{name,title,description,defaultPath,installed}]
 POST   /builtins/import            same authority as /create, checked on

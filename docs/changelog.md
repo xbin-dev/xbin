@@ -12,6 +12,22 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-27
 
+- **Security: clone copied files from outside the source tile** (every
+  release up to v0.3.85). `POST /api/xbin/clone` walked the source on the
+  host by path; a writer of the source swapping one of its directories for
+  a link to `<ws>/.xbin`, `<ws>/data` or someone's home while it was copied
+  got any file xbind can read written into their new tile — the owner
+  token, the accounts, the vault. Its path rewrite read and wrote the new
+  tile's files by path too: with the new tile in a tree a session still
+  writes, a link swapped in made xbind rewrite any file it can write that
+  names the source (the workspace's grants). Who could do it: a writer of
+  a tile who may create one. The source is now read by descriptor,
+  following no link, and the copy written through the new tile's
+  directory alone; the rewrite reads and writes each file through opens
+  of that very file. A link in the source is still copied as a link, its
+  target as it reads; an entry that changes under the copy fails it
+  (`copy failed: … changed while it was read`). Nothing to change on
+  upgrade.
 - **Security: the blob API read and wrote through links a backend left in
   the volume** (every release with blob resources, up to v0.3.85). A
   resource's volume is its scope and name, not its type, and a
