@@ -32,11 +32,18 @@ package users
 // deletes an account is byte for byte what it was (the key is written
 // only when there is a tombstone). An older xbind that rewrites
 // users.json drops the key, as it drops every key it does not know — the
-// tombstones are gone then, the uid's protection is not.
+// tombstones are gone then, the uid's protection is not. (v0.3.79 is such
+// an xbind for the tombstones and not for the uids: its User has the uid
+// field and its store writes it back; an xbind from before partitions,
+// v0.3.65 and older, drops the uids too.) What a later xbind then finds —
+// a kept volume no tombstone explains, an account whose uid is new — is
+// refused by internal/homestore with the reason, for an admin to settle:
+// never guessed.
 
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -49,17 +56,39 @@ type RetiredID struct {
 	// At is when the account was deleted (unix seconds) — the last one,
 	// when an id was deleted more than once.
 	At int64 `json:"at"`
-	// UID is the deleted account's uid when it had one (uid.go): what its
-	// partitions and its kept, encrypted home are named by. Not a secret.
-	UID string `json:"uid,omitempty"`
+	// UIDs is EVERY uid an account with this id had when it was deleted
+	// (uid.go), oldest first: what its partitions and its kept, encrypted
+	// home are named by. An id can be deleted more than once (it is given
+	// again where the refusal is off, and by SSO), and each deleted
+	// account's kept home must stay explained — so none is ever dropped
+	// from the list. An account deleted before it had a uid adds none.
+	// Not a secret.
+	UIDs []string `json:"uids,omitempty"`
 }
 
-// retireLocked writes u's tombstone. The caller persists.
+// retireLocked writes u's tombstone, keeping what the id's earlier
+// tombstone said. The caller persists.
 func (s *Store) retireLocked(u *User) {
 	if s.retired == nil {
 		s.retired = map[string]RetiredID{}
 	}
-	s.retired[u.ID] = RetiredID{At: timeNow(), UID: u.UID}
+	r := s.retired[u.ID]
+	r.At = timeNow()
+	if u.UID != "" && !slices.Contains(r.UIDs, u.UID) {
+		r.UIDs = append(slices.Clone(r.UIDs), u.UID)
+	}
+	s.retired[u.ID] = r
+}
+
+// WasRetired reports whether an account with this id AND this uid was
+// deleted: the tombstone that explains a kept home, homes/.enc/<id>.<uid>
+// (internal/homestore). A volume of an id that no tombstone explains is
+// not a deleted account's — it is the home of an account whose record lost
+// its uid, and is never passed over for a fresh one.
+func (s *Store) WasRetired(id, uid string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return uid != "" && slices.Contains(s.retired[normalizeID(id)].UIDs, uid)
 }
 
 // RetiredID answers id's tombstone: whether an account with this id was
@@ -77,6 +106,7 @@ func (s *Store) RetiredIDs() map[string]RetiredID {
 	defer s.mu.RUnlock()
 	out := make(map[string]RetiredID, len(s.retired))
 	for id, r := range s.retired {
+		r.UIDs = slices.Clone(r.UIDs)
 		out[id] = r
 	}
 	return out

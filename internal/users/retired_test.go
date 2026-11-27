@@ -67,7 +67,7 @@ func TestRetiredIDsAreRecorded(t *testing.T) {
 	if err := json.Unmarshal(doc["retiredIds"], &onDisk); err != nil || len(onDisk) != 1 {
 		t.Fatalf("the tombstones on disk: %v\n%s", err, raw)
 	}
-	if got := onDisk["alice"]; got.At != 1_800_000_000 || got.UID != uid {
+	if got := onDisk["alice"]; got.At != 1_800_000_000 || len(got.UIDs) != 1 || got.UIDs[0] != uid {
 		t.Fatalf("alice's tombstone: %+v (her uid was %s)", got, uid)
 	}
 	if strings.Contains(string(doc["users"]), `"alice"`) {
@@ -78,7 +78,7 @@ func TestRetiredIDsAreRecorded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r, ok := s2.RetiredID("alice"); !ok || r.At != 1_800_000_000 || r.UID != uid {
+	if r, ok := s2.RetiredID("alice"); !ok || r.At != 1_800_000_000 || len(r.UIDs) != 1 || r.UIDs[0] != uid || !s2.WasRetired("alice", uid) || !s2.WasRetired(" Alice ", uid) {
 		t.Fatalf("after a restart: %+v %v", r, ok)
 	}
 	if _, ok := s2.RetiredID("bob"); ok {
@@ -92,7 +92,7 @@ func TestRetiredIDsAreRecorded(t *testing.T) {
 		t.Fatal(err)
 	}
 	s3, _ := Open(dir)
-	if got := s3.RetiredIDs(); len(got) != 1 || got["alice"].UID != uid {
+	if got := s3.RetiredIDs(); len(got) != 1 || len(got["alice"].UIDs) != 1 || got["alice"].UIDs[0] != uid {
 		t.Fatalf("after later writes: %v", got)
 	}
 	// the list is a copy
@@ -251,8 +251,55 @@ func TestRetiredIDsAndSSOProvisioning(t *testing.T) {
 		if got, _ := s.Get("jane"); got.UID != "" {
 			t.Fatalf("the new account inherited the deleted one's uid %q", got.UID)
 		}
-		if r, ok := s.RetiredID("jane"); !ok || r.UID != uid {
+		if r, ok := s.RetiredID("jane"); !ok || len(r.UIDs) != 1 || r.UIDs[0] != uid {
 			t.Fatalf("the first account's tombstone: %+v %v", r, ok)
 		}
+	}
+}
+
+// A tombstone keeps EVERY uid an id has had: an id can be deleted more
+// than once, and each deleted account's kept home (homes/.enc/<id>.<uid>)
+// has to stay explained — the first one's as well as the last's.
+func TestRetiredIDsKeepEveryUID(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Open(dir)
+	var uids []string
+	for i := 0; i < 3; i++ {
+		if _, err := s.UpsertInvited(User{ID: "alice", Role: RoleUser}); err != nil {
+			t.Fatal(err)
+		}
+		if i != 1 { // (the second alice never gets a uid: she adds none)
+			uid, err := s.EnsureUID("alice", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			uids = append(uids, uid)
+		}
+		if s.WasRetired("alice", "") {
+			t.Fatal("an account without a uid is \"retired\" by the empty one")
+		}
+		if _, err := s.Delete("alice"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, st := range []*Store{s, func() *Store { again, _ := Open(dir); return again }()} {
+		r, _ := st.RetiredID("alice")
+		if len(r.UIDs) != 2 || r.UIDs[0] != uids[0] || r.UIDs[1] != uids[1] {
+			t.Fatalf("the tombstone's uids: %v, want every one in order %v", r.UIDs, uids)
+		}
+		for _, uid := range uids {
+			if !st.WasRetired("alice", uid) {
+				t.Fatalf("the deleted account %s of alice is not explained any more", uid)
+			}
+		}
+		if st.WasRetired("alice", strings.Repeat("0", 32)) || st.WasRetired("bob", uids[0]) {
+			t.Fatal("a uid no deleted account of the id had is \"retired\"")
+		}
+	}
+	// the listing is a copy all the way down
+	got := s.RetiredIDs()["alice"]
+	got.UIDs[0] = "changed"
+	if !s.WasRetired("alice", uids[0]) {
+		t.Fatal("the listing handed out the store's own list of uids")
 	}
 }

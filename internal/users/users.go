@@ -645,10 +645,6 @@ func (s *Store) GrantTile(id, path, level string) error {
 	return s.persistLocked()
 }
 
-// Delete removes a user: strips them from every org's member list, and their
-// OWNED tiles fall to workspace-owned (the entries are dropped — logged by
-// the caller, listed by `bx doctor`) rather than silently keeping a dangling
-// owner ref (plans/ownership.md lifecycle edges).
 func (s *Store) persistLocked() error {
 	users := make([]*User, 0, len(s.byID))
 	for _, u := range s.byID {

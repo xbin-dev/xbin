@@ -5,10 +5,12 @@ package users
 
 import "sort"
 
-// Delete removes a user: their org memberships strip, and tiles they owned
-// fall to workspace-owned — the returned list names those orphans so the
-// caller can SHOW what just changed hands (silent orphaning was a review
-// finding; the API surfaces this, doctor re-lists it).
+// Delete removes a user: strips them from every org's member list, and their
+// OWNED tiles fall to workspace-owned (the entries are dropped, rather than
+// silently keeping a dangling owner ref — plans/ownership.md lifecycle
+// edges). The returned list names those orphans so the caller can SHOW what
+// just changed hands (silent orphaning was a review finding; the API
+// surfaces this, `bx doctor` re-lists it). The id leaves its tombstone.
 func (s *Store) Delete(id string) (orphaned []string, err error) {
 	id = normalizeID(id)
 	s.mu.Lock()
