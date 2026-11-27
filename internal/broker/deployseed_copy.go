@@ -182,6 +182,9 @@ func (b *Broker) seedCipher(scope string, r seedRes) (int64, error) {
 		err = os.RemoveAll(dst) // xbind's own, and empty after the wipe
 	}
 	if err == nil {
+		err = b.forgetVolumeType(r.to) // the copy carries the source's diriv: no record of the target's from before
+	}
+	if err == nil {
 		err = os.MkdirAll(dst, 0o700)
 	}
 	if err != nil {

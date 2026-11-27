@@ -280,7 +280,11 @@ func (b *Broker) wipePartitionNamespaces(tile string, dryRun bool) (partitionWip
 		if pts, err := nsMountPoints(mounts); err != nil || len(pts) > 0 {
 			errs = append(errs, cmpErr(err, fmt.Errorf("%s is still mounted: stop what uses it and try again", strings.Join(pts, ", "))))
 		} else {
-			errs = append(errs, os.RemoveAll(filepath.Join(b.partitionsDir(), escS(scope))), os.RemoveAll(mounts))
+			rerr, merr := os.RemoveAll(filepath.Join(b.partitionsDir(), escS(scope))), os.RemoveAll(mounts)
+			errs = append(errs, rerr, merr)
+			if rerr == nil && merr == nil { // the volumes are gone: their type records too (volumetype.go)
+				errs = append(errs, b.forgetVolumeTypesUnder(scopePartitionsKey(scope)))
+			}
 		}
 	}
 	return sum, errors.Join(errs...)

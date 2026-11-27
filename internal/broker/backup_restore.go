@@ -443,7 +443,10 @@ func (b *Broker) dropVolume(k resKeys) error {
 	if err := b.unmountUnder(b.resenc.MountDir(k.DirKey, k.Name), k.DirKey); err != nil {
 		return err
 	}
-	return errors.Join(os.RemoveAll(b.resenc.CipherDir(k.DirKey, k.Name)), os.RemoveAll(b.resenc.MountDir(k.DirKey, k.Name)))
+	if err := errors.Join(os.RemoveAll(b.resenc.CipherDir(k.DirKey, k.Name)), os.RemoveAll(b.resenc.MountDir(k.DirKey, k.Name))); err != nil {
+		return err
+	}
+	return b.forgetVolumeType(k) // the volume is gone: its record too (volumetype.go)
 }
 
 // ---- a main archive's registration files ----

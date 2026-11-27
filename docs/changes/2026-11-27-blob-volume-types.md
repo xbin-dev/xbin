@@ -33,10 +33,14 @@ Two changes, both on the blob plane:
   and a tile deployment's seed of it as a blob fails with the same reason.
   xbind records what each volume is mounted and handed to a backend as —
   before any backend gets a bind on it — in its own state,
-  `data/resource-types/<scope key>/<name>.json`, never in the volume, and
-  names the volume in the record by its `gocryptfs.diriv`: a volume that is
-  removed and made again (a namespace reset, a restore that replaces it)
-  starts without a record.
+  `data/resource-types/<directory key>/<name>.json` — laid out as the
+  ciphertext under `data/resources-enc/` is: main's under its scope key, a
+  deployment's under `.deployments/`, a person's partition's under
+  `.partitions/` — never in the volume. The record goes where its volume
+  goes (a deployment's reset or removal, a partition dropped or wiped, a
+  restore that replaces the volume), and it names the volume by its
+  `gocryptfs.diriv`, so a record of a removed volume could never apply to
+  one made again at the same keys.
 
 `blob` → `filesystem` or `sqlite` keeps working (the backend gets the files
 the API wrote; from then on the volume is a backend's), and so does

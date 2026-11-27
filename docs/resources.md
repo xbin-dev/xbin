@@ -172,7 +172,8 @@ finds the same files. Two changes are not the same:
 
 xbind records what each volume was mounted and handed to a backend as —
 before any backend gets a bind on it — in its own state
-(`data/resource-types/`), never in the volume. A volume with no record —
+(`data/resource-types/`, laid out as `data/resources-enc/` is; the record
+goes where its volume goes), never in the volume. A volume with no record —
 every volume before 2026-11-27 — takes the type it is declared with when
 it is next mounted.
 

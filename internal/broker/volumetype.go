@@ -33,9 +33,13 @@ package broker
 import (
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/util"
@@ -56,6 +60,54 @@ func backendBound(typ string) bool { return typ == "filesystem" || typ == "sqlit
 
 func (b *Broker) volumeTypePath(k resKeys) string {
 	return filepath.Join(b.Reg.Root, filepath.FromSlash(volumeTypesDir), filepath.FromSlash(k.DirKey), k.Name+".json")
+}
+
+// forgetVolumeType removes k's record, once its volume is removed, and the
+// directories it leaves empty (up to data/resource-types): data/ doesn't
+// keep records of volumes that are gone. A record left behind would read
+// as no record once a volume is made again at the keys — gocryptfs -init
+// draws a new diriv — but a seed's ciphertext copy carries its source's
+// diriv over (seedCipher), so the record goes where the volume goes.
+func (b *Broker) forgetVolumeType(k resKeys) error {
+	b.volTypeMu.Lock()
+	defer b.volTypeMu.Unlock()
+	p := b.volumeTypePath(k)
+	if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	b.pruneVolumeTypes(filepath.Dir(p))
+	return nil
+}
+
+// forgetVolumeTypesUnder removes the records of every volume under rel, a
+// directory key's prefix in the layout data/resources-enc has — a
+// namespace beyond main (".deployments/<escS>/<d>",
+// ".partitions/<escS>/<d>/<pkey>"), every partition of a scope
+// (".partitions/<escS>"), main's scope key — once those volumes are
+// removed, and the directories that leaves empty.
+func (b *Broker) forgetVolumeTypesUnder(rel string) error {
+	if rel == "" || !filepath.IsLocal(filepath.FromSlash(rel)) {
+		return fmt.Errorf("volume type records under %q: not a directory key", rel)
+	}
+	b.volTypeMu.Lock()
+	defer b.volTypeMu.Unlock()
+	dir := filepath.Join(b.Reg.Root, filepath.FromSlash(volumeTypesDir), filepath.FromSlash(rel))
+	if err := os.RemoveAll(dir); err != nil { // data/ is xbind's own; no sandbox sees it
+		return err
+	}
+	b.pruneVolumeTypes(filepath.Dir(dir))
+	return nil
+}
+
+// pruneVolumeTypes removes dir and its parents while they are empty, never
+// data/resource-types itself.
+func (b *Broker) pruneVolumeTypes(dir string) {
+	top := filepath.Join(b.Reg.Root, filepath.FromSlash(volumeTypesDir))
+	for d := dir; d != top && strings.HasPrefix(d, top+string(filepath.Separator)); d = filepath.Dir(d) {
+		if os.Remove(d) != nil {
+			return
+		}
+	}
 }
 
 // volumeID is the identity of k's volume: its gocryptfs.diriv, hex; "" when
