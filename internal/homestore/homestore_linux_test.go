@@ -186,42 +186,83 @@ func (w *world) run(l *Lease, script string) string {
 }
 
 func (w *world) runMount(f *os.File, script string) string {
+	return w.runSpec(f, nil, script)
+}
+
+// runSpec runs script in a sandbox — with the mount f at /home/h when
+// there is one — after mod has made the spec the kind of sandbox it is.
+func (w *world) runSpec(f *os.File, mod func(*sandbox.Spec), script string, env ...string) string {
+	w.t.Helper()
+	return w.startSpec(f, mod, script, env...).wait()
+}
+
+// running is a sandbox under way.
+type running struct {
+	t    *testing.T
+	pid  int // its init, as the host numbers it
+	cmd  *exec.Cmd
+	out  *bytes.Buffer
+	done chan error
+}
+
+// wait is what the sandbox printed, once it has ended.
+func (r *running) wait() string {
+	r.t.Helper()
+	select {
+	case <-r.done:
+	case <-time.After(90 * time.Second):
+		_ = r.cmd.Process.Kill()
+		r.t.Fatalf("the sandbox did not end:\n%s", r.out.String())
+	}
+	return r.out.String()
+}
+
+// startSpec starts script in a sandbox and returns at once.
+func (w *world) startSpec(f *os.File, mod func(*sandbox.Spec), script string, env ...string) *running {
 	t := w.t
 	t.Helper()
 	spec := &sandbox.Spec{
 		Lower: []string{w.rootfs},
-		Binds: []sandbox.Bind{{Dst: "/home/h", Mount: f}},
 		Entry: "/bin/sh", Argv: []string{"sh", "-c", script},
-		Env:     []string{"PATH=" + sandbox.RootfsPATH, "HOME=/home/h"},
+		Env:     append([]string{"PATH=" + sandbox.RootfsPATH, "HOME=/home/h"}, env...),
 		HostUID: os.Getuid(), HostGID: os.Getgid(),
 		NoFollow: true, FollowBase: true, MountGuard: true,
 	}
+	if f != nil {
+		spec.Binds = []sandbox.Bind{{Dst: "/home/h", Mount: f}}
+	}
+	if mod != nil {
+		mod(spec)
+	}
+	closeMount := func() {
+		if f != nil {
+			f.Close()
+		}
+	}
 	cmd, h, err := sandbox.Launch(spec)
 	if err != nil {
-		f.Close()
+		closeMount()
 		t.Fatalf("launch: %v", err)
 	}
-	defer h.Cleanup()
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
+	r := &running{t: t, cmd: cmd, out: &bytes.Buffer{}, done: make(chan error, 1)}
+	cmd.Stdout, cmd.Stderr = r.out, r.out
 	if err := cmd.Start(); err != nil {
-		f.Close()
+		closeMount()
+		h.Cleanup()
 		t.Fatalf("start: %v", err)
 	}
-	f.Close() // the init holds its own
+	closeMount() // the init holds its own
+	r.pid = cmd.Process.Pid
 	if err := h.SetupUserns(); err != nil {
 		_ = cmd.Process.Kill()
 		t.Fatalf("userns: %v", err)
 	}
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	select {
-	case <-done:
-	case <-time.After(90 * time.Second):
-		_ = cmd.Process.Kill()
-		t.Fatalf("the sandbox did not end:\n%s", out.String())
-	}
-	return out.String()
+	go func() {
+		r.done <- cmd.Wait()
+		h.Cleanup()
+	}()
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	return r
 }
 
 func wantAll(t *testing.T, what, out string, wants ...string) {
@@ -960,5 +1001,330 @@ func TestHomeKeyHolders(t *testing.T) {
 	l.Release()
 	if _, err := os.Stat(leaf); err == nil {
 		t.Errorf("the leaf %s is still there after the hold ended", leaf)
+	}
+}
+
+// reachProbe is run inside a sandbox with TARGETS, the host's pids of
+// another person's hold and its gocryptfs, and of this sandbox's own
+// person's. It tries every way a process could get at another process or
+// at a mount it was not given, and prints "REACH <what>" for each that
+// works; "PROBE-DONE" at its end.
+const reachProbe = `
+import os
+# what it was handed, before anything here opens a file of its own
+handed = {}
+for fd in os.listdir("/proc/self/fd"):
+    try: handed[fd] = os.readlink("/proc/self/fd/" + fd)
+    except OSError: pass
+import ctypes, errno, sys
+libc = ctypes.CDLL(None, use_errno=True)
+def name(e): return errno.errorcode.get(e, str(e))
+def tried(what, ok, detail=""):
+    print(("REACH " if ok else "no    ") + what + (" (" + detail + ")" if detail else ""))
+def host_process(argv):
+    a0 = os.path.basename(argv[0]) if argv and argv[0] else ""
+    # (a sandbox's own fuse-overlayfs, serving its root, is a process of the sandbox)
+    return a0 in ("gocryptfs", "xbind") or a0.endswith(".test") or (len(argv) > 1 and argv[1] == "__sandbox-init")
+def look(proc):
+    pids = [p for p in os.listdir(proc) if p.isdigit()]
+    for p in pids:
+        try: argv = open("%s/%s/cmdline" % (proc, p), "rb").read().decode("utf-8", "replace").split(chr(0))
+        except OSError: continue
+        if host_process(argv): tried("%s shows a process of the host: pid %s %s" % (proc, p, " ".join(argv)[:70]), True)
+    return len(pids)
+print("procs-visible %d" % look("/proc"))
+procs = ["/proc"] + [p for p in os.environ.get("ALSO_PROC", "").split(",") if p]   # (the control: a /proc it must never be given)
+for p in procs[1:]: print("%s shows %d processes" % (p, look(p)))
+for t in [int(x) for x in os.environ["TARGETS"].split(",")]:
+  for proc in procs:
+    for f in ("root", "cwd", "fd", "mem", "environ", "maps", "ns/mnt", "ns/user", "ns/pid"):
+        path = "%s/%d/%s" % (proc, t, f)
+        try:
+            if f in ("root", "cwd", "fd"): os.listdir(path)
+            elif f.startswith("ns/"): os.readlink(path)
+            else: open(path, "rb").read(1)
+            tried(path, True)
+        except OSError as e: tried(path, False, name(e.errno))
+  try:
+    os.kill(t, 0); tried("kill(%d, 0)" % t, True)
+  except OSError as e: tried("kill(%d, 0)" % t, False, name(e.errno))
+  r = libc.ptrace(0x4206, t, 0, 0); e = ctypes.get_errno()   # PTRACE_SEIZE
+  tried("ptrace(SEIZE, %d)" % t, r == 0, name(e))
+  r = libc.syscall(434, t, 0); e = ctypes.get_errno()        # pidfd_open
+  tried("pidfd_open(%d)" % t, r >= 0, name(e))
+  if r >= 0: os.close(r)
+# what this sandbox's mount table holds
+mi = open("/proc/self/mountinfo").read()
+print("proc-mounts %d" % len([l for l in mi.splitlines() if " - proc " in l]))
+if "fuse.gocryptfs" in mi or " - fuse" in mi and "gocryptfs" in mi: tried("a gocryptfs mount is in this sandbox's mount table", True)
+if os.path.isdir("/home/h/.") and os.environ.get("HAS_HOME") == "1":
+    st = os.statvfs("/home/h")
+    home = [l.split(" - ")[1].split(" ")[0] for l in mi.splitlines() if " /home/h " in l]
+    print("home-is " + ",".join(home))
+    if home != ["overlay"]: tried("the home is not the overlay: " + ",".join(home), True)
+    for d in ("/home/h/../v", "/home/h/../../v", "/v", "/c", "/e", "/m"):
+        if os.path.isdir(d) and d in ("/v", "/c", "/m"): tried("a directory of the hold's root is here: " + d, True)
+# a /proc of its own making, where it may mount one
+os.makedirs("/tmp/p", exist_ok=True)
+if libc.mount(b"proc", b"/tmp/p", b"proc", 0, None) == 0: print("new-proc-mount shows %d processes" % look("/tmp/p"))
+else: print("new-proc-mount refused " + name(ctypes.get_errno()))
+# the cgroup tree, where it may mount one: as it is, and in a cgroup namespace of its own
+def cg(at):
+    os.makedirs(at, exist_ok=True)
+    if libc.mount(b"cgroup2", at.encode(), b"cgroup2", 0, None) != 0:
+        print("cgroup-mount at %s refused %s" % (at, name(ctypes.get_errno()))); return
+    seen = []
+    for root, dirs, files in os.walk(at):
+        for d in dirs:
+            seen.append(os.path.join(root, d))
+            if "home-" in d: tried("a home hold's cgroup is visible: %s (cgroup.kill writable: %s)" % (os.path.join(root, d), os.access(os.path.join(root, d, "cgroup.kill"), os.W_OK)), True)
+    print("cgroup-mount at %s shows %d groups" % (at, len(seen)))
+cg("/tmp/cg1")
+if libc.unshare(0x02000000) == 0: cg("/tmp/cg2")   # CLONE_NEWCGROUP
+else: print("cgroup-namespace refused " + name(ctypes.get_errno()))
+# what it was handed: nothing but its own three, and the listing's own
+for fd, to in sorted(handed.items()):
+    if int(fd) > 2 and not to.startswith("/proc/"): tried("an inherited descriptor %s -> %s" % (fd, to), True)
+print("handed-descriptors " + " ".join("%s=%s" % kv for kv in sorted(handed.items())))
+print("PROBE-DONE")
+`
+
+// CODE IN A SANDBOX CANNOT REACH A HOME'S HOLD — another person's, or its
+// own person's raw volume — through /proc, a signal, ptrace, a pidfd, a
+// /proc or cgroup tree of its own mounting, or a descriptor it inherited.
+// For each kind of sandbox xbind runs: an admin's terminal (every
+// capability in its own user namespace), a member's (restricted), a tile's
+// backend, a container-host tile's, and xbind's own file tools. In both
+// uid modes sandbox root is xbind's own host uid — the uid that, ON THE
+// HOST, can read a hold through /proc (the honest negative, asserted in
+// TestHomeHostReaders): what keeps a sandbox out is that it has no name
+// for the hold's processes, not who it is.
+func TestSandboxesCannotReachAHold(t *testing.T) {
+	cg := cgroup.New()
+	w := newWorld(t, func(o *Options) { o.Leaf = CgroupLeaf(cg) })
+	s := w.s
+	for _, id := range []string{"alice", "bob"} {
+		if err := s.Create(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	la, err := s.Acquire("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer la.Release()
+	lb, err := s.Acquire("bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lb.Release()
+	const secret = "BOBS-SECRET-5c1e"
+	w.run(lb, `echo `+secret+` > ~/secret`)
+	w.run(la, `echo alices > ~/mine`)
+	aInit, aGC := w.holdPids(s, "alice")
+	bInit, bGC := w.holdPids(s, "bob")
+	targets := fmt.Sprintf("TARGETS=%d,%d,%d,%d", bInit, bGC, aInit, aGC)
+
+	for _, c := range []struct {
+		name string
+		home bool // alice's home is mounted (a session of hers)
+		mod  func(*sandbox.Spec)
+	}{
+		{"an admin's terminal", true, func(sp *sandbox.Spec) { sp.MountGuard = false }},
+		{"an admin's terminal on the host's network", true, func(sp *sandbox.Spec) { sp.HostNet = true }},
+		{"a member's terminal", true, func(sp *sandbox.Spec) { sp.Restricted = true }},
+		{"a tile's backend", false, func(sp *sandbox.Spec) { sp.Unprivileged, sp.MountGuard = true, false }},
+		{"a container-host tile", false, func(sp *sandbox.Spec) { sp.Unprivileged, sp.Containers, sp.MountGuard = true, true, false }},
+		{"xbind's file tool", false, func(sp *sandbox.Spec) { sp.Unprivileged, sp.FileCaps, sp.MountGuard = true, true, false }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var f *os.File
+			env := []string{targets}
+			if c.home {
+				var err error
+				if f, err = la.Mount(); err != nil {
+					t.Fatal(err)
+				}
+				env = append(env, "HAS_HOME=1")
+			}
+			out := w.runSpec(f, c.mod, "python3 -c "+shellQuote(reachProbe)+" 2>&1", env...)
+			if !strings.Contains(out, "PROBE-DONE") {
+				t.Fatalf("the probe did not finish:\n%s", out)
+			}
+			var reached, facts []string
+			for _, line := range strings.Split(out, "\n") {
+				switch {
+				case strings.HasPrefix(line, "REACH "):
+					reached = append(reached, line)
+				case line != "" && !strings.HasPrefix(line, "no    ") && line != "PROBE-DONE":
+					facts = append(facts, line)
+				}
+			}
+			if len(reached) > 0 {
+				t.Errorf("code in %s can reach a hold:\n  %s\n(all of it:\n%s)", c.name, strings.Join(reached, "\n  "), out)
+			}
+			if strings.Contains(out, secret) {
+				t.Errorf("%s read another person's file:\n%s", c.name, out)
+			}
+			t.Logf("%s: %s", c.name, strings.Join(facts, "; "))
+		})
+	}
+	// The control: the probe SEES a way in when there is one. A sandbox
+	// that is handed the host's /proc — which no sandbox of xbind's is —
+	// finds the host's processes there.
+	t.Run("the control: a sandbox handed the host's /proc", func(t *testing.T) {
+		out := w.runSpec(nil, func(sp *sandbox.Spec) {
+			sp.MountGuard = false
+			sp.Binds = append(sp.Binds, sandbox.Bind{Src: "/proc", Dst: "/mnt/hostproc"})
+		}, "python3 -c "+shellQuote(reachProbe)+" 2>&1", targets, "ALSO_PROC=/mnt/hostproc")
+		if !strings.Contains(out, "PROBE-DONE") {
+			t.Fatalf("the probe did not finish:\n%s", out)
+		}
+		if !strings.Contains(out, "REACH /mnt/hostproc shows a process of the host") {
+			t.Fatalf("the probe did not notice the host's /proc it was handed:\n%s", out)
+		}
+		var reached []string
+		for _, line := range strings.Split(out, "\n") {
+			if strings.HasPrefix(line, "REACH ") && !strings.Contains(line, "shows a process of the host") {
+				reached = append(reached, line)
+			}
+		}
+		// what even THAT gives of a hold (recorded, not required): the hold's
+		// processes are not dumpable, and a sibling user namespace has no
+		// capability over them
+		t.Logf("with the host's /proc, of the holds' processes: %d paths reached %v", len(reached), reached)
+	})
+	// both holds are as they were
+	wantAll(t, "bob's home after the probes", w.run(lb, `cat ~/secret`), secret)
+	wantAll(t, "alice's home after the probes", w.run(la, `cat ~/mine`), "alices")
+}
+
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+// WHAT THE HOST SEES OF AN OPEN HOME, each claim of the spec's §1 held to
+// the code:
+//
+//   - while a session has the home attached (not after): no mount of it in
+//     the host's mount table — this process's, a helper's in the host's
+//     namespaces, pid 1's — though the session's own table has it;
+//   - the honest negative: a host process of xbind's own uid — not an
+//     ancestor of the hold — READS the home through /proc/<hold>/root, and
+//     can open gocryptfs's memory. Asserted, so the spec stays true;
+//   - another user of the host (a process with another uid and no
+//     capabilities) can do none of it, and cannot read the ciphertext.
+func TestHomeHostView(t *testing.T) {
+	w := newWorld(t, nil)
+	s := w.s
+	before := hostMounts(t)
+	if err := s.Create("alice"); err != nil {
+		t.Fatal(err)
+	}
+	l, err := s.Acquire("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Release()
+	const mark = "HOST-VIEW-MARK-e41b7"
+	f, err := l.Mount()
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := w.startSpec(f, nil, `echo `+mark+` > ~/f; touch ~/up; while [ ! -e ~/stop ]; do sleep 0.05; done; echo session-''ended`)
+	stop := func() string {
+		w.run(l, `touch ~/stop`) // (another session of hers: one filesystem)
+		return session.wait()
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for !strings.Contains(w.run(l, `test -e ~/up && echo U''P`), "UP") {
+		if time.Now().After(deadline) {
+			t.Fatalf("the session never came up:\n%s", session.out.String())
+		}
+	}
+	initPid, gcPid := w.holdPids(s, "alice")
+
+	// 1. the mount tables, with the session alive
+	theirs, err := os.ReadFile(fmt.Sprintf("/proc/%d/mountinfo", session.pid))
+	if err != nil {
+		t.Fatalf("the session's mount table: %v", err)
+	}
+	has := false
+	for _, line := range strings.Split(string(theirs), "\n") {
+		if strings.Contains(line, " /home/h ") && strings.Contains(line, " - overlay ") {
+			has = true
+		}
+	}
+	if !has {
+		t.Fatalf("the session has no overlay at its home (so this test proves nothing):\n%s", theirs)
+	}
+	w.noHostMounts(before)
+	helper, err := exec.Command("cat", "/proc/self/mountinfo").Output() // a process of the host's namespaces
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(helper), "\n") {
+		if strings.Contains(line, w.root) || strings.Contains(line, "/bxhold.") || strings.Contains(line, " - fuse.gocryptfs gocryptfs ") {
+			t.Fatalf("a host process sees a mount of the home while a session has it: %s", line)
+		}
+	}
+	hostReads(t, filepath.Join(w.root, "homes"), mark)
+
+	// 2. the honest negative: xbind's own uid, from the host
+	viaRoot := fmt.Sprintf("/proc/%d/root/v/home/f", initPid)
+	out, err := exec.Command("cat", viaRoot).CombinedOutput()
+	if err != nil || !strings.Contains(string(out), mark) {
+		t.Errorf("a host process of xbind's uid could NOT read the open home through %s (%v: %s) — the spec says it can (§1.2): if the kernel now refuses, say so there", viaRoot, err, bytes.TrimSpace(out))
+	}
+	if mem, err := os.Open(fmt.Sprintf("/proc/%d/mem", gcPid)); err != nil {
+		t.Logf("gocryptfs's memory could not be opened from the host by xbind's uid here: %v (the spec says it can; Yama or an LSM may refuse)", err)
+	} else {
+		mem.Close()
+	}
+
+	// 3. another user of the host. The workspace itself is made reachable
+	// to everybody first (the test's own directories), so that what keeps
+	// that user out is the home's own modes and nothing above them — and
+	// the probe says so ("CONTROL").
+	for d := w.root; d != "/" && d != os.TempDir() && d != os.Getenv("XBIN_HOLD_TEST_DIR"); d = filepath.Dir(d) {
+		if err := os.Chmod(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cipher := filepath.Join(s.dir("alice"), volumeDir)
+	probe := fmt.Sprintf(`
+no() { if "$@" >/dev/null 2>&1; then echo "REACH $*"; else echo "no    $*"; fi; }
+no cat /proc/%[1]d/root/v/home/f
+no ls /proc/%[1]d/root/
+no ls /proc/%[1]d/fd
+no cat /proc/%[1]d/environ
+no cat /proc/%[2]d/environ
+no head -c1 /proc/%[2]d/mem
+no ls /proc/%[2]d/root/
+no kill -0 %[1]d
+no kill -0 %[2]d
+no ls %[3]s
+no cat %[3]s/gocryptfs.conf
+no cat %[4]s/state.json
+no ls %[4]s
+no ls %[5]s/homes
+no ls %[5]s/homes/.enc
+if ls %[5]s >/dev/null 2>&1; then echo CONTROL-the-workspace-is-reachable; fi
+id -u
+echo PROBE-DONE`, initPid, gcPid, cipher, s.dir("alice"), w.root)
+	other, err := exec.Command("unshare", "-U", "--map-root-user", "--map-auto",
+		"setpriv", "--reuid=1000", "--regid=1000", "--clear-groups", "--inh-caps=-all", "sh", "-c", probe).CombinedOutput()
+	switch {
+	case err != nil || !strings.Contains(string(other), "PROBE-DONE"):
+		// no sub-uid range for this user: there is no second uid to be
+		t.Logf("another host user could not be played here (%v: %s): that claim is reasoned on this host, not tested — the home's directory is mode 0700, and /proc/<pid> of another uid's process gives nothing without CAP_SYS_PTRACE", err, bytes.TrimSpace(other))
+	case strings.Contains(string(other), "REACH "):
+		t.Errorf("another user of the host can reach an open home:\n%s", other)
+	case !strings.Contains(string(other), "CONTROL-the-workspace-is-reachable"):
+		t.Errorf("the other user could not reach the workspace at all, so its refusals prove nothing about the home:\n%s", other)
+	default:
+		t.Logf("another user of the host (a sub-uid, no capabilities): every one of %d attempts refused", strings.Count(string(other), "no    "))
+	}
+
+	if out := stop(); !strings.Contains(out, "session-ended") {
+		t.Fatalf("the session:\n%s", out)
 	}
 }
