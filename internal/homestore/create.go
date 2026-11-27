@@ -47,6 +47,9 @@ func (s *Store) Create(a Account) error {
 	}
 	unlock := s.lock(a.volume())
 	defer unlock()
+	if err := s.checkStuck(a); err != nil {
+		return err
+	}
 	st, err := s.stateOf(a)
 	switch {
 	case err != nil:
@@ -63,12 +66,16 @@ func (s *Store) Create(a Account) error {
 	if err := s.Available(); err != nil {
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
+	// From here a key is derived and gocryptfs -init runs with it: a seal
+	// waits for this as it waits for an open that starts a hold (join), so
+	// that no gocryptfs of a creation outlives a seal that said "done".
 	s.mu.Lock()
-	sealing := s.sealing
+	epoch := s.epoch
 	s.mu.Unlock()
-	if sealing {
+	if !s.join(epoch) {
 		return errSealedMeanwhile
 	}
+	defer s.starting.Done()
 	pw, err := s.password(a)
 	if err != nil {
 		return err
@@ -80,8 +87,8 @@ func (s *Store) Create(a Account) error {
 	defer key.Close()
 
 	enc := s.encRoot()
-	if err := os.MkdirAll(enc, 0o700); err != nil {
-		return fmt.Errorf("make %s: %w", enc, err)
+	if err := s.makeEnc(); err != nil {
+		return err
 	}
 	tmp, err := os.MkdirTemp(enc, newPrefix+a.volume()+"-")
 	if err != nil {
@@ -107,7 +114,14 @@ func (s *Store) Create(a Account) error {
 	}
 	if err := initVolume(sandbox.HoldVolume{Cipher: vol, Bin: s.o.Gocryptfs, Key: key},
 		sandbox.HoldOptions{HostUID: os.Getuid(), HostGID: os.Getgid()}); err != nil {
-		return fmt.Errorf("the new home's volume could not be created: %w", err)
+		err = fmt.Errorf("the new home's volume could not be created: %w", err)
+		var running *sandbox.HoldStillRunning
+		if errors.As(err, &running) {
+			// the run that was given the key could not be ended: noted, so
+			// that a seal says so and nothing more is made for this account
+			s.noteStuck(a, running.Done, fmt.Errorf("%s's home: %w — its key may still be in memory", a.ID, err))
+		}
+		return err
 	}
 	if fi, err := os.Lstat(filepath.Join(vol, volumeConf)); err != nil || !fi.Mode().IsRegular() {
 		return errors.New("the new home's volume was not created (no gocryptfs.conf)")
@@ -175,11 +189,38 @@ func isUnfinished(enc, dir string) bool {
 // never named as a home, and was never mounted: it holds nothing of a
 // person's. A directory that is not one of those (isUnfinished) is not
 // touched.
+//
+// Every removal is made THROUGH the directory itself (os.Root): a name is
+// looked up beneath it and nowhere else, so nothing put in its place
+// meanwhile — a link, another directory under the same path — can send a
+// removal anywhere but into the directory that was checked.
 func discardNew(enc, tmp string) {
 	if !isUnfinished(enc, tmp) {
 		if _, err := os.Lstat(tmp); err == nil {
 			slog.Error("homestore: not removing a directory that is not an unfinished creation's", "dir", tmp)
 		}
+		return
+	}
+	left := func(err error) {
+		slog.Warn("homestore: an unfinished creation's directory was left behind", "dir", tmp, "err", err)
+	}
+	parent, err := os.OpenRoot(enc)
+	if err != nil {
+		left(err)
+		return
+	}
+	defer parent.Close()
+	base := filepath.Base(tmp)
+	root, err := parent.OpenRoot(base)
+	if err != nil {
+		left(err)
+		return
+	}
+	defer root.Close()
+	// (what is open now is the directory that carries the marker: checked
+	// again through it, not through its path)
+	if fi, err := root.Lstat(newMarker); err != nil || !fi.Mode().IsRegular() {
+		slog.Error("homestore: not removing a directory that is not an unfinished creation's", "dir", tmp)
 		return
 	}
 	for _, f := range []string{
@@ -189,12 +230,15 @@ func discardNew(enc, tmp string) {
 		lockName,
 		stateName,
 		newMarker, // last of the files: until then the directory says what it is
-		"",
 	} {
-		// removes-ok: an unfinished Create's own work file, by its exact name, in a directory that carries the creation's marker and never had a home's name
-		if err := os.Remove(filepath.Join(tmp, f)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			slog.Warn("homestore: an unfinished creation's directory was left behind", "dir", tmp, "err", err)
+		// removes-ok: an unfinished Create's own work file, by its exact name, beneath the directory that carries the creation's marker and never had a home's name
+		if err := root.Remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			left(err)
 			return
 		}
+	}
+	// removes-ok: that directory itself, now empty (rmdir), beneath homes/.enc
+	if err := parent.Remove(base); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		left(err)
 	}
 }

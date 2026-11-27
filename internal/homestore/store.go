@@ -50,6 +50,14 @@ type Options struct {
 	// before their hold is ended: it ends that person's sessions, saying
 	// why in each, and returns once they are gone (and how many it ended).
 	EndSessions func(a Account, why string) int
+	// Retired reports whether an account with this id AND this instance
+	// was deleted (users.Store.WasRetired: the tombstones). It is what
+	// tells a kept home of a deleted account — which does not stand in the
+	// way of a later account under the same id — from the home of an
+	// account whose record has LOST its instance, which is never passed
+	// over for a new, empty one (ErrHomeDetached). Unset: no volume is
+	// explained, and every volume of an id under another instance blocks.
+	Retired func(id, instance string) bool
 }
 
 // hold is a running stack (*sandbox.Hold).
@@ -71,13 +79,23 @@ type Store struct {
 	// started in and is never leased in another: not one that was being
 	// started when the seal came, and not one the seal has not got to yet.
 	epoch uint64
-	// sealing: a seal is under way — set before the first session is
-	// ended, cleared when the last hold is. No home is opened meanwhile.
-	sealing bool
-	// starting counts the opens that are starting a hold: a seal waits
-	// for them (each ends what it started), so that none of them is
-	// starting gocryptfs when the seal says it is done.
+	// sealing counts the seals under way (Seal, Close; they can overlap):
+	// raised before the first session is ended, lowered when that seal's
+	// last hold is. No home is opened or made while it is not zero — a
+	// seal that finishes first does not open the door for one still at it.
+	sealing int
+	// starting counts everything that is deriving a key and starting a
+	// process with it: an open that starts a hold, and a home's creation
+	// (gocryptfs -init). A seal waits for them — each ends what it
+	// started — so that none of them is running gocryptfs when the seal
+	// says it is done.
 	starting sync.WaitGroup
+	// stuck: what could not be ended and may still hold a key, by volume
+	// (stuck.go). Nothing is opened or made for such an account until it
+	// is gone, and a seal that leaves any is not "sealed".
+	stuck map[string]*stuckHold
+	// clock is time.Now (a test's clock: the probe's wait)
+	clock func() time.Time
 	// homes is what homes/ resolved to when xbind started (checkHomes)
 	homes homesID
 
@@ -118,7 +136,7 @@ type volumeLock struct {
 // New makes a Store. Nothing is made or mounted until it is used; what
 // homes/ resolves to is noted, as the directory every volume is in.
 func New(o Options) *Store {
-	s := &Store{o: o, holds: map[string]*held{}, locks: map[string]*volumeLock{}}
+	s := &Store{o: o, holds: map[string]*held{}, locks: map[string]*volumeLock{}, stuck: map[string]*stuckHold{}, clock: time.Now}
 	s.homes = s.homesNow()
 	return s
 }
@@ -179,6 +197,9 @@ type Lease struct {
 //     record of it, or homes/ itself);
 //   - ErrUnavailable: this xbind cannot mount it here;
 //   - IsSealed(err): the vault is sealed, or is being sealed;
+//   - ErrHoldStuck: an earlier hold of this home could not be ended and
+//     may still be running — nothing serves the volume again until it is
+//     gone (looked at again at every open);
 //   - anything else: the hold did not start (a wrong key, a damaged
 //     volume, another xbind serving it), as gocryptfs or the kernel said.
 func (s *Store) Acquire(a Account) (*Lease, error) {
@@ -189,8 +210,11 @@ func (s *Store) Acquire(a Account) (*Lease, error) {
 	unlock := s.lock(vol)
 	defer unlock()
 
+	if err := s.checkStuck(a); err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
-	if s.sealing {
+	if s.sealing > 0 {
 		s.mu.Unlock()
 		return nil, errSealedMeanwhile
 	}
@@ -213,13 +237,9 @@ func (s *Store) Acquire(a Account) (*Lease, error) {
 			return nil, fmt.Errorf("%w: %v — this home is encrypted, and is not opened any other way", ErrUnavailable, err)
 		}
 		// from here a hold — and a key — may come to be: a seal waits for it
-		s.mu.Lock()
-		if s.sealing || s.epoch != epoch {
-			s.mu.Unlock()
+		if !s.join(epoch) {
 			return nil, errSealedMeanwhile
 		}
-		s.starting.Add(1)
-		s.mu.Unlock()
 		h, gone, err := s.startHold(a)
 		if err != nil {
 			s.starting.Done()
@@ -227,13 +247,16 @@ func (s *Store) Acquire(a Account) (*Lease, error) {
 		}
 		hd = &held{a: a, h: h, gone: gone, epoch: epoch}
 		s.mu.Lock()
-		sealed := s.sealing || s.epoch != epoch
+		sealed := s.sealing > 0 || s.epoch != epoch
 		if !sealed {
 			s.holds[vol] = hd
 		}
 		s.mu.Unlock()
 		if sealed {
-			_ = s.end(hd) // (never registered, never watched; ended before the seal is told it is done)
+			// never registered, never watched: ended here, before the seal
+			// is told it is done — and if it cannot be ended, the seal is
+			// told THAT (end notes it; the seal reads the note after its wait)
+			_ = s.end(hd)
 			s.starting.Done()
 			return nil, errSealedMeanwhile
 		}
@@ -245,11 +268,25 @@ func (s *Store) Acquire(a Account) (*Lease, error) {
 	// handed out again.
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.sealing || hd.epoch != s.epoch || hd.dropped {
+	if s.sealing > 0 || hd.epoch != s.epoch || hd.dropped {
 		return nil, errSealedMeanwhile
 	}
 	hd.refs++
 	return &Lease{s: s, hd: hd}, nil
+}
+
+// join registers a start — something that is about to derive a key and
+// run gocryptfs with it — unless a seal is under way or has come since
+// epoch was read. The caller says starting.Done() once what it started is
+// either registered as a hold or ended; a seal waits for that.
+func (s *Store) join(epoch uint64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.sealing > 0 || s.epoch != epoch {
+		return false
+	}
+	s.starting.Add(1)
+	return true
 }
 
 // startHold starts a's hold: the volume, and the overlay of the person's
@@ -291,8 +328,14 @@ func (s *Store) startHold(a Account) (h hold, gone func(), err error) {
 	}
 	h, err = s.startStack(spec, opts)
 	if err != nil {
+		err = fmt.Errorf("the encrypted home could not be mounted: %w", err)
+		var running *sandbox.HoldStillRunning
+		if errors.As(err, &running) {
+			// it did not start and could not be ended: it was given the key
+			s.noteStuck(a, running.Done, fmt.Errorf("%s's home: %w — its key may still be in memory", a.ID, err))
+		}
 		gone()
-		return nil, nil, fmt.Errorf("the encrypted home could not be mounted: %w", err)
+		return nil, nil, err
 	}
 	return h, gone, nil
 }
@@ -310,9 +353,10 @@ func (s *Store) startStack(spec sandbox.HoldSpec, opts sandbox.HoldOptions) (hol
 }
 
 // lockVolume takes a volume's lock for a hold about to start: an fd of
-// the lock file, flocked. The hold keeps it for as long as it lives
-// (sandbox.HoldOptions.Lock), so two holds — two gocryptfs — never serve
-// one cipher directory, whoever started them.
+// the lock file, flocked. The hold's init AND its gocryptfs each keep it
+// for as long as they live (sandbox.HoldOptions.Lock), so two gocryptfs
+// never serve one cipher directory, whoever started them — also not when
+// a hold's init is gone and its gocryptfs, stuck, is not.
 func lockVolume(path string) (*os.File, error) {
 	f, err := os.OpenFile(path, os.O_RDONLY|os.O_CREATE|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
@@ -330,7 +374,7 @@ func lockVolume(path string) (*os.File, error) {
 		}
 		if time.Now().After(deadline) {
 			f.Close()
-			return nil, errors.New("this home is already being served — by another xbind on this workspace, or by one that has not finished stopping")
+			return nil, errors.New("this home is still held — by another xbind on this workspace, or by what is left of a hold that has not gone (its gocryptfs keeps the volume's lock for as long as it lives)")
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
@@ -365,15 +409,20 @@ func (s *Store) drop(hd *held, ours bool) error {
 
 // end ends hd's hold — pid 1 of its namespaces, gocryptfs with it — and
 // waits until it is reaped: the key is out of memory when this returns
-// nil. An error says it may not be (sandbox.Hold.End): the hold is
-// forgotten all the same — its volume's lock stays held by whatever is
-// left of it, so nothing serves that volume again until it is gone.
-// Then its cgroup leaf goes.
+// nil. An error says it may not be (sandbox.Hold.End). The hold is then no
+// longer the account's, and is NOTED as stuck: no open and no creation
+// for that account goes on until it is seen to be gone, and a seal is not
+// done while it is there (stuck.go). Two things keep the volume from
+// being served twice meanwhile: that note, and the volume's lock, which
+// the hold's init and its gocryptfs each hold for as long as they live
+// (sandbox: the stack's lock) — whichever of the two is left.
+// Then its cgroup leaf goes (emptied with cgroup.kill first).
 func (s *Store) end(hd *held) error {
 	err := hd.h.End()
 	if err != nil {
 		err = fmt.Errorf("%s's home: %w — its key may still be in memory", hd.a.ID, err)
 		slog.Error("homestore: a home's hold could not be ended", "account", hd.a.ID, "err", err)
+		s.noteStuck(hd.a, hd.h.Done(), err)
 	}
 	if hd.gone != nil {
 		hd.gone()
@@ -480,10 +529,14 @@ func (s *Store) Holding() []Account {
 // first step no home is opened (an open is refused, IsSealed); then each
 // person's sessions are ended, with why in each (Options.EndSessions),
 // and their hold, whether or not a session is still there; an open that
-// was starting a hold ends it again, and is waited for. When it returns
-// nil no gocryptfs of this Store is left and no home's key is in memory.
-// An error names the holds that could not be ended (sandbox.Hold.End):
-// "sealed" is then not yet true, and the caller says so.
+// was starting a hold, or creating a home, ends what it started and is
+// waited for. When it returns nil no gocryptfs of this Store is left and
+// no home's key is in memory. It returns an ERROR whenever anything that
+// could hold a key may still be alive — a hold this seal could not end,
+// one an open racing it could not end, a creation's gocryptfs -init, and
+// anything stuck from before (each looked at again: Stuck): "sealed" is
+// then not yet true, and the caller says so. Those accounts' homes are
+// not opened again until what is left of them is gone.
 //
 // It answers the accounts it closed and how many sessions were ended.
 func (s *Store) Seal(why string) (accounts []Account, ended int, err error) {
@@ -500,7 +553,7 @@ func (s *Store) Close() error {
 func (s *Store) seal(why string, sessions bool) (accounts []Account, ended int, err error) {
 	s.mu.Lock()
 	s.epoch++
-	s.sealing = true
+	s.sealing++
 	var open []*held
 	for _, hd := range s.holds {
 		open = append(open, hd)
@@ -508,24 +561,22 @@ func (s *Store) seal(why string, sessions bool) (accounts []Account, ended int, 
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
-		s.sealing = false
+		s.sealing--
 		s.mu.Unlock()
 	}()
 	sort.Slice(open, func(i, j int) bool { return open[i].a.volume() < open[j].a.volume() })
-	var errs []error
 	for _, hd := range open {
 		if sessions && s.o.EndSessions != nil {
 			ended += s.o.EndSessions(hd.a, why)
 		}
 		unlock := s.lock(hd.a.volume())
-		if err := s.drop(hd, true); err != nil {
-			errs = append(errs, err)
-		}
+		_ = s.drop(hd, true) // (a hold that will not end is noted: stuckErr below)
 		unlock()
 		accounts = append(accounts, hd.a)
 	}
 	// an open that was starting a hold when the seal came ends it itself
-	// (it sees the epoch): it is done before the seal says so
+	// (it sees the epoch), and a creation finishes its gocryptfs -init:
+	// both are done before the seal says so
 	s.starting.Wait()
-	return accounts, ended, errors.Join(errs...)
+	return accounts, ended, s.stuckErr()
 }

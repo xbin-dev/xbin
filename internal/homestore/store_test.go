@@ -108,6 +108,18 @@ func flocked(f *os.File) bool {
 	return syscall.Flock(int(other.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil
 }
 
+// encEntries are the names under homes/.enc, xbind's own marker aside.
+func encEntries(s *Store) []string {
+	ents, _ := os.ReadDir(s.encRoot())
+	var out []string
+	for _, e := range ents {
+		if e.Name() != encMarker {
+			out = append(out, e.Name())
+		}
+	}
+	return out
+}
+
 // acct is the test's account of an id: the id, and an instance that is
 // the same for the same id (a second account of the id is acct2).
 func acct(id string) Account { return Account{ID: id, Instance: instanceOf(id, 1)} }
@@ -432,9 +444,65 @@ func TestRecordAndHomes(t *testing.T) {
 		}
 		s2 := New(s.o) // a restart: homes/ resolves to nothing at boot
 		s2.start, s2.initVolume, s2.probe = s.start, s.initVolume, probeState{ran: true, swept: true}
-		refused(t, s2, f, "is homes/ on a disk that is not mounted")
+		refused(t, s2, f, "homes/ is a link to a directory that is not there")
 		if ents, _ := os.ReadDir(s.o.Root); len(ents) != 2 { // data, homes (the link)
 			t.Fatalf("something was made in the workspace: %v", ents)
+		}
+		// … and so is everybody else: a new person is not "without a home yet"
+		if _, err := s2.StateOf(acct("bob")); !errors.Is(err, ErrStateUnreadable) {
+			t.Fatalf("a new account behind a dangling homes/: %v", err)
+		}
+	})
+	// D(1): the record is LOST as well (a data/ restored from before it,
+	// or never backed up) and homes/ is a link that dangles at boot: there
+	// is nothing to say who had an encrypted home — and nothing is "not
+	// there yet" behind a link that leads nowhere. Everybody is refused.
+	t.Run("the record lost AND the link dangling at boot", func(t *testing.T) {
+		s, f, disk := world(t)
+		if err := os.Rename(disk, disk+".unmounted"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(filepath.Join(s.o.Root, "data"), filepath.Join(s.o.Root, "data.lost")); err != nil { // (the test's own move)
+			t.Fatal(err)
+		}
+		s2 := New(s.o)
+		s2.start, s2.initVolume, s2.probe = s.start, s.initVolume, probeState{ran: true, swept: true}
+		for _, a := range []Account{alice, acct("bob")} {
+			st, err := s2.StateOf(a)
+			if !errors.Is(err, ErrStateUnreadable) || !strings.Contains(err.Error(), "is the disk it is on mounted") {
+				t.Fatalf("%s with the record lost and homes/ dangling: %q %v — answered without anything to go by", a.ID, st, err)
+			}
+			if err := s2.Create(a); err == nil {
+				t.Fatalf("a home was made for %s behind a dangling homes/", a.ID)
+			}
+		}
+		s2.probe = probeState{swept: true}
+		if err := s2.Probe(); err == nil || !strings.Contains(err.Error(), "is the disk it is on mounted") {
+			t.Fatalf("the probe behind a dangling homes/: %v", err)
+		}
+		if len(f.all()) != 0 {
+			t.Fatal("a hold was started")
+		}
+		if ents, _ := os.ReadDir(s.o.Root); len(ents) != 2 { // data.lost, homes (the link)
+			t.Fatalf("something was made in the workspace: %v", ents)
+		}
+	})
+	// The residual, said in the plan: the record lost and a homes/ that is
+	// there with no .enc cannot be told from a workspace that never had an
+	// encrypted home. It answers plain — the record has to be in every
+	// backup of data/.
+	t.Run("the record lost and homes/ present without .enc: plain (the residual)", func(t *testing.T) {
+		s, _, disk := world(t)
+		if err := os.Rename(disk, disk+".unmounted"); err != nil {
+			t.Fatal(err)
+		}
+		mustMkdir(t, disk)
+		if err := os.Rename(filepath.Join(s.o.Root, "data"), filepath.Join(s.o.Root, "data.lost")); err != nil {
+			t.Fatal(err)
+		}
+		s2 := New(s.o)
+		if st, err := s2.StateOf(alice); err != nil || st != StatePlain {
+			t.Fatalf("%q %v — this cell is plain by decision: nothing on this workspace says otherwise", st, err)
 		}
 	})
 	t.Run("the disk is not mounted: an empty mount point (after a restart)", func(t *testing.T) {
@@ -445,7 +513,19 @@ func TestRecordAndHomes(t *testing.T) {
 		mustMkdir(t, disk) // the bare mount point
 		s2 := New(s.o)
 		s2.start, s2.initVolume, s2.probe = s.start, s.initVolume, probeState{ran: true, swept: true}
-		refused(t, s2, f, "is homes/ on a disk that is not mounted")
+		refused(t, s2, f, "homes/ is not the disk it was")
+		// everybody: a new person's empty plaintext home would sit where the real homes come back
+		if _, err := s2.StateOf(acct("bob")); !errors.Is(err, ErrStateUnreadable) || !strings.Contains(err.Error(), "homes/ is not the disk it was") {
+			t.Fatalf("a new account on a bare mount point: %v", err)
+		}
+		if err := s2.Create(acct("bob")); err == nil {
+			t.Fatal("a home was made on a bare mount point")
+		}
+		// the probe does not make a .enc of its own there (which would hide it)
+		s2.probe = probeState{swept: true}
+		if err := s2.Probe(); err == nil || !strings.Contains(err.Error(), "homes/ is not the disk it was") {
+			t.Fatalf("the probe on a bare mount point: %v", err)
+		}
 		if ents, _ := os.ReadDir(disk); len(ents) != 0 {
 			t.Fatalf("something was made under the bare mount point: %v", ents)
 		}
@@ -457,6 +537,9 @@ func TestRecordAndHomes(t *testing.T) {
 		}
 		mustMkdir(t, disk)
 		refused(t, s, f, "is not the directory it was when xbind started")
+		if _, err := s.StateOf(alice); !strings.Contains(err.Error(), "restart xbind") {
+			t.Fatalf("the refusal does not say what ends it: %v", err)
+		}
 		// … for everybody: a new person is not given a home in the wrong place either
 		if _, err := s.StateOf(acct("bob")); !errors.Is(err, ErrStateUnreadable) {
 			t.Fatalf("a new account while homes/ is another directory: %v", err)
@@ -497,16 +580,42 @@ func TestRecordAndHomes(t *testing.T) {
 		if st, err := s.StateOf(alice); err != nil || st != StateEncrypted {
 			t.Fatalf("a volume beside an unreadable record: %q %v", st, err)
 		}
-		// … and nobody is answered "plain" on the strength of a record that cannot be read
-		if st, err := s.StateOf(acct("bob")); !errors.Is(err, ErrStateUnreadable) || !strings.Contains(err.Error(), "record") {
-			t.Fatalf("an account with no volume, under an unreadable record: %q %v", st, err)
+		// … and the DISK answers for everybody else: homes/.enc is there as
+		// xbind made it and holds no volume for bob, so his home is plain —
+		// a plaintext home is not refused over a file that concerns other
+		// people's. The record's trouble stands as a problem an admin sees.
+		if st, err := s.StateOf(acct("bob")); err != nil || st != StatePlain {
+			t.Fatalf("an account with no volume, under an unreadable record and a marked homes/.enc: %q %v", st, err)
 		}
+		if ps := s.Problems(); len(ps) != 1 || !strings.Contains(ps[0], "cannot be read") || !strings.Contains(ps[0], s.recordPath()) {
+			t.Fatalf("the standing problem: %q", ps)
+		}
+		// a homes/.enc that does NOT carry xbind's marker answers nothing
+		marker := filepath.Join(s.encRoot(), encMarker)
+		if err := os.Rename(marker, marker+".away"); err != nil { // (the test's own move)
+			t.Fatal(err)
+		}
+		if st, err := s.StateOf(acct("bob")); !errors.Is(err, ErrStateUnreadable) || !strings.Contains(err.Error(), "cannot be read") {
+			t.Fatalf("under an unreadable record and an unmarked homes/.enc: %q %v", st, err)
+		}
+		if st, err := s.StateOf(alice); err != nil || st != StateEncrypted {
+			t.Fatalf("her volume is still what it says: %q %v", st, err)
+		}
+		if err := os.Rename(marker+".away", marker); err != nil {
+			t.Fatal(err)
+		}
+		// the record is there (unreadable) and homes/.enc is not: the homes
+		// disk is not what it was — everybody is refused
 		if err := os.Rename(disk, disk+".unmounted"); err != nil {
 			t.Fatal(err)
 		}
+		mustMkdir(t, disk)
 		s2 := New(s.o)
 		s2.start, s2.initVolume, s2.probe = s.start, s.initVolume, probeState{ran: true, swept: true}
-		refused(t, s2, f, "cannot be read")
+		refused(t, s2, f, "homes/ is not the disk it was")
+		if _, err := s2.StateOf(acct("bob")); !errors.Is(err, ErrStateUnreadable) {
+			t.Fatalf("bob with the record unreadable and homes/.enc gone: %v", err)
+		}
 		// the unreadable record is never rewritten from nothing — not by a
 		// refusal, and not by the writer itself if it were ever reached
 		if err := s.record(acct("zed"), stateFile{State: StateEncrypted, Since: 1}); err == nil {
@@ -523,8 +632,12 @@ func TestRecordAndHomes(t *testing.T) {
 // find the old volume, derives another key, gets a volume of its own
 // beside it — and is refused a directory renamed to pass for its own.
 func TestAccountInstances(t *testing.T) {
-	s, f := newTestStore(t, nil)
 	first, second := acct("alice"), acct2("alice")
+	// (the users store's tombstone: the first alice was deleted)
+	deleted := func(o *Options) {
+		o.Retired = func(id, instance string) bool { return id == first.ID && instance == first.Instance }
+	}
+	s, f := newTestStore(t, deleted)
 	if first.volume() == second.volume() || keyLabel(first) == keyLabel(second) {
 		t.Fatalf("two accounts of one id share a name or a key label: %s %s", first.volume(), keyLabel(first))
 	}
@@ -579,7 +692,7 @@ func TestAccountInstances(t *testing.T) {
 
 	// a directory renamed to pass for the new account's: refused, not opened
 	t.Run("a renamed directory", func(t *testing.T) {
-		s, f := newTestStore(t, nil)
+		s, f := newTestStore(t, deleted)
 		if err := s.Create(first); err != nil {
 			t.Fatal(err)
 		}
@@ -653,8 +766,11 @@ func TestCreate(t *testing.T) {
 	if _, err := os.Lstat(s.plainHome(alice)); err == nil {
 		t.Fatal("a plaintext home was made for a home born encrypted")
 	}
-	if ents, _ := os.ReadDir(filepath.Join(homes, encDir)); len(ents) != 2 {
+	if ents := encEntries(s); len(ents) != 2 {
 		t.Fatalf("homes/.enc holds %v: a work directory was left", ents)
+	}
+	if there, marked := s.encState(); !there || !marked {
+		t.Fatal("the homes/.enc xbind made does not carry its marker")
 	}
 	if len(f.inits) != 1 || !strings.Contains(f.inits[0], newPrefix+alice.volume()+"-") {
 		t.Fatalf("the volume was created at %v: not beside its place", f.inits)
@@ -897,7 +1013,7 @@ func TestAcquireRefusals(t *testing.T) {
 		if len(f.all()) != 0 {
 			t.Fatal("a hold was started while sealed")
 		}
-		// the lock was let go: the next open is not "already being served"
+		// the lock was let go: the next open is not "still held"
 		sealed = false
 		l, err := s.Acquire(alice)
 		if err != nil {
@@ -993,7 +1109,7 @@ func TestAcquireRefusals(t *testing.T) {
 		old := lockWait
 		lockWait = 150 * time.Millisecond
 		defer func() { lockWait = old }()
-		if _, err := s.Acquire(alice); err == nil || !strings.Contains(err.Error(), "already being served") {
+		if _, err := s.Acquire(alice); err == nil || !strings.Contains(err.Error(), "still held") {
 			t.Fatalf("a volume another xbind holds: %v", err)
 		}
 		if len(f.all()) != 0 {
@@ -1116,19 +1232,54 @@ func TestAHoldThatWillNotEnd(t *testing.T) {
 	if s.Open(alice) != 0 {
 		t.Fatal("the hold that would not end is still handed out")
 	}
-	// a seal says so too, and still ends the others
+	// it is NOTED: listed, and her home is not opened again — a second
+	// gocryptfs would serve the volume the stuck one still has
+	if st := s.Stuck(); len(st) != 1 || st[0].Account != alice || !strings.Contains(st[0].Why, "did not end") {
+		t.Fatalf("what could not be ended: %+v", st)
+	}
+	n := len(f.all())
+	if _, err := s.Acquire(alice); !errors.Is(err, ErrHoldStuck) || !strings.Contains(err.Error(), "until that process is gone") {
+		t.Fatalf("an open of a home whose earlier hold is still there: %v", err)
+	}
+	if len(f.all()) != n {
+		t.Fatal("a second hold was started over a hold that could not be ended")
+	}
+	// a seal says so too — hers from before, and bob's which it cannot end
+	// itself — and still ends what it can
 	f.all()[1].stuck.Store(true) // bob's
 	accounts, _, err := s.Seal("sealed")
-	if err == nil || !strings.Contains(err.Error(), "bob") || !strings.Contains(err.Error(), "did not end") {
-		t.Fatalf("a seal with a hold that will not end: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "bob") || !strings.Contains(err.Error(), "alice") || !strings.Contains(err.Error(), "did not end") {
+		t.Fatalf("a seal with holds that will not end: %v", err)
 	}
 	if ids(accounts) != "[bob]" || len(s.Holding()) != 0 {
 		t.Fatalf("sealed %v, holding %v", accounts, s.Holding())
 	}
-	f.all()[0].stuck.Store(false)
-	f.all()[1].stuck.Store(false)
-	if _, _, err := s.Seal("again"); err != nil {
-		t.Fatalf("a seal with nothing left to end: %v", err)
+	// asked again, it says so again: nothing is forgotten for being asked
+	if _, _, err := s.Seal("again"); err == nil || !strings.Contains(err.Error(), "alice") || !strings.Contains(err.Error(), "bob") {
+		t.Fatalf("a second seal, with both still there: %v", err)
+	}
+	if ps := s.Problems(); len(ps) != 2 {
+		t.Fatalf("the standing problems: %q", ps)
+	}
+	// alice's process goes at last: she is opened again; bob's is still there
+	f.all()[0].die()
+	if _, _, err := s.Seal("a third"); err == nil || strings.Contains(err.Error(), "alice") || !strings.Contains(err.Error(), "bob") {
+		t.Fatalf("a seal once one of the two is gone: %v", err)
+	}
+	l, err := s.Acquire(alice)
+	if err != nil {
+		t.Fatalf("her home once the stuck hold is gone: %v", err)
+	}
+	l.Release()
+	if _, err := s.Acquire(bob); !errors.Is(err, ErrHoldStuck) {
+		t.Fatalf("bob, whose hold is still there: %v", err)
+	}
+	f.all()[1].die()
+	if _, _, err := s.Seal("the last"); err != nil {
+		t.Fatalf("a seal with nothing left that could hold a key: %v", err)
+	}
+	if len(s.Stuck()) != 0 || len(s.Problems()) != 0 {
+		t.Fatalf("still listed: %+v", s.Stuck())
 	}
 }
 
@@ -1527,6 +1678,9 @@ func TestProbe(t *testing.T) {
 	mustWrite(t, filepath.Join(s.dir(carol), stateName), stateJSON(carol, StateEncrypted))
 	mustWrite(t, filepath.Join(s.dir(carol), volumeDir, volumeConf), "carol's")
 	s.homes = s.homesNow()
+	if err := s.makeEnc(); err != nil { // (homes/.enc as xbind makes it: marked)
+		t.Fatal(err)
+	}
 	// (the fake's home directory stands in for the mounted overlay)
 	before := tree(t, homes)
 	if err := s.Probe(); err != nil {
@@ -1607,7 +1761,7 @@ func TestProbe(t *testing.T) {
 					t.Fatal("the probe's hold was left running")
 				}
 			}
-			if ents, _ := os.ReadDir(s.encRoot()); len(ents) != 0 {
+			if ents := encEntries(s); len(ents) != 0 {
 				t.Fatalf("the failed probe left %v under homes/.enc", ents)
 			}
 		})
@@ -1616,24 +1770,28 @@ func TestProbe(t *testing.T) {
 
 // A probe that failed is asked again (the review's M1b): not at once, not
 // never. One that failed for how xbind was started is not. And whatever
-// it says is no answer about a home that IS encrypted.
+// it says is no answer about a home that IS encrypted. The wait is read
+// off the Store's clock, which this test moves by hand: no sleeping, and
+// nothing that a slow machine can make fail.
 func TestProbeIsAskedAgain(t *testing.T) {
-	oldMin, oldMax := probeRetryMin, probeRetryMax
-	probeRetryMin, probeRetryMax = 40*time.Millisecond, 400*time.Millisecond
-	defer func() { probeRetryMin, probeRetryMax = oldMin, oldMax }()
-
 	s, f := newTestStore(t, nil)
+	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
+	s.clock = func() time.Time { return now }
 	alice := acct("alice")
 	if err := s.Create(alice); err != nil { // while it could be
 		t.Fatal(err)
 	}
 	s.probe = probeState{swept: true} // a new run of xbind: not asked yet
-	probes := func() int { return len(f.all()) }
+	ran := func() int {               // how many times the probe has run
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.probe.failures
+	}
 	fail := errors.New("no space left on device")
 	f.startFn = func(*fakeHold) error { return fail } // a bad moment
 	err := s.Available()
-	if err == nil || !strings.Contains(err.Error(), "no space left") || probes() != 0 {
-		t.Fatalf("the first answer: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "no space left") || ran() != 1 {
+		t.Fatalf("the first answer: %v (%d runs)", err, ran())
 	}
 	// her home is encrypted whatever the probe says: refused, never plain
 	if st, serr := s.StateOf(alice); serr != nil || st != StateEncrypted {
@@ -1642,60 +1800,47 @@ func TestProbeIsAskedAgain(t *testing.T) {
 	if _, aerr := s.Acquire(alice); !errors.Is(aerr, ErrUnavailable) {
 		t.Fatalf("Acquire after a failed probe: %v", aerr)
 	}
-	// asked again at once: the same answer, no new probe
-	s.mu.Lock()
-	asked := s.probe.failures
-	s.mu.Unlock()
-	if again := s.Available(); again == nil || again.Error() != err.Error() {
-		t.Fatalf("asked again at once: %v", again)
+	// the wait after the n-th failure in a row is 5 s, 10 s, 20 s … to 5 min:
+	// one tick before it the old answer stands and nothing runs; at it, the
+	// probe runs again
+	for n, wait := range []time.Duration{5 * time.Second, 10 * time.Second, 20 * time.Second, 40 * time.Second, 80 * time.Second, 160 * time.Second, 5 * time.Minute, 5 * time.Minute} {
+		if wait != min(probeRetryMin<<n, probeRetryMax) {
+			t.Fatalf("the test's own table: failure %d waits %s", n+1, wait)
+		}
+		now = now.Add(wait - time.Nanosecond)
+		if again := s.Available(); again == nil || again.Error() != err.Error() || ran() != n+1 {
+			t.Fatalf("one tick before the wait after failure %d: %v, %d runs", n+1, again, ran())
+		}
+		now = now.Add(time.Nanosecond)
+		if again := s.Available(); again == nil || ran() != n+2 {
+			t.Fatalf("at the wait after failure %d (%s): %v, %d runs — the probe was not asked again", n+1, wait, again, ran())
+		}
 	}
-	s.mu.Lock()
-	if s.probe.failures != asked {
-		t.Errorf("the probe ran again at once (%d failures, was %d)", s.probe.failures, asked)
-	}
-	s.mu.Unlock()
-	// the bad moment passes; after the wait the probe is run again, and its yes is kept
+	// the bad moment passes: the next look says yes, and a yes is kept
 	f.mu.Lock()
 	f.startFn = nil
 	f.mu.Unlock()
-	deadline := time.Now().Add(5 * time.Second)
-	for s.Available() != nil {
-		if time.Now().After(deadline) {
-			t.Fatal("a probe that failed once was never asked again")
-		}
-		time.Sleep(5 * time.Millisecond)
+	now = now.Add(probeRetryMax)
+	if err := s.Available(); err != nil || ran() != 0 {
+		t.Fatalf("once it can be mounted again: %v (%d failures)", err, ran())
 	}
-	n := probes()
+	holds := len(f.all())
 	l, err := s.Acquire(alice)
 	if err != nil {
 		t.Fatalf("her home once the probe passes: %v", err)
 	}
 	l.Release()
-	time.Sleep(2 * probeRetryMin)
-	if err := s.Available(); err != nil || probes() != n+1 { // (+1: her own hold)
-		t.Fatalf("a yes is kept: %v, %d holds (was %d)", err, probes(), n)
-	}
-
-	// the wait grows with each failure in a row, to its ceiling
-	s.mu.Lock()
-	s.probe = probeState{ran: true, why: fail, last: time.Now(), failures: 3, swept: true}
-	s.mu.Unlock()
-	time.Sleep(probeRetryMin + probeRetryMin/2)
-	if _, ok := s.answer(); !ok {
-		t.Error("after three failures the probe was asked again as soon as after one")
-	}
-	s.mu.Lock()
-	s.probe.failures, s.probe.last = 60, time.Now().Add(-probeRetryMax-time.Millisecond)
-	s.mu.Unlock()
-	if _, ok := s.answer(); ok {
-		t.Error("after many failures the wait is longer than its ceiling")
+	now = now.Add(24 * time.Hour)
+	if err := s.Available(); err != nil || len(f.all()) != holds+1 { // (+1: her own hold)
+		t.Fatalf("a yes is kept: %v, %d holds (was %d)", err, len(f.all()), holds)
 	}
 
 	// how xbind was started does not change while it runs: asked once
 	fixed, ff := newTestStore(t, func(o *Options) { o.Isolated = false })
+	fixed.clock = func() time.Time { return now }
 	fixed.probe = probeState{swept: true}
 	first := fixed.Available()
-	time.Sleep(3 * probeRetryMin)
+	now = now.Add(24 * time.Hour)
 	if again := fixed.Available(); first == nil || again == nil || len(ff.all()) != 0 {
 		t.Fatalf("no sandboxes: %v, %v", first, again)
 	}
@@ -1746,6 +1891,17 @@ func TestSweep(t *testing.T) {
 	volume(withExtra)
 	mustWrite(t, filepath.Join(withExtra, newMarker), "new")
 	mustWrite(t, filepath.Join(withExtra, "something-else"), "not a creation's file")
+	// a creation's directory — name and marker — whose "vol" is a LINK to a
+	// volume that is somebody's: its files are removed through the
+	// directory itself (os.Root), which follows no link out of it
+	outside := filepath.Join(s.o.Root, "somebodys-volume")
+	mustWrite(t, filepath.Join(outside, volumeConf), "a real volume's key file")
+	mustWrite(t, filepath.Join(outside, volumeIV), "its iv")
+	linked := filepath.Join(enc, newPrefix+"erin-9")
+	mustWrite(t, filepath.Join(linked, newMarker), "new")
+	if err := os.Symlink(outside, filepath.Join(linked, volumeDir)); err != nil {
+		t.Fatal(err)
+	}
 	// a home, into which somebody has even put both markers
 	mustWrite(t, filepath.Join(s.dir(alice), probeMarker), "planted")
 	mustWrite(t, filepath.Join(s.dir(alice), newMarker), "planted")
@@ -1763,7 +1919,7 @@ func TestSweep(t *testing.T) {
 	mustWrite(t, filepath.Join(s.o.Root, "homes", "erin", ".bashrc"), "a plaintext home")
 	s.homes = s.homesNow()
 	kept := func() string {
-		return tree(t, s.dir(alice)) + tree(t, nameOnlyProbe) + tree(t, nameOnlyNew) + tree(t, decoy) + tree(t, filepath.Join(s.o.Root, "homes", "erin")) + tree(t, filepath.Join(withExtra, "something-else"))
+		return tree(t, outside) + tree(t, s.dir(alice)) + tree(t, nameOnlyProbe) + tree(t, nameOnlyNew) + tree(t, decoy) + tree(t, filepath.Join(s.o.Root, "homes", "erin")) + tree(t, filepath.Join(withExtra, "something-else"))
 	}
 	before := kept()
 
@@ -1906,4 +2062,411 @@ func TestNothingOfAPersonsIsRemoved(t *testing.T) {
 		t.Fatal("found no removal at all — did the code move, or the pattern stop matching?")
 	}
 	t.Logf("%d justified removals:\n  %s", len(ok), strings.Join(ok, "\n  "))
+}
+
+// A seal returns an ERROR when an open that raced it could not end the
+// hold it had started (the re-review's A1). That open ends its hold itself
+// — the seal never saw it — and its failure used to be dropped: the seal
+// said "done" with a gocryptfs, and a key, still alive. Now the failure is
+// noted in the Store and the seal reads it after its wait; the account's
+// home is not opened again until the process is seen to be gone.
+func TestSealIsToldOfAHoldAnOpenCouldNotEnd(t *testing.T) {
+	s, f := newTestStore(t, nil)
+	alice, carol := acct("alice"), acct("carol")
+	for _, a := range []Account{alice, carol} {
+		if err := s.Create(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	la, _ := s.Acquire(alice)
+	if la == nil {
+		t.Fatal("acquire")
+	}
+	// carol's open is starting her hold when the seal comes — and the hold
+	// it starts is one that will not die
+	starting, goOn := make(chan struct{}), make(chan struct{})
+	f.startFn = func(h *fakeHold) error {
+		h.stuck.Store(true)
+		close(starting)
+		<-goOn
+		return nil
+	}
+	opened := make(chan error, 1)
+	go func() {
+		l, err := s.Acquire(carol)
+		if l != nil {
+			l.Release()
+		}
+		opened <- err
+	}()
+	<-starting
+	f.mu.Lock()
+	f.startFn = nil
+	f.mu.Unlock()
+	type sealed struct {
+		accounts []Account
+		err      error
+	}
+	done := make(chan sealed, 1)
+	go func() {
+		a, _, err := s.Seal("sealed")
+		done <- sealed{a, err}
+	}()
+	// (the seal has begun once alice's hold is ended; then it waits for carol's open)
+	deadline := time.Now().Add(10 * time.Second)
+	for !f.all()[0].closed.Load() {
+		if time.Now().After(deadline) {
+			t.Fatal("the seal never ended alice's hold")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	close(goOn)
+	if err := <-opened; !IsSealed(err) {
+		t.Fatalf("the open that raced the seal: %v", err)
+	}
+	r := <-done
+	if r.err == nil {
+		t.Fatal("Seal returned nil while a hold started by an open that raced it could not be ended: a key may still be in memory, and the seal said it is not")
+	}
+	if !strings.Contains(r.err.Error(), "carol") || !strings.Contains(r.err.Error(), "did not end") || strings.Contains(r.err.Error(), "alice") {
+		t.Fatalf("the seal's error: %v", r.err)
+	}
+	if ids(r.accounts) != "[alice]" {
+		t.Fatalf("sealed %v", r.accounts)
+	}
+	if st := s.Stuck(); len(st) != 1 || st[0].Account != carol {
+		t.Fatalf("what could not be ended: %+v", st)
+	}
+	// carol's home is not opened — and nothing new is started for it — while it is there
+	n := len(f.all())
+	if _, err := s.Acquire(carol); !errors.Is(err, ErrHoldStuck) {
+		t.Fatalf("an open with the stuck hold still there: %v", err)
+	}
+	if len(f.all()) != n {
+		t.Fatal("a hold was started over one that could not be ended")
+	}
+	// alice's is opened as ever
+	l, err := s.Acquire(alice)
+	if err != nil {
+		t.Fatalf("another person's home: %v", err)
+	}
+	l.Release()
+	// the process goes at last
+	f.all()[1].die()
+	if _, _, err := s.Seal("again"); err != nil {
+		t.Fatalf("a seal once it is gone: %v", err)
+	}
+	l, err = s.Acquire(carol)
+	if err != nil {
+		t.Fatalf("her home once it is gone: %v", err)
+	}
+	l.Release()
+}
+
+// A home's CREATION is in the seal's accounting too (the re-review's A2):
+// it derives the key and runs gocryptfs -init with it. A seal waits for a
+// creation that is under way, refuses one that comes after it began, and
+// is told of a creation whose gocryptfs could not be ended.
+func TestSealAndACreation(t *testing.T) {
+	s, f := newTestStore(t, nil)
+	alice, bob, carol := acct("alice"), acct("bob"), acct("carol")
+	initing, goOn := make(chan struct{}), make(chan struct{})
+	inner := s.initVolume
+	s.initVolume = func(v sandbox.HoldVolume, o sandbox.HoldOptions) error {
+		close(initing)
+		<-goOn
+		return inner(v, o)
+	}
+	created := make(chan error, 1)
+	go func() { created <- s.Create(alice) }()
+	<-initing
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := s.Seal("sealed")
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("Seal returned (%v) while a home's creation was running gocryptfs -init with its key", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	// a creation that comes while the seal is under way is refused, and derives nothing
+	derived := 0
+	s.o.Derive = func(l string) ([]byte, error) { derived++; return testDerive(l) }
+	s.initVolume = inner
+	if err := s.Create(bob); !IsSealed(err) || derived != 0 {
+		t.Fatalf("a creation during a seal: %v (%d keys derived)", err, derived)
+	}
+	if _, err := os.Lstat(s.dir(bob)); err == nil {
+		t.Fatal("a home was created during a seal")
+	}
+	close(goOn)
+	if err := <-created; err != nil {
+		t.Fatalf("the creation that was under way: %v", err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("the seal: %v", err)
+	}
+	// after the seal: as ever
+	if err := s.Create(bob); err != nil {
+		t.Fatalf("a creation after the seal: %v", err)
+	}
+
+	// a creation whose gocryptfs -init could not be ended: the seal says so
+	gone := make(chan struct{})
+	s.initVolume = func(sandbox.HoldVolume, sandbox.HoldOptions) error {
+		return &sandbox.HoldStillRunning{Err: errors.New("the hold's process 4243 did not end within 30s of being killed"), Done: gone}
+	}
+	if err := s.Create(carol); err == nil || !strings.Contains(err.Error(), "did not end") {
+		t.Fatalf("a creation whose run could not be ended: %v", err)
+	}
+	s.initVolume = inner
+	if _, _, err := s.Seal("again"); err == nil || !strings.Contains(err.Error(), "carol") || !strings.Contains(err.Error(), "key may still be in memory") {
+		t.Fatalf("a seal with a creation's gocryptfs still there: %v", err)
+	}
+	if err := s.Create(carol); !errors.Is(err, ErrHoldStuck) {
+		t.Fatalf("another creation for that account meanwhile: %v", err)
+	}
+	close(gone)
+	if _, _, err := s.Seal("a third"); err != nil {
+		t.Fatalf("a seal once it is gone: %v", err)
+	}
+	if err := s.Create(carol); err != nil {
+		t.Fatalf("her creation once it is gone: %v", err)
+	}
+	_ = f
+}
+
+// Two seals at once (a Seal and xbind's Close, or two Seals): the one that
+// finishes first does not open the door for the other, which is still
+// ending sessions (the re-review's A3 — "sealing" was a flag the first to
+// finish cleared). No home is opened or created until BOTH are done.
+func TestSealsThatOverlap(t *testing.T) {
+	s, f := newTestStore(t, nil)
+	alice, bob := acct("alice"), acct("bob")
+	for _, a := range []Account{alice, bob} {
+		if err := s.Create(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	la, _ := s.Acquire(alice)
+	if la == nil {
+		t.Fatal("acquire")
+	}
+	var during []error
+	s.o.EndSessions = func(a Account, _ string) int {
+		// the first seal is here, ending alice's sessions. A second one
+		// runs from start to finish meanwhile …
+		if err := s.Close(); err != nil {
+			t.Errorf("the second seal: %v", err)
+		}
+		// … and now an open and a creation come: the first seal is still under way
+		l, err := s.Acquire(bob)
+		if l != nil {
+			l.Release()
+		}
+		during = append(during, err, s.Create(acct("carol")))
+		return 1
+	}
+	if _, _, err := s.Seal("sealed"); err != nil {
+		t.Fatal(err)
+	}
+	if len(during) != 2 {
+		t.Fatalf("%d attempts were made during the seal", len(during))
+	}
+	for i, err := range during {
+		if !IsSealed(err) {
+			t.Errorf("attempt %d while the first seal was still under way (a second had finished): %v — a home was opened or made during a seal", i, err)
+		}
+	}
+	for _, h := range f.all() {
+		if !h.closed.Load() {
+			t.Fatalf("a hold outlived the seals: %s", h.spec.Volume.Cipher)
+		}
+	}
+	if _, err := os.Lstat(s.dir(acct("carol"))); err == nil {
+		t.Fatal("a home was created during a seal")
+	}
+	// both done: as ever
+	s.o.EndSessions = nil
+	l, err := s.Acquire(bob)
+	if err != nil {
+		t.Fatalf("after both seals: %v", err)
+	}
+	l.Release()
+}
+
+// An account whose record has LOST its instance (the re-review's C): the
+// users store gives it a new one — after a restore of an older users.json,
+// or a rewrite by an older xbind — and the disk still holds its home under
+// the old. That volume is no deleted account's (no tombstone explains
+// it), so it is this account's own: the account is NOT given a fresh,
+// empty home beside it. Its sessions are refused with the reason, nothing
+// is made, and the volume is listed for an admin. A volume a tombstone
+// DOES explain is a kept home and stands in nobody's way.
+func TestHomeOfAnAccountThatLostItsInstance(t *testing.T) {
+	was, now := acct("alice"), acct2("alice")
+	var retired map[string]bool // "<id>.<instance>" of deleted accounts
+	s, f := newTestStore(t, func(o *Options) {
+		o.Retired = func(id, instance string) bool { return retired[id+"."+instance] }
+	})
+	if err := s.Create(was); err != nil {
+		t.Fatal(err)
+	}
+	before := tree(t, filepath.Join(s.o.Root, "homes"))
+	inits := len(f.inits)
+
+	st, err := s.StateOf(now)
+	if !errors.Is(err, ErrHomeDetached) || !errors.Is(err, ErrStateUnreadable) || st == StatePlain {
+		t.Fatalf("an account with a new instance beside its own home: %q %v — it would be given an empty home", st, err)
+	}
+	for _, want := range []string{"belongs to an earlier record of the account", was.volume(), "an admin re-attaches it", "restored from an older copy", "downgrade"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal %q does not say %q", err, want)
+		}
+	}
+	if _, err := s.Acquire(now); !errors.Is(err, ErrHomeDetached) {
+		t.Fatalf("Acquire: %v", err)
+	}
+	if err := s.Create(now); !errors.Is(err, ErrHomeExists) || !strings.Contains(err.Error(), "earlier record") {
+		t.Fatalf("Create: %v — an empty volume beside the real home", err)
+	}
+	if len(f.all()) != 0 || len(f.inits) != inits {
+		t.Fatal("a hold was started or a volume created")
+	}
+	if after := tree(t, filepath.Join(s.o.Root, "homes")); after != before {
+		t.Fatalf("homes/ changed:\n%s\nwas:\n%s", after, before)
+	}
+	// listed for an admin, and asked BEFORE an instance is given ("" = none yet)
+	for _, own := range []string{"", now.Instance} {
+		if det := s.Detached("alice", own); len(det) != 1 || det[0] != was.volume() {
+			t.Fatalf("Detached(alice, %q): %v", own, det)
+		}
+	}
+	if det := s.Detached("alice", was.Instance); len(det) != 0 {
+		t.Fatalf("the account's own volume is listed as detached: %v", det)
+	}
+	if det := s.Detached("bob", ""); len(det) != 0 {
+		t.Fatalf("another id: %v", det)
+	}
+	vols := s.Volumes()
+	if len(vols) != 1 || vols[0].Name != was.volume() || vols[0].ID != "alice" || vols[0].Instance != was.Instance || vols[0].State != StateEncrypted || vols[0].Retired || !vols[0].Born {
+		t.Fatalf("the volumes an admin is shown: %+v", vols)
+	}
+	// the account whose instance the volume has is served as ever
+	l, err := s.Acquire(was)
+	if err != nil {
+		t.Fatalf("the account with the volume's own instance: %v", err)
+	}
+	l.Release()
+
+	// A tombstone explains it — the id's earlier, DELETED holder: a kept
+	// home, which does not stand in the new account's way
+	retired = map[string]bool{was.volume(): true}
+	if st, err := s.StateOf(now); err != nil || st != StatePlain {
+		t.Fatalf("beside a deleted account's kept home: %q %v", st, err)
+	}
+	if det := s.Detached("alice", now.Instance); len(det) != 0 {
+		t.Fatalf("a kept home is listed as detached: %v", det)
+	}
+	if v := s.Volumes(); len(v) != 1 || !v[0].Retired {
+		t.Fatalf("the kept home, as listed: %+v", v)
+	}
+	if err := s.Create(now); err != nil {
+		t.Fatalf("the new account's own home beside the kept one: %v", err)
+	}
+	// … and one explained volume does not excuse another that is not
+	// (the id now has two volumes: the deleted account's, explained, and
+	// the current account's own, which no tombstone names. Were THAT
+	// account's record to lose its instance next, it is the second that
+	// blocks, and only the second.)
+	third := Account{ID: "alice", Instance: instanceOf("alice", 3)}
+	if _, err := s.StateOf(third); !errors.Is(err, ErrHomeDetached) || !strings.Contains(err.Error(), now.volume()) || strings.Contains(err.Error(), was.volume()) {
+		t.Fatalf("with one kept home and one unexplained volume: %v", err)
+	}
+	if err := s.Create(third); !errors.Is(err, ErrHomeExists) {
+		t.Fatalf("a third volume beside an unexplained one: %v", err)
+	}
+	// With no tombstones to ask at all, nothing is explained: every volume
+	// of the id under another instance blocks (the strict default)
+	strict, _ := newTestStore(t, nil)
+	if err := strict.Create(was); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := strict.StateOf(now); !errors.Is(err, ErrHomeDetached) {
+		t.Fatalf("with no tombstones wired: %v", err)
+	}
+}
+
+// "migrating" is a state this xbind never writes. It is what a LATER
+// release's migration leaves, and what a downgrade to this one meets: the
+// plaintext home is the one in use, the volume beside it is partial. It
+// resolves to the plaintext home; the partial volume is never opened and
+// never touched (the re-review's D5).
+func TestMigratingResolvesToThePlaintextHome(t *testing.T) {
+	s, f := newTestStore(t, nil)
+	alice := acct("alice")
+	mustWrite(t, filepath.Join(s.plainHome(alice), ".bashrc"), "her plaintext home, in use")
+	mustWrite(t, filepath.Join(s.dir(alice), stateName), stateJSON(alice, StateMigrating))
+	mustWrite(t, filepath.Join(s.dir(alice), volumeDir, volumeConf), "a later release's partial volume")
+	mustWrite(t, filepath.Join(s.dir(alice), volumeDir, "aaaa"), "half a copy")
+	if err := s.makeEnc(); err != nil {
+		t.Fatal(err)
+	}
+	s.homes = s.homesNow()
+	before := tree(t, filepath.Join(s.o.Root, "homes"))
+	if st, err := s.StateOf(alice); err != nil || st != StateMigrating {
+		t.Fatalf("StateOf: %q %v", st, err)
+	}
+	if _, err := s.Acquire(alice); !errors.Is(err, ErrNotEncrypted) || !strings.Contains(err.Error(), "migrating") {
+		t.Fatalf("Acquire: %v — the caller's plaintext path applies", err)
+	}
+	if err := s.Create(alice); !errors.Is(err, ErrHomeExists) {
+		t.Fatalf("Create over a home that is migrating: %v", err)
+	}
+	if len(f.all()) != 0 || len(f.inits) != 0 {
+		t.Fatal("the partial volume was opened, or another created")
+	}
+	if _, ok, _ := s.recorded(alice); ok {
+		t.Fatal("a home that is not encrypted yet was written into the record as one")
+	}
+	if after := tree(t, filepath.Join(s.o.Root, "homes")); after != before {
+		t.Fatalf("homes/ changed:\n%s\nwas:\n%s", after, before)
+	}
+}
+
+// The root token's "owner" has no account and so no volume: every question
+// about it answers ErrNotAnAccount — which is NOT a refusal of its
+// sessions. Its home, homes/owner, is plain and is left exactly as it is;
+// the terminal integration reads this error as "the plaintext home, as
+// always" (and reads ErrStateUnreadable as "refuse").
+func TestTheOwnerKeysHomeIsPlainAndUntouched(t *testing.T) {
+	s, f := newTestStore(t, nil)
+	mustWrite(t, filepath.Join(s.o.Root, "homes", "owner", ".claude", "settings.json"), "{}")
+	mustWrite(t, filepath.Join(s.o.Root, "homes", "owner", ".ssh", "id_ed25519"), "the token's own")
+	s.homes = s.homesNow()
+	before := tree(t, filepath.Join(s.o.Root, "homes"))
+	owner := Account{ID: "owner", Instance: instanceOf("owner", 1)}
+	for name, err := range map[string]error{
+		"StateOf":                     func() error { _, err := s.StateOf(owner); return err }(),
+		"Acquire":                     func() error { _, err := s.Acquire(owner); return err }(),
+		"Create":                      s.Create(owner),
+		"StateOf without an instance": func() error { _, err := s.StateOf(Account{ID: "owner"}); return err }(),
+	} {
+		if !errors.Is(err, ErrNotAnAccount) || errors.Is(err, ErrStateUnreadable) || errors.Is(err, ErrHomeDetached) || IsSealed(err) {
+			t.Errorf("%s of the owner key: %v — want ErrNotAnAccount and nothing that means \"refuse\"", name, err)
+		}
+	}
+	if s.Detached("owner", "") != nil || len(s.Kept(owner)) != 0 {
+		t.Error("the owner key has homes listed")
+	}
+	if len(f.all()) != 0 || len(f.inits) != 0 {
+		t.Fatal("a hold was started or a volume created for the owner key")
+	}
+	if after := tree(t, filepath.Join(s.o.Root, "homes")); after != before {
+		t.Fatalf("homes/owner changed:\n%s\nwas:\n%s", after, before)
+	}
+	if _, err := os.Lstat(s.encRoot()); err == nil {
+		t.Fatal("homes/.enc was made for the owner key")
+	}
 }

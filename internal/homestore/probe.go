@@ -97,7 +97,7 @@ func (s *Store) answer() (why error, ok bool) {
 	if wait > probeRetryMax || wait <= 0 {
 		wait = probeRetryMax
 	}
-	return p.why, time.Since(p.last) < wait
+	return p.why, s.clock().Sub(p.last) < wait
 }
 
 // Probe finds out, by doing it, whether an encrypted home can be mounted
@@ -138,7 +138,7 @@ func (s *Store) probeAndRemember() error {
 		err = fixed.error
 	}
 	s.mu.Lock()
-	s.probe.ran, s.probe.why, s.probe.last, s.probe.fixed = true, err, time.Now(), isFixed
+	s.probe.ran, s.probe.why, s.probe.last, s.probe.fixed = true, err, s.clock(), isFixed
 	if err != nil {
 		s.probe.failures++
 	} else {
@@ -169,12 +169,15 @@ func (s *Store) runProbe() error {
 	if err := CheckGocryptfs(s.o.Gocryptfs); err != nil {
 		return err
 	}
-	if err := s.checkHomes(); err != nil {
+	// (homes/ is what it was, and — where the record says there are
+	// encrypted homes — homes/.enc is there: the probe does not make a
+	// .enc of its own in a homes/ whose disk is not mounted)
+	if err := s.checkWorld(); err != nil {
 		return err
 	}
 	enc := s.encRoot()
-	if err := os.MkdirAll(enc, 0o700); err != nil {
-		return fmt.Errorf("make %s: %w", enc, err)
+	if err := s.makeEnc(); err != nil {
+		return err
 	}
 	dir, err := os.MkdirTemp(enc, probePrefix)
 	if err != nil {

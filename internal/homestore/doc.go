@@ -10,6 +10,7 @@
 //	    vol/         the gocryptfs cipher directory
 //	    state.json   migrating | encrypted, and whose it is — written atomically
 //	    lock         flocked by the running hold: one hold per volume, ever
+//	homes/.enc/.xbin-homestore      xbind's marker: it made this directory
 //	data/homestore/homes.json       xbind's own record of the homes it keeps
 //	                                encrypted, outside homes/ (record.go)
 //
@@ -60,6 +61,18 @@
 // fresh empty volume, never an empty plaintext home, never the plaintext
 // home beside it. Opening never creates; creating is Create, which
 // refuses an account that has a home of any kind.
+//
+// It never gives an account a second home. An account whose record lost
+// its instance — users.json restored from an older copy, or rewritten by
+// an older xbind — finds its volume under the old one; no deleted account
+// explains that volume, so it is the account's own, and the account is
+// refused until an admin re-attaches it (ErrHomeDetached). Nothing is
+// adopted by guess.
+//
+// It never says "sealed" while something may hold a key: a hold, or a
+// creation's gocryptfs, that could not be ended is noted, keeps its
+// account closed until it is gone, and makes every seal an error
+// meanwhile (stuck.go).
 //
 // It never mounts on the host, and never falls back: a home that is
 // encrypted is opened through its hold or not at all — whatever the

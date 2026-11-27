@@ -432,7 +432,7 @@ func TestHomeEncrypted(t *testing.T) {
 	if err := s.Probe(); err != nil {
 		t.Fatalf("the probe: %v", err)
 	}
-	if ents, _ := os.ReadDir(s.encRoot()); len(ents) != 0 {
+	if ents := encEntries(s); len(ents) != 0 {
 		t.Fatalf("the probe left %v", ents)
 	}
 	t0 := time.Now()
@@ -863,7 +863,7 @@ func TestHomeOneHoldPerVolume(t *testing.T) {
 	if l2, err := second.Acquire(acct("alice")); err == nil {
 		l2.Release()
 		t.Fatal("a second xbind opened a volume the first is serving")
-	} else if !strings.Contains(err.Error(), "already being served") {
+	} else if !strings.Contains(err.Error(), "still held") {
 		t.Fatalf("the refusal: %v", err)
 	}
 	wantAll(t, "the first xbind's session", w.run(l, `cat ~/f`), "first")
@@ -894,10 +894,14 @@ func TestHomeProbe(t *testing.T) {
 		t.Fatalf("the probe: %v", err)
 	}
 	took := time.Since(t0)
-	if ents, _ := os.ReadDir(w.s.encRoot()); len(ents) != 0 {
+	if ents := encEntries(w.s); len(ents) != 0 {
 		t.Fatalf("the probe left %v", ents)
 	}
-	_ = os.Remove(w.s.encRoot()) // (the test's own: so the trees compare)
+	if there, marked := w.s.encState(); !there || !marked {
+		t.Fatal("the homes/.enc the probe made does not carry xbind's marker")
+	}
+	_ = os.Remove(filepath.Join(w.s.encRoot(), encMarker)) // (the test's own two: so the trees compare)
+	_ = os.Remove(w.s.encRoot())
 	if now := tree(t, homes); now != was {
 		t.Fatalf("the probe changed homes/:\n%s\nwas:\n%s", now, was)
 	}
@@ -916,7 +920,7 @@ func TestHomeProbe(t *testing.T) {
 
 	stock := os.Getenv("XBIN_GOCRYPTFS_STOCK")
 	if stock == "" {
-		t.Skip("XBIN_GOCRYPTFS_STOCK is not set: the stock-gocryptfs case is not run")
+		itSkip(t, "XBIN_GOCRYPTFS_STOCK is not set: it names a gocryptfs WITHOUT -xbin-fuse-fd (any distribution's) — the stock-gocryptfs case needs one")
 	}
 	s2 := w.store(stock, w.barrier, nil)
 	err := s2.Probe()
@@ -984,10 +988,19 @@ func TestHomeKeyHolders(t *testing.T) {
 
 	if !cg.Enabled() {
 		l.Release()
-		// (a plain skip, also where prerequisites are required: a delegated
-		// cgroup is no prerequisite of an encrypted home — the hold then
-		// runs in xbind's own cgroup)
-		t.Skip("no delegated cgroup here: the leaf is not checked (run under systemd-run --user --scope -p Delegate=yes)")
+		// The leaf is the ONE check that a home's key is kept out of swap.
+		// A delegated cgroup is no prerequisite of an encrypted home (the
+		// hold then runs in xbind's own cgroup) — but a run that REQUIRES
+		// its prerequisites does not pass over this in silence: it fails,
+		// unless whoever runs it has said, out loud, that this machine has
+		// no delegation (XBIN_E2E_NO_CGROUP=1: make homes-check sets it
+		// where systemd-run cannot delegate, and writes that into the
+		// job's summary).
+		const why = "no delegated cgroup here: the hold's leaf — memory.swap.max=0, the no-swap rule of a home's key — is NOT checked (run under systemd-run --user --scope -p Delegate=yes)"
+		if os.Getenv("XBIN_E2E_REQUIRE") == "1" && os.Getenv("XBIN_E2E_NO_CGROUP") != "1" {
+			t.Fatalf("XBIN_E2E_REQUIRE=1 and %s", why)
+		}
+		t.Skip(why)
 	}
 	for _, pid := range []int{initPid, gcPid} {
 		b, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cgroup", pid))
@@ -1340,9 +1353,15 @@ echo PROBE-DONE`, initPid, gcPid, cipher, s.dir(acct("alice")), w.root)
 // renamed the first's directory AND rewritten its state to pass: the key
 // is the id's and the instance's, and gocryptfs refuses it.
 func TestHomeOfAnotherAccountWithTheSameID(t *testing.T) {
-	w := newWorld(t, nil)
-	s := w.s
 	first, second := acct("alice"), acct2("alice")
+	w := newWorld(t, func(o *Options) {
+		// (the users store's tombstones: the first alice was deleted, and
+		// so was — for the forgery below — the second)
+		o.Retired = func(id, instance string) bool {
+			return id == "alice" && (instance == first.Instance || instance == second.Instance)
+		}
+	})
+	s := w.s
 	const mark = "THE-FIRST-ALICES-FILE-93ab"
 	if err := s.Create(first); err != nil {
 		t.Fatal(err)
@@ -1542,7 +1561,7 @@ func TestHomeProbeServerThatHasStopped(t *testing.T) {
 	}
 	// the stopped gocryptfs went with its hold, and nothing is left
 	gone(t, gc)
-	if ents, _ := os.ReadDir(s.encRoot()); len(ents) != 0 {
+	if ents := encEntries(s); len(ents) != 0 {
 		t.Fatalf("the probe left %v under homes/.enc", ents)
 	}
 	w.noHostMounts(before)

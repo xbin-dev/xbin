@@ -8,6 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
+	"strings"
+	"syscall"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/fsutil"
@@ -75,6 +78,12 @@ type stateFile struct {
 	Born bool `json:"born,omitempty"`
 }
 
+// encMarker is the file that says homes/.enc is xbind's own making: it is
+// written when xbind makes the directory (makeEnc). Where xbind's record
+// cannot be read, a homes/.enc that carries it is still believed — the
+// disk then answers who has a volume — and one without it is not.
+const encMarker = ".xbin-homestore"
+
 // The files of a volume's directory under homes/.enc.
 const (
 	encDir     = ".enc"
@@ -106,6 +115,15 @@ var ErrNotAnAccount = errors.New("not an account that can have an encrypted home
 // itself. The person's sessions are refused with the reason; nothing is
 // created, replaced or repaired, and their plaintext home is not opened.
 var ErrStateUnreadable = errors.New("this home's state cannot be read")
+
+// ErrHomeDetached: homes/.enc holds a volume for this account's id under
+// ANOTHER instance, and no deleted account explains it (Options.Retired):
+// it is this account's own home, from before its record lost the instance
+// — users.json restored from an older copy, or rewritten by an older xbind
+// after a downgrade. The account is not given an empty home beside its
+// real one: its sessions are refused (the error wraps ErrStateUnreadable
+// too) until an admin re-attaches the volume. Never guessed, never adopted.
+var ErrHomeDetached = errors.New("this account's encrypted home belongs to an earlier record of the account")
 
 // accountRe is an id that is safe as a directory and in a key's label:
 // the ids xbind gives accounts (internal/users), and the older ones its
@@ -174,13 +192,26 @@ func (s *Store) homesNow() homesID {
 	return homesID{path: p, info: fi}
 }
 
-// checkHomes refuses when homes/ is no longer the directory it was when
-// xbind started: an operator's link to another disk that now dangles or
-// leads elsewhere, a mount that went or came underneath it. Every volume
-// xbind knows is in THAT directory; another one in its place has none of
-// them, and a home must not be judged "not there yet" for it. A homes/
-// that was not there at the start is taken as it first appears.
+// checkHomes refuses when homes/ cannot be the directory the homes are in:
+//
+//   - it is a LINK THAT DANGLES — at boot or later: an operator's homes/ on
+//     another disk that is not mounted. Everybody is refused, whatever
+//     xbind's record says or has lost: nothing is "not there yet" behind a
+//     link that leads nowhere;
+//   - it is no longer the directory it was when xbind started: a link that
+//     was changed, a mount that went or came underneath it. Every volume
+//     xbind knows is in THAT directory; another one in its place has none
+//     of them. This holds until xbind is restarted — it never takes another
+//     homes/ for its own while it runs — and the refusal says so.
+//
+// A homes/ that was not there at the start is taken as it first appears.
 func (s *Store) checkHomes() error {
+	if fi, err := os.Lstat(s.homesRoot()); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		if _, err := os.Stat(s.homesRoot()); err != nil {
+			return fmt.Errorf("%w: homes/ is a link to a directory that is not there (%v) — is the disk it is on mounted? Nobody's home is opened or made until it is",
+				ErrStateUnreadable, err)
+		}
+	}
 	now := s.homesNow()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -189,26 +220,105 @@ func (s *Store) checkHomes() error {
 		s.homes = now // (first sight — or still nothing)
 		return nil
 	case !now.same(s.homes):
-		return fmt.Errorf("%w: homes/ is not the directory it was when xbind started (it was %s, it is %s now) — a disk that is not mounted, or a link that was changed. Nothing is opened or made there; restart xbind once homes/ is back",
+		return fmt.Errorf("%w: homes/ is not the directory it was when xbind started (it was %s, it is %s now) — a disk that is not mounted, or a link or mount that was changed. Nothing is opened or made there. Put homes/ back, or, if it was moved on purpose, restart xbind",
 			ErrStateUnreadable, s.homes, now)
+	}
+	return nil
+}
+
+// makeEnc makes homes/.enc, if it is not there, and marks it as xbind's.
+func (s *Store) makeEnc() error {
+	enc := s.encRoot()
+	if err := os.MkdirAll(enc, 0o700); err != nil {
+		return fmt.Errorf("make %s: %w", enc, err)
+	}
+	m := filepath.Join(enc, encMarker)
+	if fi, err := os.Lstat(m); err == nil {
+		if !fi.Mode().IsRegular() {
+			return fmt.Errorf("%s is not a file", m)
+		}
+		return nil
+	}
+	f, err := os.OpenFile(m, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
+	if err != nil {
+		return fmt.Errorf("mark %s: %w", enc, err)
+	}
+	_, err = f.WriteString("xbind keeps people's encrypted homes in this directory (one volume each); it made it, and this file says so\n")
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
+// encState reports whether homes/.enc is there (a real directory), and
+// whether it carries xbind's marker.
+func (s *Store) encState() (there, marked bool) {
+	fi, err := os.Lstat(s.encRoot())
+	if err != nil || !fi.IsDir() {
+		return false, false
+	}
+	m, err := os.Lstat(filepath.Join(s.encRoot(), encMarker))
+	return true, err == nil && m.Mode().IsRegular()
+}
+
+// checkWorld is what has to hold before anybody's home is judged, made or
+// probed for: homes/ is the directory it was (checkHomes), and — where
+// xbind's record says this workspace keeps encrypted homes — homes/.enc is
+// there. A record without any homes/.enc is a homes/ that is not the disk
+// it was (a bare mount point, a restore without it): everybody is refused,
+// also those the record does not list, because an empty plaintext home
+// made there now would sit where the real homes come back. It asks only
+// whether the record EXISTS: one that cannot be read says as much.
+func (s *Store) checkWorld() error {
+	if err := s.checkHomes(); err != nil {
+		return err
+	}
+	if _, err := os.Lstat(s.recordPath()); err == nil || !errors.Is(err, fs.ErrNotExist) {
+		if there, _ := s.encState(); !there {
+			return fmt.Errorf("%w: xbind's record (%s) says this workspace keeps encrypted homes, and %s is not there — homes/ is not the disk it was: not mounted, or restored without it. Nobody's home is opened or made until it is back",
+				ErrStateUnreadable, s.recordPath(), s.encRoot())
+		}
 	}
 	return nil
 }
 
 // StateOf is where a's home is kept.
 //
-// StatePlain is answered ONLY when nothing says otherwise: there is no
-// directory for the account under homes/.enc, AND xbind's own record
-// (record.go, kept outside homes/) does not list it. A record without its
-// volume — homes/ on a disk that is not mounted — is refused, never
-// answered "plain": the caller would make an empty plaintext home for a
-// person whose home is encrypted.
+// StatePlain is answered ONLY when nothing says otherwise. For an account
+// with no directory of its own under homes/.enc that takes all of:
+//
+//   - homes/ is the directory it was, and no dangling link (checkHomes);
+//   - xbind's record (record.go, kept outside homes/) does not list the
+//     account — a record without its volume is homes/ on a disk that is
+//     not mounted, and is refused, never answered "plain";
+//   - where the record exists at all, homes/.enc is there (checkWorld);
+//   - where the record cannot be READ, homes/.enc is there with xbind's
+//     marker: the disk then answers (no volume for the id: plain), and the
+//     record's trouble is a standing problem an admin sees (Problems). A
+//     plaintext home is not refused for a file that concerns other
+//     people's homes — and without the marker nothing answers, so it is;
+//   - homes/.enc holds no volume of the id under another instance that no
+//     deleted account explains (ErrHomeDetached).
+//
+// What is left as a residual, and is said in the plan: a record that is
+// LOST together with a homes/ that is present and has no .enc is not
+// tellable from a workspace that never had an encrypted home, and answers
+// "plain" — the record has to be in every backup of data/.
+//
+// StateMigrating is a state this xbind never writes: it is what a later
+// release's migration leaves, and what a downgrade to this one then
+// meets. It means what it says there — the plaintext home is the one in
+// use, the volume beside it is partial — so it is accepted, resolves to
+// the plaintext home (Acquire: ErrNotEncrypted), and the partial volume is
+// never opened and never touched.
 //
 // An error wrapping ErrStateUnreadable means the home cannot be judged:
 // the caller refuses that person's sessions with it — it never falls back
 // to the plaintext home. Nothing here creates anything; the one thing it
 // writes is xbind's record, when a volume is there and the record had
-// lost it.
+// lost it. (ErrNotAnAccount is no refusal: the root token's "owner" has no
+// account and no volume — its home, homes/owner, is plain and is left
+// exactly as it is.)
 func (s *Store) StateOf(a Account) (State, error) {
 	st, err := s.stateOf(a)
 	return st.State, err
@@ -218,23 +328,38 @@ func (s *Store) stateOf(a Account) (stateFile, error) {
 	if err := checkAccount(a); err != nil {
 		return stateFile{}, err
 	}
-	if err := s.checkHomes(); err != nil {
+	if err := s.checkWorld(); err != nil {
 		return stateFile{}, err
 	}
 	rec, recorded, recErr := s.recorded(a)
 	st, err := readState(s.dir(a), a)
-	switch {
-	case err != nil:
+	if err != nil {
 		return stateFile{}, err
-	case st.State == StatePlain && recErr != nil:
-		return stateFile{}, fmt.Errorf("%w: xbind's record of the homes it keeps encrypted cannot be read (%v), so it cannot tell whether %s's is one of them", ErrStateUnreadable, recErr, a.ID)
-	case st.State == StatePlain && recorded:
+	}
+	if st.State != StatePlain {
+		if st.State == StateEncrypted && !recorded && recErr == nil {
+			// the volume is there and the record is not (a data/ restored from
+			// before it, a crash between the two writes): the record follows
+			s.record(a, st)
+		}
+		return st, nil
+	}
+	// no directory of its own under homes/.enc
+	switch {
+	case recorded:
 		return stateFile{}, fmt.Errorf("%w: xbind's record says %s's home is encrypted (since %s), and its volume is not at %s — is homes/ on a disk that is not mounted? It is not replaced by an empty home",
 			ErrStateUnreadable, a.ID, time.UnixMilli(rec.Since).UTC().Format("2006-01-02"), s.dir(a))
-	case st.State == StateEncrypted && !recorded && recErr == nil:
-		// the volume is there and the record is not (a data/ restored from
-		// before it, a crash between the two writes): the record follows
-		s.record(a, st)
+	case recErr != nil:
+		if _, marked := s.encState(); !marked {
+			return stateFile{}, fmt.Errorf("%w: xbind's record of the homes it keeps encrypted cannot be read (%v), and %s is not there as xbind made it: nothing can tell whether %s's home is one of them",
+				ErrStateUnreadable, recErr, s.encRoot(), a.ID)
+		}
+		// the disk answers: no volume for this account. The record is an
+		// admin's to look at (Problems), never rewritten from nothing.
+	}
+	if det := s.detached(a.ID, a.Instance); len(det) > 0 {
+		return stateFile{}, fmt.Errorf("%w: %w — %s holds %s for the id %q, which no deleted account explains, and the account's own instance is another now: as after users.json was restored from an older copy, or rewritten by an older xbind after a downgrade (which also drops the notes on deleted accounts). It is not given an empty home beside that one; an admin re-attaches it",
+			ErrStateUnreadable, ErrHomeDetached, s.encRoot(), strings.Join(det, ", "), a.ID)
 	}
 	return st, nil
 }
@@ -299,28 +424,108 @@ func writeState(dir string, st stateFile) error {
 	return fsutil.WriteFileAtomic(filepath.Join(dir, stateName), append(b, '\n'), 0o600)
 }
 
-// Kept lists the volumes under homes/.enc that belong to OTHER instances
-// of a's id: homes of accounts that were deleted and whose id is in use
-// again. They are a's in nothing — not found by it, not decryptable with
-// its key — and stay where they are until an admin decides (xbind never
-// deletes a home). The names are the directories' own.
-func (s *Store) Kept(a Account) []string {
-	if checkAccount(a) != nil {
-		return nil
-	}
+// volumesOf lists the directories under homes/.enc that are named as a
+// volume of id: "<id>.<32 hex>".
+func (s *Store) volumesOf(id string) (instances []string) {
 	ents, err := os.ReadDir(s.encRoot())
 	if err != nil {
 		return nil
 	}
-	var out []string
 	for _, e := range ents {
 		name := e.Name()
-		if len(name) != len(a.ID)+33 || name[:len(a.ID)+1] != a.ID+"." || name == a.volume() {
-			continue
-		}
-		if instanceRe.MatchString(name[len(a.ID)+1:]) {
-			out = append(out, name)
+		if len(name) == len(id)+33 && name[:len(id)+1] == id+"." && instanceRe.MatchString(name[len(id)+1:]) {
+			instances = append(instances, name[len(id)+1:])
 		}
 	}
+	return instances
+}
+
+// Kept lists the volumes under homes/.enc that belong to OTHER instances
+// of a's id: homes of accounts that were deleted and whose id is in use
+// again, and — where no deleted account explains one — a home this
+// account's record has lost (Detached). They are a's in nothing — not
+// found by it, not decryptable with its key — and stay where they are
+// until an admin decides (xbind never deletes a home). The names are the
+// directories' own.
+func (s *Store) Kept(a Account) []string {
+	if checkAccount(a) != nil {
+		return nil
+	}
+	var out []string
+	for _, inst := range s.volumesOf(a.ID) {
+		if inst != a.Instance {
+			out = append(out, a.ID+"."+inst)
+		}
+	}
+	return out
+}
+
+// detached lists the volumes of id that are not own's and that no deleted
+// account explains (Options.Retired; unset: nothing is explained).
+func (s *Store) detached(id, own string) []string {
+	var out []string
+	for _, inst := range s.volumesOf(id) {
+		if inst == own {
+			continue
+		}
+		if s.o.Retired != nil && s.o.Retired(id, inst) {
+			continue // a deleted account's home, kept: not this account's, and no bar to it
+		}
+		out = append(out, id+"."+inst)
+	}
+	return out
+}
+
+// Detached lists the volumes under homes/.enc that are of this account id,
+// are not the instance own's ("": the account has no instance yet), and
+// that no deleted account explains: the homes of an account whose record
+// has lost its instance. A caller that is about to give an account an
+// instance asks this FIRST and gives none while it answers anything — a
+// new instance would be a second, empty identity beside the real home.
+func (s *Store) Detached(id, own string) []string {
+	if !accountRe.MatchString(id) || id == "owner" {
+		return nil
+	}
+	return s.detached(id, own)
+}
+
+// Volume is one directory under homes/.enc that is named as a home's.
+type Volume struct {
+	Name     string // the directory's own: "<id>.<instance>"
+	ID       string
+	Instance string
+	State    State  // "" when its state cannot be read (Err says why)
+	Since    int64  // Unix milliseconds
+	Born     bool   // created encrypted: there is no plaintext original
+	Retired  bool   // a deleted account's (Options.Retired): a kept home
+	Err      string // why it cannot be judged, when it cannot
+}
+
+// Volumes lists every volume under homes/.enc, by name: what an admin is
+// shown. One that is neither its account's own (the caller knows the
+// accounts' instances) nor Retired is a detached home, for an admin to
+// re-attach or to declare kept; nothing here decides that.
+func (s *Store) Volumes() []Volume {
+	ents, err := os.ReadDir(s.encRoot())
+	if err != nil {
+		return nil
+	}
+	var out []Volume
+	for _, e := range ents {
+		name := e.Name()
+		dot := len(name) - 33
+		if dot < 1 || name[dot] != '.' || !instanceRe.MatchString(name[dot+1:]) || !accountRe.MatchString(name[:dot]) {
+			continue
+		}
+		v := Volume{Name: name, ID: name[:dot], Instance: name[dot+1:]}
+		v.Retired = s.o.Retired != nil && s.o.Retired(v.ID, v.Instance)
+		if st, err := readState(filepath.Join(s.encRoot(), name), Account{ID: v.ID, Instance: v.Instance}); err != nil {
+			v.Err = err.Error()
+		} else {
+			v.State, v.Since, v.Born = st.State, st.Since, st.Born
+		}
+		out = append(out, v)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
