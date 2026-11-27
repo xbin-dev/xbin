@@ -727,6 +727,18 @@ func (c *copier) probe(dst int) error {
 			}
 			return fmt.Errorf("%s: xattr %s on the probe: %w", x.Path, x.Name, err)
 		}
+		// and gives it back as it was given: a volume can take a set it
+		// cannot answer (measured: security.capability through gocryptfs is
+		// set, listed, and its read refused)
+		p := entryPath(dst, n)
+		got, err := getXattr(func(b []byte) (int, error) { return unix.Lgetxattr(p, x.Name, b) })
+		if err != nil || string(got) != string(val) {
+			why := fmt.Sprintf("the value read back differs (%d bytes, %d were set)", len(got), len(val))
+			if err != nil {
+				why = err.Error()
+			}
+			return &refused{x.Path, fmt.Sprintf("the encrypted volume does not keep its extended attribute %s: it is set, and not read back (%s)", x.Name, why)}
+		}
 		c.res.Probed++
 	}
 	return nil

@@ -759,6 +759,10 @@ func TestMigrateRefusals(t *testing.T) {
 		{id: "whiteout", script: `mkdir -p /home/h/sub && mknod /home/h/sub/wh c 0 0`, why: "0:0 character device", path: "sub/wh"},
 		{id: "overlayx", script: `mkdir -p /home/h/d && python3 -I -c 'import os; os.setxattr("/home/h/d", "user.overlay.opaque", b"y")'`, why: "user.overlay.opaque", path: "d"},
 		{id: "nospace", o: func(o *MigrateOptions) { o.MarginMin = 1 << 60 }, why: "needs "},
+		// measured: gocryptfs (without -acl) refuses POSIX ACLs; it takes a
+		// file capability and refuses to read it back — the probe reads back
+		{id: "acl", script: `python3 -I -c 'import os, struct; open("/home/h/f","w").write("x"); os.setxattr("/home/h/f", "system.posix_acl_access", struct.pack("<I", 2) + struct.pack("<HHI", 1, 6, 0xffffffff) + struct.pack("<HHI", 2, 4, 1000) + struct.pack("<HHI", 4, 4, 0xffffffff) + struct.pack("<HHI", 16, 4, 0xffffffff) + struct.pack("<HHI", 32, 4, 0xffffffff))'`, why: "does not take its extended attribute system.posix_acl_access", path: "f"},
+		{id: "filecap", script: `python3 -I -c 'import os, struct; open("/home/h/f","w").write("x"); os.chmod("/home/h/f", 0o755); os.setxattr("/home/h/f", "security.capability", struct.pack("<IIIII", 0x02000001, 1 << 10, 0, 0, 0))'`, why: "does not keep its extended attribute security.capability", path: "f"},
 	} {
 		home := w.fixtureHome(c.id, false)
 		if c.script != "" {
