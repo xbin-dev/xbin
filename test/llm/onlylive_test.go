@@ -52,8 +52,7 @@ func TestConnectorOnlyLive(t *testing.T) {
 	t.Cleanup(func() { xbindtest.RemoveTree(dir) })
 	ws := filepath.Join(dir, "ws")
 	const tile = "apps/only"
-	// (the test writes into a home from the host: new homes unencrypted)
-	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, WS: ws, Env: []string{"XBIN_HOMES_ENCRYPT=off"}})
+	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, WS: ws})
 	d.WriteTile(t, tile, map[string]string{"xbin.json": `{"title": "Only"}`, "index.html": `<!doctype html><title>only</title>`,
 		// the project's own OpenCode config: other providers, another model
 		"opencode.json": `{"model": "opencode/big-pickle", "enabled_providers": ["opencode", "anthropic", "mine"]}`})
@@ -71,22 +70,15 @@ func TestConnectorOnlyLive(t *testing.T) {
 	d.AddUser(t, "alice", pw, "user", map[string]string{tile: "terminal"}, map[string]any{"termNet": true, "termApi": true})
 	alice := bearer(d.Login(t, "alice", pw))
 
-	// what alice has of her own, all of it pointing somewhere else
-	home := filepath.Join(ws, "homes", "alice")
-	for path, content := range map[string]string{
+	// what alice has of her own, all of it pointing somewhere else —
+	// written through a session of hers: her home may be an encrypted
+	// volume that exists only inside her sessions (D254, the plan's §4.3)
+	d.WriteHome(t, tile, map[string]string{
 		".local/share/opencode/auth.json": `{"anthropic": {"type": "api", "key": "sk-ant-not-a-real-key-0000"}}`,
 		".config/opencode/opencode.json": `{"provider": {"mine": {"npm": "@ai-sdk/openai-compatible", "name": "Mine",
 			"options": {"baseURL": "http://127.0.0.1:1/v1", "apiKey": "x"}, "models": {"m1": {"name": "m1"}}}}, "small_model": "mine/m1"}`,
 		".codex/config.toml": "model_provider = \"elsewhere\"\nmodel = \"elsewhere-model\"\n\n[model_providers.elsewhere]\nname = \"Elsewhere\"\nbase_url = \"http://127.0.0.1:1/v1\"\nwire_api = \"responses\"\n",
-	} {
-		p := filepath.Join(home, path)
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
+	}, alice)
 
 	events := func(id string, since uint64) []sessionEvent {
 		t.Helper()

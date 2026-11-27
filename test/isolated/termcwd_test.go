@@ -49,9 +49,21 @@ func TestTerminalCwdIsARegisteredTile(t *testing.T) {
 			}
 		}
 	}
+	// another person's home, made by their own session first — on an
+	// encrypted workspace it is a volume, not homes/admin on the host, so
+	// whether anything was planted in it is asked of that person's session
+	// (plans/homes/encrypted-homes.md §4.3)
+	victim := xbindtest.H("Authorization", "Bearer "+d.Login(t, "admin", "admin")) // --dev's seeded admin
+	vs := w2OpenTerm(t, d, "apps/welcome", victim)
+	if _, rc := vs.run(t, "echo mine > ~/mine", time.Minute); rc != 0 {
+		t.Fatal("the other person's home")
+	}
 	// a tile's terminal is as before — for the admin too — with the masks
-	// intact: nothing of xbind's own is read or written from it
+	// intact: nothing of xbind's own is read or written from it. (Read
+	// again now: the sessions' start may have given their accounts the uid
+	// an encrypted home is keyed by — xbind's write, not the terminal's)
 	s := w2OpenTerm(t, d, "apps/welcome", carol)
+	token, users = read(".xbin/token"), read("data/users.json")
 	out, _ := s.run(t, "cat "+d.WS+"/.xbin/token 2>&1 | head -c 200; "+
 		"(echo planted > "+d.WS+"/.xbin/token) 2>&1; (echo x >> "+d.WS+"/data/users.json) 2>&1; "+
 		"(echo x > "+d.WS+"/homes/admin/planted) 2>&1; touch "+d.WS+"/apps/welcome/made-here && echo wrote-own-tile", time.Minute)
@@ -66,5 +78,8 @@ func TestTerminalCwdIsARegisteredTile(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(d.WS, "homes", "admin", "planted")); err == nil {
 		t.Error("a tile terminal wrote into another person's home")
+	}
+	if out, _ := vs.run(t, "ls -a ~", time.Minute); strings.Contains(out, "planted") || !strings.Contains(out, "mine") {
+		t.Errorf("the other person's home, as their own session sees it:\n%s", out)
 	}
 }

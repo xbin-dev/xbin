@@ -24,18 +24,21 @@ import (
 // refused; started again it gets the volume.
 var ErrNowEncrypted = errors.New("where your home is kept changed while this session was starting — it was moved into its encrypted volume; start the session again")
 
-// idLock names the lock of an account id's plaintext home (the volume
-// locks are "<id>.<instance>"; no id holds a colon).
-func idLock(id string) string { return "id:" + id }
-
 // usePlain takes a plain use of id's home for a session. uid answers the
 // account's instance as the users store has it NOW — asked under the lock,
 // so that a flip that came first (and gave the account its instance
 // before it) is seen. It refuses when the account's state is encrypted, or
 // cannot be judged.
-func (s *Store) usePlain(id string, uid func() string) (release func(), err error) {
+func (s *Store) usePlain(id string, uid func() string, pinned func() error) (release func(), err error) {
 	unlock := s.lock(idLock(id))
 	defer unlock()
+	if pinned != nil {
+		// (the account the session was authenticated as, asked under the
+		// lock a re-creation's birth takes too)
+		if err := pinned(); err != nil {
+			return nil, err
+		}
+	}
 	if inst := uid(); instanceRe.MatchString(inst) {
 		st, err := s.StateOf(Account{ID: id, Instance: inst})
 		if err != nil {
@@ -84,18 +87,21 @@ func (s *Store) plainQuiet(id string) (gen uint64, quiet bool) {
 }
 
 // UsePlain is a session's plain use of id's home (the package's plain.go):
-// taken before anything of homes/<id> is made, seeded or bound, released
-// once the session's sandbox is gone. For a principal that is no account
-// (the root token's homes/owner) there is nothing to count: a release that
+// taken before anything of homes/<id> is made, seeded or bound — before a
+// plaintext birth (BirthPlain) too — and released once the session's
+// sandbox is gone. pin is the account the session was authenticated as
+// (as for LookAs): a use for an account that was replaced meanwhile is
+// refused (ErrAccountReplaced). For a principal that is no account (the
+// root token's homes/owner) there is nothing to count: a release that
 // does nothing.
-func (p *Policy) UsePlain(id string) (release func(), err error) {
+func (p *Policy) UsePlain(id string, pin Pin) (release func(), err error) {
 	if p.UID == nil {
 		return func() {}, nil
 	}
 	if _, exists := p.UID(id); !exists || id == "owner" || !accountRe.MatchString(id) {
 		return func() {}, nil
 	}
-	return p.Store.usePlain(id, func() string { u, _ := p.UID(id); return u })
+	return p.Store.usePlain(id, func() string { u, _ := p.UID(id); return u }, func() error { return p.pinned(id, pin) })
 }
 
 // keptBy names the volume of ANOTHER instance of id whose migration left

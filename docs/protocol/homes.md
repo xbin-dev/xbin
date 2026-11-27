@@ -23,6 +23,8 @@ POST   /homes/{user}/migrate      admin. move the person's unencrypted home into
                            //  encrypted) | migrating | no-account
             says?,         // …in a sentence
             new?,          // no home yet: encryption is what it will be created as
+            devKey?,       // encrypted with xbin's built-in development key
+                           //  (--dev), which is no secret: says says so
             refused?,      // a session of theirs would be refused now: why
             state?,        // plain | migrating | encrypted (D256)
             migration?: { instance, result, why?, path?, at },
@@ -34,7 +36,7 @@ POST   /homes/{user}/migrate      admin. move the person's unencrypted home into
             kept?: { path, bytes, allocated, entries, since } }],
                            // a migrated home: the unencrypted original, kept
                            //  on the host as it was (never removed by xbind)
-  newHomes: { encrypted, why?, says? },   // how a new home is created now
+  newHomes: { encrypted, why?, says?, devKey? },   // how a new home is created now
   volumes:  [{ Name, ID, Instance, State, Since, Born, Retired, Err }],
                            // every volume under homes/.enc: Retired — a deleted
                            //  account's home, kept (never opened, never removed);
@@ -125,7 +127,10 @@ is refused — the error says which, and nothing is made — when:
   cannot mount it — never opened any other way;
 - on a tile the person has not trusted, a session would work on a copy of
   their home (D245) and that home is encrypted: a copy of an encrypted
-  home cannot be made yet.
+  home cannot be made yet;
+- the account the request was authenticated as is not the account with
+  its id any more (deleted, and made again in between);
+- xbind is stopping.
 
 A person whose home is not encrypted is not affected by any of these. The
 session row's `home.encryption` says how the home is kept
@@ -137,9 +142,11 @@ again.
 
 ## The seal's share
 
-`POST /api/xbin/vault-seal` ends every session on an encrypted home
-(saying why in each), then each home's server — its key with it — before
-it seals the tile data as before. Its answer gains:
+`POST /api/xbin/vault-seal` drops the vault's key first, then ends every
+session on an encrypted home (saying why in each) and each home's server
+— its key with it — every person's at once, before it seals the tile data
+as before. It can take a minute or so; a client that stops waiting has
+not stopped the seal. Its answer gains:
 
 ```
 endedSessions,        // how many sessions it ended

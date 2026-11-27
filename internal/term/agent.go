@@ -548,10 +548,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	st.never = make(chan struct{}) // closed when the session ends before its driver ever starts (below)
 	go s.agentPump(m, func() {
 		unlist()
-		st.mu.Lock()
-		tail := string(st.text)
-		st.mu.Unlock()
-		m.sbxExited(s, o.vm, tail)
+		m.sbxExited(s, o.vm)
 		m.remove(s.ID)
 		m.changed("close", s)
 		revokeTok()
@@ -707,17 +704,7 @@ ended:
 	onExit()
 	close(st.gone)
 	slog.Info("agent session ended", "id", s.ID, "uptime", time.Since(s.born).Round(time.Second), "exit", exitString(waitErr))
-	if time.Since(s.born) < 10*time.Second {
-		st.mu.Lock()
-		tail := string(st.text)
-		st.mu.Unlock()
-		if len(tail) > 2048 {
-			tail = tail[len(tail)-2048:]
-		}
-		if tail != "" {
-			slog.Warn("agent session died at start; last output", "id", s.ID, "tail", tail)
-		}
-	}
+	diedAtStart(s, "agent", waitErr) // its log is its person's (GET …/log): never in xbind's (term.go)
 }
 
 // logEvent numbers an event into the log, updates the session's summary

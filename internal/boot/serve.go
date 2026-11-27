@@ -174,13 +174,7 @@ func (st *State) serve(ctx context.Context) error {
 	if st.Term != nil {
 		st.Term.FlushAgents() // open agent conversations become history, not losses (term/history.go)
 	}
-	if st.homes != nil {
-		// every open encrypted home's hold ends — its key with it — before
-		// xbind does (they would die with it; this says so when one will not)
-		if err := st.homes.Close(); err != nil {
-			slog.Error("shutdown: an encrypted home's hold could not be ended", "err", err)
-		}
-	}
+
 	run.GoVersions.Stop() // the D166 check's lists end with xbind; a first pass resumes on the next boot
 	run.StopAll()
 	if st.TileSbx != nil {
@@ -202,6 +196,16 @@ func (st *State) serve(ctx context.Context) error {
 	}
 	if st.signinFlows != nil {
 		st.signinFlows.Close() // guided sign-ins under way: their sandboxes end
+	}
+	if st.homes != nil {
+		// every open encrypted home's hold ends — its key with it — before
+		// xbind does (they would die with it; this says so when one will
+		// not). After every listener is closed (the review's note (d): a
+		// late request reopened a hold), and Close refuses any open from its
+		// first step on, for good.
+		if err := st.homes.Close(); err != nil {
+			slog.Error("shutdown: an encrypted home's hold could not be ended", "err", err)
+		}
 	}
 	brk.Close() // the KV database's file lock, the cron scheduler, the disk monitor, the resources' decrypted views
 	// Open tiles keep their login binding across the restart (auth/framegens.go).

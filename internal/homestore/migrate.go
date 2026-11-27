@@ -1,7 +1,7 @@
 package homestore
 
 // migrate.go — moving a person's PLAINTEXT home into their encrypted
-// volume (D256; plans/homes/encrypted-homes.md §5, as built: §3.13).
+// volume (D256; plans/homes/encrypted-homes.md §5, as built: §3.14).
 //
 // One run, for one account with no live session: preflight → copy →
 // verify → flip. Every look at the home's contents and every write into
@@ -546,6 +546,10 @@ func gib(n int64) string { return fmt.Sprintf("%.2f GiB", float64(n)/(1<<30)) }
 // under a's volume lock — for an account whose state is plain: the
 // plaintext home stays the home in use until the flip.
 func (s *Store) createMigrating(a Account) error {
+	// the id's lock first, then the volume's: the order of Create and of
+	// the flip (a plaintext birth takes the id's too)
+	unlockID := s.lock(idLock(a.ID))
+	defer unlockID()
 	unlock := s.lock(a.volume())
 	defer unlock()
 	if err := s.checkStuck(a); err != nil {
@@ -574,9 +578,9 @@ func (s *Store) openMigration(a Account) (*Lease, error) {
 		return nil, err
 	}
 	s.mu.Lock()
-	if s.sealing > 0 {
+	if err := s.refusalLocked(s.epoch); err != nil {
 		s.mu.Unlock()
-		return nil, errSealedMeanwhile
+		return nil, err
 	}
 	epoch, hd := s.epoch, s.holds[a.volume()]
 	s.mu.Unlock()
@@ -590,8 +594,8 @@ func (s *Store) openMigration(a Account) (*Lease, error) {
 	if st.State != StateMigrating {
 		return nil, fmt.Errorf("its state is %s, not migrating", st.State)
 	}
-	if !s.join(epoch) {
-		return nil, errSealedMeanwhile
+	if err := s.join(epoch); err != nil {
+		return nil, err
 	}
 	h, gone, err := s.startVolumeHold(a, nil)
 	if err != nil {
@@ -600,16 +604,16 @@ func (s *Store) openMigration(a Account) (*Lease, error) {
 	}
 	hd = &held{a: a, h: h, gone: gone, epoch: epoch, migration: true}
 	s.mu.Lock()
-	sealed := s.sealing > 0 || s.epoch != epoch
-	if !sealed {
+	refused := s.refusalLocked(epoch)
+	if refused == nil {
 		s.holds[a.volume()] = hd
 		hd.refs = 1
 	}
 	s.mu.Unlock()
-	if sealed {
+	if refused != nil {
 		_ = s.end(hd)
 		s.starting.Done()
-		return nil, errSealedMeanwhile
+		return nil, refused
 	}
 	s.starting.Done()
 	go s.watch(hd)

@@ -43,6 +43,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/agent"
+	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/homestore"
 	"github.com/xbin-dev/xbin/internal/sandbox"
@@ -50,18 +51,37 @@ import (
 
 // HomeVolumes is where people's homes are kept (*homestore.Policy).
 type HomeVolumes interface {
-	// Look answers where userID's home is now: nothing made, nothing
-	// opened. An error is a refusal, with the reason.
-	Look(userID string) (homestore.Home, error)
-	// Open answers it for a session that starts now: an encrypted home
+	// LookAs answers where userID's home is now — for the account the
+	// session was authenticated as (pin: refused when the id's account is
+	// another one now) — nothing made, nothing opened. An error is a
+	// refusal, with the reason.
+	LookAs(userID string, pin homestore.Pin) (homestore.Home, error)
+	// OpenAs answers it for a session that starts now: an encrypted home
 	// with a lease, made first when the account has no home yet.
-	Open(userID string) (homestore.Home, error)
+	OpenAs(userID string, pin homestore.Pin) (homestore.Home, error)
+	// BirthPlain makes a NEW account's plaintext home, homes/<id>, under
+	// the account's lock: refused when a volume of the account appeared
+	// since the look (the review's F4).
+	BirthPlain(userID, why, says string) error
+	// MarkSeeded records that a's encrypted home has its skeleton.
+	MarkSeeded(a homestore.Account) error
 	// UsePlain is a session's use of userID's PLAINTEXT home, taken before
 	// anything of homes/<id> is made, seeded or bound and released once the
 	// session's sandbox is gone: a migration's flip — the moment the
-	// volume becomes the home — waits for none and refuses while one is
-	// out (homestore/plain.go). It refuses once the home is encrypted.
-	UsePlain(userID string) (release func(), err error)
+	// volume becomes the home — refuses while one is out
+	// (homestore/plain.go). It refuses once the home is encrypted.
+	UsePlain(userID string, pin homestore.Pin) (release func(), err error)
+}
+
+// pinOf is the account p was authenticated as (homestore.Pin): the
+// request's own snapshot of the record — never looked up again, so an
+// account deleted and made again under the id meanwhile is not taken for
+// it (the review's F5). The zero Pin for a principal with no record.
+func pinOf(p auth.Principal) homestore.Pin {
+	if p.UserID == "" || p.User == nil || p.User.ID != p.UserID {
+		return homestore.Pin{}
+	}
+	return homestore.Pin{UID: p.User.UID, Created: p.User.Created}
 }
 
 // The words of a home's encryption (SessionHome.Encryption).
@@ -79,14 +99,21 @@ type homeEnc struct {
 	decided   bool   // Homes was asked (nil Homes: nothing is said)
 	encrypted bool   // the person's encrypted volume — or one about to be born
 	isNew     bool   // the account had no home yet
+	devKey    bool   // encrypted with the built-in development key (--dev)
 	why, says string // not encrypted: why (homestore.Why…), in a sentence
 }
+
+// DevKeyWords is what an encrypted home says when its key is the dev
+// key's (the review's note (a)): encrypted, and by a key that is no secret.
+const DevKeyWords = "with xbin's built-in development key (--dev): anybody can read that key in xbin's source, so this protects nothing — a workspace that needs it protected sets its own vault passphrase"
 
 // words is the encryption as a row says it.
 func (e homeEnc) words() (word, why string) {
 	switch {
 	case !e.decided:
 		return "", ""
+	case e.encrypted && e.devKey:
+		return HomeEncrypted, DevKeyWords
 	case e.encrypted:
 		return HomeEncrypted, ""
 	case e.why == homestore.WhyNoAccount:
@@ -116,14 +143,14 @@ func (m *Manager) decideHomeStore(o *openOpts) error {
 		o.home.enc = homeEnc{decided: true, why: homestore.WhyNoAccount, says: "the owner key has no account, so its home is never encrypted"}
 		return nil
 	}
-	h, err := m.Homes.Look(o.userID)
+	h, err := m.Homes.LookAs(o.userID, o.pin)
 	if err != nil {
 		if o.home.mode == HomeCopy {
 			return fmt.Errorf("this tile's copy of your home could not be mounted, and your real home is not opened on %s: %w", o.home.src.Tile, err)
 		}
 		return homeRefusal(err)
 	}
-	o.home.enc = homeEnc{decided: true, encrypted: h.Encrypted, isNew: h.New, why: h.Why, says: h.Says}
+	o.home.enc = homeEnc{decided: true, encrypted: h.Encrypted, isNew: h.New, devKey: h.DevKey, why: h.Why, says: h.Says}
 	if h.Encrypted && !m.Isolate {
 		// (the store says so itself): without sandboxes a session is a host
 		// shell with HOME= a path — never for a home that is a volume
@@ -145,7 +172,7 @@ func (m *Manager) usePlainHome(o *openOpts) (release func(), err error) {
 	if m.Homes == nil || o.userID == "" || !o.home.enc.decided || o.home.enc.encrypted {
 		return func() {}, nil
 	}
-	rel, err := m.Homes.UsePlain(o.userID)
+	rel, err := m.Homes.UsePlain(o.userID, o.pin)
 	if err != nil {
 		return nil, homeRefusal(err)
 	}
@@ -181,7 +208,7 @@ func (m *Manager) encryptedFor(homeKey, userID string) (bool, error) {
 	if m.Homes == nil || userID == "" {
 		return false, nil
 	}
-	h, err := m.Homes.Look(userID)
+	h, err := m.Homes.LookAs(userID, homestore.Pin{})
 	return h.Encrypted, err
 }
 
@@ -190,7 +217,7 @@ func (m *Manager) encryptedFor(homeKey, userID string) (bool, error) {
 // $HOME. The lease is released once the session's sandbox is gone — or
 // at once when it never starts.
 func (m *Manager) encHomeBind(homeDir string, o openOpts) (b *sandbox.Bind, started, release func(), err error) {
-	h, err := m.Homes.Open(o.userID)
+	h, err := m.Homes.OpenAs(o.userID, o.pin)
 	if err != nil {
 		return nil, nil, nil, homeRefusal(err)
 	}
@@ -204,11 +231,17 @@ func (m *Manager) encHomeBind(homeDir string, o openOpts) (b *sandbox.Bind, star
 		m.releaseEnc(h.Lease, h.Account)
 		return nil, nil, nil, homeRefusal(err)
 	}
-	if h.Created {
+	if !h.Seeded {
+		// a home xbind's record does not say has its skeleton — born now, or
+		// born by a session that failed before this point (the review's
+		// F9): seeded now, any name that is missing, and marked, so that
+		// the next open runs nothing. A failed seed is said, and the
+		// session goes on (an empty home is a home); the next open tries
+		// again
 		if err := m.seedEncrypted(h.Lease); err != nil {
-			// as a plaintext home's seeding: said, and the session goes on
-			// (an empty home is a home)
-			slog.Warn("seeding a new encrypted home", "account", h.Account.ID, "err", err)
+			slog.Warn("seeding an encrypted home", "account", h.Account.ID, "err", err)
+		} else if err := m.Homes.MarkSeeded(h.Account); err != nil {
+			slog.Warn("marking an encrypted home seeded", "account", h.Account.ID, "err", err)
 		}
 	}
 	el := &encLease{lease: h.Lease, account: h.Account, created: h.Created, stop: make(chan struct{})}
@@ -341,14 +374,13 @@ func (m *Manager) seedEncrypted(l homestore.SessionLease) error {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	// each name that is not there — no file, no link — gets the template's
-	// bytes, mode 0644 (a plaintext home's: os.WriteFile 0644 under xbind's
-	// umask 022); nothing that is there is touched
-	script := "umask 022; cd /home/new || exit 1; for f in"
-	for _, n := range names {
-		script += " '" + n + "'"
-	}
-	script += `; do [ -e "$f" ] || [ -L "$f" ] || cat "/skeleton/$f" > "$f" || exit 1; done`
+	// each name that is not there gets the template's bytes, mode 0644 (a
+	// plaintext home's: 0644 under xbind's umask 022). Never by a write to
+	// the name: the bytes go into a new file of the run's own and are
+	// LINKED to the name, which fails when anything is there — a
+	// concurrent first session's file is never truncated (the review's F9),
+	// a link planted there is not followed. The run's own file goes again.
+	script := seedScript("/home/new", "/skeleton", names)
 	run := m.seedRun
 	if run == nil {
 		run = func(c confine.Cmd) error {
@@ -363,6 +395,21 @@ func (m *Manager) seedEncrypted(l homestore.SessionLease) error {
 		Binds:   []sandbox.Bind{confine.Mounted(clone, "/home/new", false), confine.At(src, "/skeleton", true)},
 		Timeout: 60 * time.Second,
 	})
+}
+
+// seedScript is the confined run's script: in home, each of names that
+// is not there — no file, no link, nothing — gets the bytes of
+// skel/<name>, mode 0644 (umask 022). The bytes go into a file of the
+// run's own first, created exclusively (set -C), which is then LINKED to
+// the name: ln fails when anything appeared there meanwhile — a
+// concurrent first session's file is never truncated or replaced, a link
+// planted there is not followed — and the run's file goes again.
+func seedScript(home, skel string, names []string) string {
+	script := "umask 022; set -C; cd '" + home + "' || exit 1; for f in"
+	for _, n := range names {
+		script += " '" + n + "'"
+	}
+	return script + `; do t=".xbin-seed.$$.$f"; { [ -e "$f" ] || [ -L "$f" ]; } && continue; cat '` + skel + `'/"$f" > "$t" || exit 1; ln "$t" "$f" 2>/dev/null; rm -f "$t"; done`
 }
 
 // sayEncHome is what a session whose home was born for it says first:

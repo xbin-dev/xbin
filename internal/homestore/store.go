@@ -85,6 +85,10 @@ type Store struct {
 	// last hold is. No home is opened or made while it is not zero — a
 	// seal that finishes first does not open the door for one still at it.
 	sealing int
+	// closed: xbind is stopping (Close). Nothing is opened or made from
+	// then on — a late request that reaches a store being closed does not
+	// start a hold the shutdown would leave (the review's note (d))
+	closed bool
 	// starting counts everything that is deriving a key and starting a
 	// process with it: an open that starts a hold, and a home's creation
 	// (gocryptfs -init). A seal waits for them — each ends what it
@@ -103,8 +107,10 @@ type Store struct {
 	recMu sync.Mutex // xbind's record of encrypted homes (record.go), one writer
 
 	// the availability probe (probe.go)
-	probing sync.Mutex // one probe at a time
-	probe   probeState
+	probing   sync.Mutex // one probe at a time
+	probe     probeState
+	reprobing bool   // a look again is under way in the background (reprobe)
+	reprobed  func() // tests: a background look again is done
 
 	// tests: stand in for sandbox.StartHoldWith and sandbox.InitVolume
 	start      func(sandbox.HoldSpec, sandbox.HoldOptions) (hold, error)
@@ -113,6 +119,9 @@ type Store struct {
 	// (sealWaits), and for a volume's lock (sealLocks)
 	sealWaits func()
 	sealLocks func(vol string)
+	// tests: a plaintext home's birth is about to make the directory, its
+	// checks done (BirthPlain)
+	birthPlain func(id string)
 
 	// the sessions on plaintext homes, by account id (plain.go): how many
 	// hold one now, and how many ever took one (the flip's generation)
@@ -194,6 +203,21 @@ func (s *Store) lock(vol string) (unlock func()) {
 // nothing here to open, and the caller mounts the home as it always did.
 var ErrNotEncrypted = errors.New("this home is not encrypted")
 
+// ErrStopping: xbind is stopping (Store.Close): no home is opened or made.
+var ErrStopping = errors.New("xbind is stopping: no home is opened now — start the session again once it is back")
+
+// refusalLocked is why nothing is opened or made now (s.mu held): xbind
+// stopping, a seal under way, or one that came since epoch was read.
+func (s *Store) refusalLocked(epoch uint64) error {
+	switch {
+	case s.closed:
+		return ErrStopping
+	case s.sealing > 0 || s.epoch != epoch:
+		return errSealedMeanwhile
+	}
+	return nil
+}
+
 // ErrUnavailable: this xbind cannot mount an encrypted home here (Available
 // says why). For a home that IS encrypted that is a refusal, never a way
 // to its plaintext.
@@ -240,9 +264,9 @@ func (s *Store) Acquire(a Account) (*Lease, error) {
 		return nil, err
 	}
 	s.mu.Lock()
-	if s.sealing > 0 {
+	if err := s.refusalLocked(s.epoch); err != nil {
 		s.mu.Unlock()
-		return nil, errSealedMeanwhile
+		return nil, err
 	}
 	epoch, hd := s.epoch, s.holds[vol]
 	s.mu.Unlock()
@@ -264,12 +288,12 @@ func (s *Store) Acquire(a Account) (*Lease, error) {
 		case st.State != StateEncrypted:
 			return nil, fmt.Errorf("%w (its state is %s)", ErrNotEncrypted, st.State)
 		}
-		if err := s.Available(); err != nil {
+		if err := s.availableNow(); err != nil {
 			return nil, fmt.Errorf("%w: %v — this home is encrypted, and is not opened any other way", ErrUnavailable, err)
 		}
 		// from here a hold — and a key — may come to be: a seal waits for it
-		if !s.join(epoch) {
-			return nil, errSealedMeanwhile
+		if err := s.join(epoch); err != nil {
+			return nil, err
 		}
 		h, gone, err := s.startHold(a)
 		if err != nil {
@@ -278,18 +302,18 @@ func (s *Store) Acquire(a Account) (*Lease, error) {
 		}
 		hd = &held{a: a, h: h, gone: gone, epoch: epoch}
 		s.mu.Lock()
-		sealed := s.sealing > 0 || s.epoch != epoch
-		if !sealed {
+		refused := s.refusalLocked(epoch)
+		if refused == nil {
 			s.holds[vol] = hd
 		}
 		s.mu.Unlock()
-		if sealed {
+		if refused != nil {
 			// never registered, never watched: ended here, before the seal
 			// is told it is done — and if it cannot be ended, the seal is
 			// told THAT (end notes it; the seal reads the note after its wait)
 			_ = s.end(hd)
 			s.starting.Done()
-			return nil, errSealedMeanwhile
+			return nil, refused
 		}
 		s.starting.Done()
 		go s.watch(hd)
@@ -299,7 +323,10 @@ func (s *Store) Acquire(a Account) (*Lease, error) {
 	// handed out again.
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.sealing > 0 || hd.epoch != s.epoch || hd.dropped {
+	if err := s.refusalLocked(hd.epoch); err != nil {
+		return nil, err
+	}
+	if hd.dropped {
 		return nil, errSealedMeanwhile
 	}
 	hd.refs++
@@ -307,17 +334,18 @@ func (s *Store) Acquire(a Account) (*Lease, error) {
 }
 
 // join registers a start — something that is about to derive a key and
-// run gocryptfs with it — unless a seal is under way or has come since
-// epoch was read. The caller says starting.Done() once what it started is
-// either registered as a hold or ended; a seal waits for that.
-func (s *Store) join(epoch uint64) bool {
+// run gocryptfs with it — unless xbind is stopping, a seal is under way or
+// one has come since epoch was read (the refusal). The caller says
+// starting.Done() once what it started is either registered as a hold or
+// ended; a seal waits for that.
+func (s *Store) join(epoch uint64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.sealing > 0 || s.epoch != epoch {
-		return false
+	if err := s.refusalLocked(epoch); err != nil {
+		return err
 	}
 	s.starting.Add(1)
-	return true
+	return nil
 }
 
 // startHold starts a's hold: the volume, and the overlay of the person's
@@ -591,9 +619,14 @@ func (s *Store) Seal(why string) (accounts []Account, ended int, err error) {
 	return s.seal(why, true)
 }
 
-// Close ends every hold (xbind is stopping). Sessions are not ended here:
-// they end with xbind.
+// Close ends every hold (xbind is stopping) and refuses every open and
+// creation from its first step on, for good — a late request does not
+// start a hold the shutdown would leave. Sessions are not ended here: they
+// end with xbind.
 func (s *Store) Close() error {
+	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
 	_, _, err := s.seal("", false)
 	return err
 }
@@ -626,15 +659,30 @@ func (s *Store) seal(why string, sessions bool) (accounts []Account, ended int, 
 		s.mu.Unlock()
 	}()
 	sort.Slice(open, func(i, j int) bool { return open[i].a.volume() < open[j].a.volume() })
+	// Every account at once (the review's F6: one after the other, each
+	// waiting for its sessions and then up to twice 15 s for its hold, a
+	// seal of a few people outlasted every client): each person's sessions
+	// are ended, then their hold — the whole is bounded by the slowest one,
+	// the sessions' wait plus one hold's end.
+	var wg sync.WaitGroup
+	var count sync.Mutex
 	for _, hd := range open {
-		if sessions && s.o.EndSessions != nil && !hd.migration {
-			ended += s.o.EndSessions(hd.a, why)
-		}
-		unlock := s.lock(hd.a.volume())
-		_ = s.drop(hd, true) // (a hold that will not end is noted: stuckErr below)
-		unlock()
 		accounts = append(accounts, hd.a)
+		wg.Add(1)
+		go func(hd *held) {
+			defer wg.Done()
+			if sessions && s.o.EndSessions != nil && !hd.migration {
+				n := s.o.EndSessions(hd.a, why)
+				count.Lock()
+				ended += n
+				count.Unlock()
+			}
+			unlock := s.lock(hd.a.volume())
+			_ = s.drop(hd, true) // (a hold that will not end is noted: stuckErr below)
+			unlock()
+		}(hd)
 	}
+	wg.Wait()
 	// an open that was starting a hold when the seal came ends it itself
 	// (it sees the epoch), and a creation finishes its gocryptfs -init:
 	// both are done before the seal says so
@@ -643,12 +691,18 @@ func (s *Store) seal(why string, sessions bool) (accounts []Account, ended int, 
 	}
 	s.starting.Wait()
 	// and a hold being ended under its volume's lock when the seal came —
-	// a last Release's — is ended, or noted as one that would not end
+	// a last Release's — is ended, or noted as one that would not end (all
+	// at once, as above)
 	for _, vol := range busy {
-		if s.sealLocks != nil {
-			s.sealLocks(vol)
-		}
-		s.lock(vol)()
+		wg.Add(1)
+		go func(vol string) {
+			defer wg.Done()
+			if s.sealLocks != nil {
+				s.sealLocks(vol)
+			}
+			s.lock(vol)()
+		}(vol)
 	}
+	wg.Wait()
 	return accounts, ended, s.stuckErr()
 }

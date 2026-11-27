@@ -433,7 +433,7 @@ func TestMigrateEveryKindOfEntry(t *testing.T) {
 			if h, err := p.Look("alice"); err != nil || !h.Encrypted {
 				t.Fatalf("Look after the flip: %+v %v", h, err)
 			}
-			if _, err := p.UsePlain("alice"); !errors.Is(err, ErrNowEncrypted) {
+			if _, err := p.UsePlain("alice", Pin{}); !errors.Is(err, ErrNowEncrypted) {
 				t.Fatalf("a plain use after the flip: %v", err)
 			}
 			// again: nothing to do
@@ -690,7 +690,7 @@ func TestMigrateRefusesLiveSessions(t *testing.T) {
 	home := w.fixtureHome("alice", false)
 	before := snapshot(t, home)
 	uid := func() string { return a.Instance }
-	rel, err := w.s.usePlain("alice", uid)
+	rel, err := w.s.usePlain("alice", uid, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -707,8 +707,8 @@ func TestMigrateRefusesLiveSessions(t *testing.T) {
 		act   func() func()
 		why   string
 	}{
-		{"open at the flip", "synced", func() func() { r, _ := w.s.usePlain("alice", uid); return r }, "opened on the home before"},
-		{"opened and closed after the digests", "summed", func() func() { r, _ := w.s.usePlain("alice", uid); r(); return func() {} }, "after its digest was taken"},
+		{"open at the flip", "synced", func() func() { r, _ := w.s.usePlain("alice", uid, nil); return r }, "opened on the home before"},
+		{"opened and closed after the digests", "summed", func() func() { r, _ := w.s.usePlain("alice", uid, nil); r(); return func() {} }, "after its digest was taken"},
 		{"the caller's own count", "", nil, "are open on the home"},
 	} {
 		var held func()
@@ -790,7 +790,7 @@ func TestMigrateRefusals(t *testing.T) {
 		if err != nil || h.Encrypted || h.Why != WhyExisting {
 			t.Fatalf("%s: the home after a refusal: %+v %v", c.id, h, err)
 		}
-		rel, err := p.UsePlain(c.id)
+		rel, err := p.UsePlain(c.id, Pin{})
 		if err != nil {
 			t.Fatalf("%s: a session on the plaintext home after a refusal: %v", c.id, err)
 		}
@@ -887,7 +887,7 @@ func TestMigratedOriginalIsNeverTaken(t *testing.T) {
 	for name, err := range map[string]error{
 		"Look":     func() error { _, err := p.Look("alice"); return err }(),
 		"Open":     func() error { _, err := p.Open("alice"); return err }(),
-		"UsePlain": func() error { _, err := p.UsePlain("alice"); return err }(),
+		"UsePlain": func() error { _, err := p.UsePlain("alice", Pin{}); return err }(),
 		"Migrate":  func() error { _, err := p.Migrate(context.Background(), "alice", o); return err }(),
 	} {
 		if !errors.Is(err, ErrKeptOriginal) || !strings.Contains(err.Error(), "homes/alice") {
@@ -905,7 +905,7 @@ func TestMigratedOriginalIsNeverTaken(t *testing.T) {
 	}
 }
 
-// TestMigrateMeasure is the measurement behind the plan's §3.13 — not a
+// TestMigrateMeasure is the measurement behind the plan's §3.14 — not a
 // check, so it runs only when asked (XBIN_HOMEMIG_MEASURE=1):
 //
 //   - the base rootfs's own copiers (GNU cp -a, rsync -aHAXS) through a

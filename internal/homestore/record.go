@@ -48,6 +48,28 @@ type recordEntry struct {
 	Instance string `json:"instance"`
 	Since    int64  `json:"since"`
 	Born     bool   `json:"born,omitempty"`
+	// Seeded: its skeleton dotfiles were written into it (MarkSeeded) — a
+	// home without the mark is seeded at its next open
+	Seeded bool `json:"seeded,omitempty"`
+}
+
+// plainFile is data/homestore/plain.json: the plaintext homes born here
+// (BirthPlain), by account id — why each was not born encrypted, so that
+// what it says stays true after the reason went (the review's note (b): a
+// home born plaintext in a moment the probe failed was later called "made
+// before"). A file of its own: the encrypted homes' record existing at
+// all says "this workspace keeps encrypted homes" (checkWorld), which a
+// workspace without a vault, whose every home is born plaintext, does not.
+type plainFile struct {
+	V     int                   `json:"v"`
+	Plain map[string]plainEntry `json:"plain"`
+}
+
+// plainEntry is a plaintext home born here, and why it was not encrypted.
+type plainEntry struct {
+	Why   string `json:"why"`
+	Says  string `json:"says,omitempty"`
+	Since int64  `json:"since"`
 }
 
 // recordPath is data/homestore/homes.json.
@@ -98,28 +120,116 @@ func (s *Store) recorded(a Account) (recordEntry, bool, error) {
 // look; what is lost meanwhile is the answer "refused" for a homes/ that
 // is not mounted.
 func (s *Store) record(a Account, st stateFile) error {
-	s.recMu.Lock()
-	defer s.recMu.Unlock()
-	err := func() error {
-		rec, err := s.readRecord()
-		if err != nil {
-			return err // (never rewritten from nothing: an unreadable record is an operator's to look at)
-		}
+	err := s.updateRecord(func(rec *recordFile) bool {
 		if _, ok := rec.Homes[a.volume()]; ok {
-			return nil
+			return false
 		}
 		rec.Homes[a.volume()] = recordEntry{Account: a.ID, Instance: a.Instance, Since: st.Since, Born: st.Born}
-		b, err := json.MarshalIndent(rec, "", "  ")
-		if err != nil {
-			return err
-		}
-		if err := os.MkdirAll(filepath.Dir(s.recordPath()), 0o700); err != nil {
-			return err
-		}
-		return fsutil.WriteFileAtomic(s.recordPath(), append(b, '\n'), 0o600)
-	}()
+		return true
+	})
 	if err != nil {
 		slog.Error("homestore: an encrypted home could not be written into xbind's record", "account", a.ID, "path", s.recordPath(), "err", err)
 	}
 	return err
+}
+
+// updateRecord changes the record by fn (true: write it) — the whole new
+// file or the old one. An unreadable record is never rewritten from
+// nothing: it is an operator's to look at (Problems).
+func (s *Store) updateRecord(fn func(rec *recordFile) bool) error {
+	s.recMu.Lock()
+	defer s.recMu.Unlock()
+	rec, err := s.readRecord()
+	if err != nil {
+		return err
+	}
+	if !fn(&rec) {
+		return nil
+	}
+	b, err := json.MarshalIndent(rec, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(s.recordPath()), 0o700); err != nil {
+		return err
+	}
+	return fsutil.WriteFileAtomic(s.recordPath(), append(b, '\n'), 0o600)
+}
+
+// Seeded reports whether xbind's record says a's home has its skeleton
+// dotfiles (MarkSeeded) — the one way xbind knows it without reading the
+// home. A home the record does not mark is seeded at its next open.
+func (s *Store) Seeded(a Account) bool {
+	s.recMu.Lock()
+	defer s.recMu.Unlock()
+	rec, err := s.readRecord()
+	return err == nil && rec.Homes[a.volume()].Seeded
+}
+
+// MarkSeeded records that a's home has its skeleton dotfiles.
+func (s *Store) MarkSeeded(a Account) error {
+	return s.updateRecord(func(rec *recordFile) bool {
+		e, ok := rec.Homes[a.volume()]
+		if !ok || e.Seeded {
+			return false
+		}
+		e.Seeded = true
+		rec.Homes[a.volume()] = e
+		return true
+	})
+}
+
+// plainPath is data/homestore/plain.json.
+func (s *Store) plainPath() string {
+	return filepath.Join(s.o.Root, "data", "homestore", "plain.json")
+}
+
+func (s *Store) readPlain() (plainFile, error) {
+	pf := plainFile{V: 1, Plain: map[string]plainEntry{}}
+	b, err := os.ReadFile(s.plainPath())
+	if errors.Is(err, fs.ErrNotExist) {
+		return pf, nil
+	}
+	if err != nil {
+		return pf, err
+	}
+	if err := json.Unmarshal(b, &pf); err != nil {
+		return pf, err
+	}
+	if pf.Plain == nil {
+		pf.Plain = map[string]plainEntry{}
+	}
+	return pf, nil
+}
+
+// bornPlain is what xbind wrote of id's plaintext home born here
+// (BirthPlain), if anything.
+func (s *Store) bornPlain(id string) (plainEntry, bool) {
+	s.recMu.Lock()
+	defer s.recMu.Unlock()
+	pf, err := s.readPlain()
+	if err != nil {
+		return plainEntry{}, false
+	}
+	e, ok := pf.Plain[id]
+	return e, ok
+}
+
+// notePlain writes why id's plaintext home was born so.
+func (s *Store) notePlain(id string, e plainEntry) error {
+	s.recMu.Lock()
+	defer s.recMu.Unlock()
+	pf, err := s.readPlain()
+	if err != nil {
+		return err // (never rewritten from nothing)
+	}
+	pf.Plain[id] = e
+	b, err := json.MarshalIndent(pf, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(s.plainPath()), 0o700); err != nil {
+		return err
+	}
+	return fsutil.WriteFileAtomic(s.plainPath(), append(b, '\n'), 0o600)
 }

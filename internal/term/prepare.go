@@ -66,6 +66,16 @@ func (m *Manager) prepare(o *openOpts) (dir, rel, homeDir, token string, revokeT
 		return "", "", "", "", nil, err
 	}
 	if !o.home.enc.encrypted {
+		if o.home.enc.isNew && m.Homes != nil && o.userID != "" {
+			// a NEW account's plaintext home is born under the account's
+			// lock, and not at all when a volume of it appeared since the
+			// look (the review's F4: another session's start, whose probe
+			// answered otherwise, could have made one in between)
+			if err = m.Homes.BirthPlain(o.userID, o.home.enc.why, o.home.enc.says); err != nil {
+				plainUse()
+				return "", "", "", "", nil, homeRefusal(err)
+			}
+		}
 		// The plaintext home, created + skeleton-seeded on first use (lazy:
 		// the user set is dynamic, so homes materialize per user, not at
 		// scaffold time) — as it always was.

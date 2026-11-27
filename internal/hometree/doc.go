@@ -1,6 +1,6 @@
 // Package hometree is what a home's migration into its encrypted volume
 // runs INSIDE its confined runs (D256, plans/homes/encrypted-homes.md
-// §3.13): three tools of the daemon's own bx, each over a tree that a
+// §3.14): three tools of the daemon's own bx, each over a tree that a
 // sandbox wrote, each in a throwaway sandbox with the file capabilities and
 // only the trees it needs bound in (internal/confine; D78 — xbind's own
 // process never walks a person's home).

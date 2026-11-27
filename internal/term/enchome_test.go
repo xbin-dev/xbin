@@ -20,22 +20,44 @@ import (
 // fakeHomes is a HomeVolumes: each person's answer as the test sets it,
 // and the leases it handed out.
 type fakeHomes struct {
-	mu      sync.Mutex
-	look    map[string]homestore.Home
-	err     map[string]error
-	opened  []string
-	leases  []*fakeLease
-	created bool // the next Open makes the home
-	looks   atomic.Int32
+	mu       sync.Mutex
+	look     map[string]homestore.Home
+	err      map[string]error
+	opened   []string
+	leases   []*fakeLease
+	created  bool // the next Open makes the home
+	looks    atomic.Int32
+	pins     []homestore.Pin // what each look and open was pinned to
+	seeded   map[string]bool // MarkSeeded's
+	births   []string        // BirthPlain's
+	birthErr error           // what BirthPlain answers
 	// plaintext homes: the uses out, and a refusal of one
 	plainUses map[string]int
 	plainErr  map[string]error
 }
 
-func (f *fakeHomes) Look(id string) (homestore.Home, error) {
+func (f *fakeHomes) BirthPlain(id, why, says string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.births = append(f.births, id+"/"+why)
+	return f.birthErr
+}
+
+func (f *fakeHomes) MarkSeeded(a homestore.Account) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.seeded == nil {
+		f.seeded = map[string]bool{}
+	}
+	f.seeded[a.ID] = true
+	return nil
+}
+
+func (f *fakeHomes) LookAs(id string, pin homestore.Pin) (homestore.Home, error) {
 	f.looks.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.pins = append(f.pins, pin)
 	if err := f.err[id]; err != nil {
 		return homestore.Home{}, err
 	}
@@ -46,8 +68,8 @@ func (f *fakeHomes) Look(id string) (homestore.Home, error) {
 	return h, nil
 }
 
-func (f *fakeHomes) Open(id string) (homestore.Home, error) {
-	h, err := f.Look(id)
+func (f *fakeHomes) OpenAs(id string, pin homestore.Pin) (homestore.Home, error) {
+	h, err := f.LookAs(id, pin)
 	if err != nil || !h.Encrypted {
 		return h, err
 	}
@@ -57,12 +79,13 @@ func (f *fakeHomes) Open(id string) (homestore.Home, error) {
 	l := &fakeLease{dir: filepath.Join(os.TempDir(), "unused"), done: make(chan struct{})}
 	f.leases = append(f.leases, l)
 	h.Lease, h.Account, h.Created, h.New = l, homestore.Account{ID: id, Instance: strings.Repeat("a", 32)}, f.created, false
+	h.Seeded = f.seeded[id]
 	f.created = false
 	return h, nil
 }
 
 // UsePlain counts the plaintext homes' uses (plainUses).
-func (f *fakeHomes) UsePlain(id string) (func(), error) {
+func (f *fakeHomes) UsePlain(id string, _ homestore.Pin) (func(), error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.plainErr[id]; err != nil {
@@ -313,13 +336,29 @@ func TestEncHomeSeeding(t *testing.T) {
 		}
 		release()
 	}
+	failSeed := true
+	inner := m.seedRun
+	m.seedRun = func(c confine.Cmd) error {
+		_ = inner(c)
+		if failSeed {
+			return errors.New("the confined run failed")
+		}
+		return nil
+	}
+	// born now, the seed fails (a session that died after the birth, a
+	// run that could not start): not marked — the next open seeds again
 	f.created = true
 	bind()
-	if len(runs) != 1 {
-		t.Fatalf("%d confined runs for a home born now", len(runs))
+	if len(runs) != 1 || f.seeded["alice"] {
+		t.Fatalf("a failed seed: %d runs, marked %v", len(runs), f.seeded["alice"])
 	}
-	c := runs[0]
-	if c.Argv[0] != "sh" || !strings.Contains(c.Argv[2], "cd /home/new") || !strings.Contains(c.Argv[2], "'.bashrc' '.zshrc'") || !strings.Contains(c.Argv[2], `[ -e "$f" ] || [ -L "$f" ] ||`) || !strings.Contains(c.Argv[2], "umask 022") {
+	failSeed = false
+	bind()
+	if len(runs) != 2 || !f.seeded["alice"] {
+		t.Fatalf("the open after a failed seed: %d runs, marked %v — the home stays without its dotfiles", len(runs), f.seeded["alice"])
+	}
+	c := runs[1]
+	if c.Argv[0] != "sh" || c.Argv[2] != seedScript("/home/new", "/skeleton", []string{".bashrc", ".zshrc"}) {
 		t.Fatalf("the seeding run: %q", c.Argv)
 	}
 	var mounted, ro bool
@@ -333,9 +372,75 @@ func TestEncHomeSeeding(t *testing.T) {
 	if staged[".bashrc"] != "bash rc\n -rw-r--r--" || staged[".zshrc"] != "zsh rc\n -rw-r--r--" {
 		t.Fatalf("what the run was given: %q", staged)
 	}
-	bind() // not born now: not seeded
-	if len(runs) != 1 {
-		t.Fatalf("a home that was not born now was seeded again (%d runs)", len(runs))
+	bind() // marked: nothing runs
+	if len(runs) != 2 {
+		t.Fatalf("a home marked seeded was seeded again (%d runs)", len(runs))
+	}
+}
+
+// The seeding script itself, run by a shell over a directory: only names
+// that are not there are made — with the skeleton's bytes, mode 0644 — and
+// a name that is there, a file someone is writing or a link, is neither
+// truncated, replaced nor followed (the review's F9: `cat > "$f"` would
+// have truncated a concurrent first session's file).
+func TestEncHomeSeedScript(t *testing.T) {
+	home, skel, elsewhere := t.TempDir(), t.TempDir(), t.TempDir()
+	for name, body := range map[string]string{".bashrc": "skel bash\n", ".zshrc": "skel zsh\n", ".bash_profile": "skel profile\n"} {
+		if err := os.WriteFile(filepath.Join(skel, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// .zshrc: the person's own, being written; .bash_profile: a link out
+	if err := os.WriteFile(filepath.Join(home, ".zshrc"), []byte("MINE, half writ"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(elsewhere, "target")
+	if err := os.WriteFile(target, []byte("not the home's"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(home, ".bash_profile")); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("/bin/sh", "-c", seedScript(home, skel, []string{".bash_profile", ".bashrc", ".zshrc"})) // exec-ok: a test's own shell over its temp dirs
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("the script: %v %s", err, out)
+	}
+	if b, _ := os.ReadFile(filepath.Join(home, ".bashrc")); string(b) != "skel bash\n" {
+		t.Fatalf(".bashrc: %q", b)
+	}
+	if fi, _ := os.Stat(filepath.Join(home, ".bashrc")); fi.Mode().Perm() != 0o644 {
+		t.Fatalf(".bashrc's mode: %v", fi.Mode())
+	}
+	if b, _ := os.ReadFile(filepath.Join(home, ".zshrc")); string(b) != "MINE, half writ" {
+		t.Fatalf("the person's .zshrc was touched: %q", b)
+	}
+	if b, _ := os.ReadFile(target); string(b) != "not the home's" {
+		t.Fatalf("the link was followed: %q", b)
+	}
+	ents, _ := os.ReadDir(home)
+	for _, e := range ents {
+		if strings.HasPrefix(e.Name(), ".xbin-seed.") {
+			t.Fatalf("the run's own file was left: %s", e.Name())
+		}
+	}
+
+	// a concurrent first session writes the name between the script's
+	// look and its write: a cat that, run by the script, first makes the
+	// name as that session would — the person's bytes stay
+	shim := t.TempDir()
+	if err := os.WriteFile(filepath.Join(shim, "cat"), []byte("#!/bin/sh\n[ -n \"$SEED_RACE\" ] && [ ! -e \"$SEED_RACE\" ] && printf THEIRS > \"$SEED_RACE\"\nexec /bin/cat \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(skel, ".profile"), []byte("skel profile\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	race := exec.Command("/bin/sh", "-c", seedScript(home, skel, []string{".profile"})) // exec-ok: a test's own shell over its temp dirs
+	race.Env = append(os.Environ(), "PATH="+shim+":"+os.Getenv("PATH"), "SEED_RACE="+filepath.Join(home, ".profile"))
+	if out, err := race.CombinedOutput(); err != nil {
+		t.Fatalf("the script, raced: %v %s", err, out)
+	}
+	if b, _ := os.ReadFile(filepath.Join(home, ".profile")); string(b) != "THEIRS" {
+		t.Fatalf("a name made between the script's look and its write was overwritten: %q", b)
 	}
 }
 
@@ -467,5 +572,69 @@ func TestEncHomePlainUse(t *testing.T) {
 	}
 	if n := m.LiveSessionsOf("bob"); n != 0 {
 		t.Fatalf("LiveSessionsOf: %d", n)
+	}
+}
+
+// A new account's PLAINTEXT home is born through the store, under the
+// account's lock — and refused, with nothing made, when the store says a
+// volume appeared since the look (the review's F4); an existing one is
+// not born again. And every look and open is pinned to the account the
+// request was authenticated as (the review's F5): its record's uid and
+// creation, from the request's own snapshot.
+func TestEncHomePlainBirthAndPin(t *testing.T) {
+	m, tiles, _ := homeRig(t)
+	tiles.set("apps/ws", func(x *homeTile) {})
+	for _, id := range []string{"dave", "erin", "fred"} {
+		tiles.admins[id] = true
+	}
+	f := &fakeHomes{look: map[string]homestore.Home{
+		"dave": {Why: homestore.WhyNoVault, Says: "no vault passphrase", New: true},
+		"erin": {Why: homestore.WhyExisting, Says: "made before"},
+		"fred": {Why: homestore.WhyOff, Says: "switched off", New: true},
+	}}
+	m.Homes = f
+	open := func(id string) error {
+		p := adminPerson(id)
+		p.User.UID, p.User.Created = strings.Repeat("c", 32), 1700000000
+		o := m.openOptsFor(p, "apps/ws", "apps/ws", "", "", false)
+		_, _, _, _, _, err := m.prepare(&o)
+		return err
+	}
+	if err := open("dave"); err != nil {
+		t.Fatal(err)
+	}
+	if err := open("erin"); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(f.births, ",") != "dave/no-vault" {
+		t.Fatalf("plaintext births: %v — only the new account's, with its reason", f.births)
+	}
+	for _, pin := range f.pins {
+		if pin != (homestore.Pin{UID: strings.Repeat("c", 32), Created: 1700000000}) {
+			t.Fatalf("a look not pinned to the request's account: %+v", pin)
+		}
+	}
+	f.birthErr = errors.New("this account already has a home: homes/.enc holds fred.x for this account now")
+	if err := open("fred"); err == nil || !strings.Contains(err.Error(), "fred.x") {
+		t.Fatalf("a birth the store refused: %v", err)
+	}
+	if _, err := os.Lstat(HomeDir(m.Root, "fred")); err == nil {
+		t.Fatal("a plaintext home was made after the store refused its birth")
+	}
+	// the root token has no record: no pin, and no birth through the store
+	tok := auth.Principal{Owner: true, Via: "bearer"}
+	if pinOf(tok) != (homestore.Pin{}) {
+		t.Fatal("the root token has a pin")
+	}
+}
+
+// A home encrypted with --dev's built-in key says so wherever it is called
+// encrypted (the review's note (a)): the key is in xbin's source.
+func TestEncHomeDevKeyIsSaid(t *testing.T) {
+	if w, why := (homeEnc{decided: true, encrypted: true, devKey: true}).words(); w != HomeEncrypted || why != DevKeyWords || !strings.Contains(why, "protects nothing") {
+		t.Fatalf("the dev key's words: %q %q", w, why)
+	}
+	if _, why := (homeEnc{decided: true, encrypted: true}).words(); why != "" {
+		t.Fatalf("a real key's: %q", why)
 	}
 }

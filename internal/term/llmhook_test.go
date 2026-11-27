@@ -16,7 +16,6 @@ import (
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/sandbox/relay"
-	"github.com/xbin-dev/xbin/internal/termwire"
 	"github.com/xbin-dev/xbin/internal/users"
 	sdkacp "github.com/xbin-dev/xbin/sdk/acp"
 )
@@ -736,25 +735,6 @@ func TestAgentLLMOnlyFailsClosed(t *testing.T) {
 		if !strings.Contains(string(st.text), "LLM connector only") || !strings.Contains(string(st.text), "The session was ended") {
 			t.Errorf("%s: the reason is not said: %q", how, st.text)
 		}
-	}
-}
-
-// The tail xbind logs of a dead terminal: a key the cut would split is not
-// left half in it.
-func TestLLMTailMasksBeforeTheCut(t *testing.T) {
-	key := "xbl_" + strings.Repeat("Ab0-_", 8)
-	h := termwire.NewHub(1 << 16)
-	h.Output([]byte("first line\nXBIN_LLM_KEY=" + key + "\n" + strings.Repeat("x", 60) + "\n"))
-	for n := 61; n < 61+len(key)+4; n++ { // every cut through the key
-		got := llmTail(h, n)
-		for i := 6; i <= len(key); i++ {
-			if strings.Contains(got, key[len(key)-i:]) {
-				t.Fatalf("cut at %d: %d characters of the key are in the tail %q", n, i, got)
-			}
-		}
-	}
-	if got := llmTail(h, 4096); strings.Contains(got, key) || !strings.Contains(got, "XBIN_LLM_KEY=xbl_[redacted]") || !strings.Contains(got, "first line") {
-		t.Errorf("the whole tail: %q", got)
 	}
 }
 

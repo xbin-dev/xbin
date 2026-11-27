@@ -283,8 +283,10 @@ bx unexpose <tile> <slot> [--host H|--zone '*.Z'|--listen :P]
 bx ingress [routes]                    published endpoints + live routes/listeners
 bx vault status|unseal|seal|rekey      encryption-at-rest barrier; seal also
                                        ends the sessions on encrypted homes
-                                       and fails when a home's hold could
-                                       not be ended (docs/isolation.md)
+                                       (waits up to 5 min; the vault is
+                                       sealed first either way) and fails
+                                       when a home's hold could not be ended
+                                       (docs/isolation.md)
 bx vault ls|set|rm <component> [key] [value]
                                        write-only management — values are
                                        readable only by the tile's backend

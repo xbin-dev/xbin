@@ -473,9 +473,19 @@ trust.
   out like any process.
 - **A sealed vault** stops sessions of people whose home is encrypted:
   a new one is refused ("the vault is sealed — an admin has to unseal it
-  …"), and sealing ends the running ones, each saying why. That includes
-  a person whose home does not exist yet and would be created encrypted.
-  People whose home is not encrypted are not affected.
+  …"), and sealing ends the running ones, each saying why — every
+  person's at once, then their homes' servers. That includes a person
+  whose home does not exist yet and would be created encrypted. People
+  whose home is not encrypted are not affected. One residual, measured: a
+  program that still held a file of the home open when its server ended
+  can go on reading what of that file was already in the kernel's page
+  cache, through that descriptor, until it closes it or dies (a new open
+  or a listing fails). The seal ends the sessions first for this reason;
+  the pages stay in the kernel's memory until they are evicted.
+- **`make dev` / `--dev`:** the vault is unlocked with xbin's built-in
+  development key, which anybody can read in xbin's source. Homes there are
+  encrypted with it — which protects nothing — and they say so (the
+  session's row, `bx homes status`, `GET /alerts`).
 - **Not encrypted yet:** a home that existed before this version stays
   where it is, unencrypted and untouched, until an admin moves it into
   its volume (`bx homes migrate <user>`, `POST /api/xbin/homes/<user>/migrate`,
@@ -513,6 +523,30 @@ trust.
   (`data/vault/.barrier.json`) belong in every backup together — losing the
   vault's passphrase or its key file loses the homes
   ([install.md](install.md#backups)).
+- **What stays unencrypted outside the home**, about the same person, even
+  when their home is encrypted:
+  - a coding agent's **transcripts** — what you and the agent wrote, the
+    tools' output — in `data/agent-history/<user>/` (a later release seals
+    them);
+  - the **tile's dev layer**, `.xbin/term/<tile>/upper`: everything a
+    session writes OUTSIDE `$HOME` — an `apt install`, `/etc`, `/root`,
+    `/usr/local`, a file left in `/var/tmp` — stays there in the clear
+    (`/tmp` is the session's own memory);
+  - **xbind's log** says that a session started, on which tile, how it
+    ended and when — and nothing it printed (below).
+
+**What xbind logs about a session.** Its start (tile, network, whether it
+is a VM), its end (exit status, how long it ran) and, for one that ended
+within ten seconds of its start, a line saying so — never a byte of what
+the session printed: its output is its person's, and a session that ran
+`cat ~/secret` and exited would otherwise have put that into the host's
+journal. The sandbox init's own error, when a sandbox cannot start the
+session (exit 127), and the `[sbx]` trace of `XBIN_SANDBOX_DEBUG` go to
+the session's own terminal, where its person reads them — the same
+terminal a program in the session writes to, so xbind cannot tell its own
+lines from a program's there and keeps neither. The admins' list of
+sandbox failures (`GET /sandboxes`) records the same: what failed and
+how, never the output.
 
 ## The dev layer — persistent, per-component, resettable
 

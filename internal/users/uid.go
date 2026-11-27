@@ -20,8 +20,11 @@ package users
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 )
 
 // UIDOK reports a uid EnsureUID can store: 32 lower hex digits (128 bits).
@@ -66,6 +69,13 @@ func (s *Store) EnsureUID(id, adopt string) (string, error) {
 	if u.UID != "" {
 		return u.UID, nil
 	}
+	if guard == nil && s.keepsEncryptedHomes() {
+		// a workspace that keeps encrypted homes, and nothing installed yet
+		// that could tell a home of this account's under a lost uid: no uid
+		// is given rather than one past it (xbind's own fault — boot installs
+		// the guard before anything can give one)
+		return "", fmt.Errorf("%s is given no uid: %w", u.ID, ErrNoUIDGuard)
+	}
 	uid := adopt
 	if !UIDOK(uid) {
 		if uid != "" {
@@ -100,6 +110,36 @@ func (s *Store) EnsureUID(id, adopt string) (string, error) {
 		return "", err
 	}
 	return uid, nil
+}
+
+// ErrNoUIDGuard: a uid would be given in a workspace that keeps encrypted
+// homes (homes/.enc, or xbind's record of them in data/homestore) before
+// the guard that checks it is installed — refused, never given unchecked.
+var ErrNoUIDGuard = errors.New("this workspace keeps encrypted homes and the check that no uid is given past an account's own home is not installed (xbind's own fault)")
+
+// keepsEncryptedHomes reports a workspace whose homes/.enc, or xbind's
+// record of the encrypted homes, is there (anything at either name): the
+// data directory's own workspace — Open's dataDir is <workspace>/data.
+func (s *Store) keepsEncryptedHomes() bool {
+	if s.dataDir == "" {
+		return false
+	}
+	for _, p := range []string{
+		filepath.Join(filepath.Dir(s.dataDir), "homes", ".enc"),
+		filepath.Join(s.dataDir, "homestore", "homes.json"),
+	} {
+		if _, err := os.Lstat(p); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// HasUIDGuard reports whether a guard is installed (SetUIDGuard).
+func (s *Store) HasUIDGuard() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.uidGuard != nil
 }
 
 // SetUIDGuard installs what EnsureUID asks before it gives a record a uid:

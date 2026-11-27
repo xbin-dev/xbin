@@ -266,6 +266,12 @@ func (st *State) stepAuthUsers() error {
 	if err != nil {
 		return err
 	}
+	// Before anything can give an account a uid — a partition's re-adoption
+	// at the proxy step's first schedule is the earliest — the guard that no
+	// uid is given past an encrypted home of the account's (D254; the
+	// review's F3: it was installed only at the encrypted-homes step).
+	// Detached needs the workspace and the tombstones, nothing else.
+	userStore.SetUIDGuard(homesUIDGuard(homestore.New(homestore.Options{Root: st.WS, Retired: userStore.WasRetired})))
 	a.SetUsers(userStore)
 	if n := userStore.Count(); n > 0 {
 		slog.Info("multi-user mode", "users", n)

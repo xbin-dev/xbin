@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/vault"
 )
@@ -333,4 +334,178 @@ func TestPolicyTwoFirstOpensAtOnce(t *testing.T) {
 	}
 	firstH.Lease.Release()
 	second.Lease.Release()
+}
+
+// A NEW account's plaintext home is born under the account id's lock, which
+// a Create for the id takes too (the review's F4): held at the point where
+// it has looked and is about to make the directory, a Create of the same
+// account waits for it — and then refuses, the plaintext home being there —
+// instead of making a volume beside it. And a volume that appeared before
+// the birth looked refuses the birth. Deterministic: the birth is held
+// until the Create is seen waiting on the lock.
+func TestPolicyPlainBirthAndCreateAreOneAtATime(t *testing.T) {
+	x := newPolicy(t, nil)
+	bob := acct("bob")
+	x.uids["bob"] = bob.Instance
+	created := make(chan error, 1)
+	x.s.birthPlain = func(id string) {
+		go func() { created <- x.s.Create(bob) }()
+		for {
+			x.s.mu.Lock()
+			l := x.s.locks[idLock(id)]
+			waiting := l != nil && l.users >= 2
+			x.s.mu.Unlock()
+			select {
+			case err := <-created: // (it did not wait: put it back for the check below)
+				created <- err
+				return
+			default:
+			}
+			if waiting {
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	if err := x.s.BirthPlain("bob", WhyOff, "switched off"); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-created; !errors.Is(err, ErrHomeExists) {
+		t.Fatalf("a Create racing a plaintext birth: %v", err)
+	}
+	if v := x.s.volumesOf("bob"); len(v) != 0 {
+		t.Fatalf("a volume beside the plaintext home: %v", v)
+	}
+	// the other order: a volume is there when the birth looks
+	x.s.birthPlain = nil
+	carol := acct("carol")
+	x.uids["carol"] = carol.Instance
+	if err := x.s.Create(carol); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.s.BirthPlain("carol", WhyOff, "switched off"); !errors.Is(err, ErrHomeExists) {
+		t.Fatalf("a plaintext birth beside a volume: %v", err)
+	}
+	if _, err := os.Lstat(x.s.plainHome(carol)); err == nil {
+		t.Fatal("a plaintext homes/carol was made beside her volume")
+	}
+}
+
+// A home born plaintext says, for good, why it was (the review's note
+// (b)): a home born while the host could not mount an encrypted one is
+// not later called "made before homes were created encrypted".
+func TestPolicyAPlainBirthKeepsItsReason(t *testing.T) {
+	x := newPolicy(t, nil)
+	x.uids["dave"] = ""
+	x.s.probe = probeState{ran: true, swept: true, fixed: true, why: errors.New("FUSE is refused")}
+	h, err := x.p.Open("dave")
+	if err != nil || h.Encrypted || h.Why != WhyUnavailable || !h.New {
+		t.Fatalf("a new home while the host cannot: %+v %v", h, err)
+	}
+	if err := x.p.BirthPlain("dave", h.Why, h.Says); err != nil {
+		t.Fatal(err)
+	}
+	// (the reason is not written into the encrypted homes' record: that
+	// file existing says "this workspace keeps encrypted homes", and an
+	// absent homes/.enc would then refuse everybody)
+	if _, err := os.Lstat(x.s.recordPath()); err == nil {
+		t.Fatal("a plaintext birth wrote the encrypted homes' record")
+	}
+	x.uids["fred"] = ""
+	if h, err := x.p.Open("fred"); err != nil || h.Encrypted {
+		t.Fatalf("the next plaintext birth after one: %+v %v", h, err)
+	}
+	x.s.probe = probeState{ran: true, swept: true} // the host can, now
+	h, err = x.p.Look("dave")
+	if err != nil || h.Why != WhyUnavailable || !strings.Contains(h.Says, "created unencrypted on") || !strings.Contains(h.Says, "FUSE is refused") {
+		t.Fatalf("the same home later: %+v %v", h, err)
+	}
+	// a home no birth here recorded is what it was before
+	mustWrite(t, filepath.Join(x.homes, "erin", ".bashrc"), "erin's")
+	x.uids["erin"] = ""
+	if h, err := x.p.Look("erin"); err != nil || h.Why != WhyExisting {
+		t.Fatalf("an older home: %+v %v", h, err)
+	}
+}
+
+// A look and an open pinned to the account the session was authenticated
+// as refuse — with nothing given or made — when the id's account is
+// another one now: deleted and made again in between (the review's F5),
+// before the look, or between the look and the uid's giving.
+func TestPolicyPinnedToTheAccount(t *testing.T) {
+	x := newPolicy(t, nil)
+	created := map[string]int64{"alice": 100}
+	x.p.Record = func(id string) (Pin, bool) {
+		x.mu.Lock()
+		defer x.mu.Unlock()
+		c, ok := created[id]
+		return Pin{UID: x.uids[id], Created: c}, ok
+	}
+	x.uids["alice"] = ""
+	old := Pin{Created: 100}
+	if h, err := x.p.LookAs("alice", old); err != nil || !h.Encrypted || !h.New {
+		t.Fatalf("the look as her own account: %+v %v", h, err)
+	}
+	// deleted and made again between the look and the open
+	x.mu.Lock()
+	created["alice"] = 200
+	x.mu.Unlock()
+	if _, err := x.p.OpenAs("alice", old); !errors.Is(err, ErrAccountReplaced) {
+		t.Fatalf("the old account's session opening the new one's home: %v", err)
+	}
+	if len(x.minted) != 0 || len(x.f.inits) != 0 {
+		t.Fatalf("given or made for the new account by the old one's session: %v %v", x.minted, x.f.inits)
+	}
+	// replaced while the uid is being given: the uid is the new record's,
+	// and nothing is made for it
+	x.mu.Lock()
+	created["alice"] = 100
+	x.mu.Unlock()
+	inner := x.p.EnsureUID
+	x.p.EnsureUID = func(id string) (string, error) {
+		uid, err := inner(id)
+		x.mu.Lock()
+		created["alice"] = 300
+		x.mu.Unlock()
+		return uid, err
+	}
+	if _, err := x.p.OpenAs("alice", old); !errors.Is(err, ErrAccountReplaced) || len(x.f.inits) != 0 {
+		t.Fatalf("replaced while its uid was given: %v, %d volumes", err, len(x.f.inits))
+	}
+	// her own account, as authenticated: opened
+	x.p.EnsureUID = inner
+	now := Pin{UID: x.uids["alice"], Created: 300}
+	h, err := x.p.OpenAs("alice", now)
+	if err != nil || !h.Encrypted || h.Lease == nil {
+		t.Fatalf("the account's own open: %+v %v", h, err)
+	}
+	h.Lease.Release()
+	if _, err := x.p.OpenAs("alice", Pin{UID: strings.Repeat("e", 32), Created: 300}); !errors.Is(err, ErrAccountReplaced) {
+		t.Fatalf("a pin of another uid: %v", err)
+	}
+}
+
+// The dev key (--dev) is said wherever a home is called encrypted (the
+// review's note (a)); and xbind's record says which homes have their
+// skeleton, so an open knows without reading the home (F9).
+func TestPolicyDevKeyAndSeeded(t *testing.T) {
+	x := newPolicy(t, nil)
+	x.p.DevKey = true
+	x.uids["alice"] = acct("alice").Instance
+	if h := x.p.NewHome(); !h.Encrypted || !h.DevKey {
+		t.Fatalf("a new home under the dev key: %+v", h)
+	}
+	h, err := x.p.Open("alice")
+	if err != nil || !h.DevKey || h.Seeded {
+		t.Fatalf("born under the dev key: %+v %v", h, err)
+	}
+	h.Lease.Release()
+	if err := x.p.MarkSeeded(h.Account); err != nil {
+		t.Fatal(err)
+	}
+	h, err = x.p.Open("alice")
+	if err != nil || !h.Seeded || !h.DevKey {
+		t.Fatalf("marked seeded: %+v %v", h, err)
+	}
+	h.Lease.Release()
 }

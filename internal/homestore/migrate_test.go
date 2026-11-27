@@ -46,7 +46,7 @@ func TestFlipRefusals(t *testing.T) {
 		return err
 	}
 	gen0, _ := s.plainQuiet("alice")
-	rel, err := s.usePlain("alice", uid)
+	rel, err := s.usePlain("alice", uid, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestFlipRefusals(t *testing.T) {
 		t.Fatal("not in xbind's record")
 	}
 	// from here no plain use is given, whatever the caller read before
-	if _, err := s.usePlain("alice", uid); !errors.Is(err, ErrNowEncrypted) {
+	if _, err := s.usePlain("alice", uid, nil); !errors.Is(err, ErrNowEncrypted) {
 		t.Fatalf("a plain use after the flip: %v", err)
 	}
 	// and a second flip finds nothing to flip
@@ -121,7 +121,7 @@ func TestUsePlainReadsTheInstanceUnderTheLock(t *testing.T) {
 	unlock := s.lock(idLock("alice"))
 	got := make(chan error, 1)
 	go func() {
-		rel, err := p.UsePlain("alice")
+		rel, err := p.UsePlain("alice", Pin{})
 		if rel != nil {
 			rel()
 		}
@@ -154,7 +154,7 @@ func TestUsePlainReadsTheInstanceUnderTheLock(t *testing.T) {
 	}
 	// the root token's home and ids that are no account count nothing
 	for _, id := range []string{"owner", "nobody"} {
-		rel, err := (&Policy{Store: s, UID: func(string) (string, bool) { return "", id == "owner" }}).UsePlain(id)
+		rel, err := (&Policy{Store: s, UID: func(string) (string, bool) { return "", id == "owner" }}).UsePlain(id, Pin{})
 		if err != nil {
 			t.Fatalf("%s: %v", id, err)
 		}
@@ -207,7 +207,7 @@ func TestKeptOriginalIsNobodys(t *testing.T) {
 	for name, err := range map[string]error{
 		"Look":     func() error { _, err := p.Look("alice"); return err }(),
 		"Open":     func() error { _, err := p.Open("alice"); return err }(),
-		"UsePlain": func() error { _, err := p.UsePlain("alice"); return err }(),
+		"UsePlain": func() error { _, err := p.UsePlain("alice", Pin{}); return err }(),
 		"Migrate": func() error {
 			_, err := p.Migrate(context.Background(), "alice", MigrateOptions{Tool: "/bx"})
 			return err

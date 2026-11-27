@@ -307,7 +307,7 @@ func (m *Manager) HomeRule(p auth.Principal, tile string) *SessionHome {
 		// where the home would be kept (D254): a refusal a session would
 		// meet is said before the click — the vault sealed, a copy of an
 		// encrypted home (enchome.go)
-		o := openOpts{userID: p.UserID, homeKey: HomeKey(p), home: pl}
+		o := openOpts{userID: p.UserID, homeKey: HomeKey(p), home: pl, pin: pinOf(p)}
 		if err := m.decideHomeStore(&o); err != nil {
 			pl.refuse = err.Error()
 		}
