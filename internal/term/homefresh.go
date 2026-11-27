@@ -13,8 +13,16 @@ package term
 //	data/home-copies/<home key>/<id>/
 //	    meta.json   the tile, its identity, when; the person's answer — xbind's
 //	    home/       the fresh home (bound as ~)
-//	    upper/ work/ overlay   a D245 layer: its upper became the fresh home
-//	                (adopted), or is kept untouched beside a new home/ (before)
+//	    seeded told xbind's marks: the skeleton is in home/; a session said what it is
+//	    upper/ work/ overlay   a D245 layer (v0.3.82–85), KEPT FROM BEFORE: never
+//	                mounted, never changed — it may hold copies of real-home
+//	                files a copy session changed (keys, logins, history)
+//
+// What is what is read from the disk, never from meta.json's optional
+// fields: home/ is the fresh home, upper/ is a layer kept from before. An
+// xbind of v0.3.82–85 run in between (a downgrade) rewrites meta.json with
+// its own fields and makes upper/ and work/: after the upgrade back, home/
+// is still the home and that upper/ is kept from before.
 //
 // <id> hashes the tile's identity (its directory's own), so a tile made
 // again at the same path has another, empty home — and a tile that is
@@ -27,8 +35,9 @@ package term
 // One whose tile is gone is kept and listed as such. data/ is mounted in no
 // sandbox and masked in every terminal: a fresh home is seen through its
 // bind only, by that person's sessions on that tile. xbind never reads what
-// is in one (sessions of the tile's code wrote it): it is seeded, measured,
-// cleaned of overlay whiteouts and removed by confined runs.
+// is in one (sessions of the tile's code wrote it): it is seeded, measured
+// and removed by confined runs. Nothing but the person's forget removes
+// anything here.
 //
 // WHERE a person's home for a tile lives is answered in one place,
 // freshHomeAt (the encrypted-homes work places it in the person's volume).
@@ -53,6 +62,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/fsutil"
+	"github.com/xbin-dev/xbin/internal/layers"
 	"github.com/xbin-dev/xbin/internal/signins"
 )
 
@@ -92,10 +102,12 @@ type copySize struct {
 // a confined run per layer.
 const copySizeTTL = 30 * time.Second
 
-// size is the fresh home's size on disk (-1: it could not be measured).
-func (c *homeCopies) size(dir string) int64 {
+// size is the size on disk of part (homePart, beforePart) of the layer at
+// dir (-1: it could not be measured).
+func (c *homeCopies) size(dir, part string) int64 {
+	key := dir + "\x00" + part
 	c.mu.Lock()
-	got, ok := c.sizes[dir]
+	got, ok := c.sizes[key]
 	usage := c.usage
 	c.mu.Unlock()
 	if ok && time.Since(got.at) < copySizeTTL {
@@ -108,9 +120,18 @@ func (c *homeCopies) size(dir string) int64 {
 			return confine.DiskUsage(ctx, dir)
 		}
 	}
-	meta, _ := readCopyMeta(dir)
 	var n int64
-	for _, sub := range meta.dirs() { // the home, and a layer kept from before beside it
+	for _, sub := range partDirs(part) {
+		fi, err := os.Lstat(filepath.Join(dir, sub))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err == nil && !fi.IsDir() { // (a link is never followed: what it names isn't the person's)
+			if fi.Mode().IsRegular() {
+				n += fi.Size()
+			}
+			continue
+		}
 		k, err := usage(filepath.Join(dir, sub))
 		if err != nil {
 			return -1
@@ -121,63 +142,69 @@ func (c *homeCopies) size(dir string) int64 {
 	if c.sizes == nil {
 		c.sizes = map[string]copySize{}
 	}
-	c.sizes[dir] = copySize{n, time.Now()}
+	c.sizes[key] = copySize{n, time.Now()}
 	c.mu.Unlock()
 	return n
 }
 
-// copyMeta is a layer's meta.json (v2 since D255; D245's v1 had the first
-// five fields and Told, beside its upper/ and work/).
+// The parts of a layer, as the disk has them.
+const (
+	homePart   = "home"    // home/: the fresh home
+	beforePart = "before"  // upper/ (+ work/, the stamp): D245's copy, kept from before
+	beforeID   = ".before" // a row's id suffix for the part kept from before
+)
+
+// partDirs are the directories of a part that hold files of the person's.
+func partDirs(part string) []string {
+	if part == beforePart {
+		return []string{"upper"}
+	}
+	return []string{"home"}
+}
+
+// hasHome reports a layer whose fresh home has been made (home/ is there).
+func hasHome(dir string) bool { return plainDir(filepath.Join(dir, "home")) }
+
+// keptFromBefore reports a layer that holds a D245 copy (upper/ is there,
+// whatever it is): kept as it is, never mounted.
+func keptFromBefore(dir string) bool {
+	_, err := os.Lstat(filepath.Join(dir, "upper"))
+	return err == nil
+}
+
+// mark and marked are xbind's own marks in a layer (seeded, told): files
+// beside the parts, never in them.
+func mark(dir, name string) error {
+	return fsutil.WriteFileAtomic(filepath.Join(dir, name), []byte("1\n"), 0o600)
+}
+
+func marked(dir, name string) bool {
+	fi, err := os.Lstat(filepath.Join(dir, name))
+	return err == nil && fi.Mode().IsRegular()
+}
+
+// copyMeta is a layer's meta.json: the tile it is for, and the person's
+// answer. (D245's had the first five fields and a told flag; what is on
+// disk is never read from it.)
 type copyMeta struct {
 	V       int    `json:"v"`
 	Tile    string `json:"tile"`
 	Name    string `json:"name,omitempty"`
 	Ident   string `json:"ident"`
 	Created int64  `json:"created"`
-	// Told: a session said what this home is (homeNote) since it was made
-	// or adopted.
-	Told bool `json:"told,omitempty"`
-	// Home is the fresh home's directory in the layer: "home" (made by
-	// D255) or "upper" (a D245 layer's upper, adopted). "" — a D245 layer
-	// no session has used since D255 (fromCopy), or one only answered for.
-	Home string `json:"home,omitempty"`
 	// Chosen: when the person answered "use a fresh home here" for this
 	// tile (Unix ms), and where (Via: "sheet", "approval", "untrust").
 	// 0: not answered — a client that can ask asks.
 	Chosen int64  `json:"chosen,omitempty"`
 	Via    string `json:"via,omitempty"`
-	// Adopted: when a D245 layer's upper became this fresh home (its
-	// whiteouts removed). Before: a D245 layer kept untouched, not used —
-	// why; its upper/ stays beside the new home/.
-	Adopted int64  `json:"adopted,omitempty"`
-	Before  string `json:"before,omitempty"`
 }
 
-// fromCopy reports a layer D245 wrote (an upper/ it made; a fresh home
-// never makes one) that is neither adopted nor kept from before yet.
-func (cm copyMeta) fromCopy(dir string) bool {
-	if cm.Home != "" || cm.Before != "" {
-		return false
-	}
-	_, err := os.Lstat(filepath.Join(dir, "upper"))
-	return err == nil
-}
-
-// dirs are the directories in a layer that hold the person's files.
-func (cm copyMeta) dirs() []string {
-	switch {
-	case cm.Home == "upper":
-		return []string{"upper"}
-	case cm.Before != "":
-		return []string{"home", "upper"}
-	case cm.Home == "home":
-		return []string{"home"}
-	}
-	return []string{"upper"} // a v1 layer not yet adopted
-}
-
-// HomeCopyInfo is one fresh home, as its person's list shows it.
+// HomeCopyInfo is one of a person's homes on tiles, as their list shows
+// it: a tile's fresh home — or, with Before, the copy of their home that
+// an earlier xbin (v0.3.82–85) kept for that tile, kept as it was.
 type HomeCopyInfo struct {
+	// ID: the layer's ("hc_…"); a part kept from before: the layer's and
+	// ".before". Forget takes it.
 	ID      string `json:"id"`
 	Tile    string `json:"tile"`
 	Name    string `json:"name,omitempty"`
@@ -191,11 +218,10 @@ type HomeCopyInfo struct {
 	// workspace restored) and no registered tile has its identity: not
 	// used, kept until its person forgets it. xbind never removes it.
 	Gone bool `json:"gone,omitempty"`
-	// Adopted: it was this tile's copy of the person's home (D245,
-	// v0.3.82–85): what they wrote there is this home now. Before: such a
-	// copy is kept beside it untouched, not used (why).
-	Adopted bool   `json:"adopted,omitempty"`
-	Before  string `json:"before,omitempty"`
+	// Before: this is the copy of the home kept from v0.3.82–85 — never
+	// mounted, never changed; it may hold copies of real-home files changed
+	// there (keys, logins, history). Forgotten by its own id.
+	Before bool `json:"before,omitempty"`
 	// Chosen: the person answered "use a fresh home here" for the tile.
 	Chosen bool `json:"chosen,omitempty"`
 }
@@ -282,62 +308,31 @@ func layerMeta(dir string, src signins.Source) (copyMeta, error) {
 }
 
 // prepareFresh makes the fresh home of the layer at dir ready to bind and
-// answers its directory (the layer's lock held): one made here is an empty
-// directory seeded with the skeleton by a confined run; a D245 layer's
-// upper becomes it, cleaned of overlay whiteouts by a confined run — or,
-// where that upper isn't a plain directory, is kept untouched beside a new
-// one. Nothing here removes a file of the person's.
+// answers its directory (the layer's lock held): home/, an empty directory
+// xbind makes, seeded with the skeleton by a confined run. A D245 layer in
+// the same directory (upper/, work/) is left exactly as it is: never
+// mounted, never changed. Nothing here removes anything.
 func (c *homeCopies) prepareFresh(m *Manager, dir string, src signins.Source) (string, error) {
-	meta, err := layerMeta(dir, src)
-	if err != nil {
+	if _, err := layerMeta(dir, src); err != nil {
 		return "", err
 	}
-	if meta.fromCopy(dir) {
-		// a layer D245 wrote (v0.3.82–85): what the person wrote under ~ on
-		// this tile is its upper — that becomes this tile's home, as it is
-		up := filepath.Join(dir, "upper")
-		switch {
-		case plainDir(up):
-			if err := c.cleanWhiteouts(up); err != nil {
-				return "", fmt.Errorf("what you wrote on this tile before could not be made its home (%w); nothing of it was changed", err)
-			}
-			meta.Home, meta.Adopted, meta.Told = "upper", time.Now().UnixMilli(), false
-			slog.Info("audit", "event", "home.fresh.adopt", "layer", dir, "tile", src.Tile)
-		default:
-			meta.Before = "its upper is not a directory xbind can use: kept as it was"
-			slog.Warn("home: a copy layer from before is kept untouched, a fresh home starts beside it", "layer", dir)
-		}
-		if err := writeCopyMeta(dir, meta); err != nil {
-			return "", err
-		}
-	}
-	if meta.Home == "upper" {
-		up := filepath.Join(dir, "upper")
-		if !plainDir(up) {
-			return "", errors.New("its directory is not one xbind can use")
-		}
-		return up, nil
-	}
 	home := filepath.Join(dir, "home")
-	if meta.Home == "home" {
-		if !plainDir(home) {
-			return "", errors.New("its directory is not one xbind can use")
-		}
-		return home, nil
-	}
-	// a new fresh home: an empty directory xbind makes, the skeleton put in
-	// by a confined run (never xbind's own process writing into a home)
 	if err := os.Mkdir(home, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
 		return "", err
 	}
 	if !plainDir(home) {
 		return "", errors.New("its directory is not one xbind can use")
 	}
+	if marked(dir, "seeded") {
+		return home, nil
+	}
+	// the skeleton put in by a confined run (never xbind's own process
+	// writing into a home); again after a run that failed: nothing it put
+	// there is overwritten
 	if err := c.seed(m, home); err != nil {
 		return "", fmt.Errorf("its skeleton could not be put in: %w", err)
 	}
-	meta.Home, meta.Told = "home", false
-	return home, writeCopyMeta(dir, meta)
+	return home, mark(dir, "seeded")
 }
 
 // seed puts the skeleton into the new fresh home at dir by a confined run:
@@ -376,21 +371,6 @@ func (c *homeCopies) seed(m *Manager, dir string) error {
 		Dir: dir, Stdin: &buf, Env: []string{"LC_ALL=C"}, Timeout: time.Minute, MaxOutput: 1 << 16})
 }
 
-// cleanWhiteouts removes, from an adopted D245 upper, the overlay's
-// whiteouts: character devices 0:0, each the mark "this file of the real
-// home was deleted here". A whiteout holds no data, and with no lower
-// layer under it there is nothing for it to hide — left, each would be an
-// unopenable file under the name of something the person deleted. In a
-// user namespace no other character device can be made, and the run
-// checks each device's number all the same: nothing else goes. xattrs
-// (opaque marks, ownership notes) and fuse-overlayfs's .wh. files are
-// kept: inert on a plain directory.
-func (c *homeCopies) cleanWhiteouts(dir string) error {
-	const script = `find "$1" -xdev -type c -exec sh -c 'for f do [ "$(stat -c %t:%T -- "$f")" = 0:0 ] && rm -f -- "$f"; done; exit 0' sh {} +`
-	return c.runConfined(confine.Cmd{Argv: []string{"sh", "-c", script, "sh", dir}, Dir: dir,
-		Env: []string{"LC_ALL=C"}, FSCaps: true, Timeout: 10 * time.Minute, MaxOutput: 1 << 16})
-}
-
 func (c *homeCopies) runConfined(cmd confine.Cmd) error {
 	c.mu.Lock()
 	run := c.run
@@ -405,8 +385,8 @@ func (c *homeCopies) runConfined(cmd confine.Cmd) error {
 }
 
 // acquire readies homeKey's fresh home on the tile src names for one
-// session — making, adopting or seeding it under its lock — and counts the
-// session on it. → the layer, the home's directory, and the release the
+// session — making or seeding it under its lock — and counts the session on
+// it. → the layer, the home's directory, and the release the
 // session's end calls.
 func (c *homeCopies) acquire(m *Manager, homeKey string, src signins.Source) (dir, home string, release func(), err error) {
 	if dir, err = m.freshHomeAt(homeKey, src); err != nil {
@@ -441,20 +421,15 @@ func (c *homeCopies) acquire(m *Manager, homeKey string, src signins.Source) (di
 	}, nil
 }
 
-// tell reports — once since the fresh home was made or adopted — that a
-// session should say what it is (first), and whether it was adopted.
-func (c *homeCopies) tell(dir string) (adopted, first bool) {
+// tell reports — once per fresh home — that a session should say what it
+// is (first), and whether a copy of the home from before is kept beside it.
+func (c *homeCopies) tell(dir string) (before, first bool) {
 	unlock := c.lock(dir)
 	defer unlock()
-	meta, err := readCopyMeta(dir)
-	if err != nil || meta.Told {
+	if marked(dir, "told") || mark(dir, "told") != nil {
 		return false, false
 	}
-	meta.Told = true
-	if writeCopyMeta(dir, meta) != nil {
-		return false, false
-	}
-	return meta.Adopted != 0, true
+	return keptFromBefore(dir), true
 }
 
 // live is how many sessions are on the fresh home at dir.
@@ -525,10 +500,11 @@ func (m *Manager) endCopySessions(dir, why string) int {
 	return n
 }
 
-// HomeCopies lists homeKey's fresh homes (and what is kept from D245's
-// copies), newest first, each with its size on disk (measured by a
-// confined run, reused for copySizeTTL). A layer only answered for — no
-// session made its home yet — is not listed.
+// HomeCopies lists homeKey's fresh homes, and the copies of their home
+// kept from v0.3.82–85 (a row of their own each, Before), newest first,
+// each with its size on disk (measured by a confined run, reused for
+// copySizeTTL). A layer only answered for — no session made its home yet —
+// is not listed.
 func (m *Manager) HomeCopies(homeKey string) []HomeCopyInfo {
 	return m.homeRows(homeKey, true)
 }
@@ -542,15 +518,26 @@ func (m *Manager) homeRows(homeKey string, sized bool) []HomeCopyInfo {
 			continue
 		}
 		meta, gone, err := m.copyTile(dir)
-		if err != nil || (meta.Home == "" && !meta.fromCopy(dir) && meta.Before == "") {
-			continue // only answered for: no session made its home yet
+		if err != nil {
+			continue
 		}
-		row := HomeCopyInfo{ID: e.Name(), Tile: meta.Tile, Name: meta.Name, Created: meta.Created, Bytes: -1, Sessions: m.copies.live(dir), Gone: gone,
-			Adopted: meta.Adopted != 0, Before: meta.Before, Chosen: meta.Chosen != 0}
-		if sized {
-			row.Bytes = m.copies.size(dir)
+		row := HomeCopyInfo{ID: e.Name(), Tile: meta.Tile, Name: meta.Name, Created: meta.Created, Bytes: -1, Gone: gone, Chosen: meta.Chosen != 0}
+		if hasHome(dir) {
+			home := row
+			home.Sessions = m.copies.live(dir)
+			if sized {
+				home.Bytes = m.copies.size(dir, homePart)
+			}
+			out = append(out, home)
 		}
-		out = append(out, row)
+		if keptFromBefore(dir) {
+			before := row
+			before.ID, before.Before, before.Chosen = e.Name()+beforeID, true, false
+			if sized {
+				before.Bytes = m.copies.size(dir, beforePart)
+			}
+			out = append(out, before)
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Created > out[j].Created })
 	return out
@@ -610,7 +597,8 @@ func (m *Manager) copyTile(dir string) (meta copyMeta, gone bool, err error) {
 // HomeCopyOn reports homeKey's fresh home on the tile src names, as its
 // list shows it (unmeasured) — also one only answered for, which no
 // session has made yet (forgetting it forgets the answer) — nil when
-// there is none.
+// there is none. Before says a copy of the home is kept from before for
+// the tile (its own row in the list).
 func (m *Manager) HomeCopyOn(homeKey string, src signins.Source) *HomeCopyInfo {
 	dir, err := m.freshHomeAt(homeKey, src)
 	if err != nil {
@@ -621,17 +609,19 @@ func (m *Manager) HomeCopyOn(homeKey string, src signins.Source) *HomeCopyInfo {
 		return nil
 	}
 	return &HomeCopyInfo{ID: filepath.Base(dir), Tile: meta.Tile, Name: meta.Name, Created: meta.Created, Bytes: -1, Sessions: m.copies.live(dir), Gone: gone,
-		Adopted: meta.Adopted != 0, Before: meta.Before, Chosen: meta.Chosen != 0}
+		Before: keptFromBefore(dir), Chosen: meta.Chosen != 0}
 }
 
 // ErrNoHomeCopy: the person has no such fresh home.
 var ErrNoHomeCopy = errors.New("no such home of yours on a tile")
 
-// ForgetHomeCopy removes homeKey's fresh home id — "forget this tile's
-// home", what they set up there with it (and a D245 copy kept beside it):
-// the sessions on it are ended first (why says so in each), and the layer
-// is removed by a confined run. It answers the tile it was for and how
-// many sessions it ended.
+// ForgetHomeCopy removes homeKey's home id — "forget this tile's home",
+// what they set up there: the sessions on it are ended first (why says so
+// in each), and home/ is removed by a confined run, with the answer kept
+// for the tile. With the suffix ".before" it removes the copy of the home
+// kept from v0.3.82–85 instead (upper/, work/, its stamp): never mounted,
+// so no session ends. The layer itself goes once neither part is left. It
+// answers the tile it was for and how many sessions it ended.
 //
 // It ENDS the sessions on it rather than refusing while one runs: the
 // person asked for it to be gone. A start that is under way is waited for
@@ -640,15 +630,19 @@ var ErrNoHomeCopy = errors.New("no such home of yours on a tile")
 // removed under it. One that takes longer than the wait to come up — a VM —
 // makes the forget fail, with nothing removed.
 func (m *Manager) ForgetHomeCopy(homeKey, id, why string) (tile string, ended int, err error) {
-	if id == "" || filepath.Base(id) != id || id == "." || id == ".." {
+	layerID, before := strings.CutSuffix(id, beforeID)
+	if layerID == "" || filepath.Base(layerID) != layerID || layerID == "." || layerID == ".." || strings.Contains(layerID, beforeID) {
 		return "", 0, ErrNoHomeCopy
 	}
-	dir := filepath.Join(m.homeCopiesRoot(homeKey), id)
+	dir := filepath.Join(m.homeCopiesRoot(homeKey), layerID)
 	meta, err := readCopyMeta(dir)
-	if err != nil {
+	if err != nil || (before && !keptFromBefore(dir)) || (!before && !hasHome(dir) && meta.Chosen == 0) {
 		return "", 0, ErrNoHomeCopy
 	}
 	c := &m.copies
+	if before {
+		return meta.Tile, 0, m.forgetBefore(homeKey, dir)
+	}
 	unlock := c.lock(dir) // a start that holds it is done first: its session is counted, or it failed
 	c.mu.Lock()
 	if c.removing == nil {
@@ -665,7 +659,7 @@ func (m *Manager) ForgetHomeCopy(homeKey, id, why string) (tile string, ended in
 	defer func() {
 		c.mu.Lock()
 		delete(c.removing, dir)
-		delete(c.sizes, dir)
+		delete(c.sizes, dir+"\x00"+homePart)
 		c.mu.Unlock()
 	}()
 	ended = m.endCopySessions(dir, why)
@@ -682,11 +676,70 @@ func (m *Manager) ForgetHomeCopy(homeKey, id, why string) (tile string, ended in
 	if c.live(dir) > 0 { // (cannot be: nothing starts on a layer being forgotten)
 		return meta.Tile, ended, errors.New("a session started on this home — nothing was removed; try again")
 	}
-	if err := m.removeLayer(dir); err != nil { // confined: what the tile's code wrote is never walked by xbind
-		return meta.Tile, ended, fmt.Errorf("it could not be removed: %w", err)
+	if !keptFromBefore(dir) {
+		if err := m.removeLayer(dir); err != nil { // confined: what the tile's code wrote is never walked by xbind
+			return meta.Tile, ended, fmt.Errorf("it could not be removed: %w", err)
+		}
+	} else { // the copy kept from before stays, with the layer's record: only the home and xbind's marks for it go
+		if err := m.removeLayer(filepath.Join(dir, "home")); err != nil {
+			return meta.Tile, ended, fmt.Errorf("it could not be removed: %w", err)
+		}
+		if err := removeMarks(dir, "seeded", "told"); err != nil {
+			return meta.Tile, ended, fmt.Errorf("it could not be removed: %w", err)
+		}
+		if meta.Chosen != 0 { // forgotten with its home: the next session asks again
+			meta.Chosen, meta.Via = 0, ""
+			if err := writeCopyMeta(dir, meta); err != nil {
+				return meta.Tile, ended, err
+			}
+		}
 	}
 	slog.Info("audit", "event", "home.copy.forget", "home", homeKey, "tile", meta.Tile, "ended", ended)
 	return meta.Tile, ended, nil
+}
+
+// forgetBefore removes the copy of homeKey's home kept from v0.3.82–85 in
+// the layer at dir — its upper/ and work/ by confined runs, its stamp —
+// under the layer's lock (no session is on it: it is never mounted). The
+// layer goes with it when it holds nothing else: no fresh home, no answer.
+func (m *Manager) forgetBefore(homeKey, dir string) error {
+	unlock := m.copies.lock(dir)
+	defer unlock()
+	defer func() {
+		m.copies.mu.Lock()
+		delete(m.copies.sizes, dir+"\x00"+beforePart)
+		m.copies.mu.Unlock()
+	}()
+	meta, err := readCopyMeta(dir)
+	if err != nil || !keptFromBefore(dir) {
+		return nil // another forget was at it
+	}
+	if !hasHome(dir) && meta.Chosen == 0 && !m.copies.forgetting(dir) {
+		if err := m.removeLayer(dir); err != nil {
+			return fmt.Errorf("it could not be removed: %w", err)
+		}
+	} else {
+		for _, p := range []string{"upper", "work"} {
+			if err := m.removeLayer(filepath.Join(dir, p)); err != nil {
+				return fmt.Errorf("it could not be removed: %w", err)
+			}
+		}
+		if err := removeMarks(dir, layers.OverlayFile); err != nil {
+			return fmt.Errorf("it could not be removed: %w", err)
+		}
+	}
+	slog.Info("audit", "event", "home.copy.forget", "home", homeKey, "tile", meta.Tile, "before", true)
+	return nil
+}
+
+// removeMarks removes xbind's own files beside a layer's parts.
+func removeMarks(dir string, names ...string) error {
+	for _, f := range names {
+		if err := os.Remove(filepath.Join(dir, f)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 // forgetWait is how long a forget waits for the sessions on a fresh home

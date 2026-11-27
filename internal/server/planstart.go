@@ -323,6 +323,15 @@ func (s *Server) previewStart(a planAgent, op delegation.ChangeOp, planned []del
 	pv.Pin = delegation.BodyHash(pin)
 	// the review picks nothing: the line is what runs, and where another is picked (D250 review H1)
 	pv.Effects = append(pv.Effects, "What runs is this line's coding agent, model and mode. To run others, ask your agent for a single start's approval, where you pick them, or change your choice for the tile in your preferences.")
+	if n == 0 && s.Term != nil { // the home it gets on a tile there now, as things are (D255) — a fact line
+		if h := s.Term.HomeRule(personOf(p), in.Tile); h != nil && h.Mode == term.HomeFresh {
+			e := "It gets a fresh home on " + in.Tile + ", as you have not trusted the tile: nothing of your home is visible to it, and what it sets up there stays there."
+			if h.Confined {
+				e += " Its sandbox is confined like a member's, as an admin's session on a tile not trusted is."
+			}
+			pv.Effects = append(pv.Effects, e)
+		}
+	}
 	if nt, _ := shown["modeNotTaken"].(string); nt != "" {
 		// the agent's suggestion never picks a bypass mode — the review has no picker to pick it
 		pv.Effects = append(pv.Effects, fmt.Sprintf("Your agent suggested the mode %q, which skips every check: not taken. To start it that way, approve a single start where you can pick it.", nt))

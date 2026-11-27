@@ -87,6 +87,19 @@ func TestConnectorOnlyLive(t *testing.T) {
 		}
 	}
 
+	// …which a session sees only on her real home: apps/only isn't hers
+	// alone, so she trusts it first (D255: else the session has the tile's
+	// fresh home, and her own config — what this proves the policy wins
+	// over — would never be read)
+	var hq struct {
+		Home struct{ Trust *struct{ Basis string } }
+	}
+	must(200, "GET", "/api/xbin/agent/signins/home?tile="+tile, nil, alice).Decode(t, &hq)
+	if hq.Home.Trust == nil {
+		t.Fatalf("no question for %s: a session there would not be on a fresh home", tile)
+	}
+	must(200, "PUT", "/api/xbin/agent/signins/home", map[string]any{"tile": tile, "choice": "trust", "basis": hq.Home.Trust.Basis, "shown": "signin+home"}, alice)
+
 	events := func(id string, since uint64) []sessionEvent {
 		t.Helper()
 		var out struct{ Events []sessionEvent }

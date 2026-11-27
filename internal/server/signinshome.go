@@ -52,7 +52,7 @@ func (s *Server) homeCopyRows(p auth.Principal) []homeCopyRow {
 	}
 	for _, hc := range s.Term.HomeCopies(term.HomeKey(p)) {
 		row := homeCopyRow{HomeCopyInfo: hc}
-		if h := s.Term.HomeRule(p, hc.Tile); !hc.Gone && h != nil && h.Mode == term.HomeOwn {
+		if h := s.Term.HomeRule(p, hc.Tile); !hc.Gone && !hc.Before && h != nil && h.Mode == term.HomeOwn {
 			row.Unused = true
 		}
 		out = append(out, row)
@@ -69,7 +69,7 @@ func (s *Server) homeHereFor(p auth.Principal, tile string, copies []homeCopyRow
 	}
 	out := &homeHere{SessionHome: h}
 	for i := range copies {
-		if copies[i].Tile == tile && !copies[i].Gone {
+		if copies[i].Tile == tile && !copies[i].Gone && !copies[i].Before { // (a copy kept from before is never a session's)
 			out.Copy = &copies[i]
 			break
 		}

@@ -382,6 +382,9 @@ func (s *Server) homeLine(p auth.Principal, tile string) any {
 	if h.Mode == term.HomeFresh && h.Trust != nil {
 		out["trust"] = h.Trust
 	}
+	if h.Trusted { // the real home, because the person trusts the tile: the app says so as a fact
+		out["trusted"] = true
+	}
 	return out
 }
 

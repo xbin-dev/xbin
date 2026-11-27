@@ -134,8 +134,9 @@ type homePlan struct {
 	trust      *SigninTrust
 	// admin: the person is a workspace admin (or the root token): on a
 	// fresh home their session is confined like a member's all the same
-	// (confines)
-	admin bool
+	// (confines). rootToken: opened by the root token itself; rootHome:
+	// on the root token's home (the token itself, or its shell's token)
+	admin, rootToken, rootHome bool
 	// gen is the sweep generation the plan was made under (Manager.judged):
 	// a session registered under a later one is judged again
 	gen uint64
@@ -246,7 +247,7 @@ func sourcePhrase(src signins.Source) string {
 func (m *Manager) homePlanFor(p auth.Principal, tile string, keep bool) homePlan {
 	// the generation first: a sweep that starts after this line judges the
 	// session again when it registers (registered)
-	pl := homePlan{mode: HomeOwn, user: homeUser(p), admin: p.IsAdmin() || rootHome(p), gen: m.judged.Load()}
+	pl := homePlan{mode: HomeOwn, user: homeUser(p), admin: p.IsAdmin() || rootHome(p), rootToken: RootTokenAsks(p), rootHome: rootHome(p), gen: m.judged.Load()}
 	if !m.Isolate {
 		pl.why = "this workspace runs without sandboxes: every session is a process of xbind's own user with your real home, and nothing protects it from a tile's code"
 		return pl
@@ -336,6 +337,31 @@ func (m *Manager) minterHasRealHome(p auth.Principal, tile string) bool {
 	return false
 }
 
+// HistoryHomeFilter answers, for a session's own token (a terminal's or
+// an agent session's: bx agent history, a coding agent's tools), which of
+// its person's past sessions it may list, read or resume: those that ran
+// on the same kind of home as the session the token was minted for. A
+// token from a session on a fresh home never reads an entry recorded with
+// the real home (or with none recorded: before D245, the real home) — a
+// transcript of a session that had the person's real home may hold what
+// that home held. nil: anyone else (the person's own credential), no
+// filter. A token whose session is gone reads nothing.
+func (m *Manager) HistoryHomeFilter(p auth.Principal) func(HistoryMeta) bool {
+	if p.Via != "terminal" || p.Component == "" {
+		return nil
+	}
+	fresh, found := false, false
+	if p.TermRef != "" {
+		for _, s := range m.sorted() {
+			if s.token != "" && auth.TerminalRef(s.token) == p.TermRef {
+				fresh, found = s.home.plan.guarded && s.home.plan.mode == HomeFresh, true
+				break
+			}
+		}
+	}
+	return func(h HistoryMeta) bool { return found && keepsHome(h.Home) == fresh }
+}
+
 // realHome reports a session that has its person's real home under the
 // rule (sandboxes on): its person's alone.
 func (s *Session) realHome() bool {
@@ -368,6 +394,14 @@ func (m *Manager) homeBind(homeDir string, o openOpts) (b *sandbox.Bind, dir str
 	default:
 		return realHomeBind(homeDir), "", none, nil // the person's real home: read-write
 	}
+	// the tile as the plan saw it, still: one deleted and made again at its
+	// path while this session was being opened is another tile, and never
+	// gets the old one's home (nor an identity that can't be read now)
+	if m.TileIdentity != nil {
+		if now := m.TileIdentity(pl.src.Tile); now != pl.src.ID {
+			return nil, "", none, fmt.Errorf("%s changed while this session was being opened (it is not the tile it was a moment ago), and your real home is not opened there: start it again", pl.src.Tile)
+		}
+	}
 	dir, home, rel, err := m.copies.acquire(m, o.homeKey, pl.src)
 	if err != nil {
 		return nil, "", none, fmt.Errorf("this tile's own home for you could not be prepared, and your real home is not opened on %s: %w", pl.src.Tile, err)
@@ -385,20 +419,32 @@ func (m *Manager) homeNote(o openOpts) (lines []string, ok bool) {
 		return nil, false
 	}
 	tile := o.home.src.Tile
-	adopted, first := m.copies.tell(o.launch.homeDir)
+	before, first := m.copies.tell(o.launch.homeDir)
 	unasked := o.home.ask // no answer, and the client couldn't ask (one that could was refused: NeedsHomeError) — said every time until they answer
-	if !first && !unasked && !adopted {
+	if !first && !unasked {
 		return nil, false
 	}
 	lines = []string{"This session has a fresh home for " + tile + ": nothing from your home is visible to this tile, and what you set up here stays here."}
-	if adopted {
-		lines = append(lines, "It holds what you wrote under ~ on "+tile+" before (this tile's copy of your home, which an earlier xbin kept) — and no longer your real home's files.")
+	if before {
+		lines = append(lines, "The copy of your home an earlier xbin kept for "+tile+" is kept as it was and not used: it may hold copies of files of your real home that were changed there (keys, logins, history). Your sign-in settings list it, with Forget.")
 	}
 	if unasked {
 		lines = append(lines, "xbin did not ask you which home to use here: "+o.home.why+". This client can't ask. To choose — a fresh home here, or your real home if you trust this tile — open "+tile+" in xbin on the web: its window asks before your next session there, and the home chip in its status bar changes it.")
 	}
 	if o.home.admin {
-		lines = append(lines, "Until you trust this tile, this session is confined like a member's: it sees the workspace read-only through the tiles you may read, cannot mount or open new namespaces, and is not given the host's network (asked for, it runs on the tile owner's network, or offline). Trusting the tile gives new sessions here an admin's sandbox again.")
+		// what is true for the credential that opened it: an admin's account,
+		// the root token itself, or one that can't answer (a shell's token, an agent)
+		const confined = "this session is confined like a member's: it sees the workspace read-only through the tiles you may read, cannot mount or open new namespaces, and is not given the host's network (asked for, it runs on the tile owner's network, or offline)."
+		switch {
+		case o.home.rootToken:
+			lines = append(lines, "Until the root token trusts this tile, "+confined+" Its trust — the root token's own answer, in the tile's window — gives new sessions here the root token's real home and an unconfined sandbox.")
+		case o.home.trust == nil && o.home.rootHome:
+			lines = append(lines, "Until the root token trusts this tile, "+confined+" A session's own token can't trust a tile: the root token can, in the tile's window on the web — new sessions here then get its real home and an unconfined sandbox.")
+		case o.home.trust == nil:
+			lines = append(lines, "Until you trust this tile, "+confined+" A session's own token can't trust a tile: you can, in the tile's window on the web — new sessions here then get an admin's sandbox.")
+		default:
+			lines = append(lines, "Until you trust this tile, "+confined+" Trusting the tile gives new sessions here an admin's sandbox again.")
+		}
 	}
 	if !unasked && o.home.trust != nil && o.home.trust.Allowed {
 		lines = append(lines, "To use your real home here: trust this tile — the home chip in its window's status bar, on the web. More: "+HomeDocs)

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -106,13 +107,64 @@ func TestApprovalHomeLine(t *testing.T) {
 	if d, why := ticketStart(stored(req.ID)); why != "" || d.Signin != "" {
 		t.Fatalf("the ticket's start carries a sign-in nobody ticked: %+v %q", d, why)
 	}
-	// trusted: the line says the real home, and asks nothing
-	if mode, basis := homeOf(ask()); mode != term.HomeOwn || basis != "" {
-		t.Fatalf("the Home line on a tile she trusts: %q %q", mode, basis)
+	// trusted: the line says the real home because she trusts the tile (the app's fact row), and asks nothing
+	trusted := func(r delegation.Request) bool {
+		sess, _ := r.Preview["session"].(map[string]any)
+		h, _ := sess["home"].(map[string]any)
+		v, _ := h["trusted"].(bool)
+		return v
 	}
-	// her own tile: no question
+	req = ask()
+	if mode, basis := homeOf(req); mode != term.HomeOwn || basis != "" || !trusted(req) {
+		t.Fatalf("the Home line on a tile she trusts: %q %q %v", mode, basis, req.Preview["session"])
+	}
+	// her own tile: no question, and not "trusted" (it is hers)
 	owner, others = "user:alice", nil
-	if mode, basis := homeOf(ask()); mode != term.HomeOwn || basis != "" {
-		t.Fatalf("the Home line on her own tile: %q %q", mode, basis)
+	req = ask()
+	if mode, basis := homeOf(req); mode != term.HomeOwn || basis != "" || trusted(req) {
+		t.Fatalf("the Home line on her own tile: %q %q %v", mode, basis, req.Preview["session"])
+	}
+}
+
+// covers D255's fix round (gap b) — a plan's start line on a tile that is
+// there says, among its effects, that the session gets a fresh home where
+// the person hasn't trusted the tile (and, for an admin, that it is
+// confined); on their own tile it says nothing of the home.
+func TestPlanStartSaysTheFreshHome(t *testing.T) {
+	w := delegateWorld(t)
+	w.s.AgentWorld = fakeWorld{}
+	w.s.ChangeSets = planStub{}
+	alice := delegateCred("d-alice")
+	w.s.Signins = signins.New(signins.Options{Dir: filepath.Join(t.TempDir(), "signins"), AllowPlaintext: true})
+	owner, others := "user:bob", []string(nil)
+	w.s.Term.Signins, w.s.Term.SigninDev = w.s.Signins, true
+	w.s.Term.SigninSource = testSource(&owner, &others)
+	w.s.Term.Isolate = true
+	effects := func() []string {
+		t.Helper()
+		rec := w.do(w.full, "POST", "/api/xbin/delegate/plans", `{"title":"t","items":[{"kind":"agent.start","args":{"tile":"apps/x","brief":"go","harness":"claude"}}]}`, alice)
+		var cs delegation.ChangeSet
+		_ = json.Unmarshal(rec.Body.Bytes(), &cs)
+		full, ok := w.store.ChangeSet("alice", cs.ID)
+		if rec.Code != 200 || !ok || len(full.Items) != 1 {
+			t.Fatalf("a plan that starts a tile agent: %d %s", rec.Code, rec.Body.String())
+		}
+		return full.Items[0].Effects
+	}
+	said := func(es []string) string {
+		for _, e := range es {
+			if strings.HasPrefix(e, "It gets a fresh home on apps/x") {
+				return e
+			}
+		}
+		return ""
+	}
+	// (alice administers this world: her session there is confined too, and the line says so)
+	if e := said(effects()); e != "It gets a fresh home on apps/x, as you have not trusted the tile: nothing of your home is visible to it, and what it sets up there stays there. Its sandbox is confined like a member's, as an admin's session on a tile not trusted is." {
+		t.Fatalf("a plan's start line on bob's tile: %q", e)
+	}
+	owner = "user:alice"
+	if e := said(effects()); e != "" {
+		t.Fatalf("a plan's start line on her own tile says a fresh home: %q", e)
 	}
 }

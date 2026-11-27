@@ -804,13 +804,12 @@ func TestFreshHomeCycles(t *testing.T) {
 	}
 }
 
-// A copy-on-write layer v0.3.82–85 kept (D245) becomes the tile's fresh
-// home: what the person wrote there, as it is — its overlay whiteouts
-// (0:0 devices, made here as the overlay made them, from inside a user
-// namespace) removed, nothing else; the overlay's own files kept. A layer
-// whose upper is not a directory is kept untouched, a fresh home beside it
-// (D255 §7 rule 9).
-func TestFreshHomeAdoption(t *testing.T) {
+// A copy layer from v0.3.82–85 (D245) holds, in its upper, copies of
+// real-home files a copy session changed: the session on the tile now sees
+// none of them — its home is a new fresh one beside the layer — and the
+// layer, whiteouts and all, is exactly as it was (never mounted, never
+// changed), listed as kept from before.
+func TestFreshHomeKeepsTheCopyFromBefore(t *testing.T) {
 	h := newHomeLive(t)
 	h.canaryHome(t, "alice")
 	layer, _ := h.m.freshHomeAt("alice", mustSource(t, h.tiles, "alice", "apps/bob"))
@@ -827,52 +826,53 @@ func TestFreshHomeAdoption(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(layer, "overlay"), []byte("kernel\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// what she wrote on the copy, and the whiteouts of what she deleted there
+	// what a copy session left there: copied-up real-home files (a key, a
+	// login), its own, and the whiteouts of what it deleted
 	if _, err := confine.Run(context.Background(), confine.Cmd{Argv: []string{"sh", "-c",
-		`cd "$1" && mkdir -p .claude notes && echo MINE > .claude/session && echo kept > notes/keep && mknod .bashrc c 0 0 && mknod notes/gone c 0 0 && mkfifo pipe && ls -la . notes`, "sh", up},
+		`cd "$1" && mkdir -p .ssh .claude notes && echo COPIED-KEY > .ssh/id_ed25519 && echo COPIED-LOGIN > .claude/.credentials.json && echo NOTE-FROM-COPY > notes/keep && mknod .bashrc c 0 0 && mknod notes/gone c 0 0 && mkfifo pipe`, "sh", up},
 		Dir: up, FSCaps: true}); err != nil { // (the file-caps profile lets mknodat through, as an overlay in a user namespace makes whiteouts)
 		t.Fatalf("making the D245 layer: %v", err)
 	}
+	whiteouts := true
 	if fi, err := os.Lstat(filepath.Join(up, ".bashrc")); err != nil || fi.Mode()&os.ModeCharDevice == 0 {
-		t.Skipf("no whiteout could be made here: %v %v", fi, err)
+		whiteouts = false
+		t.Logf("no whiteout could be made here (%v %v): the rest holds", fi, err)
 	}
-	out := h.once(t, "alice", "apps/bob", `ls -la ~ ~/notes; cat ~/.claude/session ~/notes/keep; cat ~/canary 2>&1; cat ~/.bashrc 2>&1; echo RC=$?`)
-	if !strings.Contains(out, "MINE") || !strings.Contains(out, "kept") || strings.Contains(out, "CANARY-") || strings.Contains(out, "c---") {
-		t.Fatalf("the adopted home:\n%s", out)
-	}
-	if !strings.Contains(out, "holds what you wrote under ~ on apps/bob before") {
-		t.Fatalf("the first session after the adoption didn't say so:\n%s", out)
-	}
-	for _, gone := range []string{".bashrc", "notes/gone"} {
-		if _, err := os.Lstat(filepath.Join(up, gone)); !os.IsNotExist(err) {
-			t.Errorf("the whiteout %s is still there: %v", gone, err)
+	kept := []string{"upper", "work", "overlay"}
+	sum := layerHash(t, layer, kept...)
+	out := h.once(t, "alice", "apps/bob", `ls -la ~ ~/notes 2>&1; cat ~/.ssh/id_ed25519 ~/.claude/.credentials.json ~/notes/keep ~/canary 2>&1; head -c 64 ~/.bashrc; echo; echo RC=$?`)
+	for _, seen := range []string{"COPIED-KEY", "COPIED-LOGIN", "NOTE-FROM-COPY", "CANARY-", "c---"} {
+		if strings.Contains(out, seen) {
+			t.Fatalf("the session saw %q:\n%s", seen, out)
 		}
 	}
-	for _, kept := range []string{".claude/session", "notes/keep", "pipe", "../work/work", "../overlay"} {
-		if _, err := os.Lstat(filepath.Join(up, kept)); err != nil {
-			t.Errorf("%s went in the adoption: %v", kept, err)
+	if !strings.Contains(out, "is kept as it was and not used") || !strings.Contains(out, "# ") {
+		t.Fatalf("the first session's home (seeded, and the note):\n%s", out)
+	}
+	if now := layerHash(t, layer, kept...); now != sum {
+		t.Fatalf("the layer kept from before changed (whiteouts %v):\nwas:\n%s\nnow:\n%s", whiteouts, sum, now)
+	}
+	var home, before *HomeCopyInfo
+	for _, r := range h.m.HomeCopies("alice") {
+		if r.Tile == "apps/bob" && r.Before {
+			before = &r
+		} else if r.Tile == "apps/bob" {
+			home = &r
 		}
 	}
-	if rows := h.m.HomeCopies("alice"); len(rows) != 1 || !rows[0].Adopted {
-		t.Fatalf("the list: %+v", rows)
+	if home == nil || before == nil || before.Bytes <= 0 || before.ID != filepath.Base(layer)+".before" {
+		t.Fatalf("the list: home %+v kept %+v", home, before)
 	}
-	// a layer whose upper is not a directory: kept untouched
-	odd, _ := h.m.freshHomeAt("alice", mustSource(t, h.tiles, "alice", "apps/other"))
-	if err := os.MkdirAll(odd, 0o700); err != nil {
+	// a downgrade to v0.3.85 rewrote the record (its fields only): the next
+	// session is on the same fresh home, and the layer is untouched still
+	if err := os.WriteFile(filepath.Join(layer, "meta.json"), meta, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	meta, _ = json.Marshal(map[string]any{"v": 1, "tile": "apps/other", "ident": "i-apps/other", "created": 2})
-	if err := os.WriteFile(filepath.Join(odd, "meta.json"), meta, 0o600); err != nil {
-		t.Fatal(err)
+	if out := h.once(t, "alice", "apps/bob", `echo MINE > ~/mine; cat ~/.ssh/id_ed25519 2>&1; echo RC=$?`); strings.Contains(out, "COPIED-KEY") {
+		t.Fatalf("after a downgrade-shaped record:\n%s", out)
 	}
-	if err := os.WriteFile(filepath.Join(odd, "upper"), []byte("not a directory"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if out := h.once(t, "alice", "apps/other", `ls -a ~; cat ~/canary 2>&1`); strings.Contains(out, "CANARY-") || !strings.Contains(out, ".bashrc") {
-		t.Fatalf("beside a layer kept from before:\n%s", out)
-	}
-	if b, _ := os.ReadFile(filepath.Join(odd, "upper")); string(b) != "not a directory" {
-		t.Fatalf("the layer from before was touched: %q", b)
+	if b, _ := os.ReadFile(filepath.Join(layer, "home", "mine")); string(b) != "MINE\n" || layerHash(t, layer, kept...) != sum {
+		t.Fatalf("after a downgrade-shaped record: home/mine %q, the layer kept as it was: %v", b, layerHash(t, layer, kept...) == sum)
 	}
 }
 

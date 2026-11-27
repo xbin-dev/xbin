@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/util"
 	"github.com/xbin-dev/xbin/test/xbindtest"
 )
 
@@ -589,6 +590,34 @@ func TestFreshHomeConfinesAdminsAndBxAgentInAShell(t *testing.T) {
 		s.mu.Unlock()
 		if !strings.Contains(said, "confined like a member's") {
 			t.Errorf("%s was not told the session is confined:\n%s", c.who, said)
+		}
+		// past sessions on bob's tile: one on the real home (while they
+		// trusted it), one older than any recorded home, one on the fresh
+		// home — this session's token reads only the last (D255, F2)
+		hist := filepath.Join(d.WS, "data", "agent-history", c.key, util.CompKey(his))
+		if err := os.MkdirAll(hist, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for id, home := range map[string]string{"h-real": `,"home":"own"`, "h-older": "", "h-fresh": `,"home":"fresh"`} {
+			f := fmt.Sprintf(`{"meta":{"id":%q,"cwd":%q,"provider":"fake","created":"2026-01-01T00:00:00Z","ended":"2026-01-01T00:01:00Z","turns":1,"preview":"SECRET-OF-`+"%s"+`","loadable":false%s},"events":[{"seq":1,"ts":1,"type":"status","data":{"status":"SECRET-EVENT-%s"}}]}`, id, his, id, home, id)
+			if err := os.WriteFile(filepath.Join(hist, id+".json"), []byte(f), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out, _ = s.run(t, `api() { curl -s -m 20 -w ' HTTP=%{http_code}' -H "Authorization: Bearer $XBIN_TOKEN" "$XBIN_URL$1"; echo; }; `+
+			`api /api/xbin/agent/history; for h in h-real h-older h-fresh; do api /api/xbin/agent/history/$h/events; done`, time.Minute)
+		for _, leak := range []string{"SECRET-OF-h-real", "SECRET-OF-h-older", "SECRET-EVENT-h-real", "SECRET-EVENT-h-older"} {
+			if strings.Contains(out, leak) {
+				t.Errorf("%s's fresh-home session's token read %s:\n%s", c.who, leak, out)
+			}
+		}
+		if !strings.Contains(out, "SECRET-OF-h-fresh") || !strings.Contains(out, "SECRET-EVENT-h-fresh") || strings.Count(out, "HTTP=404") != 2 {
+			t.Errorf("%s's fresh-home session's token, on its own kind of home's past sessions:\n%s", c.who, out)
+		}
+		var past []struct{ ID string }
+		d.Call(t, "GET", "/api/xbin/agent/history?cwd="+his, nil, c.cred).Decode(t, &past)
+		if len(past) != 3 {
+			t.Errorf("%s's own credential lists %d of their 3 past sessions on bob's tile: %+v", c.who, len(past), past)
 		}
 		s.conn.Close()
 		end(s.id, c.cred)
