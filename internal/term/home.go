@@ -321,13 +321,10 @@ func (m *Manager) homeBind(homeDir string, o openOpts) (b *sandbox.Bind, dir str
 	}
 	// the hold's mount is what is attached there (Bind.Mount); the source
 	// only says what it covers — homes/<key>, a directory — and is named
-	// as a real home's is (realHomeBind)
-	b = realHomeBind(m.Root, homeDir)
-	if b == nil {
-		return nil, "", none, none, fmt.Errorf("your home %s is not there for this tile's copy to be mounted on", homeDir)
-	}
-	b.Mount = f
-	return b, dir, func() { f.Close() }, func() { f.Close(); rel() }, nil
+	// as a real home's is (realHomeBind), whether or not it is there yet
+	cover := sandbox.Beneath(HomeDir(m.Root, ""), homeDir, homeDir, false)
+	cover.Mount = f
+	return &cover, dir, func() { f.Close() }, func() { f.Close(); rel() }, nil
 }
 
 // homeNote is what a session on the tile's copy says first, once per
