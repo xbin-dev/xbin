@@ -72,6 +72,12 @@ export function testApi(f) {
       return f._homeAsk && el ? { question: f._homeAsk.question, error: f._homeAsk.error || '', ...el.words() } : null;
     },
     answerHomeChoice(choice) { if (f._homeAsk && (choice === 'fresh' || choice === null)) f._homeAsk.resolve(choice); },
+    // the home chip's dialog (aboutHome): what it says, or null; answerHomeAbout('forget' | 'fresh' | null) — never 'trust'
+    get homeAbout() {
+      const el = f.renderRoot.querySelector('bx-home-choice');
+      return f._homeAbout && el ? { basis: f._homeAbout.basis, ...el.words() } : null;
+    },
+    answerHomeAbout(choice) { if (f._homeAbout && (choice === 'forget' || choice === 'fresh' || choice === null)) f._homeAbout.resolve(choice); },
     // the <bx-agent> testApi for session tab i (default: the one in view); null for a shell tab
     agent(i = f._active) {
       const t = f._sessions[i];

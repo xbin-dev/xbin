@@ -155,6 +155,7 @@ export class BxFrame extends LitElement {
     _narrow: { state: true },  // the pop is under 640 px (or the phone's sheet): the status bar folds, the side panel overlays
     _dialog: { state: true },  // an open <bx-dialog>: {spec, resolve}
     _homeAsk: { state: true }, // the home question before a session starts: {question, error, resolve} (frame-home.js, D255)
+    _homeAbout: { state: true }, // the home chip's dialog: {words, basis, resolve} (frame-home.js aboutHome)
     _providers: { state: true }, // the agent providers, for the launcher (null until fetched)
     _history: { state: true }, // the tile's past agent sessions (frame-launcher.js: recent sessions, resume)
     _envOld: { state: true }, // the tile's terminal layer is on an older base (frame-launcher.js loadTileState)
@@ -189,7 +190,7 @@ export class BxFrame extends LitElement {
     this._winTimer = null; // the debounced per-user window-state save
     this._onVisible = () => { if (document.visibilityState === 'visible') this._relist(); };
     this._restored = false; this._hadWindow = false; this._frameKey = 0;
-    this._z = ++zTop; this._narrow = false; this._dialog = null; this._homeAsk = null;
+    this._z = ++zTop; this._narrow = false; this._dialog = null; this._homeAsk = null; this._homeAbout = null;
     this._activeKey = null; // the active tab's key: the selection tracks identity, not position
     this._ro = null; // ResizeObserver on the pop (narrow mode, size persistence)
   }

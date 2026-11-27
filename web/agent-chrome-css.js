@@ -44,6 +44,14 @@ export const chromeCss = css`
   .trustline label.row { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
   .trustline label.row input { margin-top: 3px; flex: none; }
   .trustline .trustline { margin-top: 2px; } /* the trust line, inside the sign-in's: it goes with it */
+  /* a start's Home line (D255): the tile's facts, a row each, every value a chip; then the two choices */
+  .homefacts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 8px; align-items: baseline; }
+  .homefacts .fact { display: contents; }
+  .homefacts .chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+  .homefacts .chip { overflow-wrap: anywhere; }
+  .homefacts > button { grid-column: 1 / -1; justify-self: start; }
+  [data-row="home"] > label.row { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; margin-top: 8px; }
+  [data-row="home"] > label.row input { margin-top: 3px; flex: none; }
   .tag.bad { color: var(--bx-danger, #FF7A7A); border-color: currentColor; background: var(--bx-danger-bg, #3A2B32); }
   .count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; background: var(--bx-accent, #8C9BFF);
     color: var(--bx-accent-ink, #0B0C12); font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); font-variant-numeric: tabular-nums; }

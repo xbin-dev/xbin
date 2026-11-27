@@ -18,6 +18,7 @@ function register(P) {
   P.focusAnchor = require('./passes/focusanchor').focusAnchor; // D191: the focused tile holds its place — Document mode, the last tile, a phone's canvas
   P.blocks = require('./passes/blocks').blocks; // D192: headings and text on a screen, no tile — canvas, Document mode, an org screen's draft
   P.termHome = require('./passes/termhome').termHome; // D255: which home a terminal mounts — yours, or a fresh one; the chip's change menu (HARNESS_ISOLATE=1 for the fresh home)
+  P.approvalHome = require('./passes/approvalhome').approvalHome; // D255: a workspace agent's start's Home line on the approval sheet — the tile's rows, fresh preselected, trust warned and armed; dark/light, 1400/430
   P.homeChoice = require('./passes/homechoice').homeChoice; // D255: the question before the first session on a tile that isn't only yours — both choices, Cancel, remembered (HARNESS_ISOLATE=1)
   P.richCopy = require('./passes/richcopy').richCopy; // D199/#26: copy with formatting — a right-click, xbin.copy, the agent's Copy; a coloured fence
   P.tiled = require('./passes/tiled').tiled; // D193: Tiled — one tile fills the screen, splits, dividers, swaps, a phone, an org screen's draft

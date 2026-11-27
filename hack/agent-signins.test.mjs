@@ -2,7 +2,7 @@
 // calls and words (D230). node --test hack/agent-signins.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { signinsApi, SigninsError, harnessOf, whyNot, kindWords, dayWords, expiryWords, signinChip, savedHint, startSignInWords, nextStep, trustWords, namesWords, offerWords, homeWords, homeCopyWords, homeChoiceWords, isFresh, homeQuestion, homeBody, fmtBytes, HOME_DOCS } from '../web/agent-signins.js';
+import { signinsApi, SigninsError, harnessOf, whyNot, kindWords, dayWords, expiryWords, signinChip, savedHint, startSignInWords, nextStep, trustWords, namesWords, offerWords, homeWords, homeCopyWords, homeChoiceWords, homeAboutWords, homeLoginNote, isFresh, homeQuestion, homeBody, fmtBytes, HOME_DOCS } from '../web/agent-signins.js';
 
 const DAY = 86400000;
 
@@ -294,9 +294,14 @@ test('which home a session mounts (D255): "yours", "fresh here", what trusting m
   assert.equal(kept.state, 'kept, not used while you trust this tile');
   assert.equal(kept.forget, "Forget this tile's home");
   assert.match(kept.confirm, /Your real home is not touched/);
-  assert.equal(kept.adopted, '');
-  assert.match(homeCopyWords({ tile: 'apps/crm', adopted: true }).adopted, /what you wrote on this tile before, when it was a copy of your home/);
-  assert.match(homeCopyWords({ tile: 'apps/crm', before: 'x' }).before, /A copy of your home from before is kept beside it, not used/);
+  assert.equal(kept.before, '');
+  // a copy of the home an earlier xbin kept for the tile (v0.3.82–85): its own row, kept as it was, never used — and what it may hold
+  const before = homeCopyWords({ id: 'hc_1.before', tile: 'apps/crm', before: true, bytes: 2048 });
+  assert.equal(before.before, "Kept from before: this tile's copy of your home from an earlier version — it may hold copies of files from your real home that were changed here (keys, logins, history).");
+  assert.equal(before.state, 'kept as it was, not used');
+  assert.equal(before.forget, 'Forget this copy');
+  assert.match(before.confirm, /^Delete the copy of your home kept from before for apps\/crm \(2 KB\)\? It can't be brought back\. Your real home, and this tile's fresh home, are not touched\.$/);
+  assert.doesNotMatch(JSON.stringify(before), /bring|merge|copy it (in|over)|·/i, 'nothing offers to bring it over');
   assert.equal(homeCopyWords({ tile: 'apps/crm', bytes: 1, sessions: 2 }).state, 'in use by 2 sessions');
   assert.match(homeCopyWords({ tile: 'apps/crm', bytes: 1, sessions: 2 }).confirm, /Your 2 sessions on it will be ended/);
   assert.match(homeCopyWords({ tile: 'apps/gone', gone: true }).state, /its tile is gone — kept until you forget it/); // xbind removes none on its own
@@ -369,4 +374,37 @@ test('forgetting a tile\'s home is one call: DELETE /agent/signins/homes/<id>', 
   const api = signinsApi(async (url, init) => { calls.push([init.method, url]); return new Response(JSON.stringify({ ok: true, tile: 'apps/crm', ended: 1 }), { status: 200, headers: { 'content-type': 'application/json' } }); });
   assert.deepEqual(await api.forgetHome('hc_a/b'), { ok: true, tile: 'apps/crm', ended: 1 });
   assert.deepEqual(calls, [['DELETE', '/api/xbin/agent/signins/homes/hc_a%2Fb']]);
+});
+
+test('the home chip\'s dialog (D255): the question\'s rows, a line per fact, the warning on the trust action alone — and, on a fresh home, where a login goes', () => {
+  const trust = { tile: 'apps/leads', basis: 'tb2_x', ownerKind: 'org', owner: 'sales', ownerName: 'Sales', editors: ['dev1'], allowed: true };
+  const a = homeAboutWords({ mode: 'fresh', why: 'x', confined: true, trust }, { mode: 'fresh' }, 'apps/leads', { id: 'hc_1' });
+  assert.equal(a.title, 'Your home on this tile: fresh');
+  assert.deepEqual(a.facts.map((f) => [f.key, f.chips]), [['tile', ['apps/leads']], ['owner', ['org sales (Sales)']], ['editors', ['dev1']]]);
+  assert.deepEqual(a.lines, ['This session sees a fresh home for this tile: nothing from your home. What you set up here stays here.',
+    "You're an admin: until you trust this tile, sessions here are confined like a member's — the workspace read-only, no mounts, not the host's network."]);
+  assert.equal(a.trust.label, 'Trust this tile');
+  assert.match(a.trust.risk, /can read and change your home/);
+  assert.ok(!a.lines.some((l) => /read and change your home/.test(l)), 'the warning is on the trust action alone');
+  assert.equal(a.forget, "Forget this tile's home");
+  assert.equal(a.toFresh, null);
+  assert.doesNotMatch(JSON.stringify(a), /·/);
+  // a member: no confined line
+  assert.equal(homeAboutWords({ mode: 'fresh', trust }, null, 'apps/leads', null).lines.length, 1);
+  // trusting is switched off: no action, the reason
+  const off = homeAboutWords({ mode: 'fresh', trust: { ...trust, allowed: false, forbidden: 'Trusting is off' } }, null, 'apps/leads', null);
+  assert.equal(off.trust, null);
+  assert.equal(off.forbidden, 'Trusting is off.');
+  // a tile they trust: their real home, and the way back
+  const t = homeAboutWords({ mode: 'own', trusted: true }, { mode: 'own', trusted: true }, 'apps/leads', null);
+  assert.equal(t.title, 'Your home on this tile: yours');
+  assert.match(t.lines[0], /^This session sees your real home, read and written: you trust this tile\./);
+  assert.equal(t.toFresh.label, 'Use a fresh home here');
+  assert.equal(t.trust, null);
+  assert.deepEqual(t.facts, [{ key: 'tile', label: 'Tile', chips: ['apps/leads'] }]);
+  // where a login made on the tile goes
+  assert.equal(homeLoginNote({ mode: 'fresh' }), "This session has this tile's fresh home: signing in here stores the login in it, where this tile's code can read it.");
+  assert.equal(homeLoginNote({ mode: 'copy' }), homeLoginNote({ mode: 'fresh' }));
+  assert.equal(homeLoginNote({ mode: 'own' }), '');
+  assert.equal(homeLoginNote(null), '');
 });

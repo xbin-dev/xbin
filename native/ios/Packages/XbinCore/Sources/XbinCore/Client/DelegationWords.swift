@@ -440,7 +440,16 @@ public enum DelegationWords {
         /// agent's work mode (xbind's `resumeModeNotTaken`, D251 review M2):
         /// said, the web's words. "" otherwise.
         public var resumed: String = ""
+        /// Which home the session has (D255; xbind's `home`): the tile's
+        /// fresh home, or the person's real one on a tile they trust — a
+        /// fact here; the choice is the web's sheet's Home line. "" on the
+        /// person's own tile, or from an xbind before it.
+        public var home: String = ""
     }
+
+    /// The session's home, as a fact (the web's HOME_FACT).
+    public static let homeFresh = "A fresh home on this tile"
+    public static let homeTrusted = "Your real home (you trust this tile)"
 
     /// What the app says of a start whose coding agent, model and mode the
     /// person may pick on the web's sheet (D250).
@@ -512,7 +521,16 @@ public enum DelegationWords {
                 + (whose.isEmpty ? "." : ", with the tile's trust line under it.") + " Allowed here, the session has no saved sign-in." : "",
             picks: s["choices"]?.objectValue != nil ? picksOnWeb : "",
             resumed: (s["resumeModeNotTaken"]?.stringValue ?? "").isEmpty ? ""
-                : "It was in \(s["resumeModeNotTaken"]?.stringValue ?? ""), which skips every check; it resumes in \(nonEmpty(s["mode"]?.stringValue) ?? "its own default mode").")
+                : "It was in \(s["resumeModeNotTaken"]?.stringValue ?? ""), which skips every check; it resumes in \(nonEmpty(s["mode"]?.stringValue) ?? "its own default mode").",
+            home: homeFact(s["home"]))
+    }
+
+    /// The session's home as a fact (D255): fresh — "copy", D245's word,
+    /// reads as fresh — or the real home where the person trusts the tile.
+    static func homeFact(_ h: JSONValue?) -> String {
+        guard let h, h.objectValue != nil else { return "" }
+        let mode = h["mode"]?.stringValue ?? ""
+        return mode == "fresh" || mode == "copy" ? homeFresh : h["trusted"]?.boolValue == true ? homeTrusted : ""
     }
 
     private static func nonEmpty(_ s: String?) -> String? { (s ?? "").isEmpty ? nil : s }

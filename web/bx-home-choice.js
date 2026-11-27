@@ -20,6 +20,12 @@
  * script's click) and waits until everyone who can change the tile has
  * been shown. Fires `bx-home-choice` (bubbles, composed) once with
  * {choice: 'fresh' | 'trust' | null} — null: Cancel, Escape, the backdrop.
+ *
+ * With .about (homeAboutWords: the home chip's dialog) it says what the
+ * session's home is instead, laid out the same way — the tile's rows, one
+ * line per fact — with its actions: Close, Forget this tile's home, Use a
+ * fresh home here (on a tile they trust), Trust this tile (warned, armed,
+ * for .basis). It fires {choice: 'trust' | 'fresh' | 'forget' | null}.
  */
 import { LitElement, html, css, nothing } from 'lit';
 import { scrollCss } from '/vendor/scroll-css.js';
@@ -30,6 +36,8 @@ import { homeChoiceWords } from '/vendor/agent-signins.js';
 export class BxHomeChoice extends LitElement {
   static properties = {
     question: { attribute: false },
+    about: { attribute: false }, // the chip's dialog: homeAboutWords (null: the question)
+    basis: { type: String }, // .about's trust action is armed for it
     error: { type: String },
     _all: { state: true }, // everyone who can (or could) change the tile is shown
   };
@@ -61,6 +69,12 @@ export class BxHomeChoice extends LitElement {
     .choice.trust { border-color: var(--bx-warn, #F2994A); }
     .choice p { margin: 8px 0 0; }
     .choice .risk { color: var(--bx-warn, #F2994A); }
+    ul.lines { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+    ul.lines li { margin: 0; }
+    .more { margin: 12px 0 0; color: var(--bx-muted, #A3A6B6); }
+    .more a { color: var(--bx-accent, #8C9BFF); }
+    .btns { gap: 8px; flex-wrap: wrap; }
+    button.danger { color: var(--bx-danger, #FF7A7A); border-color: var(--bx-danger, #FF7A7A); }
     .forbidden { margin: 12px 0 0; color: var(--bx-muted, #A3A6B6); }
     .btns { display: flex; justify-content: flex-end; margin-top: 16px; }
     button.act { box-sizing: border-box; min-height: var(--bx-control-h, 28px); font: inherit; font-weight: 600; padding: 4px 11px; cursor: pointer;
@@ -82,7 +96,7 @@ export class BxHomeChoice extends LitElement {
   #armed = new ArmedButtons(this); // "Trust this tile": the person's deliberate click
   #onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.#done(null); } };
 
-  constructor() { super(); this.error = ''; this._all = false; }
+  constructor() { super(); this.error = ''; this._all = false; this.about = null; this.basis = ''; }
   connectedCallback() {
     super.connectedCallback();
     document.addEventListener('keydown', this.#onKey, true);
@@ -95,9 +109,42 @@ export class BxHomeChoice extends LitElement {
   }
 
   /** words(): what the sheet says now (the harness reads it through the frame's testApi). */
-  words() { return homeChoiceWords(this.question, this._all); }
+  words() { return this.about || homeChoiceWords(this.question, this._all); }
+
+  #facts(facts) {
+    return html`<dl class="facts">${facts.map((f) => html`<div class="fact" data-fact=${f.key}><dt>${f.label}</dt>
+      <dd>${f.chips.map((c) => html`<span class="chip">${c}</span>`)}</dd></div>`)}</dl>`;
+  }
+
+  // the chip's dialog: what this session's home is, and the changes
+  #renderAbout(a) {
+    return html`
+      <div class="backdrop" @click=${() => this.#done(null)}></div>
+      <div class="box about" role="dialog" aria-modal="true" aria-labelledby="hc-title">
+        <h3 id="hc-title">${a.title}</h3>
+        ${this.#facts(a.facts)}
+        <ul class="lines">${a.lines.map((l) => html`<li>${l}</li>`)}</ul>
+        ${this.error ? html`<p class="err" role="alert"><bx-icon name="error"></bx-icon> ${this.error}</p>` : nothing}
+        ${a.trust ? html`<div class="choice trust">
+          <button class="act warn" data-choice="trust" data-armed=${this.basis || ''} aria-disabled="true"
+            @click=${(e) => { if (this.#armed.may(e)) this.#done('trust'); }} @keydown=${this.#armed.key}><bx-icon name="warning"></bx-icon>${a.trust.label}</button>
+          <p class="risk">${a.trust.risk}</p>
+          <p>${a.trust.then}</p>
+        </div>` : a.forbidden ? html`<p class="forbidden" data-forbidden>${a.forbidden}</p>` : nothing}
+        ${a.toFresh ? html`<div class="choice fresh">
+          <button class="act" data-choice="fresh" @click=${() => this.#done('fresh')}>${a.toFresh.label}</button>
+          <p>${a.toFresh.line}</p>
+        </div>` : nothing}
+        <p class="more"><a href=${a.docs} target="_blank" rel="noopener">How homes on tiles work</a></p>
+        <div class="btns">
+          ${a.forget ? html`<button class="act danger" data-choice="forget" @click=${() => this.#done('forget')}>${a.forget}</button>` : nothing}
+          <button class="act primary" data-choice="close" @click=${() => this.#done(null)}>Close</button>
+        </div>
+      </div>`;
+  }
 
   render() {
+    if (this.about) return this.#renderAbout(this.about);
     const w = this.words();
     const q = this.question || {};
     // the trust button is armed for what it stands for: the question's basis, and whether everyone has been shown
@@ -107,8 +154,7 @@ export class BxHomeChoice extends LitElement {
       <div class="box" role="dialog" aria-modal="true" aria-labelledby="hc-title">
         <h3 id="hc-title">${w.title}</h3>
         <p class="intro">${w.intro}</p>
-        <dl class="facts">${w.facts.map((f) => html`<div class="fact" data-fact=${f.key}><dt>${f.label}</dt>
-          <dd>${f.chips.map((c) => html`<span class="chip">${c}</span>`)}</dd></div>`)}</dl>
+        ${this.#facts(w.facts)}
         ${w.more > 0 ? html`<button class="link" data-show-all @click=${() => { this._all = true; }}>${w.showAll}</button>` : nothing}
         ${this.error ? html`<p class="err" role="alert"><bx-icon name="error"></bx-icon> ${this.error}</p>` : nothing}
         <div class="choice fresh">

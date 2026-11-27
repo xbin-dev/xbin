@@ -212,10 +212,10 @@ function homesSection(el, d, now) {
   return html`<section class="homes">
     <div class="row"><h4>Your homes on tiles you haven't trusted</h4></div>
     <p class="lead">On a tile that isn't only yours and that you haven't trusted, your sessions have a fresh home of their own: nothing from your home is visible to that tile, and what you set up there stays there. Trusting a tile copies nothing either way. <a href=${HOME_DOCS} target="_blank" rel="noopener">How this works</a></p>
-    <div class="items">${rows.map((c) => { const w = homeCopyWords(c); return html`<div class="item" data-home-copy=${c.id} data-unused=${c.unused ? 'true' : 'false'}>
+    <div class="items">${rows.map((c) => { const w = homeCopyWords(c); return html`<div class="item" data-home-copy=${c.id} data-unused=${c.unused ? 'true' : 'false'} data-kept-before=${c.before ? 'true' : 'false'}>
       <div class="what"><span class="name">${c.name && c.name !== c.tile ? html`${c.name} ` : nothing}<code>${c.tile}</code></span>
         <div class="meta"><span>since ${dayWords(c.created, now)}</span>${fmtBytes(c.bytes) ? html`<span>${fmtBytes(c.bytes)}</span>` : nothing}<span class=${c.unused || c.gone ? 'muted' : ''} data-state>${w.state}</span></div>
-        ${w.adopted ? html`<div class="meta muted" data-adopted>${w.adopted}</div>` : nothing}${w.before ? html`<div class="meta muted" data-before>${w.before}</div>` : nothing}</div>
+        ${c.before ? html`<div class="meta" data-before>${w.before}</div>` : nothing}</div>
       ${el._m.forgetting === c.id
         ? html`<span class="confirm" data-confirm><span class="warn">${w.confirm}</span>
             <button class="forget-home yes" ?disabled=${!!el._m.busy} @click=${() => { set(el, { forgetting: '' }); act(el, c.id, () => el.api.forgetHome(c.id)); }}>Forget it</button>

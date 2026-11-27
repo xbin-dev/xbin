@@ -31,7 +31,7 @@ export function homeRow(req, ticks = null) {
   const trust = t.home === 'trust';
   const pick = (v) => (e) => { if (e.target.checked) t.set({ home: v, trust: v === 'trust' }); };
   return html`<dt>Home</dt><dd data-row="home" data-home=${trust ? 'trust' : 'fresh'}>
-      <div class="facts small" data-home-facts>${w.facts.map((f) => html`<div data-fact=${f.key}><span class="muted">${f.label}</span> ${f.chips.map((c) => html`<span class="chip">${c}</span> `)}</div>`)}
+      <div class="homefacts small" data-home-facts>${w.facts.map((f) => html`<div class="fact" data-fact=${f.key}><span class="muted">${f.label}</span><span class="chips">${f.chips.map((c) => html`<span class="chip">${c}</span>`)}</span></div>`)}
         ${w.more > 0 && ticks ? html`<button class="link" data-show-all-home @click=${() => { t.guard.rearm(); t.set({ all: true }); }}>${w.showAll}</button>` : nothing}</div>
       ${ticks ? html`<label class="row"><input type="radio" name="home" data-home-choice="fresh" .checked=${!trust} @change=${pick('fresh')}>
           <span><b>${w.fresh.label}</b><div class="small">${w.fresh.line}</div></span></label>` : html`<div class="small"><b>${w.fresh.label}</b> ${w.fresh.line}</div>`}

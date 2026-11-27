@@ -12,7 +12,10 @@
 // starts nothing (no tab, no session); (c) "Use a fresh home here" (the
 // person's click) starts the terminal on a fresh home — the bar says so —
 // and the answer is remembered: (d) the second terminal starts without a
-// question; (e) the chip's change menu offers "Trust this tile"; (f) after
+// question; (e) the chip's change menu offers "Trust this tile" — and a
+// start that said it asked but was refused (the tile changed between the
+// question and the start: xbind found no answer after all) asks again over
+// its tab, a terminal and an agent tab alike, then starts; (f) after
 // a forget the question is back, and "Trust this tile" on the sheet is
 // armed (not as it appears, not a script's click, not Enter) and gives the
 // real home. Then the sheet and the chip, shot dark and light, desktop and
@@ -114,10 +117,52 @@ async function homeChoice(browser) {
 
   // (e) the chip's change menu — a click on the chip itself (a plain button: nothing it opens is decided by the click)
   await page.locator(`bx-frame[src="${TILE}"] .status button.home`).evaluate((b) => b.click());
-  await waitFor(page, (t, tile) => !!t.frameFor(tile)?.testApi().dialog, TILE, { timeout: 15000, label: 'the chip opens its change menu' });
-  const dlg = await fr(page, TILE, (f) => f.dialog);
-  check(dlg.buttons.some((b) => b.label === 'Trust this tile' && b.armed) && dlg.buttons.some((b) => b.label === "Forget this tile's home"), `the change menu: ${JSON.stringify(dlg.buttons)}`);
-  await fr(page, TILE, (f) => f.answerDialog(null));
+  await waitFor(page, (t, tile) => !!t.frameFor(tile)?.testApi().homeAbout, TILE, { timeout: 15000, label: 'the chip opens its change menu' });
+  const dlg = await fr(page, TILE, (f) => f.homeAbout);
+  check(dlg.trust && dlg.trust.label === 'Trust this tile' && dlg.basis && dlg.forget === "Forget this tile's home"
+    && (await page.locator(`${sheetSel} button[data-choice="trust"][data-armed]`).count()) === 1, `the change menu: ${JSON.stringify({ trust: dlg.trust && dlg.trust.label, forget: dlg.forget })}`);
+  await fr(page, TILE, (f) => f.answerHomeAbout(null));
+
+  // (e2) a start that said it asked, refused (xbind found no answer after all: the tile changed between the question and the start) —
+  // the window asks again over the tab, then starts it; a terminal (its handshake refused) and an agent tab (its POST: 409 needsHome)
+  for (const kind of ['shell', 'agent']) {
+    for (const s of await sessions()) await ctx.request.delete(`${URL}/ws/term?session=${encodeURIComponent(s.id)}`);
+    await waitFor(page, (t, tile) => (t.frameFor(tile)?.testApi().tabs || []).every((x) => x.ended || !x.id), TILE, { timeout: 30000, label: 'the sessions end' }).catch(() => {});
+    await forgetHomes(ctx, get);
+    // the window's look says "nothing to ask" — as it was a moment before the answer went
+    let looked = 0;
+    const stale = (route) => (route.request().method() === 'GET' && looked++ === 0
+      ? route.fulfill({ contentType: 'application/json', body: JSON.stringify({ home: { mode: 'fresh', choice: 'fresh', ask: false } }) }) : route.fallback());
+    const homeGet = (u) => u.pathname === '/api/xbin/agent/signins/home';
+    await ctx.route(homeGet, stale);
+    await fr(page, TILE, (f) => f.open('term')); // (the last tab's end closed the window; the stale look asks nothing, so nothing opens it)
+    const tabs0 = await fr(page, TILE, (f) => f.tabs.length);
+    await fr(page, TILE, (f, t, k) => { f.startKind(k, k === 'agent' ? 'fake' : undefined); }, kind);
+    await waitSheet(page, `${kind}: refused, the window asks again`).catch(async (e) => {
+      // what the window and its last tab show, for the log (a terminal's screen, an agent tab's error)
+      const st = await fr(page, TILE, (f) => ({ tabs: f.tabs, asking: !!f.homeChoice, error: f.tabs.length && f.agent(f.tabs.length - 1)?.error }));
+      const screen = await page.locator(`bx-frame[src="${TILE}"] bx-terminal`).last()
+        .evaluate((el) => { const t = el.testApi(); const out = []; for (let r = 0; r < 30; r++) out.push(t.screenLine(r)); return out.join('\n').trim(); }).catch(() => '');
+      log(`${kind}: not asked again — looked ${looked}; ${JSON.stringify(st)}\n${screen}`);
+      throw e;
+    });
+    await ctx.unroute(homeGet, stale);
+    const tab = await fr(page, TILE, (f) => f.tabs[f.tabs.length - 1]);
+    const ag = kind === 'agent' ? await fr(page, TILE, (f) => f.agent(f.tabs.length - 1)) : null;
+    check(looked >= 2 && (await fr(page, TILE, (f) => f.tabs.length)) === tabs0 + 1 && !tab.id && (await sessions()).length === 0 && (!ag || !ag.error),
+      `${kind}: the refused start asks again over its tab — nothing started, no raw error (${JSON.stringify({ looked, tab, error: ag && ag.error })})`);
+    await page.locator(`${sheetSel} button[data-choice="fresh"]`).click();
+    await waitFor(page, (t, tile) => { const a = t.frameFor(tile)?.testApi(); const x = a && a.tabs[a.tabs.length - 1]; return !!x && !!x.id; }, TILE, { timeout: 60000, label: `${kind}: answered, the tab starts` });
+    if (kind === 'shell') {
+      const rows2 = (await sessions()).filter((x) => x.home);
+      check(rows2.length === 1 && rows2[0].home.mode === 'fresh' && rows2[0].home.choice === 'fresh', `${kind}: answered again, its session starts on the fresh home (${JSON.stringify(rows2.map((x) => x.home))})`);
+    } else {
+      // (the fake coding agent's binary is outside what a confined session's sandbox sees under this harness: its session ends at once —
+      // what is checked is that the start, refused, went through once answered)
+      const h3 = await here(), last = await fr(page, TILE, (f) => f.tabs[f.tabs.length - 1]);
+      check(!!last.id && h3.mode === 'fresh' && h3.choice === 'fresh' && !h3.ask, `${kind}: answered again, its start goes through on the fresh home (${JSON.stringify({ id: last.id, home: h3.mode, choice: h3.choice })})`);
+    }
+  }
 
   // (f) after a forget the question is back; "Trust this tile" is armed
   for (const s of await sessions()) await ctx.request.delete(`${URL}/ws/term?session=${encodeURIComponent(s.id)}`);
@@ -160,11 +205,11 @@ async function homeChoice(browser) {
       await V.page.waitForTimeout(300);
       await shotEl(V.page, `bx-frame[src="${TILE}"] .status`, `home-choice-chip-${theme}-${width}`);
       await fr(V.page, TILE, (f) => { f.aboutHome(); }); // (the chip's click: (e) clicks the real one)
-      await waitFor(V.page, (t, tile) => !!t.frameFor(tile)?.testApi().dialog, TILE, { timeout: 15000, label: 'the change menu' });
-      await V.page.waitForTimeout(700);
+      await waitFor(V.page, (t, tile) => !!t.frameFor(tile)?.testApi().homeAbout, TILE, { timeout: 15000, label: 'the change menu' });
+      await V.page.waitForTimeout(700); // armed: the trust button as the person sees it
       await V.page.screenshot({ path: `${OUT}/home-choice-menu-${theme}-${width}.png` });
       log('wrote', `home-choice-menu-${theme}-${width}.png`);
-      await fr(V.page, TILE, (f) => f.answerDialog(null));
+      await fr(V.page, TILE, (f) => f.answerHomeAbout(null));
       await V.clean();
       await forgetHomes(V.ctx, V.get);
       await closeCtx(V.ctx, V.page);

@@ -676,6 +676,12 @@ struct AgentApprovalSheet: View {
                 }
                 .accessibilityIdentifier("approval-signin")
             }
+            if !s.home.isEmpty, !v.continuing {
+                // which home it has (D255): a fact — the choice is the web's sheet's Home line; allowed here, a start on a
+                // tile not trusted has the tile's fresh home
+                ApprovalRow(label: "Home") { Text(verbatim: s.home).font(.callout) }
+                    .accessibilityIdentifier("approval-home")
+            }
             if !v.continuing { // (a new start's: a continued session keeps its own, which its chips say)
                 ApprovalRow(label: "Network") { Text(verbatim: s.network).font(.callout) }
                 ApprovalRow(label: "Other tiles") { Text(verbatim: s.others).font(.callout) }

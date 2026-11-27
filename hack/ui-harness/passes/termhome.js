@@ -8,12 +8,13 @@
 //
 // Under HARNESS_ISOLATE=1 (real sandboxes) this checks: (a) answered "a
 // fresh home here", a terminal's status bar says "home: fresh here", and
-// its row says fresh; (b) the chip opens xbin's dialog — what the fresh
-// home is, why, that the admin who runs this pass is confined like a
-// member until they trust the tile, what trusting means (two things) —
-// with "Trust this tile" and "Forget this tile's home"; the button that
-// trusts is ARMED: not a script's click, not Enter, not as it appears —
-// the person's own click a moment later; (c) trusting gives a NEW terminal
+// its row says fresh; (b) the chip opens xbin's dialog, laid out as the
+// question is — the tile's facts as labelled rows of chips, then one line
+// per fact (what this session sees; that the admin who runs this pass is
+// confined like a member until they trust the tile), the warning only on
+// the trust action, no "·" — with "Trust this tile" and "Forget this
+// tile's home"; the button that trusts is ARMED: not a script's click, not
+// Enter, not as it appears — the person's own click a moment later; (c) trusting gives a NEW terminal
 // the real home ("home: yours", a button: there is a way back), the open
 // one stays on its fresh home; (d) "Use a fresh home here" on the trusted
 // one says what it ends, and ends the terminal that had the real home —
@@ -79,39 +80,43 @@ async function termHome(browser) {
   check(!!row && row.home.mode === 'fresh' && row.home.choice === 'fresh' && !row.home.ask && !!row.home.trust && /agent-signins\.md/.test(row.home.docs), `the session's row carries its home (${JSON.stringify(row && row.home)})`);
   await shotEl(page, `bx-frame[src="${TILE}"] .status`, 'term-home-fresh-bar');
 
-  // ---- (b) the chip's dialog ----
+  // ---- (b) the chip's dialog: the question's layout, its about view ----
+  const SHEET = `bx-frame[src="${TILE}"] bx-home-choice`;
+  const about = (label) => waitFor(page, (t, tile) => !!t.frameFor(tile)?.testApi().homeAbout, TILE, { timeout: 15000, label });
   await fr(page, TILE, (f) => { f.aboutHome(); });
-  await waitFor(page, (t, tile) => !!t.frameFor(tile)?.testApi().dialog, TILE, { timeout: 15000, label: 'the home chip opens its dialog' });
-  let dlg = await fr(page, TILE, (f) => f.dialog);
-  const msg = dlg.message || '';
-  check(dlg.title === 'Your home on this tile: fresh' && /nothing from your home is visible to this tile, and what you set up here stays here/.test(msg) && /it belongs to the org sales/.test(msg),
-    `the dialog: what the fresh home is, and why (${msg.replace(/\s+/g, ' ').slice(0, 300)}…)`);
-  check(/means two things: xbin uses your saved sign-in here, and this tile's code can read and change your home/.test(msg), 'the dialog says what trusting means — two things');
-  check(row.home.confined === true && /confined like a member's until you trust this tile/.test(msg), `an admin's session on a fresh home is a member's, and says so (${row.home.confined})`);
-  const labels = dlg.buttons.map((b) => b.label);
-  check(labels.includes('Trust this tile') && labels.includes("Forget this tile's home") && !labels.some((l) => /copy.*over|merge|bring/i.test(l)),
-    `the dialog's choices: ${JSON.stringify(labels)}`);
-  const armedKey = (dlg.buttons.find((b) => b.value === 'trust') || {}).armed;
-  check(!!armedKey && armedKey === row.home.trust.basis, `"Trust this tile" is an armed button, for the question as shown (${armedKey})`);
-  await shotEl(page, `bx-frame[src="${TILE}"] bx-dialog`, 'term-home-dialog');
+  await about('the home chip opens its dialog');
+  let dlg = await fr(page, TILE, (f) => f.homeAbout);
+  const facts = Object.fromEntries(dlg.facts.map((x) => [x.key, x.chips]));
+  check(dlg.title === 'Your home on this tile: fresh' && facts.tile && facts.tile.includes(TILE) && facts.owner && /org sales/.test(facts.owner[0]) && (facts.editors || []).some((c) => /^dev1/.test(c)),
+    `the dialog: the tile's facts, a labelled row each (${JSON.stringify(dlg.facts)})`);
+  check(dlg.lines[0] === 'This session sees a fresh home for this tile: nothing from your home. What you set up here stays here.' && dlg.lines.length <= 3,
+    `then one short line per fact (${JSON.stringify(dlg.lines)})`);
+  check(row.home.confined === true && dlg.lines.some((l) => /^You're an admin: until you trust this tile, sessions here are confined like a member's/.test(l)), `an admin's session on a fresh home is a member's, and says so (${row.home.confined})`);
+  check(!!dlg.trust && dlg.trust.label === 'Trust this tile' && /can read and change your home/.test(dlg.trust.risk) && !dlg.lines.some((l) => /read and change your home/.test(l)) && dlg.forget === "Forget this tile's home" && !dlg.toFresh,
+    `the warning is on the trust action alone; Forget is there (${JSON.stringify({ trust: dlg.trust, forget: dlg.forget })})`);
+  const sheetText = await page.locator(SHEET).evaluate((el) => el.shadowRoot.textContent);
+  check(!/·/.test(sheetText) && !/copy.*over|merge|bring/i.test(sheetText) && (await page.locator(`${SHEET} .chip`).count()) >= 4 && (await page.locator(`${SHEET} .choice.trust [data-choice="trust"]`).count()) === 1,
+    'no "·", nothing offered to bring files over, its values chips, the trust action in its warned box');
+  check(dlg.basis === row.home.trust.basis, `"Trust this tile" is armed for the question as shown (${dlg.basis})`);
+  await shotEl(page, `${SHEET} .box`, 'term-home-dialog');
 
   // ---- (c) trust: only the person's own click on the armed button ----
-  const TRUST = `bx-frame[src="${TILE}"] bx-dialog button[data-armed]`;
-  await fr(page, TILE, (f) => f.answerDialog(null));
+  const TRUST = `${SHEET} button[data-choice="trust"]`;
+  await fr(page, TILE, (f) => f.answerHomeAbout(null));
   await fr(page, TILE, (f) => { f.aboutHome(); });
   await page.locator(TRUST).waitFor({ timeout: 15000 });
   const early = await page.locator(TRUST).getAttribute('aria-disabled');
   await page.locator(TRUST).click({ force: true }); // a real click, before it is armed
-  check(early === 'true' && !!(await fr(page, TILE, (f) => f.dialog)) && !(await here()).trusted, `the trust button is not armed as it appears (aria-disabled ${early}): an early click trusts nothing`);
+  check(early === 'true' && !!(await fr(page, TILE, (f) => f.homeAbout)) && !(await here()).trusted, `the trust button is not armed as it appears (aria-disabled ${early}): an early click trusts nothing`);
   await page.locator(`${TRUST}[aria-disabled="false"]`).waitFor({ timeout: 10000 });
   await page.locator(TRUST).evaluate((b) => b.click()); // a script's click
   await page.locator(TRUST).focus();
   await page.keyboard.press('Enter');
   await page.waitForTimeout(300);
-  dlg = await fr(page, TILE, (f) => f.dialog);
+  dlg = await fr(page, TILE, (f) => f.homeAbout);
   check(!!dlg && /fresh/.test(dlg.title || '') && !(await here()).trusted, 'a script\'s click and Enter on the armed button trust nothing: the dialog is still asking');
   await page.locator(TRUST).click(); // the person's
-  await waitFor(page, (t, tile) => { const d = t.frameFor(tile)?.testApi().dialog; return !!d && /New sessions on this tile have your real home/.test(d.message || ''); }, TILE, { timeout: 15000, label: 'trusted: the dialog says what happens now' });
+  await waitFor(page, (t, tile) => { const d = t.frameFor(tile)?.testApi().dialog; return !!d && /New sessions on this tile have your real home/.test(d.message || ''); }, TILE, { timeout: 15000, label: 'trusted: xbin says what happens now' });
   await fr(page, TILE, (f) => f.answerDialog('ok'));
   let v = await here();
   check(v.mode === 'own' && v.trusted && v.choice === 'trust', `trusted: a new session would have the real home (${JSON.stringify(v)})`);
@@ -126,15 +131,15 @@ async function termHome(browser) {
 
   // ---- (d) back to a fresh home from the trusted chip: says what it ends, ends it ----
   await fr(page, TILE, (f) => { f.aboutHome(); });
-  await waitFor(page, (t, tile) => !!t.frameFor(tile)?.testApi().dialog, TILE, { timeout: 15000, label: 'the trusted chip opens its dialog' });
-  dlg = await fr(page, TILE, (f) => f.dialog);
-  check(dlg.title === 'Your home on this tile: yours' && dlg.buttons.some((b) => b.value === 'fresh' && b.label === 'Use a fresh home here') && !dlg.buttons.some((b) => b.value === 'trust'),
-    `the trusted chip's dialog: ${JSON.stringify(dlg.buttons.map((b) => b.label))}`);
-  await shotEl(page, `bx-frame[src="${TILE}"] bx-dialog`, 'term-home-trusted-dialog');
-  await fr(page, TILE, (f) => f.answerDialog('fresh'));
+  await about('the trusted chip opens its dialog');
+  dlg = await fr(page, TILE, (f) => f.homeAbout);
+  check(dlg.title === 'Your home on this tile: yours' && dlg.toFresh && dlg.toFresh.label === 'Use a fresh home here' && !dlg.trust && /^This session sees your real home/.test(dlg.lines[0] || ''),
+    `the trusted chip's dialog: ${JSON.stringify({ lines: dlg.lines, toFresh: dlg.toFresh, trust: dlg.trust })}`);
+  await shotEl(page, `${SHEET} .box`, 'term-home-trusted-dialog');
+  await fr(page, TILE, (f) => f.answerHomeAbout('fresh'));
   await waitFor(page, (t, tile) => { const d = t.frameFor(tile)?.testApi().dialog; return !!d && /Use a fresh home here\?/.test(d.title || ''); }, TILE, { timeout: 15000, label: 'it asks first' });
-  dlg = await fr(page, TILE, (f) => f.dialog);
-  check(/Your session here with your real home is ended — this one too/.test(dlg.message || ''), `it says what it ends: ${dlg.message}`);
+  let cd = await fr(page, TILE, (f) => f.dialog);
+  check(/Your session here with your real home is ended — this one too/.test(cd.message || ''), `it says what it ends: ${cd.message}`);
   await fr(page, TILE, (f) => f.answerDialog('ok'));
   for (let i = 0; i < 100; i++) { rows = await live(); if (rows.length === 1) break; await page.waitForTimeout(100); }
   v = await here();
@@ -146,11 +151,11 @@ async function termHome(browser) {
   // ---- (e) forget ----
   await fr(page, TILE, (f, t, i) => f.setActiveTab(i), freshTab);
   await fr(page, TILE, (f) => { f.aboutHome(); });
-  await waitFor(page, (t, tile) => !!t.frameFor(tile)?.testApi().dialog, TILE, { timeout: 15000, label: 'the dialog again' });
-  await fr(page, TILE, (f) => f.answerDialog('forget'));
+  await about('the dialog again');
+  await fr(page, TILE, (f) => f.answerHomeAbout('forget'));
   await waitFor(page, (t, tile) => { const d = t.frameFor(tile)?.testApi().dialog; return !!d && /Forget this tile's home\?/.test(d.title || ''); }, TILE, { timeout: 15000, label: 'forget asks first' });
-  dlg = await fr(page, TILE, (f) => f.dialog);
-  check(/Your real home is not touched/.test(dlg.message), `forget says what it does (${dlg.message})`);
+  cd = await fr(page, TILE, (f) => f.dialog);
+  check(/Your real home is not touched/.test(cd.message), `forget says what it does (${cd.message})`);
   await fr(page, TILE, (f) => f.answerDialog('ok'));
   let gone = null;
   for (let i = 0; i < 100 && !gone; i++) { const x = await get(); if (!(x.homes || []).length) gone = x; else await page.waitForTimeout(200); }

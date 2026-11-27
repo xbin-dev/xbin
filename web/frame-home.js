@@ -14,13 +14,13 @@
  * started on a home nobody chose.
  *
  * aboutHome(f) is the chip's click: what the session's home is, and the
- * changes the person may make — Trust this tile (armed), Use a fresh home
- * here (on a tile they trust: it ends the sessions with their real home),
- * Forget this tile's home.
+ * changes the person may make — Trust this tile (warned, armed), Use a
+ * fresh home here (on a tile they trust: it ends the sessions with their
+ * real home), Forget this tile's home — in the same sheet, its about view.
  */
 import { html, nothing } from 'lit';
 import '/vendor/bx-home-choice.js';
-import { signinsApi, homeWords, isFresh, fmtBytes } from '/vendor/agent-signins.js';
+import { signinsApi, homeWords, homeAboutWords, isFresh, fmtBytes } from '/vendor/agent-signins.js';
 
 const CHANGED = 'This tile changed while you were deciding — who owns it or who can change it. Look again.';
 
@@ -61,11 +61,38 @@ async function ask(f) {
   }
 }
 
-/** homeSheet(f): the question, while it is asked (rendered in the window's pop). */
+/**
+ * homeRefused(f, key, ev): a tab's start that said it asked was refused —
+ * xbind found no answer after all (its 409 needsHome: the tile changed
+ * between the question and the start, or the answer was forgotten). The
+ * window asks again, over the tab, and the tab starts again
+ * (ev.detail.retry); Cancel closes the tab. ev.detail.sure: the refusal
+ * said so (an agent tab's POST); a terminal's refused handshake can't
+ * tell why, so where there is nothing to ask now it is left to the tab
+ * (ev.detail.fail: as any refused start).
+ */
+export async function homeRefused(f, key, ev) {
+  ev.preventDefault();
+  const { retry, fail, sure } = ev.detail || {};
+  let view;
+  try { view = await signinsApi().home(f.src); } catch { fail(); return; }
+  const home = (view && view.home) || {};
+  if (!home.ask || !home.trust) { if (sure) retry(); else fail(); return; } // (answered meanwhile, in another window)
+  const asked = await askHome(f);
+  if (asked === false) { f._closeTerm(key, true); return; }
+  if (asked) retry(); else fail();
+}
+
+/** homeSheet(f): the question while it is asked — or the chip's dialog while it is open (rendered in the window's pop). */
 export function homeSheet(f) {
   const a = f._homeAsk;
-  return a ? html`<bx-home-choice .question=${a.question} error=${a.error || ''}
-    @bx-home-choice=${(e) => a.resolve(e.detail.choice)}></bx-home-choice>` : nothing;
+  if (a) {
+    return html`<bx-home-choice .question=${a.question} error=${a.error || ''}
+      @bx-home-choice=${(e) => a.resolve(e.detail.choice)}></bx-home-choice>`;
+  }
+  const b = f._homeAbout;
+  return b ? html`<bx-home-choice .about=${b.words} basis=${b.basis || ''} error=${b.error || ''}
+    @bx-home-choice=${(e) => b.resolve(e.detail.choice)}></bx-home-choice>` : nothing;
 }
 
 /**
@@ -86,10 +113,12 @@ export function homeChip(f, cur) {
 }
 
 // aboutHome(f): the chip's dialog, for the tile as it stands now (GET
-// /agent/signins/home): what the session's home is, why, and the changes —
-// each the person's own click in xbin's dialog; the one that trusts is an
-// armed button (bx-dialog's `armed`: not Enter, not a script's click, not
-// before the person could read it). Nothing is copied either way.
+// /agent/signins/home): what the session's home is, and the changes — each
+// the person's own click, in <bx-home-choice>'s about view, laid out as the
+// question is (the tile's rows, one line per fact); the one that trusts is
+// warned and armed (not Enter, not a script's click, not before the person
+// could read it), for the question as shown (its basis). Nothing is copied
+// either way.
 export async function aboutHome(f) {
   const api = signinsApi();
   const title = 'Your home on this tile';
@@ -98,25 +127,18 @@ export async function aboutHome(f) {
   try { home = (await api.home(f.src)).home || {}; } catch (err) { await fail(err); return; }
   const cur = f._sessions[f._active];
   const was = cur && cur.home; // this session's own, fixed at its start
-  const w = homeWords(isFresh(home) && was && was.netInstead ? { ...home, confined: was.confined, netInstead: was.netInstead } : home);
-  const message = [...w.about];
-  if (was && isFresh(was) && !isFresh(home)) message.push('This session started on this tile\'s fresh home and stays on it; new sessions here have your real home.');
-  if (was && !isFresh(was) && isFresh(home)) message.push('This session has your real home: it started before. New sessions here have the fresh home.');
-  message.push(`More: ${w.docs}`);
+  const shown = isFresh(home) && was && was.netInstead ? { ...home, confined: was.confined, netInstead: was.netInstead } : home;
   const row = home.fresh;
-  const r = await f._ask({ title: w.long, message: message.join('\n\n'), buttons: [
-    { label: 'Close', value: null },
-    ...(row ? [{ label: w.change.forget || "Forget this tile's home", value: 'forget', danger: true }] : []),
-    ...(w.change.toFresh ? [{ label: w.change.toFresh, value: 'fresh' }] : []),
-    // the person's deliberate click, as on the question's sheet: armed a moment after it shows, for the question as shown (its basis)
-    ...(w.change.trust ? [{ label: w.change.trust, value: 'trust', armed: home.trust.basis }] : []),
-  ] });
-  if (r?.button === 'forget') return forgetHome(f, api, row);
-  if (r?.button === 'fresh') return toFresh(f, api);
-  if (r?.button !== 'trust') return;
+  const words = homeAboutWords(shown, was, f.src, row);
+  if (!f._termOpen) f._toggleTerm(); // drawn in the window
+  const choice = await new Promise((resolve) => { f._homeAbout = { words, basis: home.trust?.basis || '', resolve }; });
+  f._homeAbout = null;
+  if (choice === 'forget') return forgetHome(f, api, row);
+  if (choice === 'fresh') return toFresh(f, api);
+  if (choice !== 'trust') return;
   try {
     await api.chooseHome(f.src, 'trust', home.trust.basis); // for the question as it was shown: its basis
-    await f._ask({ title, message: w.trusted, buttons: [{ label: 'OK', value: 'ok', primary: true }] });
+    await f._ask({ title, message: homeWords(shown).trusted, buttons: [{ label: 'OK', value: 'ok', primary: true }] });
   } catch (err) {
     await f._ask({ title, error: err.status === 409 && err.data && err.data.changed && !err.data.reload ? CHANGED : (err.message || String(err)),
       buttons: [{ label: 'Close', value: null }] });
