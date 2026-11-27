@@ -29,7 +29,13 @@ const CARD = `bx-frame[src="${TILE}"] bx-agent-signin[view="trust"]`;
 const DECLINED = `xbin-signin-declined:${TILE}`;
 
 async function agentSigninTrust(browser) {
-  const { check, done } = checker('agent-signin-trust');
+  const { check, skip, done } = checker('agent-signin-trust');
+  if (process.env.HARNESS_ISOLATE) {
+    // under sandboxes a session on apps/leads asks first which home it has (D255) and, answered, runs on a fresh home whose
+    // confined sandbox can't reach the harness's fake coding agent: the card this pass reads is the unisolated harness's
+    skip('the trust card is read on the unisolated harness: under HARNESS_ISOLATE=1 the start asks which home first (the homeChoice pass)');
+    return done();
+  }
   const { ctx, page } = await login(browser, 'admin', 'admin', VIEW);
   const get = async (path = '') => (await ctx.request.get(API + path)).json();
   const sessions = async () => (await ctx.request.get(`${URL}/api/xbin/term/sessions?cwd=${encodeURIComponent(TILE)}`)).json();
