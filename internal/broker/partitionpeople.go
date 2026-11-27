@@ -295,6 +295,14 @@ func (b *Broker) moveToOrphans(userID, uid string) {
 		if err != nil || !fi.IsDir() {
 			continue // none, or not a directory (a symlink is never followed)
 		}
+		if m.name == "home" && b.KeptHome != nil {
+			if vol := b.KeptHome(userID); vol != "" {
+				// the kept original of a migrated home: never moved — it is
+				// nobody's now, and a later account of the id is refused it
+				slog.Info("partitions: a deleted person's home is the kept original of an encrypted home: left where it is", "user", userID, "volume", vol)
+				continue
+			}
+		}
 		if err := os.MkdirAll(dst, 0o700); err != nil {
 			slog.Warn("partitions: a deleted person's orphans", "user", userID, "err", err)
 			return

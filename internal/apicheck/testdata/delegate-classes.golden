@@ -289,6 +289,7 @@ POST /git/import	never
 POST /go-build-versions/check	never
 POST /go-build-versions/dismiss	never
 POST /grants	never
+POST /homes/{user}/migrate	never
 POST /impersonate	never
 POST /impersonate/stop	never
 POST /invite/check	never

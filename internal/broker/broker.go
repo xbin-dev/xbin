@@ -117,6 +117,13 @@ type Broker struct {
 	// be ended (a key may still be in memory), and that as an error.
 	SealHomes func() (ended int, stuck []string, err error)
 
+	// KeptHome, if set, names the encrypted volume whose migration left
+	// homes/<id> as its kept original ("": none — D256, homestore's
+	// KeptOriginal). A deleted partition holder's home is moved to the
+	// orphans (S17) unless it is one: a kept original stays where it is,
+	// byte for byte (the owner's rule), and is nobody's home now.
+	KeptHome func(id string) string
+
 	// AdminAlerts, if set, is a source of alerts GET /alerts shows admins
 	// only, whatever tile they name: the Go build versions alert (D166),
 	// which names tiles and their dependency versions.

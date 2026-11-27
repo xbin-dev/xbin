@@ -40,7 +40,11 @@ created unencrypted, as before, and labelled "not encrypted yet" with why.
 4. **A downgrade below this release** shows a person whose home was
    created encrypted an **empty home** (the older xbind knows nothing of
    `homes/.enc/` and makes a fresh `homes/<user>`). Their data is safe in
-   the volume, which the older xbind neither reads nor touches.
+   the volume, which the older xbind neither reads nor touches. A home an
+   admin **moved** into its volume (`bx homes migrate`, D256) shows, on an
+   older xbind, its kept original: the home **as it was at the move** —
+   what was written since is in the volume, safe and unread, until the
+   upgrade is redone.
 
 ## How to migrate
 

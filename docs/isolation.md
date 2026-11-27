@@ -477,8 +477,13 @@ trust.
   a person whose home does not exist yet and would be created encrypted.
   People whose home is not encrypted are not affected.
 - **Not encrypted yet:** a home that existed before this version stays
-  where it is, unencrypted and untouched (a later release moves existing
-  homes into volumes; xbind never deletes one). So does every home on a
+  where it is, unencrypted and untouched, until an admin moves it into
+  its volume (`bx homes migrate <user>`, `POST /api/xbin/homes/<user>/migrate`,
+  for a person with no open session: a copy, verified digest for digest,
+  then the switch-over; a later release does this by itself). The
+  unencrypted directory is then the **kept original**: never mounted or
+  written again, never removed by xbind — until an admin deletes it, the
+  host still holds that plaintext. So does every home on a
   workspace with no vault passphrase (`--insecure-vault`, `--no-auth`),
   without `--isolate`, on a host that cannot mount an encrypted home, or
   where the operator switched it off (`--homes-encrypt=off`,

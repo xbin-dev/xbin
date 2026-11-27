@@ -288,6 +288,7 @@ POST /git/import	refused	body.path
 POST /go-build-versions/check	no-tile
 POST /go-build-versions/dismiss	refused	body.tile
 POST /grants	refused	body.from body.target
+POST /homes/{user}/migrate	no-tile
 POST /impersonate	no-tile
 POST /impersonate/stop	no-tile
 POST /invite/check	no-tile

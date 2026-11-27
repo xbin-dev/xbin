@@ -56,11 +56,21 @@ func (m *Manager) prepare(o *openOpts) (dir, rel, homeDir, token string, revokeT
 	if err = m.decideHomeStore(o); err != nil {
 		return "", "", "", "", nil, err
 	}
+	// A plaintext home is held for the session from here until its sandbox
+	// is gone (released with the token, which the session's end and every
+	// failed start revoke): a migration's flip never happens under it, and
+	// a home that became encrypted since the look is refused here — never
+	// the kept original (D256, homestore/plain.go).
+	plainUse, err := m.usePlainHome(o)
+	if err != nil {
+		return "", "", "", "", nil, err
+	}
 	if !o.home.enc.encrypted {
 		// The plaintext home, created + skeleton-seeded on first use (lazy:
 		// the user set is dynamic, so homes materialize per user, not at
 		// scaffold time) — as it always was.
 		if err = os.MkdirAll(homeDir, 0o700); err != nil {
+			plainUse()
 			return "", "", "", "", nil, fmt.Errorf("create home %s: %w", homeDir, err)
 		}
 		if m.SeedHome != nil {
@@ -80,6 +90,7 @@ func (m *Manager) prepare(o *openOpts) (dir, rel, homeDir, token string, revokeT
 		if token != "" {
 			m.Tokens.RevokeTerminal(token)
 		}
+		plainUse()
 	}
 	return
 }

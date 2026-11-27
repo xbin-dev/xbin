@@ -27,6 +27,9 @@ type fakeHomes struct {
 	leases  []*fakeLease
 	created bool // the next Open makes the home
 	looks   atomic.Int32
+	// plaintext homes: the uses out, and a refusal of one
+	plainUses map[string]int
+	plainErr  map[string]error
 }
 
 func (f *fakeHomes) Look(id string) (homestore.Home, error) {
@@ -56,6 +59,33 @@ func (f *fakeHomes) Open(id string) (homestore.Home, error) {
 	h.Lease, h.Account, h.Created, h.New = l, homestore.Account{ID: id, Instance: strings.Repeat("a", 32)}, f.created, false
 	f.created = false
 	return h, nil
+}
+
+// UsePlain counts the plaintext homes' uses (plainUses).
+func (f *fakeHomes) UsePlain(id string) (func(), error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.plainErr[id]; err != nil {
+		return nil, err
+	}
+	if f.plainUses == nil {
+		f.plainUses = map[string]int{}
+	}
+	f.plainUses[id]++
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			f.mu.Lock()
+			f.plainUses[id]--
+			f.mu.Unlock()
+		})
+	}, nil
+}
+
+func (f *fakeHomes) uses(id string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.plainUses[id]
 }
 
 func (f *fakeHomes) live() int {
@@ -379,5 +409,63 @@ func TestEncHomeWatchAndSeal(t *testing.T) {
 	l4.die()
 	if n := m.EndDeadEncryptedHomes("alice", "it died"); n != 1 || !ending(dead) || ending(live) {
 		t.Fatalf("a death ended %d (dead %v, live %v)", n, ending(dead), ending(live))
+	}
+}
+
+// A session on a PLAINTEXT home holds a use of it (HomeVolumes.UsePlain)
+// from before its home is made or seeded until its start is undone —
+// released with its token, which the session's end and every failed start
+// revoke — and none on an encrypted home or the root token's. A use that is
+// refused (the home became encrypted since the look: a migration's flip)
+// refuses the session before anything of homes/<id> is made or seeded:
+// never the kept original (D256).
+func TestEncHomePlainUse(t *testing.T) {
+	m, tiles, _ := homeRig(t)
+	tiles.set("apps/ws", func(x *homeTile) {})
+	for _, id := range []string{"bob", "erin"} {
+		tiles.admins[id] = true
+	}
+	seeded := map[string]bool{}
+	m.SeedHome = func(dir string) error { seeded[filepath.Base(dir)] = true; return nil }
+	f := &fakeHomes{look: map[string]homestore.Home{
+		"bob":  {Why: homestore.WhyExisting, Says: "made before"},
+		"erin": {Why: homestore.WhyMigrating, Says: "being moved"},
+	}, plainErr: map[string]error{"erin": homestore.ErrNowEncrypted}}
+	m.Homes = f
+	open := func(p auth.Principal) (func(), error) {
+		o := openOpts{cwd: "apps/ws", tile: "apps/ws", homeKey: HomeKey(p), userID: p.UserID, home: m.homePlanFor(p, "apps/ws", false)}
+		_, _, _, _, revoke, err := m.prepare(&o)
+		return revoke, err
+	}
+	revoke, err := open(adminPerson("bob"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.uses("bob") != 1 {
+		t.Fatalf("bob's plaintext session holds %d uses", f.uses("bob"))
+	}
+	revoke()
+	revoke()
+	if f.uses("bob") != 0 {
+		t.Fatalf("after its end: %d uses", f.uses("bob"))
+	}
+	if _, err := open(adminPerson("erin")); err == nil || !strings.Contains(err.Error(), "start the session again") {
+		t.Fatalf("a session whose home became encrypted since its look: %v", err)
+	}
+	if _, err := os.Lstat(HomeDir(m.Root, "erin")); err == nil || seeded["erin"] {
+		t.Fatal("homes/erin was made or seeded for a refused session")
+	}
+	// the root token's home has no account: nothing counted
+	tok := auth.Principal{Owner: true, Via: "bearer"}
+	revoke, err = open(tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revoke()
+	if len(f.plainUses) != 1 { // (bob's, at zero)
+		t.Fatalf("uses taken: %v", f.plainUses)
+	}
+	if n := m.LiveSessionsOf("bob"); n != 0 {
+		t.Fatalf("LiveSessionsOf: %d", n)
 	}
 }

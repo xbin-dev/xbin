@@ -56,6 +56,12 @@ type HomeVolumes interface {
 	// Open answers it for a session that starts now: an encrypted home
 	// with a lease, made first when the account has no home yet.
 	Open(userID string) (homestore.Home, error)
+	// UsePlain is a session's use of userID's PLAINTEXT home, taken before
+	// anything of homes/<id> is made, seeded or bound and released once the
+	// session's sandbox is gone: a migration's flip — the moment the
+	// volume becomes the home — waits for none and refuses while one is
+	// out (homestore/plain.go). It refuses once the home is encrypted.
+	UsePlain(userID string) (release func(), err error)
 }
 
 // The words of a home's encryption (SessionHome.Encryption).
@@ -130,6 +136,34 @@ func (m *Manager) decideHomeStore(o *openOpts) error {
 		return fmt.Errorf("%w on %s: %s", ErrCopyOfEncryptedHome, o.home.src.Tile, o.home.why)
 	}
 	return nil
+}
+
+// usePlainHome takes the session's use of its person's plaintext home
+// (HomeVolumes.UsePlain) — the root token's has none to take. The release
+// is the caller's to run once the session's sandbox is gone.
+func (m *Manager) usePlainHome(o *openOpts) (release func(), err error) {
+	if m.Homes == nil || o.userID == "" || !o.home.enc.decided || o.home.enc.encrypted {
+		return func() {}, nil
+	}
+	rel, err := m.Homes.UsePlain(o.userID)
+	if err != nil {
+		return nil, homeRefusal(err)
+	}
+	return rel, nil
+}
+
+// LiveSessionsOf counts the live sessions whose home is homeKey's (a
+// migration of that home runs only while there is none; D256).
+func (m *Manager) LiveSessionsOf(homeKey string) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for _, s := range m.sessions {
+		if s.homeKey == homeKey {
+			n++
+		}
+	}
+	return n
 }
 
 // homeRefusal is a session refused for its home, in the person's words.

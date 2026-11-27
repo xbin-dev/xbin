@@ -11,6 +11,7 @@ home is the unencrypted directory it always was, `homes/<user>`.
 
 ```
 GET    /homes                     admin. where each person's home is kept
+POST   /homes/{user}/migrate      admin. move the person's unencrypted home into their encrypted volume now
 ```
 
 ```
@@ -22,7 +23,17 @@ GET    /homes                     admin. where each person's home is kept
                            //  encrypted) | migrating | no-account
             says?,         // …in a sentence
             new?,          // no home yet: encryption is what it will be created as
-            refused? }],   // a session of theirs would be refused now: why
+            refused?,      // a session of theirs would be refused now: why
+            state?,        // plain | migrating | encrypted (D256)
+            migration?: { instance, result, why?, path?, at },
+                           // the last POST …/migrate's outcome (below); at in Unix ms
+            verified?: { digest, at },
+                           // a migrated home: the digest its unencrypted home
+                           //  and its volume both had when the volume became
+                           //  the home, and when
+            kept?: { path, bytes, allocated, entries, since } }],
+                           // a migrated home: the unencrypted original, kept
+                           //  on the host as it was (never removed by xbind)
   newHomes: { encrypted, why?, says? },   // how a new home is created now
   volumes:  [{ Name, ID, Instance, State, Since, Born, Retired, Err }],
                            // every volume under homes/.enc: Retired — a deleted
@@ -35,6 +46,65 @@ GET    /homes                     admin. where each person's home is kept
 
 403 for anyone else. `bx homes status` prints it, and fails while
 `problems` is not empty.
+
+## `POST /api/xbin/homes/{user}/migrate` — admins
+
+Moves `homes/<user>` — an existing, unencrypted home — into the person's
+encrypted volume (D256): a preflight, a copy, a verify, a flip. Every step
+that reads the home or writes the volume runs in a throwaway sandbox (xbind
+reads no byte of a home itself). The unencrypted home is bound **read-only**
+into those runs and is **never changed, moved or removed**: after the move
+it is the *kept original* — never mounted or written again, listed with
+its size (`kept`) — and removing it is a separate admin act of a later
+release. Until then the host still holds that plaintext.
+
+The person must have **no live session**: nothing here ends one (a later
+release does that, and starts moves by itself). No body. The answer comes
+when the run is over (a large home takes as long as copying it twice and
+reading it twice); a client that goes away does not stop it, and a run
+again resumes where it was.
+
+```
+{ result,          // "encrypted" | "not-migrated" | "migrating"
+  state,           // plain | migrating | encrypted: the home's, at the end
+  why?, path?,     // not encrypted: why; path — the entry of the home it is
+                   //  about (relative), when there is one
+  digest?, verified?, kept?,   // encrypted: as in GET /homes
+  copied?, skipped?, written?, // what the copy did (files written, files
+                   //  already copied by an earlier run, bytes)
+  notes? }         // e.g. that --homes-encrypt=off switches off new homes
+                   //  only, and this move was asked for
+```
+
+- `encrypted` — the volume is the home from now on (or was already). A
+  session opened after it gets the volume, with everything the home had.
+- `not-migrated` — the home is not moved, and stays the home in use, with
+  the reason: an entry the volume cannot be given (a mount beneath the
+  home, an overlay's `user.overlay.*` attribute, a `0:0` character device —
+  an overlay's whiteout —, any device node, an owner the sandboxes do not
+  map, an extended attribute the volume refuses; each with its `path`),
+  not enough space (after the copy, the disk that holds `homes/.enc` keeps
+  the larger of 10 % and 5 GiB free: "needs X GiB free, Y available"), a
+  live session, or no unencrypted home to move.
+- `migrating` — begun and not done: the copy did not finish, the copy did
+  not match the home (it changed meanwhile — the next run copies every
+  file), or a session opened before the flip. The unencrypted home stays
+  the home in use; the partial volume is kept, and a run again resumes it.
+
+Errors: 403 not an admin; 404 no such account, or the root token's home
+(`owner` has no account and is never moved); 409 a home that cannot be
+judged (its state, a detached volume, a kept original — below), or a run
+for the person already under way; 503 a sealed vault, a workspace without
+`--isolate` or without a vault passphrase, or a host that cannot mount an
+encrypted home. `--homes-encrypt=off` does not stop an asked-for move; the
+answer says so in `notes`. `bx homes migrate <user>` asks it and prints
+the outcome.
+
+**A deleted account's kept original.** When an account whose home was
+moved is deleted and its id is given again, `homes/<id>` is the earlier
+account's kept original: it is given to nobody — the new account's
+sessions (and a move of its home) are refused with the reason until an
+admin decides what it is. It is never moved to `data/orphans/` either.
 
 ## What a session meets for its home
 

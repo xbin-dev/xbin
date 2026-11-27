@@ -7,6 +7,8 @@ package boot
 // the admins' alerts and GET /homes.
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -95,6 +97,9 @@ func (st *State) stepEncHomes() error {
 		}
 		return ended, nil, nil
 	}
+	// a kept original (a migrated home's plaintext directory) is not moved
+	// to the orphans when its account is deleted: it stays where it is
+	brk.KeptHome = store.KeptOriginal
 	st.homes, st.homePolicy = store, policy
 	return nil
 }
@@ -159,6 +164,33 @@ type homeRow struct {
 	Says       string `json:"says,omitempty"` // …in a sentence
 	New        bool   `json:"new,omitempty"`  // no home yet: Encryption is what it will be born as
 	Refused    string `json:"refused,omitempty"`
+	// The migration (D256): the home's state (plain | migrating |
+	// encrypted), its last run's result and why, the digest verified at the
+	// flip and when, and the plaintext original kept on the host.
+	State     string                   `json:"state,omitempty"`
+	Migration *homestore.MigrationNote `json:"migration,omitempty"`
+	Verified  *homeVerified            `json:"verified,omitempty"`
+	Kept      *homestore.Kept          `json:"kept,omitempty"`
+}
+
+// homeVerified is a migrated home's verified digest and when.
+type homeVerified struct {
+	Digest string `json:"digest"`
+	At     int64  `json:"at"`
+}
+
+// migrationRow fills in what a row says of the home's migration.
+func migrationRow(row *homeRow, store *homestore.Store, policy *homestore.Policy, id string) {
+	if state, m, err := policy.HomeState(id); err == nil {
+		row.State = string(state)
+		if m != nil && state == homestore.StateEncrypted {
+			row.Verified = &homeVerified{Digest: m.Digest, At: m.Verified}
+			row.Kept = m.Kept
+		}
+	}
+	if n, ok := store.MigrationNoteOf(id); ok {
+		row.Migration = &n
+	}
 }
 
 // homeWord is the encryption's word for a policy answer (term's).
@@ -206,6 +238,7 @@ func (st *State) registerHomesAPI(srv *server.Server) {
 					row.Why, row.Says = h.Why, h.Says
 				}
 			}
+			migrationRow(&row, st.homes, st.homePolicy, u.ID)
 			rows = append(rows, row)
 		}
 		if _, err := os.Lstat(filepath.Join(st.WS, "homes", "owner")); err == nil {
@@ -225,4 +258,44 @@ func (st *State) registerHomesAPI(srv *server.Server) {
 			"problems": append([]string{}, st.homes.Problems()...),
 		})
 	})
+	srv.RegisterAPI("POST /homes/{user}/migrate", st.apiHomeMigrate)
+}
+
+// apiHomeMigrate — POST /homes/{user}/migrate, admins: move the person's
+// plaintext home into their encrypted volume now — preflight, copy,
+// verify, flip (homestore.Policy.Migrate; D256) — for an account with no
+// live session (none is ended). It answers when the run is over; the run
+// is not stopped by the client going away (it resumes where it was if
+// asked again, and its outcome is in GET /homes either way).
+func (st *State) apiHomeMigrate(w http.ResponseWriter, r *http.Request) {
+	p := auth.PrincipalOf(r)
+	if !st.Broker.IsAdmin(p) {
+		server.WriteError(w, http.StatusForbidden, "admin only")
+		return
+	}
+	if st.homePolicy == nil {
+		server.WriteError(w, http.StatusServiceUnavailable, "encrypted homes are not set up on this xbind", "/docs/protocol/homes.md")
+		return
+	}
+	id := r.PathValue("user")
+	tool := ""
+	if st.bxDir != "" {
+		tool = filepath.Join(st.bxDir, "bx")
+	}
+	tm := st.Term
+	o := homestore.MigrateOptions{Tool: tool, Busy: func() int { return tm.LiveSessionsOf(id) }}
+	slog.Info("audit", "event", "home.migrate.asked", "account", id, "by", p.UserID)
+	out, err := st.homePolicy.Migrate(context.WithoutCancel(r.Context()), id, o)
+	if err != nil {
+		code := http.StatusConflict
+		switch {
+		case errors.Is(err, homestore.ErrNotAnAccount):
+			code = http.StatusNotFound
+		case homestore.IsSealed(err), errors.Is(err, homestore.ErrUnavailable):
+			code = http.StatusServiceUnavailable
+		}
+		server.WriteError(w, code, err.Error(), "/docs/protocol/homes.md")
+		return
+	}
+	server.WriteJSON(w, http.StatusOK, out)
 }

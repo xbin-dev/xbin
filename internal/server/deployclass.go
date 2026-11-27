@@ -306,6 +306,7 @@ var routeClasses = map[string]RouteClass{
 	"GET /vault-status":                        PrimaryOnly,
 	"POST /vault-unseal":                       PrimaryOnly,
 	"POST /vault-seal":                         PrimaryOnly,
+	"POST /homes/{user}/migrate":               PrimaryOnly, // an admin's act on a person's home: no tile, no deployment (D256)
 	"POST /vault-rekey":                        PrimaryOnly,
 	"GET /vaults":                              PrimaryOnly,
 	"GET /resources":                           PrimaryOnly,

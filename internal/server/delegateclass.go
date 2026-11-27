@@ -557,6 +557,7 @@ var delegateClasses = map[string]delegateRow{
 	"GET /openapi.json":               dNo(noNotYet),
 	"GET /vm":                         dNo(noNotYet),
 	"GET /homes":                      dNo(noNotYet),
+	"POST /homes/{user}/migrate":      dNever(neverAdmin), // moving a person's home into its volume: an admin's act (D256)
 	"GET /term-net":                   dNo(noNotYet),
 	"GET /native-runtime":             dNo(noNotYet),
 	"GET /chrome":                     dNo(noNotYet),

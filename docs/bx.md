@@ -292,7 +292,20 @@ bx vault ls|set|rm <component> [key] [value]
 bx homes status                        where each person's home is kept:
                                        encrypted, or not yet and why; kept
                                        volumes; problems (admin; fails when
-                                       there is one — docs/protocol/homes.md)
+                                       there is one — docs/protocol/homes.md);
+                                       a moved home's verified digest and
+                                       its kept original (path, size, since)
+bx homes migrate <user>                move the person's unencrypted home
+                                       into their encrypted volume now:
+                                       preflight, copy, verify, switch over
+                                       (admin; the person must have no open
+                                       session). Prints the outcome — encrypted,
+                                       not moved and why (with the entry's
+                                       path), or still migrating and why (run
+                                       it again to resume) — and fails unless
+                                       the home is encrypted at the end.
+                                       homes/<user> is never changed: it is
+                                       kept, unencrypted, as it was
 bx agent run [--tile p] [--provider claude|codex|gemini|opencode] [--mode m] [--model m] [--option id=v] [--net s] [--vm] [--llm connector|own] "<prompt>"
                                        an AGENT SESSION on a tile: the coding
                                        agent runs in the tile's sandbox, its

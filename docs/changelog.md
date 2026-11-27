@@ -12,6 +12,25 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-27
 
+- **homes: an admin can move an existing, unencrypted home into its
+  encrypted volume** (D256). `POST /api/xbin/homes/{user}/migrate` and
+  `bx homes migrate <user>` (admins) run a preflight, a copy, a verify
+  (one digest over the home and one over the copy, compared) and the
+  switch-over, for a person with no open session (none is ended), and
+  answer `encrypted`, `not-migrated` with why — and the entry's `path`
+  when it is about one (a mount beneath the home, an overlay's whiteout or
+  `user.overlay.*` attribute, a device node, an owner the sandboxes do not
+  map, an attribute the volume refuses, too little space: the disk keeps
+  the larger of 10 % and 5 GiB free) — or `migrating` with why (a run
+  again resumes). Every step runs in a throwaway sandbox; `homes/<user>`
+  is bound read-only and is never changed, moved or removed: it is the
+  *kept original*, unencrypted on the host until an admin deletes it (a
+  later release adds that, and moves homes by itself). `GET /homes` rows
+  and `bx homes status` gain `state`, `migration` (the last run's
+  outcome), `verified` (digest, when) and `kept` (path, size, since). A
+  deleted account's kept original is given to nobody: a later account of
+  the id is refused it, with the reason, and it is not moved to
+  `data/orphans/`. Protocol: [protocol/homes.md](/docs/protocol/homes.md).
 - **New people's homes are created encrypted** (D254;
   [migration note](/docs/changes/2026-11-27-encrypted-homes.md)). Where
   the workspace runs with `--isolate`, has a vault passphrase and the host
