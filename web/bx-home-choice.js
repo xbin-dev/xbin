@@ -53,7 +53,7 @@ export class BxHomeChoice extends LitElement {
       letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; padding-top: 3px; }
     dd { margin: 0; display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
     .chip { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding: 1px 6px; border-radius: var(--bx-radius, 2px);
-      border: 1px solid var(--bx-border, #33353F); background: var(--bx-bg, #16171D); font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); font-size: 12px; }
+      border: 1px solid var(--bx-border, #33353F); background: var(--bx-bg, #0B0C12); font: var(--bx-font-code, 400 12px/18px "JetBrains Mono", ui-monospace, monospace); }
     button.link { border: 0; background: none; padding: 0; color: var(--bx-accent, #8C9BFF); cursor: pointer; font: inherit; text-decoration: underline; }
     .err { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--bx-danger, #FF7A7A); color: var(--bx-danger, #FF7A7A);
       background: var(--bx-danger-bg, #3A2B32); border-radius: var(--bx-radius, 2px); }
