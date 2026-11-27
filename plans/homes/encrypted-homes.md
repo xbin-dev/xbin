@@ -649,19 +649,58 @@ stays whole if anything else is in it. `TestSweep` plants both markers
 inside a real home, links with the names, and directories with the name
 alone: none is touched.
 
-**The hold (H1, M1, L1, L2, L6).** Every request on the hold's socket
-carries an id that the answer echoes; any transport error, timeout, wrong
-id, missing or unexpected fd ENDS the hold (a later answer can no longer
-be taken for an earlier request's), and every clone is checked to be what
-was asked for (filesystem type and the root's device and inode). Nothing
-of a launch is made at a fixed or guessable host path: the base
-directories are `MkdirTemp` under a directory only xbind can write
-(`<runtime dir>/xbin-<hash>/sbx`; `$TMPDIR` only where no runtime
-directory is configured — a bare `xbind` started by hand without
-`XDG_RUNTIME_DIR`), and what a crash leaves there is an empty directory
-that the next boot removes by an exact, owned pattern. gocryptfs keeps
-four capabilities (six with sub-uids) and `no_new_privs`; it is
-non-dumpable across its changes of ids.
+**The hold (H1, M1, L1, L2, L6; and the review of that fix, M-1, L-1,
+L-2).** Every request on the hold's socket carries an id that the answer
+echoes, so a late answer can never be taken for a later request's. A
+request that only READS the hold's state — a clone — and is not answered
+in time is abandoned: the caller gets the error, the hold and its
+sessions go on, and the late answer is drained and its clone closed. A
+request that CHANGES the stack (`o`, `x`) and is not answered in time
+ends the hold; so do a socket error, a malformed answer, an id that is
+neither the request's nor an abandoned one's, a missing or unexpected
+mount, and a fifth unanswered clone in a row. Every clone is checked to
+be what was asked for: the root's device — its mount's superblock's
+alone, so the volume never passes for an overlay — and inode.
+
+**xbind's own process never asks a FUSE server a question without a
+bound** (the hold review's M-1: a fuse-overlayfs that had stopped
+answering held `Mount`, and the layer's lock with it, for good). The
+places where xbind touches a clone or a volume itself, and how each is
+bounded:
+
+| Where | What it asks | Bound |
+|---|---|---|
+| `checkClone`, for `Mount`, `MountOf` and `Raw` | the root's device and inode | `statx` with `AT_STATX_DONT_SYNC`: the kernel's own knowledge, no request to gocryptfs or fuse-overlayfs (`TestHoldServerThatHasStopped`, `TestHoldStackServerThatHasStopped`, `TestHomeCopyServerThatHasStopped`: the server SIGSTOPped, the call returns at once) |
+| the request for a clone itself | the hold's init | `holdWait`, then abandoned |
+| homestore's probe: mkdir, write, rename, read, remove through a clone of its OWN throwaway volume | gocryptfs | a goroutine given up after `probeWait` (20 s), the hold ended, which fails what waits (`TestHomeProbeServerThatHasStopped`) |
+| `Create`, the sweep, `removeProbe`, `state.json`, the record | the ciphertext directory on the host's filesystem | not FUSE |
+| sizes, copies, forget (WP4, WP5) | the volume | confined runs with their own timeouts — never xbind itself |
+
+**Ending a hold kills its server itself.** A stack's init works in the
+volume for `o` and `x`, and an init waiting for an answer its server has
+already taken is woken by no signal, SIGKILL included; the kernel kills
+the namespace's other processes only once the init has gone. So a
+gocryptfs that stopped answering after taking a request kept the killed
+init, itself and the key alive. The init now hands xbind a pidfd of its
+FUSE server with its first message, and `End` — and a request that
+fails — kills the server through it as well: the connection is aborted
+and the init dies (`TestHoldEndKillsTheServerItself`). This was found as
+a flake (7 failures in 60 runs without it, none in 60 with it).
+
+**What a launch makes on the host** is at no fixed or guessable path: the
+base directories are `MkdirTemp` under a directory only xbind can write
+(`<runtime dir>/xbin-<hash>/sbx` — `/run/xbin/…` under the shipped unit,
+whose `RuntimeDirectory=xbin`, 0700, is already there: `deploy/` needs no
+new line; `$XDG_RUNTIME_DIR/…` for a user's install; `$TMPDIR` only for
+an xbind started by hand from a bare shell, from cron or in a container).
+What a crash leaves there is an empty directory that a later boot removes
+by an exact, owned pattern — only a boot that is ALONE in the directory:
+every process using it holds a shared flock on it and the sweep needs
+the exclusive one, since one process's leftover is another's live mount
+point (L-1). The run directory's own temp fallback, `$TMPDIR/xbin-<hash>/
+run`, is used only when it is this user's own; otherwise a private one
+beside it (L-3). gocryptfs keeps four capabilities (six with sub-uids)
+and `no_new_privs`, and is non-dumpable across its changes of ids.
 
 **The raw volume** is reached through `confine.MountedVolume` and no other
 way: `Lease.RawVolume` takes a token only `internal/confine` can make.

@@ -1458,3 +1458,96 @@ func TestHomeVolumeInAConfinedRun(t *testing.T) {
 		t.Fatalf("%s exists on the host", at)
 	}
 }
+
+// stoppingHold is a real hold whose gocryptfs is stopped (SIGSTOP) the
+// moment its first clone has been handed out: what a caller that then
+// works THROUGH the clone finds is a server that answers nothing.
+type stoppingHold struct {
+	*sandbox.Hold
+	t       *testing.T
+	stopped chan int
+}
+
+func (h *stoppingHold) MountOf(name string) (*os.File, error) {
+	f, err := h.Hold.MountOf(name)
+	if err != nil {
+		return nil, err
+	}
+	tasks, _ := filepath.Glob(fmt.Sprintf("/proc/%d/task/*/children", h.Hold.Pid()))
+	for _, task := range tasks {
+		b, _ := os.ReadFile(task)
+		for _, c := range strings.Fields(string(b)) {
+			pid, _ := strconv.Atoi(c)
+			if cmd, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid)); bytes.HasPrefix(cmd, []byte("gocryptfs\x00")) {
+				if err := syscall.Kill(pid, syscall.SIGSTOP); err != nil {
+					h.t.Errorf("stop gocryptfs: %v", err)
+				}
+				h.stopped <- pid
+				return f, nil
+			}
+		}
+	}
+	h.t.Errorf("the hold %d has no gocryptfs child", h.Hold.Pid())
+	return f, nil
+}
+
+// xbind works through a clone in ONE place — the probe's throwaway
+// volume — and there it can be given up: with gocryptfs stopped the
+// moment the clone is out, the probe does not hang (the hold review's
+// M-1, for homestore). It answers "does not work here" within its bound,
+// ends the hold — the stopped gocryptfs with it — and removes its
+// throwaway volume; nothing stays mounted or running.
+func TestHomeProbeServerThatHasStopped(t *testing.T) {
+	w := newWorld(t, nil)
+	s := w.s
+	before := hostMounts(t)
+	stopped := make(chan int, 1)
+	s.start = func(hs sandbox.HoldSpec, o sandbox.HoldOptions) (hold, error) {
+		hd, err := sandbox.StartHoldWith(hs, o)
+		if err != nil {
+			return nil, err
+		}
+		return &stoppingHold{Hold: hd, t: t, stopped: stopped}, nil
+	}
+	old := probeWait
+	probeWait = 2 * time.Second
+	defer func() { probeWait = old }()
+	s.mu.Lock()
+	s.probe = probeState{swept: true} // not asked yet
+	s.mu.Unlock()
+
+	done := make(chan error, 1)
+	began := time.Now()
+	go func() { done <- s.Probe() }()
+	var gc int
+	select {
+	case gc = <-stopped:
+	case <-time.After(60 * time.Second):
+		t.Fatal("the probe never mounted its volume")
+	}
+	defer syscall.Kill(gc, syscall.SIGCONT) // (the test's own tidying, should the probe hang)
+	var err error
+	select {
+	case err = <-done:
+	case <-time.After(40 * time.Second):
+		_ = syscall.Kill(gc, syscall.SIGCONT)
+		<-done
+		t.Fatal("the probe did not return in 40 s with gocryptfs stopped: xbind was held by it")
+	}
+	if err == nil || !strings.Contains(err.Error(), "does not work here") || !strings.Contains(err.Error(), "no answer within") {
+		t.Fatalf("the probe on a volume whose gocryptfs answers nothing: %v", err)
+	}
+	if took := time.Since(began); took > 20*time.Second {
+		t.Fatalf("the probe took %s (its bound on the work is %s)", took, probeWait)
+	}
+	// the stopped gocryptfs went with its hold, and nothing is left
+	gone(t, gc)
+	if ents, _ := os.ReadDir(s.encRoot()); len(ents) != 0 {
+		t.Fatalf("the probe left %v under homes/.enc", ents)
+	}
+	w.noHostMounts(before)
+	// and this answer is asked again later, like any failure that can pass
+	if err := s.Available(); err == nil {
+		t.Fatal("a probe that could not finish was taken for a yes")
+	}
+}

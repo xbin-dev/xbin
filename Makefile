@@ -238,7 +238,7 @@ homes-check:
 	XBIN_E2E_REQUIRE=1 XBIN_TEST_ROOTFS=$(HOMES_ROOTFS) XBIN_GOCRYPTFS=$(or $(XBIN_GOCRYPTFS),$(GOCRYPTFS)) \
 		$(if $(or $(XBIN_FUSE_OVERLAYFS),$(wildcard $(FUSE_OVERLAYFS))),XBIN_FUSE_OVERLAYFS=$(or $(XBIN_FUSE_OVERLAYFS),$(FUSE_OVERLAYFS))) \
 		go test -tags=integration -count=1 $(if $(DELEGATE),-exec "$(DELEGATE)") \
-		-run '^(TestHoldStack|TestHome[A-Z]|TestSandboxesCannotReachAHold|TestMountedVolume|TestCheckGocryptfsRealBinary)' \
+		-run '^(TestHoldStack|TestHoldEnd|TestHome[A-Z]|TestSandboxesCannotReachAHold|TestMountedVolume|TestCheckGocryptfsRealBinary)' \
 		./internal/sandbox/ ./internal/homestore/ ./internal/confine/
 
 vet:
