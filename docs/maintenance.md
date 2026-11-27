@@ -172,17 +172,33 @@ a nested tile, a file inside a resource — where a session puts a link after
 any check. Such a path is named with the root it lies in and walked from it
 without following a link: `sandbox.Beneath` / `Bind{Src: root, Sub: rel}`,
 `confine.Cmd.Root`, `ROIn`, `RWIn`, `AtIn`, `GitIn`, `GitReadIn`. The test
-parses every non-test Go file under `internal/` and `cmd/` and fails for a
-`sandbox.Bind` literal with a `Src` and no `Sub`, a `confine.Cmd` literal
-with a `Dir` or `DirFrom` and no `Root`, an assignment to those fields, and
-any use of the plain-path helpers above, unless the place carries `//
-bind-ok: <why>` on its lines or the two above. The reason answers one
-question for each directory on the path — who can rename an entry in it? —
-and a reviewer reads each one; "the caller checked it" is never a reason
-(the check is over when the sandbox mounts). It reads syntax, not types: a
-root chosen wrongly for the root-relative forms is not seen. The other line
-is the init itself, which opens every source once and mounts the file it
-opened (`internal/sandbox` `bindSource`). The behaviour is exercised by
+type-checks every package under `internal/` and `cmd/` (go/types over the
+export data `go list -export` names — it needs `go` on PATH and about a
+second) and fails for a `sandbox.Bind` with a `Src` and no `Sub` and a
+`confine.Cmd` with a `Dir` or `DirFrom` and no `Root` — by any name: an
+alias, a dot-import, an elided element type — for a write to a Bind's
+`Src`/`Sub` or a Cmd's `Dir`/`DirFrom`/`Root` wherever the value sits, a
+conversion to either type, and any use of a *wrapper*, unless the place
+carries `// bind-ok: <why>` on its lines or the two above. The reason
+answers one question for each directory on the path — who can rename an
+entry in it? — and a reviewer reads each one; "the caller checked it" is
+never a reason (the check is over when the sandbox mounts).
+
+A wrapper is a function (or a field holding one) that takes a plain path
+from its caller: confine's `RO`, `RW`, `At`, `Git`, `GitRead`, `DiskUsage`,
+`RemoveAll`, `CopyTree`, and the daemon's helpers over them, listed in the
+test (`bindWrappers`). Its own bind-ok says "the caller's word", so every
+*use* of it needs a bind-ok where the path is chosen. The list cannot fall
+behind: a bind-ok that vouches for a string parameter of the function it
+sits in fails unless that function is listed. When the test asks you to
+list a function, first see whether the path is a root plus something —
+then name it that way (`sandbox.Beneath(root, …)`, `Cmd.Root`) and no
+exemption is needed.
+
+What it cannot see: a root chosen wrongly for the root-relative forms, a
+path that reaches the site through a local variable, a Bind built by
+reflection. The other line is the init itself, which opens every source
+once and mounts the file it opened (`internal/sandbox` `bindSource`). The behaviour is exercised by
 `go test -tags=integration` over `internal/sandbox`, `confine`, `term`,
 `runner`, `tilesbx`, `checkpoint`, `deployments` and `broker` (the
 `…SwappedForALink` and `…SwapRace` tests).

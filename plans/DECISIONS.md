@@ -6779,19 +6779,25 @@ here: cut from the old end, never reword.
     directory reached through a link inside its tile was already refused
     (`dirWithoutLink`) and still is. Nothing that worked is refused: no
     migration note.
-  - **The guard.** `TestNoPlainBind` (internal/confine, AST): a
-    `sandbox.Bind` with Src and no Sub, a `confine.Cmd` with Dir/DirFrom
-    and no Root, assignments to those, and any use of the plain helpers
+  - **The guard.** `TestNoPlainBind` (internal/confine; go/types over
+    `go list -export`'s export data since the fix round): a `sandbox.Bind`
+    with Src and no Sub and a `confine.Cmd` with Dir/DirFrom and no Root
+    by any name, a write to those fields or to Sub/Root wherever the value
+    sits, a conversion to either type, and any use of a listed wrapper
     fail unless the place says why every component is xbind's own (`//
-    bind-ok: <why>`). `dirWithoutLink` and the endpoints' own checks stay
-    as early, friendly refusals; nothing relies on them.
+    bind-ok: <why>`). A bind-ok that vouches for a parameter of its own
+    function fails unless that function is a listed wrapper, so each
+    exemption is made where the path is chosen. `dirWithoutLink` and the
+    endpoints' own checks stay as early, friendly refusals; nothing relies
+    on them.
   - **Found on the way, not in the sweep.** runner `resourceBinds` asked
     os.Stat whether a resource's env path is a directory and bound it by
     path when it was; a sqlite resource's path lies inside the resource.
     A backend that made the name a directory, then a link to a file as
     its next generation started, had any file xbind can open bound
     read-write at its database's path (red-binds.log, run 5: the owner
-    token read and appended to). Critical, same reach as C1.
+    token read and appended to). Critical, same reach as C1. (The fix
+    round took the look away altogether: see F1/F2 below.)
   - **The VM path.** A VM sandbox's jail is the namespace sandbox, built
     by the same init from the same binds, so the fixes above are its
     too. Its file server had one resolution of its own: the shim opened
@@ -6808,19 +6814,78 @@ here: cut from the old end, never reword.
     made the mount point, and hands the shim the descriptors
     (proto.Mount.FD, openVMExports); the shim serves a copy of the
     descriptor (fusefs.NewFD) and never resolves an export's path. A root
-    whose mount points are not walked (no NoFollow: tests) passes none
-    and keeps the old open.
-  - **Known and left.** (1) Isolation off: a confined run is a direct
-    run in a path, as before; there is no sandbox, and a tile's writers
-    are xbind. (2) Host-side reads by path next to these binds
+    whose mount points are not walked has none to pass: its start is
+    refused by the init and by the shim (fix round F4), unless its spec
+    says `exportsByPath` itself, which only tests do.
+  - **The fix round (the independent review of 2026-11-27, F1–F7, and
+    the merge of sec/main).**
+    - *F1.* `resourceBinds` bound, read-write, the directory of every
+      absolute path under the workspace that ANY env variable of a backend
+      held. Where the run directory falls back to `<ws>/.xbin/run` (no
+      tmpfs runtime directory) `XBIN_GATEWAY` made that the run directory
+      itself: every backend could call every other backend's socket with
+      forged identity headers, replace `llm.sock`, move a neighbour's
+      directory (red-binds.log, runs 13, 14). Older than this decision —
+      and the `bind-ok` its first round wrote on that line claimed an
+      invariant that did not hold. Now only `XBIN_RES_*` count; what a
+      value is, is read from its SHAPE (the canonical path the broker's
+      `resMount` computes: `.xbin/resenc/<ScopeKey>/<name>`, or
+      `<name>.sqlite` in it), never from the disk; it must be a resource
+      of the component's own scope; and the view is bound from
+      `.xbin/resenc` by its relative path. A typed list handed over by the
+      broker was the alternative: it would put the kind in a second
+      channel beside the env the backend is given, and main's binds would
+      need a hook call main does not make today (D127's zero state); the
+      shape is exact because xbind alone computes these paths, and the
+      runner checks the scope itself. The run directory's own two binds
+      (the instance directory, the gateway socket) are named from the run
+      directory, which no sandbox is given in either layout.
+    - *F2.* The same look read a filesystem resource whose view had just
+      been taken down as "a sqlite file" and bound its parent, the scope's
+      directory. A view is bound only when it is a mount point; otherwise
+      the start fails with the reason, as a deployment's already did.
+      Left: between that check and the init's mount a view can still be
+      unmounted, and the bare mount point is then bound (plaintext a later
+      mount hides) — the remap path's own residue, not a link.
+    - *F3.* confine.Run waited for the init in a goroutine before
+      SetupUserns (ced10e1e): newuidmap could be given the pid of an init
+      already reaped. One function, `reapAfter`: the maps, then the wait.
+    - *F4.* The VM path's fall-back to opening by path is gone (above).
+    - *F5.* The guard reads types and checks wrappers' callers (above).
+      A home (from `homes/`), the workspace root, a member's view (from
+      `.xbin/term`), a backend's instance directory and the gateway
+      socket (from the run directory), a shared resource's view, a
+      checkpoint store handed to a function (from `data/checkpoints`) and
+      a builtin template's repository (from `.xbin/template-repos`) are
+      named from their roots and need no exemption any more.
+    - *F6.* A member view's read-only binds of readable tiles were strict,
+      so a tile's writers could fail every reader's terminal start by
+      swapping a nested tile's path in a loop. `sandbox.Bind.Optional`
+      (NoFollow, read-only, with a Sub): the init leaves such a bind out,
+      says so on stderr — the session's first lines — and goes on. Only
+      those binds have it; the session's own directory stays strict.
+    - *F7.* The C4 test's cases each prove the snapshot's `ROIn` now.
+    - *Found with the siblings merged.* Two of sec/main's own tests failed
+      on it alone here (a stray repository in `data/`). The registry's
+      scan told a directory swapped for a link from a manifest that is a
+      link by a second open of the directory by its path, and asked for
+      `index.html` by the path: a sub-directory under exchange became a
+      tile, and what xbind does for a tile by its path — `git init`,
+      without isolation — ran where the next swap led. The scan opens each
+      directory once and asks beneath what it opened; and a direct run
+      whose Cmd names its Root opens Dir from the root without a link
+      (`directDir`), so isolation off no longer means "by the path" for
+      the working directory.
+  - **Known and left.** (1) Isolation off: there is no sandbox; a tool's
+    working directory is the one its root names (above), but the tool
+    resolves its own absolute paths again (git does), and binds mean
+    nothing. (2) Host-side reads by path next to these binds
     (`workTreeHead`, `isRepo`, the masks' empty file in a store's
     quarantine) are the other sweep items' class. (3) A member's view
     binds a tile it may read and does not mask a tile nested in the
     session's own read-write directory: a person sees more of a nested
     tile with no level on it than with `read` — older than this, and not
-    changed here. (4) runner `resourceBinds` binds the directory of ANY
-    path-valued env variable under the workspace root, not only
-    XBIN_RES_*: where xbind has no tmpfs runtime directory and falls back
-    to `.xbin/run`, that is the whole run directory — every backend's
-    sockets — read-write in each backend. Not this class (no link is
-    followed); it belongs with the backend-socket finding (H1).
+    changed here. (4) The guard cannot see a root chosen wrongly, nor a
+    path that reaches a site through a local variable. (5) An Optional
+    bind is left out for ANY failure to open its source, a missing
+    directory included: a reader is told, never kept out.

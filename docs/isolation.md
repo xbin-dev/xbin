@@ -45,6 +45,32 @@ untouched: it resolves inside the sandbox, where only your mounts exist.
 What a tile cannot do is make xbind mount another tile, another person's
 home, or xbind's own `data/` and `.xbin/` at its path.
 
+**A resource is mounted as what xbind knows it to be, and only while it is
+there.** A `filesystem` or `sqlite` resource reaches your backend as its
+decrypted view, mounted read-write at the path in `XBIN_RES_<NAME>` (for
+sqlite, the `.sqlite` file's path in that view). xbind does not look at
+the disk to decide what such a path is, and mounts nothing else your
+environment names: only resources of your tile's own scope. A view that is
+not mounted when your backend starts — the vault was just sealed, a data
+operation is under way — fails that start with the reason; its parent
+directory, which holds the scope's other resources, is never mounted in
+its place.
+
+**Of xbind's run directory a backend has its own instance directory and
+the gateway socket — nothing else**, wherever the run directory is (a
+tmpfs runtime directory, or `<workspace>/.xbin/run` on a host that has
+none). Your backend listens on `$XBIN_SOCKET` in that instance directory
+and xbind reaches it there: it opens the socket beneath the run directory
+without following a link and, under `--isolate`, connects only to a
+listener made by a process of that generation's own sandbox. The two rules
+are one: no backend can reach another backend's socket past xbind — where
+the identity headers xbind sets for a caller would be believed from anyone
+— because that socket is not in its sandbox; and none can put its own
+socket, or a link, where xbind looks for another's, because it writes only
+its own instance directory. xbind's other sockets there (the LLM-only
+listener, ingress forward doors) are in no sandbox at all: a sandbox that
+may use one reaches it at its gateway address, through a relay xbind runs.
+
 Two things always work regardless of the network:
 
 - **The gateway.** Reaching xbind and calling other components (subject to your
@@ -116,7 +142,11 @@ helpers included) no longer applies to it.
 
 Workspaces without isolation have no sandbox to use: their backends and
 terminals already run as the xbind user, and these tools run directly, with
-system/global git config and repo hooks switched off.
+system/global git config and repo hooks switched off. One thing holds
+there too: a tool xbind starts in a tile's directory works in the directory
+at that path — opened from the workspace root without following a symlink —
+or fails naming the path; it is never started where a link on the path
+leads (D257).
 
 **Checkpoints** of a tile ([tile-deployments.md](/docs/tile-deployments.md))
 are confined too: git runs over a private bare repository,
@@ -317,10 +347,16 @@ tile a member's view shows, is then mounted from the workspace root without
 following a symlink (§The backend sandbox, above). A path that holds a
 symlink when the session is asked for is refused (`… is not a directory
 reached without a link`); one whose directory another session replaces with
-a symlink afterwards — however late — fails the start, naming the link. A
-tile in your view whose directory is a symlink at that moment is left out
-of the view. Two directories of a tile exchanged by a rename are both the
-tile's own: the session opens on whichever stands at its path.
+a symlink afterwards — however late — fails the start, naming the link.
+That strictness is for your session's own directory. A tile your view only
+*shows* (read-only, because you may read it) is other people's to change:
+one whose directory is a symlink when the view is built, or becomes one
+while your terminal starts, is left out — the session opens without it and
+says so in its first lines (`xbin: <path> is not shown here: …`) — so
+nobody who writes a tile you can read can keep you out of your own
+terminal. It is never shown through the link. Two directories of a tile
+exchanged by a rename are both the tile's own: the session opens on
+whichever stands at its path.
 
 For ADMIN terminals the masks hide the secrets' *contents*; the mount table
 may still hint at their *existence*. The workspace's per-resource encrypted
@@ -681,7 +717,8 @@ VM. Everything around it stays the same:
   the host's enforcement, and a guest can't walk out of what it was given:
   each mount is opened once, as the VM's jail is built, and that is what the
   guest is served whenever it mounts it — a symlink put on its path later
-  changes nothing (D257).
+  changes nothing, and a VM whose jail did not hand its mounts over open
+  does not start (D257).
 - **The same network.** The guest sits behind the same egress relay, under
   the same scope and grants. Root in the guest can reconfigure its own
   interfaces but can't widen what leaves. `$XBIN_URL` works as usual.
