@@ -140,7 +140,13 @@ func reach(s backendSock) (string, error) {
 		return "", err
 	}
 	defer c.Close()
+	// a bridged connection (a VM's) may not pass the backend's close on at
+	// once: what arrived within the deadline is the answer
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
 	b, err := io.ReadAll(c)
+	if len(b) > 0 && errors.Is(err, os.ErrDeadlineExceeded) {
+		err = nil
+	}
 	return string(b), err
 }
 
