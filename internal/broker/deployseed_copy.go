@@ -117,11 +117,13 @@ func (b *Broker) seedFiles(scope string, r seedRes) (int64, error) {
 			args = append(args, "--exclude=/"+strict+s)
 		}
 	}
+	// bind-ok: from and to are two resources' mounts under .xbin/resenc (seedVolumes): entries xbind made, which no backend has the parent of
 	_, err = seedRun(context.Background(), confine.Cmd{Argv: append(args, from+"/", to+"/"), Dir: to,
 		Binds: []sandbox.Bind{confine.RO(from)}, Timeout: seedTimeout, MaxOutput: 1 << 20})
 	if code, ok := confine.ExitCode(err); err != nil && (!ok || code != 24) { // 24: files vanished mid-copy
 		return 0, fmt.Errorf("rsync: %w", err)
 	}
+	// bind-ok: the same two mounts
 	out, err := seedRun(context.Background(), confine.Cmd{Argv: []string{"python3", "-I", "-", from, to, strict}, Dir: to,
 		Binds: []sandbox.Bind{confine.RW(from)}, Stdin: strings.NewReader(seedPy), Timeout: seedTimeout, MaxOutput: 4 << 20})
 	if err != nil {
@@ -187,6 +189,7 @@ func (b *Broker) seedCipher(scope string, r seedRes) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	// bind-ok: src and dst are two resources' ciphertext directories under data/resources-enc, which no sandbox is given (dst removed and made again by xbind just above)
 	if _, err := seedRun(context.Background(), confine.Cmd{Argv: []string{"cp", "-a", "--reflink=auto", src + "/.", dst + "/"},
 		Dir: dst, Binds: []sandbox.Bind{confine.RO(src)}, Timeout: seedTimeout, MaxOutput: 1 << 20}); err != nil {
 		return 0, fmt.Errorf("cp: %w", err)

@@ -358,7 +358,7 @@ func (b *Broker) removeTree(dir string) error {
 	if b.rmTree != nil {
 		return b.rmTree(dir)
 	}
-	return confine.RemoveAll(context.Background(), dir)
+	return confine.RemoveAll(context.Background(), dir) // bind-ok: the caller's word (above): a terminal's layer directory under .xbin/term, a restore's leftover under .xbin — entries xbind made; a sandbox writes inside a layer's upper, never the layer's own entry
 }
 
 // finish swaps a rebuilt terminal layer in (swapIn), then removes the old

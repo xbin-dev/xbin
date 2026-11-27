@@ -570,7 +570,7 @@ func run(ctx context.Context, dir string, timeout time.Duration, leaf *os.File, 
 	arg, _ := json.Marshal(req)
 	out, err := confine.Run(ctx, confine.Cmd{
 		Argv:      []string{nodePath, filepath.Join(dir, "runner.mjs"), string(arg)},
-		Binds:     []sandbox.Bind{confine.RO(dir)},
+		Binds:     []sandbox.Bind{confine.RO(dir)}, // bind-ok: dir is the render's own directory, made by xbind for it (the driver script and one socket), bound into this sandbox alone, read-only
 		Env:       []string{"PLAYWRIGHT_BROWSERS_PATH=" + browsers, "HOME=/tmp", "XDG_RUNTIME_DIR=/tmp"},
 		Net:       confine.NetNone,
 		Timeout:   timeout,

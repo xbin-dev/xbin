@@ -153,7 +153,7 @@ func patchSeries(from, to map[string][]byte, subject, body string) (string, erro
 	// confined (D78): the trees are an installed tile's files
 	git := func(args ...string) (string, error) {
 		full := append([]string{"-c", "user.email=builtins@xbin", "-c", "user.name=xbin builtins"}, args...)
-		out, err := confine.Git(context.Background(), dir, nil, full...)
+		out, err := confine.Git(context.Background(), dir, nil, full...) // bind-ok: dir is this call's own MkdirTemp directory (0700, a random name)
 		if err != nil {
 			return "", fmt.Errorf("git %v: %s", args, strings.TrimSpace(err.Error()))
 		}

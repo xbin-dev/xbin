@@ -520,6 +520,7 @@ func checkArchivedRefs(ctx context.Context, stage string, refs map[string]string
 			in.WriteString(refs[ref] + "^{tree}\n")
 		}
 	}
+	// bind-ok: stage is .xbin/restore/<random>, made by xbind for this restore (stageObject) and written by xbind alone
 	cmd := confine.Cmd{Dir: stage, ReadOnlyDir: true, Stdin: &in, Timeout: restoreCheckTime, Env: []string{"GIT_NO_REPLACE_OBJECTS=1"}}
 	out, err := confine.GitBytes(ctx, cmd, "--git-dir="+stage, "cat-file", "--batch-check=%(objectname) %(objecttype)")
 	if err != nil {
@@ -558,6 +559,7 @@ func checkArchivedRefs(ctx context.Context, stage string, refs map[string]string
 			return nil, err
 		}
 	}
+	// bind-ok: the same stage, read-only
 	cmd = confine.Cmd{Dir: stage, ReadOnlyDir: true, Timeout: restoreCheckTime, Env: []string{"GIT_NO_REPLACE_OBJECTS=1"}}
 	args := append(append([]string(nil), fsckContentPolicy...), "--git-dir="+stage, "fsck", "--strict", "--no-dangling", "--no-reflogs", "--no-progress")
 	if _, err := confine.GitBytes(ctx, cmd, args...); err != nil {

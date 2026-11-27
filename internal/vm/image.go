@@ -62,8 +62,8 @@ func (m *Manager) image(ctx context.Context, rootfs string) (string, error) {
 	args = append(args, "--quiet", tmp, rootfs)
 	if _, err := confine.Run(ctx, confine.Cmd{
 		Argv:    args,
-		Dir:     dir,
-		Binds:   []sandbox.Bind{confine.RO(m.assets.Mkfs), confine.RO(rootfs)},
+		Dir:     dir,                                                           // bind-ok: .xbin/vm/images, xbind's own and in no sandbox
+		Binds:   []sandbox.Bind{confine.RO(m.assets.Mkfs), confine.RO(rootfs)}, // bind-ok: the release's mkfs.erofs and the base rootfs, the install's
 		Timeout: 15 * time.Minute,
 	}); err != nil {
 		_ = os.Remove(tmp)

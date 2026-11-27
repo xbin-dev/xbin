@@ -100,7 +100,7 @@ func (c *homeCopies) size(dir string) int64 {
 		usage = func(dir string) (int64, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
-			return confine.DiskUsage(ctx, dir)
+			return confine.DiskUsage(ctx, dir) // bind-ok: a copy's own upper, data/home-copies/<user>/<id>/upper, made by xbind; sessions write inside it through the overlay, and data/ is in no sandbox
 		}
 	}
 	n, err := usage(filepath.Join(dir, "upper"))

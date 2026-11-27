@@ -118,5 +118,5 @@ func (m *Manager) removeLayer(dir string) error {
 	if m.rmTree != nil {
 		return m.rmTree(dir)
 	}
-	return confine.RemoveAll(context.Background(), dir)
+	return confine.RemoveAll(context.Background(), dir) // bind-ok: a layer's own directory under .xbin/term or .xbin/term-part, made by xbind; its session writes inside upper/, never the layer's entry
 }

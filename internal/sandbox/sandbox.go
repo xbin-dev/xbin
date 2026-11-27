@@ -218,7 +218,7 @@ func Beneath(root, p, dst string, ro bool) Bind {
 		rel = ".." // not inside root: openSub refuses it
 	}
 	if rel == "." {
-		return Bind{Src: root, Dst: dst, RO: ro}
+		return Bind{Src: root, Dst: dst, RO: ro} // bind-ok: the root itself, which the caller names as one whose components are xbind's or the host's own
 	}
 	return Bind{Src: root, Sub: filepath.ToSlash(rel), Dst: dst, RO: ro}
 }

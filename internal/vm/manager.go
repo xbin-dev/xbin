@@ -322,22 +322,23 @@ func (m *Manager) Apply(ctx context.Context, spec *sandbox.Spec, o Options) erro
 	if st.Emulated {
 		hs.QEMU, hs.VsockDev, hs.Firmware = inQEMU, inVsockDev, inFirmware
 		spec.Binds = append(spec.Binds,
-			sandbox.Bind{Src: a.QEMU, Dst: inQEMU, RO: true},
-			sandbox.Bind{Src: a.VsockDev, Dst: inVsockDev, RO: true},
-			sandbox.Bind{Src: a.BIOS, Dst: inFirmware + "/bios-microvm.bin", RO: true},
-			sandbox.Bind{Src: a.PVH, Dst: inFirmware + "/pvh.bin", RO: true},
+			sandbox.Bind{Src: a.QEMU, Dst: inQEMU, RO: true},                           // bind-ok: the release's QEMU beside xbind (findAssets)
+			sandbox.Bind{Src: a.VsockDev, Dst: inVsockDev, RO: true},                   // bind-ok: the release's vhost-device-vsock beside xbind
+			sandbox.Bind{Src: a.BIOS, Dst: inFirmware + "/bios-microvm.bin", RO: true}, // bind-ok: the release's QEMU firmware beside xbind
+			sandbox.Bind{Src: a.PVH, Dst: inFirmware + "/pvh.bin", RO: true},           // bind-ok: the release's QEMU firmware beside xbind
 		)
 	} else {
 		hs.Firecracker = inFC
-		spec.Binds = append(spec.Binds, sandbox.Bind{Src: a.Firecracker, Dst: inFC, RO: true})
+		spec.Binds = append(spec.Binds, sandbox.Bind{Src: a.Firecracker, Dst: inFC, RO: true}) // bind-ok: the release's own firecracker beside xbind (findAssets)
 	}
 	spec.Binds = append(spec.Binds,
-		sandbox.Bind{Src: a.Bx, Dst: inBx, RO: true},
-		sandbox.Bind{Src: a.Kernel, Dst: inKernel, RO: true},
-		sandbox.Bind{Src: initrd, Dst: inInitrd, RO: true},
-		sandbox.Bind{Src: image, Dst: inImage, RO: true},
+		sandbox.Bind{Src: a.Bx, Dst: inBx, RO: true},         // bind-ok: the daemon's own bx (findAssets)
+		sandbox.Bind{Src: a.Kernel, Dst: inKernel, RO: true}, // bind-ok: the release's guest kernel beside xbind
+		sandbox.Bind{Src: initrd, Dst: inInitrd, RO: true},   // bind-ok: the initramfs xbind built under .xbin/vm, which no sandbox is given
+		sandbox.Bind{Src: image, Dst: inImage, RO: true},     // bind-ok: the rootfs image xbind built under .xbin/vm/images
 	)
 	if o.Disk != "" {
+		// bind-ok: the VM's own disk image, a file xbind made in the layer or state directory it keeps for this sandbox (.xbin/term/<key>/vm, .xbin/sbx/…/cur/vm); the guest writes the file's blocks, never a directory entry on its path
 		spec.Binds = append(spec.Binds, sandbox.Bind{Src: o.Disk, Dst: inDisk})
 		hs.Disk = inDisk
 	}

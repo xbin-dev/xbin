@@ -398,7 +398,7 @@ func RWIn(root, path string) sandbox.Bind { return sandbox.Beneath(root, path, p
 // resolves it.
 func AtIn(root, src, dst string, ro bool) sandbox.Bind {
 	b := sandbox.Beneath(root, src, dst, ro)
-	b.Src = atMark + b.Src
+	b.Src = atMark + b.Src // bind-ok: the root Beneath named, marked as At marks a source
 	return b
 }
 
