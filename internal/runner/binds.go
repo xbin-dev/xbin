@@ -70,7 +70,8 @@ func resourceBinds(env []string, root string) []sandbox.Bind {
 			binds = append(binds, sandbox.Beneath(filepath.Dir(d), d, d, false))
 			continue
 		}
-		binds = append(binds, sandbox.Bind{Src: d, Dst: d}) // bind-ok: the directory of a resource's file is the resource's mount (.xbin/resenc/<scope>/<name>), an entry xbind made that no backend has the parent of
+		// bind-ok: d is the directory of a path xbind itself put in the env — a resource's mount (.xbin/resenc/<scope>/<name>), in the layout before it the scope's directory under data/resources, or xbind's run directory: each an entry xbind made in a directory no sandbox is given
+		binds = append(binds, sandbox.Bind{Src: d, Dst: d})
 	}
 	return binds
 }

@@ -232,7 +232,7 @@ func (b *Broker) templateInstanceUpdates(p auth.Principal) ([]TemplateInstanceUp
 		// tile's writers can point a remote of that name anywhere, and a row
 		// — with a brief that fetches it — must never take their word for it
 		// (review of 2026-11-20, finding 6)
-		name, ok := templateRemoteOf(parseGitConfig(readRepoFile(b.Reg.Root, c.Dir, ".git/config")))
+		name, ok := templateRemoteOf(parseGitConfig(readRepoFile(b.Reg.Root, c.Path, ".git/config")))
 		if !ok {
 			continue
 		}

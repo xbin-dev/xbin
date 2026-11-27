@@ -140,33 +140,46 @@ func TestGitRunsSwappedForALink(t *testing.T) {
 			}
 		})
 	}
-	// the merge driver's setup (L3): apps/email is a template's instance
-	// that wants the driver; through the link, xbind must not write its config
-	exec.Command("git", "-C", filepath.Join(g.root, "apps", "email"), "config", "remote.template.url", templateRemoteURL("agent")).Run()
+	// The merge driver's setup (L3). Both repositories are a template's
+	// instances that want the driver. Through the link, xbind's look at the
+	// repository finds none (its directory is reached without a link) and
+	// nothing runs …
+	for _, repo := range []string{filepath.Join(g.root, "apps", "email"), filepath.Join(g.a, "email")} {
+		if out, err := exec.Command("git", "-C", repo, "config", "remote.template.url", templateRemoteURL("agent")).CombinedOutput(); err != nil {
+			t.Fatalf("git config in %s: %v %s", repo, err, out)
+		}
+	}
 	before, _ = os.ReadFile(g.emailConfig)
-	// its look at the repository finds none through the link (no run at all) …
-	if cfg := readRepoFile(g.root, through, ".git/config"); cfg != nil {
+	if cfg := readRepoFile(g.root, "apps/calendar/l/email", ".git/config"); cfg != nil {
 		t.Errorf("the repository's config was read through the link:\n%s", cfg)
 	}
 	if err := g.b.ensureTemplateMergeDriver(through, "apps/calendar/l/email"); err != nil {
 		t.Errorf("the merge driver's setup through the link: %v, want nothing done", err)
 	}
-	// … and its run, were the link put there after the look, is refused
-	if err := nameMergeDriver(g.root, through, "true"); err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("the merge driver's run through the link: %v, want %q", err, want)
+	// … and with the link put there after the look — a and l change places
+	// between the look and the run — the run is refused, naming the path
+	mergeDriverHook = func() {
+		if err := unix.Renameat2(unix.AT_FDCWD, g.a, unix.AT_FDCWD, g.l, unix.RENAME_EXCHANGE); err != nil {
+			t.Error(err)
+		}
+	}
+	err := g.b.ensureTemplateMergeDriver(filepath.Join(g.a, "email"), "apps/calendar/a/email")
+	mergeDriverHook = nil
+	if wantA := "bind sub " + g.a + ": a symlink is in the way"; err == nil || !strings.Contains(err.Error(), wantA) {
+		t.Errorf("the merge driver's run after the swap: %v, want %q", err, wantA)
 	}
 	if after, _ := os.ReadFile(g.emailConfig); string(after) != string(before) {
 		t.Errorf("apps/email's .git/config was written through the link:\n%s", after)
 	}
-	// on the instance itself, both work as before
-	if cfg := readRepoFile(g.root, filepath.Join(g.root, "apps", "email"), ".git/config"); !strings.Contains(string(cfg), "remote \"template\"") {
-		t.Errorf("the instance's own config isn't read: %q", cfg)
+	if err := unix.Renameat2(unix.AT_FDCWD, g.a, unix.AT_FDCWD, g.l, unix.RENAME_EXCHANGE); err != nil { // back
+		t.Fatal(err)
 	}
-	if err := g.b.ensureTemplateMergeDriver(filepath.Join(g.root, "apps", "email"), "apps/email"); err != nil {
+	// on an instance itself it works as before
+	if err := g.b.ensureTemplateMergeDriver(filepath.Join(g.a, "email"), "apps/calendar/a/email"); err != nil {
 		t.Errorf("the merge driver's setup on the instance: %v", err)
 	}
-	if after, _ := os.ReadFile(g.emailConfig); !strings.Contains(string(after), "xbin-manifest") {
-		t.Errorf("the instance's driver was not named:\n%s", after)
+	if cfg := readRepoFile(g.root, "apps/calendar/a/email", ".git/config"); !strings.Contains(string(cfg), "xbin-manifest") {
+		t.Errorf("the instance's driver was not named:\n%s", cfg)
 	}
 	if _, err := os.Lstat(filepath.Join(g.root, "apps", "calendar", "never-made")); err == nil {
 		t.Error("a repository was made through the link")
