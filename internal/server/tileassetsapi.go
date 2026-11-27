@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"os"
 	"path/filepath"
 
 	"github.com/xbin-dev/xbin/internal/assetscan"
@@ -41,8 +42,16 @@ func (s *Server) apiTileAssets(w http.ResponseWriter, r *http.Request) {
 		}
 		// the tile's directory reached from the workspace root without a
 		// link: a nested tile's sits in its parent's writable tree, and swapped
-		// for one it must not report another tile's files to this one's readers
-		root, err := fsutil.OpenRootIn(s.Reg.Root, filepath.FromSlash(c.Path))
+		// for one it must not report another tile's files to this one's
+		// readers. A sealed component's is xbind's own tree, outside the
+		// workspace, which no sandbox writes.
+		var root *os.Root
+		var err error
+		if c.Sealed {
+			root, err = os.OpenRoot(c.Dir)
+		} else {
+			root, err = fsutil.OpenRootIn(s.Reg.Root, filepath.FromSlash(c.Path))
+		}
 		if err != nil {
 			continue // vanished, or no longer this tile's own directory
 		}
