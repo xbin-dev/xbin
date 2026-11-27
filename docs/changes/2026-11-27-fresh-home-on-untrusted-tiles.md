@@ -41,14 +41,25 @@ its first lines, with how to change it. It is never refused.
 
 On your own tiles, and on tiles you trust, nothing changes.
 
-What you wrote on a tile's copy under v0.3.82–v0.3.85 is **that tile's
-fresh home now**, as you left it (the overlay's deletion marks are gone:
-they held no data). Nothing is deleted; "Forget this tile's home" (the
-chip, or your sign-in settings' list) is the only way one goes.
+What a tile's copy held under v0.3.82–v0.3.85 is **kept exactly as it
+was, and never used**: the tile's fresh home is a new one beside it.
+That copy may hold copies of files of your real home that a session
+there changed — keys, logins, shell history — so your sign-in settings'
+list shows it as **"Kept from before"**, with its size and its own
+**Forget**. xbind deletes nothing of it on its own; "Forget this tile's
+home" (the chip, or that list) forgets the fresh home, and the row's own
+Forget the copy kept from before.
+
+**Rotate what a tile you did not trust could have read.** Under
+v0.3.82–v0.3.85 a tile's code could read your whole home in a session
+there — and the copied files above. If you opened a terminal or a coding
+agent on a tile that isn't only yours and that you did not trust, rotate
+the SSH keys, tokens and coding-agent logins kept in your home then.
 
 Wire: `GET`/`PUT /agent/signins/home`, `home: "ask"` / `home=ask` on a
 start, 409 `{needsHome}`, `home.mode` `fresh` (was `copy`), the approve
-body's `home` ([protocol](../protocol/signins.md#your-home-on-a-tile-that-isnt-only-yours)).
+body's `home`, a homes row's `before` (its id ends `.before`)
+([protocol](../protocol/signins.md#your-home-on-a-tile-that-isnt-only-yours)).
 
 ## Who's affected
 
@@ -77,6 +88,17 @@ For each such tile, pick one:
 
 A client that compared `home.mode` with `"copy"` should treat `"fresh"`
 the same way (and keep `"copy"` for old rows).
+
+**Getting a file out of the copy kept from before.** xbin has no way to
+bring it into a fresh home or your real one — on purpose: what is in it
+may have been written by the tile's code. If you need a file from it
+(your own notes, a project config you wrote there), ask a workspace
+admin: it is kept on the host under
+`data/home-copies/<your id>/<hc_…>/upper/` (the row's id, without
+`.before`), and they can read it there and hand you the file — check it
+before you use it, and never copy a dotfile that runs (`.bashrc`,
+`.gitconfig`, `.ssh/config`, a coding agent's settings) without reading
+it. Then forget the row.
 
 ## Why
 

@@ -57,7 +57,8 @@ func TestSigninDocsSayTheLimits(t *testing.T) {
 		"what trusting means now: two things":          "means two things: your saved sign-in is used there, and",
 		"trusting copies nothing either way":           "Nothing in the tile's fresh home is copied",
 		"a fresh home that can't be had fails":         "session **fails** and says why",
-		"the copies of before are adopted":             "**that tile's fresh home now**, as you left it",
+		"the copies of before are kept, never used":    "**kept exactly as it was and never used**",
+		"…and to rotate what they could read":          "rotate the keys and tokens you used in a session on a tile you did not trust",
 		"no sandboxes, no protection":                  "nothing here protects it",
 		"an admin can't type into a real-home session": "admin can't attach to, or drive, your session when it has your own home",
 		"…with the exact attack":                       "`~/.claude/settings.json` hooks, `~/.gitconfig`",
@@ -87,7 +88,7 @@ func TestSigninDocsSayTheLimits(t *testing.T) {
 	if !strings.Contains(proto, "This lowers accidental exposure and is not a guarantee") {
 		t.Error("docs/protocol/signins.md doesn't say masking is not a guarantee")
 	}
-	for _, stale := range []string{"not closed in this version", "mounted read-write into every session of yours", "wherever it appears whole", "no other person has terminal access", "can also open terminals on", "never on a start your", "gets your default sign-in on a tile", "asks again** when someone new"} {
+	for _, stale := range []string{"that tile's fresh home now", "whiteouts", "not closed in this version", "mounted read-write into every session of yours", "wherever it appears whole", "no other person has terminal access", "can also open terminals on", "never on a start your", "gets your default sign-in on a tile", "asks again** when someone new"} {
 		if strings.Contains(guide, stale) || strings.Contains(proto, stale) {
 			t.Errorf("a doc still says %q", stale)
 		}

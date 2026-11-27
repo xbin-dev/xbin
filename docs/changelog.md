@@ -25,11 +25,18 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   is remembered and the home chip in the status bar changes it. New:
   `GET`/`PUT /agent/signins/home` (the question and the answer), `home:
   "ask"` on `POST /term/sessions` and `home=ask` on `/ws/term` (no answer:
-  409 `{needsHome}`, nothing started; without it: the fresh home, said in
-  the session's first lines), `home` on a workspace agent's start approval.
-  `home.mode` reads `fresh` where it read `copy`. What you wrote on a
-  tile's copy (v0.3.82–85) is that tile's fresh home now; nothing is
-  deleted ([protocol](protocol/signins.md#your-home-on-a-tile-that-isnt-only-yours)).
+  409 `{needsHome}`, nothing started — the window asks again; without it:
+  the fresh home, said in the session's first lines), `home` on a
+  workspace agent's start approval (a fact row in the iOS app; a
+  workspace agent's own start body may not carry `home`: 400).
+  `home.mode` reads `fresh` where it read `copy`. A tile's copy from
+  v0.3.82–85 is kept exactly as it was and never used — listed as "Kept
+  from before" (a homes row's `before`, its id ending `.before`) with its
+  own Forget: it may hold copies of real-home files, so rotate the keys
+  and tokens you used on a tile you did not trust. A session's own token
+  reads only past sessions of its own kind of home; a sign-in offer on a
+  fresh home says the login is stored there
+  ([protocol](protocol/signins.md#your-home-on-a-tile-that-isnt-only-yours)).
 - **`bx preview --native` without `--out` writes a new file each time.**
   The picture went to the fixed name `$TMPDIR/bx-preview-<tile>.png`,
   which another user of a shared `/tmp` could take first (a link under

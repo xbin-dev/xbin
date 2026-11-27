@@ -357,8 +357,8 @@ home: { mode: "own" | "fresh",  // "home: yours" | "home: fresh here"
 ```
 
 `mode` read `copy` before D255 (a copy-on-write view of the real home);
-a session that ran on one resumes on the tile's fresh home, which that
-copy became.
+a session that ran on one resumes on the tile's fresh home — a new one:
+that copy is kept as it was and never used (a `before` row below).
 
 `GET /agent/signins?tile=<path>` answers `home` the same way, with
 `copy` — the tile's fresh home, when there is one — and `homes`, all the
@@ -370,10 +370,11 @@ homes: [{ id, tile, name?, created, bytes,   // bytes -1: not measured
           gone?,                              // its tile is gone — deleted, or made again
                                               //  at its path: never mounted again, KEPT
                                               //  until forgotten (xbind removes none)
-          adopted?,                           // it was this tile's copy of your home
-                                              //  (v0.3.82–85): what you wrote there
-          before?,                            // such a copy is kept beside it, untouched
-                                              //  and not used: why
+          before?,                            // this row is the copy of your home an earlier
+                                              //  xbin (v0.3.82–85) kept for the tile: kept as
+                                              //  it was, never mounted or used; it may hold
+                                              //  copies of real-home files changed there. Its
+                                              //  id is the layer's + ".before"; sessions 0
           chosen?,                            // you answered "a fresh home here"
           unused }]                           // the tile is trusted now: kept, not used
 kept:  [{ user, id, tile, name?, created, bytes, gone? }]   // admins only: the fresh homes kept
@@ -389,11 +390,18 @@ sessions that have the real home on that tile. `DELETE
 it are ended first (`ended`), a start under way on it is waited for (up to
 20 s) and ends as it registers; **409** when one is still starting or
 ending then — nothing was removed, ask again; 404 when it isn't theirs.
+With an id ending `.before` it removes the copy kept from before instead
+(no session is on it: `ended` 0), and leaves the tile's fresh home.
 With **`?of=<user>`** an admin forgets one kept from an account that no
 longer exists (404 for a living account's, the root token's, or a caller
 who is no admin). **xbind never removes a fresh home by itself**: a moved
 or renamed tile keeps them (`tile` follows it), a deleted or re-made
 tile's are listed `gone`, a deleted account's are listed in `kept`.
+
+The tile is read again where its fresh home is had: one deleted and made
+again at its path while the session was being opened (another identity),
+or whose identity can't be read just then, fails the start — no home is
+mounted, neither the old tile's fresh home nor a new one.
 
 A session is judged when it is opened and **again when it is listed** if
 anything that ends sessions happened in between (a start takes seconds; a

@@ -6735,10 +6735,16 @@ here: cut from the old end, never reword.
   - **On disk**: the same place as D245's layers
     (`data/home-copies/<key>/<id>/`), so list, forget and "never deleted"
     hold; a plain directory bound as `~`, seeded by a confined run. A
-    D245 layer's `upper` becomes the tile's fresh home as it is — its
-    whiteouts (0:0 devices, no data) removed by a confined run, its
-    xattrs kept — or, where it isn't a plain directory, is kept untouched
-    as "kept from before". One function (`freshHomeAt`) says where a
+    D245 layer is **never adopted** (fix round, F1): its upper may hold
+    copies of real-home files a copy session changed — keys, logins,
+    history — so it is kept exactly as it is (never mounted, never
+    changed: no whiteout clean, xbind deletes nothing on its own), listed
+    to its person as "Kept from before" with its size and its own Forget,
+    and the tile gets a new fresh `home/` beside it. What is what is read
+    from the disk (`home/`, `upper/`), never from `meta.json`, which a
+    downgrade to v0.3.85 rewrites. No "bring it over" feature; the
+    migration note says how an admin can hand a file over, and to rotate
+    keys used on a tile not trusted. One function (`freshHomeAt`) says where a
     tile's fresh home lives: the encrypted-homes work moves it into the
     person's volume. The hold (`internal/sandbox/hold*.go`) is kept for
     that work; `internal/term` no longer starts one.
@@ -6749,3 +6755,19 @@ here: cut from the old end, never reword.
     route of its own keeps the person-only rule in one place).
   - **Breaking:** on such tiles the real home is no longer visible — a
     migration note says to trust the tile or set up the fresh home.
+  - **Fix round (the review's F1–F8):** a session's own token lists and
+    reads only past sessions of its own kind of home (never a real-home
+    transcript from a fresh-home session); a refused start (409
+    `needsHome`: the tile changed since the question) is asked again over
+    its tab, terminal and Agent tab alike; a sign-in offer on a fresh home
+    says the login is stored there, where the tile's code can read it
+    (web, app); the tile's identity is read again at the bind, a mismatch
+    refuses the start; a workspace agent's start body may not carry
+    `home` (400); the confined note is true for the credential (the root
+    token, a shell's token); the network rule is the spec's to fix, not
+    the clamp — an admin's fresh-home session loses the host's network, a
+    member keeps the tile's org network; a plan's start line says the
+    fresh home; the app's approval says which home as a fact row (shared
+    words, vectors); the chip's dialog is the question's sheet in an
+    about view (labelled rows of chips, a line per fact, the warning on
+    the trust action alone).

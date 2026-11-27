@@ -1400,9 +1400,11 @@ could expose a sign-in the session holds.
   trust line: the session starts without it.
 - **The Home line** (D255,
   [signins.md](/docs/protocol/signins.md#your-home-on-a-tile-that-isnt-only-yours)):
-  `preview.session.home: {mode, trust?}` — the home the session would
-  have, and, on a tile that isn't the person's and that they haven't
-  trusted, the question. The sheet preselects **a fresh home here**
+  `preview.session.home: {mode, trust?, trusted?}` — the home the
+  session would have (`trusted`: the real home, because they trust the
+  tile), and, on a tile that isn't the person's and that they haven't
+  trusted, the question. The iOS app says which home as a fact row; the
+  choice is the web sheet's. The sheet preselects **a fresh home here**
   (nothing of their real home); **Trust this tile** is their armed pick
   and needs no sign-in tick. `home: "fresh" | "trust"` (with `shown`)
   says how they left it: `"trust"` records their trust like a ticked
@@ -1417,6 +1419,12 @@ could expose a sign-in the session holds.
 - **A tile the same plan creates** as the person's own: its start line
   offers their default sign-in (`signInId`) like any other; the open
   judges the tile itself once it exists.
+
+A person's agent never picks a session's home either: `home` in a
+start's body is refused when it is filed — 400 naming `home`: its person
+chooses on the approval (D255). A plan's start line on a tile that is
+there says, among its effects, that the session gets a fresh home where
+the person hasn't trusted the tile.
 
 A person's agent never names a saved sign-in (`signin` in a start's body
 is 403 for it), can't list them, can't trust a tile, and is told neither a

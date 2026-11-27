@@ -356,12 +356,17 @@ before — each its own line, and two choices:
   change the tile.
 
 **Cancel** starts nothing. Your answer is remembered for you and that
-tile, and the **home chip** in the status bar changes it: **Trust this
-tile** (the same warning), or, on a tile you trust, **Use a fresh home
-here** — which ends your sessions there that have your real home. Your
-workspace agent's starts carry the same choice as a line of their
-approval, the fresh home preselected. A trust you gave before this
-change still holds.
+tile, and the **home chip** in the status bar changes it — its dialog
+shows the same rows (the tile, its owner, who can change its code), one
+line on what this session sees, and **Trust this tile** (the same
+warning, on that button alone), or, on a tile you trust, **Use a fresh
+home here** — which ends your sessions there that have your real home.
+If the tile changes between the question and the start (someone new can
+change it, your answer was forgotten), xbin doesn't start the session:
+the window asks again, then starts it. Your workspace agent's starts
+carry the same choice as a line of their approval, the fresh home
+preselected (the iOS app shows which home as a fact; the choice is on
+the web). A trust you gave before this change still holds.
 
 A client that can't ask — an older page, the iOS app, `bx` from a
 terminal, a script — starts the session on the fresh home and says so in
@@ -377,13 +382,27 @@ its first lines, with how to choose. It is never refused for not asking.
   mount: with it, the tile's code could mount its way around the fresh
   home to your real home, or to your own tiles' code. Trusting the tile
   gives new sessions there the admin's sandbox, the host's network if you
-  ask for it, and your real home.
+  ask for it, and your real home. (A **member's** session on a fresh
+  home keeps the network it would have there anyway — the one the tile's
+  org gives its members; the fresh home changes no member's network.)
   **What the tile's code still has in an admin's confined session**: it
   reads every tile's source (an admin may read them all; read-only), the
   workspace's whole `xbin.json` (not a member's redacted one), a GPU if
   you asked for one, the model key of the workspace's connector, and the
   session's API token — the tile's, acting with your access. Don't open a
   session on a tile you would not let read the workspace.
+
+- **Signing in on such a tile** — in its terminal, or with a coding
+  agent's own sign-in — stores the login in that tile's fresh home,
+  where the tile's code can read it. The Agent tab's sign-in offer says
+  so before you start; a sign-in you save with xbin is kept in the vault
+  instead.
+- **Past sessions**: a session's own token (`bx agent history` in a
+  terminal, a coding agent's tools) lists, reads and resumes only the
+  past sessions that ran on the same kind of home as itself. One on a
+  tile's fresh home never sees the transcript of a session that had your
+  real home (nor one from before homes were recorded). Signed in
+  yourself, you see all of yours.
 
 Why: code in a tile runs in your sessions there — a project hook, a build
 script, a Makefile. With your real home mounted it could read the
@@ -426,12 +445,17 @@ is removed and you are told to try again.
   with their sizes, and forget them there.
 
 **From v0.3.82 to v0.3.85** such a session read your home and kept what
-it wrote in a copy-on-write layer for the tile. What you wrote there is
-**that tile's fresh home now**, as you left it: the layer's deletion
-marks (it recorded files of your real home you deleted there) are
-removed — they hold no data — and nothing else is changed. A layer that
-can't be used that way is kept untouched, listed "a copy of your home
-from before is kept beside it", and a fresh home starts beside it.
+it changed in a copy-on-write layer for the tile — including copies of
+files of your real home it changed there (keys, logins, history). That
+copy is **kept exactly as it was and never used**: the tile's fresh home
+is a new one beside it. Your homes list shows it as "Kept from before:
+this tile's copy of your home from an earlier version — it may hold
+copies of files from your real home that were changed here (keys,
+logins, history)", with its size and its own **Forget**. There is no way
+to bring it into the fresh home: copy what you need by hand (see the
+[migration note](changes/2026-11-27-fresh-home-on-untrusted-tiles.md)).
+**A tile's code could read those copied files under v0.3.82–85 — rotate
+the keys and tokens you used in a session on a tile you did not trust.**
 
 Your real home is never touched by any of this.
 

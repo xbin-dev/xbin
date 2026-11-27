@@ -54,8 +54,14 @@ answer: the person is asked again.
 **A session on a fresh home is confined like a member's, whoever opened
 it** (D245 review H1 holds: an admin's unrestricted sandbox could remount
 the workspace without its masks and reach `homes/<them>`): the restricted
-tier, the allow-list view, no host network. The root token's rules are
-unchanged (its own trust answers, its home `homes/owner`).
+tier, the allow-list view. **The network** (fix round, F8 — the spec is
+fixed, not the clamp): an admin's (the root token's) session on a fresh
+home loses the host's network — asked for it, it runs on the tile owner's
+network, or offline, and says so; a **member's** keeps whatever it would
+have there anyway — the network the tile's org gives its members (a
+member never had the host's). The root token's rules are unchanged (its
+own trust answers, its home `homes/owner`); its confined note is true for
+the credential that opened the session (§3.4).
 
 The middle level of D245 — "read my home, keep changes here" — is
 **dropped**. Keeping it as a third, warned level would take (not built):
@@ -167,7 +173,18 @@ approval's trust line).
          [ ] Use my Claude Code sign-in for this session   (only with Trust)
 ```
 
-Fresh is preselected. Trust is a `data-widen` radio (the approval's
+Fresh is preselected. The tile's facts are a grid of labelled rows, each
+value a chip (`.homefacts`), and each choice is a radio beside its words
+(`[data-row="home"] > label.row`; the trust one inside its warned box) —
+drawn in a browser by the `approvalHome` harness pass (dark and light,
+1400 and 430). The iOS app has no choice: its approval says which home
+as a fact row, "Home: A fresh home on this tile" or "Your real home (you
+trust this tile)" (`preview.session.home.trusted`), its words from the
+web's (`HOME_FACT`, through `native/tools/delegation-words.mjs`'s
+vectors); allowed there, a start on a tile not trusted gets the fresh
+home. A plan's start line on a tile that is there says so among its
+effects. A workspace agent's own start body may not carry `home` (400
+naming it: its person chooses). Trust is a `data-widen` radio (the approval's
 `WidenGuard`): the person's own click, armed, never Enter. A start on the
 person's own tile, or one they trust, shows no Home row; a continue of a
 session that is there (no new session) neither. Approved with
@@ -186,34 +203,56 @@ on its row) and nothing of who owns the tile.
  [>_ Bash] [^ home: yours v]     [org network v] ...    (a tile you trust: a button)
 ```
 
-Clicked, the fresh chip opens:
+Clicked, the chip opens the question's sheet in its **about** view
+(`<bx-home-choice .about>`, fix round): the same labelled rows (tile,
+owner, can change its code — chips, no "·"), then one short line per fact
+— what this session sees; for an admin only, that it is confined like a
+member's until they trust the tile — and the actions. The warning is on
+the trust action alone:
 
 ```
 +----------------------------------------------------+
 | Your home on this tile: fresh                      |
-| This session has a fresh home for apps/leads:      |
-| nothing from your home is visible to this tile,    |
-| and what you set up here stays here.               |
-| [ Close ] [ Forget this tile's home ] [ Trust this tile (armed) ] |
+| TILE                 [apps/leads]                  |
+| OWNER                [org sales (Sales)]           |
+| CAN CHANGE ITS CODE  [dev1 (Dev One)] [sales1 ...] |
+| This session sees a fresh home for this tile:      |
+| nothing from your home. What you set up here ...   |
+| You're an admin: until you trust this tile, ...    |
+| +- warned ---------------------------------------+ |
+| | [! Trust this tile]  (armed)                    | |
+| | Trusting means this tile's code can read ...    | |
+| | New sessions here then have your real home; ... | |
+| +-----------------------------------------------+ |
+| How homes on tiles work                            |
+|                    [Forget this tile's home] [Close] |
 +----------------------------------------------------+
 ```
 
-and the trusted chip:
-
-```
-+----------------------------------------------------+
-| Your home on this tile: yours                      |
-| You trust this tile: sessions here have your real  |
-| home, and xbin uses your saved sign-in here.       |
-| [ Close ]                  [ Use a fresh home here ] |
-+----------------------------------------------------+
-```
+and the trusted chip: "This session sees your real home, read and
+written: you trust this tile. xbin uses your saved sign-in here." with
+**Use a fresh home here** and Close.
 
 "Use a fresh home here" says first how many sessions with the real home it
 ends (this one included). "Forget this tile's home" asks first and ends the
 sessions on it. One question is open per window at a time (a second start
 waits for its answer); a start from outside the window opens it to ask. A session never switches home while it runs: a change is
 for new sessions, and the sessions with the real home end.
+
+A start that said it asked and is refused (409 `{needsHome}`: the tile
+changed between the question and the start, or the answer was forgotten)
+is asked again over its tab (fix round, F3): the terminal can't see a
+refused handshake's status, so it tells its window (`bx-home-refused`),
+which looks (`GET /agent/signins/home`) and, where there is a question,
+asks it, then re-dials (at most twice); the Agent tab's POST sees the
+409's `needsHome` and does the same — never raw error text; Cancel closes
+the tab.
+
+On a fresh home the Agent tab's sign-in offer (the guided card on its
+tile flow, and the "Sign in to …" button) says first, in one sentence,
+that the login is stored in this tile's fresh home where the tile's code
+can read it (`homeLoginNote`); the app's signed-out banner says the same
+(`AgentSignInWords.freshHome`, from the session row's `home`).
 
 ## 4. Every start path, and what it does with no answer
 
@@ -250,9 +289,15 @@ for new sessions, and the sessions with the real home end.
   `{error, needsHome: <the question>, docs}`**, nothing started.
 - `SessionHome.mode` is `own` | `fresh` (was `own` | `copy`: **breaking**);
   new fields `ask`, `choice`, `trusted`; `GET /agent/signins` `homes[]`
-  rows gain `adopted` (made from a v0.3.82–85 copy layer) and `before` (a
-  layer kept from before, untouched, not used).
-- The approval: `preview.session.home` `{mode, trust?}`; `POST
+  rows gain `chosen`, and a row of its own for a v0.3.82–85 copy kept
+  from before: `before: true`, its id the layer's + `.before`, forgotten
+  by that id (its own Forget; the tile's fresh home stays).
+- Past sessions (fix round, F2): a session's own token (a terminal's, an
+  agent session's) lists, reads, deletes and resumes only history entries
+  of its own kind of home; one from a fresh-home session never an entry
+  recorded with the real home, or with none (before D245: the real home).
+  `(*Manager).HistoryHomeFilter`; the person's own credential unchanged.
+- The approval: `preview.session.home` `{mode, trust?, trusted?}`; `POST
   /delegate/requests/{id}/approve` takes `trust: true` without `signin`
   where the preview carries `home.trust` (the Home line), and an approval
   of such a start without it records fresh.
@@ -265,11 +310,21 @@ xbind" rules hold unchanged. `<id>` is a hash of the tile's identity.
 
 ```
 data/home-copies/<home key>/<id>/
-    meta.json   v2: tile, name, ident, created, told, home ("home" | "upper"),
-                chosen (+ via), adopted, before
-    home/       a fresh home made by this version — bound as ~
-    upper/ work/ overlay   a D245 layer: upper adopted as ~ (home "upper"), or kept untouched
+    meta.json   tile, name, ident, created; chosen (+ via): the answer
+    home/       the fresh home — bound as ~
+    seeded told xbind's marks beside it: the skeleton is in; a session said what it is
+    upper/ work/ overlay   a D245 layer (v0.3.82–85): KEPT FROM BEFORE, never
+                mounted, never changed
 ```
+
+**What is what is read from the disk under xbind's own layout, never
+from `meta.json`'s optional fields** (fix round, F8): `home/` is the
+fresh home; `upper/` (whatever it is) is a copy kept from before. A
+downgrade to v0.3.85 rewrites `meta.json` with its own fields (losing
+`chosen`: the person is asked again) and makes `upper/` and `work/`
+beside `home/`; after the upgrade back `home/` is still the home and
+that `upper/` is kept from before. The marks are files beside the parts,
+never in a home.
 
 - **Where**: ONE function answers "where does this person's home for this
   tile live": `(*Manager).freshHomeAt` (`internal/term/homefresh.go`).
@@ -284,35 +339,42 @@ data/home-copies/<home key>/<id>/
   (mode 0700); the skeleton is written into it by a confined run
   (`confine.Run`: `tar -x --skip-old-files` from a stream xbind builds of
   the embedded skeleton) — never by xbind's own process.
-- **Adoption of D245's layers.** v0.3.82–v0.3.85 could have written a
-  layer per person and tile: `upper/` holds exactly what the person wrote
-  on that tile. At the first session after the upgrade it **becomes that
-  tile's fresh home as it is** (`home: "upper"`, `adopted`). Its overlay
-  artefacts: **whiteouts** — character devices 0:0 that record "this file
-  of the real home was deleted here" — are removed by a confined run that
-  removes character devices whose device number is 0:0 and nothing else:
-  a whiteout holds no data, and with no lower layer there is nothing for
-  it to hide (left, each would be an unopenable file under the name of
-  something the person deleted — a `~/.bashrc` that is a device). In a
-  user namespace no other character device can be made, so nothing the
-  person made is among them. **xattrs** (`user.overlay.*`,
-  `user.fuseoverlayfs.*`: opaque-directory marks, ownership notes) are
-  kept: they are inert on a plain directory. fuse-overlayfs's `.wh.`
-  files, where it made them, are kept (empty regular files). `work/`,
-  the flavour stamp and nothing else are touched — kept as they were. A
-  layer whose `upper` isn't a directory reached without a link is **kept
-  untouched** (`before`), listed as "kept from before", and a new `home/`
-  starts fresh beside it. Forget removes either, by the person's click.
-  The removal of whiteouts is the only removal xbind makes on its own,
-  and it removes no data.
+- **D245's layers are never adopted** (fix round, F1 — decided: do not
+  adopt, ever). v0.3.82–v0.3.85 could have written a layer per person
+  and tile; its `upper/` holds what a copy session changed under `~` —
+  which includes **copies of real-home files** it changed there (a key, a
+  login, shell history), copied up by the overlay. Adopting it as the
+  fresh home would have put those copies in front of the tile's code —
+  the very thing a fresh home is for. So the layer is **kept exactly as
+  it is**: never mounted, never modified (no whiteout clean: xbind
+  deletes nothing on its own, and no failed adoption can strand a
+  session; fuse-overlayfs's `.wh.*` files and `override_stat` xattrs stay
+  as they are), and the tile gets a real fresh `home/` beside it, seeded
+  as any other. It is listed for its person as **"Kept from before: this
+  tile's copy of your home from an earlier version — it may hold copies
+  of files from your real home that were changed here (keys, logins,
+  history)"**, with its size (the confined size path, a link never
+  followed) and its own Forget (by the person's click: the copy's
+  `upper/`, `work/` and stamp by confined removals; the layer once
+  nothing else is left). No "bring it into the fresh home" feature: the
+  migration note says how a file can be had — an admin reads it on the
+  host under `data/home-copies/<user>/<id>/upper/` and hands it over —
+  and to rotate the keys and tokens used on a tile not trusted (its code
+  could read them under v0.3.82–85).
+- **The tile is read again where its home is had** (fix round, F5):
+  `homeBind` asks the tile's identity again before it acquires the fresh
+  home; one that differs from the plan's (the tile deleted and made
+  again at its path while the session was being opened) or can't be read
+  refuses the start — no home at all is mounted.
 - **Never deleted by xbind**, persistent, followed by tile identity, a
   gone tile's kept and listed, a deleted account's kept and listed to
   admins (D245 §5, unchanged). Forget (`DELETE /agent/signins/homes/<id>`)
   is the person's act: its sessions end first, then a confined removal.
 - **Downgrade**: an older xbind (≤ v0.3.79) ignores `data/home-copies/`
   and mounts the real home read-write everywhere (nothing lost); v0.3.82–85
-  would mount a copy over the real home again, with an adopted upper (its
-  whiteouts gone) or an empty one.
+  would mount a copy over the real home again (its upper the layer's
+  `upper/`, empty where D255 made only `home/`); the upgrade back reads
+  the disk as above.
 
 ## 7. Security rules, each with the test that holds it
 
@@ -346,9 +408,12 @@ Each shown red without its rule (the change's red-run log).
 8. **The workspace agent's start**: fresh by default, trust only by the
    person's tick on the Home line, the agent told the mode and nothing
    else. `TestApprovalHomeLine`.
-9. **An existing copy layer is adopted or kept, never deleted**; its
-   whiteouts and only those go. `TestHomeAdoptsACopyLayer`,
-   `TestFreshHomeAdoption` (real sandboxes).
+9. **An existing copy layer is kept as it is, never used, never
+   changed**: a session on its tile sees none of its copied-up files, the
+   layer's tree is byte-for-byte as before (hashed), it is listed as kept
+   from before, and a downgrade-shaped `meta.json` changes none of it.
+   `TestHomeKeepsACopyLayerAsItWas`, `TestFreshHomeKeepsTheCopyFromBefore`
+   (real sandboxes, whiteouts made with mknod).
 10. **Forget is the person's act only**; nothing else removes a fresh home.
     `TestHomeLayerStore`, `TestHomeCopyRoutes`.
 11. **The person's own tiles and trusted tiles are exactly as before**.
@@ -360,6 +425,16 @@ Each shown red without its rule (the change's red-run log).
     process. `TestFreshHomeAskAndSeed` (the confine trace: one sandboxed
     `tar`, none on a refused start).
 14. **A terminal's token is never more than its shell**. `TestHomeTerminalToken`.
+15. **A session's token reads only past sessions of its own kind of
+    home** (F2). `TestHomeHistoryByHomeKind`; end to end in
+    `TestFreshHomeConfinesAdminsAndBxAgentInAShell` (a fresh-home shell's
+    token gets 404 for a real-home entry and an entry with no home).
+16. **The tile is the plan's at the bind** (F5). `TestHomeTileIdentityAtTheBind`.
+17. **A workspace agent never picks the home** (F8): `home` in its start
+    body is 400. `TestAStartIsReadOneWayOnly`.
+18. **What a confined session is told is true for its credential** (F8:
+    the root token, its shell's token, a person, a person's shell's
+    token). `TestHomeFreshConfinesAdmins`.
 
 ## 8. What this supersedes in D245
 

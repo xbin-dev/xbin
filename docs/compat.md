@@ -481,30 +481,39 @@ change a tile, the root token, and removals still holds.)
   by a confined run) and nothing of the real home. A security fix, marked
   BREAKING:
   [changes/2026-11-27-fresh-home-on-untrusted-tiles.md](changes/2026-11-27-fresh-home-on-untrusted-tiles.md).
-- **What D245's copies become:** a layer v0.3.82–85 wrote is adopted at
-  the first session on its tile after the upgrade — its `upper/` IS that
-  tile's fresh home, as the person left it, with only the overlay's
-  whiteouts (0:0 devices, no data) removed. A layer whose `upper` isn't a
-  plain directory is kept untouched and listed; a fresh home starts
-  beside it. Nothing is deleted; `meta.json` gains `v: 2`, `home`,
-  `adopted`/`before`, `chosen`.
+- **What D245's copies become:** nothing. A layer v0.3.82–85 wrote
+  (`upper/`, `work/`, its stamp) is **kept exactly as it is** — never
+  mounted, never changed, never used — and the tile's fresh home is a new
+  `home/` beside it, seeded as any other. It may hold copies of real-home
+  files a copy session changed (keys, logins, history), so it is listed
+  for its person as **kept from before**, with its size and a Forget of
+  its own (`<id>.before`); xbind removes nothing of it on its own. Which
+  directory is the home is read from the disk (`home/`), never from
+  `meta.json` — whose `chosen`/`via` are the only fields D255 adds.
 - **Trust answers given before this release still hold** (same meaning,
   `TrustMeans` 2).
 - **Wire:** `home.mode` reads `fresh` where it read `copy` (an older page
   shows no home word for it; the app reads only modes it knows) — the
   breaking part; additive: `GET`/`PUT /agent/signins/home`, `home: "ask"`
   / `home=ask` on a start (no answer: 409 `{needsHome}`), `ask`,
-  `choice`, `trusted` on a home, `adopted`/`before`/`chosen` on a homes
-  row, the approval's `preview.session.home` and approve body's `home`.
+  `choice`, `trusted` on a home, `before`/`chosen` on a homes row (a
+  kept-from-before row's id ends `.before`), the approval's
+  `preview.session.home` (`mode`, `trust?`, `trusted?`) and approve
+  body's `home`. A workspace agent's start body may not carry `home`
+  (400: its person chooses on the approval).
   A client that sends no `home=ask` is never refused: its session gets
   the fresh home and says so.
 - **Who sees no change:** sessions on a person's own tiles and on tiles
   they trust; a one-person workspace; every workspace without
   `--isolate`.
 - **Downgrading** to v0.3.82–85 mounts a copy over the real home again
-  (an adopted home as its upper, its deletions gone; a home made since,
-  empty); to v0.3.79 or older ignores `data/home-copies/` and mounts the
-  real home read-write everywhere. Nothing is lost either way.
+  (its upper is the layer's `upper/`, empty where D255 made only
+  `home/`), and rewrites `meta.json` with its own fields (a remembered
+  "fresh" is lost: the person is asked again after the upgrade back). The
+  upgrade back finds `home/` still the home, and any `upper/` that
+  release wrote kept from before. To v0.3.79 or older: `data/home-copies/`
+  is ignored and the real home is mounted read-write everywhere. Nothing
+  is lost either way.
 
 ## Sealed components (system components, D227)
 
