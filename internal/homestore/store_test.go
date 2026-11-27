@@ -1495,6 +1495,7 @@ func TestSeal(t *testing.T) {
 			t.Errorf("open %d during the seal: %v — a home was opened, or refused for another reason, while the vault was being sealed", i, err)
 		}
 	}
+	sort.Strings(order) // (every account at once: in no order)
 	if fmt.Sprint(order) != "[alice: The vault was sealed. bob: The vault was sealed.]" {
 		t.Errorf("sessions were ended as: %q", order)
 	}
@@ -2254,10 +2255,11 @@ func TestSealAndACreation(t *testing.T) {
 	_ = f
 }
 
-// Two seals at once (a Seal and xbind's Close, or two Seals): the one that
-// finishes first does not open the door for the other, which is still
-// ending sessions (the re-review's A3 — "sealing" was a flag the first to
-// finish cleared). No home is opened or created until BOTH are done.
+// Two seals at once: the one that finishes first does not open the door
+// for the other, which is still ending sessions (the re-review's A3 —
+// "sealing" was a flag the first to finish cleared). No home is opened or
+// created until BOTH are done. (xbind's Close is a seal too, and closes the
+// door for good: TestCloseRefusesForGood.)
 func TestSealsThatOverlap(t *testing.T) {
 	s, f := newTestStore(t, nil)
 	alice, bob := acct("alice"), acct("bob")
@@ -2271,10 +2273,14 @@ func TestSealsThatOverlap(t *testing.T) {
 		t.Fatal("acquire")
 	}
 	var during []error
+	var second atomic.Bool
 	s.o.EndSessions = func(a Account, _ string) int {
+		if !second.CompareAndSwap(false, true) {
+			return 0 // (the second seal's own call)
+		}
 		// the first seal is here, ending alice's sessions. A second one
 		// runs from start to finish meanwhile …
-		if err := s.Close(); err != nil {
+		if _, _, err := s.Seal("again"); err != nil {
 			t.Errorf("the second seal: %v", err)
 		}
 		// … and now an open and a creation come: the first seal is still under way
@@ -2642,5 +2648,170 @@ func TestTheOwnerKeysHomeIsPlainAndUntouched(t *testing.T) {
 	}
 	if _, err := os.Lstat(s.encRoot()); err == nil {
 		t.Fatal("homes/.enc was made for the owner key")
+	}
+}
+
+// The probe is never run where somebody waits (the review's note (c)): an
+// open, a creation and a policy look answer the probe's last answer at
+// once — under a volume's lock too — and a "no" whose wait is over is
+// looked at again in the background, one look at a time; its answer is the
+// next caller's.
+func TestNobodyWaitsForAProbe(t *testing.T) {
+	s, f := newTestStore(t, nil)
+	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
+	s.clock = func() time.Time { return now }
+	alice := acct("alice")
+	if err := s.Create(alice); err != nil {
+		t.Fatal(err)
+	}
+	// a probe that failed, its wait over, and the next look slow
+	stuck, release := make(chan struct{}), make(chan struct{})
+	var looks atomic.Int32
+	s.mu.Lock()
+	s.probe = probeState{ran: true, swept: true, why: errors.New("no space left on device"), failures: 1, last: now}
+	s.mu.Unlock()
+	now = now.Add(probeRetryMax)
+	f.startFn = func(*fakeHold) error {
+		if looks.Add(1) == 1 {
+			close(stuck)
+		}
+		<-release
+		return nil
+	}
+	done := make(chan struct{})
+	s.reprobed = func() { close(done) }
+	p := &Policy{Store: s, UID: func(string) (string, bool) { return alice.Instance, true }}
+	t.Cleanup(func() {
+		select {
+		case <-release:
+		default:
+			close(release) // (a run that failed: let a probe it started end)
+		}
+	})
+	start := time.Now()
+	acquired := make(chan error, 1)
+	go func() { _, err := s.Acquire(alice); acquired <- err }()
+	select {
+	case err := <-acquired:
+		if !errors.Is(err, ErrUnavailable) || !strings.Contains(err.Error(), "no space left") {
+			t.Fatalf("an open: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("an open waited for a probe (under its volume's lock)")
+	}
+	<-stuck // the background look is under way, holding nothing a caller waits on
+	if err := s.Create(acct("bob")); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("a creation: %v", err)
+	}
+	if _, err := p.Look("alice"); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("a look: %v", err)
+	}
+	if h := p.NewHome(); h.Encrypted || h.Why != WhyUnavailable {
+		t.Fatalf("a new home's answer: %+v", h)
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Fatalf("the callers waited %s for a probe", took)
+	}
+	if n := looks.Load(); n != 1 {
+		t.Fatalf("%d looks at once — one at a time", n)
+	}
+	select {
+	case <-release:
+	default:
+		close(release)
+	}
+	<-done
+	f.mu.Lock()
+	f.startFn = nil
+	f.mu.Unlock()
+	l, err := s.Acquire(alice)
+	if err != nil {
+		t.Fatalf("an open after the background look said yes: %v", err)
+	}
+	l.Release()
+}
+
+// xbind's Close refuses every open and creation from its first step on,
+// for good (the review's note (d): a request that reached the store after
+// it was closed started a hold the shutdown left) — and says xbind is
+// stopping, not that the vault is sealed.
+func TestCloseRefusesForGood(t *testing.T) {
+	s, f := newTestStore(t, nil)
+	alice := acct("alice")
+	if err := s.Create(alice); err != nil {
+		t.Fatal(err)
+	}
+	l, err := s.Acquire(alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-l.Done():
+	default:
+		t.Fatal("a hold outlived Close")
+	}
+	n := len(f.all())
+	if _, err := s.Acquire(alice); !errors.Is(err, ErrStopping) || IsSealed(err) {
+		t.Fatalf("an open after Close: %v", err)
+	}
+	if err := s.Create(acct("bob")); !errors.Is(err, ErrStopping) {
+		t.Fatalf("a creation after Close: %v", err)
+	}
+	if len(f.all()) != n || len(s.Holding()) != 0 {
+		t.Fatal("a hold was started after Close")
+	}
+	l.Release()
+}
+
+// A seal ends every account's sessions and hold at once (the review's F6:
+// one after the other, each waiting for its sessions and then for its
+// hold, a seal of a few people outlasted every client). Each EndSessions
+// here returns only once all of them have been called: one at a time,
+// the seal would wait for the first forever (the guard's 30 s fail it).
+func TestSealEndsEveryAccountAtOnce(t *testing.T) {
+	s, f := newTestStore(t, nil)
+	people := []Account{acct("alice"), acct("bob"), acct("carol")}
+	var leases []*Lease
+	for _, a := range people {
+		if err := s.Create(a); err != nil {
+			t.Fatal(err)
+		}
+		l, err := s.Acquire(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		leases = append(leases, l)
+	}
+	var called sync.WaitGroup
+	called.Add(len(people))
+	all := make(chan struct{})
+	go func() { called.Wait(); close(all) }()
+	var late atomic.Bool
+	s.o.EndSessions = func(a Account, _ string) int {
+		called.Done()
+		select {
+		case <-all:
+		case <-time.After(30 * time.Second):
+			late.Store(true)
+		}
+		return 1
+	}
+	accounts, ended, err := s.Seal("sealed")
+	if err != nil || len(accounts) != 3 || ended != 3 {
+		t.Fatalf("the seal: %v %d %v", accounts, ended, err)
+	}
+	if late.Load() {
+		t.Fatal("the seal ended one account's sessions at a time")
+	}
+	for _, h := range f.all() {
+		if !h.closed.Load() {
+			t.Fatal("a hold outlived the seal")
+		}
+	}
+	for _, l := range leases {
+		l.Release()
 	}
 }

@@ -257,6 +257,16 @@ has them over everything.
   environment, and no seccomp filter (§9.0, decision 3;
   `TestHoldStackGocryptfsIsConfined`).
 
+- **A descriptor open across the seal** (measured 2026-11-27, Linux 7.2,
+  `TestHomeOpenFileAfterTheSeal`): a process that held a file of the home
+  open and had read from it when the seal ended the home's server goes on
+  reading what of the file was in the page cache, through that descriptor;
+  reopening the file and listing the home fail ("Transport endpoint is not
+  connected"). The seal ends every session on the home first (their
+  processes are killed), then the server — so this is a process that
+  outlived its session's end — and the pages stay in kernel memory until
+  evicted. Tested; the test fails the day the kernel answers otherwise.
+
 So **xbind's uid is inside the trust boundary**: whatever runs as that uid
 on the host outside a sandbox reads every open home. The owner was told so
 and did not object. Whether holds should run under another host uid is an
@@ -948,6 +958,65 @@ within 10 s of its start has its last 2 KiB of terminal output written to
 xbind's log (`pump`, since before D254) — what it showed on its screen,
 which can be a home's content. And an agent's transcript
 (`data/agent-history`) is plaintext (§1.5, decision 6a, WP9).
+
+### 3.13 After the security review of WP3 (2026-11-27)
+
+Each fix seen red first (the branch's red-run log).
+
+- **F1 — a session's output in xbind's log.** A session that ended within
+  10 s had its last 2 KiB logged, and an exit 127 / VM 125 copied 400 bytes
+  into the admins' sandbox failure record — `cat ~/secret; exit` put a
+  home's plaintext in the journal. Nothing a session printed is logged or
+  recorded now (`term.diedAtStart`, `sbxExited`): when, how, how fast. The
+  init's error and the `[sbx]` trace go to the same terminal a program
+  writes to, and a program can print the same words, so no line of it is
+  trusted as xbind's: they stay on the person's screen. (A separate
+  channel for the init's own error is possible — the init could write it to
+  a descriptor of its own that the entry never inherits — and was not
+  built: it changes the launch path, which another branch is working on.)
+- **F2 — the plaintext seeding wrote through a link** (fixed on master,
+  b4b2da8d: one exclusive create inside the home); merged here.
+- **F3 — a uid given before the guard.** The proxy step's re-adoption of
+  partition uids ran before the guard was installed. The guard is installed
+  where the users store is opened (`stepAuthUsers`), and `EnsureUID`
+  without a guard refuses (`users.ErrNoUIDGuard`) in a workspace that has
+  `homes/.enc` or the record (`TestTheUIDGuardIsInstalledWithTheUsersStore`
+  runs the boot steps).
+- **F4 — a plaintext home beside a volume.** `prepare` made `homes/<id>`
+  for a look's "plain, new" without the account's lock while another
+  session's start created the volume. A new plaintext home is born by
+  `Store.BirthPlain`, under the account id's lock that `Create` takes too,
+  and refused when a volume of the id appeared
+  (`TestPolicyPlainBirthAndCreateAreOneAtATime`, held deterministically).
+- **F5 — an account replaced between the look and the open.** Every look
+  and open is pinned to the account the request was authenticated as
+  (`homestore.Pin`: the record's uid and creation time, from the request's
+  own snapshot); a change refuses, also one between the uid's giving and the
+  creation (`TestPolicyPinnedToTheAccount`).
+- **F6 — the seal one account at a time.** Every account's sessions and
+  hold are ended at once; the whole is bounded by the slowest (about 50 s,
+  plus a release still ending a hold); `bx vault seal` waits 5 minutes and,
+  if it stops waiting, says the vault IS sealed (the barrier first).
+- **F7 — the switch off still probed.** With `--homes-encrypt=off` no probe
+  runs at boot unless a home is encrypted already; then at its first open,
+  off the volume's lock. The log says what is true.
+- **F8, notes (a)** — docs: what stays plaintext outside the home
+  (transcripts, the dev layer, xbind's log of session metadata); `--dev`'s
+  homes are labelled as encrypted with a public key (`Home.DevKey`).
+- **F9 — a home without its dotfiles for good.** A home is seeded at any
+  open whose record does not say it is (`recordEntry.Seeded`, so xbind
+  never reads the home to know), and the script never writes a name that
+  is there: its bytes go into a file of its own that is then linked to the
+  name (`seedScript`, run by a shell over a directory in a test).
+- **Note (b)** — a plaintext home born here keeps the reason it was born so
+  (`data/homestore/plain.json` — not the encrypted homes' record, whose
+  existence says "this workspace keeps encrypted homes").
+- **Note (c)** — the probe is never run where somebody waits: callers read
+  its last answer, a stale "no" is looked at again in the background, one
+  look at a time (`TestNobodyWaitsForAProbe`).
+- **Note (d)** — `Store.Close` refuses every open from its first step on,
+  for good, and runs after every listener is closed.
+- **Note (e)** — measured, §1.2 ("A descriptor open across the seal").
 
 ## 4. Every host-side access to a home
 

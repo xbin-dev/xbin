@@ -45,6 +45,11 @@ func (s *Store) Create(a Account) error {
 	if err := s.checkAccount(a); err != nil {
 		return err
 	}
+	// the account's id first — a plaintext home's birth for the same id
+	// takes it too (BirthPlain): one or the other, never both (the review's
+	// F4) — then its volume
+	unlockID := s.lock(idLock(a.ID))
+	defer unlockID()
 	unlock := s.lock(a.volume())
 	defer unlock()
 	if err := s.checkStuck(a); err != nil {
@@ -63,7 +68,7 @@ func (s *Store) Create(a Account) error {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("%w: %v", ErrHomeExists, err)
 	}
-	if err := s.Available(); err != nil {
+	if err := s.availableNow(); err != nil {
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
 	// From here a key is derived and gocryptfs -init runs with it: a seal
@@ -72,8 +77,8 @@ func (s *Store) Create(a Account) error {
 	s.mu.Lock()
 	epoch := s.epoch
 	s.mu.Unlock()
-	if !s.join(epoch) {
-		return errSealedMeanwhile
+	if err := s.join(epoch); err != nil {
+		return err
 	}
 	defer s.starting.Done()
 	pw, err := s.password(a)
@@ -162,6 +167,47 @@ func (s *Store) Create(a Account) error {
 		_ = s.record(a, st)
 	}
 	slog.Info("audit", "event", "home.create", "account", a.ID, "encrypted", true)
+	return nil
+}
+
+// idLock names the lock of an account id as a whole (Store.lock): a
+// volume's name is "<id>.<instance>", and no id holds a ":".
+func idLock(id string) string { return "id:" + id }
+
+// BirthPlain makes id's PLAINTEXT home, homes/<id>, for an account whose
+// home is not born encrypted (Policy: Home.New and not Encrypted) — under
+// the account id's lock, which a Create for the id takes too, and only
+// when no volume of the id has appeared meanwhile: a session whose look
+// said "plaintext" never makes a plaintext home beside a volume another
+// session made in between (the review's F4; Create refuses an existing
+// homes/<id> the same way). An existing homes/<id> is the home: nothing is
+// done. A new one is written into xbind's record with why it is not
+// encrypted (the review's note (b)). why and says are the policy's.
+func (s *Store) BirthPlain(id, why, says string) error {
+	if !accountRe.MatchString(id) || id == "owner" {
+		return fmt.Errorf("%w: %q", ErrNotAnAccount, id)
+	}
+	unlock := s.lock(idLock(id))
+	defer unlock()
+	if err := s.checkWorld(); err != nil {
+		return err
+	}
+	if det := s.Detached(id, ""); len(det) > 0 {
+		return fmt.Errorf("%w: %s holds %s for this account now — a plaintext home is not made beside it; start the session again", ErrHomeExists, s.encRoot(), strings.Join(det, ", "))
+	}
+	if s.birthPlain != nil {
+		s.birthPlain(id)
+	}
+	err := os.Mkdir(s.plainHome(Account{ID: id}), 0o700)
+	switch {
+	case errors.Is(err, fs.ErrExist):
+		return nil // made already: the home
+	case err != nil:
+		return fmt.Errorf("make the home %s: %w", s.plainHome(Account{ID: id}), err)
+	}
+	if err := s.notePlain(id, plainEntry{Why: why, Says: says, Since: s.clock().UnixMilli()}); err != nil {
+		slog.Warn("homestore: why a plaintext home was born so could not be written into xbind's record", "account", id, "err", err)
+	}
 	return nil
 }
 

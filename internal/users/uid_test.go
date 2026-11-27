@@ -149,3 +149,48 @@ func TestEnsureUIDAsksItsGuard(t *testing.T) {
 		t.Fatalf("with no guard: %q %v", uid, err)
 	}
 }
+
+// With no guard installed, a workspace that keeps encrypted homes gives no
+// uid at all (the review's F3: a uid given before boot installed the guard
+// was given unchecked); one that keeps none gives it as ever.
+func TestEnsureUIDWithoutAGuard(t *testing.T) {
+	ws := t.TempDir()
+	s, _ := Open(filepath.Join(ws, "data"))
+	for _, id := range []string{"alice", "bob", "carol"} {
+		if _, err := s.Upsert(User{ID: id, Role: RoleUser}, "password1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if uid, err := s.EnsureUID("alice", ""); err != nil || !UIDOK(uid) {
+		t.Fatalf("no encrypted homes, no guard: %q %v", uid, err)
+	}
+	if err := os.MkdirAll(filepath.Join(ws, "homes", ".enc"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if uid, err := s.EnsureUID("bob", ""); !errors.Is(err, ErrNoUIDGuard) || uid != "" {
+		t.Fatalf("homes/.enc there, no guard: %q %v", uid, err)
+	}
+	if err := os.Remove(filepath.Join(ws, "homes", ".enc")); err != nil {
+		t.Fatal(err)
+	}
+	mustRecord := filepath.Join(ws, "data", "homestore", "homes.json")
+	if err := os.MkdirAll(filepath.Dir(mustRecord), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mustRecord, []byte(`{"v":1,"homes":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.EnsureUID("bob", ""); !errors.Is(err, ErrNoUIDGuard) {
+		t.Fatalf("xbind's record of encrypted homes there, no guard: %v", err)
+	}
+	if u, _ := s.Get("bob"); u.UID != "" {
+		t.Fatalf("bob was given %q", u.UID)
+	}
+	s.SetUIDGuard(func(string, string) error { return nil })
+	if !s.HasUIDGuard() {
+		t.Fatal("HasUIDGuard")
+	}
+	if uid, err := s.EnsureUID("bob", ""); err != nil || !UIDOK(uid) {
+		t.Fatalf("with a guard: %q %v", uid, err)
+	}
+}

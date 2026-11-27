@@ -45,7 +45,8 @@ func (st *State) stepEncHomes() error {
 		Isolated:  cfg.Isolate,
 		Retired:   users.WasRetired,
 	}
-	if ResolveVaultMode(cfg, barrier.Initialized()) == VaultPlaintext {
+	mode := ResolveVaultMode(cfg, barrier.Initialized())
+	if mode == VaultPlaintext {
 		o.NoVault = "this workspace has no vault passphrase (--insecure-vault or --no-auth): there is nothing to encrypt a home with"
 	} else {
 		o.Derive = barrier.DeriveKey
@@ -69,17 +70,37 @@ func (st *State) stepEncHomes() error {
 		EnsureUID: func(id string) (string, error) { return users.EnsureUID(id, "") },
 		Sealed:    barrier.Sealed,
 		Off:       cfg.homesEncryptOff,
+		// the account a session was authenticated as is the one its home
+		// is opened for (the review's F5)
+		Record: func(id string) (homestore.Pin, bool) {
+			u, ok := users.Get(id)
+			if !ok {
+				return homestore.Pin{}, false
+			}
+			return homestore.Pin{UID: u.UID, Created: u.Created}, true
+		},
+		// --dev's vault is unlocked by a key in xbin's source: said so
+		DevKey: mode == VaultDevKey,
 	}
-	// every uid any record gets is asked here first: none past a home of
-	// the account's that is on disk under the uid its record lost
-	users.SetUIDGuard(homesUIDGuard(store))
+	// (the users store's uid guard is installed at the auth+users step,
+	// before anything can give a uid: boot.go)
 	tm.Homes = policy
 	tm.SeedFiles = homeSkeletonFiles
 	// the probe, once, now: it clears what an earlier run left unfinished
 	// under homes/.enc first, and is asked again as built (a "no" that
-	// does not follow from how xbind was started is looked at again)
-	if err := store.Probe(); err == nil {
-		slog.Info("encrypted homes: available — new homes are created encrypted", "switch", orDefault(cfg.HomesEncrypt, "auto"))
+	// does not follow from how xbind was started is looked at again). With
+	// the operator's switch off it is not run unless a home is encrypted
+	// already — it would make homes/.enc and run gocryptfs for nothing (the
+	// review's F7) — and then at that home's first open, not at boot.
+	switch {
+	case cfg.homesEncryptOff() && len(store.Volumes()) == 0:
+		slog.Info("encrypted homes: switched off (--homes-encrypt=off) — new homes are created unencrypted; none is encrypted here, nothing was probed")
+	case cfg.homesEncryptOff():
+		slog.Info("encrypted homes: switched off (--homes-encrypt=off) — new homes are created unencrypted; the encrypted ones that are here open as ever (probed at the first open)")
+	default:
+		if err := store.Probe(); err == nil {
+			slog.Info("encrypted homes: available — new homes are created encrypted")
+		}
 	}
 	brk.SealHomes = func() (int, []string, error) {
 		accounts, ended, err := store.Seal(sealHomesWhy)
@@ -114,14 +135,6 @@ func homesUIDGuard(store *homestore.Store) func(id, uid string) error {
 	}
 }
 
-// orDefault is a or, when empty, b.
-func orDefault(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
-}
-
 // homeSkeletonFiles is the skeleton a new home gets (homeSkel): its names
 // and the template's bytes — what seedHomeSkeleton writes into a plaintext
 // home, for an encrypted one's birth (term.Manager.SeedFiles).
@@ -143,8 +156,11 @@ func homesAlerts(store *homestore.Store, policy *homestore.Policy) []broker.Aler
 	for _, p := range store.Problems() {
 		out = append(out, broker.Alert{Level: "crit", Kind: "homes", Message: "Encrypted homes: " + p})
 	}
-	if h := policy.NewHome(); !h.Encrypted && h.Says != "" {
+	switch h := policy.NewHome(); {
+	case !h.Encrypted && h.Says != "":
 		out = append(out, broker.Alert{Level: "warn", Kind: "homes-not-encrypted", Message: "New homes are not created encrypted: " + h.Says + "."})
+	case h.Encrypted && h.DevKey:
+		out = append(out, broker.Alert{Level: "warn", Kind: "homes-not-encrypted", Message: "Homes are encrypted " + term.DevKeyWords + "."})
 	}
 	return out
 }
@@ -158,7 +174,10 @@ type homeRow struct {
 	Why        string `json:"why,omitempty"`  // not encrypted: the reason's code
 	Says       string `json:"says,omitempty"` // …in a sentence
 	New        bool   `json:"new,omitempty"`  // no home yet: Encryption is what it will be born as
-	Refused    string `json:"refused,omitempty"`
+	// DevKey: encrypted with xbin's built-in development key (--dev), which
+	// is no secret — Says says so
+	DevKey  bool   `json:"devKey,omitempty"`
+	Refused string `json:"refused,omitempty"`
 }
 
 // homeWord is the encryption's word for a policy answer (term's).
@@ -205,6 +224,9 @@ func (st *State) registerHomesAPI(srv *server.Server) {
 				if !h.Encrypted {
 					row.Why, row.Says = h.Why, h.Says
 				}
+				if h.Encrypted && h.DevKey {
+					row.DevKey, row.Says = true, term.DevKeyWords
+				}
 			}
 			rows = append(rows, row)
 		}
@@ -217,6 +239,9 @@ func (st *State) registerHomesAPI(srv *server.Server) {
 		newHomes := map[string]any{"encrypted": nh.Encrypted}
 		if !nh.Encrypted {
 			newHomes["why"], newHomes["says"] = nh.Why, nh.Says
+		}
+		if nh.Encrypted && nh.DevKey {
+			newHomes["devKey"], newHomes["says"] = true, term.DevKeyWords
 		}
 		server.WriteJSON(w, http.StatusOK, map[string]any{
 			"homes":    rows,

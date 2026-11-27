@@ -42,6 +42,18 @@ created unencrypted, as before, and labelled "not encrypted yet" with why.
    `homes/.enc/` and makes a fresh `homes/<user>`). Their data is safe in
    the volume, which the older xbind neither reads nor touches.
 
+5. **Anyone who reads xbind's log for a session that died at its start:**
+   xbind no longer writes the last of what such a session printed into
+   its log ("terminal died at start; last output") or into the sandbox
+   failure record. It says when, how and how fast; the output — where the
+   sandbox's own error goes — is the session's person's, on their screen.
+
+What is NOT encrypted, so nobody is surprised later: a coding agent's
+transcripts (`data/agent-history/`), and everything a session writes
+outside `$HOME` (the tile's dev layer, `.xbin/term/<tile>/upper`). Under
+`--dev` the vault's key is xbin's built-in development key, which anybody
+can read: homes encrypted with it are labelled so.
+
 ## How to migrate
 
 Nothing to do for existing homes and workspaces without a vault.

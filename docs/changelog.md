@@ -12,6 +12,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-27
 
+- **xbind's log and the sandbox failure record hold none of a session's
+  output** (every release with sandboxes, up to v0.3.85). A terminal or
+  coding-agent session that ended within ten seconds of its start had its
+  last 2 KiB of output logged ("terminal died at start; last output"),
+  and one whose sandbox exited 127 had its last 400 bytes copied into the
+  admins' failure list: `cat ~/secret; exit` put a home's content into the
+  host's journal. Both now say when, how and how fast — never what the
+  session printed (docs/isolation.md, What xbind logs about a session).
 - **New people's homes are created encrypted** (D254;
   [migration note](/docs/changes/2026-11-27-encrypted-homes.md)). Where
   the workspace runs with `--isolate`, has a vault passphrase and the host

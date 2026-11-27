@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -246,6 +247,11 @@ func ownerToken() string {
 //     default-deny). This is the dedicated per-component API tap.
 //   - else → the local default (host).
 //
+// sealTimeout bounds `bx vault seal`'s call: the seal ends the sessions on
+// encrypted homes and their servers — every account at once, a minute and
+// a half at the most — after it sealed the barrier (a var: tests shorten it).
+var sealTimeout = 5 * time.Minute
+
 // apiTimeout bounds one API call; a command whose call renders something
 // (bx preview) raises it first.
 var apiTimeout = 30 * time.Second
@@ -923,7 +929,14 @@ func cmdVault(args []string) error {
 			HomesError    string   `json:"homesError"`
 			HomesStuck    []string `json:"homesStuck"`
 		}
+		// a seal ends the sessions on encrypted homes and their servers —
+		// every account at once, a minute and a half at the most — after
+		// it has sealed the barrier, which is its first step
+		apiTimeout = sealTimeout
 		if err := apiJSON("POST", "/api/xbin/vault-seal", map[string]any{}, &out); err != nil {
+			if os.IsTimeout(err) || errors.Is(err, context.DeadlineExceeded) {
+				return fmt.Errorf("xbind did not answer within %s: the vault IS sealed — its key is dropped first, before anything else — but the encrypted homes may still be closing; `bx homes status` and GET /alerts say whether one could not be closed (%v)", apiTimeout, err)
+			}
 			return err
 		}
 		fmt.Println("vault sealed")

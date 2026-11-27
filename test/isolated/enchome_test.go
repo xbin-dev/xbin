@@ -144,14 +144,18 @@ func ehGrep(dir, needle string, skip ...string) []string {
 }
 
 // ehMounts are the lines of the host's mount tables (the test's and pid
-// 1's) that name the workspace or a hold, or are a FUSE or overlay mount at
-// all; ehNewMounts what is there now that was not in before.
+// 1's) that are this test's own: they name its workspace, a home volume
+// (homes/.enc) or a hold's private tmpfs; ehNewMounts what is there now
+// that was not in before. Nothing else is looked at — another xbind on the
+// machine mounts its tile data's gocryptfs on the host as it runs (that
+// made this test fail in a full integration run), and says nothing about
+// these homes.
 func ehMounts(ws string) []string {
 	var out []string
 	for _, p := range []string{"/proc/self/mountinfo", "/proc/1/mountinfo"} {
 		b, _ := os.ReadFile(p)
 		for _, l := range strings.Split(string(b), "\n") {
-			if strings.Contains(l, ws) || strings.Contains(l, "bxhold.") || strings.Contains(l, " fuse") || strings.Contains(l, " overlay ") {
+			if strings.Contains(l, ws) || strings.Contains(l, "bxhold.") || strings.Contains(l, "homes/.enc") {
 				out = append(out, p+": "+l)
 			}
 		}
@@ -607,5 +611,33 @@ func TestEncryptedHomeVM(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(d.WS, "homes", "alice")); err == nil {
 		t.Fatal("a plaintext homes/alice exists")
+	}
+}
+
+// covers D254 with the operator's switch off from the first boot (the
+// review's F7): no probe runs — nothing is made under homes/, no gocryptfs
+// is started — and the log says what is true; a new account's home is the
+// plaintext one, labelled so.
+func TestEncryptedHomesSwitchedOffAtBoot(t *testing.T) {
+	a := xbindtest.Require(t)
+	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, Env: []string{"XBIN_HOMES_ENCRYPT=off"}})
+	if _, err := os.Lstat(filepath.Join(d.WS, "homes", ".enc")); err == nil {
+		t.Fatal("the switch is off and homes/.enc was made at boot (the probe ran)")
+	}
+	if log := d.LogTail(400); !strings.Contains(log, "switched off") || !strings.Contains(log, "nothing was probed") || strings.Contains(log, "new homes are created encrypted") {
+		t.Fatalf("what boot said of encrypted homes:\n%s", log)
+	}
+	ehTiles(t, d, "apps/bob")
+	d.AddUser(t, "bob", "pw-bob-2a9c44", "user", map[string]string{"apps/bob": "terminal"})
+	ehOwn(t, d, map[string]string{"apps/bob": "user:bob"})
+	bob := xbindtest.H("Authorization", "Bearer "+d.Login(t, "bob", "pw-bob-2a9c44"))
+	if out, code := d.RunInSession(t, "apps/bob", "echo mine > ~/mine", bob); code != 0 {
+		t.Fatalf("bob's session: %s", out)
+	}
+	if b, err := os.ReadFile(filepath.Join(d.WS, "homes", "bob", "mine")); err != nil || string(b) != "mine\n" {
+		t.Fatalf("bob's new home is not the plaintext one: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(d.WS, "homes", ".enc")); err == nil {
+		t.Fatal("a session with the switch off made homes/.enc")
 	}
 }

@@ -112,8 +112,10 @@ func (m *Manager) sbxFail(o openOpts, rel string, err error) {
 
 // sbxExited records a session whose sandbox layer died: the VM shim's
 // failure exit (125), or the sandbox init's (127) before the session was
-// ten seconds old. tail is its last output (where the init's error went).
-func (m *Manager) sbxExited(s *Session, isVM bool, tail string) {
+// ten seconds old. What the session printed is never part of the record
+// (diedAtStart, term.go): the init's error went to the session's own
+// output, which is its person's, and a program in it can print the same.
+func (m *Manager) sbxExited(s *Session, isVM bool) {
 	mode := m.sbxMode(isVM)
 	ps := s.cmd.ProcessState
 	if ps == nil || mode == sbx.Host {
@@ -131,12 +133,7 @@ func (m *Manager) sbxExited(s *Session, isVM bool, tail string) {
 	default:
 		return
 	}
-	if len(tail) > 400 {
-		tail = tail[len(tail)-400:]
-	}
-	if tail != "" {
-		why += ": " + tail
-	}
+	why += " — its own error was shown in the session, whose output xbind does not keep"
 	m.Sandboxes.Fail(sbx.Failure{Kind: sbxKind(s.kind), Tile: m.tileOf(s), User: s.homeKey, Mode: mode, Stage: sbx.Exit,
 		Error: errors.New(why).Error()})
 }

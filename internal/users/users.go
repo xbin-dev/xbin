@@ -236,9 +236,10 @@ func (u *User) InvitePending() bool {
 }
 
 type Store struct {
-	path string
-	mu   sync.RWMutex
-	byID map[string]*User
+	path    string
+	dataDir string // the workspace's data/ (Open's): what EnsureUID looks beside without a guard (uid.go)
+	mu      sync.RWMutex
+	byID    map[string]*User
 	// uidGuard is asked before a record is given a uid; uidMu makes the
 	// givings one at a time (uid.go)
 	uidGuard func(id, uid string) error
@@ -296,7 +297,7 @@ type Store struct {
 // Open loads (or starts empty) the user store under dataDir.
 func Open(dataDir string) (*Store, error) {
 	s := &Store{
-		path: filepath.Join(dataDir, "users.json"), byID: map[string]*User{},
+		path: filepath.Join(dataDir, "users.json"), dataDir: dataDir, byID: map[string]*User{},
 		orgs: map[string]*Org{}, owners: map[string]string{}, sets: map[string]*PermissionSet{},
 	}
 	b, err := os.ReadFile(s.path)

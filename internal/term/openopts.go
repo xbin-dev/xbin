@@ -19,7 +19,7 @@ import (
 func (m *Manager) openOptsFor(p auth.Principal, tile, cwd, netMode, gpuMode string, apiAccess bool) openOpts {
 	o := openOpts{
 		cwd: cwd, tile: tile, net: netMode, gpu: gpuMode,
-		homeKey: HomeKey(p), userID: p.UserID,
+		homeKey: HomeKey(p), userID: p.UserID, pin: pinOf(p),
 		api: apiAccess, restricted: !p.IsAdmin(),
 		netGrant: m.termNetFor(p, tile), // the tile's org's network sets (D54)
 	}

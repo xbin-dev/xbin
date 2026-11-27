@@ -82,6 +82,58 @@ func (s *Store) Available() error {
 	return s.probeAndRemember()
 }
 
+// availableNow is the probe's answer as it stands, for everybody who must
+// not wait for a probe — a page's look, an open or a creation under a
+// volume's lock (the review's note (c): Available re-ran the probe, up to
+// its 20 s bound, from a status bar and under the lock). A "no" whose wait
+// is over is answered as it stands, and looked at again in the
+// background: one re-probe at a time, off every lock (reprobe). Only a
+// store that was never probed (a test's, or a boot that left it for the
+// first open: the operator's switch off) probes here, once.
+func (s *Store) availableNow() error {
+	if why, ok := s.answer(); ok {
+		return why
+	}
+	s.mu.Lock()
+	ran, last := s.probe.ran, s.probe.why
+	s.mu.Unlock()
+	if !ran {
+		return s.Available()
+	}
+	s.reprobe()
+	return last
+}
+
+// reprobe looks again, in the background, unless a look is under way.
+func (s *Store) reprobe() {
+	s.mu.Lock()
+	if s.reprobing {
+		s.mu.Unlock()
+		return
+	}
+	s.reprobing = true
+	s.mu.Unlock()
+	go func() {
+		defer func() {
+			s.mu.Lock()
+			s.reprobing = false
+			s.mu.Unlock()
+		}()
+		_ = s.Available()
+		if s.reprobed != nil {
+			s.reprobed()
+		}
+	}()
+}
+
+// Probed reports whether the probe has answered yet, and its answer (nil:
+// an encrypted home can be mounted here). Never probes.
+func (s *Store) Probed() (ran bool, why error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.probe.ran, s.probe.why
+}
+
 // answer is the probe's answer, while it holds.
 func (s *Store) answer() (why error, ok bool) {
 	s.mu.Lock()

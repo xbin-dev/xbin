@@ -33,6 +33,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/vault"
 )
@@ -94,7 +95,31 @@ type Home struct {
 	// volume was made by this Open.
 	Lease   SessionLease
 	Created bool
+	// Seeded (Encrypted): xbind's record says the home has its skeleton
+	// dotfiles (Store.Seeded); an Open that holds the lease of one that has
+	// not seeds it (the caller, by a confined run) and marks it.
+	Seeded bool
+	// DevKey (Encrypted, or to be born so): the vault is unlocked with the
+	// built-in development passphrase (--dev): "encrypted" with a key
+	// anybody can read in xbin's source — said so wherever it is shown.
+	DevKey bool
 }
+
+// Pin is the account a session was authenticated as: its record's uid
+// when it had one, and when the record was made. A pinned look or open
+// (LookAs, OpenAs) refuses when the account under the id is no longer
+// that one — deleted and made again between the authentication and the
+// open (the review's F5): the old person's session never gives the new
+// record a uid, never makes nor opens the new account's home. The zero
+// Pin pins nothing.
+type Pin struct {
+	UID     string
+	Created int64
+}
+
+// ErrAccountReplaced: the account a session was authenticated as is no
+// longer the account with its id.
+var ErrAccountReplaced = errors.New("the account this session was opened as is not the account with this id any more (it was deleted, and an account was made again under its id)")
 
 // Policy answers where a person's home is (Look, Open).
 type Policy struct {
@@ -111,6 +136,13 @@ type Policy struct {
 	// Off reports the operator's switch: new homes are not born encrypted
 	// (--homes-encrypt=off). Homes that are encrypted stay so, and open.
 	Off func() bool
+	// Record, when set, answers the account's record as a Pin (its uid,
+	// never minted; when it was made): what LookAs and OpenAs check their
+	// pin against. Unset: a pin is not checked.
+	Record func(id string) (Pin, bool)
+	// DevKey: the vault is unlocked with the built-in development key
+	// (--dev), which anybody can read in xbin's source (Home.DevKey).
+	DevKey bool
 }
 
 // The sentences of the reasons.
@@ -154,7 +186,7 @@ func (p *Policy) notBorn() (string, error) {
 	case !s.o.Isolated:
 		return WhyNoIsolation, nil
 	}
-	if err := s.Available(); err != nil {
+	if err := s.availableNow(); err != nil {
 		return WhyUnavailable, err
 	}
 	return "", nil
@@ -163,17 +195,51 @@ func (p *Policy) notBorn() (string, error) {
 // Look answers where id's home is now, for a launcher, a row, or a session
 // about to be prepared — creating nothing, opening nothing, giving the
 // account nothing. A refusal is the error.
-func (p *Policy) Look(id string) (Home, error) { return p.decide(id, false, 0) }
+func (p *Policy) Look(id string) (Home, error) { return p.decide(id, false, 0, Pin{}) }
+
+// LookAs is Look for the account pin names (Pin): refused when the account
+// with the id is no longer that one.
+func (p *Policy) LookAs(id string, pin Pin) (Home, error) { return p.decide(id, false, 0, pin) }
 
 // Open answers id's home for a session that starts now: for an encrypted
 // one with a lease the session holds until its sandbox is gone (created
 // first when the account has none yet), for a plaintext one the reason it
 // is not encrypted — the caller makes and binds the directory as it always
 // did. A refusal is the error, and nothing is then left open or made.
-func (p *Policy) Open(id string) (Home, error) { return p.decide(id, true, 0) }
+func (p *Policy) Open(id string) (Home, error) { return p.decide(id, true, 0, Pin{}) }
 
-func (p *Policy) decide(id string, open bool, again int) (Home, error) {
+// OpenAs is Open for the account pin names (Pin): refused, with nothing
+// given or made, when the account with the id is no longer that one —
+// looked at before anything, and again after the uid is given.
+func (p *Policy) OpenAs(id string, pin Pin) (Home, error) { return p.decide(id, true, 0, pin) }
+
+// BirthPlain makes id's plaintext home under the account's lock
+// (Store.BirthPlain).
+func (p *Policy) BirthPlain(id, why, says string) error { return p.Store.BirthPlain(id, why, says) }
+
+// MarkSeeded records that a's home has its skeleton (Store.MarkSeeded).
+func (p *Policy) MarkSeeded(a Account) error { return p.Store.MarkSeeded(a) }
+
+// pinned refuses when pin names another account than the id's now.
+func (p *Policy) pinned(id string, pin Pin) error {
+	if pin == (Pin{}) || p.Record == nil {
+		return nil
+	}
+	cur, ok := p.Record(id)
+	switch {
+	case !ok:
+		return fmt.Errorf("%w: account %s no longer exists", ErrAccountReplaced, id)
+	case cur.Created != pin.Created, pin.UID != "" && cur.UID != pin.UID:
+		return fmt.Errorf("%w: %s", ErrAccountReplaced, id)
+	}
+	return nil
+}
+
+func (p *Policy) decide(id string, open bool, again int, pin Pin) (Home, error) {
 	s := p.Store
+	if err := p.pinned(id, pin); err != nil {
+		return Home{}, err
+	}
 	uid, exists := "", false
 	if p.UID != nil {
 		uid, exists = p.UID(id)
@@ -198,7 +264,7 @@ func (p *Policy) decide(id string, open bool, again int) (Home, error) {
 			// record now has a uid for is never mistaken for a lost one).
 			// As it is now, once
 			if u, _ := p.UID(id); u != "" && again == 0 {
-				return p.decide(id, open, again+1)
+				return p.decide(id, open, again+1, pin)
 			}
 			_, err := s.StateOf(a)
 			return Home{}, err
@@ -220,17 +286,22 @@ func (p *Policy) decide(id string, open bool, again int) (Home, error) {
 		if !s.o.Isolated {
 			return Home{}, fmt.Errorf("%w: this workspace runs without sandboxes (--isolate), and your home is encrypted: it is only mounted inside one, never on the host — restart xbind with --isolate", ErrUnavailable)
 		}
-		h := Home{Encrypted: true, Account: a}
+		h := Home{Encrypted: true, Account: a, DevKey: p.DevKey, Seeded: s.Seeded(a)}
 		if !open {
 			// what an Open would meet, said before it (a launcher, a row):
 			// a host that cannot mount it, a sealed vault
-			if err := s.Available(); err != nil {
+			if err := s.availableNow(); err != nil {
 				return Home{}, fmt.Errorf("%w: %v — this home is encrypted, and is not opened any other way", ErrUnavailable, err)
 			}
 			if p.Sealed != nil && p.Sealed() {
 				return Home{}, sealedError{err: vault.ErrSealed}
 			}
 			return h, nil
+		}
+		// (a first probe — none ran yet: the switch off at boot — runs here,
+		// off the volume's lock, never under it in Acquire)
+		if err := s.availableNow(); err != nil {
+			return Home{}, fmt.Errorf("%w: %v — this home is encrypted, and is not opened any other way", ErrUnavailable, err)
 		}
 		l, err := s.Acquire(a)
 		if err != nil {
@@ -244,6 +315,15 @@ func (p *Policy) decide(id string, open bool, again int) (Home, error) {
 	// plain: the account's own directory on the host, or no home yet
 	switch _, err := os.Lstat(s.plainHome(a)); {
 	case err == nil:
+		if born, ok := s.bornPlain(id); ok {
+			// born here, plaintext, for a reason xbind wrote down then
+			// (BirthPlain): that reason, and when (the review's note (b))
+			says := born.Says
+			if says == "" {
+				says = whySays(born.Why, nil)
+			}
+			return Home{Why: born.Why, Says: "it was created unencrypted on " + time.UnixMilli(born.Since).UTC().Format("2006-01-02") + ": " + says}, nil
+		}
 		why, avail := p.notBorn()
 		if why == "" || why == WhyUnavailable {
 			why, avail = WhyExisting, nil // (what it is, more than what the host can do today)
@@ -259,7 +339,7 @@ func (p *Policy) decide(id string, open bool, again int) (Home, error) {
 	if p.Sealed != nil && p.Sealed() {
 		return Home{}, sealedError{err: vault.ErrSealed, unborn: true}
 	}
-	h := Home{Encrypted: true, New: true, Account: a}
+	h := Home{Encrypted: true, New: true, Account: a, DevKey: p.DevKey}
 	if !open {
 		return h, nil
 	}
@@ -271,13 +351,19 @@ func (p *Policy) decide(id string, open bool, again int) (Home, error) {
 		if uid, err = p.EnsureUID(id); err != nil {
 			return Home{}, fmt.Errorf("%w: your account's identity could not be recorded: %w", ErrStateUnreadable, err)
 		}
+		// the record the uid went to is still the session's account's —
+		// replaced in between, the uid is the new record's and stays it,
+		// and nothing is made for it here
+		if err := p.pinned(id, pin); err != nil {
+			return Home{}, err
+		}
 		a.Instance, h.Account = uid, Account{ID: id, Instance: uid}
 	}
 	if err := s.Create(a); err != nil {
 		if errors.Is(err, ErrHomeExists) && again == 0 {
 			// made meanwhile — by another session's start, most likely: as
 			// it is now, once
-			return p.decide(id, open, again+1)
+			return p.decide(id, open, again+1, pin)
 		}
 		return Home{}, err
 	}
@@ -297,5 +383,5 @@ func (p *Policy) NewHome() Home {
 	if why, avail := p.notBorn(); why != "" {
 		return plain(why, avail, true)
 	}
-	return Home{Encrypted: true, New: true}
+	return Home{Encrypted: true, New: true, DevKey: p.DevKey}
 }
