@@ -189,7 +189,13 @@ POST   /create                     owner/admin, a user creating a tile
                                    admin can make a tile of a directory's
                                    files; pick another path" (an empty
                                    one is fine). /templates/new and
-                                   /builtins/import answer the same 409.
+                                   /builtins/import answer the same 409
+                                   (/templates/new to a person's agent —
+                                   a delegate's call, the dry run it is
+                                   shown — says "can't create <path>:
+                                   the place is taken — pick another
+                                   path", naming nothing of what is
+                                   there).
                                    Every creation route (/create,
                                    /clone, /git/import, /templates/new,
                                    /builtins/import): one creation at a
