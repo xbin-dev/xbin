@@ -15,14 +15,20 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - **homes: an admin can move an existing, unencrypted home into its
   encrypted volume** (D256). `POST /api/xbin/homes/{user}/migrate` and
   `bx homes migrate <user>` (admins) run a preflight, a copy, a verify
-  (one digest over the home and one over the copy, compared) and the
-  switch-over, for a person with no open session (none is ended), and
-  answer `encrypted`, `not-migrated` with why — and the entry's `path`
-  when it is about one (a mount beneath the home, an overlay's whiteout or
-  `user.overlay.*` attribute, a device node, an owner the sandboxes do not
-  map, an attribute the volume refuses, too little space: the disk keeps
-  the larger of 10 % and 5 GiB free) — or `migrating` with why (a run
-  again resumes). Every step runs in a throwaway sandbox; `homes/<user>`
+  (one digest over the copy and then one over the home, compared, and a
+  last stat-only look at the home just before the switch-over), for a
+  person with no open session (none is ended), and answer `encrypted`,
+  `not-migrated` with why — and the entry's `path` when it is about one
+  (a mount beneath the home, an overlay's whiteout or `user.overlay.*`
+  attribute, a device node, an owner the sandboxes do not map or owner or
+  group 65534 — which `nobody` shares —, an attribute the volume does not
+  take or give back such as a POSIX ACL, a modification time before
+  1677-09-21 or after 2262-04-11, too little space: the disk keeps the
+  larger of 10 % and 5 GiB free) — or `migrating` with why (a copy that
+  does not match names its first differing entry; `partial` says where
+  the unfinished copy is; a run again resumes it, and `DELETE
+  /api/xbin/homes/{user}/migrate` / `bx homes migrate --drop <user>` drops
+  it — never a home). Every step runs in a throwaway sandbox; `homes/<user>`
   is bound read-only and is never changed, moved or removed: it is the
   *kept original*, unencrypted on the host until an admin deletes it (a
   later release adds that, and moves homes by itself). `GET /homes` rows

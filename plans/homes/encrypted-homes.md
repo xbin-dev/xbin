@@ -80,7 +80,7 @@ Release A is **not** migration, not the D245 copies inside the volume
 | The security review of WP0–2 (one High, four Mediums, nine Lows) | fixed, each seen red first: §3.11. The threat model is rewritten to what was measured (§1); five decisions are the owner's (§9.0). Not done: the builder image's digest (needs a registry lookup); the CI job `homes` and the docker build path have not been seen to run |
 | WP3 terminal integration, WP6 words, WP7 docs | built (2026-11-27): §3.12. The confirm-review's two findings fixed first (§3.11) |
 | WP8 helpers and the kernel matrix | the helpers for the tests that write into homes from the host are the switch (`XBIN_HOMES_ENCRYPT=off`) for those tests; the kernel matrix not run |
-| WP5a the migration engine and its explicit trigger (D256) | built (2026-11-27): §3.14 — `bx __treesum`/`__homecheck`/`__homecopy` (`internal/hometree`), `homestore.Store.Migrate` / `Policy.Migrate`, the sessions' plain use, `POST /homes/{user}/migrate`, `bx homes migrate` |
+| WP5a the migration engine and its explicit trigger (D256) | built (2026-11-27), and fixed after its data-loss review: §3.14, §3.15 — `bx __treesum`/`__homecheck`/`__homecopy` (`internal/hometree`), `homestore.Store.Migrate` / `Policy.Migrate`, the sessions' plain use, `POST /homes/{user}/migrate`, `bx homes migrate` |
 | WP4, the rest of WP5 (the worker, pre-emption, the kept list and its delete, export/import, attach/keep, the D245 copies), WP9 | not started |
 
 Since WP3 (§3.12) a NEW account's home is created encrypted where it can
@@ -1089,22 +1089,39 @@ home, StateOf repairs it after a crash between the two.
    migration`), never leased by `Acquire`, ended by a seal like any hold.
    Into `vol/home` (`volHome`): the own overlay's upper; `work/` is made by
    the first session's hold.
-6. *Verify*: the generation of the person's plain uses is read (refused if
-   one is out), then `bx __treesum` of the home (read-only) and of the
-   volume's home (raw clone, read-only), each in its own run; xbind
-   compares two hex strings. A mismatch → `migrating`, the reason, and
-   `full: true` in the state — the next copy writes every file (a change
-   in place with its mtime set back is invisible to the skip rule).
-7. The volume's hold is ended (its writes are in the ciphertext files),
-   and `syncfs(2)` puts the filesystem of the cipher directory on disk —
-   xbind's own directory, no read of a person's data.
-8. *The flip*, under the id's lock (`id:<id>`, which every plain use takes)
-   and then the volume's: refused while a plain use is out, when the
-   generation moved since step 6 (a session opened AND closed in between
-   may have written), while a hold of the volume runs, while the caller
-   counts a session (`Busy`: the term manager's), or when the state is no
-   longer that migration. Otherwise ONE `fsutil.WriteFileAtomic` of the
-   state: `encrypted`, `since` = now, the digest, `verified` = now, `kept`.
+6. *Verify* — in the order the data-loss review asked for (its F1; the
+   build first took the home's digest first, and a host edit while the
+   copy was summed and synced went unseen: 0.69 s on the reviewer's
+   400 MiB home, the whole copy's digest and sync at scale): `bx
+   __treesum` of the volume's home (raw clone, read-only) FIRST; the
+   volume's hold ended (its writes are in the ciphertext files); `syncfs`
+   of the cipher directory's filesystem through a descriptor opened BEFORE
+   the copy wrote (its F6: one opened later is not told of an earlier
+   writeback error; an error is an unfinished run); THEN the generation of
+   the person's plain uses read (refused if one is out) and `bx __treesum`
+   of the home (read-only) LAST; xbind compares two hex strings. A
+   mismatch → `migrating`, `full: true` in the state (the next copy writes
+   every file: a change in place with its mtime set back is invisible to
+   the skip rule), and the reason names the FIRST DIFFERING ENTRY and what
+   about it (`bx __treediff`, the volume opened again for it — its F2: a
+   mismatch is never an unexplained loop).
+7. *The last look*, inside the flip (under its locks): `bx __treesum
+   --stat` of the home — its MANIFEST, a digest of every entry's lstat
+   (path, type, inode, ctime, mtime, size, mode, owner), nothing read —
+   against the one the home's digest's own walk took. Any change to an
+   entry moves its ctime (a content write, a chmod, an xattr, a rename into
+   or out of a directory moves that directory's), so a change made after
+   the digest read the entry is seen here, also one that set its mtime
+   back; it refuses the flip and marks the next copy full.
+8. *The flip*, under the id's lock (`id:<id>`, which every plain use and a
+   plaintext birth take) and then the volume's: refused while a plain use
+   is out, when the generation moved since step 6 (a session opened AND
+   closed in between may have written), while a hold of the volume runs,
+   while the caller counts a session (`Busy`: the term manager's), when the
+   state is no longer that migration, when `homes/<id>` is not the
+   directory the copy was begun from, or when the last look differs.
+   Otherwise ONE `fsutil.WriteFileAtomic` of the state: `encrypted`,
+   `since` = now, the digest, `verified` = now, `kept` with its identity.
 
 Before step 8's rename the state says `migrating` and the plaintext home is
 the home (Policy: `WhyMigrating`); after it, the verified digest is in the
@@ -1164,10 +1181,16 @@ a snapshot of every entry's lstat WITH atime and ctime and of every file's
 content through a read-only bind of its own, before and after, in both uid
 modes, and finds them equal; the home's own digest too. What a run cannot
 avoid: nothing measured — reads through a read-only bind are invisible.
-Unseen: a host process that changes the home between the end of the
-source's digest and the flip's write (milliseconds; the kept original then
-holds that change and the volume does not — no data is lost, the volume is
-stale by that edit).
+Unseen — what is left of the review's F1: a change made after the last
+look's lstat of an entry and before the flip's rename. Measured on the
+51,102-entry home (tmpfs): the last look and the write take 179 ms, so the
+window is at most that for the first entries the walk met and nothing for
+the last (a cold disk walks slower: not measured). Who can write in it:
+only a process of xbind's own uid or root on the host — or an admin's
+unrestricted session that unmasks `homes/` (§1.2); no session of the
+person, whose start waits for the flip's lock and is then refused. Such a
+change stays in the kept original, and the volume lacks it: not lost,
+stale by that edit.
 
 **Sessions and the flip (plain.go).** A session whose home is plaintext
 takes a plain use in `prepare` — before `MkdirAll`/`SeedHome`/the bind —
@@ -1193,7 +1216,14 @@ old one's home — a deleted person's data reaching the next one, which
 §3.11 item 5 left open for plaintext homes and which this closes for
 migrated ones. A partition holder's deletion leaves a kept original where
 it is (S17's move to `data/orphans` skips it; its agent history still
-moves).
+moves). The kept original is recognised by its IDENTITY, recorded at the
+flip (device, inode, and the birth time through statx where the
+filesystem has one), never by its path (the review's F4): once an admin
+moves it out of `homes/` it is in nobody's way, a `homes/<id>` made since
+is not taken for it, and `Look` and a plain use agree; put back, it is
+refused again. What an admin does with a deleted account's kept original:
+move it out of `homes/` (into the account's orphans, or off the host), or
+delete it — then the later account's next session makes its own home.
 
 **Found while building, for the next package.** A kernel overlay's FIRST
 mount writes `user.overlay.uuid` on its upper's root — `vol/home` (kernel
@@ -1204,7 +1234,10 @@ against the volume — the kept original is what is compared with it (§5.5's
 delete re-check).
 
 **Measured** (tmpfs backing, the rig's kernel 7.2, sub-uid mode,
-`TestMigrateMeasure`): a home of 1.05 GiB logical / 1.15 GiB allocated in
+`TestMigrateMeasure`; after §3.15's reorder, the same home: preflight to
+the volume's birth 0.51 s, copy 18.3 s, the copy's digest 7.7 s, end and
+sync 0.23 s, the home's digest 1.2 s, the flip with its last look 0.18 s —
+28.1 s; a resumed run with all copied 14.3 s. Before it): a home of 1.05 GiB logical / 1.15 GiB allocated in
 51,102 entries (48,500 files, ~2,600 directories): preflight, space, probe
 and the volume's birth 0.34 s; the copy 16.9 s; both digests 8.6 s; the
 hold's end and the sync 0.22 s; the flip 1 ms — 26.0 s in all. A resumed
@@ -1258,6 +1291,42 @@ above), then `confine.RemoveAll`. Export is `bx __homecopy` the other way
 (volume → a host directory) with the same tools; the D245 copies are more
 (source, directory) pairs through the same tools. Attach/keep touch the
 users store only (§5.5a).
+
+### 3.15 After the data-loss review of WP5a (2026-11-27)
+
+The review said "ready after fixes". Each fix was seen red first (the
+branch's red-run log); where this and §3.14 differ, this is the code.
+
+| Finding | The fix | Where |
+|---|---|---|
+| F1 a host edit after the home's digest unseen (0.69 s at 400 MiB; the copy's digest + sync at scale) | the home's digest LAST (after the copy's, the hold's end, the sync); the flip's last look — the manifest, a stat-only walk — against the digest's; a change seen there marks the next copy full. Left: ≤ the last look's own time (179 ms at 51k entries, tmpfs), for xbind's uid or root | `migrate.go` (`Migrate`, `flip`); `hometree` (`TreeManifest`, `--stat`) |
+| F2 mtimes the volume cannot hold looped "migrating" | measured: tmpfs and btrfs keep exactly the int64-nanosecond range, 1677-09-21 … 2262-04-11, and wrap past it; the preflight names the earliest and latest mtime and the probe sets and reads back both; every mismatch names its first differing entry (`bx __treediff`) | `check_linux.go`, `copy_linux.go` (probe), `diff_linux.go`, `migrate.go` (`whereTheyDiffer`) |
+| F3 unmapped owners not refused in sub-uid mode (they show as 65534, inside the range) | owner or group = the kernel's overflow id is refused, with the path — a genuine `nobody` too, which looks the same (told: `chown` it in a session); the copier refuses it as well | `check_linux.go`, `copy_linux.go` |
+| F4 a later account refused after the admin moved the kept original | the kept original's identity (dev, ino, btime) recorded and matched | `plain.go` (`keptBy`), `state.go` (`DirID`), `dirid_linux.go` |
+| F5 resumes trusted "migrating" alone | the source's identity recorded at the volume's birth, a resume into a copy of another directory refused (nothing changed); "migrating" of a home xbind's record lists as encrypted refused as rolled back; the copier refuses a volume with a session's traces (`work/`, `user.overlay.*`) | `migrate.go` (`notTheSource`), `state.go` (`stateOf`), `copy_linux.go` (`sessionTraces`) |
+| F6 `syncfs` on an fd opened after the copy | the cipher directory opened before the copy writes, that fd synced; an error is an unfinished run. The kernel's own errseq report is not produced by any test here (a fault hook is) | `migrate.go` |
+| F7 no memory ceiling over a tree the person controls | limits whatever the tree holds — 2^20 entries per directory (read in batches), 512 levels, 2^20 hard-link groups — each a refusal naming it; the runs in a cgroup leaf with a 1 GiB ceiling where xbind has a delegated cgroup (`ToolCgroupLeaf`), meeting it an unfinished run. The ceiling is not exercised on this rig (no delegation); its wiring is | `tree_linux.go`, `leaf.go`, `migrate.go` (`run`) |
+| an unfinished copy with no way out | the outcome says where it is (`partial`); an admin drops it (`DELETE /homes/{user}/migrate`, `bx homes migrate --drop`): only state migrating, no hold, never mounted as a home (a look inside), renamed out of the account's name, removed by a confined run | `migrate.go` (`DropMigration`) |
+| the probe tried each xattr at its first value | at its LARGEST value (the volume takes 65,504-byte `user.*` values, tmpfs 65,536) | `check_linux.go` |
+| test gaps | a plain use released after the process is reaped and the session removed, on the terminal's and the agent's real pump (`TestPlainUseIsReleasedAfterTheSession`); the e2e waits on the move's own refusal, not the session row | `term/plainuse_test.go`, `test/isolated/enchomemig_test.go` |
+
+**The merge with the WP3 review (homes/encrypted 83b69e36).** One lock
+order: the id's lock (`idLock`, the merged one) before a volume's — Create,
+`BirthPlain`, a plain use, `createMigrating` and the flip take it; Acquire
+and the migration's holds take the volume's only. A session takes its
+plain use BEFORE a plaintext birth, so a birth in flight is a use the
+flip sees (and a birth the store refuses gives the use back); the plain
+use is pinned like a look (`UsePlain(id, pin)`, ErrAccountReplaced under
+the id's lock); a pinned open of an encrypted home is Acquire's, which
+never leases a migration's hold.
+
+**Noted for the next package (not built):** `MigrationNoteOf` ignores the
+instance (a note of a deleted account's run shows for a later one of the
+id); chattr flags (immutable, append-only, nodump…) are neither copied nor
+in the digest; a btrfs subvolume inside a home has its own device number
+and is refused as a mount; the limits above (and no PATH_MAX limit: every
+call is `*at`); no progress, no cancel, no worker, no pre-emption, no kept
+list.
 
 ## 4. Every host-side access to a home
 

@@ -117,7 +117,8 @@ run again resumes where it was.
 copy's; just before the flip a last stat-only walk of the home is compared
 with the digest's (every entry's ctime moves with any change). A change
 made after that walk looked at an entry and before the flip's write is
-not seen — a fraction of a second, for a process of xbind's own user or
+not seen — measured, 0.18 s for a home of 51,000 entries on tmpfs (a
+cold disk walks slower), and only for a process of xbind's own user or
 root on the host (or an admin's unrestricted session that unmasks
 `homes/`; no session of the person can start meanwhile). Such a change
 stays in the kept original.

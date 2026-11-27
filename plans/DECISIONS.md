@@ -6835,3 +6835,17 @@ here: cut from the old end, never reword.
     allocated plaintext.
   - `--homes-encrypt=off` is about new homes: an asked-for move runs, and
     says so.
+  - **After the data-loss review (same day; the plan's §3.15)**: the home's
+    digest is taken LAST and the flip's last act is a stat-only look (every
+    entry's ctime) against it — what a host edit can still slip past is the
+    last look's own tail (179 ms at 51k entries), and only for xbind's uid
+    or root; the probe sets and reads back the tree's extreme mtimes (a
+    volume keeps the int64-nanosecond range, measured) and each xattr at its
+    largest value; a mismatch names its first differing entry; the
+    overflow id (65534) is refused as an owner — a real nobody with it; the
+    kept original and a migration's source are known by their identity
+    (dev, ino, btime), never their path; a rolled-back "migrating" state and
+    a volume a session mounted are never resumed into; the sync is of an fd
+    opened before the copy; the walks keep to limits and run under a memory
+    ceiling where a cgroup is delegated; an admin can drop an unfinished
+    copy (never a home).
