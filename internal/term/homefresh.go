@@ -608,18 +608,20 @@ func (m *Manager) copyTile(dir string) (meta copyMeta, gone bool, err error) {
 }
 
 // HomeCopyOn reports homeKey's fresh home on the tile src names, as its
-// list shows it (unmeasured) — nil when there is none yet.
+// list shows it (unmeasured) — also one only answered for, which no
+// session has made yet (forgetting it forgets the answer) — nil when
+// there is none.
 func (m *Manager) HomeCopyOn(homeKey string, src signins.Source) *HomeCopyInfo {
 	dir, err := m.freshHomeAt(homeKey, src)
 	if err != nil {
 		return nil
 	}
-	for _, r := range m.homeRows(homeKey, false) {
-		if r.ID == filepath.Base(dir) {
-			return &r
-		}
+	meta, gone, err := m.copyTile(dir)
+	if err != nil {
+		return nil
 	}
-	return nil
+	return &HomeCopyInfo{ID: filepath.Base(dir), Tile: meta.Tile, Name: meta.Name, Created: meta.Created, Bytes: -1, Sessions: m.copies.live(dir), Gone: gone,
+		Adopted: meta.Adopted != 0, Before: meta.Before, Chosen: meta.Chosen != 0}
 }
 
 // ErrNoHomeCopy: the person has no such fresh home.
