@@ -58,7 +58,16 @@ func (b *Broker) apiCreate(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusForbidden, msg, "/docs/auth.md")
 		return
 	}
+	// A directory already at the path becomes the tile, its files the
+	// owner's to read: only an admin (or the path's own owner) makes a tile
+	// of one that holds files (newtiledir.go).
+	if msg := b.adoptRefusal(p, owner, strings.Trim(strings.TrimSpace(o.Path), "/"), false); msg != "" {
+		server.WriteError(w, http.StatusConflict, msg, "/docs/auth.md")
+		return
+	}
 
+	// scaffold makes the directory and each file beneath the workspace
+	// following no link, never overwriting a name that is there
 	files, err := scaffold.Create(b.Reg.Root, o)
 	if err != nil {
 		server.WriteError(w, http.StatusBadRequest, err.Error())

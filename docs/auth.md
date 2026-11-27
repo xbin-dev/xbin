@@ -1178,7 +1178,19 @@ creation (clone, workspace-template instantiate) additionally requires
   names (it names a tile deployment in URLs, /c/<tile>+<name>/) — pick
   another path`). A directory named so before 2026-09-28 keeps resolving,
   but can't get deployments
-  ([changes/2026-09-28-plus-in-tile-names.md](/docs/changes/2026-09-28-plus-in-tile-names.md)).
+  ([changes/2026-09-28-plus-in-tile-names.md](/docs/changes/2026-09-28-plus-in-tile-names.md));
+- **a directory with files in it that isn't a tile** (an admin's, a removed
+  tile's whose `xbin.json` went): its files would become the new owner's to
+  read, which nothing decided. `create`, template instantiate and builtin
+  import refuse it with 409 (`a directory with files in it is there, and it
+  isn't a tile — only a workspace admin can make a tile of a directory's
+  files`); an empty directory is fine, and so is one at a path you own.
+  Clone and git import never take an existing directory, anyone's.
+
+The new tile's directory, and every file a creation writes, is made
+beneath the workspace following no symbolic link (since 2026-11-27): a
+link on the way to the path refuses the creation, for everyone, and a link
+at a file's name is never written through.
 
 Nesting is refused for everyone (not inside an existing tile, not above
 one). Workspace admins bypass the rule — workspace-owned creation is an

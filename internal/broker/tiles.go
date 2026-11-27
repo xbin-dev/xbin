@@ -90,6 +90,10 @@ func (b *Broker) apiBuiltinsImport(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusConflict, err.Error())
 		return
 	}
+	if msg := b.adoptRefusal(auth.PrincipalOf(r), owner, target, false); msg != "" { // as /create (newtiledir.go)
+		server.WriteError(w, http.StatusConflict, msg, "/docs/auth.md")
+		return
+	}
 	// A removed tile's deployment state at the path goes before the tree is
 	// written, so the first Rescan composes the new tile in the zero state (D119i).
 	if err := b.resetDeploymentState(target); err != nil {

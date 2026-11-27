@@ -163,6 +163,27 @@ POST   /create                     owner/admin, a user creating a tile
                                    A directory already named with '+'
                                    keeps resolving (an exact match wins)
                                    but can't get deployments.
+                                   The directory is made (or found)
+                                   beneath the workspace following no
+                                   link, and each file by an exclusive
+                                   create that follows none: a name that
+                                   is there, a link included, is left as
+                                   it is. A symbolic link (or a file) on
+                                   the way to path → 400 "<path>: a
+                                   symbolic link or a file is on the way
+                                   to it — nothing is created through
+                                   it", for every creator. A directory
+                                   already at path with files in it that
+                                   isn't a tile becomes a tile only for
+                                   an admin, unattributed automation or
+                                   the path's recorded owner; anyone else
+                                   → 409 "can't create <path>: a
+                                   directory with files in it is there,
+                                   and it isn't a tile — only a workspace
+                                   admin can make a tile of a directory's
+                                   files; pick another path" (an empty
+                                   one is fine). /templates/new and
+                                   /builtins/import answer the same 409.
 POST   /clone                      same authority as /create (the
                                    ownership path rule; the deputy clamp applies)
                                    + the human must have READ on `from`

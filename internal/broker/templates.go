@@ -156,6 +156,9 @@ func (b *Broker) templateNewCheckFor(p auth.Principal, body templateNewBody, qui
 		}
 		return templateNewPlan{}, &refused{http.StatusConflict, msg, ""}
 	}
+	if msg := b.adoptRefusal(p, owner, plan.target, quiet); msg != "" { // as /create (newtiledir.go)
+		return templateNewPlan{}, &refused{http.StatusConflict, msg, "/docs/auth.md"}
+	}
 	if plan.builtin {
 		t, _ := b.templates.Get(body.Source)
 		plan.def = t.Partition

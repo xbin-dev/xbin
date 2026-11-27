@@ -28,6 +28,26 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   target as it reads; an entry that changes under the copy fails it
   (`copy failed: … changed while it was read`). Nothing to change on
   upgrade.
+- **Security: creating a tile wrote through links on the way** (every
+  release up to v0.3.85). `/create` (and `bx new`'s local write) looked
+  whether a file was there and then wrote it by path, and made the tile's
+  directory with a plain `mkdir -p`; clone and git import made their
+  target the same way. A member who turned their tile into a plain
+  directory (dropping its `xbin.json`), linked a directory inside it
+  elsewhere, and created a tile there made xbind create directories and
+  files anywhere it can write; a link put at a file's name between the
+  look and the write made it truncate and overwrite that file with the
+  scaffold. Now the directory is made beneath the workspace following no
+  link (a link on the way refuses the creation, 400 for `/create`, 409 for
+  clone and git import), and each file by one exclusive create that
+  follows none: a name that is there, a link included, is left as it is.
+  And a member may no longer make a tile of a directory that is already
+  there with files in it and isn't a tile — an admin's, a removed tile's:
+  its files would have become theirs to read. `/create`, template
+  instantiate and builtin import answer 409 for it; an empty directory, a
+  path the member owns, and admins are as before
+  ([auth.md](/docs/auth.md) §Creating tiles). Nothing to change on
+  upgrade.
 - **Security: the blob API read and wrote through links a backend left in
   the volume** (every release with blob resources, up to v0.3.85). A
   resource's volume is its scope and name, not its type, and a
