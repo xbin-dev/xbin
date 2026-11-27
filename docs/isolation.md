@@ -28,6 +28,23 @@ mounted. Its own source is read-only at runtime, so **persist state only in a
 resource dir**; anything you write elsewhere lands in a throwaway overlay and is
 gone on the next restart ([resources.md](/docs/resources.md)).
 
+**Every mount is of the directory xbind named, never of where a link
+leads** (D257). A tile's directory — and anything in it: a directory a
+session opens in, a tile nested in another tile, a file inside a resource —
+is its writers' to rename and replace at any moment, so a look at such a
+path says nothing about what is there when the sandbox is built. xbind
+therefore mounts it from the workspace root (or the resource's own mount),
+opening one path component at a time and following no symlink: what a
+backend, a `setup` script, a build, a terminal, a coding-agent session or a
+tile sandbox is shown at a tile's path is what that path reaches through
+real directories. A symlink anywhere on the way — put there before the
+start, or swapped in while it runs — fails the start with the path named
+(`bind sub <path>: a symlink is in the way`); nothing of the link's target
+is mounted. A symlink *inside* your tile that your own code follows is
+untouched: it resolves inside the sandbox, where only your mounts exist.
+What a tile cannot do is make xbind mount another tile, another person's
+home, or xbind's own `data/` and `.xbin/` at its path.
+
 Two things always work regardless of the network:
 
 - **The gateway.** Reaching xbind and calling other components (subject to your
@@ -73,7 +90,11 @@ tile is written from inside sandboxes (terminals, coding agents). So none of
 it runs with xbind's privileges: each tool runs in a **throwaway sandbox**
 that sees only the paths it needs, has no capabilities, and no network
 unless the job is a fetch. Whatever your repo makes git do stays inside that
-box, with your own tile.
+box, with your own tile. And the box holds *your tile*: its directory is
+mounted from the workspace root without following a symlink (§The backend
+sandbox), so a directory swapped for a link — to another tile's
+repository, to xbind's `data/` — fails the run with the path named instead
+of pointing the tool there.
 
 What that means when you build a **Go backend** (`--isolate` workspaces):
 
@@ -290,6 +311,17 @@ Either way it holds for **every** terminal, including one on a tile you own:
 a rogue agent in a component terminal can touch **only its own component and
 `$HOME`**, and can read code but not secrets.
 
+**The directory a session opens in is the one xbind decided on** (D257). A
+session is authorised on the tile its path names; its directory, and each
+tile a member's view shows, is then mounted from the workspace root without
+following a symlink (§The backend sandbox, above). A path that holds a
+symlink when the session is asked for is refused (`… is not a directory
+reached without a link`); one whose directory another session replaces with
+a symlink afterwards — however late — fails the start, naming the link. A
+tile in your view whose directory is a symlink at that moment is left out
+of the view. Two directories of a tile exchanged by a rename are both the
+tile's own: the session opens on whichever stands at its path.
+
 For ADMIN terminals the masks hide the secrets' *contents*; the mount table
 may still hint at their *existence*. The workspace's per-resource encrypted
 stores are each a gocryptfs mount under `.xbin/resenc/…` named after the
@@ -500,7 +532,11 @@ The base rootfs's own links (`/lib → usr/lib`, `/var/run → /run`) are
 followed, inside the sandbox, and so are the workspace root's own (an
 operator's `homes/` → `.homes`, or → another disk in a namespace terminal
 only: no sandbox writes the workspace root; a link in a tile's directory is
-refused). A link the layer holds at a *file*
+refused). What is mounted *there* follows the same line: a path of xbind's
+or the operator's own — the workspace root wherever its own path leads,
+`homes/` on another disk, a host driver library — is opened with its links
+followed, once, and that file is the one mounted; a path in a tile never is
+(§The backend sandbox). A link the layer holds at a *file*
 mount point — an apt-installed `/usr/bin/nvidia-smi` (a Debian alternatives
 link) under a GPU terminal — is covered by the mount, not followed: the
 sandbox sees the host's file there, and the layer keeps its link. A symlink

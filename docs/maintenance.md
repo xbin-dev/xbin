@@ -161,6 +161,32 @@ workspace data — git on a tile, `go build` of a backend — go through
 reads each one. The sandboxed half is exercised by `go test -tags=integration
 ./internal/confine/ ./internal/runner/` (needs `.rootfs` + user namespaces).
 
+`TestNoPlainBind`, beside it, keeps a sandbox's mounts to what xbind named
+(D257). A sandbox's bind (`sandbox.Bind`) and a confined run's working
+directory and binds (`confine.Cmd`, `RO`, `RW`, `At`, `Git`, `GitRead`,
+`DiskUsage`, `RemoveAll`, `CopyTree`) are host paths the sandbox's init
+opens as they are named, following the links on the way: right for a path
+whose every component is xbind's or the host's own, and a hole for one a
+sandbox can write a component of — a tile's directory, a directory in one,
+a nested tile, a file inside a resource — where a session puts a link after
+any check. Such a path is named with the root it lies in and walked from it
+without following a link: `sandbox.Beneath` / `Bind{Src: root, Sub: rel}`,
+`confine.Cmd.Root`, `ROIn`, `RWIn`, `AtIn`, `GitIn`, `GitReadIn`. The test
+parses every non-test Go file under `internal/` and `cmd/` and fails for a
+`sandbox.Bind` literal with a `Src` and no `Sub`, a `confine.Cmd` literal
+with a `Dir` or `DirFrom` and no `Root`, an assignment to those fields, and
+any use of the plain-path helpers above, unless the place carries `//
+bind-ok: <why>` on its lines or the two above. The reason answers one
+question for each directory on the path — who can rename an entry in it? —
+and a reviewer reads each one; "the caller checked it" is never a reason
+(the check is over when the sandbox mounts). It reads syntax, not types: a
+root chosen wrongly for the root-relative forms is not seen. The other line
+is the init itself, which opens every source once and mounts the file it
+opened (`internal/sandbox` `bindSource`). The behaviour is exercised by
+`go test -tags=integration` over `internal/sandbox`, `confine`, `term`,
+`runner`, `tilesbx`, `checkpoint`, `deployments` and `broker` (the
+`…SwappedForALink` and `…SwapRace` tests).
+
 Its sibling `TestNoCGIHandler` fails when daemon code imports `net/http/cgi`
 — no exemption, no annotation. `cgi.Handler` execs a program from inside the
 standard library, where the regex above cannot see it; it is how the removed

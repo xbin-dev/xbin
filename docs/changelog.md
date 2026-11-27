@@ -12,6 +12,99 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-27
 
+- **Security: a terminal or agent session could get the workspace's
+  `data/`, everyone's homes or the resources' plaintext mounted
+  read-write** (every release with `--isolate`, up to v0.3.85). A session
+  opens in a directory of a tile, which xbind checked and then mounted by
+  its path; the mount follows a symlink in any part of a path. A second
+  session of the same person that exchanged a directory on that path with
+  a link to the workspace root, in a loop, had the first start's mount land
+  on the link's target within a few tries: `apps/mine/a/data` became
+  xbind's `data/` — the accounts file with its password hashes, the vault —
+  read and written from the session, beside the masks that hide it; the
+  same for `homes/` and the decrypted resources under `.xbin/`. Where a
+  tile is nested in a tile the person cannot read, no race was needed: a
+  link above the nested tile showed `data/` read-only to everyone who may
+  read that tile and read-write to a session opened on it. A session's
+  directory, and every tile a member's view shows, is now mounted from the
+  workspace root one path component at a time, following no link: what is
+  authorised (the tile the path names) is what is mounted, or the start
+  fails naming the link (`bind sub <path>: a symlink is in the way`). Who
+  could do it: any member with a terminal or a coding-agent session on a
+  tile of their own. Nothing to change on upgrade: change the passwords
+  and rotate the root token of a workspace that had members you would not
+  hand them to ([isolation.md](/docs/isolation.md) → Terminal isolation).
+- **Security: a backend with a `sqlite` resource could have any file xbind
+  can open bound read-write at its database's path** (every release with
+  `--isolate`, up to v0.3.85). A sqlite resource hands its backend
+  `<resource>/<name>.sqlite`, a path inside the resource, where the
+  backend writes. xbind asked whether that path is a directory (a
+  `filesystem` resource's is) and mounted it by its path when it was. A
+  backend that made the name a directory and, as its next generation
+  started, a link to a file — the root token, the accounts file — had that
+  file mounted at its database's path: the look saw the directory, the
+  mount followed the link. The path's own name is now what is asked; a
+  directory there is mounted from its parent without following it, and a
+  link there is never mounted — the resource's own directory is, where the
+  link leads nowhere. Who could do it: anyone who writes a tile with a
+  backend and a sqlite resource, their own personal tile included. Nothing
+  to change on upgrade; rotate the root token as above.
+- **Security: an agent session's "changed files" could carry files from
+  outside its directory** (every release with coding-agent sessions under
+  `--isolate`, up to v0.3.85). The snapshot behind a turn's diff ran git
+  with the session's directory mounted by its path. A terminal on the same
+  tile that renamed a directory above it and put a link to the workspace
+  root in its place — no race, any time in the session's life — made the
+  next turn's patch, and the full-diff route, show `data/`'s text files
+  (the accounts file, the sign-in and LLM stores) or another person's home
+  as added files. The directory is now mounted from the workspace root
+  without following a link; with one in the way the snapshot fails and the
+  session's diffs go off. Who could do it: any member with agent sessions
+  on a tile of their own. Nothing to change on upgrade.
+- **Security: a tile nested in another could be made to run on, capture
+  and write to what a link on its path led to** (every release up to
+  v0.3.85; checkpoints since tile deployments). Every directory on a
+  nested tile's path belongs to the outer tile's writers. With one
+  replaced by a link to the workspace root after the tile was registered,
+  the nested tile's backend and its `setup` script started with xbind's
+  `data/` as their code directory; a checkpoint of it captured `data/`'s
+  files as the tile's code, which its pinned backend, its diff and its
+  fetch remote then showed; a tile sandbox's `{source:true}` mount showed
+  it to every session its manager ran; and a deployment's new branch was
+  created and checked out in another tile's repository. Each of those —
+  the backend's code, the setup run, the Go build's working directory, the
+  built binary, the capture, the estimate and the drift count, the tile
+  sandbox's source mount, the branch — now names the tile's directory from
+  the workspace root and follows no link: a start, a build or a capture
+  whose path holds one fails, and its log or its error names the path. Who
+  could do it: a writer of a tile that has another tile nested in it.
+  Nothing to change on upgrade.
+- **Security: the Code panel's git could be pointed at another tile's
+  repository** (every release with `--isolate`, up to v0.3.85). `GET
+  /api/xbin/git/log`, `/git/diff` and `/git/activity` checked that
+  `?component=` is reached without a link, then ran git there by its
+  path. With a directory on that path exchanged for a link in a loop, a
+  request answered with the history, authors and uncommitted changes of a
+  repository the caller may not read — in the test, on the first request.
+  The same held for the git xbind runs when it makes, forks, imports or
+  instantiates a tile, and for the template merge driver it names in an
+  instance's repository, which wrote that configuration into whatever
+  repository the link led to. Each now runs in the directory named from
+  the workspace root, following no link; an endpoint answers a path that
+  holds one with an empty result and the refusal. Who could do it: a
+  writer of the tile the path lies in (a tile's backend included), or a
+  reader of it working with one. Nothing to change on upgrade.
+- **A confined run that cannot start says why at once.** A Go backend's
+  build whose sandbox could not be built — a tile path that holds a link,
+  now — waited fifteen seconds and failed with `egress: i/o timeout`; the
+  build log now carries the sandbox's own reason, at once.
+- **A tile whose directory is a symlink is left out of a member's
+  terminal view** instead of failing the terminal's start (or, before the
+  fix above, being shown through the link). xbind has never registered a
+  tile reached through a symlinked directory, and a terminal on a path
+  that holds a symlink was already refused; nothing that worked changes.
+  A workspace root reached through symlinks, and an operator's `homes/`
+  or `data/` symlinked to another disk, work as before.
 - **Security: a session could make xbind overwrite a file outside its
   person's home** (every release with per-person homes, up to v0.3.85).
   At each session start xbind writes any missing skeleton dotfile
