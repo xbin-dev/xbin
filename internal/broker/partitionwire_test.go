@@ -289,8 +289,10 @@ func TestPartitionBindsThroughHooks(t *testing.T) {
 		t.Errorf("alice's binds: %+v, want %d", binds, len(want))
 	}
 	for _, bd := range binds {
+		// (a shared resource is main's view, named from .xbin/resenc by its
+		// relative path: Source is the path it binds)
 		wb, ok := want[bd.Dst]
-		if !ok || bd.Src != wb.src || bd.RO != wb.ro {
+		if !ok || bd.Source() != wb.src || bd.RO != wb.ro {
 			t.Errorf("bind %+v, want %+v at %s", bd, wb, bd.Dst)
 		}
 	}
