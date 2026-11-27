@@ -10,6 +10,10 @@ home is the unencrypted directory it always was, `homes/<user>`.
 ## `GET /api/xbin/homes` — admins
 
 ```
+GET    /homes                     admin. where each person's home is kept
+```
+
+```
 { homes: [{ user,
             encryption?,   // "encrypted" | "not encrypted yet" | "not encrypted"
                            //  (the root token's homes/owner, listed as "owner")

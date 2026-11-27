@@ -309,6 +309,13 @@ func TestEncHomeSeeding(t *testing.T) {
 	}
 }
 
+// ending reads s's homeEnding as claimEnd writes it: under its lock.
+func ending(s *Session) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.homeEnding
+}
+
 // A session whose encrypted home's hold goes before it does is ended, with
 // the reason in its last lines; a session that ends first is left alone;
 // a seal's ending names each and waits for them to be gone.
@@ -328,15 +335,15 @@ func TestEncHomeWatchAndSeal(t *testing.T) {
 	go func() { m.watchEncHome(s, s.home.enc); close(done) }()
 	l.die()
 	<-done
-	if !s.homeEnding || !strings.Contains(string(s.hub.Tail(1<<16)), "Your home stopped being served") {
-		t.Fatalf("the session on a home that went: ending %v, said %q", s.homeEnding, s.hub.Tail(1<<16))
+	if !ending(s) || !strings.Contains(string(s.hub.Tail(1<<16)), "Your home stopped being served") {
+		t.Fatalf("the session on a home that went: ending %v, said %q", ending(s), s.hub.Tail(1<<16))
 	}
 	// ended first: nothing said
 	l2 := &fakeLease{done: make(chan struct{})}
 	s2 := mk("s2", l2)
 	close(s2.home.enc.stop)
 	m.watchEncHome(s2, s2.home.enc)
-	if s2.homeEnding {
+	if ending(s2) {
 		t.Fatal("a session that ended first was ended for its home")
 	}
 	// the seal: every session on her encrypted home, waited for
@@ -351,7 +358,7 @@ func TestEncHomeWatchAndSeal(t *testing.T) {
 	m.sessions["c"] = other
 	m.mu.Unlock()
 	go func() {
-		for !a.homeEnding || !b.homeEnding {
+		for !ending(a) || !ending(b) {
 			time.Sleep(time.Millisecond)
 		}
 		m.remove("a")
@@ -363,14 +370,14 @@ func TestEncHomeWatchAndSeal(t *testing.T) {
 	m.mu.Lock()
 	left := len(m.sessions)
 	m.mu.Unlock()
-	if left != 1 || other.homeEnding || !strings.Contains(string(a.hub.Tail(1<<16)), "The vault was sealed.") {
-		t.Fatalf("after the seal: %d sessions, bob's ended %v", left, other.homeEnding)
+	if left != 1 || ending(other) || !strings.Contains(string(a.hub.Tail(1<<16)), "The vault was sealed.") {
+		t.Fatalf("after the seal: %d sessions, bob's ended %v", left, ending(other))
 	}
 	// a death: only the sessions on the hold that went
 	l4, l5 := &fakeLease{done: make(chan struct{})}, &fakeLease{done: make(chan struct{})}
 	dead, live := mk("d", l4), mk("e", l5)
 	l4.die()
-	if n := m.EndDeadEncryptedHomes("alice", "it died"); n != 1 || !dead.homeEnding || live.homeEnding {
-		t.Fatalf("a death ended %d (dead %v, live %v)", n, dead.homeEnding, live.homeEnding)
+	if n := m.EndDeadEncryptedHomes("alice", "it died"); n != 1 || !ending(dead) || ending(live) {
+		t.Fatalf("a death ended %d (dead %v, live %v)", n, ending(dead), ending(live))
 	}
 }

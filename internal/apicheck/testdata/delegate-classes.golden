@@ -125,6 +125,7 @@ GET /git/remote-info	refused
 GET /go-build-versions	never
 GET /gpus	never
 GET /grants	admin-read	audit
+GET /homes	refused
 GET /ingress	never
 GET /ingress-routes	never
 GET /kv/{rest...}	never

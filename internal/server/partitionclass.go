@@ -588,6 +588,7 @@ var partitionClasses = map[string]PartitionClass{
 	"GET /openapi.json":         PartitionNeutral,
 	"GET /alerts":               PartitionNeutral,
 	"GET /vm":                   PartitionNeutral,
+	"GET /homes":                PartitionNeutral,
 	"GET /term-net":             PartitionNeutral,
 	"GET /native-runtime":       PartitionNeutral,
 	"GET /chrome":               PartitionNeutral,
