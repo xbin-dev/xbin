@@ -468,6 +468,21 @@ differently.
   mounts the real home read-write on every tile again (the old exposure),
   and leaves the copies untouched for the next upgrade.
 
+## The ids of deleted accounts (D254)
+
+- **What an upgrade does to an existing workspace:** nothing. Ids that
+  were deleted before the upgrade are not known to xbind, and no account
+  is refused anything.
+- **From then on**, deleting an account writes its id into
+  `data/users.json` under `retiredIds` (when, and the deleted account's
+  internal uid), in the same write that removes the account. A workspace
+  that never deletes an account keeps its `users.json` as it was.
+- **Nothing is refused on the strength of it today:** an id that was
+  deleted can be given to a new account by every way of making one, as
+  before. xbind only remembers.
+- **Downgrading:** an older xbind ignores the key, and drops it the next
+  time it rewrites `users.json`, as it drops every key it doesn't know.
+
 ## Sealed components (system components, D227)
 
 A release may ship **sealed components**: parts of xbin that run like

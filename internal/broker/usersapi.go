@@ -2,6 +2,7 @@ package broker
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -210,6 +211,10 @@ func (b *Broker) apiUsersCreate(w http.ResponseWriter, r *http.Request) {
 		}
 	default:
 		u, err = st.Upsert(nu, body.Password)
+	}
+	if errors.Is(err, users.ErrIDRetired) { // a deleted account's id, where the store refuses those (users/retired.go)
+		server.WriteError(w, http.StatusConflict, err.Error())
+		return
 	}
 	if err != nil {
 		server.WriteError(w, http.StatusBadRequest, err.Error())

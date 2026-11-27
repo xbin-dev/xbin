@@ -169,6 +169,13 @@ func (s *Store) emailTakenLocked(email, exceptID string) bool {
 // SSO is the credential), and starts with the new-account defaults
 // (defaults.go: tiles, create patterns, terminal flags, org memberships)
 // on top of defaultTiles. Race-safe: an existing binding for the email wins.
+//
+// It does not ask the tombstones of deleted ids (retired.go), whether the
+// store refuses them elsewhere or not: a person whose account was deleted
+// and who signs in again is provisioned under the id their email gives —
+// a NEW account (no uid: none of the old one's partitions or encrypted
+// home). Whether that should be refused, or given another id, is an open
+// decision; until it is made this path is what it was.
 func (s *Store) ProvisionSSO(email, name string) (User, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	s.mu.Lock()

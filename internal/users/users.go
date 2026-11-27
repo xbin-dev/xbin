@@ -284,7 +284,9 @@ type Store struct {
 	deviceLimit int
 	// agents: the workspace's outer bounds on agents and its credential
 	// default (D229, orgagents.go).
-	agents WorkspaceAgents
+	agents        WorkspaceAgents
+	retired       map[string]RetiredID // deleted accounts' ids, and whether a
+	refuseRetired bool                 // new account is refused one (retired.go)
 }
 
 // Open loads (or starts empty) the user store under dataDir.
@@ -327,6 +329,7 @@ func Open(dataDir string) (*Store, error) {
 		ChromeTiles        []string                  `json:"chromeTiles"`
 		DeviceLimit        int                       `json:"deviceLimit"`
 		Agents             *WorkspaceAgents          `json:"agents"`
+		RetiredIDs         map[string]RetiredID      `json:"retiredIds"`
 	}
 	if err := json.Unmarshal(b, &doc); err != nil {
 		return nil, fmt.Errorf("users.json: %w", err)
@@ -358,6 +361,7 @@ func Open(dataDir string) (*Store, error) {
 	if doc.Agents != nil {
 		s.agents = doc.Agents.normalized()
 	}
+	s.retired = doc.RetiredIDs
 	if s.owners == nil {
 		s.owners = map[string]string{}
 	}
@@ -542,6 +546,9 @@ func (s *Store) Upsert(u User, password string) (*User, error) {
 		if err := validID(u.ID); err != nil {
 			return nil, err
 		}
+		if err := s.retiredLocked(u.ID); err != nil { // a deleted account's id (retired.go)
+			return nil, err
+		}
 	}
 	// Email binds SSO logins to this row — must stay unique or one IdP
 	// identity would resolve to two accounts.
@@ -642,54 +649,6 @@ func (s *Store) GrantTile(id, path, level string) error {
 // OWNED tiles fall to workspace-owned (the entries are dropped — logged by
 // the caller, listed by `bx doctor`) rather than silently keeping a dangling
 // owner ref (plans/ownership.md lifecycle edges).
-// Delete removes a user: their org memberships strip, and tiles they owned
-// fall to workspace-owned — the returned list names those orphans so the
-// caller can SHOW what just changed hands (silent orphaning was a review
-// finding; the API surfaces this, doctor re-lists it).
-func (s *Store) Delete(id string) (orphaned []string, err error) {
-	id = normalizeID(id)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.byID, id)
-	for oid, o := range s.orgs {
-		if _, ok := o.Member(id); !ok {
-			continue
-		}
-		no := *o
-		no.Members = make([]Member, 0, len(o.Members))
-		for _, m := range o.Members {
-			if m.ID != id {
-				no.Members = append(no.Members, m)
-			}
-		}
-		s.orgs[oid] = &no
-	}
-	reqs := s.requests[:0]
-	for _, r := range s.requests {
-		if r.User != id {
-			reqs = append(reqs, r)
-		}
-	}
-	s.requests = reqs
-	ref := OwnerKindUser + ":" + id
-	for p, v := range s.owners {
-		if v == ref {
-			orphaned = append(orphaned, p)
-		}
-	}
-	if len(orphaned) > 0 {
-		sort.Strings(orphaned)
-		no := make(map[string]string, len(s.owners))
-		for k, v := range s.owners {
-			if v != ref {
-				no[k] = v
-			}
-		}
-		s.owners = no
-	}
-	return orphaned, s.persistLocked()
-}
-
 func (s *Store) persistLocked() error {
 	users := make([]*User, 0, len(s.byID))
 	for _, u := range s.byID {
@@ -723,6 +682,9 @@ func (s *Store) persistLocked() error {
 	}
 	if !s.agents.isZero() {
 		doc["agents"] = s.agents
+	}
+	if len(s.retired) > 0 {
+		doc["retiredIds"] = s.retired
 	}
 	if len(s.orgs) > 0 {
 		orgs := make([]*Org, 0, len(s.orgs))
