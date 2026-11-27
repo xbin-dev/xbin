@@ -61,6 +61,9 @@ func (b *Broker) volumeTypePath(k resKeys) string {
 // it has none (not initialized, or a test's stand-in). data/resources-enc is
 // xbind's own: gocryptfs, run by xbind, writes it, and no sandbox sees it.
 func (b *Broker) volumeID(k resKeys) string {
+	if b.resenc == nil {
+		return ""
+	}
 	raw, err := os.ReadFile(filepath.Join(b.resenc.CipherDir(k.DirKey, k.Name), "gocryptfs.diriv"))
 	if err != nil {
 		return ""
