@@ -65,12 +65,15 @@ func makeTileDir(root, p string) (*os.Root, error) {
 		}
 		return nil, err
 	}
+	hook("made", filepath.Join(root, filepath.FromSlash(parent)), base)
 	r, err := fsutil.OpenRootIn(root, p)
 	if err != nil {
+		_ = pr.RemoveAll(base)      // what is at the name now: the link itself, never what it names
 		return nil, tileDirErr(err) // swapped since the mkdir
 	}
 	if empty, err := rootEmpty(r); err != nil || !empty {
 		r.Close()
+		_ = pr.RemoveAll(base)
 		return nil, cmpErr(err, fmt.Errorf("%s changed while it was made: %w", p, errTileDirExists))
 	}
 	return r, nil
@@ -190,8 +193,9 @@ func openEntry(dfd int, dirName, name string, want uint32) (*os.File, unix.Stat_
 }
 
 // walkHook, when set (tests only), runs as a walk is about to open an
-// entry (stage "open") or to write a rewritten file back ("write"): what a
-// sandbox writing the tree may do in between.
+// entry (stage "open"), to write a rewritten file back ("write"), or once a
+// new tile's directory is made ("made"): what a sandbox writing the tree
+// may do in between.
 var walkHook func(stage, dir, name string)
 
 func hook(stage, dir, name string) {

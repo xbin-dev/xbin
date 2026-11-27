@@ -316,3 +316,38 @@ func TestCloneFollowsNoLinkFallback(t *testing.T) {
 	t.Run("target", TestCloneTargetBeneathALink)
 	t.Run("race", TestCloneSourceSwapRace)
 }
+
+// covers H2 (sweep 2026-11-27) — the new tile's directory swapped right after
+// its mkdir, for a link to a directory outside or for a directory with
+// files: the creation is refused, the name removed (the link itself), and
+// nothing outside is written or removed.
+func TestMakeTileDirSwappedAfterMkdir(t *testing.T) {
+	fx := newCloneFx(t)
+	for _, how := range []string{"link", "full dir"} {
+		walkHook = func(stage, dir, name string) {
+			if stage != "made" {
+				return
+			}
+			p := filepath.Join(dir, name)
+			if err := os.Remove(p); err != nil {
+				t.Error(err)
+			}
+			if how == "link" {
+				if err := os.Symlink(fx.outside, p); err != nil {
+					t.Error(err)
+				}
+				return
+			}
+			nsWrite(t, p, map[string]string{"planted": "x"})
+		}
+		code, body := fx.clone(t, "apps/calendar", "apps/swapped")
+		walkHook = nil
+		if code != 409 {
+			t.Errorf("%s swapped in after the mkdir: %d %s, want 409", how, code, body)
+		}
+		if _, err := os.Lstat(filepath.Join(fx.root, "apps", "swapped")); err == nil {
+			t.Errorf("%s: the name is still there", how)
+		}
+		fx.untouched(t)
+	}
+}
