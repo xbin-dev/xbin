@@ -31,9 +31,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   authorised (the tile the path names) is what is mounted, or the start
   fails naming the link (`bind sub <path>: a symlink is in the way`). Who
   could do it: any member with a terminal or a coding-agent session on a
-  tile of their own. Nothing to change on upgrade: change the passwords
-  and rotate the root token of a workspace that had members you would not
-  hand them to ([isolation.md](/docs/isolation.md) → Terminal isolation).
+  tile of their own. Nothing in a workspace's files changes on upgrade.
+  Where members you would not hand the whole workspace to had terminals,
+  treat the accounts file, the vault and the root token as read: change
+  the passwords and rotate the token ([isolation.md](/docs/isolation.md) →
+  Terminal isolation).
 - **Security: a backend with a `sqlite` resource could have any file xbind
   can open bound read-write at its database's path** (every release with
   `--isolate`, up to v0.3.85). A sqlite resource hands its backend
@@ -48,7 +50,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   link there is never mounted — the resource's own directory is, where the
   link leads nowhere. Who could do it: anyone who writes a tile with a
   backend and a sqlite resource, their own personal tile included. Nothing
-  to change on upgrade; rotate the root token as above.
+  in a workspace's files changes on upgrade; what the entry above says of
+  the root token and the accounts holds here too.
 - **Security: an agent session's "changed files" could carry files from
   outside its directory** (every release with coding-agent sessions under
   `--isolate`, up to v0.3.85). The snapshot behind a turn's diff ran git
