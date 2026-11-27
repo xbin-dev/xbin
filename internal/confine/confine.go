@@ -73,14 +73,33 @@ const (
 // same path inside, so tools print paths the caller understands — except
 // where the run asks for another path to be shown there (DirFrom, At), which
 // only a sandbox can do: a direct run refuses those (ErrNeedsIsolation).
+//
+// Whose path a bind names (D257, sandbox.Bind): Dir, DirFrom and the binds
+// made by RO, RW and At are opened as they are named, so every component of
+// such a path must be xbind's or the host's own — a store under data/, a
+// directory xbind made under .xbin/, the toolchain. A tile's directory, or
+// anything in one, is not: a session there replaces a component with a link
+// whenever it likes, whatever a check found earlier. Those are named with
+// the root they lie in — Root for Dir, ROIn, RWIn and AtIn for binds — and
+// are walked from it without following a link; one in the way fails the run,
+// naming the path. TestNoPlainBind keeps daemon code to this: a plain path
+// carries `// bind-ok: <why every component is xbind's own>`.
 type Cmd struct {
 	Argv    []string       // Argv[0] is looked up in PATH (the sandbox's, or the host's when direct)
 	Dir     string         // working directory; bound read-write unless ReadOnlyDir
 	DirFrom string         // host path mounted at Dir (default Dir itself); needs isolation
 	Binds   []sandbox.Bind // more mounts (read-only, masks, At, …); Dir's bind is added for you
-	Env     []string       // on top of a minimal PATH/HOME/LANG (direct: on top of xbind's env minus GIT_*)
-	Net     Net
-	Stdin   io.Reader
+	// Root, when set, is a directory whose every component is xbind's or the
+	// host's own — the workspace root — that the source of Dir's bind (Dir,
+	// or DirFrom when set) is, or lies in: the sandbox opens Root as it is
+	// named and walks the rest without following a symlink (sandbox.Beneath).
+	// Set it whenever Dir is a tile's directory or lies in one. A source
+	// outside Root fails the run. Isolation off: no effect (there is no
+	// sandbox, and a tile's writers are xbind already).
+	Root  string
+	Env   []string // on top of a minimal PATH/HOME/LANG (direct: on top of xbind's env minus GIT_*)
+	Net   Net
+	Stdin io.Reader
 
 	ReadOnlyDir bool          // bind Dir read-only
 	Timeout     time.Duration // 0 = 2 minutes
@@ -271,11 +290,15 @@ func (c Cmd) binds() []sandbox.Bind {
 		if c.DirFrom != "" {
 			src = c.DirFrom
 		}
-		bs = append(bs, sandbox.Bind{Src: src, Dst: c.Dir, RO: c.ReadOnlyDir})
+		if c.Root != "" {
+			bs = append(bs, sandbox.Beneath(c.Root, src, c.Dir, c.ReadOnlyDir))
+		} else {
+			bs = append(bs, sandbox.Bind{Src: src, Dst: c.Dir, RO: c.ReadOnlyDir}) // bind-ok: the caller's word (Cmd: without Root, a path of xbind's own), checked at each call by TestNoPlainBind
+		}
 	}
 	for _, b := range c.Binds {
 		if src, ok := strings.CutPrefix(b.Src, atMark); ok {
-			b.Src = src
+			b.Src = src // bind-ok: the same path, its mark taken off
 		}
 		bs = append(bs, b)
 	}
@@ -312,11 +335,34 @@ func hostEnv() []string {
 	return env
 }
 
-// RO is a read-only bind of a host path at the same path.
-func RO(path string) sandbox.Bind { return sandbox.Bind{Src: path, Dst: path, RO: true} }
+// RO is a read-only bind of a host path at the same path: one whose every
+// component is xbind's or the host's own (Cmd). A path in a tile is ROIn's.
+func RO(path string) sandbox.Bind {
+	return sandbox.Bind{Src: path, Dst: path, RO: true} // bind-ok: the caller's word, checked at each call by TestNoPlainBind
+}
 
-// RW is a read-write bind of a host path at the same path.
-func RW(path string) sandbox.Bind { return sandbox.Bind{Src: path, Dst: path} }
+// RW is a read-write bind of a host path at the same path, as RO.
+func RW(path string) sandbox.Bind {
+	return sandbox.Bind{Src: path, Dst: path} // bind-ok: the caller's word, checked at each call by TestNoPlainBind
+}
+
+// ROIn is a read-only bind, at the same path, of a host path that is root
+// or lies in it: root is opened as it is named — the workspace root, whose
+// components are xbind's or the host's own — and the rest is walked without
+// following a symlink (sandbox.Beneath). For a tile's directory and anything
+// in one.
+func ROIn(root, path string) sandbox.Bind { return sandbox.Beneath(root, path, path, true) }
+
+// RWIn is ROIn, read-write.
+func RWIn(root, path string) sandbox.Bind { return sandbox.Beneath(root, path, path, false) }
+
+// AtIn is At for a source that is root or lies in it, resolved as ROIn
+// resolves it.
+func AtIn(root, src, dst string, ro bool) sandbox.Bind {
+	b := sandbox.Beneath(root, src, dst, ro)
+	b.Src = atMark + b.Src
+	return b
+}
 
 // At binds a host path at another destination (a checkpoint's nested
 // component, a per-build go.work over the workspace's); needs isolation.
@@ -325,7 +371,7 @@ func RW(path string) sandbox.Bind { return sandbox.Bind{Src: path, Dst: path} }
 // and dst are one path — and that no other consumer strips, so handed to
 // anything but confine it fails to mount rather than binding silently.
 func At(src, dst string, ro bool) sandbox.Bind {
-	return sandbox.Bind{Src: atMark + src, Dst: dst, RO: ro}
+	return sandbox.Bind{Src: atMark + src, Dst: dst, RO: ro} // bind-ok: the caller's word, checked at each call by TestNoPlainBind
 }
 
 // atMark prefixes the Src of a bind made by At. A path never holds a NUL, so
