@@ -79,6 +79,7 @@ func TestPinnedBackendSeesCheckpointData(t *testing.T) {
 	ckWrite(t, filepath.Join(x, "marker"), "worktree")
 	ckMaterialize(t, mat, map[string]string{"marker": "checkpoint"})
 	ckWrite(t, filepath.Join(mainStore, "marker"), "main-data")
+	setMounted(t, mainStore, true) // (no FUSE here: main binds a view only when it is mounted)
 	ckWrite(t, filepath.Join(devStore, "marker"), "dev-data")
 	r.Primary = func(string) string { return "main" }
 	r.EnvFor = func(c *registry.Component, dep string) ([]string, map[string]ResBind) {
@@ -121,7 +122,7 @@ func TestPinnedBackendSeesCheckpointData(t *testing.T) {
 		}
 	}
 
-	main := &registry.Component{Path: "apps/x", Dir: x, Manifest: registry.Manifest{Runtime: "go"}}
+	main := &registry.Component{Path: "apps/x", Dir: x, Scope: "apps/x", Manifest: registry.Manifest{Runtime: "go"}}
 	out = launch(t, main, util.CompKey("apps/x"))
 	if !strings.Contains(out, "read data=main-data <nil>") || !strings.Contains(out, "read code=worktree <nil>") {
 		t.Errorf("main's backend:\n%s", out)

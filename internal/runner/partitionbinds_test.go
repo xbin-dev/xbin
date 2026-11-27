@@ -152,7 +152,7 @@ func TestSharedBindNeedsRegistryShared(t *testing.T) {
 	}
 
 	// A deployment's remap never takes a Shared entry.
-	if _, err := resourceBindsFor(env, r.Root, "dev", good); err == nil || !strings.Contains(err.Error(), "user partition's only") {
+	if _, err := resourceBindsFor(env, r.Root, c.Path, c.Scope, "dev", good); err == nil || !strings.Contains(err.Error(), "user partition's only") {
 		t.Errorf("a deployment's Shared entry: %v", err)
 	}
 

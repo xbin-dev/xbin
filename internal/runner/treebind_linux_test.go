@@ -177,16 +177,18 @@ func main() {
 }
 
 // covers D257 — a resource's path that lies INSIDE the resource is the
-// backend's own to replace, and is bound without following a link. A
-// sqlite resource hands its backend <mount>/<name>.sqlite; the backend made
-// that name a directory (so the runner binds the name itself, as a
-// filesystem resource's directory) and, as its next generation starts,
-// turns it into a link to the owner token. The start is refused, naming
-// the path. (The runner looked at the path and bound it: the new
-// generation got the token, read-write, at its database's path — any file
-// xbind can open, for any tile with a backend and a sqlite resource. The
-// audit of 2026-11-27 did not have this one.) A name that is a link when
-// the runner looks is not bound at all: the resource's own directory is.
+// backend's own to replace, and nothing is ever bound at it. A sqlite
+// resource hands its backend <view>/<name>.sqlite; the backend made that
+// name a directory and, as its next generation starts, turns it into a link
+// to the owner token. The view is what is bound, whatever is at the name:
+// the link leads nowhere in the sandbox. (The runner asked the disk what
+// the path was and bound a directory there by its path: the new generation
+// got the token, read-write, at its database's path — any file xbind can
+// open, for any tile with a backend and a sqlite resource. The audit of
+// 2026-11-27 did not have this one. The first fix bound the directory
+// without following it and refused the swapped start; since the fix round
+// the path's kind is read from its shape and never from the disk
+// (resourceBinds), so there is no look to race.)
 func TestResourceFileSwappedForALink(t *testing.T) {
 	fs := ckRootfs(t)
 	probe := resProbe(t)
@@ -198,7 +200,8 @@ func TestResourceFileSwappedForALink(t *testing.T) {
 	ckWrite(t, filepath.Join(ws, "data/users.json"), "USERS-FILE-SECRET")
 	mount := filepath.Join(ws, ".xbin/resenc/apps~x/db") // the resource's decrypted view
 	db := filepath.Join(mount, "db.sqlite")
-	c := &registry.Component{Path: "apps/x", Dir: x, Manifest: registry.Manifest{Runtime: "go"}}
+	setMounted(t, mount, true) // (no FUSE here: main binds a view only when it is mounted)
+	c := &registry.Component{Path: "apps/x", Dir: x, Scope: "apps/x", Manifest: registry.Manifest{Runtime: "go"}}
 	dir := filepath.Join(run, util.CompKey(c.Path))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -277,8 +280,8 @@ func TestResourceFileSwappedForALink(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-		if want := "bind sub " + db + ": a symlink is in the way"; code == 0 || !strings.Contains(out, want) {
-			t.Errorf("the start was not refused with %q (exit %d):\n%s", want, code, out)
+		if code != 0 || !strings.Contains(out, "read db= ") || !strings.Contains(out, "append db=refused") {
+			t.Errorf("exit %d, want a start whose database path leads nowhere:\n%s", code, out)
 		}
 		intact(t, out)
 	})
@@ -293,8 +296,8 @@ func TestResourceFileSwappedForALink(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-		if code == 0 || !strings.Contains(out, "a symlink is in the way") {
-			t.Errorf("the start was not refused (exit %d):\n%s", code, out)
+		if code != 0 || !strings.Contains(out, "read db= ") || strings.Contains(out, "write in db=ok") {
+			t.Errorf("exit %d, want a start whose database path leads nowhere:\n%s", code, out)
 		}
 		intact(t, out)
 	})

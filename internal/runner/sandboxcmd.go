@@ -78,11 +78,15 @@ func (r *Runner) launchSpecWith(c *registry.Component, bin, dir string, env []st
 	binds := []sandbox.Bind{r.codeBind(c)} // the code, read-only by the bind, never through a link (treeBind)
 	binds = append(binds, nested...)
 	binds = append(binds,
-		sandbox.Bind{Src: dir, Dst: dir}, // run dir — the listen socket lands here // bind-ok: <RunDir>/<key>, made by xbind in its own run directory; the backend writes inside it
-		sandbox.Bind{Src: gw, Dst: gw},   // the gateway socket (component↔component + RBAC) // bind-ok: xbind's own socket in its run directory
+		// The run directory itself is in no sandbox: a backend has its own
+		// instance directory and the gateway socket of it and nothing else,
+		// wherever the run directory is — under the workspace too
+		// (runDirFor's fallback), since resourceBinds binds resources only.
+		sandbox.Bind{Src: dir, Dst: dir}, // run dir — the listen socket lands here // bind-ok: <RunDir>/<key>, made by xbind in its own run directory, which no sandbox is given; the backend writes inside it
+		sandbox.Bind{Src: gw, Dst: gw},   // the gateway socket (component↔component + RBAC) // bind-ok: xbind's own socket in its run directory, which no sandbox is given
 	)
-	// File-backed resources (sqlite) are handed to the backend as absolute
-	// XBIN_RES_* env paths; bind their dirs read-write so they persist.
+	// File-backed resources (filesystem, sqlite) are handed to the backend
+	// as absolute XBIN_RES_* env paths; their views are bound read-write.
 	binds = append(binds, data...)
 
 	var entry string
@@ -182,7 +186,7 @@ func (r *Runner) launchSpecWith(c *registry.Component, bin, dir string, env []st
 func (r *Runner) dataBinds(c *registry.Component, env []string) ([]sandbox.Bind, error) {
 	dep := r.viewDeployment(c)
 	if dep == util.MainDeployment && c.Partition == "" {
-		return resourceBinds(env, r.Root), nil
+		return resourceBinds(env, r.Root, c.Path, c.Scope)
 	}
 	if c.Partition != "" { // a person's partition: its own volumes, and its scope's shared ones (03 §B.4)
 		var remap map[string]ResBind
@@ -198,7 +202,7 @@ func (r *Runner) dataBinds(c *registry.Component, env []string) ([]sandbox.Bind,
 	if remap == nil {
 		remap = map[string]ResBind{}
 	}
-	return resourceBindsFor(env, r.Root, dep, remap)
+	return resourceBindsFor(env, r.Root, c.Path, c.Scope, dep, remap)
 }
 
 // codeRoot is the host directory a view's code is in, which its sandboxes

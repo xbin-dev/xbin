@@ -48,8 +48,13 @@ func newLaunchFixture(t *testing.T) lsFixture {
 			t.Fatal(err)
 		}
 	}
-	if err := os.MkdirAll(filepath.Join(f.root, "data/resources/apps~counter/files"), 0o755); err != nil {
-		t.Fatal(err)
+	// main's two file resources, their views mounted (setMounted: no FUSE here)
+	for _, v := range []string{"files", "db"} {
+		d := filepath.Join(f.root, ".xbin/resenc/apps~counter", v)
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		setMounted(t, d, true)
 	}
 	return f
 }
@@ -62,7 +67,7 @@ func (f lsFixture) runner() *Runner {
 
 func (f lsFixture) comp(t *testing.T, manifest string) *registry.Component {
 	t.Helper()
-	c := &registry.Component{Path: "apps/counter", Dir: filepath.Join(f.root, "apps/counter")}
+	c := &registry.Component{Path: "apps/counter", Scope: "apps/counter", Dir: filepath.Join(f.root, "apps/counter")}
 	if err := json.Unmarshal([]byte(manifest), &c.Manifest); err != nil {
 		t.Fatal(err)
 	}
@@ -198,17 +203,16 @@ func TestZeroStateLaunchSpec(t *testing.T) {
 		}`},
 		{name: "file resources", manifest: `{"runtime":"go"}`,
 			extraEnv: []string{
-				"XBIN_RES_DB={{ROOT}}/data/resources/apps~counter/db.sqlite",   // sqlite: its dir
-				"XBIN_RES_FILES={{ROOT}}/data/resources/apps~counter/files",    // filesystem: itself
-				"XBIN_RES_LOG={{ROOT}}/data/resources/apps~counter/log.sqlite", // same dir: once
-				"XBIN_RES_GONE={{ROOT}}/data/resources/apps~gone/gone.sqlite",  // no dir: skipped
-				"XBIN_RES_OUT=/var/lib/elsewhere/x.sqlite",                     // outside the workspace
+				"XBIN_RES_DB={{ROOT}}/.xbin/resenc/apps~counter/db/db.sqlite", // sqlite: its view
+				"XBIN_RES_FILES={{ROOT}}/.xbin/resenc/apps~counter/files",     // filesystem: the view itself
+				"XBIN_RES_AGAIN={{ROOT}}/.xbin/resenc/apps~counter/files",     // the same view: once
+				"XBIN_RES_OUT=/var/lib/elsewhere/x.sqlite",                    // outside the workspace
 			},
 			golden: `{
 			"lower":["{{ROOTFS}}"],
 			"binds":[` + lsBaseBinds + `,
-				{"src":"{{ROOT}}/data/resources/apps~counter","dst":"{{ROOT}}/data/resources/apps~counter","ro":false},
-				{"src":"{{ROOT}}/data/resources/apps~counter","sub":"files","dst":"{{ROOT}}/data/resources/apps~counter/files","ro":false},
+				{"src":"{{ROOT}}/.xbin/resenc","sub":"apps~counter/db","dst":"{{ROOT}}/.xbin/resenc/apps~counter/db","ro":false},
+				{"src":"{{ROOT}}/.xbin/resenc","sub":"apps~counter/files","dst":"{{ROOT}}/.xbin/resenc/apps~counter/files","ro":false},
 				` + lsGoBin + `],
 			"entry":"/run/backend",
 			"argv":["/run/backend"],
@@ -333,7 +337,7 @@ func TestLaunchSpecIsPure(t *testing.T) {
 	r.IngressNet = func(*registry.Component) bool { return true }
 	before := treeOf(t, f.root)
 
-	base := lsEnv("XBIN_RES_DB=" + f.root + "/data/resources/apps~counter/db.sqlite")
+	base := lsEnv("XBIN_RES_DB=" + f.root + "/.xbin/resenc/apps~counter/db/db.sqlite")
 	env := make([]string, len(base), len(base)+8) // spare capacity an append could write into
 	copy(env, base)
 	spare := env[:cap(env)]

@@ -38,6 +38,9 @@ func newNSLayout(t *testing.T) nsLayout {
 			t.Fatal(err)
 		}
 	}
+	// main's views are mounted (main binds a view only when it is one, D257)
+	setMounted(t, l.mainFiles, true)
+	setMounted(t, l.mainDB, true)
 	return l
 }
 
@@ -66,9 +69,10 @@ func TestResourceBindsRemap(t *testing.T) {
 	env := l.env()
 
 	t.Run("main: a nil remap is today's binds", func(t *testing.T) {
-		got, err := resourceBindsFor(env, l.root, "main", nil)
-		if err != nil || !reflect.DeepEqual(got, resourceBinds(env, l.root)) {
-			t.Fatalf("got %+v %v, want resourceBinds' %+v", got, err, resourceBinds(env, l.root))
+		got, err := resourceBindsFor(env, l.root, "apps/counter", "apps/counter", "main", nil)
+		want, werr := resourceBinds(env, l.root, "apps/counter", "apps/counter")
+		if err != nil || werr != nil || len(got) != 2 || !reflect.DeepEqual(got, want) {
+			t.Fatalf("got %+v %v, want resourceBinds' %+v %v", got, err, want, werr)
 		}
 		for _, b := range got {
 			if b.Source() != b.Dst || b.RO {
@@ -78,7 +82,7 @@ func TestResourceBindsRemap(t *testing.T) {
 	})
 
 	t.Run("dev: bound at the canonical paths from its own volumes", func(t *testing.T) {
-		got, err := resourceBindsFor(env, l.root, "dev", l.remap())
+		got, err := resourceBindsFor(env, l.root, "apps/counter", "apps/counter", "dev", l.remap())
 		want := []sandbox.Bind{{Src: l.devFiles, Dst: l.mainFiles}, {Src: l.devDB, Dst: l.mainDB}}
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Fatalf("got %+v %v, want %+v", got, err, want)
@@ -88,7 +92,7 @@ func TestResourceBindsRemap(t *testing.T) {
 	t.Run("dev: an Omit entry binds nothing", func(t *testing.T) {
 		m := l.remap()
 		m[l.mainDB] = ResBind{Omit: true}
-		got, err := resourceBindsFor(env, l.root, "dev", m)
+		got, err := resourceBindsFor(env, l.root, "apps/counter", "apps/counter", "dev", m)
 		if want := []sandbox.Bind{{Src: l.devFiles, Dst: l.mainFiles}}; err != nil || !reflect.DeepEqual(got, want) {
 			t.Fatalf("got %+v %v, want %+v", got, err, want)
 		}
@@ -97,7 +101,7 @@ func TestResourceBindsRemap(t *testing.T) {
 	t.Run("dev: the read-only flag is carried", func(t *testing.T) {
 		m := l.remap()
 		m[l.mainFiles] = ResBind{Src: l.devFiles, RO: true}
-		got, err := resourceBindsFor(env, l.root, "dev", m)
+		got, err := resourceBindsFor(env, l.root, "apps/counter", "apps/counter", "dev", m)
 		if err != nil || len(got) == 0 || !got[0].RO {
 			t.Fatalf("got %+v %v, want the files bind read-only", got, err)
 		}
@@ -109,7 +113,7 @@ func TestResourceBindsRemap(t *testing.T) {
 			t.Fatal(err)
 		}
 		e := append(l.env(), "XBIN_SOCKET="+run+"/g1.sock", "XBIN_GATEWAY="+filepath.Dir(run)+"/gateway.sock")
-		got, err := resourceBindsFor(e, l.root, "dev", l.remap())
+		got, err := resourceBindsFor(e, l.root, "apps/counter", "apps/counter", "dev", l.remap())
 		if err != nil || len(got) != 2 {
 			t.Fatalf("got %+v %v, want the two resource binds alone", got, err)
 		}
@@ -140,7 +144,7 @@ func TestResourceBindsRemap(t *testing.T) {
 		t.Run("dev refused: "+tc.name, func(t *testing.T) {
 			m := l.remap()
 			tc.remap(m)
-			got, err := resourceBindsFor(env, l.root, "dev", m)
+			got, err := resourceBindsFor(env, l.root, "apps/counter", "apps/counter", "dev", m)
 			if err == nil || !strings.Contains(err.Error(), tc.want) || got != nil {
 				t.Fatalf("got %+v %v, want an error with %q", got, err, tc.want)
 			}
@@ -154,7 +158,7 @@ func TestResourceBindsRemap(t *testing.T) {
 		}
 		m := l.remap()
 		m[l.mainDB] = ResBind{Src: link}
-		if _, err := resourceBindsFor(env, l.root, "dev", m); err == nil || !strings.Contains(err.Error(), "isn't mounted") {
+		if _, err := resourceBindsFor(env, l.root, "apps/counter", "apps/counter", "dev", m); err == nil || !strings.Contains(err.Error(), "isn't mounted") {
 			t.Fatalf("got %v, want the symlinked volume refused", err)
 		}
 	})
@@ -166,7 +170,7 @@ func TestResourceBindsRemap(t *testing.T) {
 		}
 		e := lsEnv("XBIN_RES_FILES=" + canon)
 		for _, src := range []string{canon, filepath.Dir(canon)} {
-			if _, err := resourceBindsFor(e, l.root, "dev", map[string]ResBind{canon: {Src: src}}); err == nil {
+			if _, err := resourceBindsFor(e, l.root, "apps/counter", "apps/counter", "dev", map[string]ResBind{canon: {Src: src}}); err == nil {
 				t.Errorf("Src %s over the canonical %s was bound", src, canon)
 			}
 		}
