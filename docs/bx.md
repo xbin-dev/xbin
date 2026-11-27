@@ -829,8 +829,8 @@ the tile's own code, identity and frame token, against its **live backend**
 — and reads what it rendered. `tree` prints the tree JSON the app would
 draw; `preview` screenshots the reference renderer at 390×844 points @2x
 (`--dark`, `--large-text`, `--size WxH`; `--full` grows the picture to the
-content; without `--out` it writes a PNG in `$TMPDIR` and prints the path —
-look at it). With `--widget` both play an app that shows widgets
+content; without `--out` it writes a PNG in `$TMPDIR`, a new file with a
+name of its own each time, and prints the path — look at it). With `--widget` both play an app that shows widgets
 ([native.md §Widgets](/docs/native.md)): `tree` prints the widget's tree
 and `preview` pictures its card, at the size class `--size small|wide`
 names (default small; `--size small|wide` alone implies `--widget`, and

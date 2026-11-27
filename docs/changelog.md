@@ -12,6 +12,24 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-27
 
+- **`bx preview --native` without `--out` writes a new file each time.**
+  The picture went to the fixed name `$TMPDIR/bx-preview-<tile>.png`,
+  which another user of a shared `/tmp` could take first (a link under
+  that name sent the picture over a file of yours). It now goes to
+  `$TMPDIR/bx-preview-<tile>-<random>.png`, a file `bx` makes for this
+  run alone; the path is printed as before. A script that read the fixed
+  name without looking at the output should pass `--out`.
+- **xbind puts its sockets only into a directory that is its own user's.**
+  Where xbind has neither a systemd `RuntimeDirectory` (the install's unit
+  sets one) nor an `$XDG_RUNTIME_DIR` — started by hand from a bare
+  shell, from cron, in a container — its run directory is
+  `$TMPDIR/xbin-<hash>/run`, a name any local user can work out and make
+  first. xbind now uses it only when it is a real directory of its own
+  user's that nobody else can write (as every earlier release made it:
+  an upgrade keeps using its own); otherwise it logs why and uses a
+  private directory beside it, `$TMPDIR/xbin-<hash>-<random>/run`, for
+  that run. `.xbin/run` in the workspace still links to the directory in
+  use.
 - app tunnel: the iroh sidecar is built with `url` 2.5.9 (RUSTSEC-2026-0592:
   `Url::origin()` on a deeply nested `blob:` URL overflowed the stack) and
   `form_urlencoded` 1.2.3, which it needs. Nothing to do: the sidecar is

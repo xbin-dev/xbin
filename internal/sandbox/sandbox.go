@@ -438,6 +438,10 @@ type Spec struct {
 	ExeFD int `json:"exeFd,omitempty"`
 	// HoldFD is the hold's socket in the init (Hold).
 	HoldFD int `json:"holdFd,omitempty"`
+	// BaseDir is where the init makes the mount point of its private tmpfs
+	// (privateBase): a directory only xbind writes (SetBaseDir), "" = the
+	// temp directory.
+	BaseDir string `json:"baseDir,omitempty"`
 	// FuseOverlay, when non-empty, is the path to a fuse-overlayfs binary the
 	// init mounts the root with (supports redirect_dir/metacopy that unprivileged
 	// kernel overlayfs forbids, so `apt install` etc. work). "" = kernel overlay.

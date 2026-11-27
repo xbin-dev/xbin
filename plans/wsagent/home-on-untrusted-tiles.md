@@ -219,6 +219,43 @@ its own** — a *hold* (`sandbox.StartHold`, `internal/sandbox/hold*.go`):
   it to the session's init as an inherited fd (`sandbox.Bind.Mount`), and the
   init attaches it at `homes/<user>` with `move_mount` on the mount point it
   walked without following a symlink (`mountBindsNoFollow`);
+- every request carries an id that its answer echoes: an answer that
+  comes late is never taken for the answer to a later request. What a
+  request that is not answered in time does depends on what it does: a
+  CLONE (it only reads the hold's state) is abandoned — the caller gets
+  the error, the hold and its sessions go on, and the late answer is
+  drained and its clone closed, handed to nobody; a request that CHANGES
+  the hold's state ends the hold, since its state is then unknown; a
+  socket error, a malformed answer or an id that is neither the request's
+  nor an abandoned one's ends it too, as does a fifth unanswered clone in
+  a row. A clone is checked before it is handed on to be the very root
+  the init named when it started — device (the overlay's superblock's
+  alone) and inode (`Hold.checkClone`);
+- xbind's own process never asks a clone, or anything a FUSE server must
+  answer, a question without a bound: the check is `statx` with
+  `AT_STATX_DONT_SYNC` (the kernel's own knowledge), not `fstatfs`/`fstat`
+  — which a fuse-overlayfs that had stopped answering never answered,
+  holding `Mount` and the layer's lock with it;
+- the private tmpfs is mounted on a directory the init makes with a name
+  nobody knows beforehand and removes again once it has pivoted
+  (`privateBase`, for every sandbox's init too): the name used to be made
+  from the init's pid, which is 1 in every pid namespace — one path in
+  `/tmp` for every hold and sandbox on the host, where a file put by any
+  local user stopped them all. It is made, with the launch's spec file,
+  in a directory only xbind's user can write (`sandbox.SetBaseDir`; boot
+  names `<runtime dir>/xbin-<hash>/sbx` beside the run directory —
+  `/run/xbin/…` under the systemd unit, `$XDG_RUNTIME_DIR/…` for a user's
+  install, `$TMPDIR/xbin-<hash>/sbx` where neither is set), so the moment
+  it exists on the host is in a place nobody else can touch; an init
+  killed in that moment leaves one empty directory, which the next boot
+  removes by its exact name and kind (`sweepBaseDir`) — only a boot
+  that is ALONE in the directory: every process using it holds a shared
+  flock on it for life and the sweep needs the exclusive one, because one
+  process's leftover is another's live mount point, and `rmdir` of it
+  detaches the mount under that init. Where no such
+  directory can be had, or it goes while xbind runs, launches use the
+  temp directory — names nobody knows beforehand, modes nobody else can
+  open;
 - xbind counts the sessions on a hold (`internal/term/homecopy.go`); the
   last one to end ends the hold (SIGKILL of its pid 1, which takes
   fuse-overlayfs with it; the process is reaped before the count is
