@@ -242,28 +242,49 @@ func TestCloneTargetBeneathALink(t *testing.T) {
 func TestCloneSwapAtTheHook(t *testing.T) {
 	fx := newCloneFx(t)
 	nsWrite(t, fx.src, map[string]string{"zz/victim": "IN"})
-	if err := os.Symlink(fx.outside, filepath.Join(fx.src, "zz.l")); err != nil {
-		t.Fatal(err)
-	}
 	swap := func(dir, a string) {
 		if err := unix.Renameat2(unix.AT_FDCWD, filepath.Join(dir, a), unix.AT_FDCWD, filepath.Join(dir, a+".l"), unix.RENAME_EXCHANGE); err != nil {
 			t.Error(err)
 		}
 	}
+	// zz listed as a directory, then — just before it is opened — moved out of
+	// the source and a link to the outside directory renamed in from
+	// elsewhere: nothing at any later name of the source trips the copy, so
+	// only an open that refuses the link keeps the outside file out (an
+	// exchange would leave the directory at zz.l, failing the copy later).
+	link := filepath.Join(fx.root, "apps", "zz.l")
+	if err := os.Symlink(fx.outside, link); err != nil {
+		t.Fatal(err)
+	}
+	saved := filepath.Join(fx.root, "apps", "zz.saved")
 	walkHook = func(stage, dir, name string) {
 		if stage == "open" && name == "zz" && dir == fx.src {
-			swap(dir, "zz")
+			if err := os.Rename(filepath.Join(dir, "zz"), saved); err != nil {
+				t.Error(err)
+			}
+			if err := os.Rename(link, filepath.Join(dir, "zz")); err != nil {
+				t.Error(err)
+			}
 		}
 	}
 	t.Cleanup(func() { walkHook = nil })
 	code, body := fx.clone(t, "apps/calendar", "apps/hooked")
+	walkHook = nil
+	if p := leaked(t, filepath.Join(fx.root, "apps", "hooked")); p != "" {
+		t.Errorf("%s holds the file outside the source: the directory link was entered", p)
+	}
 	if code == 200 || !strings.Contains(body, "changed while it was read") {
 		t.Errorf("clone with zz swapped for a link before it is opened: %d %s", code, body)
 	}
 	if _, err := os.Lstat(filepath.Join(fx.root, "apps", "hooked")); err == nil {
 		t.Error("the failed clone's directory is still there")
 	}
-	swap(fx.src, "zz") // back
+	if err := os.Remove(filepath.Join(fx.src, "zz")); err != nil { // back
+		t.Fatal(err)
+	}
+	if err := os.Rename(saved, filepath.Join(fx.src, "zz")); err != nil {
+		t.Fatal(err)
+	}
 
 	// the rewrite: app.js names the source; between its read and its write a
 	// session swaps it for a link to a file outside that names the source too
