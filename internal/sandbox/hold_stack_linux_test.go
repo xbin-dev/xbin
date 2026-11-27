@@ -899,3 +899,167 @@ func TestHoldStackCycles(t *testing.T) {
 	}
 	stackNoHostMounts(t, filepath.Dir(cipher), before)
 }
+
+// The review's H1, on a stack: gocryptfs stops answering, a request times
+// out — and the hold is ENDED by that, so no later request can be paired
+// with the late answer. Before, the next Raw got the stale "ok" without a
+// mount and the MountOf after it got the RAW VOLUME where a session's
+// overlay was asked for.
+func TestHoldStackRequestThatFailsEndsTheHold(t *testing.T) {
+	rootfs, gocryptfs := stackEnv(t)
+	cipher := stackVolume(t, gocryptfs)
+	copy1 := HoldOverlay{Name: "copy-1", Lower: "home", Upper: "copies/hc_1/upper", Work: "copies/hc_1/work"}
+
+	t.Run("a request that times out", func(t *testing.T) {
+		hd := stackStart(t, gocryptfs, cipher, ownOverlay)
+		stackRun(t, rootfs, hd, "own", `echo x > ~/f`)
+		gc := stackGocryptfsPid(t, hd)
+		old := holdWait
+		holdWait = 400 * time.Millisecond
+		defer func() { holdWait = old }()
+		if err := syscall.Kill(gc, syscall.SIGSTOP); err != nil { // the volume answers nothing
+			t.Fatal(err)
+		}
+		defer syscall.Kill(gc, syscall.SIGCONT)
+		// the init has to make the overlay's directories in the volume: it waits
+		err := hd.AddOverlay(copy1)
+		if err == nil || !strings.Contains(err.Error(), "the hold was ended") {
+			t.Fatalf("a request the hold could not answer in time: %v", err)
+		}
+		select {
+		case <-hd.Done():
+		case <-time.After(10 * time.Second):
+			t.Fatal("the hold was not ended by the request that timed out")
+		}
+		_ = syscall.Kill(gc, syscall.SIGCONT) // (gone with its pid namespace: nothing answers late)
+		if f, err := hd.Raw(); err == nil {
+			f.Close()
+			t.Fatal("the volume from a hold whose request failed")
+		}
+		if f, err := hd.MountOf("own"); err == nil {
+			var sfs syscall.Statfs_t
+			_ = syscall.Fstatfs(int(f.Fd()), &sfs)
+			f.Close()
+			t.Fatalf("a mount from a hold whose request failed (filesystem type %#x)", sfs.Type)
+		}
+		for _, pid := range []int{hd.Pid(), gc} {
+			if syscall.Kill(pid, 0) == nil {
+				t.Fatalf("process %d is still there", pid)
+			}
+		}
+	})
+
+	t.Run("an answer to another request", func(t *testing.T) {
+		hd := stackStart(t, gocryptfs, cipher, ownOverlay)
+		// the volume, asked for by nobody: its answer waits on the socket
+		if _, err := hd.sock.Write([]byte("77 raw")); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(150 * time.Millisecond)
+		f, err := hd.MountOf("own")
+		if err == nil {
+			var sfs syscall.Statfs_t
+			_ = syscall.Fstatfs(int(f.Fd()), &sfs)
+			f.Close()
+			t.Fatalf("MountOf took another request's answer (filesystem type %#x: %#x is FUSE, the raw volume)", sfs.Type, fuseMagic)
+		}
+		if !strings.Contains(err.Error(), `answered request 1 with "77 ok"`) {
+			t.Fatalf("the error: %v", err)
+		}
+		select {
+		case <-hd.Done():
+		case <-time.After(10 * time.Second):
+			t.Fatal("the hold was not ended")
+		}
+	})
+
+	t.Run("a clone is checked to be what was asked for", func(t *testing.T) {
+		hd := stackStart(t, gocryptfs, cipher, ownOverlay)
+		if err := hd.AddOverlay(copy1); err != nil {
+			t.Fatal(err)
+		}
+		raw, own, cp := stackClone(t, hd, "raw"), stackClone(t, hd, "own"), stackClone(t, hd, "copy-1")
+		defer raw.Close()
+		defer own.Close()
+		defer cp.Close()
+		check := func(f *os.File, what string, magic int64) error {
+			hd.mu.Lock()
+			defer hd.mu.Unlock()
+			return hd.checkClone(int(f.Fd()), what, magic)
+		}
+		for _, ok := range []struct {
+			f     *os.File
+			what  string
+			magic int64
+		}{{raw, rootVolume, fuseMagic}, {own, rootOverlay("own"), overlayMagic}, {cp, rootOverlay("copy-1"), overlayMagic}} {
+			if err := check(ok.f, ok.what, ok.magic); err != nil {
+				t.Fatalf("%s's own clone: %v", ok.what, err)
+			}
+		}
+		for _, bad := range []struct {
+			name  string
+			f     *os.File
+			what  string
+			magic int64
+			says  string
+		}{
+			{"the volume for an overlay", raw, rootOverlay("own"), overlayMagic, "not what was asked for"},
+			{"an overlay for the volume", own, rootVolume, fuseMagic, "not what was asked for"},
+			{"another overlay", cp, rootOverlay("own"), overlayMagic, "another mount than was asked for"},
+			{"the home for a copy", own, rootOverlay("copy-1"), overlayMagic, "another mount than was asked for"},
+			{"an overlay the hold never named", own, rootOverlay("copy-2"), overlayMagic, "never said it has"},
+		} {
+			if err := check(bad.f, bad.what, bad.magic); err == nil || !strings.Contains(err.Error(), bad.says) {
+				t.Errorf("%s: %v, want %q", bad.name, err, bad.says)
+			}
+		}
+		// a dropped overlay is forgotten: its name answers nothing any more
+		if err := hd.DropOverlay("copy-1"); err != nil {
+			t.Fatal(err)
+		}
+		if err := check(cp, rootOverlay("copy-1"), overlayMagic); err == nil {
+			t.Error("a dropped overlay's clone still passes for it")
+		}
+		// and the hold is as it was: refusals ended nothing
+		f, err := hd.MountOf("own")
+		if err != nil {
+			t.Fatalf("the hold after the checks: %v", err)
+		}
+		f.Close()
+	})
+}
+
+// A stack's hold makes nothing at a fixed path either: files at the old
+// names stop it no more than a hold of one overlay, and its mount point
+// is gone from the base directory once it is up.
+func TestHoldStackBaseDirectoryIsPrivate(t *testing.T) {
+	_, gocryptfs := stackEnv(t)
+	cipher := stackVolume(t, gocryptfs)
+	tmp := filepath.Join(t.TempDir(), "tmp")
+	mkdir(t, tmp)
+	for _, name := range []string{"bxhold.1", "bxroot.1"} {
+		if err := os.WriteFile(filepath.Join(tmp, name), []byte("someone else's\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("TMPDIR", tmp)
+	hd := stackStart(t, gocryptfs, cipher, ownOverlay)
+	if got := names(t, tmp); got != "bxhold.1 bxroot.1" {
+		t.Fatalf("with the stack up the temp directory holds %q", got)
+	}
+	hd.Close()
+	// … and with a base directory, there
+	base := filepath.Join(t.TempDir(), "xbin-0a1b2c3d", "sbx")
+	useBaseDir(t, base)
+	if err := InitVolume(HoldVolume{Cipher: filepath.Join(t.TempDir(), "nope"), Bin: gocryptfs, Key: stackKey(t, stackPassword)}, stackOpts()); err == nil {
+		t.Fatal("a volume was created in a directory that is not there")
+	}
+	hd = stackStart(t, gocryptfs, cipher, ownOverlay)
+	defer hd.Close()
+	if got := names(t, base); got != "" {
+		t.Fatalf("with the stack up the base directory holds %q", got)
+	}
+	if got := names(t, tmp); got != "bxhold.1 bxroot.1" {
+		t.Fatalf("the temp directory holds %q", got)
+	}
+}

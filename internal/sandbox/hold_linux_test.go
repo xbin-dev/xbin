@@ -296,3 +296,404 @@ func TestHoldCycles(t *testing.T) {
 		})
 	}
 }
+
+// A request that fails ENDS the hold, and an answer is only ever taken for
+// the request it names: a late answer can never be handed out as the
+// answer to a later request.
+func TestHoldRequestThatFailsEndsTheHold(t *testing.T) {
+	holdRootfs(t)
+	start := func(t *testing.T) *Hold {
+		lower, upper, work := holdDirs(t)
+		hd, err := StartHold(HoldSpec{Lower: lower, Upper: upper, Work: work}, os.Getuid(), os.Getgid())
+		if err != nil {
+			t.Fatalf("start the hold: %v", err)
+		}
+		t.Cleanup(hd.Close)
+		return hd
+	}
+	ended := func(t *testing.T, hd *Hold) {
+		t.Helper()
+		select {
+		case <-hd.Done():
+		case <-time.After(10 * time.Second):
+			t.Fatal("the hold was not ended")
+		}
+		if f, err := hd.Mount(); err == nil {
+			f.Close()
+			t.Fatal("a clone from a hold whose request failed")
+		} else if !strings.Contains(err.Error(), "the hold was ended") {
+			t.Fatalf("the later request's error: %v", err)
+		}
+	}
+	t.Run("a request that times out", func(t *testing.T) {
+		hd := start(t)
+		f, err := hd.Mount()
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+		old := holdWait
+		holdWait = 300 * time.Millisecond
+		defer func() { holdWait = old }()
+		pid := hd.cmd.Process.Pid
+		if err := syscall.Kill(pid, syscall.SIGSTOP); err != nil { // it answers nothing
+			t.Fatal(err)
+		}
+		defer syscall.Kill(pid, syscall.SIGCONT)
+		f, err = hd.Mount()
+		if err == nil {
+			f.Close()
+			t.Fatal("a clone from a hold that did not answer")
+		}
+		if !strings.Contains(err.Error(), "the hold was ended") {
+			t.Fatalf("the timed-out request's error: %v", err)
+		}
+		// it is ended by the failure itself — not by the next request
+		// finding a stale answer
+		ended(t, hd)
+		if err := syscall.Kill(pid, 0); err == nil {
+			t.Fatalf("the hold's process %d is still there", pid)
+		}
+	})
+	t.Run("an answer to another request", func(t *testing.T) {
+		hd := start(t)
+		// a request the hold answers that Mount never made: its answer is
+		// waiting on the socket when Mount sends its own
+		if _, err := hd.sock.Write([]byte("77 m")); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(100 * time.Millisecond)
+		f, err := hd.Mount()
+		if err == nil {
+			f.Close()
+			t.Fatal("Mount took the answer to another request for its own")
+		}
+		if !strings.Contains(err.Error(), `answered request 1 with "77 ok"`) {
+			t.Fatalf("the error: %v", err)
+		}
+		ended(t, hd)
+	})
+	t.Run("a request the hold refuses is no failure", func(t *testing.T) {
+		hd := start(t)
+		for _, req := range []string{"x", "m own", "raw", "o {}"} { // (a stack's requests are not a hold of one overlay's)
+			hd.mu.Lock()
+			_, fd, err := hd.request(req, false)
+			hd.mu.Unlock()
+			if err == nil || fd >= 0 || !strings.Contains(err.Error(), "unknown request") {
+				t.Fatalf("request %q: fd %d, %v", req, fd, err)
+			}
+		}
+		f, err := hd.Mount()
+		if err != nil {
+			t.Fatalf("the hold after a refusal: %v", err)
+		}
+		f.Close()
+	})
+	t.Run("a mount that is not this hold's overlay", func(t *testing.T) {
+		a, b := start(t), start(t)
+		fa, err := a.Mount()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer fa.Close()
+		fb, err := b.Mount()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer fb.Close()
+		if err := a.checkClone(int(fa.Fd()), rootMain, overlayMagic); err != nil {
+			t.Fatalf("its own clone: %v", err)
+		}
+		if err := a.checkClone(int(fb.Fd()), rootMain, overlayMagic); err == nil || !strings.Contains(err.Error(), "another mount than was asked for") {
+			t.Fatalf("another hold's overlay: %v", err)
+		}
+		if err := a.checkClone(int(fa.Fd()), rootOverlay("own"), overlayMagic); err == nil || !strings.Contains(err.Error(), "never said it has") {
+			t.Fatalf("a mount the hold never named: %v", err)
+		}
+		dir, err := os.Open(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer dir.Close()
+		if err := a.checkClone(int(dir.Fd()), rootMain, overlayMagic); err == nil || !strings.Contains(err.Error(), "not what was asked for") {
+			t.Fatalf("a directory that is no overlay: %v", err)
+		}
+	})
+}
+
+// The private tmpfs an init builds its root in is mounted on a directory
+// of its own making, with a name nobody knows beforehand, and that
+// directory is gone again once the init has left the host's tree: a file
+// someone else put at the old fixed names stops nothing, and nothing is
+// left in the temp directory — by a hold, by a sandbox, or by a start that
+// fails.
+func TestBaseDirectoryIsPrivate(t *testing.T) {
+	rootfs := holdRootfs(t)
+	lower, upper, work := holdDirs(t)
+	tmp := filepath.Join(t.TempDir(), "tmp")
+	mkdir(t, tmp)
+	for _, name := range []string{"bxhold.1", "bxroot.1"} { // every init is pid 1 of its namespace
+		if err := os.WriteFile(filepath.Join(tmp, name), []byte("someone else's\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("TMPDIR", tmp)
+	left := func(when string) {
+		t.Helper()
+		ents, err := os.ReadDir(tmp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, e := range ents {
+			names = append(names, e.Name())
+		}
+		if strings.Join(names, " ") != "bxhold.1 bxroot.1" {
+			t.Fatalf("%s: the temp directory holds %v", when, names)
+		}
+		for _, name := range names {
+			if b, _ := os.ReadFile(filepath.Join(tmp, name)); string(b) != "someone else's\n" {
+				t.Fatalf("%s: %s was changed: %q", when, name, b)
+			}
+		}
+	}
+	for name, fuse := range holdFlavours() {
+		hd, err := StartHold(HoldSpec{Lower: lower, Upper: upper, Work: work, Fuse: fuse}, os.Getuid(), os.Getgid())
+		if err != nil {
+			t.Fatalf("%s: a hold beside a file at the old name: %v", name, err)
+		}
+		left(name + ": with the hold up")
+		out := holdRun(t, rootfs, hd, lower, `cat ~/a && echo SANDBOX-''RAN`)
+		if !strings.Contains(out, "SANDBOX-RAN") || !strings.Contains(out, "real-a") {
+			t.Fatalf("%s: a sandbox beside a file at the old name:\n%s", name, out)
+		}
+		left(name + ": after a sandbox")
+		hd.Close()
+		left(name + ": after the hold")
+	}
+	// starts that fail leave nothing either
+	if hd, err := StartHold(HoldSpec{Lower: filepath.Join(lower, "nope"), Upper: upper, Work: work}, os.Getuid(), os.Getgid()); err == nil {
+		hd.Close()
+		t.Fatal("a hold over a lower that is not there")
+	}
+	left("after a hold that failed to start")
+	spec := &Spec{Lower: []string{rootfs}, Binds: []Bind{{Src: filepath.Join(lower, "nope"), Dst: "/mnt/x"}},
+		Entry: "/bin/sh", Argv: []string{"sh", "-c", "true"}, HostUID: os.Getuid(), HostGID: os.Getgid()}
+	cmd, h, err := Launch(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	_ = h.SetupUserns()
+	if err := cmd.Wait(); err == nil {
+		t.Fatal("a sandbox with a bind of nothing started")
+	}
+	h.Cleanup()
+	left("after a sandbox that failed to start")
+}
+
+// initChildren are this process's children that are a sandbox's init.
+func initChildren(t *testing.T) []int {
+	t.Helper()
+	var out []int
+	tasks, _ := filepath.Glob(fmt.Sprintf("/proc/%d/task/*/children", os.Getpid()))
+	for _, task := range tasks {
+		b, _ := os.ReadFile(task)
+		for _, f := range strings.Fields(string(b)) {
+			var pid int
+			if _, err := fmt.Sscan(f, &pid); err != nil {
+				continue
+			}
+			if cmd, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid)); bytes.Contains(cmd, []byte(InitArg)) {
+				out = append(out, pid)
+			}
+		}
+	}
+	return out
+}
+
+// With a base directory set, what a launch makes on the host — the spec
+// file, the init's mount point — is made THERE, in a directory only this
+// user can write, never in the temp directory; nothing of it stays. An
+// init killed between making its mount point and leaving the host's tree
+// leaves one EMPTY directory, which the next start's sweep removes. A
+// base directory that is gone does not stop a launch.
+func TestLaunchUsesTheBaseDirectory(t *testing.T) {
+	rootfs := holdRootfs(t)
+	lower, upper, work := holdDirs(t)
+	tmp := filepath.Join(t.TempDir(), "tmp")
+	mkdir(t, tmp)
+	t.Setenv("TMPDIR", tmp)
+	base := filepath.Join(t.TempDir(), "xbin-0a1b2c3d", "sbx")
+	useBaseDir(t, base)
+	fuseWas, fuseSet := os.LookupEnv("XBIN_FUSE_OVERLAYFS")
+
+	for name, fuse := range holdFlavours() {
+		hd, err := StartHold(HoldSpec{Lower: lower, Upper: upper, Work: work, Fuse: fuse}, os.Getuid(), os.Getgid())
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		// up: its init has pivoted, and its mount point is gone again
+		if got := names(t, base); got != "" {
+			t.Fatalf("%s: with the hold up the base directory holds %q", name, got)
+		}
+		out := holdRun(t, rootfs, hd, lower, `cat ~/a && echo SANDBOX-''RAN`)
+		if !strings.Contains(out, "SANDBOX-RAN") {
+			t.Fatalf("%s: a sandbox with a base directory:\n%s", name, out)
+		}
+		hd.Close()
+		if got := names(t, base); got != "" {
+			t.Fatalf("%s: the base directory holds %q after the hold and a sandbox", name, got)
+		}
+	}
+	if got := names(t, tmp); got != "" {
+		t.Fatalf("the temp directory was used though a base directory is set: %q", got)
+	}
+
+	// The spec file: made in the base directory, for this user alone, and
+	// gone with the launch.
+	spec := &Spec{Lower: []string{rootfs}, Entry: "/bin/sh", Argv: []string{"sh", "-c", "true"}, HostUID: os.Getuid(), HostGID: os.Getgid()}
+	_, h, err := Launch(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	made := names(t, base)
+	if !baseSpecName.MatchString(made) {
+		t.Fatalf("a launch's spec file: the base directory holds %q", made)
+	}
+	if fi, err := os.Lstat(filepath.Join(base, made)); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("the spec file: %v %v", fi, err)
+	}
+	if got := names(t, tmp); got != "" {
+		t.Fatalf("a launch made %q in the temp directory though a base directory is set", got)
+	}
+	h.Cleanup()
+	if got := names(t, base); got != "" {
+		t.Fatalf("a launch that was never started left %q", got)
+	}
+
+	// An init killed in the window. fuse-overlayfs's stand-in never serves,
+	// so the init waits — its mount point made, the host's tree not left —
+	// until it is killed. Once for a hold, once for a sandbox's own root.
+	stall := filepath.Join(t.TempDir(), "fuse-overlayfs")
+	if err := os.WriteFile(stall, []byte("#!/bin/sh\nexec sleep 60\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		kind, prefix string
+		start        func() error // starts it and returns once it has ended
+	}{
+		{"a hold", "bxhold.", func() error {
+			hd, err := StartHold(HoldSpec{Lower: lower, Upper: upper, Work: work, Fuse: stall}, os.Getuid(), os.Getgid())
+			if err == nil {
+				hd.Close()
+			}
+			return err
+		}},
+		{"a sandbox", "bxroot.", func() error {
+			cmd, h, err := Launch(&Spec{Lower: []string{rootfs}, Entry: "/bin/sh", Argv: []string{"sh", "-c", "true"}, HostUID: os.Getuid(), HostGID: os.Getgid()})
+			if err != nil {
+				return err
+			}
+			defer h.Cleanup()
+			if err := cmd.Start(); err != nil {
+				return err
+			}
+			if err := h.SetupUserns(); err != nil {
+				_ = cmd.Process.Kill()
+			}
+			return cmd.Wait()
+		}},
+	} {
+		before := map[int]bool{}
+		for _, pid := range initChildren(t) {
+			before[pid] = true
+		}
+		if c.prefix == "bxroot." {
+			os.Setenv("XBIN_FUSE_OVERLAYFS", stall) // its root is then fuse-overlayfs's to mount (put back below)
+		}
+		ended := make(chan error, 1)
+		go func() { ended <- c.start() }()
+		deadline := time.Now().Add(20 * time.Second)
+		var left string
+		for {
+			left = names(t, base)
+			if strings.HasPrefix(left, c.prefix) && !strings.Contains(left, " ") {
+				break // the mount point is made, and the spec file consumed
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s never made its mount point (the base directory holds %q)", c.kind, left)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		if !baseMountName.MatchString(left) {
+			t.Fatalf("%s's mount point is named %q: the sweep would not take it", c.kind, left)
+		}
+		if got := names(t, tmp); got != "" {
+			t.Fatalf("%s made %q in the temp directory though a base directory is set", c.kind, got)
+		}
+		killed := 0
+		for _, pid := range initChildren(t) {
+			if !before[pid] {
+				if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
+					t.Fatal(err)
+				}
+				killed++
+			}
+		}
+		if killed != 1 {
+			t.Fatalf("killed %d inits, want the one of %s", killed, c.kind)
+		}
+		select {
+		case err := <-ended:
+			if err == nil {
+				t.Fatalf("%s whose init was killed started", c.kind)
+			}
+		case <-time.After(40 * time.Second):
+			t.Fatalf("%s did not end after its init was killed", c.kind)
+		}
+		// what the crash left: that one directory, empty, a mount of nothing here
+		if got := names(t, base); got != left {
+			t.Fatalf("%s: after the kill the base directory holds %q, want %q", c.kind, got, left)
+		}
+		if got := names(t, filepath.Join(base, left)); got != "" {
+			t.Fatalf("%s: the crashed init's mount point is not empty on the host: %q", c.kind, got)
+		}
+		holdNoMounts(t, base)
+		// the next start: the sweep takes it
+		if err := SetBaseDir(base); err != nil {
+			t.Fatal(err)
+		}
+		if got := names(t, base); got != "" {
+			t.Fatalf("%s: the sweep left %q", c.kind, got)
+		}
+	}
+	if fuseSet {
+		os.Setenv("XBIN_FUSE_OVERLAYFS", fuseWas)
+	} else {
+		os.Unsetenv("XBIN_FUSE_OVERLAYFS")
+	}
+
+	// The base directory gone while xbind runs: launches go on, in the
+	// temp directory, and leave nothing there either.
+	if err := os.Remove(base); err != nil { // (the test's own, empty)
+		t.Fatal(err)
+	}
+	hd, err := StartHold(HoldSpec{Lower: lower, Upper: upper, Work: work}, os.Getuid(), os.Getgid())
+	if err != nil {
+		t.Fatalf("a hold after the base directory went: %v", err)
+	}
+	out := holdRun(t, rootfs, hd, lower, `echo SANDBOX-''RAN`)
+	hd.Close()
+	if !strings.Contains(out, "SANDBOX-RAN") {
+		t.Fatalf("a sandbox after the base directory went:\n%s", out)
+	}
+	if launchBaseDir() != "" {
+		t.Fatalf("launches still name the lost base directory %q", launchBaseDir())
+	}
+	if got := names(t, tmp); got != "" {
+		t.Fatalf("the temp directory holds %q", got)
+	}
+}

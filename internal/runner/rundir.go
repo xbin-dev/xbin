@@ -47,6 +47,26 @@ func runDirFor(root string) string {
 	return link
 }
 
+// LaunchDirs lists where the sandbox package may keep what a launch makes
+// on the host (sandbox.SetBaseDir), most-preferred first: a directory
+// beside this workspace's run directory in each runtime location — the
+// unit's RuntimeDirectory (/run/xbin: only xbind's user writes it),
+// $XDG_RUNTIME_DIR (the user's own, 0700), then the temp directory. Never
+// inside the run directory, which every component sandbox mounts, and
+// never under the workspace, which a terminal binds recursively. In the
+// temp directory the name is one anybody can work out, so somebody else
+// may have taken it: SetBaseDir refuses a directory that is not this
+// user's, and the caller goes on to the next.
+func LaunchDirs(root string) []string {
+	h := sha256.Sum256([]byte(root))
+	name := "xbin-" + hex.EncodeToString(h[:4])
+	var out []string
+	for _, base := range runtimeBases() {
+		out = append(out, filepath.Join(base, name, "sbx"))
+	}
+	return out
+}
+
 // runtimeBases lists tmpfs candidates for the run dir, most-preferred first.
 func runtimeBases() []string {
 	var out []string

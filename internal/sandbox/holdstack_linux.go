@@ -60,13 +60,11 @@ func holdStack(s *Spec) (*holdState, error) {
 	if err := unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, ""); err != nil {
 		return nil, must(err, "make-rprivate /")
 	}
-	base := filepath.Join(os.TempDir(), fmt.Sprintf("bxhold.%d", os.Getpid()))
-	if err := os.MkdirAll(base, 0o755); err != nil {
-		return nil, must(err, "mkdir base")
+	base, dropBase, err := privateBase(s.BaseDir, "bxhold.", unix.MS_NOSUID|unix.MS_NODEV, "mode=0755,size=1m")
+	if err != nil {
+		return nil, err
 	}
-	if err := unix.Mount("tmpfs", base, "tmpfs", unix.MS_NOSUID|unix.MS_NODEV, "mode=0755,size=1m"); err != nil {
-		return nil, must(err, "mount base tmpfs")
-	}
+	defer dropBase() // (once the host's tree is detached below; a start that fails earlier unmounts it first)
 	root := filepath.Join(base, "root")
 	if err := os.Mkdir(root, 0o755); err != nil {
 		return nil, must(err, "mkdir "+root)

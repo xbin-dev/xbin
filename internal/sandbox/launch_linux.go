@@ -169,7 +169,16 @@ func Launch(s *Spec) (*exec.Cmd, *Handle, error) {
 		nextFD++
 	}
 
-	f, err := os.CreateTemp("", "bx-spec-*.json")
+	// The spec, and the init's mount point, in the base directory: xbind's
+	// own, where no other user can make or guess anything (SetBaseDir) —
+	// or, where there is none (any more), the temp directory.
+	s.BaseDir = launchBaseDir()
+	f, err := os.CreateTemp(s.BaseDir, "bx-spec-*.json")
+	if err != nil && s.BaseDir != "" && baseDirGone(err) {
+		baseDirLost(s.BaseDir, err)
+		s.BaseDir = ""
+		f, err = os.CreateTemp("", "bx-spec-*.json")
+	}
 	if err != nil {
 		if syncW != nil {
 			syncW.Close()
