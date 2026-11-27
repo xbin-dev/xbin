@@ -87,13 +87,13 @@ func (b *Broker) ensureTemplateMergeDriver(dir, tile string) error {
 	if !isRepo(dir) {
 		return nil
 	}
-	cfg := parseGitConfig(readRepoFile(dir, ".git/config"))
+	cfg := parseGitConfig(readRepoFile(b.Reg.Root, tile, ".git/config"))
 	name, ok := templateRemoteOf(cfg)
 	if !ok {
 		return nil
 	}
 	cmd := b.manifestDriver(tile, name)
-	if !manifestDriverWanted(cfg, readRepoFile(dir, ".git/info/attributes"), readRepoFile(dir, ".gitattributes"), cmd) {
+	if !manifestDriverWanted(cfg, readRepoFile(b.Reg.Root, tile, ".git/info/attributes"), readRepoFile(b.Reg.Root, tile, ".gitattributes"), cmd) {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -158,10 +158,14 @@ func manifestDriverWanted(cfg map[string]string, info, tracked []byte, cmd strin
 	return !(marked && line && driver == cmd && cfg["merge."+manifestmerge.DriverName+".name"] == manifestmerge.DriverTitle)
 }
 
-// readRepoFile is dir/rel, read without following a link out of dir or
-// blocking on a FIFO; nil when it can't be read. At most 1 MiB.
-func readRepoFile(dir, rel string) []byte {
-	f, err := fsutil.OpenBeneath(dir, filepath.FromSlash(rel))
+// readRepoFile is rel in the repository of the tile at path tile, read
+// without following a link out of the tile or blocking on a FIFO, the
+// tile's directory reached from the workspace root without any link (a
+// nested tile's directory sits in its parent's writable tree: swapped for a
+// link, it must not make another repository's config this one's); nil
+// when it can't be read. At most 1 MiB.
+func readRepoFile(root, tile, rel string) []byte {
+	f, err := fsutil.OpenIn(root, filepath.FromSlash(tile), filepath.FromSlash(rel))
 	if err != nil {
 		return nil
 	}

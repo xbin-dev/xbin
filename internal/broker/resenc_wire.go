@@ -495,7 +495,7 @@ func (b *Broker) deploymentDeclares(c *registry.Component, dep string) (map[stri
 	case pinned:
 		return checkpointDeclares(root)
 	}
-	return workTreeDeclares(root)
+	return workTreeDeclares(b.Reg.Root, c.Path)
 }
 
 // declaredFiles caches the scope.json declarations read from deployments'
@@ -553,14 +553,19 @@ func checkpointDeclares(root string) (map[string]registry.Resource, error) {
 	return f.res, nil
 }
 
-// workTreeDeclares is the resources the scope.json in the work tree at dir
-// declares, opened beneath dir so a symlink never leads out of the tile,
+// workTreeDeclares is the resources the scope.json in the work tree of the
+// tile at path tile declares, opened beneath it so a symlink never leads
+// out of the tile,
 // parsed as the registry parses it, each name outside the registry's rule
 // dropped (D118) and named in the error. Nothing, with the reason, when it
 // can't be read or doesn't parse.
-func workTreeDeclares(dir string) (map[string]registry.Resource, error) {
+func workTreeDeclares(root, tile string) (map[string]registry.Resource, error) {
 	const cantRead = "the work tree's scope.json %s: nothing is provisioned from it"
-	f, err := fsutil.OpenBeneath(dir, "scope.json")
+	// the tile's directory reached from the workspace root without a link (a
+	// nested tile's sits in its parent's writable tree: swapped for a link,
+	// another tile's scope.json must not decide what is provisioned here)
+	dir := filepath.Join(root, filepath.FromSlash(tile))
+	f, err := fsutil.OpenIn(root, filepath.FromSlash(tile), "scope.json")
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, nil

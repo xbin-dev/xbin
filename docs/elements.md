@@ -17,6 +17,12 @@ apps/thing/
   ...anything     # it's just a directory
 ```
 
+`xbin.json` and `scope.json` are read as the files at those names: one
+that is a link leaving the tile's directory, anything but a regular file
+(a FIFO, a device), or a file over 1 MiB is not read — the tile's manifest
+error says which (`bx doctor`) and the tile runs as with an empty manifest.
+A link inside the tile (`xbin.json` → `conf/xbin.json`) is read.
+
 Reserved names you cannot use: component id `xbin`; top-level dirs
 `vendor`, `data`, `home`, `.xbin`. Dirs named `deps`, `node_modules`,
 `.git`, or starting with `.` are never scanned or watched.

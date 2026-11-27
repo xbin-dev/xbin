@@ -41,6 +41,46 @@ elsewhere: its `deps/` links are no longer made there.
 **How to migrate.** Remove the `deps` link (`rm deps`, not `rm -r`); the
 next rescan makes `deps/` and its links in the tile.
 
+## Manifests, pages and `API.md`
+
+**What changed.** xbind reads a tile's `xbin.json` and `scope.json` (at
+boot and on every rescan) only as the files at those names, beneath the
+tile's directory, which is itself reached from the workspace root without
+a link: a link that leaves the directory — to another tile's manifest,
+`/dev/zero`, a file of the host — anything but a regular file, and a file
+over 1 MiB (the cap a checkpoint's manifest already had) are not read, and
+the tile's manifest error says why (`xbin.json leaves the tile through a
+symbolic link: not read`, `… is not a regular file …`, `… is larger than
+1048576 bytes …`); the tile runs as with an empty manifest, and a
+`scope.json` so refused makes an empty scope. A link inside the tile is
+read as before. A page is served with its injection placed from its first
+MiB and the rest streamed; the components API shows the first MiB of an
+`API.md`.
+
+**Who's affected.** A tile whose `xbin.json` or `scope.json` was a link to
+a file outside its directory, or over 1 MiB. A page whose `<head>` starts
+after its first MiB gets the injection at its top instead.
+
+**How to migrate.** Put the manifest's content in the file itself
+(`cp --remove-destination "$(readlink -f xbin.json)" xbin.json`).
+
+## A link to another tile's files on `/c/`
+
+**What changed.** On the legacy plane (`--tile-assets=legacy`, the
+default) a link in a tile may still lead to another tile's files, but the
+file it reaches is served only to who may read *that* tile — the same
+gate its own URL has, the rule a pinned deployment's `deps/` already
+followed. A tile's sandboxed frame loading another tile's script or style
+through `deps/` without credentials is served as before (the
+credential-less rule doesn't name a tile).
+
+**Who's affected.** Someone who could read tile A but not tile B, who was
+shown B's files through a link in A. A deps import of a tile its readers
+may read is unaffected.
+
+**How to migrate.** Give the people who need the files read on the tile
+that holds them, or copy the files into the tile that serves them.
+
 ## Why
 
 A tile's directory is written from inside sandboxes — terminals, coding
@@ -48,4 +88,6 @@ agents, its backend's run directory — and xbind works on it on the host,
 as its own user. A link the writer put where xbind looks made xbind act on
 whatever the link named, with xbind's rights: a request with its callers'
 identity delivered to another tile's backend; links deleted and made in
-another person's `~/.config`.
+another person's `~/.config`; another tile's manifest parsed as this
+one's, or a FIFO that held every rescan and boot forever; another tile's
+source shown to someone who may not read it.

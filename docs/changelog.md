@@ -12,6 +12,24 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-27
 
+- **Security: a tile's manifest could hang xbind, exhaust its memory, or be
+  another tile's** (every release up to v0.3.85). xbind reads each tile's
+  `xbin.json` and `scope.json` at boot and on every rescan, by name: a
+  FIFO there (`mkfifo xbin.json`) held every rescan — and the next boot —
+  forever; a link to `/dev/zero` grew xbind until it was killed, again at
+  each start; a link to another tile's manifest was parsed as this tile's.
+  The manifests are now read as the files at their names: no link leaving
+  the tile's directory (a link inside it still works), a regular file only,
+  at most 1 MiB (as a checkpoint's) — anything else is the tile's manifest
+  error (`bx doctor`) and an empty manifest. A tile's pages and its
+  `API.md` are no longer read whole for each request: a page's injection is
+  placed from its first MiB and the rest streamed, and the components API
+  shows the first MiB of an `API.md`. The same holds for the work tree's
+  `scope.json` a deployment provisions from, and a template instance's
+  `.git/config`, read beneath the tile's own directory. Who could do it:
+  anyone who writes a tile. On upgrade: a manifest that was a link out of
+  its tile, or over 1 MiB, must become a file of the tile
+  ([migration note](/docs/changes/2026-11-27-links-in-tiles-xbind-reads.md)).
 - **Security: a tile's `deps` link made xbind delete and make links in
   another directory** (every release up to v0.3.85). On every rescan xbind
   reconciles each tile's `deps/` links — on the host, as itself, by path.

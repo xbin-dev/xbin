@@ -6,6 +6,7 @@ package registry
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -516,7 +517,9 @@ func (r *Registry) Rescan() error {
 			return filepath.SkipDir
 		}
 
-		if b, err := os.ReadFile(filepath.Join(p, "scope.json")); err == nil {
+		// The manifests are read as the files at their names: no link out of
+		// the directory, no FIFO, nothing over manifestMax (tilefile.go).
+		if b, err := readTileFile(r.Root, rel, "scope.json"); err == nil {
 			sm := &ScopeManifest{}
 			if err := jsonc.Unmarshal(b, sm); err == nil {
 				sm.dropInvalidResources(rel) // names steer paths (resnames.go, D118)
@@ -524,13 +527,20 @@ func (r *Registry) Rescan() error {
 			} else {
 				scopes[rel] = &ScopeManifest{} // still a scope; error surfaces on component
 			}
+		} else if !errors.Is(err, errAbsent) {
+			sm := &ScopeManifest{} // still a scope, with nothing in it; why, on its tiles
+			sm.addErr(rel, err.Error())
+			scopes[rel] = sm
 		}
 
 		c := &Component{Path: rel, Dir: p}
 		hasManifest, parsed := false, false
-		if b, err := os.ReadFile(filepath.Join(p, "xbin.json")); err == nil {
+		if b, err := readTileFile(r.Root, rel, "xbin.json"); err == nil {
 			hasManifest = true
 			parsed = c.readManifest(b)
+		} else if !errors.Is(err, errAbsent) {
+			hasManifest = true // a manifest that can't be read is one that doesn't parse
+			c.ManifestErr, c.partition.unread = err.Error(), "its xbin.json can't be read"
 		}
 		if _, err := os.Stat(filepath.Join(p, "index.html")); err == nil {
 			c.HasIndex = true
