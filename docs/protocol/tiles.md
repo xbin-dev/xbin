@@ -184,6 +184,16 @@ POST   /create                     owner/admin, a user creating a tile
                                    files; pick another path" (an empty
                                    one is fine). /templates/new and
                                    /builtins/import answer the same 409.
+                                   Every creation route (/create,
+                                   /clone, /git/import, /templates/new,
+                                   /builtins/import): one creation at a
+                                   path at a time — a second at a path
+                                   nesting with one under way → 409
+                                   "can't create <path>: another creation
+                                   at that path is under way — try again
+                                   when it is done". A failed creation
+                                   removes what it made, never what was
+                                   renamed into its path meanwhile.
 POST   /clone                      same authority as /create (the
                                    ownership path rule; the deputy clamp applies)
                                    + the human must have READ on `from`

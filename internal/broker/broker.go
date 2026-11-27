@@ -56,6 +56,8 @@ type Broker struct {
 	SigninPast *signins.Past
 	resenc     *resenc.Manager       // per-resource gocryptfs mounts (filesystem/sqlite)
 	volTypeMu  sync.Mutex            // the volume type records' writes (volumetype.go)
+	creatingMu sync.Mutex            // creating's
+	creating   map[string]bool       // new tiles' paths a creation is under way at (claimCreation)
 	tiles      *builtins.Set         // embedded optional tile catalog (nil = none)
 	templates  *builtins.TemplateSet // embedded builtin template catalog (nil = none)
 	updater    *builtins.Updater     // builtin update tracking (nil = none)

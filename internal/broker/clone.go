@@ -85,6 +85,14 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, "bad or reserved clone path: "+to)
 		return
 	}
+	// One creation at a path at a time (claimCreation): the guards below
+	// and the write after them see no other creator there.
+	release, ok := b.claimCreation(to)
+	if !ok {
+		server.WriteError(w, http.StatusConflict, creationBusy(to))
+		return
+	}
+	defer release()
 	// Nesting either way is a mess: not inside an existing component, not a
 	// subtree containing one, and no nesting with the clone source.
 	if err := b.guardNewComponentTree(to); err != nil {
@@ -120,7 +128,7 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 	}
 
 	fail := func(code int, payload map[string]any) {
-		if err := removeTileDir(b.Reg.Root, to); err != nil {
+		if err := removeTileDir(dst, b.Reg.Root, to); err != nil {
 			slog.Warn("clone: the failed copy couldn't be removed", "tile", to, "err", err)
 		}
 		_ = b.Reg.Rescan()

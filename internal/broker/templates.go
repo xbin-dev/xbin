@@ -200,6 +200,18 @@ func (b *Broker) apiTemplatesNew(w http.ResponseWriter, r *http.Request) {
 		why.write(w)
 		return
 	}
+	// One creation at a path at a time (claimCreation): the check again
+	// under the claim, so nothing else created there since it ran.
+	release, ok := b.claimCreation(plan.target)
+	if !ok {
+		server.WriteError(w, http.StatusConflict, creationBusy(plan.target))
+		return
+	}
+	defer release()
+	if plan, why = b.templateNewCheck(p, body); why != nil {
+		why.write(w)
+		return
+	}
 	isBuiltin, srcComp, target, owner, def := plan.builtin, plan.src, plan.target, plan.owner, plan.def
 
 	// A removed tile's deployment state at the path goes before the tree is

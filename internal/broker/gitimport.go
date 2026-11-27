@@ -158,6 +158,12 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, "bad or reserved import path: "+path)
 		return
 	}
+	release, ok := b.claimCreation(path) // one creation at a path at a time
+	if !ok {
+		server.WriteError(w, http.StatusConflict, creationBusy(path))
+		return
+	}
+	defer release()
 	if err := b.guardNewComponentTree(path); err != nil {
 		server.WriteError(w, http.StatusConflict, err.Error())
 		return
@@ -185,7 +191,7 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 		slog.Error("a removed tile's deployment record couldn't be reset for the new tile", "tile", path, "err", err)
 	}
 	discard := func() {
-		if err := removeTileDir(b.Reg.Root, path); err != nil {
+		if err := removeTileDir(dst, b.Reg.Root, path); err != nil {
 			slog.Warn("git import: the failed import couldn't be removed", "tile", path, "err", err)
 		}
 	}

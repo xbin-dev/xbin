@@ -317,10 +317,11 @@ func TestCloneFollowsNoLinkFallback(t *testing.T) {
 	t.Run("race", TestCloneSourceSwapRace)
 }
 
-// covers H2 (sweep 2026-11-27) — the new tile's directory swapped right after
-// its mkdir, for a link to a directory outside or for a directory with
-// files: the creation is refused, the name removed (the link itself), and
-// nothing outside is written or removed.
+// covers H2, F3 (sweep 2026-11-27) — the new tile's directory swapped right
+// after its mkdir, for a link to a directory outside or for a directory with
+// files: the creation is refused; the link is removed (itself, never what it
+// names), the directory with files is someone's and stays; nothing outside
+// is written or removed.
 func TestMakeTileDirSwappedAfterMkdir(t *testing.T) {
 	fx := newCloneFx(t)
 	for _, how := range []string{"link", "full dir"} {
@@ -345,8 +346,17 @@ func TestMakeTileDirSwappedAfterMkdir(t *testing.T) {
 		if code != 409 {
 			t.Errorf("%s swapped in after the mkdir: %d %s, want 409", how, code, body)
 		}
-		if _, err := os.Lstat(filepath.Join(fx.root, "apps", "swapped")); err == nil {
-			t.Errorf("%s: the name is still there", how)
+		_, err := os.Lstat(filepath.Join(fx.root, "apps", "swapped"))
+		switch {
+		case how == "link" && err == nil:
+			t.Error("the link swapped in is still there")
+		case how != "link":
+			if b, err := os.ReadFile(filepath.Join(fx.root, "apps", "swapped", "planted")); err != nil || string(b) != "x" {
+				t.Errorf("the directory swapped in was removed: %q %v", b, err)
+			}
+			if err := os.RemoveAll(filepath.Join(fx.root, "apps", "swapped")); err != nil {
+				t.Fatal(err)
+			}
 		}
 		fx.untouched(t)
 	}

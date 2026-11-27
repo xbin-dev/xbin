@@ -68,29 +68,76 @@ func makeTileDir(root, p string) (*os.Root, error) {
 	hook("made", filepath.Join(root, filepath.FromSlash(parent)), base)
 	r, err := fsutil.OpenRootIn(root, p)
 	if err != nil {
-		_ = pr.RemoveAll(base)      // what is at the name now: the link itself, never what it names
-		return nil, tileDirErr(err) // swapped since the mkdir
+		// swapped since the mkdir: a link, or the empty directory made, goes;
+		// anything else at the name now is someone's, and stays
+		_ = pr.Remove(base)
+		return nil, tileDirErr(err)
 	}
 	if empty, err := rootEmpty(r); err != nil || !empty {
 		r.Close()
-		_ = pr.RemoveAll(base)
+		_ = pr.Remove(base) // never recursive: what is there is not what this call made
 		return nil, cmpErr(err, fmt.Errorf("%s changed while it was made: %w", p, errTileDirExists))
 	}
 	return r, nil
 }
 
-// removeTileDir removes root/p and everything in it — a failed creation's
-// directory — through its parent opened beneath root with no link on the
-// way: a link swapped in for p is removed itself, never what it names, and
-// a link on the way removes nothing.
-func removeTileDir(root, p string) error {
+// removeTileDir removes a failed creation's directory, which dst holds open
+// (makeTileDir's): what is in it is removed through dst — the directory this
+// call made, wherever a session may have moved it — and then the name p, in
+// its parent opened beneath root with no link on the way, only if it is a
+// link or an empty directory now. Nothing is ever removed recursively by
+// name: a session can rename something else into the name (a directory
+// holding a nested tile's source), and that stays.
+func removeTileDir(dst *os.Root, root, p string) error {
+	hook("remove", root, p)
+	var errs []error
+	if d, err := dst.Open("."); err != nil {
+		errs = append(errs, err)
+	} else {
+		names, err := d.Readdirnames(-1)
+		d.Close()
+		errs = append(errs, err)
+		for _, n := range names {
+			errs = append(errs, dst.RemoveAll(n)) // beneath the made directory's own descriptor
+		}
+	}
 	parent, base := path.Split(p)
 	pr, err := fsutil.OpenRootIn(root, strings.TrimSuffix(parent, "/"))
 	if err != nil {
-		return err
+		return errors.Join(append(errs, err)...)
 	}
 	defer pr.Close()
-	return pr.RemoveAll(base)
+	return errors.Join(append(errs, pr.Remove(base))...)
+}
+
+// claimCreation claims tile, a new tile's path, for one creation request
+// until release: a second creation at a path nesting with it either way —
+// any of /create, /clone, /git/import, /templates/new, /builtins/import —
+// is refused meanwhile (ok false), so two creators racing at one path
+// never both write it: one wins, the other is refused, and the loser's
+// failure removes nothing of the winner's.
+func (b *Broker) claimCreation(tile string) (release func(), ok bool) {
+	b.creatingMu.Lock()
+	defer b.creatingMu.Unlock()
+	for q := range b.creating {
+		if q == tile || strings.HasPrefix(q, tile+"/") || strings.HasPrefix(tile, q+"/") {
+			return nil, false
+		}
+	}
+	if b.creating == nil {
+		b.creating = map[string]bool{}
+	}
+	b.creating[tile] = true
+	return func() {
+		b.creatingMu.Lock()
+		delete(b.creating, tile)
+		b.creatingMu.Unlock()
+	}, true
+}
+
+// creationBusy is claimCreation's refusal.
+func creationBusy(tile string) string {
+	return "can't create " + tile + ": another creation at that path is under way — try again when it is done"
 }
 
 // tileDirErr words a no-follow refusal on the way to a new tile's path.
@@ -193,9 +240,9 @@ func openEntry(dfd int, dirName, name string, want uint32) (*os.File, unix.Stat_
 }
 
 // walkHook, when set (tests only), runs as a walk is about to open an
-// entry (stage "open"), to write a rewritten file back ("write"), or once a
-// new tile's directory is made ("made"): what a sandbox writing the tree
-// may do in between.
+// entry (stage "open"), to write a rewritten file back ("write"), once a
+// new tile's directory is made ("made"), or as a failed one is removed
+// ("remove"): what a sandbox writing the tree may do in between.
 var walkHook func(stage, dir, name string)
 
 func hook(stage, dir, name string) {

@@ -91,6 +91,11 @@ func Create(root string, o Options) ([]string, error) {
 			}
 		}
 		f, err := dir.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o644)
+		if errors.Is(err, fs.ErrExist) && rel == "xbin.json" {
+			// written first, by one exclusive create: a creator racing this
+			// one made it since the look above, and is the tile's
+			return fmt.Errorf("%s already has a xbin.json", o.Path)
+		}
 		if errors.Is(err, fs.ErrExist) {
 			return nil // never overwrite
 		}

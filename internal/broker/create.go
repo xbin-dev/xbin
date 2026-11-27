@@ -38,6 +38,14 @@ func (b *Broker) apiCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o := body.Options
+	// One creation at a path at a time (claimCreation): the guards below and
+	// the scaffold after them see no other creator there.
+	release, ok := b.claimCreation(strings.Trim(strings.TrimSpace(o.Path), "/"))
+	if !ok {
+		server.WriteError(w, http.StatusConflict, creationBusy(strings.Trim(strings.TrimSpace(o.Path), "/")))
+		return
+	}
+	defer release()
 	// No nesting either way: not inside an existing component, and not a
 	// subtree that already contains one.
 	if err := b.guardNewComponentTree(strings.Trim(o.Path, "/")); err != nil {
