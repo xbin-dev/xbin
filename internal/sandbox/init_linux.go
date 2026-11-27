@@ -452,7 +452,7 @@ func mountBind(newroot string, b Bind) error {
 	if b.Mask {
 		return mountMask(dst, b.RO)
 	}
-	src, isDir, release, err := bindSource(b) // Sub: resolved without symlinks
+	src, isDir, release, err := bindSource(b) // opened once; Sub: resolved without symlinks
 	if err != nil {
 		return err
 	}
@@ -582,17 +582,19 @@ func beneath(p, dir string) bool {
 	return strings.HasPrefix(p, dir+"/")
 }
 
-// mountNested binds b.Src at dst, which lies under enc's destination: each
-// component below enc's root is opened (or made: mkdirat, or an empty file
-// for a file bind) without following a symlink, and the bind lands on the
-// opened mount point through its /proc/self/fd path, never on a path string
-// resolved again. A symlink or a file in the way fails the start, naming the
-// path. It returns an O_PATH fd on the new mount's root.
+// mountNested binds b's source (bindSource: Src, or Sub beneath it) at dst,
+// which lies under enc's destination: each component below enc's root is
+// opened (or made: mkdirat, or an empty file for a file bind) without
+// following a symlink, and the bind lands on the opened mount point through
+// its /proc/self/fd path, never on a path string resolved again. A symlink
+// or a file in the way fails the start, naming the path. It returns an
+// O_PATH fd on the new mount's root.
 func mountNested(enc bindRoot, dst string, b Bind) (int, error) {
-	fi, err := os.Lstat(b.Src)
+	src, isDir, release, err := bindSource(b)
 	if err != nil {
-		return -1, must(err, "bind src "+b.Src)
+		return -1, err
 	}
+	defer release()
 	comps := strings.Split(strings.TrimPrefix(strings.TrimPrefix(dst, enc.dst), "/"), "/")
 	dir, at := enc.fd, enc.dst
 	defer func() {
@@ -612,12 +614,12 @@ func mountNested(enc bindRoot, dst string, b Bind) (int, error) {
 		dir = next
 	}
 	last := comps[len(comps)-1]
-	mp, err := nestedPoint(dir, last, dst, fi.IsDir())
+	mp, err := nestedPoint(dir, last, dst, isDir)
 	if err != nil {
 		return -1, err
 	}
 	// Always recursive, as mountBind (see Bind's doc).
-	err = unix.Mount(b.Src, fdPath(mp), "", unix.MS_BIND|unix.MS_REC, "")
+	err = unix.Mount(src, fdPath(mp), "", unix.MS_BIND|unix.MS_REC, "")
 	unix.Close(mp)
 	if err != nil {
 		return -1, must(err, "bind "+b.Src+" -> "+b.Dst)
@@ -768,7 +770,7 @@ func bindNode(newroot, p string) error {
 	if _, err := os.Stat(p); err != nil {
 		return err
 	}
-	return mountBind(newroot, Bind{Src: p, Dst: p})
+	return mountBind(newroot, Bind{Src: p, Dst: p}) // bind-ok: a /dev node the init itself names, the host's
 }
 
 // mountAt mounts a fresh fs at <newroot>/rel (creating the dir).
