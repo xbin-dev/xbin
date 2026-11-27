@@ -310,6 +310,21 @@ Still plaintext on the host after this change, per person or per tile:
 
 Not provided by gocryptfs: protection against an offline attacker who *rolls back* or deletes individual ciphertext files (each block is authenticated; the tree as a whole is not).
 
+### 1.6 A residual: the record has to be in every backup of `data/`
+
+"This person's home is encrypted" is written in two places: the volume
+under `homes/.enc/`, and xbind's record in `data/homestore/homes.json`.
+With either one a missing volume is noticed and refused. With BOTH gone —
+`data/` restored from a copy older than the record (or without it), AND a
+`homes/` that is present but has no `.enc/` (an empty disk mounted in its
+place, a restore that left it out) — the workspace cannot be told from one
+that never had an encrypted home, and such a person is answered "plain":
+a first session makes them an empty plaintext home. Nothing is disclosed
+and the volume, wherever it is, is not touched; but the person works in
+an empty home until somebody notices. The record is small and lives
+beside the vault: a backup of `data/` that has the vault has it. (A
+dangling `homes/` link is refused for everybody, record or no record.)
+
 ## 2. Keys
 
 ### 2.1 Derivation — the tile-data path, a label of its own
@@ -710,43 +725,129 @@ EncryptedHome`, asked in `homeBind` where a D245 copy is about to be made.
 The old way would put a plaintext lower and a plaintext upper on the host.
 Nothing wires the hook yet.
 
-**The build (L3, L7).** `hack/build-gocryptfs.sh` pins gocryptfs v2.6.1
-and go-fuse v2.8.0 by module hash and commit in both build paths, and
-refuses a published build whose builder image is not pinned by digest.
-**The digest itself is not filled in** (`BUILDER_DIGEST=""`): it needs one
-registry lookup, which this work was not allowed. CI has a job `homes`
-(`make homes-check`) that REQUIRES the hold and homestore tests — a
-missing userns, FUSE or gocryptfs fails it instead of skipping. Neither
-the job nor the docker build path has been seen to run.
+**The build (L3, L7; the re-review's B).** The release's gocryptfs — the
+binary that holds people's keys — is built from pinned inputs or not at
+all. Sources: gocryptfs v2.6.1 and go-fuse v2.8.0 by module hash and
+commit. Builder image: `docker.io/library/golang:1.26.3-alpine3.23` by
+digest `sha256:91eda9776261207ea25fd06b5b7fed8d397dd2c0a283e77f2ab6e91bfa71079d`
+(the image index, so it holds for amd64 and arm64; looked up 2026-11-27).
+Nothing is installed into the image: the patches are applied by
+`hack/applypatch` (the standard library, compiled by the image's go) — it
+was `apk add patch`, whatever the mirror had that day; the applier was
+checked to leave exactly the trees `patch -p1` leaves for all three
+patches. `deploy/publish-release.sh` and `hack/publish-helpers.sh` set
+`GOCRYPTFS_REQUIRE_PINNED=1`: a missing digest, another image, an
+unpinned source version or a local build then FAIL, and the patch's own
+test (`TestAsUserKeepsUndumpable`) must run and pass. `hack/check-pins.sh`
+(a guard of `make check`) fails on a missing pin, a moving tag, an `apk`
+line, or a release script without the flag. **Not run through docker**
+(containers on the machine this was built on have no network): the local
+path was. CI's job `homes` runs `make gocryptfs-patch-test homes-check`:
+the patch's test required, then the hold and homestore tests with their
+prerequisites REQUIRED — a missing userns, FUSE, patched or stock
+gocryptfs, fuse-overlayfs or rootfs fails instead of skipping; where the
+runner gives no delegated cgroup, the job's summary says that the no-swap
+check did not run. The job has not been seen on a runner.
+
+**The seal's accounting (the re-review's A).** `Seal` returns nil only
+when nothing that could hold a key is left:
+
+- every failure to end a hold is NOTED in the Store (`stuck.go`), whoever
+  met it — a release, the seal itself, or an open that raced the seal and
+  ended the hold it had started (that one used to be dropped, and the seal
+  said "done"). The seal reads the notes after its wait. An account with
+  such a note is not opened and gets no new volume (`ErrHoldStuck`) until
+  its process is seen to be gone — looked at again at every question,
+  never forgotten; `Stuck()` and `Problems()` list them for an admin;
+- a home's CREATION is in the same accounting as an open that starts a
+  hold (`join`): it derives the key and runs `gocryptfs -init`. A seal
+  waits for one under way and refuses one that comes after it began; a
+  creation whose run could not be ended is noted like a hold
+  (`sandbox.HoldStillRunning`);
+- seals can overlap (a `Seal` and xbind's `Close`): "sealing" is a count
+  under the lock, so the one that finishes first does not open the door
+  for the other.
+
+**The lock (the re-review's E).** gocryptfs holds the volume's lock
+itself, as its own descriptor, for its own life — not only the hold's
+init: a gocryptfs stuck in the kernel can outlive its init, and nothing
+may start a second server over its cipher directory meanwhile
+(`TestHoldStackGocryptfsHoldsTheLock`, with a duplicate of gocryptfs's
+very descriptor). The refusal says "still held".
+
+**An account that lost its instance (the re-review's C).** If
+`users.json` loses an account's uid — restored from an older copy, or
+rewritten by an xbind that does not know the field — `EnsureUID` would
+mint a new one, and the person would silently get a fresh, empty volume
+beside their real one. So:
+
+- a volume `homes/.enc/<id>.<other instance>` that NO TOMBSTONE explains
+  is this account's own home under an instance its record has lost. The
+  account is refused (`ErrHomeDetached`: "this account's encrypted home
+  belongs to an earlier record of the account … an admin re-attaches
+  it"), nothing is made, and the volume is listed (`Detached`, `Volumes`);
+- a volume a tombstone DOES explain (`Options.Retired`, wired to
+  `users.Store.WasRetired`) is a deleted account's kept home and does not
+  stand in a later account's way. A tombstone keeps EVERY uid its id has
+  had, not the last one;
+- nothing is adopted by guess — no "the home is older than the account";
+- WP3 asks `Detached(id, "")` BEFORE it gives an account without a uid
+  one, and gives none while that answers anything.
+
+What v0.3.79 does to `users.json` (read from its source): it reads the
+file into structs of the keys it knows and rewrites it from them at its
+next change. It knows `uid` (partitions, since v0.3.66) and writes it
+back; it does not know `retiredIds`, and drops it. So a downgrade to
+v0.3.79 and back keeps every account's instance and loses the
+tombstones: a deleted account's kept volume is then unexplained, and a
+LATER account under that id is refused until an admin says what the
+volume is. An xbind older than v0.3.66 drops the uids too, and every
+encrypted home meets the refusal. The refusal's text names both causes.
+
+**State cells, as decided (the re-review's D).** For an account with no
+volume directory of its own:
+
+| xbind's record | `homes/` | answer |
+|---|---|---|
+| lists the account | anything | refused: its volume is not there |
+| any, or lost | a link that dangles (at boot or later) | everybody refused |
+| any | not the directory it was at boot | everybody refused; "put it back, or restart xbind" |
+| there (readable or not) | present, no `.enc/` | everybody refused: not the disk it was |
+| readable, does not list the account | `.enc/` present | plain |
+| cannot be read | `.enc/` present WITH xbind's marker | by the disk: plain; the record is a standing problem (`Problems`), never rewritten |
+| cannot be read | `.enc/` present without the marker | refused |
+| lost | present, no `.enc/` | **plain** — the residual of §1.6 |
+
+`migrating` is a state this release never writes: it is what a later
+release's migration leaves and a downgrade to this one meets. It resolves
+to the plaintext home; the partial volume is never opened or touched.
+`ErrNotAnAccount` (the root token's `owner`) is no refusal: its home is
+plain and untouched.
 
 **What WP3 has to do with this.**
 
-1. The instance is `users.EnsureUID(id, "")`, asked when the person's
-   home is first looked at. It must not be ADOPTED from a volume's name or
-   from homestore's record for an account that is younger than that home —
-   that is exactly the deleted person's home handed to the next. Adoption
-   is right only where partitions already do it (PD-43,
-   `adoptablePartitionUID`: the account's record is older than the data
-   and lost its uid to an older xbind); it needs its own test.
-2. `StateOf` refuses → the session is refused with the reason. Never the
-   plaintext bind, never `Create`.
-3. `StatePlain` and **no** `homes/<id>` → `Create` when `Available()` is
+1. The instance is `users.EnsureUID(id, "")` — asked only after
+   `Detached(id, "")` answered nothing (above). Never adopted.
+2. `Options.Retired` is `users.Store.WasRetired`.
+3. `StateOf` refuses (`ErrStateUnreadable`, which `ErrHomeDetached`
+   wraps) → the session is refused with the reason. Never the plaintext
+   bind, never `Create`. `ErrNotAnAccount` → the plaintext home, as today.
+4. `StatePlain` and **no** `homes/<id>` → `Create` when `Available()` is
    nil; sealed → refused; unavailable → plaintext as today, labelled.
-4. `StatePlain` and `homes/<id>` **exists**: today that directory goes to
+5. `StatePlain` and `homes/<id>` **exists**: today that directory goes to
    whoever has the id — also to a new account made under a deleted one's
-   id (§2.2). With instances this is the one place left where a deleted
-   person's home reaches the next person. WP3 has to decide it (refuse
-   when the id has a tombstone or the directory is older than the account;
-   an admin hands it over explicitly) — not decided here.
-5. Every session watches its own `Lease.Done()`; `Options.Ended` and
+   id (§2.2). This is the one place left where a deleted person's home
+   reaches the next person, and it is WP3's to decide (refuse when the id
+   has a tombstone; an admin hands it over explicitly).
+6. Every session watches its own `Lease.Done()`; `Options.Ended` and
    `EndSessions` are wired to the terminal manager.
-6. `Seal` runs from `apiVaultSeal` after `barrier.Seal()`, and its error —
-   a hold that could not be ended — goes into the response and an alert.
-   `Release`'s and `Close`'s errors are logged the same way.
-7. `term.Manager.EncryptedHome` is wired to `StateOf`; `Probe` runs at
+7. `Seal` runs from `apiVaultSeal` after `barrier.Seal()`; its error goes
+   into the response, and `Problems()` into the admin console and
+   `bx doctor`, for as long as it answers anything.
+8. `term.Manager.EncryptedHome` is wired to `StateOf`; `Probe` runs at
    boot with boot's own `Isolated` and `NoVault`.
-8. Before a release: `BUILDER_DIGEST`, the `homes` job green on a runner,
-   the kernel matrix (§8.1 test 13).
+9. Before a release: the docker build of gocryptfs and the `homes` job
+   seen to run; the kernel matrix (§8.1 test 13).
 
 ## 4. Every host-side access to a home
 
@@ -848,6 +949,35 @@ Keeping the original means a migrated home is on disk **twice** (ciphertext is t
 - `GET /alerts` carries two standing notices so that an old admin tile shows them too: "N homes are not encrypted" and "N old unencrypted homes (X GiB) are kept on this host".
 - New routes (additive; documented in a new `docs/protocol/homes.md`, indexed from `docs/protocol.md`): `GET /homes` (admin), `POST /homes/{user}/migrate`, `DELETE /homes/{user}/kept`, `DELETE /homes/kept`, `POST /homes/{user}/export`, `POST /homes/{user}/import`, a `homes` event. `bx homes export` writes a plaintext tree to `<workspace>/homes-export/<user>-<time>/` — an explicit act that puts plaintext on the host, and says so.
 
+### 5.5a Re-attaching a detached home (design; not built)
+
+A volume that §3.11 calls detached — `homes/.enc/<id>.<instance>` whose
+instance is no current account's and that no tombstone explains — is
+settled by an admin, one of two ways. Both are WP5's; release A builds the
+refusal and the listing only.
+
+- **`bx homes attach <user> <volume>`** (route `POST /homes/attach`
+  `{user, volume}`, admin only): "this volume is this account's home". It
+  sets the account's uid to the volume's instance — and only that: the
+  volume is not moved, renamed or re-keyed. Refused unless ALL hold: the
+  volume's id is the account's id; the volume's state reads and is
+  `encrypted`; the account has NO volume of its own (the uid it has now
+  names none); the account's sessions are ended and none of its
+  partitions is live under the uid it has now (its partitions are keyed
+  by the uid too — an account that already has partition data under the
+  new uid is not re-keyed by this, and the command says so and stops);
+  the vault is unsealed and the volume opens with the key of that
+  instance (a mount in a hold, then closed) — the proof that it is this
+  workspace's volume of that id. Audited (`home.attach`, who, account,
+  from uid, to uid), and shown in the admin console's list of homes.
+- **`bx homes keep <volume>`** (route `POST /homes/keep`): "this volume is
+  a deleted account's". It adds the volume's instance to the id's
+  tombstone (`retiredIds[<id>].uids`), nothing else. The account that now
+  has the id is then no longer refused, and gets a home of its own. Same
+  audit.
+
+Neither is done by xbind on its own, whatever the dates say.
+
 ### 5.6 Downgrade
 
 `docs/install.md` ("roll back by pinning the previous version") promises "roll back by pinning the previous version"; the compat page's pattern is "downgrading loses no state" (`docs/compat.md` ("Downgrading loses no state")).
@@ -885,6 +1015,9 @@ Rule 1 (boot migrations additive, idempotent): boot itself changes nothing — t
 | `state.json` unreadable, or `.enc/<user>` without state | sessions refused (§5.1) |
 | The host's `homes/` is a symlink that now dangles, or resolves to an empty mount point (the other disk is not mounted) | refused, for every person xbind's own record (`data/homestore/homes.json`) says has an encrypted home, and for everybody when `homes/` is not the directory it was at boot (§3.11). Never a new empty volume, never an empty plaintext home |
 | A person's hold uses too much memory | its own cgroup leaf; an OOM kill is the "gocryptfs dies" row |
+| A hold, or a creation's `gocryptfs -init`, cannot be ended | noted; that account is not opened or given a volume until it is gone; a seal returns an error for as long as it is there; listed for an admin (§3.11) |
+| `homes/` is remounted or re-linked to another directory while xbind runs | everybody refused until it is put back or xbind is restarted (it never takes another `homes/` for its own while it runs) |
+| `users.json` lost an account's uid (an older copy restored, a downgrade below v0.3.66) | the account is refused with the reason; an admin re-attaches the volume (§5.5a). Never a fresh empty volume |
 
 ## 8. Tests and work
 
