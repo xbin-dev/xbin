@@ -117,8 +117,9 @@ type Outcome struct {
 	Notes []string `json:"notes,omitempty"`
 }
 
-// ErrMigrationRunning: a run for this account is under way already.
-var ErrMigrationRunning = errors.New("a migration of this home is under way already")
+// ErrMigrationRunning: a run is under way already — this account's, or
+// another's (one home is moved at a time).
+var ErrMigrationRunning = errors.New("a migration of a home is under way already")
 
 // The paths inside a confined run.
 const (
@@ -164,10 +165,15 @@ func (s *Store) Migrate(ctx context.Context, a Account, o MigrateOptions) (out O
 	case o.Tool == "":
 		return Outcome{}, fmt.Errorf("%w: xbind's own bx was not found, and the copy is made by it", ErrUnavailable)
 	}
+	// one home at a time (§5.2): two copies at once would each pass the
+	// space rule against the same free space
 	s.mu.Lock()
-	if s.migrations[a.ID] {
+	for other := range s.migrations {
 		s.mu.Unlock()
-		return Outcome{}, ErrMigrationRunning
+		if other == a.ID {
+			return Outcome{}, ErrMigrationRunning
+		}
+		return Outcome{}, fmt.Errorf("%w: %s's home is being moved now, and one home is moved at a time", ErrMigrationRunning, other)
 	}
 	s.migrations[a.ID] = true
 	s.mu.Unlock()

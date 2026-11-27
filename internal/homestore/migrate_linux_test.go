@@ -846,6 +846,13 @@ func TestMigrateCannotRunHere(t *testing.T) {
 	}
 	w.s.mu.Lock()
 	delete(w.s.migrations, "alice")
+	w.s.migrations["bob"] = true
+	w.s.mu.Unlock()
+	if _, err := w.s.Migrate(context.Background(), alice, o); !errors.Is(err, ErrMigrationRunning) || !strings.Contains(err.Error(), "bob's home") {
+		t.Fatalf("a run while another home is moved: %v", err)
+	}
+	w.s.mu.Lock()
+	delete(w.s.migrations, "bob")
 	w.s.mu.Unlock()
 	p = &Policy{Store: w.s, UID: func(id string) (string, bool) { return alice.Instance, id == "alice" }, Off: func() bool { return true }}
 	out, err := p.Migrate(context.Background(), "alice", o)

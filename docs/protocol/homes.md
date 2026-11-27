@@ -94,7 +94,7 @@ again resumes where it was.
 Errors: 403 not an admin; 404 no such account, or the root token's home
 (`owner` has no account and is never moved); 409 a home that cannot be
 judged (its state, a detached volume, a kept original — below), or a run
-for the person already under way; 503 a sealed vault, a workspace without
+already under way (one home is moved at a time); 503 a sealed vault, a workspace without
 `--isolate` or without a vault passphrase, or a host that cannot mount an
 encrypted home. `--homes-encrypt=off` does not stop an asked-for move; the
 answer says so in `notes`. `bx homes migrate <user>` asks it and prints
