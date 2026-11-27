@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -554,6 +555,14 @@ func (r *Registry) Rescan() error {
 			// work tree has no valid manifest (D119e).
 			comps[rel], pinned[rel] = composePinned(c, pc, parsed || !hasManifest && c.HasIndex), pc
 		}
+		if cc := comps[rel]; cc != nil && len(cc.Manifest.Deps) > 0 {
+			if why := depsProblem(r.Root, rel); why != "" { // what deps.Reconcile refuses, once per scan
+				if cc.ManifestErr != "" {
+					cc.ManifestErr += "; "
+				}
+				cc.ManifestErr += why
+			}
+		}
 		return nil
 	})
 	if err != nil {
@@ -633,11 +642,15 @@ func (r *Registry) Component(p string) (*Component, bool) {
 }
 
 // NoteProblem adds problem to the ManifestErr of the component at p, once:
-// what xbind refused to do for the tile after the scan (deps.Reconcile),
-// surfaced where the tile's owner sees its manifest's problems (bx doctor,
-// the status API). The next Rescan starts from the files again. The
-// component is replaced by a copy, so a reader holding the old one never
-// sees it change.
+// what xbind refused to do for the tile after the scan, surfaced where the
+// tile's owner sees its manifest's problems (bx doctor, the status API).
+// The next Rescan starts from the files again: a problem the files show
+// every time belongs in the scan itself (depsProblem), not here.
+//
+// A published map and its components are never written: a scan's readers
+// hold them without the lock (partitionScan.notify reads the previous
+// scan's map while the next one settles). So the component is replaced by a
+// copy, in a copy of the map — a reader holding either never sees it change.
 func (r *Registry) NoteProblem(p, problem string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -650,7 +663,9 @@ func (r *Registry) NoteProblem(p, problem string) {
 		cp.ManifestErr += "; "
 	}
 	cp.ManifestErr += problem
-	r.components[p] = &cp
+	m := maps.Clone(r.components)
+	m[p] = &cp
+	r.components = m
 }
 
 // Resolve finds the longest component prefix of urlPath ("a/b/c/x.js" →
