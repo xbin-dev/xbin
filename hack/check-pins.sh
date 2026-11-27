@@ -198,7 +198,9 @@ if grep -qE '^BUILDER_DIGEST="sha256:[0-9a-f]{64}"$' "$gb" &&
 else
   fail "gocryptfs builder image is not pinned: hack/build-gocryptfs.sh needs BUILDER_IMAGE with an explicit go and alpine version (never alpine or latest) and BUILDER_DIGEST=sha256:…"
 fi
-if grep -qE '^[^#]*\bapk (add|upgrade)\b' "$gb"; then
+# (any apk line that adds, upgrades or fixes, whatever its options:
+# "apk --no-cache add" was not seen by the first form of this check)
+if grep -qE '^[^#]*\bapk\b[^#]*[[:space:]](add|upgrade|fix)\b' "$gb"; then
   fail "hack/build-gocryptfs.sh installs a package into the builder image (apk): whatever version the mirror has that day — the build takes nothing from outside its pins"
 else
   ok "gocryptfs build: nothing is installed into the builder image"

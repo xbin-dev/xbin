@@ -90,10 +90,11 @@ GOFUSE_PINS=$(pins github.com/hanwen/go-fuse/v2 "$GOFUSE_VERSION")
 # The builder image of the docker build: an explicit go and alpine version
 # (never "alpine" or "latest"), and the digest that pins it — the digest of
 # the image INDEX, so that it holds for amd64 and arm64. Looked up on
-# 2026-11-27; to move to another go, change BOTH from one lookup:
+# 2026-11-27: 1.26.11-alpine3.24 is what golang:1.26-alpine named that day
+# (the newest 1.26.x). To move to another go, change BOTH from one lookup:
 #   docker buildx imagetools inspect docker.io/library/golang:<go>-alpine<ver> --format '{{.Manifest.Digest}}'
-BUILDER_IMAGE="docker.io/library/golang:1.26.3-alpine3.23"
-BUILDER_DIGEST="sha256:91eda9776261207ea25fd06b5b7fed8d397dd2c0a283e77f2ab6e91bfa71079d"
+BUILDER_IMAGE="docker.io/library/golang:1.26.11-alpine3.24"
+BUILDER_DIGEST="sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab"
 BUILDER="${GOCRYPTFS_BUILDER:-$BUILDER_IMAGE${BUILDER_DIGEST:+@$BUILDER_DIGEST}}"
 # The patch's own test: run (the default: a run that could not be made is
 # said), require (it must pass), skip.

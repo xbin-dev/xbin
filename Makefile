@@ -242,6 +242,15 @@ HOMES_STOCK = $(or $(XBIN_GOCRYPTFS_STOCK),$(shell command -v gocryptfs 2>/dev/n
 # it cannot, the leaf's test is NOT run and the target says so, loudly and
 # into the job's summary: never a silent pass.
 homes-check:
+	@stock='$(HOMES_STOCK)'; patched='$(or $(XBIN_GOCRYPTFS),$(GOCRYPTFS))'; \
+	if [ ! -x "$$patched" ] || ! "$$patched" -hh 2>&1 | grep -q xbin-fuse-fd; then \
+		echo "homes-check: no gocryptfs with xbin's -xbin-fuse-fd at '$$patched': build it (make helpers HELPERS=containerfs, or GOCRYPTFS_LOCAL=1 make gocryptfs) or set XBIN_GOCRYPTFS=<path>" >&2; exit 1; \
+	fi; \
+	if [ -z "$$stock" ]; then \
+		echo "homes-check: no STOCK gocryptfs (one WITHOUT -xbin-fuse-fd) for the \"a stock binary is refused\" cases: none on PATH and XBIN_GOCRYPTFS_STOCK is not set — install the distribution's (apt-get install gocryptfs; pacman -S gocryptfs) or set XBIN_GOCRYPTFS_STOCK=<path>" >&2; exit 1; \
+	elif [ ! -x "$$stock" ] || "$$stock" -hh 2>&1 | grep -q xbin-fuse-fd; then \
+		echo "homes-check: XBIN_GOCRYPTFS_STOCK='$$stock' is not a stock gocryptfs (missing, or it has xbin's -xbin-fuse-fd): point it at a distribution's build" >&2; exit 1; \
+	fi
 	@if [ -z "$(DELEGATE)" ]; then \
 		msg="homes-check: NO delegated cgroup here (systemd-run --user --scope -p Delegate=yes does not work): the no-swap rule of a home's key — memory.swap.max=0 in the hold's leaf, TestHomeKeyHolders — was NOT TESTED in this run."; \
 		echo "::warning::$$msg"; echo "$$msg" >&2; \

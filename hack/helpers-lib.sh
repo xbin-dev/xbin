@@ -80,7 +80,10 @@ helpers_inputs() {
     containerfs)
       for f in "$HELPERS_ROOT"/hack/gocryptfs-patches/*.patch "$HELPERS_ROOT"/hack/gofuse-patches/*.patch; do
         [ -e "$f" ] && echo "${f#"$HELPERS_ROOT"/}"
-      done ;;
+      done
+      # what applies those patches inside the builder (build-gocryptfs.sh
+      # copies it into the build): a change to it is a change to the binary
+      echo hack/applypatch/main.go ;;
     vm) echo hack/vmkernel/xbin.config ;;
     # the crate: every file but cargo's target/ (the Makefile's IROH_INPUTS)
     iroh) (cd "$HELPERS_ROOT" && find sidecar/xbin-iroh -path sidecar/xbin-iroh/target -prune -o -type f -print) ;;

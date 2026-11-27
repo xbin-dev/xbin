@@ -56,7 +56,7 @@ jobs:
           # a distribution's gocryptfs for the "a stock binary is refused"
           # cases. Where the runner gives no delegated cgroup, the target
           # says in the job's summary that the no-swap check did not run.
-          - { name: homes, run: "sudo apt-get install -y --no-install-recommends gocryptfs && make gocryptfs-patch-test homes-check", cache: integration, helpers: true, integration: true }
+          - { name: homes, run: "sudo apt-get update && sudo apt-get install -y --no-install-recommends gocryptfs && make gocryptfs-patch-test homes-check XBIN_GOCRYPTFS_STOCK=/usr/bin/gocryptfs", cache: integration, helpers: true, integration: true }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -110,7 +110,7 @@ jobs:
             bin/.helpers-containerfs
             bin/gocryptfs
             bin/fuse-overlayfs
-          key: helpers-containerfs-${{ runner.arch }}-${{ hashFiles('hack/helpers.sha256', 'hack/helpers-lib.sh', 'hack/fetch-helpers.sh', 'hack/build-gocryptfs.sh', 'hack/gocryptfs-patches/*.patch', 'hack/gofuse-patches/*.patch', 'hack/build-fuse-overlayfs.sh') }}
+          key: helpers-containerfs-${{ runner.arch }}-${{ hashFiles('hack/helpers.sha256', 'hack/helpers-lib.sh', 'hack/fetch-helpers.sh', 'hack/build-gocryptfs.sh', 'hack/gocryptfs-patches/*.patch', 'hack/gofuse-patches/*.patch', 'hack/applypatch/main.go', 'hack/build-fuse-overlayfs.sh') }}
       - if: matrix.helpers
         run: make helpers HELPERS=containerfs
       # The app tunnel's iroh sidecar for its integration suite
@@ -190,7 +190,7 @@ jobs:
             bin/qemu-bios-microvm.bin
             bin/qemu-pvh.bin
             bin/vhost-device-vsock
-          key: helpers-${{ runner.arch }}-${{ hashFiles('hack/helpers.sha256', 'hack/helpers-lib.sh', 'hack/fetch-helpers.sh', 'hack/fetch-firecracker.sh', 'hack/build-gocryptfs.sh', 'hack/gocryptfs-patches/*.patch', 'hack/gofuse-patches/*.patch', 'hack/build-fuse-overlayfs.sh', 'hack/build-vmkernel.sh', 'hack/vmkernel/xbin.config', 'hack/build-mkfs-erofs.sh', 'hack/build-qemu.sh', 'hack/build-vhost-vsock.sh') }}
+          key: helpers-${{ runner.arch }}-${{ hashFiles('hack/helpers.sha256', 'hack/helpers-lib.sh', 'hack/fetch-helpers.sh', 'hack/fetch-firecracker.sh', 'hack/build-gocryptfs.sh', 'hack/gocryptfs-patches/*.patch', 'hack/gofuse-patches/*.patch', 'hack/applypatch/main.go', 'hack/build-fuse-overlayfs.sh', 'hack/build-vmkernel.sh', 'hack/vmkernel/xbin.config', 'hack/build-mkfs-erofs.sh', 'hack/build-qemu.sh', 'hack/build-vhost-vsock.sh') }}
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
