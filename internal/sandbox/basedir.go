@@ -42,7 +42,8 @@ var (
 	baseMountName = regexp.MustCompile(`^bx(root|hold)\.[0-9]+$`)
 )
 
-// SetBaseDir names the base directory: it is made if missing, must be a
+// SetBaseDir names the base directory: it is made if missing (it and its
+// parent; what is above them has to be there), must be a
 // real directory of this user's (never a link), is held to mode 0700, and
 // is swept of what an earlier run left (sweepBaseDir). Call it once,
 // before the first launch. On an error nothing is set and launches keep
@@ -63,13 +64,17 @@ func SetBaseDir(dir string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(abs, 0o700); err != nil {
-		return err
-	}
 	// It and its parent are this user's, no link, and the parent is one
 	// only this user writes: nobody else put them there, and nobody else
-	// can move the directory away and put another in its place.
+	// can move the directory away and put another in its place. Each is
+	// made with Mkdir — which follows no link at its last name — and
+	// checked before the next: a link planted where the parent goes has
+	// nothing made behind it, and nothing is made under a parent that is
+	// then refused.
 	for _, d := range []string{filepath.Dir(abs), abs} {
+		if err := os.Mkdir(d, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+			return err
+		}
 		fi, err := os.Lstat(d)
 		switch {
 		case err != nil:

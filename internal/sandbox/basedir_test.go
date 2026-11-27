@@ -118,11 +118,30 @@ func TestSetBaseDir(t *testing.T) {
 	}
 	_ = os.Chmod(shared, 0o1777)
 	refused("a parent others can write", filepath.Join(shared, "sbx"), "can be written by other users")
+	// a link planted where the PARENT goes (the name under the temp
+	// directory is one anybody can work out): refused before anything is
+	// made, so nothing appears behind the link
+	behind := filepath.Join(top, "behind")
+	if err := os.Mkdir(behind, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	planted := filepath.Join(top, "xbin-planted")
+	if err := os.Symlink(behind, planted); err != nil {
+		t.Fatal(err)
+	}
+	refused("a link for a parent", filepath.Join(planted, "sbx"), "is not a directory")
+	if ents, _ := os.ReadDir(behind); len(ents) != 0 {
+		t.Errorf("a planted link: %d entries were made behind it", len(ents))
+	}
 	if os.Getuid() != 0 {
 		// somebody else's: the system's temp directory is root's (and the
 		// name under it is one anybody could have taken first)
-		refused("another user's parent", filepath.Join("/tmp", "xbin-test-never-made-"+filepath.Base(top)), "belongs to another user")
-		_ = os.Remove(filepath.Join("/tmp", "xbin-test-never-made-"+filepath.Base(top))) // (the test's own, empty)
+		never := filepath.Join("/tmp", "xbin-test-never-made-"+filepath.Base(top))
+		refused("another user's parent", never, "belongs to another user")
+		if _, err := os.Lstat(never); err == nil {
+			t.Errorf("a directory was made under another user's parent before it was refused")
+			_ = os.Remove(never) // (the test's own, empty)
+		}
 	}
 }
 
