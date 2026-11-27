@@ -192,6 +192,16 @@ type NetLink struct {
 // it never degrades to a bind of Src. Needs Spec.NoFollow. The file stays
 // the caller's, who closes it once the sandbox has started (the init holds
 // its own copy); Launch records its number in MountFD.
+//
+// Optional (with Spec.NoFollow: a root whose mount points are staged and
+// walked) says the start does not depend on this bind: a read-only bind
+// with a Sub whose source cannot be opened as Sub is walked — a symlink in
+// the way, or nothing there — is left out, the init says so on stderr (the
+// session's first lines) and goes on; what was at Dst stays. It is for what
+// a sandbox is shown of somebody else's: a tile a member may read, whose
+// path that tile's writers can swap when they like, must not be able to
+// fail the reader's start. The path is still never followed. Anything a
+// session depends on — its own directory, its home — stays strict.
 type Bind struct {
 	Src    string `json:"src"`              // host path (as seen before pivot_root), every component xbind's or the host's own; unused when Mask
 	Sub    string `json:"sub,omitempty"`    // relative path beneath Src, resolved without symlinks: all a sandbox may have touched
@@ -199,6 +209,8 @@ type Bind struct {
 	RO     bool   `json:"ro"`               // remount read-only after binding (seal, if Mask)
 	Mask   bool   `json:"mask,omitempty"`   // cover Dst with an empty tmpfs instead of binding Src
 	Layout bool   `json:"layout,omitempty"` // Src's own entries are the host's (see above)
+
+	Optional bool `json:"optional,omitempty"` // read-only with a Sub: left out, with a line on stderr, when its source can't be opened (see above)
 
 	Mount   *os.File `json:"-"`                 // a detached mount to attach at Dst (see above)
 	MountFD int      `json:"mountFd,omitempty"` // Mount's number in the init (Launch fills it)

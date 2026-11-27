@@ -245,6 +245,7 @@ type swapCase struct {
 	before  func(t *testing.T, r *swapRig) // before the open: xbind's checks see it
 	launch  func(t *testing.T, r *swapRig) // at the launch: after every check
 	refused string                         // the start is refused, naming this path ("" = it opens)
+	skipped string                         // it opens without this tile, and says so in its first lines
 	early   string                         // or refused before the launch, saying this
 	sees    string                         // what own.txt holds in the session that opens
 	wrote   string                         // where its write landed
@@ -295,17 +296,22 @@ func swapCases() []swapCase {
 		// entry on the nested tile's path and make x the workspace root: the
 		// nested tile apps/shared/x/data is then xbind's data/ — shown
 		// read-only to everyone who may read the tile…
+		// read-only to everyone who may read the tile… The reader's session
+		// starts without that tile and says so: a tile somebody else's
+		// writers can swap must not be able to fail a reader's start (they
+		// could keep every reader of it out of their own terminals).
 		{name: "a directory above a readable nested tile made a link", user: "alice", cwd: "apps/mine",
 			launch:  func(t *testing.T, r *swapRig) { r.link(t, "apps/shared/x", r.root) },
-			refused: "apps/shared/x"},
+			skipped: "apps/shared/x/data", wrote: "apps/mine/planted"},
 		// …and read-write to a session opened on it (no race: the audit's C1
-		// needed one only where the tile's own tree is on the way)
+		// needed one only where the tile's own tree is on the way). The
+		// session's own directory stays strict: that start is refused.
 		{name: "a directory above the session's nested tile made a link", user: "alice", cwd: "apps/shared/x/data",
 			launch:  func(t *testing.T, r *swapRig) { r.link(t, "apps/shared/x", r.root) },
 			refused: "apps/shared/x"},
 		{name: "a readable nested tile made a link at the launch", user: "alice", cwd: "apps/mine",
 			launch:  func(t *testing.T, r *swapRig) { r.link(t, "apps/shared/x/data", r.at("data")) },
-			refused: "apps/shared/x/data"},
+			skipped: "apps/shared/x/data", wrote: "apps/mine/planted"},
 		// one that is a link when xbind looks is left out of the view
 		{name: "a readable nested tile that is a link from the start", user: "alice", cwd: "apps/mine",
 			before: func(t *testing.T, r *swapRig) { r.link(t, "apps/shared/x/data", r.at("data")) },
@@ -370,7 +376,17 @@ func (r *swapRig) run(t *testing.T, user, query string) {
 					t.Errorf("the session's write did not land at %s: %q %v", c.wrote, b, err)
 				}
 			}
-			if user == "alice" && c.before == nil && !strings.Contains(out, "NESTED-CODE") {
+			if c.skipped != "" {
+				if !launched.Load() {
+					t.Fatalf("the start never reached its launch:\n%s", tail(out))
+				}
+				if want := r.at(c.skipped) + " is not shown"; !strings.Contains(out, want) {
+					t.Errorf("the session does not say %q in its first lines:\n%s", want, tail(out))
+				}
+				if strings.Contains(out, "NESTED-CODE") {
+					t.Errorf("the tile behind the link is shown:\n%s", tail(out))
+				}
+			} else if user == "alice" && c.before == nil && !strings.Contains(out, "NESTED-CODE") {
 				t.Errorf("a tile the member may read is not shown:\n%s", tail(out))
 			}
 			if c.also != nil {
@@ -537,5 +553,69 @@ func TestSessionDirSwapRace(t *testing.T) {
 				t.Errorf("the swap never showed both states to a start (%v): the test proves nothing", seen)
 			}
 		})
+	}
+}
+
+// covers D257 (fix round F6) — a tile somebody may read cannot fail their
+// terminal's start. apps/shared's writers exchange the directory above the
+// nested tile apps/shared/x/data with a link to the workspace root as fast
+// as the kernel allows; alice, who may read that tile and writes only
+// apps/mine, keeps starting sessions on her own tile. Every one opens: with
+// the tile shown, or without it and saying so. (The read-only binds of a
+// member's view were strict like the session's own directory, so whoever
+// writes a tile that holds a nested one could keep every reader of it out
+// of their terminals.) None shows what the link leads to.
+func TestReadableTileSwapNeverFailsAStart(t *testing.T) {
+	r := newSwapRig(t)
+	r.reset(t)
+	real, link := r.at("apps/shared/x"), r.at("apps/shared/l")
+	if err := os.Symlink(r.root, link); err != nil {
+		t.Fatal(err)
+	}
+	var stop atomic.Bool
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for !stop.Load() {
+			_ = unix.Renameat2(unix.AT_FDCWD, real, unix.AT_FDCWD, link, unix.RENAME_EXCHANGE)
+		}
+	}()
+	end := func() { stop.Store(true); <-done }
+	seen := map[string]int{}
+	shown, skipped, starts := 0, 0, 0
+	for ; starts < 40 || (shown == 0 || skipped == 0) && starts < 400; starts++ {
+		out, ended := r.open(t, "alice", "apps/mine", "")
+		waitNoSessions(t, r.m)
+		for f, secret := range swapSecrets {
+			if strings.Contains(out, secret) {
+				end()
+				t.Fatalf("start %d read %s through the swapped link", starts, f)
+			}
+		}
+		switch {
+		case ended || !strings.Contains(out, "DONE-MARK"):
+			end()
+			t.Fatalf("start %d did not open (ended %v): a tile's writers failed a reader's start\n%s", starts, ended, tail(out))
+		case strings.Contains(out, r.at("apps/shared/x/data")+" is not shown"):
+			seen["opened without the tile, saying so"]++
+			skipped++
+		case strings.Contains(out, "NESTED-CODE"):
+			seen["opened with the tile shown"]++
+			shown++
+		default:
+			// the link was there when xbind looked: left out of the view
+			seen["opened without the tile (a link when the view was built)"]++
+		}
+	}
+	end()
+	t.Logf("%d starts under the swap: %v", starts, seen)
+	if fi, err := os.Lstat(real); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		if err := unix.Renameat2(unix.AT_FDCWD, real, unix.AT_FDCWD, link, unix.RENAME_EXCHANGE); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.intact(t, "alice", "")
+	if shown == 0 || skipped == 0 {
+		t.Errorf("the swap never showed both states to a start (%v): the test proves nothing", seen)
 	}
 }

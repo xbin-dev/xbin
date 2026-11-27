@@ -321,6 +321,9 @@ func mountBindsNoFollow(w *walk, binds []Bind, debug bool) error {
 		} else {
 			src, dir, release, err := bindSource(b)
 			if err != nil {
+				if leftOut(b, err) {
+					continue // (what the walk staged at dst stays)
+				}
 				return err
 			}
 			isDir = dir

@@ -280,10 +280,15 @@ func scopedBindsViewHome(root, tile, rel string, home *sandbox.Bind, viewDir str
 		}
 		// A tile nested in another is its parent's writers' to replace: one
 		// that is a link now (or missing) is left out of the view, and one
-		// made a link after this look fails the start (treeBind) — it is
-		// never shown through the link, as it was when this asked its path.
+		// made a link after this look is left out by the init, which says
+		// so in the session's first lines (Optional) — it is never shown
+		// through the link, as it was when this asked its path, and never
+		// fails the start either: those writers could otherwise keep every
+		// reader of the tile out of their own terminals.
 		if dirWithoutLink(root, r) {
-			binds = append(binds, treeBind(root, r, true))
+			b := treeBind(root, r, true)
+			b.Optional = true
+			binds = append(binds, b)
 		}
 	}
 	if own {

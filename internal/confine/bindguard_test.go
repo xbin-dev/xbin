@@ -626,7 +626,7 @@ func f(ctx context.Context, root, p string, c confine.Cmd, s *holder, e embeds) 
 	_ = []sb.Bind{{Src: own, Dst: p}, {Dst: p, Mask: true}} /*want*/
 	_ = map[string]sb.Bind{"a": {Src: own}} /*want*/
 	_ = &sb.Bind{Src: own} /*want*/
-	_ = sb.Bind{own, "", p, false, false, false, nil, 0} /*want*/
+	_ = sb.Bind{own, "", p, false, false, false, false, nil, 0} /*want*/
 	_ = alias{Src: own} /*want*/
 	_ = Bind{Src: own} /*want*/
 	_ = sb.Bind(twin{Src: own}) /*want*/

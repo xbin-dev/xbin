@@ -106,6 +106,18 @@ func bindSource(b Bind) (src string, isDir bool, release func(), err error) {
 	return fdPath(fd), st.Mode&unix.S_IFMT == unix.S_IFDIR, func() { unix.Close(fd) }, nil
 }
 
+// leftOut reports whether a bind whose source could not be opened (err) is
+// one the start goes on without (Bind.Optional: read-only, with a Sub), and
+// says so on stderr — the first lines of a session — naming where it would
+// have been and why.
+func leftOut(b Bind, err error) bool {
+	if !b.Optional || !b.RO || b.Sub == "" || b.Mask {
+		return false
+	}
+	fmt.Fprintf(os.Stderr, "xbin: %s is not shown here: %v\r\n", b.Dst, err)
+	return true
+}
+
 // openSource is the file b binds, opened O_PATH, with its stat.
 func openSource(b Bind) (int, *unix.Stat_t, error) {
 	fd, err := -1, error(nil)

@@ -377,6 +377,12 @@ next:
 		// what the jail binds: Src, or Sub beneath it (a resource's file),
 		// resolved without following a symlink, as the init resolves it
 		mode, err := sandbox.SubMode(b)
+		if err != nil && b.Optional && b.RO && b.Sub != "" {
+			// a bind the jail's init leaves out when it cannot open it
+			// (sandbox.Bind's Optional): the guest is shown what is at its
+			// mount point then — the view's empty directory
+			mode, err = os.ModeDir|0o755, nil
+		}
 		if err != nil {
 			return nil, fmt.Errorf("bind %s: %w", path.Join(b.Src, b.Sub), err)
 		}
