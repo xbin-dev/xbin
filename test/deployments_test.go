@@ -986,17 +986,90 @@ outer:
 
 // primaryDataHash hashes the workspace's data/ as the primary's deployment
 // data: everything but the deployment stores (the record, the checkpoints,
-// per-deployment registration files) and the namespaces and vaults beyond
-// main, which non-primary deployments write by design.
+// per-deployment registration files) and the namespaces, vaults and volume
+// type records beyond main, which non-primary deployments write by design
+// (primaryDataSkip).
 func primaryDataHash(t *testing.T, ws string) string {
 	t.Helper()
-	return treeHash(t, filepath.Join(ws, "data"), func(rel string) bool {
-		switch rel {
-		case "deployments", "checkpoints", "resources-enc/.deployments", "vault/.deployments":
-			return true
+	return treeHash(t, filepath.Join(ws, "data"), primaryDataSkip)
+}
+
+// primaryDataSkip names the directories of data/ primaryDataHash leaves out:
+// the deployment stores, and what deployments beyond main keep of their own
+// — their namespaces' ciphertext, their vaults, and the records of what
+// their volumes are mounted as (resource-types/.deployments, laid out as
+// resources-enc/.deployments is; main's records, at resource-types/<scope
+// key>, stay in the hash).
+func primaryDataSkip(rel string) bool {
+	switch rel {
+	case "deployments", "checkpoints", "resources-enc/.deployments", "vault/.deployments", "resource-types/.deployments":
+		return true
+	}
+	return false
+}
+
+// primaryDataChanges says which paths primaryDataHash covers differ from
+// the manifest before (primaryDataManifest): what a failed comparison
+// names, so it says what was written, not only that something was.
+func primaryDataChanges(t *testing.T, ws string, before map[string]string) string {
+	t.Helper()
+	after := primaryDataManifest(t, ws)
+	var out []string
+	for rel, h := range after {
+		switch b, ok := before[rel]; {
+		case !ok:
+			out = append(out, "+ "+rel)
+		case b != h:
+			out = append(out, "~ "+rel)
 		}
-		return false
+	}
+	for rel := range before {
+		if _, ok := after[rel]; !ok {
+			out = append(out, "- "+rel)
+		}
+	}
+	slices.Sort(out)
+	return strings.Join(out, "\n")
+}
+
+// primaryDataManifest is what primaryDataHash hashes, path by path.
+func primaryDataManifest(t *testing.T, ws string) map[string]string {
+	t.Helper()
+	root := filepath.Join(ws, "data")
+	out := map[string]string{}
+	err := filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		rel = filepath.ToSlash(rel)
+		if e.IsDir() && rel != "." && primaryDataSkip(rel) {
+			return fs.SkipDir
+		}
+		info, err := e.Info()
+		if err != nil {
+			return err
+		}
+		h := sha256.New()
+		fmt.Fprintf(h, "%v\n", info.Mode())
+		switch {
+		case e.Type()&fs.ModeSymlink != 0:
+			target, _ := os.Readlink(p)
+			fmt.Fprintf(h, "-> %s\n", target)
+		case e.Type().IsRegular():
+			b, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			h.Write(b)
+		}
+		out[rel] = fmt.Sprintf("%x", h.Sum(nil))
+		return nil
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 // fileBytes is the file at p ("" when it doesn't exist).
@@ -1699,7 +1772,7 @@ func TestDataSeparation(t *testing.T) {
 		t.Fatalf("main's own reads: %+v, want %+v", mainView, want)
 	}
 	mainEnv := env(tile)
-	primary := primaryDataHash(t, d.WS)
+	primary, primaryM := primaryDataHash(t, d.WS), primaryDataManifest(t, d.WS)
 
 	// dev: live reload attached, then pinned to a checkpoint whose code
 	// (m2) declares one more resource, "extra", which main's doesn't.
@@ -1851,7 +1924,7 @@ func TestDataSeparation(t *testing.T) {
 		t.Errorf("main after dev's writes: %+v, want its own %+v", got, mainView)
 	}
 	if primaryDataHash(t, d.WS) != primary {
-		t.Errorf("dev's writes changed main's data or vault")
+		t.Errorf("dev's writes changed main's data or vault:\n%s", primaryDataChanges(t, d.WS, primaryM))
 	}
 
 	// A seed, a manager's act: dev gets a copy of main's data.
@@ -1885,7 +1958,7 @@ func TestDataSeparation(t *testing.T) {
 		t.Errorf("the dev-only resource after the seed: %d %q, want empty", c, b)
 	}
 	if primaryDataHash(t, d.WS) != primary {
-		t.Errorf("the seed changed main's data or vault")
+		t.Errorf("the seed changed main's data or vault:\n%s", primaryDataChanges(t, d.WS, primaryM))
 	}
 	code, body = kv(dev, "PUT", "env:kv", "shared", "dev-after-seed")
 	mustOK("dev's write after the seed", code, body)
@@ -1908,7 +1981,7 @@ func TestDataSeparation(t *testing.T) {
 		t.Errorf("main after the seed and dev's writes: %+v, want %+v", got, mainView)
 	}
 	if primaryDataHash(t, d.WS) != primary {
-		t.Errorf("dev's writes after the seed, or the vault copy, changed main's data or vault")
+		t.Errorf("dev's writes after the seed, or the vault copy, changed main's data or vault:\n%s", primaryDataChanges(t, d.WS, primaryM))
 	}
 
 	// A reset (vault too) empties dev's namespace and vault.
@@ -1931,7 +2004,7 @@ func TestDataSeparation(t *testing.T) {
 		t.Errorf("main after the reset: %+v, want %+v", got, mainView)
 	}
 	if primaryDataHash(t, d.WS) != primary {
-		t.Errorf("the reset changed main's data or vault")
+		t.Errorf("the reset changed main's data or vault:\n%s", primaryDataChanges(t, d.WS, primaryM))
 	}
 }
 
