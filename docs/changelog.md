@@ -12,6 +12,19 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-27
 
+- **Security: a link on `/c/` showed another tile's files to people who may
+  not read it** (every release up to v0.3.85, `--tile-assets=legacy`, the
+  default). The legacy plane follows links between tiles, but decided who
+  may read on the tile the URL names, not the one the file belongs to: a
+  link `apps/a/x → ../b/secret` (or a `deps` entry naming b) served tile
+  b's source and pages to everyone who reads tile a, through `/c/apps/a/…`
+  and through a deployment URL of a that follows its work tree. The file a
+  link reaches is now served under its own tile's gate — read on it, a
+  `code:` grant, or legacy's credential-less subresource rule — as a pinned
+  deployment's `deps/` links already were. Who could do it: anyone who
+  writes a tile another person reads. On upgrade: a `deps/` import keeps
+  working for everyone who may read the imported tile
+  ([migration note](/docs/changes/2026-11-27-links-in-tiles-xbind-reads.md)).
 - **Security: a tile's manifest could hang xbind, exhaust its memory, or be
   another tile's** (every release up to v0.3.85). xbind reads each tile's
   `xbin.json` and `scope.json` at boot and on every rescan, by name: a
