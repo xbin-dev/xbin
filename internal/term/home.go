@@ -290,6 +290,13 @@ func (m *Manager) HomeRule(p auth.Principal, tile string) *SessionHome {
 	return m.homePlanFor(p, tile, false).view(m, false)
 }
 
+// ErrCopyOfEncryptedHome: the session would get a copy-on-write view of its
+// person's home (the tile's source is not trusted), and that home is
+// encrypted. A copy of an encrypted home is kept inside the home's volume,
+// which this xbind cannot do yet; the old way would put the home's files
+// in the clear on the host. So the session does not start there.
+var ErrCopyOfEncryptedHome = errors.New("this session would work on a copy of your home, and your home is encrypted: a copy of an encrypted home cannot be made yet (it would be stored unencrypted on this host) — so the session is not started. Your real home is not opened here either")
+
 // homeBind is the bind of the session's home: the real one, or a clone of
 // the tile's copy (homecopy.go; dir is then its layer). started is called
 // once the session's sandbox has started (its init then holds its own copy
@@ -311,6 +318,19 @@ func (m *Manager) homeBind(homeDir string, o openOpts) (b *sandbox.Bind, dir str
 		return nil, "", none, none, errors.New("no home was decided for this session (xbind's own fault): it is not started")
 	default:
 		return realHomeBind(homeDir), "", none, none, nil // the person's real home: read-write
+	}
+	// A copy of an ENCRYPTED home is not made the way a plaintext home's is:
+	// it would put a plaintext lower (homes/<user>, which an encrypted home
+	// does not have) and a plaintext upper (data/home-copies) on the host.
+	// Its place is inside the home's volume, which is not built yet — so
+	// the session is refused, with the reason, before anything is made.
+	if m.EncryptedHome != nil {
+		switch encrypted, err := m.EncryptedHome(o.homeKey); {
+		case err != nil:
+			return nil, "", none, none, fmt.Errorf("this tile's copy of your home could not be mounted, and your real home is not opened on %s: whether your home is encrypted could not be told: %w", pl.src.Tile, err)
+		case encrypted:
+			return nil, "", none, none, fmt.Errorf("%w on %s: %s", ErrCopyOfEncryptedHome, pl.src.Tile, pl.why)
+		}
 	}
 	if dir, err = m.homeCopyDir(o.homeKey, pl.src); err != nil {
 		return nil, "", none, none, fmt.Errorf("this tile's copy of your home could not be mounted, and your real home is not opened on %s: %w", pl.src.Tile, err)

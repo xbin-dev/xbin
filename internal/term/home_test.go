@@ -1299,3 +1299,86 @@ func waitGone(t *testing.T, m *Manager, id string) {
 		}
 	}
 }
+
+// A copy of an ENCRYPTED home is refused (D254, until copies live inside a
+// home's volume): the old way would put a plaintext lower and a plaintext
+// upper on the host. Nothing is made — no layer, no hold, no homes/<user>
+// — the real home is not opened in its place, and a person whose home is
+// not encrypted gets their copy as before.
+func TestHomeCopyOfAnEncryptedHomeIsRefused(t *testing.T) {
+	m, tiles, _ := homeRig(t)
+	holds := fakeHolds(m)
+	tiles.set("apps/bob", func(x *homeTile) { x.owner = "user:bob" })
+	alice, carol := person("alice"), person("carol")
+	if err := os.MkdirAll(HomeDir(m.Root, "carol"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var asked []string
+	m.EncryptedHome = func(homeKey string) (bool, error) {
+		asked = append(asked, homeKey)
+		switch homeKey {
+		case "alice":
+			return true, nil
+		case "dave":
+			return false, errors.New("this home's state cannot be read: homes/.enc/dave is there without its state.json")
+		}
+		return false, nil
+	}
+	bind := func(p auth.Principal, tile string) (*sandbox.Bind, func(), error) {
+		o := openOpts{homeKey: HomeKey(p), home: m.homePlanFor(p, tile, false), launch: &sbxLaunch{}}
+		b, _, _, release, err := m.homeBind(HomeDir(m.Root, HomeKey(p)), o)
+		return b, release, err
+	}
+
+	// alice's home is encrypted, and bob's tile is not hers: a copy — refused
+	b, _, err := bind(alice, "apps/bob")
+	if err == nil || b != nil || !errors.Is(err, ErrCopyOfEncryptedHome) {
+		t.Fatalf("a copy of an encrypted home: bind %+v err %v", b, err)
+	}
+	for _, want := range []string{"your home is encrypted", "cannot be made yet", "stored unencrypted on this host", "apps/bob", "Your real home is not opened here either"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal %q does not say %q", err, want)
+		}
+	}
+	if len(*holds) != 0 {
+		t.Fatalf("a hold was started for a copy of an encrypted home: %d", len(*holds))
+	}
+	for _, p := range []string{filepath.Join(m.Root, "data", homeCopiesDir), HomeDir(m.Root, "alice")} {
+		if _, err := os.Lstat(p); err == nil {
+			t.Fatalf("%s was made: a plaintext place for an encrypted home", p)
+		}
+	}
+	// a home whose state cannot be told: refused too, with the reason
+	if b, _, err := bind(person("dave"), "apps/bob"); err == nil || b != nil || !strings.Contains(err.Error(), "could not be told") || !strings.Contains(err.Error(), "without its state.json") {
+		t.Fatalf("a copy of a home whose state cannot be read: bind %+v err %v", b, err)
+	}
+	if len(*holds) != 0 {
+		t.Fatal("a hold was started")
+	}
+	// carol's home is not encrypted: her copy, as ever
+	b, release, err := bind(carol, "apps/bob")
+	if err != nil || b == nil || b.Mount == nil {
+		t.Fatalf("a copy of a home that is not encrypted: bind %+v err %v", b, err)
+	}
+	release()
+	// the real home (her own tile's sessions) is not this rule's business:
+	// the hook is asked for copies only
+	asked = nil
+	tiles.set("apps/hers", func(x *homeTile) { x.owner = "user:alice" })
+	if _, _, err := bind(alice, "apps/hers"); err != nil {
+		t.Fatalf("alice on her own tile: %v", err)
+	}
+	if len(asked) != 0 {
+		t.Fatalf("the hook was asked for a session with the real home: %v", asked)
+	}
+	// and with nothing wired (today): every copy as before
+	m.EncryptedHome = nil
+	if err := os.MkdirAll(HomeDir(m.Root, "alice"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	b, release, err = bind(alice, "apps/bob")
+	if err != nil || b == nil || b.Mount == nil {
+		t.Fatalf("with no hook wired: bind %+v err %v", b, err)
+	}
+	release()
+}

@@ -208,6 +208,17 @@ type Manager struct {
 	TilePartitioned    func(path string) (tile string, partitioned bool)
 	PersonPartitionKey func(userID string) string
 
+	// EncryptedHome answers whether the home of the person with this home
+	// key is kept ENCRYPTED (D254, internal/homestore) — or an error when
+	// that cannot be told. nil: this xbind keeps no home encrypted (nothing
+	// wires it yet: the terminal integration will). It is asked where a
+	// session would be given a copy-on-write view of the home (homeBind):
+	// a copy's lower layer is the plaintext home on the host and its
+	// writes are plaintext under data/home-copies — neither exists for an
+	// encrypted home, whose copies belong inside its volume. Until that is
+	// built a copy of an encrypted home is REFUSED with the reason, never
+	// made the old way.
+	EncryptedHome func(homeKey string) (bool, error)
 	// TileIdentity answers a tile's identity now — its directory's own, ""
 	// when there is none (the broker's TileIdentity): what tells a tile from
 	// one made later at its path, for the copies of people's homes
