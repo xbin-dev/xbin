@@ -242,19 +242,22 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 		}
 		return Result{}, err
 	}
-	waited := make(chan error, 1)
-	go func() { waited <- cmd.Wait() }()
-	exited, err := false, error(nil)
 	if h != nil {
 		// the sandbox's init is PID 1 of its namespace: killing it on the
 		// deadline takes everything inside with it
 		stop := context.AfterFunc(ctx, func() { _ = cmd.Process.Kill() })
 		defer stop()
-		if err := h.SetupUserns(); err != nil {
-			_ = cmd.Process.Kill()
-			<-waited
-			return Result{}, fmt.Errorf("%w: userns: %v", ErrUnavailable, err)
+	}
+	waited, err := reapAfter(cmd, h.SetupUserns)
+	if err != nil {
+		// (an init that ended by itself first has said why on stderr)
+		if said := strings.TrimSpace(string(errb.Bytes())); said != "" {
+			return Result{}, fmt.Errorf("%w: userns: %v: %s", ErrUnavailable, err, said)
 		}
+		return Result{}, fmt.Errorf("%w: userns: %v", ErrUnavailable, err)
+	}
+	exited := false
+	if h != nil {
 		if h.NeedsRelay() {
 			// The init hands its TUN over once its mounts are made. One that
 			// ends first — a bind it refused, naming the path — has said why
@@ -306,6 +309,32 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 		return res, &ExitError{Code: ee.ExitCode(), Stderr: strings.TrimSpace(string(res.Stderr))}
 	}
 	return res, err
+}
+
+// reapAfter maps a started sandbox's user namespace (setup: its handle's
+// SetupUserns, a no-op without one) and only then begins to wait for cmd,
+// answering the channel its exit arrives on.
+//
+// The order is the point. In range mode the maps are written by newuidmap,
+// which is given the init's pid as a number. While nobody has waited for
+// it, an init that has ended — killed on the run's deadline, or by itself —
+// stays this process's unreaped child and the number names it and nothing
+// else. Waited for first (as this was for a while, to hear of an early
+// exit at once), it is reaped the moment it ends and the number is free to
+// be another process's when newuidmap looks it up. An early exit is still
+// heard at once: the init cannot get past its wait for the maps before
+// they are written, and after that the channel is there.
+//
+// A setup that fails ends the init and reaps it.
+func reapAfter(cmd *exec.Cmd, setup func() error) (<-chan error, error) {
+	if err := setup(); err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return nil, err
+	}
+	waited := make(chan error, 1)
+	go func() { waited <- cmd.Wait() }()
+	return waited, nil
 }
 
 // binds is the sandbox's bind list: Dir first — showing DirFrom when set,
