@@ -146,8 +146,8 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 	// source never had one); commit the path rewrite so it starts clean.
 	b.EnsureComponentRepos()
 	if len(rewritten) > 0 && isRepo(target) {
-		_, _ = runGitIn(target, "add", "-A")
-		_, _ = runGitIn(target,
+		_, _ = tileGit(b.Reg.Root, target, nil, "add", "-A")
+		_, _ = tileGit(b.Reg.Root, target, nil,
 			"-c", "user.email=xbin@localhost", "-c", "user.name=xbin",
 			"commit", "-q", "-m", "fork from "+from)
 	}

@@ -269,7 +269,7 @@ func TestTemplateMergeNeverAddsPartition(t *testing.T) {
 			}
 			b.MaterializeTemplateRepos(tfs(c.v2, v2Title, "v2"))
 			mustGit(t, inst, "fetch", "-q", tpl, "main")
-			_, merr := runGitIn(inst, "-c", "user.email=t@t", "-c", "user.name=t", "merge", "-q", "--no-edit", "FETCH_HEAD")
+			_, merr := runOwnGit(inst, "-c", "user.email=t@t", "-c", "user.name=t", "merge", "-q", "--no-edit", "FETCH_HEAD")
 			if c.clean != (merr == nil) {
 				t.Fatalf("merge error %v, want clean: %v", merr, c.clean)
 			}

@@ -90,11 +90,11 @@ func materializeTemplateRepo(root string, tfs fs.FS, name string) error {
 		return err
 	}
 	if !isRepo(dir) {
-		if _, err := runGitIn(dir, "init", "-q", "-b", "main"); err != nil {
+		if _, err := runOwnGit(dir, "init", "-q", "-b", "main"); err != nil {
 			return err
 		}
 	}
-	if _, err := runGitIn(dir, "add", "-A"); err != nil {
+	if _, err := runOwnGit(dir, "add", "-A"); err != nil {
 		return err
 	}
 	// Commit only when something is staged ("nothing to commit" exits non-zero
@@ -103,7 +103,7 @@ func materializeTemplateRepo(root string, tfs fs.FS, name string) error {
 	// says so, empty if need be (templaterepo_block.go).
 	last := ""
 	if isRepo(dir) {
-		msg, _ := runGitIn(dir, "log", "-1", "--format=%B")
+		msg, _ := runOwnGit(dir, "log", "-1", "--format=%B")
 		last = lastBlockHash(msg, carried)
 	}
 	cur := templateBlockHash(manifest)
@@ -119,10 +119,10 @@ func materializeTemplateRepo(root string, tfs fs.FS, name string) error {
 	if cur != "" {
 		args = append(args, "-m", templateBlockTrailer+cur)
 	}
-	if _, err := runGitIn(dir, args...); err != nil && changed {
-		_, _ = runGitIn(dir, append(args, "--allow-empty")...)
+	if _, err := runOwnGit(dir, args...); err != nil && changed {
+		_, _ = runOwnGit(dir, append(args, "--allow-empty")...)
 	}
-	_, _ = runGitIn(dir, "update-server-info") // enable dumb-HTTP fetch
+	_, _ = runOwnGit(dir, "update-server-info") // enable dumb-HTTP fetch
 	return nil
 }
 
@@ -143,26 +143,27 @@ func (b *Broker) SeedInstanceRepo(instanceDir, name string) error {
 	if !isRepo(tpl) {
 		return fmt.Errorf("template repo %q not materialized", name)
 	}
-	if _, err := runGitIn(instanceDir, "init", "-q", "-b", "main"); err != nil {
+	if _, err := tileGit(b.Reg.Root, instanceDir, nil, "init", "-q", "-b", "main"); err != nil {
 		return err
 	}
 	// Bring the snapshot commit in from the local template repo and point
 	// main at it WITHOUT touching the working tree (which already holds the
 	// rewritten files); the follow-up commit is then exactly the rewrites.
-	if _, err := runGitWith(instanceDir, []sandbox.Bind{confine.RO(tpl)}, "fetch", "-q", tpl, "main"); err != nil {
+	// bind-ok: tpl is the template's repository under .xbin/template-repos, xbind's own
+	if _, err := tileGit(b.Reg.Root, instanceDir, []sandbox.Bind{confine.RO(tpl)}, "fetch", "-q", tpl, "main"); err != nil {
 		return err
 	}
-	if _, err := runGitIn(instanceDir, "update-ref", "refs/heads/main", "FETCH_HEAD"); err != nil {
+	if _, err := tileGit(b.Reg.Root, instanceDir, nil, "update-ref", "refs/heads/main", "FETCH_HEAD"); err != nil {
 		return err
 	}
-	if _, err := runGitIn(instanceDir, "reset", "-q", "--mixed", "HEAD"); err != nil {
+	if _, err := tileGit(b.Reg.Root, instanceDir, nil, "reset", "-q", "--mixed", "HEAD"); err != nil {
 		return err
 	}
-	if _, err := runGitIn(instanceDir, "add", "-A"); err != nil {
+	if _, err := tileGit(b.Reg.Root, instanceDir, nil, "add", "-A"); err != nil {
 		return err
 	}
 	rel, _ := filepath.Rel(b.Reg.Root, instanceDir)
-	_, err := runGitIn(instanceDir,
+	_, err := tileGit(b.Reg.Root, instanceDir, nil,
 		"-c", "user.email=xbin@localhost", "-c", "user.name=xbin",
 		"commit", "-q", "--allow-empty", "-m", "instantiate "+name+" as "+filepath.ToSlash(rel))
 	return err
@@ -176,10 +177,10 @@ func (b *Broker) AddTemplateRemote(instanceDir, name string) {
 		return
 	}
 	url := templateRemoteURL(name)
-	if _, err := runGitIn(instanceDir, "remote", "get-url", "template"); err == nil {
-		_, _ = runGitIn(instanceDir, "remote", "set-url", "template", url)
+	if _, err := tileGit(b.Reg.Root, instanceDir, nil, "remote", "get-url", "template"); err == nil {
+		_, _ = tileGit(b.Reg.Root, instanceDir, nil, "remote", "set-url", "template", url)
 	} else {
-		_, _ = runGitIn(instanceDir, "remote", "add", "template", url)
+		_, _ = tileGit(b.Reg.Root, instanceDir, nil, "remote", "add", "template", url)
 	}
 	if tile, err := filepath.Rel(b.Reg.Root, instanceDir); err == nil {
 		if err := b.ensureTemplateMergeDriver(instanceDir, filepath.ToSlash(tile)); err != nil {
@@ -231,28 +232,28 @@ func (b *Broker) templateInstanceUpdates(p auth.Principal) ([]TemplateInstanceUp
 		// tile's writers can point a remote of that name anywhere, and a row
 		// — with a brief that fetches it — must never take their word for it
 		// (review of 2026-11-20, finding 6)
-		name, ok := templateRemoteOf(parseGitConfig(readRepoFile(c.Dir, ".git/config")))
+		name, ok := templateRemoteOf(parseGitConfig(readRepoFile(b.Reg.Root, c.Dir, ".git/config")))
 		if !ok {
 			continue
 		}
 		info, ok := infos[name]
 		if !ok {
 			tpl := filepath.Join(templateReposDir(b.Reg.Root), name)
-			h, herr := runGitIn(tpl, "rev-parse", "main")
-			r, rerr := runGitIn(tpl, "rev-list", "--max-parents=0", "main")
+			h, herr := runOwnGit(tpl, "rev-parse", "main")
+			r, rerr := runOwnGit(tpl, "rev-list", "--max-parents=0", "main")
 			if herr != nil || rerr != nil {
 				continue // template repo gone (stripped build) — nothing to offer
 			}
 			info = tplInfo{head: strings.TrimSpace(h), root: strings.TrimSpace(r)}
 			infos[name] = info
 		}
-		if _, err := runGitIn(c.Dir, "merge-base", "--is-ancestor", info.head, "HEAD"); err == nil {
+		if _, err := tileGit(b.Reg.Root, c.Dir, nil, "merge-base", "--is-ancestor", info.head, "HEAD"); err == nil {
 			continue // current snapshot already merged
 		}
 		// Legacy = instantiated before repo seeding existed: its history never
 		// contained ANY template snapshot (root commit not an ancestor), so
 		// the first merge needs --allow-unrelated-histories.
-		_, aerr := runGitIn(c.Dir, "merge-base", "--is-ancestor", info.root, "HEAD")
+		_, aerr := tileGit(b.Reg.Root, c.Dir, nil, "merge-base", "--is-ancestor", info.root, "HEAD")
 		out = append(out, TemplateInstanceUpdate{
 			Path: c.Path, Template: name, Head: info.head[:12], Legacy: aerr != nil,
 		})
@@ -317,7 +318,7 @@ func (b *Broker) TemplateUpdateRows(p auth.Principal, keep func(tile string) boo
 		row := server.TemplateUpdateRow{Tile: r.Path, Template: r.Template, Head: info.head, Legacy: r.Legacy, Behind: -1, Local: -1}
 		if info.commits == nil {
 			info.commits = map[string]bool{}
-			if list, err := runGitIn(filepath.Join(templateReposDir(b.Reg.Root), r.Template), "rev-list", "--max-count="+strconv.Itoa(maxCountedCommits), "main"); err == nil {
+			if list, err := runOwnGit(filepath.Join(templateReposDir(b.Reg.Root), r.Template), "rev-list", "--max-count="+strconv.Itoa(maxCountedCommits), "main"); err == nil {
 				for _, h := range strings.Fields(list) {
 					info.commits[h] = true
 				}
@@ -329,7 +330,7 @@ func (b *Broker) TemplateUpdateRows(p auth.Principal, keep func(tile string) boo
 			out = append(out, row)
 			continue
 		}
-		log, err := runGitIn(c.Dir, "log", "--max-count="+strconv.Itoa(maxCountedCommits), "--format=%H%x1f%P%x1f%ae%x1f%s", "HEAD")
+		log, err := tileGit(b.Reg.Root, c.Dir, nil, "log", "--max-count="+strconv.Itoa(maxCountedCommits), "--format=%H%x1f%P%x1f%ae%x1f%s", "HEAD")
 		lines := strings.Split(strings.TrimSpace(log), "\n")
 		if err != nil || len(lines) >= maxCountedCommits {
 			out = append(out, row)

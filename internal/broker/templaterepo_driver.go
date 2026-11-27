@@ -87,20 +87,31 @@ func (b *Broker) ensureTemplateMergeDriver(dir, tile string) error {
 	if !isRepo(dir) {
 		return nil
 	}
-	cfg := parseGitConfig(readRepoFile(dir, ".git/config"))
+	root := b.Reg.Root
+	cfg := parseGitConfig(readRepoFile(root, dir, ".git/config"))
 	name, ok := templateRemoteOf(cfg)
 	if !ok {
 		return nil
 	}
 	cmd := b.manifestDriver(tile, name)
-	if !manifestDriverWanted(cfg, readRepoFile(dir, ".git/info/attributes"), readRepoFile(dir, ".gitattributes"), cmd) {
+	if !manifestDriverWanted(cfg, readRepoFile(root, dir, ".git/info/attributes"), readRepoFile(root, dir, ".gitattributes"), cmd) {
 		return nil
 	}
+	return nameMergeDriver(root, dir, cmd)
+}
+
+// nameMergeDriver is ensureTemplateMergeDriver's one confined run: it
+// writes the driver into the config of the repository at dir. dir is the
+// instance's directory, named from root (the workspace root) and bound
+// without following a link (tileGit, D257): what was read above to decide
+// is long read when the sandbox mounts, and bound by its path a directory
+// swapped for a link had this run write another repository's config.
+func nameMergeDriver(root, dir, cmd string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	_, err := confine.Run(ctx, confine.Cmd{
 		Argv: []string{"sh", "-c", manifestDriverScript, "sh", manifestmerge.DriverTitle, cmd, manifestmerge.Attribute},
-		Dir:  dir,
+		Root: root, Dir: dir,
 	})
 	return err
 }
@@ -159,9 +170,17 @@ func manifestDriverWanted(cfg map[string]string, info, tracked []byte, cmd strin
 }
 
 // readRepoFile is dir/rel, read without following a link out of dir or
-// blocking on a FIFO; nil when it can't be read. At most 1 MiB.
-func readRepoFile(dir, rel string) []byte {
-	f, err := fsutil.OpenBeneath(dir, filepath.FromSlash(rel))
+// blocking on a FIFO; nil when it can't be read. At most 1 MiB. dir is a
+// tile's directory, in root (the workspace root), and is itself reached
+// without a link (fsutil.OpenIn): a directory on its path swapped for one
+// is no repository of that tile's, whatever the link leads to — it once
+// read, and decided on, the config of the repository behind the link.
+func readRepoFile(root, dir, rel string) []byte {
+	sub, err := filepath.Rel(root, dir)
+	if err != nil || !filepath.IsLocal(sub) {
+		return nil
+	}
+	f, err := fsutil.OpenIn(root, filepath.ToSlash(sub), filepath.FromSlash(rel))
 	if err != nil {
 		return nil
 	}

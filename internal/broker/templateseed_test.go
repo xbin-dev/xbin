@@ -106,7 +106,7 @@ func TestTemplateSeedAndUpdates(t *testing.T) {
 
 func mustGit(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	out, err := runGitIn(dir, args...)
+	out, err := runOwnGit(dir, args...)
 	if err != nil {
 		t.Fatalf("git %v in %s: %v", args, dir, err)
 	}

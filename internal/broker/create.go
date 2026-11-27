@@ -68,7 +68,7 @@ func (b *Broker) apiCreate(w http.ResponseWriter, r *http.Request) {
 	// its own git repo from the start, like an imported or instantiated tile
 	// (the Code panel's history, an agent's changed-files snapshots) — until
 	// now a created tile got one only at the next daemon start
-	if err := gitInitComponent(filepath.Join(b.Reg.Root, filepath.FromSlash(o.Path))); err != nil {
+	if err := gitInitComponent(b.Reg.Root, filepath.Join(b.Reg.Root, filepath.FromSlash(o.Path))); err != nil {
 		slog.Warn("git init new component", "path", o.Path, "err", err)
 	}
 	_ = b.Reg.Rescan() // visible immediately; the watcher event follows anyway

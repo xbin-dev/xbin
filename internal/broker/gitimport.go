@@ -59,11 +59,14 @@ func repoNameFromURL(u string) string {
 // on the host network — an import reaches whatever the host can, as before —
 // but in a sandbox that sees only dir (the clone target) and, read-only, the
 // daemon's ~/.ssh (where an ssh import's key lives; ssh reads it from uid
-// 0's home inside). A hostile remote gets no further than the sandbox.
-func remoteGit(ctx context.Context, dir string, timeout time.Duration, args ...string) (string, error) {
-	c := confine.Cmd{Dir: dir, Net: confine.NetHost, Timeout: timeout}
+// 0's home inside). A hostile remote gets no further than the sandbox. dir
+// is the new tile's directory, in root (the workspace root): it may lie in
+// a tile, whose writers replace what is on its path, and is bound without
+// following a link (D257). "" for a command that needs no directory.
+func remoteGit(ctx context.Context, root, dir string, timeout time.Duration, args ...string) (string, error) {
+	c := confine.Cmd{Root: root, Dir: dir, Net: confine.NetHost, Timeout: timeout}
 	if home, err := os.UserHomeDir(); err == nil && pathIsDir(filepath.Join(home, ".ssh")) {
-		c.Binds = append(c.Binds, sandbox.Bind{Src: filepath.Join(home, ".ssh"), Dst: "/root/.ssh", RO: true})
+		c.Binds = append(c.Binds, sandbox.Bind{Src: filepath.Join(home, ".ssh"), Dst: "/root/.ssh", RO: true}) // bind-ok: the daemon's own ~/.ssh
 	}
 	return confine.GitCmd(ctx, c, args...)
 }
@@ -85,7 +88,7 @@ func (b *Broker) apiGitRemoteInfo(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, "provide a git URL (https://…, git@…:…, ssh://…)")
 		return
 	}
-	out, err := remoteGit(r.Context(), "", 25*time.Second, "ls-remote", "--symref", "--", url)
+	out, err := remoteGit(r.Context(), "", "", 25*time.Second, "ls-remote", "--symref", "--", url)
 	if err != nil {
 		server.WriteError(w, http.StatusBadGateway, "cannot reach the repo: "+firstLine(err.Error()))
 		return
@@ -181,13 +184,13 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if _, err := remoteGit(r.Context(), target, 5*time.Minute, "clone", "--", url, target); err != nil {
+	if _, err := remoteGit(r.Context(), b.Reg.Root, target, 5*time.Minute, "clone", "--", url, target); err != nil {
 		_ = os.RemoveAll(target)
 		server.WriteError(w, http.StatusBadGateway, "clone failed: "+firstLine(err.Error()))
 		return
 	}
 	if ref := strings.TrimSpace(body.Ref); ref != "" {
-		if out, err := runGitIn(target, "checkout", "--quiet", ref); err != nil {
+		if out, err := tileGit(b.Reg.Root, target, nil, "checkout", "--quiet", ref); err != nil {
 			_ = os.RemoveAll(target)
 			server.WriteError(w, http.StatusBadRequest, "no such tag/branch "+ref+": "+firstLine(err.Error())+firstLine(out))
 			return

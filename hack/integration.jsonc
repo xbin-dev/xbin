@@ -89,7 +89,16 @@
     // attack, trust and its voiding, forget, the failures, 50 cycles, agent
     // sessions — TestHomeCopy*): only these tests of this unit-heavy
     // package (the broker's run whole above); skip without .rootfs/userns
-    { "name": "term", "pkg": "./internal/term/", "run": "^(TestConfined|TestTermMountPoints|TestPartitionLayer|TestHomeCopy)", "overhead": 3 },
+    // …and a session's directory swapped for a link between xbind's look at
+    // it and the launch, in both layouts, both uid mappings and a VM, the
+    // swap as a race, and an agent session's changed files (D257:
+    // TestSessionDirSw*, TestAgentDiffStays*)
+    { "name": "term", "pkg": "./internal/term/", "run": "^(TestConfined|TestTermMountPoints|TestPartitionLayer|TestHomeCopy|TestSessionDirSw|TestAgentDiffStays)", "overhead": 3 },
+
+    // add's newBranch — xbind's one git write into a tile's repository —
+    // with the tile's path swapped for a link (D257): only this test of a
+    // unit-heavy package; skips without .rootfs/userns
+    { "name": "deployments", "pkg": "./internal/deployments/", "run": "^TestBranchGit", "overhead": 3 },
 
     // the app tunnel's iroh sidecar (D204) as xbind runs it: the
     // supervisor launches it in its bare sandbox (the binary passed open,

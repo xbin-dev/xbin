@@ -105,11 +105,11 @@ func TestPartitionUntrackedFiles(t *testing.T) {
 	f := newOpsFx(t)
 	b := f.b
 	dir := filepath.Join(f.root, "apps", "pg")
-	if err := gitInitComponent(dir); err != nil {
+	if err := gitInitComponent(filepath.Dir(dir), dir); err != nil {
 		t.Skipf("no git here: %v", err)
 	}
 	f.write(map[string]string{"apps/pg/leftover.txt": "a person's file\n", "apps/pg/nested/xbin.json": `{"runtime":"go"}`})
-	if err := gitInitComponent(filepath.Join(dir, "nested")); err != nil {
+	if err := gitInitComponent(dir, filepath.Join(dir, "nested")); err != nil {
 		t.Fatal(err)
 	}
 	files, err := b.untrackedInTile("apps/pg")
