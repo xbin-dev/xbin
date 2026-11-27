@@ -76,7 +76,8 @@ Release A is **not** migration, not the D245 copies inside the volume
 | This document, D254 | written |
 | WP1 the gocryptfs patch, its build, the probe | built: `hack/gocryptfs-patches/0002-xbin-fuse-fd.patch`, `hack/build-gocryptfs.sh` (which refuses a build without it), `homestore.CheckGocryptfs` |
 | WP0 the hold as a stack | built: `sandbox.HoldSpec.Volume` + `Overlays`, `StartHoldWith`, `InitVolume`, `Hold.MountOf` / `Raw` / `AddOverlay` / `DropOverlay`, `confine.Mounted`, `term`'s `layerAt` (§3.9). D245's hold is the same code path as before, its tests unchanged and green |
-| WP2 `internal/homestore` | built, **not wired in**: `Store` (`StateOf`, `Create`, `Acquire` → `Lease.Mount` / `Raw` / `Release`, `Seal`, `Close`, `Probe` / `Available`), `CgroupLeaf`, `CheckGocryptfs` (§3.10). Nothing calls it yet |
+| WP2 `internal/homestore` | built, **not wired in**: `Store` (`StateOf`, `Create`, `Acquire` → `Lease.Mount` / `RawVolume` (confine only) / `Release`, `Kept`, `Seal`, `Close`, `Probe` / `Available`), `CgroupLeaf`, `CheckGocryptfs` (§3.10). Nothing calls it yet |
+| The security review of WP0–2 (one High, four Mediums, nine Lows) | fixed, each seen red first: §3.11. The threat model is rewritten to what was measured (§1); five decisions are the owner's (§9.0). Not done: the builder image's digest (needs a registry lookup); the CI job `homes` and the docker build path have not been seen to run |
 | WP3 terminal integration, WP6 words, WP7 docs, WP8 helpers and the kernel matrix | after an independent security review of WP0–2 |
 | WP4, WP5 (release B), WP9 | not started |
 
@@ -146,7 +147,7 @@ there (§3.4).
 
 ## Summary
 
-1. A person's home becomes a **gocryptfs volume, one per account**, keyed from the vault exactly as tile data is (`Barrier.DeriveKey` → gocryptfs passfile). Ciphertext lives at `homes/.enc/<account id>/vol/`; a sealed vault means no terminals and no agent sessions for that person. The root token's `homes/owner` has no account and is **left alone** until an account adopts it (§10).
+1. A person's home becomes a **gocryptfs volume, one per account**, keyed from the vault exactly as tile data is (`Barrier.DeriveKey` → gocryptfs passfile). Ciphertext lives at `homes/.enc/<account id>.<instance>/vol/`; a sealed vault means no terminals and no agent sessions for that person. The root token's `homes/owner` has no account and is **left alone** until an account adopts it (§10).
 2. The volume is mounted **only inside a D245 "hold"** (a process in namespaces of its own) and cloned into each session with `open_tree`/`move_mount`. Nothing is ever mounted in the host's mount namespace. Measured: the host's mount table has no entry and a grep of the host's files finds no plaintext.
 3. A session cannot use a FUSE mount held in a sibling user namespace with any uid but root (measured). So the home a session gets is a **kernel overlay over the volume** (empty lower, the volume as upper) — the same trick D245 already uses. It works with every uid; it costs a few behaviour differences (Appendix B).
 4. The D245 copy-on-write layers move **into the same per-person volume**: one process per person, however many tiles.
@@ -189,7 +190,7 @@ Kept as asked, for their alternatives and costs; what was taken is §0.2
    Alternative: one xbind FUSE server for all homes. Saves processes and memory at ~100+ concurrent people. Cost: a new encrypted on-disk format that we would own and have to get reviewed, and one crash ends everybody's sessions. Revisit only if the process count hurts.
 
 6. **Scope: homes and D245 copies now; three neighbours later, in this order.**
-   Homes are not the only plaintext about a person on the host (§1.4). *Recommend adding the small one to this programme and scheduling the others:*
+   Homes are not the only plaintext about a person on the host (§1.5). *Recommend adding the small one to this programme and scheduling the others:*
    (a) agent-session transcripts in `data/agent-history/` — plaintext JSON today; write new ones sealed with `Barrier.EncryptFor` (small; include). Existing plaintext transcripts fall under the same never-delete rule: sealed copies are made, the old files are kept and listed, removed by a click;
    (b) tile data's decrypted mounts, which **are visible on the host today** at `.xbin/resenc/…` (`internal/resenc/resenc.go` (`MountPath`)) — move them into holds too (next project; goal 3 is otherwise not met for tile data);
    (c) the per-tile terminal layers `.xbin/term/<tile>/upper` (hold `/root`, `/tmp`, `/etc` of a dev sandbox) — later.
@@ -199,27 +200,95 @@ Kept as asked, for their alternatives and costs; what was taken is §0.2
 
 ## 1. Threat model
 
-### 1.1 What is closed
+Rewritten on 2026-11-27, after the security review, to say only what the
+build was seen to do. **Tested** names the test that fails when the claim
+stops being true; **reasoned** means no test stands behind it. Everything
+was measured on one machine (Linux 7.2, `fs.suid_dumpable=2`, a piped
+`core_pattern`, `kernel.yama.ptrace_scope=1`).
 
-| Reader | Today | After (home encrypted, kept original deleted) |
+### 1.1 What an encrypted home is protected from
+
+| Reader | What they get | How it is known |
 |---|---|---|
-| Offline copy of the workspace directory **without the passphrase**: a `tar` of the workspace (the documented backup, `docs/install.md` ("To back up, copy the workspace directory")), an rsync to another host, an S3 upload, a filesystem snapshot, a stolen data disk on a manual-unseal install | everything in `homes/` in the clear: agent logins, SSH keys, shell history | ciphertext: file contents, names, symlink targets, xattr values. Visible: the shape of the tree, file sizes (to 4 KiB + header), mtimes, owners and modes |
-| Other unprivileged users on the host | blocked by `0700` on the home (`internal/term/term.go` (`os.MkdirAll(homeDir, 0o700)`)) | blocked the same way; and the mount is unreachable to them (measured: FUSE refuses every kuid but the mounter's) |
-| Host tools run by root or by the service user that walk the filesystem: `updatedb`, backup agents, antivirus, `du`, an admin's `grep -r`, an editor opened in the data directory | read plaintext | see ciphertext. Nothing is mounted in the host's mount namespace, so there is no decrypted path to walk into (measured: 0 host mounts, marker not found — Appendix A, E1/E7) |
-| A host admin browsing `homes/` | reads everything | sees `homes/.enc/<user>/vol/` with encrypted names |
+| **The disk at rest** — a stolen or copied disk, a snapshot, the workspace directory with xbind stopped or the vault sealed, without the vault's passphrase | ciphertext: file contents, names, symlink targets, xattr values. Visible: the shape of the tree, sizes (to 4 KiB + header), mtimes, owners, modes; the account's id and instance in the volume's directory name; `data/homestore/homes.json` (which accounts have an encrypted home, and since when) | tested: `TestHomeEncrypted` writes a marker as a file's content and as a file's name and finds it nowhere under the workspace, with the session open and after it; `TestHoldStack` the same for the stack alone |
+| **Backups** of the workspace directory (the documented backup is a copy of it) | the same ciphertext; it restores only with the passphrase | reasoned: a backup is a copy of the files the at-rest test reads. No backup tool was run |
+| **A sealed vault** on a running xbind | no session starts and no key is derived; sealing ends the sessions and the holds, and no gocryptfs is left with a key | tested: `TestHomeSealedVault`, `TestSeal` (an open made while the seal runs is refused; a seal does not return while an open is still starting a hold), `TestAHoldThatWillNotEnd` (a hold that cannot be ended is an error the seal returns — it is not passed over) |
+| **Other users of the host** — neither root nor xbind's uid | nothing | tested for the mount and the processes: `TestHomeHostView` — a process of another uid (a sub-uid, no capabilities) tries the hold's init, gocryptfs and a session through `/proc/<pid>/root`, `cwd`, `fd`, `mem`, `maps`, `environ`, a ptrace attach and signals; all 15 attempts are refused, and the same list run as xbind's uid is not (the control). Reasoned for the files: the ciphertext is mode 0700 of xbind's uid |
+| **Host tools that walk the filesystem**, as any user, root included: `updatedb`, backup agents, antivirus, `du`, an admin's `grep -r` | ciphertext only: the decrypted home is in **no mount table of the host** — not xbind's, not pid 1's — so there is no path to walk into | tested with a session open: `TestHomeHostView`, `TestHoldStack` |
+| **Code in a sandbox** — a tile's backend, a build, xbind's own file tools, a terminal or an agent session of anybody, with sub-uids or on a single-uid host | no way to a hold or to gocryptfs, and none to the volume beneath its own home: they are in no pid namespace it has (no `/proc` entry, no signal, no ptrace) and in a sibling user namespace (no capability over them) | tested: `TestSandboxesCannotReachAHold` — six kinds of sandbox, both uid modes; the control binds the HOST's `/proc` into one and reaches only the listing of the holds' fd numbers. The raw volume is handed to `internal/confine` alone (`TestRawVolumeIsConfinesAlone`) |
 
-### 1.2 What is only raised (live host, vault unsealed)
+### 1.2 What it is NOT protected from, while a session is open
 
-Root on the host, and **any process running as xbind's own user**, can still reach the plaintext while a person has a session open. None of these is prevented; each now takes a deliberate step:
+**Root on the host, and any process running as xbind's own uid on the
+host, read an open home.** Measured, and asserted by a test so that the
+documentation cannot drift from the code: `TestHomeHostView` reads a file
+of the home from a host process of xbind's uid through
+`/proc/<hold pid>/root/v/home/…`. The reason is the kernel's, not a gap in
+the build: the hold's user namespace is owned by xbind's uid, and the
+owner of a user namespace has every capability over it from outside; root
+has them over everything.
 
-- `/proc/<session pid>/root/…/homes/<user>/` — works for the same uid and for root. **Measured**: a host process of xbind's uid read a file of the session's home this way, through the overlay clone and through a raw clone (E7).
-- `nsenter -t <pid> -U -m`, ptrace of a session process or of gocryptfs.
-- The key: gocryptfs holds the volume's master key in memory; xbind holds the vault DEK (`internal/vault/barrier.go`: `Barrier.dek`, mlock best-effort in `setDEK`; the limits are stated in the package comment). Root reads either.
-- Plaintext file data sits in the kernel page cache while mounted, and gocryptfs' heap and the page cache can reach **swap** — encrypted swap is the host's business (unverified on any install).
+- **The files**: `/proc/<pid>/root` of a hold or of a session, `nsenter
+  -U -m`, ptrace of a session process.
+- **The key**: gocryptfs holds the volume's master key for as long as a
+  session is open, and every home's key follows from the vault's data key,
+  which is in xbind's memory for as long as the vault is unsealed
+  (`internal/vault/barrier.go`: mlock is best-effort). What xbind does
+  about its own copies is small and is said as it is (`keys.go`): the two
+  buffers it owns are overwritten once the key is in the hold's pipe; the
+  HKDF reader's last block — which IS the subkey — and whatever copies Go
+  made are not reachable and stay until the collector reuses the space.
+  Wiping is not the boundary.
+- **Core files**: with `fs.suid_dumpable=2` and a piped `core_pattern` a
+  process that changed its ids is dumped to root's collector whatever its
+  `RLIMIT_CORE` says. gocryptfs is therefore non-dumpable, and stays so
+  across its changes of ids (measured: dumpable reads 2 without the
+  patch's re-assertion, 0 with it; `TestHoldStackKeyHoldersAreNotDumpable`,
+  and `TestAsUserKeepsUndumpable` in the patch). The hold's init sets the
+  same flag; that cannot be observed from outside it and is not claimed.
+- **Swap**: a home's plaintext pages and gocryptfs' heap can be written to
+  swap unless the hold has a cgroup leaf of its own (`memory.swap.max=0`),
+  which needs cgroup delegation. Without delegation nothing prevents it
+  (§9.0, decision 2).
+- **gocryptfs itself** runs as root of the hold's user namespace with four
+  capabilities (`CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `FSETID`; `SETUID` and
+  `SETGID` too where sub-uids are mapped), `no_new_privs`, an empty
+  environment, and no seccomp filter (§9.0, decision 3;
+  `TestHoldStackGocryptfsIsConfined`).
 
-One reader inside the workspace, not on the host: an **admin's session** keeps `CAP_SYS_ADMIN` in its user namespace today and can re-bind the workspace without its masks (D245's review H1, `plans/wsagent/home-on-untrusted-tiles.md` §2 (review H1)) — so tile code in an admin's session can read every plaintext home, and after this change every *kept original*. Of an encrypted home it finds only ciphertext. `privilege-model.md` Part A (every session gets the member sandbox) closes this; until then it is a reason to delete kept originals sooner.
+So **xbind's uid is inside the trust boundary**: whatever runs as that uid
+on the host outside a sandbox reads every open home. The owner was told so
+and did not object. Whether holds should run under another host uid is an
+open decision (§9.0, decision 1), not work in this plan.
 
-### 1.3 Auto-unseal installs — what they actually gain
+One reader inside the workspace, not on the host: an **admin's session**
+keeps `CAP_SYS_ADMIN` in its user namespace today and can re-bind the
+workspace without its masks (D245's review H1, `plans/wsagent/
+home-on-untrusted-tiles.md` §2) — so tile code in an admin's session can
+read every plaintext home, and after migration every *kept original*. Of an
+encrypted home it finds only ciphertext, and it cannot reach a hold (the
+row above: an admin's terminal is one of the six sandboxes tested).
+
+### 1.3 Tile data is protected less than a home
+
+Tile data is encrypted by the same gocryptfs with keys from the same
+vault, and at rest or sealed it is as safe as a home. Unsealed it is
+weaker, and this plan does not change that (decision 6b):
+
+- its decrypted view is an **ordinary mount in the host's mount
+  namespace**, at `.xbin/resenc/<scope>/<name>` (`internal/resenc/
+  resenc.go`, `MountPath`): every host tool that walks the workspace as
+  xbind's uid or as root reads plaintext by path, with no namespace to
+  enter, and the recursive workspace bind carries the mount into every
+  terminal's mount table;
+- its gocryptfs runs in the host's namespaces as xbind's uid, with
+  **xbind's whole environment** — on an auto-unseal install that includes
+  the vault's passphrase. Seen in this review; released code, not changed
+  here.
+
+A home's "no host tool reads it by path" is a property of homes only.
+
+### 1.4 Auto-unseal installs — what they actually gain
 
 Auto-unseal keeps the passphrase on the host: `/etc/xbin/xbin.env`, mode 0600 (`deploy/install.sh` (the `XBIN_VAULT_PASSPHRASE=` line, `chmod 600`)), and in xbind's process environment (`docs/install.md` ("Env auto-unseal")). (The brief mentions the journal: I found the one-time login URL there, `docs/install.md` ("The login URL is in the log"), and no code that logs the passphrase — not exhaustively verified.)
 
@@ -228,7 +297,7 @@ Auto-unseal keeps the passphrase on the host: `/etc/xbin/xbin.env`, mode 0600 (`
 
 The UI should label such an install truthfully: "encrypted at rest; this host can unlock by itself".
 
-### 1.4 What this plan does not cover
+### 1.5 What this plan does not cover
 
 Still plaintext on the host after this change, per person or per tile:
 
@@ -236,7 +305,7 @@ Still plaintext on the host after this change, per person or per tile:
 - agent-session transcripts: `data/agent-history/<user>/<tile>/<id>.json` (`internal/term/history.go` (its header), written) — decision 6a;
 - per-tile terminal layers `.xbin/term/<key>/upper` (`internal/term/term.go` (the layer's `upper`/`work`)) — decision 6c;
 - tile source and work trees (workspace files by nature), logs, prefs;
-- tile data **while unsealed**: its decrypted views are ordinary host mounts at `.xbin/resenc/<scope>/<name>` (`internal/resenc/resenc.go` (`MountPath`)), carried into every terminal's mount table by the recursive workspace bind (`internal/term/binds.go` (the recursive workspace bind)) — decision 6b;
+- tile data **while unsealed** (§1.3) — decision 6b;
 - homes on a workspace run **without `--isolate`** (§3.6) and on hosts where the mount cannot be made (§3.7).
 
 Not provided by gocryptfs: protection against an offline attacker who *rolls back* or deletes individual ciphertext files (each block is authenticated; the tree as a whole is not).
@@ -247,7 +316,7 @@ Not provided by gocryptfs: protection against an offline attacker who *rolls bac
 
 Tile data today: `resenc.Manager.password(resID)` calls `Barrier.DeriveKey("fs:"+resID)` — HKDF-SHA256 over the vault DEK — and base64-encodes the 32 bytes as the gocryptfs password, fed on stdin (`internal/resenc/resenc.go` (`Manager.password`); `internal/vault/barrier.go` (`DeriveKey`)). gocryptfs wraps its own random master key with that password in `gocryptfs.conf`.
 
-Homes use the same two functions with the label **`home:<account id>`**. A volume always belongs to an **account**: the label and the directory `homes/.enc/<account id>/` are keyed by the account's id, never by the home key `owner` (the root token's, `internal/term/homes.go` (`HomeKey`, `sanitizeHomeKey`)) — the token is no person and gets no key (§10). For every account today the id *is* the home key (`internal/users/users.go` (`userIDRe`)). Not `fs:home/<key>`: a tile scope named `home` with a resource named after a user would derive the same label (`resLabel`, `internal/broker/resenc_wire.go` (`resLabel`)). New volumes are initialised with `-scryptn 10`, as partition volumes are and for the same reason — the password is already a 256-bit key (`internal/resenc/resenc.go` (`partitionScryptN`)). Measured: init 12 ms, mount 16 ms (default cost: 120 ms each).
+Homes use the same two functions with the label **`home:<account id>:<instance>`**. A volume always belongs to an **account** — to one INSTANCE of an account id, since an id can be deleted and given again (§3.11): the label and the directory `homes/.enc/<account id>.<instance>/` are keyed by the account's id and the nonce the users store gave that account record, never by the id alone, and never by the home key `owner` (the root token's, `internal/term/homes.go` (`HomeKey`, `sanitizeHomeKey`)) — the token is no person and gets no key (§10). For every account today the id *is* the home key (`internal/users/users.go` (`userIDRe`)). Not `fs:home/<key>`: a tile scope named `home` with a resource named after a user would derive the same label (`resLabel`, `internal/broker/resenc_wire.go` (`resLabel`)). New volumes are initialised with `-scryptn 10`, as partition volumes are and for the same reason — the password is already a 256-bit key (`internal/resenc/resenc.go` (`partitionScryptN`)). Measured: init 12 ms, mount 16 ms (default cost: 120 ms each).
 
 The password reaches the hold on an inherited pipe (`-passfile /dev/fd/N`); never argv, environment or disk.
 
@@ -259,7 +328,7 @@ The password reaches the hold on an inherited pipe (`-passfile /dev/fd/N`); neve
 | **Vault passphrase change** | Nothing. `Barrier.Rekey` re-wraps the DEK and leaves it unchanged (`internal/vault/barrier.go` (`Rekey`)), so every derived password is unchanged — the same as tile data. |
 | **Re-keying one home** | Not planned. `gocryptfs -passwd` only re-wraps the master key (the broker already does this for deployments: `internal/broker/deployseed_copy.go` (the `gocryptfs -passwd` re-wrap)); new data keys mean copying into a new volume — the migration engine can do it later. |
 | **Account deletion** | Sessions end, the hold ends (key out of memory). The ciphertext is **kept**, as a deleted person's plaintext home is kept today (`docs/auth.md` ("their `homes/<old>` stays on disk")); for a partition holder it moves to `data/orphans/<id>-<uid8>/` (`internal/broker/partitionpeople.go` (the move to `data/orphans/<id>-<uid8>/`)) — the move becomes a rename of `homes/.enc/<key>` as well. **Key destruction is the admin's explicit purge**: remove `gocryptfs.conf` first, then the tree. After that the data is unrecoverable on this disk; copies in host backups remain decryptable with the vault passphrase until those backups are pruned. |
-| **Same user id created again** | Gets the old home, as today (the home key is the id). Unchanged, not improved. |
+| **Same user id created again** | An **encrypted** home: never the old one — the new account is another instance, with another key and another directory name; the old volume is kept beside it, unopened (§3.11). A **plaintext** home `homes/<id>`: still goes to whoever has the id, as today — WP3 has to decide that case (§3.11, item 4). Deleted ids are remembered (`retiredIds`); refusing to give one again is an open decision (§9.0, 5). |
 | **Restore on another host** | Copy the workspace directory (it contains `data/vault/.barrier.json` and `homes/.enc/`), unseal with the passphrase. The derivation is deterministic and `gocryptfs.conf` is self-contained. Not run end to end here. |
 
 ### 2.3 A sealed vault
@@ -424,11 +493,15 @@ why.
 A package with tests and a probe. **Nothing calls it**: no session is
 handed an encrypted home and none is created until WP3.
 
-**On disk.** `homes/.enc/<account id>/` holds `vol/` (the cipher
-directory), `state.json` (`{"v":1,"state":"encrypted","account":"<id>",
-"since":…,"born":true}` — `account` is the id the key was derived for,
-so a directory renamed by hand is noticed) and `lock`. `StateOf` answers
-plain (no directory at all), migrating or encrypted; a directory that is
+*(Read with §3.11: the review changed the names, the meaning of "plain",
+the seal and the sweep. Where the two differ, §3.11 is the code.)*
+
+**On disk.** `homes/.enc/<account id>.<instance>/` holds `vol/` (the
+cipher directory), `state.json` (`{"v":1,"state":"encrypted",
+"account":"<id>","instance":"<32 hex>","since":…,"born":true}` — the
+account and instance the key was derived for, so a directory renamed by
+hand is noticed) and `lock`. `StateOf` answers plain (no directory AND no
+entry in xbind's record, §3.11), migrating or encrypted; a directory that is
 there with no `state.json`, one that does not parse, a state or a format
 it does not know, another account's, a link or a file in its place, or
 `encrypted` without a volume, is `ErrStateUnreadable` — the person's
@@ -445,8 +518,9 @@ directory given its name by ONE rename that replaces nothing
 a window in which `homes/.enc/<id>` exists without a state, which by this
 document's own rule refuses that person for good. A creation that fails
 removes the files it made, each by name; a directory with anything else
-in it is left whole. A stale `.new-…` from a crash is left alone (it is
-no home: no account id starts with a dot).
+in it is left whole. A stale `.new-…` from a crash is no home (no account
+id starts with a dot) and is cleared at the next boot by its name and its
+marker (§3.11).
 
 **Opening** (`Acquire` → a `Lease`). Per account, under that account's
 lock: state must be encrypted; the host must be able (`Available`); the
@@ -463,15 +537,16 @@ before the report is done; the sessions to end are those whose lease is
 left; an open that was starting a hold across the seal closes it again.
 
 **Where the key is** — in the package's own words, `doc.go`. In short:
-derived in xbind at the first lease (32 bytes and their base64 text, both
-zeroed once written), then only in a pipe the hold's init passes on and
+derived in xbind at the first lease (32 bytes and their base64 text: the
+two buffers xbind owns are overwritten once written — which is not every
+copy, §1.2), then only in a pipe the hold's init passes on and
 never reads, then in gocryptfs (non-dumpable, core limit 0, no swap where
 it has a leaf) until the last lease, a seal or a death kills it. Never an
 argument, an environment variable or a file. The hold's init gets a
 three-variable environment of its own, gocryptfs an empty one: xbind's
 may hold `XBIN_VAULT_PASSPHRASE`.
 
-**The cgroup leaf** (`CgroupLeaf`): `home-<id>` under xbind's delegated
+**The cgroup leaf** (`CgroupLeaf`): `home-<id>.<instance>` under xbind's delegated
 subtree, `memory.max` 1 GiB (`HoldMemMax` — this document's §3.4 asked for
 a ceiling and named none; the number is the build's, far above the
 measured use, and reaching it ends that one person's sessions),
@@ -496,27 +571,143 @@ cgroup leaf. One rename: the new volume getting its name, replacing
 nothing. Nothing else — no volume, no plaintext home, no home copy, on no
 path.
 
-**For WP3.** `term.homeBind` asks `StateOf(account id)`: plain or
-migrating → the plaintext bind as today; encrypted → `Acquire`, the bind
-is `sandbox.Bind{Dst: <ws>/homes/<home key>, Mount: lease.Mount()}`,
-`Release` when the sandbox is gone; an error → the session is refused with
-it. A new account with no `homes/<id>` and no `homes/.enc/<id>` gets
-`Create` when `Available()` is nil; when it is not, a plaintext home as
-today, labelled with the reason; when the vault is sealed, a refusal —
-never a plaintext home because the vault happened to be sealed. `Probe`
-runs at boot with `Options.NoVault` and `Isolated` from boot's own
-resolution; `Seal` is called from `apiVaultSeal` after `barrier.Seal()`
-with `EndSessions` wired to the terminal manager; `Ended` ends the
-sessions whose lease is done. And each session watches its own lease:
-`Lease.Done()` closed means its home answers nothing but errors, whoever
-ended the hold — an open that slips in between a seal's `EndSessions` and
-the hold's end gets a lease that is done at once, and no callback names
-that session. The root token's sessions never reach the
-store (`checkAccount` refuses `owner`). Skeleton dotfiles (§4.1 row 2)
-are still to be written by the hold's init. Open for WP3 to decide: a
-person with an encrypted home on a tile they have not trusted — D245's
-copy has a host-path lower, which an encrypted home does not have (refuse
-until WP4, or pull WP4 into release A).
+**For WP3**: §3.11, "What WP3 has to do with this" — the list written
+before the review is replaced by it.
+
+### 3.11 After the security review (2026-11-27) — as built, where it differs from §3.9 and §3.10
+
+The review of `d2dbcab1` found one High, four Mediums and nine Lows. Each
+fix was seen to fail first with its rule taken out (the log of those runs
+is kept with the branch's notes). Where this section and an earlier one
+disagree, this one is the code.
+
+**Whose a volume is — an account's INSTANCE.** A user id is a login name
+and can come again: an account is deleted, another is made under the same
+id. xbind never deletes the first one's volume, so at `homes/.enc/<id>`,
+keyed by `home:<id>`, the second person would have opened it. A home is
+now an `Account{ID, Instance}`: the id and the nonce the users store gives
+each account record once (`users.User.UID`, 32 hex digits, minted by
+`EnsureUID`; partitions are keyed by it for the same reason). The volume's
+directory is `homes/.enc/<id>.<instance>/`, its key label
+`home:<id>:<instance>`, and `state.json` says both. Another account of the
+id does not find the volume (its own name is another), derives another
+key, is answered "plain", and gets a volume of its own BESIDE the old one;
+`Kept(a)` lists the volumes of other instances of the id. A directory
+renamed by hand to pass for the new account's is refused — "a kept home
+of a deleted account" — and one whose `state.json` was rewritten too is
+refused by gocryptfs ("Password incorrect": the key is the instance's;
+`TestHomeOfAnotherAccountWithTheSameID`, on a real volume). The old volume
+is never opened, moved or deleted. An account without an instance is
+refused (`ErrNotAnAccount`) — never a volume keyed by the id alone.
+
+**Ids that come again** are also remembered where they are deleted:
+`users.Store.Delete` writes the id's tombstone (`retiredIds` in
+`data/users.json`: when, and the deleted account's uid) in the write that
+deletes the account. REFUSING to give such an id to a new account is built
+(`RefuseRetiredIDs`: `Upsert` of a new id and `UpsertInvited` answer "this
+id belonged to a deleted account", the API 409) and **switched off** —
+§9.0, decision 5.
+
+**"Plain" needs two silences (M3).** `StateOf` answered "plain" for a
+missing `homes/.enc/<id>`: with `homes/` on a disk that is not mounted, a
+person whose home is encrypted would have been given an empty plaintext
+home on the root disk. Now xbind keeps its own record of the homes it
+keeps encrypted OUTSIDE `homes/` — `data/homestore/homes.json`, written
+when a home is born and repaired from a volume it had lost track of — and
+"plain" is answered only when neither the volume nor the record exists. A
+record without its volume ("is homes/ on a disk that is not mounted?"), a
+record that cannot be read, and a `homes/` that is no longer the directory
+it was when xbind started (device and inode of what the path resolves to)
+are refused with the reason. An unreadable record is never rewritten.
+
+**A seal lets nothing in (M2).** An open on a hold that already ran did
+not look at the seal and got a live lease. A hold now carries the epoch it
+was started in and is leased in no other; `Seal` sets a flag before the
+first session is ended, under which nothing is opened or created; and it
+waits for an open that was starting a hold (which ends it again) before
+it returns. `Seal` returns `(accounts, ended, err)` and `Close` an error:
+every hold that could not be ended (L1) — `sandbox.Hold.End` kills the
+init, waits 15 s, kills again, waits again, and answers an error when the
+process is still there; the home's cgroup leaf is emptied with
+`cgroup.kill` as well.
+
+**The probe's "no" is asked again (M1b)** after a wait that doubles from
+5 s to 5 min; a "no" that follows from how xbind was started (no
+sandboxes, no vault, no binary) is kept. It is never an answer about a
+home that IS encrypted: `StateOf` does not ask it, and `Acquire` on such
+a host is refused ("is not opened any other way").
+
+**What a killed xbind left (L9)** under `homes/.enc` — a probe's volume, a
+volume whose creation never got its name — is cleared at boot, once,
+before the first probe. Only an entry whose NAME is a probe's or a
+creation's (`.probe-…`, `.new-…`: a home's name starts with an account
+id, which never starts with a dot), that is a real directory and not a
+link, AND that holds the marker file only those have (`Create` writes it
+first and takes it out before the volume gets its name; a named volume
+never holds it at its top). A creation goes file by file, by name, and
+stays whole if anything else is in it. `TestSweep` plants both markers
+inside a real home, links with the names, and directories with the name
+alone: none is touched.
+
+**The hold (H1, M1, L1, L2, L6).** Every request on the hold's socket
+carries an id that the answer echoes; any transport error, timeout, wrong
+id, missing or unexpected fd ENDS the hold (a later answer can no longer
+be taken for an earlier request's), and every clone is checked to be what
+was asked for (filesystem type and the root's device and inode). Nothing
+of a launch is made at a fixed or guessable host path: the base
+directories are `MkdirTemp` under a directory only xbind can write
+(`<runtime dir>/xbin-<hash>/sbx`; `$TMPDIR` only where no runtime
+directory is configured — a bare `xbind` started by hand without
+`XDG_RUNTIME_DIR`), and what a crash leaves there is an empty directory
+that the next boot removes by an exact, owned pattern. gocryptfs keeps
+four capabilities (six with sub-uids) and `no_new_privs`; it is
+non-dumpable across its changes of ids.
+
+**The raw volume** is reached through `confine.MountedVolume` and no other
+way: `Lease.RawVolume` takes a token only `internal/confine` can make.
+
+**A copy of an encrypted home is refused** until WP4: `term.Manager.
+EncryptedHome`, asked in `homeBind` where a D245 copy is about to be made.
+The old way would put a plaintext lower and a plaintext upper on the host.
+Nothing wires the hook yet.
+
+**The build (L3, L7).** `hack/build-gocryptfs.sh` pins gocryptfs v2.6.1
+and go-fuse v2.8.0 by module hash and commit in both build paths, and
+refuses a published build whose builder image is not pinned by digest.
+**The digest itself is not filled in** (`BUILDER_DIGEST=""`): it needs one
+registry lookup, which this work was not allowed. CI has a job `homes`
+(`make homes-check`) that REQUIRES the hold and homestore tests — a
+missing userns, FUSE or gocryptfs fails it instead of skipping. Neither
+the job nor the docker build path has been seen to run.
+
+**What WP3 has to do with this.**
+
+1. The instance is `users.EnsureUID(id, "")`, asked when the person's
+   home is first looked at. It must not be ADOPTED from a volume's name or
+   from homestore's record for an account that is younger than that home —
+   that is exactly the deleted person's home handed to the next. Adoption
+   is right only where partitions already do it (PD-43,
+   `adoptablePartitionUID`: the account's record is older than the data
+   and lost its uid to an older xbind); it needs its own test.
+2. `StateOf` refuses → the session is refused with the reason. Never the
+   plaintext bind, never `Create`.
+3. `StatePlain` and **no** `homes/<id>` → `Create` when `Available()` is
+   nil; sealed → refused; unavailable → plaintext as today, labelled.
+4. `StatePlain` and `homes/<id>` **exists**: today that directory goes to
+   whoever has the id — also to a new account made under a deleted one's
+   id (§2.2). With instances this is the one place left where a deleted
+   person's home reaches the next person. WP3 has to decide it (refuse
+   when the id has a tombstone or the directory is older than the account;
+   an admin hands it over explicitly) — not decided here.
+5. Every session watches its own `Lease.Done()`; `Options.Ended` and
+   `EndSessions` are wired to the terminal manager.
+6. `Seal` runs from `apiVaultSeal` after `barrier.Seal()`, and its error —
+   a hold that could not be ended — goes into the response and an alert.
+   `Release`'s and `Close`'s errors are logged the same way.
+7. `term.Manager.EncryptedHome` is wired to `StateOf`; `Probe` runs at
+   boot with boot's own `Isolated` and `NoVault`.
+8. Before a release: `BUILDER_DIGEST`, the `homes` job green on a runner,
+   the kernel matrix (§8.1 test 13).
 
 ## 4. Every host-side access to a home
 
@@ -653,7 +844,7 @@ Rule 1 (boot migrations additive, idempotent): boot itself changes nothing — t
 | **Two xbinds on one workspace** | the second cannot take a volume's flock and its sessions fail with "this home is already being served". Two gocryptfs on one cipher directory never run |
 | Seal / shutdown race with a start | `homestore` keeps an epoch like `resenc`'s (`internal/resenc/resenc.go`: `Manager.epoch`, `record`): a start that began before a seal closes the hold it made |
 | `state.json` unreadable, or `.enc/<user>` without state | sessions refused (§5.1) |
-| The host's `homes/` is a symlink that now dangles (the other disk is not mounted) | the hold's bind fails → refused. Never a new empty volume |
+| The host's `homes/` is a symlink that now dangles, or resolves to an empty mount point (the other disk is not mounted) | refused, for every person xbind's own record (`data/homestore/homes.json`) says has an encrypted home, and for everybody when `homes/` is not the directory it was at boot (§3.11). Never a new empty volume, never an empty plaintext home |
 | A person's hold uses too much memory | its own cgroup leaf; an OOM kill is the "gocryptfs dies" row |
 
 ## 8. Tests and work
@@ -682,7 +873,7 @@ Under isolation, real sandboxes, sub-uid and single-uid mapping:
 |---|---|---|---|---|
 | **0** | (D245 shipped in v0.3.82.) Generalise the hold — a spec that is a stack (optional crypt volume, named overlays), named requests on the socket, `raw` clone; `Bind.Mount` usable from `confine.Cmd`; `Bind.Src` no longer stat'ed for a `Mount` bind; D245's layer location behind one function so "inside a volume" can be an answer. D245's behaviour unchanged, its tests green | D245 | M | with WP2 |
 | **1** | gocryptfs patch 0002 (serve an inherited `/dev/fuse` fd as root), build, a boot probe that refuses a binary without it; verify owner preservation with a handed-over fd | — | S | no |
-| **2** | `internal/homestore`: keys (`home:<user>`), volume init, the home hold (FUSE by the init, gocryptfs, `own` overlay, flock, cgroup leaf, no core dumps), refcounts, death watch, seal hook, availability probe | 0, 1 | L | **yes** |
+| **2** | `internal/homestore`: keys (`home:<id>:<instance>`), volume init, the home hold (FUSE by the init, gocryptfs, `own` overlay, flock, cgroup leaf, no core dumps), refcounts, death watch, seal hook, availability probe | 0, 1 | L | **yes** |
 | **3** | Terminal integration: born-encrypted homes, `homeBind` from state, skeleton seeding in the hold, sealed-vault refusal and wording, `SealHomes` on seal, refusal without `--isolate`, session rows, VM path, tests 1–5, 8–10 | 2 | M | **yes** (with 2) |
 | **4** | D245 copies inside the volume for people with encrypted homes: overlays on demand, size and forget through confined runs with the `raw` clone, orphans by click only | 2, D245 | M | **yes** (the shared-volume question, §9) |
 | **5** | Migration engine: state machine, `bx __treesum`, the restartable copier, preflight refusals, space rule, worker and pre-emption, flip, kept list and explicit delete (shared with `privilege-model.md` B3's panel), export/import/rename, API + `bx homes`, events, alerts, tests 6, 7, 11, 12; the source directory comes from the `HomeKey` resolver, and `owner` without an account is skipped (§10) | 2, 3 (and 4 for people with copies); `privilege-model.md` B3 if it has landed | L | **yes** — a data-loss review more than a security one |
@@ -691,7 +882,7 @@ Under isolation, real sandboxes, sub-uid and single-uid mapping:
 | **8** | Test helpers for §4.3; the kernel matrix | 3 | M | no |
 | **9** | Decision 6a: seal `data/agent-history` with `EncryptFor` | — | S | light |
 
-**Release A (useful first slice): WP0–3, 6 (words only), 7, 8.** New homes are encrypted; existing homes untouched and labelled. **Release B: WP4, 5, rest of 6.** D245 shipped before release A, so plaintext copy layers exist in the wild; WP5 migrates them with the home, under the same keep-the-original rule. Until WP4, a person with an encrypted home has their D245 copies where D245 puts them — plaintext layers under `data/home-copies/` over a lower that is the encrypted home's overlay — which WP3 has to decide: refuse a copy session for an encrypted home until WP4, or ship WP4 in release A.
+**Release A (useful first slice): WP0–3, 6 (words only), 7, 8.** New homes are encrypted; existing homes untouched and labelled. **Release B: WP4, 5, rest of 6.** D245 shipped before release A, so plaintext copy layers exist in the wild; WP5 migrates them with the home, under the same keep-the-original rule. Until WP4, a person with an encrypted home has their D245 copies where D245 puts them — plaintext layers under `data/home-copies/` over a lower that is the encrypted home's overlay — which was the review's to settle: **a copy session for an encrypted home is refused until WP4** (`term.Manager.EncryptedHome`, §3.11) — a plaintext layer under `data/home-copies/` is what the encryption is for not having.
 
 ## 9. Open and unverified
 
@@ -712,7 +903,69 @@ handed-over fd, with `-allow_other`; item 8 — locks and inotify are shared
 across two sessions' clones. Still open: 1 (every test so far ran on 7.2
 only), 2, 3, 5, 6, 7, 9.
 
+### 9.0 Decisions for the owner
+
+Open after the security review. None blocks WP3 except where it says so;
+each has a recommendation in one line.
+
+1. **Is xbind's own uid inside the trust boundary?** Today it is: a host
+   process of xbind's uid reads an open home (§1.2, tested). Moving the
+   holds under another host uid needs a privileged helper (setuid, or a
+   root service) to start them — new privileged code on every install.
+   *Recommendation: keep xbind's uid inside the boundary for release A and
+   say so in the docs; revisit only together with the privilege model.*
+2. **Keys and plaintext can reach swap where xbind has no delegated
+   cgroup.** With delegation a hold has `memory.swap.max=0`; without it
+   nothing keeps gocryptfs' heap or the page cache out of swap.
+   *Recommendation: do not refuse such installs; label them ("homes are
+   encrypted on disk; this host can swap their keys") in `bx doctor` and
+   the admin console, and document encrypted swap or delegation as the
+   fix.*
+3. **A seccomp filter for gocryptfs.** It runs with four to six
+   capabilities, `no_new_privs`, no network and an empty environment, and
+   no syscall filter. A filter narrows what a compromised gocryptfs could
+   try against the kernel; a wrong one breaks a file operation in
+   somebody's daily work.
+   *Recommendation: not in release A; add it after the kernel matrix, from
+   a recorded syscall profile, behind a switch for one release.*
+4. **The 1 GiB memory ceiling of a person's hold** (`HoldMemMax`). The
+   number has no measurement behind it at scale (20–80 MiB seen); reaching
+   it ends that one person's sessions.
+   *Recommendation: keep 1 GiB for release A, alert when a hold passes
+   half of it, and make it a workspace setting before release B.*
+5. **Never giving a deleted account's id to a new account** (the owner:
+   "ideally we'd just not reuse IDs also"). Recording is live: every
+   deletion writes the id's tombstone into `data/users.json`. Refusing is
+   built and switched OFF (`users.Store.RefuseRetiredIDs`), because
+   refusing breaks flows that exist today:
+   - an admin, or a provisioning script, removes a person and later adds
+     them again under their id (`bx user rm` then `bx user add`) — the
+     refusal is the point, but it is a change to what a workspace of
+     v0.3.79 could do, and there is no way back from a mistaken delete;
+   - **SSO**: a person whose account was deleted signs in again and is
+     provisioned under the id their email gives. Options: refuse the
+     sign-in until an admin acts; give the next free id (`jane-2`); give
+     the same id as a new account (as today — no uid, so none of the old
+     data);
+   - xbind's own end-to-end tests against a workspace that outlives a run
+     (`test/xbindtest` `AddUser`: delete the earlier run's account, make
+     it again), and about ten tests that model "an id comes again" through
+     the admin API to prove the partitions' defence.
+
+   Existing workspaces have no tombstones: ids deleted before the upgrade
+   are not known. An older xbind that rewrites `users.json` drops them.
+   *Recommendation: switch the refusal on for accounts an admin creates,
+   with an explicit per-request "this is a new person, reuse the id" that
+   the tests and scripts pass; let SSO keep the id as a new account. The
+   instance already keeps the data apart whatever is chosen.*
+
 ### 9.1 For the security review of WP0–2
+
+*(Answered by the review and §3.11: 1 — gocryptfs keeps four to six
+capabilities and `no_new_privs`, seccomp is §9.0 decision 3; 2 — `raw`
+is a policy now, `confine.MountedVolume` alone; 7 — §9.0 decision 4;
+9 — §1.2 and §9.0 decision 1; 10 — `Seal` reports a hold it could not
+end. Still open: 3, 4, 5, 6, 8.)*
 
 Questions the build leaves for an independent reader, before WP3 hands a
 home to a session:

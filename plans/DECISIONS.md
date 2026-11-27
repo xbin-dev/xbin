@@ -6647,3 +6647,14 @@ here: cut from the old end, never reword.
     `/proc/<pid>/root` or the key in memory; an auto-unseal install keeps
     the passphrase on the host; a migrated home's original stays in the
     clear until an admin deletes it.
+  - **Amended after the security review (2026-11-27)**: a volume belongs
+    to an account's INSTANCE, not to its id — `homes/.enc/<id>.<instance>/`,
+    label `home:<id>:<instance>`, the instance being the users store's uid
+    — because an id can be deleted and given again, and the first
+    person's volume is never deleted. xbind keeps its own record of the
+    homes it keeps encrypted outside `homes/` (`data/homestore/homes.json`)
+    and answers "no encrypted home" only when neither the volume nor the
+    record exists. Every deleted id is remembered (`retiredIds` in
+    `users.json`); REFUSING to give one again is built and switched off,
+    the owner's to decide with four other points (the plan's §9.0). The
+    xbind uid is inside the trust boundary, said so (§1.2).
