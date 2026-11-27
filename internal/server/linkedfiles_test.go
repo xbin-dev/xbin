@@ -172,3 +172,49 @@ func TestDeploymentURLServesALinkedFileUnderItsOwnTilesGate(t *testing.T) {
 		t.Errorf("wes /c/apps/a+main/app.js: %d, want served", rec.Code)
 	}
 }
+
+// covers F2 (review of the sweep fixes) — a link to a workspace path no tile
+// owns (a top-level file, an operator's shared directory) is answered as a
+// direct request for that path is, by the same gate: the pseudo-tile
+// owningComponent names (its first segment). A member who reads the
+// linking tile gets what /c/<that path> gives her — 403 for a credentialed
+// load, the file for a sandboxed frame's credential-less one — never more,
+// never less.
+func TestLinkToAPathOfNoTileAnswersAsItsOwnURL(t *testing.T) {
+	w := newAssetWS(t, TileAssetsLegacy)
+	writeWS(t, w.root, map[string]string{
+		"toplevel.txt":  "top",
+		"lib/shared.js": "export const shared = 1;",
+		"lib/page.html": assetPage,
+	})
+	for text, rel := range map[string]string{
+		"../../toplevel.txt":  "apps/a/top.txt",
+		"../../lib/shared.js": "apps/a/shared.js",
+		"../../lib/page.html": "apps/a/lpage.html",
+	} {
+		if err := os.Symlink(text, filepath.Join(w.root, filepath.FromSlash(rel))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ana := w.session("ana")
+	w.do("/c/apps/a/", ana) // her address has signed in (the credential-less rule)
+	for direct, viaLink := range map[string]string{
+		"/c/toplevel.txt":  "/c/apps/a/top.txt",
+		"/c/lib/shared.js": "/c/apps/a/shared.js",
+		"/c/lib/page.html": "/c/apps/a/lpage.html",
+	} {
+		for _, how := range []struct {
+			name string
+			opts []reqOpt
+		}{
+			{"with her session", []reqOpt{ana}},
+			{"as a frame's credential-less subresource", subresource},
+		} {
+			d, l := w.do(direct, how.opts...), w.do(viaLink, how.opts...)
+			if d.Code != l.Code || d.Code == http.StatusOK && d.Body.String() != l.Body.String() {
+				t.Errorf("%s: %s answers %d, %s answers %d", how.name, direct, d.Code, viaLink, l.Code)
+			}
+			t.Logf("%s: %s → %d, %s → %d", how.name, direct, d.Code, viaLink, l.Code)
+		}
+	}
+}

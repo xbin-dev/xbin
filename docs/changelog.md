@@ -72,9 +72,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   and through a deployment URL of a that follows its work tree. The file a
   link reaches is now served under its own tile's gate — read on it, a
   `code:` grant, or legacy's credential-less subresource rule — as a pinned
-  deployment's `deps/` links already were. Who could do it: anyone who
-  writes a tile another person reads. On upgrade: a `deps/` import keeps
-  working for everyone who may read the imported tile
+  deployment's `deps/` links already were. A link to a workspace path no
+  tile owns (a top-level file, a shared directory such as `<ws>/lib/` with
+  no `xbin.json`) answers what that path's own `/c/` URL answers: for
+  someone who isn't an admin, 403 with their session where the file was
+  served before (a sandboxed frame's credential-less script, style or image
+  loads still pass). Who could do it: anyone who writes a tile another
+  person reads. On upgrade: a `deps/` import keeps working for everyone who
+  may read the imported tile; a file shared outside every tile must move
+  into a tile its readers may read, or they need read on it
   ([migration note](/docs/changes/2026-11-27-links-in-tiles-xbind-reads.md)).
 - **Security: `bx fix assets --write` could be made to write outside the
   tile** (every release with `bx fix assets`, up to v0.3.85). It checked
