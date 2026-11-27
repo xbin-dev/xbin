@@ -283,7 +283,7 @@ func (b *Broker) wipePartitionNamespaces(tile string, dryRun bool) (partitionWip
 			rerr, merr := os.RemoveAll(filepath.Join(b.partitionsDir(), escS(scope))), os.RemoveAll(mounts)
 			errs = append(errs, rerr, merr)
 			if rerr == nil && merr == nil { // the volumes are gone: their type records too (volumetype.go)
-				errs = append(errs, b.forgetVolumeTypesUnder(partitionsLevel+"/"+escS(scope)))
+				errs = append(errs, b.forgetVolumeTypesUnder(scopePartitionsKey(scope)))
 			}
 		}
 	}

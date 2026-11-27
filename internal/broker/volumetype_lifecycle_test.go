@@ -81,6 +81,16 @@ func TestVolumeTypeRecordFollowsTheVolume(t *testing.T) {
 	if recordExists(t, b, part) {
 		t.Error("a dropped partition left its volume's record")
 	}
+	// every partition of the scope, removed (a partition mode switch)
+	if !b.ensureVolume(part, fxCalendar, "filesystem") || !recordExists(t, b, part) {
+		t.Fatal("fixture: alice's partition volume, again")
+	}
+	if _, err := b.wipePartitionNamespaces(fxCalendar, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(b.Reg.Root, "data", "resource-types", ".partitions", "apps~calendar")); err == nil || recordExists(t, b, part) {
+		t.Error("removing the scope's partitions left their records")
+	}
 
 	// a restore replacing one of main's volumes, then main's wiped
 	if err := b.dropVolume(mainPics); err != nil {
