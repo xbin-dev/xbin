@@ -493,6 +493,17 @@ func TestCopySkipAndFull(t *testing.T) {
 	if _, err := CopyTree(CopySpec{Src: src, Dst: vol, Name: "home"}); err != nil {
 		t.Fatal(err)
 	}
+	// a change of the same size with a new mtime is copied again
+	q := filepath.Join(src, ".hidden/conf")
+	if err := os.WriteFile(q, []byte("a=2\n"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CopyTree(CopySpec{Src: src, Dst: vol, Name: "home"}); err != nil {
+		t.Fatal(err)
+	}
+	if mustSum(t, filepath.Join(vol, "home")).Digest != mustSum(t, src).Digest {
+		t.Fatal("a file changed to the same size with a new mtime was not copied again")
+	}
 	p := filepath.Join(src, "plain.txt")
 	var st unix.Stat_t
 	_ = unix.Lstat(p, &st)

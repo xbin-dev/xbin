@@ -629,6 +629,55 @@ func TestMigrateSourceChangedMeanwhile(t *testing.T) {
 	}
 }
 
+// homes/<id> replaced by another directory while the run reads it (a
+// host's rename): the copy's and the digest's runs check the directory's
+// identity against the preflight's — not flipped, nothing of the other
+// directory's taken for the home.
+func TestMigrateSourceReplacedMeanwhile(t *testing.T) {
+	w, o := migWorld(t, nil)
+	a := acct("alice")
+	home := w.fixtureHome("alice", false)
+	other := filepath.Join(w.root, "elsewhere")
+	if err := os.MkdirAll(filepath.Join(other, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, point := range []string{"created", "copied"} {
+		w.s.migrateHook = func(p string) error {
+			if p != point {
+				return nil
+			}
+			// the host swaps the two directories
+			aside := home + ".aside"
+			if err := os.Rename(home, aside); err != nil {
+				return err
+			}
+			if err := os.Rename(other, home); err != nil {
+				return err
+			}
+			if err := os.Rename(aside, other); err != nil {
+				return err
+			}
+			return nil
+		}
+		out := w.migrate(a, o)
+		w.s.migrateHook = nil
+		if out.Result != ResultMigrating || !strings.Contains(out.Why, "was replaced meanwhile") {
+			t.Fatalf("swapped at %s: %+v", point, out)
+		}
+		if st, _ := w.s.StateOf(a); st != StateMigrating {
+			t.Fatalf("swapped at %s: flipped (%s)", point, st)
+		}
+		// (and back)
+		aside := home + ".aside"
+		_ = os.Rename(home, aside)
+		_ = os.Rename(other, home)
+		_ = os.Rename(aside, other)
+	}
+	if out := w.migrate(a, o); out.Result != ResultEncrypted {
+		t.Fatalf("with the home back in place: %+v", out)
+	}
+}
+
 // A session on the plaintext home refuses the run; one opened between
 // the digests and the flip refuses the flip — and so does one opened AND
 // closed there (it may have written); and the caller's own count (Busy).
