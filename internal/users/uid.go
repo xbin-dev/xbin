@@ -8,11 +8,14 @@ package users
 //
 // The uid is store-owned: never taken from an API body (Upsert keeps the
 // record's), never on the wire (Public drops it). It is minted lazily, at a
-// person's first partition, so a workspace that never uses partitions keeps
+// person's first partition — or at the birth of their encrypted home, which
+// is keyed by it too (D254) — so a workspace that uses neither keeps
 // today's users.json byte for byte (plans/partitions/10 §A.1). Deleting the
-// user deletes it with the record. An older xbind that rewrites the store
-// drops the field; the partition records carry the uid, and the caller that
-// knows them passes it here to be adopted instead of minted anew.
+// user deletes it with the record (its tombstone keeps it: retired.go). An
+// xbind older than v0.3.66 that rewrites the store drops the field; the
+// partition records carry the uid, and the caller that knows them passes it
+// here to be adopted instead of minted anew. Every uid is given through
+// EnsureUID, which asks its guard first (SetUIDGuard).
 
 import (
 	"crypto/rand"
@@ -39,10 +42,19 @@ func UIDOK(uid string) bool {
 // caller judged theirs — PD-43's re-adoption), a fresh random one
 // otherwise. The record is persisted before the uid is answered, so a uid
 // is never handed out that a restart would forget.
+//
+// It is THE way a record gets a uid — the partitions' first use, their
+// re-adoption at boot, a person's first terminal (D254) all come here —
+// and before it gives one it asks the guard (SetUIDGuard) whether it may:
+// the uid is also the instance an encrypted home is keyed by, and a record
+// that LOST its uid while a home of it is still on disk must not be given
+// another, which would be a second, empty identity beside the real one.
+// A refusal is the guard's error, and the record is left without a uid.
 func (s *Store) EnsureUID(id, adopt string) (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
 	u := s.byID[normalizeID(id)]
+	guard := s.uidGuard
+	s.mu.RUnlock()
 	if u == nil {
 		return "", fmt.Errorf("no such user %q", id)
 	}
@@ -60,6 +72,21 @@ func (s *Store) EnsureUID(id, adopt string) (string, error) {
 		}
 		uid = hex.EncodeToString(b)
 	}
+	// asked outside the lock: the guard looks at the disk, and at this
+	// store's tombstones (WasRetired)
+	if guard != nil {
+		if err := guard(u.ID, uid); err != nil {
+			return "", fmt.Errorf("%s is given no uid: %w", u.ID, err)
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if u = s.byID[normalizeID(id)]; u == nil {
+		return "", fmt.Errorf("no such user %q", id)
+	}
+	if u.UID != "" { // given one meanwhile
+		return u.UID, nil
+	}
 	nu := *u
 	nu.UID = uid
 	s.byID[nu.ID] = &nu
@@ -68,4 +95,16 @@ func (s *Store) EnsureUID(id, adopt string) (string, error) {
 		return "", err
 	}
 	return uid, nil
+}
+
+// SetUIDGuard installs what EnsureUID asks before it gives a record a uid:
+// guard(id, uid) answers why the account id may not be given uid, or nil.
+// Boot wires the encrypted homes' (homestore.Store.Detached): a volume of
+// the id under another instance that no tombstone explains is the
+// account's own home under the uid its record lost, and no new one is
+// given while it is there. nil: every uid is given.
+func (s *Store) SetUIDGuard(guard func(id, uid string) error) {
+	s.mu.Lock()
+	s.uidGuard = guard
+	s.mu.Unlock()
 }

@@ -1,6 +1,7 @@
 package broker
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -124,6 +125,21 @@ func TestPartitionUIDFillers(t *testing.T) {
 	}
 	if _, err := b.mintPartitionUID("erin"); err == nil {
 		t.Error("a mint for nobody")
+	}
+	// D254: a partition's mint goes through the users store's one way to a
+	// uid, which asks its guard first (the encrypted homes' Detached): a
+	// person whose record lost its uid while a home of theirs is on disk
+	// under it gets no partition identity — never a second one
+	refused := errors.New("carol's encrypted home is under another instance")
+	b.Users.SetUIDGuard(func(id, uid string) error {
+		if id == "carol" {
+			return refused
+		}
+		return nil
+	})
+	t.Cleanup(func() { b.Users.SetUIDGuard(nil) })
+	if uid, err := b.mintPartitionUID("carol"); !errors.Is(err, refused) || uid != "" || b.storedPartitionUID("carol") != "" {
+		t.Errorf("a mint the guard refuses: %q, %v", uid, err)
 	}
 }
 

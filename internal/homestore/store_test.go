@@ -269,10 +269,13 @@ func TestStateOf(t *testing.T) {
 			t.Errorf("StateOf(%q): %v, want ErrNotAnAccount", id, err)
 		}
 	}
-	// an account without an instance has no home here: it is xbind's own
-	// fault, said so — never a volume keyed by the id alone
+	// an ACCOUNT without an instance is refused — never "not an account",
+	// which the terminals read as "the plaintext home": its record may have
+	// lost the instance its encrypted home is keyed by. Never a volume keyed
+	// by the id alone either
 	for _, inst := range []string{"", "0123", strings.Repeat("g", 32), strings.Repeat("A", 32), strings.Repeat("0", 33)} {
-		if _, err := s.StateOf(Account{ID: "alice", Instance: inst}); !errors.Is(err, ErrNotAnAccount) || !strings.Contains(err.Error(), "no instance") {
+		_, err := s.StateOf(Account{ID: "alice", Instance: inst})
+		if !errors.Is(err, ErrStateUnreadable) || errors.Is(err, ErrNotAnAccount) || errors.Is(err, ErrHomeDetached) || !strings.Contains(err.Error(), "no instance") {
 			t.Errorf("StateOf(alice, instance %q): %v", inst, err)
 		}
 	}
@@ -788,7 +791,7 @@ func TestCreate(t *testing.T) {
 		{acct("bob"), ErrHomeExists, "it is migrated, not replaced"},
 		{acct("owner"), ErrNotAnAccount, "the owner key has no account"},
 		{acct("../x"), ErrNotAnAccount, "not a plain account id"},
-		{Account{ID: "frank"}, ErrNotAnAccount, "no instance"},
+		{Account{ID: "frank"}, ErrStateUnreadable, "no instance"},
 	} {
 		err := s.Create(c.a)
 		if !errors.Is(err, c.want) || !strings.Contains(err.Error(), c.says) {
@@ -2171,25 +2174,36 @@ func TestSealAndACreation(t *testing.T) {
 	s, f := newTestStore(t, nil)
 	alice, bob, carol := acct("alice"), acct("bob"), acct("carol")
 	initing, goOn := make(chan struct{}), make(chan struct{})
+	var initDone atomic.Bool // the creation's gocryptfs -init has returned
 	inner := s.initVolume
 	s.initVolume = func(v sandbox.HoldVolume, o sandbox.HoldOptions) error {
 		close(initing)
 		<-goOn
-		return inner(v, o)
+		err := inner(v, o)
+		initDone.Store(true)
+		return err
 	}
 	created := make(chan error, 1)
 	go func() { created <- s.Create(alice) }()
 	<-initing
+	// the seal reaches its wait for what is under way (a hook, not a
+	// time: the seal says when it is there), and is past it only once the
+	// creation is done
+	atWait := make(chan struct{})
+	s.sealWaits = func() { close(atWait) }
 	done := make(chan error, 1)
+	waitedEarly := make(chan bool, 1)
 	go func() {
 		_, _, err := s.Seal("sealed")
+		waitedEarly <- !initDone.Load()
 		done <- err
 	}()
 	select {
+	case <-atWait:
 	case err := <-done:
-		t.Fatalf("Seal returned (%v) while a home's creation was running gocryptfs -init with its key", err)
-	case <-time.After(150 * time.Millisecond):
+		t.Fatalf("Seal returned (%v) without waiting for a home's creation that was running gocryptfs -init with its key", err)
 	}
+	s.sealWaits = nil
 	// a creation that comes while the seal is under way is refused, and derives nothing
 	derived := 0
 	s.o.Derive = func(l string) ([]byte, error) { derived++; return testDerive(l) }
@@ -2203,6 +2217,9 @@ func TestSealAndACreation(t *testing.T) {
 	close(goOn)
 	if err := <-created; err != nil {
 		t.Fatalf("the creation that was under way: %v", err)
+	}
+	if <-waitedEarly {
+		t.Fatal("Seal returned while a home's creation was still running gocryptfs -init with its key")
 	}
 	if err := <-done; err != nil {
 		t.Fatalf("the seal: %v", err)
@@ -2396,6 +2413,157 @@ func TestHomeOfAnAccountThatLostItsInstance(t *testing.T) {
 	if _, err := strict.StateOf(now); !errors.Is(err, ErrHomeDetached) {
 		t.Fatalf("with no tombstones wired: %v", err)
 	}
+}
+
+// An ACCOUNT that has no instance at all — its uid lost with an older
+// users.json, and nothing given since — is refused, never answered as the
+// plaintext home (the confirm-review's finding: it was ErrNotAnAccount,
+// which the terminals read as "plaintext, as today"). Where its volume is
+// on disk under the instance it lost, the refusal says so (ErrHomeDetached);
+// where only xbind's record still has it (homes/ on a disk that is not
+// mounted, with .enc there but the volume not), too. The root token's
+// "owner" stays ErrNotAnAccount.
+func TestAnAccountWithoutAnInstanceIsRefused(t *testing.T) {
+	s, f := newTestStore(t, nil)
+	was := acct("alice")
+	if err := s.Create(was); err != nil {
+		t.Fatal(err)
+	}
+	before := tree(t, filepath.Join(s.o.Root, "homes"))
+	inits := len(f.inits)
+	lost := Account{ID: "alice"}
+	for name, err := range map[string]error{
+		"StateOf": func() error { _, err := s.StateOf(lost); return err }(),
+		"Acquire": func() error { _, err := s.Acquire(lost); return err }(),
+		"Create":  s.Create(lost),
+	} {
+		if !errors.Is(err, ErrStateUnreadable) || !errors.Is(err, ErrHomeDetached) || errors.Is(err, ErrNotAnAccount) {
+			t.Errorf("%s of an account that lost its instance: %v — want a refusal naming the detached home, never \"not an account\"", name, err)
+			continue
+		}
+		for _, want := range []string{"no instance", was.volume(), "re-attaches"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("%s: %q does not say %q", name, err, want)
+			}
+		}
+	}
+	// an account of another id, also without an instance: refused, plainly
+	if _, err := s.StateOf(Account{ID: "bob"}); !errors.Is(err, ErrStateUnreadable) || errors.Is(err, ErrHomeDetached) || errors.Is(err, ErrNotAnAccount) {
+		t.Errorf("an account with no instance and nothing on disk: %v", err)
+	}
+	// the record alone still names the lost home: the volume is not there
+	// (an operator's homes/ on a disk that came back without it), the
+	// record is
+	vol := s.dir(was)
+	moved := filepath.Join(t.TempDir(), "elsewhere")
+	if err := os.Rename(vol, moved); err != nil {
+		t.Fatal(err)
+	}
+	if det := s.Detached("alice", ""); len(det) != 1 || det[0] != was.volume() {
+		t.Fatalf("Detached with the volume gone and the record there: %v", det)
+	}
+	if _, err := s.StateOf(lost); !errors.Is(err, ErrHomeDetached) {
+		t.Errorf("an account without an instance, its home known to the record only: %v", err)
+	}
+	if err := os.Rename(moved, vol); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.all()) != 0 || len(f.inits) != inits {
+		t.Fatal("a hold was started or a volume created")
+	}
+	if after := tree(t, filepath.Join(s.o.Root, "homes")); after != before {
+		t.Fatalf("homes/ changed:\n%s\nwas:\n%s", after, before)
+	}
+}
+
+// The LAST Release of a home is ending its hold — the hold is out of the
+// Store's list, its process not yet reaped — when a Seal comes (the
+// confirm-review's finding: the seal found no hold to end, nothing waiting
+// and nothing noted, and said "sealed" while the key could still be in
+// memory). The seal waits for that end; and when the hold will not end, the
+// seal's answer says so.
+func TestSealWaitsForALastReleaseStillEnding(t *testing.T) {
+	for _, stuck := range []bool{false, true} {
+		t.Run(map[bool]string{false: "it ends", true: "it will not end"}[stuck], func(t *testing.T) {
+			s, f := newTestStore(t, nil)
+			alice := acct("alice")
+			if err := s.Create(alice); err != nil {
+				t.Fatal(err)
+			}
+			// the hold's End blocks until the test lets it answer
+			entered, answer := make(chan struct{}), make(chan bool, 1)
+			f.startFn = func(h *fakeHold) error {
+				h.stuck.Store(stuck)
+				return nil
+			}
+			l, err := s.Acquire(alice)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.mu.Lock()
+			hd := s.holds[alice.volume()]
+			hd.h = &gatedEnd{fakeHold: f.all()[0], entered: entered, answer: answer}
+			s.mu.Unlock()
+
+			released := make(chan error, 1)
+			go func() { released <- l.Release() }()
+			<-entered // the last release is inside End: the hold may still have the key
+
+			waiting := make(chan string, 4)
+			s.sealLocks = func(vol string) { waiting <- vol }
+			sealed := make(chan error, 1)
+			go func() {
+				_, _, err := s.Seal("sealed")
+				sealed <- err
+			}()
+			select {
+			case vol := <-waiting:
+				if vol != alice.volume() {
+					t.Fatalf("the seal waits for %s", vol)
+				}
+			case err := <-sealed:
+				t.Fatalf("Seal returned (%v) while the last release was still ending the hold — a key may still be in memory", err)
+			}
+			// (the seal is waiting for the volume's lock, which the release
+			// holds until its End has answered)
+			select {
+			case err := <-sealed:
+				t.Fatalf("Seal returned (%v) while the last release was still ending the hold", err)
+			default:
+			}
+			answer <- true
+			rerr := <-released
+			err = <-sealed
+			if !stuck {
+				if rerr != nil || err != nil {
+					t.Fatalf("release %v, seal %v", rerr, err)
+				}
+				return
+			}
+			if rerr == nil {
+				t.Fatal("the release of a hold that would not end said nil")
+			}
+			if err == nil || !strings.Contains(err.Error(), "alice") || !strings.Contains(err.Error(), "key may still be in memory") {
+				t.Fatalf("Seal with the last release's hold not ended: %v — it must say so", err)
+			}
+		})
+	}
+}
+
+// gatedEnd is a hold whose End waits for the test's answer.
+type gatedEnd struct {
+	*fakeHold
+	entered chan struct{}
+	answer  chan bool
+	once    sync.Once
+}
+
+func (g *gatedEnd) End() error {
+	g.once.Do(func() {
+		close(g.entered)
+		<-g.answer
+	})
+	return g.fakeHold.End()
 }
 
 // "migrating" is a state this xbind never writes. It is what a LATER

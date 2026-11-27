@@ -2,6 +2,7 @@ package users
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -95,5 +96,56 @@ func TestUID(t *testing.T) {
 	}
 	if u, _ := s3.Get("bob"); u.UID != "" || len(u.Devices) != 0 {
 		t.Errorf("an invited bob got the caller's uid %q or devices %v", u.UID, u.Devices)
+	}
+}
+
+// Every uid is given through EnsureUID, and EnsureUID asks its guard first
+// (D254: the uid is also the instance an encrypted home is keyed by — a
+// record that lost its uid while its home is on disk is given no new one).
+// A refusal leaves the record without a uid, persisted as it was; the
+// guard is told the uid that would be given — the adopted one, or the one
+// just minted — and is not asked for a record that has a uid already.
+func TestEnsureUIDAsksItsGuard(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Open(dir)
+	for _, id := range []string{"alice", "bob"} {
+		if _, err := s.Upsert(User{ID: id, Role: RoleUser}, "password1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before, _ := os.ReadFile(filepath.Join(dir, "users.json"))
+	type ask struct{ id, uid string }
+	var asked []ask
+	refuse := errors.New("a home of this account is under another uid")
+	s.SetUIDGuard(func(id, uid string) error {
+		asked = append(asked, ask{id, uid})
+		if id == "alice" {
+			return refuse
+		}
+		return nil
+	})
+	const adopt = "0123456789abcdef0123456789abcdef"
+	if uid, err := s.EnsureUID("alice", adopt); !errors.Is(err, refuse) || uid != "" {
+		t.Fatalf("a refused uid: %q %v", uid, err)
+	}
+	if len(asked) != 1 || asked[0] != (ask{"alice", adopt}) {
+		t.Fatalf("the guard was asked %v — want the adopted uid", asked)
+	}
+	if u, _ := s.Get("alice"); u.UID != "" {
+		t.Fatalf("a refused record got the uid %q", u.UID)
+	}
+	if after, _ := os.ReadFile(filepath.Join(dir, "users.json")); string(after) != string(before) {
+		t.Fatalf("a refusal rewrote users.json:\n%s", after)
+	}
+	uid, err := s.EnsureUID("bob", "")
+	if err != nil || !UIDOK(uid) || len(asked) != 2 || asked[1] != (ask{"bob", uid}) {
+		t.Fatalf("a minted uid: %q %v, the guard asked %v", uid, err, asked)
+	}
+	if again, err := s.EnsureUID("bob", ""); err != nil || again != uid || len(asked) != 2 {
+		t.Fatalf("a record with a uid: %q %v — the guard asked again: %v", again, err, asked)
+	}
+	s.SetUIDGuard(nil)
+	if uid, err := s.EnsureUID("alice", ""); err != nil || !UIDOK(uid) {
+		t.Fatalf("with no guard: %q %v", uid, err)
 	}
 }

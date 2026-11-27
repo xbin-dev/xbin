@@ -613,7 +613,11 @@ of a deleted account" — and one whose `state.json` was rewritten too is
 refused by gocryptfs ("Password incorrect": the key is the instance's;
 `TestHomeOfAnotherAccountWithTheSameID`, on a real volume). The old volume
 is never opened, moved or deleted. An account without an instance is
-refused (`ErrNotAnAccount`) — never a volume keyed by the id alone.
+refused (`ErrStateUnreadable`, wrapping `ErrHomeDetached` when a volume or
+xbind's record names the id under another instance) — never a volume keyed
+by the id alone, and never "not an account": `ErrNotAnAccount` is the root
+token's `owner` and ids that are no account's at all, and the terminals
+read it as "the plaintext home, as always" (the confirm-review, below).
 
 **Ids that come again** are also remembered where they are deleted:
 `users.Store.Delete` writes the id's tombstone (`retiredIds` in
@@ -728,9 +732,14 @@ Nothing wires the hook yet.
 **The build (L3, L7; the re-review's B).** The release's gocryptfs — the
 binary that holds people's keys — is built from pinned inputs or not at
 all. Sources: gocryptfs v2.6.1 and go-fuse v2.8.0 by module hash and
-commit. Builder image: `docker.io/library/golang:1.26.3-alpine3.23` by
-digest `sha256:91eda9776261207ea25fd06b5b7fed8d397dd2c0a283e77f2ab6e91bfa71079d`
-(the image index, so it holds for amd64 and arm64; looked up 2026-11-27).
+commit. Builder image: `docker.io/library/golang:1.26.11-alpine3.24` by
+digest `sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab`
+(the image index, so it holds for amd64 and arm64; looked up 2026-11-27 —
+what `golang:1.26-alpine` named that day; it was 1.26.3-alpine3.23 until
+the confirm-review asked for the newest 1.26.x). The helpers' key and CI's
+cache key include `hack/applypatch/main.go`, which applies the patches in
+the build. **Still not run through docker** with this image: the machine
+it was moved on has no network for containers.
 Nothing is installed into the image: the patches are applied by
 `hack/applypatch` (the standard library, compiled by the image's go) — it
 was `apk add patch`, whatever the mirror had that day; the applier was
@@ -792,7 +801,16 @@ beside their real one. So:
   had, not the last one;
 - nothing is adopted by guess — no "the home is older than the account";
 - WP3 asks `Detached(id, "")` BEFORE it gives an account without a uid
-  one, and gives none while that answers anything.
+  one, and gives none while that answers anything. As built after the
+  confirm-review: the asking is not each caller's — `users.Store.EnsureUID`,
+  the one way any record gets a uid (the partitions' first use and their
+  re-adoption at boot included), asks its guard first, and boot wires the
+  guard to `Detached(id, <the uid it would give>)`. An adopted uid that IS
+  the volume's instance passes (that is the record getting its own back);
+  any other is refused, and the record stays without one;
+- `Detached` counts what xbind's record lists, too: a volume whose
+  directory is not there (an operator's `homes/` back without it) names
+  the id's lost instance as well as one on disk does.
 
 What v0.3.79 does to `users.json` (read from its source): it reads the
 file into structs of the keys it knows and rewrites it from them at its
@@ -821,13 +839,14 @@ volume directory of its own:
 `migrating` is a state this release never writes: it is what a later
 release's migration leaves and a downgrade to this one meets. It resolves
 to the plaintext home; the partial volume is never opened or touched.
-`ErrNotAnAccount` (the root token's `owner`) is no refusal: its home is
-plain and untouched.
+`ErrNotAnAccount` (the root token's `owner`, and an id that is no
+account's) is no refusal: its home is plain and untouched. An account id
+with no instance is never that (above).
 
 **What WP3 has to do with this.**
 
-1. The instance is `users.EnsureUID(id, "")` — asked only after
-   `Detached(id, "")` answered nothing (above). Never adopted.
+1. The instance is `users.EnsureUID(id, "")` — whose guard asks
+   `Detached` first (above). Never adopted by guess.
 2. `Options.Retired` is `users.Store.WasRetired`.
 3. `StateOf` refuses (`ErrStateUnreadable`, which `ErrHomeDetached`
    wraps) → the session is refused with the reason. Never the plaintext
@@ -956,6 +975,18 @@ instance is no current account's and that no tombstone explains — is
 settled by an admin, one of two ways. Both are WP5's; release A builds the
 refusal and the listing only.
 
+Until then — what release A does with such an account, as built after the
+confirm-review (§3.11): its sessions are refused with the reason, whether
+its record kept a uid (another one: `ErrHomeDetached` from `StateOf`) or has
+none at all (`ErrStateUnreadable` wrapping `ErrHomeDetached` — an account
+id with no instance is never "not an account", which would have been the
+plaintext home). And it is given no uid while the volume is there: every
+uid any record gets goes through `users.Store.EnsureUID`, which asks its
+guard — `Detached(id, <the uid it would give>)` — first. That covers the
+partitions' mint (`broker.mintPartitionUID`, which used to mint without
+asking) and their re-adoption at boot as well as the terminals. An
+attach (below) is then the one way the record gets its uid back.
+
 - **`bx homes attach <user> <volume>`** (route `POST /homes/attach`
   `{user, volume}`, admin only): "this volume is this account's home". It
   sets the account's uid to the volume's instance — and only that: the
@@ -1069,6 +1100,26 @@ Riskiest unknowns, in order:
 7. **One volume for the home and its untrusted-tile copies.** Code in an untrusted tile already reads the whole home (D245 §9) and now talks to the same gocryptfs process that holds it; a logic bug in gocryptfs reachable from a session could reach the real home's data for writing. The alternative is one volume (and one more process) per copy. For WP4's review.
 8. **Sharing locks and inotify across two sessions' clones** follows from one superblock and D245 relies on it; I measured both only within one clone.
 9. fscrypt's exact limits (unprivileged key add, user namespaces) — not measured; it was rejected on host visibility and filesystem support, which do not depend on them.
+
+**Found by the soaks of 2026-11-27** (`-race -count=20 -cpu 1,2`, two
+cores) — neither is a bug of this programme's code, both are written down
+so the next soak is not surprised:
+
+- `internal/users` outlasted the default 600 s `go test` timeout under the
+  race detector. The cause is argon2id at xbind's cost — 64 MiB and three
+  passes per password, for every `Upsert` and `Verify` the package's tests
+  make — not a hang. The package's tests now run on a cheap cost of their
+  own (`kdf_test.go`, a `TestMain`); the cost xbind hashes with is
+  unchanged and asserted (`TestTheKDFCostIsXbinds`); a stored hash records
+  no cost, so nothing outside the test process sees the difference. The
+  package's suite went from ~5 s to well under one.
+- `/tmp` ran out of INODES (another session's files on a shared machine;
+  the space was there). Tests then failed far from the cause — a deploy
+  test timed out "waiting for an event" because the agent history's
+  `mkdir` answered `ENOSPC` (reproduced with a tmpfs of 14–17 inodes; kept
+  with the branch's notes, `soak-causes/inode-repro.txt`). Runs on that
+  machine put `TMPDIR` and `GOTMPDIR` on another tmpfs; a red run that
+  times out in an unrelated package is worth a `df -i` first.
 
 **Since measured** (§0.3): item 4 — owners are preserved over a
 handed-over fd, with `-allow_other`; item 8 — locks and inotify are shared

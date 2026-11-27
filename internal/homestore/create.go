@@ -42,7 +42,7 @@ const (
 // fails removes what it made — files of its own that no session ever saw
 // — and nothing else. Then the home is written into xbind's record.
 func (s *Store) Create(a Account) error {
-	if err := checkAccount(a); err != nil {
+	if err := s.checkAccount(a); err != nil {
 		return err
 	}
 	unlock := s.lock(a.volume())

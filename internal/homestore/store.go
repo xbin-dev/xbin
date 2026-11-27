@@ -108,6 +108,10 @@ type Store struct {
 	// tests: stand in for sandbox.StartHoldWith and sandbox.InitVolume
 	start      func(sandbox.HoldSpec, sandbox.HoldOptions) (hold, error)
 	initVolume func(sandbox.HoldVolume, sandbox.HoldOptions) error
+	// tests: a seal is about to wait for the opens and creations under way
+	// (sealWaits), and for a volume's lock (sealLocks)
+	sealWaits func()
+	sealLocks func(vol string)
 }
 
 // held is one person's hold and who has it.
@@ -203,7 +207,7 @@ type Lease struct {
 //   - anything else: the hold did not start (a wrong key, a damaged
 //     volume, another xbind serving it), as gocryptfs or the kernel said.
 func (s *Store) Acquire(a Account) (*Lease, error) {
-	if err := checkAccount(a); err != nil {
+	if err := s.checkAccount(a); err != nil {
 		return nil, err
 	}
 	vol := a.volume()
@@ -380,8 +384,10 @@ func lockVolume(path string) (*os.File, error) {
 	}
 }
 
-// drop makes hd no longer its account's hold and ends it (the volume's
-// lock held). ours: this Store is ending a hold that runs — the last
+// drop makes hd no longer its account's hold and ends it. It runs under
+// the volume's lock, always, and has noted a hold that would not end
+// (end) before it returns: a seal that finds no hold to end waits for that
+// lock instead (seal). ours: this Store is ending a hold that runs — the last
 // lease went, a seal; otherwise it is dead already and only forgotten.
 // It answers why the hold could not be ended, when it could not; a second
 // drop does nothing more and answers the same.
@@ -558,7 +564,20 @@ func (s *Store) seal(why string, sessions bool) (accounts []Account, ended int, 
 	for _, hd := range s.holds {
 		open = append(open, hd)
 	}
+	// The volumes whose lock is held, or waited for, now. A LAST Release
+	// takes its hold out of s.holds (drop) before it ends it — and ending
+	// waits for the process, up to half a minute — so a seal that comes
+	// meanwhile finds no hold to end, and nothing noted yet: the hold that
+	// may still have the key is only behind that volume's lock. Every drop
+	// runs under its volume's lock and notes a hold it could not end before
+	// it lets go, so taking each of these locks once, after the wait below,
+	// is waiting for every such end — and reading its note.
+	busy := make([]string, 0, len(s.locks))
+	for vol := range s.locks {
+		busy = append(busy, vol)
+	}
 	s.mu.Unlock()
+	sort.Strings(busy)
 	defer func() {
 		s.mu.Lock()
 		s.sealing--
@@ -577,6 +596,17 @@ func (s *Store) seal(why string, sessions bool) (accounts []Account, ended int, 
 	// an open that was starting a hold when the seal came ends it itself
 	// (it sees the epoch), and a creation finishes its gocryptfs -init:
 	// both are done before the seal says so
+	if s.sealWaits != nil {
+		s.sealWaits()
+	}
 	s.starting.Wait()
+	// and a hold being ended under its volume's lock when the seal came —
+	// a last Release's — is ended, or noted as one that would not end
+	for _, vol := range busy {
+		if s.sealLocks != nil {
+			s.sealLocks(vol)
+		}
+		s.lock(vol)()
+	}
 	return accounts, ended, s.stuckErr()
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -106,8 +107,10 @@ const (
 
 // ErrNotAnAccount: there is no account here that can have a volume — the
 // root token's "owner", which has no account and so no key (its home,
-// homes/owner, is left exactly as it is), an id that is not a plain id,
-// or an account without an instance.
+// homes/owner, is left exactly as it is), or an id that is no account's
+// at all (not a plain id). It is NOT a refusal: the caller gives such a
+// principal the plaintext home it always had. An ACCOUNT without an
+// instance is never this — it is ErrStateUnreadable (checkAccount).
 var ErrNotAnAccount = errors.New("not an account that can have an encrypted home")
 
 // ErrStateUnreadable: what xbind can see of this home cannot be relied on
@@ -134,15 +137,32 @@ var accountRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 // digits (users.UIDOK).
 var instanceRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
-// checkAccount reports why a cannot have a volume.
-func checkAccount(a Account) error {
+// checkAccount reports why a cannot be judged or given a volume.
+//
+// Two kinds of answer, and the caller does opposite things with them:
+//
+//   - ErrNotAnAccount — the root token's "owner", or an id that is no
+//     account's: no volume can be its, and its home is the plaintext one
+//     it always had, untouched;
+//   - ErrStateUnreadable — an ACCOUNT's id with no instance, or with one
+//     that is not an instance: the account's record has lost what keys its
+//     home (users.json restored from an older copy, rewritten by an older
+//     xbind) or never got it. It is refused, NEVER answered as plaintext:
+//     its home may be a volume under the instance it lost. Where homes/.enc
+//     holds such a volume (Detached), the refusal says so and wraps
+//     ErrHomeDetached too.
+func (s *Store) checkAccount(a Account) error {
 	switch {
 	case a.ID == "owner":
 		return fmt.Errorf("%w: the owner key has no account", ErrNotAnAccount)
 	case !accountRe.MatchString(a.ID):
 		return fmt.Errorf("%w: %q is not a plain account id", ErrNotAnAccount, a.ID)
 	case !instanceRe.MatchString(a.Instance):
-		return fmt.Errorf("%w: account %s was given no instance (xbind's own fault: a home is keyed by the account's id and its instance)", ErrNotAnAccount, a.ID)
+		if det := s.Detached(a.ID, ""); len(det) > 0 {
+			return fmt.Errorf("%w: %w — account %s has no instance in its record, and %s holds %s for its id, which no deleted account explains: as after users.json was restored from an older copy, or rewritten by an older xbind. It is not given a home of any other kind; an admin re-attaches that one",
+				ErrStateUnreadable, ErrHomeDetached, a.ID, s.encRoot(), strings.Join(det, ", "))
+		}
+		return fmt.Errorf("%w: account %s has no instance in its record (a home is keyed by the account's id and its instance) — its home is not judged, and not opened as plaintext, until it has one", ErrStateUnreadable, a.ID)
 	}
 	return nil
 }
@@ -325,7 +345,7 @@ func (s *Store) StateOf(a Account) (State, error) {
 }
 
 func (s *Store) stateOf(a Account) (stateFile, error) {
-	if err := checkAccount(a); err != nil {
+	if err := s.checkAccount(a); err != nil {
 		return stateFile{}, err
 	}
 	if err := s.checkWorld(); err != nil {
@@ -448,7 +468,7 @@ func (s *Store) volumesOf(id string) (instances []string) {
 // until an admin decides (xbind never deletes a home). The names are the
 // directories' own.
 func (s *Store) Kept(a Account) []string {
-	if checkAccount(a) != nil {
+	if s.checkAccount(a) != nil {
 		return nil
 	}
 	var out []string
@@ -461,10 +481,25 @@ func (s *Store) Kept(a Account) []string {
 }
 
 // detached lists the volumes of id that are not own's and that no deleted
-// account explains (Options.Retired; unset: nothing is explained).
+// account explains (Options.Retired; unset: nothing is explained) — those
+// under homes/.enc, and those xbind's record lists (record.go) whose
+// directory is not there: a homes/ whose disk is not mounted hides the
+// volume, never the record of it.
 func (s *Store) detached(id, own string) []string {
+	insts := s.volumesOf(id)
+	s.recMu.Lock()
+	rec, err := s.readRecord()
+	s.recMu.Unlock()
+	if err == nil {
+		for _, e := range rec.Homes {
+			if e.Account == id && instanceRe.MatchString(e.Instance) && !slices.Contains(insts, e.Instance) {
+				insts = append(insts, e.Instance)
+			}
+		}
+	}
+	sort.Strings(insts)
 	var out []string
-	for _, inst := range s.volumesOf(id) {
+	for _, inst := range insts {
 		if inst == own {
 			continue
 		}
