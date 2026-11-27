@@ -26,18 +26,30 @@ type daemon struct {
 // this uid's processes whose command line is a serving gocryptfs's — "-fg",
 // which the daemonized child of every mount carries, and cipher as its
 // cipher directory, the second-to-last argument (the mountpoint is the
-// last). It reads /proc: nothing found where it can't. Close them with
-// closeDaemons.
+// last) — that run in xbind's own pid namespace. It reads /proc: nothing
+// found where it can't. Close them with closeDaemons.
+//
+// A command line is anybody's to write, and in single-uid mode a sandbox's
+// processes are xbind's uid: a decoy in a terminal made every mount of the
+// view wait for it and signal it, 15 s each (sweep 2026-11-27, L4). The pid
+// namespace is not: xbind starts gocryptfs itself, in its own, and every
+// sandbox runs in a new one (sandbox.Launch: CLONE_NEWPID), so a process
+// in any other is never a view's daemon.
 func daemonsOn(cipher string) []daemon {
 	ents, err := os.ReadDir("/proc")
 	if err != nil {
 		return nil
 	}
 	uid := uint32(os.Getuid())
+	own, err := os.Stat("/proc/self/ns/pid")
+	if err != nil {
+		return nil
+	}
+	serves := func(pid int) bool { return servesCipher(pid, cipher) && inPidNS(pid, own) }
 	var out []daemon
 	for _, e := range ents {
 		pid, err := strconv.Atoi(e.Name())
-		if err != nil || pid <= 0 || pid == os.Getpid() || !servesCipher(pid, cipher) {
+		if err != nil || pid <= 0 || pid == os.Getpid() || !serves(pid) {
 			continue
 		}
 		if fi, err := os.Stat(filepath.Join("/proc", e.Name())); err != nil || fi.Sys().(*syscall.Stat_t).Uid != uid {
@@ -50,7 +62,7 @@ func daemonsOn(cipher string) []daemon {
 		case err != nil:
 			fd = -1
 		}
-		if !servesCipher(pid, cipher) { // the pid named another process by the time the pidfd opened
+		if !serves(pid) { // the pid named another process by the time the pidfd opened
 			if fd >= 0 {
 				_ = unix.Close(fd)
 			}
@@ -59,6 +71,13 @@ func daemonsOn(cipher string) []daemon {
 		out = append(out, daemon{pid: pid, fd: fd})
 	}
 	return out
+}
+
+// inPidNS reports whether process pid runs in the pid namespace ns is the
+// /proc/<pid>/ns/pid of.
+func inPidNS(pid int, ns os.FileInfo) bool {
+	fi, err := os.Stat(filepath.Join("/proc", strconv.Itoa(pid), "ns", "pid"))
+	return err == nil && os.SameFile(fi, ns)
 }
 
 // servesCipher reports whether process pid's command line is a serving

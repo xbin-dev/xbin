@@ -12,6 +12,16 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-27
 
+- **Security (availability): a process in a terminal could stall the
+  mounts of an encrypted resource** (every release with encrypted
+  resources, up to v0.3.85). Before mounting a resource's decrypted view,
+  or after unmounting it, xbind looks for the gocryptfs still serving it by
+  its command line and uid — which a process in a sandbox can copy in
+  single-uid mode: each mount then waited 15 s on the decoy and signalled
+  it. xbind now counts only a process in its own pid namespace, where it
+  starts gocryptfs; every sandbox runs in a namespace of its own. Who could
+  do it: anyone with a terminal, coding agent or backend who knows a
+  resource's ciphertext path. Nothing to change on upgrade.
 - **Security: `bx fix assets --write` could be made to write outside the
   tile** (every release with `bx fix assets`, up to v0.3.85). It checked
   each file and then wrote it by path, on the host, as whoever ran it: a
