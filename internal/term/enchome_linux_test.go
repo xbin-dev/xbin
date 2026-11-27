@@ -136,16 +136,16 @@ func encProcs() []string {
 }
 
 // hostMounts are the lines of the host's mount tables (this process's and
-// pid 1's) that name the workspace or a hold, or are a FUSE filesystem or
-// an overlay at all: none may be a home's. Other workspaces on the machine
-// may have mounts of their own (tile data's gocryptfs): what counts is the
-// difference to the same list taken before (mountsSince).
+// pid 1's) that are this test's: they name its workspace, a home volume
+// (homes/.enc) or a hold's private tmpfs. Nothing else — other processes on
+// the machine (another xbind's tile data, another test's sandboxes) mount
+// and unmount as they run, and say nothing about these homes.
 func hostMounts(root string) []string {
 	var out []string
 	for _, p := range []string{"/proc/self/mountinfo", "/proc/1/mountinfo"} {
 		b, _ := os.ReadFile(p)
 		for _, l := range strings.Split(string(b), "\n") {
-			if strings.Contains(l, root) || strings.Contains(l, "bxhold.") || strings.Contains(l, " fuse") || strings.Contains(l, " overlay ") {
+			if strings.Contains(l, root) || strings.Contains(l, "bxhold.") || strings.Contains(l, "homes/.enc") {
 				out = append(out, p+": "+l)
 			}
 		}

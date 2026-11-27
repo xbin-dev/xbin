@@ -65,8 +65,7 @@ func TestSessionsOnConnector(t *testing.T) {
 	ws := filepath.Join(dir, "ws")
 	const tile = "apps/hook"
 	agentBin := filepath.Join(ws, tile, ".bin", "fakeacp")
-	// (the test writes into a home from the host: new homes unencrypted)
-	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, WS: ws, Env: []string{"XBIN_AGENT_FAKE=" + agentBin, "XBIN_HOMES_ENCRYPT=off"}})
+	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, WS: ws, Env: []string{"XBIN_AGENT_FAKE=" + agentBin}})
 	d.WriteTile(t, tile, map[string]string{"xbin.json": `{"title": "Hook"}`, "index.html": `<!doctype html><title>hook</title>`})
 	build := exec.Command("go", "build", "-o", agentBin, "./hack/fakeacp")
 	build.Dir, build.Env = a.Repo, append(os.Environ(), "CGO_ENABLED=0")
@@ -276,13 +275,9 @@ func TestSessionsOnConnector(t *testing.T) {
 	}
 
 	// ---- signed in: the person's own sign-in keeps serving ----
-	creds := filepath.Join(ws, "homes", "alice", ".fakeacp", "credentials")
-	if err := os.MkdirAll(filepath.Dir(creds), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(creds, []byte("fake-login\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	// (through a session of hers: her home may be an encrypted volume that
+	// exists only inside her sessions — D254, the plan's §4.3)
+	d.WriteHome(t, tile, map[string]string{".fakeacp/credentials": "fake-login\n"}, alice)
 	id, _ = open(nil)
 	idle(id)
 	if llm, _ := row(id); llm != "own" {
@@ -299,8 +294,9 @@ func TestSessionsOnConnector(t *testing.T) {
 		t.Fatalf("signed in, the session chose the connector: llm %q", llm)
 	}
 	must(204, "DELETE", "/api/xbin/term/sessions/"+id, nil, alice)
-	if err := os.RemoveAll(filepath.Dir(creds)); err != nil {
-		t.Fatal(err)
+	// (signed out again: through a session of hers, as the sign-in went in)
+	if out, code := d.RunInSession(t, tile, "rm -rf ~/.fakeacp", alice); code != 0 {
+		t.Fatalf("signing out in her home: %s", out)
 	}
 
 	// ---- no network: the connector through its one door, and nothing else ----

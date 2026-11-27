@@ -95,6 +95,65 @@ func itRoot(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
+	itRemove(t, dir)
+	return dir
+}
+
+// blockedFor is the first directory on the way to dir (dir included) that
+// another, unprivileged user of the host cannot pass ("": none).
+func blockedFor(dir string) string {
+	var chain []string
+	for d := filepath.Clean(dir); ; d = filepath.Dir(d) {
+		chain = append(chain, d)
+		if d == "/" {
+			break
+		}
+	}
+	for i := len(chain) - 1; i >= 0; i-- {
+		fi, err := os.Stat(chain[i])
+		if err != nil || fi.Mode().Perm()&0o001 == 0 {
+			return chain[i]
+		}
+	}
+	return ""
+}
+
+// itReachableRoot is a new workspace root that another user of the host
+// can reach by construction — every directory on its way passable by
+// others: the first of XBIN_HOLD_TEST_DIR, the temp dir, /dev/shm and /tmp
+// whose way is (the integration run's TMPDIR, under a 0700 directory of
+// its harness, was not: TestHomeHostView's other user was refused by that,
+// not by the home). None is: the test skips naming the blocking directory,
+// or fails under XBIN_E2E_REQUIRE.
+func itReachableRoot(t *testing.T) string {
+	t.Helper()
+	var blocked []string
+	for _, base := range []string{os.Getenv("XBIN_HOLD_TEST_DIR"), os.TempDir(), "/dev/shm", "/tmp"} {
+		if base == "" {
+			continue
+		}
+		if b := blockedFor(base); b != "" {
+			blocked = append(blocked, b)
+			continue
+		}
+		dir, err := os.MkdirTemp(base, "homestore-hostview-")
+		if err != nil {
+			blocked = append(blocked, base+": "+err.Error())
+			continue
+		}
+		if err := os.Chmod(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		itRemove(t, dir)
+		return dir
+	}
+	itSkip(t, "no directory another user of the host can reach to put the workspace in: blocked at "+strings.Join(blocked, ", "))
+	return ""
+}
+
+// itRemove removes dir with the test (the test's own tree, which in
+// sub-uid mode holds files of other uids).
+func itRemove(t *testing.T, dir string) {
 	t.Cleanup(func() {
 		_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 			if err == nil && d.IsDir() {
@@ -107,7 +166,6 @@ func itRoot(t *testing.T) string {
 			_ = os.RemoveAll(dir)
 		}
 	})
-	return dir
 }
 
 // world is a workspace with a real vault and a Store over it.
@@ -128,7 +186,13 @@ const itPassphrase = "a test passphrase, not a real one"
 func newWorld(t *testing.T, mod func(*Options)) *world {
 	t.Helper()
 	rootfs, gocryptfs := itEnv(t)
-	w := &world{t: t, root: itRoot(t), rootfs: rootfs}
+	return newWorldAt(t, itRoot(t), rootfs, gocryptfs, mod)
+}
+
+// newWorldAt is newWorld over the workspace root.
+func newWorldAt(t *testing.T, root, rootfs, gocryptfs string, mod func(*Options)) *world {
+	t.Helper()
+	w := &world{t: t, root: root, rootfs: rootfs}
 	w.barrier = openVault(t, w.root, true)
 	w.s = w.store(gocryptfs, w.barrier, mod)
 	return w
@@ -352,8 +416,11 @@ func (w *world) noHostMounts(before map[string]bool) {
 			}
 		}
 	}
+	// (scoped to this test's own mounts: a hold's private tmpfs, or the
+	// workspace — another xbind on the machine mounts tile data's gocryptfs
+	// on the host as it runs, which says nothing about this test's homes)
 	for line := range hostMounts(t) {
-		if !before[line] && (strings.Contains(line, "/bxhold.") || strings.Contains(line, " - fuse.gocryptfs gocryptfs ")) {
+		if !before[line] && (strings.Contains(line, "/bxhold.") || strings.Contains(line, w.root)) {
 			t.Fatalf("the host's mount table gained a hold's mount: %s", line)
 		}
 	}
@@ -1231,7 +1298,8 @@ func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''
 //   - another user of the host (a process with another uid and no
 //     capabilities) can do none of it, and cannot read the ciphertext.
 func TestHomeHostView(t *testing.T) {
-	w := newWorld(t, nil)
+	rootfs, gocryptfs := itEnv(t)
+	w := newWorldAt(t, itReachableRoot(t), rootfs, gocryptfs, nil)
 	s := w.s
 	before := hostMounts(t)
 	if err := s.Create(acct("alice")); err != nil {
@@ -1280,7 +1348,7 @@ func TestHomeHostView(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, line := range strings.Split(string(helper), "\n") {
-		if strings.Contains(line, w.root) || strings.Contains(line, "/bxhold.") || strings.Contains(line, " - fuse.gocryptfs gocryptfs ") {
+		if strings.Contains(line, w.root) || strings.Contains(line, "/bxhold.") {
 			t.Fatalf("a host process sees a mount of the home while a session has it: %s", line)
 		}
 	}
@@ -1302,10 +1370,8 @@ func TestHomeHostView(t *testing.T) {
 	// to everybody first (the test's own directories), so that what keeps
 	// that user out is the home's own modes and nothing above them — and
 	// the probe says so ("CONTROL").
-	for d := w.root; d != "/" && d != os.TempDir() && d != os.Getenv("XBIN_HOLD_TEST_DIR"); d = filepath.Dir(d) {
-		if err := os.Chmod(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
+	if b := blockedFor(w.root); b != "" {
+		t.Fatalf("the workspace was put where another user cannot reach it (%s): itReachableRoot's own fault", b)
 	}
 	cipher := filepath.Join(s.dir(acct("alice")), volumeDir)
 	probe := fmt.Sprintf(`
@@ -1569,4 +1635,90 @@ func TestHomeProbeServerThatHasStopped(t *testing.T) {
 	if err := s.Available(); err == nil {
 		t.Fatal("a probe that could not finish was taken for a yes")
 	}
+}
+
+// What a session that outlived its seal can still read (the review's note
+// (e)): a process in a sandbox holds a file of the home open — and has read
+// its first bytes, so its page is in the kernel's cache — when the seal
+// ends the home's server. Measured on 2026-11-27 (Linux 7.2), and held
+// here so the threat model (plans/homes/encrypted-homes.md §1.2) cannot
+// drift from it — this test fails the day the kernel answers otherwise:
+//
+//   - a read through the descriptor that was open across the seal STILL
+//     RETURNS the file's bytes that were in the page cache (the overlay
+//     reads its upper file's cached pages; the dead FUSE connection is not
+//     asked);
+//   - opening the file again by its path, and listing the home, fail
+//     ("Transport endpoint is not connected").
+//
+// So what a session process had open and read stays readable to it until
+// it closes the file or dies. The seal ends every session on the home
+// FIRST (Options.EndSessions: their processes are killed) and only then
+// the server, which is what keeps this to a process that outlived the
+// end — and the pages stay in the kernel's memory until they are evicted.
+func TestHomeOpenFileAfterTheSeal(t *testing.T) {
+	w := newWorld(t, nil)
+	s := w.s
+	alice := acct("alice")
+	if err := s.Create(alice); err != nil {
+		t.Fatal(err)
+	}
+	l, err := s.Acquire(alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const secret = "SEAL-OPENFD-SECRET-4e91d0"
+	w.run(l, `printf 'ABCD`+secret+`' > ~/f`)
+	sig := t.TempDir()
+	f, err := l.Mount()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// it reads 4 bytes (the whole page comes into the cache), says so,
+	// waits for the seal, then reads on through the same descriptor, opens
+	// the file again and lists the home
+	r := w.startSpec(f, func(sp *sandbox.Spec) {
+		sp.Binds = append(sp.Binds, sandbox.Bind{Src: sig, Dst: "/sig", RO: true})
+	}, `exec 3< ~/f; dd bs=1 count=4 <&3 2>/dev/null; echo; echo READY
+while [ ! -e /sig/go ]; do sleep 0.05; done
+echo "AFTER-FD:$(dd bs=64 count=1 <&3 2>&1)"
+echo "AFTER-REOPEN:$(cat ~/f 2>&1)"
+echo "AFTER-LS:$(ls -a ~ 2>&1)"`)
+	for deadline := time.Now().Add(60 * time.Second); !strings.Contains(r.out.String(), "READY"); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the reader never got ready:\n%s", r.out.String())
+		}
+	}
+	w.barrier.Seal()
+	if _, _, err := s.Seal("sealed"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sig, "go"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := r.wait()
+	t.Logf("after the seal, a process that held the file open:\n%s", out)
+	if !strings.Contains(out, "ABCD") {
+		t.Fatalf("the read before the seal:\n%s", out)
+	}
+	line := func(tag string) string {
+		i := strings.Index(out, tag)
+		if i < 0 {
+			t.Fatalf("no %s in:\n%s", tag, out)
+		}
+		rest := out[i+len(tag):]
+		if j := strings.Index(rest, "\nAFTER-"); j >= 0 {
+			rest = rest[:j]
+		}
+		return rest
+	}
+	if fd := line("AFTER-FD:"); !strings.Contains(fd, secret) {
+		t.Fatalf("the open descriptor no longer reads the cached bytes after the seal (the threat model says it does — update §1.2): %q", fd)
+	}
+	for _, tag := range []string{"AFTER-REOPEN:", "AFTER-LS:"} {
+		if got := line(tag); strings.Contains(got, secret) || !strings.Contains(got, "not connected") {
+			t.Fatalf("%s after the seal: %q — want the dead connection's error", tag, got)
+		}
+	}
+	l.Release()
 }
