@@ -1155,8 +1155,9 @@ many GiB, the VM path.
 - §5.3 step 1: refused homes are refused BEFORE a volume exists (they stay
   `plain`); the xattr check is a probe on a throwaway volume, with a
   read-back; the root's identity is checked across the runs; the D245
-  layers are neither checked nor copied (the copies are being replaced,
-  D255; `data/home-copies/` is untouched).
+  layers are neither checked nor copied (another change in flight
+  replaces the copies with a plain per-tile home; `data/home-copies/` is
+  untouched).
 - §5.3 step 2: the copy is "tree → a named directory of the volume"; it
   REMOVES, inside the partial copy only, what the source does not have
   (a migrating volume is the engine's own and was never a home); a
