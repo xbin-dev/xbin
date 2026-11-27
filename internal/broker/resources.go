@@ -111,6 +111,9 @@ func (b *Broker) EnvFor(c *registry.Component) []string {
 				continue
 			}
 		}
+		if backendBound(res.Type) && rt.Scope == c.Scope && dep == util.MainDeployment && !b.recordMainHanded(rt, res.Type) {
+			continue // main's binds are these paths: its volume is recorded as the backend's first, or not handed
+		}
 		key := "XBIN_RES_" + envName(rt.Name)
 		switch {
 		case res.Type == "filesystem" && rt.Scope == c.Scope:

@@ -38,6 +38,7 @@ import (
 	"path/filepath"
 
 	"github.com/xbin-dev/xbin/internal/fsutil"
+	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // volumeTypesDir holds the records, below the workspace root.
@@ -107,12 +108,45 @@ func (b *Broker) noteVolumeType(k resKeys, typ string) error {
 	return fsutil.WriteFileAtomicIn(b.volumeTypePath(k), raw, 0o600)
 }
 
+// The invariant: a volume's type is recorded before any backend is given a
+// bind on it. It is enforced where binds are handed out, each asking
+// recordHanded (or ensureVolume, which does) and handing nothing when the
+// record can't be written:
+//   - main's env (EnvFor): main's binds are the paths it hands;
+//   - a deployment's remap (DeploymentEnv), a workspace-level volume for the
+//     primary included;
+//   - a person's partition's remap (PartitionEnv), its own volumes and the
+//     shared ones of today's keys;
+//   - a tile sandbox's resource mount (ResourceMount).
+//
+// Mounting records too (mountVolume), as a second line: what a blob request
+// mounts is recorded as a blob, which a later hand-out moves on to the
+// backend's type.
+
+// recordHanded records that k's volume is handed to a backend as a resource
+// of type typ (a no-op for a blob: the record only ever moves toward a
+// backend's type); false when that can't be recorded — then nothing may be
+// handed.
+func (b *Broker) recordHanded(k resKeys, typ string) bool {
+	if err := b.noteVolumeType(k, typ); err != nil {
+		slog.Error("resource volume: what it is handed to a backend as can't be recorded: not handed", "res", k.FSLabel, "type", typ, "err", err)
+		return false
+	}
+	return true
+}
+
+// recordMainHanded is recordHanded for rt's volume in main's namespace, by
+// its keys: "" names no volume, so nothing is handed.
+func (b *Broker) recordMainHanded(rt resTarget, typ string) bool {
+	k, err := b.resKeys(rt, util.MainDeployment)
+	return err == nil && b.recordHanded(k, typ)
+}
+
 // mountVolume mounts k's volume (resenc.Ensure), a resource declared as
-// typ, and records what it is mounted as. Every mount of a resource's
-// volume goes through here: a backend gets a volume only once it is
-// mounted, so the record is written before the backend can write it. A
-// record that can't be written is logged: the blob plane's own no-follow
-// opens (blobfs.go) still hold.
+// typ, and records what it is mounted as — the second line behind the
+// hand-outs above. A record that can't be written here is logged: the
+// hand-out then refuses, and the blob plane's own no-follow opens
+// (blobfs.go) hold regardless.
 func (b *Broker) mountVolume(k resKeys, scope, typ string) (string, error) {
 	dir, err := b.resenc.Ensure(k.FSLabel, k.DirKey, k.Name, b.resSingleTenant(scope, typ))
 	if err != nil {
