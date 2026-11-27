@@ -12,6 +12,20 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-27
 
+- **Security: a session could make xbind overwrite a file outside its
+  person's home** (every release with per-person homes, up to v0.3.85).
+  At each session start xbind writes any missing skeleton dotfile
+  (`.zshrc`, `.bashrc`, `.bash_profile`) into the person's home, on the
+  host. It looked whether the name was there and then wrote it by path:
+  a session of the same person that removed the dotfile and put a link
+  under its name between the two made xbind write the skeleton through
+  the link, over any file xbind's own user can write — the vault's key
+  file, the accounts, another tile's data. The content was the skeleton,
+  not the person's choice: files could be destroyed, not read or set.
+  Each dotfile is now made by one exclusive create inside the home that
+  follows no link; a name that is there, whatever it is, is left alone.
+  Who could do it: anyone with a terminal or coding-agent session.
+  Nothing to change on upgrade.
 - **`bx preview --native` without `--out` writes a new file each time.**
   The picture went to the fixed name `$TMPDIR/bx-preview-<tile>.png`,
   which another user of a shared `/tmp` could take first (a link under
