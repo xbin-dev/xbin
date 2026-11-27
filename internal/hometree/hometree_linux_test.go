@@ -772,7 +772,8 @@ func TestFirstDifference(t *testing.T) {
 func TestCheckNamesTheExtremes(t *testing.T) {
 	root := filepath.Join(tmp(t), "home")
 	fixture(t, root)
-	if err := unix.Setxattr(filepath.Join(root, "empty"), "user.mime", []byte("a much longer value than text/plain"), 0); err != nil {
+	// (on an entry the walk meets AFTER plain.txt, whose value is shorter)
+	if err := unix.Setxattr(filepath.Join(root, "trailing-hole"), "user.mime", []byte("a much longer value than text/plain"), 0); err != nil {
 		t.Fatal(err)
 	}
 	early, late := unix.NsecToTimespec(-5_000_000_000_123), unix.NsecToTimespec(4_000_000_000_000_000_007)
@@ -783,7 +784,7 @@ func TestCheckNamesTheExtremes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, x := range chk.Xattrs {
-		if x.Name == "user.mime" && (x.Path != "empty" || x.Size != len("a much longer value than text/plain")) {
+		if x.Name == "user.mime" && (x.Path != "trailing-hole" || x.Size != len("a much longer value than text/plain")) {
 			t.Fatalf("user.mime's largest value: %+v", x)
 		}
 	}
