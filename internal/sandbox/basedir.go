@@ -27,6 +27,10 @@ import (
 var baseDir struct {
 	sync.RWMutex
 	dir string
+	// lock is the base directory itself, open and flocked for as long as
+	// this process uses it (lockBaseDir): SHARED by every process that
+	// launches from it, EXCLUSIVE only for the moment of a sweep.
+	lock *os.File
 }
 
 // What a launch leaves in the base directory when xbind, or an init, is
@@ -43,6 +47,17 @@ var (
 // is swept of what an earlier run left (sweepBaseDir). Call it once,
 // before the first launch. On an error nothing is set and launches keep
 // using the temp directory.
+//
+// The sweep and other processes. Two xbinds can share one base directory
+// (the same workspace started twice; a tool beside the daemon), and one
+// process's "leftover" is then the other's LIVE launch: rmdir of a mount
+// point that is mounted in another process's namespace succeeds, and the
+// kernel detaches the tmpfs there — under an init that is building its
+// root on it. So every process that uses the directory holds a shared
+// lock on it for its whole life, and a sweep needs the exclusive one:
+// it runs only when NO other process is using the directory. A process
+// that finds it in use takes its shared lock, does not sweep, and says
+// so; what is left is swept by the next start that finds itself alone.
 func SetBaseDir(dir string) error {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
@@ -70,10 +85,26 @@ func SetBaseDir(dir string) error {
 	if err := os.Chmod(abs, 0o700); err != nil {
 		return err
 	}
-	sweepBaseDir(abs)
 	baseDir.Lock()
-	baseDir.dir = abs
-	baseDir.Unlock()
+	defer baseDir.Unlock()
+	if baseDir.lock != nil { // (a second call: this process's own earlier lock would be "another user" of it)
+		baseDir.lock.Close()
+		baseDir.lock, baseDir.dir = nil, ""
+	}
+	lock, alone, err := lockBaseDir(abs)
+	if err != nil {
+		return err
+	}
+	if alone {
+		sweepBaseDir(abs)
+		if err := shareBaseDir(lock); err != nil {
+			lock.Close()
+			return err
+		}
+	} else {
+		slog.Info("sandboxes: another process is using the launch directory — what an earlier run left in it is not swept by this one", "dir", abs)
+	}
+	baseDir.dir, baseDir.lock = abs, lock
 	return nil
 }
 
@@ -104,6 +135,10 @@ func baseDirLost(dir string, err error) {
 	lost := baseDir.dir == dir
 	if lost {
 		baseDir.dir = ""
+		if baseDir.lock != nil {
+			baseDir.lock.Close()
+			baseDir.lock = nil
+		}
 	}
 	baseDir.Unlock()
 	if lost {
@@ -117,7 +152,9 @@ func baseDirLost(dir string, err error) {
 // file for a spec, a directory for a mount point — and it is this user's.
 // A directory goes by rmdir, which takes an empty one only. The directory
 // is xbind's own and holds nothing but these; a name that is not a
-// launch's stays whatever it is.
+// launch's stays whatever it is. The caller holds the directory's
+// exclusive lock (SetBaseDir): no other process has a launch under way
+// in it.
 func sweepBaseDir(dir string) {
 	ents, err := os.ReadDir(dir)
 	if err != nil {
