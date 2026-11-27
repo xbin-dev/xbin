@@ -37,7 +37,15 @@ func (s *Server) apiTileAssets(w http.ResponseWriter, r *http.Request) {
 		if !s.sandboxedFrame(c.Path, c) {
 			continue
 		}
-		rep, err := assetscan.Scan(c.Dir, c.Path, assetscan.Options{Owner: s.owningComponent})
+		opt := assetscan.Options{Owner: s.owningComponent}
+		// the tile's directory as reached from the workspace without a link:
+		// a parent's writer can't swap a nested tile's path for another
+		// tile's files; a sealed component's tree is xbind's own
+		scan := func() (assetscan.Report, error) { return assetscan.ScanIn(s.Reg.Root, c.Path, opt) }
+		if c.Sealed {
+			scan = func() (assetscan.Report, error) { return assetscan.Scan(c.Dir, c.Path, opt) }
+		}
+		rep, err := scan()
 		if err != nil {
 			continue // vanished mid-scan
 		}

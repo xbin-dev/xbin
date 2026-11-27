@@ -15,9 +15,11 @@
 // reported as fixable information; other JavaScript strings naming /c/ are
 // reported for a human, since only the author knows how they are used.
 //
-// The scanner reads through fsutil.OpenBeneath (no symlink leaves the tile,
-// a FIFO or device is never opened for reading) and never follows a
-// symlinked directory: it runs in xbind on files tile sandboxes write.
+// The scanner reads inside an os.Root of the tile's directory — in xbind
+// one reached from the workspace without a symlink (ScanIn) — so no
+// symlink leaves the tile, a FIFO or device is never read, and a symlinked
+// directory is never followed: it runs in xbind on files tile sandboxes
+// write.
 package assetscan
 
 import (
@@ -143,12 +145,37 @@ var scanExt = map[string]string{".html": "html", ".htm": "html", ".svg": "html",
 var skipDirs = map[string]bool{".git": true, ".xbin": true, "node_modules": true, "deps": true, "__pycache__": true}
 
 // Scan reports tile's references. dir is the tile's directory, tile its
-// component path.
+// component path: `bx fix assets` on the host. xbind scans with ScanIn.
 func Scan(dir, tile string, opt Options) (Report, error) {
+	r, err := os.OpenRoot(dir)
+	if err != nil {
+		return Report{Component: tile, Findings: []Finding{}}, err
+	}
+	defer r.Close()
+	return ScanRoot(r, tile, opt)
+}
+
+// ScanIn is Scan of the tile at root/tile (root: the workspace): its
+// directory is the one reached from root without a symlink
+// (fsutil.OpenRootIn), so a parent tile's writer who swaps a directory on a
+// nested tile's path for a link can't have another tile's files scanned and
+// shown to the nested tile's readers.
+func ScanIn(root, tile string, opt Options) (Report, error) {
+	r, err := fsutil.OpenRootIn(root, tile)
+	if err != nil {
+		return Report{Component: tile, Findings: []Finding{}}, err
+	}
+	defer r.Close()
+	return ScanRoot(r, tile, opt)
+}
+
+// ScanRoot is Scan inside r, the tile's directory: every file is read
+// inside it, a link that leaves it is reported and never followed.
+func ScanRoot(r *os.Root, tile string, opt Options) (Report, error) {
 	opt.defaults()
 	rep := Report{Component: tile, Findings: []Finding{}}
 	total := 0
-	if b, err := readBeneath(dir, "xbin.json", 1<<20); err == nil {
+	if b, err := readIn(r, "xbin.json", 1<<20); err == nil {
 		var m struct {
 			Inject *bool `json:"inject"`
 		}
@@ -158,15 +185,15 @@ func Scan(dir, tile string, opt Options) (Report, error) {
 				Note: `"inject": false serves documents byte-exact: no <base>, no asset token — under tokens mode none of the tile's files load; remove it, or run the workspace with --tile-assets=origins`})
 		}
 	}
-	err := walk(dir, func(rel string, d fs.DirEntry) error {
+	err := walk(r, func(rel string, d fs.DirEntry) error {
 		if rep.Files >= opt.MaxFiles || len(rep.Findings) >= opt.MaxFindings || total >= opt.MaxTotalBytes {
 			rep.Truncated = true
 			return fs.SkipAll
 		}
 		if d.Type()&fs.ModeSymlink != 0 {
-			f, err := fsutil.OpenBeneath(dir, rel)
+			f, err := openIn(r, rel)
 			if err != nil {
-				if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fsutil.ErrNotRegular) {
+				if !errors.Is(err, fs.ErrNotExist) {
 					rep.Findings = append(rep.Findings, Finding{File: rel, Kind: KindSymlinkEscape, Breaks: BreaksStrict,
 						Note: "a symlink leaving the tile — the strict modes answer 404 for it; copy the file into the tile"})
 				}
@@ -182,7 +209,7 @@ func Scan(dir, tile string, opt Options) (Report, error) {
 		if kind == "" {
 			return nil
 		}
-		b, err := readBeneath(dir, rel, opt.MaxFileBytes)
+		b, err := readIn(r, rel, opt.MaxFileBytes)
 		if err != nil {
 			return nil // unreadable or too large: not ours to judge
 		}
@@ -200,25 +227,23 @@ func Scan(dir, tile string, opt Options) (Report, error) {
 
 // walk visits the tile's regular files and symlinks (never descending into a
 // symlinked directory, a skipped directory or a nested component).
-func walk(dir string, fn func(rel string, d fs.DirEntry) error) error {
-	return filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+func walk(r *os.Root, fn func(rel string, d fs.DirEntry) error) error {
+	return fs.WalkDir(r.FS(), ".", func(rel string, d fs.DirEntry, err error) error {
 		if err != nil {
-			if p == dir {
+			if rel == "." {
 				return err
 			}
 			return nil
 		}
-		rel, _ := filepath.Rel(dir, p)
-		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			if p == dir {
+			if rel == "." {
 				return nil
 			}
 			if skipDirs[d.Name()] || strings.HasPrefix(d.Name(), ".") {
-				return filepath.SkipDir
+				return fs.SkipDir
 			}
-			if _, err := os.Lstat(filepath.Join(p, "xbin.json")); err == nil {
-				return filepath.SkipDir // a nested component is its own tile
+			if _, err := r.Lstat(path.Join(rel, "xbin.json")); err == nil {
+				return fs.SkipDir // a nested component is its own tile
 			}
 			return nil
 		}
@@ -230,6 +255,29 @@ func walk(dir string, fn func(rel string, d fs.DirEntry) error) error {
 		}
 		return nil
 	})
+}
+
+// openIn opens rel inside r for reading without blocking on a FIFO (a link
+// is followed only while it stays inside r).
+func openIn(r *os.Root, rel string) (*os.File, error) {
+	return r.OpenFile(filepath.FromSlash(rel), os.O_RDONLY|oNonblock, 0)
+}
+
+// readIn reads rel inside r: a regular file of at most max bytes.
+func readIn(r *os.Root, rel string, max int) ([]byte, error) {
+	f, err := openIn(r, rel)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() {
+		return nil, errors.New("not a regular file")
+	}
+	if fi.Size() > int64(max) {
+		return nil, errors.New("too large")
+	}
+	return io.ReadAll(io.LimitReader(f, int64(max)+1))
 }
 
 func readBeneath(dir, rel string, max int) ([]byte, error) {

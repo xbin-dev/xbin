@@ -134,7 +134,7 @@ func runBranch(ctx context.Context, p *Plane, g Grant, r *BranchRequest) (any, e
 	}
 	im := Impact{Data: "none", Affects: "nobody"}
 	if b != "" {
-		im.Branch = &BranchImpact{Deployment: y, Assigned: b, WorkTree: checkpoint.WorkTreeBranch(o.c.Dir)}
+		im.Branch = &BranchImpact{Deployment: y, Assigned: b, WorkTree: checkpoint.WorkTreeBranch(o.c.Dir, o.c.Path)}
 		im.PausesLiveReload = o.rec.LiveReload == y && im.Branch.WorkTree != b
 	}
 	ans, _, err := p.edit(ctx, o, r.Seq, r.DryRun, "branch", im, func(rec *Record) (bool, error) {
@@ -230,7 +230,7 @@ func (p *Plane) checkBranch(o *op, dep, assigned, confirm string, follow bool) (
 	if assigned == "" {
 		return branchCheck{}, nil
 	}
-	b := branchCheck{dep: dep, assigned: assigned, workTree: checkpoint.WorkTreeBranch(o.c.Dir)}
+	b := branchCheck{dep: dep, assigned: assigned, workTree: checkpoint.WorkTreeBranch(o.c.Dir, o.c.Path)}
 	switch {
 	case b.workTree == assigned:
 		return b, nil
@@ -313,7 +313,7 @@ func settleOverrides(r *Record, before string, o *op) {
 // work tree — HEAD and one ref, under .git, which the watcher doesn't watch
 // — so nothing reloads. xbind's one checkout in a tile (D131).
 func (p *Plane) createBranch(ctx context.Context, o *op, b string) error {
-	if checkpoint.BranchExists(o.c.Dir, b) {
+	if checkpoint.BranchExists(o.c.Dir, o.c.Path, b) {
 		return branchExists(o.tile, b)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -326,7 +326,7 @@ func (p *Plane) createBranch(ctx context.Context, o *op, b string) error {
 		return &Error{Status: http.StatusConflict, Kind: KindState,
 			Msg: fmt.Sprintf("%s: creating branch %s failed: %s", o.tile, b, firstLine(msg))}
 	}
-	if got := checkpoint.WorkTreeBranch(o.c.Dir); got != b {
+	if got := checkpoint.WorkTreeBranch(o.c.Dir, o.c.Path); got != b {
 		return &Error{Status: http.StatusConflict, Kind: KindState,
 			Msg: fmt.Sprintf("%s: after creating branch %s the work tree is on %q", o.tile, b, got)}
 	}
@@ -497,7 +497,7 @@ func (p *Plane) guardBatch(tile string, b *guardBatch) {
 		return
 	}
 	assigned := rec.AssignedBranch(b.dep)
-	w := checkpoint.WorkTreeBranch(b.c.Dir)
+	w := checkpoint.WorkTreeBranch(b.c.Dir, b.c.Path)
 	allowed := assigned
 	if o := rec.BranchOverride(b.dep); o != "" && o == w {
 		allowed = o
@@ -511,7 +511,7 @@ func (p *Plane) guardBatch(tile string, b *guardBatch) {
 	res, err := p.store().Capture(ctx, checkpoint.CaptureRequest{Source: p.source(b.c), By: "xbind", Background: true})
 	switch {
 	case err == nil && res.Branch != allowed:
-		p.branchSwitched(ctx, tile, b, assigned, checkpoint.WorkTreeBranch(b.c.Dir)) // a checkout raced the batch
+		p.branchSwitched(ctx, tile, b, assigned, checkpoint.WorkTreeBranch(b.c.Dir, b.c.Path)) // a checkout raced the batch
 		return
 	case err == nil:
 		p.guard.setGood(tile, b.dep, res.Hash)
@@ -611,7 +611,7 @@ func (p *Plane) offBranchPin(ctx context.Context, o *op, dep string) string {
 	if assigned == "" {
 		return ""
 	}
-	w := checkpoint.WorkTreeBranch(o.c.Dir)
+	w := checkpoint.WorkTreeBranch(o.c.Dir, o.c.Path)
 	if w == assigned || w == o.rec.BranchOverride(dep) && w != "" {
 		return ""
 	}
@@ -647,7 +647,7 @@ func (p *Plane) noteBranch(tile string) {
 	if rec == nil || !ok || !rec.branchAware() {
 		return
 	}
-	w := checkpoint.WorkTreeBranch(c.Dir)
+	w := checkpoint.WorkTreeBranch(c.Dir, c.Path)
 	if !p.guard.see(tile, w) {
 		return
 	}
@@ -684,7 +684,7 @@ func (p *Plane) WorkTreeBranch(tile string) string {
 	if !ok {
 		return ""
 	}
-	return checkpoint.WorkTreeBranch(c.Dir)
+	return checkpoint.WorkTreeBranch(c.Dir, c.Path)
 }
 
 // addBranch is add's branch (D131): the one it assigns, and the check of a
@@ -699,7 +699,7 @@ func (p *Plane) addBranch(ctx context.Context, o *op, r *AddRequest, y string) (
 	}
 	fromWorkTree := r.From == "" || r.From == FromWorkTree
 	if r.NewBranch != "" {
-		if checkpoint.BranchExists(o.c.Dir, b) {
+		if checkpoint.BranchExists(o.c.Dir, o.c.Path, b) {
 			return "", branchCheck{}, branchExists(o.tile, b)
 		}
 		if r.DryRun {
@@ -728,7 +728,7 @@ func addBranchImpact(o *op, y, b string, bc branchCheck) *BranchImpact {
 	case bc.assigned != "":
 		return bc.impact()
 	}
-	return &BranchImpact{Deployment: y, Assigned: b, WorkTree: checkpoint.WorkTreeBranch(o.c.Dir)}
+	return &BranchImpact{Deployment: y, Assigned: b, WorkTree: checkpoint.WorkTreeBranch(o.c.Dir, o.c.Path)}
 }
 
 // tokenOf is want when confirm carries it, "" otherwise.

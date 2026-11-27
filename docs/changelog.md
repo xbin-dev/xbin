@@ -12,6 +12,16 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-27
 
+- **Security (low): two reads of a nested tile followed a link its
+  parent's writer swapped onto its path** (every release up to v0.3.85).
+  The tile asset report (`GET /api/xbin/tile-assets`, `bx doctor`) scanned
+  a tile's directory by path, and the tile-deployments plane read a work
+  tree's branch (`.git/HEAD`, its refs) by path: a writer of a parent tile
+  who replaced a directory on a nested tile's path with a link to another
+  tile had that tile's file names, `/c/` references or branch names shown
+  to the nested tile's readers. Both now reach the tile's directory from
+  the workspace without following a link and read only regular files
+  inside it. Nothing to change on upgrade.
 - **Security: a backend could have xbind send its tile's requests to
   another tile's backend** (every release up to v0.3.85). A backend's listen
   socket lives in a directory its own sandbox writes, and xbind — for every
