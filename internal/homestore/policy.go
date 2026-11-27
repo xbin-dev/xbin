@@ -192,6 +192,14 @@ func (p *Policy) decide(id string, open bool, again int) (Home, error) {
 		// as one with no volume, the world first (homes/ is the directory
 		// it was; a record without its .enc)
 		if len(s.Detached(id, "")) > 0 {
+			// …unless the account was given its uid since this look began:
+			// another session's start made its home just now (EnsureUID
+			// comes before the volume, so a volume of an account the
+			// record now has a uid for is never mistaken for a lost one).
+			// As it is now, once
+			if u, _ := p.UID(id); u != "" && again == 0 {
+				return p.decide(id, open, again+1)
+			}
 			_, err := s.StateOf(a)
 			return Home{}, err
 		}

@@ -2490,20 +2490,26 @@ func TestSealWaitsForALastReleaseStillEnding(t *testing.T) {
 			if err := s.Create(alice); err != nil {
 				t.Fatal(err)
 			}
-			// the hold's End blocks until the test lets it answer
+			// the hold's End blocks until the test lets it answer (the hold
+			// the store is given is the gated one from its start: its
+			// watcher reads it, unlocked, from then on)
 			entered, answer := make(chan struct{}), make(chan bool, 1)
 			f.startFn = func(h *fakeHold) error {
 				h.stuck.Store(stuck)
 				return nil
 			}
+			start := s.start
+			s.start = func(hs sandbox.HoldSpec, ho sandbox.HoldOptions) (hold, error) {
+				h, err := start(hs, ho)
+				if err != nil {
+					return nil, err
+				}
+				return &gatedEnd{fakeHold: h.(*fakeHold), entered: entered, answer: answer}, nil
+			}
 			l, err := s.Acquire(alice)
 			if err != nil {
 				t.Fatal(err)
 			}
-			s.mu.Lock()
-			hd := s.holds[alice.volume()]
-			hd.h = &gatedEnd{fakeHold: f.all()[0], entered: entered, answer: answer}
-			s.mu.Unlock()
 
 			released := make(chan error, 1)
 			go func() { released <- l.Release() }()

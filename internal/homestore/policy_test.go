@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/xbin-dev/xbin/internal/vault"
@@ -289,4 +290,47 @@ func TestPolicyRefusalsAndRaces(t *testing.T) {
 	for _, h := range got {
 		h.Lease.Release()
 	}
+}
+
+// Two first sessions of a new account, the second having read "no uid yet"
+// just before the first gave the account one and made its volume (the race
+// soak found it: 1 in 40). The second then finds a volume of the id under
+// an instance its stale look did not have — which is NOT a lost home: the
+// account has that uid now. It opens that home; it is never refused as
+// "detached", and never makes a second one. Deterministic: the second's
+// look is held at that point while the first runs to its end.
+func TestPolicyTwoFirstOpensAtOnce(t *testing.T) {
+	x := newPolicy(t, nil)
+	x.uids["erin"] = ""
+	inner := x.p.UID
+	var first atomic.Bool
+	first.Store(true)
+	stale, goOn := make(chan struct{}), make(chan struct{})
+	x.p.UID = func(id string) (string, bool) {
+		if first.CompareAndSwap(true, false) {
+			close(stale)
+			<-goOn
+			return "", true // what it read before the other open gave the account its uid
+		}
+		return inner(id)
+	}
+	var second Home
+	var secondErr error
+	done := make(chan struct{})
+	go func() { second, secondErr = x.p.Open("erin"); close(done) }()
+	<-stale
+	firstH, err := x.p.Open("erin")
+	if err != nil || !firstH.Created || firstH.Lease == nil {
+		t.Fatalf("the first open: %+v %v", firstH, err)
+	}
+	close(goOn)
+	<-done
+	if secondErr != nil || !second.Encrypted || second.Created || second.Lease == nil || second.Account != firstH.Account {
+		t.Fatalf("the second open, its look older than the first's birth: %+v %v", second, secondErr)
+	}
+	if v := x.s.volumesOf("erin"); len(v) != 1 {
+		t.Fatalf("volumes of erin: %v", v)
+	}
+	firstH.Lease.Release()
+	second.Lease.Release()
 }
