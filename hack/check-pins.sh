@@ -33,8 +33,10 @@
 #      (installer + rootfs-baked toolchain), the traefik release tarball the
 #      builtin tile's setup script downloads, and each published helper
 #      set's object in the helpers bucket
-# (golang:alpine, the gocryptfs builder image, floats with upstream — no
-# version to rot, nothing to check.)
+#   4b. gocryptfs's build (it handles the keys of people's homes, D254):
+#      its two sources carry a module hash and a commit, and its builder
+#      image a digest — WARN while BUILDER_DIGEST in hack/build-gocryptfs.sh
+#      is empty (publishing a set built from it is refused there)
 #
 # GNU date required (date -d) — fine everywhere we build releases (Linux).
 set -euo pipefail
@@ -178,6 +180,18 @@ if probs=$(helpers_manifest_check); then
   done
 else
   fail "hack/helpers.sha256 is malformed: $(echo "$probs" | tr '\n' ' ')"
+fi
+# gocryptfs's build inputs (4b)
+gb="$repo/hack/build-gocryptfs.sh"
+if [ "$(grep -cE '^[[:space:]]+echo "h1:[A-Za-z0-9+/]{43}= [0-9a-f]{40}" ;;$' "$gb")" -ge 2 ]; then
+  ok "gocryptfs and go-fuse: pinned by module hash and commit"
+else
+  fail "hack/build-gocryptfs.sh no longer pins gocryptfs and go-fuse by module hash and commit (pins())"
+fi
+if grep -qE '^BUILDER_DIGEST="sha256:[0-9a-f]{64}"$' "$gb"; then
+  ok "gocryptfs builder image: pinned by digest"
+else
+  warn "gocryptfs builder image is not pinned by digest (BUILDER_DIGEST in hack/build-gocryptfs.sh) — a published gocryptfs cannot be built until it is"
 fi
 # The preview browser (D234): the rootfs's Playwright — and so its Chromium
 # build — is a pin, never "latest": it renders people's tiles for them.

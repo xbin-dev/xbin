@@ -982,7 +982,10 @@ func TestHomeKeyHolders(t *testing.T) {
 
 	if !cg.Enabled() {
 		l.Release()
-		itSkip(t, "no delegated cgroup here: the leaf is not checked (run under systemd-run --user --scope -p Delegate=yes)")
+		// (a plain skip, also where prerequisites are required: a delegated
+		// cgroup is no prerequisite of an encrypted home — the hold then
+		// runs in xbind's own cgroup)
+		t.Skip("no delegated cgroup here: the leaf is not checked (run under systemd-run --user --scope -p Delegate=yes)")
 	}
 	for _, pid := range []int{initPid, gcPid} {
 		b, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cgroup", pid))

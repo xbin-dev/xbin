@@ -146,6 +146,27 @@ file per port in a directory every harness of the user shares, held until
 the test ends; `xbindtest`'s daemons hold one for as long as they live. A
 listener the test itself keeps open needs none.
 
+### `make homes-check`: encrypted homes with their prerequisites required
+
+The tests of encrypted homes (D254) — the hold's stack
+(`internal/sandbox`: `TestHoldStack*`), `internal/homestore` over real
+holds and a real vault (`TestHome*`, `TestSandboxesCannotReachAHold`) and
+a confined run with a volume attached (`internal/confine`:
+`TestMountedVolume`) — are integration tests, and like every one of those
+they **skip** on a machine that lacks a prerequisite: user namespaces,
+FUSE, a rootfs to run their sandboxes on, xbin's gocryptfs with
+`-xbin-fuse-fd`. A skip is silent, so a prerequisite that goes missing —
+a gocryptfs built without its patch, a runner image without FUSE — would
+leave them green and unrun. `make homes-check` runs the same tests with
+`XBIN_E2E_REQUIRE=1`: a skip fails. CI runs it as the job **`homes`**
+(`.github/workflows/ci.yml`), after `make helpers HELPERS=containerfs`
+has fetched or built the patched gocryptfs. Its sandboxes run on
+`XBIN_TEST_ROOTFS`, the repo's `.rootfs`, or — neither there, as on a
+runner — the machine's own root (its `sh`, `python3` and `setpriv`,
+through `bin/fuse-overlayfs`). One part stays optional: the hold's cgroup
+leaf (`TestHomeKeyHolders`) is checked where the user's systemd manager
+delegates a cgroup, and skipped elsewhere — a home works without one.
+
 ## Exec guard (nothing runs as xbind on tile data)
 
 `internal/confine` `TestNoDirectExec` fails `make test` when daemon code
@@ -1514,6 +1535,15 @@ Offline (`make pins-offline`, part of `make check`):
   directive (sdk, builtin tiles' `go.mod.tile`, examples), because terminals
   build tiles with it.
 - The alpine pins in `hack/build-*.sh` and `deploy/install.sh` agree.
+- gocryptfs's build inputs (it holds the keys of people's homes, D254):
+  `hack/build-gocryptfs.sh` pins gocryptfs and go-fuse each by Go module
+  hash and by commit (a failure when either pin is gone), and its builder
+  image by digest — a **warning** while `BUILDER_DIGEST` there is empty,
+  and `make helpers-publish` refuses to build a gocryptfs for publishing
+  until it is filled in (the lookup is in the script). Both builds — in
+  the image, and `GOCRYPTFS_LOCAL=1` with this machine's go — run the same
+  inner script, which checks the module's hash and the commit the proxy
+  reports against the pins before it patches and compiles.
 
 Online (`make pins`, run by every release): EOL dates of the pinned Alpine
 and Ubuntu releases against endoflife.date, and a HEAD request for every

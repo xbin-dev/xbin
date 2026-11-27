@@ -25,13 +25,28 @@
 #
 #   hack/build-gocryptfs.sh [dest-dir]     # default: ./bin
 #
-# GOCRYPTFS_LOCAL=1 builds with this machine's go instead of docker (a
-# developer's box without an engine, or one that may not run it): the same
-# two pinned versions, fetched as Go modules — each checked against the
-# h1: hash pinned below, and by go against the checksum database — copied
-# out of the module cache, patched and built with the same tags and flags.
-# The go that builds it is this machine's, not the image's: a release's
-# binary comes from the docker build.
+# WHAT IS PINNED. gocryptfs handles the keys of people's homes (D254), so
+# what it is built from is held three ways:
+#   - each source by the COMMIT its tag named when it was pinned, and by
+#     the Go module hash (h1:) of that tree. Both are checked, in both
+#     build paths, by the same script (the "inner build" below): the
+#     module is fetched through the Go module proxy, go checks it against
+#     the checksum database, and this script checks the hash and the
+#     commit the proxy reports against the pins. A tag that was moved, or
+#     a tree that differs by a byte, fails the build.
+#   - the builder image by DIGEST — see BUILDER_DIGEST. NOT PINNED YET: the
+#     digest has to be looked up in the registry once, and whoever wrote
+#     this had neither docker nor the network to do it with. Until it is
+#     filled in, a source build warns, and a build for a PUBLISHED set
+#     (hack/publish-helpers.sh sets GOCRYPTFS_REQUIRE_PINNED=1) is refused.
+#   - GOCRYPTFS_LOCAL=1 builds with this machine's go instead of docker (a
+#     developer's box without an engine, or one that may not run it): the
+#     same inner build, so the same sources and the same checks. The go
+#     that compiles is then this machine's, not the image's: a release's
+#     binary comes from the docker build.
+#
+# Not run through docker since the inner build was shared between the two
+# paths (2026-11-27): the local path is what was exercised.
 set -eu
 
 DEST="${1:-./bin}"
@@ -41,9 +56,27 @@ DOCKER="${DOCKER:-docker}"
 PATCHES="$(cd "$(dirname "$0")" && pwd)/gocryptfs-patches"
 GOFUSE_PATCHES="$(cd "$(dirname "$0")" && pwd)/gofuse-patches"
 
-# The pinned versions' module hashes (go.sum's h1:), for GOCRYPTFS_LOCAL.
-GOCRYPTFS_H1_v2_6_1="h1:yyhDLsJM+KGuIoafppjPoIOFZQSZqxMjQkVuhKxsVKA="
-GOFUSE_H1_v2_8_0="h1:wV8rG7rmCz8XHSOwBZhG5YcVqcYjkzivjmbaMafPlAs="
+# The pins of the two versions above: <h1 module hash> <commit>. Another
+# version (an override) has none here: it builds with a warning, and never
+# for a published set.
+pins() { # <module> <version>
+    case "$1@$2" in
+        github.com/rfjakob/gocryptfs/v2@v2.6.1)
+            echo "h1:yyhDLsJM+KGuIoafppjPoIOFZQSZqxMjQkVuhKxsVKA= 25e85a4454e93643ad92397d01ed532a360d7ee2" ;;
+        github.com/hanwen/go-fuse/v2@v2.8.0)
+            echo "h1:wV8rG7rmCz8XHSOwBZhG5YcVqcYjkzivjmbaMafPlAs= ee34567408d6ab557a0169089879ec111bd74408" ;;
+    esac
+}
+GOCRYPTFS_PINS=$(pins github.com/rfjakob/gocryptfs/v2 "$VERSION")
+GOFUSE_PINS=$(pins github.com/hanwen/go-fuse/v2 "$GOFUSE_VERSION")
+
+# The builder image of the docker build: the tag says what it is, the
+# digest pins it. To fill the digest in (one registry lookup):
+#   docker buildx imagetools inspect docker.io/library/golang:alpine --format '{{.Manifest.Digest}}'
+# — the digest of the image INDEX, so that it holds for amd64 and arm64.
+BUILDER_IMAGE="docker.io/library/golang:alpine"
+BUILDER_DIGEST=""
+BUILDER="${GOCRYPTFS_BUILDER:-$BUILDER_IMAGE${BUILDER_DIGEST:+@$BUILDER_DIGEST}}"
 
 # check_built: the two modes are not optional — container-store resources are
 # held without the first (internal/resenc probes for it at mount time), and
@@ -64,86 +97,118 @@ DEST=$(cd "$DEST" && pwd)
 ctx=$(mktemp -d)
 # (the module cache's files are read-only, and so are their copies)
 trap 'chmod -R u+w "$ctx" 2>/dev/null; rm -rf "$ctx"' EXIT
-
-if [ -n "${GOCRYPTFS_LOCAL:-}" ]; then
-    echo ">> building static gocryptfs ${VERSION}+xbin with $(go version | cut -d' ' -f3) (GOCRYPTFS_LOCAL)"
-    # fetch_module <module path> <version> <pinned h1 or ""> <dest>: the
-    # module from the proxy, its hash checked, copied writable to <dest>.
-    fetch_module() {
-        info=$(cd "$ctx" && GOFLAGS=-mod=mod go mod download -json "$1@$2") || {
-            echo "error: go mod download $1@$2 failed" >&2
-            exit 1
-        }
-        dir=$(printf '%s\n' "$info" | sed -n 's/^[[:space:]]*"Dir": "\(.*\)",\{0,1\}$/\1/p')
-        sum=$(printf '%s\n' "$info" | sed -n 's/^[[:space:]]*"Sum": "\(.*\)",\{0,1\}$/\1/p')
-        if [ -z "$dir" ] || [ ! -d "$dir" ]; then
-            echo "error: go mod download $1@$2 gave no directory" >&2
-            exit 1
-        fi
-        if [ -n "$3" ] && [ "$sum" != "$3" ]; then
-            echo "error: $1@$2 is $sum, pinned $3" >&2
-            exit 1
-        fi
-        [ -n "$3" ] || echo "warning: $1@$2 has no hash pinned here (a version override): $sum" >&2
-        cp -r "$dir" "$4"
-        chmod -R u+w "$4"
-    }
-    printf 'module xbin-gocryptfs-build\n\ngo 1.21\n' > "$ctx/go.mod"
-    pin=""
-    [ "$VERSION" = v2.6.1 ] && pin=$GOCRYPTFS_H1_v2_6_1
-    fetch_module github.com/rfjakob/gocryptfs/v2 "$VERSION" "$pin" "$ctx/src"
-    pin=""
-    [ "$GOFUSE_VERSION" = v2.8.0 ] && pin=$GOFUSE_H1_v2_8_0
-    fetch_module github.com/hanwen/go-fuse/v2 "$GOFUSE_VERSION" "$pin" "$ctx/go-fuse"
-    # Apply both patchsets; any hunk failure aborts the build.
-    for p in "$PATCHES"/*.patch; do
-        echo ">> applying $(basename "$p")"
-        patch -p1 -s -d "$ctx/src" < "$p"
-    done
-    for p in "$GOFUSE_PATCHES"/*.patch; do
-        echo ">> applying $(basename "$p") (go-fuse)"
-        patch -p1 -s -d "$ctx/go-fuse" < "$p"
-    done
-    (
-        cd "$ctx/src"
-        go mod edit -replace "github.com/hanwen/go-fuse/v2=$ctx/go-fuse"
-        # without_openssl → Go stdlib crypto only (no CGO); fully static binary.
-        GOFLAGS=-mod=mod GOWORK=off CGO_ENABLED=0 go build -trimpath -tags without_openssl \
-            -ldflags "-s -w -X main.GitVersion=${VERSION}+xbin -X main.BuildFlags=static" \
-            -o "$DEST/gocryptfs" .
-    )
-    chmod +x "$DEST/gocryptfs"
-    check_built
-    exit 0
-fi
 mkdir -p "$ctx/patches" "$ctx/gofuse-patches"
 cp "$PATCHES"/*.patch "$ctx/patches/"
 cp "$GOFUSE_PATCHES"/*.patch "$ctx/gofuse-patches/"
 
-cat > "$ctx/Dockerfile" <<EOF
-FROM docker.io/library/golang:alpine AS build
-RUN apk add --no-cache git patch
-RUN git clone --depth 1 --branch ${VERSION} \\
-    https://github.com/rfjakob/gocryptfs /src
-RUN git clone --depth 1 --branch ${GOFUSE_VERSION} \\
-    https://github.com/hanwen/go-fuse /go-fuse
-COPY patches/*.patch /patches/
-COPY gofuse-patches/*.patch /gofuse-patches/
-# Apply both patchsets; any hunk failure aborts the build.
-RUN set -e; for p in /patches/*.patch; do \\
-        echo ">> applying \$(basename "\$p")"; \\
-        patch -p1 -d /src < "\$p"; \\
-    done; \\
-    for p in /gofuse-patches/*.patch; do \\
-        echo ">> applying \$(basename "\$p") (go-fuse)"; \\
-        patch -p1 -d /go-fuse < "\$p"; \\
-    done
-WORKDIR /src
-RUN go mod edit -replace github.com/hanwen/go-fuse/v2=/go-fuse
+# The inner build: fetch, verify, patch, build — the SAME words on the host
+# (GOCRYPTFS_LOCAL) and in the builder image. It reads WORK (a scratch
+# directory), OUT (the binary to write), PATCHES and GOFUSE_PATCHES (the
+# two patch directories), VERSION and GOFUSE_VERSION, and the pins.
+cat > "$ctx/build-inner.sh" <<'INNER'
+#!/bin/sh
+set -eu
+: "${WORK:?}" "${OUT:?}" "${PATCHES:?}" "${GOFUSE_PATCHES:?}" "${VERSION:?}" "${GOFUSE_VERSION:?}"
+
+# field <json> <name>: the value of a string field of `go mod download
+# -json` (one field per line; "Sum" is not "GoModSum").
+field() { printf '%s\n' "$1" | sed -n 's/^[[:space:]]*"'"$2"'": "\(.*\)",\{0,1\}$/\1/p' | head -1; }
+
+# fetch_module <module> <version> <pins: "h1 commit" or ""> <dest>: the
+# module through the proxy — go checks it against the checksum database —
+# its hash and the commit the proxy reports checked against the pins, the
+# tree copied writable to <dest>.
+fetch_module() {
+    info=$(cd "$WORK" && GOFLAGS=-mod=mod go mod download -json "$1@$2") || {
+        echo "error: go mod download $1@$2 failed" >&2
+        exit 1
+    }
+    dir=$(field "$info" Dir)
+    sum=$(field "$info" Sum)
+    commit=$(field "$info" Hash)
+    if [ -z "$dir" ] || [ ! -d "$dir" ]; then
+        echo "error: go mod download $1@$2 gave no directory" >&2
+        exit 1
+    fi
+    if [ -z "$3" ]; then
+        echo "warning: $1@$2 is not a pinned version (an override): building $sum, commit ${commit:-unknown}, unchecked" >&2
+    else
+        want_sum=${3%% *}
+        want_commit=${3##* }
+        if [ "$sum" != "$want_sum" ]; then
+            echo "error: $1@$2 is $sum, pinned $want_sum" >&2
+            exit 1
+        fi
+        if [ "$commit" != "$want_commit" ]; then
+            echo "error: $1@$2 is commit ${commit:-(the proxy did not say)}, pinned $want_commit" >&2
+            exit 1
+        fi
+        echo ">> $1@$2: $sum, commit $commit — as pinned"
+    fi
+    cp -r "$dir" "$4"
+    chmod -R u+w "$4"
+}
+
+printf 'module xbin-gocryptfs-build\n\ngo 1.21\n' > "$WORK/go.mod"
+fetch_module github.com/rfjakob/gocryptfs/v2 "$VERSION" "${GOCRYPTFS_PINS:-}" "$WORK/src"
+fetch_module github.com/hanwen/go-fuse/v2 "$GOFUSE_VERSION" "${GOFUSE_PINS:-}" "$WORK/go-fuse"
+# Apply both patchsets, in name order; any hunk failure aborts the build.
+for p in "$PATCHES"/*.patch; do
+    echo ">> applying $(basename "$p")"
+    patch -p1 -s -d "$WORK/src" < "$p"
+done
+for p in "$GOFUSE_PATCHES"/*.patch; do
+    echo ">> applying $(basename "$p") (go-fuse)"
+    patch -p1 -s -d "$WORK/go-fuse" < "$p"
+done
+cd "$WORK/src"
+go mod edit -replace "github.com/hanwen/go-fuse/v2=$WORK/go-fuse"
 # without_openssl → Go stdlib crypto only (no CGO); fully static binary.
-RUN CGO_ENABLED=0 go build -tags without_openssl \\
-    -ldflags "-s -w -X main.GitVersion=${VERSION}+xbin -X main.BuildFlags=static" \\
-    -o /gocryptfs .
+GOFLAGS=-mod=mod GOWORK=off CGO_ENABLED=0 go build -trimpath -tags without_openssl \
+    -ldflags "-s -w -X main.GitVersion=${VERSION}+xbin -X main.BuildFlags=static" \
+    -o "$OUT" .
+INNER
+
+if [ -n "${GOCRYPTFS_LOCAL:-}" ]; then
+    if [ -n "${GOCRYPTFS_REQUIRE_PINNED:-}" ]; then
+        echo "error: a published gocryptfs is built in the pinned builder image, not with this machine's go (GOCRYPTFS_LOCAL)" >&2
+        exit 1
+    fi
+    echo ">> building static gocryptfs ${VERSION}+xbin with $(go version | cut -d' ' -f3) (GOCRYPTFS_LOCAL)"
+    mkdir "$ctx/work"
+    WORK="$ctx/work" OUT="$DEST/gocryptfs" PATCHES="$ctx/patches" GOFUSE_PATCHES="$ctx/gofuse-patches" \
+        VERSION="$VERSION" GOFUSE_VERSION="$GOFUSE_VERSION" \
+        GOCRYPTFS_PINS="$GOCRYPTFS_PINS" GOFUSE_PINS="$GOFUSE_PINS" \
+        sh "$ctx/build-inner.sh"
+    chmod +x "$DEST/gocryptfs"
+    check_built
+    exit 0
+fi
+
+case "$BUILDER" in
+    *@sha256:*) ;;
+    *)
+        if [ -n "${GOCRYPTFS_REQUIRE_PINNED:-}" ]; then
+            echo "error: the builder image ($BUILDER) is not pinned by digest — set BUILDER_DIGEST in $0 (the lookup is in its comment) before a gocryptfs is published" >&2
+            exit 1
+        fi
+        echo "warning: the builder image ($BUILDER) is not pinned by digest — fine for a build of your own, never for a published one (BUILDER_DIGEST in $0)" >&2 ;;
+esac
+if [ -n "${GOCRYPTFS_REQUIRE_PINNED:-}" ] && { [ -z "$GOCRYPTFS_PINS" ] || [ -z "$GOFUSE_PINS" ]; }; then
+    echo "error: gocryptfs $VERSION / go-fuse $GOFUSE_VERSION are not the pinned versions — a published gocryptfs is built from pinned sources" >&2
+    exit 1
+fi
+
+cat > "$ctx/Dockerfile" <<EOF
+FROM ${BUILDER} AS build
+RUN apk add --no-cache patch
+COPY patches/ /patches/
+COPY gofuse-patches/ /gofuse-patches/
+COPY build-inner.sh /build-inner.sh
+RUN mkdir /work && WORK=/work OUT=/gocryptfs PATCHES=/patches GOFUSE_PATCHES=/gofuse-patches \\
+    VERSION="${VERSION}" GOFUSE_VERSION="${GOFUSE_VERSION}" \\
+    GOCRYPTFS_PINS="${GOCRYPTFS_PINS}" GOFUSE_PINS="${GOFUSE_PINS}" \\
+    sh /build-inner.sh
 FROM scratch AS out
 COPY --from=build /gocryptfs /gocryptfs
 EOF

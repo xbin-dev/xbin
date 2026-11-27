@@ -66,7 +66,7 @@ helpers_arches() {
 # the prebuilt set (built without it) doesn't apply.
 helpers_overrides() {
   case "$1" in
-    containerfs) echo "GOCRYPTFS_VERSION GOFUSE_VERSION FUSE_OVERLAYFS_VERSION GOCRYPTFS_LOCAL" ;;
+    containerfs) echo "GOCRYPTFS_VERSION GOFUSE_VERSION FUSE_OVERLAYFS_VERSION GOCRYPTFS_LOCAL GOCRYPTFS_BUILDER" ;;
     vm) echo "KERNEL_VERSION KERNEL_SHA256 FC_TAG FC_CONFIG_SHA256 EROFS_UTILS_VERSION QEMU_VERSION QEMU_SHA256 VHOST_VSOCK_VERSION NATIVE" ;;
     iroh) echo "XBIN_IROH_BUILDER" ;;
   esac

@@ -1201,3 +1201,58 @@ func TestHoldEndReportsAHoldThatWillNotDie(t *testing.T) {
 	}
 	hd.Close()
 }
+
+// gocryptfs — the process that holds a home's key — is not dumpable: a
+// process of the same uid WITHOUT CAP_SYS_PTRACE over it cannot read its
+// /proc entries (what a dumpable process lets its own uid do), and so the
+// kernel writes no core of it for a handler either.
+//
+// What this can and cannot see. From outside, the kernel shows only
+// "dumpable, or not" — it cannot tell 0 (never dumped) from 2 (dumped as
+// root to a pipe handler: what fs.suid_dumpable=2 makes of a process
+// after a change of ids). That gocryptfs is at 0 again after it has taken
+// on a caller's ids is tested inside the patch
+// (hack/gocryptfs-patches/0002: TestAsUserKeepsUndumpable). And the
+// hold's INIT cannot be looked at this way at all: it holds every
+// capability, and the kernel refuses a reader with fewer whatever the
+// flag says (red run on record). It sets the flag too; it never reads the
+// key — it passes the pipe on.
+func TestHoldStackKeyHoldersAreNotDumpable(t *testing.T) {
+	rootfs, gocryptfs := stackEnv(t)
+	for _, tool := range []string{"nsenter", "setpriv"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			stackSkip(t, "no "+tool+" on this host (util-linux)")
+		}
+	}
+	cipher := stackVolume(t, gocryptfs)
+	hd := stackStart(t, gocryptfs, cipher, ownOverlay)
+	if stackRangeMode() { // a create by another uid: gocryptfs changes its ids, twice
+		stackRun(t, rootfs, hd, "own", `cd ~ && chmod 711 . && mkdir -m 777 pub && setpriv --reuid=1000 --regid=1000 --clear-groups sh -c 'echo x > ~/pub/f'`)
+	}
+	gc := stackGocryptfsPid(t, hd)
+	// a reader in the hold's own user namespace, as its root — the uid of
+	// both processes — with every capability but CAP_SYS_PTRACE
+	read := func(pid int, file string, without string) (string, error) {
+		args := []string{"-t", fmt.Sprint(hd.Pid()), "-U", "--preserve-credentials", "setpriv", "--inh-caps=-all"}
+		if without != "" {
+			args = append(args, "--bounding-set=-"+without)
+		}
+		args = append(args, "head", "-c", "1", fmt.Sprintf("/proc/%d/%s", pid, file))
+		out, err := exec.Command("nsenter", args...).CombinedOutput()
+		return strings.TrimSpace(string(out)), err
+	}
+	for name, pid := range map[string]int{"gocryptfs": gc} {
+		// the control: WITH the capability the same reader gets in — so a
+		// refusal below is the dumpable flag's, not something else's
+		if out, err := read(pid, "environ", ""); err != nil {
+			t.Fatalf("%s: the control reader (with CAP_SYS_PTRACE) was refused too (%v: %s) — this test proves nothing here", name, err, out)
+		}
+		for _, file := range []string{"environ", "mem", "maps"} {
+			if out, err := read(pid, file, "sys_ptrace"); err == nil {
+				t.Errorf("%s is dumpable: its own uid, without CAP_SYS_PTRACE, read /proc/%d/%s", name, pid, file)
+			} else if !strings.Contains(out, "Permission denied") && !strings.Contains(out, "Operation not permitted") {
+				t.Errorf("%s: reading /proc/%d/%s failed another way: %s", name, pid, file, out)
+			}
+		}
+	}
+}

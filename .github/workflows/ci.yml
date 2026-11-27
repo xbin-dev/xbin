@@ -47,6 +47,11 @@ jobs:
           - { name: integration 2/4, run: make integration SHARD=2/4, cache: integration, helpers: true, integration: true }
           - { name: integration 3/4, run: make integration SHARD=3/4, cache: integration, helpers: true, integration: true }
           - { name: integration 4/4, run: make integration SHARD=4/4, cache: integration, helpers: true, integration: true }
+          # encrypted homes (D254) with their prerequisites REQUIRED: the
+          # same tests the integration shards run, where a machine without
+          # FUSE, user namespaces or the patched gocryptfs skips them — here
+          # a skip fails (make homes-check; docs/maintenance.md)
+          - { name: homes, run: make homes-check, cache: integration, helpers: true, integration: true }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

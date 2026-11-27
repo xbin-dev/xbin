@@ -2,7 +2,7 @@
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: guards sealed dev dev-noauth dev-plaintext rootfs fuse-overlayfs gocryptfs vm-assets helpers helpers-build helpers-publish integration-deps large-files build test integration vet fmt-check fmt vendor dev-reset website website-guard website-check agent-ui-check website-og website-chart website-images check js-check native-check swift-test swift-stubcheck app-check theme-check tile-check shellcheck actionlint pins pins-offline hooks release vulncheck sidecar-check xbin-iroh
+.PHONY: guards sealed dev dev-noauth dev-plaintext rootfs fuse-overlayfs gocryptfs homes-check vm-assets helpers helpers-build helpers-publish integration-deps large-files build test integration vet fmt-check fmt vendor dev-reset website website-guard website-check agent-ui-check website-og website-chart website-images check js-check native-check swift-test swift-stubcheck app-check theme-check tile-check shellcheck actionlint pins pins-offline hooks release vulncheck sidecar-check xbin-iroh
 
 # Dev runs ISOLATED (per-component namespaces + overlay rootfs + egress relay):
 # the sandbox network/fs model is different enough from unsandboxed that dev must
@@ -218,6 +218,28 @@ endif
 # commands without running them.
 integration:
 	@go run ./hack/testshard run $(if $(SHARD),-shard $(SHARD)) $(if $(LOGS),-logs $(LOGS)) -exec "$(DELEGATE)"
+
+# Encrypted homes (D254) with every prerequisite REQUIRED: the hold's stack
+# (a gocryptfs volume in a hold and the overlays over it), internal/homestore
+# over real holds and a real vault, and a confined run with the volume
+# attached. These tests are in `make integration` too, where — like every
+# test there — they SKIP on a machine that lacks user namespaces, FUSE, a
+# rootfs or xbin's gocryptfs with -xbin-fuse-fd; here a skip is a FAILURE
+# (XBIN_E2E_REQUIRE), so a prerequisite that goes missing — a gocryptfs
+# built without the patch, a runner image without FUSE — is seen. CI runs
+# it as the job `homes`, after building the patched gocryptfs (make helpers
+# HELPERS=containerfs). The sandboxes run on XBIN_TEST_ROOTFS, the repo's
+# .rootfs, or — neither there, as on a CI runner — this machine's own root
+# (its sh, python3 and setpriv, under fuse-overlayfs). The hold's cgroup
+# leaf alone stays optional: it is checked where the user's systemd manager
+# delegates one.
+HOMES_ROOTFS = $(or $(XBIN_TEST_ROOTFS),$(if $(wildcard $(ROOTFS)/bin/sh),$(ROOTFS),/))
+homes-check:
+	XBIN_E2E_REQUIRE=1 XBIN_TEST_ROOTFS=$(HOMES_ROOTFS) XBIN_GOCRYPTFS=$(or $(XBIN_GOCRYPTFS),$(GOCRYPTFS)) \
+		$(if $(or $(XBIN_FUSE_OVERLAYFS),$(wildcard $(FUSE_OVERLAYFS))),XBIN_FUSE_OVERLAYFS=$(or $(XBIN_FUSE_OVERLAYFS),$(FUSE_OVERLAYFS))) \
+		go test -tags=integration -count=1 $(if $(DELEGATE),-exec "$(DELEGATE)") \
+		-run '^(TestHoldStack|TestHome[A-Z]|TestSandboxesCannotReachAHold|TestMountedVolume|TestCheckGocryptfsRealBinary)' \
+		./internal/sandbox/ ./internal/homestore/ ./internal/confine/
 
 vet:
 	go vet ./...

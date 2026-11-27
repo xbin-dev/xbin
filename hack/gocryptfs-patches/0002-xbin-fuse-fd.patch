@@ -29,8 +29,22 @@ fails, i.e. never for root.
     from a stock one (`gocryptfs -hh` lists the flag).
   - The process is made non-dumpable (PR_SET_DUMPABLE 0) before any
     password is read — when mounting, and in an -init or -passwd run given
-    the flag: it handles a home's password and master key, and a piped
-    core_pattern ignores RLIMIT_CORE.
+    the flag: it handles a home's password and master key, and a core
+    dump piped to a handler ignores RLIMIT_CORE in the kernel.
+  - … and STAYS non-dumpable. With owner preservation gocryptfs takes on
+    its caller's ids around every create (asUser: setregid, setreuid),
+    and every change of effective ids makes the kernel reset the
+    process's dumpable flag to fs.suid_dumpable — 2 ("dump as root, to a
+    pipe handler") wherever systemd-coredump or apport is installed. So
+    asUser sets it to 0 again after taking the caller's ids and after
+    giving them back (syscallcompat.KeepUndumpable). Measured, kernel
+    7.2, fs.suid_dumpable=2: without this the flag is 2 inside asUser
+    and afterwards; with it, 0 and 0. A few instructions lie between
+    each setreuid and its prctl; nothing closes that.
+    internal/syscallcompat/asuser_xbin_test.go holds the test; it needs
+    root with a second uid to become:
+      unshare -U --map-root-user --map-auto \
+        go test -run TestAsUserKeepsUndumpable ./internal/syscallcompat/
   - SIGINT/SIGTERM exit without trying to unmount: the fd is not ours to
     unmount and "fusermount -u -z /dev/fd/N" must not be run on it;
     exiting closes the fd, which aborts the connection.
@@ -78,8 +92,124 @@ index fe4ec0b..aaf6a2c 100644
  	if args.xbin_single_tenant && (args.reverse || args.plaintextnames || args.sharedstorage) {
  		tlog.Fatal.Printf("The option -xbin-single-tenant cannot be used with -reverse, -plaintextnames or -sharedstorage")
  		os.Exit(exitcodes.Usage)
+diff --git a/internal/syscallcompat/asuser_linux.go b/internal/syscallcompat/asuser_linux.go
+index 39e3ff2..755259f 100644
+--- a/internal/syscallcompat/asuser_linux.go
++++ b/internal/syscallcompat/asuser_linux.go
+@@ -7,9 +7,29 @@ import (
+ 	"strconv"
+ 	"strings"
+ 
++	"golang.org/x/sys/unix"
++
+ 	"github.com/hanwen/go-fuse/v2/fuse"
+ )
+ 
++// KeepUndumpable (xbin, set by -xbin-fuse-fd): this process made itself
++// non-dumpable at its start and must stay so. Every change of a thread's
++// effective ids undoes that for the WHOLE process — the kernel's
++// commit_creds() sets the dumpable flag to fs.suid_dumpable, which is 2
++// ("core dumps as root, to a pipe handler") wherever systemd-coredump or
++// apport is installed — and asUser changes them around every request made
++// by another uid. So it is set again after each change: when the caller's
++// ids are taken on, and when root's are taken back. (Between a setreuid
++// and the prctl after it lie a few instructions; nothing closes that.)
++var KeepUndumpable bool
++
++// undumpable makes the process non-dumpable again, when it has to be.
++func undumpable() {
++	if KeepUndumpable {
++		unix.Prctl(unix.PR_SET_DUMPABLE, 0, 0, 0, 0)
++	}
++}
++
+ // asUser runs `f()` under the effective uid, gid, groups specified
+ // in `context`.
+ //
+@@ -37,6 +57,9 @@ func asUser(f func() (int, error), context *fuse.Context) (int, error) {
+ 		return -1, err
+ 	}
+ 	defer SetgroupsPanic(nil)
++	// xbin: after root's ids are back (the two restores deferred below run
++	// before this one) the process is non-dumpable again.
++	defer undumpable()
+ 
+ 	err = Setregid(-1, int(context.Owner.Gid))
+ 	if err != nil {
+@@ -49,6 +72,8 @@ func asUser(f func() (int, error), context *fuse.Context) (int, error) {
+ 		return -1, err
+ 	}
+ 	defer SetreuidPanic(-1, 0)
++	// xbin: … and while f() runs as the caller.
++	undumpable()
+ 
+ 	return f()
+ }
+diff --git a/internal/syscallcompat/asuser_xbin_test.go b/internal/syscallcompat/asuser_xbin_test.go
+new file mode 100644
+index 0000000..cd0188c
+--- /dev/null
++++ b/internal/syscallcompat/asuser_xbin_test.go
+@@ -0,0 +1,57 @@
++package syscallcompat
++
++import (
++	"os"
++	"strings"
++	"testing"
++
++	"golang.org/x/sys/unix"
++
++	"github.com/hanwen/go-fuse/v2/fuse"
++)
++
++// xbin: a process that made itself non-dumpable stays so across asUser,
++// which changes the thread's effective ids twice (KeepUndumpable).
++//
++// Needs root with a second uid to become — a user namespace with a uid
++// range will do:
++//
++//	unshare -U --map-root-user --map-auto go test -run TestAsUserKeepsUndumpable ./internal/syscallcompat/
++func TestAsUserKeepsUndumpable(t *testing.T) {
++	if os.Getuid() != 0 {
++		t.Skip("must run as root (see the comment)")
++	}
++	dumpable := func() int {
++		v, err := unix.PrctlRetInt(unix.PR_GET_DUMPABLE, 0, 0, 0, 0)
++		if err != nil {
++			t.Fatal(err)
++		}
++		return v
++	}
++	ctx := &fuse.Context{Caller: fuse.Caller{Owner: fuse.Owner{Uid: 1000, Gid: 1000}}}
++	run := func() (inside, after int) {
++		if err := unix.Prctl(unix.PR_SET_DUMPABLE, 0, 0, 0, 0); err != nil {
++			t.Fatal(err)
++		}
++		inside = -1
++		if _, err := asUser(func() (int, error) { inside = dumpable(); return os.Geteuid(), nil }, ctx); err != nil {
++			t.Skipf("cannot become uid 1000 here: %v", err)
++		}
++		return inside, dumpable()
++	}
++	defer func(old bool) { KeepUndumpable = old }(KeepUndumpable)
++
++	KeepUndumpable = true
++	if inside, after := run(); inside != 0 || after != 0 {
++		t.Errorf("with KeepUndumpable: dumpable is %d as the caller and %d afterwards, want 0 and 0", inside, after)
++	}
++	// Without it the kernel decides: fs.suid_dumpable. Where that is not 0
++	// this shows what the re-assertion is for.
++	sd, _ := os.ReadFile("/proc/sys/fs/suid_dumpable")
++	KeepUndumpable = false
++	inside, after := run()
++	t.Logf("without KeepUndumpable (fs.suid_dumpable=%s): dumpable is %d as the caller, %d afterwards", strings.TrimSpace(string(sd)), inside, after)
++	if s := strings.TrimSpace(string(sd)); s != "0" && s != "" && after == 0 {
++		t.Errorf("fs.suid_dumpable is %s and the process stayed non-dumpable without the re-assertion: this test proves nothing here", s)
++	}
++}
 diff --git a/main.go b/main.go
-index cd643b5..be405c5 100644
+index cd643b5..8f3f4e6 100644
 --- a/main.go
 +++ b/main.go
 @@ -12,6 +12,7 @@ import (
@@ -90,7 +220,15 @@ index cd643b5..be405c5 100644
  
  	"github.com/rfjakob/gocryptfs/v2/internal/configfile"
  	"github.com/rfjakob/gocryptfs/v2/internal/contentenc"
-@@ -141,6 +142,17 @@ func main() {
+@@ -19,6 +20,7 @@ import (
+ 	"github.com/rfjakob/gocryptfs/v2/internal/fido2"
+ 	"github.com/rfjakob/gocryptfs/v2/internal/readpassword"
+ 	"github.com/rfjakob/gocryptfs/v2/internal/speed"
++	"github.com/rfjakob/gocryptfs/v2/internal/syscallcompat"
+ 	"github.com/rfjakob/gocryptfs/v2/internal/tlog"
+ )
+ 
+@@ -141,6 +143,19 @@ func main() {
  	// Parse all command-line options (i.e. arguments starting with "-")
  	// into "args". Path arguments are parsed below.
  	args := parseCliOpts(os.Args)
@@ -104,6 +242,8 @@ index cd643b5..be405c5 100644
 +			tlog.Fatal.Printf("-xbin-fuse-fd: PR_SET_DUMPABLE: %v", err)
 +			os.Exit(exitcodes.Other)
 +		}
++		// … and stays so when it takes on a caller's ids (asUser).
++		syscallcompat.KeepUndumpable = true
 +	}
  	// Fork a child into the background if "-fg" is not set AND we are mounting
  	// a filesystem. The child will do all the work.
