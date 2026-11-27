@@ -101,6 +101,9 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	if !b.claimTileNames(w, p, to) { // before anything names it (tilenames.go)
+		return
+	}
 	// A removed tile's deployment state at the path goes before the tree is
 	// written, so the first Rescan composes the new tile in the zero state (D119i).
 	if err := b.resetDeploymentState(to); err != nil {

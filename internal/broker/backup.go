@@ -588,6 +588,9 @@ func (b *Broker) apiBackupList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	comp := r.URL.Query().Get("component")
+	if comp != "" && !b.nameHeldRefusal(w, auth.PrincipalOf(r), comp) { // its archive key is another tile's (tilenames.go)
+		return
+	}
 	provider := b.archiveProvider(comp)
 	if comp == "" || provider == "" {
 		server.WriteJSON(w, http.StatusOK, map[string]any{"versions": []any{}, "archiver": provider})
@@ -609,6 +612,9 @@ func (b *Broker) apiRestore(w http.ResponseWriter, r *http.Request) {
 	var body struct{ Component, Version, File, Confirm string }
 	if err := server.DecodeJSON(r, &body); err != nil || body.Component == "" {
 		server.WriteError(w, http.StatusBadRequest, "need {component, version?, file?, confirm?}")
+		return
+	}
+	if !b.nameHeldRefusal(w, auth.PrincipalOf(r), body.Component) { // its archive key and stores are another tile's (tilenames.go)
 		return
 	}
 	// Restore a single file: stream it back without touching live state.

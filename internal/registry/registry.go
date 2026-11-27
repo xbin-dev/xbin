@@ -470,11 +470,15 @@ type Registry struct {
 	components map[string]*Component
 	scopes     map[string]*ScopeManifest // scope path → manifest
 	workspace  WorkspaceManifest
-	sealed     []SealedCode  // the sealed components of the last scan (sealed.go)
-	keys       scopeKeys     // who holds each scope data key (scopekeys.go)
-	wsBadRes   string        // invalid workspace resource names last warned about (resnames.go)
-	views      viewCache     // deployment views and the checkpoints they read (deployview.go)
-	partScan   partitionScan // serializes Rescan; what it logged (partition.go)
+	sealed     []SealedCode // the sealed components of the last scan (sealed.go)
+	keys       scopeKeys    // who holds each scope data key (scopekeys.go)
+	names      tileNames    // who owns each storage name and scope data key (tilenames.go)
+	// nameRefused: the directories the last scan did not register for their
+	// names (tilenames.go), by path.
+	nameRefused map[string]NameRefusal
+	wsBadRes    string        // invalid workspace resource names last warned about (resnames.go)
+	views       viewCache     // deployment views and the checkpoints they read (deployview.go)
+	partScan    partitionScan // serializes Rescan; what it logged (partition.go)
 }
 
 func Open(root string) (*Registry, error) { return OpenSealed(root, nil) }
@@ -559,6 +563,21 @@ func (r *Registry) Rescan() error {
 	if err != nil {
 		return err
 	}
+	// One owner per storage name (tilenames.go): a directory whose name is
+	// another path's, or contested, or spelled with a '~' xbind never knew,
+	// is no component — before anything below derives a name for it.
+	paths := make([]string, 0, len(comps))
+	for p := range comps {
+		paths = append(paths, p)
+	}
+	nameRefused, fresh, err := r.names.admit(r.Root, paths)
+	if err != nil {
+		return err
+	}
+	for p := range nameRefused {
+		delete(comps, p)
+		delete(pinned, p)
+	}
 	composePinnedScopes(scopes, comps, pinned)
 	sealed := r.addSealed(comps, scopes) // after the walk: nothing in the workspace takes their paths (sealed.go)
 
@@ -578,7 +597,7 @@ func (r *Registry) Rescan() error {
 
 	r.mu.Lock()
 	r.warnWorkspaceResources(ws)
-	r.keys.resolve(r.Root, scopes, sealedScopes(comps)) // one holder per data key (D118)
+	r.keys.resolve(r.Root, scopes, sealedScopes(comps), &r.names, fresh) // one holder per data key (D118)
 	for _, c := range comps {
 		if sm := scopes[c.Scope]; sm != nil && sm.Err != "" {
 			if c.ManifestErr != "" {
@@ -587,7 +606,7 @@ func (r *Registry) Rescan() error {
 			c.ManifestErr += sm.Err
 		}
 	}
-	r.components, r.scopes, r.workspace, r.sealed = comps, scopes, ws, sealed
+	r.components, r.scopes, r.workspace, r.sealed, r.nameRefused = comps, scopes, ws, sealed, nameRefused
 	r.mu.Unlock()
 	return nil
 }

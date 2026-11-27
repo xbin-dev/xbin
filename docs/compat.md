@@ -113,7 +113,7 @@ migrations is checked against it.
     approval) — and a character refused in **new** tile names, which is
     refused at once and never touches an existing tile, also with a
     changelog entry and a migration note (D82's `:`; `+`, *Tile
-    deployments* below).
+    deployments* below; `~`, *Tile names* below).
 
 ## Tile asset URLs (strict tile asset gating)
 
@@ -556,6 +556,38 @@ does nothing sees no change. For every one a release adds:
   leaves its data on disk, unused. Downgrading across a data format change
   of one holds that component and touches nothing
   ([sealed.md](/docs/sealed.md) → Upgrades, downgrades and data).
+
+## Tile names (2026-11-27)
+
+A tile's state is kept under names made from its path (its storage name,
+its scope's data key); each name now has one owner path, recorded in
+`data/tile-names.json` ([elements.md](/docs/elements.md) §Tile paths and
+the names xbind keeps). A security fix, closed at once (rule 11):
+
+- **Nothing is renamed or moved** (rules 1, 9). The first boot writes the
+  table, giving every tile there its names; the second changes nothing.
+  The aged-workspace fixtures check that no file under `data/` goes and
+  that a workspace of the shipped scaffold, examples, builtin tiles and
+  templates boots with no refusal.
+- **What an existing workspace can see at that boot**: nothing, unless
+  two tiles already share a storage name (a 32-bit collision of paths with
+  the same first 24 characters — chosen, or one chance in four billion):
+  then both stop being tiles, with an alert for admins, until one is
+  renamed or an admin assigns the name (`bx tile-names assign`). Two scopes
+  sharing a data key were already refused that way (D118).
+- **Narrowed, on purpose**: `~` in a new tile's path is refused (existing
+  `~` tiles keep working); a directory whose name another path owns — a
+  removed tile's included — is no tile and can't be created; a removed
+  scope keeps its data key. A terminal in a directory whose layer name is
+  another path's is refused.
+- **Additive wire** (rule 2): `GET /tile-names`, `POST
+  /tile-names/assign|release`, alert kind `tile-name`, the reason in `GET
+  /components/<path>`'s 404; `bx tile-names` (rule 6).
+- **Old shells and consoles** show the alert as a line of text.
+- **Downgrading**: an older xbind ignores the table (names are shared
+  again as before) and reads `data/scope-keys.json`, which this xbind
+  imported and stopped writing; the table is used again at the next
+  upgrade.
 
 ## What this does *not* promise
 

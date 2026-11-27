@@ -495,6 +495,7 @@ func (st *State) stepTerminals() error {
 	tm.Sandboxes = st.Sbx
 	tm.HasDeploymentRecord = st.Deployments.HasRecord   // the checkpoint fetch remote in sessions
 	tm.TileDeployments = st.Deployments.TileDeployments // a session's target deployment (D127p)
+	tm.Names = reg                                      // a layer's name is its directory's (registry tilenames.go)
 	tm.TileAt = func(rel string) (string, bool) {       // a session opens on a registered tile (term/sessiondir.go)
 		c, _, ok := reg.Resolve(rel)
 		if !ok || c == nil || c.Sealed { // (a sealed component has no terminal, D227)

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/users"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -111,10 +112,23 @@ func (b *Broker) ceilingAllows(from, target string) bool {
 // Ahead of all of it, for every creator, admins included: no '+' in a new
 // tile's name (util.PlusNameRefusal), since "<tile>+<name>" is a tile
 // deployment's URL (D127j). Unlike ':' below, which binds non-admins only,
-// it holds on every creation path for everyone.
+// it holds on every creation path for everyone. The same for '~'
+// (util.TildeNameRefusal: "/" and "~" map to one scope data key), and for
+// a path whose storage name another path owns (registry tilenames.go: a
+// util.CompKey shared by grinding a path with the owner's first 24
+// characters, or a removed tile's that still names its vault and build);
+// the owner is named only to whoever may know of it. This only checks:
+// the route claims the name right before it writes (claimTileNames).
 func (b *Broker) canCreateAt(p auth.Principal, path, ownerRef string) (ok bool, msg string) {
 	if why := util.PlusNameRefusal(path); why != "" {
 		return false, why
+	}
+	if why := util.TildeNameRefusal(path); why != "" {
+		return false, why
+	}
+	if h, other := b.Reg.NameHolder(strings.Trim(path, "/")); other {
+		taken := &registry.NameTaken{Path: strings.Trim(path, "/"), Key: util.CompKey(strings.Trim(path, "/")), Holder: h}
+		return false, "can't create " + taken.Message(b.mayKnowOf(p, h))
 	}
 	if b.IsAdmin(p) {
 		return true, ""

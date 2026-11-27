@@ -69,14 +69,14 @@ func (b *Broker) limitHitAlerts(p auth.Principal, others []Alert) []Alert {
 			case !v.admin && (tile == "" || !v.p.CanReadTile(tile)):
 				continue
 			}
-			a := Alert{Level: "warn", Kind: hitAlertKind(k), Tile: tile, Deployment: h.Deployment, Message: hitMessage(tile, key, k, h),
+			a := Alert{Level: "warn", Kind: hitAlertKind(k), Tile: tile, Deployment: h.Deployment, Message: b.hitMessage(tile, key, k, h),
 				Action: &limits.Action{Action: limits.ActionRaise, Tile: tile, Kind: k}}
 			if k == limits.DiskGiB {
 				a.Level = "crit"
-				a.Action.Scope = scopePathOfKey(key)
+				a.Action.Scope = b.scopePathOfKey(key)
 			}
 			if b.mayDecideKind(v, tile, k, b.defaultOf(tile, key, k)) {
-				a.Dismiss = dismissRoute(tile, key, k)
+				a.Dismiss = b.dismissRoute(tile, key, k)
 			}
 			out = append(out, a)
 		}
@@ -102,7 +102,7 @@ func (b *Broker) tileHitAlerts(tile string) []Alert {
 			key = limitScopeKey(tile)
 		}
 		if h, ok := hitIn(f, key, k); ok && h.Deployment == "" {
-			out = append(out, Alert{Level: "warn", Kind: hitAlertKind(k), Tile: tile, Message: hitMessage(tile, key, k, h)})
+			out = append(out, Alert{Level: "warn", Kind: hitAlertKind(k), Tile: tile, Message: b.hitMessage(tile, key, k, h)})
 		}
 	}
 	return out
@@ -117,18 +117,24 @@ func (b *Broker) defaultOf(tile, key string, k limits.Kind) int64 {
 	return def
 }
 
-// scopePathOfKey is the scope path of data key key ("" for the workspace).
-func scopePathOfKey(key string) string {
+// scopePathOfKey is the scope path of data key key ("" for the workspace):
+// the scope that holds it (ScopeKey isn't one-to-one: apps~x and apps/x
+// share a key, registry scopekeys.go), or — none holding it now — the key
+// read back with "/" for "~".
+func (b *Broker) scopePathOfKey(key string) string {
 	if key == "workspace" {
 		return ""
+	}
+	if h := b.Reg.ScopeKeyHolder(key); h != "" {
+		return h
 	}
 	return strings.ReplaceAll(key, "~", "/")
 }
 
 // dismissRoute is the route a POST to which dismisses the hit for everyone.
-func dismissRoute(tile, key string, k limits.Kind) string {
+func (b *Broker) dismissRoute(tile, key string, k limits.Kind) string {
 	if k == limits.DiskGiB && tile == "" {
-		scope := scopePathOfKey(key)
+		scope := b.scopePathOfKey(key)
 		if scope == "" {
 			scope = "workspace"
 		}
@@ -139,12 +145,12 @@ func dismissRoute(tile, key string, k limits.Kind) string {
 
 // hitMessage words a hit for its banner; old shells show only this, so it
 // names where to raise the limit.
-func hitMessage(tile, key string, k limits.Kind, h limits.Hit) string {
+func (b *Broker) hitMessage(tile, key string, k limits.Kind, h limits.Hit) string {
 	who := tile
 	switch {
 	case tile == "" && k == limits.DiskGiB:
 		who = "the workspace scope"
-		if s := scopePathOfKey(key); s != "" {
+		if s := b.scopePathOfKey(key); s != "" {
 			who = "scope " + s
 		}
 	case h.Partition:
@@ -182,13 +188,13 @@ func hitMessage(tile, key string, k limits.Kind, h limits.Hit) string {
 	}
 	target := tile
 	if target == "" {
-		target = "--scope " + scopeArg(key)
+		target = "--scope " + b.scopeArg(key)
 	}
 	return who + " " + what + when + " — raise it: the tile's ⚙ → Limits, /xbin/limits, or `bx limits raise " + target + " " + k.Meta().Alias + "`"
 }
 
-func scopeArg(key string) string {
-	if s := scopePathOfKey(key); s != "" {
+func (b *Broker) scopeArg(key string) string {
+	if s := b.scopePathOfKey(key); s != "" {
 		return s
 	}
 	return "workspace"

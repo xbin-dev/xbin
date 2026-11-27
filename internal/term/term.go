@@ -217,6 +217,7 @@ type Manager struct {
 	// now ("" none): a copy of a home follows its tile when it is moved
 	// (homecopy.go copyTile).
 	TilePathOf func(ident string) string
+	Names      LayerNames // the registry, set at boot: who owns a layer's name (sessiondir.go layerNameRefused); nil: its directory
 
 	LLMHook // the workspace's LLM connector for sessions: LLM, Credentials, LLMDoor (llmhook.go, D226)
 	// SigninLife is how long a guided sign-in's shell (?purpose=signin,
@@ -698,6 +699,10 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 	// partitioned tile a person's layer is their own (partition.go), and
 	// moves the same way.
 	envKey, vmDisk := o.layerKey(rel), ""
+	if err := m.ownLayerName(envKey, rel); err != nil { // the layer named after rel must be rel's (sessiondir.go)
+		dropView()
+		return nil, nil, nil, "", nil, err
+	}
 	lc, held, err := m.claimLayer(envKey)
 	if err != nil {
 		dropView()

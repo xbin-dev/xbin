@@ -12,6 +12,51 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-27
 
+- **Security, BREAKING for tiles that share a storage name: a tile could
+  read another tile's secrets, replace its backend and its terminal
+  environment** (every release up to v0.3.85). xbind keeps a tile's vault,
+  build, Go caches, env and terminal layers, logs, run directory, cgroup,
+  archives, PRs and prefs buckets under its storage name: the first 24
+  characters of its path and a 32-bit hash. A path sharing another tile's
+  first 24 characters can be ground to the same name in seconds — then
+  made as a nested tile (a directory with an `xbin.json` or `index.html`)
+  inside a tile one writes, created beside it with `POST /create` by any
+  member who may make a tile of their own, or simply used as a terminal's
+  directory, since a session's layer is named after the directory it opens
+  in. Its backend read the other tile's vault, its build landed in the
+  other tile's backend binary, and its terminal mounted the other tile's
+  layer, so whoever opened a terminal on that tile — admins too — ran what
+  was left there; a page of the tile's could read and rewrite its viewers'
+  prefs of the other tile. Now each name has one owner path, kept in
+  `data/tile-names.json` and sticky (a removed tile keeps its names): a
+  directory whose name another path owns is not a tile — no backend, vault,
+  build, layer or frame of its own; an alert of kind `tile-name` and `bx
+  doctor` say why — creating one is refused for everyone (403/409, every
+  creation route and `bx new`), a terminal in such a directory is refused,
+  and the archive, restore and lifecycle routes answer 409 for such a path.
+  New: `GET /api/xbin/tile-names`, `POST /api/xbin/tile-names/assign` and
+  `/release` (a workspace admin), `bx tile-names`. On upgrade: nothing is
+  renamed; the first boot gives every tile its names; two tiles that
+  already shared one (an attack in place, or one chance in four billion)
+  are both refused until an admin assigns the name
+  ([migration note](/docs/changes/2026-11-27-tile-names.md); elements.md
+  §Tile paths and the names xbind keeps).
+- **Security, BREAKING for new tile names with '~': a scope could take over
+  a removed scope's data** (every release up to v0.3.85). A scope's
+  resource data is kept under its path with "/" written as "~", so
+  `apps/a~b` and `apps/a/b` share it. D118 gave a contested key to the
+  scope that held it, but only while that scope's directory existed: once
+  it was removed, any member who may create a tile could make the other
+  spelling and mount its encrypted volumes with their passwords. A scope's
+  key now stays with it after its directory is gone (the same path
+  re-created gets it back; `bx tile-names release` hands it on), and '~'
+  is refused in new tile names on every creation route and `bx new`,
+  admins included (`can't create <path>: '~' isn't allowed in tile names
+  ("/" and "~" map to one data key) — pick another path`); a directory
+  with '~' that appears after the upgrade is not a tile. Existing '~'
+  tiles keep working. The disk-limit views now name the scope that holds
+  a data key instead of reading the key back with "~" as "/"
+  ([migration note](/docs/changes/2026-11-27-tile-names.md)).
 - **Security (low): two reads of a nested tile followed a link its
   parent's writer swapped onto its path** (every release up to v0.3.85).
   The tile asset report (`GET /api/xbin/tile-assets`, `bx doctor`) scanned
@@ -22,6 +67,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   to the nested tile's readers. Both now reach the tile's directory from
   the workspace without following a link and read only regular files
   inside it. Nothing to change on upgrade.
+- PRs: a PR is listed and read only under its own target (`GET
+  /code/prs?target=`, `GET /code/pr`): its store is keyed by the storage
+  name, which two paths could share before the fix above.
+
 - **Security: a backend could have xbind send its tile's requests to
   another tile's backend** (every release up to v0.3.85). A backend's listen
   socket lives in a directory its own sandbox writes, and xbind — for every

@@ -1,6 +1,8 @@
 package term
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/auth"
@@ -109,6 +111,53 @@ func dirWithoutLink(root, rel string) bool {
 	defer d.Close()
 	fi, err := d.Stat()
 	return err == nil && fi.IsDir()
+}
+
+// LayerNames is the owner of the storage names a layer is kept under
+// (registry.Registry, tilenames.go).
+type LayerNames interface {
+	ClaimPath(path string) error
+	NameHolder(path string) (holder string, elsewhere bool)
+}
+
+// layerNameRefused says why the layer named after rel (termKey) isn't
+// rel's: its util.CompKey — the first 24 characters of a path and 32 bits
+// of a hash — is another path's (a tile's, a removed tile's, another
+// directory's), so the layer there is someone else's rootfs upper. claim
+// takes a free name for rel first (a session about to mount it); without,
+// it only checks (a reset, a status). nil: rel may use it.
+func (m *Manager) layerNameRefused(rel string, claim bool) error {
+	if m.Names == nil || rel == "" {
+		return nil
+	}
+	var err error
+	if claim {
+		err = m.Names.ClaimPath(rel)
+	} else if _, elsewhere := m.Names.NameHolder(rel); elsewhere {
+		err = errLayerNameTaken
+	}
+	if err == nil {
+		return nil
+	}
+	return &LayerNameTaken{fmt.Sprintf("%s: its terminal layer's name %s belongs to another tile (a layer is named after the first 24 characters of its directory and a short hash) — open the terminal in a directory of another name (/docs/elements.md)", rel, termKey(rel))}
+}
+
+// LayerNameTaken is layerNameRefused's refusal (a 409 on the wire).
+type LayerNameTaken struct{ msg string }
+
+func (e *LayerNameTaken) Error() string { return e.msg }
+
+var errLayerNameTaken = errors.New("taken")
+
+// ownLayerName is layerNameRefused with a claim for a session about to
+// mount layer key at rel: the tile's layer, named after the session's
+// directory. A person's own on a partitioned tile is keyed by TileKey and
+// needs none.
+func (m *Manager) ownLayerName(key, rel string) error {
+	if key != termKey(rel) {
+		return nil
+	}
+	return m.layerNameRefused(rel, true)
 }
 
 // termKey is the per-component key for a terminal's persistent layer.

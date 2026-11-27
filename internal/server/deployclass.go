@@ -332,6 +332,9 @@ var routeClasses = map[string]RouteClass{
 	"POST /limits":                             PrimaryOnly, // tile limits (D203): a person's decision; never tile code
 	"DELETE /limits":                           PrimaryOnly,
 	"POST /limits/dismiss":                     PrimaryOnly,
+	"GET /tile-names":                          PrimaryOnly, // the storage-name table (registry tilenames.go): an admin's, never tile code
+	"POST /tile-names/assign":                  PrimaryOnly,
+	"POST /tile-names/release":                 PrimaryOnly,
 	"PUT /orgs/{org}/limits":                   PrimaryOnly,
 	"GET /agents/policy":                       PrimaryOnly, // org constraints on agents (D229): people's and admins', never tile code
 	"PUT /agents/policy":                       PrimaryOnly,

@@ -59,6 +59,9 @@ func (b *Broker) apiCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !b.claimTileNames(w, p, o.Path) { // before anything names it (tilenames.go)
+		return
+	}
 	files, err := scaffold.Create(b.Reg.Root, o)
 	if err != nil {
 		server.WriteError(w, http.StatusBadRequest, err.Error())

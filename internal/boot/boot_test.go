@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/sealed"
 )
 
@@ -190,11 +191,25 @@ func TestLegacyWorkspaceBootsTwiceInProcess(t *testing.T) {
 			t.Errorf("first boot changed %s, which no migration is allowed to touch (docs/compat.md rule 1)", rel)
 		}
 	}
+	// The storage-name table (registry tilenames.go) is new at this boot,
+	// and claims every tile there: nothing refused, nothing under data/
+	// removed or renamed.
+	if _, ok := after1["data/tile-names.json"]; !ok {
+		t.Error("the first boot wrote no data/tile-names.json")
+	}
+	for rel := range before {
+		if _, ok := after1[rel]; !ok && strings.HasPrefix(rel, "data/") {
+			t.Errorf("the first boot removed %s", rel)
+		}
+	}
 
 	bootOnce(t, ws)
 	after2 := snapshot(t, ws)
 	if diff := changed(after1, after2); len(diff) > 0 {
 		t.Errorf("a second boot changed files — migrations must be idempotent:\n  %s", strings.Join(diff, "\n  "))
+	}
+	if r, err := registry.Open(ws); err != nil || len(r.NameRefusals()) != 0 {
+		t.Errorf("the scaffold's tiles after the upgrade: %v, refusals %+v", err, r.NameRefusals())
 	}
 }
 

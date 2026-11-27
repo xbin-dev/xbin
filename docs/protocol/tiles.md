@@ -162,7 +162,12 @@ POST   /create                     owner/admin, a user creating a tile
                                    path" for a '+' in any segment (D127j).
                                    A directory already named with '+'
                                    keeps resolving (an exact match wins)
-                                   but can't get deployments.
+                                   but can't get deployments. The same,
+                                   every creator and route: 403 for a '~'
+                                   in any segment, and for a path whose
+                                   storage name another path owns (409
+                                   when a racing create took it first) —
+                                   §Tile names.
 POST   /clone                      same authority as /create (the
                                    ownership path rule; the deputy clamp applies)
                                    + the human must have READ on `from`
@@ -374,6 +379,70 @@ GET    /templates/{repo}/{rest...}  authenticated. Read-only dumb-HTTP git serve
                                    change to the block is a snapshot whose
                                    message says so (an empty commit when nothing
                                    else changed; trailer Xbin-Template-Block).
+```
+
+## Tile names
+
+xbind keeps a tile's state under names derived from its path: its
+**storage name** (`util.CompKey` — the path's first 24 characters, "/" →
+"~", and a 32-bit hash) names its vault, build, Go caches, env layer, logs,
+run directory, cgroup leaves, archives, PRs, prefs buckets and terminal
+layers (a session's: by its directory); its **scope data key**
+(`util.ScopeKey`, "/" → "~") names a scope's resource data. Neither is
+one-to-one, so each name has one owner path, recorded in
+`data/tile-names.json` and sticky: a removed tile keeps its names, the
+same path always gets them back
+([elements.md](/docs/elements.md) §Tile paths and the names xbind keeps).
+
+- Every creation route (`/create`, `/clone`, `/templates/new`,
+  `/builtins/import`, `/git/import`), admins included, refuses a path
+  whose storage name another path owns: 403 "can't create <path>: its
+  storage name <key> … belongs to <the owner, or "another tile" when the
+  caller can't read it> — pick another path". The route claims the name
+  right before it writes; of two creates racing for one name the loser
+  gets 409 with the same text. A '~' in any segment of a new path is
+  refused at once, like '+': 403 "can't create <path>: '~' isn't allowed
+  in tile names ("/" and "~" map to one data key) — pick another path".
+- A directory the scan finds whose storage name another path owns, that
+  shares one with other new directories (no scan order picks a winner;
+  at the first boot with no table, tiles that already share one), or that
+  is spelled with a '~' the table doesn't know, is **not a component**:
+  no backend, vault, build, resources, terminal layer or frame token of
+  its own; what addresses it reaches the tile it sits in. `GET /alerts`
+  carries one alert of kind `tile-name` per such directory, for admins and
+  its readers; `GET /components/<path>` answers 404 with the reason.
+- A terminal session in a directory whose layer name another path owns is
+  refused (`/ws/term`, `GET`/`DELETE /ws/term/env` report and reset
+  nothing); a frame of such a sub-path reads an empty prefs bucket and its
+  writes get 409; `GET /backups?component=` and `POST /restore` answer 409.
+
+```
+GET    /tile-names                 admin. → {refused: [{path, key, holder?,
+                                   others?, tilde?, message}], claims:
+                                   {comp, scope}} (counts); ?path=<p> adds
+                                   path: {path, compKey, compHolder,
+                                   scopeKey, scopeHolder}. bx tile-names.
+POST   /tile-names/assign          a workspace admin as a person (their
+                                   session, bx, the root token, the admin
+                                   console they drive; never tile code).
+                                   body {path} → {path, from: {<key>:
+                                   <previous holder | "">}, refused}. path
+                                   owns its storage name (and, when a scope
+                                   roots there, its scope data key),
+                                   whoever held it: a refused directory
+                                   there is registered (a '~' one too), the
+                                   previous holder, if still there, is
+                                   refused, and what the name's stores hold
+                                   becomes path's. 400 for a path that is
+                                   no tile path (xbin/… included).
+POST   /tile-names/release         the same callers. body {path} → {path,
+                                   released: [<key> | scope:<key>],
+                                   refused}. Drops every name path owns, so
+                                   the next path to claim one inherits what
+                                   its stores hold — for a removed tile
+                                   whose state is gone or meant for it.
+                                   409 for a registered tile or a live
+                                   scope.
 ```
 
 ## Lifecycle

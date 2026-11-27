@@ -523,5 +523,15 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    passing): a backend under memory
                                    pressure at its cap that wasn't killed
                                    — before D203 it was oom; pids (warn,
-                                   passing): at its pids cap
+                                   passing): at its pids cap. Kind
+                                   tile-name (warn; admins and whoever
+                                   reads the directory or the tile it sits
+                                   in): a directory not registered as a
+                                   tile for its storage name (another
+                                   path's, shared with another new one, or
+                                   a '~' xbind didn't know), its tile the
+                                   directory, the other path named only to
+                                   who may know of it; it lasts while the
+                                   cause does (docs/protocol/tiles.md
+                                   §Tile names)
 ```

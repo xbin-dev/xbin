@@ -96,12 +96,15 @@ func (b *Broker) limitTarget(w http.ResponseWriter, v limitsViewer, tile, scope 
 }
 
 // scopeNamed resolves a scope by its path or its data key; "workspace" is
-// the workspace scope (path "").
+// the workspace scope (path ""). A scope refused its key (registry
+// scopekeys.go: it spells another scope's) is no scope here: its quota key
+// is the holder's.
 func (b *Broker) scopeNamed(s string) (string, bool) {
-	for p := range b.Reg.Scopes() {
-		if p == s || limitScopeKey(p) == s {
-			return p, true
-		}
+	if h := b.Reg.ScopeKeyHolder(s); h != "" {
+		return h, true // a data key
+	}
+	if _, ok := b.Reg.Scopes()[s]; ok && b.Reg.ScopeKeyHolder(limitScopeKey(s)) == s {
+		return s, true
 	}
 	return "", s == "workspace"
 }

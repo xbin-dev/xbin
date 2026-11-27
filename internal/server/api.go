@@ -276,6 +276,13 @@ func (s *Server) apiComponent(w http.ResponseWriter, r *http.Request) {
 	p := r.PathValue("path")
 	c, ok := s.Reg.Component(p)
 	if !ok {
+		// a directory not registered for its storage name says why, to whoever may read it (registry tilenames.go)
+		who := auth.PrincipalOf(r)
+		reads := func(o string) bool { return who.CanReadTile(o) || who.CanReadTile(s.owningComponent(o)) }
+		if nr, refused := s.Reg.NameRefusalOf(p); refused && reads(p) {
+			apiErr(w, http.StatusNotFound, "no such component: "+nr.Message(reads))
+			return
+		}
 		apiErr(w, http.StatusNotFound, "no such component")
 		return
 	}

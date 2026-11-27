@@ -171,6 +171,9 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !b.claimTileNames(w, auth.PrincipalOf(r), path) { // before anything names it (tilenames.go)
+		return
+	}
 	// A removed tile's deployment state at the path goes before the tree is
 	// written, so the first Rescan composes the new tile in the zero state (D119i).
 	if err := b.resetDeploymentState(path); err != nil {

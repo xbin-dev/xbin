@@ -34,7 +34,58 @@ directory named so before 2026-09-28 keeps working (an exact match wins),
 but it can't get deployments, and `bx doctor` flags it
 ([changes/2026-09-28-plus-in-tile-names.md](/docs/changes/2026-09-28-plus-in-tile-names.md)).
 Tile paths don't hold `:` either for non-admins (it separates grant targets
-and identities, [auth.md](/docs/auth.md) §Creating tiles).
+and identities, [auth.md](/docs/auth.md) §Creating tiles). Nor, since
+2026-11-27, `~`, for anyone (below).
+
+### Tile paths and the names xbind keeps
+
+xbind keeps a tile's state under names made from its path:
+
+- its **storage name** — the path's first 24 characters (`/` written as
+  `~`) and a 32-bit hash — names its vault, its build and Go caches, its
+  env layer, its terminal layer (a session's: named after the directory it
+  opens in), its logs, run directory and cgroup, its backup archives, PRs
+  and prefs buckets;
+- its **scope data key** — the path with `/` written as `~` — names a
+  scope's resource data ([resources.md](/docs/resources.md)).
+
+Neither is one-to-one: a path that shares another's first 24 characters can
+be picked to share its storage name (seconds of hashing), and `apps/a~b`
+spells `apps/a/b`'s scope data key. So each name has **one owner path**,
+kept in xbind's own state, and it sticks:
+
+- A tile owns its names from its creation — a tile from before 2026-11-27
+  from the first boot of an xbind that keeps them. A removed or moved tile
+  keeps them (its vault, data and build may still be on disk); the same
+  path re-created gets them back; a workspace admin releases them for good
+  (`bx tile-names release <path>`, after which the next path to take a name
+  inherits what it names).
+- A directory whose storage name another path owns — a nested page or
+  manifest made inside a tile, a path created beside another — **is not a
+  tile**: no backend, vault, build, resources, terminal layer or frame of
+  its own; its files are those of the tile it sits in. Creating a tile at
+  such a path is refused, admins included (`can't create <path>: its
+  storage name <key> … belongs to <tile> — pick another path`; "another
+  tile" when you can't read that one). `bx doctor`, the shell's alert and
+  `GET /api/xbin/components/<path>` say why. Rename the directory; a
+  workspace admin can give the name to it instead (`bx tile-names assign
+  <path>`), which takes it from the tile that had it.
+- New directories that share a name with each other, and tiles that
+  already shared one when xbind first kept the names (an attack in place,
+  or an accident: odds of about one in four billion per pair), are all
+  refused — no scan order picks a winner — until one is renamed or an
+  admin assigns the name.
+- `~` in a new tile's path is refused, like `+` (`can't create <path>: '~'
+  isn't allowed in tile names ("/" and "~" map to one data key) — pick
+  another path`); a directory spelled with `~` that xbind didn't know is
+  not a tile. One that existed when xbind first kept the names keeps
+  working.
+- A terminal opened in a directory whose layer name another path owns is
+  refused; a frame of such a sub-path reads empty prefs and can't write
+  any.
+
+What changes for an existing workspace:
+[changes/2026-11-27-tile-names.md](/docs/changes/2026-11-27-tile-names.md).
 
 ## Manifest — `xbin.json`
 

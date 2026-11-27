@@ -310,6 +310,20 @@ func PlusNameRefusal(path string) string {
 	return "can't create " + path + `: '+' isn't allowed in tile names (it names a tile deployment in URLs, /c/<tile>+<name>/) — pick another path`
 }
 
+// TildeNameRefusal is the other name rule every NEW tile meets, whoever
+// creates it, admins included, on every creation path: no '~' in any
+// segment of its path. ScopeKey spells "/" as "~", so apps/a~b would share
+// apps/a/b's scope data key (data/resources, the encrypted volumes and
+// their passwords). A directory spelled with '~' that xbind already knew
+// keeps working (internal/registry tilenames.go). "" = allowed.
+func TildeNameRefusal(path string) string {
+	path = strings.Trim(path, "/")
+	if !strings.Contains(path, "~") {
+		return ""
+	}
+	return "can't create " + path + `: '~' isn't allowed in tile names ("/" and "~" map to one data key) — pick another path`
+}
+
 // QueryRefMsg is the 400 of a query parameter that names a tile by a
 // qualified ref (D127j).
 const QueryRefMsg = "a deployment is named with deployment=, not tile+name (a '+' in a query string reads as a space)"

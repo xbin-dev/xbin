@@ -66,11 +66,31 @@ func (o *Plane) prefsBucket(p auth.Principal) (path, dep string, err error) {
 }
 
 func (o *Plane) prefsRead(p auth.Principal) (map[string]json.RawMessage, error) {
-	path, _, err := o.prefsBucket(p)
+	path, dep, err := o.prefsBucket(p)
 	if err != nil {
 		return nil, err
 	}
+	if _, comp := prefsKeys(p); dep == "" && comp != prefsfile.Root && o.Names != nil {
+		if _, elsewhere := o.Names.NameHolder(comp); elsewhere {
+			return map[string]json.RawMessage{}, nil // the bucket of that name is another path's
+		}
+	}
 	return prefsfile.Read(path)
+}
+
+// TileNames is the owner of the storage names prefs buckets are kept under
+// (registry.Registry).
+type TileNames interface {
+	ClaimPath(path string) error
+	NameHolder(path string) (holder string, elsewhere bool)
+}
+
+// prefsNameRefusal: the bucket a write would reach is named like another
+// path's (a frame of a sub-path ground to another tile's key).
+type prefsNameRefusal struct{ comp string }
+
+func (e prefsNameRefusal) Error() string {
+	return "the prefs of " + e.comp + " are kept under a name another tile owns (a bucket is named after the first 24 characters of a path and a short hash) — keep them under another path (/docs/elements.md)"
 }
 
 // prefsLock returns the lock guarding one bucket file.
@@ -96,6 +116,11 @@ func (o *Plane) prefsUpdate(p auth.Principal, fn func(map[string]json.RawMessage
 	path, dep, err := o.prefsBucket(p)
 	if err != nil {
 		return "", err
+	}
+	if _, comp := prefsKeys(p); dep == "" && comp != prefsfile.Root && o.Names != nil {
+		if err := o.Names.ClaimPath(comp); err != nil {
+			return "", prefsNameRefusal{comp}
+		}
 	}
 	mu := o.prefsLock(path)
 	mu.Lock()

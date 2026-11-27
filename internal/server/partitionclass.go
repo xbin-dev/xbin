@@ -493,11 +493,15 @@ var partitionClasses = map[string]PartitionClass{
 
 	// ---- tile limits (D203): a person's decisions, never tile code (the
 	// handlers refuse it); a tile reads its own row ----
-	"POST /limits":           GlobalOnlyRefused,
-	"DELETE /limits":         GlobalOnlyRefused,
-	"POST /limits/dismiss":   GlobalOnlyRefused,
-	"PUT /orgs/{org}/limits": GlobalOnlyRefused,
-	"GET /limits":            PartitionNeutral,
+	"POST /limits":         GlobalOnlyRefused,
+	"DELETE /limits":       GlobalOnlyRefused,
+	"POST /limits/dismiss": GlobalOnlyRefused,
+	// the storage-name table (registry tilenames.go): a workspace admin's
+	"GET /tile-names":          GlobalOnlyRefused,
+	"POST /tile-names/assign":  GlobalOnlyRefused,
+	"POST /tile-names/release": GlobalOnlyRefused,
+	"PUT /orgs/{org}/limits":   GlobalOnlyRefused,
+	"GET /limits":              PartitionNeutral,
 
 	// ---- org constraints on agents (D229): admins', and a person's own
 	// connection view; a person's agent preferences are theirs alone to

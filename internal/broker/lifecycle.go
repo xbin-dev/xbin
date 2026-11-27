@@ -38,6 +38,11 @@ func (b *Broker) apiLifecycleSet(w http.ResponseWriter, r *http.Request) {
 		server.WriteJSON(w, http.StatusForbidden, map[string]string{"error": "lifecycle is the owner's to set — the tile's owner, its org's admins, or a workspace admin"})
 		return
 	}
+	// An offloaded tile's archive and stores are named after its path: never
+	// another path's (registry tilenames.go)
+	if !b.nameHeldRefusal(w, auth.PrincipalOf(r), body.Component) {
+		return
+	}
 	// A component whose source was removed (offloaded-full) may not be in the
 	// registry; only reject truly-unknown components.
 	cur := b.Reg.LifecycleState(body.Component)
