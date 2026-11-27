@@ -1170,7 +1170,9 @@ creation (clone, workspace-template instantiate) additionally requires
   and its people's partition data ([partitions.md](/docs/partitions.md)).
   The refusal lists them; pick another path or have an admin clear them.
   Re-creating a path you already own is fine (the
-  path's owner is exempt). Whoever creates the tile, admins included, the
+  path's owner is exempt — you yourself, or as an org you administer; an
+  org member with Create who isn't its admin takes nothing of the org's
+  removed tile). Whoever creates the tile, admins included, the
   path's deployment record is dropped first, so the new tile starts with
   plain live reload; a checkpoint store left there stays on disk, unread;
 - **holding `+`** — in any segment: refused for everyone, admins included,
@@ -1184,7 +1186,9 @@ creation (clone, workspace-template instantiate) additionally requires
   read, which nothing decided. `create`, template instantiate and builtin
   import refuse it with 409 (`a directory with files in it is there, and it
   isn't a tile — only a workspace admin can make a tile of a directory's
-  files`); an empty directory is fine, and so is one at a path you own.
+  files`); an empty directory is fine, and so is one at a path you own —
+  yourself, or as the admin of the org that owns it (an org member with
+  Create who isn't its admin is refused like anyone).
   Clone and git import never take an existing directory, anyone's.
 
 The new tile's directory, and every file a creation writes, is made

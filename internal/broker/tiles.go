@@ -96,7 +96,7 @@ func (b *Broker) apiBuiltinsImport(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusConflict, err.Error())
 		return
 	}
-	if msg := b.adoptRefusal(auth.PrincipalOf(r), owner, target, false); msg != "" { // as /create (newtiledir.go)
+	if msg := b.adoptRefusal(auth.PrincipalOf(r), target, false); msg != "" { // as /create (newtiledir.go)
 		server.WriteError(w, http.StatusConflict, msg, "/docs/auth.md")
 		return
 	}

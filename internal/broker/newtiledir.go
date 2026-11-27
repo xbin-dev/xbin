@@ -162,16 +162,18 @@ func rootEmpty(r *os.Root) (bool, error) {
 	return len(names) == 0, err
 }
 
-// adoptRefusal says why caller p, creating a tile owned by ownerRef at
-// tile, may not make it in the directory already there ("" when it may):
-// that directory's files — a removed tile's, an admin's — become the new
-// tile's, and its owner reads them, though nothing decided they may. A
-// workspace admin, unattributed automation holding the workspace-management
-// grant, and the path's recorded owner (their own removed tile) may; anyone
-// else gets a new directory or an empty one. The look is on the directory
-// reached with no link on the way; a link there is the write's to refuse.
-// quiet words it for a person's agent, which says nothing of what is there.
-func (b *Broker) adoptRefusal(p auth.Principal, ownerRef, tile string, quiet bool) string {
+// adoptRefusal says why caller p may not make a tile at tile in the
+// directory already there ("" when it may): that directory's files — a
+// removed tile's, an admin's — become the new tile's, and its owner reads
+// them, though nothing decided they may. A workspace admin, unattributed
+// automation holding the workspace-management grant, the path's recorded
+// owner when that is the person themselves, and an admin of the org that
+// owns it may (pathOwnerIs); anyone else — an org member with Create who
+// isn't its admin too — gets a new directory or an empty one. The look is
+// on the directory reached with no link on the way; a link there is the
+// write's to refuse. quiet words it for a person's agent, which says
+// nothing of what is there.
+func (b *Broker) adoptRefusal(p auth.Principal, tile string, quiet bool) string {
 	if b.IsAdmin(p) || p.UserID == "" {
 		return ""
 	}
@@ -179,9 +181,9 @@ func (b *Broker) adoptRefusal(p auth.Principal, ownerRef, tile string, quiet boo
 		if u, ok := b.Users.Get(p.UserID); ok && u.IsAdmin() {
 			return ""
 		}
-		if ownerRef != "" && b.Users.Owner(tile) == ownerRef {
-			return ""
-		}
+	}
+	if b.pathOwnerIs(p.UserID, tile) {
+		return ""
 	}
 	d, err := fsutil.OpenIn(b.Reg.Root, tile, "")
 	if err != nil {

@@ -69,7 +69,7 @@ func (b *Broker) apiCreate(w http.ResponseWriter, r *http.Request) {
 	// A directory already at the path becomes the tile, its files the
 	// owner's to read: only an admin (or the path's own owner) makes a tile
 	// of one that holds files (newtiledir.go).
-	if msg := b.adoptRefusal(p, owner, strings.Trim(strings.TrimSpace(o.Path), "/"), false); msg != "" {
+	if msg := b.adoptRefusal(p, strings.Trim(strings.TrimSpace(o.Path), "/"), false); msg != "" {
 		server.WriteError(w, http.StatusConflict, msg, "/docs/auth.md")
 		return
 	}

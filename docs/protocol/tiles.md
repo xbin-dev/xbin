@@ -131,7 +131,10 @@ POST   /create                     owner/admin, a user creating a tile
                                    registrations or data, a partitioned
                                    tile's partition mode record or its
                                    people's partition data — listed in the
-                                   error; the path's owner is exempt);
+                                   error; the path's owner is exempt:
+                                   the person themselves, or an admin of
+                                   the owning org — not a member with
+                                   Create);
                                    creation by anyone drops a deployment
                                    record left at the path, so the new
                                    tile starts with plain live reload; D82,
@@ -175,8 +178,11 @@ POST   /create                     owner/admin, a user creating a tile
                                    it", for every creator. A directory
                                    already at path with files in it that
                                    isn't a tile becomes a tile only for
-                                   an admin, unattributed automation or
-                                   the path's recorded owner; anyone else
+                                   an admin, unattributed automation, the
+                                   path's recorded owner when that is the
+                                   person, or an admin of the org that
+                                   owns it; anyone else (an org member
+                                   with Create who isn't its admin too)
                                    → 409 "can't create <path>: a
                                    directory with files in it is there,
                                    and it isn't a tile — only a workspace
