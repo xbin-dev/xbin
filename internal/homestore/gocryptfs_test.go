@@ -63,3 +63,21 @@ func TestCheckGocryptfsRealBinary(t *testing.T) {
 		t.Skip(why)
 	}
 }
+
+// The binary is asked for its flags with an environment of its own: not
+// xbind's, which may hold the vault's passphrase (auto-unseal).
+func TestCheckGocryptfsEnvironment(t *testing.T) {
+	t.Setenv("XBIN_VAULT_PASSPHRASE", "PASSPHRASE-SENTINEL")
+	t.Setenv("XBIN_TOKEN", "TOKEN-SENTINEL")
+	bin := fakeBin(t, `env > "$(dirname "$0")/env.out"; echo "      --xbin-fuse-fd    Serve an inherited FUSE fd"`)
+	if err := CheckGocryptfs(bin); err != nil {
+		t.Fatal(err)
+	}
+	env, err := os.ReadFile(filepath.Join(filepath.Dir(bin), "env.out"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(env), "SENTINEL") || strings.Contains(string(env), "XBIN_") {
+		t.Fatalf("gocryptfs was run with xbind's environment:\n%s", env)
+	}
+}

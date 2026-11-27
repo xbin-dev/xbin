@@ -14,6 +14,7 @@ package homestore
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io/fs"
 	"os"
@@ -27,6 +28,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/cgroup"
+	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/vault"
 )
@@ -154,14 +156,14 @@ func openVault(t *testing.T, root string, init bool) *vault.Barrier {
 func (w *world) store(gocryptfs string, b *vault.Barrier, mod func(*Options)) *Store {
 	o := Options{
 		Root: w.root, Gocryptfs: gocryptfs, Derive: b.DeriveKey, Isolated: true,
-		Ended: func(account, why string) {
+		Ended: func(a Account, why string) {
 			w.mu.Lock()
-			w.ended = append(w.ended, account)
+			w.ended = append(w.ended, a.ID)
 			w.mu.Unlock()
 		},
-		EndSessions: func(account, why string) int {
+		EndSessions: func(a Account, why string) int {
 			w.mu.Lock()
-			w.sessions = append(w.sessions, account+": "+why)
+			w.sessions = append(w.sessions, a.ID+": "+why)
 			w.mu.Unlock()
 			return 0
 		},
@@ -170,7 +172,7 @@ func (w *world) store(gocryptfs string, b *vault.Barrier, mod func(*Options)) *S
 		mod(&o)
 	}
 	s := New(o)
-	w.t.Cleanup(s.Close)
+	w.t.Cleanup(func() { _ = s.Close() })
 	return s
 }
 
@@ -276,13 +278,13 @@ func wantAll(t *testing.T, what, out string, wants ...string) {
 
 // holdPids are the processes of account's hold as the host numbers them:
 // the hold's init and its gocryptfs.
-func (w *world) holdPids(s *Store, account string) (init, gocryptfs int) {
+func (w *world) holdPids(s *Store, a Account) (init, gocryptfs int) {
 	w.t.Helper()
 	s.mu.Lock()
-	hd := s.holds[account]
+	hd := s.holds[a.volume()]
 	s.mu.Unlock()
 	if hd == nil {
-		w.t.Fatalf("%s has no hold", account)
+		w.t.Fatalf("%s has no hold", a.ID)
 	}
 	init = hd.h.(*sandbox.Hold).Pid()
 	tasks, _ := filepath.Glob(fmt.Sprintf("/proc/%d/task/*/children", init))
@@ -434,14 +436,14 @@ func TestHomeEncrypted(t *testing.T) {
 		t.Fatalf("the probe left %v", ents)
 	}
 	t0 := time.Now()
-	if err := s.Create("alice"); err != nil {
+	if err := s.Create(acct("alice")); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 	created := time.Since(t0)
-	if st, err := s.StateOf("alice"); err != nil || st != StateEncrypted {
+	if st, err := s.StateOf(acct("alice")); err != nil || st != StateEncrypted {
 		t.Fatalf("state %q %v", st, err)
 	}
-	if _, err := os.Lstat(s.plainHome("alice")); err == nil {
+	if _, err := os.Lstat(s.plainHome(acct("alice"))); err == nil {
 		t.Fatal("a plaintext home exists for a home born encrypted")
 	}
 
@@ -454,7 +456,7 @@ func TestHomeEncrypted(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			l, err := s.Acquire("alice")
+			l, err := s.Acquire(acct("alice"))
 			if err != nil {
 				t.Errorf("acquire %d: %v", i, err)
 				return
@@ -467,7 +469,7 @@ func TestHomeEncrypted(t *testing.T) {
 		return
 	}
 	opened := time.Since(t0)
-	initPid, gcPid := w.holdPids(s, "alice")
+	initPid, gcPid := w.holdPids(s, acct("alice"))
 	for _, l := range leases {
 		if l.hd != leases[0].hd {
 			t.Fatal("two holds for one person's concurrent opens")
@@ -502,7 +504,7 @@ func TestHomeEncrypted(t *testing.T) {
 		t.Fatalf("homes/ holds %v, want only %s", ents, encDir)
 	}
 	// the key is nowhere a process listing shows it
-	k, err := w.barrier.DeriveKey(keyLabel("alice"))
+	k, err := w.barrier.DeriveKey(keyLabel(acct("alice")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -536,7 +538,7 @@ func TestHomeEncrypted(t *testing.T) {
 	hostReads(t, homes, nameMark, bodyMark, "history")
 
 	// opened again: everything is there
-	l, err := s.Acquire("alice")
+	l, err := s.Acquire(acct("alice"))
 	if err != nil {
 		t.Fatalf("re-open: %v", err)
 	}
@@ -555,7 +557,7 @@ func TestHomeEncrypted(t *testing.T) {
 func mustPassword(t *testing.T, k []byte) []byte {
 	t.Helper()
 	s := &Store{o: Options{Derive: func(string) ([]byte, error) { return k, nil }}}
-	pw, err := s.password("x")
+	pw, err := s.password(acct("x"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -580,22 +582,22 @@ func TestHomeSealedVault(t *testing.T) {
 	w := newWorld(t, nil)
 	s := w.s
 	before := hostMounts(t)
-	if err := s.Create("alice"); err != nil {
+	if err := s.Create(acct("alice")); err != nil {
 		t.Fatal(err)
 	}
-	l, err := s.Acquire("alice")
+	l, err := s.Acquire(acct("alice"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	const mark = "SEALED-MARK-77b0c2"
 	w.run(l, `echo `+mark+` > ~/f`)
-	initPid, gcPid := w.holdPids(s, "alice")
+	initPid, gcPid := w.holdPids(s, acct("alice"))
 
 	// the seal: the vault's key goes, then the homes
 	w.barrier.Seal()
-	accounts, _ := s.Seal("The vault was sealed, so this session was ended: your home is encrypted with it.")
-	if fmt.Sprint(accounts) != "[alice]" {
-		t.Fatalf("sealed %v", accounts)
+	accounts, _, err := s.Seal("The vault was sealed, so this session was ended: your home is encrypted with it.")
+	if ids(accounts) != "[alice]" || err != nil {
+		t.Fatalf("sealed %v, %v", accounts, err)
 	}
 	if syscall.Kill(initPid, 0) == nil || syscall.Kill(gcPid, 0) == nil {
 		t.Fatalf("Seal returned with the hold (%d) or gocryptfs (%d) still running", initPid, gcPid)
@@ -621,14 +623,14 @@ func TestHomeSealedVault(t *testing.T) {
 	hostReads(t, filepath.Join(w.root, "homes"), mark)
 
 	// sealed: refused, with the reason, and nothing started
-	_, err = s.Acquire("alice")
+	_, err = s.Acquire(acct("alice"))
 	if !IsSealed(err) || !strings.Contains(err.Error(), "the vault is sealed — an admin has to unseal it") {
 		t.Fatalf("an open while sealed: %v", err)
 	}
-	if err := s.Create("bob"); !IsSealed(err) {
+	if err := s.Create(acct("bob")); !IsSealed(err) {
 		t.Fatalf("a creation while sealed: %v", err)
 	}
-	if _, err := os.Lstat(s.dir("bob")); err == nil {
+	if _, err := os.Lstat(s.dir(acct("bob"))); err == nil {
 		t.Fatal("a home was created while sealed")
 	}
 	if len(s.Holding()) != 0 {
@@ -640,7 +642,7 @@ func TestHomeSealedVault(t *testing.T) {
 	if err := w.barrier.Unseal(itPassphrase); err != nil {
 		t.Fatal(err)
 	}
-	l2, err := s.Acquire("alice")
+	l2, err := s.Acquire(acct("alice"))
 	if err != nil {
 		t.Fatalf("after the unseal: %v", err)
 	}
@@ -657,10 +659,10 @@ func TestHomeFailsClosed(t *testing.T) {
 	s := w.s
 	_, gocryptfs := itEnv(t)
 	before := hostMounts(t)
-	if err := s.Create("alice"); err != nil {
+	if err := s.Create(acct("alice")); err != nil {
 		t.Fatal(err)
 	}
-	l, err := s.Acquire("alice")
+	l, err := s.Acquire(acct("alice"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -668,11 +670,11 @@ func TestHomeFailsClosed(t *testing.T) {
 	l.Release()
 	// a kept original beside the volume: must never be what a session gets
 	const kept = "KEPT-ORIGINAL-must-not-be-mounted"
-	mustWrite(t, filepath.Join(s.plainHome("alice"), "old"), kept)
+	mustWrite(t, filepath.Join(s.plainHome(acct("alice")), "old"), kept)
 	digest := tree(t, filepath.Join(w.root, "homes"))
 	refused := func(what string, s2 *Store, wants ...string) {
 		t.Helper()
-		l, err := s2.Acquire("alice")
+		l, err := s2.Acquire(acct("alice"))
 		if err == nil {
 			out := w.run(l, `ls ~; cat ~/old 2>&1`)
 			l.Release()
@@ -712,7 +714,7 @@ func TestHomeFailsClosed(t *testing.T) {
 	refused("without sandboxes", w.store(gocryptfs, w.barrier, func(o *Options) { o.Isolated = false }), "--isolate", "is not opened any other way")
 
 	// state.json gone, or damaged: refused, the volume untouched, nothing made
-	state := filepath.Join(s.dir("alice"), stateName)
+	state := filepath.Join(s.dir(acct("alice")), stateName)
 	good, _ := os.ReadFile(state)
 	for name, body := range map[string][]byte{"damaged": []byte(`{"v":1,"state":"encr`), "missing": nil} {
 		if body == nil {
@@ -724,7 +726,7 @@ func TestHomeFailsClosed(t *testing.T) {
 		}
 		digest = tree(t, filepath.Join(w.root, "homes"))
 		refused("state.json "+name, s, "this home's state cannot be read")
-		if err := s.Create("alice"); err == nil {
+		if err := s.Create(acct("alice")); err == nil {
 			t.Fatalf("state.json %s: a new volume was created over the home", name)
 		}
 		if now := tree(t, filepath.Join(w.root, "homes")); now != digest {
@@ -739,7 +741,7 @@ func TestHomeFailsClosed(t *testing.T) {
 	}
 
 	// and the right key still opens it, with what was there
-	l, err = s.Acquire("alice")
+	l, err = s.Acquire(acct("alice"))
 	if err != nil {
 		t.Fatalf("the right key: %v", err)
 	}
@@ -759,16 +761,16 @@ func TestHomeDeath(t *testing.T) {
 	s := w.s
 	before := hostMounts(t)
 	for _, id := range []string{"alice", "bob"} {
-		if err := s.Create(id); err != nil {
+		if err := s.Create(acct(id)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	lb, err := s.Acquire("bob")
+	lb, err := s.Acquire(acct("bob"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer lb.Release()
-	bobInit, bobGC := w.holdPids(s, "bob")
+	bobInit, bobGC := w.holdPids(s, acct("bob"))
 	for i, c := range []struct {
 		name   string
 		victim func(init, gc int) int
@@ -777,13 +779,13 @@ func TestHomeDeath(t *testing.T) {
 		{"the hold is killed", func(init, _ int) int { return init }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			l, err := s.Acquire("alice")
+			l, err := s.Acquire(acct("alice"))
 			if err != nil {
 				t.Fatal(err)
 			}
 			w.run(l, fmt.Sprintf(`echo round-%d >> ~/rounds`, i))
-			initPid, gcPid := w.holdPids(s, "alice")
-			stateJSON, _ := os.ReadFile(filepath.Join(s.dir("alice"), stateName))
+			initPid, gcPid := w.holdPids(s, acct("alice"))
+			stateJSON, _ := os.ReadFile(filepath.Join(s.dir(acct("alice")), stateName))
 			if err := syscall.Kill(c.victim(initPid, gcPid), syscall.SIGKILL); err != nil {
 				t.Fatal(err)
 			}
@@ -810,12 +812,12 @@ func TestHomeDeath(t *testing.T) {
 				f.Close()
 				t.Fatal("a mount from a dead hold")
 			}
-			if now, _ := os.ReadFile(filepath.Join(s.dir("alice"), stateName)); !bytes.Equal(now, stateJSON) {
+			if now, _ := os.ReadFile(filepath.Join(s.dir(acct("alice")), stateName)); !bytes.Equal(now, stateJSON) {
 				t.Fatalf("the death changed state.json:\n%s\nwas:\n%s", now, stateJSON)
 			}
 			w.noHostMounts(before)
 			// the next open works, with what was written
-			l2, err := s.Acquire("alice")
+			l2, err := s.Acquire(acct("alice"))
 			if err != nil {
 				t.Fatalf("the next open: %v", err)
 			}
@@ -824,8 +826,8 @@ func TestHomeDeath(t *testing.T) {
 				wantAll(t, "the next open", out, fmt.Sprintf("round-%d", r))
 			}
 			l.Release() // the dead hold's lease: releases nothing
-			if s.Open("alice") != 1 {
-				t.Fatalf("open %d after the old lease's release", s.Open("alice"))
+			if s.Open(acct("alice")) != 1 {
+				t.Fatalf("open %d after the old lease's release", s.Open(acct("alice")))
 			}
 			l2.Release()
 		})
@@ -846,10 +848,10 @@ func TestHomeDeath(t *testing.T) {
 func TestHomeOneHoldPerVolume(t *testing.T) {
 	w := newWorld(t, nil)
 	_, gocryptfs := itEnv(t)
-	if err := w.s.Create("alice"); err != nil {
+	if err := w.s.Create(acct("alice")); err != nil {
 		t.Fatal(err)
 	}
-	l, err := w.s.Acquire("alice")
+	l, err := w.s.Acquire(acct("alice"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -858,7 +860,7 @@ func TestHomeOneHoldPerVolume(t *testing.T) {
 	old := lockWait
 	lockWait = 300 * time.Millisecond
 	defer func() { lockWait = old }()
-	if l2, err := second.Acquire("alice"); err == nil {
+	if l2, err := second.Acquire(acct("alice")); err == nil {
 		l2.Release()
 		t.Fatal("a second xbind opened a volume the first is serving")
 	} else if !strings.Contains(err.Error(), "already being served") {
@@ -868,7 +870,7 @@ func TestHomeOneHoldPerVolume(t *testing.T) {
 	// the first lets go: the second serves it
 	l.Release()
 	lockWait = old
-	l2, err := second.Acquire("alice")
+	l2, err := second.Acquire(acct("alice"))
 	if err != nil {
 		t.Fatalf("the second xbind, after the first let go: %v", err)
 	}
@@ -921,10 +923,10 @@ func TestHomeProbe(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "lacks -xbin-fuse-fd") {
 		t.Fatalf("a stock gocryptfs: %v", err)
 	}
-	if err := s2.Create("carol"); err == nil || !strings.Contains(err.Error(), "lacks -xbin-fuse-fd") {
+	if err := s2.Create(acct("carol")); err == nil || !strings.Contains(err.Error(), "lacks -xbin-fuse-fd") {
 		t.Fatalf("a creation with a stock gocryptfs: %v", err)
 	}
-	if _, err := os.Lstat(s2.dir("carol")); err == nil {
+	if _, err := os.Lstat(s2.dir(acct("carol"))); err == nil {
 		t.Fatal("a home was created with a gocryptfs that cannot serve it")
 	}
 }
@@ -937,15 +939,15 @@ func TestHomeKeyHolders(t *testing.T) {
 	cg := cgroup.New()
 	w := newWorld(t, func(o *Options) { o.Leaf = CgroupLeaf(cg) })
 	s := w.s
-	if err := s.Create("alice"); err != nil {
+	if err := s.Create(acct("alice")); err != nil {
 		t.Fatal(err)
 	}
-	l, err := s.Acquire("alice")
+	l, err := s.Acquire(acct("alice"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	w.run(l, `echo x > ~/f`)
-	initPid, gcPid := w.holdPids(s, "alice")
+	initPid, gcPid := w.holdPids(s, acct("alice"))
 	for _, pid := range []int{initPid, gcPid} {
 		b, err := os.ReadFile(fmt.Sprintf("/proc/%d/limits", pid))
 		if err != nil {
@@ -1107,16 +1109,16 @@ func TestSandboxesCannotReachAHold(t *testing.T) {
 	w := newWorld(t, func(o *Options) { o.Leaf = CgroupLeaf(cg) })
 	s := w.s
 	for _, id := range []string{"alice", "bob"} {
-		if err := s.Create(id); err != nil {
+		if err := s.Create(acct(id)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	la, err := s.Acquire("alice")
+	la, err := s.Acquire(acct("alice"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer la.Release()
-	lb, err := s.Acquire("bob")
+	lb, err := s.Acquire(acct("bob"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1124,8 +1126,8 @@ func TestSandboxesCannotReachAHold(t *testing.T) {
 	const secret = "BOBS-SECRET-5c1e"
 	w.run(lb, `echo `+secret+` > ~/secret`)
 	w.run(la, `echo alices > ~/mine`)
-	aInit, aGC := w.holdPids(s, "alice")
-	bInit, bGC := w.holdPids(s, "bob")
+	aInit, aGC := w.holdPids(s, acct("alice"))
+	bInit, bGC := w.holdPids(s, acct("bob"))
 	targets := fmt.Sprintf("TARGETS=%d,%d,%d,%d", bInit, bGC, aInit, aGC)
 
 	for _, c := range []struct {
@@ -1219,10 +1221,10 @@ func TestHomeHostView(t *testing.T) {
 	w := newWorld(t, nil)
 	s := w.s
 	before := hostMounts(t)
-	if err := s.Create("alice"); err != nil {
+	if err := s.Create(acct("alice")); err != nil {
 		t.Fatal(err)
 	}
-	l, err := s.Acquire("alice")
+	l, err := s.Acquire(acct("alice"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1243,7 +1245,7 @@ func TestHomeHostView(t *testing.T) {
 			t.Fatalf("the session never came up:\n%s", session.out.String())
 		}
 	}
-	initPid, gcPid := w.holdPids(s, "alice")
+	initPid, gcPid := w.holdPids(s, acct("alice"))
 
 	// 1. the mount tables, with the session alive
 	theirs, err := os.ReadFile(fmt.Sprintf("/proc/%d/mountinfo", session.pid))
@@ -1292,7 +1294,7 @@ func TestHomeHostView(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	cipher := filepath.Join(s.dir("alice"), volumeDir)
+	cipher := filepath.Join(s.dir(acct("alice")), volumeDir)
 	probe := fmt.Sprintf(`
 no() { if "$@" >/dev/null 2>&1; then echo "REACH $*"; else echo "no    $*"; fi; }
 no cat /proc/%[1]d/root/v/home/f
@@ -1312,7 +1314,7 @@ no ls %[5]s/homes
 no ls %[5]s/homes/.enc
 if ls %[5]s >/dev/null 2>&1; then echo CONTROL-the-workspace-is-reachable; fi
 id -u
-echo PROBE-DONE`, initPid, gcPid, cipher, s.dir("alice"), w.root)
+echo PROBE-DONE`, initPid, gcPid, cipher, s.dir(acct("alice")), w.root)
 	other, err := exec.Command("unshare", "-U", "--map-root-user", "--map-auto",
 		"setpriv", "--reuid=1000", "--regid=1000", "--clear-groups", "--inh-caps=-all", "sh", "-c", probe).CombinedOutput()
 	switch {
@@ -1329,5 +1331,130 @@ echo PROBE-DONE`, initPid, gcPid, cipher, s.dir("alice"), w.root)
 
 	if out := stop(); !strings.Contains(out, "session-ended") {
 		t.Fatalf("the session:\n%s", out)
+	}
+}
+
+// Two accounts of one id, on real volumes: the second — made after the
+// first was deleted — has a home of its own beside the first's, sees
+// nothing of it, and cannot open it even when a determined hand has
+// renamed the first's directory AND rewritten its state to pass: the key
+// is the id's and the instance's, and gocryptfs refuses it.
+func TestHomeOfAnotherAccountWithTheSameID(t *testing.T) {
+	w := newWorld(t, nil)
+	s := w.s
+	first, second := acct("alice"), acct2("alice")
+	const mark = "THE-FIRST-ALICES-FILE-93ab"
+	if err := s.Create(first); err != nil {
+		t.Fatal(err)
+	}
+	l, err := s.Acquire(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.run(l, `echo `+mark+` > ~/hers`)
+	if err := l.Release(); err != nil {
+		t.Fatal(err)
+	}
+	// the account is deleted; its volume stays. Another alice:
+	if st, err := s.StateOf(second); err != nil || st != StatePlain {
+		t.Fatalf("the new account: %q %v", st, err)
+	}
+	if err := s.Create(second); err != nil {
+		t.Fatal(err)
+	}
+	l2, err := s.Acquire(second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := w.run(l2, `ls -a ~; cat ~/hers 2>&1; echo mine > ~/mine`)
+	if strings.Contains(out, mark) || strings.Contains(out, "hers\n") {
+		t.Fatalf("the new account sees the deleted account's home:\n%s", out)
+	}
+	if err := l2.Release(); err != nil {
+		t.Fatal(err)
+	}
+	if kept := s.Kept(second); len(kept) != 1 || kept[0] != first.volume() {
+		t.Fatalf("kept: %v", kept)
+	}
+
+	// the forgery: the first's volume under a third account's name, its
+	// state rewritten to say so
+	third := Account{ID: "alice", Instance: instanceOf("alice", 3)}
+	if err := os.Rename(s.dir(first), s.dir(third)); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeState(s.dir(third), stateFile{State: StateEncrypted, Account: third.ID, Instance: third.Instance, Since: 1, Born: true}); err != nil {
+		t.Fatal(err)
+	}
+	digest := tree(t, s.dir(third))
+	l3, err := s.Acquire(third)
+	if err == nil {
+		out := w.run(l3, `cat ~/hers`)
+		l3.Release()
+		t.Fatalf("another account opened the first account's volume:\n%s", out)
+	}
+	if !strings.Contains(err.Error(), "could not be mounted") || !strings.Contains(err.Error(), "Password incorrect") {
+		t.Fatalf("the refusal: %v", err)
+	}
+	if now := tree(t, s.dir(third)); now != digest {
+		t.Fatal("the volume was changed by the refused open")
+	}
+	// put back, the first account still opens its own
+	if err := os.Rename(s.dir(third), s.dir(first)); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeState(s.dir(first), stateFile{State: StateEncrypted, Account: first.ID, Instance: first.Instance, Since: 1, Born: true}); err != nil {
+		t.Fatal(err)
+	}
+	l, err = s.Acquire(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Release()
+	wantAll(t, "the first account's own home", w.run(l, `cat ~/hers`), mark)
+}
+
+// A home's raw volume in one of xbind's confined runs — the one way to
+// it — and what a session gets instead: its home, and nothing else of the
+// volume.
+func TestHomeVolumeInAConfinedRun(t *testing.T) {
+	w := newWorld(t, nil)
+	s := w.s
+	alice := acct("alice")
+	if err := s.Create(alice); err != nil {
+		t.Fatal(err)
+	}
+	l, err := s.Acquire(alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Release()
+	out := w.run(l, `echo from-a-session > ~/f; ls -a ~; ls ~/.. 2>&1 | head -3`)
+	if strings.Contains(out, "work") {
+		t.Fatalf("a session sees the volume's own directories:\n%s", out)
+	}
+	if f, err := l.RawVolume(confine.RawToken{}); err == nil {
+		f.Close()
+		t.Fatal("the raw volume was handed to a caller that is not internal/confine")
+	}
+	confine.Configure(w.rootfs)
+	defer confine.Configure("")
+	const at = "/mnt/home-volume"
+	b, done, err := confine.MountedVolume(l, at, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	res, err := confine.Run(context.Background(), confine.Cmd{
+		Argv:   []string{"sh", "-c", "ls " + at + " && cat " + at + "/home/f && du -sb " + at + "/home | cut -f1"},
+		Binds:  []sandbox.Bind{b},
+		FSCaps: true,
+	})
+	if err != nil {
+		t.Fatalf("a confined run with the volume: %v\n%s%s", err, res.Stdout, res.Stderr)
+	}
+	wantAll(t, "the volume in a confined run", string(res.Stdout), "home", "work", "from-a-session")
+	if _, err := os.Lstat(at); err == nil {
+		t.Fatalf("%s exists on the host", at)
 	}
 }

@@ -36,8 +36,14 @@ func CheckGocryptfs(bin string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	// -hh prints every flag and exits; it reads no file.
-	out, err := exec.CommandContext(ctx, bin, "-hh").CombinedOutput() // exec-ok: xbind's own helper asked for its flags — no workspace data
+	// -hh prints every flag and exits; it reads no file. Run as tile
+	// data's gocryptfs is (internal/resenc): directly — it is xbind's own
+	// helper and is given nothing a sandbox wrote — but with an environment
+	// of its own, not xbind's: xbind's may hold the vault's passphrase
+	// (auto-unseal), and a program asked for its flags has no use for it.
+	cmd := exec.CommandContext(ctx, bin, "-hh") // exec-ok: xbind's own helper asked for its flags — no workspace data, an empty environment
+	cmd.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin"}
+	out, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
 		return fmt.Errorf("gocryptfs (%s) did not answer -hh within 10s", bin)
 	}

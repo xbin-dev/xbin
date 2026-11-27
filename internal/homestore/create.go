@@ -7,38 +7,47 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/xbin-dev/xbin/internal/sandbox"
 )
 
 // ErrHomeExists: the account already has a home — a volume, a plaintext
-// home, or a directory under homes/.enc that cannot be read. A home is
+// home, or something under homes/.enc that cannot be read. A home is
 // created once, for an account that has none.
 var ErrHomeExists = errors.New("this account already has a home")
 
-// newPrefix starts the name of a volume being created, under homes/.enc.
-// No account id starts with a dot, so it is never taken for a home.
-const newPrefix = ".new-"
+// A volume being created, under homes/.enc: its directory's name starts
+// with newPrefix — no account id starts with a dot, so it is never taken
+// for a home — and holds newMarker from its first moment until just
+// before it gets its name. A directory with that name AND that file is a
+// creation that did not finish, and nothing else is (sweep).
+const (
+	newPrefix = ".new-"
+	newMarker = ".xbin-homestore-new"
+)
 
-// Create makes account's home, encrypted from its first byte: an empty
-// volume, keyed from the vault, whose state says the volume is the home.
-// It is for an account that has NO home yet, and refuses every other
-// case — an existing plaintext home is migrated (release B), never
-// shadowed by an empty volume; an existing homes/.enc/<id> is never
-// replaced.
+// Create makes a's home, encrypted from its first byte: an empty volume,
+// keyed from the vault for this account — its id and its instance — whose
+// state says the volume is the home. It is for an account that has NO
+// home yet, and refuses every other case: an existing plaintext home is
+// migrated (release B), never shadowed by an empty volume; an existing
+// volume is never replaced. A volume of ANOTHER instance of the same id —
+// a deleted account's, kept — is not this account's home and does not
+// stand in the way: the new one is made beside it, under its own name.
 //
-// The volume is built beside its place, under homes/.enc/.new-<id>-<random>,
-// and gets its name by one rename that replaces nothing: a crash before
-// it leaves a directory that is no home; after it, a whole one. A creation
-// that fails removes what it made — files of its own that no session ever
-// saw — and nothing else.
-func (s *Store) Create(account string) error {
-	if err := checkAccount(account); err != nil {
+// The volume is built beside its place, under homes/.enc/.new-…, and gets
+// its name by one rename that replaces nothing: a crash before it leaves
+// a directory that is no home; after it, a whole one. A creation that
+// fails removes what it made — files of its own that no session ever saw
+// — and nothing else. Then the home is written into xbind's record.
+func (s *Store) Create(a Account) error {
+	if err := checkAccount(a); err != nil {
 		return err
 	}
-	unlock := s.lock(account)
+	unlock := s.lock(a.volume())
 	defer unlock()
-	st, err := readState(s.dir(account), account)
+	st, err := s.stateOf(a)
 	switch {
 	case err != nil:
 		return fmt.Errorf("%w: %v", ErrHomeExists, err)
@@ -46,15 +55,21 @@ func (s *Store) Create(account string) error {
 		return fmt.Errorf("%w (its state is %s)", ErrHomeExists, st.State)
 	}
 	// Lstat: a link there counts as a home too, whatever it points at
-	if _, err := os.Lstat(s.plainHome(account)); err == nil {
-		return fmt.Errorf("%w: %s is there — it is migrated, not replaced", ErrHomeExists, s.plainHome(account))
+	if _, err := os.Lstat(s.plainHome(a)); err == nil {
+		return fmt.Errorf("%w: %s is there — it is migrated, not replaced", ErrHomeExists, s.plainHome(a))
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("%w: %v", ErrHomeExists, err)
 	}
 	if err := s.Available(); err != nil {
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
-	pw, err := s.password(account)
+	s.mu.Lock()
+	sealing := s.sealing
+	s.mu.Unlock()
+	if sealing {
+		return errSealedMeanwhile
+	}
+	pw, err := s.password(a)
 	if err != nil {
 		return err
 	}
@@ -68,16 +83,20 @@ func (s *Store) Create(account string) error {
 	if err := os.MkdirAll(enc, 0o700); err != nil {
 		return fmt.Errorf("make %s: %w", enc, err)
 	}
-	tmp, err := os.MkdirTemp(enc, newPrefix+account+"-")
+	tmp, err := os.MkdirTemp(enc, newPrefix+a.volume()+"-")
 	if err != nil {
 		return fmt.Errorf("make the new home's directory: %w", err)
 	}
 	named := false
 	defer func() {
 		if !named {
-			discardNew(tmp)
+			discardNew(enc, tmp)
 		}
 	}()
+	// what this directory is, before anything else is in it
+	if err := os.WriteFile(filepath.Join(tmp, newMarker), []byte("a home's volume being created by xbind; without a name yet\n"), 0o600); err != nil {
+		return fmt.Errorf("mark the new home's directory: %w", err)
+	}
 	vol := filepath.Join(tmp, volumeDir)
 	if err := os.Mkdir(vol, 0o700); err != nil {
 		return fmt.Errorf("make the new home's volume: %w", err)
@@ -98,14 +117,23 @@ func (s *Store) Create(account string) error {
 		return fmt.Errorf("make the new home's lock: %w", err)
 	}
 	lock.Close()
-	if err := writeState(tmp, stateFile{State: StateEncrypted, Account: account, Born: true}); err != nil {
+	state := stateFile{State: StateEncrypted, Account: a.ID, Instance: a.Instance, Born: true}
+	if err := writeState(tmp, state); err != nil {
 		return fmt.Errorf("write the new home's state: %w", err)
 	}
-	// its name, and nothing replaced: a directory that appeared meanwhile
-	// (another xbind on this workspace) wins, and this one is discarded
-	if err := renameNoReplace(tmp, s.dir(account)); err != nil {
+	// Whole: it stops being "a creation that did not finish" — a named
+	// volume never holds the marker — and gets its name, with nothing
+	// replaced: a directory that appeared meanwhile (another xbind on this
+	// workspace) wins, and this one is discarded.
+	// removes-ok: the creation's own marker file, in the directory this call made
+	if err := os.Remove(filepath.Join(tmp, newMarker)); err != nil {
+		return fmt.Errorf("finish the new home's directory: %w", err)
+	}
+	if err := renameNoReplace(tmp, s.dir(a)); err != nil {
+		// (a failed creation again, for the sweep and for discardNew)
+		_ = os.WriteFile(filepath.Join(tmp, newMarker), nil, 0o600)
 		if errors.Is(err, fs.ErrExist) {
-			return fmt.Errorf("%w: %s appeared while it was being created", ErrHomeExists, s.dir(account))
+			return fmt.Errorf("%w: %s appeared while it was being created", ErrHomeExists, s.dir(a))
 		}
 		return fmt.Errorf("name the new home: %w", err)
 	}
@@ -114,18 +142,44 @@ func (s *Store) Create(account string) error {
 		_ = d.Sync()
 		_ = d.Close()
 	}
-	slog.Info("audit", "event", "home.create", "account", account, "encrypted", true)
+	// xbind's record, outside homes/ (record.go). The home is there and
+	// whole without it; StateOf writes it at the next look if this fails.
+	if st, err := readState(s.dir(a), a); err == nil {
+		_ = s.record(a, st)
+	}
+	slog.Info("audit", "event", "home.create", "account", a.ID, "encrypted", true)
 	return nil
 }
 
-// discardNew removes the directory of a volume whose creation failed:
-// exactly the files Create makes, each by name, never a tree — anything
-// else found in it stops the removal and stays, with the directory. It was
-// made by this call under a name no account has, was never named as a
-// home, and was never mounted: it holds nothing of a person's.
-func discardNew(tmp string) {
-	if filepath.Base(filepath.Dir(tmp)) != encDir || len(filepath.Base(tmp)) <= len(newPrefix) || filepath.Base(tmp)[:len(newPrefix)] != newPrefix {
-		slog.Error("homestore: not removing a directory that is not a failed creation's", "dir", tmp)
+// isUnfinished reports a directory that is a creation which did not
+// finish: directly under homes/.enc, with a creation's name, a real
+// directory of its own (no link), holding the creation's marker as a
+// regular file. A home's volume is none of this: its name starts with an
+// account id, which never starts with a dot, and it never holds the
+// marker (Create removes it before the volume gets its name).
+func isUnfinished(enc, dir string) bool {
+	if filepath.Dir(dir) != enc || filepath.Base(enc) != encDir || !strings.HasPrefix(filepath.Base(dir), newPrefix) {
+		return false
+	}
+	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
+		return false
+	}
+	fi, err := os.Lstat(filepath.Join(dir, newMarker))
+	return err == nil && fi.Mode().IsRegular()
+}
+
+// discardNew removes the directory of a volume whose creation did not
+// finish: exactly the files Create makes, each by name, never a tree —
+// anything else found in it stops the removal and stays, with the
+// directory. It was made by a Create under a name no account has, was
+// never named as a home, and was never mounted: it holds nothing of a
+// person's. A directory that is not one of those (isUnfinished) is not
+// touched.
+func discardNew(enc, tmp string) {
+	if !isUnfinished(enc, tmp) {
+		if _, err := os.Lstat(tmp); err == nil {
+			slog.Error("homestore: not removing a directory that is not an unfinished creation's", "dir", tmp)
+		}
 		return
 	}
 	for _, f := range []string{
@@ -134,11 +188,12 @@ func discardNew(tmp string) {
 		volumeDir,
 		lockName,
 		stateName,
+		newMarker, // last of the files: until then the directory says what it is
 		"",
 	} {
-		// removes-ok: a failed Create's own work file, by its exact name, in the directory that call made and never named as a home
+		// removes-ok: an unfinished Create's own work file, by its exact name, in a directory that carries the creation's marker and never had a home's name
 		if err := os.Remove(filepath.Join(tmp, f)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			slog.Warn("homestore: a failed creation's directory was left behind", "dir", tmp, "err", err)
+			slog.Warn("homestore: an unfinished creation's directory was left behind", "dir", tmp, "err", err)
 			return
 		}
 	}

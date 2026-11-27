@@ -25,35 +25,85 @@ const (
 // probeWait bounds the probe's work on its mounted volume.
 var probeWait = 20 * time.Second
 
+// probeState is what the availability probe found, and when it may look
+// again.
+type probeState struct {
+	ran  bool
+	why  error // nil: an encrypted home can be mounted here
+	last time.Time
+	// fixed: the reason cannot change while this xbind runs (how it was
+	// started): never asked again
+	fixed bool
+	// failures in a row, for the wait before the next look
+	failures int
+	// swept: what an earlier run left under homes/.enc was looked at
+	swept bool
+}
+
+// The wait before a probe that failed is run again: 5 s after the first
+// failure, doubling to 5 minutes. A failure is remembered, never forever:
+// a disk that was full, a slow start that timed out, a gocryptfs that was
+// replaced since — each is looked at again. (Vars: tests shorten them.)
+var (
+	probeRetryMin = 5 * time.Second
+	probeRetryMax = 5 * time.Minute
+)
+
+// errFixed marks a reason that holds for as long as this xbind runs.
+type errFixed struct{ error }
+
+func (e errFixed) Unwrap() error { return e.error }
+
 // Available reports why this xbind cannot keep a home encrypted here, or
-// nil. It is the answer of the availability probe, which runs once — at
-// boot (Probe), or at the first question.
+// nil — the availability probe's answer (Probe). A "yes" is kept. A "no"
+// that follows from how xbind was started (no sandboxes, no vault) is
+// kept too; any other "no" is looked at again after a wait that grows
+// with each failure in a row, so that one bad moment is not the answer
+// for the life of the process.
 //
-// What follows from an answer is the caller's, and differs by the home:
-// a NEW home is then made plaintext, as homes always were, and labelled
-// with this reason; a home that IS encrypted is refused (Acquire) — it is
-// never opened another way.
+// WHAT FOLLOWS FROM AN ANSWER is the caller's, and differs by the home:
+//
+//   - a home that IS encrypted (StateOf: encrypted, or refused) is never
+//     opened any other way — Acquire refuses, with this reason. An answer
+//     here never turns such a home into a plaintext one: StateOf does not
+//     ask it.
+//   - a NEW home — StateOf says plain: no volume, and no entry in xbind's
+//     record — is then made plaintext, as homes always were, and labelled
+//     with this reason.
 func (s *Store) Available() error {
-	if probed, why := s.answer(); probed {
+	if why, ok := s.answer(); ok {
 		return why
 	}
 	s.probing.Lock()
 	defer s.probing.Unlock()
-	if probed, why := s.answer(); probed { // another asker probed meanwhile
+	if why, ok := s.answer(); ok { // another asker probed meanwhile
 		return why
 	}
 	return s.probeAndRemember()
 }
 
-// answer is the probe's answer, when it has run.
-func (s *Store) answer() (probed bool, why error) {
+// answer is the probe's answer, while it holds.
+func (s *Store) answer() (why error, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.probed, s.unavailable
+	p := s.probe
+	switch {
+	case !p.ran:
+		return nil, false
+	case p.why == nil || p.fixed:
+		return p.why, true
+	}
+	wait := probeRetryMin << min(p.failures-1, 16)
+	if wait > probeRetryMax || wait <= 0 {
+		wait = probeRetryMax
+	}
+	return p.why, time.Since(p.last) < wait
 }
 
 // Probe finds out, by doing it, whether an encrypted home can be mounted
-// here, and remembers the answer (Available):
+// here, and remembers the answer (Available). Call it at boot; it also
+// clears what an earlier run left unfinished under homes/.enc (sweep),
+// once.
 //
 //   - sandboxes are on, the workspace has a vault, user namespaces work,
 //     and the gocryptfs binary has the mode a home needs (CheckGocryptfs);
@@ -74,28 +124,52 @@ func (s *Store) Probe() error {
 }
 
 func (s *Store) probeAndRemember() error {
-	err := s.probe()
 	s.mu.Lock()
-	s.probed, s.unavailable = true, err
+	swept := s.probe.swept
+	s.probe.swept = true
 	s.mu.Unlock()
+	if !swept {
+		s.sweep()
+	}
+	err := s.runProbe()
+	var fixed errFixed
+	isFixed := errors.As(err, &fixed)
+	if isFixed {
+		err = fixed.error
+	}
+	s.mu.Lock()
+	s.probe.ran, s.probe.why, s.probe.last, s.probe.fixed = true, err, time.Now(), isFixed
 	if err != nil {
-		slog.Warn("encrypted homes are unavailable: new homes are created plaintext", "why", err)
+		s.probe.failures++
+	} else {
+		s.probe.failures = 0
+	}
+	n := s.probe.failures
+	s.mu.Unlock()
+	switch {
+	case err != nil && isFixed:
+		slog.Warn("encrypted homes are unavailable for this run of xbind: new homes are created plaintext; a home that is encrypted is refused", "why", err)
+	case err != nil:
+		slog.Warn("encrypted homes are unavailable for now: new homes are created plaintext; a home that is encrypted is refused; looked at again shortly", "why", err, "failures", n)
 	}
 	return err
 }
 
-func (s *Store) probe() error {
+func (s *Store) runProbe() error {
 	switch {
 	case !s.o.Isolated:
-		return errors.New("this workspace runs without sandboxes (--isolate): a home's volume can only be mounted inside one")
+		return errFixed{errors.New("this workspace runs without sandboxes (--isolate): a home's volume can only be mounted inside one")}
 	case s.o.NoVault != "":
-		return errors.New(s.o.NoVault)
+		return errFixed{errors.New(s.o.NoVault)}
 	case s.o.Derive == nil:
-		return errors.New("this workspace has no vault to key a home from")
+		return errFixed{errors.New("this workspace has no vault to key a home from")}
 	case !sandbox.Available() && s.start == nil:
 		return errors.New("user namespaces are unavailable on this host")
 	}
 	if err := CheckGocryptfs(s.o.Gocryptfs); err != nil {
+		return err
+	}
+	if err := s.checkHomes(); err != nil {
 		return err
 	}
 	enc := s.encRoot()
@@ -143,17 +217,7 @@ func (s *Store) probe() error {
 	if k, err = key(); err != nil {
 		return err
 	}
-	start := s.start
-	if start == nil {
-		start = func(hs sandbox.HoldSpec, o sandbox.HoldOptions) (hold, error) {
-			h, err := sandbox.StartHoldWith(hs, o)
-			if err != nil {
-				return nil, err
-			}
-			return h, nil
-		}
-	}
-	h, err := start(sandbox.HoldSpec{
+	h, err := s.startStack(sandbox.HoldSpec{
 		Volume:   &sandbox.HoldVolume{Cipher: vol, Bin: s.o.Gocryptfs, Key: k},
 		Overlays: []sandbox.HoldOverlay{{Name: OwnOverlay, Upper: volHome, Work: volWork, Mode: 0o700}},
 	}, opts)
@@ -161,7 +225,7 @@ func (s *Store) probe() error {
 	if err != nil {
 		return fmt.Errorf("an encrypted home cannot be mounted here: %w", err)
 	}
-	defer h.Close()
+	defer h.End()
 	clone, err := h.MountOf(OwnOverlay)
 	if err != nil {
 		return fmt.Errorf("an encrypted home cannot be handed to a session here: %w", err)
@@ -174,7 +238,7 @@ func (s *Store) probe() error {
 	select {
 	case err = <-done:
 	case <-time.After(probeWait):
-		h.Close()
+		_ = h.End()
 		err = fmt.Errorf("no answer within %s", probeWait)
 	}
 	if err != nil {
@@ -183,14 +247,63 @@ func (s *Store) probe() error {
 	return nil
 }
 
+// sweep removes, from homes/.enc, what an earlier run of xbind left
+// unfinished when it was killed: a probe's throwaway volume, and a home's
+// volume whose creation never got to its name. It runs once, before this
+// Store's first probe — and so before its first Create, which asks
+// Available first.
+//
+// IT CANNOT TOUCH A HOME. It looks only at entries directly under
+// homes/.enc whose name starts with ".probe-" or ".new-"; a home's volume
+// is named "<account id>.<instance>", and no account id starts with a dot
+// (accountRe). And the name is not enough: the directory must be a real
+// one of its own (no link) and hold the marker file that only a probe, or
+// only an unfinished creation, has — a marker Create takes OUT before a
+// volume gets its name, so no named volume holds it. A probe's directory
+// goes through removeProbe (every step inside it); a creation's through
+// discardNew (exactly the files a creation makes, each by name — anything
+// else in it stays, with the directory). Everything else under homes/ is
+// not read, not listed and not removed.
+func (s *Store) sweep() {
+	enc := s.encRoot()
+	ents, err := os.ReadDir(enc)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		name, dir := e.Name(), filepath.Join(enc, e.Name())
+		switch {
+		case strings.HasPrefix(name, probePrefix):
+			if err := removeProbe(enc, dir); err != nil {
+				slog.Warn("homestore: an earlier probe's directory was left where it is", "dir", dir, "why", err)
+			} else {
+				slog.Info("homestore: removed an earlier probe's throwaway volume", "dir", dir)
+			}
+		case strings.HasPrefix(name, newPrefix):
+			if !isUnfinished(enc, dir) {
+				slog.Warn("homestore: a directory with an unfinished creation's name does not carry its marker: left where it is", "dir", dir)
+				continue
+			}
+			discardNew(enc, dir)
+			if _, err := os.Lstat(dir); err != nil {
+				slog.Info("homestore: removed a home's volume whose creation never finished (it never had a name, or a session)", "dir", dir)
+			}
+		}
+	}
+}
+
 // removeProbe removes a probe's throwaway volume: a directory this
 // package made for a probe and nothing else — it must be directly under
-// homes/.enc, carry the probe's name and hold the probe's marker; every
-// step stays inside it (os.Root: no link leads out). It holds a volume
-// with a random password that nothing but the probe ever wrote.
+// homes/.enc, carry the probe's name, be a real directory of its own and
+// hold the probe's marker; every step stays inside it (os.Root: no link
+// leads out). It holds a volume with a random password that nothing but
+// the probe ever wrote.
 func removeProbe(enc, dir string) error {
 	if filepath.Dir(dir) != enc || filepath.Base(enc) != encDir || !strings.HasPrefix(filepath.Base(dir), probePrefix) {
 		return fmt.Errorf("%s is not a probe's directory: not removed", dir)
+	}
+	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
+		return fmt.Errorf("%s is not a directory of its own: not removed", dir)
 	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {

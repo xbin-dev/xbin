@@ -369,6 +369,34 @@ func Mounted(mount *os.File, dst string, ro bool) sandbox.Bind {
 	return sandbox.Bind{Dst: dst, Mount: mount, RO: ro}
 }
 
+// RawToken is what a home's lease asks for before it hands out its RAW
+// volume (homestore.Lease.RawVolume): proof that the asker is this
+// package. Only confine can make a valid one — the zero value any package
+// can write is not — so the one way to a raw volume is MountedVolume, and
+// the one place it is ever attached is a confined run.
+type RawToken struct{ ok bool }
+
+// Valid reports a token this package made.
+func (t RawToken) Valid() bool { return t.ok }
+
+// RawVolume is something that keeps a volume and gives a detached mount
+// of it to this package alone (a home's lease).
+type RawVolume interface {
+	RawVolume(RawToken) (*os.File, error)
+}
+
+// MountedVolume attaches v's raw volume at dst in a confined run, as
+// Mounted does a mount the caller already holds: for xbind's own file
+// tools on a home's volume (its size, a copy into it, a removal the
+// person asked for). done closes the mount; call it once the run ended.
+func MountedVolume(v RawVolume, dst string, ro bool) (b sandbox.Bind, done func(), err error) {
+	f, err := v.RawVolume(RawToken{ok: true})
+	if err != nil {
+		return sandbox.Bind{}, nil, err
+	}
+	return Mounted(f, dst, ro), func() { f.Close() }, nil
+}
+
 // atMark prefixes the Src of a bind made by At. A path never holds a NUL, so
 // no hand-built bind carries it.
 const atMark = "\x00confine.At\x00"
