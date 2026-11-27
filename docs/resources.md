@@ -170,7 +170,8 @@ finds the same files. Two changes are not the same:
   the API wrote. From then on the volume is a backend's, and declaring it a
   blob again is refused as above.
 
-xbind records what each volume was mounted as in its own state
+xbind records what each volume was mounted and handed to a backend as —
+before any backend gets a bind on it — in its own state
 (`data/resource-types/`), never in the volume. A volume with no record —
 every volume before 2026-11-27 — takes the type it is declared with when
 it is next mounted.

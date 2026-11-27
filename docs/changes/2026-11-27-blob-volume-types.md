@@ -31,7 +31,8 @@ Two changes, both on the blob plane:
   is not served as a blob.** Every blob route on it answers `409` "res:… is
   declared a blob, but its volume was mounted as a filesystem resource: …",
   and a tile deployment's seed of it as a blob fails with the same reason.
-  xbind records what each volume is mounted as in its own state,
+  xbind records what each volume is mounted and handed to a backend as —
+  before any backend gets a bind on it — in its own state,
   `data/resource-types/<scope key>/<name>.json`, never in the volume, and
   names the volume in the record by its `gocryptfs.diriv`: a volume that is
   removed and made again (a namespace reset, a restore that replaces it)

@@ -29,6 +29,8 @@ import (
 	"strings"
 	"syscall"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/xbin-dev/xbin/internal/fsutil"
 )
 
@@ -43,16 +45,18 @@ func openBlob(vol, rel string) (*os.File, error) {
 // blobNames lists the directory d as the blob API answers: every name,
 // sorted, a directory's with a trailing "/". The type is the entry's own
 // (a link to a directory is not one), so a listing never invites a descent
-// through a link.
+// through a link; it is read by fstatat on d's descriptor (listDir), never
+// by a path — os.File.ReadDir looks an entry the filesystem gives no type
+// for (DT_UNKNOWN) up by its path.
 func blobNames(d *os.File) ([]string, error) {
-	ents, err := d.ReadDir(-1)
+	ents, err := listDir(d)
 	if err != nil {
 		return nil, err
 	}
 	names := make([]string, 0, len(ents))
 	for _, e := range ents {
-		n := e.Name()
-		if e.IsDir() {
+		n := e.name
+		if e.st.Mode&unix.S_IFMT == unix.S_IFDIR {
 			n += "/"
 		}
 		names = append(names, n)
