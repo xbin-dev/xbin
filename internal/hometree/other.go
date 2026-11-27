@@ -17,3 +17,11 @@ func CopyTree(CopySpec) (CopyResult, error) { return CopyResult{}, errLinux }
 
 // IsRefused reports a refusal (none here).
 func IsRefused(error) (path, why string, ok bool) { return "", "", false }
+
+// TreeManifest is Linux's alone.
+func TreeManifest(string) (Sum, error) { return Sum{}, errLinux }
+
+// FirstDifference is Linux's alone.
+func FirstDifference(string, string) (Difference, error) { return Difference{}, errLinux }
+
+func raiseFileLimit() {}

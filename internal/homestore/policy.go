@@ -459,3 +459,19 @@ func (p *Policy) HomeState(id string) (State, *Migration, error) {
 	}
 	return st.State, st.Migration, nil
 }
+
+// DropMigration removes id's unfinished copy when an admin asks
+// (Store.DropMigration): the account as the users store has it now.
+func (p *Policy) DropMigration(ctx context.Context, id string, o MigrateOptions) (string, error) {
+	uid, exists := "", false
+	if p.UID != nil {
+		uid, exists = p.UID(id)
+	}
+	if !exists || id == "owner" || !accountRe.MatchString(id) {
+		return "", fmt.Errorf("%w: there is no account %q", ErrNotAnAccount, id)
+	}
+	if uid == "" {
+		return "", fmt.Errorf("%w: account %s has no instance, so no volume", ErrNotMigrating, id)
+	}
+	return p.Store.DropMigration(ctx, Account{ID: id, Instance: uid}, o)
+}

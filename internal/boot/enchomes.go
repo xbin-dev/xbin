@@ -54,7 +54,8 @@ func (st *State) stepEncHomes() error {
 		o.Derive = barrier.DeriveKey
 	}
 	if st.Run != nil && st.Run.Cgroup != nil && st.Run.Cgroup.Enabled() {
-		o.Leaf = homestore.CgroupLeaf(st.Run.Cgroup) // a hold's own leaf: a memory ceiling, no swap
+		o.Leaf = homestore.CgroupLeaf(st.Run.Cgroup)         // a hold's own leaf: a memory ceiling, no swap
+		o.ToolLeaf = homestore.ToolCgroupLeaf(st.Run.Cgroup) // a migration's runs: a memory ceiling (D256)
 	}
 	tm := st.Term
 	o.EndSessions = func(a homestore.Account, why string) int { return tm.EndEncryptedHomes(a.ID, why) }
@@ -284,6 +285,53 @@ func (st *State) registerHomesAPI(srv *server.Server) {
 		})
 	})
 	srv.RegisterAPI("POST /homes/{user}/migrate", st.apiHomeMigrate)
+	srv.RegisterAPI("DELETE /homes/{user}/migrate", st.apiHomeMigrateDrop)
+}
+
+// migrateOptions are what the routes run a migration's tools with.
+func (st *State) migrateOptions(id string) homestore.MigrateOptions {
+	tool := ""
+	if st.bxDir != "" {
+		tool = filepath.Join(st.bxDir, "bx")
+	}
+	tm := st.Term
+	return homestore.MigrateOptions{Tool: tool, Busy: func() int { return tm.LiveSessionsOf(id) }}
+}
+
+// migrateError is a migration route's refusal as an HTTP answer.
+func migrateError(w http.ResponseWriter, err error) {
+	code := http.StatusConflict
+	switch {
+	case errors.Is(err, homestore.ErrNotAnAccount):
+		code = http.StatusNotFound
+	case homestore.IsSealed(err), errors.Is(err, homestore.ErrUnavailable):
+		code = http.StatusServiceUnavailable
+	}
+	server.WriteError(w, code, err.Error(), "/docs/protocol/homes.md")
+}
+
+// apiHomeMigrateDrop — DELETE /homes/{user}/migrate, admins: remove the
+// person's UNFINISHED copy (a volume in state migrating, never mounted as
+// a home, no hold of it running), so that a migration starts afresh. The
+// plaintext home is not touched (homestore.Store.DropMigration).
+func (st *State) apiHomeMigrateDrop(w http.ResponseWriter, r *http.Request) {
+	p := auth.PrincipalOf(r)
+	if !st.Broker.IsAdmin(p) {
+		server.WriteError(w, http.StatusForbidden, "admin only")
+		return
+	}
+	if st.homePolicy == nil {
+		server.WriteError(w, http.StatusServiceUnavailable, "encrypted homes are not set up on this xbind", "/docs/protocol/homes.md")
+		return
+	}
+	id := r.PathValue("user")
+	slog.Info("audit", "event", "home.migrate.drop.asked", "account", id, "by", p.UserID)
+	dropped, err := st.homePolicy.DropMigration(context.WithoutCancel(r.Context()), id, st.migrateOptions(id))
+	if err != nil {
+		migrateError(w, err)
+		return
+	}
+	server.WriteJSON(w, http.StatusOK, map[string]string{"dropped": dropped})
 }
 
 // apiHomeMigrate — POST /homes/{user}/migrate, admins: move the person's
@@ -303,23 +351,10 @@ func (st *State) apiHomeMigrate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("user")
-	tool := ""
-	if st.bxDir != "" {
-		tool = filepath.Join(st.bxDir, "bx")
-	}
-	tm := st.Term
-	o := homestore.MigrateOptions{Tool: tool, Busy: func() int { return tm.LiveSessionsOf(id) }}
 	slog.Info("audit", "event", "home.migrate.asked", "account", id, "by", p.UserID)
-	out, err := st.homePolicy.Migrate(context.WithoutCancel(r.Context()), id, o)
+	out, err := st.homePolicy.Migrate(context.WithoutCancel(r.Context()), id, st.migrateOptions(id))
 	if err != nil {
-		code := http.StatusConflict
-		switch {
-		case errors.Is(err, homestore.ErrNotAnAccount):
-			code = http.StatusNotFound
-		case homestore.IsSealed(err), errors.Is(err, homestore.ErrUnavailable):
-			code = http.StatusServiceUnavailable
-		}
-		server.WriteError(w, code, err.Error(), "/docs/protocol/homes.md")
+		migrateError(w, err)
 		return
 	}
 	server.WriteJSON(w, http.StatusOK, out)

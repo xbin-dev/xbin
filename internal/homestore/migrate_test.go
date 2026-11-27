@@ -2,6 +2,7 @@ package homestore
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,13 +12,28 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/confine"
+	"github.com/xbin-dev/xbin/internal/hometree"
 )
+
+// manifestNow is what the flip's faked last look answers.
+var manifestNow = "manifest-of-the-home"
+
+// digestSum is a digest's answer with the manifest the last look finds.
+func digestSum(d string) hometree.Sum {
+	return hometree.Sum{Format: hometree.Format, Digest: strings.Repeat(d, 32), Manifest: manifestNow}
+}
 
 // a migrating volume on disk, as createMigrating leaves it (the fakes'
 // volume), for the unit tests of what follows it
 func migratingVolume(t *testing.T, s *Store, a Account) {
 	t.Helper()
-	if err := s.createMigrating(a); err != nil {
+	// the flip's last look is a confined run of bx: here, its answer — the
+	// manifest the digest had (manifestNow, unless a test moves it)
+	s.runTool = func(_ context.Context, c confine.Cmd) (confine.Result, error) {
+		b, _ := json.Marshal(hometree.Sum{Format: hometree.Format, Manifest: manifestNow})
+		return confine.Result{Stdout: b}, nil
+	}
+	if err := s.createMigrating(a, s.plainHome(a)); err != nil {
 		t.Fatal(err)
 	}
 	if st, err := s.StateOf(a); err != nil || st != StateMigrating {
@@ -42,7 +58,7 @@ func TestFlipRefusals(t *testing.T) {
 	before := stateBytes()
 	o := MigrateOptions{}
 	try := func(gen uint64) error {
-		_, err := s.flip(a, o, gen, strings.Repeat("ab", 32), &Kept{Path: "homes/alice"})
+		_, err := s.flip(context.Background(), a, o, gen, digestSum("ab"), &Kept{Path: "homes/alice"})
 		return err
 	}
 	gen0, _ := s.plainQuiet("alice")
@@ -84,7 +100,7 @@ func TestFlipRefusals(t *testing.T) {
 	if stateBytes() != before {
 		t.Fatal("a refused flip wrote the state")
 	}
-	st, err := s.flip(a, o, gen1, strings.Repeat("ab", 32), &Kept{Path: "homes/alice", Bytes: 4})
+	st, err := s.flip(context.Background(), a, o, gen1, digestSum("ab"), &Kept{Path: "homes/alice", Bytes: 4})
 	if err != nil || st.State != StateEncrypted || st.Migration.Digest == "" || st.Migration.Kept.Since == 0 {
 		t.Fatalf("the flip: %+v %v", st, err)
 	}
@@ -197,7 +213,7 @@ func TestKeptOriginalIsNobodys(t *testing.T) {
 	mustWrite(t, filepath.Join(s.plainHome(old), ".bashrc"), "the first alice's")
 	migratingVolume(t, s, old)
 	g, _ := s.plainQuiet("alice")
-	if _, err := s.flip(old, MigrateOptions{}, g, strings.Repeat("ef", 32), &Kept{Path: "homes/alice"}); err != nil {
+	if _, err := s.flip(context.Background(), old, MigrateOptions{}, g, digestSum("ef"), &Kept{Path: "homes/alice"}); err != nil {
 		t.Fatal(err)
 	}
 	before := tree(t, filepath.Join(s.o.Root, "homes"))
@@ -257,5 +273,217 @@ func TestMigrateRefusedBeforeAnything(t *testing.T) {
 	}
 	if len(f.all()) != 0 || len(f.inits) != 0 || len(encEntries(s)) != 0 {
 		t.Fatal("a refused run made something")
+	}
+}
+
+// A deleted account's kept original is matched by its IDENTITY (the
+// review's F4): once an admin moves it away, the later account of the id
+// is in nobody's way — Look, UsePlain and a birth agree — and a homes/<id>
+// made since is not taken for the original. Put back, it is refused again.
+func TestKeptOriginalMovedAway(t *testing.T) {
+	old, now := acct("alice"), acct2("alice")
+	s, _ := newTestStore(t, func(o *Options) {
+		o.Retired = func(id, inst string) bool { return id == "alice" && inst == old.Instance }
+	})
+	mustWrite(t, filepath.Join(s.plainHome(old), ".bashrc"), "the first alice's")
+	migratingVolume(t, s, old)
+	g, _ := s.plainQuiet("alice")
+	st, err := s.flip(context.Background(), old, MigrateOptions{}, g, digestSum("ef"), &Kept{Path: "homes/alice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k := st.Migration.Kept; k.ID == nil || k.ID.Ino == 0 {
+		t.Fatalf("the flip recorded no identity of the kept original: %+v", k)
+	}
+	p := &Policy{Store: s, UID: func(id string) (string, bool) { return now.Instance, id == "alice" }}
+	look := func() error { _, err := p.Look("alice"); return err }
+	use := func() error {
+		rel, err := p.UsePlain("alice", Pin{})
+		if rel != nil {
+			rel()
+		}
+		return err
+	}
+	if !errors.Is(look(), ErrKeptOriginal) || !errors.Is(use(), ErrKeptOriginal) {
+		t.Fatalf("with the kept original in place: look %v, use %v", look(), use())
+	}
+	// the admin moves it away
+	aside := filepath.Join(s.o.Root, "kept-alice")
+	if err := os.Rename(s.plainHome(old), aside); err != nil {
+		t.Fatal(err)
+	}
+	if err := look(); err != nil {
+		t.Fatalf("with the kept original moved away, a look: %v", err)
+	}
+	if err := use(); err != nil {
+		t.Fatalf("with the kept original moved away, a plain use: %v", err)
+	}
+	if s.KeptOriginal("alice") != "" {
+		t.Fatal("KeptOriginal names a directory that is not there")
+	}
+	// a homes/alice made since is the new account's, not the original
+	if err := s.BirthPlain("alice", WhyNoVault, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := look(); err != nil {
+		t.Fatalf("a home made since is taken for the kept original: %v", err)
+	}
+	if err := use(); err != nil {
+		t.Fatalf("a plain use of a home made since: %v", err)
+	}
+	// and the original put back in its place: refused again
+	// removes-ok: the test's own directory, made by the BirthPlain above
+	if err := os.Remove(s.plainHome(old)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(aside, s.plainHome(old)); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(look(), ErrKeptOriginal) || !errors.Is(use(), ErrKeptOriginal) {
+		t.Fatalf("the kept original put back: look %v, use %v", look(), use())
+	}
+}
+
+// A state.json that says "migrating" of a home xbind's record lists as
+// encrypted is a rolled-back state (the review's F5): refused — never the
+// stale kept original as the home, never a copy resumed over the volume,
+// never a drop of it.
+func TestRolledBackMigratingStateIsRefused(t *testing.T) {
+	s, _ := newTestStore(t, nil)
+	a := acct("alice")
+	mustWrite(t, filepath.Join(s.plainHome(a), ".bashrc"), "hers")
+	migratingVolume(t, s, a)
+	before, _ := os.ReadFile(filepath.Join(s.dir(a), stateName))
+	g, _ := s.plainQuiet("alice")
+	if _, err := s.flip(context.Background(), a, MigrateOptions{}, g, digestSum("ab"), &Kept{Path: "homes/alice"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := s.recorded(a); !ok {
+		t.Fatal("not recorded")
+	}
+	// the state alone rolled back
+	if err := os.WriteFile(filepath.Join(s.dir(a), stateName), before, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.StateOf(a); !errors.Is(err, ErrStateUnreadable) || !strings.Contains(err.Error(), "rolled back") {
+		t.Fatalf("StateOf of a rolled-back state: %v", err)
+	}
+	p := &Policy{Store: s, UID: func(id string) (string, bool) { return a.Instance, id == "alice" }}
+	if _, err := p.Look("alice"); !errors.Is(err, ErrStateUnreadable) {
+		t.Fatalf("a look: %v — never the kept original", err)
+	}
+	if rel, err := p.UsePlain("alice", Pin{}); err == nil {
+		rel()
+		t.Fatal("a plain use of a rolled-back home")
+	}
+	confine.Configure("x")
+	defer confine.Configure("")
+	if _, err := s.Migrate(context.Background(), a, MigrateOptions{Tool: "/bx"}); !errors.Is(err, ErrStateUnreadable) {
+		t.Fatalf("a migration of a rolled-back home: %v", err)
+	}
+	if _, err := s.DropMigration(context.Background(), a, MigrateOptions{Tool: "/bx"}); !errors.Is(err, ErrStateUnreadable) {
+		t.Fatalf("a drop of a rolled-back home: %v", err)
+	}
+	if _, err := os.Lstat(s.dir(a)); err != nil {
+		t.Fatal("the volume was touched")
+	}
+}
+
+// A drop removes only an unfinished copy: not a home that is encrypted,
+// not a volume a hold has open, not one that carries a session's traces
+// (the look inside says so), not one whose account has a migration under
+// way; and what it removes is the volume alone — the plaintext home stays.
+func TestDropMigration(t *testing.T) {
+	s, _ := newTestStore(t, nil)
+	a := acct("alice")
+	mustWrite(t, filepath.Join(s.plainHome(a), ".bashrc"), "hers")
+	confine.Configure("x")
+	defer confine.Configure("")
+	o := MigrateOptions{Tool: "/bx"}
+	if _, err := s.DropMigration(context.Background(), a, o); !errors.Is(err, ErrNotMigrating) {
+		t.Fatalf("a plain home's drop: %v", err)
+	}
+	migratingVolume(t, s, a)
+	traces := false
+	removed := ""
+	s.runTool = func(_ context.Context, c confine.Cmd) (confine.Result, error) {
+		switch {
+		case c.Argv[1] == "__homecopy" && traces:
+			b, _ := json.Marshal(hometree.Failure{Refused: "the volume has been mounted as a person's home", Path: "."})
+			return confine.Result{Stdout: b}, &confine.ExitError{Code: hometree.ExitRefused}
+		case c.Argv[1] == "__homecopy":
+			return confine.Result{Stdout: []byte(`{}`)}, nil
+		}
+		return confine.Result{}, nil
+	}
+	s.removeAll = func(_ context.Context, dir string) error { removed = dir; return os.RemoveAll(dir) }
+	traces = true
+	if _, err := s.DropMigration(context.Background(), a, o); !errors.Is(err, ErrNotMigrating) || !strings.Contains(err.Error(), "mounted as a person's home") {
+		t.Fatalf("a volume with a session's traces: %v", err)
+	}
+	if _, err := os.Lstat(s.dir(a)); err != nil || removed != "" {
+		t.Fatal("a volume with traces was removed")
+	}
+	traces = false
+	s.mu.Lock()
+	s.migrations["bob"] = true
+	s.mu.Unlock()
+	if _, err := s.DropMigration(context.Background(), a, o); !errors.Is(err, ErrMigrationRunning) {
+		t.Fatalf("a drop while a migration runs: %v", err)
+	}
+	s.mu.Lock()
+	delete(s.migrations, "bob")
+	s.mu.Unlock()
+	l, err := s.openMigration(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DropMigration(context.Background(), a, o); !errors.Is(err, ErrNotMigrating) || !strings.Contains(err.Error(), "open") {
+		t.Fatalf("a drop of a volume that is open: %v", err)
+	}
+	_ = l.Release()
+	if _, err := s.DropMigration(context.Background(), a, o); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(s.dir(a)); err == nil || !strings.Contains(removed, ".drop-") {
+		t.Fatalf("the unfinished copy is still there (removed %q)", removed)
+	}
+	if b, err := os.ReadFile(filepath.Join(s.plainHome(a), ".bashrc")); err != nil || string(b) != "hers" {
+		t.Fatal("the plaintext home was touched")
+	}
+	if st, err := s.StateOf(a); err != nil || st != StatePlain {
+		t.Fatalf("after the drop: %s %v", st, err)
+	}
+}
+
+// A migration's confined runs are started in their own cgroup leaf where
+// xbind has one (Options.ToolLeaf: a memory ceiling over tools that walk a
+// tree the person controls — the review's F7), and a run that met its
+// ceiling is an unfinished run with the reason, never a success.
+func TestMigrationRunsInALeaf(t *testing.T) {
+	leafDir := t.TempDir()
+	var oom bool
+	var asked []string
+	s, _ := newTestStore(t, func(o *Options) {
+		o.ToolLeaf = func(name string) (*os.File, func() bool, error) {
+			asked = append(asked, name)
+			f, err := os.Open(leafDir)
+			return f, func() bool { return oom }, err
+		}
+	})
+	var got *os.File
+	s.runTool = func(_ context.Context, c confine.Cmd) (confine.Result, error) {
+		got = c.Cgroup
+		return confine.Result{Stdout: []byte(`{}`)}, nil
+	}
+	if _, code, err := s.run(context.Background(), MigrateOptions{Tool: "/bx"}, nil, nil, "__treesum", "/x"); err != nil || code != 0 {
+		t.Fatalf("a run: %d %v", code, err)
+	}
+	if got == nil || len(asked) != 1 {
+		t.Fatalf("the run was not started in its leaf (%v)", asked)
+	}
+	oom = true
+	if _, _, err := s.run(context.Background(), MigrateOptions{Tool: "/bx"}, nil, nil, "__treesum", "/x"); err == nil || !strings.Contains(err.Error(), "memory ceiling") {
+		t.Fatalf("a run that met its ceiling: %v", err)
 	}
 }

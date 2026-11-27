@@ -307,7 +307,13 @@ bx homes migrate <user>                move the person's unencrypted home
                                        it again to resume) — and fails unless
                                        the home is encrypted at the end.
                                        homes/<user> is never changed: it is
-                                       kept, unencrypted, as it was
+                                       kept, unencrypted, as it was. An
+                                       unfinished move says where its copy
+                                       is kept
+bx homes migrate --drop <user>         remove an unfinished move's copy (a
+                                       volume still being filled, never a
+                                       home) so that a move starts afresh
+                                       (admin; docs/protocol/homes.md)
 bx agent run [--tile p] [--provider claude|codex|gemini|opencode] [--mode m] [--model m] [--option id=v] [--net s] [--vm] [--llm connector|own] "<prompt>"
                                        an AGENT SESSION on a tile: the coding
                                        agent runs in the tile's sandbox, its

@@ -15,11 +15,14 @@ import (
 
 func init() { moreCmds["homes"] = cmdHomes }
 
-const homesUsage = "usage: bx homes status | bx homes migrate <user> (docs/bx.md)"
+const homesUsage = "usage: bx homes status | bx homes migrate [--drop] <user> (docs/bx.md)"
 
 func cmdHomes(args []string) error {
-	if len(args) == 2 && args[0] == "migrate" {
+	if len(args) == 2 && args[0] == "migrate" && !strings.HasPrefix(args[1], "-") {
 		return cmdHomesMigrate(args[1])
+	}
+	if len(args) == 3 && args[0] == "migrate" && args[1] == "--drop" {
+		return cmdHomesMigrateDrop(args[2])
 	}
 	if len(args) == 0 || args[0] != "status" {
 		return errors.New(homesUsage)
@@ -112,11 +115,11 @@ type homeKept struct {
 func cmdHomesMigrate(user string) error {
 	apiTimeout = 0 // the run takes as long as the home's copy and its digests
 	var out struct {
-		Result, State, Why, Path, Digest string
-		Verified                         int64
-		Kept                             *homeKept
-		Copied, Skipped, Written         int64
-		Notes                            []string
+		Result, State, Why, Path, Digest, Partial string
+		Verified                                  int64
+		Kept                                      *homeKept
+		Copied, Skipped, Written                  int64
+		Notes                                     []string
 	}
 	if err := apiJSON("POST", "/api/xbin/homes/"+url.PathEscape(user)+"/migrate", nil, &out); err != nil {
 		return err
@@ -137,7 +140,23 @@ func cmdHomesMigrate(user string) error {
 	case "not-migrated":
 		return fmt.Errorf("%s: not moved — %s%s", user, out.Why, inPath(out.Path))
 	}
-	return fmt.Errorf("%s: still migrating (the unencrypted home is in use; run it again to resume) — %s%s", user, out.Why, inPath(out.Path))
+	if out.Partial != "" {
+		fmt.Printf("  the unfinished copy is kept at %s: run this again to resume it, or `bx homes migrate --drop %s` to remove it\n", out.Partial, user)
+	}
+	return fmt.Errorf("%s: still migrating (the unencrypted home is in use) — %s%s", user, out.Why, inPath(out.Path))
+}
+
+// cmdHomesMigrateDrop removes user's unfinished copy (DELETE
+// /api/xbin/homes/{user}/migrate): never a home, never the unencrypted
+// home.
+func cmdHomesMigrateDrop(user string) error {
+	apiTimeout = 0 // (a look inside the volume, then its removal)
+	var out struct{ Dropped string }
+	if err := apiJSON("DELETE", "/api/xbin/homes/"+url.PathEscape(user)+"/migrate", nil, &out); err != nil {
+		return err
+	}
+	fmt.Printf("%s: the unfinished copy %s was removed; the unencrypted home is as it was, and a move starts afresh\n", user, out.Dropped)
+	return nil
 }
 
 func inPath(p string) string {

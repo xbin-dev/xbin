@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -517,9 +518,10 @@ func TestMigrateCrashPoints(t *testing.T) {
 	}{
 		{point: "created", want: StateMigrating},
 		{point: "copied", want: StateMigrating},
-		{point: "summed", want: StateMigrating},
-		{point: "verified", want: StateMigrating},
+		{point: "dest-summed", want: StateMigrating},
 		{point: "synced", want: StateMigrating},
+		{point: "source-summed", want: StateMigrating},
+		{point: "verified", want: StateMigrating},
 		{point: "flip", want: StateMigrating},
 		{point: "write-before-rename", want: StateMigrating, write: func(dir string, st stateFile) error {
 			// the new state's bytes in a temporary file beside state.json; no rename
@@ -615,7 +617,7 @@ func TestMigrateSourceChangedMeanwhile(t *testing.T) {
 	}
 	out := w.migrate(a, o)
 	w.s.migrateHook = nil
-	if edited == "" || out.Result != ResultMigrating || !strings.Contains(out.Why, "does not match") {
+	if edited == "" || out.Result != ResultMigrating || !strings.Contains(out.Why, "does not match") || !strings.Contains(out.Why, "first at plain.txt: its content differs") {
 		t.Fatalf("a home edited meanwhile: %+v", out)
 	}
 	if st, _ := w.s.StateOf(a); st != StateMigrating {
@@ -707,8 +709,8 @@ func TestMigrateRefusesLiveSessions(t *testing.T) {
 		act   func() func()
 		why   string
 	}{
-		{"open at the flip", "synced", func() func() { r, _ := w.s.usePlain("alice", uid, nil); return r }, "opened on the home before"},
-		{"opened and closed after the digests", "summed", func() func() { r, _ := w.s.usePlain("alice", uid, nil); r(); return func() {} }, "after its digest was taken"},
+		{"open at the flip", "verified", func() func() { r, _ := w.s.usePlain("alice", uid, nil); return r }, "opened on the home before"},
+		{"opened and closed after the digests", "source-summed", func() func() { r, _ := w.s.usePlain("alice", uid, nil); r(); return func() {} }, "after its digest was taken"},
 		{"the caller's own count", "", nil, "are open on the home"},
 	} {
 		var held func()
@@ -717,7 +719,7 @@ func TestMigrateRefusesLiveSessions(t *testing.T) {
 			if p == c.point && c.act != nil {
 				held = c.act()
 			}
-			if p == "synced" && c.act == nil {
+			if p == "verified" && c.act == nil {
 				busy = 1
 			}
 			return nil
@@ -1000,11 +1002,13 @@ print("files", n)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("moved %d entries, %s logical, %s allocated: preflight+space+probe+volume %s, copy %s, both digests %s, end+sync %s, flip %s; total %s",
+	ms := func(a, b string) time.Duration { return marks[b].Sub(marks[a]).Round(time.Millisecond) }
+	t.Logf("moved %d entries, %s logical, %s allocated: preflight+space+probe+volume %s, copy %s, the copy's digest %s, end+sync %s, the home's digest %s, compare %s, the flip with its last look %s; total %s",
 		res.Kept.Entries, gib(res.Kept.Bytes), gib(res.Kept.Allocated),
-		marks["created"].Sub(began).Round(time.Millisecond), marks["copied"].Sub(marks["created"]).Round(time.Millisecond),
-		marks["summed"].Sub(marks["copied"]).Round(time.Millisecond), marks["synced"].Sub(marks["summed"]).Round(time.Millisecond),
-		(end - marks["synced"].Sub(began)).Round(time.Millisecond), end.Round(time.Millisecond))
+		marks["created"].Sub(began).Round(time.Millisecond), ms("created", "copied"), ms("copied", "dest-summed"),
+		ms("dest-summed", "synced"), ms("synced", "source-summed"), ms("source-summed", "verified"),
+		(end - marks["verified"].Sub(began)).Round(time.Millisecond), end.Round(time.Millisecond))
+	t.Logf("the window from the end of the home's digest to the flip's write (the last look closes all of it but its own tail): %s", (end - marks["source-summed"].Sub(began)).Round(time.Millisecond))
 	t.Logf("ciphertext %s for %s allocated plaintext: %.1f %% more", gib(cipher), gib(res.Kept.Allocated), 100*float64(cipher-res.Kept.Allocated)/float64(res.Kept.Allocated))
 	// a resumed run whose copy finds everything copied: the skip rule's
 	// cost (another home, the same shape; the first run stopped after its
@@ -1032,4 +1036,280 @@ print("files", n)
 	}
 	t.Logf("a resumed run with everything copied: copy (%d skipped) %s, total %s", again.Skipped,
 		marks["copied"].Sub(marks["created"]).Round(time.Millisecond), time.Since(began).Round(time.Millisecond))
+}
+
+// hostChown gives path, in a user namespace of the test's own with the
+// whole sub-uid range (container 1..65536 → the range), to container uid
+// cuid: 65536 is a host uid the SANDBOXES do not map (they map 1..65535).
+func hostChown(t *testing.T, path string, cuid int) {
+	t.Helper()
+	out, err := exec.Command("unshare", "-U", "--map-root-user", "--map-auto", "chown", "-h", strconv.Itoa(cuid)+":"+strconv.Itoa(cuid), path).CombinedOutput()
+	if err != nil {
+		t.Fatalf("chown %s to %d: %v %s", path, cuid, err, out)
+	}
+}
+
+// A host edit AFTER the home's digest was taken — the reviewer's test: a
+// hook right after the source digest — is seen by the flip's last look
+// (the manifest: every entry's ctime moves with any change), whether the
+// edit keeps its mtime or not: not flipped (the review's F1). And an edit
+// while the copy was summed and synced comes before the home's digest
+// now, and is named by the first differing entry (F2).
+func TestMigrateHostEditAfterTheDigest(t *testing.T) {
+	w, o := migWorld(t, nil)
+	for i, c := range []struct {
+		point   string
+		setBack bool // the edit sets the mtime back
+		why     string
+	}{
+		{"source-summed", false, "changed after its digest was taken"},
+		{"source-summed", true, "changed after its digest was taken"},
+		{"verified", true, "changed after its digest was taken"},
+		{"dest-summed", true, "first at plain.txt: its content differs"},
+	} {
+		id := "edit" + strconv.Itoa(i)
+		a := acct(id)
+		home := w.fixtureHome(id, false)
+		f := filepath.Join(home, "plain.txt")
+		edited := false
+		w.s.migrateHook = func(p string) error {
+			if p != c.point || edited {
+				return nil
+			}
+			edited = true
+			var st unix.Stat_t
+			if err := unix.Lstat(f, &st); err != nil {
+				return err
+			}
+			if err := os.WriteFile(f, []byte("HELLO\n"), 0o644); err != nil {
+				return err
+			}
+			if c.setBack {
+				return unix.UtimesNanoAt(unix.AT_FDCWD, f, []unix.Timespec{st.Atim, st.Mtim}, 0)
+			}
+			return nil
+		}
+		out := w.migrate(a, o)
+		w.s.migrateHook = nil
+		if !edited || out.Result != ResultMigrating || !strings.Contains(out.Why, c.why) || out.Partial != w.s.dir(a) {
+			t.Fatalf("an edit at %s (mtime set back %v): %+v", c.point, c.setBack, out)
+		}
+		if st, _ := w.s.StateOf(a); st != StateMigrating {
+			t.Fatalf("an edit at %s: flipped (%s)", c.point, st)
+		}
+		// a run again moves the home as it is now
+		sum := w.sumOf(o, home)
+		if out := w.migrate(a, o); out.Result != ResultEncrypted || out.Digest != sum.Digest {
+			t.Fatalf("the run after an edit at %s: %+v", c.point, out)
+		}
+		if b, _ := os.ReadFile(f); string(b) != "HELLO\n" {
+			t.Fatal("the home changed")
+		}
+	}
+}
+
+// An owner the sandboxes do not map is refused, with the path — in the
+// sub-uid mode too, where it shows as 65534, which the sandboxes' range
+// covers; and so is a file that really is nobody's, which looks the same
+// (the review's F3). In both uid modes; nothing is made.
+func TestMigrateUnmappedOwners(t *testing.T) {
+	if !rangeModeNow() {
+		t.Skip("no sub-uid range here: the files of another host uid cannot be made")
+	}
+	t.Run("range", func(t *testing.T) {
+		w, o := migWorld(t, nil)
+		for id, mk := range map[string]func(home string){
+			"stranger": func(home string) {
+				p := filepath.Join(home, "deep", "theirs.txt")
+				_ = os.MkdirAll(filepath.Dir(p), 0o755)
+				if err := os.WriteFile(p, []byte("not the person's\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				hostChown(t, p, 65536) // a host uid outside the sandboxes' map
+			},
+			"nobodys": func(home string) {
+				w.runSpec(nil, func(s *sandbox.Spec) { s.Binds = append(s.Binds, sandbox.Bind{Src: home, Dst: "/home/h"}) },
+					`mkdir -p /home/h/deep && echo n > /home/h/deep/theirs.txt && chown 65534:65534 /home/h/deep/theirs.txt`)
+			},
+		} {
+			home := filepath.Join(w.root, "homes", id)
+			if err := os.MkdirAll(home, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(home, "mine.txt"), []byte("mine\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			mk(home)
+			before := snapshot(t, home)
+			out := w.migrate(acct(id), o)
+			if out.Result != ResultNotMigrated || out.Path != "deep/theirs.txt" || !strings.Contains(out.Why, "65534") {
+				t.Fatalf("%s: %+v", id, out)
+			}
+			if _, err := os.Lstat(w.s.dir(acct(id))); err == nil {
+				t.Fatalf("%s: a volume was made", id)
+			}
+			if snapshot(t, home) != before {
+				t.Fatalf("%s: the home changed", id)
+			}
+		}
+	})
+	t.Run("single", func(t *testing.T) {
+		w, o := migWorld(t, nil)
+		home := filepath.Join(w.root, "homes", "stranger")
+		if err := os.MkdirAll(filepath.Join(home, "deep"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(home, "deep", "theirs.txt")
+		if err := os.WriteFile(p, []byte("not the person's\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		hostChown(t, p, 1) // a sub-uid: no uid but xbind's is mapped here
+		singleUID(t)
+		out := w.migrate(acct("stranger"), o)
+		if out.Result != ResultNotMigrated || out.Path != "deep/theirs.txt" {
+			t.Fatalf("single-uid: %+v", out)
+		}
+	})
+}
+
+// Times the volume does not keep — after 2262-04-11 or before 1677-09-21,
+// the range of a 64-bit count of nanoseconds (measured) — and an xattr
+// value larger than the volume takes (65,504 bytes, measured; tmpfs takes
+// 65,536) on a LATER entry than a small one of the same name: refused by
+// the probe, with the path, before anything is made (the review's F2 and
+// the probe's largest value). Without the probe each looped "migrating".
+func TestMigrateWhatTheVolumeDoesNotKeep(t *testing.T) {
+	w, o := migWorld(t, nil)
+	for _, c := range []struct {
+		id, script, why, path string
+	}{
+		{"future", `mkdir -p /home/h/d && echo x > /home/h/d/f && python3 -I -c 'import os; os.utime("/home/h/d/f", ns=(16725225600*10**9, 16725225600*10**9))'`, "does not keep its modification time 2500-01-01", "d/f"},
+		{"past", `mkdir -p /home/h/d && echo x > /home/h/d/f && python3 -I -c 'import os; os.utime("/home/h/d/f", ns=(-9223372037*10**9, -9223372037*10**9))'`, "does not keep its modification time 1677-09-21", "d/f"},
+		{"bigxattr", `echo a > /home/h/a && echo z > /home/h/z && python3 -I -c 'import os; os.setxattr("/home/h/a", "user.v", b"s"); os.setxattr("/home/h/z", "user.v", b"x" * 65536)'`, "does not take its extended attribute user.v", "z"},
+	} {
+		home := filepath.Join(w.root, "homes", c.id)
+		if err := os.MkdirAll(home, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		w.runSpec(nil, func(s *sandbox.Spec) { s.Binds = append(s.Binds, sandbox.Bind{Src: home, Dst: "/home/h"}) }, c.script)
+		out := w.migrate(acct(c.id), o)
+		if out.Result != ResultNotMigrated || out.State != StatePlain || !strings.Contains(out.Why, c.why) || out.Path != c.path {
+			t.Fatalf("%s: %+v", c.id, out)
+		}
+		if _, err := os.Lstat(w.s.dir(acct(c.id))); err == nil {
+			t.Fatalf("%s: a volume was made", c.id)
+		}
+	}
+}
+
+// What a resume must not run over (the review's F5): a homes/<id> made
+// again since the unfinished copy began (the admin deleted it, a session
+// made a new one), and a volume that has been mounted as a home (a
+// session's traces in it) — each refused, the partial copy untouched,
+// and said where it is. A drop removes the unfinished copy, the volume
+// alone, and a run then starts afresh.
+func TestMigrateWhatAResumeMustNotRunOver(t *testing.T) {
+	w, o := migWorld(t, nil)
+	stop := func(a Account) {
+		t.Helper()
+		w.s.toolEnv = []string{hometree.StopAfterEnv + "=40"}
+		out := w.migrate(a, o)
+		w.s.toolEnv = nil
+		if out.Result != ResultMigrating || out.Partial != w.s.dir(a) {
+			t.Fatalf("the killed copy: %+v", out)
+		}
+	}
+	// a home made again
+	a := acct("reborn")
+	home := w.fixtureHome("reborn", false)
+	stop(a)
+	partial := w.volumeSum(o, a)
+	aside := filepath.Join(w.root, "the-old-home")
+	if err := os.Rename(home, aside); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	out := w.migrate(a, o)
+	if out.Result != ResultMigrating || !strings.Contains(out.Why, "is not the directory this unfinished copy was made from") || !strings.Contains(out.Why, "nothing was changed") || out.Partial != w.s.dir(a) {
+		t.Fatalf("a home made again: %+v", out)
+	}
+	if got := w.volumeSum(o, a); got.Digest != partial.Digest {
+		t.Fatal("the partial copy was changed")
+	}
+	// the admin drops the unfinished copy; a run then starts afresh
+	p := &Policy{Store: w.s, UID: func(id string) (string, bool) { return acct(id).Instance, true }}
+	if _, err := p.DropMigration(context.Background(), "reborn", o); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := w.s.StateOf(a); err != nil || st != StatePlain {
+		t.Fatalf("after the drop: %s %v", st, err)
+	}
+	for _, e := range encEntries(w.s) {
+		if strings.Contains(e, "reborn") {
+			t.Fatalf("the drop left %s", e)
+		}
+	}
+	if out := w.migrate(a, o); out.Result != ResultEncrypted {
+		t.Fatalf("a run after the drop: %+v", out)
+	}
+	// a volume a session mounted
+	b := acct("mounted")
+	w.fixtureHome("mounted", false)
+	stop(b)
+	h, gone, err := w.s.startHold(b) // (what a session's open would mount: the own overlay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = h.End()
+	gone()
+	partial = w.volumeSum(o, b)
+	out = w.migrate(b, o)
+	if out.Result != ResultMigrating || !strings.Contains(out.Why, "has been mounted as a person's home") {
+		t.Fatalf("a volume with a session's traces: %+v", out)
+	}
+	if got := w.volumeSum(o, b); got.Digest != partial.Digest {
+		t.Fatal("a volume with a session's traces was written")
+	}
+	if _, err := p.DropMigration(context.Background(), "mounted", o); !errors.Is(err, ErrNotMigrating) || !strings.Contains(err.Error(), "mounted as a person's home") {
+		t.Fatalf("a drop of a volume with a session's traces: %v", err)
+	}
+}
+
+// The volume's ciphertext not written to disk at the end (a writeback
+// error — here a fault's: the kernel's own reporting of one is not
+// produced by this test): the run ends unfinished, never a flip (the
+// review's F6). The cipher directory is opened before the copy writes.
+func TestMigrateSyncFailure(t *testing.T) {
+	w, o := migWorld(t, nil)
+	a := acct("alice")
+	w.fixtureHome("alice", false)
+	var opened time.Time
+	var copied time.Time
+	w.s.migrateHook = func(p string) error {
+		if p == "copied" {
+			copied = time.Now()
+		}
+		return nil
+	}
+	w.s.syncHook = func(f *os.File) error {
+		fi, err := f.Stat()
+		if err != nil || !fi.IsDir() {
+			return errors.New("not the cipher directory")
+		}
+		opened = time.Now()
+		return syscall.EIO
+	}
+	out := w.migrate(a, o)
+	w.s.migrateHook, w.s.syncHook = nil, nil
+	if out.Result != ResultMigrating || !strings.Contains(out.Why, "could not be written to disk") || opened.Before(copied) {
+		t.Fatalf("a failed sync: %+v", out)
+	}
+	if st, _ := w.s.StateOf(a); st != StateMigrating {
+		t.Fatalf("flipped after a failed sync: %s", st)
+	}
+	if out := w.migrate(a, o); out.Result != ResultEncrypted {
+		t.Fatalf("the run again: %+v", out)
+	}
 }

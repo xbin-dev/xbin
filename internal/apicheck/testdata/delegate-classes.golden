@@ -24,6 +24,7 @@ DELETE /devices/push/{deviceId}	never
 DELETE /devices/push/{deviceId}/activities/{session}	never
 DELETE /devices/{id}	never
 DELETE /grants	never
+DELETE /homes/{user}/migrate	never
 DELETE /kv/{rest...}	never
 DELETE /limits	never
 DELETE /llm/keys	never

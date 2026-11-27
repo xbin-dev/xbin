@@ -23,6 +23,7 @@ DELETE /devices/push/{deviceId}	no-tile
 DELETE /devices/push/{deviceId}/activities/{session}	no-tile
 DELETE /devices/{id}	no-tile
 DELETE /grants	refused	body.from body.target
+DELETE /homes/{user}/migrate	no-tile
 DELETE /kv/{rest...}	self	path
 DELETE /limits	handled
 DELETE /llm/keys	no-tile

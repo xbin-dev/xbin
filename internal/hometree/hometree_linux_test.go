@@ -645,3 +645,190 @@ func TestTreeSumTool(t *testing.T) {
 		t.Fatalf("bx __treesum of nothing: exit %d, %s", code, out)
 	}
 }
+
+// The limits a walk keeps to (the review's F7), each a refusal naming it:
+// a directory with too many entries, directories nested too deep, too many
+// hard-link groups — in the preflight, the copy and the digest alike.
+func TestLimits(t *testing.T) {
+	base := tmp(t)
+	src := filepath.Join(base, "src")
+	fixture(t, src)
+	deep := filepath.Join(src, "a", "b", "c", "d")
+	if err := os.MkdirAll(deep, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name string
+		set  func() func()
+		why  string
+	}{
+		{"entries", func() func() { old := MaxDirEntries; MaxDirEntries = 5; return func() { MaxDirEntries = old } }, "more than 5 entries"},
+		{"depth", func() func() { old := MaxDepth; MaxDepth = 3; return func() { MaxDepth = old } }, "nested more than 3 deep"},
+		{"links", func() func() { old := MaxLinkGroups; MaxLinkGroups = 1; return func() { MaxLinkGroups = old } }, "more than 1 files with more than one name"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			defer c.set()()
+			chk, err := CheckTree(src)
+			if err != nil || chk.RefusedCount == 0 || !strings.Contains(fmt.Sprint(chk.Refused), c.why) {
+				t.Fatalf("the preflight past the limit: %+v %v", chk.Refused, err)
+			}
+			vol := filepath.Join(base, "vol-"+c.name)
+			_ = os.Mkdir(vol, 0o700)
+			if _, err := CopyTree(CopySpec{Src: src, Dst: vol, Name: "home"}); err == nil {
+				t.Fatal("the copy went past the limit")
+			} else if _, why, ok := IsRefused(err); !ok || !strings.Contains(why, c.why) {
+				t.Fatalf("the copy past the limit: %v", err)
+			}
+			if _, err := TreeSum(src); err == nil || !strings.Contains(err.Error(), c.why) {
+				t.Fatalf("the digest past the limit: %v", err)
+			}
+		})
+	}
+}
+
+// The manifest moves with any change of an entry — content, mode, an
+// xattr (each moves its ctime) — even one that sets the mtime back; it
+// does not with a read (the review's F1: the flip's last look). The
+// stat-only walk reads nothing and gives the same manifest.
+func TestManifest(t *testing.T) {
+	root := filepath.Join(tmp(t), "home")
+	fixture(t, root)
+	full := mustSum(t, root)
+	m, err := TreeManifest(root)
+	if err != nil || m.Manifest != full.Manifest || m.Digest != "" || m.Manifest == "" {
+		t.Fatalf("the stat-only walk: %+v %v (the digest's manifest %s)", m, err, full.Manifest)
+	}
+	if out, code := runTool(t, "__treesum", nil, nil, "--stat", root); code != 0 || !bytes.Contains(out, []byte(full.Manifest)) {
+		t.Fatalf("bx __treesum --stat: %d %s", code, out)
+	}
+	_, _ = os.ReadFile(filepath.Join(root, "plain.txt"))
+	if again, _ := TreeManifest(root); again.Manifest != full.Manifest {
+		t.Fatal("a read moved the manifest")
+	}
+	p := filepath.Join(root, "plain.txt")
+	var st unix.Stat_t
+	_ = unix.Lstat(p, &st)
+	time.Sleep(10 * time.Millisecond) // (a ctime the clock can tell from the last)
+	if err := os.WriteFile(p, []byte("hellO\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_ = unix.UtimesNanoAt(unix.AT_FDCWD, p, []unix.Timespec{st.Atim, st.Mtim}, 0)
+	if again, _ := TreeManifest(root); again.Manifest == full.Manifest {
+		t.Fatal("a change with its mtime set back left the manifest as it was")
+	}
+}
+
+// bx __treediff names the first entry where two trees differ, and what
+// about it, in the digest's order.
+func TestFirstDifference(t *testing.T) {
+	base := tmp(t)
+	src, vol := filepath.Join(base, "src"), filepath.Join(base, "vol")
+	fixture(t, src)
+	_ = os.Mkdir(vol, 0o700)
+	if _, err := CopyTree(CopySpec{Src: src, Dst: vol, Name: "home"}); err != nil {
+		t.Fatal(err)
+	}
+	cp := filepath.Join(vol, "home")
+	if d, err := FirstDifference(src, cp); err != nil || d.Field != "" {
+		t.Fatalf("a copy differs from its source: %+v %v", d, err)
+	}
+	for _, c := range []struct {
+		change      func()
+		path, field string
+	}{
+		{func() { _ = os.Chmod(filepath.Join(cp, "empty"), 0o644) }, "empty", "mode"},
+		{func() { keepTimes(cp, func() { _ = os.Remove(filepath.Join(cp, "fifo")) }) }, "fifo", "missing"},
+		{func() { keepTimes(cp, func() { _ = os.WriteFile(filepath.Join(cp, "zzz-extra"), nil, 0o600) }) }, "zzz-extra", "extra"},
+		{func() {
+			p := filepath.Join(cp, "plain.txt")
+			var st unix.Stat_t
+			_ = unix.Lstat(p, &st)
+			_ = os.WriteFile(p, []byte("HELLO\n"), 0o644)
+			_ = unix.UtimesNanoAt(unix.AT_FDCWD, p, []unix.Timespec{st.Atim, st.Mtim}, 0)
+		}, "plain.txt", "content"},
+		{func() { _ = unix.Setxattr(filepath.Join(cp, ".hidden"), "user.dir", []byte("other"), 0) }, ".hidden", "xattr user.dir"},
+	} {
+		dst := filepath.Join(base, "vol-"+c.field)
+		_ = os.Mkdir(dst, 0o700)
+		if _, err := CopyTree(CopySpec{Src: src, Dst: dst, Name: "home"}); err != nil {
+			t.Fatal(err)
+		}
+		cp = filepath.Join(dst, "home")
+		c.change()
+		d, err := FirstDifference(src, cp)
+		if err != nil || d.Path != c.path || d.Field != c.field || DifferenceWords(d) == "" {
+			t.Fatalf("a change of %s's %s: %+v %v", c.path, c.field, d, err)
+		}
+	}
+	out, code := runTool(t, "__treediff", nil, nil, src, cp)
+	if code != 0 || !bytes.Contains(out, []byte(`"field":"xattr user.dir"`)) {
+		t.Fatalf("bx __treediff: %d %s", code, out)
+	}
+}
+
+// The preflight names, for each xattr, the entry with its LARGEST value
+// (the probe asks the volume to take that one), and the tree's earliest
+// and latest mtimes with an entry that has each.
+func TestCheckNamesTheExtremes(t *testing.T) {
+	root := filepath.Join(tmp(t), "home")
+	fixture(t, root)
+	if err := unix.Setxattr(filepath.Join(root, "empty"), "user.mime", []byte("a much longer value than text/plain"), 0); err != nil {
+		t.Fatal(err)
+	}
+	early, late := unix.NsecToTimespec(-5_000_000_000_123), unix.NsecToTimespec(4_000_000_000_000_000_007)
+	_ = unix.UtimesNanoAt(unix.AT_FDCWD, filepath.Join(root, "pair1"), []unix.Timespec{early, early}, 0) // (pair2 is the same inode)
+	_ = unix.UtimesNanoAt(unix.AT_FDCWD, filepath.Join(root, "deep"), []unix.Timespec{late, late}, unix.AT_SYMLINK_NOFOLLOW)
+	chk, err := CheckTree(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range chk.Xattrs {
+		if x.Name == "user.mime" && (x.Path != "empty" || x.Size != len("a much longer value than text/plain")) {
+			t.Fatalf("user.mime's largest value: %+v", x)
+		}
+	}
+	if chk.MtimeMin == nil || chk.MtimeMin.Path != "pair1" || chk.MtimeMin.Sec != early.Sec || chk.MtimeMin.Nsec != early.Nsec {
+		t.Fatalf("the earliest mtime: %+v", chk.MtimeMin)
+	}
+	if chk.MtimeMax == nil || chk.MtimeMax.Path != "deep" || chk.MtimeMax.Sec != late.Sec {
+		t.Fatalf("the latest mtime: %+v", chk.MtimeMax)
+	}
+}
+
+// A volume that has been mounted as a home — the overlay's work directory
+// beside the home, or an overlay's attribute on it — is not written by the
+// copy, and its look (Traces) says so (the review's F5).
+func TestCopyRefusesAVolumeThatWasAHome(t *testing.T) {
+	base := tmp(t)
+	src := filepath.Join(base, "src")
+	fixture(t, src)
+	for name, mark := range map[string]func(vol string){
+		"work": func(vol string) { _ = os.Mkdir(filepath.Join(vol, "work"), 0o700) },
+		"uuid": func(vol string) { _ = unix.Setxattr(filepath.Join(vol, "home"), "user.overlay.uuid", []byte("x"), 0) },
+	} {
+		vol := filepath.Join(base, "vol-"+name)
+		_ = os.MkdirAll(filepath.Join(vol, "home"), 0o700)
+		_ = os.WriteFile(filepath.Join(vol, "home", "theirs"), []byte("a session's"), 0o600)
+		mark(vol)
+		before := snapshot(t, vol)
+		for _, spec := range []CopySpec{{Src: src, Dst: vol, Name: "home"}, {Src: src, Dst: vol, Name: "home", Traces: true}} {
+			if _, err := CopyTree(spec); err == nil {
+				t.Fatalf("%s: a volume that was a home was not refused (%+v)", name, spec)
+			} else if _, why, ok := IsRefused(err); !ok || !strings.Contains(why, "mounted as a person's home") {
+				t.Fatalf("%s: %v", name, err)
+			}
+		}
+		if snapshot(t, vol) != before {
+			t.Fatalf("%s: the volume was written", name)
+		}
+	}
+}
+
+// keepTimes runs change and gives dir its times back (an entry made or
+// removed in it moves them).
+func keepTimes(dir string, change func()) {
+	var st unix.Stat_t
+	_ = unix.Lstat(dir, &st)
+	change()
+	_ = unix.UtimesNanoAt(unix.AT_FDCWD, dir, []unix.Timespec{st.Atim, st.Mtim}, unix.AT_SYMLINK_NOFOLLOW)
+}

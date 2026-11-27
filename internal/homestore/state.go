@@ -92,6 +92,12 @@ type Migration struct {
 	Source string `json:"source"`
 	// Started is when its volume was made (Unix milliseconds).
 	Started int64 `json:"started"`
+	// From is the source directory as it was when this unfinished copy was
+	// begun: a run again resumes only into a copy of THAT directory (the
+	// review's F5) — a homes/<id> made again since (deleted by hand, and
+	// born anew by a session) is not the home this copy is of, and the
+	// copy's removals would have taken what the old home had.
+	From *DirID `json:"from,omitempty"`
 	// Full: the next copy writes every file again — a verify did not
 	// match, and a file changed in place with its mtime set back is not
 	// seen by a copy that skips what has its size and mtime.
@@ -107,8 +113,22 @@ type Migration struct {
 	Kept *Kept `json:"kept,omitempty"`
 }
 
+// DirID is a directory's identity on its filesystem: device and inode,
+// and its birth time where the filesystem keeps one (statx), so that an
+// inode number given again to another directory is told apart.
+type DirID struct {
+	Dev       uint64 `json:"dev"`
+	Ino       uint64 `json:"ino"`
+	BirthSec  int64  `json:"birthSec,omitempty"`
+	BirthNsec uint32 `json:"birthNsec,omitempty"`
+}
+
 // Kept is a migrated home's plaintext original, as it was at the flip.
 type Kept struct {
+	// ID is the original's identity: it is the kept original where (and
+	// only while) a directory with THIS identity is at Path — moved away by
+	// an admin, it is no longer in anyone's way (the review's F4)
+	ID        *DirID `json:"id,omitempty"`
 	Path      string `json:"path"`      // relative to the workspace: "homes/<id>"
 	Bytes     int64  `json:"bytes"`     // its files' logical size, each inode once
 	Allocated int64  `json:"allocated"` // what they take on disk
@@ -394,6 +414,15 @@ func (s *Store) stateOf(a Account) (stateFile, error) {
 		return stateFile{}, err
 	}
 	if st.State != StatePlain {
+		if st.State == StateMigrating && recorded {
+			// xbind's record lists only homes that ARE encrypted: a state.json
+			// that says "migrating" of one is a state rolled back (a file
+			// restored by hand, an older copy) — never the plaintext kept
+			// original handed out as the home, never a copy resumed over the
+			// volume's later data (the review's F5)
+			return stateFile{}, fmt.Errorf("%w: %s says the home is still being moved, and xbind's record says it has been encrypted since %s — the state was rolled back; nothing is opened, copied or removed until an admin restores it",
+				ErrStateUnreadable, filepath.Join(s.dir(a), stateName), time.UnixMilli(rec.Since).UTC().Format("2006-01-02"))
+		}
 		if st.State == StateEncrypted && !recorded && recErr == nil {
 			// the volume is there and the record is not (a data/ restored from
 			// before it, a crash between the two writes): the record follows
@@ -608,4 +637,16 @@ func (s *Store) Volumes() []Volume {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
+}
+
+// same reports whether id names the directory now: device and inode, and
+// the birth time where both have one.
+func (id DirID) same(now DirID) bool {
+	if id.Dev != now.Dev || id.Ino != now.Ino {
+		return false
+	}
+	if (id.BirthSec != 0 || id.BirthNsec != 0) && (now.BirthSec != 0 || now.BirthNsec != 0) {
+		return id.BirthSec == now.BirthSec && id.BirthNsec == now.BirthNsec
+	}
+	return true
 }

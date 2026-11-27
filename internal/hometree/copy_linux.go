@@ -9,6 +9,7 @@ import (
 	"path"
 	"strconv"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -68,11 +69,14 @@ type copier struct {
 	stopAfter int64
 	buf       []byte
 	seq       int
+	overUID   uint32 // the kernel's overflow ids (overflowIDs)
+	overGID   uint32
 }
 
 // CopyTree runs spec: the copy, or the probe (spec.Probe).
 func CopyTree(spec CopySpec) (CopyResult, error) {
 	c := &copier{spec: spec, links: map[devKey]string{}, claimed: map[uint64]string{}, buf: make([]byte, 1<<20)}
+	c.overUID, c.overGID = overflowIDs()
 	if v := os.Getenv(StopAfterEnv); v != "" && len(spec.Probe) == 0 {
 		n, err := strconv.ParseInt(v, 10, 64)
 		if err != nil || n <= 0 {
@@ -95,6 +99,18 @@ func CopyTree(spec CopySpec) (CopyResult, error) {
 		return c.res, err
 	}
 	defer unix.Close(parent)
+	if spec.Traces {
+		return c.res, sessionTraces(parent, spec.Name)
+	}
+	if len(spec.Probe) == 0 && len(spec.Times) == 0 {
+		// A volume that has been a person's home is never this copy's to
+		// fill: the first session's hold makes the overlay's work directory
+		// beside the home, and the kernel's overlay marks the home's root
+		// (user.overlay.*) — either, and nothing is written (the review's F5)
+		if err := sessionTraces(parent, spec.Name); err != nil {
+			return c.res, err
+		}
+	}
 	// the copy's root: made where it is missing; a link or a file there is
 	// not a copy of ours
 	dst, err := c.ensureDir(parent, spec.Name, spec.Name)
@@ -103,7 +119,7 @@ func CopyTree(spec CopySpec) (CopyResult, error) {
 	}
 	defer unix.Close(dst)
 	c.dstRoot = dst
-	if len(spec.Probe) > 0 {
+	if len(spec.Probe) > 0 || len(spec.Times) > 0 {
 		return c.res, c.probe(dst)
 	}
 	sxs, err := listXattrs(src, "")
@@ -184,9 +200,40 @@ func (c *copier) checkXattrs(rel string, xs []xattr) error {
 	return nil
 }
 
+// sessionTraces refuses a volume whose home (parent/name) carries what a
+// session's overlay leaves: the work directory beside it, or an overlay's
+// attribute on it.
+func sessionTraces(parent int, name string) error {
+	const why = "the volume has been mounted as a person's home (%s): it is not an unfinished copy of this engine's, and nothing in it is written or removed"
+	if _, err := lstatAt(parent, "work"); err == nil {
+		return &refused{".", fmt.Sprintf(why, "the overlay's work directory is beside it")}
+	} else if !errors.Is(err, unix.ENOENT) {
+		return fmt.Errorf("the volume: %w", err)
+	}
+	if _, err := lstatAt(parent, name); err != nil {
+		return nil // (no home in it yet)
+	}
+	xs, err := listXattrs(parent, name)
+	if err != nil {
+		return fmt.Errorf("the volume's %s: %w", name, err)
+	}
+	for _, x := range xs {
+		if OverlayArtefact(x.name) {
+			return &refused{".", fmt.Sprintf(why, "its root carries "+x.name)}
+		}
+	}
+	return nil
+}
+
 // dir fills the copy's directory dst from the source's src (at rel).
 func (c *copier) dir(src, dst int, rel string) error {
+	if depthOf(rel) >= MaxDepth {
+		return &refused{rel, limitWhy("depth")}
+	}
 	want, err := names(src)
+	if errors.Is(err, errTooManyEntries) {
+		return &refused{rel, limitWhy("entries")}
+	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", rel, err)
 	}
@@ -222,6 +269,9 @@ func (c *copier) entry(src, dst int, name, rel string, inSrc map[string]bool) er
 	}
 	if uint64(st.Dev) != c.srcDev {
 		return &refused{rel, "another filesystem is mounted here — what is beneath a mount is not the home's to copy"}
+	}
+	if st.Uid == c.overUID || st.Gid == c.overGID {
+		return &refused{rel, fmt.Sprintf("its owner or group is %d:%d — the id of an owner this host's sandboxes do not map, and of nobody; it is not copied", st.Uid, st.Gid)}
 	}
 	k := kindOf(st.Mode)
 	xs, err := listXattrs(src, name)
@@ -299,6 +349,9 @@ func (c *copier) entry(src, dst int, name, rel string, inSrc map[string]bool) er
 			c.res.Copied++
 		}
 		if st.Nlink > 1 {
+			if len(c.links) >= MaxLinkGroups {
+				return &refused{rel, limitWhy("links")}
+			}
 			c.links[key] = rel
 			now, err := lstatAt(dst, name)
 			if err != nil {
@@ -741,7 +794,56 @@ func (c *copier) probe(dst int) error {
 		}
 		c.res.Probed++
 	}
+	for i, at := range c.spec.Times {
+		// an entry of the kind that has the time, given it, and read back
+		parent, name, closeP, err := c.srcEntry(at.Path)
+		if err != nil {
+			return err
+		}
+		var st unix.Stat_t
+		if name == "" {
+			err = unix.Fstat(parent, &st)
+		} else {
+			st, err = lstatAt(parent, name)
+		}
+		closeP()
+		if err != nil {
+			return fmt.Errorf("%s: %w", at.Path, err)
+		}
+		n := "t" + strconv.Itoa(i)
+		switch kindOf(st.Mode) {
+		case kDir:
+			err = unix.Mkdirat(dst, n, 0o700)
+		case kLink:
+			err = unix.Symlinkat("probe", dst, n)
+		default:
+			var fd int
+			if fd, err = unix.Openat(dst, n, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600); err == nil {
+				unix.Close(fd)
+			}
+		}
+		if err != nil {
+			return fmt.Errorf("the probe's entry: %w", err)
+		}
+		want := unix.Timespec{Sec: at.Sec, Nsec: at.Nsec}
+		if err := unix.UtimesNanoAt(dst, n, []unix.Timespec{want, want}, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+			return &refused{at.Path, fmt.Sprintf("the encrypted volume does not take its modification time %s (%v)", timeWords(want), err)}
+		}
+		got, err := lstatAt(dst, n)
+		if err != nil {
+			return fmt.Errorf("the probe's entry: %w", err)
+		}
+		if got.Mtim != want {
+			return &refused{at.Path, fmt.Sprintf("the encrypted volume does not keep its modification time %s: it comes back as %s (a volume keeps the range of a 64-bit count of nanoseconds, 1677-09-21 to 2262-04-11, where its disk does) — in a session, set it to a time inside that (touch)", timeWords(want), timeWords(got.Mtim))}
+		}
+		c.res.Probed++
+	}
 	return nil
+}
+
+// timeWords is a time as a sentence says it: UTC, to the nanosecond.
+func timeWords(t unix.Timespec) string {
+	return time.Unix(t.Sec, t.Nsec).UTC().Format("2006-01-02T15:04:05.999999999Z") + fmt.Sprintf(" (%d.%09d s)", t.Sec, t.Nsec)
 }
 
 // srcEntry opens the parent directory of rel in the source (beneath its

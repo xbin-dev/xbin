@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"strconv"
@@ -115,9 +116,21 @@ func names(dir int) ([]string, error) {
 	if _, err := f.Seek(0, 0); err != nil {
 		return nil, err
 	}
-	out, err := f.Readdirnames(-1)
-	if err != nil {
-		return nil, err
+	// read in batches, and never more than the limit: a directory the
+	// person filled cannot make this run hold more than that
+	var out []string
+	for {
+		batch, err := f.Readdirnames(4096)
+		out = append(out, batch...)
+		if len(out) > MaxDirEntries {
+			return nil, errTooManyEntries
+		}
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
 	}
 	sort.Strings(out) // (Go compares strings by their bytes)
 	for _, n := range out {
@@ -126,6 +139,61 @@ func names(dir int) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// The limits a walk keeps to, whatever the tree holds (D256 review F7):
+// each is a refusal that names it, never a run that eats the machine.
+var (
+	// MaxDirEntries is the most entries one directory may hold.
+	MaxDirEntries = 1 << 20
+	// MaxDepth is how deep directories may nest beneath the root (each
+	// level holds a descriptor or two while its subtree is walked).
+	MaxDepth = 512
+	// MaxLinkGroups is how many inodes with more than one name a tree may
+	// hold (a walk remembers the first name of each).
+	MaxLinkGroups = 1 << 20
+)
+
+// errTooManyEntries: a directory holds more than MaxDirEntries names.
+var errTooManyEntries = errors.New("too many entries")
+
+// limitWhy says a limit in a sentence.
+func limitWhy(which string) string {
+	switch which {
+	case "entries":
+		return fmt.Sprintf("a directory with more than %d entries — more than the copy keeps track of (MaxDirEntries)", MaxDirEntries)
+	case "depth":
+		return fmt.Sprintf("directories nested more than %d deep — deeper than the copy goes (MaxDepth)", MaxDepth)
+	}
+	return fmt.Sprintf("more than %d files with more than one name (hard links) — more than the copy keeps track of (MaxLinkGroups)", MaxLinkGroups)
+}
+
+// depthOf is how deep rel lies beneath the root ("." is 0).
+func depthOf(rel string) int {
+	if rel == "." {
+		return 0
+	}
+	return strings.Count(rel, "/") + 1
+}
+
+// overflowIDs are the ids the kernel shows for an owner the user
+// namespace does not map (/proc/sys/kernel/overflowuid, overflowgid;
+// 65534 by default). Where the sandboxes map a RANGE, 65534 is inside it:
+// an unmapped owner and a real "nobody" look the same, and both are
+// refused (Check).
+func overflowIDs() (uid, gid uint32) {
+	read := func(name string) uint32 {
+		b, err := os.ReadFile("/proc/sys/kernel/" + name)
+		if err != nil {
+			return 65534
+		}
+		v, err := strconv.ParseUint(strings.TrimSpace(string(b)), 10, 32)
+		if err != nil {
+			return 65534
+		}
+		return uint32(v)
+	}
+	return read("overflowuid"), read("overflowgid")
 }
 
 // fdPath names an open descriptor as a path (the directory itself).
@@ -297,3 +365,13 @@ func sameInode(a, b *unix.Stat_t) bool { return a.Dev == b.Dev && a.Ino == b.Ino
 type devKey struct{ dev, ino uint64 }
 
 func keyOf(st *unix.Stat_t) devKey { return devKey{uint64(st.Dev), st.Ino} }
+
+// raiseFileLimit lifts this process's soft limit on open files to its hard
+// one: a walk MaxDepth deep holds that many directories open.
+func raiseFileLimit() {
+	var r unix.Rlimit
+	if unix.Getrlimit(unix.RLIMIT_NOFILE, &r) == nil && r.Cur < r.Max {
+		r.Cur = r.Max
+		_ = unix.Setrlimit(unix.RLIMIT_NOFILE, &r)
+	}
+}

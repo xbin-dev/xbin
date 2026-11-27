@@ -106,10 +106,19 @@ func (p *Policy) UsePlain(id string, pin Pin) (release func(), err error) {
 
 // keptBy names the volume of ANOTHER instance of id whose migration left
 // homes/<id> as its kept original ("": none): that directory is a deleted
-// (or detached) account's old home and nobody's now.
+// (or detached) account's old home and nobody's now. It is matched by the
+// directory's IDENTITY as the flip recorded it (device, inode, birth time —
+// the review's F4), so that a kept original an admin moved away is in
+// nobody's way any more, and a homes/<id> made since is not taken for it.
+// (A volume whose state recorded no identity — none of a released xbind —
+// is matched by the path, and so refuses.)
 func (s *Store) keptBy(id, own string) string {
 	if !accountRe.MatchString(id) {
 		return ""
+	}
+	cur, err := dirIDOf(s.plainHome(Account{ID: id}))
+	if err != nil {
+		return "" // (no directory at homes/<id>: nothing is kept there)
 	}
 	want := filepath.ToSlash(filepath.Join("homes", id))
 	for _, inst := range s.volumesOf(id) {
@@ -117,7 +126,10 @@ func (s *Store) keptBy(id, own string) string {
 			continue
 		}
 		st, err := readState(filepath.Join(s.encRoot(), id+"."+inst), Account{ID: id, Instance: inst})
-		if err == nil && st.State == StateEncrypted && st.Migration != nil && st.Migration.Kept != nil && st.Migration.Kept.Path == want {
+		if err != nil || st.State != StateEncrypted || st.Migration == nil || st.Migration.Kept == nil || st.Migration.Kept.Path != want {
+			continue
+		}
+		if k := st.Migration.Kept; k.ID == nil || k.ID.same(cur) {
 			return id + "." + inst
 		}
 	}

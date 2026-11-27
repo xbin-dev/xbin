@@ -92,6 +92,13 @@ type Sum struct {
 	Format string `json:"format"`
 	Digest string `json:"digest"` // hex SHA-256
 	Counts
+	// Manifest is a second digest, of what every entry's lstat said when
+	// the walk met it — path, type, inode, ctime, mtime, size, mode, owner
+	// — and nothing read from it. A change of any kind moves a ctime, so a
+	// stat-only walk later (`bx __treesum --stat`, which prints only this)
+	// that finds another manifest says the tree changed after this digest
+	// was taken (D256 review F1).
+	Manifest string `json:"manifest"`
 	// RootDev and RootIno are the root directory's device and inode as the
 	// run saw them: the caller checks that the run walked the directory it
 	// meant (a bind follows a link that is swapped in its place).
@@ -128,9 +135,15 @@ type Check struct {
 	Refused      []Refusal `json:"refused,omitempty"`
 	RefusedCount int64     `json:"refusedCount,omitempty"`
 	// Xattrs: each extended attribute the copy would carry, once, with the
-	// first entry that has it — what the volume is asked to take (the
-	// probe) before anything is copied
+	// entry that has its LARGEST value — what the volume is asked to take
+	// (the probe) before anything is copied
 	Xattrs []XattrAt `json:"xattrs,omitempty"`
+	// MtimeMin and MtimeMax are the tree's earliest and latest mtimes and
+	// an entry that has each: the probe asks the volume to keep both (it
+	// keeps the int64-nanosecond range, measured, and not one second past
+	// it — D256 review F2)
+	MtimeMin *TimeAt `json:"mtimeMin,omitempty"`
+	MtimeMax *TimeAt `json:"mtimeMax,omitempty"`
 	// HostLabels: how many entries carry an attribute that is the host's
 	// (HostOwned): not copied
 	HostLabels int64  `json:"hostLabels,omitempty"`
@@ -144,10 +157,31 @@ type Refusal struct {
 	Why  string `json:"why"`
 }
 
-// XattrAt is an extended attribute's name and the first entry that has it.
+// XattrAt is an extended attribute's name and an entry that has it (the
+// one with its largest value).
 type XattrAt struct {
 	Name string `json:"name"`
 	Path string `json:"path"`
+	Size int    `json:"size,omitempty"`
+}
+
+// TimeAt is a modification time and an entry that has it.
+type TimeAt struct {
+	Sec  int64  `json:"sec"`
+	Nsec int64  `json:"nsec"`
+	Path string `json:"path"`
+}
+
+// Difference is the first place two trees differ (bx __treediff): the
+// entry's path and what about it — "missing" (in b), "extra" (only in
+// b), "type", "mode", "owner", "group", "mtime", "size", "content",
+// "target", "device", "xattr <name>", "hard links" — with each side's
+// value as words. The zero Difference: the trees are the same.
+type Difference struct {
+	Path  string `json:"path,omitempty"`
+	Field string `json:"field,omitempty"`
+	A     string `json:"a,omitempty"`
+	B     string `json:"b,omitempty"`
 }
 
 // CopySpec is what bx __homecopy is asked to do (its stdin, JSON).
@@ -164,10 +198,15 @@ type CopySpec struct {
 	// mtime set back is copied again).
 	Full bool `json:"full,omitempty"`
 	// Probe: instead of copying, set each of these attributes — the value
-	// the source's first entry with it has — on an entry of the same kind
-	// in Dst/Name, and say which the volume refuses. Dst is a throwaway
-	// volume.
+	// the named entry of the source has — on an entry of the same kind in
+	// Dst/Name, read it back, and say which the volume does not keep; and
+	// the same with each of Times, as a modification time. Dst is a
+	// throwaway volume.
 	Probe []XattrAt `json:"probe,omitempty"`
+	Times []TimeAt  `json:"times,omitempty"`
+	// Traces: only look whether Dst/Name carries what a session's overlay
+	// leaves (refused if it does); nothing is written.
+	Traces bool `json:"traces,omitempty"`
 }
 
 // CopyResult is what bx __homecopy prints.

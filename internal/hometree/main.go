@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 )
 
 // Main runs one of the tools as bx runs it inside a confined run —
@@ -11,6 +12,7 @@ import (
 // stdin) — printing one JSON object on stdout, and answers the exit code
 // (ExitOK, ExitRefused with the refusal, ExitError).
 func Main(cmd string, args []string, stdin io.Reader, stdout io.Writer) int {
+	raiseFileLimit() // (a walk holds a descriptor or two per level, MaxDepth deep)
 	enc := json.NewEncoder(stdout)
 	fail := func(err error) int {
 		if p, why, ok := IsRefused(err); ok {
@@ -22,14 +24,32 @@ func Main(cmd string, args []string, stdin io.Reader, stdout io.Writer) int {
 	}
 	switch cmd {
 	case "__treesum":
-		if len(args) != 1 {
-			return fail(fmt.Errorf("usage: bx __treesum <dir>"))
+		statOnly := len(args) == 2 && args[0] == "--stat"
+		if statOnly {
+			args = args[1:]
 		}
-		s, err := TreeSum(args[0])
+		if len(args) != 1 {
+			return fail(fmt.Errorf("usage: bx __treesum [--stat] <dir>"))
+		}
+		sum := TreeSum
+		if statOnly {
+			sum = TreeManifest
+		}
+		s, err := sum(args[0])
 		if err != nil {
 			return fail(err)
 		}
 		_ = enc.Encode(s)
+		return ExitOK
+	case "__treediff":
+		if len(args) != 2 {
+			return fail(fmt.Errorf("usage: bx __treediff <a> <b>"))
+		}
+		d, err := FirstDifference(args[0], args[1])
+		if err != nil {
+			return fail(err)
+		}
+		_ = enc.Encode(d)
 		return ExitOK
 	case "__homecheck":
 		if len(args) != 1 {
@@ -57,4 +77,22 @@ func Main(cmd string, args []string, stdin io.Reader, stdout io.Writer) int {
 		return ExitOK
 	}
 	return fail(fmt.Errorf("no such tool %q", cmd))
+}
+
+// DifferenceWords is a Difference as a sentence.
+func DifferenceWords(d Difference) string {
+	if d.Field == "" {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s: ", d.Path)
+	switch d.Field {
+	case "missing":
+		b.WriteString("it is in the home and not in the copy")
+	case "extra":
+		b.WriteString("it is in the copy and not in the home")
+	default:
+		fmt.Fprintf(&b, "its %s differs — the home has %s, the copy %s", d.Field, d.A, d.B)
+	}
+	return b.String()
 }

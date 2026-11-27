@@ -12,6 +12,7 @@ home is the unencrypted directory it always was, `homes/<user>`.
 ```
 GET    /homes                     admin. where each person's home is kept
 POST   /homes/{user}/migrate      admin. move the person's unencrypted home into their encrypted volume now
+DELETE /homes/{user}/migrate      admin. drop an unfinished move (its partial copy), so that one starts afresh
 ```
 
 ```
@@ -52,25 +53,28 @@ POST   /homes/{user}/migrate      admin. move the person's unencrypted home into
 ## `POST /api/xbin/homes/{user}/migrate` — admins
 
 Moves `homes/<user>` — an existing, unencrypted home — into the person's
-encrypted volume (D256): a preflight, a copy, a verify, a flip. Every step
-that reads the home or writes the volume runs in a throwaway sandbox (xbind
-reads no byte of a home itself). The unencrypted home is bound **read-only**
-into those runs and is **never changed, moved or removed**: after the move
-it is the *kept original* — never mounted or written again, listed with
-its size (`kept`) — and removing it is a separate admin act of a later
-release. Until then the host still holds that plaintext.
+encrypted volume (D256): a preflight, a copy, a verify, a switch-over (the
+"flip"). Every step that reads the home or writes the volume runs in a
+throwaway sandbox (xbind reads no byte of a home itself). The unencrypted
+home is bound **read-only** into those runs and is **never changed, moved
+or removed**: after the move it is the *kept original* — never mounted or
+written again, listed with its size (`kept`) — and removing it is a
+separate admin act of a later release. Until then the host still holds
+that plaintext.
 
 The person must have **no live session**: nothing here ends one (a later
 release does that, and starts moves by itself). No body. The answer comes
-when the run is over (a large home takes as long as copying it twice and
-reading it twice); a client that goes away does not stop it, and a run
-again resumes where it was.
+when the run is over (a large home takes as long as copying it once and
+reading it three times); a client that goes away does not stop it, and a
+run again resumes where it was.
 
 ```
 { result,          // "encrypted" | "not-migrated" | "migrating"
   state,           // plain | migrating | encrypted: the home's, at the end
   why?, path?,     // not encrypted: why; path — the entry of the home it is
                    //  about (relative), when there is one
+  partial?,        // an unfinished copy is kept here (its volume's
+                   //  directory): a run again resumes it; DELETE drops it
   digest?, verified?, kept?,   // encrypted: as in GET /homes
   copied?, skipped?, written?, // what the copy did (files written, files
                    //  already copied by an earlier run, bytes)
@@ -81,32 +85,71 @@ again resumes where it was.
 - `encrypted` — the volume is the home from now on (or was already). A
   session opened after it gets the volume, with everything the home had.
 - `not-migrated` — the home is not moved, and stays the home in use, with
-  the reason: an entry the volume cannot be given (a mount beneath the
-  home, an overlay's `user.overlay.*` attribute, a `0:0` character device —
-  an overlay's whiteout —, any device node, an owner the sandboxes do not
-  map, an extended attribute the volume refuses; each with its `path`),
-  not enough space (after the copy, the disk that holds `homes/.enc` keeps
-  the larger of 10 % and 5 GiB free: "needs X GiB free, Y available"), a
-  live session, or no unencrypted home to move.
-- `migrating` — begun and not done: the copy did not finish, the copy did
-  not match the home (it changed meanwhile — the next run copies every
-  file), or a session opened before the flip. The unencrypted home stays
-  the home in use; the partial volume is kept, and a run again resumes it.
+  the reason and, where it is about one, the entry's `path`; nothing is
+  made. What the volume cannot be given: a mount beneath the home (a
+  btrfs subvolume inside it counts as one), an overlay's `user.overlay.*`
+  attribute, a `0:0` character device (an overlay's whiteout), any device
+  node; an owner or group the sandboxes do not map — and owner or group
+  65534, which is also what such an owner looks like (a file of another
+  host user) and what `nobody` is: xbind cannot tell the two apart, so
+  give the file to a user of the home in a session (`chown`) or move it
+  out; an extended attribute the volume does not take or does not give
+  back (POSIX ACLs; `security.capability`; a `user.*` value over 65,504
+  bytes — each name is tried at its largest value in the home); a
+  modification time the volume does not keep (before 1677-09-21 or after
+  2262-04-11: `touch` the file in a session); more than 1,048,576 entries
+  in one directory, directories nested more than 512 deep, or more than
+  1,048,576 files with several names (hard links). Also: not enough space
+  (after the copy, the disk that holds `homes/.enc` keeps the larger of
+  10 % and 5 GiB free: "needs X GiB free, Y available"), a live session,
+  no unencrypted home to move.
+- `migrating` — begun and not done, and `partial` says where the
+  unfinished copy is: the copy did not finish; the copy did not match the
+  home (`why` names the first entry that differs and what about it — the
+  next run copies every file); the home changed after its digest was
+  taken; a session opened before the flip; the ciphertext could not be
+  written to disk; `homes/<user>` is not the directory the unfinished copy
+  was begun from (it was deleted and made again — nothing is changed: drop
+  the copy to start over); the volume was mounted as a home since (nothing
+  is changed). The unencrypted home stays the home in use.
+
+**What a move cannot see.** The home's digest is taken last, after the
+copy's; just before the flip a last stat-only walk of the home is compared
+with the digest's (every entry's ctime moves with any change). A change
+made after that walk looked at an entry and before the flip's write is
+not seen — a fraction of a second, for a process of xbind's own user or
+root on the host (or an admin's unrestricted session that unmasks
+`homes/`; no session of the person can start meanwhile). Such a change
+stays in the kept original.
 
 Errors: 403 not an admin; 404 no such account, or the root token's home
 (`owner` has no account and is never moved); 409 a home that cannot be
-judged (its state, a detached volume, a kept original — below), or a run
-already under way (one home is moved at a time); 503 a sealed vault, a workspace without
-`--isolate` or without a vault passphrase, or a host that cannot mount an
-encrypted home. `--homes-encrypt=off` does not stop an asked-for move; the
-answer says so in `notes`. `bx homes migrate <user>` asks it and prints
-the outcome.
+judged (its state — one rolled back to "migrating" while xbind's record
+says encrypted —, a detached volume, a kept original — below), or a run
+already under way (one home is moved at a time); 503 a sealed vault, a
+workspace without `--isolate` or without a vault passphrase, or a host
+that cannot mount an encrypted home. `--homes-encrypt=off` does not stop
+an asked-for move; the answer says so in `notes`. `bx homes migrate
+<user>` asks it and prints the outcome.
+
+`DELETE /api/xbin/homes/{user}/migrate` (admins) drops an unfinished copy:
+only a volume in state migrating, that no hold has open, and that a look
+inside finds never mounted as a home; it is renamed out of the account's
+name and removed. The unencrypted home is not touched; an encrypted home
+is never dropped. `{dropped}` — the volume's directory. 409 when there is
+nothing to drop, or a move is under way. `bx homes migrate --drop <user>`.
 
 **A deleted account's kept original.** When an account whose home was
 moved is deleted and its id is given again, `homes/<id>` is the earlier
-account's kept original: it is given to nobody — the new account's
-sessions (and a move of its home) are refused with the reason until an
-admin decides what it is. It is never moved to `data/orphans/` either.
+account's kept original, recognised by the directory itself (its device,
+inode and birth time, recorded at the flip — not by its path): it is
+given to nobody — the new account's sessions (and a move of its home) are
+refused with the reason. It is never moved to `data/orphans/`. To let the
+new account have a home of its own, an admin **moves the kept original
+out of `homes/`** (for instance into the deleted person's orphans,
+`data/orphans/<id>-…/`, or off the host) — or deletes it, if that old
+plaintext is to go: the new account's next session then makes its own
+home. Put back at `homes/<id>`, it is refused again.
 
 ## What a session meets for its home
 

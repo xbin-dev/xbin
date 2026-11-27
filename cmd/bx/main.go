@@ -177,8 +177,9 @@ func usage() {
   bx vault ls|get|set|rm <component> [key] [value]
   bx homes status                       where each person's home is kept:
                                         encrypted, or not yet and why (admin)
-  bx homes migrate <user>               move an unencrypted home into its
-                                        encrypted volume now (admin)
+  bx homes migrate [--drop] <user>      move an unencrypted home into its
+                                        encrypted volume now; --drop: remove
+                                        an unfinished move's copy (admin)
   bx agent run|send|permit|attach|ls|stop
                                         drive a coding agent in a tile's sandbox
   bx cron ls                            scheduled jobs

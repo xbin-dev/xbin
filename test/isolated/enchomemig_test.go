@@ -82,18 +82,20 @@ func TestEncryptedHomeMigration(t *testing.T) {
 		t.Fatalf("the owner key's home: %d %s", r.Status, r)
 	}
 	d.Call(t, "DELETE", "/ws/term?session="+s1.id, nil)
-	deadline := time.Now().Add(30 * time.Second)
-	for {
-		if _, ok := ehRows(t, d, erin)[s1.id]; !ok {
+	before := hcTree(t, home)
+	// wait on what the move itself waits for — the session's hold on the
+	// home released, which comes after its row is gone — by asking it: a
+	// refused move makes nothing, so asking again is safe
+	var out ehMigOut
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		out = migrate(carol)
+		if out.Result != "not-migrated" || !strings.Contains(out.Why, "session") {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("erin's session did not end")
+			t.Fatalf("erin's session's hold on her home was never released: %+v", out)
 		}
-		time.Sleep(100 * time.Millisecond)
 	}
-	before := hcTree(t, home)
-	out := migrate(carol)
 	if out.Result != "encrypted" || out.State != "encrypted" || len(out.Digest) != 64 || out.Kept == nil || out.Kept.Path != "homes/erin" {
 		t.Fatalf("the move: %+v", out)
 	}

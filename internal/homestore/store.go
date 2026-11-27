@@ -51,6 +51,13 @@ type Options struct {
 	// before their hold is ended: it ends that person's sessions, saying
 	// why in each, and returns once they are gone (and how many it ended).
 	EndSessions func(a Account, why string) int
+	// ToolLeaf, when set, makes the cgroup leaf a migration's confined
+	// runs are started in — a memory ceiling over tools that walk a tree
+	// its person controls (ToolCgroupLeaf) — and answers its directory and
+	// what to call once the run is over, which says whether the run met
+	// its ceiling. nil, or a nil directory: the runs are in xbind's cgroup
+	// (the walks keep to hometree's limits all the same).
+	ToolLeaf func(name string) (dir *os.File, done func() (oom bool), err error)
 	// Retired reports whether an account with this id AND this instance
 	// was deleted (users.Store.WasRetired: the tombstones). It is what
 	// tells a kept home of a deleted account — which does not stand in the
@@ -136,6 +143,8 @@ type Store struct {
 	// what runs them (runTool: confine.Run)
 	migrateHook    func(point string) error
 	writeStateHook func(dir string, st stateFile) error
+	syncHook       func(*os.File) error                // the volume's syncfs (a fault's)
+	removeAll      func(context.Context, string) error // a drop's removal (confine.RemoveAll)
 	toolEnv        []string
 	runTool        func(context.Context, confine.Cmd) (confine.Result, error)
 }

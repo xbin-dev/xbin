@@ -447,6 +447,7 @@ var partitionClasses = map[string]PartitionClass{
 	"POST /vault-unseal":                     GlobalOnlyRefused,
 	"POST /vault-seal":                       GlobalOnlyRefused,
 	"POST /homes/{user}/migrate":             GlobalOnlyRefused,
+	"DELETE /homes/{user}/migrate":           GlobalOnlyRefused,
 	"POST /vault-rekey":                      GlobalOnlyRefused,
 	"GET /vaults":                            GlobalOnlyRefused,
 	"GET /resources":                         GlobalOnlyRefused,
