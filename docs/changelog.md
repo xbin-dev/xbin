@@ -12,6 +12,21 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-27
 
+- **Security: a tile's `deps` link made xbind delete and make links in
+  another directory** (every release up to v0.3.85). On every rescan xbind
+  reconciles each tile's `deps/` links — on the host, as itself, by path.
+  A tile's writer who made `deps` itself a link (to another person's
+  `~/.config`, another tile, xbind's own state) had xbind remove every
+  symbolic link in the directory it named and make links there, with names
+  and relative targets the manifest chose. xbind now works only inside the
+  tile: its directory and `deps/` are reached without following any link,
+  and `deps/` must be a real directory — a `deps` that is a link or a file
+  is left as it is and the tile's manifest error says why (`bx doctor`). A
+  stale link is removed only when it is one xbind made; a link of your own
+  in `deps/` now stays. Who could do it: anyone who writes a tile, a
+  member's own tile included. On upgrade: a tile whose `deps` was a link
+  gets its `deps/` links again once `deps` is a real directory
+  ([migration note](/docs/changes/2026-11-27-links-in-tiles-xbind-reads.md)).
 - **Security: a backend could have xbind send its tile's requests to
   another tile's backend** (every release up to v0.3.85). A backend's listen
   socket lives in a directory its own sandbox writes, and xbind — for every
@@ -28,7 +43,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   who writes a tile with a backend, a member's own tile included. Nothing to
   change on upgrade: backends listen on `$XBIN_SOCKET` in their own process,
   as every SDK does; one that hands its listening socket to a child and
-  exits is now refused ([elements.md](/docs/elements.md) §Runtimes).
+  exits is now refused ([elements.md](/docs/elements.md) §Runtimes;
+  [migration note](/docs/changes/2026-11-27-links-in-tiles-xbind-reads.md)).
 - **Security: a session could make xbind overwrite a file outside its
   person's home** (every release with per-person homes, up to v0.3.85).
   At each session start xbind writes any missing skeleton dotfile

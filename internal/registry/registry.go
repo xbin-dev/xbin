@@ -622,6 +622,27 @@ func (r *Registry) Component(p string) (*Component, bool) {
 	return c, ok
 }
 
+// NoteProblem adds problem to the ManifestErr of the component at p, once:
+// what xbind refused to do for the tile after the scan (deps.Reconcile),
+// surfaced where the tile's owner sees its manifest's problems (bx doctor,
+// the status API). The next Rescan starts from the files again. The
+// component is replaced by a copy, so a reader holding the old one never
+// sees it change.
+func (r *Registry) NoteProblem(p, problem string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c, ok := r.components[p]
+	if !ok || strings.Contains(c.ManifestErr, problem) {
+		return
+	}
+	cp := *c
+	if cp.ManifestErr != "" {
+		cp.ManifestErr += "; "
+	}
+	cp.ManifestErr += problem
+	r.components[p] = &cp
+}
+
 // Resolve finds the longest component prefix of urlPath ("a/b/c/x.js" →
 // component "a/b/c" if registered, else "a/b", …) and returns the remainder.
 func (r *Registry) Resolve(urlPath string) (*Component, string, bool) {

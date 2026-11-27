@@ -1247,7 +1247,9 @@ set `"agent": "read"` or `"off"` until its routes tell the two apart.
 - Children are just subdirectories; a shell in the parent sees them.
 - `deps` in the manifest materializes `deps/<name>` symlinks (relative, so
   the workspace stays relocatable). Follow them, edit through them, build
-  against them.
+  against them. xbind makes them only in a real `deps/` directory of the
+  tile's own — a `deps` that is a link or a file is left alone, and the
+  tile's manifest error says so — and removes only links it made itself.
 - Go: xbind maintains a generated `go.work` at the workspace root listing
   every Go component and the xbin SDK — any shell can `go build`/`gopls`
   across the whole workspace. Its `go` line is the highest of `1.24` and
