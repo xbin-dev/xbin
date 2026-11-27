@@ -14,6 +14,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -982,34 +983,35 @@ func TestHoldStackRequestThatFailsEndsTheHold(t *testing.T) {
 		defer raw.Close()
 		defer own.Close()
 		defer cp.Close()
-		check := func(f *os.File, what string, magic int64) error {
+		check := func(f *os.File, what string) error {
 			hd.mu.Lock()
 			defer hd.mu.Unlock()
-			return hd.checkClone(int(f.Fd()), what, magic)
+			return hd.checkClone(int(f.Fd()), what)
 		}
 		for _, ok := range []struct {
-			f     *os.File
-			what  string
-			magic int64
-		}{{raw, rootVolume, fuseMagic}, {own, rootOverlay("own"), overlayMagic}, {cp, rootOverlay("copy-1"), overlayMagic}} {
-			if err := check(ok.f, ok.what, ok.magic); err != nil {
+			f    *os.File
+			what string
+		}{{raw, rootVolume}, {own, rootOverlay("own")}, {cp, rootOverlay("copy-1")}} {
+			if err := check(ok.f, ok.what); err != nil {
 				t.Fatalf("%s's own clone: %v", ok.what, err)
 			}
 		}
+		// (the volume and an overlay are two filesystems: two devices. The
+		// check asks the kernel for the root's device and inode and nothing
+		// of the filesystem's server.)
 		for _, bad := range []struct {
-			name  string
-			f     *os.File
-			what  string
-			magic int64
-			says  string
+			name string
+			f    *os.File
+			what string
+			says string
 		}{
-			{"the volume for an overlay", raw, rootOverlay("own"), overlayMagic, "not what was asked for"},
-			{"an overlay for the volume", own, rootVolume, fuseMagic, "not what was asked for"},
-			{"another overlay", cp, rootOverlay("own"), overlayMagic, "another mount than was asked for"},
-			{"the home for a copy", own, rootOverlay("copy-1"), overlayMagic, "another mount than was asked for"},
-			{"an overlay the hold never named", own, rootOverlay("copy-2"), overlayMagic, "never said it has"},
+			{"the volume for an overlay", raw, rootOverlay("own"), "another mount than was asked for"},
+			{"an overlay for the volume", own, rootVolume, "another mount than was asked for"},
+			{"another overlay", cp, rootOverlay("own"), "another mount than was asked for"},
+			{"the home for a copy", own, rootOverlay("copy-1"), "another mount than was asked for"},
+			{"an overlay the hold never named", own, rootOverlay("copy-2"), "never said it has"},
 		} {
-			if err := check(bad.f, bad.what, bad.magic); err == nil || !strings.Contains(err.Error(), bad.says) {
+			if err := check(bad.f, bad.what); err == nil || !strings.Contains(err.Error(), bad.says) {
 				t.Errorf("%s: %v, want %q", bad.name, err, bad.says)
 			}
 		}
@@ -1017,7 +1019,7 @@ func TestHoldStackRequestThatFailsEndsTheHold(t *testing.T) {
 		if err := hd.DropOverlay("copy-1"); err != nil {
 			t.Fatal(err)
 		}
-		if err := check(cp, rootOverlay("copy-1"), overlayMagic); err == nil {
+		if err := check(cp, rootOverlay("copy-1")); err == nil {
 			t.Error("a dropped overlay's clone still passes for it")
 		}
 		// and the hold is as it was: refusals ended nothing
@@ -1255,4 +1257,195 @@ func TestHoldStackKeyHoldersAreNotDumpable(t *testing.T) {
 			}
 		}
 	}
+}
+
+// xbind's own process is never held by a gocryptfs that has stopped
+// answering (the hold review's M-1, on a stack). With gocryptfs stopped:
+// the check of a clone — of an overlay over the volume, and of the volume
+// itself — returns at once (it asks the kernel, not the server); a clone
+// is handed out, or given up within its bound with the hold KEPT; and
+// when gocryptfs answers again a late answer is drained, the next request
+// gets its own, and no descriptor is left behind. A request that CHANGES
+// the stack and is not answered ends it (TestHoldStackRequestThatFails
+// EndsTheHold).
+func TestHoldStackServerThatHasStopped(t *testing.T) {
+	rootfs, gocryptfs := stackEnv(t)
+	cipher := stackVolume(t, gocryptfs)
+	hd := stackStart(t, gocryptfs, cipher, ownOverlay)
+	stackRun(t, rootfs, hd, "own", `echo x > ~/f`)
+	own, raw := stackClone(t, hd, "own"), stackClone(t, hd, "raw")
+	defer own.Close()
+	defer raw.Close()
+	fds := func() int {
+		ents, err := os.ReadDir("/proc/self/fd")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(ents)
+	}
+	before := fds()
+	gc := stackGocryptfsPid(t, hd)
+	old := holdWait
+	holdWait = 2 * time.Second
+	defer func() { holdWait = old }()
+	if err := syscall.Kill(gc, syscall.SIGSTOP); err != nil {
+		t.Fatal(err)
+	}
+	cont := func() { _ = syscall.Kill(gc, syscall.SIGCONT) }
+	defer cont()
+	// bounded fails the test when fn does not return — the bug this test
+	// is about — after letting gocryptfs go on, so the test itself ends
+	bounded := func(what string, fn func() error) (error, time.Duration) {
+		t.Helper()
+		done := make(chan error, 1)
+		began := time.Now()
+		go func() { done <- fn() }()
+		select {
+		case err := <-done:
+			return err, time.Since(began)
+		case <-time.After(20 * time.Second):
+			cont()
+			<-done
+			t.Fatalf("%s did not return in 20 s with gocryptfs stopped: xbind was held by it", what)
+			return nil, 0
+		}
+	}
+	for what, f := range map[string]*os.File{rootOverlay("own"): own, rootVolume: raw} {
+		err, took := bounded("the check of "+what, func() error {
+			hd.mu.Lock()
+			defer hd.mu.Unlock()
+			return hd.checkClone(int(f.Fd()), what)
+		})
+		if err != nil || took > 5*time.Second {
+			t.Fatalf("the check of %s with gocryptfs stopped: %v after %s", what, err, took)
+		}
+	}
+	slow := 0
+	for _, c := range []struct {
+		what string
+		get  func() (*os.File, error)
+	}{
+		{"a clone of the home's overlay", func() (*os.File, error) { return hd.MountOf("own") }},
+		{"a clone of the volume", hd.Raw},
+	} {
+		err, took := bounded(c.what, func() error {
+			f, err := c.get()
+			if err == nil {
+				f.Close()
+			}
+			return err
+		})
+		switch {
+		case err == nil:
+		case errors.Is(err, ErrHoldSlow) && !strings.Contains(err.Error(), "the hold was ended"):
+			slow++
+		default:
+			t.Fatalf("%s with gocryptfs stopped: %v", c.what, err)
+		}
+		if took > 10*time.Second {
+			t.Fatalf("%s took %s (its bound is %s)", c.what, took, holdWait)
+		}
+		t.Logf("gocryptfs stopped: %s returned in %s (%v)", c.what, took.Round(time.Millisecond), err)
+	}
+	select {
+	case <-hd.Done():
+		t.Fatal("a clone that was slow ended the hold")
+	default:
+	}
+	// gocryptfs answers again: whatever was given up is drained, the next
+	// request gets its own answer, nothing is left open
+	cont()
+	holdWait = old
+	time.Sleep(200 * time.Millisecond)
+	f, err := hd.MountOf("own")
+	if err != nil {
+		t.Fatalf("the home's overlay once gocryptfs answers again: %v", err)
+	}
+	f.Close()
+	hd.mu.Lock()
+	left := len(hd.abandoned)
+	hd.mu.Unlock()
+	if left != 0 {
+		// (a late answer that had not arrived yet when the request above read: one more round)
+		time.Sleep(500 * time.Millisecond)
+		if f, err := hd.Raw(); err == nil {
+			f.Close()
+		}
+		hd.mu.Lock()
+		left = len(hd.abandoned)
+		hd.mu.Unlock()
+	}
+	if left != 0 {
+		t.Fatalf("%d abandoned requests (of %d) were never answered or drained", left, slow)
+	}
+	if now := fds(); now != before {
+		t.Fatalf("%d descriptors open, %d before: a late answer's clone was kept", now, before)
+	}
+	if out := stackRun(t, rootfs, hd, "own", `cat ~/f`); !strings.Contains(out, "x") {
+		t.Fatalf("the home after it all:\n%s", out)
+	}
+}
+
+// Ending a hold kills its FUSE server ITSELF, not only its init. An init
+// that waits for an answer its server has taken and not given is not
+// woken by any signal — SIGKILL included — and the kernel kills the
+// namespace's other processes only once its init has gone: a gocryptfs
+// that had stopped answering kept the hold, itself and the volume's key
+// alive against every kill, and End could only say so. Here no kill
+// reaches the init at all (the stand-in): End still ends the hold,
+// because the server is killed through the pidfd its init handed over,
+// and the init goes with it.
+func TestHoldEndKillsTheServerItself(t *testing.T) {
+	_, gocryptfs := stackEnv(t)
+	realKill, oldWait := killHold, endWait
+	killHold = func(*os.Process) {} // the init: where no signal wakes it
+	endWait = 5 * time.Second
+	defer func() { killHold, endWait = realKill, oldWait }()
+	end := func(t *testing.T, hd *Hold, server int) {
+		t.Helper()
+		defer realKill(hd.cmd.Process) // (the test's own tidying, should End fail)
+		if err := hd.End(); err != nil {
+			t.Fatalf("End of a hold whose init no kill reaches: %v — its server (pid %d) was not killed", err, server)
+		}
+		for _, pid := range []int{hd.Pid(), server} {
+			if syscall.Kill(pid, 0) == nil {
+				t.Fatalf("process %d is still there", pid)
+			}
+		}
+	}
+	t.Run("a stack's gocryptfs", func(t *testing.T) {
+		cipher := stackVolume(t, gocryptfs)
+		hd := stackStart(t, gocryptfs, cipher, ownOverlay)
+		end(t, hd, stackGocryptfsPid(t, hd))
+	})
+	t.Run("an overlay's fuse-overlayfs", func(t *testing.T) {
+		fuse := holdFlavours()[HoldFuse]
+		if fuse == "" {
+			t.Skip("no fuse-overlayfs here")
+		}
+		lower, upper, work := holdDirs(t)
+		hd, err := StartHold(HoldSpec{Lower: lower, Upper: upper, Work: work, Fuse: fuse}, os.Getuid(), os.Getgid())
+		if err != nil {
+			t.Fatal(err)
+		}
+		servers := descendants(t, hd.Pid(), "fuse-overlayfs")
+		if len(servers) != 1 {
+			t.Fatalf("the hold's fuse-overlayfs: %v", servers)
+		}
+		end(t, hd, servers[0])
+	})
+	t.Run("a kernel overlay has no server: its init is all there is", func(t *testing.T) {
+		lower, upper, work := holdDirs(t)
+		hd, err := StartHold(HoldSpec{Lower: lower, Upper: upper, Work: work}, os.Getuid(), os.Getgid())
+		if err != nil {
+			t.Fatal(err)
+		}
+		endWait = 100 * time.Millisecond
+		defer func() { endWait = 5 * time.Second }()
+		if err := hd.End(); err == nil {
+			t.Fatal("End said a hold is gone whose init was never killed")
+		}
+		realKill(hd.cmd.Process)
+		<-hd.Done()
+	})
 }

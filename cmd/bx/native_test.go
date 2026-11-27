@@ -604,3 +604,48 @@ func TestProbeEmbedded(t *testing.T) {
 		t.Fatalf("embed mismatch: %v", err)
 	}
 }
+
+// Without --out the picture goes to a file of this run's own making —
+// never to a name another user of a shared temp directory could have
+// taken first (the hold review's L-3b).
+func TestPreviewOutIsOfItsOwnMaking(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	// what somebody else left at the name bx used to write to: a link to a
+	// file of this user's
+	victim := filepath.Join(t.TempDir(), "precious")
+	if err := os.WriteFile(victim, []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(victim, filepath.Join(tmp, "bx-preview-apps-counter.png")); err != nil {
+		t.Fatal(err)
+	}
+	a, err := previewOut("apps/counter")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := previewOut("apps/counter")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a == b {
+		t.Fatalf("two runs share %s", a)
+	}
+	for _, p := range []string{a, b} {
+		fi, err := os.Lstat(p)
+		if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm() != 0o600 || filepath.Dir(p) != tmp {
+			t.Fatalf("%s: %v %v", p, fi, err)
+		}
+		base := filepath.Base(p)
+		if base == "bx-preview-apps-counter.png" || !strings.HasPrefix(base, "bx-preview-apps-counter-") || !strings.HasSuffix(base, ".png") {
+			t.Fatalf("the picture's name is %s", base)
+		}
+		// what the renderer does with the path: write the picture over it
+		if err := os.WriteFile(p, []byte("png"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := os.ReadFile(victim); string(got) != "mine" {
+		t.Fatalf("the file behind the planted link was written: %q", got)
+	}
+}

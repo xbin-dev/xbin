@@ -8,6 +8,7 @@ package sandbox
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -325,35 +326,126 @@ func TestHoldRequestThatFailsEndsTheHold(t *testing.T) {
 			t.Fatalf("the later request's error: %v", err)
 		}
 	}
-	t.Run("a request that times out", func(t *testing.T) {
+	fds := func() int {
+		ents, err := os.ReadDir("/proc/self/fd")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(ents)
+	}
+	short := func(t *testing.T, d time.Duration) {
+		old := holdWait
+		holdWait = d
+		t.Cleanup(func() { holdWait = old })
+	}
+	// A clone that is not answered in time is given up — the hold, and the
+	// sessions on it, go on — and its answer, when it comes after all, is
+	// nobody's: the next request gets ITS OWN answer, and the late clone is
+	// closed, not kept and not handed out.
+	t.Run("a clone that is answered late", func(t *testing.T) {
 		hd := start(t)
 		f, err := hd.Mount()
 		if err != nil {
 			t.Fatal(err)
 		}
 		f.Close()
-		old := holdWait
-		holdWait = 300 * time.Millisecond
-		defer func() { holdWait = old }()
+		before := fds()
+		short(t, 300*time.Millisecond)
 		pid := hd.cmd.Process.Pid
-		if err := syscall.Kill(pid, syscall.SIGSTOP); err != nil { // it answers nothing
+		if err := syscall.Kill(pid, syscall.SIGSTOP); err != nil { // it answers nothing, for now
 			t.Fatal(err)
 		}
 		defer syscall.Kill(pid, syscall.SIGCONT)
+		began := time.Now()
 		f, err = hd.Mount()
 		if err == nil {
 			f.Close()
 			t.Fatal("a clone from a hold that did not answer")
 		}
-		if !strings.Contains(err.Error(), "the hold was ended") {
-			t.Fatalf("the timed-out request's error: %v", err)
+		if !errors.Is(err, ErrHoldSlow) || strings.Contains(err.Error(), "the hold was ended") {
+			t.Fatalf("the timed-out clone's error: %v", err)
+		}
+		if took := time.Since(began); took > 5*time.Second {
+			t.Fatalf("the request took %s to give up (its bound is %s)", took, holdWait)
+		}
+		select {
+		case <-hd.Done():
+			t.Fatal("a slow clone ended the hold — and with it every session on it")
+		default:
+		}
+		// the hold wakes up and answers the request nobody waits for
+		holdWait = 30 * time.Second
+		if err := syscall.Kill(pid, syscall.SIGCONT); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(200 * time.Millisecond) // (so the late answer is on the socket before the next request is)
+		f, err = hd.Mount()
+		if err != nil {
+			t.Fatalf("the request after a late answer: %v", err)
+		}
+		if err := hd.checkClone(int(f.Fd()), rootMain); err != nil {
+			t.Fatalf("the clone after a late answer: %v", err)
+		}
+		f.Close()
+		hd.mu.Lock()
+		left := len(hd.abandoned)
+		hd.mu.Unlock()
+		if left != 0 {
+			t.Fatalf("%d abandoned requests are still waited for", left)
+		}
+		if now := fds(); now != before {
+			t.Fatalf("%d descriptors open, %d before: the late answer's clone was kept", now, before)
+		}
+		select {
+		case <-hd.Done():
+			t.Fatal("the hold was ended")
+		default:
+		}
+	})
+	// A request that CHANGES the hold's state and is not answered in time
+	// ends the hold: nobody knows what state it is in.
+	t.Run("a state change that is not answered in time", func(t *testing.T) {
+		hd := start(t)
+		short(t, 300*time.Millisecond)
+		pid := hd.cmd.Process.Pid
+		if err := syscall.Kill(pid, syscall.SIGSTOP); err != nil {
+			t.Fatal(err)
+		}
+		defer syscall.Kill(pid, syscall.SIGCONT)
+		hd.mu.Lock()
+		_, fd, err := hd.request("m", true, holdChanges)
+		hd.mu.Unlock()
+		if err == nil || fd >= 0 || !strings.Contains(err.Error(), "the hold was ended") {
+			t.Fatalf("a state change that timed out: fd %d, %v", fd, err)
 		}
 		// it is ended by the failure itself — not by the next request
 		// finding a stale answer
+		holdWait = 30 * time.Second
 		ended(t, hd)
 		if err := syscall.Kill(pid, 0); err == nil {
 			t.Fatalf("the hold's process %d is still there", pid)
 		}
+	})
+	// A hold that leaves clone after clone unanswered is not slow but
+	// stuck: after a handful it is ended.
+	t.Run("clones that are never answered", func(t *testing.T) {
+		hd := start(t)
+		short(t, 100*time.Millisecond)
+		pid := hd.cmd.Process.Pid
+		if err := syscall.Kill(pid, syscall.SIGSTOP); err != nil {
+			t.Fatal(err)
+		}
+		defer syscall.Kill(pid, syscall.SIGCONT)
+		for i := 0; i < holdAbandonMax; i++ {
+			if _, err := hd.Mount(); !errors.Is(err, ErrHoldSlow) || strings.Contains(err.Error(), "the hold was ended") {
+				t.Fatalf("slow clone %d: %v", i+1, err)
+			}
+		}
+		if _, err := hd.Mount(); err == nil || !strings.Contains(err.Error(), "the hold was ended") {
+			t.Fatalf("slow clone %d: %v — the hold is kept however many requests it leaves unanswered", holdAbandonMax+1, err)
+		}
+		holdWait = 30 * time.Second
+		ended(t, hd)
 	})
 	t.Run("an answer to another request", func(t *testing.T) {
 		hd := start(t)
@@ -377,7 +469,7 @@ func TestHoldRequestThatFailsEndsTheHold(t *testing.T) {
 		hd := start(t)
 		for _, req := range []string{"x", "m own", "raw", "o {}"} { // (a stack's requests are not a hold of one overlay's)
 			hd.mu.Lock()
-			_, fd, err := hd.request(req, false)
+			_, fd, err := hd.request(req, false, holdChanges)
 			hd.mu.Unlock()
 			if err == nil || fd >= 0 || !strings.Contains(err.Error(), "unknown request") {
 				t.Fatalf("request %q: fd %d, %v", req, fd, err)
@@ -401,13 +493,13 @@ func TestHoldRequestThatFailsEndsTheHold(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer fb.Close()
-		if err := a.checkClone(int(fa.Fd()), rootMain, overlayMagic); err != nil {
+		if err := a.checkClone(int(fa.Fd()), rootMain); err != nil {
 			t.Fatalf("its own clone: %v", err)
 		}
-		if err := a.checkClone(int(fb.Fd()), rootMain, overlayMagic); err == nil || !strings.Contains(err.Error(), "another mount than was asked for") {
+		if err := a.checkClone(int(fb.Fd()), rootMain); err == nil || !strings.Contains(err.Error(), "another mount than was asked for") {
 			t.Fatalf("another hold's overlay: %v", err)
 		}
-		if err := a.checkClone(int(fa.Fd()), rootOverlay("own"), overlayMagic); err == nil || !strings.Contains(err.Error(), "never said it has") {
+		if err := a.checkClone(int(fa.Fd()), rootOverlay("own")); err == nil || !strings.Contains(err.Error(), "never said it has") {
 			t.Fatalf("a mount the hold never named: %v", err)
 		}
 		dir, err := os.Open(t.TempDir())
@@ -415,10 +507,155 @@ func TestHoldRequestThatFailsEndsTheHold(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer dir.Close()
-		if err := a.checkClone(int(dir.Fd()), rootMain, overlayMagic); err == nil || !strings.Contains(err.Error(), "not what was asked for") {
+		if err := a.checkClone(int(dir.Fd()), rootMain); err == nil || !strings.Contains(err.Error(), "another mount than was asked for") {
 			t.Fatalf("a directory that is no overlay: %v", err)
 		}
 	})
+}
+
+// descendants are the processes below pid whose command name is comm.
+func descendants(t *testing.T, pid int, comm string) []int {
+	t.Helper()
+	parent := map[int]int{}
+	name := map[int]string{}
+	stats, _ := filepath.Glob("/proc/[0-9]*/stat")
+	for _, st := range stats {
+		b, err := os.ReadFile(st)
+		if err != nil {
+			continue
+		}
+		// "pid (comm) state ppid …" — comm may hold spaces and brackets
+		open, shut := bytes.IndexByte(b, '('), bytes.LastIndexByte(b, ')')
+		if open < 0 || shut < open {
+			continue
+		}
+		var p, pp int
+		var state string
+		if _, err := fmt.Sscan(string(b[:open]), &p); err != nil {
+			continue
+		}
+		if _, err := fmt.Sscan(string(b[shut+1:]), &state, &pp); err != nil {
+			continue
+		}
+		parent[p], name[p] = pp, string(b[open+1:shut])
+	}
+	var out []int
+	for p := range parent {
+		if name[p] != comm {
+			continue
+		}
+		for q := parent[p]; q > 1; q = parent[q] {
+			if q == pid {
+				out = append(out, p)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// xbind's own process is never held by a server that has stopped
+// answering (the review's M-1). With fuse-overlayfs stopped, a clone is
+// still handed out — the init clones a mount, the kernel names its root,
+// and neither asks the server anything — and Mount returns at once; it
+// used to ask the clone fstatfs and fstat, which a stopped fuse-overlayfs
+// never answers: Mount, and whatever lock its caller held, hung until the
+// server was killed. With the hold's own init stopped, Mount gives up
+// within its bound and the hold is kept.
+func TestHoldServerThatHasStopped(t *testing.T) {
+	holdRootfs(t)
+	// bounded runs fn and fails if it does not return: the very thing the
+	// test is about, so a hang here is the bug, unstuck by release
+	bounded := func(t *testing.T, what string, within time.Duration, release func(), fn func() error) (error, time.Duration) {
+		t.Helper()
+		done := make(chan error, 1)
+		began := time.Now()
+		go func() { done <- fn() }()
+		select {
+		case err := <-done:
+			return err, time.Since(began)
+		case <-time.After(within):
+			release()
+			<-done
+			t.Fatalf("%s did not return within %s: xbind was held by a server that does not answer", what, within)
+			return nil, 0
+		}
+	}
+	for name, fuse := range holdFlavours() {
+		t.Run(name, func(t *testing.T) {
+			lower, upper, work := holdDirs(t)
+			hd, err := StartHold(HoldSpec{Lower: lower, Upper: upper, Work: work, Fuse: fuse}, os.Getuid(), os.Getgid())
+			if err != nil {
+				t.Fatalf("start the hold: %v", err)
+			}
+			t.Cleanup(hd.Close)
+			f, err := hd.Mount()
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.Close()
+			old := holdWait
+			holdWait = 2 * time.Second
+			defer func() { holdWait = old }()
+
+			if fuse != "" {
+				servers := descendants(t, hd.cmd.Process.Pid, "fuse-overlayfs")
+				if len(servers) != 1 {
+					t.Fatalf("the hold's fuse-overlayfs: %v", servers)
+				}
+				srv := servers[0]
+				if err := syscall.Kill(srv, syscall.SIGSTOP); err != nil {
+					t.Fatal(err)
+				}
+				cont := func() { _ = syscall.Kill(srv, syscall.SIGCONT) }
+				defer cont()
+				var got *os.File
+				err, took := bounded(t, "Mount with fuse-overlayfs stopped", 20*time.Second, cont, func() error {
+					var err error
+					got, err = hd.Mount()
+					return err
+				})
+				if err != nil {
+					t.Fatalf("a clone with fuse-overlayfs stopped: %v (after %s)", err, took)
+				}
+				// the check itself, again and by itself: answered by the kernel
+				err, took = bounded(t, "checkClone with fuse-overlayfs stopped", 20*time.Second, cont, func() error {
+					return hd.checkClone(int(got.Fd()), rootMain)
+				})
+				if err != nil {
+					t.Fatalf("checkClone with fuse-overlayfs stopped: %v", err)
+				}
+				t.Logf("fuse-overlayfs stopped: Mount and its check returned (the check in %s)", took)
+				got.Close()
+				cont()
+			}
+
+			// the hold's own init stopped: no answer at all
+			pid := hd.cmd.Process.Pid
+			if err := syscall.Kill(pid, syscall.SIGSTOP); err != nil {
+				t.Fatal(err)
+			}
+			cont := func() { _ = syscall.Kill(pid, syscall.SIGCONT) }
+			defer cont()
+			err, took := bounded(t, "Mount with the hold stopped", 20*time.Second, cont, func() error {
+				f, err := hd.Mount()
+				if err == nil {
+					f.Close()
+				}
+				return err
+			})
+			if !errors.Is(err, ErrHoldSlow) || took > 10*time.Second {
+				t.Fatalf("Mount with the hold stopped: %v after %s (its bound is %s)", err, took, holdWait)
+			}
+			cont()
+			holdWait = old
+			f, err = hd.Mount()
+			if err != nil {
+				t.Fatalf("the hold once it answers again: %v", err)
+			}
+			f.Close()
+		})
+	}
 }
 
 // The private tmpfs an init builds its root in is mounted on a directory

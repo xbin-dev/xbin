@@ -1472,3 +1472,112 @@ func TestHomeCopySeesTheRealHomeAsItIsNow(t *testing.T) {
 	third.exit(h.m)
 	h.idle(t, "alice")
 }
+
+// holdServers are the fuse-overlayfs processes below this one that serve
+// a HOLD's overlay (their options name the hold's own base directory) —
+// not the ones that serve a sandbox's root.
+func holdServers(t *testing.T) []int {
+	t.Helper()
+	parentOf := func(pid int) int {
+		b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+		if err != nil {
+			return 0
+		}
+		rest := string(b[strings.LastIndexByte(string(b), ')')+1:])
+		var state string
+		var pp int
+		_, _ = fmt.Sscan(rest, &state, &pp)
+		return pp
+	}
+	var out []int
+	cmds, _ := filepath.Glob("/proc/[0-9]*/cmdline")
+	for _, c := range cmds {
+		b, err := os.ReadFile(c)
+		if err != nil || !strings.Contains(string(b), "fuse-overlayfs") || !strings.Contains(string(b), "bxhold.") {
+			continue
+		}
+		pid, _ := strconv.Atoi(filepath.Base(filepath.Dir(c)))
+		for q := parentOf(pid); q > 1; q = parentOf(q) {
+			if q == os.Getpid() {
+				out = append(out, pid)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// A fuse-overlayfs that has stopped answering holds the sessions on its
+// overlay — not xbind (the review's M-1 of the hold's protocol). With the
+// server of a person's copy stopped, the next session's clone is still
+// handed out at once, and the layer's lock — which a release, the sizes
+// and a forget all take — is free again. xbind used to ask the clone
+// fstatfs itself, under that lock, and hung there until the server died.
+func TestHomeCopyServerThatHasStopped(t *testing.T) {
+	h := newHomeLive(t)
+	if sandbox.FuseOverlayfs() == "" {
+		t.Skip("no fuse-overlayfs here: the kernel's overlay has no server to stop")
+	}
+	home := h.seedHome(t, "alice")
+	prefer := h.m.copies.prefer
+	h.m.copies.prefer = sandbox.HoldFuse
+	defer func() { h.m.copies.prefer = prefer }()
+	src := mustSource(t, h.tiles, "alice", "apps/bob")
+	layer, err := h.m.homeCopyDir("alice", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f1, rel1, err := h.m.copies.acquire(h.m, layer, home, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f1.Close()
+	if st, _ := os.ReadFile(filepath.Join(layer, "overlay")); strings.TrimSpace(string(st)) != sandbox.HoldFuse {
+		t.Fatalf("the layer's overlay is %q: not the one with a server", st)
+	}
+	servers := holdServers(t)
+	if len(servers) != 1 {
+		t.Fatalf("the hold's fuse-overlayfs: %v", servers)
+	}
+	srv := servers[0]
+	if err := syscall.Kill(srv, syscall.SIGSTOP); err != nil {
+		t.Fatal(err)
+	}
+	cont := func() { _ = syscall.Kill(srv, syscall.SIGCONT) }
+	defer cont()
+	// bounded fails the test when fn does not return — the bug this test
+	// is about — after letting the server go on, so the test itself ends
+	bounded := func(what string, fn func()) {
+		t.Helper()
+		done := make(chan struct{})
+		go func() { defer close(done); fn() }()
+		select {
+		case <-done:
+		case <-time.After(20 * time.Second):
+			cont()
+			<-done
+			t.Fatalf("%s did not return in 20 s with the overlay's server stopped: xbind was held by it", what)
+		}
+	}
+	var (
+		f2   *os.File
+		rel2 func()
+	)
+	bounded("the next session's clone", func() { f2, rel2, err = h.m.copies.acquire(h.m, layer, home, src) })
+	if err != nil {
+		t.Fatalf("the next session's clone, with the server stopped: %v", err)
+	}
+	defer f2.Close()
+	bounded("the layer's lock", func() { h.m.copies.lock(layer)() })
+	// both sessions go: the hold is ended with its server still stopped
+	bounded("the releases", func() { f2.Close(); rel2(); f1.Close(); rel1() })
+	h.m.copies.mu.Lock()
+	left := len(h.m.copies.holds)
+	h.m.copies.mu.Unlock()
+	if left != 0 {
+		t.Fatalf("%d holds are still registered", left)
+	}
+	if err := syscall.Kill(srv, 0); err == nil {
+		t.Fatalf("the stopped fuse-overlayfs %d outlived its hold", srv)
+	}
+}

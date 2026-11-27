@@ -93,12 +93,19 @@ type Hold struct {
 	sock *os.File
 	out  *holdOutput
 
-	mu     sync.Mutex        // one request at a time; guards seq, roots and broken
-	seq    uint64            // the last request's id
-	roots  map[string]rootID // what the hold has mounted, each root as its init named it
-	broken error             // why the hold was ended by a failed request
-	done   chan struct{}
-	end    sync.Once
+	// server is a pidfd of the hold's FUSE server (gocryptfs,
+	// fuse-overlayfs), which its init sent with its first message; -1:
+	// none (a kernel overlay over directories). kill uses it.
+	killMu sync.Mutex
+	server int
+
+	mu        sync.Mutex          // one request at a time; guards seq, abandoned, roots and broken
+	seq       uint64              // the last request's id
+	abandoned map[uint64]struct{} // requests given up, whose answers are still to come
+	roots     map[string]rootID   // what the hold has mounted, each root as its init named it
+	broken    error               // why the hold was ended by a failed request
+	done      chan struct{}
+	end       sync.Once
 }
 
 // holdOutput keeps the tail of what the hold's init wrote to stderr.
@@ -162,7 +169,7 @@ func StartHoldWith(hs HoldSpec, o HoldOptions) (*Hold, error) {
 	if o.Cgroup != nil { // straight into its leaf: nothing it starts is ever outside it
 		cmd.SysProcAttr.UseCgroupFD, cmd.SysProcAttr.CgroupFD = true, int(o.Cgroup.Fd())
 	}
-	hd := &Hold{spec: hs, cmd: cmd, h: h, sock: h.hold, out: &holdOutput{}, done: make(chan struct{})}
+	hd := &Hold{spec: hs, cmd: cmd, h: h, sock: h.hold, out: &holdOutput{}, done: make(chan struct{}), server: -1}
 	h.hold = nil // the Hold's from here on
 	cmd.Stderr = hd.out
 	if err := cmd.Start(); err != nil {
@@ -191,10 +198,12 @@ func StartHoldWith(hs HoldSpec, o HoldOptions) (*Hold, error) {
 	// the socket's other end is the hold's alone (its death is our EOF),
 	// and so are the lock and the volume's key from here on
 	h.Started()
-	msg, fd, err := hd.recv()
-	if fd >= 0 {
-		unix.Close(fd)
-	}
+	// (the first message of a hold with a FUSE server carries a pidfd of
+	// that server: kill)
+	msg, fd, err := hd.recv(time.Now().Add(holdWait))
+	hd.killMu.Lock()
+	hd.server = fd
+	hd.killMu.Unlock()
 	if err != nil {
 		return fail(fmt.Errorf("the overlay's hold did not start: %w", err))
 	}
@@ -268,17 +277,15 @@ func (hd *Hold) Done() <-chan struct{} { return hd.done }
 // Mount is one detached clone of the overlay, for one sandbox
 // (Bind.Mount). The caller closes it once that sandbox has started.
 //
-// A request that fails in any way ends the hold (the socket's comment):
-// the error says so, Done closes, and no later request is answered.
+// A clone that is not answered in time is given up and the hold goes on
+// (ErrHoldSlow); a request that fails in any other way ends the hold (the
+// socket's comment): the error says which, and after the second Done
+// closes and no later request is answered.
 func (hd *Hold) Mount() (*os.File, error) {
 	if hd.spec.Volume != nil {
 		return nil, errors.New("this hold is a stack: its overlays are cloned by name")
 	}
-	magic := int64(overlayMagic)
-	if hd.spec.Fuse != "" {
-		magic = fuseMagic // fuse-overlayfs serves it
-	}
-	return hd.clone("m", rootMain, magic, "overlay-clone")
+	return hd.clone("m", rootMain, "overlay-clone")
 }
 
 // errNoStack: a request only a stack answers was made of a hold of one
@@ -293,7 +300,7 @@ func (hd *Hold) MountOf(name string) (*os.File, error) {
 	if !HoldName(name) {
 		return nil, fmt.Errorf("the overlay's name %q is not a plain name", name)
 	}
-	return hd.clone("m "+name, rootOverlay(name), overlayMagic, "overlay-clone")
+	return hd.clone("m "+name, rootOverlay(name), "overlay-clone")
 }
 
 // Raw is one detached clone of a stack's volume itself — the gocryptfs
@@ -305,7 +312,7 @@ func (hd *Hold) Raw() (*os.File, error) {
 	if hd.spec.Volume == nil {
 		return nil, errNoStack
 	}
-	return hd.clone("raw", rootVolume, fuseMagic, "volume-clone")
+	return hd.clone("raw", rootVolume, "volume-clone")
 }
 
 // AddOverlay mounts another named overlay in a running stack.
@@ -322,7 +329,7 @@ func (hd *Hold) AddOverlay(o HoldOverlay) error {
 	}
 	hd.mu.Lock()
 	defer hd.mu.Unlock()
-	rest, _, err := hd.request("o "+string(b), false)
+	rest, _, err := hd.request("o "+string(b), false, holdChanges)
 	if err != nil {
 		return err
 	}
@@ -346,7 +353,7 @@ func (hd *Hold) DropOverlay(name string) error {
 	}
 	hd.mu.Lock()
 	defer hd.mu.Unlock()
-	if _, _, err := hd.request("x "+name, false); err != nil {
+	if _, _, err := hd.request("x "+name, false, holdChanges); err != nil {
 		return err
 	}
 	delete(hd.roots, rootOverlay(name))
@@ -364,6 +371,38 @@ var endWait = 15 * time.Second
 // will not die).
 var killHold = func(p *os.Process) { _ = p.Kill() }
 
+// kill kills the hold: its init — pid 1 of its namespaces, with which the
+// kernel kills every other process there — AND its FUSE server itself.
+// The second is for the one case the first cannot reach: an init that is
+// waiting for an answer its server has already taken and not given (a
+// stack's init works in the volume for "o" and "x") is not woken by any
+// signal, SIGKILL included, and the kernel kills the namespace's other
+// processes only once its init is gone — so a server that had stopped
+// answering kept its init, itself and the volume's key alive against
+// every kill. Killing the server aborts its connection, the init's wait
+// ends, and it dies. The server is named by a pidfd its init opened
+// (never by a pid number, which could be somebody else's by then).
+func (hd *Hold) kill() {
+	if hd.cmd.Process != nil {
+		killHold(hd.cmd.Process)
+	}
+	hd.killMu.Lock()
+	if hd.server >= 0 {
+		_ = unix.PidfdSendSignal(hd.server, unix.SIGKILL, nil, 0)
+	}
+	hd.killMu.Unlock()
+}
+
+// closeServer lets go of the server's pidfd, once the hold is gone.
+func (hd *Hold) closeServer() {
+	hd.killMu.Lock()
+	if hd.server >= 0 {
+		unix.Close(hd.server)
+		hd.server = -1
+	}
+	hd.killMu.Unlock()
+}
+
 // End ends the hold and returns once it is REAPED: its init is pid 1 of
 // its pid namespace, so the kernel kills every process in that namespace
 // with it — fuse-overlayfs, a stack's gocryptfs and the key it holds —
@@ -373,17 +412,15 @@ var killHold = func(p *os.Process) { _ = p.Kill() }
 //
 // It answers an ERROR when the hold is still there after endWait, the
 // kill sent again, and endWait once more: a process stuck where no signal
-// reaches it (in the kernel, on a filesystem that does not answer). There
-// is nothing stronger to send than SIGKILL to a namespace's init; what
-// End must not do is say "gone" — whoever asked for a key to be out of
-// memory is told that it may not be. Safe to call again: a later call
+// reaches it (in the kernel, on a disk that does not answer). The kill is
+// of the init and of its FUSE server (kill); there is nothing stronger to
+// send, and what End must not do is say "gone" — whoever asked for a key
+// to be out of memory is told that it may not be. Safe to call again: a later call
 // answers nil once the hold has gone after all.
 func (hd *Hold) End() error {
 	hd.end.Do(func() {
 		for try := 0; try < 2; try++ {
-			if hd.cmd.Process != nil {
-				killHold(hd.cmd.Process)
-			}
+			hd.kill()
 			select {
 			case <-hd.done:
 				hd.sock.Close()
@@ -395,6 +432,7 @@ func (hd *Hold) End() error {
 	})
 	select {
 	case <-hd.done:
+		hd.closeServer()
 		return nil
 	default:
 		return fmt.Errorf("the hold's process %d did not end within %s of being killed: it, or a process it started, may still be running", hd.cmd.Process.Pid, 2*endWait)
@@ -507,7 +545,17 @@ func runHold(s *Spec) error {
 			os.Exit(3)
 		}()
 	}
-	say("0 ok " + roots)
+	// With its first message the init hands xbind a pidfd of its FUSE
+	// server, so that xbind can kill the server itself (Hold.kill: an init
+	// waiting on a server that does not answer cannot be killed).
+	var rights []byte
+	if st.server != nil {
+		if pfd, err := unix.PidfdOpen(st.server.Process.Pid, 0); err == nil {
+			rights = unix.UnixRights(pfd)
+			defer unix.Close(pfd)
+		}
+	}
+	_ = unix.Sendmsg(s.HoldFD, []byte("0 ok "+roots), rights, nil, 0)
 	dbg(s.Debug, "hold: serving clones (%s overlay, volume=%v)", s.Hold.Flavour(), st.vol >= 0)
 	buf := make([]byte, holdMsgMax)
 	for {

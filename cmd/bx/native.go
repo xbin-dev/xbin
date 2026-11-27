@@ -355,6 +355,21 @@ func cmdNative(args []string) error {
 	return nil
 }
 
+// previewOut is where `bx preview --native` puts its picture when no
+// --out names a place: a file of this run's own making in the temp
+// directory — os.CreateTemp: a name nobody knows beforehand, made
+// exclusively, mode 0600. It was the fixed name bx-preview-<tile>.png
+// there, which in a shared /tmp another user can take first: a link under
+// it sent the picture over a file of this user's, a file of theirs under
+// it kept the picture for them to read.
+func previewOut(tile string) (string, error) {
+	f, err := os.CreateTemp("", "bx-preview-"+strings.ReplaceAll(tile, "/", "-")+"-*.png")
+	if err != nil {
+		return "", fmt.Errorf("no place for the picture (name one with --out): %w", err)
+	}
+	return f.Name(), f.Close()
+}
+
 // cmdPreview: bx preview --native <tile> [--dark] [--size WxH] [--large-text]
 // [--data d.json] [--steps s.json] [--full] [--out shot.png]
 func cmdPreview(args []string) error {
@@ -370,13 +385,23 @@ func cmdPreview(args []string) error {
 		return err
 	}
 	tile := a.tiles[0]
+	madeOut := false
 	if a.out == "" {
-		a.out = filepath.Join(os.TempDir(), "bx-preview-"+strings.ReplaceAll(tile, "/", "-")+".png")
+		if a.out, err = previewOut(tile); err != nil {
+			return err
+		}
+		madeOut = true
 	}
 	out, err := filepath.Abs(a.out)
 	if err != nil {
 		return err
 	}
+	wrote := false
+	defer func() {
+		if madeOut && !wrote {
+			_ = os.Remove(out) // the empty file this run made for a picture that never came
+		}
+	}()
 	if fi, err := os.Stat(filepath.Dir(out)); err != nil || !fi.IsDir() {
 		return fmt.Errorf("--out %s: no such directory", filepath.Dir(out))
 	}
@@ -401,6 +426,7 @@ func cmdPreview(args []string) error {
 		}
 		return fmt.Errorf("%s: no screenshot", tile)
 	}
+	wrote = true
 	scheme := "light"
 	if a.dark {
 		scheme = "dark"
