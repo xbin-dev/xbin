@@ -12,37 +12,38 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-27
 
-- **Security (availability): a process in a terminal could stall the
-  mounts of an encrypted resource** (every release with encrypted
-  resources, up to v0.3.85). Before mounting a resource's decrypted view,
-  or after unmounting it, xbind looks for the gocryptfs still serving it by
-  its command line and uid — which a process in a sandbox can copy in
-  single-uid mode: each mount then waited 15 s on the decoy and signalled
-  it. xbind now counts only a process in its own pid namespace, where it
-  starts gocryptfs; every sandbox runs in a namespace of its own. Who could
-  do it: anyone with a terminal, coding agent or backend who knows a
-  resource's ciphertext path. Nothing to change on upgrade.
-- **Security: `bx fix assets --write` could be made to write outside the
-  tile** (every release with `bx fix assets`, up to v0.3.85). It checked
-  each file and then wrote it by path, on the host, as whoever ran it: a
-  tile writer who swapped a directory on a planned file's path for a link
-  between the check and the write had the rewritten file — and its temp
-  file — land in the directory the link named. Each write now happens in
-  one handle on the tile's directory that no link leads out of; a planned
-  file that became a link is refused. Who could do it: a tile's writer,
-  racing an admin's run. Nothing to change on upgrade.
-- **Security: a link on `/c/` showed another tile's files to people who may
-  not read it** (every release up to v0.3.85, `--tile-assets=legacy`, the
-  default). The legacy plane follows links between tiles, but decided who
-  may read on the tile the URL names, not the one the file belongs to: a
-  link `apps/a/x → ../b/secret` (or a `deps` entry naming b) served tile
-  b's source and pages to everyone who reads tile a, through `/c/apps/a/…`
-  and through a deployment URL of a that follows its work tree. The file a
-  link reaches is now served under its own tile's gate — read on it, a
-  `code:` grant, or legacy's credential-less subresource rule — as a pinned
-  deployment's `deps/` links already were. Who could do it: anyone who
-  writes a tile another person reads. On upgrade: a `deps/` import keeps
-  working for everyone who may read the imported tile
+- **Security: a backend could have xbind send its tile's requests to
+  another tile's backend** (every release up to v0.3.85). A backend's listen
+  socket lives in a directory its own sandbox writes, and xbind — for every
+  proxied request and for the health check — connected to it by name. A
+  backend that put a link under its socket's name (to another tile's
+  socket, or any unix socket xbind's user can reach) had xbind deliver the
+  requests for its tile there, with the `X-XBin-Role`, `X-XBin-User` and
+  `X-XBin-User-Level` xbind sets for each caller — which a backend trusts:
+  admin-role calls on any tile without a grant, acting as anyone who used
+  the first tile. xbind now opens the socket without following any link,
+  connects only to a socket, through the very file it opened, and under
+  `--isolate` only to a listener made by a process of that generation's
+  own sandbox (its pid namespace) that still runs. Who could do it: anyone
+  who writes a tile with a backend, a member's own tile included. Nothing to
+  change on upgrade: backends listen on `$XBIN_SOCKET` in their own process,
+  as every SDK does; one that hands its listening socket to a child and
+  exits is now refused ([elements.md](/docs/elements.md) §Runtimes;
+  [migration note](/docs/changes/2026-11-27-links-in-tiles-xbind-reads.md)).
+- **Security: a tile's `deps` link made xbind delete and make links in
+  another directory** (every release up to v0.3.85). On every rescan xbind
+  reconciles each tile's `deps/` links — on the host, as itself, by path.
+  A tile's writer who made `deps` itself a link (to another person's
+  `~/.config`, another tile, xbind's own state) had xbind remove every
+  symbolic link in the directory it named and make links there, with names
+  and relative targets the manifest chose. xbind now works only inside the
+  tile: its directory and `deps/` are reached without following any link,
+  and `deps/` must be a real directory — a `deps` that is a link or a file
+  is left as it is and the tile's manifest error says why (`bx doctor`). A
+  stale link is removed only when it is one xbind made; a link of your own
+  in `deps/` now stays. Who could do it: anyone who writes a tile, a
+  member's own tile included. On upgrade: a tile whose `deps` was a link
+  gets its `deps/` links again once `deps` is a real directory
   ([migration note](/docs/changes/2026-11-27-links-in-tiles-xbind-reads.md)).
 - **Security: a tile's manifest could hang xbind, exhaust its memory, or be
   another tile's** (every release up to v0.3.85). xbind reads each tile's
@@ -62,39 +63,38 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   anyone who writes a tile. On upgrade: a manifest that was a link out of
   its tile, or over 1 MiB, must become a file of the tile
   ([migration note](/docs/changes/2026-11-27-links-in-tiles-xbind-reads.md)).
-- **Security: a tile's `deps` link made xbind delete and make links in
-  another directory** (every release up to v0.3.85). On every rescan xbind
-  reconciles each tile's `deps/` links — on the host, as itself, by path.
-  A tile's writer who made `deps` itself a link (to another person's
-  `~/.config`, another tile, xbind's own state) had xbind remove every
-  symbolic link in the directory it named and make links there, with names
-  and relative targets the manifest chose. xbind now works only inside the
-  tile: its directory and `deps/` are reached without following any link,
-  and `deps/` must be a real directory — a `deps` that is a link or a file
-  is left as it is and the tile's manifest error says why (`bx doctor`). A
-  stale link is removed only when it is one xbind made; a link of your own
-  in `deps/` now stays. Who could do it: anyone who writes a tile, a
-  member's own tile included. On upgrade: a tile whose `deps` was a link
-  gets its `deps/` links again once `deps` is a real directory
+- **Security: a link on `/c/` showed another tile's files to people who may
+  not read it** (every release up to v0.3.85, `--tile-assets=legacy`, the
+  default). The legacy plane follows links between tiles, but decided who
+  may read on the tile the URL names, not the one the file belongs to: a
+  link `apps/a/x → ../b/secret` (or a `deps` entry naming b) served tile
+  b's source and pages to everyone who reads tile a, through `/c/apps/a/…`
+  and through a deployment URL of a that follows its work tree. The file a
+  link reaches is now served under its own tile's gate — read on it, a
+  `code:` grant, or legacy's credential-less subresource rule — as a pinned
+  deployment's `deps/` links already were. Who could do it: anyone who
+  writes a tile another person reads. On upgrade: a `deps/` import keeps
+  working for everyone who may read the imported tile
   ([migration note](/docs/changes/2026-11-27-links-in-tiles-xbind-reads.md)).
-- **Security: a backend could have xbind send its tile's requests to
-  another tile's backend** (every release up to v0.3.85). A backend's listen
-  socket lives in a directory its own sandbox writes, and xbind — for every
-  proxied request and for the health check — connected to it by name. A
-  backend that put a link under its socket's name (to another tile's
-  socket, or any unix socket xbind's user can reach) had xbind deliver the
-  requests for its tile there, with the `X-XBin-Role`, `X-XBin-User` and
-  `X-XBin-User-Level` xbind sets for each caller — which a backend trusts:
-  admin-role calls on any tile without a grant, acting as anyone who used
-  the first tile. xbind now opens the socket without following any link,
-  connects only to a socket, through the very file it opened, and under
-  `--isolate` only to a listener made by a process of that generation's
-  own sandbox (its pid namespace) that still runs. Who could do it: anyone
-  who writes a tile with a backend, a member's own tile included. Nothing to
-  change on upgrade: backends listen on `$XBIN_SOCKET` in their own process,
-  as every SDK does; one that hands its listening socket to a child and
-  exits is now refused ([elements.md](/docs/elements.md) §Runtimes;
-  [migration note](/docs/changes/2026-11-27-links-in-tiles-xbind-reads.md)).
+- **Security: `bx fix assets --write` could be made to write outside the
+  tile** (every release with `bx fix assets`, up to v0.3.85). It checked
+  each file and then wrote it by path, on the host, as whoever ran it: a
+  tile writer who swapped a directory on a planned file's path for a link
+  between the check and the write had the rewritten file — and its temp
+  file — land in the directory the link named. Each write now happens in
+  one handle on the tile's directory that no link leads out of; a planned
+  file that became a link is refused. Who could do it: a tile's writer,
+  racing an admin's run. Nothing to change on upgrade.
+- **Security (availability): a process in a terminal could stall the
+  mounts of an encrypted resource** (every release with encrypted
+  resources, up to v0.3.85). Before mounting a resource's decrypted view,
+  or after unmounting it, xbind looks for the gocryptfs still serving it by
+  its command line and uid — which a process in a sandbox can copy in
+  single-uid mode: each mount then waited 15 s on the decoy and signalled
+  it. xbind now counts only a process in its own pid namespace, where it
+  starts gocryptfs; every sandbox runs in a namespace of its own. Who could
+  do it: anyone with a terminal, coding agent or backend who knows a
+  resource's ciphertext path. Nothing to change on upgrade.
 - **Security: a session could make xbind overwrite a file outside its
   person's home** (every release with per-person homes, up to v0.3.85).
   At each session start xbind writes any missing skeleton dotfile
