@@ -201,16 +201,16 @@ func TestPartitionLeftovers(t *testing.T) {
 	if _, ok := b.Reg.Component("apps/docs"); ok {
 		t.Fatal("apps/docs is still registered")
 	}
-	left := b.pathLeftovers("apps/docs", "user:bob")
+	left := b.pathLeftovers("apps/docs", "user:bob", "bob")
 	for _, want := range []string{"partition mode record of apps/docs", "apps/docs's people's partition data (1 namespace(s))"} {
 		if !slices.Contains(left, want) {
 			t.Errorf("leftovers %q lack %q", left, want)
 		}
 	}
-	if ok, msg := b.newTilePathOK("apps/docs", "user:bob"); ok || !strings.Contains(msg, "partition mode record of apps/docs") {
+	if ok, msg := b.newTilePathOK("apps/docs", "user:bob", "bob"); ok || !strings.Contains(msg, "partition mode record of apps/docs") {
 		t.Errorf("creating at the removed tile's path: %v %q", ok, msg)
 	}
-	if left := b.pathLeftovers("apps/fresh", "user:bob"); len(left) != 0 {
+	if left := b.pathLeftovers("apps/fresh", "user:bob", "bob"); len(left) != 0 {
 		t.Errorf("a fresh path's leftovers: %q", left)
 	}
 }

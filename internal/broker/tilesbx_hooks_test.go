@@ -242,14 +242,14 @@ func TestGrantChangesReachTileSandboxes(t *testing.T) {
 func TestPathLeftoversTileSandboxes(t *testing.T) {
 	b := testBroker(t)
 	b.SetTileSandboxes(&fakeTileSbx{left: map[string][2]int64{"apps/gone": {2, 5 << 30}}})
-	left := b.pathLeftovers("apps/gone", "user:bob")
+	left := b.pathLeftovers("apps/gone", "user:bob", "bob")
 	if len(left) != 1 || left[0] != "2 tile sandboxes (5.0GB) of a removed tile" {
 		t.Fatalf("leftovers %q", left)
 	}
-	if left := b.pathLeftovers("apps/new", "user:bob"); len(left) != 0 {
+	if left := b.pathLeftovers("apps/new", "user:bob", "bob"); len(left) != 0 {
 		t.Fatalf("leftovers of a clean path %q", left)
 	}
-	if ok, why := b.newTilePathOK("apps/gone", "user:bob"); ok || !strings.Contains(why, "tile sandboxes") {
+	if ok, why := b.newTilePathOK("apps/gone", "user:bob", "bob"); ok || !strings.Contains(why, "tile sandboxes") {
 		t.Fatalf("a non-admin creates over a removed tile's sandboxes: %v %q", ok, why)
 	}
 }

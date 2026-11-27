@@ -2,6 +2,7 @@ package broker
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"os"
@@ -157,45 +158,60 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, "bad or reserved import path: "+path)
 		return
 	}
+	release, ok := b.claimCreation(path) // one creation at a path at a time
+	if !ok {
+		server.WriteError(w, http.StatusConflict, creationBusy(path))
+		return
+	}
+	defer release()
 	if err := b.guardNewComponentTree(path); err != nil {
 		server.WriteError(w, http.StatusConflict, err.Error())
 		return
 	}
-	target := filepath.Join(b.Reg.Root, filepath.FromSlash(path))
-	if _, err := os.Stat(target); err == nil {
+	// The target is made by this call beneath the workspace, following no
+	// link (newtiledir.go, the sweep of 2026-11-27, H2): the path may sit in
+	// a tree a session still writes. It exists (empty) before the clone so
+	// the sandbox can bind it.
+	dst, err := makeTileDir(b.Reg.Root, path)
+	switch {
+	case errors.Is(err, errTileDirExists):
 		server.WriteError(w, http.StatusConflict, path+" already exists")
 		return
-	}
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+	case errors.Is(err, errTileDirLink):
+		server.WriteError(w, http.StatusConflict, "can't import to "+path+": "+err.Error())
+		return
+	case err != nil:
 		server.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-
+	defer dst.Close()
 	// A removed tile's deployment state at the path goes before the tree is
 	// written, so the first Rescan composes the new tile in the zero state (D119i).
 	if err := b.resetDeploymentState(path); err != nil {
 		slog.Error("a removed tile's deployment record couldn't be reset for the new tile", "tile", path, "err", err)
 	}
-	// the target exists (empty) before the clone so the sandbox can bind it
-	if err := os.Mkdir(target, 0o755); err != nil {
-		server.WriteError(w, http.StatusInternalServerError, err.Error())
-		return
+	discard := func() {
+		if err := removeTileDir(dst, b.Reg.Root, path); err != nil {
+			slog.Warn("git import: the failed import couldn't be removed", "tile", path, "err", err)
+		}
 	}
+	target := filepath.Join(b.Reg.Root, filepath.FromSlash(path)) // what git binds (confine's binds take a path)
 	if _, err := remoteGit(r.Context(), target, 5*time.Minute, "clone", "--", url, target); err != nil {
-		_ = os.RemoveAll(target)
+		discard()
 		server.WriteError(w, http.StatusBadGateway, "clone failed: "+firstLine(err.Error()))
 		return
 	}
 	if ref := strings.TrimSpace(body.Ref); ref != "" {
 		if out, err := runGitIn(target, "checkout", "--quiet", ref); err != nil {
-			_ = os.RemoveAll(target)
+			discard()
 			server.WriteError(w, http.StatusBadRequest, "no such tag/branch "+ref+": "+firstLine(err.Error())+firstLine(out))
 			return
 		}
 	}
-	// It must actually be a xbin component.
-	if !fileExists(filepath.Join(target, "xbin.json")) && !fileExists(filepath.Join(target, "index.html")) {
-		_ = os.RemoveAll(target)
+	// It must actually be a xbin component: a manifest or a page at its top,
+	// looked at in the directory made above (a link there counts as nothing).
+	if !rootHasFile(dst, "xbin.json") && !rootHasFile(dst, "index.html") {
+		discard()
 		server.WriteError(w, http.StatusBadRequest, "not a xbin component (no xbin.json or index.html at the repo root)")
 		return
 	}
@@ -215,7 +231,7 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(warnings) > 0 {
-		_ = os.RemoveAll(target)
+		discard()
 		_ = b.Reg.Rescan()
 		server.WriteJSON(w, http.StatusBadRequest, map[string]any{
 			"error":    "import rejected: the component references things that don't exist — fix its xbin.json and re-import",
@@ -279,4 +295,9 @@ func (b *Broker) unresolvedUses(comp string) []string {
 	return out
 }
 
-func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
+// rootHasFile reports whether name in r's directory is a regular file —
+// never what a link there names.
+func rootHasFile(r *os.Root, name string) bool {
+	fi, err := r.Lstat(name)
+	return err == nil && fi.Mode().IsRegular()
+}

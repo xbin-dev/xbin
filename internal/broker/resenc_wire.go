@@ -114,20 +114,24 @@ func (b *Broker) encryptionReady() bool {
 // ensureVolume mounts k's volume, one beyond main, on its first use: a start
 // of a deployment whose namespace declares it, or a blob request (08-data
 // §3.6); the first mount initializes it. It stays mounted until seal (or a
-// reset, removal or shutdown). true only once the view is mounted: a bare
-// mountpoint is never handed out, so nothing lands there in plaintext.
+// reset, removal or shutdown). true only once the view is mounted and
+// recorded as a resource of type rtype (volumetype.go), whether it was
+// mounted now or long before — as a blob, by a blob request — so a caller
+// that then binds it into a backend binds a volume the record calls the
+// backend's: a bare mountpoint is never handed out, so nothing lands there
+// in plaintext, and no volume reaches a backend unrecorded.
 func (b *Broker) ensureVolume(k resKeys, scope, rtype string) bool {
 	if !b.encryptionReady() {
 		return false
 	}
 	if volumeMounted(b.resenc, k) && b.resenc.Touch(k.DirKey, k.Name) { // a use: a partition's idle clock restarts
-		return true
+		return b.recordHanded(k, rtype)
 	}
-	if _, err := b.resenc.Ensure(k.FSLabel, k.DirKey, k.Name, b.resSingleTenant(scope, rtype)); err != nil {
+	if _, err := b.mountVolume(k, scope, rtype); err != nil {
 		slog.Error("resource encryption: mount failed", "res", k.FSLabel, "err", err)
 		return false
 	}
-	return volumeMounted(b.resenc, k)
+	return volumeMounted(b.resenc, k) && b.recordHanded(k, rtype)
 }
 
 // resMount returns the decrypted mount of a file-backed resource: the path
@@ -260,7 +264,7 @@ func (b *Broker) MountEncrypted() {
 			slog.Error("resource encryption: not mounted", "err", err) // a refused name (NP-08-11)
 			return
 		}
-		if _, err := b.resenc.Ensure(k.FSLabel, k.DirKey, k.Name, b.resSingleTenant(scope, rtype)); err != nil {
+		if _, err := b.mountVolume(k, scope, rtype); err != nil {
 			slog.Error("resource encryption: mount failed", "res", k.FSLabel, "err", err)
 		}
 	})
@@ -275,7 +279,7 @@ func (b *Broker) MountEncrypted() {
 		if !declared || err != nil || k.DirKey != m.ScopeKey {
 			continue // no longer declared: it keeps its mode until it is unmounted
 		}
-		if _, err := b.resenc.Ensure(k.FSLabel, k.DirKey, k.Name, b.resSingleTenant(scope, res.Type)); err != nil {
+		if _, err := b.mountVolume(k, scope, res.Type); err != nil {
 			slog.Error("resource encryption: remount failed", "res", k.FSLabel, "err", err)
 		}
 	}
@@ -393,11 +397,17 @@ func (b *Broker) DeploymentEnv(c *registry.Component, dep string) ([]string, map
 			continue
 		}
 		if rt.Scope == "" {
-			remap[canon] = runner.ResBind{Src: canon, Omit: !b.isPrimary(c.Path, dep)}
+			omit := !b.isPrimary(c.Path, dep)
+			if !omit { // main's workspace-level volume, bound for the primary: recorded first
+				if k, err := b.resKeys(rt, util.MainDeployment); err != nil || !b.recordHanded(k, res.Type) {
+					continue
+				}
+			}
+			remap[canon] = runner.ResBind{Src: canon, Omit: omit}
 			continue
 		}
 		k, err := b.resKeys(rt, dep)
-		if err != nil || !b.ensureVolume(k, rt.Scope, res.Type) {
+		if err != nil || !b.ensureVolume(k, rt.Scope, res.Type) { // mounted and recorded as res.Type
 			continue
 		}
 		remap[canon] = runner.ResBind{Src: b.resMount(k, false)}
