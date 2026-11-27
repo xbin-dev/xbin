@@ -5,18 +5,18 @@ package server
 
 func tileNamesEndpoints() []ep {
 	const person = "a workspace admin in their own session, bx, the root token or the admin console they drive; never a tile's backend, terminal or agent"
-	path := jsonBody("the tile path", oapi{"path": str("a tile path")}, "path")
-	refused := "refused: [{path, key, holder?, others?, tilde?, message}] — the directories the last scan did not register for their names"
+	path := jsonBody("the tile path", oapi{"path": str("a tile path"), "force": boolean()}, "path")
+	refused := "refused: [{path, key, holder?, others?, tilde?, inside?, message}] — the directories the last scan keeps inert for their names"
 	return []ep{
 		{"GET", "/tile-names", "Components", "The storage-name table", "admin",
 			"xbind names a tile's vault, build, logs, terminal layer, run directory and archives after util.CompKey (its path's first 24 characters and a 32-bit hash) and its scope data after util.ScopeKey (\"/\" → \"~\"); each name has one owner path, sticky. " +
-				"{" + refused + ", claims: {comp, scope}} — and with path=, path: {path, compKey, compHolder, scopeKey, scopeHolder}.",
+				"{" + refused + ", claims: {comp, scope, contested}, unexplained: [<path>] (state named after no tile xbind knows)} — and with path=, path: {path, compKey, compHolder, scopeKey, scopeHolder, contest}.",
 			[]oapi{queryParam("path", "what the table says of one path's names", false)}, nil, "{refused, claims, path?}"},
 		{"POST", "/tile-names/assign", "Components", "Give a path its names", person,
-			"path owns its storage name (and, when a scope roots there, its scope data key), whoever held it: a refused directory there is registered at once (a '~' one too), the previous holder, if still there, is refused, and what the name's stores hold becomes path's. 400 for a path that is no tile path. " +
-				"{path, from: {<key>: <previous holder or \"\">}, " + refused + "}.", nil, path, "{path, from, refused}"},
+			"path owns its storage name (and, when a scope roots there, its scope data key), taken from its holder or from the paths contesting it: a directory kept inert there is registered at once (a '~' one too), the previous holder is refused, and what the names' stores hold becomes path's. While the holder is a registered tile or a live scope: 409 {error, moves} spelling out what would move, unless force. 400 for a path that is no tile path. " +
+				"{path, moved (in words), moves: {compKey?, from?, fromLive?, contest?, scopeKey?, scopeFrom?, scopeFromLive?, stores}, " + refused + "}.", nil, path, "{path, moved, moves, refused}"},
 		{"POST", "/tile-names/release", "Components", "Drop a removed tile's names", person,
-			"Every name path owns goes, so the next path to claim one inherits what its stores hold (vault, build, data): an admin's act once a removed tile's state is gone or meant for that path. 409 for a registered tile or a live scope. {path, released: [<key> | scope:<key>], " + refused + "}.",
+			"Every name path owns goes, so the next path to claim one inherits what its stores hold (vault, build, data): an admin's act once a removed tile's state is gone or meant for that path. 409 for a registered tile or a live scope; a contested name is never released (an assignment settles it). {path, released: [<key> | scope:<key>], " + refused + "}.",
 			nil, path, "{path, released, refused}"},
 	}
 }

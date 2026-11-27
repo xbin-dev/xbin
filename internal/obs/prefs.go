@@ -2,14 +2,18 @@ package obs
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/prefsfile"
 	"github.com/xbin-dev/xbin/internal/server"
+	"github.com/xbin-dev/xbin/internal/storeowner"
 )
 
 // Per-user preferences (plans/multi-user.md follow-on): small, non-secret UI
@@ -71,26 +75,56 @@ func (o *Plane) prefsRead(p auth.Principal) (map[string]json.RawMessage, error) 
 		return nil, err
 	}
 	if _, comp := prefsKeys(p); dep == "" && comp != prefsfile.Root && o.Names != nil {
-		if _, elsewhere := o.Names.NameHolder(comp); elsewhere {
-			return map[string]json.RawMessage{}, nil // the bucket of that name is another path's
+		if err := o.bucketOwner(path, comp, false); err != nil {
+			if errors.As(err, new(prefsNameRefusal)) {
+				return map[string]json.RawMessage{}, nil // the bucket of that name is another path's, or none may be kept
+			}
+			return nil, err
 		}
 	}
 	return prefsfile.Read(path)
 }
 
 // TileNames is the owner of the storage names prefs buckets are kept under
-// (registry.Registry).
+// (registry.Registry): the check a bucket named after a path makes before
+// that path uses it.
 type TileNames interface {
-	ClaimPath(path string) error
-	NameHolder(path string) (holder string, elsewhere bool)
+	UsePathName(path string) error
 }
 
-// prefsNameRefusal: the bucket a write would reach is named like another
-// path's (a frame of a sub-path ground to another tile's key).
-type prefsNameRefusal struct{ comp string }
+// bucketOwner is the check before comp uses its bucket at path (main's,
+// named util.CompKey(comp)): the registry says no tile, scope or contest
+// holds the name and comp is a tile or a directory of one, and the bucket
+// records comp as its owner (a sidecar <key>.owner beside it in xbind's own
+// data/prefs; storeowner) — a bucket from before records is adopted by its
+// first user. record: a write is about to make the bucket. The table is
+// only read (review F3).
+func (o *Plane) bucketOwner(path, comp string, record bool) error {
+	if err := o.Names.UsePathName(comp); err != nil {
+		return prefsNameRefusal{comp, err}
+	}
+	_, serr := os.Stat(path)
+	err := storeowner.Use(strings.TrimSuffix(path, ".json")+".owner", comp, serr == nil, record)
+	if errors.Is(err, storeowner.ErrOther) {
+		return prefsNameRefusal{comp, err}
+	}
+	return err
+}
+
+// prefsNameRefusal: the bucket a frame of comp would reach is named like
+// another path's (a sub-path ground to another tile's key), or no bucket
+// may be kept for comp (a path in no tile).
+type prefsNameRefusal struct {
+	comp  string
+	cause error
+}
 
 func (e prefsNameRefusal) Error() string {
-	return "the prefs of " + e.comp + " are kept under a name another tile owns (a bucket is named after the first 24 characters of a path and a short hash) — keep them under another path (/docs/elements.md)"
+	var taken interface{ Message(reveal bool) string }
+	if errors.Is(e.cause, storeowner.ErrOther) || errors.As(e.cause, &taken) {
+		return "the prefs of " + e.comp + " are kept under a name another path owns (a bucket is named after the first 24 bytes of a path and a short hash) — keep them under another path (/docs/elements.md)"
+	}
+	return "the prefs of " + e.comp + " can't be kept: " + e.cause.Error()
 }
 
 // prefsLock returns the lock guarding one bucket file.
@@ -118,8 +152,8 @@ func (o *Plane) prefsUpdate(p auth.Principal, fn func(map[string]json.RawMessage
 		return "", err
 	}
 	if _, comp := prefsKeys(p); dep == "" && comp != prefsfile.Root && o.Names != nil {
-		if err := o.Names.ClaimPath(comp); err != nil {
-			return "", prefsNameRefusal{comp}
+		if err := o.bucketOwner(path, comp, true); err != nil {
+			return "", err
 		}
 	}
 	mu := o.prefsLock(path)

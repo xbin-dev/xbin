@@ -74,6 +74,12 @@ func (s *Server) handleComponentStatic(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad path", http.StatusBadRequest)
 		return
 	}
+	// A directory not registered for its storage name is inert: nothing in
+	// it is served, never as the tile it sits in's (registry tilenames.go).
+	if _, inert := s.Reg.InertAt(cleaned); inert {
+		http.NotFound(w, r)
+		return
+	}
 
 	// Tile-level RBAC: a user may load only tiles they can read (D16 — read is
 	// the visibility level). Chrome (root, shell) is always viewable; the shell

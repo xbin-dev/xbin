@@ -90,7 +90,7 @@ func (b *Broker) apiBuiltinsImport(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusConflict, err.Error())
 		return
 	}
-	if !b.claimTileNames(w, auth.PrincipalOf(r), target) { // before anything names it (tilenames.go)
+	if !b.claimTileNames(w, r, target, owner) { // before anything names it (tilenames.go)
 		return
 	}
 	// A removed tile's deployment state at the path goes before the tree is

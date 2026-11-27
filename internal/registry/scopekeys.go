@@ -49,14 +49,16 @@ type scopeKeys struct {
 }
 
 // resolve decides the holder of every key in scopes and refuses the other
-// claimants (refuseScope), claiming free keys in names. fresh: the first
-// scan of a workspace with no claims table, which knows every scope it
-// finds. Call with the registry lock held.
-func (k *scopeKeys) resolve(root string, scopes map[string]*ScopeManifest, sealed map[string]bool, names *tileNames, fresh bool) {
+// claimants (refuseScope), staging claims of free keys in names (Rescan
+// saves them before it publishes), and returns the holders, which Rescan
+// publishes as held. fresh: the first scan of a workspace with no claims
+// table, which knows every scope it finds. Called without the registry's
+// lock (the table's is never waited for under it).
+func (k *scopeKeys) resolve(root string, scopes map[string]*ScopeManifest, sealed map[string]bool, names *tileNames, fresh bool) map[string]string {
 	names.mu.Lock()
 	defer names.mu.Unlock()
 	if names.load(root) != nil {
-		return // Rescan failed before this on the same error
+		return map[string]string{} // Rescan failed before this on the same error
 	}
 	byKey := map[string][]string{}
 	for p := range scopes {
@@ -64,7 +66,6 @@ func (k *scopeKeys) resolve(root string, scopes map[string]*ScopeManifest, seale
 		byKey[key] = append(byKey[key], p)
 	}
 	held := map[string]string{}
-	changed := false
 	for key, ps := range byKey {
 		sort.Strings(ps)
 		holder, claimed := "", names.scopeHolder(key)
@@ -86,7 +87,8 @@ func (k *scopeKeys) resolve(root string, scopes map[string]*ScopeManifest, seale
 			}
 			if len(cands) == 1 {
 				holder = cands[0]
-				names.doc.Scope[key], changed = holder, true
+				names.scope[key] = holder
+				names.gen++
 			}
 		}
 		for _, p := range ps {
@@ -110,10 +112,7 @@ func (k *scopeKeys) resolve(root string, scopes map[string]*ScopeManifest, seale
 			refuseScope(scopes[p], p, why+" — its resources are not provisioned; rename the directory")
 		}
 	}
-	k.held = held
-	if changed || names.dirty {
-		_ = names.persist(root)
-	}
+	return held
 }
 
 func others(ps []string, self string) string {
@@ -147,16 +146,17 @@ func (r *Registry) HoldsScopeKey(scope string) bool {
 		return true
 	}
 	key := util.ScopeKey(scope)
-	r.mu.RLock()
-	defer r.mu.RUnlock()
 	if key == wsKey {
 		return false
 	}
+	claim := r.scopeClaim(key) // before the registry's lock: never the table's under it
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 	if h, ok := r.keys.held[key]; ok {
 		return h == scope
 	}
-	if c := r.scopeClaim(key); c != "" {
-		return c == scope
+	if claim != "" {
+		return claim == scope
 	}
 	for p := range r.scopes {
 		if util.ScopeKey(p) == key {
@@ -176,9 +176,10 @@ func (r *Registry) ScopeKeyClash(path string) string {
 	if key == wsKey {
 		return "the workspace-level resources"
 	}
+	c := r.scopeClaim(key) // before the registry's lock: never the table's under it
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	switch c := r.scopeClaim(key); {
+	switch {
 	case c == path:
 		return ""
 	case c != "":

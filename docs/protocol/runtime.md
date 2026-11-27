@@ -525,13 +525,17 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    — before D203 it was oom; pids (warn,
                                    passing): at its pids cap. Kind
                                    tile-name (warn; admins and whoever
-                                   reads the directory or the tile it sits
-                                   in): a directory not registered as a
-                                   tile for its storage name (another
-                                   path's, shared with another new one, or
-                                   a '~' xbind didn't know), its tile the
+                                   reads the tile the directory sits in):
+                                   a directory not registered as a tile
+                                   for its storage name (another path's,
+                                   contested, a '~' xbind didn't know, or
+                                   inside such a directory), its tile the
                                    directory, the other path named only to
-                                   who may know of it; it lasts while the
-                                   cause does (docs/protocol/tiles.md
+                                   who may know of it; for admins also one
+                                   without a tile listing state named
+                                   after no tile xbind knows, and one for
+                                   an account named root (its prefs are
+                                   the owner token's); each lasts while
+                                   its cause does (docs/protocol/tiles.md
                                    §Tile names)
 ```

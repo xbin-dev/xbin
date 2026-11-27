@@ -278,7 +278,10 @@ func (s *Server) apiComponent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		// a directory not registered for its storage name says why, to whoever may read it (registry tilenames.go)
 		who := auth.PrincipalOf(r)
-		reads := func(o string) bool { return who.CanReadTile(o) || who.CanReadTile(s.owningComponent(o)) }
+		reads := func(o string) bool {
+			t := s.Reg.EnclosingTile(o)
+			return who.CanReadTile(o) || t != "" && who.CanReadTile(t)
+		}
 		if nr, refused := s.Reg.NameRefusalOf(p); refused && reads(p) {
 			apiErr(w, http.StatusNotFound, "no such component: "+nr.Message(reads))
 			return
@@ -376,11 +379,18 @@ func (s *Server) apiFrameToken(w http.ResponseWriter, r *http.Request) {
 		// A frame token is a component's. An admin's level reaches every
 		// path, so without this any string was minted into a principal:
 		// one in xbind's own namespace (xbin/…, .xbin, data) must be a
-		// registered component. A path with the shape of a tile's is
-		// minted as before — a tile just written is not registered until
-		// the next scan, and its frame asks at once.
+		// registered component.
 		apiErr(w, http.StatusNotFound, "no such component: "+comp)
 		return
+	} else if !registered && comp != "" && !util.SealedPath(comp) {
+		// A sub-path of a tile (an xbin.window's) must be a directory of a
+		// registered tile, at most 1 KiB, in no inert entry: a frame token
+		// names a principal whose prefs bucket and layer are named after it
+		// (registry UsePathName; review F3).
+		if c, _, ok := s.Reg.Resolve(comp); !ok || c == nil || len(comp) > 1024 || !s.dirInTile(comp) {
+			apiErr(w, http.StatusNotFound, "no such component or directory of a tile: "+comp)
+			return
+		}
 	}
 	ok := comp != "" && !backendPrincipal(p) && (p.Component == comp || (p.Component == "" && p.CanReadTile(comp)))
 	if !ok {
@@ -401,6 +411,18 @@ func (s *Server) apiFrameToken(w http.ResponseWriter, r *http.Request) {
 		out["deployment"] = dep
 	}
 	WriteJSON(w, http.StatusOK, out)
+}
+
+// dirInTile reports whether rel is a directory reached from the workspace
+// root without a link.
+func (s *Server) dirInTile(rel string) bool {
+	d, err := fsutil.OpenIn(s.Reg.Root, rel, "")
+	if err != nil {
+		return false
+	}
+	defer d.Close()
+	fi, err := d.Stat()
+	return err == nil && fi.IsDir()
 }
 
 // badDeploymentName is 11-contract §1.14's text for a malformed name.

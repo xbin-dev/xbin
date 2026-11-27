@@ -20,7 +20,12 @@ GET    /frame-token?component=<p>  a principal that may use the tile: humans
                                    their token alone); never a backend's
                                    instance token (403: a token with no
                                    person behind it would read as the
-                                   owner's frame). {token} — bound to
+                                   owner's frame). A path that is no
+                                   registered tile must be a directory of
+                                   one (an xbin.window's sub-path), at most
+                                   1 KiB, in no directory refused for its
+                                   storage name: 404 otherwise
+                                   (tiles.md §Tile names). {token} — bound to
                                    the caller's login (a renewal keeps its
                                    token's binding; see Authentication).
                                    &deployment=<name>: a person asks for a

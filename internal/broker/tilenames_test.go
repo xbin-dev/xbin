@@ -129,7 +129,7 @@ func TestCreateCollidingSiblingRefused(t *testing.T) {
 		t.Fatalf("mallory created %s, whose storage name %s is %s's; its backend then reads the victim's secret: %d %s",
 			keySibling, util.CompKey(keySibling), keyVictim, r.Code, r.Body.String())
 	}
-	if w.Code != 403 || !strings.Contains(w.Body.String(), "can't create "+keySibling+": its storage name") || !strings.Contains(w.Body.String(), "belongs to another tile") {
+	if w.Code != 403 || !strings.Contains(w.Body.String(), "can't create "+keySibling+": its storage name") || !strings.Contains(w.Body.String(), "is another path's") {
 		t.Fatalf("create of a colliding path: %d %s", w.Code, w.Body.String())
 	}
 	if _, err := os.Stat(filepath.Join(b.Reg.Root, filepath.FromSlash(keySibling))); !os.IsNotExist(err) {
@@ -206,7 +206,7 @@ func TestEveryCreationRouteRefusesTakenNames(t *testing.T) {
 			if w.Code != 403 || !strings.Contains(body, "its storage name "+util.CompKey(keySibling)) {
 				t.Errorf("%s by %s at the colliding %s: %d %s", rt.name, p.From(), keySibling, w.Code, body)
 			}
-			if named := strings.Contains(body, "belongs to "+keyVictim+" "); named != b.mayKnowOf(p, keyVictim) {
+			if named := strings.Contains(body, "is "+keyVictim+"'s"); named != b.mayKnowOf(p, keyVictim) {
 				t.Errorf("%s by %s: the owner named %v, may know of it %v: %s", rt.name, p.From(), named, b.mayKnowOf(p, keyVictim), body)
 			}
 		}
@@ -218,7 +218,7 @@ func TestEveryCreationRouteRefusesTakenNames(t *testing.T) {
 	if w := call(t, b.apiCreate, mallory, "POST", "/create", `{"path":"apps/plain"}`, nil); w.Code != 200 {
 		t.Fatalf("plain create: %d %s", w.Code, w.Body.String())
 	}
-	if _, holder, _, _, _ := b.Reg.NamesOf("apps/plain"); holder != "apps/plain" {
+	if _, holder, _, _, _, _ := b.Reg.NamesOf("apps/plain"); holder != "apps/plain" {
 		t.Fatalf("the created tile's name is owned by %q", holder)
 	}
 }
@@ -298,11 +298,11 @@ func TestTileNameAlertsAndAdminRoutes(t *testing.T) {
 		}
 		return ""
 	}
-	if msg := alertOf(auth.Principal{Owner: true}); !strings.Contains(msg, "belongs to "+keyVictim+" ") {
-		t.Fatalf("the admin's alert: %q", msg)
+	if msg := alertOf(auth.Principal{Owner: true}); !strings.Contains(msg, "is "+keyVictim+"'s — rename this directory") || strings.Contains(msg, "assign") {
+		t.Fatalf("the admin's alert: %q", msg) // never "give it the name": that hands it the victim's state (review F4)
 	}
 	msg := alertOf(mallory)
-	if msg == "" || strings.Contains(msg, "belongs to "+keyVictim+" ") != mallory.CanReadTile(keyVictim) {
+	if msg == "" || strings.Contains(msg, "is "+keyVictim+"'s") != mallory.CanReadTile(keyVictim) {
 		t.Fatalf("mallory's alert (may read the victim: %v): %q", mallory.CanReadTile(keyVictim), msg)
 	}
 	if outsider := (auth.Principal{UserID: "nobody"}); alertOf(outsider) != "" {
@@ -332,9 +332,18 @@ func TestTileNameAlertsAndAdminRoutes(t *testing.T) {
 	if w := call(t, b.apiTileNamesAssign, admin, "POST", "/tile-names/assign", `{"path":"xbin/wsagent"}`, nil); w.Code != 400 {
 		t.Fatalf("assign of a sealed path: %d %s", w.Code, w.Body.String())
 	}
+	// the holder is a live tile: 409, spelling out what would move, unless forced (review F4)
 	w := call(t, b.apiTileNamesAssign, admin, "POST", "/tile-names/assign", `{"path":"`+keyNested+`"}`, nil)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"`+util.CompKey(keyNested)+`":"`+keyVictim+`"`) {
-		t.Fatalf("assign: %d %s", w.Code, w.Body.String())
+	if w.Code != 409 || !strings.Contains(w.Body.String(), keyVictim+", a registered tile, which stops being one") ||
+		!strings.Contains(w.Body.String(), "data/vault/"+util.CompKey(keyNested)+".json") || !strings.Contains(w.Body.String(), "force") {
+		t.Fatalf("assign of a live tile's name: %d %s", w.Code, w.Body.String())
+	}
+	if _, ok := b.Reg.Component(keyVictim); !ok {
+		t.Fatal("an unforced assign moved a live tile's name")
+	}
+	w = call(t, b.apiTileNamesAssign, admin, "POST", "/tile-names/assign", `{"path":"`+keyNested+`","force":true}`, nil)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"from":"`+keyVictim+`"`) || !strings.Contains(w.Body.String(), "stops being one") {
+		t.Fatalf("a forced assign: %d %s", w.Code, w.Body.String())
 	}
 	if _, ok := b.Reg.Component(keyNested); !ok {
 		t.Fatal("the assigned directory isn't registered")
@@ -349,8 +358,8 @@ func TestTileNameAlertsAndAdminRoutes(t *testing.T) {
 	if w := call(t, b.apiTileNames, mallory, "GET", "/tile-names", "", nil); w.Code != 403 {
 		t.Fatalf("a member's GET /tile-names: %d", w.Code)
 	}
-	// and back
-	if w := call(t, b.apiTileNamesAssign, admin, "POST", "/tile-names/assign", `{"path":"`+keyVictim+`"}`, nil); w.Code != 200 {
+	// and back (the nested directory is the live holder now)
+	if w := call(t, b.apiTileNamesAssign, admin, "POST", "/tile-names/assign", `{"path":"`+keyVictim+`","force":true}`, nil); w.Code != 200 {
 		t.Fatalf("assign back: %d %s", w.Code, w.Body.String())
 	}
 	if _, ok := b.Reg.Component(keyVictim); !ok {

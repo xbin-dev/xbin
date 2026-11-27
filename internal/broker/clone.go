@@ -101,7 +101,7 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if !b.claimTileNames(w, p, to) { // before anything names it (tilenames.go)
+	if !b.claimTileNames(w, r, to, owner) { // before anything names it (tilenames.go)
 		return
 	}
 	// A removed tile's deployment state at the path goes before the tree is

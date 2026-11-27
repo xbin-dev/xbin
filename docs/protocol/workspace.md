@@ -19,6 +19,12 @@ PUT    /prefs/<key>               set it (body = JSON value)
 DELETE /prefs/<key>               remove it
                                   (each principal reads/writes only its own
                                    bucket; the shell stores layout here; a
+                                   bucket is named after the component's
+                                   storage name and records its owner
+                                   path beside it: a frame of a path whose
+                                   name another path owns, or that is no
+                                   directory of a tile, reads {} and its
+                                   writes get 409 (tiles.md §Tile names); a
                                    tile credential acting in a deployment
                                    beyond main keeps a bucket per user and
                                    deployment, which doesn't follow a

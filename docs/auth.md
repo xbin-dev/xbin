@@ -1181,13 +1181,16 @@ creation (clone, workspace-template instantiate) additionally requires
   another path`). A directory named so before 2026-09-28 keeps resolving,
   but can't get deployments
   ([changes/2026-09-28-plus-in-tile-names.md](/docs/changes/2026-09-28-plus-in-tile-names.md));
-- **holding `~`**, or **whose storage name another path owns** (a tile's,
-  a removed tile's) — refused for everyone, admins included, on every
-  creation path: "/" and "~" map to one scope data key, and the storage
-  name (the path's first 24 characters and a 32-bit hash) names the
-  vault, build and terminal layer. The other path is named only to whoever
-  may read it; the route claims the name before it writes, so a create
-  racing for the same name gets 409
+- **holding `~`**, or **whose storage name another path owns or several
+  contest** (a tile's, a removed tile's) — refused for everyone, admins
+  included, on every creation path: "/" and "~" map to one scope data key,
+  and the storage name (the path's first 24 bytes and a 32-bit hash) names
+  the vault, build and terminal layer. The other path is named only to
+  whoever may read it; the route claims the name before it writes, so a
+  create racing for the same name gets 409. An admin creating at another's
+  removed tile's path gets the leftovers above as a 403 too and takes them
+  over with `?takeOver=1`; for anyone but the path's previous owner its
+  runtime state (terminal layer, env layers, build) is moved aside
   ([elements.md](/docs/elements.md) §Tile paths and the names xbind keeps;
   [changes/2026-11-27-tile-names.md](/docs/changes/2026-11-27-tile-names.md)).
 

@@ -20,7 +20,7 @@ var holdEnvWait = 5 * time.Second
 // once they have torn down (their overlay unmounted), the layer is held until
 // release, so a session opened meanwhile gets an ephemeral upper instead.
 func (m *Manager) HoldEnv(rel string) (release func(), err error) {
-	if err := m.layerNameRefused(rel, false); err != nil {
+	if err := m.layerNameRefused(rel); err != nil {
 		return nil, err
 	}
 	return m.holdLayer(termKey(rel), rel)
@@ -61,7 +61,7 @@ func (m *Manager) holdLayer(key, rel string) (release func(), err error) {
 // removed (removeLayer) and released. A session that won't let go fails the
 // reset with the layer untouched.
 func (m *Manager) ResetEnv(rel string) error {
-	if err := m.layerNameRefused(rel, false); err != nil {
+	if err := m.layerNameRefused(rel); err != nil {
 		return err
 	}
 	return m.resetLayer(termKey(rel), rel)
@@ -105,7 +105,7 @@ func (m *Manager) ResetEnvFor(p auth.Principal, rel string) error {
 		return nil // no layer of p's there yet: nothing to reset
 	}
 	if key == termKey(rel) {
-		if err := m.layerNameRefused(rel, false); err != nil {
+		if err := m.layerNameRefused(rel); err != nil {
 			return err
 		}
 	}
@@ -115,7 +115,7 @@ func (m *Manager) ResetEnvFor(p auth.Principal, rel string) error {
 // EnvStatusFor is EnvStatus for the layer p's sessions on rel mount.
 func (m *Manager) EnvStatusFor(p auth.Principal, rel string) (exists, outdated bool) {
 	key := m.callerLayer(p, rel)
-	if key == "" || key == termKey(rel) && m.layerNameRefused(rel, false) != nil {
+	if key == "" || key == termKey(rel) && m.layerNameRefused(rel) != nil {
 		return false, false // none of p's, or the name is another path's: nothing of rel's to report
 	}
 	return m.envStatusOf(key)

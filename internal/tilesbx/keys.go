@@ -134,13 +134,18 @@ func RegistryID(k Key, name string) string {
 	return "tile+" + k.Deployment + ":" + k.CK() + ":" + name
 }
 
-// Leaf is the running sandbox's cgroup leaf: sbx-<CK>-<name>, or
-// sbx-<CK>+<d>-<name>. Every leaf starts "sbx-", which the boot sweep uses.
+// Leaf is the running sandbox's cgroup leaf: sbx-<CK>.<name>, or
+// sbx-<CK>+<d>.<name>. Every leaf starts "sbx-", which the boot sweep uses.
+// The name follows the last '.', which neither a sandbox name nor a
+// deployment name holds ([a-z0-9-]), so two (tile, name) pairs never share
+// a leaf: with '-' there, tile foo's sandbox <hash>-x and tile
+// foo-<hash>'s sandbox x had one. A runtime name only: nothing persists it
+// (a restart's sweep ends every leaf of the previous xbind).
 func Leaf(k Key, name string) string {
 	if k.Main() {
-		return "sbx-" + k.CK() + "-" + name
+		return "sbx-" + k.CK() + "." + name
 	}
-	return "sbx-" + k.CK() + "+" + k.Deployment + "-" + name
+	return "sbx-" + k.CK() + "+" + k.Deployment + "." + name
 }
 
 // ArchiveKey is where an archived sandbox lives in the tile's archiver:

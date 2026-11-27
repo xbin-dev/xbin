@@ -1,6 +1,7 @@
 package term
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,13 +29,17 @@ func TestTermLayerOfCollidingDirectory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(mine)), 0o755); err != nil {
-		t.Fatal(err)
+	for _, d := range []string{mine, "apps/customer-support-desk-notes/drafts"} {
+		if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(d)), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	reg, err := registry.Open(root) // the victim's name is claimed
 	if err != nil {
 		t.Fatal(err)
 	}
+	table := filepath.Join(root, "data", "tile-names.json")
+	before, _ := os.ReadFile(table)
 	m := NewManager(root, nil)
 	m.Names = reg
 	victimLayer := filepath.Join(m.Root, ".xbin", "term", util.CompKey(victim))
@@ -53,7 +58,7 @@ func TestTermLayerOfCollidingDirectory(t *testing.T) {
 	if _, serr := os.Stat(victimLayer); serr != nil {
 		t.Fatalf("the victim's layer: %v", serr)
 	}
-	if err == nil || !strings.Contains(err.Error(), "belongs to another tile") || strings.Contains(err.Error(), victim+" ") {
+	if err == nil || !strings.Contains(err.Error(), "is another path's") || strings.Contains(err.Error(), victim+" ") {
 		t.Fatalf("the reset's refusal: %v", err)
 	}
 	if exists, _ := m.EnvStatusFor(mallory, mine); exists {
@@ -63,25 +68,64 @@ func TestTermLayerOfCollidingDirectory(t *testing.T) {
 		t.Fatal("HoldEnv took the victim's layer for another directory")
 	}
 	// a session there is refused before it claims the layer
-	if err := m.layerNameRefused(mine, true); err == nil {
+	if _, _, err := m.claimOwnLayer(termKey(mine), mine); err == nil {
 		t.Fatal("a session in the colliding directory may mount the victim's layer")
 	}
 	// the victim's own sessions, and any other directory of hers, are fine;
-	// hers is claimed for her directory from then on
-	if err := m.layerNameRefused(victim, true); err != nil {
+	// a directory's layer records its owner in itself, and the table is
+	// never written for it (review F3)
+	for _, rel := range []string{victim, "apps/customer-support-desk-notes/drafts"} {
+		_, held, err := m.claimOwnLayer(termKey(rel), rel)
+		if err != nil || held {
+			t.Fatalf("%s: %v held=%v", rel, err, held)
+		}
+		m.releaseEnv(termKey(rel))
+		if b, _ := os.ReadFile(filepath.Join(m.layerDir(termKey(rel)), "owner")); string(b) != rel {
+			t.Fatalf("%s's layer records %q", rel, b)
+		}
+	}
+	if after, _ := os.ReadFile(table); string(after) != string(before) {
+		t.Fatal("a session's layer wrote the tile-names table")
+	}
+	// a name that can't be kept (a directory in no tile) is no layer
+	// nobody owns: refused, saying why
+	if err := m.layerNameRefused("apps/nowhere/x"); err == nil || !strings.Contains(err.Error(), "no terminal layer of its own can be kept") {
+		t.Fatalf("a name that can't be kept: %v", err)
+	}
+}
+
+// passNames lets every path use its name: the layer's own owner record is
+// what decides between two directories sharing one.
+type passNames struct{}
+
+func (passNames) UsePathName(string) error { return nil }
+
+// Two directories with one layer name: the first to hold the layer records
+// itself, the other is refused; a layer from before records is adopted by
+// its first user.
+func TestTermLayerOwnerRecord(t *testing.T) {
+	const a, b = "apps/customer-support-desk", "apps/customer-support-desk-notes/nbab02it0" // one CompKey
+	m := NewManager(t.TempDir(), nil)
+	m.Names = passNames{}
+	if _, _, err := m.claimOwnLayer(termKey(a), a); err != nil {
 		t.Fatal(err)
 	}
-	other := "apps/customer-support-desk-notes/drafts"
-	if err := m.layerNameRefused(other, true); err != nil {
+	m.releaseEnv(termKey(a))
+	_, _, err := m.claimOwnLayer(termKey(b), b)
+	var taken *LayerNameTaken
+	if !errors.As(err, &taken) || !strings.Contains(err.Error(), "is another path's") {
+		t.Fatalf("the second directory: %v", err)
+	}
+	// legacy: a layer with no record
+	legacyRel := "apps/old/sub"
+	dir := m.layerDir(termKey(legacyRel))
+	if err := os.MkdirAll(filepath.Join(dir, "upper"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if h, elsewhere := reg.NameHolder(other); elsewhere || h != "" && h != other {
-		t.Fatalf("a session's directory isn't the owner of its layer's name: %q", h)
-	}
-	if _, _, _, _, err := reg.NamesOf(other); err != nil {
+	if err := m.layerNameRefused(legacyRel); err != nil {
 		t.Fatal(err)
 	}
-	if ck, holder, _, _, _ := reg.NamesOf(other); holder != other || ck != util.CompKey(other) {
-		t.Fatalf("not claimed: %s → %q", ck, holder)
+	if rec, _ := os.ReadFile(filepath.Join(dir, "owner")); string(rec) != legacyRel {
+		t.Fatalf("the legacy layer was adopted by %q", rec)
 	}
 }

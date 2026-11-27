@@ -175,13 +175,15 @@ bx limits approve <tile> [<kind>…] | raise <tile> <kind> [+25%|+50%|+100%|<siz
                                        an approver's decisions (--scope <s> in
                                        place of the tile: a scope's disk)
 bx tile-names [--json] [<path>]        storage names (admin): the directories xbind
-                                       didn't register for theirs, and with <path>
-                                       who owns its storage name and scope data key
+                                       keeps inert for theirs, contested names, state
+                                       named after no tile; with <path> who owns its
+                                       storage name and scope data key
                                        (docs/elements.md §Tile paths and the names
                                        xbind keeps)
-bx tile-names assign <path>            give <path> its names, from whichever path
-                                       held them: a refused directory is registered,
-                                       the previous holder refused (admin)
+bx tile-names assign [--force] <path>  give <path> its names and what is stored under
+                                       them, from their holder or the paths contesting
+                                       them; --force when a registered tile holds them
+                                       (it stops being one) (admin)
 bx tile-names release <path>           drop a removed tile's names: the next path
                                        to take one inherits what it names (admin)
 bx org limits <org> [--set memory=8G,disk=500G,…] [--rm <kind>]

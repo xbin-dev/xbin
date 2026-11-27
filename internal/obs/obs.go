@@ -38,13 +38,12 @@ type Plane struct {
 	// PartitionID is a user partition's id (its pkey, the broker's), which
 	// keys its stored status (partitionstatus.go); nil: the wire key.
 	PartitionID func(part util.Partition) (string, error)
-	// Names owns the storage names prefs buckets are kept under (the
-	// registry; tilenames.go there): a frame token is minted for any path
-	// shaped like a tile's (an xbin.window sub-path), and a bucket is
-	// <CompKey(component)>.json, so a sub-path ground to another tile's key
-	// would read and rewrite its viewers' prefs of that tile. A write claims
-	// the name; a read of a name another path owns is an empty bucket.
-	// nil: every name is its own path's.
+	// Names checks the storage names prefs buckets are kept under (the
+	// registry; tilenames.go there): a frame token is minted for a sub-path
+	// of a tile too, and a bucket is <CompKey(component)>.json, so a
+	// sub-path ground to another tile's key would read and rewrite its
+	// viewers' prefs of that tile (bucketOwner). nil: every name is its own
+	// path's.
 	Names TileNames
 	// PartitionLog answers which log GET /logs on a partitioned tile reads
 	// (partitionlogs.go); nil: every tile's logs as before partitions.

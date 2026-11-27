@@ -198,7 +198,7 @@ func (b *Broker) apiTemplatesNew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	isBuiltin, srcComp, target, owner, def := plan.builtin, plan.src, plan.target, plan.owner, plan.def
-	if !b.claimTileNames(w, p, target) { // before anything names it (tilenames.go)
+	if !b.claimTileNames(w, r, target, owner) { // before anything names it (tilenames.go)
 		return
 	}
 

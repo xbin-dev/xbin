@@ -21,19 +21,22 @@ func init() { moreCmds["tile-names"] = cmdTileNames }
 
 const tileNamesUsage = `  bx tile-names [--json] [<path>]       storage names: the directories not registered
                                         for theirs, and what owns <path>'s (admin)
-  bx tile-names assign <path>           give <path> its names (a refused directory is
-                                        registered; the previous holder is refused)
+  bx tile-names assign [--force] <path>  give <path> its names, and what is stored
+                                        under them; --force when a registered tile holds
+                                        them (it stops being one)
   bx tile-names release <path>          drop a removed tile's names (the next path
                                         to claim one inherits its vault and data)
 `
 
 func cmdTileNames(args []string) error {
-	asJSON := false
+	asJSON, force := false, false
 	var pos []string
 	for _, a := range args {
 		switch {
 		case a == "--json":
 			asJSON = true
+		case a == "--force":
+			force = true
 		case strings.HasPrefix(a, "-"):
 			return fmt.Errorf("unknown flag %s\n%s", a, tileNamesUsage)
 		default:
@@ -45,12 +48,16 @@ func cmdTileNames(args []string) error {
 			return fmt.Errorf("usage: bx tile-names %s <path>", pos[0])
 		}
 		var out struct {
-			Path     string            `json:"path"`
-			From     map[string]string `json:"from"`
-			Released []string          `json:"released"`
-			Refused  []tileNameRow     `json:"refused"`
+			Path     string        `json:"path"`
+			Moved    string        `json:"moved"`
+			Released []string      `json:"released"`
+			Refused  []tileNameRow `json:"refused"`
 		}
-		if err := apiJSON("POST", "/api/xbin/tile-names/"+pos[0], map[string]string{"path": strings.Trim(pos[1], "/")}, &out); err != nil {
+		body := map[string]any{"path": strings.Trim(pos[1], "/")}
+		if force {
+			body["force"] = true
+		}
+		if err := apiJSON("POST", "/api/xbin/tile-names/"+pos[0], body, &out); err != nil {
 			return err
 		}
 		if asJSON {
@@ -58,12 +65,7 @@ func cmdTileNames(args []string) error {
 		}
 		switch pos[0] {
 		case "assign":
-			if len(out.From) == 0 {
-				fmt.Printf("%s already owns its names\n", out.Path)
-			}
-			for k, h := range out.From {
-				fmt.Printf("%s now owns %s%s\n", out.Path, k, map[bool]string{true: "", false: " (was " + h + "'s)"}[h == ""])
-			}
+			fmt.Println(out.Moved)
 		case "release":
 			if len(out.Released) == 0 {
 				fmt.Printf("%s owns no names\n", out.Path)
@@ -83,10 +85,12 @@ func cmdTileNames(args []string) error {
 		q += "?path=" + url.QueryEscape(strings.Trim(pos[0], "/"))
 	}
 	var out struct {
-		Refused []tileNameRow  `json:"refused"`
-		Claims  map[string]int `json:"claims"`
-		Path    *struct {
+		Refused     []tileNameRow  `json:"refused"`
+		Claims      map[string]int `json:"claims"`
+		Unexplained []string       `json:"unexplained"`
+		Path        *struct {
 			Path, CompKey, CompHolder, ScopeKey, ScopeHolder string
+			Contest                                          []string
 		} `json:"path"`
 	}
 	if err := apiJSON("GET", q, nil, &out); err != nil {
@@ -97,8 +101,14 @@ func cmdTileNames(args []string) error {
 	}
 	if p := out.Path; p != nil {
 		fmt.Printf("%s\n  storage name %s: %s\n  scope data key %s: %s\n", p.Path, p.CompKey, ownerWords(p.CompHolder, p.Path), p.ScopeKey, ownerWords(p.ScopeHolder, p.Path))
+		if len(p.Contest) > 0 {
+			fmt.Printf("  the storage name is contested by %s: an admin decides (bx tile-names assign <path>)\n", strings.Join(p.Contest, ", "))
+		}
 	}
-	fmt.Printf("%d storage names and %d scope data keys owned\n", out.Claims["comp"], out.Claims["scope"])
+	fmt.Printf("%d storage names and %d scope data keys owned, %d contested\n", out.Claims["comp"], out.Claims["scope"], out.Claims["contested"])
+	for _, u := range out.Unexplained {
+		fmt.Printf("  ? %s: named after no tile xbind knows\n", u)
+	}
 	printTileNameRefusals(out.Refused)
 	return nil
 }

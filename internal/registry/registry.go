@@ -477,6 +477,8 @@ type Registry struct {
 	// nameRefused: the directories the last scan did not register for their
 	// names (tilenames.go), by path.
 	nameRefused map[string]NameRefusal
+	unexplained []string      // name-keyed state no owner explains (tilenamesorphans.go)
+	looked      bool          // unexplained was computed by this process
 	wsBadRes    string        // invalid workspace resource names last warned about (resnames.go)
 	views       viewCache     // deployment views and the checkpoints they read (deployview.go)
 	partScan    partitionScan // serializes Rescan; what it logged (partition.go)
@@ -572,14 +574,22 @@ func (r *Registry) Rescan() error {
 	if err != nil {
 		return err
 	}
+	ws := WorkspaceManifest{Schema: 1}
+	if b, err := os.ReadFile(filepath.Join(r.Root, "xbin.json")); err == nil {
+		if err := jsonc.Unmarshal(b, &ws); err != nil {
+			return fmt.Errorf("workspace xbin.json: %w", err)
+		}
+	}
 	// One owner per storage name (tilenames.go): a directory whose name is
 	// another path's, or contested, or spelled with a '~' xbind never knew,
-	// is no component — before anything below derives a name for it.
+	// or inside such a directory, is an inert entry, no component — before
+	// anything below derives a name for it. The first boot also claims what
+	// xbind holds records for (recordedPaths).
 	paths := make([]string, 0, len(comps))
 	for p := range comps {
 		paths = append(paths, p)
 	}
-	nameRefused, fresh, err := r.names.admit(r.Root, paths)
+	nameRefused, fresh, newNames, err := r.names.admit(r.Root, paths, func() []string { return recordedPaths(r.Root, ws) })
 	if err != nil {
 		return err
 	}
@@ -587,15 +597,15 @@ func (r *Registry) Rescan() error {
 		delete(comps, p)
 		delete(pinned, p)
 	}
-	composePinnedScopes(scopes, comps, pinned)
-	sealed := r.addSealed(comps, scopes) // after the walk: nothing in the workspace takes their paths (sealed.go)
-
-	ws := WorkspaceManifest{Schema: 1}
-	if b, err := os.ReadFile(filepath.Join(r.Root, "xbin.json")); err == nil {
-		if err := jsonc.Unmarshal(b, &ws); err != nil {
-			return fmt.Errorf("workspace xbin.json: %w", err)
+	for p, sm := range scopes { // a scope at or inside an inert entry provisions nothing
+		if nr, ok := nameRefused[p]; ok {
+			refuseScope(sm, p, "the directory is not registered for its storage name ("+nr.Message(nil)+")")
+		} else if a := refusedAncestor(nameRefused, p); a != "" {
+			refuseScope(sm, p, "it lies inside "+a+", which is not registered for its storage name")
 		}
 	}
+	composePinnedScopes(scopes, comps, pinned)
+	sealed := r.addSealed(comps, scopes) // after the walk: nothing in the workspace takes their paths (sealed.go)
 
 	// Assign nearest-ancestor scope to each component.
 	for _, c := range comps {
@@ -604,9 +614,14 @@ func (r *Registry) Rescan() error {
 
 	r.settlePartitions(comps, scopes, sealedView(ws, sealed, nil)) // before the lock: the mode store may read the registry
 
+	held := r.keys.resolve(r.Root, scopes, sealedScopes(comps), &r.names, fresh) // one holder per data key (D118)
+	_ = r.names.save(r.Root)                                                     // the scan's claims on disk before it is published; a failure is retried at the next change
+	for _, p := range newNames {
+		_, _ = r.MoveAsideRuntime(p) // a name new to its path starts clean (tilenamesaside.go); logged
+	}
 	r.mu.Lock()
 	r.warnWorkspaceResources(ws)
-	r.keys.resolve(r.Root, scopes, sealedScopes(comps), &r.names, fresh) // one holder per data key (D118)
+	r.keys.held = held
 	for _, c := range comps {
 		if sm := scopes[c.Scope]; sm != nil && sm.Err != "" {
 			if c.ManifestErr != "" {
@@ -616,9 +631,18 @@ func (r *Registry) Rescan() error {
 		}
 	}
 	r.components, r.scopes, r.workspace, r.sealed, r.nameRefused = comps, scopes, ws, sealed, nameRefused
+	look := !r.looked
+	r.looked = true
 	r.mu.Unlock()
+	if look {
+		r.lookForUnexplained() // once per process; again after an admin's change of the table (RefreshUnexplained)
+	}
 	return nil
 }
+
+// RefreshUnexplained looks again for state no owner explains (after an
+// admin assigned or released names).
+func (r *Registry) RefreshUnexplained() { r.lookForUnexplained() }
 
 // readManifest parses b, an xbin.json, into c.Manifest and records what
 // xbind refuses in it as c.ManifestErr; false when it doesn't parse.
@@ -689,6 +713,9 @@ func (r *Registry) NoteProblem(p, problem string) {
 
 // Resolve finds the longest component prefix of urlPath ("a/b/c/x.js" →
 // component "a/b/c" if registered, else "a/b", …) and returns the remainder.
+// An inert entry (a directory not registered for its storage name,
+// tilenames.go) on the way answers nothing: what lies in it is never the
+// tile above's.
 func (r *Registry) Resolve(urlPath string) (*Component, string, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -697,6 +724,9 @@ func (r *Registry) Resolve(urlPath string) (*Component, string, bool) {
 	for p != "" {
 		if c, ok := r.components[p]; ok {
 			return c, rest, true
+		}
+		if _, inert := r.nameRefused[p]; inert {
+			return nil, "", false
 		}
 		i := strings.LastIndex(p, "/")
 		if i < 0 {

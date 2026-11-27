@@ -222,6 +222,9 @@ func (st *State) stepWorkspace() error {
 			return fmt.Errorf("auto-init: %w", err)
 		}
 	}
+	if err := lockWorkspace(ws); err != nil { // one xbind per workspace (wslock_unix.go)
+		return err
+	}
 	for _, f := range []string{"AGENTS.md"} {
 		if err := seedTemplateFile(ws, f); err != nil {
 			slog.Warn("backfill", "file", f, "err", err)

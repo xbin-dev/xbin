@@ -23,13 +23,14 @@ GET    /ws/term/env?cwd=<p>        that layer's state → {exists, baseOutdated,
 ```
 
 A tile's persistent layer is named after the session's directory (its
-storage name: the path's first 24 characters and a 32-bit hash). When that
-name is another path's (docs/protocol/tiles.md §Tile names), a session in
-the directory doesn't start ("<cwd>: its terminal layer's name <key>
-belongs to another tile … — open the terminal in a directory of another
-name"), `DELETE /ws/term/env` answers 409 with that text and resets
-nothing, and `GET` reports `exists: false`. A session's first use of a
-free name claims it for its directory.
+storage name: the path's first 24 bytes and a 32-bit hash) and records that
+directory as its owner (`.xbin/term/<key>/owner`; a layer from before is
+adopted by its first user). When a tile, scope or contest holds the name, or
+the layer records another directory, or the directory is in no tile
+(tiles.md §Tile names), a session there doesn't start ("<cwd>: its terminal
+layer's name <key> is another path's … — open the terminal in a directory
+of another name"), `DELETE /ws/term/env` answers 409 with that text and
+resets nothing, and `GET` reports `exists: false`.
 
 Connect with `?cwd=<component-path>` (new session) or `?session=<id>`
 (reattach; scrollback replays first). A session may only be opened on a tile

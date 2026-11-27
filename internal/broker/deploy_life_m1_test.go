@@ -374,7 +374,12 @@ func TestPathLeftoversIncludeDeploymentState(t *testing.T) {
 	})
 
 	t.Run("an admin re-creates it, the old owner entry kept", func(t *testing.T) {
-		w := call(t, b.apiCreate, auth.Principal{Owner: true}, "POST", "/create", `{"path":"apps/admingone"}`, nil)
+		// another's removed tile: the admin is told of the leftovers and
+		// takes them over explicitly (review F7)
+		if w := call(t, b.apiCreate, auth.Principal{Owner: true}, "POST", "/create", `{"path":"apps/admingone"}`, nil); w.Code != 403 || !strings.Contains(w.Body.String(), "takeOver=1") {
+			t.Fatalf("admin create without takeOver: %d %s", w.Code, w.Body.String())
+		}
+		w := call(t, b.apiCreate, auth.Principal{Owner: true}, "POST", "/create?takeOver=1", `{"path":"apps/admingone"}`, nil)
 		if w.Code != 200 {
 			t.Fatalf("admin create: %d %s", w.Code, w.Body.String())
 		}

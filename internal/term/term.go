@@ -699,11 +699,7 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 	// partitioned tile a person's layer is their own (partition.go), and
 	// moves the same way.
 	envKey, vmDisk := o.layerKey(rel), ""
-	if err := m.ownLayerName(envKey, rel); err != nil { // the layer named after rel must be rel's (sessiondir.go)
-		dropView()
-		return nil, nil, nil, "", nil, err
-	}
-	lc, held, err := m.claimLayer(envKey)
+	lc, held, err := m.claimOwnLayer(envKey, rel) // the layer named after rel must be rel's (sessiondir.go)
 	if err != nil {
 		dropView()
 		return nil, nil, nil, "", nil, err

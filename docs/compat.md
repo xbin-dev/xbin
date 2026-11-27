@@ -560,34 +560,43 @@ does nothing sees no change. For every one a release adds:
 ## Tile names (2026-11-27)
 
 A tile's state is kept under names made from its path (its storage name,
-its scope's data key); each name now has one owner path, recorded in
-`data/tile-names.json` ([elements.md](/docs/elements.md) §Tile paths and
-the names xbind keeps). A security fix, closed at once (rule 11):
+its scope's data key); each name now has one owner path, recorded by path in
+`data/tile-names.json` (tiles and scopes only; [elements.md](/docs/elements.md)
+§Tile paths and the names xbind keeps). Security fixes, closed at once
+(rule 11):
 
-- **Nothing is renamed or moved** (rules 1, 9). The first boot writes the
-  table, giving every tile there its names; the second changes nothing.
-  The aged-workspace fixtures check that no file under `data/` goes and
-  that a workspace of the shipped scaffold, examples, builtin tiles and
-  templates boots with no refusal.
-- **What an existing workspace can see at that boot**: nothing, unless
-  two tiles already share a storage name (a 32-bit collision of paths with
-  the same first 24 characters — chosen, or one chance in four billion):
-  then both stop being tiles, with an alert for admins, until one is
-  renamed or an admin assigns the name (`bx tile-names assign`). Two scopes
-  sharing a data key were already refused that way (D118).
+- **Nothing is renamed or moved at the upgrade** (rules 1, 9). The first
+  boot writes the table, giving every tile there — and every path xbind
+  holds records for — its names; the second changes nothing. The
+  aged-workspace fixtures check that no file under `data/` goes and that a
+  workspace of the shipped scaffold, examples, builtin tiles and templates
+  boots with no refusal.
+- **What an existing workspace can see at that boot**: nothing, unless two
+  tiles already share a storage name (a 32-bit collision of paths with the
+  same first 24 bytes — chosen, or an accident): then both are inert, with
+  an alert for admins, until an admin assigns the name (`bx tile-names
+  assign`). Two scopes sharing a data key were already refused that way
+  (D118). Admins may also see an alert listing state named after no tile
+  xbind knows.
 - **Narrowed, on purpose**: `~` in a new tile's path is refused (existing
-  `~` tiles keep working); a directory whose name another path owns — a
-  removed tile's included — is no tile and can't be created; a removed
-  scope keeps its data key. A terminal in a directory whose layer name is
-  another path's is refused.
+  `~` tiles keep working; one made while downgraded is refused at the next
+  upgrade); a directory whose name another path owns — a removed tile's
+  included — is inert and can't be created; a removed scope keeps its data
+  key; a terminal or a frame in a directory whose name is another path's is
+  refused; a frame token is minted only for a tile or a directory of one;
+  an admin re-creating another's removed tile takes its leftovers over
+  explicitly, and its runtime state is moved aside; a new account can't be
+  named `root`; a second xbind on one workspace stops at boot.
 - **Additive wire** (rule 2): `GET /tile-names`, `POST
-  /tile-names/assign|release`, alert kind `tile-name`, the reason in `GET
-  /components/<path>`'s 404; `bx tile-names` (rule 6).
+  /tile-names/assign|release`, `?takeOver=1` on the creation routes, alert
+  kind `tile-name`, the reason in `GET /components/<path>`'s 404; `bx
+  tile-names` (rule 6). Owner records beside terminal layers and prefs
+  buckets are new files in xbind's own state.
 - **Old shells and consoles** show the alert as a line of text.
-- **Downgrading**: an older xbind ignores the table (names are shared
-  again as before) and reads `data/scope-keys.json`, which this xbind
-  imported and stopped writing; the table is used again at the next
-  upgrade.
+- **Downgrading**: an older xbind ignores the table, the owner records and
+  `.xbin/aside/` (names are shared again as before) and reads
+  `data/scope-keys.json`, which this xbind imported and stopped writing; the
+  table is used again at the next upgrade.
 
 ## What this does *not* promise
 

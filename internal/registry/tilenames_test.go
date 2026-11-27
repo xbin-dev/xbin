@@ -1,9 +1,11 @@
 package registry
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -62,9 +64,18 @@ func TestCompKeyNewcomerNotRegistered(t *testing.T) {
 		t.Fatalf("%s shares %s's storage name %s and is registered (backend %v): it would share its vault, build output, logs and terminal layer",
 			grindNested, victimTile, util.CompKey(grindNested), c.HasBackend())
 	}
-	// what it addresses now is its parent's
-	if c, _, ok := r.Resolve(grindNested + "/x"); !ok || c.Path != attackTile {
-		t.Fatalf("%s/x resolves to %v", grindNested, c)
+	// it is inert: what addresses it, or anything beneath it, resolves to
+	// nothing — never to the tile it sits in (review F5)
+	for _, p := range []string{grindNested, grindNested + "/x", grindNested + "/a/b.js"} {
+		if c, _, ok := r.Resolve(p); ok {
+			t.Fatalf("%s resolves to %v", p, c.Path)
+		}
+		if _, inert := r.InertAt(p); !inert {
+			t.Fatalf("%s isn't inert", p)
+		}
+	}
+	if c, _, ok := r.Resolve(attackTile + "/notes.md"); !ok || c.Path != attackTile {
+		t.Fatal("the parent's own files stop resolving")
 	}
 	// a restart decides the same way
 	r2, err := Open(root)
@@ -160,10 +171,10 @@ func TestCompKeyCollisionAtFirstBoot(t *testing.T) {
 		if !ok || nr.Holder != "" || len(nr.Others) != 1 {
 			t.Fatalf("%s: refusal %+v", p, nr)
 		}
-		if msg := nr.Message(func(string) bool { return true }); !strings.Contains(msg, "none held it before") || !strings.Contains(msg, "bx tile-names assign "+p) {
+		if msg := nr.Message(func(string) bool { return true }); !strings.Contains(msg, "none held it before") || !strings.Contains(msg, "bx tile-names assign") || !strings.Contains(msg, "either an accident or an attack") {
 			t.Fatalf("message: %s", msg)
 		}
-		if msg := nr.Message(nil); strings.Contains(msg, "with "+nr.Others[0]) || !strings.Contains(msg, "with another new directory") {
+		if msg := nr.Message(nil); strings.Contains(msg, "with "+nr.Others[0]) || !strings.Contains(msg, "with another path,") {
 			t.Fatalf("a viewer who can't see the other path is told it: %s", msg)
 		}
 	}
@@ -175,7 +186,7 @@ func TestCompKeyCollisionAtFirstBoot(t *testing.T) {
 	}
 
 	// the admin gives the name to the victim
-	if _, err := r.AssignNames(victimTile); err != nil {
+	if _, err := r.AssignNames(victimTile, false); err != nil { // contested: no live holder, no force needed
 		t.Fatal(err)
 	}
 	if err := r.Rescan(); err != nil {
@@ -208,7 +219,7 @@ func TestCompKeyCollisionAtFirstBoot(t *testing.T) {
 		t.Fatalf("a new '~' directory after the first boot: %+v", nr)
 	}
 	// an admin may admit it as it is
-	if _, err := r2.AssignNames("apps/a~c"); err != nil {
+	if _, err := r2.AssignNames("apps/a~c", false); err != nil {
 		t.Fatal(err)
 	}
 	if err := r2.Rescan(); err != nil {
@@ -253,8 +264,8 @@ func TestCompKeyClaimSticksAfterRemoval(t *testing.T) {
 	} else if nt := (*NameTaken)(nil); !errors.As(err, &nt) || nt.Holder != victimTile || strings.Contains(nt.Message(false), victimTile) {
 		t.Fatalf("ClaimNew: %v", err)
 	}
-	if err := r.ClaimPath(grindNested); err == nil {
-		t.Fatal("a session's directory took a removed tile's name")
+	if err := r.UsePathName(grindNested); err == nil {
+		t.Fatal("a session's directory may use a removed tile's name")
 	}
 	if _, err := r.ReleaseNames(attackTile); err == nil {
 		t.Fatal("a registered tile's names were released")
@@ -345,10 +356,10 @@ func TestTileNamesFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"` + util.CompKey("apps/x") + `": "apps/x"`, `"apps~y": "apps/y"`} {
-		if !strings.Contains(string(b), want) {
-			t.Fatalf("no %s in\n%s", want, b)
-		}
+	var f namesFile // paths, never the keys derived from them (review F1)
+	if err := json.Unmarshal(b, &f); err != nil || f.V != tileNamesVersion || !slices.Contains(f.Tiles, "apps/x") || !slices.Contains(f.Scopes, "apps/y") ||
+		strings.Contains(string(b), util.CompKey("apps/x")) {
+		t.Fatalf("the table: %v\n%s", err, b)
 	}
 	fi, _ := os.Stat(filepath.Join(root, "data", tileNamesFile))
 	if fi.Mode().Perm() != 0o600 {
@@ -366,7 +377,7 @@ func TestTileNamesFile(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "data", tileNamesFile), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open(root); err == nil || !strings.Contains(err.Error(), "move the file aside") {
+	if _, err := Open(root); err == nil || !strings.Contains(err.Error(), "move it aside to have xbind claim") {
 		t.Fatalf("an unreadable table: %v", err)
 	}
 }

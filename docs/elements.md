@@ -41,48 +41,74 @@ and identities, [auth.md](/docs/auth.md) §Creating tiles). Nor, since
 
 xbind keeps a tile's state under names made from its path:
 
-- its **storage name** — the path's first 24 characters (`/` written as
-  `~`) and a 32-bit hash — names its vault, its build and Go caches, its
-  env layer, its terminal layer (a session's: named after the directory it
+- its **storage name** — the path's first 24 bytes (`/` written as `~`)
+  and a 32-bit hash — names its vault, its build and Go caches, its env
+  layer, its terminal layer (a session's: named after the directory it
   opens in), its logs, run directory and cgroup, its backup archives, PRs
   and prefs buckets;
 - its **scope data key** — the path with `/` written as `~` — names a
   scope's resource data ([resources.md](/docs/resources.md)).
 
-Neither is one-to-one: a path that shares another's first 24 characters can
-be picked to share its storage name (seconds of hashing), and `apps/a~b`
+Neither is one-to-one: a path that shares another's first 24 bytes can be
+picked to share its storage name (seconds of hashing), and `apps/a~b`
 spells `apps/a/b`'s scope data key. So each name has **one owner path**,
-kept in xbind's own state, and it sticks:
+kept in xbind's own state. **What claims a name:** a tile (from its
+creation, or — for a tile from before 2026-11-27 — from the first boot of an
+xbind that keeps names, which also claims the paths it holds records for:
+an offloaded tile, an owner entry, a deployment record, a grant, a PR
+target) and a scope. **What doesn't:** a plain directory. And it sticks:
 
-- A tile owns its names from its creation — a tile from before 2026-11-27
-  from the first boot of an xbind that keeps them. A removed or moved tile
-  keeps them (its vault, data and build may still be on disk); the same
-  path re-created gets them back; a workspace admin releases them for good
-  (`bx tile-names release <path>`, after which the next path to take a name
-  inherits what it names).
+- A removed or moved tile keeps its names (its vault, data and build may
+  still be on disk); the same path re-created gets them back; a workspace
+  admin releases them for good (`bx tile-names release <path>`, after which
+  the next path to take a name inherits what it names).
 - A directory whose storage name another path owns — a nested page or
   manifest made inside a tile, a path created beside another — **is not a
-  tile**: no backend, vault, build, resources, terminal layer or frame of
-  its own; its files are those of the tile it sits in. Creating a tile at
-  such a path is refused, admins included (`can't create <path>: its
-  storage name <key> … belongs to <tile> — pick another path`; "another
-  tile" when you can't read that one). `bx doctor`, the shell's alert and
-  `GET /api/xbin/components/<path>` say why. Rename the directory; a
-  workspace admin can give the name to it instead (`bx tile-names assign
-  <path>`), which takes it from the tile that had it.
-- New directories that share a name with each other, and tiles that
-  already shared one when xbind first kept the names (an attack in place,
-  or an accident: odds of about one in four billion per pair), are all
-  refused — no scan order picks a winner — until one is renamed or an
-  admin assigns the name.
+  tile and is inert**: nothing in it is served, no frame, session, backend,
+  vault or resources of its own, and it is never treated as part of the
+  tile it sits in. Creating a tile at such a path is refused, admins
+  included (`can't create <path>: its storage name <key> … is <the owner's
+  path>'s — pick another path`; "another path" when you can't read that
+  one). `bx doctor`, the shell's alert and `GET /api/xbin/components/<path>`
+  say why. **Rename the directory.**
+- Paths that meet sharing a name none of them held — new directories in one
+  scan, or tiles that already shared one when xbind first kept the names —
+  are **contested**: all inert, and no later scan or route gives the name to
+  one, not even when the others are renamed. With one shared 24-byte prefix
+  and ~10^4 nested pages an accidental pair is about 1 % likely, so this is
+  either an accident or an attack: check who made the newer one, rename it,
+  and have a workspace admin assign the name to the path it belongs to
+  (`bx tile-names assign <path>`: the response says what is stored under it
+  and moves).
+- An admin assigning a name a **registered tile** holds is refused unless
+  forced (`bx tile-names assign --force <path>`): its vault, build, terminal
+  layer and resources would move to the other path, and the tile would stop
+  being one.
+- **Re-creating at a removed tile's path.** Unless you are the path's
+  previous owner (re-creating your own tile keeps everything), what the
+  removed tile left is not yours: a member is refused while vault secrets,
+  resource data, grants or other entries remain; an admin is shown them and
+  takes them over explicitly (`?takeOver=1` on the creation route); and the
+  runtime state — terminal layer, env layers, build, Go caches, log — is
+  moved aside to `.xbin/aside/<time>-<key>/`, never mounted, for an admin to
+  look at or remove. A directory that becomes a tile under a name new to it
+  starts clean the same way.
 - `~` in a new tile's path is refused, like `+` (`can't create <path>: '~'
   isn't allowed in tile names ("/" and "~" map to one data key) — pick
   another path`); a directory spelled with `~` that xbind didn't know is
-  not a tile. One that existed when xbind first kept the names keeps
-  working.
-- A terminal opened in a directory whose layer name another path owns is
-  refused; a frame of such a sub-path reads empty prefs and can't write
-  any.
+  inert. One that existed when xbind first kept the names keeps working —
+  but one made while running an older xbind is refused once you upgrade
+  again.
+- A directory that is no tile claims nothing: a terminal opened in it (its
+  layer) and a frame of its sub-path (prefs it writes) record their owner
+  directory inside the store, and are refused while a tile, a scope or a
+  contest holds the name, or the store records another directory (the
+  terminal doesn't start; the frame reads empty prefs and can't write any).
+  A directory in no tile keeps nothing; a frame token is minted only for a
+  tile or a directory of one, at most 1 KiB.
+- Admins are also told of state named after no tile xbind knows (a vault
+  file, a build, a terminal layer, resource data left from before): what a
+  newcomer with that name would inherit.
 
 What changes for an existing workspace:
 [changes/2026-11-27-tile-names.md](/docs/changes/2026-11-27-tile-names.md).

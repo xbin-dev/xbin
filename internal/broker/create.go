@@ -59,7 +59,7 @@ func (b *Broker) apiCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !b.claimTileNames(w, p, o.Path) { // before anything names it (tilenames.go)
+	if !b.claimTileNames(w, r, o.Path, owner) { // before anything names it (tilenames.go)
 		return
 	}
 	files, err := scaffold.Create(b.Reg.Root, o)

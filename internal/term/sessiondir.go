@@ -3,10 +3,13 @@ package term
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/fsutil"
+	"github.com/xbin-dev/xbin/internal/storeowner"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -114,32 +117,48 @@ func dirWithoutLink(root, rel string) bool {
 }
 
 // LayerNames is the owner of the storage names a layer is kept under
-// (registry.Registry, tilenames.go).
+// (registry.Registry, tilenames.go): the check a layer named after a path
+// makes before that path uses it.
 type LayerNames interface {
-	ClaimPath(path string) error
-	NameHolder(path string) (holder string, elsewhere bool)
+	UsePathName(path string) error
 }
 
+// layerOwner is where a tile's layer records which directory it is for: in
+// xbind's own layer directory, beside upper/ (storeowner).
+func layerOwner(dir string) string { return filepath.Join(dir, "owner") }
+
 // layerNameRefused says why the layer named after rel (termKey) isn't
-// rel's: its util.CompKey — the first 24 characters of a path and 32 bits
-// of a hash — is another path's (a tile's, a removed tile's, another
-// directory's), so the layer there is someone else's rootfs upper. claim
-// takes a free name for rel first (a session about to mount it); without,
-// it only checks (a reset, a status). nil: rel may use it.
-func (m *Manager) layerNameRefused(rel string, claim bool) error {
+// rel's to use. Its util.CompKey — the first 24 bytes of a path and 32
+// bits of a hash — may be a tile's, a scope's or a contested name, or rel
+// may lie in no tile or in an inert directory (the registry's
+// UsePathName); or the layer records another directory as its owner. A
+// layer from before records is adopted by its first user. The table is
+// only read: a directory's layer records its own owner (review F3). nil:
+// rel may use it.
+func (m *Manager) layerNameRefused(rel string) error {
 	if m.Names == nil || rel == "" {
 		return nil
 	}
-	var err error
-	if claim {
-		err = m.Names.ClaimPath(rel)
-	} else if _, elsewhere := m.Names.NameHolder(rel); elsewhere {
-		err = errLayerNameTaken
-	}
+	err := m.Names.UsePathName(rel)
 	if err == nil {
-		return nil
+		dir := m.layerDir(termKey(rel))
+		_, serr := os.Stat(dir)
+		err = storeowner.Use(layerOwner(dir), rel, serr == nil, false)
 	}
-	return &LayerNameTaken{fmt.Sprintf("%s: its terminal layer's name %s belongs to another tile (a layer is named after the first 24 characters of its directory and a short hash) — open the terminal in a directory of another name (/docs/elements.md)", rel, termKey(rel))}
+	return layerRefusal(rel, err)
+}
+
+// layerRefusal words err, a refusal of rel's layer, without naming another
+// path.
+func layerRefusal(rel string, err error) error {
+	var taken interface{ Message(reveal bool) string }
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, storeowner.ErrOther) || errors.As(err, &taken):
+		return &LayerNameTaken{fmt.Sprintf("%s: its terminal layer's name %s is another path's (a layer is named after the first 24 bytes of its directory and a short hash) — open the terminal in a directory of another name (/docs/elements.md)", rel, termKey(rel))}
+	}
+	return &LayerNameTaken{fmt.Sprintf("%s: no terminal layer of its own can be kept for it — %v", rel, err)}
 }
 
 // LayerNameTaken is layerNameRefused's refusal (a 409 on the wire).
@@ -147,17 +166,26 @@ type LayerNameTaken struct{ msg string }
 
 func (e *LayerNameTaken) Error() string { return e.msg }
 
-var errLayerNameTaken = errors.New("taken")
-
-// ownLayerName is layerNameRefused with a claim for a session about to
-// mount layer key at rel: the tile's layer, named after the session's
-// directory. A person's own on a partitioned tile is keyed by TileKey and
-// needs none.
-func (m *Manager) ownLayerName(key, rel string) error {
-	if key != termKey(rel) {
-		return nil
+// claimOwnLayer is claimLayer for a session about to mount layer key at
+// rel, the tile's layer named after the session's directory: first
+// layerNameRefused, then — once the layer is held — rel recorded as its
+// owner unless another directory is (of two racing directories with one
+// name, one records it). A person's own on a partitioned tile is keyed by
+// TileKey and needs neither.
+func (m *Manager) claimOwnLayer(key, rel string) (layerClaim, bool, error) {
+	own := key == termKey(rel) && m.Names != nil && rel != ""
+	if own {
+		if err := m.layerNameRefused(rel); err != nil {
+			return layerClaim{}, false, err
+		}
 	}
-	return m.layerNameRefused(rel, true)
+	lc, held, err := m.claimLayer(key)
+	if err == nil && own && !held {
+		if err = layerRefusal(rel, storeowner.Record(layerOwner(lc.dir), rel)); err != nil {
+			m.releaseEnv(key)
+		}
+	}
+	return lc, held, err
 }
 
 // termKey is the per-component key for a terminal's persistent layer.

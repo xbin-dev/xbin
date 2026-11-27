@@ -171,7 +171,7 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !b.claimTileNames(w, auth.PrincipalOf(r), path) { // before anything names it (tilenames.go)
+	if !b.claimTileNames(w, r, path, owner) { // before anything names it (tilenames.go)
 		return
 	}
 	// A removed tile's deployment state at the path goes before the tree is

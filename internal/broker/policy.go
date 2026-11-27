@@ -281,6 +281,12 @@ func (b *Broker) pathLeftovers(path, ownerRef string) []string {
 	if _, err := os.Stat(b.vaultPath(path)); err == nil {
 		out = append(out, "vault secrets")
 	}
+	main, _ := scopeKeys(path, util.MainDeployment) // main's resource data, should the tile root a scope (review F7)
+	for _, rel := range []string{main.Plain, main.Enc} {
+		if ents, err := os.ReadDir(filepath.Join(b.Reg.Root, filepath.FromSlash(rel))); err == nil && len(ents) > 0 { // walk-ok: data/ is xbind's own
+			out = append(out, "resource data ("+rel+")")
+		}
+	}
 	if b.Users != nil {
 		out = append(out, b.Users.PathLeftovers(path, ownerRef)...)
 	}
