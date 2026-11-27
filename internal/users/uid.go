@@ -51,6 +51,11 @@ func UIDOK(uid string) bool {
 // another, which would be a second, empty identity beside the real one.
 // A refusal is the guard's error, and the record is left without a uid.
 func (s *Store) EnsureUID(id, adopt string) (string, error) {
+	// one at a time: a second caller for the same record waits and finds
+	// the first one's uid — its guard is never asked with a volume the
+	// first one's uid has made meanwhile, which it would take for a lost one
+	s.uidMu.Lock()
+	defer s.uidMu.Unlock()
 	s.mu.RLock()
 	u := s.byID[normalizeID(id)]
 	guard := s.uidGuard

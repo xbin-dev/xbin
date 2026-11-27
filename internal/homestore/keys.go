@@ -24,10 +24,15 @@ type sealedError struct {
 	err error
 	// meanwhile: the seal came while this open was under way
 	meanwhile bool
+	// unborn: the account has no home yet, and it would be born encrypted
+	unborn bool
 }
 
 func (e sealedError) Error() string {
-	if e.meanwhile {
+	switch {
+	case e.unborn:
+		return "the vault is sealed — an admin has to unseal it before terminals and agent sessions can start (your home is to be created encrypted with it)"
+	case e.meanwhile:
 		return "the vault was sealed while this home was being opened — it was closed again. An admin has to unseal the vault before terminals and agent sessions can start (your home is encrypted with it)"
 	}
 	return "the vault is sealed — an admin has to unseal it before terminals and agent sessions can start (your home is encrypted with it)"

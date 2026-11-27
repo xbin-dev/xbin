@@ -239,8 +239,10 @@ type Store struct {
 	path string
 	mu   sync.RWMutex
 	byID map[string]*User
-	// uidGuard is asked before a record is given a uid (uid.go)
+	// uidGuard is asked before a record is given a uid; uidMu makes the
+	// givings one at a time (uid.go)
 	uidGuard func(id, uid string) error
+	uidMu    sync.Mutex
 
 	// The ownership/org layer (orgs.go; plans/ownership.md): orgs, the
 	// component-ownership table, named permission sets, workspace-level

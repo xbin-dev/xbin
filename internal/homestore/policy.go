@@ -1,0 +1,284 @@
+package homestore
+
+// policy.go — where a person's home is, for a session (D254, release A:
+// plans/homes/encrypted-homes.md §3.11 "What WP3 has to do with this").
+//
+// The terminal manager asks one question per session — Look before it
+// makes anything, Open where the session's sandbox is built — and gets
+// one of three answers:
+//
+//   - the PLAINTEXT home it always had, homes/<id> on the host, with why
+//     it is not encrypted (Home.Why): the root token's (it has no account),
+//     a home that existed before it could be born encrypted, one that is
+//     migrating (a later release's state), or a NEW home that cannot be
+//     born encrypted here — the operator switched that off, the workspace
+//     has no vault passphrase, it runs without sandboxes, or this host
+//     cannot mount one (the availability probe);
+//   - the person's ENCRYPTED volume, with a lease on it (Open) — created
+//     first when the account has no home yet and one can be born
+//     encrypted;
+//   - a REFUSAL, with the reason: the vault is sealed for a home that is,
+//     or is to be, encrypted; the home cannot be judged (ErrStateUnreadable,
+//     ErrHomeDetached); an earlier hold that will not end (ErrHoldStuck);
+//     an encrypted home on an xbind without sandboxes. Never the plaintext
+//     home in its place, never a fresh volume beside one.
+//
+// Nothing here writes into a home, and the only thing it ever gives an
+// account is the uid its record lacks, through the users store's one way
+// to one (EnsureUID, which asks Detached first) — and only for the birth of
+// an encrypted home.
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+
+	"github.com/xbin-dev/xbin/internal/vault"
+)
+
+// Why a home is not encrypted (Home.Why).
+const (
+	// WhyNoAccount: the root token's home (homes/owner): it has no account,
+	// so no key, and is left exactly as it is.
+	WhyNoAccount = "no-account"
+	// WhyExisting: the home existed — plaintext — before it could be born
+	// encrypted (made by an earlier xbind, or while one of the reasons
+	// below held). Existing homes are migrated by a later release.
+	WhyExisting = "existing"
+	// WhyMigrating: a later release is migrating it; the plaintext home is
+	// the one in use.
+	WhyMigrating = "migrating"
+	// WhyOff: the operator switched off encrypting new homes
+	// (--homes-encrypt=off).
+	WhyOff = "off"
+	// WhyNoVault: the workspace has no vault passphrase (--insecure-vault,
+	// --no-auth): there is nothing to key a home from.
+	WhyNoVault = "no-vault"
+	// WhyNoIsolation: the workspace runs without sandboxes: a session is a
+	// process of xbind's own on the host, with no namespace to keep a
+	// mount in.
+	WhyNoIsolation = "no-isolation"
+	// WhyUnavailable: this host cannot mount one (the availability probe:
+	// gocryptfs, FUSE in a user namespace, the overlay).
+	WhyUnavailable = "unavailable"
+)
+
+// SessionLease is a lease on an open encrypted home, as a session holds it
+// (*Lease).
+type SessionLease interface {
+	// Mount is one clone of the home for one sandbox.
+	Mount() (*os.File, error)
+	// Done is closed once the home's hold is gone.
+	Done() <-chan struct{}
+	// Release gives the lease back, once the sandbox is gone.
+	Release() error
+}
+
+// Home is a person's home as a session gets it (Open) or would get it now
+// (Look).
+type Home struct {
+	// Encrypted: the home is the person's volume — or, when New, is to be
+	// born one.
+	Encrypted bool
+	// New: the account has no home yet. Open makes it: a volume when
+	// Encrypted; otherwise the caller makes the plaintext directory, as it
+	// always did.
+	New bool
+	// Why: for a plaintext home, why it is not encrypted (the Why…
+	// constants); Says, the same in a sentence.
+	Why, Says string
+	// Account: whose volume (Encrypted).
+	Account Account
+	// Lease (Open, Encrypted): the session's lease. Created (Open): the
+	// volume was made by this Open.
+	Lease   SessionLease
+	Created bool
+}
+
+// Policy answers where a person's home is (Look, Open).
+type Policy struct {
+	Store *Store
+	// UID is the account's uid as the users store keeps it, never minted
+	// ("" while it has none); exists: there is such an account.
+	UID func(id string) (uid string, exists bool)
+	// EnsureUID gives the account a uid (users.Store.EnsureUID — which asks
+	// the guard boot wires to Detached first).
+	EnsureUID func(id string) (string, error)
+	// Sealed reports a vault that is sealed — or locked, not set up yet:
+	// no key can be derived either way.
+	Sealed func() bool
+	// Off reports the operator's switch: new homes are not born encrypted
+	// (--homes-encrypt=off). Homes that are encrypted stay so, and open.
+	Off func() bool
+}
+
+// The sentences of the reasons.
+func whySays(why string, avail error) string {
+	switch why {
+	case WhyNoAccount:
+		return "the owner key has no account, so its home is never encrypted"
+	case WhyExisting:
+		return "it was made before homes were created encrypted here; existing homes are encrypted by a later release"
+	case WhyMigrating:
+		return "it is being moved into an encrypted volume; until that is done the unencrypted home is the one in use"
+	case WhyOff:
+		return "the operator switched off encrypting new homes on this host (--homes-encrypt=off)"
+	case WhyNoVault:
+		return "this workspace has no vault passphrase (--insecure-vault or --no-auth), so there is nothing to encrypt a home with"
+	case WhyNoIsolation:
+		return "this workspace runs without sandboxes (--isolate), and an encrypted home is only mounted inside one"
+	case WhyUnavailable:
+		if avail != nil {
+			return "this host cannot mount an encrypted home: " + avail.Error()
+		}
+		return "this host cannot mount an encrypted home"
+	}
+	return ""
+}
+
+// plain is the plaintext home, with why.
+func plain(why string, avail error, isNew bool) Home {
+	return Home{Why: why, Says: whySays(why, avail), New: isNew}
+}
+
+// notBorn is why a NEW home would not be born encrypted now ("" — it
+// would be), and the probe's answer when that is the reason.
+func (p *Policy) notBorn() (string, error) {
+	s := p.Store
+	switch {
+	case p.Off != nil && p.Off():
+		return WhyOff, nil
+	case s.o.NoVault != "" || s.o.Derive == nil:
+		return WhyNoVault, nil
+	case !s.o.Isolated:
+		return WhyNoIsolation, nil
+	}
+	if err := s.Available(); err != nil {
+		return WhyUnavailable, err
+	}
+	return "", nil
+}
+
+// Look answers where id's home is now, for a launcher, a row, or a session
+// about to be prepared — creating nothing, opening nothing, giving the
+// account nothing. A refusal is the error.
+func (p *Policy) Look(id string) (Home, error) { return p.decide(id, false, 0) }
+
+// Open answers id's home for a session that starts now: for an encrypted
+// one with a lease the session holds until its sandbox is gone (created
+// first when the account has none yet), for a plaintext one the reason it
+// is not encrypted — the caller makes and binds the directory as it always
+// did. A refusal is the error, and nothing is then left open or made.
+func (p *Policy) Open(id string) (Home, error) { return p.decide(id, true, 0) }
+
+func (p *Policy) decide(id string, open bool, again int) (Home, error) {
+	s := p.Store
+	uid, exists := "", false
+	if p.UID != nil {
+		uid, exists = p.UID(id)
+	}
+	if !exists || id == "owner" || !accountRe.MatchString(id) {
+		// the root token's "owner", or no account at all: its home is the
+		// plaintext one it always had, untouched
+		return plain(WhyNoAccount, nil, false), nil
+	}
+	a := Account{ID: id, Instance: uid}
+	st := StatePlain
+	if uid == "" {
+		// An account with no uid: no volume can be keyed by one — unless
+		// it is the account's own under the uid its record LOST, which is
+		// refused with the reason (checkAccount's). Otherwise it is judged
+		// as one with no volume, the world first (homes/ is the directory
+		// it was; a record without its .enc)
+		if len(s.Detached(id, "")) > 0 {
+			_, err := s.StateOf(a)
+			return Home{}, err
+		}
+		if err := s.checkWorld(); err != nil {
+			return Home{}, err
+		}
+	} else {
+		var err error
+		if st, err = s.StateOf(a); err != nil {
+			if errors.Is(err, ErrNotAnAccount) {
+				return plain(WhyNoAccount, nil, false), nil
+			}
+			return Home{}, err
+		}
+	}
+	switch st {
+	case StateEncrypted:
+		if !s.o.Isolated {
+			return Home{}, fmt.Errorf("%w: this workspace runs without sandboxes (--isolate), and your home is encrypted: it is only mounted inside one, never on the host — restart xbind with --isolate", ErrUnavailable)
+		}
+		h := Home{Encrypted: true, Account: a}
+		if open {
+			l, err := s.Acquire(a)
+			if err != nil {
+				return Home{}, err
+			}
+			h.Lease = l
+		}
+		return h, nil
+	case StateMigrating:
+		return plain(WhyMigrating, nil, false), nil
+	}
+	// plain: the account's own directory on the host, or no home yet
+	switch _, err := os.Lstat(s.plainHome(a)); {
+	case err == nil:
+		why, avail := p.notBorn()
+		if why == "" || why == WhyUnavailable {
+			why, avail = WhyExisting, nil // (what it is, more than what the host can do today)
+		}
+		return plain(why, avail, false), nil
+	case !errors.Is(err, fs.ErrNotExist):
+		return Home{}, fmt.Errorf("%w: %v", ErrStateUnreadable, err)
+	}
+	// no home yet
+	if why, avail := p.notBorn(); why != "" {
+		return plain(why, avail, true), nil
+	}
+	if p.Sealed != nil && p.Sealed() {
+		return Home{}, sealedError{err: vault.ErrSealed, unborn: true}
+	}
+	h := Home{Encrypted: true, New: true, Account: a}
+	if !open {
+		return h, nil
+	}
+	if uid == "" {
+		if p.EnsureUID == nil {
+			return Home{}, fmt.Errorf("%w: account %s has no instance, and none can be given here", ErrStateUnreadable, id)
+		}
+		var err error
+		if uid, err = p.EnsureUID(id); err != nil {
+			return Home{}, fmt.Errorf("%w: your account's identity could not be recorded: %w", ErrStateUnreadable, err)
+		}
+		a.Instance, h.Account = uid, Account{ID: id, Instance: uid}
+	}
+	if err := s.Create(a); err != nil {
+		if errors.Is(err, ErrHomeExists) && again == 0 {
+			// made meanwhile — by another session's start, most likely: as
+			// it is now, once
+			return p.decide(id, open, again+1)
+		}
+		return Home{}, err
+	}
+	l, err := s.Acquire(a)
+	if err != nil {
+		return Home{}, err
+	}
+	h.Lease, h.Created = l, true
+	return h, nil
+}
+
+// NewHome answers how a new account's home would be created now:
+// encrypted, or plaintext with the reason (the switch, no vault
+// passphrase, no sandboxes, this host). A sealed vault is no reason — it
+// refuses the session instead — and is not asked.
+func (p *Policy) NewHome() Home {
+	if why, avail := p.notBorn(); why != "" {
+		return plain(why, avail, true)
+	}
+	return Home{Encrypted: true, New: true}
+}
