@@ -91,7 +91,7 @@ func runInit(specPath string) error {
 	dbg(s.Debug, "mount propagation rprivate")
 
 	// A private tmpfs to hold the new root and (if needed) the overlay dirs.
-	base, dropBase, err := privateBase("bxroot.", 0, "mode=0755"+s.tmpfsSize())
+	base, dropBase, err := privateBase(s.BaseDir, "bxroot.", 0, "mode=0755"+s.tmpfsSize())
 	if err != nil {
 		return err
 	}
@@ -786,14 +786,17 @@ func mountAt(newroot, rel, source, fstype string, flags uintptr, data string) er
 // privateBase makes the private tmpfs an init builds its new root in, and
 // answers its path and what removes its mount point again.
 //
-// The mount point is a directory this init makes itself, with a name
-// nobody can know before it exists (os.MkdirTemp, mode 0700) — never a
-// fixed one: the init is pid 1 of its pid namespace, so a name made from
-// its pid was the SAME path for every sandbox and every hold of every
-// xbind on the host, in a directory every local user writes (/tmp), and a
-// file put there by anyone stopped them all from starting. The tmpfs is
-// mounted in this init's own mount namespace; the host sees an empty
-// directory, and only until drop.
+// The mount point is a directory this init makes itself, in dir — xbind's
+// base directory, which nobody else can write (SetBaseDir); "" = the temp
+// directory — with a name nobody can know before it exists (os.MkdirTemp,
+// mode 0700). Never a fixed one: the init is pid 1 of its pid namespace,
+// so a name made from its pid was the SAME path for every sandbox and
+// every hold of every xbind on the host, in a directory every local user
+// writes (/tmp), and a file put there by anyone stopped them all from
+// starting. The tmpfs is mounted in this init's own mount namespace; the
+// host sees an empty directory, and only until drop. An init killed
+// before that leaves the empty directory; the next xbind's sweep takes it
+// (sweepBaseDir).
 //
 // drop removes that directory. Once the init has left the host's tree
 // (pivot_root, the old root detached) the directory is no mount point of
@@ -801,12 +804,15 @@ func mountAt(newroot, rel, source, fstype string, flags uintptr, data string) er
 // parent directory opened here — the host's tree being unreachable by
 // path by then. Before that (a start that fails) the tmpfs is unmounted
 // first. Calling it again does nothing.
-func privateBase(prefix string, flags uintptr, data string) (base string, drop func(), err error) {
-	parent, err := unix.Open(os.TempDir(), unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return "", nil, must(err, "open "+os.TempDir())
+func privateBase(dir, prefix string, flags uintptr, data string) (base string, drop func(), err error) {
+	if dir == "" {
+		dir = os.TempDir()
 	}
-	base, err = os.MkdirTemp(os.TempDir(), prefix)
+	parent, err := unix.Open(dir, unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return "", nil, must(err, "open "+dir)
+	}
+	base, err = os.MkdirTemp(dir, prefix)
 	if err != nil {
 		unix.Close(parent)
 		return "", nil, must(err, "mkdir base")

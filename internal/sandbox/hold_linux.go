@@ -464,7 +464,7 @@ func holdMount(s *Spec) (int, *exec.Cmd, error) {
 	if err := unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, ""); err != nil {
 		return -1, nil, must(err, "make-rprivate /")
 	}
-	base, dropBase, err := privateBase("bxhold.", unix.MS_NOSUID|unix.MS_NODEV, "mode=0755,size=1m")
+	base, dropBase, err := privateBase(s.BaseDir, "bxhold.", unix.MS_NOSUID|unix.MS_NODEV, "mode=0755,size=1m")
 	if err != nil {
 		return -1, nil, err
 	}

@@ -488,3 +488,207 @@ func TestBaseDirectoryIsPrivate(t *testing.T) {
 	h.Cleanup()
 	left("after a sandbox that failed to start")
 }
+
+// initChildren are this process's children that are a sandbox's init.
+func initChildren(t *testing.T) []int {
+	t.Helper()
+	var out []int
+	tasks, _ := filepath.Glob(fmt.Sprintf("/proc/%d/task/*/children", os.Getpid()))
+	for _, task := range tasks {
+		b, _ := os.ReadFile(task)
+		for _, f := range strings.Fields(string(b)) {
+			var pid int
+			if _, err := fmt.Sscan(f, &pid); err != nil {
+				continue
+			}
+			if cmd, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid)); bytes.Contains(cmd, []byte(InitArg)) {
+				out = append(out, pid)
+			}
+		}
+	}
+	return out
+}
+
+// With a base directory set, what a launch makes on the host — the spec
+// file, the init's mount point — is made THERE, in a directory only this
+// user can write, never in the temp directory; nothing of it stays. An
+// init killed between making its mount point and leaving the host's tree
+// leaves one EMPTY directory, which the next start's sweep removes. A
+// base directory that is gone does not stop a launch.
+func TestLaunchUsesTheBaseDirectory(t *testing.T) {
+	rootfs := holdRootfs(t)
+	lower, upper, work := holdDirs(t)
+	tmp := filepath.Join(t.TempDir(), "tmp")
+	mkdir(t, tmp)
+	t.Setenv("TMPDIR", tmp)
+	base := filepath.Join(t.TempDir(), "xbin-0a1b2c3d", "sbx")
+	useBaseDir(t, base)
+	fuseWas, fuseSet := os.LookupEnv("XBIN_FUSE_OVERLAYFS")
+
+	for name, fuse := range holdFlavours() {
+		hd, err := StartHold(HoldSpec{Lower: lower, Upper: upper, Work: work, Fuse: fuse}, os.Getuid(), os.Getgid())
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		// up: its init has pivoted, and its mount point is gone again
+		if got := names(t, base); got != "" {
+			t.Fatalf("%s: with the hold up the base directory holds %q", name, got)
+		}
+		out := holdRun(t, rootfs, hd, lower, `cat ~/a && echo SANDBOX-''RAN`)
+		if !strings.Contains(out, "SANDBOX-RAN") {
+			t.Fatalf("%s: a sandbox with a base directory:\n%s", name, out)
+		}
+		hd.Close()
+		if got := names(t, base); got != "" {
+			t.Fatalf("%s: the base directory holds %q after the hold and a sandbox", name, got)
+		}
+	}
+	if got := names(t, tmp); got != "" {
+		t.Fatalf("the temp directory was used though a base directory is set: %q", got)
+	}
+
+	// The spec file: made in the base directory, for this user alone, and
+	// gone with the launch.
+	spec := &Spec{Lower: []string{rootfs}, Entry: "/bin/sh", Argv: []string{"sh", "-c", "true"}, HostUID: os.Getuid(), HostGID: os.Getgid()}
+	_, h, err := Launch(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	made := names(t, base)
+	if !baseSpecName.MatchString(made) {
+		t.Fatalf("a launch's spec file: the base directory holds %q", made)
+	}
+	if fi, err := os.Lstat(filepath.Join(base, made)); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("the spec file: %v %v", fi, err)
+	}
+	if got := names(t, tmp); got != "" {
+		t.Fatalf("a launch made %q in the temp directory though a base directory is set", got)
+	}
+	h.Cleanup()
+	if got := names(t, base); got != "" {
+		t.Fatalf("a launch that was never started left %q", got)
+	}
+
+	// An init killed in the window. fuse-overlayfs's stand-in never serves,
+	// so the init waits — its mount point made, the host's tree not left —
+	// until it is killed. Once for a hold, once for a sandbox's own root.
+	stall := filepath.Join(t.TempDir(), "fuse-overlayfs")
+	if err := os.WriteFile(stall, []byte("#!/bin/sh\nexec sleep 60\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		kind, prefix string
+		start        func() error // starts it and returns once it has ended
+	}{
+		{"a hold", "bxhold.", func() error {
+			hd, err := StartHold(HoldSpec{Lower: lower, Upper: upper, Work: work, Fuse: stall}, os.Getuid(), os.Getgid())
+			if err == nil {
+				hd.Close()
+			}
+			return err
+		}},
+		{"a sandbox", "bxroot.", func() error {
+			cmd, h, err := Launch(&Spec{Lower: []string{rootfs}, Entry: "/bin/sh", Argv: []string{"sh", "-c", "true"}, HostUID: os.Getuid(), HostGID: os.Getgid()})
+			if err != nil {
+				return err
+			}
+			defer h.Cleanup()
+			if err := cmd.Start(); err != nil {
+				return err
+			}
+			if err := h.SetupUserns(); err != nil {
+				_ = cmd.Process.Kill()
+			}
+			return cmd.Wait()
+		}},
+	} {
+		before := map[int]bool{}
+		for _, pid := range initChildren(t) {
+			before[pid] = true
+		}
+		if c.prefix == "bxroot." {
+			os.Setenv("XBIN_FUSE_OVERLAYFS", stall) // its root is then fuse-overlayfs's to mount (put back below)
+		}
+		ended := make(chan error, 1)
+		go func() { ended <- c.start() }()
+		deadline := time.Now().Add(20 * time.Second)
+		var left string
+		for {
+			left = names(t, base)
+			if strings.HasPrefix(left, c.prefix) && !strings.Contains(left, " ") {
+				break // the mount point is made, and the spec file consumed
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s never made its mount point (the base directory holds %q)", c.kind, left)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		if !baseMountName.MatchString(left) {
+			t.Fatalf("%s's mount point is named %q: the sweep would not take it", c.kind, left)
+		}
+		if got := names(t, tmp); got != "" {
+			t.Fatalf("%s made %q in the temp directory though a base directory is set", c.kind, got)
+		}
+		killed := 0
+		for _, pid := range initChildren(t) {
+			if !before[pid] {
+				if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
+					t.Fatal(err)
+				}
+				killed++
+			}
+		}
+		if killed != 1 {
+			t.Fatalf("killed %d inits, want the one of %s", killed, c.kind)
+		}
+		select {
+		case err := <-ended:
+			if err == nil {
+				t.Fatalf("%s whose init was killed started", c.kind)
+			}
+		case <-time.After(40 * time.Second):
+			t.Fatalf("%s did not end after its init was killed", c.kind)
+		}
+		// what the crash left: that one directory, empty, a mount of nothing here
+		if got := names(t, base); got != left {
+			t.Fatalf("%s: after the kill the base directory holds %q, want %q", c.kind, got, left)
+		}
+		if got := names(t, filepath.Join(base, left)); got != "" {
+			t.Fatalf("%s: the crashed init's mount point is not empty on the host: %q", c.kind, got)
+		}
+		holdNoMounts(t, base)
+		// the next start: the sweep takes it
+		if err := SetBaseDir(base); err != nil {
+			t.Fatal(err)
+		}
+		if got := names(t, base); got != "" {
+			t.Fatalf("%s: the sweep left %q", c.kind, got)
+		}
+	}
+	if fuseSet {
+		os.Setenv("XBIN_FUSE_OVERLAYFS", fuseWas)
+	} else {
+		os.Unsetenv("XBIN_FUSE_OVERLAYFS")
+	}
+
+	// The base directory gone while xbind runs: launches go on, in the
+	// temp directory, and leave nothing there either.
+	if err := os.Remove(base); err != nil { // (the test's own, empty)
+		t.Fatal(err)
+	}
+	hd, err := StartHold(HoldSpec{Lower: lower, Upper: upper, Work: work}, os.Getuid(), os.Getgid())
+	if err != nil {
+		t.Fatalf("a hold after the base directory went: %v", err)
+	}
+	out := holdRun(t, rootfs, hd, lower, `echo SANDBOX-''RAN`)
+	hd.Close()
+	if !strings.Contains(out, "SANDBOX-RAN") {
+		t.Fatalf("a sandbox after the base directory went:\n%s", out)
+	}
+	if launchBaseDir() != "" {
+		t.Fatalf("launches still name the lost base directory %q", launchBaseDir())
+	}
+	if got := names(t, tmp); got != "" {
+		t.Fatalf("the temp directory holds %q", got)
+	}
+}

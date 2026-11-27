@@ -230,7 +230,17 @@ its own** — a *hold* (`sandbox.StartHold`, `internal/sandbox/hold*.go`):
   (`privateBase`, for every sandbox's init too): the name used to be made
   from the init's pid, which is 1 in every pid namespace — one path in
   `/tmp` for every hold and sandbox on the host, where a file put by any
-  local user stopped them all;
+  local user stopped them all. It is made, with the launch's spec file,
+  in a directory only xbind's user can write (`sandbox.SetBaseDir`; boot
+  names `<runtime dir>/xbin-<hash>/sbx` beside the run directory —
+  `/run/xbin/…` under the systemd unit, `$XDG_RUNTIME_DIR/…` for a user's
+  install, `$TMPDIR/xbin-<hash>/sbx` where neither is set), so the moment
+  it exists on the host is in a place nobody else can touch; an init
+  killed in that moment leaves one empty directory, which the next boot
+  removes by its exact name and kind (`sweepBaseDir`). Where no such
+  directory can be had, or it goes while xbind runs, launches use the
+  temp directory — names nobody knows beforehand, modes nobody else can
+  open;
 - xbind counts the sessions on a hold (`internal/term/homecopy.go`); the
   last one to end ends the hold (SIGKILL of its pid 1, which takes
   fuse-overlayfs with it; the process is reaped before the count is

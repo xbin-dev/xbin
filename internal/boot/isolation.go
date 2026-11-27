@@ -14,6 +14,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/deps"
 	"github.com/xbin-dev/xbin/internal/gpu"
 	"github.com/xbin-dev/xbin/internal/layers"
+	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 )
 
@@ -40,6 +41,13 @@ func (st *State) stepConfine() error {
 		return fmt.Errorf("--isolate: rootfs %q not found", cfg.Rootfs)
 	}
 	st.rootfs = abs
+	// What a sandbox's launch has to make on the host — its spec file and,
+	// until its init has pivoted, the init's mount point — goes in a
+	// directory of xbind's own beside its run directory, never the shared
+	// temp directory; what an earlier xbind left there is removed. Not
+	// under the workspace: a terminal binds the workspace recursively, and
+	// an init's private tmpfs must not ride into a sandbox with it.
+	st.setLaunchDir()
 	confine.Configure(abs)
 	return nil
 }
@@ -115,4 +123,19 @@ func (st *State) stepIsolation() error {
 			"reason", reason)
 	}
 	return nil
+}
+
+// setLaunchDir names the sandbox package's base directory (sandbox.
+// SetBaseDir): the first of xbind's runtime locations that takes it. Where
+// none does — every one of them belongs to someone else, or cannot be
+// made — launches keep using the temp directory, with names nobody knows
+// beforehand, and the log says so.
+func (st *State) setLaunchDir() {
+	var last error
+	for _, dir := range runner.LaunchDirs(st.WS) {
+		if last = sandbox.SetBaseDir(dir); last == nil {
+			return
+		}
+	}
+	slog.Warn("sandboxes: no private directory for their launches — they use the temp directory", "err", last)
 }
