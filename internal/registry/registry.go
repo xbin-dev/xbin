@@ -543,7 +543,7 @@ func (r *Registry) Rescan() error {
 			hasManifest = true // a manifest that can't be read is one that doesn't parse
 			c.ManifestErr, c.partition.unread = err.Error(), "its xbin.json can't be read"
 		}
-		if _, err := os.Stat(filepath.Join(p, "index.html")); err == nil {
+		if tileHasFile(r.Root, rel, "index.html") { // in the directory itself, never one a link swapped onto it leads to
 			c.HasIndex = true
 		}
 		if hasManifest || c.HasIndex {

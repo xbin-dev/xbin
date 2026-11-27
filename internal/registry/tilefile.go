@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
+	"path/filepath"
 
 	"github.com/xbin-dev/xbin/internal/fsutil"
 )
@@ -26,17 +28,36 @@ const manifestMax = checkpointFileMax
 // directory (the scan always read those as no manifest); otherwise the
 // error is the reason in words, for the tile's ManifestErr — never the
 // file's content or a host path.
+//
+// The directory is opened once and name is opened beneath what was opened
+// (openTileDir): a directory that is no longer one reached without a link —
+// its tile's writers swapped it since the walk listed it — is absent, for
+// certain. It was told apart from "the manifest is a link out of the tile"
+// by opening the directory a second time after the failure, by its path:
+// swapped back in between, a plain sub-directory of a tile was registered as
+// a tile whose manifest can't be read, and everything xbind then does for
+// a tile by its path (its repository's git init, without isolation) ran
+// where the next swap led.
 func readTileFile(root, rel, name string) ([]byte, error) {
-	f, err := fsutil.OpenIn(root, rel, name)
+	dir, done, err := openTileDir(root, rel)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	f, err := fsutil.OpenBeneath(dir, name)
+	if err != nil {
+		// Whatever the opener met, a manifest that can't be read is one that
+		// is THERE: asked of the opened directory itself. (Without openat2
+		// the opener resolves by path, and a directory swapped under it
+		// answers with whatever the race left — "invalid argument".)
+		if _, lerr := os.Lstat(filepath.Join(dir, name)); lerr != nil {
+			return nil, errAbsent
+		}
+	}
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, errAbsent
 	case errors.Is(err, fsutil.ErrEscapes):
-		if d, derr := fsutil.OpenIn(root, rel, ""); derr != nil {
-			return nil, errAbsent // the directory itself was swapped for a link since the walk: no tile's any more
-		} else {
-			d.Close()
-		}
 		return nil, fmt.Errorf("%s leaves the tile through a symbolic link: not read", name)
 	case errors.Is(err, fsutil.ErrNotRegular):
 		return nil, fmt.Errorf("%s is not a regular file: not read", name)
@@ -90,4 +111,38 @@ func depsProblem(root, rel string) string {
 		return DepsNotDir
 	}
 	return ""
+}
+
+// openTileDir opens the directory rel the scan walked — reached from the
+// workspace root without any symbolic link, or errAbsent: no tile is there
+// (any more), whatever the reason — and answers the path its entries are opened beneath: the
+// opened directory itself where the platform can name one (dirPath), so
+// nothing swapped onto rel afterwards changes what is read. done closes it.
+func openTileDir(root, rel string) (dir string, done func(), err error) {
+	d, err := fsutil.OpenIn(root, rel, "")
+	if err != nil {
+		// a link, gone, not a directory, not readable: whatever the walk
+		// listed there a moment ago, nothing of a tile can be read from it
+		// (as before the scan read manifests this way: any failure to read
+		// one meant no manifest)
+		return "", nil, errAbsent
+	}
+	if fi, err := d.Stat(); err != nil || !fi.IsDir() {
+		d.Close()
+		return "", nil, errAbsent
+	}
+	return dirPath(d, filepath.Join(root, filepath.FromSlash(rel))), func() { d.Close() }, nil
+}
+
+// tileHasFile reports whether name is there in the directory rel the scan
+// walked, as os.Stat would say — in the directory that is opened without a
+// link, never in one a link swapped onto rel leads to.
+func tileHasFile(root, rel, name string) bool {
+	dir, done, err := openTileDir(root, rel)
+	if err != nil {
+		return false
+	}
+	defer done()
+	_, err = os.Stat(filepath.Join(dir, name))
+	return err == nil
 }

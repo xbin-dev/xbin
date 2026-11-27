@@ -199,9 +199,17 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 	var cmd *exec.Cmd
 	var h *sandbox.Handle
 	if fs == "" {
+		dir, release, err := c.directDir()
+		if err != nil {
+			return Result{}, err
+		}
+		defer release()
 		cmd = exec.CommandContext(ctx, c.Argv[0], c.Argv[1:]...) // exec-ok: isolation off — no sandbox exists, tiles already run as xbind
-		cmd.Dir = c.Dir
+		cmd.Dir = dir
 		cmd.Env = append(hostEnv(), c.Env...)
+		if dir != c.Dir {
+			cmd.Env = append(cmd.Env, "PWD="+c.Dir) // (never the descriptor's path, which is gone after the exec)
+		}
 	} else {
 		spec := &sandbox.Spec{
 			Lower: []string{fs},
