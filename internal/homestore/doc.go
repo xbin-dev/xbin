@@ -72,8 +72,9 @@
 //     (data/vault/.barrier.json); the volume's own master key is wrapped,
 //     in vol/gocryptfs.conf, by the volume's password.
 //   - While the vault is unsealed: the data key is in xbind's memory
-//     (vault.Barrier, an mlocked page) — and with it every home's key can
-//     be derived. No home's key IS derived until that home is opened.
+//     (vault.Barrier; kept out of swap only where mlock succeeds) — and
+//     with it every home's key can be derived. No home's key IS derived
+//     until that home is opened.
 //   - Opening a home (Acquire, the first lease): xbind derives the
 //     password — Barrier.DeriveKey("home:<id>:<instance>"), 32 bytes, as
 //     its base64 text — writes the text and a newline into a pipe, and
