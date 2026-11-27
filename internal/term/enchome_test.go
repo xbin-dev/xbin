@@ -621,6 +621,10 @@ func TestEncHomePlainBirthAndPin(t *testing.T) {
 	if _, err := os.Lstat(HomeDir(m.Root, "fred")); err == nil {
 		t.Fatal("a plaintext home was made after the store refused its birth")
 	}
+	if n := f.uses("fred"); n != 0 {
+		// (a use left out would refuse every later move of fred's home: D256)
+		t.Fatalf("a refused birth kept its plain use: %d", n)
+	}
 	// the root token has no record: no pin, and no birth through the store
 	tok := auth.Principal{Owner: true, Via: "bearer"}
 	if pinOf(tok) != (homestore.Pin{}) {

@@ -487,3 +487,31 @@ func TestMigrationRunsInALeaf(t *testing.T) {
 		t.Fatalf("a run that met its ceiling: %v", err)
 	}
 }
+
+// A plain use is pinned like a look (UsePlain(id, pin)): for an account
+// that was replaced since the session was authenticated, it is refused,
+// asked under the id's lock (ErrAccountReplaced).
+func TestUsePlainIsPinned(t *testing.T) {
+	s, _ := newTestStore(t, nil)
+	a := acct("alice")
+	mustWrite(t, filepath.Join(s.plainHome(a), ".bashrc"), "hers")
+	created := int64(1700000000)
+	p := &Policy{Store: s, UID: func(id string) (string, bool) { return a.Instance, id == "alice" },
+		Record: func(id string) (Pin, bool) { return Pin{UID: a.Instance, Created: created}, id == "alice" }}
+	pin := Pin{UID: a.Instance, Created: 1700000000}
+	rel, err := p.UsePlain("alice", pin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel()
+	created = 1800000000 // deleted and made again under the id
+	if rel, err := p.UsePlain("alice", pin); !errors.Is(err, ErrAccountReplaced) {
+		if rel != nil {
+			rel()
+		}
+		t.Fatalf("a plain use for a replaced account: %v", err)
+	}
+	if n := s.PlainUses("alice"); n != 0 {
+		t.Fatalf("uses: %d", n)
+	}
+}

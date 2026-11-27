@@ -1285,26 +1285,36 @@ func TestMigrateSyncFailure(t *testing.T) {
 	w, o := migWorld(t, nil)
 	a := acct("alice")
 	w.fixtureHome("alice", false)
-	var opened time.Time
-	var copied time.Time
+	cipher := filepath.Join(w.s.dir(a), volumeDir)
+	// the descriptors of the cipher directory that are open when the copy
+	// has run: the one synced must be one of them — opened BEFORE the copy
+	// wrote (an fd opened after it is not told of an earlier writeback error)
+	before := map[uintptr]bool{}
 	w.s.migrateHook = func(p string) error {
-		if p == "copied" {
-			copied = time.Now()
+		if p != "copied" {
+			return nil
+		}
+		ents, _ := os.ReadDir("/proc/self/fd")
+		for _, e := range ents {
+			if l, err := os.Readlink("/proc/self/fd/" + e.Name()); err == nil && l == cipher {
+				n, _ := strconv.Atoi(e.Name())
+				before[uintptr(n)] = true
+			}
 		}
 		return nil
 	}
+	synced := false
 	w.s.syncHook = func(f *os.File) error {
-		fi, err := f.Stat()
-		if err != nil || !fi.IsDir() {
-			return errors.New("not the cipher directory")
+		if l, err := os.Readlink("/proc/self/fd/" + strconv.Itoa(int(f.Fd()))); err != nil || l != cipher {
+			return fmt.Errorf("syncfs of %q, not the cipher directory", l)
 		}
-		opened = time.Now()
+		synced = before[f.Fd()]
 		return syscall.EIO
 	}
 	out := w.migrate(a, o)
 	w.s.migrateHook, w.s.syncHook = nil, nil
-	if out.Result != ResultMigrating || !strings.Contains(out.Why, "could not be written to disk") || opened.Before(copied) {
-		t.Fatalf("a failed sync: %+v", out)
+	if out.Result != ResultMigrating || !strings.Contains(out.Why, "could not be written to disk") || !synced {
+		t.Fatalf("a failed sync (the fd synced was open before the copy: %v): %+v", synced, out)
 	}
 	if st, _ := w.s.StateOf(a); st != StateMigrating {
 		t.Fatalf("flipped after a failed sync: %s", st)
