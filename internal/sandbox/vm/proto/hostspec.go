@@ -27,9 +27,18 @@ type HostSpec struct {
 	GuestMAC string `json:"guestMac,omitempty"`
 	Net      *Net   `json:"net,omitempty"`
 
-	Hostname string   `json:"hostname,omitempty"`
-	Mounts   []Mount  `json:"mounts,omitempty"` // exported to the guest, parents first
-	Local    []string `json:"local,omitempty"`  // guest-local dirs (Config.Local)
+	Hostname string  `json:"hostname,omitempty"`
+	Mounts   []Mount `json:"mounts,omitempty"` // exported to the guest, parents first
+	// ExportsByPath (tests) says the jail passes no descriptors of its
+	// exports (Mount.FD) and the shim opens each by its path: a jail whose
+	// mount points are not walked (no sandbox.Spec.NoFollow) has none to
+	// pass. Nothing xbind launches sets it — every spec of its own has
+	// NoFollow — and without it the jail's init and the shim both refuse an
+	// export that was not passed open, so a spec that lost its NoFollow
+	// fails its start instead of going back to paths a guest can redirect
+	// (D257).
+	ExportsByPath bool     `json:"exportsByPath,omitempty"`
+	Local         []string `json:"local,omitempty"` // guest-local dirs (Config.Local)
 
 	// Backends: Listen is the host path the shim serves once the guest
 	// process listens on Guest.Listen; Gateway the host socket the guest's

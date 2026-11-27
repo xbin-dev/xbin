@@ -313,4 +313,22 @@ func TestVMExportsAreOpenedByTheInit(t *testing.T) {
 			t.Errorf("Launch's caller sees a descriptor number in its own spec (mount %d: %d)", i, m.FD)
 		}
 	}
+
+	// A jail whose mount points are not walked has no descriptors to pass:
+	// its start is refused, never served by path — unless the spec says so
+	// itself (ExportsByPath: tests of the VM path that have no such root).
+	spec.NoFollow = false
+	if out, err := runBindProbeSpec(t, spec); err == nil || !strings.Contains(out["_output"], "are passed open") {
+		t.Errorf("a VM sandbox without walked mount points started (%v): %v", err, out)
+	}
+	spec.VM.ExportsByPath = true
+	out, err = runBindProbeSpec(t, spec)
+	if err != nil {
+		t.Fatalf("a VM sandbox whose spec asks for exports by path: %v\n%s", err, out["_output"])
+	}
+	for _, m := range spec.VM.Mounts {
+		if out[m.Path] != "no descriptor (0)" {
+			t.Errorf("the export %s by path reached the shim as %q", m.Path, out[m.Path])
+		}
+	}
 }

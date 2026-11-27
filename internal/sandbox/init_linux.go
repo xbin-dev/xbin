@@ -229,10 +229,16 @@ func runInit(specPath string) error {
 	}
 
 	if s.VM != nil {
-		if nf != nil { // the exports, opened once: the shim never resolves their paths (init_vm_linux.go)
+		// the exports, opened once: the shim never resolves their paths
+		// (init_vm_linux.go). A root whose mount points are not walked has
+		// nothing to pass, and is refused unless its spec says so itself.
+		switch {
+		case nf != nil:
 			if err := openVMExports(nf, &s); err != nil {
 				return err
 			}
+		case !s.VM.ExportsByPath:
+			return fmt.Errorf("vm sandbox: its exports are passed open to its file server, which takes a root whose mount points are walked (Spec.NoFollow): refused")
 		}
 		if err := writeVMSpec(newroot, &s); err != nil {
 			return must(err, "write vm spec")

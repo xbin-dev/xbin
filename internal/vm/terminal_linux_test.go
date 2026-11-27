@@ -31,14 +31,15 @@ func TestVMSandboxTerminalResize(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec := &sandbox.Spec{
-		Lower:   []string{m.Rootfs},
-		Binds:   []sandbox.Bind{{Src: ws, Dst: ws, RO: true, Layout: true}},
-		Entry:   "/bin/sh",
-		Argv:    []string{"sh", "-c", `stty size; echo ready; read a; stty size; echo "got:$a"; exit 4`},
-		Env:     []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"},
-		Cwd:     ws,
-		HostUID: os.Getuid(),
-		HostGID: os.Getgid(),
+		Lower:    []string{m.Rootfs},
+		Binds:    []sandbox.Bind{{Src: ws, Dst: ws, RO: true, Layout: true}},
+		Entry:    "/bin/sh",
+		Argv:     []string{"sh", "-c", `stty size; echo ready; read a; stty size; echo "got:$a"; exit 4`},
+		Env:      []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"},
+		Cwd:      ws,
+		HostUID:  os.Getuid(),
+		HostGID:  os.Getgid(),
+		NoFollow: true, // as every spec xbind launches: the jail passes its exports open (D257)
 	}
 	if err := m.Apply(context.Background(), spec, Options{MemMiB: 512, TTY: true}); err != nil {
 		t.Fatal(err)

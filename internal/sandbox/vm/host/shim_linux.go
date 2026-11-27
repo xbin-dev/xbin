@@ -50,14 +50,8 @@ func Main(specPath string) int {
 	s := &shim{hs: hs, serial: newRing(64 << 10)}
 	// the exports the init opened (proto.Mount.FD): the shim's alone —
 	// before the VMM starts, which must never inherit them
-	for _, m := range hs.Mounts {
-		if m.FD <= 0 {
-			continue
-		}
-		if _, err := unix.FcntlInt(uintptr(m.FD), unix.F_GETFD, 0); err != nil {
-			return fail(nil, "the export %s was not passed open (fd %d): %v", m.Path, m.FD, err)
-		}
-		unix.CloseOnExec(m.FD)
+	if err := adoptExports(&hs); err != nil {
+		return fail(nil, "%v", err)
 	}
 	if hs.Resident { // before the VMM starts: it must never inherit the factory
 		if s.factory, err = adoptFactory(hs.AgentFD); err != nil {
@@ -508,10 +502,13 @@ func (s *shim) serveMount(c net.Conn) {
 	// the mount the init made and opened, never the path again: a
 	// directory on it may be a link by now (proto.Mount.FD)
 	var fs *fusefs.FS
-	if export.FD > 0 {
+	switch {
+	case export.FD > 0:
 		fs, err = fusefs.NewFD(export.FD, export.Path, export.RO, nested)
-	} else {
+	case s.hs.ExportsByPath: // (tests: adoptExports refused anything else)
 		fs, err = fusefs.New(export.Path, export.RO, nested)
+	default:
+		err = errors.New("it was not passed open")
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "vm sandbox: file server %s: %v\r\n", export.Path, err)
@@ -522,6 +519,29 @@ func (s *shim) serveMount(c net.Conn) {
 	s.files = append(s.files, fs)
 	s.mu.Unlock()
 	_ = fusefs.Serve(c, fs)
+}
+
+// adoptExports takes the exports the jail's init opened (proto.Mount.FD) as
+// the shim's alone, before the VMM starts, which must never inherit them:
+// each is checked open and made close-on-exec. An export that was not passed
+// open is refused — the file server would have to open it by its path,
+// which holds the session's tile and can lead anywhere in the jail by the
+// time a guest asks (D257) — unless the spec says its jail passes none
+// (ExportsByPath: tests whose root has no walked mount points).
+func adoptExports(hs *proto.HostSpec) error {
+	for _, m := range hs.Mounts {
+		if m.FD <= 0 {
+			if !hs.ExportsByPath {
+				return fmt.Errorf("the export %s was not passed open: refused (the jail's init passes each export's descriptor; a spec without walked mount points must say exportsByPath itself)", m.Path)
+			}
+			continue
+		}
+		if _, err := unix.FcntlInt(uintptr(m.FD), unix.F_GETFD, 0); err != nil {
+			return fmt.Errorf("the export %s was not passed open (fd %d): %v", m.Path, m.FD, err)
+		}
+		unix.CloseOnExec(m.FD)
+	}
+	return nil
 }
 
 // readLine reads one \n-terminated line byte by byte (nothing past it is
