@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/confine"
 )
@@ -48,7 +50,10 @@ func TestFlipRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := try(gen0); !errors.Is(err, errFlipRefused) || !strings.Contains(err.Error(), "session") {
+	// a use that is still out — held since before the generation was read,
+	// so only the count of uses can refuse it
+	genHeld, _ := s.plainQuiet("alice")
+	if err := try(genHeld); !errors.Is(err, errFlipRefused) || !strings.Contains(err.Error(), "opened on the home before it could be switched over") {
 		t.Fatalf("with a session on the plaintext home: %v", err)
 	}
 	rel()
@@ -100,29 +105,51 @@ func TestFlipRefusals(t *testing.T) {
 }
 
 // A plain use reads the account's instance under the per-id lock: an
-// account that had none when the caller looked, and has been given one
-// and migrated since, is refused — not given its kept original.
+// account that had none when the caller looked, and was given one and
+// migrated meanwhile — the flip came first and held the lock — is refused,
+// as encrypted now; never given its kept original. (Held deterministically:
+// the test holds the id's lock while the use waits for it, and writes the
+// flip's state in that time.)
 func TestUsePlainReadsTheInstanceUnderTheLock(t *testing.T) {
 	s, _ := newTestStore(t, nil)
 	a := acct("alice")
 	mustWrite(t, filepath.Join(s.plainHome(a), ".bashrc"), "hers")
 	migratingVolume(t, s, a)
-	g, _ := s.plainQuiet("alice")
-	if _, err := s.flip(a, MigrateOptions{}, g, strings.Repeat("cd", 32), &Kept{Path: "homes/alice"}); err != nil {
+	var mu sync.Mutex
+	uid := "" // the users store's, before the flip gave the account its instance
+	p := &Policy{Store: s, UID: func(id string) (string, bool) { mu.Lock(); defer mu.Unlock(); return uid, id == "alice" }}
+	unlock := s.lock(idLock("alice"))
+	got := make(chan error, 1)
+	go func() {
+		rel, err := p.UsePlain("alice")
+		if rel != nil {
+			rel()
+		}
+		got <- err
+	}()
+	for waiting := false; !waiting; {
+		s.mu.Lock()
+		l := s.locks[idLock("alice")]
+		waiting = l != nil && l.users == 2
+		s.mu.Unlock()
+		time.Sleep(time.Millisecond)
+	}
+	// the flip, as it happens under the lock: the state, and the uid
+	st, err := readState(s.dir(a), a)
+	if err != nil {
 		t.Fatal(err)
 	}
-	uid := ""
-	p := &Policy{Store: s, UID: func(id string) (string, bool) { return uid, id == "alice" }}
-	// the caller saw no instance; by the time the use is taken there is one
-	calls := 0
-	p.UID = func(id string) (string, bool) {
-		calls++
-		if calls > 1 {
-			return a.Instance, true
-		}
-		return uid, true
+	st.State = StateEncrypted
+	st.Migration.Digest, st.Migration.Verified = strings.Repeat("cd", 32), 1
+	st.Migration.Kept = &Kept{Path: "homes/alice", Since: 1}
+	if err := writeState(s.dir(a), st); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := p.UsePlain("alice"); !errors.Is(err, ErrNowEncrypted) {
+	mu.Lock()
+	uid = a.Instance
+	mu.Unlock()
+	unlock()
+	if err := <-got; !errors.Is(err, ErrNowEncrypted) {
 		t.Fatalf("a use taken with a stale read of the instance: %v", err)
 	}
 	// the root token's home and ids that are no account count nothing
@@ -132,6 +159,9 @@ func TestUsePlainReadsTheInstanceUnderTheLock(t *testing.T) {
 			t.Fatalf("%s: %v", id, err)
 		}
 		rel()
+	}
+	if n := s.PlainUses("owner") + s.PlainUses("nobody"); n != 0 {
+		t.Fatalf("uses counted for no account: %d", n)
 	}
 }
 
