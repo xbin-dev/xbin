@@ -159,13 +159,42 @@ FUSE, a rootfs to run their sandboxes on, xbin's gocryptfs with
 a gocryptfs built without its patch, a runner image without FUSE — would
 leave them green and unrun. `make homes-check` runs the same tests with
 `XBIN_E2E_REQUIRE=1`: a skip fails. CI runs it as the job **`homes`**
-(`.github/workflows/ci.yml`), after `make helpers HELPERS=containerfs`
-has fetched or built the patched gocryptfs. Its sandboxes run on
-`XBIN_TEST_ROOTFS`, the repo's `.rootfs`, or — neither there, as on a
-runner — the machine's own root (its `sh`, `python3` and `setpriv`,
-through `bin/fuse-overlayfs`). One part stays optional: the hold's cgroup
-leaf (`TestHomeKeyHolders`) is checked where the user's systemd manager
-delegates a cgroup, and skipped elsewhere — a home works without one.
+(`.github/workflows/ci.yml`: `make gocryptfs-patch-test homes-check`),
+after `make helpers HELPERS=containerfs` has fetched or built the patched
+gocryptfs. Its sandboxes run on `XBIN_TEST_ROOTFS`, the repo's `.rootfs`,
+or — neither there, as on a runner — the machine's own root (its `sh`,
+`python3` and `setpriv`, through `bin/fuse-overlayfs`). What it requires
+beyond that:
+
+- **a stock gocryptfs** — any build WITHOUT `-xbin-fuse-fd` — for the
+  cases "a binary without the mode is refused": `XBIN_GOCRYPTFS_STOCK`, or
+  a `gocryptfs` on `PATH` (the CI job installs the distribution's). None:
+  those cases fail.
+- **a delegated cgroup**, for the one check that a home's key is kept out
+  of swap (`TestHomeKeyHolders`: `memory.swap.max=0` in the hold's leaf).
+  A home works without one, so a machine whose systemd cannot delegate is
+  not failed for it — but it is not passed in silence either: the target
+  prints, and writes into the job's summary, that the no-swap rule was
+  NOT TESTED in that run.
+- `make gocryptfs-patch-test` builds the patched gocryptfs from its
+  pinned sources with this machine's go and requires the patches' own
+  test (`TestAsUserKeepsUndumpable`) to RUN and pass; it needs a user
+  namespace with a uid range and the module proxy.
+
+### The gocryptfs build is pinned, and a release fails without its pins
+
+`hack/build-gocryptfs.sh` builds the binary that holds people's keys:
+sources by module hash and commit, the builder image by an explicit
+version and its digest (`BUILDER_IMAGE`, `BUILDER_DIGEST`), nothing
+installed into the image (the patches are applied by `hack/applypatch`).
+`deploy/publish-release.sh` and `hack/publish-helpers.sh` set
+`GOCRYPTFS_REQUIRE_PINNED=1`, under which a missing or different pin, an
+overridden image, a local build, or a patch test that did not run fails
+the build. To move to another go: one lookup,
+`docker buildx imagetools inspect docker.io/library/golang:<go>-alpine<ver> --format '{{.Manifest.Digest}}'`,
+and both variables changed together. `hack/check-pins.sh` fails on a
+missing pin, a moving tag (`alpine`, `latest`), an `apk` line, or a
+release script without the flag.
 
 ## Exec guard (nothing runs as xbind on tile data)
 

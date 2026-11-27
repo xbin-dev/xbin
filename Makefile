@@ -2,7 +2,7 @@
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: guards sealed dev dev-noauth dev-plaintext rootfs fuse-overlayfs gocryptfs homes-check vm-assets helpers helpers-build helpers-publish integration-deps large-files build test integration vet fmt-check fmt vendor dev-reset website website-guard website-check agent-ui-check website-og website-chart website-images check js-check native-check swift-test swift-stubcheck app-check theme-check tile-check shellcheck actionlint pins pins-offline hooks release vulncheck sidecar-check xbin-iroh
+.PHONY: guards sealed dev dev-noauth dev-plaintext rootfs fuse-overlayfs gocryptfs homes-check gocryptfs-patch-test vm-assets helpers helpers-build helpers-publish integration-deps large-files build test integration vet fmt-check fmt vendor dev-reset website website-guard website-check agent-ui-check website-og website-chart website-images check js-check native-check swift-test swift-stubcheck app-check theme-check tile-check shellcheck actionlint pins pins-offline hooks release vulncheck sidecar-check xbin-iroh
 
 # Dev runs ISOLATED (per-component namespaces + overlay rootfs + egress relay):
 # the sandbox network/fs model is different enough from unsandboxed that dev must
@@ -65,7 +65,7 @@ fuse-overlayfs: $(FUSE_OVERLAYFS)
 # (plans/vault-data.md); the patchset adds the single-tenant mode container
 # stores need (docs/resources.md). Sits in bin/ next to xbind, which finds it
 # automatically.
-$(GOCRYPTFS): hack/build-gocryptfs.sh $(wildcard hack/gocryptfs-patches/*.patch) $(wildcard hack/gofuse-patches/*.patch)
+$(GOCRYPTFS): hack/build-gocryptfs.sh hack/applypatch/main.go $(wildcard hack/gocryptfs-patches/*.patch) $(wildcard hack/gofuse-patches/*.patch)
 	./hack/build-gocryptfs.sh $(CURDIR)/bin
 gocryptfs: $(GOCRYPTFS)
 
@@ -234,12 +234,35 @@ integration:
 # leaf alone stays optional: it is checked where the user's systemd manager
 # delegates one.
 HOMES_ROOTFS = $(or $(XBIN_TEST_ROOTFS),$(if $(wildcard $(ROOTFS)/bin/sh),$(ROOTFS),/))
+# A gocryptfs WITHOUT xbin's mode (any distribution's): the "a stock binary
+# is refused" cases need one, and under XBIN_E2E_REQUIRE they fail without.
+HOMES_STOCK = $(or $(XBIN_GOCRYPTFS_STOCK),$(shell command -v gocryptfs 2>/dev/null))
+# The hold's cgroup leaf — the one place a home's key is kept out of swap —
+# is tested where xbind can be given a delegated cgroup ($(DELEGATE)). Where
+# it cannot, the leaf's test is NOT run and the target says so, loudly and
+# into the job's summary: never a silent pass.
 homes-check:
+	@if [ -z "$(DELEGATE)" ]; then \
+		msg="homes-check: NO delegated cgroup here (systemd-run --user --scope -p Delegate=yes does not work): the no-swap rule of a home's key — memory.swap.max=0 in the hold's leaf, TestHomeKeyHolders — was NOT TESTED in this run."; \
+		echo "::warning::$$msg"; echo "$$msg" >&2; \
+		[ -z "$$GITHUB_STEP_SUMMARY" ] || printf '### %s\n' "$$msg" >> "$$GITHUB_STEP_SUMMARY"; \
+	fi
 	XBIN_E2E_REQUIRE=1 XBIN_TEST_ROOTFS=$(HOMES_ROOTFS) XBIN_GOCRYPTFS=$(or $(XBIN_GOCRYPTFS),$(GOCRYPTFS)) \
+		XBIN_GOCRYPTFS_STOCK=$(HOMES_STOCK) $(if $(DELEGATE),,XBIN_E2E_NO_CGROUP=1) \
 		$(if $(or $(XBIN_FUSE_OVERLAYFS),$(wildcard $(FUSE_OVERLAYFS))),XBIN_FUSE_OVERLAYFS=$(or $(XBIN_FUSE_OVERLAYFS),$(FUSE_OVERLAYFS))) \
 		go test -tags=integration -count=1 $(if $(DELEGATE),-exec "$(DELEGATE)") \
-		-run '^(TestHoldStack|TestHoldEnd|TestHome[A-Z]|TestSandboxesCannotReachAHold|TestMountedVolume|TestCheckGocryptfsRealBinary)' \
+		-run '^(TestHoldStack|TestHoldEnd|TestHoldRequestThatFailsEndsTheHold|TestHoldServerThatHasStopped|TestHome[A-Z]|TestSandboxesCannotReachAHold|TestMountedVolume|TestCheckGocryptfsRealBinary)' \
 		./internal/sandbox/ ./internal/homestore/ ./internal/confine/
+
+# The gocryptfs patches' own test (TestAsUserKeepsUndumpable: gocryptfs
+# stays non-dumpable across its changes of ids), REQUIRED to run and pass:
+# the patched tree is built from the pinned sources with this machine's go
+# and the build fails if the test fails or cannot run
+# (hack/build-gocryptfs.sh). The binary lands in bin/gocryptfs-patch-test/
+# (bin/ is ignored) and is nobody's to use. Needs a user namespace with a
+# uid range, and the module proxy.
+gocryptfs-patch-test:
+	GOCRYPTFS_LOCAL=1 GOCRYPTFS_PATCH_TEST=require ./hack/build-gocryptfs.sh $(CURDIR)/bin/gocryptfs-patch-test
 
 vet:
 	go vet ./...

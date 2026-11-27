@@ -51,7 +51,12 @@ jobs:
           # same tests the integration shards run, where a machine without
           # FUSE, user namespaces or the patched gocryptfs skips them — here
           # a skip fails (make homes-check; docs/maintenance.md)
-          - { name: homes, run: make homes-check, cache: integration, helpers: true, integration: true }
+          # It also builds the patched gocryptfs from the pinned sources to
+          # run the patch's own test (which must pass, not skip), and gets
+          # a distribution's gocryptfs for the "a stock binary is refused"
+          # cases. Where the runner gives no delegated cgroup, the target
+          # says in the job's summary that the no-swap check did not run.
+          - { name: homes, run: "sudo apt-get install -y --no-install-recommends gocryptfs && make gocryptfs-patch-test homes-check", cache: integration, helpers: true, integration: true }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

@@ -188,10 +188,25 @@ if [ "$(grep -cE '^[[:space:]]+echo "h1:[A-Za-z0-9+/]{43}= [0-9a-f]{40}" ;;$' "$
 else
   fail "hack/build-gocryptfs.sh no longer pins gocryptfs and go-fuse by module hash and commit (pins())"
 fi
-if grep -qE '^BUILDER_DIGEST="sha256:[0-9a-f]{64}"$' "$gb"; then
-  ok "gocryptfs builder image: pinned by digest"
+# The image the binary that holds people's keys is compiled in: an explicit
+# go and alpine version AND its digest — a missing one FAILS (it was a
+# warning, and the release was built on whatever golang:alpine was that
+# day) — and nothing installed into it.
+if grep -qE '^BUILDER_DIGEST="sha256:[0-9a-f]{64}"$' "$gb" &&
+   grep -qE '^BUILDER_IMAGE="docker\.io/library/golang:[0-9]+\.[0-9]+\.[0-9]+-alpine[0-9]+\.[0-9]+"$' "$gb"; then
+  ok "gocryptfs builder image: an explicit version, pinned by digest"
 else
-  warn "gocryptfs builder image is not pinned by digest (BUILDER_DIGEST in hack/build-gocryptfs.sh) — a published gocryptfs cannot be built until it is"
+  fail "gocryptfs builder image is not pinned: hack/build-gocryptfs.sh needs BUILDER_IMAGE with an explicit go and alpine version (never alpine or latest) and BUILDER_DIGEST=sha256:…"
+fi
+if grep -qE '^[^#]*\bapk (add|upgrade)\b' "$gb"; then
+  fail "hack/build-gocryptfs.sh installs a package into the builder image (apk): whatever version the mirror has that day — the build takes nothing from outside its pins"
+else
+  ok "gocryptfs build: nothing is installed into the builder image"
+fi
+if grep -q 'GOCRYPTFS_REQUIRE_PINNED=1' "$repo/deploy/publish-release.sh" && grep -q 'GOCRYPTFS_REQUIRE_PINNED=1' "$repo/hack/publish-helpers.sh"; then
+  ok "gocryptfs: the release and the helper set are built with GOCRYPTFS_REQUIRE_PINNED=1"
+else
+  fail "deploy/publish-release.sh or hack/publish-helpers.sh no longer sets GOCRYPTFS_REQUIRE_PINNED=1: a release's gocryptfs could be built unpinned"
 fi
 # The preview browser (D234): the rootfs's Playwright — and so its Chromium
 # build — is a pin, never "latest": it renders people's tiles for them.
