@@ -94,6 +94,21 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   holds one with an empty result and the refusal. Who could do it: a
   writer of the tile the path lies in (a tile's backend included), or a
   reader of it working with one. Nothing to change on upgrade.
+- **Security: a VM sandbox's file server serves the mounts it was given,
+  never their paths again** (every release with VM sandboxes, up to
+  v0.3.85). The files a VM guest sees are served from its jail, and the
+  server opened each one by its path in the jail whenever the guest asked
+  for a mount. That path holds the session's tile: another session there
+  that replaced a directory on it with a link could lead a guest's mount
+  to another place *inside the jail* — its own `/proc`, read-write, and
+  with it the memory of the VM's monitor. It could not lead outside: the
+  jail holds only that sandbox's mounts. So a guest's root could step
+  from the VM into the VM's own jail, the layer that is there for a VM
+  escape; no other tile's or person's data was in reach. The jail now
+  opens each export once, as it mounts it, and the server serves that
+  very mount. Who could do it: someone with a VM terminal (or a VM
+  backend) and a second session on the same tile. Nothing to change on
+  upgrade.
 - **A confined run that cannot start says why at once.** A Go backend's
   build whose sandbox could not be built — a tile path that holds a link,
   now — waited fifteen seconds and failed with `egress: i/o timeout`; the

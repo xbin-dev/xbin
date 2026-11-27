@@ -6792,20 +6792,35 @@ here: cut from the old end, never reword.
     its next generation started, had any file xbind can open bound
     read-write at its database's path (red-binds.log, run 5: the owner
     token read and appended to). Critical, same reach as C1.
-  - **Known and left.** (1) A VM's file server opens each export by its
-    path inside the jail when the guest mounts it (fusefs.New): a link
-    swapped in after the jail is built is followed there. It resolves in
-    the jail's mount namespace, which holds only that session's binds
-    with their read-only flags, so it reaches nothing the session was not
-    given; it does let a guest's root at xbind's /proc and /.xbin-vm in
-    the jail, i.e. from the guest into its own jail — the layer the
-    design already assumes lost on a VM escape. Opening the exports once,
-    at setup, is the fix. (2) Isolation off: a confined run is a direct
+  - **The VM path.** A VM sandbox's jail is the namespace sandbox, built
+    by the same init from the same binds, so the fixes above are its
+    too. Its file server had one resolution of its own: the shim opened
+    each export by its path in the jail whenever a guest asked for a
+    mount (fusefs.New). That path holds the session's tile; a directory
+    on it swapped for a link led the export anywhere in the jail. It
+    could reach nothing outside the jail — its mount namespace holds that
+    sandbox's binds, with their read-only flags, and no more — but it
+    could reach the jail's own /proc, read-write for a read-write export:
+    the VMM's memory, i.e. from the guest into its jail, the layer a
+    guest is kept from (reasoned from the code; not driven end to end —
+    it takes a FUSE client of the attacker's own in the guest). Now the
+    init opens each export once, right after its binds, by the walk that
+    made the mount point, and hands the shim the descriptors
+    (proto.Mount.FD, openVMExports); the shim serves a copy of the
+    descriptor (fusefs.NewFD) and never resolves an export's path. A root
+    whose mount points are not walked (no NoFollow: tests) passes none
+    and keeps the old open.
+  - **Known and left.** (1) Isolation off: a confined run is a direct
     run in a path, as before; there is no sandbox, and a tile's writers
-    are xbind. (3) Host-side reads by path next to these binds
+    are xbind. (2) Host-side reads by path next to these binds
     (`workTreeHead`, `isRepo`, the masks' empty file in a store's
-    quarantine) are the other sweep items' class. (4) A member's view
+    quarantine) are the other sweep items' class. (3) A member's view
     binds a tile it may read and does not mask a tile nested in the
     session's own read-write directory: a person sees more of a nested
     tile with no level on it than with `read` — older than this, and not
-    changed here.
+    changed here. (4) runner `resourceBinds` binds the directory of ANY
+    path-valued env variable under the workspace root, not only
+    XBIN_RES_*: where xbind has no tmpfs runtime directory and falls back
+    to `.xbin/run`, that is the whole run directory — every backend's
+    sockets — read-write in each backend. Not this class (no link is
+    followed); it belongs with the backend-socket finding (H1).

@@ -229,6 +229,11 @@ func runInit(specPath string) error {
 	}
 
 	if s.VM != nil {
+		if nf != nil { // the exports, opened once: the shim never resolves their paths (init_vm_linux.go)
+			if err := openVMExports(nf, &s); err != nil {
+				return err
+			}
+		}
 		if err := writeVMSpec(newroot, &s); err != nil {
 			return must(err, "write vm spec")
 		}

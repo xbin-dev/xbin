@@ -56,6 +56,35 @@ func vmDevices(newroot string, s *Spec) error {
 	return nil
 }
 
+// openVMExports opens each export of a VM sandbox — the mount the init
+// just made at its path, found by the walk that made its mount point (no
+// symlink followed but the ones that walk follows: the image's, the
+// workspace root's own) — and leaves the descriptor to the shim
+// (proto.Mount.FD), open across the exec.
+//
+// The shim's file server once opened an export by its path when the guest
+// asked for it. The jail's own tree holds the session's tile, where a
+// directory on that path can be swapped for a link at any time, to
+// anything in the jail: the jail's /proc, for one, which a guest's root
+// then held read-write — the VMM's memory with it. That reached nothing
+// outside the jail (its mount namespace holds this sandbox's binds and no
+// more), but it is the jail the guest is kept from. Now nothing in the jail
+// resolves an export's path after this walk (D257).
+func openVMExports(w *walk, s *Spec) error {
+	for i := range s.VM.Mounts {
+		m := &s.VM.Mounts[i]
+		fd, err := w.point(m.Path, !m.File, false, false)
+		if err != nil {
+			return must(err, "open the export "+m.Path)
+		}
+		if _, err := unix.FcntlInt(uintptr(fd), unix.F_SETFD, 0); err != nil { // the shim's, across the exec
+			return must(err, "keep the export "+m.Path)
+		}
+		m.FD = fd
+	}
+	return nil
+}
+
 // writeVMSpec leaves Spec.VM where the shim reads it, with the factory's fd
 // number (a resident VM's shim serves it; handAgentFD keeps it open across
 // the exec, and the VM lockdown closes no fd).

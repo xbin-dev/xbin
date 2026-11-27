@@ -48,6 +48,17 @@ func Main(specPath string) int {
 		log.SetOutput(io.Discard) // go-fuse notes a closed connection there; it'd land in the terminal
 	}
 	s := &shim{hs: hs, serial: newRing(64 << 10)}
+	// the exports the init opened (proto.Mount.FD): the shim's alone —
+	// before the VMM starts, which must never inherit them
+	for _, m := range hs.Mounts {
+		if m.FD <= 0 {
+			continue
+		}
+		if _, err := unix.FcntlInt(uintptr(m.FD), unix.F_GETFD, 0); err != nil {
+			return fail(nil, "the export %s was not passed open (fd %d): %v", m.Path, m.FD, err)
+		}
+		unix.CloseOnExec(m.FD)
+	}
 	if hs.Resident { // before the VMM starts: it must never inherit the factory
 		if s.factory, err = adoptFactory(hs.AgentFD); err != nil {
 			return fail(nil, "connection factory: %v", err)
@@ -129,12 +140,17 @@ func (s *shim) run() int {
 	if s.hs.Debug {
 		fmt.Fprintf(os.Stderr, "[vm] agent up after %s\r\n", time.Since(started).Round(time.Millisecond))
 	}
+	mounts := make([]proto.Mount, len(s.hs.Mounts)) // what the guest mounts: no descriptor of the shim's
+	for i, m := range s.hs.Mounts {
+		m.FD = 0
+		mounts[i] = m
+	}
 	cfg := proto.Config{
 		Time:     time.Now().UnixNano(),
 		Hostname: s.hs.Hostname,
 		Net:      s.hs.Net,
 		Root:     proto.Root{Image: "/dev/vda", ImageType: s.hs.ImageType},
-		Mounts:   s.hs.Mounts,
+		Mounts:   mounts,
 		Local:    s.hs.Local,
 	}
 	if s.hs.Disk != "" {
@@ -489,7 +505,14 @@ func (s *shim) serveMount(c net.Conn) {
 		c.Close()
 		return
 	}
-	fs, err := fusefs.New(export.Path, export.RO, nested)
+	// the mount the init made and opened, never the path again: a
+	// directory on it may be a link by now (proto.Mount.FD)
+	var fs *fusefs.FS
+	if export.FD > 0 {
+		fs, err = fusefs.NewFD(export.FD, export.Path, export.RO, nested)
+	} else {
+		fs, err = fusefs.New(export.Path, export.RO, nested)
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "vm sandbox: file server %s: %v\r\n", export.Path, err)
 		c.Close()

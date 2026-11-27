@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/xbin-dev/xbin/internal/sandbox/vm/proto"
 )
 
 // bindWorkspace is a workspace-shaped tree for the bind source tests: xbind's
@@ -215,4 +217,100 @@ func runBindSpec(t *testing.T, lower string, binds []Bind, noFollow bool, ops ..
 		return runBindProbe(t, lower, binds, ops...)
 	}
 	return runBindProbeSpec(t, &Spec{Lower: []string{lower}, Binds: binds, NoFollow: true, FollowBase: true}, ops...)
+}
+
+// vmSpecProbeSrc stands in for the VM shim: it reads the spec the init left
+// it and, for each export, what the descriptor it was handed leads to.
+const vmSpecProbeSrc = `package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"syscall"
+)
+
+func main() {
+	b, err := os.ReadFile("/.xbin-vm/run/spec.json")
+	if err != nil {
+		fmt.Println("no spec:", err)
+		os.Exit(1)
+	}
+	var hs struct {
+		Mounts []struct {
+			Path string
+			FD   int
+		}
+	}
+	if err := json.Unmarshal(b, &hs); err != nil {
+		fmt.Println("bad spec:", err)
+		os.Exit(1)
+	}
+	out := map[string]string{}
+	for _, m := range hs.Mounts {
+		var st, at syscall.Stat_t
+		if m.FD <= 0 || syscall.Fstat(m.FD, &st) != nil {
+			out[m.Path] = fmt.Sprintf("no descriptor (%d)", m.FD)
+			continue
+		}
+		p := fmt.Sprintf("/proc/self/fd/%d", m.FD)
+		if st.Mode&syscall.S_IFMT == syscall.S_IFDIR {
+			p += "/marker"
+		}
+		c, err := os.ReadFile(p)
+		same := syscall.Stat(m.Path, &at) == nil && at.Dev == st.Dev && at.Ino == st.Ino
+		out[m.Path] = fmt.Sprintf("%s %v same-as-path=%v", c, err, same)
+	}
+	json.NewEncoder(os.Stdout).Encode(out)
+}
+`
+
+// covers D257 — a VM sandbox's exports reach its shim as descriptors the
+// jail's init opened: the mount it made at each export's path, found by the
+// walk that made the mount point, right after the binds. The shim's file
+// server then never resolves an export's path, which holds the session's
+// tile: a directory there may be a link to anything in the jail by the time
+// a guest asks for a mount. Here the init of a VM-shaped sandbox runs a
+// stand-in for the shim, which finds each export — a directory from the
+// tile, a single file, a directory nested in another export — open, and the
+// very file mounted at its path.
+func TestVMExportsAreOpenedByTheInit(t *testing.T) {
+	lower, ws := bindWorkspace(t)
+	probe := filepath.Join(filepath.Dir(lower), "vmprobe")
+	buildBin(t, probe, vmSpecProbeSrc)
+	tile := filepath.Join(ws, "apps", "parent", "real")
+	for f, body := range map[string]string{"marker": "THE-TILE", "data/marker": "ITS-DATA", "file.txt": "A-FILE"} {
+		if err := os.WriteFile(filepath.Join(tile, f), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	spec := &Spec{
+		Binds: []Bind{
+			{Src: probe, Dst: "/probe", RO: true},
+			{Src: ws, Sub: "apps/parent/real", Dst: "/w/tile", RO: true},
+			{Src: ws, Sub: "apps/parent/real/data", Dst: "/w/tile/data"},
+			{Src: ws, Sub: "apps/parent/real/file.txt", Dst: "/w/file.txt", RO: true},
+		},
+		NoFollow: true,
+		VM: &proto.HostSpec{QEMU: "/none", // (an emulated VM's jail binds no /dev/kvm)
+			Mounts: []proto.Mount{{Path: "/w/tile", RO: true}, {Path: "/w/tile/data"}, {Path: "/w/file.txt", RO: true, File: true}}},
+	}
+	out, err := runBindProbeSpec(t, spec)
+	if err != nil {
+		t.Fatalf("the VM-shaped sandbox: %v\n%s", err, out["_output"])
+	}
+	for p, want := range map[string]string{
+		"/w/tile":      "THE-TILE <nil> same-as-path=true",
+		"/w/tile/data": "ITS-DATA <nil> same-as-path=true",
+		"/w/file.txt":  "A-FILE <nil> same-as-path=true",
+	} {
+		if out[p] != want {
+			t.Errorf("the export %s reached the shim as %q, want %q", p, out[p], want)
+		}
+	}
+	for i, m := range spec.VM.Mounts {
+		if m.FD != 0 {
+			t.Errorf("Launch's caller sees a descriptor number in its own spec (mount %d: %d)", i, m.FD)
+		}
+	}
 }

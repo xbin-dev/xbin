@@ -678,7 +678,10 @@ VM. Everything around it stays the same:
   the same path in the guest, served from outside the VM. Read-only mounts are
   read-only; masked paths (`.xbin/`, `data/`, other homes) are empty; tiles
   you may not read aren't there. The file server runs outside the VM, under
-  the host's enforcement, and a guest can't walk out of what it was given.
+  the host's enforcement, and a guest can't walk out of what it was given:
+  each mount is opened once, as the VM's jail is built, and that is what the
+  guest is served whenever it mounts it — a symlink put on its path later
+  changes nothing (D257).
 - **The same network.** The guest sits behind the same egress relay, under
   the same scope and grants. Root in the guest can reconfigure its own
   interfaces but can't widen what leaves. `$XBIN_URL` works as usual.
