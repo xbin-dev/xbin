@@ -49,13 +49,35 @@ import (
 // "0 ok <dev>:<ino>" — the overlay is up, and that is its root as fstat
 // names it — or "0 err <why>". Then every request is "<id> m" and its
 // answer "<id> ok", carrying the clone, or "<id> err <why>": the answer
-// ECHOES the request's id. An answer that is late is not an answer to the
-// next request, so nothing here is ever retried on the same socket: a
-// request that fails in any way — a write or read error, a timeout, an
-// answer with another id or in another shape — ENDS the hold (kill), and
-// xbind ends the sandboxes that hold a clone, as when the hold dies by
-// itself. And a clone is not believed for arriving: before it is returned
-// it is checked to be this hold's overlay (checkClone).
+// ECHOES the request's id, so an answer that is late is never taken for
+// the answer to a later request.
+//
+// What a request that goes wrong does to the hold depends on what the
+// request does:
+//
+//   - one that only READS the hold's state — a clone — and is not answered
+//     in time is ABANDONED: its id is remembered, the caller gets the
+//     error, the hold and the sessions on it go on. Its answer, when it
+//     comes after all, is drained before the next request's and the clone
+//     it carries is closed: it is handed to nobody. (A clone can be slow
+//     for an honest reason: refreshing the overlay waits for a session's
+//     sync on a slow disk.) A hold with more than holdAbandonMax such
+//     requests outstanding is not slow but stuck, and is ended;
+//   - one that CHANGES the hold's state and is not answered in time ENDS
+//     the hold (kill): what state it is in is then unknown;
+//   - a write or read error, an answer with an id that is neither the
+//     request's nor an abandoned one's, or an answer in another shape ENDS
+//     the hold whatever was asked: the socket can no longer be trusted.
+//
+// When a hold is ended xbind ends the sandboxes that hold a clone, as
+// when it dies by itself. And a clone is not believed for arriving: before
+// it is returned it is checked to be this hold's overlay (checkClone).
+//
+// xbind's OWN process never asks a clone, or anything else a FUSE server
+// must answer, a question without a bound: a wedged fuse-overlayfs would
+// hold the caller — and every lock it holds — for good. checkClone asks
+// the kernel for what it already knows (statx, AT_STATX_DONT_SYNC) and
+// nothing else touches a clone here.
 
 // holdWait bounds a hold's start and each request to it (a var: tests
 // shorten it).
@@ -63,6 +85,10 @@ var holdWait = 30 * time.Second
 
 // holdMsgMax bounds one message on a hold's socket.
 const holdMsgMax = 4 << 10
+
+// holdAbandonMax is how many abandoned requests a hold may have
+// outstanding (asked, given up, not yet answered) before it is ended.
+const holdAbandonMax = 4
 
 // Hold is a running hold: xbind's side.
 type Hold struct {
@@ -72,12 +98,13 @@ type Hold struct {
 	sock *os.File
 	out  *holdOutput
 
-	mu     sync.Mutex // one request at a time
-	seq    uint64     // the last request's id
-	root   rootID     // the overlay's root, as the init named it at the start
-	broken error      // why the hold was ended by a failed request
-	done   chan struct{}
-	end    sync.Once
+	mu        sync.Mutex          // one request at a time
+	seq       uint64              // the last request's id
+	abandoned map[uint64]struct{} // requests given up, whose answers are still to come
+	root      rootID              // the overlay's root, as the init named it at the start
+	broken    error               // why the hold was ended by a failed request
+	done      chan struct{}
+	end       sync.Once
 }
 
 // rootID names a mount's root: fstat's device and inode.
@@ -93,7 +120,9 @@ func parseRootID(s string) (rootID, bool) {
 	return rootID{dev, ino}, ok && e1 == nil && e2 == nil
 }
 
-// rootOf is fd's root as fstat names it.
+// rootOf is fd's root as fstat names it. The hold's INIT asks this, of
+// its own mount: on the fuse flavour it is a question to fuse-overlayfs,
+// whose answer the kernel then keeps.
 func rootOf(fd int) (rootID, error) {
 	var st unix.Stat_t
 	if err := unix.Fstat(fd, &st); err != nil {
@@ -102,8 +131,19 @@ func rootOf(fd int) (rootID, error) {
 	return rootID{uint64(st.Dev), st.Ino}, nil
 }
 
-// overlayMagic is OVERLAYFS_SUPER_MAGIC, statfs's f_type on the kernel's overlay.
-const overlayMagic = 0x794c7630
+// rootKnown is fd's root as the KERNEL already knows it: statx with
+// AT_STATX_DONT_SYNC, which answers from what is cached and asks no
+// filesystem — no FUSE server — anything. It is what xbind's own process
+// uses on a clone (checkClone): a server that has stopped answering must
+// not be able to hold xbind. The device is the superblock's and the inode
+// the root's, as the init's fstat left them.
+func rootKnown(fd int) (rootID, error) {
+	var st unix.Statx_t
+	if err := unix.Statx(fd, "", unix.AT_EMPTY_PATH|unix.AT_STATX_DONT_SYNC, unix.STATX_INO, &st); err != nil {
+		return rootID{}, err
+	}
+	return rootID{unix.Mkdev(st.Dev_major, st.Dev_minor), st.Ino}, nil
+}
 
 // holdOutput keeps the tail of what the hold's init wrote to stderr.
 type holdOutput struct {
@@ -166,7 +206,7 @@ func StartHold(hs HoldSpec, hostUID, hostGID int) (*Hold, error) {
 		return fail(fmt.Errorf("userns: %w", err))
 	}
 	h.Started() // the socket's other end is the hold's alone: its death is our EOF
-	msg, fd, err := hd.recv()
+	msg, fd, err := hd.recv(time.Now().Add(holdWait))
 	if fd >= 0 {
 		unix.Close(fd)
 	}
@@ -192,12 +232,19 @@ func StartHold(hs HoldSpec, hostUID, hostGID int) (*Hold, error) {
 // holdAnswer splits an answer "<id> ok[ <rest>]" or "<id> err <why>" and
 // reports whether it is one, and the answer to request id.
 func holdAnswer(msg string, id uint64) (status, rest string, ok bool) {
+	got, status, rest, ok := holdAnswerOf(msg)
+	return status, rest, ok && got == id
+}
+
+// holdAnswerOf splits an answer and reports whether it is one, and whose.
+func holdAnswerOf(msg string) (id uint64, status, rest string, ok bool) {
 	got, tail, _ := strings.Cut(msg, " ")
-	if n, err := strconv.ParseUint(got, 10, 64); err != nil || n != id {
-		return "", "", false
+	id, err := strconv.ParseUint(got, 10, 64)
+	if err != nil {
+		return 0, "", "", false
 	}
 	status, rest, _ = strings.Cut(tail, " ")
-	return status, rest, status == "ok" || status == "err"
+	return id, status, rest, status == "ok" || status == "err"
 }
 
 // Flavour is the overlay flavour the hold mounted (HoldFuse | HoldKernel).
@@ -211,12 +258,15 @@ func (hd *Hold) Done() <-chan struct{} { return hd.done }
 // Mount is one detached clone of the overlay, for one sandbox
 // (Bind.Mount). The caller closes it once that sandbox has started.
 //
-// A request that fails in any way ends the hold (the socket's comment):
-// the error says so, Done closes, and no later Mount is answered.
+// A clone that is not answered in time is given up and the hold goes on;
+// a request that fails in any other way ends the hold (the socket's
+// comment): the error says which, and after the second Done closes and no
+// later Mount is answered. It returns within holdWait whatever the hold,
+// or fuse-overlayfs behind it, does.
 func (hd *Hold) Mount() (*os.File, error) {
 	hd.mu.Lock()
 	defer hd.mu.Unlock()
-	fd, err := hd.request("m")
+	fd, err := hd.request("m", holdReads)
 	if err != nil {
 		return nil, err
 	}
@@ -227,11 +277,23 @@ func (hd *Hold) Mount() (*os.File, error) {
 	return os.NewFile(uintptr(fd), "overlay-clone"), nil
 }
 
+// What a request does to the hold, which decides what its timeout means
+// (the socket's comment).
+const (
+	holdReads   = true  // a clone: nothing in the hold changes
+	holdChanges = false // anything that leaves the hold in another state
+)
+
+// ErrHoldSlow: a clone was not answered in time and was given up. The
+// hold is still up; the next request may be answered.
+var ErrHoldSlow = errors.New("the overlay's hold did not answer in time")
+
 // request sends one request and reads its answer (hd.mu held): the fd the
 // answer carries, or -1 for an answer without one. An "err" answer is the
-// hold's refusal and returned as it is; anything else that goes wrong ends
-// the hold.
-func (hd *Hold) request(verb string) (int, error) {
+// hold's refusal and returned as it is. A request that only reads and is
+// not answered within holdWait is abandoned (ErrHoldSlow); anything else
+// that goes wrong ends the hold.
+func (hd *Hold) request(verb string, reads bool) (int, error) {
 	if hd.broken != nil {
 		return -1, hd.broken
 	}
@@ -242,34 +304,62 @@ func (hd *Hold) request(verb string) (int, error) {
 	}
 	hd.seq++
 	id := hd.seq
-	_ = hd.sock.SetDeadline(time.Now().Add(holdWait))
+	deadline := time.Now().Add(holdWait)
+	_ = hd.sock.SetWriteDeadline(deadline)
 	defer func() { _ = hd.sock.SetDeadline(time.Time{}) }()
 	if _, err := hd.sock.Write([]byte(strconv.FormatUint(id, 10) + " " + verb)); err != nil {
+		// (a few short messages never fill the socket: this is no "slow")
 		return -1, hd.fail(fmt.Errorf("the overlay's hold: %w", err))
 	}
-	msg, fd, err := hd.recv()
-	if err != nil {
-		if fd >= 0 {
-			unix.Close(fd)
+	for {
+		msg, fd, err := hd.recv(deadline)
+		closeFD := func() {
+			if fd >= 0 {
+				unix.Close(fd)
+			}
 		}
-		return -1, hd.fail(fmt.Errorf("the overlay's hold: %w", err))
+		if err != nil {
+			closeFD()
+			if reads && errors.Is(err, os.ErrDeadlineExceeded) {
+				return -1, hd.abandon(id)
+			}
+			return -1, hd.fail(fmt.Errorf("the overlay's hold: %w", err))
+		}
+		got, status, rest, ok := holdAnswerOf(msg)
+		if _, late := hd.abandoned[got]; ok && late && got != id {
+			// the answer to a request that was given up: nobody waits for
+			// it, and the clone it carries is nobody's
+			closeFD()
+			delete(hd.abandoned, got)
+			continue
+		}
+		switch {
+		case !ok || got != id:
+			closeFD()
+			return -1, hd.fail(fmt.Errorf("the overlay's hold answered request %d with %q", id, msg))
+		case status == "err":
+			closeFD()
+			return -1, errors.New("the overlay could not be cloned: " + rest)
+		case fd < 0:
+			return -1, hd.fail(fmt.Errorf("the overlay's hold answered request %d without the clone", id))
+		}
+		return fd, nil
 	}
-	status, rest, ok := holdAnswer(msg, id)
-	switch {
-	case !ok:
-		if fd >= 0 {
-			unix.Close(fd)
-		}
-		return -1, hd.fail(fmt.Errorf("the overlay's hold answered request %d with %q", id, msg))
-	case status == "err":
-		if fd >= 0 {
-			unix.Close(fd)
-		}
-		return -1, errors.New("the overlay could not be cloned: " + rest)
-	case fd < 0:
-		return -1, hd.fail(fmt.Errorf("the overlay's hold answered request %d without the clone", id))
+}
+
+// abandon gives up a reading request that was not answered in time
+// (hd.mu held): its answer, if it ever comes, is drained by the next
+// request. A hold that leaves more than holdAbandonMax of them
+// unanswered is ended.
+func (hd *Hold) abandon(id uint64) error {
+	if len(hd.abandoned) >= holdAbandonMax {
+		return hd.fail(fmt.Errorf("%w: %d requests in a row went unanswered for %s each", ErrHoldSlow, len(hd.abandoned)+1, holdWait))
 	}
-	return fd, nil
+	if hd.abandoned == nil {
+		hd.abandoned = map[uint64]struct{}{}
+	}
+	hd.abandoned[id] = struct{}{}
+	return fmt.Errorf("%w (%s): this request was given up — the hold is kept, and sessions on it go on", ErrHoldSlow, holdWait)
 }
 
 // fail ends the hold after a request that went wrong (hd.mu held): its
@@ -288,22 +378,17 @@ func (hd *Hold) fail(err error) error {
 }
 
 // checkClone reports why fd is not a clone of THIS hold's overlay: the
-// filesystem the hold mounts (the kernel's overlay, or FUSE when
-// fuse-overlayfs serves it) and the very root the init named at the
-// start. A mount is never handed to a sandbox on the socket's word alone.
+// very root the init named at the start — its device, which is the
+// overlay's superblock's alone (so it is this filesystem and no other),
+// and its inode. A mount is never handed to a sandbox on the socket's
+// word alone.
+//
+// It asks the kernel only what the kernel already knows (rootKnown). It
+// did ask fstatfs and fstat: on the fuse flavour both are requests to
+// fuse-overlayfs with no bound, made by xbind itself — a server that had
+// stopped answering held Mount, and the layer's lock with it, for good.
 func (hd *Hold) checkClone(fd int) error {
-	var sfs unix.Statfs_t
-	if err := unix.Fstatfs(fd, &sfs); err != nil {
-		return fmt.Errorf("the overlay's clone could not be checked: %w", err)
-	}
-	want := int64(overlayMagic)
-	if hd.spec.Fuse != "" {
-		want = fuseMagic
-	}
-	if int64(sfs.Type) != want {
-		return fmt.Errorf("the overlay's hold handed out a mount that is not its overlay (filesystem type %#x)", sfs.Type)
-	}
-	got, err := rootOf(fd)
+	got, err := rootKnown(fd)
 	if err != nil {
 		return fmt.Errorf("the overlay's clone could not be checked: %w", err)
 	}
@@ -313,9 +398,9 @@ func (hd *Hold) checkClone(fd int) error {
 	return nil
 }
 
-// recv reads one message, and the fd it carries (-1: none).
-func (hd *Hold) recv() (string, int, error) {
-	_ = hd.sock.SetReadDeadline(time.Now().Add(holdWait))
+// recv reads one message, and the fd it carries (-1: none), by deadline.
+func (hd *Hold) recv(deadline time.Time) (string, int, error) {
+	_ = hd.sock.SetReadDeadline(deadline)
 	rc, err := hd.sock.SyscallConn()
 	if err != nil {
 		return "", -1, err
