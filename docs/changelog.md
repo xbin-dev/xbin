@@ -81,9 +81,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   each file and then wrote it by path, on the host, as whoever ran it: a
   tile writer who swapped a directory on a planned file's path for a link
   between the check and the write had the rewritten file — and its temp
-  file — land in the directory the link named. Each write now happens in
-  one handle on the tile's directory that no link leads out of; a planned
-  file that became a link is refused. Who could do it: a tile's writer,
+  file — land in the directory the link named, and a nested tile's
+  directory swapped for a link between the scan and the write sent it to
+  same-named files elsewhere. The scan and every write now go through one
+  handle on the tile's directory, reached from the workspace root without a
+  link, that no link leads out of; a planned file that became a link is
+  refused. Who could do it: a tile's writer,
   racing an admin's run. Nothing to change on upgrade.
 - **Security (availability): a process in a terminal could stall the
   mounts of an encrypted resource** (every release with encrypted
