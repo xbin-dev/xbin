@@ -185,10 +185,15 @@ func StartHoldWith(hs HoldSpec, o HoldOptions) (*Hold, error) {
 		close(hd.done)
 	}()
 	fail := func(err error) (*Hold, error) {
-		hd.Close() // ended and reaped: nothing reads the spec any more
+		endErr := hd.End() // ended and reaped: nothing reads the spec any more
 		h.Cleanup()
 		if out := hd.out.String(); out != "" {
 			err = fmt.Errorf("%w (%s)", err, out)
+		}
+		if endErr != nil {
+			// it did not start AND could not be ended: said as what it is
+			slog.Error("a hold that did not start could not be ended", "err", endErr)
+			return nil, &HoldStillRunning{Err: fmt.Errorf("%w; and %v", err, endErr), Done: hd.done}
 		}
 		return nil, err
 	}
@@ -261,7 +266,11 @@ func InitVolume(v HoldVolume, o HoldOptions) error {
 	if err != nil {
 		return err
 	}
-	hd.Close()
+	// the run is over once it has answered; this reaps it — and says so
+	// when it cannot: the run was given the volume's key (HoldStillRunning)
+	if err := hd.End(); err != nil {
+		return &HoldStillRunning{Err: err, Done: hd.done}
+	}
 	return nil
 }
 

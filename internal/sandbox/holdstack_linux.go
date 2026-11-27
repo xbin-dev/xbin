@@ -303,7 +303,18 @@ func holdGocryptfs(s *Spec, bin, dev, key *os.File) (*exec.Cmd, error) {
 		args = append(args, "-allow_other")
 	}
 	args = append(args, "-passfile", "/proc/self/fd/5", holdCipherDir, "/dev/fd/4")
-	gc := gocryptfsCmd(bin, []*os.File{dev, key}, args...)
+	files := []*os.File{dev, key}
+	if lock := holdLockFile(s); lock != nil {
+		// The volume's lock, for gocryptfs's own life (its fd 6; it never
+		// looks at it). The init holds the lock too — but a gocryptfs stuck
+		// in the kernel can outlive its init's exit, and while it lives it
+		// is a server of this cipher directory: a second hold must not
+		// start over it. flock is the open file's, so whichever of the two
+		// is left keeps it. (It used to reach gocryptfs only by accident
+		// of its number, which the files handed over below overwrote.)
+		files = append(files, lock)
+	}
+	gc := gocryptfsCmd(bin, files, args...)
 	out := &outputTail{}
 	gc.Stdout, gc.Stderr = out, out // (a pipe each, drained by os/exec for as long as it runs)
 	if err := gc.Start(); err != nil {
@@ -334,6 +345,18 @@ func holdGocryptfs(s *Spec, bin, dev, key *os.File) (*exec.Cmd, error) {
 	default:
 	}
 	return nil, fmt.Errorf("gocryptfs: it exited before serving the volume: %s", out)
+}
+
+// holdLock is the volume's lock as this init was given it (Spec.LockFD),
+// kept for the init's life: an *os.File that went away would close it.
+var holdLock *os.File
+
+// holdLockFile is the volume's lock (nil: this hold was given none).
+func holdLockFile(s *Spec) *os.File {
+	if s.LockFD > 0 && holdLock == nil {
+		holdLock = os.NewFile(uintptr(s.LockFD), "volume-lock")
+	}
+	return holdLock
 }
 
 // holdManyUIDs reports whether this user namespace maps more than one uid

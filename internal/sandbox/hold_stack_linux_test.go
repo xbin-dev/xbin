@@ -26,6 +26,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // stackSkip skips, or fails where a run must not pass by running nothing.
@@ -687,7 +689,7 @@ func TestHoldStackFailsClosed(t *testing.T) {
 	t.Run("a gocryptfs without the mode", func(t *testing.T) {
 		stock := os.Getenv("XBIN_GOCRYPTFS_STOCK")
 		if stock == "" {
-			t.Skip("XBIN_GOCRYPTFS_STOCK is not set (a gocryptfs without -xbin-fuse-fd)")
+			stackSkip(t, "XBIN_GOCRYPTFS_STOCK is not set: it names a gocryptfs WITHOUT -xbin-fuse-fd (any distribution's) — the case \"a stock binary is refused\" needs one")
 		}
 		refused("a stock gocryptfs", start(HoldVolume{Cipher: cipher, Bin: stock, Key: stackKey(t, stackPassword)}, ownOverlay),
 			"gocryptfs: it exited before serving the volume", "xbin-fuse-fd")
@@ -1259,15 +1261,58 @@ func TestHoldStackKeyHoldersAreNotDumpable(t *testing.T) {
 	}
 }
 
-// xbind's own process is never held by a gocryptfs that has stopped
-// answering (the hold review's M-1, on a stack). With gocryptfs stopped:
-// the check of a clone — of an overlay over the volume, and of the volume
-// itself — returns at once (it asks the kernel, not the server); a clone
-// is handed out, or given up within its bound with the hold KEPT; and
-// when gocryptfs answers again a late answer is drained, the next request
-// gets its own, and no descriptor is left behind. A request that CHANGES
-// the stack and is not answered ends it (TestHoldStackRequestThatFails
-// EndsTheHold).
+// stopProcess stops pid (SIGSTOP) and returns once EVERY thread of it is
+// stopped — a stop is asked for and happens a moment later, and a test
+// that goes on before it has is a test of something else. The answer
+// lets it go on again.
+func stopProcess(t *testing.T, pid int) (cont func()) {
+	t.Helper()
+	if err := syscall.Kill(pid, syscall.SIGSTOP); err != nil {
+		t.Fatal(err)
+	}
+	cont = func() { _ = syscall.Kill(pid, syscall.SIGCONT) }
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		all := true
+		stats, _ := filepath.Glob(fmt.Sprintf("/proc/%d/task/*/stat", pid))
+		for _, st := range stats {
+			b, err := os.ReadFile(st)
+			if err != nil {
+				continue // (a thread that ended meanwhile)
+			}
+			// "pid (comm) S …": the state follows the last ")"
+			rest := strings.TrimSpace(string(b[bytes.LastIndexByte(b, ')')+1:]))
+			if rest == "" || (rest[0] != 'T' && rest[0] != 't') {
+				all = false
+			}
+		}
+		if all && len(stats) > 0 {
+			return cont
+		}
+		if time.Now().After(deadline) {
+			cont()
+			t.Fatalf("process %d did not stop", pid)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// xbind's own process is never held by a server that has stopped
+// answering (the hold review's M-1, on a stack), in two halves, each with
+// the server stopped BEFORE anything is asked:
+//
+// gocryptfs stopped — the check of a clone (of the home's overlay over the
+// volume, and of the volume itself) and the clones themselves ask it
+// nothing: all four return at once, with what was asked for.
+//
+// the hold's init stopped — a request for a clone gets no answer: it is
+// GIVEN UP within its bound, the hold's lock is free for the next caller,
+// the hold is kept; and when the init answers again, the late answer is
+// drained, the next request gets ITS OWN answer, and no descriptor of the
+// late clone is left behind.
+//
+// A request that CHANGES the stack and is not answered ends it
+// (TestHoldStackRequestThatFailsEndsTheHold).
 func TestHoldStackServerThatHasStopped(t *testing.T) {
 	rootfs, gocryptfs := stackEnv(t)
 	cipher := stackVolume(t, gocryptfs)
@@ -1284,18 +1329,11 @@ func TestHoldStackServerThatHasStopped(t *testing.T) {
 		return len(ents)
 	}
 	before := fds()
-	gc := stackGocryptfsPid(t, hd)
 	old := holdWait
-	holdWait = 2 * time.Second
 	defer func() { holdWait = old }()
-	if err := syscall.Kill(gc, syscall.SIGSTOP); err != nil {
-		t.Fatal(err)
-	}
-	cont := func() { _ = syscall.Kill(gc, syscall.SIGCONT) }
-	defer cont()
 	// bounded fails the test when fn does not return — the bug this test
-	// is about — after letting gocryptfs go on, so the test itself ends
-	bounded := func(what string, fn func() error) (error, time.Duration) {
+	// is about — after letting the stopped process go on, so the test ends
+	bounded := func(what string, release func(), fn func() error) (error, time.Duration) {
 		t.Helper()
 		done := make(chan error, 1)
 		began := time.Now()
@@ -1303,24 +1341,27 @@ func TestHoldStackServerThatHasStopped(t *testing.T) {
 		select {
 		case err := <-done:
 			return err, time.Since(began)
-		case <-time.After(20 * time.Second):
-			cont()
+		case <-time.After(30 * time.Second):
+			release()
 			<-done
-			t.Fatalf("%s did not return in 20 s with gocryptfs stopped: xbind was held by it", what)
+			t.Fatalf("%s did not return in 30 s: xbind was held by a process that does not answer", what)
 			return nil, 0
 		}
 	}
+
+	// ---- gocryptfs stopped
+	holdWait = 5 * time.Second
+	contGC := stopProcess(t, stackGocryptfsPid(t, hd))
+	defer contGC()
 	for what, f := range map[string]*os.File{rootOverlay("own"): own, rootVolume: raw} {
-		err, took := bounded("the check of "+what, func() error {
+		if err, _ := bounded("the check of "+what, contGC, func() error {
 			hd.mu.Lock()
 			defer hd.mu.Unlock()
 			return hd.checkClone(int(f.Fd()), what)
-		})
-		if err != nil || took > 5*time.Second {
-			t.Fatalf("the check of %s with gocryptfs stopped: %v after %s", what, err, took)
+		}); err != nil {
+			t.Fatalf("the check of %s with gocryptfs stopped: %v", what, err)
 		}
 	}
-	slow := 0
 	for _, c := range []struct {
 		what string
 		get  func() (*os.File, error)
@@ -1328,55 +1369,68 @@ func TestHoldStackServerThatHasStopped(t *testing.T) {
 		{"a clone of the home's overlay", func() (*os.File, error) { return hd.MountOf("own") }},
 		{"a clone of the volume", hd.Raw},
 	} {
-		err, took := bounded(c.what, func() error {
+		err, took := bounded(c.what, contGC, func() error {
 			f, err := c.get()
 			if err == nil {
 				f.Close()
 			}
 			return err
 		})
-		switch {
-		case err == nil:
-		case errors.Is(err, ErrHoldSlow) && !strings.Contains(err.Error(), "the hold was ended"):
-			slow++
-		default:
-			t.Fatalf("%s with gocryptfs stopped: %v", c.what, err)
+		// (neither the init's open_tree nor the check asks gocryptfs
+		// anything: the clone comes, well inside the bound)
+		if err != nil || took >= holdWait {
+			t.Fatalf("%s with gocryptfs stopped: %v after %s — it waited for a server that does not answer", c.what, err, took)
 		}
-		if took > 10*time.Second {
-			t.Fatalf("%s took %s (its bound is %s)", c.what, took, holdWait)
+	}
+	contGC()
+
+	// ---- the hold's init stopped: nothing answers
+	holdWait = 500 * time.Millisecond
+	contInit := stopProcess(t, hd.Pid())
+	defer contInit()
+	for i := 0; i < 2; i++ { // (twice: the first one's give-up let go of the hold's lock)
+		err, took := bounded("a clone with the hold stopped", contInit, func() error {
+			f, err := hd.MountOf("own")
+			if err == nil {
+				f.Close()
+			}
+			return err
+		})
+		if !errors.Is(err, ErrHoldSlow) || strings.Contains(err.Error(), "the hold was ended") {
+			t.Fatalf("clone %d with the hold stopped: %v — want it given up, the hold kept", i+1, err)
 		}
-		t.Logf("gocryptfs stopped: %s returned in %s (%v)", c.what, took.Round(time.Millisecond), err)
+		if took < holdWait || took > 10*time.Second {
+			t.Fatalf("clone %d was given up after %s (its bound is %s)", i+1, took, holdWait)
+		}
+	}
+	hd.mu.Lock()
+	given := len(hd.abandoned)
+	hd.mu.Unlock()
+	if given != 2 {
+		t.Fatalf("%d requests are noted as given up, want 2", given)
 	}
 	select {
 	case <-hd.Done():
-		t.Fatal("a clone that was slow ended the hold")
+		t.Fatal("a clone that was not answered in time ended the hold")
 	default:
 	}
-	// gocryptfs answers again: whatever was given up is drained, the next
-	// request gets its own answer, nothing is left open
-	cont()
+	// it answers again: both late answers are there before the next
+	// request's own, which is the third on the socket
 	holdWait = old
-	time.Sleep(200 * time.Millisecond)
+	contInit()
 	f, err := hd.MountOf("own")
 	if err != nil {
-		t.Fatalf("the home's overlay once gocryptfs answers again: %v", err)
+		t.Fatalf("the request after the hold answers again: %v", err)
 	}
-	f.Close()
 	hd.mu.Lock()
-	left := len(hd.abandoned)
+	err, left := hd.checkClone(int(f.Fd()), rootOverlay("own")), len(hd.abandoned)
 	hd.mu.Unlock()
-	if left != 0 {
-		// (a late answer that had not arrived yet when the request above read: one more round)
-		time.Sleep(500 * time.Millisecond)
-		if f, err := hd.Raw(); err == nil {
-			f.Close()
-		}
-		hd.mu.Lock()
-		left = len(hd.abandoned)
-		hd.mu.Unlock()
+	f.Close()
+	if err != nil {
+		t.Fatalf("what that request was handed is not its own answer: %v", err)
 	}
 	if left != 0 {
-		t.Fatalf("%d abandoned requests (of %d) were never answered or drained", left, slow)
+		t.Fatalf("%d of the given-up requests' answers were not drained", left)
 	}
 	if now := fds(); now != before {
 		t.Fatalf("%d descriptors open, %d before: a late answer's clone was kept", now, before)
@@ -1421,7 +1475,7 @@ func TestHoldEndKillsTheServerItself(t *testing.T) {
 	t.Run("an overlay's fuse-overlayfs", func(t *testing.T) {
 		fuse := holdFlavours()[HoldFuse]
 		if fuse == "" {
-			t.Skip("no fuse-overlayfs here")
+			stackSkip(t, "no fuse-overlayfs here (XBIN_FUSE_OVERLAYFS)")
 		}
 		lower, upper, work := holdDirs(t)
 		hd, err := StartHold(HoldSpec{Lower: lower, Upper: upper, Work: work, Fuse: fuse}, os.Getuid(), os.Getgid())
@@ -1448,4 +1502,77 @@ func TestHoldEndKillsTheServerItself(t *testing.T) {
 		realKill(hd.cmd.Process)
 		<-hd.Done()
 	})
+}
+
+// gocryptfs holds the volume's lock ITSELF, for its own life (the review's
+// E). The lock was the init's alone: a gocryptfs stuck in the kernel can
+// outlive its init's exit, and a new hold then started a second server
+// over the same cipher directory. Shown here with gocryptfs's very lock:
+// the test takes a duplicate of the descriptor gocryptfs holds
+// (pidfd_getfd — the same open file, so the same flock), ends the hold,
+// and what is left of "gocryptfs's lock" still refuses a new one; let go,
+// the volume is free.
+func TestHoldStackGocryptfsHoldsTheLock(t *testing.T) {
+	_, gocryptfs := stackEnv(t)
+	cipher := stackVolume(t, gocryptfs)
+	lockPath := filepath.Join(filepath.Dir(cipher), "lock")
+	open := func() *os.File {
+		f, err := os.OpenFile(lockPath, os.O_RDONLY|os.O_CREATE, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	lock := open()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	o := stackOpts()
+	o.Lock = lock
+	hd, err := StartHoldWith(HoldSpec{Volume: &HoldVolume{Cipher: cipher, Bin: gocryptfs, Key: stackKey(t, stackPassword)}, Overlays: []HoldOverlay{ownOverlay}}, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hd.Close()
+	lock.Close()
+	gc := stackGocryptfsPid(t, hd)
+	// which of gocryptfs's descriptors is the lock
+	var held []int
+	fds, err := os.ReadDir(fmt.Sprintf("/proc/%d/fd", gc))
+	if err != nil {
+		t.Fatalf("gocryptfs's descriptors: %v", err)
+	}
+	for _, e := range fds {
+		if to, _ := os.Readlink(fmt.Sprintf("/proc/%d/fd/%s", gc, e.Name())); to == lockPath {
+			n, _ := strconv.Atoi(e.Name())
+			held = append(held, n)
+		}
+	}
+	if len(held) != 1 {
+		t.Fatalf("gocryptfs holds the volume's lock at %v (of %d descriptors): want exactly one — without it a gocryptfs that outlives its init serves a volume nothing has locked", held, len(fds))
+	}
+	// a duplicate of THAT descriptor: what stays open of the lock when
+	// gocryptfs outlives the hold's init
+	pidfd, err := unix.PidfdOpen(gc, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Close(pidfd)
+	left, err := unix.PidfdGetfd(pidfd, held[0], 0)
+	if err != nil {
+		t.Fatalf("a duplicate of gocryptfs's lock: %v", err)
+	}
+	if err := hd.End(); err != nil {
+		t.Fatal(err)
+	}
+	other := open()
+	defer other.Close()
+	if err := syscall.Flock(int(other.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
+		unix.Close(left)
+		t.Fatal("with the hold's init gone and gocryptfs's lock still open, the volume could be locked for a new hold")
+	}
+	unix.Close(left)
+	if err := syscall.Flock(int(other.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatalf("once nothing of gocryptfs is left the lock is free: %v", err)
+	}
 }

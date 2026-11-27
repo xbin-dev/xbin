@@ -558,6 +558,20 @@ type HoldOptions struct {
 	Cgroup           *os.File
 }
 
+// HoldStillRunning is the error of a hold's start, or of a volume's
+// creation, whose process could NOT BE ENDED afterwards: it — and whatever
+// it was given, a volume's key among it — may still be there. Done closes
+// once it is gone. Whoever cares that a key is out of memory (a vault's
+// seal) asks for this with errors.As and does not take the failure for an
+// ordinary one.
+type HoldStillRunning struct {
+	Err  error
+	Done <-chan struct{}
+}
+
+func (e *HoldStillRunning) Error() string { return e.Err.Error() }
+func (e *HoldStillRunning) Unwrap() error { return e.Err }
+
 // The overlay flavours a hold mounts (internal/layers' stamp values).
 const (
 	HoldFuse   = "fuse"

@@ -25,7 +25,13 @@ func holdRootfs(t *testing.T) string {
 		fs, _ = filepath.Abs("../../.rootfs")
 	}
 	if _, err := os.Stat(filepath.Join(fs, "bin/sh")); err != nil || !Available() {
-		t.Skip("no rootfs with sh, or no user namespaces")
+		// (where the prerequisites are REQUIRED — make homes-check, CI's
+		// homes job — a machine that cannot run the test fails it)
+		const why = "no rootfs with sh (XBIN_TEST_ROOTFS), or no user namespaces"
+		if os.Getenv("XBIN_E2E_REQUIRE") == "1" {
+			t.Fatalf("XBIN_E2E_REQUIRE=1 and this machine can't run the test: %s", why)
+		}
+		t.Skip(why)
 	}
 	return fs
 }
