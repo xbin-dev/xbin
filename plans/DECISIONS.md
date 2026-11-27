@@ -6679,3 +6679,54 @@ here: cut from the old end, never reword.
     goes to a later account of the id (the plan's §3.11 item 5: refusing it
     needs the hand-over release B builds, and refusing reused ids is the
     owner's open decision).
+
+- **D256 — An existing home is moved into its account's volume by copy and
+  verify, and the plaintext original is kept, untouched, bound by nothing
+  (2026-11-27; plans/homes/encrypted-homes.md §3.13 — release B's engine,
+  WP5a).** The owner's rule, verbatim: "homes - must not remove old ones /
+  needs migration". `homestore.Store.Migrate` (and `Policy.Migrate`, which
+  gives an account its uid the one way there is): a preflight, the space
+  rule (the larger of 10 % and 5 GiB stays free, a parameter), the home's
+  extended attributes tried — and read back — on a throwaway volume, the
+  volume born `migrating`, a copy into its raw clone, a digest of the home
+  and one of the copy, the volume's server ended and its disk synced, and
+  the flip: one atomic write of `state.json` (encrypted, the digest both
+  had, when, the kept original's path and size) under the per-id lock
+  every plaintext session takes. Every read of the home and write into the
+  volume is a confined run of the daemon's own bx (`__homecheck`,
+  `__homecopy`, `__treesum`; `internal/hometree`), the home bound
+  read-only: after a move `homes/<id>` is byte for byte — atimes and ctimes
+  included — what it was. Explicit only (`POST /homes/{user}/migrate`, `bx
+  homes migrate`), for an account with no live session; the worker,
+  pre-emption, the kept list and its delete, export/import and attach/keep
+  are the next package's.
+  - **bx copies, not rsync**, though rsync -aHAXS and cp -a with the file
+    capabilities were measured to give the home's exact digest through a
+    volume: the copier's destination side is provably unable to leave the
+    copy (every write relative to a directory opened with O_NOFOLLOW
+    beneath it; a link where a directory belongs is replaced, not
+    followed), its crash points are deterministic for the tests, and it
+    depends on no tool of the rootfs. cp has no resume rule at all.
+  - **Refused homes stay plain**: everything that can refuse a home runs
+    before its volume exists, and the reason (with the entry's path) is a
+    note in `data/homestore/migrations.json`. A copy that does not match is
+    never flipped, and makes the next copy a full one.
+  - **No session is on the plaintext home at the flip, and none wrote it
+    since its digest**: sessions hold a plain use from before the home is
+    made or bound until their sandbox is gone; the flip refuses an open
+    use and a moved generation; a use after the flip is refused, never the
+    kept original.
+  - **A kept original is nobody's after its account is deleted**: a later
+    account of the id is refused it (and a new home over it), and it is not
+    moved to `data/orphans` — what §3.11 item 5 left open for plaintext
+    homes is closed for migrated ones.
+  - **Measured on the way**: the volume refuses POSIX ACLs, and takes a
+    file capability (`security.capability`) without giving it back — both
+    are "not migrated" with the path; a kernel overlay's first mount
+    writes `user.overlay.uuid` on the volume's home, so the volume's
+    digest is taken before any session, and a later check compares the
+    kept original with the flip's digest, never the volume. A 1.05 GiB,
+    51,102-entry home moved in 26 s on tmpfs; ciphertext 1.5 % over the
+    allocated plaintext.
+  - `--homes-encrypt=off` is about new homes: an asked-for move runs, and
+    says so.

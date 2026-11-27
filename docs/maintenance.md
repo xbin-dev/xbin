@@ -150,8 +150,9 @@ listener the test itself keeps open needs none.
 
 The tests of encrypted homes (D254) — the hold's stack
 (`internal/sandbox`: `TestHoldStack*`), `internal/homestore` over real
-holds and a real vault (`TestHome*`, `TestSandboxesCannotReachAHold`) and
-a confined run with a volume attached (`internal/confine`:
+holds and a real vault (`TestHome*`, `TestSandboxesCannotReachAHold`, and
+the migration's, `TestMigrat*`, which build `./cmd/bx` for their confined
+runs; D256) and a confined run with a volume attached (`internal/confine`:
 `TestMountedVolume`) — are integration tests, and like every one of those
 they **skip** on a machine that lacks a prerequisite: user namespaces,
 FUSE, a rootfs to run their sandboxes on, xbin's gocryptfs with
