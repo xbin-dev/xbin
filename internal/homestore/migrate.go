@@ -364,7 +364,9 @@ func (s *Store) Migrate(ctx context.Context, a Account, o MigrateOptions) (out O
 	}
 
 	// 5. the flip
-	kept := &Kept{Path: filepath.ToSlash(filepath.Join("homes", a.ID)), Bytes: chk.Bytes, Allocated: chk.Allocated, Entries: chk.Entries}
+	// (the counts are the verified digest's — the home as it was compared —
+	// and the allocation the preflight's: the digest does not take it)
+	kept := &Kept{Path: filepath.ToSlash(filepath.Join("homes", a.ID)), Bytes: srcSum.Bytes, Allocated: chk.Allocated, Entries: srcSum.Entries}
 	nst, err := s.flip(a, o, gen0, srcSum.Digest, kept)
 	if err != nil {
 		if errors.Is(err, errFlipRefused) {
