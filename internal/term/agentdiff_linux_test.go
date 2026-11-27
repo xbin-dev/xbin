@@ -20,15 +20,24 @@ import (
 // covers D257 (C4) — an agent session's "changed files" never carry a file
 // from outside the session's directory. The session runs on a repository in
 // the person's tile; in the middle of a turn their terminal there replaces
-// a directory on the session's path with a link to the workspace root (mv x
-// x.real; ln -s <ws> x — no race, nothing is checked again), so the path of
-// the session's directory now names xbind's data/, or another person's
-// home. The turn's snapshot binds the directory from the workspace root
-// without following a link: it fails, the session's diffs go off, and
-// neither the turn's files.changed event nor the full-patch route says a
-// word of the users file, the vault or that home. (It bound the path as it
-// stood: the event's patch held them.) An ordinary turn is reported as
-// before.
+// a directory ABOVE the session's own with a link (mv a a.real; ln -s … a —
+// no race, nothing is checked again), so the path of the session's
+// directory now names xbind's data/, or another person's home. The turn's
+// snapshot binds the directory from the workspace root without following a
+// link: it fails, the session's diffs go off, and neither the turn's
+// files.changed event nor the full-patch route says a word of the users
+// file, the vault or that home. (It bound the path as it stood: the event's
+// patch held them.) An ordinary turn is reported as before.
+//
+// Every case guards one line, snapper.snapshot's
+// confine.ROIn(s.root, s.work) (agentdiff.go): with that bind by the plain
+// path each of them carries its secret (red-binds.log, runs 4 and 22). The
+// link is above the session's directory in all three, where only the walk
+// from the root refuses it. A session directory that is ITSELF made a link
+// is not here: a plain bind refuses that too (a last component is opened
+// without following it), which is the sandbox's own to prove
+// (TestBindSourceFinalLink) — as cases here they passed with the fix
+// reverted and proved nothing of it.
 func TestAgentDiffStaysInTheSessionDir(t *testing.T) {
 	r := newSwapRig(t)
 	fake, bx, bins := homeBins(t)
@@ -38,14 +47,24 @@ func TestAgentDiffStaysInTheSessionDir(t *testing.T) {
 	for _, c := range []struct {
 		name, cwd string
 		swap      func()
+		leaks     []string // what the path names after the swap: never in an event or a patch
 	}{
-		{"a link to the workspace root above the session's directory", "apps/mine/a/data", func() { r.link(t, "apps/mine/a", r.root) }},
-		{"the session's directory a link to another person's home", "apps/mine/c", func() { r.link(t, "apps/mine/c", r.at("homes/victim")) }},
-		{"the session's directory a link to data", "apps/mine/c", func() { r.link(t, "apps/mine/c", r.at("data")) }},
+		// …/a/data is xbind's data/
+		{"a link to the workspace root above the session's directory", "apps/mine/a/data",
+			func() { r.link(t, "apps/mine/a", r.root) }, []string{"USERS-FILE-SECRET", "VAULT-SECRET", "users.json", "vault/dek"}},
+		// …/a/victim is another person's home
+		{"a link to homes above the session's directory", "apps/mine/a/victim",
+			func() { r.link(t, "apps/mine/a", r.at("homes")) }, []string{"VICTIM-HOME-SECRET", `"key"`}},
+		// the same data/, by a link that names no path outside the tile
+		{"a relative link climbing out of the tile above the session's directory", "apps/mine/a/data",
+			func() { r.link(t, "apps/mine/a", "../..") }, []string{"USERS-FILE-SECRET", "VAULT-SECRET", "users.json", "vault/dek"}},
 	} {
 		for _, user := range []string{"admin", "alice"} {
 			t.Run(c.name+"/"+user, func(t *testing.T) {
 				r.reset(t)
+				if err := os.MkdirAll(r.at(c.cwd), 0o755); err != nil {
+					t.Fatal(err)
+				}
 				gitRepo(t, r.at(c.cwd)) // the session's directory is a repository of the tile's
 				info, code, err := r.m.OpenAgentWith(r.who[user], AgentOpen{Cwd: c.cwd, Provider: "fake", Net: "none"})
 				if err != nil || code != 200 {
@@ -111,9 +130,9 @@ func TestAgentDiffStaysInTheSessionDir(t *testing.T) {
 						t.Errorf("the session's events carry %s", f)
 					}
 				}
-				for _, name := range []string{"users.json", "vault/dek", `"key"`} {
-					if strings.Contains(out, name) {
-						t.Errorf("the session's events name %s, a file outside its directory", name)
+				for _, leak := range c.leaks {
+					if strings.Contains(out, leak) {
+						t.Errorf("the session's events carry %s, of what the link leads to", leak)
 					}
 				}
 				for n := int64(1); n <= 2; n++ {
@@ -121,6 +140,11 @@ func TestAgentDiffStaysInTheSessionDir(t *testing.T) {
 					for f, secret := range swapSecrets {
 						if strings.Contains(string(patch), secret) {
 							t.Errorf("the full patch of turn %d carries %s (err %v)", n, f, err)
+						}
+					}
+					for _, leak := range c.leaks {
+						if strings.Contains(string(patch), leak) {
+							t.Errorf("the full patch of turn %d carries %s (err %v)", n, leak, err)
 						}
 					}
 				}
