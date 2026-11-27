@@ -226,3 +226,34 @@ func TestReconcileMakesAndCleansItsOwnLinks(t *testing.T) {
 		t.Fatalf("the emptied deps/ stays: %v", err)
 	}
 }
+
+// covers F1 (review of the sweep fixes) — the refusal on a tile's manifest
+// error is the scan's: there as soon as a scan is published, once, and
+// Reconcile replaces no component to add it (nothing a scan published is
+// written after it, and nothing flaps between a rescan and the next
+// Reconcile).
+func TestDepsRefusalIsTheScans(t *testing.T) {
+	root, alice := reconcileWorld(t, `{"deps":["lib/ui-kit"]}`)
+	if err := os.Symlink(alice, filepath.Join(root, "apps", "evil", "deps")); err != nil {
+		t.Fatal(err)
+	}
+	reg, err := registry.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := reg.Component("apps/evil")
+	if strings.Count(c.ManifestErr, registry.DepsIsLink) != 1 {
+		t.Fatalf("after the scan: %q", c.ManifestErr)
+	}
+	Reconcile(reg)
+	Reconcile(reg)
+	if c2, _ := reg.Component("apps/evil"); c2 != c {
+		t.Fatalf("Reconcile replaced the scan's component: %q", c2.ManifestErr)
+	}
+	if err := reg.Rescan(); err != nil {
+		t.Fatal(err)
+	}
+	if c3, _ := reg.Component("apps/evil"); strings.Count(c3.ManifestErr, registry.DepsIsLink) != 1 {
+		t.Fatalf("after a rescan: %q", c3.ManifestErr)
+	}
+}

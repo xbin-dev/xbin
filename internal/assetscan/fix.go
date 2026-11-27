@@ -23,7 +23,19 @@ type Change struct {
 // fixable reference (Finding.Fix != ""), plus the report the plan came from
 // (its non-fixable findings are what a human must look at).
 func Plan(dir, tile string, opt Options) ([]Change, Report, error) {
-	rep, err := Scan(dir, tile, opt)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, Report{Component: tile, Findings: []Finding{}}, err
+	}
+	defer root.Close()
+	return PlanRoot(root, tile, opt)
+}
+
+// PlanRoot is Plan of the tile whose directory root is — the root ApplyRoot
+// then writes the plan through, so both name one directory whatever is
+// swapped between them.
+func PlanRoot(root *os.Root, tile string, opt Options) ([]Change, Report, error) {
+	rep, err := ScanRoot(root, tile, opt)
 	if err != nil {
 		return nil, rep, err
 	}
@@ -40,11 +52,11 @@ func Plan(dir, tile string, opt Options) ([]Change, Report, error) {
 	sort.Strings(files)
 	var out []Change
 	for _, rel := range files {
-		if fi, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(rel))); err != nil || !fi.Mode().IsRegular() {
+		if fi, err := root.Lstat(filepath.FromSlash(rel)); err != nil || !fi.Mode().IsRegular() {
 			continue // a symlinked file is fixed at its target, which the scan also visits
 		}
 		edits := byFile[rel]
-		before, err := readBeneath(dir, rel, 1<<30)
+		before, err := readIn(root, rel, 1<<30)
 		if err != nil {
 			return nil, rep, err
 		}
@@ -81,6 +93,11 @@ func Apply(dir string, changes []Change) error {
 		return err
 	}
 	defer root.Close()
+	return ApplyRoot(root, changes)
+}
+
+// ApplyRoot is Apply through root — the one PlanRoot planned from.
+func ApplyRoot(root *os.Root, changes []Change) error {
 	for _, c := range changes {
 		if err := applyOne(root, c); err != nil {
 			return err

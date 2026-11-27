@@ -131,18 +131,27 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   and through a deployment URL of a that follows its work tree. The file a
   link reaches is now served under its own tile's gate — read on it, a
   `code:` grant, or legacy's credential-less subresource rule — as a pinned
-  deployment's `deps/` links already were. Who could do it: anyone who
-  writes a tile another person reads. On upgrade: a `deps/` import keeps
-  working for everyone who may read the imported tile
+  deployment's `deps/` links already were. A link to a workspace path no
+  tile owns (a top-level file, a shared directory such as `<ws>/lib/` with
+  no `xbin.json`) answers what that path's own `/c/` URL answers: for
+  someone who isn't an admin, 403 with their session where the file was
+  served before (a sandboxed frame's credential-less script, style or image
+  loads still pass). Who could do it: anyone who writes a tile another
+  person reads. On upgrade: a `deps/` import keeps working for everyone who
+  may read the imported tile; a file shared outside every tile must move
+  into a tile its readers may read, or they need read on it
   ([migration note](/docs/changes/2026-11-27-links-in-tiles-xbind-reads.md)).
 - **Security: `bx fix assets --write` could be made to write outside the
   tile** (every release with `bx fix assets`, up to v0.3.85). It checked
   each file and then wrote it by path, on the host, as whoever ran it: a
   tile writer who swapped a directory on a planned file's path for a link
   between the check and the write had the rewritten file — and its temp
-  file — land in the directory the link named. Each write now happens in
-  one handle on the tile's directory that no link leads out of; a planned
-  file that became a link is refused. Who could do it: a tile's writer,
+  file — land in the directory the link named, and a nested tile's
+  directory swapped for a link between the scan and the write sent it to
+  same-named files elsewhere. The scan and every write now go through one
+  handle on the tile's directory, reached from the workspace root without a
+  link, that no link leads out of; a planned file that became a link is
+  refused. Who could do it: a tile's writer,
   racing an admin's run. Nothing to change on upgrade.
 - **Security (availability): a process in a terminal could stall the
   mounts of an encrypted resource** (every release with encrypted

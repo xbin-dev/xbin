@@ -53,6 +53,12 @@ S(sock, H).serve_forever()
 // planting is done here, with the rights the backend has on its own run
 // dir. A backend that never listens but names another's socket is never
 // taken for healthy (the health check's dial is the same).
+//
+// The runner here runs without --isolate (no sandbox, no pid namespace to
+// pin), so this covers check 1 — the name — only; check 2, the listener's
+// pid namespace, is the runner's tests' (backendsock_linux_test.go, and
+// TestSandboxedListenerIsTheGenerations / TestVMListenerIsTheGenerations
+// in real sandboxes).
 func TestProxyNeverDialsThroughALinkAtABackendSocket(t *testing.T) {
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("no python3 on PATH")

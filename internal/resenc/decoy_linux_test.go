@@ -3,9 +3,13 @@
 package resenc
 
 import (
+	"bytes"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -43,15 +47,25 @@ func TestDaemonsOnIgnoresADecoyInASandbox(t *testing.T) {
 		return c
 	}
 	decoy := start(true)
-	for _, d := range daemonsOn(cipher) {
+	var logged bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	ds := daemonsOn(cipher)
+	slog.SetDefault(prev)
+	for _, d := range ds {
 		if d.pid == decoy.Process.Pid {
 			t.Fatalf("a sandboxed process with a gocryptfs command line was taken for the view's daemon (pid %d)", d.pid)
 		}
 	}
-	closeDaemons(daemonsOn(cipher))
+	closeDaemons(ds)
+	// F8 (review): said once, for an operator running two xbinds on one
+	// workspace — a daemon there can't be told from a decoy, nor ended
+	if line := logged.String(); strings.Count(line, "another pid namespace") != 1 || !strings.Contains(line, "pid="+strconv.Itoa(decoy.Process.Pid)) {
+		t.Errorf("the log: %q, want one line naming the ignored process", line)
+	}
 	// one in xbind's own pid namespace is found, as a real one is
 	own := start(false)
-	ds := daemonsOn(cipher)
+	ds = daemonsOn(cipher)
 	defer closeDaemons(ds)
 	if len(ds) != 1 || ds[0].pid != own.Process.Pid {
 		t.Fatalf("daemons %+v, want the one in xbind's pid namespace (pid %d)", ds, own.Process.Pid)

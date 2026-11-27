@@ -5,6 +5,7 @@ package resenc
 import (
 	"bytes"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -49,10 +50,17 @@ func daemonsOn(cipher string) []daemon {
 	var out []daemon
 	for _, e := range ents {
 		pid, err := strconv.Atoi(e.Name())
-		if err != nil || pid <= 0 || pid == os.Getpid() || !serves(pid) {
+		if err != nil || pid <= 0 || pid == os.Getpid() || !servesCipher(pid, cipher) {
 			continue
 		}
 		if fi, err := os.Stat(filepath.Join("/proc", e.Name())); err != nil || fi.Sys().(*syscall.Stat_t).Uid != uid {
+			continue
+		}
+		if !inPidNS(pid, own) {
+			// a decoy in a sandbox — or a gocryptfs another xbind started on
+			// the same ciphertext, which this one can neither tell from a
+			// decoy nor end: one daemon per ciphertext can't be held then
+			slog.Warn("resource encryption: a process in another pid namespace looks like a gocryptfs serving this view's ciphertext; ignored — if another xbind serves this workspace, stop it", "pid", pid, "cipher", cipher)
 			continue
 		}
 		fd, err := unix.PidfdOpen(pid, 0)

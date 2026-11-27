@@ -74,12 +74,27 @@ followed. A tile's sandboxed frame loading another tile's script or style
 through `deps/` without credentials is served as before (the
 credential-less rule doesn't name a tile).
 
+A link to a workspace path that belongs to no tile — a file at the
+workspace's top (`apps/a/top.txt → ../../toplevel.txt`), a directory an
+operator shares without an `xbin.json` (`<ws>/lib/`) — is answered exactly
+as that path's own URL (`/c/toplevel.txt`, `/c/lib/shared.js`) is: its
+gate is the one `/c/` applies to a path no tile owns, named by its first
+segment (`toplevel.txt`, `lib`). A link is never stricter or looser than
+the direct request.
+
 **Who's affected.** Someone who could read tile A but not tile B, who was
-shown B's files through a link in A. A deps import of a tile its readers
-may read is unaffected.
+shown B's files through a link in A. And anyone but an admin loading,
+with their session (a page, a `fetch` with the frame token), a file that
+a link in a tile they read leads to outside every tile: that is now 403,
+as the file's own URL already was. A deps import of a tile its readers may
+read is unaffected, and so are a sandboxed frame's credential-less script,
+style and image loads (they name no tile).
 
 **How to migrate.** Give the people who need the files read on the tile
-that holds them, or copy the files into the tile that serves them.
+that holds them, or copy the files into the tile that serves them. A file
+shared outside every tile: move it into a tile its readers may read (give
+`lib/` an `xbin.json` and grant read on it), or grant read on the path's
+first segment.
 
 ## Why
 

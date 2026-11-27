@@ -73,6 +73,23 @@ func (g Gen) Sock() string {
 // out again.
 func (g Gen) Retired() bool { return g.inst != nil && g.inst.retired.Load() }
 
+// Ended reports whether the generation's process has ended — retired or by
+// itself (a crash) — and will never answer again: the proxy's janitor then
+// drops its transport, which holds the generation (and its socket's name
+// may stay on disk after a crash). A generation the runner didn't start
+// itself (the state-machine tests' engine) has no process to end.
+func (g Gen) Ended() bool {
+	if g.inst == nil || g.inst.waitCh == nil {
+		return false
+	}
+	select {
+	case <-g.inst.waitCh:
+		return true
+	default:
+		return false
+	}
+}
+
 // sockOf is a generation's socket, for the callers that only dial it.
 func sockOf(inst *instance, err error) (string, error) {
 	if err != nil {

@@ -192,15 +192,17 @@ func (px *Proxy) transportFor(gen generation) *http.Transport {
 	return tr
 }
 
-// sweepTransports drops the transports of generations xbind retired or
-// whose socket no longer exists (torn down), closing their idle
-// connections. A request still on its way to a retired generation keeps
-// the transport it holds.
+// sweepTransports drops the transports of generations xbind retired, whose
+// process ended (a crash leaves its socket's name on disk: a transport kept
+// for it would hold the generation forever), or whose socket no longer
+// exists (torn down), closing their idle connections. A request still on
+// its way to such a generation keeps the transport it holds.
 func (px *Proxy) sweepTransports() {
 	px.trMu.Lock()
 	defer px.trMu.Unlock()
 	for gen, tr := range px.transports {
-		if _, err := os.Lstat(gen.Sock()); err != nil || gen.Retired() {
+		e, ok := gen.(interface{ Ended() bool }) // runner.Gen; the tests' fakes may not say
+		if _, err := os.Lstat(gen.Sock()); err != nil || gen.Retired() || ok && e.Ended() {
 			tr.CloseIdleConnections()
 			delete(px.transports, gen)
 		}
