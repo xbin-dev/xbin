@@ -71,7 +71,7 @@ func TestResourceBindsRemap(t *testing.T) {
 			t.Fatalf("got %+v %v, want resourceBinds' %+v", got, err, resourceBinds(env, l.root))
 		}
 		for _, b := range got {
-			if b.Src != b.Dst || b.RO {
+			if b.Source() != b.Dst || b.RO {
 				t.Errorf("main's bind %+v isn't read-write at itself", b)
 			}
 		}

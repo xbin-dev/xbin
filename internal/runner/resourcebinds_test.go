@@ -29,10 +29,15 @@ func TestResourceBinds(t *testing.T) {
 
 	bound := map[string]bool{}
 	for _, b := range resourceBinds(env, root) {
-		if b.RO || b.Src != b.Dst {
+		if b.RO || b.Source() != b.Dst {
 			t.Errorf("resource bind must be rw + same src/dst: %+v", b)
 		}
-		bound[b.Src] = true
+		bound[b.Source()] = true
+		// a directory at a resource's own path is named from its parent and
+		// never followed (D257); a file's directory is the resource's own
+		if (b.Dst == fsDir) != (b.Sub != "") || b.Dst == fsDir && (b.Src != scopeDir || b.Sub != "store") {
+			t.Errorf("the bind of %s is named %+v", b.Dst, b)
+		}
 	}
 	// sqlite files → their parent (the scope dir); the filesystem resource → itself.
 	if !bound[scopeDir] {

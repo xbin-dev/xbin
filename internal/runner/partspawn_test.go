@@ -257,7 +257,7 @@ func TestPartitionDataBinds(t *testing.T) {
 	if err != nil || len(binds) != 1 || binds[0].Src != own || binds[0].Dst != canon {
 		t.Errorf("alice's binds %+v (%v), want her own namespace at the canonical path", binds, err)
 	}
-	if binds := resourceBinds(env, f.root); len(binds) != 1 || binds[0].Src != canon {
+	if binds := resourceBinds(env, f.root); len(binds) != 1 || binds[0].Source() != canon {
 		t.Errorf("the global instance's binds changed: %+v", binds)
 	}
 }

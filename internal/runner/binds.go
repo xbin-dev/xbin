@@ -47,15 +47,30 @@ func resourceBinds(env []string, root string) []sandbox.Bind {
 		// A `filesystem` resource hands the backend a DIRECTORY (bind it); a
 		// `sqlite` resource hands a FILE path (bind its dir so a fresh db + the
 		// -wal/-shm sidecars persist, not just the file).
+		//
+		// Which it is, is asked of the name itself, never of what a link
+		// there leads to, and a directory at the name is bound from its
+		// parent without following it (D257). A sqlite resource's name lies
+		// INSIDE the resource, where its backend writes: one that made the
+		// name a directory, then a link to a file as its next generation
+		// started, had that file — the owner token, users.json — bound
+		// read-write at its database's path, because the look saw the
+		// directory and the mount followed the link. Now a link there is
+		// never bound: the resource's own directory is (the link leads
+		// nowhere inside the sandbox), or the start fails naming it.
 		d := v
-		if fi, err := os.Stat(v); err != nil || !fi.IsDir() {
+		if fi, err := os.Lstat(v); err != nil || !fi.IsDir() {
 			d = filepath.Dir(v)
 		}
 		if seen[d] || !pathExists(d) {
 			continue
 		}
 		seen[d] = true
-		binds = append(binds, sandbox.Bind{Src: d, Dst: d})
+		if d == v {
+			binds = append(binds, sandbox.Beneath(filepath.Dir(d), d, d, false))
+			continue
+		}
+		binds = append(binds, sandbox.Bind{Src: d, Dst: d}) // bind-ok: the directory of a resource's file is the resource's mount (.xbin/resenc/<scope>/<name>), an entry xbind made that no backend has the parent of
 	}
 	return binds
 }
@@ -161,7 +176,7 @@ func remapBinds(env []string, root, who string, remap map[string]ResBind, shared
 			mode, _ := shared(d)
 			ro = ro || mode == registry.SharedRead // a "read" resource, whatever backs it
 		}
-		binds = append(binds, sandbox.Bind{Src: src, Dst: d, RO: ro})
+		binds = append(binds, sandbox.Bind{Src: src, Dst: d, RO: ro}) // bind-ok: a deployment's or a partition's own volume, the mount xbind made under .xbin/resenc (never a path inside a resource: remap is keyed by the resource's directory)
 	}
 	return binds, nil
 }
@@ -184,7 +199,7 @@ func sharedBind(k, who, d, src string, rb ResBind, shared sharedLookup) (sandbox
 	if fi, err := os.Lstat(d); err != nil || !fi.IsDir() || !mountPoint(d) {
 		return sandbox.Bind{}, fmt.Errorf("%s's shared resource %s isn't mounted", who, k)
 	}
-	return sandbox.Bind{Src: d, Dst: d, RO: rb.RO || mode == registry.SharedRead}, nil
+	return sandbox.Bind{Src: d, Dst: d, RO: rb.RO || mode == registry.SharedRead}, nil // bind-ok: a shared resource's mount under .xbin/resenc, checked a mount point above; an entry xbind made
 }
 
 // mountPoint reports whether dir is a mount point: resenc's mountinfo

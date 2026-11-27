@@ -117,14 +117,14 @@ func TestLaunchSpecBinds(t *testing.T) {
 		}
 		want = append(want, runDir...)
 		want = append(want, sandbox.Bind{Src: bin, Dst: "/run/backend", RO: true})
-		if !reflect.DeepEqual(spec.Binds, want) {
+		if !reflect.DeepEqual(flat(spec.Binds), want) {
 			t.Errorf("binds:\n got %+v\nwant %+v", spec.Binds, want)
 		}
 		if spec.Cwd != w.dir(a) || spec.Entry != "/run/backend" {
 			t.Errorf("cwd %q entry %q: the code runs at its canonical path", spec.Cwd, spec.Entry)
 		}
 		for _, b := range spec.Binds {
-			if b.Src == w.dir(a) || (strings.HasPrefix(b.Dst, w.dir(a)) && !b.RO) {
+			if b.Source() == w.dir(a) || (strings.HasPrefix(b.Dst, w.dir(a)) && !b.RO) {
 				t.Errorf("pinned code binds the work tree, or its path read-write: %+v", b)
 			}
 		}
@@ -139,7 +139,7 @@ func TestLaunchSpecBinds(t *testing.T) {
 		v := w.view(a, "node")
 		entry := filepath.Join(w.dir(a), "backend/server.js")
 		spec := r.launchSpec(v, entry, lsDir, env, sandbox.EgressPolicy{}, "")
-		if spec.Binds[0] != (sandbox.Bind{Src: w.mat(a, ckTree('a')), Dst: w.dir(a), RO: true}) {
+		if flat(spec.Binds)[0] != (sandbox.Bind{Src: w.mat(a, ckTree('a')), Dst: w.dir(a), RO: true}) {
 			t.Errorf("code bind %+v", spec.Binds[0])
 		}
 		if !reflect.DeepEqual(spec.Argv, []string{"node", entry}) {
@@ -165,7 +165,7 @@ func TestLaunchSpecBinds(t *testing.T) {
 				t.Error("a work-tree launch looked up a nested component's code")
 			}
 			spec := r.launchSpec(tc.c, filepath.Join(w.root, ".xbin/build", util.CompKey(a), "bin"), lsDir, env, sandbox.EgressPolicy{}, "", nested...)
-			if want := append(append([]sandbox.Bind{}, workTree...), runDir...); !reflect.DeepEqual(spec.Binds[:3], want) {
+			if want := append(append([]sandbox.Bind{}, workTree...), runDir...); !reflect.DeepEqual(flat(spec.Binds[:3]), want) {
 				t.Errorf("binds %+v, want %+v first", spec.Binds, want)
 			}
 		})
@@ -199,7 +199,7 @@ func TestSetupLayerSeesCheckpointNotWorkTree(t *testing.T) {
 	pinned := &registry.Component{Path: "apps/x", Dir: dir, CodeRoot: mat, Manifest: registry.Manifest{Runtime: "go", Setup: "pip install -r requirements.txt"}}
 
 	spec := r.envSetupSpec(pinned, "/u", "/w")
-	if want := []sandbox.Bind{{Src: mat, Dst: dir, RO: true}}; !reflect.DeepEqual(spec.Binds, want) {
+	if want := []sandbox.Bind{{Src: mat, Dst: dir, RO: true}}; !reflect.DeepEqual(flat(spec.Binds), want) {
 		t.Errorf("setup binds %+v, want %+v", spec.Binds, want)
 	}
 	if spec.Cwd != dir || spec.Argv[2] != pinned.Manifest.Setup {
@@ -212,7 +212,7 @@ func TestSetupLayerSeesCheckpointNotWorkTree(t *testing.T) {
 	spec = r.envSetupSpec(wt, "/u", "/w")
 	want := &sandbox.Spec{
 		Lower: []string{r.Rootfs}, Upper: "/u", Work: "/w",
-		Binds: []sandbox.Bind{{Src: dir, Dst: dir, RO: true}},
+		Binds: []sandbox.Bind{{Src: root, Sub: "apps/x", Dst: dir, RO: true}}, // from the workspace root, never through a link (D257)
 		Entry: "/bin/sh", Argv: []string{"sh", "-exc", wt.Manifest.Setup},
 		Env:     []string{envSetupPATH, "HOME=/root", "LANG=C.UTF-8", "DEBIAN_FRONTEND=noninteractive", "XBIN_COMPONENT=apps/x"},
 		Cwd:     dir,
@@ -365,7 +365,7 @@ func TestCheckpointBuildPlan(t *testing.T) {
 		confine.At(w.dir("apps/x/sub"), w.dir("apps/x/sub"), true),
 		confine.At(matY, w.dir("apps/y"), true),
 	}
-	if !reflect.DeepEqual(plan.binds, wantBinds) {
+	if !reflect.DeepEqual(flat(plan.binds), wantBinds) {
 		t.Errorf("binds:\n got %+v\nwant %+v", plan.binds, wantBinds)
 	}
 	wantMods := []buildModule{
