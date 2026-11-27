@@ -231,8 +231,13 @@ func (b *Broker) rewrap(cipher, from, to string) error {
 // seedBlob copies a blob volume's regular files and directories (§8.3),
 // which only the API writes and no sandbox is bound to, each opened beneath
 // the primary's mount, links and special files skipped; then counts what
-// the target holds: file counts and bytes must match.
+// the target holds: file counts and bytes must match. A volume a backend
+// had (mounted as a filesystem or sqlite resource, volumetype.go) is no
+// blob, and is refused as the blob plane refuses it.
 func (b *Broker) seedBlob(scope string, r seedRes) (int64, error) {
+	if msg := b.blobKindRefusal(r.from, resTarget{Scope: scope, Name: r.name}); msg != "" {
+		return 0, errors.New(msg) // a backend's volume is no blob to copy, as the blob plane says (volumetype.go)
+	}
 	from, to, err := b.seedVolumes(scope, r)
 	if err != nil || from == "" {
 		return 0, err

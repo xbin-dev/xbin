@@ -12,6 +12,32 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-27
 
+- **Security: the blob API read and wrote through links a backend left in
+  the volume** (every release with blob resources, up to v0.3.85). A
+  resource's volume is its scope and name, not its type, and a
+  `filesystem` or `sqlite` resource's volume is bound into the scope's
+  backends, which write it directly. A tile writer could have the backend
+  put a link to the owner token (or to any file xbind can read or write)
+  in its filesystem volume, re-declare the resource a `blob` in
+  `scope.json`, and read the file through `GET /api/xbin/blob/…` — the
+  owner token, so the workspace — or overwrite or delete it with
+  `PUT`/`DELETE`; a FIFO there hung the request. Who could do it: anyone
+  who writes a tile that roots a scope and runs a backend, a member's
+  personal tile included. Now no blob operation leaves the volume or
+  follows a link: a read opens only a regular file or a directory, with
+  no link on the way, and serves the file it opened; a `PUT` writes beside
+  the name and renames over it (a link there is replaced, never written
+  through); a `DELETE` removes a link itself. And a volume that was ever
+  mounted as a filesystem or sqlite resource is refused on the blob plane
+  (409; xbind records each volume's type in `data/resource-types/`).
+  Nothing to change on upgrade: a volume with no record takes the type it
+  is declared with when it next mounts. From now on re-declaring a
+  filesystem or sqlite resource as a blob is refused, and a link or FIFO
+  in a blob volume answers 404
+  ([changes/2026-11-27-blob-volume-types.md](/docs/changes/2026-11-27-blob-volume-types.md);
+  [resources.md](/docs/resources.md), "Changing a resource's type"). A
+  blob named `index.html` is now served, where its URL answered a
+  redirect to its directory's listing.
 - **Security: a session could make xbind overwrite a file outside its
   person's home** (every release with per-person homes, up to v0.3.85).
   At each session start xbind writes any missing skeleton dotfile

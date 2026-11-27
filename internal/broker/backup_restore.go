@@ -434,7 +434,7 @@ func (b *Broker) readyVolume(k resKeys, scope, typ string, replace bool) (string
 			return "", err
 		}
 	}
-	return b.resenc.Ensure(k.FSLabel, k.DirKey, k.Name, b.resSingleTenant(scope, typ))
+	return b.mountVolume(k, scope, typ)
 }
 
 // dropVolume removes k's volume, ciphertext and mount point, once it is

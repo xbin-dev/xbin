@@ -55,6 +55,7 @@ type Broker struct {
 	// (signins/past.go, D245; boot installs it). nil: nothing is remembered.
 	SigninPast *signins.Past
 	resenc     *resenc.Manager       // per-resource gocryptfs mounts (filesystem/sqlite)
+	volTypeMu  sync.Mutex            // the volume type records' writes (volumetype.go)
 	tiles      *builtins.Set         // embedded optional tile catalog (nil = none)
 	templates  *builtins.TemplateSet // embedded builtin template catalog (nil = none)
 	updater    *builtins.Updater     // builtin update tracking (nil = none)

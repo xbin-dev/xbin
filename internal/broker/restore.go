@@ -203,13 +203,20 @@ func (d *restoreDst) member(name, scope string, withData bool, br *backup.Reader
 		if !withData {
 			return nil
 		}
+		typ := "blob"
+		switch {
+		case strings.HasPrefix(name, backup.SQLitePrefix):
+			typ = "sqlite"
+		case strings.HasPrefix(name, backup.FSPrefix):
+			typ = "filesystem"
+		}
 		rest := strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(name,
 			backup.SQLitePrefix), backup.FSPrefix), backup.BlobPrefix)
 		res, sub, _ := strings.Cut(rest, "/")
 		if rel = cleanRel(sub); rel == "" {
 			return nil // the mount itself: nothing to write
 		}
-		if tree, err = d.resource(scope, res); err != nil {
+		if tree, err = d.resource(scope, res, typ); err != nil {
 			return err
 		}
 	case util.SealedPath(d.comp) && (strings.HasPrefix(name, backup.SourcePrefix) || strings.HasPrefix(name, backup.TermPrefix)):
@@ -272,8 +279,10 @@ func (d *restoreDst) source() (*destTree, error) {
 
 // resource is a file-backed resource's decrypted mount, mounted first so the
 // restored data is re-encrypted under the current vault. The mount dir is
-// xbind's (.xbin/resenc/…); what is inside it a sandbox wrote.
-func (d *restoreDst) resource(scope, name string) (*destTree, error) {
+// xbind's (.xbin/resenc/…); what is inside it a sandbox wrote. typ is what
+// the archive holds it as: a filesystem or sqlite resource's files are a
+// backend's, and the volume is recorded so (volumetype.go).
+func (d *restoreDst) resource(scope, name, typ string) (*destTree, error) {
 	if r := d.res[name]; r != nil {
 		return r, nil
 	}
@@ -291,9 +300,11 @@ func (d *restoreDst) resource(scope, name string) (*destTree, error) {
 	if err != nil {
 		return nil, err
 	}
-	mdir, err := d.b.resenc.Ensure(k.FSLabel, k.DirKey, k.Name,
-		d.b.resSingleTenant(scope, d.b.resType(scope, name)))
+	mdir, err := d.b.mountVolume(k, scope, d.b.resType(scope, name)) // mounted as declared, as before
 	if err != nil {
+		return nil, err
+	}
+	if err := d.b.noteVolumeType(k, typ); err != nil { // and what the archive holds it as
 		return nil, err
 	}
 	r, err := os.OpenRoot(mdir)

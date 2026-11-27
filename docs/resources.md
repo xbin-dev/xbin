@@ -142,6 +142,39 @@ PUT    /api/xbin/blob/res:apps/thing/files/a/b.png   (body = content)
 DELETE /api/xbin/blob/res:apps/thing/files/a/b.png
 ```
 
+A PUT replaces the blob whole: the new bytes are written beside it and put
+in its place, so a reader sees the old file or the new one, and a failed
+upload leaves the old one. Only the API writes a blob volume, so it holds
+regular files and directories only: a symbolic link or a FIFO in it (left
+there while the volume was another type's, below) is never followed or
+opened — a read of it answers 404, a PUT at its name replaces it, a DELETE
+removes the link itself, and a path through one answers 404 (409 for a
+PUT).
+
+### Changing a resource's type
+
+A resource's data is its scope and name, not its type: re-declare
+`"store"` from `filesystem` to `sqlite` in `scope.json` and the backend
+finds the same files. Two changes are not the same:
+
+- **`filesystem` or `sqlite` → `blob` is refused** (since 2026-11-27). A
+  filesystem or sqlite resource is bound into the scope's backends, which
+  write it directly; the blob API is xbind's own and serves only what it
+  wrote. A volume that was ever mounted as a filesystem or sqlite resource
+  answers every blob route with 409 ("… its volume was mounted as a
+  filesystem resource …"), and a deployment's seed of it fails saying the
+  same. Declare it `filesystem` (or `sqlite`) again, or declare the blob
+  under a **new name** and copy what it needs into it through the backend
+  (its own scope's blob is reachable with its credential).
+- **`blob` → `filesystem` or `sqlite` works**: the backend gets the files
+  the API wrote. From then on the volume is a backend's, and declaring it a
+  blob again is refused as above.
+
+xbind records what each volume was mounted as in its own state
+(`data/resource-types/`), never in the volume. A volume with no record —
+every volume before 2026-11-27 — takes the type it is declared with when
+it is next mounted.
+
 ## bus — cross-app reactivity
 
 In-memory pub/sub topics. **At-most-once**: subscribers that are offline

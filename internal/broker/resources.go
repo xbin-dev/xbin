@@ -354,12 +354,19 @@ func (b *Broker) apiKVDelete(w http.ResponseWriter, r *http.Request) {
 // --- blob ------------------------------------------------------------------
 
 // blobAccess parses /blob/{res-target}/{path...} and authorizes, answering
-// the file's path in the decrypted volume of the data namespace the caller
-// reaches (reachRes). A volume beyond main mounts on its first use; one
-// nothing ever wrote answers "" for every request but a PUT, which reads as
-// empty and creates nothing (08-data §3.6, §3.7). A held namespace answers
-// 503 before anything mounts; a writer holds its write gate until release
-// (nsEnter).
+// the decrypted volume of the data namespace the caller reaches (reachRes)
+// and the blob's path in it, clean and slash-separated ("" for the volume
+// itself). A volume beyond main mounts on its first use; one nothing ever
+// wrote answers "" for every request but a PUT, which reads as empty and
+// creates nothing (08-data §3.6, §3.7). A held namespace answers 503 before
+// anything mounts; a writer holds its write gate until release (nsEnter). A
+// volume a backend had bound — ever mounted as a filesystem or sqlite
+// resource — answers 409 (blobKindRefusal).
+//
+// The volume is xbind's path; what is in it is not: a backend that had it
+// bound, or anything re-typed from a filesystem resource, may have left
+// links, FIFOs and directories there. Each handler opens rel beneath the
+// volume following no link (blobfs.go), never by the joined path.
 func (b *Broker) blobAccess(w http.ResponseWriter, r *http.Request, want string) (dir, rel string, release func(), ok bool) {
 	rest := strings.Trim(r.PathValue("rest"), "/")
 	p := auth.PrincipalOf(r)
@@ -405,8 +412,13 @@ func (b *Broker) blobAccess(w http.ResponseWriter, r *http.Request, want string)
 				server.WriteError(w, http.StatusServiceUnavailable, "resource unavailable — vault sealed or encryption not ready", "/docs/auth.md")
 				return "", "", nil, false
 			}
+			if msg := b.blobKindRefusal(k, ra.rt); msg != "" {
+				held()
+				server.WriteError(w, http.StatusConflict, msg, "/docs/resources.md")
+				return "", "", nil, false
+			}
 			base := b.resMount(k, false) // decrypted gocryptfs mount
-			full, _, err := util.SafeJoin(base, rel)
+			_, clean, err := util.SafeJoin(base, rel)
 			if err != nil {
 				held()
 				server.WriteError(w, http.StatusBadRequest, "bad path")
@@ -417,7 +429,7 @@ func (b *Broker) blobAccess(w http.ResponseWriter, r *http.Request, want string)
 				held()
 				return "", "", nil, false
 			}
-			return full, rel, func() { release(); held() }, true
+			return base, clean, func() { release(); held() }, true
 		}
 		i := strings.LastIndex(probe, "/")
 		if i < 0 {
@@ -430,43 +442,46 @@ func (b *Broker) blobAccess(w http.ResponseWriter, r *http.Request, want string)
 }
 
 func (b *Broker) apiBlobGet(w http.ResponseWriter, r *http.Request) {
-	full, rel, release, ok := b.blobAccess(w, r, "reader")
+	vol, rel, release, ok := b.blobAccess(w, r, "reader")
 	if ok {
 		defer release()
 	}
 	switch {
 	case !ok:
 		return
-	case full == "" && rel == "": // a volume nothing wrote to: an empty listing
+	case vol == "" && rel == "": // a volume nothing wrote to: an empty listing
 		server.WriteJSON(w, http.StatusOK, map[string]any{"entries": []string(nil)})
 		return
-	case full == "":
+	case vol == "":
 		server.WriteError(w, http.StatusNotFound, "not found")
 		return
 	}
-	fi, err := os.Stat(full)
+	f, err := openBlob(vol, rel)
+	if err != nil {
+		server.WriteError(w, http.StatusNotFound, "not found")
+		return
+	}
+	defer f.Close()
+	fi, err := f.Stat()
 	if err != nil {
 		server.WriteError(w, http.StatusNotFound, "not found")
 		return
 	}
 	if fi.IsDir() {
-		entries, _ := os.ReadDir(full)
-		var names []string
-		for _, e := range entries {
-			n := e.Name()
-			if e.IsDir() {
-				n += "/"
-			}
-			names = append(names, n)
+		names, err := blobNames(f)
+		if err != nil {
+			server.WriteError(w, http.StatusInternalServerError, err.Error())
+			return
 		}
 		server.WriteJSON(w, http.StatusOK, map[string]any{"entries": names})
 		return
 	}
-	http.ServeFile(w, r, full)
+	// the file opened, never its path again (http.ServeFile would reopen it)
+	http.ServeContent(w, r, fi.Name(), fi.ModTime(), f)
 }
 
 func (b *Broker) apiBlobPut(w http.ResponseWriter, r *http.Request) {
-	full, rel, release, ok := b.blobAccess(w, r, "writer")
+	vol, rel, release, ok := b.blobAccess(w, r, "writer")
 	if !ok {
 		return
 	}
@@ -475,25 +490,15 @@ func (b *Broker) apiBlobPut(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, "missing blob path")
 		return
 	}
-	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-		server.WriteError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	f, err := os.Create(full)
-	if err != nil {
-		server.WriteError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer f.Close()
-	if _, err := io.Copy(f, io.LimitReader(r.Body, 256<<20)); err != nil {
-		server.WriteError(w, http.StatusInternalServerError, err.Error())
+	if err := putBlob(vol, rel, io.LimitReader(r.Body, 256<<20)); err != nil {
+		server.WriteError(w, blobErrStatus(err), err.Error())
 		return
 	}
 	server.WriteOK(w)
 }
 
 func (b *Broker) apiBlobDelete(w http.ResponseWriter, r *http.Request) {
-	full, rel, release, ok := b.blobAccess(w, r, "writer")
+	vol, rel, release, ok := b.blobAccess(w, r, "writer")
 	if !ok {
 		return
 	}
@@ -502,11 +507,11 @@ func (b *Broker) apiBlobDelete(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, "missing blob path")
 		return
 	}
-	if full == "" { // a volume nothing wrote to has nothing to delete
+	if vol == "" { // a volume nothing wrote to has nothing to delete
 		server.WriteError(w, http.StatusNotFound, "not found")
 		return
 	}
-	if err := os.Remove(full); err != nil {
+	if err := removeBlob(vol, rel); err != nil {
 		server.WriteError(w, http.StatusNotFound, "not found")
 		return
 	}

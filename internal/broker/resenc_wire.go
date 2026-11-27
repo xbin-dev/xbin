@@ -123,7 +123,7 @@ func (b *Broker) ensureVolume(k resKeys, scope, rtype string) bool {
 	if volumeMounted(b.resenc, k) && b.resenc.Touch(k.DirKey, k.Name) { // a use: a partition's idle clock restarts
 		return true
 	}
-	if _, err := b.resenc.Ensure(k.FSLabel, k.DirKey, k.Name, b.resSingleTenant(scope, rtype)); err != nil {
+	if _, err := b.mountVolume(k, scope, rtype); err != nil {
 		slog.Error("resource encryption: mount failed", "res", k.FSLabel, "err", err)
 		return false
 	}
@@ -260,7 +260,7 @@ func (b *Broker) MountEncrypted() {
 			slog.Error("resource encryption: not mounted", "err", err) // a refused name (NP-08-11)
 			return
 		}
-		if _, err := b.resenc.Ensure(k.FSLabel, k.DirKey, k.Name, b.resSingleTenant(scope, rtype)); err != nil {
+		if _, err := b.mountVolume(k, scope, rtype); err != nil {
 			slog.Error("resource encryption: mount failed", "res", k.FSLabel, "err", err)
 		}
 	})
@@ -275,7 +275,7 @@ func (b *Broker) MountEncrypted() {
 		if !declared || err != nil || k.DirKey != m.ScopeKey {
 			continue // no longer declared: it keeps its mode until it is unmounted
 		}
-		if _, err := b.resenc.Ensure(k.FSLabel, k.DirKey, k.Name, b.resSingleTenant(scope, res.Type)); err != nil {
+		if _, err := b.mountVolume(k, scope, res.Type); err != nil {
 			slog.Error("resource encryption: remount failed", "res", k.FSLabel, "err", err)
 		}
 	}
