@@ -58,6 +58,9 @@ func (*Factory) Dial() (net.Conn, error) { return nil, ErrUnsupported }
 // Accept is unsupported off Linux.
 func (*Factory) Accept() (net.Conn, error) { return nil, ErrUnsupported }
 
+// End is a no-op off Linux (there is no hold).
+func (*Hold) End() error { return nil }
+
 // Close is a no-op off Linux.
 func (*Factory) Close() error { return nil }
 

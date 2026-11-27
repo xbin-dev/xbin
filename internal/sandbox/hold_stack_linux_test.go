@@ -1063,3 +1063,141 @@ func TestHoldStackBaseDirectoryIsPrivate(t *testing.T) {
 		t.Fatalf("the temp directory holds %q", got)
 	}
 }
+
+// procStatus is the fields of /proc/<pid>/status.
+func procStatus(t *testing.T, pid int) map[string]string {
+	t.Helper()
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, line := range strings.Split(string(b), "\n") {
+		if k, v, ok := strings.Cut(line, ":"); ok {
+			out[k] = strings.TrimSpace(v)
+		}
+	}
+	return out
+}
+
+// gocryptfs runs with the capabilities it needs and no others, and with
+// no_new_privs set — and with them a home does what a home has to: its
+// person's root reads, re-modes, re-times and gives away files that
+// another uid of the session made private, and that uid owns what it makes.
+func TestHoldStackGocryptfsIsConfined(t *testing.T) {
+	rootfs, gocryptfs := stackEnv(t)
+	cipher := stackVolume(t, gocryptfs)
+	hd := stackStart(t, gocryptfs, cipher, ownOverlay)
+	gc := stackGocryptfsPid(t, hd)
+
+	var mask uint64
+	for _, c := range gocryptfsCaps(stackRangeMode()) {
+		mask |= 1 << uint(c)
+	}
+	want := fmt.Sprintf("%016x", mask)
+	st := procStatus(t, gc)
+	for _, set := range []string{"CapPrm", "CapEff", "CapBnd"} {
+		if st[set] != want {
+			t.Errorf("gocryptfs's %s is %s, want %s (exactly gocryptfsCaps)", set, st[set], want)
+		}
+	}
+	for _, set := range []string{"CapInh", "CapAmb"} {
+		if st[set] != "0000000000000000" {
+			t.Errorf("gocryptfs's %s is %s, want none", set, st[set])
+		}
+	}
+	if st["NoNewPrivs"] != "1" {
+		t.Errorf("gocryptfs runs without no_new_privs (NoNewPrivs: %s)", st["NoNewPrivs"])
+	}
+	// what it must NOT have, named: the ones that reach beyond files
+	for name, c := range map[string]uint{"CAP_SYS_ADMIN": 21, "CAP_SYS_PTRACE": 19, "CAP_NET_ADMIN": 12, "CAP_NET_RAW": 13, "CAP_SYS_MODULE": 16, "CAP_SETPCAP": 8, "CAP_SYS_RESOURCE": 24, "CAP_MKNOD": 27, "CAP_SYS_CHROOT": 18, "CAP_KILL": 5, "CAP_DAC_READ_SEARCH": 2} {
+		for _, set := range []string{"CapPrm", "CapEff", "CapBnd"} {
+			var have uint64
+			fmt.Sscanf(st[set], "%x", &have)
+			if have&(1<<c) != 0 {
+				t.Errorf("gocryptfs has %s in %s", name, set)
+			}
+		}
+	}
+	// the hold's init keeps what it mounts with (its own sets are untouched)
+	ist := procStatus(t, hd.Pid())
+	var ieff uint64
+	fmt.Sscanf(ist["CapEff"], "%x", &ieff)
+	if ieff&(1<<21) == 0 {
+		t.Errorf("the hold's init lost CAP_SYS_ADMIN (CapEff %s): it could not mount another overlay", ist["CapEff"])
+	}
+	if err := hd.AddOverlay(HoldOverlay{Name: "copy-1", Lower: "home", Upper: "copies/hc_1/upper", Work: "copies/hc_1/work"}); err != nil {
+		t.Errorf("the init can no longer mount an overlay: %v", err)
+	}
+
+	if !stackRangeMode() {
+		out := stackRun(t, rootfs, hd, "own", `cd ~ && echo x > f && chmod 600 f && mkdir -m 700 d && mv f d/ && cat d/f && rm -r d && echo ROOT-''OK`)
+		wantAll(t, "the home as root (single uid)", out, "x", "ROOT-OK")
+		t.Log("single-uid mapping here: the other-uid part is not run")
+		return
+	}
+	as1000 := `setpriv --reuid=1000 --regid=1000 --clear-groups sh -c `
+	out := stackRun(t, rootfs, hd, "own", `cd ~ && chmod 711 . && mkdir -m 777 pub &&
+`+as1000+`'umask 077; echo private > ~/pub/p; mkdir ~/pub/d; echo inside > ~/pub/d/f; stat -c "made %u:%g %a %n" ~/pub/p ~/pub/d' &&
+echo "read: $(cat pub/p) $(cat pub/d/f) $(ls pub/d)" &&
+chmod 640 pub/p && stat -c 'mode %a' pub/p &&
+touch -d @1000000000 pub/p && stat -c 'mtime %Y' pub/p &&
+chown 2000:2000 pub/p && stat -c 'owner %u:%g' pub/p &&
+chmod 2770 pub/d && stat -c 'dirmode %a' pub/d &&
+echo by-root > given && chown 1000:1000 given && chmod 600 given && `+as1000+`'cat ~/given; echo more >> ~/given; stat -c "given %u:%g" ~/given' &&
+rm -r pub && echo ALL-''DONE`)
+	wantAll(t, "a home on the confined gocryptfs", out,
+		"made 1000:1000 600 /home/h/pub/p", "made 1000:1000 700 /home/h/pub/d", // SETUID, SETGID: a file belongs to who made it
+		"read: private inside f",       // DAC_OVERRIDE (and FOWNER: the overlay opens another uid's file O_NOATIME)
+		"mode 640", "mtime 1000000000", // FOWNER
+		"owner 2000:2000", // CHOWN
+		"dirmode 2770",    // FSETID
+		"by-root", "given 1000:1000", "ALL-DONE")
+}
+
+// End says so when a hold will not die: whoever asked for a key to be out
+// of memory is not told "gone".
+func TestHoldEndReportsAHoldThatWillNotDie(t *testing.T) {
+	holdRootfs(t)
+	lower, upper, work := holdDirs(t)
+	hd, err := StartHold(HoldSpec{Lower: lower, Upper: upper, Work: work}, os.Getuid(), os.Getgid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid := hd.Pid()
+	kills := 0
+	realKill, oldWait := killHold, endWait
+	killHold = func(*os.Process) { kills++ } // a hold that no kill reaches
+	endWait = 100 * time.Millisecond
+	defer func() { killHold, endWait = realKill, oldWait }()
+	t0 := time.Now()
+	err = hd.End()
+	if err == nil || !strings.Contains(err.Error(), "did not end") || !strings.Contains(err.Error(), fmt.Sprint(pid)) {
+		t.Fatalf("End of a hold that will not die: %v", err)
+	}
+	if kills != 2 {
+		t.Errorf("the hold was killed %d times, want twice (the kill is sent again before giving up)", kills)
+	}
+	if d := time.Since(t0); d < 2*endWait || d > 5*time.Second {
+		t.Errorf("End took %v", d)
+	}
+	select {
+	case <-hd.Done():
+		t.Fatal("the stand-in let the hold die")
+	default:
+	}
+	if err := hd.End(); err == nil { // asked again: still there, still said
+		t.Fatal("a second End said the hold is gone")
+	}
+	// it dies after all: End then says so
+	realKill(hd.cmd.Process)
+	select {
+	case <-hd.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatal("the hold did not die")
+	}
+	if err := hd.End(); err != nil {
+		t.Fatalf("End once the hold is gone: %v", err)
+	}
+	hd.Close()
+}

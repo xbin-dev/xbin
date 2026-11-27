@@ -144,6 +144,10 @@ func holdStack(s *Spec) (*holdState, error) {
 	if err := unix.Unmount("/old", unix.MNT_DETACH); err != nil {
 		return nil, must(err, "detach the host's tree")
 	}
+	// from here on this thread starts gocryptfs, with what it needs and no more
+	if err := confineHelpers(); err != nil {
+		return nil, err
+	}
 	if v.Init {
 		return nil, holdInitVolume(bin, key)
 	}
@@ -164,10 +168,66 @@ func holdStack(s *Spec) (*holdState, error) {
 	return st, nil
 }
 
-// gocryptfsCmd is gocryptfs started from the hold's root: the binary is an
-// open file (the host's tree is gone), run through /proc/self/fd; files
-// become fds 3, 4, … in it. Its environment is empty — xbind's own may
-// hold the vault's passphrase (auto-unseal).
+// gocryptfsCaps is what gocryptfs keeps of the capabilities root has in
+// the hold's user namespace — each one measured: without it a test of the
+// home fails (TestHoldStackGocryptfsIsConfined and its red runs). It works
+// on a tree of files that belong to every uid of the person's sessions: it
+// reads, writes and searches past their modes (DAC_OVERRIDE), changes
+// modes and times of files that are not its own, set-id bits included
+// (FOWNER, FSETID), and gives files away (CHOWN). Where the hold maps more
+// than one uid it creates each file AS its caller, which is a setgroups, a
+// setregid and a setreuid around every create (SETGID, SETUID); with one
+// uid there is no caller to become. Everything else is gone: it mounts
+// nothing (the FUSE mount is the init's, handed over as a descriptor), so
+// no SYS_ADMIN; no SYS_PTRACE, no network capability, no SYS_RESOURCE, no
+// SETPCAP, no MKNOD (an overlay's whiteout needs none, and no device can be
+// made in a user namespace with it either), and no DAC_READ_SEARCH, which
+// DAC_OVERRIDE covers (measured: the home works without it).
+func gocryptfsCaps(manyUIDs bool) []int {
+	caps := []int{unix.CAP_CHOWN, unix.CAP_DAC_OVERRIDE, unix.CAP_FOWNER, unix.CAP_FSETID}
+	if manyUIDs {
+		caps = append(caps, unix.CAP_SETGID, unix.CAP_SETUID)
+	}
+	return caps
+}
+
+// confineHelpers makes what this thread starts from here on — gocryptfs,
+// and nothing else: a stack's init starts no other program — run with
+// gocryptfsCaps and no more, and with no_new_privs set before its first
+// instruction. Both are attributes of the THREAD that a forked child
+// inherits: the init's own goroutine is locked to its thread (runInit),
+// and os/exec forks on the thread of the goroutine that calls Start.
+//
+// The capabilities are dropped from the BOUNDING set: the init keeps its
+// own permitted and effective sets, which it needs for the mounts it
+// makes for as long as the hold lives, and never execs again; gocryptfs,
+// root in the user namespace, is given at its execve what the bounding
+// set holds and can regain nothing else at a later one.
+func confineHelpers() error {
+	if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
+		return must(err, "no_new_privs")
+	}
+	keep := map[int]bool{}
+	for _, c := range gocryptfsCaps(holdManyUIDs()) {
+		keep[c] = true
+	}
+	for c := 0; c <= unix.CAP_LAST_CAP; c++ {
+		if keep[c] {
+			continue
+		}
+		// (EINVAL: a capability this kernel does not have)
+		if err := unix.Prctl(unix.PR_CAPBSET_DROP, uintptr(c), 0, 0, 0); err != nil && !errors.Is(err, unix.EINVAL) {
+			return must(err, "drop capability "+strconv.Itoa(c)+" from the bounding set")
+		}
+	}
+	return nil
+}
+
+// gocryptfsCmd is gocryptfs started from the hold's root (after
+// confineHelpers): the binary is an open file (the host's tree is gone),
+// run through /proc/self/fd; files become fds 3, 4, … in it. Its
+// environment is empty — xbind's own may hold the vault's passphrase
+// (auto-unseal).
 func gocryptfsCmd(bin *os.File, files []*os.File, args ...string) *exec.Cmd {
 	gc := exec.Command("/proc/self/fd/3", args...)
 	gc.Args[0] = "gocryptfs"
