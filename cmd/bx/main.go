@@ -174,6 +174,8 @@ func usage() {
   bx backup-schedule [<component> --every 24h|--cron "expr" [--keep N] | --rm]   scheduled backups
   bx vault status|unseal|seal|rekey     encryption-at-rest barrier
   bx vault ls|get|set|rm <component> [key] [value]
+  bx homes status                       where each person's home is kept:
+                                        encrypted, or not yet and why (admin)
   bx agent run|send|permit|attach|ls|stop
                                         drive a coding agent in a tile's sandbox
   bx cron ls                            scheduled jobs
@@ -916,10 +918,23 @@ func cmdVault(args []string) error {
 		}
 		return nil
 	case "seal":
-		if err := apiJSON("POST", "/api/xbin/vault-seal", map[string]any{}, nil); err != nil {
+		var out struct {
+			EndedSessions int      `json:"endedSessions"`
+			HomesError    string   `json:"homesError"`
+			HomesStuck    []string `json:"homesStuck"`
+		}
+		if err := apiJSON("POST", "/api/xbin/vault-seal", map[string]any{}, &out); err != nil {
 			return err
 		}
 		fmt.Println("vault sealed")
+		if out.EndedSessions > 0 {
+			fmt.Printf("%d session(s) on encrypted homes ended\n", out.EndedSessions)
+		}
+		if out.HomesError != "" {
+			// the barrier is sealed; a home's hold that would not end may
+			// still hold that home's key (D254)
+			return fmt.Errorf("not every encrypted home could be closed (%s): %s", strings.Join(out.HomesStuck, ", "), out.HomesError)
+		}
 		return nil
 	case "rekey":
 		cur, err := readPassphrase("current passphrase: ")

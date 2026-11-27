@@ -262,6 +262,10 @@ homes-check:
 		go test -tags=integration -count=1 $(if $(DELEGATE),-exec "$(DELEGATE)") \
 		-run '^(TestHoldStack|TestHoldEnd|TestHoldRequestThatFailsEndsTheHold|TestHoldServerThatHasStopped|TestHome[A-Z]|TestSandboxesCannotReachAHold|TestMountedVolume|TestCheckGocryptfsRealBinary)' \
 		./internal/sandbox/ ./internal/homestore/ ./internal/confine/
+	# the terminals on encrypted homes (D254 WP3): real sessions, the real store
+	XBIN_E2E_REQUIRE=1 XBIN_TEST_ROOTFS=$(HOMES_ROOTFS) XBIN_GOCRYPTFS=$(or $(XBIN_GOCRYPTFS),$(GOCRYPTFS)) \
+		$(if $(or $(XBIN_FUSE_OVERLAYFS),$(wildcard $(FUSE_OVERLAYFS))),XBIN_FUSE_OVERLAYFS=$(or $(XBIN_FUSE_OVERLAYFS),$(FUSE_OVERLAYFS))) \
+		go test -tags=integration -count=1 -run '^TestEncHomeLive' ./internal/term/
 
 # The gocryptfs patches' own test (TestAsUserKeepsUndumpable: gocryptfs
 # stays non-dumpable across its changes of ids), REQUIRED to run and pass:

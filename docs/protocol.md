@@ -24,6 +24,7 @@ documented in exactly one of them:
 | [protocol/agents.md](/docs/protocol/agents.md) | `/term/sessions…`, `/agent/providers`, `/agent/history`, `/agent/prefs`, `/agents/connection`; agent session events |
 | [protocol/signins.md](/docs/protocol/signins.md) | `/agent/signins…`: the coding-agent sign-ins xbind holds for each person — the list, the guided sign-in, the admins' view, the workspace's switch |
 | [protocol/terminals.md](/docs/protocol/terminals.md) | `/ws/term`, the terminal wire |
+| [protocol/homes.md](/docs/protocol/homes.md) | `/homes`: where each person's home is kept — encrypted, or not yet and why; the refusals a session meets for its home; the seal's share |
 | [protocol/events.md](/docs/protocol/events.md) | `/ws/events` |
 | [protocol/resources.md](/docs/protocol/resources.md) | `/vaults`, `/resources`, `/vault…`, `/kv`, `/blob`, `/bus`, `/cron`; bus push delivery |
 | [protocol/partitions.md](/docs/protocol/partitions.md) | `/partitions…`, partition mail and its doorbell |

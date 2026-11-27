@@ -440,6 +440,75 @@ tile's code could mount its way around the copy. The session's row and status ba
 `home: yours` or `home: this tile's copy`. The rule, trusting a tile and
 forgetting a copy: [agent-signins.md](agent-signins.md#your-home-on-a-tile-that-isnt-only-yours).
 
+### Your home and what the host sees
+
+**A new person's home is created encrypted** (D254) when the workspace
+runs with `--isolate`, has a vault passphrase, and this host can mount an
+encrypted home (xbind tries it once at boot: gocryptfs with xbin's
+`-xbin-fuse-fd`, FUSE in a user namespace, a kernel overlay over it). It is
+a gocryptfs volume keyed from the vault, as encrypted tile data is, kept
+at `homes/.enc/<user>.<instance>/` — never at `homes/<user>`. Inside your
+sessions nothing changes: `$HOME` is the same path, fully read-write and
+persistent (a coding agent's session history and databases, saved
+sign-ins, dotfiles), shared by all your sessions at once — terminals and
+coding-agent sessions alike, on every tile that is yours or that you
+trust.
+
+- **What the host sees** of it is ciphertext: file contents, names, link
+  targets and xattr values are encrypted (sizes, times, owners, modes and
+  the shape of the tree are not). The decrypted home is mounted in **no**
+  mount table of the host — only inside a namespace of xbind's own and
+  your sessions — so host tools that walk the disk (backups, indexers, an
+  admin's `grep -r`) find only the volume's files.
+- **What it does not protect, while you have a session open:** root on the
+  host, and **any process running as xbind's own user on the host**, can
+  read an open home (through `/proc/<pid>/root` of a session or of the
+  home's server) and the key in memory. xbind's uid is inside the trust
+  boundary; so is the host's root. A sealed vault, a stopped xbind, a
+  stolen disk or a copy of the workspace give only ciphertext — on an
+  install that unseals by itself (`XBIN_VAULT_PASSPHRASE` in
+  `/etc/xbin/xbin.env`) only a copy of the workspace directory *alone* is
+  useless; whoever has the whole disk has the passphrase file too.
+  Where xbind's cgroup is not delegated, the home's server can be swapped
+  out like any process.
+- **A sealed vault** stops sessions of people whose home is encrypted:
+  a new one is refused ("the vault is sealed — an admin has to unseal it
+  …"), and sealing ends the running ones, each saying why. That includes
+  a person whose home does not exist yet and would be created encrypted.
+  People whose home is not encrypted are not affected.
+- **Not encrypted yet:** a home that existed before this version stays
+  where it is, unencrypted and untouched (a later release moves existing
+  homes into volumes; xbind never deletes one). So does every home on a
+  workspace with no vault passphrase (`--insecure-vault`, `--no-auth`),
+  without `--isolate`, on a host that cannot mount an encrypted home, or
+  where the operator switched it off (`--homes-encrypt=off`,
+  `XBIN_HOMES_ENCRYPT`; existing encrypted homes stay encrypted and open).
+  The root token's own `homes/owner` has no account and is never
+  encrypted. A session's row and status bar say `encrypted` or
+  `not encrypted yet` (with why), as an element of their own;
+  `bx homes status` and `GET /api/xbin/homes` list everyone, and
+  `GET /alerts` says why new homes are not created encrypted while that
+  holds ([protocol/homes.md](protocol/homes.md)).
+- **What changes for you:** a host-side `cp` into an encrypted home no
+  longer reaches it (the home is not at `homes/<user>` on the host); copy
+  files in through a session. The volume's own server ending (it crashed,
+  or was killed) ends that person's sessions with the reason; the next
+  session starts it again. A home that is encrypted is never opened any
+  other way: without `--isolate`, or on a host that cannot mount it, its
+  sessions are refused with the reason.
+- **A tile you have not trusted** cannot have a copy of an encrypted home
+  yet (it would be kept unencrypted beside it): such a session is refused,
+  saying so, until you trust the tile's source. A person whose home is not
+  encrypted gets the copy as before.
+- **VM sessions** get the home the same way: the namespace jail the VM
+  runs in attaches the clone, and the guest sees it through the jail's
+  export.
+- **Backups:** the volume, xbind's record of the encrypted homes
+  (`data/homestore/homes.json`) and the vault's key file
+  (`data/vault/.barrier.json`) belong in every backup together — losing the
+  vault's passphrase or its key file loses the homes
+  ([install.md](install.md#backups)).
+
 ## The dev layer — persistent, per-component, resettable
 
 A terminal is a full dev box, not just a shell. Filesystem changes you make to

@@ -110,6 +110,13 @@ type Broker struct {
 	// pendingSeen is the last-published pending-grant key set (RefreshPending).
 	pendingSeen map[string]bool
 
+	// SealHomes, if set, closes every open encrypted home once the barrier
+	// is sealed (D254, boot's homes.go: homestore.Store.Seal): the sessions
+	// of the people whose homes are open are ended first, saying why. It
+	// answers how many sessions it ended, the accounts whose hold could not
+	// be ended (a key may still be in memory), and that as an error.
+	SealHomes func() (ended int, stuck []string, err error)
+
 	// AdminAlerts, if set, is a source of alerts GET /alerts shows admins
 	// only, whatever tile they name: the Go build versions alert (D166),
 	// which names tiles and their dependency versions.

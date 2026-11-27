@@ -24,7 +24,7 @@ import { html, css, nothing, live } from 'lit';
 import '/vendor/bx-icons.js';
 import { rememberVM } from '/vendor/frame-launcher.js';
 import { barDeploy, titleChip, targetSelect, targetChoices } from '/vendor/frame-deploy.js';
-import { homeWords, signinsApi } from '/vendor/agent-signins.js';
+import { encryptionWords, homeWords, signinsApi } from '/vendor/agent-signins.js';
 
 const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)') : { matches: false };
 
@@ -47,7 +47,7 @@ export function statusBar(f) {
     ${cur ? html`<span class="who" title=${cur.ended ? 'this session has ended' : 'the session in view: these settings are its'}>
         <bx-icon name=${cur.kind === 'agent' ? 'agent' : 'terminal'}></bx-icon><span class="lbl">${sessionLabel(cur)}</span>${cur.ended ? html`<span class="ended">ended</span>` : nothing}</span>`
       : html`<span class="who none">no session</span>`}
-    ${live ? homeChip(f, cur) : nothing}
+    ${live ? homeChip(f, cur) : nothing}${live ? encChip(f, cur) : nothing}
     ${f._narrow
       ? html`${titleChip(f)}<span class="grow"></span>${live ? html`<button class="fold" title="this session's network, tile API, VM and GPU"
           aria-label="session settings" @click=${(e) => openFolded(f, e)}><bx-icon name="settings"></bx-icon><span class="lbl">${summary(f, cur)}</span><bx-icon name="chevron-down"></bx-icon></button>` : nothing}${layerButtons(f, true)}`
@@ -70,6 +70,18 @@ function homeChip(f, cur) {
   return html`<button class="home copy" data-home="copy" title=${w.title + ' Click for more.'} aria-label=${w.long}
       @click=${() => aboutHome(f)}><bx-icon name="home"></bx-icon><span class="lbl">${f._narrow ? 'home: copy' : w.text}</span></button>`;
 }
+
+// How the session's home is kept on the host's disk (D254): "encrypted",
+// or "not encrypted yet" with why in its tooltip — an element of its own
+// beside the home chip, never joined to its words. Fixed when the session
+// started; absent where the row says nothing about it.
+function encChip(f, cur) {
+  const w = encryptionWords(cur.home);
+  if (!w.text) return nothing;
+  return html`<a class=${'home-enc' + (w.tone ? ' ' + w.tone : '')} data-encryption=${cur.home.encryption} href=${ENC_DOCS} target="_blank" rel="noopener" title=${w.title}
+      aria-label=${'home: ' + w.text}><bx-icon name=${w.icon}></bx-icon>${f._narrow ? nothing : html`<span class="lbl">${w.text}</span>`}</a>`;
+}
+const ENC_DOCS = '/docs/isolation.md#your-home-and-what-the-host-sees';
 
 // aboutHome(f): the copy explained, as it stands now for this tile (GET
 // /agent/signins?tile=): why, whose tile it is and who can change it, what
@@ -255,6 +267,13 @@ export const statusCss = css`
   }
   .status a.home:hover { color: var(--bx-text, #E9EAF0); background: var(--bx-control-hover, #33353F); }
   .status a.home.warn, .status button.home.copy { color: var(--bx-warn, #F2994A); }
+  /* how the home is kept on the host's disk (D254): its own element beside the home chip */
+  .status a.home-enc {
+    display: inline-flex; align-items: center; gap: 4px; flex: none; height: 24px; padding: 0 6px;
+    color: var(--bx-muted, #A3A6B6); text-decoration: none; border-radius: var(--bx-radius, 2px);
+  }
+  .status a.home-enc:hover { color: var(--bx-text, #E9EAF0); background: var(--bx-control-hover, #33353F); }
+  .status a.home-enc.warn { color: var(--bx-warn, #F2994A); }
   .status button.home.copy { border: 1px solid var(--bx-border, #33353F); }
   select.scope {
     flex: 0 1 auto; box-sizing: border-box; height: 22px; padding: 0 4px; cursor: pointer; min-width: 9ch;

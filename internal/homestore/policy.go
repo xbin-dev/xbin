@@ -213,13 +213,22 @@ func (p *Policy) decide(id string, open bool, again int) (Home, error) {
 			return Home{}, fmt.Errorf("%w: this workspace runs without sandboxes (--isolate), and your home is encrypted: it is only mounted inside one, never on the host — restart xbind with --isolate", ErrUnavailable)
 		}
 		h := Home{Encrypted: true, Account: a}
-		if open {
-			l, err := s.Acquire(a)
-			if err != nil {
-				return Home{}, err
+		if !open {
+			// what an Open would meet, said before it (a launcher, a row):
+			// a host that cannot mount it, a sealed vault
+			if err := s.Available(); err != nil {
+				return Home{}, fmt.Errorf("%w: %v — this home is encrypted, and is not opened any other way", ErrUnavailable, err)
 			}
-			h.Lease = l
+			if p.Sealed != nil && p.Sealed() {
+				return Home{}, sealedError{err: vault.ErrSealed}
+			}
+			return h, nil
 		}
+		l, err := s.Acquire(a)
+		if err != nil {
+			return Home{}, err
+		}
+		h.Lease = l
 		return h, nil
 	case StateMigrating:
 		return plain(WhyMigrating, nil, false), nil

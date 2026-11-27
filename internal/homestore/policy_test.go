@@ -176,6 +176,9 @@ func TestPolicyWhereNewHomesStayPlaintext(t *testing.T) {
 			if len(x.minted) != 0 || len(x.f.inits) != 1 {
 				t.Fatalf("a plaintext home was given a uid or a volume: %v %v", x.minted, x.f.inits)
 			}
+			if lk, err := x.p.Look("alice"); tc.encSays != "" && (err == nil || !strings.Contains(err.Error(), tc.encSays) || lk.Encrypted) {
+				t.Fatalf("Look of an encrypted home %s: %+v %v — refused, saying %q", tc.name, lk, err, tc.encSays)
+			}
 			l, err := x.p.Open("alice")
 			switch {
 			case tc.encOpen:

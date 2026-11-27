@@ -301,8 +301,21 @@ home: { mode: "own" | "copy",   // "home: yours" | "home: this tile's copy
                                 //  nothing is protected
         trust?,                 // the question (as here.trust) whose answer
                                 //  gives NEW sessions there the real home
+        encryption?,            // how the home is kept on the host's disk
+                                //  (D254): "encrypted" | "not encrypted yet"
+                                //  | "not encrypted" (the root token's home,
+                                //  which has no account) — absent where
+                                //  xbind decides nothing about it
+        encryptionWhy?,         // why it is not encrypted, in a sentence
         docs }
 ```
+
+`encryption` is an element of its own: a client shows it beside the
+home's words, never joined to them. Where a session would be refused for
+its home — the vault is sealed and the home is (or is to be) encrypted; a
+copy of an encrypted home on a tile the person has not trusted, which
+cannot be made yet — `GET /agent/signins?tile=` says so in `why`
+before the click ([protocol/homes.md](homes.md)).
 
 `GET /agent/signins?tile=<path>` answers `home` the same way for a session
 the caller would open there now, with `copy` — the tile's copy, when there

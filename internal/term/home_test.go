@@ -264,7 +264,7 @@ func TestHomeRule(t *testing.T) {
 	if pl := m.homePlanFor(alice, "apps/nowhere", false); pl.mode != HomeCopy || pl.refuse == "" {
 		t.Fatalf("no tile: %+v", pl)
 	}
-	if _, _, _, _, _, err := m.prepare(openOpts{cwd: "apps/x", homeKey: "alice", home: m.homePlanFor(alice, "apps/noid", false)}); err == nil || !strings.Contains(err.Error(), "can't keep a copy") {
+	if _, _, _, _, _, err := m.prepare(&openOpts{cwd: "apps/x", homeKey: "alice", home: m.homePlanFor(alice, "apps/noid", false)}); err == nil || !strings.Contains(err.Error(), "can't keep a copy") {
 		t.Fatalf("prepare with a refused home: %v", err)
 	}
 	if fi, err := os.Stat(HomeDir(m.Root, "alice")); err == nil {

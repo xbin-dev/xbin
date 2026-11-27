@@ -65,7 +65,8 @@ func TestSessionsOnConnector(t *testing.T) {
 	ws := filepath.Join(dir, "ws")
 	const tile = "apps/hook"
 	agentBin := filepath.Join(ws, tile, ".bin", "fakeacp")
-	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, WS: ws, Env: []string{"XBIN_AGENT_FAKE=" + agentBin}})
+	// (the test writes into a home from the host: new homes unencrypted)
+	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, WS: ws, Env: []string{"XBIN_AGENT_FAKE=" + agentBin, "XBIN_HOMES_ENCRYPT=off"}})
 	d.WriteTile(t, tile, map[string]string{"xbin.json": `{"title": "Hook"}`, "index.html": `<!doctype html><title>hook</title>`})
 	build := exec.Command("go", "build", "-o", agentBin, "./hack/fakeacp")
 	build.Dir, build.Env = a.Repo, append(os.Environ(), "CGO_ENABLED=0")

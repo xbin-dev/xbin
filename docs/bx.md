@@ -281,11 +281,18 @@ bx expose <tile> <slot>=<source> [--host H|--zone '*.Z'|--listen :P] [--add]
 bx unexpose <tile> <slot> [--host H|--zone '*.Z'|--listen :P]
                                        remove that route, or every route
 bx ingress [routes]                    published endpoints + live routes/listeners
-bx vault status|unseal|seal|rekey      encryption-at-rest barrier
+bx vault status|unseal|seal|rekey      encryption-at-rest barrier; seal also
+                                       ends the sessions on encrypted homes
+                                       and fails when a home's hold could
+                                       not be ended (docs/isolation.md)
 bx vault ls|set|rm <component> [key] [value]
                                        write-only management — values are
                                        readable only by the tile's backend
                                        (D30; `get` lists/403s for humans)
+bx homes status                        where each person's home is kept:
+                                       encrypted, or not yet and why; kept
+                                       volumes; problems (admin; fails when
+                                       there is one — docs/protocol/homes.md)
 bx agent run [--tile p] [--provider claude|codex|gemini|opencode] [--mode m] [--model m] [--option id=v] [--net s] [--vm] [--llm connector|own] "<prompt>"
                                        an AGENT SESSION on a tile: the coding
                                        agent runs in the tile's sandbox, its

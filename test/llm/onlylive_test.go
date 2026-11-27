@@ -52,7 +52,8 @@ func TestConnectorOnlyLive(t *testing.T) {
 	t.Cleanup(func() { xbindtest.RemoveTree(dir) })
 	ws := filepath.Join(dir, "ws")
 	const tile = "apps/only"
-	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, WS: ws})
+	// (the test writes into a home from the host: new homes unencrypted)
+	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, WS: ws, Env: []string{"XBIN_HOMES_ENCRYPT=off"}})
 	d.WriteTile(t, tile, map[string]string{"xbin.json": `{"title": "Only"}`, "index.html": `<!doctype html><title>only</title>`,
 		// the project's own OpenCode config: other providers, another model
 		"opencode.json": `{"model": "opencode/big-pickle", "enabled_providers": ["opencode", "anthropic", "mine"]}`})

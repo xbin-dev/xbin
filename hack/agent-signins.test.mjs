@@ -2,7 +2,7 @@
 // calls and words (D230). node --test hack/agent-signins.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { signinsApi, SigninsError, harnessOf, whyNot, kindWords, dayWords, expiryWords, signinChip, savedHint, startSignInWords, nextStep, trustWords, namesWords, offerWords, homeWords, homeCopyWords, fmtBytes, HOME_DOCS } from '../web/agent-signins.js';
+import { signinsApi, SigninsError, harnessOf, whyNot, kindWords, dayWords, expiryWords, signinChip, savedHint, startSignInWords, nextStep, trustWords, namesWords, offerWords, homeWords, encryptionWords, homeCopyWords, fmtBytes, HOME_DOCS } from '../web/agent-signins.js';
 
 const DAY = 86400000;
 
@@ -302,4 +302,23 @@ test('forgetting a copy is one call: DELETE /agent/signins/homes/<id>', async ()
   const api = signinsApi(async (url, init) => { calls.push([init.method, url]); return new Response(JSON.stringify({ ok: true, tile: 'apps/crm', ended: 1 }), { status: 200, headers: { 'content-type': 'application/json' } }); });
   assert.deepEqual(await api.forgetHome('hc_a/b'), { ok: true, tile: 'apps/crm', ended: 1 });
   assert.deepEqual(calls, [['DELETE', '/api/xbin/agent/signins/homes/hc_a%2Fb']]);
+});
+
+test('encryptionWords: how a home is kept on the host, an element of its own (D254)', () => {
+  const enc = encryptionWords({ mode: 'own', encryption: 'encrypted' });
+  assert.equal(enc.text, 'encrypted');
+  assert.equal(enc.icon, 'lock');
+  assert.equal(enc.tone, '');
+  assert.match(enc.title, /stored encrypted on this host/);
+  const yet = encryptionWords({ mode: 'own', encryption: 'not encrypted yet', encryptionWhy: 'this workspace has no vault passphrase' });
+  assert.equal(yet.text, 'not encrypted yet');
+  assert.equal(yet.icon, 'unlock');
+  assert.equal(yet.tone, 'warn');
+  assert.match(yet.title, /unencrypted on this host: this workspace has no vault passphrase\./);
+  const owner = encryptionWords({ mode: 'own', encryption: 'not encrypted', encryptionWhy: 'the owner key has no account' });
+  assert.equal(owner.text, 'not encrypted');
+  // nothing said: nothing shown — and never a separator joined to the home's words
+  assert.equal(encryptionWords({ mode: 'own' }).text, '');
+  assert.equal(encryptionWords(null).text, '');
+  for (const w of [enc, yet, owner]) assert.doesNotMatch(w.text + w.title, /·/);
 });

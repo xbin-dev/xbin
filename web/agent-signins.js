@@ -277,6 +277,29 @@ export function homeWords(home) {
 }
 
 /**
+ * encryptionWords(home): how a session's home is kept on the host's disk
+ * (D254) — the row's `home.encryption` ("encrypted" | "not encrypted yet" |
+ * "not encrypted": the root token's home) and `home.encryptionWhy`. Shown
+ * as an element of its own beside the home's words, never joined to them.
+ * Empty text when the row says nothing about it.
+ *
+ *   text   the words ("encrypted", "not encrypted yet", "not encrypted")
+ *   icon   lock | unlock
+ *   tone   '' | 'warn' (not encrypted)
+ *   title  the tooltip: what it means, and why not when it is not
+ */
+export function encryptionWords(home) {
+  const h = home || {};
+  if (!h.encryption) return { text: '', icon: '', tone: '', title: '' };
+  if (h.encryption === 'encrypted') {
+    return { text: 'encrypted', icon: 'lock', tone: '',
+      title: 'Your home is stored encrypted on this host, with the workspace\'s vault: it is mounted only inside your sessions.' };
+  }
+  return { text: h.encryption, icon: 'unlock', tone: 'warn',
+    title: `Your home is stored unencrypted on this host${h.encryptionWhy ? `: ${h.encryptionWhy}` : ''}.` };
+}
+
+/**
  * homeCopyWords(copy): one row of the list of copies (GET /agent/signins →
  * homes: {id, tile, name?, created, bytes, sessions, gone?, unused}).
  * `gone`: the tile it was kept for is not there any more — deleted, or

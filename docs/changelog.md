@@ -12,6 +12,24 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-27
 
+- **New people's homes are created encrypted** (D254;
+  [migration note](/docs/changes/2026-11-27-encrypted-homes.md)). Where
+  the workspace runs with `--isolate`, has a vault passphrase and the host
+  can mount one, a person's home made from this release on is a gocryptfs
+  volume keyed from the vault (`homes/.enc/<user>.<instance>/`), mounted
+  only inside their sessions: `$HOME` is the same path, read-write and
+  persistent as before, the host sees ciphertext. Every existing home is
+  left untouched and unencrypted ("not encrypted yet": a later release
+  moves them), as is every home on a workspace with no vault passphrase or
+  without `--isolate`, and the root token's. A sealed vault stops sessions
+  of people whose home is encrypted (or would be created so), and sealing
+  ends their running ones; `POST /vault-seal` answers `endedSessions` and,
+  when a home's server could not be ended, `homesError`/`homesStuck`. New:
+  the session row's `home.encryption` and `home.encryptionWhy`, the status
+  bar's encryption chip, `GET /api/xbin/homes` and `bx homes status`
+  (admins), `GET /alerts` kinds `homes` and `homes-not-encrypted`, and the
+  operator's switch `--homes-encrypt auto|off` (`XBIN_HOMES_ENCRYPT`).
+  Protocol: [protocol/homes.md](/docs/protocol/homes.md).
 - **`bx preview --native` without `--out` writes a new file each time.**
   The picture went to the fixed name `$TMPDIR/bx-preview-<tile>.png`,
   which another user of a shared `/tmp` could take first (a link under

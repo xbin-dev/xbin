@@ -6658,3 +6658,24 @@ here: cut from the old end, never reword.
     `users.json`); REFUSING to give one again is built and switched off,
     the owner's to decide with four other points (the plan's §9.0). The
     xbind uid is inside the trust boundary, said so (§1.2).
+  - **Release A, as built (2026-11-27)**: the terminals' integration (WP3)
+    and the words. Every terminal and coding-agent session asks one policy
+    (`homestore.Policy`, `term/enchome.go`) where its person's home is,
+    before anything is made: the plaintext home exactly as it always was
+    (the root token's; a home that existed — labelled "not encrypted yet";
+    a new one where none can be born encrypted: no vault passphrase, no
+    `--isolate`, a host the boot probe found unable, or the operator's
+    `--homes-encrypt=off`), the person's volume through a lease — created
+    at the first session of an account with no home, its dotfiles written
+    inside it by a confined run — or a refusal with the reason (the vault
+    sealed for a home that is or would be encrypted; a home that cannot be
+    judged; an encrypted home without sandboxes; a copy of an encrypted
+    home on an untrusted tile, until WP4). A session ends, saying why, when
+    its home's hold goes; the vault's seal ends the sessions on encrypted
+    homes and their holds first, and says so when one would not end. An
+    account's uid — the volume's instance — is given only through
+    `users.Store.EnsureUID`, which asks `Detached` first. Existing homes
+    are not migrated (release B); a deleted account's plaintext home still
+    goes to a later account of the id (the plan's §3.11 item 5: refusing it
+    needs the hand-over release B builds, and refusing reused ids is the
+    owner's open decision).

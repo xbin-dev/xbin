@@ -1,0 +1,228 @@
+package boot
+
+// enchomes.go — people's encrypted homes (D254, release A;
+// plans/homes/encrypted-homes.md, internal/homestore, term/enchome.go):
+// the store over the workspace and the vault, the policy every session
+// asks, the probe at boot, the users store's uid guard, the seal's share,
+// the admins' alerts and GET /homes.
+
+import (
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/xbin-dev/xbin"
+	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/broker"
+	"github.com/xbin-dev/xbin/internal/homestore"
+	"github.com/xbin-dev/xbin/internal/resenc"
+	"github.com/xbin-dev/xbin/internal/server"
+	"github.com/xbin-dev/xbin/internal/term"
+)
+
+// sealHomesWhy is what a session on an encrypted home says as a seal ends it.
+const sealHomesWhy = "The vault was sealed, so this session — whose home is encrypted with it — was ended. What had been written to your home is kept; an admin unseals the vault before sessions can start again."
+
+// stepEncHomes wires the encrypted homes. After the vault (its mode), the
+// cgroup (a hold's leaf) and isolation; before the server (its route and
+// alerts). A workspace without --isolate gets the store too: an existing
+// encrypted home is then REFUSED with the reason, never opened another way,
+// and new homes are plaintext, labelled so.
+func (st *State) stepEncHomes() error {
+	if st.Term == nil || st.Users == nil || st.Broker == nil {
+		return nil
+	}
+	cfg, brk, users := st.Cfg, st.Broker, st.Users
+	barrier := brk.Barrier()
+	o := homestore.Options{
+		Root:      st.WS,
+		Gocryptfs: resenc.Resolve(),
+		Isolated:  cfg.Isolate,
+		Retired:   users.WasRetired,
+	}
+	if ResolveVaultMode(cfg, barrier.Initialized()) == VaultPlaintext {
+		o.NoVault = "this workspace has no vault passphrase (--insecure-vault or --no-auth): there is nothing to encrypt a home with"
+	} else {
+		o.Derive = barrier.DeriveKey
+	}
+	if st.Run != nil && st.Run.Cgroup != nil && st.Run.Cgroup.Enabled() {
+		o.Leaf = homestore.CgroupLeaf(st.Run.Cgroup) // a hold's own leaf: a memory ceiling, no swap
+	}
+	tm := st.Term
+	o.EndSessions = func(a homestore.Account, why string) int { return tm.EndEncryptedHomes(a.ID, why) }
+	o.Ended = func(a homestore.Account, why string) { tm.EndDeadEncryptedHomes(a.ID, why) }
+	store := homestore.New(o)
+	policy := &homestore.Policy{
+		Store: store,
+		UID: func(id string) (string, bool) {
+			u, ok := users.Get(id)
+			if !ok {
+				return "", false
+			}
+			return u.UID, true
+		},
+		EnsureUID: func(id string) (string, error) { return users.EnsureUID(id, "") },
+		Sealed:    barrier.Sealed,
+		Off:       cfg.homesEncryptOff,
+	}
+	// every uid any record gets is asked here first: none past a home of
+	// the account's that is on disk under the uid its record lost
+	users.SetUIDGuard(homesUIDGuard(store))
+	tm.Homes = policy
+	tm.SeedFiles = homeSkeletonFiles
+	// the probe, once, now: it clears what an earlier run left unfinished
+	// under homes/.enc first, and is asked again as built (a "no" that
+	// does not follow from how xbind was started is looked at again)
+	if err := store.Probe(); err == nil {
+		slog.Info("encrypted homes: available — new homes are created encrypted", "switch", orDefault(cfg.HomesEncrypt, "auto"))
+	}
+	brk.SealHomes = func() (int, []string, error) {
+		accounts, ended, err := store.Seal(sealHomesWhy)
+		if err != nil {
+			var stuck []string
+			for _, s := range store.Stuck() {
+				stuck = append(stuck, s.Account.ID)
+			}
+			return ended, stuck, err
+		}
+		if len(accounts) > 0 {
+			slog.Info("vault seal: encrypted homes closed", "homes", len(accounts), "sessions", ended)
+		}
+		return ended, nil, nil
+	}
+	st.homes, st.homePolicy = store, policy
+	return nil
+}
+
+// homesUIDGuard is the users store's uid guard (users.Store.SetUIDGuard):
+// an account id is given no uid while homes/.enc holds a volume of it — or
+// xbind's record names one — under another uid that no tombstone explains:
+// that is the account's own home under the uid its record lost, and a new
+// uid would be a second, empty identity beside it (the partitions' mint
+// too).
+func homesUIDGuard(store *homestore.Store) func(id, uid string) error {
+	return func(id, uid string) error {
+		if det := store.Detached(id, uid); len(det) > 0 {
+			return fmt.Errorf("%w: %s holds %s, which no deleted account explains — an admin re-attaches it before this account is given an identity again", homestore.ErrHomeDetached, filepath.Join("homes", ".enc"), strings.Join(det, ", "))
+		}
+		return nil
+	}
+}
+
+// orDefault is a or, when empty, b.
+func orDefault(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+// homeSkeletonFiles is the skeleton a new home gets (homeSkel): its names
+// and the template's bytes — what seedHomeSkeleton writes into a plaintext
+// home, for an encrypted one's birth (term.Manager.SeedFiles).
+func homeSkeletonFiles() map[string][]byte {
+	out := map[string][]byte{}
+	for dst, src := range homeSkel {
+		if b, err := fs.ReadFile(xbin.TemplateFS(), src); err == nil {
+			out[dst] = b
+		}
+	}
+	return out
+}
+
+// homesAlerts are the admins' standing notices about homes: what could not
+// be ended and may hold a key, a record that cannot be read, and — while
+// it holds — why new homes are not created encrypted.
+func homesAlerts(store *homestore.Store, policy *homestore.Policy) []broker.Alert {
+	var out []broker.Alert
+	for _, p := range store.Problems() {
+		out = append(out, broker.Alert{Level: "crit", Kind: "homes", Message: "Encrypted homes: " + p})
+	}
+	if h := policy.NewHome(); !h.Encrypted && h.Says != "" {
+		out = append(out, broker.Alert{Level: "warn", Kind: "homes-not-encrypted", Message: "New homes are not created encrypted: " + h.Says + "."})
+	}
+	return out
+}
+
+// homeRow is one person's home, as an admin's list shows it (GET /homes).
+type homeRow struct {
+	User string `json:"user"`
+	// Encryption: "encrypted" | "not encrypted yet" | "not encrypted" (the
+	// root token's) | "" when Refused.
+	Encryption string `json:"encryption,omitempty"`
+	Why        string `json:"why,omitempty"`  // not encrypted: the reason's code
+	Says       string `json:"says,omitempty"` // …in a sentence
+	New        bool   `json:"new,omitempty"`  // no home yet: Encryption is what it will be born as
+	Refused    string `json:"refused,omitempty"`
+}
+
+// homeWord is the encryption's word for a policy answer (term's).
+func homeWord(h homestore.Home) string {
+	switch {
+	case h.Encrypted:
+		return term.HomeEncrypted
+	case h.Why == homestore.WhyNoAccount:
+		return term.HomeNotEncrypted
+	}
+	return term.HomeNotEncryptedYet
+}
+
+// registerHomesAPI mounts GET /homes and chains the homes' alerts into the
+// admins' (after the D166 alert, which is the first source and sets it).
+func (st *State) registerHomesAPI(srv *server.Server) {
+	if store, policy, brk := st.homes, st.homePolicy, st.Broker; store != nil {
+		prevAlerts := brk.AdminAlerts // a single func: chained, never overwritten
+		brk.AdminAlerts = func() []broker.Alert {
+			var out []broker.Alert
+			if prevAlerts != nil {
+				out = prevAlerts()
+			}
+			return append(out, homesAlerts(store, policy)...)
+		}
+	}
+	srv.RegisterAPI("GET /homes", func(w http.ResponseWriter, r *http.Request) {
+		if !st.Broker.IsAdmin(auth.PrincipalOf(r)) {
+			http.Error(w, "admin only", http.StatusForbidden)
+			return
+		}
+		if st.homePolicy == nil {
+			server.WriteJSON(w, http.StatusOK, map[string]any{"homes": []homeRow{}, "available": false})
+			return
+		}
+		rows := []homeRow{}
+		for _, u := range st.Users.List() {
+			h, err := st.homePolicy.Look(u.ID)
+			row := homeRow{User: u.ID}
+			if err != nil {
+				row.Refused = err.Error()
+			} else {
+				row.Encryption, row.New = homeWord(h), h.New
+				if !h.Encrypted {
+					row.Why, row.Says = h.Why, h.Says
+				}
+			}
+			rows = append(rows, row)
+		}
+		if _, err := os.Lstat(filepath.Join(st.WS, "homes", "owner")); err == nil {
+			h, _ := st.homePolicy.Look("owner")
+			rows = append(rows, homeRow{User: "owner", Encryption: homeWord(h), Why: h.Why, Says: h.Says})
+		}
+		sort.SliceStable(rows, func(i, j int) bool { return rows[i].User < rows[j].User })
+		nh := st.homePolicy.NewHome()
+		newHomes := map[string]any{"encrypted": nh.Encrypted}
+		if !nh.Encrypted {
+			newHomes["why"], newHomes["says"] = nh.Why, nh.Says
+		}
+		server.WriteJSON(w, http.StatusOK, map[string]any{
+			"homes":    rows,
+			"newHomes": newHomes,
+			"volumes":  st.homes.Volumes(),
+			"problems": append([]string{}, st.homes.Problems()...),
+		})
+	})
+}

@@ -22,8 +22,9 @@ type sbxLaunch struct {
 	memMiB, vcpus int
 	emulated      bool
 	disk          string
-	baseMoved     string // the base the tile's layer moved off at this start ("" = none; claimLayer, D175)
-	homeCopy      string // the layer of the tile's copy of the home the session mounts ("" = the real home; home.go)
+	baseMoved     string    // the base the tile's layer moved off at this start ("" = none; claimLayer, D175)
+	homeCopy      string    // the layer of the tile's copy of the home the session mounts ("" = the real home; home.go)
+	enc           *encLease // the lease on the encrypted home the session mounts (nil = none; enchome.go)
 }
 
 // setVM records a VM session's sizes and disk (applyVM), field by field:

@@ -78,11 +78,12 @@ Release A is **not** migration, not the D245 copies inside the volume
 | WP0 the hold as a stack | built: `sandbox.HoldSpec.Volume` + `Overlays`, `StartHoldWith`, `InitVolume`, `Hold.MountOf` / `Raw` / `AddOverlay` / `DropOverlay`, `confine.Mounted`, `term`'s `layerAt` (§3.9). D245's hold is the same code path as before, its tests unchanged and green |
 | WP2 `internal/homestore` | built, **not wired in**: `Store` (`StateOf`, `Create`, `Acquire` → `Lease.Mount` / `RawVolume` (confine only) / `Release`, `Kept`, `Seal`, `Close`, `Probe` / `Available`), `CgroupLeaf`, `CheckGocryptfs` (§3.10). Nothing calls it yet |
 | The security review of WP0–2 (one High, four Mediums, nine Lows) | fixed, each seen red first: §3.11. The threat model is rewritten to what was measured (§1); five decisions are the owner's (§9.0). Not done: the builder image's digest (needs a registry lookup); the CI job `homes` and the docker build path have not been seen to run |
-| WP3 terminal integration, WP6 words, WP7 docs, WP8 helpers and the kernel matrix | after an independent security review of WP0–2 |
+| WP3 terminal integration, WP6 words, WP7 docs | built (2026-11-27): §3.12. The confirm-review's two findings fixed first (§3.11) |
+| WP8 helpers and the kernel matrix | the helpers for the tests that write into homes from the host are the switch (`XBIN_HOMES_ENCRYPT=off`) for those tests; the kernel matrix not run |
 | WP4, WP5 (release B), WP9 | not started |
 
-Until WP3, nothing here changes what a workspace does at run time: no
-session is handed an encrypted home, and no home is created encrypted.
+Since WP3 (§3.12) a NEW account's home is created encrypted where it can
+be; every existing home is untouched.
 
 Measurements: every number in this document is the design's of 2026-11-18
 unless this section says it was taken again.
@@ -505,8 +506,7 @@ why.
 
 ### 3.10 As built (WP2): `internal/homestore`
 
-A package with tests and a probe. **Nothing calls it**: no session is
-handed an encrypted home and none is created until WP3.
+A package with tests and a probe. Wired into the terminals by WP3 (§3.12).
 
 *(Read with §3.11: the review changed the names, the meaning of "plain",
 the seal and the sweep. Where the two differ, §3.11 is the code.)*
@@ -727,7 +727,8 @@ way: `Lease.RawVolume` takes a token only `internal/confine` can make.
 **A copy of an encrypted home is refused** until WP4: `term.Manager.
 EncryptedHome`, asked in `homeBind` where a D245 copy is about to be made.
 The old way would put a plaintext lower and a plaintext upper on the host.
-Nothing wires the hook yet.
+WP3 wires it (§3.12), and refuses such a session earlier still, before
+anything is made.
 
 **The build (L3, L7; the re-review's B).** The release's gocryptfs — the
 binary that holds people's keys — is built from pinned inputs or not at
@@ -867,6 +868,86 @@ with no instance is never that (above).
    boot with boot's own `Isolated` and `NoVault`.
 9. Before a release: the docker build of gocryptfs and the `homes` job
    seen to run; the kernel matrix (§8.1 test 13).
+
+### 3.12 As built (WP3, 2026-11-27): the terminals
+
+**One question per session.** Every terminal and coding-agent session —
+`ServeWS` and `OpenAgentWith`, a restart and a resume included, VM or not —
+goes through `term.Manager.prepare` and, isolated, `sandboxShell` →
+`homeBind`: the only two places a home is made or bound. `prepare` asks
+`homestore.Policy.Look` (nothing made, nothing opened) before it makes
+anything; `homeBind` asks `Policy.Open` (born encrypted when new, a lease
+when encrypted) where the sandbox is built. Plaintext: `MkdirAll` +
+`SeedHome` + the real-home bind, exactly as before. Encrypted: no host
+directory, `Bind{Dst: <ws>/homes/<key>, Mount: <clone of own>}`, the lease
+released by the sandbox's cleanup on every path (200 open/close cycles in
+`TestEncHomeLiveCycles` leave no lease, hold or gocryptfs). The root token
+(`UserID == ""`) is never asked about: its `homes/owner` is the plaintext
+home, as ever.
+
+**Where the spec was silent — each choice fails closed:**
+
+- *A home judged encrypted at `prepare` and not at `homeBind`* (the switch
+  or the probe changed mid-start): refused, "start it again" — never a
+  plaintext directory made in its place mid-start.
+- *A vault that is LOCKED* (no barrier set up yet, no env passphrase) is
+  treated as sealed: a new account's first session is refused until an
+  admin sets the vault up. Only `--insecure-vault`/`--no-auth` mean "no
+  vault passphrase" (plaintext, with the notice).
+- *A new account's first session on a tile it has not trusted* (a D245
+  copy): refused, as a copy of an encrypted home is — the home would be
+  born encrypted, and a copy of it cannot be made until WP4. It is not
+  born plaintext to make the copy possible.
+- *`Look` says what `Open` would meet* (an unmountable host, a sealed
+  vault) so the launcher's home rule and `GET /agent/signins?tile=` carry
+  the refusal before the click.
+- *Without `--isolate`* an encrypted home is refused twice: by the policy,
+  and by `prepare` itself (a host shell's `HOME=` is never a volume's
+  path).
+- *A uid for an account that has none* is given (through `EnsureUID`, which
+  asks `Detached`) only for the birth of an encrypted home: a workspace
+  that never creates one keeps `users.json` as it was.
+- *Seeding* a new encrypted home's dotfiles is at its birth only (the
+  session that created it), by a confined run with a clone attached at
+  `/home/new` and the skeleton bound read-only: missing names only, mode
+  0644. A plaintext home is still seeded at every open, as before. A failed
+  seed is a warning, as a plaintext home's is.
+- *A session on a dead hold* is ended twice over: by its own watcher on
+  `Lease.Done()` and by the store's `Ended` (sessions whose lease is
+  done); the seal's `EndSessions` ends the sessions on each open home
+  first, with the seal's reason, and waits for them (20 s).
+- *§3.11 item 5 (a deleted account's PLAINTEXT home reaching a later
+  account of the id)*: NOT changed in release A. Refusing it needs a way
+  for an admin to hand a kept home over (release B's) or it is a dead end
+  for a person re-added under their own id; refusing reused ids is the
+  owner's open decision (§9.0, 5), and the switch for it stays off. An
+  encrypted home never reaches a later account (it is per instance).
+
+**The seal.** `POST /vault-seal` calls `Store.Seal` after `barrier.Seal()`
+and before `SealResources`; its answer gains `endedSessions`, and
+`homesError`/`homesStuck` when a hold would not end (also in `GET
+/alerts`, kind `homes`, for as long as it is there; `bx vault seal` exits
+non-zero). `Store.Close` runs at xbind's shutdown.
+
+**Words.** A session row's `home` gains `encryption` ("encrypted" | "not
+encrypted yet" | "not encrypted" — the root token's) and `encryptionWhy`,
+shown as an element of its own (the status bar's lock chip); a home born
+for a session says so in its first lines; `GET /api/xbin/homes` and `bx
+homes status` list every person; `GET /alerts` carries
+`homes-not-encrypted` while new homes are not born encrypted. The iOS app
+decodes `home` leniently (`mode` only) and is unchanged.
+
+**The switch** is `--homes-encrypt auto|off` / `XBIN_HOMES_ENCRYPT`, the
+`--tile-deployments` layering (flag > env > default).
+
+**VM sessions** follow §3.5: the jail attaches the clone and the guest's
+export serves it (`TestEncryptedHomeVM`, on KVM). Speed not measured.
+
+**Found while building, for the security review:** a session that ends
+within 10 s of its start has its last 2 KiB of terminal output written to
+xbind's log (`pump`, since before D254) — what it showed on its screen,
+which can be a home's content. And an agent's transcript
+(`data/agent-history`) is plaintext (§1.5, decision 6a, WP9).
 
 ## 4. Every host-side access to a home
 

@@ -30,6 +30,7 @@ import (
 	"github.com/creack/pty"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/delegation"
 	"github.com/xbin-dev/xbin/internal/gpu"
 	"github.com/xbin-dev/xbin/internal/layers"
@@ -208,10 +209,20 @@ type Manager struct {
 	TilePartitioned    func(path string) (tile string, partitioned bool)
 	PersonPartitionKey func(userID string) string
 
+	// Homes is where people's homes are kept (D254, enchome.go; boot wires
+	// homestore.Policy): every session asks it before its home is made or
+	// bound — a plaintext home as it always was, an encrypted one through a
+	// lease, or a refusal. nil: every home is the directory it always was.
+	Homes HomeVolumes
+	// SeedFiles is the skeleton a new home gets (.zshrc/.bashrc/…, the
+	// files SeedHome writes): an encrypted home born for a session gets
+	// them inside its volume, by a confined run (seedEncrypted). nil: none.
+	SeedFiles func() map[string][]byte
 	// EncryptedHome answers whether this home key's home is kept encrypted
-	// (D254), or an error when that cannot be told; nil (today): none is.
-	// Asked only where a session would get a COPY of the home (homeBind),
-	// which is refused for an encrypted one — ErrCopyOfEncryptedHome.
+	// (D254), or an error when that cannot be told — a test's stand-in for
+	// Homes there. Asked where a session would get a COPY of the home
+	// (homeBind), which is refused for an encrypted one —
+	// ErrCopyOfEncryptedHome. nil: Homes answers.
 	EncryptedHome func(homeKey string) (bool, error)
 	// TileIdentity answers a tile's identity now — its directory's own, ""
 	// when there is none (the broker's TileIdentity): what tells a tile from
@@ -244,6 +255,9 @@ type Manager struct {
 	// it is there, also happens to refuse every mount a session makes
 	beforeRegister func()
 	noReadGuard    bool
+	// seedRun (tests): stands in for the confined run that seeds a new
+	// encrypted home (seedEncrypted)
+	seedRun func(confine.Cmd) error
 
 	base      baseState                               // base auto-update: the current base, the remover, notes (basemove.go)
 	stampHook func(dir string, s layers.Stamps) error // tests: stands in for layers.Stamp (Manager.stamp)
@@ -382,7 +396,7 @@ type openOpts struct {
 // prepare is the part of opening a session that both kinds share: the cwd,
 // the limits, the user's home and the terminal token. Returns the token's
 // revoke.
-func (m *Manager) prepare(o openOpts) (dir, rel, homeDir, token string, revokeTok func(), err error) {
+func (m *Manager) prepare(o *openOpts) (dir, rel, homeDir, token string, revokeTok func(), err error) {
 	if o.home.refuse != "" { // the home the rule gives it can't be had: never another in its place (home.go)
 		return "", "", "", "", nil, errors.New(o.home.refuse)
 	}
@@ -413,15 +427,25 @@ func (m *Manager) prepare(o openOpts) (dir, rel, homeDir, token string, revokeTo
 		return "", "", "", "", nil, fmt.Errorf("per-user terminal limit (%d) reached — close some terminals%w", maxSessionsPerUser, errLimit)
 	}
 
-	// This user's $HOME, created + skeleton-seeded on first use (lazy: the user
-	// set is dynamic, so homes materialize per user, not at scaffold time).
+	// Where this user's $HOME is kept (D254, enchome.go): decided before
+	// anything is made for it. An encrypted home — or one about to be born
+	// so — is never made on the host: the session gets it through a lease
+	// where its sandbox is built (homeBind).
 	homeDir = HomeDir(m.Root, o.homeKey)
-	if err = os.MkdirAll(homeDir, 0o700); err != nil {
-		return "", "", "", "", nil, fmt.Errorf("create home %s: %w", homeDir, err)
+	if err = m.decideHomeStore(o); err != nil {
+		return "", "", "", "", nil, err
 	}
-	if m.SeedHome != nil {
-		if err := m.SeedHome(homeDir); err != nil {
-			slog.Warn("seeding terminal home", "dir", homeDir, "err", err)
+	if !o.home.enc.encrypted {
+		// The plaintext home, created + skeleton-seeded on first use (lazy:
+		// the user set is dynamic, so homes materialize per user, not at
+		// scaffold time) — as it always was.
+		if err = os.MkdirAll(homeDir, 0o700); err != nil {
+			return "", "", "", "", nil, fmt.Errorf("create home %s: %w", homeDir, err)
+		}
+		if m.SeedHome != nil {
+			if err := m.SeedHome(homeDir); err != nil {
+				slog.Warn("seeding terminal home", "dir", homeDir, "err", err)
+			}
 		}
 	}
 
@@ -429,7 +453,7 @@ func (m *Manager) prepare(o openOpts) (dir, rel, homeDir, token string, revokeTo
 	// tile's element principal (plans/terminal-tokens.md), not the owner.
 	// Withheld entirely for a code-only terminal (api=0) — no token, no API.
 	if m.Tokens != nil && o.api {
-		token = m.mintTerminal(o.onTile(rel), o) // the tile's, bound to the session's target (target.go)
+		token = m.mintTerminal(o.onTile(rel), *o) // the tile's, bound to the session's target (target.go)
 	}
 	revokeTok = func() {
 		if token != "" {
@@ -440,7 +464,7 @@ func (m *Manager) prepare(o openOpts) (dir, rel, homeDir, token string, revokeTo
 }
 
 func (m *Manager) create(o openOpts) (*Session, error) {
-	dir, rel, homeDir, token, revokeTok, err := m.prepare(o)
+	dir, rel, homeDir, token, revokeTok, err := m.prepare(&o)
 	if err != nil {
 		return nil, err
 	}
@@ -481,10 +505,11 @@ func (m *Manager) create(o openOpts) (*Session, error) {
 		cleanup: cleanup, relay: rl, envKey: envKey, homeKey: o.homeKey, token: token,
 		baseOld: m.layerOutdated(envKey), gpu: o.gpu, api: o.api, target: o.target, part: o.part,
 		purpose: o.purpose, name: nameFor(o.purpose), origin: o.origin,
-		home: sessionHome{plan: o.home, dir: o.launch.homeCopy},
+		home: sessionHome{plan: o.home, dir: o.launch.homeCopy, enc: o.launch.enc},
 		born: time.Now(), hub: termwire.NewHub(maxScrollback),
 	}
-	s.sayHome(m, o) // the first session on a tile's copy of the home says what that means (home.go)
+	s.sayHome(m, o)    // the first session on a tile's copy of the home says what that means (home.go)
+	s.sayEncHome(m, o) // a home born for this session says where it is kept (enchome.go)
 	// before the PTY's first byte (pump hasn't started): this start moved the
 	// tile's layer to the current base, or an agent session's start did and
 	// no shell has said so yet (D175) — an ephemeral session too
@@ -500,6 +525,9 @@ func (m *Manager) create(o openOpts) (*Session, error) {
 	m.changed("open", s)
 	unlist := m.register(s, o, leaf)
 	m.armPurpose(s)
+	if s.home.enc != nil {
+		go m.watchEncHome(s, s.home.enc) // its home's hold going ends it, with the reason (enchome.go)
+	}
 
 	go s.pump(func() {
 		unlist()

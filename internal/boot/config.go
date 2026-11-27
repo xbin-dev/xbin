@@ -52,6 +52,7 @@ type Config struct {
 	ExternalURL   string `flag:"external-url" env:"XBIN_EXTERNAL_URL" doc:"the console's public base URL, e.g. https://xbin.corp.example — the stable address SSO redirect URIs are registered under (required for SSO login); also used for printed login/invite links. Empty on tunnel-only setups"`
 	TileAssets    string `flag:"tile-assets" env:"XBIN_TILE_ASSETS" def:"legacy" doc:"how tile frontends' files are authorized (docs/auth.md §Tile asset gating): legacy = today's credential-less subresource rule (Fetch-Metadata + a recently signed-in IP; removed in the next release); tokens = strict, relative URLs carry a path-scoped asset token; origins = strict, each tile on its own origin under --tiles-domain (needs --external-url, wildcard DNS + TLS)"`
 	TilesDomain   string `flag:"tiles-domain" env:"XBIN_TILES_DOMAIN" doc:"parent domain of the per-tile origins for --tile-assets=origins, e.g. tiles.xbin.corp.example (tiles at t-<id>.tiles.xbin.corp.example); must be same-site with --external-url; optional :port. Dev: shell at http://xbin.localhost:PORT, --tiles-domain xbin.localhost"`
+	HomesEncrypt  string `flag:"homes-encrypt" env:"XBIN_HOMES_ENCRYPT" def:"auto" doc:"whether a NEW person's home is created encrypted (docs/isolation.md, Your home and what the host sees): auto = it is, wherever it can be — the workspace runs with --isolate, has a vault passphrase, and this host can mount an encrypted home; off = new homes are created unencrypted, as before this version. Either way a home that is already encrypted stays encrypted and opens, and an existing unencrypted home is left as it is"`
 	TileDeploys   string `flag:"tile-deployments" env:"XBIN_TILE_DEPLOYMENTS" def:"on" doc:"whether tiles may opt in to tile deployments — pausing live reload, deployments, promotion (docs/tile-deployments.md, The operator's switch): on = they may; off = nothing creates or extends deployment state, while resuming live reload onto main, restarting, removing a deployment, resetting its data, unprotecting, run now and purging a checkpoint stay allowed, so every tile can return to today's behaviour. Either way, existing deployment records keep governing what runs, and a tile that never opted in is untouched"`
 
 	// env-only, consumed by boot
@@ -200,6 +201,9 @@ func (c *Config) Validate() (derived, error) {
 	if err := c.validateTileAssets(d.externalURL); err != nil {
 		return d, err
 	}
+	if c.HomesEncrypt != "" && c.HomesEncrypt != "auto" && c.HomesEncrypt != "off" {
+		return d, fmt.Errorf("bad --homes-encrypt %q: want auto or off", c.HomesEncrypt)
+	}
 	if c.TileDeploys != "" && c.TileDeploys != "on" && c.TileDeploys != "off" {
 		return d, fmt.Errorf("bad --tile-deployments %q: want on or off", c.TileDeploys)
 	}
@@ -297,6 +301,10 @@ func (c *Config) validateTileAssets(external string) error {
 // tileDeploysClosed reports --tile-deployments=off: opting in to tile
 // deployments is closed ("" is the default, on).
 func (c *Config) tileDeploysClosed() bool { return c.TileDeploys == "off" }
+
+// homesEncryptOff reports --homes-encrypt=off: new homes are not created
+// encrypted (D254); encrypted ones stay so.
+func (c *Config) homesEncryptOff() bool { return c.HomesEncrypt == "off" }
 
 // tilesDomain is --tiles-domain normalized (lowercase, trimmed).
 func (c *Config) tilesDomain() string { return strings.ToLower(strings.TrimSpace(c.TilesDomain)) }

@@ -189,7 +189,7 @@ func TestFetchRemoteInjection(t *testing.T) {
 		{cwd: "apps/crm", homeKey: "ana", userID: "ana", api: true},
 		{cwd: "apps/crm", homeKey: "ana", userID: "ana", api: true, kind: KindAgent},
 	} {
-		dir, rel, homeDir, token, revoke, err := r.m.prepare(o)
+		dir, rel, homeDir, token, revoke, err := r.m.prepare(&o)
 		if err != nil {
 			t.Fatal(err)
 		}
