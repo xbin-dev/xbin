@@ -20,7 +20,7 @@ import (
 // trust can be given with saved sign-ins switched off (it also decides the
 // home), and a deleted account's copies go with it. A workspace without
 // sandboxes (this one) mounts nothing and says so; the mounts themselves
-// are internal/term's TestHomeCopy*, under isolation.
+// are internal/term's TestFreshHome*, under isolation.
 func TestHomeCopyRoutes(t *testing.T) {
 	if testing.Short() {
 		t.Skip("boots a workspace")

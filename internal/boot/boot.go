@@ -431,10 +431,11 @@ func (st *State) stepTerminals() error {
 		}
 		return env
 	})
-	tm.Listen = st.Cfg.Listen      // for the internet-scope relay host-forward to xbind
-	tm.SeedHome = seedHomeSkeleton // .zshrc/.bashrc/… into a fresh per-user home
-	tm.Tokens = st.Auth            // per-session tile-scoped terminal tokens (plans/terminal-tokens.md)
-	if bxDir != "" {               // the agent host bound into agent sandboxes (D74)
+	tm.Listen = st.Cfg.Listen           // for the internet-scope relay host-forward to xbind
+	tm.SeedHome = seedHomeSkeleton      // .zshrc/.bashrc/… into a fresh per-user home
+	tm.HomeSkeleton = homeSkeletonFiles // …and, by a confined run, into a tile's fresh home (D255)
+	tm.Tokens = st.Auth                 // per-session tile-scoped terminal tokens (plans/terminal-tokens.md)
+	if bxDir != "" {                    // the agent host bound into agent sandboxes (D74)
 		tm.BxPath = filepath.Join(bxDir, "bx")
 	}
 	// A tile's layer built on an older base moves to the current one at its

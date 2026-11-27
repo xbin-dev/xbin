@@ -82,11 +82,16 @@ func (s *Server) withoutSignin(p auth.Principal, tile string, prov agent.Provide
 // the request's (nil), or the one redrawn for the person's pick of coding
 // agent (D250: the sign-in offered is that coding agent's). It answers the
 // refusal itself (ok false).
-func (s *Server) approveTicksOn(w http.ResponseWriter, user, id string, preview map[string]any, use, trust bool, shown string) (basis string, ok bool) {
+func (s *Server) approveTicksOn(w http.ResponseWriter, user, id string, preview map[string]any, approve bool, b signinTickBody) (basis string, ok bool) {
+	use, trust := approve && b.Signin, approve && (b.Trust || b.Home == term.HomeChoseTrust)
+	if b.Home != "" && b.Home != term.HomeChoseFresh && b.Home != term.HomeChoseTrust {
+		WriteError(w, http.StatusBadRequest, `home: the start's Home line as the person left it — "fresh" or "trust"`, delegationDocs)
+		return "", false
+	}
 	if !use && !trust {
 		return "", true
 	}
-	if trust && !s.trustShown(w, shown) { // the sheet said what trusting means, or it is an old page's
+	if trust && !s.trustShown(w, b.Shown) { // the sheet said what trusting means, or it is an old page's
 		return "", false
 	}
 	if preview == nil {
@@ -156,6 +161,9 @@ func (s *Server) trustTile(user, path, via, basis string) (signins.Trust, signin
 	if err != nil {
 		return signins.Trust{}, src, err
 	}
+	// a remembered "use a fresh home here" gives way: should this trust
+	// stop holding, the person is asked again, with the tile as it is then
+	s.Term.ClearHomeChoice(term.HomeKeyOf(user), src.ID)
 	slog.Info("audit", "event", "signin.trust", "user", user, "tile", src.Tile, "owner", src.Owner, "editors", len(src.Editors), "via", via)
 	return t, src, nil
 }
@@ -169,10 +177,11 @@ func (s *Server) trustTile(user, path, via, basis string) (signins.Trust, signin
 func (s *Server) signinTicks(user string, preview map[string]any, use, trust bool) (basis string, status int, why string) {
 	sess, _ := preview["session"].(map[string]any)
 	offered, _ := sess["signInId"].(string)
+	homeQ := homeQuestion(sess) // the Home line's "Trust this tile" (D255): a trust of its own, sign-in or not
 	switch {
-	case (use || trust) && offered == "":
+	case (use || (trust && homeQ == "")) && offered == "":
 		return "", http.StatusBadRequest, "this start offered no saved sign-in to tick"
-	case trust && !use:
+	case trust && !use && homeQ == "":
 		return "", http.StatusBadRequest, "the trust line goes with \"use my sign-in\": tick both, or neither"
 	case !trust:
 		return "", 0, ""
@@ -181,9 +190,16 @@ func (s *Server) signinTicks(user string, preview map[string]any, use, trust boo
 		Basis string `json:"basis"`
 	}
 	if raw, err := json.Marshal(sess["signInTrust"]); err != nil || json.Unmarshal(raw, &line) != nil || line == nil {
+		line = nil
+	}
+	switch {
+	case line != nil:
+		basis = line.Basis
+	case homeQ != "":
+		basis = homeQ
+	default:
 		return "", http.StatusBadRequest, "this start carried no trust line to tick"
 	}
-	basis = line.Basis
 	tile, _ := sess["tile"].(string)
 	src, err := s.tileSource(user, tile)
 	if err != nil || src.Basis() != basis {
@@ -216,37 +232,54 @@ func (s *Server) apiSigninsTrust(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, "no such tile", agentSigninsDocs)
 		return
 	}
-	if body.Shown != signins.TrustShown {
+	if t, ok := s.trustAnswer(w, user, body.Tile, body.Basis, body.Shown, "card"); ok {
+		WriteJSON(w, http.StatusCreated, map[string]any{"trust": t})
+	}
+}
+
+// trustAnswer records user's "I trust this tile's source" for the tile
+// path lies in — the card's, or the home question's "Trust this tile"
+// (PUT /agent/signins/home) — as they were shown it (basis) and with what
+// their page said trusting means (shown). It answers every refusal itself
+// (ok false): an old page's (409 {changed, reload, trust}), a tile no
+// longer as shown (409 {changed, trust}), and the store's.
+func (s *Server) trustAnswer(w http.ResponseWriter, user, path, basis, shown, via string) (trustRow, bool) {
+	if basis == "" {
+		WriteError(w, http.StatusBadRequest, "need the basis of the question you were shown (here.trust.basis, home.trust.basis)", agentSigninsDocs)
+		return trustRow{}, false
+	}
+	if shown != signins.TrustShown {
 		// a page from before trusting meant the home too (or a client that
 		// doesn't say what it showed): refused like an answer for a tile
 		// that changed, with the question as it stands — and told to reload
-		src, err := s.tileSource(user, body.Tile)
+		src, err := s.tileSource(user, path)
 		if err != nil {
 			writeSigninsErr(w, err)
-			return
+			return trustRow{}, false
 		}
 		WriteJSON(w, http.StatusConflict, map[string]any{"error": trustNotShown, "changed": true, "reload": true,
 			"trust": s.Term.SigninQuestion(src, s.Signins.Policy().Trust), "docs": agentSigninsDocs})
-		return
+		return trustRow{}, false
 	}
-	t, src, err := s.trustTile(user, body.Tile, "card", body.Basis)
+	t, src, err := s.trustTile(user, path, via, basis)
 	if errors.Is(err, signins.ErrTrustChanged) {
 		// the tile is no longer what the card showed: the question as it
 		// stands now, for the card to draw again (and arm again)
 		WriteJSON(w, http.StatusConflict, map[string]any{"error": signins.ErrTrustChanged.Msg, "changed": true,
 			"trust": s.Term.SigninQuestion(src, s.Signins.Policy().Trust), "docs": agentSigninsDocs})
-		return
+		return trustRow{}, false
 	}
 	if err != nil {
 		writeSigninsErr(w, err)
-		return
+		return trustRow{}, false
 	}
-	WriteJSON(w, http.StatusCreated, map[string]any{"trust": trustRow{ID: t.ID, Tile: t.Tile, Name: t.Name, At: t.At, Via: t.Via, Holds: true}})
+	return trustRow{ID: t.ID, Tile: t.Tile, Name: t.Name, At: t.At, Via: t.Via, Holds: true}, true
 }
 
 // apiSigninsUntrust — DELETE /agent/signins/trust/{id}: the caller no
 // longer trusts that tile's source. Their sessions running there on a saved
-// sign-in are ended → {ok, ended}.
+// sign-in, or with their real home, are ended, and a fresh home is their
+// answer for it now (D255) → {ok, ended}.
 func (s *Server) apiSigninsUntrust(w http.ResponseWriter, r *http.Request) {
 	user := s.signinsTruster(w, r, false)
 	if user == "" {
@@ -263,6 +296,11 @@ func (s *Server) apiSigninsUntrust(w http.ResponseWriter, r *http.Request) {
 	}
 	ended := 0
 	if s.Term != nil {
+		// no longer trusted: a fresh home is the answer now (D255) — the next
+		// session there has it, without asking again
+		if err := s.Term.ChooseFreshHome(term.HomeKeyOf(user), signins.Source{Tile: t.Tile, Name: t.Name, ID: t.Ident}, "untrust"); err != nil {
+			slog.Warn("signins: a fresh home could not be remembered for a tile no longer trusted", "user", user, "tile", t.Tile, "err", err)
+		}
 		ended = s.Term.EndSigninSessionsOn(user, t.Tile, "You no longer trust the source of "+t.Tile+", so this session — which ran on your saved sign-in — was ended.")
 	}
 	slog.Info("audit", "event", "signin.untrust", "user", user, "tile", t.Tile, "ended", ended)
@@ -287,7 +325,7 @@ func trustLine(need *term.SigninTrust) any {
 // no sign-in.
 func (s *Server) approvalTrust(out map[string]any, user string, req delegation.Request, basis string) {
 	sess, _ := req.Preview["session"].(map[string]any)
-	if sess["signInTrust"] == nil {
+	if sess["signInTrust"] == nil && homeQuestion(sess) == "" {
 		return
 	}
 	tile, _ := sess["tile"].(string)
@@ -304,10 +342,72 @@ func (s *Server) approvalTrust(out map[string]any, user string, req delegation.R
 const trustNotShown = "xbin was updated since this page was loaded: trusting a tile's source now means two things — your saved sign-in is used there, and that tile's code can change your home. Reload this page and answer again."
 
 // signinTickBody is the sign-in part of a start's approval: its two lines,
-// ticked, and — with the trust line — what the sheet said trusting means.
+// ticked, and — with the trust line — what the sheet said trusting means;
+// and its Home line (D255) as the person left it: "fresh" (preselected) or
+// "trust" (their armed pick) — absent from a client that drew none.
 type signinTickBody struct {
 	Signin, Trust bool
 	Shown         string
+	Home          string
+}
+
+// homeQuestion is the basis of a start's Home line's question — the tile
+// isn't only the person's and they have not trusted it (preview.session.
+// home.trust) — "" where the sheet carried none.
+func homeQuestion(sess map[string]any) string {
+	var h *struct {
+		Trust *struct {
+			Basis string `json:"basis"`
+		} `json:"trust"`
+	}
+	if raw, err := json.Marshal(sess["home"]); err != nil || json.Unmarshal(raw, &h) != nil || h == nil || h.Trust == nil {
+		return ""
+	}
+	return h.Trust.Basis
+}
+
+// homeLine is a start's Home line for the person's sheet (D255): the home
+// its session would get — and, on a tile they have not trusted, the
+// question (its facts, basis-bound): "a fresh home here" preselected,
+// "Trust this tile" their armed pick. nil where xbind decides no home.
+func (s *Server) homeLine(p auth.Principal, tile string) any {
+	if s.Term == nil {
+		return nil
+	}
+	h := s.Term.HomeRule(personOf(p), tile)
+	if h == nil {
+		return nil
+	}
+	out := map[string]any{"mode": h.Mode}
+	if h.Mode == term.HomeFresh && h.Trust != nil {
+		out["trust"] = h.Trust
+	}
+	return out
+}
+
+// approvalHome keeps what the person answered on an approved start's Home
+// line (D255): "Trust this tile" — their trust, as a ticked trust line —
+// or the preselected fresh home, remembered for the tile (via
+// "approval"). A client that drew no Home line answers nothing.
+func (s *Server) approvalHome(out map[string]any, user string, req delegation.Request, b signinTickBody, basis string) {
+	if b.Trust || b.Home == term.HomeChoseTrust {
+		s.approvalTrust(out, user, req, basis)
+		return
+	}
+	sess, _ := req.Preview["session"].(map[string]any)
+	if b.Home != term.HomeChoseFresh || homeQuestion(sess) == "" || s.Term == nil {
+		return
+	}
+	tile, _ := sess["tile"].(string)
+	src, err := s.tileSource(user, tile)
+	if err != nil || !src.NeedsTrust() || s.Signins.Trusts(user, src) {
+		return // nothing to answer now, or they trust it since (the sheet's fresh was the default, not a withdrawal)
+	}
+	if err := s.Term.ChooseFreshHome(term.HomeKeyOf(user), src, "approval"); err != nil {
+		out["homeError"] = err.Error()
+		return
+	}
+	out["home"] = term.HomeChoseFresh
 }
 
 // trustShown holds a ticked trust line (an approval's, a plan's) to what

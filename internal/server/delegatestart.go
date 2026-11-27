@@ -256,6 +256,7 @@ func (s *Server) sessionPreviewFor(p auth.Principal, body []byte, person *delega
 	signIn, signInID, trust := s.approvalSignIn(p, eff.Tile, eff.Provider)
 	out := map[string]any{
 		"signIn": signIn, "signInId": signInID, "signInTrust": trustLine(trust),
+		"home": s.homeLine(p, eff.Tile), // the Home line (D255): fresh preselected, trust the person's armed pick
 		"tile": eff.Tile, "provider": eff.Provider.ID, "providerName": eff.Provider.Name, "mode": eff.Mode,
 		// false: this mode lets the tile agent act without asking. The mode
 		// alone decides it: a delegate's start is strict (acp.Config.Strict)
@@ -376,7 +377,7 @@ func (s *Server) apiDelegateRequestRetry(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
-	basis, ok := s.approveTicksOn(w, a.user, cur.ID, redrawn, body.Signin, body.Trust, body.Shown)
+	basis, ok := s.approveTicksOn(w, a.user, cur.ID, redrawn, true, body.signinTickBody)
 	if !ok {
 		return
 	}
@@ -388,9 +389,7 @@ func (s *Server) apiDelegateRequestRetry(w http.ResponseWriter, r *http.Request)
 	s.delegateAudit(delegation.Call{User: a.user, Agent: req.Agent, Method: req.Method, Path: req.Path(), Tile: req.Tile,
 		Class: "decision:retry", Effect: true, Status: http.StatusOK, Ticket: req.ID, Under: "once"})
 	out := map[string]any{"request": req}
-	if body.Trust {
-		s.approvalTrust(out, a.user, req, basis) // the trust line, ticked (signinstrust.go)
-	}
+	s.approvalHome(out, a.user, req, body.signinTickBody, basis) // the trust line ticked, or the Home line's answer (signinstrust.go)
 	s.delegateEvent(a.user, "request", req.ID)
 	s.notifyAt(req.Expires, a.user, req.ID, req.Agent)
 	WriteJSON(w, http.StatusOK, out)

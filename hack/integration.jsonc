@@ -85,11 +85,13 @@
     // are never followed through it (WP-2b), people's layers on a
     // partitioned tile stay apart (PD-22), and one on an older base moves
     // to the current one at a start with base auto-update on (D175); a
-    // person's home is a copy on a tile they have not trusted (D245: the
-    // attack, trust and its voiding, forget, the failures, 50 cycles, agent
-    // sessions — TestHomeCopy*): only these tests of this unit-heavy
-    // package (the broker's run whole above); skip without .rootfs/userns
-    { "name": "term", "pkg": "./internal/term/", "run": "^(TestConfined|TestTermMountPoints|TestPartitionLayer|TestHomeCopy)", "overhead": 3 },
+    // person's home is a fresh one on a tile they have not trusted (D255:
+    // nothing of the real home by any path, trust and its voiding, the
+    // question, forget, the failures, D245's layers adopted, 50 cycles,
+    // agent sessions — TestFreshHome*): only these tests of this
+    // unit-heavy package (the broker's run whole above); skip without
+    // .rootfs/userns
+    { "name": "term", "pkg": "./internal/term/", "run": "^(TestConfined|TestTermMountPoints|TestPartitionLayer|TestFreshHome)", "overhead": 3 },
 
     // the app tunnel's iroh sidecar (D204) as xbind runs it: the
     // supervisor launches it in its bare sandbox (the binary passed open,

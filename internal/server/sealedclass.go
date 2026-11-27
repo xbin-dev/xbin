@@ -745,6 +745,8 @@ var sealedRules = map[string]SealedRule{
 	"POST /agent/signins/trust":                {Class: SealedHandled, What: "no session of a person's opens there: it is no tile whose source could be trusted (404)"},
 	"DELETE /agent/signins/trust/{id}":         {Class: SealedNoTile},
 	"DELETE /agent/signins/homes/{id}":         {Class: SealedNoTile},
+	"GET /agent/signins/home":                  {Class: SealedHandled, What: "no session of a person's opens there: it is no tile whose home is asked about (404)"},
+	"PUT /agent/signins/home":                  {Class: SealedHandled, What: "no session of a person's opens there: it is no tile whose home is answered for (404)"},
 
 	// D249: the remembered refusal of reasoning sent back
 	"POST /llm/upstreams/{name}/replay-reset": {Class: SealedNoTile},

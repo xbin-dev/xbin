@@ -177,11 +177,11 @@ So xbind decides, itself, at every start:
 **The card.** In the tile's Agent tab: whose tile it is and who can
 change it — by **account id**, the display name beside it (a display name
 is its bearer's to set; the id is what xbind checks) — two sentences —
-"Trusting means your sign-in is used here and this tile's code can change
-your home. People who can change this tile could read it and
+"Trusting means your sign-in is used here and this tile's code can read
+and change your home. People who can change this tile could read it and
 use your Claude Code account." — trusting is those two things, and
-nothing a tile wrote to its copy of your home is ever copied into your
-home ([below](#your-home-on-a-tile-that-isnt-only-yours)) — and two
+nothing in the tile's fresh home is ever copied into your home
+([below](#your-home-on-a-tile-that-isnt-only-yours)) — and two
 choices of equal weight: **Trust this tile — use my sign-in**, or **Start
 without my sign-in** (it says what the agent then runs on). Neither is pre-selected; "Trust this tile" answers only your own
 click, a moment after it appears, never Enter. With more than three people
@@ -304,8 +304,8 @@ once.
 | **The coding agent's model** | **yes**: it can run a command that prints the credential and read the answer. It is the credential's own vendor unless you pointed the agent elsewhere. |
 | **Your workspace agent's model** | never by default: a session it starts has your sign-in only where you ticked "Use my … sign-in for this session" on that start's approval — and then **it can**: it prompts that session and reads its results. Masking (next row) lowers the chance; it does not prevent a session that is asked to from handing the credential over in a form xbind doesn't recognise. |
 | What xbind keeps of a session (events to pages, history, your agent's `tile_agent_result`, logs, backups of them) | masked, **not guaranteed**: xbind replaces the credential with `[saved sign-in]` on the joined text of each stream — as it is, with anything between its characters (spaces, newlines), as base64, hex or `%XX` — and masks anything shaped like a harness credential (`sk-…`, `AIza…`). That catches a tool that printed its environment. It cannot catch every encoding, and it is not a boundary: treat a session that holds your sign-in as able to disclose it. |
-| **The coding agent's own files in your home** | **not masked**: Claude Code and Codex keep their own transcripts (`~/.claude/projects/`, `~/.codex/sessions/`) — xbind needs them there to resume a conversation — and your home is the same on every tile. If a tool printed the credential, it is in those files, where a session of yours on *another* tile (one you haven't trusted, which got no sign-in) could read it. If that happened: remove the sign-in here, revoke it at its vendor, and delete that transcript. |
-| **Your home, shared by all your tiles** | **closed for writes, open for reads.** On a tile that isn't only yours and that you haven't trusted, your sessions get a *copy* of your home: they read everything in it, and what they write under `~` stays on that tile ([your home on a tile that isn't only yours](#your-home-on-a-tile-that-isnt-only-yours)). So code there can no longer leave a `~/.claude/settings.json` hook, a `~/.gitconfig` setting or a `~/.bashrc` line that runs later on your own tiles, beside your sign-in. It can still **read** your home: a `claude auth login` kept in `$HOME`, an SSH key, a `~/.netrc`, the transcripts of the row above are readable there as they always were — which is why a saved sign-in (never in your home, never in a session on an untrusted tile) is the safer way to sign a coding agent in. |
+| **The coding agent's own files in your home** | **not masked**: Claude Code and Codex keep their own transcripts (`~/.claude/projects/`, `~/.codex/sessions/`) — xbind needs them there to resume a conversation. If a tool printed the credential, it is in those files, where your sessions on your own tiles and the tiles you trust can read it (a tile you haven't trusted has a fresh home and sees none of it). If that happened: remove the sign-in here, revoke it at its vendor, and delete that transcript. |
+| **Your home, shared by your own and your trusted tiles** | **closed** on a tile that isn't only yours and that you haven't trusted: your sessions there have a *fresh* home of their own, nothing of your real home in it, neither read nor written ([your home on a tile that isn't only yours](#your-home-on-a-tile-that-isnt-only-yours)). So code there can't read a `claude auth login` kept in `$HOME`, an SSH key, a `~/.netrc` or the transcripts of the row above, nor leave a `~/.claude/settings.json` hook, a `~/.gitconfig` setting or a `~/.bashrc` line that runs later on your own tiles. On a tile you trust it can do both. |
 | A workspace admin | not through xbind: no route reads it, they can't drive your session, and a reset of your account removes the sign-ins. An admin can change a tile's programs or code before you start a session there. |
 | Whoever runs the machine | yes (xbind's memory; the files, in the plaintext vault mode) |
 
@@ -316,167 +316,159 @@ in xbind's audit log — never the secret.
 ## Your home on a tile that isn't only yours
 
 You have one home directory for all your tiles (`~`: your git identity,
-SSH keys, dotfiles, your coding agents' settings and logins). Every
-terminal and coding-agent session you run mounts it.
+SSH keys, dotfiles, your coding agents' settings and logins). On your own
+tiles, and on tiles you trust, every terminal and coding-agent session
+you run mounts it, read-write.
 
 **On a tile that isn't only yours — and that you haven't trusted — your
-sessions get this tile's copy of your home.** The rule is the trust rule
-above, the same answer: the tile is owned by someone else (another person,
-an org, the workspace unless you administer it), or someone else who isn't
-an admin can change its code — or could before — and you have not said "I
-trust this tile's source". Where an admin or the host has switched
-trusting off, an answer you gave is not usable: the copy.
+sessions get a fresh home: a home that exists only for you on that tile.**
+The rule is the trust rule above, the same answer: the tile is owned by
+someone else (another person, an org, the workspace unless you administer
+it), or someone else who isn't an admin can change its code — or could
+before — and you have not said you trust it. Where an admin or the host
+has switched trusting off, an answer you gave is not usable: the fresh
+home.
 
-- **Reads are unchanged.** The session sees everything in your real home,
-  as it is now: `git` knows who you are, your SSH keys work, your tools
-  find their settings.
-- **Writes stay on this tile.** Whatever the session writes under `~` — a
-  dotfile, a tool's cache, a shell history, a `claude auth login` — goes
-  to a copy kept for you on that tile, and is there again the next time
-  you work on that tile. It never reaches your real home, your other
-  tiles, another person, or the tile's own backend.
+- **Nothing of your home is visible there** — not read, not written: not
+  your git identity, SSH keys, `~/.netrc`, `~/.config/gh`, `~/.aws`, a
+  coding agent's login or transcripts. Not by `~`, not by the workspace's
+  path of your home, not by a mount.
+- It starts with the shell skeleton a new home gets (`.bashrc`,
+  `.bash_profile`, `.zshrc`) and nothing else. **What you set up there
+  stays there**, from session to session — a git identity, a deploy key, a
+  coding agent's own login, a shell history — on that tile only: never
+  your real home, your other tiles, another person, or the tile's backend.
 - The session says which it has: its window's status bar and its row show
-  **home: yours** or **home: this tile's copy (changes stay on this
-  tile)**, and the first session on a tile's copy says so in its first
-  lines.
+  **home: yours** or **home: fresh here**.
+
+**xbin asks first.** Before your first session on such a tile, the tile's
+window asks which home you want there. It shows what the tile is — its
+name and path, who owns it, who else can change its code, who could
+before — each its own line, and two choices:
+
+- **Use a fresh home here** — "Nothing from your home is visible to this
+  tile. What you set up here stays here." The default.
+- **Trust this tile** — "Trusting means this tile's code can read and
+  change your home — your git identity, SSH keys, logins — and xbin uses
+  your saved sign-in here. People who can change this tile could read
+  them." It answers a moment after it appears, to your own click — not
+  Enter, not a script — and only once you have seen everyone who can
+  change the tile.
+
+**Cancel** starts nothing. Your answer is remembered for you and that
+tile, and the **home chip** in the status bar changes it: **Trust this
+tile** (the same warning), or, on a tile you trust, **Use a fresh home
+here** — which ends your sessions there that have your real home. Your
+workspace agent's starts carry the same choice as a line of their
+approval, the fresh home preselected. A trust you gave before this
+change still holds.
+
+A client that can't ask — an older page, the iOS app, `bx` from a
+terminal, a script — starts the session on the fresh home and says so in
+its first lines, with how to choose. It is never refused for not asking.
 
 - **If you are a workspace admin** (or work with the root token): a
-  session on a tile's copy of your home is
+  session on a fresh home is
   **confined like a member's until you trust that tile** — it sees the workspace read-only through
   the tiles you may read, can't mount or open new namespaces, has a
   member's resource limits, and is not given the host's network: asked
   for it, the session runs on the tile owner's network, or offline, and
-  its first lines and the home dialog say which. An
-  admin's sandbox can mount: with it, the tile's code could mount its way
-  around the copy to your real home, or to your own tiles' code. The
-  session's first lines and the home dialog say so. Trusting the tile
+  its first lines and the home dialog say which. An admin's sandbox can
+  mount: with it, the tile's code could mount its way around the fresh
+  home to your real home, or to your own tiles' code. Trusting the tile
   gives new sessions there the admin's sandbox, the host's network if you
   ask for it, and your real home.
   **What the tile's code still has in an admin's confined session**: it
   reads every tile's source (an admin may read them all; read-only), the
   workspace's whole `xbin.json` (not a member's redacted one), a GPU if
   you asked for one, the model key of the workspace's connector, and the
-  session's API token — the tile's, acting with your access. Confinement
-  keeps it from *changing* your home and your other tiles; it is not a
-  member's view. Don't open a session on a tile you would not let read
-  the workspace.
+  session's API token — the tile's, acting with your access. Don't open a
+  session on a tile you would not let read the workspace.
 
 Why: code in a tile runs in your sessions there — a project hook, a build
-script, a Makefile. With your real home writable it could leave a file
-that runs *later*, on your own tile, where your saved sign-in is:
-`~/.claude/settings.json` hooks, `~/.gitconfig` (`core.fsmonitor`,
-`core.hooksPath`, an alias), `~/.bashrc`, `~/.npmrc`, `~/.local/bin`,
-`~/.ssh/config`.
+script, a Makefile. With your real home mounted it could read the
+credentials tools keep there (`~/.claude/.credentials.json`,
+`~/.codex/auth.json`, `~/.ssh`, `~/.netrc`, `~/.config/gh`, `~/.aws`) and
+leave a file that runs *later*, on your own tile, where your saved
+sign-in is: `~/.claude/settings.json` hooks, `~/.gitconfig`
+(`core.fsmonitor`, `core.hooksPath`, an alias), `~/.bashrc`, `~/.npmrc`,
+`~/.local/bin`, `~/.ssh/config`.
 
-**Trusting the tile** (the home line in the status bar asks; the sign-in
-card does too) means two things: your saved sign-in is used there, and
-that tile's code can change your home. New sessions on the tile then have
-your real home. Nothing the tile wrote to its copy is merged into your
-home — there is no "copy it over", because that would be exactly the
-attack — and the copy is kept, unused, until you forget it. Sessions
-already open stay on the copy (a restart keeps it: your coding agent's
-own session files are in it); start a new one for your real home. If your
-trust stops holding — you take it back, someone new can change the tile,
-it gets another owner, an admin switches trusting off — the sessions that
-had your real home there are ended, and the next one is on the copy as you
-left it.
+**Trusting the tile** means two things: your saved sign-in is used there,
+and that tile's code can read and change your home. New sessions on the
+tile then have your real home. Nothing in the tile's fresh home is copied
+into your home, nor the other way — and the fresh home is kept, unused,
+until you forget it. Sessions already open stay on their fresh home (a
+restart keeps it: your coding agent's own session files are there); start
+a new one for your real home. If your trust stops holding — you take it
+back, someone new can change the tile, it gets another owner, an admin
+switches trusting off — the sessions that had your real home there are
+ended; you are asked again before the next one (taking it back yourself
+answers "a fresh home here").
 
-The button that trusts is the same deliberate click as the sign-in
-card's: it answers a moment after the dialog appears, to your own click —
-not Enter, not a script.
-
-**Forget what this tile wrote to my home** (the same dialog, and the list
-under *Coding-agent sign-ins*, which shows each copy and its size) ends
-your sessions on a copy and then deletes it; while one of them is still
+**Forget this tile's home** (the chip's dialog, and the list under
+*Coding-agent sign-ins*, which shows each fresh home and its size) ends
+your sessions on it and then deletes it; while one of them is still
 starting, forget waits for it, and if it doesn't come up in time nothing
 is removed and you are told to try again.
 
-**xbind never removes a copy on its own** — only *forget* does:
+**xbind never removes a fresh home on its own** — only *forget* does:
 
-- a tile that is **moved or renamed** keeps its people's copies (a copy
-  is its tile's by the tile's identity, not its path);
+- a tile that is **moved or renamed** keeps its people's homes (a home is
+  its tile's by the tile's identity, not its path);
 - a tile that is **deleted**, or made again at its path — which is also
   what a workspace **restored from a backup** looks like: every tile gets
-  another identity — leaves its copies in your list as "its tile is gone
-  — kept until you forget it". They are never mounted again; your
-  sessions on the new tile start a new copy, and your trust answers are
-  asked again;
-- when an **account is deleted**, its copies are kept. Workspace admins
+  another identity — leaves its homes in your list as "its tile is gone —
+  kept until you forget it". They are never mounted again; your sessions
+  on the new tile start a new one, and your answers are asked again;
+- when an **account is deleted**, its homes are kept. Workspace admins
   see them under *Coding-agent sign-ins → Kept from deleted accounts*,
   with their sizes, and forget them there.
+
+**From v0.3.82 to v0.3.85** such a session read your home and kept what
+it wrote in a copy-on-write layer for the tile. What you wrote there is
+**that tile's fresh home now**, as you left it: the layer's deletion
+marks (it recorded files of your real home you deleted there) are
+removed — they hold no data — and nothing else is changed. A layer that
+can't be used that way is kept untouched, listed "a copy of your home
+from before is kept beside it", and a fresh home starts beside it.
 
 Your real home is never touched by any of this.
 
 What to know:
 
-- **It is about writes.** Code on an untrusted tile can still *read* your
-  home. Don't keep a secret there that such code must not see; a saved
-  sign-in is never in your home.
-- A file your session changes is copied to the tile's copy first, whole
-  (a large database in `~`, once per tile). A program that had it open
-  before the change keeps reading the old one.
-- **Your real home can change while a session on a tile's copy is open**
-  (you sign a coding agent in or out on your own tile, save a git
-  setting, add a key). A session **started** on that tile afterwards
-  sees your home as it is now, and from that moment so do the ones
-  already open there — for everything they don't hold open. Until a new
-  session starts, an open one may keep seeing a file as it was when it
-  first looked. (On the fuse-overlayfs fallback: once every session on
-  that tile's copy has closed.)
-- File locks and sockets in `~` are shared by your sessions on the same
-  tile, not with your sessions elsewhere.
-- A copy is mounted with the kernel's overlay filesystem, so every user
-  in the session — a non-root one too (`su`, a service's own user) — uses
-  its home as on the real one. Its one limit: a directory that exists in
-  your real home can't be renamed in place on a copy (`mv` copies it
-  instead; a tool that renames it itself fails).
-- On a kernel that can't mount an overlay in a user namespace (before
-  5.11) the copy is mounted with fuse-overlayfs instead, and stays with
-  it. There directories rename, but
-  **only root in the session can use the home**: a FUSE mount held outside the session's user namespace
-  serves one user, and a non-root process gets "permission denied" on
-  `~`. A copy made that way keeps it after the kernel is upgraded — the
-  two overlays keep deletions and renames differently on disk, so xbind
-  does not convert one. To get a kernel-overlay copy: **forget** the
-  copy (what the tile wrote to it goes) and start a session; the new
-  copy is the kernel's.
 - A session someone else could type into never has your real home: an
   admin can't attach to, or drive, your session when it has your own home
   (they can end it). A session opened by a terminal's own token (`bx
   agent` in a terminal) has your real home
-  **only when that terminal has it** — not because another session of yours on the tile does.
+  **only when that terminal has it** — otherwise that tile's fresh home.
 - **The root token** has its own home (`homes/owner`). On a tile that
   isn't the workspace's — a person's, an org's, one someone else could
-  change — its sessions are on the copy, confined, like an admin's; and
-  like a person it is **asked**: the home line's dialog has the same
-  "I trust this tile's source", and the token's own answer (kept for the
+  change — its sessions are on a fresh home, confined, like an admin's;
+  and like a person it is **asked**, and its own answer (kept for the
   token, listed, revocable, void when the tile changes) gives its new
   sessions there the real home. It never has a saved sign-in. `bx agent`
   in the root token's terminal is the root token's too.
-- If the copy can't be mounted (neither overlay works; a copy
-  fuse-overlayfs wrote and no fuse-overlayfs any more), the session
-  **fails** and says why. Your real home is never opened in its place.
+- If the fresh home can't be prepared, the session **fails** and says
+  why. Your real home is never opened in its place.
 - A session that was starting while your trust stopped holding — or while
-  you forgot its copy — is judged again the moment it is listed, and
+  you forgot its home — is judged again the moment it is listed, and
   ended with the reason.
 - **Without sandboxes** (`xbind` without `--isolate`, the development
   mode) there is nothing to mount: every session is a process of xbind's
   own user with your real home, and nothing here protects it. The row
   says `home: yours` with a note that the workspace has no sandboxes.
 
-Admins: copies live in `data/home-copies/<person>/<tile>/` (in a backup of
-`data/`), are mounted in no sandbox but through their overlay, and are
-**never removed by xbind**: not when a tile is deleted, moved or made
-again, not when an account is deleted — only by *forget* (the person's,
-or an admin's for an account that no longer exists: `DELETE
-/agent/signins/homes/<id>?of=<user>`). Homes have
-no quota in xbind; the list shows each copy's size. The record of who
-could change each tile's code is `data/signins/tiles.json` (written the
-first time a tile has, or had, a second party; a one-person workspace
-has none). The process that holds a copy's mount (and, on the
-fuse-overlayfs fallback, its fuse-overlayfs) runs outside the tile's
-resource limits: it does only what the sessions' file operations ask of
-it, and ends with the last session on the copy.
+Admins: fresh homes live in `data/home-copies/<person>/<tile>/` (in a
+backup of `data/`), are mounted in no sandbox but as their person's `~` on
+their tile, are seeded and removed by confined runs, and are **never
+removed by xbind**: not when a tile is deleted, moved or made again, not
+when an account is deleted — only by *forget* (the person's, or an
+admin's for an account that no longer exists: `DELETE
+/agent/signins/homes/<id>?of=<user>`). Homes have no quota in xbind; the
+list shows each one's size. The record of who could change each tile's
+code is `data/signins/tiles.json` (written the first time a tile has, or
+had, a second party; a one-person workspace has none).
 
 ## Where you meet it
 

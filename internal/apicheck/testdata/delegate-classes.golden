@@ -60,6 +60,7 @@ GET /agent/history/{id}/events	read	tile:byHistory
 GET /agent/prefs	refused
 GET /agent/providers	read
 GET /agent/signins	refused
+GET /agent/signins/home	refused
 GET /agent/signins/people	refused
 GET /agent/signins/uses	refused
 GET /agents/connection	refused
@@ -358,6 +359,7 @@ POST /web-ticket	never
 PUT /access	never
 PUT /agent-levels	never
 PUT /agent/prefs	never
+PUT /agent/signins/home	never
 PUT /agent/signins/policy	never
 PUT /agent/signins/{id}	never
 PUT /agents/policy	never

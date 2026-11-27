@@ -43,6 +43,19 @@ func seedHomeSkeleton(dir string) error {
 	return nil
 }
 
+// homeSkeletonFiles is the skeleton a fresh home on a tile is seeded with
+// (term.HomeHook, D255): the same dotfiles a new home gets, as bytes — the
+// fresh home is written by a confined run, never by xbind itself.
+func homeSkeletonFiles() map[string][]byte {
+	out := map[string][]byte{}
+	for dst, src := range homeSkel {
+		if b, err := fs.ReadFile(xbin.TemplateFS(), src); err == nil {
+			out[dst] = b
+		}
+	}
+	return out
+}
+
 // pristineHomeFile reports whether a legacy home/ file is byte-identical to the
 // template skeleton — the home migration's both-forms check (a home/ recreated
 // by an older xbind's backfill is safe to drop; anything else is not).

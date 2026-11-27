@@ -12,6 +12,24 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-27
 
+- **BREAKING — on a tile you haven't trusted, your sessions have a fresh
+  home, and xbin asks first** (D255;
+  [migration note](changes/2026-11-27-fresh-home-on-untrusted-tiles.md)).
+  On a tile whose source isn't only yours and that you haven't trusted,
+  a terminal or coding-agent session no longer reads your real home: it
+  gets a home of its own for that tile, seeded with the shell skeleton and
+  nothing of yours (no git identity, SSH keys, logins, dotfiles), kept
+  from session to session. Before your first session there, xbin's window
+  asks: **Use a fresh home here**, or **Trust this tile** (your real home
+  read-write and your saved sign-in, as trusting meant before); the answer
+  is remembered and the home chip in the status bar changes it. New:
+  `GET`/`PUT /agent/signins/home` (the question and the answer), `home:
+  "ask"` on `POST /term/sessions` and `home=ask` on `/ws/term` (no answer:
+  409 `{needsHome}`, nothing started; without it: the fresh home, said in
+  the session's first lines), `home` on a workspace agent's start approval.
+  `home.mode` reads `fresh` where it read `copy`. What you wrote on a
+  tile's copy (v0.3.82–85) is that tile's fresh home now; nothing is
+  deleted ([protocol](protocol/signins.md#your-home-on-a-tile-that-isnt-only-yours)).
 - **`bx preview --native` without `--out` writes a new file each time.**
   The picture went to the fixed name `$TMPDIR/bx-preview-<tile>.png`,
   which another user of a shared `/tmp` could take first (a link under

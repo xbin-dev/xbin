@@ -210,15 +210,16 @@ type Manager struct {
 
 	// TileIdentity answers a tile's identity now — its directory's own, ""
 	// when there is none (the broker's TileIdentity): what tells a tile from
-	// one made later at its path, for the copies of people's homes
-	// (homecopy.go). nil ⇒ no layer is ever swept.
+	// one made later at its path, for people's fresh homes on it
+	// (homefresh.go). nil ⇒ none is ever followed.
 	TileIdentity func(tile string) string
 	// TilePathOf answers the registered tile that has the identity ident
-	// now ("" none): a copy of a home follows its tile when it is moved
-	// (homecopy.go copyTile).
+	// now ("" none): a fresh home follows its tile when it is moved
+	// (homefresh.go copyTile).
 	TilePathOf func(ident string) string
 
-	LLMHook // the workspace's LLM connector for sessions: LLM, Credentials, LLMDoor (llmhook.go, D226)
+	LLMHook  // the workspace's LLM connector for sessions: LLM, Credentials, LLMDoor (llmhook.go, D226)
+	HomeHook // the skeleton a fresh home is seeded with (homefresh.go, D255)
 	// SigninLife is how long a guided sign-in's shell (?purpose=signin,
 	// purpose.go) lives before xbind ends it. 0 ⇒ 15 minutes.
 	SigninLife time.Duration
@@ -228,7 +229,7 @@ type Manager struct {
 	envHeld  map[string]bool        // component key → a live session holds its persistent layer
 	rmTree   func(dir string) error // tests: stands in for removeLayer's confined removal
 	parts    partState              // partition holds and opens in flight (partitionhold.go)
-	copies   homeCopies             // the holds of the copies of people's homes (homecopy.go)
+	copies   homeCopies             // the fresh homes of people on tiles they haven't trusted (homefresh.go)
 	// judged counts the sweeps of running sessions (HomeSweep, the sign-in
 	// sweep and ends): a session whose plan was made under an earlier count
 	// is judged again when it registers (home.go registered)
@@ -321,6 +322,10 @@ func (m *Manager) ServeWS(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), code)
 			return
 		}
+		if o.homeAsk = r.URL.Query().Get("home") == "ask"; o.homeAsk && o.home.ask { // the client asks which home first (home.go, D255)
+			writeNeedsHome(w, &NeedsHomeError{Question: o.home.trust})
+			return
+		}
 		if code, err := m.pickPartition(p, &o, tile); err != nil { // partition.go
 			http.Error(w, err.Error(), code)
 			return
@@ -369,7 +374,8 @@ type openOpts struct {
 	target     sessionTarget     // the target deployment (pickTarget, target.go)
 	part       sessionPart       // the partition on a partitioned tile (pickPartition, partition.go)
 	purpose    string            // "" or PurposeSignin: a guided sign-in's shell (purpose.go)
-	home       homePlan          // which home it mounts: the person's, or this tile's copy (home.go; openOptsFor)
+	home       homePlan          // which home it mounts: the person's, or the tile's fresh home (home.go; openOptsFor)
+	homeAsk    bool              // the client asks which home first: no answer ⇒ NeedsHomeError, nothing started (D255)
 	origin     string            // "" or the sealed component opening it for its person (delegate.go)
 	llmOpts                      // its hold on the LLM connector, when it gets one (llmhook.go)
 }
@@ -476,10 +482,10 @@ func (m *Manager) create(o openOpts) (*Session, error) {
 		cleanup: cleanup, relay: rl, envKey: envKey, homeKey: o.homeKey, token: token,
 		baseOld: m.layerOutdated(envKey), gpu: o.gpu, api: o.api, target: o.target, part: o.part,
 		purpose: o.purpose, name: nameFor(o.purpose), origin: o.origin,
-		home: sessionHome{plan: o.home, dir: o.launch.homeCopy},
+		home: sessionHome{plan: o.home, dir: o.launch.homeDir},
 		born: time.Now(), hub: termwire.NewHub(maxScrollback),
 	}
-	s.sayHome(m, o) // the first session on a tile's copy of the home says what that means (home.go)
+	s.sayHome(m, o) // a session on a tile's fresh home says what that means (home.go)
 	// before the PTY's first byte (pump hasn't started): this start moved the
 	// tile's layer to the current base, or an agent session's start did and
 	// no shell has said so yet (D175) — an ephemeral session too
@@ -611,14 +617,14 @@ func (m *Manager) releaseEnv(key string) {
 // component fall back to an ephemeral upper. netMode picks the network scope.
 func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*exec.Cmd, func(), func() *relay.Relay, string, []string, error) {
 	// the session's home, as the rule decided it (home.go): the person's
-	// real one, or a clone of this tile's copy of it — which is mounted or
-	// the session fails. Released when the sandbox is gone
-	home, homeCopy, homeStarted, releaseHome, err := m.homeBind(homeDir, o)
+	// real one, or the tile's fresh home — which is had or the session
+	// fails. Released when the sandbox is gone
+	home, homeLayer, releaseHome, err := m.homeBind(homeDir, o)
 	if err != nil {
 		return nil, nil, nil, "", nil, err
 	}
 	if o.launch != nil {
-		o.launch.homeCopy = homeCopy
+		o.launch.homeDir = homeLayer
 	}
 	binds := scopedBindsHome(m.Root, o.onTile(rel), rel, home, m.ExtraBinds, o.hide) // decided on the tile; rel is the directory bound read-write
 	viewDir := ""
@@ -764,7 +770,6 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 	// post runs after the PTY starts: complete uid mapping (range mode) and, for
 	// the relay scopes, stand up the egress relay on the init's TUN.
 	post := func() *relay.Relay {
-		homeStarted() // the init holds its own copy of the home's mount
 		if err := h.SetupUserns(); err != nil {
 			slog.Warn("terminal sandbox: userns setup", "err", err)
 		}

@@ -59,6 +59,7 @@ GET /agent/history/{id}/events	no-tile
 GET /agent/prefs	no-tile
 GET /agent/providers	no-tile
 GET /agent/signins	no-tile
+GET /agent/signins/home	handled
 GET /agent/signins/people	no-tile
 GET /agent/signins/uses	no-tile
 GET /agents/connection	no-tile
@@ -357,6 +358,7 @@ POST /web-ticket	no-tile
 PUT /access	handled
 PUT /agent-levels	refused	body.tile
 PUT /agent/prefs	no-tile
+PUT /agent/signins/home	handled
 PUT /agent/signins/policy	no-tile
 PUT /agent/signins/{id}	no-tile
 PUT /agents/policy	no-tile
