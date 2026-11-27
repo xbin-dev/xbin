@@ -81,6 +81,7 @@ export class BxAgent extends LitElement {
     ended: { type: Boolean }, // the session is gone (the frame keeps the tab): no polling, the transcript stays
     restarting: { type: Boolean }, // the frame is restarting this tab's agent with other sandbox pickers (frame-launcher.js restartAgent)
     vm: { type: Boolean }, // set by the launcher: create the session in a VM sandbox (the tile's choice, frame-launcher.js wantVM)
+    homeAsk: { type: Boolean, attribute: 'home-ask' }, // the window asked its person which home first (D255): the start says so (home: "ask")
     draft: { attribute: false }, // set by the launcher (open({session: "new", draft})): the composer's first words — plain text, never sent by itself
     _historyMeta: { state: true },
     _providers: { state: true },
@@ -404,7 +405,7 @@ export class BxAgent extends LitElement {
       const start = await this._startWith();
       const r = await fetch('/api/xbin/term/sessions', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ cwd: this.component, kind: 'agent', provider: this._provider, mode: start.mode, model: start.model, options: start.options, resume: this.resume || undefined, vm: this.vm || undefined }),
+        body: JSON.stringify({ cwd: this.component, kind: 'agent', provider: this._provider, mode: start.mode, model: start.model, options: start.options, resume: this.resume || undefined, vm: this.vm || undefined, home: this.homeAsk && !this.resume ? 'ask' : undefined }),
       });
       const info = await r.json().catch(() => ({}));
       if (!r.ok) { this._error = info.error || `could not start (${r.status})`; this._authErr = this._looksAuth(this._error); return false; }

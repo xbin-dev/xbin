@@ -170,7 +170,7 @@ function trustedSection(el, d, now) {
   const rows = d.trusted || [];
   return html`<section class="trusted">
     <div class="row"><h4>Tiles you trust</h4></div>
-    <p class="lead">Your sign-in is used on your own tiles that nobody else can change, and your sessions there have your real home. On any other tile xbin asks first whether you trust its source — once per tile, and again when someone new can change it or it has another owner. Trusting a tile means two things: your sign-in is used there, and that tile's code can change your home.</p>
+    <p class="lead">Your sign-in is used on your own tiles that nobody else can change, and your sessions there have your real home. On any other tile xbin asks first whether you trust its source — once per tile, and again when someone new can change it or it has another owner. Trusting a tile means two things: your sign-in is used there, and that tile's code can read and change your home. Stop trusting, and your sessions there get a fresh home of their own.</p>
     ${!rows.length ? html`<p class="lead">You have trusted no tile.</p>` : html`<div class="items">${rows.map((t) => html`<div class="item" data-trust=${t.id} data-holds=${t.holds ? 'true' : 'false'}>
       <div class="what"><span class="name">${t.name && t.name !== t.tile ? html`${t.name} ` : nothing}<code>${t.tile}</code></span>
         <div class="meta"><span>trusted ${dayWords(t.at, now)}</span>${t.holds ? nothing : html`<span class="warn">xbin will ask again: ${t.why}</span>`}</div></div>
@@ -180,25 +180,25 @@ function trustedSection(el, d, now) {
   </section>`;
 }
 
-// "What tiles wrote to your home": the copies kept of the person's home
-// (D245), one per tile whose source they had not trusted when a session of
-// theirs ran there — what that tile's code wrote under ~ stayed in its
-// copy, and never reached their real home. A copy of a tile they trust now
-// is kept, not used; nothing of a copy is ever merged into the real home —
-// there is no "copy it over" here, only forget.
-// keptSection: for admins — the copies of homes kept from accounts that no
-// longer exist. xbind removes no copy on its own; an admin forgets them.
+// "Your homes on tiles you haven't trusted": the person's fresh homes
+// (D255), one per tile whose source they had not trusted when a session of
+// theirs ran there — what they set up there, and nothing of their real
+// home. One for a tile they trust now is kept, not used; nothing of it is
+// ever merged into the real home — only forget. (One made from a D245
+// copy says so.)
+// keptSection: for admins — the fresh homes kept from accounts that no
+// longer exist. xbind removes none on its own; an admin forgets them.
 function keptSection(el, d, now) {
   const rows = d.kept || [];
   if (!d.admin || !rows.length) return nothing;
   return html`<section class="homes kept">
     <div class="row"><h4>Kept from deleted accounts</h4></div>
-    <p class="lead">What tiles wrote to the copies of a home, kept after its account was deleted. xbin removes none of it on its own.</p>
+    <p class="lead">The homes kept on tiles for an account that was deleted. xbin removes none of them on its own.</p>
     <div class="items">${rows.map((c) => { const key = `kept:${c.user}:${c.id}`; return html`<div class="item" data-kept-copy=${c.id} data-kept-user=${c.user}>
       <div class="what"><span class="name"><code>${c.user}</code> on <code>${c.tile}</code></span>
         <div class="meta"><span>since ${dayWords(c.created, now)}</span>${fmtBytes(c.bytes) ? html`<span>${fmtBytes(c.bytes)}</span>` : nothing}<span class="muted" data-state>${c.gone ? 'its tile is gone' : 'kept from a deleted account'}</span></div></div>
       ${el._m.forgetting === key
-        ? html`<span class="confirm" data-confirm><span class="warn">Delete what ${c.tile} wrote to ${c.user}'s copy${fmtBytes(c.bytes) ? ` (${fmtBytes(c.bytes)})` : ''}? It can't be brought back.</span>
+        ? html`<span class="confirm" data-confirm><span class="warn">Delete ${c.user}'s home on ${c.tile}${fmtBytes(c.bytes) ? ` (${fmtBytes(c.bytes)})` : ''}? It can't be brought back.</span>
             <button class="forget-kept yes" ?disabled=${!!el._m.busy} @click=${() => { set(el, { forgetting: '' }); act(el, key, () => el.api.forgetKept(c.user, c.id)); }}>Forget it</button>
             <button class="link" @click=${() => set(el, { forgetting: '' })}>Keep it</button></span>`
         : html`<button class="forget-kept" ?disabled=${!!el._m.busy} @click=${() => set(el, { forgetting: key })}>Forget</button>`}
@@ -210,11 +210,12 @@ function homesSection(el, d, now) {
   const rows = d.homes || [];
   if (!rows.length) return nothing;
   return html`<section class="homes">
-    <div class="row"><h4>What tiles wrote to your home</h4></div>
-    <p class="lead">On a tile that isn't only yours and that you haven't trusted, your sessions read your home and write to a copy kept for that tile — your real home is not changed. Trusting a tile copies nothing from its copy into your home. <a href=${HOME_DOCS} target="_blank" rel="noopener">How this works</a></p>
+    <div class="row"><h4>Your homes on tiles you haven't trusted</h4></div>
+    <p class="lead">On a tile that isn't only yours and that you haven't trusted, your sessions have a fresh home of their own: nothing from your home is visible to that tile, and what you set up there stays there. Trusting a tile copies nothing either way. <a href=${HOME_DOCS} target="_blank" rel="noopener">How this works</a></p>
     <div class="items">${rows.map((c) => { const w = homeCopyWords(c); return html`<div class="item" data-home-copy=${c.id} data-unused=${c.unused ? 'true' : 'false'}>
       <div class="what"><span class="name">${c.name && c.name !== c.tile ? html`${c.name} ` : nothing}<code>${c.tile}</code></span>
-        <div class="meta"><span>since ${dayWords(c.created, now)}</span>${fmtBytes(c.bytes) ? html`<span>${fmtBytes(c.bytes)}</span>` : nothing}<span class=${c.unused || c.gone ? 'muted' : ''} data-state>${w.state}</span></div></div>
+        <div class="meta"><span>since ${dayWords(c.created, now)}</span>${fmtBytes(c.bytes) ? html`<span>${fmtBytes(c.bytes)}</span>` : nothing}<span class=${c.unused || c.gone ? 'muted' : ''} data-state>${w.state}</span></div>
+        ${w.adopted ? html`<div class="meta muted" data-adopted>${w.adopted}</div>` : nothing}${w.before ? html`<div class="meta muted" data-before>${w.before}</div>` : nothing}</div>
       ${el._m.forgetting === c.id
         ? html`<span class="confirm" data-confirm><span class="warn">${w.confirm}</span>
             <button class="forget-home yes" ?disabled=${!!el._m.busy} @click=${() => { set(el, { forgetting: '' }); act(el, c.id, () => el.api.forgetHome(c.id)); }}>Forget it</button>

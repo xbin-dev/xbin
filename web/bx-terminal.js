@@ -705,7 +705,9 @@ export class BxTerminal extends HTMLElement {
         // the target is sent only when chosen; absent = the server's default (D127p)
         (this.#asked ? `&deployment=${encodeURIComponent(this.#asked)}` : '') +
         `&api=${this.getAttribute('api') === '0' ? '0' : '1'}` +
-        (this.getAttribute('vm') === '1' ? '&vm=1' : '');
+        (this.getAttribute('vm') === '1' ? '&vm=1' : '') +
+        // home="ask": the window asked its person which home first (D255) — a start with no answer is refused, never fresh unsaid
+        (this.getAttribute('home') === 'ask' ? '&home=ask' : '');
     return new WebSocket(`${proto}//${location.host}/ws/term?${q}`);
   }
 
