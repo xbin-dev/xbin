@@ -1,13 +1,14 @@
 package assetscan
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
-	"io/fs"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
-
-	"github.com/xbin-dev/xbin/internal/fsutil"
+	"syscall"
 )
 
 // Change is one file the codemod rewrites.
@@ -65,26 +66,83 @@ func Plan(dir, tile string, opt Options) ([]Change, Report, error) {
 
 // Apply writes a plan's changes atomically, keeping each file's mode. A file
 // that changed since it was planned is refused (nothing of it is written).
+//
+// `bx fix assets --write` runs where the person running it can write the
+// tile — on the host, as an admin — while the tile's writers may be
+// changing it from a sandbox. So every step happens inside one os.Root of
+// dir, opened once: the file read again to compare, its mode, a temp file
+// beside it (exclusive, never through a link), and the rename over it. A
+// directory on the way swapped for a link can't send the write out of the
+// tile (sweep 2026-11-27, L2), and a name that is a link is refused, as the
+// plan skipped it.
 func Apply(dir string, changes []Change) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 	for _, c := range changes {
-		now, err := readBeneath(dir, c.File, 1<<30)
-		if err != nil {
-			return err
-		}
-		if string(now) != string(c.Before) {
-			return fmt.Errorf("%s changed since it was scanned; run again", c.File)
-		}
-		full := filepath.Join(dir, filepath.FromSlash(c.File))
-		mode := fs.FileMode(0o644)
-		if fi, err := os.Lstat(full); err == nil {
-			if !fi.Mode().IsRegular() {
-				return fmt.Errorf("%s is not a regular file; fix it by hand", c.File)
-			}
-			mode = fi.Mode().Perm()
-		}
-		if err := fsutil.WriteFileAtomic(full, c.After, mode); err != nil {
+		if err := applyOne(root, c); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func applyOne(root *os.Root, c Change) error {
+	rel := filepath.FromSlash(c.File)
+	fi, err := root.Lstat(rel)
+	if err != nil {
+		return err
+	}
+	if !fi.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a regular file; fix it by hand", c.File)
+	}
+	f, err := root.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return err
+	}
+	now, err := io.ReadAll(io.LimitReader(f, 1<<30+1))
+	f.Close()
+	if err != nil {
+		return err
+	}
+	if string(now) != string(c.Before) {
+		return fmt.Errorf("%s changed since it was scanned; run again", c.File)
+	}
+	tmp := filepath.Join(filepath.Dir(rel), "."+filepath.Base(rel)+"."+randSuffix()+".tmp")
+	w, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, fi.Mode().Perm())
+	if err != nil {
+		return err
+	}
+	fail := func(err error) error {
+		w.Close()
+		_ = root.Remove(tmp)
+		return err
+	}
+	if err := w.Chmod(fi.Mode().Perm()); err != nil { // the umask narrowed the create's
+		return fail(err)
+	}
+	if _, err := w.Write(c.After); err != nil {
+		return fail(err)
+	}
+	if err := w.Sync(); err != nil {
+		return fail(err)
+	}
+	if err := w.Close(); err != nil {
+		_ = root.Remove(tmp)
+		return err
+	}
+	if err := root.Rename(tmp, rel); err != nil {
+		_ = root.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+// randSuffix names a temp file no one can guess beforehand.
+func randSuffix() string {
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
 }

@@ -12,6 +12,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-27
 
+- **Security: `bx fix assets --write` could be made to write outside the
+  tile** (every release with `bx fix assets`, up to v0.3.85). It checked
+  each file and then wrote it by path, on the host, as whoever ran it: a
+  tile writer who swapped a directory on a planned file's path for a link
+  between the check and the write had the rewritten file — and its temp
+  file — land in the directory the link named. Each write now happens in
+  one handle on the tile's directory that no link leads out of; a planned
+  file that became a link is refused. Who could do it: a tile's writer,
+  racing an admin's run. Nothing to change on upgrade.
 - **Security: a link on `/c/` showed another tile's files to people who may
   not read it** (every release up to v0.3.85, `--tile-assets=legacy`, the
   default). The legacy plane follows links between tiles, but decided who
