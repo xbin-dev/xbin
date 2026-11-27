@@ -34,6 +34,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/sandbox"
@@ -241,6 +242,9 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 		}
 		return Result{}, err
 	}
+	waited := make(chan error, 1)
+	go func() { waited <- cmd.Wait() }()
+	exited, err := false, error(nil)
 	if h != nil {
 		// the sandbox's init is PID 1 of its namespace: killing it on the
 		// deadline takes everything inside with it
@@ -248,27 +252,51 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 		defer stop()
 		if err := h.SetupUserns(); err != nil {
 			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
+			<-waited
 			return Result{}, fmt.Errorf("%w: userns: %v", ErrUnavailable, err)
 		}
 		if h.NeedsRelay() {
-			fd, err := h.RecvTUN()
-			if err != nil {
-				_ = cmd.Process.Kill()
-				_ = cmd.Wait()
-				return Result{}, fmt.Errorf("%w: egress: %v", ErrUnavailable, err)
+			// The init hands its TUN over once its mounts are made. One that
+			// ends first — a bind it refused, naming the path — has said why
+			// on stderr and will never send one: that is the run's answer,
+			// at once, not "egress: i/o timeout" fifteen seconds later.
+			type tun struct {
+				fd  int
+				err error
 			}
-			pol, _ := sandbox.Parse([]string{"net:internet"})
-			rl, err := relay.Start(relay.Config{TunFD: fd, CloseTUN: true, Allow: pol.Allow, Resolver: sandbox.HostResolver()})
-			if err != nil {
-				_ = cmd.Process.Kill()
-				_ = cmd.Wait()
-				return Result{}, fmt.Errorf("%w: relay: %v", ErrUnavailable, err)
+			got := make(chan tun, 1)
+			go func() {
+				fd, err := h.RecvTUN()
+				got <- tun{fd, err}
+			}()
+			select {
+			case err = <-waited:
+				exited = true
+				go func() { // (h.Cleanup, deferred, ends its read)
+					if t := <-got; t.err == nil {
+						_ = syscall.Close(t.fd)
+					}
+				}()
+			case t := <-got:
+				if t.err != nil {
+					_ = cmd.Process.Kill()
+					<-waited
+					return Result{}, fmt.Errorf("%w: egress: %v", ErrUnavailable, t.err)
+				}
+				pol, _ := sandbox.Parse([]string{"net:internet"})
+				rl, rerr := relay.Start(relay.Config{TunFD: t.fd, CloseTUN: true, Allow: pol.Allow, Resolver: sandbox.HostResolver()})
+				if rerr != nil {
+					_ = cmd.Process.Kill()
+					<-waited
+					return Result{}, fmt.Errorf("%w: relay: %v", ErrUnavailable, rerr)
+				}
+				defer rl.Close()
 			}
-			defer rl.Close()
 		}
 	}
-	err := cmd.Wait()
+	if !exited {
+		err = <-waited
+	}
 	res := Result{Stdout: out.Bytes(), Stderr: errb.Bytes()}
 	if ctx.Err() != nil {
 		return res, fmt.Errorf("%s: timed out after %s", c.Argv[0], timeout)
@@ -303,6 +331,16 @@ func (c Cmd) binds() []sandbox.Bind {
 		bs = append(bs, b)
 	}
 	return bs
+}
+
+// DirBind is the bind Run makes for Dir (its source DirFrom when set, named
+// from Root when set), for callers' tests of what a run is shown; false
+// without a Dir.
+func (c Cmd) DirBind() (sandbox.Bind, bool) {
+	if c.Dir == "" {
+		return sandbox.Bind{}, false
+	}
+	return c.binds()[0], true
 }
 
 // directOK refuses a direct run that asks for another path at a destination

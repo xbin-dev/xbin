@@ -4,9 +4,11 @@ package sandbox
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -171,6 +173,65 @@ func TestBindSourceOpen(t *testing.T) {
 	}
 	if b, err := os.ReadFile(filepath.Join(src, "f")); err != nil || string(b) != "mine" {
 		t.Errorf("after the path was replaced by a link: %q %v, want the directory that was opened", b, err)
+	}
+}
+
+// A Sub whose last component is a mount point is opened ON the mount, and
+// one on the way is crossed: a resource's decrypted view is a mount on
+// .xbin/resenc/<scope>/<name>, and a backend's bind names it from its parent
+// directory (runner/binds.go). Run in a user and mount namespace of its
+// own, where the test may mount.
+func TestOpenSubCrossesAMount(t *testing.T) {
+	if os.Getenv("XBIN_TEST_OPENSUB_NS") == "" {
+		if !Available() {
+			t.Skip("unprivileged user namespaces unavailable")
+		}
+		cmd := exec.Command(os.Args[0], "-test.run=^TestOpenSubCrossesAMount$", "-test.v")
+		cmd.Env = append(os.Environ(), "XBIN_TEST_OPENSUB_NS=1")
+		cmd.SysProcAttr = &syscall.SysProcAttr{
+			Cloneflags:  syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS,
+			UidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getuid(), Size: 1}},
+			GidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getgid(), Size: 1}},
+		}
+		out, err := cmd.CombinedOutput()
+		if err != nil && strings.Contains(string(out)+err.Error(), "operation not permitted") {
+			t.Skipf("no user namespace here: %v\n%s", err, out)
+		}
+		if err != nil || !strings.Contains(string(out), "PASS") {
+			t.Fatalf("in the namespace: %v\n%s", err, out)
+		}
+		return
+	}
+	dir := t.TempDir()
+	name := filepath.Join(dir, "scope", "name")
+	tMkdir(t, name)
+	tWrite(t, filepath.Join(name, "under"), "UNDER-THE-MOUNT")
+	if err := unix.Mount("tmpfs", name, "tmpfs", 0, ""); err != nil {
+		t.Fatalf("mount: %v", err)
+	}
+	defer unix.Unmount(name, unix.MNT_DETACH)
+	tWrite(t, filepath.Join(name, "marker"), "ON-THE-MOUNT")
+	for root, sub := range map[string]string{filepath.Join(dir, "scope"): "name", dir: "scope/name"} {
+		fd, err := openSub(root, sub)
+		if err != nil {
+			t.Fatalf("openSub(%s, %s): %v", root, sub, err)
+		}
+		if b, err := os.ReadFile(filepath.Join(fdPath(fd), "marker")); err != nil || string(b) != "ON-THE-MOUNT" {
+			t.Errorf("openSub(%s, %s) is not the mount: %q %v", root, sub, b, err)
+		}
+		if _, err := os.Lstat(filepath.Join(fdPath(fd), "under")); err == nil {
+			t.Errorf("openSub(%s, %s) is the directory under the mount", root, sub)
+		}
+		unix.Close(fd)
+	}
+	b := Beneath(filepath.Join(dir, "scope"), name, name, false)
+	src, isDir, release, err := bindSource(b)
+	if err != nil || !isDir {
+		t.Fatalf("bindSource(%+v): %v dir=%v", b, err, isDir)
+	}
+	defer release()
+	if c, err := os.ReadFile(filepath.Join(src, "marker")); err != nil || string(c) != "ON-THE-MOUNT" {
+		t.Errorf("the bind's source is not the mount: %q %v", c, err)
 	}
 }
 

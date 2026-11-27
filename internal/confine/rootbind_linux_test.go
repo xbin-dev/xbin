@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -224,5 +225,33 @@ func TestConfinedRootSwapRace(t *testing.T) {
 	t.Logf("150 runs under the swap: %v", seen)
 	if seen["MINE"] == 0 || seen["refused"] == 0 {
 		t.Errorf("the swap never showed both states to a run (%v): the test proves nothing", seen)
+	}
+}
+
+// A run with a network whose sandbox the init refuses to build says why, at
+// once: the init ends before it makes the network, and the run once waited
+// fifteen seconds for a TUN that never came and answered "egress: i/o
+// timeout" — a tile's Go build (NetInternet) whose directory had become a
+// link never learned which path.
+func TestConfinedRootRefusalWithANetwork(t *testing.T) {
+	fs := testRootfs(t)
+	ws := rootWorkspace(t)
+	if err := os.Symlink(ws, filepath.Join(ws, "apps", "p", "x")); err != nil {
+		t.Fatal(err)
+	}
+	Configure(fs)
+	defer Configure("")
+	start := time.Now()
+	res, err := Run(context.Background(), Cmd{Argv: []string{"true"}, Root: ws, Dir: filepath.Join(ws, "apps", "p", "x", "data"), Net: NetInternet})
+	want := "bind sub " + filepath.Join(ws, "apps", "p", "x") + ": a symlink is in the way"
+	if _, exit := ExitCode(err); !exit || !strings.Contains(err.Error(), want) {
+		t.Errorf("want the init's refusal %q as the run's failure, got %v (%s)", want, err, res.Stderr)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("the refusal took %s", d)
+	}
+	// and a run with a network that starts still gets it
+	if res, err := Run(context.Background(), Cmd{Argv: []string{"sh", "-c", "ip -o link 2>/dev/null | wc -l; echo up"}, Root: ws, Dir: filepath.Join(ws, "apps", "p", "real"), Net: NetInternet}); err != nil || !strings.Contains(string(res.Stdout), "up") {
+		t.Errorf("a run with a network: %v\n%s%s", err, res.Stdout, res.Stderr)
 	}
 }
