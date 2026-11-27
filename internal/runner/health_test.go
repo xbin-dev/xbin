@@ -34,13 +34,13 @@ func TestWaitHealthyNotChargedForXbindCalls(t *testing.T) {
 		}
 		return ln == nil
 	}
-	if err := waitHealthy(sock, make(chan struct{}), timeout, waiting); err != nil {
+	if err := waitHealthy(sockAt(sock), make(chan struct{}), timeout, waiting); err != nil {
 		t.Fatalf("a backend that listened once xbind answered it: %v", err)
 	}
 	ln.Close()
 
 	// without a call in flight the deadline is today's
-	if err := waitHealthy(filepath.Join(t.TempDir(), "none.sock"), make(chan struct{}), timeout, func() bool { return false }); !errors.Is(err, errNeverListened) {
+	if err := waitHealthy(sockAt(filepath.Join(t.TempDir(), "none.sock")), make(chan struct{}), timeout, func() bool { return false }); !errors.Is(err, errNeverListened) {
 		t.Fatalf("no listener, no call: %v", err)
 	}
 }
@@ -51,7 +51,7 @@ func TestWaitHealthyGraceBounded(t *testing.T) {
 	defer func(g time.Duration) { xbindCallGrace = g }(xbindCallGrace)
 	xbindCallGrace = 100 * time.Millisecond
 	start := time.Now()
-	err := waitHealthy(filepath.Join(t.TempDir(), "none.sock"), make(chan struct{}), 50*time.Millisecond, func() bool { return true })
+	err := waitHealthy(sockAt(filepath.Join(t.TempDir(), "none.sock")), make(chan struct{}), 50*time.Millisecond, func() bool { return true })
 	if !errors.Is(err, errNeverListened) {
 		t.Fatalf("a call that never ends: %v", err)
 	}
@@ -69,7 +69,7 @@ func TestWaitHealthyListeningButRefusing(t *testing.T) {
 	}
 	ln.SetUnlinkOnClose(false)
 	ln.Close() // the file stays; nothing accepts
-	err = waitHealthy(sock, make(chan struct{}), 50*time.Millisecond, nil)
+	err = waitHealthy(sockAt(sock), make(chan struct{}), 50*time.Millisecond, nil)
 	if err == nil || errors.Is(err, errNeverListened) || !strings.HasPrefix(err.Error(), "timeout dialing backend socket") {
 		t.Fatalf("a socket nobody accepts on: %v", err)
 	}

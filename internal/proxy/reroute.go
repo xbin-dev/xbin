@@ -1,15 +1,19 @@
 package proxy
 
 import (
+	"context"
 	"errors"
 	"net"
 	"net/http"
 )
 
 // generation is the backend generation a request is sent to: its socket,
-// and whether xbind has retired it since (runner.Gen).
+// how to reach its own listener there, and whether xbind has retired it
+// since (runner.Gen). A generation is a map key (transportFor): its
+// implementations are comparable values.
 type generation interface {
 	Sock() string
+	Dial(ctx context.Context) (net.Conn, error)
 	Retired() bool
 }
 
@@ -51,7 +55,7 @@ func (e *ensureError) Unwrap() error { return e.err }
 
 func (t *rerouting) RoundTrip(req *http.Request) (*http.Response, error) {
 	for n := 0; ; n++ {
-		res, err := t.px.transportFor(t.gen.Sock()).RoundTrip(req)
+		res, err := t.px.transportFor(t.gen).RoundTrip(req)
 		if err == nil || n == maxReroutes || !t.gen.Retired() || !resendable(req, err) {
 			return res, err
 		}

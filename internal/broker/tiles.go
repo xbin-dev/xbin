@@ -86,8 +86,18 @@ func (b *Broker) apiBuiltinsImport(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusForbidden, msg, "/docs/auth.md")
 		return
 	}
+	release, ok := b.claimCreation(target) // one creation at a path at a time
+	if !ok {
+		server.WriteError(w, http.StatusConflict, creationBusy(target))
+		return
+	}
+	defer release()
 	if err := b.guardNewComponentTree(target); err != nil {
 		server.WriteError(w, http.StatusConflict, err.Error())
+		return
+	}
+	if msg := b.adoptRefusal(auth.PrincipalOf(r), target, false); msg != "" { // as /create (newtiledir.go)
+		server.WriteError(w, http.StatusConflict, msg, "/docs/auth.md")
 		return
 	}
 	// A removed tile's deployment state at the path goes before the tree is

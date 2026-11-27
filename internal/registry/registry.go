@@ -6,8 +6,10 @@ package registry
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -516,7 +518,9 @@ func (r *Registry) Rescan() error {
 			return filepath.SkipDir
 		}
 
-		if b, err := os.ReadFile(filepath.Join(p, "scope.json")); err == nil {
+		// The manifests are read as the files at their names: no link out of
+		// the directory, no FIFO, nothing over manifestMax (tilefile.go).
+		if b, err := readTileFile(r.Root, rel, "scope.json"); err == nil {
 			sm := &ScopeManifest{}
 			if err := jsonc.Unmarshal(b, sm); err == nil {
 				sm.dropInvalidResources(rel) // names steer paths (resnames.go, D118)
@@ -524,13 +528,20 @@ func (r *Registry) Rescan() error {
 			} else {
 				scopes[rel] = &ScopeManifest{} // still a scope; error surfaces on component
 			}
+		} else if !errors.Is(err, errAbsent) {
+			sm := &ScopeManifest{} // still a scope, with nothing in it; why, on its tiles
+			sm.addErr(rel, err.Error())
+			scopes[rel] = sm
 		}
 
 		c := &Component{Path: rel, Dir: p}
 		hasManifest, parsed := false, false
-		if b, err := os.ReadFile(filepath.Join(p, "xbin.json")); err == nil {
+		if b, err := readTileFile(r.Root, rel, "xbin.json"); err == nil {
 			hasManifest = true
 			parsed = c.readManifest(b)
+		} else if !errors.Is(err, errAbsent) {
+			hasManifest = true // a manifest that can't be read is one that doesn't parse
+			c.ManifestErr, c.partition.unread = err.Error(), "its xbin.json can't be read"
 		}
 		if _, err := os.Stat(filepath.Join(p, "index.html")); err == nil {
 			c.HasIndex = true
@@ -543,6 +554,14 @@ func (r *Registry) Rescan() error {
 			// The primary is pinned: the component is its code, kept while the
 			// work tree has no valid manifest (D119e).
 			comps[rel], pinned[rel] = composePinned(c, pc, parsed || !hasManifest && c.HasIndex), pc
+		}
+		if cc := comps[rel]; cc != nil && len(cc.Manifest.Deps) > 0 {
+			if why := depsProblem(r.Root, rel); why != "" { // what deps.Reconcile refuses, once per scan
+				if cc.ManifestErr != "" {
+					cc.ManifestErr += "; "
+				}
+				cc.ManifestErr += why
+			}
 		}
 		return nil
 	})
@@ -620,6 +639,33 @@ func (r *Registry) Component(p string) (*Component, bool) {
 	defer r.mu.RUnlock()
 	c, ok := r.components[p]
 	return c, ok
+}
+
+// NoteProblem adds problem to the ManifestErr of the component at p, once:
+// what xbind refused to do for the tile after the scan, surfaced where the
+// tile's owner sees its manifest's problems (bx doctor, the status API).
+// The next Rescan starts from the files again: a problem the files show
+// every time belongs in the scan itself (depsProblem), not here.
+//
+// A published map and its components are never written: a scan's readers
+// hold them without the lock (partitionScan.notify reads the previous
+// scan's map while the next one settles). So the component is replaced by a
+// copy, in a copy of the map — a reader holding either never sees it change.
+func (r *Registry) NoteProblem(p, problem string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c, ok := r.components[p]
+	if !ok || strings.Contains(c.ManifestErr, problem) {
+		return
+	}
+	cp := *c
+	if cp.ManifestErr != "" {
+		cp.ManifestErr += "; "
+	}
+	cp.ManifestErr += problem
+	m := maps.Clone(r.components)
+	m[p] = &cp
+	r.components = m
 }
 
 // Resolve finds the longest component prefix of urlPath ("a/b/c/x.js" →

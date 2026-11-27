@@ -156,6 +156,9 @@ func (b *Broker) templateNewCheckFor(p auth.Principal, body templateNewBody, qui
 		}
 		return templateNewPlan{}, &refused{http.StatusConflict, msg, ""}
 	}
+	if msg := b.adoptRefusal(p, plan.target, quiet); msg != "" { // as /create (newtiledir.go)
+		return templateNewPlan{}, &refused{http.StatusConflict, msg, "/docs/auth.md"}
+	}
 	if plan.builtin {
 		t, _ := b.templates.Get(body.Source)
 		plan.def = t.Partition
@@ -194,6 +197,18 @@ func (b *Broker) apiTemplatesNew(w http.ResponseWriter, r *http.Request) {
 	p := auth.PrincipalOf(r)
 	plan, why := b.templateNewCheck(p, body)
 	if why != nil {
+		why.write(w)
+		return
+	}
+	// One creation at a path at a time (claimCreation): the check again
+	// under the claim, so nothing else created there since it ran.
+	release, ok := b.claimCreation(plan.target)
+	if !ok {
+		server.WriteError(w, http.StatusConflict, creationBusy(plan.target))
+		return
+	}
+	defer release()
+	if plan, why = b.templateNewCheck(p, body); why != nil {
 		why.write(w)
 		return
 	}

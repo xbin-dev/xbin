@@ -49,7 +49,7 @@ func TestScopeKeyRefusedLeavesHolderData(t *testing.T) {
 	}
 	dst := &restoreDst{b: b, comp: "apps~calendar"}
 	defer dst.close()
-	if _, err := dst.resource("apps~calendar", "db"); err == nil || !strings.Contains(err.Error(), "resource data key") {
+	if _, err := dst.resource("apps~calendar", "db", "sqlite"); err == nil || !strings.Contains(err.Error(), "resource data key") {
 		t.Fatalf("restore into a refused scope's key: %v", err)
 	}
 	if err := b.loadKV("apps~calendar", []byte(`{"events":{"k":"dg=="}}`)); err == nil || !strings.Contains(err.Error(), "resource data key") {
@@ -85,7 +85,7 @@ func TestResourceNamesNeverSteerPaths(t *testing.T) {
 	}
 	dst := &restoreDst{b: b, comp: "apps/calendar"}
 	defer dst.close()
-	if _, err := dst.resource("apps/calendar", ".."); err == nil || !strings.Contains(err.Error(), "valid resource name") {
+	if _, err := dst.resource("apps/calendar", "..", "filesystem"); err == nil || !strings.Contains(err.Error(), "valid resource name") {
 		t.Fatalf("restore with a traversal name: %v", err)
 	}
 	if err := b.loadKV("apps/calendar", []byte(`{"x/events":{"k":"dg=="}}`)); err == nil || !strings.Contains(err.Error(), "valid resource name") {
