@@ -94,11 +94,14 @@ func tileGit(root, dir string, binds []sandbox.Bind, args ...string) (string, er
 	return gitResult(confine.GitIn(context.Background(), root, dir, binds, args...))
 }
 
-// runOwnGit is tileGit for a repository of xbind's own, dir a path no
-// sandbox writes a component of: a template's repository under
-// .xbin/template-repos.
-func runOwnGit(dir string, args ...string) (string, error) {
-	return gitResult(confine.Git(context.Background(), dir, nil, args...)) // bind-ok: the caller's word (a repository xbind keeps under .xbin), checked at each call
+// templateGit is tileGit for xbind's own repository of builtin template
+// name, .xbin/template-repos/<name>: named from the directory that holds
+// them — xbind's own, in no sandbox — with the name's own entry never
+// followed, so whatever name a caller has (one read from a tile's git
+// config, templateRemoteOf) the run is in a directory of that one.
+func templateGit(root, name string, args ...string) (string, error) {
+	repos := templateReposDir(root)
+	return gitResult(confine.GitIn(context.Background(), repos, filepath.Join(repos, name), nil, args...))
 }
 
 // gitResult wraps a confined git's failure as a gitError.

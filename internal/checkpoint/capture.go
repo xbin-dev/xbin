@@ -356,7 +356,7 @@ func (s *Store) pass(ctx context.Context, dir, q string, src Source, drop []stri
 	// (confine.ROIn, D257). Bound by its path, a nested tile whose path had
 	// become xbind's data/ was checkpointed with users.json as its code.
 	res, err := s.script(ctx, confine.Cmd{
-		Dir:   dir, // bind-ok: the tile's store, data/checkpoints/<key>.git, an entry xbind made in a directory no sandbox has
+		Root: s.storesDir(), Dir: dir, // the tile's store, named from data/checkpoints (storesDir)
 		Binds: append([]sandbox.Bind{confine.ROIn(s.Root, src.WorkTree)}, masks...),
 		Env: []string{"GIT_OBJECT_DIRECTORY=" + filepath.Join(q, "objects"),
 			"GIT_ALTERNATE_OBJECT_DIRECTORIES=" + filepath.Join(dir, "objects")},
@@ -610,7 +610,7 @@ func (s *Store) record(ctx context.Context, dir, q, tile, tree, view string, m m
 		return err
 	}
 	date := "@" + strconv.FormatInt(m.at.Unix(), 10) + " +0000"
-	res, err := s.script(ctx, confine.Cmd{Dir: dir, Env: []string{ // bind-ok: the tile's store, data/checkpoints/<key>.git, an entry xbind made in a directory no sandbox has
+	res, err := s.script(ctx, confine.Cmd{Root: s.storesDir(), Dir: dir, Env: []string{ // the tile's store, named from data/checkpoints (storesDir)
 		"GIT_AUTHOR_NAME=xbin", "GIT_AUTHOR_EMAIL=xbin@localhost", "GIT_AUTHOR_DATE=" + date,
 		"GIT_COMMITTER_NAME=xbin", "GIT_COMMITTER_EMAIL=xbin@localhost", "GIT_COMMITTER_DATE=" + date,
 	}}, recordScript, dir, q, tree, view)

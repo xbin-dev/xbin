@@ -40,17 +40,21 @@ const termRootHint = "the tile's persistent terminal layer holds it: reset the t
 // directory: the tile itself, or a directory inside it, which is what is
 // bound read-write. What is masked is decided on the tile.
 func scopedBinds(root, tile, rel, homeDir string, extra []sandbox.Bind, hide []string) []sandbox.Bind {
-	return scopedBindsHome(root, tile, rel, realHomeBind(homeDir), extra, hide)
+	return scopedBindsHome(root, tile, rel, realHomeBind(root, homeDir), extra, hide)
 }
 
 // realHomeBind is the read-write bind of a person's real home (nil when
-// there is none yet).
-func realHomeBind(homeDir string) *sandbox.Bind {
+// there is none yet): homes/<key>, named from the workspace's homes/ — which
+// holds only what xbind makes there, and may be the operator's link to
+// another disk, which is followed — with the key's own entry never followed
+// (sandbox.Beneath). A home that is not in homes/ is no home: its bind's
+// source is refused.
+func realHomeBind(root, homeDir string) *sandbox.Bind {
 	if !pathIsDir(homeDir) {
 		return nil
 	}
-	// bind-ok: homes/<key> — homes/ holds only what xbind makes there (it is masked or absent in every sandbox, which gets its own homes/<key> as a mount it cannot rename), the key is a sanitized user id, and homes/ itself may be the operator's link to another disk, which is followed
-	return &sandbox.Bind{Src: homeDir, Dst: homeDir}
+	b := sandbox.Beneath(filepath.Join(root, "homes"), homeDir, homeDir, false)
+	return &b
 }
 
 // scopedBindsHome is scopedBinds with the session's home as the home rule
@@ -60,7 +64,7 @@ func realHomeBind(homeDir string) *sandbox.Bind {
 // a home by its path.
 func scopedBindsHome(root, tile, rel string, home *sandbox.Bind, extra []sandbox.Bind, hide []string) []sandbox.Bind {
 	if rel == "" {
-		return append([]sandbox.Bind{{Src: root, Dst: root}}, extra...) // owner plane: all rw (root terminals are disabled) // bind-ok: the workspace root itself, the operator's
+		return append([]sandbox.Bind{sandbox.Beneath(root, root, root, false)}, extra...) // owner plane: the workspace root itself, all rw (root terminals are disabled)
 	}
 	// Workspace read-only — so a tile terminal sees ALL tiles' source (needed to
 	// integrate against another tile's API), but writes only its own dir + $HOME.
@@ -73,7 +77,9 @@ func scopedBindsHome(root, tile, rel string, home *sandbox.Bind, extra []sandbox
 	// Layout: the root's own entries are xbind's and the operator's (no sandbox
 	// writes there), so an operator's homes/ → another disk still places $HOME
 	// (sandbox.Bind; a symlink a tile made never places a mount).
-	binds := []sandbox.Bind{{Src: root, Dst: root, RO: true, Layout: true}} // bind-ok: the workspace root itself, the operator's
+	ws := sandbox.Beneath(root, root, root, true) // the workspace root itself, the operator's
+	ws.Layout = true
+	binds := []sandbox.Bind{ws}
 	// ...and the platform's secrets and other users' data are masked out entirely:
 	// .xbin (owner token + frame-token secret), data (vault, the encrypted
 	// resource state, and users.json password hashes), and every OTHER user's
@@ -255,13 +261,16 @@ func (m *Manager) RefreshViews() {
 // always is, past the terminal gate, which asks the tile; otherwise the
 // session's directory stays the view's empty, read-only mountpoint.
 func scopedBindsView(root, tile, rel, homeDir, viewDir string, readable []string, extra []sandbox.Bind) []sandbox.Bind {
-	return scopedBindsViewHome(root, tile, rel, realHomeBind(homeDir), viewDir, readable, extra)
+	return scopedBindsViewHome(root, tile, rel, realHomeBind(root, homeDir), viewDir, readable, extra)
 }
 
 // scopedBindsViewHome is scopedBindsView with the session's home as the
 // home rule decided it (scopedBindsHome).
 func scopedBindsViewHome(root, tile, rel string, home *sandbox.Bind, viewDir string, readable []string, extra []sandbox.Bind) []sandbox.Bind {
-	binds := []sandbox.Bind{{Src: viewDir, Dst: root, RO: true}} // bind-ok: .xbin/term/view-<random>, staged by xbind and bound into no sandbox but read-only
+	// the view is .xbin/term/view-<random>, staged by xbind (stageView) and
+	// bound into no sandbox but read-only: named from .xbin/term, its own
+	// entry never followed
+	binds := []sandbox.Bind{sandbox.Beneath(filepath.Join(root, ".xbin", "term"), viewDir, root, true)}
 	own := false
 	for _, r := range readable {
 		r = strings.Trim(filepath.ToSlash(r), "/")

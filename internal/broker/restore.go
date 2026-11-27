@@ -327,7 +327,7 @@ func (d *restoreDst) term() (*destTree, error) {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return nil, err
 		}
-		d.b.sweepRestoreLeftovers(dir)
+		d.b.sweepRestoreLeftovers(dir) // bind-ok: dir is .xbin/restore, made just above: xbind's own, in no sandbox
 		staging, err := os.MkdirTemp(dir, util.CompKey(d.comp)+"-")
 		if err != nil {
 			return nil, err
@@ -353,7 +353,7 @@ func (b *Broker) sweepRestoreLeftovers(dir string) {
 	}
 	for _, e := range ents {
 		if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) > 24*time.Hour {
-			if err := b.removeTree(filepath.Join(dir, e.Name())); err != nil {
+			if err := b.removeTree(filepath.Join(dir, e.Name())); err != nil { // bind-ok: an entry of the restore directory the caller names (.xbin/restore, xbind's own): a stage or an old layer xbind moved there
 				slog.Warn("restore: sweeping a leftover", "dir", filepath.Join(dir, e.Name()), "err", err)
 			}
 		}
@@ -387,7 +387,7 @@ func (d *restoreDst) finish() error {
 		return err
 	}
 	if old != "" {
-		if err := d.b.removeTree(old); err != nil {
+		if err := d.b.removeTree(old); err != nil { // bind-ok: old is the terminal layer swapIn just moved aside in .xbin/restore: an entry xbind made and renamed itself
 			slog.Warn("restore: removing the old terminal layer", "dir", old, "err", err)
 		}
 	}

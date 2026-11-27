@@ -92,11 +92,11 @@ func materializeTemplateRepo(root string, tfs fs.FS, name string) error {
 		return err
 	}
 	if !isRepo(dir) {
-		if _, err := runOwnGit(dir, "init", "-q", "-b", "main"); err != nil {
+		if _, err := templateGit(root, name, "init", "-q", "-b", "main"); err != nil {
 			return err
 		}
 	}
-	if _, err := runOwnGit(dir, "add", "-A"); err != nil {
+	if _, err := templateGit(root, name, "add", "-A"); err != nil {
 		return err
 	}
 	// Commit only when something is staged ("nothing to commit" exits non-zero
@@ -105,7 +105,7 @@ func materializeTemplateRepo(root string, tfs fs.FS, name string) error {
 	// says so, empty if need be (templaterepo_block.go).
 	last := ""
 	if isRepo(dir) {
-		msg, _ := runOwnGit(dir, "log", "-1", "--format=%B")
+		msg, _ := templateGit(root, name, "log", "-1", "--format=%B")
 		last = lastBlockHash(msg, carried)
 	}
 	cur := templateBlockHash(manifest)
@@ -121,10 +121,10 @@ func materializeTemplateRepo(root string, tfs fs.FS, name string) error {
 	if cur != "" {
 		args = append(args, "-m", templateBlockTrailer+cur)
 	}
-	if _, err := runOwnGit(dir, args...); err != nil && changed {
-		_, _ = runOwnGit(dir, append(args, "--allow-empty")...)
+	if _, err := templateGit(root, name, args...); err != nil && changed {
+		_, _ = templateGit(root, name, append(args, "--allow-empty")...)
 	}
-	_, _ = runOwnGit(dir, "update-server-info") // enable dumb-HTTP fetch
+	_, _ = templateGit(root, name, "update-server-info") // enable dumb-HTTP fetch
 	return nil
 }
 
@@ -240,9 +240,8 @@ func (b *Broker) templateInstanceUpdates(p auth.Principal) ([]TemplateInstanceUp
 		}
 		info, ok := infos[name]
 		if !ok {
-			tpl := filepath.Join(templateReposDir(b.Reg.Root), name)
-			h, herr := runOwnGit(tpl, "rev-parse", "main")
-			r, rerr := runOwnGit(tpl, "rev-list", "--max-parents=0", "main")
+			h, herr := templateGit(b.Reg.Root, name, "rev-parse", "main")
+			r, rerr := templateGit(b.Reg.Root, name, "rev-list", "--max-parents=0", "main")
 			if herr != nil || rerr != nil {
 				continue // template repo gone (stripped build) — nothing to offer
 			}
@@ -320,7 +319,7 @@ func (b *Broker) TemplateUpdateRows(p auth.Principal, keep func(tile string) boo
 		row := server.TemplateUpdateRow{Tile: r.Path, Template: r.Template, Head: info.head, Legacy: r.Legacy, Behind: -1, Local: -1}
 		if info.commits == nil {
 			info.commits = map[string]bool{}
-			if list, err := runOwnGit(filepath.Join(templateReposDir(b.Reg.Root), r.Template), "rev-list", "--max-count="+strconv.Itoa(maxCountedCommits), "main"); err == nil {
+			if list, err := templateGit(b.Reg.Root, r.Template, "rev-list", "--max-count="+strconv.Itoa(maxCountedCommits), "main"); err == nil {
 				for _, h := range strings.Fields(list) {
 					info.commits[h] = true
 				}

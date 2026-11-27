@@ -180,7 +180,7 @@ func remapBinds(env []string, root, who string, remap map[string]ResBind, shared
 		}
 		src := filepath.Clean(rb.Src)
 		if rb.Shared {
-			b, err := sharedBind(k, who, d, src, rb, shared)
+			b, err := sharedBind(root, k, who, d, src, rb, shared)
 			if err != nil {
 				return nil, err
 			}
@@ -210,7 +210,7 @@ func remapBinds(env []string, root, who string, remap map[string]ResBind, shared
 // refused: no shared lookup (not a user partition), a source other than d
 // itself, a resource the registry doesn't mark shared, or one that isn't
 // mounted. A "read" resource is read-only.
-func sharedBind(k, who, d, src string, rb ResBind, shared sharedLookup) (sandbox.Bind, error) {
+func sharedBind(root, k, who, d, src string, rb ResBind, shared sharedLookup) (sandbox.Bind, error) {
 	if shared == nil {
 		return sandbox.Bind{}, fmt.Errorf("%s's resource %s: a shared bind is a user partition's only (its binds come from partitionBindsFor, never resourceBindsFor): refused", who, k)
 	}
@@ -224,7 +224,9 @@ func sharedBind(k, who, d, src string, rb ResBind, shared sharedLookup) (sandbox
 	if fi, err := os.Lstat(d); err != nil || !fi.IsDir() || !mountPoint(d) {
 		return sandbox.Bind{}, fmt.Errorf("%s's shared resource %s isn't mounted", who, k)
 	}
-	return sandbox.Bind{Src: d, Dst: d, RO: rb.RO || mode == registry.SharedRead}, nil // bind-ok: a shared resource's mount under .xbin/resenc, checked a mount point above; an entry xbind made
+	// main's view, checked a mount point above: named from .xbin/resenc, as
+	// main's own binds are (resourceBinds)
+	return sandbox.Beneath(filepath.Join(root, ".xbin", "resenc"), d, d, rb.RO || mode == registry.SharedRead), nil
 }
 
 // mountPoint reports whether dir is a mount point: resenc's mountinfo

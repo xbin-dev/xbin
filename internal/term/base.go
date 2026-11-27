@@ -132,7 +132,7 @@ func (m *Manager) claimLayer(envKey string) (c layerClaim, held bool, err error)
 		return layerClaim{}, false, fmt.Errorf("this terminal's layer can't be opened: %w — open the terminal again, or reset it", err)
 	}
 	if moveBase(m.baseAutoUpdate(), ver, cur) {
-		if err := m.moveLayer(c.dir, cur); err != nil {
+		if err := m.moveLayer(c.dir, cur); err != nil { // bind-ok: c.dir is a terminal layer's directory under .xbin/term or .xbin/term-part, an entry xbind made; its session writes inside upper/, never the layer's entry (listed by xbind from its own tree)
 			return layerClaim{}, false, fmt.Errorf("this terminal's layer couldn't be moved to the new base image (%v) — open the terminal again, or reset it", err)
 		}
 		slog.Info("terminal layer moved to the current base image (base auto-update)", "layer", envKey, "from", ver, "to", cur)

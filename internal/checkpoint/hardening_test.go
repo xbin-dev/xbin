@@ -84,8 +84,10 @@ func TestStoreUsesConfineOnly(t *testing.T) {
 		default:
 			t.Errorf("run %d: Dir %s (read-only %v), neither the store nor the read-only work tree", i, c.Dir, c.ReadOnlyDir)
 		}
-		if c.Root != "" {
-			t.Errorf("run %d names the store from a root: %+v", i, c)
+		// the store: as xbind named it, or from data/checkpoints where a
+		// function was handed it (storesDir)
+		if c.Root != "" && c.Root != s.storesDir() {
+			t.Errorf("run %d names the store from a root that is not data/checkpoints: %+v", i, c)
 		}
 		for _, b := range c.Binds {
 			// from the workspace root, never through a link (D257)

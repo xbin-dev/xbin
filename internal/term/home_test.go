@@ -301,7 +301,7 @@ func TestHomeRuleWithoutSandboxesOrRule(t *testing.T) {
 	if pl.mode != "" || pl.guarded || pl.view(m, false) != nil {
 		t.Fatalf("no rule wired: %+v", pl)
 	}
-	if b, _, _, _, err := m.homeBind(home, openOpts{homeKey: "alice", home: pl}); err != nil || b == nil || b.Mount != nil || b.Src != home {
+	if b, _, _, _, err := m.homeBind(home, openOpts{homeKey: "alice", home: pl}); err != nil || b == nil || b.Mount != nil || b.Source() != home || b.Sub != "alice" {
 		t.Fatalf("no rule wired: bind %+v err %v", b, err)
 	}
 

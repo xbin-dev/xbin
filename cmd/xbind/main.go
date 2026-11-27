@@ -41,7 +41,7 @@ func main() {
 			if len(os.Args) < 3 {
 				fatal("usage: xbind init <dir>")
 			}
-			if err := boot.InitWorkspace(os.Args[2]); err != nil {
+			if err := boot.InitWorkspace(os.Args[2]); err != nil { // bind-ok: the directory the operator names on the command line for `xbind init`: theirs, and nothing runs in it yet
 				fatal("init: %v", err)
 			}
 			fmt.Println("workspace initialized:", os.Args[2])

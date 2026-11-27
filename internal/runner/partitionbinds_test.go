@@ -101,10 +101,16 @@ func TestSharedBindNeedsRegistryShared(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// a shared resource is main's view, named from .xbin/resenc by its
+	// relative path (D257); the partition's own volume from its remap
+	resenc := filepath.Join(r.Root, ".xbin", "resenc")
 	want := map[string]sandbox.Bind{
-		d["team"]:  {Src: d["team"], Dst: d["team"]},
-		d["conf"]:  {Src: d["conf"], Dst: d["conf"], RO: true},
+		d["team"]:  sandbox.Beneath(resenc, d["team"], d["team"], false),
+		d["conf"]:  sandbox.Beneath(resenc, d["conf"], d["conf"], true),
 		d["files"]: {Src: d["files@part"], Dst: d["files"]},
+	}
+	if b := want[d["team"]]; b.Src != resenc || b.Sub == "" {
+		t.Fatalf("the fixture's shared view is not under %s: %+v", resenc, b)
 	}
 	if len(binds) != len(want) {
 		t.Fatalf("binds %+v", binds)

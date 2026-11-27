@@ -218,7 +218,7 @@ func (st *State) stepWorkspace() error {
 	ws := st.WS
 	if _, err := os.Stat(filepath.Join(ws, "xbin.json")); err != nil {
 		slog.Info("initializing workspace", "dir", ws)
-		if err := InitWorkspace(ws); err != nil {
+		if err := InitWorkspace(ws); err != nil { // bind-ok: st.WS, the workspace root the operator started xbind on, before anything of it runs (it has no xbin.json yet)
 			return fmt.Errorf("auto-init: %w", err)
 		}
 	}

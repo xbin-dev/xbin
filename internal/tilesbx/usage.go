@@ -271,7 +271,7 @@ func (m *Manager) measureState(k Key, d *Def) (int64, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), measureLimit)
 	defer cancel()
-	return m.usage.du(ctx, dir)
+	return m.usage.du(ctx, dir) // bind-ok: StateDir(k, d): the sandbox's state directory, under .xbin/sbx/<tile>/<name>.<uid>, entries xbind made (state.go, snapshot.go); a tile sandbox writes inside cur/upper and its disk image, never an entry on the path
 }
 
 // vmDiskBytes is what a VM sandbox's disks take on the host: the allocated

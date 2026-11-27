@@ -165,7 +165,7 @@ func runInit(specPath string) error {
 
 	// Default minimal /dev nodes (bound from the host before we pivot away).
 	for _, d := range []string{"null", "zero", "full", "random", "urandom", "tty"} {
-		_ = bindNode(newroot, "/dev/"+d)
+		_ = bindNode(newroot, "/dev/"+d) // bind-ok: a device node of the host's /dev, named here from the init's own list
 	}
 	// A private devpts so programs can allocate PTYs (dpkg/debconf, tmux, script,
 	// sudo). No gid=5 — the tty group may be unmapped in single-uid mode; nodes
@@ -178,7 +178,7 @@ func runInit(specPath string) error {
 	}
 	// /dev/fuse, for the fuse-overlayfs backend (and anything else using FUSE).
 	if s.FuseOverlay != "" {
-		_ = bindNode(newroot, "/dev/fuse")
+		_ = bindNode(newroot, "/dev/fuse") // bind-ok: a device node of the host's /dev, named here
 	}
 	// Container hosts: rootless podman's networking (pasta/slirp4netns) opens
 	// /dev/net/tun to build the container-side tap, and its storage may use
@@ -186,10 +186,10 @@ func runInit(specPath string) error {
 	// convention and namespaced-safe (the tap lands in the opener's netns);
 	// the installer persists both modules (modules-load.d/xbin.conf).
 	if s.Containers {
-		if err := bindNode(newroot, "/dev/net/tun"); err != nil {
+		if err := bindNode(newroot, "/dev/net/tun"); err != nil { // bind-ok: a device node of the host's /dev, named here
 			dbg(s.Debug, "no /dev/net/tun on the host (modprobe tun): container networking will fail: "+err.Error())
 		}
-		_ = bindNode(newroot, "/dev/fuse")
+		_ = bindNode(newroot, "/dev/fuse") // bind-ok: a device node of the host's /dev, named here
 	}
 	if s.VM != nil {
 		if err := vmDevices(newroot, &s); err != nil {

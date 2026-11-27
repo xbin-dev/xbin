@@ -580,7 +580,7 @@ func (m *Manager) ForgetHomeCopy(homeKey, id, why string) (tile string, ended in
 	if hh != nil { // a hold with no session left: its last release is ending it, or did
 		c.drop(hh)
 	}
-	if err := m.removeLayer(dir); err != nil {
+	if err := m.removeLayer(dir); err != nil { // bind-ok: dir is data/home-copies/<user>/<id>, a tile's copy of a home: an entry xbind made (id checked a single name above) in a directory no sandbox has; sessions write inside its upper through the overlay
 		return meta.Tile, ended, fmt.Errorf("the copy could not be removed: %w", err)
 	}
 	slog.Info("audit", "event", "home.copy.forget", "home", homeKey, "tile", meta.Tile, "ended", ended)

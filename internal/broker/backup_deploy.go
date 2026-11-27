@@ -423,7 +423,7 @@ func (d *deploymentRestore) settleState() error {
 	defer cancel()
 	objects := ""
 	if refs != nil {
-		kept, err := checkArchivedRefs(ctx, d.stage, refs)
+		kept, err := checkArchivedRefs(ctx, d.stage, refs) // bind-ok: d.stage is .xbin/restore/<random>, made by this restore (stageObject) and written by xbind alone
 		if err != nil {
 			return fmt.Errorf("the archive's checkpoint store can't be restored: %w; refused, nothing was restored", err)
 		}

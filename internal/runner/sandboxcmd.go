@@ -82,8 +82,10 @@ func (r *Runner) launchSpecWith(c *registry.Component, bin, dir string, env []st
 		// instance directory and the gateway socket of it and nothing else,
 		// wherever the run directory is — under the workspace too
 		// (runDirFor's fallback), since resourceBinds binds resources only.
-		sandbox.Bind{Src: dir, Dst: dir}, // run dir — the listen socket lands here // bind-ok: <RunDir>/<key>, made by xbind in its own run directory, which no sandbox is given; the backend writes inside it
-		sandbox.Bind{Src: gw, Dst: gw},   // the gateway socket (component↔component + RBAC) // bind-ok: xbind's own socket in its run directory, which no sandbox is given
+		// Each is named from the run directory — xbind's own — and its own
+		// entry is never followed: an instance directory outside it is refused.
+		sandbox.Beneath(r.RunDir, dir, dir, false), // run dir — the listen socket lands here; the backend writes inside it
+		sandbox.Beneath(r.RunDir, gw, gw, false),   // the gateway socket (component↔component + RBAC)
 	)
 	// File-backed resources (filesystem, sqlite) are handed to the backend
 	// as absolute XBIN_RES_* env paths; their views are bound read-write.

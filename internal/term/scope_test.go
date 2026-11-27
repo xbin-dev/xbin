@@ -168,7 +168,7 @@ func TestScopedBindsView(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	view := t.TempDir()
+	view := filepath.Join(root, ".xbin", "term", "view-x") // where stageView makes one
 	extra := []sandbox.Bind{{Src: "/sdk", Dst: "/sdk", RO: true}}
 	sb := scopedBindsView(root, "apps/mine", "apps/mine", home, view, []string{"apps/mine", "apps/friend"}, extra)
 
@@ -179,7 +179,7 @@ func TestScopedBindsView(t *testing.T) {
 	// The view covers the root read-only; the REAL root is never bound.
 	viewAtRoot := false
 	for _, b := range sb {
-		if b.Dst == root && b.Src == view && b.RO {
+		if b.Dst == root && b.Source() == view && b.Sub == "view-x" && b.RO { // from .xbin/term, its own entry never followed
 			viewAtRoot = true
 		}
 		if b.Source() == root {

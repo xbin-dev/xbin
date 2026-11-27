@@ -115,8 +115,8 @@ func egress(t *testing.T, targets ...string) sandbox.EgressPolicy {
 // own path, its run dir and the gateway socket read-write.
 const lsBaseBinds = `
 	{"src":"{{ROOT}}","sub":"apps/counter","dst":"{{ROOT}}/apps/counter","ro":true},
-	{"src":"{{RUN}}/apps~counter-0badc0de","dst":"{{RUN}}/apps~counter-0badc0de","ro":false},
-	{"src":"{{RUN}}/gateway.sock","dst":"{{RUN}}/gateway.sock","ro":false}`
+	{"src":"{{RUN}}","sub":"apps~counter-0badc0de","dst":"{{RUN}}/apps~counter-0badc0de","ro":false},
+	{"src":"{{RUN}}","sub":"gateway.sock","dst":"{{RUN}}/gateway.sock","ro":false}`
 
 const lsGoBin = `{"src":"{{ROOT}}/.xbin/build/apps~counter-0badc0de","sub":"bin","dst":"/run/backend","ro":true}`
 

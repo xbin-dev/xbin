@@ -57,12 +57,14 @@ func TestSessionDirIsATile(t *testing.T) {
 // (sandbox.Bind's Sub): the session's own directory read-write, and each
 // tile a member's view shows read-only. A bind of such a path by the path
 // alone is what let a directory swapped for a link, after every check,
-// mount xbind's data/ in the session. Only the root itself, the person's
-// home (homes/ is xbind's) and the staged view are bound as they are named;
-// and a readable tile that is a link, or lies behind one, when the view is
-// built is left out of it.
+// mount xbind's data/ in the session. The person's home is named from
+// homes/ and the staged view from .xbin/term, each by its own entry, never
+// followed; only the root itself and the extras are bound as they are
+// named; and a readable tile that is a link, or lies behind one, when the
+// view is built is left out of it.
 func TestSessionBindsNameTilesFromTheRoot(t *testing.T) {
-	root, view := t.TempDir(), t.TempDir()
+	root := t.TempDir()
+	view := filepath.Join(root, ".xbin", "term", "view-x") // where stageView makes one
 	home := HomeDir(root, "pat")
 	for _, d := range []string{"apps/crm/src", "apps/open", "apps/nested/in", "apps/behind/real", "homes/pat", "data"} {
 		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
@@ -92,8 +94,18 @@ func TestSessionBindsNameTilesFromTheRoot(t *testing.T) {
 				continue
 			}
 			src := b.Source()
-			tree := strings.HasPrefix(src, root+"/") && !strings.HasPrefix(src, at("homes")+"/")
+			tree := strings.HasPrefix(src, root+"/") && !strings.HasPrefix(src, at("homes")+"/") && !strings.HasPrefix(src, at(".xbin")+"/")
 			switch {
+			case src == home:
+				if b.Src != at("homes") || b.Sub != "pat" {
+					t.Errorf("%s: the home is bound as %+v, want it from homes/ by its key", name, b)
+				}
+				continue
+			case src == view:
+				if b.Src != at(".xbin/term") || b.Sub != "view-x" || b.Dst != root || !b.RO {
+					t.Errorf("%s: the view is bound as %+v, want it from .xbin/term, read-only at the root", name, b)
+				}
+				continue
 			case !tree:
 				if b.Sub != "" {
 					t.Errorf("%s: %+v names a path of xbind's own with a Sub", name, b)

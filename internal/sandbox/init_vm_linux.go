@@ -44,12 +44,12 @@ func vmRoot(newroot string) error {
 // an emulated VM needs none), and /dev/net/tun for the guest NIC's TAP.
 func vmDevices(newroot string, s *Spec) error {
 	if !s.VM.Emulated() {
-		if err := bindNode(newroot, "/dev/kvm"); err != nil {
+		if err := bindNode(newroot, "/dev/kvm"); err != nil { // bind-ok: a device node of the host's /dev, named here
 			return must(err, "bind /dev/kvm (is KVM available and the xbind user in the kvm group?)")
 		}
 	}
 	if s.Net == "relay" {
-		if err := bindNode(newroot, "/dev/net/tun"); err != nil {
+		if err := bindNode(newroot, "/dev/net/tun"); err != nil { // bind-ok: a device node of the host's /dev, named here
 			return must(err, "bind /dev/net/tun")
 		}
 	}

@@ -440,7 +440,7 @@ func TestTerminalMasksDeploymentState(t *testing.T) {
 		for _, p := range state {
 			abs := filepath.Join(root, filepath.FromSlash(p))
 			b, ok := effective(binds, abs)
-			if !ok || b.Src != viewDir || b.Dst != root || !b.RO {
+			if !ok || b.Source() != viewDir || b.Dst != root || !b.RO {
 				t.Errorf("view %s: %s is shown by %+v, want the staged view", rel, p, b)
 				continue
 			}
@@ -456,7 +456,7 @@ func TestTerminalMasksDeploymentState(t *testing.T) {
 		}
 		for _, b := range binds {
 			for _, s := range secret {
-				if b.Src != viewDir && (under(b.Source(), s) || under(filepath.Clean(b.Dst), s)) {
+				if b.Source() != viewDir && (under(b.Source(), s) || under(filepath.Clean(b.Dst), s)) {
 					t.Errorf("view %s: bind %+v lands in %s", rel, b, s)
 				}
 			}

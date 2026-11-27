@@ -389,7 +389,7 @@ func (s *Service) Render(ctx context.Context, req Request) (*Result, error) {
 		}()
 	}
 	start := time.Now()
-	w, err := run(ctx, dir, timeout, leafDir, mem, args)
+	w, err := run(ctx, dir, timeout, leafDir, mem, args) // bind-ok: dir is this render's own directory, made by os.MkdirTemp in xbind's temp directory (0700, a random name)
 	if leaf != "" && s.Cgroup.OOMKills(leaf) > 0 && (err != nil || !w.OK || w.PNG == "" || w.Crashed) {
 		return nil, fmt.Errorf("%w: the page needed more than its %d MiB", ErrMemory, mem>>20)
 	}

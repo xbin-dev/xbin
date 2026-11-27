@@ -84,7 +84,7 @@ func (m *Manager) movedRoot() string { return filepath.Join(m.Root, ".xbin", "te
 func (m *Manager) moveLayer(dir, cur string) error {
 	if err := m.putAside(dir); err != nil {
 		slog.Warn("terminal layer: can't put the old layer aside; removing it in place", "layer", dir, "err", err)
-		if err := m.removeLayer(dir); err != nil {
+		if err := m.removeLayer(dir); err != nil { // bind-ok: the layer the caller names (moveLayer): a terminal layer's directory under .xbin/term or .xbin/term-part, an entry xbind made; its session writes inside upper/, never the layer's entry
 			return err
 		}
 	}
@@ -169,7 +169,7 @@ func (m *Manager) removeMoved() {
 		dir := b.queue[0]
 		b.queue = b.queue[1:]
 		b.mu.Unlock()
-		if err := m.removeLayer(dir); err != nil {
+		if err := m.removeLayer(dir); err != nil { // bind-ok: a layer xbind itself put aside and queued (putAside): a terminal layer's directory under .xbin/term or .xbin/term-part, an entry xbind made; its session writes inside upper/, never the layer's entry
 			slog.Warn("terminal layer moved off its base: removing the old layer failed (the next boot tries again)", "dir", dir, "err", err)
 		}
 	}

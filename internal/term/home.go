@@ -310,7 +310,7 @@ func (m *Manager) homeBind(homeDir string, o openOpts) (b *sandbox.Bind, dir str
 		// caller that skipped openOptsFor. Never the real home by default
 		return nil, "", none, none, errors.New("no home was decided for this session (xbind's own fault): it is not started")
 	default:
-		return realHomeBind(homeDir), "", none, none, nil // the person's real home: read-write
+		return realHomeBind(m.Root, homeDir), "", none, none, nil // the person's real home: read-write
 	}
 	if dir, err = m.homeCopyDir(o.homeKey, pl.src); err != nil {
 		return nil, "", none, none, fmt.Errorf("this tile's copy of your home could not be mounted, and your real home is not opened on %s: %w", pl.src.Tile, err)
@@ -319,8 +319,15 @@ func (m *Manager) homeBind(homeDir string, o openOpts) (b *sandbox.Bind, dir str
 	if err != nil {
 		return nil, "", none, none, fmt.Errorf("this tile's copy of your home could not be mounted, and your real home is not opened on %s: %w", pl.src.Tile, err)
 	}
-	// bind-ok: Src is never bound here — the hold's mount is attached (Bind.Mount), Src only says a directory is mounted (homes/<key>, xbind's own entry)
-	return &sandbox.Bind{Src: homeDir, Dst: homeDir, Mount: f}, dir, func() { f.Close() }, func() { f.Close(); rel() }, nil
+	// the hold's mount is what is attached there (Bind.Mount); the source
+	// only says what it covers — homes/<key>, a directory — and is named
+	// as a real home's is (realHomeBind)
+	b = realHomeBind(m.Root, homeDir)
+	if b == nil {
+		return nil, "", none, none, fmt.Errorf("your home %s is not there for this tile's copy to be mounted on", homeDir)
+	}
+	b.Mount = f
+	return b, dir, func() { f.Close() }, func() { f.Close(); rel() }, nil
 }
 
 // homeNote is what a session on the tile's copy says first, once per

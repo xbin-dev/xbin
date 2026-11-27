@@ -246,6 +246,12 @@ func (s *Store) Dir(tile string) string {
 	return filepath.Join(s.Root, "data", "checkpoints", util.TileKey(tile)+".git")
 }
 
+// storesDir holds every tile's store, Root/data/checkpoints: xbind's own,
+// in no sandbox. A store a function was handed by its caller is named from
+// here (confine.Cmd's Root) and its own entry is never followed, so what
+// such a function runs in is a directory of this one whatever it was given.
+func (s *Store) storesDir() string { return filepath.Join(s.Root, "data", "checkpoints") }
+
 // ViewDir is tile's view repository, the fetch remote's only source:
 // Root/data/checkpoints/<TileKey>.view.git.
 func (s *Store) ViewDir(tile string) string {
@@ -303,7 +309,7 @@ func (s *Store) create(ctx context.Context, dir string) error {
 	if err != nil {
 		return fmt.Errorf("checkpoint store: %w", err)
 	}
-	if _, err := s.script(ctx, confine.Cmd{Dir: dir}, initScript, dir); err != nil { // bind-ok: the tile's store, data/checkpoints/<key>.git, an entry xbind made in a directory no sandbox has
+	if _, err := s.script(ctx, confine.Cmd{Root: s.storesDir(), Dir: dir}, initScript, dir); err != nil { // the tile's store, named from data/checkpoints (storesDir)
 		return fmt.Errorf("checkpoint store: git init: %w", err)
 	}
 	return pin(dir)

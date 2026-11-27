@@ -68,7 +68,7 @@ func (m *Manager) resetLayer(key, rel string) error {
 		return err
 	}
 	defer release()
-	return m.removeLayer(m.layerDir(key))
+	return m.removeLayer(m.layerDir(key)) // bind-ok: layerDir(key) is a terminal layer's directory under .xbin/term or .xbin/term-part, an entry xbind made; its session writes inside upper/, never the layer's entry
 }
 
 // callerLayer is the layer p's sessions on rel mount: on a partitioned

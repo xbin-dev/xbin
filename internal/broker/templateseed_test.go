@@ -1,6 +1,7 @@
 package broker
 
 import (
+	"context"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"testing/fstest"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/confine"
 )
 
 // Instance repos seeded from the template repo share ancestry with it, so
@@ -102,6 +104,13 @@ func TestTemplateSeedAndUpdates(t *testing.T) {
 	if body := updates(); !strings.Contains(body, `"path":"apps/oldagent"`) || !strings.Contains(body, `"legacy":true`) {
 		t.Fatalf("legacy instance not flagged legacy: %s", body)
 	}
+}
+
+// runOwnGit runs a confined git in a repository of a test's own, by its
+// path (the daemon's code names every repository from a root: tileGit,
+// templateGit).
+func runOwnGit(dir string, args ...string) (string, error) {
+	return gitResult(confine.Git(context.Background(), dir, nil, args...))
 }
 
 func mustGit(t *testing.T, dir string, args ...string) string {
