@@ -141,6 +141,16 @@ func treeBind(root, rel string, ro bool) sandbox.Bind {
 	return sandbox.Bind{Src: root, Sub: rel, Dst: filepath.Join(root, filepath.FromSlash(rel)), RO: ro}
 }
 
+// launching is a start's last step before its sandbox is launched: every
+// look at the session's directory is done and the sandbox is described.
+// beforeLaunch (tests) runs here — where a session of the tile's own swaps
+// a directory on the path for a link (sessiondir_linux_test.go).
+func (m *Manager) launching() {
+	if m.beforeLaunch != nil {
+		m.beforeLaunch()
+	}
+}
+
 // stageView materializes a restricted session's workspace-root VIEW dir
 // (D40) under .xbin/term/ (xbind-owned, never bound into any sandbox): the
 // redacted root files, a CLAUDE.md → AGENTS.md symlink when AGENTS.md is

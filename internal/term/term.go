@@ -239,11 +239,7 @@ type Manager struct {
 	// it is there, also happens to refuse every mount a session makes
 	beforeRegister func()
 	noReadGuard    bool
-	// beforeLaunch (tests): called by a start once every look at the
-	// session's directory is done and its sandbox is described, just
-	// before the sandbox is launched — where a session of the tile's own
-	// swaps a directory on the path for a link (sessiondir_linux_test.go)
-	beforeLaunch func()
+	beforeLaunch   func() // tests: a start's last step before its sandbox is launched (launching, binds.go)
 
 	base      baseState                               // base auto-update: the current base, the remover, notes (basemove.go)
 	stampHook func(dir string, s layers.Stamps) error // tests: stands in for layers.Stamp (Manager.stamp)
@@ -755,9 +751,7 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 		}
 		releaseVM = release
 	}
-	if m.beforeLaunch != nil {
-		m.beforeLaunch()
-	}
+	m.launching()
 	cmd, h, err := sandbox.Launch(spec)
 	if err != nil {
 		dropView()
