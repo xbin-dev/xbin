@@ -3,6 +3,7 @@ package boot
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/xbin-dev/xbin"
 	"github.com/xbin-dev/xbin/internal/builtins"
@@ -26,21 +28,49 @@ var homeSkel = map[string]string{
 
 // seedHomeSkeleton writes any missing skeleton dotfiles into a per-user home
 // (term.Manager.SeedHome). Idempotent: user edits are never overwritten.
+//
+// A home is written by its person's sessions while this runs (it runs at
+// every session start), so a name is never looked at and then written: each
+// file is made by one exclusive create inside the home (seedHomeFile). A
+// name that is there — a file, a link, whatever it points at — is the
+// person's and is left alone.
 func seedHomeSkeleton(dir string) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 	for dst, src := range homeSkel {
-		p := filepath.Join(dir, dst)
-		if _, err := os.Lstat(p); err == nil {
-			continue
-		}
 		b, err := fs.ReadFile(xbin.TemplateFS(), src)
 		if err != nil {
 			continue
 		}
-		if err := os.WriteFile(p, b, 0o644); err != nil {
+		if err := seedHomeFile(root, dst, b); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// seedHomeFile makes name in the home with body, if no such name is there.
+// The create is exclusive and never follows a link: with a look first and a
+// write after (as this was up to v0.3.85), a session of the home's person
+// could put a link under the name between the two, and xbind — on the host,
+// with its own rights — wrote the skeleton through it over any file it can
+// write (the vault's key file, the accounts).
+func seedHomeFile(home *os.Root, name string, body []byte) error {
+	f, err := home.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o644)
+	if errors.Is(err, fs.ErrExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(body)
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	return werr
 }
 
 // pristineHomeFile reports whether a legacy home/ file is byte-identical to the
