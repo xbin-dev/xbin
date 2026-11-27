@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -891,4 +892,133 @@ func TestMigratedOriginalIsNeverTaken(t *testing.T) {
 	if _, err := os.Lstat(w.s.dir(again)); err == nil {
 		t.Fatal("a volume was made for the new account over the kept original")
 	}
+}
+
+// TestMigrateMeasure is the measurement behind the plan's §3.13 — not a
+// check, so it runs only when asked (XBIN_HOMEMIG_MEASURE=1):
+//
+//   - the base rootfs's own copiers (GNU cp -a, rsync -aHAXS) through a
+//     volume's raw clone, with and without the file capabilities: which of
+//     the fixture's properties each keeps (its digest against the home's,
+//     holes, hard links), and how they resume;
+//   - a home of about 1 GiB in about 50,000 files moved by the engine:
+//     the time of each phase, and the ciphertext against the plaintext.
+func TestMigrateMeasure(t *testing.T) {
+	if os.Getenv("XBIN_HOMEMIG_MEASURE") == "" {
+		t.Skip("XBIN_HOMEMIG_MEASURE=1 runs the measurement")
+	}
+	w, o := migWorld(t, nil)
+	ref := w.fixtureHome("ref", rangeModeNow())
+	refSum := w.sumOf(o, ref)
+	for _, caps := range []bool{true, false} {
+		h, done, err := w.s.throwawayVolume()
+		if err != nil {
+			t.Fatal(err)
+		}
+		vb, closeClone, err := confine.MountedVolume(rawOf{h}, volMount, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		script := `cd /mnt/volume && mkdir cp rsync && ` +
+			`( cp -a --preserve=all /mnt/home/. cp/ 2>&1 | head -5; echo "cp exit ${PIPESTATUS[0]}" ) ; ` +
+			`( rsync -aHAXS --numeric-ids /mnt/home/ rsync/ 2>&1 | head -5; echo "rsync exit ${PIPESTATUS[0]}" ) ; ` +
+			`for d in cp rsync; do echo "$d: sparse $(du -k --apparent-size $d/sparse.img | cut -f1)K apparent, $(du -k $d/sparse.img | cut -f1)K allocated; links $(stat -c %h $d/links/a) (want 3); owner of bob.txt $(stat -c %u:%g $d/bob.txt 2>/dev/null); mode of bin/tool $(stat -c %a $d/bin/tool)"; done; ` +
+			`echo "home: sparse $(du -k /mnt/home/sparse.img | cut -f1)K allocated"`
+		res, err := confine.Run(context.Background(), confine.Cmd{Argv: []string{"bash", "-c", script}, FSCaps: caps,
+			Binds: []sandbox.Bind{confine.At(ref, srcMount, true), vb}, Timeout: 10 * time.Minute})
+		t.Logf("rootfs copiers, file capabilities %v: %v\n%s%s", caps, err, res.Stdout, res.Stderr)
+		closeClone()
+		for _, d := range []string{"cp", "rsync"} {
+			vb, closeClone, err := confine.MountedVolume(rawOf{h}, volMount, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, code, err := w.s.run(context.Background(), o, []sandbox.Bind{vb}, nil, "__treesum", volMount+"/"+d)
+			closeClone()
+			var sum hometree.Sum
+			if err != nil || code != 0 || json.Unmarshal(out, &sum) != nil {
+				t.Logf("  %s (caps %v): no digest: %v %d %s", d, caps, err, code, out)
+				continue
+			}
+			t.Logf("  %s (caps %v): digest equal to the home's: %v (%d entries, the home %d)", d, caps, sum.Digest == refSum.Digest, sum.Entries, refSum.Entries)
+		}
+		done()
+	}
+
+	// a home of ~1 GiB in ~50,000 files, ~2,600 directories
+	a := acct("big")
+	home := filepath.Join(w.root, "homes", "big")
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	gen := `
+import os, random
+random.seed(7)
+h = "/home/h"
+n = 0
+for d in range(2500):
+    p = "%s/d%03d/s%02d" % (h, d // 25, d % 25)
+    os.makedirs(p, exist_ok=True)
+    for f in range(19):
+        size = random.choice([0, 100, 700, 2000, 4000, 9000, 30000])
+        with open("%s/f%02d" % (p, f), "wb") as o:
+            o.write(os.urandom(size))
+        n += 1
+os.makedirs(h + "/big", exist_ok=True)
+for i in range(1000):
+    with open("%s/big/b%04d" % (h, i), "wb") as o:
+        o.write(os.urandom(800 * 1024))
+    n += 1
+print("files", n)
+`
+	out := w.runSpec(nil, func(s *sandbox.Spec) {
+		s.Binds = append(s.Binds, sandbox.Bind{Src: home, Dst: "/home/h"})
+		s.Entry, s.Argv = "/usr/bin/python3", []string{"python3", "-I", "-c", gen}
+	}, "")
+	t.Logf("the big home: %s", strings.TrimSpace(out))
+	marks := map[string]time.Time{}
+	began := time.Now()
+	w.s.migrateHook = func(p string) error { marks[p] = time.Now(); return nil }
+	res := w.migrate(a, o)
+	w.s.migrateHook = nil
+	end := time.Since(began)
+	if res.Result != ResultEncrypted {
+		t.Fatalf("%+v", res)
+	}
+	cipher, err := confine.DiskUsage(context.Background(), filepath.Join(w.s.dir(a), volumeDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("moved %d entries, %s logical, %s allocated: preflight+space+probe+volume %s, copy %s, both digests %s, end+sync %s, flip %s; total %s",
+		res.Kept.Entries, gib(res.Kept.Bytes), gib(res.Kept.Allocated),
+		marks["created"].Sub(began).Round(time.Millisecond), marks["copied"].Sub(marks["created"]).Round(time.Millisecond),
+		marks["summed"].Sub(marks["copied"]).Round(time.Millisecond), marks["synced"].Sub(marks["summed"]).Round(time.Millisecond),
+		(end - marks["synced"].Sub(began)).Round(time.Millisecond), end.Round(time.Millisecond))
+	t.Logf("ciphertext %s for %s allocated plaintext: %.1f %% more", gib(cipher), gib(res.Kept.Allocated), 100*float64(cipher-res.Kept.Allocated)/float64(res.Kept.Allocated))
+	// a resumed run whose copy finds everything copied: the skip rule's
+	// cost (another home, the same shape; the first run stopped after its
+	// copy as a crash would)
+	b := acct("big2")
+	home2 := filepath.Join(w.root, "homes", "big2")
+	if err := os.Rename(home, home2); err != nil { // (the first one's tree: it is not needed again)
+		t.Fatal(err)
+	}
+	w.s.migrateHook = func(p string) error {
+		if p == "copied" {
+			return errors.New("stop")
+		}
+		return nil
+	}
+	_, _ = w.s.Migrate(context.Background(), b, o)
+	w.s.migrateHook = nil
+	marks = map[string]time.Time{}
+	w.s.migrateHook = func(p string) error { marks[p] = time.Now(); return nil }
+	began = time.Now()
+	again := w.migrate(b, o)
+	w.s.migrateHook = nil
+	if again.Result != ResultEncrypted || again.Copied != 0 {
+		t.Fatalf("%+v", again)
+	}
+	t.Logf("a resumed run with everything copied: copy (%d skipped) %s, total %s", again.Skipped,
+		marks["copied"].Sub(marks["created"]).Round(time.Millisecond), time.Since(began).Round(time.Millisecond))
 }
