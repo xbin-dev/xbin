@@ -11,7 +11,8 @@
 // It checks: (a) the Home row — the tile's facts, each its own labelled row
 // with its values as chips, no "·"; (b) "Use a fresh home here" is
 // preselected and laid out as a choice (its radio beside the words); (c)
-// "Trust this tile" sits in a warned box with xbind's risk words, unticked,
+// "Trust this tile" sits in a warned box — its radio and label first, as
+// the fresh choice's, xbind's risk words under the label — unticked,
 // and is not the script's or an early click's to pick — the person's own
 // click, once armed, picks it; (d) Allow sends what was picked (home:
 // "fresh", or "trust" with what was shown). Dark and light, 1400 and 430
@@ -75,9 +76,13 @@ async function approvalHome(browser) {
         check(fresh.checked && fresh.display === 'flex' && fresh.beside, `${at} "Use a fresh home here" is preselected, its radio beside its words (${JSON.stringify(fresh)})`);
         // (c) trust: warned, unticked, the person's own click
         const box = await page.$eval(`${ROW} [data-home-trust]`, (e) => ({ border: getComputedStyle(e).borderTopColor, text: e.textContent.replace(/\s+/g, ' ').trim() }));
-        const t0 = await page.$eval(`${ROW} input[data-home-choice="trust"]`, (e) => ({ checked: e.checked, armed: e.getAttribute('aria-disabled'), display: getComputedStyle(e.closest('label')).display }));
-        check(/NOT ONLY YOURS/.test(box.text) && /can read and change your home/.test(box.text) && /Trust this tile/.test(box.text) && box.border !== 'rgba(0, 0, 0, 0)' && !t0.checked && t0.display === 'flex',
-          `${at} "Trust this tile": a warned box with xbind's risk words, unticked (${box.text.slice(0, 160)}; ${JSON.stringify(t0)})`);
+        // read like the fresh choice: its radio and label first, the warning under the label (the review's polish: it sat above the radio)
+        const t0 = await page.$eval(`${ROW} input[data-home-choice="trust"]`, (e) => { const l = e.closest('label'), b = l.querySelector('b'), warn = l.querySelector('[data-home-warning]');
+          return { checked: e.checked, armed: e.getAttribute('aria-disabled'), display: getComputedStyle(l).display,
+            order: !!warn && e.getBoundingClientRect().top <= warn.getBoundingClientRect().top && b.getBoundingClientRect().bottom <= warn.getBoundingClientRect().top + 1
+              && Math.abs(warn.getBoundingClientRect().left - b.getBoundingClientRect().left) < 2 }; });
+        check(/NOT ONLY YOURS/.test(box.text) && /can read and change your home/.test(box.text) && /Trust this tile/.test(box.text) && box.border !== 'rgba(0, 0, 0, 0)' && !t0.checked && t0.display === 'flex' && t0.order,
+          `${at} "Trust this tile": a warned box — its radio and label first, xbind's risk words under the label — unticked (${box.text.slice(0, 160)}; ${JSON.stringify(t0)})`);
         if (pick === 'fresh') {
           await page.screenshot({ path: `${OUT}/approval-home-fresh-${theme}-${width}.png` });
           log('wrote', `approval-home-fresh-${theme}-${width}.png`);

@@ -36,9 +36,10 @@ export function homeRow(req, ticks = null) {
       ${ticks ? html`<label class="row"><input type="radio" name="home" data-home-choice="fresh" .checked=${!trust} @change=${pick('fresh')}>
           <span><b>${w.fresh.label}</b><div class="small">${w.fresh.line}</div></span></label>` : html`<div class="small"><b>${w.fresh.label}</b> ${w.fresh.line}</div>`}
       ${w.trust.label ? html`<div class="trustline" data-home-trust>
-          <div class="small"><span class="tag bad"><bx-icon name="warning"></bx-icon>NOT ONLY YOURS</span> <span data-risk>${w.trust.risk}</span></div>
           ${ticks ? html`<label class="row"><input type="radio" name="home" data-home-choice="trust" data-widen="on" .checked=${trust} ?disabled=${w.more > 0}
-              @click=${t.guard.click} @keydown=${t.guard.key} @change=${pick('trust')}><span><b>${w.trust.label}</b></span></label>` : nothing}
+              @click=${t.guard.click} @keydown=${t.guard.key} @change=${pick('trust')}><span><b>${w.trust.label}</b>
+              <div class="small" data-home-warning><span class="tag bad"><bx-icon name="warning"></bx-icon>NOT ONLY YOURS</span> <span data-risk>${w.trust.risk}</span></div></span></label>`
+            : html`<div class="small" data-home-warning><span class="tag bad"><bx-icon name="warning"></bx-icon>NOT ONLY YOURS</span> <span data-risk>${w.trust.risk}</span></div>`}
           ${w.more > 0 ? html`<div class="small muted">Show everyone who can change this tile before you trust it.</div>` : nothing}
         </div>` : html`<div class="small muted" data-forbidden>${w.forbidden}</div>`}
     </dd>`;

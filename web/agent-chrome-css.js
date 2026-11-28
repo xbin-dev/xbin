@@ -52,6 +52,7 @@ export const chromeCss = css`
   .homefacts > button { grid-column: 1 / -1; justify-self: start; }
   [data-row="home"] > label.row { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; margin-top: 8px; }
   [data-row="home"] > label.row input { margin-top: 3px; flex: none; }
+  [data-row="home"] [data-home-warning] { margin-top: 2px; } /* the trust choice's warning, under its label as the fresh one's line is */
   .tag.bad { color: var(--bx-danger, #FF7A7A); border-color: currentColor; background: var(--bx-danger-bg, #3A2B32); }
   .count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; background: var(--bx-accent, #8C9BFF);
     color: var(--bx-accent-ink, #0B0C12); font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); font-variant-numeric: tabular-nums; }
