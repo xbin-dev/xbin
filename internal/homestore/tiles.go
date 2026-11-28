@@ -42,6 +42,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/confine"
@@ -125,6 +126,12 @@ func (l *Lease) MountTile(id string) (*os.File, error) {
 	s.mu.Unlock()
 	if !up {
 		if err := hd.h.AddOverlay(tileOverlaySpec(id)); err != nil {
+			if errors.Is(err, syscall.EBUSY) || strings.Contains(err.Error(), sandbox.HoldUpperInUse) {
+				// the tile's last overlay is still alive: a process outside
+				// the person's sessions holds a file of it open (an fd handed
+				// out of a session)
+				return nil, errors.New("a process outside your sessions still holds this tile's home open, so it cannot be mounted again now: end your sessions (and what they started outside), or forget this tile's home")
+			}
 			return nil, fmt.Errorf("this tile's home could not be mounted: %w", err)
 		}
 		s.mu.Lock()
