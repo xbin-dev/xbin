@@ -32,7 +32,11 @@ type Options struct {
 	// accounts (AddUser, Login), and Call and Dial send the owner token
 	// unless a request carries a credential of its own.
 	Auth bool
-	// Ready bounds the boot (healthz answering); 0 = 60 s.
+	// Ready bounds how long a boot may go without progress (healthz
+	// answering, the daemon's log or its confined runs advancing); 0 = 60 s.
+	// A boot that keeps progressing is waited for up to ten times that: on a
+	// saturated machine a first boot's confined git runs (one per scaffold
+	// component, each a sandbox) take minutes, not seconds.
 	Ready time.Duration
 	// Addr is the address it listens on ("" = a free port on 127.0.0.1): a
 	// run that shares the host with others keeps to the ports it was given
@@ -67,6 +71,7 @@ type Daemon struct {
 	cmd   *exec.Cmd
 	done  chan struct{}
 	log   *os.File
+	trace string         // its XBIN_CONFINE_TRACE: one line per confined run, the boot's progress
 	seen  map[int]string // every pid seen in its process tree, with its command line
 	boots int
 	lease func() // lets go of the port's reservation among harnesses (portlease), held while the daemon lives
@@ -153,6 +158,7 @@ func (d *Daemon) start(t testing.TB) {
 			t.Fatal(err)
 		}
 		d.log = f
+		d.trace = strings.TrimSuffix(f.Name(), ".log") + ".confine"
 	}
 	first := d.boots == 0 // a first boot may move to another port; a restart keeps its address
 	ready := d.o.Ready
@@ -219,6 +225,7 @@ func (d *Daemon) spawn(t testing.TB) (mark int64) {
 		env = append(env, "XBIN_GOCRYPTFS="+d.A.Gocryptfs)
 	}
 	env = append(env, d.A.vmEnv()...)
+	env = append(env, "XBIN_CONFINE_TRACE="+d.trace) // the boot's progress (await); a test's own Env wins
 	cmd.Env = append(env, d.o.Env...)
 	cmd.Stdout, cmd.Stderr = d.log, d.log
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -240,10 +247,14 @@ func (d *Daemon) spawn(t testing.TB) (mark int64) {
 
 // await waits until the xbind spawn started is up: it is still running, it
 // has said it listens, and it answers /healthz. "" when it is; otherwise
-// why not (it exited, or didn't come up within ready). The order matters:
+// why not (it exited, made no progress for ready, or kept going for ten
+// times that). Progress is its log or its confined-run trace growing: a
+// first boot on a saturated machine is slow, not stuck. The order matters:
 // an answer on the port proves nothing while our xbind hasn't bound it.
 func (d *Daemon) await(mark int64, ready time.Duration) string {
-	deadline := time.Now().Add(ready)
+	start := time.Now()
+	hardline := start.Add(10 * ready)
+	progress, last := start, d.progress()
 	for {
 		select {
 		case <-d.done:
@@ -263,11 +274,29 @@ func (d *Daemon) await(mark int64, ready time.Duration) string {
 				}
 			}
 		}
-		if time.Now().After(deadline) {
-			return fmt.Sprintf("xbind didn't answer /healthz within %s", ready)
+		now := time.Now()
+		if p := d.progress(); p != last {
+			progress, last = now, p
+		}
+		if now.Sub(progress) > ready {
+			return fmt.Sprintf("xbind didn't answer /healthz, and made no progress (its log and its confined runs) for %s, %s after its start", ready, now.Sub(start).Round(time.Second))
+		}
+		if now.After(hardline) {
+			return fmt.Sprintf("xbind didn't answer /healthz within %s, progressing all along", 10*ready)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+}
+
+// progress is how far the daemon's log and confined-run trace have grown.
+func (d *Daemon) progress() int64 {
+	var n int64
+	for _, p := range []string{d.log.Name(), d.trace} {
+		if fi, err := os.Stat(p); err == nil {
+			n += fi.Size()
+		}
+	}
+	return n
 }
 
 // logSince is the log from offset mark on.
@@ -547,6 +576,7 @@ func (d *Daemon) cleanup(t testing.TB) {
 		t.Logf("xbindtest: xbind's log (%s), its tail:\n%s", d.LogPath(), d.LogTail(80))
 	} else if p := d.LogPath(); p != "" {
 		_ = os.Remove(p)
+		_ = os.Remove(d.trace)
 	}
 	if d.log != nil {
 		d.log.Close()
