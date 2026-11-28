@@ -803,12 +803,9 @@ func validID(id string) error {
 
 // --- password hashing (Argon2id, PHC-ish format) ---
 
-const (
-	argonTime    = 3
-	argonMemory  = 64 * 1024
-	argonThreads = 4
-	argonKeyLen  = 32
-)
+// argonTime, argonMemory and argonThreads: argon.go (argon_cheapkdf.go in
+// the unit tests' builds).
+const argonKeyLen = 32
 
 func hashPassword(password string, salt []byte) string {
 	h := argon2.IDKey([]byte(password), salt, argonTime, argonMemory, argonThreads, argonKeyLen)

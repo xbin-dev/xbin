@@ -54,13 +54,11 @@ var (
 	ErrInited        = errors.New("vault barrier already initialized")
 )
 
-// Argon2id parameters (OWASP-ish defaults; interactive-tolerable).
+// The Argon2id parameters a new keyfile records, argonTime, argonMemory
+// and argonThreads: argon.go (argon_cheapkdf.go in the unit tests' builds).
 const (
-	argonTime    = 3
-	argonMemory  = 64 * 1024 // KiB → 64 MiB
-	argonThreads = 4
-	keyLen       = 32 // AES-256
-	saltLen      = 16
+	keyLen  = 32 // AES-256
+	saltLen = 16
 )
 
 // keyfile is the on-disk barrier descriptor. It holds no plaintext secret:

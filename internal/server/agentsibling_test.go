@@ -24,8 +24,19 @@ import (
 // the tests here that open real agent sessions over HTTP.
 var agentBins struct {
 	once      sync.Once
+	dir       string
 	bx, fake  string
 	buildErrs error
+}
+
+// TestMain removes the agent binaries once every test is done (a directory
+// of 26 MB in TMPDIR per test process, left there each run before).
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if agentBins.dir != "" {
+		os.RemoveAll(agentBins.dir)
+	}
+	os.Exit(code)
 }
 
 func realAgentBins(t *testing.T) (bx, fake string) {
@@ -36,6 +47,7 @@ func realAgentBins(t *testing.T) (bx, fake string) {
 			agentBins.buildErrs = err
 			return
 		}
+		agentBins.dir = dir
 		repo, _ := filepath.Abs("../..")
 		agentBins.bx, agentBins.fake = filepath.Join(dir, "bx"), filepath.Join(dir, "fakeacp")
 		for _, b := range [][2]string{{agentBins.bx, "./cmd/bx"}, {agentBins.fake, "./hack/fakeacp"}} {

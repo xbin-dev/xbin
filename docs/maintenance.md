@@ -13,12 +13,48 @@ test or a Makefile target next to the thing that needs remembering.
 
 ```
 hack/dev-setup.sh       # once per machine (and after an upgrade): what the checks need here, fixed
-make check              # the guards (make guards: fmt-check vet js-check js-test native-check theme-check shellcheck pins-offline large-files website-guard), then test
+make check              # the guards (make guards: fmt-check vet js-check js-test native-check theme-check shellcheck pins-offline large-files website-guard) and test, all at once
+make check CHANGED=rev  # the same, gofmt / vet / shellcheck narrowed to what changed since rev
 make integration-deps   # once, and after a pull: the helpers (prebuilt), Firecracker, xbind/bx/xbin-vmagent, .rootfs if missing
 make integration        # when the runner / sandbox / broker path changed
 make agent-ui-check     # when the agent template's page, or what it loads from web/, changed (Playwright)
 make hooks              # once per clone: the sub-second subset runs pre-commit
 ```
+
+**How `make check` runs** (`hack/check`, its doc comment has the
+details): every guard is `make <guard>`, all of them at once and beside
+the unit tests; a guard's output is held until it ends and printed as one
+block under `>> <guard>: ok (1.2s)` or `>> <guard>: FAIL (…)`. The unit
+tests are `make test`'s packages (`go test ./...` and the sdk, relay and
+MCP-example modules) as several `go test -json` processes: a package whose
+tests take longer than a few seconds runs as parts, each a `-run` share of
+its top-level tests and part 0 `-skip` of the others' (so every test,
+example and fuzz seed runs exactly once), dealt longest first from the
+times earlier runs recorded. The split is kept per checkout in
+`~/.cache/xbin-dev/check/` until the package's list of tests or the
+machine's thread count changes, so a package nothing touched has the
+flags it had and Go's test cache answers it: a second `make check` after
+a small change re-runs what the change reaches (Go's cache follows
+imports, test files, embedded files and the files and environment a test
+read). The tests build with `-tags xbin_cheapkdf` — the cheapest Argon2id
+for passwords and vault keys (`internal/users`, `internal/vault`:
+`argon_cheapkdf.go`; a program built with it refuses to start; CI's unit
+shards keep the real parameters) — and with `-vet=off`, since the vet guard
+runs the full `go vet` over the same packages. Parallelism comes from the
+machine (every thread; on a small one nothing splits). The scratch
+directory (TMPDIR, GOTMPDIR) is `$XBIN_SCRATCH`, else the RAM filesystem
+with the most room among `$TMPDIR`'s, `/dev/shm`, `$XDG_RUNTIME_DIR` and
+`/tmp` (a full uncached run holds ~80k inodes and ~4 GiB there at its
+peak); a full disk is said once as `>> scratch full: …`. The summary
+names the slowest guards, tests and processes; the last line is `>> make
+check: green` only when everything passed (`>> make check: FAILED: …`
+names what didn't). `CHANGED=rev` narrows gofmt to the changed Go files,
+vet to the changed packages and their importers, shellcheck to whether a
+script changed; every other guard runs whole, and everything when go.mod,
+the Makefile or hack/check changed. On this repo's 192-thread machine a
+warm `make check` takes ~13 s, a no-change one ~8 s (the floor: one test
+that waits out ten 0.7 s windows, `internal/server`
+`TestEventBytesZeroState`, and js-test's longest files).
 
 **A machine that runs everything.** Much of `make integration` skips
 quietly where the machine lacks something (a delegated cgroup, KVM, sub-uid
@@ -162,7 +198,7 @@ profile.
 | `make integration CHANGED=origin/master` | only the suites the changes since that rev can affect: a changed file in one of their packages' directories (Go dependencies, `go list -deps -test`), its testdata or embedded files, or under their `inputs` (what they build and run, fixtures); every suite when a file no suite claims changed (outside the plans, the site, the app, CI's workflows), or the plan, the runner, a go.mod/go.sum/go.work, the Makefile. For iterating — the full run is the definition of done |
 | `make integration ONLY='^test/TestLatency'` | the tests whose `<suite>/<Test>` the regexp matches, for iterating |
 | `make integration SHARD=2/4` | one shard in the foreground, as CI's job does; `SHARD=vm` the vm job's suites |
-| `make test SHARD=1/2` | one unit shard (a bare `make test` is unchanged) |
+| `make test SHARD=1/2` | one unit shard, plain `go test` (a bare `make test` runs every package through hack/check, above) |
 | `go run ./hack/testshard list [-shard 2/4] [-unit] [-changed rev]` | a local run's processes, or the go test commands a shard runs, without running them |
 | `go run ./hack/testshard timings -profile ci <logs…>` | refresh the timing file from shard logs (`gh run view --log`); `-profile local` from a local run's `LOGS` |
 
