@@ -95,8 +95,9 @@ type Cmd struct {
 	// or DirFrom when set) is, or lies in: the sandbox opens Root as it is
 	// named and walks the rest without following a symlink (sandbox.Beneath).
 	// Set it whenever Dir is a tile's directory or lies in one. A source
-	// outside Root fails the run. Isolation off: no effect (there is no
-	// sandbox, and a tile's writers are xbind already).
+	// outside Root fails the run. Isolation off: there is no sandbox, but
+	// the tool is still started in Dir opened from Root without following
+	// a link, or not at all (directDir).
 	Root  string
 	Env   []string // on top of a minimal PATH/HOME/LANG (direct: on top of xbind's env minus GIT_*)
 	Net   Net

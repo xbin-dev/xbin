@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"unsafe"
 
 	"github.com/vishvananda/netlink"
@@ -70,9 +72,18 @@ func vmDevices(newroot string, s *Spec) error {
 // outside the jail (its mount namespace holds this sandbox's binds and no
 // more), but it is the jail the guest is kept from. Now nothing in the jail
 // resolves an export's path after this walk (D257).
+//
+// An export whose bind the init left out (Bind.Optional: a tile somebody may
+// read, swapped for a link under their start) is dropped from the VM's
+// mounts: nothing was mounted at its path, which may hold that very link —
+// inside the session's own tile — and the guest is shown what is there, as
+// a namespace sandbox is.
 func openVMExports(w *walk, s *Spec) error {
-	for i := range s.VM.Mounts {
-		m := &s.VM.Mounts[i]
+	kept := s.VM.Mounts[:0]
+	for _, m := range s.VM.Mounts {
+		if slices.Contains(w.left, path.Clean("/"+m.Path)) {
+			continue
+		}
 		fd, err := w.point(m.Path, !m.File, false, false)
 		if err != nil {
 			return must(err, "open the export "+m.Path)
@@ -81,7 +92,9 @@ func openVMExports(w *walk, s *Spec) error {
 			return must(err, "keep the export "+m.Path)
 		}
 		m.FD = fd
+		kept = append(kept, m)
 	}
+	s.VM.Mounts = kept
 	return nil
 }
 

@@ -202,6 +202,14 @@ type NetLink struct {
 // path that tile's writers can swap when they like, must not be able to
 // fail the reader's start. The path is still never followed. Anything a
 // session depends on — its own directory, its home — stays strict.
+//
+// Follow says the LAST component of the source may be a symbolic link, and
+// it is followed: the entry is one only xbind or the operator makes, in a
+// directory no sandbox is given — a person's home, homes/<key>, which the
+// operator may link to another disk. Every component before it is as
+// always (with Sub: never a link), and the source is still opened once and
+// mounted from what was opened. Never for an entry a sandbox could have
+// made: that is the link the rest of this is about.
 type Bind struct {
 	Src    string `json:"src"`              // host path (as seen before pivot_root), every component xbind's or the host's own; unused when Mask
 	Sub    string `json:"sub,omitempty"`    // relative path beneath Src, resolved without symlinks: all a sandbox may have touched
@@ -211,6 +219,7 @@ type Bind struct {
 	Layout bool   `json:"layout,omitempty"` // Src's own entries are the host's (see above)
 
 	Optional bool `json:"optional,omitempty"` // read-only with a Sub: left out, with a line on stderr, when its source can't be opened (see above)
+	Follow   bool `json:"follow,omitempty"`   // the source's last component may be a link xbind or the operator made: followed (see above)
 
 	Mount   *os.File `json:"-"`                 // a detached mount to attach at Dst (see above)
 	MountFD int      `json:"mountFd,omitempty"` // Mount's number in the init (Launch fills it)

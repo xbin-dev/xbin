@@ -44,16 +44,20 @@ func scopedBinds(root, tile, rel, homeDir string, extra []sandbox.Bind, hide []s
 }
 
 // realHomeBind is the read-write bind of a person's real home (nil when
-// there is none yet): homes/<key>, named from the workspace's homes/ — which
-// holds only what xbind makes there, and may be the operator's link to
-// another disk, which is followed — with the key's own entry never followed
-// (sandbox.Beneath). A home that is not in homes/ is no home: its bind's
-// source is refused.
+// there is none yet): homes/<key>, named from the workspace's homes/. Both
+// may be the operator's links to another disk — homes/ itself, or one
+// person's home — and both are followed: homes/ holds only what xbind and
+// the operator make there (it is masked in every sandbox, which gets its
+// own homes/<key> as a mount it cannot rename), so a link at a key is
+// theirs. It is opened once, as it is named, and what was opened is
+// mounted. A home that is not in homes/ is no home: its bind's source is
+// refused.
 func realHomeBind(root, homeDir string) *sandbox.Bind {
 	if !pathIsDir(homeDir) {
 		return nil
 	}
 	b := sandbox.Beneath(filepath.Join(root, "homes"), homeDir, homeDir, false)
+	b.Follow = true // bind-ok: homes/<key> is xbind's or the operator's own entry, in a directory no sandbox is given: a link there is the operator's (a home on another disk)
 	return &b
 }
 
@@ -145,6 +149,16 @@ func ownBind(root, rel string) sandbox.Bind {
 func treeBind(root, rel string, ro bool) sandbox.Bind {
 	rel = strings.Trim(filepath.ToSlash(rel), "/")
 	return sandbox.Bind{Src: root, Sub: rel, Dst: filepath.Join(root, filepath.FromSlash(rel)), RO: ro}
+}
+
+// pumpEnd (tests) is called by a session's pump once its PTY is read to the
+// end and before its sockets are told it ended (sessiondir_linux_test.go).
+var pumpEnd func(*Session)
+
+func atPumpEnd(s *Session) {
+	if pumpEnd != nil {
+		pumpEnd(s)
+	}
 }
 
 // launching is a start's last step before its sandbox is launched: every

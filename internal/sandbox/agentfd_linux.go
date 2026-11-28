@@ -122,9 +122,9 @@ func leftOut(b Bind, err error) bool {
 func openSource(b Bind) (int, *unix.Stat_t, error) {
 	fd, err := -1, error(nil)
 	if b.Sub != "" {
-		fd, err = openSub(b.Src, b.Sub)
+		fd, err = openSub(b.Src, b.Sub, b.Follow)
 	} else {
-		fd, err = openPlain(b.Src)
+		fd, err = openPlain(b.Src, b.Follow)
 	}
 	if err != nil {
 		return -1, nil, err
@@ -148,7 +148,11 @@ func openSource(b Bind) (int, *unix.Stat_t, error) {
 // always was, and refused when it leads to a directory, which never
 // mounted (the mount point was made a file). Nothing here is safe for a path
 // a sandbox writes a component of: that takes a root and Sub.
-func openPlain(src string) (int, error) {
+func openPlain(src string, follow bool) (int, error) {
+	if follow { // the last link is xbind's or the operator's own (Bind.Follow)
+		fd, err := unix.Open(src, unix.O_PATH|unix.O_CLOEXEC, 0)
+		return fd, must(err, "bind src "+src)
+	}
 	fd, err := unix.Open(src, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return -1, must(err, "bind src "+src)
@@ -203,8 +207,10 @@ func SubMode(b Bind) (os.FileMode, error) {
 	return mode, nil
 }
 
-// openSub opens sub beneath src without following a symlink anywhere in sub.
-func openSub(src, sub string) (int, error) {
+// openSub opens sub beneath src without following a symlink anywhere in sub
+// — but in its last component when followLast says that entry is xbind's or
+// the operator's own (Bind.Follow): it is then opened as it is named.
+func openSub(src, sub string, followLast bool) (int, error) {
 	if path.IsAbs(sub) || path.Clean(sub) != sub || slices.Contains(strings.Split(sub, "/"), "..") {
 		return -1, fmt.Errorf("bind %s sub %q: not a clean relative path inside it", src, sub)
 	}
@@ -213,9 +219,16 @@ func openSub(src, sub string) (int, error) {
 		return -1, must(err, "bind src "+src)
 	}
 	at := src
-	for _, c := range strings.Split(sub, "/") {
+	comps := strings.Split(sub, "/")
+	for i, c := range comps {
 		at = path.Join(at, c)
-		next, err := openNoFollow(dir, c, unix.O_PATH)
+		var next int
+		var err error
+		if followLast && i == len(comps)-1 {
+			next, err = unix.Openat(dir, c, unix.O_PATH|unix.O_CLOEXEC, 0)
+		} else {
+			next, err = openNoFollow(dir, c, unix.O_PATH)
+		}
 		unix.Close(dir)
 		switch {
 		case errors.Is(err, unix.ELOOP), errors.Is(err, unix.EXDEV):
