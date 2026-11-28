@@ -145,8 +145,9 @@ type Store struct {
 	// what runs them (runTool: confine.Run)
 	migrateHook    func(point string) error
 	writeStateHook func(dir string, st stateFile) error
-	syncHook       func(*os.File) error                // the volume's syncfs (a fault's)
-	removeAll      func(context.Context, string) error // a drop's removal (confine.RemoveAll)
+	syncHook       func(*os.File) error                  // the volume's syncfs (a fault's)
+	statfsHook     func(string, *syscall.Statfs_t) error // the space rule's statfs (a full disk's)
+	removeAll      func(context.Context, string) error   // a drop's removal (confine.RemoveAll)
 	toolEnv        []string
 	runTool        func(context.Context, confine.Cmd) (confine.Result, error)
 }

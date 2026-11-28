@@ -679,7 +679,11 @@ func (s *Store) checkSpace(ctx context.Context, a Account, o MigrateOptions, chk
 		at = s.homesRoot()
 	}
 	var fs syscall.Statfs_t
-	if err := syscall.Statfs(at, &fs); err != nil {
+	statfs := syscall.Statfs
+	if s.statfsHook != nil {
+		statfs = s.statfsHook
+	}
+	if err := statfs(at, &fs); err != nil {
 		return fmt.Errorf("the free space of %s could not be read: %v", at, err)
 	}
 	total := int64(fs.Blocks) * int64(fs.Bsize)
