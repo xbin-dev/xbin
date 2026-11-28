@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -55,8 +56,31 @@ func TestZeroStateLifecycleFiles(t *testing.T) {
 	// recorded in data/agent-levels.json by the watch loop's next batch —
 	// which this test's own tile would otherwise be the one to trigger. The
 	// component listing records every listed tile's level as it answers.
-	if c, b := get(t, "/api/xbin/components"); c != 200 {
+	c, b := get(t, "/api/xbin/components")
+	if c != 200 {
 		t.Fatalf("components: %d %s", c, firstN(b, 200))
+	}
+	// …and the tile-names table claims such a tile by the watcher's batch
+	// too (TestAdminCapability's apps/plain, in the same process just
+	// before): the baseline waits until it claims every tile listed now
+	var listed []struct{ Path string }
+	if err := json.Unmarshal([]byte(b), &listed); err != nil {
+		t.Fatalf("components: %v", err)
+	}
+	if !waitFor(func() bool {
+		raw, _ := os.ReadFile(filepath.Join(ws, filepath.FromSlash(table)))
+		var tbl struct{ Tiles []string }
+		if json.Unmarshal(raw, &tbl) != nil {
+			return false
+		}
+		for _, l := range listed {
+			if strings.HasPrefix(l.Path, "apps/") && !slices.Contains(tbl.Tiles, l.Path) {
+				return false
+			}
+		}
+		return true
+	}, time.Minute) {
+		t.Logf("the tile-names table doesn't claim every listed apps/ tile after a minute: the baseline is what it holds")
 	}
 	before := stores()
 	tableBefore := before[table]
