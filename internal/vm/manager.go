@@ -269,7 +269,7 @@ func (m *Manager) Apply(ctx context.Context, spec *sandbox.Spec, o Options) erro
 	if err != nil {
 		return err
 	}
-	image, err := m.image(ctx, spec.Lower[0]) // bind-ok: the spec's base rootfs: the install's image the daemon was started with (every caller's Lower[0] is its Rootfs), read-only
+	image, err := m.image(ctx, spec.Lower[0]) // bind-ok: the spec's base rootfs, read-only: the daemon's Rootfs for a terminal and a backend, the base directory layers.Pin answers for a tile sandbox — the install's image either way, xbind's own
 	if err != nil {
 		return err
 	}

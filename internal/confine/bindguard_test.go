@@ -39,6 +39,7 @@ import (
 //   - a sandbox.Bind literal with a Src and no Sub (or without keys) — by
 //     any name: an alias of the type, a dot-import, an element of a slice
 //     or a map whose type is elided;
+//   - a Bind that follows its last link (Follow), in a literal or set later;
 //   - a write to a Bind's Src or Sub and to a Cmd's Dir, DirFrom or Root,
 //     wherever the value sits (a variable, a field of a field, through a
 //     pointer, a struct that embeds one), and the address of one taken;
@@ -441,7 +442,7 @@ func (g *declGuard) pathField(sel *ast.SelectorExpr) (what string, ok bool) {
 	owner, f := g.field(sel)
 	switch {
 	case f == nil:
-	case isBindType(owner) && (f.Name() == "Src" || f.Name() == "Sub"):
+	case isBindType(owner) && (f.Name() == "Src" || f.Name() == "Sub" || f.Name() == "Follow"):
 		return "a bind's " + f.Name(), true
 	case isCmdType(owner) && (f.Name() == "Dir" || f.Name() == "DirFrom" || f.Name() == "Root"):
 		return "a confined run's " + f.Name(), true
@@ -505,6 +506,8 @@ func (g *declGuard) visit(n ast.Node) bool {
 			g.flag(x, "a confine.Cmd literal without keys", x.Elts...)
 		case isBindType(t) && vals["Src"] != nil && vals["Sub"] == nil:
 			g.flag(x, "a sandbox.Bind with a Src and no Sub", vals["Src"])
+		case isBindType(t) && vals["Follow"] != nil:
+			g.flag(x, "a sandbox.Bind that follows its last link", vals["Src"], vals["Sub"])
 		case isCmdType(t) && (vals["Dir"] != nil || vals["DirFrom"] != nil) && vals["Root"] == nil:
 			g.flag(x, "a confine.Cmd with a Dir and no Root", vals["Dir"], vals["DirFrom"])
 		}
@@ -626,7 +629,8 @@ func f(ctx context.Context, root, p string, c confine.Cmd, s *holder, e embeds) 
 	_ = []sb.Bind{{Src: own, Dst: p}, {Dst: p, Mask: true}} /*want*/
 	_ = map[string]sb.Bind{"a": {Src: own}} /*want*/
 	_ = &sb.Bind{Src: own} /*want*/
-	_ = sb.Bind{own, "", p, false, false, false, false, nil, 0} /*want*/
+	_ = sb.Bind{own, "", p, false, false, false, false, false, nil, 0} /*want*/
+	_ = sb.Bind{Src: root, Sub: "homes/k", Dst: p, Follow: true} /*want*/
 	_ = alias{Src: own} /*want*/
 	_ = Bind{Src: own} /*want*/
 	_ = sb.Bind(twin{Src: own}) /*want*/
@@ -658,6 +662,7 @@ func f(ctx context.Context, root, p string, c confine.Cmd, s *holder, e embeds) 
 	s.b.Sub = "" /*want*/
 	b := sb.Beneath(root, p, p, true)
 	b.Sub = "" /*want*/
+	b.Follow = true /*want*/
 	b.Src = own /*want*/
 	b.RO, b.Dst = true, p
 	e.Src = own /*want*/

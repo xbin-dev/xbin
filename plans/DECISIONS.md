@@ -6876,6 +6876,76 @@ here: cut from the old end, never reword.
       whose Cmd names its Root opens Dir from the root without a link
       (`directDir`), so isolation off no longer means "by the path" for
       the working directory.
+  - **The confirm round (the second review, 2026-11-28).**
+    - *The scan* (C1, C5, C2). The fix-round scan opened a tile's
+      directory O_RDONLY (a directory xbind may enter but not list was no
+      tile any more: v0.3.79 read manifests by name), read ANY failure to
+      open it as "no tile" (a scan out of descriptors deregistered tiles:
+      backends stopped, partitions orphaned), and opened every walked
+      directory three times (a rescan four times v0.3.79's). Now:
+      `fsutil.Dir`, a directory held O_PATH, reached from the root without
+      a link; only gone / not a directory / a link in the way removes a
+      tile, anything else keeps the last read (`tileRead`) with a note on
+      the tile and in the log; and the walk notes which listings show a
+      tile's name, so only those directories are opened (0.14 s against
+      v0.3.79's 0.30 s for 40 tiles in 20 000 directories;
+      `BenchmarkRescan`, `TestRescanOpensOnlyWhatMayBeATile`).
+    - *A dropped client* (C3, C4). The hub dropped a client 64 frames
+      behind, and every PTY read was a frame: a paste's echo put a reading
+      client 39 behind on an idle machine. Queued output now joins up to
+      8 KiB a frame. What looked like "a session that survives its kill"
+      and "an exit before the last output" were both this: the socket was
+      closed with no exit frame while the session went on.
+    - *S1.* F3's order at `StartHold` and in tilesbx, where the watcher
+      has to be there first: it waits for the init to end without reaping
+      it (`sandbox.AwaitExit`), then reaps under the lock SetupUserns
+      takes.
+    - *C6.* A VM drops the export of a bind its init left out.
+    - *A home that is a link.* `Bind.Follow`: the last component of a
+      source may be a link when the entry is one only xbind or the
+      operator makes (`homes/<key>` → another disk). The plain form
+      refused a last link to a directory since the first round, which
+      broke exactly that; nothing a sandbox can make is followed.
+    - *C3, the second cause: the pseudo-terminal library.* With the hub
+      fixed, the term suite's full filter still failed about one run in
+      seven: `spawn shell: fork/exec /proc/self/exe: operation not
+      permitted`, in whichever test starts sessions fastest. The step
+      that returns EPERM is the forked child's `ioctl(0, TIOCSCTTY)`
+      (found by overlaying `syscall/exec_linux.go` so the errno carries
+      the line of the step), and the terminal it is refused is
+      `/dev/pts/0`: somebody else's — on the machine of the run, an
+      unrelated interactive shell's. `github.com/creack/pty` v1.1.24
+      reads a new pair's number with
+      `ioctl(f, TIOCGPTN, uintptr(unsafe.Pointer(&n)))`, where `ioctl` is
+      its own Go function, which calls `f.Fd()` (two fcntl calls the
+      first time) before the system call: `n` stays on the goroutine's
+      stack (escape analysis does not move it), and a stack the runtime
+      moves in between — the collector halves one that has been deep and
+      is mostly unused, which is what a start's goroutine looks like
+      after the spec is encoded — leaves the kernel writing the number to
+      where `n` was (freed memory) and the library reading 0. A loop of
+      the library's `pty.Open` beside `runtime.GC()` opens `/dev/pts/0`
+      once in about a hundred opens. The kernel refuses TIOCSCTTY on a
+      terminal that is a session's already unless the caller has
+      CAP_SYS_ADMIN in the initial user namespace: so the usual outcome
+      is a start that fails, and the bad one — a program on another
+      session's terminal — needs terminal 0 to have no session at that
+      moment, or the opener to be root in a VM (the guest agent's exec).
+      **Decision:** xbind opens pseudo-terminals itself (`internal/pty`):
+      the master as before, every ioctl through a pointer the runtime
+      knows (`x/sys/unix`), and the slave handed out by its master
+      (TIOCGPTPEER) instead of opened by a name — by its name, with the
+      device number checked against the pair's, only where the master
+      will not. `Setsize` had the same shape (the kernel READ a size
+      through a stale pointer) and goes the same way, on a descriptor
+      that cannot be closed and reused meanwhile. A guard
+      (`TestOnlyThisPackageOpensTerminals`) keeps the library out of
+      every other package; builds for systems other than Linux, which
+      exist for development only, still use it. The same shape in
+      xbind's own code — `unix.Prctl(PR_SET_SECCOMP, …,
+      uintptr(unsafe.Pointer(prog)))`, a Go function between the
+      conversion and the call, `prog` on the stack — is the system call
+      itself now; it was never seen to fail.
   - **Known and left.** (1) Isolation off: there is no sandbox; a tool's
     working directory is the one its root names (above), but the tool
     resolves its own absolute paths again (git does), and binds mean

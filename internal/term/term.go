@@ -27,12 +27,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/creack/pty"
-
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/delegation"
 	"github.com/xbin-dev/xbin/internal/gpu"
 	"github.com/xbin-dev/xbin/internal/layers"
+	"github.com/xbin-dev/xbin/internal/pty"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/sandbox/relay"
 	"github.com/xbin-dev/xbin/internal/sbx"
@@ -849,7 +848,8 @@ func (m *Manager) reaper() {
 // pump reads PTY output into the hub (scrollback, fan-out). It owns the
 // session lifecycle: when the PTY closes (shell exit), the session dies and
 // its sockets get the exit frame — a bare one, sent before the reap so a
-// hung-up VM's grace period doesn't hold the pane open.
+// hung-up VM's grace period doesn't hold the pane open — after everything
+// the PTY said: a start the sandbox refused says why in its last bytes.
 func (s *Session) pump(onExit func()) {
 	buf := make([]byte, 8192)
 	for {
@@ -861,6 +861,7 @@ func (s *Session) pump(onExit func()) {
 			break
 		}
 	}
+	atPumpEnd(s) // (tests) the PTY is read to its end; the exit frame is next
 	s.hub.End(termwire.Exit{})
 	waitErr := s.cmd.Wait()
 	if s.relay != nil {

@@ -178,7 +178,8 @@ second) and fails for a `sandbox.Bind` with a `Src` and no `Sub` and a
 `confine.Cmd` with a `Dir` or `DirFrom` and no `Root` — by any name: an
 alias, a dot-import, an elided element type — for a write to a Bind's
 `Src`/`Sub` or a Cmd's `Dir`/`DirFrom`/`Root` wherever the value sits, a
-conversion to either type, and any use of a *wrapper*, unless the place
+Bind that follows its last link (`Follow`), a conversion to either type,
+and any use of a *wrapper*, unless the place
 carries `// bind-ok: <why>` on its lines or the two above. The reason
 answers one question for each directory on the path — who can rename an
 entry in it? — and a reviewer reads each one; "the caller checked it" is
@@ -227,6 +228,18 @@ backup of a checkpoint store through a hostile tree aimed at a FIFO. And
 `integration`-tagged tests is missing from `make integration`'s suites
 (`hack/integration.jsonc`), which is how `internal/sandbox`'s tests once
 went unrun.
+
+`TestOnlyThisPackageOpensTerminals` (`internal/pty`) keeps pseudo-terminals
+to that package (D257). The library xbind used before
+(`github.com/creack/pty`) names a stack variable to the kernel as a
+`uintptr` and makes Go calls before the system call; when the runtime
+moves the stack in between it opens `/dev/pts/0` — another session's
+terminal — in place of the new pair's slave. Anything that needs a
+terminal takes `pty.Open` / `pty.Start` / `pty.StartWithSize` /
+`pty.Setsize` from `internal/pty`. The rule behind it, for any system call
+written by hand: `uintptr(unsafe.Pointer(p))` appears in the argument list
+of `unix.Syscall*` itself, never in a call to a Go function that makes the
+system call later (`unix.Prctl` with a pointer argument is one).
 
 ## Size budget (the ratchet)
 

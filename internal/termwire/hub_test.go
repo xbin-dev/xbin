@@ -58,7 +58,7 @@ func (h *Hub) maxQueued() int {
 	defer h.mu.Unlock()
 	n := 0
 	for c := range h.clients {
-		n = max(n, len(c.send))
+		n = max(n, len(c.q))
 	}
 	return n
 }
@@ -502,5 +502,56 @@ func TestHubWriteCtxOrderPingsAndCancel(t *testing.T) {
 	defer mu.Unlock()
 	if got := strings.Join(log, ","); got != "keys a,resize 100x40,keys b,keys wait" {
 		t.Fatalf("the terminal got %s", got)
+	}
+}
+
+// covers the confirm review's C3 and C4 — a burst of small output never
+// drops a client that reads, and the exit frame follows the terminal's
+// last output. The client's writer is busy (a first frame larger than the
+// socket's buffers, and nobody reading yet); meanwhile the terminal prints
+// two thousand single bytes — a shell echoing a paste, a script's short
+// lines — and ends. The client then reads everything, in order, and after
+// the last byte the exit frame. (Each write was a frame of its own, and
+// sixty-four behind dropped the client — its socket closed with no exit
+// frame, the terminal's last words unread; a terminal's start that is
+// refused says why in exactly those.)
+func TestHubBurstOfSmallOutputIsNotADrop(t *testing.T) {
+	r := newRig(t, 1<<10, 0)
+	c := r.dial(t)
+	big := bytes.Repeat([]byte("B"), 32<<20)
+	r.h.Output(big)
+	var want bytes.Buffer
+	for i := 0; i < 2000; i++ {
+		b := []byte{byte('a' + i%26)}
+		want.Write(b)
+		r.h.Output(b)
+	}
+	r.h.Output([]byte("LAST-WORDS"))
+	want.WriteString("LAST-WORDS")
+	if n := r.h.Clients(); n != 1 {
+		t.Fatalf("%d clients attached after the burst, want the one that is about to read (it was dropped)", n)
+	}
+	r.h.End(ExitCode(127))
+
+	wantHello(t, c)
+	var got bytes.Buffer
+	sawExit := false
+	for !sawExit {
+		_ = c.SetReadDeadline(time.Now().Add(20 * time.Second))
+		mt, b, err := c.ReadMessage()
+		if err != nil {
+			t.Fatalf("the socket ended before the exit frame, after %d bytes: %v", got.Len(), err)
+		}
+		if mt == websocket.BinaryMessage {
+			got.Write(b)
+			continue
+		}
+		if bytes.Contains(b, []byte(`"exit"`)) {
+			sawExit = true
+		}
+	}
+	out := got.Bytes()
+	if len(out) != len(big)+want.Len() || !bytes.HasSuffix(out, want.Bytes()) {
+		t.Fatalf("read %d bytes ending %q before the exit frame, want %d ending in the burst and LAST-WORDS", len(out), out[max(0, len(out)-24):], len(big)+want.Len())
 	}
 }

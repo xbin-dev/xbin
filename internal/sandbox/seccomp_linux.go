@@ -239,8 +239,12 @@ func installFilter(build func(arch uint32) []bpf.Instruction) error {
 		filter[i] = unix.SockFilter{Code: ins.Op, Jt: ins.Jt, Jf: ins.Jf, K: ins.K}
 	}
 	prog := &unix.SockFprog{Len: uint16(len(filter)), Filter: &filter[0]}
-	if err := unix.Prctl(unix.PR_SET_SECCOMP, unix.SECCOMP_MODE_FILTER, uintptr(unsafe.Pointer(prog)), 0, 0); err != nil {
-		return fmt.Errorf("PR_SET_SECCOMP: %w", err)
+	// The system call itself, not unix.Prctl: a pointer made a uintptr stays
+	// where the kernel will look for it only in the call that takes it (a
+	// Go function in between is somewhere the runtime may move the stack
+	// prog is on — internal/pty says what that did to terminals).
+	if _, _, errno := unix.Syscall6(unix.SYS_PRCTL, unix.PR_SET_SECCOMP, unix.SECCOMP_MODE_FILTER, uintptr(unsafe.Pointer(prog)), 0, 0, 0); errno != 0 {
+		return fmt.Errorf("PR_SET_SECCOMP: %w", errno)
 	}
 	return nil
 }

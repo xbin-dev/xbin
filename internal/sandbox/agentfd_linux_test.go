@@ -65,7 +65,7 @@ func TestOpenSubRefusesSymlinks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	fd, err := openSub(root, "a/b/f")
+	fd, err := openSub(root, "a/b/f", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestOpenSubRefusesSymlinks(t *testing.T) {
 	}
 	unix.Close(fd)
 	for _, sub := range []string{"abs", "abs/f", "rel/f", "a/up/f", "a/b/lf"} {
-		if fd, err := openSub(root, sub); err == nil {
+		if fd, err := openSub(root, sub, false); err == nil {
 			unix.Close(fd)
 			t.Errorf("sub %q through a symlink was opened", sub)
 		} else if !strings.Contains(err.Error(), "a symlink is in the way") {
@@ -82,7 +82,7 @@ func TestOpenSubRefusesSymlinks(t *testing.T) {
 		}
 	}
 	for _, sub := range []string{"../outside", "a/../../outside", "/etc", "a//b", "a/b/"} {
-		if fd, err := openSub(root, sub); err == nil {
+		if fd, err := openSub(root, sub, false); err == nil {
 			unix.Close(fd)
 			t.Errorf("sub %q was opened", sub)
 		}
@@ -212,7 +212,7 @@ func TestOpenSubCrossesAMount(t *testing.T) {
 	defer unix.Unmount(name, unix.MNT_DETACH)
 	tWrite(t, filepath.Join(name, "marker"), "ON-THE-MOUNT")
 	for root, sub := range map[string]string{filepath.Join(dir, "scope"): "name", dir: "scope/name"} {
-		fd, err := openSub(root, sub)
+		fd, err := openSub(root, sub, false)
 		if err != nil {
 			t.Fatalf("openSub(%s, %s): %v", root, sub, err)
 		}
@@ -259,7 +259,7 @@ func TestBeneath(t *testing.T) {
 			t.Errorf("Beneath(%q, %q) = %+v, want src %q sub %q", c.root, c.p, b, c.src, c.sub)
 		}
 		if c.wantError {
-			if fd, err := openSub(t.TempDir(), b.Sub); err == nil {
+			if fd, err := openSub(t.TempDir(), b.Sub, false); err == nil {
 				unix.Close(fd)
 				t.Errorf("Beneath(%q, %q): sub %q would be opened", c.root, c.p, b.Sub)
 			}
@@ -387,5 +387,54 @@ func tMkdir(t *testing.T, p string) {
 	t.Helper()
 	if err := os.MkdirAll(p, 0o755); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// covers the confirm review's item 8 — a bind that says its last component
+// is xbind's or the operator's own (Follow) follows a link there, and only
+// there: homes/<key> → another disk is opened as the directory it leads
+// to, in the Sub form and the plain one, while a link earlier in Sub is
+// refused as always and a bind without Follow refuses both.
+func TestBindSourceFollowsOnlyTheLastLink(t *testing.T) {
+	root, disk := t.TempDir(), t.TempDir()
+	for _, d := range []string{filepath.Join(root, "homes"), filepath.Join(disk, "alice")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(disk, "alice", "marker"), []byte("HER-HOME"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(disk, "alice"), filepath.Join(root, "homes", "alice")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "homes"), filepath.Join(root, "h")); err != nil {
+		t.Fatal(err)
+	}
+	read := func(b Bind) (string, error) {
+		fd, _, err := openSource(b)
+		if err != nil {
+			return "", err
+		}
+		defer unix.Close(fd)
+		c, err := os.ReadFile(fdPath(fd) + "/marker")
+		return string(c), err
+	}
+	for name, b := range map[string]Bind{
+		"from homes/, by the key": {Src: filepath.Join(root, "homes"), Sub: "alice", Follow: true},
+		"from the root":           {Src: root, Sub: "homes/alice", Follow: true},
+		"by its path":             {Src: filepath.Join(root, "homes", "alice"), Follow: true},
+	} {
+		if got, err := read(b); err != nil || got != "HER-HOME" {
+			t.Errorf("%s: %q %v, want the home the link leads to", name, got, err)
+		}
+		b.Follow = false
+		if got, err := read(b); err == nil {
+			t.Errorf("%s, without Follow: read %q through the link", name, got)
+		}
+	}
+	// a link before the last component is never followed
+	if got, err := read(Bind{Src: root, Sub: "h/alice", Follow: true}); err == nil || !strings.Contains(err.Error(), "a symlink is in the way") {
+		t.Errorf("a link earlier in Sub: %q %v, want it refused", got, err)
 	}
 }

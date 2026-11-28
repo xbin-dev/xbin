@@ -6,12 +6,16 @@
 package term
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime/pprof"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -157,7 +161,15 @@ func waitNoSessions(t *testing.T, m *Manager) {
 	t.Helper()
 	for deadline := time.Now().Add(20 * time.Second); len(m.List()) > 0; time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(deadline) {
-			t.Fatalf("sessions left: %v", m.List())
+			// what each is waiting on: the manager's goroutines, and the
+			// processes under this one
+			var stacks bytes.Buffer
+			_ = pprof.Lookup("goroutine").WriteTo(&stacks, 1)
+			tree, _ := exec.Command("ps", "-o", "pid,ppid,stat,etimes,cmd", "--forest", "-g", strconv.Itoa(os.Getpid())).CombinedOutput()
+			for _, s := range m.sorted() {
+				t.Logf("session %s: pid %d, pty closed %v", s.ID, s.cmd.Process.Pid, s.pty == nil)
+			}
+			t.Fatalf("sessions left: %v\nprocesses:\n%s\ngoroutines:\n%s", m.List(), tree, stacks.String())
 		}
 	}
 }
@@ -243,5 +255,65 @@ func TestTermMountPointsHostLinks(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(layerSmi); string(b) != "layer-smi\n" {
 		t.Errorf("the layer's own nvidia-smi = %q", b)
+	}
+}
+
+// covers the confirm review's item 8 — one person's home linked to another
+// disk works, as it did when a home was mounted by its path (v0.3.79):
+// homes/<key> is the operator's symlink to a directory elsewhere, and a
+// terminal's $HOME is that directory. homes/ holds only what xbind and the
+// operator make — it is masked in every sandbox — so the link there is
+// theirs and is followed; a home was refused there ("a symlink is in the
+// way") since the bind fixes, which follow nothing a sandbox could have
+// made. With the sandbox's users mapped to a sub-uid range and to xbind's
+// uid alone.
+func TestTermHomeLinkedToAnotherDisk(t *testing.T) {
+	rootfs := layerRootfs(t)
+	for _, mode := range []string{"sub-uids", "single-uid"} {
+		t.Run(mode, func(t *testing.T) {
+			if mode == "single-uid" {
+				t.Setenv("PATH", t.TempDir()) // no newuidmap: the 1:1 map
+			}
+			if ranged, why := sandbox.IDMapStatus(os.Getuid(), os.Getgid()); ranged != (mode == "sub-uids") {
+				t.Skipf("this host can't run the %s half: %s", mode, why)
+			}
+			root, disk := t.TempDir(), t.TempDir()
+			if err := os.MkdirAll(filepath.Join(root, "apps", "x"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			confine.Configure(rootfs)
+			t.Cleanup(func() {
+				_ = confine.RemoveAll(context.Background(), root) // bind-ok: the test's own workspace
+				confine.Configure("")
+			})
+			m := NewManager(root, nil)
+			m.Isolate, m.Rootfs = true, rootfs
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				m.ServeWS(w, r.WithContext(auth.WithPrincipal(r.Context(), auth.Principal{Owner: true})))
+			}))
+			t.Cleanup(srv.Close)
+			key := HomeKey(auth.Principal{Owner: true})
+			elsewhere := filepath.Join(disk, "home-of-"+key)
+			for _, d := range []string{elsewhere, filepath.Join(root, "homes")} {
+				if err := os.MkdirAll(d, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Symlink(elsewhere, filepath.Join(root, "homes", key)); err != nil {
+				t.Fatal(err)
+			}
+			script := "cd && echo home-''ok > f && cat \"$HOME/f\" && echo DONE-''MARK; exit\n"
+			out, ended := termRun(t, srv.URL, "apps/x", script, "DONE-MARK")
+			if ended || !strings.Contains(out, "home-ok") {
+				t.Fatalf("a home linked to another disk: the terminal (ended early %v):\n%s", ended, out)
+			}
+			if b, err := os.ReadFile(filepath.Join(elsewhere, "f")); err != nil || string(b) != "home-ok\n" {
+				t.Errorf("$HOME/f on the other disk = %q, %v", b, err)
+			}
+			if fi, err := os.Lstat(filepath.Join(root, "homes", key)); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+				t.Errorf("the operator's link at homes/%s is now %v (%v)", key, fi, err)
+			}
+			waitNoSessions(t, m)
+		})
 	}
 }

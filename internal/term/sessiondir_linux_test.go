@@ -8,6 +8,7 @@
 package term
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -58,7 +59,7 @@ func newSwapRig(t *testing.T) *swapRig {
 	t.Helper()
 	rootfs := layerRootfs(t)
 	root := t.TempDir()
-	r := &swapRig{root: root, tiles: []string{"apps/mine", "apps/shared", "apps/shared/x/data", "apps/private"}}
+	r := &swapRig{root: root, tiles: []string{"apps/mine", "apps/mine/n", "apps/shared", "apps/shared/x/data", "apps/private"}}
 	confine.Configure(rootfs)
 	t.Cleanup(func() {
 		_ = confine.RemoveAll(context.Background(), root) // bind-ok: the test's own workspace
@@ -77,7 +78,7 @@ func newSwapRig(t *testing.T) *swapRig {
 	}
 	// a member's allow-list view (D40): the tiles alice may read
 	m.TermView = func(p auth.Principal) ([]string, map[string][]byte) {
-		return []string{"apps/mine", "apps/shared/x/data"}, map[string][]byte{"xbin.json": []byte("{}\n")}
+		return []string{"apps/mine", "apps/mine/n", "apps/shared/x/data"}, map[string][]byte{"xbin.json": []byte("{}\n")}
 	}
 	who := map[string]auth.Principal{
 		"admin": adminPerson("root"),
@@ -116,6 +117,7 @@ func (r *swapRig) reset(t *testing.T) {
 		"apps/mine/b/data/own.txt":         "MINE-B",
 		"apps/mine/c/own.txt":              "MINE-C",
 		"apps/shared/x/data/code.txt":      "NESTED-CODE",
+		"apps/mine/n/code.txt":             "INNER-CODE", // a tile of its own inside apps/mine, which alice may read
 	}
 	for f, body := range swapSecrets {
 		files[f] = body
@@ -158,7 +160,7 @@ func (r *swapRig) probe() string {
 		"for f in " + strings.Join(files, " ") + "; do cat $R/$f; done 2>&1\n" +
 		"for v in apps/mine/a apps/mine/c apps/shared/x apps/shared/x/data apps/mine/a.real/.. apps/mine; do " +
 		"for f in data/users.json users.json vault/dek homes/victim/key victim/key key .xbin/token; do cat $R/$v/$f; done; done 2>&1\n" +
-		"cat $R/apps/shared/x/data/code.txt 2>&1; echo WROTE > planted; echo DONE-''MARK\n"
+		"cat $R/apps/shared/x/data/code.txt $R/apps/mine/n/code.txt 2>&1; echo WROTE > planted; echo DONE-''MARK\n"
 }
 
 // open opens a terminal for user at cwd with query, types the probe and
@@ -166,7 +168,8 @@ func (r *swapRig) probe() string {
 func (r *swapRig) open(t *testing.T, user, cwd, query string) (string, bool) {
 	t.Helper()
 	hdr := http.Header{"X-User": []string{user}}
-	c, resp, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(r.url, "http")+"/ws/term?net=none&cwd="+cwd+query, hdr)
+	base := "ws" + strings.TrimPrefix(r.url, "http") + "/ws/term?net=none&cwd=" + cwd + query
+	c, resp, err := websocket.DefaultDialer.Dial(base, hdr)
 	if err != nil {
 		body := err.Error()
 		if resp != nil {
@@ -176,17 +179,31 @@ func (r *swapRig) open(t *testing.T, user, cwd, query string) (string, bool) {
 		}
 		return "REFUSED-AT-OPEN: " + body, true
 	}
-	defer c.Close()
+	defer func() { c.Close() }()
+	id := resp.Header.Get("X-XBin-Session")
 	if err := c.WriteMessage(websocket.BinaryMessage, []byte(r.probe())); err != nil {
 		t.Fatal(err)
 	}
 	var out strings.Builder
-	for !strings.Contains(out.String(), "DONE-MARK") {
+	for reattached := 0; !strings.Contains(out.String(), "DONE-MARK"); {
 		_ = c.SetReadDeadline(time.Now().Add(120 * time.Second))
 		mt, b, err := c.ReadMessage()
 		if err != nil {
 			if ne, ok := err.(interface{ Timeout() bool }); ok && ne.Timeout() {
 				t.Fatalf("no end of the probe and no end of the session in 120s:\n%s", out.String())
+			}
+			// A socket that closes without an exit frame is not a session
+			// that ended: the hub drops a client that falls behind, and the
+			// client reattaches — the tail replays what was said. (Read as
+			// "ended", it left a live session behind with nobody on it.)
+			if r.alive(id) && reattached < 20 {
+				reattached++
+				c.Close()
+				if c, _, err = websocket.DefaultDialer.Dial(base+"&session="+id, hdr); err != nil {
+					t.Fatalf("reattaching to session %s: %v", id, err)
+				}
+				out.Reset()
+				continue
 			}
 			return out.String(), true
 		}
@@ -203,6 +220,16 @@ func (r *swapRig) open(t *testing.T, user, cwd, query string) (string, bool) {
 		s.kill()
 	}
 	return out.String(), false
+}
+
+// alive reports whether session id is still the manager's.
+func (r *swapRig) alive(id string) bool {
+	for _, s := range r.m.sorted() {
+		if s.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 // intact fails when out holds any secret, or anything of the session's
@@ -246,6 +273,7 @@ type swapCase struct {
 	launch  func(t *testing.T, r *swapRig) // at the launch: after every check
 	refused string                         // the start is refused, naming this path ("" = it opens)
 	skipped string                         // it opens without this tile, and says so in its first lines
+	hidden  string                         // …whose code (this marker) is then not shown: NESTED-CODE unless said
 	early   string                         // or refused before the launch, saying this
 	sees    string                         // what own.txt holds in the session that opens
 	wrote   string                         // where its write landed
@@ -324,6 +352,15 @@ func swapCases() []swapCase {
 		{name: "a directory above a readable nested tile a link from the start", user: "alice", cwd: "apps/mine",
 			before: func(t *testing.T, r *swapRig) { r.link(t, "apps/shared/x", r.root) },
 			wrote:  "apps/mine/planted"},
+		// A tile of its own INSIDE the session's read-write directory, which
+		// the person may read: its mount point is in the session's own tree,
+		// so the link that replaced it is there too. The session opens
+		// without it, in a VM as well (the confirm review's C6: the VM's
+		// jail left the bind out and then refused to open the export's
+		// mount point — the link — and there was no VM).
+		{name: "a readable tile inside the session's own made a link at the launch", user: "alice", cwd: "apps/mine",
+			launch:  func(t *testing.T, r *swapRig) { r.link(t, "apps/mine/n", r.at("data")) },
+			skipped: "apps/mine/n", hidden: "INNER-CODE", wrote: "apps/mine/planted"},
 	}
 }
 
@@ -383,7 +420,7 @@ func (r *swapRig) run(t *testing.T, user, query string) {
 				if want := r.at(c.skipped) + " is not shown"; !strings.Contains(out, want) {
 					t.Errorf("the session does not say %q in its first lines:\n%s", want, tail(out))
 				}
-				if strings.Contains(out, "NESTED-CODE") {
+				if strings.Contains(out, cmp.Or(c.hidden, "NESTED-CODE")) {
 					t.Errorf("the tile behind the link is shown:\n%s", tail(out))
 				}
 			} else if user == "alice" && c.before == nil && !strings.Contains(out, "NESTED-CODE") {
@@ -618,4 +655,63 @@ func TestReadableTileSwapNeverFailsAStart(t *testing.T) {
 	if shown == 0 || skipped == 0 {
 		t.Errorf("the swap never showed both states to a start (%v): the test proves nothing", seen)
 	}
+}
+
+// covers the confirm review's C4 — a start the sandbox refuses says why
+// before it says it ended. The session's directory is swapped for a link at
+// the launch, so the init prints its refusal on the PTY and is gone. The
+// pump is held where it has read the PTY to its end and has not yet told
+// anyone the session ended: the attached client reads the refusal there,
+// and only when the pump goes on does it get the exit frame — after the
+// session's last output, never before it and never in its place. (What the
+// client could miss was not the order, which the hub keeps, but its socket:
+// TestHubBurstOfSmallOutputIsNotADrop.)
+func TestRefusedStartSaysWhyBeforeItEnds(t *testing.T) {
+	r := newSwapRig(t)
+	atEnd, release := make(chan *Session, 4), make(chan struct{})
+	pumpEnd = func(s *Session) { atEnd <- s; <-release }
+	t.Cleanup(func() { pumpEnd = nil })
+	r.m.beforeLaunch = func() { r.link(t, "apps/mine/a", r.root) }
+	t.Cleanup(func() { r.m.beforeLaunch = nil })
+
+	c, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(r.url, "http")+"/ws/term?net=none&cwd=apps/mine/a/data",
+		http.Header{"X-User": []string{"admin"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	var s *Session
+	select {
+	case s = <-atEnd:
+	case <-time.After(60 * time.Second):
+		t.Fatal("the refused session's PTY never ended")
+	}
+	want := "bind sub " + r.at("apps/mine/a") + ": a symlink is in the way"
+	var out strings.Builder
+	for !strings.Contains(out.String(), want) {
+		_ = c.SetReadDeadline(time.Now().Add(30 * time.Second))
+		mt, b, err := c.ReadMessage()
+		if err != nil {
+			t.Fatalf("the socket ended before the refusal was read (%v):\n%s", err, tail(out.String()))
+		}
+		if mt == websocket.BinaryMessage {
+			out.Write(b)
+		} else if strings.Contains(string(b), `"exit"`) {
+			t.Fatalf("the exit frame came before the session's last output:\n%s", tail(out.String()))
+		}
+	}
+	if !r.alive(s.ID) {
+		t.Error("the session was gone from the manager before its pump went on")
+	}
+	close(release)
+	for sawExit := false; !sawExit; {
+		_ = c.SetReadDeadline(time.Now().Add(30 * time.Second))
+		mt, b, err := c.ReadMessage()
+		if err != nil {
+			t.Fatalf("the socket closed without an exit frame: %v", err)
+		}
+		sawExit = mt == websocket.TextMessage && strings.Contains(string(b), `"exit"`)
+	}
+	waitNoSessions(t, r.m)
+	r.intact(t, "admin", out.String())
 }

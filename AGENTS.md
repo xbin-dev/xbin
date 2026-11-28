@@ -145,6 +145,11 @@ make release TAG=vX.Y.Z   # the whole release (docs/maintenance.md → Releasing
   With isolation on, a sandbox that will not start is an error: never fall
   back to running on the host (a terminal once did — a non-admin got a
   host shell).
+- Pseudo-terminals are opened through `internal/pty`, never with
+  `github.com/creack/pty` directly (`TestOnlyThisPackageOpensTerminals`):
+  the library can open another session's terminal (D257). The rule under
+  it: a pointer goes to the kernel as a `uintptr` only in the argument list
+  of `unix.Syscall*` itself — never through a Go function in between.
 - Never hardcode an install path in tiles OR persist one into workspace
   state — paths change under rename/clone.
 - **Never break an existing workspace.** `docs/compat.md` is the contract
