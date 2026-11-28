@@ -182,25 +182,25 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 	}
 	// the target exists (empty) before the clone so the sandbox can bind it
 	if err := os.Mkdir(target, 0o755); err != nil {
-		server.WriteError(w, http.StatusInternalServerError, err.Error())
+		failAfterClaim(w, aside, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if _, err := remoteGit(r.Context(), target, 5*time.Minute, "clone", "--", url, target); err != nil {
 		_ = os.RemoveAll(target)
-		server.WriteError(w, http.StatusBadGateway, "clone failed: "+firstLine(err.Error()))
+		failAfterClaim(w, aside, http.StatusBadGateway, "clone failed: "+firstLine(err.Error()))
 		return
 	}
 	if ref := strings.TrimSpace(body.Ref); ref != "" {
 		if out, err := runGitIn(target, "checkout", "--quiet", ref); err != nil {
 			_ = os.RemoveAll(target)
-			server.WriteError(w, http.StatusBadRequest, "no such tag/branch "+ref+": "+firstLine(err.Error())+firstLine(out))
+			failAfterClaim(w, aside, http.StatusBadRequest, "no such tag/branch "+ref+": "+firstLine(err.Error())+firstLine(out))
 			return
 		}
 	}
 	// It must actually be a xbin component.
 	if !fileExists(filepath.Join(target, "xbin.json")) && !fileExists(filepath.Join(target, "index.html")) {
 		_ = os.RemoveAll(target)
-		server.WriteError(w, http.StatusBadRequest, "not a xbin component (no xbin.json or index.html at the repo root)")
+		failAfterClaim(w, aside, http.StatusBadRequest, "not a xbin component (no xbin.json or index.html at the repo root)")
 		return
 	}
 
@@ -221,10 +221,12 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 	if len(warnings) > 0 {
 		_ = os.RemoveAll(target)
 		_ = b.Reg.Rescan()
-		server.WriteJSON(w, http.StatusBadRequest, map[string]any{
+		out := map[string]any{
 			"error":    "import rejected: the component references things that don't exist — fix its xbin.json and re-import",
 			"warnings": warnings,
-		})
+		}
+		withMovedAside(out, aside) // what was moved aside stays so (tilenames.go)
+		server.WriteJSON(w, http.StatusBadRequest, out)
 		return
 	}
 

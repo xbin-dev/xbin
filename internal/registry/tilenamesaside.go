@@ -4,20 +4,26 @@ package registry
 // none of the runtime state a removed tile left under its names, unless its
 // creator is the person recorded as the path's owner (broker
 // claimTileNames: a person re-creating their own tile keeps everything; an
-// org's or the workspace's path has no such person). A removed tile's
-// terminal layer — whatever it holds or records — its directories' layers,
-// its env layers, build, Go caches and log stay on disk under its names, and
-// whoever next made a tile there mounted that layer in every terminal and
-// built with those caches (review F7, S1). They are moved, never deleted,
-// into .xbin/aside/<UTC time>-<key>[-<n>]/ (xbind's own: no sandbox sees
-// .xbin/), beside a moved.json naming the path and what came from where, for
+// org's or the workspace's path has no such person). That is the state of
+// the path and of every path under it that holds a claim — a nested tile's,
+// a directory's from before (the template, clone or repository written
+// there may bring the nested tile back): their terminal layers whatever
+// they hold or record, their directories' layers, env layers, builds, Go
+// caches, logs, people's prefs buckets, and the tile sandboxes their
+// managers defined (their definitions and state, parked by the broker:
+// tilesbx ParkTile). Whoever next made a tile there mounted that layer in
+// every terminal, built with those caches and ran those sandboxes (review
+// F7, S1; third review B2). They are moved, never deleted, into
+// .xbin/aside/<UTC time>-<key>[-<n>]/, each under its workspace-relative
+// path, beside a moved.json naming the path and what came from where — for
 // an admin to look at, put back by hand, or remove; xbind never deletes
 // anything there. Only the creation routes do this — never a scan, so a
 // branch restored, a tile made while xbind was downgraded and a directory
 // that becomes a tile keep theirs. Any error fails the create before
-// anything is claimed. The vault and resource data are not moved: a member
-// is refused a path that still has them (broker pathLeftovers); an admin's
-// create keeps them, as before.
+// anything is claimed. What stays is said too (kept): the vault and
+// resource data (a member is refused a path that still has them, broker
+// pathLeftovers; an admin's create keeps them, as before), PR and backup
+// records.
 
 import (
 	"encoding/json"
@@ -43,60 +49,110 @@ const asideDir = ".xbin/aside"
 // asideRecord is the record beside what was moved, in each aside directory.
 const asideRecord = "moved.json"
 
-// Aside is one move aside: where it went, for which path, when, and what
-// (workspace-relative, as it was). Each moved store keeps its name in Dir,
-// prefixed by its tree: term-<key>, env-<key>, build-<key>, tile-<key> (the
-// Go caches), log-<key>.log.
+// Aside is one move aside: where it went, for which path, when, what
+// moved (workspace-relative, as it was; each is under the same path in
+// Dir) and what stayed (kept). Dir is "" when nothing moved.
 type Aside struct {
-	Dir     string    `json:"dir"`
+	Dir     string    `json:"dir,omitempty"`
 	Path    string    `json:"path"`
 	Time    time.Time `json:"time"`
 	Moved   []string  `json:"moved"`
+	Kept    []string  `json:"kept,omitempty"`    // the removed tile's records and data left in place
 	Bytes   int64     `json:"bytes,omitempty"`   // GET /tile-names: what it holds now
 	Partial bool      `json:"partial,omitempty"` // Bytes counts only the first maxAsideWalk entries
 	Error   string    `json:"error,omitempty"`   // the move that failed (the create too)
 }
 
-// runtimeStores lists the runtime state named after path on disk now: its
-// terminal layer, its directories' (DirKeys of its name, and the layers
-// the first boot found for directories beneath it), its env layers, build,
-// Go caches and log.
-func (r *Registry) runtimeStores(path string) []string {
-	ck := util.CompKey(path)
-	rels := []string{".xbin/term/" + ck}
+// asideTargets are path and the paths under it that hold a claim.
+func (r *Registry) asideTargets(path string) []string {
+	n := &r.names
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	out := []string{path}
+	if n.load(r.Root) != nil {
+		return out
+	}
+	for _, p := range n.comp {
+		if strings.HasPrefix(p, path+"/") {
+			out = append(out, p)
+		}
+	}
+	slices.Sort(out[1:])
+	return out
+}
+
+// runtimeStores lists what a create at path moves aside (move) and what it
+// leaves (kept), on disk now, for path and every claimed path under it:
+// its terminal layer, its directories' (DirKeys of its name), its env
+// layers, build, Go caches, log, tile-sandbox state and people's prefs
+// buckets (main's, its directories', its deployments'); kept: its vault,
+// resource data, PRs and backup records.
+func (r *Registry) runtimeStores(path string) (move, kept []string) {
+	targets := r.asideTargets(path)
+	cks := map[string]bool{}
+	for _, t := range targets {
+		cks[util.CompKey(t)] = true
+	}
+	var dirLayers []string
 	if ents, err := os.ReadDir(filepath.Join(r.Root, ".xbin", "term")); err == nil { // xbind's own tree
 		for _, e := range ents {
-			if t, ok := util.DirKeyTile(e.Name()); ok && t == ck {
-				rels = append(rels, ".xbin/term/"+e.Name())
+			if t, ok := util.DirKeyTile(e.Name()); ok && cks[t] {
+				dirLayers = append(dirLayers, ".xbin/term/"+e.Name())
 			}
 		}
 	}
-	r.mu.RLock()
-	for d := range r.layerAlias {
-		if strings.HasPrefix(d, path+"/") {
-			rels = append(rels, ".xbin/term/"+util.CompKey(d))
+	var prefs []string
+	users, _ := os.ReadDir(filepath.Join(r.Root, "data", "prefs")) // xbind's own
+	for _, u := range users {
+		if !u.IsDir() {
+			continue
+		}
+		dir := "data/prefs/" + u.Name()
+		buckets, _ := os.ReadDir(filepath.Join(r.Root, filepath.FromSlash(dir)))
+		for _, b := range buckets {
+			name, ok := strings.CutSuffix(b.Name(), ".json")
+			if !ok || b.IsDir() {
+				continue
+			}
+			if t, isDir := util.DirKeyTile(name); cks[name] || isDir && cks[t] {
+				prefs = append(prefs, dir+"/"+b.Name())
+			}
+		}
+		for _, t := range targets {
+			prefs = append(prefs, dir+"/.deployments/"+util.TileKey(t))
 		}
 	}
-	r.mu.RUnlock()
-	rels = append(rels, ".xbin/env/"+ck, ".xbin/build/"+ck, ".xbin/cache/tile/"+ck, ".xbin/log/"+ck+".log")
-	slices.Sort(rels[1:])
-	return present(r.Root, slices.Compact(rels))
+	for _, t := range targets {
+		ck := util.CompKey(t)
+		move = append(move, ".xbin/term/"+ck, ".xbin/env/"+ck, ".xbin/build/"+ck, ".xbin/cache/tile/"+ck, ".xbin/log/"+ck+".log", ".xbin/sbx/"+ck)
+		kept = append(kept, "data/vault/"+ck+".json", "data/prs/"+ck, "data/backup-refs/"+ck+".json", "data/backup-refs/partitions/"+ck+".json")
+		kept = append(kept, scopeStores(util.ScopeKey(t))...)
+	}
+	move = append(append(move, dirLayers...), prefs...)
+	slices.Sort(move)
+	return present(r.Root, slices.Compact(move)), present(r.Root, kept)
 }
 
 // MoveAsideFor moves path's runtime state aside before a creation route
-// claims its names (see above) and says what moved (nil: nothing was
-// there). On an error what moved stays where it went, recorded, and the
-// create must fail.
-func (r *Registry) MoveAsideFor(path string) (*Aside, error) {
-	rels := r.runtimeStores(path)
-	if len(rels) == 0 {
-		return nil, nil
+// claims its names (see above) and says what moved and what stayed (nil:
+// nothing was there). park, when the path has tile sandboxes, puts them
+// into the aside directory first (stopped, their definitions and state:
+// tilesbx ParkTile) and says what moved. On an error what moved stays
+// where it went, recorded, and the create must fail.
+func (r *Registry) MoveAsideFor(path string, park func(dir string) ([]string, error)) (*Aside, error) {
+	rels, kept := r.runtimeStores(path)
+	now := time.Now().UTC()
+	a := &Aside{Path: path, Time: now, Moved: []string{}, Kept: kept}
+	if len(rels) == 0 && park == nil {
+		if len(kept) == 0 {
+			return nil, nil
+		}
+		return a, nil
 	}
 	parent := filepath.Join(r.Root, filepath.FromSlash(asideDir))
 	if err := os.MkdirAll(parent, 0o700); err != nil {
 		return nil, err
 	}
-	now := time.Now().UTC()
 	base := now.Format("20060102T150405Z") + "-" + util.CompKey(path)
 	var name string
 	for i := 1; name == ""; i++ { // a second create in the same second gets its own
@@ -111,27 +167,44 @@ func (r *Registry) MoveAsideFor(path string) (*Aside, error) {
 			return nil, err
 		}
 	}
-	a := &Aside{Dir: asideDir + "/" + name, Path: path, Time: now, Moved: []string{}}
+	a.Dir = asideDir + "/" + name
+	dir := filepath.Join(parent, name)
 	var moveErr error
+	if park != nil { // first: it stops the sandboxes before their state moves
+		moved, err := park(dir)
+		a.Moved = append(a.Moved, moved...)
+		if err != nil {
+			moveErr = fmt.Errorf("putting the tile sandboxes aside: %w", err)
+		}
+		rels, _ = r.runtimeStores(path) // what the park moved is gone
+	}
 	for _, rel := range rels {
-		from := filepath.Join(r.Root, filepath.FromSlash(rel))
-		to := filepath.Join(parent, name, filepath.Base(filepath.Dir(from))+"-"+filepath.Base(from))
-		if err := os.Rename(from, to); err != nil {
-			if errors.Is(err, syscall.EXDEV) {
-				err = fmt.Errorf("%s is on another filesystem than %s, so it can't be moved aside: move it out of the way by hand, then create the tile again", rel, asideDir)
-			} else {
-				err = fmt.Errorf("moving %s aside: %w", rel, err)
-			}
-			moveErr, a.Error = err, err.Error()
+		if moveErr != nil {
 			break
 		}
-		a.Moved = append(a.Moved, rel)
+		from := filepath.Join(r.Root, filepath.FromSlash(rel))
+		to := filepath.Join(dir, filepath.FromSlash(rel))
+		err := os.MkdirAll(filepath.Dir(to), 0o700)
+		if err == nil {
+			err = os.Rename(from, to)
+		}
+		switch {
+		case err == nil:
+			a.Moved = append(a.Moved, rel)
+		case errors.Is(err, syscall.EXDEV):
+			moveErr = fmt.Errorf("%s is on another filesystem than %s, so it can't be moved aside: move it out of the way by hand, then create the tile again", rel, asideDir)
+		default:
+			moveErr = fmt.Errorf("moving %s aside: %w", rel, err)
+		}
+	}
+	if moveErr != nil {
+		a.Error = moveErr.Error()
 	}
 	b, _ := json.MarshalIndent(a, "", " ")
-	if err := fsutil.WriteFileAtomicIn(filepath.Join(parent, name, asideRecord), append(b, '\n'), 0o600); err != nil && moveErr == nil {
+	if err := fsutil.WriteFileAtomicIn(filepath.Join(dir, asideRecord), append(b, '\n'), 0o600); err != nil && moveErr == nil {
 		moveErr = fmt.Errorf("recording what was moved aside for %s: %w", path, err)
 	}
-	slog.Warn("tile names: a new tile's runtime state under its names was a removed tile's — moved aside", "tile", path, "moved", a.Moved, "to", a.Dir, "err", moveErr)
+	slog.Warn("tile names: a new tile's runtime state under its names was a removed tile's — moved aside", "tile", path, "moved", a.Moved, "kept", a.Kept, "to", a.Dir, "err", moveErr)
 	return a, moveErr
 }
 

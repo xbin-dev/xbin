@@ -21,12 +21,14 @@ recorded in `data/tile-names.json` (xbind's own; never in a sandbox): a
 tile, from its creation, and a scope. At the first boot xbind gives every
 tile its names, and the paths it holds records for (an offloaded tile, an
 owner entry, a deployment record, a grant, a PR target) theirs. A claim
-stays while anything is left under its names — a vault, resource data, a
-terminal layer, a build, a log, an owner entry, a grant, a deployment or
-checkpoint record — so a removed tile's vault and layer go to no other
-path, and the same path re-created gets them back. Once nothing is left
-the name is free again. Nothing on disk is renamed, moved or deleted, at
-the upgrade or at any scan.
+stays when its tile is removed, so a removed tile's vault and layer go to
+no other path, and the same path re-created gets them back. A name is free
+again only once its path has been gone for 30 days (across a restart of
+xbind), nothing is left under it — a vault, resource data, a terminal
+layer, a build, a log, anyone's prefs for it, an owner entry, a grant, a
+deployment or checkpoint record — and no directory kept inert for that
+name would take it. Nothing on disk is renamed, moved or deleted, at the
+upgrade or at any scan.
 
 **What a refused directory is: inert.** A directory with an `xbin.json` or
 `index.html` is not a tile, and nothing in it is served, framed, run or
@@ -66,16 +68,25 @@ can share; they claim nothing. A tile's own layer and prefs keep their
 names. For the layers directories already had:
 
 - at the first boot, a layer whose name **exactly one** directory inside a
-  tile has, with nothing else kept under that name, stays that directory's:
-  its terminals keep mounting it (the table records it as the directory's,
-  under `layers`);
-- a layer whose name no directory has any more, or several have (an
-  accident, or a directory ground to another's), or under whose name a
-  vault, a build or a log is kept too (a removed tile's), stays on disk,
-  unused, and admins are told; a terminal opened in such a directory
-  **starts from a fresh layer** after the upgrade;
+  tile has, with nothing else kept under that name, and whose first 24
+  bytes no other tile or path xbind knows of shares (the directory's own
+  tile and its ancestors aside), stays that directory's: its terminals keep
+  mounting it (the table records it as the directory's, under `layers`);
+- any other old layer — its name no directory's any more, or several
+  directories' (an accident, or a directory ground to another's), a vault,
+  a build or a log kept under the name too (a removed tile's), or a sibling
+  tile sharing the long prefix (`apps/customer-relationship-manager/src`
+  beside `apps/customer-relationship-extras`: another tile's tree is what a
+  ground directory needs, and the victim's directory may simply not be on
+  disk at that boot) — stays on disk, unused, and admins are told; a
+  terminal opened in such a directory **starts from a fresh layer** after
+  the upgrade, once;
+- a directory under `node_modules`, `deps` or a hidden directory takes no
+  terminal now, so its old layer is never attributed;
 - this is decided once, from the workspace as it is at that boot: a
-  directory made later never takes an old layer.
+  directory made later never takes an old layer, and a table moved aside
+  later (below) attributes none again once this version has made a
+  directory's layer or moved anything aside.
 
 A sub-path frame's remembered layout and other prefs **start fresh once**.
 
@@ -83,16 +94,21 @@ A sub-path frame's remembered layout and other prefs **start fresh once**.
 the path's owner entry names (re-creating your own tile keeps everything,
 as before), a creation route (`/create`, `/clone`, `/templates/new`,
 `/builtins/import`, `/git/import`) first moves the runtime state the
-removed tile left under the path's names — its terminal layer, whatever it
-holds, its directories' layers, env layers, build, Go caches and log — to
-`.xbin/aside/<UTC time>-<key>/`, and says so in its answer (`movedAside:
-{dir, path, time, moved}`). An org's or the workspace's tile has no such
-person, so its leftovers are always moved. Until now the new tile silently
-mounted the removed one's terminal layer and built with its caches. A move
-that fails fails the create, with nothing claimed. Vault secrets, resource
-data (new in the list), grants and entries left there still refuse a
-member; an admin creates there and keeps them, as before. A directory that
-appears on disk (a restored branch, `git checkout`) moves nothing.
+removed tile left under the names of the path and of every nested tile or
+directory under it that still holds one — terminal layers, whatever they
+hold, their directories' layers, env layers, builds, Go caches, logs,
+people's prefs for them, and the tile sandboxes the removed manager tile
+defined (stopped; their definitions and state) — to `.xbin/aside/<UTC
+time>-<key>/`, and says so in its answer (`movedAside: {dir, path, time,
+moved, kept}`; `kept`: the vault, resource data, PR and backup records it
+left), in an error answer too when the create fails afterwards. An org's
+or the workspace's tile has no such person, so its leftovers are always
+moved. Until now the new tile silently mounted the removed one's terminal
+layers, built with its caches and inherited its sandboxes. A move that
+fails fails the create, with nothing claimed. Vault secrets, resource data
+(new in the list), grants and entries left there still refuse a member; an
+admin creates there and keeps them, as before. A directory that appears on
+disk (a restored branch, `git checkout`) moves nothing.
 
 **Also:**
 
@@ -125,7 +141,9 @@ appears on disk (a restored branch, `git checkout`) moves nothing.
   a tile made while running an older xbind): inert until an admin assigns
   it.
 - **Terminals in sub-directories** whose old layer can't be attributed to
-  one directory, and **sub-path frames' prefs**: start fresh once.
+  one directory — including every sub-directory of a tile whose long name
+  shares its first 24 bytes with a sibling tile — and **sub-path frames'
+  prefs**: start fresh once.
 - **Re-creating someone else's removed tile**: the old terminal layer and
   build are no longer inherited (they are in `.xbin/aside/`).
 
@@ -150,19 +168,28 @@ as before, and `data/tile-names.json` is the one new file.
   tile's names once its state is gone or meant for the next tile created
   there.
 - **Something moved aside you want back**: each create's directory under
-  `.xbin/aside/` holds `moved.json` (the path, the time, what came from
-  where) and the stores as `term-<key>`, `env-<key>`, `build-<key>`,
-  `tile-<key>` (Go caches), `log-<key>.log`. To put a terminal layer back,
-  stop the tile's terminals and move it by hand:
-  `mv .xbin/aside/<dir>/term-<key> .xbin/term/<key>` (`<key>` as in the
-  name; the build and caches are rebuilt anyway). Remove what you don't
-  want; xbind never deletes anything there.
+  `.xbin/aside/` holds `moved.json` (the path, the time, what moved, what
+  was kept, any error) and every moved store under its workspace-relative
+  path. To put a terminal layer back, stop the tile's terminals and move it
+  by hand: `mv .xbin/aside/<dir>/.xbin/term/<key> .xbin/term/<key>` (the
+  build and caches are rebuilt anyway); tile sandboxes: their state back
+  to `.xbin/sbx/<key>`, and their definitions from the directory's
+  `sandboxes.json` into `data/sandboxes.json` (the same shape) while xbind
+  is stopped. Remove what you don't want; xbind never deletes anything
+  there.
 - **A terminal layer of a sub-directory you miss**: one that wasn't
   attributed is still at `.xbin/term/<the directory's old storage name>`
   (the admins' alert and `bx tile-names` list it); copy what you need from
   its `upper/` into the directory's new layer by hand, or reinstall.
 - **'~'**: pick another character for new tiles.
 - **An account named root**: move the person to an account of another name.
+- **`data/tile-names.json` that can't be read** (it fails the boot,
+  saying why; one written by a newer xbind says so): run the xbind that
+  wrote it, or move the file aside to have xbind claim the names of the
+  tiles there anew. A removed tile's names are then forgotten, and
+  sub-directories' terminal layers from before this version are attributed
+  again only where this version never made a directory's layer nor moved
+  anything aside — otherwise those terminals start fresh.
 - **Downgrading**: an older xbind ignores `data/tile-names.json` and
   `.xbin/aside/`, and shares names again as before; it uses the old names
   for directories' terminal layers again, so the layers this version made

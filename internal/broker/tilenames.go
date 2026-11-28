@@ -70,33 +70,65 @@ func (b *Broker) claimTileNames(w http.ResponseWriter, r *http.Request, path str
 	p := auth.PrincipalOf(r)
 	path = strings.Trim(path, "/")
 	if err := b.Reg.CheckNew(path); err != nil {
-		b.nameClaimRefusal(w, p, path, err)
+		b.nameClaimRefusal(w, p, path, err, nil)
 		return nil, false
 	}
 	var aside *registry.Aside
 	if !b.previousOwner(p, path) {
 		release := func() {}
 		if b.HoldTermEnv != nil {
-			rel, err := b.HoldTermEnv(path) // its sessions killed: nothing mounts the layer while it moves
+			rel, err := b.HoldTermEnv(path) // its sessions ended: nothing mounts the layer while it moves
 			if err != nil {
-				server.WriteError(w, http.StatusConflict, "can't create "+path+": the terminal layer a removed tile left there is still in use: "+err.Error(), tileNamesDocs)
+				server.WriteError(w, http.StatusConflict, "can't create "+path+": xbind ended the terminal sessions on the layer a removed tile left there, but one hasn't let go of it yet — try again in a moment ("+err.Error()+")", tileNamesDocs)
 				return nil, false
 			}
 			release = rel
 		}
-		a, err := b.Reg.MoveAsideFor(path)
+		a, err := b.Reg.MoveAsideFor(path, b.sandboxPark(path))
 		release()
 		if err != nil {
-			server.WriteError(w, http.StatusInternalServerError, "can't create "+path+": the runtime state a removed tile left under its name can't be moved aside — "+err.Error(), tileNamesDocs)
+			failAfterClaim(w, a, http.StatusInternalServerError, "can't create "+path+": the runtime state a removed tile left under its name can't be moved aside — "+err.Error(), tileNamesDocs)
 			return nil, false
 		}
 		aside = a
 	}
 	if err := b.Reg.ClaimNew(path); err != nil {
-		b.nameClaimRefusal(w, p, path, err)
+		b.nameClaimRefusal(w, p, path, err, aside)
 		return nil, false
 	}
 	return aside, true
+}
+
+// sandboxPark is MoveAsideFor's park for path: the tile sandboxes the
+// removed tile at path (and those under it) defined, stopped and put aside
+// with their state (tilesbx ParkTile); nil when there are none.
+func (b *Broker) sandboxPark(path string) func(dir string) ([]string, error) {
+	h := b.tileSandboxes()
+	pk, ok := h.(interface {
+		ParkTile(path, dir string) ([]string, error)
+	})
+	if !ok {
+		return nil
+	}
+	if n, _ := h.Leftovers(path); n == 0 {
+		return nil
+	}
+	return func(dir string) ([]string, error) { return pk.ParkTile(path, dir) }
+}
+
+// failAfterClaim answers a create that failed once something was moved
+// aside for it: the error, and movedAside — what moved stays aside, and is
+// said even so.
+func failAfterClaim(w http.ResponseWriter, a *registry.Aside, code int, msg string, docs ...string) {
+	if a == nil {
+		server.WriteError(w, code, msg, docs...)
+		return
+	}
+	out := map[string]any{"error": msg, "movedAside": a}
+	if len(docs) > 0 && docs[0] != "" {
+		out["docs"] = docs[0]
+	}
+	server.WriteJSON(w, code, out)
 }
 
 // previousOwner: p is the person path's owner entry names — a person
@@ -109,21 +141,23 @@ func (b *Broker) previousOwner(p auth.Principal, path string) bool {
 	return err == nil && kind == users.OwnerKindUser && id == p.UserID
 }
 
-// nameClaimRefusal answers a create CheckNew or ClaimNew refused.
-func (b *Broker) nameClaimRefusal(w http.ResponseWriter, p auth.Principal, path string, err error) {
+// nameClaimRefusal answers a create CheckNew or ClaimNew refused (aside:
+// what was moved aside before the claim failed, said too).
+func (b *Broker) nameClaimRefusal(w http.ResponseWriter, p auth.Principal, path string, err error, aside *registry.Aside) {
 	var nt *registry.NameTaken
 	switch {
 	case errors.As(err, &nt):
-		server.WriteError(w, http.StatusConflict, "can't create "+nt.Message(b.mayKnowOf(p, nt.Holder)), tileNamesDocs)
+		failAfterClaim(w, aside, http.StatusConflict, "can't create "+nt.Message(b.mayKnowOf(p, nt.Holder)), tileNamesDocs)
 	case util.TildeNameRefusal(path) != "":
-		server.WriteError(w, http.StatusForbidden, err.Error(), tileNamesDocs)
+		failAfterClaim(w, aside, http.StatusForbidden, err.Error(), tileNamesDocs)
 	default:
-		server.WriteError(w, http.StatusInternalServerError, err.Error())
+		failAfterClaim(w, aside, http.StatusInternalServerError, err.Error())
 	}
 }
 
 // withMovedAside adds what a create moved aside to its answer: one field,
-// movedAside {dir, path, time, moved}, when something was.
+// movedAside {dir, path, time, moved, kept}, when something was moved or
+// left.
 func withMovedAside(out map[string]any, a *registry.Aside) {
 	if a != nil {
 		out["movedAside"] = a

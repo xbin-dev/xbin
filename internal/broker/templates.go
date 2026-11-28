@@ -228,7 +228,7 @@ func (b *Broker) apiTemplatesNew(w http.ResponseWriter, r *http.Request) {
 		installed, files, notCopied, err = instantiateWorkspace(b.Reg.Root, srcComp.Path, target, opts)
 	}
 	if err != nil {
-		server.WriteError(w, http.StatusBadRequest, err.Error())
+		failAfterClaim(w, aside, http.StatusBadRequest, err.Error())
 		return
 	}
 	who.created() // this request's copy is the one written

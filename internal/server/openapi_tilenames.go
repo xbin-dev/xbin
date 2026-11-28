@@ -10,7 +10,7 @@ func tileNamesEndpoints() []ep {
 	return []ep{
 		{"GET", "/tile-names", "Components", "The storage-name table", "admin",
 			"xbind names a tile's vault, build, logs, terminal layer, run directory and archives after util.CompKey (its path's first 24 characters and a 32-bit hash) and its scope data after util.ScopeKey (\"/\" → \"~\"); each name has one owner path while anything is left under it. " +
-				"{" + refused + ", claims: {comp, scope, contested}, unexplained: [<path>] (state under a name no claim explains), aside: [{dir, path, time, moved, bytes, partial?}] (what creates moved aside, .xbin/aside)} — and with path=, path: {path, compKey, compHolder, scopeKey, scopeHolder, contest}.",
+				"{" + refused + ", claims: {comp, scope, contested}, unexplained: [<path>] (state under a name no claim explains), aside: [{dir, path, time, moved, kept?, bytes, partial?}] (what creates moved aside, .xbin/aside)} — and with path=, path: {path, compKey, compHolder, scopeKey, scopeHolder, contest}.",
 			[]oapi{queryParam("path", "what the table says of one path's names", false)}, nil, "{refused, claims, path?}"},
 		{"POST", "/tile-names/assign", "Components", "Give a path its names", person,
 			"path owns its storage name (and, when a scope roots there, its scope data key), taken from its holder or from the paths contesting it: a directory kept inert there is registered at once (a '~' one too), the previous holder is refused, and what the names' stores hold becomes path's. While the holder is a registered tile or a live scope: 409 {error, moves} spelling out what would move, unless force. 400 for a path that is no tile path. " +

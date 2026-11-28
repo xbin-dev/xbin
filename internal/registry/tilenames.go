@@ -177,13 +177,36 @@ func (n *tileNames) admit(root string, walked []string, recorded func() []string
 	return refused, fresh, nil
 }
 
+// nameStore is one kind of store xbind names after a storage name: under
+// dir, <key><suffix>, a directory or a file. The one list S3 refuses on,
+// a claim's state, assign's hand-over and the admins' unexplained list are
+// made of (third review U1).
+type nameStore struct {
+	dir, suffix string
+	isDir       bool
+}
+
+var nameStores = []nameStore{
+	{"data/vault", ".json", false},
+	{".xbin/term", "", true},
+	{".xbin/env", "", true},
+	{".xbin/build", "", true},
+	{".xbin/cache/tile", "", true},
+	{".xbin/log", ".log", false},
+	{"data/prs", "", true},
+	{"data/backup-refs", ".json", false},
+	{"data/backup-refs/partitions", ".json", false},
+}
+
 // localStores are the stores named after storage name ck in the workspace:
 // what a path taking ck reads and runs (assign hands them over; an
 // unexplained one keeps a newcomer out, S3; one left keeps a claim).
 func localStores(ck string) []string {
-	return []string{"data/vault/" + ck + ".json", ".xbin/term/" + ck, ".xbin/env/" + ck, ".xbin/build/" + ck,
-		".xbin/cache/tile/" + ck, ".xbin/log/" + ck + ".log", "data/prs/" + ck, "data/backup-refs/" + ck + ".json",
-		"data/backup-refs/partitions/" + ck + ".json"}
+	out := make([]string, 0, len(nameStores))
+	for _, s := range nameStores {
+		out = append(out, s.dir+"/"+ck+s.suffix)
+	}
+	return out
 }
 
 // scopeStores are a scope data key's resource data in main.

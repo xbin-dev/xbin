@@ -613,7 +613,7 @@ func (r *Registry) Rescan() error {
 		delete(pinned, p)
 	}
 	if fresh && len(oldLayers) > 0 {
-		r.names.aliasLayers(r.Root, oldLayers, func(d string) bool { return inTileNotInert(comps, nameRefused, d) })
+		r.names.aliasLayers(r.Root, oldLayers, scopes, func(d string) bool { return inTileNotInert(comps, nameRefused, d) })
 	}
 	for p, sm := range scopes { // a scope at or inside an inert entry provisions nothing
 		if nr, ok := nameRefused[p]; ok {
@@ -638,7 +638,7 @@ func (r *Registry) Rescan() error {
 		for _, p := range paths {
 			walked[p] = true
 		}
-		r.names.prune(r.Root, walked, scopes, recorded) // a claim with nothing left to protect goes (tilenamesprune.go)
+		r.names.prune(r.Root, walked, scopes, nameRefused, recorded) // a claim long gone with nothing left to protect goes (tilenamesprune.go)
 	}
 	_ = r.names.save(r.Root) // the scan's claims on disk before it is published; a failure is retried at the next change
 	alias := r.names.aliasSet()

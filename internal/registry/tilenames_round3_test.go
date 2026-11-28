@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -94,6 +95,18 @@ func TestReview2TableBloat(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := r.Rescan(); err != nil {
+		t.Fatal(err)
+	}
+	if c, _, _ := r.NameClaimCount(); c != 301 {
+		t.Fatalf("%d claims at once after the directories went, want 301 (gone for 30 days and a restart first)", c)
+	}
+	if _, err := Open(root); err != nil { // a restart: not 30 days yet
+		t.Fatal(err)
+	}
+	defer func(old func() time.Time) { nowFunc = old }(nowFunc)
+	nowFunc = func() time.Time { return time.Now().Add(pruneAfter + time.Hour) }
+	r, err = Open(root) // a restart 30 days later
+	if err != nil {
 		t.Fatal(err)
 	}
 	if c, _, _ := r.NameClaimCount(); c != 1 {
@@ -391,12 +404,21 @@ func TestPruneLeavesARouteClaim(t *testing.T) {
 	if err := r.Rescan(); err != nil {
 		t.Fatal(err)
 	}
-	r2, err := Open(root) // the next process looks at every absent claim
+	r2, err := Open(root) // the next process marks it absent
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h, _ := r2.NameHolder("apps/a"); h != "" {
-		t.Fatal("a claim with nothing under it outlived a restart")
+	if h, _ := r2.NameHolder("apps/a"); h != "apps/a" {
+		t.Fatal("a claim went at the first restart")
+	}
+	defer func(old func() time.Time) { nowFunc = old }(nowFunc)
+	nowFunc = func() time.Time { return time.Now().Add(pruneAfter + time.Hour) }
+	r3, err := Open(root) // 30 days later
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, _ := r3.NameHolder("apps/a"); h != "" {
+		t.Fatal("a claim with nothing under it, gone 30 days, outlived a restart")
 	}
 }
 

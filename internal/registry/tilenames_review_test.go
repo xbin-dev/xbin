@@ -256,19 +256,21 @@ func TestUnexplainedStateListed(t *testing.T) {
 		"apps/x/xbin.json":  `{}`,
 		"apps/x/sub/a.txt":  "a", // a directory whose layer from before is its own
 		"apps/x/sub2/b.txt": "b",
-		"data/vault/" + util.CompKey("apps/x") + ".json":                   "{}",
-		"data/vault/" + orphan + ".json":                                   "{}",
-		".xbin/build/" + orphan + "/bin":                                   "x",
-		".xbin/term/" + util.CompKey("apps/x/sub") + "/upper/etc/rc":       "x",
-		".xbin/term/" + util.DirKey("apps/x", "apps/x/sub2") + "/upper/rc": "x",
-		"data/resources-enc/apps~gone/db/x":                                "x",
+		"data/vault/" + util.CompKey("apps/x") + ".json":             "{}",
+		"data/vault/" + orphan + ".json":                             "{}",
+		".xbin/build/" + orphan + "/bin":                             "x",
+		".xbin/term/" + util.CompKey("apps/x/sub") + "/upper/etc/rc": "x",
+		".xbin/log/" + orphan + ".log":                               "old", // the third review's U1: every store S3 refuses on
+		"data/resources-enc/apps~gone/db/x":                          "x",
 	})
 	r, err := Open(root)
 	if err != nil {
 		t.Fatal(err)
 	}
+	writeWS(t, root, map[string]string{".xbin/term/" + util.DirKey("apps/x", "apps/x/sub2") + "/upper/rc": "x"}) // made by this version
+	r.RefreshUnexplained()
 	got := strings.Join(r.UnexplainedState(), " ")
-	for _, want := range []string{"data/vault/" + orphan + ".json", ".xbin/build/" + orphan, "data/resources-enc/apps~gone"} {
+	for _, want := range []string{"data/vault/" + orphan + ".json", ".xbin/build/" + orphan, ".xbin/log/" + orphan + ".log", "data/resources-enc/apps~gone"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("not listed: %s (got %s)", want, got)
 		}

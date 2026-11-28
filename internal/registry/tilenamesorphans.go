@@ -1,8 +1,10 @@
 package registry
 
 // tilenamesorphans.go — state on disk named after a storage name or a scope
-// data key that no claim explains (review F6): a vault file, a build, an env
-// layer, a terminal layer, a scope's resource data, left by a tile removed
+// data key that no claim explains (review F6): any store of nameStores (a
+// vault file, a terminal or env layer, a build, Go caches, a log, PRs,
+// backup records — what S3 refuses a newcomer on, third review U1) and a
+// scope's resource data, left by a tile removed
 // before xbind kept names, by a directory whose terminal layer from before
 // the first boot could not attribute to one directory (tilenamesalias.go),
 // or made by an older xbind. A directory that would take such a name stays
@@ -71,19 +73,15 @@ func (r *Registry) lookForUnexplained() {
 			}
 		}
 	}
-	look("data/vault", func(name string, isDir bool) bool {
-		k, ok := strings.CutSuffix(name, ".json")
-		return ok && !isDir && !comp[k]
-	})
-	for _, d := range []string{".xbin/build", ".xbin/env"} {
-		look(d, func(name string, isDir bool) bool { return isDir && !comp[name] })
+	for _, st := range nameStores { // the stores S3 refuses on (tilenames.go), each a CompKey's
+		look(st.dir, func(name string, isDir bool) bool {
+			k, ok := strings.CutSuffix(name, st.suffix)
+			if !ok || isDir != st.isDir || !compKeyShaped(k) || comp[k] {
+				return false
+			}
+			return st.dir != ".xbin/term" || !strings.HasPrefix(k, "view-") // a staged view
+		})
 	}
-	look(".xbin/term", func(name string, isDir bool) bool {
-		if _, dir := util.DirKeyTile(name); !isDir || dir || name == "_root" || strings.HasPrefix(name, "view-") || comp[name] {
-			return false // a directory's own, the root layer, a staged view, a claim's
-		}
-		return true
-	})
 	for _, d := range []string{"data/resources", "data/resources-enc"} {
 		look(d, func(name string, isDir bool) bool {
 			return isDir && name != wsKey && !scope[name] && r.ScopeKeyHolder(name) == ""
@@ -93,4 +91,19 @@ func (r *Registry) lookForUnexplained() {
 	r.mu.Lock()
 	r.unexplained = out
 	r.mu.Unlock()
+}
+
+// compKeyShaped: k ends as a util.CompKey does ("-" and 8 hex digits) and is
+// no DirKey — the names a store under a storage name has; anything else in
+// those directories (a directory's own layer, "_root") is no tile's.
+func compKeyShaped(k string) bool {
+	if _, dir := util.DirKeyTile(k); dir || len(k) < 10 || len(k) > 33 || k[len(k)-9] != '-' {
+		return false
+	}
+	for _, c := range []byte(k[len(k)-8:]) {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
 }

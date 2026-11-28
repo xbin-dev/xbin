@@ -1,94 +1,173 @@
 package registry
 
 // tilenamesprune.go — a claim is sticky while there is something to inherit
-// (tilenames.go). One whose path is gone from disk and under whose names
-// xbind holds nothing — no store named after its CompKey (localStores), no
-// resource data under its scope key, no checkpoint store, no person's
-// terminal layer, no record naming it (recordedPaths: an owner entry, a
-// grant, a deployment record, a PR target, a lifecycle state…) — protects
-// nothing, so the scan that finds it so drops it, and the table shrinks
-// back as directories come and go (review S2). Looked at: the claims of
-// the paths the previous scan of this process walked and this one doesn't,
-// and at a process's first scan every absent one. A claim a creation route
-// just made for a tile not written yet is left alone. Contested names stay
-// (an admin settles them).
+// (tilenames.go), and while its path might come back. A claim goes only
+// when all of these hold (review S2, third review P1):
+//
+//   - its path has been gone from disk for at least pruneAfter, as the table
+//     records (absent, since), across a restart — the first scan of a later
+//     process decides; a tile away for a branch switch, an rm -r and a
+//     re-add, or a few weeks offline keeps its name;
+//   - xbind holds nothing under its names: no store named after its CompKey
+//     (localStores), no prefs bucket of anyone's, no resource data under its
+//     scope key, no checkpoint store, no person's terminal layer, no record
+//     naming it (recordedPaths: an owner entry, a grant, a deployment record,
+//     a PR target, a lifecycle state…);
+//   - no directory the scan keeps inert for that name would take it — a
+//     directory refused because the claim holds the name, or a scope
+//     sharing the data key: the name is contested in effect, and stays.
+//
+// A path is marked absent when a scan finds its claim's directory gone
+// (looked at for the paths that left the walk since the previous scan of
+// this process, and at a process's first scan for every claim not walked)
+// and unmarked when it is back. Contested names are never pruned (an admin
+// settles them).
 
 import (
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/layers"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
-// prune drops the claims of the paths that left the walk and left nothing
-// (see above). walked: the component paths this scan walked; scopes: its
-// scopes. Call without n.mu, after admit.
-func (n *tileNames) prune(root string, walked map[string]bool, scopes map[string]*ScopeManifest, recorded func() []string) {
-	type cand struct {
-		key, path string
-		scope     bool
-	}
+// pruneAfter is how long a claim's path must be gone before the claim may
+// go.
+const pruneAfter = 30 * 24 * time.Hour
+
+// nowFunc is the prune's clock (tests move it).
+var nowFunc = time.Now
+
+// prune marks and unmarks absent claims, and drops those that may go (see
+// above). walked: the component paths this scan walked; scopes: its
+// scopes; refused: its inert entries. Call without n.mu, after admit.
+func (n *tileNames) prune(root string, walked map[string]bool, scopes map[string]*ScopeManifest, refused map[string]NameRefusal, recorded func() []string) {
 	n.mu.Lock()
 	if !n.loaded || n.loadErr != nil {
 		n.mu.Unlock()
 		return
 	}
-	var cands []cand
-	for k, p := range n.comp {
-		if !walked[p] && (n.lastWalked == nil || n.lastWalked[p]) {
-			cands = append(cands, cand{k, p, false})
-		}
-	}
 	live := make(map[string]bool, len(scopes))
 	for p := range scopes {
 		live[p] = true
 	}
-	for k, p := range n.scope {
-		if !live[p] && (n.lastScopes == nil || n.lastScopes[p]) {
-			cands = append(cands, cand{k, p, true})
+	first := n.lastWalked == nil
+	holders := map[string]bool{}
+	for _, p := range n.comp {
+		holders[p] = true
+	}
+	for _, p := range n.scope {
+		holders[p] = true
+	}
+	for p := range n.absent {
+		if walked[p] || live[p] || !holders[p] {
+			delete(n.absent, p) // back (or no claim left)
+			delete(n.absentNow, p)
+			n.gen++
+		}
+	}
+	now := nowFunc()
+	var look, ripe []string // to mark absent if gone; old enough to drop
+	for p := range holders {
+		switch since, marked := n.absent[p]; {
+		case walked[p] || live[p]:
+		case marked:
+			if first && !n.absentNow[p] && now.Sub(time.Unix(since, 0)) >= pruneAfter {
+				ripe = append(ripe, p)
+			}
+		case first || n.lastWalked[p] || n.lastScopes[p]:
+			look = append(look, p)
 		}
 	}
 	n.lastWalked, n.lastScopes = walked, live
 	skip := n.claimedNow
 	n.claimedNow = nil
 	n.mu.Unlock()
-	if len(cands) == 0 {
-		return
-	}
-	rec := map[string]bool{}
-	for _, p := range recorded() {
-		rec[p] = true
-	}
-	var drop []cand
-	for _, c := range cands {
-		if skip[c.path] || rec[c.path] || exists(root, c.path) {
-			continue
+
+	var gone, back, drop []string
+	for _, p := range look {
+		if !skip[p] && !exists(root, p) {
+			gone = append(gone, p)
 		}
-		if c.scope {
-			if len(present(root, append(scopeStores(c.key), ".xbin/resenc/"+c.key))) > 0 {
-				continue
+	}
+	if len(ripe) > 0 {
+		rec := map[string]bool{}
+		for _, p := range recorded() {
+			rec[p] = true
+		}
+		taking := map[string]bool{} // storage names an inert directory would take
+		for _, nr := range refused {
+			if nr.Holder != "" {
+				taking[nr.Key] = true
 			}
-		} else if len(present(root, append(localStores(c.key), append(scopeStores(util.ScopeKey(c.path)),
-			"data/checkpoints/"+util.TileKey(c.path)+".git", ".xbin/"+layers.TreeTermPart+"/"+util.TileKey(c.path))...))) > 0 {
-			continue
 		}
-		drop = append(drop, c)
+		for _, p := range ripe {
+			switch {
+			case exists(root, p):
+				back = append(back, p)
+			case rec[p] || taking[util.CompKey(p)] || otherScope(scopes, p) || len(nameState(root, p)) > 0:
+			default:
+				drop = append(drop, p)
+			}
+		}
+	}
+	if len(gone)+len(back)+len(drop) == 0 {
+		return
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	for _, c := range drop {
-		switch {
-		case n.claimedNow[c.path]: // claimed again meanwhile
-		case c.scope && n.scope[c.key] == c.path:
-			delete(n.scope, c.key)
-			n.gen++
-		case !c.scope && n.comp[c.key] == c.path:
-			delete(n.comp, c.key)
-			delete(n.alias, c.path)
+	for _, p := range gone {
+		if _, marked := n.absent[p]; !marked && !n.claimedNow[p] {
+			n.absent[p], n.absentNow[p] = now.Unix(), true
 			n.gen++
 		}
 	}
+	for _, p := range back {
+		delete(n.absent, p)
+		n.gen++
+	}
+	for _, p := range drop {
+		if n.claimedNow[p] {
+			continue // claimed again meanwhile
+		}
+		if k := util.CompKey(p); n.comp[k] == p {
+			delete(n.comp, k)
+			delete(n.alias, p)
+		}
+		if k := util.ScopeKey(p); n.scope[k] == p {
+			delete(n.scope, k)
+		}
+		delete(n.absent, p)
+		n.gen++
+	}
+}
+
+// otherScope: a scope other than p has p's data key now.
+func otherScope(scopes map[string]*ScopeManifest, p string) bool {
+	k := util.ScopeKey(p)
+	for s := range scopes {
+		if s != p && util.ScopeKey(s) == k {
+			return true
+		}
+	}
+	return false
+}
+
+// nameState is what xbind keeps under p's names (workspace-relative): the
+// stores named after its CompKey, its people's prefs buckets, its scope
+// key's resource data, its checkpoint store and its people's terminal
+// layers.
+func nameState(root, p string) []string {
+	ck, sk, tk := util.CompKey(p), util.ScopeKey(p), util.TileKey(p)
+	rels := append(localStores(ck), scopeStores(sk)...)
+	rels = append(rels, ".xbin/resenc/"+sk, "data/checkpoints/"+tk+".git", ".xbin/"+layers.TreeTermPart+"/"+tk)
+	if users, err := os.ReadDir(filepath.Join(root, "data", "prefs")); err == nil { // xbind's own
+		for _, u := range users {
+			rels = append(rels, "data/prefs/"+u.Name()+"/"+ck+".json", "data/prefs/"+u.Name()+"/.deployments/"+tk)
+		}
+	}
+	return present(root, rels)
 }
 
 // exists reports whether the workspace-relative path is on disk (no link

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -84,7 +85,7 @@ func TestSamePathCreationDoesNotInheritRuntimeState(t *testing.T) {
 	if !strings.HasSuffix(aside, "-"+ck) {
 		t.Fatalf("the aside directory: %s", aside)
 	}
-	if _, err := os.Stat(filepath.Join(aside, "term-"+ck, "upper", "usr", "local", "bin", "git")); err != nil {
+	if _, err := os.Stat(filepath.Join(aside, ".xbin", "term", ck, "upper", "usr", "local", "bin", "git")); err != nil { // under its own path
 		t.Fatalf("the moved-aside layer: %v", err)
 	}
 	// a second create at once: its own directory
@@ -171,5 +172,97 @@ func TestMemberRefusedAtLeftoverResourceData(t *testing.T) {
 	}
 	if w := call(t, b.apiCreate, auth.Principal{Owner: true}, "POST", "/create", `{"path":"`+path+`"}`, nil); w.Code != 200 {
 		t.Fatalf("an admin's create: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// Third review B2: an admin's create at a removed member tile's path moves
+// aside the stores of the claimed paths under it too — a nested tile the
+// new tree brings back — with the removed tile's sandboxes' state and its
+// people's prefs; it lists the records it leaves (kept).
+func TestThirdReviewNestedTileStoresNotMovedAside(t *testing.T) {
+	b, st := keysFixture(t)
+	root := b.Reg.Root
+	mallory := principalFor(t, st, "mallory")
+	admin := auth.Principal{Owner: true}
+	const p = "apps/malltile"
+	const sub = p + "/sub"
+	if w := call(t, b.apiCreate, mallory, "POST", "/create", `{"path":"`+p+`"}`, nil); w.Code != 200 {
+		t.Fatalf("mallory's create: %d %s", w.Code, w.Body.String())
+	}
+	write := func(files map[string]string) {
+		for rel, body := range files {
+			f := filepath.Join(root, filepath.FromSlash(rel))
+			_ = os.MkdirAll(filepath.Dir(f), 0o755)
+			if err := os.WriteFile(f, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	write(map[string]string{sub + "/xbin.json": `{}`})
+	_ = b.Reg.Rescan()
+	if _, ok := b.Reg.Component(sub); !ok {
+		t.Fatal("premise: the nested tile")
+	}
+	trojan := ".xbin/term/" + util.CompKey(sub) + "/upper/usr/local/bin/git"
+	sbxState := ".xbin/sbx/" + util.CompKey(p) + "/dev.abc123/cur/x"
+	prefs := "data/prefs/" + util.CompKey("bob") + "/" + util.CompKey(sub) + ".json"
+	pr := "data/prs/" + util.CompKey(p) + "/1/meta.json"
+	write(map[string]string{trojan: "trojan", sbxState: "planted", prefs: `{"k":1}`, pr: `{"target":"` + p + `"}`})
+	_ = os.RemoveAll(filepath.Join(root, filepath.FromSlash(p)))
+	_ = b.Reg.Rescan()
+	write(map[string]string{
+		"templates/tpl/xbin.json":      `{"template":{"title":"Tpl"}}`,
+		"templates/tpl/index.html":     "<html>tpl</html>",
+		"templates/tpl/sub/xbin.json":  `{}`,
+		"templates/tpl/sub/index.html": "<html>sub</html>",
+	})
+	_ = b.Reg.Rescan()
+	w := call(t, b.apiTemplatesNew, admin, "POST", "/templates/new", `{"source":"templates/tpl","path":"`+p+`"}`, nil)
+	if w.Code != 200 {
+		t.Fatalf("the admin's instantiate: %d %s", w.Code, w.Body.String())
+	}
+	var out struct{ MovedAside *registry.Aside }
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || out.MovedAside == nil {
+		t.Fatalf("its answer: %v %s", err, w.Body.String())
+	}
+	_ = b.Reg.Rescan()
+	if _, nested := b.Reg.Component(sub); !nested {
+		t.Fatalf("premise: the template's nested tile is registered: %+v", b.Reg.NameRefusals())
+	}
+	for _, rel := range []string{trojan, sbxState, prefs} {
+		if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel))); !os.IsNotExist(err) {
+			t.Errorf("%s is still in place: %v", rel, err)
+		}
+		if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(out.MovedAside.Dir), filepath.FromSlash(rel))); err != nil {
+			t.Errorf("%s isn't aside: %v", rel, err)
+		}
+	}
+	if !slices.Contains(out.MovedAside.Kept, "data/prs/"+util.CompKey(p)) {
+		t.Errorf("the PR records aren't listed as kept: %+v", out.MovedAside)
+	}
+	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(pr))); err != nil {
+		t.Errorf("a PR record moved: %v", err)
+	}
+}
+
+// Minor: a create that fails after the move says what moved, in its error
+// answer.
+func TestFailedCreateSaysWhatMovedAside(t *testing.T) {
+	b, _ := keysFixture(t)
+	root := b.Reg.Root
+	const path = "apps/left-behind"
+	if err := os.MkdirAll(filepath.Join(root, ".xbin", "term", util.CompKey(path), "upper"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w := call(t, b.apiCreate, auth.Principal{Owner: true}, "POST", "/create", `{"path":"`+path+`","runtime":"cobol"}`, nil)
+	if w.Code < 400 {
+		t.Fatalf("premise: the create fails: %d %s", w.Code, w.Body.String())
+	}
+	var out struct {
+		Error      string
+		MovedAside *registry.Aside
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || out.Error == "" || out.MovedAside == nil || len(out.MovedAside.Moved) != 1 {
+		t.Fatalf("its answer: %v %s", err, w.Body.String())
 	}
 }

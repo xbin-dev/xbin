@@ -588,7 +588,9 @@ its scope's data key); each name now has one owner path, recorded by path in
   upgrade whose path is over 1 KiB, and one appearing under a name that
   still has state nothing explains — a tile removed before the upgrade with
   no record of it, or one made while an older xbind ran — inert until an
-  admin assigns it (`/c/` 404). Nothing else.
+  admin assigns it (`/c/` 404). Nothing else. (A terminal at a folder that
+  is no tile answers 403 since 2026-11-15, not v0.3.79: that is the
+  terminals-on-tiles change, *Three narrowings* above, not this one.)
 - **Widened back**: an admin creating at another's removed tile's path is
   200 as at v0.3.79 (the runtime state is moved aside first, said in the
   answer); a frame token is minted as at v0.3.79 (but not at or inside an
@@ -599,9 +601,12 @@ its scope's data key); each name now has one owner path, recorded by path in
   404; `bx tile-names` (rule 6). `.xbin/aside/` is new, xbind's own, and
   xbind never deletes in it.
 - **Starting fresh, once**: a terminal opened in a directory inside a tile
-  whose layer from before could not be attributed to one directory starts
-  from a fresh layer (the old one stays on disk); a sub-path frame's prefs
-  start empty once.
+  whose layer from before could not be attributed to one directory (among
+  them every sub-directory of a tile whose long name shares its first 24
+  bytes with another tile's) starts from a fresh layer (the old one stays
+  on disk); a sub-path frame's prefs start empty once.
+- **A removed tile's name stays reserved** for its path until the path has
+  been gone 30 days, across a restart, with nothing left under it.
 - **Old shells and consoles** show the alert as a line of text.
 - **Downgrading**: an older xbind ignores the table and `.xbin/aside/`
   (names are shared again as before), uses the old names for directories'

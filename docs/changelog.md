@@ -28,8 +28,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   whoever opened a terminal on that tile — admins too — ran what was left
   there; a page of the tile's could read and rewrite its viewers' prefs of
   the other tile. Now each name has one owner path, kept by path in
-  `data/tile-names.json` (tiles and scopes), for as long as anything is left
-  under it: a directory whose name another path holds or several contest,
+  `data/tile-names.json` (tiles and scopes), until its path has been gone
+  30 days across a restart with nothing left under it: a directory whose
+  name another path holds or several contest,
   or whose name is new to it while state nothing explains is kept under it,
   is inert — not a tile, nothing in it served, never folded into the tile
   it sits in or its checkpoints; an alert of kind `tile-name` and `bx
@@ -57,10 +58,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   trojan in her tile's layer, remove the tile, and wait for an admin to
   make one there. Now, unless the creator is the person the path's owner
   entry names (re-creating their own tile keeps everything, as before), the
-  route moves that runtime state — terminal layers, env layers, build, Go
-  caches, log — to `.xbin/aside/<time>-<key>/` before it writes the tile,
-  and says so in its answer (`movedAside`); `bx tile-names` lists what is
-  there. Resource data left at the path now refuses a member, like the
+  route moves that runtime state — of the path and of every nested tile
+  under it that still holds a name: terminal layers, env layers, builds, Go
+  caches, logs, people's prefs, the tile sandboxes it defined — to
+  `.xbin/aside/<time>-<key>/` before it writes the tile, and says so in its
+  answer (`movedAside`, with what it kept), also when the create fails
+  afterwards; `bx tile-names` lists what is there. Resource data left at the path now refuses a member, like the
   vault secrets and entries before; admins create there as before.
 - **Security (low): new account ids.** `root` names the owner token's
   preferences (`data/prefs/`), so a new account may no longer be named

@@ -390,10 +390,12 @@ and a 32-bit hash) names its vault, build, Go caches, env layer, terminal
 layer, logs, run directory, cgroup leaves, archives, PRs and prefs
 buckets; its **scope data key** (`util.ScopeKey`, "/" → "~") names a
 scope's resource data. Neither is one-to-one, so each name has one owner
-path. The table, `data/tile-names.json`, holds tiles and scopes — their
-paths, the names recomputed at load — and a claim stays while anything is
-left under its names ([elements.md](/docs/elements.md) §Tile paths and the
-names xbind keeps).
+path. The table, `data/tile-names.json` (`"v"` first: 2; a table of a
+newer version fails the boot closed, saying so), holds tiles and scopes —
+their paths, the names recomputed at load — and a claim stays until its
+path has been gone 30 days across a restart with nothing left under its
+names and no inert directory to take them ([elements.md](/docs/elements.md)
+§Tile paths and the names xbind keeps).
 
 - Every creation route (`/create`, `/clone`, `/templates/new`,
   `/builtins/import`, `/git/import`), admins included, refuses a path
@@ -406,17 +408,24 @@ names xbind keeps).
   ("/" and "~" map to one data key) — pick another path".
 - **Re-creating at a removed tile's path.** Unless the creator is the
   person the path's owner entry names, the route first moves the runtime
-  state left under the path's names — its terminal layer, its directories'
-  layers, env layers, build, Go caches, log — to `.xbin/aside/<UTC
-  time>-<key>[-<n>]/` (each store as `term-<key>`, `env-<key>`,
-  `build-<key>`, `tile-<key>` (Go caches), `log-<key>.log`, beside a
-  `moved.json`), and says so in its answer: `movedAside: {dir, path, time,
-  moved: [<workspace-relative path as it was>]}`. A move that fails (one on
-  another filesystem, say) fails the create — 500, nothing claimed or
-  written; a layer a live session won't let go of — 409. xbind never
-  deletes anything in `.xbin/aside/`. Vault secrets, resource data and the
-  other leftovers refuse a member (403, as before); an admin's create keeps
-  them.
+  state left under the names of the path and of every path under it that
+  holds one (a nested tile the new tree may bring back) — terminal layers,
+  their directories' layers, env layers, builds, Go caches, logs, people's
+  prefs buckets (main's, directories', deployments'), and the tile
+  sandboxes their managers defined (stopped; their definitions dropped
+  from `data/sandboxes.json` into the aside directory's `sandboxes.json`,
+  their state with them) — to `.xbin/aside/<UTC time>-<key>[-<n>]/`, each
+  under its workspace-relative path, beside a `moved.json`, and says so in
+  its answer: `movedAside: {dir, path, time, moved: [<workspace-relative
+  path as it was, or data/sandboxes.json#<tile>>], kept: [<the removed
+  tile's vault, resource data, PR and backup records left in place>]}` —
+  in an error answer too, when the create fails after the move. A move
+  that fails (one on another filesystem, say) fails the create — 500, with
+  `movedAside` for what did move, nothing claimed or written; a layer whose
+  session xbind ended but that hasn't let go within 5 s — 409, try again.
+  xbind never deletes anything in `.xbin/aside/`. Vault secrets, resource
+  data and the other leftovers refuse a member (403, as before); an
+  admin's create keeps them.
 - A directory the scan finds is **inert** when its storage name another
   path owns; when it shares one with other paths none of which held it
   (contested: also at the first boot with no table, for tiles that already
@@ -436,8 +445,10 @@ names xbind keeps).
   bucket, under `util.DirKey(tile, path)` — the tile's storage name, `+`,
   and 32 hex digits of SHA-256 of the full path — which no other path can
   share. A layer named after a directory before (its storage name) is kept
-  for it when exactly one directory had that name at the first boot and
-  nothing but the layer is kept under it.
+  for it when exactly one directory had that name at the first boot,
+  nothing but the layer is kept under it, and no other path xbind knows of
+  (its own tile and its ancestors aside) shares the directory's first 24
+  bytes.
   `GET /backups?component=`, `POST /restore` and `POST /lifecycle` answer
   409 for a path whose storage name is another's.
 

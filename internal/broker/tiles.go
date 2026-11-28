@@ -101,7 +101,7 @@ func (b *Broker) apiBuiltinsImport(w http.ResponseWriter, r *http.Request) {
 	}
 	installed, files, err := b.tiles.Import(b.Reg.Root, body.Name, target)
 	if err != nil {
-		server.WriteError(w, http.StatusBadRequest, err.Error())
+		failAfterClaim(w, aside, http.StatusBadRequest, err.Error())
 		return
 	}
 	// Record provenance so this tile can be offered updates later

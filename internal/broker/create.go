@@ -65,7 +65,7 @@ func (b *Broker) apiCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	files, err := scaffold.Create(b.Reg.Root, o)
 	if err != nil {
-		server.WriteError(w, http.StatusBadRequest, err.Error())
+		failAfterClaim(w, aside, http.StatusBadRequest, err.Error())
 		return
 	}
 	b.assignOwner(o.Path, owner)

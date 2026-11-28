@@ -63,6 +63,15 @@ type namesFile struct {
 	ContestedRaw []string `json:"contestedRaw,omitempty"` //
 	Layers       []string `json:"layers,omitempty"`       // directories owning the terminal layer .xbin/term/<util.CompKey> made for them before this version (tilenamesalias.go)
 	LayersRaw    []string `json:"layersRaw,omitempty"`    //
+	Absent       []absent `json:"absent,omitempty"`       // claims whose path is gone from disk, since when (tilenamesprune.go)
+}
+
+// absent is a claim's path gone from disk since Since (unix seconds); Raw
+// is the path in base64 when it isn't UTF-8.
+type absent struct {
+	Path  string `json:"path,omitempty"`
+	Raw   string `json:"raw,omitempty"`
+	Since int64  `json:"since"`
 }
 
 // tileNames is the registry's claims table, in memory.
@@ -77,6 +86,10 @@ type tileNames struct {
 	gen       uint64              // bumped by every change
 	loadErr   error               // the table exists but can't be read: every scan fails until it is fixed
 
+	// absent: claim holders gone from disk, since when (unix seconds), as
+	// recorded; absentNow: those this process recorded (tilenamesprune.go)
+	absent    map[string]int64
+	absentNow map[string]bool
 	// what the last scan of this process walked: the claims of the paths
 	// that left it since are looked at for pruning (tilenamesprune.go); nil
 	// before the first, when every absent one is
@@ -96,6 +109,7 @@ func (n *tileNames) load(root string) error {
 	}
 	n.loaded = true
 	n.comp, n.scope, n.contested, n.alias = map[string]string{}, map[string]string{}, map[string][]string{}, map[string]bool{}
+	n.absent, n.absentNow = map[string]int64{}, map[string]bool{}
 	b, err := os.ReadFile(tileNamesPath(root)) // xbind-owned: data/ is masked out of every sandbox
 	if errors.Is(err, fs.ErrNotExist) {
 		n.fresh = true
@@ -109,12 +123,21 @@ func (n *tileNames) load(root string) error {
 	if len(b) > warnTableSize {
 		slog.Warn("tile names: the table is large (it still loads; the claims of paths that are gone and left nothing are dropped as scans meet them)", "file", tileNamesPath(root), "bytes", len(b))
 	}
+	var head struct {
+		V int `json:"v"`
+	}
+	if err := json.Unmarshal(b, &head); err != nil {
+		return n.failLoad(root, err)
+	}
+	switch {
+	case head.V > tileNamesVersion:
+		return n.failLoad(root, fmt.Errorf(`it is version %d, written by a newer xbind than this one (which reads version %d): run that version, or move the file aside`, head.V, tileNamesVersion))
+	case head.V != tileNamesVersion:
+		return n.failLoad(root, fmt.Errorf(`its "v" is %d: no xbind writes that (this one writes version %d)`, head.V, tileNamesVersion))
+	}
 	var f namesFile
 	if err := json.Unmarshal(b, &f); err != nil {
 		return n.failLoad(root, err)
-	}
-	if f.V != tileNamesVersion {
-		return n.failLoad(root, fmt.Errorf(`its "v" is %d, not %d`, f.V, tileNamesVersion))
 	}
 	tiles, err := joinPaths(f.Tiles, f.TilesRaw)
 	if err == nil {
@@ -168,6 +191,21 @@ func (n *tileNames) load(root string) error {
 		}
 		n.contested[k] = append(n.contested[k], p)
 	}
+	for _, a := range f.Absent {
+		if err != nil {
+			break
+		}
+		p := a.Path
+		if a.Raw != "" {
+			var raw []byte
+			if raw, err = base64.StdEncoding.DecodeString(a.Raw); err != nil {
+				err = fmt.Errorf("an absent path isn't base64: %v", err)
+				break
+			}
+			p = string(raw)
+		}
+		n.absent[p] = a.Since
+	}
 	if err != nil {
 		return n.failLoad(root, err)
 	}
@@ -188,7 +226,7 @@ func (n *tileNames) peekFresh(root string) (bool, error) {
 // tile that holds a name; moving the file aside is the operator's act, and
 // the next boot then claims anew from what is on disk.
 func (n *tileNames) failLoad(root string, err error) error {
-	n.loadErr = fmt.Errorf("%s can't be read (%v): xbind can't tell which tile owns which storage name — move it aside to have xbind claim the names of the tiles present anew (a removed tile's names, and which directory owns a terminal layer from before, are then forgotten; docs/elements.md)", tileNamesPath(root), err)
+	n.loadErr = fmt.Errorf("%s can't be read (%v): xbind can't tell which tile owns which storage name — move it aside to have xbind claim the names of the tiles present anew (a removed tile's names are then forgotten, and sub-directories' terminal layers from before this version may start fresh; docs/elements.md)", tileNamesPath(root), err)
 	return n.loadErr
 }
 
@@ -262,6 +300,16 @@ func (n *tileNames) marshal() []byte {
 	f.Contested, f.ContestedRaw = splitPaths(contested)
 	if len(f.Contested) == 0 {
 		f.Contested = nil
+	}
+	for _, p := range slices.Sorted(maps.Keys(n.absent)) {
+		if n.comp[util.CompKey(p)] != p && n.scope[util.ScopeKey(p)] != p {
+			continue // no claim of it left
+		}
+		a := absent{Path: p, Since: n.absent[p]}
+		if !utf8.ValidString(p) {
+			a.Path, a.Raw = "", base64.StdEncoding.EncodeToString([]byte(p))
+		}
+		f.Absent = append(f.Absent, a)
 	}
 	b, _ := json.MarshalIndent(f, "", " ")
 	return append(b, '\n')

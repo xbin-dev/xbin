@@ -57,12 +57,14 @@ xbind that keeps names, which also gives the paths it holds records for
 (an offloaded tile, an owner entry, a deployment record, a grant, a PR
 target) theirs. Nothing else does.
 
-- **A removed or moved tile keeps its names while something of it is
-  left** — a vault, resource data, a terminal layer, a build, a log, an
-  owner entry, a grant, a deployment or checkpoint record: the same path
-  re-created gets them back, and no other path does. Once nothing is left,
-  the name is free again. A workspace admin can release a name for good
-  (`bx tile-names release <path>`).
+- **A removed or moved tile keeps its names** — the same path re-created
+  gets them back, and no other path does. A name is free again only once
+  its path has been gone for 30 days (across a restart of xbind), nothing
+  of it is left — a vault, resource data, a terminal layer, a build, a log,
+  anyone's prefs for it, an owner entry, a grant, a deployment or
+  checkpoint record — and no directory kept inert for that name would take
+  it. A workspace admin can release a name for good (`bx tile-names release
+  <path>`).
 - **A directory that can't take its storage name is inert**: it is not a
   tile, nothing in it is served, it gets no frame, session, backend, vault
   or resources of its own, and it is never treated as part of the tile it
@@ -101,23 +103,29 @@ target) theirs. Nothing else does.
   existed when xbind first kept the names keeps working.
 - **Re-creating at a removed tile's path.** Unless you are the person the
   path's owner entry names (re-creating your own tile keeps everything),
-  the runtime state the removed tile left — its terminal layer, whatever it
-  holds, its directories' terminal layers, env layers, build, Go caches and
-  log — is not the new tile's: the creation route moves it to
-  `.xbin/aside/<UTC time>-<key>/` before it writes the tile, and its answer
-  says so (`movedAside`). An org's or the workspace's tile has no such
-  person: always moved. Vault secrets, grants and entries left there still
-  refuse a member, as before, and now resource data too; an admin creates
-  there and keeps them, as before. Only creation routes move anything: a
-  directory that comes back on disk at a path holding its names (a restored
-  branch, a `git checkout`) keeps what is under them.
+  the runtime state the removed tile left — for it and for every nested
+  tile or directory under it that still holds a name: terminal layers,
+  whatever they hold, its directories' layers, env layers, builds, Go
+  caches, logs, people's prefs for it, and the tile sandboxes its manager
+  defined (their definitions and state) — is not the new tile's: the
+  creation route moves it to `.xbin/aside/<UTC time>-<key>/` before it
+  writes the tile, and its answer says so (`movedAside`: what moved, and
+  what it kept — the vault, resource data, PR and backup records), also
+  when the create fails afterwards. An org's or the workspace's tile has no
+  such person: always moved. Vault secrets, grants and entries left there
+  still refuse a member, as before, and now resource data too; an admin
+  creates there and keeps them, as before. Only creation routes move
+  anything: a directory that comes back on disk at a path holding its names
+  (a restored branch, a `git checkout`) keeps what is under them.
 - **A directory inside a tile** has stores of its own, named after its
   tile and its full path, which no other path can share: a terminal opened
   in it keeps its own layer, a frame of its sub-path its own prefs. A
   terminal layer a directory had before 2026-11-27 stays its own when
-  exactly one directory had its name at the upgrade and nothing else (a
-  vault, a build: a tile's) is kept under that name; otherwise it stays on
-  disk unused, and that directory's terminals start from a fresh layer. A
+  exactly one directory had its name at the upgrade, nothing else (a
+  vault, a build: a tile's) is kept under that name, and no other tile or
+  path xbind knows of shares the directory's first 24 bytes; otherwise it
+  stays on disk unused, and that directory's terminals start from a fresh
+  layer. A
   sub-path frame's remembered layout starts fresh once.
 
 What changes for an existing workspace:

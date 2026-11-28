@@ -27,8 +27,8 @@ tile's storage name>`) when `cwd` is the tile, and its directory's own when
 `cwd` is a directory inside the tile (`.xbin/term/<util.DirKey(tile,
 cwd)>`, which no other path shares; a directory's layer from before
 2026-11-27 stays its own when exactly one directory had its name at the
-upgrade and nothing but the layer is kept under it — tiles.md §Tile
-names). `GET` and `DELETE /ws/term/env` report
+upgrade, nothing but the layer is kept under it and no other known path
+shares its first 24 bytes — tiles.md §Tile names). `GET` and `DELETE /ws/term/env` report
 and reset that layer; for a `cwd` in no registered tile there is none:
 `exists: false`, and the reset resets nothing (204).
 

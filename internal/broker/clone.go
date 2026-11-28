@@ -114,6 +114,7 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 	fail := func(code int, payload map[string]any) {
 		_ = os.RemoveAll(target)
 		_ = b.Reg.Rescan()
+		withMovedAside(payload, aside) // what was moved aside stays so (tilenames.go)
 		server.WriteJSON(w, code, payload)
 	}
 

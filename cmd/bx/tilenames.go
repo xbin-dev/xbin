@@ -118,6 +118,9 @@ func cmdTileNames(args []string) error {
 			size = "at least " + size
 		}
 		fmt.Printf("  aside %s: moved for %s's create at %s, %s: %s\n", a.Dir, a.Path, a.Time.Format(time.RFC3339), size, strings.Join(a.Moved, ", "))
+		if len(a.Kept) > 0 {
+			fmt.Printf("    kept in place: %s\n", strings.Join(a.Kept, ", "))
+		}
 	}
 	printTileNameRefusals(out.Refused)
 	return nil
@@ -130,6 +133,7 @@ type asideRow struct {
 	Path    string    `json:"path"`
 	Time    time.Time `json:"time"`
 	Moved   []string  `json:"moved"`
+	Kept    []string  `json:"kept,omitempty"`
 	Bytes   int64     `json:"bytes"`
 	Partial bool      `json:"partial,omitempty"`
 }
