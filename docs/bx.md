@@ -296,7 +296,10 @@ bx homes status                        where each person's home is kept:
                                        volumes; problems (admin; fails when
                                        there is one — docs/protocol/homes.md);
                                        a moved home's verified digest and
-                                       its kept original (path, size, since)
+                                       its kept original (path, size, since),
+                                       how many of the person's homes on
+                                       tiles the volume holds, and the kept
+                                       originals of those a move took
 bx homes migrate <user>                move the person's unencrypted home
                                        into their encrypted volume now:
                                        preflight, copy, verify, switch over
@@ -307,7 +310,10 @@ bx homes migrate <user>                move the person's unencrypted home
                                        it again to resume) — and fails unless
                                        the home is encrypted at the end.
                                        homes/<user> is never changed: it is
-                                       kept, unencrypted, as it was. An
+                                       kept, unencrypted, as it was. The
+                                       person's homes on tiles they have not
+                                       trusted move with it, each verified,
+                                       their originals kept too. An
                                        unfinished move says where its copy
                                        is kept
 bx homes migrate --drop <user>         remove an unfinished move's copy (a

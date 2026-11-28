@@ -126,6 +126,7 @@ func cmdHomesMigrate(user string) error {
 		Result, State, Why, Path, Digest, Partial string
 		Verified                                  int64
 		Kept                                      *homeKept
+		Trees                                     []struct{ ID, Tile, Source, Digest string }
 		Copied, Skipped, Written                  int64
 		Notes                                     []string
 	}
@@ -143,6 +144,11 @@ func cmdHomesMigrate(user string) error {
 		}
 		if k := out.Kept; k != nil {
 			fmt.Printf("  kept original: %s (%s) — unencrypted on this host, never mounted again, never removed by xbind\n", k.Path, homeSize(k.Bytes))
+		}
+		for _, t := range out.Trees {
+			if t.ID != "" {
+				fmt.Printf("  its home on tile %s moved with it, verified digest %s; kept original: %s (unencrypted on this host, never removed by xbind)\n", t.Tile, t.Digest, t.Source)
+			}
 		}
 		return nil
 	case "not-migrated":
