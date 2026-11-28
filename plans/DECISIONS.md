@@ -6959,3 +6959,85 @@ here: cut from the old end, never reword.
     path that reaches a site through a local variable. (5) An Optional
     bind is left out for ANY failure to open its source, a missing
     directory included: a reader is told, never kept out.
+- **D260 — A confined run's output bound holds, and output past it is
+  never decided on: stdout over its bound fails the run by default, cutting
+  is a caller's choice for what it only shows (2026-11-28; branch
+  `sec/outcap`).** RESOLVED. internal/confine (`Cmd.MaxOutput`,
+  `Cmd.Truncate`, `*OutputCapError`, `ErrOutputCap`), and every caller.
+  - **The bug.** `confine.Run` keeps a tool's stdout and stderr in memory,
+    "per stream; 0 = 64 MiB (the rest is dropped)". The writer embedded
+    `bytes.Buffer`, so it was an `io.ReaderFrom`; os/exec's `io.Copy` uses
+    `ReadFrom` over `Write`, and the bound was never applied in any
+    release. Every tool xbind runs on sandbox-writable data printed into
+    xbind's heap as much as a tile's writer made it print: a diff, a
+    listing of millions of files, a gigabyte commit subject — a denial of
+    service on the workspace from anyone who can write a tile (a member, a
+    backend, an agent).
+  - **Why not just apply the cap as documented.** Every caller had, in
+    practice, always received the whole output. Cut silently, a listing
+    scanned for what to refuse (the estimate's walk, the untracked list),
+    a parsed answer (go list's modules, the seed's sqlite report, gc's
+    surviving trees) or a verification is decided on a part — and the
+    writer pads the output so that the line that matters falls past the
+    cut. So: **fail closed by default.** Stdout past the bound ends the
+    tool (the sandbox's init, which takes everything in it; the direct
+    child) and Run returns the first MaxOutput bytes with an
+    `*OutputCapError{Tool, Stream, Max}` — "git said more than 64 MiB:
+    stopped", `errors.Is(err, ErrOutputCap)`; xbind never holds more than
+    the bound (the buffer grows to it, not past it). **Truncation is
+    opt-in** (`Cmd.Truncate`): the first MaxOutput bytes, no error, the
+    tool neither blocked nor ended, its exit status its answer — for
+    output that is only shown, for a tool whose exit status is the answer
+    (stdout unread: a copy or a removal must never be ended halfway for
+    what it printed), and for callers that ask for limit+1 to tell "too
+    much" themselves (written believing the cap worked). **Stderr** is
+    diagnostics, always cut silently: the callers that read it (a
+    branch's "already exists", capture's vanished-file retry, the
+    index-rebuild retry, error texts) only ever turn a miss into a
+    failure, never into an acceptance.
+  - **The audit, in short** (caller — who grows the output — bound —
+    mode — what a person sees past it):
+    `/git/diff` (diff/show) — the tile's writers — 64 MiB — Truncate,
+    cut at a line — `truncated`, `note`, shown in the Code panel;
+    `/git/log --numstat` — the commits' file lists — 64 MiB — Truncate,
+    the commit cut into left out — `truncated`, `note`;
+    `/git/remote-info` ls-remote — the remote — 64 MiB — fail, and only
+    HEAD and the tags asked for — 502 in words;
+    the untracked list (`?untracked=1`) — files left in a tile — 64 MiB —
+    fail — `untrackedError` in words;
+    the estimate's walk — the work tree — 256 MiB — fail — the entries
+    refusal, as before;
+    go build (confined and direct) — the tile's code — 1 MiB — Truncate
+    (shown; exit status the verdict) — the first 1 MiB of errors;
+    D166's go list — the tile's module graph — 4 MiB — fail — the tile's
+    error in the bound's words;
+    seed rsync and cp — a line per socket the backend made — 1 MiB —
+    Truncate (unread); seed sqlite report — a line per database — 64 MiB
+    (4 MiB nominal before, raised so a sqlite-per-tenant volume of some
+    400 000 databases still seeds) — fail — the seed partial, in words;
+    checkpoint diff patch (16 MiB+1) and summary (64 MiB, the record cut
+    into left out), deploy log (32 MiB+1), the Agent tab's card patch
+    (64/192 KiB+1), file lists (room for maxChanges whole records) and
+    full diff (16 MiB+1) — Truncate, as each documents;
+    tree.go's find -delete and cp -a — nothing on stdout — Truncate;
+    du, every capture/record/drift/gc/purge/known/materialize/refresh
+    script, the backup's cat-file (bounded by xbind's own input) and fsck,
+    merge-file (an input file is at most 32 MiB), format-patch, the
+    preview's answer (20 MiB; a picture past 12 MiB is refused anyway),
+    remote get-url, the template counts (past the bound: "not counted"),
+    mkfs.erofs, init/add/commit -q/fetch -q/reset -q/switch — default:
+    their stdout is fixed, empty or bounded by xbind's own numbers.
+  - **Never break users.** Nothing within these bounds changes. Past them,
+    what worked only because no bound applied: a Code panel diff or
+    history over 64 MiB (now cut, saying so — the browser could not show
+    one anyway); remote-info of a repository listing more than 64 MiB of
+    refs (now asked for HEAD and tags only, which works for it);
+    a seed of a volume with more than ~30 000 sqlite files (bound raised);
+    rsync's lines for many sockets (cut, unread). The rest fail only past
+    sizes no ordinary workspace reaches, in words, never silently.
+  - **Elsewhere.** `internal/tilesbx`'s run output (`headTail`) had a real
+    bound — its writers are Write-only; now pinned by a test through a
+    socket copy. The direct (isolation off) go build used
+    `CombinedOutput`: now the same 1 MiB. xbind's own fixed tools on its
+    own data (gocryptfs, fusermount, newuidmap, go env, nvidia-smi, the
+    release build) are left as they are.

@@ -42,6 +42,8 @@ func DiskUsage(ctx context.Context, dir string) (int64, error) {
 	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
+	// one line, parsed into a usage that counts against limits: past 1 MiB
+	// the run fails (Cmd.MaxOutput), never a number read from a cut line
 	res, err := Run(ctx, Cmd{Argv: []string{"du", "-skx", "--", dir}, Dir: dir, ReadOnlyDir: true, // bind-ok: the caller's word (this file's rule), checked at each call by TestNoPlainBind
 		Env: []string{"LC_ALL=C"}, FSCaps: true, Timeout: treeTimeout, MaxOutput: 1 << 20})
 	if err != nil {
@@ -76,8 +78,10 @@ func RemoveAll(ctx context.Context, dir string) error {
 	case !fi.IsDir():
 		return os.Remove(dir)
 	}
+	// Truncate: find's exit status is the answer and its stdout unread — a
+	// remove is never ended halfway for what it printed
 	if _, err := Run(ctx, Cmd{Argv: []string{"find", dir, "-xdev", "-mindepth", "1", "-delete"}, Dir: dir, // bind-ok: the caller's word (this file's rule), checked at each call by TestNoPlainBind
-		Env: []string{"LC_ALL=C"}, FSCaps: true, Timeout: treeTimeout, MaxOutput: 1 << 20}); err != nil {
+		Env: []string{"LC_ALL=C"}, FSCaps: true, Timeout: treeTimeout, MaxOutput: 1 << 20, Truncate: true}); err != nil {
 		return fmt.Errorf("remove %s: %w", dir, err)
 	}
 	if err := os.Remove(dir); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -113,8 +117,10 @@ func CopyTree(ctx context.Context, src, dst string) error {
 		return fmt.Errorf("copy: %s and %s nest", src, dst)
 	}
 	argv := []string{"cp", "-a", "--preserve=xattr", "--reflink=auto", "--", src + "/.", dst + "/"}
+	// Truncate: cp's exit status is the answer and its stdout unread — a
+	// copy is never ended halfway for what it printed
 	if _, err := Run(ctx, Cmd{Argv: argv, Dir: dst, Binds: []sandbox.Bind{RO(src)}, // bind-ok: the caller's word (this file's rule), checked at each call by TestNoPlainBind
-		Env: []string{"LC_ALL=C"}, FSCaps: true, Timeout: treeTimeout, MaxOutput: 1 << 20}); err != nil {
+		Env: []string{"LC_ALL=C"}, FSCaps: true, Timeout: treeTimeout, MaxOutput: 1 << 20, Truncate: true}); err != nil {
 		return fmt.Errorf("copy %s: %w", src, err)
 	}
 	return nil

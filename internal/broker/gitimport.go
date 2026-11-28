@@ -65,11 +65,52 @@ func repoNameFromURL(u string) string {
 // a tile, whose writers replace what is on its path, and is bound without
 // following a link (D257). "" for a command that needs no directory.
 func remoteGit(ctx context.Context, root, dir string, timeout time.Duration, args ...string) (string, error) {
-	c := confine.Cmd{Root: root, Dir: dir, Net: confine.NetHost, Timeout: timeout}
+	return remoteGitCmd(ctx, confine.Cmd{Root: root, Dir: dir, Timeout: timeout}, args...)
+}
+
+// remoteGitCmd is remoteGit for a run c says more of (its bound).
+func remoteGitCmd(ctx context.Context, c confine.Cmd, args ...string) (string, error) {
+	c.Net = confine.NetHost
 	if home, err := os.UserHomeDir(); err == nil && pathIsDir(filepath.Join(home, ".ssh")) {
 		c.Binds = append(c.Binds, sandbox.Bind{Src: filepath.Join(home, ".ssh"), Dst: "/root/.ssh", RO: true}) // bind-ok: the daemon's own ~/.ssh
 	}
 	return confine.GitCmd(ctx, c, args...)
+}
+
+// remoteInfoMax bounds what ls-remote may say of a remote (confine's
+// default bound; a var for the tests).
+var remoteInfoMax = 64 << 20
+
+// remoteInfo is a remote's default branch and its tags, newest first: an
+// ls-remote of HEAD and the tags alone, confined as remoteGit runs. What
+// else a remote holds — a code review host's refs/changes, millions of
+// them — is never asked for (protocol v2 filters it at the remote), so the
+// answer stays the size of what is shown; past remoteInfoMax all the same,
+// the error (confine.ErrOutputCap).
+func remoteInfo(ctx context.Context, url string) (string, []string, error) {
+	out, err := remoteGitCmd(ctx, confine.Cmd{Timeout: 25 * time.Second, MaxOutput: remoteInfoMax},
+		"ls-remote", "--symref", "--", url, "HEAD", "refs/tags/*")
+	if err != nil {
+		return "", nil, err
+	}
+	var defaultBranch string
+	var tags []string
+	for _, line := range strings.Split(string(out), "\n") {
+		if s, ok := strings.CutPrefix(line, "ref: "); ok { // "ref: refs/heads/main\tHEAD"
+			if b, _, _ := strings.Cut(s, "\t"); strings.HasPrefix(b, "refs/heads/") {
+				defaultBranch = strings.TrimPrefix(b, "refs/heads/")
+			}
+			continue
+		}
+		_, ref, ok := strings.Cut(line, "\t")
+		if !ok {
+			continue
+		}
+		if t, ok := strings.CutPrefix(ref, "refs/tags/"); ok {
+			tags = append(tags, strings.TrimSuffix(t, "^{}")) // deref annotated tags
+		}
+	}
+	return defaultBranch, dedupSortTags(tags), nil
 }
 
 func pathIsDir(p string) bool { fi, err := os.Stat(p); return err == nil && fi.IsDir() }
@@ -89,29 +130,15 @@ func (b *Broker) apiGitRemoteInfo(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, "provide a git URL (https://…, git@…:…, ssh://…)")
 		return
 	}
-	out, err := remoteGit(r.Context(), "", "", 25*time.Second, "ls-remote", "--symref", "--", url)
+	defaultBranch, tags, err := remoteInfo(r.Context(), url)
+	if errors.Is(err, confine.ErrOutputCap) {
+		server.WriteError(w, http.StatusBadGateway, "the repo lists more tags than can be shown: "+firstLine(err.Error()))
+		return
+	}
 	if err != nil {
 		server.WriteError(w, http.StatusBadGateway, "cannot reach the repo: "+firstLine(err.Error()))
 		return
 	}
-	var defaultBranch string
-	var tags []string
-	for _, line := range strings.Split(string(out), "\n") {
-		if s, ok := strings.CutPrefix(line, "ref: "); ok { // "ref: refs/heads/main\tHEAD"
-			if b, _, _ := strings.Cut(s, "\t"); strings.HasPrefix(b, "refs/heads/") {
-				defaultBranch = strings.TrimPrefix(b, "refs/heads/")
-			}
-			continue
-		}
-		_, ref, ok := strings.Cut(line, "\t")
-		if !ok {
-			continue
-		}
-		if t, ok := strings.CutPrefix(ref, "refs/tags/"); ok {
-			tags = append(tags, strings.TrimSuffix(t, "^{}")) // deref annotated tags
-		}
-	}
-	tags = dedupSortTags(tags)
 	server.WriteJSON(w, http.StatusOK, map[string]any{"defaultBranch": defaultBranch, "tags": tags, "remote": url})
 }
 

@@ -931,3 +931,50 @@ func TestSeedBlobWalkBeneath(t *testing.T) {
 		t.Errorf("walked %v, want %v", got, want)
 	}
 }
+
+// A seed's confined runs keep a bounded part of what they print (it once
+// kept all of it, in xbind's memory): rsync's stdout — a line for every
+// socket or FIFO the primary's backend made, unread, the exit status the
+// answer — is cut at its bound and the copy runs on to its end; the sqlite
+// step's report, read and decided on, fails the seed past its bound, saying
+// so, rather than pass a database whose line was cut off.
+func TestSeedOutputBounds(t *testing.T) {
+	needTools(t)
+	defer func(l, r int) { seedListMax, seedReportMax = l, r }(seedListMax, seedReportMax)
+	seedListMax = 64
+	f := newSeedFx(t)
+	ana := deployPerson(t, f.b, fxAdmin)
+	from, to := f.mount(fxCalendar, "main", "files"), f.mount(fxCalendar, "dev", "files")
+	f.write(from, map[string]string{"a.txt": "alpha"})
+	for i := range 20 {
+		if err := syscall.Mkfifo(filepath.Join(from, fmt.Sprintf("a-fifo-with-a-long-name-%02d", i)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.seed(ana, seedReq(fxCalendar, "dev")); err != nil {
+		t.Fatal(err)
+	}
+	if m := f.meta(fxCalendar, "dev"); m.State != nsSeeded {
+		t.Fatalf("rsync's unread stdout over its bound: dev's ns.json %+v, want seeded", m)
+	}
+	if got, _ := os.ReadFile(filepath.Join(to, "a.txt")); string(got) != "alpha" {
+		t.Errorf("dev's a.txt = %q: the copy didn't run to its end", got)
+	}
+	for _, c := range f.runs {
+		if c.Argv[0] == "rsync" && (!c.Truncate || c.MaxOutput != 64) || c.Argv[0] == "python3" && c.Truncate {
+			t.Errorf("%s: Truncate %v, bound %d", c.Argv[0], c.Truncate, c.MaxOutput)
+		}
+	}
+
+	seedReportMax = 64
+	for _, db := range []string{"one.db", "two.db", "three.db"} {
+		sqliteDB(t, filepath.Join(from, db), 2)
+	}
+	if _, err := f.seed(ana, seedReq(fxCalendar, "dev")); err != nil {
+		t.Fatal(err)
+	}
+	want := "sqlite backup: python3 said more than 64 bytes: stopped"
+	if m := f.meta(fxCalendar, "dev"); m.State != nsPartial || m.Step != "copying files (filesystem)" || !strings.Contains(m.Error, want) {
+		t.Fatalf("the sqlite report over its bound: dev's ns.json %+v, want partial at copying files, %q", m, want)
+	}
+}

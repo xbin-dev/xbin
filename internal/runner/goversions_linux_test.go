@@ -8,6 +8,7 @@ package runner
 import (
 	"archive/zip"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -317,6 +318,15 @@ func TestConfinedGoVersionsUnprunedIndirect(t *testing.T) {
 	edited, err := r.listModules(context.Background(), tc, "./backend", work.GoWork, nil)
 	if err != nil || !reflect.DeepEqual(comparable(edited), had) {
 		t.Errorf("with the line in go.mod: %+v %v", edited, err)
+	}
+	// the list is decided on: past its bound, the bound's error — never a
+	// list cut short, nor what go said on stderr before it was ended
+	listMax := goListMax
+	goListMax = 64
+	cut, err := r.listModules(context.Background(), tc, "./backend", work.GoWork, nil)
+	goListMax = listMax
+	if !errors.Is(err, confine.ErrOutputCap) || err.Error() != "go said more than 64 bytes: stopped" || cut != nil {
+		t.Errorf("a list over its bound: %+v %v", cut, err)
 	}
 	bin, err := r.build(tc)
 	if err != nil {

@@ -137,6 +137,14 @@ func newSnapper(root, work string, emit func(agent.Event)) *snapper {
 // their files. A link in the way fails the snapshot, and the session's
 // diffs go off (run).
 func (s *snapper) git(ctx context.Context, args ...string) ([]byte, error) {
+	return s.gitShown(ctx, 0, args...)
+}
+
+// gitShown is git for an answer only shown — a card's patch, its list of
+// files — of which max bytes are kept, cut there with no error and git
+// left to run to its end (confine's Truncate). git (max 0) is for what is
+// decided on: past confine's default bound the run fails.
+func (s *snapper) gitShown(ctx context.Context, max int, args ...string) ([]byte, error) {
 	full := append([]string{"--git-dir=" + s.gitDir, "--work-tree=" + s.work,
 		"-c", "core.excludesFile=" + filepath.Join(s.gitDir, "xbin-excludes"), "-c", "core.quotePath=false",
 		"-c", "core.autocrlf=false", "-c", "gc.auto=0"}, args...)
@@ -144,9 +152,16 @@ func (s *snapper) git(ctx context.Context, args ...string) ([]byte, error) {
 		full = args
 	}
 	// bind-ok: Dir is the snapshotter's own directory, made by MkdirTemp (0700, a random name in xbind's temp directory)
-	out, err := confine.GitCmd(ctx, confine.Cmd{Dir: s.gitDir, Binds: []sandbox.Bind{confine.ROIn(s.root, s.work)}, Timeout: diffTimeout}, full...)
+	out, err := confine.GitCmd(ctx, confine.Cmd{Dir: s.gitDir, Binds: []sandbox.Bind{confine.ROIn(s.root, s.work)}, Timeout: diffTimeout,
+		MaxOutput: max, Truncate: max > 0}, full...)
 	return []byte(out), err
 }
+
+// changesMax bounds the file lists a card reads (name-status, numstat):
+// room for maxChanges records whatever their paths (a path git can add is
+// under 4 KiB; a rename's record holds two), so a list cut there holds the
+// first maxChanges whole. A var for the tests.
+var changesMax = maxChanges*(2*4096+16) + 4096
 
 func (s *snapper) enqueue(j diffJob) {
 	if s == nil {
@@ -393,7 +408,7 @@ func (s *snapper) report(d map[string]any, from, to string, capBytes int) {
 	if err != nil || len(changes) == 0 {
 		return
 	}
-	patch, _ := s.git(ctx, "diff-tree", "-r", "-M", "-p", "--no-color", "--no-ext-diff", "--no-textconv", from, to)
+	patch, _ := s.gitShown(ctx, capBytes+1, "diff-tree", "-r", "-M", "-p", "--no-color", "--no-ext-diff", "--no-textconv", from, to)
 	truncated := false
 	if len(patch) > capBytes {
 		patch, truncated = patch[:capBytes], true
@@ -412,7 +427,7 @@ func (s *snapper) report(d map[string]any, from, to string, capBytes int) {
 }
 
 func (s *snapper) changes(ctx context.Context, from, to string) ([]FileChange, error) {
-	ns, err := s.git(ctx, "diff-tree", "-r", "-M", "-z", "--name-status", from, to)
+	ns, err := s.gitShown(ctx, changesMax, "diff-tree", "-r", "-M", "-z", "--name-status", from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -445,17 +460,20 @@ func (s *snapper) changes(ctx context.Context, from, to string) ([]FileChange, e
 		idx[c.Path] = len(out)
 		out = append(out, c)
 	}
-	num, err := s.git(ctx, "diff-tree", "-r", "-M", "-z", "--numstat", from, to)
+	num, err := s.gitShown(ctx, changesMax, "diff-tree", "-r", "-M", "-z", "--numstat", from, to)
 	if err != nil {
 		return out, nil
 	}
-	// "add\tdel\tpath\0", or "add\tdel\t\0old\0new\0" for a rename; "-" = binary
+	// "add\tdel\tpath\0", or "add\tdel\t\0old\0new\0" for a rename; "-" = binary.
+	// The records come in name-status's order: only as many are read as
+	// it listed, so a record changesMax cut into is never one of them.
 	f = strings.Split(string(num), "\x00")
-	for i := 0; i < len(f); i++ {
+	for i, n := 0, 0; i < len(f) && n < len(out); i++ {
 		parts := strings.SplitN(f[i], "\t", 3)
 		if len(parts) != 3 {
 			continue
 		}
+		n++
 		path := parts[2]
 		if path == "" && i+2 < len(f) {
 			path = f[i+2]

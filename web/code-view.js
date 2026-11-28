@@ -203,7 +203,9 @@ export class BxCodeDiff extends LitElement {
     return html`
       ${this._head(p)}
       <div class="main">
+        ${this._diff.note ? html`<span class="muted" data-note>${this._diff.note}</span>` : nothing}
         ${p.text ? html`<pre class="diff hljs">${unsafeHTML(diffHTML(p.text))}</pre>`
+          : this._diff.note ? nothing
           : html`<span class="muted">${this.rev ? 'no changes in this commit' : this.path ? 'this file has no uncommitted changes now' : 'nothing to commit'}</span>`}
       </div>`;
   }

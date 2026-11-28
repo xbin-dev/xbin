@@ -2,7 +2,9 @@ package confine
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -91,5 +93,96 @@ func TestTraceRuns(t *testing.T) {
 	}
 	if b2, _ := os.ReadFile(trace); string(b2) != string(b) {
 		t.Errorf("a run without XBIN_CONFINE_TRACE traced: %q", b2)
+	}
+}
+
+// MaxOutput bounds what xbind keeps of a tool's output — a tool run on a
+// tile's data says as much as the tile's writer makes it say. Up to v0.3.85
+// the bound was never applied: the buffer embedded bytes.Buffer, whose
+// ReadFrom os/exec's copy prefers to Write, so the whole output was kept in
+// xbind's memory whatever the cap. Direct here (isolation off); the same
+// checks run in a sandbox in TestMaxOutputSandboxed.
+func TestMaxOutput(t *testing.T) {
+	if Isolated() {
+		t.Fatal("confinement is on in a unit test")
+	}
+	checkMaxOutput(t)
+	// nothing a writer can be asked for goes around Write
+	var w any = &capped{max: 1}
+	if _, ok := w.(io.ReaderFrom); ok {
+		t.Error("capped is an io.ReaderFrom: a copy into it skips the cap")
+	}
+}
+
+// checkMaxOutput is the output bound's contract, as Run keeps it however
+// it runs the tool (direct, or in the sandbox a caller configured).
+func checkMaxOutput(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	const max = 64 << 10
+
+	// over the bound on stdout, by default: the first max bytes, a typed
+	// error in a person's words, and the tool ended there — one that would
+	// print forever (a pipeline: its processes too) ends at the bound, not
+	// at the deadline, and xbind holds no more than the bound
+	for _, argv := range [][]string{{"yes"}, {"sh", "-c", "yes | cat"}} {
+		start := time.Now()
+		res, err := Run(ctx, Cmd{Argv: argv, MaxOutput: max, Timeout: time.Minute})
+		var oe *OutputCapError
+		if !errors.As(err, &oe) || !errors.Is(err, ErrOutputCap) {
+			t.Fatalf("%v over its bound: err %v, want an *OutputCapError", argv, err)
+		}
+		if want := argv[0] + " said more than 64 KiB: stopped"; oe.Tool != argv[0] || oe.Stream != "stdout" || oe.Max != max || err.Error() != want {
+			t.Errorf("%v over its bound: %+v %q, want %q", argv, *oe, err, want)
+		}
+		if len(res.Stdout) != max || cap(res.Stdout) > max || strings.Trim(string(res.Stdout), "y\n") != "" {
+			t.Errorf("%v over its bound: kept %d bytes (room for %d) of its stdout, want its first %d", argv, len(res.Stdout), cap(res.Stdout), max)
+		}
+		if took := time.Since(start); took > 15*time.Second {
+			t.Errorf("%v over its bound ran on for %s: it was not ended at the bound", argv, took)
+		}
+	}
+	// the default bound is 64 MiB
+	res, err := Run(ctx, Cmd{Argv: []string{"head", "-c", fmt.Sprint(64<<20 + 1), "/dev/zero"}})
+	if err == nil || err.Error() != "head said more than 64 MiB: stopped" || len(res.Stdout) != 64<<20 {
+		t.Errorf("64 MiB and a byte with the default bound: kept %d bytes, err %v", len(res.Stdout), err)
+	}
+
+	// under or at the bound: everything, as ever
+	res, err = Run(ctx, Cmd{Argv: []string{"sh", "-c", "printf abc; printf defgh >&2"}, MaxOutput: 4})
+	if err != nil || string(res.Stdout) != "abc" || string(res.Stderr) != "defg" {
+		t.Errorf("under the bound: stdout %q stderr %q err %v; want abc, defg (stderr cut at 4)", res.Stdout, res.Stderr, err)
+	}
+	res, err = Run(ctx, Cmd{Argv: []string{"printf", "abcd"}, MaxOutput: 4})
+	if err != nil || string(res.Stdout) != "abcd" {
+		t.Errorf("at the bound: stdout %q err %v", res.Stdout, err)
+	}
+
+	// stderr over its bound is diagnostics: dropped, no error, the tool
+	// runs on to its end
+	res, err = Run(ctx, Cmd{Argv: []string{"sh", "-c", "head -c 3000000 /dev/zero >&2; echo ran-on"}, MaxOutput: max})
+	if err != nil || len(res.Stderr) != max || string(res.Stdout) != "ran-on\n" {
+		t.Errorf("stderr over its bound: kept %d bytes of it, stdout %q, err %v; want %d, ran-on, no error", len(res.Stderr), res.Stdout, err, max)
+	}
+
+	// Truncate: stdout's first bytes, no error, the tool neither blocked nor
+	// ended — its exit status is still its answer
+	for code, want := range map[int]error{0: nil, 3: &ExitError{Code: 3, Stderr: "ran-on"}} {
+		script := fmt.Sprintf("head -c 3000000 /dev/zero; echo ran-on >&2; exit %d", code)
+		res, err = Run(ctx, Cmd{Argv: []string{"sh", "-c", script}, MaxOutput: max, Truncate: true})
+		if fmt.Sprint(err) != fmt.Sprint(want) || len(res.Stdout) != max || cap(res.Stdout) > max || string(res.Stderr) != "ran-on\n" {
+			t.Errorf("Truncate, exit %d: kept %d bytes, stderr %q, err %v; want %d, ran-on, %v", code, len(res.Stdout), res.Stderr, err, max, want)
+		}
+		if c, _ := ExitCode(err); c != code {
+			t.Errorf("Truncate, exit %d: exit code %d", code, c)
+		}
+	}
+
+	// git's wrappers pass the error on as it is: no "exit status" of the
+	// kill in its place
+	dir := testRepo(t)
+	out, err := GitBytes(ctx, Cmd{Dir: dir, ReadOnlyDir: true, MaxOutput: 8}, "log", "--format=%H") // bind-ok: the test's own temporary repository
+	if !errors.Is(err, ErrOutputCap) || err.Error() != "git said more than 8 bytes: stopped" || len(out) != 8 {
+		t.Errorf("git over its bound: %q, %v", out, err)
 	}
 }

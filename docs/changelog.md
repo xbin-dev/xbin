@@ -12,6 +12,45 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-28
 
+- **Security: a tile's writer decided how much memory xbind spent on a
+  tool's output** (every release up to v0.3.85). xbind runs git, go, du,
+  find, rsync and its own scripts on your tile's data in a throwaway
+  sandbox ([isolation.md](/docs/isolation.md) §Confined tool runs) and
+  keeps what the tool prints in memory. The bound on that — 64 MiB a
+  stream unless a run sets less — was never applied: whatever made a tool
+  print — a huge diff, a listing of millions of files, a commit subject of
+  a gigabyte — was held whole, so a member with a tile, or a backend or an
+  agent writing it, could exhaust the daemon's memory for the whole
+  workspace. The bounds hold now, and nothing is decided on output cut
+  short: a tool whose answer xbind reads and acts on is ended at its bound
+  and the operation fails in words ("git said more than 64 MiB:
+  stopped"); output that is only shown is cut there and says so; a tool's
+  stderr past its bound is dropped. What you can see:
+  - `GET /git/diff` past 64 MiB answers its first 64 MiB, cut at a line,
+    with `truncated: true` and a `note`; `GET /git/log` past 64 MiB of
+    git's answer (the commits' file lists) lists the commits that fit,
+    leaving out the one it cut into, with `truncated` and a `note`. The
+    Code panel now shows either answer's `note` — git's failure too —
+    instead of an empty pane.
+  - `GET /git/remote-info` asks the remote for `HEAD` and its tags only,
+    no longer every ref (a review host's millions); tags past 64 MiB:
+    502 "the repo lists more tags than can be shown: …".
+  - The partition overview's `?untracked=1` (`bx doctor`): a listing past
+    64 MiB is `untrackedError` "listing <tile>'s untracked files: git said
+    more than 64 MiB: stopped", never a count of a cut list.
+  - A deployment's estimate (pausing live reload, adding a deployment):
+    a work-tree listing past 256 MiB is refused as before — the walk is
+    now ended there.
+  - A Go build's output (the failed build's text) is its first 1 MiB,
+    without isolation too; the upgrade check's `go list` past 4 MiB is
+    that tile's error "go said more than 4 MiB: stopped".
+  - Seeding a deployment's data: the sqlite step's report, a line per
+    database, fails the seed past 64 MiB, in words (it was nominally
+    4 MiB); rsync's notices of skipped sockets and FIFOs are cut and
+    never fail a copy.
+  - The Agent tab's change cards and full diffs, the checkpoint diff and
+    the deploy log keep the caps they document — now in memory too.
+
 - **resources: no decrypted view is mounted again once xbind is stopping.**
   A delivery still in flight at shutdown (a notice to a delegation holder,
   partition mail) reaches its tile through the proxy, which mounts the

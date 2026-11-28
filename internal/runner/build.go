@@ -73,8 +73,10 @@ func (r *Runner) build(c *registry.Component) (string, error) {
 			"GOCACHE="+filepath.Join(r.Root, ".xbin", "cache", "go-build"),
 			"GOWORK="+gowork,
 		)
-		if outp, err := cmd.CombinedOutput(); err != nil {
-			return "", &BuildError{Output: withHint(string(outp), work)}
+		outp := &buildOut{max: buildOutputMax} // one writer: one pipe for both streams, as CombinedOutput
+		cmd.Stdout, cmd.Stderr = outp, outp
+		if err := cmd.Run(); err != nil {
+			return "", &BuildError{Output: withHint(string(outp.b), work)}
 		}
 		r.GoVersions.Built(c.Path)
 		return out, nil
@@ -212,6 +214,26 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 	return nil
 }
 
+// buildOutputMax bounds what a build's output keeps (a var for the tests):
+// the tile's code decides how much a compiler says about it, and the output
+// is only shown (BuildError) — the build's exit status is its verdict — so
+// past the bound it is cut, never the build ended for it.
+var buildOutputMax = 1 << 20
+
+// buildOut keeps the first max bytes a direct build prints (isolation off)
+// and drops the rest.
+type buildOut struct {
+	b   []byte
+	max int
+}
+
+func (w *buildOut) Write(p []byte) (int, error) {
+	if room := w.max - len(w.b); room > 0 {
+		w.b = append(w.b, p[:min(len(p), room)]...)
+	}
+	return len(p), nil
+}
+
 // goBuildCmd is runGoBuild's confined run, and the directories it writes
 // that must exist before it starts. It is pure: it reads the toolchain and
 // the host paths it binds, and makes and runs nothing.
@@ -280,7 +302,7 @@ func (r *Runner) goBuildCmd(c *registry.Component, entry string, g goBuild) (con
 	return confine.Cmd{
 		Argv: []string{tc.gobin, "build", "-buildvcs=false", "-o", g.out, entry},
 		Root: r.treeRoot(src), Dir: c.Dir, DirFrom: g.dirFrom, ReadOnlyDir: true, Binds: binds, Env: env, Net: net,
-		Timeout: 20 * time.Minute, MaxOutput: 1 << 20,
+		Timeout: 20 * time.Minute, MaxOutput: buildOutputMax, Truncate: true,
 	}, dirs, nil
 }
 

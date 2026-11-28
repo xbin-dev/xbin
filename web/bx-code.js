@@ -400,7 +400,8 @@ export class BxCode extends LitElement {
             </div>
             <div class="meta">${c.author ?? ''} · ${c.date ? relTime(Date.parse(c.date) / 1000) : ''}</div>
           </div>`)}
-        ${commits.length === 0 ? html`<span class="muted">no commits yet</span>` : nothing}
+        ${this._log?.note ? html`<span class="muted" data-note>${this._log.note}</span>`
+          : commits.length === 0 ? html`<span class="muted">no commits yet</span>` : nothing}
       </div>`;
   }
 
@@ -478,6 +479,7 @@ export class BxCode extends LitElement {
           ${this._diff.diff ? html`<span class="stat">
             <span class="pl">+${s.add}</span> <span class="mi">−${s.del}</span> · ${s.files} file${s.files === 1 ? '' : 's'}</span>` : nothing}
         </div>
+        ${this._diff.note ? html`<span class="muted" data-note>${this._diff.note}</span>` : nothing}
         <pre class="diff hljs">${unsafeHTML(diffHTML(this._diff.diff))}</pre>`;
     }
     if (!this._sel) return html`<span class="muted">select a file</span>`;

@@ -158,6 +158,18 @@ The store is xbind's: masked from every terminal, and only confined tools
 open it. Extracting a checkpoint, the deploy log, the diff and the fetch
 remote's view repository run the same way.
 
+**What a confined tool prints is bounded.** Your tile's content decides how
+much a tool says about it — a diff is as big as the change, a listing as
+long as the tree — and xbind holds it in memory, so every run keeps at most
+its bound of each stream (64 MiB unless the job sets less). Past it, output
+xbind reads and acts on — a listing it counts or refuses, ids it parses, a
+report it judges — ends the tool and fails the job with the bound in words
+("git said more than 64 MiB: stopped"), never decided on a part; output
+that is only shown to you (the Code panel's diff and history, a build's
+errors, the Agent tab's cards) is cut and says so; stderr is cut. The
+answers that carry it are in the [changelog](/docs/changelog.md)
+(2026-11-28).
+
 **A run that shows another path at its working directory** — a pinned
 tile's build sees its checkpoint at the tile's own path — needs
 `--isolate`: without it the run is refused (`this job shows another path at

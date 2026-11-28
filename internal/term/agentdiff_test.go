@@ -141,6 +141,55 @@ func TestSnapperToolAndTurnDiffs(t *testing.T) {
 	}
 }
 
+// A card shows what a call changed, and the call's writer decides how much
+// that is: the patch is cut at its cap (truncated, at a line) and the list
+// at maxChanges files, each listed with its own counts — git's answers kept
+// to their bounds and git never failed for saying more.
+func TestSnapperCardBounds(t *testing.T) {
+	work := t.TempDir()
+	gitRepo(t, work)
+	got := make(chan agent.Event, 4)
+	s := newSnapper(work, work, func(e agent.Event) { got <- e })
+	if s == nil {
+		t.Fatal("no snapper for a git tile")
+	}
+	defer s.close()
+	s.turnStart(10 * time.Second)
+	s.observe(ev(agent.EvToolCall, map[string]any{"id": "t1", "kind": "execute", "status": "in_progress"}))
+	for i := range maxChanges + 50 {
+		if err := os.WriteFile(filepath.Join(work, fmt.Sprintf("f%03d.txt", i)), []byte(strings.Repeat("a line\n", i%5+1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(work, "big.txt"), []byte(strings.Repeat("a long line of a big file\n", 8000)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.observe(ev(agent.EvToolUpdate, map[string]any{"id": "t1", "status": "completed"}))
+	var d map[string]any
+	select {
+	case e := <-got:
+		_ = json.Unmarshal(e.Data, &d)
+	case <-time.After(10 * time.Second):
+		t.Fatal("no files.changed")
+	}
+	var cs []FileChange
+	b, _ := json.Marshal(d["changes"])
+	_ = json.Unmarshal(b, &cs)
+	if len(cs) != maxChanges || cs[0].Path != "big.txt" || cs[0].Add != 8000 {
+		t.Fatalf("the card's list: %d files, first %+v; want %d, big.txt with its 8000 lines", len(cs), cs[0], maxChanges)
+	}
+	for i, c := range cs[1:] {
+		if want := (FileChange{Path: fmt.Sprintf("f%03d.txt", i), Status: "added", Add: i%5 + 1}); c != want {
+			t.Fatalf("listed %+v, want %+v", c, want)
+		}
+	}
+	patch := d["patch"].(map[string]any)
+	text := patch["text"].(string)
+	if patch["truncated"] != true || len(text) > toolPatchCap || !strings.HasSuffix(text, "\n") || !strings.Contains(text, "+a long line of a big file") {
+		t.Fatalf("the card's patch: %d bytes, truncated %v; want it cut at a line within %d", len(text), patch["truncated"], toolPatchCap)
+	}
+}
+
 // Not a git tile: no snapshotter, and every method is nil-safe.
 func TestSnapperOffOutsideRepos(t *testing.T) {
 	var s *snapper = newSnapper(t.TempDir(), t.TempDir(), func(agent.Event) { t.Fatal("emitted") })

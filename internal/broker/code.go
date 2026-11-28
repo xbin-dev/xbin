@@ -3,6 +3,7 @@ package broker
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -104,6 +105,23 @@ func templateGit(root, name string, args ...string) (string, error) {
 	return gitResult(confine.GitIn(context.Background(), repos, filepath.Join(repos, name), nil, args...))
 }
 
+// tileGitShown is tileGit for output a person is only shown — a diff, a
+// history: git says what the tile's writers make it say, so at most max
+// bytes are kept, cut there with no error (confine's Truncate) and cut
+// reported; the panel says so. Output that is parsed into a decision goes
+// through tileGit, where too much fails the run (confine.ErrOutputCap).
+func tileGitShown(root, dir string, max int, args ...string) (out string, cut bool, err error) {
+	out, err = gitResult(confine.GitCmd(context.Background(), confine.Cmd{Root: root, Dir: dir, MaxOutput: max + 1, Truncate: true}, args...))
+	if len(out) > max {
+		return out[:max], true, err
+	}
+	return out, false, err
+}
+
+// codeShownMax bounds what the Code panel's git answers carry (/git/diff,
+// /git/log): confine's default bound. A var for the tests.
+var codeShownMax = 64 << 20
+
 // gitResult wraps a confined git's failure as a gitError.
 func gitResult(out string, err error) (string, error) {
 	if err != nil {
@@ -111,14 +129,20 @@ func gitResult(out string, err error) (string, error) {
 		if msg == "" {
 			msg = "git failed"
 		}
-		return out, &gitError{msg}
+		return out, &gitError{msg, err}
 	}
 	return out, nil
 }
 
-type gitError struct{ msg string }
+// gitError is a confined git's failure in its own words; it unwraps to
+// confine's error (an *ExitError, ErrOutputCap, ErrUnavailable).
+type gitError struct {
+	msg string
+	err error
+}
 
 func (e *gitError) Error() string { return e.msg }
+func (e *gitError) Unwrap() error { return e.err }
 
 func isRepo(dir string) bool {
 	_, err := os.Lstat(filepath.Join(dir, ".git")) // the name, never where a link there points: git reads it, confined
@@ -360,11 +384,17 @@ func (b *Broker) apiGitLog(w http.ResponseWriter, r *http.Request) {
 	// "<add>\t<del>\t<path>" lines after the pretty line so we can total the
 	// churn (add/del/files) for a change-count summary in the UI.
 	root := b.Reg.Root
-	out, err := tileGit(root, dir, nil, "log", "--no-color", "-n", strconv.Itoa(limit),
+	// Shown, never decided on: past codeShownMax (a commit's file list is
+	// as long as its writer made it) the answer is cut, the commit it cut
+	// into left out — no churn counted short — and the note says so.
+	out, cut, err := tileGitShown(root, dir, codeShownMax, "log", "--no-color", "-n", strconv.Itoa(limit),
 		"--numstat", "--pretty=format:%x1e%H%x1f%h%x1f%an%x1f%aI%x1f%s")
 	if err != nil {
 		server.WriteJSON(w, http.StatusOK, map[string]any{"repo": true, "commits": []any{}, "note": err.Error(), "remote": componentRemote(root, dir)})
 		return
+	}
+	if cut {
+		out = out[:max(strings.LastIndexByte(out, '\x1e'), 0)]
 	}
 	commits := []map[string]any{}
 	for _, rec := range strings.Split(out, "\x1e") {
@@ -398,7 +428,12 @@ func (b *Broker) apiGitLog(w http.ResponseWriter, r *http.Request) {
 			"add": add, "del": del, "files": files,
 		})
 	}
-	server.WriteJSON(w, http.StatusOK, map[string]any{"repo": true, "commits": commits, "remote": componentRemote(root, dir)})
+	resp := map[string]any{"repo": true, "commits": commits, "remote": componentRemote(root, dir)}
+	if cut {
+		resp["truncated"] = true
+		resp["note"] = fmt.Sprintf("the history's file lists are over %s: only the %d newest commits that fit are listed", confine.SizeWords(codeShownMax), len(commits))
+	}
+	server.WriteJSON(w, http.StatusOK, resp)
 }
 
 // GET /git/activity?component=<path> — a commit-activity timeline for the
@@ -495,27 +530,39 @@ func (b *Broker) apiGitDiff(w http.ResponseWriter, r *http.Request) {
 	}
 	rev := r.URL.Query().Get("rev")
 	var out string
+	var cut bool
 	var err error
+	// Shown, never decided on: past codeShownMax (a diff is as big as the
+	// tile's writers made the change) the panel gets the first part, cut
+	// at a line, and a note.
 	if rev == "" {
 		// Uncommitted changes in this component (vs last commit).
 		// --no-ext-diff/--no-textconv: the panel shows git's own diff, not
 		// whatever the tile's config names as its diff tool
-		out, err = tileGit(b.Reg.Root, dir, nil, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD")
+		out, cut, err = tileGitShown(b.Reg.Root, dir, codeShownMax, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD")
 		if err != nil { // no commits yet
-			out, err = tileGit(b.Reg.Root, dir, nil, "diff", "--no-color", "--no-ext-diff", "--no-textconv")
+			out, cut, err = tileGitShown(b.Reg.Root, dir, codeShownMax, "diff", "--no-color", "--no-ext-diff", "--no-textconv")
 		}
 	} else {
 		if !revRE.MatchString(rev) {
 			server.WriteError(w, http.StatusBadRequest, "bad revision")
 			return
 		}
-		out, err = tileGit(b.Reg.Root, dir, nil, "show", "--no-color", "--no-ext-diff", "--no-textconv", rev)
+		out, cut, err = tileGitShown(b.Reg.Root, dir, codeShownMax, "show", "--no-color", "--no-ext-diff", "--no-textconv", rev)
 	}
 	if err != nil {
 		server.WriteJSON(w, http.StatusOK, map[string]any{"repo": true, "diff": "", "note": err.Error()})
 		return
 	}
-	server.WriteJSON(w, http.StatusOK, map[string]any{"repo": true, "diff": out})
+	if !cut {
+		server.WriteJSON(w, http.StatusOK, map[string]any{"repo": true, "diff": out})
+		return
+	}
+	if i := strings.LastIndexByte(out, '\n'); i > 0 {
+		out = out[:i+1]
+	}
+	server.WriteJSON(w, http.StatusOK, map[string]any{"repo": true, "diff": out, "truncated": true,
+		"note": fmt.Sprintf("the diff is over %s: only its first %s are shown", confine.SizeWords(codeShownMax), confine.SizeWords(codeShownMax))})
 }
 
 func firstN(b []byte, n int) []byte {

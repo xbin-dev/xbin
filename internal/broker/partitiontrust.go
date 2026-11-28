@@ -274,6 +274,10 @@ func (b *Broker) sweepRemovedModeRecords() {
 // per tile (untrackedCount says how many there are).
 const maxUntrackedListed = 20
 
+// untrackedMax bounds the listing untrackedInTile reads (confine's default
+// bound: a million files of 60-byte paths fit). A var for the tests.
+var untrackedMax = 64 << 20
+
 // untrackedInTile lists the files the tile's own repository doesn't track
 // (06 §7, AR-9): its directory is shared code, so a file a person leaves
 // there is everyone's. Each component is its own repository, so the tile's
@@ -285,7 +289,11 @@ func (b *Broker) untrackedInTile(tile string) ([]string, error) {
 	if !ok || !isRepo(c.Dir) {
 		return nil, nil
 	}
-	out, err := confine.GitReadIn(context.Background(), b.Reg.Root, c.Dir, "ls-files", "--others", "--exclude-standard", "-z")
+	// counted and named for the admins: past untrackedMax the run fails
+	// (confine.ErrOutputCap) and the row says why — never a count read
+	// from a cut listing
+	out, err := confine.GitCmd(context.Background(), confine.Cmd{Root: b.Reg.Root, Dir: c.Dir, ReadOnlyDir: true, MaxOutput: untrackedMax},
+		"ls-files", "--others", "--exclude-standard", "-z")
 	if err != nil {
 		return nil, fmt.Errorf("listing %s's untracked files: %w", tile, err)
 	}

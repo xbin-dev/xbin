@@ -133,4 +133,12 @@ func TestPartitionUntrackedFiles(t *testing.T) {
 	if row := pg("?untracked=1"); row["untrackedCount"] != float64(1) {
 		t.Errorf("the overview's untracked: %v %v", row["untracked"], row["untrackedCount"])
 	}
+	// a listing over its bound is counted from nothing: the row says why,
+	// it never names a count of a cut listing
+	defer func(n int) { untrackedMax = n }(untrackedMax)
+	untrackedMax = len("leftover.txt\x00") - 1
+	row := pg("?untracked=1")
+	if want := "listing apps/pg's untracked files: git said more than 12 bytes: stopped"; row["untrackedError"] != want || row["untrackedCount"] != nil {
+		t.Errorf("a listing over its bound: error %q, count %v; want %q and no count", row["untrackedError"], row["untrackedCount"], want)
+	}
 }

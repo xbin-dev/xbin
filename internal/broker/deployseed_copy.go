@@ -39,6 +39,17 @@ const seedTimeout = 4 * time.Hour
 // seedRun runs one confined copy (confine.Run); tests watch what it gets.
 var seedRun = confine.Run
 
+// What a copy's runs keep of their stdout (confine.Cmd.MaxOutput; vars for
+// the tests). rsync's and cp's is unread — the exit status is the answer —
+// and as long as the backend made it (rsync names each socket it skips):
+// cut there, the copy runs on (Truncate). The sqlite step's report is read
+// and decided on, a line per database: past its bound the seed fails, never
+// passing a database whose line was cut off; 64 MiB holds some 400 000.
+var (
+	seedListMax   = 1 << 20
+	seedReportMax = 64 << 20
+)
+
 // ---- sqlite and filesystem: confined (L10, L11) ----
 
 // seedPy is the confined sqlite step (python3 - <from> <to> <strict>): each
@@ -119,13 +130,13 @@ func (b *Broker) seedFiles(scope string, r seedRes) (int64, error) {
 	}
 	// bind-ok: from and to are two resources' mounts under .xbin/resenc (seedVolumes): entries xbind made, which no backend has the parent of
 	_, err = seedRun(context.Background(), confine.Cmd{Argv: append(args, from+"/", to+"/"), Dir: to,
-		Binds: []sandbox.Bind{confine.RO(from)}, Timeout: seedTimeout, MaxOutput: 1 << 20})
+		Binds: []sandbox.Bind{confine.RO(from)}, Timeout: seedTimeout, MaxOutput: seedListMax, Truncate: true})
 	if code, ok := confine.ExitCode(err); err != nil && (!ok || code != 24) { // 24: files vanished mid-copy
 		return 0, fmt.Errorf("rsync: %w", err)
 	}
 	// bind-ok: the same two mounts
 	out, err := seedRun(context.Background(), confine.Cmd{Argv: []string{"python3", "-I", "-", from, to, strict}, Dir: to,
-		Binds: []sandbox.Bind{confine.RW(from)}, Stdin: strings.NewReader(seedPy), Timeout: seedTimeout, MaxOutput: 4 << 20})
+		Binds: []sandbox.Bind{confine.RW(from)}, Stdin: strings.NewReader(seedPy), Timeout: seedTimeout, MaxOutput: seedReportMax})
 	if err != nil {
 		return 0, fmt.Errorf("sqlite backup: %w", err)
 	}
@@ -194,7 +205,7 @@ func (b *Broker) seedCipher(scope string, r seedRes) (int64, error) {
 	}
 	// bind-ok: src and dst are two resources' ciphertext directories under data/resources-enc, which no sandbox is given (dst removed and made again by xbind just above)
 	if _, err := seedRun(context.Background(), confine.Cmd{Argv: []string{"cp", "-a", "--reflink=auto", src + "/.", dst + "/"},
-		Dir: dst, Binds: []sandbox.Bind{confine.RO(src)}, Timeout: seedTimeout, MaxOutput: 1 << 20}); err != nil {
+		Dir: dst, Binds: []sandbox.Bind{confine.RO(src)}, Timeout: seedTimeout, MaxOutput: seedListMax, Truncate: true}); err != nil {
 		return 0, fmt.Errorf("cp: %w", err)
 	}
 	if err := b.rewrap(dst, r.from.FSLabel, r.to.FSLabel); err != nil {
