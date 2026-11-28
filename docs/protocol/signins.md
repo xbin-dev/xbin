@@ -388,6 +388,16 @@ homes: [{ id, tile, name?, created, bytes,   // bytes -1: not measured
                                               //  copies of real-home files changed there. Its
                                               //  id is the layer's + ".before"; sessions 0
           chosen?,                            // you answered "a fresh home here"
+          encrypted?,                         // kept inside your encrypted home's volume
+                                              //  (D258); bytesAt?: bytes is as last
+                                              //  measured then (Unix ms) — the vault is
+                                              //  sealed, or it was not measured now
+          kept?,                              // the tile's UNENCRYPTED home under
+                                              //  data/home-copies, kept as it was once your
+                                              //  home is encrypted (moved in by its
+                                              //  migration, or made by an older xbind in
+                                              //  between): never used again. Its id is the
+                                              //  layer's + ".kept"; sessions 0
           unused }]                           // the tile is trusted now: kept, not used
 kept:  [{ user, id, tile, name?, created, bytes, gone? }]   // admins only: the fresh homes kept
                                               //  from accounts that no longer exist
@@ -403,7 +413,11 @@ it are ended first (`ended`), a start under way on it is waited for (up to
 20 s) and ends as it registers; **409** when one is still starting or
 ending then — nothing was removed, ask again; 404 when it isn't theirs.
 With an id ending `.before` it removes the copy kept from before instead
-(no session is on it: `ended` 0), and leaves the tile's fresh home.
+(no session is on it: `ended` 0), and leaves the tile's fresh home. With
+an id ending `.kept` it removes the unencrypted one kept beside an
+encrypted home's (`ended` 0). For a fresh home kept in an encrypted
+home's volume (`encrypted`) the removal runs inside the volume: **409**
+while the vault is sealed — nothing was removed.
 With **`?of=<user>`** an admin forgets one kept from an account that no
 longer exists (404 for a living account's, the root token's, or a caller
 who is no admin). **xbind never removes a fresh home by itself**: a moved

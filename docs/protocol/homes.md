@@ -28,15 +28,20 @@ DELETE /homes/{user}/migrate      admin. drop an unfinished move (its partial co
                            //  (--dev), which is no secret: says says so
             refused?,      // a session of theirs would be refused now: why
             state?,        // plain | migrating | encrypted (D256)
-            migration?: { instance, result, why?, path?, at },
+            migration?: { instance, result, why?, path?, tree?, at },
                            // the last POST …/migrate's outcome (below); at in Unix ms
             verified?: { digest, at },
                            // a migrated home: the digest its unencrypted home
                            //  and its volume both had when the volume became
                            //  the home, and when
-            kept?: { path, bytes, allocated, entries, since } }],
+            kept?: { path, bytes, allocated, entries, since },
                            // a migrated home: the unencrypted original, kept
                            //  on the host as it was (never removed by xbind)
+            keptTiles?: [path],
+                           // …and the originals of the tile homes it moved
+                           //  (data/home-copies/<user>/<id>/home), kept so
+            tileHomes? }], // how many of the person's homes on tiles they
+                           //  have not trusted the volume holds (D258)
   newHomes: { encrypted, why?, says?, devKey? },   // how a new home is created now
   volumes:  [{ Name, ID, Instance, State, Since, Born, Retired, Err }],
                            // every volume under homes/.enc: Retired — a deleted
@@ -77,10 +82,27 @@ run again resumes where it was.
                    //  directory): a run again resumes it; DELETE drops it
   digest?, verified?, kept?,   // encrypted: as in GET /homes
   copied?, skipped?, written?, // what the copy did (files written, files
-                   //  already copied by an earlier run, bytes)
+                   //  already copied by an earlier run, bytes), all trees
+  tree?,           // the tile home why/path are about (its id; absent: the
+                   //  home itself)
+  trees?: [{ id?, tile?, source, digest?, copied?, skipped?, written? }],
+                   // encrypted: every tree moved — the home (no id), then
+                   //  each tile home — with its own verified digest
   notes? }         // e.g. that --homes-encrypt=off switches off new homes
                    //  only, and this move was asked for
 ```
+
+**The person's tile homes go with the home** (D258). A plaintext home's
+fresh homes on tiles the person has not trusted (D255,
+`data/home-copies/<user>/<id>/home`) are moved in the same run, each into
+the volume's `tiles/<id>/home`: each tree its own preflight, probes, copy
+and digest pair, the space rule over all of them, the last look at every
+one — and all of them made the volume's in the one switch-over, or none.
+One tree's refusal refuses the move, naming it (`tree`, and `why` says
+"its home on tile apps/x (data/home-copies/…): …"). The originals are kept
+as they were (`keptTiles`; the person's list shows them as kept). A copy
+an earlier xbin kept for a tile (`upper/`, v0.3.82–85) is not a tile home
+and is not moved.
 
 - `encrypted` — the volume is the home from now on (or was already). A
   session opened after it gets the volume, with everything the home had.
@@ -108,10 +130,12 @@ run again resumes where it was.
   home (`why` names the first entry that differs and what about it — the
   next run copies every file); the home changed after its digest was
   taken; a session opened before the flip; the ciphertext could not be
-  written to disk; `homes/<user>` is not the directory the unfinished copy
-  was begun from (it was deleted and made again — nothing is changed: drop
-  the copy to start over); the volume was mounted as a home since (nothing
-  is changed). The unencrypted home stays the home in use.
+  written to disk; `homes/<user>` — or a tile home the unfinished copy
+  holds a copy of — is not the directory the copy was begun from (deleted
+  and made again, or forgotten — nothing is changed: drop the copy to
+  start over; a tile home that is new since is simply taken); the volume
+  was mounted as a home since (nothing is changed). The unencrypted home
+  stays the home in use.
 
 **What a move cannot see.** The home's digest is taken last, after the
 copy's; just before the flip a last stat-only walk of the home is compared
@@ -169,14 +193,14 @@ is refused — the error says which, and nothing is made — when:
   running;
 - the home is encrypted and xbind runs without `--isolate`, or this host
   cannot mount it — never opened any other way;
-- on a tile the person has not trusted, a session would have the tile's
-  fresh home (D255) and their home is encrypted: a fresh home of an
-  encrypted home cannot be made yet;
 - the account the request was authenticated as is not the account with
   its id any more (deleted, and made again in between);
 - xbind is stopping.
 
-A person whose home is not encrypted is not affected by any of these. The
+A session on a tile the person has not trusted has that tile's fresh
+home (D255); when the person's home is encrypted it is kept in their
+volume and opened the same way, so the same refusals apply to it. A
+person whose home is not encrypted is not affected by any of these. The
 session row's `home.encryption` says how the home is kept
 ([protocol/signins.md](signins.md)); a session whose home is created by
 its start says so in its first lines. When the home's server ends — it

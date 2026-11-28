@@ -330,7 +330,12 @@ never in a home.
   tile live": `(*Manager).freshHomeAt` (`internal/term/homefresh.go`).
   The encrypted-homes branch changes that function to place it inside the
   person's volume (and the bind's source with it); nothing else names the
-  path.
+  path. (As built, D258 — `encrypted-homes.md` §3.16: `freshHomeAt` still
+  names the LAYER, whose `meta.json` and marks stay under `data/home-copies`
+  for every person; for a person whose home is encrypted the home itself
+  is `vol/tiles/<id>/home` in their volume, mounted as a clone of the
+  overlay `t.<id>` of their hold — `term/hometile.go` — and the plain
+  bind below is the plaintext person's.)
 - **The bind**: `Src` the fresh home, `Dst` `homes/<user>` — a plain bind
   mount nested over the `homes` mask, in every sandbox kind (the VM's jail
   takes the same spec). No overlay, no hold. The real home is mounted
@@ -462,8 +467,15 @@ Each shown red without its rule (the change's red-run log).
   knows the person's identity, and a careless list grows into the copy of
   the home this change removed (`~/.gitconfig` alone can carry
   `credential.helper`, `url.*.insteadOf` with tokens, `include.path`).
-- Encrypted homes (another branch): there a tile's fresh home lives in the
-  person's volume — `freshHomeAt` and the bind's `Src` are the change.
+- Encrypted homes (D254, built in D258: `encrypted-homes.md` §3.16, §3.17):
+  for a person whose home is encrypted a tile's fresh home lives in their
+  volume (`vol/tiles/<id>/home`, the same `<id>`); the question, the
+  answer, the chip, the list and "forget" are this design's as they are,
+  rows gain `encrypted` / `bytesAt`, and a plaintext one left under
+  `data/home-copies` once the home is encrypted is listed `kept`
+  (`<id>.kept`). The home's migration moves the plaintext ones into the
+  volume with the home and keeps the originals; a D245 `upper/` is not
+  moved.
 - A plan's start line (`agent.start` in a change set) keeps its trust line
   under the sign-in line; it has no Home line of its own: a plan's start
   on such a tile without a trust gets the fresh home.

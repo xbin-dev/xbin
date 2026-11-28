@@ -7172,3 +7172,46 @@ here: cut from the old end, never reword.
     opened before the copy; the walks keep to limits and run under a memory
     ceiling where a cgroup is delegated; an admin can drop an unfinished
     copy (never a home).
+
+- **D258 — A tile's fresh home lives where its person's home lives: inside
+  an encrypted home's volume, and moved into it with the home
+  (2026-11-28; plans/homes/encrypted-homes.md §3.16, §3.17 — WP4
+  rewritten for D255).** D255 gives a person, on a tile they have not
+  trusted, a fresh home of that tile's under `data/home-copies` — a
+  plaintext directory on the host, which is what an encrypted home is for
+  not having; until this, such a session of a person whose home is
+  encrypted was refused.
+  - Where a session's tile home is kept is decided at its start from the
+    home's state then: encrypted → `vol/tiles/<id>/home` in the person's
+    volume (D255's `<id>`); plaintext or migrating → `data/home-copies`.
+    `data/home-copies/<key>/<id>/meta.json` stays the record of the tile
+    and of the answer for both, never holding anything of the home.
+  - One hold per person: a tile home is an overlay of that hold (`t.<id>`,
+    an empty lower, its upper and work inside the volume), mounted the
+    first time a session needs it and unmounted with its last session; a
+    lease is one home's (its own or one tile's). The session gets a
+    clone, so the seal, a hold's death and `EndEncryptedHomes` end it as
+    they end a real-home session. Measured: the clone's mount table line
+    names an empty lower and two of the hold's fds; nothing of the real
+    home, the raw volume or another tile is reachable from it; the host
+    finds no plaintext name, content or xattr of it, open or after.
+  - Seeding, size and forget are confined runs while the vault is
+    unsealed; sealed, a session there and "forget" are refused (nothing
+    removed) and the list says sizes as last measured, with when.
+    Sizes are measured when due (an open home after 30 s, a closed one
+    after an hour) — never by starting a hold per listing.
+  - The migration (D256) takes the plaintext tile homes with the home:
+    each a source tree with its own preflight, probes, copy, digests and
+    last look; the space rule over all; ONE state write makes them all
+    the volume's, each with its verified digest (`migration.tiles`), or
+    none; one tree's refusal refuses the move, naming it; a resume
+    takes a tile home new since and refuses one forgotten or made again
+    since (the admin drops the copy). Originals kept untouched, listed as
+    kept (`<id>.kept`, the person's to forget); D245's `upper/` layers are
+    not moved.
+  - Rejected for now: a volume per tile home (its own key, gocryptfs
+    process and hold — ~30–80 MB and a process per untrusted tile in
+    use). Accepted residual: the tile homes share the volume's gocryptfs
+    process and disk with the real home — a gocryptfs bug reachable from
+    a session could cross between them, and a session can stall or end
+    that process for all the person's sessions (§9 item 7).

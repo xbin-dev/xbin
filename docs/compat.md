@@ -530,6 +530,31 @@ change a tile, the root token, and removals still holds.)
   is ignored and the real home is mounted read-write everywhere. Nothing
   is lost either way.
 
+## A fresh home inside an encrypted home's volume (D258)
+
+- **What an upgrade does to an existing workspace:** nothing on disk. A
+  person whose home is encrypted gets their next fresh home on a tile
+  they have not trusted inside their volume (`tiles/<id>/home`); the
+  layer's `meta.json` under `data/home-copies/<id>/<id>/` keeps its
+  fields (none added) and is still where the answer is. A person whose
+  home is plaintext sees no change until their home is moved.
+- **Additive fields:** `tiles` in a volume's entry of
+  `data/homestore/homes.json` (format 1); `migration.tiles` in a
+  volume's `state.json` (format 1); `encrypted`, `bytesAt`, `kept` on a
+  home row, `tileHomes` / `keptTiles` on `GET /homes` rows, `tree` /
+  `trees` on a move's answer. Ids ending `.kept` are new.
+- **What a move leaves:** the plaintext originals of the tile homes it
+  took, untouched under `data/home-copies/<id>/<id>/home`, listed as kept
+  (forgotten by their person; xbind removes none).
+- **Downgrading** to v0.3.86 or older (no encrypted homes): see D254 —
+  and a session on such
+  a tile gets a new, unencrypted fresh home under `data/home-copies/`,
+  which the upgrade back lists as kept (the volume's is the one used).
+  An xbind that rewrites `homes.json` without `tiles` loses nothing: the
+  homes are in the volume, a move's are named by its `state.json`, and
+  a tile home made by a session since is recorded again at its next
+  session (until then it is not listed).
+
 ## Sealed components (system components, D227)
 
 A release may ship **sealed components**: parts of xbin that run like

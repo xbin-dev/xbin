@@ -594,11 +594,22 @@ trust.
   session starts it again. A home that is encrypted is never opened any
   other way: without `--isolate`, or on a host that cannot mount it, its
   sessions are refused with the reason.
-- **A tile you have not trusted** cannot have a fresh home of its own for
-  you yet when your home is encrypted (it would be kept unencrypted under
-  `data/home-copies`): such a session is refused, saying so, until you
-  trust the tile's source. A person whose home is not encrypted gets the
-  tile's fresh home (D255).
+- **Your home on a tile you have not trusted** (its fresh home, D255) is
+  kept where your home is. When your home is encrypted it is a directory
+  of **your volume** (`tiles/<id>/home` inside it), mounted for your
+  sessions there the way your home is — encrypted on the host like the
+  rest of the volume, mounted in no host mount table — and a session on
+  that tile sees that directory only: not your home, not another tile's.
+  It shares the volume's server with your home: that server ending ends
+  all your sessions, and a sealed vault refuses a session there and
+  "forget this tile's home" alike (the list then shows each size as last
+  measured, with when). When your home is not encrypted yet it is under
+  `data/home-copies/<you>/<id>/home`, unencrypted, as D255 keeps it — and
+  moving your home into its volume moves those too, each verified digest
+  for digest, and keeps the originals there (listed as "kept
+  unencrypted", until you forget them). What stays under
+  `data/home-copies` for an encrypted home is xbind's record of the tile
+  (which tile, your answer), never anything of the home.
 - **VM sessions** get the home the same way: the namespace jail the VM
   runs in attaches the clone, and the guest sees it through the jail's
   export.
@@ -617,7 +628,10 @@ trust.
     `/usr/local`, a file left in `/var/tmp` — stays there in the clear
     (`/tmp` is the session's own memory);
   - **xbind's log** says that a session started, on which tile, how it
-    ended and when — and nothing it printed (below).
+    ended and when — and nothing it printed (below);
+  - **which tiles you have a home on**, and your answer for each — the
+    records under `data/home-copies/<user>/` — and, in
+    `data/homestore/homes.json`, each such home's size as last measured.
 
 **What xbind logs about a session.** Its start (tile, network, whether it
 is a VM), its end (exit status, how long it ran) and, for one that ended

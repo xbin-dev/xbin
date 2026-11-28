@@ -10,6 +10,33 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-11-28
+
+- **homes: a tile's fresh home is kept inside an encrypted home's volume,
+  and a home's move takes the person's tile homes with it** (D258). For a
+  person whose home is encrypted, their fresh home on a tile they have not
+  trusted (D255) is `tiles/<id>/home` in their volume — mounted for their
+  sessions there through the same server as their home, never on the host
+  in plaintext; seeded, measured and forgotten by confined runs, not while
+  the vault is sealed (a session there and "forget" are refused then, with
+  nothing removed; the list shows a size as last measured, `bytesAt`).
+  `POST /homes/{user}/migrate` moves
+  a plaintext person's tile homes (`data/home-copies/<user>/<id>/home`)
+  into the volume with the home — each tree its own preflight, probes,
+  copy and verified digest, all switched over in one write or none; one
+  tree's refusal refuses the move and names it (`tree`); the answer lists
+  every tree (`trees`). The originals are kept untouched. Additive:
+  `GET /agent/signins` home rows gain `encrypted`, `bytesAt` and `kept`
+  (an unencrypted tile home kept beside an encrypted home, id
+  `<id>.kept`, forgotten by its own id); `GET /homes` rows gain
+  `tileHomes` and `keptTiles`, the migration note `tree`; `bx homes
+  status` says them. [protocol/homes.md](protocol/homes.md),
+  [protocol/signins.md](protocol/signins.md),
+  [isolation.md](isolation.md#your-home-and-what-the-host-sees);
+  migration notes:
+  [changes/2026-11-27-encrypted-homes.md](changes/2026-11-27-encrypted-homes.md),
+  [changes/2026-11-27-fresh-home-on-untrusted-tiles.md](changes/2026-11-27-fresh-home-on-untrusted-tiles.md).
+
 ## 2026-11-27
 
 - **homes: an admin can move an existing, unencrypted home into its

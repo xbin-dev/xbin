@@ -81,7 +81,8 @@ Release A is **not** migration, not the D245 copies inside the volume
 | WP3 terminal integration, WP6 words, WP7 docs | built (2026-11-27): §3.12. The confirm-review's two findings fixed first (§3.11) |
 | WP8 helpers and the kernel matrix | the helpers for the tests that write into homes from the host are the switch (`XBIN_HOMES_ENCRYPT=off`) for those tests; the kernel matrix not run |
 | WP5a the migration engine and its explicit trigger (D256) | built (2026-11-27), and fixed after its data-loss review: §3.14, §3.15 — `bx __treesum`/`__homecheck`/`__homecopy` (`internal/hometree`), `homestore.Store.Migrate` / `Policy.Migrate`, the sessions' plain use, `POST /homes/{user}/migrate`, `bx homes migrate` |
-| WP4, the rest of WP5 (the worker, pre-emption, the kept list and its delete, export/import, attach/keep, the D245 copies), WP9 | not started |
+| WP4, rewritten for D255: a tile's fresh home inside the person's volume, and the migration that takes the tile homes with the home (D258) | built (2026-11-28): §3.16, §3.17 |
+| The rest of WP5 (the worker, pre-emption, the kept list and its delete, export/import, attach/keep), WP9 | not started |
 
 Since WP3 (§3.12) a NEW account's home is created encrypted where it can
 be; every existing home is untouched.
@@ -739,7 +740,9 @@ way: `Lease.RawVolume` takes a token only `internal/confine` can make.
 EncryptedHome`, asked in `homeBind` where a D245 copy is about to be made.
 The old way would put a plaintext lower and a plaintext upper on the host.
 WP3 wires it (§3.12), and refuses such a session earlier still, before
-anything is made.
+anything is made. (Since §3.16 there is no copy — D255 gives a fresh home,
+which for an encrypted home is kept in its volume — and `EncryptedHome`
+is removed.)
 
 **The build (L3, L7; the re-review's B).** The release's gocryptfs — the
 binary that holds people's keys — is built from pinned inputs or not at
@@ -875,7 +878,8 @@ with no instance is never that (above).
 7. `Seal` runs from `apiVaultSeal` after `barrier.Seal()`; its error goes
    into the response, and `Problems()` into the admin console and
    `bx doctor`, for as long as it answers anything.
-8. `term.Manager.EncryptedHome` is wired to `StateOf`; `Probe` runs at
+8. `term.Manager.EncryptedHome` is wired to `StateOf` (removed with
+   §3.16: nothing is refused for it any more); `Probe` runs at
    boot with boot's own `Isolated` and `NoVault`.
 9. Before a release: the docker build of gocryptfs and the `homes` job
    seen to run; the kernel matrix (§8.1 test 13).
@@ -908,7 +912,8 @@ home, as ever.
 - *A new account's first session on a tile it has not trusted* (a D245
   copy): refused, as a copy of an encrypted home is — the home would be
   born encrypted, and a copy of it cannot be made until WP4. It is not
-  born plaintext to make the copy possible.
+  born plaintext to make the copy possible. (Since §3.16: it is born
+  encrypted, and the tile's fresh home is made inside it.)
 - *`Look` says what `Open` would meet* (an unmountable host, a sealed
   vault) so the launcher's home rule and `GET /agent/signins?tile=` carry
   the refusal before the click.
@@ -1328,6 +1333,151 @@ and is refused as a mount; the limits above (and no PATH_MAX limit: every
 call is `*at`); no progress, no cancel, no worker, no pre-emption, no kept
 list.
 
+### 3.16 As built (WP4 rewritten, 2026-11-28): a tile's fresh home inside the volume
+
+D255 gives a person, on a tile they have not trusted, a FRESH home of that
+tile's — none of the real home. For a person whose home is plaintext it
+lives under `data/home-copies/<key>/<id>/home` (D255). For a person whose
+home is ENCRYPTED it is a directory of their volume (D258):
+
+    vol/home              the real home (the `own` overlay's upper)
+    vol/work              its work directory
+    vol/tiles/<id>/home   a tile's fresh home (the overlay `t.<id>`'s upper)
+    vol/tiles/<id>/work   its work directory
+
+`<id>` is D255's id for the person and the tile (`hc_` and a hash of the
+tile's identity): the same id in both stores, so the question, the
+answer, the chip, the list and "forget" are D255's as they were. What
+stays under `data/home-copies/<key>/<id>/` for an encrypted home is
+xbind's record of the tile — `meta.json` (the tile, its identity, the
+answer) and the `told` mark — and never anything of the home.
+
+**Which store** is decided at each session's start from the home's state
+then (`prepare` → `decideHomeStore`): encrypted (or about to be born so)
+→ the volume; plaintext or `migrating` → `data/home-copies`. A session's
+plain use of the home (D256's gate) is taken for a fresh-home session of
+a plaintext person too, so a migration's flip never happens under one.
+
+**Who mounts what.** One hold per person, as for the real home
+(`homestore.Store.Acquire`). A session on an untrusted tile takes a lease
+and asks it for that tile's home (`Lease.MountTile(id)`): the hold mounts
+the overlay `t.<id>` — the kernel's, `userxattr`, an EMPTY lower, upper
+`tiles/<id>/home`, work `tiles/<id>/work`, both made inside the volume by
+the hold without following a link (`holdDir`) — the first time a session
+needs it, and unmounts it when the last session on it is gone (the hold
+itself ends with its last lease, as before). A lease is one home's: its
+own (`Mount`) or one tile's (`MountTile`), never both, never two tiles.
+The session gets a detached clone of that overlay at the real home's path
+(`$HOME` unchanged), in a namespace sandbox or in a VM's jail. Its end
+gives the lease back; the hold's death and the seal end it with the
+reason, as a real-home session is ended (`watchEncHome`,
+`EndEncryptedHomes`: the person's sessions are the ones with their lease).
+
+**What such a session can reach** (measured, `TestEncHomeTileLive` in
+both uid modes, `TestEncHomeTileVM`): its home is an overlay whose mount
+table line reads `lowerdir=/e,upperdir=/proc/self/fd/12,workdir=/proc/self/fd/14`
+— an empty lower and two fds of the hold's, which name nothing in the
+session; `~/..` holds only the home's own mount point; no line of its
+mount table names `.enc`, `tiles/`, `home-copies` or a hold; the real
+home's files are not there by `~`, by the workspace's path of it, or as a
+mount root. The raw volume is never handed to a session (§3.11: only
+`confine.MountedVolume`). Another tile's home is another overlay, never
+mounted in this session. The host finds no name, content or extended
+attribute of the tile home in plaintext anywhere under the workspace or
+the temp dir — with the session open and after — and no mount. What it
+SHARES with the real home: the volume's one gocryptfs process and the
+disk (§9 item 7, the residual).
+
+**Seeding, size, forget** — confined runs only, and only while the vault
+is unsealed:
+
+- a tile home is seeded once, at its first session, with the skeleton a
+  new home gets — the encrypted home's script (`seedClone`) into another
+  clone of the tile's overlay; xbind's record marks it (`MarkTileSeeded`);
+- its size is one `du -skx` over the raw volume for all of a person's
+  tile homes (`MeasureTiles`), when due: an open home's again after 30 s,
+  one that is not open after an hour (a hold is started for that, and
+  ended); never while sealed — the list then says each size as last
+  measured, with when (`bytesAt`);
+- "forget" (the person's own click, `term.ForgetHomeCopy`) ends the
+  sessions on it, waits for them, then `Store.ForgetTile`: refused while
+  a lease is on it (`ErrTileInUse`) or while sealed (nothing removed), it
+  unmounts the tile's overlay in the hold, keeps any session from
+  mounting it until it is done, removes `tiles/<id>` by a confined run
+  over the raw volume (`find -xdev -mindepth 1 -delete`, `rmdir`), and
+  takes it out of the record. The layer's record under `data/home-copies`
+  goes with it unless something is kept there.
+
+**xbind's record** (`data/homestore/homes.json`, the volume's entry) gains
+`tiles`: each tile home's `since`, `seeded`, `bytes`, `measured`,
+`migrated` — added within format 1 (an older xbind drops the key the
+next time it rewrites the record; the homes are in the volume, and a
+migration's are named by its `state.json` as well, which `TileHomes`
+reads too).
+
+**A plaintext tile home of an encrypted person** — the original a
+migration copied in (§3.17), or one an xbind without §3.16 made in between
+(a downgrade to v0.3.86) — is KEPT where it is: never mounted again,
+listed to its person as `kept` (id `<id>.kept`), forgotten by its own id
+by a confined run. A D245 layer (`upper/`) is kept as D255 keeps it.
+
+**Words and API (additive).** A row of `GET /agent/signins` homes gains
+`encrypted`, `bytesAt` and `kept`; `GET /homes` rows gain `tileHomes`
+(how many the volume holds); `bx homes status` says it.
+
+### 3.17 As built (2026-11-28): the migration takes the tile homes
+
+A person whose home is plaintext has their tile homes under
+`data/home-copies/<id>/<tile id>/home` (D255). `Store.Migrate` now takes
+them with the home (`MigrateOptions.Tiles`, read by boot from the
+terminal manager just before the run: the layers with a `home/`): each is
+a SOURCE TREE of its own, `data/home-copies/<id>/<tile id>/home` →
+`vol/tiles/<tile id>/home`, through every step the home goes through —
+
+- the preflight (`__homecheck`), the space rule over ALL the trees
+  together, the probe of each tree's attributes and times on a throwaway
+  volume;
+- the source's identity: each tile tree's directory identity is written
+  into the state (`Migration.Tiles[].from`) before it is copied; a run
+  again resumes only into copies of those same directories — a tile home
+  this copy holds a copy of that is gone since (forgotten), or is another
+  directory now, refuses the run, naming it (an admin drops the
+  unfinished copy, `bx homes migrate --drop`, which looks at every tree
+  of it for a session's traces first); a tile home that is new since is
+  recorded and taken;
+- the copy (`__homecopy`, `CopySpec.Within: ["tiles", "<id>"]`: the
+  copier makes those directories in the volume without following a
+  link), the copy's digest, the volume's server ended and synced, then
+  each source's digest LAST, compared tree by tree (a mismatch names the
+  tree and its first difference, and makes the next copy full); each run
+  in the cgroup leaf with the memory ceiling, as the home's;
+- the flip: the last stat-only look at EVERY tree, then ONE write of
+  `state.json` — encrypted, the home's digest, and `Migration.Tiles` with
+  each tile tree's own verified digest. All the trees become the volume's
+  in that one rename, or (it not made) none. xbind's record then lists
+  them (`migrated`, `seeded`).
+
+One tree's refusal refuses the whole account, naming the tree
+(`Outcome.Tree`, and in `Why`: "its home on tile apps/x
+(data/home-copies/<id>/<tile id>/home): …"). The outcome lists every
+tree (`Outcome.Trees`: source, digest, what was copied). A session on any
+tile of the person's blocks the flip (the plain-use gate counts it, and
+the terminal manager's count is the person's sessions on every tile).
+
+The originals are kept, untouched (the owner's rule): `homes/<id>` and
+each `data/home-copies/<id>/<tile id>/home`, listed — `GET /homes`'s
+`keptTiles`, the person's `<id>.kept` rows (§3.16). A D245 layer's
+`upper/` (v0.3.82–85) is not a tile home and is not moved.
+
+Tests (each red run in the branch's log): `TestMigrateTileHomes` (both uid
+modes: byte identity per tree, the state, the record, the originals
+unchanged, the tile's overlay then has the tile home and the real home's
+has none of it), `TestMigrateTileHomeRefused`, `TestMigrateTileHomesKilled`
+(the copier killed at points in the home's copy and in each tile home's,
+each run again after a restart), `TestMigrateTileHomesResume` (added,
+forgotten, made again; the drop), `TestMigratedTileHomesOutliveTheRecord`
+(the downgrade-shaped record), and end to end `TestEncryptedHomeMigration`.
+
 ## 4. Every host-side access to a home
 
 Rule (D78): nothing runs as xbind on data a sandbox can write. Each access below either goes away or runs in a confined helper with a clone attached.
@@ -1548,14 +1698,14 @@ Under isolation, real sandboxes, sub-uid and single-uid mapping:
 | **1** | gocryptfs patch 0002 (serve an inherited `/dev/fuse` fd as root), build, a boot probe that refuses a binary without it; verify owner preservation with a handed-over fd | — | S | no |
 | **2** | `internal/homestore`: keys (`home:<id>:<instance>`), volume init, the home hold (FUSE by the init, gocryptfs, `own` overlay, flock, cgroup leaf, no core dumps), refcounts, death watch, seal hook, availability probe | 0, 1 | L | **yes** |
 | **3** | Terminal integration: born-encrypted homes, `homeBind` from state, skeleton seeding in the hold, sealed-vault refusal and wording, `SealHomes` on seal, refusal without `--isolate`, session rows, VM path, tests 1–5, 8–10 | 2 | M | **yes** (with 2) |
-| **4** | D245 copies inside the volume for people with encrypted homes: overlays on demand, size and forget through confined runs with the `raw` clone, orphans by click only | 2, D245 | M | **yes** (the shared-volume question, §9) |
+| **4** | (Rewritten 2026-11-28: D255 replaced D245's copies with a FRESH home per untrusted tile.) A tile's fresh home inside the volume of a person whose home is encrypted — `vol/tiles/<id>/home`, an overlay with an empty lower in the person's one hold, mounted on demand; seeding, size and forget by confined runs while unsealed; the migration takes the plaintext ones with the home (§3.16, §3.17, D258) | 2, D255 | M | **yes** (the shared-volume residual, §9 item 7) |
 | **5** | Migration engine: state machine, `bx __treesum`, the restartable copier, preflight refusals, space rule, worker and pre-emption, flip, kept list and explicit delete (shared with `privilege-model.md` B3's panel), export/import/rename, API + `bx homes`, events, alerts, tests 6, 7, 11, 12; the source directory comes from the `HomeKey` resolver, and `owner` without an account is skipped (§10) | 2, 3 (and 4 for people with copies); `privilege-model.md` B3 if it has landed | L | **yes** — a data-loss review more than a security one |
 | **6** | Admin console tab, status-bar words, iOS words | 3, 5 | S–M | no |
 | **7** | Docs: `docs/isolation.md` ($HOME), `docs/getting-started.md`, `docs/auth.md`, `docs/install.md` (backup, vault), `docs/agent-signins.md`, new `docs/protocol/homes.md`, `docs/compat.md`, changelog, the migration note, a DECISIONS entry (D254) | with each | S | no |
 | **8** | Test helpers for §4.3; the kernel matrix | 3 | M | no |
 | **9** | Decision 6a: seal `data/agent-history` with `EncryptFor` | — | S | light |
 
-**Release A (useful first slice): WP0–3, 6 (words only), 7, 8.** New homes are encrypted; existing homes untouched and labelled. **Release B: WP4, 5, rest of 6.** D245 shipped before release A, so plaintext copy layers exist in the wild; WP5 migrates them with the home, under the same keep-the-original rule. Until WP4, a person with an encrypted home has their D245 copies where D245 puts them — plaintext layers under `data/home-copies/` over a lower that is the encrypted home's overlay — which was the review's to settle: **a copy session for an encrypted home is refused until WP4** (`term.Manager.EncryptedHome`, §3.11) — a plaintext layer under `data/home-copies/` is what the encryption is for not having.
+**Release A (useful first slice): WP0–3, 6 (words only), 7, 8.** New homes are encrypted; existing homes untouched and labelled. **Release B: WP4, 5, rest of 6.** D245 shipped before release A, so plaintext copy layers exist in the wild; D255 keeps them as they are ("kept from before", never mounted) and gives each untrusted tile a fresh home instead. As built (§3.16, §3.17): a person whose home is encrypted has their tile homes inside their volume; a person whose home is plaintext has them under `data/home-copies/` (D255) until their migration, which moves them into the volume with the home and keeps the originals; D245's `upper/` layers are not moved. (Until §3.16 was built, a session that would have had a tile's fresh home was refused for a person whose home is encrypted.)
 
 ## 9. Open and unverified
 
@@ -1567,7 +1717,7 @@ Riskiest unknowns, in order:
 4. **Owner preservation over a handed-over fd** — needs WP1 to exist before it can be measured.
 5. **Memory** at scale: 30–80 MB per person with open sessions measured on one tree; growth with very large trees unmeasured.
 6. **VM sessions' speed** through three hops — unmeasured.
-7. **One volume for the home and its untrusted-tile copies.** Code in an untrusted tile already reads the whole home (D245 §9) and now talks to the same gocryptfs process that holds it; a logic bug in gocryptfs reachable from a session could reach the real home's data for writing. The alternative is one volume (and one more process) per copy. For WP4's review.
+7. **One volume for the home and its homes on untrusted tiles (a residual, accepted for now; §3.16).** Since D255 code on an untrusted tile no longer reads the home at all — its session has the tile's fresh home only — but for a person whose home is encrypted that fresh home is an overlay over a directory of the SAME volume, served by the SAME gocryptfs process as the real home. What separates them is the kernel's overlay (a clone whose root is `tiles/<id>/home`, no lower, no path above it) and nothing in gocryptfs: a bug in gocryptfs's FUSE request handling that a session can reach (a crafted name, a request sequence that confuses its inode table) could reach the real home's data, for reading or writing; and a session can make that one process slow or end it (the hold's death ends every session of the person, real home included, with the reason). The disk is shared too (a tile home can fill it). The alternative is one volume per tile home — its own key label, its own `gocryptfs -init` (~100 ms), its own gocryptfs process (~30–80 MB resident measured for one tree, §1) and its own hold while a session is on it, a confined probe/size/forget path per volume, and a migration that makes N+1 volumes. Not built: the cost is a process and its memory per untrusted tile in use, and the kernel's overlay already gives the separation that matters for everything but a gocryptfs bug. For the review of §3.16.
 8. **Sharing locks and inotify across two sessions' clones** follows from one superblock and D245 relies on it; I measured both only within one clone.
 9. fscrypt's exact limits (unprivileged key add, user namespaces) — not measured; it was rejected on host visibility and filesystem support, which do not depend on them.
 

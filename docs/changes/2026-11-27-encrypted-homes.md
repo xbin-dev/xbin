@@ -78,6 +78,15 @@ Nothing to do for existing homes and workspaces without a vault.
 - `bx homes status` (or `GET /api/xbin/homes`) shows, per person, whether
   their home is encrypted and, if not, why; `GET /alerts` says why new
   homes are not created encrypted while that holds.
+- A person's **fresh homes on tiles they have not trusted**
+  ([2026-11-27-fresh-home-on-untrusted-tiles.md](2026-11-27-fresh-home-on-untrusted-tiles.md))
+  are kept where their home is: inside the volume of an encrypted home
+  (D258); and an admin's move of an existing home moves them with it,
+  keeping the unencrypted originals under `data/home-copies/` (listed as
+  kept; xbind removes none). After a downgrade to a release without this
+  (v0.3.86), a session on such a tile gets a new, unencrypted fresh home
+  under `data/home-copies/`; upgraded again, that one is listed as kept
+  and the volume's is used.
 
 ## Why
 
