@@ -6906,6 +6906,46 @@ here: cut from the old end, never reword.
       operator makes (`homes/<key>` → another disk). The plain form
       refused a last link to a directory since the first round, which
       broke exactly that; nothing a sandbox can make is followed.
+    - *C3, the second cause: the pseudo-terminal library.* With the hub
+      fixed, the term suite's full filter still failed about one run in
+      seven: `spawn shell: fork/exec /proc/self/exe: operation not
+      permitted`, in whichever test starts sessions fastest. The step
+      that returns EPERM is the forked child's `ioctl(0, TIOCSCTTY)`
+      (found by overlaying `syscall/exec_linux.go` so the errno carries
+      the line of the step), and the terminal it is refused is
+      `/dev/pts/0`: somebody else's — on the machine of the run, an
+      unrelated interactive shell's. `github.com/creack/pty` v1.1.24
+      reads a new pair's number with
+      `ioctl(f, TIOCGPTN, uintptr(unsafe.Pointer(&n)))`, where `ioctl` is
+      its own Go function, which calls `f.Fd()` (two fcntl calls the
+      first time) before the system call: `n` stays on the goroutine's
+      stack (escape analysis does not move it), and a stack the runtime
+      moves in between — the collector halves one that has been deep and
+      is mostly unused, which is what a start's goroutine looks like
+      after the spec is encoded — leaves the kernel writing the number to
+      where `n` was (freed memory) and the library reading 0. A loop of
+      the library's `pty.Open` beside `runtime.GC()` opens `/dev/pts/0`
+      once in about a hundred opens. The kernel refuses TIOCSCTTY on a
+      terminal that is a session's already unless the caller has
+      CAP_SYS_ADMIN in the initial user namespace: so the usual outcome
+      is a start that fails, and the bad one — a program on another
+      session's terminal — needs terminal 0 to have no session at that
+      moment, or the opener to be root in a VM (the guest agent's exec).
+      **Decision:** xbind opens pseudo-terminals itself (`internal/pty`):
+      the master as before, every ioctl through a pointer the runtime
+      knows (`x/sys/unix`), and the slave handed out by its master
+      (TIOCGPTPEER) instead of opened by a name — by its name, with the
+      device number checked against the pair's, only where the master
+      will not. `Setsize` had the same shape (the kernel READ a size
+      through a stale pointer) and goes the same way, on a descriptor
+      that cannot be closed and reused meanwhile. A guard
+      (`TestOnlyThisPackageOpensTerminals`) keeps the library out of
+      every other package; builds for systems other than Linux, which
+      exist for development only, still use it. The same shape in
+      xbind's own code — `unix.Prctl(PR_SET_SECCOMP, …,
+      uintptr(unsafe.Pointer(prog)))`, a Go function between the
+      conversion and the call, `prog` on the stack — is the system call
+      itself now; it was never seen to fail.
   - **Known and left.** (1) Isolation off: there is no sandbox; a tool's
     working directory is the one its root names (above), but the tool
     resolves its own absolute paths again (git does), and binds mean

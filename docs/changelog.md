@@ -202,6 +202,26 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   not start said why. Output waiting for a client is sent as one piece
   now; a client that really cannot keep up is still dropped and
   reconnects, as before.
+- **Security: a terminal could be started on another session's
+  pseudo-terminal** (every release up to v0.3.85; rare). The library xbind
+  opened pseudo-terminals with asks the kernel for a new terminal's number
+  in a way Go's runtime does not allow for: when the runtime moved the
+  opening goroutine's stack at that instant (it does while it collects
+  garbage) the number read was 0, and the terminal opened for the new
+  program was `/dev/pts/0` — whichever terminal has that number: on a
+  server usually the oldest terminal session xbind runs, in a tile's
+  sandbox the first terminal an agent or an exec opened there. Most of the
+  time the kernel refuses to hand a session's terminal to a second
+  session, and the terminal, the agent's terminal or the tool did not
+  start (`spawn shell: fork/exec /proc/self/exe: operation not
+  permitted`); where terminal 0 had no session of its own at that moment —
+  or the opener is root in a VM, which may take one over — the new program
+  ran on it: its output shown to, and its input typed by, whoever has that
+  terminal. Who could do it: nobody on purpose — it is a race inside
+  xbind, seen in about one start in several thousand under load — but
+  anyone who may open terminals can repeat starts. xbind opens
+  pseudo-terminals itself now: the slave is handed out by its own master
+  and is never looked up by a name. Nothing to change on upgrade.
 - **Security: with per-scope uids, a backend could have xbind chown any
   file to it** (`--scope-uids`, xbind as root; every release up to
   v0.3.85). At each provision xbind handed a scope's data directory
