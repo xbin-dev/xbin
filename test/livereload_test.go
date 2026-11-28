@@ -1091,12 +1091,14 @@ func TestLiveReloadPauseRace(t *testing.T) {
 	t.Parallel()
 	runs := raceRuns()
 	t.Run("static", func(t *testing.T) {
+		t.Parallel() // a daemon of its own: beside the backends'
 		a, ws := startPlainDaemon(t)
 		for run := 1; run <= runs; run++ {
 			raceRun(t, a, ws, "apps/lr-race-static", "static", run)
 		}
 	})
 	t.Run("backends", func(t *testing.T) {
+		t.Parallel()
 		d := startIsolatedDaemon(t, isoOpts{})
 		a := d.dl()
 		rts := []string{"go", "node", "python"}

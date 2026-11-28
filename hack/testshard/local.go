@@ -825,6 +825,11 @@ func summarize(results []*itemResult, items []*item, start time.Time, run, logs 
 		for t, v := range r.results {
 			counts[v]++
 			if s, ok := r.secs[t]; ok && v == "PASS" && !r.noRoom { // a failure's time says little of the next run's
+				if len(r.it.tests) == 1 {
+					// a test whose subtests are parallel reports 0.00s: its
+					// process's time is the one to plan by
+					s = max(s, r.elapsed.Seconds()-r.it.suite.startup())
+				}
 				measured[r.it.suite.Name+"/"+t] = s
 			}
 		}
