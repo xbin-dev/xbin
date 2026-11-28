@@ -115,10 +115,17 @@ type nsProc struct {
 	h    *sandbox.Handle
 	inCg bool
 
-	// hmu serializes SetupUserns and Cleanup: an init that dies at once is
-	// torn down (Cleanup, by the watcher) while its start may still be in
-	// SetupUserns, and both touch the handle's sync pipe.
-	hmu sync.Mutex
+	// hmu serializes SetupUserns, the reap and Cleanup. An init that dies
+	// at once is torn down (Cleanup, by the watcher) while its start may
+	// still be in SetupUserns, and both touch the handle's sync pipe. And
+	// the maps are written by the init's pid, a number that names it only
+	// until it is reaped: Wait reaps under hmu and marks gone, so a
+	// SetupUserns in flight finishes on the unreaped init first and one
+	// that comes later is refused (a stop while it starts: the watcher was
+	// reaping the init while newuidmap was handed its number, D257).
+	hmu   sync.Mutex
+	gone  bool         // under hmu: reaped, or about to be
+	setup func() error // h.SetupUserns (tests stand another in)
 
 	mu     sync.Mutex
 	waited bool // Wait returned: the init is reaped, its pid may be anyone's
@@ -131,6 +138,12 @@ func (p *nsProc) Started()       { p.h.Started() }
 func (p *nsProc) SetupUserns() error {
 	p.hmu.Lock()
 	defer p.hmu.Unlock()
+	if p.gone {
+		return errors.New("the sandbox's init has ended: its user namespace is not mapped")
+	}
+	if p.setup != nil {
+		return p.setup()
+	}
 	return p.h.SetupUserns()
 }
 
@@ -164,6 +177,12 @@ func (p *nsProc) RecvTUN() (int, error) {
 }
 
 func (p *nsProc) Wait() ExitStatus {
+	// ended, and still this process's unreaped child: reaped only when no
+	// SetupUserns is running on its pid, and none can start after
+	_ = sandbox.AwaitExit(p.cmd.Process)
+	p.hmu.Lock()
+	p.gone = true
+	p.hmu.Unlock()
 	err := p.cmd.Wait()
 	p.mu.Lock()
 	p.waited = true

@@ -78,3 +78,6 @@ func (*Hold) Mount() (*os.File, error) { return nil, ErrUnsupported }
 
 // Close is a no-op off Linux.
 func (*Hold) Close() {}
+
+// AwaitExit is unsupported off Linux (nothing is launched here).
+func AwaitExit(*os.Process) error { return ErrUnsupported }
