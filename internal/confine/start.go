@@ -18,8 +18,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/creack/pty"
-
+	"github.com/xbin-dev/xbin/internal/pty"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/sandbox/relay"
 )
