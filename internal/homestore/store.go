@@ -72,6 +72,8 @@ type Options struct {
 type hold interface {
 	MountOf(name string) (*os.File, error)
 	Raw() (*os.File, error)
+	AddOverlay(o sandbox.HoldOverlay) error
+	DropOverlay(name string) error
 	Done() <-chan struct{}
 	End() error
 }
@@ -168,6 +170,17 @@ type held struct {
 	migration bool
 	// endErr: why it could not be ended, when it could not
 	endErr error
+	// the person's homes on tiles in it (tiles.go), by id: the sessions'
+	// leases on each, the overlays mounted in the hold now, and the ones
+	// being forgotten (no mount of those until the removal is done)
+	tiles      map[string]int
+	tileUp     map[string]bool
+	forgetting map[string]bool
+}
+
+// newHeld is a hold of a's, as the Store keeps it.
+func newHeld(a Account, h hold, gone func(), epoch uint64) *held {
+	return &held{a: a, h: h, gone: gone, epoch: epoch, tiles: map[string]int{}, tileUp: map[string]bool{}, forgetting: map[string]bool{}}
 }
 
 // volumeLock is one volume's lock and how many wait on or hold it.
@@ -244,6 +257,11 @@ type Lease struct {
 	hd   *held
 	once sync.Once
 	err  error
+	// (s.mu) what the lease mounted — the person's own home, or one tile's
+	// (tiles.go: one lease, one home) — and that it was given back
+	own      bool
+	tile     string
+	released bool
 }
 
 // Acquire opens a's encrypted home for one more user: it starts the
@@ -309,7 +327,7 @@ func (s *Store) Acquire(a Account) (*Lease, error) {
 			s.starting.Done()
 			return nil, err
 		}
-		hd = &held{a: a, h: h, gone: gone, epoch: epoch}
+		hd = newHeld(a, h, gone, epoch)
 		s.mu.Lock()
 		refused := s.refusalLocked(epoch)
 		if refused == nil {
@@ -547,7 +565,16 @@ func (s *Store) watch(hd *held) {
 // Mount is one detached clone of the person's own home — the overlay over
 // the volume — for one sandbox (sandbox.Bind.Mount). The caller closes it
 // once that sandbox has started.
-func (l *Lease) Mount() (*os.File, error) { return l.hd.h.MountOf(OwnOverlay) }
+func (l *Lease) Mount() (*os.File, error) {
+	l.s.mu.Lock()
+	if l.tile != "" {
+		l.s.mu.Unlock()
+		return nil, errors.New("this lease is a tile's home's: the real home is another session's")
+	}
+	l.own = true
+	l.s.mu.Unlock()
+	return l.hd.h.MountOf(OwnOverlay)
+}
 
 // RawVolume is one detached clone of the volume ITSELF — everything the
 // home's stack keeps, its copies of the home included. It is for xbind's
@@ -578,8 +605,13 @@ func (l *Lease) Release() error {
 		defer unlock()
 		s.mu.Lock()
 		hd.refs--
+		l.released = true
 		last := hd.refs <= 0 && !hd.dropped
+		tile := l.tile
 		s.mu.Unlock()
+		if tile != "" {
+			s.releaseTile(l, last)
+		}
 		if last {
 			l.err = s.drop(hd, true)
 		}

@@ -412,16 +412,9 @@ func (m *Manager) HomeRule(p auth.Principal, tile string) *SessionHome {
 	return pl.view(m, false)
 }
 
-// ErrFreshOfEncryptedHome: the session would get a fresh home of this
-// tile's (the tile's source is not trusted), and the person's home is
-// encrypted. D255 keeps a fresh home under data/home-copies, unencrypted,
-// which is what an encrypted home is for not having: the session is
-// refused until a tile's fresh home can be kept inside the person's
-// volume (encrypted-homes.md WP4).
-var ErrFreshOfEncryptedHome = errors.New("this session would get this tile's own fresh home, and your home is encrypted: a fresh home of an encrypted home cannot be made yet (it would be stored unencrypted on this host) — so the session is not started. Your real home is not opened here either")
-
 // homeBind is the bind of the session's home: the real one, or the tile's
-// fresh home (homefresh.go; dir is then its layer). release is called once
+// fresh home (homefresh.go; dir is then its layer) — kept in the person's
+// encrypted volume when their home is encrypted (hometile.go). release is called once
 // the session's sandbox is gone — or at once when it never starts. A fresh
 // home that cannot be had is an error: there is no way from here to a bind
 // of the real home for a session the rule gives a fresh one (D78).
@@ -452,16 +445,10 @@ func (m *Manager) homeBind(homeDir string, o openOpts) (b *sandbox.Bind, dir str
 	default:
 		return realHomeBind(m.Root, homeDir), "", none, nil // the person's real home: read-write
 	}
-	// A fresh home of an ENCRYPTED home is not made the way a plaintext
-	// home's is (data/home-copies, unencrypted on the host): refused, with
-	// the reason, before anything is made (prepare refused it already).
-	if m.EncryptedHome != nil || m.Homes != nil {
-		switch encrypted, err := m.encryptedFor(o.homeKey, o.userID, o.pin); {
-		case err != nil:
-			return nil, "", none, fmt.Errorf("this tile's own home for you could not be prepared, and your real home is not opened on %s: whether your home is encrypted could not be told: %w", pl.src.Tile, err)
-		case encrypted:
-			return nil, "", none, fmt.Errorf("%w on %s: %s", ErrFreshOfEncryptedHome, pl.src.Tile, pl.why)
-		}
+	// where the tile's home is kept was decided with the session's (prepare:
+	// decideHomeStore) — one the store was not asked about gets none
+	if m.Homes != nil && !pl.enc.decided {
+		return nil, "", none, errors.New("where this session's home is kept was not decided (xbind's own fault): it is not started")
 	}
 	// the tile as the plan saw it, still: one deleted and made again at its
 	// path while this session was being opened is another tile, and never
@@ -470,6 +457,16 @@ func (m *Manager) homeBind(homeDir string, o openOpts) (b *sandbox.Bind, dir str
 		if now := m.TileIdentity(pl.src.Tile); now != pl.src.ID {
 			return nil, "", none, fmt.Errorf("%s changed while this session was being opened (it is not the tile it was a moment ago), and your real home is not opened there: start it again", pl.src.Tile)
 		}
+	}
+	if pl.enc.encrypted {
+		// the person's home is encrypted: the tile's home is kept in their
+		// volume, mounted through their hold (hometile.go) — never a
+		// plaintext directory on the host
+		b, dir, rel, err := m.encTileBind(homeDir, o)
+		if err != nil {
+			return nil, "", none, fmt.Errorf("this tile's own home for you could not be opened, and your real home is not opened on %s: %w", pl.src.Tile, err)
+		}
+		return b, dir, rel, nil
 	}
 	dir, home, rel, err := m.copies.acquire(m, o.homeKey, pl.src)
 	if err != nil {

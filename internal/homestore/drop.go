@@ -85,7 +85,8 @@ func (s *Store) DropMigration(ctx context.Context, a Account, o MigrateOptions) 
 		s.starting.Done()
 		return "", fmt.Errorf("its volume could not be mounted to be looked at: %w", err)
 	}
-	hd = &held{a: a, h: h, gone: gone, epoch: epoch, migration: true, refs: 1}
+	hd = newHeld(a, h, gone, epoch)
+	hd.migration, hd.refs = true, 1
 	s.mu.Lock()
 	refused := s.refusalLocked(epoch)
 	if refused == nil {

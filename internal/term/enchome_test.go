@@ -1,6 +1,7 @@
 package term
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -34,6 +35,74 @@ type fakeHomes struct {
 	// plaintext homes: the uses out, and a refusal of one
 	plainUses map[string]int
 	plainErr  map[string]error
+	// tile homes kept in the volume (hometile.go), by person: what the
+	// record has, the forgets asked for and what they answer, the measures
+	tiles      map[string]map[string]homestore.TileHome
+	forgot     []string
+	forgetErr  error
+	measures   int
+	measureErr error
+}
+
+func (f *fakeHomes) TileHomes(id string) (homestore.Account, []homestore.TileHome, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.err[id]; err != nil {
+		return homestore.Account{}, nil, false, err
+	}
+	if h, ok := f.look[id]; !ok || !h.Encrypted {
+		return homestore.Account{}, nil, false, nil
+	}
+	var out []homestore.TileHome
+	for _, t := range f.tiles[id] {
+		out = append(out, t)
+	}
+	return homestore.Account{ID: id, Instance: strings.Repeat("a", 32)}, out, true, nil
+}
+
+func (f *fakeHomes) MeasureDue(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.measures++
+	return f.measureErr
+}
+
+func (f *fakeHomes) ForgetTile(_ context.Context, id string, _ homestore.Pin, tile string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.forgot = append(f.forgot, id+"/"+tile)
+	if f.forgetErr != nil {
+		return f.forgetErr
+	}
+	delete(f.tiles[id], tile)
+	return nil
+}
+
+func (f *fakeHomes) TileSeeded(a homestore.Account, tile string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.tiles[a.ID][tile].Seeded
+}
+
+func (f *fakeHomes) MarkTileSeeded(a homestore.Account, tile string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t := f.tiles[a.ID][tile]
+	t.Seeded = true
+	f.noteTileLocked(a.ID, tile, t)
+	return nil
+}
+
+// noteTileLocked records a tile home of id's (f.mu held).
+func (f *fakeHomes) noteTileLocked(id, tile string, t homestore.TileHome) {
+	if f.tiles == nil {
+		f.tiles = map[string]map[string]homestore.TileHome{}
+	}
+	if f.tiles[id] == nil {
+		f.tiles[id] = map[string]homestore.TileHome{}
+	}
+	t.ID = tile
+	f.tiles[id][tile] = t
 }
 
 func (f *fakeHomes) BirthPlain(id, why, says string) error {
@@ -76,7 +145,7 @@ func (f *fakeHomes) OpenAs(id string, pin homestore.Pin) (homestore.Home, error)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.opened = append(f.opened, id)
-	l := &fakeLease{dir: filepath.Join(os.TempDir(), "unused"), done: make(chan struct{})}
+	l := &fakeLease{dir: filepath.Join(os.TempDir(), "unused"), done: make(chan struct{}), homes: f, id: id}
 	f.leases = append(f.leases, l)
 	h.Lease, h.Account, h.Created, h.New = l, homestore.Account{ID: id, Instance: strings.Repeat("a", 32)}, f.created, false
 	h.Seeded = f.seeded[id]
@@ -130,6 +199,37 @@ type fakeLease struct {
 	once     sync.Once
 	released atomic.Bool
 	mounts   atomic.Int32
+	// a tile's home mounted through it (MountTile): which, how often
+	homes      *fakeHomes
+	id         string
+	tile       atomic.Value
+	tileMounts atomic.Int32
+}
+
+// MountTile "mounts" a tile home: the record gets it, as the first mount
+// in a real hold writes it.
+func (l *fakeLease) MountTile(tile string) (*os.File, error) {
+	select {
+	case <-l.done:
+		return nil, errors.New("the home's hold is gone")
+	default:
+	}
+	if !homestore.TileID(tile) {
+		return nil, errors.New("not a tile home's id")
+	}
+	if prev, _ := l.tile.Load().(string); prev != "" && prev != tile {
+		return nil, errors.New("this lease is another tile's home's")
+	}
+	l.tile.Store(tile)
+	l.tileMounts.Add(1)
+	if l.homes != nil {
+		l.homes.mu.Lock()
+		if _, ok := l.homes.tiles[l.id][tile]; !ok {
+			l.homes.noteTileLocked(l.id, tile, homestore.TileHome{Bytes: -1, Since: time.Now().UnixMilli()})
+		}
+		l.homes.mu.Unlock()
+	}
+	return os.Open(os.TempDir())
 }
 
 func (l *fakeLease) Mount() (*os.File, error) {
@@ -223,23 +323,44 @@ func TestEncHomePrepare(t *testing.T) {
 	}
 	m.Isolate = true
 	// a tile's FRESH home for a person whose home is encrypted (a tile she
-	// has not trusted): refused before anything is made, saying so — and
-	// the launcher is told first — until a tile's fresh home can be kept in
-	// her volume (D255's lives unencrypted under data/home-copies)
+	// has not trusted): kept in her volume (hometile.go) — the session is
+	// prepared, nothing of hers is made on the host, and its home is a
+	// clone of the tile's overlay through a lease; the layer's record (the
+	// tile, the answer) is all data/home-copies gets
 	alice := person("alice")
 	alice.User.Role = "user"
 	p := m.homePlanFor(alice, "apps/bob", false)
 	if p.mode != HomeFresh {
 		t.Fatalf("alice on bob's tile: %+v", p)
 	}
-	if _, err := open(alice, "apps/bob"); !errors.Is(err, ErrFreshOfEncryptedHome) {
-		t.Fatalf("a fresh home of an encrypted home: %v", err)
+	o, err = open(alice, "apps/bob")
+	if err != nil || !o.home.enc.encrypted {
+		t.Fatalf("a fresh home of an encrypted home, prepared: %+v %v", o.home.enc, err)
 	}
-	if v := m.HomeRule(alice, "apps/bob"); v == nil || !strings.Contains(v.Why, "your home is encrypted") || v.Encryption != HomeEncrypted {
+	o.launch = &sbxLaunch{}
+	b, dir, release, err := m.homeBind(HomeDir(m.Root, "alice"), *o)
+	if err != nil || b == nil || b.Mount == nil || b.Src != "" || b.Dst != HomeDir(m.Root, "alice") || dir == "" || o.launch.enc == nil {
+		t.Fatalf("the bind of an encrypted person's tile home: %+v %q %v", b, dir, err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "home")); err == nil {
+		t.Fatal("a plaintext fresh home was made on the host for an encrypted home")
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "meta.json")); err != nil {
+		t.Fatalf("the layer's record (the tile, the answer) was not made: %v", err)
+	}
+	if got := f.tiles["alice"][filepath.Base(dir)]; got.ID == "" || !got.Seeded {
+		t.Fatalf("the volume's record of the tile home: %+v", got)
+	}
+	if m.copies.live(dir) != 1 || f.live() != 1 {
+		t.Fatalf("the session's count %d, leases %d", m.copies.live(dir), f.live())
+	}
+	release()
+	release()
+	if m.copies.live(dir) != 0 || f.live() != 0 {
+		t.Fatalf("after the release: count %d, leases %d", m.copies.live(dir), f.live())
+	}
+	if v := m.HomeRule(alice, "apps/bob"); v == nil || v.Mode != HomeFresh || v.Encryption != HomeEncrypted {
 		t.Fatalf("the rule shown before such a session: %+v", v)
-	}
-	if _, err := os.Lstat(filepath.Join(m.Root, "data", homeCopiesDir)); err == nil {
-		t.Fatal("a plaintext fresh home's place was made for an encrypted home")
 	}
 	// … while bob, whose home is plaintext, gets the fresh home's plan as before
 	bobU := person("bob")

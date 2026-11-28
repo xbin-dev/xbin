@@ -39,7 +39,8 @@ func cmdHomes(args []string) error {
 				Digest string
 				At     int64
 			}
-			Kept *homeKept
+			Kept      *homeKept
+			TileHomes int
 		}
 		NewHomes struct {
 			Encrypted bool
@@ -75,6 +76,9 @@ func cmdHomes(args []string) error {
 		}
 		if k := h.Kept; k != nil {
 			fmt.Printf("  %-20s   kept original: %s, %s, since %s (unencrypted on this host; never removed by xbind)\n", "", k.Path, homeSize(k.Bytes), homeWhen(k.Since))
+		}
+		if h.TileHomes > 0 {
+			fmt.Printf("  %-20s   the volume holds %d of their homes on tiles they have not trusted\n", "", h.TileHomes)
 		}
 		if m := h.Migration; m != nil && m.Result != "encrypted" {
 			line := m.Result + ": " + m.Why

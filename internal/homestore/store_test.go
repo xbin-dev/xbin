@@ -39,6 +39,13 @@ type fakeHold struct {
 	mounts atomic.Int32
 	closed atomic.Bool
 	stuck  atomic.Bool
+	// tile overlays (tiles.go): mounted now (name → its directory), every
+	// one added and dropped, and the errors AddOverlay/DropOverlay answer
+	mu              sync.Mutex
+	overlays        map[string]string
+	added           []sandbox.HoldOverlay
+	dropped         []string
+	addErr, dropErr error
 }
 
 func (h *fakeHold) MountOf(name string) (*os.File, error) {
@@ -48,10 +55,57 @@ func (h *fakeHold) MountOf(name string) (*os.File, error) {
 	default:
 	}
 	if name != OwnOverlay {
-		return nil, fmt.Errorf("this hold has no overlay %q", name)
+		h.mu.Lock()
+		dir, ok := h.overlays[name]
+		h.mu.Unlock()
+		if !ok {
+			return nil, fmt.Errorf("this hold has no overlay %q", name)
+		}
+		h.mounts.Add(1)
+		return os.Open(dir)
 	}
 	h.mounts.Add(1)
 	return os.Open(h.home)
+}
+
+// AddOverlay "mounts" a tile's overlay: a directory beside the home.
+func (h *fakeHold) AddOverlay(o sandbox.HoldOverlay) error {
+	if err := o.Check(); err != nil {
+		return err
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.addErr != nil {
+		return h.addErr
+	}
+	if _, ok := h.overlays[o.Name]; ok {
+		return fmt.Errorf("overlay %s is already mounted", o.Name)
+	}
+	dir := filepath.Join(filepath.Dir(h.home), "overlay-"+o.Name)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if h.overlays == nil {
+		h.overlays = map[string]string{}
+	}
+	h.overlays[o.Name] = dir
+	h.added = append(h.added, o)
+	return nil
+}
+
+// DropOverlay "unmounts" one.
+func (h *fakeHold) DropOverlay(name string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.dropErr != nil {
+		return h.dropErr
+	}
+	if _, ok := h.overlays[name]; !ok {
+		return fmt.Errorf("this hold has no overlay %q", name)
+	}
+	delete(h.overlays, name)
+	h.dropped = append(h.dropped, name)
+	return nil
 }
 func (h *fakeHold) Raw() (*os.File, error) { return h.MountOf(OwnOverlay) }
 func (h *fakeHold) Done() <-chan struct{}  { return h.done }

@@ -25,11 +25,11 @@ package term
 //     sandboxes — fails the session with the reason. Never the plaintext
 //     home in its place, never a fresh home beside one.
 //
-// A tile's fresh home for a person whose home is encrypted (D255, a tile
-// they have not trusted) cannot be made yet (WP4): D255 keeps it under
-// data/home-copies, unencrypted. Such a session is refused, and says so
-// (ErrFreshOfEncryptedHome) — a person whose home is plaintext gets the
-// fresh home as D255 makes it.
+// A tile's fresh home (D255, a tile the person has not trusted) is kept
+// where their home is: for a person whose home is encrypted, inside their
+// volume, mounted through the same lease and hold (hometile.go); for one
+// whose home is plaintext — or being moved — under data/home-copies, as
+// D255 makes it. Decided at each session's start, from the home's state.
 
 import (
 	"context"
@@ -72,6 +72,22 @@ type HomeVolumes interface {
 	// volume becomes the home — refuses while one is out
 	// (homestore/plain.go). It refuses once the home is encrypted.
 	UsePlain(userID string, pin homestore.Pin) (release func(), err error)
+
+	// The person's homes on tiles kept in their encrypted volume
+	// (hometile.go, homestore/tiles.go). TileHomes lists them as xbind's
+	// record has them (ok false: the home is not encrypted — its tile
+	// homes are D255's, under data/home-copies).
+	TileHomes(userID string) (a homestore.Account, homes []homestore.TileHome, ok bool, err error)
+	// MeasureDue measures their sizes when that is due and the vault is
+	// unsealed (a confined run); otherwise the record's sizes stand.
+	MeasureDue(ctx context.Context, userID string) error
+	// ForgetTile removes the tile home tile from the volume (a confined
+	// run, no session on it): refused while the vault is sealed.
+	ForgetTile(ctx context.Context, userID string, pin homestore.Pin, tile string) error
+	// TileSeeded and MarkTileSeeded: the record's mark that a tile home
+	// has its skeleton.
+	TileSeeded(a homestore.Account, tile string) bool
+	MarkTileSeeded(a homestore.Account, tile string) error
 }
 
 // pinOf is the account p was authenticated as (homestore.Pin): the
@@ -147,7 +163,7 @@ func (m *Manager) decideHomeStore(o *openOpts) error {
 	h, err := m.Homes.LookAs(o.userID, o.pin)
 	if err != nil {
 		if o.home.mode == HomeFresh {
-			return fmt.Errorf("this tile's own home for you could not be prepared, and your real home is not opened on %s: %w", o.home.src.Tile, err)
+			return fmt.Errorf("this tile's own home for you could not be opened, and your real home is not opened on %s: %w", o.home.src.Tile, err)
 		}
 		return homeRefusal(err)
 	}
@@ -156,12 +172,6 @@ func (m *Manager) decideHomeStore(o *openOpts) error {
 		// (the store says so itself): without sandboxes a session is a host
 		// shell with HOME= a path — never for a home that is a volume
 		return homeRefusal(errors.New("this workspace runs without sandboxes (--isolate), and your home is encrypted: it is only mounted inside one, never on the host"))
-	}
-	if o.home.mode == HomeFresh && h.Encrypted {
-		// a fresh home of an encrypted home is kept inside its volume —
-		// WP4, not built: refused here, before anything is made (homeBind
-		// refuses it again)
-		return fmt.Errorf("%w on %s: %s", ErrFreshOfEncryptedHome, o.home.src.Tile, o.home.why)
 	}
 	return nil
 }
@@ -197,20 +207,6 @@ func (m *Manager) LiveSessionsOf(homeKey string) int {
 // homeRefusal is a session refused for its home, in the person's words.
 func homeRefusal(err error) error {
 	return fmt.Errorf("your home could not be opened, so the session was not started: %w", err)
-}
-
-// encryptedFor answers whether homeKey's home is (or is to be born)
-// encrypted — the copy check of homeBind (EncryptedHome when a test wires
-// that instead).
-func (m *Manager) encryptedFor(homeKey, userID string, pin homestore.Pin) (bool, error) {
-	if m.EncryptedHome != nil {
-		return m.EncryptedHome(homeKey)
-	}
-	if m.Homes == nil || userID == "" {
-		return false, nil
-	}
-	h, err := m.Homes.LookAs(userID, pin)
-	return h.Encrypted, err
 }
 
 // encHomeBind is the bind of an encrypted home (homeBind, the person's own
@@ -346,15 +342,16 @@ func (m *Manager) EndEncryptedHomes(userID, why string) int {
 // of the home attached (D78: xbind's own process never writes into a
 // person's home). The files come from a directory of xbind's own, bound
 // read-only.
-func (m *Manager) seedEncrypted(l homestore.SessionLease) error {
-	if m.SeedFiles == nil {
-		return nil
-	}
-	files := m.SeedFiles()
+func (m *Manager) seedEncrypted(l homestore.SessionLease) error { return m.seedClone(l.Mount) }
+
+// seedClone is seedEncrypted's run, into the clone mount gives: the
+// person's own home, or one of their homes on tiles (hometile.go).
+func (m *Manager) seedClone(mount func() (*os.File, error)) error {
+	files := m.skeleton()
 	if len(files) == 0 {
 		return nil
 	}
-	clone, err := l.Mount()
+	clone, err := mount()
 	if err != nil {
 		return err
 	}
@@ -397,6 +394,19 @@ func (m *Manager) seedEncrypted(l homestore.SessionLease) error {
 		Binds:   []sandbox.Bind{confine.Mounted(clone, "/home/new", false), confine.At(src, "/skeleton", true)},
 		Timeout: 60 * time.Second,
 	})
+}
+
+// skeleton is what a new home is seeded with: SeedFiles (an encrypted
+// home's), else HomeSkeleton (a fresh home's) — boot wires both to the
+// same template.
+func (m *Manager) skeleton() map[string][]byte {
+	switch {
+	case m.SeedFiles != nil:
+		return m.SeedFiles()
+	case m.HomeSkeleton != nil:
+		return m.HomeSkeleton()
+	}
+	return nil
 }
 
 // seedScript is the confined run's script: in home, each of names that

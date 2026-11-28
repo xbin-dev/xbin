@@ -176,6 +176,9 @@ type homeRow struct {
 	Migration *homestore.MigrationNote `json:"migration,omitempty"`
 	Verified  *homeVerified            `json:"verified,omitempty"`
 	Kept      *homestore.Kept          `json:"kept,omitempty"`
+	// TileHomes: how many of the person's homes on tiles they have not
+	// trusted the volume holds (an encrypted home's; D255 × D254)
+	TileHomes int `json:"tileHomes,omitempty"`
 }
 
 // homeVerified is a migrated home's verified digest and when.
@@ -195,6 +198,9 @@ func migrationRow(row *homeRow, store *homestore.Store, policy *homestore.Policy
 	}
 	if n, ok := store.MigrationNoteOf(id); ok {
 		row.Migration = &n
+	}
+	if _, homes, ok, err := policy.TileHomes(id); err == nil && ok {
+		row.TileHomes = len(homes)
 	}
 }
 

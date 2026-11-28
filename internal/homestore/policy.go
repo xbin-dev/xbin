@@ -71,6 +71,10 @@ const (
 type SessionLease interface {
 	// Mount is one clone of the home for one sandbox.
 	Mount() (*os.File, error)
+	// MountTile is one clone of the person's home on the tile id (D255's
+	// id), kept in the volume (tiles.go) — for a session on a tile they
+	// have not trusted. A lease mounts one home: its own, or one tile's.
+	MountTile(id string) (*os.File, error)
 	// Done is closed once the home's hold is gone.
 	Done() <-chan struct{}
 	// Release gives the lease back, once the sandbox is gone.

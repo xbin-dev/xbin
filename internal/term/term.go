@@ -218,12 +218,6 @@ type Manager struct {
 	// files SeedHome writes): an encrypted home born for a session gets
 	// them inside its volume, by a confined run (seedEncrypted). nil: none.
 	SeedFiles func() map[string][]byte
-	// EncryptedHome answers whether this home key's home is kept encrypted
-	// (D254), or an error when that cannot be told — a test's stand-in for
-	// Homes there. Asked where a session would get the tile's FRESH home
-	// (homeBind), which is refused for an encrypted one —
-	// ErrFreshOfEncryptedHome. nil: Homes answers.
-	EncryptedHome func(homeKey string) (bool, error)
 	// TileIdentity answers a tile's identity now — its directory's own, ""
 	// when there is none (the broker's TileIdentity): what tells a tile from
 	// one made later at its path, for people's fresh homes on it

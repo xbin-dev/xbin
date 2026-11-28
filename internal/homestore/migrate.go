@@ -704,7 +704,8 @@ func (s *Store) openMigration(a Account) (*Lease, error) {
 		s.starting.Done()
 		return nil, err
 	}
-	hd = &held{a: a, h: h, gone: gone, epoch: epoch, migration: true}
+	hd = newHeld(a, h, gone, epoch)
+	hd.migration = true
 	s.mu.Lock()
 	refused := s.refusalLocked(epoch)
 	if refused == nil {

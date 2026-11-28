@@ -224,6 +224,17 @@ type HomeCopyInfo struct {
 	Before bool `json:"before,omitempty"`
 	// Chosen: the person answered "use a fresh home here" for the tile.
 	Chosen bool `json:"chosen,omitempty"`
+	// Encrypted: this home is kept inside the person's encrypted volume
+	// (hometile.go) — their home is encrypted. BytesAt: Bytes is its size
+	// as last measured, at this time (Unix ms) — not measured now (the
+	// vault is sealed, or the measure failed); 0: measured just now.
+	Encrypted bool  `json:"encrypted,omitempty"`
+	BytesAt   int64 `json:"bytesAt,omitempty"`
+	// Kept: this is the tile's PLAINTEXT home under data/home-copies, kept
+	// as it was once the person's home is encrypted (the original its
+	// migration copied into the volume, or one an older xbind made in
+	// between): never mounted again. Forgotten by its own id ("<id>.kept").
+	Kept bool `json:"kept,omitempty"`
 }
 
 func homeCopyID(ident string) string {
@@ -521,6 +532,16 @@ func (m *Manager) HomeCopies(homeKey string) []HomeCopyInfo {
 
 func (m *Manager) homeRows(homeKey string, sized bool) []HomeCopyInfo {
 	out := []HomeCopyInfo{}
+	// an encrypted home's tile homes are in its volume (hometile.go): as
+	// xbind's record has them, measured first when that is due
+	stale := false
+	if sized && m.Homes != nil {
+		stale = m.measureVolume(homeKey)
+	}
+	vol, encrypted, err := m.volumeTiles(homeKey)
+	if err != nil {
+		slog.Warn("reading the tile homes of an encrypted home", "home", homeKey, "err", err)
+	}
 	ents, _ := os.ReadDir(m.homeCopiesRoot(homeKey))
 	for _, e := range ents {
 		dir := filepath.Join(m.homeCopiesRoot(homeKey), e.Name())
@@ -529,12 +550,22 @@ func (m *Manager) homeRows(homeKey string, sized bool) []HomeCopyInfo {
 		}
 		meta, gone, err := m.copyTile(dir)
 		if err != nil {
-			continue
+			continue // (one in the volume is listed below, its tile not known)
 		}
 		row := HomeCopyInfo{ID: e.Name(), Tile: meta.Tile, Name: meta.Name, Created: meta.Created, Bytes: -1, Gone: gone, Chosen: meta.Chosen != 0}
+		if t, ok := vol[e.Name()]; ok {
+			home := volumeRow(row, t, stale)
+			home.Sessions = m.copies.live(dir)
+			out = append(out, home)
+			delete(vol, e.Name())
+		}
 		if hasHome(dir) {
 			home := row
-			home.Sessions = m.copies.live(dir)
+			if encrypted { // a plaintext one, kept as it was: never mounted again
+				home.ID, home.Kept, home.Chosen = e.Name()+keptID, true, false
+			} else {
+				home.Sessions = m.copies.live(dir)
+			}
 			if sized {
 				home.Bytes = m.copies.size(dir, homePart)
 			}
@@ -548,6 +579,11 @@ func (m *Manager) homeRows(homeKey string, sized bool) []HomeCopyInfo {
 			}
 			out = append(out, before)
 		}
+	}
+	// a tile home in the volume whose record here is gone (removed by hand,
+	// or an unreadable meta.json): listed all the same, its tile not known
+	for id, t := range vol {
+		out = append(out, volumeRow(HomeCopyInfo{ID: id, Created: t.Since, Bytes: -1, Gone: true}, t, stale))
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Created > out[j].Created })
 	return out
@@ -618,8 +654,14 @@ func (m *Manager) HomeCopyOn(homeKey string, src signins.Source) *HomeCopyInfo {
 	if err != nil {
 		return nil
 	}
-	return &HomeCopyInfo{ID: filepath.Base(dir), Tile: meta.Tile, Name: meta.Name, Created: meta.Created, Bytes: -1, Sessions: m.copies.live(dir), Gone: gone,
+	info := &HomeCopyInfo{ID: filepath.Base(dir), Tile: meta.Tile, Name: meta.Name, Created: meta.Created, Bytes: -1, Sessions: m.copies.live(dir), Gone: gone,
 		Before: keptFromBefore(dir), Chosen: meta.Chosen != 0}
+	if vol, encrypted, _ := m.volumeTiles(homeKey); encrypted {
+		// (Kept: a plaintext one is kept beside it, its own row in the list)
+		_, info.Encrypted = vol[info.ID]
+		info.Kept = hasHome(dir)
+	}
+	return info
 }
 
 // ErrNoHomeCopy: the person has no such fresh home.
@@ -641,13 +683,35 @@ var ErrNoHomeCopy = errors.New("no such home of yours on a tile")
 // makes the forget fail, with nothing removed.
 func (m *Manager) ForgetHomeCopy(homeKey, id, why string) (tile string, ended int, err error) {
 	layerID, before := strings.CutSuffix(id, beforeID)
-	if layerID == "" || filepath.Base(layerID) != layerID || layerID == "." || layerID == ".." || strings.Contains(layerID, beforeID) {
+	layerID, kept := strings.CutSuffix(layerID, keptID)
+	if layerID == "" || filepath.Base(layerID) != layerID || layerID == "." || layerID == ".." || strings.Contains(layerID, beforeID) || strings.Contains(layerID, keptID) || (before && kept) {
 		return "", 0, ErrNoHomeCopy
 	}
 	dir := filepath.Join(m.homeCopiesRoot(homeKey), layerID)
+	// an encrypted home's tile homes are in its volume, and a plaintext one
+	// beside it is kept (hometile.go): which the id names depends on it
+	vol, encrypted, err := m.volumeTiles(homeKey)
+	if err != nil {
+		return "", 0, fmt.Errorf("where your homes on tiles are kept could not be read, so nothing was removed: %w", err)
+	}
+	_, inVolume := vol[layerID]
 	meta, err := readCopyMeta(dir)
-	if err != nil || (before && !keptFromBefore(dir)) || (!before && !hasHome(dir) && meta.Chosen == 0) {
+	switch {
+	case encrypted && !before && !kept && (inVolume || (err == nil && meta.Chosen != 0)):
+		if err != nil {
+			meta = copyMeta{}
+		}
+		if !inVolume { // only the answer: forgotten with the layer's record
+			unlock := m.copies.lock(dir)
+			defer unlock()
+			return meta.Tile, 0, m.forgetLayerRecord(dir, meta)
+		}
+		ended, err := m.forgetVolumeTile(homeKey, dir, meta, why)
+		return meta.Tile, ended, err
+	case err != nil, before && !keptFromBefore(dir), kept && (!encrypted || !hasHome(dir)), !before && !kept && (encrypted || (!hasHome(dir) && meta.Chosen == 0)):
 		return "", 0, ErrNoHomeCopy
+	case kept:
+		return meta.Tile, 0, m.forgetKept(homeKey, dir, meta)
 	}
 	c := &m.copies
 	if before {

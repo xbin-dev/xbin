@@ -51,6 +51,11 @@ type recordEntry struct {
 	// Seeded: its skeleton dotfiles were written into it (MarkSeeded) — a
 	// home without the mark is seeded at its next open
 	Seeded bool `json:"seeded,omitempty"`
+	// Tiles: its homes on tiles the person has not trusted, by D255's id
+	// (tiles.go): when each was made, seeded, its size as last measured.
+	// (Added within format 1: an xbind that does not know it drops it the
+	// next time it rewrites the record — the volume keeps the homes.)
+	Tiles map[string]tileEntry `json:"tiles,omitempty"`
 }
 
 // plainFile is data/homestore/plain.json: the plaintext homes born here
