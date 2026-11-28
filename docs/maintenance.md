@@ -178,7 +178,8 @@ second) and fails for a `sandbox.Bind` with a `Src` and no `Sub` and a
 `confine.Cmd` with a `Dir` or `DirFrom` and no `Root` — by any name: an
 alias, a dot-import, an elided element type — for a write to a Bind's
 `Src`/`Sub` or a Cmd's `Dir`/`DirFrom`/`Root` wherever the value sits, a
-conversion to either type, and any use of a *wrapper*, unless the place
+Bind that follows its last link (`Follow`), a conversion to either type,
+and any use of a *wrapper*, unless the place
 carries `// bind-ok: <why>` on its lines or the two above. The reason
 answers one question for each directory on the path — who can rename an
 entry in it? — and a reviewer reads each one; "the caller checked it" is

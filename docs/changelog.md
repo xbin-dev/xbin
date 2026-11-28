@@ -166,8 +166,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   start. xbind has never registered a tile reached through a symlinked
   directory, and a terminal on a path that holds a symlink was already
   refused; nothing that worked changes. A workspace root reached through
-  symlinks, and an operator's `homes/` or `data/` symlinked to another
-  disk, work as before.
+  symlinks, an operator's `homes/` or `data/` symlinked to another disk,
+  and one person's home linked elsewhere (`homes/<user>` → a directory on
+  another disk) work as before.
 - **Without `--isolate`, a tool xbind runs in a tile's directory works in
   that directory or not at all.** There is no sandbox without isolation,
   but git or a Go build that xbind starts in a tile's directory is now
@@ -182,6 +183,25 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   can't be read", or as one for the `index.html` the link led to; xbind
   then made it a repository and listed it until the next rescan. The scan
   now opens each directory once and reads its manifests there.
+- **A rescan that cannot read a tile keeps it.** Running out of file
+  descriptors, an I/O error or a permission that changed while xbind
+  rescanned used to read as "no manifest": the tile left the registry, its
+  backend stopped and its partitions were marked orphaned, until the next
+  rescan. Only a directory that is gone (or is no longer a directory)
+  removes a tile now; anything else keeps what the last rescan read, shows
+  on the tile what could not be read (`manifestError`: "this scan read the
+  tile only in part — …") and in xbind's log, and is settled by the next
+  rescan. Rescans are also cheaper: a workspace with large source trees
+  rescans in about half the time of v0.3.79 (only directories that hold an
+  `xbin.json`, `scope.json` or `index.html` are opened).
+- **A terminal is no longer disconnected by a burst of small output.** A
+  shell echoes pasted text a character at a time, and a script can print
+  hundreds of short lines at once; each piece was queued to the browser on
+  its own, and a client 64 pieces behind was dropped and had to reconnect
+  and replay — in the middle of a paste, or just as a session that could
+  not start said why. Output waiting for a client is sent as one piece
+  now; a client that really cannot keep up is still dropped and
+  reconnects, as before.
 - **Security: with per-scope uids, a backend could have xbind chown any
   file to it** (`--scope-uids`, xbind as root; every release up to
   v0.3.85). At each provision xbind handed a scope's data directory

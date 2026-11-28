@@ -492,6 +492,14 @@ rootfs). Other users get their own homes — configs don't mix. (Hygiene, not a
 security boundary — the filesystem user is the same; the API credential,
 though, is per-session and tile-scoped, see docs/overview/09-terminals.md.)
 
+An operator may keep homes on another disk: `homes/` itself, or one
+person's `homes/<user>`, can be a symlink to a directory elsewhere, and a
+terminal's `$HOME` is that directory. Those are the only links xbind
+follows when it builds a sandbox — `homes/` is masked in every sandbox, so
+only xbind and the operator make entries there. A link *inside* a home, or
+anywhere a sandbox can write, is never followed for a mount (§The backend
+sandbox).
+
 **On a tile that isn't only yours and that you haven't trusted, `$HOME` is
 this tile's copy of your home** (D245): the session reads your real home
 and writes to a copy-on-write layer kept for you on that tile

@@ -6876,6 +6876,36 @@ here: cut from the old end, never reword.
       whose Cmd names its Root opens Dir from the root without a link
       (`directDir`), so isolation off no longer means "by the path" for
       the working directory.
+  - **The confirm round (the second review, 2026-11-28).**
+    - *The scan* (C1, C5, C2). The fix-round scan opened a tile's
+      directory O_RDONLY (a directory xbind may enter but not list was no
+      tile any more: v0.3.79 read manifests by name), read ANY failure to
+      open it as "no tile" (a scan out of descriptors deregistered tiles:
+      backends stopped, partitions orphaned), and opened every walked
+      directory three times (a rescan four times v0.3.79's). Now:
+      `fsutil.Dir`, a directory held O_PATH, reached from the root without
+      a link; only gone / not a directory / a link in the way removes a
+      tile, anything else keeps the last read (`tileRead`) with a note on
+      the tile and in the log; and the walk notes which listings show a
+      tile's name, so only those directories are opened (0.14 s against
+      v0.3.79's 0.30 s for 40 tiles in 20 000 directories;
+      `BenchmarkRescan`, `TestRescanOpensOnlyWhatMayBeATile`).
+    - *A dropped client* (C3, C4). The hub dropped a client 64 frames
+      behind, and every PTY read was a frame: a paste's echo put a reading
+      client 39 behind on an idle machine. Queued output now joins up to
+      8 KiB a frame. What looked like "a session that survives its kill"
+      and "an exit before the last output" were both this: the socket was
+      closed with no exit frame while the session went on.
+    - *S1.* F3's order at `StartHold` and in tilesbx, where the watcher
+      has to be there first: it waits for the init to end without reaping
+      it (`sandbox.AwaitExit`), then reaps under the lock SetupUserns
+      takes.
+    - *C6.* A VM drops the export of a bind its init left out.
+    - *A home that is a link.* `Bind.Follow`: the last component of a
+      source may be a link when the entry is one only xbind or the
+      operator makes (`homes/<key>` → another disk). The plain form
+      refused a last link to a directory since the first round, which
+      broke exactly that; nothing a sandbox can make is followed.
   - **Known and left.** (1) Isolation off: there is no sandbox; a tool's
     working directory is the one its root names (above), but the tool
     resolves its own absolute paths again (git does), and binds mean
