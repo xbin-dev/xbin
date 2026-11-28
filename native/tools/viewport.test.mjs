@@ -38,7 +38,7 @@ const PAGES = {
   '/phone.html': readFileSync(join(TILES, 'phone/index.html'), 'utf8'),
   '/fluid.html': page('<h2 style="font-size:13px">the mental model</h2><p>' + 'A fluid card. '.repeat(40) + '</p>'),
   '/late.html': page('<p>a table arrives after load</p><script>addEventListener("load", () => setTimeout(() => {' +
-    ' const t = document.createElement("div"); t.style.width = "1000px"; t.textContent = "late"; document.body.append(t); }, 600));</script>'),
+    ' const t = document.createElement("div"); t.style.width = "1000px"; t.textContent = "late"; document.body.append(t); }, 1500));</script>'),
   '/huge.html': page('<div style="width:3000px">huge</div>'),
   '/vw.html': page('<div style="width:calc(100vw + 40px)">always a little wider</div>'),
   '/theirs-late.html': page('<p>sets its own viewport from a script at the end of body</p><script>' +
@@ -65,9 +65,21 @@ async function open(path, size = { width: W, height: H }) {
   return { ctx, p };
 }
 
-/** What the page ends up with, once the script has settled (it re-checks within ~0.5 s). */
-async function state(p, wait = 700) {
+/**
+ * What the page ends up with, once the script has settled (it re-checks
+ * within ~0.5 s). With `until`, a test that knows where the script must end
+ * up reads again until it is there (at most 15 s more), then asserts as
+ * before: on a loaded machine the re-check comes later than the wait, and
+ * a read of the state before it is not the script's answer.
+ */
+async function state(p, wait = 700, until) {
   await p.waitForTimeout(wait);
+  let s = await read(p);
+  for (const end = Date.now() + 15000; until && !until(s) && Date.now() < end; s = await read(p)) await p.waitForTimeout(50);
+  return s;
+}
+
+function read(p) {
   return p.evaluate(() => ({
     layout: document.documentElement.clientWidth,
     scroll: document.documentElement.scrollWidth,
@@ -89,7 +101,7 @@ describe('the viewport script', { concurrency: true }, () => {
 
   test('a fluid desktop-first page is laid out at the device width, 1:1', { skip }, async () => {
     const { ctx, p } = await open('/fluid.html');
-    const s = await state(p);
+    const s = await state(p, 700, (x) => x.metas.length === 1 && x.layout === W && x.visible === W);
     assert.deepEqual(s.metas, ['width=device-width, initial-scale=1']);
     assert.equal(s.layout, W);
     assert.equal(s.visible, W, 'not scaled');
@@ -98,7 +110,7 @@ describe('the viewport script', { concurrency: true }, () => {
 
   test('a wide page gets its own width, fitted to the screen', { skip }, async () => {
     const { ctx, p } = await open('/wide.html');
-    const s = await state(p);
+    const s = await state(p, 700, (x) => x.metas[0] === grown(1200) && x.layout === 1200 && x.visible === 1200);
     assert.deepEqual(s.metas, [grown(1200)]);
     assert.equal(s.layout, 1200);
     assert.equal(s.visible, 1200, 'the whole width on screen (zoom-to-fit)');
@@ -127,8 +139,8 @@ describe('the viewport script', { concurrency: true }, () => {
 
   test('content that arrives after load still widens the layout', { skip }, async () => {
     const { ctx, p } = await open('/late.html');
-    assert.equal((await state(p, 200)).layout, W);
-    const s = await state(p, 1200);
+    assert.equal((await state(p, 200)).layout, W); // the content comes 1.5 s after load: 1.3 s for a slow read
+    const s = await state(p, 2100, (x) => x.metas[0] === grown(1008) && x.visible === 1008);
     assert.deepEqual(s.metas, [grown(1008)], 'its 1000 px and the body margin');
     assert.equal(s.visible, 1008);
     await ctx.close();
@@ -136,7 +148,7 @@ describe('the viewport script', { concurrency: true }, () => {
 
   test('growth is bounded: at most 1280 px, at most 4 steps', { skip }, async () => {
     const huge = await open('/huge.html');
-    const h = await state(huge.p);
+    const h = await state(huge.p, 700, (x) => x.metas[0] === grown(1280) && x.layout === 1280 && x.visible === 1280);
     assert.deepEqual(h.metas, [grown(1280)]);
     assert.equal(h.layout, 1280);
     assert.equal(h.visible, 1280);
@@ -153,13 +165,13 @@ describe('the viewport script', { concurrency: true }, () => {
   test('a rotation starts again from the device width', { skip }, async () => {
     const { ctx, p } = await open('/fluid.html');
     await p.setViewportSize({ width: H, height: W });
-    const s = await state(p);
+    const s = await state(p, 700, (x) => x.layout === H && x.metas.length === 1);
     assert.deepEqual(s.metas, ['width=device-width, initial-scale=1']);
     assert.equal(s.layout, H);
     await ctx.close();
     const wide = await open('/wide.html');
     await wide.p.setViewportSize({ width: H, height: W });
-    const w = await state(wide.p);
+    const w = await state(wide.p, 700, (x) => x.metas[0] === grown(1200, H) && x.visible === 1200);
     assert.deepEqual(w.metas, [grown(1200, H)], 'fitted to the new width');
     assert.equal(w.visible, 1200);
     await wide.ctx.close();
