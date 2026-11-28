@@ -10,6 +10,16 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-11-28
+
+- **resources: no decrypted view is mounted again once xbind is stopping.**
+  A delivery still in flight at shutdown (a notice to a delegation holder,
+  partition mail) reaches its tile through the proxy, which mounts the
+  tile's volumes; it was waited for only after the views were taken down,
+  so it mounted them again and their gocryptfs — with the key — outlived
+  xbind. Deliveries are now closed and waited for first, and a mount
+  asked for after the views are down is refused.
+
 ## 2026-11-27
 
 - **Security, BREAKING for tiles that share a storage name: a tile could

@@ -264,8 +264,20 @@ type Broker struct {
 // workspace again (the in-process boot tests do), and nothing decrypted
 // outlives the daemon.
 func (b *Broker) Close() {
+	// first what still delivers — notices to delegation holders in flight
+	// (holdernotify.go), partition mail's doorbells and sweep
+	// (partitionmail_bell.go) — waited for: a delivery reaches a backend
+	// through the proxy, which mounts the tile's volumes for it. Closed
+	// after the resources, one in flight mounted them again, and that
+	// gocryptfs outlived xbind (a session that ended at shutdown — its
+	// encrypted home's hold had ended — sent one). Before the flushes, too,
+	// so a ring's last delivery is in what they save.
+	closeStep("deliveries")
+	b.closeHolderNotes()
+	b.closeMail()
+	closeStep("resources")
 	if b.resenc != nil {
-		b.resenc.Close()
+		b.resenc.Close() // and nothing mounts one again (resenc.ErrClosed)
 	}
 	if b.cron != nil && b.cron.sched != nil {
 		b.cron.sched.Stop()
@@ -273,16 +285,15 @@ func (b *Broker) Close() {
 	if b.disk != nil {
 		b.disk.close()
 	}
-	// partition mail's doorbells and sweep, waited for (partitionmail_bell.go):
-	// before the flushes, so a ring's last delivery is in what they save
-	b.closeHolderNotes() // notices to delegation holders in flight (holdernotify.go)
-	b.closeMail()
 	if b.kv != nil {
 		b.kv.close() // kv.db and every namespace's file (deploydata.go)
 	}
 	b.flushLedgers()   // counts not yet saved (partitionledger.go)
 	b.flushLimitHits() // hits not yet saved (tilelimits.go)
 }
+
+// closeStep is a test's view of Close's order (nil: nothing).
+var closeStep = func(string) {}
 
 func New(reg *registry.Registry, hub *events.Hub, scopeUIDs bool) (*Broker, error) {
 	b := &Broker{Reg: reg, Hub: hub}
