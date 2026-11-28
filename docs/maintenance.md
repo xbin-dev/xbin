@@ -1409,7 +1409,20 @@ that the last release's shell and admin console show the setup alert's
 words — `/xbin/llm` in them — with no tab and no card, and that the page
 works beside them.
 
+**The test run is `hack/ui-harness/run.sh --all`** (`all.js`): every
+asserting pass on a fresh instance of the kind `hack/ui-harness/needs.js`
+declares for it (plain, `--isolate`, partitioned, the sealedfixture build,
+strict asset gating, a light system, an xbind of its own), as many at once
+as the machine holds (isolated ones at most 8: their sandbox launches
+serialise machine-wide), each need built or the run `NOT RUN` with the
+reason, a `SKIP` needs.js doesn't expect a failure, one summary, non-zero
+on anything but all green. `--changed REV` runs what a change can reach.
+`hack/ui-harness/README.md` has the options; a pass added to `shots.js`
+goes into `needs.js` too (`make js-test` checks). The commands below are
+the by-hand uses — one instance, to look:
+
 ```
+hack/ui-harness/run.sh --all              # the test run: every pass, in parallel, one summary
 hack/ui-harness/run.sh                    # build, fresh workspace, seed, every pass, stop
 hack/ui-harness/run.sh --keep             # …and leave xbind up on $PORT
 hack/ui-harness/run.sh --shots windows    # one pass against the running instance

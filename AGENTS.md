@@ -100,7 +100,9 @@ make release TAG=vX.Y.Z   # the whole release (docs/maintenance.md → Releasing
   network sets, users, org tiles in every binding state) and runs the
   Playwright passes in `shots.js`: screenshots + `<select>` dumps, plus
   asserting passes (windows, reload focus, net pickers, permission sets,
-  open-links, context copy) that fail the run. `--shots <pass>` runs one.
+  open-links, context copy) that fail the run. `--shots <pass>` runs one;
+  `run.sh --all` runs every pass in parallel, each on the instance it
+  declares in `needs.js` (hack/ui-harness/README.md).
   Passes drive `testApi()` on bx-shell / bx-frame / bx-admin, never private
   members (`make js-check` enforces it); rules in `docs/maintenance.md` →
   "UI harness". It found real bugs on its first run — use it for UI work.
