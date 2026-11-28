@@ -147,8 +147,16 @@ func CopyTree(spec CopySpec) (CopyResult, error) {
 func (c *copier) step() {
 	c.res.Steps++
 	if c.stopAfter > 0 && c.res.Steps >= c.stopAfter {
+		// Die here, with nothing run after it. SIGKILL does that — except
+		// where this is the first process of its pid namespace (a confined
+		// run's tool is), which the kernel never lets signal itself to
+		// death: there, an exit that runs nothing either (no deferred call,
+		// no flush). It used to be `select {}`, which only ended by the
+		// runtime's deadlock report — and that waits out any timer still
+		// in a P's heap: once the copy used crypto/rand (its first use
+		// arms a one-minute timer), every kill point took a minute.
 		_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
-		select {} // (the signal is on its way)
+		syscall.Exit(137)
 	}
 }
 
