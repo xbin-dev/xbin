@@ -219,3 +219,26 @@ func TestForgetHoldsThePlainUse(t *testing.T) {
 		t.Fatalf("the plain uses during the removal %d, after %d", uses, f.uses("alice"))
 	}
 }
+
+// A session on a tile whose plaintext home its person's move LEFT OUT
+// says so — once, with why — and nothing for a tile whose home moved.
+func TestLeftNote(t *testing.T) {
+	m, tiles, _ := homeRig(t)
+	tiles.set("apps/bob", func(x *homeTile) { x.owner = "user:bob" })
+	f := &fakeHomes{look: map[string]homestore.Home{"alice": {Encrypted: true}}}
+	m.Homes = f
+	id, dir := tileLayer(t, m, "alice", "apps/bob", tiles.identity("apps/bob"), true)
+	o := openOpts{userID: "alice", homeKey: "alice", home: m.homePlanFor(person("alice"), "apps/bob", false), launch: &sbxLaunch{homeDir: dir}}
+	o.home.enc = homeEnc{decided: true, encrypted: true}
+	if got := m.leftNote(o); got != "" {
+		t.Fatalf("a tile home that was not left out: %q", got)
+	}
+	f.left = map[string]map[string]string{"alice": {id: "it holds what the encrypted volume cannot be given: an overlay attribute"}}
+	got := m.leftNote(o)
+	if !strings.Contains(got, "could not be moved into it (it holds what") || !strings.Contains(got, "kept, unencrypted") {
+		t.Fatalf("the note: %q", got)
+	}
+	if again := m.leftNote(o); again != "" {
+		t.Fatalf("said twice: %q", again)
+	}
+}

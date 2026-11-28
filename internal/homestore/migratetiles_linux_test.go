@@ -382,7 +382,8 @@ func TestMigrateDropLooksAtTheTileTrees(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := confine.Run(context.Background(), confine.Cmd{Argv: []string{"mkdir", volMount + "/tiles/" + mtA + "/work"}, Binds: []sandbox.Bind{vb}, FSCaps: true}); err != nil {
+	// (in a tile tree the state does not name: the drop lists vol/tiles)
+	if _, err := confine.Run(context.Background(), confine.Cmd{Argv: []string{"mkdir", "-p", volMount + "/tiles/hc_dddddddddddddddddddddddd/work"}, Binds: []sandbox.Bind{vb}, FSCaps: true}); err != nil {
 		t.Fatal(err)
 	}
 	done()
