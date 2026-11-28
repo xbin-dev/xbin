@@ -202,6 +202,7 @@ type gotestRun struct {
 	split       map[string]int // package → parts
 	walls       []wall         // each go test process's wall time
 	prebuild    time.Duration
+	events      io.Writer // every go test -json line, when -events asked for them
 }
 
 type wall struct {
@@ -247,6 +248,11 @@ func (g *gotestRun) run(iv *invocation) {
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
 	for sc.Scan() {
 		line := sc.Bytes()
+		if g.events != nil {
+			g.runsMu.Lock()
+			g.events.Write(append(line, '\n'))
+			g.runsMu.Unlock()
+		}
 		var ev testEvent
 		if len(line) == 0 || line[0] != '{' || json.Unmarshal(line, &ev) != nil {
 			g.scratch.see(string(line))

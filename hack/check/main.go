@@ -45,6 +45,7 @@ func main() {
 	minPart := flag.Float64("min-part", 4, "seconds: a package's tests split into parts no shorter than this")
 	vetFlag := flag.String("vet", "auto", "go test's own vet: on, off, or auto (off when the vet guard runs)")
 	showPlan := flag.Bool("plan", false, "print the unit tests' processes and exit")
+	eventsTo := flag.String("events", "", "write every go test -json line here (timings, comparisons)")
 	flag.Parse()
 	start := time.Now()
 
@@ -124,6 +125,14 @@ func main() {
 	if tests {
 		gr = &gotestRun{root: root, env: env, vet: vet, store: st, out: os.Stdout, mu: &mu, scratch: watch,
 			runs: map[string][]*pkgRun{}, build: map[string][]string{}}
+		if *eventsTo != "" {
+			f, err := os.Create(*eventsTo)
+			if err != nil {
+				fatal(err)
+			}
+			defer f.Close()
+			gr.events = f
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
