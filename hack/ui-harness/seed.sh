@@ -10,6 +10,38 @@ api() { # method path [json]
   else curl -s -X "$m" -H "$A" "$URL/api/xbin$p"; fi
   echo
 }
+# until SECONDS WHAT CMD…: run CMD every 0.1 s until it succeeds; after
+# SECONDS the seed fails, naming WHAT — a condition, never a fixed sleep (a
+# sleep sized for an idle machine is too short on a loaded one, and too long
+# on every other run). Reads every byte: `grep -q` stops early, curl then
+# dies of SIGPIPE on a long answer, and under pipefail it never succeeds.
+until_ok() {
+  local secs=$1 what=$2; shift 2
+  local end=$((SECONDS + secs))
+  until "$@" >/dev/null 2>&1; do
+    if (( SECONDS >= end )); then echo "seed: $what — not after ${secs}s" >&2; return 1; fi
+    sleep 0.1
+  done
+}
+# has_json PATH PY: GET /api/xbin/PATH and PY (a python expression over d) is true
+has_json() { api GET "$1" | python3 -c "import json,sys; d=json.load(sys.stdin); sys.exit(0 if ($2) else 1)"; }
+# prime TILE: under --isolate with HARNESS_GOCACHE (run.sh), the Go tile's
+# own build and module caches hard-linked in from the shared one — once the
+# tile exists (creating it moves aside whatever its name held before:
+# broker/tilenames.go) and before its first build. Its key is
+# util.CompKey's: the path with ~ for /, at most 24 bytes, a dash, then 8
+# hex digits of its SHA-256.
+prime() {
+  [[ -n "${HARNESS_GOCACHE:-}" && -n "${HARNESS_ISOLATE:-}" ]] || return 0
+  local b=${1//\//\~} k c
+  k="${b:0:24}-$(printf %s "$1" | sha256sum | cut -c1-8)"
+  [[ -d "$HARNESS_GOCACHE/tile/$k" ]] || return 0
+  mkdir -p "$WS/.xbin/cache/tile/$k"
+  for c in go-build mod; do
+    [[ -d "$HARNESS_GOCACHE/tile/$k/$c" ]] && cp -aln "$HARNESS_GOCACHE/tile/$k/$c" "$WS/.xbin/cache/tile/$k/" 2>/dev/null
+  done
+  return 0
+}
 
 # the LLM connector's setup card (D226) would sit on every admin page of
 # every pass: dismissed for the workspace here; the llm pass re-arms it
@@ -107,7 +139,11 @@ api POST /create "{\"path\":\"$LONG\",\"owner\":\"org:devs\",\"title\":\"feed pr
 printf '{\n  "provides": { "feed": { "kind": "http", "service": "feed" } }\n}\n' > "$WS/$LONG/xbin.json"
 api POST /create '{"path":"apps/consumer","owner":"org:devs","title":"consumer"}' | head -c 120; echo
 printf '{\n  "interfaces": { "net": { "kind": "net" }, "feeds": { "kind": "http", "service": "feed", "multi": true } }\n}\n' > "$WS/apps/consumer/xbin.json"
-sleep 2
+# the manifests above were written to disk, not through the API: the
+# watcher reads them in order, so the last one's slot (and racks' expose)
+# showing up means every one has
+pending() { has_json /bindings "any(p['component'] == '$1' and p['slot'] == '$2' for p in d['pending'])"; }
+until_ok 60 "the manifests written above reach the registry" eval 'pending apps/consumer feeds && pending apps/racks web' || exit 1
 
 say "shared screens + folders (D37/D55)"
 api PUT /screens/org '{"org":"devs","name":"Devs HQ","edit":"write","tiles":[{"path":"apps/crawler","x":0,"y":0,"w":576,"h":384},{"path":"apps/pinned","x":576,"y":0,"w":576,"h":384}]}'
@@ -125,7 +161,7 @@ say "org on a personal tile (expected 400)"
 api POST /bindings '{"component":"apps/dev1-notes","slot":"net","provider":"org"}'
 say "narrow sales → apps/leads goes inert"
 api PATCH /orgs/sales '{"netSets":["sales-net"]}' >/dev/null
-sleep 1
+until_ok 30 "apps/leads inert" has_json /bindings "'apps/leads' in d['inert']" || exit 1
 
 say "a scripted sandbox manager: apps/fakesbx (the agentSandbox pass)"
 # hack/fakesandbox as a Go tile — the sandbox-manager contract (D115,
@@ -136,6 +172,7 @@ say "a scripted sandbox manager: apps/fakesbx (the agentSandbox pass)"
 # checkout: run.sh's XBIN_SDK_PATH). Bound to the agent's `sandboxes` slot
 # below, once the agent exists.
 api POST /create '{"path":"apps/fakesbx","runtime":"go","title":"fake sandboxes"}' | head -c 200; echo
+prime apps/fakesbx
 FSB="$WS/apps/fakesbx"
 mkdir -p "$FSB/backend"
 cp "$REPO/hack/fakesandbox/fsb.go" "$REPO/hack/fakesandbox/main.go" "$FSB/backend/"
@@ -160,6 +197,7 @@ say "agent template → llm-gw → fakeopenai (the agentTemplate pass)"
 # "fake"; an agent instance whose model is fake/fake-chat (Chat Completions;
 # the pass switches to fake/gpt-5-fake for the Responses wire).
 api POST /builtins/import '{"name":"llm-gw"}' | head -c 300; echo
+prime apps/llm-gw
 api POST /bindings '{"component":"apps/llm-gw","slot":"net","provider":"host"}'
 api PUT /vault/apps/llm-gw/api-token-fake '{"value":"sk-fake"}'
 # unpartitioned (every agent pass, and the isolated sandbox passes whose
@@ -168,6 +206,7 @@ api PUT /vault/apps/llm-gw/api-token-fake '{"value":"sk-fake"}'
 agent_new='{"source":"agent","path":"apps/agent","partition":false}'
 [[ -n "${HARNESS_AGENT_PARTITION:-}" ]] && agent_new='{"source":"agent","path":"apps/agent"}'
 api POST /templates/new "$agent_new" | head -c 300; echo
+prime apps/agent
 # the agent's models come through its `llm` interface (D111): bound to
 # llm-gw — the binding is the grant
 api POST /bindings '{"component":"apps/agent","slot":"llm","providers":["apps/llm-gw"]}'
@@ -182,16 +221,31 @@ api PUT /access '{"tile":"apps/agent","kind":"user","id":"dev1","level":"read"}'
 # the canvas down for every pass) one row shorter — only its mcp slot shows
 api POST /bindings '{"component":"apps/agent","slot":"net","provider":"none"}'
 gw() { curl -s -X "$1" -H "$A" -H "$J" ${3:+-d "$3"} "$URL/api/apps/$2"; echo; }
-# (the polls below read every byte: `grep -q` stops early, curl then dies of
-# SIGPIPE on a long answer, and under pipefail the poll never succeeds)
-for _ in $(seq 1 120); do gw GET llm-gw/config | grep backends >/dev/null && break; sleep 1; done
-gw PUT llm-gw/config/backend "{\"name\":\"fake\",\"baseURL\":\"http://${FAKEOPENAI_ADDR:-127.0.0.1:18977}\"}"
-for _ in $(seq 1 180); do gw GET agent/config | grep '"system"' >/dev/null && break; sleep 1; done
-gw GET agent/config | python3 -c 'import json,sys
+# (reads every byte: see until_ok)
+gw_has() { gw GET "$1" | grep -F -- "$2" >/dev/null; }
+# The Go backends build and start at once, not one after another: a first
+# request starts a backend's build and waits for it, so each wait below runs
+# in the background while the seed goes on (and `wait`s for them before
+# "state"). llm-gw gets its one backend; the agent its model — after
+# llm-gw's backend is there, as when the two ran in turn.
+JOBS=$(mktemp -d "${TMPDIR:-/tmp}/xbin-seed.XXXXXX")
+llmgw_up() {
+  until_ok 180 "apps/llm-gw answers GET /config" gw_has llm-gw/config backends || return 1
+  gw PUT llm-gw/config/backend "{\"name\":\"fake\",\"baseURL\":\"http://${FAKEOPENAI_ADDR:-127.0.0.1:18977}\"}"
+  touch "$JOBS/llm-gw"
+}
+agent_up() {
+  # without gocryptfs xbind holds apps/agent (every call a 502): its passes SKIP, said so
+  if [[ -n "${HARNESS_NO_GOCRYPTFS:-}" ]]; then echo "apps/agent: held ($HARNESS_NO_GOCRYPTFS)"; return 0; fi
+  until_ok 240 "apps/agent answers GET /config" gw_has agent/config '"system"' || return 1
+  until_ok 180 "apps/llm-gw configured" test -e "$JOBS/llm-gw" || return 1
+  gw GET agent/config | python3 -c 'import json,sys
 c=json.load(sys.stdin); c.update(model="fake/fake-chat", subagents=True, maxActiveRuns=4)
-print(json.dumps(c))' > "$WS/.agent-config.json"
-gw PUT agent/config "$(cat "$WS/.agent-config.json")" | head -c 200; echo
-rm -f "$WS/.agent-config.json"
+print(json.dumps(c))' > "$JOBS/agent-config.json"
+  gw PUT agent/config "$(cat "$JOBS/agent-config.json")" | head -c 200; echo
+}
+llmgw_up & llmgw_job=$!
+agent_up & agent_job=$!
 
 say "the builtin sandbox manager on its test backend: apps/coding-sandbox (the codingSandbox pass)"
 # a copy of the coding-sandbox template (D122) whose backend also carries the
@@ -200,6 +254,7 @@ say "the builtin sandbox manager on its test backend: apps/coding-sandbox (the c
 # command a host process (a test fixture: nothing is isolated). The pass
 # switches its config to it and binds it to the agent beside apps/fakesbx.
 api POST /templates/new '{"source":"coding-sandbox","path":"apps/coding-sandbox"}' | head -c 300; echo
+prime apps/coding-sandbox
 CS="$WS/apps/coding-sandbox"
 # (every fake_*_test.go: the fake grows a file per contract part — stdio came after tty)
 for f in "$REPO"/builtin-templates/coding-sandbox/_backend/fake_*_test.go; do b=${f##*/}; cp "$f" "$CS/_backend/${b%_test.go}.go"; done
@@ -217,7 +272,9 @@ say "messaging bridge + webhooks → the agent (the channels pass)"
 # listener as hooks.test), both bound to the agent's inbox. dev1 may open the
 # bridge: they link their chat account there.
 api POST /templates/new '{"source":"agent-messaging-bridge","path":"apps/bridge"}' | head -c 300; echo
+prime apps/bridge
 api POST /builtins/import '{"name":"webhooks"}' | head -c 300; echo
+prime apps/webhooks
 api POST /bindings '{"component":"apps/bridge","slot":"agent","provider":"apps/agent"}'
 api POST /bindings '{"component":"apps/webhooks","slot":"agents","provider":"apps/agent"}'
 api POST /bindings '{"component":"apps/webhooks","slot":"hooks","provider":"runtime","host":"hooks.test"}'
@@ -229,14 +286,38 @@ say "sandbox-terminal → apps/fakesbx, SSH on $SSHA (the sandboxTerminal pass)"
 # binding grants it the manager's consumer role), its SSH expose published on
 # a host port, and the address people type set by its owner (the tile can't
 # see xbind's port binding). Without --isolate its backend listens on the
-# host's :2222 (the manifest's port) behind the relay.
+# host, on the manifest's port (2222) behind the relay…
 api POST /builtins/import '{"name":"sandbox-terminal"}' | head -c 300; echo
+prime apps/sandbox-terminal
+# …which would be one port for every unisolated harness on the machine: a
+# second one's backend retried it forever (never "listening") while its
+# relay dialed the first one's, and an sshd of the host's may hold it. The
+# copy listens on loopback SBXTERM_PORT instead (run.sh: PORT+5) — its
+# manifest, its listener and the port its page shows alike — before its
+# first build. Under --isolate 2222 is the sandbox's own: left as it is.
+if [[ -z "${HARNESS_ISOLATE:-}" ]]; then
+  SP=${SBXTERM_PORT:?SBXTERM_PORT (run.sh sets it)} ST="$WS/apps/sandbox-terminal"
+  sed -i "s/\"port\": 2222 }/\"port\": $SP }/" "$ST/xbin.json"
+  sed -i "s/t.startSSH(\":2222\")/t.startSSH(\"127.0.0.1:$SP\")/" "$ST/backend/main.go"
+  sed -i "s/sshPort: 2222,/sshPort: $SP,/" "$ST/backend/tile.go"
+  grep -q "\"port\": $SP }" "$ST/xbin.json" && grep -q "127.0.0.1:$SP" "$ST/backend/main.go" && grep -q "sshPort: $SP," "$ST/backend/tile.go" \
+    || { echo "seed: apps/sandbox-terminal's SSH port did not move to $SP" >&2; exit 1; }
+fi
 api POST /bindings '{"component":"apps/sandbox-terminal","slot":"sandboxes","providers":["apps/fakesbx"]}'
 api POST /bindings "{\"component\":\"apps/sandbox-terminal\",\"slot\":\"ssh\",\"provider\":\"runtime\",\"listen\":\"$SSHA\"}"
-for _ in $(seq 1 180); do gw GET sandbox-terminal/me | grep '"listening":true' >/dev/null && break; sleep 1; done
-gw PUT sandbox-terminal/settings "{\"sshAddress\":\"$SSHA\"}"
+sbxterm_up() {
+  until_ok 240 "apps/sandbox-terminal listens for SSH" gw_has sandbox-terminal/me '"listening":true' || return 1
+  gw PUT sandbox-terminal/settings "{\"sshAddress\":\"$SSHA\"}"
+}
+sbxterm_up & sbxterm_job=$!
 # dev1 may open it (read): nothing is shared with dev1 — the empty state
 api PUT /access '{"tile":"apps/sandbox-terminal","kind":"user","id":"dev1","level":"read"}'
+
+# the backends above, up and configured — or the seed fails, saying which
+seed_ok=1
+for j in "$llmgw_job" "$agent_job" "$sbxterm_job"; do wait "$j" || seed_ok=""; done
+rm -rf "$JOBS"
+[[ -n "$seed_ok" ]] || { echo "seed: a backend never came up (above)" >&2; exit 1; }
 
 say "state"
 api GET /orgs | python3 -c 'import json,sys
