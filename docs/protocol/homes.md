@@ -38,7 +38,9 @@ DELETE /homes/{user}/migrate      admin. drop an unfinished move (its partial co
                            // a migrated home: the unencrypted original, kept
                            //  on the host as it was (never removed by xbind)
             keptTiles?: [path],
-                           // …and the originals of the tile homes it moved
+                           // …and their plaintext tile homes from before the
+                           //  home was encrypted (data/home-copies/<user>/<id>/home):
+                           //  not carried over, kept
                            //  (data/home-copies/<user>/<id>/home), kept so
             tileHomes? }], // how many of the person's homes on tiles they
                            //  have not trusted the volume holds (D258)
@@ -82,51 +84,21 @@ run again resumes where it was.
                    //  directory): a run again resumes it; DELETE drops it
   digest?, verified?, kept?,   // encrypted: as in GET /homes
   copied?, skipped?, written?, // what the copy did (files written, files
-                   //  already copied by an earlier run, bytes), all trees
-  tree?,           // the tile home why/path are about (its id; absent: the
-                   //  home itself)
-  trees?: [{ id?, tile?, source, result, why?, path?, digest?,
-             copied?, skipped?, written? }],
-                   // every tree of the run — the home (no id), then each
-                   //  tile home — result: "moved" (digest: its own
-                   //  verified one) | "left-out" (why, path: refused for
-                   //  what it holds, or the space; kept where it is) |
-                   //  "pending" (the run ended before the switch-over)
+                   //  already copied by an earlier run, bytes)
   notes? }         // e.g. that --homes-encrypt=off switches off new homes
                    //  only, and this move was asked for
 ```
 
-**The person's tile homes go with the home** (D258). A plaintext home's
-fresh homes on tiles the person has not trusted (D255,
-`data/home-copies/<user>/<id>/home`) are moved in the same run, each into
-the volume's `tiles/<id>/home`: each tree its own preflight, probes, copy
-and digest pair, the last look at every one — and all of them made the
-volume's in the one switch-over, or none. Two rules decide which trees go:
-
-- **The home never waits on a tile home's content** (a tile's code
-  writes it). A tile home refused for what it holds — its own preflight,
-  probe or copy: an overlay's attribute, a device, an owner or a time the
-  volume does not keep, its limits — is **left out**: the home and the
-  other tile homes move, and it stays where it is, kept (`trees[].result`
-  `left-out`, with `why` and `path`). The space is the home's first, then
-  the tile homes' in their order, as far as the margin allows; the ones
-  that do not fit are left out the same way ("needs X, Y is left"). The
-  person's next session on such a tile gets a new fresh home in the
-  volume and says, once, why the old one was not moved.
-- **A tile home the run does not cover stops the switch-over.** The run
-  lists the person's tile homes itself (an error refuses it), and the
-  switch-over lists them again: one made while the home was copied (a
-  session on a new tile) makes the run end `migrating` with "a home on
-  tile X was made while the home was copied: a run again takes it".
-
-A tile home its person forgets during a move (forget holds their home's
-use, as a session does) stops that run; the next one goes on without it,
-removing the unfinished copy of it from the volume — no drop needed. One
-forgotten or made again between runs is handled the same way (made
-again: copied in full). The originals are kept as they were
-(`keptTiles`; the person's list shows them as kept). A copy an earlier
-xbin kept for a tile (`upper/`, v0.3.82–85) is not a tile home and is not
-moved.
+**A move takes the home alone** (D258, the owner's decision of
+2026-11-28). A plaintext person's fresh homes on tiles they have not
+trusted (D255, `data/home-copies/<user>/<id>/home`) are not read, copied
+or waited for: after the switch-over they stay where they are, untouched
+— kept, listed to the person as `.kept` rows and in `keptTiles`, never
+mounted again — and the person's next session on such a tile gets a new
+fresh home inside the volume, saying once that the earlier one was not
+carried over. A session of the person's on any tile — their home or a
+tile's fresh home — blocks the switch-over, as one on the home does (the
+plain-use gate counts every plaintext session of theirs).
 
 - `encrypted` — the volume is the home from now on (or was already). A
   session opened after it gets the volume, with everything the home had.
@@ -154,11 +126,10 @@ moved.
   home (`why` names the first entry that differs and what about it — the
   next run copies every file); the home changed after its digest was
   taken; a session opened before the flip; the ciphertext could not be
-  written to disk; `homes/<user>` — or a tile home the unfinished copy
-  holds a copy of — is not the directory the copy was begun from (deleted
-  and made again, or forgotten — nothing is changed: drop the copy to
-  start over; a tile home that is new since is simply taken); the volume
-  was mounted as a home since (nothing is changed). The unencrypted home
+  written to disk; `homes/<user>` is not the directory the copy was begun
+  from (deleted and made again — nothing is changed: drop the copy to
+  start over); the volume was mounted as a home since (nothing is
+  changed). The unencrypted home
   stays the home in use.
 
 **What a move cannot see.** The home's digest is taken last, after the

@@ -3,6 +3,8 @@
 package hometree
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -98,25 +100,7 @@ func CopyTree(spec CopySpec) (CopyResult, error) {
 	if err != nil {
 		return c.res, err
 	}
-	defer func() { unix.Close(parent) }()
-	for _, w := range spec.Within {
-		if !validName(w) {
-			return c.res, fmt.Errorf("the copy's directory %q is not one path component", w)
-		}
-		if spec.Traces {
-			if _, err := lstatAt(parent, w); errors.Is(err, unix.ENOENT) {
-				return c.res, nil // (nothing there: no traces)
-			}
-		} else if err := unix.Mkdirat(parent, w, 0o700); err != nil && !errors.Is(err, unix.EEXIST) {
-			return c.res, fmt.Errorf("%s: %w", w, err)
-		}
-		next, err := openDir(parent, w) // (never through a link)
-		if err != nil {
-			return c.res, fmt.Errorf("%s: %w", w, err)
-		}
-		unix.Close(parent)
-		parent = next
-	}
+	defer unix.Close(parent)
 	if spec.Traces {
 		return c.res, sessionTraces(parent, spec.Name)
 	}
@@ -428,9 +412,18 @@ func (c *copier) entry(src, dst int, name, rel string, inSrc map[string]bool) er
 // tmpName makes a new entry under a temporary name in dst — one the source
 // does not have there — by make(name), and answers the name.
 func (c *copier) tmpName(dst int, inSrc map[string]bool, make func(string) error) (string, error) {
-	for try := 0; try < 1000; try++ {
+	for try := 0; try < 16; try++ {
+		// an unpredictable name (128 random bits), made exclusively: a
+		// tree cannot hold, in advance, the names this run will try (the
+		// confirm review's V3: a confined run's pid is always 1 and a
+		// counter restarts per tree); a name of the tree's with the prefix
+		// is copied as itself
+		var rnd [16]byte
+		if _, err := rand.Read(rnd[:]); err != nil {
+			return "", err
+		}
 		c.seq++
-		n := ".xbin-copy-" + strconv.Itoa(os.Getpid()) + "-" + strconv.Itoa(c.seq)
+		n := ".xbin-copy-" + hex.EncodeToString(rnd[:])
 		if inSrc[n] {
 			continue
 		}
@@ -550,10 +543,7 @@ func (c *copier) link(dst int, name, rel, first string, exists bool, dst0 *unix.
 	dir, base := path.Split(first)
 	pfd := c.dstRoot
 	if dir != "" {
-		fd, err := unix.Openat2(c.dstRoot, path.Clean(dir), &unix.OpenHow{
-			Flags:   unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC,
-			Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS | unix.RESOLVE_NO_XDEV,
-		})
+		fd, err := openPath(c.dstRoot, path.Clean(dir))
 		if err != nil {
 			return fmt.Errorf("%s: the copy of its first name %s: %w", rel, first, err)
 		}
@@ -878,10 +868,7 @@ func (c *copier) srcEntry(rel string) (parent int, name string, done func(), err
 	if dir == "" {
 		return c.srcRoot, base, func() {}, nil
 	}
-	fd, err := unix.Openat2(c.srcRoot, path.Clean(dir), &unix.OpenHow{
-		Flags:   unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC,
-		Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS | unix.RESOLVE_NO_XDEV,
-	})
+	fd, err := openPath(c.srcRoot, path.Clean(dir))
 	if err != nil {
 		return -1, "", nil, fmt.Errorf("%s: %w", rel, err)
 	}

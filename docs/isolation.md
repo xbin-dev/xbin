@@ -608,12 +608,10 @@ trust.
   "forget this tile's home" alike (the list then shows each size as last
   measured, with when). When your home is not encrypted yet it is under
   `data/home-copies/<you>/<id>/home`, unencrypted, as D255 keeps it — and
-  moving your home into its volume moves those too, each verified digest
-  for digest — but for one whose content the volume cannot be given, or
-  that does not fit after your home, which is left where it is (your home
-  never waits on a tile's: a tile's code writes its fresh home) — and
-  keeps the originals there (listed as "kept unencrypted", with why for
-  one left, until you forget them). What stays under
+  moving your home into its volume does not carry them over: they stay
+  there, unencrypted, listed as "kept unencrypted" until you forget them,
+  and your next session on such a tile gets a new fresh home inside the
+  volume. What stays under
   `data/home-copies` for an encrypted home is xbind's record of the tile
   (which tile, your answer), never anything of the home.
 - **VM sessions** get the home the same way: the namespace jail the VM

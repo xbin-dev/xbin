@@ -88,10 +88,6 @@ type HomeVolumes interface {
 	// has its skeleton.
 	TileSeeded(a homestore.Account, tile string) bool
 	MarkTileSeeded(a homestore.Account, tile string) error
-	// LeftTiles are the tile homes userID's move into their volume left
-	// out — refused for what they hold, or the space — and why, by id:
-	// their plaintext originals are kept where they are.
-	LeftTiles(userID string) map[string]string
 }
 
 // pinOf is the account p was authenticated as (homestore.Pin): the

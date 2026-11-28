@@ -394,16 +394,17 @@ func TestEncHomeTileVM(t *testing.T) {
 }
 
 // A SESSION ON ANY TILE OF A PLAINTEXT PERSON'S BLOCKS THEIR MOVE — on an
-// untrusted tile (its fresh home) as on their own — and once it is gone
-// the move takes the tile home with the home: the next session on that
-// tile has it, from the volume, and the original is listed as kept.
+// untrusted tile (its fresh home) as on their own: the plain-use gate
+// counts every session of theirs. The move takes the home alone: the next
+// session on that tile has a NEW fresh home in the volume and says, once,
+// that the earlier one was not carried over; the earlier one is kept
+// where it was, untouched, listed as kept.
 func TestFreshHomeSessionBlocksTheMove(t *testing.T) {
 	x := newEncLive(t)
 	x.seedHome(t, "alice") // a home from before: plaintext
 	_, bx, _ := homeBins(t)
 	pol := x.m.Homes.(*homestore.Policy)
-	opts := homestore.MigrateOptions{Tool: bx, Busy: func() int { return x.m.LiveSessionsOf("alice") }, MarginPercent: 0.0001, MarginMin: 1 << 20,
-		TileLabel: func(id string) string { return x.m.TileLabelOf("alice", id) }}
+	opts := homestore.MigrateOptions{Tool: bx, Busy: func() int { return x.m.LiveSessionsOf("alice") }, MarginPercent: 0.0001, MarginMin: 1 << 20}
 	lt := x.mustOpen(t, "alice", "apps/bob")
 	lt.run("echo ON-THE-''TILE > ~/tile-file")
 	out, err := pol.Migrate(context.Background(), "alice", opts)
@@ -417,19 +418,28 @@ func TestFreshHomeSessionBlocksTheMove(t *testing.T) {
 			t.Fatal("the fresh-home session's plain use was never released")
 		}
 	}
+	layer, _ := x.m.freshHomeAt("alice", mustSource(t, x.tiles, "alice", "apps/bob"))
+	before := treeHash(t, filepath.Join(layer, "home"))
 	out, err = pol.Migrate(context.Background(), "alice", opts)
-	if err != nil || out.Result != homestore.ResultEncrypted || len(out.Trees) != 2 || out.Trees[1].Result != homestore.TreeMoved || out.Trees[1].Tile != "apps/bob" {
+	if err != nil || out.Result != homestore.ResultEncrypted {
 		t.Fatalf("the move once no session is open: %+v %v", out, err)
 	}
-	if got := x.once(t, "alice", "apps/bob", "cat ~/tile-file"); !strings.Contains(got, "ON-THE-TILE") {
-		t.Fatalf("the tile home after the move:\n%s", got)
+	got := x.once(t, "alice", "apps/bob", "cat ~/tile-file 2>&1; ls -a ~")
+	if strings.Contains(got, "ON-THE-TILE") || !strings.Contains(got, ".bashrc") || !strings.Contains(got, "was not carried over") {
+		t.Fatalf("the tile after the move (a new fresh home, and the note):\n%s", got)
+	}
+	if again := x.once(t, "alice", "apps/bob", "true"); strings.Contains(again, "was not carried over") {
+		t.Fatal("the note was said twice")
+	}
+	if after := treeHash(t, filepath.Join(layer, "home")); after != before {
+		t.Fatal("the earlier tile home changed")
 	}
 	kept := false
 	for _, r := range x.m.HomeCopies("alice") {
 		kept = kept || (r.Kept && strings.HasSuffix(r.ID, keptID))
 	}
 	if !kept {
-		t.Fatalf("the original is not listed as kept: %+v", x.m.HomeCopies("alice"))
+		t.Fatalf("the earlier tile home is not listed as kept: %+v", x.m.HomeCopies("alice"))
 	}
 }
 

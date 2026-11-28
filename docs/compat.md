@@ -539,18 +539,20 @@ change a tile, the root token, and removals still holds.)
   fields (none added) and is still where the answer is. A person whose
   home is plaintext sees no change until their home is moved.
 - **Additive fields:** `tiles` in a volume's entry of
-  `data/homestore/homes.json` (format 1); `migration.tiles` in a
-  volume's `state.json` (format 1); `encrypted`, `bytesAt`, `kept` on a
-  home row, `tileHomes` / `keptTiles` on `GET /homes` rows, `tree` /
-  `trees` on a move's answer. Ids ending `.kept` are new.
-- **What a move leaves:** the plaintext originals of the tile homes it
-  took, untouched under `data/home-copies/<id>/<id>/home`, listed as kept
-  (forgotten by their person; xbind removes none).
+  `data/homestore/homes.json` (format 1); `encrypted`, `bytesAt`, `kept` on a
+  home row, `tileHomes` / `keptTiles` on `GET /homes` rows. Ids ending
+  `.kept` are new.
+- **What a move leaves:** the person's plaintext tile homes, untouched
+  under `data/home-copies/<id>/<id>/home` — a move takes the home alone —
+  listed as kept (forgotten by their person; xbind removes none).
 - **Downgrading**, by target:
   - **to a release with D255 but without encrypted homes**: a session on
-    an untrusted tile gets a new, unencrypted fresh home under
-    `data/home-copies/`; the upgrade back lists it as kept (the volume's
-    is the one used);
+    an untrusted tile binds that tile's kept plaintext home (from before
+    the move) read-write again — D255 finds its `home/` and seed mark —,
+    or makes a new one where there is none. What is written there is not
+    in the volume after the upgrade back (it is listed as kept again;
+    the volume's tile home is the one used): "never used again" does not
+    hold under that downgrade;
   - **to v0.3.80–86 (D245's copy, no D255 — v0.3.86 is the security
     series alone)**: a migrated person's session on an untrusted tile
     gets D245's copy-on-write view over the kept original `homes/<id>` and
@@ -566,8 +568,7 @@ change a tile, the root token, and removals still holds.)
   later release) re-verifies each kept original against the digest
   recorded at its flip.
   An xbind that rewrites `homes.json` without `tiles` loses nothing: the
-  homes are in the volume, a move's are named by its `state.json`, and
-  a tile home made by a session since is recorded again at its next
+  tile homes are in the volume, and each is recorded again at its next
   session (until then it is not listed).
 
 ## Sealed components (system components, D227)

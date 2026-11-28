@@ -393,13 +393,10 @@ homes: [{ id, tile, name?, created, bytes,   // bytes -1: not measured
                                               //  measured then (Unix ms) — the vault is
                                               //  sealed, or it was not measured now
           kept?,                              // the tile's UNENCRYPTED home under
-                                              //  data/home-copies, kept as it was once your
-                                              //  home is encrypted (moved in by its
-                                              //  migration, or made by an older xbind in
-                                              //  between): never used again. Its id is the
-                                              //  layer's + ".kept"; sessions 0; keptWhy?:
-                                              //  why the move left it out (its content,
-                                              //  or the space) — absent: it was moved
+                                              //  data/home-copies, from before your home was
+                                              //  encrypted: not carried over, kept as it was,
+                                              //  never used again. Its id is the layer's +
+                                              //  ".kept"; sessions 0
           unused }]                           // the tile is trusted now: kept, not used
 kept:  [{ user, id, tile, name?, created, bytes, gone? }]   // admins only: the fresh homes kept
                                               //  from accounts that no longer exist

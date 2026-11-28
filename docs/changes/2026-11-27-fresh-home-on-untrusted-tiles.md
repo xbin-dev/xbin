@@ -92,10 +92,11 @@ the same way (and keep `"copy"` for old rows).
 **Where a fresh home is kept** follows the person's home (D258): with an
 encrypted home ([2026-11-27-encrypted-homes.md](2026-11-27-encrypted-homes.md))
 it is inside their volume, encrypted; with an unencrypted one it is under
-`data/home-copies/<id>/<hc_…>/home/`, and moving the home into its volume
-moves those too and keeps the originals (listed as kept, `<id>.kept`,
-until forgotten). Rows gain `encrypted`, `bytesAt` and `kept`, all
-additive. Nothing to do.
+`data/home-copies/<id>/<hc_…>/home/`. Moving the home into its volume does
+not carry those over: they are kept as they are, listed as kept
+(`<id>.kept`) until forgotten, and the next session on such a tile gets a
+new fresh home in the volume. Rows gain `encrypted`, `bytesAt` and `kept`,
+all additive. Nothing to do.
 
 **Getting a file out of the copy kept from before.** xbin has no way to
 bring it into a fresh home or your real one — on purpose: what is in it

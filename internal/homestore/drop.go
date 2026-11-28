@@ -101,37 +101,22 @@ func (s *Store) DropMigration(ctx context.Context, a Account, o MigrateOptions) 
 		return "", refused
 	}
 	go s.watch(hd)
+	vb, closeClone, err := confine.MountedVolume(rawOf{h}, volMount, true)
 	var out []byte
 	code := -1
-	// the home's copy, and each tile home's (migratetiles.go): none of
-	// them was ever a session's — a clone per run (a detached mount is
-	// attached once)
-	specs := []hometree.CopySpec{{Src: volMount, Dst: volMount, Name: volHome, Traces: true}}
-	// every tile tree the volume holds — not only the ones the state
-	// names: a look inside lists vol/tiles
-	names, lerr := s.volumeTileNames(ctx, h)
-	if err = lerr; err == nil {
-		for _, id := range names {
-			if !TileID(id) {
-				err = fmt.Errorf("the volume holds %q under %s/, which is no tile home of xbind's", id, volTiles)
-				break
-			}
-			specs = append(specs, hometree.CopySpec{Src: volMount, Dst: volMount, Within: []string{volTiles, id}, Name: volHome, Traces: true})
-		}
-	}
-	for _, sp := range specs {
-		if err != nil {
-			break
-		}
-		vb, closeClone, cerr := confine.MountedVolume(rawOf{h}, volMount, true)
-		if err = cerr; err != nil {
-			break
-		}
-		spec, _ := json.Marshal(sp)
+	if err == nil {
+		spec, _ := json.Marshal(hometree.CopySpec{Src: volMount, Dst: volMount, Name: volHome, Traces: true})
 		out, code, err = s.run(ctx, o, []sandbox.Bind{vb}, spec, "__homecopy")
 		closeClone()
-		if err != nil || code != hometree.ExitOK {
-			break
+	}
+	// a migrating volume holds the home's copy and nothing else (a
+	// migration moves the home alone): anything under vol/tiles is no
+	// copy of this move's — nothing is dropped
+	if err == nil && code == hometree.ExitOK {
+		if names, lerr := s.volumeTileNames(ctx, h); lerr != nil {
+			err = lerr
+		} else if len(names) > 0 {
+			code, out = hometree.ExitRefused, []byte(fmt.Sprintf(`{"refused":"the volume holds homes on tiles (%s), which no unfinished copy does: it was a person's home","path":"tiles"}`, strings.Join(names, ", ")))
 		}
 	}
 	endErr := s.drop(hd, true) // (under the volume's lock, which this holds)

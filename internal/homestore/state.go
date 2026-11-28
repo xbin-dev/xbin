@@ -85,27 +85,6 @@ type stateFile struct {
 	Migration *Migration `json:"migration,omitempty"`
 }
 
-// TileMigration is one of a person's homes on tiles moved into the volume
-// with their home (migrate.go): D255's id, the plaintext directory it was
-// copied from (relative to the workspace, "data/home-copies/<id>/<tile
-// id>/home") and the digest the two had when the home became encrypted.
-type TileMigration struct {
-	ID     string `json:"id"`
-	Source string `json:"source"`
-	Digest string `json:"digest,omitempty"`
-	// From is its directory's identity when this copy of it was begun (a
-	// run again resumes only into a copy of the same one).
-	From *DirID `json:"from,omitempty"`
-	// Left: the tree was LEFT OUT of the move, and why — refused for what
-	// it holds (its own preflight, probe or copy) or the space; Path, the
-	// entry. Its plaintext original stays where it is, kept, never used.
-	Left string `json:"left,omitempty"`
-	Path string `json:"path,omitempty"`
-	// Forgotten: its person forgot it since the move (ForgetTile): the
-	// volume holds it no more, whatever xbind's record says.
-	Forgotten bool `json:"forgotten,omitempty"`
-}
-
 // Migration is what a migrated home's state says of its move.
 type Migration struct {
 	// Source is the plaintext home it was copied from, relative to the
@@ -132,11 +111,6 @@ type Migration struct {
 	// Kept is the plaintext original left where it was (the owner's rule:
 	// xbind never removes it): never mounted, never written again.
 	Kept *Kept `json:"kept,omitempty"`
-	// Tiles are the person's homes on tiles (D255) moved in with the home
-	// — each its own copy and digest pair, all made the volume's in this
-	// same write (migrate.go), their plaintext originals kept untouched
-	// under data/home-copies. Absent: none was moved.
-	Tiles []TileMigration `json:"tiles,omitempty"`
 }
 
 // DirID is a directory's identity on its filesystem: device and inode,

@@ -42,7 +42,6 @@ type fakeHomes struct {
 	forgetErr  error
 	measures   int
 	measureErr error
-	left       map[string]map[string]string // LeftTiles' answers
 }
 
 func (f *fakeHomes) TileHomes(id string) (homestore.Account, []homestore.TileHome, bool, error) {
@@ -92,16 +91,6 @@ func (f *fakeHomes) MarkTileSeeded(a homestore.Account, tile string) error {
 	t.Seeded = true
 	f.noteTileLocked(a.ID, tile, t)
 	return nil
-}
-
-func (f *fakeHomes) LeftTiles(id string) map[string]string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	out := map[string]string{}
-	for k, v := range f.left[id] {
-		out[k] = v
-	}
-	return out
 }
 
 // noteTileLocked records a tile home of id's (f.mu held).

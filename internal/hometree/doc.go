@@ -193,11 +193,6 @@ type CopySpec struct {
 	// written, but for the probe's own directory.
 	Dst  string `json:"dst"`
 	Name string `json:"name"`
-	// Within: directories under Dst — each one path component, made (mode
-	// 0700) where missing and never followed through a link — that Name is
-	// in: a tile home's copy is Dst/tiles/<id>/home (the home's: none).
-	// With Traces nothing is made: a missing one has no traces.
-	Within []string `json:"within,omitempty"`
 	// Full: no file is skipped because its size and mtime already match
 	// (after a verify that did not match: a file changed in place with its
 	// mtime set back is copied again).

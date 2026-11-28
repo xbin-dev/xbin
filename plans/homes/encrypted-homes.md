@@ -81,7 +81,7 @@ Release A is **not** migration, not the D245 copies inside the volume
 | WP3 terminal integration, WP6 words, WP7 docs | built (2026-11-27): §3.12. The confirm-review's two findings fixed first (§3.11) |
 | WP8 helpers and the kernel matrix | the helpers for the tests that write into homes from the host are the switch (`XBIN_HOMES_ENCRYPT=off`) for those tests; the kernel matrix not run |
 | WP5a the migration engine and its explicit trigger (D256) | built (2026-11-27), and fixed after its data-loss review: §3.14, §3.15 — `bx __treesum`/`__homecheck`/`__homecopy` (`internal/hometree`), `homestore.Store.Migrate` / `Policy.Migrate`, the sessions' plain use, `POST /homes/{user}/migrate`, `bx homes migrate` |
-| WP4, rewritten for D255: a tile's fresh home inside the person's volume, and the migration that takes the tile homes with the home (D258) | built (2026-11-28): §3.16, §3.17 |
+| WP4, rewritten for D255: a tile's fresh home inside the person's volume (D258); a migration moves the home alone (§3.17) | built (2026-11-28): §3.16, §3.17 |
 | The rest of WP5 (the worker, pre-emption, the kept list and its delete, export/import, attach/keep), WP9 | not started |
 
 Since WP3 (§3.12) a NEW account's home is created encrypted where it can
@@ -1415,9 +1415,9 @@ next time it rewrites the record; the homes are in the volume, and a
 migration's are named by its `state.json` as well, which `TileHomes`
 reads too).
 
-**A plaintext tile home of an encrypted person** — the original a
-migration copied in (§3.17), or one an xbind without §3.16 made in between
-(a downgrade to v0.3.86) — is KEPT where it is: never mounted again,
+**A plaintext tile home of an encrypted person** — one from before the
+home was migrated (§3.17: not carried over), or one an xbind without
+§3.16 made in between (a downgrade) — is KEPT where it is: never mounted again,
 listed to its person as `kept` (id `<id>.kept`), forgotten by its own id
 by a confined run. A D245 layer (`upper/`) is kept as D255 keeps it.
 
@@ -1425,124 +1425,70 @@ by a confined run. A D245 layer (`upper/`) is kept as D255 keeps it.
 `encrypted`, `bytesAt` and `kept`; `GET /homes` rows gain `tileHomes`
 (how many the volume holds); `bx homes status` says it.
 
-### 3.17 As built (2026-11-28): the migration takes the tile homes
+### 3.17 A migration moves the home alone (the owner's decision, 2026-11-28)
 
-(Revised by the fix round of 2026-11-28, §3.18: the run lists the tile
-homes itself; a tile tree refused for its content is left out instead of
-refusing the account; a resume removes the copy of a tree forgotten or
-made again. What follows is the design as it stands.)
+**A migration moves the person's home, and nothing else.** A plaintext
+person's fresh homes on tiles they have not trusted
+(`data/home-copies/<id>/<layer id>/home`, D255) are not read, listed,
+copied, summed, locked or waited for by it. After the switch-over they
+stay exactly where they are, untouched — kept originals, listed to their
+person as `.kept` rows ("from before your home was encrypted: not carried
+over; kept until you forget it") and in `GET /homes`'s `keptTiles`, both
+read from the disk; forgettable by their person as before; never mounted
+again for an encrypted person (the only binder of one needs a plaintext
+decision, `prepare` with the plain use held). The person's next session on
+such a tile gets a NEW fresh home inside the volume (§3.16) and says once,
+in its first lines, that the earlier one was not carried over and is kept
+(`term.leftNote`).
 
-A person whose home is plaintext has their tile homes under
-`data/home-copies/<id>/<tile id>/home` (D255). `Store.Migrate` takes
-them with the home — it lists them itself (`listTiles`: the layers with a
-`home/`; a listing that fails refuses the run) — each a SOURCE TREE of
-its own, `data/home-copies/<id>/<tile id>/home` →
-`vol/tiles/<tile id>/home`, through every step the home goes through —
+Why: carrying a fresh home over made an untrusted tile's content an input
+of the person's migration — two review rounds found that content able to
+keep the real home unencrypted (planted overlay attributes and devices, a
+path longer than PATH_MAX, the copier's own temporary names, a tile home
+written during the move) — and the machinery to keep it from doing so (the
+trees, their classification, the left-out records, the flip's second
+listing, resumes that remove copies) was not worth carrying a fresh home
+over. A tile home is a scratch home for an untrusted tile's code; a new
+one is what such a session gets on any other tile.
 
-- the preflight (`__homecheck`), the space rule (the home first, then the
-  tile trees in their order), the probe of each tree's attributes and
-  times on a throwaway volume;
-- the source's identity: each tile tree's directory identity is written
-  into the state (`Migration.Tiles[].from`) before it is copied; a run
-  again resumes only into copies of those same directories — the copy of
-  a recorded tree that is gone since (forgotten), is another directory
-  now (made again) or is left out now is removed from the migrating
-  volume (after a look that no session's overlay was ever over it:
-  `removeTileCopy`) and its record dropped, or recorded anew and copied in
-  full; a tile home that is new since is recorded and taken. A drop looks
-  at every `vol/tiles/*` for a session's traces;
-- the copy (`__homecopy`, `CopySpec.Within: ["tiles", "<id>"]`: the
-  copier makes those directories in the volume without following a
-  link), the copy's digest, the volume's server ended and synced, then
-  each source's digest LAST, compared tree by tree (a mismatch names the
-  tree and its first difference, and makes the next copy full); each run
-  in the cgroup leaf with the memory ceiling, as the home's;
-- the flip: the identities again, a listing of the tile homes on disk
-  again (the second rule below), the last stat-only look at every taken
-  tree, then ONE write of `state.json` — encrypted, the home's digest, and
-  `Migration.Tiles` with each taken tree's own verified digest and each
-  left-out tree's `left` and `path`. All the trees become the volume's in
-  that one rename, or (it not made) none. xbind's record then lists the
-  moved ones (`migrated`, `seeded`).
+The plain-use gate is unchanged: every plaintext session of the person's
+— on their home or on a tile's fresh home — holds a plain use, so a
+session on any tile blocks the flip. A fresh-home session does not touch
+`homes/<id>`; the gate is kept as it is because it is the simplest rule
+that is safe (no new code to tell the two apart), and the words say
+"a session of this person", not "a session on the home". A Forget of a
+plaintext tile home is independent of the migration again (it touches
+nothing the migration reads).
 
-**The two rules, side by side:**
+A migrating volume holds the home's copy alone; a drop that finds
+anything under `vol/tiles` refuses (that volume was a person's home).
+State written by this branch's earlier commits (`migration.tiles`) was
+never released: nothing reads it.
 
-1. **The home never waits on a tile tree's content.** A tile home is
-   written by an untrusted tile's code (the security review's F1: a
-   planted `user.overlay.opaque`, a 0:0 device or a file big enough to
-   fail the space rule kept the person's real home unencrypted). A tile
-   tree refused by its own preflight, probe or copy, or that the space
-   left after the home and the trees before it cannot hold, is LEFT OUT:
-   the home and the other trees move; the flip records it as left out
-   with why; its original stays where it is — kept, never mounted again,
-   listed to its person with the reason; their next session there gets a
-   new fresh home in the volume and is told once (`term.leftNote`).
-2. **A tile home the run does not cover stops the flip.** A tile home on
-   disk that is no tree of the run — born while the home was copied (a
-   session on a new tile that started and ended between the listing and
-   the flip: the data-loss review's F1), or not listed for an error —
-   refuses the switch-over ("a run again takes it"). A tree known and
-   refused for its content is covered (rule 1); a tree not known at all is
-   not.
+### 3.18 After the reviews (2026-11-28)
 
-A tree that could not be LOOKED AT (an error, not its content) ends the
-run `migrating`/`not-migrated` naming it, except the memory ceiling, which
-is its content (rule 1). `Outcome.Trees` says per tree, on every outcome:
-`moved`, `left-out` (why, path) or `pending`. A session on any tile of the
-person's blocks the flip (the plain-use gate counts it, and the terminal
-manager's count is the person's sessions on every tile); so does a
-FORGET of a plaintext tile home, which holds the person's plain use while
-it removes (the data-loss review's F2/F3): a forget that waited out a flip
-removes nothing and says "moved just now: forget again" — then forgets
-the volume's copy.
+What the reviews of §3.16 and of the tile-home migration (since cut, §3.17)
+found that concerns the home itself, or §3.16, stays fixed (each seen red
+first, the branch's red-run log):
 
-The originals are kept, untouched (the owner's rule): `homes/<id>` and
-each `data/home-copies/<id>/<tile id>/home`, listed — `GET /homes`'s
-`keptTiles`, the person's `<id>.kept` rows (§3.16). A D245 layer's
-`upper/` (v0.3.82–85) is not a tile home and is not moved.
-
-Tests (each red run in the branch's log): `TestMigrateTileHomes` (both uid
-modes: byte identity per tree, the state, the record, the originals
-unchanged, the tile's overlay then has the tile home and the real home's
-has none of it), `TestMigrateTileHomeRefused`, `TestMigrateTileHomesKilled`
-(the copier killed at points in the home's copy and in each tile home's,
-each run again after a restart), `TestMigrateTileHomesResume` (added,
-forgotten, made again; the drop), `TestMigratedTileHomesOutliveTheRecord`
-(the downgrade-shaped record), and end to end `TestEncryptedHomeMigration`.
-
-### 3.18 After the reviews of §3.16–3.17 (2026-11-28)
-
-The security review: "sound after 2"; the data-loss review: "ready after
-4". Each fix seen red first (the branch's red-run log); where this and
-§3.16–3.17 differ, this is the code.
-
-- **Shutdown** (found by a run of the e2e suite: 25 tile-data gocryptfs
-  left mounted): `Broker.Close` took the resources' decrypted views down
-  before it closed the deliveries in flight; a holder notice — sent by a
-  session that ended because `homes.Close` had ended its person's hold —
-  reached its tile through the proxy and mounted its volumes again. Now
-  deliveries are closed and waited for first, `resenc` refuses a mount
-  after `Close` (`ErrClosed`), and the e2e harness fails a test whose
-  daemon leaves a process naming its workspace or a mount under it.
-- **The two rules** of §3.17 (security F1; data-loss F1).
-- **Forget vs a move** (data-loss F2, F3): above.
-- **The record** (data-loss F4, F5): `noteTile`/`TileHomes` take
-  `seeded`/`migrated` from the state's `Migration.Tiles` too (a migrated
-  tile home is never seeded again when xbind's record lost it), the
-  record's write error at the flip is logged, and `ForgetTile` marks a
-  migrated tile home `forgotten` in the state, under the volume's lock,
-  so no record brings it back.
-- **EBUSY** (security F2): a file of a tile home handed out of a session
-  to a process outside keeps that overlay alive; the next mount of it is
-  refused with what is true ("a process outside your sessions still holds
-  this tile's home open: end your sessions, or forget this tile's home"),
-  not "needs Linux 5.11". A residual: §9 item 10.
-- **Admins** (security F4, the coordinator's decision): an admin may not
-  attach to, or drive, another person's session whose home is in that
-  person's volume — their real home or a tile home of theirs.
-- **Tests** (security F3): the canary is searched for in the whole tree a
-  session can see — names on every mount, content on every mount but the
-  rootfs's — in both uid modes and the VM.
+- **Shutdown**: `Broker.Close` closes the deliveries in flight and waits
+  for them before it takes the resources' decrypted views down, and
+  `resenc` refuses a mount after `Close` (`ErrClosed`): a holder notice
+  sent by a session that ended at shutdown — its person's hold had ended —
+  mounted a tile's volumes again, and that gocryptfs outlived xbind. The
+  e2e harness fails a test whose daemon leaves a process naming its
+  workspace or a mount under it.
+- **The copier** walks a path one component at a time (no PATH_MAX in the
+  probe's `srcEntry` or the copy's hard links) and names its temporary
+  files with 128 random bits, made exclusively: a home deeper than
+  PATH_MAX, or holding `.xbin-copy-*` names, moves byte for byte.
+- **The record**: the flip's record write error is logged.
+- **EBUSY**: a file of a tile home handed out of a session keeps that
+  overlay alive; the next mount is refused with what is true (§9 item 10).
+- **Admins** (the coordinator's decision): no attach, drive or view-as
+  into another person's session whose home is in their volume.
+- **Tests**: the canary is searched for in the whole tree a session can
+  see, in both uid modes and the VM.
 
 ## 4. Every host-side access to a home
 
@@ -1764,14 +1710,14 @@ Under isolation, real sandboxes, sub-uid and single-uid mapping:
 | **1** | gocryptfs patch 0002 (serve an inherited `/dev/fuse` fd as root), build, a boot probe that refuses a binary without it; verify owner preservation with a handed-over fd | — | S | no |
 | **2** | `internal/homestore`: keys (`home:<id>:<instance>`), volume init, the home hold (FUSE by the init, gocryptfs, `own` overlay, flock, cgroup leaf, no core dumps), refcounts, death watch, seal hook, availability probe | 0, 1 | L | **yes** |
 | **3** | Terminal integration: born-encrypted homes, `homeBind` from state, skeleton seeding in the hold, sealed-vault refusal and wording, `SealHomes` on seal, refusal without `--isolate`, session rows, VM path, tests 1–5, 8–10 | 2 | M | **yes** (with 2) |
-| **4** | (Rewritten 2026-11-28: D255 replaced D245's copies with a FRESH home per untrusted tile.) A tile's fresh home inside the volume of a person whose home is encrypted — `vol/tiles/<id>/home`, an overlay with an empty lower in the person's one hold, mounted on demand; seeding, size and forget by confined runs while unsealed; the migration takes the plaintext ones with the home (§3.16, §3.17, D258) | 2, D255 | M | **yes** (the shared-volume residual, §9 item 7) |
+| **4** | (Rewritten 2026-11-28: D255 replaced D245's copies with a FRESH home per untrusted tile.) A tile's fresh home inside the volume of a person whose home is encrypted — `vol/tiles/<id>/home`, an overlay with an empty lower in the person's one hold, mounted on demand; seeding, size and forget by confined runs while unsealed; a migration does not carry the plaintext ones over (§3.17)| 2, D255 | M | **yes** (the shared-volume residual, §9 item 7) |
 | **5** | Migration engine: state machine, `bx __treesum`, the restartable copier, preflight refusals, space rule, worker and pre-emption, flip, kept list and explicit delete (shared with `privilege-model.md` B3's panel), export/import/rename, API + `bx homes`, events, alerts, tests 6, 7, 11, 12; the source directory comes from the `HomeKey` resolver, and `owner` without an account is skipped (§10) | 2, 3 (and 4 for people with copies); `privilege-model.md` B3 if it has landed | L | **yes** — a data-loss review more than a security one |
 | **6** | Admin console tab, status-bar words, iOS words | 3, 5 | S–M | no |
 | **7** | Docs: `docs/isolation.md` ($HOME), `docs/getting-started.md`, `docs/auth.md`, `docs/install.md` (backup, vault), `docs/agent-signins.md`, new `docs/protocol/homes.md`, `docs/compat.md`, changelog, the migration note, a DECISIONS entry (D254) | with each | S | no |
 | **8** | Test helpers for §4.3; the kernel matrix | 3 | M | no |
 | **9** | Decision 6a: seal `data/agent-history` with `EncryptFor` | — | S | light |
 
-**Release A (useful first slice): WP0–3, 6 (words only), 7, 8.** New homes are encrypted; existing homes untouched and labelled. **Release B: WP4, 5, rest of 6.** D245 shipped before release A, so plaintext copy layers exist in the wild; D255 keeps them as they are ("kept from before", never mounted) and gives each untrusted tile a fresh home instead. As built (§3.16, §3.17): a person whose home is encrypted has their tile homes inside their volume; a person whose home is plaintext has them under `data/home-copies/` (D255) until their migration, which moves them into the volume with the home and keeps the originals; D245's `upper/` layers are not moved. (Until §3.16 was built, a session that would have had a tile's fresh home was refused for a person whose home is encrypted.)
+**Release A (useful first slice): WP0–3, 6 (words only), 7, 8.** New homes are encrypted; existing homes untouched and labelled. **Release B: WP4, 5, rest of 6.** D245 shipped before release A, so plaintext copy layers exist in the wild; D255 keeps them as they are ("kept from before", never mounted) and gives each untrusted tile a fresh home instead. As built (§3.16, §3.17): a person whose home is encrypted has their tile homes inside their volume; a person whose home is plaintext has them under `data/home-copies/` (D255), and their migration does not carry them over (kept where they are); D245's `upper/` layers are not moved. (Until §3.16 was built, a session that would have had a tile's fresh home was refused for a person whose home is encrypted.)
 
 ## 9. Open and unverified
 

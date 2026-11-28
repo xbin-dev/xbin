@@ -744,6 +744,12 @@ func TestHomeAdminPass(t *testing.T) {
 	if why := encTile.mayReattach(alice, false); why != "" {
 		t.Fatalf("her own encrypted tile-home session: %q", why)
 	}
+	// viewing as her: no events, log or diff of it either
+	viewer := alice
+	viewer.Impersonator = "root"
+	if why := m.viewAsBarred(encTile, viewer); !strings.Contains(why, "kept encrypted") {
+		t.Fatalf("an admin viewing as her, on her encrypted tile-home session: %q", why)
+	}
 	// without sandboxes nothing changes
 	m.Isolate = false
 	plain := liveSession(t, m, alice, "apps/alice")

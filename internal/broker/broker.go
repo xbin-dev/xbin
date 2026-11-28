@@ -282,10 +282,8 @@ func (b *Broker) Close() {
 	// gocryptfs outlived xbind (a session that ended at shutdown — its
 	// encrypted home's hold had ended — sent one). Before the flushes, too,
 	// so a ring's last delivery is in what they save.
-	closeStep("deliveries")
 	b.closeHolderNotes()
 	b.closeMail()
-	closeStep("resources")
 	if b.resenc != nil {
 		b.resenc.Close() // and nothing mounts one again (resenc.ErrClosed)
 	}
@@ -301,9 +299,6 @@ func (b *Broker) Close() {
 	b.flushLedgers()   // counts not yet saved (partitionledger.go)
 	b.flushLimitHits() // hits not yet saved (tilelimits.go)
 }
-
-// closeStep is a test's view of Close's order (nil: nothing).
-var closeStep = func(string) {}
 
 func New(reg *registry.Registry, hub *events.Hub, scopeUIDs bool) (*Broker, error) {
 	b := &Broker{Reg: reg, Hub: hub}

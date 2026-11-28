@@ -179,8 +179,9 @@ type homeRow struct {
 	// TileHomes: how many of the person's homes on tiles they have not
 	// trusted the volume holds (an encrypted home's; D255 × D254)
 	TileHomes int `json:"tileHomes,omitempty"`
-	// KeptTiles: the plaintext originals of the tile homes its migration
-	// moved into the volume (relative to the workspace), kept untouched
+	// KeptTiles: the person's plaintext tile homes kept on disk once their
+	// home is encrypted (relative to the workspace): not carried over by a
+	// migration, never used again, kept until their person forgets them
 	KeptTiles []string `json:"keptTiles,omitempty"`
 }
 
@@ -197,9 +198,6 @@ func migrationRow(row *homeRow, store *homestore.Store, policy *homestore.Policy
 		if m != nil && state == homestore.StateEncrypted {
 			row.Verified = &homeVerified{Digest: m.Digest, At: m.Verified}
 			row.Kept = m.Kept
-			for _, t := range m.Tiles {
-				row.KeptTiles = append(row.KeptTiles, t.Source)
-			}
 		}
 	}
 	if n, ok := store.MigrationNoteOf(id); ok {
@@ -259,6 +257,9 @@ func (st *State) registerHomesAPI(srv *server.Server) {
 				}
 			}
 			migrationRow(&row, st.homes, st.homePolicy, u.ID)
+			if st.Term != nil {
+				row.KeptTiles = st.Term.KeptTileHomes(term.HomeKeyOf(u.ID)) // (on disk: what the move did not carry over)
+			}
 			rows = append(rows, row)
 		}
 		if _, err := os.Lstat(filepath.Join(st.WS, "homes", "owner")); err == nil {
@@ -292,7 +293,7 @@ func (st *State) migrateOptions(id string) homestore.MigrateOptions {
 		tool = filepath.Join(st.bxDir, "bx")
 	}
 	tm := st.Term
-	return homestore.MigrateOptions{Tool: tool, Busy: func() int { return tm.LiveSessionsOf(id) }, TileLabel: func(tile string) string { return tm.TileLabelOf(term.HomeKeyOf(id), tile) }}
+	return homestore.MigrateOptions{Tool: tool, Busy: func() int { return tm.LiveSessionsOf(id) }}
 }
 
 // migrateError is a migration route's refusal as an HTTP answer.

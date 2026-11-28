@@ -193,52 +193,33 @@ func TestPlainUseOfAFreshHome(t *testing.T) {
 	}
 }
 
-// A forget of a PLAINTEXT tile home holds its person's plain use while it
-// removes (a migration never switches over under it), and one that meets
-// the home moved into its volume just now removes nothing and says so.
-func TestForgetHoldsThePlainUse(t *testing.T) {
-	m, tiles, _ := homeRig(t)
-	tiles.set("apps/bob", func(x *homeTile) { x.owner = "user:bob" })
-	f := &fakeHomes{look: map[string]homestore.Home{"alice": {Why: homestore.WhyExisting}}}
-	m.Homes = f
-	id, dir := tileLayer(t, m, "alice", "apps/bob", tiles.identity("apps/bob"), true)
-	uses := -1
-	m.rmTree = func(d string) error { uses = f.uses("alice"); return os.RemoveAll(d) }
-	f.plainErr = map[string]error{"alice": homestore.ErrNowEncrypted}
-	if _, _, err := m.ForgetHomeCopy("alice", id, "why"); !errors.Is(err, ErrMovedJustNow) {
-		t.Fatalf("a forget that met the move: %v", err)
-	}
-	if !hasHome(dir) || uses != -1 {
-		t.Fatal("something was removed after the home was moved")
-	}
-	f.plainErr = nil
-	if _, _, err := m.ForgetHomeCopy("alice", id, "why"); err != nil {
-		t.Fatal(err)
-	}
-	if uses != 1 || f.uses("alice") != 0 {
-		t.Fatalf("the plain uses during the removal %d, after %d", uses, f.uses("alice"))
-	}
-}
-
-// A session on a tile whose plaintext home its person's move LEFT OUT
-// says so — once, with why — and nothing for a tile whose home moved.
+// A session of an encrypted person on a tile whose plaintext home (from
+// before the home was encrypted) is kept says, once, that it was not
+// carried over; nothing where there is none.
 func TestLeftNote(t *testing.T) {
 	m, tiles, _ := homeRig(t)
 	tiles.set("apps/bob", func(x *homeTile) { x.owner = "user:bob" })
+	tiles.set("apps/other", func(x *homeTile) { x.owner = "user:bob" })
 	f := &fakeHomes{look: map[string]homestore.Home{"alice": {Encrypted: true}}}
 	m.Homes = f
-	id, dir := tileLayer(t, m, "alice", "apps/bob", tiles.identity("apps/bob"), true)
-	o := openOpts{userID: "alice", homeKey: "alice", home: m.homePlanFor(person("alice"), "apps/bob", false), launch: &sbxLaunch{homeDir: dir}}
-	o.home.enc = homeEnc{decided: true, encrypted: true}
-	if got := m.leftNote(o); got != "" {
-		t.Fatalf("a tile home that was not left out: %q", got)
+	_, dir := tileLayer(t, m, "alice", "apps/bob", tiles.identity("apps/bob"), true)
+	_, none := tileLayer(t, m, "alice", "apps/other", tiles.identity("apps/other"), false)
+	opts := func(tile, dir string) openOpts {
+		o := openOpts{userID: "alice", homeKey: "alice", home: m.homePlanFor(person("alice"), tile, false), launch: &sbxLaunch{homeDir: dir}}
+		o.home.enc = homeEnc{decided: true, encrypted: true}
+		return o
 	}
-	f.left = map[string]map[string]string{"alice": {id: "it holds what the encrypted volume cannot be given: an overlay attribute"}}
-	got := m.leftNote(o)
-	if !strings.Contains(got, "could not be moved into it (it holds what") || !strings.Contains(got, "kept, unencrypted") {
+	if got := m.leftNote(opts("apps/other", none)); got != "" {
+		t.Fatalf("a tile with no home from before: %q", got)
+	}
+	got := m.leftNote(opts("apps/bob", dir))
+	if !strings.Contains(got, "was not carried over") || !strings.Contains(got, "kept, unencrypted") {
 		t.Fatalf("the note: %q", got)
 	}
-	if again := m.leftNote(o); again != "" {
+	if again := m.leftNote(opts("apps/bob", dir)); again != "" {
 		t.Fatalf("said twice: %q", again)
+	}
+	if kept := m.KeptTileHomes("alice"); len(kept) != 1 || !strings.HasSuffix(kept[0], "/home") {
+		t.Fatalf("the kept tile homes, from disk: %v", kept)
 	}
 }

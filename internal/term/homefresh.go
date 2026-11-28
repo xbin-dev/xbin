@@ -62,7 +62,6 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/fsutil"
-	"github.com/xbin-dev/xbin/internal/homestore"
 	"github.com/xbin-dev/xbin/internal/layers"
 	"github.com/xbin-dev/xbin/internal/signins"
 )
@@ -236,10 +235,6 @@ type HomeCopyInfo struct {
 	// migration copied into the volume, or one an older xbind made in
 	// between): never mounted again. Forgotten by its own id ("<id>.kept").
 	Kept bool `json:"kept,omitempty"`
-	// KeptWhy (Kept): why its person's move into their volume left it out
-	// — refused for what it holds, or the space ("": it was moved, and this
-	// is its original).
-	KeptWhy string `json:"keptWhy,omitempty"`
 }
 
 func homeCopyID(ident string) string {
@@ -547,10 +542,6 @@ func (m *Manager) homeRows(homeKey string, sized bool) []HomeCopyInfo {
 	if err != nil {
 		slog.Warn("reading the tile homes of an encrypted home", "home", homeKey, "err", err)
 	}
-	left := map[string]string{}
-	if encrypted {
-		left = m.Homes.LeftTiles(homeKey)
-	}
 	ents, _ := os.ReadDir(m.homeCopiesRoot(homeKey))
 	for _, e := range ents {
 		dir := filepath.Join(m.homeCopiesRoot(homeKey), e.Name())
@@ -572,7 +563,6 @@ func (m *Manager) homeRows(homeKey string, sized bool) []HomeCopyInfo {
 			home := row
 			if encrypted { // a plaintext one, kept as it was: never mounted again
 				home.ID, home.Kept, home.Chosen = e.Name()+keptID, true, false
-				home.KeptWhy = left[e.Name()]
 			} else {
 				home.Sessions = m.copies.live(dir)
 			}
@@ -760,15 +750,7 @@ func (m *Manager) ForgetHomeCopy(homeKey, id, why string) (tile string, ended in
 	if c.live(dir) > 0 { // (cannot be: nothing starts on a layer being forgotten)
 		return meta.Tile, ended, errors.New("a session started on this home — nothing was removed; try again")
 	}
-	// the removal holds the person's plain use (homestore/plain.go): a
-	// migration of their home — which takes this tile home with it — never
-	// switches over while it runs, and one that switched over first is said
-	// (the review's F2, F3)
-	relPlain, err := m.forgetPlainUse(homeKey)
-	if err != nil {
-		return meta.Tile, ended, err
-	}
-	defer relPlain()
+
 	if !keptFromBefore(dir) {
 		// confined: what the tile's code wrote is never walked by xbind
 		if err := m.removeLayer(dir); err != nil { // bind-ok: dir is data/home-copies/<key>/<id> (id checked a single name above) — data/ is xbind's, masked in every sandbox; a session writes inside the layer's home/, never an entry on the path
@@ -917,25 +899,4 @@ func writeNeedsHome(w http.ResponseWriter, e *NeedsHomeError) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusConflict)
 	_ = json.NewEncoder(w).Encode(map[string]any{"error": e.Error(), "needsHome": e.Question, "docs": HomeDocs})
-}
-
-// ErrMovedJustNow: a forget of a plaintext tile home met its person's
-// home moved into its encrypted volume — with this tile home — just now.
-var ErrMovedJustNow = errors.New("your home was moved into its encrypted volume just now, with this tile's home: nothing was removed — forget it again (it is the encrypted one now)")
-
-// forgetPlainUse is a forget's hold on its person's plaintext home (none
-// to take without a store, or for the root token's): released once the
-// removal is done.
-func (m *Manager) forgetPlainUse(homeKey string) (func(), error) {
-	if m.Homes == nil || homeKey == "" {
-		return func() {}, nil
-	}
-	rel, err := m.Homes.UsePlain(homeKey, homestore.Pin{})
-	switch {
-	case errors.Is(err, homestore.ErrNowEncrypted):
-		return nil, ErrMovedJustNow
-	case err != nil:
-		return nil, fmt.Errorf("nothing was removed: %w", err)
-	}
-	return rel, nil
 }

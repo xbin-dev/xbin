@@ -79,7 +79,7 @@ func cmdHomes(args []string) error {
 			fmt.Printf("  %-20s   kept original: %s, %s, since %s (unencrypted on this host; never removed by xbind)\n", "", k.Path, homeSize(k.Bytes), homeWhen(k.Since))
 		}
 		for _, k := range h.KeptTiles {
-			fmt.Printf("  %-20s   kept original of a tile home: %s (unencrypted on this host; never removed by xbind)\n", "", k)
+			fmt.Printf("  %-20s   kept tile home from before the home was encrypted: %s (not carried over; unencrypted on this host; never removed by xbind)\n", "", k)
 		}
 		if h.TileHomes > 0 {
 			fmt.Printf("  %-20s   the volume holds %d of their homes on tiles they have not trusted\n", "", h.TileHomes)
@@ -126,7 +126,6 @@ func cmdHomesMigrate(user string) error {
 		Result, State, Why, Path, Digest, Partial string
 		Verified                                  int64
 		Kept                                      *homeKept
-		Trees                                     []struct{ ID, Tile, Source, Digest string }
 		Copied, Skipped, Written                  int64
 		Notes                                     []string
 	}
@@ -144,11 +143,6 @@ func cmdHomesMigrate(user string) error {
 		}
 		if k := out.Kept; k != nil {
 			fmt.Printf("  kept original: %s (%s) — unencrypted on this host, never mounted again, never removed by xbind\n", k.Path, homeSize(k.Bytes))
-		}
-		for _, t := range out.Trees {
-			if t.ID != "" {
-				fmt.Printf("  its home on tile %s moved with it, verified digest %s; kept original: %s (unencrypted on this host, never removed by xbind)\n", t.Tile, t.Digest, t.Source)
-			}
 		}
 		return nil
 	case "not-migrated":

@@ -24,8 +24,6 @@ type MigrationNote struct {
 	Why      string `json:"why,omitempty"`
 	Path     string `json:"path,omitempty"`
 	At       int64  `json:"at"` // Unix milliseconds
-	// Tree: the tile home Why and Path are about ("" the home; D255's id)
-	Tree string `json:"tree,omitempty"`
 }
 
 type notesFile struct {
@@ -64,7 +62,7 @@ func (s *Store) noteMigration(a Account, out Outcome) {
 	if err != nil {
 		slog.Warn("homestore: the migrations' notes could not be read; written anew", "path", s.notesPath(), "err", err)
 	}
-	n.Accounts[a.ID] = MigrationNote{Instance: a.Instance, Result: out.Result, Why: out.Why, Path: out.Path, At: s.clock().UnixMilli(), Tree: out.Tree}
+	n.Accounts[a.ID] = MigrationNote{Instance: a.Instance, Result: out.Result, Why: out.Why, Path: out.Path, At: s.clock().UnixMilli()}
 	b, err := json.MarshalIndent(n, "", "  ")
 	if err == nil {
 		if err = os.MkdirAll(filepath.Dir(s.notesPath()), 0o700); err == nil {

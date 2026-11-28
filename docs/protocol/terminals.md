@@ -200,7 +200,9 @@ people's sessions there (ending one is allowed)`; ending it stays allowed.
 On any tile, an admin reattaching to another person's session whose home
 is kept in that person's encrypted volume — their home, or their home on
 that tile — gets 403 `session belongs to another user: its home is kept
-encrypted for that person …` (D258); ending it stays allowed. A
+encrypted for that person …` (D258); ending it stays allowed. Viewing as
+that person opens none of such a session's `events`, `log` or `diff`
+(403) either. A
 session asked for while the tile's partition mode switches answers 409 (as
 does a person's while their partition of the tile is being reset or
 removed); a switch that deletes the tile's data ends its sessions first —

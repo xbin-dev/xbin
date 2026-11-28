@@ -262,33 +262,35 @@ func (m *Manager) forgetKept(homeKey, layerID string, meta copyMeta) error {
 	return nil
 }
 
-// TileLabelOf names homeKey's tile home id for a sentence: the tile it is
-// for, as its layer's record says ("" not known) — a migration's words
-// (homestore.MigrateOptions.TileLabel).
-func (m *Manager) TileLabelOf(homeKey, id string) string {
-	if !homestore.TileID(id) {
-		return ""
+// KeptTileHomes lists homeKey's PLAINTEXT tile homes kept once their
+// home is encrypted — D255's layers with a home/ under data/home-copies,
+// relative to the workspace: a migration moves the home alone, and these
+// stay where they are (never mounted again; their person forgets them).
+// None for a person whose home is not encrypted (those are in use).
+func (m *Manager) KeptTileHomes(homeKey string) []string {
+	if _, encrypted, err := m.volumeTiles(homeKey); err != nil || !encrypted {
+		return nil
 	}
-	meta, err := readCopyMeta(filepath.Join(m.homeCopiesRoot(homeKey), id))
-	if err != nil {
-		return ""
+	var out []string
+	ents, _ := os.ReadDir(m.homeCopiesRoot(homeKey))
+	for _, e := range ents {
+		if e.IsDir() && homestore.TileID(e.Name()) && hasHome(filepath.Join(m.homeCopiesRoot(homeKey), e.Name())) {
+			out = append(out, filepath.ToSlash(filepath.Join("data", homeCopiesDir, homeKey, e.Name(), "home")))
+		}
 	}
-	return meta.Tile
+	return out
 }
 
 // leftNote is what a session says, once, on a tile whose plaintext home
-// was LEFT OUT of its person's move into their volume (refused for what
-// it holds, or the space: homestore/migratetiles.go) — "" otherwise.
+// was not carried over when its person's home was encrypted (a migration
+// moves the home alone): it is kept where it was, and this session has a
+// new fresh home for the tile inside the volume — "" otherwise.
 func (m *Manager) leftNote(o openOpts) string {
-	if m.Homes == nil || !o.home.enc.encrypted || o.launch == nil || o.launch.homeDir == "" {
+	if !o.home.enc.encrypted || o.launch == nil || o.launch.homeDir == "" {
 		return ""
 	}
 	dir := o.launch.homeDir
 	if !hasHome(dir) {
-		return ""
-	}
-	why, ok := m.Homes.LeftTiles(o.userID)[filepath.Base(dir)]
-	if !ok {
 		return ""
 	}
 	unlock := m.copies.lock(dir)
@@ -296,5 +298,5 @@ func (m *Manager) leftNote(o openOpts) string {
 	if marked(dir, "told-left") || mark(dir, "told-left") != nil {
 		return ""
 	}
-	return "Your home on " + o.home.src.Tile + " from before your home was encrypted could not be moved into it (" + why + "): it is kept, unencrypted, where it was — never used again, listed as kept in your sign-in settings, where you can forget it. This session has a new fresh home for the tile, inside your encrypted home."
+	return "Your earlier home on " + o.home.src.Tile + " — from before your home was encrypted — was not carried over: it is kept, unencrypted, where it was, never used again, and listed as kept in your sign-in settings, where you can forget it. This session has a new fresh home for the tile, inside your encrypted home."
 }

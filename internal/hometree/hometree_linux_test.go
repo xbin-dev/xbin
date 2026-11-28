@@ -834,52 +834,80 @@ func keepTimes(dir string, change func()) {
 	_ = unix.UtimesNanoAt(unix.AT_FDCWD, dir, []unix.Timespec{st.Atim, st.Mtim}, unix.AT_SYMLINK_NOFOLLOW)
 }
 
-// A copy into directories below the volume's root (a tile home's,
-// CopySpec.Within): they are made where missing, the copy lands in the
-// last, and a link put in place of one is never followed — the copy fails
-// and nothing is written where the link points. With Traces a missing
-// directory is no traces, and nothing is made.
-func TestCopyWithin(t *testing.T) {
+// A tree deeper than PATH_MAX — 20 directories of 250-character names, a
+// file at the end with an attribute and the tree's latest time, a hard
+// link to it from the top — and names that look like the copier's own
+// temporary ones (the confirm review's V1–V3): copied byte for byte, the
+// names copied as themselves, and a run again over the copy changes
+// nothing (the kill and resume of such a home: homestore's
+// TestMigrateDeepHome).
+func TestCopyDeepAndCopyNames(t *testing.T) {
 	base := tmp(t)
-	src, vol, elsewhere := filepath.Join(base, "src"), filepath.Join(base, "vol"), filepath.Join(base, "elsewhere")
-	fixture(t, src)
-	for _, d := range []string{vol, elsewhere} {
+	src, vol := filepath.Join(base, "src"), filepath.Join(base, "vol")
+	for _, d := range []string{src, vol} {
 		if err := os.Mkdir(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
+	top, err := unix.Open(src, unix.O_RDONLY|unix.O_DIRECTORY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Close(top)
+	fd, err := unix.Dup(top)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := strings.Repeat("d", 250)
+	for i := 0; i < 20; i++ {
+		if err := unix.Mkdirat(fd, name, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		next, err := unix.Openat(fd, name, unix.O_RDONLY|unix.O_DIRECTORY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		unix.Close(fd)
+		fd = next
+	}
+	f, err := unix.Openat(fd, "deep", unix.O_WRONLY|unix.O_CREAT, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := unix.Write(f, []byte("deep file\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.Fsetxattr(f, "user.deep", []byte("an attribute deep down"), 0); err != nil {
+		t.Fatal(err)
+	}
+	unix.Close(f)
+	if err := unix.Linkat(fd, "deep", top, "zz-link", 0); err != nil {
+		t.Fatal(err)
+	}
+	ts := []unix.Timespec{{Sec: 4102444800}, {Sec: 4102444800}}
+	if err := unix.UtimesNanoAt(fd, "deep", ts, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		t.Fatal(err)
+	}
+	unix.Close(fd)
+	for i := 1; i <= 1000; i++ {
+		if err := os.WriteFile(filepath.Join(src, fmt.Sprintf(".xbin-copy-1-%d", i)), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(src, ".xbin-copy-0123456789abcdef0123456789abcdef"), []byte("mine\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	want := mustSum(t, src)
-	within := []string{"tiles", "hc_0123456789abcdef01234567"}
-	if _, err := CopyTree(CopySpec{Src: src, Dst: vol, Within: within, Name: "home", Traces: true}); err != nil {
-		t.Fatalf("traces of a tree not there yet: %v", err)
+	if r, err := CopyTree(CopySpec{Src: src, Dst: vol, Name: "home"}); err != nil {
+		t.Fatalf("the copy: %v (%+v)", err, r)
 	}
-	if _, err := os.Lstat(filepath.Join(vol, "tiles")); err == nil {
-		t.Fatal("a look for traces made a directory")
+	if got := mustSum(t, filepath.Join(vol, "home")); got.Digest != want.Digest {
+		t.Fatalf("the copy's digest %s, the source's %s", got.Digest, want.Digest)
 	}
-	if _, err := CopyTree(CopySpec{Src: src, Dst: vol, Within: within, Name: "home"}); err != nil {
-		t.Fatal(err)
+	if _, err := CopyTree(CopySpec{Src: src, Dst: vol, Name: "home"}); err != nil {
+		t.Fatalf("a run again over the copy: %v", err)
 	}
-	if got := mustSum(t, filepath.Join(vol, "tiles", within[1], "home")); got.Digest != want.Digest {
-		t.Fatalf("the copy within: %s, the source's %s", got.Digest, want.Digest)
-	}
-	if fi, err := os.Stat(filepath.Join(vol, "tiles")); err != nil || fi.Mode().Perm() != 0o700 {
-		t.Fatalf("the directory made on the way: %v %v", fi, err)
-	}
-	// a link in place of a directory on the way
-	vol2 := filepath.Join(base, "vol2")
-	if err := os.Mkdir(vol2, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(elsewhere, filepath.Join(vol2, "tiles")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := CopyTree(CopySpec{Src: src, Dst: vol2, Within: within, Name: "home"}); err == nil {
-		t.Fatal("a copy went through a link on its way")
-	}
-	if ents, _ := os.ReadDir(elsewhere); len(ents) != 0 {
-		t.Fatalf("the copy wrote where the link points: %v", ents)
-	}
-	if _, err := CopyTree(CopySpec{Src: src, Dst: vol, Within: []string{"../x"}, Name: "home"}); err == nil {
-		t.Fatal("a directory that is a path was taken")
+	if got := mustSum(t, filepath.Join(vol, "home")); got.Digest != want.Digest {
+		t.Fatal("a run again changed the copy")
 	}
 }

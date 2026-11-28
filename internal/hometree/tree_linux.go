@@ -92,6 +92,54 @@ func openDir(parent int, name string) (int, error) {
 	}
 }
 
+// openPath opens the directory rel beneath root ONE COMPONENT AT A TIME —
+// each never through a link (O_NOFOLLOW) and never onto another filesystem
+// than root's — so that a path has no length limit: openat2 resolves at
+// most PATH_MAX at once, and a tree may be deeper than that (the confirm
+// review's V1, V2: a tile's code made one to fail the probe and the copy's
+// hard links). The fd is O_PATH; the caller closes it.
+func openPath(root int, rel string) (int, error) {
+	var rst unix.Stat_t
+	if err := unix.Fstat(root, &rst); err != nil {
+		return -1, err
+	}
+	cur, err := unix.Dup(root)
+	if err != nil {
+		return -1, err
+	}
+	unix.CloseOnExec(cur)
+	for _, c := range strings.Split(rel, "/") {
+		if c == "" || c == "." {
+			continue
+		}
+		if !validName(c) {
+			unix.Close(cur)
+			return -1, fmt.Errorf("%q is not a path in the tree", rel)
+		}
+		var next int
+		for {
+			next, err = unix.Openat(cur, c, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+			if !errors.Is(err, unix.EINTR) {
+				break
+			}
+		}
+		unix.Close(cur)
+		if err != nil {
+			return -1, err
+		}
+		var st unix.Stat_t
+		if err := unix.Fstat(next, &st); err != nil || st.Dev != rst.Dev {
+			unix.Close(next)
+			if err == nil {
+				err = unix.EXDEV
+			}
+			return -1, err
+		}
+		cur = next
+	}
+	return cur, nil
+}
+
 // lstatAt is fstatat(parent, name) without following a link.
 func lstatAt(parent int, name string) (unix.Stat_t, error) {
 	var st unix.Stat_t

@@ -7200,29 +7200,23 @@ here: cut from the old end, never reword.
     removed) and the list says sizes as last measured, with when.
     Sizes are measured when due (an open home after 30 s, a closed one
     after an hour) — never by starting a hold per listing.
-  - The migration (D256) takes the plaintext tile homes with the home:
-    each a source tree with its own preflight, probes, copy, digests and
-    last look; the space rule over all; ONE state write makes them all
-    the volume's, each with its verified digest (`migration.tiles`), or
-    none; one tree's refusal refuses the move, naming it; a resume
-    takes a tile home new since and refuses one forgotten or made again
-    since (the admin drops the copy). Originals kept untouched, listed as
-    kept (`<id>.kept`, the person's to forget); D245's `upper/` layers are
-    not moved.
+  - **A migration moves the home alone; tile homes are not carried over**
+    (the owner's decision, 2026-11-28; the plan's §3.17). A plaintext
+    person's tile homes stay under `data/home-copies`, kept and listed,
+    never mounted again once the home is encrypted; the next session on
+    such a tile gets a new fresh home in the volume, told once. Why: a
+    carried-over tile home made an untrusted tile's content an input of
+    the person's migration, and two review rounds found ways for it to keep
+    the real home unencrypted; the machinery to prevent that was not worth
+    carrying a scratch home over.
   - Rejected for now: a volume per tile home (its own key, gocryptfs
     process and hold — ~30–80 MB and a process per untrusted tile in
     use). Accepted residual: the tile homes share the volume's gocryptfs
     process and disk with the real home — a gocryptfs bug reachable from
     a session could cross between them, and a session can stall or end
     that process for all the person's sessions (§9 item 7).
-  - **After its reviews (2026-11-28, the plan's §3.18):** the home never
-    waits on a tile tree's content — one refused for what it holds, or
-    that the space after the home cannot hold, is LEFT OUT (recorded, its
-    original kept, its person told), so an untrusted tile's code cannot
-    keep its person's home unencrypted; and a tile home the run does not
-    cover (born during the copy, or not listed for an error) stops the
-    flip, which lists them again under its locks. A forget of a plaintext
-    tile home holds the person's plain use; a resume removes the copy of
-    a tree forgotten or made again. The owner's decision: an admin may not
-    attach to, or drive, another person's session whose home is in that
-    person's volume.
+  - **After its reviews (2026-11-28, the plan's §3.18):** the shutdown
+    closes deliveries before the resources and refuses a mount after it;
+    the copier walks paths of any length and names its temporaries at
+    random; the owner's decision: an admin may not attach to, drive or
+    view as another person's session whose home is in their volume.

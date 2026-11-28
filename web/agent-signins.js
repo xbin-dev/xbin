@@ -458,9 +458,7 @@ export function homeCopyWords(copy) {
     return {
       what: `Kept unencrypted${size ? ` — ${size}` : ''}`,
       state: c.gone ? 'its tile is gone — kept until you forget it' : 'kept as it was, not used',
-      before: c.keptWhy
-        ? `Kept unencrypted: this tile's home could not be moved into your encrypted home when it was encrypted (${c.keptWhy}) — its files are on this host unencrypted. Your sessions on this tile have a new home, kept in your encrypted home.`
-        : "Kept unencrypted: this tile's home from before your home was encrypted — its files are on this host unencrypted. Your sessions on this tile use the one kept in your encrypted home.",
+      before: "Kept unencrypted: this tile's home from before your home was encrypted — not carried over; its files are on this host unencrypted, kept until you forget it. Your sessions on this tile have a new home, kept in your encrypted home.",
       forget: 'Forget this copy',
       confirm: `Delete the unencrypted copy of ${tile}'s home kept on this host${size ? ` (${size})` : ''}? It can't be brought back. Your real home, and this tile's home in your encrypted home, are not touched.`,
       enc: '', sizeAt: '',

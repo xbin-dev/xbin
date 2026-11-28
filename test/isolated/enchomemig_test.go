@@ -25,7 +25,6 @@ type ehMigOut struct {
 		Since int64
 	}
 	Notes []string
-	Trees []struct{ ID, Source, Digest string }
 }
 
 // A person's existing home is refused while they have a session open, then
@@ -111,8 +110,7 @@ func TestEncryptedHomeMigration(t *testing.T) {
 			t.Fatalf("erin's session's hold on her home was never released: %+v", out)
 		}
 	}
-	if out.Result != "encrypted" || out.State != "encrypted" || len(out.Digest) != 64 || out.Kept == nil || out.Kept.Path != "homes/erin" ||
-		len(out.Trees) != 2 || out.Trees[0].ID != "" || out.Trees[1].Source != strings.TrimPrefix(tileHome, d.WS+"/") || len(out.Trees[1].Digest) != 64 {
+	if out.Result != "encrypted" || out.State != "encrypted" || len(out.Digest) != 64 || out.Kept == nil || out.Kept.Path != "homes/erin" {
 		t.Fatalf("the move: %+v", out)
 	}
 	if after := hcTree(t, home); after != before {
@@ -121,10 +119,11 @@ func TestEncryptedHomeMigration(t *testing.T) {
 	if after := hcTree(t, tileHome); after != tileBefore {
 		t.Fatalf("her tile home's original changed in the move:\nbefore:\n%s\nafter:\n%s", tileBefore, after)
 	}
-	// her tile home came with it: a session on bob's tile has it, from the
-	// volume — and what it writes is not on the host in plaintext
+	// the move took the home alone: a session on bob's tile has a NEW fresh
+	// home, in the volume — her earlier one is kept, not carried over — and
+	// what it writes is not on the host in plaintext
 	sT2 := w2OpenTerm(t, d, "apps/bobs", erin)
-	if got, rc := sT2.run(t, "cat ~/tile-file; cat ~/notes/a.txt 2>&1; echo TILE-AFTER-MOVE-9f3 > ~/tile-after", time.Minute); rc != 0 || !strings.Contains(got, "FROM-THE-TILE") || strings.Contains(got, "a note") {
+	if got, rc := sT2.run(t, "cat ~/tile-file 2>&1; cat ~/notes/a.txt 2>&1; echo TILE-AFTER-MOVE-9f3 > ~/tile-after", time.Minute); rc != 0 || strings.Contains(got, "FROM-THE-TILE") || strings.Contains(got, "a note") {
 		t.Fatalf("erin's session on bob's tile after the move:\n%s", got)
 	}
 	if r := ehRows(t, d, erin)[sT2.id]; r.Home == nil || r.Home.Encryption != "encrypted" || r.Home.Mode != "fresh" {

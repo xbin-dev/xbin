@@ -473,9 +473,9 @@ Each shown red without its rule (the change's red-run log).
   answer, the chip, the list and "forget" are this design's as they are,
   rows gain `encrypted` / `bytesAt`, and a plaintext one left under
   `data/home-copies` once the home is encrypted is listed `kept`
-  (`<id>.kept`). The home's migration moves the plaintext ones into the
-  volume with the home and keeps the originals; a D245 `upper/` is not
-  moved.
+  (`<id>.kept`). The home's migration does not carry the plaintext ones
+  over: they are kept, and the next session there gets a new fresh home in
+  the volume; a D245 `upper/` is not moved either.
 - A plan's start line (`agent.start` in a change set) keeps its trust line
   under the sign-in line; it has no Home line of its own: a plan's start
   on such a tile without a trust gets the fresh home.
