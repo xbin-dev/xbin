@@ -324,6 +324,9 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 			Unprivileged: true, // no capabilities, the syscall block-list: nothing to un-mask with
 			FileCaps:     c.FSCaps,
 			TmpfsBytes:   c.TmpfsBytes,
+			// a root the run throws away: no FUSE server per run (the tool
+			// works in its binds; nothing is installed into the root)
+			KernelRoot: true,
 		}
 		switch c.Net {
 		case NetHost:

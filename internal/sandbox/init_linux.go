@@ -427,6 +427,15 @@ func mountRoot(s *Spec, base, newroot string) (int, error) {
 	if s.FuseOverlay != "" && s.FuseWatch {
 		return mountFuseWatched(s, opt, newroot)
 	}
+	if s.KernelRoot && s.Upper == "" && s.FuseOverlay != "" {
+		// a throwaway root (Spec.KernelRoot): the kernel's overlay where it
+		// mounts one here, fuse-overlayfs below where it refuses
+		err := unix.Mount("overlay", newroot, "overlay", 0, opt)
+		if err == nil {
+			return 0, nil
+		}
+		dbg(s.Debug, "overlay: the kernel's refused (%v): fuse-overlayfs", err)
+	}
 	if s.FuseOverlay != "" {
 		// fuse-overlayfs honors redirect_dir/metacopy (which unprivileged kernel
 		// overlayfs forbids), so directory renames work → `apt install` etc. It
