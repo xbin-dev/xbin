@@ -153,48 +153,68 @@ func TestOpenNamedChecksTheNumber(t *testing.T) {
 	}
 }
 
-// A program started on a pair leads its own session on it, at the size
-// asked for.
-func TestStartWithSizeIsTheProgramsTerminal(t *testing.T) {
-	sh, err := exec.LookPath("sh")
+// started runs a program on a new pair and returns the pair's number and
+// everything the program wrote to its terminal.
+func started(t *testing.T, ws *Winsize, name string, arg ...string) (n uint32, pid int, out string) {
+	t.Helper()
+	path, err := exec.LookPath(name)
 	if err != nil {
-		t.Skip("no sh")
+		t.Skipf("no %s", name)
 	}
-	for _, tool := range []string{"stty", "tty", "ps"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			t.Skipf("no %s", tool)
-		}
-	}
-	cmd := exec.Command(sh, "-c", `stty size; tty; ps -o tty= -p $$; echo sid=$(ps -o sid= -p $$) pid=$$`)
-	master, err := StartWithSize(cmd, &Winsize{Rows: 32, Cols: 120})
+	cmd := exec.Command(path, arg...)
+	master, err := StartWithSize(cmd, ws)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer master.Close()
-	n, err := unix.IoctlGetUint32(int(master.Fd()), unix.TIOCGPTN)
-	if err != nil {
+	if n, err = unix.IoctlGetUint32(int(master.Fd()), unix.TIOCGPTN); err != nil {
 		t.Fatal(err)
 	}
-	var out []byte
+	var all []byte
 	buf := make([]byte, 4096)
 	for {
 		k, err := master.Read(buf)
-		out = append(out, buf[:k]...)
+		all = append(all, buf[:k]...)
 		if err != nil {
 			break // EIO: the program is gone and its slave with it
 		}
 	}
 	if err := cmd.Wait(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
-	f := strings.Fields(string(out))
-	pid := fmt.Sprint(cmd.Process.Pid)
-	want := []string{"32", "120", fmt.Sprintf("/dev/pts/%d", n), fmt.Sprintf("pts/%d", n), "sid=" + pid, "pid=" + pid}
-	if strings.Join(f, " ") != strings.Join(want, " ") {
-		t.Fatalf("the program saw %q, want %q", f, want)
+		t.Fatalf("%s: %v\n%s", name, err, all)
 	}
 	in, _ := cmd.Stdin.(*os.File)
 	if o, _ := cmd.Stdout.(*os.File); in == nil || o != in || cmd.Stderr != cmd.Stdout {
-		t.Fatal("the program's streams are not one terminal")
+		t.Fatalf("%s: its streams are not one terminal", name)
+	}
+	return n, cmd.Process.Pid, string(all)
+}
+
+// A program started on a pair leads its own session, the pair's slave is
+// its controlling terminal, and the terminal has the size asked for. (No
+// shell in between: one that finds itself without a controlling terminal
+// opens its standard input's by name and takes it — bash does — which is
+// the start's work done for it.)
+func TestStartIsTheProgramsTerminal(t *testing.T) {
+	// The program's own line of /proc/<pid>/stat:
+	// pid (comm) state ppid pgrp session tty_nr …
+	n, pid, out := started(t, nil, "cat", "/proc/self/stat")
+	f := strings.Fields(out)
+	if len(f) < 7 {
+		t.Fatalf("cat /proc/self/stat said %q", out)
+	}
+	ttyNr := fmt.Sprint(n&0xff | ptsMajor<<8 | (n&^0xff)<<12) // the kernel's encoding of the slave's device
+	got := []string{"pid=" + f[0], "session=" + f[5], "tty=" + f[6]}
+	want := []string{fmt.Sprint("pid=", pid), fmt.Sprint("session=", pid), "tty=" + ttyNr}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("the program is %q, want %q\n%s", got, want, out)
+	}
+
+	n, _, out = started(t, &Winsize{Rows: 32, Cols: 120}, "stty", "size")
+	if strings.TrimSpace(out) != "32 120" {
+		t.Fatalf("a terminal started 32 by 120 is %q", out)
+	}
+	n, _, out = started(t, nil, "tty")
+	if want := fmt.Sprintf("/dev/pts/%d", n); strings.TrimSpace(out) != want {
+		t.Fatalf("the program's terminal is %q, the pair's slave is %s", out, want)
 	}
 }
