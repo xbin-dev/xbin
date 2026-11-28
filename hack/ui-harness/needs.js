@@ -24,6 +24,8 @@
 //          each with the reason in a comment. Any other SKIP fails it.
 //   env    extra environment for the pass (not the instance): e.g.
 //          HARNESS_THEME.
+//   parts  { profile: [part, …] } — a pass that reads HARNESS_PART runs
+//          once per part there (its parts independent), as <pass>[part].
 //   all    false: not in --all (named, it still runs), with `why`.
 'use strict';
 
@@ -104,15 +106,17 @@ const PASSES = {
   journeyManual: { on: ['own'] },
   journeyAgent: { on: ['own'] },
   journeyReal: { all: false, why: 'a real model and a real coding agent (JOURNEY_REAL_*; hack/wsagent-real-run.sh): never scripted' },
-  firstRun: { on: ['own'] },
+  firstRun: { on: ['own'], parts: { own: ['A', 'B', 'C', 'D'] } }, // its four states, each on xbinds of its own
   mcpTemplate: { on: ['iso'] },
   agentSavedSignin: {}, agentSigninTrust: {},
   approvalsUx: { on: ['own'] },
-  agentChrome: { on: ['plain', 'iso'], skips: {
-    plain: [/the real holder \(xbin\/wsagent\): no sandboxes/], // @iso drives the real holder
+  // three runs on three instances (HARNESS_PART): the faked matrix at each
+  // width unisolated (the scripted coding agent is a host path), the real
+  // holder isolated
+  agentChrome: { on: ['plain', 'iso'], parts: { plain: ['1280', '430'], iso: ['real'] }, skips: {
     iso: [
-      /picking a coding agent on the launcher .*a run without HARNESS_ISOLATE covers it/, // @plain does: the scripted agent is a host path
       /\[real\] the recent-sign-in step: this xbind asked for none — a --dev xbind never does/, // the faked matrix covers it, every run
+      /picking a coding agent on the launcher .*a run without HARNESS_ISOLATE covers it/, // [1280] and [430] do: the scripted agent is a host path
     ],
   } },
 };

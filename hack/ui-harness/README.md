@@ -57,7 +57,14 @@ variable already in the environment wins). Nothing else is set by hand:
   not as a failure of its pass.
 - **How many at once** (`-j`): by default a quarter of the cores, at most
   one per 3 GiB of free memory, at most 48, at most what the scratch root
-  and the port range hold. A 4-core machine runs one at a time.
+  and the port range hold. A 4-core machine runs one at a time. Isolated
+  instances (and the passes that boot their own) at most 8 at once
+  (`--iso-jobs`, `HARNESS_ISO_JOBS`): their sandbox launches serialise
+  machine-wide over fuse-overlayfs, so more only queue (a boot: 14 s alone,
+  22 s with 8 at once, 56 s with 19); the unisolated runs take the cores.
+- **Parts**: a long pass whose parts are independent reads `HARNESS_PART`
+  and runs once per part on instances of its own (`agentChrome[1280]`,
+  `[430]`, `[real]`; `firstRun[A]`…`[D]`); unset, it runs whole, as by hand.
 - **Order**: longest first, from the last run's times on this machine
   (`$HARNESS_ROOT/timings.json`), else `timings.json` here (written by
   `--write-timings`). A run's time limit is four times its usual time, at

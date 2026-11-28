@@ -14,6 +14,7 @@
 // --root DIR (HARNESS_ROOT: where instances live; default the RAM
 // filesystem with the most room for this user), --keep (keep every
 // instance's tree, not only the failed ones'), --no-build (bin/ as it is),
+// --iso-jobs N (HARNESS_ISO_JOBS: isolated instances at once, default 8),
 // --timeout S (a run's limit; default from its timing), --repeat N (each
 // run N times, side by side: a flake hunt), --write-timings
 // (record this run's times as the defaults in timings.json).
@@ -56,6 +57,7 @@ function parseArgs(argv) {
     else if (a === '--timeout') o.timeout = Number(val());
     else if (a === '--write-timings') o.writeTimings = true;
     else if (a === '--repeat') o.repeat = Number(val());
+    else if (a === '--iso-jobs') o.isoJobs = Number(val());
     else if (o.mode === '--changed' && !o.rev) o.rev = a;
     else if (a.startsWith('-')) throw new Error(`unknown option ${a} (hack/ui-harness/README.md)`);
     else o.names.push(...a.split(',').filter(Boolean));
@@ -82,7 +84,8 @@ function runsOf(names) {
   const picked = all ? Object.keys(PASSES).filter((n) => PASSES[n].all !== false) : names;
   const runs = [];
   for (const spec of picked) {
-    const [name, only] = spec.split('@');
+    const [nameP, only] = spec.split('@');
+    const [, name, onlyPart] = /^([^[]+)(?:\[(.+)\])?$/.exec(nameP);
     const p = PASSES[name];
     if (!p) throw new Error(`unknown pass ${name} (needs.js; node shots.js --list)`);
     const on = p.on || ['plain'];
@@ -90,12 +93,14 @@ function runsOf(names) {
     for (const prof of only ? [only] : on) {
       const P = PROFILES[prof];
       if (!P) throw new Error(`${name}: no profile ${prof} (needs.js)`);
-      runs.push({
-        id: `${name}@${prof}`, pass: name, profile: prof, P,
-        needs: [...new Set([...(P.needs || []), ...(p.needs || []), ...(P.boot === false ? [] : ['gocryptfs'])])],
-        skips: (p.skips && p.skips[prof]) || [],
-        env: { ...(P.passEnv || {}), ...(p.env || {}) },
-      });
+      for (const part of ((p.parts && p.parts[prof]) || ['']).filter((x) => !onlyPart || x === onlyPart)) {
+        runs.push({
+          id: `${name}${part ? `[${part}]` : ''}@${prof}`, pass: name, profile: prof, P,
+          needs: [...new Set([...(P.needs || []), ...(p.needs || []), ...(P.boot === false ? [] : ['gocryptfs'])])],
+          skips: (p.skips && p.skips[prof]) || [],
+          env: { ...(P.passEnv || {}), ...(p.env || {}), ...(part ? { HARNESS_PART: part } : {}) },
+        });
+      }
     }
   }
   return runs;
@@ -480,7 +485,7 @@ async function main() {
   if (n > byScratch) { say(`scratch at ${pick.d} holds ${byScratch} instance(s) at once (${(pick.r.bytes / GIB).toFixed(0)} GiB, ${pick.r.inodes} inodes free for this user): -j ${n} → ${byScratch}`); n = byScratch; }
   const runDir = path.join(root, `run-${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}`);
   fs.mkdirSync(path.join(runDir, 'logs'), { recursive: true });
-  say(`${runs.length} run(s), ${n} at once (${cores} cores, ${(avail / GIB).toFixed(0)} GiB free memory) in ${runDir}`);
+  say(`${runs.length} run(s), ${n} at once (isolated: at most ${Math.max(1, o.isoJobs || Number(process.env.HARNESS_ISO_JOBS) || 8)}; ${cores} cores, ${(avail / GIB).toFixed(0)} GiB free memory) in ${runDir}`);
 
   // what each run needs, met or said why not
   const b = await builds(runs, o, runDir);
@@ -510,11 +515,26 @@ async function main() {
   };
   process.on('SIGINT', onSignal);
   process.on('SIGTERM', onSignal);
+  // Isolated instances (and the passes that boot their own, isolated) at
+  // most ISO at once: an isolated boot's sandbox launches serialise
+  // machine-wide (over fuse-overlayfs, ~40 a second), so past that they only
+  // queue — measured here: a boot 14 s alone, 22 s with 8 at once, 56 s
+  // with 19. The unisolated runs take the cores meanwhile.
+  const isoRun = (r) => !!r.P.env.HARNESS_ISOLATE;
+  const ISO = Math.max(1, o.isoJobs || Number(process.env.HARNESS_ISO_JOBS) || 8);
+  let isoNow = 0;
+  const next = () => {
+    const i = todo.findIndex((r) => !isoRun(r) || isoNow < ISO);
+    return i < 0 ? null : todo.splice(i, 1)[0];
+  };
   let done = 0;
   const worker = async () => {
     while (todo.length && !stopping) {
-      const r = todo.shift();
+      const r = next();
+      if (!r) { await sleep(200); continue; }
+      if (isoRun(r)) isoNow++;
       const res = await runOne(r, ctx).catch((e) => ({ id: r.id, verdict: 'FAIL', reason: `runner: ${e.message}`, boot: 0, pass: 0, checks: { PASS: 0, FAIL: 0, SKIP: 0 }, skips: [] }));
+      if (isoRun(r)) isoNow--;
       results.push(res);
       done++;
       say(`${res.verdict.padEnd(7)} ${r.id.padEnd(32)} ${secs(res.pass * 1000).padStart(6)}s  (boot ${secs(res.boot * 1000)}s)  [${done}/${runs.length}]${res.verdict === 'PASS' ? '' : '  ' + res.reason.slice(0, 300)}`);
@@ -542,7 +562,7 @@ async function main() {
     if (x.verdict !== 'PASS') continue;
     const id = x.id.replace(/#\d+$/, '');
     rec.runs[id] = Math.round((x.pass + x.boot) * 10) / 10;
-    const prof = id.split('@')[1];
+    const prof = id.split('@').pop();
     if (x.foot && x.foot.bytes) {
       const f = rec.foot[prof] || { bytes: 0, inodes: 0 };
       rec.foot[prof] = { bytes: Math.max(f.bytes, x.foot.bytes), inodes: Math.max(f.inodes, x.foot.inodes) };

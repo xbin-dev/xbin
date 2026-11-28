@@ -147,9 +147,14 @@ const DOCK = 'bx-agent-dock';
 const SHEET = `${DOCK} bx-agent-approve`;
 const DLG = 'bx-agent-changes';
 
+// HARNESS_PART (all.js runs the three apart, each on an instance of its
+// own: none needs another's state): 1280 or 430 — the faked matrix at that
+// width; real — the real holder. Unset: all three, in turn.
+const PART = process.env.HARNESS_PART || '';
 async function agentChrome(browser) {
   const { check, skip, done } = checker('agent-chrome');
   for (const width of [1280, 430]) {
+    if (PART && PART !== String(width)) continue;
     const tag = width < 640 ? '-430' : '';
     const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width, height: 900 } });
     const S = await fakeDelegation(ctx);
@@ -538,7 +543,7 @@ async function agentChrome(browser) {
     } else check(false, 'dev1 has a tile on their screen to open the menu of');
     await U.ctx.close();
   }
-  await realHolder(browser, check, skip);
+  if (!PART || PART === 'real') await realHolder(browser, check, skip);
   done();
 }
 
