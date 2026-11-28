@@ -31,7 +31,15 @@ func procStateOf(pid int) byte {
 // at once: the maps — this user's whole sub-uid range, in range mode — went
 // to whatever had the pid next.) After the reap, SetupUserns is refused.
 func TestSandboxInitIsNotReapedWhileItsMapsAreWritten(t *testing.T) {
-	cmd := exec.Command("true")
+	// the init ends (exit 0) when its stdin closes: inside the setup, as a
+	// stop during the start ends it — an init that ended on its own before
+	// SetupUserns was called (`true` did, on a loaded machine) is the
+	// refused case below, not this one
+	cmd := exec.Command("cat")
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -41,6 +49,7 @@ func TestSandboxInitIsNotReapedWhileItsMapsAreWritten(t *testing.T) {
 	go func() { waited <- p.Wait() }() // the watcher (lifecycle.go watch), there from the start
 	seen := byte('?')
 	p.setup = func() error {
+		stdin.Close()
 		for end := time.Now().Add(10 * time.Second); procStateOf(pid) != 'Z' && procStateOf(pid) != 0 && time.Now().Before(end); {
 			time.Sleep(time.Millisecond)
 		}
