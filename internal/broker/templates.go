@@ -15,6 +15,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/server"
+	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // Template component endpoints (plans/templates.md). A template is a component
@@ -124,7 +125,10 @@ func (b *Broker) templateNewCheckFor(p auth.Principal, body templateNewBody, qui
 		}
 		plan.src = c
 	}
-	plan.target = strings.Trim(body.Path, "/")
+	var normal bool
+	if plan.target, normal = util.NewTilePath(body.Path); !normal { // the one form every check and the write use
+		return templateNewPlan{}, &refused{http.StatusBadRequest, util.NewTilePathRefusal(body.Path), ""}
+	}
 	if plan.target == "" {
 		if plan.builtin {
 			if t, ok := b.templates.Get(body.Source); ok {
@@ -155,6 +159,9 @@ func (b *Broker) templateNewCheckFor(p auth.Principal, body templateNewBody, qui
 			msg = "can't create " + plan.target + ": the place is taken — pick another path"
 		}
 		return templateNewPlan{}, &refused{http.StatusConflict, msg, ""}
+	}
+	if msg := b.adoptRefusal(p, plan.target, quiet); msg != "" { // as /create (newtiledir.go)
+		return templateNewPlan{}, &refused{http.StatusConflict, msg, "/docs/auth.md"}
 	}
 	if plan.builtin {
 		t, _ := b.templates.Get(body.Source)
@@ -194,6 +201,18 @@ func (b *Broker) apiTemplatesNew(w http.ResponseWriter, r *http.Request) {
 	p := auth.PrincipalOf(r)
 	plan, why := b.templateNewCheck(p, body)
 	if why != nil {
+		why.write(w)
+		return
+	}
+	// One creation at a path at a time (claimCreation): the check again
+	// under the claim, so nothing else created there since it ran.
+	release, ok := b.claimCreation(plan.target)
+	if !ok {
+		server.WriteError(w, http.StatusConflict, creationBusy(plan.target))
+		return
+	}
+	defer release()
+	if plan, why = b.templateNewCheck(p, body); why != nil {
 		why.write(w)
 		return
 	}

@@ -34,6 +34,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/sandbox"
@@ -73,14 +74,34 @@ const (
 // same path inside, so tools print paths the caller understands — except
 // where the run asks for another path to be shown there (DirFrom, At), which
 // only a sandbox can do: a direct run refuses those (ErrNeedsIsolation).
+//
+// Whose path a bind names (D257, sandbox.Bind): Dir, DirFrom and the binds
+// made by RO, RW and At are opened as they are named, so every component of
+// such a path must be xbind's or the host's own — a store under data/, a
+// directory xbind made under .xbin/, the toolchain. A tile's directory, or
+// anything in one, is not: a session there replaces a component with a link
+// whenever it likes, whatever a check found earlier. Those are named with
+// the root they lie in — Root for Dir, ROIn, RWIn and AtIn for binds — and
+// are walked from it without following a link; one in the way fails the run,
+// naming the path. TestNoPlainBind keeps daemon code to this: a plain path
+// carries `// bind-ok: <why every component is xbind's own>`.
 type Cmd struct {
 	Argv    []string       // Argv[0] is looked up in PATH (the sandbox's, or the host's when direct)
 	Dir     string         // working directory; bound read-write unless ReadOnlyDir
 	DirFrom string         // host path mounted at Dir (default Dir itself); needs isolation
 	Binds   []sandbox.Bind // more mounts (read-only, masks, At, …); Dir's bind is added for you
-	Env     []string       // on top of a minimal PATH/HOME/LANG (direct: on top of xbind's env minus GIT_*)
-	Net     Net
-	Stdin   io.Reader
+	// Root, when set, is a directory whose every component is xbind's or the
+	// host's own — the workspace root — that the source of Dir's bind (Dir,
+	// or DirFrom when set) is, or lies in: the sandbox opens Root as it is
+	// named and walks the rest without following a symlink (sandbox.Beneath).
+	// Set it whenever Dir is a tile's directory or lies in one. A source
+	// outside Root fails the run. Isolation off: there is no sandbox, but
+	// the tool is still started in Dir opened from Root without following
+	// a link, or not at all (directDir).
+	Root  string
+	Env   []string // on top of a minimal PATH/HOME/LANG (direct: on top of xbind's env minus GIT_*)
+	Net   Net
+	Stdin io.Reader
 
 	ReadOnlyDir bool          // bind Dir read-only
 	Timeout     time.Duration // 0 = 2 minutes
@@ -179,9 +200,17 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 	var cmd *exec.Cmd
 	var h *sandbox.Handle
 	if fs == "" {
+		dir, release, err := c.directDir()
+		if err != nil {
+			return Result{}, err
+		}
+		defer release()
 		cmd = exec.CommandContext(ctx, c.Argv[0], c.Argv[1:]...) // exec-ok: isolation off — no sandbox exists, tiles already run as xbind
-		cmd.Dir = c.Dir
+		cmd.Dir = dir
 		cmd.Env = append(hostEnv(), c.Env...)
+		if dir != c.Dir {
+			cmd.Env = append(cmd.Env, "PWD="+c.Dir) // (never the descriptor's path, which is gone after the exec)
+		}
 	} else {
 		spec := &sandbox.Spec{
 			Lower: []string{fs},
@@ -227,29 +256,59 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 		// deadline takes everything inside with it
 		stop := context.AfterFunc(ctx, func() { _ = cmd.Process.Kill() })
 		defer stop()
-		if err := h.SetupUserns(); err != nil {
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
-			return Result{}, fmt.Errorf("%w: userns: %v", ErrUnavailable, err)
+	}
+	waited, err := reapAfter(cmd, h.SetupUserns)
+	if err != nil {
+		// (an init that ended by itself first has said why on stderr)
+		if said := strings.TrimSpace(string(errb.Bytes())); said != "" {
+			return Result{}, fmt.Errorf("%w: userns: %v: %s", ErrUnavailable, err, said)
 		}
+		return Result{}, fmt.Errorf("%w: userns: %v", ErrUnavailable, err)
+	}
+	exited := false
+	if h != nil {
 		if h.NeedsRelay() {
-			fd, err := h.RecvTUN()
-			if err != nil {
-				_ = cmd.Process.Kill()
-				_ = cmd.Wait()
-				return Result{}, fmt.Errorf("%w: egress: %v", ErrUnavailable, err)
+			// The init hands its TUN over once its mounts are made. One that
+			// ends first — a bind it refused, naming the path — has said why
+			// on stderr and will never send one: that is the run's answer,
+			// at once, not "egress: i/o timeout" fifteen seconds later.
+			type tun struct {
+				fd  int
+				err error
 			}
-			pol, _ := sandbox.Parse([]string{"net:internet"})
-			rl, err := relay.Start(relay.Config{TunFD: fd, CloseTUN: true, Allow: pol.Allow, Resolver: sandbox.HostResolver()})
-			if err != nil {
-				_ = cmd.Process.Kill()
-				_ = cmd.Wait()
-				return Result{}, fmt.Errorf("%w: relay: %v", ErrUnavailable, err)
+			got := make(chan tun, 1)
+			go func() {
+				fd, err := h.RecvTUN()
+				got <- tun{fd, err}
+			}()
+			select {
+			case err = <-waited:
+				exited = true
+				go func() { // (h.Cleanup, deferred, ends its read)
+					if t := <-got; t.err == nil {
+						_ = syscall.Close(t.fd)
+					}
+				}()
+			case t := <-got:
+				if t.err != nil {
+					_ = cmd.Process.Kill()
+					<-waited
+					return Result{}, fmt.Errorf("%w: egress: %v", ErrUnavailable, t.err)
+				}
+				pol, _ := sandbox.Parse([]string{"net:internet"})
+				rl, rerr := relay.Start(relay.Config{TunFD: t.fd, CloseTUN: true, Allow: pol.Allow, Resolver: sandbox.HostResolver()})
+				if rerr != nil {
+					_ = cmd.Process.Kill()
+					<-waited
+					return Result{}, fmt.Errorf("%w: relay: %v", ErrUnavailable, rerr)
+				}
+				defer rl.Close()
 			}
-			defer rl.Close()
 		}
 	}
-	err := cmd.Wait()
+	if !exited {
+		err = <-waited
+	}
 	res := Result{Stdout: out.Bytes(), Stderr: errb.Bytes()}
 	if ctx.Err() != nil {
 		return res, fmt.Errorf("%s: timed out after %s", c.Argv[0], timeout)
@@ -259,6 +318,32 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 		return res, &ExitError{Code: ee.ExitCode(), Stderr: strings.TrimSpace(string(res.Stderr))}
 	}
 	return res, err
+}
+
+// reapAfter maps a started sandbox's user namespace (setup: its handle's
+// SetupUserns, a no-op without one) and only then begins to wait for cmd,
+// answering the channel its exit arrives on.
+//
+// The order is the point. In range mode the maps are written by newuidmap,
+// which is given the init's pid as a number. While nobody has waited for
+// it, an init that has ended — killed on the run's deadline, or by itself —
+// stays this process's unreaped child and the number names it and nothing
+// else. Waited for first (as this was for a while, to hear of an early
+// exit at once), it is reaped the moment it ends and the number is free to
+// be another process's when newuidmap looks it up. An early exit is still
+// heard at once: the init cannot get past its wait for the maps before
+// they are written, and after that the channel is there.
+//
+// A setup that fails ends the init and reaps it.
+func reapAfter(cmd *exec.Cmd, setup func() error) (<-chan error, error) {
+	if err := setup(); err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return nil, err
+	}
+	waited := make(chan error, 1)
+	go func() { waited <- cmd.Wait() }()
+	return waited, nil
 }
 
 // binds is the sandbox's bind list: Dir first — showing DirFrom when set,
@@ -271,15 +356,29 @@ func (c Cmd) binds() []sandbox.Bind {
 		if c.DirFrom != "" {
 			src = c.DirFrom
 		}
-		bs = append(bs, sandbox.Bind{Src: src, Dst: c.Dir, RO: c.ReadOnlyDir})
+		if c.Root != "" {
+			bs = append(bs, sandbox.Beneath(c.Root, src, c.Dir, c.ReadOnlyDir))
+		} else {
+			bs = append(bs, sandbox.Bind{Src: src, Dst: c.Dir, RO: c.ReadOnlyDir}) // bind-ok: the caller's word (Cmd: without Root, a path of xbind's own), checked at each call by TestNoPlainBind
+		}
 	}
 	for _, b := range c.Binds {
 		if src, ok := strings.CutPrefix(b.Src, atMark); ok {
-			b.Src = src
+			b.Src = src // bind-ok: the same path, its mark taken off
 		}
 		bs = append(bs, b)
 	}
 	return bs
+}
+
+// DirBind is the bind Run makes for Dir (its source DirFrom when set, named
+// from Root when set), for callers' tests of what a run is shown; false
+// without a Dir.
+func (c Cmd) DirBind() (sandbox.Bind, bool) {
+	if c.Dir == "" {
+		return sandbox.Bind{}, false
+	}
+	return c.binds()[0], true
 }
 
 // directOK refuses a direct run that asks for another path at a destination
@@ -312,11 +411,34 @@ func hostEnv() []string {
 	return env
 }
 
-// RO is a read-only bind of a host path at the same path.
-func RO(path string) sandbox.Bind { return sandbox.Bind{Src: path, Dst: path, RO: true} }
+// RO is a read-only bind of a host path at the same path: one whose every
+// component is xbind's or the host's own (Cmd). A path in a tile is ROIn's.
+func RO(path string) sandbox.Bind {
+	return sandbox.Bind{Src: path, Dst: path, RO: true} // bind-ok: the caller's word, checked at each call by TestNoPlainBind
+}
 
-// RW is a read-write bind of a host path at the same path.
-func RW(path string) sandbox.Bind { return sandbox.Bind{Src: path, Dst: path} }
+// RW is a read-write bind of a host path at the same path, as RO.
+func RW(path string) sandbox.Bind {
+	return sandbox.Bind{Src: path, Dst: path} // bind-ok: the caller's word, checked at each call by TestNoPlainBind
+}
+
+// ROIn is a read-only bind, at the same path, of a host path that is root
+// or lies in it: root is opened as it is named — the workspace root, whose
+// components are xbind's or the host's own — and the rest is walked without
+// following a symlink (sandbox.Beneath). For a tile's directory and anything
+// in one.
+func ROIn(root, path string) sandbox.Bind { return sandbox.Beneath(root, path, path, true) }
+
+// RWIn is ROIn, read-write.
+func RWIn(root, path string) sandbox.Bind { return sandbox.Beneath(root, path, path, false) }
+
+// AtIn is At for a source that is root or lies in it, resolved as ROIn
+// resolves it.
+func AtIn(root, src, dst string, ro bool) sandbox.Bind {
+	b := sandbox.Beneath(root, src, dst, ro)
+	b.Src = atMark + b.Src // bind-ok: the root Beneath named, marked as At marks a source
+	return b
+}
 
 // At binds a host path at another destination (a checkpoint's nested
 // component, a per-build go.work over the workspace's); needs isolation.
@@ -325,7 +447,7 @@ func RW(path string) sandbox.Bind { return sandbox.Bind{Src: path, Dst: path} }
 // and dst are one path — and that no other consumer strips, so handed to
 // anything but confine it fails to mount rather than binding silently.
 func At(src, dst string, ro bool) sandbox.Bind {
-	return sandbox.Bind{Src: atMark + src, Dst: dst, RO: ro}
+	return sandbox.Bind{Src: atMark + src, Dst: dst, RO: ro} // bind-ok: the caller's word, checked at each call by TestNoPlainBind
 }
 
 // atMark prefixes the Src of a bind made by At. A path never holds a NUL, so

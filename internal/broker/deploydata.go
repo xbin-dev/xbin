@@ -482,6 +482,11 @@ func partitionKeys(scope, dep, pkey string) (nsKeys, error) {
 	return nsKeys{NS: ns, DirKey: ns + "/fs", Quota: ns, Enc: "data/resources-enc/" + ns}, nil
 }
 
+// scopePartitionsKey is the key prefix every user partition's namespace of
+// scope shares, ".partitions/<escS>", in data/resources-enc and beside it
+// (volumetype.go): what removing all of a scope's partitions removes.
+func scopePartitionsKey(scope string) string { return partitionsLevel + "/" + escS(scope) }
+
 // partitionNS recovers the scope, deployment and partition key of a user
 // partition's namespace key, ".partitions/<escS>/<d>/<pkey>" (nsKeys.NS);
 // false for any other key.

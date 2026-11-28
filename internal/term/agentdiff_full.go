@@ -100,6 +100,7 @@ func (s *snapper) fullDiff(ctx context.Context, key, file string) (patch []byte,
 		// literal: no pathspec magic (":(exclude)…", globs) from a query string
 		args = append(args, "--", ":(literal)"+file)
 	}
+	// bind-ok: the snapshotter's own directory, made by MkdirTemp (agentdiff.go); the work tree is not bound at all
 	b, err := confine.GitBytes(ctx, confine.Cmd{Dir: s.gitDir, ReadOnlyDir: true, Timeout: fullDiffTime, MaxOutput: fullPatchCap + 1}, args...)
 	if err != nil {
 		s.mu.Lock()

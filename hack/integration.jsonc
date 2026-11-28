@@ -86,12 +86,22 @@
     // partitioned tile stay apart (PD-22), and one on an older base moves
     // to the current one at a start with base auto-update on (D175); a
     // person's home is a fresh one on a tile they have not trusted (D255:
-    // nothing of the real home by any path, trust and its voiding, the
-    // question, forget, the failures, D245's layers adopted, 50 cycles,
-    // agent sessions — TestFreshHome*): only these tests of this
+    // nothing of the real home by any path, a copy from before kept as it
+    // was, trust and its voiding, the question, forget, the failures, 50
+    // cycles, agent sessions — TestFreshHome*): only these tests of this
     // unit-heavy package (the broker's run whole above); skip without
     // .rootfs/userns
-    { "name": "term", "pkg": "./internal/term/", "run": "^(TestConfined|TestTermMountPoints|TestPartitionLayer|TestFreshHome)", "overhead": 3 },
+    // …and a session's directory swapped for a link between xbind's look at
+    // it and the launch, in both layouts, both uid mappings and a VM, the
+    // swap as a race, and an agent session's changed files (D257:
+    // TestSessionDirSw*, TestAgentDiffStays*), and a tile somebody may read
+    // swapped under their start (TestReadableTileSwap*)
+    { "name": "term", "pkg": "./internal/term/", "run": "^(TestConfined|TestTermMountPoints|TestPartitionLayer|TestFreshHome|TestSessionDirSw|TestAgentDiffStays|TestReadableTileSwap|TestTermHome|TestRefusedStart)", "overhead": 3 },
+
+    // add's newBranch — xbind's one git write into a tile's repository —
+    // with the tile's path swapped for a link (D257): only this test of a
+    // unit-heavy package; skips without .rootfs/userns
+    { "name": "deployments", "pkg": "./internal/deployments/", "run": "^TestBranchGit", "overhead": 3 },
 
     // the app tunnel's iroh sidecar (D204) as xbind runs it: the
     // supervisor launches it in its bare sandbox (the binary passed open,

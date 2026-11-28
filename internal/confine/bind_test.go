@@ -33,6 +33,10 @@ func TestConfineBindDestinationDefault(t *testing.T) {
 		{RW("/p"), sandbox.Bind{Src: "/p", Dst: "/p"}},
 		{Mask("/p"), sandbox.Bind{Dst: "/p", Mask: true, RO: true}},
 		{MaskOpen("/p"), sandbox.Bind{Dst: "/p", Mask: true}},
+		{ROIn("/ws", "/ws/apps/t"), sandbox.Bind{Src: "/ws", Sub: "apps/t", Dst: "/ws/apps/t", RO: true}},
+		{RWIn("/ws", "/ws/apps/t/sub"), sandbox.Bind{Src: "/ws", Sub: "apps/t/sub", Dst: "/ws/apps/t/sub"}},
+		{ROIn("/ws", "/ws"), sandbox.Bind{Src: "/ws", Dst: "/ws", RO: true}},
+		{ROIn("/ws", "/elsewhere"), sandbox.Bind{Src: "/ws", Sub: "../elsewhere", Dst: "/elsewhere", RO: true}}, // fails to mount: never a bind of the path
 	} {
 		if c.got != c.want {
 			t.Errorf("helper: got %+v, want %+v", c.got, c.want)
@@ -40,10 +44,11 @@ func TestConfineBindDestinationDefault(t *testing.T) {
 	}
 
 	tmp := t.TempDir()
-	dir := filepath.Join(tmp, "tile")    // a tile's work tree, a clone target, a git dir
-	root := filepath.Join(tmp, "ws")     // the workspace
-	other := filepath.Join(tmp, "other") // a second host path a run reads
-	for _, d := range []string{dir, root, other} {
+	dir := filepath.Join(tmp, "own")      // a directory of xbind's own: a store, a git dir
+	root := filepath.Join(tmp, "ws")      // the workspace
+	tile := filepath.Join(root, "apps/t") // a tile's work tree in it
+	other := filepath.Join(tmp, "other")  // a second host path a run reads
+	for _, d := range []string{dir, tile, other, filepath.Join(other, "tree")} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -53,36 +58,54 @@ func TestConfineBindDestinationDefault(t *testing.T) {
 		cmd  Cmd
 		want []sandbox.Bind
 	}{
-		{"broker/code.go runGitIn, boot/workspace.go repo init, builtins/updates.go (Git, nil binds)",
+		{"boot/workspace.go repo init, builtins (Git, nil binds), a repository of xbind's own",
 			Cmd{Dir: dir},
 			[]sandbox.Bind{{Src: dir, Dst: dir}}},
-		{"broker/templaterepo.go fetch from a template repo (runGitWith)",
-			Cmd{Dir: dir, Binds: []sandbox.Bind{RO(other)}},
-			[]sandbox.Bind{{Src: dir, Dst: dir}, {Src: other, Dst: other, RO: true}}},
 		{"GitRead",
 			Cmd{Dir: dir, ReadOnlyDir: true},
 			[]sandbox.Bind{{Src: dir, Dst: dir, RO: true}}},
+		// D257: a tile's directory is named from the workspace root, the
+		// rest never followed through a link — where it is bound and how
+		// (read-only, first, the caller's binds after) is as before
+		{"broker/code.go tileGit (GitIn): a tile's own repository",
+			Cmd{Root: root, Dir: tile},
+			[]sandbox.Bind{{Src: root, Sub: "apps/t", Dst: tile}}},
+		{"broker/templaterepo.go fetch into an instance from a template's repository",
+			Cmd{Root: root, Dir: tile, Binds: []sandbox.Bind{RO(other)}},
+			[]sandbox.Bind{{Src: root, Sub: "apps/t", Dst: tile}, {Src: other, Dst: other, RO: true}}},
+		{"GitReadIn, checkpoint's estimate",
+			Cmd{Root: root, Dir: tile, ReadOnlyDir: true},
+			[]sandbox.Bind{{Src: root, Sub: "apps/t", Dst: tile, RO: true}}},
+		{"checkpoint capture: the store, the work tree read-only from the root",
+			Cmd{Dir: dir, Binds: []sandbox.Bind{ROIn(root, tile)}},
+			[]sandbox.Bind{{Src: dir, Dst: dir}, {Src: root, Sub: "apps/t", Dst: tile, RO: true}}},
+		{"a checkpoint's build: its tree, named from the directory xbind keeps it in, at the tile's path",
+			Cmd{Root: other, Dir: tile, DirFrom: filepath.Join(other, "tree"), ReadOnlyDir: true, Binds: []sandbox.Bind{AtIn(root, filepath.Join(tile, "sub"), filepath.Join(tile, "sub"), true)}},
+			[]sandbox.Bind{{Src: other, Sub: "tree", Dst: tile, RO: true}, {Src: root, Sub: "apps/t/sub", Dst: filepath.Join(tile, "sub"), RO: true}}},
+		{"the root itself",
+			Cmd{Root: root, Dir: root, ReadOnlyDir: true},
+			[]sandbox.Bind{{Src: root, Dst: root, RO: true}}},
 		{"broker/gitimport.go remoteGit, with the daemon's ~/.ssh",
 			Cmd{Dir: dir, Net: NetHost, Binds: []sandbox.Bind{{Src: filepath.Join(other, ".ssh"), Dst: "/root/.ssh", RO: true}}},
 			[]sandbox.Bind{{Src: dir, Dst: dir}, {Src: filepath.Join(other, ".ssh"), Dst: "/root/.ssh", RO: true}}},
 		{"broker/gitimport.go remoteGit, no ~/.ssh",
 			Cmd{Dir: dir, Net: NetHost},
 			[]sandbox.Bind{{Src: dir, Dst: dir}}},
-		{"term/agentdiff.go (a private git dir over a read-only work tree)",
-			Cmd{Dir: dir, Binds: []sandbox.Bind{RO(other)}},
-			[]sandbox.Bind{{Src: dir, Dst: dir}, {Src: other, Dst: other, RO: true}}},
+		{"term/agentdiff.go (a private git dir over a read-only work tree, named from the workspace root)",
+			Cmd{Dir: dir, Binds: []sandbox.Bind{ROIn(root, tile)}},
+			[]sandbox.Bind{{Src: dir, Dst: dir}, {Src: root, Sub: "apps/t", Dst: tile, RO: true}}},
 		{"term/agentdiff_full.go",
 			Cmd{Dir: dir, ReadOnlyDir: true, MaxOutput: 1 << 20},
 			[]sandbox.Bind{{Src: dir, Dst: dir, RO: true}}},
-		{"runner/build.go buildConfined (the tile read-only, secrets masked, its own caches)",
-			Cmd{Dir: dir, ReadOnlyDir: true, Net: NetInternet, Binds: []sandbox.Bind{
+		{"runner/build.go buildConfined (the tile read-only from the workspace root, secrets masked, its own caches)",
+			Cmd{Root: root, Dir: tile, ReadOnlyDir: true, Net: NetInternet, Binds: []sandbox.Bind{
 				RO("/usr/lib/go"), RO(root),
 				MaskOpen(filepath.Join(root, ".xbin")), Mask(filepath.Join(root, "data")), Mask(filepath.Join(root, "homes")),
 				RW(filepath.Join(root, ".xbin/build/k")), RW(filepath.Join(root, ".xbin/cache/tile/k/go-build")),
 				RW(filepath.Join(root, ".xbin/cache/tile/k/mod")), RO("/go/pkg/mod/cache/download"), RO("/opt/sdk"),
 			}},
 			[]sandbox.Bind{
-				{Src: dir, Dst: dir, RO: true},
+				{Src: root, Sub: "apps/t", Dst: tile, RO: true},
 				{Src: "/usr/lib/go", Dst: "/usr/lib/go", RO: true},
 				{Src: root, Dst: root, RO: true},
 				{Dst: filepath.Join(root, ".xbin"), Mask: true},
@@ -114,13 +137,13 @@ func TestConfineBindDestinationDefault(t *testing.T) {
 	if _, err := exec.LookPath("sh"); err != nil {
 		t.Skip("no sh for the direct-run half")
 	}
-	want, err := filepath.EvalSymlinks(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, r := range rows {
-		if r.cmd.Dir == "" {
+		if r.cmd.Dir == "" || r.cmd.DirFrom != "" { // (another path at Dir needs a sandbox: TestDirectModeRefusesRebind)
 			continue
+		}
+		want, err := filepath.EvalSymlinks(r.cmd.Dir)
+		if err != nil {
+			t.Fatal(err)
 		}
 		c := r.cmd
 		c.Argv = []string{"sh", "-c", "pwd -P"}

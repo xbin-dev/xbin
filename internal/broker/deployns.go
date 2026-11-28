@@ -517,6 +517,9 @@ func (b *Broker) wipeNS(id nsID, whole bool) error {
 		errs = append(errs, err)
 	}
 	errs = append(errs, os.RemoveAll(mounts))
+	if errors.Join(errs...) == nil { // the volumes are gone: their type records go too (volumetype.go)
+		errs = append(errs, b.forgetVolumeTypesUnder(k.NS))
+	}
 	for _, dir := range []string{data, mounts} { // <escS>, then .deployments, each only once empty
 		for d := filepath.Dir(dir); whole && filepath.Base(d) != "resources-enc" && filepath.Base(d) != "resenc"; d = filepath.Dir(d) {
 			if os.Remove(d) != nil {
@@ -552,7 +555,11 @@ func (b *Broker) wipeMain(scope string) error {
 	}
 	var errs []error
 	for _, k := range vols {
-		errs = append(errs, os.RemoveAll(b.resenc.CipherDir(k.DirKey, k.Name)), os.RemoveAll(b.resenc.MountDir(k.DirKey, k.Name)))
+		cerr, merr := os.RemoveAll(b.resenc.CipherDir(k.DirKey, k.Name)), os.RemoveAll(b.resenc.MountDir(k.DirKey, k.Name))
+		errs = append(errs, cerr, merr)
+		if cerr == nil && merr == nil {
+			errs = append(errs, b.forgetVolumeType(k)) // the volume is gone: its record too
+		}
 	}
 	if b.kv != nil && len(buckets) > 0 {
 		errs = append(errs, b.kv.db.Update(func(tx *bolt.Tx) error {

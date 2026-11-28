@@ -144,7 +144,7 @@ func (r *Runner) buildConfined(c *registry.Component, entry, out string) error {
 	g := goBuild{out: out, outDir: filepath.Dir(out)}
 	if c.Sealed {
 		// its tree is xbind's own, under the masked .xbin: shown read-only
-		g.extra = append(g.extra, confine.RO(c.Dir))
+		g.extra = append(g.extra, confine.ROIn(r.treeRoot(c.Dir), c.Dir))
 	}
 	if arts := filepath.Join(g.outDir, "c"); realDir(arts) {
 		g.extra = append(g.extra, confine.Mask(arts))
@@ -229,25 +229,25 @@ func (r *Runner) goBuildCmd(c *registry.Component, entry string, g goBuild) (con
 		dirs = append(dirs, g.outDir) // a checkpoint build's is made beneath its artifacts dir
 	}
 	binds := []sandbox.Bind{
-		confine.RO(tc.goroot),
-		confine.RO(r.Root),
+		confine.RO(tc.goroot),                            // bind-ok: the host's Go toolchain
+		confine.RO(r.Root),                               // bind-ok: the workspace root itself, the operator's
 		confine.MaskOpen(filepath.Join(r.Root, ".xbin")), // secrets; the tile's own dirs below nest back in
 		confine.Mask(filepath.Join(r.Root, "data")),
 		confine.Mask(filepath.Join(r.Root, "homes")),
-		confine.RW(g.outDir),
-		confine.RW(gocache),
-		confine.RW(modcache),
+		confine.RW(g.outDir), // bind-ok: the build's output directory, made by xbind under .xbin/build or .xbin/deploy (no build has its parent)
+		confine.RW(gocache),  // bind-ok: .xbin/cache/tile/<key>/go-build, made by xbind; a build has it, never its parent
+		confine.RW(modcache), // bind-ok: .xbin/cache/tile/<key>/mod, as go-build
 	}
 	if g.gowork != "" {
-		binds = append(binds, confine.RW(filepath.Dir(g.gowork)))
+		binds = append(binds, confine.RW(filepath.Dir(g.gowork))) // bind-ok: the build's own work directory beside its caches, made by xbind (writeBuildWork)
 	}
 	proxy := tc.goproxy
 	if tc.download != "" {
-		binds = append(binds, confine.RO(tc.download))
+		binds = append(binds, confine.RO(tc.download)) // bind-ok: the host's module download cache
 		proxy = (&url.URL{Scheme: "file", Path: tc.download}).String() + "," + proxy
 	}
 	if sdk := deps.SDKPath(); sdk != "" && !within(sdk, r.Root) && pathExists(sdk) {
-		binds = append(binds, confine.RO(sdk))
+		binds = append(binds, confine.RO(sdk)) // bind-ok: the SDK beside xbind, outside the workspace
 	}
 	binds = append(binds, g.extra...)
 	env := []string{
@@ -271,9 +271,15 @@ func (r *Runner) goBuildCmd(c *registry.Component, entry string, g goBuild) (con
 	if os.Getenv("XBIN_BUILD_NET") == "host" {
 		net = confine.NetHost
 	}
+	// the code — the tile's work tree, or the checkpoint shown at its path —
+	// is named from treeRoot, never through a link (D257)
+	src := c.Dir
+	if g.dirFrom != "" {
+		src = g.dirFrom
+	}
 	return confine.Cmd{
 		Argv: []string{tc.gobin, "build", "-buildvcs=false", "-o", g.out, entry},
-		Dir:  c.Dir, DirFrom: g.dirFrom, ReadOnlyDir: true, Binds: binds, Env: env, Net: net,
+		Root: r.treeRoot(src), Dir: c.Dir, DirFrom: g.dirFrom, ReadOnlyDir: true, Binds: binds, Env: env, Net: net,
 		Timeout: 20 * time.Minute, MaxOutput: 1 << 20,
 	}, dirs, nil
 }

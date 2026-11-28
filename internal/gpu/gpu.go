@@ -146,7 +146,7 @@ func Binds(devs []Device) ([]sandbox.Bind, []string) {
 	var binds []sandbox.Bind
 	bindNode := func(p string) {
 		if _, err := os.Stat(p); err == nil {
-			binds = append(binds, sandbox.Bind{Src: p, Dst: p})
+			binds = append(binds, sandbox.Bind{Src: p, Dst: p}) // bind-ok: a /dev node of the host's NVIDIA driver
 		}
 	}
 	for _, c := range []string{"/dev/nvidiactl", "/dev/nvidia-uvm", "/dev/nvidia-uvm-tools", "/dev/nvidia-modeset"} {
@@ -158,7 +158,7 @@ func Binds(devs []Device) ([]sandbox.Bind, []string) {
 		idxs = append(idxs, strconv.Itoa(d.Index))
 	}
 	if smi, err := exec.LookPath("nvidia-smi"); err == nil {
-		binds = append(binds, sandbox.Bind{Src: smi, Dst: "/usr/bin/nvidia-smi", RO: true})
+		binds = append(binds, sandbox.Bind{Src: smi, Dst: "/usr/bin/nvidia-smi", RO: true}) // bind-ok: the host's nvidia-smi, found on xbind's PATH
 	}
 	// Driver libs → /usr/lib (a default loader search dir, so no LD_LIBRARY_PATH
 	// clobber). Bind the SONAME symlinks; the bind resolves them to the real
@@ -173,7 +173,7 @@ func Binds(devs []Device) ([]sandbox.Bind, []string) {
 					continue
 				}
 				seen[base] = true
-				binds = append(binds, sandbox.Bind{Src: m, Dst: "/usr/lib/" + base, RO: true})
+				binds = append(binds, sandbox.Bind{Src: m, Dst: "/usr/lib/" + base, RO: true}) // bind-ok: a host driver library (its SONAME link: a last link to a file is bound)
 			}
 		}
 	}

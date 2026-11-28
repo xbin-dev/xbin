@@ -72,7 +72,7 @@ func bindHostFile(newroot, p string) error {
 	if fi, err := os.Stat(src); err != nil || !fi.Mode().IsRegular() {
 		return nil
 	}
-	return mountBind(newroot, Bind{Src: src, Dst: p, RO: true})
+	return mountBind(newroot, Bind{Src: src, Dst: p, RO: true}) // bind-ok: the host's /etc/resolv.conf or /etc/hosts, resolved on the host
 }
 
 // copyHostFile copies a host config file (following symlinks, e.g. a

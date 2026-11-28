@@ -39,6 +39,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/agent"
@@ -362,6 +363,17 @@ func (m *Manager) HistoryHomeFilter(p auth.Principal) func(HistoryMeta) bool {
 	return func(h HistoryMeta) bool { return found && keepsHome(h.Home) == fresh }
 }
 
+// refusedUnasked answers a terminal's dial that says its client asks which
+// home first (?home=ask) where there is no answer yet: 409 {needsHome},
+// before the upgrade — nothing is started (D255). → true: it answered.
+func refusedUnasked(w http.ResponseWriter, r *http.Request, o *openOpts) bool {
+	if o.homeAsk = r.URL.Query().Get("home") == "ask"; !o.homeAsk || !o.home.ask {
+		return false
+	}
+	writeNeedsHome(w, &NeedsHomeError{Question: o.home.trust})
+	return true
+}
+
 // realHome reports a session that has its person's real home under the
 // rule (sandboxes on): its person's alone.
 func (s *Session) realHome() bool {
@@ -392,7 +404,7 @@ func (m *Manager) homeBind(homeDir string, o openOpts) (b *sandbox.Bind, dir str
 		// caller that skipped openOptsFor. Never the real home by default
 		return nil, "", none, errors.New("no home was decided for this session (xbind's own fault): it is not started")
 	default:
-		return realHomeBind(homeDir), "", none, nil // the person's real home: read-write
+		return realHomeBind(m.Root, homeDir), "", none, nil // the person's real home: read-write
 	}
 	// the tile as the plan saw it, still: one deleted and made again at its
 	// path while this session was being opened is another tile, and never
@@ -407,13 +419,18 @@ func (m *Manager) homeBind(homeDir string, o openOpts) (b *sandbox.Bind, dir str
 		return nil, "", none, fmt.Errorf("this tile's own home for you could not be prepared, and your real home is not opened on %s: %w", pl.src.Tile, err)
 	}
 	// the tile's fresh home, at the real home's path: nothing of the real
-	// one is mounted in this session (the homes/ mask is under it)
-	return &sandbox.Bind{Src: home, Dst: homeDir}, dir, rel, nil
+	// one is mounted in this session (the homes/ mask is under it). Named
+	// from data/home-copies — xbind's own, masked in every sandbox — and
+	// walked from there without following a link (D257): the layer and its
+	// home/ are entries xbind made; a session writes inside home/, never
+	// its entry
+	fresh := sandbox.Beneath(m.freshHomesRoot(), home, homeDir, false)
+	return &fresh, dir, rel, nil
 }
 
 // homeNote is what a session on the tile's fresh home says first: once per
-// fresh home when the person chose it (or it was made from what they wrote
-// on D245's copy); every time when nobody asked them — the client couldn't.
+// fresh home (and that a copy of the home from before is kept beside it,
+// unused); every time when nobody asked them — the client couldn't.
 func (m *Manager) homeNote(o openOpts) (lines []string, ok bool) {
 	if o.home.mode != HomeFresh || o.launch == nil || o.launch.homeDir == "" {
 		return nil, false

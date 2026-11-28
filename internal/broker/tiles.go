@@ -4,11 +4,11 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strings"
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/builtins"
 	"github.com/xbin-dev/xbin/internal/server"
+	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // Builtin tile catalog endpoints (plans/tile-sharing.md). Listing is open to
@@ -68,7 +68,11 @@ func (b *Broker) apiBuiltinsImport(w http.ResponseWriter, r *http.Request) {
 	// Importing a tile creates a component at the (possibly default) target:
 	// same authority as /create — resolve the target first so the gate and
 	// the reserved-segment check see the real path.
-	target := strings.Trim(body.Path, "/")
+	target, normal := util.NewTilePath(body.Path) // the one form every check and the import use
+	if !normal {
+		server.WriteError(w, http.StatusBadRequest, util.NewTilePathRefusal(body.Path))
+		return
+	}
 	if target == "" {
 		m, ok := b.tiles.Get(body.Name)
 		if !ok {
@@ -86,8 +90,18 @@ func (b *Broker) apiBuiltinsImport(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusForbidden, msg, "/docs/auth.md")
 		return
 	}
+	release, ok := b.claimCreation(target) // one creation at a path at a time
+	if !ok {
+		server.WriteError(w, http.StatusConflict, creationBusy(target))
+		return
+	}
+	defer release()
 	if err := b.guardNewComponentTree(target); err != nil {
 		server.WriteError(w, http.StatusConflict, err.Error())
+		return
+	}
+	if msg := b.adoptRefusal(auth.PrincipalOf(r), target, false); msg != "" { // as /create (newtiledir.go)
+		server.WriteError(w, http.StatusConflict, msg, "/docs/auth.md")
 		return
 	}
 	// A removed tile's deployment state at the path goes before the tree is

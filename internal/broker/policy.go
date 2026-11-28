@@ -116,6 +116,11 @@ func (b *Broker) canCreateAt(p auth.Principal, path, ownerRef string) (ok bool, 
 	if why := util.PlusNameRefusal(path); why != "" {
 		return false, why
 	}
+	// the path is checked in the form it is written in, for everyone: a
+	// route that handed this check anything else is refused here
+	if why := util.NewTilePathRefusal(path); why != "" {
+		return false, why
+	}
 	if b.IsAdmin(p) {
 		return true, ""
 	}
@@ -139,7 +144,7 @@ func (b *Broker) canCreateAt(p auth.Principal, path, ownerRef string) (ok bool, 
 		// an empty one here means the account vanished mid-request.
 		return false, "creating workspace-owned tiles is a workspace-admin action"
 	}
-	return b.newTilePathOK(strings.Trim(path, "/"), ownerRef)
+	return b.newTilePathOK(strings.Trim(path, "/"), ownerRef, p.UserID)
 }
 
 // reservedCreateTop are first path segments a non-admin may not create
@@ -166,7 +171,7 @@ var reservedCreateTop = map[string]string{
 //
 // Nesting and path syntax stay with guardNewComponentTree and
 // util.ComponentPathOK.
-func (b *Broker) newTilePathOK(path, ownerRef string) (bool, string) {
+func (b *Broker) newTilePathOK(path, ownerRef, human string) (bool, string) {
 	const hint = " — pick another path, or ask a workspace admin"
 	parts := strings.Split(path, "/")
 	if why, ok := reservedCreateTop[parts[0]]; ok {
@@ -180,10 +185,33 @@ func (b *Broker) newTilePathOK(path, ownerRef string) (bool, string) {
 	if s := b.scopeAt(path); s != "" && !b.scopeOwnedBy(s, ownerRef) {
 		return false, "can't create " + path + ": it's inside scope " + s + ", which " + ownerRef + " doesn't own" + hint
 	}
-	if left := b.pathLeftovers(path, ownerRef); len(left) > 0 {
+	if left := b.pathLeftovers(path, ownerRef, human); len(left) > 0 {
 		return false, "can't create " + path + ": the path still carries state from a removed tile (" + strings.Join(left, "; ") + ") — pick another path, or ask a workspace admin to clear it first"
 	}
 	return true, ""
+}
+
+// pathOwnerIs reports whether the path's recorded owner is human
+// themselves, or an org human administers: whose a removed tile's files and
+// state at the path are, to make a tile of again (adoptRefusal,
+// pathLeftovers). An org member holding Create but not the org's admin is
+// not its owner here — the org's files and grants are not theirs to read
+// (fix round of the 2026-11-27 sweep, F4).
+func (b *Broker) pathOwnerIs(human, path string) bool {
+	if b.Users == nil || human == "" {
+		return false
+	}
+	kind, id, err := users.ParseOwner(b.Users.Owner(path))
+	switch {
+	case err != nil || id == "":
+		return false
+	case kind == users.OwnerKindUser:
+		return id == human
+	case kind == users.OwnerKindOrg:
+		acc, _ := b.Users.Access(human)
+		return acc.IsAdminOrg(id)
+	}
+	return false
 }
 
 // scopeAt returns the nearest scope root at or above path ("" = none).
@@ -230,10 +258,13 @@ func (b *Broker) scopeOwnedBy(scope, ownerRef string) bool {
 // people's partition namespaces, and the tile sandboxes a manager tile there
 // defined (their state included; D85's forgetting doesn't reach them).
 // Nothing prunes these when a tile's directory disappears. A path whose
-// owner entry is already ownerRef is the owner re-creating their own tile —
-// nothing to take over.
-func (b *Broker) pathLeftovers(path, ownerRef string) []string {
-	if b.Users != nil && b.Users.Owner(path) == ownerRef {
+// owner entry is already ownerRef, and names human or an org human
+// administers (pathOwnerIs), is the owner re-creating their own tile —
+// nothing to take over. An org member who holds Create but isn't the org's
+// admin takes nothing of the org's removed tile (fix round of the
+// 2026-11-27 sweep, F4).
+func (b *Broker) pathLeftovers(path, ownerRef, human string) []string {
+	if b.Users != nil && b.Users.Owner(path) == ownerRef && b.pathOwnerIs(human, path) {
 		return nil
 	}
 	under := func(p string) bool { return p == path || strings.HasPrefix(p, path+"/") }

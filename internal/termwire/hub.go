@@ -25,6 +25,16 @@ const (
 	// queueLen is how many frames one client may fall behind before it is
 	// dropped (it reattaches and the tail replays).
 	queueLen = 64
+	// coalesceMax is how large terminal output still waiting for a
+	// client's writer may grow as ONE frame: output queued behind output
+	// joins it up to this size, so what a client can fall behind by is no
+	// longer the number of small writes. (A write larger than this is a
+	// frame of its own, as before: the bound in bytes is queueLen × the
+	// largest single write, not queueLen × coalesceMax.) A shell echoes a paste a byte at a time and a script
+	// prints a hundred short lines in a burst: each was a frame of its own,
+	// and sixty-four of them in the time one socket write takes dropped a
+	// client that was reading as fast as it could.
+	coalesceMax = 8 << 10
 	// writeTimeout bounds one write to a client.
 	writeTimeout = 10 * time.Second
 )
@@ -111,13 +121,32 @@ type Hub struct {
 // client is one attached WebSocket.
 type client struct {
 	conn *websocket.Conn
-	send chan frame
 	echo *echoTracker
-	// ended: End closed send, so the writer follows the queue with the exit
+
+	// The queue, under Hub.mu: what is still to be written to the socket,
+	// in order — output and control frames — with output that follows
+	// output joined into one frame (coalesceMax). own says the last
+	// frame's bytes are this queue's alone (joined here: they may be
+	// appended to); wake tells the writer something changed.
+	q    []frame
+	own  bool
+	wake chan struct{}
+	// closed: nothing more is queued (the terminal ended, the client left
+	// or was dropped); the writer writes what is queued and stops.
+	closed bool
+	// ended: End closed the queue, so the writer follows it with the exit
 	// frame. A client dropped for falling behind, or gone on its own, gets
-	// none — its terminal did not end. Written under Hub.mu before send is
-	// closed; the writer reads it after the close, so the close orders them.
+	// none — its terminal did not end.
 	ended bool
+}
+
+// close ends c's queue (under Hub.mu).
+func (c *client) close() {
+	c.closed = true
+	select {
+	case c.wake <- struct{}{}:
+	default:
+	}
 }
 
 // NewHub returns a live hub whose tail keeps the last maxTail bytes.
@@ -170,7 +199,7 @@ func (h *Hub) End(e Exit) {
 	n := len(h.clients)
 	for c := range h.clients {
 		c.ended = true
-		close(c.send)
+		c.close()
 	}
 	h.clients = map[*client]struct{}{}
 	h.mu.Unlock()
@@ -235,7 +264,7 @@ func SessionFrame(hello map[string]any) []byte {
 func (h *Hub) Attach(conn *websocket.Conn, hello map[string]any, t Terminal) {
 	helloB := SessionFrame(hello)
 
-	c := &client{conn: conn, send: make(chan frame, queueLen)}
+	c := &client{conn: conn, wake: make(chan struct{}, 1)}
 	c.echo = newEchoTracker(func(n uint64) {
 		h.enqueue(c, textFrame(map[string]any{"op": "ack", "n": n}))
 	})
@@ -267,9 +296,11 @@ func (h *Hub) Attach(conn *websocket.Conn, hello map[string]any, t Terminal) {
 	h.notify()
 
 	// Writer: the session frame (browsers can't read upgrade headers), then
-	// the tail (output after it is queued in c.send behind it, preserving
-	// order), then the live stream — terminal bytes and control frames in
-	// the order they were queued — and the exit frame if the terminal ended.
+	// the tail (output after it is queued behind it, preserving order),
+	// then the live stream — terminal bytes and control frames in the order
+	// they were queued — and, once everything queued is written, the exit
+	// frame if the terminal ended: a client is told the terminal ended
+	// only after the terminal's last output.
 	go func() {
 		defer conn.Close()
 		if write(conn, frame{text: true, b: helloB}) != nil {
@@ -278,13 +309,26 @@ func (h *Hub) Attach(conn *websocket.Conn, hello map[string]any, t Terminal) {
 		if len(tail) > 0 && write(conn, frame{b: tail}) != nil {
 			return
 		}
-		for f := range c.send {
-			if write(conn, f) != nil {
-				return
+		for {
+			h.mu.Lock()
+			q, closed, ended := c.q, c.closed, c.ended
+			c.q, c.own = nil, false
+			h.mu.Unlock()
+			for _, f := range q {
+				if write(conn, f) != nil {
+					return
+				}
 			}
-		}
-		if c.ended {
-			_ = write(conn, h.exitFrame())
+			switch {
+			case len(q) > 0: // (more may have been queued meanwhile)
+			case ended:
+				_ = write(conn, h.exitFrame())
+				return
+			case closed:
+				return
+			default:
+				<-c.wake
+			}
 		}
 	}()
 
@@ -334,7 +378,7 @@ func (h *Hub) detach(c *client) {
 	_, attached := h.clients[c]
 	if attached {
 		delete(h.clients, c)
-		close(c.send)
+		c.close()
 	}
 	h.lastActive = time.Now()
 	h.mu.Unlock()
@@ -418,27 +462,43 @@ func (h *Hub) exitFrame() frame {
 	return h.exit
 }
 
-// enqueueLocked queues f for c; the caller holds h.mu and c is attached. A
-// client that cannot keep up is dropped — false — so under h.mu, "c ∈
-// h.clients" is exactly "c.send is open". Its socket is closed at once
-// (off the lock: a TLS close may block), without an exit frame, and its
-// writer drains nothing more to it: the client reattaches and the tail
-// replays. The caller notifies after unlocking.
+// enqueueLocked queues f for c; the caller holds h.mu and c is attached.
+// Output that follows output not yet taken by the writer joins it
+// (coalesceMax), so a burst of small writes costs a client one frame. A
+// client that cannot keep up — queueLen frames behind — is dropped — false
+// — so under h.mu, "c ∈ h.clients" is exactly "c's queue is open". Its
+// socket is closed at once (off the lock: a TLS close may block), without
+// an exit frame, and its writer drains nothing more to it: the client
+// reattaches and the tail replays. The caller notifies after unlocking.
 func (h *Hub) enqueueLocked(c *client, f frame) bool {
-	select {
-	case c.send <- f:
-		return true
-	default:
+	n := len(c.q)
+	switch {
+	case !f.text && n > 0 && !c.q[n-1].text && len(c.q[n-1].b)+len(f.b) <= coalesceMax:
+		last := &c.q[n-1]
+		if !c.own { // its bytes are every client's (Output's copy): joined in a buffer of this queue's own
+			joined := make([]byte, len(last.b), coalesceMax)
+			copy(joined, last.b)
+			last.b, c.own = joined, true
+		}
+		last.b = append(last.b, f.b...)
+	case n >= queueLen:
 		delete(h.clients, c)
-		close(c.send)
+		c.q = nil
+		c.close()
 		go c.conn.Close()
 		return false
+	default:
+		c.q, c.own = append(c.q, f), false
 	}
+	select {
+	case c.wake <- struct{}{}:
+	default:
+	}
+	return true
 }
 
 // enqueue is enqueueLocked for callers outside h.mu (the ack timer, the
-// reader's pong): a client that has already gone is a no-op, never a send on
-// a closed channel.
+// reader's pong): a client that has already gone is a no-op.
 func (h *Hub) enqueue(c *client, f frame) {
 	h.mu.Lock()
 	dropped := false

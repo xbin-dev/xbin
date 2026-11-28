@@ -938,10 +938,11 @@ func TestDeployStopFirstReadsView(t *testing.T) {
 	vmMan := registry.Manifest{Runtime: "go", VM: &registry.VMOpt{On: true}}
 	rig := func(t *testing.T, work registry.Manifest) *deployRig {
 		g := newDeployRig(t, work)
-		db := filepath.Join(g.f.root, "data", "apps", "x", "db.sqlite")
+		db := filepath.Join(g.f.root, ".xbin", "resenc", "workspace", "db", "db.sqlite") // (the rig's tile has no scope of its own)
 		if err := os.MkdirAll(filepath.Dir(db), 0o755); err != nil {
 			t.Fatal(err)
 		}
+		setMounted(t, filepath.Dir(db), true) // main binds a view only when it is mounted (D257)
 		g.r.EnvForComponent = func(*registry.Component) []string { return []string{"XBIN_RES_DB=" + db} }
 		return g
 	}

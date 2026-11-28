@@ -39,7 +39,7 @@ func mergeFileC(ours, base, theirs []byte) ([]byte, bool, error) {
 	bp, _ := write("base", base)
 	tp, _ := write("theirs", theirs)
 	// confined (D78): "ours" is the installed tile's file
-	outs, err := confine.GitCmd(context.Background(), confine.Cmd{Dir: dir}, "merge-file", "-p", "--diff3", op, bp, tp)
+	outs, err := confine.GitCmd(context.Background(), confine.Cmd{Dir: dir}, "merge-file", "-p", "--diff3", op, bp, tp) // bind-ok: dir is this call's own MkdirTemp directory (0700, a random name)
 	// git merge-file exits with the conflict count (>0) — not a real error.
 	conflicted := false
 	if err != nil {

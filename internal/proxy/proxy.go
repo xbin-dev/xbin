@@ -148,26 +148,30 @@ type Proxy struct {
 	UserLevel func(userID, tile string) string
 
 	trMu       sync.Mutex
-	transports map[string]*http.Transport // backend socket → pooled transport
+	transports map[generation]*http.Transport // backend generation → pooled transport
 	trJanitor  sync.Once
 }
 
-// transportFor returns the pooled transport for a backend socket. One
-// Transport per socket, cached: previously a FRESH Transport was built per
-// proxied request, so every request stranded its keep-alive connection in a
-// garbage pool — the backend parked a goroutine + buffers per RPC, forever
-// (neither side closed it). Pooling reuses connections; IdleConnTimeout (90s,
-// under the SDK server's 120s IdleTimeout) reaps quiet ones. Sockets are
-// per-generation (g<N>.sock), so the janitor evicts entries — closing their
-// idle conns — once a generation's socket is gone.
-func (px *Proxy) transportFor(sock string) *http.Transport {
+// transportFor returns the pooled transport for a backend generation. One
+// Transport per generation, cached: previously a FRESH Transport was built
+// per proxied request, so every request stranded its keep-alive connection
+// in a garbage pool — the backend parked a goroutine + buffers per RPC,
+// forever (neither side closed it). Pooling reuses connections;
+// IdleConnTimeout (90s, under the SDK server's 120s IdleTimeout) reaps
+// quiet ones. It dials the generation itself (gen.Dial: its own listener,
+// never through a link at its socket's name — runner/backendsock.go), so it
+// is keyed by the generation, not the socket's path: a later generation can
+// reuse a path (a partition or deployment started again counts from g1).
+// The janitor evicts entries — closing their idle conns — once a
+// generation is retired or its socket is gone.
+func (px *Proxy) transportFor(gen generation) *http.Transport {
 	px.trMu.Lock()
 	defer px.trMu.Unlock()
-	if tr, ok := px.transports[sock]; ok {
+	if tr, ok := px.transports[gen]; ok {
 		return tr
 	}
 	if px.transports == nil {
-		px.transports = map[string]*http.Transport{}
+		px.transports = map[generation]*http.Transport{}
 	}
 	px.trJanitor.Do(func() {
 		go func() {
@@ -178,26 +182,29 @@ func (px *Proxy) transportFor(sock string) *http.Transport {
 	})
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			var d net.Dialer
-			return d.DialContext(ctx, "unix", sock)
+			return gen.Dial(ctx)
 		},
 		MaxIdleConns:        32,
 		MaxIdleConnsPerHost: 32, // every request targets the one "xbin" host
 		IdleConnTimeout:     90 * time.Second,
 	}
-	px.transports[sock] = tr
+	px.transports[gen] = tr
 	return tr
 }
 
-// sweepTransports drops transports whose backend socket no longer exists (the
-// generation was torn down), closing their idle connections.
+// sweepTransports drops the transports of generations xbind retired, whose
+// process ended (a crash leaves its socket's name on disk: a transport kept
+// for it would hold the generation forever), or whose socket no longer
+// exists (torn down), closing their idle connections. A request still on
+// its way to such a generation keeps the transport it holds.
 func (px *Proxy) sweepTransports() {
 	px.trMu.Lock()
 	defer px.trMu.Unlock()
-	for sock, tr := range px.transports {
-		if _, err := os.Stat(sock); err != nil {
+	for gen, tr := range px.transports {
+		e, ok := gen.(interface{ Ended() bool }) // runner.Gen; the tests' fakes may not say
+		if _, err := os.Lstat(gen.Sock()); err != nil || gen.Retired() || ok && e.Ended() {
 			tr.CloseIdleConnections()
-			delete(px.transports, sock)
+			delete(px.transports, gen)
 		}
 	}
 }

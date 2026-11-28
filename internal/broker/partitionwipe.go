@@ -295,6 +295,9 @@ func (b *Broker) wipeMainNamespace(t wipeTarget, sum *wipeSummary) error {
 		return err // still mounted: nothing of the files is removed
 	}
 	errs := []error{os.RemoveAll(enc), os.RemoveAll(mounts), os.RemoveAll(plain)}
+	if errors.Join(errs...) == nil { // main's volumes of the scope are gone: their type records too (volumetype.go)
+		errs = append(errs, b.forgetVolumeTypesUnder(main.DirKey))
+	}
 	if db != nil && len(buckets) > 0 {
 		errs = append(errs, db.Update(func(tx *bolt.Tx) error {
 			for _, name := range buckets {

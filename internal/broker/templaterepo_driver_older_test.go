@@ -94,7 +94,7 @@ func TestNewInstanceManifestInAnOlderRepo(t *testing.T) {
 		mustGit(t, inst, "fetch", "-q", tpl, "main")
 	}
 	merge := func() (string, error) {
-		return runGitIn(inst, "-c", "user.email=t@t", "-c", "user.name=t", "merge", "-q", "--no-edit", "FETCH_HEAD")
+		return runOwnGit(inst, "-c", "user.email=t@t", "-c", "user.name=t", "merge", "-q", "--no-edit", "FETCH_HEAD")
 	}
 
 	// away from the block: git's line merge takes it

@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 
+	"github.com/xbin-dev/xbin/internal/pty"
 	"github.com/xbin-dev/xbin/internal/sandbox/vm/proto"
 )
 

@@ -1,0 +1,62 @@
+//go:build !linux
+
+package fsutil
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+)
+
+// Dir off Linux names a directory by its path: nothing there holds one open
+// for search alone (a development build; xbind's daemon is Linux's). The
+// openers still refuse a link the way OpenIn and OpenBeneath do.
+type Dir struct{ path string }
+
+// OpenDir is root, when it is a directory.
+func OpenDir(root string) (*Dir, error) {
+	if fi, err := os.Stat(root); err != nil {
+		return nil, err
+	} else if !fi.IsDir() {
+		return nil, &os.PathError{Op: "open", Path: root, Err: fs.ErrInvalid}
+	}
+	return &Dir{path: root}, nil
+}
+
+// Dir is the directory rel beneath d, reached without a symbolic link.
+func (d *Dir) Dir(rel string) (*Dir, error) {
+	f, err := OpenIn(d.path, rel, "")
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil || !fi.IsDir() {
+		return nil, &os.PathError{Op: "open", Path: filepath.Join(d.path, rel), Err: fs.ErrNotExist}
+	}
+	return &Dir{path: filepath.Join(d.path, filepath.FromSlash(rel))}, nil
+}
+
+// Open is OpenBeneath(d, rel).
+func (d *Dir) Open(rel string) (*os.File, error) { return OpenBeneath(d.path, rel) }
+
+// Exists reports whether name is there beneath d, as os.Stat would say.
+func (d *Dir) Exists(name string) (bool, error) {
+	_, err := os.Stat(filepath.Join(d.path, name))
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	}
+	return false, err
+}
+
+// Searchable reports whether names can be looked up in d.
+func (d *Dir) Searchable() bool {
+	_, err := os.Stat(filepath.Join(d.path, "."))
+	return !Denied(err)
+}
+
+// Close does nothing.
+func (d *Dir) Close() error { return nil }

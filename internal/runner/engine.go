@@ -19,7 +19,7 @@ import (
 type engine struct {
 	build   func(c *registry.Component) (bin string, err error)                 // r.build
 	start   func(c *registry.Component, bin string, gen int) (*instance, error) // r.start
-	healthy func(c *registry.Component, inst *instance) error                   // waitHealthy(inst.sock, inst.waitCh, r.healthFor(c), r.waitingOnXbind(inst))
+	healthy func(c *registry.Component, inst *instance) error                   // waitHealthy(sockOfInst(inst), inst.waitCh, r.healthFor(c), r.waitingOnXbind(inst))
 	stop    func(inst *instance, deadline time.Duration)                        // r.stop
 	now     func() time.Time                                                    // time.Now
 	after   func(d time.Duration, f func()) (stop func() bool)                  // time.AfterFunc(d, f).Stop
@@ -46,7 +46,7 @@ func (r *Runner) awaitHealthy(c *registry.Component, inst *instance) error {
 	if e := r.engine; e != nil && e.healthy != nil {
 		return e.healthy(c, inst)
 	}
-	return waitHealthy(inst.sock, inst.waitCh, r.healthFor(c), r.waitingOnXbind(inst))
+	return waitHealthy(sockOfInst(inst), inst.waitCh, r.healthFor(c), r.waitingOnXbind(inst))
 }
 
 // stopGen terminates a generation: SIGTERM, then SIGKILL after deadline. It

@@ -210,7 +210,7 @@ func (r *Runner) envSetupSpec(c *registry.Component, upper, work string) *sandbo
 		Lower:   []string{r.Rootfs},
 		Upper:   upper,
 		Work:    work,
-		Binds:   []sandbox.Bind{{Src: codeRoot(c), Dst: c.Dir, RO: true}}, // source available to setup
+		Binds:   []sandbox.Bind{r.codeBind(c)}, // source available to setup, never through a link (treeBind)
 		Entry:   "/bin/sh",
 		Argv:    []string{"sh", "-exc", c.Manifest.Setup},
 		Env:     []string{envSetupPATH, "HOME=/root", "LANG=C.UTF-8", "DEBIAN_FRONTEND=noninteractive", "XBIN_COMPONENT=" + c.Path},

@@ -29,7 +29,7 @@ func TestSnapperFullDiff(t *testing.T) {
 	write("b.txt", "two\n")
 	gitRepo(t, work)
 	got := make(chan agent.Event, 16)
-	s := newSnapper(work, func(e agent.Event) { got <- e })
+	s := newSnapper(work, work, func(e agent.Event) { got <- e })
 	if s == nil {
 		t.Fatal("no snapper for a git tile")
 	}

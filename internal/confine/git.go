@@ -41,14 +41,28 @@ var gitEnv = []string{
 // Git runs git in dir (a repo's work tree, bound read-write) confined, with
 // the hardened flags and environment. binds adds other paths git needs (a
 // repo to fetch from, read-only). Returns stdout; a failure's error text is
-// git's stderr.
+// git's stderr. dir is a path of xbind's own (Cmd): a tile's repository is
+// GitIn's.
 func Git(ctx context.Context, dir string, binds []sandbox.Bind, args ...string) (string, error) {
-	return GitCmd(ctx, Cmd{Dir: dir, Binds: binds}, args...)
+	return GitCmd(ctx, Cmd{Dir: dir, Binds: binds}, args...) // bind-ok: the caller's word, checked at each call by TestNoPlainBind
 }
 
 // GitRead is Git with dir bound read-only (log, show, diff, rev-parse, …).
 func GitRead(ctx context.Context, dir string, args ...string) (string, error) {
-	return GitCmd(ctx, Cmd{Dir: dir, ReadOnlyDir: true}, args...)
+	return GitCmd(ctx, Cmd{Dir: dir, ReadOnlyDir: true}, args...) // bind-ok: the caller's word, checked at each call by TestNoPlainBind
+}
+
+// GitIn is Git for a repository that is root or lies in it — a tile's
+// directory in the workspace root: dir is bound from root without following
+// a symlink (Cmd.Root), so git never runs on what a link swapped onto the
+// tile's path leads to.
+func GitIn(ctx context.Context, root, dir string, binds []sandbox.Bind, args ...string) (string, error) {
+	return GitCmd(ctx, Cmd{Root: root, Dir: dir, Binds: binds}, args...)
+}
+
+// GitReadIn is GitIn with dir bound read-only.
+func GitReadIn(ctx context.Context, root, dir string, args ...string) (string, error) {
+	return GitCmd(ctx, Cmd{Root: root, Dir: dir, ReadOnlyDir: true}, args...)
 }
 
 // GitCmd runs git with c's binds, network, timeout (Argv is set from args).

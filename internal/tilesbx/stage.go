@@ -130,7 +130,7 @@ func (m *Manager) copyLayer(ctx context.Context, mode, src, dst string, st layer
 			return err
 		}
 		if fi, err := os.Lstat(filepath.Join(src, "upper")); err == nil && fi.IsDir() {
-			if err := m.copyTree(ctx, filepath.Join(src, "upper"), upper); err != nil {
+			if err := m.copyTree(ctx, filepath.Join(src, "upper"), upper); err != nil { // bind-ok: the caller's two layer directories (copyLayer): an upper and the one made just above, under .xbin/sbx/<tile>/<name>.<uid>, entries xbind made (state.go, snapshot.go); a tile sandbox writes inside cur/upper and its disk image, never an entry on the path
 				return fmt.Errorf("copying its upper: %w", err)
 			}
 		}
@@ -144,7 +144,7 @@ func (m *Manager) stagedBytes(ctx context.Context, mode, dir string) (int64, err
 	if mode == ModeVM {
 		return allocBytes(filepath.Join(dir, "vm", "disk.img")), nil
 	}
-	return m.usage.du(ctx, dir)
+	return m.usage.du(ctx, dir) // bind-ok: the caller's staging directory (stagedBytes), under .xbin/sbx/<tile>/<name>.<uid>, entries xbind made (state.go, snapshot.go); a tile sandbox writes inside cur/upper and its disk image, never an entry on the path
 }
 
 // allocBytes is a file's allocated bytes, lstat'ed (0: none, or not a

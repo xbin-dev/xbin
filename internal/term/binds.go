@@ -40,16 +40,25 @@ const termRootHint = "the tile's persistent terminal layer holds it: reset the t
 // directory: the tile itself, or a directory inside it, which is what is
 // bound read-write. What is masked is decided on the tile.
 func scopedBinds(root, tile, rel, homeDir string, extra []sandbox.Bind, hide []string) []sandbox.Bind {
-	return scopedBindsHome(root, tile, rel, realHomeBind(homeDir), extra, hide)
+	return scopedBindsHome(root, tile, rel, realHomeBind(root, homeDir), extra, hide)
 }
 
 // realHomeBind is the read-write bind of a person's real home (nil when
-// there is none yet).
-func realHomeBind(homeDir string) *sandbox.Bind {
+// there is none yet): homes/<key>, named from the workspace's homes/. Both
+// may be the operator's links to another disk — homes/ itself, or one
+// person's home — and both are followed: homes/ holds only what xbind and
+// the operator make there (it is masked in every sandbox, which gets its
+// own homes/<key> as a mount it cannot rename), so a link at a key is
+// theirs. It is opened once, as it is named, and what was opened is
+// mounted. A home that is not in homes/ is no home: its bind's source is
+// refused.
+func realHomeBind(root, homeDir string) *sandbox.Bind {
 	if !pathIsDir(homeDir) {
 		return nil
 	}
-	return &sandbox.Bind{Src: homeDir, Dst: homeDir}
+	b := sandbox.Beneath(filepath.Join(root, "homes"), homeDir, homeDir, false)
+	b.Follow = true // bind-ok: homes/<key> is xbind's or the operator's own entry, in a directory no sandbox is given: a link there is the operator's (a home on another disk)
+	return &b
 }
 
 // scopedBindsHome is scopedBinds with the session's home as the home rule
@@ -59,7 +68,7 @@ func realHomeBind(homeDir string) *sandbox.Bind {
 // a home by its path.
 func scopedBindsHome(root, tile, rel string, home *sandbox.Bind, extra []sandbox.Bind, hide []string) []sandbox.Bind {
 	if rel == "" {
-		return append([]sandbox.Bind{{Src: root, Dst: root}}, extra...) // owner plane: all rw (root terminals are disabled)
+		return append([]sandbox.Bind{sandbox.Beneath(root, root, root, false)}, extra...) // owner plane: the workspace root itself, all rw (root terminals are disabled)
 	}
 	// Workspace read-only — so a tile terminal sees ALL tiles' source (needed to
 	// integrate against another tile's API), but writes only its own dir + $HOME.
@@ -72,7 +81,9 @@ func scopedBindsHome(root, tile, rel string, home *sandbox.Bind, extra []sandbox
 	// Layout: the root's own entries are xbind's and the operator's (no sandbox
 	// writes there), so an operator's homes/ → another disk still places $HOME
 	// (sandbox.Bind; a symlink a tile made never places a mount).
-	binds := []sandbox.Bind{{Src: root, Dst: root, RO: true, Layout: true}}
+	ws := sandbox.Beneath(root, root, root, true) // the workspace root itself, the operator's
+	ws.Layout = true
+	binds := []sandbox.Bind{ws}
 	// ...and the platform's secrets and other users' data are masked out entirely:
 	// .xbin (owner token + frame-token secret), data (vault, the encrypted
 	// resource state, and users.json password hashes), and every OTHER user's
@@ -87,9 +98,8 @@ func scopedBindsHome(root, tile, rel string, home *sandbox.Bind, extra []sandbox
 	if home != nil {
 		binds = append(binds, *home) // this user's $HOME — theirs, or this tile's copy of it (nests over the homes mask)
 	}
-	comp := filepath.Join(root, filepath.FromSlash(rel))
 	if util.ComponentPathOK(rel) {
-		binds = append(binds, sandbox.Bind{Src: comp, Dst: comp}) // this component: read-write
+		binds = append(binds, ownBind(root, rel)) // this component: read-write
 	}
 	// (anything else — .xbin, data, homes, a path with ".." — gets no
 	// read-write bind over the masks above; sessionDir refuses such a
@@ -114,6 +124,52 @@ func scopedBindsHome(root, tile, rel string, home *sandbox.Bind, extra []sandbox
 }
 
 func pathIsDir(p string) bool { fi, err := os.Stat(p); return err == nil && fi.IsDir() }
+
+// ownBind is the read-write bind of a session's directory rel — its tile,
+// or a directory inside it — at its own path: from the workspace root, the
+// rest walked without following a link (sandbox.Bind's Sub; D257).
+//
+// The directory is the tile's writers' to replace — the person's other
+// session there, a coding agent — at any moment, and prepare's look at it
+// (dirWithoutLink) is long over when the sandbox's init mounts. Bound by
+// its path, a directory swapped for a link to the workspace root in between
+// gave the session xbind's data/ (the users file, the vault), everyone's
+// homes/ or the resources' plaintext, read-write, under the masks that hide
+// them: mount(2) follows a link in every component. So nothing here trusts
+// the look: the session is decided on the tile its lexical path names
+// (sessionTile), and what is mounted is what that same path reaches from
+// the root through directories only — or the start fails, naming the link.
+// The two cannot come apart.
+func ownBind(root, rel string) sandbox.Bind {
+	return treeBind(root, rel, false)
+}
+
+// treeBind is the bind, at its own path, of the workspace-relative path rel
+// (a tile's directory, or one inside a tile), never through a link.
+func treeBind(root, rel string, ro bool) sandbox.Bind {
+	rel = strings.Trim(filepath.ToSlash(rel), "/")
+	return sandbox.Bind{Src: root, Sub: rel, Dst: filepath.Join(root, filepath.FromSlash(rel)), RO: ro}
+}
+
+// pumpEnd (tests) is called by a session's pump once its PTY is read to the
+// end and before its sockets are told it ended (sessiondir_linux_test.go).
+var pumpEnd func(*Session)
+
+func atPumpEnd(s *Session) {
+	if pumpEnd != nil {
+		pumpEnd(s)
+	}
+}
+
+// launching is a start's last step before its sandbox is launched: every
+// look at the session's directory is done and the sandbox is described.
+// beforeLaunch (tests) runs here — where a session of the tile's own swaps
+// a directory on the path for a link (sessiondir_linux_test.go).
+func (m *Manager) launching() {
+	if m.beforeLaunch != nil {
+		m.beforeLaunch()
+	}
+}
 
 // stageView materializes a restricted session's workspace-root VIEW dir
 // (D40) under .xbin/term/ (xbind-owned, never bound into any sandbox): the
@@ -219,13 +275,16 @@ func (m *Manager) RefreshViews() {
 // always is, past the terminal gate, which asks the tile; otherwise the
 // session's directory stays the view's empty, read-only mountpoint.
 func scopedBindsView(root, tile, rel, homeDir, viewDir string, readable []string, extra []sandbox.Bind) []sandbox.Bind {
-	return scopedBindsViewHome(root, tile, rel, realHomeBind(homeDir), viewDir, readable, extra)
+	return scopedBindsViewHome(root, tile, rel, realHomeBind(root, homeDir), viewDir, readable, extra)
 }
 
 // scopedBindsViewHome is scopedBindsView with the session's home as the
 // home rule decided it (scopedBindsHome).
 func scopedBindsViewHome(root, tile, rel string, home *sandbox.Bind, viewDir string, readable []string, extra []sandbox.Bind) []sandbox.Bind {
-	binds := []sandbox.Bind{{Src: viewDir, Dst: root, RO: true}}
+	// the view is .xbin/term/view-<random>, staged by xbind (stageView) and
+	// bound into no sandbox but read-only: named from .xbin/term, its own
+	// entry never followed
+	binds := []sandbox.Bind{sandbox.Beneath(filepath.Join(root, ".xbin", "term"), viewDir, root, true)}
 	own := false
 	for _, r := range readable {
 		r = strings.Trim(filepath.ToSlash(r), "/")
@@ -233,13 +292,21 @@ func scopedBindsViewHome(root, tile, rel string, home *sandbox.Bind, viewDir str
 		if r == "" || r == rel {
 			continue // own component binds RW below
 		}
-		src := filepath.Join(root, filepath.FromSlash(r))
-		if pathIsDir(src) {
-			binds = append(binds, sandbox.Bind{Src: src, Dst: src, RO: true})
+		// A tile nested in another is its parent's writers' to replace: one
+		// that is a link now (or missing) is left out of the view, and one
+		// made a link after this look is left out by the init, which says
+		// so in the session's first lines (Optional) — it is never shown
+		// through the link, as it was when this asked its path, and never
+		// fails the start either: those writers could otherwise keep every
+		// reader of the tile out of their own terminals.
+		if dirWithoutLink(root, r) {
+			b := treeBind(root, r, true)
+			b.Optional = true
+			binds = append(binds, b)
 		}
 	}
-	if comp := filepath.Join(root, filepath.FromSlash(rel)); own {
-		binds = append(binds, sandbox.Bind{Src: comp, Dst: comp}) // own component (or a directory in it): rw
+	if own {
+		binds = append(binds, ownBind(root, rel)) // own component (or a directory in it): rw
 	}
 	if home != nil {
 		binds = append(binds, *home) // own $HOME: rw — or this tile's copy of it

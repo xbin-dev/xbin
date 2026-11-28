@@ -285,7 +285,7 @@ func (b *Broker) untrackedInTile(tile string) ([]string, error) {
 	if !ok || !isRepo(c.Dir) {
 		return nil, nil
 	}
-	out, err := confine.GitRead(context.Background(), c.Dir, "ls-files", "--others", "--exclude-standard", "-z")
+	out, err := confine.GitReadIn(context.Background(), b.Reg.Root, c.Dir, "ls-files", "--others", "--exclude-standard", "-z")
 	if err != nil {
 		return nil, fmt.Errorf("listing %s's untracked files: %w", tile, err)
 	}

@@ -201,16 +201,16 @@ func TestPartitionLeftovers(t *testing.T) {
 	if _, ok := b.Reg.Component("apps/docs"); ok {
 		t.Fatal("apps/docs is still registered")
 	}
-	left := b.pathLeftovers("apps/docs", "user:bob")
+	left := b.pathLeftovers("apps/docs", "user:bob", "bob")
 	for _, want := range []string{"partition mode record of apps/docs", "apps/docs's people's partition data (1 namespace(s))"} {
 		if !slices.Contains(left, want) {
 			t.Errorf("leftovers %q lack %q", left, want)
 		}
 	}
-	if ok, msg := b.newTilePathOK("apps/docs", "user:bob"); ok || !strings.Contains(msg, "partition mode record of apps/docs") {
+	if ok, msg := b.newTilePathOK("apps/docs", "user:bob", "bob"); ok || !strings.Contains(msg, "partition mode record of apps/docs") {
 		t.Errorf("creating at the removed tile's path: %v %q", ok, msg)
 	}
-	if left := b.pathLeftovers("apps/fresh", "user:bob"); len(left) != 0 {
+	if left := b.pathLeftovers("apps/fresh", "user:bob", "bob"); len(left) != 0 {
 		t.Errorf("a fresh path's leftovers: %q", left)
 	}
 }
@@ -289,8 +289,10 @@ func TestPartitionBindsThroughHooks(t *testing.T) {
 		t.Errorf("alice's binds: %+v, want %d", binds, len(want))
 	}
 	for _, bd := range binds {
+		// (a shared resource is main's view, named from .xbin/resenc by its
+		// relative path: Source is the path it binds)
 		wb, ok := want[bd.Dst]
-		if !ok || bd.Src != wb.src || bd.RO != wb.ro {
+		if !ok || bd.Source() != wb.src || bd.RO != wb.ro {
 			t.Errorf("bind %+v, want %+v at %s", bd, wb, bd.Dst)
 		}
 	}

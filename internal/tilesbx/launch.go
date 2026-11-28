@@ -115,10 +115,17 @@ type nsProc struct {
 	h    *sandbox.Handle
 	inCg bool
 
-	// hmu serializes SetupUserns and Cleanup: an init that dies at once is
-	// torn down (Cleanup, by the watcher) while its start may still be in
-	// SetupUserns, and both touch the handle's sync pipe.
-	hmu sync.Mutex
+	// hmu serializes SetupUserns, the reap and Cleanup. An init that dies
+	// at once is torn down (Cleanup, by the watcher) while its start may
+	// still be in SetupUserns, and both touch the handle's sync pipe. And
+	// the maps are written by the init's pid, a number that names it only
+	// until it is reaped: Wait reaps under hmu and marks gone, so a
+	// SetupUserns in flight finishes on the unreaped init first and one
+	// that comes later is refused (a stop while it starts: the watcher was
+	// reaping the init while newuidmap was handed its number, D257).
+	hmu   sync.Mutex
+	gone  bool         // under hmu: reaped, or about to be
+	setup func() error // h.SetupUserns (tests stand another in)
 
 	mu     sync.Mutex
 	waited bool // Wait returned: the init is reaped, its pid may be anyone's
@@ -131,6 +138,12 @@ func (p *nsProc) Started()       { p.h.Started() }
 func (p *nsProc) SetupUserns() error {
 	p.hmu.Lock()
 	defer p.hmu.Unlock()
+	if p.gone {
+		return errors.New("the sandbox's init has ended: its user namespace is not mapped")
+	}
+	if p.setup != nil {
+		return p.setup()
+	}
 	return p.h.SetupUserns()
 }
 
@@ -164,6 +177,12 @@ func (p *nsProc) RecvTUN() (int, error) {
 }
 
 func (p *nsProc) Wait() ExitStatus {
+	// ended, and still this process's unreaped child: reaped only when no
+	// SetupUserns is running on its pid, and none can start after
+	_ = sandbox.AwaitExit(p.cmd.Process)
+	p.hmu.Lock()
+	p.gone = true
+	p.hmu.Unlock()
 	err := p.cmd.Wait()
 	p.mu.Lock()
 	p.waited = true
@@ -204,7 +223,7 @@ func (m *Manager) nsSpec(d *Def, lower, cur string, binds []sandbox.Bind, agent,
 		Lower: []string{lower},
 		Upper: filepath.Join(cur, "upper"),
 		Work:  filepath.Join(cur, "work"),
-		Binds: append([]sandbox.Bind{{Src: m.bxPath, Dst: agentPath, RO: true}}, binds...),
+		Binds: append([]sandbox.Bind{{Src: m.bxPath, Dst: agentPath, RO: true}}, binds...), // bind-ok: the daemon's own bx, located at boot beside xbind
 		Entry: agentPath, Argv: []string{"bx", "__sbx-agent"},
 		Env:      []string{"PATH=" + defaultPATH, "IN_SANDBOX=1"},
 		Hostname: d.Name,
@@ -221,7 +240,11 @@ func (m *Manager) nsSpec(d *Def, lower, cur string, binds []sandbox.Bind, agent,
 // definition says; {source:true} is the tile's code, read-only. The
 // sub-path is resolved by the init beneath the resource's root without
 // following a symlink (Bind.Sub), and every mount point is made without
-// following one (Spec.NoFollow).
+// following one (Spec.NoFollow). The tile's code is named the same way,
+// from the workspace root (D257): a manager tile nested in another has
+// every directory entry on its path owned by the outer tile's writers,
+// and bound by its path it was whatever a link there led to — xbind's
+// data/, for one.
 func (m *Manager) binds(k Key, d *Def) ([]sandbox.Bind, error) {
 	var out []sandbox.Bind
 	for _, mt := range d.Mounts {
@@ -230,7 +253,7 @@ func (m *Manager) binds(k Key, d *Def) ([]sandbox.Bind, error) {
 			if err != nil {
 				return nil, err
 			}
-			out = append(out, sandbox.Bind{Src: root, Dst: mt.At, RO: true})
+			out = append(out, sandbox.Beneath(m.root, root, mt.At, true))
 			continue
 		}
 		ms, err := m.ResourceMount(k, mt.Res)

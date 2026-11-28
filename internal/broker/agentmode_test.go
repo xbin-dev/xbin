@@ -99,7 +99,7 @@ func (r *agentRig) merge(inst, tile, mode string) {
 	t := r.t
 	t.Helper()
 	mustGit(t, inst, "fetch", "-q", r.tpl, "main")
-	if out, err := runGitIn(inst, "-c", "user.email=t@t", "-c", "user.name=t", "merge", "-q", "--no-edit", "FETCH_HEAD"); err != nil {
+	if out, err := runOwnGit(inst, "-c", "user.email=t@t", "-c", "user.name=t", "merge", "-q", "--no-edit", "FETCH_HEAD"); err != nil {
 		t.Fatalf("%s merging the template conflicts (%v): %s\n%s", tile, err, out, mustGit(t, inst, "diff"))
 	}
 	if got := instancePartitionOf(t, r.root, tile); got != mode {

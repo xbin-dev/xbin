@@ -127,7 +127,7 @@ func (m *Manager) restoreState(ctx context.Context, k Key, d *Def, sm snapMeta) 
 			m.discard(k, d, tmp)
 		}
 	}()
-	if err := m.copyLayer(ctx, d.Mode, filepath.Join(dir, "snapshots", sm.ID), tmp, layers.Stamps{Base: sm.Base, Overlay: sm.Overlay}); err != nil {
+	if err := m.copyLayer(ctx, d.Mode, filepath.Join(dir, "snapshots", sm.ID), tmp, layers.Stamps{Base: sm.Base, Overlay: sm.Overlay}); err != nil { // bind-ok: a snapshot's directory and the staging directory of the sandbox's state, under .xbin/sbx/<tile>/<name>.<uid>, entries xbind made (state.go, snapshot.go); a tile sandbox writes inside cur/upper and its disk image, never an entry on the path
 		return err
 	}
 	cur := filepath.Join(dir, layers.CurDir)

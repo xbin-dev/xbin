@@ -75,14 +75,20 @@ func (r *Runner) launchSpec(c *registry.Component, bin, dir string, env []string
 // launches, reserves and records nothing.
 func (r *Runner) launchSpecWith(c *registry.Component, bin, dir string, env []string, pol sandbox.EgressPolicy, envLower string, data, nested []sandbox.Bind) *sandbox.Spec {
 	gw := filepath.Join(r.RunDir, "gateway.sock")
-	binds := []sandbox.Bind{{Src: codeRoot(c), Dst: c.Dir, RO: true}} // the code, read-only by the bind
+	binds := []sandbox.Bind{r.codeBind(c)} // the code, read-only by the bind, never through a link (treeBind)
 	binds = append(binds, nested...)
 	binds = append(binds,
-		sandbox.Bind{Src: dir, Dst: dir}, // run dir — the listen socket lands here
-		sandbox.Bind{Src: gw, Dst: gw},   // the gateway socket (component↔component + RBAC)
+		// The run directory itself is in no sandbox: a backend has its own
+		// instance directory and the gateway socket of it and nothing else,
+		// wherever the run directory is — under the workspace too
+		// (runDirFor's fallback), since resourceBinds binds resources only.
+		// Each is named from the run directory — xbind's own — and its own
+		// entry is never followed: an instance directory outside it is refused.
+		sandbox.Beneath(r.RunDir, dir, dir, false), // run dir — the listen socket lands here; the backend writes inside it
+		sandbox.Beneath(r.RunDir, gw, gw, false),   // the gateway socket (component↔component + RBAC)
 	)
-	// File-backed resources (sqlite) are handed to the backend as absolute
-	// XBIN_RES_* env paths; bind their dirs read-write so they persist.
+	// File-backed resources (filesystem, sqlite) are handed to the backend
+	// as absolute XBIN_RES_* env paths; their views are bound read-write.
 	binds = append(binds, data...)
 
 	var entry string
@@ -91,7 +97,9 @@ func (r *Runner) launchSpecWith(c *registry.Component, bin, dir string, env []st
 	case "go":
 		entry = "/run/backend" // the built static binary, bound in
 		argv = []string{entry}
-		binds = append(binds, sandbox.Bind{Src: bin, Dst: entry, RO: true})
+		// the artifact's directory is xbind's; its name in it is what a
+		// confined build wrote, and is opened without following it
+		binds = append(binds, sandbox.Beneath(filepath.Dir(bin), bin, entry, true))
 	case "node":
 		entry, argv = rootfsBin(r.Rootfs, "node"), []string{"node", bin} // bin is a script at its canonical path under c.Dir (bound)
 	case "python":
@@ -180,7 +188,7 @@ func (r *Runner) launchSpecWith(c *registry.Component, bin, dir string, env []st
 func (r *Runner) dataBinds(c *registry.Component, env []string) ([]sandbox.Bind, error) {
 	dep := r.viewDeployment(c)
 	if dep == util.MainDeployment && c.Partition == "" {
-		return resourceBinds(env, r.Root), nil
+		return resourceBinds(env, r.Root, c.Path, c.Scope)
 	}
 	if c.Partition != "" { // a person's partition: its own volumes, and its scope's shared ones (03 §B.4)
 		var remap map[string]ResBind
@@ -196,7 +204,7 @@ func (r *Runner) dataBinds(c *registry.Component, env []string) ([]sandbox.Bind,
 	if remap == nil {
 		remap = map[string]ResBind{}
 	}
-	return resourceBindsFor(env, r.Root, dep, remap)
+	return resourceBindsFor(env, r.Root, c.Path, c.Scope, dep, remap)
 }
 
 // codeRoot is the host directory a view's code is in, which its sandboxes
@@ -206,6 +214,43 @@ func codeRoot(c *registry.Component) string {
 		return c.CodeRoot
 	}
 	return c.Dir
+}
+
+// codeBind is the read-only bind of view c's code at the tile's own path.
+func (r *Runner) codeBind(c *registry.Component) sandbox.Bind {
+	return r.treeBind(codeRoot(c), c.Dir)
+}
+
+// treeBind is the read-only bind, at dst, of dir — a tile's work tree, a
+// materialized checkpoint, a sealed component's tree — named from treeRoot
+// and never through a link (sandbox.Beneath, D257).
+func (r *Runner) treeBind(dir, dst string) sandbox.Bind {
+	return sandbox.Beneath(r.treeRoot(dir), dir, dst, true)
+}
+
+// treeRoot is the directory a tree of code is named from wherever a
+// sandbox is shown it (treeBind, a build's working directory): one whose
+// every component is xbind's or the host's own, beneath which the rest of
+// dir's path is walked without following a link.
+//
+// A tile's directory is named from the workspace root. Its path is not
+// xbind's: a tile nested in another has every directory entry on the way
+// owned by the outer tile's writers, who replace one with a link to the
+// workspace root whenever they like — after the registry read the nested
+// tile's manifest, after any check. Bound by its path (as it was), a
+// nested tile at …/x/data then showed xbind's data/ to its backend, to its
+// `setup` script and to its build as their own code.
+//
+// A tree of xbind's own — a checkpoint under .xbin/deploy, a sealed
+// component's under .xbin/sealed — is named from its parent directory,
+// which xbind made: its last component (a checkpoint's tree is extracted
+// by a confined run, then moved into place) is opened without following
+// it, and nothing above it is asked to be more than it was.
+func (r *Runner) treeRoot(dir string) string {
+	if r.Root != "" && dir != r.Root && within(dir, r.Root) && !within(dir, filepath.Join(r.Root, ".xbin")) {
+		return r.Root
+	}
+	return filepath.Dir(dir)
 }
 
 // nestedBinds are the binds of the components nested in c's pinned code,
@@ -224,7 +269,7 @@ func (r *Runner) nestedBinds(c *registry.Component) ([]sandbox.Bind, error) {
 	}
 	var binds []sandbox.Bind
 	for _, s := range shown {
-		binds = append(binds, sandbox.Bind{Src: s.root, Dst: s.comp.Dir, RO: true})
+		binds = append(binds, r.treeBind(s.root, s.comp.Dir))
 	}
 	return binds, nil
 }

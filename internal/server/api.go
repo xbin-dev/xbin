@@ -328,12 +328,18 @@ func (s *Server) apiDocOf(tile string) string {
 	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
 		return ""
 	}
-	b, err := io.ReadAll(f)
+	b, err := io.ReadAll(io.LimitReader(f, apiDocMax+1)) // the tile's writer decides its size
 	if err != nil {
 		return ""
 	}
+	if len(b) > apiDocMax {
+		return string(b[:apiDocMax]) + "\n\n… (API.md is larger than 1 MiB: the rest is not shown)\n"
+	}
 	return string(b)
 }
+
+// apiDocMax caps the API.md /api/xbin/components/<tile> answers with.
+const apiDocMax = 1 << 20
 
 // apiFrameToken refreshes a frame token. Allowed for a principal that may use
 // the tile (admin/owner any; a user only tiles on their allow-list; a tile

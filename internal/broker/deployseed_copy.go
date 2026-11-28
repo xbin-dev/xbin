@@ -117,11 +117,13 @@ func (b *Broker) seedFiles(scope string, r seedRes) (int64, error) {
 			args = append(args, "--exclude=/"+strict+s)
 		}
 	}
+	// bind-ok: from and to are two resources' mounts under .xbin/resenc (seedVolumes): entries xbind made, which no backend has the parent of
 	_, err = seedRun(context.Background(), confine.Cmd{Argv: append(args, from+"/", to+"/"), Dir: to,
 		Binds: []sandbox.Bind{confine.RO(from)}, Timeout: seedTimeout, MaxOutput: 1 << 20})
 	if code, ok := confine.ExitCode(err); err != nil && (!ok || code != 24) { // 24: files vanished mid-copy
 		return 0, fmt.Errorf("rsync: %w", err)
 	}
+	// bind-ok: the same two mounts
 	out, err := seedRun(context.Background(), confine.Cmd{Argv: []string{"python3", "-I", "-", from, to, strict}, Dir: to,
 		Binds: []sandbox.Bind{confine.RW(from)}, Stdin: strings.NewReader(seedPy), Timeout: seedTimeout, MaxOutput: 4 << 20})
 	if err != nil {
@@ -182,11 +184,15 @@ func (b *Broker) seedCipher(scope string, r seedRes) (int64, error) {
 		err = os.RemoveAll(dst) // xbind's own, and empty after the wipe
 	}
 	if err == nil {
+		err = b.forgetVolumeType(r.to) // the copy carries the source's diriv: no record of the target's from before
+	}
+	if err == nil {
 		err = os.MkdirAll(dst, 0o700)
 	}
 	if err != nil {
 		return 0, err
 	}
+	// bind-ok: src and dst are two resources' ciphertext directories under data/resources-enc, which no sandbox is given (dst removed and made again by xbind just above)
 	if _, err := seedRun(context.Background(), confine.Cmd{Argv: []string{"cp", "-a", "--reflink=auto", src + "/.", dst + "/"},
 		Dir: dst, Binds: []sandbox.Bind{confine.RO(src)}, Timeout: seedTimeout, MaxOutput: 1 << 20}); err != nil {
 		return 0, fmt.Errorf("cp: %w", err)
@@ -231,8 +237,13 @@ func (b *Broker) rewrap(cipher, from, to string) error {
 // seedBlob copies a blob volume's regular files and directories (§8.3),
 // which only the API writes and no sandbox is bound to, each opened beneath
 // the primary's mount, links and special files skipped; then counts what
-// the target holds: file counts and bytes must match.
+// the target holds: file counts and bytes must match. A volume a backend
+// had (mounted as a filesystem or sqlite resource, volumetype.go) is no
+// blob, and is refused as the blob plane refuses it.
 func (b *Broker) seedBlob(scope string, r seedRes) (int64, error) {
+	if msg := b.blobKindRefusal(r.from, resTarget{Scope: scope, Name: r.name}); msg != "" {
+		return 0, errors.New(msg) // a backend's volume is no blob to copy, as the blob plane says (volumetype.go)
+	}
 	from, to, err := b.seedVolumes(scope, r)
 	if err != nil || from == "" {
 		return 0, err

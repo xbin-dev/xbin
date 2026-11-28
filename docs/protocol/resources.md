@@ -103,8 +103,27 @@ PUT    /kv/res:<scope>/<name>/<key>      writer. body = value (≤1 MiB). 507 if
 DELETE /kv/res:<scope>/<name>/<key>      writer.
 
 GET    /blob/res:<scope>/<name>/[path]   reader. file bytes | {entries} for dirs
-PUT    /blob/res:<scope>/<name>/<path>   writer. body = content (≤256 MiB)
-DELETE /blob/res:<scope>/<name>/<path>   writer.
+                                         (a directory's name ends in "/", a
+                                         link's never). 404 for anything but
+                                         a regular file or a directory, and
+                                         through a symbolic link anywhere on
+                                         path: none is ever followed
+PUT    /blob/res:<scope>/<name>/<path>   writer. body = content (≤256 MiB);
+                                         replaces what is at path whole (a
+                                         link there is replaced, never
+                                         written through; a failed upload
+                                         leaves the old bytes). 409 when a
+                                         link or a file is on the way to path
+DELETE /blob/res:<scope>/<name>/<path>   writer. A link is removed itself,
+                                         never what it names; 404 through one.
+                                         Every blob route: 409 "… is declared
+                                         a blob, but its volume was mounted as
+                                         a filesystem (sqlite) resource …"
+                                         when the volume was ever a filesystem
+                                         or sqlite resource's, which its
+                                         backends wrote directly
+                                         (resources.md, "Changing a
+                                         resource's type")
 
 POST   /bus/publish                      writer on the resource.
                                          body {resource, topic, data?}

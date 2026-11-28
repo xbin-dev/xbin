@@ -27,12 +27,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/creack/pty"
-
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/delegation"
 	"github.com/xbin-dev/xbin/internal/gpu"
 	"github.com/xbin-dev/xbin/internal/layers"
+	"github.com/xbin-dev/xbin/internal/pty"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/sandbox/relay"
 	"github.com/xbin-dev/xbin/internal/sbx"
@@ -240,6 +239,7 @@ type Manager struct {
 	// it is there, also happens to refuse every mount a session makes
 	beforeRegister func()
 	noReadGuard    bool
+	beforeLaunch   func() // tests: a start's last step before its sandbox is launched (launching, binds.go)
 
 	base      baseState                               // base auto-update: the current base, the remover, notes (basemove.go)
 	stampHook func(dir string, s layers.Stamps) error // tests: stands in for layers.Stamp (Manager.stamp)
@@ -322,8 +322,7 @@ func (m *Manager) ServeWS(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), code)
 			return
 		}
-		if o.homeAsk = r.URL.Query().Get("home") == "ask"; o.homeAsk && o.home.ask { // the client asks which home first (home.go, D255)
-			writeNeedsHome(w, &NeedsHomeError{Question: o.home.trust})
+		if refusedUnasked(w, r, &o) { // the client asks which home first, and there is no answer (home.go, D255)
 			return
 		}
 		if code, err := m.pickPartition(p, &o, tile); err != nil { // partition.go
@@ -616,9 +615,8 @@ func (m *Manager) releaseEnv(key string) {
 // live session may hold a component's layer; concurrent sessions on the same
 // component fall back to an ephemeral upper. netMode picks the network scope.
 func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*exec.Cmd, func(), func() *relay.Relay, string, []string, error) {
-	// the session's home, as the rule decided it (home.go): the person's
-	// real one, or the tile's fresh home — which is had or the session
-	// fails. Released when the sandbox is gone
+	// the session's home, as the rule decided it (home.go): the person's real one, or the
+	// tile's fresh home — had, or the session fails. Released when the sandbox is gone
 	home, homeLayer, releaseHome, err := m.homeBind(homeDir, o)
 	if err != nil {
 		return nil, nil, nil, "", nil, err
@@ -639,7 +637,7 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 		binds = scopedBindsViewHome(m.Root, o.onTile(rel), rel, home, viewDir, o.readable, m.ExtraBinds)
 	}
 	if o.kind == KindAgent { // the daemon's own bx, read-only, is the entry (agent.go)
-		binds = append(binds, sandbox.Bind{Src: m.BxPath, Dst: agentHostPath, RO: true})
+		binds = append(binds, sandbox.Bind{Src: m.BxPath, Dst: agentHostPath, RO: true}) // bind-ok: the daemon's own bx, located at boot beside xbind
 	}
 	dropView := func() {
 		releaseHome() // (every failure below runs this; the session's end does too)
@@ -756,6 +754,7 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 		}
 		releaseVM = release
 	}
+	m.launching()
 	cmd, h, err := sandbox.Launch(spec)
 	if err != nil {
 		dropView()
@@ -852,7 +851,8 @@ func (m *Manager) reaper() {
 // pump reads PTY output into the hub (scrollback, fan-out). It owns the
 // session lifecycle: when the PTY closes (shell exit), the session dies and
 // its sockets get the exit frame — a bare one, sent before the reap so a
-// hung-up VM's grace period doesn't hold the pane open.
+// hung-up VM's grace period doesn't hold the pane open — after everything
+// the PTY said: a start the sandbox refused says why in its last bytes.
 func (s *Session) pump(onExit func()) {
 	buf := make([]byte, 8192)
 	for {
@@ -864,6 +864,7 @@ func (s *Session) pump(onExit func()) {
 			break
 		}
 	}
+	atPumpEnd(s) // (tests) the PTY is read to its end; the exit frame is next
 	s.hub.End(termwire.Exit{})
 	waitErr := s.cmd.Wait()
 	if s.relay != nil {

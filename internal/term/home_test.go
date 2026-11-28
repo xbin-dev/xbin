@@ -23,10 +23,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/creack/pty"
-
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/confine"
+	"github.com/xbin-dev/xbin/internal/pty"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/signins"
 	"github.com/xbin-dev/xbin/internal/termwire"
@@ -306,7 +305,7 @@ func TestHomeRuleWithoutSandboxesOrRule(t *testing.T) {
 	if pl.mode != "" || pl.guarded || pl.view(m, false) != nil {
 		t.Fatalf("no rule wired: %+v", pl)
 	}
-	if b, _, _, err := m.homeBind(home, openOpts{homeKey: "alice", home: pl}); err != nil || b == nil || b.Mount != nil || b.Src != home {
+	if b, _, _, err := m.homeBind(home, openOpts{homeKey: "alice", home: pl}); err != nil || b == nil || b.Mount != nil || b.Source() != home || b.Sub != "alice" {
 		t.Fatalf("no rule wired: bind %+v err %v", b, err)
 	}
 
@@ -368,11 +367,11 @@ func TestHomeLayerStore(t *testing.T) {
 		t.Helper()
 		o := openOpts{homeKey: HomeKey(p), home: m.homePlanFor(p, tile, false), launch: &sbxLaunch{}}
 		b, dir, release, err := m.homeBind(HomeDir(m.Root, HomeKey(p)), o)
-		if err != nil || b == nil || b.Mount != nil || b.Dst != HomeDir(m.Root, HomeKey(p)) || b.Src == b.Dst || b.RO {
+		if err != nil || b == nil || b.Mount != nil || b.Dst != HomeDir(m.Root, HomeKey(p)) || b.Source() == b.Dst || b.RO {
 			t.Fatalf("%s on %s: bind %+v err %v", p.UserID, tile, b, err)
 		}
-		if b.Src != filepath.Join(dir, "home") {
-			t.Fatalf("%s on %s: the bind's source %s is not its layer's home", p.UserID, tile, b.Src)
+		if b.Source() != filepath.Join(dir, "home") || b.Src != filepath.Join(m.Root, "data", "home-copies") || b.Follow {
+			t.Fatalf("%s on %s: the bind's source %s is not its layer's home, named from data/home-copies with no link followed (%+v)", p.UserID, tile, b.Source(), b)
 		}
 		return dir, release
 	}
@@ -1603,7 +1602,7 @@ func TestHomeKeepsACopyLayerAsItWas(t *testing.T) {
 		t.Fatalf("a D245 layer before its first session: home %+v kept %+v", home, before)
 	}
 	got, b, lines := open("apps/bob")
-	if got != dir || b.Src != filepath.Join(dir, "home") {
+	if got != dir || b.Source() != filepath.Join(dir, "home") {
 		t.Fatalf("the fresh home beside a layer from before: layer %s bind %+v", got, b)
 	}
 	if bb, _ := os.ReadFile(filepath.Join(dir, "home", ".bashrc")); string(bb) != "# the skeleton's bashrc\n" {
@@ -1634,7 +1633,7 @@ func TestHomeKeepsACopyLayerAsItWas(t *testing.T) {
 	write(filepath.Join(dir, "upper", ".downgraded"), "from v0.3.85\n")
 	sum = layerHash(t, dir, kept...)
 	got, b, _ = open("apps/bob")
-	if got != dir || b.Src != filepath.Join(dir, "home") {
+	if got != dir || b.Source() != filepath.Join(dir, "home") {
 		t.Fatalf("after a downgrade-shaped record: bind %+v", b)
 	}
 	if bb, _ := os.ReadFile(filepath.Join(dir, "home", "notes")); string(bb) != "the fresh home's\n" {
@@ -1656,7 +1655,7 @@ func TestHomeKeepsACopyLayerAsItWas(t *testing.T) {
 		t.Fatal(err)
 	}
 	orgSum := layerHash(t, org, "upper", "work")
-	if _, b, _ := open("apps/org"); b.Src != filepath.Join(org, "home") || layerHash(t, org, "upper", "work") != orgSum {
+	if _, b, _ := open("apps/org"); b.Source() != filepath.Join(org, "home") || layerHash(t, org, "upper", "work") != orgSum {
 		t.Fatalf("a v0.3.85 upper beside a fresh home: bind %+v", b)
 	}
 	if home, before := rowsOf("apps/org"); home == nil || before == nil {
@@ -1669,7 +1668,7 @@ func TestHomeKeepsACopyLayerAsItWas(t *testing.T) {
 	}
 	measured = nil
 	_, b, _ = open("apps/carol")
-	if l, err := os.Readlink(filepath.Join(link, "upper")); err != nil || l != "/etc" || b.Src != filepath.Join(link, "home") {
+	if l, err := os.Readlink(filepath.Join(link, "upper")); err != nil || l != "/etc" || b.Source() != filepath.Join(link, "home") {
 		t.Fatalf("a linked upper: %q %v, bind %+v", l, err, b)
 	}
 	if _, before := rowsOf("apps/carol"); before == nil || before.Bytes != 0 || slices.Contains(measured, filepath.Join(link, "upper")) {

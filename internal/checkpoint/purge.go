@@ -173,8 +173,8 @@ func (s *Store) Purge(ctx context.Context, tile, tree string, keep func() []stri
 	if err := pin(dir); err != nil {
 		return PurgeResult{}, err
 	}
-	res, err := s.script(ctx, confine.Cmd{Dir: dir}, purgeScript, dir, tree)
-	s.forget(tile) // the checkpoint may be gone whatever the outcome
+	res, err := s.script(ctx, confine.Cmd{Dir: dir}, purgeScript, dir, tree) // bind-ok: the tile's store, data/checkpoints/<key>.git, an entry xbind made in a directory no sandbox has
+	s.forget(tile)                                                           // the checkpoint may be gone whatever the outcome
 	// The materialized tree is derived, and nothing keep names binds it:
 	// it goes even when the run failed, since its refs may be gone already.
 	handedOut.Delete(root)

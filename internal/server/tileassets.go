@@ -3,7 +3,6 @@ package server
 import (
 	"errors"
 	"html"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -199,12 +198,7 @@ func (s *Server) serveStrictStatic(w http.ResponseWriter, r *http.Request, clean
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if isDoc {
 		if comp == nil || comp.Manifest.Inject == nil || *comp.Manifest.Inject {
-			body, err := io.ReadAll(f)
-			if err != nil {
-				http.NotFound(w, r)
-				return
-			}
-			s.injectHTML(w, r, body, comp, cleaned, dirIndex)
+			s.injectHTML(w, r, f, comp, cleaned, dirIndex) // a bounded read: what the injection reads, the rest streamed
 			return
 		}
 		s.sandboxDocument(w, r, owner, comp)

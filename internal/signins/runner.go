@@ -100,7 +100,7 @@ func (c Confined) Start(spec acp.Signin, life time.Duration) (acp.GuidedExec, er
 		}
 		path = c.testPath(argv0)
 		if confine.Isolated() {
-			cmd.Binds = []sandbox.Bind{confine.RO(c.testBin)}
+			cmd.Binds = []sandbox.Bind{confine.RO(c.testBin)} // bind-ok: a test's own directory of CLI stand-ins (never set by xbind)
 		}
 	}
 	cmd.Argv = acp.MintCommand(spec, path)

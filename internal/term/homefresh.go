@@ -117,7 +117,7 @@ func (c *homeCopies) size(dir, part string) int64 {
 		usage = func(dir string) (int64, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
-			return confine.DiskUsage(ctx, dir)
+			return confine.DiskUsage(ctx, dir) // bind-ok: dir is data/home-copies/<key>/<id>/home or …/upper — data/ is xbind's, masked in every sandbox, and each entry on the way is one xbind made; a session writes inside home/ (its mount), never an entry on the path, and an upper kept from before is mounted by nothing (a link there is never measured: size skips it)
 		}
 	}
 	var n int64
@@ -232,7 +232,14 @@ func homeCopyID(ident string) string {
 }
 
 func (m *Manager) homeCopiesRoot(homeKey string) string {
-	return filepath.Join(m.Root, "data", homeCopiesDir, homeKey)
+	return filepath.Join(m.freshHomesRoot(), homeKey)
+}
+
+// freshHomesRoot is data/home-copies: xbind's own (data/ is masked in every
+// sandbox) — the root every fresh home is bound and run in from, its path
+// below walked without following a link (sandbox.Beneath, Cmd.Root; D257).
+func (m *Manager) freshHomesRoot() string {
+	return filepath.Join(m.Root, "data", homeCopiesDir)
 }
 
 // freshHomeAt answers WHERE homeKey's home for the tile src names lives:
@@ -367,8 +374,11 @@ func (c *homeCopies) seed(m *Manager, dir string) error {
 	if err := tw.Close(); err != nil {
 		return err
 	}
+	// the home is named from data/home-copies (xbind's own) and walked from
+	// there following no link (Cmd.Root, D257); what is in it is the
+	// sessions' — tar overwrites nothing there, and sees nothing outside it
 	return c.runConfined(confine.Cmd{Argv: []string{"tar", "-x", "-f", "-", "--skip-old-files", "--no-same-owner", "-C", dir},
-		Dir: dir, Stdin: &buf, Env: []string{"LC_ALL=C"}, Timeout: time.Minute, MaxOutput: 1 << 16})
+		Root: m.freshHomesRoot(), Dir: dir, Stdin: &buf, Env: []string{"LC_ALL=C"}, Timeout: time.Minute, MaxOutput: 1 << 16})
 }
 
 func (c *homeCopies) runConfined(cmd confine.Cmd) error {
@@ -641,7 +651,7 @@ func (m *Manager) ForgetHomeCopy(homeKey, id, why string) (tile string, ended in
 	}
 	c := &m.copies
 	if before {
-		return meta.Tile, 0, m.forgetBefore(homeKey, dir)
+		return meta.Tile, 0, m.forgetBefore(homeKey, layerID)
 	}
 	unlock := c.lock(dir) // a start that holds it is done first: its session is counted, or it failed
 	c.mu.Lock()
@@ -677,11 +687,12 @@ func (m *Manager) ForgetHomeCopy(homeKey, id, why string) (tile string, ended in
 		return meta.Tile, ended, errors.New("a session started on this home — nothing was removed; try again")
 	}
 	if !keptFromBefore(dir) {
-		if err := m.removeLayer(dir); err != nil { // confined: what the tile's code wrote is never walked by xbind
+		// confined: what the tile's code wrote is never walked by xbind
+		if err := m.removeLayer(dir); err != nil { // bind-ok: dir is data/home-copies/<key>/<id> (id checked a single name above) — data/ is xbind's, masked in every sandbox; a session writes inside the layer's home/, never an entry on the path
 			return meta.Tile, ended, fmt.Errorf("it could not be removed: %w", err)
 		}
 	} else { // the copy kept from before stays, with the layer's record: only the home and xbind's marks for it go
-		if err := m.removeLayer(filepath.Join(dir, "home")); err != nil {
+		if err := m.removeLayer(filepath.Join(dir, "home")); err != nil { // bind-ok: the layer's home/, an entry xbind made in data/home-copies/<key>/<id> (data/ masked in every sandbox); a session writes inside it, never its entry
 			return meta.Tile, ended, fmt.Errorf("it could not be removed: %w", err)
 		}
 		if err := removeMarks(dir, "seeded", "told"); err != nil {
@@ -699,10 +710,12 @@ func (m *Manager) ForgetHomeCopy(homeKey, id, why string) (tile string, ended in
 }
 
 // forgetBefore removes the copy of homeKey's home kept from v0.3.82–85 in
-// the layer at dir — its upper/ and work/ by confined runs, its stamp —
-// under the layer's lock (no session is on it: it is never mounted). The
-// layer goes with it when it holds nothing else: no fresh home, no answer.
-func (m *Manager) forgetBefore(homeKey, dir string) error {
+// the layer layerID (a single name, checked by ForgetHomeCopy) — its upper/
+// and work/ by confined runs, its stamp — under the layer's lock (no
+// session is on it: it is never mounted). The layer goes with it when it
+// holds nothing else: no fresh home, no answer.
+func (m *Manager) forgetBefore(homeKey, layerID string) error {
+	dir := filepath.Join(m.homeCopiesRoot(homeKey), layerID)
 	unlock := m.copies.lock(dir)
 	defer unlock()
 	defer func() {
@@ -715,12 +728,12 @@ func (m *Manager) forgetBefore(homeKey, dir string) error {
 		return nil // another forget was at it
 	}
 	if !hasHome(dir) && meta.Chosen == 0 && !m.copies.forgetting(dir) {
-		if err := m.removeLayer(dir); err != nil {
+		if err := m.removeLayer(dir); err != nil { // bind-ok: dir is data/home-copies/<key>/<id> (id checked a single name by ForgetHomeCopy) — data/ is xbind's, masked in every sandbox; nothing of the layer is mounted (no home/ in it)
 			return fmt.Errorf("it could not be removed: %w", err)
 		}
 	} else {
 		for _, p := range []string{"upper", "work"} {
-			if err := m.removeLayer(filepath.Join(dir, p)); err != nil {
+			if err := m.removeLayer(filepath.Join(dir, p)); err != nil { // bind-ok: upper/ and work/ of data/home-copies/<key>/<id>, entries an xbind of v0.3.82–85 made, in data/ (masked in every sandbox); mounted by nothing since D255, and an overlay wrote inside upper/, never its entry
 				return fmt.Errorf("it could not be removed: %w", err)
 			}
 		}
