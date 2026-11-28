@@ -11,9 +11,9 @@
 //
 // Exit 1 on the first-found syntax errors (all are printed).
 import { readFileSync, readdirSync, statSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { join, relative, extname, dirname } from 'node:path';
-import { tmpdir } from 'node:os';
+import { tmpdir, availableParallelism } from 'node:os';
 
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const TREES = ['web', 'workspace-template', 'builtin-tiles', 'builtin-templates', 'examples', 'hack', 'website', 'native'];
@@ -43,27 +43,49 @@ const tmp = mkdtempSync(join(tmpdir(), 'xbin-js-check-'));
 const problems = [];
 let checked = 0;
 
-// nodeCheck runs `node --check` on a file and returns the error text ('' = ok).
-// A `.js` file written as an ES module (import/export at a line start) is
-// checked as `.mjs`: node's module detection is lenient on a plain `.js`
-// and once passed an unbalanced template expression Chromium refused.
+// nodeCheck runs `node --check` on a file and resolves to the error text
+// ('' = ok). A `.js` file written as an ES module (import/export at a line
+// start) is checked as `.mjs`: node's module detection is lenient on a
+// plain `.js` and once passed an unbalanced template expression Chromium
+// refused. The checks run as many at a time as the machine has threads
+// (one node per file, ~900 of them: serially they were most of make check).
 let esmN = 0;
+const slots = Math.max(1, availableParallelism());
+let running = 0;
+const queued = [];
 function nodeCheck(file) {
   let target = file;
   if (extname(file) === '.js' && /^(?:import|export)\b/m.test(readFileSync(file, 'utf8'))) {
     target = join(tmp, `esm-${++esmN}.mjs`);
     writeFileSync(target, readFileSync(file));
   }
-  const r = spawnSync(process.execPath, ['--check', target], { encoding: 'utf8' });
-  if (r.status === 0) return '';
-  return (r.stderr || r.stdout || 'syntax error').split(target).join(file);
+  return new Promise((resolve) => {
+    const start = () => {
+      running++;
+      const child = spawn(process.execPath, ['--check', target], { stdio: ['ignore', 'pipe', 'pipe'] });
+      let out = '', err = '';
+      child.stdout.setEncoding('utf8').on('data', (d) => { out += d; });
+      child.stderr.setEncoding('utf8').on('data', (d) => { err += d; });
+      child.on('error', (e) => { err += String(e); });
+      child.on('close', (status) => {
+        running--;
+        if (queued.length) queued.shift()();
+        resolve(status === 0 ? '' : (err || out || 'syntax error').split(target).join(file));
+      });
+    };
+    if (running < slots) start();
+    else queued.push(start);
+  });
 }
 
 // Inline blocks: <script …>…</script> without src=, not importmap/JSON.
+// Resolves to the file's problems, in block order.
 const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+let blockN = 0;
 function checkHTML(file) {
   const src = readFileSync(file, 'utf8');
   const rel = relative(ROOT, file);
+  const checks = [];
   let m;
   let n = 0;
   while ((m = SCRIPT.exec(src))) {
@@ -72,17 +94,19 @@ function checkHTML(file) {
     const type = (attrs.match(/\btype\s*=\s*["']?([^"'\s>]+)/) || [])[1] || '';
     if (type && type !== 'module' && !/javascript/.test(type)) continue; // importmap, JSON, templates
     const startLine = src.slice(0, m.index + m[0].indexOf('>') + 1).split('\n').length;
-    const out = join(tmp, `block-${++n}${type === 'module' ? '.mjs' : '.cjs'}`);
+    const k = ++n;
+    const out = join(tmp, `block-${++blockN}${type === 'module' ? '.mjs' : '.cjs'}`);
     writeFileSync(out, m[2]);
-    const err = nodeCheck(out);
     checked++;
-    if (err) {
+    checks.push(nodeCheck(out).then((err) => {
+      if (!err) return [];
       // node prints "<path>:<line>" — rebase the line onto the HTML file.
       const fixed = err.replace(new RegExp(out.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':(\\d+)', 'g'),
         (_, line) => `${rel}:${startLine + Number(line) - 1}`);
-      problems.push(`${rel}: inline <script> #${n} (line ${startLine}):\n${fixed.trim()}`);
-    }
+      return [`${rel}: inline <script> #${k} (line ${startLine}):\n${fixed.trim()}`];
+    }));
   }
+  return Promise.all(checks).then((ps) => ps.flat());
 }
 
 // The frontend kit (web/bx-kit.js, docs/frontend-kit.md) is the one home of
@@ -166,18 +190,26 @@ function checkImports(file) {
   }
 }
 
+// Each file's problems in file order, whatever order the checks end in.
+const perFile = [];
 for (const file of files) {
   const ext = extname(file);
   if (ext === '.js' || ext === '.mjs') {
     checked++;
-    const err = nodeCheck(file);
-    if (err) problems.push(`${relative(ROOT, file)}:\n${err.trim()}`);
+    const mine = [];
+    perFile.push(nodeCheck(file).then((err) => {
+      if (err) mine.unshift(`${relative(ROOT, file)}:\n${err.trim()}`);
+      return mine;
+    }));
+    const before = problems.length;
     checkKitDuplicates(file);
     checkImports(file);
+    mine.push(...problems.splice(before));
   } else if (ext === '.html') {
-    checkHTML(file);
+    perFile.push(checkHTML(file));
   }
 }
+for (const ps of await Promise.all(perFile)) problems.push(...ps);
 rmSync(tmp, { recursive: true, force: true });
 
 if (problems.length) {
