@@ -326,6 +326,56 @@ func (d *Daemon) Stop(t testing.TB) {
 	}
 	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // stragglers in its group (a go build)
 	d.reap(t)
+	d.noneLeftIn(t)
+}
+
+// noneLeftIn fails the test when a stopped xbind left anything of its
+// workspace behind: a process whose command line names the workspace — a
+// resource volume's gocryptfs daemonizes, so the reaper (its parent's
+// tree) does not see it — or a mount under it. Either is a decrypted view
+// that outlived the daemon. What is left is ended (by pid) and unmounted,
+// so that the next test starts clean.
+func (d *Daemon) noneLeftIn(t testing.TB) {
+	t.Helper()
+	if d.WS == "" {
+		return
+	}
+	ws := d.WS
+	look := func() (procs []int, mounts []string) {
+		ents, _ := os.ReadDir("/proc")
+		for _, e := range ents {
+			p, err := strconv.Atoi(e.Name())
+			if err != nil || p == os.Getpid() {
+				continue
+			}
+			if cl := cmdline(p); strings.Contains(cl, ws+"/") {
+				procs = append(procs, p)
+			}
+		}
+		b, _ := os.ReadFile("/proc/self/mountinfo")
+		for _, l := range strings.Split(string(b), "\n") {
+			if f := strings.Fields(l); len(f) > 4 && (f[4] == ws || strings.HasPrefix(f[4], ws+"/")) {
+				mounts = append(mounts, f[4])
+			}
+		}
+		return procs, mounts
+	}
+	procs, mounts := look()
+	for deadline := time.Now().Add(10 * time.Second); (len(procs) > 0 || len(mounts) > 0) && time.Now().Before(deadline); procs, mounts = look() {
+		time.Sleep(100 * time.Millisecond)
+	}
+	for _, p := range procs {
+		t.Errorf("xbind left a process of its workspace running after it stopped: pid %d (%s): killed", p, cmdline(p))
+		_ = syscall.Kill(p, syscall.SIGKILL)
+	}
+	for _, m := range mounts {
+		t.Errorf("xbind left a mount in its workspace after it stopped: %s: unmounted", m)
+		for _, bin := range []string{"fusermount3", "fusermount"} {
+			if exec.Command(bin, "-uz", m).Run() == nil {
+				break
+			}
+		}
+	}
 }
 
 // Restart stops xbind and boots it again on the same workspace and

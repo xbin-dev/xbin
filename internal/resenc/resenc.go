@@ -58,6 +58,10 @@ type Manager struct {
 	// epoch counts UnmountAll/Close: an Ensure that began before one doesn't
 	// record, and takes down, the mount it made meanwhile (a seal).
 	epoch uint64
+	// closed: xbind is stopping (Close). No view is mounted from then on —
+	// a late caller (a notice in flight at shutdown) gets ErrClosed, never a
+	// decrypted view that outlives the daemon.
+	closed bool
 	// stSupport caches whether the binary understands -xbin-single-tenant
 	// (our patched build does; a stock/distro gocryptfs does not).
 	stOnce    sync.Once
@@ -227,6 +231,10 @@ func (m *Manager) password(resID string) (string, error) {
 	return pw, nil
 }
 
+// ErrClosed: xbind is stopping (Close was called): no resource view is
+// mounted any more.
+var ErrClosed = errors.New("xbind is stopping: no resource volume is mounted now")
+
 // Ensure initializes (if needed) and mounts a resource's decrypted view,
 // returning the mount dir. resID is the key-derivation label. Requires the vault
 // unsealed (derive must succeed).
@@ -247,12 +255,22 @@ func (m *Manager) Ensure(resID, scopeKey, name string, singleTenant bool) (strin
 	if !dirKeyOK(scopeKey) || !plainSegment(name) {
 		return "", fmt.Errorf("resource %q/%q: not a plain path segment — refused", scopeKey, name)
 	}
+	m.mu.Lock()
+	closed := m.closed
+	m.mu.Unlock()
+	if closed {
+		return "", ErrClosed
+	}
 	if m.bin == "" {
 		return "", fmt.Errorf("gocryptfs not available")
 	}
 	k := mkey(scopeKey, name)
 	defer m.lockKey(k)()
 	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return "", ErrClosed
+	}
 	epoch, mode := m.epoch, m.modes[k]
 	m.mu.Unlock()
 
@@ -655,6 +673,7 @@ func (m *Manager) UnmountAll() {
 func (m *Manager) Close() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.closed = true
 	m.epoch++
 	for k, mount := range m.mounts {
 		if isMounted(mount) {
