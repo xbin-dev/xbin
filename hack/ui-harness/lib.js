@@ -27,7 +27,10 @@ const OUT = process.env.OUT || path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const log = (...a) => console.log('[shots]', ...a);
+// HARNESS_LOG_TIME=1: each line ends with the seconds since this process
+// started (where a pass spends its time; all.js --profile sets it)
+const T0 = Date.now();
+const log = process.env.HARNESS_LOG_TIME ? (...a) => console.log('[shots]', ...a, `@${((Date.now() - T0) / 1000).toFixed(1)}s`) : (...a) => console.log('[shots]', ...a);
 
 // launch(opts): a Chromium for the harness — shots.js's, and a pass's own
 // (one without --hide-scrollbars, one with tile pages out of process) — in

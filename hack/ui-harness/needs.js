@@ -1,0 +1,123 @@
+// hack/ui-harness/needs.js — what every pass needs, in one place: the kind
+// of harness instance it runs on, what that instance must have, and which
+// SKIP lines are expected there. all.js (`run.sh --all`) reads it: it gives
+// each run a fresh instance of its kind, builds or checks every need, and
+// FAILS a run whose need it can't meet, whose pass FAILs or throws, or that
+// prints a SKIP this file doesn't expect. A pass registered in shots.js and
+// missing here (or the other way round) fails `make js-test`
+// (hack/ui-harness-needs.test.mjs).
+//
+// PROFILES — one kind of instance each: the environment run.sh boots it
+// with (`boot: false`: the pass boots its own xbinds and uses none of the
+// seeded workspace). A profile's needs are every run's on it.
+//
+// PASSES — name: { on, needs, skips, env, all, why }
+//   on     the profiles it runs on (default ['plain']): one run each. A
+//          pass whose parts need different instances runs on each, and
+//          each run expects the SKIPs of the parts the others cover.
+//   needs  what the run needs beyond its profile's (NEEDS in all.js says
+//          how each is met or why it can't be): sealed (bin/sealed, built),
+//          zbarimg (a QR code decoded — or the check is never made), ssh
+//          (OpenSSH's client and ssh-keygen), bigdisk (110 GiB free where
+//          the workspace is: a limit's grants are checked against it).
+//   skips  { profile: [regex, …] } — the SKIP lines that run may print,
+//          each with the reason in a comment. Any other SKIP fails it.
+//   env    extra environment for the pass (not the instance): e.g.
+//          HARNESS_THEME.
+//   all    false: not in --all (named, it still runs), with `why`.
+'use strict';
+
+const PROFILES = {
+  // the default harness: run.sh as it is, no sandboxes
+  plain: { env: {} },
+  // xbind --isolate on the rootfs: tile sandboxes, live backends in them
+  iso: { env: { HARNESS_ISOLATE: '1' }, needs: ['rootfs', 'userns'] },
+  // …and apps/agent seeded partitioned (the template's default)
+  isopart: { env: { HARNESS_ISOLATE: '1', HARNESS_AGENT_PARTITION: '1' }, needs: ['rootfs', 'userns'] },
+  // the workspace's own scaffold copies (no --dev-overlay), on an xbind
+  // built with the fixture table of system components (sealedfixture)
+  fixture: { env: { HARNESS_NO_OVERLAY: '1', HARNESS_GO_TAGS: 'sealedfixture' }, needs: ['xbind-sealedfixture'] },
+  // the workspace's own scaffold under --isolate: the real workspace agent
+  isoscaffold: { env: { HARNESS_ISOLATE: '1', HARNESS_NO_OVERLAY: '1' }, needs: ['rootfs', 'userns'] },
+  // strict tile asset gating (docs/auth.md §Tile asset gating)
+  tokens: { env: { TILE_ASSETS: 'tokens' } },
+  origins: { env: { TILE_ASSETS: 'origins' } },
+  // no harness xbind: the pass boots its own, as an install runs one
+  // (--isolate, no --dev, the release's build of the workspace agent)
+  own: { env: { HARNESS_ISOLATE: '1' }, boot: false, needs: ['rootfs', 'userns', 'sealed'] },
+};
+
+// the SKIPs every run of a pass on a given profile may print, shared
+const ISO_ONLY = /HARNESS_ISOLATE|sandboxes \(HARNESS_ISOLATE=1\)|its backend runs under HARNESS_ISOLATE/;
+
+const PASSES = {
+  // ---- shots.js: the console, menus, phone, org screens (screenshots; a timeout throws)
+  admin: {}, adminTabs: {}, adminMap: {}, menus: {}, mobile: {}, screens: {}, orgAdmin: {},
+  netPickers: {}, windows: {}, reloadFocus: {}, permSets: {}, openLinks: {}, contextCopy: {},
+  users: {}, viewAs: {}, termSets: {}, gridScale: {}, predict: {}, termSessions: {},
+  agentTab: {}, agentSignin: {}, branding: {}, ingressMulti: {}, menuOpen: {}, personalPlane: {},
+  newTile: {}, agentConvs: {}, channels: {}, vmToggle: {},
+  devices: { needs: ['zbarimg'] },
+  appHelp: { needs: ['zbarimg'] },
+  tileAssets: { on: ['plain', 'tokens', 'origins'] },
+  tilePages: { on: ['plain', 'tokens', 'origins'] },
+  termRun: {}, tabStrip: {},
+  sandboxes: { on: ['plain', 'iso'] },
+  agentSandbox: {}, livePreview: {}, sandboxNet: {},
+  sandboxTerminal: { needs: ['ssh'] },
+  codingSandbox: {}, layoutSync: {}, scrollbars: {}, agentLong: {}, agentLongPerf: {},
+  agentTemplate: { on: ['plain', 'isopart'] },
+  agentTemplateLong: {},
+  livereload: { on: ['iso'] },
+  deployments: {}, deployBranches: {}, adminDeployments: {}, agentTask: {}, adminSettings: {},
+  adminPolicies: { all: false, why: 'adminSettings under its name before D180: the same function' },
+  templateCard: {}, partitionSwitch: {}, personalBinds: {}, personPage: {},
+  partitionMark: {}, adminPartitions: {}, partitionLogs: {}, partitionConsent: {},
+  agentHomes: { on: ['isopart'] },
+  channelsPartitioned: { on: ['isopart'] },
+  partitionsEntry: {},
+  oldScaffold: { on: ['fixture', 'isoscaffold'] },
+  personPageAsked: {},
+  agentMoves: { on: ['isopart'] },
+  agentHosted: { on: ['isopart'] },
+  agentHarness: {},
+  agentSignins: { on: ['plain', 'isopart'] },
+  // ---- passes-more.js
+  demoStills: { all: false, why: 'the demo film set\'s stills (HARNESS_SEED=demo): screenshots, nothing asserted' },
+  appearance: { on: ['plain', 'light'] },
+  themeCanary: { on: ['plain', 'light'] },
+  docMode: {}, topbarMenu: {}, fixedGrid: {}, termTheme: {}, themeCompat: {}, buildState: {},
+  tilePrompts: {}, grantDismiss: {}, deviceTheme: {}, focusAnchor: {}, blocks: {},
+  termHome: { on: ['plain', 'iso'] },
+  richCopy: {}, tiled: {}, ideMove: {}, agentDocs: {}, codePanels: {}, tileIde: {},
+  limitsCaps: { needs: ['bigdisk'], skips: { plain: [
+    /a real cap hit \(an OOM needs cgroup delegation/, // never here: test/limits drives the real OOM and quota path
+    /VM sizes and tile sandbox totals: the harness xbind runs no VM backend/, // the harness enforces only the disk quota (D203)
+  ] } },
+  apptunnel: {}, pairing: { needs: ['zbarimg'] },
+  agentReview: {}, deepLinks: {}, dragShield: {}, projectsNeeds: {}, projectWiki: {},
+  systemPage: { on: ['fixture', 'iso'], skips: {
+    fixture: [/xbin\/probe isn't the workspace agent here: the everyone line/], // @iso drives it, on the real workspace agent
+  } },
+  agentPolicy: {}, projectWizard: {}, agentEffort: {}, llm: {},
+  wsAgentPage: { on: ['iso'] },
+  journeyManual: { on: ['own'] },
+  journeyAgent: { on: ['own'] },
+  journeyReal: { all: false, why: 'a real model and a real coding agent (JOURNEY_REAL_*; hack/wsagent-real-run.sh): never scripted' },
+  firstRun: { on: ['own'] },
+  mcpTemplate: { on: ['iso'] },
+  agentSavedSignin: {}, agentSigninTrust: {},
+  approvalsUx: { on: ['own'] },
+  agentChrome: { on: ['plain', 'iso'], skips: {
+    plain: [/the real holder \(xbin\/wsagent\): no sandboxes/], // @iso drives the real holder
+    iso: [
+      /picking a coding agent on the launcher .*a run without HARNESS_ISOLATE covers it/, // @plain does: the scripted agent is a host path
+      /\[real\] the recent-sign-in step: this xbind asked for none — a --dev xbind never does/, // the faked matrix covers it, every run
+    ],
+  } },
+};
+
+// `light` is the plain instance with the browser's system light
+PROFILES.light = { ...PROFILES.plain, passEnv: { HARNESS_THEME: 'light' } };
+
+module.exports = { PROFILES, PASSES, ISO_ONLY };
