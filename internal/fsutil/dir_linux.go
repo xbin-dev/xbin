@@ -135,5 +135,15 @@ func (d *Dir) Exists(name string) (bool, error) {
 	return false, &os.PathError{Op: "stat", Path: filepath.Join(d.path, name), Err: err}
 }
 
+// Searchable reports whether xbind may look names up in d. A Dir is opened
+// with O_PATH, which asks no permission of the directory itself: one xbind
+// may not enter (mode 0000 or 0600, another user's 0700 — a lost+found, a
+// database's own directory) opens all the same, and every lookup beneath
+// it then answers "permission denied" whatever is or is not there.
+func (d *Dir) Searchable() bool {
+	var st unix.Stat_t
+	return !Denied(unix.Fstatat(d.fd, ".", &st, 0))
+}
+
 // Close releases the directory.
 func (d *Dir) Close() error { return unix.Close(d.fd) }

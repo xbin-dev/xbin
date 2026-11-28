@@ -52,5 +52,11 @@ func (d *Dir) Exists(name string) (bool, error) {
 	return false, err
 }
 
+// Searchable reports whether names can be looked up in d.
+func (d *Dir) Searchable() bool {
+	_, err := os.Stat(filepath.Join(d.path, "."))
+	return !Denied(err)
+}
+
 // Close does nothing.
 func (d *Dir) Close() error { return nil }

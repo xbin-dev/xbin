@@ -173,11 +173,23 @@ func (sc *scan) dir(root *fsutil.Dir, rel string, want uint8) {
 	case err == nil:
 	case fsutil.Gone(err):
 		return // no directory reached without a link is there (any more): no tile
+	case fsutil.Denied(err):
+		return // beneath a directory xbind may not enter: no tile for xbind, as at v0.3.79
 	default:
 		sc.build(rel, prev, "its directory could not be opened ("+errText(err)+")")
 		return
 	}
 	defer d.Close()
+	if !d.Searchable() {
+		// Opened for search alone, a directory xbind may not enter opens all
+		// the same, and every name asked in it answers "permission denied":
+		// a lost+found, a database's own 0700 directory, a directory made
+		// 0000 would each read as a manifest that is there and unreadable —
+		// a broken tile and, for scope.json, a scope that takes the tiles
+		// beneath it out of their own. Nothing can be known in it, and
+		// nothing is: no tile, no scope, whatever the scan before read.
+		return
+	}
 	var tr tileRead
 	var why []string
 	note := func(w string) {
@@ -197,7 +209,7 @@ func (sc *scan) dir(root *fsutil.Dir, rel string, want uint8) {
 	}
 	if want&sawIndex != 0 {
 		ok, err := d.Exists("index.html")
-		if err != nil {
+		if err != nil && !fsutil.Denied(err) {
 			ok = prev.hasIndex
 			note("index.html could not be looked at (" + errText(err) + ")")
 		}
@@ -218,6 +230,13 @@ func (sc *scan) dir(root *fsutil.Dir, rel string, want uint8) {
 // kept says why (a file never read before is refused with that reason).
 func readManifest(d *fsutil.Dir, name string, prev fileRead) (fr fileRead, kept string) {
 	unknown := func(err error) (fileRead, string) {
+		if fsutil.Denied(err) {
+			// an answer, not a failure to look: the file is there and xbind
+			// may not read it. The tile says so; what an earlier scan read
+			// of the file is not kept in its place (it would stand for as
+			// long as the mode does, whatever the file holds by then)
+			return fileRead{err: name + " can't be read: " + errText(err)}, ""
+		}
 		why := name + " could not be read (" + errText(err) + ")"
 		if prev.there() {
 			return prev, why
@@ -310,7 +329,11 @@ func (sc *scan) build(rel string, tr tileRead, kept string) {
 	if kept != "" {
 		sc.kept = append(sc.kept, rel+": "+kept)
 		if cc != nil {
-			cc.addErr("this scan read the tile only in part — " + kept + " — and keeps what the scan before read of it")
+			if sc.prev[rel].empty() { // (nothing was read before: nothing is kept)
+				cc.addErr("this scan read the tile only in part — " + kept)
+			} else {
+				cc.addErr("this scan read the tile only in part — " + kept + " — and keeps what the scan before read of it")
+			}
 		}
 	}
 }

@@ -213,3 +213,139 @@ func TestRescanKeepsATileItCannotOpen(t *testing.T) {
 		}
 	}
 }
+
+// covers the third review's C-1 — a directory xbind may not enter holds no
+// tile and no scope, as at v0.3.79. Opened for search alone it opens all
+// the same, and every name asked in it answers "permission denied": a
+// lost+found at the root of a workspace that is its own filesystem, a
+// database's 0700 directory under a tile, a directory made 0000 each read
+// as an xbin.json and a scope.json that were there and unreadable — a
+// broken tile on every scan, and a scope that took the tiles beneath it
+// out of their own.
+func TestRescanDirectoryItCannotEnterHoldsNoTile(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root enters every directory")
+	}
+	root, reg := keepWS(t)
+	mk := func(rel string, files map[string]string, mode os.FileMode) {
+		t.Helper()
+		dir := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for name, body := range files {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Chmod(dir, mode); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	}
+	mk("lost+found", nil, 0o000)
+	mk("apps/one/pgdata", map[string]string{"PG_VERSION": "17"}, 0o000)
+	mk("apps/locked", map[string]string{"xbin.json": `{"runtime":"go"}`, "scope.json": `{}`, "index.html": "<p>"}, 0o600)
+	mk("org/team/t", map[string]string{"xbin.json": `{"runtime":"python"}`}, 0o755)
+	if err := os.WriteFile(filepath.Join(root, "org", "scope.json"), []byte(`{"resources":{"kv":{"type":"kv"}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	check := func(when string) {
+		t.Helper()
+		for _, p := range []string{"lost+found", "apps/one/pgdata", "apps/locked"} {
+			if c, ok := reg.Component(p); ok {
+				t.Errorf("%s: %s, which xbind may not enter, is a tile: %+v", when, p, c.ManifestErr)
+			}
+			if _, ok := reg.Scopes()[p]; ok {
+				t.Errorf("%s: %s, which xbind may not enter, is a scope", when, p)
+			}
+		}
+		if one, ok := reg.Component("apps/one"); !ok || one.Scope != "apps/one" || one.ManifestErr != "" {
+			t.Errorf("%s: apps/one is %+v (registered %v)", when, one, ok)
+		}
+	}
+	// a registry that never saw them (a boot), and one that scans again
+	fresh, err := Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg = fresh
+	check("at the first scan")
+	if err := reg.Rescan(); err != nil {
+		t.Fatal(err)
+	}
+	check("at the next scan")
+	if c, ok := reg.Component("org/team/t"); !ok || c.Scope != "org" {
+		t.Fatalf("org/team/t is %+v (registered %v), want it in the scope org", c, ok)
+	}
+
+	// a directory above a tile made 0000 while xbind runs: the tile beneath
+	// is gone for xbind (it was at v0.3.79) — not kept as it was read, and
+	// never moved into a scope of the directory's own
+	team := filepath.Join(root, "org", "team")
+	if err := os.Chmod(team, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(team, 0o755) })
+	for i := range 3 {
+		if err := reg.Rescan(); err != nil {
+			t.Fatal(err)
+		}
+		if c, ok := reg.Component("org/team/t"); ok {
+			t.Fatalf("scan %d: org/team/t, beneath a directory xbind may not enter, is still a tile (scope %q, %q)", i, c.Scope, c.ManifestErr)
+		}
+		if _, ok := reg.Scopes()["org/team"]; ok {
+			t.Fatalf("scan %d: org/team became a scope", i)
+		}
+		if _, ok := reg.Component("org/team"); ok {
+			t.Fatalf("scan %d: org/team became a tile", i)
+		}
+	}
+	if err := os.Chmod(team, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Rescan(); err != nil {
+		t.Fatal(err)
+	}
+	if c, ok := reg.Component("org/team/t"); !ok || c.Scope != "org" || c.Manifest.Runtime != "python" {
+		t.Errorf("back: org/team/t is %+v (registered %v)", c, ok)
+	}
+}
+
+// covers the third review's C-2 — "may not" is an answer, not a failure to
+// look: a tile whose xbin.json xbind may no longer read says so, and does
+// not go on running under the manifest an earlier scan read (which stood
+// for as long as the mode did, whatever the file held by then).
+func TestRescanManifestItMayNotReadIsNotKeptAsItWas(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root reads every file")
+	}
+	root, reg := keepWS(t)
+	man := filepath.Join(root, "apps", "one", "xbin.json")
+	if err := os.Chmod(man, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(man, 0o644) })
+	for i := range 2 {
+		if err := reg.Rescan(); err != nil {
+			t.Fatal(err)
+		}
+		c, ok := reg.Component("apps/one")
+		if !ok {
+			t.Fatalf("scan %d: apps/one is gone: a manifest that is there and unreadable is a tile that says so", i)
+		}
+		if c.Manifest.Runtime != "" || !strings.Contains(c.ManifestErr, "xbin.json can't be read") || strings.Contains(c.ManifestErr, "keeps what the scan before") {
+			t.Errorf("scan %d: apps/one runs as %q, %q — want no manifest and the reason", i, c.Manifest.Runtime, c.ManifestErr)
+		}
+	}
+	if err := os.Chmod(man, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Rescan(); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := reg.Component("apps/one"); c == nil || c.Manifest.Runtime != "node" || c.ManifestErr != "" {
+		t.Errorf("readable again: %+v", c)
+	}
+}

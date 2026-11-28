@@ -27,9 +27,10 @@ const (
 	queueLen = 64
 	// coalesceMax is how large terminal output still waiting for a
 	// client's writer may grow as ONE frame: output queued behind output
-	// joins it up to this size, so what a client can fall behind by is
-	// bytes (queueLen × coalesceMax), never the number of writes that
-	// made them. A shell echoes a paste a byte at a time and a script
+	// joins it up to this size, so what a client can fall behind by is no
+	// longer the number of small writes. (A write larger than this is a
+	// frame of its own, as before: the bound in bytes is queueLen × the
+	// largest single write, not queueLen × coalesceMax.) A shell echoes a paste a byte at a time and a script
 	// prints a hundred short lines in a burst: each was a frame of its own,
 	// and sixty-four of them in the time one socket write takes dropped a
 	// client that was reading as fast as it could.
