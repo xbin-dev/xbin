@@ -56,16 +56,19 @@ func TestZeroStateLifecycleFiles(t *testing.T) {
 	// recorded in data/agent-levels.json by the watch loop's next batch —
 	// which this test's own tile would otherwise be the one to trigger. The
 	// component listing records every listed tile's level as it answers.
-	c, b := get(t, "/api/xbin/components")
-	if c != 200 {
+	if c, b := get(t, "/api/xbin/components"); c != 200 {
 		t.Fatalf("components: %d %s", c, firstN(b, 200))
 	}
 	// …and the tile-names table claims such a tile by the watcher's batch
-	// too (TestAdminCapability's apps/plain, in the same process just
-	// before): the baseline waits until it claims every tile listed now
-	var listed []struct{ Path string }
-	if err := json.Unmarshal([]byte(b), &listed); err != nil {
-		t.Fatalf("components: %v", err)
+	// too (TestAdminCapability's apps/plain, TestStaticServingAndInjection's
+	// apps/hello, in the same process just before): the baseline waits
+	// until it claims every tile directory under apps/ there is now
+	ents, _ := os.ReadDir(filepath.Join(ws, "apps"))
+	var present []string
+	for _, e := range ents {
+		if e.IsDir() {
+			present = append(present, "apps/"+e.Name())
+		}
 	}
 	if !waitFor(func() bool {
 		raw, _ := os.ReadFile(filepath.Join(ws, filepath.FromSlash(table)))
@@ -73,14 +76,14 @@ func TestZeroStateLifecycleFiles(t *testing.T) {
 		if json.Unmarshal(raw, &tbl) != nil {
 			return false
 		}
-		for _, l := range listed {
-			if strings.HasPrefix(l.Path, "apps/") && !slices.Contains(tbl.Tiles, l.Path) {
+		for _, p := range present {
+			if !slices.Contains(tbl.Tiles, p) {
 				return false
 			}
 		}
 		return true
 	}, time.Minute) {
-		t.Logf("the tile-names table doesn't claim every listed apps/ tile after a minute: the baseline is what it holds")
+		t.Logf("the tile-names table doesn't claim every tile under apps/ (%v) after a minute: the baseline is what it holds", present)
 	}
 	before := stores()
 	tableBefore := before[table]
