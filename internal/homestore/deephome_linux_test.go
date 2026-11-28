@@ -3,11 +3,14 @@
 package homestore
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/hometree"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 )
@@ -68,5 +71,41 @@ func TestMigrateDeepHome(t *testing.T) {
 		if got := w.volumeSum(o, a); got.Digest != sum.Digest {
 			t.Fatal("the volume's home is not the deep home")
 		}
+	}
+}
+
+// A migrating volume holds the home's copy alone (a migration moves the
+// home alone): a drop that finds anything under vol/tiles refuses — that
+// volume was a person's home.
+func TestDropRefusesTileTrees(t *testing.T) {
+	w, o := migWorld(t, nil)
+	a := acct("alice")
+	w.fixtureHome("alice", false)
+	w.s.migrateHook = func(p string) error {
+		if p == "copied" {
+			return errors.New("stopped here (a test's hook)")
+		}
+		return nil
+	}
+	_, _ = w.s.Migrate(context.Background(), a, o)
+	w.s.migrateHook = nil
+	l, err := w.s.openMigration(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vb, done, err := confine.MountedVolume(l, volMount, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := confine.Run(context.Background(), confine.Cmd{Argv: []string{"mkdir", "-p", volMount + "/tiles/hc_dddddddddddddddddddddddd/home"}, Binds: []sandbox.Bind{vb}, FSCaps: true}); err != nil {
+		t.Fatal(err)
+	}
+	done()
+	_ = l.Release()
+	if _, err := w.s.DropMigration(context.Background(), a, o); !errors.Is(err, ErrNotMigrating) || !strings.Contains(err.Error(), "homes on tiles") {
+		t.Fatalf("a drop of a volume with a tile tree: %v", err)
+	}
+	if st, _ := w.s.StateOf(a); st != StateMigrating {
+		t.Fatalf("after the refused drop: %s", st)
 	}
 }

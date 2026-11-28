@@ -889,9 +889,11 @@ func TestCopyDeepAndCopyNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	unix.Close(fd)
-	for i := 1; i <= 1000; i++ {
-		if err := os.WriteFile(filepath.Join(src, fmt.Sprintf(".xbin-copy-1-%d", i)), nil, 0o600); err != nil {
-			t.Fatal(err)
+	for i := 1; i <= 1000; i++ { // the names an earlier copier tried: pid 1 (a confined run's) and this one's
+		for _, pid := range []int{1, os.Getpid()} {
+			if err := os.WriteFile(filepath.Join(src, fmt.Sprintf(".xbin-copy-%d-%d", pid, i)), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	if err := os.WriteFile(filepath.Join(src, ".xbin-copy-0123456789abcdef0123456789abcdef"), []byte("mine\n"), 0o600); err != nil {

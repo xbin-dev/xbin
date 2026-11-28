@@ -711,7 +711,7 @@ func TestMigrateRefusesLiveSessions(t *testing.T) {
 	}{
 		{"open at the flip", "verified", func() func() { r, _ := w.s.usePlain("alice", uid, nil); return r }, "were opened before the home"},
 		{"opened and closed after the digests", "source-summed", func() func() { r, _ := w.s.usePlain("alice", uid, nil); r(); return func() {} }, "after the home's digest was taken"},
-		{"the caller's own count", "", nil, "are open on the home"},
+		{"the caller's own count", "", nil, "of this person are open"},
 	} {
 		var held func()
 		var busy int
