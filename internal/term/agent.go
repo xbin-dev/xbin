@@ -512,7 +512,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	m.changed("open", s)
 	unlist := m.register(s, o, leaf)
 	if o.launch.baseMoved != "" { // D175: this start moved the tile's layer to the current base
-		s.sayBaseMoved(m, o.layerKey(rel), o.movedLayer()) // the layer it moved: on a partitioned tile its person's (partition.go)
+		s.sayBaseMoved(m, m.sessionLayer(o, rel), o.movedLayer()) // the layer it moved: on a partitioned tile its person's (partition.go)
 	}
 	s.llmSay(m)     // why it runs without the workspace's LLM connector, when that needs saying (llmhook.go)
 	s.sayHome(m, o) // a session on a tile's fresh home says what that means (home.go)

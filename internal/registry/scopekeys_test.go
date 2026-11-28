@@ -56,9 +56,28 @@ func refused(t *testing.T, r *Registry, scope, why string) {
 	}
 }
 
+// scopeRefused: the scope keeps no resources and says why; a tile at it,
+// when one is registered (a '~' newcomer is not: tilenames.go), carries
+// the reason.
+func scopeRefused(t *testing.T, r *Registry, scope, why string) {
+	t.Helper()
+	sm := r.Scopes()[scope]
+	if sm == nil || len(sm.Resources) != 0 || !strings.Contains(sm.Err, why) {
+		t.Fatalf("%s should be refused (%q): %+v", scope, why, sm)
+	}
+	if r.HoldsScopeKey(scope) {
+		t.Fatalf("HoldsScopeKey(%s) = true", scope)
+	}
+	if c, ok := r.Component(scope); ok && !strings.Contains(c.ManifestErr, "scope.json ("+scope+")") {
+		t.Fatalf("%s: manifest error %q", scope, c.ManifestErr)
+	}
+}
+
 // D118: util.ScopeKey maps apps~x and apps/x to one data key. The scope
-// that held the key keeps it — across rescans and restarts — and the
-// newcomer is refused; with no history both are refused; nothing is rekeyed.
+// that held the key keeps it — across rescans and restarts, and once its
+// directory is gone (its data stays under the key; tilenames.go) — and
+// the newcomer is refused; with no history both are refused; nothing is
+// rekeyed.
 func TestScopeKeyCollisions(t *testing.T) {
 	root := t.TempDir()
 	writeWS(t, root, map[string]string{
@@ -76,17 +95,21 @@ func TestScopeKeyCollisions(t *testing.T) {
 		t.Fatal("the on-disk key changed")
 	}
 	if _, err := os.Stat(filepath.Join(root, "data", scopeKeysFile)); !os.IsNotExist(err) {
-		t.Fatal("an uncontested workspace grew a claims file")
+		t.Fatal("D118's claims file is written again")
 	}
 
-	// A newcomer whose key collides is refused; the holder is recorded.
+	// A newcomer whose key collides is refused (and, spelled with a '~'
+	// xbind didn't know, is no tile either).
 	writeWS(t, root, map[string]string{"apps~x/scope.json": scopeDB, "apps~x/xbin.json": `{}`})
 	if err := r.Rescan(); err != nil {
 		t.Fatal(err)
 	}
 	holds(t, r, "apps/x")
-	refused(t, r, "apps~x", `held by scope apps/x`)
-	if r.ScopeKeyClash("apps~x") != "scope apps/x" || r.ScopeKeyClash("apps/x") != "scope apps~x" || r.ScopeKeyClash("apps/z") != "" {
+	scopeRefused(t, r, "apps~x", `held by scope apps/x`)
+	if _, ok := r.Component("apps~x"); ok {
+		t.Fatal("a new '~' directory is registered")
+	}
+	if r.ScopeKeyClash("apps~x") != "scope apps/x" || r.ScopeKeyClash("apps/x") != "" || r.ScopeKeyClash("apps/z") != "" { // the holder holds
 		t.Fatal("ScopeKeyClash")
 	}
 
@@ -96,7 +119,7 @@ func TestScopeKeyCollisions(t *testing.T) {
 		t.Fatal(err)
 	}
 	holds(t, r2, "apps/x")
-	refused(t, r2, "apps~x", `held by scope apps/x`)
+	scopeRefused(t, r2, "apps~x", `held by scope apps/x`)
 	// ...even while the holder's scope.json is briefly gone (its directory stays).
 	if err := os.Remove(filepath.Join(root, "apps/x/scope.json")); err != nil {
 		t.Fatal(err)
@@ -104,16 +127,22 @@ func TestScopeKeyCollisions(t *testing.T) {
 	if err := r2.Rescan(); err != nil {
 		t.Fatal(err)
 	}
-	refused(t, r2, "apps~x", `held by scope apps/x`)
+	scopeRefused(t, r2, "apps~x", `held by scope apps/x`)
 
-	// The holder removed: the key passes to the remaining scope.
+	// The holder removed: it keeps the key — its data is still under it.
 	if err := os.RemoveAll(filepath.Join(root, "apps/x")); err != nil {
 		t.Fatal(err)
 	}
 	if err := r2.Rescan(); err != nil {
 		t.Fatal(err)
 	}
-	holds(t, r2, "apps~x")
+	scopeRefused(t, r2, "apps~x", `held by scope apps/x, which is no scope now`)
+	if !r2.HoldsScopeKey("apps/x") {
+		t.Fatal("the removed holder, re-created at its own path, must get its key back")
+	}
+	if r2.ScopeKeyClash("apps/x") != "" {
+		t.Fatal("re-creating the removed holder at its own path is refused")
+	}
 
 	// Two claimants with no history (they predate the check): both refused.
 	root2 := t.TempDir()

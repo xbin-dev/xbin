@@ -191,6 +191,7 @@ GET /term/sessions/{id}/diff	read	audit	tile:bySession
 GET /term/sessions/{id}/events	read	tile:bySession
 GET /term/sessions/{id}/log	read	audit	tile:bySession
 GET /tile-assets	refused
+GET /tile-names	never
 GET /tile-report	read
 GET /tile-status	read	tile:byComponent
 GET /users	never
@@ -349,6 +350,8 @@ POST /term/sessions/{id}/permissions/{pid}	never
 POST /term/sessions/{id}/prompt	act	tile:bySession
 POST /term/sessions/{id}/queue	act	tile:bySession
 POST /term/sessions/{id}/restart	never
+POST /tile-names/assign	never
+POST /tile-names/release	never
 POST /tile-report	never
 POST /users	never
 POST /users/{id}/invite	never

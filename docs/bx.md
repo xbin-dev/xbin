@@ -174,6 +174,20 @@ bx limits approve <tile> [<kind>…] | raise <tile> <kind> [+25%|+50%|+100%|<siz
           | reset <tile> <kind> | dismiss <tile> <kind>
                                        an approver's decisions (--scope <s> in
                                        place of the tile: a scope's disk)
+bx tile-names [--json] [<path>]        storage names (admin): the directories xbind
+                                       keeps inert for theirs, contested names, state
+                                       no claim explains, what creates moved aside
+                                       (.xbin/aside: path, time, size); with <path>
+                                       who owns its storage name and scope data key
+                                       (docs/elements.md §Tile paths and the names
+                                       xbind keeps)
+bx tile-names assign [--force] <path>  give <path> its names and what is stored under
+                                       them, from their holder or the paths contesting
+                                       them; --force when a registered tile holds them
+                                       (it stops being one) (admin)
+bx tile-names release <path>           drop a removed tile's names: the next tile a
+                                       creation route makes there takes what they name
+                                       (admin)
 bx org limits <org> [--set memory=8G,disk=500G,…] [--rm <kind>]
                                        an org's per-tile ceilings (workspace
                                        admin)
@@ -494,8 +508,9 @@ nothing re-encrypted). `bx vault status` reports the mode
 (unsealed / sealed / plaintext / unconfigured); the boot modes are in
 docs/auth.md §vault.
 
-**`bx doctor`** — checks: xbind reachable; manifest parse errors; dangling
-`deps`; `expose` without `API.md`; roles without descriptions; ownership/org
+**`bx doctor`** — checks: xbind reachable; manifest parse errors;
+directories not registered as tiles for their storage names (the alerts of
+kind `tile-name`); dangling `deps`; `expose` without `API.md`; roles without descriptions; ownership/org
 sanity (orphaned owner entries, admin-less or member-less orgs, allowance
 entries that can never match, dead defaultTiles/share patterns); network
 sets (unknown attachments, rules that can't parse, orgs granted HOST

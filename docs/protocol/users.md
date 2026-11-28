@@ -20,7 +20,10 @@ GET    /frame-token?component=<p>  a principal that may use the tile: humans
                                    their token alone); never a backend's
                                    instance token (403: a token with no
                                    person behind it would read as the
-                                   owner's frame). {token} — bound to
+                                   owner's frame). 404 for a path at or
+                                   inside a directory not registered for
+                                   its storage name (tiles.md §Tile
+                                   names). {token} — bound to
                                    the caller's login (a renewal keeps its
                                    token's binding; see Authentication).
                                    &deployment=<name>: a person asks for a

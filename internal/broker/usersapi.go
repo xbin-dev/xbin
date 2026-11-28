@@ -161,6 +161,10 @@ func (b *Broker) apiUsersCreate(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusConflict, "user already exists")
 		return
 	}
+	if why := st.NewIDRefusal(body.ID); why != "" { // root, or another account's storage name
+		server.WriteError(w, http.StatusBadRequest, why)
+		return
+	}
 	// SSO-only mode (D53): a non-admin can't be given a password path — the
 	// invite link would mint one.
 	if st.PasswordLoginDisabled() && body.Role != users.RoleAdmin && !body.SSO && body.Password == "" {

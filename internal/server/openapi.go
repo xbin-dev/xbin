@@ -456,8 +456,8 @@ func endpoints() []ep {
 
 		// --- workspace management ---
 		{"POST", "/create", "Workspace", "Create a component", "xbin:writer",
-			"Scaffolds a new component (same as `bx new`); never overwrites. Owner, or an element granted xbin:writer. owner: org:<id> (needs the org's Create knob) | user:<id> | \"\" = creator-owned, workspace-owned for admins; under the org-only tile-creation policy a non-admin's empty owner resolves to their single Create org. A path holding '+' in any segment is refused (403) for every creator, admins included, on every creation route: <tile>+<name> is a tile deployment's URL (an existing directory named so keeps resolving).", nil,
-			jsonBody("component to create", oapi{"path": str("apps/thing"), "runtime": str("static|go|node|python"), "title": str(""), "expose": boolean(), "owner": str("org:<id> | user:<id> | \"\"")}, "path"), "{path, files, owner?}"},
+			"Scaffolds a new component (same as `bx new`); never overwrites. Owner, or an element granted xbin:writer. owner: org:<id> (needs the org's Create knob) | user:<id> | \"\" = creator-owned, workspace-owned for admins; under the org-only tile-creation policy a non-admin's empty owner resolves to their single Create org. A path holding '+' in any segment is refused (403) for every creator, admins included, on every creation route: <tile>+<name> is a tile deployment's URL (an existing directory named so keeps resolving); so is one holding '~', or whose storage name another path holds (docs/protocol/tiles.md §Tile names). movedAside {dir, path, time, moved, kept?}: the runtime state a removed tile (and its nested tiles) left there, moved to .xbin/aside first, and what was kept (every creation route; in an error answer too).", nil,
+			jsonBody("component to create", oapi{"path": str("apps/thing"), "runtime": str("static|go|node|python"), "title": str(""), "expose": boolean(), "owner": str("org:<id> | user:<id> | \"\"")}, "path"), "{path, files, owner?, movedAside?}"},
 		{"POST", "/clone", "Workspace", "Clone (fork) a component", "xbin:writer",
 			"Copies an existing component (git history included) and rewrites references to the old path across its files. Secrets and resource data are not copied; cross-scope uses re-enter owner approval. Rejects a copy whose uses don't resolve. owner as /create.", nil,
 			jsonBody("what to clone", oapi{"from": str("apps/thing"), "to": str("apps/thing-fork"), "owner": str("org:<id> | user:<id> | \"\"")}, "from", "to"), "{path, from, rewritten, pendingGrants}"},
@@ -641,7 +641,7 @@ func endpoints() []ep {
 			jsonBody("job", oapi{"name": str(""), "resource": str("res:<scope>/<name>"), "schedule": str("@every 1m | 5-field cron"), "path": str("/tick"), "role": str("optional"), "component": str("owner-only")}, "name", "resource", "schedule", "path"), "ok"},
 		{"DELETE", "/cron/jobs/{name}", "Resources", "Delete a cron job", "authenticated", "Element: own jobs; admin: any (via ?component=).", []oapi{pathParam("name", "job name"), queryParam("component", "owner-only: whose job", false), deploymentQuery("admin: that deployment's")}, nil, "ok"},
 	}, joinEndpoints(sandboxEndpoints(), partitionEndpoints(), partitionModeEndpoints(), partitionConsentEndpoints(),
-		personalBindEndpoints(), partitionOpsEndpoints(), partitionMailEndpoints(), partitionBackupEndpoints(), agentQueueEndpoints(), limitsEndpoints(), appTunnelEndpoints(), agentPolicyEndpoints(), llmEndpoints(), sealedEndpoints(), delegationEndpoints(), signinsEndpoints())...)
+		personalBindEndpoints(), partitionOpsEndpoints(), partitionMailEndpoints(), partitionBackupEndpoints(), agentQueueEndpoints(), limitsEndpoints(), tileNamesEndpoints(), appTunnelEndpoints(), agentPolicyEndpoints(), llmEndpoints(), sealedEndpoints(), delegationEndpoints(), signinsEndpoints())...)
 }
 
 // OpenAPI builds the OpenAPI 3.1 document.

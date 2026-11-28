@@ -453,7 +453,7 @@ func (b *Broker) scopeRootOfKey(key string) string {
 	if key == "workspace" || key == "" {
 		return ""
 	}
-	p := strings.ReplaceAll(key, "~", "/")
+	p := b.Reg.ScopeKeyHolder(key) // the scope holding the key, never one that only spells it (registry scopekeys.go)
 	if c, ok := b.Reg.Component(p); ok && c.Scope == p {
 		return p
 	}

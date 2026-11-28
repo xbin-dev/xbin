@@ -41,6 +41,20 @@ func cmdDoctor() error {
 	for _, c := range comps {
 		byPath[c.Path] = true
 	}
+	if comps != nil {
+		// directories xbind did not register for their storage names
+		// (docs/elements.md): alerts, which every caller may read
+		var al struct {
+			Alerts []struct{ Kind, Message string } `json:"alerts"`
+		}
+		if apiJSON("GET", "/api/xbin/alerts", nil, &al) == nil {
+			for _, a := range al.Alerts {
+				if a.Kind == "tile-name" {
+					warn("%s", a.Message)
+				}
+			}
+		}
+	}
 	for _, c := range comps {
 		if strings.HasPrefix(c.ManifestErr, "scope.json (") { // what xbind refused in the tile's scope (D118)
 			warn("%s: %s", c.Path, c.ManifestErr)

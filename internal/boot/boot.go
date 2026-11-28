@@ -496,6 +496,7 @@ func (st *State) stepTerminals() error {
 	tm.Sandboxes = st.Sbx
 	tm.HasDeploymentRecord = st.Deployments.HasRecord   // the checkpoint fetch remote in sessions
 	tm.TileDeployments = st.Deployments.TileDeployments // a session's target deployment (D127p)
+	tm.LayerKey = reg.LayerKey                          // a session's layer: its tile's, or its directory's own (registry tilenameskeys.go)
 	tm.TileAt = func(rel string) (string, bool) {       // a session opens on a registered tile (term/sessiondir.go)
 		c, _, ok := reg.Resolve(rel)
 		if !ok || c == nil || c.Sealed { // (a sealed component has no terminal, D227)
@@ -503,6 +504,7 @@ func (st *State) stepTerminals() error {
 		}
 		return c.Path, true
 	}
+	tm.NotTileWhy = reg.InertWhy               // an inert directory says what it is, and where a terminal opens (registry tilenames.go)
 	wireDeploymentSessions(st.Deployments, tm) // protect and reassignment move sessions (deploywire.go)
 	return nil
 }
@@ -537,7 +539,8 @@ func (st *State) stepBroker() error {
 	dp := st.Deployments
 	brk.DeploymentHooks = broker.DeploymentHooks{
 		RewriteDeploymentOwner: dp.RewriteDeploymentOwner, ResetDeploymentState: dp.ResetDeploymentState,
-		DeploymentLeftovers: dp.DeploymentLeftovers, DeploymentCodeRoot: dp.CodeRoot,
+		SetAsideDeploymentState: dp.SetAsideDeploymentState,
+		DeploymentLeftovers:     dp.DeploymentLeftovers, DeploymentCodeRoot: dp.CodeRoot,
 		DeploymentExists: dp.HasDeployment, AddressableDeployments: dp.Addressable,
 		DeploymentSummary: dp.PrimarySummary, RestoreDeploymentState: dp.RestoreDeploymentState,
 	}
@@ -630,7 +633,8 @@ func (st *State) stepBroker() error {
 	// D229: the harnesses an agent session may run on a tile are its orgs'
 	// and the workspace's to say; the broker knows both.
 	st.Term.AgentGate = func(_ auth.Principal, tile, harness string) error { return brk.AgentHarnessGate(tile, harness) }
-	brk.HoldTermEnv = st.Term.HoldEnv // a restore swaps the terminal layer in whole (WP-9)
+	brk.HoldTermEnv = st.Term.HoldEnv     // a restore swaps the terminal layer in whole (WP-9)
+	brk.HoldTermLayer = st.Term.HoldLayer // a create moves a removed tile's layers aside (broker tilenames.go)
 	brk.ExternalURL = st.externalURL
 	brk.SweepNamespaces()               // crashed data acts become partial, unclaimed namespaces orphaned (08-data §9.3)
 	brk.LoadDeploymentBackupSchedules() // each deployment's own backup schedule (08-data §11.3)

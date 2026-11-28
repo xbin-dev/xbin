@@ -1,6 +1,7 @@
 package broker
 
 import (
+	"errors"
 	"net/http"
 	"time"
 
@@ -38,6 +39,11 @@ func (b *Broker) apiLifecycleSet(w http.ResponseWriter, r *http.Request) {
 		server.WriteJSON(w, http.StatusForbidden, map[string]string{"error": "lifecycle is the owner's to set — the tile's owner, its org's admins, or a workspace admin"})
 		return
 	}
+	// An offloaded tile's archive and stores are named after its path: never
+	// another path's (registry tilenames.go)
+	if !b.nameHeldRefusal(w, auth.PrincipalOf(r), body.Component) {
+		return
+	}
 	// A component whose source was removed (offloaded-full) may not be in the
 	// registry; only reject truly-unknown components.
 	cur := b.Reg.LifecycleState(body.Component)
@@ -63,7 +69,12 @@ func (b *Broker) apiLifecycleSet(w http.ResponseWriter, r *http.Request) {
 		if registry.IsOffloaded(cur) {
 			// what the restore left out is answered, as POST /restore does
 			r, listed, err := b.restoreTile(body.Component, "")
-			if err != nil {
+			var refused *restoreRefused
+			switch {
+			case errors.As(err, &refused): // its names (tilenames.go): nothing stopped, nothing written
+				server.WriteError(w, http.StatusConflict, "restore refused: "+err.Error(), tileNamesDocs)
+				return
+			case err != nil:
 				server.WriteError(w, http.StatusBadGateway, "restore failed: "+err.Error())
 				return
 			}

@@ -182,11 +182,11 @@ func (s *Store) ProvisionSSO(email, name string) (User, error) {
 		}
 	}
 	id := deriveSSOID(email)
-	if _, taken := s.byID[id]; taken || reservedUserIDs[id] {
+	if _, taken := s.byID[id]; taken || reservedUserIDs[id] || s.newIDRefusalLocked(id) != "" {
 		base := id
 		for n := 2; ; n++ {
 			id = fmt.Sprintf("%s-%d", base, n)
-			if _, t := s.byID[id]; !t {
+			if _, t := s.byID[id]; !t && s.newIDRefusalLocked(id) == "" {
 				break
 			}
 		}

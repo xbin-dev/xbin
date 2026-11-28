@@ -154,7 +154,7 @@ func TestPartitionMoveNotes(t *testing.T) {
 		}
 		return openOpts{part: sessionPart{on: true, tile: "apps/p", part: "user:" + user, key: "k-" + user}}
 	}
-	ana, bob, tile := o("ana").layerKey("apps/p"), o("bob").layerKey("apps/p"), o("").layerKey("apps/p")
+	ana, bob, tile := m.sessionLayer(o("ana"), "apps/p"), m.sessionLayer(o("bob"), "apps/p"), m.sessionLayer(o(""), "apps/p")
 	if ana != partLayerKey("apps/p", "k-ana") || tile != termKey("apps/p") || ana == bob {
 		t.Fatalf("layer keys: ana %q bob %q tile %q", ana, bob, tile)
 	}
@@ -192,7 +192,7 @@ func TestPartitionMoveLines(t *testing.T) {
 			continue
 		}
 		m := &Manager{}
-		key := c.o.layerKey("apps/p")
+		key := m.sessionLayer(c.o, "apps/p")
 		if n, want := m.takeMoveNote(key, layer, true), "\x1b[90mxbin: "+c.want+" moved to the new base image — "+baseMovedWhat+"\x1b[0m\r\n"; n != want {
 			t.Errorf("%s: own move %q, want %q", c.name, n, want)
 		}

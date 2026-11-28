@@ -22,6 +22,15 @@ GET    /ws/term/env?cwd=<p>        that layer's state → {exists, baseOutdated,
                                    vm:{available,reason,memMiB,vcpus}}
 ```
 
+The persistent layer a session mounts is its tile's (`.xbin/term/<the
+tile's storage name>`) when `cwd` is the tile, and its directory's own when
+`cwd` is a directory inside the tile (`.xbin/term/<util.DirKey(tile,
+cwd)>`, which no other path shares; fresh once after the 2026-11-27
+upgrade: a layer an older xbind kept for the directory is never mounted
+again — tiles.md §Tile names). `GET` and `DELETE /ws/term/env` report
+and reset that layer; for a `cwd` in no registered tile there is none:
+`exists: false`, and the reset resets nothing (204).
+
 Connect with `?cwd=<component-path>` (new session) or `?session=<id>`
 (reattach; scrollback replays first). A session may only be opened on a tile
 where the caller's access level is **terminal** (docs/auth.md), mounts its

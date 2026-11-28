@@ -419,7 +419,7 @@ func (s *fakeStore) Capture(ctx context.Context, req checkpoint.CaptureRequest) 
 	if fail != nil {
 		return checkpoint.Result{}, fail
 	}
-	branch := checkpoint.WorkTreeBranch(req.WorkTree)
+	branch := checkpoint.WorkTreeBranch(req.WorkTree, req.Tile)
 	s.mu.Lock()
 	race := s.race
 	s.mu.Unlock()
@@ -430,7 +430,7 @@ func (s *fakeStore) Capture(ctx context.Context, req checkpoint.CaptureRequest) 
 	if err != nil {
 		return checkpoint.Result{}, err
 	}
-	if checkpoint.WorkTreeBranch(req.WorkTree) != branch {
+	if checkpoint.WorkTreeBranch(req.WorkTree, req.Tile) != branch {
 		branch = ""
 	}
 	var res checkpoint.Result

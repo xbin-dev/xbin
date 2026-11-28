@@ -40,8 +40,16 @@ func TestKeys(t *testing.T) {
 	if got := RegistryID(k, "sb-1"); got != "tile:"+ck+":sb-1" {
 		t.Fatalf("RegistryID %q", got)
 	}
-	if got := Leaf(k, "sb-1"); got != "sbx-"+ck+"-sb-1" {
+	if got := Leaf(k, "sb-1"); got != "sbx-"+ck+".sb-1" {
 		t.Fatalf("Leaf %q", got)
+	}
+	// review H3: tile foo's sandbox <hash>-x and tile foo-<hash>'s sandbox x
+	// had one leaf with '-' between the key and the name
+	foo := Key{Tile: "foo"}
+	h := strings.TrimPrefix(foo.CK(), "foo-")
+	other := Key{Tile: "foo-" + h}
+	if Leaf(foo, strings.TrimPrefix(other.CK(), "foo-"+h+"-")+"-x") == Leaf(other, "x") {
+		t.Fatal("two (tile, sandbox) pairs share a leaf")
 	}
 	if got := ArchiveKey(k, d); got != ck+".sbx.sb-1.0123456789ab" {
 		t.Fatalf("ArchiveKey %q", got)
@@ -51,7 +59,7 @@ func TestKeys(t *testing.T) {
 	}
 	// A deployment's key: its ids and leaf now, its paths once they exist.
 	dk := Key{Tile: "apps/coding-sandbox", Deployment: "blue"}
-	if RegistryID(dk, "sb-1") != "tile+blue:"+ck+":sb-1" || Leaf(dk, "sb-1") != "sbx-"+ck+"+blue-sb-1" || ArchiveKey(dk, d) != "" {
+	if RegistryID(dk, "sb-1") != "tile+blue:"+ck+":sb-1" || Leaf(dk, "sb-1") != "sbx-"+ck+"+blue.sb-1" || ArchiveKey(dk, d) != "" {
 		t.Fatalf("deployment ids %q %q", RegistryID(dk, "sb-1"), Leaf(dk, "sb-1"))
 	}
 	if _, err := m.StateDir(dk, d); err == nil {

@@ -192,34 +192,40 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer dst.Close()
-	// A removed tile's deployment state at the path goes before the tree is
-	// written, so the first Rescan composes the new tile in the zero state (D119i).
-	if err := b.resetDeploymentState(path); err != nil {
-		slog.Error("a removed tile's deployment record couldn't be reset for the new tile", "tile", path, "err", err)
-	}
-	discard := func() {
+	// the directory made just above is this call's proof that nothing was
+	// there: only now the names (tilenames.go); a refused claim removes it
+	tc, ok := b.claimTileNames(w, r, path)
+	if !ok {
 		if err := removeTileDir(dst, b.Reg.Root, path); err != nil {
-			slog.Warn("git import: the failed import couldn't be removed", "tile", path, "err", err)
+			slog.Warn("the refused creation's directory couldn't be removed", "tile", path, "err", err)
 		}
+		return
 	}
+	tc.tree = madeTree(b.Reg.Root, path, dst) // a refusal removes the import (createundo.go)
+	defer tc.finish()
+	// A removed tile's deployment state at the path goes before the tree is
+	// written, so the first Rescan composes the new tile in the zero state
+	// (D119i) — put back if the import is refused.
+	tc.resetDeployments()
 	target := filepath.Join(b.Reg.Root, filepath.FromSlash(path)) // git's directory, bound from the workspace root (remoteGit, tileGit: D257)
 	if _, err := remoteGit(r.Context(), b.Reg.Root, target, 5*time.Minute, "clone", "--", url, target); err != nil {
-		discard()
-		server.WriteError(w, http.StatusBadGateway, "clone failed: "+firstLine(err.Error()))
+		tc.refuse(w, http.StatusBadGateway, "clone failed: "+firstLine(err.Error()))
 		return
 	}
 	if ref := strings.TrimSpace(body.Ref); ref != "" {
 		if out, err := tileGit(b.Reg.Root, target, nil, "checkout", "--quiet", ref); err != nil {
-			discard()
-			server.WriteError(w, http.StatusBadRequest, "no such tag/branch "+ref+": "+firstLine(err.Error())+firstLine(out))
+			tc.refuse(w, http.StatusBadRequest, "no such tag/branch "+ref+": "+firstLine(err.Error())+firstLine(out))
 			return
 		}
 	}
 	// It must actually be a xbin component: a manifest or a page at its top,
 	// looked at in the directory made above (a link there counts as nothing).
 	if !rootHasFile(dst, "xbin.json") && !rootHasFile(dst, "index.html") {
-		discard()
-		server.WriteError(w, http.StatusBadRequest, "not a xbin component (no xbin.json or index.html at the repo root)")
+		tc.refuse(w, http.StatusBadRequest, "not a xbin component (no xbin.json or index.html at the repo root)")
+		return
+	}
+	if err := tc.wrote(nil); err != nil {
+		tc.refuse(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
@@ -238,12 +244,12 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(warnings) > 0 {
-		discard()
-		_ = b.Reg.Rescan()
-		server.WriteJSON(w, http.StatusBadRequest, map[string]any{
+		out := map[string]any{
 			"error":    "import rejected: the component references things that don't exist — fix its xbin.json and re-import",
 			"warnings": warnings,
-		})
+		}
+		tc.undoInto(out) // the claim dropped, what was moved aside put back (tilenames.go)
+		server.WriteJSON(w, http.StatusBadRequest, out)
 		return
 	}
 
@@ -260,6 +266,7 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 	}
 	b.assignOwner(path, owner) // D24: creator-owned (workspace-owned for admins) unless requested
 	out := map[string]any{"path": path, "remote": url, "ref": body.Ref, "pendingGrants": pending}
+	tc.answer(out) // what a removed tile left there, moved aside (tilenames.go)
 	server.WriteJSON(w, http.StatusOK, out)
 }
 

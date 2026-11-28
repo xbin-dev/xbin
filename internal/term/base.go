@@ -199,7 +199,11 @@ func greyLine(note string) string { return "\x1b[90m" + note + "\x1b[0m\r\n" }
 // terminal is open: whether one exists, and whether it was built on an older
 // base image than the current rootfs (the terminal window's "base update").
 func (m *Manager) EnvStatus(rel string) (exists, outdated bool) {
-	return m.envStatusOf(termKey(rel))
+	key := m.dirLayer(rel)
+	if key == "" {
+		return false, false // a path in no tile has no layer
+	}
+	return m.envStatusOf(key)
 }
 
 // envStatusOf is EnvStatus for layer key.

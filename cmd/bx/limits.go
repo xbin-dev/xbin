@@ -149,7 +149,10 @@ func (t limitsTarget) String() string {
 // root tile (its path; "" for the workspace scope).
 func (t limitsTarget) rowTile() string {
 	if t.scope != "" && t.scope != "workspace" {
-		return strings.ReplaceAll(t.scope, "~", "/")
+		if strings.Contains(t.scope, "/") {
+			return t.scope // a path, which may itself hold '~' (a tile from before '~' was refused)
+		}
+		return strings.ReplaceAll(t.scope, "~", "/") // a data key
 	}
 	return t.tile
 }

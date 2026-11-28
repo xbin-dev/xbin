@@ -45,11 +45,15 @@ That `<scope>` is the scope's **data key**: its path with `/` written as `~`
 (`apps/thing` → `apps~thing`; workspace-level resources use `workspace`).
 Two paths can map to one key (`apps/thing` and a directory literally named
 `apps~thing`, or a scope at a top-level `workspace/`), so each key has one
-holder: the scope that had it first (D118). A scope whose key another scope
+holder: the scope that had it first (D118). It keeps the key once its
+directory is gone, while its data stays on disk under the key: re-created
+at its own path it gets it back, and only a workspace admin hands it to
+another (`bx tile-names release|assign`, [elements.md](/docs/elements.md)
+§Tile paths and the names xbind keeps). A scope whose key another scope
 holds keeps being a scope, but none of its resources are provisioned, and
 its tiles show a manifest error naming the holder (`bx doctor`,
 `manifestError`). Rename its directory. Creating a tile at such a path is
-refused.
+refused, and so is a `~` in a new tile's path.
 
 Roles: `reader` / `writer` as usual (`subscriber`/`publisher` accepted for
 bus).

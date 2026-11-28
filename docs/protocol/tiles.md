@@ -206,6 +206,13 @@ POST   /create                     owner/admin, a user creating a tile
                                    when it is done". A failed creation
                                    removes what it made, never what was
                                    renamed into its path meanwhile.
+                                   The same, every creator and route:
+                                   403 for a '~' in any segment and for
+                                   a path whose storage name another
+                                   path owns or several contest;
+                                   movedAside in the answer when a
+                                   removed tile's runtime state was
+                                   moved aside — §Tile names.
 POST   /clone                      same authority as /create (the
                                    ownership path rule; the deputy clamp applies)
                                    + the human must have READ on `from`
@@ -430,6 +437,166 @@ GET    /templates/{repo}/{rest...}  authenticated. Read-only dumb-HTTP git serve
                                    change to the block is a snapshot whose
                                    message says so (an empty commit when nothing
                                    else changed; trailer Xbin-Template-Block).
+```
+
+## Tile names
+
+xbind keeps a tile's state under names derived from its path: its
+**storage name** (`util.CompKey` — the path's first 24 bytes, "/" → "~",
+and a 32-bit hash) names its vault, build, Go caches, env layer, terminal
+layer, logs, run directory, cgroup leaves, archives, PRs and prefs
+buckets; its **scope data key** (`util.ScopeKey`, "/" → "~") names a
+scope's resource data. Neither is one-to-one, so each name has one owner
+path. The table, `data/tile-names.json` (`"v"` first: 2; a table of a
+newer version fails the boot closed, saying so), holds tiles and scopes —
+their paths, the names recomputed at load — and a claim stays until its
+path has been gone 30 days across a restart with nothing left under its
+names and no inert directory to take them ([elements.md](/docs/elements.md)
+§Tile paths and the names xbind keeps).
+
+- Every creation route (`/create`, `/clone`, `/templates/new`,
+  `/builtins/import`, `/git/import`), admins included, refuses a path at
+  or beneath an inert directory — 409 "<path> is a directory not
+  registered as a tile for its storage name" / "<path> lies inside <dir>,
+  a directory not registered as a tile for its storage name: nothing is
+  created in it until a workspace admin settles its name"; a path beneath
+  one inside a tile is that tile's tree — and a path whose storage name
+  another path owns or several contest: 403 "can't
+  create <path>: its storage name <key> … is <the owner, or "another path"
+  when the caller can't read it>'s — pick another path" (409 with the same
+  text for the loser of two creates racing for one name: the route claims
+  the name right before it writes). A '~' in any segment of a new path is refused at
+  once, like '+': 403 "can't create <path>: '~' isn't allowed in tile names
+  ("/" and "~" map to one data key) — pick another path".
+- **Re-creating at a removed tile's path.** Unless they are the creator's
+  own (the person the path's owner entry names; of the nested tiles under
+  it, those whose owner entry names that person), the route moves the
+  runtime state left under the names of the path and of every path under
+  it that holds one (a nested tile the new tree may bring back) — terminal
+  layers,
+  their directories' layers, env layers, builds, Go caches, logs, people's
+  prefs buckets (main's, directories', deployments'), and the tile
+  sandboxes their managers defined (stopped; their definitions dropped
+  from `data/sandboxes.json` into the aside directory's `sandboxes.json`,
+  their state with them) — to `.xbin/aside/<UTC time>-<key>[-<n>]/`, each
+  under its workspace-relative path, beside a `moved.json`, and says so in
+  its answer: `movedAside: {dir, path, time, moved: [<workspace-relative
+  path as it was, or data/sandboxes.json#<tile>>], kept: [<the removed
+  tile's vault, resource data, PR and backup records left in place>]}`.
+  **A refused creation changes nothing** — this one included: every route
+  checks what it can before it claims, and one refused (or failing) after
+  the claim and the move — a clone whose uses don't resolve, a repository
+  that isn't a tile, a move that fails, a scaffold, builtin or template
+  whose write fails midway (ENOSPC, EIO) — removes what it wrote
+  (everything in a directory the route made; in one that was there, only
+  what is new), puts back the removed tile's deployment record and journal
+  it reset (D119i) and what it moved aside, brings parked sandboxes back
+  and drops its claim; only what could not be put back is said, as
+  `movedAside` in the error answer. Every terminal layer that moves is held while it moves (its
+  sessions ended): one that hasn't let go within 5 s — 409 naming the
+  layer (`.xbin/term/<key>`), try again.
+  xbind never deletes anything in `.xbin/aside/`. Vault secrets, resource
+  data and the other leftovers refuse a member (403, as before); an
+  admin's create keeps them.
+- A directory the scan finds is **inert** when its storage name another
+  path owns; when it shares one with other paths none of which held it
+  (contested: also at the first boot with no table, for tiles that already
+  share one — no scan order and no later route picks a winner, only an
+  admin's assignment); when it is spelled with a '~' the table doesn't
+  know; when it is new and its path is over 1 KiB; when its name is new to
+  it and xbind keeps state under that name no claim explains (a vault, a
+  terminal layer, a build, resource data … — `unexplained`); or when it
+  lies inside such a directory. No component: every plane answers 404 for
+  it and beneath it — `/c/`, frame tokens, sessions, its backend, vault,
+  resources, its parent's checkpoints and deployments — never as the tile
+  it sits in. `GET /alerts` carries one alert of kind `tile-name` per such
+  directory, for admins and the readers of the tile it sits in; `GET
+  /components/<path>` answers 404 with the reason.
+- A directory inside a tile is no tile and claims nothing: a terminal
+  session there keeps its layer, and a frame of a sub-path its prefs
+  bucket, under `util.DirKey(tile, path)` — the tile's storage name, `+`,
+  and 32 hex digits of SHA-256 of the full path — which no other path can
+  share. A layer an older xbind kept for a directory (under its storage
+  name) is never mounted again: the directory's terminal starts on a fresh
+  layer once, the old one stays on disk.
+  `GET /backups?component=`, `POST /restore` and `POST /lifecycle` answer
+  409 for a path whose storage name is another's. A restore (and the
+  restore that brings an offloaded tile back) claims the path's names, and
+  the scope data key when the archive roots a scope, before it stops the
+  tile or writes anything — a path with no claim is a restored tile's, not
+  a newcomer's; the `~` rule for new names is not asked of it. 409, with
+  nothing stopped or written, when another path holds either name, the name
+  is contested or may be a tile's in an unread pending directory, the
+  archive roots a scope and another registered tile or scope has the same
+  scope data key by another spelling, or the path lies inside an inert
+  directory. A restore that fails afterwards drops what it claimed. A
+  creation route's claim whose storage name could be one of a tile in an
+  unread pending directory is refused, 409 "not yet".
+- **Pending directories.** The first boot (no table) is one scan, the
+  first whose workspace root opened, and writes the table. A directory a
+  scan can't open or list for a reason that says nothing (EIO, EMFILE,
+  ENOTCONN — every errno but ENOENT, ENOTDIR, ELOOP, EXDEV, EACCES, EPERM
+  and ENAMETOOLONG) is pending, kept in the table with why and since when:
+  nothing beneath it is registered that wasn't (a walked newcomer there is
+  inert with `pending`), and the scan that reads one pending since the
+  first boot (`unread`) admits what is beneath it as the first boot would.
+  `GET /alerts` carries one admins' alert of kind `tile-name` while any
+  is. A deployment URL into an inert directory
+  (`/c/<tile>+<name>/<inert>/…`) is a 404 as the plain one is.
+
+```
+GET    /tile-names                 admin. → {refused: [{path, key, holder?,
+                                   others?, tilde?, tooLong?, unexplained?,
+                                   inside?, pending?, message}], claims: {comp,
+                                   scope, contested} (counts), unexplained:
+                                   [<path>] (state under a name no claim
+                                   explains: at most 50 of the other stores,
+                                   then at most 50 terminal layers),
+                                   unexplainedLayers: <how many terminal
+                                   layers no claim explains — most likely
+                                   sub-directories' from before 2026-11-27>,
+                                   aside: [{dir, path, time,
+                                   moved, bytes, partial?}] (newest first;
+                                   bytes counted over at most 200,000
+                                   entries, partial past that), pending:
+                                   [{path, why, since, unread?}] (the
+                                   directories no scan could read, "." the
+                                   workspace root; unread: not read since
+                                   names were first kept — what is beneath
+                                   it is admitted as the first boot would
+                                   when it is)}; ?path=<p>
+                                   adds path: {path, compKey, compHolder,
+                                   scopeKey, scopeHolder, contest}. bx
+                                   tile-names.
+POST   /tile-names/assign          a workspace admin as a person (their
+                                   session, bx, the root token, the admin
+                                   console they drive; never tile code).
+                                   body {path, force?} → {path, moved (in
+                                   words), moves: {compKey?, from?,
+                                   fromLive?, contest?,
+                                   scopeKey?, scopeFrom?, scopeFromLive?,
+                                   stores}, refused}. path owns its storage
+                                   name (and, when a scope roots there, its
+                                   scope data key), taken from its holder,
+                                   from the paths contesting it, or free;
+                                   what is stored under them becomes
+                                   path's. While the holder is a registered
+                                   tile or a live scope: 409 {error,
+                                   moves}, spelling out what would move and
+                                   that the holder stops being a tile —
+                                   send force: true. 400 for a path that is
+                                   no tile path (xbin/… included).
+POST   /tile-names/release         the same callers. body {path} → {path,
+                                   released: [<key> | scope:<key>],
+                                   refused}. Drops every name path owns —
+                                   for a removed tile whose state is gone
+                                   or meant for whoever is given the name
+                                   next (a directory that appears under it
+                                   while state is left stays inert; a
+                                   creation route takes it). 409 for a
+                                   registered tile or a live scope. A
+                                   contested name is never released: an
+                                   assignment settles it.
 ```
 
 ## Lifecycle

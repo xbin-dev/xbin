@@ -276,6 +276,16 @@ func (s *Server) apiComponent(w http.ResponseWriter, r *http.Request) {
 	p := r.PathValue("path")
 	c, ok := s.Reg.Component(p)
 	if !ok {
+		// a directory not registered for its storage name says why, to whoever may read it (registry tilenames.go)
+		who := auth.PrincipalOf(r)
+		reads := func(o string) bool {
+			t := s.Reg.EnclosingTile(o)
+			return who.CanReadTile(o) || t != "" && who.CanReadTile(t)
+		}
+		if nr, refused := s.Reg.NameRefusalOf(p); refused && reads(p) {
+			apiErr(w, http.StatusNotFound, "no such component: "+nr.Message(reads))
+			return
+		}
 		apiErr(w, http.StatusNotFound, "no such component")
 		return
 	}
@@ -372,6 +382,11 @@ func (s *Server) apiFrameToken(w http.ResponseWriter, r *http.Request) {
 		// registered component. A path with the shape of a tile's is
 		// minted as before — a tile just written is not registered until
 		// the next scan, and its frame asks at once.
+		apiErr(w, http.StatusNotFound, "no such component: "+comp)
+		return
+	} else if _, inert := s.Reg.InertAt(comp); !registered && inert {
+		// nothing at or beneath a directory not registered for its storage
+		// name is a frame's (registry tilenames.go)
 		apiErr(w, http.StatusNotFound, "no such component: "+comp)
 		return
 	}

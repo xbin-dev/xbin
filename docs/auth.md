@@ -1183,6 +1183,19 @@ creation (clone, workspace-template instantiate) additionally requires
   another path`). A directory named so before 2026-09-28 keeps resolving,
   but can't get deployments
   ([changes/2026-09-28-plus-in-tile-names.md](/docs/changes/2026-09-28-plus-in-tile-names.md));
+- **holding `~`**, or **whose storage name another path owns or several
+  contest** (a tile's, a removed tile's) — refused for everyone, admins
+  included, on every creation path: "/" and "~" map to one scope data key,
+  and the storage name (the path's first 24 bytes and a 32-bit hash) names
+  the vault, build and terminal layer. The other path is named only to
+  whoever may read it; the route claims the name before it writes, so a
+  create racing for the same name gets 409. For anyone but the person the
+  path's owner entry names, a removed tile's runtime state there (terminal
+  layers, env layers, build, Go caches, log) is moved aside before the
+  tile is written; the leftovers above still refuse a member, and resource
+  data left there now counts among them
+  ([elements.md](/docs/elements.md) §Tile paths and the names xbind keeps;
+  [changes/2026-11-27-tile-names.md](/docs/changes/2026-11-27-tile-names.md)).
 - **a directory with files in it that isn't a tile** (an admin's, a removed
   tile's whose `xbin.json` went): its files would become the new owner's to
   read, which nothing decided. `create`, template instantiate and builtin

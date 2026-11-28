@@ -3,6 +3,7 @@ package broker
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -201,6 +202,11 @@ func (b *Broker) prLoad(target string, n int) (*prMeta, error) {
 	var m prMeta
 	if err := json.Unmarshal(data, &m); err != nil {
 		return nil, err
+	}
+	if m.Target != target {
+		// the store is keyed by CompKey, which two paths can share: a PR
+		// is its own target's only (registry tilenames.go)
+		return nil, fs.ErrNotExist
 	}
 	return &m, nil
 }

@@ -59,6 +59,20 @@ func (e nestedTile) Error() string {
 
 func (e nestedTile) Is(target error) bool { return target == ErrNestedTile }
 
+// ErrInert is a qualified path whose remainder lies at or beneath an inert
+// entry (tilenames.go): no tile's, so nothing there is served — a 404 on
+// the wire, as for the same path unqualified (fifth review F5).
+var ErrInert = errors.New("not registered for its storage name")
+
+// inertEntry is ErrInert for the inert entry at path.
+type inertEntry struct{ path string }
+
+func (e inertEntry) Error() string {
+	return e.path + " is not registered as a tile (its storage name: bx tile-names): nothing at or beneath it is served"
+}
+
+func (e inertEntry) Is(target error) bool { return target == ErrInert }
+
 // ResolveRef maps a cleaned path (util.SafeJoin already applied; no leading
 // "/c/" or "/api/") or a tile ref to the component it names, the deployment
 // it acts on, and the remainder beneath the tile. qualified reports that the
@@ -125,6 +139,9 @@ func (r *Registry) split(p string, base *Component, baseOK bool, d DeploymentLoo
 		name, rest = segs[i][j+1:], path.Join(segs[i+1:]...)
 		if !d.HasDeployment(tile, name) {
 			return tc, name, "", true, util.NoDeployment(tile, name)
+		}
+		if nr, inert := r.InertAt(path.Join(tile, rest)); inert {
+			return tc, name, "", true, inertEntry{nr.Path} // Resolve says "none" in it: never the tile's file
 		}
 		if n, _, deeper := r.Resolve(path.Join(tile, rest)); deeper && n.Path != tile {
 			return tc, name, "", true, nestedTile{n.Path}

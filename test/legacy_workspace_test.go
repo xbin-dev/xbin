@@ -87,6 +87,15 @@ func TestLegacyWorkspaceBootsTwice(t *testing.T) {
 			t.Errorf("first boot changed %s, which no migration is allowed to touch (docs/compat.md rule 1)", rel)
 		}
 	}
+	// the storage-name table is new at this boot; nothing under data/ goes
+	if _, ok := after1["data/tile-names.json"]; !ok {
+		t.Error("the first boot wrote no data/tile-names.json")
+	}
+	for rel := range before {
+		if _, ok := after1[rel]; !ok && strings.HasPrefix(rel, "data/") {
+			t.Errorf("the first boot removed %s", rel)
+		}
+	}
 
 	// ---- boot #2: nothing changes ----
 	bootOnce(t, ws)

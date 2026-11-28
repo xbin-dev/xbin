@@ -189,7 +189,7 @@ func quarantine(dir string) (string, error) {
 }
 
 func (s *Store) capture(ctx context.Context, dir, q string, req CaptureRequest, c Caps) (Result, error) {
-	head, branch := workTreeHead(req.WorkTree), WorkTreeBranch(req.WorkTree)
+	head, branch := workTreeHead(req.WorkTree, req.Tile), WorkTreeBranch(req.WorkTree, req.Tile)
 	p, err := s.settledPass(ctx, dir, q, req.Source, nil, nil)
 	if err != nil && indexBroken(err) {
 		// a corrupt index, or one naming objects a killed run never
@@ -221,7 +221,7 @@ func (s *Store) capture(ctx context.Context, dir, q string, req CaptureRequest, 
 	if r := p.failures(req.Tile); r != nil {
 		return Result{}, r
 	}
-	if WorkTreeBranch(req.WorkTree) != branch {
+	if WorkTreeBranch(req.WorkTree, req.Tile) != branch {
 		branch = "" // HEAD moved while the work tree was read: no one branch
 	}
 	res := Result{Warnings: p.warnings(), Branch: branch}
@@ -669,11 +669,11 @@ func indexBroken(err error) bool {
 
 // workTreeHead is the commit the tile's own repository has checked out, for
 // the Xbin-Work-Tree-Head trailer: .git/HEAD and the loose or packed ref it
-// names, read beneath the work tree, 40 hex digits or "". Best effort and
-// untrusted: git never runs on the tile's repository for it (06-security T1),
-// and a gitfile is never followed out of the tile.
-func workTreeHead(wt string) string {
-	head, ok := readBeneath(wt, ".git/HEAD", 4<<10)
+// names, read beneath the work tree (tileFile), 40 hex digits or "". Best
+// effort and untrusted: git never runs on the tile's repository for it
+// (06-security T1), and a gitfile is never followed out of the tile.
+func workTreeHead(wt, tile string) string {
+	head, ok := tileFile(wt, tile, ".git/HEAD", 4<<10)
 	if !ok {
 		return ""
 	}
@@ -685,13 +685,13 @@ func workTreeHead(wt string) string {
 	if !ok || !refNameOK(ref) {
 		return ""
 	}
-	if id, ok := readBeneath(wt, ".git/"+ref, 4<<10); ok {
+	if id, ok := tileFile(wt, tile, ".git/"+ref, 4<<10); ok {
 		if id = strings.TrimSpace(id); len(id) == 40 && fullID(id) {
 			return id
 		}
 		return ""
 	}
-	packed, _ := readBeneath(wt, ".git/packed-refs", 16<<20)
+	packed, _ := tileFile(wt, tile, ".git/packed-refs", 16<<20)
 	for _, line := range strings.Split(packed, "\n") {
 		if id, name, ok := strings.Cut(strings.TrimSpace(line), " "); ok && name == ref && len(id) == 40 && fullID(id) {
 			return id
@@ -701,13 +701,14 @@ func workTreeHead(wt string) string {
 }
 
 // WorkTreeBranch is the branch the tile's own repository has checked out
-// in work tree wt: .git/HEAD's "ref: refs/heads/<name>", read beneath the
-// work tree like workTreeHead, with no git run (D131). "" for a detached
-// HEAD, no repository, a gitfile, a name BranchNameOK refuses, or anything
-// else unreadable: none of them is a branch. Best effort and untrusted, as
-// the trailer is; an assigned branch only ever compares against it.
-func WorkTreeBranch(wt string) string {
-	head, ok := readBeneath(wt, ".git/HEAD", 4<<10)
+// in work tree wt, tile's directory: .git/HEAD's "ref: refs/heads/<name>",
+// read beneath the work tree like workTreeHead (tileFile), with no git run
+// (D131). "" for a detached HEAD, no repository, a gitfile, a name
+// BranchNameOK refuses, or anything else unreadable: none of them is a
+// branch. Best effort and untrusted, as the trailer is; an assigned branch
+// only ever compares against it.
+func WorkTreeBranch(wt, tile string) string {
+	head, ok := tileFile(wt, tile, ".git/HEAD", 4<<10)
 	if !ok {
 		return ""
 	}
@@ -731,18 +732,19 @@ func BranchNameOK(name string) bool {
 }
 
 // BranchExists reports whether the tile's own repository in work tree wt
-// has branch name: a loose ref or a packed-refs line, read beneath the work
-// tree with no git run. Best effort: git switch -c is what refuses an
-// existing name (D131); this lets a dry run say so first.
-func BranchExists(wt, name string) bool {
+// (tile's directory) has branch name: a loose ref or a packed-refs line,
+// read beneath the work tree (tileFile) with no git run. Best effort: git
+// switch -c is what refuses an existing name (D131); this lets a dry run
+// say so first.
+func BranchExists(wt, tile, name string) bool {
 	if !BranchNameOK(name) {
 		return false
 	}
 	ref := "refs/heads/" + name
-	if _, ok := readBeneath(wt, ".git/"+ref, 4<<10); ok {
+	if _, ok := tileFile(wt, tile, ".git/"+ref, 4<<10); ok {
 		return true
 	}
-	packed, _ := readBeneath(wt, ".git/packed-refs", 16<<20)
+	packed, _ := tileFile(wt, tile, ".git/packed-refs", 16<<20)
 	for _, line := range strings.Split(packed, "\n") {
 		if _, n, ok := strings.Cut(strings.TrimSpace(line), " "); ok && n == ref {
 			return true
@@ -758,14 +760,27 @@ func refNameOK(ref string) bool {
 		!strings.Contains(ref, "/.") && !strings.HasSuffix(ref, "/") && !strings.HasSuffix(ref, ".lock")
 }
 
-// readBeneath reads a small regular file beneath dir, never following a
-// symlink out of it (C5).
-func readBeneath(dir, rel string, limit int64) (string, bool) {
-	f, err := fsutil.OpenBeneath(dir, rel)
+// tileFile reads rel inside tile's work tree wt (<root>/<tile>): the tile's
+// directory reached from the workspace root without a symbolic link — a
+// parent tile's writer who swaps a directory on a nested tile's path for a
+// link can't have another tile's repository read for it — then rel beneath
+// it (fsutil.OpenIn: no link out of the tile), a regular file of at most
+// limit bytes. false for anything else, and for a wt that isn't
+// <root>/<tile>.
+func tileFile(wt, tile, rel string, limit int64) (string, bool) {
+	wt = filepath.Clean(wt)
+	root, ok := strings.CutSuffix(wt, string(filepath.Separator)+filepath.FromSlash(tile))
+	if !ok || tile == "" || !cleanRel(tile) {
+		return "", false
+	}
+	f, err := fsutil.OpenIn(root, tile, rel)
 	if err != nil {
 		return "", false
 	}
 	defer f.Close()
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return "", false
+	}
 	b, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil || int64(len(b)) > limit {
 		return "", false

@@ -388,6 +388,11 @@ func cmdLogs(args []string) error {
 		// so the file can't answer: xbind serves the same log (16-open-questions Q23).
 		return logsFromAPI(comp, follow, nil)
 	}
+	if h, other := hostNameHolder(ws, comp); other {
+		// the log named after comp is another path's (a directory not
+		// registered for its name: docs/elements.md, bx tile-names)
+		return fmt.Errorf("%s has no logs of its own: its storage name %s belongs to %s (bx tile-names %s)", comp, util.CompKey(comp), h, comp)
+	}
 	path := filepath.Join(ws, ".xbin", "log", util.CompKey(comp)+".log")
 	f, err := os.Open(path)
 	if err != nil {

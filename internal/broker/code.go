@@ -205,9 +205,17 @@ func (b *Broker) requireCodeRead(w http.ResponseWriter, r *http.Request, comp st
 	if sealedRefused(w, sealedNone(comp, sealedNoSource)) {
 		return false
 	}
+	// the tile whose tree comp is in (registry TreeOf, past an inert entry,
+	// which Resolve stops at): what is read there is that tile's source —
+	// and nothing at or inside an inert entry is read through this API
+	t := b.Reg.TreeOf(comp)
+	if t.Inert != nil {
+		server.WriteError(w, http.StatusNotFound, "no such component: "+comp, "/docs/elements.md")
+		return false
+	}
 	tile := comp
-	if c, _, ok := b.Reg.Resolve(comp); ok && c != nil {
-		tile = c.Path
+	if t.Tile != "" {
+		tile = t.Tile
 	}
 	if sealedRefused(w, sealedNone(tile, sealedNoSource)) {
 		return false

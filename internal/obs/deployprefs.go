@@ -55,9 +55,12 @@ func (e prefsRefusal) Unwrap() error { return e.error }
 // refused (403), or the store's (500, as always).
 func writePrefsErr(w http.ResponseWriter, err error) {
 	var refused prefsRefusal
+	var taken prefsNameRefusal
 	switch {
 	case errors.Is(err, util.ErrNoDeployment):
 		server.WriteError(w, http.StatusNotFound, err.Error(), "/docs/protocol.md")
+	case errors.As(err, &taken):
+		server.WriteError(w, http.StatusConflict, err.Error(), "/docs/elements.md")
 	case errors.As(err, &refused):
 		server.WriteError(w, http.StatusForbidden, err.Error(), "/docs/auth.md")
 	default:

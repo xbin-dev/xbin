@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"os"
 	"path"
@@ -16,6 +17,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/jsonc"
@@ -472,11 +474,21 @@ type Registry struct {
 	workspace  WorkspaceManifest
 	sealed     []SealedCode        // the sealed components of the last scan (sealed.go)
 	keys       scopeKeys           // who holds each scope data key (scopekeys.go)
+	names      tileNames           // who owns each storage name and scope data key (tilenames.go)
 	reads      map[string]tileRead // what the last scan read of each tile's directory (scan.go; a scan's own, under partScan)
 	scanned    [2]int              // the last scan's directories walked, and opened (tests: scan_bench_test.go)
-	wsBadRes   string              // invalid workspace resource names last warned about (resnames.go)
-	views      viewCache           // deployment views and the checkpoints they read (deployview.go)
-	partScan   partitionScan       // serializes Rescan; what it logged (partition.go)
+	// nameRefused: the directories the last scan did not register for their
+	// names (tilenames.go), by path.
+	nameRefused map[string]NameRefusal
+	unexplained []string // name-keyed state no owner explains, terminal layers aside (tilenamesorphans.go)
+	// the terminal layers no owner explains (the first maxUnexplained) and
+	// how many
+	unexplainedLayers     []string
+	unexplainedLayerCount int
+	lookedGen             atomic.Uint64 // 1 + the table's generation unexplained was computed at (0: never)
+	wsBadRes              string        // invalid workspace resource names last warned about (resnames.go)
+	views                 viewCache     // deployment views and the checkpoints they read (deployview.go)
+	partScan              partitionScan // serializes Rescan; what it logged (partition.go)
 }
 
 func Open(root string) (*Registry, error) { return OpenSealed(root, nil) }
@@ -490,6 +502,9 @@ func OpenSealed(root string, sealed func() []SealedCode) (*Registry, error) {
 	}
 	return r, nil
 }
+
+// listFails, in tests, fails the walk's listing of a directory.
+var listFails func(rel string) error
 
 // Rescan walks the workspace and rebuilds the component/scope tables. It is
 // cheap (directory metadata only) and called on debounced file changes.
@@ -527,6 +542,12 @@ func (r *Registry) Rescan() error {
 			return filepath.SkipDir
 		}
 		sc.dirs = append(sc.dirs, rel)
+		if listFails != nil {
+			if lerr := listFails(rel); lerr != nil {
+				sc.unlisted(rel, lerr) // as the walk's ReadDir would have
+				return filepath.SkipDir
+			}
+		}
 		return nil
 	})
 	if err != nil {
@@ -534,8 +555,6 @@ func (r *Registry) Rescan() error {
 	}
 	sc.read()
 	r.reads, r.scanned = sc.reads, [2]int{len(sc.dirs), sc.opened}
-	composePinnedScopes(scopes, comps, pinned)
-	sealed := r.addSealed(comps, scopes) // after the walk: nothing in the workspace takes their paths (sealed.go)
 
 	ws := WorkspaceManifest{Schema: 1}
 	if b, err := os.ReadFile(filepath.Join(r.Root, "xbin.json")); err == nil {
@@ -543,6 +562,33 @@ func (r *Registry) Rescan() error {
 			return fmt.Errorf("workspace xbin.json: %w", err)
 		}
 	}
+	// One owner per storage name (tilenames.go): a directory whose name is
+	// another path's, or contested, or spelled with a '~' xbind never knew,
+	// or inside such a directory, is an inert entry, no component — before
+	// anything below derives a name for it. The first boot also claims what
+	// xbind holds records for (recordedPaths).
+	paths := make([]string, 0, len(comps))
+	for p := range comps {
+		paths = append(paths, p)
+	}
+	recorded := func() []string { return recordedPaths(r.Root, ws) }
+	nameRefused, known, err := r.names.admit(r.Root, paths, recorded, scanPending{dirs: sc.pending, rootFailed: sc.rootFailed})
+	if err != nil {
+		return err
+	}
+	for p := range nameRefused {
+		delete(comps, p)
+		delete(pinned, p)
+	}
+	for p, sm := range scopes { // a scope at or inside an inert entry provisions nothing
+		if nr, ok := nameRefused[p]; ok {
+			refuseScope(sm, p, "the directory is not registered for its storage name ("+nr.Message(nil)+")")
+		} else if a := refusedAncestor(nameRefused, p); a != "" {
+			refuseScope(sm, p, "it lies inside "+a+", which is not registered for its storage name")
+		}
+	}
+	composePinnedScopes(scopes, comps, pinned)
+	sealed := r.addSealed(comps, scopes) // after the walk: nothing in the workspace takes their paths (sealed.go)
 
 	// Assign nearest-ancestor scope to each component.
 	for _, c := range comps {
@@ -551,9 +597,26 @@ func (r *Registry) Rescan() error {
 
 	r.settlePartitions(comps, scopes, sealedView(ws, sealed, nil)) // before the lock: the mode store may read the registry
 
+	held := r.keys.resolve(r.Root, scopes, sealedScopes(comps), &r.names, known) // one holder per data key (D118)
+	walked := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		walked[p] = true
+	}
+	// a claim long gone with nothing left to protect goes; at the first boot
+	// too, so that the second changes nothing (tilenamesprune.go)
+	r.names.prune(r.Root, walked, scopes, nameRefused, recorded)
+	_ = r.names.save(r.Root) // the scan's claims on disk before it is published; a failure is retried at the next change
+	if len(sc.pending) > 0 {
+		first := slices.Sorted(maps.Keys(sc.pending))
+		if len(first) > 5 {
+			first = first[:5]
+		}
+		slog.Warn("tile names: directories could not be read for a reason that says nothing: what is beneath them is kept as last read, or not yet read, until a scan reads them (bx tile-names)",
+			"dirs", len(sc.pending), "first", strings.Join(first, " | "))
+	}
 	r.mu.Lock()
 	r.warnWorkspaceResources(ws)
-	r.keys.resolve(r.Root, scopes, sealedScopes(comps)) // one holder per data key (D118)
+	r.keys.held = held
 	for _, c := range comps {
 		if sm := scopes[c.Scope]; sm != nil && sm.Err != "" {
 			if c.ManifestErr != "" {
@@ -562,10 +625,20 @@ func (r *Registry) Rescan() error {
 			c.ManifestErr += sm.Err
 		}
 	}
-	r.components, r.scopes, r.workspace, r.sealed = comps, scopes, ws, sealed
+	r.components, r.scopes, r.workspace, r.sealed, r.nameRefused = comps, scopes, ws, sealed, nameRefused
 	r.mu.Unlock()
+	if r.names.generation()+1 != r.lookedGen.Load() {
+		// at the first scan, and whenever the table changed since the last
+		// look (a claim, a pending directory read, a prune); a route that
+		// moves state aside or restores it looks again itself (RefreshUnexplained)
+		r.lookForUnexplained()
+	}
 	return nil
 }
+
+// RefreshUnexplained looks again for state no owner explains (after an
+// admin assigned or released names).
+func (r *Registry) RefreshUnexplained() { r.lookForUnexplained() }
 
 // readManifest parses b, an xbin.json, into c.Manifest and records what
 // xbind refuses in it as c.ManifestErr; false when it doesn't parse.
@@ -636,6 +709,9 @@ func (r *Registry) NoteProblem(p, problem string) {
 
 // Resolve finds the longest component prefix of urlPath ("a/b/c/x.js" →
 // component "a/b/c" if registered, else "a/b", …) and returns the remainder.
+// An inert entry (a directory not registered for its storage name,
+// tilenames.go) on the way answers nothing: what lies in it is never the
+// tile above's.
 func (r *Registry) Resolve(urlPath string) (*Component, string, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -644,6 +720,9 @@ func (r *Registry) Resolve(urlPath string) (*Component, string, bool) {
 	for p != "" {
 		if c, ok := r.components[p]; ok {
 			return c, rest, true
+		}
+		if _, inert := r.nameRefused[p]; inert {
+			return nil, "", false
 		}
 		i := strings.LastIndex(p, "/")
 		if i < 0 {

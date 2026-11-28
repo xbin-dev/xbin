@@ -113,7 +113,7 @@ migrations is checked against it.
     approval) — and a character refused in **new** tile names, which is
     refused at once and never touches an existing tile, also with a
     changelog entry and a migration note (D82's `:`; `+`, *Tile
-    deployments* below).
+    deployments* below; `~`, *Tile names* below).
 
 ## Tile asset URLs (strict tile asset gating)
 
@@ -603,6 +603,69 @@ does nothing sees no change. For every one a release adds:
   leaves its data on disk, unused. Downgrading across a data format change
   of one holds that component and touches nothing
   ([sealed.md](/docs/sealed.md) → Upgrades, downgrades and data).
+
+## Tile names (2026-11-27)
+
+A tile's state is kept under names made from its path (its storage name,
+its scope's data key); each name now has one owner path, recorded by path in
+`data/tile-names.json` (tiles and scopes; [elements.md](/docs/elements.md)
+§Tile paths and the names xbind keeps). Security fixes, closed at once
+(rule 11):
+
+- **Nothing is renamed, moved or deleted at the upgrade or at any scan**
+  (rules 1, 9). The first boot — one scan, the first whose workspace root
+  opened — writes the table, giving every tile there, and every path xbind
+  holds records for, its names; a directory it couldn't read for a reason
+  that says nothing is pending, and the tiles beneath it get their names
+  as the first boot would once a scan reads it. The second boot changes
+  nothing, the table included. The aged-workspace fixtures check that nothing in the workspace
+  goes and that the files new after two boots are the previous release's
+  plus the table; a workspace of the shipped scaffold, examples, builtin
+  tiles and templates boots with no refusal and no unexplained state.
+- **What an existing workspace can see at that boot**: nothing, unless two
+  tiles already share a storage name (a 32-bit collision of paths with the
+  same first 24 bytes — chosen, or an accident): then both are inert, with
+  an alert for admins, until an admin assigns the name (`bx tile-names
+  assign`). Two scopes sharing a data key were already refused that way
+  (D118). Admins may also see an alert listing state no claim explains.
+- **Answers that were 2xx at v0.3.79 and are 4xx now, on a workspace with
+  no collision**: a create with `~` in the path (403; a `~` directory made
+  by hand after the upgrade is inert, its `/c/` 404); `POST /users` for a
+  new account named `root` or with an existing account's storage name
+  (400); a member's create at a path where only a removed scope's resource
+  data is left (403, listed among the leftovers); a directory made after the
+  upgrade whose path is over 1 KiB, and one appearing under a name that
+  still has state nothing explains — a tile removed before the upgrade with
+  no record of it, or one made while an older xbind ran — inert until an
+  admin assigns it (`/c/` 404); a restore of a tile whose archive roots a
+  scope while another live tile or scope spells the same scope data key
+  (409); while a directory is unreadable since the upgrade's first scan, a
+  new tile whose storage name could be one of a tile in it (409 "not
+  yet"). Nothing else: a `~` tile from before is restored and brought back
+  from offload as at v0.3.79. (A terminal at a folder that
+  is no tile answers 403 since 2026-11-15, not v0.3.79: that is the
+  terminals-on-tiles change, *Three narrowings* above, not this one.)
+- **Widened back**: an admin creating at another's removed tile's path is
+  200 as at v0.3.79 (the runtime state is moved aside first, said in the
+  answer); a frame token is minted as at v0.3.79 (but not at or inside an
+  inert directory); terminals and prefs in directories need nothing new.
+- **Additive wire** (rule 2): `GET /tile-names`, `POST
+  /tile-names/assign|release`, `movedAside` in the creation routes'
+  answers, alert kind `tile-name`, the reason in `GET /components/<path>`'s
+  404; `bx tile-names` (rule 6). `.xbin/aside/` is new, xbind's own, and
+  xbind never deletes in it.
+- **Starting fresh, once**: a terminal opened in a directory inside a tile
+  starts from a fresh root layer once after the upgrade (the old one stays
+  on disk, never mounted again); a sub-path frame's prefs start empty once.
+- **A removed tile's name stays reserved** for its path until the path has
+  been gone 30 days, across a restart, with nothing left under it.
+- **Old shells and consoles** show the alert as a line of text.
+- **Downgrading**: an older xbind ignores the table and `.xbin/aside/`
+  (names are shared again as before), uses the old names for directories'
+  terminal layers again (the new ones stay on disk, ignored) and reads
+  `data/scope-keys.json`, which this xbind imported and stopped writing. At
+  the next upgrade the table is used again; a tile the older xbind made
+  that left state under its name is inert until an admin assigns it.
 
 ## What this does *not* promise
 

@@ -1,15 +1,10 @@
 package registry
 
 import (
-	"encoding/json"
 	"fmt"
-	"log/slog"
-	"os"
-	"path/filepath"
 	"slices"
 	"sort"
 
-	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -26,62 +21,44 @@ import (
 // provisioned, mounted, backed up or removed for it), and its tiles carry
 // the reason as a manifest error.
 //
-// Which scope holds a contested key:
+// Which scope holds a key (tilenames.go keeps the claims, sticky):
 //   - the workspace scope always holds "workspace";
-//   - otherwise the holder recorded in data/scope-keys.json, written the
-//     first time the key is contested, and kept while that holder's
-//     directory exists (so a restart doesn't hand the key to a newcomer);
-//   - otherwise the scope that held the key at the previous scan (the
-//     existing scope beats the new one);
-//   - when nothing tells (a collision that predates this check, at the first
+//   - a sealed component's scope always holds its own;
+//   - otherwise the scope the claims table names — even once its directory
+//     is gone: its data stays on disk under the key, and a later scope
+//     spelling the key must not inherit it (an admin releases the claim:
+//     bx tile-names release);
+//   - otherwise, a scope alone with the key takes it (and its claim);
+//   - when nothing tells (a collision that predates the table, at the first
 //     boot, or two scopes that appeared in the same scan), every claimant is
-//     refused until one is renamed.
+//     refused until one is renamed or an admin assigns the key. A scope
+//     spelled with a '~' the table doesn't know never takes a key.
+//
+// data/scope-keys.json, where D118 recorded only contested keys, is
+// imported at the first boot with a table and no longer written.
 
-const scopeKeysFile = "scope-keys.json" // under data/
+const scopeKeysFile = "scope-keys.json" // under data/; read once (tilenames.go)
 
 // wsKey is the workspace scope's data key (util.ScopeKey("")).
 var wsKey = util.ScopeKey("")
 
-// scopeKeys is the registry's memory of who holds each data key.
+// scopeKeys is the registry's memory of who holds each data key at the
+// last scan.
 type scopeKeys struct {
-	held   map[string]string // key → the scope that held it at the last scan
-	claims map[string]string // key → holder of a contested key (persisted)
-	loaded bool
-}
-
-func (k *scopeKeys) claimsPath(root string) string {
-	return filepath.Join(root, "data", scopeKeysFile)
-}
-
-func (k *scopeKeys) load(root string) {
-	k.loaded = true
-	k.claims = map[string]string{}
-	b, err := os.ReadFile(k.claimsPath(root)) // xbind-owned: data/ is masked out of every sandbox
-	if err != nil {
-		return
-	}
-	if err := json.Unmarshal(b, &k.claims); err != nil {
-		slog.Warn("scope keys: unreadable claims file, ignoring it", "file", k.claimsPath(root), "err", err)
-		k.claims = map[string]string{}
-	}
-}
-
-func (k *scopeKeys) persist(root string) {
-	b, _ := json.MarshalIndent(k.claims, "", "  ")
-	if err := fsutil.WriteFileAtomicIn(k.claimsPath(root), append(b, '\n'), 0o600); err != nil {
-		slog.Warn("scope keys: can't record contested key holders", "err", err)
-	}
+	held map[string]string // key → the scope that held it at the last scan
 }
 
 // resolve decides the holder of every key in scopes and refuses the other
-// claimants (refuseScope). Call with the registry lock held.
-func (k *scopeKeys) resolve(root string, scopes map[string]*ScopeManifest, sealed map[string]bool) {
-	if !k.loaded {
-		k.load(root)
-	}
-	exists := func(p string) bool {
-		_, err := os.Lstat(filepath.Join(root, filepath.FromSlash(p)))
-		return err == nil
+// claimants (refuseScope), staging claims of free keys in names (Rescan
+// saves them before it publishes), and returns the holders, which Rescan
+// publishes as held. known: whether a path is decided as the first boot
+// decides (tilenames.go admit) — a '~' in it is then no refusal. Called without the registry's
+// lock (the table's is never waited for under it).
+func (k *scopeKeys) resolve(root string, scopes map[string]*ScopeManifest, sealed map[string]bool, names *tileNames, known func(string) bool) map[string]string {
+	names.mu.Lock()
+	defer names.mu.Unlock()
+	if names.load(root) != nil {
+		return map[string]string{} // Rescan failed before this on the same error
 	}
 	byKey := map[string][]string{}
 	for p := range scopes {
@@ -89,30 +66,31 @@ func (k *scopeKeys) resolve(root string, scopes map[string]*ScopeManifest, seale
 		byKey[key] = append(byKey[key], p)
 	}
 	held := map[string]string{}
-	changed := false
 	for key, ps := range byKey {
 		sort.Strings(ps)
-		holder := ""
-		switch c, claimed := k.claims[key]; {
+		holder, claimed := "", names.scopeHolder(key)
+		switch {
 		case key == wsKey: // the workspace scope's: every claimant refused
 		case sealedHolder(ps, sealed) != "":
 			// a sealed component's scope always holds its key: no directory
 			// of the workspace (xbin~agent beside xbin/agent) takes it, before
 			// or after (sealed.go)
 			holder = sealedHolder(ps, sealed)
-		case claimed && (slices.Contains(ps, c) || exists(c)):
-			holder = c
-		case claimed:
-			delete(k.claims, key) // the recorded holder is gone
-			changed = true
-			fallthrough
+		case claimed != "":
+			holder = claimed // sticky, whether or not its directory is still there
 		default:
-			if len(ps) == 1 {
-				holder = ps[0]
-			} else if h, ok := k.held[key]; ok && slices.Contains(ps, h) {
-				holder = h
-				k.claims[key] = h
-				changed = true
+			var cands []string
+			for _, p := range ps {
+				if known(p) || !hasTilde(p) || names.comp[util.CompKey(p)] == p {
+					// (a '~' path holding its own storage name — known at the
+					// first boot, restored — is no new name)
+					cands = append(cands, p)
+				}
+			}
+			if len(cands) == 1 {
+				holder = cands[0]
+				names.scope[key] = holder
+				names.gen++
 			}
 		}
 		for _, p := range ps {
@@ -124,24 +102,19 @@ func (k *scopeKeys) resolve(root string, scopes map[string]*ScopeManifest, seale
 			switch {
 			case key == wsKey:
 				why = fmt.Sprintf("its resource data key %q is the workspace-level resources' key", key)
-			case holder != "":
+			case holder != "" && slices.Contains(ps, holder):
 				why = fmt.Sprintf(`its resource data key %q is held by scope %s ("/" and "~" in a path map to the same key)`, key, holder)
+			case holder != "":
+				why = fmt.Sprintf(`its resource data key %q is held by scope %s, which is no scope now — its data stays under the key ("/" and "~" in a path map to the same key; a workspace admin can release it: bx tile-names release %s)`, key, holder, holder)
+			case !known(p) && hasTilde(p) && names.comp[util.CompKey(p)] != p:
+				why = fmt.Sprintf(`'~' isn't allowed in new scope paths: its resource data key %q would be another path's ("/" and "~" map to one key)`, key)
 			default:
 				why = fmt.Sprintf(`its resource data key %q is also claimed by %s, and neither held it before ("/" and "~" in a path map to the same key)`, key, others(ps, p))
 			}
 			refuseScope(scopes[p], p, why+" — its resources are not provisioned; rename the directory")
 		}
 	}
-	for key, c := range k.claims {
-		if _, live := byKey[key]; !live && !exists(c) {
-			delete(k.claims, key)
-			changed = true
-		}
-	}
-	k.held = held
-	if changed {
-		k.persist(root)
-	}
+	return held
 }
 
 func others(ps []string, self string) string {
@@ -165,24 +138,27 @@ func refuseScope(sm *ScopeManifest, path, why string) {
 }
 
 // HoldsScopeKey reports whether scope may use its data key: the workspace
-// scope always, a registered scope when it holds the key, an unregistered
-// path when no scope and no recorded claim has the key. Resource removal and
-// restore check it before touching data/resources*/<key>.
+// scope always; a registered scope when it holds the key; otherwise the
+// scope the claims table gives it to (a removed scope re-created at its own
+// path, or restored), or — with no claim — an unregistered path no scope
+// has the key of. Resource removal and restore check it before touching
+// data/resources*/<key>.
 func (r *Registry) HoldsScopeKey(scope string) bool {
 	if scope == "" {
 		return true
 	}
 	key := util.ScopeKey(scope)
+	if key == wsKey {
+		return false
+	}
+	claim := r.scopeClaim(key) // before the registry's lock: never the table's under it
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	if h, ok := r.keys.held[key]; ok {
 		return h == scope
 	}
-	if key == wsKey {
-		return false
-	}
-	if c, ok := r.keys.claims[key]; ok && c != scope {
-		return false
+	if claim != "" {
+		return claim == scope
 	}
 	for p := range r.scopes {
 		if util.ScopeKey(p) == key {
@@ -193,22 +169,49 @@ func (r *Registry) HoldsScopeKey(scope string) bool {
 }
 
 // ScopeKeyClash names what a new component at path would share its data key
-// with — an existing scope, a recorded holder, or "the workspace" — or "".
-// The creation paths refuse such a path (the tile could become a scope).
+// with — the scope the claims table gives the key to (a removed one
+// included), an existing scope, or "the workspace" — or "": path holds the
+// key's claim itself, or nobody has the key. The creation paths refuse such
+// a path (the tile could become a scope).
 func (r *Registry) ScopeKeyClash(path string) string {
 	key := util.ScopeKey(path)
 	if key == wsKey {
 		return "the workspace-level resources"
 	}
+	c := r.scopeClaim(key) // before the registry's lock: never the table's under it
 	r.mu.RLock()
 	defer r.mu.RUnlock()
+	switch {
+	case c == path:
+		return ""
+	case c != "":
+		return "scope " + c
+	}
 	for p := range r.scopes {
 		if p != path && util.ScopeKey(p) == key {
 			return "scope " + p
 		}
 	}
-	if c, ok := r.keys.claims[key]; ok && c != path {
-		return "scope " + c
-	}
 	return ""
+}
+
+// ScopeKeyHolder is the registered scope that holds data key key at the
+// last scan ("" none): the inverse of util.ScopeKey that its "~" → "/"
+// reading is not ("workspace" names the workspace scope, path "", which
+// this answers as "").
+func (r *Registry) ScopeKeyHolder(key string) string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.keys.held[key]
+}
+
+// scopeClaim is the scope the claims table gives key to ("" none, or a
+// table that can't be read — Rescan fails on that).
+func (r *Registry) scopeClaim(key string) string {
+	r.names.mu.Lock()
+	defer r.names.mu.Unlock()
+	if r.names.load(r.Root) != nil {
+		return ""
+	}
+	return r.names.scopeHolder(key)
 }

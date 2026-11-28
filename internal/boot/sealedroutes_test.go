@@ -503,6 +503,16 @@ func TestSealedRouteAnswers(t *testing.T) {
 		expect(t, "a reader's GET /sealed", code, body, 403)
 	})
 
+	t.Run("tile names: a sealed component claims none and is no tile path", func(t *testing.T) {
+		on("GET /tile-names", "POST /tile-names/assign", "POST /tile-names/release")
+		code, body := api("GET", "/tile-names?path="+probePath, nil)
+		expect(t, "GET /tile-names?path=", code, body, 200, `"compHolder":""`, `"scopeHolder":""`)
+		for _, route := range []string{"/tile-names/assign", "/tile-names/release"} {
+			code, body = api("POST", route, map[string]any{"path": probePath})
+			expect(t, "POST "+route, code, body, 400, "is not a tile path")
+		}
+	})
+
 	t.Run("backups: its data, through the workspace's archiver", func(t *testing.T) {
 		on("POST /backup", "POST /restore", "POST /backup-schedule", "DELETE /backup-schedule", "POST /backup/erase", "GET /backups")
 		// no archiver here: the answers are a tile's (the archive's content
