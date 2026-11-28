@@ -198,7 +198,8 @@ func (b *Broker) apiTemplatesNew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	isBuiltin, srcComp, target, owner, def := plan.builtin, plan.src, plan.target, plan.owner, plan.def
-	if !b.claimTileNames(w, r, target, owner) { // before anything names it (tilenames.go)
+	aside, ok := b.claimTileNames(w, r, target) // before anything names it (tilenames.go)
+	if !ok {
 		return
 	}
 
@@ -277,6 +278,7 @@ func (b *Broker) apiTemplatesNew(w http.ResponseWriter, r *http.Request) {
 	case def != nil && opts.Partition:
 		out["partition"] = def
 	}
+	withMovedAside(out, aside) // what a removed tile left there, moved aside (tilenames.go)
 	server.WriteJSON(w, http.StatusOK, out)
 }
 

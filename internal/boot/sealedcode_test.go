@@ -225,12 +225,11 @@ func TestSealedFilesAreTheReleasesNotTheDisks(t *testing.T) {
 	served("after the restart")
 }
 
-// A frame token is minted for a registered tile, or a directory inside
-// one — never for a path with the shape of a tile's that nothing is at
-// (review F3: a frame's sub-path names its prefs bucket, and frame tokens
-// for arbitrary paths let anyone who reads a tile mint names). In its one
-// spelling, and once a component is registered at exactly that path it is
-// that tile's frame — and only that path's.
+// A frame token is still minted for a path with the shape of a tile's that
+// no component is registered at (a tile just written asks before the next
+// scan). Its component is exactly that path, in its one spelling, and until
+// a component exists there the token carries nothing: no backend, no
+// grant, no admin route, nothing of a sealed component.
 func TestFrameTokenForAnUnregisteredTilePath(t *testing.T) {
 	if testing.Short() {
 		t.Skip("boots a workspace")
@@ -254,20 +253,13 @@ func TestFrameTokenForAnUnregisteredTilePath(t *testing.T) {
 			t.Errorf("a token for %q, in xbind's own namespace: %d (minted: %v), want 404", own, code, tok != "")
 		}
 	}
-	if code, tok := mint("apps/ghost"); code != 404 || tok != "" {
-		t.Fatalf("a token for a tile-shaped path nothing is at: %d (minted: %v), want 404", code, tok != "")
+	code, tok := mint("apps/ghost")
+	if code != 200 || tok == "" {
+		t.Fatalf("a token for a tile-shaped path nothing is registered at: %d", code)
 	}
-	// a directory inside a registered tile: minted, as an xbin.window's
-	if err := os.MkdirAll(filepath.Join(ws, "apps", "plain", "sub"), 0o755); err != nil {
-		t.Fatal(err)
+	if p, ok := d.st.Auth.FramePrincipal(tok); !ok || p.Component != "apps/ghost" || p.Via != "frame" {
+		t.Fatalf("its principal: %+v %v", p, ok)
 	}
-	if code, tok := mint("apps/plain/sub"); code != 200 || tok == "" {
-		t.Fatalf("a token for a directory of a tile: %d", code)
-	}
-	if code, tok := mint("apps/plain/nosuchdir"); code != 404 || tok != "" {
-		t.Fatalf("a token for a sub-path that is no directory: %d", code)
-	}
-	var tok string
 	as := func(method, path string) (int, string) {
 		req, _ := http.NewRequest(method, d.base+path, strings.NewReader(`{}`))
 		req.Header.Set("X-XBin-Frame-Token", tok)
@@ -278,6 +270,17 @@ func TestFrameTokenForAnUnregisteredTilePath(t *testing.T) {
 		defer resp.Body.Close()
 		b, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(b)
+	}
+	for _, c := range [][2]string{
+		{"GET", "/api/apps/ghost/x"},                                   // no backend: there is no component
+		{"GET", "/api/apps/plain/x"}, {"GET", "/api/xbin/probe/hello"}, // nobody granted it anything
+		{"GET", "/api/xbin/users"}, {"GET", "/api/xbin/sealed"}, {"POST", "/api/xbin/grants"}, // no admin
+		{"GET", "/api/xbin/kv/res:apps/plain/db/k"}, {"GET", "/api/xbin/kv/" + probeRes + "/k"}, {"GET", "/api/xbin/vault/apps/plain"},
+		{"PUT", "/api/xbin/cron/jobs"}, {"POST", "/api/xbin/bus/publish"},
+	} {
+		if code, body := as(c[0], c[1]); code < 400 {
+			t.Errorf("the ghost's token: %s %s answers %d %.200s", c[0], c[1], code, body)
+		}
 	}
 	// once a component is registered at exactly that path it is that tile's
 	// frame — and only that path's
@@ -293,14 +296,6 @@ func TestFrameTokenForAnUnregisteredTilePath(t *testing.T) {
 	if err := d.st.Reg.Rescan(); err != nil {
 		t.Fatal(err)
 	}
-	code, ghost := mint("apps/ghost")
-	if code != 200 || ghost == "" {
-		t.Fatalf("a token for the tile once registered: %d", code)
-	}
-	if p, ok := d.st.Auth.FramePrincipal(ghost); !ok || p.Component != "apps/ghost" || p.Via != "frame" {
-		t.Fatalf("its principal: %+v %v", p, ok)
-	}
-	tok = ghost
 	if code, body := as("GET", "/c/apps/ghost/index.html"); code != 200 || !strings.Contains(body, "ghost") {
 		t.Errorf("its own page, once registered: %d %.200s", code, body)
 	}

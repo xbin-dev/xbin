@@ -217,7 +217,9 @@ type Manager struct {
 	// now ("" none): a copy of a home follows its tile when it is moved
 	// (homecopy.go copyTile).
 	TilePathOf func(ident string) string
-	Names      LayerNames // the registry, set at boot: who owns a layer's name (sessiondir.go layerNameRefused); nil: its directory
+	// LayerKey names the layer a session's directory mounts (the
+	// registry's, set at boot; sessiondir.go dirLayer); nil: its CompKey.
+	LayerKey func(rel string) (string, bool)
 
 	LLMHook // the workspace's LLM connector for sessions: LLM, Credentials, LLMDoor (llmhook.go, D226)
 	// SigninLife is how long a guided sign-in's shell (?purpose=signin,
@@ -484,7 +486,7 @@ func (m *Manager) create(o openOpts) (*Session, error) {
 	// before the PTY's first byte (pump hasn't started): this start moved the
 	// tile's layer to the current base, or an agent session's start did and
 	// no shell has said so yet (D175) — an ephemeral session too
-	if note := m.takeMoveNote(o.layerKey(rel), o.movedLayer(), o.launch.baseMoved != ""); m.Isolate && note != "" { // the layer this shell claims: a person's own on a partitioned tile
+	if note := m.takeMoveNote(m.sessionLayer(o, rel), o.movedLayer(), o.launch.baseMoved != ""); m.Isolate && note != "" { // the layer this shell claims: a person's own on a partitioned tile
 		s.hub.Output([]byte(note))
 	}
 	if m.beforeRegister != nil {
@@ -698,11 +700,14 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 	// current one first (base auto-update, D175; claimLayer). On a
 	// partitioned tile a person's layer is their own (partition.go), and
 	// moves the same way.
-	envKey, vmDisk := o.layerKey(rel), ""
-	lc, held, err := m.claimOwnLayer(envKey, rel) // the layer named after rel must be rel's (sessiondir.go)
-	if err != nil {
-		dropView()
-		return nil, nil, nil, "", nil, err
+	envKey, vmDisk := m.sessionLayer(o, rel), ""
+	lc, held := layerClaim{}, envKey == "" // a directory in no tile has no layer: ephemeral
+	if !held {
+		var err error
+		if lc, held, err = m.claimLayer(envKey); err != nil {
+			dropView()
+			return nil, nil, nil, "", nil, err
+		}
 	}
 	if !held {
 		layer, base := lc.dir, lc.base

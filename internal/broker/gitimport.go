@@ -171,7 +171,8 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !b.claimTileNames(w, r, path, owner) { // before anything names it (tilenames.go)
+	aside, ok := b.claimTileNames(w, r, path) // before anything names it (tilenames.go)
+	if !ok {
 		return
 	}
 	// A removed tile's deployment state at the path goes before the tree is
@@ -240,6 +241,7 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 	}
 	b.assignOwner(path, owner) // D24: creator-owned (workspace-owned for admins) unless requested
 	out := map[string]any{"path": path, "remote": url, "ref": body.Ref, "pendingGrants": pending}
+	withMovedAside(out, aside) // what a removed tile left there, moved aside (tilenames.go)
 	server.WriteJSON(w, http.StatusOK, out)
 }
 

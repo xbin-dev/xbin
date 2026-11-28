@@ -185,7 +185,12 @@ func TestPartitionStateTable(t *testing.T) {
 			t.Error("a tile that asks for nothing got a mode record")
 		}
 		// Provisioned, empty volumes are no data: a second empty tile with
-		// them switches just as freely.
+		// them switches just as freely. (Its name claimed first, as a
+		// creation route does: volumes under a name nothing claims would
+		// keep a directory that appears there inert — registry tilenames.go.)
+		if err := w.b.Reg.ClaimNew("apps/vols"); err != nil {
+			t.Fatal(err)
+		}
 		w.write(scoped("apps/vols"))
 		w.emptyVolume("apps/vols", "files")
 		w.rescan()

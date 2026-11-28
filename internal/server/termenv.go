@@ -6,11 +6,9 @@ package server
 // (term.EnvStatusFor, ResetEnvFor; PD-22).
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/xbin-dev/xbin/internal/auth"
-	"github.com/xbin-dev/xbin/internal/term"
 )
 
 // handleTermReset wipes a component's persistent terminal layer (?cwd=<path>)
@@ -22,11 +20,7 @@ func (s *Server) handleTermReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.Term.ResetEnvFor(auth.PrincipalOf(r), cwd); err != nil {
-		code := http.StatusInternalServerError
-		if lt := (*term.LayerNameTaken)(nil); errors.As(err, &lt) {
-			code = http.StatusConflict // the layer of that name is another path's
-		}
-		http.Error(w, err.Error(), code)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

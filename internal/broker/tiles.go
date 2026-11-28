@@ -90,7 +90,8 @@ func (b *Broker) apiBuiltinsImport(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusConflict, err.Error())
 		return
 	}
-	if !b.claimTileNames(w, r, target, owner) { // before anything names it (tilenames.go)
+	aside, ok := b.claimTileNames(w, r, target) // before anything names it (tilenames.go)
+	if !ok {
 		return
 	}
 	// A removed tile's deployment state at the path goes before the tree is
@@ -129,6 +130,7 @@ func (b *Broker) apiBuiltinsImport(w http.ResponseWriter, r *http.Request) {
 	}
 	b.assignOwner(installed, owner) // D24: creator-owned (workspace-owned for admins) unless requested
 	out := map[string]any{"path": installed, "files": files, "pendingGrants": pending}
+	withMovedAside(out, aside) // what a removed tile left there, moved aside (tilenames.go)
 	server.WriteJSON(w, http.StatusOK, out)
 }
 

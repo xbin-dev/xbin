@@ -1187,10 +1187,11 @@ creation (clone, workspace-template instantiate) additionally requires
   and the storage name (the path's first 24 bytes and a 32-bit hash) names
   the vault, build and terminal layer. The other path is named only to
   whoever may read it; the route claims the name before it writes, so a
-  create racing for the same name gets 409. An admin creating at another's
-  removed tile's path gets the leftovers above as a 403 too and takes them
-  over with `?takeOver=1`; for anyone but the path's previous owner its
-  runtime state (terminal layer, env layers, build) is moved aside
+  create racing for the same name gets 409. For anyone but the person the
+  path's owner entry names, a removed tile's runtime state there (terminal
+  layers, env layers, build, Go caches, log) is moved aside before the
+  tile is written; the leftovers above still refuse a member, and resource
+  data left there now counts among them
   ([elements.md](/docs/elements.md) §Tile paths and the names xbind keeps;
   [changes/2026-11-27-tile-names.md](/docs/changes/2026-11-27-tile-names.md)).
 

@@ -22,15 +22,15 @@ GET    /ws/term/env?cwd=<p>        that layer's state → {exists, baseOutdated,
                                    vm:{available,reason,memMiB,vcpus}}
 ```
 
-A tile's persistent layer is named after the session's directory (its
-storage name: the path's first 24 bytes and a 32-bit hash) and records that
-directory as its owner (`.xbin/term/<key>/owner`; a layer from before is
-adopted by its first user). When a tile, scope or contest holds the name, or
-the layer records another directory, or the directory is in no tile
-(tiles.md §Tile names), a session there doesn't start ("<cwd>: its terminal
-layer's name <key> is another path's … — open the terminal in a directory
-of another name"), `DELETE /ws/term/env` answers 409 with that text and
-resets nothing, and `GET` reports `exists: false`.
+The persistent layer a session mounts is its tile's (`.xbin/term/<the
+tile's storage name>`) when `cwd` is the tile, and its directory's own when
+`cwd` is a directory inside the tile (`.xbin/term/<util.DirKey(tile,
+cwd)>`, which no other path shares; a directory's layer from before
+2026-11-27 stays its own when exactly one directory had its name at the
+upgrade and nothing but the layer is kept under it — tiles.md §Tile
+names). `GET` and `DELETE /ws/term/env` report
+and reset that layer; for a `cwd` in no registered tile there is none:
+`exists: false`, and the reset resets nothing (204).
 
 Connect with `?cwd=<component-path>` (new session) or `?session=<id>`
 (reattach; scrollback replays first). A session may only be opened on a tile

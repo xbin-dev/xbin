@@ -1,10 +1,8 @@
 package term
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/xbin-dev/xbin/internal/auth"
@@ -12,120 +10,184 @@ import (
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
-// A session's persistent layer is .xbin/term/<CompKey(cwd)>: a directory
-// inside a member's own tile, named so its CompKey is another tile's (the
-// pair from TestCollidingPairsCollide, internal/registry: a throwaway
-// 16-thread search over [a-z0-9] suffixes, seconds), names that tile's
-// layer — the rootfs upper every terminal on it mounts. Resetting "her"
-// layer (DELETE /ws/term/env?cwd=…, terminal level on her own tile) must
-// not wipe the victim's, and a session there must not mount it.
-func TestTermLayerOfCollidingDirectory(t *testing.T) {
-	const victim, mine = "apps/customer-support-desk", "apps/customer-support-desk-notes/nbab02it0"
+// the ground pairs of internal/registry's tile-name tests: one CompKey each
+const (
+	victimTile = "apps/customer-support-desk"
+	attackTile = "apps/customer-support-desk-notes"
+	groundDir  = "apps/customer-support-desk-notes/nbab02it0" // CompKey of victimTile
+	victimDir  = "apps/customer-support-desk/src"
+	attackDir  = "apps/customer-support-desk-notes/2e0h12j" // CompKey of victimDir
+)
+
+func termWS(t *testing.T, files map[string]string, dirs ...string) string {
+	t.Helper()
 	root := t.TempDir()
-	for _, rel := range []string{victim + "/xbin.json", "apps/customer-support-desk-notes/xbin.json"} {
+	for rel, body := range files {
 		p := filepath.Join(root, filepath.FromSlash(rel))
 		_ = os.MkdirAll(filepath.Dir(p), 0o755)
-		if err := os.WriteFile(p, []byte(`{}`), 0o644); err != nil {
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, d := range []string{mine, "apps/customer-support-desk-notes/drafts"} {
+	for _, d := range dirs {
 		if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(d)), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	reg, err := registry.Open(root) // the victim's name is claimed
+	return root
+}
+
+// namedManager is a manager whose layers are named by the registry, as
+// boot wires it.
+func namedManager(t *testing.T, root string) (*Manager, *registry.Registry) {
+	t.Helper()
+	reg, err := registry.Open(root)
 	if err != nil {
 		t.Fatal(err)
 	}
+	m := NewManager(root, nil)
+	m.LayerKey = reg.LayerKey
+	m.rmTree = os.RemoveAll
+	return m, reg
+}
+
+// A directory inside a member's own tile, named so its CompKey is another
+// tile's, used to name that tile's layer: resetting "her" layer wiped the
+// victim's and a session there mounted it. Now its layer is
+// DirKey(her tile, her directory): reset, status, sessions all reach that,
+// never the victim's; and nothing is written to the tile-names table.
+func TestTermLayerOfCollidingDirectory(t *testing.T) {
+	root := termWS(t, map[string]string{victimTile + "/xbin.json": `{}`, attackTile + "/xbin.json": `{}`}, groundDir, attackTile+"/drafts")
+	m, _ := namedManager(t, root)
 	table := filepath.Join(root, "data", "tile-names.json")
 	before, _ := os.ReadFile(table)
-	m := NewManager(root, nil)
-	m.Names = reg
-	victimLayer := filepath.Join(m.Root, ".xbin", "term", util.CompKey(victim))
+	victimLayer := filepath.Join(root, ".xbin", "term", util.CompKey(victimTile))
 	if err := os.MkdirAll(filepath.Join(victimLayer, "upper", "usr", "local", "bin"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	var removed []string
-	m.rmTree = func(dir string) error { removed = append(removed, dir); return os.RemoveAll(dir) }
 	mallory := auth.Principal{UserID: "mallory"}
-	err = m.ResetEnvFor(mallory, mine)
-	for _, d := range removed {
-		if d == victimLayer {
-			t.Fatalf("resetting the layer of %s removed %s's terminal layer %s", mine, victim, d)
-		}
+	if err := m.ResetEnvFor(mallory, groundDir); err != nil {
+		t.Fatal(err)
 	}
-	if _, serr := os.Stat(victimLayer); serr != nil {
-		t.Fatalf("the victim's layer: %v", serr)
+	if _, err := os.Stat(victimLayer); err != nil {
+		t.Fatalf("resetting %s's layer removed %s's: %v", groundDir, victimTile, err)
 	}
-	if err == nil || !strings.Contains(err.Error(), "is another path's") || strings.Contains(err.Error(), victim+" ") {
-		t.Fatalf("the reset's refusal: %v", err)
-	}
-	if exists, _ := m.EnvStatusFor(mallory, mine); exists {
+	if exists, _ := m.EnvStatusFor(mallory, groundDir); exists {
 		t.Fatal("the status of her directory's layer reports the victim's")
 	}
-	if _, err := m.HoldEnv(mine); err == nil {
-		t.Fatal("HoldEnv took the victim's layer for another directory")
+	key := m.dirLayer(groundDir)
+	if key != util.DirKey(attackTile, groundDir) {
+		t.Fatalf("her directory's layer: %s", key)
 	}
-	// a session there is refused before it claims the layer
-	if _, _, err := m.claimOwnLayer(termKey(mine), mine); err == nil {
-		t.Fatal("a session in the colliding directory may mount the victim's layer")
+	lc, held, err := m.claimLayer(key)
+	if err != nil || held || lc.dir == victimLayer {
+		t.Fatalf("a session in her directory: %v held=%v dir=%s", err, held, lc.dir)
 	}
-	// the victim's own sessions, and any other directory of hers, are fine;
-	// a directory's layer records its owner in itself, and the table is
-	// never written for it (review F3)
-	for _, rel := range []string{victim, "apps/customer-support-desk-notes/drafts"} {
-		_, held, err := m.claimOwnLayer(termKey(rel), rel)
-		if err != nil || held {
+	m.releaseEnv(key)
+	for _, rel := range []string{victimTile, attackTile + "/drafts"} {
+		k := m.dirLayer(rel)
+		if _, held, err := m.claimLayer(k); err != nil || held {
 			t.Fatalf("%s: %v held=%v", rel, err, held)
 		}
-		m.releaseEnv(termKey(rel))
-		if b, _ := os.ReadFile(filepath.Join(m.layerDir(termKey(rel)), "owner")); string(b) != rel {
-			t.Fatalf("%s's layer records %q", rel, b)
-		}
+		m.releaseEnv(k)
 	}
 	if after, _ := os.ReadFile(table); string(after) != string(before) {
 		t.Fatal("a session's layer wrote the tile-names table")
 	}
-	// a name that can't be kept (a directory in no tile) is no layer
-	// nobody owns: refused, saying why
-	if err := m.layerNameRefused("apps/nowhere/x"); err == nil || !strings.Contains(err.Error(), "no terminal layer of its own can be kept") {
-		t.Fatalf("a name that can't be kept: %v", err)
+	if k := m.dirLayer("apps/nowhere/x"); k != "" {
+		t.Fatalf("a directory in no tile has a layer: %s", k)
 	}
 }
 
-// passNames lets every path use its name: the layer's own owner record is
-// what decides between two directories sharing one.
-type passNames struct{}
+// Review2 T1: a member's plain directory ground to the name of a tile an
+// admin creates later opens a terminal first. The tile, created, opens,
+// resets and holds its own layer: nothing the directory did reaches it.
+func TestReview2FutureTileTerminalDenied(t *testing.T) {
+	root := termWS(t, map[string]string{attackTile + "/xbin.json": `{}`}, groundDir)
+	m, reg := namedManager(t, root)
+	k := m.dirLayer(groundDir)
+	if _, held, err := m.claimLayer(k); err != nil || held {
+		t.Fatalf("premise: her own directory's layer: %v held=%v", err, held)
+	}
+	m.releaseEnv(k)
+	if err := reg.ClaimNew(victimTile); err != nil { // the admin's create
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(victimTile)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(victimTile), "xbin.json"), []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Rescan(); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := reg.Component(victimTile); !ok {
+		t.Fatal("premise: the new tile is registered")
+	}
+	vk := m.dirLayer(victimTile)
+	if vk != util.CompKey(victimTile) || vk == k {
+		t.Fatalf("the tile's own layer %s (the directory's %s)", vk, k)
+	}
+	if _, held, err := m.claimLayer(vk); err != nil || held {
+		t.Fatalf("the new tile's own terminal: %v held=%v", err, held)
+	}
+	m.releaseEnv(vk)
+	if err := m.ResetEnv(victimTile); err != nil {
+		t.Errorf("its reset: %v", err)
+	}
+	release, err := m.HoldEnv(victimTile)
+	if err != nil {
+		t.Errorf("its hold (restore/offload): %v", err)
+	} else {
+		release()
+	}
+}
 
-func (passNames) UsePathName(string) error { return nil }
+// Review2 T2: a pre-upgrade layer of a plain sub-directory of the victim's
+// tile, with a colliding directory in the attacker's own tile at the first
+// boot: no one directory is its own, so neither mounts it — each gets a
+// layer of its own — and a status query adopts nothing.
+func TestReview2PreUpgradeSubdirLayerAdopted(t *testing.T) {
+	root := termWS(t, map[string]string{victimTile + "/xbin.json": `{}`, attackTile + "/xbin.json": `{}`}, victimDir, attackDir)
+	secret := filepath.Join(root, ".xbin", "term", util.CompKey(victimDir), "upper", "etc", "victim-secret")
+	_ = os.MkdirAll(filepath.Dir(secret), 0o755)
+	if err := os.WriteFile(secret, []byte("s3cr3t"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := namedManager(t, root) // the upgrade's first boot
+	mallory := auth.Principal{UserID: "mallory"}
+	if exists, _ := m.EnvStatusFor(mallory, attackDir); exists {
+		t.Fatal("her directory's status reports the victim directory's layer")
+	}
+	old := filepath.Join(root, ".xbin", "term", util.CompKey(victimDir))
+	for _, d := range []string{attackDir, victimDir} {
+		lc, held, err := m.claimLayer(m.dirLayer(d))
+		if err != nil || held {
+			t.Fatalf("%s: %v held=%v", d, err, held)
+		}
+		m.releaseEnv(m.dirLayer(d))
+		if lc.dir == old {
+			t.Errorf("%s mounts the pre-upgrade layer %s holds %s in", d, old, secret)
+		}
+	}
+	if b, _ := os.ReadFile(secret); string(b) != "s3cr3t" {
+		t.Fatal("the old layer was touched")
+	}
+}
 
-// Two directories with one layer name: the first to hold the layer records
-// itself, the other is refused; a layer from before records is adopted by
-// its first user.
-func TestTermLayerOwnerRecord(t *testing.T) {
-	const a, b = "apps/customer-support-desk", "apps/customer-support-desk-notes/nbab02it0" // one CompKey
-	m := NewManager(t.TempDir(), nil)
-	m.Names = passNames{}
-	if _, _, err := m.claimOwnLayer(termKey(a), a); err != nil {
-		t.Fatal(err)
+// The one-time alias: a layer from before whose CompKey one directory
+// inside a tile has is still that directory's after the upgrade.
+func TestPreUpgradeSubdirLayerKept(t *testing.T) {
+	const dir = "apps/crm/src"
+	root := termWS(t, map[string]string{"apps/crm/xbin.json": `{}`, ".xbin/term/" + util.CompKey(dir) + "/upper/etc/tool": "installed"}, dir)
+	m, _ := namedManager(t, root)
+	lc, held, err := m.claimLayer(m.dirLayer(dir))
+	if err != nil || held {
+		t.Fatal(err, held)
 	}
-	m.releaseEnv(termKey(a))
-	_, _, err := m.claimOwnLayer(termKey(b), b)
-	var taken *LayerNameTaken
-	if !errors.As(err, &taken) || !strings.Contains(err.Error(), "is another path's") {
-		t.Fatalf("the second directory: %v", err)
-	}
-	// legacy: a layer with no record
-	legacyRel := "apps/old/sub"
-	dir := m.layerDir(termKey(legacyRel))
-	if err := os.MkdirAll(filepath.Join(dir, "upper"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := m.layerNameRefused(legacyRel); err != nil {
-		t.Fatal(err)
-	}
-	if rec, _ := os.ReadFile(filepath.Join(dir, "owner")); string(rec) != legacyRel {
-		t.Fatalf("the legacy layer was adopted by %q", rec)
+	m.releaseEnv(m.dirLayer(dir))
+	if b, _ := os.ReadFile(filepath.Join(lc.dir, "upper", "etc", "tool")); string(b) != "installed" {
+		t.Fatalf("the directory's layer from before isn't mounted (%s)", lc.dir)
 	}
 }

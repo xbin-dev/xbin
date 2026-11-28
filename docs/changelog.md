@@ -22,49 +22,51 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   nested tile (a directory with an `xbin.json` or `index.html`) inside a
   tile one writes, created beside it with `POST /create` by any member who
   may make a tile of their own, or simply used as a terminal's directory,
-  since a session's layer is named after the directory it opens in. Its
+  since a session's layer was named after the directory it opens in. Its
   backend read the other tile's vault, its build landed in the other tile's
   backend binary, and its terminal mounted the other tile's layer, so
   whoever opened a terminal on that tile — admins too — ran what was left
   there; a page of the tile's could read and rewrite its viewers' prefs of
   the other tile. Now each name has one owner path, kept by path in
-  `data/tile-names.json` (tiles and scopes only) and sticky (a removed tile
-  keeps its names): a directory whose name another path owns or several
-  contest is inert — not a tile, nothing in it served, never folded into
-  the tile it sits in; an alert of kind `tile-name` and `bx doctor` say why
-  — creating one is refused for everyone (403/409, every creation route
-  and `bx new`); a terminal's layer and a frame's prefs bucket record their
-  owner directory inside the store and are refused for another; a frame
-  token is minted only for a tile or a directory of one; the archive,
-  restore and lifecycle routes answer 409 for such a path. New: `GET
-  /api/xbin/tile-names`, `POST /api/xbin/tile-names/assign` (refused for a
-  live tile's name unless `force`) and `/release` (a workspace admin), `bx
-  tile-names`. On upgrade: nothing is renamed; the first boot gives every
-  tile, and every path xbind holds records for, its names; tiles that
-  already shared one (an accident or an attack) are both inert until an
-  admin assigns the name; admins are told of state named after no tile
-  xbind knows ([migration note](/docs/changes/2026-11-27-tile-names.md);
+  `data/tile-names.json` (tiles and scopes), for as long as anything is left
+  under it: a directory whose name another path holds or several contest,
+  or whose name is new to it while state nothing explains is kept under it,
+  is inert — not a tile, nothing in it served, never folded into the tile
+  it sits in or its checkpoints; an alert of kind `tile-name` and `bx
+  doctor` say why — and creating one is refused for everyone (every
+  creation route and `bx new`). A directory inside a tile keeps its
+  terminal layer and its frames' prefs under a name of its own
+  (`util.DirKey`: the tile's name and a 128-bit hash of the full path), so
+  no directory reaches a tile's or another directory's. The archive,
+  restore and lifecycle routes answer 409 for a path whose name is
+  another's. New: `GET /api/xbin/tile-names`, `POST
+  /api/xbin/tile-names/assign` (refused for a live tile's name unless
+  `force`) and `/release` (a workspace admin), `bx tile-names`. On upgrade:
+  nothing is renamed, moved or deleted; the first boot gives every tile,
+  every path xbind holds records for, and a directory its terminal layer
+  from before, its names; tiles that already shared one (an accident or an
+  attack) are both inert until an admin assigns the name; admins are told
+  of state no claim explains. A terminal in a directory whose old layer
+  can't be attributed to one directory, and a sub-path frame's prefs, start
+  fresh once ([migration note](/docs/changes/2026-11-27-tile-names.md);
   elements.md §Tile paths and the names xbind keeps).
-- **Security, BREAKING for an admin re-creating someone else's removed
-  tile: a tile inherited the removed tile's terminal layer and build**
-  (every release up to v0.3.85). The next tile made at a path mounted the
-  removed one's terminal layer in every terminal and ran its build — a
-  member could leave a trojan in her tile's layer, remove the tile, and wait
-  — and admins skipped the leftovers check altogether. Now, unless the
-  creator is the path's previous owner, the runtime state under the name
-  (terminal layer, env layers, build, Go caches, log) is moved to
-  `.xbin/aside/<time>-<key>/`, and an admin is shown the leftovers a member
-  is refused for (vault secrets, resource data — now listed —, grants,
-  entries, deployment state) and takes them over with `?takeOver=1` on the
-  creation route. Re-creating your own tile keeps everything, as before.
+- **Security: a tile created at a removed tile's path inherited its
+  terminal layer and build** (every release up to v0.3.85). The next tile a
+  creation route made at a path mounted the removed one's terminal layer in
+  every terminal and built with its Go caches — a member could leave a
+  trojan in her tile's layer, remove the tile, and wait for an admin to
+  make one there. Now, unless the creator is the person the path's owner
+  entry names (re-creating their own tile keeps everything, as before), the
+  route moves that runtime state — terminal layers, env layers, build, Go
+  caches, log — to `.xbin/aside/<time>-<key>/` before it writes the tile,
+  and says so in its answer (`movedAside`); `bx tile-names` lists what is
+  there. Resource data left at the path now refuses a member, like the
+  vault secrets and entries before; admins create there as before.
 - **Security (low): new account ids.** `root` names the owner token's
   preferences (`data/prefs/`), so a new account may no longer be named
   `root` (SSO's `root@…` becomes `root-2`; an existing one keeps working,
   with an admin alert), nor take an existing account's storage name (an id
   ground to share its first 24 characters and hash).
-- **One xbind per workspace.** A second xbind started on a workspace
-  another serves stops at boot ("another xbind is serving …";
-  `.xbin/xbind.lock`): two would overwrite each other's state.
 - Tile sandboxes' cgroup leaves are `sbx-<key>.<name>` (were
   `sbx-<key>-<name>`, which two (tile, sandbox) pairs could share).
 - **Security, BREAKING for new tile names with '~': a scope could take over
@@ -74,8 +76,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   scope that held it, but only while that scope's directory existed: once
   it was removed, any member who may create a tile could make the other
   spelling and mount its encrypted volumes with their passwords. A scope's
-  key now stays with it after its directory is gone (the same path
-  re-created gets it back; `bx tile-names release` hands it on), and '~'
+  key now stays with it after its directory is gone, while its data is
+  left (the same path re-created gets it back; `bx tile-names release`
+  hands it on), and '~'
   is refused in new tile names on every creation route and `bx new`,
   admins included (`can't create <path>: '~' isn't allowed in tile names
   ("/" and "~" map to one data key) — pick another path`); a directory

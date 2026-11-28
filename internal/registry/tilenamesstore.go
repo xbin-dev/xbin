@@ -9,18 +9,26 @@ package registry
 // restart (review F1). A path that isn't UTF-8 (a directory name is any
 // bytes) is kept in base64 beside the others, so every path round-trips.
 //
-// The table holds only tiles and scopes: their writes are rare (a create, a
-// scan that registers something new, an admin's decision). A write is
-// marshalled under the table's lock and put on disk outside it, so a
-// reader never waits for a disk; and the table's lock is never taken under
-// the registry's (tilenames.go).
+// The table holds tiles and scopes, the paths contesting a name, and the
+// directories the first boot found a terminal layer of their own for
+// (layers: tilenamesalias.go). Its writes are rare (a create, a scan that
+// registers or forgets something, an admin's decision). A write is
+// marshalled under the table's lock and put on disk outside it, so a reader
+// never waits for a disk; and the table's lock is never taken under the
+// registry's (tilenames.go). Two xbinds on one workspace are unsupported,
+// as they always were: each keeps its own table in memory, and the last
+// save wins.
+//
+// A table that doesn't parse, or contradicts itself (two paths owning one
+// name), fails the boot closed: without it a newcomer can't be told from a
+// tile that holds a name. Its size never does (review S2): a large table
+// loads, with a warning.
 
 import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -39,9 +47,10 @@ const (
 	tileNamesVersion = 2                 // the "v" a table must carry: a first scan writes it (an empty or foreign file is no table)
 )
 
-// maxTableRead: a table larger than this isn't read (fail closed); xbind
-// never writes one near it. A var: tests shrink it.
-var maxTableRead int64 = 64 << 20
+// warnTableSize: a table larger than this is still read, with a warning
+// (every claim of a path that is gone and left nothing is dropped:
+// tilenamesprune.go).
+const warnTableSize = 16 << 20
 
 // namesFile is the table on disk.
 type namesFile struct {
@@ -52,6 +61,8 @@ type namesFile struct {
 	ScopesRaw    []string `json:"scopesRaw,omitempty"`    //
 	Contested    []string `json:"contested,omitempty"`    // paths that met sharing a storage name none held: refused until an admin assigns it
 	ContestedRaw []string `json:"contestedRaw,omitempty"` //
+	Layers       []string `json:"layers,omitempty"`       // directories owning the terminal layer .xbin/term/<util.CompKey> made for them before this version (tilenamesalias.go)
+	LayersRaw    []string `json:"layersRaw,omitempty"`    //
 }
 
 // tileNames is the registry's claims table, in memory.
@@ -62,8 +73,15 @@ type tileNames struct {
 	comp      map[string]string   // util.CompKey → the path that owns it
 	scope     map[string]string   // util.ScopeKey → the scope that owns it
 	contested map[string][]string // util.CompKey → the paths that met sharing it, none holding it
+	alias     map[string]bool     // directories (no tiles) whose claim in comp is their pre-upgrade terminal layer's (tilenamesalias.go)
 	gen       uint64              // bumped by every change
 	loadErr   error               // the table exists but can't be read: every scan fails until it is fixed
+
+	// what the last scan of this process walked: the claims of the paths
+	// that left it since are looked at for pruning (tilenamesprune.go); nil
+	// before the first, when every absent one is
+	lastWalked, lastScopes map[string]bool
+	claimedNow             map[string]bool // claimed by a route since the last prune: never pruned by it (its tile may not be written yet)
 
 	wmu     sync.Mutex // serializes the writes, outside mu
 	written uint64     // the generation on disk
@@ -77,8 +95,8 @@ func (n *tileNames) load(root string) error {
 		return n.loadErr
 	}
 	n.loaded = true
-	n.comp, n.scope, n.contested = map[string]string{}, map[string]string{}, map[string][]string{}
-	b, err := readBounded(tileNamesPath(root))
+	n.comp, n.scope, n.contested, n.alias = map[string]string{}, map[string]string{}, map[string][]string{}, map[string]bool{}
+	b, err := os.ReadFile(tileNamesPath(root)) // xbind-owned: data/ is masked out of every sandbox
 	if errors.Is(err, fs.ErrNotExist) {
 		n.fresh = true
 		n.gen = 1 // the first scan writes the table, empty or not: the next boot is no first boot
@@ -87,6 +105,9 @@ func (n *tileNames) load(root string) error {
 	}
 	if err != nil {
 		return n.failLoad(root, err)
+	}
+	if len(b) > warnTableSize {
+		slog.Warn("tile names: the table is large (it still loads; the claims of paths that are gone and left nothing are dropped as scans meet them)", "file", tileNamesPath(root), "bytes", len(b))
 	}
 	var f namesFile
 	if err := json.Unmarshal(b, &f); err != nil {
@@ -120,40 +141,55 @@ func (n *tileNames) load(root string) error {
 			n.scope[k] = p
 		}
 	}
+	var layers []string
+	if err == nil {
+		layers, err = joinPaths(f.Layers, f.LayersRaw)
+	}
+	for _, p := range layers {
+		if err != nil {
+			break
+		}
+		k := util.CompKey(p)
+		if o, dup := n.comp[k]; dup && o != p {
+			err = fmt.Errorf("%s and the directory %s both own the storage name %s", o, p, k)
+		}
+		n.comp[k], n.alias[p] = p, true
+	}
 	if err == nil {
 		contested, err = joinPaths(f.Contested, f.ContestedRaw)
+	}
+	for _, p := range contested {
+		if err != nil {
+			break
+		}
+		k := util.CompKey(p)
+		if h := n.comp[k]; h != "" {
+			err = fmt.Errorf("the storage name %s is %s's and contested by %s", k, h, p)
+		}
+		n.contested[k] = append(n.contested[k], p)
 	}
 	if err != nil {
 		return n.failLoad(root, err)
 	}
-	for _, p := range contested {
-		k := util.CompKey(p)
-		n.contested[k] = append(n.contested[k], p)
-	}
 	n.written = n.gen
 	return nil
+}
+
+// peekFresh says whether the next scan is the first boot's (no table),
+// loading the table; call without n.mu.
+func (n *tileNames) peekFresh(root string) (bool, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	err := n.load(root)
+	return n.fresh, err
 }
 
 // failLoad: fail closed. Without the table a newcomer can't be told from a
 // tile that holds a name; moving the file aside is the operator's act, and
 // the next boot then claims anew from what is on disk.
 func (n *tileNames) failLoad(root string, err error) error {
-	n.loadErr = fmt.Errorf("%s can't be read (%v): xbind can't tell which tile owns which storage name — move it aside to have xbind claim the names of the tiles present anew (a removed tile's names are then forgotten; docs/elements.md)", tileNamesPath(root), err)
+	n.loadErr = fmt.Errorf("%s can't be read (%v): xbind can't tell which tile owns which storage name — move it aside to have xbind claim the names of the tiles present anew (a removed tile's names, and which directory owns a terminal layer from before, are then forgotten; docs/elements.md)", tileNamesPath(root), err)
 	return n.loadErr
-}
-
-// readBounded reads the table whole, refusing one larger than maxTableRead.
-func readBounded(p string) ([]byte, error) {
-	f, err := os.Open(p) // xbind-owned: data/ is masked out of every sandbox
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, maxTableRead+1))
-	if err == nil && int64(len(b)) > maxTableRead {
-		err = fmt.Errorf("larger than %d bytes, which xbind never writes", maxTableRead)
-	}
-	return b, err
 }
 
 // splitPaths sorts paths into those JSON keeps as they are and the base64
@@ -206,7 +242,18 @@ func (n *tileNames) importScopeClaims(root string) {
 // marshal is the table's file now; call with n.mu held.
 func (n *tileNames) marshal() []byte {
 	f := namesFile{V: tileNamesVersion}
-	f.Tiles, f.TilesRaw = splitPaths(slices.Collect(maps.Values(n.comp)))
+	var tiles, layers []string
+	for _, p := range n.comp {
+		if n.alias[p] {
+			layers = append(layers, p)
+		} else {
+			tiles = append(tiles, p)
+		}
+	}
+	f.Tiles, f.TilesRaw = splitPaths(tiles)
+	if f.Layers, f.LayersRaw = splitPaths(layers); len(f.Layers) == 0 {
+		f.Layers = nil
+	}
 	f.Scopes, f.ScopesRaw = splitPaths(slices.Collect(maps.Values(n.scope)))
 	var contested []string
 	for _, ps := range n.contested {

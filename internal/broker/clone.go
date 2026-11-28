@@ -101,7 +101,8 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if !b.claimTileNames(w, r, to, owner) { // before anything names it (tilenames.go)
+	aside, ok := b.claimTileNames(w, r, to) // before anything names it (tilenames.go)
+	if !ok {
 		return
 	}
 	// A removed tile's deployment state at the path goes before the tree is
@@ -172,6 +173,7 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 	}
 	b.assignOwner(to, owner) // D24: creator-owned (workspace-owned for admins) unless requested
 	out := map[string]any{"path": to, "from": from, "rewritten": rewritten, "pendingGrants": pending}
+	withMovedAside(out, aside) // what a removed tile left there, moved aside (tilenames.go)
 	server.WriteJSON(w, http.StatusOK, out)
 }
 

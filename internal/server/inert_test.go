@@ -41,6 +41,17 @@ func TestRefusedNestedTileIsInert(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// every plane reaches a tile through Resolve: at the inert directory and
+	// beneath it, it answers nothing — never the parent (a terminal session's
+	// tile, a backend, the static plane all start there)
+	for _, p := range []string{nested, nested + "/index.html", nested + "/secret/notes.txt"} {
+		if c, _, ok := w.s.Reg.Resolve(p); ok {
+			t.Errorf("Resolve(%s) = %s", p, c.Path)
+		}
+	}
+	if k, ok := w.s.Reg.LayerKey(nested + "/secret"); ok {
+		t.Errorf("a terminal layer (%s) inside the inert directory", k)
+	}
 	pat := w.session("pat")
 	if r := w.do("/c/"+parent+"/", pat); r.Code != 200 {
 		t.Fatalf("premise: the parent's reader reads the parent: %d", r.Code)

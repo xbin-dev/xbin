@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/xbin-dev/xbin/internal/storeowner"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -26,8 +25,9 @@ func benchRoot(b *testing.B) string {
 	return b.TempDir()
 }
 
-// tiles10k is a workspace whose table names 10^4 tiles (removed ones: only
-// apps/big is on disk), with dirs directories in apps/big for the uses.
+// tiles10k is a workspace whose table names 10^4 tiles (removed ones, kept
+// by their owner entries: only apps/big is on disk), with dirs directories
+// in apps/big for the uses.
 func tiles10k(b *testing.B, dirs int) (*Registry, string) {
 	root := benchRoot(b)
 	_ = os.MkdirAll(filepath.Join(root, "apps", "big"), 0o755)
@@ -35,12 +35,19 @@ func tiles10k(b *testing.B, dirs int) (*Registry, string) {
 		b.Fatal(err)
 	}
 	f := namesFile{V: tileNamesVersion}
+	owners := map[string]map[string]string{"owners": {}}
 	for i := range 10_000 {
-		f.Tiles = append(f.Tiles, fmt.Sprintf("apps/t%05d/some/nested/tile", i))
+		p := fmt.Sprintf("apps/t%05d/some/nested/tile", i)
+		f.Tiles = append(f.Tiles, p)
+		owners["owners"][p] = "user:u"
 	}
 	data, _ := json.Marshal(f)
 	_ = os.MkdirAll(filepath.Join(root, "data"), 0o755)
 	if err := os.WriteFile(filepath.Join(root, "data", tileNamesFile), data, 0o600); err != nil {
+		b.Fatal(err)
+	}
+	data, _ = json.Marshal(owners)
+	if err := os.WriteFile(filepath.Join(root, "data", "users.json"), data, 0o600); err != nil {
 		b.Fatal(err)
 	}
 	for i := range dirs {
@@ -50,24 +57,23 @@ func tiles10k(b *testing.B, dirs int) (*Registry, string) {
 	if err != nil {
 		b.Fatal(err)
 	}
+	if c, _, _ := r.NameClaimCount(); c != 10_001 {
+		b.Fatalf("%d claims", c)
+	}
 	return r, root
 }
 
 // What a session's start in a directory not seen before does about its
-// layer's name now (review F3): the table read, the directory's own owner
-// record written beside its layer. With 10^4 tiles in the table.
+// layer's name now (round 3): LayerKey, a lookup under the registry's read
+// lock — no table read, no write. With 10^4 tiles in the table.
 func BenchmarkSessionLayerName10k(b *testing.B) {
 	const pool = 5000
-	r, root := tiles10k(b, pool)
+	r, _ := tiles10k(b, pool)
 	b.ResetTimer()
 	for i := range b.N {
 		rel := fmt.Sprintf("apps/big/d%05d", i%pool)
-		if err := r.UsePathName(rel); err != nil {
-			b.Fatal(err)
-		}
-		rec := filepath.Join(root, ".xbin", "term", util.CompKey(rel)+fmt.Sprintf(".%d", i/pool), "owner")
-		if err := storeowner.Record(rec, rel); err != nil {
-			b.Fatal(err)
+		if k, ok := r.LayerKey(rel); !ok || k != util.DirKey("apps/big", rel) {
+			b.Fatal(k, ok)
 		}
 	}
 }

@@ -350,11 +350,11 @@ func TestPartitionLayerPerPerson(t *testing.T) {
 	ana := openOpts{part: sessionPart{on: true, tile: "apps/p", part: "user:ana", key: "u-aa"}}
 	bob := openOpts{part: sessionPart{on: true, tile: "apps/p", part: "user:bob", key: "u-bb"}}
 	glob := openOpts{part: sessionPart{on: true, tile: "apps/p", part: "global"}}
-	ka, kb, kg := ana.layerKey("apps/p"), bob.layerKey("apps/p"), glob.layerKey("apps/p")
+	ka, kb, kg := m.sessionLayer(ana, "apps/p"), m.sessionLayer(bob, "apps/p"), m.sessionLayer(glob, "apps/p")
 	if ka == kb || ka == termKey("apps/p") {
 		t.Fatalf("people share a layer: %s %s", ka, kb)
 	}
-	if kg != termKey("apps/p") || (openOpts{}).layerKey("apps/p") != termKey("apps/p") {
+	if kg != termKey("apps/p") || m.sessionLayer(openOpts{}, "apps/p") != termKey("apps/p") {
 		t.Errorf("the tile's own layer: %s", kg)
 	}
 	if got, want := m.layerDir(ka), filepath.Join("/w", ".xbin", "term-part", util.TileKey("apps/p"), "u-aa"); got != want {

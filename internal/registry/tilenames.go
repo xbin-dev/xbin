@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -22,9 +21,9 @@ import (
 //     its SHA-256 — names data/vault/<key>.json, .xbin/build/<key>/,
 //     .xbin/env, .xbin/cache/tile, .xbin/log, the run directory, cgroup
 //     leaves, sandbox ids, ingress sockets, backup archives and refs, PRs,
-//     prefs buckets, and a session's terminal layer .xbin/term/<key> (by the
-//     session's directory). A path sharing another's first 24 bytes is
-//     ground to the same key in seconds.
+//     a tile's prefs buckets and its terminal layer .xbin/term/<key>. A
+//     path sharing another's first 24 bytes is ground to the same key in
+//     seconds.
 //   - util.ScopeKey — "/" → "~" — names a scope's resource data
 //     (scopekeys.go): apps/a~b and apps/a/b have one.
 //
@@ -32,35 +31,40 @@ import (
 // longer find it. So the names stay, and each has one owner, recorded in
 // data/tile-names.json (tilenamesstore.go: paths, the keys recomputed):
 //
-//   - The table holds tiles and scopes only. A component is registered only
-//     if its CompKey is unclaimed or claimed by its own path. One whose name
+//   - The table holds tiles and scopes. A component is registered only if
+//     its CompKey is unclaimed or claimed by its own path. One whose name
 //     another path holds, that met another sharing it with none holding it
-//     (contested: refused together, until an admin assigns the name — no
+//     (contested: refused together until an admin assigns the name — no
 //     scan order, no later route, picks a winner), that is spelled with a
-//     '~' the table doesn't know, or that lies inside such a directory, is
-//     an INERT entry: no component, and Resolve answers nothing for it or
-//     beneath it — no frame, no files, no session, no backend, no vault, no
-//     resources — never the tile it sits in (review F5). NameRefusals says
-//     why, as alerts for admins and for the people who can read the path.
-//   - Claims are sticky. A removed or moved tile keeps its names (its vault,
-//     data and build may still be on disk); the same path always takes them
-//     back; only an admin releases or reassigns one (ReleaseNames,
-//     AssignNames — which refuses to move a live tile's names unless forced).
+//     '~', that is over maxNewPath bytes, whose name is new to it while
+//     xbind keeps state under it that no claim explains (a removed tile's
+//     vault, layer, data: review S3), or that lies inside such a directory,
+//     is an INERT entry: no component, and Resolve answers nothing for it
+//     or beneath it — no frame, no files, no session, no backend, no vault,
+//     no resources, no place in its parent's checkpoints — never the tile
+//     it sits in (review F5, S8). NameRefusals says why, as alerts for
+//     admins and for the people who can read the path.
+//   - Claims are sticky while there is something to inherit: a removed or
+//     moved tile keeps its names as long as xbind holds state or a record
+//     under them (its vault, data, layer, build, an owner or grant); the
+//     same path always takes them back; only an admin releases or
+//     reassigns one (ReleaseNames, AssignNames — which refuses to move a
+//     live tile's names unless forced). A claim whose path is gone and
+//     left nothing is dropped (tilenamesprune.go).
 //   - The first boot with no table claims the name of every component it
 //     registers and of every path xbind holds records for (an offloaded
 //     tile, an owner entry, a deployment record, a grant, a PR target:
-//     recordedPaths). Paths that already share one (an attack in place, or
-//     an accident) are contested.
-//   - Creation routes claim before they write (ClaimNew): of two racing
-//     creates one wins, and a claim whose tile never got written stays its
-//     own path's, harmlessly.
+//     recordedPaths), and of the one directory a terminal layer of before
+//     can be attributed to (tilenamesalias.go). Paths that already share
+//     one (an attack in place, or an accident) are contested.
+//   - Creation routes check, then claim before they write (CheckNew,
+//     ClaimNew): of two racing creates one wins, and a claim whose tile
+//     never got written stays its own path's, harmlessly.
 //   - '~' is refused in a new tile's path (util.TildeNameRefusal).
-//   - A store named after a path that is no tile — a session's directory
-//     (its terminal layer), a frame's sub-path (its prefs bucket) — claims
-//     nothing here. It records its owner path inside itself, where xbind
-//     alone writes, and each use checks (UsePathName) that no tile, scope or
-//     contest holds the name, and that the store's owner is the asking
-//     path (internal/term, internal/obs). No table write on those paths.
+//   - A store named after a directory that is no tile — a session's
+//     directory (its terminal layer), a frame's sub-path (its prefs bucket)
+//     — is named util.DirKey(tile, directory): never a CompKey, never
+//     another directory's (tilenameskeys.go). It claims nothing here.
 //
 // Sealed components claim nothing: a sealed CompKey (xbin~<name>-<hash>,
 // a name short enough never to be cut) is a workspace path's only for a
@@ -70,27 +74,27 @@ import (
 // Lock order: the table's lock is never waited for while the registry's is
 // held, and nothing writes to disk under either (tilenamesstore.go save).
 
-// maxPathName bounds a path a name is derived for at use (a frame token, a
-// store): longer ones are refused. Tiles of any length that exist keep
-// working.
-const maxPathName = 1024
+// maxNewPath bounds the path of a directory the scan registers for the
+// first time: a longer one is inert (review S2). A tile the table already
+// holds keeps working whatever its length, and a creation route may claim
+// a longer one (a person's explicit act, not a directory anyone with write
+// access can multiply).
+const maxNewPath = 1024
 
 // hasTilde reports whether p has a '~' in any segment.
 func hasTilde(p string) bool { return strings.Contains(p, "~") }
 
 // admit decides, for one scan, which walked components keep their CompKey,
 // staging claims of the free ones (Rescan saves them before it publishes),
-// and returns the others' refusals — none of which is ever registered —,
-// whether this was the first scan of a workspace with no table, and the
-// walked paths that took a name new to them (not at the first scan). At
-// that scan the paths xbind holds records for (recorded) claim their names
-// too: they never become components here. Sealed components are not
-// passed.
-func (n *tileNames) admit(root string, walked []string, recorded func() []string) (refused map[string]NameRefusal, fresh bool, newNames []string, err error) {
+// and returns the others' refusals — none of which is ever registered — and
+// whether this was the first scan of a workspace with no table. At that
+// scan the paths xbind holds records for (recorded) claim their names too:
+// they never become components here. Sealed components are not passed.
+func (n *tileNames) admit(root string, walked []string, recorded func() []string) (refused map[string]NameRefusal, fresh bool, err error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if err := n.load(root); err != nil {
-		return nil, false, nil, err
+		return nil, false, err
 	}
 	fresh, n.fresh = n.fresh, false
 	isWalked := make(map[string]bool, len(walked))
@@ -117,6 +121,7 @@ func (n *tileNames) admit(root string, walked []string, recorded func() []string
 		holder, contest := n.comp[key], n.contested[key]
 		var cands []string
 		for _, p := range ps {
+			newHere := !fresh && isWalked[p] // a directory that would take a name new to it
 			switch {
 			case p == holder:
 			case holder != "":
@@ -127,9 +132,17 @@ func (n *tileNames) admit(root string, walked []string, recorded func() []string
 					n.gen++
 				}
 				refused[p] = NameRefusal{Path: p, Key: key, Others: without(n.contested[key], p)}
-			case hasTilde(p) && !fresh && isWalked[p]:
+			case newHere && hasTilde(p):
 				refused[p] = NameRefusal{Path: p, Key: key, Tilde: true}
+			case newHere && len(p) > maxNewPath:
+				refused[p] = NameRefusal{Path: p, Key: key, TooLong: true}
 			default:
+				if newHere {
+					if left := n.unexplainedUnder(root, p); len(left) > 0 {
+						refused[p] = NameRefusal{Path: p, Key: key, Unexplained: left}
+						continue
+					}
+				}
 				cands = append(cands, p)
 			}
 		}
@@ -138,9 +151,6 @@ func (n *tileNames) admit(root string, walked []string, recorded func() []string
 		case len(cands) == 1:
 			n.comp[key] = cands[0]
 			n.gen++
-			if !fresh && isWalked[cands[0]] {
-				newNames = append(newNames, cands[0]) // a name new to its path: what is under it isn't this tile's (tilenamesaside.go)
-			}
 		default:
 			n.contested[key] = cands
 			n.gen++
@@ -164,7 +174,52 @@ func (n *tileNames) admit(root string, walked []string, recorded func() []string
 			delete(refused, p) // a recorded path: claims only, never an entry
 		}
 	}
-	return refused, fresh, newNames, nil
+	return refused, fresh, nil
+}
+
+// localStores are the stores named after storage name ck in the workspace:
+// what a path taking ck reads and runs (assign hands them over; an
+// unexplained one keeps a newcomer out, S3; one left keeps a claim).
+func localStores(ck string) []string {
+	return []string{"data/vault/" + ck + ".json", ".xbin/term/" + ck, ".xbin/env/" + ck, ".xbin/build/" + ck,
+		".xbin/cache/tile/" + ck, ".xbin/log/" + ck + ".log", "data/prs/" + ck, "data/backup-refs/" + ck + ".json",
+		"data/backup-refs/partitions/" + ck + ".json"}
+}
+
+// scopeStores are a scope data key's resource data in main.
+func scopeStores(sk string) []string {
+	return []string{"data/resources/" + sk, "data/resources-enc/" + sk}
+}
+
+// present lists the workspace-relative rels that exist (no link followed).
+func present(root string, rels []string) []string {
+	var out []string
+	for _, rel := range rels {
+		if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel))); err == nil {
+			out = append(out, rel)
+		}
+	}
+	return out
+}
+
+// unexplainedUnder is what xbind keeps under path's names that no claim
+// explains, should path take its CompKey now (an unclaimed one): every
+// store named after it, and main's resource data under its scope key when
+// no scope holds that. Call with n.mu held, after load.
+func (n *tileNames) unexplainedUnder(root, path string) []string {
+	out := present(root, localStores(util.CompKey(path)))
+	if sk := util.ScopeKey(path); n.scope[sk] == "" && sk != wsKey {
+		out = append(out, present(root, scopeStores(sk))...)
+	}
+	return out
+}
+
+// markClaimed keeps path's new claim from the next prune; call with n.mu.
+func (n *tileNames) markClaimed(path string) {
+	if n.claimedNow == nil {
+		n.claimedNow = map[string]bool{}
+	}
+	n.claimedNow[path] = true
 }
 
 func without(ps []string, p string) []string {
@@ -190,14 +245,18 @@ func (n *tileNames) scopeHolder(key string) string { return n.scope[key] }
 // NameRefusal is why a directory with a manifest (or an index.html) is not
 // registered as a component but kept as an inert entry: its storage name is
 // another path's, it met others sharing one none held (contested), it is
-// spelled with a '~' xbind didn't know, or it lies inside such a directory.
+// spelled with a '~' xbind didn't know, its path is too long to be new, the
+// name is new to it and xbind keeps state under it no claim explains, or it
+// lies inside such a directory.
 type NameRefusal struct {
-	Path   string   `json:"path"`
-	Key    string   `json:"key"`              // util.CompKey(Path)
-	Holder string   `json:"holder,omitempty"` // the path that owns the name
-	Others []string `json:"others,omitempty"` // the other paths contesting it, when none owns it
-	Tilde  bool     `json:"tilde,omitempty"`  // refused for a '~' in its path
-	Inside string   `json:"inside,omitempty"` // refused as it lies inside this refused directory
+	Path        string   `json:"path"`
+	Key         string   `json:"key"`                   // util.CompKey(Path)
+	Holder      string   `json:"holder,omitempty"`      // the path that owns the name
+	Others      []string `json:"others,omitempty"`      // the other paths contesting it, when none owns it
+	Tilde       bool     `json:"tilde,omitempty"`       // refused for a '~' in its path
+	TooLong     bool     `json:"tooLong,omitempty"`     // a new directory over maxNewPath bytes
+	Unexplained []string `json:"unexplained,omitempty"` // the stores under the name nothing explains (S3), workspace-relative
+	Inside      string   `json:"inside,omitempty"`      // refused as it lies inside this refused directory
 }
 
 // Message is the refusal as a viewer reads it; reveal says whether they
@@ -219,6 +278,11 @@ func (nr NameRefusal) Message(reveal func(path string) bool) string {
 		return what + "it lies inside " + name(nr.Inside) + ", which isn't registered for its storage name — nothing beneath it is served or run until that is settled"
 	case nr.Tilde:
 		return what + `'~' isn't allowed in new tile names ("/" and "~" map to one data key) — rename the directory without '~'`
+	case nr.TooLong:
+		return what + fmt.Sprintf("a new tile's path is at most %d bytes (this one is %d) — move it to a shorter path", maxNewPath, len(nr.Path))
+	case len(nr.Unexplained) > 0:
+		return what + "xbind keeps state under its storage name " + nr.Key + " that no tile it knows of left (" + strings.Join(nr.Unexplained, ", ") +
+			"): a tile removed before this version of xbind kept names, or one an older xbind made. It is given to no new directory on its own: rename this one, or a workspace admin who knows the state is this directory's assigns it the name (bx tile-names assign <path>)"
 	case nr.Holder != "":
 		return what + "its storage name " + nr.Key + " (its vault, build, logs and terminal layer are named after the first 24 bytes of a path and a short hash) is " + name(nr.Holder) + "'s — rename this directory"
 	}
@@ -329,8 +393,9 @@ func (e *NameTaken) Message(reveal bool) string {
 }
 
 // NameHolder says whether path's storage name is not path's to use: another
-// path owns it (holder), or it is contested (holder ""). false: path owns
-// it, or nobody does.
+// path owns it (holder; a tile, a removed one, or a directory whose terminal
+// layer from before is kept under it), or it is contested (holder "").
+// false: path owns it, or nobody does.
 func (r *Registry) NameHolder(path string) (string, bool) {
 	if path == "" {
 		return "", false
@@ -348,36 +413,34 @@ func (r *Registry) NameHolder(path string) (string, bool) {
 	return "", len(n.contested[key]) > 0
 }
 
-// UsePathName is the check a store named after a path makes before it is
-// used for that path (a session's terminal layer, a frame's prefs bucket;
-// a frame token minted for it): the path is at most maxPathName bytes, is
-// a registered tile or a directory inside one — reached without a link, in
-// no inert entry — and no tile, scope or contest holds its storage name.
-// It writes nothing: the store records its own owner (review F3).
-func (r *Registry) UsePathName(path string) error {
-	if path == "" {
+// CheckNew is ClaimNew without the claim: whether a creation route may
+// make a tile at path (it checks before it moves anything aside).
+func (r *Registry) CheckNew(path string) error {
+	if why := util.TildeNameRefusal(path); why != "" {
+		return errors.New(why)
+	}
+	n := &r.names
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if err := n.load(r.Root); err != nil {
+		return err
+	}
+	return n.newRefusal(path)
+}
+
+// newRefusal is why a new tile at path can't take its names (nil: it can);
+// call with n.mu held, after load.
+func (n *tileNames) newRefusal(path string) error {
+	key := util.CompKey(path)
+	switch sk := util.ScopeKey(path); {
+	case n.scope[sk] != "" && n.scope[sk] != path:
+		return &NameTaken{Path: path, Key: sk, Holder: n.scope[sk], Scope: true}
+	case n.comp[key] == path:
 		return nil
-	}
-	if len(path) > maxPathName {
-		return fmt.Errorf("a path of %d bytes: at most %d", len(path), maxPathName)
-	}
-	c, _, ok := r.Resolve(path)
-	switch {
-	case !ok || c == nil:
-		return fmt.Errorf("%s is inside no tile", path)
-	case c.Path != path && !c.Sealed:
-		d, err := fsutil.OpenIn(r.Root, path, "")
-		if err != nil {
-			return fmt.Errorf("%s is no directory of %s", path, c.Path)
-		}
-		fi, err := d.Stat()
-		d.Close()
-		if err != nil || !fi.IsDir() {
-			return fmt.Errorf("%s is no directory of %s", path, c.Path)
-		}
-	}
-	if h, elsewhere := r.NameHolder(path); elsewhere {
-		return &NameTaken{Path: path, Key: util.CompKey(path), Holder: h}
+	case n.comp[key] != "":
+		return &NameTaken{Path: path, Key: key, Holder: n.comp[key]}
+	case len(n.contested[key]) > 0:
+		return &NameTaken{Path: path, Key: key}
 	}
 	return nil
 }
@@ -398,24 +461,18 @@ func (r *Registry) ClaimNew(path string) error {
 		return err
 	}
 	key := util.CompKey(path)
-	var err error
-	switch sk := util.ScopeKey(path); {
-	case n.scope[sk] != "" && n.scope[sk] != path:
-		err = &NameTaken{Path: path, Key: sk, Holder: n.scope[sk], Scope: true}
-	case n.comp[key] == path:
-		n.mu.Unlock()
-		return nil
-	case n.comp[key] != "":
-		err = &NameTaken{Path: path, Key: key, Holder: n.comp[key]}
-	case len(n.contested[key]) > 0:
-		err = &NameTaken{Path: path, Key: key}
-	}
-	if err != nil {
+	if err := n.newRefusal(path); err != nil {
 		n.mu.Unlock()
 		return err
 	}
+	if n.comp[key] == path { // its own already (a removed tile re-created)
+		n.markClaimed(path)
+		n.mu.Unlock()
+		return nil
+	}
 	n.comp[key] = path
 	n.gen++
+	n.markClaimed(path)
 	n.mu.Unlock()
 	if err := n.save(r.Root); err != nil {
 		n.mu.Lock()
@@ -437,6 +494,7 @@ type AssignMoves struct {
 	CompKey   string   `json:"compKey,omitempty"`       // the storage name taken
 	From      string   `json:"from,omitempty"`          // its previous holder ("" none)
 	FromLive  bool     `json:"fromLive,omitempty"`      // that holder is a registered tile: it stops being one
+	FromLayer bool     `json:"fromLayer,omitempty"`     // that holder is a directory whose terminal layer from before is kept under the name (tilenamesalias.go)
 	Contest   []string `json:"contest,omitempty"`       // the paths that contested it, refused from now on
 	ScopeKey  string   `json:"scopeKey,omitempty"`      // the scope data key taken, when a scope roots at path
 	ScopeFrom string   `json:"scopeFrom,omitempty"`     // its previous holder
@@ -478,7 +536,7 @@ func (r *Registry) AssignNames(path string, force bool) (moves AssignMoves, err 
 	}
 	moves = AssignMoves{Path: path, Stores: storesOf(ck, "")}
 	if h := n.comp[ck]; h != path {
-		moves.CompKey, moves.From, moves.FromLive = ck, h, h != "" && comps[h]
+		moves.CompKey, moves.From, moves.FromLive, moves.FromLayer = ck, h, h != "" && comps[h], n.alias[h]
 		moves.Contest = slices.Clone(n.contested[ck])
 	}
 	if scopes[path] && sk != wsKey && n.scope[sk] != path {
@@ -491,11 +549,14 @@ func (r *Registry) AssignNames(path string, force bool) (moves AssignMoves, err 
 		return moves, ErrAssignLive
 	}
 	if moves.CompKey != "" {
+		delete(n.alias, moves.From) // a directory's pre-upgrade layer goes with the name
+		n.markClaimed(path)
 		n.comp[ck] = path
 		delete(n.contested, ck)
 		n.gen++
 	}
 	if moves.ScopeKey != "" {
+		n.markClaimed(path)
 		n.scope[sk] = path
 		n.gen++
 	}
@@ -507,10 +568,9 @@ func (r *Registry) AssignNames(path string, force bool) (moves AssignMoves, err 
 // or a scope data key (what an assignment hands over).
 func storesOf(ck, sk string) []string {
 	if ck != "" {
-		return []string{"data/vault/" + ck + ".json", ".xbin/build/" + ck, ".xbin/term/" + ck, ".xbin/env/" + ck,
-			".xbin/cache/tile/" + ck, ".xbin/log/" + ck + ".log", "data/prs/" + ck, "data/backup-refs/" + ck + ".json", "its backup archives (" + ck + ")"}
+		return append(localStores(ck), "its backup archives ("+ck+")")
 	}
-	return []string{"data/resources/" + sk, "data/resources-enc/" + sk}
+	return scopeStores(sk)
 }
 
 // ReleaseNames drops every name path owns: an admin's act once a removed
@@ -536,6 +596,7 @@ func (r *Registry) ReleaseNames(path string) ([]string, error) {
 	for _, k := range slices.Sorted(maps.Keys(n.comp)) {
 		if n.comp[k] == path {
 			delete(n.comp, k)
+			delete(n.alias, path)
 			out = append(out, k)
 		}
 	}

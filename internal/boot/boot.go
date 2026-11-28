@@ -222,9 +222,6 @@ func (st *State) stepWorkspace() error {
 			return fmt.Errorf("auto-init: %w", err)
 		}
 	}
-	if err := lockWorkspace(ws); err != nil { // one xbind per workspace (wslock_unix.go)
-		return err
-	}
 	for _, f := range []string{"AGENTS.md"} {
 		if err := seedTemplateFile(ws, f); err != nil {
 			slog.Warn("backfill", "file", f, "err", err)
@@ -498,7 +495,7 @@ func (st *State) stepTerminals() error {
 	tm.Sandboxes = st.Sbx
 	tm.HasDeploymentRecord = st.Deployments.HasRecord   // the checkpoint fetch remote in sessions
 	tm.TileDeployments = st.Deployments.TileDeployments // a session's target deployment (D127p)
-	tm.Names = reg                                      // a layer's name is its directory's (registry tilenames.go)
+	tm.LayerKey = reg.LayerKey                          // a session's layer: its tile's, or its directory's own (registry tilenameskeys.go)
 	tm.TileAt = func(rel string) (string, bool) {       // a session opens on a registered tile (term/sessiondir.go)
 		c, _, ok := reg.Resolve(rel)
 		if !ok || c == nil || c.Sealed { // (a sealed component has no terminal, D227)

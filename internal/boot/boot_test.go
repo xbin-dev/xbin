@@ -20,6 +20,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/sealed"
+	"github.com/xbin-dev/xbin/internal/util"
 )
 
 func TestResolveVaultMode(t *testing.T) {
@@ -157,6 +158,38 @@ func TestLegacyWorkspaceBootsTwiceInProcess(t *testing.T) {
 	if b, err := os.ReadFile(gi); err == nil {
 		must(os.WriteFile(gi, []byte(strings.ReplaceAll(string(b), "homes/\n", "")), 0o644))
 	}
+	// state kept under the old names (registry tilenames.go): a tile's own
+	// layer, a directory's layer, a removed tile's vault and layer, a prefs
+	// bucket — the upgrade renames, moves and deletes none of it
+	pre, err := registry.Open(ws)
+	must(err)
+	_ = os.Remove(filepath.Join(ws, "data", "tile-names.json")) // as before the upgrade
+	var tile string
+	for _, c := range pre.Components() {
+		if !c.Sealed && (tile == "" || c.Path < tile) {
+			tile = c.Path
+		}
+	}
+	must(os.MkdirAll(filepath.Join(ws, filepath.FromSlash(tile), "aged-subdir"), 0o755))
+	for _, rel := range []string{".xbin/term/" + util.CompKey(tile) + "/upper/etc/tile", ".xbin/term/" + util.CompKey(tile+"/aged-subdir") + "/upper/etc/dir",
+		".xbin/term/" + util.CompKey("apps/removed-before") + "/upper/etc/gone", "data/vault/" + util.CompKey("apps/removed-before") + ".json",
+		"data/prefs/" + util.CompKey("owner") + "/" + util.CompKey(tile) + ".json"} {
+		p := filepath.Join(ws, filepath.FromSlash(rel))
+		must(os.MkdirAll(filepath.Dir(p), 0o755))
+		must(os.WriteFile(p, []byte("{}"), 0o600))
+	}
+	every := func() map[string]bool { // every file, the trees snapshot skips included
+		out := map[string]bool{}
+		_ = filepath.WalkDir(ws, func(p string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				rel, _ := filepath.Rel(ws, p)
+				out[filepath.ToSlash(rel)] = true
+			}
+			return nil
+		})
+		return out
+	}
+	files0 := every()
 	before := snapshot(t, ws)
 	if _, ok := before["home/.claude/settings.json"]; !ok {
 		t.Fatal("fixture: legacy home/ missing")
@@ -208,8 +241,37 @@ func TestLegacyWorkspaceBootsTwiceInProcess(t *testing.T) {
 	if diff := changed(after1, after2); len(diff) > 0 {
 		t.Errorf("a second boot changed files — migrations must be idempotent:\n  %s", strings.Join(diff, "\n  "))
 	}
-	if r, err := registry.Open(ws); err != nil || len(r.NameRefusals()) != 0 {
-		t.Errorf("the scaffold's tiles after the upgrade: %v, refusals %+v", err, r.NameRefusals())
+	r, err := registry.Open(ws)
+	if err != nil || len(r.NameRefusals()) != 0 {
+		t.Fatalf("the scaffold's tiles after the upgrade: %v, refusals %+v", err, r.NameRefusals())
+	}
+	files2 := every()
+	var added []string
+	for rel := range files0 {
+		if !files2[rel] && !strings.HasPrefix(rel, "home/") { // home/ moves to homes/ (the legacy migration)
+			t.Errorf("gone after two boots: %s", rel)
+		}
+	}
+	for rel := range files2 {
+		if !files0[rel] {
+			added = append(added, rel)
+		}
+	}
+	slices.Sort(added)
+	if out := os.Getenv("XBIN_NEW_FILES"); out != "" { // the full list, to compare with another version's
+		must(os.WriteFile(out, []byte(strings.Join(added, "\n")+"\n"), 0o644))
+	}
+	groups := map[string]int{}
+	for _, rel := range added {
+		parts := strings.SplitN(rel, "/", 3)
+		groups[strings.Join(parts[:min(2, len(parts)-1)], "/")]++
+	}
+	t.Logf("new after two boots: %d files, by directory %v", len(added), groups)
+	if k, _ := r.LayerKey(tile + "/aged-subdir"); k != util.CompKey(tile+"/aged-subdir") {
+		t.Errorf("the directory's layer from before isn't its own: %s", k)
+	}
+	if _, err := os.Stat(filepath.Join(ws, ".xbin", "aside")); !os.IsNotExist(err) {
+		t.Errorf("a boot moved something aside: %v", err)
 	}
 }
 

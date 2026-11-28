@@ -60,6 +60,24 @@ func TestUpgradeClaimsShippedTreesRenamingNothing(t *testing.T) {
 	for s := range pre.Scopes() {
 		writeFile(t, filepath.Join(ws, "data", "resources", util.ScopeKey(s), "db", "x"), "x")
 	}
+	// a terminal layer of a directory inside each tile, as sessions there
+	// made them before (named CompKey(directory)): the first boot keeps
+	// each its directory's
+	var subdirs []string
+	for _, c := range comps {
+		ents, _ := os.ReadDir(c.Dir)
+		for _, e := range ents {
+			sub := c.Path + "/" + e.Name()
+			if _, isComp := pre.Component(sub); e.IsDir() && !isComp && util.ComponentPathOK(sub) && !c.Sealed {
+				subdirs = append(subdirs, sub)
+				writeFile(t, filepath.Join(ws, ".xbin", "term", util.CompKey(sub), "upper", "etc", "x"), "x")
+				break
+			}
+		}
+	}
+	if len(subdirs) < 5 {
+		t.Fatalf("fixture: %d sub-directories", len(subdirs))
+	}
 	tableFile := filepath.Join(ws, "data", "tile-names.json")
 	if err := os.Remove(tableFile); err != nil { // as it was before the upgrade
 		t.Fatal(err)
@@ -80,6 +98,14 @@ func TestUpgradeClaimsShippedTreesRenamingNothing(t *testing.T) {
 		if _, elsewhere := r.NameHolder(c.Path); elsewhere {
 			t.Errorf("%s doesn't own its name", c.Path)
 		}
+	}
+	for _, sub := range subdirs {
+		if k, ok := r.LayerKey(sub); !ok || k != util.CompKey(sub) {
+			t.Errorf("%s's terminal layer from before isn't its own after the upgrade: %q %v", sub, k, ok)
+		}
+	}
+	if u := r.UnexplainedState(); len(u) != 0 {
+		t.Errorf("a shipped workspace has unexplained state: %v", u)
 	}
 	after := names(t, ws)
 	for _, n := range before {

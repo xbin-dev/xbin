@@ -1,11 +1,15 @@
 package registry
 
 // tilenamesorphans.go — state on disk named after a storage name or a scope
-// data key that no tile, scope, contest or directory owner explains (review
-// F6): a vault file, a build, an env layer, a terminal layer, a scope's
-// resource data left by a tile removed before xbind kept names. It is what
-// a new tile whose name matches would inherit, so admins are told (an
-// alert of kind tile-name); nothing is moved or deleted for them.
+// data key that no claim explains (review F6): a vault file, a build, an env
+// layer, a terminal layer, a scope's resource data, left by a tile removed
+// before xbind kept names, by a directory whose terminal layer from before
+// the first boot could not attribute to one directory (tilenamesalias.go),
+// or made by an older xbind. A directory that would take such a name stays
+// unregistered until an admin assigns it (admit, S3), so none of it goes to
+// another path on its own; admins are told (an alert of kind tile-name).
+// Nothing is moved or deleted for it. A directory's layer named by DirKey
+// is never listed: no other path can derive its name.
 
 import (
 	"os"
@@ -13,7 +17,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/xbin-dev/xbin/internal/storeowner"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -76,11 +79,10 @@ func (r *Registry) lookForUnexplained() {
 		look(d, func(name string, isDir bool) bool { return isDir && !comp[name] })
 	}
 	look(".xbin/term", func(name string, isDir bool) bool {
-		if !isDir || name == "_root" || comp[name] {
-			return false
+		if _, dir := util.DirKeyTile(name); !isDir || dir || name == "_root" || strings.HasPrefix(name, "view-") || comp[name] {
+			return false // a directory's own, the root layer, a staged view, a claim's
 		}
-		owner, present, err := storeowner.Read(filepath.Join(r.Root, ".xbin", "term", name, "owner"))
-		return err != nil || !present || util.CompKey(owner) != name // a directory's layer records its own owner
+		return true
 	})
 	for _, d := range []string{"data/resources", "data/resources-enc"} {
 		look(d, func(name string, isDir bool) bool {

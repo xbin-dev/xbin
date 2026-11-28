@@ -39,7 +39,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -750,26 +749,12 @@ func pinnedSet(rec *Record) map[string]string {
 	return out
 }
 
-// nested lists the registered components beneath tile, tile-relative: never
-// in its checkpoints.
+// nested lists the registered components and the inert entries (directories
+// not registered for their storage names) beneath tile, tile-relative:
+// never in its checkpoints, so never served as its deployments' (S8).
 func (p *Plane) nested(tile string) []string {
 	if p.Reg == nil {
 		return nil
 	}
-	var out []string
-	for _, c := range p.Reg.Components() {
-		if rel, ok := cutPrefixDir(c.Path, tile); ok {
-			out = append(out, rel)
-		}
-	}
-	sort.Strings(out)
-	return out
-}
-
-// cutPrefixDir is path relative to dir when it lies strictly beneath it.
-func cutPrefixDir(path, dir string) (string, bool) {
-	if len(path) <= len(dir)+1 || path[:len(dir)] != dir || path[len(dir)] != '/' {
-		return "", false
-	}
-	return path[len(dir)+1:], true
+	return p.Reg.NestedIn(tile) // registered components and inert entries alike (registry tilenameskeys.go)
 }

@@ -20,9 +20,6 @@ var holdEnvWait = 5 * time.Second
 // once they have torn down (their overlay unmounted), the layer is held until
 // release, so a session opened meanwhile gets an ephemeral upper instead.
 func (m *Manager) HoldEnv(rel string) (release func(), err error) {
-	if err := m.layerNameRefused(rel); err != nil {
-		return nil, err
-	}
 	return m.holdLayer(termKey(rel), rel)
 }
 
@@ -55,16 +52,18 @@ func (m *Manager) holdLayer(key, rel string) (release func(), err error) {
 	}
 }
 
-// ResetEnv wipes a component's persistent terminal layer back to the base
-// rootfs: the sessions holding it are killed and the layer held (HoldEnv) —
-// their overlays unmounted, none mounting it anew while it goes — then it is
-// removed (removeLayer) and released. A session that won't let go fails the
-// reset with the layer untouched.
+// ResetEnv wipes the persistent terminal layer of rel (a tile, or a
+// directory inside one: dirLayer) back to the base rootfs: the sessions
+// holding it are killed and the layer held (HoldEnv) — their overlays
+// unmounted, none mounting it anew while it goes — then it is removed
+// (removeLayer) and released. A session that won't let go fails the reset
+// with the layer untouched. A path in no tile has none: nothing to reset.
 func (m *Manager) ResetEnv(rel string) error {
-	if err := m.layerNameRefused(rel); err != nil {
-		return err
+	key := m.dirLayer(rel)
+	if key == "" {
+		return nil
 	}
-	return m.resetLayer(termKey(rel), rel)
+	return m.resetLayer(key, rel)
 }
 
 // resetLayer is ResetEnv for layer key.
@@ -78,15 +77,15 @@ func (m *Manager) resetLayer(key, rel string) error {
 }
 
 // callerLayer is the layer p's sessions on rel mount: on a partitioned
-// tile a person's own (PD-22), else the tile's (termKey). A person without
-// a partition id yet has no layer there: "".
+// tile a person's own (PD-22), else rel's (dirLayer). A person without a
+// partition id yet, or a path in no tile, has no layer there: "".
 func (m *Manager) callerLayer(p auth.Principal, rel string) string {
 	if m.TilePartitioned == nil || p.UserID == "" {
-		return termKey(rel)
+		return m.dirLayer(rel)
 	}
 	tile, on := m.TilePartitioned(rel)
 	if !on {
-		return termKey(rel)
+		return m.dirLayer(rel)
 	}
 	if m.PersonPartitionKey == nil {
 		return ""
@@ -104,19 +103,14 @@ func (m *Manager) ResetEnvFor(p auth.Principal, rel string) error {
 	if key == "" {
 		return nil // no layer of p's there yet: nothing to reset
 	}
-	if key == termKey(rel) {
-		if err := m.layerNameRefused(rel); err != nil {
-			return err
-		}
-	}
 	return m.resetLayer(key, rel)
 }
 
 // EnvStatusFor is EnvStatus for the layer p's sessions on rel mount.
 func (m *Manager) EnvStatusFor(p auth.Principal, rel string) (exists, outdated bool) {
 	key := m.callerLayer(p, rel)
-	if key == "" || key == termKey(rel) && m.layerNameRefused(rel) != nil {
-		return false, false // none of p's, or the name is another path's: nothing of rel's to report
+	if key == "" {
+		return false, false
 	}
 	return m.envStatusOf(key)
 }

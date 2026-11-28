@@ -477,11 +477,12 @@ type Registry struct {
 	// nameRefused: the directories the last scan did not register for their
 	// names (tilenames.go), by path.
 	nameRefused map[string]NameRefusal
-	unexplained []string      // name-keyed state no owner explains (tilenamesorphans.go)
-	looked      bool          // unexplained was computed by this process
-	wsBadRes    string        // invalid workspace resource names last warned about (resnames.go)
-	views       viewCache     // deployment views and the checkpoints they read (deployview.go)
-	partScan    partitionScan // serializes Rescan; what it logged (partition.go)
+	layerAlias  map[string]bool // directories whose terminal layer is the one the first boot found (tilenamesalias.go)
+	unexplained []string        // name-keyed state no owner explains (tilenamesorphans.go)
+	looked      bool            // unexplained was computed by this process
+	wsBadRes    string          // invalid workspace resource names last warned about (resnames.go)
+	views       viewCache       // deployment views and the checkpoints they read (deployview.go)
+	partScan    partitionScan   // serializes Rescan; what it logged (partition.go)
 }
 
 func Open(root string) (*Registry, error) { return OpenSealed(root, nil) }
@@ -503,8 +504,16 @@ func (r *Registry) Rescan() error {
 	comps := map[string]*Component{}
 	scopes := map[string]*ScopeManifest{}
 	pinned := map[string]*PinnedCode{} // tiles whose primary is pinned (deployview.go)
+	fresh, err := r.names.peekFresh(r.Root)
+	if err != nil {
+		return err
+	}
+	var oldLayers map[string][]string // the first boot: each terminal layer from before → the directories it may be for (tilenamesalias.go)
+	if fresh {
+		oldLayers = oldLayerKeys(r.Root)
+	}
 
-	err := filepath.WalkDir(r.Root, func(p string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(r.Root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil // unreadable entries are skipped, not fatal
 		}
@@ -522,6 +531,11 @@ func (r *Registry) Rescan() error {
 		}
 		if util.ReservedTop[strings.Split(rel, "/")[0]] {
 			return filepath.SkipDir
+		}
+		if len(oldLayers) > 0 {
+			if ds, ok := oldLayers[util.CompKey(rel)]; ok {
+				oldLayers[util.CompKey(rel)] = append(ds, rel)
+			}
 		}
 
 		// The manifests are read as the files at their names: no link out of
@@ -589,13 +603,17 @@ func (r *Registry) Rescan() error {
 	for p := range comps {
 		paths = append(paths, p)
 	}
-	nameRefused, fresh, newNames, err := r.names.admit(r.Root, paths, func() []string { return recordedPaths(r.Root, ws) })
+	recorded := func() []string { return recordedPaths(r.Root, ws) }
+	nameRefused, fresh, err := r.names.admit(r.Root, paths, recorded)
 	if err != nil {
 		return err
 	}
 	for p := range nameRefused {
 		delete(comps, p)
 		delete(pinned, p)
+	}
+	if fresh && len(oldLayers) > 0 {
+		r.names.aliasLayers(r.Root, oldLayers, func(d string) bool { return inTileNotInert(comps, nameRefused, d) })
 	}
 	for p, sm := range scopes { // a scope at or inside an inert entry provisions nothing
 		if nr, ok := nameRefused[p]; ok {
@@ -615,10 +633,15 @@ func (r *Registry) Rescan() error {
 	r.settlePartitions(comps, scopes, sealedView(ws, sealed, nil)) // before the lock: the mode store may read the registry
 
 	held := r.keys.resolve(r.Root, scopes, sealedScopes(comps), &r.names, fresh) // one holder per data key (D118)
-	_ = r.names.save(r.Root)                                                     // the scan's claims on disk before it is published; a failure is retried at the next change
-	for _, p := range newNames {
-		_, _ = r.MoveAsideRuntime(p) // a name new to its path starts clean (tilenamesaside.go); logged
+	if !fresh {
+		walked := make(map[string]bool, len(paths))
+		for _, p := range paths {
+			walked[p] = true
+		}
+		r.names.prune(r.Root, walked, scopes, recorded) // a claim with nothing left to protect goes (tilenamesprune.go)
 	}
+	_ = r.names.save(r.Root) // the scan's claims on disk before it is published; a failure is retried at the next change
+	alias := r.names.aliasSet()
 	r.mu.Lock()
 	r.warnWorkspaceResources(ws)
 	r.keys.held = held
@@ -630,7 +653,7 @@ func (r *Registry) Rescan() error {
 			c.ManifestErr += sm.Err
 		}
 	}
-	r.components, r.scopes, r.workspace, r.sealed, r.nameRefused = comps, scopes, ws, sealed, nameRefused
+	r.components, r.scopes, r.workspace, r.sealed, r.nameRefused, r.layerAlias = comps, scopes, ws, sealed, nameRefused, alias
 	look := !r.looked
 	r.looked = true
 	r.mu.Unlock()

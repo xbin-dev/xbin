@@ -59,7 +59,8 @@ func (b *Broker) apiCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !b.claimTileNames(w, r, o.Path, owner) { // before anything names it (tilenames.go)
+	aside, ok := b.claimTileNames(w, r, o.Path) // before anything names it (tilenames.go)
+	if !ok {
 		return
 	}
 	files, err := scaffold.Create(b.Reg.Root, o)
@@ -79,6 +80,7 @@ func (b *Broker) apiCreate(w http.ResponseWriter, r *http.Request) {
 	if owner != "" {
 		out["owner"] = owner
 	}
+	withMovedAside(out, aside) // what a removed tile left there, moved aside (tilenames.go)
 	server.WriteJSON(w, http.StatusOK, out)
 }
 

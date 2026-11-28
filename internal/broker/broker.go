@@ -421,7 +421,7 @@ func (b *Broker) Register(srv *server.Server) {
 	srv.RegisterAPI("POST /delegate/page/dismiss", b.apiAgentPageDismiss)
 	b.registerAgentLevels(srv) // what a person's agent may do in each tile, as approved (agentlevel.go)
 	srv.AgentWorld, srv.HolderNotify, srv.PeopleChanged = b, b.NotifyHolder, b.usersEvent
-	b.obs = &obs.Plane{Root: b.Reg.Root, Hub: b.Hub, IsAdmin: b.IsAdmin, Names: b.Reg,
+	b.obs = &obs.Plane{Root: b.Reg.Root, Hub: b.Hub, IsAdmin: b.IsAdmin, PrefsKey: b.Reg.PrefsKey,
 		HasComponent: func(p string) bool { _, ok := b.Reg.Component(p); return ok },
 		Primary:      b.primaryOf, Addressed: b.addressed, PartitionID: b.partitionID, PartitionLog: b.PartitionLog,
 		AgentHides: srv.DelegateHides} // a person's agent sees no status of a tile whose org keeps it out

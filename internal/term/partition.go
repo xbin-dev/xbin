@@ -187,13 +187,14 @@ func (o openOpts) startDir(tileDir, homeDir string) string {
 	return tileDir
 }
 
-// layerKey is the persistent layer a new session asks for: its person's
-// own on a partitioned tile (PD-22), else the tile's.
-func (o openOpts) layerKey(rel string) string {
+// sessionLayer is the persistent layer a new session asks for: its
+// person's own on a partitioned tile (PD-22), else its directory's
+// (dirLayer: the tile's own, or a directory's inside it).
+func (m *Manager) sessionLayer(o openOpts, rel string) string {
 	if o.part.key != "" {
 		return partLayerKey(o.part.tile, o.part.key)
 	}
-	return termKey(rel)
+	return m.dirLayer(rel)
 }
 
 // partLayerKey is a person's layer key on tile: a path under .xbin. A

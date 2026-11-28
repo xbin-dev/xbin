@@ -230,14 +230,17 @@ func TestCompKeyCollisionAtFirstBoot(t *testing.T) {
 	}
 }
 
-// Claims are sticky: a removed tile keeps its name (its vault and build
-// may still be on disk), a colliding newcomer is refused, the same path
-// re-created gets it back, and an admin's release lets the next one in.
+// Claims are sticky while state is left: a removed tile keeps its name
+// (its vault is still on disk), a colliding newcomer is refused, the same
+// path re-created gets it back, and after an admin's release a directory
+// that appears under the name still stays out while the vault is there
+// (S3) — the next tile a creation route makes takes it.
 func TestCompKeyClaimSticksAfterRemoval(t *testing.T) {
 	root := t.TempDir()
 	writeWS(t, root, map[string]string{
-		victimTile + "/xbin.json": `{"runtime":"go"}`,
-		attackTile + "/xbin.json": `{"runtime":"go"}`,
+		victimTile + "/xbin.json":                          `{"runtime":"go"}`,
+		attackTile + "/xbin.json":                          `{"runtime":"go"}`,
+		"data/vault/" + util.CompKey(victimTile) + ".json": `{"API_KEY":"victim"}`,
 	})
 	r, err := Open(root)
 	if err != nil {
@@ -264,8 +267,8 @@ func TestCompKeyClaimSticksAfterRemoval(t *testing.T) {
 	} else if nt := (*NameTaken)(nil); !errors.As(err, &nt) || nt.Holder != victimTile || strings.Contains(nt.Message(false), victimTile) {
 		t.Fatalf("ClaimNew: %v", err)
 	}
-	if err := r.UsePathName(grindNested); err == nil {
-		t.Fatal("a session's directory may use a removed tile's name")
+	if k, ok := r.LayerKey(grindNested); ok {
+		t.Fatalf("the refused directory has a terminal layer (%s)", k)
 	}
 	if _, err := r.ReleaseNames(attackTile); err == nil {
 		t.Fatal("a registered tile's names were released")
@@ -295,8 +298,11 @@ func TestCompKeyClaimSticksAfterRemoval(t *testing.T) {
 	if err := r.Rescan(); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := r.Component(grindNested); !ok {
-		t.Fatal("after the release the newcomer isn't registered")
+	if nr, ok := r.NameRefusalOf(grindNested); !ok || len(nr.Unexplained) == 0 {
+		t.Fatalf("after the release a directory took the name with the vault under it: %+v", nr)
+	}
+	if err := r.ClaimNew(siblingTile); err != nil {
+		t.Fatalf("after the release a create can't take the name: %v", err)
 	}
 }
 

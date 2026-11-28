@@ -2,10 +2,11 @@ package broker
 
 // tilenames.go — the broker's side of the tile-names table (registry
 // tilenames.go): a creation route claims a new tile's storage name right
-// before it writes the tree, a directory the registry did not register for
-// its name is an alert for admins and for the people who can read it, and
-// a workspace admin lists, assigns and releases names (GET /tile-names,
-// POST /tile-names/assign, POST /tile-names/release; bx tile-names).
+// before it writes the tree (moving a removed tile's runtime state aside
+// first), a directory the registry did not register for its name is an
+// alert for admins and for the people who can read it, and a workspace
+// admin lists, assigns and releases names (GET /tile-names, POST
+// /tile-names/assign, POST /tile-names/release; bx tile-names).
 
 import (
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/server"
+	"github.com/xbin-dev/xbin/internal/users"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -50,35 +52,65 @@ func (b *Broker) readsDir(p auth.Principal, path string) bool {
 
 // claimTileNames takes the storage name of a new tile at path just before a
 // creation route writes it (registry.ClaimNew), so of two creates racing
-// for one name one wins and the other is told. false: answered.
+// for one name one wins and the other is told; it returns what was moved
+// aside (nil: nothing), for the route's answer (withMovedAside). false:
+// answered.
 //
-// Unless the creator is the path's previous owner (a person re-creating
-// their own tile, an admin a workspace-owned one), what a removed tile left
-// under the name is not the new tile's (review F7): an admin is shown the
-// leftovers non-admins are refused for (canCreateAt) and must take them
-// over explicitly (?takeOver=1), and the runtime state — terminal layer,
-// env layers, build, Go caches, log — is moved aside, never inherited
-// (registry MoveAsideRuntime).
-func (b *Broker) claimTileNames(w http.ResponseWriter, r *http.Request, path, owner string) bool {
+// Unless the creator is a person recorded as the path's owner (re-creating
+// their own removed tile: everything stays theirs), the runtime state a
+// removed tile left under the path's names — its terminal layer whatever
+// it holds, its directories' layers, env layers, build, Go caches, log — is
+// not the new tile's (review F7, S1): it is moved aside first
+// (registry.MoveAsideFor; the layer's sessions held meanwhile), and a move
+// that fails fails the create with nothing claimed. An org's or the
+// workspace's path has no such person: always moved. The vault and data
+// stay: a member is refused a path that still has them (canCreateAt,
+// pathLeftovers); an admin creates there as before.
+func (b *Broker) claimTileNames(w http.ResponseWriter, r *http.Request, path string) (*registry.Aside, bool) {
 	p := auth.PrincipalOf(r)
 	path = strings.Trim(path, "/")
-	same := b.Users == nil || b.Users.Owner(path) == owner
-	if !same && b.IsAdmin(p) && r.URL.Query().Get("takeOver") != "1" {
-		if left := b.pathLeftovers(path, owner); len(left) > 0 {
-			server.WriteError(w, http.StatusForbidden, "can't create "+path+": the path still carries state from a removed tile ("+strings.Join(left, "; ")+
-				") — pick another path, clear it first, or take it over for the new tile (?takeOver=1)", "/docs/auth.md")
-			return false
-		}
+	if err := b.Reg.CheckNew(path); err != nil {
+		b.nameClaimRefusal(w, p, path, err)
+		return nil, false
 	}
-	err := b.Reg.ClaimNew(path)
-	if err == nil {
-		if !same {
-			if moved, merr := b.Reg.MoveAsideRuntime(path); merr != nil {
-				slog.Error("a new tile's leftover runtime state couldn't be moved aside", "tile", path, "moved", moved, "err", merr)
+	var aside *registry.Aside
+	if !b.previousOwner(p, path) {
+		release := func() {}
+		if b.HoldTermEnv != nil {
+			rel, err := b.HoldTermEnv(path) // its sessions killed: nothing mounts the layer while it moves
+			if err != nil {
+				server.WriteError(w, http.StatusConflict, "can't create "+path+": the terminal layer a removed tile left there is still in use: "+err.Error(), tileNamesDocs)
+				return nil, false
 			}
+			release = rel
 		}
-		return true
+		a, err := b.Reg.MoveAsideFor(path)
+		release()
+		if err != nil {
+			server.WriteError(w, http.StatusInternalServerError, "can't create "+path+": the runtime state a removed tile left under its name can't be moved aside — "+err.Error(), tileNamesDocs)
+			return nil, false
+		}
+		aside = a
 	}
+	if err := b.Reg.ClaimNew(path); err != nil {
+		b.nameClaimRefusal(w, p, path, err)
+		return nil, false
+	}
+	return aside, true
+}
+
+// previousOwner: p is the person path's owner entry names — a person
+// re-creating their own removed tile.
+func (b *Broker) previousOwner(p auth.Principal, path string) bool {
+	if b.Users == nil || p.UserID == "" {
+		return false
+	}
+	kind, id, err := users.ParseOwner(b.Users.Owner(path))
+	return err == nil && kind == users.OwnerKindUser && id == p.UserID
+}
+
+// nameClaimRefusal answers a create CheckNew or ClaimNew refused.
+func (b *Broker) nameClaimRefusal(w http.ResponseWriter, p auth.Principal, path string, err error) {
 	var nt *registry.NameTaken
 	switch {
 	case errors.As(err, &nt):
@@ -88,7 +120,14 @@ func (b *Broker) claimTileNames(w http.ResponseWriter, r *http.Request, path, ow
 	default:
 		server.WriteError(w, http.StatusInternalServerError, err.Error())
 	}
-	return false
+}
+
+// withMovedAside adds what a create moved aside to its answer: one field,
+// movedAside {dir, path, time, moved}, when something was.
+func withMovedAside(out map[string]any, a *registry.Aside) {
+	if a != nil {
+		out["movedAside"] = a
+	}
 }
 
 // nameAlerts: one alert of kind "tile-name" per directory the last scan
@@ -110,8 +149,9 @@ func (b *Broker) nameAlerts(p auth.Principal, admin bool) []Alert {
 		}
 	}
 	if u := b.Reg.UnexplainedState(); admin && len(u) > 0 {
-		out = append(out, Alert{Level: "warn", Kind: "tile-name", Message: "xbind keeps state named after no tile it knows: " + strings.Join(u, ", ") +
-			" — a new tile whose name matches one would inherit it (a vault, a build, a terminal layer, resources); look at it, then remove it or keep it for the tile that comes back (docs/elements.md)"})
+		out = append(out, Alert{Level: "warn", Kind: "tile-name", Message: "xbind keeps state named after no tile or directory it knows: " + strings.Join(u, ", ") +
+			" — left by tiles removed before this version kept names, by sub-directories whose terminal layer from before can't be told apart from another's, or by an older xbind." +
+			" xbind gives none of it to another path on its own: a directory that would take one of these names stays unregistered until an admin assigns it (bx tile-names assign <path>), and a tile created there through xbind starts with the runtime state moved aside (docs/elements.md)"})
 	}
 	return out
 }
@@ -130,14 +170,16 @@ func (b *Broker) refusalRows() []nameRefusalRow {
 }
 
 // GET /tile-names[?path=<p>] — admin: the directories not registered for
-// their names, the table's size, and with path what it says of p's names.
+// their names, the table's size, the state no claim explains, what creates
+// moved aside (.xbin/aside: path, time, size), and with path what the table
+// says of p's names.
 func (b *Broker) apiTileNames(w http.ResponseWriter, r *http.Request) {
 	if !b.requireAdmin(w, r) {
 		return
 	}
 	comp, scope, contested := b.Reg.NameClaimCount()
 	out := map[string]any{"refused": b.refusalRows(), "claims": map[string]int{"comp": comp, "scope": scope, "contested": contested},
-		"unexplained": emptyIfNil(b.Reg.UnexplainedState())}
+		"unexplained": emptyIfNil(b.Reg.UnexplainedState()), "aside": b.Reg.AsideDirs()}
 	if p := strings.Trim(r.URL.Query().Get("path"), "/"); p != "" {
 		ck, ch, sk, sh, contest, err := b.Reg.NamesOf(p)
 		if err != nil {
@@ -183,6 +225,8 @@ func movesWords(m registry.AssignMoves) string {
 		switch {
 		case m.FromLive:
 			from = m.From + ", a registered tile, which stops being one"
+		case m.FromLayer:
+			from = "the directory " + m.From + ", whose terminal layer from before this version it names (its sessions start a new one)"
 		case m.From != "":
 			from = m.From + " (no tile now)"
 		case len(m.Contest) > 0:

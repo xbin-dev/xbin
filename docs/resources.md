@@ -46,7 +46,7 @@ That `<scope>` is the scope's **data key**: its path with `/` written as `~`
 Two paths can map to one key (`apps/thing` and a directory literally named
 `apps~thing`, or a scope at a top-level `workspace/`), so each key has one
 holder: the scope that had it first (D118). It keeps the key once its
-directory is gone, since its data stays on disk under the key: re-created
+directory is gone, while its data stays on disk under the key: re-created
 at its own path it gets it back, and only a workspace admin hands it to
 another (`bx tile-names release|assign`, [elements.md](/docs/elements.md)
 §Tile paths and the names xbind keeps). A scope whose key another scope

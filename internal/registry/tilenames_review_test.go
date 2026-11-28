@@ -28,8 +28,11 @@ func TestReviewContestedNameTakenByClaimPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.UsePathName(grindNested); err == nil {
-		t.Fatal("a store may be used for the contested directory")
+	if k, ok := r.LayerKey(grindNested); ok {
+		t.Fatalf("a terminal layer (%s) for the contested directory", k)
+	}
+	if k, ok := r.PrefsKey(grindNested); ok {
+		t.Fatalf("a prefs bucket (%s) for the contested directory", k)
 	}
 	if _, _, ok := r.Resolve(grindNested); ok {
 		t.Fatal("the contested directory resolves into the tile it sits in")
@@ -79,8 +82,8 @@ func TestReviewTildeRefusalBypassedByClaimPath(t *testing.T) {
 	if err := r.Rescan(); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.UsePathName("apps/a/x~y"); err == nil {
-		t.Fatal("a store may be used for a refused '~' directory")
+	if k, ok := r.LayerKey("apps/a/x~y"); ok {
+		t.Fatalf("a terminal layer (%s) for a refused '~' directory", k)
 	}
 	if err := r.ClaimNew("apps/a/x~y"); err == nil {
 		t.Fatal("a create took a '~' name")
@@ -117,11 +120,12 @@ func TestReviewOffloadedTileNotClaimedAtFirstBoot(t *testing.T) {
 }
 
 // F1: a path cut at byte 24 inside a UTF-8 character keeps its claim across
-// a restart: the table stores paths, and the keys are recomputed.
+// a restart: the table stores paths, and the keys are recomputed. (Its
+// vault keeps the removed tile's claim: one with nothing left is pruned.)
 func TestReviewNonASCIIClaimSurvivesRestart(t *testing.T) {
 	const tile = "apps/顧客サポートデスク" // byte 24 falls inside a 3-byte character
 	root := t.TempDir()
-	writeWS(t, root, map[string]string{tile + "/xbin.json": `{}`})
+	writeWS(t, root, map[string]string{tile + "/xbin.json": `{}`, "data/vault/" + util.CompKey(tile) + ".json": `{"K":"v"}`})
 	r, err := Open(root)
 	if err != nil {
 		t.Fatal(err)
@@ -166,8 +170,8 @@ func TestReviewNonASCIIRestartThenClaimPathTakesVictim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r2.UsePathName(nested); err == nil {
-		t.Error("a store may be used for the attacker's directory after a restart")
+	if k, ok := r2.LayerKey(nested); ok {
+		t.Errorf("a terminal layer (%s) for the attacker's directory after a restart", k)
 	}
 	if err := r2.Rescan(); err != nil {
 		t.Fatal(err)
@@ -210,22 +214,22 @@ func TestTableRoundTripsAnyPath(t *testing.T) {
 	if err := n.save(root); err != nil {
 		t.Fatal(err)
 	}
-	r2, err := Open(root)
-	if err != nil {
+	var n2 tileNames // read back as a restart reads it (a scan would prune these: none is on disk)
+	if err := n2.load(root); err != nil {
 		t.Fatal(err)
 	}
 	for p, k := range want {
-		if got := r2.names.comp[k]; got != p {
+		if got := n2.comp[k]; got != p {
 			t.Fatalf("%q came back as %q", p, got)
 		}
-		if got := r2.names.scope[util.ScopeKey(p)]; got != p {
+		if got := n2.scope[util.ScopeKey(p)]; got != p {
 			t.Fatalf("scope %q came back as %q", p, got)
 		}
 	}
-	if len(r2.names.comp) != len(want) {
-		t.Fatalf("%d names, want %d", len(r2.names.comp), len(want))
+	if len(n2.comp) != len(want) {
+		t.Fatalf("%d names, want %d", len(n2.comp), len(want))
 	}
-	if c := r2.names.contested[util.CompKey("apps/\xff\xfe-contested")]; len(c) != 1 || c[0] != "apps/\xff\xfe-contested" {
+	if c := n2.contested[util.CompKey("apps/\xff\xfe-contested")]; len(c) != 1 || c[0] != "apps/\xff\xfe-contested" {
 		t.Fatalf("the contested path: %q", c)
 	}
 }
@@ -242,19 +246,22 @@ func TestEmptyTableIsNoFirstBoot(t *testing.T) {
 	}
 }
 
-// F6: at the first boot, state named after no tile, scope or directory
-// owner xbind knows is listed for admins (what a colliding newcomer would
-// inherit); a tile's own isn't.
+// F6, C6: at the first boot, state named after no tile, scope or directory
+// xbind knows is listed for admins; a tile's own isn't, nor a directory's
+// layer — the one the first boot attributes to it, or one named by DirKey.
 func TestUnexplainedStateListed(t *testing.T) {
 	root := t.TempDir()
 	orphan := util.CompKey("apps/long-gone-tile-from-before")
 	writeWS(t, root, map[string]string{
-		"apps/x/xbin.json": `{}`,
-		"data/vault/" + util.CompKey("apps/x") + ".json":      "{}",
-		"data/vault/" + orphan + ".json":                      "{}",
-		".xbin/build/" + orphan + "/bin":                      "x",
-		".xbin/term/" + util.CompKey("apps/x/sub") + "/owner": "apps/x/sub", // a directory's layer, owned
-		"data/resources-enc/apps~gone/db/x":                   "x",
+		"apps/x/xbin.json":  `{}`,
+		"apps/x/sub/a.txt":  "a", // a directory whose layer from before is its own
+		"apps/x/sub2/b.txt": "b",
+		"data/vault/" + util.CompKey("apps/x") + ".json":                   "{}",
+		"data/vault/" + orphan + ".json":                                   "{}",
+		".xbin/build/" + orphan + "/bin":                                   "x",
+		".xbin/term/" + util.CompKey("apps/x/sub") + "/upper/etc/rc":       "x",
+		".xbin/term/" + util.DirKey("apps/x", "apps/x/sub2") + "/upper/rc": "x",
+		"data/resources-enc/apps~gone/db/x":                                "x",
 	})
 	r, err := Open(root)
 	if err != nil {
@@ -266,17 +273,18 @@ func TestUnexplainedStateListed(t *testing.T) {
 			t.Errorf("not listed: %s (got %s)", want, got)
 		}
 	}
-	for _, not := range []string{util.CompKey("apps/x") + ".json", util.CompKey("apps/x/sub")} {
+	for _, not := range []string{util.CompKey("apps/x") + ".json", util.CompKey("apps/x/sub"), util.DirKey("apps/x", "apps/x/sub2")} {
 		if strings.Contains(got, not) {
 			t.Errorf("listed though explained: %s", not)
 		}
 	}
 }
 
-// F7 at the scan: a directory registered under a name new to it starts
-// without the runtime state another left under that name (moved aside);
-// one that comes back at a path it owns keeps its own.
-func TestScanMovesAsideRuntimeStateOfANewName(t *testing.T) {
+// C5, S3: a scan moves nothing. A directory that would take a name new to
+// it, under which xbind keeps state no claim explains (a removed tile's
+// layer), stays inert with that state in place; one that comes back at a
+// path it owns keeps its own.
+func TestScanMovesNothingAndKeepsUnexplainedStateFromNewcomers(t *testing.T) {
 	root := t.TempDir()
 	writeWS(t, root, map[string]string{"apps/x/xbin.json": `{}`})
 	r, err := Open(root)
@@ -296,14 +304,29 @@ func TestScanMovesAsideRuntimeStateOfANewName(t *testing.T) {
 	if err := r.Rescan(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(root, ".xbin", "term", ck)); !os.IsNotExist(err) {
-		t.Fatalf("a new name's leftover layer stays in place: %v", err)
+	if _, ok := r.Component("apps/new"); ok {
+		t.Fatal("a directory new to a name with a leftover layer under it is registered")
+	}
+	if nr, ok := r.NameRefusalOf("apps/new"); !ok || len(nr.Unexplained) == 0 || !strings.Contains(nr.Message(nil), "bx tile-names assign") {
+		t.Fatalf("its refusal: %+v %q", nr, nr.Message(nil))
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, ".xbin", "term", ck, "upper", "etc", "rc")); string(b) != "trojan" {
+		t.Fatal("the leftover layer moved")
 	}
 	if b, _ := os.ReadFile(filepath.Join(root, ".xbin", "term", util.CompKey("apps/x"), "upper", "etc", "rc")); string(b) != "mine" {
 		t.Fatal("a tile back at its own path lost its layer")
 	}
-	if ents, _ := os.ReadDir(filepath.Join(root, ".xbin", "aside")); len(ents) != 1 {
-		t.Fatalf("moved aside: %v", ents)
+	if _, err := os.Stat(filepath.Join(root, ".xbin", "aside")); !os.IsNotExist(err) {
+		t.Fatalf("a scan moved something aside: %v", err)
+	}
+	if _, err := r.AssignNames("apps/new", false); err != nil { // an admin who knows it is apps/new's
+		t.Fatal(err)
+	}
+	if err := r.Rescan(); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.Component("apps/new"); !ok {
+		t.Fatal("assigned, still refused")
 	}
 }
 

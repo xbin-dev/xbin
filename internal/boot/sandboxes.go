@@ -181,6 +181,9 @@ func (st *State) sandboxesView(sc sandboxScope) map[string]any {
 	disks := []sandboxDisk{}
 	for _, d := range st.listDisks() {
 		t := tiles[d.Key]
+		if ck, dir := util.DirKeyTile(d.Key); t == "" && dir {
+			t = tiles[ck] // a directory's layer inside the tile (util.DirKey)
+		}
 		if d.Kind == vm.DiskPersonTerminal {
 			t = people[d.Key]
 		}

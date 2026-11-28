@@ -13,8 +13,9 @@ import (
 )
 
 // A prefs write from a frame of a sub-path not seen before, with 10^4
-// tiles in the table: the name checked, the bucket's owner recorded beside
-// it (review F3). XBIN_BENCH_DIR: a disk-backed directory.
+// tiles in the table (removed ones, kept by their owner entries): the
+// bucket named (PrefsKey, a lookup) and written. XBIN_BENCH_DIR: a
+// disk-backed directory.
 func BenchmarkPrefsWriteNewSubPath10k(b *testing.B) {
 	root := b.TempDir()
 	if d := os.Getenv("XBIN_BENCH_DIR"); d != "" {
@@ -27,12 +28,18 @@ func BenchmarkPrefsWriteNewSubPath10k(b *testing.B) {
 	_ = os.MkdirAll(filepath.Join(root, "apps", "big"), 0o755)
 	_ = os.WriteFile(filepath.Join(root, "apps", "big", "xbin.json"), []byte(`{}`), 0o644)
 	var tiles []string
+	owners := map[string]string{}
 	for i := range 10_000 {
-		tiles = append(tiles, fmt.Sprintf("apps/t%05d/some/nested/tile", i))
+		p := fmt.Sprintf("apps/t%05d/some/nested/tile", i)
+		tiles, owners[p] = append(tiles, p), "user:u"
 	}
 	data, _ := json.Marshal(map[string]any{"v": 2, "tiles": tiles, "scopes": []string{}})
 	_ = os.MkdirAll(filepath.Join(root, "data"), 0o755)
 	if err := os.WriteFile(filepath.Join(root, "data", "tile-names.json"), data, 0o600); err != nil {
+		b.Fatal(err)
+	}
+	data, _ = json.Marshal(map[string]any{"owners": owners})
+	if err := os.WriteFile(filepath.Join(root, "data", "users.json"), data, 0o600); err != nil {
 		b.Fatal(err)
 	}
 	const pool = 5000
@@ -43,7 +50,10 @@ func BenchmarkPrefsWriteNewSubPath10k(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	o := &Plane{Root: root, Hub: events.NewHub(), IsAdmin: func(p auth.Principal) bool { return p.Owner }, Names: reg}
+	if c, _, _ := reg.NameClaimCount(); c != 10_001 {
+		b.Fatalf("%d claims", c)
+	}
+	o := &Plane{Root: root, Hub: events.NewHub(), IsAdmin: func(p auth.Principal) bool { return p.Owner }, PrefsKey: reg.PrefsKey}
 	o.statuses = map[string]statusRec{}
 	b.ResetTimer()
 	for i := range b.N {

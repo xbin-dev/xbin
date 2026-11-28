@@ -528,12 +528,14 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    reads the tile the directory sits in):
                                    a directory not registered as a tile
                                    for its storage name (another path's,
-                                   contested, a '~' xbind didn't know, or
-                                   inside such a directory), its tile the
-                                   directory, the other path named only to
-                                   who may know of it; for admins also one
-                                   without a tile listing state named
-                                   after no tile xbind knows, and one for
+                                   contested, a '~' xbind didn't know, new
+                                   and over 1 KiB, new to a name under
+                                   which state no claim explains is kept,
+                                   or inside such a directory), its tile
+                                   the directory, the other path named
+                                   only to who may know of it; for admins
+                                   also one without a tile listing the
+                                   state no claim explains, and one for
                                    an account named root (its prefs are
                                    the owner token's); each lasts while
                                    its cause does (docs/protocol/tiles.md

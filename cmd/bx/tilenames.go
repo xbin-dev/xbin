@@ -6,6 +6,7 @@ package main
 // after a path itself (bx logs, bx new).
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -88,6 +90,7 @@ func cmdTileNames(args []string) error {
 		Refused     []tileNameRow  `json:"refused"`
 		Claims      map[string]int `json:"claims"`
 		Unexplained []string       `json:"unexplained"`
+		Aside       []asideRow     `json:"aside"`
 		Path        *struct {
 			Path, CompKey, CompHolder, ScopeKey, ScopeHolder string
 			Contest                                          []string
@@ -107,10 +110,28 @@ func cmdTileNames(args []string) error {
 	}
 	fmt.Printf("%d storage names and %d scope data keys owned, %d contested\n", out.Claims["comp"], out.Claims["scope"], out.Claims["contested"])
 	for _, u := range out.Unexplained {
-		fmt.Printf("  ? %s: named after no tile xbind knows\n", u)
+		fmt.Printf("  ? %s: named after no tile xbind knows (given to no other path on its own)\n", u)
+	}
+	for _, a := range out.Aside {
+		size := fmt.Sprintf("%d bytes", a.Bytes)
+		if a.Partial {
+			size = "at least " + size
+		}
+		fmt.Printf("  aside %s: moved for %s's create at %s, %s: %s\n", a.Dir, a.Path, a.Time.Format(time.RFC3339), size, strings.Join(a.Moved, ", "))
 	}
 	printTileNameRefusals(out.Refused)
 	return nil
+}
+
+// asideRow is one directory of .xbin/aside (GET /tile-names aside): what a
+// create moved there, for which path, when, and how large it is now.
+type asideRow struct {
+	Dir     string    `json:"dir"`
+	Path    string    `json:"path"`
+	Time    time.Time `json:"time"`
+	Moved   []string  `json:"moved"`
+	Bytes   int64     `json:"bytes"`
+	Partial bool      `json:"partial,omitempty"`
 }
 
 type tileNameRow struct {
@@ -148,19 +169,45 @@ func printJSON(v any) error {
 }
 
 // hostNameHolder is the path data/tile-names.json gives comp's storage
-// name to, when that is another path ("", false: comp's, free, or the
-// table can't be read here — bx on the host reads it as xbind's user).
+// name to, when that is another path — a tile, or a directory whose
+// terminal layer from before it names — or "contested by other paths" when
+// paths contest it ("", false: comp's, free, or the table can't be read
+// here — bx on the host reads it as xbind's user). The table is v2: paths,
+// base64 for those that aren't UTF-8, every key recomputed
+// (internal/registry tilenamesstore.go).
 func hostNameHolder(ws, comp string) (string, bool) {
 	b, err := os.ReadFile(filepath.Join(ws, "data", "tile-names.json"))
 	if err != nil {
 		return "", false
 	}
 	var doc struct {
-		Comp map[string]string `json:"comp"`
+		V                       int
+		Tiles, TilesRaw         []string
+		Layers, LayersRaw       []string
+		Contested, ContestedRaw []string
 	}
-	if json.Unmarshal(b, &doc) != nil {
+	if json.Unmarshal(b, &doc) != nil || doc.V != 2 {
 		return "", false
 	}
-	h := doc.Comp[util.CompKey(comp)]
-	return h, h != "" && h != comp
+	key := util.CompKey(comp)
+	paths := func(plain, raw []string) []string {
+		out := append([]string{}, plain...)
+		for _, r := range raw {
+			if p, err := base64.StdEncoding.DecodeString(r); err == nil {
+				out = append(out, string(p))
+			}
+		}
+		return out
+	}
+	for _, p := range append(paths(doc.Tiles, doc.TilesRaw), paths(doc.Layers, doc.LayersRaw)...) {
+		if util.CompKey(p) == key {
+			return p, p != comp
+		}
+	}
+	for _, p := range paths(doc.Contested, doc.ContestedRaw) {
+		if util.CompKey(p) == key {
+			return "the paths contesting it", true
+		}
+	}
+	return "", false
 }

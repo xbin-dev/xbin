@@ -25,14 +25,14 @@ func writeTiles(t *testing.T, root string, dirs map[string]string) {
 	}
 }
 
-// A frame's prefs bucket is data/prefs/<CompKey(user)>/<CompKey(component)>.json,
+// A frame's prefs bucket was data/prefs/<CompKey(user)>/<CompKey(component)>.json,
 // and a frame token is minted for a sub-path of a tile too (an xbin.window
 // sub-path is the usual one). A tile's page opening a window at a sub-path
 // whose CompKey is another tile's (the pair from TestCollidingPairsCollide,
 // internal/registry, found by a throwaway 16-thread search) must neither
-// read nor rewrite the viewer's prefs of that tile; an ordinary sub-path
-// keeps a bucket of its own, recording its owner in a sidecar — never in
-// the tile-names table (review F3).
+// read nor rewrite the viewer's prefs of that tile. A sub-path's bucket is
+// now <DirKey(tile, sub-path)>.json: its own, whatever it is called, with
+// nothing written to the tile-names table.
 func TestPrefsOfCollidingSubPath(t *testing.T) {
 	const victim, window = "apps/customer-support-desk", "apps/customer-support-desk-notes/nbab02it0"
 	o := testPlane(t)
@@ -42,7 +42,7 @@ func TestPrefsOfCollidingSubPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o.Names = reg
+	o.PrefsKey = reg.PrefsKey
 	table := filepath.Join(o.Root, "data", "tile-names.json")
 	before, _ := os.ReadFile(table)
 	bobOnVictim := auth.Principal{UserID: "bob", Component: victim, Via: "frame"}
@@ -54,14 +54,15 @@ func TestPrefsOfCollidingSubPath(t *testing.T) {
 	if v := string(m["draft"]); strings.Contains(v, "victim") {
 		t.Fatalf("a frame of %s read bob's prefs of %s: %s", window, victim, v)
 	}
-	if c := prefsReq(t, o, bobInWindow, "PUT", "draft", `"planted"`, ""); c != 409 {
-		t.Fatalf("a write from the colliding sub-path: %d", c)
+	if c := prefsReq(t, o, bobInWindow, "PUT", "draft", `"the window's"`, ""); c != 200 {
+		t.Fatalf("a write from the sub-path: %d", c)
 	}
-	if got, _ := o.prefsRead(bobOnVictim); strings.Contains(string(got["draft"]), "planted") {
-		t.Fatalf("a frame of %s rewrote bob's prefs of %s", window, victim)
+	if got, _ := o.prefsRead(bobOnVictim); string(got["draft"]) != `"bob's draft for the victim"` {
+		t.Fatalf("a frame of %s rewrote bob's prefs of %s: %s", window, victim, got["draft"])
 	}
-	// an ordinary sub-path keeps its own bucket; its owner is the bucket's
-	// sidecar, and the table is never written for it
+	if got, _ := o.prefsRead(bobInWindow); string(got["draft"]) != `"the window's"` {
+		t.Fatalf("the window's own: %s", got["draft"])
+	}
 	other := auth.Principal{UserID: "bob", Component: "apps/customer-support-desk-notes/editor", Via: "frame"}
 	if c := prefsReq(t, o, other, "PUT", "draft", `1`, ""); c != 200 {
 		t.Fatalf("an ordinary sub-path's write: %d", c)
@@ -69,47 +70,19 @@ func TestPrefsOfCollidingSubPath(t *testing.T) {
 	if after, _ := os.ReadFile(table); string(after) != string(before) {
 		t.Fatal("a prefs write wrote the tile-names table")
 	}
-	// a frame of a path that is no directory of a tile, or in no tile, keeps nothing
-	for _, comp := range []string{"apps/customer-support-desk-notes/nosuchdir", "apps/nowhere/x", "apps/customer-support-desk-notes/" + strings.Repeat("a", 1100)} {
-		if c := prefsReq(t, o, auth.Principal{UserID: "bob", Component: comp, Via: "frame"}, "PUT", "k", `1`, ""); c != 409 {
-			t.Fatalf("a write for %.60s: %d", comp, c)
-		}
+	// a path in no tile yet (a tile waiting for its scan) keeps the bucket it
+	// will have; one ground to a held name keeps none
+	if c := prefsReq(t, o, auth.Principal{UserID: "bob", Component: "apps/just-written", Via: "frame"}, "PUT", "k", `1`, ""); c != 200 {
+		t.Fatalf("a tile waiting for its scan: %d", c)
+	}
+	sib := auth.Principal{UserID: "bob", Component: "apps/customer-support-depad2s1fu", Via: "frame"}
+	if c := prefsReq(t, o, sib, "PUT", "k", `1`, ""); c != 409 {
+		t.Fatalf("an unregistered path ground to the victim's name: %d", c)
+	}
+	if m, err := o.prefsRead(sib); err != nil || len(m) != 0 {
+		t.Fatalf("its read: %v %v", m, err)
 	}
 }
-
-// A bucket from before owner records is adopted by its first user; another
-// path with the same name finds it recorded as the first's.
-func TestPrefsBucketOwnerRecord(t *testing.T) {
-	o := testPlane(t)
-	o.Names = passNames{}
-	const a, b = "apps/customer-support-desk", "apps/customer-support-desk-notes/nbab02it0" // one CompKey
-	pa := auth.Principal{UserID: "bob", Component: a, Via: "frame"}
-	if c := prefsReq(t, o, pa, "PUT", "k", `"a's"`, ""); c != 200 {
-		t.Fatal(c)
-	}
-	pb := auth.Principal{UserID: "bob", Component: b, Via: "frame"}
-	if m, _ := o.prefsRead(pb); len(m) != 0 {
-		t.Fatalf("another path read a recorded bucket: %v", m)
-	}
-	if c := prefsReq(t, o, pb, "PUT", "k", `"b's"`, ""); c != 409 {
-		t.Fatalf("another path wrote a recorded bucket: %d", c)
-	}
-	// legacy: remove the record, as before the upgrade
-	path, _, _ := o.prefsBucket(pa)
-	if err := os.Remove(strings.TrimSuffix(path, ".json") + ".owner"); err != nil {
-		t.Fatal(err)
-	}
-	if m, _ := o.prefsRead(pb); string(m["k"]) != `"a's"` { // the first user adopts it…
-		t.Fatalf("the legacy bucket: %v", m)
-	}
-	if m, _ := o.prefsRead(pa); len(m) != 0 { // …and it is that user's from then on
-		t.Fatalf("after adoption the other path still reads it: %v", m)
-	}
-}
-
-type passNames struct{}
-
-func (passNames) UsePathName(string) error { return nil }
 
 // Review F2 (proofs/sec-keys-review-probes, failed on 16870e9f): two tiles
 // already sharing a storage name at the first boot are both refused, and a
@@ -122,7 +95,7 @@ func TestReviewPrefsWriteBreaksFirstBootTie(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o.Names = reg
+	o.PrefsKey = reg.PrefsKey
 	if _, ok := reg.Component(nested); ok {
 		t.Fatal("premise")
 	}
