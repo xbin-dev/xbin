@@ -336,7 +336,10 @@ async function firstRun(browser) {
   const { check, skip, done } = checker('first-run');
   const why = J0.noJourney();
   if (why) { skip(`the first-run sheet: ${why}`); done(); return; }
+  // HARNESS_PART=A…D: that state alone (all.js runs the four apart: each
+  // boots xbinds of its own and leaves nothing to the next)
   for (const [name, fn] of [['A', stateA], ['B', stateB], ['C', stateC], ['D', stateD]]) {
+    if (process.env.HARNESS_PART && process.env.HARNESS_PART !== name) continue;
     const t = Date.now();
     try { await fn(browser, check); } catch (e) { check(false, `${name}: ${redact(e).split('\n').slice(0, 3).join(' ')}`); }
     log(`firstRun: state ${name} in ${((Date.now() - t) / 1000).toFixed(1)} s`);

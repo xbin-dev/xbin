@@ -8,8 +8,15 @@
 # && npx playwright install chromium`, or point PLAYWRIGHT_DIR at a checkout
 # that has it in node_modules.
 #
+#   ./run.sh --all [-j N]      THE TEST RUN: every asserting pass, each on a
+#                       fresh instance of the kind it declares (passes.js),
+#                       N at once, one summary, non-zero on any FAIL, SKIP
+#                       that wasn't declared, or pass that couldn't run —
+#                       all.js; README.md has the options (--changed REV, …)
 #   ./run.sh            build, fresh workspace, seed, shoot, stop xbind
 #   ./run.sh --keep     same, but leave xbind running on $PORT
+#   ./run.sh --boot     fresh workspace and seed, no pass; xbind stays up
+#                       (HARNESS_NO_BUILD=1: the binaries are built already)
 #   ./run.sh --restart  rebuild xbind and restart it on the EXISTING workspace
 #                       (no reseed), then shoot; xbind stays up
 #   ./run.sh --shots [pass…]   only shoot against the running instance —
@@ -57,7 +64,13 @@
 set -euo pipefail
 H="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$H/../.." && pwd)"
+# the parallel test run is all.js's: it picks ports, dirs and instances itself
+case "${1:-}" in --all|--changed|--list-runs) exec node "$H/all.js" "$@" ;; esac
 export PORT=${PORT:-8697}
+# the xbind this instance runs: bin/xbind (built below), or HARNESS_XBIND —
+# all.js's build with HARNESS_GO_TAGS, kept apart from bin/xbind so the
+# instances beside it run the default build
+XBIND=${HARNESS_XBIND:-$REPO/bin/xbind}
 # Workspace + screenshots live OUTSIDE the repo by default (set HARNESS_DIR
 # to move them); both are throwaway.
 export HARNESS_DIR=${HARNESS_DIR:-${TMPDIR:-/tmp}/xbin-ui-harness}
@@ -101,6 +114,9 @@ export INGRESS_ADDR=${INGRESS_ADDR:-127.0.0.1:$((PORT + 1))}
 # the host port the sandbox-terminal tile's SSH is published on (the
 # sandboxTerminal pass logs in there with OpenSSH)
 export SBXTERM_SSH_ADDR=${SBXTERM_SSH_ADDR:-127.0.0.1:$((PORT + 2))}
+# …and, without --isolate, the loopback port its backend listens on behind
+# that relay (seed.sh moves the copy off the manifest's 2222)
+export SBXTERM_PORT=${SBXTERM_PORT:-$((PORT + 5))}
 # the app tunnel's sidecar (D204): the real one when built, else the fake;
 # relays off, so nothing leaves the box. The passes' phones (bin/tunnelpair)
 # dial through the same binary's client mode.
@@ -154,19 +170,74 @@ if [[ -n "$HARNESS_ISOLATE" && "$mode" != --stop && "$mode" != --shots && ! -x "
   echo "HARNESS_ISOLATE=1: no rootfs at $ROOTFS (make rootfs, or ROOTFS=dir / XBIN_TEST_ROOTFS=dir)" >&2; exit 1
 fi
 
-# The [x] keeps pkill from matching this script's own command line. Also
+# stop_pid FILE WANT: SIGTERM the process FILE names (start writes them) —
+# only while its command line still has WANT in it (a pid is reused); prints
+# the pid it signalled
+stop_pid() {
+  local f=$1 want=$2 pid
+  [[ -f "$f" ]] || return 0
+  pid=$(cat "$f"); rm -f "$f"
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 0
+  if tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -qF -- "$want"; then
+    kill "$pid" 2>/dev/null && echo "$pid"
+  fi
+  return 0
+}
+# The instance's own processes by their pid files first; then, for an
+# instance started before those (or by another checkout), the patterns —
+# the [x] keeps pkill from matching this script's own command line. Also
 # stop a harness instance from another HARNESS_DIR still holding the port.
 stop() {
-  pkill -f "bin/[f]akeopenai -addr $FAKEOPENAI_ADDR" 2>/dev/null || true
-  pkill -f "bin/[x]bind --dev --workspace $WS" 2>/dev/null || true
-  pkill -f "bin/[x]bind --dev .*--listen 127.0.0.1:$PORT" 2>/dev/null || true
+  local pids
+  pids=$(stop_pid "$HARNESS_DIR/fakeopenai.pid" "-addr $FAKEOPENAI_ADDR"; stop_pid "$HARNESS_DIR/xbind.pid" "--workspace $WS ")
+  pkill -f "bin/[f]akeopenai -addr $FAKEOPENAI_ADDR( |$)" 2>/dev/null || true
+  pkill -f "bin/[x]bind --dev --workspace $WS " 2>/dev/null || true
+  pkill -f "bin/[x]bind --dev .*--listen 127.0.0.1:$PORT " 2>/dev/null || true
   # xbind unmounts encrypted resources (gocryptfs) on its way out; give it
   # the time, then lazily drop whatever a killed one left behind — a stale
   # mount makes the fresh mode's rm -rf fail.
-  for _ in $(seq 1 40); do pgrep -f "bin/[x]bind --dev .*127.0.0.1:$PORT" >/dev/null || break; sleep 0.25; done
+  for _ in $(seq 1 80); do
+    local up=""
+    for p in $pids; do [[ -d /proc/$p ]] && up=1; done
+    [[ -z "$up" ]] && ! pgrep -f "bin/[x]bind --dev .*127.0.0.1:$PORT " >/dev/null && break
+    sleep 0.25
+  done
   { grep -F " $WS/" /proc/self/mounts 2>/dev/null || true; } | cut -d' ' -f2 | while read -r m; do
     fusermount3 -uz "$m" 2>/dev/null || fusermount -uz "$m" 2>/dev/null || true
   done
+  gocache_out
+}
+# HARNESS_GOCACHE=dir (all.js sets it): the tiles' Go builds share one build
+# cache across harness workspaces, so only the first instance on a machine
+# compiles the agent template and the other Go tiles — the rest find even
+# the linked binary in it (31 s → 5 s a boot). xbind runs with GOFLAGS=
+# "-trimpath -buildvcs=false" (start): a package's cache key holds its
+# directory otherwise, and every workspace is at a path of its own; and a
+# tile made from a template is a repository with a commit of its own, whose
+# stamp would make every link a new one (an isolated build never stamps:
+# runner/build.go). Without --isolate the workspace's one cache is a
+# link to it (Go's cache takes any number of builds at once). Under it each
+# tile has its own cache, bound into its build sandbox, which takes no
+# symlink: the seed hard-links the shared copies in as it makes each Go tile
+# (seed.sh prime: creating a tile moves aside what its name held) and what
+# the builds added is linked back when xbind stops (gocache_out). Cache
+# entries are content-addressed and never edited in place.
+gocache_in() {
+  [[ -n "${HARNESS_GOCACHE:-}" ]] || return 0
+  mkdir -p "$HARNESS_GOCACHE/ws" "$HARNESS_GOCACHE/tile"
+  [[ -z "$HARNESS_ISOLATE" ]] && { mkdir -p "$WS/.xbin/cache"; ln -sfn "$HARNESS_GOCACHE/ws" "$WS/.xbin/cache/go-build"; }
+  return 0
+}
+gocache_out() {
+  [[ -n "${HARNESS_GOCACHE:-}" && -n "$HARNESS_ISOLATE" && -d "$WS/.xbin/cache/tile" ]] || return 0
+  local d k
+  for d in "$WS"/.xbin/cache/tile/*/; do
+    [[ -d "$d" ]] || continue
+    k=$(basename "$d")
+    mkdir -p "$HARNESS_GOCACHE/tile/$k"
+    for c in go-build mod; do [[ -d "$d$c" ]] && cp -aln "$d$c" "$HARNESS_GOCACHE/tile/$k/" 2>/dev/null; done
+  done
+  return 0
 }
 # HARNESS_NO_OVERLAY=1: no --dev-overlay — the workspace's own scaffold copies
 # are served (the oldScaffold pass swaps them for the last release's)
@@ -190,19 +261,27 @@ start() {
   # (host) shells inherit: its scripted `claude` is what the Agent tab's
   # guided sign-in runs (D178; the agentTab pass). The demo set gets none
   # of the three (fake_env, above).
-  (cd "$REPO" && nohup bin/fakeopenai -addr "$FAKEOPENAI_ADDR" "${fake_args[@]}" > "$HARNESS_DIR/fakeopenai.log" 2>&1 < /dev/null &)
+  # (each pid in a file: stop() signals exactly these)
+  (cd "$REPO" && { nohup bin/fakeopenai -addr "$FAKEOPENAI_ADDR" "${fake_args[@]}" > "$HARNESS_DIR/fakeopenai.log" 2>&1 < /dev/null &
+    echo $! > "$HARNESS_DIR/fakeopenai.pid"; })
   # the LLM connector's deployment file (XBIN_LLM_CONFIG, D226): empty —
   # it sets and locks nothing — until the llm pass writes a host's settings
   # into it (xbind reads it again when it changes) and empties it again
   [[ -f "$LLM_HOST_FILE" ]] || printf '{}\n' > "$LLM_HOST_FILE"
-  (cd "$REPO" && env ${fake_env[@]+"${fake_env[@]}"} XBIN_BIN="$REPO/bin" XBIN_SDK_PATH="$REPO/sdk" \
+  local goflags=()
+  [[ -n "${HARNESS_GOCACHE:-}" ]] && goflags=(GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath -buildvcs=false")
+  (cd "$REPO" && { env ${fake_env[@]+"${fake_env[@]}"} ${goflags[@]+"${goflags[@]}"} XBIN_BIN="$REPO/bin" XBIN_SDK_PATH="$REPO/sdk" \
       XBIN_IROH="$HARNESS_IROH" XBIN_IROH_RELAY=disabled XBIN_LLM_CONFIG="$LLM_HOST_FILE" \
-      nohup bin/xbind --dev "${overlay_flags[@]}" --workspace "$WS" --listen "127.0.0.1:$PORT" \
-      --ingress-listen "$INGRESS_ADDR" --external-url "$URL" "${asset_flags[@]}" "${iso_flags[@]}" > "$HARNESS_DIR/xbind.log" 2>&1 < /dev/null &)
-  for _ in $(seq 1 60); do curl -sf -o /dev/null "$URL/login" && return 0; sleep 0.25; done
-  echo "xbind did not come up; see $H/xbind.log" >&2; exit 1
+      nohup "$XBIND" --dev "${overlay_flags[@]}" --workspace "$WS" --listen "127.0.0.1:$PORT" \
+      --ingress-listen "$INGRESS_ADDR" --external-url "$URL" "${asset_flags[@]}" "${iso_flags[@]}" > "$HARNESS_DIR/xbind.log" 2>&1 < /dev/null &
+    echo $! > "$HARNESS_DIR/xbind.pid"; })
+  for _ in $(seq 1 1200); do curl -sf -o /dev/null "$URL/login" && return 0; sleep 0.05; done
+  echo "xbind did not come up; see $HARNESS_DIR/xbind.log" >&2; exit 1
 }
 build() {
+  # HARNESS_NO_BUILD=1: the caller built every binary below (all.js does,
+  # once for all its instances)
+  [[ -n "${HARNESS_NO_BUILD:-}" ]] && return 0
   (cd "$REPO" && go build ${HARNESS_GO_TAGS:+-tags "$HARNESS_GO_TAGS"} -o bin/xbind ./cmd/xbind && CGO_ENABLED=0 go build -o bin/bx ./cmd/bx && go build -o bin/fakeacp ./hack/fakeacp && go build -o bin/fakeopenai ./hack/fakeopenai \
     && CGO_ENABLED=0 go build -o bin/fakeiroh ./hack/fakeiroh && go build -o bin/tunnelpair ./hack/tunnelpair)
   # VMs need the in-guest agent beside xbind (the demo set's coding
@@ -229,7 +308,8 @@ case "$mode" in
   --restart) stop; build; start; if [[ "$HARNESS_SEED" == demo ]]; then demo_password "$WS"; fi ;;
   *)
     stop; build
-    rm -rf "$WS"; "$REPO/bin/xbind" init "$WS" >/dev/null
+    rm -rf "$WS"; "$XBIND" init "$WS" >/dev/null
+    gocache_in
     # the demo set's people's password: random, mode 600 at $WS.password
     # (hack/demo/lib.sh); the passes read it from DEMO_PASSWORD
     if [[ "$HARNESS_SEED" == demo ]]; then unset DEMO_PASSWORD; demo_password "$WS" new; fi
@@ -237,7 +317,8 @@ case "$mode" in
     start
     export TOKEN; TOKEN=$(cat "$WS/.xbin/token")
     bash "$seed_sh" > "$OUT/seed.log" 2>&1 || { echo "seed failed:"; tail -20 "$OUT/seed.log"; exit 1; }
-    echo "seeded (log: $OUT/seed.log)" ;;
+    echo "seeded (log: $OUT/seed.log)"
+    [[ "$mode" == --boot ]] && exit 0 ;;
 esac
 
 # a failed default run stops xbind too (only --keep/--restart/--shots leave it up)
