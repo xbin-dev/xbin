@@ -56,10 +56,11 @@ import (
 //     registers and of every path xbind holds records for (an offloaded
 //     tile, an owner entry, a deployment record, a grant, a PR target:
 //     recordedPaths). Paths that already share one (an attack in place, or
-//     an accident) are contested. It stays the first boot — nothing written,
-//     every directory present known — until a scan reads the whole
-//     workspace (a failure that says nothing would strand a tile: fourth
-//     review B4).
+//     an accident) are contested. The first boot is one scan — the first
+//     whose workspace root opened — and writes the table; a directory it,
+//     or any scan, could not read for a reason that says nothing is
+//     pending, and what is beneath it is decided when a scan reads it
+//     (tilenamespending.go).
 //   - Creation routes check, then claim, then move a removed tile's runtime
 //     state aside, before they write (CheckNew, ClaimFresh, MoveAsideFor);
 //     a refusal afterwards undoes it all (Unclaim, PutBack): of two racing
@@ -91,21 +92,30 @@ func hasTilde(p string) bool { return strings.Contains(p, "~") }
 // admit decides, for one scan, which walked components keep their CompKey,
 // staging claims of the free ones (Rescan saves them before it publishes),
 // and returns the others' refusals — none of which is ever registered — and
-// whether this was a first-boot scan of a workspace with no table. At such
-// a scan the paths xbind holds records for (recorded) claim their names
-// too: they never become components here. Sealed components are not
-// passed. complete: the scan read every directory (no failure that says
-// nothing); only such a scan ends the first boot — until then a tile whose
-// directory couldn't be read is not yet a newcomer (fourth review B4).
-func (n *tileNames) admit(root string, walked []string, recorded func() []string, complete bool) (refused map[string]NameRefusal, fresh bool, err error) {
+// known: whether a path is decided as the first boot decides (everything
+// present is known). That is every path at the first boot's scan — a
+// workspace with no table, the first scan whose root opened — and, at a
+// scan that reads a directory pending since then, every path at or beneath
+// it (tilenamespending.go). At the first boot the paths xbind holds records
+// for (recorded) claim their names too: they never become components here.
+// Sealed components are not passed. sc: the scan's pending directories.
+func (n *tileNames) admit(root string, walked []string, recorded func() []string, sc scanPending) (refused map[string]NameRefusal, known func(string) bool, err error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if err := n.load(root); err != nil {
-		return nil, false, err
+		return nil, nil, err
 	}
-	fresh = n.fresh
-	if complete {
-		n.fresh = false // the first boot's scan read everything: the next is no first boot
+	fresh := n.fresh
+	if !sc.rootFailed {
+		n.fresh = false // the first boot is this one scan, and its table is written
+	}
+	readNow := map[string]bool{}
+	for _, d := range n.settlePending(sc.dirs, fresh) {
+		readNow[d] = true
+	}
+	known = func(p string) bool {
+		_, _, read := markAt(readNow, p)
+		return fresh || read
 	}
 	isWalked := make(map[string]bool, len(walked))
 	byKey := map[string][]string{}
@@ -114,7 +124,7 @@ func (n *tileNames) admit(root string, walked []string, recorded func() []string
 		k := util.CompKey(p)
 		byKey[k] = append(byKey[k], p)
 	}
-	if fresh && recorded != nil {
+	if fresh && !sc.rootFailed && recorded != nil {
 		for _, p := range recorded() {
 			if !isWalked[p] && util.ComponentPathOK(p) && !util.SealedPath(p) {
 				k := util.CompKey(p)
@@ -131,7 +141,8 @@ func (n *tileNames) admit(root string, walked []string, recorded func() []string
 		holder, contest := n.comp[key], n.contested[key]
 		var cands []string
 		for _, p := range ps {
-			newHere := !fresh && isWalked[p] // a directory that would take a name new to it
+			newHere := isWalked[p] && !known(p) // a directory that would take a name new to it
+			heldBy, mark, held := markAt(n.pending, p)
 			switch {
 			case p == holder:
 			case holder != "":
@@ -142,6 +153,10 @@ func (n *tileNames) admit(root string, walked []string, recorded func() []string
 					n.gen++
 				}
 				refused[p] = NameRefusal{Path: p, Key: key, Others: without(n.contested[key], p)}
+			case newHere && held && mark.unread:
+				// beneath a directory not read since the table began: decided
+				// when it is read, as the first boot would have
+				refused[p] = NameRefusal{Path: p, Key: key, Pending: heldBy}
 			case newHere && hasTilde(p):
 				refused[p] = NameRefusal{Path: p, Key: key, Tilde: true}
 			case newHere && len(p) > maxNewPath:
@@ -184,7 +199,13 @@ func (n *tileNames) admit(root string, walked []string, recorded func() []string
 			delete(refused, p) // a recorded path: claims only, never an entry
 		}
 	}
-	return refused, fresh, nil
+	return refused, known, nil
+}
+
+// scanPending is what admit needs of a scan's failures to read (scan.go).
+type scanPending struct {
+	dirs       map[string]string // pending directory → why
+	rootFailed bool              // the workspace root could not be opened
 }
 
 // nameStore is one kind of store xbind names after a storage name: under
@@ -290,6 +311,7 @@ type NameRefusal struct {
 	TooLong     bool     `json:"tooLong,omitempty"`     // a new directory over maxNewPath bytes
 	Unexplained []string `json:"unexplained,omitempty"` // the stores under the name nothing explains (S3), workspace-relative
 	Inside      string   `json:"inside,omitempty"`      // refused as it lies inside this refused directory
+	Pending     string   `json:"pending,omitempty"`     // held: it lies at or beneath this directory, which no scan has read since the table began (tilenamespending.go)
 }
 
 // Message is the refusal as a viewer reads it; reveal says whether they
@@ -307,6 +329,12 @@ func (nr NameRefusal) Message(reveal func(path string) bool) string {
 		return "another path"
 	}
 	switch {
+	case nr.Pending != "":
+		at := "a directory above it"
+		if nr.Pending == nr.Path {
+			at = "its directory"
+		}
+		return what + "not yet: " + at + " has not been read since this version of xbind began keeping tile names (bx tile-names shows why) — it is registered once xbind reads it, as a tile that was there before"
 	case nr.Inside != "":
 		return what + "it lies inside " + name(nr.Inside) + ", which isn't registered for its storage name — nothing beneath it is served or run until that is settled"
 	case nr.Tilde:
@@ -414,6 +442,22 @@ func (r *Registry) TreeOf(path string) Tree {
 		p = p[:i]
 	}
 	return t
+}
+
+// InertWhy is why path, at or beneath an inert entry, opens no session and
+// takes no write as a tile's ("" when it lies in none): the entry's refusal
+// (naming no other path), and the registered tile whose tree it lies in,
+// where a terminal opens instead.
+func (r *Registry) InertWhy(path string) string {
+	t := r.TreeOf(path)
+	if t.Inert == nil {
+		return ""
+	}
+	why := t.Inert.Message(nil)
+	if t.Tile != "" {
+		why += " — open the terminal at " + t.Tile + ": the directory is in its tree"
+	}
+	return why
 }
 
 // EnclosingTile is TreeOf(path).Tile: the registered component path lies
@@ -539,8 +583,10 @@ func (r *Registry) Unclaim(path string) error {
 // creation route writes it: its storage name, unless another path owns it
 // or it is contested, and it checks that no other scope owns its scope
 // data key. The '~' rule holds here too. The claim is on disk when this
-// returns nil; fresh says it is this call's (a removed tile's own path
-// already held it otherwise).
+// returns nil — but before the first boot's scan, which writes it with the
+// table (save: until then a restart is again a first boot, which knows the
+// tile); fresh says it is this call's (a removed tile's own path already
+// held it otherwise).
 func (r *Registry) ClaimFresh(path string) (fresh bool, err error) {
 	if why := util.TildeNameRefusal(path); why != "" {
 		return false, errors.New(why)

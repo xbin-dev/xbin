@@ -137,3 +137,24 @@ func TestSessionBindsNameTilesFromTheRoot(t *testing.T) {
 		}
 	}
 }
+
+// A terminal asked at an inert directory is told what is true of it — its
+// name, and the tile it lies in, where a terminal opens — not "no tile"
+// (fifth review, small).
+func TestSessionAtAnInertDirectorySaysWhy(t *testing.T) {
+	m := &Manager{
+		TileAt: func(rel string) (string, bool) { return "", false },
+		NotTileWhy: func(rel string) string {
+			if rel == "apps/a/sub" {
+				return "apps/a/sub is not registered as a tile: … — open the terminal at apps/a: the directory is in its tree"
+			}
+			return ""
+		},
+	}
+	if why := m.sessionDir("apps/a/sub"); !strings.Contains(why, "open the terminal at apps/a") || strings.Contains(why, "nor inside one") {
+		t.Errorf("at the inert directory: %q", why)
+	}
+	if why := m.sessionDir("apps/none"); !strings.Contains(why, "nor inside one") {
+		t.Errorf("in no tile: %q", why)
+	}
+}

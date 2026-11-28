@@ -4,6 +4,7 @@ package fsutil
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -143,6 +144,22 @@ func (d *Dir) Exists(name string) (bool, error) {
 func (d *Dir) Searchable() bool {
 	var st unix.Stat_t
 	return !Denied(unix.Fstatat(d.fd, ".", &st, 0))
+}
+
+// Listable is nil when d's entries can be read, or why not (a failure
+// Classify sorts). d is opened anew for reading from its own descriptor,
+// never by its path: what a link put on the path meanwhile is not asked.
+func (d *Dir) Listable() error {
+	fd, err := unix.Openat(d.fd, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return &os.PathError{Op: "open", Path: d.path, Err: err}
+	}
+	f := os.NewFile(uintptr(fd), d.path)
+	defer f.Close()
+	if _, err := f.Readdirnames(1); err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	return nil
 }
 
 // Close releases the directory.

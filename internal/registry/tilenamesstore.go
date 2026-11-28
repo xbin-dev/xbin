@@ -63,6 +63,17 @@ type namesFile struct {
 	Layers       []string `json:"layers,omitempty"`       // read and ignored: a round of this change, never released, attributed old layers here
 	LayersRaw    []string `json:"layersRaw,omitempty"`    //
 	Absent       []absent `json:"absent,omitempty"`       // claims whose path is gone from disk, since when (tilenamesprune.go)
+	Pending      []marked `json:"pending,omitempty"`      // directories no scan could read, why, since when (tilenamespending.go)
+}
+
+// marked is a pending directory; Raw is its path in base64 when it isn't
+// UTF-8.
+type marked struct {
+	Path   string `json:"path,omitempty"`
+	Raw    string `json:"raw,omitempty"`
+	Why    string `json:"why"`
+	Since  int64  `json:"since"`
+	Unread bool   `json:"unread,omitempty"`
 }
 
 // absent is a claim's path gone from disk since Since (unix seconds); Raw
@@ -77,7 +88,7 @@ type absent struct {
 type tileNames struct {
 	mu        sync.Mutex
 	loaded    bool
-	fresh     bool                // no table on disk at load: this process's first scan knows every directory it finds
+	fresh     bool                // no table on disk at load, and no scan has opened the workspace root yet: the next that does knows every directory it finds
 	comp      map[string]string   // util.CompKey → the path that owns it
 	scope     map[string]string   // util.ScopeKey → the scope that owns it
 	contested map[string][]string // util.CompKey → the paths that met sharing it, none holding it
@@ -88,6 +99,7 @@ type tileNames struct {
 	// recorded; absentNow: those this process recorded (tilenamesprune.go)
 	absent    map[string]int64
 	absentNow map[string]bool
+	pending   map[string]pendingMark // directories no scan could read (tilenamespending.go)
 	// what the last scan of this process walked: the claims of the paths
 	// that left it since are looked at for pruning (tilenamesprune.go); nil
 	// before the first, when every absent one is
@@ -107,7 +119,7 @@ func (n *tileNames) load(root string) error {
 	}
 	n.loaded = true
 	n.comp, n.scope, n.contested = map[string]string{}, map[string]string{}, map[string][]string{}
-	n.absent, n.absentNow = map[string]int64{}, map[string]bool{}
+	n.absent, n.absentNow, n.pending = map[string]int64{}, map[string]bool{}, map[string]pendingMark{}
 	b, err := os.ReadFile(tileNamesPath(root)) // xbind-owned: data/ is masked out of every sandbox
 	if errors.Is(err, fs.ErrNotExist) {
 		n.fresh = true
@@ -192,6 +204,21 @@ func (n *tileNames) load(root string) error {
 			p = string(raw)
 		}
 		n.absent[p] = a.Since
+	}
+	for _, m := range f.Pending {
+		if err != nil {
+			break
+		}
+		p := m.Path
+		if m.Raw != "" {
+			var raw []byte
+			if raw, err = base64.StdEncoding.DecodeString(m.Raw); err != nil {
+				err = fmt.Errorf("a pending path isn't base64: %v", err)
+				break
+			}
+			p = string(raw)
+		}
+		n.pending[p] = pendingMark{why: m.Why, since: m.Since, unread: m.Unread}
 	}
 	if err != nil {
 		return n.failLoad(root, err)
@@ -278,17 +305,37 @@ func (n *tileNames) marshal() []byte {
 		}
 		f.Absent = append(f.Absent, a)
 	}
+	for _, p := range slices.Sorted(maps.Keys(n.pending)) {
+		m := n.pending[p]
+		e := marked{Path: p, Why: m.why, Since: m.since, Unread: m.unread}
+		if !utf8.ValidString(p) {
+			e.Path, e.Raw = "", base64.StdEncoding.EncodeToString([]byte(p))
+		}
+		f.Pending = append(f.Pending, e)
+	}
 	b, _ := json.MarshalIndent(f, "", " ")
 	return append(b, '\n')
+}
+
+// generation is the table's generation now (0 before it is loaded).
+func (n *tileNames) generation() uint64 {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.gen
 }
 
 // save puts the table as it is now on disk, unless a later save already did
 // (or nothing changed). Call WITHOUT n.mu: the marshal takes it briefly, the
 // write happens outside it. An error is the caller's to act on; what is in
-// memory still decides, and the next save writes it.
+// memory still decides, and the next save writes it. Before the first boot's
+// scan — no table on disk, and no scan has opened the workspace root — it
+// writes nothing: a table then would hold only what a route claimed, and
+// every directory present would be a newcomer at the next start. What is in
+// memory goes to disk with that scan's save; until then a restart is again
+// the first boot, which knows every directory it finds.
 func (n *tileNames) save(root string) error {
 	n.mu.Lock()
-	if !n.loaded || n.loadErr != nil {
+	if !n.loaded || n.loadErr != nil || n.fresh {
 		n.mu.Unlock()
 		return n.loadErr
 	}

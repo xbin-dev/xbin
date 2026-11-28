@@ -12,8 +12,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/xbin-dev/xbin/internal/fsutil"
-
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -104,21 +102,4 @@ func (r *Registry) NestedIn(tile string) []string {
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
-}
-
-// complete says the scan read the whole workspace: the root opened, no
-// directory kept as an earlier scan read it (or not read at all), and none
-// that couldn't be listed for a reason that says nothing (out of
-// descriptors, an I/O error) — gone, or one xbind may not enter, is an
-// answer (scan.go). The tile names' first boot ends only with such a scan.
-func (sc *scan) complete() bool {
-	if sc.rootFailed || len(sc.kept) > 0 {
-		return false
-	}
-	for _, err := range sc.nolist {
-		if !fsutil.Gone(err) && !fsutil.Denied(err) {
-			return false
-		}
-	}
-	return true
 }

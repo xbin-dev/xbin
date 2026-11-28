@@ -134,22 +134,19 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	tc.tree = madeTree(b.Reg.Root, to, dst) // a refusal removes the copy (createundo.go)
+	defer tc.finish()
 	// A removed tile's deployment state at the path goes before the tree is
-	// written, so the first Rescan composes the new tile in the zero state (D119i).
-	if err := b.resetDeploymentState(to); err != nil {
-		slog.Error("a removed tile's deployment record couldn't be reset for the new tile", "tile", to, "err", err)
-	}
+	// written, so the first Rescan composes the new tile in the zero state
+	// (D119i) — put back if the clone is refused.
+	tc.resetDeployments()
 
 	fail := func(code int, payload map[string]any) {
-		if err := removeTileDir(dst, b.Reg.Root, to); err != nil {
-			slog.Warn("clone: the failed copy couldn't be removed", "tile", to, "err", err)
-		}
-		_ = b.Reg.Rescan()
-		tc.undoInto(payload) // the claim dropped, what was moved aside put back (tilenames.go)
+		tc.undoInto(payload) // the copy removed, the claim dropped, what was moved aside put back (tilenames.go)
 		server.WriteJSON(w, code, payload)
 	}
 
-	if err := cloneTree(b.Reg.Root, src.Path, dst); err != nil {
+	if err := tc.wrote(cloneTree(b.Reg.Root, src.Path, dst)); err != nil {
 		fail(http.StatusInternalServerError, map[string]any{"error": "copy failed: " + err.Error()})
 		return
 	}

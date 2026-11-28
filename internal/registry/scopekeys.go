@@ -51,10 +51,10 @@ type scopeKeys struct {
 // resolve decides the holder of every key in scopes and refuses the other
 // claimants (refuseScope), staging claims of free keys in names (Rescan
 // saves them before it publishes), and returns the holders, which Rescan
-// publishes as held. fresh: the first scan of a workspace with no claims
-// table, which knows every scope it finds. Called without the registry's
+// publishes as held. known: whether a path is decided as the first boot
+// decides (tilenames.go admit) — a '~' in it is then no refusal. Called without the registry's
 // lock (the table's is never waited for under it).
-func (k *scopeKeys) resolve(root string, scopes map[string]*ScopeManifest, sealed map[string]bool, names *tileNames, fresh bool) map[string]string {
+func (k *scopeKeys) resolve(root string, scopes map[string]*ScopeManifest, sealed map[string]bool, names *tileNames, known func(string) bool) map[string]string {
 	names.mu.Lock()
 	defer names.mu.Unlock()
 	if names.load(root) != nil {
@@ -81,7 +81,7 @@ func (k *scopeKeys) resolve(root string, scopes map[string]*ScopeManifest, seale
 		default:
 			var cands []string
 			for _, p := range ps {
-				if fresh || !hasTilde(p) {
+				if known(p) || !hasTilde(p) {
 					cands = append(cands, p)
 				}
 			}
@@ -104,7 +104,7 @@ func (k *scopeKeys) resolve(root string, scopes map[string]*ScopeManifest, seale
 				why = fmt.Sprintf(`its resource data key %q is held by scope %s ("/" and "~" in a path map to the same key)`, key, holder)
 			case holder != "":
 				why = fmt.Sprintf(`its resource data key %q is held by scope %s, which is no scope now — its data stays under the key ("/" and "~" in a path map to the same key; a workspace admin can release it: bx tile-names release %s)`, key, holder, holder)
-			case !fresh && hasTilde(p):
+			case !known(p) && hasTilde(p):
 				why = fmt.Sprintf(`'~' isn't allowed in new scope paths: its resource data key %q would be another path's ("/" and "~" map to one key)`, key)
 			default:
 				why = fmt.Sprintf(`its resource data key %q is also claimed by %s, and neither held it before ("/" and "~" in a path map to the same key)`, key, others(ps, p))

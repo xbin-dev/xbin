@@ -126,8 +126,22 @@ target) theirs. Nothing else does.
   them counted in the alert and listed in `bx tile-names`. A sub-path
   frame's remembered layout starts fresh once.
 - **Nothing is created at or beneath an inert directory**, by anyone: a
-  path beneath one inside a tile is that tile's tree. A refused creation
-  changes nothing — no name claimed, nothing moved aside, nothing written.
+  path beneath one inside a tile is that tile's tree (a terminal asked
+  there is told so, and where it opens). A refused creation changes nothing
+  — no name claimed, nothing moved aside, nothing written: one refused
+  after its writer ran (a write failing midway) removes what it wrote and
+  puts back the removed tile's state it had moved or reset. **A restore**
+  (`bx restore`, `POST /restore`, enabling an offloaded tile) claims the
+  path's names before it writes, as a creation does.
+- **Directories xbind can't read.** The first boot is one scan, the first
+  whose workspace root opened. A directory it — or any scan — can't open or
+  list for a reason that says nothing (an I/O error, out of descriptors, a
+  FUSE server gone) is **pending**: admins are alerted, `bx tile-names`
+  lists it, nothing beneath it is registered that wasn't before, and once a
+  scan reads one pending since the first boot, the tiles beneath it are
+  admitted as the first boot would have. A path longer than the kernel
+  resolves, one xbind may not enter, and one that isn't there are answers:
+  no tile, never pending.
 
 What changes for an existing workspace:
 [changes/2026-11-27-tile-names.md](/docs/changes/2026-11-27-tile-names.md).

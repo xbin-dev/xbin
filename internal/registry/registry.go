@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/jsonc"
@@ -484,7 +485,7 @@ type Registry struct {
 	// how many
 	unexplainedLayers     []string
 	unexplainedLayerCount int
-	looked                bool          // unexplained was computed by this process
+	lookedGen             atomic.Uint64 // 1 + the table's generation unexplained was computed at (0: never)
 	wsBadRes              string        // invalid workspace resource names last warned about (resnames.go)
 	views                 viewCache     // deployment views and the checkpoints they read (deployview.go)
 	partScan              partitionScan // serializes Rescan; what it logged (partition.go)
@@ -501,6 +502,9 @@ func OpenSealed(root string, sealed func() []SealedCode) (*Registry, error) {
 	}
 	return r, nil
 }
+
+// listFails, in tests, fails the walk's listing of a directory.
+var listFails func(rel string) error
 
 // Rescan walks the workspace and rebuilds the component/scope tables. It is
 // cheap (directory metadata only) and called on debounced file changes.
@@ -538,6 +542,12 @@ func (r *Registry) Rescan() error {
 			return filepath.SkipDir
 		}
 		sc.dirs = append(sc.dirs, rel)
+		if listFails != nil {
+			if lerr := listFails(rel); lerr != nil {
+				sc.unlisted(rel, lerr) // as the walk's ReadDir would have
+				return filepath.SkipDir
+			}
+		}
 		return nil
 	})
 	if err != nil {
@@ -562,8 +572,7 @@ func (r *Registry) Rescan() error {
 		paths = append(paths, p)
 	}
 	recorded := func() []string { return recordedPaths(r.Root, ws) }
-	complete := sc.complete() // the first boot ends only with a scan that read everything (tilenames.go)
-	nameRefused, fresh, err := r.names.admit(r.Root, paths, recorded, complete)
+	nameRefused, known, err := r.names.admit(r.Root, paths, recorded, scanPending{dirs: sc.pending, rootFailed: sc.rootFailed})
 	if err != nil {
 		return err
 	}
@@ -588,7 +597,7 @@ func (r *Registry) Rescan() error {
 
 	r.settlePartitions(comps, scopes, sealedView(ws, sealed, nil)) // before the lock: the mode store may read the registry
 
-	held := r.keys.resolve(r.Root, scopes, sealedScopes(comps), &r.names, fresh) // one holder per data key (D118)
+	held := r.keys.resolve(r.Root, scopes, sealedScopes(comps), &r.names, known) // one holder per data key (D118)
 	walked := make(map[string]bool, len(paths))
 	for _, p := range paths {
 		walked[p] = true
@@ -596,10 +605,14 @@ func (r *Registry) Rescan() error {
 	// a claim long gone with nothing left to protect goes; at the first boot
 	// too, so that the second changes nothing (tilenamesprune.go)
 	r.names.prune(r.Root, walked, scopes, nameRefused, recorded)
-	if !fresh || complete {
-		_ = r.names.save(r.Root) // the scan's claims on disk before it is published; a failure is retried at the next change
-	} else {
-		slog.Warn("tile names: the first boot could not read every directory: names are kept in memory, and the next scan is again the first boot's", "kept", len(sc.kept), "unlisted", len(sc.nolist))
+	_ = r.names.save(r.Root) // the scan's claims on disk before it is published; a failure is retried at the next change
+	if len(sc.pending) > 0 {
+		first := slices.Sorted(maps.Keys(sc.pending))
+		if len(first) > 5 {
+			first = first[:5]
+		}
+		slog.Warn("tile names: directories could not be read for a reason that says nothing: what is beneath them is kept as last read, or not yet read, until a scan reads them (bx tile-names)",
+			"dirs", len(sc.pending), "first", strings.Join(first, " | "))
 	}
 	r.mu.Lock()
 	r.warnWorkspaceResources(ws)
@@ -613,11 +626,12 @@ func (r *Registry) Rescan() error {
 		}
 	}
 	r.components, r.scopes, r.workspace, r.sealed, r.nameRefused = comps, scopes, ws, sealed, nameRefused
-	look := !r.looked
-	r.looked = true
 	r.mu.Unlock()
-	if look {
-		r.lookForUnexplained() // once per process; again after an admin's change of the table (RefreshUnexplained)
+	if r.names.generation()+1 != r.lookedGen.Load() {
+		// at the first scan, and whenever the table changed since the last
+		// look (a claim, a pending directory read, a prune); a route that
+		// moves state aside or restores it looks again itself (RefreshUnexplained)
+		r.lookForUnexplained()
 	}
 	return nil
 }

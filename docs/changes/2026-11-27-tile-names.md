@@ -28,12 +28,18 @@ xbind), nothing is left under it — a vault, resource data, a terminal
 layer, a build, a log, anyone's prefs for it, an owner entry, a grant, a
 deployment or checkpoint record — and no directory kept inert for that
 name would take it. Nothing on disk is renamed, moved or deleted, at the
-upgrade or at any scan. The first boot lasts until a scan reads the whole
-workspace: when a directory can't be read for a reason that says nothing
-(an I/O error, out of descriptors), nothing is written and the next scan,
-or the next start, is again the first boot's — a tile whose directory
-failed to open once is never taken for a newcomer. The second boot changes
-nothing.
+upgrade or at any scan. The first boot is one scan, and writes the table;
+the second boot changes nothing. A directory that scan — or any later one —
+can't open or list for a reason that says nothing (an I/O error, out of
+descriptors, a FUSE server gone) is **pending**, recorded in the table with
+why and since when, and admins are alerted while it lasts: nothing beneath
+it is registered that wasn't before (the last read is kept), and when a
+scan reads one pending since the first boot, the tiles found beneath it
+are admitted as the first boot would have — a tile whose directory failed
+to open then is never taken for a newcomer. Everywhere else the rules
+below hold at once. A path longer than the kernel resolves, one xbind may
+not enter, and one that isn't there are answers, never pending: no tile,
+as with v0.3.79.
 
 **What a refused directory is: inert.** A directory with an `xbin.json` or
 `index.html` is not a tile, and nothing in it is served, framed, run or
@@ -98,8 +104,11 @@ defined (stopped; their definitions and state) — to `.xbin/aside/<UTC
 time>-<key>/`, and says so in its answer (`movedAside: {dir, path, time,
 moved, kept}`; `kept`: the vault, resource data, PR and backup records it
 left). A create refused or failing after the move puts it all back and
-drops its claim; only what could not be put back is said, in the error
-answer. Every terminal layer that moves is held while it moves: its
+drops its claim — and removes what its writer had written (a scaffold, a
+builtin or a template whose write failed midway: everything in a directory
+the create made, and in a directory that was there only what is new), and
+puts back the removed tile's deployment record and journal it reset; only
+what could not be put back is said, in the error answer. Every terminal layer that moves is held while it moves: its
 sessions are ended, and one that still holds on is named in a 409 (try
 again). An org's
 or the workspace's tile has no such person, so its leftovers are always
@@ -117,7 +126,13 @@ disk (a restored branch, `git checkout`) moves nothing.
   whose storage name is an existing account's. An existing `root` account
   keeps working; admins get an alert.
 - `GET /backups?component=`, `POST /restore` and `POST /lifecycle` answer
-  409 for a path whose storage name is another's.
+  409 for a path whose storage name is another's. **A restore claims the
+  path's names** before it writes, as a creation does: restoring a tile
+  whose path holds no claim — every tile of a disaster recovery into a
+  fresh workspace, one removed before the upgrade, one whose claim was
+  pruned — brings it back registered, its state its own; a restore that
+  fails drops the claim it made. A restore into a path with `~` that holds
+  no claim, or inside an inert directory, is refused.
 - `bx tile-names assign` of a name a registered tile holds is refused with
   what would move — the vault, build, terminal layer, resources — unless
   forced (`--force`); the tile that held it then stops being one.
@@ -179,6 +194,9 @@ as before, and `data/tile-names.json` is the one new file.
   `.xbin/term/<the directory's old storage name>` (`bx tile-names` lists
   them); copy what you need from its `upper/` into the directory's new
   layer (`.xbin/term/<tile's name>+<32 hex digits>`) by hand, or reinstall.
+- **A pending directory** (`bx tile-names`, the admins' alert): make it
+  readable — the disk, the mount, the descriptors — and the next scan
+  decides what is beneath it.
 - **'~'**: pick another character for new tiles.
 - **An account named root**: move the person to an account of another name.
 - **`data/tile-names.json` that can't be read** (it fails the boot,

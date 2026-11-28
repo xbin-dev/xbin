@@ -174,6 +174,11 @@ func (m *Manager) sessionDir(rel string) string {
 	}
 	if m.TileAt != nil {
 		if _, ok := m.TileAt(rel); !ok {
+			if m.NotTileWhy != nil {
+				if why := m.NotTileWhy(rel); why != "" {
+					return no + why
+				}
+			}
 			return no + rel + " is not a registered tile, nor inside one"
 		}
 	}

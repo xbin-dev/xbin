@@ -43,12 +43,16 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   another's. New: `GET /api/xbin/tile-names`, `POST
   /api/xbin/tile-names/assign` (refused for a live tile's name unless
   `force`) and `/release` (a workspace admin), `bx tile-names`. On upgrade:
-  nothing is renamed, moved or deleted; the first boot gives every tile and
-  every path xbind holds records for its names (it lasts until a scan reads
-  the whole workspace); tiles that already shared one (an accident or an
-  attack) are both inert until an admin assigns the name; nothing is
-  created at or beneath an inert directory; admins are told of state no
-  claim explains. A terminal in a sub-directory of a tile starts on a fresh
+  nothing is renamed, moved or deleted; the first boot — one scan, which
+  writes the table — gives every tile and every path xbind holds records
+  for its names; a directory a scan can't read for a reason that says
+  nothing (EIO, out of descriptors) is pending, with an admins' alert, and
+  what is beneath it is decided when a scan reads it (`pending` in `GET
+  /tile-names`); tiles that already shared one (an accident or an attack)
+  are both inert until an admin assigns the name; nothing is created at or
+  beneath an inert directory, a deployment URL into one is a 404, and a
+  restore claims its path's names; admins are told of state no claim
+  explains. A terminal in a sub-directory of a tile starts on a fresh
   root layer once (the old one stays on disk), and a sub-path frame's prefs
   start fresh once ([migration note](/docs/changes/2026-11-27-tile-names.md);
   elements.md §Tile paths and the names xbind keeps).
@@ -63,8 +67,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   under it that still holds a name: terminal layers, env layers, builds, Go
   caches, logs, people's prefs, the tile sandboxes it defined — to
   `.xbin/aside/<time>-<key>/` before it writes the tile, and says so in its
-  answer (`movedAside`, with what it kept), also when the create fails
-  afterwards; `bx tile-names` lists what is there. Resource data left at the path now refuses a member, like the
+  answer (`movedAside`, with what it kept); a create refused after that
+  puts it back, the deployment record it reset too, and removes what it
+  wrote; `bx tile-names` lists what is there. Resource data left at the path now refuses a member, like the
   vault secrets and entries before; admins create there as before.
 - **Security (low): new account ids.** `root` names the owner token's
   preferences (`data/prefs/`), so a new account may no longer be named

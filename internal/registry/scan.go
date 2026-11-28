@@ -29,12 +29,17 @@ import (
 //   - Search permission is enough. The descriptor is opened O_PATH, so a
 //     directory xbind may enter but not list (mode 0311, another uid's
 //     0711) is a tile as it always was: manifests were read by their names.
-//   - Only "nothing is there" removes a tile. A directory or a manifest
-//     that could not be read for any other reason — out of descriptors, an
-//     I/O error, no permission on what was readable a scan ago — keeps what
-//     the scan before read of it (tileRead), says so on the tile and in
+//   - Only an answer removes a tile (fsutil.Classify): nothing is there,
+//     xbind may not enter, or the path is longer than xbind can name. A
+//     directory or a manifest that could not be read for a reason that says
+//     nothing — out of descriptors, an I/O error, a FUSE server gone — keeps
+//     what the scan before read of it (tileRead), says so on the tile and in
 //     the log, and is decided by the next scan. A transient error never
-//     takes a workspace's backends down.
+//     takes a workspace's backends down. A directory that could not be
+//     opened or listed so is PENDING for the tile names (tilenamespending.go):
+//     what is beneath it is decided when a scan reads it. A file in a
+//     directory that opened is its tile writers' to make unreadable (a
+//     socket, a link to a dead mount): it marks nothing.
 //
 // And it is cheap: the walk lists every directory anyway, so only those
 // whose listing shows one of the three names are opened at all.
@@ -90,13 +95,16 @@ type scan struct {
 	reads  map[string]tileRead
 	kept   []string // "<tile>: <why>" for each directory kept as the scan before read it
 
-	opened     int  // directories opened (tests: the scan opens only what may be a tile)
-	rootFailed bool // the workspace root could not be opened: nothing was read (complete)
+	opened     int               // directories opened (tests: the scan opens only what may be a tile)
+	rootFailed bool              // the workspace root could not be opened: nothing was read
+	pending    map[string]string // directory → why it could not be opened or listed, for a reason that says nothing
+	unlistedAs map[string]fsutil.Lookup
 }
 
 func (r *Registry) newScan(comps map[string]*Component, scopes map[string]*ScopeManifest, pinned map[string]*PinnedCode) *scan {
 	return &scan{r: r, comps: comps, scopes: scopes, pinned: pinned,
-		names: map[string]uint8{}, nolist: map[string]error{}, prev: r.reads, reads: map[string]tileRead{}}
+		names: map[string]uint8{}, nolist: map[string]error{}, prev: r.reads, reads: map[string]tileRead{},
+		pending: map[string]string{}, unlistedAs: map[string]fsutil.Lookup{}}
 }
 
 func (sc *scan) saw(dir, name string) {
@@ -111,12 +119,17 @@ func (sc *scan) unlisted(dir string, err error) { sc.nolist[dir] = err }
 // place).
 var openDir = func(root *fsutil.Dir, rel string) (*fsutil.Dir, error) { return root.Dir(rel) }
 
+// openRoot opens the workspace root for a scan (tests put an error in its
+// place).
+var openRoot = fsutil.OpenDir
+
 // read reads every directory the walk found that may be a tile, and what
 // the scan before knew beneath a directory that could not be listed.
 func (sc *scan) read() {
-	root, err := fsutil.OpenDir(sc.r.Root)
+	root, err := openRoot(sc.r.Root)
 	if err != nil {
 		sc.rootFailed = true
+		sc.pending["."] = "the workspace root could not be opened (" + errText(err) + ")"
 		// nothing can be looked up: every tile stays as it was read last
 		for rel, tr := range sc.prev {
 			sc.build(rel, tr, "the workspace root could not be opened: "+errText(err))
@@ -125,11 +138,17 @@ func (sc *scan) read() {
 		return
 	}
 	defer root.Close()
+	for dir, lerr := range sc.nolist {
+		sc.unlistedAs[dir] = sc.whyUnlisted(root, dir, lerr)
+	}
 	done := map[string]bool{}
 	for _, rel := range sc.dirs {
 		done[rel] = true
 		want := sc.names[rel]
-		if _, unlisted := sc.nolist[rel]; unlisted {
+		if as, unlisted := sc.unlistedAs[rel]; unlisted {
+			if as == fsutil.NothingThere || as == fsutil.Unnameable {
+				continue // nothing is there, or nothing xbind can name (v0.3.79's walk skipped it alike)
+			}
 			want = sawAll // entered, not listed: asked by name, as it always was
 		}
 		if want != 0 {
@@ -143,8 +162,8 @@ func (sc *scan) read() {
 	// directory xbind may only enter is still one), and the workspace root
 	// itself is such a directory when it could not be listed.
 	var under []string
-	for dir, lerr := range sc.nolist {
-		if fsutil.Gone(lerr) {
+	for dir, as := range sc.unlistedAs {
+		if as == fsutil.NothingThere || as == fsutil.Unnameable {
 			continue
 		}
 		prefix := dir + "/"
@@ -165,6 +184,35 @@ func (sc *scan) read() {
 	sc.report()
 }
 
+// whyUnlisted is what the walk's failure to list dir says (fsutil.Classify).
+// The walk lists by path, through whatever link a tile's writers put on it
+// meanwhile (one to a dead mount answers ENOTCONN): a failure that says
+// nothing is asked again of the directory reached without a link, and only
+// when that fails alike is dir pending.
+func (sc *scan) whyUnlisted(root *fsutil.Dir, dir string, lerr error) fsutil.Lookup {
+	as := fsutil.Classify(lerr)
+	if as != fsutil.SaysNothing {
+		return as
+	}
+	var err error
+	if dir == "." {
+		err = root.Listable()
+	} else if d, oerr := openDir(root, dir); oerr != nil {
+		err = oerr
+	} else {
+		err = d.Listable()
+		d.Close()
+	}
+	switch {
+	case err == nil: // listed now: what is beneath it kept as the scan before read it, until the next scan walks it
+	case fsutil.Answers(err):
+		return fsutil.Classify(err)
+	default:
+		sc.pending[dir] = "it could not be listed (" + errText(lerr) + ")"
+	}
+	return fsutil.SaysNothing
+}
+
 // dir reads directory rel through its own descriptor and builds what it
 // holds.
 func (sc *scan) dir(root *fsutil.Dir, rel string, want uint8) {
@@ -175,9 +223,12 @@ func (sc *scan) dir(root *fsutil.Dir, rel string, want uint8) {
 	case err == nil:
 	case fsutil.Gone(err):
 		return // no directory reached without a link is there (any more): no tile
-	case fsutil.Denied(err):
-		return // beneath a directory xbind may not enter: no tile for xbind, as at v0.3.79
+	case fsutil.Answers(err):
+		return // beneath a directory xbind may not enter, or past what it can name: no tile for xbind, as at v0.3.79
 	default:
+		if _, unlisted := sc.pending[rel]; !unlisted {
+			sc.pending[rel] = "its directory could not be opened (" + errText(err) + ")"
+		}
 		sc.build(rel, prev, "its directory could not be opened ("+errText(err)+")")
 		return
 	}

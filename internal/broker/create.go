@@ -90,14 +90,24 @@ func (b *Broker) apiCreate(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, why)
 		return
 	}
-	tc, ok := b.claimTileNames(w, r, o.Path) // before anything names it (tilenames.go)
-	if !ok {
+	// the directory, made by this call or recorded as it is, so a late
+	// refusal takes back what the scaffold wrote (createundo.go)
+	tw, err := prepareTree(b.Reg.Root, o.Path)
+	if err != nil {
+		server.WriteError(w, http.StatusBadRequest, "can't create "+o.Path+": "+err.Error())
 		return
 	}
-	// scaffold makes the directory and each file beneath the workspace
-	// following no link, never overwriting a name that is there
+	tc, ok := b.claimTileNames(w, r, o.Path) // before anything names it (tilenames.go)
+	if !ok {
+		_ = tw.undo()
+		return
+	}
+	tc.tree = tw
+	defer tc.finish()
+	// scaffold makes each file beneath the workspace following no link,
+	// never overwriting a name that is there
 	files, err := scaffold.Create(b.Reg.Root, o)
-	if err != nil {
+	if err = tc.wrote(err); err != nil {
 		tc.refuse(w, http.StatusBadRequest, err.Error())
 		return
 	}

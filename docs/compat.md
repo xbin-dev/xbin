@@ -566,10 +566,12 @@ its scope's data key); each name now has one owner path, recorded by path in
 (rule 11):
 
 - **Nothing is renamed, moved or deleted at the upgrade or at any scan**
-  (rules 1, 9). The first boot writes the table, giving every tile there —
-  and every path xbind holds records for — its names, once a scan has read
-  the whole workspace (until then nothing is written and it stays the first
-  boot); the second changes nothing, the table included. The aged-workspace fixtures check that nothing in the workspace
+  (rules 1, 9). The first boot — one scan, the first whose workspace root
+  opened — writes the table, giving every tile there, and every path xbind
+  holds records for, its names; a directory it couldn't read for a reason
+  that says nothing is pending, and the tiles beneath it get their names
+  as the first boot would once a scan reads it. The second boot changes
+  nothing, the table included. The aged-workspace fixtures check that nothing in the workspace
   goes and that the files new after two boots are the previous release's
   plus the table; a workspace of the shipped scaffold, examples, builtin
   tiles and templates boots with no refusal and no unexplained state.

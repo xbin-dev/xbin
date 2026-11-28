@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/registry"
@@ -65,12 +66,52 @@ func (b *Broker) readsDir(p auth.Principal, path string) bool {
 // back is said.
 
 // tileClaim is a creation route's hold on a new tile's names from the claim
-// on: fresh when the claim is this request's, aside what it moved.
+// on: fresh when the claim is this request's, aside what it moved, tree the
+// new tile's directory as it was before the writer (createundo.go), dep the
+// undo of a removed tile's deployment state it reset. done: answered, either
+// way; a route defers finish, so a panic in its handler undoes it all too.
 type tileClaim struct {
-	b     *Broker
-	path  string
-	fresh bool
-	aside *registry.Aside
+	b       *Broker
+	path    string
+	fresh   bool
+	aside   *registry.Aside
+	tree    *treeWrite
+	depUndo func() error
+	depKeep func()
+	done    bool
+}
+
+// testLateRefusal, in tests, refuses each route right after its writer went
+// through, as a write failing midway would (TestALateRefusalChangesNothing).
+var testLateRefusal func(path string) error
+
+// wrote is the late refusal of a route whose writer returned err: err, or
+// the test's.
+func (tc *tileClaim) wrote(err error) error {
+	if err == nil && testLateRefusal != nil {
+		err = testLateRefusal(tc.path)
+	}
+	return err
+}
+
+// resetDeployments resets the deployment state a removed tile left at the
+// path (D119i) so that a refusal puts it back (SetAsideDeploymentState).
+func (tc *tileClaim) resetDeployments() {
+	undo, keep, err := tc.b.setAsideDeploymentState(tc.path)
+	if err != nil {
+		slog.Error("a removed tile's deployment record couldn't be reset for the new tile", "tile", tc.path, "err", err)
+		return
+	}
+	tc.depUndo, tc.depKeep = undo, keep
+}
+
+// finish, deferred by every route after its claim: a route that returns
+// without answering through tc — a panic — is undone.
+func (tc *tileClaim) finish() {
+	if !tc.done {
+		slog.Error("tile names: a create ended without an answer: undoing it", "tile", tc.path)
+		tc.undo()
+	}
 }
 
 // claimTileNames takes the storage name of a new tile at path just before a
@@ -129,6 +170,9 @@ func (b *Broker) claimTileNames(w http.ResponseWriter, r *http.Request, path str
 	a, err := b.Reg.MoveAsideFor(path, keep, b.sandboxPark(path, keep))
 	releaseAll()
 	tc.aside = a
+	if a != nil && len(a.Moved) > 0 {
+		b.Reg.RefreshUnexplained() // what moved is no state under the names any more
+	}
 	if err != nil {
 		tc.refuse(w, http.StatusInternalServerError, "can't create "+path+": the runtime state a removed tile left under its name can't be moved aside — "+err.Error(), tileNamesDocs)
 		return nil, false
@@ -136,9 +180,26 @@ func (b *Broker) claimTileNames(w http.ResponseWriter, r *http.Request, path str
 	return tc, true
 }
 
-// undo brings back what tc moved aside and drops the claim tc made; what
-// stays aside is left in tc.aside (nil: nothing).
+// undo takes back what the route did since its claim, newest first: what
+// its writer added to the tree, the deployment state it reset, what it moved
+// aside; then it drops the claim it made. What stays aside is left in
+// tc.aside (nil: nothing).
 func (tc *tileClaim) undo() {
+	tc.done = true
+	if tc.tree != nil {
+		if err := tc.tree.undo(); err != nil {
+			slog.Error("tile names: a refused create couldn't remove all it wrote", "tile", tc.path, "err", err)
+		}
+		tc.tree = nil
+		_ = tc.b.Reg.Rescan() // what it wrote may have been registered meanwhile
+	}
+	if tc.depUndo != nil {
+		if err := tc.depUndo(); err != nil {
+			slog.Error("tile names: a refused create couldn't put back the deployment state it reset", "tile", tc.path, "err", err)
+		}
+		tc.depUndo, tc.depKeep = nil, nil
+	}
+	defer tc.b.Reg.RefreshUnexplained()
 	if a := tc.aside; a != nil && a.Dir != "" {
 		ok := true
 		if len(a.Parked) > 0 {
@@ -180,8 +241,16 @@ func (tc *tileClaim) undoInto(payload map[string]any) {
 	withMovedAside(payload, tc.aside)
 }
 
-// answer adds what the create moved aside (and kept) to its answer.
-func (tc *tileClaim) answer(out map[string]any) { withMovedAside(out, tc.aside) }
+// answer adds what the create moved aside (and kept) to its answer: it went
+// through, and what it reset is dropped for good.
+func (tc *tileClaim) answer(out map[string]any) {
+	tc.done = true
+	if tc.depKeep != nil {
+		tc.depKeep()
+	}
+	tc.tree.close()
+	withMovedAside(out, tc.aside)
+}
 
 // sandboxPark is MoveAsideFor's park for path: the tile sandboxes the
 // removed tile at path (and those under it) defined, stopped and put aside
@@ -281,6 +350,9 @@ func (b *Broker) nameAlerts(p auth.Principal, admin bool) []Alert {
 		if nLayers > 0 { // a workspace may hold dozens, each a sub-directory's from before: counted, never listed here
 			what = append(what, fmt.Sprintf("%d terminal layer(s) under .xbin/term (most likely sub-directories' from before this version, which now start on a layer of their own; GET /tile-names, bx tile-names, lists them)", nLayers))
 		}
+		if a, ok := pendingAlert(b.Reg.PendingDirs()); ok {
+			out = append(out, a)
+		}
 		if len(what) > 0 {
 			out = append(out, Alert{Level: "warn", Kind: "tile-name", Message: "xbind keeps state named after no tile it knows: " + strings.Join(what, "; ") +
 				" — left by tiles removed before this version kept names, by sub-directories' terminals before it, or by an older xbind." +
@@ -288,6 +360,30 @@ func (b *Broker) nameAlerts(p auth.Principal, admin bool) []Alert {
 		}
 	}
 	return out
+}
+
+// pendingAlert is the admins' alert while a directory is pending
+// (registry tilenamespending.go): which, why, since when, and what it means.
+func pendingAlert(pend []registry.Pending) (Alert, bool) {
+	if len(pend) == 0 {
+		return Alert{}, false
+	}
+	var dirs []string
+	unread := false
+	for i, d := range pend {
+		if i == 5 {
+			dirs = append(dirs, fmt.Sprintf("and %d more (GET /tile-names, bx tile-names)", len(pend)-i))
+			break
+		}
+		dirs = append(dirs, d.Path+" since "+d.Since.Format(time.RFC3339)+": "+d.Why)
+		unread = unread || d.Unread
+	}
+	msg := "xbind could not read " + strings.Join(dirs, "; ") +
+		" — a failure that says nothing of what is there (an I/O error, out of descriptors, a FUSE server gone). Tiles beneath are kept as the last scan read them, or not yet read: nothing new beneath is registered until a scan reads the directory"
+	if unread {
+		msg += "; one not read since this version began keeping tile names has what is beneath it registered then as tiles that were there before"
+	}
+	return Alert{Level: "warn", Kind: "tile-name", Message: msg + " (docs/elements.md)"}, true
 }
 
 type nameRefusalRow struct {
@@ -305,15 +401,16 @@ func (b *Broker) refusalRows() []nameRefusalRow {
 
 // GET /tile-names[?path=<p>] — admin: the directories not registered for
 // their names, the table's size, the state no claim explains, what creates
-// moved aside (.xbin/aside: path, time, size), and with path what the table
-// says of p's names.
+// moved aside (.xbin/aside: path, time, size), the directories no scan could
+// read (pending), and with path what the table says of p's names.
 func (b *Broker) apiTileNames(w http.ResponseWriter, r *http.Request) {
 	if !b.requireAdmin(w, r) {
 		return
 	}
 	comp, scope, contested := b.Reg.NameClaimCount()
 	out := map[string]any{"refused": b.refusalRows(), "claims": map[string]int{"comp": comp, "scope": scope, "contested": contested},
-		"unexplained": emptyIfNil(b.Reg.UnexplainedState()), "unexplainedLayers": layerCount(b.Reg), "aside": b.Reg.AsideDirs()}
+		"unexplained": emptyIfNil(b.Reg.UnexplainedState()), "unexplainedLayers": layerCount(b.Reg), "aside": b.Reg.AsideDirs(),
+		"pending": b.Reg.PendingDirs()}
 	if p := strings.Trim(r.URL.Query().Get("path"), "/"); p != "" {
 		ck, ch, sk, sh, contest, err := b.Reg.NamesOf(p)
 		if err != nil {

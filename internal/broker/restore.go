@@ -107,6 +107,23 @@ func (b *Broker) restoreFrom(comp string, br, data *backup.Reader, put deploymen
 	if b.vaultSealed() {
 		return m, fmt.Errorf("vault sealed — unseal before restoring encrypted resources")
 	}
+	// comp takes its names before anything is written, as a creation route's
+	// tile does (registry tilenames.go): restored into a path no claim holds —
+	// a fresh workspace, a tile removed before this version kept names, a
+	// claim pruned — the state written under its storage name is its own, not
+	// a newcomer's "unexplained" state. A failed restore drops a claim it made.
+	claimed, err := b.restoreClaim(comp)
+	if err != nil {
+		return m, err
+	}
+	ok := false
+	defer func() {
+		if claimed && !ok {
+			if err := b.Reg.Unclaim(comp); err != nil {
+				slog.Error("restore: a failed restore's claim couldn't be dropped", "tile", comp, "err", err)
+			}
+		}
+	}()
 	dst := &restoreDst{b: b, comp: comp}
 	defer dst.close()
 
@@ -179,7 +196,34 @@ func (b *Broker) restoreFrom(comp string, br, data *backup.Reader, put deploymen
 	if restored {
 		b.bus.persist()
 	}
+	ok = true
+	b.Reg.RefreshUnexplained() // what it wrote under its names is explained now (or newly there)
 	return m, nil
+}
+
+// restoreClaim takes comp's names for a restore (registry.ClaimFresh);
+// claimed: the claim is this restore's. A sealed component claims nothing.
+// Restoring into a path inside an inert entry is refused, as creating there
+// is (policy.go guardNewComponentTree); at an inert entry whose name has
+// state no claim explains, the restore takes the name — the archive is the
+// path's own (restoreFrom refuses one of another component), and an admin
+// restores, as an admin assigns.
+func (b *Broker) restoreClaim(comp string) (claimed bool, err error) {
+	if util.SealedPath(comp) {
+		return false, nil
+	}
+	if t := b.Reg.TreeOf(comp); t.Inert != nil && t.Inert.Path != comp {
+		return false, fmt.Errorf("%s lies inside %s, which isn't registered for its storage name: nothing is restored there until that is settled (bx tile-names)", comp, t.Inert.Path)
+	}
+	fresh, err := b.Reg.ClaimFresh(comp)
+	if err != nil {
+		var nt *registry.NameTaken
+		if errors.As(err, &nt) {
+			return false, fmt.Errorf("can't restore %s", nt.Message(true)) // an admin's act: the other path is named
+		}
+		return false, fmt.Errorf("can't restore %s: %w", comp, err)
+	}
+	return fresh, nil
 }
 
 // member writes one archive member where it belongs: the scope's resource

@@ -92,7 +92,13 @@ func cmdTileNames(args []string) error {
 		Unexplained []string       `json:"unexplained"`
 		OldLayers   int            `json:"unexplainedLayers"`
 		Aside       []asideRow     `json:"aside"`
-		Path        *struct {
+		Pending     []struct {
+			Path   string    `json:"path"`
+			Why    string    `json:"why"`
+			Since  time.Time `json:"since"`
+			Unread bool      `json:"unread"`
+		} `json:"pending"`
+		Path *struct {
 			Path, CompKey, CompHolder, ScopeKey, ScopeHolder string
 			Contest                                          []string
 		} `json:"path"`
@@ -115,6 +121,13 @@ func cmdTileNames(args []string) error {
 	}
 	if out.OldLayers > 0 {
 		fmt.Printf("  %d terminal layer(s) named after no tile (most likely sub-directories' from before 2026-11-27, never mounted again)\n", out.OldLayers)
+	}
+	for _, d := range out.Pending {
+		fmt.Printf("  pending %s since %s: %s — what is beneath it is kept as last read, or not yet read, until a scan reads it", d.Path, d.Since.Format(time.RFC3339), d.Why)
+		if d.Unread {
+			fmt.Print(" (then registered as tiles that were there before)")
+		}
+		fmt.Println()
 	}
 	for _, a := range out.Aside {
 		size := fmt.Sprintf("%d bytes", a.Bytes)

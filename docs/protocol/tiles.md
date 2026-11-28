@@ -486,10 +486,13 @@ names and no inert directory to take them ([elements.md](/docs/elements.md)
   **A refused creation changes nothing** — this one included: every route
   checks what it can before it claims, and one refused (or failing) after
   the claim and the move — a clone whose uses don't resolve, a repository
-  that isn't a tile, a move that fails — removes what it wrote, puts back
-  what it moved aside, brings parked sandboxes back and drops its claim;
-  only what could not be put back is said, as `movedAside` in the error
-  answer. Every terminal layer that moves is held while it moves (its
+  that isn't a tile, a move that fails, a scaffold, builtin or template
+  whose write fails midway (ENOSPC, EIO) — removes what it wrote
+  (everything in a directory the route made; in one that was there, only
+  what is new), puts back the removed tile's deployment record and journal
+  it reset (D119i) and what it moved aside, brings parked sandboxes back
+  and drops its claim; only what could not be put back is said, as
+  `movedAside` in the error answer. Every terminal layer that moves is held while it moves (its
   sessions ended): one that hasn't let go within 5 s — 409 naming the
   layer (`.xbin/term/<key>`), try again.
   xbind never deletes anything in `.xbin/aside/`. Vault secrets, resource
@@ -517,12 +520,27 @@ names and no inert directory to take them ([elements.md](/docs/elements.md)
   name) is never mounted again: the directory's terminal starts on a fresh
   layer once, the old one stays on disk.
   `GET /backups?component=`, `POST /restore` and `POST /lifecycle` answer
-  409 for a path whose storage name is another's.
+  409 for a path whose storage name is another's. A restore claims the
+  path's names before it writes (as a creation route does: a path with no
+  claim is a restored tile's, not a newcomer's), refuses a `~` path with no
+  claim and a path inside an inert directory, and drops a claim it made
+  when it fails.
+- **Pending directories.** The first boot (no table) is one scan, the
+  first whose workspace root opened, and writes the table. A directory a
+  scan can't open or list for a reason that says nothing (EIO, EMFILE,
+  ENOTCONN — every errno but ENOENT, ENOTDIR, ELOOP, EXDEV, EACCES, EPERM
+  and ENAMETOOLONG) is pending, kept in the table with why and since when:
+  nothing beneath it is registered that wasn't (a walked newcomer there is
+  inert with `pending`), and the scan that reads one pending since the
+  first boot (`unread`) admits what is beneath it as the first boot would.
+  `GET /alerts` carries one admins' alert of kind `tile-name` while any
+  is. A deployment URL into an inert directory
+  (`/c/<tile>+<name>/<inert>/…`) is a 404 as the plain one is.
 
 ```
 GET    /tile-names                 admin. → {refused: [{path, key, holder?,
                                    others?, tilde?, tooLong?, unexplained?,
-                                   inside?, message}], claims: {comp,
+                                   inside?, pending?, message}], claims: {comp,
                                    scope, contested} (counts), unexplained:
                                    [<path>] (state under a name no claim
                                    explains: at most 50 of the other stores,
@@ -533,7 +551,13 @@ GET    /tile-names                 admin. → {refused: [{path, key, holder?,
                                    aside: [{dir, path, time,
                                    moved, bytes, partial?}] (newest first;
                                    bytes counted over at most 200,000
-                                   entries, partial past that)}; ?path=<p>
+                                   entries, partial past that), pending:
+                                   [{path, why, since, unread?}] (the
+                                   directories no scan could read, "." the
+                                   workspace root; unread: not read since
+                                   names were first kept — what is beneath
+                                   it is admitted as the first boot would
+                                   when it is)}; ?path=<p>
                                    adds path: {path, compKey, compHolder,
                                    scopeKey, scopeHolder, contest}. bx
                                    tile-names.
@@ -542,7 +566,7 @@ POST   /tile-names/assign          a workspace admin as a person (their
                                    console they drive; never tile code).
                                    body {path, force?} → {path, moved (in
                                    words), moves: {compKey?, from?,
-                                   fromLive?, fromLayer?, contest?,
+                                   fromLive?, contest?,
                                    scopeKey?, scopeFrom?, scopeFromLive?,
                                    stores}, refused}. path owns its storage
                                    name (and, when a scope roots there, its

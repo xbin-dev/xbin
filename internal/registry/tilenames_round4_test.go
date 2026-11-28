@@ -6,11 +6,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
-	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -226,68 +224,6 @@ func TestTableWithLayersLoadsAndIgnoresThem(t *testing.T) {
 	}
 	if h, _ := r.NameHolder("apps/x/src"); h != "" {
 		t.Errorf("the ignored layer holds a name: %q", h)
-	}
-}
-
-// B4: a failure that says nothing on one tile's directory at the first boot
-// keeps the first boot going — nothing written, every directory present
-// known — so the tile is no newcomer once the disk is fine; a restart
-// before a clean scan is again a first boot; the table is written once, by
-// the first clean scan.
-func TestZZR4FirstBootTransientOpenStrandsATile(t *testing.T) {
-	root := t.TempDir()
-	const tile = "apps/handmade" // no owner entry, no record
-	writeWS(t, root, map[string]string{
-		tile + "/xbin.json":                        `{"runtime":"go"}`,
-		"apps/other/xbin.json":                     `{}`,
-		".xbin/build/" + util.CompKey(tile) + "/x": "build",
-		".xbin/log/" + util.CompKey(tile) + ".log": "log",
-	})
-	old := openDir
-	defer func() { openDir = old }()
-	openDir = func(d *fsutil.Dir, rel string) (*fsutil.Dir, error) {
-		if rel == tile {
-			return nil, &os.PathError{Op: "openat", Path: rel, Err: syscall.EIO}
-		}
-		return old(d, rel)
-	}
-	table := filepath.Join(root, "data", tileNamesFile)
-	r, err := Open(root)
-	if err != nil {
-		t.Fatalf("first boot: %v", err)
-	}
-	if err := r.Rescan(); err != nil { // a second scan with the same error
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(table); !os.IsNotExist(err) {
-		t.Fatalf("the table was written by a scan that couldn't read every tile: %v", err)
-	}
-	if r, err = Open(root); err != nil { // a restart before a clean scan: again a first boot
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(table); !os.IsNotExist(err) {
-		t.Fatalf("the restart wrote the table: %v", err)
-	}
-	openDir = old // the disk is fine again
-	if err := r.Rescan(); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := r.Component(tile); !ok {
-		nr, _ := r.NameRefusalOf(tile)
-		t.Fatalf("after a transient error at the first boot, %s isn't registered: %+v", tile, nr)
-	}
-	if nr := r.NameRefusals(); len(nr) != 0 {
-		t.Fatalf("inert: %+v", nr)
-	}
-	b, err := os.ReadFile(table)
-	if err != nil || !strings.Contains(string(b), tile) {
-		t.Fatalf("the clean scan's table: %v %s", err, b)
-	}
-	if err := r.Rescan(); err != nil {
-		t.Fatal(err)
-	}
-	if b2, _ := os.ReadFile(table); string(b2) != string(b) {
-		t.Errorf("the next scan rewrote the table")
 	}
 }
 

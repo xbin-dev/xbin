@@ -29,8 +29,9 @@ import (
 const maxUnexplained = 50
 
 // UnexplainedState is the workspace-relative state no owner explains, as of
-// the last look (the first scan of this process, and every change of the
-// table by an admin): the other stores, then the terminal layers, each at
+// the last look (a scan after any change of the table, and every act that
+// moves such state: a create that moved it aside, a restore, an admin's
+// assign or release): the other stores, then the terminal layers, each at
 // most maxUnexplained, sorted.
 func (r *Registry) UnexplainedState() []string {
 	r.mu.RLock()
@@ -67,6 +68,7 @@ func (r *Registry) lookForUnexplained() {
 	for k := range n.scope {
 		scope[k] = true
 	}
+	gen := n.gen
 	n.mu.Unlock()
 	var out, layers []string
 	nLayers := 0
@@ -111,6 +113,7 @@ func (r *Registry) lookForUnexplained() {
 	r.mu.Lock()
 	r.unexplained, r.unexplainedLayers, r.unexplainedLayerCount = out, layers, nLayers
 	r.mu.Unlock()
+	r.lookedGen.Store(gen + 1)
 }
 
 // compKeyShaped: k ends as a util.CompKey does ("-" and 8 hex digits) and is
