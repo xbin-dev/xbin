@@ -523,6 +523,9 @@ async function main() {
   // machine-wide (over fuse-overlayfs, ~40 a second), so past that they only
   // queue — measured here: a boot 14 s alone, 22 s with 8 at once, 56 s
   // with 19. The unisolated runs take the cores meanwhile.
+  // The ISO slots are the machine's, not this run's: a second --all beside
+  // this one shares them (lock files, held as the port leases are), or the
+  // two together boot twice as many and the journeys' own xbinds time out.
   const isoRun = (r) => !!r.P.env.HARNESS_ISOLATE;
   const ISO = Math.max(1, o.isoJobs || Number(process.env.HARNESS_ISO_JOBS) || 8);
   let isoNow = 0;
@@ -530,13 +533,26 @@ async function main() {
     const i = todo.findIndex((r) => !isoRun(r) || isoNow < ISO);
     return i < 0 ? null : todo.splice(i, 1)[0];
   };
+  const isoSlot = async () => {
+    const dir = path.join(LEASES, 'ui-harness-isolated');
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    for (;;) {
+      for (let k = 0; k < ISO; k++) {
+        const h = spawn('bash', ['-c', `exec 3>>"${dir}/${k}.lock" && flock -n 3 || exit 75\necho held\nexec cat >/dev/null`], { stdio: ['pipe', 'pipe', 'ignore'] });
+        const ok = await new Promise((res) => { h.stdout.once('data', (d) => res(String(d).includes('held'))); h.once('exit', () => res(false)); });
+        if (ok) return () => h.stdin.end();
+      }
+      await sleep(500);
+    }
+  };
   let done = 0;
   const worker = async () => {
     while (todo.length && !stopping) {
       const r = next();
       if (!r) { await sleep(200); continue; }
       if (isoRun(r)) isoNow++;
-      const res = await runOne(r, ctx).catch((e) => ({ id: r.id, verdict: 'FAIL', reason: `runner: ${e.message}`, boot: 0, pass: 0, checks: { PASS: 0, FAIL: 0, SKIP: 0 }, skips: [] }));
+      const free = isoRun(r) ? await isoSlot() : () => {};
+      const res = await runOne(r, ctx).finally(free).catch((e) => ({ id: r.id, verdict: 'FAIL', reason: `runner: ${e.message}`, boot: 0, pass: 0, checks: { PASS: 0, FAIL: 0, SKIP: 0 }, skips: [] }));
       if (isoRun(r)) isoNow--;
       results.push(res);
       done++;
