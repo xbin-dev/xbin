@@ -175,9 +175,13 @@ func nameState(root, p string) []string {
 
 // presence answers whether a claim's directory is there, as the scan sees
 // directories (scan.go): reached from the workspace root without a link,
-// gone only when that says nothing is there (fsutil.Gone). A directory that
-// can't be looked at for another reason — or a root that can't be opened —
-// is there: a transient error never makes a claim absent.
+// absent only when that is the answer — nothing is there (fsutil.Gone), or
+// xbind may not enter it or a directory above it (fsutil.Denied, Dir not
+// Searchable: no tile for xbind either). A directory that can't be looked
+// at for another reason — out of descriptors, an I/O error, a root that
+// can't be opened — is there: a failure that says nothing never makes a
+// claim absent. A claim judged absent stays while its state does (prune):
+// a tile made unenterable is its own again when its mode is put back.
 func presence(root string) dirPresence {
 	d, err := fsutil.OpenDir(root)
 	return dirPresence{d, err}
@@ -194,10 +198,10 @@ func (p dirPresence) is(rel string) bool {
 	}
 	d, err := p.root.Dir(rel)
 	if err == nil {
-		d.Close()
-		return true
+		defer d.Close()
+		return d.Searchable()
 	}
-	return !fsutil.Gone(err)
+	return !fsutil.Gone(err) && !fsutil.Denied(err)
 }
 
 func (p dirPresence) close() {

@@ -292,14 +292,19 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   then made it a repository and listed it until the next rescan. The scan
   now opens each directory once and reads its manifests there.
 - **A rescan that cannot read a tile keeps it.** Running out of file
-  descriptors, an I/O error or a permission that changed while xbind
-  rescanned used to read as "no manifest": the tile left the registry, its
-  backend stopped and its partitions were marked orphaned, until the next
-  rescan. Only a directory that is gone (or is no longer a directory)
-  removes a tile now; anything else keeps what the last rescan read, shows
-  on the tile what could not be read (`manifestError`: "this scan read the
-  tile only in part — …") and in xbind's log, and is settled by the next
-  rescan. Rescans are also cheaper: a workspace with large source trees
+  descriptors or an I/O error while xbind rescanned used to read as "no
+  manifest": the tile left the registry, its backend stopped and its
+  partitions were marked orphaned, until the next rescan. A failure that
+  says nothing about what is there now keeps what the last rescan read,
+  shows on the tile what could not be read (`manifestError`: "this scan
+  read the tile only in part — …") and in xbind's log, for as long as the
+  failure lasts. What does answer is unchanged from v0.3.79, with one
+  difference: a directory that is gone, or that xbind may not enter (a
+  `lost+found`, a database's own 0700 directory), holds no tile; a tile
+  whose `xbin.json` is there and may not be read by xbind is now shown as
+  a tile with that error (`manifestError`: "xbin.json can't be read:
+  permission denied") where it used to read as a tile without a manifest.
+  Rescans are also cheaper: a workspace with large source trees
   rescans in about half the time of v0.3.79 (only directories that hold an
   `xbin.json`, `scope.json` or `index.html` are opened).
 - **A terminal is no longer disconnected by a burst of small output.** A
