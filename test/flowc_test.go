@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/xbin-dev/xbin/test/prebuilt"
 )
 
 // An agent's flow with bx only (SC-AGENT-BX), in a real terminal session:
@@ -110,10 +111,8 @@ func TestAgentBxLiveReload(t *testing.T) {
 func buildBx(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	cmd := exec.Command("go", "build", "-o", filepath.Join(dir, "bx"), "./cmd/bx")
-	cmd.Dir, cmd.Env = repo, append(os.Environ(), "CGO_ENABLED=0")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("go build ./cmd/bx: %v\n%s", err, out)
+	if err := prebuilt.Build(repo, filepath.Join(dir, "bx"), "./cmd/bx", true); err != nil {
+		t.Fatalf("go build ./cmd/bx: %v", err)
 	}
 	return dir
 }

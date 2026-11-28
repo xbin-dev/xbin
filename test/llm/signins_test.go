@@ -29,12 +29,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/xbin-dev/xbin/test/prebuilt"
 	"github.com/xbin-dev/xbin/test/xbindtest"
 )
 
@@ -53,10 +53,8 @@ func TestSavedSignInInSandbox(t *testing.T) {
 	agentBin := filepath.Join(ws, tile, ".bin", "fakeacp")
 	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, WS: ws, Env: []string{"XBIN_AGENT_FAKE=" + agentBin + " --require-login"}})
 	d.WriteTile(t, tile, map[string]string{"xbin.json": `{"title": "Hook"}`, "index.html": `<!doctype html><title>hook</title>`})
-	build := exec.Command("go", "build", "-o", agentBin, "./hack/fakeacp")
-	build.Dir, build.Env = a.Repo, append(os.Environ(), "CGO_ENABLED=0")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("building hack/fakeacp: %v\n%s", err, out)
+	if err := prebuilt.Build(a.Repo, agentBin, "./hack/fakeacp", true); err != nil {
+		t.Fatalf("building hack/fakeacp: %v", err)
 	}
 	d.AddUser(t, "alice", pw, "user", map[string]string{tile: "terminal"}, map[string]any{"termNet": true, "termApi": true})
 	d.AddUser(t, "root2", pw, "admin", nil)

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -16,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/xbin-dev/xbin/test/prebuilt"
 	"github.com/xbin-dev/xbin/test/xbindtest"
 )
 
@@ -445,10 +445,8 @@ func TestHomeCopyConfinesAdminsAndBxAgentInAShell(t *testing.T) {
 	for _, tile := range []string{own, his} {
 		d.WriteTile(t, tile, map[string]string{"xbin.json": `{"title":"` + tile + `"}`, "index.html": "<!doctype html><title>" + tile + "</title>"})
 	}
-	build := exec.Command("go", "build", "-o", acp, "./hack/fakeacp")
-	build.Dir, build.Env = a.Repo, append(os.Environ(), "CGO_ENABLED=0")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("building hack/fakeacp: %v\n%s", err, out)
+	if err := prebuilt.Build(a.Repo, acp, "./hack/fakeacp", true); err != nil {
+		t.Fatalf("building hack/fakeacp: %v", err)
 	}
 	d.WaitComponent(t, own)
 	d.WaitComponent(t, his)
