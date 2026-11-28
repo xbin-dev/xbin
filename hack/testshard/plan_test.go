@@ -201,3 +201,239 @@ func TestSplitTop(t *testing.T) {
 		}
 	}
 }
+
+// A local run's processes (sched.go) run every test of every suite exactly
+// once — whatever the machine's size, under either profile, with or without
+// times — and an alone test is a process of its own.
+func TestLocalItemsRunEveryTestOnce(t *testing.T) {
+	root := testRoot(t)
+	p, err := loadPlan(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tm, err := loadTimings(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lists, err := listSuites(root, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []map[string]float64{floor(tm["local"]), floor(tm["ci"]), {}} {
+		for _, slots := range []int{1, 4, 16, 192, 1000} {
+			items := localItems(p, lists, w, slots)
+			if err := checkItems(p, lists, items); err != nil {
+				t.Errorf("%d slots: %v", slots, err)
+			}
+			for _, it := range items {
+				for _, n := range it.tests {
+					if !slices.Contains(lists[it.suite.Name], n) {
+						t.Errorf("%d slots: item %s holds %s, not its suite's", slots, it, n)
+					}
+				}
+			}
+		}
+	}
+}
+
+// Grouping: long tests and unmeasured ones alone, short ones packed into
+// chunks within their suite, longest first, deterministic; checkItems
+// catches a test run twice or never.
+func TestLocalItems(t *testing.T) {
+	p := &plan{Suites: []suite{{Name: "a", Startup: 1}, {Name: "b", Startup: -1}}, Alone: []string{"^a/TestSlowAlone$"}}
+	lists := map[string][]string{
+		"a": {"TestSlowAlone", "TestLong", "TestS1", "TestS2", "TestS3", "TestNew"},
+		"b": {"TestB1", "TestB2"},
+	}
+	w := map[string]float64{"a/TestSlowAlone": 30, "a/TestLong": 50, "a/TestS1": 1, "a/TestS2": 1, "a/TestS3": 1, "b/TestB1": 0.5, "b/TestB2": 0.5}
+	items := localItems(p, lists, w, 4) // total 89 s: chunks of max(3, 89/4/3) ≈ 7.4 s
+	if err := checkItems(p, lists, items); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, it := range items {
+		got = append(got, fmt.Sprintf("%s:%s:%v", it.suite.Name, strings.Join(it.tests, "+"), it.alone))
+	}
+	want := []string{"a:TestSlowAlone:true", "a:TestLong:false", "a:TestNew:false", "a:TestS1+TestS2+TestS3:false", "b:TestB1+TestB2:false"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("items = %v, want %v", got, want)
+	}
+	if again := localItems(p, lists, w, 4); !reflect.DeepEqual(fmt.Sprint(again), fmt.Sprint(items)) {
+		t.Error("two groupings of the same input differ")
+	}
+	twice := append(items, &item{id: 99, suite: &p.Suites[1], tests: []string{"TestB1"}})
+	if err := checkItems(p, lists, twice); err == nil || !strings.Contains(err.Error(), "b/TestB1 runs 2 times") {
+		t.Errorf("a test in two processes: %v", err)
+	}
+	if err := checkItems(p, lists, items[1:]); err == nil || !strings.Contains(err.Error(), "a/TestSlowAlone runs 0 times") {
+		t.Errorf("a test in none: %v", err)
+	}
+}
+
+// A test process's command line runs exactly its tests: an anchored,
+// quoted -test.run, the suite's skip and timeout.
+func TestItemArgs(t *testing.T) {
+	s := &suite{Name: "x", Skip: "^TestA$/^vm$", Timeout: "30m"}
+	got := itemArgs(&item{suite: s, tests: []string{"TestA", "Test_b.c"}})
+	want := []string{"-test.paniconexit0", "-test.v=true", "-test.count=1", "-test.timeout=30m", `-test.run=^(TestA|Test_b\.c)$`, "-test.skip=^TestA$/^vm$"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("itemArgs = %q, want %q", got, want)
+	}
+}
+
+// The token pool: tokens are taken whole or not at all, a run's are held
+// until released, two runs see each other, and a block's CPUs read held
+// while someone holds it.
+func TestPool(t *testing.T) {
+	dir := t.TempDir()
+	a, err := openPool(dir, 4, 0, [][]int{{3}, {2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.close()
+	b, err := openPool(dir, 4, 0, [][]int{{3}, {2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.close()
+	if n, want := a.runs(); n != 2 || want {
+		t.Errorf("runs = %d, %v; want 2, false", n, want)
+	}
+	b.setWant(true)
+	if _, want := a.runs(); !want {
+		t.Error("a doesn't see b wanting")
+	}
+	t3 := a.take(3)
+	if len(t3) != 3 {
+		t.Fatalf("took %d of 3", len(t3))
+	}
+	if b.take(2) != nil {
+		t.Error("b took 2 of the 1 left")
+	}
+	t1 := b.take(1)
+	if len(t1) != 1 {
+		t.Fatal("b couldn't take the last one")
+	}
+	t3.release()
+	if t2 := b.take(2); len(t2) != 2 {
+		t.Error("released tokens aren't free")
+	} else {
+		t2.release()
+	}
+	t1.release()
+	// process slots: a run of 2, the third start waits
+	c, err := openPool(t.TempDir(), 8, 2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.close()
+	p1, p2 := c.take(1), c.take(1)
+	if p1 == nil || p2 == nil || c.take(1) != nil {
+		t.Errorf("process slots: %v %v, and a third", p1, p2)
+	}
+	p1.release()
+	if p3 := c.take(3); len(p3) != 4 {
+		t.Errorf("a freed process slot and 3 tokens: %d files", len(p3))
+	}
+	p2.release()
+	cpus, f := a.takeBlock()
+	if f == nil || !reflect.DeepEqual(cpus, []int{3}) {
+		t.Fatalf("takeBlock = %v", cpus)
+	}
+	if h := b.heldCPUs(); !h[3] || h[2] {
+		t.Errorf("held CPUs = %v, want 3 only", h)
+	}
+	if c2, f2 := b.takeBlock(); f2 == nil || !reflect.DeepEqual(c2, []int{2}) {
+		t.Errorf("the second block = %v", c2)
+	} else {
+		_ = f2.Close()
+	}
+	_ = f.Close()
+	if h := b.heldCPUs(); len(h) != 0 {
+		t.Errorf("held CPUs after release = %v", h)
+	}
+}
+
+func TestCPUList(t *testing.T) {
+	for _, c := range []struct {
+		in   []int
+		want string
+	}{{[]int{0, 1, 2, 3, 8, 10, 11}, "0-3,8,10-11"}, {[]int{5}, "5"}, {[]int{3, 1, 2}, "1-3"}} {
+		if got := cpuList(c.in); got != c.want {
+			t.Errorf("cpuList(%v) = %q, want %q", c.in, got, c.want)
+		}
+		back, err := parseCPUList(c.want)
+		if err != nil || cpuList(back) != c.want {
+			t.Errorf("parseCPUList(%q) = %v, %v", c.want, back, err)
+		}
+	}
+	// blocks: whole cores from the top, never past a quarter of the CPUs
+	all := make([]int, 64)
+	for i := range all {
+		all[i] = i
+	}
+	bl := aloneBlocks(all, 8, 4)
+	if len(bl) != 2 {
+		t.Fatalf("aloneBlocks(64 CPUs, 8, 4) = %v: want 2 blocks (a quarter of 64)", bl)
+	}
+	seen := map[int]bool{}
+	for _, b := range bl {
+		if len(b) < 8 {
+			t.Errorf("block %v is short", b)
+		}
+		for _, c := range b {
+			if seen[c] {
+				t.Errorf("CPU %d in two blocks", c)
+			}
+			seen[c] = true
+		}
+	}
+}
+
+// The test-result lines a process's log is read for.
+func TestReadItemLog(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "x.log")
+	if err := os.WriteFile(log, []byte(strings.Join([]string{
+		"=== RUN   TestA",
+		"--- PASS: TestA (1.50s)",
+		"    --- FAIL: TestA/sub (0.10s)",
+		"--- SKIP: TestB (0.00s)",
+		"--- FAIL: TestStray (2.00s)",
+		"panic: boom",
+	}, "\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := &itemResult{it: &item{suite: &suite{Name: "s"}, tests: []string{"TestA", "TestB", "TestC"}}, log: log, results: map[string]string{}, secs: map[string]float64{}}
+	readItemLog(r)
+	if r.results["TestA"] != "PASS" || r.results["TestB"] != "SKIP" || r.secs["TestA"] != 1.5 {
+		t.Errorf("results %v, secs %v", r.results, r.secs)
+	}
+	if !reflect.DeepEqual(r.missing, []string{"TestC"}) || !reflect.DeepEqual(r.extra, []string{"TestStray"}) || !r.panicked || !r.failed() {
+		t.Errorf("missing %v, extra %v, panicked %v, failed %v", r.missing, r.extra, r.panicked, r.failed())
+	}
+}
+
+// CHANGED: what a suite reads — its packages' files and testdata, their
+// embedded files, its path inputs — and nothing beside.
+func TestClaims(t *testing.T) {
+	c := &claims{dirs: map[string]bool{"internal/a": true, ".": true}, files: map[string]bool{"web/x.js": true}, prefixes: []string{"examples/"}}
+	for f, want := range map[string]bool{
+		"internal/a/a.go":               true,
+		"internal/a/testdata/deep/x":    true,
+		"internal/a/sub/b.go":           false, // another package's
+		"web/x.js":                      true,  // embedded
+		"web/y.js":                      false,
+		"examples/counter-go/main.go":   true,
+		"root.go":                       true, // the module root's package
+		"plans/x.md":                    false,
+		"internal/b/testdata/a/../x.go": false,
+	} {
+		if got := c.reads(f); got != want {
+			t.Errorf("reads(%q) = %v, want %v", f, got, want)
+		}
+	}
+	if !hasPrefix("go.sum", global) || !hasPrefix("hack/testshard/local.go", global) || hasPrefix("internal/x.go", global) {
+		t.Error("the global list")
+	}
+}

@@ -217,7 +217,7 @@ endif
 # reads them). `go run ./hack/testshard list [-shard …]` prints the go test
 # commands without running them.
 integration:
-	@go run ./hack/testshard run $(if $(SHARD),-shard $(SHARD)) $(if $(LOGS),-logs $(LOGS)) -exec "$(DELEGATE)"
+	@go run ./hack/testshard run $(if $(SHARD),-shard $(SHARD)) $(if $(LOGS),-logs $(LOGS)) $(if $(JOBS),-jobs $(JOBS)) $(if $(CHANGED),-changed $(CHANGED)) $(if $(ONLY),-only '$(ONLY)') $(if $(SCRATCH),-scratch $(SCRATCH)) -exec "$(DELEGATE)"
 
 vet:
 	go vet ./...
