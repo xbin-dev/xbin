@@ -10,10 +10,9 @@
 // member access (dot underscore) in this directory fails `make js-check`.
 const {
   URL, fs, sleep, log, login, closeCtx, settle, sh, fr, waitFor, waitSel, openShell, usePersonalScreen,
-  openTile, foldPrompts, closeTile, tileFrame, gotoTab, shot, dumpSelects, checker, pw, showPickers, themed,
+  openTile, foldPrompts, closeTile, tileFrame, gotoTab, shot, dumpSelects, checker, launch, showPickers, themed,
 } = require('./lib');
 // Passes past this file's size budget live in passes/*.js (one module per feature).
-const quietnet = require('./quietnet');
 const { users } = require('./passes/users');
 const { termSets } = require('./passes/termsets');
 const { gridScale } = require('./passes/gridscale'), { predict } = require('./passes/predict'), { termSessions } = require('./passes/termsessions'), { vmToggle } = require('./passes/vmtoggle');
@@ -860,8 +859,7 @@ require('./passes-more').register(PASSES); // D184 onwards: demoStills, appearan
   // every context reports the system theme HARNESS_THEME names (dark by default; lib.js)
   // in a network namespace of its own, with xbind's port relayed: a network
   // change on this machine can't fail a page's requests (quietnet.js)
-  const browser = themed(await quietnet.launch(pw, process.env.TILE_ASSETS === 'origins' ? { args: ['--host-resolver-rules=MAP *.localhost 127.0.0.1'] } : {},
-    [+new globalThis.URL(URL).port || 80, +process.env.JOURNEY_PORT || +(process.env.PORT || 8697) + 3], log)); // (and the journey passes' own xbind: passes/journey.js)
+  const browser = themed(await launch(process.env.TILE_ASSETS === 'origins' ? { args: ['--host-resolver-rules=MAP *.localhost 127.0.0.1'] } : {}));
   const t0 = Date.now();
   try {
     for (const n of names) {

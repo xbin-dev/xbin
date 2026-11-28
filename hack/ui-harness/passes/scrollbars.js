@@ -12,7 +12,7 @@
 //
 // Headless Chromium hides every scrollbar (--hide-scrollbars), so this pass
 // runs its own browser that draws them.
-const { pw, URL, login, closeCtx, settle, fr, waitFor, openShell, usePersonalScreen, openTile, foldPrompts, tileFrame, shot, shotEl, checker, sleep } = require('../lib');
+const { launch, URL, login, closeCtx, settle, sh, fr, waitFor, openShell, usePersonalScreen, openTile, foldPrompts, tileFrame, shot, shotEl, checker, sleep } = require('../lib');
 
 const TILE = 'apps/crawler';
 
@@ -32,7 +32,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 async function scrollbars() {
   const { check, skip, done } = checker('scrollbars');
-  const browser = await pw.chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
+  const browser = await launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
   try { await run(browser, check, skip); } finally { await browser.close(); }
   done();
 }
@@ -51,6 +51,12 @@ async function run(browser, check, skip) {
   };
 
   // ---- (a) widths ----
+  // the canvas overflows, as on a screen with more tiles than this one: a
+  // fresh workspace's screen fits the viewport, and a bar that isn't there
+  // can't be measured (the spacer stays for the desktop part, as (d)'s does
+  // for its check)
+  await sh(page, (t) => { const d = document.createElement('div'); d.id = 'bxs-spacer'; d.style.cssText = 'height:4000px'; t.query('main').appendChild(d); });
+  await settle(page);
   const main = page.locator('bx-shell main').first();
   if (await main.evaluate((el) => el.scrollHeight > el.clientHeight + 1)) {
     const w = await main.evaluate(barWidth);
@@ -141,6 +147,7 @@ async function run(browser, check, skip) {
   const sid = await fr(page, TILE, (f) => f.agent().sessionId);
   await A.ctx.request.delete(`${URL}/ws/term?session=${encodeURIComponent(sid)}`);
   await A.ctx.request.delete(`${URL}/api/xbin/prefs/term%3Aapps%3Acrawler`);
+  await sh(page, (t) => t.query('main #bxs-spacer')?.remove());
   await closeCtx(A.ctx, page);
 
   // ---- (d) touch keeps its native bars ----
