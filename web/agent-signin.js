@@ -55,6 +55,7 @@ export class BxAgentSignin extends LitElement {
     harness: { type: String },
     component: { type: String },
     view: { type: String, reflect: true }, // '' (the card) | manage | button | name (one sign-in's label, by sid) | trust ("I trust this tile's source")
+    homeNote: { type: String, attribute: 'home-note' }, // said before a sign-in on this tile that writes to the session's home (homeLoginNote, D255)
     _trusting: { state: true }, // the trust card: '' | 'busy' | an error's words
     _trustAll: { state: true }, // …everyone who can change the tile is shown (more than three: before it can be trusted)
     sid: { type: String },
@@ -437,6 +438,7 @@ export class BxAgentSignin extends LitElement {
           </div>
         </form>` : nothing}
       <div class="status ${cls}" role="status">${cls === 'ok' ? html`<bx-icon name="ok"></bx-icon>` : cls === 'bad' ? html`<bx-icon name="error"></bx-icon>` : nothing}${line}</div>
+      ${this.homeNote && p !== 'done' && (this._how === 'tile' || (p === 'idle' && primary === 'tile')) ? html`<div class="hint" data-home-login>${this.homeNote}</div>` : nothing}
       ${hint ? html`<div class="hint">${hint}</div>` : nothing}
       ${p === 'done' && this._saved && this._here && !this._here.inject && this.spec ? html`<div class="row"><button class="go tile-now" @click=${() => this.start()}>Sign in on this tile</button></div>` : nothing}
       ${p === 'done' ? nothing : html`<div class="row links">

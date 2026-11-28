@@ -1176,6 +1176,7 @@ POST   /delegate/requests/<id>/approve
                                  {grant?: "once" | "hour" | "always",
                                  scope?: "call" | "tile", unseen?: true,
                                  signin?: true, trust?: true,
+                                 home?: "fresh" | "trust",
                                  via?: "notification", harness?, model?,
                                  mode?, remember?: true, continue?: false,
                                  knows?: ["continue", "seen-text"],
@@ -1197,6 +1198,11 @@ POST   /delegate/requests/<id>/approve
                                  line (signInTrust), ticked with it — "I
                                  trust this tile's source"; 409 {changed}
                                  when the tile is no longer as shown.
+                                 home: its Home line (preview.session.
+                                 home, D255) as the person left it —
+                                 "fresh" remembers a fresh home for the
+                                 tile, "trust" is their trust (no signin
+                                 needed); absent: nothing answered.
                                  seen: what the sheet showed of a start
                                  xbind resolves when it is approved (the
                                  sign-in offered, the network; "" for
@@ -1391,14 +1397,34 @@ could expose a sign-in the session holds.
   changed since (another owner, someone else able to change it), the
   approval is refused whole, 409 `{changed: true}`, nothing is decided
   or applied, and the agent asks again. The sign-in ticked without the
-  trust line: the session starts without it. `trust` without `signin`,
-  or a tick for a line the sheet didn't carry, is 400. A sheet that
+  trust line: the session starts without it.
+- **The Home line** (D255,
+  [signins.md](/docs/protocol/signins.md#your-home-on-a-tile-that-isnt-only-yours)):
+  `preview.session.home: {mode, trust?, trusted?}` — the home the
+  session would have (`trusted`: the real home, because they trust the
+  tile), and, on a tile that isn't the person's and that they haven't
+  trusted, the question. The iOS app says which home as a fact row; the
+  choice is the web sheet's. The sheet preselects **a fresh home here**
+  (nothing of their real home); **Trust this tile** is their armed pick
+  and needs no sign-in tick. `home: "fresh" | "trust"` (with `shown`)
+  says how they left it: `"trust"` records their trust like a ticked
+  trust line (409 `{changed}` alike), `"fresh"` remembers the fresh home
+  for the tile (→ `home: "fresh"`). A body without `home` answers nothing
+  and the session gets the fresh home where there is no trust. `trust` without `signin`
+  where the sheet carried no Home line (below), or a tick for a line the
+  sheet didn't carry, is 400. A sheet that
   carried no trust line, on a tile that asks for trust by the time of
   the open, is refused (403: ask again). Neither tick can be sent from a
   notification (409 `review`), nor by the agent.
 - **A tile the same plan creates** as the person's own: its start line
   offers their default sign-in (`signInId`) like any other; the open
   judges the tile itself once it exists.
+
+A person's agent never picks a session's home either: `home` in a
+start's body is refused when it is filed — 400 naming `home`: its person
+chooses on the approval (D255). A plan's start line on a tile that is
+there says, among its effects, that the session gets a fresh home where
+the person hasn't trusted the tile.
 
 A person's agent never names a saved sign-in (`signin` in a start's body
 is 403 for it), can't list them, can't trust a tile, and is told neither a

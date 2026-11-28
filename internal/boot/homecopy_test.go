@@ -20,7 +20,7 @@ import (
 // trust can be given with saved sign-ins switched off (it also decides the
 // home), and a deleted account's copies go with it. A workspace without
 // sandboxes (this one) mounts nothing and says so; the mounts themselves
-// are internal/term's TestHomeCopy*, under isolation.
+// are internal/term's TestFreshHome*, under isolation.
 func TestHomeCopyRoutes(t *testing.T) {
 	if testing.Short() {
 		t.Skip("boots a workspace")
@@ -96,6 +96,7 @@ func TestHomeCopyRoutes(t *testing.T) {
 			Sessions int
 			Unused   bool
 			Gone     bool
+			Before   bool
 		}
 		Harnesses []struct {
 			Here *struct {
@@ -117,20 +118,20 @@ func TestHomeCopyRoutes(t *testing.T) {
 		t.Fatalf("alice's home on apps/plain without sandboxes: %+v homes %+v", v.Home, v.Homes)
 	}
 
-	// a copy of alice's home for the tile, as a session under isolation
+	// a fresh home of alice's for the tile, as a session under isolation
 	// leaves one (made by hand here: nothing mounts without sandboxes)
 	ident := tm.TileIdentity("apps/plain")
 	seed := func(home, tile, ident string) string {
 		t.Helper()
 		dir := filepath.Join(ws, "data", "home-copies", home, "hc_"+home+"_"+strings.ReplaceAll(tile, "/", "_"))
-		if err := os.MkdirAll(filepath.Join(dir, "upper", ".claude"), 0o700); err != nil {
+		if err := os.MkdirAll(filepath.Join(dir, "home", ".claude"), 0o700); err != nil {
 			t.Fatal(err)
 		}
 		meta, _ := json.Marshal(map[string]any{"v": 1, "tile": tile, "ident": ident, "created": 1})
 		if err := os.WriteFile(filepath.Join(dir, "meta.json"), meta, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, "upper", ".claude", "settings.json"), []byte(strings.Repeat("x", 9000)), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "home", ".claude", "settings.json"), []byte(strings.Repeat("x", 9000)), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		return filepath.Base(dir)
@@ -191,6 +192,33 @@ func TestHomeCopyRoutes(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(ws, "data", "home-copies", "alice", gone, "meta.json")); err != nil {
 		t.Fatalf("the copy of a tile that is gone was removed: %v", err)
+	}
+	// a copy of her home an earlier xbin kept for that tile (D245's upper/,
+	// v0.3.82–85) beside it: a row of its own, kept from before, with its own
+	// forget — which leaves the fresh home
+	keptUp := filepath.Join(ws, "data", "home-copies", "alice", gone, "upper")
+	if err := os.MkdirAll(filepath.Join(keptUp, ".ssh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if v = get(alice); len(v.Homes) != 2 || !slices.ContainsFunc(v.Homes, func(h struct {
+		ID, Tile string
+		Bytes    int64
+		Sessions int
+		Unused   bool
+		Gone     bool
+		Before   bool
+	}) bool {
+		return h.ID == gone+".before" && h.Before && h.Sessions == 0
+	}) {
+		t.Fatalf("a copy kept from before is not its own row: %+v", v.Homes)
+	}
+	api(404, "DELETE", "/agent/signins/homes/"+his+".before", nil, alice)
+	api(200, "DELETE", "/agent/signins/homes/"+gone+".before", nil, alice)
+	if _, err := os.Stat(keptUp); !os.IsNotExist(err) {
+		t.Fatalf("the copy kept from before is still there: %v", err)
+	}
+	if v = get(alice); len(v.Homes) != 1 || v.Homes[0].ID != gone || v.Homes[0].Before {
+		t.Fatalf("forgetting the copy from before took the fresh home: %+v", v.Homes)
 	}
 
 	// a tile INSIDE another: bob, who can write apps/plain, can change

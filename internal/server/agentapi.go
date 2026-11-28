@@ -114,6 +114,7 @@ type agentCreateBody struct {
 	Resume   string            `json:"resume"`
 	LLM      string            `json:"llm"`    // who serves its model calls: connector | own (agentllm.go)
 	Signin   string            `json:"signin"` // which saved sign-in: an id, "none", or absent — the person's default (agentsignins.go)
+	Home     string            `json:"home"`   // "ask": this client asks its person which home first (signinshome.go, D255)
 	API      *bool             `json:"api"`
 	VM       bool              `json:"vm"`
 	Options  map[string]string `json:"options"`
@@ -142,7 +143,7 @@ func (s *Server) apiAgentCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	var body agentCreateBody
 	if json.NewDecoder(r.Body).Decode(&body) != nil {
-		apiErr(w, http.StatusBadRequest, "need {cwd, kind:\"agent\", provider, mode?, model?, options?, net?, api?, gpu?, vm?, name?, resume?, llm?, signin?, prompt?}")
+		apiErr(w, http.StatusBadRequest, "need {cwd, kind:\"agent\", provider, mode?, model?, options?, net?, api?, gpu?, vm?, name?, resume?, llm?, signin?, home?, prompt?}")
 		return
 	}
 	if body.Model != "" { // shorthand for options.model
@@ -175,9 +176,13 @@ func (s *Server) apiAgentCreate(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, http.StatusForbidden, "a workspace agent doesn't pick a saved sign-in: its person's default is used where it may be")
 		return
 	}
+	if start != nil && body.Home != "" { // (its filing refused it already: strictStart)
+		apiErr(w, http.StatusBadRequest, `the member "home" is not a workspace agent's to send: its person chooses which home the session has, on the approval`)
+		return
+	}
 	open := term.AgentOpen{Signin: body.Signin, Cwd: body.Cwd, Net: body.Net, GPU: body.GPU,
 		NoAPI: body.API != nil && !*body.API, VM: body.VM, Provider: body.Provider, Mode: body.Mode, Name: body.Name, Resume: body.Resume, Options: body.Options,
-		Deployment: r.URL.Query().Get("deployment"), LLM: body.LLM, Delegate: start}
+		Deployment: r.URL.Query().Get("deployment"), LLM: body.LLM, Delegate: start, HomeAsk: body.Home == "ask" && start == nil}
 	if start != nil && start.Picked {
 		// what its person picked on the approval — or what it showed them —
 		// whatever the body named: the agent's suggestion (D250)
@@ -281,6 +286,11 @@ func (s *Server) apiAgentRestart(w http.ResponseWriter, r *http.Request) {
 // points at the auth docs, as every 403 of the deployments catalogue does
 // (it names the protection); the rest at the protocol, as before.
 func agentOpenErr(w http.ResponseWriter, code int, err error) {
+	var needs *term.NeedsHomeError
+	if errors.As(err, &needs) { // nothing started: the client asks its person which home first (D255)
+		WriteJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "needsHome": needs.Question, "docs": term.HomeDocs})
+		return
+	}
 	if errors.Is(err, term.ErrTargetProtected) {
 		WriteError(w, code, err.Error(), "/docs/auth.md")
 		return
@@ -380,6 +390,9 @@ func (s *Server) apiAgentHistory(w http.ResponseWriter, r *http.Request) {
 	if p := auth.PrincipalOf(r); p.Agent != "" { // a person's agent: not the tiles whose org keeps it out
 		rows = slices.DeleteFunc(rows, func(m term.HistoryMeta) bool { return s.delegateHides(p, s.sessionTile(m.Cwd)) })
 	}
+	if f := s.Term.HistoryHomeFilter(auth.PrincipalOf(r)); f != nil { // a session's token: its own kind of home only (D255)
+		rows = slices.DeleteFunc(rows, func(m term.HistoryMeta) bool { return !f(m) })
+	}
 	WriteJSON(w, http.StatusOK, rows)
 }
 
@@ -395,6 +408,9 @@ func (s *Server) apiAgentHistoryEvents(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, term.ErrSigninHistory) { // it ran on the person's saved sign-in: theirs alone (D230)
 		apiErr(w, http.StatusForbidden, err.Error())
 		return
+	}
+	if f := s.Term.HistoryHomeFilter(auth.PrincipalOf(r)); err == nil && f != nil && !f(meta) {
+		err = term.ErrNoSession // a session's token: a past session on another kind of home is none of its (D255)
 	}
 	if err != nil || (may != nil && !may(s.sessionTile(meta.Cwd))) { // the level of the tile it ran on
 		apiErr(w, http.StatusNotFound, "no such past session")
@@ -420,6 +436,9 @@ func (s *Server) apiAgentHistoryDelete(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, term.ErrSigninHistory) {
 		apiErr(w, http.StatusForbidden, err.Error())
 		return
+	}
+	if f := s.Term.HistoryHomeFilter(auth.PrincipalOf(r)); err == nil && f != nil && !f(meta) {
+		err = term.ErrNoSession
 	}
 	if err != nil || (may != nil && !may(s.sessionTile(meta.Cwd))) {
 		apiErr(w, http.StatusNotFound, "no such past session")

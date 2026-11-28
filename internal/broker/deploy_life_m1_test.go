@@ -311,10 +311,10 @@ func TestPathLeftoversIncludeDeploymentState(t *testing.T) {
 			"apps/storeonly": {"checkpoint store"},
 			"apps/gone":      {"checkpoint store", "deployment record", "owner entry user:bob"},
 		} {
-			if got := b.pathLeftovers(tile, "user:dave"); !reflect.DeepEqual(got, want) {
+			if got := b.pathLeftovers(tile, "user:dave", "dave"); !reflect.DeepEqual(got, want) {
 				t.Errorf("pathLeftovers(%s) = %q, want %q", tile, got, want)
 			}
-			ok, msg := b.newTilePathOK(tile, "user:dave")
+			ok, msg := b.newTilePathOK(tile, "user:dave", "dave")
 			if ok || !strings.Contains(msg, "still carries state from a removed tile ("+strings.Join(want, "; ")+")") {
 				t.Errorf("newTilePathOK(%s) = %v %q", tile, ok, msg)
 			}
@@ -326,16 +326,16 @@ func TestPathLeftoversIncludeDeploymentState(t *testing.T) {
 		if _, err := os.Lstat(lifeRecordPath(root, "apps/wsgone")); err != nil {
 			t.Errorf("a refused creation touched the record: %v", err)
 		}
-		if got := b.pathLeftovers("apps/untouched", "user:dave"); got != nil {
+		if got := b.pathLeftovers("apps/untouched", "user:dave", "dave"); got != nil {
 			t.Errorf("pathLeftovers(apps/untouched) = %q, want none", got)
 		}
 	})
 
 	t.Run("the path's owner is exempt", func(t *testing.T) {
-		if got := b.pathLeftovers("apps/gone", "user:bob"); got != nil {
+		if got := b.pathLeftovers("apps/gone", "user:bob", "bob"); got != nil {
 			t.Errorf("pathLeftovers for the owner = %q, want none", got)
 		}
-		if ok, msg := b.newTilePathOK("apps/gone", "user:bob"); !ok {
+		if ok, msg := b.newTilePathOK("apps/gone", "user:bob", "bob"); !ok {
 			t.Errorf("newTilePathOK for the owner: %q", msg)
 		}
 	})

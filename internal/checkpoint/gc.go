@@ -211,8 +211,8 @@ func (s *Store) collect(ctx context.Context, tile string, ids map[string]bool, n
 		stay[id] = true
 	}
 	sort.Strings(args[6:])
-	res, err := s.script(ctx, confine.Cmd{Dir: dir}, gcScript, args...)
-	s.forget(tile) // checkpoints may be gone whatever the outcome
+	res, err := s.script(ctx, confine.Cmd{Dir: dir}, gcScript, args...) // bind-ok: the tile's store, data/checkpoints/<key>.git, an entry xbind made in a directory no sandbox has
+	s.forget(tile)                                                      // checkpoints may be gone whatever the outcome
 	if err != nil {
 		return nil, stageError(err, gcStages)
 	}

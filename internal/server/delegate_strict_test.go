@@ -48,6 +48,9 @@ func TestAStartIsReadOneWayOnly(t *testing.T) {
 		`{"cwd":"apps/x","kind":"agent","brief":{"Template":"update"}}`:                                `its brief: an unknown member "Template"`,
 		`{"cwd":"apps/x","kind":"agent","prompt":"Tidy README"} {"prompt":"more"}`:                     "something after the JSON object",
 		"{\"cwd\":\"apps/x\",\"kind\":\"agent\",\"prompt\":\"Tidy \xff README\"}":                      "not UTF-8",
+		// which home the session has is its person's to choose, on the approval (D255)
+		`{"cwd":"apps/x","kind":"agent","prompt":"Tidy README","home":"trust"}`: `the member "home" is not a workspace agent's to send: its person chooses`,
+		`{"cwd":"apps/x","kind":"agent","prompt":"Tidy README","home":"ask"}`:   `the member "home" is not a workspace agent's to send`,
 	} {
 		if rec := w.fileRaw(alice, "/api/xbin/term/sessions", body); rec.Code != 400 || !strings.Contains(errorOfRec(rec), says) {
 			t.Errorf("filed %s: %d %s", body, rec.Code, rec.Body.String())

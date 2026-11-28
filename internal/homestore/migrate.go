@@ -377,7 +377,7 @@ func (s *Store) Migrate(ctx context.Context, a Account, o MigrateOptions) (out O
 	if !quiet || s.busy(a, o) > 0 {
 		return still("a session opened on the home while it was copied: it is moved once none is", "")
 	}
-	srcSum, err := s.treesum(ctx, o, []sandbox.Bind{confine.At(src, srcMount, true)}, srcMount)
+	srcSum, err := s.treesum(ctx, o, []sandbox.Bind{confine.AtIn(s.homesRoot(), src, srcMount, true)}, srcMount)
 	if err != nil {
 		return still("the home's digest could not be taken: "+err.Error(), "")
 	}
@@ -447,7 +447,7 @@ func (s *Store) whereTheyDiffer(ctx context.Context, o MigrateOptions, a Account
 		return ""
 	}
 	defer done()
-	out, code, err := s.run(ctx, o, []sandbox.Bind{confine.At(src, srcMount, true), vb}, nil, "__treediff", srcMount, volMount+"/"+volHome)
+	out, code, err := s.run(ctx, o, []sandbox.Bind{confine.AtIn(s.homesRoot(), src, srcMount, true), vb}, nil, "__treediff", srcMount, volMount+"/"+volHome)
 	var d hometree.Difference
 	switch {
 	case err != nil:
@@ -491,7 +491,8 @@ func (o MigrateOptions) timeout() time.Duration {
 // made or did not end (a timeout).
 func (s *Store) run(ctx context.Context, o MigrateOptions, binds []sandbox.Bind, stdin []byte, args ...string) ([]byte, int, error) {
 	c := confine.Cmd{
-		Argv:      append([]string{toolPath}, args...),
+		Argv: append([]string{toolPath}, args...),
+		// bind-ok: o.Tool is the daemon's own bx, which boot located beside xbind at start (State.bxDir) — a host path no sandbox is given a component of
 		Binds:     append([]sandbox.Bind{confine.At(o.Tool, toolPath, true)}, binds...),
 		Env:       append([]string{"LC_ALL=C"}, s.toolEnv...),
 		FSCaps:    true,
@@ -545,7 +546,7 @@ func failure(out []byte, code int) error {
 // preflight is bx __homecheck over the home, bound read-only — and the
 // check that the run walked the directory xbind looked at (fi).
 func (s *Store) preflight(ctx context.Context, a Account, o MigrateOptions, src string, fi os.FileInfo) (hometree.Check, error) {
-	out, code, err := s.run(ctx, o, []sandbox.Bind{confine.At(src, srcMount, true)}, nil, "__homecheck", srcMount)
+	out, code, err := s.run(ctx, o, []sandbox.Bind{confine.AtIn(s.homesRoot(), src, srcMount, true)}, nil, "__homecheck", srcMount)
 	if err != nil {
 		return hometree.Check{}, err
 	}
@@ -581,7 +582,7 @@ func (s *Store) copyInto(ctx context.Context, o MigrateOptions, l *Lease, src st
 	}
 	defer done()
 	spec, _ := json.Marshal(hometree.CopySpec{Src: srcMount, Dst: volMount, Name: volHome, Full: full})
-	out, code, err := s.run(ctx, o, []sandbox.Bind{confine.At(src, srcMount, true), vb}, spec, "__homecopy")
+	out, code, err := s.run(ctx, o, []sandbox.Bind{confine.AtIn(s.homesRoot(), src, srcMount, true), vb}, spec, "__homecopy")
 	if err != nil {
 		return r, "", "", err
 	}
@@ -624,6 +625,7 @@ func (s *Store) checkSpace(ctx context.Context, a Account, o MigrateOptions, chk
 	margin := max(int64(math.Ceil(float64(total)*pct/100)), min)
 	need := chk.Cipher
 	if partial {
+		// bind-ok: homes/.enc/<id>.<instance>/vol — homes/ is given to no sandbox (a session gets homes/<id> alone, D257), .enc and the account's directory are xbind's own (0700); a volume's server writes INSIDE vol, never renames it
 		if used, err := confine.DiskUsage(ctx, filepath.Join(s.dir(a), volumeDir)); err == nil {
 			need = max(need-used, 0)
 		}
@@ -794,7 +796,7 @@ func (s *Store) flip(ctx context.Context, a Account, o MigrateOptions, gen0 uint
 	}
 	// the last look: the home's manifest as it is now, against the one its
 	// digest's walk took
-	out, code, err := s.run(ctx, o, []sandbox.Bind{confine.At(src, srcMount, true)}, nil, "__treesum", "--stat", srcMount)
+	out, code, err := s.run(ctx, o, []sandbox.Bind{confine.AtIn(s.homesRoot(), src, srcMount, true)}, nil, "__treesum", "--stat", srcMount)
 	var now hometree.Sum
 	switch {
 	case err != nil:
@@ -866,7 +868,7 @@ func (s *Store) probeVolume(ctx context.Context, o MigrateOptions, src string, c
 	}
 	defer closeClone()
 	spec, _ := json.Marshal(hometree.CopySpec{Src: srcMount, Dst: volMount, Name: probeEntry, Probe: chk.Xattrs, Times: times})
-	out, code, err := s.run(ctx, o, []sandbox.Bind{confine.At(src, srcMount, true), vb}, spec, "__homecopy")
+	out, code, err := s.run(ctx, o, []sandbox.Bind{confine.AtIn(s.homesRoot(), src, srcMount, true), vb}, spec, "__homecopy")
 	if err != nil {
 		return "", "", err
 	}

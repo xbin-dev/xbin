@@ -2,6 +2,8 @@ package broker
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -69,15 +71,17 @@ func (a *uidAllocator) uidFor(scope string) int {
 }
 
 // chownScopeData hands a scope's resource dir to its uid so backends can
-// open their sqlite/blob files directly.
+// open their sqlite/blob files directly. Whatever that uid can write there
+// it can plant — a link to the vault's key file, a hard link to a file
+// outside, a directory swapped for a link mid-walk — and this runs as root:
+// a chown that follows one hands that file to the scope (the sweep of
+// 2026-11-27, L1; filepath.Walk and os.Chown by path, up to v0.3.85). So the
+// tree is walked by descriptor and nothing is followed (chownTree).
 func (a *uidAllocator) chownScopeData(dir, scope string) {
 	uid := a.uidFor(scope)
-	_ = filepath.Walk(dir, func(p string, _ os.FileInfo, err error) error {
-		if err == nil {
-			_ = os.Chown(p, uid, uid)
-		}
-		return nil
-	})
+	if err := chownTree(dir, uid, uid); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		slog.Warn("auth tier 2: a scope's data directory wasn't wholly handed to its uid", "dir", dir, "err", err)
+	}
 }
 
 // SpawnUser is installed into the runner when tier 2 is enabled.

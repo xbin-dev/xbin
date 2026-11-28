@@ -6,9 +6,9 @@ package term
 // adapter gives it the session frame and the PTY.
 
 import (
-	"github.com/creack/pty"
 	"github.com/gorilla/websocket"
 
+	"github.com/xbin-dev/xbin/internal/pty"
 	"github.com/xbin-dev/xbin/internal/termwire"
 )
 

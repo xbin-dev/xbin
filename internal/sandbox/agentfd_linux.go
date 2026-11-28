@@ -91,37 +91,105 @@ func handAgentFD(s *Spec) error {
 	return must(err, "hand the agent its factory")
 }
 
-// bindSource is where a bind's source is mounted from, whether it is a
-// directory, and what to release once mounted. Without Sub it is Src as
-// given (mountBind's path). With Sub, Src is a trusted root opened as given
-// and Sub is walked beneath it one component at a time without following a
-// symlink (openNoFollow); the bind is made from the opened file through
-// /proc/self/fd, never from a path resolved again.
+// bindSource opens what a bind is mounted from — once — and answers the path
+// the mount is made from, whether it is a directory, and what releases it.
+// The path is the opened file's /proc/self/fd entry, never the bind's own
+// path resolved a second time: mount(2) follows a link in every component of
+// a path it is given, so a look at the path and then a mount of it were two
+// resolutions, and whoever writes a directory on it could put a link there in
+// between (D257). What is looked at here is what is mounted.
+//
+// With Sub, Src is a root opened as it is named and Sub is walked beneath it
+// one component at a time without following a symlink (openSub). Without
+// Sub, Src is opened as it is named (openPlain): see Bind for what each form
+// promises.
 func bindSource(b Bind) (src string, isDir bool, release func(), err error) {
-	if b.Sub == "" {
-		fi, err := os.Lstat(b.Src)
-		if err != nil {
-			return "", false, nil, must(err, "bind src "+b.Src)
-		}
-		return b.Src, fi.IsDir(), func() {}, nil
-	}
-	fd, err := openSub(b.Src, b.Sub)
+	fd, st, err := openSource(b)
 	if err != nil {
 		return "", false, nil, err
-	}
-	var st unix.Stat_t
-	if err := unix.Fstat(fd, &st); err != nil {
-		unix.Close(fd)
-		return "", false, nil, must(err, "bind src "+b.Src+" sub "+b.Sub)
 	}
 	return fdPath(fd), st.Mode&unix.S_IFMT == unix.S_IFDIR, func() { unix.Close(fd) }, nil
 }
 
-// SubMode is the type and permission bits of what b's source names —
-// Src, or Sub beneath it resolved as the init binds it (openSub: no
-// symlink followed anywhere in Sub) — so a VM exports a file bind as a
-// file and a directory bind as a directory. A Mount bind is a directory,
-// whatever Src says.
+// leftOut reports whether a bind whose source could not be opened (err) is
+// one the start goes on without (Bind.Optional: read-only, with a Sub), and
+// says so on stderr — the first lines of a session — naming where it would
+// have been and why.
+func leftOut(b Bind, err error) bool {
+	if !b.Optional || !b.RO || b.Sub == "" || b.Mask {
+		return false
+	}
+	fmt.Fprintf(os.Stderr, "xbin: %s is not shown here: %v\r\n", b.Dst, err)
+	return true
+}
+
+// openSource is the file b binds, opened O_PATH, with its stat.
+func openSource(b Bind) (int, *unix.Stat_t, error) {
+	fd, err := -1, error(nil)
+	if b.Sub != "" {
+		fd, err = openSub(b.Src, b.Sub, b.Follow)
+	} else {
+		fd, err = openPlain(b.Src, b.Follow)
+	}
+	if err != nil {
+		return -1, nil, err
+	}
+	var st unix.Stat_t
+	if err := unix.Fstat(fd, &st); err != nil {
+		unix.Close(fd)
+		return -1, nil, must(err, "bind src "+path.Join(b.Src, b.Sub))
+	}
+	return fd, &st, nil
+}
+
+// openPlain opens the source of a bind without Sub: a path whose every
+// component is xbind's or the host's own (Bind). The links on the way to its
+// last component are theirs and are followed, as mount(2) followed them —
+// the workspace under /home → /mnt/home, homes/ → another disk. The last
+// component is opened without following it, and that is the file bound: so
+// a directory is bound only when the name itself is one. A last component
+// that is a link is the host's too (a driver library's SONAME link, an
+// installed tool's alternative): it is bound when it leads to a file, as it
+// always was, and refused when it leads to a directory, which never
+// mounted (the mount point was made a file). Nothing here is safe for a path
+// a sandbox writes a component of: that takes a root and Sub.
+func openPlain(src string, follow bool) (int, error) {
+	if follow { // the last link is xbind's or the operator's own (Bind.Follow)
+		fd, err := unix.Open(src, unix.O_PATH|unix.O_CLOEXEC, 0)
+		return fd, must(err, "bind src "+src)
+	}
+	fd, err := unix.Open(src, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return -1, must(err, "bind src "+src)
+	}
+	var st unix.Stat_t
+	if err := unix.Fstat(fd, &st); err != nil {
+		unix.Close(fd)
+		return -1, must(err, "bind src "+src)
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFLNK {
+		return fd, nil
+	}
+	unix.Close(fd)
+	if fd, err = unix.Open(src, unix.O_PATH|unix.O_CLOEXEC, 0); err != nil {
+		return -1, must(err, "bind src "+src)
+	}
+	if err := unix.Fstat(fd, &st); err != nil {
+		unix.Close(fd)
+		return -1, must(err, "bind src "+src)
+	}
+	if st.Mode&unix.S_IFMT == unix.S_IFDIR {
+		unix.Close(fd)
+		return -1, fmt.Errorf("bind src %s: a symlink to a directory is not bound (name the directory itself)", src)
+	}
+	return fd, nil
+}
+
+// SubMode is the type and permission bits of what b's source names, opened
+// as the init opens it to bind it (openSource: no symlink followed anywhere
+// in Sub; without Sub, a last component that is a link only to a file) — so
+// a VM exports a file bind as a file and a directory bind as a directory,
+// and refuses what the init would.
 func SubMode(b Bind) (os.FileMode, error) {
 	if b.Mount != nil {
 		// a detached mount is a directory the init attaches (attachMount);
@@ -129,22 +197,11 @@ func SubMode(b Bind) (os.FileMode, error) {
 		// directory to look at (D254)
 		return os.ModeDir | 0o755, nil
 	}
-	if b.Sub == "" {
-		fi, err := os.Stat(b.Src)
-		if err != nil {
-			return 0, err
-		}
-		return fi.Mode(), nil
-	}
-	fd, err := openSub(b.Src, b.Sub)
+	fd, st, err := openSource(b)
 	if err != nil {
 		return 0, err
 	}
-	defer unix.Close(fd)
-	var st unix.Stat_t
-	if err := unix.Fstat(fd, &st); err != nil {
-		return 0, must(err, "bind src "+b.Src+" sub "+b.Sub)
-	}
+	unix.Close(fd)
 	mode := os.FileMode(st.Mode & 0o777)
 	switch st.Mode & unix.S_IFMT {
 	case unix.S_IFDIR:
@@ -161,19 +218,28 @@ func SubMode(b Bind) (os.FileMode, error) {
 	return mode, nil
 }
 
-// openSub opens sub beneath src without following a symlink anywhere in sub.
-func openSub(src, sub string) (int, error) {
+// openSub opens sub beneath src without following a symlink anywhere in sub
+// — but in its last component when followLast says that entry is xbind's or
+// the operator's own (Bind.Follow): it is then opened as it is named.
+func openSub(src, sub string, followLast bool) (int, error) {
 	if path.IsAbs(sub) || path.Clean(sub) != sub || slices.Contains(strings.Split(sub, "/"), "..") {
-		return -1, fmt.Errorf("bind %s sub %q: not a clean relative path", src, sub)
+		return -1, fmt.Errorf("bind %s sub %q: not a clean relative path inside it", src, sub)
 	}
 	dir, err := unix.Open(src, unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return -1, must(err, "bind src "+src)
 	}
 	at := src
-	for _, c := range strings.Split(sub, "/") {
+	comps := strings.Split(sub, "/")
+	for i, c := range comps {
 		at = path.Join(at, c)
-		next, err := openNoFollow(dir, c, unix.O_PATH)
+		var next int
+		var err error
+		if followLast && i == len(comps)-1 {
+			next, err = unix.Openat(dir, c, unix.O_PATH|unix.O_CLOEXEC, 0)
+		} else {
+			next, err = openNoFollow(dir, c, unix.O_PATH)
+		}
 		unix.Close(dir)
 		switch {
 		case errors.Is(err, unix.ELOOP), errors.Is(err, unix.EXDEV):

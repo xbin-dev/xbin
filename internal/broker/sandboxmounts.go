@@ -55,6 +55,9 @@ func (b *Broker) ResourceMount(tile, res string) (SandboxMount, error) {
 	if err != nil {
 		return SandboxMount{}, err
 	}
+	if !b.recordHanded(k, r.Type) { // a bind of the volume: recorded as a backend's first (volumetype.go)
+		return SandboxMount{}, fmt.Errorf("%s: what its volume is mounted as can't be recorded (xbind's log says why)", res)
+	}
 	return SandboxMount{
 		Src:       b.resMount(k, false),
 		Role:      role,

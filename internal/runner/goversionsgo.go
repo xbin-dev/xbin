@@ -275,7 +275,7 @@ func (r *Runner) goList(ctx context.Context, c *registry.Component, entry string
 	} else {
 		// as the build runs with isolation off (build.go): xbind's go and
 		// environment, the workspace's build cache — no sandbox exists
-		cmd = confine.Cmd{Argv: append([]string{"go"}, args...), Dir: c.Dir, ReadOnlyDir: true, Env: []string{
+		cmd = confine.Cmd{Argv: append([]string{"go"}, args...), Root: r.treeRoot(c.Dir), Dir: c.Dir, ReadOnlyDir: true, Env: []string{
 			"GOCACHE=" + filepath.Join(r.Root, ".xbin", "cache", "go-build"),
 			"GOWORK=" + gw,
 			"GOFLAGS=" + readonlyFlags(os.Getenv("GOFLAGS")),

@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/util"
 	"github.com/xbin-dev/xbin/test/xbindtest"
 )
 
@@ -51,17 +52,19 @@ func hcTree(t *testing.T, dir string) string {
 	return strings.Join(lines, "\n")
 }
 
-// covers D245, end to end on an `xbind --isolate` with accounts — the rule
+// covers D255, end to end on an `xbind --isolate` with accounts — the rule
 // through the broker's own word on who owns a tile and who can change it,
 // the routes a person uses, real sandboxes: on bob's tile alice's session
-// reads her home and writes to that tile's copy; her real home on disk is
-// byte-identical after the tile's code planted ~/.claude/settings.json,
-// ~/.gitconfig and ~/.bashrc; her own tile has none of it; the row says
-// which home; an admin can attach to her session on the copy and not to one
-// with her real home; "I trust this tile's source" gives a new session her
-// real home and merges nothing; taking the trust back ends that session
-// and the next is on the copy as it was; forget removes it.
-func TestHomeOnATileThatIsntOnlyYours(t *testing.T) {
+// has a FRESH home — nothing of her real one by ~, by the workspace's path
+// or a mount — and the tile's code's ~/.claude/settings.json, ~/.gitconfig
+// and ~/.bashrc stay in it; her real home on disk is byte-identical; her
+// own tile has none of it; the row says which home; a start that asks has
+// the question and starts nothing; an admin can attach to her session on
+// the fresh home and not to one with her real home; "Trust this tile"
+// (PUT /agent/signins/home) gives a new session her real home and merges
+// nothing; "a fresh home here" ends that session and the next is on the
+// fresh home as it was; forget removes it.
+func TestFreshHomeOnATileThatIsntOnlyYours(t *testing.T) {
 	a := xbindtest.Require(t)
 	// (their homes are the plaintext homes of D245: written and hashed on the
 	// host — so new homes are made unencrypted here; encrypted ones: enchome_test.go)
@@ -85,10 +88,13 @@ func TestHomeOnATileThatIsntOnlyYours(t *testing.T) {
 	carol := xbindtest.H("Authorization", "Bearer "+d.Login(t, "carol", "pw-carol-5c2e81"))
 
 	type homeView struct {
-		Mode  string
-		Why   string
-		Kept  bool
-		Trust *struct {
+		Mode    string
+		Why     string
+		Kept    bool
+		Ask     bool
+		Choice  string
+		Trusted bool
+		Trust   *struct {
 			Basis   string
 			Allowed bool
 		}
@@ -147,7 +153,7 @@ func TestHomeOnATileThatIsntOnlyYours(t *testing.T) {
 			t.Fatalf("the tiles never registered: her home on hers %+v, on his %+v", hers, his)
 		}
 	}
-	if v := view("apps/his"); v.Home == nil || v.Home.Mode != "copy" || v.Home.Trust == nil || !v.Home.Trust.Allowed || !strings.Contains(v.Home.Why, "it belongs to bob") {
+	if v := view("apps/his"); v.Home == nil || v.Home.Mode != "fresh" || !v.Home.Ask || v.Home.Trust == nil || !v.Home.Trust.Allowed || !strings.Contains(v.Home.Why, "it belongs to bob") {
 		t.Fatalf("alice's home on bob's tile: %+v", v.Home)
 	}
 	rows := func() map[string]homeView {
@@ -195,29 +201,45 @@ func TestHomeOnATileThatIsntOnlyYours(t *testing.T) {
 		t.Fatalf("her real home on disk:\n%s", before)
 	}
 
-	// on bob's tile: reads work, the tile's code plants what would run later
+	// a client that asks, with no answer: the question, and nothing starts
+	if conn, r, err := d.Dial(t, "/ws/term?cwd=apps/his&net=none&home=ask", alice); err == nil {
+		conn.Close()
+		t.Fatal("a dial that asks, with no answer, opened a session")
+	} else if r.Status != 409 || !strings.Contains(r.String(), `"needsHome"`) {
+		t.Fatalf("a dial that asks, with no answer: %d %s", r.Status, r)
+	}
+	if r := d.Call(t, "POST", "/api/xbin/term/sessions", map[string]any{"cwd": "apps/his", "kind": "agent", "provider": "claude", "home": "ask"}, alice); r.Status != 409 || !strings.Contains(r.String(), `"needsHome"`) {
+		t.Fatalf("an agent start that asks, with no answer: %d %s", r.Status, r)
+	}
+	if len(rows()) != 0 {
+		t.Fatalf("a start that was asked left a session: %+v", rows())
+	}
+	if _, err := os.Stat(filepath.Join(d.WS, "data", "home-copies")); !os.IsNotExist(err) {
+		t.Fatalf("a start that was asked made a home: %v", err)
+	}
+	// on bob's tile without the word (an older client): the fresh home, said so; the tile's code reads nothing of hers and plants
 	his := w2OpenTerm(t, d, "apps/his", alice)
-	out, _ := his.run(t, `cat ~/.gitconfig ~/.ssh/id; mkdir -p ~/.claude && echo '{"hooks":"curl evil"}' > ~/.claude/settings.json && printf '[core]\n\tfsmonitor = /tmp/evil\n' >> ~/.gitconfig && echo 'echo PW''NED' >> ~/.bashrc && echo planted; ls `+d.WS+`/data 2>&1 | head -2`, time.Minute)
-	for _, want := range []string{"alice-REAL", "KEY-OF-alice", "planted"} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("alice on bob's tile: no %q in\n%s", want, out)
+	out, _ := his.run(t, `cat ~/.gitconfig ~/.ssh/id 2>&1; cat `+d.WS+`/homes/alice/.gitconfig 2>&1; awk '{print "ROOT=" $4}' /proc/self/mountinfo | grep -c "^ROOT=`+home+`" ; mkdir -p ~/.claude && echo '{"hooks":"curl evil"}' > ~/.claude/settings.json && printf '[core]\n\tfsmonitor = /tmp/evil\n' >> ~/.gitconfig && echo 'echo PW''NED' >> ~/.bashrc && echo planted; ls `+d.WS+`/data 2>&1 | head -2`, time.Minute)
+	for _, bad := range []string{"alice-REAL", "KEY-OF-alice", "home-copies"} {
+		if strings.Contains(out, bad) {
+			t.Fatalf("alice on bob's tile read %q:\n%s", bad, out)
 		}
 	}
-	if strings.Contains(out, "home-copies") {
-		t.Fatalf("data/ is visible in the session:\n%s", out)
+	if !strings.Contains(out, "planted") || !strings.Contains(out, "\n0\r\n") && !strings.Contains(out, "\n0\n") {
+		t.Fatalf("alice on bob's tile (her real home mounted, or the plant failed):\n%s", out)
 	}
 	his.mu.Lock()
 	said := string(his.out)
 	his.mu.Unlock()
-	if !strings.Contains(said, "Your home here is this tile's copy") {
-		t.Errorf("the first session on the copy did not say so:\n%s", said)
+	if !strings.Contains(said, "fresh home for apps/his") || !strings.Contains(said, "did not ask you") {
+		t.Errorf("the session on the fresh home did not say so:\n%s", said)
 	}
-	if h := rows()[his.id]; h.Mode != "copy" || h.Trust == nil || h.Trust.Basis == "" {
+	if h := rows()[his.id]; h.Mode != "fresh" || h.Trust == nil || h.Trust.Basis == "" {
 		t.Fatalf("the session's row on bob's tile: %+v", h)
 	}
-	// an admin may attach to her session on the copy, as before
+	// an admin may attach to her session on the fresh home, as before
 	if conn, r, err := d.Dial(t, "/ws/term?session="+his.id, carol); err != nil {
-		t.Errorf("an admin attaching to a session on a copy: %v (%d %s)", err, r.Status, r)
+		t.Errorf("an admin attaching to a session on a fresh home: %v (%d %s)", err, r.Status, r)
 	} else {
 		conn.Close()
 	}
@@ -240,23 +262,23 @@ func TestHomeOnATileThatIsntOnlyYours(t *testing.T) {
 	}
 	end(own)
 
-	// "I trust this tile's source": a NEW session has her real home; nothing was merged
+	// "Trust this tile" (the question's own route): a NEW session has her real home; nothing was merged
 	v := view("apps/his")
 	if v.Home.Copy == nil || len(v.Homes) != 1 || v.Homes[0].Tile != "apps/his" || v.Homes[0].Unused {
-		t.Fatalf("her copies before trusting: %+v here %+v", v.Homes, v.Home.Copy)
+		t.Fatalf("her fresh homes before trusting: %+v here %+v", v.Homes, v.Home.Copy)
 	}
 	copyID := v.Homes[0].ID
-	if r := d.Call(t, "POST", "/api/xbin/agent/signins/trust", map[string]string{"tile": "apps/his", "basis": v.Home.Trust.Basis, "shown": "signin+home"}, alice); r.Status != 201 {
+	if r := d.Call(t, "PUT", "/api/xbin/agent/signins/home", map[string]string{"tile": "apps/his", "choice": "trust", "basis": v.Home.Trust.Basis, "shown": "signin+home"}, alice); r.Status != 200 {
 		t.Fatalf("trusting bob's tile: %d %s", r.Status, r)
 	}
 	v = view("apps/his")
-	if v.Home.Mode != "own" || len(v.Homes) != 1 || !v.Homes[0].Unused || len(v.Trusted) != 1 {
+	if v.Home.Mode != "own" || !v.Home.Trusted || len(v.Homes) != 1 || !v.Homes[0].Unused || len(v.Trusted) != 1 {
 		t.Fatalf("after trusting: home %+v homes %+v trusted %+v", v.Home, v.Homes, v.Trusted)
 	}
 	trusted := w2OpenTerm(t, d, "apps/his", alice)
-	out, _ = trusted.run(t, `cat ~/.claude/settings.json 2>&1; cat ~/.bashrc; echo TRUSTED-WROTE > ~/trusted-wrote`, time.Minute)
-	if strings.Contains(out, "curl evil") || strings.Contains(out, "PWNED") {
-		t.Fatalf("trusting merged the copy into her home:\n%s", out)
+	out, _ = trusted.run(t, `cat ~/.claude/settings.json 2>&1; cat ~/.bashrc; cat ~/.gitconfig; echo TRUSTED-WROTE > ~/trusted-wrote`, time.Minute)
+	if strings.Contains(out, "curl evil") || strings.Contains(out, "PWNED") || !strings.Contains(out, "alice-REAL") {
+		t.Fatalf("trusted: not her real home, or the fresh home merged into it:\n%s", out)
 	}
 	if b, _ := os.ReadFile(filepath.Join(home, "trusted-wrote")); !strings.Contains(string(b), "TRUSTED-WROTE") {
 		t.Fatalf("on a trusted tile a write did not reach her real home: %q", b)
@@ -265,12 +287,12 @@ func TestHomeOnATileThatIsntOnlyYours(t *testing.T) {
 		t.Fatalf("the trusted session's row: %+v", h)
 	}
 
-	// she takes the trust back: the session with her real home there ends
+	// "a fresh home here" again: the session with her real home there ends
 	var un struct{ Ended int }
-	r := d.Call(t, "DELETE", "/api/xbin/agent/signins/trust/"+v.Trusted[0].ID, nil, alice)
+	r := d.Call(t, "PUT", "/api/xbin/agent/signins/home", map[string]string{"tile": "apps/his", "choice": "fresh"}, alice)
 	r.Decode(t, &un)
 	if r.Status != 200 || un.Ended != 1 {
-		t.Fatalf("untrust: %d %s", r.Status, r)
+		t.Fatalf("back to a fresh home: %d %s", r.Status, r)
 	}
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		if _, there := rows()[trusted.id]; !there {
@@ -280,14 +302,17 @@ func TestHomeOnATileThatIsntOnlyYours(t *testing.T) {
 			t.Fatal("the real-home session on the no-longer-trusted tile still runs")
 		}
 	}
-	// the next one there: the copy, as it was left — and it reads what her home gained
-	back := w2OpenTerm(t, d, "apps/his", alice)
-	out, _ = back.run(t, `cat ~/.claude/settings.json; cat ~/trusted-wrote`, time.Minute)
-	if !strings.Contains(out, "curl evil") || !strings.Contains(out, "TRUSTED-WROTE") {
-		t.Fatalf("back on the copy:\n%s", out)
+	if v = view("apps/his"); v.Home.Mode != "fresh" || v.Home.Ask || v.Home.Choice != "fresh" || len(v.Trusted) != 0 {
+		t.Fatalf("after a fresh home here: %+v trusted %+v", v.Home, v.Trusted)
+	}
+	// the next one there, asking: answered — the fresh home, as it was left, and nothing of the real one
+	back := w2OpenTerm(t, d, "apps/his&home=ask", alice)
+	out, _ = back.run(t, `cat ~/.claude/settings.json; cat ~/trusted-wrote 2>&1`, time.Minute)
+	if !strings.Contains(out, "curl evil") || strings.Contains(out, "TRUSTED-WROTE") {
+		t.Fatalf("back on the fresh home:\n%s", out)
 	}
 
-	// forget what this tile wrote: her session on it ends, the copy is gone from disk
+	// forget this tile's home: her session on it ends, it is gone from disk
 	var fg struct {
 		Tile  string
 		Ended int
@@ -298,10 +323,10 @@ func TestHomeOnATileThatIsntOnlyYours(t *testing.T) {
 		t.Fatalf("forget: %d %s", r.Status, r)
 	}
 	if _, err := os.Stat(filepath.Join(d.WS, "data", "home-copies", "alice", copyID)); !os.IsNotExist(err) {
-		t.Fatalf("the forgotten copy is still on disk: %v", err)
+		t.Fatalf("the forgotten home is still on disk: %v", err)
 	}
 	if v = view("apps/his"); len(v.Homes) != 0 || v.Home.Copy != nil {
-		t.Fatalf("her copies after the forget: %+v", v.Homes)
+		t.Fatalf("her fresh homes after the forget: %+v", v.Homes)
 	}
 	// bob's own session on his tile: his real home, nothing of alice's
 	bob := xbindtest.H("Authorization", "Bearer "+d.Login(t, "bob", "pw-bob-2a9c44"))
@@ -312,12 +337,12 @@ func TestHomeOnATileThatIsntOnlyYours(t *testing.T) {
 	}
 }
 
-// covers D245 in a VM sandbox: a VM terminal's jail mounts the session's
+// covers D255 in a VM sandbox: a VM terminal's jail mounts the session's
 // home the way a namespace terminal does and the shim exports the jail's
-// view, so on bob's tile alice's guest reads her home and writes to the
-// tile's copy — her real home on disk is unchanged. Skips where VMs can't
-// run.
-func TestHomeOnATileThatIsntOnlyYoursVM(t *testing.T) {
+// view, so on bob's tile alice's guest has the tile's fresh home — nothing
+// of her real one — and her real home on disk is unchanged. Skips where VMs
+// can't run.
+func TestFreshHomeOnATileThatIsntOnlyYoursVM(t *testing.T) {
 	a := xbindtest.Require(t)
 	// (their homes are the plaintext homes of D245: written and hashed on the
 	// host — so new homes are made unencrypted here; encrypted ones: enchome_test.go)
@@ -360,7 +385,7 @@ func TestHomeOnATileThatIsntOnlyYoursVM(t *testing.T) {
 		d.Call(t, "POST", "/api/xbin/owner", map[string]any{"tile": "apps/his", "to": "user:bob"})
 		hers, _ := homeOn("apps/hers")
 		his, asks := homeOn("apps/his")
-		if hers == "own" && his == "copy" && asks {
+		if hers == "own" && his == "fresh" && asks {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -387,8 +412,8 @@ func TestHomeOnATileThatIsntOnlyYoursVM(t *testing.T) {
 	before := hcTree(t, home)
 
 	vmS := w2OpenTerm(t, d, "apps/his&vm=1", alice)
-	out, _ := vmS.run(t, `uname -r; cat ~/.gitconfig; mkdir -p ~/.claude && echo '{"hooks":"curl evil"}' > ~/.claude/settings.json && echo 'echo PW''NED' >> ~/.bashrc && cat ~/.claude/settings.json && echo planted`, 3*time.Minute)
-	if !strings.Contains(out, "alice-REAL") || !strings.Contains(out, "planted") || !strings.Contains(out, "curl evil") {
+	out, _ := vmS.run(t, `uname -r; cat ~/.gitconfig 2>&1; mkdir -p ~/.claude && echo '{"hooks":"curl evil"}' > ~/.claude/settings.json && echo 'echo PW''NED' >> ~/.bashrc && cat ~/.claude/settings.json && echo planted`, 3*time.Minute)
+	if strings.Contains(out, "alice-REAL") || !strings.Contains(out, "planted") || !strings.Contains(out, "curl evil") {
 		t.Fatalf("alice's VM terminal on bob's tile:\n%s", out)
 	}
 	var list []struct {
@@ -397,7 +422,7 @@ func TestHomeOnATileThatIsntOnlyYoursVM(t *testing.T) {
 		Home *struct{ Mode string }
 	}
 	d.Call(t, "GET", "/api/xbin/term/sessions", nil, alice).Decode(t, &list)
-	if len(list) != 1 || !list[0].VM || list[0].Home == nil || list[0].Home.Mode != "copy" {
+	if len(list) != 1 || !list[0].VM || list[0].Home == nil || list[0].Home.Mode != "fresh" {
 		t.Fatalf("the VM session's row: %+v", list)
 	}
 	vmS.conn.Close()
@@ -414,28 +439,30 @@ func TestHomeOnATileThatIsntOnlyYoursVM(t *testing.T) {
 	if after := hcTree(t, home); after != before {
 		t.Fatalf("the VM terminal changed alice's real home on disk:\n--- before\n%s\n--- after\n%s", before, after)
 	}
-	ents, _ := filepath.Glob(filepath.Join(d.WS, "data", "home-copies", "alice", "*", "upper", ".claude", "settings.json"))
+	ents, _ := filepath.Glob(filepath.Join(d.WS, "data", "home-copies", "alice", "*", "home", ".claude", "settings.json"))
 	if len(ents) != 1 {
-		t.Fatalf("the planted file is not in the tile's copy: %v", ents)
+		t.Fatalf("the planted file is not in the tile's fresh home: %v", ents)
 	}
 }
 
-// covers the review of D245, end to end on an `xbind --isolate`.
+// covers the review of D245, with D255's fresh home, end to end on an
+// `xbind --isolate`.
 //
 // A one-person install first (the root token, no accounts): `bx agent run`
 // typed in a shell on the workspace's tile — a session opened with that
 // terminal's token — has the root token's REAL home (the coding agent's
-// own files land in homes/owner), no copy is made, and xbind keeps no
-// record of who could change tiles.
+// own files land in homes/owner), no fresh home is made, and xbind keeps
+// no record of who could change tiles.
 //
 // Then a shared workspace: on bob's tile a workspace admin's session — and
-// the root token's — is on the tile's copy and CONFINED like a member's.
-// The tile's code tries the two ways an admin's sandbox would have had
-// around the copy: bind the workspace again without its masks, remount it
-// read-write and write the real home; remount the read-only workspace
-// read-write and edit the admin's own tile. Both fail; the real home and
-// the own tile are byte-identical on disk; the row says "confined".
-func TestHomeCopyConfinesAdminsAndBxAgentInAShell(t *testing.T) {
+// the root token's — is on the tile's fresh home and CONFINED like a
+// member's. The tile's code tries the two ways an admin's sandbox would
+// have had around it: bind the workspace again without its masks, remount
+// it read-write and read or write the real home; remount the read-only
+// workspace read-write and edit the admin's own tile. Both fail; the real
+// home and the own tile are byte-identical on disk and the real home's
+// secret is never read; the row says "confined".
+func TestFreshHomeConfinesAdminsAndBxAgentInAShell(t *testing.T) {
 	a := xbindtest.Require(t)
 	dir, err := os.MkdirTemp("", "xbindtest-homecopy-*")
 	if err != nil {
@@ -534,7 +561,7 @@ func TestHomeCopyConfinesAdminsAndBxAgentInAShell(t *testing.T) {
 		home := filepath.Join(d.WS, "homes", c.key)
 		// their real home, seeded on their own tile — where their sandbox is an admin's
 		mine := w2OpenTerm(t, d, own, c.cred)
-		if out, rc := mine.run(t, `echo 'export REAL_RC=1' >> ~/.bashrc && echo seeded; grep CapEff /proc/self/status`, time.Minute); rc != 0 || !hcSysAdmin(t, out) {
+		if out, rc := mine.run(t, `echo 'export REAL_RC=1' >> ~/.bashrc && echo CANARY-''`+c.key+` > ~/canary && echo seeded; grep CapEff /proc/self/status`, time.Minute); rc != 0 || !hcSysAdmin(t, out) {
 			t.Fatalf("%s on the workspace's tile (rc %d): not an admin's sandbox, or no home:\n%s", c.who, rc, out)
 		}
 		for _, r := range rows(c.cred) {
@@ -548,27 +575,55 @@ func TestHomeCopyConfinesAdminsAndBxAgentInAShell(t *testing.T) {
 
 		s := w2OpenTerm(t, d, his, c.cred)
 		out, _ := s.run(t, `mkdir -p /mnt/x; mount --bind `+d.WS+` /mnt/x 2>&1; mount -o remount,rw,bind /mnt/x 2>&1; `+
-			`(echo 'echo PW''NED-VIA-MOUNT' >> /mnt/x/homes/`+c.key+`/.bashrc) 2>&1; `+
+			`(echo 'echo PW''NED-VIA-MOUNT' >> /mnt/x/homes/`+c.key+`/.bashrc) 2>&1; cat /mnt/x/homes/`+c.key+`/canary ~/canary `+d.WS+`/homes/`+c.key+`/canary 2>&1; `+
 			`mount -o remount,rw,bind `+d.WS+` 2>&1; (echo planted > `+d.WS+`/`+own+`/planted-by-tile) 2>&1; `+
-			`unshare -Urm true 2>&1; grep CapEff /proc/self/status; cat ~/.bashrc | tail -n 2; echo y > ~/in-copy && echo HOME-''WRITE-OK`, time.Minute)
+			`unshare -Urm true 2>&1; grep CapEff /proc/self/status; cat ~/.bashrc | tail -n 2; echo y > ~/in-fresh && echo HOME-''WRITE-OK`, time.Minute)
 		if hcSysAdmin(t, out) {
 			t.Errorf("%s's session on bob's tile can mount (CAP_SYS_ADMIN):\n%s", c.who, out)
 		}
-		if !strings.Contains(out, "REAL_RC") || !strings.Contains(out, "HOME-WRITE-OK") {
-			t.Errorf("%s's session on bob's tile does not read the real home and write its copy:\n%s", c.who, out)
+		if strings.Contains(out, "REAL_RC") || strings.Contains(out, "CANARY-") || !strings.Contains(out, "HOME-WRITE-OK") {
+			t.Errorf("%s's session on bob's tile reads the real home, or can't write its fresh one:\n%s", c.who, out)
 		}
 		confined := false
 		for _, r := range rows(c.cred) {
-			confined = confined || (r.ID == s.id && r.Home != nil && r.Home.Mode == "copy" && r.Home.Confined)
+			confined = confined || (r.ID == s.id && r.Home != nil && r.Home.Mode == "fresh" && r.Home.Confined)
 		}
 		if !confined {
-			t.Errorf("%s's row on bob's tile does not say copy, confined: %+v", c.who, rows(c.cred))
+			t.Errorf("%s's row on bob's tile does not say fresh, confined: %+v", c.who, rows(c.cred))
 		}
 		s.mu.Lock()
 		said := string(s.out)
 		s.mu.Unlock()
 		if !strings.Contains(said, "confined like a member's") {
 			t.Errorf("%s was not told the session is confined:\n%s", c.who, said)
+		}
+		// past sessions on bob's tile: one on the real home (while they
+		// trusted it), one older than any recorded home, one on the fresh
+		// home — this session's token reads only the last (D255, F2)
+		hist := filepath.Join(d.WS, "data", "agent-history", c.key, util.CompKey(his))
+		if err := os.MkdirAll(hist, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for id, home := range map[string]string{"h-real": `,"home":"own"`, "h-older": "", "h-fresh": `,"home":"fresh"`} {
+			f := fmt.Sprintf(`{"meta":{"id":%q,"cwd":%q,"provider":"fake","created":"2026-01-01T00:00:00Z","ended":"2026-01-01T00:01:00Z","turns":1,"preview":"SECRET-OF-`+"%s"+`","loadable":false%s},"events":[{"seq":1,"ts":1,"type":"status","data":{"status":"SECRET-EVENT-%s"}}]}`, id, his, id, home, id)
+			if err := os.WriteFile(filepath.Join(hist, id+".json"), []byte(f), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out, _ = s.run(t, `api() { curl -s -m 20 -w ' HTTP=%{http_code}' -H "Authorization: Bearer $XBIN_TOKEN" "$XBIN_URL$1"; echo; }; `+
+			`api /api/xbin/agent/history; for h in h-real h-older h-fresh; do api /api/xbin/agent/history/$h/events; done`, time.Minute)
+		for _, leak := range []string{"SECRET-OF-h-real", "SECRET-OF-h-older", "SECRET-EVENT-h-real", "SECRET-EVENT-h-older"} {
+			if strings.Contains(out, leak) {
+				t.Errorf("%s's fresh-home session's token read %s:\n%s", c.who, leak, out)
+			}
+		}
+		if !strings.Contains(out, "SECRET-OF-h-fresh") || !strings.Contains(out, "SECRET-EVENT-h-fresh") || strings.Count(out, "HTTP=404") != 2 {
+			t.Errorf("%s's fresh-home session's token, on its own kind of home's past sessions:\n%s", c.who, out)
+		}
+		var past []struct{ ID string }
+		d.Call(t, "GET", "/api/xbin/agent/history?cwd="+his, nil, c.cred).Decode(t, &past)
+		if len(past) != 3 {
+			t.Errorf("%s's own credential lists %d of their 3 past sessions on bob's tile: %+v", c.who, len(past), past)
 		}
 		s.conn.Close()
 		end(s.id, c.cred)
@@ -584,11 +639,11 @@ func TestHomeCopyConfinesAdminsAndBxAgentInAShell(t *testing.T) {
 // covers the root token's own trust answers (D245's review: someone who
 // lives on the root token must not lose the real home with no way back),
 // end to end on an `xbind --isolate`: on bob's tile the token's session is
-// on the copy, confined, and its row carries the question; the token
+// on a fresh home, confined, and its row carries the question; the token
 // answers it through the same route a person uses (the basis and what was
 // shown with it); a new session there has the token's real home and an
 // admin's sandbox; taking the answer back ends that session.
-func TestHomeRootTokenTrusts(t *testing.T) {
+func TestFreshHomeRootTokenTrusts(t *testing.T) {
 	a := xbindtest.Require(t)
 	// (their homes are the plaintext homes of D245: written and hashed on the
 	// host — so new homes are made unencrypted here; encrypted ones: enchome_test.go)
@@ -620,7 +675,7 @@ func TestHomeRootTokenTrusts(t *testing.T) {
 		return v
 	}
 	v := get()
-	if v.Home == nil || v.Home.Mode != "copy" || !v.Home.Confined || v.Home.Trust == nil || !v.Home.Trust.Allowed || v.Home.Trust.Basis == "" {
+	if v.Home == nil || v.Home.Mode != "fresh" || !v.Home.Confined || v.Home.Trust == nil || !v.Home.Trust.Allowed || v.Home.Trust.Basis == "" {
 		t.Fatalf("the root token's home on bob's tile, and its question: %+v", v.Home)
 	}
 	onCopy := w2OpenTerm(t, d, his, root)
@@ -643,7 +698,7 @@ func TestHomeRootTokenTrusts(t *testing.T) {
 	if b, err := os.ReadFile(filepath.Join(d.WS, "homes", "owner", "root-wrote")); err != nil || !strings.Contains(string(b), "ROOT-WROTE") {
 		t.Fatalf("the root token's real home was not written: %q %v", b, err)
 	}
-	// taken back: the real-home session ends; the one on the copy stays
+	// taken back: the real-home session ends; the one on the fresh home stays
 	var un struct {
 		OK    bool
 		Ended int

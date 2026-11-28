@@ -60,7 +60,7 @@ import { agentTestApi } from '/vendor/agent-testapi.js';
 import { queueURL, stop, takeBack } from '/vendor/agent-queue.js';
 import { agentPrefs } from '/vendor/agent-prefs.js';
 import '/vendor/agent-signin.js';
-import { signinChip, savedHint } from '/vendor/agent-signins.js';
+import { signinChip, savedHint, homeLoginNote } from '/vendor/agent-signins.js';
 
 // localStorage: the trust question a person answered "Start without my sign-in" on a tile — kept so the card
 // doesn't ask at every start; a question that changed (another owner, someone new) is asked again
@@ -81,6 +81,8 @@ export class BxAgent extends LitElement {
     ended: { type: Boolean }, // the session is gone (the frame keeps the tab): no polling, the transcript stays
     restarting: { type: Boolean }, // the frame is restarting this tab's agent with other sandbox pickers (frame-launcher.js restartAgent)
     vm: { type: Boolean }, // set by the launcher: create the session in a VM sandbox (the tile's choice, frame-launcher.js wantVM)
+    homeAsk: { type: Boolean, attribute: 'home-ask' }, // the window asked its person which home first (D255): the start says so (home: "ask")
+    home: { attribute: false }, // the session's home, as its row has it ({mode, …}: a sign-in offer on a fresh home says where the login goes)
     draft: { attribute: false }, // set by the launcher (open({session: "new", draft})): the composer's first words — plain text, never sent by itself
     _historyMeta: { state: true },
     _providers: { state: true },
@@ -404,9 +406,10 @@ export class BxAgent extends LitElement {
       const start = await this._startWith();
       const r = await fetch('/api/xbin/term/sessions', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ cwd: this.component, kind: 'agent', provider: this._provider, mode: start.mode, model: start.model, options: start.options, resume: this.resume || undefined, vm: this.vm || undefined }),
+        body: JSON.stringify({ cwd: this.component, kind: 'agent', provider: this._provider, mode: start.mode, model: start.model, options: start.options, resume: this.resume || undefined, vm: this.vm || undefined, home: this.homeAsk && !this.resume ? 'ask' : undefined }),
       });
       const info = await r.json().catch(() => ({}));
+      if (r.status === 409 && info.needsHome && this._homeRefused()) return false; // its window asks again, then starts it (D255)
       if (!r.ok) { this._error = info.error || `could not start (${r.status})`; this._authErr = this._looksAuth(this._error); return false; }
       this.session = info.id;
       this.setAttribute('session', info.id);
@@ -417,6 +420,18 @@ export class BxAgent extends LitElement {
       return true;
     } catch (e) { this._error = String(e.message || e); return false; }
     finally { this._creating = false; }
+  }
+
+  // _homeRefused: the start said its window asked which home it has, and
+  // xbind found no answer after all (409 needsHome: the tile changed since
+  // the question). The window asks again, over this tab, and calls retry —
+  // the session starts then — or closes the tab on Cancel (frame-home.js
+  // homeRefused). → false: no window took it (the error is shown instead).
+  _homeRefused() {
+    const ev = new CustomEvent('bx-home-refused', { bubbles: true, composed: true, cancelable: true,
+      detail: { sure: true, retry: () => { if (!this.session) this._create(); }, fail: () => { this._error = 'This session was not started: xbin could not ask which home it has here.'; } } });
+    this.dispatchEvent(ev);
+    return ev.defaultPrevented;
   }
 
   _cancel() {
@@ -613,12 +628,13 @@ export class BxAgent extends LitElement {
   _signin(lg) {
     const spec = this._signinSpec();
     const prov = (this._providers || []).find((x) => x.id === (this.provider || this._provider));
+    const note = homeLoginNote(this.home);
     if ((spec || prov?.savable) && !this._signinTerm) {
-      return html`<bx-agent-signin .spec=${spec} harness=${prov?.id || ''} provider=${lg.provider} component=${this.component}
+      return html`<bx-agent-signin .spec=${spec} harness=${prov?.id || ''} provider=${lg.provider} component=${this.component} home-note=${note}
         @bx-signin-done=${(ev) => this._signedIn(lg, ev)} @bx-signin-terminal=${(ev) => this._signinTerminal(lg, ev)}></bx-agent-signin>`;
     }
     // the kit says the agent is signed out; how to sign in is this element's (ChatCtx.signin)
-    this._signinFill = () => html`<button class="bxc-primary" @click=${() => this._doSignIn(lg)} title="open a terminal that runs the sign-in command in this agent's home">Sign in to ${lg.provider}</button>
+    this._signinFill = () => html`${note ? html`<span class="bxc-muted" data-home-login>${note}</span>` : nothing}<button class="bxc-primary" @click=${() => this._doSignIn(lg)} title="open a terminal that runs the sign-in command in this agent's home">Sign in to ${lg.provider}</button>
       ${spec ? html`<button @click=${() => { this._signinTerm = false; }} title="sign in here: a link to open and a code to paste">Guided sign-in</button>` : nothing}`;
     return signinView(block('signin', 'signin', { provider: lg.provider || '', command: lg.command || '' }), this._ctx);
   }

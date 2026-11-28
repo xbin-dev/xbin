@@ -239,15 +239,15 @@ func TestNestedBindsTerminalShape(t *testing.T) {
 // binds, returning its report ("_output" holds everything it printed).
 func runBindProbe(t *testing.T, lower string, binds []Bind, ops ...string) (map[string]string, error) {
 	t.Helper()
-	spec := &Spec{
-		Lower:   []string{lower},
-		Binds:   binds,
-		Entry:   "/probe",
-		Argv:    append([]string{"/probe"}, ops...),
-		Env:     []string{"PATH=/"},
-		HostUID: os.Getuid(),
-		HostGID: os.Getgid(),
-	}
+	return runBindProbeSpec(t, &Spec{Lower: []string{lower}, Binds: binds}, ops...)
+}
+
+// runBindProbeSpec is runBindProbe over spec, whose entry it sets: a root
+// of another kind (NoFollow), more than binds.
+func runBindProbeSpec(t *testing.T, spec *Spec, ops ...string) (map[string]string, error) {
+	t.Helper()
+	spec.Entry, spec.Argv, spec.Env = "/probe", append([]string{"/probe"}, ops...), []string{"PATH=/"}
+	spec.HostUID, spec.HostGID = os.Getuid(), os.Getgid()
 	cmd, h, err := Launch(spec)
 	if err != nil {
 		t.Fatal(err)

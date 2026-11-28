@@ -107,6 +107,8 @@ export class BxTerminal extends HTMLElement {
   #pingTimer = null; #nullCell = null; #parked = 0; // the deferred teardown (disconnectedCallback)
   #note = null; // a notice held while a full-screen program owns the alternate buffer (note())
   #openedAt = 0; #failed = 0; // src mode: when this socket opened; handshakes in a row that never opened
+  #homeAsks = 0; // new-session starts its window asked about again (#homeRefused)
+  #at = { dial: 0, session: 0, ran: 0 }; // when (performance.now()) it last dialled, its session frame came, a run was typed — testApi().timing
   // #baseFont is the user's chosen terminal font size; #ambient is the workspace
   // zoom applied by an ancestor (bx-shell). xterm's actual fontSize is their
   // product, and the host counter-zooms by 1/#ambient — so the terminal looks
@@ -644,6 +646,7 @@ export class BxTerminal extends HTMLElement {
     // two sockets end up on one session and every byte (incl. keystroke echo)
     // is doubled.
     const gen = ++this.#gen;
+    this.#at.dial = performance.now();
     // input frames are numbered per socket (the server counts what it receives)
     this.#seq = 0; this.#echoAck = false; this.#pred.reset(); this.#pred.setLocalFrameSent(0); this.#pred.setLateAck(0);
     clearInterval(this.#pingTimer); this.#pingTimer = null;
@@ -680,6 +683,7 @@ export class BxTerminal extends HTMLElement {
         return;
       }
       // Otherwise reattach by session id with backoff (xbind keeps the PTY).
+      if (!reattaching && !this.#opened && this.getAttribute('home') === 'ask' && this.#homeAsks < 2 && this.#homeRefused(gen)) return;
       if (reattaching && this.#retries < 8) {
         const wait = Math.min(500 * 2 ** this.#retries++, 10000);
         this.#term.write(`\r\n\x1b[90m[reconnecting…]\x1b[0m\r\n`);
@@ -688,6 +692,23 @@ export class BxTerminal extends HTMLElement {
         this.#term.write('\r\n\x1b[31m[disconnected]\x1b[0m\r\n');
       }
     };
+  }
+
+  // #homeRefused: a new session's handshake was refused, and the start said
+  // its window asked which home it has (home="ask"): xbind refuses that
+  // start when it finds no answer after all (409 needsHome, D255), which a
+  // browser's WebSocket can't see. The window looks (bx-home-refused): it
+  // asks again and calls retry, or calls fail where there is nothing to ask
+  // (the refusal was something else). → false: no window took it.
+  #homeRefused(gen) {
+    const live = () => !this.#closed && gen === this.#gen;
+    const retry = () => { if (live()) { this.#homeAsks++; this.#connect(); } };
+    const fail = () => { if (live()) this.#term.write('\r\n\x1b[31m[disconnected]\x1b[0m\r\n'); };
+    const ev = new CustomEvent('bx-home-refused', { bubbles: true, composed: true, cancelable: true, detail: { sure: false, retry, fail } });
+    this.dispatchEvent(ev);
+    if (!ev.defaultPrevented) return false;
+    this.#term.write('\r\n\x1b[90m[not started: xbin asks again which home this session has]\x1b[0m\r\n');
+    return true;
   }
 
   // #dialTerm opens xbind's /ws/term: a reattach by session id, or a new
@@ -705,7 +726,9 @@ export class BxTerminal extends HTMLElement {
         // the target is sent only when chosen; absent = the server's default (D127p)
         (this.#asked ? `&deployment=${encodeURIComponent(this.#asked)}` : '') +
         `&api=${this.getAttribute('api') === '0' ? '0' : '1'}` +
-        (this.getAttribute('vm') === '1' ? '&vm=1' : '');
+        (this.getAttribute('vm') === '1' ? '&vm=1' : '') +
+        // home="ask": the window asked its person which home first (D255) — a start with no answer is refused, never fresh unsaid
+        (this.getAttribute('home') === 'ask' ? '&home=ask' : '');
     return new WebSocket(`${proto}//${location.host}/ws/term?${q}`);
   }
 
@@ -766,6 +789,7 @@ export class BxTerminal extends HTMLElement {
     if (typeof m.data === 'string') {
       let ctl; try { ctl = JSON.parse(m.data); } catch { return; }
       if (ctl.op === 'session') {
+        this.#at.session = performance.now();
         this.setAttribute('session', ctl.id);
         // a one-shot command to run on first connect (e.g. a sign-in), typed
         // into the pty so its output (a clickable URL) is right there
@@ -773,7 +797,7 @@ export class BxTerminal extends HTMLElement {
           const run = this.getAttribute('run');
           // binary, as typed input is: a text frame is control JSON, and
           // anything else in one is dropped (internal/termwire)
-          if (run) { this.#ranInit = true; try { this.#ws?.send(enc.encode(run + '\n')); } catch { } }
+          if (run) { this.#ranInit = true; this.#at.ran = performance.now(); try { this.#ws?.send(enc.encode(run + '\n')); } catch { } }
         }
         if (ctl.net) { this.#serverNet = ctl.net; this.setAttribute('net', ctl.net); }
         this.#serverDep = ctl.deployment || '';
@@ -843,6 +867,8 @@ export class BxTerminal extends HTMLElement {
         return out.join('\n');
       },
       get size() { return t.#term ? { cols: t.#term.cols, rows: t.#term.rows } : null; },
+      // when it dialled, its socket opened, its session frame came and a run was typed (performance.now(), 0: not yet) — a pass says them when it fails
+      get timing() { return { dial: t.#at.dial, open: t.#openedAt, sessionFrame: t.#at.session, ran: t.#at.ran, now: performance.now(), opened: t.#opened, id: t.getAttribute('session') || '', run: t.getAttribute('run') || '' }; },
       get open() { return t.#ws?.readyState === WebSocket.OPEN; },
       // hold acks (the newest is applied on release): a local PTY echoes
       // within a millisecond, so this is how a pass sees a prediction pending

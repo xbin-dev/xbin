@@ -45,6 +45,7 @@ type walk struct {
 	base   int      // the base rootfs, O_PATH (FollowBase), or -1
 	hint   string   // Spec.RootHint: ends a refusal
 	layout []fileID // the Layout binds' source directories mounted so far
+	left   []string // where an Optional bind was left out (leftOut)
 }
 
 // fileID is a file's identity: (st_dev, st_ino).
@@ -321,6 +322,10 @@ func mountBindsNoFollow(w *walk, binds []Bind, debug bool) error {
 		} else {
 			src, dir, release, err := bindSource(b)
 			if err != nil {
+				if leftOut(b, err) {
+					w.left = append(w.left, dst) // (what is at dst stays; a VM does not export it: openVMExports)
+					continue
+				}
 				return err
 			}
 			isDir = dir

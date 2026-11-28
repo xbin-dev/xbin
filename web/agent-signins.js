@@ -56,7 +56,11 @@ export function signinsApi(fetchFn = (...a) => fetch(...a)) {
     // card and dialog say trusting means (TRUST_SHOWN) — a page from before it meant the home too sends none, and is told to reload
     trust: (tile, basis) => c('POST', '/trust', { tile, basis, shown: TRUST_SHOWN }),
     untrust: (tid) => c('DELETE', `/trust/${id(tid)}`),
-    forgetHome: (hid) => c('DELETE', `/homes/${id(hid)}`), // "forget what this tile wrote to my home" (D245) → {ok, tile, ended}
+    forgetHome: (hid) => c('DELETE', `/homes/${id(hid)}`), // "forget this tile's home" (D245, D255) → {ok, tile, ended}
+    // which home on a tile (D255): {home: {mode, ask?, choice?, trusted?, trust?, fresh?}} — ask: no answer yet, ask first
+    home: (tile) => c('GET', `/home?tile=${id(tile)}`),
+    // the answer: "fresh" — a fresh home here (withdraws a trust there) — or "trust", for the question as it was shown (its basis)
+    chooseHome: (tile, choice, basis) => c('PUT', '/home', { tile, choice, ...(choice === 'trust' ? { basis, shown: TRUST_SHOWN } : {}) }),
     forgetKept: (user, hid) => c('DELETE', `/homes/${id(hid)}?of=${encodeURIComponent(user)}`), // admins: a copy kept from a deleted account
   };
 }
@@ -193,7 +197,7 @@ export function trustWords(trust, harness = 'coding agent', without = '', all = 
     whose: [whose, who, was].filter(Boolean).join(' '),
     more: everyone.length - shown.length + before.length - beforeShown.length,
     showAll: `Show all ${everyone.length + before.length}`,
-    risk: `Trusting means your sign-in is used here and this tile's code can change your home. People who can change this tile could read it and use your ${harness} account.`,
+    risk: `Trusting means your sign-in is used here and this tile's code can read and change your home. People who can change this tile could read it and use your ${harness} account.`,
     trust: 'Trust this tile — use my sign-in',
     without: 'Start without my sign-in',
     then: without === 'own' ? "Without it, the agent uses this tile's own login." : without === 'connector' ? "Without it, the agent runs on the workspace's model."
@@ -204,13 +208,13 @@ export function trustWords(trust, harness = 'coding agent', without = '', all = 
   };
 }
 
-/** CONFINED: what an admin is told about a session on a tile's copy of their home (D245): it is a member's. */
+/** CONFINED: what an admin is told about a session on a tile's fresh home (D245, D255): it is a member's. */
 export const CONFINED = "This session is confined like a member's until you trust this tile: it sees the workspace read-only through the tiles you may read, can't mount or open new namespaces, and isn't given the host's network. Trusting the tile gives new sessions here an admin's sandbox again.";
 
-/** TRUST_SHOWN: what this page's trust card and home dialog say trusting means — sent with the answer (signins.TrustShown). */
+/** TRUST_SHOWN: what this page's trust card and home question say trusting means — sent with the answer (signins.TrustShown). */
 export const TRUST_SHOWN = 'signin+home';
 
-/** HOME_DOCS: where the home rule is explained (D245). */
+/** HOME_DOCS: where the home rule is explained (D245, D255). */
 export const HOME_DOCS = '/docs/agent-signins.md#your-home-on-a-tile-that-isnt-only-yours';
 
 /** fmtBytes(n): "12 KB", "3.4 MB" — '' for an unknown size. */
@@ -223,56 +227,72 @@ export function fmtBytes(n) {
   return `${v >= 10 || Number.isInteger(v) ? Math.round(v) : v.toFixed(1)} ${u[i]}`;
 }
 
+/** isFresh(home): a session's home is its tile's fresh home ("copy": what D245 called it, and what a past session recorded). */
+export const isFresh = (home) => !!home && (home.mode === 'fresh' || home.mode === 'copy');
+
 /**
- * homeWords(home): the words for which home a session mounts (D245) — a
- * session row's `home`, or GET /agent/signins?tile='s ({mode: own | copy,
- * why?, kept?, confined?, unsandboxed?, trust?, docs, copy?}). On a tile whose source
- * isn't only the person's and that they have not trusted, their sessions
- * read their real home and write to a copy kept for that tile.
+ * homeLoginNote(home): what a sign-in offer on an agent tab says first
+ * when the session is on the tile's fresh home (D255) — a login made on
+ * this tile, in a terminal or by the coding agent's own CLI, is written to
+ * that home, which the tile's code can read ('' otherwise: the real home
+ * is the person's own, a sign-in xbind saves is in the vault).
+ */
+export function homeLoginNote(home) {
+  return isFresh(home) ? "This session has this tile's fresh home: signing in here stores the login in it, where this tile's code can read it." : '';
+}
+
+/**
+ * homeWords(home): the words for which home a session mounts (D255) — a
+ * session row's `home`, or GET /agent/signins/home's ({mode: own | fresh,
+ * why?, kept?, ask?, choice?, trusted?, confined?, unsandboxed?, trust?,
+ * docs}). On a tile whose source isn't only the person's and that they
+ * have not trusted, their sessions have a fresh home: one of its own for
+ * that tile, nothing of the real one.
  *
- *   text     "home: yours" | "home: this tile's copy"
- *   long     …with "(changes stay on this tile)"
- *   title    the tooltip: why, in a sentence or two
- *   tone     '' | 'warn' (the copy; a workspace without sandboxes)
+ *   text     "home: yours" | "home: fresh here"
+ *   short    the narrow bar's: "home: fresh"
+ *   long     the dialog's title
+ *   title    the tooltip: what it is, in a sentence or two
+ *   tone     '' | 'warn' (a workspace without sandboxes)
  *   docs     the link to the explanation
- *   about    the dialog's paragraphs, for the copy: what it is, why, what
- *            trusting means (two things), and that nothing is copied over
- *   trust    the button that trusts the tile ('' when the person can't)
- *   forget   "Forget what this tile wrote to my home"
+ *   about    the dialog's paragraphs
+ *   change   the dialog's choices: trust (warned, armed — '' when the
+ *            person can't), toFresh ("Use a fresh home here" — a trusted
+ *            tile's), forget ("Forget this tile's home")
  *   trusted  what to say once they trusted it
  */
 export function homeWords(home) {
   const h = home || {};
   const docs = h.docs || HOME_DOCS;
-  if (h.mode !== 'copy') {
+  if (!isFresh(h)) {
     return {
-      text: 'home: yours', long: 'home: yours', tone: h.unsandboxed ? 'warn' : '', docs,
+      text: 'home: yours', short: 'home: yours', long: 'Your home on this tile: yours', tone: h.unsandboxed ? 'warn' : '', docs,
       title: h.unsandboxed ? 'This workspace runs without sandboxes: every session uses your real home, and nothing protects it from a tile\'s code.'
-        : 'This session has your real home: what you write under ~ is in your home on every tile.',
-      about: [], trust: '', forget: '', trusted: '',
+        : h.trusted ? 'You trust this tile: sessions here have your real home, read and written, and xbin uses your saved sign-in here.'
+          : 'This session has your real home: what you write under ~ is in your home on every tile.',
+      about: h.trusted ? ['You trust this tile: sessions here have your real home, read and written, and xbin uses your saved sign-in here.',
+        'Use a fresh home here instead: nothing from your home is visible to this tile, and your sessions here that have your real home are ended — this one too.'] : [],
+      change: { trust: '', toFresh: h.trusted ? 'Use a fresh home here' : '', forget: '' },
+      trusted: '',
     };
   }
   const t = h.trust;
-  const whose = t ? trustWords(t, '', '', true).whose : '';
   const about = [
-    'Your home on this tile is a copy: this session reads everything in your real home, and what it writes under ~ stays on this tile. Your real home is not changed.',
-    `Why: ${h.kept ? 'this session started on this tile\'s copy of your home and stays on it — a new session is judged anew' : (h.why || 'this tile isn\'t only yours, and you haven\'t said you trust its source')}. Code in a tile that isn't only yours could otherwise leave a file in your home — a shell profile, a git setting, a coding agent's hook — that runs later on your own tiles.`,
+    'This session has a fresh home for this tile: nothing from your home is visible to this tile, and what you set up here stays here.',
+    `Why: ${h.kept ? 'this session started on this tile\'s own home and stays on it — a new session is judged anew' : (h.why || 'this tile isn\'t only yours, and you haven\'t said you trust its source')}.`,
   ];
-  if (whose) about.push(whose);
-  // an admin's (the root token's) session on the copy: it has a member's sandbox, not an admin's
   if (h.confined) about.push(CONFINED + (h.netInstead ? ` This session asked for the host's network and runs on "${h.netInstead}" instead.` : ''));
   if (t && t.allowed) {
-    about.push("Trusting this tile's source means two things: xbin uses your saved coding-agent sign-in here, and this tile's code can change your home. New sessions on this tile then have your real home; this one stays on the copy. Nothing this tile wrote to its copy is copied into your home.");
+    about.push("Trusting this tile means two things: xbin uses your saved sign-in here, and this tile's code can read and change your home — your git identity, SSH keys, logins. New sessions on this tile then have your real home; this one stays on its fresh home.");
   } else if (t) {
     about.push(`${t.forbidden || "Trusting a tile's source is switched off for this workspace"}.`);
   }
   return {
-    text: "home: this tile's copy", long: "home: this tile's copy (changes stay on this tile)", tone: 'warn', docs,
-    title: `What you write under ~ here stays on this tile; your real home is read, not changed. ${h.why ? `${h.why}.` : ''}${h.confined ? ` ${CONFINED}` : ''}`.trim(),
+    text: 'home: fresh here', short: 'home: fresh', long: 'Your home on this tile: fresh', tone: '', docs,
+    title: `Nothing from your home is visible to this tile; what you set up here stays here.${h.confined ? ` ${CONFINED}` : ''}`.trim(),
     about,
-    trust: t && t.allowed ? "I trust this tile's source" : '',
-    forget: 'Forget what this tile wrote to my home',
-    trusted: 'Trusted. New sessions on this tile have your real home; the ones already open stay on the copy until you start them again.',
+    change: { trust: t && t.allowed ? 'Trust this tile' : '', toFresh: '', forget: "Forget this tile's home" },
+    trusted: 'Trusted. New sessions on this tile have your real home; the ones already open stay on their fresh home until you start them again.',
   };
 }
 
@@ -300,24 +320,154 @@ export function encryptionWords(home) {
 }
 
 /**
- * homeCopyWords(copy): one row of the list of copies (GET /agent/signins →
- * homes: {id, tile, name?, created, bytes, sessions, gone?, unused}).
- * `gone`: the tile it was kept for is not there any more — deleted, or
- * made again at its path (as after a restore from a backup). xbind never
- * removes a copy on its own: it is kept until the person forgets it. A
- * tile that is moved or renamed keeps its copy.
+ * homeChoiceWords(q, all): the question asked before a person's first
+ * session on a tile that isn't only theirs (D255) — xbind's question (a
+ * home's `trust`: {tile, name?, basis, ownerKind, owner?, ownerName?,
+ * admin?, editors?, names?, through?, past?, pastUntil?, pastAdmins?,
+ * pastMore?, allowed, forbidden?}). Each fact is its own row and each
+ * person their own chip — account id, the display name beside it, never
+ * instead. Three of each are shown until `all` (the trust choice waits
+ * until everyone has been shown).
+ *
+ *   title, intro
+ *   facts    [{key, label, chips: [text…]}]: tile, owner, can change, could before
+ *   more     how many people are not shown yet; showAll its button
+ *   fresh    {label, line}: the primary choice, never warned
+ *   trust    {label, risk}: the warned, armed one ('' label when the
+ *            workspace doesn't let people trust: forbidden says why)
+ *   cancel
+ */
+export function homeChoiceWords(q, all = false) {
+  const t = q || {};
+  const beside = (id, name) => (name && name !== id ? `${id} (${name})` : `${id}`);
+  const names = t.names || {}, via = t.through || {}, wasAdmin = new Set(t.pastAdmins || []);
+  const owner = t.ownerKind === 'you' ? 'you' : t.ownerKind === 'person' ? beside(t.owner || '', t.ownerName)
+    : t.ownerKind === 'org' ? `org ${beside(t.owner || '', t.ownerName)}` : t.admin ? 'the workspace (you administer it)' : 'the workspace';
+  const editors = (t.editors || []).map((id) => `${beside(id, names[id])}${via[id] ? ` through ${via[id]}` : ''}`);
+  const past = (t.past || []).map((id) => `${beside(id, names[id])}${wasAdmin.has(id) ? ' (was a workspace admin)' : ''}`);
+  const cut = (xs) => (all ? xs : xs.slice(0, 3));
+  const facts = [{ key: 'tile', label: 'Tile', chips: [t.name, t.tile].filter(Boolean) }, { key: 'owner', label: 'Owner', chips: [owner] }];
+  if (editors.length) facts.push({ key: 'editors', label: 'Can change its code', chips: cut(editors) });
+  if (past.length || t.pastMore) {
+    facts.push({ key: 'past', label: 'Could change it before', chips: [...cut(past), ...(t.pastMore ? ['and others'] : []),
+      ...(t.pastUntil ? [`until ${new Date(t.pastUntil).toISOString().slice(0, 10)}`] : [])] });
+  }
+  const more = editors.length - cut(editors).length + past.length - cut(past).length;
+  return {
+    title: 'Which home on this tile?',
+    intro: past.length || t.pastMore ? "This tile isn't only yours: someone else could change its code before. Choose what its code may see of your home."
+      : "This tile isn't only yours: someone else owns it or can change its code. Choose what its code may see of your home.",
+    facts, more, showAll: `Show all ${editors.length + past.length}`,
+    fresh: { label: 'Use a fresh home here', line: 'Nothing from your home is visible to this tile. What you set up here stays here.' },
+    trust: {
+      label: t.allowed === false ? '' : 'Trust this tile',
+      risk: "Trusting means this tile's code can read and change your home — your git identity, SSH keys, logins — and xbin uses your saved sign-in here. People who can change this tile could read them.",
+    },
+    forbidden: t.allowed === false ? `${t.forbidden || "Trusting a tile's source is switched off for this workspace"}.` : '',
+    cancel: 'Cancel',
+  };
+}
+
+/**
+ * homeAboutWords(home, was, tile, row): the home chip's dialog (D255) — the
+ * tile's home for the person now (GET /agent/signins/home → home), this
+ * session's own (`was`, fixed at its start), the tile, and its fresh home
+ * row (forget). Laid out as the question's sheet is: labelled rows, each
+ * value a chip (no "·"), then one short line per fact; a warning only on
+ * the trust action.
+ *
+ *   title, facts (as homeChoiceWords'), lines [text…]
+ *   trust    {label, risk, then} | null: the warned, armed action
+ *   forbidden  why there is no trust action ('' none)
+ *   toFresh  {label, line} | null: back from trust to a fresh home
+ *   forget   the forget action's label ('' none); docs
+ */
+export function homeAboutWords(home, was, tile, row) {
+  const h = home || {};
+  const w = homeWords(h);
+  const q = h.trust || null;
+  const facts = q ? homeChoiceWords(q, true).facts : [{ key: 'tile', label: 'Tile', chips: [tile || ''] }];
+  const lines = [];
+  if (isFresh(h)) {
+    lines.push('This session sees a fresh home for this tile: nothing from your home. What you set up here stays here.');
+    if (h.kept) lines.push('It started on this tile\'s own home and stays on it: a new session is judged anew.');
+    if (h.confined) lines.push("You're an admin: until you trust this tile, sessions here are confined like a member's — the workspace read-only, no mounts, not the host's network.");
+    if (h.netInstead) lines.push(`It asked for the host's network and runs on "${h.netInstead}" instead.`);
+  } else if (h.trusted) {
+    lines.push('This session sees your real home, read and written: you trust this tile. xbin uses your saved sign-in here.');
+  }
+  if (was && isFresh(was) && !isFresh(h)) lines.push('This session started on the fresh home and stays on it; new sessions here have your real home.');
+  if (was && !isFresh(was) && isFresh(h)) lines.push('This session has your real home: it started before. New sessions here have the fresh home.');
+  const canTrust = isFresh(h) && q && q.allowed;
+  return {
+    title: w.long, facts, lines,
+    trust: canTrust ? { label: 'Trust this tile', risk: homeChoiceWords(q).trust.risk, then: 'New sessions here then have your real home; this one stays on its fresh home.' } : null,
+    forbidden: isFresh(h) && q && !q.allowed ? `${q.forbidden || "Trusting a tile's source is switched off for this workspace"}.` : '',
+    toFresh: w.change.toFresh ? { label: w.change.toFresh, line: 'Nothing from your home is visible to this tile again; your sessions here with your real home are ended.' } : null,
+    forget: row ? (w.change.forget || "Forget this tile's home") : '',
+    docs: w.docs,
+  };
+}
+
+/** homeOf(req): a workspace agent's start's home as xbind previewed it (preview.session.home: {mode, trust?}), or null (D255). */
+export function homeOf(req) {
+  const h = req && req.kind === 'session' && req.preview && req.preview.session && req.preview.session.home;
+  return h && typeof h === 'object' ? h : null;
+}
+
+/** homeQuestion(req): the start's Home line's question — the tile isn't the person's and they haven't trusted it — or null. */
+export function homeQuestion(req) {
+  const h = homeOf(req);
+  return h && (h.mode === 'fresh' || h.mode === 'copy') && h.trust && typeof h.trust === 'object' ? h.trust : null;
+}
+
+/**
+ * homeBody(req, ticks, body): an approval's body with its Home line's
+ * answer (D255) — home "fresh" (preselected) or "trust" (with what
+ * trusting means as the sheet said it) — and the sign-in's trust tick only
+ * with "Trust this tile". A start with no Home line: the body as it is.
+ */
+export function homeBody(req, ticks, body) {
+  if (!homeQuestion(req)) return body;
+  const trust = !!ticks && ticks.home === 'trust';
+  const out = { ...body, home: trust ? 'trust' : 'fresh' };
+  if (trust) out.shown = TRUST_SHOWN;
+  else delete out.trust;
+  return out;
+}
+
+/**
+ * homeCopyWords(row): one of the person's homes on tiles in their list (GET
+ * /agent/signins → homes: {id, tile, name?, created, bytes, sessions,
+ * gone?, before?, unused}). `gone`: the tile it was kept for is not there
+ * any more — deleted, or made again at its path. `before`: the row is the
+ * copy of their home an earlier xbin (v0.3.82–85) kept for the tile — kept
+ * as it was, never used (its id ends ".before"). xbind never removes one on
+ * its own: it is kept until the person forgets it. A tile that is moved or
+ * renamed keeps its home.
  */
 export function homeCopyWords(copy) {
   const c = copy || {};
   const size = fmtBytes(c.bytes);
+  const tile = c.tile || 'this tile';
+  if (c.before) {
+    return {
+      what: `Kept from before${size ? ` — ${size}` : ''}`,
+      state: c.gone ? 'its tile is gone — kept until you forget it' : 'kept as it was, not used',
+      before: "Kept from before: this tile's copy of your home from an earlier version — it may hold copies of files from your real home that were changed here (keys, logins, history).",
+      forget: 'Forget this copy',
+      confirm: `Delete the copy of your home kept from before for ${tile}${size ? ` (${size})` : ''}? It can't be brought back. Your real home, and this tile's fresh home, are not touched.`,
+    };
+  }
   const state = c.gone ? 'its tile is gone — kept until you forget it'
     : c.unused ? 'kept, not used while you trust this tile'
       : c.sessions > 0 ? `in use by ${c.sessions} session${c.sessions === 1 ? '' : 's'}` : 'used by your sessions on this tile';
   return {
-    what: `What ${c.tile || 'this tile'} wrote to its copy of your home${size ? ` — ${size}` : ''}`,
+    what: `${c.tile || 'This tile'}'s home for you${size ? ` — ${size}` : ''}`,
     state,
-    forget: 'Forget what this tile wrote to my home',
-    confirm: `Delete what ${c.tile || 'this tile'} wrote to its copy of your home${size ? ` (${size})` : ''}? Your real home is not touched.${c.sessions > 0 ? ` Your ${c.sessions} session${c.sessions === 1 ? '' : 's'} on it will be ended.` : ''}`,
+    before: '',
+    forget: "Forget this tile's home",
+    confirm: `Delete ${c.tile || 'this tile'}'s home for you${size ? ` (${size})` : ''} — what you set up there? Your real home is not touched.${c.sessions > 0 ? ` Your ${c.sessions} session${c.sessions === 1 ? '' : 's'} on it will be ended.` : ''}`,
   };
 }
 

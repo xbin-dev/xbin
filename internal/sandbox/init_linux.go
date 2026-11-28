@@ -165,7 +165,7 @@ func runInit(specPath string) error {
 
 	// Default minimal /dev nodes (bound from the host before we pivot away).
 	for _, d := range []string{"null", "zero", "full", "random", "urandom", "tty"} {
-		_ = bindNode(newroot, "/dev/"+d)
+		_ = bindNode(newroot, "/dev/"+d) // bind-ok: a device node of the host's /dev, named here from the init's own list
 	}
 	// A private devpts so programs can allocate PTYs (dpkg/debconf, tmux, script,
 	// sudo). No gid=5 — the tty group may be unmapped in single-uid mode; nodes
@@ -178,7 +178,7 @@ func runInit(specPath string) error {
 	}
 	// /dev/fuse, for the fuse-overlayfs backend (and anything else using FUSE).
 	if s.FuseOverlay != "" {
-		_ = bindNode(newroot, "/dev/fuse")
+		_ = bindNode(newroot, "/dev/fuse") // bind-ok: a device node of the host's /dev, named here
 	}
 	// Container hosts: rootless podman's networking (pasta/slirp4netns) opens
 	// /dev/net/tun to build the container-side tap, and its storage may use
@@ -186,10 +186,10 @@ func runInit(specPath string) error {
 	// convention and namespaced-safe (the tap lands in the opener's netns);
 	// the installer persists both modules (modules-load.d/xbin.conf).
 	if s.Containers {
-		if err := bindNode(newroot, "/dev/net/tun"); err != nil {
+		if err := bindNode(newroot, "/dev/net/tun"); err != nil { // bind-ok: a device node of the host's /dev, named here
 			dbg(s.Debug, "no /dev/net/tun on the host (modprobe tun): container networking will fail: "+err.Error())
 		}
-		_ = bindNode(newroot, "/dev/fuse")
+		_ = bindNode(newroot, "/dev/fuse") // bind-ok: a device node of the host's /dev, named here
 	}
 	if s.VM != nil {
 		if err := vmDevices(newroot, &s); err != nil {
@@ -229,6 +229,17 @@ func runInit(specPath string) error {
 	}
 
 	if s.VM != nil {
+		// the exports, opened once: the shim never resolves their paths
+		// (init_vm_linux.go). A root whose mount points are not walked has
+		// nothing to pass, and is refused unless its spec says so itself.
+		switch {
+		case nf != nil:
+			if err := openVMExports(nf, &s); err != nil {
+				return err
+			}
+		case !s.VM.ExportsByPath:
+			return fmt.Errorf("vm sandbox: its exports are passed open to its file server, which takes a root whose mount points are walked (Spec.NoFollow): refused")
+		}
 		if err := writeVMSpec(newroot, &s); err != nil {
 			return must(err, "write vm spec")
 		}
@@ -452,7 +463,7 @@ func mountBind(newroot string, b Bind) error {
 	if b.Mask {
 		return mountMask(dst, b.RO)
 	}
-	src, isDir, release, err := bindSource(b) // Sub: resolved without symlinks
+	src, isDir, release, err := bindSource(b) // opened once; Sub: resolved without symlinks
 	if err != nil {
 		return err
 	}
@@ -582,17 +593,19 @@ func beneath(p, dir string) bool {
 	return strings.HasPrefix(p, dir+"/")
 }
 
-// mountNested binds b.Src at dst, which lies under enc's destination: each
-// component below enc's root is opened (or made: mkdirat, or an empty file
-// for a file bind) without following a symlink, and the bind lands on the
-// opened mount point through its /proc/self/fd path, never on a path string
-// resolved again. A symlink or a file in the way fails the start, naming the
-// path. It returns an O_PATH fd on the new mount's root.
+// mountNested binds b's source (bindSource: Src, or Sub beneath it) at dst,
+// which lies under enc's destination: each component below enc's root is
+// opened (or made: mkdirat, or an empty file for a file bind) without
+// following a symlink, and the bind lands on the opened mount point through
+// its /proc/self/fd path, never on a path string resolved again. A symlink
+// or a file in the way fails the start, naming the path. It returns an
+// O_PATH fd on the new mount's root.
 func mountNested(enc bindRoot, dst string, b Bind) (int, error) {
-	fi, err := os.Lstat(b.Src)
+	src, isDir, release, err := bindSource(b)
 	if err != nil {
-		return -1, must(err, "bind src "+b.Src)
+		return -1, err
 	}
+	defer release()
 	comps := strings.Split(strings.TrimPrefix(strings.TrimPrefix(dst, enc.dst), "/"), "/")
 	dir, at := enc.fd, enc.dst
 	defer func() {
@@ -612,12 +625,12 @@ func mountNested(enc bindRoot, dst string, b Bind) (int, error) {
 		dir = next
 	}
 	last := comps[len(comps)-1]
-	mp, err := nestedPoint(dir, last, dst, fi.IsDir())
+	mp, err := nestedPoint(dir, last, dst, isDir)
 	if err != nil {
 		return -1, err
 	}
 	// Always recursive, as mountBind (see Bind's doc).
-	err = unix.Mount(b.Src, fdPath(mp), "", unix.MS_BIND|unix.MS_REC, "")
+	err = unix.Mount(src, fdPath(mp), "", unix.MS_BIND|unix.MS_REC, "")
 	unix.Close(mp)
 	if err != nil {
 		return -1, must(err, "bind "+b.Src+" -> "+b.Dst)
@@ -768,7 +781,7 @@ func bindNode(newroot, p string) error {
 	if _, err := os.Stat(p); err != nil {
 		return err
 	}
-	return mountBind(newroot, Bind{Src: p, Dst: p})
+	return mountBind(newroot, Bind{Src: p, Dst: p}) // bind-ok: a /dev node the init itself names, the host's
 }
 
 // mountAt mounts a fresh fs at <newroot>/rel (creating the dir).

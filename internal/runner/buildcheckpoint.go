@@ -400,7 +400,7 @@ func (r *Runner) checkpointPlan(c *registry.Component, tree, root string) (ckptP
 	code := map[string]shownComp{}
 	for _, s := range shown {
 		code[s.comp.Path] = s
-		plan.binds = append(plan.binds, confine.At(s.root, s.comp.Dir, true))
+		plan.binds = append(plan.binds, confine.AtIn(r.treeRoot(s.root), s.root, s.comp.Dir, true))
 	}
 	if w, ok := r.buildWork(c, goEntry(c.Manifest), root, code); ok {
 		plan.work = &w

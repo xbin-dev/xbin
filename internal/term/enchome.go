@@ -25,10 +25,11 @@ package term
 //     sandboxes — fails the session with the reason. Never the plaintext
 //     home in its place, never a fresh home beside one.
 //
-// A copy of an encrypted home (D245, a tile the person has not trusted)
-// cannot be made yet (WP4): such a session is refused, and says so
-// (ErrCopyOfEncryptedHome) — a person whose home is plaintext gets the copy
-// exactly as before.
+// A tile's fresh home for a person whose home is encrypted (D255, a tile
+// they have not trusted) cannot be made yet (WP4): D255 keeps it under
+// data/home-copies, unencrypted. Such a session is refused, and says so
+// (ErrFreshOfEncryptedHome) — a person whose home is plaintext gets the
+// fresh home as D255 makes it.
 
 import (
 	"context"
@@ -145,8 +146,8 @@ func (m *Manager) decideHomeStore(o *openOpts) error {
 	}
 	h, err := m.Homes.LookAs(o.userID, o.pin)
 	if err != nil {
-		if o.home.mode == HomeCopy {
-			return fmt.Errorf("this tile's copy of your home could not be mounted, and your real home is not opened on %s: %w", o.home.src.Tile, err)
+		if o.home.mode == HomeFresh {
+			return fmt.Errorf("this tile's own home for you could not be prepared, and your real home is not opened on %s: %w", o.home.src.Tile, err)
 		}
 		return homeRefusal(err)
 	}
@@ -156,11 +157,11 @@ func (m *Manager) decideHomeStore(o *openOpts) error {
 		// shell with HOME= a path — never for a home that is a volume
 		return homeRefusal(errors.New("this workspace runs without sandboxes (--isolate), and your home is encrypted: it is only mounted inside one, never on the host"))
 	}
-	if o.home.mode == HomeCopy && h.Encrypted {
-		// a copy of an encrypted home is kept inside its volume — WP4, not
-		// built: refused here, before anything is made (homeBind refuses
-		// it again)
-		return fmt.Errorf("%w on %s: %s", ErrCopyOfEncryptedHome, o.home.src.Tile, o.home.why)
+	if o.home.mode == HomeFresh && h.Encrypted {
+		// a fresh home of an encrypted home is kept inside its volume —
+		// WP4, not built: refused here, before anything is made (homeBind
+		// refuses it again)
+		return fmt.Errorf("%w on %s: %s", ErrFreshOfEncryptedHome, o.home.src.Tile, o.home.why)
 	}
 	return nil
 }
@@ -201,35 +202,35 @@ func homeRefusal(err error) error {
 // encryptedFor answers whether homeKey's home is (or is to be born)
 // encrypted — the copy check of homeBind (EncryptedHome when a test wires
 // that instead).
-func (m *Manager) encryptedFor(homeKey, userID string) (bool, error) {
+func (m *Manager) encryptedFor(homeKey, userID string, pin homestore.Pin) (bool, error) {
 	if m.EncryptedHome != nil {
 		return m.EncryptedHome(homeKey)
 	}
 	if m.Homes == nil || userID == "" {
 		return false, nil
 	}
-	h, err := m.Homes.LookAs(userID, homestore.Pin{})
+	h, err := m.Homes.LookAs(userID, pin)
 	return h.Encrypted, err
 }
 
 // encHomeBind is the bind of an encrypted home (homeBind, the person's own
 // home): a lease on the volume, a clone of its overlay at the session's
-// $HOME. The lease is released once the session's sandbox is gone — or
-// at once when it never starts.
-func (m *Manager) encHomeBind(homeDir string, o openOpts) (b *sandbox.Bind, started, release func(), err error) {
+// $HOME. The lease — and the clone xbind holds — are released once the
+// session's sandbox is gone, or at once when it never starts.
+func (m *Manager) encHomeBind(homeDir string, o openOpts) (b *sandbox.Bind, release func(), err error) {
 	h, err := m.Homes.OpenAs(o.userID, o.pin)
 	if err != nil {
-		return nil, nil, nil, homeRefusal(err)
+		return nil, nil, homeRefusal(err)
 	}
 	if !h.Encrypted || h.Lease == nil {
 		// it was judged encrypted (prepare made nothing on the host) and is
 		// not now: never a plaintext home made in its place mid-start
-		return nil, nil, nil, homeRefusal(errors.New("where your home is kept changed while this session was starting; start it again"))
+		return nil, nil, homeRefusal(errors.New("where your home is kept changed while this session was starting; start it again"))
 	}
 	f, err := h.Lease.Mount()
 	if err != nil {
 		m.releaseEnc(h.Lease, h.Account)
-		return nil, nil, nil, homeRefusal(err)
+		return nil, nil, homeRefusal(err)
 	}
 	if !h.Seeded {
 		// a home xbind's record does not say has its skeleton — born now, or
@@ -249,7 +250,7 @@ func (m *Manager) encHomeBind(homeDir string, o openOpts) (b *sandbox.Bind, star
 		o.launch.enc = el
 	}
 	var once sync.Once
-	return &sandbox.Bind{Dst: homeDir, Mount: f}, func() { f.Close() }, func() {
+	return &sandbox.Bind{Dst: homeDir, Mount: f}, func() {
 		once.Do(func() {
 			f.Close()
 			close(el.stop)
@@ -391,7 +392,8 @@ func (m *Manager) seedEncrypted(l homestore.SessionLease) error {
 		}
 	}
 	return run(confine.Cmd{
-		Argv:    []string{"sh", "-c", script},
+		Argv: []string{"sh", "-c", script},
+		// bind-ok: src is xbind's own temporary directory, made by MkdirTemp above (0700) in xbind's TMPDIR — no sandbox is given a component of it
 		Binds:   []sandbox.Bind{confine.Mounted(clone, "/home/new", false), confine.At(src, "/skeleton", true)},
 		Timeout: 60 * time.Second,
 	})

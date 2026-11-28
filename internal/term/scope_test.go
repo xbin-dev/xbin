@@ -16,9 +16,9 @@ func rwRO(binds []sandbox.Bind) (rw, ro map[string]bool) {
 			continue // masks carry no Src; checked separately via masked()
 		}
 		if b.RO {
-			ro[b.Src] = true
+			ro[b.Source()] = true
 		} else {
-			rw[b.Src] = true
+			rw[b.Source()] = true
 		}
 	}
 	return
@@ -92,7 +92,7 @@ func TestScopedBinds(t *testing.T) {
 	sb := scopedBinds(root, "apps/welcome", "apps/welcome", home, extra, nil)
 	var wsBind *sandbox.Bind
 	for i := range sb {
-		if sb[i].Dst == root && sb[i].Src == root {
+		if sb[i].Dst == root && sb[i].Source() == root {
 			wsBind = &sb[i]
 			break
 		}
@@ -109,7 +109,7 @@ func TestScopedBinds(t *testing.T) {
 		t.Errorf("workspace root bind must be Layout")
 	}
 	for _, b := range sb {
-		if b.Layout && b.Src != root {
+		if b.Layout && b.Source() != root {
 			t.Errorf("%s -> %s is Layout: only the workspace root's entries are the host's", b.Src, b.Dst)
 		}
 	}
@@ -168,7 +168,7 @@ func TestScopedBindsView(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	view := t.TempDir()
+	view := filepath.Join(root, ".xbin", "term", "view-x") // where stageView makes one
 	extra := []sandbox.Bind{{Src: "/sdk", Dst: "/sdk", RO: true}}
 	sb := scopedBindsView(root, "apps/mine", "apps/mine", home, view, []string{"apps/mine", "apps/friend"}, extra)
 
@@ -179,10 +179,10 @@ func TestScopedBindsView(t *testing.T) {
 	// The view covers the root read-only; the REAL root is never bound.
 	viewAtRoot := false
 	for _, b := range sb {
-		if b.Dst == root && b.Src == view && b.RO {
+		if b.Dst == root && b.Source() == view && b.Sub == "view-x" && b.RO { // from .xbin/term, its own entry never followed
 			viewAtRoot = true
 		}
-		if b.Src == root {
+		if b.Source() == root {
 			t.Fatalf("the real workspace root must not be bound: %+v", b)
 		}
 	}
@@ -203,7 +203,7 @@ func TestScopedBindsView(t *testing.T) {
 	}
 	// The unreadable tile appears in NO bind — not even as a mask.
 	for _, b := range sb {
-		if strings.Contains(b.Src, "apps/secret") || strings.Contains(b.Dst, "apps/secret") {
+		if strings.Contains(b.Source(), "apps/secret") || strings.Contains(b.Dst, "apps/secret") {
 			t.Errorf("unreadable tile must not appear in the plan: %+v", b)
 		}
 	}

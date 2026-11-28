@@ -988,4 +988,4 @@ async function handOff(page, ctx, check, wasOpen, skip) {
 }
 const text = (page, sel) => page.textContent(sel).then((t) => (t || '').replace(/\s+/g, ' ').trim());
 
-module.exports = { agentChrome };
+module.exports = { agentChrome, fakeDelegation }; // (fakeDelegation: approvalhome.js draws its sheet on it too)

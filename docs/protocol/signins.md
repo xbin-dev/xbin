@@ -57,8 +57,14 @@ DELETE /agent/signins/trust/<id>  a person. → {ok, ended}: no longer
                                    sign-in, or with your real home, are
                                    ended
 DELETE /agent/signins/homes/<id>  a person. → {ok, tile, ended}: forget
-                                   what that tile wrote to your home (its
-                                   copy; your real home is not touched)
+                                   that tile's fresh home (your real home
+                                   is not touched)
+GET    /agent/signins/home        a person. ?tile=<p> → {home}: the home a
+                                   session of yours there would get now,
+                                   and the question (D255, below)
+PUT    /agent/signins/home        a person. {tile, choice: "fresh" |
+                                   "trust", basis?, shown?} → {home,
+                                   ended?, trust?}: your answer
 ```
 
 **No answer of any route carries a secret, or a part of one** — not a
@@ -266,32 +272,78 @@ viewing as them (403). **The root token itself** (a browser or CLI
 session on it — not a terminal token of one of its shells) may call
 `GET /agent/signins`, `POST /agent/signins/trust`, `DELETE
 /agent/signins/trust/{id}` and `DELETE /agent/signins/homes/{id}`: it
-keeps trust answers and copies of its own, under the key of its home,
-and never a saved sign-in (every other `/agent/signins` route answers it
+keeps trust answers and fresh homes of its own, under the key of its
+home, and may call `GET` and `PUT /agent/signins/home` too — and never a
+saved sign-in (every other `/agent/signins` route answers it
 403). The agent's page may open the
 sign-in card (`xbin:agent-open-signin`); no message answers it.
 
 ## Your home on a tile that isn't only yours
 
-The same answer decides which home a session mounts (D245,
+The same answer decides which home a session mounts (D245, D255,
 [agent-signins.md](../agent-signins.md#your-home-on-a-tile-that-isnt-only-yours)).
 A person has one home for all their tiles. On a tile whose source isn't
 only theirs and that they have not trusted, their terminals and agent
-sessions read that home and write to a **copy** kept for that tile: what
-the tile's code writes under `~` never reaches the real home. Everywhere
-else — their own tiles, trusted ones — the home is the real one.
+sessions have a **fresh home**: one that exists only for them on that
+tile, seeded with the skeleton a new home gets (`.bashrc`,
+`.bash_profile`, `.zshrc`) and **nothing of their real home** — not
+read, not written. It is kept from session to session. Everywhere else —
+their own tiles, trusted ones — the home is the real one.
 
-Every session row (`GET /term/sessions`, `POST /term/sessions`, `GET
-/term/sessions/<id>`) carries it, fixed at the session's start:
+**The question.** Where a person has no answer for such a tile, a client
+that can ask asks before their first session there: which home — **a
+fresh home here** (the default) or **trust this tile** (their real home
+read-write, and their saved sign-in used: `POST /agent/signins/trust`'s
+answer). The answer is remembered per person and tile:
+
+`GET /agent/signins/home?tile=<path>` → `{home}`, the home a session of
+theirs there would get now:
 
 ```
-home: { mode: "own" | "copy",   // "home: yours" | "home: this tile's copy
-                                //  (changes stay on this tile)"
-        why?,                   // why it is the copy
+home: { mode: "own" | "fresh",
+        ask?,         // no answer yet: ask (with trust's facts) before a session starts
+        choice?,      // "fresh" | "trust": the answer remembered
+        trusted?,     // the real home because they trust the tile
+        why?, confined?, unsandboxed?, docs,
+        trust?,       // the question (as here.trust): the tile, its owner, who can
+                      //  change it, who could before — and its basis
+        fresh? }      // the tile's fresh home, as a homes row (unmeasured)
+```
+
+`PUT /agent/signins/home {tile, choice, basis?, shown?}` is the answer.
+`choice: "trust"` takes `basis` and `shown` and is refused exactly as
+`POST /agent/signins/trust` is (409 `{changed, trust}`, 409 `{changed,
+reload, trust}`, 403 when trusting is off). `choice: "fresh"` — "use a
+fresh home here" — withdraws a trust in that tile (the caller's sessions
+there with their real home or a saved sign-in are ended: `ended`) and is
+remembered. 409 when the tile is the caller's alone; 404 no such tile.
+Trusting (either route) forgets a remembered "fresh", so a trust that goes
+void later asks again; `DELETE /agent/signins/trust/<id>` remembers
+"fresh" for its tile.
+
+**The capability word.** A start says it asks with **`home: "ask"`** in
+`POST /term/sessions`, **`home=ask`** on `/ws/term`. With it and no
+answer, the start is **409 `{error, needsHome, docs}`** — `needsHome` is
+the question — and nothing starts (no session, no sandbox, no fresh home
+made). Without it — an older page, the app, `bx`, a script — such a
+session starts on the fresh home (never a refusal), and its first lines
+(a terminal) or its first notice (an agent session) say that nobody asked,
+which home it has, and how to change it. A person's workspace agent's
+start is answered on its approval (below).
+
+Every session row (`GET /term/sessions`, `POST /term/sessions`, `GET
+/term/sessions/<id>`) carries its home, fixed at the session's start:
+
+```
+home: { mode: "own" | "fresh",  // "home: yours" | "home: fresh here"
+        why?,                   // why it is the fresh home
         kept?,                  // it restarted or resumed a session that ran
-                                //  on the copy, and stays on it
-        confined?,              // an admin's (the root token's) session on
-                                //  the copy: it has a member's sandbox —
+                                //  on the fresh home, and stays on it
+        ask?,                   // it started with no answer (its client
+                                //  couldn't ask)
+        choice?, trusted?,      // as above
+        confined?,              // an admin's (the root token's) session on a
+                                //  fresh home: it has a member's sandbox —
                                 //  the restricted tier, its view, no host
                                 //  network — until they trust the tile
         netInstead?,            // it asked for the host's network, which a
@@ -299,8 +351,8 @@ home: { mode: "own" | "copy",   // "home: yours" | "home: this tile's copy
                                 //  it runs on instead (its label)
         unsandboxed?,           // the workspace runs without sandboxes:
                                 //  nothing is protected
-        trust?,                 // the question (as here.trust) whose answer
-                                //  gives NEW sessions there the real home
+        trust?,                 // the question whose answer gives NEW
+                                //  sessions there the real home
         encryption?,            // how the home is kept on the host's disk
                                 //  (D254): "encrypted" | "not encrypted yet"
                                 //  | "not encrypted" (the root token's home,
@@ -312,59 +364,86 @@ home: { mode: "own" | "copy",   // "home: yours" | "home: this tile's copy
 
 `encryption` is an element of its own: a client shows it beside the
 home's words, never joined to them. Where a session would be refused for
-its home — the vault is sealed and the home is (or is to be) encrypted; a
-copy of an encrypted home on a tile the person has not trusted, which
-cannot be made yet — `GET /agent/signins?tile=` says so in `why`
-before the click ([protocol/homes.md](homes.md)).
+its home — the vault is sealed and the home is (or is to be) encrypted —
+`GET /agent/signins?tile=` says so in `why` before the click
+([protocol/homes.md](homes.md)).
 
-`GET /agent/signins?tile=<path>` answers `home` the same way for a session
-the caller would open there now, with `copy` — the tile's copy, when there
-is one — and `homes`, all the caller's copies:
+`mode` read `copy` before D255 (a copy-on-write view of the real home);
+a session that ran on one resumes on the tile's fresh home — a new one:
+that copy is kept as it was and never used (a `before` row below).
+
+`GET /agent/signins?tile=<path>` answers `home` the same way, with
+`copy` — the tile's fresh home, when there is one — and `homes`, all the
+caller's fresh homes:
 
 ```
 homes: [{ id, tile, name?, created, bytes,   // bytes -1: not measured
           sessions,                           // live sessions on it
           gone?,                              // its tile is gone — deleted, or made again
                                               //  at its path: never mounted again, KEPT
-                                              //  until forgotten (xbind removes no copy)
+                                              //  until forgotten (xbind removes none)
+          before?,                            // this row is the copy of your home an earlier
+                                              //  xbin (v0.3.82–85) kept for the tile: kept as
+                                              //  it was, never mounted or used; it may hold
+                                              //  copies of real-home files changed there. Its
+                                              //  id is the layer's + ".before"; sessions 0
+          chosen?,                            // you answered "a fresh home here"
           unused }]                           // the tile is trusted now: kept, not used
-kept:  [{ user, id, tile, name?, created, bytes, gone? }]   // admins only: the copies kept from
-                                              //  accounts that no longer exist
+kept:  [{ user, id, tile, name?, created, bytes, gone? }]   // admins only: the fresh homes kept
+                                              //  from accounts that no longer exist
 ```
 
-Trusting a tile (`POST /agent/signins/trust`) merges nothing into the real
-home, and there is no route that copies a copy over. New sessions on the
-tile then mount the real home; the ones already open stay on the copy
-(`kept` after a restart). A trust that stops holding ends the sessions
-that have the real home on that tile; the next one is on the copy as it
-was left. `DELETE /agent/signins/homes/<id>` removes a copy: the caller's
-sessions on it are ended first (`ended`), a start under way on it is
-waited for (up to 20 s) and ends as it registers; **409** when one is
-still starting or ending then — nothing was removed, ask again; 404 when
-it isn't theirs. With **`?of=<user>`** an admin forgets a copy kept from
-an account that no longer exists (404 for a living account's, the root
-token's, or a caller who is no admin). **xbind never removes a copy by
-itself**: a moved or renamed tile keeps its copies (`tile` follows it), a
-deleted or re-made tile's are listed `gone`, a deleted account's are
-listed in `kept`.
+Trusting a tile copies nothing either way: the fresh home is kept, not
+used, and is used again if the trust stops holding. New sessions on the
+tile then mount the real home; the ones already open stay on the fresh
+home (`kept` after a restart). A trust that stops holding ends the
+sessions that have the real home on that tile. `DELETE
+/agent/signins/homes/<id>` removes a fresh home: the caller's sessions on
+it are ended first (`ended`), a start under way on it is waited for (up to
+20 s) and ends as it registers; **409** when one is still starting or
+ending then — nothing was removed, ask again; 404 when it isn't theirs.
+With an id ending `.before` it removes the copy kept from before instead
+(no session is on it: `ended` 0), and leaves the tile's fresh home.
+With **`?of=<user>`** an admin forgets one kept from an account that no
+longer exists (404 for a living account's, the root token's, or a caller
+who is no admin). **xbind never removes a fresh home by itself**: a moved
+or renamed tile keeps them (`tile` follows it), a deleted or re-made
+tile's are listed `gone`, a deleted account's are listed in `kept`.
+
+The tile is read again where its fresh home is had: one deleted and made
+again at its path while the session was being opened (another identity),
+or whose identity can't be read just then, fails the start — no home is
+mounted, neither the old tile's fresh home nor a new one.
 
 A session is judged when it is opened and **again when it is listed** if
 anything that ends sessions happened in between (a start takes seconds; a
 VM's, longer): one that would no longer get its real home, or the saved
 sign-in it carries, is ended with the reason as its first frame. A
 session opened with a terminal's token (`bx agent` in a shell) has the
-real home only when the session that token was minted for has it; the
-root token's terminals' tokens are the root token's.
+real home only when the session that token was minted for has it, and
+otherwise that tile's fresh home; it is never asked. The root token's
+terminals' tokens are the root token's.
 
 A session that has its person's real home is that person's alone: an
 admin's attach (`/ws/term?session=`) and the per-session routes answer 403
 for anyone else, as on a partitioned tile; ending it stays allowed. A
-session on a copy is confined like a member's whoever opened it
-(`home.confined` for an admin and the root token). A
-copy that cannot be mounted fails the session's start with the reason —
-`400` on `/ws/term`, `POST /term/sessions` — and the real home is not
-opened in its place. Without `--isolate` there are no sandboxes and no
-copies: `home.mode` is `own` with `unsandboxed: true`.
+session on a fresh home is confined like a member's whoever opened it
+(`home.confined` for an admin and the root token). A fresh home that
+cannot be had fails the session's start with the reason — `400` on
+`/ws/term`, `POST /term/sessions` — and the real home is not opened in its
+place. Without `--isolate` there are no sandboxes and no fresh homes:
+`home.mode` is `own` with `unsandboxed: true`.
+
+**A workspace agent's start** carries a Home line on its approval:
+`preview.session.home: {mode, trust?}` — `trust` (the question) where the
+tile isn't the person's and they have not trusted it. Their sheet
+preselects the fresh home; `POST /delegate/requests/{id}/approve {home:
+"fresh" | "trust", shown}` says how they left it: `"trust"` is their trust
+in the tile, kept like a ticked trust line (basis-bound; it needs no
+`signin`), `"fresh"` remembers the fresh home for the tile; a body without
+`home` (a client that drew no Home line) answers nothing. A start their
+preference lets go unasked gets the fresh home where they have no trust.
+The agent reads its session's `home.mode` and nothing else of it.
 
 ## The switches
 

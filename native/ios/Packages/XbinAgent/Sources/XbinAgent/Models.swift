@@ -90,6 +90,9 @@ public struct SessionInfo: JSONBacked, Sendable, Hashable, Identifiable {
     public let status: SessionStatus?
     /// Unanswered permission requests.
     public let pending: Int
+    /// The session's home (D255): "own", "fresh" (the tile's fresh home —
+    /// "copy", D245's word, reads as fresh), or "" (an xbind before it).
+    public let home: String
 
     public init?(json: JSONValue) {
         guard let id = json["id"]?.string, !id.isEmpty else { return nil }
@@ -113,9 +116,13 @@ public struct SessionInfo: JSONBacked, Sendable, Hashable, Identifiable {
         model = json["model"]?.string ?? ""
         status = json["status"]?.string.map(SessionStatus.init(rawValue:))
         self.pending = json["pending"]?.int ?? 0
+        let h = json["home"]?["mode"]?.string ?? ""
+        home = h == "copy" ? "fresh" : h
     }
 
     public var isAgent: Bool { kind == "agent" }
+    /// On the tile's fresh home: a login made here is written there.
+    public var homeIsFresh: Bool { home == "fresh" }
     public var createdDate: Date? { parseTime(created) }
     public var lastActiveDate: Date? { parseTime(lastActive) }
 }

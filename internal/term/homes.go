@@ -24,6 +24,11 @@ const ownerHomeKey = "owner"
 // once users exist, so that collision is theoretical.)
 func HomeKey(p auth.Principal) string { return sanitizeHomeKey(p.UserID) }
 
+// HomeKeyOf is HomeKey for the key a person's trust answers are kept
+// under: an account id, or signins.RootTokenUser ("owner": the root
+// token's home).
+func HomeKeyOf(user string) string { return sanitizeHomeKey(user) }
+
 // sanitizeHomeKey makes a user id safe as a directory name. Anything outside
 // [a-zA-Z0-9._-] becomes '_'; empty or dots-only ids fall back to "owner".
 func sanitizeHomeKey(id string) string {

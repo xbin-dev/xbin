@@ -1,12 +1,17 @@
 package term
 
-// home_test.go — the home rule (home.go) and the copies' store
-// (homecopy.go), without sandboxes: what a session is given, by whom it is
-// opened and what stands on the tile; the layers' life. The mounts
-// themselves are home_linux_test.go's, under isolation.
+// home_test.go — the home rule (home.go) and the fresh homes' store
+// (homefresh.go), without sandboxes: what a session is given, by whom it is
+// opened and what stands on the tile; the question; the homes' life. The
+// mounts themselves are home_linux_test.go's, under isolation.
 
 import (
+	"archive/tar"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,10 +23,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/creack/pty"
-
 	"github.com/xbin-dev/xbin/internal/auth"
-	"github.com/xbin-dev/xbin/internal/layers"
+	"github.com/xbin-dev/xbin/internal/confine"
+	"github.com/xbin-dev/xbin/internal/pty"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/signins"
 	"github.com/xbin-dev/xbin/internal/termwire"
@@ -175,20 +179,20 @@ func TestHomeRule(t *testing.T) {
 		why  string // in the plan's why
 	}{
 		{"her own tile", alice, "apps/alice", HomeOwn, ""},
-		{"another person's tile", alice, "apps/bob", HomeCopy, "it belongs to bob"},
-		{"an org's tile", alice, "apps/org", HomeCopy, "it belongs to the org acme"},
-		{"the workspace's tile, not an admin", alice, "apps/ws", HomeCopy, "it belongs to the workspace"},
+		{"another person's tile", alice, "apps/bob", HomeFresh, "it belongs to bob"},
+		{"an org's tile", alice, "apps/org", HomeFresh, "it belongs to the org acme"},
+		{"the workspace's tile, not an admin", alice, "apps/ws", HomeFresh, "it belongs to the workspace"},
 		{"the workspace's tile, an admin", root, "apps/ws", HomeOwn, ""},
-		{"her own tile a non-admin can change", alice, "apps/shared", HomeCopy, "bob can change it"},
-		{"another person's tile, an admin", root, "apps/bob", HomeCopy, "it belongs to bob"},
+		{"her own tile a non-admin can change", alice, "apps/shared", HomeFresh, "bob can change it"},
+		{"another person's tile, an admin", root, "apps/bob", HomeFresh, "it belongs to bob"},
 		{"the root token, the workspace's tile", token, "apps/ws", HomeOwn, ""},
-		{"the root token, a person's tile", token, "apps/bob", HomeCopy, "it belongs to bob"},
+		{"the root token, a person's tile", token, "apps/bob", HomeFresh, "it belongs to bob"},
 		{"her workspace agent, her own tile", delegate, "apps/alice", HomeOwn, ""},
-		{"her workspace agent, another's tile", delegate, "apps/bob", HomeCopy, "it belongs to bob"},
-		{"view-as, her own tile", auth.Principal{UserID: "alice", User: alice.User, Via: "session", Impersonator: "root"}, "apps/alice", HomeCopy, "viewing as someone"},
-		{"a frame's token, her own tile", auth.Principal{UserID: "alice", User: alice.User, Via: "frame", Component: "apps/alice"}, "apps/alice", HomeCopy, "a tile's credentials"},
-		{"a backend's token", auth.Principal{Via: "instance", Component: "apps/alice"}, "apps/alice", HomeCopy, "a tile's credentials"},
-		{"a terminal's token with no session there", auth.Principal{UserID: "alice", User: alice.User, Via: "terminal", Component: "apps/alice"}, "apps/alice", HomeCopy, "a terminal's token"},
+		{"her workspace agent, another's tile", delegate, "apps/bob", HomeFresh, "it belongs to bob"},
+		{"view-as, her own tile", auth.Principal{UserID: "alice", User: alice.User, Via: "session", Impersonator: "root"}, "apps/alice", HomeFresh, "viewing as someone"},
+		{"a frame's token, her own tile", auth.Principal{UserID: "alice", User: alice.User, Via: "frame", Component: "apps/alice"}, "apps/alice", HomeFresh, "a tile's credentials"},
+		{"a backend's token", auth.Principal{Via: "instance", Component: "apps/alice"}, "apps/alice", HomeFresh, "a tile's credentials"},
+		{"a terminal's token with no session there", auth.Principal{UserID: "alice", User: alice.User, Via: "terminal", Component: "apps/alice"}, "apps/alice", HomeFresh, "a terminal's token"},
 	} {
 		pl := m.homePlanFor(c.p, c.tile, false)
 		if pl.mode != c.want || !pl.guarded || pl.refuse != "" || !strings.Contains(pl.why, c.why) {
@@ -212,7 +216,7 @@ func TestHomeRule(t *testing.T) {
 		}
 	}
 	// a row the workspace agent reads names no owner and no editor
-	if v := m.homePlanFor(delegate, "apps/bob", false).view(m, true); v.Mode != HomeCopy || v.Why != "" || v.Trust != nil {
+	if v := m.homePlanFor(delegate, "apps/bob", false).view(m, true); v.Mode != HomeFresh || v.Why != "" || v.Trust != nil {
 		t.Errorf("an agent-started session's row: %+v", v)
 	}
 
@@ -225,11 +229,11 @@ func TestHomeRule(t *testing.T) {
 		t.Fatalf("her agent on a tile she trusted: %+v", pl)
 	}
 	tiles.set("apps/bob", func(x *homeTile) { x.editors = []string{"carol"} }) // someone new can change it
-	if pl := m.homePlanFor(alice, "apps/bob", false); pl.mode != HomeCopy || !strings.Contains(pl.why, "carol can change it") {
+	if pl := m.homePlanFor(alice, "apps/bob", false); pl.mode != HomeFresh || !strings.Contains(pl.why, "carol can change it") {
 		t.Fatalf("a new editor after the trust: %+v", pl)
 	}
 	tiles.set("apps/bob", func(x *homeTile) { x.editors = nil })
-	if pl := m.homePlanFor(alice, "apps/bob", false); pl.mode != HomeCopy {
+	if pl := m.homePlanFor(alice, "apps/bob", false); pl.mode != HomeFresh {
 		t.Fatalf("a void trust stays void: %+v", pl)
 	}
 
@@ -238,7 +242,7 @@ func TestHomeRule(t *testing.T) {
 	if _, err := store.SetTrustPolicy(false); err != nil {
 		t.Fatal(err)
 	}
-	if pl := m.homePlanFor(alice, "apps/org", false); pl.mode != HomeCopy || pl.trust == nil || pl.trust.Allowed || !strings.Contains(pl.why, "switched off") {
+	if pl := m.homePlanFor(alice, "apps/org", false); pl.mode != HomeFresh || pl.trust == nil || pl.trust.Allowed || !strings.Contains(pl.why, "switched off") {
 		t.Fatalf("trusting off: %+v trust %+v", pl, pl.trust)
 	}
 	if _, err := store.SetTrustPolicy(true); err != nil {
@@ -250,21 +254,21 @@ func TestHomeRule(t *testing.T) {
 
 	// a restart or a resume of a session that ran on the copy stays on it —
 	// on her own tile too; never the other way
-	if pl := m.homePlanFor(alice, "apps/alice", true); pl.mode != HomeCopy || !pl.kept {
+	if pl := m.homePlanFor(alice, "apps/alice", true); pl.mode != HomeFresh || !pl.kept {
 		t.Fatalf("kept on her own tile: %+v", pl)
 	}
-	if pl := m.homePlanFor(alice, "apps/org", true); pl.mode != HomeCopy || !pl.kept {
+	if pl := m.homePlanFor(alice, "apps/org", true); pl.mode != HomeFresh || !pl.kept {
 		t.Fatalf("kept on a trusted tile: %+v", pl)
 	}
 
 	// no identity, or no tile: the open is refused — never the real home
-	if pl := m.homePlanFor(alice, "apps/noid", false); pl.mode != HomeCopy || !strings.Contains(pl.refuse, "your real home is not opened there") {
+	if pl := m.homePlanFor(alice, "apps/noid", false); pl.mode != HomeFresh || !strings.Contains(pl.refuse, "your real home is not opened there") {
 		t.Fatalf("a tile without an identity: %+v", pl)
 	}
-	if pl := m.homePlanFor(alice, "apps/nowhere", false); pl.mode != HomeCopy || pl.refuse == "" {
+	if pl := m.homePlanFor(alice, "apps/nowhere", false); pl.mode != HomeFresh || pl.refuse == "" {
 		t.Fatalf("no tile: %+v", pl)
 	}
-	if _, _, _, _, _, err := m.prepare(&openOpts{cwd: "apps/x", homeKey: "alice", home: m.homePlanFor(alice, "apps/noid", false)}); err == nil || !strings.Contains(err.Error(), "can't keep a copy") {
+	if _, _, _, _, _, err := m.prepare(&openOpts{cwd: "apps/x", homeKey: "alice", home: m.homePlanFor(alice, "apps/noid", false)}); err == nil || !strings.Contains(err.Error(), "can't keep a home of its own") {
 		t.Fatalf("prepare with a refused home: %v", err)
 	}
 	if fi, err := os.Stat(HomeDir(m.Root, "alice")); err == nil {
@@ -301,68 +305,53 @@ func TestHomeRuleWithoutSandboxesOrRule(t *testing.T) {
 	if pl.mode != "" || pl.guarded || pl.view(m, false) != nil {
 		t.Fatalf("no rule wired: %+v", pl)
 	}
-	if b, _, _, _, err := m.homeBind(home, openOpts{homeKey: "alice", home: pl}); err != nil || b == nil || b.Mount != nil || b.Src != home {
+	if b, _, _, err := m.homeBind(home, openOpts{homeKey: "alice", home: pl}); err != nil || b == nil || b.Mount != nil || b.Source() != home || b.Sub != "alice" {
 		t.Fatalf("no rule wired: bind %+v err %v", b, err)
 	}
 
 	// the rule wired, and an open nobody decided a home for: refused
 	m.SigninSource = signins.RootTokenSource(tiles.source)
-	if b, _, _, _, err := m.homeBind(home, openOpts{homeKey: "alice"}); err == nil || b != nil {
+	if b, _, _, err := m.homeBind(home, openOpts{homeKey: "alice"}); err == nil || b != nil {
 		t.Fatalf("an undecided home was bound: %+v %v", b, err)
 	}
-	// the copy that can't be mounted is an error — never the real home
-	m.copies.start = func(sandbox.HoldSpec) (overlayHold, error) { return nil, errors.New("no user namespaces") }
-	b, _, _, _, err := m.homeBind(home, openOpts{homeKey: "alice", home: m.homePlanFor(alice, "apps/bob", false)})
-	if err == nil || b != nil || !strings.Contains(err.Error(), "your real home is not opened on apps/bob") || !strings.Contains(err.Error(), "no user namespaces") {
-		t.Fatalf("a copy that can't be mounted: bind %+v err %v", b, err)
+	// a fresh home that can't be prepared is an error — never the real home
+	m.HomeSkeleton = func() map[string][]byte { return map[string][]byte{".bashrc": []byte("# x\n")} }
+	m.copies.run = func(confine.Cmd) error { return errors.New("confined run: the sandbox could not start") }
+	b, _, _, err := m.homeBind(home, openOpts{homeKey: "alice", home: m.homePlanFor(alice, "apps/bob", false)})
+	if err == nil || b != nil || !strings.Contains(err.Error(), "your real home is not opened on apps/bob") || !strings.Contains(err.Error(), "could not start") {
+		t.Fatalf("a fresh home that can't be prepared: bind %+v err %v", b, err)
 	}
 }
 
-// fakeHold is a hold that mounts nothing: Mount hands out an open file.
-type fakeHold struct {
-	spec   sandbox.HoldSpec
-	done   chan struct{}
-	once   sync.Once
-	mounts atomic.Int32
-	closed atomic.Bool
-}
-
-func (h *fakeHold) Mount() (*os.File, error) {
-	select {
-	case <-h.done:
-		return nil, errors.New("the overlay's hold is gone")
-	default:
-	}
-	h.mounts.Add(1)
-	return os.Open(os.DevNull)
-}
-func (h *fakeHold) Done() <-chan struct{} { return h.done }
-func (h *fakeHold) Close() {
-	h.closed.Store(true)
-	h.once.Do(func() { close(h.done) })
-}
-
-// fakeHolds makes m's copies start fake holds, and lists them.
-func fakeHolds(m *Manager) *[]*fakeHold {
+// fakeRuns makes m's fresh homes' confined runs Go stand-ins, and lists
+// them: the seed extracts its tar stream into the directory (as tar would),
+// a whiteout clean records itself; sizes are 4096.
+func fakeRuns(t *testing.T, m *Manager) *[]confine.Cmd {
+	t.Helper()
 	var mu sync.Mutex
-	all := &[]*fakeHold{}
-	m.copies.start = func(hs sandbox.HoldSpec) (overlayHold, error) {
-		h := &fakeHold{spec: hs, done: make(chan struct{})}
+	all := &[]confine.Cmd{}
+	m.HomeSkeleton = func() map[string][]byte {
+		return map[string][]byte{".bashrc": []byte("# the skeleton's bashrc\n"), ".zshrc": []byte("# zshrc\n")}
+	}
+	m.copies.run = func(c confine.Cmd) error {
 		mu.Lock()
-		*all = append(*all, h)
+		*all = append(*all, c)
 		mu.Unlock()
-		return h, nil
+		if c.Argv[0] == "tar" {
+			return untar(c.Stdin, c.Argv[len(c.Argv)-1])
+		}
+		return nil
 	}
 	m.copies.usage = func(dir string) (int64, error) { return 4096, nil }
 	return all
 }
 
-// The layers: one per person and tile identity, one hold shared by the
-// sessions on it and ended with the last, a new layer for a tile made
-// again, the note said once, forget, the sweeps.
+// The fresh homes: one per person and tile identity, made once and seeded
+// by a confined run, shared by the sessions on it and counted, a new one
+// for a tile made again, the note said once, forget, the sweeps.
 func TestHomeLayerStore(t *testing.T) {
 	m, tiles, _ := homeRig(t)
-	holds := fakeHolds(m)
+	runs := fakeRuns(t, m)
 	tiles.set("apps/bob", func(x *homeTile) { x.owner = "user:bob" })
 	tiles.set("apps/org", func(x *homeTile) { x.owner = "org:acme" })
 	alice, carol := person("alice"), person("carol")
@@ -371,107 +360,99 @@ func TestHomeLayerStore(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := os.WriteFile(filepath.Join(HomeDir(m.Root, "alice"), "canary"), []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	open := func(p auth.Principal, tile string) (dir string, release func()) {
 		t.Helper()
 		o := openOpts{homeKey: HomeKey(p), home: m.homePlanFor(p, tile, false), launch: &sbxLaunch{}}
-		b, dir, started, release, err := m.homeBind(HomeDir(m.Root, HomeKey(p)), o)
-		if err != nil || b == nil || b.Mount == nil || b.Dst != HomeDir(m.Root, HomeKey(p)) {
+		b, dir, release, err := m.homeBind(HomeDir(m.Root, HomeKey(p)), o)
+		if err != nil || b == nil || b.Mount != nil || b.Dst != HomeDir(m.Root, HomeKey(p)) || b.Source() == b.Dst || b.RO {
 			t.Fatalf("%s on %s: bind %+v err %v", p.UserID, tile, b, err)
 		}
-		started()
+		if b.Source() != filepath.Join(dir, "home") || b.Src != filepath.Join(m.Root, "data", "home-copies") || b.Follow {
+			t.Fatalf("%s on %s: the bind's source %s is not its layer's home, named from data/home-copies with no link followed (%+v)", p.UserID, tile, b.Source(), b)
+		}
 		return dir, release
 	}
 
-	// two sessions of alice's on bob's tile: one layer, one hold, two clones
+	// two sessions of alice's on bob's tile: one fresh home, made and seeded once
 	d1, rel1 := open(alice, "apps/bob")
 	d2, rel2 := open(alice, "apps/bob")
-	if d1 != d2 || len(*holds) != 1 || (*holds)[0].mounts.Load() != 2 {
-		t.Fatalf("two sessions: layers %q %q, %d holds", d1, d2, len(*holds))
-	}
-	h := (*holds)[0]
-	if h.spec.Lower != HomeDir(m.Root, "alice") || h.spec.Upper != filepath.Join(d1, "upper") || h.spec.Work != filepath.Join(d1, "work") {
-		t.Fatalf("the hold's spec: %+v", h.spec)
+	if d1 != d2 || len(*runs) != 1 || (*runs)[0].Argv[0] != "tar" || (*runs)[0].Dir != filepath.Join(d1, "home") || (*runs)[0].FSCaps {
+		t.Fatalf("two sessions: layers %q %q, runs %+v", d1, d2, *runs)
 	}
 	if !strings.HasPrefix(d1, filepath.Join(m.Root, "data", "home-copies", "alice")+string(filepath.Separator)) {
 		t.Fatalf("the layer is at %s", d1)
 	}
-	if fi, err := os.Stat(filepath.Join(d1, "upper")); err != nil || fi.Mode().Perm() != 0o700 {
-		t.Fatalf("the upper: %v %v", fi, err)
+	home := filepath.Join(d1, "home")
+	if fi, err := os.Stat(home); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Fatalf("the fresh home: %v %v", fi, err)
 	}
-	// another tile, and another person on the same tile: other layers
+	// the skeleton, and NOTHING of the real home
+	if b, err := os.ReadFile(filepath.Join(home, ".bashrc")); err != nil || string(b) != "# the skeleton's bashrc\n" {
+		t.Fatalf("the skeleton's .bashrc: %q %v", b, err)
+	}
+	if _, err := os.Stat(filepath.Join(home, "canary")); !os.IsNotExist(err) {
+		t.Fatalf("the real home's file is in the fresh home: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(d1, "upper")); !os.IsNotExist(err) {
+		t.Fatalf("a fresh home made an upper: %v", err)
+	}
+	// another tile, and another person on the same tile: other homes
 	d3, rel3 := open(alice, "apps/org")
 	d4, rel4 := open(carol, "apps/bob")
-	if d3 == d1 || d4 == d1 || d4 == d3 || len(*holds) != 3 {
-		t.Fatalf("layers %q %q %q, %d holds", d1, d3, d4, len(*holds))
+	if d3 == d1 || d4 == d1 || d4 == d3 || len(*runs) != 3 {
+		t.Fatalf("layers %q %q %q, %d runs", d1, d3, d4, len(*runs))
 	}
-	if st, err := layers.Read(d1); err != nil || st.Overlay == "" {
-		t.Fatalf("the flavour stamp: %+v %v", st, err)
+	if m.copies.live(d1) != 2 {
+		t.Fatalf("two sessions on alice's home on bob's tile: live %d", m.copies.live(d1))
 	}
-
-	// the first of the two ends: the hold stays; the last: it is closed
 	rel1()
 	rel1() // (a second release of one session is nothing)
-	if h.closed.Load() || m.copies.live(d1) != 1 {
-		t.Fatalf("after the first session ended: closed %v, live %d", h.closed.Load(), m.copies.live(d1))
+	if m.copies.live(d1) != 1 {
+		t.Fatalf("after the first session ended: live %d", m.copies.live(d1))
 	}
 	rel2()
-	if !h.closed.Load() || m.copies.live(d1) != 0 {
-		t.Fatal("the last session ended and the hold stays")
+	if m.copies.live(d1) != 0 {
+		t.Fatal("the last session ended and is still counted")
 	}
-	// the next session starts a new hold on the same layer
+	// the next session: the same home, as it was — not seeded again
+	if err := os.WriteFile(filepath.Join(home, ".bashrc"), []byte("# hers now\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	d5, rel5 := open(alice, "apps/bob")
-	if d5 != d1 || len(*holds) != 4 {
-		t.Fatalf("the next session: layer %q, %d holds", d5, len(*holds))
+	if d5 != d1 || len(*runs) != 3 {
+		t.Fatalf("the next session: layer %q, %d runs", d5, len(*runs))
+	}
+	if b, _ := os.ReadFile(filepath.Join(home, ".bashrc")); string(b) != "# hers now\n" {
+		t.Fatalf("what she wrote there: %q", b)
 	}
 
-	// said once per layer
-	if !m.copies.tell(d1) || m.copies.tell(d1) {
-		t.Fatal("the copy's note is not said exactly once")
+	// said once per home
+	if _, first := m.copies.tell(d1); !first {
+		t.Fatal("the fresh home's note is not said")
+	}
+	if _, first := m.copies.tell(d1); first {
+		t.Fatal("the fresh home's note is said twice")
 	}
 
-	// the list: her layers, never carol's
+	// the list: her homes, never carol's
 	list := m.HomeCopies("alice")
 	if len(list) != 2 || list[0].Bytes != 4096 {
-		t.Fatalf("alice's copies: %+v", list)
+		t.Fatalf("alice's homes: %+v", list)
 	}
 	for _, hc := range list {
-		if hc.Tile == "apps/bob" && hc.Sessions != 1 || hc.Tile == "apps/org" && hc.Sessions != 1 || hc.Gone {
+		if hc.Tile == "apps/bob" && hc.Sessions != 1 || hc.Tile == "apps/org" && hc.Sessions != 1 || hc.Gone || hc.Before {
 			t.Errorf("row %+v", hc)
 		}
 	}
-	if id, ok := m.HomeCopyOn("alice", mustSource(t, tiles, "alice", "apps/bob")); !ok || id != filepath.Base(d1) {
-		t.Fatalf("HomeCopyOn: %q %v", id, ok)
+	if row := m.HomeCopyOn("alice", mustSource(t, tiles, "alice", "apps/bob")); row == nil || row.ID != filepath.Base(d1) || row.Bytes != -1 {
+		t.Fatalf("HomeCopyOn: %+v", row)
 	}
-
-	// a new layer is mounted with the kernel's overlay (a home is used by
-	// every uid of a session: homecopy.go startHold) and stamped; a layer
-	// is only ever mounted by the flavour that wrote it — one fuse-overlayfs
-	// wrote by fuse-overlayfs, and not at all where there is none any more
 	rel3()
-	if st, _ := layers.Read(d3); st.Overlay != layers.OverlayKernel || (*holds)[1].spec.Fuse != "" {
-		t.Fatalf("a new layer's flavour: %+v, hold %+v", st, (*holds)[1].spec)
-	}
-	if err := layers.Stamp(d3, layers.Stamps{Overlay: layers.OverlayFuse}); err != nil {
-		t.Fatal(err)
-	}
-	o := openOpts{homeKey: "alice", home: m.homePlanFor(alice, "apps/org", false)}
-	t.Setenv("XBIN_FUSE_OVERLAYFS", filepath.Join(m.Root, "no-fuse-overlayfs"))
-	if b, _, _, _, err := m.homeBind(HomeDir(m.Root, "alice"), o); err == nil || b != nil || !strings.Contains(err.Error(), "forget what this tile wrote") {
-		t.Fatalf("a layer fuse-overlayfs wrote, and no fuse-overlayfs: %+v %v", b, err)
-	}
-	fo := filepath.Join(m.Root, "fuse-overlayfs")
-	if err := os.WriteFile(fo, []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("XBIN_FUSE_OVERLAYFS", fo)
-	n := len(*holds)
-	_, _, _, relF, err := m.homeBind(HomeDir(m.Root, "alice"), o)
-	if err != nil || len(*holds) != n+1 || (*holds)[n].spec.Fuse != fo {
-		t.Fatalf("a layer fuse-overlayfs wrote, with one here: %v, hold %+v", err, (*holds)[len(*holds)-1].spec)
-	}
-	relF()
 
-	// forget: nobody else's, no path tricks; hers goes with its hold
+	// forget: nobody else's, no path tricks; hers goes
 	// (a layer's id is its tile's: carol's for bob's tile has the same one, under her own directory)
 	for _, bad := range []string{"", "..", ".", "../carol/" + filepath.Base(d4), "hc_nope"} {
 		if _, _, err := m.ForgetHomeCopy("alice", bad, "x"); !errors.Is(err, ErrNoHomeCopy) {
@@ -485,9 +466,6 @@ func TestHomeLayerStore(t *testing.T) {
 	}
 	if _, err := os.Stat(d1); !os.IsNotExist(err) {
 		t.Fatalf("the forgotten layer is still there: %v", err)
-	}
-	if !(*holds)[3].closed.Load() {
-		t.Fatal("the forgotten layer's hold still runs")
 	}
 	if _, err := os.Stat(d4); err != nil {
 		t.Fatalf("carol's layer went with alice's: %v", err)
@@ -592,7 +570,7 @@ func TestHomeLayerStore(t *testing.T) {
 	tiles.set("apps/kept", func(x *homeTile) { x.owner = "user:bob" })
 	live, relLive := open(carol, "apps/kept")
 	s := fakeSession(t, m, "carol", "apps/kept")
-	s.home = sessionHome{plan: homePlan{mode: HomeCopy, guarded: true}, dir: live}
+	s.home = sessionHome{plan: homePlan{mode: HomeFresh, guarded: true}, dir: live}
 	if n := m.EndHomeCopySessions("carol", "Your account was deleted, so this session was ended."); n != 1 {
 		t.Fatalf("the deleted account's sessions on its copies: ended %d", n)
 	}
@@ -644,36 +622,6 @@ func mustSource(t *testing.T, tiles *homeTiles, user, tile string) signins.Sourc
 		t.Fatalf("no tile %s", tile)
 	}
 	return src
-}
-
-// A hold that dies by itself is not reused: the next session starts another.
-func TestHomeLayerDeadHold(t *testing.T) {
-	m, tiles, _ := homeRig(t)
-	holds := fakeHolds(m)
-	tiles.set("apps/bob", func(x *homeTile) { x.owner = "user:bob" })
-	alice := person("alice")
-	home := HomeDir(m.Root, "alice")
-	if err := os.MkdirAll(home, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	o := openOpts{homeKey: "alice", home: m.homePlanFor(alice, "apps/bob", false)}
-	_, _, _, rel1, err := m.homeBind(home, o)
-	if err != nil {
-		t.Fatal(err)
-	}
-	(*holds)[0].once.Do(func() { close((*holds)[0].done) }) // fuse-overlayfs died
-	_, _, _, rel2, err := m.homeBind(home, o)
-	if err != nil || len(*holds) != 2 {
-		t.Fatalf("after the hold died: %v, %d holds", err, len(*holds))
-	}
-	rel1() // the dead hold's session ends late: the new hold is not its to end
-	if (*holds)[1].closed.Load() {
-		t.Fatal("the old session's end closed the new hold")
-	}
-	rel2()
-	if !(*holds)[1].closed.Load() {
-		t.Fatal("the new hold outlived its last session")
-	}
 }
 
 // liveSession puts a session in m as the rule would have started it for p
@@ -813,11 +761,11 @@ func TestHomeTerminalToken(t *testing.T) {
 	}
 	// a token no live session was opened with (or none at all): the copy
 	stray := auth.Principal{UserID: "alice", User: alice.User, Via: "terminal", Component: "apps/alice", TermRef: auth.TerminalRef("no-such-token")}
-	if pl := m.homePlanFor(stray, "apps/alice", false); pl.mode != HomeCopy {
+	if pl := m.homePlanFor(stray, "apps/alice", false); pl.mode != HomeFresh {
 		t.Fatalf("a token of no session: %+v", pl)
 	}
 	stray.TermRef = ""
-	if pl := m.homePlanFor(stray, "apps/alice", false); pl.mode != HomeCopy {
+	if pl := m.homePlanFor(stray, "apps/alice", false); pl.mode != HomeFresh {
 		t.Fatalf("a terminal principal without a reference: %+v", pl)
 	}
 	// bx agent in her own tile's shell: her real home, as the shell has
@@ -827,7 +775,7 @@ func TestHomeTerminalToken(t *testing.T) {
 	}
 	// on a tile she has not trusted the shell is on the copy, and so is what its token opens
 	onCopy := shell(alice, "apps/bob")
-	if pl := m.homePlanFor(tokenOf(onCopy, "alice"), "apps/bob", false); pl.mode != HomeCopy {
+	if pl := m.homePlanFor(tokenOf(onCopy, "alice"), "apps/bob", false); pl.mode != HomeFresh {
 		t.Fatalf("from an untrusted tile's shell: %+v", pl)
 	}
 	// she trusts the tile; a NEW shell there has the real home — the old one
@@ -839,18 +787,18 @@ func TestHomeTerminalToken(t *testing.T) {
 	if !fresh.realHome() || onCopy.realHome() {
 		t.Fatalf("after the trust: new shell real %v, old shell real %v", fresh.realHome(), onCopy.realHome())
 	}
-	if pl := m.homePlanFor(tokenOf(onCopy, "alice"), "apps/bob", false); pl.mode != HomeCopy || !strings.Contains(pl.why, "only when that terminal has it") {
+	if pl := m.homePlanFor(tokenOf(onCopy, "alice"), "apps/bob", false); pl.mode != HomeFresh || !strings.Contains(pl.why, "only when that terminal has it") {
 		t.Fatalf("the copy shell's token, with a real-home shell of hers beside it: %+v", pl)
 	}
 	if pl := m.homePlanFor(tokenOf(fresh, "alice"), "apps/bob", false); pl.mode != HomeOwn {
 		t.Fatalf("the real-home shell's token: %+v", pl)
 	}
 	// a token is its tile's and its person's: not another tile, not another person's home
-	if pl := m.homePlanFor(tokenOf(own, "alice"), "apps/bob", false); pl.mode != HomeCopy {
+	if pl := m.homePlanFor(tokenOf(own, "alice"), "apps/bob", false); pl.mode != HomeFresh {
 		t.Fatalf("her own tile's token on another tile: %+v", pl)
 	}
 	bobs := tokenOf(own, "bob")
-	if pl := m.homePlanFor(bobs, "apps/alice", false); pl.mode != HomeCopy {
+	if pl := m.homePlanFor(bobs, "apps/alice", false); pl.mode != HomeFresh {
 		t.Fatalf("her shell's token claiming to be bob's: %+v", pl)
 	}
 
@@ -873,7 +821,7 @@ func TestHomeTerminalToken(t *testing.T) {
 	if rootOnBob.realHome() {
 		t.Fatal("the root token has its real home on bob's tile")
 	}
-	if pl := m.homePlanFor(tokenOf(rootOnBob, ""), "apps/bob", false); pl.mode != HomeCopy {
+	if pl := m.homePlanFor(tokenOf(rootOnBob, ""), "apps/bob", false); pl.mode != HomeFresh {
 		t.Fatalf("bx agent in the root token's shell on bob's tile: %+v", pl)
 	}
 }
@@ -894,7 +842,7 @@ func TestHomeRootTokenTrust(t *testing.T) {
 		t.Fatal("who may answer as the root token")
 	}
 	pl := m.homePlanFor(token, "apps/bob", false)
-	if pl.mode != HomeCopy || pl.user != signins.RootTokenUser || pl.trust == nil || !pl.trust.Allowed || pl.trust.Basis == "" || !pl.confines() {
+	if pl.mode != HomeFresh || pl.user != signins.RootTokenUser || pl.trust == nil || !pl.trust.Allowed || pl.trust.Basis == "" || !pl.confines() {
 		t.Fatalf("the root token on bob's tile: %+v (question %+v)", pl, pl.trust)
 	}
 	// its own answer, for the question as shown
@@ -909,7 +857,7 @@ func TestHomeRootTokenTrust(t *testing.T) {
 		t.Fatalf("the root token after its answer: %+v", pl)
 	}
 	// a person's answers are not the token's, nor the token's a person's
-	if pl := m.homePlanFor(person("alice"), "apps/bob", false); pl.mode != HomeCopy {
+	if pl := m.homePlanFor(person("alice"), "apps/bob", false); pl.mode != HomeFresh {
 		t.Fatalf("alice after the root token's answer: %+v", pl)
 	}
 	s := liveSession(t, m, token, "apps/bob")
@@ -927,7 +875,7 @@ func TestHomeRootTokenTrust(t *testing.T) {
 		t.Fatalf("the sweep ended %d of the root token's sessions", n)
 	}
 	waitGone(t, m, s.ID)
-	if pl := m.homePlanFor(token, "apps/bob", false); pl.mode != HomeCopy || pl.trust == nil {
+	if pl := m.homePlanFor(token, "apps/bob", false); pl.mode != HomeFresh || pl.trust == nil {
 		t.Fatalf("the root token after mallory gained write: %+v", pl)
 	}
 	// answered again, then taken back
@@ -950,7 +898,7 @@ func TestHomeRootTokenTrust(t *testing.T) {
 // token's — is confined like a member's: the restricted tier and its view
 // of the workspace. Trusting the tile, and their own tiles, keep the
 // admin's sandbox. A restart or resume kept on the copy is confined too.
-func TestHomeCopyConfinesAdmins(t *testing.T) {
+func TestHomeFreshConfinesAdmins(t *testing.T) {
 	m, tiles, store := homeRig(t)
 	tiles.set("apps/ws", func(x *homeTile) {})
 	tiles.set("apps/bob", func(x *homeTile) { x.owner = "user:bob" })
@@ -970,11 +918,51 @@ func TestHomeCopyConfinesAdmins(t *testing.T) {
 		}
 		// a tile they have not trusted: a member's
 		o := open(p, "apps/bob")
-		if !o.restricted || o.rootFiles == nil || len(o.readable) != 2 || o.home.mode != HomeCopy || !o.home.confines() || !o.home.admin {
+		if !o.restricted || o.rootFiles == nil || len(o.readable) != 2 || o.home.mode != HomeFresh || !o.home.confines() || !o.home.admin {
 			t.Errorf("%s on bob's tile: restricted %v view %v readable %v home %+v", name, o.restricted, o.rootFiles != nil, o.readable, o.home)
 		}
 		if v := o.home.view(m, false); v == nil || !v.Confined {
 			t.Errorf("%s on bob's tile: the row does not say it is confined: %+v", name, v)
+		}
+	}
+	// what each is told: true for the credential that opened it — a person
+	// trusts in the tile's window; the root token by its own answer; a
+	// session's own token (a shell's, bx agent in it) can't trust at all
+	fakeRuns(t, m)
+	note := func(p auth.Principal) string {
+		t.Helper()
+		o := open(p, "apps/bob")
+		o.launch = &sbxLaunch{}
+		_, dir, rel, err := m.homeBind(HomeDir(m.Root, o.homeKey), o)
+		if err != nil {
+			t.Fatalf("%+v: %v", p, err)
+		}
+		rel()
+		_ = os.Remove(filepath.Join(dir, "told")) // each is a first session there
+		o.launch.homeDir = dir
+		lines, _ := m.homeNote(o)
+		return strings.Join(lines, " ")
+	}
+	rootShell := auth.Principal{Via: "terminal", Component: "apps/bob"}
+	adminShell := auth.Principal{Via: "terminal", Component: "apps/bob", UserID: "root", User: root.User}
+	for name, c := range map[string]struct {
+		p       auth.Principal
+		says    []string
+		saysNot string
+	}{
+		"an admin":                 {root, []string{"Until you trust this tile, this session is confined like a member's", "an admin's sandbox again"}, "root token"},
+		"the root token":           {token, []string{"Until the root token trusts this tile", "the root token's real home and an unconfined sandbox"}, "an admin's sandbox"},
+		"the root token's shell":   {rootShell, []string{"Until the root token trusts this tile", "A session's own token can't trust a tile: the root token can"}, "an admin's sandbox"},
+		"an admin's shell's token": {adminShell, []string{"Until you trust this tile", "A session's own token can't trust a tile: you can"}, "again"},
+	} {
+		got := note(c.p)
+		for _, w := range c.says {
+			if !strings.Contains(got, w) {
+				t.Errorf("%s is not told %q: %s", name, w, got)
+			}
+		}
+		if strings.Contains(got, c.saysNot) {
+			t.Errorf("%s is told %q: %s", name, c.saysNot, got)
 		}
 	}
 	// the host's own network stack is an admin's: a confined session asked
@@ -1001,7 +989,7 @@ func TestHomeCopyConfinesAdmins(t *testing.T) {
 	// …but one kept on the copy (a restart, a resume) stays a member's
 	o := open(root, "apps/bob")
 	m.setHome(root, &o, m.homePlanFor(root, "apps/bob", true))
-	if !o.restricted || o.rootFiles == nil || o.home.mode != HomeCopy || !o.home.kept {
+	if !o.restricted || o.rootFiles == nil || o.home.mode != HomeFresh || !o.home.kept {
 		t.Fatalf("an admin's session kept on the copy: restricted %v view %v home %+v", o.restricted, o.rootFiles != nil, o.home)
 	}
 	if views == 0 {
@@ -1084,23 +1072,16 @@ func TestHomeForgetDuringAStart(t *testing.T) {
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	holds := fakeHolds(m)
+	runs := fakeRuns(t, m)
 	o := openOpts{homeKey: "alice", home: m.homePlanFor(alice, "apps/bob", false)}
-	// a first session makes the layer, and ends
-	_, dir, _, rel, err := m.homeBind(home, o)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rel()
-	id := filepath.Base(dir)
-
-	// a start is under way: its hold is starting (the layer's lock is held)
-	start := m.copies.start
+	// a start is under way — the first ever on the tile: its home is being
+	// seeded (the layer and its record exist, the layer's lock is held)
+	run := m.copies.run
 	starting, goOn := make(chan struct{}), make(chan struct{})
-	m.copies.start = func(hs sandbox.HoldSpec) (overlayHold, error) {
+	m.copies.run = func(c confine.Cmd) error {
 		close(starting)
 		<-goOn
-		return start(hs)
+		return run(c)
 	}
 	type bound struct {
 		dir string
@@ -1109,10 +1090,13 @@ func TestHomeForgetDuringAStart(t *testing.T) {
 	}
 	got := make(chan bound, 1)
 	go func() {
-		_, dir, _, rel, err := m.homeBind(home, o)
+		_, dir, rel, err := m.homeBind(home, o)
 		got <- bound{dir, rel, err}
 	}()
 	<-starting
+	src := mustSource(t, tiles, "alice", "apps/bob")
+	dir, _ := m.freshHomeAt("alice", src)
+	id := filepath.Base(dir)
 	old := forgetWait
 	forgetWait = 300 * time.Millisecond
 	defer func() { forgetWait = old }()
@@ -1126,23 +1110,23 @@ func TestHomeForgetDuringAStart(t *testing.T) {
 		t.Fatalf("forget did not wait for the start that holds the layer: %v", err)
 	case <-time.After(100 * time.Millisecond):
 	}
-	close(goOn) // the hold is up: the start has its clone, and is not a listed session yet
+	close(goOn) // the home is ready: the start has its bind, and is not a listed session yet
 	b := <-got
 	if b.err != nil {
 		t.Fatalf("the start: %v", b.err)
 	}
-	// it doesn't register in time: forget fails, and NOTHING was removed — its hold runs, its layer is there
+	// it doesn't register in time: forget fails, and NOTHING was removed — its home is there
 	if err := <-forgot; err == nil || !strings.Contains(err.Error(), "still starting or ending — nothing was removed") {
 		t.Fatalf("forget with a start in flight: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "meta.json")); err != nil {
 		t.Fatalf("the layer was removed under a starting session: %v", err)
 	}
-	if h := (*holds)[len(*holds)-1]; h.closed.Load() {
-		t.Fatal("the starting session's hold was ended under it")
+	if _, err := os.Stat(filepath.Join(dir, "home", ".bashrc")); err != nil || len(*runs) != 1 {
+		t.Fatalf("the starting session's home was touched under it: %v (%d runs)", err, len(*runs))
 	}
 
-	// again, and this time the session registers while the forget waits: it ends itself, and the copy goes
+	// again, and this time the session registers while the forget waits: it ends itself, and the home goes
 	forgetWait = 20 * time.Second
 	go func() {
 		_, _, err := m.ForgetHomeCopy("alice", id, "forgotten")
@@ -1153,13 +1137,13 @@ func TestHomeForgetDuringAStart(t *testing.T) {
 			t.Fatal("forget never started")
 		}
 	}
-	// a new start on a copy being forgotten is refused
-	if _, _, _, _, err := m.homeBind(home, o); err == nil || !strings.Contains(err.Error(), "being forgotten") {
+	// a new start on a home being forgotten is refused
+	if _, _, _, err := m.homeBind(home, o); err == nil || !strings.Contains(err.Error(), "being forgotten") {
 		t.Fatalf("a start on a copy being forgotten: %v", err)
 	}
 	s := fakeSession(t, m, "alice", "apps/bob")
 	s.home = sessionHome{plan: o.home, dir: b.dir}
-	go func() { // (its sandbox goes when it ends: the hold is released)
+	go func() { // (its sandbox goes when it ends: its count is released)
 		for alive(m, s.ID) {
 			time.Sleep(time.Millisecond)
 		}
@@ -1203,7 +1187,7 @@ func TestHomeTrustSwitchedOffByTheHost(t *testing.T) {
 		t.Fatalf("her own tile: %+v", pl)
 	}
 	waitGone(t, m, onTrust.ID)
-	if pl := m.homePlanFor(alice, "apps/bob", false); pl.mode != HomeCopy || pl.trust == nil || pl.trust.Allowed {
+	if pl := m.homePlanFor(alice, "apps/bob", false); pl.mode != HomeFresh || pl.trust == nil || pl.trust.Allowed {
 		t.Fatalf("the tile she trusted, with trusting off: %+v", pl)
 	}
 }
@@ -1234,7 +1218,7 @@ func TestHomeRuleRemembersPastEditors(t *testing.T) {
 	waitGone(t, m, own.ID)
 	tiles.set("apps/alice", func(x *homeTile) { x.editors = nil })
 	pl := m.homePlanFor(alice, "apps/alice", false)
-	if pl.mode != HomeCopy || !strings.Contains(pl.why, "apps/alice wasn't always only yours — mallory could change it until ") || pl.trust == nil || len(pl.trust.Past) != 1 {
+	if pl.mode != HomeFresh || !strings.Contains(pl.why, "apps/alice wasn't always only yours — mallory could change it until ") || pl.trust == nil || len(pl.trust.Past) != 1 {
 		t.Fatalf("her tile after mallory lost write: %+v trust %+v", pl, pl.trust)
 	}
 	// her answer — for the card that names mallory — gives it back
@@ -1246,15 +1230,15 @@ func TestHomeRuleRemembersPastEditors(t *testing.T) {
 	tiles.set("apps/ws", func(x *homeTile) { x.editors = []string{"frank"} })
 	m.homePlanFor(root, "apps/ws", false)
 	tiles.set("apps/ws", func(x *homeTile) { x.editors = nil })
-	if pl := m.homePlanFor(root, "apps/ws", false); pl.mode != HomeCopy || !strings.Contains(pl.why, "frank could change it until") {
+	if pl := m.homePlanFor(root, "apps/ws", false); pl.mode != HomeFresh || !strings.Contains(pl.why, "frank could change it until") {
 		t.Fatalf("a workspace tile frank could edit, for an admin: %+v", pl)
 	}
 }
 
 // The words every client says.
 func TestHomeWords(t *testing.T) {
-	if HomeWords(HomeOwn) != "home: yours" || HomeWords(HomeCopy) != "home: this tile's copy (changes stay on this tile)" {
-		t.Fatalf("%q / %q", HomeWords(HomeOwn), HomeWords(HomeCopy))
+	if HomeWords(HomeOwn) != "home: yours" || HomeWords(HomeFresh) != "home: fresh here" || HomeWords(HomeCopy) != HomeWords(HomeFresh) {
+		t.Fatalf("%q / %q", HomeWords(HomeOwn), HomeWords(HomeFresh))
 	}
 }
 
@@ -1300,85 +1284,535 @@ func waitGone(t *testing.T, m *Manager, id string) {
 	}
 }
 
-// A copy of an ENCRYPTED home is refused (D254, until copies live inside a
-// home's volume): the old way would put a plaintext lower and a plaintext
-// upper on the host. Nothing is made — no layer, no hold, no homes/<user>
-// — the real home is not opened in its place, and a person whose home is
-// not encrypted gets their copy as before.
-func TestHomeCopyOfAnEncryptedHomeIsRefused(t *testing.T) {
-	m, tiles, _ := homeRig(t)
-	holds := fakeHolds(m)
-	tiles.set("apps/bob", func(x *homeTile) { x.owner = "user:bob" })
-	alice, carol := person("alice"), person("carol")
-	if err := os.MkdirAll(HomeDir(m.Root, "carol"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	var asked []string
-	m.EncryptedHome = func(homeKey string) (bool, error) {
-		asked = append(asked, homeKey)
-		switch homeKey {
-		case "alice":
-			return true, nil
-		case "dave":
-			return false, errors.New("this home's state cannot be read: homes/.enc/dave is there without its state.json")
+// untar extracts a tar stream of regular files into dir, keeping what is
+// there (the seed's --skip-old-files): the confined tar's stand-in.
+func untar(r io.Reader, dir string) error {
+	tr := tar.NewReader(r)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			return nil
 		}
-		return false, nil
-	}
-	bind := func(p auth.Principal, tile string) (*sandbox.Bind, func(), error) {
-		o := openOpts{homeKey: HomeKey(p), home: m.homePlanFor(p, tile, false), launch: &sbxLaunch{}}
-		b, _, _, release, err := m.homeBind(HomeDir(m.Root, HomeKey(p)), o)
-		return b, release, err
-	}
-
-	// alice's home is encrypted, and bob's tile is not hers: a copy — refused
-	b, _, err := bind(alice, "apps/bob")
-	if err == nil || b != nil || !errors.Is(err, ErrCopyOfEncryptedHome) {
-		t.Fatalf("a copy of an encrypted home: bind %+v err %v", b, err)
-	}
-	for _, want := range []string{"your home is encrypted", "cannot be made yet", "stored unencrypted on this host", "apps/bob", "Your real home is not opened here either"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("the refusal %q does not say %q", err, want)
+		if err != nil {
+			return err
 		}
-	}
-	if len(*holds) != 0 {
-		t.Fatalf("a hold was started for a copy of an encrypted home: %d", len(*holds))
-	}
-	for _, p := range []string{filepath.Join(m.Root, "data", homeCopiesDir), HomeDir(m.Root, "alice")} {
+		if h.Typeflag != tar.TypeReg || strings.Contains(h.Name, "/") {
+			return errors.New("not a plain file: " + h.Name)
+		}
+		p := filepath.Join(dir, h.Name)
 		if _, err := os.Lstat(p); err == nil {
-			t.Fatalf("%s was made: a plaintext place for an encrypted home", p)
+			continue
+		}
+		b, err := io.ReadAll(tr)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(p, b, os.FileMode(h.Mode)); err != nil {
+			return err
 		}
 	}
-	// a home whose state cannot be told: refused too, with the reason
-	if b, _, err := bind(person("dave"), "apps/bob"); err == nil || b != nil || !strings.Contains(err.Error(), "could not be told") || !strings.Contains(err.Error(), "without its state.json") {
-		t.Fatalf("a copy of a home whose state cannot be read: bind %+v err %v", b, err)
+}
+
+// The question (D255): no answer — ask, with the question, of a person who
+// can answer; "use a fresh home here" remembered; trust is the trust; a
+// trust that goes void asks again; never asked of an agent, a token or a
+// tile's credentials, and nothing of it on a row the agent reads.
+func TestHomeQuestion(t *testing.T) {
+	m, tiles, store := homeRig(t)
+	tiles.set("apps/alice", func(x *homeTile) { x.owner = "user:alice" })
+	tiles.set("apps/bob", func(x *homeTile) { x.owner = "user:bob" })
+	alice := person("alice")
+	delegate := auth.Principal{UserID: "alice", User: alice.User, Via: "delegate", Agent: "system/agent"}
+
+	pl := m.homePlanFor(alice, "apps/bob", false)
+	if pl.mode != HomeFresh || !pl.ask || pl.choice != "" || pl.trusted || pl.trust == nil || pl.trust.Basis == "" {
+		t.Fatalf("no answer yet: %+v", pl)
 	}
-	if len(*holds) != 0 {
-		t.Fatal("a hold was started")
+	if v := pl.view(m, false); !v.Ask || v.Choice != "" || v.Trust == nil {
+		t.Fatalf("no answer yet, the view: %+v", v)
 	}
-	// carol's home is not encrypted: her copy, as ever
-	b, release, err := bind(carol, "apps/bob")
-	if err != nil || b == nil || b.Mount == nil {
-		t.Fatalf("a copy of a home that is not encrypted: bind %+v err %v", b, err)
+	// her own tile: nothing to ask
+	if pl := m.homePlanFor(alice, "apps/alice", false); pl.mode != HomeOwn || pl.ask || pl.choice != "" || pl.trusted {
+		t.Fatalf("her own tile: %+v", pl)
 	}
-	release()
-	// the real home (her own tile's sessions) is not this rule's business:
-	// the hook is asked for copies only
-	asked = nil
-	tiles.set("apps/hers", func(x *homeTile) { x.owner = "user:alice" })
-	if _, _, err := bind(alice, "apps/hers"); err != nil {
-		t.Fatalf("alice on her own tile: %v", err)
+	// never asked of her agent, a terminal's token, a tile's credentials
+	for name, p := range map[string]auth.Principal{
+		"her agent":        delegate,
+		"a terminal token": {UserID: "alice", User: alice.User, Via: "terminal", Component: "apps/bob"},
+		"a frame":          {UserID: "alice", User: alice.User, Via: "frame", Component: "apps/bob"},
+	} {
+		if pl := m.homePlanFor(p, "apps/bob", false); pl.mode != HomeFresh || pl.ask || pl.trust != nil {
+			t.Errorf("%s: %+v", name, pl)
+		}
 	}
-	if len(asked) != 0 {
-		t.Fatalf("the hook was asked for a session with the real home: %v", asked)
-	}
-	// and with nothing wired (today): every copy as before
-	m.EncryptedHome = nil
-	if err := os.MkdirAll(HomeDir(m.Root, "alice"), 0o700); err != nil {
+	// "use a fresh home here": remembered, asked no more
+	src := mustSource(t, tiles, "alice", "apps/bob")
+	if err := m.ChooseFreshHome("alice", src, "sheet"); err != nil {
 		t.Fatal(err)
 	}
-	b, release, err = bind(alice, "apps/bob")
-	if err != nil || b == nil || b.Mount == nil {
-		t.Fatalf("with no hook wired: bind %+v err %v", b, err)
+	if pl := m.homePlanFor(alice, "apps/bob", false); pl.mode != HomeFresh || pl.ask || pl.choice != HomeChoseFresh || pl.trust == nil {
+		t.Fatalf("after 'a fresh home here': %+v", pl)
 	}
-	release()
+	if m.homeChoseFresh("carol", src) {
+		t.Fatal("her answer is carol's too")
+	}
+	// the answer alone makes no home: nothing is listed until a session makes it
+	if rows := m.HomeCopies("alice"); len(rows) != 0 {
+		t.Fatalf("an answer listed a home: %+v", rows)
+	}
+	// trust: the real home, the answer "trust"; the fresh mark forgotten (the server's trustTile does it)
+	trustNow(t, store, tiles, "alice", "apps/bob")
+	m.ClearHomeChoice("alice", src.ID)
+	if pl := m.homePlanFor(alice, "apps/bob", false); pl.mode != HomeOwn || !pl.trusted || pl.choice != HomeChoseTrust || pl.ask {
+		t.Fatalf("trusted: %+v", pl)
+	}
+	if v := m.homePlanFor(alice, "apps/bob", false).view(m, false); !v.Trusted || v.Choice != HomeChoseTrust {
+		t.Fatalf("trusted, the view: %+v", v)
+	}
+	if v := m.homePlanFor(delegate, "apps/bob", false).view(m, true); v.Mode != HomeOwn || v.Trusted || v.Choice != "" || v.Ask {
+		t.Fatalf("a row the agent reads: %+v", v)
+	}
+	// the trust goes void: asked again, with the tile as it is
+	tiles.set("apps/bob", func(x *homeTile) { x.editors = []string{"mallory"} })
+	if pl := m.homePlanFor(alice, "apps/bob", false); pl.mode != HomeFresh || !pl.ask || pl.choice != "" || !strings.Contains(pl.why, "mallory can change it") {
+		t.Fatalf("a void trust: %+v", pl)
+	}
+	// a tile made again at the path: another identity, no answer
+	if err := m.ChooseFreshHome("alice", mustSource(t, tiles, "alice", "apps/bob"), "sheet"); err != nil {
+		t.Fatal(err)
+	}
+	tiles.set("apps/bob", func(x *homeTile) { x.ident = "i-remade" })
+	if pl := m.homePlanFor(alice, "apps/bob", false); !pl.ask || pl.choice != "" {
+		t.Fatalf("a tile made again keeps the old tile's answer: %+v", pl)
+	}
+	// trusting switched off: still asked (a fresh home, or Cancel), the question says why
+	if _, err := store.SetTrustPolicy(false); err != nil {
+		t.Fatal(err)
+	}
+	if pl := m.homePlanFor(alice, "apps/bob", false); !pl.ask || pl.trust == nil || pl.trust.Allowed {
+		t.Fatalf("trusting off: %+v", pl)
+	}
+}
+
+// A start that says it asks (home=ask) on a tile with no answer is refused
+// with the question and starts NOTHING — no session, no home made, not
+// even the person's real home directory; with the answer, or without the
+// word, the start goes on (here it then fails for want of a sandbox).
+func TestHomeAskStartsNothing(t *testing.T) {
+	m, tiles, _ := homeRig(t)
+	tiles.set("apps/bob", func(x *homeTile) { x.owner = "user:bob" })
+	alice := person("alice")
+	alice.User.Tiles = map[string]string{"apps/*": users.LevelTerminal}
+	dial := func(q string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/ws/term?cwd=apps/bob"+q, nil)
+		r = r.WithContext(auth.WithPrincipal(r.Context(), alice))
+		w := httptest.NewRecorder()
+		m.ServeWS(w, r)
+		return w
+	}
+	w := dial("&home=ask")
+	var got struct {
+		Error     string
+		NeedsHome *SigninTrust
+		Docs      string
+	}
+	if w.Code != 409 || json.Unmarshal(w.Body.Bytes(), &got) != nil || got.NeedsHome == nil || got.NeedsHome.Basis == "" || got.NeedsHome.Tile != "apps/bob" ||
+		got.NeedsHome.OwnerKind != "person" || got.Docs != HomeDocs || !strings.Contains(got.Error, "which home") {
+		t.Fatalf("a dial that asks, no answer: %d %s", w.Code, w.Body.String())
+	}
+	if n := len(m.sorted()); n != 0 {
+		t.Fatalf("%d sessions started", n)
+	}
+	for _, p := range []string{filepath.Join(m.Root, "data", "home-copies"), HomeDir(m.Root, "alice")} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatalf("a refused start made %s: %v", p, err)
+		}
+	}
+	// an agent session that asks: the same refusal
+	if _, code, err := m.OpenAgentWith(alice, AgentOpen{Cwd: "apps/bob", Provider: "claude", HomeAsk: true}); code != 409 || !errors.As(err, new(*NeedsHomeError)) {
+		if code != 503 { // (no bx here: refused before the home is judged — the server's test drives the route)
+			t.Fatalf("an agent session that asks: %d %v", code, err)
+		}
+	}
+	// without the word: past the question (and refused only for want of a sandbox)
+	if w := dial(""); w.Code == 409 || !strings.Contains(w.Body.String(), "sandbox") {
+		t.Fatalf("a dial that doesn't ask: %d %s", w.Code, w.Body.String())
+	}
+	// answered: past it too
+	if err := m.ChooseFreshHome("alice", mustSource(t, tiles, "alice", "apps/bob"), "sheet"); err != nil {
+		t.Fatal(err)
+	}
+	if w := dial("&home=ask"); w.Code == 409 {
+		t.Fatalf("a dial that asks, answered: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// What a session on a fresh home says first: once per home when the person
+// chose it; every time when nobody asked them (its client couldn't) — with
+// how to change it; once, after a D245 copy became the home, that it holds
+// what they wrote there.
+func TestHomeUnaskedStartsFresh(t *testing.T) {
+	m, tiles, _ := homeRig(t)
+	runs := fakeRuns(t, m)
+	tiles.set("apps/bob", func(x *homeTile) { x.owner = "user:bob" })
+	alice := person("alice")
+	start := func() []string {
+		t.Helper()
+		o := openOpts{homeKey: "alice", home: m.homePlanFor(alice, "apps/bob", false), launch: &sbxLaunch{}}
+		_, dir, rel, err := m.homeBind(HomeDir(m.Root, "alice"), o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rel()
+		o.launch.homeDir = dir
+		lines, _ := m.homeNote(o)
+		return lines
+	}
+	// no answer: said every time, with the why and how to change it
+	for i := 0; i < 2; i++ {
+		got := strings.Join(start(), "\n")
+		if !strings.Contains(got, "fresh home for apps/bob: nothing from your home is visible to this tile") || !strings.Contains(got, "xbin did not ask you which home to use here") ||
+			!strings.Contains(got, "it belongs to bob") || !strings.Contains(got, "home chip") {
+			t.Fatalf("start %d without an answer: %s", i, got)
+		}
+	}
+	if len(*runs) != 1 {
+		t.Fatalf("the home was seeded %d times", len(*runs))
+	}
+	// answered "fresh": said once (it was said already: now nothing)
+	if err := m.ChooseFreshHome("alice", mustSource(t, tiles, "alice", "apps/bob"), "sheet"); err != nil {
+		t.Fatal(err)
+	}
+	if got := start(); len(got) != 0 {
+		t.Fatalf("an answered fresh home, told already: %q", got)
+	}
+}
+
+// layerHash is every name under dir's parts (not followed), with its type, mode,
+// size, time and content: what a layer kept from before must keep.
+func layerHash(t *testing.T, dir string, parts ...string) string {
+	t.Helper()
+	var b strings.Builder
+	for _, part := range parts {
+		root := filepath.Join(dir, part)
+		err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			fi, err := os.Lstat(p)
+			if err != nil {
+				return err
+			}
+			rel, _ := filepath.Rel(dir, p)
+			fmt.Fprintf(&b, "%s %v %d %d", rel, fi.Mode(), fi.Size(), fi.ModTime().UnixNano())
+			switch {
+			case fi.Mode()&os.ModeSymlink != 0:
+				l, _ := os.Readlink(p)
+				b.WriteString(" -> " + l)
+			case fi.Mode().IsRegular():
+				c, err := os.ReadFile(p)
+				if err != nil {
+					return err
+				}
+				b.WriteString(" " + string(c))
+			}
+			b.WriteString("\n")
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("hashing %s: %v", root, err)
+		}
+	}
+	return b.String()
+}
+
+// v0.3.82–85 kept a copy-on-write layer per person and tile (D245): its
+// upper may hold copies of real-home files a copy session changed (keys,
+// logins, history). It never becomes the fresh home: it is kept exactly as
+// it is — never mounted, never changed, listed as kept from before, with
+// its own Forget — and the tile's fresh home is a new home/ beside it,
+// seeded as any other. What is what is read from the disk, never from
+// meta.json: a downgrade to v0.3.85 rewrites that one with its own fields
+// (and writes into upper/), and the upgrade back still binds home/.
+func TestHomeKeepsACopyLayerAsItWas(t *testing.T) {
+	m, tiles, _ := homeRig(t)
+	runs := fakeRuns(t, m)
+	var measured []string
+	m.copies.usage = func(dir string) (int64, error) { measured = append(measured, dir); return 4096, nil }
+	tiles.set("apps/bob", func(x *homeTile) { x.owner = "user:bob" })
+	tiles.set("apps/org", func(x *homeTile) { x.owner = "org:acme" })
+	tiles.set("apps/carol", func(x *homeTile) { x.owner = "user:carol" })
+	alice := person("alice")
+	write := func(p, body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	v1meta := func(dir, tile string) {
+		t.Helper()
+		meta, _ := json.Marshal(map[string]any{"v": 1, "tile": tile, "ident": "i-" + tile, "created": 7, "told": true})
+		write(filepath.Join(dir, "meta.json"), string(meta))
+	}
+	v1 := func(tile string) string {
+		t.Helper()
+		dir, _ := m.freshHomeAt("alice", mustSource(t, tiles, "alice", tile))
+		if err := os.MkdirAll(filepath.Join(dir, "work", "work"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		v1meta(dir, tile)
+		write(filepath.Join(dir, "overlay"), "kernel\n")
+		return dir
+	}
+	open := func(tile string) (string, *sandbox.Bind, []string) {
+		t.Helper()
+		o := openOpts{homeKey: "alice", home: m.homePlanFor(alice, tile, false), launch: &sbxLaunch{}}
+		b, dir, rel, err := m.homeBind(HomeDir(m.Root, "alice"), o)
+		if err != nil {
+			t.Fatalf("%s: %v", tile, err)
+		}
+		rel()
+		o.launch.homeDir = dir
+		lines, _ := m.homeNote(o)
+		return dir, b, lines
+	}
+	rowsOf := func(tile string) (home, before *HomeCopyInfo) {
+		for _, r := range m.HomeCopies("alice") {
+			switch {
+			case r.Tile == tile && r.Before:
+				before = &r
+			case r.Tile == tile:
+				home = &r
+			}
+		}
+		return home, before
+	}
+	// a layer whose copy-up holds copies of her real home's files
+	dir := v1("apps/bob")
+	write(filepath.Join(dir, "upper", ".ssh", "id_ed25519"), "COPIED-KEY\n")
+	write(filepath.Join(dir, "upper", ".bashrc"), "# hers, from the copy\n")
+	write(filepath.Join(dir, "upper", ".claude", ".wh.history"), "") // fuse-overlayfs's whiteout of a deleted file
+	kept := []string{"upper", "work", "overlay"}
+	sum := layerHash(t, dir, kept...)
+	// before any session: listed, as kept from before
+	if home, before := rowsOf("apps/bob"); home != nil || before == nil || before.ID != filepath.Base(dir)+".before" || before.Bytes != 4096 || before.Sessions != 0 {
+		t.Fatalf("a D245 layer before its first session: home %+v kept %+v", home, before)
+	}
+	got, b, lines := open("apps/bob")
+	if got != dir || b.Source() != filepath.Join(dir, "home") {
+		t.Fatalf("the fresh home beside a layer from before: layer %s bind %+v", got, b)
+	}
+	if bb, _ := os.ReadFile(filepath.Join(dir, "home", ".bashrc")); string(bb) != "# the skeleton's bashrc\n" {
+		t.Fatalf("the fresh home's .bashrc: %q", bb)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "home", ".ssh")); !os.IsNotExist(err) {
+		t.Fatalf("the copied key reached the fresh home: %v", err)
+	}
+	if len(*runs) != 1 || (*runs)[0].Argv[0] != "tar" {
+		t.Fatalf("the runs: %+v (only the seed)", *runs)
+	}
+	if now := layerHash(t, dir, kept...); now != sum {
+		t.Fatalf("the layer kept from before changed:\n%s\nnow:\n%s", sum, now)
+	}
+	if j := strings.Join(lines, " "); !strings.Contains(j, "is kept as it was and not used") || !strings.Contains(j, "(keys, logins, history)") {
+		t.Fatalf("the first session's note: %q", lines)
+	}
+	if home, before := rowsOf("apps/bob"); home == nil || home.ID != filepath.Base(dir) || home.Before || before == nil || !before.Before {
+		t.Fatalf("the list: home %+v kept %+v", home, before)
+	}
+	if _, _, again := open("apps/bob"); len(*runs) != 1 || strings.Contains(strings.Join(again, " "), "kept as it was") {
+		t.Fatalf("seeded twice, or said twice: %d runs, %q", len(*runs), again)
+	}
+	// a downgrade to v0.3.85 and back: it rewrote the record with its own
+	// fields and wrote into the upper; home/ is still the home
+	write(filepath.Join(dir, "home", "notes"), "the fresh home's\n")
+	v1meta(dir, "apps/bob")
+	write(filepath.Join(dir, "upper", ".downgraded"), "from v0.3.85\n")
+	sum = layerHash(t, dir, kept...)
+	got, b, _ = open("apps/bob")
+	if got != dir || b.Source() != filepath.Join(dir, "home") {
+		t.Fatalf("after a downgrade-shaped record: bind %+v", b)
+	}
+	if bb, _ := os.ReadFile(filepath.Join(dir, "home", "notes")); string(bb) != "the fresh home's\n" {
+		t.Fatalf("the fresh home lost its file: %q", bb)
+	}
+	if now := layerHash(t, dir, kept...); now != sum {
+		t.Fatalf("the layer kept from before changed after the downgrade")
+	}
+	if home, before := rowsOf("apps/bob"); home == nil || before == nil {
+		t.Fatalf("the list after the downgrade: home %+v kept %+v", home, before)
+	}
+	// a downgrade-shaped record on a layer with only a fresh home: v0.3.85
+	// made upper/ and work/ beside it — kept from before, never the home
+	org := filepath.Join(m.homeCopiesRoot("alice"), homeCopyID("i-apps/org"))
+	open("apps/org")
+	v1meta(org, "apps/org")
+	write(filepath.Join(org, "upper", ".bash_history"), "ls ~/.ssh\n")
+	if err := os.MkdirAll(filepath.Join(org, "work", "work"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	orgSum := layerHash(t, org, "upper", "work")
+	if _, b, _ := open("apps/org"); b.Source() != filepath.Join(org, "home") || layerHash(t, org, "upper", "work") != orgSum {
+		t.Fatalf("a v0.3.85 upper beside a fresh home: bind %+v", b)
+	}
+	if home, before := rowsOf("apps/org"); home == nil || before == nil {
+		t.Fatalf("its list: home %+v kept %+v", home, before)
+	}
+	// an upper that is a link: kept as it is, never followed — nor measured
+	link := v1("apps/carol")
+	if err := os.Symlink("/etc", filepath.Join(link, "upper")); err != nil {
+		t.Fatal(err)
+	}
+	measured = nil
+	_, b, _ = open("apps/carol")
+	if l, err := os.Readlink(filepath.Join(link, "upper")); err != nil || l != "/etc" || b.Source() != filepath.Join(link, "home") {
+		t.Fatalf("a linked upper: %q %v, bind %+v", l, err, b)
+	}
+	if _, before := rowsOf("apps/carol"); before == nil || before.Bytes != 0 || slices.Contains(measured, filepath.Join(link, "upper")) {
+		t.Fatalf("a linked upper was measured: %+v %q", before, measured)
+	}
+	// Forget, the copy kept from before: only it goes, the fresh home stays
+	if _, ended, err := m.ForgetHomeCopy("alice", filepath.Base(dir)+".before", "why"); err != nil || ended != 0 {
+		t.Fatalf("forgetting the copy kept from before: %d %v", ended, err)
+	}
+	for _, gone := range kept {
+		if _, err := os.Lstat(filepath.Join(dir, gone)); !os.IsNotExist(err) {
+			t.Errorf("%s is still there: %v", gone, err)
+		}
+	}
+	if bb, _ := os.ReadFile(filepath.Join(dir, "home", "notes")); string(bb) != "the fresh home's\n" {
+		t.Fatalf("forgetting the copy from before took the fresh home: %q", bb)
+	}
+	if home, before := rowsOf("apps/bob"); home == nil || before != nil {
+		t.Fatalf("the list: home %+v kept %+v", home, before)
+	}
+	if _, _, err := m.ForgetHomeCopy("alice", filepath.Base(dir)+".before", "why"); !errors.Is(err, ErrNoHomeCopy) {
+		t.Fatalf("forgotten twice: %v", err)
+	}
+	// Forget, the fresh home: the copy kept from before stays
+	if _, _, err := m.ForgetHomeCopy("alice", filepath.Base(org), "why"); err != nil {
+		t.Fatal(err)
+	}
+	if home, before := rowsOf("apps/org"); home != nil || before == nil || layerHash(t, org, "upper", "work") != orgSum {
+		t.Fatalf("forgetting the fresh home: home %+v kept %+v", home, before)
+	}
+	// …and the copy kept from before then, with nothing else left: the layer
+	if _, _, err := m.ForgetHomeCopy("alice", filepath.Base(org)+".before", "why"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(org); !os.IsNotExist(err) {
+		t.Fatalf("an empty layer was left: %v", err)
+	}
+	for _, bad := range []string{"..", filepath.Base(dir) + ".before.before", ".before", "../x.before"} {
+		if _, _, err := m.ForgetHomeCopy("alice", bad, "why"); !errors.Is(err, ErrNoHomeCopy) {
+			t.Errorf("forget %q: %v", bad, err)
+		}
+	}
+}
+
+// A session's own token (bx agent history in a shell, a coding agent's
+// tools) reads only the past sessions that ran on its own kind of home: a
+// token from a session on a tile's fresh home never lists, reads or
+// resumes one recorded with the real home — nor one with no home recorded
+// (before D245: the real home). The person's own credential reads all of
+// theirs, as before; a token whose session is gone reads none.
+func TestHomeHistoryByHomeKind(t *testing.T) {
+	m, tiles, _ := homeRig(t)
+	tiles.set("apps/bob", func(x *homeTile) { x.owner = "user:bob" })
+	tiles.set("apps/alice", func(x *homeTile) { x.owner = "user:alice" })
+	alice := person("alice")
+	fresh := liveSession(t, m, alice, "apps/bob")
+	own := liveSession(t, m, alice, "apps/alice")
+	if fresh.home.plan.mode != HomeFresh || own.home.plan.mode != HomeOwn {
+		t.Fatalf("the rig: %+v %+v", fresh.home.plan, own.home.plan)
+	}
+	fresh.token, own.token = "tok-fresh", "tok-own"
+	tok := func(tok, tile string) auth.Principal {
+		return auth.Principal{Component: tile, UserID: "alice", Via: "terminal", TermRef: auth.TerminalRef(tok),
+			User: &users.User{ID: "alice", Role: users.RoleAdmin}}
+	}
+	seed := func(id, tile, home string) {
+		t.Helper()
+		dir := filepath.Join(m.Root, "data", "agent-history", "alice", util.CompKey(tile))
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		h := ""
+		if home != "" {
+			h = fmt.Sprintf(`,"home":%q`, home)
+		}
+		f := fmt.Sprintf(`{"meta":{"id":%q,"cwd":%q,"provider":"claude","created":"2026-01-01T00:00:00Z","ended":"2026-01-01T00:01:00Z","turns":1,"preview":"secret of %s","acpSessionId":"c-%s","loadable":true%s},"events":[{"seq":1,"ts":1,"type":"status","data":{"status":"idle"}}]}`, id, tile, id, id, h)
+		if err := os.WriteFile(filepath.Join(dir, id+".json"), []byte(f), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed("h-own", "apps/bob", HomeOwn) // before she was asked — or while she trusted bob's tile
+	seed("h-none", "apps/bob", "")     // older than any home recorded: the real home
+	seed("h-fresh", "apps/bob", HomeFresh)
+	seed("h-copy", "apps/bob", HomeCopy) // D245's copy: the tile's own home kind
+	seed("h-mine", "apps/alice", HomeOwn)
+	ids := func(p auth.Principal) string {
+		var out []string
+		f := m.HistoryHomeFilter(p)
+		for _, r := range m.ListHistory(HistoryOf(p), "", nil) {
+			if f == nil || f(r) {
+				out = append(out, r.ID)
+			}
+		}
+		sort.Strings(out)
+		return strings.Join(out, " ")
+	}
+	if got := ids(tok("tok-fresh", "apps/bob")); got != "h-copy h-fresh" {
+		t.Fatalf("a fresh-home session's token lists %q", got)
+	}
+	if got := ids(tok("tok-own", "apps/alice")); got != "h-mine h-none h-own" {
+		t.Fatalf("a real-home session's token lists %q", got)
+	}
+	if got := ids(tok("tok-ended", "apps/bob")); got != "" {
+		t.Fatalf("a token whose session is gone lists %q", got)
+	}
+	if m.HistoryHomeFilter(alice) != nil || ids(alice) != "h-copy h-fresh h-mine h-none h-own" {
+		t.Fatalf("her own credential: %q", ids(alice))
+	}
+	for _, id := range []string{"h-own", "h-none"} {
+		meta, _, err := m.ReadHistory(HistoryOf(tok("tok-fresh", "apps/bob")), id)
+		if f := m.HistoryHomeFilter(tok("tok-fresh", "apps/bob")); err != nil || f(meta) {
+			t.Fatalf("the fresh-home token may read %s: %v", id, err)
+		}
+		_, code, err := m.OpenAgentWith(tok("tok-fresh", "apps/bob"), AgentOpen{Cwd: "apps/bob", Resume: id})
+		if code != 404 || err == nil || !strings.Contains(err.Error(), "no such past session") {
+			t.Fatalf("the fresh-home token resumed %s: %d %v", id, code, err)
+		}
+	}
+}
+
+// The tile is read again where its home is had: one deleted and made
+// again at its path (another identity) — or whose identity can't be read
+// now — between the decision and the bind gets no home at all, neither
+// the old tile's fresh home nor a new one, and the start is refused.
+func TestHomeTileIdentityAtTheBind(t *testing.T) {
+	m, tiles, _ := homeRig(t)
+	fakeRuns(t, m)
+	tiles.set("apps/bob", func(x *homeTile) { x.owner = "user:bob" })
+	alice := person("alice")
+	old := mustSource(t, tiles, "alice", "apps/bob")
+	for _, ident := range []string{"i-apps/bob-made-again", ""} {
+		tiles.set("apps/bob", func(x *homeTile) { x.ident = old.ID })
+		o := openOpts{homeKey: "alice", home: m.homePlanFor(alice, "apps/bob", false), launch: &sbxLaunch{}}
+		if o.home.mode != HomeFresh {
+			t.Fatalf("the rig: %+v", o.home)
+		}
+		tiles.set("apps/bob", func(x *homeTile) { x.ident = ident }) // as the session is being opened
+		b, _, rel, err := m.homeBind(HomeDir(m.Root, "alice"), o)
+		rel()
+		if err == nil || b != nil || !strings.Contains(err.Error(), "changed while this session was being opened") {
+			t.Fatalf("identity %q at the bind: %+v %v", ident, b, err)
+		}
+		if ents, _ := os.ReadDir(m.homeCopiesRoot("alice")); len(ents) != 0 {
+			t.Fatalf("identity %q at the bind made a home: %v", ident, ents)
+		}
+	}
 }

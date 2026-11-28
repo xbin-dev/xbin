@@ -81,9 +81,10 @@ type HistoryMeta struct {
 	// alone: an admin viewing as them reads neither it nor its first prompt
 	// (ErrSigninHistory), as with the live session.
 	Signin bool `json:"signin,omitempty"`
-	// Home is "copy" for a session that ran on its tile's copy of the
-	// person's home (D245, home.go): its coding agent's own session files
-	// are in that copy, so a resume stays on it. Absent: the real home.
+	// Home is "fresh" for a session that ran on its tile's fresh home
+	// (D255, home.go) — "copy" for one that ran on D245's copy, whose layer
+	// became that home: its coding agent's own session files are there, so
+	// a resume stays on it. Absent: the real home.
 	Home string `json:"home,omitempty"`
 }
 

@@ -102,6 +102,25 @@ func New(root string, ro bool, nested map[string]bool) (*FS, error) {
 	if err != nil {
 		return nil, fmt.Errorf("fusefs: export %s: %w", root, err)
 	}
+	return serveRoot(fd, root, ro, nested)
+}
+
+// NewFD is New for an export that is already open: export is an O_PATH
+// descriptor of its root (the jail's init's, of the mount it made), which
+// stays the caller's — the filesystem serves a copy of it — and root only
+// names it (for nested, the dump and the mount's label). Nothing here
+// resolves root: what a link on that path leads to by now is not served.
+func NewFD(export int, root string, ro bool, nested map[string]bool) (*FS, error) {
+	root = path.Clean("/" + root)
+	fd, err := unix.FcntlInt(uintptr(export), unix.F_DUPFD_CLOEXEC, 3)
+	if err != nil {
+		return nil, fmt.Errorf("fusefs: export %s: %w", root, err)
+	}
+	return serveRoot(fd, root, ro, nested)
+}
+
+// serveRoot is the filesystem over the open export root fd, which it takes.
+func serveRoot(fd int, root string, ro bool, nested map[string]bool) (*FS, error) {
 	st, err := statx(fd)
 	if err != nil {
 		unix.Close(fd)

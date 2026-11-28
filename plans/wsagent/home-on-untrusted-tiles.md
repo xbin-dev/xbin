@@ -1,6 +1,13 @@
 # A person's home on a tile they have not trusted: copy-on-write
 
-> Status: live
+> Status: superseded in part by D255 (2026-11-27,
+> `plans/homes/fresh-home-on-untrusted-tiles.md`): the session on such a
+> tile has a FRESH home — nothing of the real one — and the person is
+> asked first. What stands here: who must answer, the trust's basis and
+> meaning, the sticky record of past editors, the root token's seam, the
+> confinement of the session, the sweep, the layer's place and life
+> (§5). Superseded: the copy-on-write view (§2 "copy", §4 for homes, §6,
+> §9) — marked where it was.
 
 Decision D245 (owner, 2026-11-18: "Copy-on-write home"). Closes residual 10
 of `plans/wsagent/signin-store.md` §9 for writes; reads stay open (§9 here).
@@ -30,6 +37,9 @@ RESOLVED tile (`(*term.Manager).TileOf`): `homePlanFor`
   contents, and every write goes to a layer kept for that person on that
   tile, never to the real home ("home: this tile's copy (changes stay on
   this tile)").
+
+(D255: what was **copy** is now **fresh** — a home of its own for the
+tile, nothing of the real one; `plans/homes/fresh-home-on-untrusted-tiles.md`.)
 
 It is **copy** exactly when the tile's source needs the person's trust
 (`signins.Source.NeedsTrust`: owned by another person, an org or the
@@ -184,6 +194,11 @@ the bind is made from the plan and nothing else.
 | confined tool runs (`internal/confine`), backends, builds | `homes/` masked | — |
 
 ## 4. The mechanism
+
+> Superseded for homes by D255: a session on an untrusted tile binds the
+> tile's fresh home (a plain directory); no overlay, no hold. The hold
+> below (`internal/sandbox/hold*.go`) is kept and tested for the
+> encrypted-homes work; `internal/term` no longer starts one.
 
 xbind already overlays a base rootfs for every sandbox, inside the
 sandbox's own namespaces (`internal/sandbox/init_linux.go` `mountRoot`:
@@ -371,6 +386,9 @@ another tile's, and the tile's backend never see it.
 
 ## 6. What a person sees
 
+> Superseded by D255 §3: the question before the first session, the
+> chip `home: fresh here` / `home: yours` and its change menu.
+
 - The session's row and the window's status bar: `home: yours`, or `home:
   this tile's copy (changes stay on this tile)` — a link to the docs
   section, and for the copy the trust question.
@@ -456,6 +474,9 @@ another tile's, and the tile's backend never see it.
   later ones ask it for a clone. Measured numbers in the change's report.
 
 ## 9. What remains — reads
+
+> Closed by D255: a session on a tile the person has not trusted sees a
+> fresh home, nothing of the real one.
 
 Code in an untrusted tile can still READ the person's home: reads are
 unchanged. A `claude auth login` kept in `$HOME`, an SSH key, a

@@ -41,7 +41,15 @@ POST   /git/import                 same authority as /create on the
                                    = a tag/branch. Its origin remote is kept (so
                                    it's updatable). → {path, remote, ref,
                                    pendingGrants}. Rejects local/file:// URLs and
-                                   repos with no xbin.json/index.html.
+                                   repos with no xbin.json/index.html (a
+                                   regular file at the repo's top: a link
+                                   there counts as none). The target is
+                                   made by this call beneath the workspace,
+                                   following no link: 409 "<path> already
+                                   exists" for anything there, 409 "can't
+                                   import to <path>: a symbolic link or a
+                                   file is on the way to it …" before any
+                                   git runs.
 
 Cross-tile change proposals ("code PRs", docs/bx.md §code pr). READ visibility
 on the target is the whole gate (read = suggest, D48): admins; the target's

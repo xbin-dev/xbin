@@ -16,6 +16,17 @@ import Testing
         #expect(AgentSignInWords.tileOnly.contains("on this tile") && AgentSignInWords.tileOnly.contains("on the web"))
         #expect(AgentSignInWords.needed("Claude Code") == "Needs your Claude Code sign-in — set it up on the web.")
         #expect(AgentSignInWords.needed("") == "Needs your sign-in to the coding agent — set it up on the web.")
+        // D255: on the tile's fresh home the banner says where a login goes (the web's homeLoginNote, word for word)
+        #expect(AgentSignInWords.freshHome == "This session has this tile's fresh home: signing in here stores the login in it, where this tile's code can read it.")
+    }
+
+    /// D255: a session row's home — "copy" (D245's word) reads as fresh; absent from an older xbind.
+    @Test func sessionHome() {
+        func row(_ home: String) -> SessionInfo? { SessionInfo(json: j(#"{"id":"a1","cwd":"apps/x","kind":"agent"\#(home)}"#)) }
+        #expect(row(#","home":{"mode":"fresh","ask":false}"#)?.homeIsFresh == true)
+        #expect(row(#","home":{"mode":"copy"}"#)?.home == "fresh")
+        #expect(row(#","home":{"mode":"own"}"#)?.homeIsFresh == false)
+        #expect(row("")?.home == "")
     }
 
     @Test func sessionAndSnapshot() throws {

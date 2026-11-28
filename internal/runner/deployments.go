@@ -249,6 +249,7 @@ func (r *Runner) startFor(c *registry.Component, dep, bin string, gen int) (*ins
 // genSpawn is what one generation of a deployment spawns with.
 type genSpawn struct {
 	dir, sock string   // its run dir and listen socket
+	rel       string   // the socket beneath RunDir (backendsock.go)
 	log       string   // its backend log, absolute
 	token     string   // its instance token
 	env       []string // XBIN_* and the deployment's resource env
@@ -301,7 +302,8 @@ func (r *Runner) spawnSetup(c *registry.Component, dep string, gen int) (genSpaw
 			return genSpawn{}, err
 		}
 	}
-	sp.sock = filepath.Join(sp.dir, fmt.Sprintf("g%d.sock", gen))
+	sp.rel = filepath.Join(dir, fmt.Sprintf("g%d.sock", gen))
+	sp.sock = filepath.Join(r.RunDir, sp.rel)
 	_ = os.Remove(sp.sock)
 	sp.token = util.RandomToken(24)
 	sp.env = append(append(backendEnv(r.Isolate && sandboxable(c.Manifest.Runtime)), c.SealedEnv...), // a sealed row's fixed environment, before xbind's own

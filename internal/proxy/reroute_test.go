@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -12,10 +13,13 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
-// fakeGen is a generation for rerouting: a socket, and whether it is retired.
+// fakeGen is a generation for rerouting: a socket, and whether it is
+// retired. It dials as a generation without a sandbox does: the socket in
+// its own directory, never through a link (fsutil.DialUnixIn).
 type fakeGen struct {
 	sock    string
 	retired bool
@@ -23,6 +27,9 @@ type fakeGen struct {
 
 func (g fakeGen) Sock() string  { return g.sock }
 func (g fakeGen) Retired() bool { return g.retired }
+func (g fakeGen) Dial(ctx context.Context) (net.Conn, error) {
+	return fsutil.DialUnixIn(ctx, filepath.Dir(g.sock), filepath.Base(g.sock))
+}
 
 // answering is a generation's socket that answers every request with name.
 func answering(t *testing.T, name string) string {

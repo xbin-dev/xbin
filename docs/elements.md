@@ -17,6 +17,12 @@ apps/thing/
   ...anything     # it's just a directory
 ```
 
+`xbin.json` and `scope.json` are read as the files at those names: one
+that is a link leaving the tile's directory, anything but a regular file
+(a FIFO, a device), or a file over 1 MiB is not read — the tile's manifest
+error says which (`bx doctor`) and the tile runs as with an empty manifest.
+A link inside the tile (`xbin.json` → `conf/xbin.json`) is read.
+
 Reserved names you cannot use: component id `xbin`; top-level dirs
 `vendor`, `data`, `home`, `.xbin`. Dirs named `deps`, `node_modules`,
 `.git`, or starting with `.` are never scanned or watched.
@@ -1001,6 +1007,13 @@ Backends serve plain HTTP on a unix socket xbind hands them
 (`XBIN_SOCKET`). xbind routes `ANY /api/<component>/<path>` to them,
 stripping the prefix (your handler sees `/<path>`).
 
+xbind connects only to a socket at exactly that name: never through a
+symbolic link there, never to anything but a socket, and — in a sandbox
+(`--isolate`) — only to a listener that a process of your backend's own
+sandbox opened and still runs. Listen in the process that serves, as
+`xbin.Serve` and every SDK do: a server that hands its listening socket to
+a child and exits is refused, and so is a socket put there by anyone else.
+
 | runtime | entry default | change behavior |
 |---------|---------------|-----------------|
 | `go` | `./backend` package | `go build` (the build's own go.work, made from your go.mod — §Cross-component code access) → new process → health check → atomic swap → old gets SIGTERM, 30 s drain |
@@ -1240,7 +1253,9 @@ set `"agent": "read"` or `"off"` until its routes tell the two apart.
 - Children are just subdirectories; a shell in the parent sees them.
 - `deps` in the manifest materializes `deps/<name>` symlinks (relative, so
   the workspace stays relocatable). Follow them, edit through them, build
-  against them.
+  against them. xbind makes them only in a real `deps/` directory of the
+  tile's own — a `deps` that is a link or a file is left alone, and the
+  tile's manifest error says so — and removes only links it made itself.
 - Go: xbind maintains a generated `go.work` at the workspace root listing
   every Go component and the xbin SDK — any shell can `go build`/`gopls`
   across the whole workspace. Its `go` line is the highest of `1.24` and

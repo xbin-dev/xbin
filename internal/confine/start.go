@@ -18,8 +18,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/creack/pty"
-
+	"github.com/xbin-dev/xbin/internal/pty"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/sandbox/relay"
 )
@@ -80,9 +79,18 @@ func StartTTY(c Cmd, cols, rows int) (*Proc, error) {
 	var cmd *exec.Cmd
 	var h *sandbox.Handle
 	if fs == "" {
+		dir, release, err := c.directDir()
+		if err != nil {
+			cancel()
+			return nil, err
+		}
+		defer release()                                          // (the command has started, or failed to, when Start returns)
 		cmd = exec.CommandContext(ctx, c.Argv[0], c.Argv[1:]...) // exec-ok: isolation off — no sandbox exists, tiles already run as xbind
-		cmd.Dir = c.Dir
+		cmd.Dir = dir
 		cmd.Env = append(hostEnv(), c.Env...)
+		if dir != c.Dir {
+			cmd.Env = append(cmd.Env, "PWD="+c.Dir) // (never the descriptor's path, which is gone after the exec)
+		}
 	} else {
 		spec := &sandbox.Spec{
 			Lower:        []string{fs},

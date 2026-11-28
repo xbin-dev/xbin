@@ -169,9 +169,9 @@ is refused — the error says which, and nothing is made — when:
   running;
 - the home is encrypted and xbind runs without `--isolate`, or this host
   cannot mount it — never opened any other way;
-- on a tile the person has not trusted, a session would work on a copy of
-  their home (D245) and that home is encrypted: a copy of an encrypted
-  home cannot be made yet;
+- on a tile the person has not trusted, a session would have the tile's
+  fresh home (D255) and their home is encrypted: a fresh home of an
+  encrypted home cannot be made yet;
 - the account the request was authenticated as is not the account with
   its id any more (deleted, and made again in between);
 - xbind is stopping.

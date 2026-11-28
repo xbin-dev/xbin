@@ -7,10 +7,14 @@ package scaffold
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
+	"syscall"
 
+	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -42,15 +46,28 @@ func Create(root string, o Options) ([]string, error) {
 	if why := util.PlusNameRefusal(o.Path); why != "" { // bx new's local write too, not only /create (D127j)
 		return nil, errors.New(why)
 	}
-	dir, _, err := util.SafeJoin(root, o.Path)
+	if _, _, err := util.SafeJoin(root, o.Path); err != nil {
+		return nil, err
+	}
+	// The directory may sit in a tree a sandbox writes (a nested path in a
+	// former tile's directory, whose sessions keep it bound), and this runs
+	// as xbind (or as the operator, for bx new): it is made or found beneath
+	// root with no link on the way, and every file is one exclusive create
+	// inside an os.Root of it that follows no link. A name that is there — a
+	// file, a link, whatever it points at — is left as it is ("never
+	// overwrites"); with a look first and a write after (as up to v0.3.85), a
+	// link put there between the two was written through (the sweep of
+	// 2026-11-27, H2).
+	if err := fsutil.MkdirAllIn(root, filepath.FromSlash(o.Path), 0o755); err != nil {
+		return nil, pathErr(o.Path, err)
+	}
+	dir, err := fsutil.OpenRootIn(root, filepath.FromSlash(o.Path))
 	if err != nil {
-		return nil, err
+		return nil, pathErr(o.Path, err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "xbin.json")); err == nil {
+	defer dir.Close()
+	if _, err := dir.Lstat("xbin.json"); err == nil {
 		return nil, fmt.Errorf("%s already has a xbin.json", o.Path)
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
 	}
 
 	name := filepath.Base(o.Path)
@@ -61,15 +78,36 @@ func Create(root string, o Options) ([]string, error) {
 
 	var written []string
 	write := func(rel, content string) error {
-		p := filepath.Join(dir, filepath.FromSlash(rel))
-		if _, err := os.Stat(p); err == nil {
+		if d := path.Dir(rel); d != "." {
+			switch fi, err := dir.Lstat(d); {
+			case err == nil && !fi.IsDir():
+				return nil // a name that is there (a link, a file): left as it is, and nothing beneath it
+			case errors.Is(err, fs.ErrNotExist):
+				if err := dir.Mkdir(d, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+					return err
+				}
+			case err != nil:
+				return err
+			}
+		}
+		f, err := dir.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o644)
+		if errors.Is(err, fs.ErrExist) && rel == "xbin.json" {
+			// written first, by one exclusive create: a creator racing this
+			// one made it since the look above, and is the tile's
+			return fmt.Errorf("%s already has a xbin.json", o.Path)
+		}
+		if errors.Is(err, fs.ErrExist) {
 			return nil // never overwrite
 		}
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			return err
+		if err != nil {
+			return fmt.Errorf("%s/%s: %w", o.Path, rel, err)
 		}
-		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
-			return err
+		_, werr := f.WriteString(content)
+		if cerr := f.Close(); werr == nil {
+			werr = cerr
+		}
+		if werr != nil {
+			return werr
 		}
 		written = append(written, o.Path+"/"+rel)
 		return nil
@@ -122,6 +160,15 @@ func Create(root string, o Options) ([]string, error) {
 		}
 	}
 	return written, nil
+}
+
+// pathErr words a refusal on the way to the component's directory: a link
+// (or a file) where a directory belongs is never followed.
+func pathErr(p string, err error) error {
+	if errors.Is(err, fsutil.ErrEscapes) || errors.Is(err, syscall.ELOOP) || errors.Is(err, syscall.ENOTDIR) {
+		return fmt.Errorf("%s: a symbolic link or a file is on the way to it — nothing is created through it", p)
+	}
+	return err
 }
 
 func htmlEscape(s string) string {

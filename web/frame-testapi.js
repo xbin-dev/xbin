@@ -15,7 +15,7 @@ import { launcherItems, openHistory, resumeHistory, notOffered } from '/vendor/f
 import { deployTestApi, hasLayout } from '/vendor/frame-deploy.js';
 import { legacyOf } from '/vendor/frame-ide.js';
 import { ideLayout, ideTestApi } from '/vendor/frame-ide-view.js';
-import { aboutHome } from '/vendor/frame-status.js';
+import { aboutHome } from '/vendor/frame-home.js';
 
 // The layouts open(layout) takes (the shell's tile menu): 'deployments'
 // once the tile's deployments state has loaded (frame-deploy.js hasLayout);
@@ -45,7 +45,7 @@ export function testApi(f) {
     setPop(box) { f._setPopBox(box); f.requestUpdate(); f._popChanged(); },
     popElement: () => f.renderRoot.querySelector('.pop'),
     focusTerminal() { elOf(f, 'bx-terminal', f._sessions[f._active])?.shadowRoot?.querySelector('textarea')?.focus(); },
-    get tabs() { return f._sessions.map((s) => ({ kind: s.kind || 'shell', id: s.id, name: s.name, provider: s.provider, status: s.status, ended: !!s.ended, history: s.history || null, resume: s.resume || null, net: s.net, api: s.api !== false, deployment: s.deployment || '', gpu: s.gpu, vm: !!s.vm, run: s.run || null, origin: s.origin || '' })); },
+    get tabs() { return f._sessions.map((s) => ({ kind: s.kind || 'shell', id: s.id, name: s.name, provider: s.provider, status: s.status, ended: !!s.ended, history: s.history || null, resume: s.resume || null, net: s.net, api: s.api !== false, deployment: s.deployment || '', gpu: s.gpu, vm: !!s.vm, run: s.run || null, origin: s.origin || '', homeAsk: !!s.homeAsk })); },
     get history() { return f._history || []; }, openHistory(id) { const r = (f._history || []).find((x) => x.id === id); if (r) openHistory(f, r); }, resumeHistory(id) { const r = (f._history || []).find((x) => x.id === id); if (r) resumeHistory(f, r); },
     get activeTab() { return f._active; }, // the session in view (the status bar's)
     setActiveTab(i) { f._setActive(i | 0); },
@@ -53,16 +53,31 @@ export function testApi(f) {
     get narrow() { return f._narrow; },
     // the folded status bar's menu (a narrow window's pickers) open or shut — before D202 the tools row
     setTools(v) { if (!v) f._menu = null; else f.renderRoot.querySelector('.status button.fold')?.click(); },
-    newTerm() { f._newTerm(); },
-    newAgent() { f._newAgent(); },
-    startKind(kind, provider, opts) { f._startKind(kind, provider, opts || {}); }, // launcher path (a provider eager-creates)
+    // each resolves once the tab is there — after the home question where one is asked (D255): a pass that answers the
+    // question calls these without awaiting them ((f) => { f.newTerm(); })
+    newTerm() { return f._newTerm(); },
+    newAgent() { return f._newAgent(); },
+    startKind(kind, provider, opts) { return f._startKind(kind, provider, opts || {}); }, // launcher path (a provider eager-creates)
     get handoff() { return f._handoff ? { draft: f._handoff.draft } : null; }, // a new session's launcher asked for: open({session: "new", draft})
     get notOffered() { return notOffered(f.src).map((p) => ({ id: p.id, why: p.unavailable })); }, // the harnesses the tile's rules keep out, and why (D229)
     launcherItems() { return launcherItems(f).map((it) => it.label || it.kind || (it.kind === 'sep' ? '—' : '')); },
     closeTab(i) { f._closeTerm(i | 0); },
     get dialog() { return f._dialog?.spec ?? null; },
     answerDialog(button, values = {}) { f._dialogDone({ detail: { button, values } }); },
-    aboutHome() { return aboutHome(f); }, // the status bar's "home: this tile's copy" chip, clicked (D245)
+    aboutHome() { return aboutHome(f); }, // the status bar's home chip, clicked (D255)
+    // the home question before a session starts (D255): what its sheet says, or null; answerHomeChoice('fresh' | null) —
+    // "Trust this tile" is only ever the person's own click on its armed button, never a script's
+    get homeChoice() {
+      const el = f.renderRoot.querySelector('bx-home-choice');
+      return f._homeAsk && el ? { question: f._homeAsk.question, error: f._homeAsk.error || '', ...el.words() } : null;
+    },
+    answerHomeChoice(choice) { if (f._homeAsk && (choice === 'fresh' || choice === null)) f._homeAsk.resolve(choice); },
+    // the home chip's dialog (aboutHome): what it says, or null; answerHomeAbout('forget' | 'fresh' | null) — never 'trust'
+    get homeAbout() {
+      const el = f.renderRoot.querySelector('bx-home-choice');
+      return f._homeAbout && el ? { basis: f._homeAbout.basis, ...el.words() } : null;
+    },
+    answerHomeAbout(choice) { if (f._homeAbout && (choice === 'forget' || choice === 'fresh' || choice === null)) f._homeAbout.resolve(choice); },
     // the <bx-agent> testApi for session tab i (default: the one in view); null for a shell tab
     agent(i = f._active) {
       const t = f._sessions[i];

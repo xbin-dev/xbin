@@ -149,12 +149,35 @@ type NetLink struct {
 // masked (see mountMask). Hiding the names needs resenc storage OUTSIDE the
 // workspace tree — a separate change. (docs/isolation.md; plans/DECISIONS.md.)
 //
-// Sub, when set, is a relative path beneath Src — a trusted root, such as a
-// resource's — that the init resolves one component at a time without
-// following a symlink (openat2 RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS), then
-// binds through /proc/self/fd: Src's own tree may be written by others, and a
-// symlink planted anywhere in the sub-path fails the start rather than show
-// another host path at Dst.
+// What Src and Sub promise (D257). The init opens a bind's source once and
+// mounts the file it opened, never a path it resolves again, and the two
+// forms differ in whose path it is:
+//
+//   - Src alone names a path whose EVERY component is xbind's or the
+//     host's own: no sandbox can write, or replace, any directory entry on
+//     it. The workspace root, a directory xbind made under .xbin/ or data/,
+//     a person's home (homes/ holds only what xbind makes), a host device or
+//     library. Links on the way are theirs and are followed; a last
+//     component that is a link is bound when it leads to a file (a driver's
+//     SONAME link) and refused when it leads to a directory. A sandbox may
+//     write INSIDE what is bound; what it must not be able to touch is the
+//     path to it.
+//   - Src with Sub is for everything else — a tile's directory, a directory
+//     inside one, a nested tile, a file in a resource: paths that a
+//     session, an agent or a backend can rename or replace a component of.
+//     Src is then a root of the first kind (the workspace root, a
+//     resource's mount) and Sub a relative path beneath it that the init
+//     resolves one component at a time without following a symlink (openat2
+//     RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS), binding the opened file through
+//     /proc/self/fd. A symlink anywhere in the sub-path fails the start,
+//     naming it, rather than show another host path at Dst — however late it
+//     was put there. Beneath builds one from a path.
+//
+// A check of the path made earlier, by anyone, is a courtesy: by the time
+// the init mounts, the directory may be a link. Code outside this package
+// that writes a bind with a Src and no Sub says why the path is of the
+// first kind on that line (`// bind-ok: <why>`; confine's TestNoPlainBind
+// fails otherwise).
 //
 // Layout (with Spec.NoFollow) says Src is a directory whose own entries only
 // xbind and the operator write, never a sandbox: a terminal's workspace root,
@@ -171,16 +194,65 @@ type NetLink struct {
 // it never degrades to a bind of Src. Needs Spec.NoFollow. The file stays
 // the caller's, who closes it once the sandbox has started (the init holds
 // its own copy); Launch records its number in MountFD.
+//
+// Optional (with Spec.NoFollow: a root whose mount points are staged and
+// walked) says the start does not depend on this bind: a read-only bind
+// with a Sub whose source cannot be opened as Sub is walked — a symlink in
+// the way, or nothing there — is left out, the init says so on stderr (the
+// session's first lines) and goes on; what was at Dst stays. It is for what
+// a sandbox is shown of somebody else's: a tile a member may read, whose
+// path that tile's writers can swap when they like, must not be able to
+// fail the reader's start. The path is still never followed. Anything a
+// session depends on — its own directory, its home — stays strict.
+//
+// Follow says the LAST component of the source may be a symbolic link, and
+// it is followed: the entry is one only xbind or the operator makes, in a
+// directory no sandbox is given — a person's home, homes/<key>, which the
+// operator may link to another disk. Every component before it is as
+// always (with Sub: never a link), and the source is still opened once and
+// mounted from what was opened. Never for an entry a sandbox could have
+// made: that is the link the rest of this is about.
 type Bind struct {
-	Src    string `json:"src"`              // host path (as seen before pivot_root); unused when Mask
-	Sub    string `json:"sub,omitempty"`    // relative path beneath Src, resolved without symlinks
+	Src    string `json:"src"`              // host path (as seen before pivot_root), every component xbind's or the host's own; unused when Mask
+	Sub    string `json:"sub,omitempty"`    // relative path beneath Src, resolved without symlinks: all a sandbox may have touched
 	Dst    string `json:"dst"`              // absolute path inside the new root
 	RO     bool   `json:"ro"`               // remount read-only after binding (seal, if Mask)
 	Mask   bool   `json:"mask,omitempty"`   // cover Dst with an empty tmpfs instead of binding Src
 	Layout bool   `json:"layout,omitempty"` // Src's own entries are the host's (see above)
 
+	Optional bool `json:"optional,omitempty"` // read-only with a Sub: left out, with a line on stderr, when its source can't be opened (see above)
+	Follow   bool `json:"follow,omitempty"`   // the source's last component may be a link xbind or the operator made: followed (see above)
+
 	Mount   *os.File `json:"-"`                 // a detached mount to attach at Dst (see above)
 	MountFD int      `json:"mountFd,omitempty"` // Mount's number in the init (Launch fills it)
+}
+
+// Beneath is the bind of the host path p, which is root or lies in it, at
+// dst: root — a directory whose every component is xbind's or the host's
+// own, the workspace root — is opened as it is named and the rest of p is
+// walked from it without following a symlink (Bind.Sub). It is how a tile's
+// directory, or anything in one, is bound: such a path is its writers' to
+// replace, and a look at it before the launch says nothing about what is
+// there when the init mounts. A p outside root gives a bind that fails the
+// start, never a bind of p by its path.
+func Beneath(root, p, dst string, ro bool) Bind {
+	rel, err := filepath.Rel(root, p)
+	if err != nil {
+		rel = ".." // not inside root: openSub refuses it
+	}
+	if rel == "." {
+		return Bind{Src: root, Dst: dst, RO: ro} // bind-ok: the root itself, which the caller names as one whose components are xbind's or the host's own
+	}
+	return Bind{Src: root, Sub: filepath.ToSlash(rel), Dst: dst, RO: ro}
+}
+
+// Source is the host path b binds: Src, or Sub beneath it. For messages and
+// comparisons; the init never resolves it as one path (bindSource).
+func (b Bind) Source() string {
+	if b.Sub == "" {
+		return b.Src
+	}
+	return filepath.Join(b.Src, filepath.FromSlash(b.Sub))
 }
 
 // sortBinds orders binds ancestors-first (shallower Dst mounts earlier; stable

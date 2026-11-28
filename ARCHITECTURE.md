@@ -134,8 +134,8 @@ panel) containing `<bx-terminal>` with a shell **cwd'd to the component's source
 
 Server side:
 
-- `WS /ws/term?cwd=<component-id>&session=<id?>` → xbind spawns `$SHELL` via
-  `creack/pty`.
+- `WS /ws/term?cwd=<component-id>&session=<id?>` → xbind spawns `$SHELL` on
+  a pseudo-terminal (`internal/pty`).
 - **Sessions persist server-side.** Disconnect ≠ SIGHUP; reattach by session id
   (tmux semantics without tmux; scrollback ring buffer kept in xbind). Multiple
   terminals per component allowed.

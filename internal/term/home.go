@@ -1,29 +1,36 @@
 package term
 
-// home.go — which home a session mounts (D245;
-// plans/wsagent/home-on-untrusted-tiles.md). A person has ONE home,
+// home.go — which home a session mounts (D245, D255;
+// plans/homes/fresh-home-on-untrusted-tiles.md). A person has ONE home,
 // homes/<user>, and every session of theirs used to mount it read-write.
-// Code in a tile someone else controls runs in such a session, and what it
-// wrote there — ~/.claude/settings.json, ~/.gitconfig, ~/.bashrc — ran
-// later on the person's own tile, beside their saved sign-in.
+// Code in a tile someone else controls runs in such a session: what it
+// wrote there ran later on the person's own tile (D245), and what it READ
+// there — the credentials tools leave in a home — went wherever it sent it.
 //
 // THE RULE (homePlanFor; the one place it is decided, for every session
 // that mounts a home, on the registered tile the session is on): on a tile
 // whose source needs the person's trust (signins.Source.NeedsTrust — owned
 // by someone else, or changeable by someone else who isn't a workspace
-// admin) and has not got it (the store's Trusts: the sign-in's own answer,
-// one per person and tile identity), the home is a COPY: the session reads
-// the person's real home, and every write goes to a layer kept for that
-// person on that tile (homecopy.go), never to the real home. Everywhere
-// else it is the person's OWN home, read-write, as it always was.
+// admin, now or before) and has not got it (the store's Trusts: the
+// sign-in's own answer, one per person and tile identity), the home is the
+// tile's FRESH home: a home that exists only for that person on that tile,
+// seeded with the skeleton and nothing of the real home (homefresh.go).
+// Everywhere else it is the person's OWN home, read-write, as it always was.
+//
+// The level is remembered per person and tile: a live trust, or the
+// person's "use a fresh home here" (homefresh.go). With neither, a client
+// that says it can ask (openOpts.homeAsk) is answered NeedsHomeError and
+// nothing starts — it asks the person and starts again; any other client
+// gets the fresh home, and the session's first lines say so.
 //
 // It is fixed when the session starts and shown on its row. A restart, and
-// a resume of a past session, never widen: one that ran on the copy stays
-// on it (keep). A trust that stops holding ends the sessions that have the
-// real home on that tile (HomeSweep) — they could otherwise keep writing;
-// sessions on the copy are never ended by a trust change. A session with
-// its person's real home is its person's alone: an admin has no pass into
-// it (adminPass, mayReattach), since typing there is writing that home.
+// a resume of a past session, never widen: one that ran on a fresh home (or
+// on D245's copy) stays on it (keep). A trust that stops holding ends the
+// sessions that have the real home on that tile (HomeSweep) — they could
+// otherwise keep writing; sessions on a fresh home are never ended by a
+// trust change. A session with its person's real home is its person's
+// alone: an admin has no pass into it (adminPass, mayReattach), since
+// typing there is writing that home.
 //
 // Without sandboxes there is nothing to mount: a session is a process of
 // xbind's own user with the real home, and nothing is protected.
@@ -32,6 +39,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/agent"
@@ -42,38 +50,60 @@ import (
 
 // A session's home (SessionHome.Mode).
 const (
-	HomeOwn  = "own"  // the person's real home, read-write
-	HomeCopy = "copy" // a copy-on-write view of it: writes stay on the tile
+	HomeOwn   = "own"   // the person's real home, read-write
+	HomeFresh = "fresh" // the tile's fresh home: nothing of the real one (homefresh.go, D255)
+	// HomeCopy is what a session that ran on D245's copy-on-write view
+	// recorded (HistoryMeta.Home, v0.3.82–85): read as HomeFresh — its
+	// resume stays on the tile's own home, which that copy's layer became
+	HomeCopy = "copy"
+)
+
+// The person's remembered answer (SessionHome.Choice).
+const (
+	HomeChoseFresh = "fresh" // "Use a fresh home here"
+	HomeChoseTrust = "trust" // "Trust this tile": a live trust answer
 )
 
 // HomeDocs is where the home rule is explained to a person.
 const HomeDocs = "/docs/agent-signins.md#your-home-on-a-tile-that-isnt-only-yours"
 
 // SessionHome is a session's home, for its row (SessionInfo.Home) and its
-// first notice.
+// first notice — and, for GET /agent/signins/home, the home a session would
+// get now.
 type SessionHome struct {
-	// Mode: "own" — home: yours — or "copy" — home: this tile's copy
-	// (changes stay on this tile).
+	// Mode: "own" — home: yours — or "fresh" — home: fresh here, a home
+	// only for this person on this tile (D255; "copy" before it).
 	Mode string `json:"mode"`
-	// Why it is the tile's copy; or, for "own", what there is to know
-	// (a workspace without sandboxes protects nothing).
+	// Why it is the tile's fresh home; or, for "own", what there is to
+	// know (a workspace without sandboxes protects nothing).
 	Why string `json:"why,omitempty"`
-	// Kept: the session is on the copy because it started (or its past
-	// session ran) on it — a new session may get the real home.
+	// Kept: the session is on the fresh home because it started (or its
+	// past session ran) on it — a new session may get the real home.
 	Kept bool `json:"kept,omitempty"`
+	// Choice: the person's remembered answer for this tile — "fresh" or
+	// "trust" — absent where there is none, or nothing to answer.
+	Choice string `json:"choice,omitempty"`
+	// Ask: there is no answer yet, and the person can give one: a client
+	// that can ask asks before it starts a session (D255). (A session's
+	// row: it started without an answer — the client didn't ask.)
+	Ask bool `json:"ask,omitempty"`
+	// Trusted: the real home, because the person trusts the tile's source
+	// — a change back to a fresh home ends the sessions that have it.
+	Trusted bool `json:"trusted,omitempty"`
 	// Unsandboxed: the workspace runs without sandboxes.
 	Unsandboxed bool `json:"unsandboxed,omitempty"`
 	// Confined: the person is a workspace admin and this session, being on
-	// the tile's copy, is confined like a member's until they trust the
-	// tile (homePlan.confines).
+	// the tile's fresh home, is confined like a member's until they trust
+	// the tile (homePlan.confines).
 	Confined bool `json:"confined,omitempty"`
 	// NetInstead: the session was asked onto the host's network, which a
 	// confined session is not given: the scope it runs on instead (its
 	// label). Trusting the tile restores it for new sessions.
 	NetInstead string `json:"netInstead,omitempty"`
 	// Trust: the question whose answer gives new sessions on this tile the
-	// real home (the sign-in's own; POST /agent/signins/trust). Absent
-	// when nothing the person can answer would change it.
+	// real home (the sign-in's own; PUT /agent/signins/home, POST
+	// /agent/signins/trust) — the facts the question shows. Absent when
+	// nothing the person can answer would change it.
 	Trust *SigninTrust `json:"trust,omitempty"`
 	Docs  string       `json:"docs"`
 	// Encryption is how this home is kept on the host's disk (D254), an
@@ -93,22 +123,30 @@ type homePlan struct {
 	mode string // "" = no plan was made: the real home, as before (a manager with no rule wired)
 	why  string
 	kept bool
+	// choice: the person's remembered answer ("fresh", "trust", ""); ask:
+	// none yet, and the person could give one (trust != nil); trusted: own
+	// because of a live trust
+	choice  string
+	ask     bool
+	trusted bool
 	// guarded: sandboxes are on and the rule was asked — the mode is what
 	// the session's mounts enforce
 	guarded bool
-	// refuse: the session can't have the home the rule gives it (a copy
-	// without a tile identity): the open fails with this, and never falls
-	// back to the real home
+	// refuse: the session can't have the home the rule gives it (a fresh
+	// home without a tile identity): the open fails with this, and never
+	// falls back to the real home
 	refuse string
 	user   string // whose trust answers judge it: the account id, or signins.RootTokenUser (homeUser)
 	// netInstead: asked onto the host's network, the confined session runs
 	// on this scope instead (setHome)
 	netInstead string
-	src        signins.Source // the tile, as the rule saw it: a copy's layer is keyed by its identity
+	src        signins.Source // the tile, as the rule saw it: a fresh home is keyed by its identity
 	trust      *SigninTrust
-	// admin: the person is a workspace admin (or the root token): on a copy
-	// their session is confined like a member's all the same (confines)
-	admin bool
+	// admin: the person is a workspace admin (or the root token): on a
+	// fresh home their session is confined like a member's all the same
+	// (confines). rootToken: opened by the root token itself; rootHome:
+	// on the root token's home (the token itself, or its shell's token)
+	admin, rootToken, rootHome bool
 	// gen is the sweep generation the plan was made under (Manager.judged):
 	// a session registered under a later one is judged again
 	gen uint64
@@ -119,21 +157,21 @@ type homePlan struct {
 }
 
 // confines reports a plan whose session runs with a member's confinement
-// whoever its person is: its home is the tile's copy. An unrestricted
-// sandbox keeps CAP_SYS_ADMIN in its user namespace, and with it the
-// tile's code could bind the workspace again without its masks, remount
-// that read-write and write the person's real home — the very thing the
-// copy is for. So on a tile a person has not trusted, an admin's session
-// is a member's: the allow-list view, the capability and namespace
-// lockdown, the resource leaf. Trusting the tile gives new sessions there
-// the admin's sandbox back.
-func (pl homePlan) confines() bool { return pl.guarded && pl.mode == HomeCopy }
+// whoever its person is: its home is the tile's fresh home. An
+// unrestricted sandbox keeps CAP_SYS_ADMIN in its user namespace, and with
+// it the tile's code could bind the workspace again without its masks,
+// remount that read-write and read or write the person's real home — the
+// very thing the fresh home keeps from it. So on a tile a person has not
+// trusted, an admin's session is a member's: the allow-list view, the
+// capability and namespace lockdown, the resource leaf. Trusting the tile
+// gives new sessions there the admin's sandbox back.
+func (pl homePlan) confines() bool { return pl.guarded && pl.mode == HomeFresh }
 
 // sessionHome is a live session's home, fixed at its start.
 type sessionHome struct {
 	plan homePlan
-	dir  string    // the copy's layer directory ("" for the real home)
-	told bool      // the session said, once, what the copy means (the first on this layer)
+	dir  string    // the fresh home's layer directory ("" for the real home)
+	told bool      // the session said what its home is (homeNote)
 	enc  *encLease // its lease on the person's encrypted home (nil: the home is plaintext; enchome.go)
 }
 
@@ -142,18 +180,20 @@ func (pl homePlan) view(m *Manager, agentRow bool) *SessionHome {
 	if pl.mode == "" {
 		return nil
 	}
-	v := &SessionHome{Mode: pl.mode, Why: pl.why, Kept: pl.kept, Unsandboxed: !m.Isolate, Confined: pl.confines() && pl.admin, NetInstead: pl.netInstead, Docs: HomeDocs}
+	v := &SessionHome{Mode: pl.mode, Why: pl.why, Kept: pl.kept, Choice: pl.choice, Ask: pl.ask, Trusted: pl.trusted,
+		Unsandboxed: !m.Isolate, Confined: pl.confines() && pl.admin, NetInstead: pl.netInstead, Docs: HomeDocs}
 	v.Encryption, v.EncryptionWhy = pl.enc.words() // its own element (D254, enchome.go)
 	if pl.refuse != "" {
 		v.Why = pl.refuse // a session would not start: why
 	}
 	if agentRow {
 		// a session the person's workspace agent started is read by it: the
-		// mode, and nothing of who owns the tile or who can change it
-		v.Why, v.Trust = "", nil
+		// mode, and nothing of who owns the tile, who can change it, or what
+		// its person answered
+		v.Why, v.Trust, v.Choice, v.Ask, v.Trusted = "", nil, "", false, false
 		return v
 	}
-	if pl.mode == HomeCopy {
+	if pl.mode == HomeFresh {
 		v.Trust = pl.trust
 	}
 	return v
@@ -161,10 +201,21 @@ func (pl homePlan) view(m *Manager, agentRow bool) *SessionHome {
 
 // HomeWords is a home mode as every client says it.
 func HomeWords(mode string) string {
-	if mode == HomeCopy {
-		return "home: this tile's copy (changes stay on this tile)"
+	if mode == HomeFresh || mode == HomeCopy {
+		return "home: fresh here"
 	}
 	return "home: yours"
+}
+
+// NeedsHomeError is a start that said it can ask (home: "ask") on a tile
+// where the person has not answered which home they want there: nothing
+// was started, and Question is what to ask — the tile's facts (D255).
+type NeedsHomeError struct {
+	Question *SigninTrust
+}
+
+func (e *NeedsHomeError) Error() string {
+	return "xbin asks first which home a session of yours on " + e.Question.Tile + " gets — a fresh home here, or your real home if you trust this tile: answer (PUT /api/xbin/agent/signins/home) and start it again"
 }
 
 // rootHome reports the root token's own sessions — the token itself, and
@@ -207,11 +258,12 @@ func sourcePhrase(src signins.Source) string {
 
 // homePlanFor decides the home of a session p opens on tile — the
 // registered tile the session's directory is or lies in (sessionTile).
-// keep: the session restarts or resumes one that ran on the tile's copy.
+// keep: the session restarts or resumes one that ran on the tile's fresh
+// home (or D245's copy).
 func (m *Manager) homePlanFor(p auth.Principal, tile string, keep bool) homePlan {
 	// the generation first: a sweep that starts after this line judges the
 	// session again when it registers (registered)
-	pl := homePlan{mode: HomeOwn, user: homeUser(p), admin: p.IsAdmin() || rootHome(p), gen: m.judged.Load()}
+	pl := homePlan{mode: HomeOwn, user: homeUser(p), admin: p.IsAdmin() || rootHome(p), rootToken: RootTokenAsks(p), rootHome: rootHome(p), gen: m.judged.Load()}
 	if !m.Isolate {
 		pl.why = "this workspace runs without sandboxes: every session is a process of xbind's own user with your real home, and nothing protects it from a tile's code"
 		return pl
@@ -228,14 +280,14 @@ func (m *Manager) homePlanFor(p auth.Principal, tile string, keep bool) homePlan
 	// no account: signins.RootTokenSource, wired at boot)
 	src, ok := m.SigninSource(pl.user, tile)
 	if !ok {
-		pl.mode, pl.refuse = HomeCopy, tile+" is in no registered tile, so xbind can't tell whose code would run with your home"
+		pl.mode, pl.refuse = HomeFresh, tile+" is in no registered tile, so xbind can't tell whose code would run with your home"
 		return pl
 	}
 	pl.src = src
-	copyOf := func(why string) homePlan {
-		pl.mode, pl.why = HomeCopy, why
+	freshOf := func(why string) homePlan {
+		pl.mode, pl.why = HomeFresh, why
 		if src.ID == "" {
-			pl.refuse = "xbind can't tell " + src.Tile + " from another tile made at its path, so it can't keep a copy of your home for it — and your real home is not opened there: " + why
+			pl.refuse = "xbind can't tell " + src.Tile + " from another tile made at its path, so it can't keep a home of its own for you there — and your real home is not opened there: " + why
 		}
 		return pl
 	}
@@ -243,25 +295,32 @@ func (m *Manager) homePlanFor(p auth.Principal, tile string, keep bool) homePlan
 	// agent's for them) can have their real home at all
 	switch {
 	case p.ReadOnly():
-		return copyOf("viewing as someone never opens their real home")
+		return freshOf("viewing as someone never opens their real home")
 	case p.Component != "" && p.Via == "terminal":
 		// a shell's own token (bx agent in a terminal), on its own tile:
 		// never more than the session it was minted for. Not "some session
-		// of the person's there": a shell kept on the copy from before a
-		// trust — which an admin may be attached to — would open, and drive,
-		// a session with the real home through its own token
+		// of the person's there": a shell kept on the fresh home from before
+		// a trust — which an admin may be attached to — would open, and
+		// drive, a session with the real home through its own token
 		if !m.minterHasRealHome(p, tile) {
-			return copyOf("a session opened with a terminal's token gets your real home only when that terminal has it")
+			return freshOf("a session opened with a terminal's token gets your real home only when that terminal has it")
 		}
 	case p.Component != "":
-		return copyOf("a tile's credentials never open a person's real home")
+		return freshOf("a tile's credentials never open a person's real home")
 	}
 	if keep {
 		pl.kept = true
-		return copyOf("this session started on this tile's copy of your home and stays on it — a new session is judged anew")
+		return freshOf("this session started on this tile's own home and stays on it — a new session is judged anew")
 	}
-	if !src.NeedsTrust() || (m.Signins != nil && m.Signins.Trusts(pl.user, src)) {
-		return pl // only theirs, and always was — or they said they trust its source
+	if !src.NeedsTrust() {
+		return pl // only theirs, and always was
+	}
+	if m.Signins != nil && m.Signins.Trusts(pl.user, src) {
+		pl.choice, pl.trusted = HomeChoseTrust, true
+		return pl // they said they trust its source
+	}
+	if src.ID != "" && m.homeChoseFresh(HomeKey(p), src) {
+		pl.choice = HomeChoseFresh
 	}
 	why := sourcePhrase(src) + " — and you haven't said you trust its source"
 	switch {
@@ -271,11 +330,12 @@ func (m *Manager) homePlanFor(p auth.Principal, tile string, keep bool) homePlan
 	default:
 		pol := m.Signins.Policy().Trust
 		pl.trust = trustNeed(src, pol)
+		pl.ask = pl.choice == "" && src.ID != "" // no answer yet: a client that can ask asks first
 		if !pol.Allowed {
 			why = sourcePhrase(src) + " — and trusting a tile's source is switched off for this workspace"
 		}
 	}
-	return copyOf(why)
+	return freshOf(why)
 }
 
 // minterHasRealHome reports whether the session p's terminal token was
@@ -291,6 +351,42 @@ func (m *Manager) minterHasRealHome(p auth.Principal, tile string) bool {
 		}
 	}
 	return false
+}
+
+// HistoryHomeFilter answers, for a session's own token (a terminal's or
+// an agent session's: bx agent history, a coding agent's tools), which of
+// its person's past sessions it may list, read or resume: those that ran
+// on the same kind of home as the session the token was minted for. A
+// token from a session on a fresh home never reads an entry recorded with
+// the real home (or with none recorded: before D245, the real home) — a
+// transcript of a session that had the person's real home may hold what
+// that home held. nil: anyone else (the person's own credential), no
+// filter. A token whose session is gone reads nothing.
+func (m *Manager) HistoryHomeFilter(p auth.Principal) func(HistoryMeta) bool {
+	if p.Via != "terminal" || p.Component == "" {
+		return nil
+	}
+	fresh, found := false, false
+	if p.TermRef != "" {
+		for _, s := range m.sorted() {
+			if s.token != "" && auth.TerminalRef(s.token) == p.TermRef {
+				fresh, found = s.home.plan.guarded && s.home.plan.mode == HomeFresh, true
+				break
+			}
+		}
+	}
+	return func(h HistoryMeta) bool { return found && keepsHome(h.Home) == fresh }
+}
+
+// refusedUnasked answers a terminal's dial that says its client asks which
+// home first (?home=ask) where there is no answer yet: 409 {needsHome},
+// before the upgrade — nothing is started (D255). → true: it answered.
+func refusedUnasked(w http.ResponseWriter, r *http.Request, o *openOpts) bool {
+	if o.homeAsk = r.URL.Query().Get("home") == "ask"; !o.homeAsk || !o.home.ask {
+		return false
+	}
+	writeNeedsHome(w, &NeedsHomeError{Question: o.home.trust})
+	return true
 }
 
 // realHome reports a session that has its person's real home under the
@@ -316,88 +412,117 @@ func (m *Manager) HomeRule(p auth.Principal, tile string) *SessionHome {
 	return pl.view(m, false)
 }
 
-// ErrCopyOfEncryptedHome: the session would get a copy-on-write view of its
-// person's home (the tile's source is not trusted), and that home is
-// encrypted. A copy of an encrypted home is kept inside the home's volume,
-// which this xbind cannot do yet; the old way would put the home's files
-// in the clear on the host. So the session does not start there.
-var ErrCopyOfEncryptedHome = errors.New("this session would work on a copy of your home, and your home is encrypted: a copy of an encrypted home cannot be made yet (it would be stored unencrypted on this host) — so the session is not started. Your real home is not opened here either")
+// ErrFreshOfEncryptedHome: the session would get a fresh home of this
+// tile's (the tile's source is not trusted), and the person's home is
+// encrypted. D255 keeps a fresh home under data/home-copies, unencrypted,
+// which is what an encrypted home is for not having: the session is
+// refused until a tile's fresh home can be kept inside the person's
+// volume (encrypted-homes.md WP4).
+var ErrFreshOfEncryptedHome = errors.New("this session would get this tile's own fresh home, and your home is encrypted: a fresh home of an encrypted home cannot be made yet (it would be stored unencrypted on this host) — so the session is not started. Your real home is not opened here either")
 
-// homeBind is the bind of the session's home: the real one, or a clone of
-// the tile's copy (homecopy.go; dir is then its layer). started is called
-// once the session's sandbox has started (its init then holds its own copy
-// of the mount), release once that sandbox is gone — or at once when it
-// never starts. A copy that cannot be had is an error: there is no way
-// from here to a bind of the real home for a session the rule gives the
-// copy (D78).
-func (m *Manager) homeBind(homeDir string, o openOpts) (b *sandbox.Bind, dir string, started, release func(), err error) {
+// homeBind is the bind of the session's home: the real one, or the tile's
+// fresh home (homefresh.go; dir is then its layer). release is called once
+// the session's sandbox is gone — or at once when it never starts. A fresh
+// home that cannot be had is an error: there is no way from here to a bind
+// of the real home for a session the rule gives a fresh one (D78).
+func (m *Manager) homeBind(homeDir string, o openOpts) (b *sandbox.Bind, dir string, release func(), err error) {
 	none := func() {}
 	pl := o.home
 	if pl.refuse != "" {
-		return nil, "", none, none, errors.New(pl.refuse)
+		return nil, "", none, errors.New(pl.refuse)
 	}
 	switch {
-	case pl.mode == HomeCopy:
+	case pl.mode == HomeFresh:
 	case pl.mode == "" && m.SigninSource != nil:
 		// a session nobody decided a home for, where the rule is wired: a
 		// caller that skipped openOptsFor. Never the real home by default
-		return nil, "", none, none, errors.New("no home was decided for this session (xbind's own fault): it is not started")
+		return nil, "", none, errors.New("no home was decided for this session (xbind's own fault): it is not started")
 	case pl.enc.encrypted:
 		// the person's encrypted home: a clone of its volume's overlay, at
 		// the same path, through a lease (enchome.go). Never a host path
-		b, started, release, err := m.encHomeBind(homeDir, o)
+		b, release, err := m.encHomeBind(homeDir, o)
 		if err != nil {
-			return nil, "", none, none, err
+			return nil, "", none, err
 		}
-		return b, "", started, release, nil
+		return b, "", release, nil
 	case m.Homes != nil && !pl.enc.decided:
 		// sessions are judged by the store when one is wired: one that was
 		// not (a caller that skipped prepare) never gets a home by default
-		return nil, "", none, none, errors.New("where this session's home is kept was not decided (xbind's own fault): it is not started")
+		return nil, "", none, errors.New("where this session's home is kept was not decided (xbind's own fault): it is not started")
 	default:
-		return realHomeBind(homeDir), "", none, none, nil // the person's real home: read-write
+		return realHomeBind(m.Root, homeDir), "", none, nil // the person's real home: read-write
 	}
-	// A copy of an ENCRYPTED home is not made the way a plaintext home's is:
-	// it would put a plaintext lower (homes/<user>, which an encrypted home
-	// does not have) and a plaintext upper (data/home-copies) on the host.
-	// Its place is inside the home's volume, which is not built yet — so
-	// the session is refused, with the reason, before anything is made.
+	// A fresh home of an ENCRYPTED home is not made the way a plaintext
+	// home's is (data/home-copies, unencrypted on the host): refused, with
+	// the reason, before anything is made (prepare refused it already).
 	if m.EncryptedHome != nil || m.Homes != nil {
-		switch encrypted, err := m.encryptedFor(o.homeKey, o.userID); {
+		switch encrypted, err := m.encryptedFor(o.homeKey, o.userID, o.pin); {
 		case err != nil:
-			return nil, "", none, none, fmt.Errorf("this tile's copy of your home could not be mounted, and your real home is not opened on %s: whether your home is encrypted could not be told: %w", pl.src.Tile, err)
+			return nil, "", none, fmt.Errorf("this tile's own home for you could not be prepared, and your real home is not opened on %s: whether your home is encrypted could not be told: %w", pl.src.Tile, err)
 		case encrypted:
-			return nil, "", none, none, fmt.Errorf("%w on %s: %s", ErrCopyOfEncryptedHome, pl.src.Tile, pl.why)
+			return nil, "", none, fmt.Errorf("%w on %s: %s", ErrFreshOfEncryptedHome, pl.src.Tile, pl.why)
 		}
 	}
-	if dir, err = m.homeCopyDir(o.homeKey, pl.src); err != nil {
-		return nil, "", none, none, fmt.Errorf("this tile's copy of your home could not be mounted, and your real home is not opened on %s: %w", pl.src.Tile, err)
+	// the tile as the plan saw it, still: one deleted and made again at its
+	// path while this session was being opened is another tile, and never
+	// gets the old one's home (nor an identity that can't be read now)
+	if m.TileIdentity != nil {
+		if now := m.TileIdentity(pl.src.Tile); now != pl.src.ID {
+			return nil, "", none, fmt.Errorf("%s changed while this session was being opened (it is not the tile it was a moment ago), and your real home is not opened there: start it again", pl.src.Tile)
+		}
 	}
-	f, rel, err := m.copies.acquire(m, dir, homeDir, pl.src)
+	dir, home, rel, err := m.copies.acquire(m, o.homeKey, pl.src)
 	if err != nil {
-		return nil, "", none, none, fmt.Errorf("this tile's copy of your home could not be mounted, and your real home is not opened on %s: %w", pl.src.Tile, err)
+		return nil, "", none, fmt.Errorf("this tile's own home for you could not be prepared, and your real home is not opened on %s: %w", pl.src.Tile, err)
 	}
-	return &sandbox.Bind{Src: homeDir, Dst: homeDir, Mount: f}, dir, func() { f.Close() }, func() { f.Close(); rel() }, nil
+	// the tile's fresh home, at the real home's path: nothing of the real
+	// one is mounted in this session (the homes/ mask is under it). Named
+	// from data/home-copies — xbind's own, masked in every sandbox — and
+	// walked from there without following a link (D257): the layer and its
+	// home/ are entries xbind made; a session writes inside home/, never
+	// its entry
+	fresh := sandbox.Beneath(m.freshHomesRoot(), home, homeDir, false)
+	return &fresh, dir, rel, nil
 }
 
-// homeNote is what a session on the tile's copy says first, once per
-// layer: what changed, why, and how to get the old behaviour there.
+// homeNote is what a session on the tile's fresh home says first: once per
+// fresh home (and that a copy of the home from before is kept beside it,
+// unused); every time when nobody asked them — the client couldn't.
 func (m *Manager) homeNote(o openOpts) (lines []string, ok bool) {
-	if o.home.mode != HomeCopy || o.launch == nil || o.launch.homeCopy == "" || !m.copies.tell(o.launch.homeCopy) {
+	if o.home.mode != HomeFresh || o.launch == nil || o.launch.homeDir == "" {
 		return nil, false
 	}
 	tile := o.home.src.Tile
-	lines = []string{
-		"Your home here is this tile's copy: what you write under ~ on " + tile + " stays on " + tile + ", and your real home is not changed. Everything in your home can still be read here.",
-		"Why: " + o.home.why + ". Code in a tile that isn't only yours could otherwise leave a file in your home that runs later on your own tiles.",
+	before, first := m.copies.tell(o.launch.homeDir)
+	unasked := o.home.ask // no answer, and the client couldn't ask (one that could was refused: NeedsHomeError) — said every time until they answer
+	if !first && !unasked {
+		return nil, false
+	}
+	lines = []string{"This session has a fresh home for " + tile + ": nothing from your home is visible to this tile, and what you set up here stays here."}
+	if before {
+		lines = append(lines, "The copy of your home an earlier xbin kept for "+tile+" is kept as it was and not used: it may hold copies of files of your real home that were changed there (keys, logins, history). Your sign-in settings list it, with Forget.")
+	}
+	if unasked {
+		lines = append(lines, "xbin did not ask you which home to use here: "+o.home.why+". This client can't ask. To choose — a fresh home here, or your real home if you trust this tile — open "+tile+" in xbin on the web: its window asks before your next session there, and the home chip in its status bar changes it.")
 	}
 	if o.home.admin {
-		lines = append(lines, "Until you trust this tile, this session is confined like a member's: it sees the workspace read-only through the tiles you may read, cannot mount or open new namespaces, and is not given the host's network (asked for, it runs on the tile owner's network, or offline). Trusting the tile gives new sessions here an admin's sandbox again.")
+		// what is true for the credential that opened it: an admin's account,
+		// the root token itself, or one that can't answer (a shell's token, an agent)
+		const confined = "this session is confined like a member's: it sees the workspace read-only through the tiles you may read, cannot mount or open new namespaces, and is not given the host's network (asked for, it runs on the tile owner's network, or offline)."
+		switch {
+		case o.home.rootToken:
+			lines = append(lines, "Until the root token trusts this tile, "+confined+" Its trust — the root token's own answer, in the tile's window — gives new sessions here the root token's real home and an unconfined sandbox.")
+		case o.home.trust == nil && o.home.rootHome:
+			lines = append(lines, "Until the root token trusts this tile, "+confined+" A session's own token can't trust a tile: the root token can, in the tile's window on the web — new sessions here then get its real home and an unconfined sandbox.")
+		case o.home.trust == nil:
+			lines = append(lines, "Until you trust this tile, "+confined+" A session's own token can't trust a tile: you can, in the tile's window on the web — new sessions here then get an admin's sandbox.")
+		default:
+			lines = append(lines, "Until you trust this tile, "+confined+" Trusting the tile gives new sessions here an admin's sandbox again.")
+		}
 	}
-	switch {
-	case o.home.trust != nil && o.home.trust.Allowed:
-		lines = append(lines, "To have your real home here, as before: trust this tile's source — on the web, the home line in this tile's window (its status bar) asks, once. New sessions then use your real home. More: "+HomeDocs)
-	default:
+	if !unasked && o.home.trust != nil && o.home.trust.Allowed {
+		lines = append(lines, "To use your real home here: trust this tile — the home chip in its window's status bar, on the web. More: "+HomeDocs)
+	} else {
 		lines = append(lines, "More: "+HomeDocs)
 	}
 	return lines, true
@@ -410,8 +535,8 @@ type homeNotice struct {
 	Home *SessionHome `json:"home"`
 }
 
-// sayHome says the copy's note in a new session: a shell's first lines, an
-// agent session's notice.
+// sayHome says the fresh home's note in a new session: a shell's first
+// lines, an agent session's notice.
 func (s *Session) sayHome(m *Manager, o openOpts) {
 	lines, ok := m.homeNote(o)
 	if !ok {
@@ -455,8 +580,8 @@ func (s *Session) claimEnd() bool {
 // again — after people, their access, a tile's owner or the tiles
 // themselves changed, a trust was revoked or went void, or trusting was
 // switched off: one whose tile now needs the person's trust and has not
-// got it is ended (the next one there starts on the tile's copy). It
-// answers how many it ended. Sessions on a copy are left alone.
+// got it is ended (the next one there starts on the tile's fresh home). It
+// answers how many it ended. Sessions on a fresh home are left alone.
 func (m *Manager) HomeSweep() int {
 	// a session whose plan was made before this line and that registers
 	// after the listing below is judged when it registers (registered)
@@ -494,7 +619,7 @@ func (m *Manager) homeJudge(s *Session) bool {
 		if !src.NeedsTrust() || (m.Signins != nil && m.Signins.Trusts(user, src)) {
 			return false
 		}
-		why = sourcePhrase(src) + " — and you haven't said you trust its source as it is now, so this session — which had your real home — was ended. A new one there starts on this tile's copy of your home."
+		why = sourcePhrase(src) + " — and you haven't said you trust its source as it is now, so this session — which had your real home — was ended. A new one there has a fresh home for this tile, nothing of your real one."
 	}
 	if s.claimEnd() {
 		m.endForHome(s, why)
@@ -508,8 +633,8 @@ func (m *Manager) homeJudge(s *Session) bool {
 // sign-in chosen, before; a VM takes a while to start — never saw it: when
 // the generation moved since its plan, it is judged now, as that sweep
 // would have judged it, for its home and for the sign-in it carries. And a
-// session on a copy that is being forgotten (ForgetHomeCopy) ends: the
-// copy goes once its sessions have.
+// session on a fresh home that is being forgotten (ForgetHomeCopy) ends:
+// it goes once its sessions have.
 //
 // It reports whether the session was ended. An agent session is told
 // BEFORE its driver starts (createAgent): the frame that carries a saved
@@ -517,7 +642,7 @@ func (m *Manager) homeJudge(s *Session) bool {
 func (m *Manager) registered(s *Session) (ended bool) {
 	if s.home.dir != "" && m.copies.forgetting(s.home.dir) {
 		if s.claimEnd() {
-			m.endForHome(s, "What this tile wrote to its copy of your home was being forgotten while this session started, so it was ended. Start it again.")
+			m.endForHome(s, "This tile's home was being forgotten while this session started, so it was ended. Start it again.")
 		}
 		return true
 	}
@@ -528,13 +653,18 @@ func (m *Manager) registered(s *Session) (ended bool) {
 }
 
 // historyHome is what a session's history entry records of its home: the
-// copy, or nothing.
+// tile's fresh home, or nothing.
 func (s *Session) historyHome() string {
-	if s.home.plan.guarded && s.home.plan.mode == HomeCopy {
-		return HomeCopy
+	if s.home.plan.guarded && s.home.plan.mode == HomeFresh {
+		return HomeFresh
 	}
 	return ""
 }
+
+// keepsHome reports a history entry's (or a restarting session's) home
+// that a resume or restart stays on: the tile's fresh home — or D245's
+// copy, whose layer became it.
+func keepsHome(mode string) bool { return mode == HomeFresh || mode == HomeCopy }
 
 // homeRow is s's home for its row.
 func (s *Session) homeRow(m *Manager) *SessionHome {

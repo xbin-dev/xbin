@@ -123,6 +123,7 @@ func (s *Store) DropMigration(ctx context.Context, a Account, o MigrateOptions) 
 	if err := os.Rename(s.dir(a), aside); err != nil {
 		return "", fmt.Errorf("the unfinished copy could not be moved aside: %w", err)
 	}
+	// bind-ok: used for aside alone, homes/.enc/.drop-<volume>-<n> — homes/ is given to no sandbox (a session gets homes/<id> alone, D257) and .enc is xbind's own (0700); the rename above made the name
 	removeAll := confine.RemoveAll
 	if s.removeAll != nil {
 		removeAll = s.removeAll

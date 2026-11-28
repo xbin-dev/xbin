@@ -246,7 +246,7 @@ func (m *Manager) cloneState(ctx context.Context, k Key, d *Def, src *cloneSourc
 	if err != nil {
 		return err
 	}
-	if err := m.copyLayer(ctx, d.Mode, src.dir, tmp, src.st); err != nil {
+	if err := m.copyLayer(ctx, d.Mode, src.dir, tmp, src.st); err != nil { // bind-ok: the source sandbox's state (or snapshot) directory and this one's staging directory, under .xbin/sbx/<tile>/<name>.<uid>, entries xbind made (state.go, snapshot.go); a tile sandbox writes inside cur/upper and its disk image, never an entry on the path
 		m.discard(k, d, tmp)
 		return err
 	}

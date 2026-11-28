@@ -177,13 +177,6 @@ func StartHoldWith(hs HoldSpec, o HoldOptions) (*Hold, error) {
 		hd.sock.Close()
 		return nil, err
 	}
-	// The waiter only waits: the launch's Handle is this goroutine's alone
-	// (a hold that dies at once — fuse-overlayfs missing — would otherwise
-	// have its Cleanup race Started below).
-	go func() {
-		_ = cmd.Wait()
-		close(hd.done)
-	}()
 	fail := func(err error) (*Hold, error) {
 		endErr := hd.End() // ended and reaped: nothing reads the spec any more
 		h.Cleanup()
@@ -197,7 +190,13 @@ func StartHoldWith(hs HoldSpec, o HoldOptions) (*Hold, error) {
 		}
 		return nil, err
 	}
-	if err := h.SetupUserns(); err != nil {
+	// The hold is waited for only once its user namespace is mapped: its
+	// pid, which the maps are written by, names it until it is reaped
+	// (mapThenWait). The waiter only waits: the launch's Handle is this
+	// goroutine's alone (a hold that dies at once — fuse-overlayfs missing —
+	// would otherwise have its Cleanup race Started below).
+	hd.done, err = mapThenWait(cmd, h.SetupUserns)
+	if err != nil {
 		return fail(fmt.Errorf("userns: %w", err))
 	}
 	// the socket's other end is the hold's alone (its death is our EOF),

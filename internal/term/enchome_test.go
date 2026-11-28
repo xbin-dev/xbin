@@ -222,26 +222,31 @@ func TestEncHomePrepare(t *testing.T) {
 		t.Fatal("a plaintext homes/alice was made without sandboxes")
 	}
 	m.Isolate = true
-	// a COPY of an encrypted home (a tile she has not trusted): refused
-	// before anything is made, saying so — and the launcher is told first
+	// a tile's FRESH home for a person whose home is encrypted (a tile she
+	// has not trusted): refused before anything is made, saying so — and
+	// the launcher is told first — until a tile's fresh home can be kept in
+	// her volume (D255's lives unencrypted under data/home-copies)
 	alice := person("alice")
 	alice.User.Role = "user"
 	p := m.homePlanFor(alice, "apps/bob", false)
-	if p.mode != HomeCopy {
+	if p.mode != HomeFresh {
 		t.Fatalf("alice on bob's tile: %+v", p)
 	}
-	if _, err := open(alice, "apps/bob"); !errors.Is(err, ErrCopyOfEncryptedHome) {
-		t.Fatalf("a copy of an encrypted home: %v", err)
+	if _, err := open(alice, "apps/bob"); !errors.Is(err, ErrFreshOfEncryptedHome) {
+		t.Fatalf("a fresh home of an encrypted home: %v", err)
 	}
 	if v := m.HomeRule(alice, "apps/bob"); v == nil || !strings.Contains(v.Why, "your home is encrypted") || v.Encryption != HomeEncrypted {
 		t.Fatalf("the rule shown before such a session: %+v", v)
 	}
-	// … while bob, whose home is plaintext, gets the copy's plan as before
+	if _, err := os.Lstat(filepath.Join(m.Root, "data", homeCopiesDir)); err == nil {
+		t.Fatal("a plaintext fresh home's place was made for an encrypted home")
+	}
+	// … while bob, whose home is plaintext, gets the fresh home's plan as before
 	bobU := person("bob")
 	bobU.User.Role = "user"
 	tiles.set("apps/alice", func(x *homeTile) { x.owner = "user:alice" })
-	if v := m.HomeRule(bobU, "apps/alice"); v == nil || v.Mode != HomeCopy || strings.Contains(v.Why, "encrypted") || v.Encryption != HomeNotEncryptedYet {
-		t.Fatalf("a plaintext home's copy, shown: %+v", v)
+	if v := m.HomeRule(bobU, "apps/alice"); v == nil || v.Mode != HomeFresh || strings.Contains(v.Why, "encrypted") || v.Encryption != HomeNotEncryptedYet {
+		t.Fatalf("a plaintext home's fresh home, shown: %+v", v)
 	}
 	// a sealed vault is said before the click
 	if v := m.HomeRule(person("carol"), "apps/ws"); v == nil || !strings.Contains(v.Why, "the vault is sealed") {
@@ -264,14 +269,13 @@ func TestEncHomeBind(t *testing.T) {
 		t.Fatalf("prepare: %q %v", homeDir, err)
 	}
 	homeDir := HomeDir(m.Root, "alice")
-	b, dir, started, release, err := m.homeBind(homeDir, o)
+	b, dir, release, err := m.homeBind(homeDir, o)
 	if err != nil || b == nil || b.Mount == nil || b.Src != "" || b.Dst != homeDir || dir != "" {
 		t.Fatalf("the bind of an encrypted home: %+v %q %v", b, dir, err)
 	}
 	if o.launch.enc == nil || f.live() != 1 {
 		t.Fatalf("the lease: %+v, %d live", o.launch.enc, f.live())
 	}
-	started()
 	release()
 	release() // (every path may call it)
 	if f.live() != 0 {
@@ -281,7 +285,7 @@ func TestEncHomeBind(t *testing.T) {
 	f.mu.Lock()
 	f.look["alice"] = homestore.Home{Why: homestore.WhyOff}
 	f.mu.Unlock()
-	if b, _, _, _, err := m.homeBind(homeDir, o); err == nil || b != nil || !strings.Contains(err.Error(), "changed while this session was starting") {
+	if b, _, _, err := m.homeBind(homeDir, o); err == nil || b != nil || !strings.Contains(err.Error(), "changed while this session was starting") {
 		t.Fatalf("a home that stopped being encrypted mid-start: %+v %v", b, err)
 	}
 	if _, err := os.Lstat(homeDir); err == nil {
@@ -290,7 +294,7 @@ func TestEncHomeBind(t *testing.T) {
 	// a session the store was not asked about is not given a home
 	o2 := o
 	o2.home.enc = homeEnc{}
-	if b, _, _, _, err := m.homeBind(homeDir, o2); err == nil || b != nil {
+	if b, _, _, err := m.homeBind(homeDir, o2); err == nil || b != nil {
 		t.Fatalf("an undecided session: %+v %v", b, err)
 	}
 }
@@ -330,7 +334,7 @@ func TestEncHomeSeeding(t *testing.T) {
 	bind := func() {
 		o := openOpts{cwd: "apps/alice", tile: "apps/alice", homeKey: "alice", userID: "alice", home: m.homePlanFor(p, "apps/alice", false), launch: &sbxLaunch{}}
 		o.home.enc = homeEnc{decided: true, encrypted: true}
-		_, _, _, release, err := m.homeBind(HomeDir(m.Root, "alice"), o)
+		_, _, release, err := m.homeBind(HomeDir(m.Root, "alice"), o)
 		if err != nil {
 			t.Fatal(err)
 		}

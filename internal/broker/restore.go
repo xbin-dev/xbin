@@ -203,13 +203,20 @@ func (d *restoreDst) member(name, scope string, withData bool, br *backup.Reader
 		if !withData {
 			return nil
 		}
+		typ := "blob"
+		switch {
+		case strings.HasPrefix(name, backup.SQLitePrefix):
+			typ = "sqlite"
+		case strings.HasPrefix(name, backup.FSPrefix):
+			typ = "filesystem"
+		}
 		rest := strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(name,
 			backup.SQLitePrefix), backup.FSPrefix), backup.BlobPrefix)
 		res, sub, _ := strings.Cut(rest, "/")
 		if rel = cleanRel(sub); rel == "" {
 			return nil // the mount itself: nothing to write
 		}
-		if tree, err = d.resource(scope, res); err != nil {
+		if tree, err = d.resource(scope, res, typ); err != nil {
 			return err
 		}
 	case util.SealedPath(d.comp) && (strings.HasPrefix(name, backup.SourcePrefix) || strings.HasPrefix(name, backup.TermPrefix)):
@@ -272,8 +279,10 @@ func (d *restoreDst) source() (*destTree, error) {
 
 // resource is a file-backed resource's decrypted mount, mounted first so the
 // restored data is re-encrypted under the current vault. The mount dir is
-// xbind's (.xbin/resenc/…); what is inside it a sandbox wrote.
-func (d *restoreDst) resource(scope, name string) (*destTree, error) {
+// xbind's (.xbin/resenc/…); what is inside it a sandbox wrote. typ is what
+// the archive holds it as: a filesystem or sqlite resource's files are a
+// backend's, and the volume is recorded so (volumetype.go).
+func (d *restoreDst) resource(scope, name, typ string) (*destTree, error) {
 	if r := d.res[name]; r != nil {
 		return r, nil
 	}
@@ -291,9 +300,11 @@ func (d *restoreDst) resource(scope, name string) (*destTree, error) {
 	if err != nil {
 		return nil, err
 	}
-	mdir, err := d.b.resenc.Ensure(k.FSLabel, k.DirKey, k.Name,
-		d.b.resSingleTenant(scope, d.b.resType(scope, name)))
+	mdir, err := d.b.mountVolume(k, scope, d.b.resType(scope, name)) // mounted as declared, as before
 	if err != nil {
+		return nil, err
+	}
+	if err := d.b.noteVolumeType(k, typ); err != nil { // and what the archive holds it as
 		return nil, err
 	}
 	r, err := os.OpenRoot(mdir)
@@ -316,7 +327,7 @@ func (d *restoreDst) term() (*destTree, error) {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return nil, err
 		}
-		d.b.sweepRestoreLeftovers(dir)
+		d.b.sweepRestoreLeftovers(dir) // bind-ok: dir is .xbin/restore, made just above: xbind's own, in no sandbox
 		staging, err := os.MkdirTemp(dir, util.CompKey(d.comp)+"-")
 		if err != nil {
 			return nil, err
@@ -342,7 +353,7 @@ func (b *Broker) sweepRestoreLeftovers(dir string) {
 	}
 	for _, e := range ents {
 		if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) > 24*time.Hour {
-			if err := b.removeTree(filepath.Join(dir, e.Name())); err != nil {
+			if err := b.removeTree(filepath.Join(dir, e.Name())); err != nil { // bind-ok: an entry of the restore directory the caller names (.xbin/restore, xbind's own): a stage or an old layer xbind moved there
 				slog.Warn("restore: sweeping a leftover", "dir", filepath.Join(dir, e.Name()), "err", err)
 			}
 		}
@@ -358,7 +369,7 @@ func (b *Broker) removeTree(dir string) error {
 	if b.rmTree != nil {
 		return b.rmTree(dir)
 	}
-	return confine.RemoveAll(context.Background(), dir)
+	return confine.RemoveAll(context.Background(), dir) // bind-ok: the caller's word (above): a terminal's layer directory under .xbin/term, a restore's leftover under .xbin — entries xbind made; a sandbox writes inside a layer's upper, never the layer's own entry
 }
 
 // finish swaps a rebuilt terminal layer in (swapIn), then removes the old
@@ -376,7 +387,7 @@ func (d *restoreDst) finish() error {
 		return err
 	}
 	if old != "" {
-		if err := d.b.removeTree(old); err != nil {
+		if err := d.b.removeTree(old); err != nil { // bind-ok: old is the terminal layer swapIn just moved aside in .xbin/restore: an entry xbind made and renamed itself
 			slog.Warn("restore: removing the old terminal layer", "dir", old, "err", err)
 		}
 	}

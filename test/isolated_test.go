@@ -358,14 +358,13 @@ var isoVMAgentBuilt struct {
 	err  error
 }
 
-// isoVMAgent is the VM guest agent for an isolated daemon: the repo's
-// bin/xbin-vmagent, else one built from the tree beside this suite's xbind
-// (static, as `make integration-deps` builds it).
+// isoVMAgent is the VM guest agent for an isolated daemon: built from the
+// tree beside this suite's xbind (static, as `make integration-deps` builds
+// it) — never the repo's bin/xbin-vmagent, which is whatever a build left
+// there some day: the agent is this tree's code, and a suite that ran an
+// older one tested a guest that is not the one it ships with.
 func isoVMAgent(t *testing.T) string {
 	t.Helper()
-	if p := filepath.Join(repo, "bin", "xbin-vmagent"); isoExists(p) {
-		return p
-	}
 	b := &isoVMAgentBuilt
 	b.once.Do(func() {
 		out := filepath.Join(filepath.Dir(xbindBin), "vmagent", "xbin-vmagent") // not beside xbind: the shared daemon stays as it was

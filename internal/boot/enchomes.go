@@ -10,7 +10,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -18,7 +17,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/xbin-dev/xbin"
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/broker"
 	"github.com/xbin-dev/xbin/internal/homestore"
@@ -139,19 +137,6 @@ func homesUIDGuard(store *homestore.Store) func(id, uid string) error {
 		}
 		return nil
 	}
-}
-
-// homeSkeletonFiles is the skeleton a new home gets (homeSkel): its names
-// and the template's bytes — what seedHomeSkeleton writes into a plaintext
-// home, for an encrypted one's birth (term.Manager.SeedFiles).
-func homeSkeletonFiles() map[string][]byte {
-	out := map[string][]byte{}
-	for dst, src := range homeSkel {
-		if b, err := fs.ReadFile(xbin.TemplateFS(), src); err == nil {
-			out[dst] = b
-		}
-	}
-	return out
 }
 
 // homesAlerts are the admins' standing notices about homes: what could not

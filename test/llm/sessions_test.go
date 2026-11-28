@@ -275,8 +275,31 @@ func TestSessionsOnConnector(t *testing.T) {
 	}
 
 	// ---- signed in: the person's own sign-in keeps serving ----
-	// (through a session of hers: her home may be an encrypted volume that
+	// alice's login is in her real home — which a session on a tile that
+	// isn't only hers, and that she hasn't trusted, never sees (D255): there
+	// it starts on the tile's fresh home, signed out, and the connector
+	// serves. (The login is written once she has trusted the tile, through
+	// a session of hers there: her home may be an encrypted volume that
 	// exists only inside her sessions — D254, the plan's §4.3)
+	id, _ = open(nil)
+	idle(id)
+	if llm, _ := row(id); llm != "connector" {
+		t.Fatalf("on a fresh home, her real home's login was used: llm %q", llm)
+	}
+	if got := say(id, "llm-call hello"); got != "llm: Hello from the fake model." {
+		t.Fatalf("on a fresh home: %q", got)
+	}
+	must(204, "DELETE", "/api/xbin/term/sessions/"+id, nil, alice)
+	// she trusts the tile (the question's basis, what she was shown): her
+	// sessions there have her real home, and her own sign-in serves first
+	var home struct {
+		Home struct{ Trust struct{ Basis string } }
+	}
+	must(200, "GET", "/api/xbin/agent/signins/home?tile="+tile, nil, alice).Decode(t, &home)
+	if home.Home.Trust.Basis == "" {
+		t.Fatalf("no question to answer for %s", tile)
+	}
+	must(200, "PUT", "/api/xbin/agent/signins/home", map[string]any{"tile": tile, "choice": "trust", "basis": home.Home.Trust.Basis, "shown": "signin+home"}, alice)
 	d.WriteHome(t, tile, map[string]string{".fakeacp/credentials": "fake-login\n"}, alice)
 	id, _ = open(nil)
 	idle(id)
@@ -298,6 +321,8 @@ func TestSessionsOnConnector(t *testing.T) {
 	if out, code := d.RunInSession(t, tile, "rm -rf ~/.fakeacp", alice); code != 0 {
 		t.Fatalf("signing out in her home: %s", out)
 	}
+	// …and back to the tile's fresh home, as the rest expects
+	must(200, "PUT", "/api/xbin/agent/signins/home", map[string]any{"tile": tile, "choice": "fresh"}, alice)
 
 	// ---- no network: the connector through its one door, and nothing else ----
 	before := int64(0)

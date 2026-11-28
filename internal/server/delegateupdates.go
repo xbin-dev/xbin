@@ -25,6 +25,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -289,6 +290,9 @@ func strictStart(body []byte) (delegatedStart, error) {
 	var sb delegatedStart
 	if err := StrictDecode(body, &sb); err != nil {
 		return sb, err
+	}
+	if sb.Home != "" { // a member POST /term/sessions takes that is never a workspace agent's (D255)
+		return sb, errors.New(`the member "home" is not a workspace agent's to send: its person chooses which home the session has, on the approval`)
 	}
 	if sb.Brief != nil {
 		var r struct {

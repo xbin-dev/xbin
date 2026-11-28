@@ -389,7 +389,7 @@ func (s *Service) Render(ctx context.Context, req Request) (*Result, error) {
 		}()
 	}
 	start := time.Now()
-	w, err := run(ctx, dir, timeout, leafDir, mem, args)
+	w, err := run(ctx, dir, timeout, leafDir, mem, args) // bind-ok: dir is this render's own directory, made by os.MkdirTemp in xbind's temp directory (0700, a random name)
 	if leaf != "" && s.Cgroup.OOMKills(leaf) > 0 && (err != nil || !w.OK || w.PNG == "" || w.Crashed) {
 		return nil, fmt.Errorf("%w: the page needed more than its %d MiB", ErrMemory, mem>>20)
 	}
@@ -570,7 +570,7 @@ func run(ctx context.Context, dir string, timeout time.Duration, leaf *os.File, 
 	arg, _ := json.Marshal(req)
 	out, err := confine.Run(ctx, confine.Cmd{
 		Argv:      []string{nodePath, filepath.Join(dir, "runner.mjs"), string(arg)},
-		Binds:     []sandbox.Bind{confine.RO(dir)},
+		Binds:     []sandbox.Bind{confine.RO(dir)}, // bind-ok: dir is the render's own directory, made by xbind for it (the driver script and one socket), bound into this sandbox alone, read-only
 		Env:       []string{"PLAYWRIGHT_BROWSERS_PATH=" + browsers, "HOME=/tmp", "XDG_RUNTIME_DIR=/tmp"},
 		Net:       confine.NetNone,
 		Timeout:   timeout,

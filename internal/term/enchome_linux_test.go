@@ -444,3 +444,22 @@ func TestEncHomeLiveSeal(t *testing.T) {
 		t.Fatalf("unsealed: %s", out)
 	}
 }
+
+// procUnder reports whether pid descends from ancestor.
+func procUnder(pid string, ancestor int) bool {
+	for i := 0; i < 64 && pid != "" && pid != "0" && pid != "1"; i++ {
+		if pid == fmt.Sprint(ancestor) {
+			return true
+		}
+		b, err := os.ReadFile(filepath.Join("/proc", pid, "stat"))
+		if err != nil {
+			return false
+		}
+		f := strings.Fields(string(b[strings.LastIndexByte(string(b), ')')+1:]))
+		if len(f) < 2 {
+			return false
+		}
+		pid = f[1]
+	}
+	return false
+}

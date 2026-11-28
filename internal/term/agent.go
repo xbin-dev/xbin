@@ -188,8 +188,12 @@ type AgentOpen struct {
 	// delegate's open without it is refused.
 	Delegate *DelegateStart
 	origin   string // a restart: the session's origin carries over
-	// home: a restart — HomeCopy when the session it restarts was on the
-	// tile's copy of the home: it stays on it (home.go)
+	// HomeAsk: the client asks its person which home first (POST
+	// /term/sessions {home: "ask"}, D255): with no answer the open is
+	// NeedsHomeError (409) and nothing starts
+	HomeAsk bool
+	// home: a restart — the mode of the session it restarts: on the tile's
+	// fresh home it stays on it (home.go)
 	home string
 }
 
@@ -220,6 +224,9 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 		var meta HistoryMeta
 		meta, fromPart, err = m.historyMetaFrom(HistoryOf(p), resume)
 		if err != nil {
+			return SessionInfo{}, 404, fmt.Errorf("no such past session %q", resume)
+		}
+		if f := m.HistoryHomeFilter(p); f != nil && !f(meta) { // a session's own token: only its own kind of home (home.go)
 			return SessionInfo{}, 404, fmt.Errorf("no such past session %q", resume)
 		}
 		if meta.Cwd != rel {
@@ -268,11 +275,15 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 	o := m.openOptsFor(p, tile, cwd, normalizeNet(netMode), a.GPU, !a.NoAPI)
 	o.kind, o.vm = KindAgent, a.VM
 	o.origin = cmp.Or(p.Agent, a.origin) // a delegate's open; a restart keeps its session's (delegate.go)
-	if a.home == HomeCopy || (resumeFrom != nil && resumeFrom.Home == HomeCopy) {
-		// it restarts, or resumes, a session that ran on this tile's copy of
-		// the home: it stays on the copy (its agent's own session files are
-		// there), whatever the rule says now — never the other way (home.go)
+	if keepsHome(a.home) || (resumeFrom != nil && keepsHome(resumeFrom.Home)) {
+		// it restarts, or resumes, a session that ran on this tile's fresh
+		// home (or D245's copy, which became it): it stays there (its
+		// agent's own session files are there), whatever the rule says now
+		// — never the other way (home.go)
 		m.setHome(p, &o, m.homePlanFor(p, tile, true))
+	}
+	if o.homeAsk = a.HomeAsk; o.homeAsk && o.home.ask { // nothing started: the client asks its person (D255)
+		return SessionInfo{}, 409, &NeedsHomeError{Question: o.home.trust}
 	}
 	if code, err := m.pickTarget(p, &o, tile, a.Deployment); err != nil {
 		return SessionInfo{}, code, err
@@ -472,10 +483,10 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		cleanup: cleanup, relay: rl, envKey: envKey, homeKey: o.homeKey, token: token,
 		baseOld: m.layerOutdated(envKey), gpu: o.gpu, api: o.api, target: o.target, part: o.part,
 		origin: o.origin,
-		home:   sessionHome{plan: o.home, dir: o.launch.homeCopy, enc: o.launch.enc},
+		home:   sessionHome{plan: o.home, dir: o.launch.homeDir, enc: o.launch.enc},
 		born:   time.Now(), hub: termwire.NewHub(0), // no terminal socket: the hub keeps its activity clock
 	}
-	st.snap = newSnapper(dir, func(e agent.Event) { s.logEvent(m, e) })
+	st.snap = newSnapper(m.Root, dir, func(e agent.Event) { s.logEvent(m, e) })
 	// the person's saved sign-in, taken for this session (signin.go): what
 	// the session carries, and the spawn frame's part
 	var signinSpawn *acp.SpawnSignin
@@ -504,7 +515,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		s.sayBaseMoved(m, o.layerKey(rel), o.movedLayer()) // the layer it moved: on a partitioned tile its person's (partition.go)
 	}
 	s.llmSay(m)        // why it runs without the workspace's LLM connector, when that needs saying (llmhook.go)
-	s.sayHome(m, o)    // the first session on a tile's copy of the home says what that means (home.go)
+	s.sayHome(m, o)    // a session on a tile's fresh home says what that means (home.go)
 	s.sayEncHome(m, o) // a home born for this session says where it is kept (enchome.go)
 	if s.home.enc != nil {
 		go m.watchEncHome(s, s.home.enc) // its home's hold going ends it, with the reason (enchome.go)

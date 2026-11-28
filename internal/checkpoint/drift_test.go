@@ -124,10 +124,13 @@ func TestDriftCountChangesNothingDurable(t *testing.T) {
 			if b.RO {
 				mode = "ro"
 			}
-			if b.Src != b.Dst || b.Mask {
+			// each at its own path, and named from a root: the scratch
+			// directory from the store, the work tree from the workspace
+			// (D257: neither path is followed through a link)
+			if b.Source() != b.Dst || b.Mask || b.Sub == "" || (b.Src != store && b.Src != s.Root) {
 				t.Errorf("run %d: bind %+v", i, b)
 			}
-			binds = append(binds, b.Src+" "+mode)
+			binds = append(binds, b.Source()+" "+mode)
 		}
 		if c.Dir != store || !c.ReadOnlyDir || strings.Join(binds, ",") != strings.Join(wantBinds, ",") || c.Net != confine.NetNone {
 			t.Errorf("run %d: Dir %s ro %v binds %v net %v", i, c.Dir, c.ReadOnlyDir, binds, c.Net)

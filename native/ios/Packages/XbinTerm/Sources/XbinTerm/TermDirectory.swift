@@ -46,10 +46,11 @@ public struct TermDirectoryEntry: Equatable, Sendable, Identifiable {
     /// Who started it: "agent" for a tile agent the person's workspace agent
     /// started for them (docs/protocol/delegation.md), "" for their own.
     public var origin: String
-    /// Which home the session mounts, fixed at its start (D245): "own" —
-    /// the person's real home — or "copy": on a tile whose source they have
-    /// not trusted, a copy that keeps what the session writes under `~` on
-    /// that tile. "" on an xbind that doesn't say.
+    /// Which home the session mounts, fixed at its start (D255): "own" —
+    /// the person's real home — or "fresh": on a tile whose source they have
+    /// not trusted, a home of its own for that tile, nothing of the real one
+    /// ("copy", D245's copy-on-write view, reads as "fresh": it became that
+    /// home). "" on an xbind that doesn't say.
     public var home: String
 
     public init(id: String, cwd: String, net: String = "", label: String = "", scopes: [TermScope] = [], gpu: String = "none",
@@ -64,13 +65,13 @@ public struct TermDirectoryEntry: Equatable, Sendable, Identifiable {
         self.deployment = deployment; self.purpose = purpose; self.origin = origin; self.home = home
     }
 
-    /// The session's home is this tile's copy (``SessionHomeWords``).
-    public var homeIsCopy: Bool { home == "copy" }
+    /// The session's home is the tile's fresh home (``SessionHomeWords``).
+    public var homeIsFresh: Bool { home == "fresh" }
 
-    /// The row's second line: the status and, on a tile's copy of the
-    /// home, that — a session with the person's own home says nothing more.
+    /// The row's second line: the status and, on a tile's fresh home,
+    /// that — a session with the person's own home says nothing more.
     public var statusLine: String {
-        homeIsCopy ? "\(statusText) · \(SessionHomeWords.copyShort)" : statusText
+        homeIsFresh ? "\(statusText) · \(SessionHomeWords.freshShort)" : statusText
     }
 
     /// Started by the person's workspace agent.
@@ -330,35 +331,40 @@ public struct TermVMChoice: Equatable, Sendable {
     }
 }
 
-/// The words for which home a session mounts (D245, docs/agent-signins.md
+/// The words for which home a session mounts (D255, docs/agent-signins.md
 /// "Your home on a tile that isn't only yours"). On a tile whose source a
-/// person has not trusted, their sessions read their real home and write
-/// to a copy kept for that tile. Whether to trust a tile is decided on the
-/// web, where xbin shows whose tile it is and who can change it: the app
-/// says so and never asks.
+/// person has not trusted, their sessions have a fresh home: one of its
+/// own for that tile, nothing of their real home. Whether to trust a tile
+/// is decided on the web, where xbin shows whose tile it is and who can
+/// change it: the app says so and never asks.
 public enum SessionHomeWords {
     /// A session with the person's real home.
     public static let own = "home: yours"
-    /// A session on the tile's copy of it — the full line.
-    public static let copy = "home: this tile's copy (changes stay on this tile)"
+    /// A session on the tile's fresh home — the full line.
+    public static let fresh = "home: fresh here (nothing of your home is visible to this tile)"
     /// The same, for a row's second line.
-    public static let copyShort = "home: this tile's copy"
-    /// Under a session on a copy: what it means, in one sentence.
-    public static let copyMeans = "This session reads your home, and what it writes there stays on this tile — your real home is not changed."
-    /// Where the trust question is answered.
-    public static let trustOnWeb = "To have your real home on this tile, say you trust this tile's source — xbin asks on the web, in the tile's window. Trusting means two things: your saved sign-in is used here, and this tile's code can change your home."
+    public static let freshShort = "home: fresh here"
+    /// Under a session on a fresh home: what it means, in one sentence.
+    public static let freshMeans = "Nothing from your home is visible to this tile. What you set up here stays here."
+    /// Where the question is answered.
+    public static let trustOnWeb = "To have your real home on this tile, trust this tile — xbin asks on the web, in the tile's window. Trusting means two things: your saved sign-in is used here, and this tile's code can read and change your home."
 
     /// The line for a mode ("" for one this build doesn't know).
     public static func line(_ mode: String) -> String {
         switch mode {
         case "own": return own
-        case "copy": return copy
+        case "fresh": return fresh
         default: return ""
         }
     }
 
-    /// `mode` when it is one of the two, else nil.
+    /// `mode` when it is one this build knows ("copy" — what D245 said — as
+    /// "fresh"), else nil.
     public static func known(_ mode: String) -> String? {
-        mode == "own" || mode == "copy" ? mode : nil
+        switch mode {
+        case "own", "fresh": return mode
+        case "copy": return "fresh"
+        default: return nil
+        }
     }
 }

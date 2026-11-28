@@ -4,9 +4,11 @@ package sandbox
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -63,7 +65,7 @@ func TestOpenSubRefusesSymlinks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	fd, err := openSub(root, "a/b/f")
+	fd, err := openSub(root, "a/b/f", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +74,7 @@ func TestOpenSubRefusesSymlinks(t *testing.T) {
 	}
 	unix.Close(fd)
 	for _, sub := range []string{"abs", "abs/f", "rel/f", "a/up/f", "a/b/lf"} {
-		if fd, err := openSub(root, sub); err == nil {
+		if fd, err := openSub(root, sub, false); err == nil {
 			unix.Close(fd)
 			t.Errorf("sub %q through a symlink was opened", sub)
 		} else if !strings.Contains(err.Error(), "a symlink is in the way") {
@@ -80,9 +82,187 @@ func TestOpenSubRefusesSymlinks(t *testing.T) {
 		}
 	}
 	for _, sub := range []string{"../outside", "a/../../outside", "/etc", "a//b", "a/b/"} {
-		if fd, err := openSub(root, sub); err == nil {
+		if fd, err := openSub(root, sub, false); err == nil {
 			unix.Close(fd)
 			t.Errorf("sub %q was opened", sub)
+		}
+	}
+}
+
+// A bind's source is opened once (bindSource, D257), and what was opened is
+// what is mounted and what SubMode reports. Without Sub: a directory only
+// when the name itself is one; a last component that is a link is bound
+// when it leads to a file and refused when it leads to a directory; a link
+// earlier on the path is the host's and is followed. With Sub: no link at
+// all. The opened file stays the one opened when the path is changed under
+// it.
+func TestBindSourceOpen(t *testing.T) {
+	dir := t.TempDir()
+	host := filepath.Join(dir, "host")
+	tMkdir(t, filepath.Join(host, "real", "d"))
+	tMkdir(t, filepath.Join(dir, "elsewhere"))
+	tWrite(t, filepath.Join(host, "real", "d", "f"), "mine")
+	tWrite(t, filepath.Join(host, "real", "lib.so.550"), "lib")
+	tWrite(t, filepath.Join(dir, "elsewhere", "f"), "theirs")
+	for link, target := range map[string]string{"via": "real", "real/lib.so.1": "lib.so.550", "real/dl": "d", "real/gone": "nowhere"} {
+		if err := os.Symlink(target, filepath.Join(host, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		b     Bind
+		isDir bool
+		read  string // through the opened file: "<path under it>=<content>"
+		fail  string
+	}{
+		{b: Bind{Src: filepath.Join(host, "real", "d")}, isDir: true, read: "f=mine"},
+		{b: Bind{Src: filepath.Join(host, "via", "d")}, isDir: true, read: "f=mine"}, // a link on the way: the host's
+		{b: Bind{Src: filepath.Join(host, "real", "lib.so.1")}, read: "=lib"},        // a last link to a file
+		{b: Bind{Src: filepath.Join(host, "real", "dl")}, fail: "a symlink to a directory is not bound"},
+		{b: Bind{Src: filepath.Join(host, "via")}, fail: "a symlink to a directory is not bound"},
+		{b: Bind{Src: filepath.Join(host, "real", "gone")}, fail: "no such file or directory"},
+		{b: Bind{Src: filepath.Join(host, "real", "none")}, fail: "no such file or directory"},
+		{b: Bind{Src: host, Sub: "real/d"}, isDir: true, read: "f=mine"},
+		{b: Bind{Src: filepath.Join(host, "via"), Sub: "d"}, isDir: true, read: "f=mine"}, // the root is opened as it is named
+		{b: Bind{Src: host, Sub: "via/d"}, fail: "bind sub " + filepath.Join(host, "via") + ": a symlink is in the way"},
+		{b: Bind{Src: host, Sub: "real/lib.so.1"}, fail: "bind sub " + filepath.Join(host, "real", "lib.so.1") + ": a symlink is in the way"},
+		{b: Bind{Src: host, Sub: "real/dl"}, fail: "a symlink is in the way"},
+		{b: Bind{Src: host, Sub: "../elsewhere"}, fail: "not a clean relative path inside it"},
+	} {
+		name := filepath.Join(c.b.Src, c.b.Sub)
+		src, isDir, release, err := bindSource(c.b)
+		mode, merr := SubMode(c.b)
+		if c.fail != "" {
+			if err == nil || !strings.Contains(err.Error(), c.fail) {
+				t.Errorf("%s: %v, want %q", name, err, c.fail)
+			}
+			if merr == nil {
+				t.Errorf("%s: SubMode answered %v for a source the init refuses", name, mode)
+			}
+			if err == nil {
+				release()
+			}
+			continue
+		}
+		if err != nil || merr != nil {
+			t.Errorf("%s: %v / SubMode %v", name, err, merr)
+			continue
+		}
+		if isDir != c.isDir || mode.IsDir() != c.isDir {
+			t.Errorf("%s: isDir %v, SubMode %v, want %v", name, isDir, mode, c.isDir)
+		}
+		rel, want, _ := strings.Cut(c.read, "=")
+		if b, err := os.ReadFile(filepath.Join(src, rel)); err != nil || string(b) != want {
+			t.Errorf("%s: %q through the opened file = %q %v, want %q", name, rel, b, err, want)
+		}
+		release()
+	}
+
+	// the opened directory is the one bound, whatever its path leads to later
+	d := filepath.Join(host, "real", "d")
+	src, _, release, err := bindSource(Bind{Src: d})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if err := os.Rename(d, d+".was"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dir, "elsewhere"), d); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(src, "f")); err != nil || string(b) != "mine" {
+		t.Errorf("after the path was replaced by a link: %q %v, want the directory that was opened", b, err)
+	}
+}
+
+// A Sub whose last component is a mount point is opened ON the mount, and
+// one on the way is crossed: a resource's decrypted view is a mount on
+// .xbin/resenc/<scope>/<name>, and a backend's bind names it from its parent
+// directory (runner/binds.go). Run in a user and mount namespace of its
+// own, where the test may mount.
+func TestOpenSubCrossesAMount(t *testing.T) {
+	if os.Getenv("XBIN_TEST_OPENSUB_NS") == "" {
+		if !Available() {
+			t.Skip("unprivileged user namespaces unavailable")
+		}
+		cmd := exec.Command(os.Args[0], "-test.run=^TestOpenSubCrossesAMount$", "-test.v")
+		cmd.Env = append(os.Environ(), "XBIN_TEST_OPENSUB_NS=1")
+		cmd.SysProcAttr = &syscall.SysProcAttr{
+			Cloneflags:  syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS,
+			UidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getuid(), Size: 1}},
+			GidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getgid(), Size: 1}},
+		}
+		out, err := cmd.CombinedOutput()
+		if err != nil && strings.Contains(string(out)+err.Error(), "operation not permitted") {
+			t.Skipf("no user namespace here: %v\n%s", err, out)
+		}
+		if err != nil || !strings.Contains(string(out), "PASS") {
+			t.Fatalf("in the namespace: %v\n%s", err, out)
+		}
+		return
+	}
+	dir := t.TempDir()
+	name := filepath.Join(dir, "scope", "name")
+	tMkdir(t, name)
+	tWrite(t, filepath.Join(name, "under"), "UNDER-THE-MOUNT")
+	if err := unix.Mount("tmpfs", name, "tmpfs", 0, ""); err != nil {
+		t.Fatalf("mount: %v", err)
+	}
+	defer unix.Unmount(name, unix.MNT_DETACH)
+	tWrite(t, filepath.Join(name, "marker"), "ON-THE-MOUNT")
+	for root, sub := range map[string]string{filepath.Join(dir, "scope"): "name", dir: "scope/name"} {
+		fd, err := openSub(root, sub, false)
+		if err != nil {
+			t.Fatalf("openSub(%s, %s): %v", root, sub, err)
+		}
+		if b, err := os.ReadFile(filepath.Join(fdPath(fd), "marker")); err != nil || string(b) != "ON-THE-MOUNT" {
+			t.Errorf("openSub(%s, %s) is not the mount: %q %v", root, sub, b, err)
+		}
+		if _, err := os.Lstat(filepath.Join(fdPath(fd), "under")); err == nil {
+			t.Errorf("openSub(%s, %s) is the directory under the mount", root, sub)
+		}
+		unix.Close(fd)
+	}
+	b := Beneath(filepath.Join(dir, "scope"), name, name, false)
+	src, isDir, release, err := bindSource(b)
+	if err != nil || !isDir {
+		t.Fatalf("bindSource(%+v): %v dir=%v", b, err, isDir)
+	}
+	defer release()
+	if c, err := os.ReadFile(filepath.Join(src, "marker")); err != nil || string(c) != "ON-THE-MOUNT" {
+		t.Errorf("the bind's source is not the mount: %q %v", c, err)
+	}
+}
+
+// Beneath splits a path at its root: the root is opened as it is named, the
+// rest never through a link; the root itself is a plain bind; a path outside
+// the root is a bind that fails, never a bind of that path.
+func TestBeneath(t *testing.T) {
+	for _, c := range []struct {
+		root, p   string
+		src, sub  string
+		wantError bool
+	}{
+		{"/ws", "/ws/apps/crm", "/ws", "apps/crm", false},
+		{"/ws", "/ws/apps/crm/src/data", "/ws", "apps/crm/src/data", false},
+		{"/ws/", "/ws/apps/../apps/crm", "/ws/", "apps/crm", false},
+		{"/ws", "/ws", "/ws", "", false},
+		{"/ws", "/ws/..data", "/ws", "..data", false},
+		{"/ws", "/other/apps/crm", "/ws", "../other/apps/crm", true},
+		{"/ws", "/wsx/apps", "/ws", "../wsx/apps", true},
+		{"/ws", "/", "/ws", "..", true},
+		{"/ws", "relative/p", "/ws", "..", true},
+	} {
+		b := Beneath(c.root, c.p, "/dst", true)
+		if b.Src != c.src || b.Sub != c.sub || b.Dst != "/dst" || !b.RO || b.Mask {
+			t.Errorf("Beneath(%q, %q) = %+v, want src %q sub %q", c.root, c.p, b, c.src, c.sub)
+		}
+		if c.wantError {
+			if fd, err := openSub(t.TempDir(), b.Sub, false); err == nil {
+				unix.Close(fd)
+				t.Errorf("Beneath(%q, %q): sub %q would be opened", c.root, c.p, b.Sub)
+			}
 		}
 	}
 }
@@ -207,5 +387,54 @@ func tMkdir(t *testing.T, p string) {
 	t.Helper()
 	if err := os.MkdirAll(p, 0o755); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// covers the confirm review's item 8 — a bind that says its last component
+// is xbind's or the operator's own (Follow) follows a link there, and only
+// there: homes/<key> → another disk is opened as the directory it leads
+// to, in the Sub form and the plain one, while a link earlier in Sub is
+// refused as always and a bind without Follow refuses both.
+func TestBindSourceFollowsOnlyTheLastLink(t *testing.T) {
+	root, disk := t.TempDir(), t.TempDir()
+	for _, d := range []string{filepath.Join(root, "homes"), filepath.Join(disk, "alice")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(disk, "alice", "marker"), []byte("HER-HOME"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(disk, "alice"), filepath.Join(root, "homes", "alice")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "homes"), filepath.Join(root, "h")); err != nil {
+		t.Fatal(err)
+	}
+	read := func(b Bind) (string, error) {
+		fd, _, err := openSource(b)
+		if err != nil {
+			return "", err
+		}
+		defer unix.Close(fd)
+		c, err := os.ReadFile(fdPath(fd) + "/marker")
+		return string(c), err
+	}
+	for name, b := range map[string]Bind{
+		"from homes/, by the key": {Src: filepath.Join(root, "homes"), Sub: "alice", Follow: true},
+		"from the root":           {Src: root, Sub: "homes/alice", Follow: true},
+		"by its path":             {Src: filepath.Join(root, "homes", "alice"), Follow: true},
+	} {
+		if got, err := read(b); err != nil || got != "HER-HOME" {
+			t.Errorf("%s: %q %v, want the home the link leads to", name, got, err)
+		}
+		b.Follow = false
+		if got, err := read(b); err == nil {
+			t.Errorf("%s, without Follow: read %q through the link", name, got)
+		}
+	}
+	// a link before the last component is never followed
+	if got, err := read(Bind{Src: root, Sub: "h/alice", Follow: true}); err == nil || !strings.Contains(err.Error(), "a symlink is in the way") {
+		t.Errorf("a link earlier in Sub: %q %v, want it refused", got, err)
 	}
 }

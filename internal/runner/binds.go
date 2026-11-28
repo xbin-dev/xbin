@@ -18,46 +18,85 @@ func within(p, root string) bool {
 
 func pathExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
-// resourceBinds returns the read-write binds for a component's file-backed
-// resources (sqlite). EnvFor hands each granted same-scope sqlite resource to the
-// backend as an absolute XBIN_RES_* path. We bind that path's **directory** (the
-// scope's resource dir), not the file, so that:
-//   - a *fresh* db works — the file doesn't exist yet (sqlite creates it on first
-//     open), so binding the file alone would drop it (pathExists was false) and
-//     the db would land on the throwaway overlay instead of persisting; and
-//   - sqlite's -wal/-shm sidecars, written next to the db, persist too.
+// resourceBinds are the read-write binds of main's file resources for a
+// generation of who, a component of scope: one for each mount its env names
+// in an XBIN_RES_* variable, and nothing else of the env.
 //
-// Non-path resources (kv/blob/bus, addressed by res: string over HTTP) aren't
-// paths and are skipped. Dirs are deduped; only paths under root are bound.
+// What is bound is decided by what xbind itself computed, never by a look at
+// the disk. The broker hands a same-scope file resource as its canonical
+// path (EnvFor, resMount): a `filesystem` resource's is its decrypted view,
+// .xbin/resenc/<ScopeKey>/<name>, and a `sqlite` resource's is the file
+// <name>.sqlite in that view. resourceMount reads which of the two a value
+// is from its shape, and the view's directory is what is bound, from
+// .xbin/resenc without following a link — so a fresh database and sqlite's
+// -wal/-shm files beside it persist, and whatever a backend made of the
+// file's name (a directory, a link) is its own, inside its own resource.
 //
-// These are main's binds, every path at itself: another deployment's come
-// from resourceBindsFor with its remap, never from here.
-func resourceBinds(env []string, root string) []sandbox.Bind {
+// It fails closed, as another deployment's binds do (remapBinds):
+//   - only XBIN_RES_* count. The run directory and the gateway socket are
+//     the launch spec's own binds. This once bound the directory of EVERY
+//     path under the workspace an env variable held, and where xbind's run
+//     directory is under the workspace (no tmpfs runtime directory:
+//     runDirFor's fallback) XBIN_GATEWAY made that the whole run directory,
+//     read-write in every backend: every other backend's socket, to be
+//     called with forged identity headers, and xbind's own sockets, to be
+//     replaced (D257);
+//   - a path under the workspace that is not a resource of who's own scope
+//     is refused;
+//   - a view that is not mounted is refused, with that reason. This once
+//     asked the disk what a path was: a filesystem resource whose view had
+//     just been taken down was no directory, so it was read as a sqlite
+//     file and its PARENT — the scope's directory, with every view of the
+//     scope in it — was bound read-write.
+//
+// Non-path resources (kv/blob/bus, a res: string over HTTP) and paths
+// outside the workspace are skipped. These are main's binds, every path at
+// itself: another deployment's come from resourceBindsFor with its remap.
+func resourceBinds(env []string, root, who, scope string) ([]sandbox.Bind, error) {
+	base := filepath.Join(root, ".xbin", "resenc")
 	seen := map[string]bool{}
 	var binds []sandbox.Bind
 	for _, e := range env {
-		i := strings.IndexByte(e, '=')
-		if i < 0 {
+		k, v, ok := strings.Cut(e, "=")
+		if !ok || !strings.HasPrefix(k, "XBIN_RES_") || !strings.HasPrefix(v, "/") || !within(v, root) {
 			continue
 		}
-		v := e[i+1:]
-		if !strings.HasPrefix(v, "/") || !within(v, root) {
-			continue
+		d, ok := resourceMount(base, scope, filepath.Clean(v))
+		if !ok {
+			return nil, fmt.Errorf("%s's resource %s: %s is not a resource of its scope (a view under %s, or the sqlite file in one): refused", who, k, v, filepath.Join(base, util.ScopeKey(scope)))
 		}
-		// A `filesystem` resource hands the backend a DIRECTORY (bind it); a
-		// `sqlite` resource hands a FILE path (bind its dir so a fresh db + the
-		// -wal/-shm sidecars persist, not just the file).
-		d := v
-		if fi, err := os.Stat(v); err != nil || !fi.IsDir() {
-			d = filepath.Dir(v)
-		}
-		if seen[d] || !pathExists(d) {
+		if seen[d] {
 			continue
 		}
 		seen[d] = true
-		binds = append(binds, sandbox.Bind{Src: d, Dst: d})
+		if fi, err := os.Lstat(d); err != nil || !fi.IsDir() || !mountPoint(d) {
+			return nil, fmt.Errorf("%s's resource %s: its data namespace %s isn't mounted", who, k, d)
+		}
+		binds = append(binds, sandbox.Beneath(base, d, d, false))
 	}
-	return binds
+	return binds, nil
+}
+
+// resourceMount is the view a canonical resource path v names, for a
+// component of scope: v itself when it is .xbin/resenc/<ScopeKey>/<name> (a
+// filesystem resource), its directory when it is <name>.sqlite in one (a
+// sqlite resource) — resenc.MountPath and the broker's resMount, read back.
+// ok is false for anything else: another scope's view, a deployment's or a
+// partition's volume (.deployments, .partitions: names no ScopeKey makes),
+// the scope's directory itself, a path deeper in a view.
+func resourceMount(base, scope, v string) (dir string, ok bool) {
+	rel, err := filepath.Rel(base, v)
+	if err != nil {
+		return "", false
+	}
+	p := strings.Split(filepath.ToSlash(rel), "/")
+	if len(p) < 2 || len(p) > 3 || p[0] != util.ScopeKey(scope) || p[1] == "" || p[1] == "." || p[1] == ".." {
+		return "", false
+	}
+	if len(p) == 3 && p[2] != p[1]+".sqlite" {
+		return "", false
+	}
+	return filepath.Join(base, p[0], p[1]), true
 }
 
 // resourceBindsFor is resourceBinds for a generation of deployment dep, with
@@ -69,6 +108,7 @@ func resourceBinds(env []string, root string) []sandbox.Bind {
 // deployments (D127j). The remap is keyed by that canonical directory: a
 // filesystem resource's value, or the directory of a sqlite resource's value
 // (its file). Nothing at a canonical path is stat'ed: it is main's data.
+// who and scope are the component's (resourceBinds' own rules for main).
 //
 // It fails closed (06-security C7, T18): a path-valued resource without an
 // entry is refused, since binding it at itself would hand dep main's data,
@@ -79,9 +119,9 @@ func resourceBinds(env []string, root string) []sandbox.Bind {
 // values count for another deployment; the run dir and the gateway socket
 // are the launch spec's own binds, never taken from the env. A Shared entry
 // is a user partition's alone (partitionBindsFor): refused here.
-func resourceBindsFor(env []string, root, dep string, remap map[string]ResBind) ([]sandbox.Bind, error) {
+func resourceBindsFor(env []string, root, who, scope, dep string, remap map[string]ResBind) ([]sandbox.Bind, error) {
 	if remap == nil {
-		return resourceBinds(env, root), nil
+		return resourceBinds(env, root, who, scope)
 	}
 	return remapBinds(env, root, dep, remap, nil)
 }
@@ -140,7 +180,7 @@ func remapBinds(env []string, root, who string, remap map[string]ResBind, shared
 		}
 		src := filepath.Clean(rb.Src)
 		if rb.Shared {
-			b, err := sharedBind(k, who, d, src, rb, shared)
+			b, err := sharedBind(root, k, who, d, src, rb, shared)
 			if err != nil {
 				return nil, err
 			}
@@ -161,7 +201,7 @@ func remapBinds(env []string, root, who string, remap map[string]ResBind, shared
 			mode, _ := shared(d)
 			ro = ro || mode == registry.SharedRead // a "read" resource, whatever backs it
 		}
-		binds = append(binds, sandbox.Bind{Src: src, Dst: d, RO: ro})
+		binds = append(binds, sandbox.Bind{Src: src, Dst: d, RO: ro}) // bind-ok: a deployment's or a partition's own volume, the mount xbind made under .xbin/resenc (never a path inside a resource: remap is keyed by the resource's directory)
 	}
 	return binds, nil
 }
@@ -170,7 +210,7 @@ func remapBinds(env []string, root, who string, remap map[string]ResBind, shared
 // refused: no shared lookup (not a user partition), a source other than d
 // itself, a resource the registry doesn't mark shared, or one that isn't
 // mounted. A "read" resource is read-only.
-func sharedBind(k, who, d, src string, rb ResBind, shared sharedLookup) (sandbox.Bind, error) {
+func sharedBind(root, k, who, d, src string, rb ResBind, shared sharedLookup) (sandbox.Bind, error) {
 	if shared == nil {
 		return sandbox.Bind{}, fmt.Errorf("%s's resource %s: a shared bind is a user partition's only (its binds come from partitionBindsFor, never resourceBindsFor): refused", who, k)
 	}
@@ -184,7 +224,9 @@ func sharedBind(k, who, d, src string, rb ResBind, shared sharedLookup) (sandbox
 	if fi, err := os.Lstat(d); err != nil || !fi.IsDir() || !mountPoint(d) {
 		return sandbox.Bind{}, fmt.Errorf("%s's shared resource %s isn't mounted", who, k)
 	}
-	return sandbox.Bind{Src: d, Dst: d, RO: rb.RO || mode == registry.SharedRead}, nil
+	// main's view, checked a mount point above: named from .xbin/resenc, as
+	// main's own binds are (resourceBinds)
+	return sandbox.Beneath(filepath.Join(root, ".xbin", "resenc"), d, d, rb.RO || mode == registry.SharedRead), nil
 }
 
 // mountPoint reports whether dir is a mount point: resenc's mountinfo

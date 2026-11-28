@@ -52,6 +52,20 @@ func seedHomeSkeleton(dir string) error {
 	return nil
 }
 
+// homeSkeletonFiles is the skeleton a fresh home on a tile is seeded with
+// (term.HomeHook, D255), and an encrypted home at its birth
+// (term.Manager.SeedFiles, D254): the same dotfiles a new home gets, as
+// bytes — both are written by a confined run, never by xbind itself.
+func homeSkeletonFiles() map[string][]byte {
+	out := map[string][]byte{}
+	for dst, src := range homeSkel {
+		if b, err := fs.ReadFile(xbin.TemplateFS(), src); err == nil {
+			out[dst] = b
+		}
+	}
+	return out
+}
+
 // seedHomeFile makes name in the home with body, if no such name is there.
 // The create is exclusive and never follows a link: with a look first and a
 // write after (as this was up to v0.3.85), a session of the home's person
@@ -142,6 +156,7 @@ func InitWorkspace(dir string) error {
 		_ = os.Symlink("AGENTS.md", filepath.Join(dir, "CLAUDE.md"))
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
+		// bind-ok: dir is the workspace root itself, being made by `xbind init` (the operator's path)
 		if _, err := confine.Git(context.Background(), dir, nil, "init", "-q"); err != nil { // D78: every git xbind runs goes through confine
 			slog.Warn("git init failed", "err", err)
 		}

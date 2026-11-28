@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -469,11 +470,13 @@ type Registry struct {
 	components map[string]*Component
 	scopes     map[string]*ScopeManifest // scope path → manifest
 	workspace  WorkspaceManifest
-	sealed     []SealedCode  // the sealed components of the last scan (sealed.go)
-	keys       scopeKeys     // who holds each scope data key (scopekeys.go)
-	wsBadRes   string        // invalid workspace resource names last warned about (resnames.go)
-	views      viewCache     // deployment views and the checkpoints they read (deployview.go)
-	partScan   partitionScan // serializes Rescan; what it logged (partition.go)
+	sealed     []SealedCode        // the sealed components of the last scan (sealed.go)
+	keys       scopeKeys           // who holds each scope data key (scopekeys.go)
+	reads      map[string]tileRead // what the last scan read of each tile's directory (scan.go; a scan's own, under partScan)
+	scanned    [2]int              // the last scan's directories walked, and opened (tests: scan_bench_test.go)
+	wsBadRes   string              // invalid workspace resource names last warned about (resnames.go)
+	views      viewCache           // deployment views and the checkpoints they read (deployview.go)
+	partScan   partitionScan       // serializes Rescan; what it logged (partition.go)
 }
 
 func Open(root string) (*Registry, error) { return OpenSealed(root, nil) }
@@ -496,16 +499,24 @@ func (r *Registry) Rescan() error {
 	scopes := map[string]*ScopeManifest{}
 	pinned := map[string]*PinnedCode{} // tiles whose primary is pinned (deployview.go)
 
+	// The walk only lists: which directories there are, and which of them
+	// hold one of the three names a tile is known by. What those hold is
+	// read afterwards, through one descriptor per directory (scanDir).
+	sc := r.newScan(comps, scopes, pinned)
 	err := filepath.WalkDir(r.Root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil // unreadable entries are skipped, not fatal
-		}
-		if !d.IsDir() {
-			return nil
-		}
 		rel, _ := filepath.Rel(r.Root, p)
 		rel = filepath.ToSlash(rel)
+		if err != nil {
+			if d != nil && d.IsDir() {
+				sc.unlisted(rel, err) // its entries could not be listed: scanDir says what that means
+			}
+			return nil // unreadable entries are skipped, not fatal
+		}
 		if rel == "." {
+			return nil
+		}
+		sc.saw(path.Dir(rel), d.Name())
+		if !d.IsDir() {
 			return nil
 		}
 		base := d.Name()
@@ -515,40 +526,14 @@ func (r *Registry) Rescan() error {
 		if util.ReservedTop[strings.Split(rel, "/")[0]] {
 			return filepath.SkipDir
 		}
-
-		if b, err := os.ReadFile(filepath.Join(p, "scope.json")); err == nil {
-			sm := &ScopeManifest{}
-			if err := jsonc.Unmarshal(b, sm); err == nil {
-				sm.dropInvalidResources(rel) // names steer paths (resnames.go, D118)
-				scopes[rel] = sm
-			} else {
-				scopes[rel] = &ScopeManifest{} // still a scope; error surfaces on component
-			}
-		}
-
-		c := &Component{Path: rel, Dir: p}
-		hasManifest, parsed := false, false
-		if b, err := os.ReadFile(filepath.Join(p, "xbin.json")); err == nil {
-			hasManifest = true
-			parsed = c.readManifest(b)
-		}
-		if _, err := os.Stat(filepath.Join(p, "index.html")); err == nil {
-			c.HasIndex = true
-		}
-		if hasManifest || c.HasIndex {
-			c.Native, c.NativeErr = c.resolveNative()
-			comps[rel] = c
-		}
-		if pc, ok := r.pinnedPrimary(rel); ok {
-			// The primary is pinned: the component is its code, kept while the
-			// work tree has no valid manifest (D119e).
-			comps[rel], pinned[rel] = composePinned(c, pc, parsed || !hasManifest && c.HasIndex), pc
-		}
+		sc.dirs = append(sc.dirs, rel)
 		return nil
 	})
 	if err != nil {
 		return err
 	}
+	sc.read()
+	r.reads, r.scanned = sc.reads, [2]int{len(sc.dirs), sc.opened}
 	composePinnedScopes(scopes, comps, pinned)
 	sealed := r.addSealed(comps, scopes) // after the walk: nothing in the workspace takes their paths (sealed.go)
 
@@ -620,6 +605,33 @@ func (r *Registry) Component(p string) (*Component, bool) {
 	defer r.mu.RUnlock()
 	c, ok := r.components[p]
 	return c, ok
+}
+
+// NoteProblem adds problem to the ManifestErr of the component at p, once:
+// what xbind refused to do for the tile after the scan, surfaced where the
+// tile's owner sees its manifest's problems (bx doctor, the status API).
+// The next Rescan starts from the files again: a problem the files show
+// every time belongs in the scan itself (depsProblem), not here.
+//
+// A published map and its components are never written: a scan's readers
+// hold them without the lock (partitionScan.notify reads the previous
+// scan's map while the next one settles). So the component is replaced by a
+// copy, in a copy of the map — a reader holding either never sees it change.
+func (r *Registry) NoteProblem(p, problem string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c, ok := r.components[p]
+	if !ok || strings.Contains(c.ManifestErr, problem) {
+		return
+	}
+	cp := *c
+	if cp.ManifestErr != "" {
+		cp.ManifestErr += "; "
+	}
+	cp.ManifestErr += problem
+	m := maps.Clone(r.components)
+	m[p] = &cp
+	r.components = m
 }
 
 // Resolve finds the longest component prefix of urlPath ("a/b/c/x.js" →

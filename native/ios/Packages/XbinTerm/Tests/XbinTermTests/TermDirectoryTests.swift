@@ -58,41 +58,44 @@ import Testing
     /// or inbox row here either — the web's visibleRows drops it the same
     /// way. A name hides nothing (anyone who may rename could give one),
     /// and an agent session is never hidden.
-    /// D245: a row says which home its session mounts — the person's own, or
-    /// this tile's copy — and the app's words for it; an unknown mode, a
-    /// malformed or absent `home` read as "says nothing".
+    /// D255: a row says which home its session mounts — the person's own, or
+    /// the tile's fresh home ("copy", D245's word, read as it) — and the
+    /// app's words for it; an unknown mode, a malformed or absent `home`
+    /// read as "says nothing".
     @Test func rowsCarryTheSessionsHome() {
         let json = #"""
         [{"id":"own","cwd":"apps/mine","kind":"shell","home":{"mode":"own","docs":"/docs/agent-signins.md"}},
-         {"id":"copy","cwd":"apps/theirs","kind":"agent","provider":"claude","status":"idle",
-          "home":{"mode":"copy","why":"apps/theirs isn't only yours — it belongs to bob","trust":{"tile":"apps/theirs","basis":"tb_1","allowed":true},"docs":"/docs/agent-signins.md"}},
-         {"id":"kept","cwd":"apps/theirs","kind":"agent","status":"running","home":{"mode":"copy","kept":true}},
+         {"id":"fresh","cwd":"apps/theirs","kind":"agent","provider":"claude","status":"idle",
+          "home":{"mode":"fresh","why":"apps/theirs isn't only yours — it belongs to bob","ask":true,"trust":{"tile":"apps/theirs","basis":"tb2_1","allowed":true},"docs":"/docs/agent-signins.md"}},
+         {"id":"kept","cwd":"apps/theirs","kind":"agent","status":"running","home":{"mode":"fresh","kept":true}},
+         {"id":"copy","cwd":"apps/theirs","kind":"shell","home":{"mode":"copy"}},
          {"id":"old","cwd":"apps/x","kind":"shell"},
          {"id":"odd","cwd":"apps/x","kind":"shell","home":{"mode":"shared"}},
-         {"id":"bad","cwd":"apps/x","kind":"shell","home":"copy"}]
+         {"id":"bad","cwd":"apps/x","kind":"shell","home":"fresh"}]
         """#
         let list = TermDirectory.decode(Data(json.utf8))
         let by = Dictionary(uniqueKeysWithValues: list.map { ($0.id, $0) })
-        #expect(list.count == 6)
-        #expect(by["own"]?.home == "own" && by["own"]?.homeIsCopy == false)
-        #expect(by["copy"]?.home == "copy" && by["copy"]?.homeIsCopy == true)
-        #expect(by["kept"]?.homeIsCopy == true)
+        #expect(list.count == 7)
+        #expect(by["own"]?.home == "own" && by["own"]?.homeIsFresh == false)
+        #expect(by["fresh"]?.home == "fresh" && by["fresh"]?.homeIsFresh == true)
+        #expect(by["kept"]?.homeIsFresh == true)
+        #expect(by["copy"]?.home == "fresh" && by["copy"]?.homeIsFresh == true)
         #expect(by["old"]?.home == "" && by["odd"]?.home == "" && by["bad"]?.home == "")
-        // the second line: the status, and the copy where it is one — never for the person's own home
+        // the second line: the status, and the fresh home where it is one — never for the person's own home
         #expect(by["own"]?.statusLine == by["own"]?.statusText)
-        #expect(by["copy"]?.statusLine == "idle · home: this tile's copy")
-        #expect(by["kept"]?.statusLine == "working · home: this tile's copy")
+        #expect(by["fresh"]?.statusLine == "idle · home: fresh here")
+        #expect(by["kept"]?.statusLine == "working · home: fresh here")
         #expect(by["old"]?.statusLine == by["old"]?.statusText)
 
         // the words, as every client says them
         #expect(SessionHomeWords.own == "home: yours")
-        #expect(SessionHomeWords.copy == "home: this tile's copy (changes stay on this tile)")
-        #expect(SessionHomeWords.line("own") == SessionHomeWords.own && SessionHomeWords.line("copy") == SessionHomeWords.copy && SessionHomeWords.line("x") == "")
-        #expect(SessionHomeWords.copyMeans.contains("your real home is not changed"))
+        #expect(SessionHomeWords.freshShort == "home: fresh here")
+        #expect(SessionHomeWords.line("own") == SessionHomeWords.own && SessionHomeWords.line("fresh") == SessionHomeWords.fresh && SessionHomeWords.line("x") == "")
+        #expect(SessionHomeWords.freshMeans == "Nothing from your home is visible to this tile. What you set up here stays here.")
         // trust is decided on the web: the app says where, and what it means — two things
         #expect(SessionHomeWords.trustOnWeb.contains("on the web"))
         #expect(SessionHomeWords.trustOnWeb.contains("your saved sign-in is used here"))
-        #expect(SessionHomeWords.trustOnWeb.contains("this tile's code can change your home"))
+        #expect(SessionHomeWords.trustOnWeb.contains("this tile's code can read and change your home"))
         #expect(!SessionHomeWords.trustOnWeb.lowercased().contains("copy it over") && !SessionHomeWords.trustOnWeb.lowercased().contains("merge"))
     }
 

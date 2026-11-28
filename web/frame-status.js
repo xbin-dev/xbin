@@ -24,7 +24,8 @@ import { html, css, nothing, live } from 'lit';
 import '/vendor/bx-icons.js';
 import { rememberVM } from '/vendor/frame-launcher.js';
 import { barDeploy, titleChip, targetSelect, targetChoices } from '/vendor/frame-deploy.js';
-import { encryptionWords, homeWords, signinsApi } from '/vendor/agent-signins.js';
+import { encryptionWords } from '/vendor/agent-signins.js';
+import { homeChip } from '/vendor/frame-home.js';
 
 const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)') : { matches: false };
 
@@ -55,21 +56,12 @@ export function statusBar(f) {
   </div>`;
 }
 
-// The session's home (D245): "home: yours", a link to what that means — or
-// "home: this tile's copy" on a tile whose source the person has not
-// trusted: their real home is read there, and what the session writes
-// under ~ stays on this tile. The chip opens the explanation, with the one
-// click that trusts the tile (new sessions then have the real home) and
-// "forget what this tile wrote to my home". Fixed when the session started.
-function homeChip(f, cur) {
-  if (!cur.home) return nothing;
-  const w = homeWords(cur.home);
-  if (cur.home.mode !== 'copy') {
-    return html`<a class=${'home' + (w.tone ? ' ' + w.tone : '')} data-home="own" href=${w.docs} target="_blank" rel="noopener" title=${w.title}><bx-icon name="home"></bx-icon><span class="lbl">${w.text}</span></a>`;
-  }
-  return html`<button class="home copy" data-home="copy" title=${w.title + ' Click for more.'} aria-label=${w.long}
-      @click=${() => aboutHome(f)}><bx-icon name="home"></bx-icon><span class="lbl">${f._narrow ? 'home: copy' : w.text}</span></button>`;
-}
+// The session's home (D255): "home: yours" — a link to what that means,
+// or on a tile the person trusts a button to change it — or "home: fresh
+// here" on a tile they haven't trusted: nothing of their home is visible
+// there. The chip opens the change (frame-home.js aboutHome). Fixed when
+// the session started.
+export { aboutHome } from '/vendor/frame-home.js';
 
 // How the session's home is kept on the host's disk (D254): "encrypted",
 // or "not encrypted yet" with why in its tooltip — an element of its own
@@ -82,48 +74,6 @@ function encChip(f, cur) {
       aria-label=${'home: ' + w.text}><bx-icon name=${w.icon}></bx-icon>${f._narrow ? nothing : html`<span class="lbl">${w.text}</span>`}</a>`;
 }
 const ENC_DOCS = '/docs/isolation.md#your-home-and-what-the-host-sees';
-
-// aboutHome(f): the copy explained, as it stands now for this tile (GET
-// /agent/signins?tile=): why, whose tile it is and who can change it, what
-// trusting means — and the two acts, each the person's own click in xbin's
-// dialog; the one that trusts is an armed button (bx-dialog's `armed`: not
-// Enter, not a script's click, not before the person could read it).
-// Trusting merges nothing: there is no "copy it over".
-export async function aboutHome(f) {
-  const api = signinsApi();
-  let view;
-  try { view = await api.list(f.src); } catch (err) { await f._ask({ title: 'Your home on this tile', error: err.message || String(err), buttons: [{ label: 'Close', value: null }] }); return; }
-  const home = view.home || {};
-  const cur = f._sessions[f._active]; // what THIS session has instead of the host's network, when it asked for it
-  const w = homeWords(home.mode === 'copy' && cur && cur.home && cur.home.netInstead ? { ...home, netInstead: cur.home.netInstead } : home);
-  if (home.mode !== 'copy') { // trusted since this session started: say what that means for it
-    await f._ask({ title: 'Your home on this tile', message: `${w.trusted || 'New sessions on this tile have your real home.'} This session started on this tile's copy of your home and stays on it.`,
-      buttons: [{ label: 'Close', value: null }, ...(home.copy ? [{ label: w.forget || 'Forget what this tile wrote to my home', value: 'forget', danger: true }] : [])] }).then((r) => r?.button === 'forget' && forgetHome(f, api, home.copy));
-    return;
-  }
-  const r = await f._ask({ title: w.long, message: [...w.about, `More: ${w.docs}`].join('\n\n'), buttons: [
-    { label: 'Close', value: null },
-    ...(home.copy ? [{ label: w.forget, value: 'forget', danger: true }] : []),
-    // the person's deliberate click, as on the sign-in card: armed a moment after it shows, for the question as shown (its basis)
-    ...(w.trust ? [{ label: w.trust, value: 'trust', armed: home.trust.basis }] : []),
-  ] });
-  if (r?.button === 'forget') return forgetHome(f, api, home.copy);
-  if (r?.button !== 'trust') return;
-  try {
-    await api.trust(f.src, home.trust.basis); // for the question as it was shown: its basis
-    await f._ask({ title: 'Your home on this tile', message: w.trusted, buttons: [{ label: 'OK', value: 'ok', primary: true }] });
-  } catch (err) {
-    await f._ask({ title: 'Your home on this tile', error: err.status === 409 && err.data && err.data.changed && !err.data.reload
-      ? 'This tile changed while you were deciding — who owns it or who can change it. Look again.' : (err.message || String(err)), buttons: [{ label: 'Close', value: null }] });
-  }
-}
-
-async function forgetHome(f, api, copy) {
-  if (!copy) return;
-  const size = copy.bytes >= 0 ? ` (${Math.max(1, Math.round(copy.bytes / 1024))} KB)` : '';
-  if (!(await f._confirm('Forget what this tile wrote to your home?', `What ${copy.tile} wrote to its copy of your home${size} is deleted, and your sessions on it are ended. Your real home is not touched.`, 'Forget'))) return;
-  try { await api.forgetHome(copy.id); } catch (err) { await f._ask({ title: 'Your home on this tile', error: err.message || String(err), buttons: [{ label: 'Close', value: null }] }); }
-}
 
 // The pickers mark their choice on the OPTIONS (live .selected): a select's
 // .value is committed before its options exist when the select is new.
@@ -260,13 +210,14 @@ export const statusCss = css`
   .status button.lr, .status button.dentry { color: var(--bx-text, #E9EAF0); }
   .status button.lr.compact { max-width: 12ch; overflow: hidden; text-overflow: ellipsis; }
   .status button:focus-visible { outline-offset: calc(-1 * var(--bx-focus-width, 3px)); box-shadow: none; }
-  /* the session's home (D245): a quiet link when it is the person's own, a marked chip when it is this tile's copy */
+  /* the session's home (D255): a quiet link when it is the person's own; a chip to change it on a fresh home or a trusted tile */
   .status a.home {
     display: inline-flex; align-items: center; gap: 4px; flex: none; height: 24px; padding: 0 6px;
     color: var(--bx-muted, #A3A6B6); text-decoration: none; border-radius: var(--bx-radius, 2px);
   }
   .status a.home:hover { color: var(--bx-text, #E9EAF0); background: var(--bx-control-hover, #33353F); }
-  .status a.home.warn, .status button.home.copy { color: var(--bx-warn, #F2994A); }
+  .status a.home.warn { color: var(--bx-warn, #F2994A); }
+  .status button.home { color: var(--bx-text, #E9EAF0); border: 1px solid var(--bx-border, #33353F); }
   /* how the home is kept on the host's disk (D254): its own element beside the home chip */
   .status a.home-enc {
     display: inline-flex; align-items: center; gap: 4px; flex: none; height: 24px; padding: 0 6px;
@@ -274,7 +225,6 @@ export const statusCss = css`
   }
   .status a.home-enc:hover { color: var(--bx-text, #E9EAF0); background: var(--bx-control-hover, #33353F); }
   .status a.home-enc.warn { color: var(--bx-warn, #F2994A); }
-  .status button.home.copy { border: 1px solid var(--bx-border, #33353F); }
   select.scope {
     flex: 0 1 auto; box-sizing: border-box; height: 22px; padding: 0 4px; cursor: pointer; min-width: 9ch;
     color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028);
