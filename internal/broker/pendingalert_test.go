@@ -29,6 +29,15 @@ func TestPendingAlert(t *testing.T) {
 			t.Errorf("the alert lacks %q: %s", want, a.Message)
 		}
 	}
+	// unread counted over all marks, five listed (sixth review, nit)
+	var many []registry.Pending
+	for _, d := range []string{"a", "b", "c", "d", "e", "f"} {
+		many = append(many, registry.Pending{Path: "apps/" + d, Why: "EIO", Since: since, Unread: d == "f"})
+	}
+	if a, _ := pendingAlert(many); !strings.Contains(a.Message, "and 1 more") || strings.Contains(a.Message, "apps/f") ||
+		!strings.Contains(a.Message, "registered then as tiles that were there before") {
+		t.Errorf("six marks, the sixth unread: %s", a.Message)
+	}
 	// GET /tile-names lists them (none here)
 	b, _ := keysFixture(t)
 	w := call(t, b.apiTileNames, auth.Principal{Owner: true}, "GET", "/tile-names", "", nil)

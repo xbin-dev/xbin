@@ -350,6 +350,7 @@ func TestRootThatWontOpenIsNoFirstBoot(t *testing.T) {
 	writeWS(t, root, map[string]string{"apps/a/xbin.json": `{}`, ".xbin/build/" + util.CompKey("apps/a") + "/x": "b"})
 	r := &Registry{Root: root}
 	old := openRoot
+	t.Cleanup(func() { openRoot = old })
 	openRoot = func(string) (*fsutil.Dir, error) {
 		return nil, &os.PathError{Op: "open", Path: root, Err: syscall.EMFILE}
 	}

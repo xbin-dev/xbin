@@ -65,7 +65,9 @@ import (
 //     state aside, before they write (CheckNew, ClaimFresh, MoveAsideFor);
 //     a refusal afterwards undoes it all (Unclaim, PutBack): of two racing
 //     creates one wins, and a refused create changes nothing.
-//   - '~' is refused in a new tile's path (util.TildeNameRefusal).
+//   - '~' is refused in a new tile's path (util.TildeNameRefusal) — never
+//     asked of a path holding its own name, nor of a restore, which
+//     re-creates an old tile deliberately (ClaimRestored).
 //   - A store named after a directory that is no tile — a session's
 //     directory (its terminal layer), a frame's sub-path (its prefs bucket)
 //     — is named util.DirKey(tile, directory): never a CompKey, never
@@ -157,6 +159,11 @@ func (n *tileNames) admit(root string, walked []string, recorded func() []string
 				// beneath a directory not read since the table began: decided
 				// when it is read, as the first boot would have
 				refused[p] = NameRefusal{Path: p, Key: key, Pending: heldBy}
+			case newHere && !fresh && n.mayHoldUnread(key, p):
+				// its name may be a tile's beneath a directory not read since
+				// the table began: decided when that is read
+				m, _ := n.unreadMayHold(key)
+				refused[p] = NameRefusal{Path: p, Key: key, Pending: m}
 			case newHere && hasTilde(p):
 				refused[p] = NameRefusal{Path: p, Key: key, Tilde: true}
 			case newHere && len(p) > maxNewPath:
@@ -176,6 +183,17 @@ func (n *tileNames) admit(root string, walked []string, recorded func() []string
 		case len(cands) == 1:
 			n.comp[key] = cands[0]
 			n.gen++
+		case !fresh && len(slices.DeleteFunc(slices.Clone(cands), func(p string) bool { return !known(p) })) == 1:
+			// a tile from before (beneath a directory pending since the first
+			// boot, read now) and newcomers: the name is the one from before
+			k := slices.IndexFunc(cands, known)
+			n.comp[key] = cands[k]
+			n.gen++
+			for _, p := range cands {
+				if p != cands[k] {
+					refused[p] = NameRefusal{Path: p, Key: key, Holder: cands[k]}
+				}
+			}
 		default:
 			n.contested[key] = cands
 			n.gen++
@@ -329,12 +347,14 @@ func (nr NameRefusal) Message(reveal func(path string) bool) string {
 		return "another path"
 	}
 	switch {
-	case nr.Pending != "":
+	case nr.Pending != "" && (nr.Pending == nr.Path || nr.Pending == "." || strings.HasPrefix(nr.Path, nr.Pending+"/")):
 		at := "a directory above it"
 		if nr.Pending == nr.Path {
 			at = "its directory"
 		}
 		return what + "not yet: " + at + " has not been read since this version of xbind began keeping tile names (bx tile-names shows why) — it is registered once xbind reads it, as a tile that was there before"
+	case nr.Pending != "":
+		return what + "not yet: its storage name " + nr.Key + " may be a tile's in a directory xbind has not been able to read since it began keeping tile names (bx tile-names shows which) — it is decided once that directory is read"
 	case nr.Inside != "":
 		return what + "it lies inside " + name(nr.Inside) + ", which isn't registered for its storage name — nothing beneath it is served or run until that is settled"
 	case nr.Tilde:
@@ -478,6 +498,25 @@ func (r *Registry) InertBeneath(path string) []string {
 	return out
 }
 
+// NotYet is a new claim refused while a directory not read since the table
+// began (an unread pending mark, tilenamespending.go) may hold a tile with
+// the same storage name: that tile was there before and its name is its.
+type NotYet struct {
+	Path string // the path that asked
+	Mark string // the directory not read yet
+}
+
+func (e *NotYet) Error() string { return e.Message(false) }
+
+// Message names the directory only when reveal (an admin).
+func (e *NotYet) Message(reveal bool) string {
+	where := "a directory xbind could not read yet"
+	if reveal {
+		where = e.Mark + ", which xbind could not read yet,"
+	}
+	return e.Path + ": not yet — " + where + " may hold a tile with its storage name (bx tile-names): try again once it is read, or pick another path"
+}
+
 // NameTaken is a name refused because another path owns it, or because it
 // is contested (Holder "").
 type NameTaken struct {
@@ -554,6 +593,9 @@ func (n *tileNames) newRefusal(path string) error {
 	case len(n.contested[key]) > 0:
 		return &NameTaken{Path: path, Key: key}
 	}
+	if mark, ok := n.unreadMayHold(key); ok && !n.fresh { // (before the first boot's scan, that scan decides)
+		return &NotYet{Path: path, Mark: mark}
+	}
 	return nil
 }
 
@@ -582,15 +624,13 @@ func (r *Registry) Unclaim(path string) error {
 // ClaimFresh takes the names a new tile at path derives, right before a
 // creation route writes it: its storage name, unless another path owns it
 // or it is contested, and it checks that no other scope owns its scope
-// data key. The '~' rule holds here too. The claim is on disk when this
+// data key. The '~' rule holds here too, for a path not holding its own
+// name already. The claim is on disk when this
 // returns nil — but before the first boot's scan, which writes it with the
 // table (save: until then a restart is again a first boot, which knows the
 // tile); fresh says it is this call's (a removed tile's own path already
 // held it otherwise).
 func (r *Registry) ClaimFresh(path string) (fresh bool, err error) {
-	if why := util.TildeNameRefusal(path); why != "" {
-		return false, errors.New(why)
-	}
 	n := &r.names
 	n.mu.Lock()
 	if err := n.load(r.Root); err != nil {
@@ -598,14 +638,20 @@ func (r *Registry) ClaimFresh(path string) (fresh bool, err error) {
 		return false, err
 	}
 	key := util.CompKey(path)
-	if err := n.newRefusal(path); err != nil {
-		n.mu.Unlock()
-		return false, err
-	}
-	if n.comp[key] == path { // its own already (a removed tile re-created)
+	if n.comp[key] == path && (n.scope[util.ScopeKey(path)] == "" || n.scope[util.ScopeKey(path)] == path) {
+		// its own already (a removed tile re-created, a known '~' tile
+		// restored): no rule for new names asks anything of it
 		n.markClaimed(path)
 		n.mu.Unlock()
 		return false, nil
+	}
+	if why := util.TildeNameRefusal(path); why != "" {
+		n.mu.Unlock()
+		return false, errors.New(why)
+	}
+	if err := n.newRefusal(path); err != nil {
+		n.mu.Unlock()
+		return false, err
 	}
 	n.comp[key] = path
 	n.gen++
@@ -621,6 +667,86 @@ func (r *Registry) ClaimFresh(path string) (fresh bool, err error) {
 		return false, fmt.Errorf("can't record %s's storage name: %w", path, err)
 	}
 	return true, nil
+}
+
+// ClaimRestored is ClaimFresh for a restore (broker restore.go). An archive
+// naming path re-creates a tile deliberately, so the '~' rule — which keeps
+// NEW ambiguous names from appearing unnoticed — is not asked of it; every
+// other refusal is: another path holds the storage name or the scope data
+// key, the name is contested or may be a directory's not read yet (NotYet),
+// and — when the archive roots a scope (scopeRoot) — another registered
+// tile or scope spells the same scope data key (apps/a~b beside apps/a/b).
+// scopeRoot also takes the scope data key, so the scope is the path's own
+// at the next scan. undo drops what this call claimed (a failed restore).
+func (r *Registry) ClaimRestored(path string, scopeRoot bool) (undo func() error, err error) {
+	sk := util.ScopeKey(path)
+	if scopeRoot {
+		r.mu.RLock()
+		other := ""
+		for p := range r.components {
+			if p != path && util.ScopeKey(p) == sk {
+				other = p
+			}
+		}
+		for p := range r.scopes {
+			if p != path && util.ScopeKey(p) == sk {
+				other = p
+			}
+		}
+		r.mu.RUnlock()
+		if other != "" {
+			return nil, &NameTaken{Path: path, Key: sk, Holder: other, Scope: true}
+		}
+	}
+	n := &r.names
+	n.mu.Lock()
+	if err := n.load(r.Root); err != nil {
+		n.mu.Unlock()
+		return nil, err
+	}
+	key := util.CompKey(path)
+	if n.comp[key] != path {
+		if err := n.newRefusal(path); err != nil {
+			n.mu.Unlock()
+			return nil, err
+		}
+	} else if h := n.scope[sk]; h != "" && h != path {
+		n.mu.Unlock()
+		return nil, &NameTaken{Path: path, Key: sk, Holder: h, Scope: true}
+	}
+	tookComp, tookScope := n.comp[key] != path, scopeRoot && sk != wsKey && n.scope[sk] != path
+	if tookComp {
+		n.comp[key] = path
+	}
+	if tookScope {
+		n.scope[sk] = path
+	}
+	n.markClaimed(path)
+	if !tookComp && !tookScope {
+		n.mu.Unlock()
+		return func() error { return nil }, nil
+	}
+	n.gen++
+	n.mu.Unlock()
+	undo = func() error {
+		n.mu.Lock()
+		if tookComp && n.comp[key] == path {
+			delete(n.comp, key)
+			delete(n.absent, path)
+		}
+		if tookScope && n.scope[sk] == path {
+			delete(n.scope, sk)
+		}
+		delete(n.claimedNow, path)
+		n.gen++
+		n.mu.Unlock()
+		return n.save(r.Root)
+	}
+	if err := n.save(r.Root); err != nil {
+		_ = undo()
+		return nil, fmt.Errorf("can't record %s's names: %w", path, err)
+	}
+	return undo, nil
 }
 
 // AssignMoves is what an admin's assignment hands over: the stores named

@@ -52,13 +52,17 @@ func (b *Broker) restore(comp string, r io.Reader, put deploymentRestorer) (back
 	if err != nil {
 		return backup.Manifest{}, err
 	}
-	return b.restoreFrom(comp, br, nil, put)
+	return b.restoreFrom(comp, br, nil, put, nil)
 }
 
 // restoreFrom is restore of an opened archive, and of the data archive a
 // split main archive names (data: nil when it names none, or its key was
 // erased), whose data members are written as an inline archive's are.
-func (b *Broker) restoreFrom(comp string, br, data *backup.Reader, put deploymentRestorer) (backup.Manifest, error) {
+// stop, when not nil, runs once every refusal it can decide before reading
+// the archive's members has passed — the names claimed — and before
+// anything is written: a refused restore stops nothing (restoreTile stops
+// the live tile's backend and sandboxes there).
+func (b *Broker) restoreFrom(comp string, br, data *backup.Reader, put deploymentRestorer, stop func()) (backup.Manifest, error) {
 	m := br.M
 	if !b.componentNamed(comp) {
 		// one spelling per component, and for a sealed one a registered
@@ -112,18 +116,21 @@ func (b *Broker) restoreFrom(comp string, br, data *backup.Reader, put deploymen
 	// a fresh workspace, a tile removed before this version kept names, a
 	// claim pruned — the state written under its storage name is its own, not
 	// a newcomer's "unexplained" state. A failed restore drops a claim it made.
-	claimed, err := b.restoreClaim(comp)
+	unclaim, err := b.restoreClaim(comp, withData)
 	if err != nil {
 		return m, err
 	}
 	ok := false
 	defer func() {
-		if claimed && !ok {
-			if err := b.Reg.Unclaim(comp); err != nil {
+		if !ok {
+			if err := unclaim(); err != nil {
 				slog.Error("restore: a failed restore's claim couldn't be dropped", "tile", comp, "err", err)
 			}
 		}
 	}()
+	if stop != nil {
+		stop()
+	}
 	dst := &restoreDst{b: b, comp: comp}
 	defer dst.close()
 
@@ -201,30 +208,45 @@ func (b *Broker) restoreFrom(comp string, br, data *backup.Reader, put deploymen
 	return m, nil
 }
 
-// restoreClaim takes comp's names for a restore (registry.ClaimFresh);
-// claimed: the claim is this restore's. A sealed component claims nothing.
-// Restoring into a path inside an inert entry is refused, as creating there
-// is (policy.go guardNewComponentTree); at an inert entry whose name has
-// state no claim explains, the restore takes the name — the archive is the
-// path's own (restoreFrom refuses one of another component), and an admin
-// restores, as an admin assigns.
-func (b *Broker) restoreClaim(comp string) (claimed bool, err error) {
+// restoreClaim takes comp's names for a restore (registry.ClaimRestored) —
+// and its scope data key when the archive roots its scope (scopeRoot) — and
+// returns the undo of what it claimed. A sealed component claims nothing.
+// The '~' rule for new names is not asked: an admin restoring an archive
+// that names the path re-creates an old tile deliberately (a '~' tile from
+// before, offloaded, or into a fresh workspace). Every other refusal is: a
+// name another path holds (the scope data key by its other spelling too),
+// a contested one, one a directory not read yet may hold, and a path
+// inside an inert entry, as creating there is (policy.go
+// guardNewComponentTree). At an inert entry whose name has state no claim
+// explains, the restore takes the name — the archive is the path's own
+// (restoreFrom refuses one of another component), and an admin restores,
+// as an admin assigns.
+func (b *Broker) restoreClaim(comp string, scopeRoot bool) (undo func() error, err error) {
 	if util.SealedPath(comp) {
-		return false, nil
+		return func() error { return nil }, nil
 	}
 	if t := b.Reg.TreeOf(comp); t.Inert != nil && t.Inert.Path != comp {
-		return false, fmt.Errorf("%s lies inside %s, which isn't registered for its storage name: nothing is restored there until that is settled (bx tile-names)", comp, t.Inert.Path)
+		return nil, fmt.Errorf("%s lies inside %s, which isn't registered for its storage name: nothing is restored there until that is settled (bx tile-names)", comp, t.Inert.Path)
 	}
-	fresh, err := b.Reg.ClaimFresh(comp)
+	undo, err = b.Reg.ClaimRestored(comp, scopeRoot)
 	if err != nil {
 		var nt *registry.NameTaken
-		if errors.As(err, &nt) {
-			return false, fmt.Errorf("can't restore %s", nt.Message(true)) // an admin's act: the other path is named
+		var ny *registry.NotYet
+		switch {
+		case errors.As(err, &nt):
+			return nil, &restoreRefused{"can't restore " + nt.Message(true)} // an admin's act: the other path is named
+		case errors.As(err, &ny):
+			return nil, &restoreRefused{"can't restore " + ny.Message(true)}
 		}
-		return false, fmt.Errorf("can't restore %s: %w", comp, err)
+		return nil, fmt.Errorf("can't restore %s: %w", comp, err)
 	}
-	return fresh, nil
+	return undo, nil
 }
+
+// restoreRefused is a restore refused for its path's names: 409 on the wire.
+type restoreRefused struct{ msg string }
+
+func (e *restoreRefused) Error() string { return e.msg }
 
 // member writes one archive member where it belongs: the scope's resource
 // data (withData: the tile roots the scope the archive names), the tile's

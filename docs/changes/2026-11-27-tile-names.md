@@ -127,12 +127,19 @@ disk (a restored branch, `git checkout`) moves nothing.
   keeps working; admins get an alert.
 - `GET /backups?component=`, `POST /restore` and `POST /lifecycle` answer
   409 for a path whose storage name is another's. **A restore claims the
-  path's names** before it writes, as a creation does: restoring a tile
-  whose path holds no claim — every tile of a disaster recovery into a
-  fresh workspace, one removed before the upgrade, one whose claim was
-  pruned — brings it back registered, its state its own; a restore that
-  fails drops the claim it made. A restore into a path with `~` that holds
-  no claim, or inside an inert directory, is refused.
+  path's names** before it stops the tile or writes anything, as a
+  creation does: restoring a tile whose path holds no claim — every tile of
+  a disaster recovery into a fresh workspace, one removed before the
+  upgrade, one whose claim was pruned — brings it back registered, its
+  state its own, and takes the scope data key when its archive roots a
+  scope; a restore that fails drops what it claimed. The `~` rule is for
+  new names only: a `~` tile is restored, or brought back from offload, as
+  before. A restore is refused (409, with nothing stopped or written) when
+  another path holds the storage name or the scope data key, the name is
+  contested or may be a tile's in a directory not read yet (pending, below),
+  the archive roots a scope and another registered tile or scope spells
+  the same scope data key (`apps/a~b` beside `apps/a/b`), or the path lies
+  inside an inert directory.
 - `bx tile-names assign` of a name a registered tile holds is refused with
   what would move — the vault, build, terminal layer, resources — unless
   forced (`--force`); the tile that held it then stops being one.
@@ -145,8 +152,15 @@ disk (a restored branch, `git checkout`) moves nothing.
   pair, which a workspace of ~10^4 nested pages under one 24-byte prefix
   makes about 1 % likely — or someone chose the name. It is either an
   accident or an attack: check who made the newer one.
-- **New tiles whose path holds '~'** — by any route, or a directory with an
-  `xbin.json` or `index.html` made by hand. Existing ones keep working.
+- **New tiles whose path holds '~'** — by any creation route, or a
+  directory with an `xbin.json` or `index.html` made by hand. Existing ones
+  keep working, and are restored and brought back from offload as before.
+- **A restore of a tile whose archive roots a scope while another live tile
+  or scope spells the same scope data key** (`apps/a~b` and `apps/a/b`):
+  refused, 409; rename one of them.
+- **While a directory is pending since the upgrade** (unreadable at its
+  first scan): a new tile whose storage name could be one of a tile in it
+  is refused, 409 "not yet", until it is read.
 - **New accounts named `root`**, or with an existing account's storage name.
 - **A member creating a tile where only a removed scope's resource data is
   left**: refused, as for the other leftovers.

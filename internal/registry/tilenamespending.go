@@ -114,6 +114,42 @@ func (n *tileNames) settlePending(dirs map[string]string, fresh bool) (readNow [
 	return readNow
 }
 
+// unreadMayHold is the unread mark beneath which a path could derive
+// storage name key ("" and false: none). A path P at or beneath mark D has
+// the 24-byte base tf(P)[:24], tf the "/"→"~" spelling, and tf(P) is tf(D)
+// or begins with tf(D)+"~": a full base and tf(D) are then prefixes one of
+// the other, a shorter base is tf(P) itself. Call with n.mu held.
+func (n *tileNames) unreadMayHold(key string) (string, bool) {
+	if len(n.pending) == 0 || len(key) < 9 {
+		return "", false
+	}
+	base := key[:len(key)-9] // "-" and 8 hex digits
+	for _, d := range slices.Sorted(maps.Keys(n.pending)) {
+		if !n.pending[d].unread {
+			continue
+		}
+		if d == "." {
+			return d, true
+		}
+		t := strings.ReplaceAll(d, "/", "~")
+		if len(base) < 24 && (base == t || strings.HasPrefix(base, t+"~")) ||
+			len(base) >= 24 && (strings.HasPrefix(base, t) || strings.HasPrefix(t, base)) {
+			return d, true
+		}
+	}
+	return "", false
+}
+
+// mayHoldUnread: p, a walked newcomer outside every unread mark, takes a
+// name an unread mark may hold. Call with n.mu held.
+func (n *tileNames) mayHoldUnread(key, p string) bool {
+	if _, _, beneath := markAt(n.pending, p); beneath {
+		return false // beneath a mark: held there
+	}
+	_, ok := n.unreadMayHold(key)
+	return ok
+}
+
 // PendingDirs lists the pending directories, by path.
 func (r *Registry) PendingDirs() []Pending {
 	n := &r.names

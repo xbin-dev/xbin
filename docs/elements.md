@@ -132,14 +132,19 @@ target) theirs. Nothing else does.
   after its writer ran (a write failing midway) removes what it wrote and
   puts back the removed tile's state it had moved or reset. **A restore**
   (`bx restore`, `POST /restore`, enabling an offloaded tile) claims the
-  path's names before it writes, as a creation does.
+  path's names — and the scope data key its archive roots — before it stops
+  the tile or writes anything, as a creation does; the `~` rule for new
+  names is not asked of it (a `~` tile from before comes back), the others
+  are, and a refused restore changes nothing.
 - **Directories xbind can't read.** The first boot is one scan, the first
   whose workspace root opened. A directory it — or any scan — can't open or
   list for a reason that says nothing (an I/O error, out of descriptors, a
   FUSE server gone) is **pending**: admins are alerted, `bx tile-names`
   lists it, nothing beneath it is registered that wasn't before, and once a
   scan reads one pending since the first boot, the tiles beneath it are
-  admitted as the first boot would have. A path longer than the kernel
+  admitted as the first boot would have; meanwhile a new tile whose
+  storage name could be one of a tile in it is refused ("not yet"). A path
+  longer than the kernel
   resolves, one xbind may not enter, and one that isn't there are answers:
   no tile, never pending.
 

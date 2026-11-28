@@ -520,11 +520,18 @@ names and no inert directory to take them ([elements.md](/docs/elements.md)
   name) is never mounted again: the directory's terminal starts on a fresh
   layer once, the old one stays on disk.
   `GET /backups?component=`, `POST /restore` and `POST /lifecycle` answer
-  409 for a path whose storage name is another's. A restore claims the
-  path's names before it writes (as a creation route does: a path with no
-  claim is a restored tile's, not a newcomer's), refuses a `~` path with no
-  claim and a path inside an inert directory, and drops a claim it made
-  when it fails.
+  409 for a path whose storage name is another's. A restore (and the
+  restore that brings an offloaded tile back) claims the path's names, and
+  the scope data key when the archive roots a scope, before it stops the
+  tile or writes anything — a path with no claim is a restored tile's, not
+  a newcomer's; the `~` rule for new names is not asked of it. 409, with
+  nothing stopped or written, when another path holds either name, the name
+  is contested or may be a tile's in an unread pending directory, the
+  archive roots a scope and another registered tile or scope has the same
+  scope data key by another spelling, or the path lies inside an inert
+  directory. A restore that fails afterwards drops what it claimed. A
+  creation route's claim whose storage name could be one of a tile in an
+  unread pending directory is refused, 409 "not yet".
 - **Pending directories.** The first boot (no table) is one scan, the
   first whose workspace root opened, and writes the table. A directory a
   scan can't open or list for a reason that says nothing (EIO, EMFILE,

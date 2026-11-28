@@ -1,6 +1,7 @@
 package broker
 
 import (
+	"errors"
 	"net/http"
 	"time"
 
@@ -68,7 +69,12 @@ func (b *Broker) apiLifecycleSet(w http.ResponseWriter, r *http.Request) {
 		if registry.IsOffloaded(cur) {
 			// what the restore left out is answered, as POST /restore does
 			r, listed, err := b.restoreTile(body.Component, "")
-			if err != nil {
+			var refused *restoreRefused
+			switch {
+			case errors.As(err, &refused): // its names (tilenames.go): nothing stopped, nothing written
+				server.WriteError(w, http.StatusConflict, "restore refused: "+err.Error(), tileNamesDocs)
+				return
+			case err != nil:
 				server.WriteError(w, http.StatusBadGateway, "restore failed: "+err.Error())
 				return
 			}

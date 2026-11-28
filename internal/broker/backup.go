@@ -407,9 +407,12 @@ func (b *Broker) restoreTileConfirmed(comp, version, confirm string) (restored, 
 			return restored{Manifest: br.M}, nil, err
 		}
 	}
-	b.StopBackendSafe(comp)
-	b.stopTileSandboxes(comp, "its tile was restored from a backup: stopped, state kept")
-	m, err := b.restoreFrom(comp, br, data, b.deploymentStateRestorer())
+	m, err := b.restoreFrom(comp, br, data, b.deploymentStateRestorer(), func() {
+		// past every refusal decided before the members are read (the
+		// names claimed): a refused restore leaves the live tile running
+		b.StopBackendSafe(comp)
+		b.stopTileSandboxes(comp, "its tile was restored from a backup: stopped, state kept")
+	})
 	if err != nil {
 		return restored{Manifest: m}, nil, err
 	}
@@ -648,6 +651,11 @@ func (b *Broker) apiRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if sealedRefused(w, err) {
+		return
+	}
+	var refused *restoreRefused
+	if errors.As(err, &refused) {
+		server.WriteError(w, http.StatusConflict, err.Error(), tileNamesDocs)
 		return
 	}
 	if err != nil {

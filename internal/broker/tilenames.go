@@ -298,9 +298,12 @@ func (b *Broker) previousOwner(p auth.Principal, path string) bool {
 // nameClaimRefusal answers a create CheckNew or ClaimFresh refused.
 func (b *Broker) nameClaimRefusal(w http.ResponseWriter, p auth.Principal, path string, err error) {
 	var nt *registry.NameTaken
+	var ny *registry.NotYet
 	switch {
 	case errors.As(err, &nt):
 		server.WriteError(w, http.StatusConflict, "can't create "+nt.Message(b.mayKnowOf(p, nt.Holder)), tileNamesDocs)
+	case errors.As(err, &ny): // a directory not read yet may hold the name: the admins' alert names it
+		server.WriteError(w, http.StatusConflict, "can't create "+ny.Message(b.IsAdmin(p)), tileNamesDocs)
 	case util.TildeNameRefusal(path) != "":
 		server.WriteError(w, http.StatusForbidden, err.Error(), tileNamesDocs)
 	default:
@@ -371,12 +374,13 @@ func pendingAlert(pend []registry.Pending) (Alert, bool) {
 	var dirs []string
 	unread := false
 	for i, d := range pend {
-		if i == 5 {
+		unread = unread || d.Unread // over all of them; five are listed
+		switch {
+		case i < 5:
+			dirs = append(dirs, d.Path+" since "+d.Since.Format(time.RFC3339)+": "+d.Why)
+		case i == 5:
 			dirs = append(dirs, fmt.Sprintf("and %d more (GET /tile-names, bx tile-names)", len(pend)-i))
-			break
 		}
-		dirs = append(dirs, d.Path+" since "+d.Since.Format(time.RFC3339)+": "+d.Why)
-		unread = unread || d.Unread
 	}
 	msg := "xbind could not read " + strings.Join(dirs, "; ") +
 		" — a failure that says nothing of what is there (an I/O error, out of descriptors, a FUSE server gone). Tiles beneath are kept as the last scan read them, or not yet read: nothing new beneath is registered until a scan reads the directory"

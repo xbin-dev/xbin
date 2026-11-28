@@ -590,7 +590,12 @@ its scope's data key); each name now has one owner path, recorded by path in
   upgrade whose path is over 1 KiB, and one appearing under a name that
   still has state nothing explains — a tile removed before the upgrade with
   no record of it, or one made while an older xbind ran — inert until an
-  admin assigns it (`/c/` 404). Nothing else. (A terminal at a folder that
+  admin assigns it (`/c/` 404); a restore of a tile whose archive roots a
+  scope while another live tile or scope spells the same scope data key
+  (409); while a directory is unreadable since the upgrade's first scan, a
+  new tile whose storage name could be one of a tile in it (409 "not
+  yet"). Nothing else: a `~` tile from before is restored and brought back
+  from offload as at v0.3.79. (A terminal at a folder that
   is no tile answers 403 since 2026-11-15, not v0.3.79: that is the
   terminals-on-tiles change, *Three narrowings* above, not this one.)
 - **Widened back**: an admin creating at another's removed tile's path is

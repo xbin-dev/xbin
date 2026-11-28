@@ -81,7 +81,9 @@ func (k *scopeKeys) resolve(root string, scopes map[string]*ScopeManifest, seale
 		default:
 			var cands []string
 			for _, p := range ps {
-				if known(p) || !hasTilde(p) {
+				if known(p) || !hasTilde(p) || names.comp[util.CompKey(p)] == p {
+					// (a '~' path holding its own storage name — known at the
+					// first boot, restored — is no new name)
 					cands = append(cands, p)
 				}
 			}
@@ -104,7 +106,7 @@ func (k *scopeKeys) resolve(root string, scopes map[string]*ScopeManifest, seale
 				why = fmt.Sprintf(`its resource data key %q is held by scope %s ("/" and "~" in a path map to the same key)`, key, holder)
 			case holder != "":
 				why = fmt.Sprintf(`its resource data key %q is held by scope %s, which is no scope now — its data stays under the key ("/" and "~" in a path map to the same key; a workspace admin can release it: bx tile-names release %s)`, key, holder, holder)
-			case !known(p) && hasTilde(p):
+			case !known(p) && hasTilde(p) && names.comp[util.CompKey(p)] != p:
 				why = fmt.Sprintf(`'~' isn't allowed in new scope paths: its resource data key %q would be another path's ("/" and "~" map to one key)`, key)
 			default:
 				why = fmt.Sprintf(`its resource data key %q is also claimed by %s, and neither held it before ("/" and "~" in a path map to the same key)`, key, others(ps, p))

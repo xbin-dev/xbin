@@ -51,8 +51,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   /tile-names`); tiles that already shared one (an accident or an attack)
   are both inert until an admin assigns the name; nothing is created at or
   beneath an inert directory, a deployment URL into one is a 404, and a
-  restore claims its path's names; admins are told of state no claim
-  explains. A terminal in a sub-directory of a tile starts on a fresh
+  restore claims its path's names (a `~` tile is restored as before; a
+  refused restore stops and writes nothing); admins are told of state no
+  claim explains. A terminal in a sub-directory of a tile starts on a fresh
   root layer once (the old one stays on disk), and a sub-path frame's prefs
   start fresh once ([migration note](/docs/changes/2026-11-27-tile-names.md);
   elements.md §Tile paths and the names xbind keeps).
