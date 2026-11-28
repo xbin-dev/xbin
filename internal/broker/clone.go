@@ -45,7 +45,11 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	from := strings.Trim(strings.TrimSpace(body.From), "/")
-	to := strings.Trim(strings.TrimSpace(body.To), "/")
+	to, normal := util.NewTilePath(body.To) // the one form every check and the copy use
+	if !normal {
+		server.WriteError(w, http.StatusBadRequest, util.NewTilePathRefusal(body.To))
+		return
+	}
 	if sealedRefused(w, cmp.Or(sealedNone(from, sealedNoClone), sealedNone(to, sealedNoClone))) {
 		return
 	}

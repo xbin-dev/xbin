@@ -142,7 +142,11 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	url := strings.TrimSpace(body.URL)
-	path := strings.Trim(strings.TrimSpace(body.Path), "/")
+	path, normal := util.NewTilePath(body.Path) // the one form every check and the clone use
+	if !normal {
+		server.WriteError(w, http.StatusBadRequest, util.NewTilePathRefusal(body.Path))
+		return
+	}
 	if path == "" {
 		path = "apps/" + repoNameFromURL(url)
 	}

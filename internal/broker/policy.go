@@ -116,6 +116,11 @@ func (b *Broker) canCreateAt(p auth.Principal, path, ownerRef string) (ok bool, 
 	if why := util.PlusNameRefusal(path); why != "" {
 		return false, why
 	}
+	// the path is checked in the form it is written in, for everyone: a
+	// route that handed this check anything else is refused here
+	if why := util.NewTilePathRefusal(path); why != "" {
+		return false, why
+	}
 	if b.IsAdmin(p) {
 		return true, ""
 	}

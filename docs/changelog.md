@@ -12,6 +12,24 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-27
 
+- **Security: a creation request checked one path and wrote another**
+  (every release up to v0.3.85). `POST /create`, `/builtins/import` and
+  `/templates/new` ran every check — reserved names, who owns the place,
+  what a removed tile left there — on the request's path with only its
+  slashes trimmed, and the writers then trimmed white space too. A member
+  allowed to create tiles (the default) who sent `{"path": " root"}` passed
+  every check as `" root"` and was given, and made the owner of, `root` —
+  the workspace's own page, which runs unsandboxed for everyone — or of
+  any reserved place, or of a removed tile's path with the vault and
+  terminal layer it left. Every creation route (those three, `/clone` and
+  `/git/import`) now takes the path in one form — outer white space and
+  slashes off, once — uses that for every check, the write and the owner
+  entry, and answers 400 for a path a further trim would still change; the
+  check they share refuses a path that is not in that form, for everyone.
+  Upgrading: nothing to change; a path with outer white space or slashes
+  around it still names the same place. Look at who owns `root` and the
+  tiles under `tiles/` in the admin console if people you do not fully
+  trust could create tiles.
 - **Security: a terminal or agent session could get the workspace's
   `data/`, everyone's homes or the resources' plaintext mounted
   read-write** (every release with `--isolate`, up to v0.3.85). A session

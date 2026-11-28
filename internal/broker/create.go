@@ -10,6 +10,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/scaffold"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/users"
+	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // POST /api/xbin/create — the higher-level "create tile" API (same engine
@@ -38,17 +39,24 @@ func (b *Broker) apiCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o := body.Options
+	// The path in the one form every check below, the scaffold and the
+	// owner entry use (util.NewTilePath).
+	var normal bool
+	if o.Path, normal = util.NewTilePath(o.Path); !normal || o.Path == "" {
+		server.WriteError(w, http.StatusBadRequest, util.NewTilePathRefusal(body.Path), "/docs/protocol.md")
+		return
+	}
 	// One creation at a path at a time (claimCreation): the guards below and
 	// the scaffold after them see no other creator there.
-	release, ok := b.claimCreation(strings.Trim(strings.TrimSpace(o.Path), "/"))
+	release, ok := b.claimCreation(o.Path)
 	if !ok {
-		server.WriteError(w, http.StatusConflict, creationBusy(strings.Trim(strings.TrimSpace(o.Path), "/")))
+		server.WriteError(w, http.StatusConflict, creationBusy(o.Path))
 		return
 	}
 	defer release()
 	// No nesting either way: not inside an existing component, and not a
 	// subtree that already contains one.
-	if err := b.guardNewComponentTree(strings.Trim(o.Path, "/")); err != nil {
+	if err := b.guardNewComponentTree(o.Path); err != nil {
 		server.WriteError(w, http.StatusConflict, err.Error())
 		return
 	}
@@ -69,7 +77,7 @@ func (b *Broker) apiCreate(w http.ResponseWriter, r *http.Request) {
 	// A directory already at the path becomes the tile, its files the
 	// owner's to read: only an admin (or the path's own owner) makes a tile
 	// of one that holds files (newtiledir.go).
-	if msg := b.adoptRefusal(p, strings.Trim(strings.TrimSpace(o.Path), "/"), false); msg != "" {
+	if msg := b.adoptRefusal(p, o.Path, false); msg != "" {
 		server.WriteError(w, http.StatusConflict, msg, "/docs/auth.md")
 		return
 	}

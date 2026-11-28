@@ -15,6 +15,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/server"
+	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // Template component endpoints (plans/templates.md). A template is a component
@@ -124,7 +125,10 @@ func (b *Broker) templateNewCheckFor(p auth.Principal, body templateNewBody, qui
 		}
 		plan.src = c
 	}
-	plan.target = strings.Trim(body.Path, "/")
+	var normal bool
+	if plan.target, normal = util.NewTilePath(body.Path); !normal { // the one form every check and the write use
+		return templateNewPlan{}, &refused{http.StatusBadRequest, util.NewTilePathRefusal(body.Path), ""}
+	}
 	if plan.target == "" {
 		if plan.builtin {
 			if t, ok := b.templates.Get(body.Source); ok {
