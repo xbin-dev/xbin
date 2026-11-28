@@ -244,8 +244,14 @@ c=json.load(sys.stdin); c.update(model="fake/fake-chat", subagents=True, maxActi
 print(json.dumps(c))' > "$JOBS/agent-config.json"
   gw PUT agent/config "$(cat "$JOBS/agent-config.json")" | head -c 200; echo
 }
+# apps/fakesbx too: its first sandbox would otherwise wait out its build in
+# the middle of a pass (agentHarness' 30 s for a new sandbox, under load)
+fakesbx_up() {
+  until_ok 240 "apps/fakesbx answers" eval '[[ "$(curl -s -o /dev/null -w "%{http_code}" -H "$A" "$URL/api/apps/fakesbx/")" =~ ^[234] ]]' || return 1
+}
 llmgw_up & llmgw_job=$!
 agent_up & agent_job=$!
+fakesbx_up & fakesbx_job=$!
 
 say "the builtin sandbox manager on its test backend: apps/coding-sandbox (the codingSandbox pass)"
 # a copy of the coding-sandbox template (D122) whose backend also carries the
@@ -315,7 +321,7 @@ api PUT /access '{"tile":"apps/sandbox-terminal","kind":"user","id":"dev1","leve
 
 # the backends above, up and configured — or the seed fails, saying which
 seed_ok=1
-for j in "$llmgw_job" "$agent_job" "$sbxterm_job"; do wait "$j" || seed_ok=""; done
+for j in "$llmgw_job" "$agent_job" "$fakesbx_job" "$sbxterm_job"; do wait "$j" || seed_ok=""; done
 rm -rf "$JOBS"
 [[ -n "$seed_ok" ]] || { echo "seed: a backend never came up (above)" >&2; exit 1; }
 

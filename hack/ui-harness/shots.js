@@ -377,7 +377,9 @@ async function reloadFocus(browser) {
     return o;
   })));
   await waitSel(page, '.float[data-path="apps/focusy"] bx-frame', { state: 'attached' });
-  await tileFrame(page, 'apps/focusy');
+  // focusy's document grabs focus once loaded (and the shell fronts its float): loaded first, then the order set
+  await (await tileFrame(page, 'apps/focusy')).waitForFunction(() => document.readyState === 'complete', null, { timeout: 15000 });
+  await sh(page, (t) => { t.setFloat('apps/crawler', { z: 200 }); t.setFloat('apps/focusy', { z: 100 }); });
   const state = () => sh(page, (t) => {
     let el = document.activeElement;
     while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;

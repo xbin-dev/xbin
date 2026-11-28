@@ -55,7 +55,7 @@ variable already in the environment wins). Nothing else is set by hand:
   than the root holds, removes a green run's tree at once and keeps a
   failed one's. A run that hit ENOSPC/EDQUOT is reported `SCRATCH FULL`,
   not as a failure of its pass.
-- **How many at once** (`-j`): by default a quarter of the cores, at most
+- **How many at once** (`-j`): by default a sixth of the cores, at most
   one per 3 GiB of free memory, at most 48, at most what the scratch root
   and the port range hold. A 4-core machine runs one at a time. Isolated
   instances (and the passes that boot their own) at most 8 at once

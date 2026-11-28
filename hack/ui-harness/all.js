@@ -474,7 +474,10 @@ async function main() {
   const root = pick.d === o.root ? o.root : path.join(pick.d, `xbin-ui-harness-${process.getuid()}`);
   local = readJSON(path.join(root, 'timings.json')); // this machine's last run: the order, the timeouts
   const [plo, phi] = portRange();
-  const byMachine = Math.max(1, Math.min(Math.floor(cores / 4), Math.floor(avail / (3 * GIB))));
+  // a sixth of the cores: at 48 at once on 192 the focus and drag passes
+  // (reloadFocus, contextCopy, docMode) started failing on a starved
+  // Chromium; 32 held
+  const byMachine = Math.max(1, Math.min(Math.floor(cores / 6), Math.floor(avail / (3 * GIB))));
   const byScratch = Math.floor(pick.n * 0.8);
   let n = o.jobs || Math.min(byMachine, 48);
   n = Math.min(n, runs.length, Math.floor((phi - plo + 1) / 10));
