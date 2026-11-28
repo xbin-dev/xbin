@@ -1,6 +1,7 @@
 package broker
 
 import (
+	"context"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"testing/fstest"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/confine"
 )
 
 // Instance repos seeded from the template repo share ancestry with it, so
@@ -104,9 +106,16 @@ func TestTemplateSeedAndUpdates(t *testing.T) {
 	}
 }
 
+// runOwnGit runs a confined git in a repository of a test's own, by its
+// path (the daemon's code names every repository from a root: tileGit,
+// templateGit).
+func runOwnGit(dir string, args ...string) (string, error) {
+	return gitResult(confine.Git(context.Background(), dir, nil, args...))
+}
+
 func mustGit(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	out, err := runGitIn(dir, args...)
+	out, err := runOwnGit(dir, args...)
 	if err != nil {
 		t.Fatalf("git %v in %s: %v", args, dir, err)
 	}

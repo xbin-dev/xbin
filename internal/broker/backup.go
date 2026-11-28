@@ -489,7 +489,7 @@ func (b *Broker) offload(comp string, full bool) error {
 		return err
 	}
 	if full {
-		if err := b.removeTree(b.termDir(comp)); err != nil {
+		if err := b.removeTree(b.termDir(comp)); err != nil { // bind-ok: termDir is .xbin/term/<CompKey>, the tile's terminal layer: an entry xbind made in a directory no sandbox has (a session writes inside its upper)
 			slog.Warn("offload: removing the terminal layer", "component", comp, "err", err)
 		}
 		if err := b.removeSourceBulk(comp); err != nil {

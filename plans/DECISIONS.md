@@ -6703,3 +6703,259 @@ here: cut from the old end, never reword.
     chips (`reachChips`); offline it calls no tile (xbind is out of its
     reach). The number of tile APIs it may call isn't the session's
     record (the tile's grants are), so the chip doesn't count them.
+
+- **D257 — A sandbox is shown the directory xbind named: a bind's source
+  is opened once, and a path a sandbox can write is walked from a root
+  without following a link (2026-11-27; the sweep of that day, findings
+  C1, C4, H3, M3, L3 and one it missed; branch `sec/binds`).** RESOLVED.
+  internal/sandbox (agentfd_linux.go `bindSource`, `Beneath`),
+  internal/confine (`Cmd.Root`, `ROIn`, `RWIn`, `AtIn`, `GitIn`,
+  `GitReadIn`, `TestNoPlainBind`), and every caller.
+  - **The bug, once.** `bindSource` looked at `Bind.Src` (Lstat) and gave
+    the same path to mount(2), which follows a link in every component.
+    Callers built `Src` from a trusted root joined with a path sandboxed
+    code controls — a session's directory in a tile, a nested tile's
+    directory, an agent session's work tree, a sqlite resource's file
+    name — and checked it at most once, earlier, by path. A session that
+    put a link there afterwards (a rename, or RENAME_EXCHANGE in a loop
+    where the mount point's own no-follow walk had to be passed) got
+    `data/`, `homes/` or `.xbin/resenc` mounted in its sandbox, or read
+    through a confined git.
+  - **Two forms, and whose path it is.** `{Src, Sub}`: Src a root whose
+    every component is xbind's or the host's own, opened as named; Sub
+    walked beneath it one component at a time, no symlink followed
+    (openat2 RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS), the opened file bound
+    through /proc/self/fd. `{Src}` alone: a path whose EVERY component is
+    xbind's or the host's own — no sandbox can rename an entry in any
+    directory on it. It is opened once and that file is mounted: links on
+    the way are followed (the workspace under /home → /mnt/home, `homes/`
+    on another disk — the operator's), the last component is opened
+    without following, so a directory is bound only when the name itself
+    is one; a last component that is a link is bound when it leads to a
+    file (a driver library's SONAME link: gpu.go) and refused when it
+    leads to a directory. That is what the plain form did before, minus
+    the second resolution — chosen so that no install changes: making it
+    refuse every link would have broken a bx or a VM asset installed as a
+    symlink, and making it follow a last link to a directory would have
+    opened the sqlite hole below wider.
+  - **Every tile path takes the root form**, whatever the tile: a tile
+    made inside a former tile's tree, or nested in another, has a parent a
+    session can write, and telling those from the rest at each call is
+    the kind of rule that rots. term: the session's own directory and
+    each tile a member's view shows; the agent snapshot's work tree.
+    runner: the backend's code, the setup run, the Go build's Dir, what
+    nests in a checkpoint, the built binary (from its artifact
+    directory), a directory at a resource's own path (from its parent).
+    tilesbx: `{source:true}`. checkpoint: capture, estimate, drift.
+    deployments: the new branch's git. broker: every git in a tile
+    (`tileGit`), the merge driver's run and its read of the repository.
+    A tree of xbind's own that a confined run made and xbind moved into
+    place (a checkpoint's tree, a build's binary) is named from its
+    parent directory, so only its last component is "never followed":
+    nothing above it is asked to be more than it was (an operator's
+    `.xbin` or `data` on another disk keeps working).
+  - **What is authorised is what is mounted (the rename question).** A
+    session, a backend, a capture are decided on the tile the LEXICAL
+    path names (the registry's Resolve), and what is mounted is what that
+    same path reaches from the workspace root through real directories.
+    A swap without a link — two directories renamed — can only bring in
+    a directory from inside one read-write mount, because a rename never
+    crosses a mount and the only sandbox-writable mounts that hold tile
+    paths are a session's own directory and what lies in it. So the
+    directory that ends up at tile A's path was already its writers' to
+    read and write (a tile nested in the session's directory is not
+    masked from it: binds.go). Nothing binds tile B's content while
+    authorising tile A that A's parent's writers could not have copied
+    there. The race is not "unlikely": neither walk (source, mount point)
+    ever follows a link, and nothing is resolved a second time.
+  - **Symlinked setups (what was established).** The registry walks with
+    WalkDir, which follows no link: a tile under a symlinked directory
+    (`apps/` → another disk), and a workspace root that is ITSELF a
+    symlink, have never registered a tile (measured on b4b2da8d) — there
+    is nothing there to keep working, and nothing is resolved at boot. A
+    root reached THROUGH symlinks works and keeps working (the root is
+    opened as named). `homes/` and `data/` symlinked by the operator work
+    and keep working (their binds stay plain, each saying why). A session
+    directory reached through a link inside its tile was already refused
+    (`dirWithoutLink`) and still is. Nothing that worked is refused: no
+    migration note.
+  - **The guard.** `TestNoPlainBind` (internal/confine; go/types over
+    `go list -export`'s export data since the fix round): a `sandbox.Bind`
+    with Src and no Sub and a `confine.Cmd` with Dir/DirFrom and no Root
+    by any name, a write to those fields or to Sub/Root wherever the value
+    sits, a conversion to either type, and any use of a listed wrapper
+    fail unless the place says why every component is xbind's own (`//
+    bind-ok: <why>`). A bind-ok that vouches for a parameter of its own
+    function fails unless that function is a listed wrapper, so each
+    exemption is made where the path is chosen. `dirWithoutLink` and the
+    endpoints' own checks stay as early, friendly refusals; nothing relies
+    on them.
+  - **Found on the way, not in the sweep.** runner `resourceBinds` asked
+    os.Stat whether a resource's env path is a directory and bound it by
+    path when it was; a sqlite resource's path lies inside the resource.
+    A backend that made the name a directory, then a link to a file as
+    its next generation started, had any file xbind can open bound
+    read-write at its database's path (red-binds.log, run 5: the owner
+    token read and appended to). Critical, same reach as C1. (The fix
+    round took the look away altogether: see F1/F2 below.)
+  - **The VM path.** A VM sandbox's jail is the namespace sandbox, built
+    by the same init from the same binds, so the fixes above are its
+    too. Its file server had one resolution of its own: the shim opened
+    each export by its path in the jail whenever a guest asked for a
+    mount (fusefs.New). That path holds the session's tile; a directory
+    on it swapped for a link led the export anywhere in the jail. It
+    could reach nothing outside the jail — its mount namespace holds that
+    sandbox's binds, with their read-only flags, and no more — but it
+    could reach the jail's own /proc, read-write for a read-write export:
+    the VMM's memory, i.e. from the guest into its jail, the layer a
+    guest is kept from (reasoned from the code; not driven end to end —
+    it takes a FUSE client of the attacker's own in the guest). Now the
+    init opens each export once, right after its binds, by the walk that
+    made the mount point, and hands the shim the descriptors
+    (proto.Mount.FD, openVMExports); the shim serves a copy of the
+    descriptor (fusefs.NewFD) and never resolves an export's path. A root
+    whose mount points are not walked has none to pass: its start is
+    refused by the init and by the shim (fix round F4), unless its spec
+    says `exportsByPath` itself, which only tests do.
+  - **The fix round (the independent review of 2026-11-27, F1–F7, and
+    the merge of sec/main).**
+    - *F1.* `resourceBinds` bound, read-write, the directory of every
+      absolute path under the workspace that ANY env variable of a backend
+      held. Where the run directory falls back to `<ws>/.xbin/run` (no
+      tmpfs runtime directory) `XBIN_GATEWAY` made that the run directory
+      itself: every backend could call every other backend's socket with
+      forged identity headers, replace `llm.sock`, move a neighbour's
+      directory (red-binds.log, runs 13, 14). Older than this decision —
+      and the `bind-ok` its first round wrote on that line claimed an
+      invariant that did not hold. Now only `XBIN_RES_*` count; what a
+      value is, is read from its SHAPE (the canonical path the broker's
+      `resMount` computes: `.xbin/resenc/<ScopeKey>/<name>`, or
+      `<name>.sqlite` in it), never from the disk; it must be a resource
+      of the component's own scope; and the view is bound from
+      `.xbin/resenc` by its relative path. A typed list handed over by the
+      broker was the alternative: it would put the kind in a second
+      channel beside the env the backend is given, and main's binds would
+      need a hook call main does not make today (D127's zero state); the
+      shape is exact because xbind alone computes these paths, and the
+      runner checks the scope itself. The run directory's own two binds
+      (the instance directory, the gateway socket) are named from the run
+      directory, which no sandbox is given in either layout.
+    - *F2.* The same look read a filesystem resource whose view had just
+      been taken down as "a sqlite file" and bound its parent, the scope's
+      directory. A view is bound only when it is a mount point; otherwise
+      the start fails with the reason, as a deployment's already did.
+      Left: between that check and the init's mount a view can still be
+      unmounted, and the bare mount point is then bound (plaintext a later
+      mount hides) — the remap path's own residue, not a link.
+    - *F3.* confine.Run waited for the init in a goroutine before
+      SetupUserns (ced10e1e): newuidmap could be given the pid of an init
+      already reaped. One function, `reapAfter`: the maps, then the wait.
+    - *F4.* The VM path's fall-back to opening by path is gone (above).
+    - *F5.* The guard reads types and checks wrappers' callers (above).
+      A home (from `homes/`), the workspace root, a member's view (from
+      `.xbin/term`), a backend's instance directory and the gateway
+      socket (from the run directory), a shared resource's view, a
+      checkpoint store handed to a function (from `data/checkpoints`) and
+      a builtin template's repository (from `.xbin/template-repos`) are
+      named from their roots and need no exemption any more.
+    - *F6.* A member view's read-only binds of readable tiles were strict,
+      so a tile's writers could fail every reader's terminal start by
+      swapping a nested tile's path in a loop. `sandbox.Bind.Optional`
+      (NoFollow, read-only, with a Sub): the init leaves such a bind out,
+      says so on stderr — the session's first lines — and goes on. Only
+      those binds have it; the session's own directory stays strict.
+    - *F7.* The C4 test's cases each prove the snapshot's `ROIn` now.
+    - *Found with the siblings merged.* Two of sec/main's own tests failed
+      on it alone here (a stray repository in `data/`). The registry's
+      scan told a directory swapped for a link from a manifest that is a
+      link by a second open of the directory by its path, and asked for
+      `index.html` by the path: a sub-directory under exchange became a
+      tile, and what xbind does for a tile by its path — `git init`,
+      without isolation — ran where the next swap led. The scan opens each
+      directory once and asks beneath what it opened; and a direct run
+      whose Cmd names its Root opens Dir from the root without a link
+      (`directDir`), so isolation off no longer means "by the path" for
+      the working directory.
+  - **The confirm round (the second review, 2026-11-28).**
+    - *The scan* (C1, C5, C2). The fix-round scan opened a tile's
+      directory O_RDONLY (a directory xbind may enter but not list was no
+      tile any more: v0.3.79 read manifests by name), read ANY failure to
+      open it as "no tile" (a scan out of descriptors deregistered tiles:
+      backends stopped, partitions orphaned), and opened every walked
+      directory three times (a rescan four times v0.3.79's). Now:
+      `fsutil.Dir`, a directory held O_PATH, reached from the root without
+      a link; only gone / not a directory / a link in the way removes a
+      tile, anything else keeps the last read (`tileRead`) with a note on
+      the tile and in the log; and the walk notes which listings show a
+      tile's name, so only those directories are opened (0.14 s against
+      v0.3.79's 0.30 s for 40 tiles in 20 000 directories;
+      `BenchmarkRescan`, `TestRescanOpensOnlyWhatMayBeATile`).
+    - *A dropped client* (C3, C4). The hub dropped a client 64 frames
+      behind, and every PTY read was a frame: a paste's echo put a reading
+      client 39 behind on an idle machine. Queued output now joins up to
+      8 KiB a frame. What looked like "a session that survives its kill"
+      and "an exit before the last output" were both this: the socket was
+      closed with no exit frame while the session went on.
+    - *S1.* F3's order at `StartHold` and in tilesbx, where the watcher
+      has to be there first: it waits for the init to end without reaping
+      it (`sandbox.AwaitExit`), then reaps under the lock SetupUserns
+      takes.
+    - *C6.* A VM drops the export of a bind its init left out.
+    - *A home that is a link.* `Bind.Follow`: the last component of a
+      source may be a link when the entry is one only xbind or the
+      operator makes (`homes/<key>` → another disk). The plain form
+      refused a last link to a directory since the first round, which
+      broke exactly that; nothing a sandbox can make is followed.
+    - *C3, the second cause: the pseudo-terminal library.* With the hub
+      fixed, the term suite's full filter still failed about one run in
+      seven: `spawn shell: fork/exec /proc/self/exe: operation not
+      permitted`, in whichever test starts sessions fastest. The step
+      that returns EPERM is the forked child's `ioctl(0, TIOCSCTTY)`
+      (found by overlaying `syscall/exec_linux.go` so the errno carries
+      the line of the step), and the terminal it is refused is
+      `/dev/pts/0`: somebody else's — on the machine of the run, an
+      unrelated interactive shell's. `github.com/creack/pty` v1.1.24
+      reads a new pair's number with
+      `ioctl(f, TIOCGPTN, uintptr(unsafe.Pointer(&n)))`, where `ioctl` is
+      its own Go function, which calls `f.Fd()` (two fcntl calls the
+      first time) before the system call: `n` stays on the goroutine's
+      stack (escape analysis does not move it), and a stack the runtime
+      moves in between — the collector halves one that has been deep and
+      is mostly unused, which is what a start's goroutine looks like
+      after the spec is encoded — leaves the kernel writing the number to
+      where `n` was (freed memory) and the library reading 0. A loop of
+      the library's `pty.Open` beside `runtime.GC()` opens `/dev/pts/0`
+      once in about a hundred opens. The kernel refuses TIOCSCTTY on a
+      terminal that is a session's already unless the caller has
+      CAP_SYS_ADMIN in the initial user namespace: so the usual outcome
+      is a start that fails, and the bad one — a program on another
+      session's terminal — needs terminal 0 to have no session at that
+      moment, or the opener to be root in a VM (the guest agent's exec).
+      **Decision:** xbind opens pseudo-terminals itself (`internal/pty`):
+      the master as before, every ioctl through a pointer the runtime
+      knows (`x/sys/unix`), and the slave handed out by its master
+      (TIOCGPTPEER) instead of opened by a name — by its name, with the
+      device number checked against the pair's, only where the master
+      will not. `Setsize` had the same shape (the kernel READ a size
+      through a stale pointer) and goes the same way, on a descriptor
+      that cannot be closed and reused meanwhile. A guard
+      (`TestOnlyThisPackageOpensTerminals`) keeps the library out of
+      every other package; builds for systems other than Linux, which
+      exist for development only, still use it. The same shape in
+      xbind's own code — `unix.Prctl(PR_SET_SECCOMP, …,
+      uintptr(unsafe.Pointer(prog)))`, a Go function between the
+      conversion and the call, `prog` on the stack — is the system call
+      itself now; it was never seen to fail.
+  - **Known and left.** (1) Isolation off: there is no sandbox; a tool's
+    working directory is the one its root names (above), but the tool
+    resolves its own absolute paths again (git does), and binds mean
+    nothing. (2) Host-side reads by path next to these binds
+    (`workTreeHead`, `isRepo`, the masks' empty file in a store's
+    quarantine) are the other sweep items' class. (3) A member's view
+    binds a tile it may read and does not mask a tile nested in the
+    session's own read-write directory: a person sees more of a nested
+    tile with no level on it than with `read` — older than this, and not
+    changed here. (4) The guard cannot see a root chosen wrongly, nor a
+    path that reaches a site through a local variable. (5) An Optional
+    bind is left out for ANY failure to open its source, a missing
+    directory included: a reader is told, never kept out.

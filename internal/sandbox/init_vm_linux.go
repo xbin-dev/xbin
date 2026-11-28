@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"unsafe"
 
 	"github.com/vishvananda/netlink"
@@ -44,15 +46,55 @@ func vmRoot(newroot string) error {
 // an emulated VM needs none), and /dev/net/tun for the guest NIC's TAP.
 func vmDevices(newroot string, s *Spec) error {
 	if !s.VM.Emulated() {
-		if err := bindNode(newroot, "/dev/kvm"); err != nil {
+		if err := bindNode(newroot, "/dev/kvm"); err != nil { // bind-ok: a device node of the host's /dev, named here
 			return must(err, "bind /dev/kvm (is KVM available and the xbind user in the kvm group?)")
 		}
 	}
 	if s.Net == "relay" {
-		if err := bindNode(newroot, "/dev/net/tun"); err != nil {
+		if err := bindNode(newroot, "/dev/net/tun"); err != nil { // bind-ok: a device node of the host's /dev, named here
 			return must(err, "bind /dev/net/tun")
 		}
 	}
+	return nil
+}
+
+// openVMExports opens each export of a VM sandbox — the mount the init
+// just made at its path, found by the walk that made its mount point (no
+// symlink followed but the ones that walk follows: the image's, the
+// workspace root's own) — and leaves the descriptor to the shim
+// (proto.Mount.FD), open across the exec.
+//
+// The shim's file server once opened an export by its path when the guest
+// asked for it. The jail's own tree holds the session's tile, where a
+// directory on that path can be swapped for a link at any time, to
+// anything in the jail: the jail's /proc, for one, which a guest's root
+// then held read-write — the VMM's memory with it. That reached nothing
+// outside the jail (its mount namespace holds this sandbox's binds and no
+// more), but it is the jail the guest is kept from. Now nothing in the jail
+// resolves an export's path after this walk (D257).
+//
+// An export whose bind the init left out (Bind.Optional: a tile somebody may
+// read, swapped for a link under their start) is dropped from the VM's
+// mounts: nothing was mounted at its path, which may hold that very link —
+// inside the session's own tile — and the guest is shown what is there, as
+// a namespace sandbox is.
+func openVMExports(w *walk, s *Spec) error {
+	kept := s.VM.Mounts[:0]
+	for _, m := range s.VM.Mounts {
+		if slices.Contains(w.left, path.Clean("/"+m.Path)) {
+			continue
+		}
+		fd, err := w.point(m.Path, !m.File, false, false)
+		if err != nil {
+			return must(err, "open the export "+m.Path)
+		}
+		if _, err := unix.FcntlInt(uintptr(fd), unix.F_SETFD, 0); err != nil { // the shim's, across the exec
+			return must(err, "keep the export "+m.Path)
+		}
+		m.FD = fd
+		kept = append(kept, m)
+	}
+	s.VM.Mounts = kept
 	return nil
 }
 

@@ -234,7 +234,7 @@ func (s *Store) Diff(ctx context.Context, req DiffRequest) (DiffResult, error) {
 		stat, limit = "1", 64<<20
 	}
 	dir := s.Dir(tile)
-	out, err := s.script(ctx, confine.Cmd{Dir: dir, ReadOnlyDir: true, MaxOutput: limit},
+	out, err := s.script(ctx, confine.Cmd{Dir: dir, ReadOnlyDir: true, MaxOutput: limit}, // bind-ok: the tile's store, data/checkpoints/<key>.git, an entry xbind made in a directory no sandbox has
 		diffScript, dir, res.From.Hash, res.To.Hash, stat, req.Path)
 	if err != nil {
 		if ctx.Err() != nil {

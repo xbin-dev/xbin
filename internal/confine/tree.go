@@ -10,7 +10,9 @@ package confine
 // The paths are the caller's and must be absolute and clean, and every
 // component one xbind created and no sandbox can write: a state dir, an
 // upper itself (a sandbox writes inside its upper, never the upper's own
-// entry). The sandbox's bind would follow a link there.
+// entry). The sandbox's bind follows a link on the way there, and the
+// host-side Lstat and Remove here are by that path too. Each call says so
+// (`// bind-ok: <why>`; TestNoPlainBind).
 
 import (
 	"context"
@@ -40,7 +42,7 @@ func DiskUsage(ctx context.Context, dir string) (int64, error) {
 	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
-	res, err := Run(ctx, Cmd{Argv: []string{"du", "-skx", "--", dir}, Dir: dir, ReadOnlyDir: true,
+	res, err := Run(ctx, Cmd{Argv: []string{"du", "-skx", "--", dir}, Dir: dir, ReadOnlyDir: true, // bind-ok: the caller's word (this file's rule), checked at each call by TestNoPlainBind
 		Env: []string{"LC_ALL=C"}, FSCaps: true, Timeout: treeTimeout, MaxOutput: 1 << 20})
 	if err != nil {
 		return 0, fmt.Errorf("du %s: %w", dir, err)
@@ -74,7 +76,7 @@ func RemoveAll(ctx context.Context, dir string) error {
 	case !fi.IsDir():
 		return os.Remove(dir)
 	}
-	if _, err := Run(ctx, Cmd{Argv: []string{"find", dir, "-xdev", "-mindepth", "1", "-delete"}, Dir: dir,
+	if _, err := Run(ctx, Cmd{Argv: []string{"find", dir, "-xdev", "-mindepth", "1", "-delete"}, Dir: dir, // bind-ok: the caller's word (this file's rule), checked at each call by TestNoPlainBind
 		Env: []string{"LC_ALL=C"}, FSCaps: true, Timeout: treeTimeout, MaxOutput: 1 << 20}); err != nil {
 		return fmt.Errorf("remove %s: %w", dir, err)
 	}
@@ -111,7 +113,7 @@ func CopyTree(ctx context.Context, src, dst string) error {
 		return fmt.Errorf("copy: %s and %s nest", src, dst)
 	}
 	argv := []string{"cp", "-a", "--preserve=xattr", "--reflink=auto", "--", src + "/.", dst + "/"}
-	if _, err := Run(ctx, Cmd{Argv: argv, Dir: dst, Binds: []sandbox.Bind{RO(src)},
+	if _, err := Run(ctx, Cmd{Argv: argv, Dir: dst, Binds: []sandbox.Bind{RO(src)}, // bind-ok: the caller's word (this file's rule), checked at each call by TestNoPlainBind
 		Env: []string{"LC_ALL=C"}, FSCaps: true, Timeout: treeTimeout, MaxOutput: 1 << 20}); err != nil {
 		return fmt.Errorf("copy %s: %w", src, err)
 	}

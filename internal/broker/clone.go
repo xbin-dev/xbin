@@ -3,16 +3,23 @@ package broker
 import (
 	"bytes"
 	"cmp"
+	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -38,7 +45,11 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	from := strings.Trim(strings.TrimSpace(body.From), "/")
-	to := strings.Trim(strings.TrimSpace(body.To), "/")
+	to, normal := util.NewTilePath(body.To) // the one form every check and the copy use
+	if !normal {
+		server.WriteError(w, http.StatusBadRequest, util.NewTilePathRefusal(body.To))
+		return
+	}
 	if sealedRefused(w, cmp.Or(sealedNone(from, sealedNoClone), sealedNone(to, sealedNoClone))) {
 		return
 	}
@@ -78,6 +89,14 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, "bad or reserved clone path: "+to)
 		return
 	}
+	// One creation at a path at a time (claimCreation): the guards below
+	// and the write after them see no other creator there.
+	release, ok := b.claimCreation(to)
+	if !ok {
+		server.WriteError(w, http.StatusConflict, creationBusy(to))
+		return
+	}
+	defer release()
 	// Nesting either way is a mess: not inside an existing component, not a
 	// subtree containing one, and no nesting with the clone source.
 	if err := b.guardNewComponentTree(to); err != nil {
@@ -88,23 +107,28 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, "clone destination must not nest with the source")
 		return
 	}
-	target, _, err := util.SafeJoin(b.Reg.Root, to)
-	if err != nil {
-		server.WriteError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if _, err := os.Stat(target); err == nil {
-		server.WriteError(w, http.StatusConflict, to+" already exists")
-		return
-	}
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-		server.WriteError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
 	aside, ok := b.claimTileNames(w, r, to) // before anything names it (tilenames.go)
 	if !ok {
 		return
 	}
+	// The new tile's directory is made by this call beneath the workspace,
+	// following no link, and written through an os.Root of it; the source is
+	// read by descriptor, following none (newtiledir.go, the sweep of
+	// 2026-11-27, C3/H2): its writers can swap a directory for a link while it
+	// is copied, and the new tile's tree may be one a session still writes.
+	dst, err := makeTileDir(b.Reg.Root, to)
+	switch {
+	case errors.Is(err, errTileDirExists):
+		failAfterClaim(w, aside, http.StatusConflict, to+" already exists")
+		return
+	case errors.Is(err, errTileDirLink):
+		failAfterClaim(w, aside, http.StatusConflict, "can't clone to "+to+": "+err.Error())
+		return
+	case err != nil:
+		failAfterClaim(w, aside, http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer dst.Close()
 	// A removed tile's deployment state at the path goes before the tree is
 	// written, so the first Rescan composes the new tile in the zero state (D119i).
 	if err := b.resetDeploymentState(to); err != nil {
@@ -112,17 +136,19 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 	}
 
 	fail := func(code int, payload map[string]any) {
-		_ = os.RemoveAll(target)
+		if err := removeTileDir(dst, b.Reg.Root, to); err != nil {
+			slog.Warn("clone: the failed copy couldn't be removed", "tile", to, "err", err)
+		}
 		_ = b.Reg.Rescan()
 		withMovedAside(payload, aside) // what was moved aside stays so (tilenames.go)
 		server.WriteJSON(w, code, payload)
 	}
 
-	if err := copyTree(src.Dir, target); err != nil {
+	if err := cloneTree(b.Reg.Root, src.Path, dst); err != nil {
 		fail(http.StatusInternalServerError, map[string]any{"error": "copy failed: " + err.Error()})
 		return
 	}
-	rewritten, err := rewriteRefs(target, from, to)
+	rewritten, err := rewriteRefs(dst, from, to)
 	if err != nil {
 		fail(http.StatusInternalServerError, map[string]any{"error": "rewrite failed: " + err.Error()})
 		return
@@ -150,9 +176,12 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 	// The fork keeps the source's repo/history (or gets a fresh repo if the
 	// source never had one); commit the path rewrite so it starts clean.
 	b.EnsureComponentRepos()
-	if len(rewritten) > 0 && isRepo(target) {
-		_, _ = runGitIn(target, "add", "-A")
-		_, _ = runGitIn(target,
+	// (git runs in the new tile named from the workspace root, following no
+	// link: tileGit, D257)
+	target := filepath.Join(b.Reg.Root, filepath.FromSlash(to))
+	if _, err := dst.Lstat(".git"); len(rewritten) > 0 && err == nil {
+		_, _ = tileGit(b.Reg.Root, target, nil, "add", "-A")
+		_, _ = tileGit(b.Reg.Root, target, nil,
 			"-c", "user.email=xbin@localhost", "-c", "user.name=xbin",
 			"commit", "-q", "-m", "fork from "+from)
 	}
@@ -178,101 +207,196 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 	server.WriteJSON(w, http.StatusOK, out)
 }
 
-// copyTree copies src into dst (which must not exist): dirs, regular files
-// (mode preserved), and symlinks (as links). Other node types are skipped.
-func copyTree(src, dst string) error {
-	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
+// cloneTree copies the tile at from (workspace-relative) into dst, the new
+// tile's directory: directories, regular files (mode preserved) and symbolic
+// links, as links, whatever they name; other node types are left out. The
+// source is opened beneath root with no link on the way and walked by
+// descriptor: each entry opened in its directory's descriptor without
+// following a link (openEntry), so a directory its writers swap for a link
+// mid-walk is never entered — the copy stops (errChanged) — and nothing
+// outside the source is read. Written through dst, nothing lands outside
+// the new tile.
+func cloneTree(root, from string, dst *os.Root) error {
+	d, err := fsutil.OpenNoSymlinks(root, from)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if fi, err := d.Stat(); err != nil || !fi.IsDir() {
+		return cmpErr(err, fmt.Errorf("%s is not a directory", from))
+	}
+	return copyDirTree(d, dst, "")
+}
+
+// copyDirTree copies the opened directory d into dst at rel ("" = dst's top).
+func copyDirTree(d *os.File, dst *os.Root, rel string) error {
+	ents, err := listDir(d)
+	if err != nil {
+		return err
+	}
+	dfd := int(d.Fd())
+	for _, e := range ents {
+		r := path.Join(rel, e.name)
+		if len(r) > maxTreeRel {
+			return fmt.Errorf("%s: deeper than %d bytes of path", r[:64]+"…", maxTreeRel)
 		}
-		rel, err := filepath.Rel(src, p)
-		if err != nil {
-			return err
-		}
-		out := filepath.Join(dst, rel)
-		switch {
-		case d.Type()&fs.ModeSymlink != 0:
-			t, err := os.Readlink(p)
+		perm := fs.FileMode(e.st.Mode & 0o777)
+		switch e.st.Mode & unix.S_IFMT {
+		case unix.S_IFLNK:
+			t, err := readlinkAt(dfd, d.Name(), e.name)
 			if err != nil {
 				return err
 			}
-			return os.Symlink(t, out)
-		case d.IsDir():
-			info, err := d.Info()
+			if err := dst.Symlink(t, r); err != nil {
+				return err
+			}
+		case unix.S_IFDIR:
+			sub, _, err := openEntry(dfd, d.Name(), e.name, unix.S_IFDIR)
 			if err != nil {
 				return err
 			}
-			return os.MkdirAll(out, info.Mode().Perm())
-		case d.Type().IsRegular():
-			info, err := d.Info()
+			err = dst.Mkdir(r, perm)
+			if err == nil {
+				err = copyDirTree(sub, dst, r)
+			}
+			sub.Close()
 			if err != nil {
 				return err
 			}
-			in, err := os.Open(p)
+		case unix.S_IFREG:
+			in, _, err := openEntry(dfd, d.Name(), e.name, unix.S_IFREG)
 			if err != nil {
 				return err
 			}
-			defer in.Close()
-			o, err := os.OpenFile(out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm())
+			err = copyFileTo(in, dst, r, perm)
+			in.Close()
 			if err != nil {
 				return err
 			}
-			if _, err := io.Copy(o, in); err != nil {
-				o.Close()
-				return err
-			}
-			return o.Close()
 		default:
-			return nil // sockets/devices — not part of a component
+			// sockets, FIFOs, devices — not part of a component
 		}
-	})
+	}
+	return nil
+}
+
+// copyFileTo writes the open file in as dst's rel, a new file (never
+// through a link at the name).
+func copyFileTo(in *os.File, dst *os.Root, rel string, perm fs.FileMode) error {
+	o, err := dst.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, perm)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(o, in); err != nil {
+		o.Close()
+		return err
+	}
+	return o.Close()
 }
 
 // rewriteRefs replaces whole-word occurrences of the old component path with
 // the new one across the copied tree's text files, skipping .git and
-// binaries. Returns the rewritten files (slash-relative, sorted).
-func rewriteRefs(dir, from, to string) ([]string, error) {
+// binaries. Returns the rewritten files (slash-relative, sorted). The tree
+// is dst's — the new tile's, which a session may still write (its parent
+// directory a former tile's) — walked by descriptor as cloneTree walks the
+// source: a file is read and written back through one opened file, checked
+// to be the very file read (openEntry, sameFile), so a link swapped in is
+// never read or written through.
+func rewriteRefs(dst *os.Root, from, to string) ([]string, error) {
+	d, err := dst.Open(".")
+	if err != nil {
+		return nil, err
+	}
+	defer d.Close()
 	var out []string
-	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if d.Name() == ".git" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !d.Type().IsRegular() {
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		if info.Size() > 4<<20 {
-			return nil // not a source file
-		}
-		raw, err := os.ReadFile(p)
-		if err != nil {
-			return err
-		}
-		if bytes.IndexByte(raw[:min(len(raw), 8000)], 0) >= 0 {
-			return nil // binary
-		}
-		next, changed := replaceWord(string(raw), from, to)
-		if !changed {
-			return nil
-		}
-		if err := os.WriteFile(p, []byte(next), info.Mode().Perm()); err != nil {
-			return err
-		}
-		rel, _ := filepath.Rel(dir, p)
-		out = append(out, filepath.ToSlash(rel))
-		return nil
-	})
+	err = rewriteDir(d, "", from, to, &out)
 	sort.Strings(out)
 	return out, err
+}
+
+func rewriteDir(d *os.File, rel, from, to string, out *[]string) error {
+	ents, err := listDir(d)
+	if err != nil {
+		return err
+	}
+	dfd := int(d.Fd())
+	for _, e := range ents {
+		r := path.Join(rel, e.name)
+		switch e.st.Mode & unix.S_IFMT {
+		case unix.S_IFDIR:
+			if e.name == ".git" || len(r) > maxTreeRel {
+				continue
+			}
+			sub, _, err := openEntry(dfd, d.Name(), e.name, unix.S_IFDIR)
+			if err != nil {
+				return err
+			}
+			err = rewriteDir(sub, r, from, to, out)
+			sub.Close()
+			if err != nil {
+				return err
+			}
+		case unix.S_IFREG:
+			if e.st.Size > 4<<20 {
+				continue // not a source file
+			}
+			changed, err := rewriteFile(dfd, d.Name(), e.name, from, to)
+			if err != nil {
+				return err
+			}
+			if changed {
+				*out = append(*out, r)
+			}
+		}
+	}
+	return nil
+}
+
+// rewriteFile rewrites name in the directory dfd if it is a text file that
+// names from: read through one open, written back through a second open of
+// the same name that must be the same file (no link: O_NOFOLLOW; no other
+// file swapped in: its device and inode).
+func rewriteFile(dfd int, dirName, name, from, to string) (bool, error) {
+	f, st, err := openEntry(dfd, dirName, name, unix.S_IFREG)
+	if err != nil {
+		return false, err
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, 4<<20+1))
+	f.Close()
+	if err != nil || len(raw) > 4<<20 {
+		return false, err // grew past a source file's size meanwhile: left as it is
+	}
+	if bytes.IndexByte(raw[:min(len(raw), 8000)], 0) >= 0 {
+		return false, nil // binary
+	}
+	next, changed := replaceWord(string(raw), from, to)
+	if !changed {
+		return false, nil
+	}
+	hook("write", dirName, name)
+	fd, err := unix.Openat(dfd, name, unix.O_WRONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_NOCTTY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		if errors.Is(err, unix.ELOOP) {
+			err = errChanged
+		}
+		return false, &os.PathError{Op: "open", Path: filepath.Join(dirName, name), Err: err}
+	}
+	w := os.NewFile(uintptr(fd), filepath.Join(dirName, name))
+	defer w.Close()
+	var now unix.Stat_t
+	if err := unix.Fstat(fd, &now); err != nil {
+		return false, err
+	}
+	if now.Dev != st.Dev || now.Ino != st.Ino || now.Mode&unix.S_IFMT != unix.S_IFREG {
+		return false, &os.PathError{Op: "open", Path: w.Name(), Err: errChanged}
+	}
+	if err := w.Truncate(0); err != nil {
+		return false, err
+	}
+	if _, err := w.WriteAt([]byte(next), 0); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // replaceWord substitutes whole-word occurrences of from with to. "Word"

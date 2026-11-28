@@ -98,12 +98,24 @@ func (b *Broker) ensureTemplateMergeDriver(dir, tile string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	if mergeDriverHook != nil {
+		mergeDriverHook()
+	}
+	// The run writes the repository's config: its directory is named from
+	// the workspace root and bound without following a link (tileGit,
+	// D257). What was read above to decide is long read when the sandbox
+	// mounts, and bound by its path a directory swapped for a link had this
+	// run write another repository's config.
 	_, err := confine.Run(ctx, confine.Cmd{
 		Argv: []string{"sh", "-c", manifestDriverScript, "sh", manifestmerge.DriverTitle, cmd, manifestmerge.Attribute},
-		Dir:  dir,
+		Root: b.Reg.Root, Dir: dir,
 	})
 	return err
 }
+
+// mergeDriverHook (tests) runs between ensureTemplateMergeDriver's look at
+// the repository and its confined run.
+var mergeDriverHook func()
 
 // maxDriverFailures is how many instances' runs may fail in one pass of
 // EnsureTemplateMergeDrivers before the rest wait for the next start (the

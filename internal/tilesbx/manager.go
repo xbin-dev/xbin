@@ -276,11 +276,15 @@ func New(o Options) *Manager {
 	m.bootID = newBootID()
 	m.endWait, m.lockWait = endWait, lockWait
 	m.hupWait = vmHupWait
-	m.trash.remove = confine.RemoveAll
-	m.copyTree, m.exchange = confine.CopyTree, fsutil.Exchange
+	// The three confined tree tools are given a sandbox's state directory,
+	// its cur/ or a snapshot of it under .xbin/sbx/<tile>/<name>.<uid>/ —
+	// entries xbind made (state.go, snapshot.go). A tile sandbox writes
+	// inside cur/upper and its disk image, never an entry on those paths.
+	m.trash.remove = confine.RemoveAll                         // bind-ok: a state directory in the trash, xbind's own entry (above)
+	m.copyTree, m.exchange = confine.CopyTree, fsutil.Exchange // bind-ok: an upper and a snapshot's directory, xbind's own entries (above)
 	m.usage.du, m.usage.statfs = o.DiskUsage, o.Statfs
 	if m.usage.du == nil {
-		m.usage.du = confine.DiskUsage
+		m.usage.du = confine.DiskUsage // bind-ok: a sandbox's state directory, xbind's own entry (above)
 	}
 	if m.usage.statfs == nil {
 		m.usage.statfs = statfs

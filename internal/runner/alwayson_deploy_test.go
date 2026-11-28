@@ -115,7 +115,9 @@ func TestDeploymentEdgeSeamRows(t *testing.T) {
 		f.set("apps/x", "dev", "worktree")
 		c := f.comps["apps/x"]
 		c.Manifest.VM = &registry.VMOpt{On: true}
+		c.Scope = "apps/x"
 		canon := filepath.Join(f.root, ".xbin", "resenc", "apps~x", "db")
+		setMounted(t, canon, true) // main binds a view only when it is mounted (D257)
 		devNS := filepath.Join(f.root, ".xbin", "resenc", ".deployments", "dev", "db")
 		for _, d := range []string{canon, devNS} {
 			if err := os.MkdirAll(d, 0o755); err != nil {
@@ -124,7 +126,7 @@ func TestDeploymentEdgeSeamRows(t *testing.T) {
 		}
 		omit := false
 		f.r.EnvFor = func(c *registry.Component, dep string) ([]string, map[string]ResBind) {
-			env := []string{"XBIN_RES_DB=" + filepath.Join(canon, "app.sqlite")}
+			env := []string{"XBIN_RES_DB=" + filepath.Join(canon, "db.sqlite")}
 			if dep == "main" {
 				return env, nil
 			}

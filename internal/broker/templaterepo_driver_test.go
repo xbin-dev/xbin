@@ -84,7 +84,7 @@ func TestTemplateMergeDriverConfigured(t *testing.T) {
 	if st := mustGit(t, old, "status", "--porcelain"); st != "" {
 		t.Errorf("the driver touched the work tree: %q", st)
 	}
-	if _, err := runGitIn(plain, "config", "merge.xbin-manifest.driver"); err == nil {
+	if _, err := runOwnGit(plain, "config", "merge.xbin-manifest.driver"); err == nil {
 		t.Errorf("a tile without the template remote got the driver")
 	}
 	if _, err := os.Stat(filepath.Join(plain, ".git", "info", "attributes")); err == nil {
@@ -191,7 +191,7 @@ func TestTemplateMergeDriverLeftToTheBuilder(t *testing.T) {
 		if strings.Contains(string(attrs), manifestmerge.Attribute) {
 			t.Errorf("%s: the attributes line was written: %q", dir, attrs)
 		}
-		if got, _ := runGitIn(dir, "config", "merge.xbin-manifest.driver"); strings.Contains(got, manifestmerge.DriverPrefix) {
+		if got, _ := runOwnGit(dir, "config", "merge.xbin-manifest.driver"); strings.Contains(got, manifestmerge.DriverPrefix) {
 			t.Errorf("%s: xbind's driver was named: %q", dir, got)
 		}
 	}
@@ -280,7 +280,7 @@ func TestNewInstanceManifestMergesByLines(t *testing.T) {
 	v3["agent/xbin.json"] = &fstest.MapFile{Data: []byte(m)}
 	b.MaterializeTemplateRepos(v3)
 	mustGit(t, inst, "fetch", "-q", tpl, "main")
-	if out, err := runGitIn(inst, "-c", "user.email=t@t", "-c", "user.name=t", "merge", "-q", "--no-edit", "FETCH_HEAD"); err != nil {
+	if out, err := runOwnGit(inst, "-c", "user.email=t@t", "-c", "user.name=t", "merge", "-q", "--no-edit", "FETCH_HEAD"); err != nil {
 		t.Fatalf("the merge conflicts (%v): %s\n%s", err, out, mustGit(t, inst, "diff"))
 	}
 	merged, _ := os.ReadFile(filepath.Join(inst, "xbin.json"))

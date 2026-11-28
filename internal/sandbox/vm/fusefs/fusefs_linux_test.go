@@ -120,3 +120,80 @@ func TestWriteReadAndNoDevices(t *testing.T) {
 		t.Fatal(st)
 	}
 }
+
+// An export served from the descriptor the jail's init opened (NewFD) is
+// that directory, whatever its path leads to afterwards: a directory on the
+// path swapped for a link to somewhere else in the jail — its /proc, the
+// workspace's masked trees — changes nothing the guest is served, at its
+// first mount or at any later one. (New opens the path each time a guest
+// asks: D257.)
+func TestExportByDescriptorIgnoresItsPath(t *testing.T) {
+	jail := t.TempDir()
+	export, elsewhere := filepath.Join(jail, "ws", "apps", "t", "x", "data"), filepath.Join(jail, "proc")
+	for dir, body := range map[string]string{export: "the session's own", elsewhere: "the jail's"} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "marker"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fd, err := unix.Open(export, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0) // as the init's walk leaves it
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Close(fd)
+	// the tile's other session: mv x x.real; ln -s <jail>/proc/.. x — the
+	// export's path now leads to the jail's own directory
+	x := filepath.Join(jail, "ws", "apps", "t", "x")
+	if err := os.Rename(x, x+".real"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(jail, "via"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, filepath.Join(jail, "via", "data")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(jail, "via"), x); err != nil {
+		t.Fatal(err)
+	}
+	read := func(fs *FS) string {
+		t.Helper()
+		l, st := look(t, fs, fuse.FUSE_ROOT_ID, "marker")
+		if !st.Ok() || l.NodeId == 0 {
+			return "none"
+		}
+		n := fs.node(l.NodeId)
+		b, err := os.ReadFile(procPath(n.fd))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	for i := 0; i < 2; i++ { // a guest's first mount, and one it asks for later
+		fs, err := NewFD(fd, export, false, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := read(fs); got != "the session's own" {
+			t.Errorf("mount %d of the export by its descriptor serves %q", i, got)
+		}
+		if fs.Root() != export {
+			t.Errorf("the export is named %q", fs.Root())
+		}
+		fs.Close()
+	}
+	if _, err := unix.FcntlInt(uintptr(fd), unix.F_GETFD, 0); err != nil {
+		t.Errorf("closing a filesystem closed the shim's own descriptor: %v", err)
+	}
+	// by its path, the same export is now whatever the link leads to — or
+	// nothing: what NewFD is for
+	if fs, err := New(export, false, nil); err == nil {
+		got := read(fs)
+		fs.Close()
+		if got == "the session's own" {
+			t.Errorf("the fixture's swap changed nothing: the test proves nothing")
+		}
+	}
+}

@@ -27,12 +27,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/creack/pty"
-
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/delegation"
 	"github.com/xbin-dev/xbin/internal/gpu"
 	"github.com/xbin-dev/xbin/internal/layers"
+	"github.com/xbin-dev/xbin/internal/pty"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/sandbox/relay"
 	"github.com/xbin-dev/xbin/internal/sbx"
@@ -217,9 +216,7 @@ type Manager struct {
 	// now ("" none): a copy of a home follows its tile when it is moved
 	// (homecopy.go copyTile).
 	TilePathOf func(ident string) string
-	// LayerKey names the layer a session's directory mounts (the
-	// registry's, set at boot; sessiondir.go dirLayer); nil: its CompKey.
-	LayerKey func(rel string) (string, bool)
+	LayerKey   func(rel string) (string, bool) // the registry's, set at boot: a session directory's layer (sessiondir.go dirLayer); nil: its CompKey
 
 	LLMHook // the workspace's LLM connector for sessions: LLM, Credentials, LLMDoor (llmhook.go, D226)
 	// SigninLife is how long a guided sign-in's shell (?purpose=signin,
@@ -242,6 +239,7 @@ type Manager struct {
 	// it is there, also happens to refuse every mount a session makes
 	beforeRegister func()
 	noReadGuard    bool
+	beforeLaunch   func() // tests: a start's last step before its sandbox is launched (launching, binds.go)
 
 	base      baseState                               // base auto-update: the current base, the remover, notes (basemove.go)
 	stampHook func(dir string, s layers.Stamps) error // tests: stands in for layers.Stamp (Manager.stamp)
@@ -636,7 +634,7 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 		binds = scopedBindsViewHome(m.Root, o.onTile(rel), rel, home, viewDir, o.readable, m.ExtraBinds)
 	}
 	if o.kind == KindAgent { // the daemon's own bx, read-only, is the entry (agent.go)
-		binds = append(binds, sandbox.Bind{Src: m.BxPath, Dst: agentHostPath, RO: true})
+		binds = append(binds, sandbox.Bind{Src: m.BxPath, Dst: agentHostPath, RO: true}) // bind-ok: the daemon's own bx, located at boot beside xbind
 	}
 	dropView := func() {
 		releaseHome() // (every failure below runs this; the session's end does too)
@@ -701,13 +699,10 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 	// partitioned tile a person's layer is their own (partition.go), and
 	// moves the same way.
 	envKey, vmDisk := m.sessionLayer(o, rel), ""
-	lc, held := layerClaim{}, envKey == "" // a directory in no tile has no layer: ephemeral
-	if !held {
-		var err error
-		if lc, held, err = m.claimLayer(envKey); err != nil {
-			dropView()
-			return nil, nil, nil, "", nil, err
-		}
+	lc, held, err := m.claimSessionLayer(envKey) // "" (a directory in no tile): held, an ephemeral upper
+	if err != nil {
+		dropView()
+		return nil, nil, nil, "", nil, err
 	}
 	if !held {
 		layer, base := lc.dir, lc.base
@@ -756,6 +751,7 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 		}
 		releaseVM = release
 	}
+	m.launching()
 	cmd, h, err := sandbox.Launch(spec)
 	if err != nil {
 		dropView()
@@ -853,7 +849,8 @@ func (m *Manager) reaper() {
 // pump reads PTY output into the hub (scrollback, fan-out). It owns the
 // session lifecycle: when the PTY closes (shell exit), the session dies and
 // its sockets get the exit frame — a bare one, sent before the reap so a
-// hung-up VM's grace period doesn't hold the pane open.
+// hung-up VM's grace period doesn't hold the pane open — after everything
+// the PTY said: a start the sandbox refused says why in its last bytes.
 func (s *Session) pump(onExit func()) {
 	buf := make([]byte, 8192)
 	for {
@@ -865,6 +862,7 @@ func (s *Session) pump(onExit func()) {
 			break
 		}
 	}
+	atPumpEnd(s) // (tests) the PTY is read to its end; the exit frame is next
 	s.hub.End(termwire.Exit{})
 	waitErr := s.cmd.Wait()
 	if s.relay != nil {

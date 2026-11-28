@@ -161,6 +161,49 @@ workspace data — git on a tile, `go build` of a backend — go through
 reads each one. The sandboxed half is exercised by `go test -tags=integration
 ./internal/confine/ ./internal/runner/` (needs `.rootfs` + user namespaces).
 
+`TestNoPlainBind`, beside it, keeps a sandbox's mounts to what xbind named
+(D257). A sandbox's bind (`sandbox.Bind`) and a confined run's working
+directory and binds (`confine.Cmd`, `RO`, `RW`, `At`, `Git`, `GitRead`,
+`DiskUsage`, `RemoveAll`, `CopyTree`) are host paths the sandbox's init
+opens as they are named, following the links on the way: right for a path
+whose every component is xbind's or the host's own, and a hole for one a
+sandbox can write a component of — a tile's directory, a directory in one,
+a nested tile, a file inside a resource — where a session puts a link after
+any check. Such a path is named with the root it lies in and walked from it
+without following a link: `sandbox.Beneath` / `Bind{Src: root, Sub: rel}`,
+`confine.Cmd.Root`, `ROIn`, `RWIn`, `AtIn`, `GitIn`, `GitReadIn`. The test
+type-checks every package under `internal/` and `cmd/` (go/types over the
+export data `go list -export` names — it needs `go` on PATH and about a
+second) and fails for a `sandbox.Bind` with a `Src` and no `Sub` and a
+`confine.Cmd` with a `Dir` or `DirFrom` and no `Root` — by any name: an
+alias, a dot-import, an elided element type — for a write to a Bind's
+`Src`/`Sub` or a Cmd's `Dir`/`DirFrom`/`Root` wherever the value sits, a
+Bind that follows its last link (`Follow`), a conversion to either type,
+and any use of a *wrapper*, unless the place
+carries `// bind-ok: <why>` on its lines or the two above. The reason
+answers one question for each directory on the path — who can rename an
+entry in it? — and a reviewer reads each one; "the caller checked it" is
+never a reason (the check is over when the sandbox mounts).
+
+A wrapper is a function (or a field holding one) that takes a plain path
+from its caller: confine's `RO`, `RW`, `At`, `Git`, `GitRead`, `DiskUsage`,
+`RemoveAll`, `CopyTree`, and the daemon's helpers over them, listed in the
+test (`bindWrappers`). Its own bind-ok says "the caller's word", so every
+*use* of it needs a bind-ok where the path is chosen. The list cannot fall
+behind: a bind-ok that vouches for a string parameter of the function it
+sits in fails unless that function is listed. When the test asks you to
+list a function, first see whether the path is a root plus something —
+then name it that way (`sandbox.Beneath(root, …)`, `Cmd.Root`) and no
+exemption is needed.
+
+What it cannot see: a root chosen wrongly for the root-relative forms, a
+path that reaches the site through a local variable, a Bind built by
+reflection. The other line is the init itself, which opens every source
+once and mounts the file it opened (`internal/sandbox` `bindSource`). The behaviour is exercised by
+`go test -tags=integration` over `internal/sandbox`, `confine`, `term`,
+`runner`, `tilesbx`, `checkpoint`, `deployments` and `broker` (the
+`…SwappedForALink` and `…SwapRace` tests).
+
 Its sibling `TestNoCGIHandler` fails when daemon code imports `net/http/cgi`
 — no exemption, no annotation. `cgi.Handler` execs a program from inside the
 standard library, where the regex above cannot see it; it is how the removed
@@ -185,6 +228,18 @@ backup of a checkpoint store through a hostile tree aimed at a FIFO. And
 `integration`-tagged tests is missing from `make integration`'s suites
 (`hack/integration.jsonc`), which is how `internal/sandbox`'s tests once
 went unrun.
+
+`TestOnlyThisPackageOpensTerminals` (`internal/pty`) keeps pseudo-terminals
+to that package (D257). The library xbind used before
+(`github.com/creack/pty`) names a stack variable to the kernel as a
+`uintptr` and makes Go calls before the system call; when the runtime
+moves the stack in between it opens `/dev/pts/0` — another session's
+terminal — in place of the new pair's slave. Anything that needs a
+terminal takes `pty.Open` / `pty.Start` / `pty.StartWithSize` /
+`pty.Setsize` from `internal/pty`. The rule behind it, for any system call
+written by hand: `uintptr(unsafe.Pointer(p))` appears in the argument list
+of `unix.Syscall*` itself, never in a call to a Go function that makes the
+system call later (`unix.Prctl` with a pointer argument is one).
 
 ## Size budget (the ratchet)
 

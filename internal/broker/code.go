@@ -75,23 +75,41 @@ func (b *Broker) component(w http.ResponseWriter, r *http.Request) (string, stri
 	return comp, filepath.Join(b.Reg.Root, filepath.FromSlash(comp)), true
 }
 
-// runGitIn runs a git subcommand in dir (a component's own repo — each component
-// is its own repo, plans/lifecycle.md), returning stdout (and, on failure, stderr
-// as the error text). Confined (D78): a tile's .git is written from inside its
-// sandboxes, so git reading that repo's config must never run as xbind — it
-// runs in a throwaway sandbox that sees only dir.
-func runGitIn(dir string, args ...string) (string, error) {
-	return runGitWith(dir, nil, args...)
+// tileGit runs a git subcommand in dir — a tile's directory, or one inside
+// a tile (each component is its own repo, plans/lifecycle.md) — returning
+// stdout (and, on failure, stderr as the error text). Confined (D78): a
+// tile's .git is written from inside its sandboxes, so git reading that
+// repo's config must never run as xbind — it runs in a throwaway sandbox
+// that sees only dir, and binds (a repo to fetch from, read-only; nil for
+// none).
+//
+// dir is named from root, the workspace root, and bound without following
+// a link (confine.GitIn, D257): a tile's directory is its writers' to
+// replace, a nested tile's path its parent's writers', and whatever checked
+// the path before this call is over by the time the sandbox mounts. Bound
+// by its path, a directory swapped for a link ran this git — a log, a
+// diff, a config write — in another tile's repository. A repository of
+// xbind's own (a template's, under .xbin) is runOwnGit's.
+func tileGit(root, dir string, binds []sandbox.Bind, args ...string) (string, error) {
+	return gitResult(confine.GitIn(context.Background(), root, dir, binds, args...))
 }
 
-// runGitWith is runGitIn with more paths bound in (a repo to fetch from,
-// read-only).
-func runGitWith(dir string, binds []sandbox.Bind, args ...string) (string, error) {
-	out, err := confine.Git(context.Background(), dir, binds, args...)
+// templateGit is tileGit for xbind's own repository of builtin template
+// name, .xbin/template-repos/<name>: named from the directory that holds
+// them — xbind's own, in no sandbox — with the name's own entry never
+// followed, so whatever name a caller has (one read from a tile's git
+// config, templateRemoteOf) the run is in a directory of that one.
+func templateGit(root, name string, args ...string) (string, error) {
+	repos := templateReposDir(root)
+	return gitResult(confine.GitIn(context.Background(), repos, filepath.Join(repos, name), nil, args...))
+}
+
+// gitResult wraps a confined git's failure as a gitError.
+func gitResult(out string, err error) (string, error) {
 	if err != nil {
 		msg := strings.TrimSpace(err.Error())
 		if msg == "" {
-			msg = "git " + strings.Join(args, " ") + " failed"
+			msg = "git failed"
 		}
 		return out, &gitError{msg}
 	}
@@ -112,15 +130,15 @@ func isRepo(dir string) bool {
 // terminal edits + commits inside this repo even though the workspace root is
 // read-only to it (plans/runtime.md). The identity is only for the baseline
 // commit; the owner/agents author later commits.
-func gitInitComponent(dir string) error {
+func gitInitComponent(root, dir string) error {
 	if isRepo(dir) {
 		return nil
 	}
-	if _, err := runGitIn(dir, "init", "-q", "-b", "main"); err != nil {
+	if _, err := tileGit(root, dir, nil, "init", "-q", "-b", "main"); err != nil {
 		return err
 	}
-	_, _ = runGitIn(dir, "add", "-A")
-	_, _ = runGitIn(dir,
+	_, _ = tileGit(root, dir, nil, "add", "-A")
+	_, _ = tileGit(root, dir, nil,
 		"-c", "user.email=xbin@localhost", "-c", "user.name=xbin",
 		"commit", "-q", "--allow-empty", "-m", "initial commit")
 	return nil
@@ -134,18 +152,18 @@ func (b *Broker) EnsureComponentRepos() {
 		if c.Sealed {
 			continue // xbind's own read-only tree, no repo (D227)
 		}
-		if err := gitInitComponent(c.Dir); err != nil {
+		if err := gitInitComponent(b.Reg.Root, c.Dir); err != nil {
 			slog.Debug("git init component", "path", c.Path, "err", err)
 		}
 	}
 }
 
 // componentRemote returns a component repo's origin URL, or "" if none/no repo.
-func componentRemote(dir string) string {
+func componentRemote(root, dir string) string {
 	if !isRepo(dir) {
 		return ""
 	}
-	out, err := runGitIn(dir, "remote", "get-url", "origin")
+	out, err := tileGit(root, dir, nil, "remote", "get-url", "origin")
 	if err != nil {
 		return ""
 	}
@@ -333,10 +351,11 @@ func (b *Broker) apiGitLog(w http.ResponseWriter, r *http.Request) {
 	// %x1e (record separator) starts each commit; --numstat appends per-file
 	// "<add>\t<del>\t<path>" lines after the pretty line so we can total the
 	// churn (add/del/files) for a change-count summary in the UI.
-	out, err := runGitIn(dir, "log", "--no-color", "-n", strconv.Itoa(limit),
+	root := b.Reg.Root
+	out, err := tileGit(root, dir, nil, "log", "--no-color", "-n", strconv.Itoa(limit),
 		"--numstat", "--pretty=format:%x1e%H%x1f%h%x1f%an%x1f%aI%x1f%s")
 	if err != nil {
-		server.WriteJSON(w, http.StatusOK, map[string]any{"repo": true, "commits": []any{}, "note": err.Error(), "remote": componentRemote(dir)})
+		server.WriteJSON(w, http.StatusOK, map[string]any{"repo": true, "commits": []any{}, "note": err.Error(), "remote": componentRemote(root, dir)})
 		return
 	}
 	commits := []map[string]any{}
@@ -371,7 +390,7 @@ func (b *Broker) apiGitLog(w http.ResponseWriter, r *http.Request) {
 			"add": add, "del": del, "files": files,
 		})
 	}
-	server.WriteJSON(w, http.StatusOK, map[string]any{"repo": true, "commits": commits, "remote": componentRemote(dir)})
+	server.WriteJSON(w, http.StatusOK, map[string]any{"repo": true, "commits": commits, "remote": componentRemote(root, dir)})
 }
 
 // GET /git/activity?component=<path> — a commit-activity timeline for the
@@ -391,16 +410,17 @@ func (b *Broker) apiGitActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	const activityCap = 5000
-	upstreamRef := upstreamTrackingRef(dir)
+	root := b.Reg.Root
+	upstreamRef := upstreamTrackingRef(root, dir)
 	var upstream any // nil → JSON null (no upstream tracked)
 	if upstreamRef != "" {
-		upstream = gitActivitySeries(dir, upstreamRef, activityCap)
+		upstream = gitActivitySeries(root, dir, upstreamRef, activityCap)
 	}
 	server.WriteJSON(w, http.StatusOK, map[string]any{
 		"repo":        true,
-		"remote":      componentRemote(dir),
+		"remote":      componentRemote(root, dir),
 		"upstreamRef": upstreamRef,
-		"local":       gitActivitySeries(dir, "HEAD", activityCap),
+		"local":       gitActivitySeries(root, dir, "HEAD", activityCap),
 		"upstream":    upstream,
 	})
 }
@@ -409,8 +429,8 @@ func (b *Broker) apiGitActivity(w http.ResponseWriter, r *http.Request) {
 // [{t:<unix author date>, a:<author name>}] (empty on any error, e.g. a bad
 // ref or an empty repo). ref is caller-derived (HEAD / a tracking ref), never
 // raw user input.
-func gitActivitySeries(dir, ref string, limit int) []map[string]any {
-	out, err := runGitIn(dir, "log", ref, "--no-color", "-n", strconv.Itoa(limit),
+func gitActivitySeries(root, dir, ref string, limit int) []map[string]any {
+	out, err := tileGit(root, dir, nil, "log", ref, "--no-color", "-n", strconv.Itoa(limit),
 		"--pretty=format:%at%x1f%an")
 	if err != nil {
 		return []map[string]any{}
@@ -437,14 +457,14 @@ func gitActivitySeries(dir, ref string, limit int) []map[string]any {
 // upstreamTrackingRef finds the component repo's upstream branch ref
 // (origin's default, else origin/main|master) if one is tracked locally, else
 // "". No network — only refs already present (a clone/import fetched them).
-func upstreamTrackingRef(dir string) string {
-	if out, err := runGitIn(dir, "symbolic-ref", "-q", "refs/remotes/origin/HEAD"); err == nil {
+func upstreamTrackingRef(root, dir string) string {
+	if out, err := tileGit(root, dir, nil, "symbolic-ref", "-q", "refs/remotes/origin/HEAD"); err == nil {
 		if ref := strings.TrimPrefix(strings.TrimSpace(out), "refs/remotes/"); ref != "" {
 			return ref
 		}
 	}
 	for _, ref := range []string{"origin/main", "origin/master"} {
-		if _, err := runGitIn(dir, "rev-parse", "--verify", "-q", ref+"^{commit}"); err == nil {
+		if _, err := tileGit(root, dir, nil, "rev-parse", "--verify", "-q", ref+"^{commit}"); err == nil {
 			return ref
 		}
 	}
@@ -472,16 +492,16 @@ func (b *Broker) apiGitDiff(w http.ResponseWriter, r *http.Request) {
 		// Uncommitted changes in this component (vs last commit).
 		// --no-ext-diff/--no-textconv: the panel shows git's own diff, not
 		// whatever the tile's config names as its diff tool
-		out, err = runGitIn(dir, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD")
+		out, err = tileGit(b.Reg.Root, dir, nil, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD")
 		if err != nil { // no commits yet
-			out, err = runGitIn(dir, "diff", "--no-color", "--no-ext-diff", "--no-textconv")
+			out, err = tileGit(b.Reg.Root, dir, nil, "diff", "--no-color", "--no-ext-diff", "--no-textconv")
 		}
 	} else {
 		if !revRE.MatchString(rev) {
 			server.WriteError(w, http.StatusBadRequest, "bad revision")
 			return
 		}
-		out, err = runGitIn(dir, "show", "--no-color", "--no-ext-diff", "--no-textconv", rev)
+		out, err = tileGit(b.Reg.Root, dir, nil, "show", "--no-color", "--no-ext-diff", "--no-textconv", rev)
 	}
 	if err != nil {
 		server.WriteJSON(w, http.StatusOK, map[string]any{"repo": true, "diff": "", "note": err.Error()})

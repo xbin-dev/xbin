@@ -184,6 +184,9 @@ func (r *Registry) MoveAsideFor(path string, park func(dir string) ([]string, er
 		}
 		from := filepath.Join(r.Root, filepath.FromSlash(rel))
 		to := filepath.Join(dir, filepath.FromSlash(rel))
+		// from and to lie in xbind's own trees (.xbin/, data/: no sandbox
+		// sees them, none can rename an entry on either path); what a sandbox
+		// wrote inside the store moves with it, unread
 		err := os.MkdirAll(filepath.Dir(to), 0o700)
 		if err == nil {
 			err = os.Rename(from, to)

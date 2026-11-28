@@ -69,6 +69,12 @@ func (b *Broker) readsDir(p auth.Principal, path string) bool {
 func (b *Broker) claimTileNames(w http.ResponseWriter, r *http.Request, path string) (*registry.Aside, bool) {
 	p := auth.PrincipalOf(r)
 	path = strings.Trim(path, "/")
+	if !util.ComponentPathOK(path) || util.SealedPath(path) {
+		// a path no tile can have (xbind's own, a reserved top): nothing of
+		// what is named after it is touched
+		server.WriteError(w, http.StatusBadRequest, "can't create "+path+": it is no tile path", tileNamesDocs)
+		return nil, false
+	}
 	if err := b.Reg.CheckNew(path); err != nil {
 		b.nameClaimRefusal(w, p, path, err, nil)
 		return nil, false

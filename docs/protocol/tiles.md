@@ -131,7 +131,10 @@ POST   /create                     owner/admin, a user creating a tile
                                    registrations or data, a partitioned
                                    tile's partition mode record or its
                                    people's partition data — listed in the
-                                   error; the path's owner is exempt);
+                                   error; the path's owner is exempt:
+                                   the person themselves, or an admin of
+                                   the owning org — not a member with
+                                   Create);
                                    creation by anyone drops a deployment
                                    record left at the path, so the new
                                    tile starts with plain live reload; D82,
@@ -162,13 +165,54 @@ POST   /create                     owner/admin, a user creating a tile
                                    path" for a '+' in any segment (D127j).
                                    A directory already named with '+'
                                    keeps resolving (an exact match wins)
-                                   but can't get deployments. The same,
-                                   every creator and route: 403 for a '~'
-                                   in any segment and for a path whose
-                                   storage name another path owns or
-                                   several contest; movedAside in the
-                                   answer when a removed tile's runtime
-                                   state was moved aside — §Tile names.
+                                   but can't get deployments.
+                                   The directory is made (or found)
+                                   beneath the workspace following no
+                                   link, and each file by an exclusive
+                                   create that follows none: a name that
+                                   is there, a link included, is left as
+                                   it is. A symbolic link (or a file) on
+                                   the way to path → 400 "<path>: a
+                                   symbolic link or a file is on the way
+                                   to it — nothing is created through
+                                   it", for every creator. A directory
+                                   already at path with files in it that
+                                   isn't a tile becomes a tile only for
+                                   an admin, unattributed automation, the
+                                   path's recorded owner when that is the
+                                   person, or an admin of the org that
+                                   owns it; anyone else (an org member
+                                   with Create who isn't its admin too)
+                                   → 409 "can't create <path>: a
+                                   directory with files in it is there,
+                                   and it isn't a tile — only a workspace
+                                   admin can make a tile of a directory's
+                                   files; pick another path" (an empty
+                                   one is fine). /templates/new and
+                                   /builtins/import answer the same 409
+                                   (/templates/new to a person's agent —
+                                   a delegate's call, the dry run it is
+                                   shown — says "can't create <path>:
+                                   the place is taken — pick another
+                                   path", naming nothing of what is
+                                   there).
+                                   Every creation route (/create,
+                                   /clone, /git/import, /templates/new,
+                                   /builtins/import): one creation at a
+                                   path at a time — a second at a path
+                                   nesting with one under way → 409
+                                   "can't create <path>: another creation
+                                   at that path is under way — try again
+                                   when it is done". A failed creation
+                                   removes what it made, never what was
+                                   renamed into its path meanwhile.
+                                   The same, every creator and route:
+                                   403 for a '~' in any segment and for
+                                   a path whose storage name another
+                                   path owns or several contest;
+                                   movedAside in the answer when a
+                                   removed tile's runtime state was
+                                   moved aside — §Tile names.
 POST   /clone                      same authority as /create (the
                                    ownership path rule; the deputy clamp applies)
                                    + the human must have READ on `from`
@@ -183,6 +227,19 @@ POST   /clone                      same authority as /create (the
                                    (docs/overview/03-components.md §Templates).
                                    Secrets/resource data are NOT copied;
                                    unresolvable uses reject the clone.
+                                   The source is read by descriptor,
+                                   following no link: a symbolic link is
+                                   copied as a link (its target as it
+                                   reads), FIFOs, sockets and devices are
+                                   left out, and an entry that changes
+                                   under the copy (a directory swapped
+                                   for a link) fails it → 500 "copy
+                                   failed: … changed while it was read",
+                                   the copy removed. `to` is made by this
+                                   call: 409 "<to> already exists" for
+                                   anything there, 409 "can't clone to
+                                   <to>: a symbolic link or a file is on
+                                   the way to it …" for a link on the way.
 GET    /builtins                   any. optional tile catalog
                                    [{name,title,description,defaultPath,installed}]
 POST   /builtins/import            same authority as /create, checked on

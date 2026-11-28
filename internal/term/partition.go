@@ -403,7 +403,7 @@ func (m *Manager) WipePartitionKey(tile, pkey string, dry bool) (PartitionTileWi
 		}
 		out.Layers++
 		if !dry {
-			if err := m.removeLayer(d); err != nil {
+			if err := m.removeLayer(d); err != nil { // bind-ok: d is .xbin/term-part/<TileKey>/<partition id>, built above from a tile key and a checked id: a terminal layer's directory under .xbin/term or .xbin/term-part, an entry xbind made; its session writes inside upper/, never the layer's entry
 				return out, fmt.Errorf("a person's terminal layer: %w", err)
 			}
 		}
@@ -456,7 +456,7 @@ func (m *Manager) WipePartitionTile(tile string, dry bool) (PartitionTileWipe, e
 		out.Layers++
 		keys[e.Name()] = true
 		if !dry {
-			if err := m.removeLayer(filepath.Join(layers, e.Name())); err != nil {
+			if err := m.removeLayer(filepath.Join(layers, e.Name())); err != nil { // bind-ok: an entry of .xbin/term-part/<TileKey>, listed by xbind from its own tree: a terminal layer's directory under .xbin/term or .xbin/term-part, an entry xbind made; its session writes inside upper/, never the layer's entry
 				return out, fmt.Errorf("a person's terminal layer of %s: %w", tile, err)
 			}
 		}

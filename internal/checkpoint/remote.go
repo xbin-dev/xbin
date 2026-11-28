@@ -154,6 +154,7 @@ func (s *Store) RefreshView(ctx context.Context, tile string, p Pins) error {
 	}
 	store := s.Dir(tile)
 	args := append([]string{tmp, store, p.Primary}, refspecs...)
+	// bind-ok: tmp is data/checkpoints/<key>.view.tmp, removed and made again by xbind just above; store is the tile's store beside it — data/checkpoints is in no sandbox
 	if _, err := s.script(ctx, confine.Cmd{Dir: tmp, Binds: []sandbox.Bind{confine.RO(store)}}, refreshScript, args...); err != nil {
 		return fmt.Errorf("view repository of %s: %w", tile, stageError(err, refreshStages))
 	}

@@ -210,7 +210,7 @@ func (s *Store) capture(ctx context.Context, dir, q string, req CaptureRequest, 
 				Detail: "directories holding a repository of their own are captured as files only under isolation, and a checkpoint never drops them",
 				Paths:  firstPaths(append(links, unborn...)), Hint: "run xbind with --isolate, or make them plain directories"}
 		}
-		masks, err := p.masks(req.Source, q)
+		masks, err := p.masks(req.Source, dir, q)
 		if err != nil {
 			return Result{}, err
 		}
@@ -350,9 +350,14 @@ func (s *Store) pass(ctx context.Context, dir, q string, src Source, drop []stri
 	if err := os.WriteFile(filepath.Join(q, "rm"), rm.Bytes(), 0o600); err != nil {
 		return nil, err
 	}
+	// The work tree is the tile's directory, which its writers — and, for a
+	// tile nested in another, the outer tile's — replace with a link when
+	// they like: it is bound from the workspace root without following one
+	// (confine.ROIn, D257). Bound by its path, a nested tile whose path had
+	// become xbind's data/ was checkpointed with users.json as its code.
 	res, err := s.script(ctx, confine.Cmd{
-		Dir:   dir,
-		Binds: append([]sandbox.Bind{confine.RO(src.WorkTree)}, masks...),
+		Root: s.storesDir(), Dir: dir, // the tile's store, named from data/checkpoints (storesDir)
+		Binds: append([]sandbox.Bind{confine.ROIn(s.Root, src.WorkTree)}, masks...),
 		Env: []string{"GIT_OBJECT_DIRECTORY=" + filepath.Join(q, "objects"),
 			"GIT_ALTERNATE_OBJECT_DIRECTORIES=" + filepath.Join(dir, "objects")},
 	}, captureScript, dir, src.WorkTree, q)
@@ -448,8 +453,10 @@ func (p *pass) unborn() []string {
 // masks hide every embedded .git from git in the re-run: a sealed empty
 // tmpfs over a directory, an empty file over a gitfile. A .git that is a
 // symlink is not masked (a mount would follow it); if git still takes it for
-// a repository, admission refuses the gitlink it leaves.
-func (p *pass) masks(src Source, q string) ([]sandbox.Bind, error) {
+// a repository, admission refuses the gitlink it leaves. The empty file is
+// in the quarantine q, which the first run wrote in: it is named from the
+// store dir, its path never followed through a link.
+func (p *pass) masks(src Source, dir, q string) ([]sandbox.Bind, error) {
 	var out []sandbox.Bind
 	empty := filepath.Join(q, "empty")
 	for _, e := range p.scan {
@@ -466,7 +473,7 @@ func (p *pass) masks(src Source, q string) ([]sandbox.Bind, error) {
 					return nil, err
 				}
 			}
-			out = append(out, sandbox.Bind{Src: empty, Dst: abs, RO: true})
+			out = append(out, sandbox.Beneath(dir, empty, abs, true))
 		}
 	}
 	return out, nil
@@ -603,7 +610,7 @@ func (s *Store) record(ctx context.Context, dir, q, tile, tree, view string, m m
 		return err
 	}
 	date := "@" + strconv.FormatInt(m.at.Unix(), 10) + " +0000"
-	res, err := s.script(ctx, confine.Cmd{Dir: dir, Env: []string{
+	res, err := s.script(ctx, confine.Cmd{Root: s.storesDir(), Dir: dir, Env: []string{ // the tile's store, named from data/checkpoints (storesDir)
 		"GIT_AUTHOR_NAME=xbin", "GIT_AUTHOR_EMAIL=xbin@localhost", "GIT_AUTHOR_DATE=" + date,
 		"GIT_COMMITTER_NAME=xbin", "GIT_COMMITTER_EMAIL=xbin@localhost", "GIT_COMMITTER_DATE=" + date,
 	}}, recordScript, dir, q, tree, view)

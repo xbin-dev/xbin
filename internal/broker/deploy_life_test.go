@@ -139,10 +139,10 @@ func TestPathLeftoversIncludeDeploymentStateM2(t *testing.T) {
 				"registrations of apps/suite/ledger+dev", "vault secrets of apps/suite/ledger+dev"},
 			"apps/regonly": {"registrations of apps/regonly+dev"},
 		} {
-			if got := b.pathLeftovers(path, "user:"+fxTerm); !reflect.DeepEqual(got, want) {
+			if got := b.pathLeftovers(path, "user:"+fxTerm, fxTerm); !reflect.DeepEqual(got, want) {
 				t.Errorf("pathLeftovers(%s) =\n  %q\nwant\n  %q", path, got, want)
 			}
-			ok, msg := b.newTilePathOK(path, "user:"+fxTerm)
+			ok, msg := b.newTilePathOK(path, "user:"+fxTerm, fxTerm)
 			if ok || !strings.Contains(msg, "still carries state from a removed tile ("+strings.Join(want, "; ")+")") {
 				t.Errorf("newTilePathOK(%s) = %v %q", path, ok, msg)
 			}
@@ -154,17 +154,17 @@ func TestPathLeftoversIncludeDeploymentStateM2(t *testing.T) {
 		}
 		lifeAbsent(t, "a refused creation's directory", filepath.Join(root, "apps", "crm"))
 		for _, path := range []string{"apps/untouched", "apps/suite-x", "apps/cr", "apps/emptyreg"} {
-			if got := b.pathLeftovers(path, "user:"+fxTerm); got != nil {
+			if got := b.pathLeftovers(path, "user:"+fxTerm, fxTerm); got != nil {
 				t.Errorf("pathLeftovers(%s) = %q, want none", path, got)
 			}
 		}
 	})
 
 	t.Run("the path's owner is exempt", func(t *testing.T) {
-		if got := b.pathLeftovers("apps/crm", "user:"+fxWriter); got != nil {
+		if got := b.pathLeftovers("apps/crm", "user:"+fxWriter, fxWriter); got != nil {
 			t.Errorf("pathLeftovers for the owner = %q, want none", got)
 		}
-		if ok, msg := b.newTilePathOK("apps/crm", "user:"+fxWriter); !ok {
+		if ok, msg := b.newTilePathOK("apps/crm", "user:"+fxWriter, fxWriter); !ok {
 			t.Errorf("newTilePathOK for the owner: %q", msg)
 		}
 	})

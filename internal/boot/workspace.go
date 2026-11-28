@@ -142,6 +142,7 @@ func InitWorkspace(dir string) error {
 		_ = os.Symlink("AGENTS.md", filepath.Join(dir, "CLAUDE.md"))
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
+		// bind-ok: dir is the workspace root itself, being made by `xbind init` (the operator's path)
 		if _, err := confine.Git(context.Background(), dir, nil, "init", "-q"); err != nil { // D78: every git xbind runs goes through confine
 			slog.Warn("git init failed", "err", err)
 		}

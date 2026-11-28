@@ -104,7 +104,7 @@ func (st *State) stepIsolation() error {
 	// shadowed the rw $HOME/component mounts beneath it.
 	if p := deps.SDKPath(); p != "" {
 		if sdk, err := filepath.Abs(p); err == nil && dirExists(sdk) {
-			tm.ExtraBinds = append(tm.ExtraBinds, sandbox.Bind{Src: sdk, Dst: sdk, RO: true})
+			tm.ExtraBinds = append(tm.ExtraBinds, sandbox.Bind{Src: sdk, Dst: sdk, RO: true}) // bind-ok: the SDK's directory beside xbind (XBIN_SDK_PATH, the install's own), read-only
 		}
 	}
 	slog.Info("per-component isolation enabled (tier 3)", "rootfs", abs)

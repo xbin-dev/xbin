@@ -324,6 +324,31 @@ func TildeNameRefusal(path string) string {
 	return "can't create " + path + `: '~' isn't allowed in tile names ("/" and "~" map to one data key) — pick another path`
 }
 
+// NewTilePath is a new tile's path as a creation request gives it, in the
+// one form every check and every write of that creation uses: outer white
+// space and slashes off. ok is false when that form is not final — taking
+// them off again would change it (" / root" becomes " root", then "root"):
+// such a path is refused, never normalised twice, since each further trim
+// is a chance for a check to see one path and a write another. Up to
+// v0.3.85 the creation routes checked a path trimmed of slashes only and
+// the writers then trimmed white space too: {"path": " root"} passed every
+// check as " root" — not reserved, nobody's, nothing left there — and was
+// written, and owned, as "root".
+func NewTilePath(raw string) (p string, ok bool) {
+	p = strings.Trim(strings.TrimSpace(raw), "/")
+	return p, p == strings.Trim(strings.TrimSpace(p), "/")
+}
+
+// NewTilePathRefusal says why p cannot be created as it is given ("" when
+// it can): the creation routes hand every check the path NewTilePath
+// answers, and the check they all share refuses one that isn't in it.
+func NewTilePathRefusal(p string) string {
+	if n, ok := NewTilePath(p); !ok || n != p {
+		return "can't create " + strconv.Quote(p) + ": a tile's path can't start or end with white space or a slash"
+	}
+	return ""
+}
+
 // QueryRefMsg is the 400 of a query parameter that names a tile by a
 // qualified ref (D127j).
 const QueryRefMsg = "a deployment is named with deployment=, not tile+name (a '+' in a query string reads as a space)"

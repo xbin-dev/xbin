@@ -84,7 +84,11 @@ func fromTree(repo, name string) (string, error) {
 }
 
 // harness finds a rootfs and the VM assets (the repo's bin/ unless the
-// XBIN_* variables say otherwise), or skips.
+// XBIN_* variables say otherwise), or skips. The guest agent and bx (the
+// VM's host side) are this tree's code and are built from it, never taken
+// from bin/: what a build left there some day is not what is under test
+// (a bin/xbin-vmagent from before the guest answered resizes failed the
+// resize tests of a tree whose agent does).
 func harness(t *testing.T) (*Manager, string) {
 	t.Helper()
 	_, here, _, _ := runtime.Caller(0)
@@ -103,18 +107,16 @@ func harness(t *testing.T) (*Manager, string) {
 		skipOrFail(t, "no rootfs at %s (make rootfs, or XBIN_ROOTFS / XBIN_TEST_ROOTFS)", rootfs)
 	}
 	bin := filepath.Join(repo, "bin")
-	bx := filepath.Join(bin, "bx")
-	if _, err := os.Stat(filepath.Join(bin, "xbin-vmagent")); err != nil && os.Getenv("XBIN_VM_AGENT") == "" {
-		agent, err := fromTree(repo, "xbin-vmagent") // built when bin/ has none
+	if os.Getenv("XBIN_VM_AGENT") == "" {
+		agent, err := fromTree(repo, "xbin-vmagent")
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Setenv("XBIN_VM_AGENT", agent)
 	}
-	if _, err := os.Stat(bx); err != nil {
-		if bx, err = fromTree(repo, "bx"); err != nil {
-			t.Fatal(err)
-		}
+	bx, err := fromTree(repo, "bx")
+	if err != nil {
+		t.Fatal(err)
 	}
 	for env, name := range map[string]string{
 		"XBIN_FIRECRACKER": "firecracker", "XBIN_VM_KERNEL": "vmlinux",
@@ -269,15 +271,16 @@ func TestVMSandboxRelay(t *testing.T) {
 curl -s --max-time 3 -o /dev/null http://1.1.1.1/ && echo EGRESS-LEAK
 ip -4 -o addr show eth0`, port)
 	spec := &sandbox.Spec{
-		Lower:   []string{m.Rootfs},
-		Binds:   []sandbox.Bind{{Src: ws, Dst: ws}},
-		Entry:   "/bin/bash",
-		Argv:    []string{"bash", "-c", script},
-		Env:     []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"},
-		Cwd:     ws,
-		Net:     "relay",
-		HostUID: os.Getuid(),
-		HostGID: os.Getgid(),
+		Lower:    []string{m.Rootfs},
+		Binds:    []sandbox.Bind{{Src: ws, Dst: ws}},
+		Entry:    "/bin/bash",
+		Argv:     []string{"bash", "-c", script},
+		Env:      []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"},
+		Cwd:      ws,
+		Net:      "relay",
+		HostUID:  os.Getuid(),
+		HostGID:  os.Getgid(),
+		NoFollow: true, // as every spec xbind launches: the jail passes its exports open (D257)
 	}
 	if err := m.Apply(context.Background(), spec, Options{MemMiB: 512}); err != nil {
 		t.Fatal(err)
@@ -313,15 +316,16 @@ ip -4 -o addr show eth0`, port)
 func TestVMSandboxEgressAllowed(t *testing.T) {
 	m, ws := harness(t)
 	spec := &sandbox.Spec{
-		Lower:   []string{m.Rootfs},
-		Binds:   []sandbox.Bind{{Src: ws, Dst: ws}},
-		Entry:   "/bin/bash",
-		Argv:    []string{"bash", "-c", `curl -sS --max-time 10 -o /dev/null -w 'status=%{http_code}\n' https://example.com/ 2>&1`},
-		Env:     []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"},
-		Cwd:     ws,
-		Net:     "relay",
-		HostUID: os.Getuid(),
-		HostGID: os.Getgid(),
+		Lower:    []string{m.Rootfs},
+		Binds:    []sandbox.Bind{{Src: ws, Dst: ws}},
+		Entry:    "/bin/bash",
+		Argv:     []string{"bash", "-c", `curl -sS --max-time 10 -o /dev/null -w 'status=%{http_code}\n' https://example.com/ 2>&1`},
+		Env:      []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"},
+		Cwd:      ws,
+		Net:      "relay",
+		HostUID:  os.Getuid(),
+		HostGID:  os.Getgid(),
+		NoFollow: true, // as every spec xbind launches: the jail passes its exports open (D257)
 	}
 	if err := m.Apply(context.Background(), spec, Options{MemMiB: 512}); err != nil {
 		t.Fatal(err)
@@ -362,14 +366,15 @@ func TestVMSandboxDiskPersists(t *testing.T) {
 			t.Fatal(err)
 		}
 		spec := &sandbox.Spec{
-			Lower:   []string{m.Rootfs},
-			Binds:   []sandbox.Bind{{Src: ws, Dst: ws}},
-			Entry:   "/bin/bash",
-			Argv:    []string{"bash", "-c", script},
-			Env:     []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"},
-			Cwd:     ws,
-			HostUID: os.Getuid(),
-			HostGID: os.Getgid(),
+			Lower:    []string{m.Rootfs},
+			Binds:    []sandbox.Bind{{Src: ws, Dst: ws}},
+			Entry:    "/bin/bash",
+			Argv:     []string{"bash", "-c", script},
+			Env:      []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"},
+			Cwd:      ws,
+			HostUID:  os.Getuid(),
+			HostGID:  os.Getgid(),
+			NoFollow: true, // as every spec xbind launches: the jail passes its exports open (D257)
 		}
 		if err := m.Apply(context.Background(), spec, Options{MemMiB: 512, Disk: disk}); err != nil {
 			t.Fatal(err)
@@ -422,14 +427,15 @@ for i in $(seq 1 200); do c=$(cat $f); [ "$c" != "$first" ] && break; sleep 0.02
 for i in $(seq 1 200); do [ -e $n ] && break; sleep 0.02; done; [ -e $n ] && echo NEWFILE-SEEN
 for i in $(seq 1 200); do [ -e $f ] || break; sleep 0.02; done; [ -e $f ] || echo GONE-SEEN`, f, nf, ready)
 	spec := &sandbox.Spec{
-		Lower:   []string{m.Rootfs},
-		Binds:   []sandbox.Bind{{Src: dir, Dst: dir}},
-		Entry:   "/bin/bash",
-		Argv:    []string{"bash", "-c", script},
-		Env:     []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"},
-		Cwd:     dir,
-		HostUID: os.Getuid(),
-		HostGID: os.Getgid(),
+		Lower:    []string{m.Rootfs},
+		Binds:    []sandbox.Bind{{Src: dir, Dst: dir}},
+		Entry:    "/bin/bash",
+		Argv:     []string{"bash", "-c", script},
+		Env:      []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"},
+		Cwd:      dir,
+		HostUID:  os.Getuid(),
+		HostGID:  os.Getgid(),
+		NoFollow: true, // as every spec xbind launches: the jail passes its exports open (D257)
 	}
 	if err := m.Apply(context.Background(), spec, Options{MemMiB: 512}); err != nil {
 		t.Fatal(err)

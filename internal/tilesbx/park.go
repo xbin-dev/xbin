@@ -78,7 +78,7 @@ func (m *Manager) ParkTile(path, dir string) (moved []string, err error) {
 			if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
 				return moved, err
 			}
-			if err := os.Rename(from, to); err != nil {
+			if err := os.Rename(from, to); err != nil { // both in xbind's own .xbin/ (the state root's contents move unread)
 				return moved, fmt.Errorf("moving %s aside: %w", rel, err)
 			}
 			moved = append(moved, rel)

@@ -374,11 +374,11 @@ func (m *Manager) snapshotState(ctx context.Context, k Key, d *Def, sm snapMeta)
 			m.discard(k, d, tmp)
 		}
 	}()
-	if err := m.copyLayer(ctx, d.Mode, cur, tmp, st); err != nil {
+	if err := m.copyLayer(ctx, d.Mode, cur, tmp, st); err != nil { // bind-ok: the sandbox's cur/ and its staging directory, under .xbin/sbx/<tile>/<name>.<uid>, entries xbind made (state.go, snapshot.go); a tile sandbox writes inside cur/upper and its disk image, never an entry on the path
 		return sm, err
 	}
 	sm.Base, sm.Overlay = st.Base, st.Overlay
-	if sm.Bytes, err = m.stagedBytes(ctx, d.Mode, tmp); err != nil {
+	if sm.Bytes, err = m.stagedBytes(ctx, d.Mode, tmp); err != nil { // bind-ok: the staging directory just copied into, under .xbin/sbx/<tile>/<name>.<uid>, entries xbind made (state.go, snapshot.go); a tile sandbox writes inside cur/upper and its disk image, never an entry on the path
 		return sm, err
 	}
 	if d.Mode == ModeVM {

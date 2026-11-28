@@ -318,7 +318,9 @@ func (p *Plane) createBranch(ctx context.Context, o *op, b string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if _, err := confine.Git(ctx, o.c.Dir, nil, "switch", "--create="+b, "--end-of-options"); err != nil {
+	// the tile's directory from the workspace root, never through a link
+	// (D257): this git writes the repository it runs in
+	if _, err := confine.GitIn(ctx, p.Root, o.c.Dir, nil, "switch", "--create="+b, "--end-of-options"); err != nil {
 		msg := strings.TrimSpace(err.Error())
 		if strings.Contains(msg, "already exists") {
 			return branchExists(o.tile, b)

@@ -128,6 +128,16 @@ func (m *Manager) dirLayer(rel string) string {
 	return k
 }
 
+// claimSessionLayer is claimLayer for a new session's layer key (sessionLayer);
+// "" — a directory in no tile has none — is held: the session gets an
+// ephemeral upper.
+func (m *Manager) claimSessionLayer(key string) (layerClaim, bool, error) {
+	if key == "" {
+		return layerClaim{}, true, nil
+	}
+	return m.claimLayer(key)
+}
+
 // termKey is a tile's own key for its terminal's persistent layer (what
 // its backup holds and a restore or an offload holds: broker termDir).
 func termKey(rel string) string {

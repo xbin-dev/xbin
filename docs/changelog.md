@@ -102,7 +102,315 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - PRs: a PR is listed and read only under its own target (`GET
   /code/prs?target=`, `GET /code/pr`): its store is keyed by the storage
   name, which two paths could share before the fix above.
-
+- **Security: a creation request checked one path and wrote another**
+  (every release up to v0.3.85). `POST /create`, `/builtins/import` and
+  `/templates/new` ran every check — reserved names, who owns the place,
+  what a removed tile left there — on the request's path with only its
+  slashes trimmed, and the writers then trimmed white space too. A member
+  allowed to create tiles (the default) who sent `{"path": " root"}` passed
+  every check as `" root"` and was given, and made the owner of, `root` —
+  the workspace's own page, which runs unsandboxed for everyone — or of
+  any reserved place, or of a removed tile's path with the vault and
+  terminal layer it left. Every creation route (those three, `/clone` and
+  `/git/import`) now takes the path in one form — outer white space and
+  slashes off, once — uses that for every check, the write and the owner
+  entry, and answers 400 for a path a further trim would still change; the
+  check they share refuses a path that is not in that form, for everyone.
+  Upgrading: nothing to change; a path with outer white space or slashes
+  around it still names the same place. Look at who owns `root` and the
+  tiles under `tiles/` in the admin console if people you do not fully
+  trust could create tiles.
+- **Security: a terminal or agent session could get the workspace's
+  `data/`, everyone's homes or the resources' plaintext mounted
+  read-write** (every release with `--isolate`, up to v0.3.85). A session
+  opens in a directory of a tile, which xbind checked and then mounted by
+  its path; the mount follows a symlink in any part of a path. A second
+  session of the same person that exchanged a directory on that path with
+  a link to the workspace root, in a loop, had the first start's mount land
+  on the link's target within a few tries: `apps/mine/a/data` became
+  xbind's `data/` — the accounts file with its password hashes, the vault —
+  read and written from the session, beside the masks that hide it; the
+  same for `homes/` and the decrypted resources under `.xbin/`. Where a
+  tile is nested in a tile the person cannot read, no race was needed: a
+  link above the nested tile showed `data/` read-only to everyone who may
+  read that tile and read-write to a session opened on it. A session's
+  directory, and every tile a member's view shows, is now mounted from the
+  workspace root one path component at a time, following no link: what is
+  authorised (the tile the path names) is what is mounted, or the start
+  fails naming the link (`bind sub <path>: a symlink is in the way`). Who
+  could do it: any member with a terminal or a coding-agent session on a
+  tile of their own. Nothing in a workspace's files changes on upgrade.
+  Where members you would not hand the whole workspace to had terminals,
+  treat the accounts file, the vault and the root token as read: change
+  the passwords and rotate the token ([isolation.md](/docs/isolation.md) →
+  Terminal isolation).
+- **Security: a backend with a `sqlite` resource could have any file xbind
+  can open bound read-write at its database's path** (every release with
+  `--isolate`, up to v0.3.85). A sqlite resource hands its backend
+  `<resource>/<name>.sqlite`, a path inside the resource, where the
+  backend writes. xbind asked whether that path is a directory (a
+  `filesystem` resource's is) and mounted it by its path when it was. A
+  backend that made the name a directory and, as its next generation
+  started, a link to a file — the root token, the accounts file — had that
+  file mounted at its database's path: the look saw the directory, the
+  mount followed the link. xbind no longer asks the disk what a resource's
+  path is: it knows — the resource's decrypted view, or the `.sqlite` file
+  in it — and mounts the view, whatever a backend made of the file's name
+  (a link there leads nowhere inside the sandbox). Who could do it: anyone
+  who writes a tile with a
+  backend and a sqlite resource, their own personal tile included. Nothing
+  in a workspace's files changes on upgrade; what the entry above says of
+  the root token and the accounts holds here too.
+- **Security: an agent session's "changed files" could carry files from
+  outside its directory** (every release with coding-agent sessions under
+  `--isolate`, up to v0.3.85). The snapshot behind a turn's diff ran git
+  with the session's directory mounted by its path. A terminal on the same
+  tile that renamed a directory above it and put a link to the workspace
+  root in its place — no race, any time in the session's life — made the
+  next turn's patch, and the full-diff route, show `data/`'s text files
+  (the accounts file, the sign-in and LLM stores) or another person's home
+  as added files. The directory is now mounted from the workspace root
+  without following a link; with one in the way the snapshot fails and the
+  session's diffs go off. Who could do it: any member with agent sessions
+  on a tile of their own. Nothing to change on upgrade.
+- **Security: a tile nested in another could be made to run on, capture
+  and write to what a link on its path led to** (every release up to
+  v0.3.85; checkpoints since tile deployments). Every directory on a
+  nested tile's path belongs to the outer tile's writers. With one
+  replaced by a link to the workspace root after the tile was registered,
+  the nested tile's backend and its `setup` script started with xbind's
+  `data/` as their code directory; a checkpoint of it captured `data/`'s
+  files as the tile's code, which its pinned backend, its diff and its
+  fetch remote then showed; a tile sandbox's `{source:true}` mount showed
+  it to every session its manager ran; and a deployment's new branch was
+  created and checked out in another tile's repository. Each of those —
+  the backend's code, the setup run, the Go build's working directory, the
+  built binary, the capture, the estimate and the drift count, the tile
+  sandbox's source mount, the branch — now names the tile's directory from
+  the workspace root and follows no link: a start, a build or a capture
+  whose path holds one fails, and its log or its error names the path. Who
+  could do it: a writer of a tile that has another tile nested in it.
+  Nothing to change on upgrade.
+- **Security: the Code panel's git could be pointed at another tile's
+  repository** (every release with `--isolate`, up to v0.3.85). `GET
+  /api/xbin/git/log`, `/git/diff` and `/git/activity` checked that
+  `?component=` is reached without a link, then ran git there by its
+  path. With a directory on that path exchanged for a link in a loop, a
+  request answered with the history, authors and uncommitted changes of a
+  repository the caller may not read — in the test, on the first request.
+  The same held for the git xbind runs when it makes, forks, imports or
+  instantiates a tile, and for the template merge driver it names in an
+  instance's repository, which wrote that configuration into whatever
+  repository the link led to. Each now runs in the directory named from
+  the workspace root, following no link; an endpoint answers a path that
+  holds one with an empty result and the refusal. Who could do it: a
+  writer of the tile the path lies in (a tile's backend included), or a
+  reader of it working with one. Nothing to change on upgrade.
+- **Security: a VM sandbox's file server serves the mounts it was given,
+  never their paths again** (every release with VM sandboxes, up to
+  v0.3.85). The files a VM guest sees are served from its jail, and the
+  server opened each one by its path in the jail whenever the guest asked
+  for a mount. That path holds the session's tile: another session there
+  that replaced a directory on it with a link could lead a guest's mount
+  to another place *inside the jail* — its own `/proc`, read-write, and
+  with it the memory of the VM's monitor. It could not lead outside: the
+  jail holds only that sandbox's mounts. So a guest's root could step
+  from the VM into the VM's own jail, the layer that is there for a VM
+  escape; no other tile's or person's data was in reach. The jail now
+  opens each export once, as it mounts it, and the server serves that
+  very mount — and refuses to start with one that was not handed to it
+  open. Who could do it: someone with a VM terminal (or a VM
+  backend) and a second session on the same tile. Nothing to change on
+  upgrade.
+- **Security: where xbind's run directory is under the workspace, every
+  backend had all of it, read-write** (every release with `--isolate`, up
+  to v0.3.85). xbind keeps its sockets in a tmpfs runtime directory:
+  systemd's `RuntimeDirectory`, `$XDG_RUNTIME_DIR`, or a tmpfs `/tmp`. With
+  none of them — a container, a host whose `/tmp` is on disk, a
+  hand-written unit — it falls back to `<workspace>/.xbin/run` and logs a
+  warning. A backend's sandbox gets a read-write mount for each file
+  resource, which xbind found by looking through the backend's environment
+  for paths under the workspace — and `XBIN_GATEWAY` is one there: its
+  directory, the run directory itself, was mounted in every backend. From
+  inside one: call any other backend's socket directly, with the
+  `X-XBin-User` / `X-XBin-Role` headers xbind sets for a caller and a
+  backend believes — owner on every other tile; remove the LLM listener's
+  socket and listen in its place, for the model traffic and keys of tile
+  sandboxes and terminals; move another backend's socket directory away.
+  A backend now gets, of the run directory, its own instance directory and
+  the gateway socket and nothing else, wherever the run directory is; and
+  only `XBIN_RES_*` paths that are a resource of its own scope are mounted.
+  **Who is affected:** installs whose log has `run dir: no tmpfs runtime
+  dir found` — check with `ls -ld <workspace>/.xbin/run`: a directory
+  there (not a symlink) is the fallback. Others were never exposed. Who
+  could do it: anyone who writes a tile with a backend. Nothing to change
+  on upgrade; on an affected install with tile authors you would not hand
+  the workspace to, treat every tile's data and the LLM keys as read, and
+  give xbind a runtime directory (`RuntimeDirectory=xbin` in the unit).
+- **Security: a `filesystem` resource taken down as its backend started
+  gave the backend every resource of its scope** (every release with
+  `--isolate`, up to v0.3.85). The same search decided what a path was by
+  looking at the disk: a filesystem resource whose view had just been
+  unmounted (a seal, a data operation) was "not a directory", so it was
+  read as a sqlite file and its parent — the scope's directory, with every
+  mounted view of the scope in it — was mounted read-write. A resource's
+  view is now mounted only when it is mounted, and never its parent: a
+  backend whose resource is not there fails that start with the reason
+  (`its data namespace … isn't mounted`), as a deployment's backend
+  already did. Who could do it: a writer of a
+  tile, by luck of timing. Nothing to change on upgrade.
+- **A confined run that cannot start says why at once.** A Go backend's
+  build whose sandbox could not be built — a tile path that holds a link,
+  now — waited fifteen seconds and failed with `egress: i/o timeout`; the
+  build log now carries the sandbox's own reason, at once.
+- **A tile whose directory is a symlink is left out of a member's
+  terminal view** instead of failing the terminal's start (or, before the
+  fix above, being shown through the link) — also when it becomes one
+  while the terminal starts: the session opens without that tile and says
+  so in its first lines (`xbin: <path> is not shown here: …`). A tile you
+  may read is somebody else's to change, and its writers could otherwise
+  keep you out of your own terminal by swapping its path in a loop. Your
+  session's own directory stays strict: a symlink on its path fails the
+  start. xbind has never registered a tile reached through a symlinked
+  directory, and a terminal on a path that holds a symlink was already
+  refused; nothing that worked changes. A workspace root reached through
+  symlinks, an operator's `homes/` or `data/` symlinked to another disk,
+  and one person's home linked elsewhere (`homes/<user>` → a directory on
+  another disk) work as before.
+- **Without `--isolate`, a tool xbind runs in a tile's directory works in
+  that directory or not at all.** There is no sandbox without isolation,
+  but git or a Go build that xbind starts in a tile's directory is now
+  started in the directory at that path — opened from the
+  workspace root without following a symlink — and fails, naming the
+  path, when one is on the way. Before, it ran wherever the link led.
+  Nothing registered as a tile has a symlink on its path, so nothing that
+  worked changes.
+- **A directory swapped for a symlink while xbind rescans is never listed
+  as a tile.** A sub-directory of a tile that its writers exchanged with a
+  link during a rescan could be registered as a tile "whose `xbin.json`
+  can't be read", or as one for the `index.html` the link led to; xbind
+  then made it a repository and listed it until the next rescan. The scan
+  now opens each directory once and reads its manifests there.
+- **A rescan that cannot read a tile keeps it.** Running out of file
+  descriptors, an I/O error or a permission that changed while xbind
+  rescanned used to read as "no manifest": the tile left the registry, its
+  backend stopped and its partitions were marked orphaned, until the next
+  rescan. Only a directory that is gone (or is no longer a directory)
+  removes a tile now; anything else keeps what the last rescan read, shows
+  on the tile what could not be read (`manifestError`: "this scan read the
+  tile only in part — …") and in xbind's log, and is settled by the next
+  rescan. Rescans are also cheaper: a workspace with large source trees
+  rescans in about half the time of v0.3.79 (only directories that hold an
+  `xbin.json`, `scope.json` or `index.html` are opened).
+- **A terminal is no longer disconnected by a burst of small output.** A
+  shell echoes pasted text a character at a time, and a script can print
+  hundreds of short lines at once; each piece was queued to the browser on
+  its own, and a client 64 pieces behind was dropped and had to reconnect
+  and replay — in the middle of a paste, or just as a session that could
+  not start said why. Output waiting for a client is sent as one piece
+  now; a client that really cannot keep up is still dropped and
+  reconnects, as before.
+- **Security: a terminal could be started on another session's
+  pseudo-terminal** (every release up to v0.3.85; rare). The library xbind
+  opened pseudo-terminals with asks the kernel for a new terminal's number
+  in a way Go's runtime does not allow for: when the runtime moved the
+  opening goroutine's stack at that instant (it does while it collects
+  garbage) the number read was 0, and the terminal opened for the new
+  program was `/dev/pts/0` — whichever terminal has that number: on a
+  server usually the oldest terminal session xbind runs, in a tile's
+  sandbox the first terminal an agent or an exec opened there. Most of the
+  time the kernel refuses to hand a session's terminal to a second
+  session, and the terminal, the agent's terminal or the tool did not
+  start (`spawn shell: fork/exec /proc/self/exe: operation not
+  permitted`); where terminal 0 had no session of its own at that moment —
+  or the opener is root in a VM, which may take one over — the new program
+  ran on it: its output shown to, and its input typed by, whoever has that
+  terminal. Who could do it: nobody on purpose — it is a race inside
+  xbind, seen in about one start in several thousand under load — but
+  anyone who may open terminals can repeat starts. xbind opens
+  pseudo-terminals itself now: the slave is handed out by its own master
+  and is never looked up by a name. Nothing to change on upgrade.
+- **Security: with per-scope uids, a backend could have xbind chown any
+  file to it** (`--scope-uids`, xbind as root; every release up to
+  v0.3.85). At each provision xbind handed a scope's data directory
+  (`data/resources/<scope key>`) to the scope's uid with a walk by path
+  and a chown that follows links: a link the scope's uid put there — or a
+  directory swapped for one mid-walk, or a hard link to a file from
+  outside — made xbind give that file (the vault, the accounts, a system
+  file) to the backend's uid. Who could do it: a writer of a tile whose
+  backend runs under a per-scope uid. Now the walk goes by descriptor and
+  follows nothing: each entry is chowned through a descriptor of the entry
+  itself; links, devices, a regular file with more than one link, and
+  anything on another filesystem are left as they are. Nothing to change
+  on upgrade.
+- **Security: clone copied files from outside the source tile** (every
+  release up to v0.3.85). `POST /api/xbin/clone` walked the source on the
+  host by path; a writer of the source swapping one of its directories for
+  a link to `<ws>/.xbin`, `<ws>/data` or someone's home while it was copied
+  got any file xbind can read written into their new tile — the owner
+  token, the accounts, the vault. Its path rewrite read and wrote the new
+  tile's files by path too: with the new tile in a tree a session still
+  writes, a link swapped in made xbind rewrite any file it can write that
+  names the source (the workspace's grants). Who could do it: a writer of
+  a tile who may create one. The source is now read by descriptor,
+  following no link, and the copy written through the new tile's
+  directory alone; the rewrite reads and writes each file through opens
+  of that very file. A link in the source is still copied as a link, its
+  target as it reads; an entry that changes under the copy fails it
+  (`copy failed: … changed while it was read`). Nothing to change on
+  upgrade.
+- **Security: creating a tile wrote through links on the way, and a
+  member could make a tile of someone's directory** (every release up to
+  v0.3.85). `/create` (and `bx new`'s local write) looked whether a file
+  was there and then wrote it by path, and made the tile's directory with a
+  plain `mkdir -p`; clone and git import made their target directory the
+  same way. A member who turned their tile into a plain directory
+  (dropping its `xbin.json`), linked a directory inside it elsewhere, and
+  created a tile there made xbind create directories and files anywhere it
+  can write; a link put at a file's name between the look and the write
+  made it truncate and overwrite that file with the scaffold. Now the new
+  tile's directory is made beneath the workspace following no link (a link
+  on the way refuses the creation, 400 for `/create`, 409 for clone and git
+  import), `/create` writes each file by one exclusive create that follows
+  none (a name that is there, a link included, is left as it is), a failed
+  creation removes only what it made, and one creation at a path runs at a
+  time (409 for a second). The git runs that fill an imported tile, and
+  those after a clone or a create, run in the new directory named from the
+  workspace root, following no link either (the entry on the Code panel's
+  git, above): a link put on its path after it was made fails them. And who
+  may make a tile of a directory already there with files in it, or take a
+  removed tile's leftovers at its path: an admin, unattributed automation,
+  the path's owner when that is the person, or an admin of the org that
+  owns it — no longer any member, nor an org member with Create who isn't
+  its admin (409 for the files, 403 for the leftovers;
+  [changes/2026-11-27-existing-directories.md](/docs/changes/2026-11-27-existing-directories.md),
+  [auth.md](/docs/auth.md) §Creating tiles).
+- **Security: the blob API read and wrote through links a backend left in
+  the volume** (every release with blob resources, up to v0.3.85). A
+  resource's volume is its scope and name, not its type, and a
+  `filesystem` or `sqlite` resource's volume is bound into the scope's
+  backends, which write it directly. A tile writer could have the backend
+  put a link to the owner token (or to any file xbind can read or write)
+  in its filesystem volume, re-declare the resource a `blob` in
+  `scope.json`, and read the file through `GET /api/xbin/blob/…` — the
+  owner token, so the workspace — or overwrite or delete it with
+  `PUT`/`DELETE`; a FIFO there hung the request. Who could do it: anyone
+  who writes a tile that roots a scope and runs a backend, a member's
+  personal tile included. Now no blob operation leaves the volume or
+  follows a link: a read opens only a regular file or a directory, with
+  no link on the way, and serves the file it opened; a `PUT` writes beside
+  the name and renames over it (a link there is replaced, never written
+  through); a `DELETE` removes a link itself. And a volume that was ever
+  mounted as a filesystem or sqlite resource is refused on the blob plane
+  (409; xbind records each volume's type in `data/resource-types/`).
+  Nothing to change on upgrade: a volume with no record takes the type it
+  is declared with when it next mounts. From now on re-declaring a
+  filesystem or sqlite resource as a blob is refused, and a link or FIFO
+  in a blob volume answers 404
+  ([changes/2026-11-27-blob-volume-types.md](/docs/changes/2026-11-27-blob-volume-types.md);
+  [resources.md](/docs/resources.md), "Changing a resource's type"). A
+  blob named `index.html` is now served, where its URL answered a
+  redirect to its directory's listing.
 - **Security: a backend could have xbind send its tile's requests to
   another tile's backend** (every release up to v0.3.85). A backend's listen
   socket lives in a directory its own sandbox writes, and xbind — for every

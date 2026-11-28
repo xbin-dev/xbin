@@ -125,6 +125,15 @@ type Mount struct {
 	Path string `json:"path"`
 	RO   bool   `json:"ro,omitempty"`
 	File bool   `json:"file,omitempty"` // a single file, bound from its export dir
+	// FD, in the shim's own spec only (never sent to a guest), is the
+	// jail's init's descriptor of the export: the mount it made at Path,
+	// opened O_PATH by the walk that made it — no symlink followed — right
+	// after its binds. The shim serves that file and never resolves Path:
+	// a directory on Path is the session's tile's to replace with a link
+	// while the VM runs, and a guest asks for its exports when it likes.
+	// 0: none was passed (a root whose mount points are not walked), and
+	// the shim opens Path.
+	FD int `json:"fd,omitempty"`
 }
 
 // Exec starts one session.

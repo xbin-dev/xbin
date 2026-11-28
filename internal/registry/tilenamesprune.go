@@ -28,6 +28,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/layers"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -86,8 +87,10 @@ func (n *tileNames) prune(root string, walked map[string]bool, scopes map[string
 	n.mu.Unlock()
 
 	var gone, back, drop []string
+	there := presence(root)
+	defer there.close()
 	for _, p := range look {
-		if !skip[p] && !exists(root, p) {
+		if !skip[p] && !there.is(p) {
 			gone = append(gone, p)
 		}
 	}
@@ -104,7 +107,7 @@ func (n *tileNames) prune(root string, walked map[string]bool, scopes map[string
 		}
 		for _, p := range ripe {
 			switch {
-			case exists(root, p):
+			case there.is(p):
 				back = append(back, p)
 			case rec[p] || taking[util.CompKey(p)] || otherScope(scopes, p) || len(nameState(root, p)) > 0:
 			default:
@@ -170,9 +173,35 @@ func nameState(root, p string) []string {
 	return present(root, rels)
 }
 
-// exists reports whether the workspace-relative path is on disk (no link
-// followed).
-func exists(root, rel string) bool {
-	_, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel)))
-	return err == nil
+// presence answers whether a claim's directory is there, as the scan sees
+// directories (scan.go): reached from the workspace root without a link,
+// gone only when that says nothing is there (fsutil.Gone). A directory that
+// can't be looked at for another reason — or a root that can't be opened —
+// is there: a transient error never makes a claim absent.
+func presence(root string) dirPresence {
+	d, err := fsutil.OpenDir(root)
+	return dirPresence{d, err}
+}
+
+type dirPresence struct {
+	root *fsutil.Dir
+	err  error
+}
+
+func (p dirPresence) is(rel string) bool {
+	if p.err != nil {
+		return true
+	}
+	d, err := p.root.Dir(rel)
+	if err == nil {
+		d.Close()
+		return true
+	}
+	return !fsutil.Gone(err)
+}
+
+func (p dirPresence) close() {
+	if p.err == nil {
+		p.root.Close()
+	}
 }

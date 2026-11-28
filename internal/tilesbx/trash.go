@@ -93,7 +93,7 @@ func (q *trashQueue) work() {
 		dir := q.cur.dir
 		q.mu.Unlock()
 		ctx, cancel := context.WithTimeout(context.Background(), trashTimeout)
-		if err := q.remove(ctx, dir); err != nil {
+		if err := q.remove(ctx, dir); err != nil { // bind-ok: a state directory xbind itself moved into .xbin/sbx's .trash and queued: its own entry
 			// left in .trash: the next boot queues it again
 			slog.Warn("tile sandboxes: removing old state", "dir", dir, "err", err)
 		}

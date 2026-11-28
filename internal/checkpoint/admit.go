@@ -285,7 +285,8 @@ func (s *Store) Estimate(ctx context.Context, src Source) (Estimate, error) {
 	if err := src.check(); err != nil {
 		return Estimate{}, err
 	}
-	res, err := s.script(ctx, confine.Cmd{Dir: src.WorkTree, ReadOnlyDir: true, MaxOutput: estimateMax}, estimateScript, src.WorkTree)
+	// the work tree from the workspace root, never through a link (capture.go pass)
+	res, err := s.script(ctx, confine.Cmd{Root: s.Root, Dir: src.WorkTree, ReadOnlyDir: true, MaxOutput: estimateMax}, estimateScript, src.WorkTree)
 	if err != nil {
 		if _, exit := confine.ExitCode(err); exit && len(res.Stdout) > 0 {
 			// the walk ran and met what it couldn't read

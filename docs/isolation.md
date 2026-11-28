@@ -28,6 +28,49 @@ mounted. Its own source is read-only at runtime, so **persist state only in a
 resource dir**; anything you write elsewhere lands in a throwaway overlay and is
 gone on the next restart ([resources.md](/docs/resources.md)).
 
+**Every mount is of the directory xbind named, never of where a link
+leads** (D257). A tile's directory — and anything in it: a directory a
+session opens in, a tile nested in another tile, a file inside a resource —
+is its writers' to rename and replace at any moment, so a look at such a
+path says nothing about what is there when the sandbox is built. xbind
+therefore mounts it from the workspace root (or the resource's own mount),
+opening one path component at a time and following no symlink: what a
+backend, a `setup` script, a build, a terminal, a coding-agent session or a
+tile sandbox is shown at a tile's path is what that path reaches through
+real directories. A symlink anywhere on the way — put there before the
+start, or swapped in while it runs — fails the start with the path named
+(`bind sub <path>: a symlink is in the way`); nothing of the link's target
+is mounted. A symlink *inside* your tile that your own code follows is
+untouched: it resolves inside the sandbox, where only your mounts exist.
+What a tile cannot do is make xbind mount another tile, another person's
+home, or xbind's own `data/` and `.xbin/` at its path.
+
+**A resource is mounted as what xbind knows it to be, and only while it is
+there.** A `filesystem` or `sqlite` resource reaches your backend as its
+decrypted view, mounted read-write at the path in `XBIN_RES_<NAME>` (for
+sqlite, the `.sqlite` file's path in that view). xbind does not look at
+the disk to decide what such a path is, and mounts nothing else your
+environment names: only resources of your tile's own scope. A view that is
+not mounted when your backend starts — the vault was just sealed, a data
+operation is under way — fails that start with the reason; its parent
+directory, which holds the scope's other resources, is never mounted in
+its place.
+
+**Of xbind's run directory a backend has its own instance directory and
+the gateway socket — nothing else**, wherever the run directory is (a
+tmpfs runtime directory, or `<workspace>/.xbin/run` on a host that has
+none). Your backend listens on `$XBIN_SOCKET` in that instance directory
+and xbind reaches it there: it opens the socket beneath the run directory
+without following a link and, under `--isolate`, connects only to a
+listener made by a process of that generation's own sandbox. The two rules
+are one: no backend can reach another backend's socket past xbind — where
+the identity headers xbind sets for a caller would be believed from anyone
+— because that socket is not in its sandbox; and none can put its own
+socket, or a link, where xbind looks for another's, because it writes only
+its own instance directory. xbind's other sockets there (the LLM-only
+listener, ingress forward doors) are in no sandbox at all: a sandbox that
+may use one reaches it at its gateway address, through a relay xbind runs.
+
 Two things always work regardless of the network:
 
 - **The gateway.** Reaching xbind and calling other components (subject to your
@@ -73,7 +116,11 @@ tile is written from inside sandboxes (terminals, coding agents). So none of
 it runs with xbind's privileges: each tool runs in a **throwaway sandbox**
 that sees only the paths it needs, has no capabilities, and no network
 unless the job is a fetch. Whatever your repo makes git do stays inside that
-box, with your own tile.
+box, with your own tile. And the box holds *your tile*: its directory is
+mounted from the workspace root without following a symlink (§The backend
+sandbox), so a directory swapped for a link — to another tile's
+repository, to xbind's `data/` — fails the run with the path named instead
+of pointing the tool there.
 
 What that means when you build a **Go backend** (`--isolate` workspaces):
 
@@ -95,7 +142,11 @@ helpers included) no longer applies to it.
 
 Workspaces without isolation have no sandbox to use: their backends and
 terminals already run as the xbind user, and these tools run directly, with
-system/global git config and repo hooks switched off.
+system/global git config and repo hooks switched off. One thing holds
+there too: a tool xbind starts in a tile's directory works in the directory
+at that path — opened from the workspace root without following a symlink —
+or fails naming the path; it is never started where a link on the path
+leads (D257).
 
 **Checkpoints** of a tile ([tile-deployments.md](/docs/tile-deployments.md))
 are confined too: git runs over a private bare repository,
@@ -290,6 +341,23 @@ Either way it holds for **every** terminal, including one on a tile you own:
 a rogue agent in a component terminal can touch **only its own component and
 `$HOME`**, and can read code but not secrets.
 
+**The directory a session opens in is the one xbind decided on** (D257). A
+session is authorised on the tile its path names; its directory, and each
+tile a member's view shows, is then mounted from the workspace root without
+following a symlink (§The backend sandbox, above). A path that holds a
+symlink when the session is asked for is refused (`… is not a directory
+reached without a link`); one whose directory another session replaces with
+a symlink afterwards — however late — fails the start, naming the link.
+That strictness is for your session's own directory. A tile your view only
+*shows* (read-only, because you may read it) is other people's to change:
+one whose directory is a symlink when the view is built, or becomes one
+while your terminal starts, is left out — the session opens without it and
+says so in its first lines (`xbin: <path> is not shown here: …`) — so
+nobody who writes a tile you can read can keep you out of your own
+terminal. It is never shown through the link. Two directories of a tile
+exchanged by a rename are both the tile's own: the session opens on
+whichever stands at its path.
+
 For ADMIN terminals the masks hide the secrets' *contents*; the mount table
 may still hint at their *existence*. The workspace's per-resource encrypted
 stores are each a gocryptfs mount under `.xbin/resenc/…` named after the
@@ -424,6 +492,14 @@ rootfs). Other users get their own homes — configs don't mix. (Hygiene, not a
 security boundary — the filesystem user is the same; the API credential,
 though, is per-session and tile-scoped, see docs/overview/09-terminals.md.)
 
+An operator may keep homes on another disk: `homes/` itself, or one
+person's `homes/<user>`, can be a symlink to a directory elsewhere, and a
+terminal's `$HOME` is that directory. Those are the only links xbind
+follows when it builds a sandbox — `homes/` is masked in every sandbox, so
+only xbind and the operator make entries there. A link *inside* a home, or
+anywhere a sandbox can write, is never followed for a mount (§The backend
+sandbox).
+
 **On a tile that isn't only yours and that you haven't trusted, `$HOME` is
 this tile's copy of your home** (D245): the session reads your real home
 and writes to a copy-on-write layer kept for you on that tile
@@ -500,7 +576,11 @@ The base rootfs's own links (`/lib → usr/lib`, `/var/run → /run`) are
 followed, inside the sandbox, and so are the workspace root's own (an
 operator's `homes/` → `.homes`, or → another disk in a namespace terminal
 only: no sandbox writes the workspace root; a link in a tile's directory is
-refused). A link the layer holds at a *file*
+refused). What is mounted *there* follows the same line: a path of xbind's
+or the operator's own — the workspace root wherever its own path leads,
+`homes/` on another disk, a host driver library — is opened with its links
+followed, once, and that file is the one mounted; a path in a tile never is
+(§The backend sandbox). A link the layer holds at a *file*
 mount point — an apt-installed `/usr/bin/nvidia-smi` (a Debian alternatives
 link) under a GPU terminal — is covered by the mount, not followed: the
 sandbox sees the host's file there, and the layer keeps its link. A symlink
@@ -642,7 +722,11 @@ VM. Everything around it stays the same:
   the same path in the guest, served from outside the VM. Read-only mounts are
   read-only; masked paths (`.xbin/`, `data/`, other homes) are empty; tiles
   you may not read aren't there. The file server runs outside the VM, under
-  the host's enforcement, and a guest can't walk out of what it was given.
+  the host's enforcement, and a guest can't walk out of what it was given:
+  each mount is opened once, as the VM's jail is built, and that is what the
+  guest is served whenever it mounts it — a symlink put on its path later
+  changes nothing, and a VM whose jail did not hand its mounts over open
+  does not start (D257).
 - **The same network.** The guest sits behind the same egress relay, under
   the same scope and grants. Root in the guest can reconfigure its own
   interfaces but can't widen what leaves. `$XBIN_URL` works as usual.

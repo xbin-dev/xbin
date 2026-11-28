@@ -8,10 +8,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
 
 	"github.com/xbin-dev/xbin/internal/agent/acp"
+	"github.com/xbin-dev/xbin/internal/pty"
 )
 
 // The terminal/* half: a PTY per terminal/create, in the session's

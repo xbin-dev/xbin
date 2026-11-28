@@ -865,10 +865,11 @@ func TestRunDirPerDeployment(t *testing.T) {
 	spec := r.launchSpec(nonPrimary(c, "dev"), "/bin", spDev.dir, spDev.env, sandbox.EgressPolicy{}, "")
 	sawOwn := false
 	for _, b := range spec.Binds {
-		if within(b.Src, spMain.dir) || within(b.Dst, spMain.dir) || within(spMain.dir, b.Src) && b.Src != "/" {
+		if src := b.Source(); within(src, spMain.dir) || within(b.Dst, spMain.dir) || within(spMain.dir, src) && src != "/" {
 			t.Errorf("dev's sandbox binds %+v, which holds or is main's run dir", b)
 		}
-		sawOwn = sawOwn || b.Src == spDev.dir && b.Dst == spDev.dir && !b.RO
+		// (its own run dir, named from the run directory by its own entry)
+		sawOwn = sawOwn || b.Src == r.RunDir && b.Sub == sockDev && b.Dst == spDev.dir && !b.RO
 	}
 	if !sawOwn {
 		t.Errorf("dev's sandbox doesn't bind its own run dir read-write: %+v", spec.Binds)

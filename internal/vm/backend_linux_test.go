@@ -234,6 +234,7 @@ func (b *vmBackend) start(t *testing.T, m *Manager, vcpus int, entry string, arg
 		HostUID:      os.Getuid(),
 		HostGID:      os.Getgid(),
 		Unprivileged: true,
+		NoFollow:     true, // as every spec xbind launches: the jail passes its exports open (D257)
 	}
 	if err := m.Apply(context.Background(), spec, Options{
 		VCPUs: vcpus, MemMiB: 512, Hostname: "b",

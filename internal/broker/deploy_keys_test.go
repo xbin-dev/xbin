@@ -362,7 +362,7 @@ func TestResKeysNameRule(t *testing.T) {
 	})
 	dst := &restoreDst{b: b, comp: "apps/x"}
 	defer dst.close()
-	if _, err := dst.resource("", "wsfiles"); err == nil || !strings.Contains(err.Error(), "workspace scope") {
+	if _, err := dst.resource("", "wsfiles", "filesystem"); err == nil || !strings.Contains(err.Error(), "workspace scope") {
 		t.Errorf("files under the workspace scope: %v", err)
 	}
 }

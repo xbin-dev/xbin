@@ -38,6 +38,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -162,4 +163,26 @@ func inTileNotInert(comps map[string]*Component, refused map[string]NameRefusal,
 			return true
 		}
 	}
+}
+
+// layerCandidates fills, from one scan's walk, the directories each old
+// layer may be for (their CompKey is its name). The walk lists; nothing is
+// opened again. When a directory could not be listed (for a reason other
+// than its being gone), what lies beneath it is unknown — a victim's
+// directory may be there — so no layer is attributed at all: the first boot
+// leaves every one unused (logged), and their terminals start fresh.
+func layerCandidates(old map[string][]string, sc *scan) map[string][]string {
+	for dir, err := range sc.nolist {
+		if !fsutil.Gone(err) {
+			slog.Warn("tile names: the first boot could not list every directory ("+dir+": "+errText(err)+"): no terminal layer from before is attributed to a directory; their terminals start fresh", "layers", len(old))
+			return nil
+		}
+	}
+	for _, rel := range sc.dirs {
+		k := util.CompKey(rel)
+		if ds, ok := old[k]; ok {
+			old[k] = append(ds, rel)
+		}
+	}
+	return old
 }
