@@ -298,13 +298,14 @@ bx homes status                        where each person's home is kept:
                                        a moved home's verified digest and
                                        its kept original (path, size, since),
                                        how many of the person's homes on
-                                       tiles the volume holds, and the kept
-                                       originals of those a move took
+                                       tiles the volume holds, and their
+                                       unencrypted tile homes from before
+                                       the move (kept, not carried over)
 bx homes migrate <user>                move the person's unencrypted home
                                        into their encrypted volume now:
                                        preflight, copy, verify, switch over
                                        (admin; the person must have no open
-                                       session). Prints the outcome — encrypted,
+                                       session, on any tile). Prints the outcome — encrypted,
                                        not moved and why (with the entry's
                                        path), or still migrating and why (run
                                        it again to resume) — and fails unless
@@ -312,10 +313,10 @@ bx homes migrate <user>                move the person's unencrypted home
                                        homes/<user> is never changed: it is
                                        kept, unencrypted, as it was. The
                                        person's homes on tiles they have not
-                                       trusted move with it, each verified,
-                                       their originals kept too. An
-                                       unfinished move says where its copy
-                                       is kept
+                                       trusted are not carried over: kept as
+                                       they are; the next session on such a
+                                       tile has a new one. An unfinished
+                                       move says where its copy is kept
 bx homes migrate --drop <user>         remove an unfinished move's copy (a
                                        volume still being filled, never a
                                        home) so that a move starts afresh

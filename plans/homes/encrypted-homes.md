@@ -1740,10 +1740,11 @@ Riskiest unknowns, in order:
    forgets the tile's home. Nothing of the real home is reachable that
    way (the fd is the tile home's). Not fixed: the hold cannot revoke an
    open file.
-11. **A deleted migrated account's kept tile originals** (data-loss F6).
+11. **A deleted migrated account's kept tile homes** (data-loss F6).
    The admin step for a deleted account's kept original (`homes/<id>`)
-   must also name `data/home-copies/<id>/`: the old account's kept tile
-   originals there reach the next account of that id — listed as its
+   must also name `data/home-copies/<id>/`: the old account's plaintext
+   tile homes there (kept, not carried over by its move, §3.17) reach the
+   next account of that id — listed as its
    `.kept` rows if its home is encrypted, bound in its sessions if
    plaintext. Not changed in code; it belongs with the retired-ids
    decision (§9.0, decision 5).
