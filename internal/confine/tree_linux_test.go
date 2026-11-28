@@ -280,10 +280,14 @@ func noXattrFS(t *testing.T, root string) string {
 	go func() { served <- cmd.Wait() }()
 	end := func() error {
 		_ = stop.Close()
+		// its exit is its unmount's end: a second on a quiet machine, over
+		// half a minute where hundreds of sandboxes' FUSE mounts come and
+		// go at once (a local run's 48 test processes); the bound is a
+		// hang guard, not a budget
 		select {
 		case err := <-served:
 			return err
-		case <-time.After(30 * time.Second):
+		case <-time.After(3 * time.Minute):
 			_ = cmd.Process.Kill()
 			return fmt.Errorf("the noxattr FUSE server didn't exit: killed (%v)", <-served)
 		}

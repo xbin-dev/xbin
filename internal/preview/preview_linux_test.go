@@ -53,19 +53,21 @@ func (f fixedHost) OpenPreview(string, time.Duration, any) (http.Handler, func()
 // its own lo.
 func TestSandboxReachesOnlyTheSocket(t *testing.T) {
 	testRootfs(t)
-	hostLn, err := net.Listen("tcp", "127.0.0.1:19041")
+	// listeners the test keeps open: ports of the kernel's choosing (a
+	// fixed one is another run's on the same host)
+	hostLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer hostLn.Close()
-	probes := []string{"127.0.0.1:19041"}
+	probes := []string{hostLn.Addr().String()}
 	if addrs, _ := net.InterfaceAddrs(); true {
 		for _, a := range addrs {
 			if ipn, ok := a.(*net.IPNet); ok && !ipn.IP.IsLoopback() && ipn.IP.To4() != nil {
-				ln, err := net.Listen("tcp", net.JoinHostPort(ipn.IP.String(), "19042"))
+				ln, err := net.Listen("tcp", net.JoinHostPort(ipn.IP.String(), "0"))
 				if err == nil {
 					defer ln.Close()
-					probes = append(probes, net.JoinHostPort(ipn.IP.String(), "19042"))
+					probes = append(probes, ln.Addr().String())
 				}
 				break
 			}
@@ -105,7 +107,7 @@ func TestSandboxReachesOnlyTheSocket(t *testing.T) {
 // picture, snapshot — and the page's own attempts to leave fail.
 func TestRenderStaticPage(t *testing.T) {
 	fs := testRootfs(t)
-	hostLn, err := net.Listen("tcp", "127.0.0.1:19043")
+	hostLn, err := net.Listen("tcp", "127.0.0.1:0") // kept open: the kernel's port
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +128,7 @@ func TestRenderStaticPage(t *testing.T) {
 		fmt.Fprint(w, `<!doctype html><title>probe</title><h1>Hello preview</h1><button>Press</button><p id=o>…</p>
 <script type=module>
 const t = async (u) => { try { await fetch(u, {mode:'no-cors'}); return 'reached'; } catch { return 'blocked'; } };
-o.textContent = 'host-loopback:' + await t('http://127.0.0.1:19043/') + ' secure:' + isSecureContext;
+o.textContent = 'host-loopback:' + await t('http://`+hostLn.Addr().String()+`/') + ' secure:' + isSecureContext;
 </script>`)
 	})
 	svc := &Service{Host: fixedHost{mux}, Rootfs: fs, Uncapped: true}
