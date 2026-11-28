@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"os"
 	"path"
@@ -478,12 +479,15 @@ type Registry struct {
 	// nameRefused: the directories the last scan did not register for their
 	// names (tilenames.go), by path.
 	nameRefused map[string]NameRefusal
-	layerAlias  map[string]bool // directories whose terminal layer is the one the first boot found (tilenamesalias.go)
-	unexplained []string        // name-keyed state no owner explains (tilenamesorphans.go)
-	looked      bool            // unexplained was computed by this process
-	wsBadRes    string          // invalid workspace resource names last warned about (resnames.go)
-	views       viewCache       // deployment views and the checkpoints they read (deployview.go)
-	partScan    partitionScan   // serializes Rescan; what it logged (partition.go)
+	unexplained []string // name-keyed state no owner explains, terminal layers aside (tilenamesorphans.go)
+	// the terminal layers no owner explains (the first maxUnexplained) and
+	// how many
+	unexplainedLayers     []string
+	unexplainedLayerCount int
+	looked                bool          // unexplained was computed by this process
+	wsBadRes              string        // invalid workspace resource names last warned about (resnames.go)
+	views                 viewCache     // deployment views and the checkpoints they read (deployview.go)
+	partScan              partitionScan // serializes Rescan; what it logged (partition.go)
 }
 
 func Open(root string) (*Registry, error) { return OpenSealed(root, nil) }
@@ -505,20 +509,12 @@ func (r *Registry) Rescan() error {
 	comps := map[string]*Component{}
 	scopes := map[string]*ScopeManifest{}
 	pinned := map[string]*PinnedCode{} // tiles whose primary is pinned (deployview.go)
-	fresh, err := r.names.peekFresh(r.Root)
-	if err != nil {
-		return err
-	}
-	var oldLayers map[string][]string // the first boot: each terminal layer from before → the directories it may be for (tilenamesalias.go)
-	if fresh {
-		oldLayers = oldLayerKeys(r.Root)
-	}
 
 	// The walk only lists: which directories there are, and which of them
 	// hold one of the three names a tile is known by. What those hold is
 	// read afterwards, through one descriptor per directory (scanDir).
 	sc := r.newScan(comps, scopes, pinned)
-	err = filepath.WalkDir(r.Root, func(p string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(r.Root, func(p string, d fs.DirEntry, err error) error {
 		rel, _ := filepath.Rel(r.Root, p)
 		rel = filepath.ToSlash(rel)
 		if err != nil {
@@ -549,9 +545,6 @@ func (r *Registry) Rescan() error {
 	}
 	sc.read()
 	r.reads, r.scanned = sc.reads, [2]int{len(sc.dirs), sc.opened}
-	if len(oldLayers) > 0 {
-		oldLayers = layerCandidates(oldLayers, sc) // the walk's listing: no directory opened again
-	}
 
 	ws := WorkspaceManifest{Schema: 1}
 	if b, err := os.ReadFile(filepath.Join(r.Root, "xbin.json")); err == nil {
@@ -569,16 +562,14 @@ func (r *Registry) Rescan() error {
 		paths = append(paths, p)
 	}
 	recorded := func() []string { return recordedPaths(r.Root, ws) }
-	nameRefused, fresh, err := r.names.admit(r.Root, paths, recorded)
+	complete := sc.complete() // the first boot ends only with a scan that read everything (tilenames.go)
+	nameRefused, fresh, err := r.names.admit(r.Root, paths, recorded, complete)
 	if err != nil {
 		return err
 	}
 	for p := range nameRefused {
 		delete(comps, p)
 		delete(pinned, p)
-	}
-	if fresh && len(oldLayers) > 0 {
-		r.names.aliasLayers(r.Root, oldLayers, scopes, func(d string) bool { return inTileNotInert(comps, nameRefused, d) })
 	}
 	for p, sm := range scopes { // a scope at or inside an inert entry provisions nothing
 		if nr, ok := nameRefused[p]; ok {
@@ -598,15 +589,18 @@ func (r *Registry) Rescan() error {
 	r.settlePartitions(comps, scopes, sealedView(ws, sealed, nil)) // before the lock: the mode store may read the registry
 
 	held := r.keys.resolve(r.Root, scopes, sealedScopes(comps), &r.names, fresh) // one holder per data key (D118)
-	if !fresh {
-		walked := make(map[string]bool, len(paths))
-		for _, p := range paths {
-			walked[p] = true
-		}
-		r.names.prune(r.Root, walked, scopes, nameRefused, recorded) // a claim long gone with nothing left to protect goes (tilenamesprune.go)
+	walked := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		walked[p] = true
 	}
-	_ = r.names.save(r.Root) // the scan's claims on disk before it is published; a failure is retried at the next change
-	alias := r.names.aliasSet()
+	// a claim long gone with nothing left to protect goes; at the first boot
+	// too, so that the second changes nothing (tilenamesprune.go)
+	r.names.prune(r.Root, walked, scopes, nameRefused, recorded)
+	if !fresh || complete {
+		_ = r.names.save(r.Root) // the scan's claims on disk before it is published; a failure is retried at the next change
+	} else {
+		slog.Warn("tile names: the first boot could not read every directory: names are kept in memory, and the next scan is again the first boot's", "kept", len(sc.kept), "unlisted", len(sc.nolist))
+	}
 	r.mu.Lock()
 	r.warnWorkspaceResources(ws)
 	r.keys.held = held
@@ -618,7 +612,7 @@ func (r *Registry) Rescan() error {
 			c.ManifestErr += sm.Err
 		}
 	}
-	r.components, r.scopes, r.workspace, r.sealed, r.nameRefused, r.layerAlias = comps, scopes, ws, sealed, nameRefused, alias
+	r.components, r.scopes, r.workspace, r.sealed, r.nameRefused = comps, scopes, ws, sealed, nameRefused
 	look := !r.looked
 	r.looked = true
 	r.mu.Unlock()

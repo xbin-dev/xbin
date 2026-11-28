@@ -471,6 +471,9 @@ func (s *Server) owningComponent(cleaned string) string {
 	if c, _, ok := s.Reg.Resolve(cleaned); ok {
 		return c.Path
 	}
+	if s.Reg.TreeOf(cleaned).Inert != nil {
+		return "" // at or inside an inert entry: no tile's, never the first segment's (registry TreeOf)
+	}
 	if i := strings.IndexByte(cleaned, '/'); i >= 0 {
 		return cleaned[:i]
 	}

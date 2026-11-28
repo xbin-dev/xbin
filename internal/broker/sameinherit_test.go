@@ -244,25 +244,3 @@ func TestThirdReviewNestedTileStoresNotMovedAside(t *testing.T) {
 		t.Errorf("a PR record moved: %v", err)
 	}
 }
-
-// Minor: a create that fails after the move says what moved, in its error
-// answer.
-func TestFailedCreateSaysWhatMovedAside(t *testing.T) {
-	b, _ := keysFixture(t)
-	root := b.Reg.Root
-	const path = "apps/left-behind"
-	if err := os.MkdirAll(filepath.Join(root, ".xbin", "term", util.CompKey(path), "upper"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	w := call(t, b.apiCreate, auth.Principal{Owner: true}, "POST", "/create", `{"path":"`+path+`","runtime":"cobol"}`, nil)
-	if w.Code < 400 {
-		t.Fatalf("premise: the create fails: %d %s", w.Code, w.Body.String())
-	}
-	var out struct {
-		Error      string
-		MovedAside *registry.Aside
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || out.Error == "" || out.MovedAside == nil || len(out.MovedAside.Moved) != 1 {
-		t.Fatalf("its answer: %v %s", err, w.Body.String())
-	}
-}

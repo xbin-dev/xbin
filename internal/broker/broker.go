@@ -198,6 +198,10 @@ type Broker struct {
 	// release; a restore swaps a rebuilt layer in meanwhile. Wired to
 	// term.Manager.HoldEnv by boot.
 	HoldTermEnv func(component string) (release func(), err error)
+	// HoldTermLayer is HoldTermEnv for a terminal layer by its key
+	// (.xbin/term/<key>): what a creation route moves aside (tilenames.go);
+	// term.Manager.HoldLayer by boot.
+	HoldTermLayer func(key string) (release func(), err error)
 
 	// AgentModels answers what the LLM connector knows about a model id
 	// ("upstream/model"): its upstream, and whether that upstream is marked

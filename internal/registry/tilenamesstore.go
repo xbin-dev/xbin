@@ -9,9 +9,8 @@ package registry
 // restart (review F1). A path that isn't UTF-8 (a directory name is any
 // bytes) is kept in base64 beside the others, so every path round-trips.
 //
-// The table holds tiles and scopes, the paths contesting a name, and the
-// directories the first boot found a terminal layer of their own for
-// (layers: tilenamesalias.go). Its writes are rare (a create, a scan that
+// The table holds tiles and scopes, the paths contesting a name, and when
+// a claim's path went absent (tilenamesprune.go). Its writes are rare (a create, a scan that
 // registers or forgets something, an admin's decision). A write is
 // marshalled under the table's lock and put on disk outside it, so a reader
 // never waits for a disk; and the table's lock is never taken under the
@@ -61,7 +60,7 @@ type namesFile struct {
 	ScopesRaw    []string `json:"scopesRaw,omitempty"`    //
 	Contested    []string `json:"contested,omitempty"`    // paths that met sharing a storage name none held: refused until an admin assigns it
 	ContestedRaw []string `json:"contestedRaw,omitempty"` //
-	Layers       []string `json:"layers,omitempty"`       // directories owning the terminal layer .xbin/term/<util.CompKey> made for them before this version (tilenamesalias.go)
+	Layers       []string `json:"layers,omitempty"`       // read and ignored: a round of this change, never released, attributed old layers here
 	LayersRaw    []string `json:"layersRaw,omitempty"`    //
 	Absent       []absent `json:"absent,omitempty"`       // claims whose path is gone from disk, since when (tilenamesprune.go)
 }
@@ -82,7 +81,6 @@ type tileNames struct {
 	comp      map[string]string   // util.CompKey → the path that owns it
 	scope     map[string]string   // util.ScopeKey → the scope that owns it
 	contested map[string][]string // util.CompKey → the paths that met sharing it, none holding it
-	alias     map[string]bool     // directories (no tiles) whose claim in comp is their pre-upgrade terminal layer's (tilenamesalias.go)
 	gen       uint64              // bumped by every change
 	loadErr   error               // the table exists but can't be read: every scan fails until it is fixed
 
@@ -108,7 +106,7 @@ func (n *tileNames) load(root string) error {
 		return n.loadErr
 	}
 	n.loaded = true
-	n.comp, n.scope, n.contested, n.alias = map[string]string{}, map[string]string{}, map[string][]string{}, map[string]bool{}
+	n.comp, n.scope, n.contested = map[string]string{}, map[string]string{}, map[string][]string{}
 	n.absent, n.absentNow = map[string]int64{}, map[string]bool{}
 	b, err := os.ReadFile(tileNamesPath(root)) // xbind-owned: data/ is masked out of every sandbox
 	if errors.Is(err, fs.ErrNotExist) {
@@ -164,19 +162,8 @@ func (n *tileNames) load(root string) error {
 			n.scope[k] = p
 		}
 	}
-	var layers []string
-	if err == nil {
-		layers, err = joinPaths(f.Layers, f.LayersRaw)
-	}
-	for _, p := range layers {
-		if err != nil {
-			break
-		}
-		k := util.CompKey(p)
-		if o, dup := n.comp[k]; dup && o != p {
-			err = fmt.Errorf("%s and the directory %s both own the storage name %s", o, p, k)
-		}
-		n.comp[k], n.alias[p] = p, true
+	if len(f.Layers)+len(f.LayersRaw) > 0 {
+		slog.Info("tile names: the table names directories' terminal layers from before (an unreleased round of this change): ignored — every directory's terminal starts on its own layer", "layers", len(f.Layers)+len(f.LayersRaw))
 	}
 	if err == nil {
 		contested, err = joinPaths(f.Contested, f.ContestedRaw)
@@ -211,15 +198,6 @@ func (n *tileNames) load(root string) error {
 	}
 	n.written = n.gen
 	return nil
-}
-
-// peekFresh says whether the next scan is the first boot's (no table),
-// loading the table; call without n.mu.
-func (n *tileNames) peekFresh(root string) (bool, error) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	err := n.load(root)
-	return n.fresh, err
 }
 
 // failLoad: fail closed. Without the table a newcomer can't be told from a
@@ -280,18 +258,7 @@ func (n *tileNames) importScopeClaims(root string) {
 // marshal is the table's file now; call with n.mu held.
 func (n *tileNames) marshal() []byte {
 	f := namesFile{V: tileNamesVersion}
-	var tiles, layers []string
-	for _, p := range n.comp {
-		if n.alias[p] {
-			layers = append(layers, p)
-		} else {
-			tiles = append(tiles, p)
-		}
-	}
-	f.Tiles, f.TilesRaw = splitPaths(tiles)
-	if f.Layers, f.LayersRaw = splitPaths(layers); len(f.Layers) == 0 {
-		f.Layers = nil
-	}
+	f.Tiles, f.TilesRaw = splitPaths(slices.Collect(maps.Values(n.comp)))
 	f.Scopes, f.ScopesRaw = splitPaths(slices.Collect(maps.Values(n.scope)))
 	var contested []string
 	for _, ps := range n.contested {

@@ -4,12 +4,13 @@ package registry
 // data key that no claim explains (review F6): any store of nameStores (a
 // vault file, a terminal or env layer, a build, Go caches, a log, PRs,
 // backup records — what S3 refuses a newcomer on, third review U1) and a
-// scope's resource data, left by a tile removed
-// before xbind kept names, by a directory whose terminal layer from before
-// the first boot could not attribute to one directory (tilenamesalias.go),
-// or made by an older xbind. A directory that would take such a name stays
-// unregistered until an admin assigns it (admit, S3), so none of it goes to
-// another path on its own; admins are told (an alert of kind tile-name).
+// scope's resource data, left by a tile removed before xbind kept names, by
+// a sub-directory's terminal sessions before this version (its layer was
+// named after the directory; it is never attributed to it again:
+// tilenameskeys.go), or made by an older xbind. A directory that would take
+// such a name stays unregistered until an admin assigns it (admit, S3), so
+// none of it goes to another path on its own; admins are told (an alert of
+// kind tile-name: the stores listed, the terminal layers counted).
 // Nothing is moved or deleted for it. A directory's layer named by DirKey
 // is never listed: no other path can derive its name.
 
@@ -22,16 +23,28 @@ import (
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
-// maxUnexplained bounds the list an alert carries.
+// maxUnexplained bounds each list kept: the other stores, the terminal
+// layers (a workspace may hold dozens of sub-directories' layers from
+// before, each legitimately its directory's once: fourth review A2).
 const maxUnexplained = 50
 
 // UnexplainedState is the workspace-relative state no owner explains, as of
 // the last look (the first scan of this process, and every change of the
-// table by an admin): at most maxUnexplained, sorted.
+// table by an admin): the other stores, then the terminal layers, each at
+// most maxUnexplained, sorted.
 func (r *Registry) UnexplainedState() []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	return slices.Clone(r.unexplained)
+	return append(slices.Clone(r.unexplained), r.unexplainedLayers...)
+}
+
+// UnexplainedLayers is the terminal layers no owner explains (at most
+// maxUnexplained of them) and how many there are: what the admins' alert
+// counts once, pointing at GET /tile-names, rather than listing.
+func (r *Registry) UnexplainedLayers() (first []string, total int) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return slices.Clone(r.unexplainedLayers), r.unexplainedLayerCount
 }
 
 // lookForUnexplained recomputes UnexplainedState. Call without the
@@ -55,20 +68,26 @@ func (r *Registry) lookForUnexplained() {
 		scope[k] = true
 	}
 	n.mu.Unlock()
-	var out []string
+	var out, layers []string
+	nLayers := 0
 	look := func(dir string, want func(name string, isDir bool) bool) {
-		ents, err := os.ReadDir(filepath.Join(r.Root, filepath.FromSlash(dir)))
+		ents, err := os.ReadDir(filepath.Join(r.Root, filepath.FromSlash(dir))) // xbind's own trees (.xbin/, data/)
 		if err != nil {
 			return
 		}
 		for _, e := range ents {
-			if len(out) >= maxUnexplained {
-				return
-			}
 			if strings.HasPrefix(e.Name(), ".") {
 				continue // the deployments' and partitions' levels: keyed by TileKey, which records its path
 			}
-			if want(e.Name(), e.IsDir()) {
+			if !want(e.Name(), e.IsDir()) {
+				continue
+			}
+			switch {
+			case dir == ".xbin/term":
+				if nLayers++; len(layers) < maxUnexplained {
+					layers = append(layers, dir+"/"+e.Name())
+				}
+			case len(out) < maxUnexplained:
 				out = append(out, dir+"/"+e.Name())
 			}
 		}
@@ -88,8 +107,9 @@ func (r *Registry) lookForUnexplained() {
 		})
 	}
 	slices.Sort(out)
+	slices.Sort(layers)
 	r.mu.Lock()
-	r.unexplained = out
+	r.unexplained, r.unexplainedLayers, r.unexplainedLayerCount = out, layers, nLayers
 	r.mu.Unlock()
 }
 

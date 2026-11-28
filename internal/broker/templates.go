@@ -217,7 +217,7 @@ func (b *Broker) apiTemplatesNew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	isBuiltin, srcComp, target, owner, def := plan.builtin, plan.src, plan.target, plan.owner, plan.def
-	aside, ok := b.claimTileNames(w, r, target) // before anything names it (tilenames.go)
+	tc, ok := b.claimTileNames(w, r, target) // before anything names it (tilenames.go)
 	if !ok {
 		return
 	}
@@ -247,7 +247,7 @@ func (b *Broker) apiTemplatesNew(w http.ResponseWriter, r *http.Request) {
 		installed, files, notCopied, err = instantiateWorkspace(b.Reg.Root, srcComp.Path, target, opts)
 	}
 	if err != nil {
-		failAfterClaim(w, aside, http.StatusBadRequest, err.Error())
+		tc.refuse(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	who.created() // this request's copy is the one written
@@ -297,7 +297,7 @@ func (b *Broker) apiTemplatesNew(w http.ResponseWriter, r *http.Request) {
 	case def != nil && opts.Partition:
 		out["partition"] = def
 	}
-	withMovedAside(out, aside) // what a removed tile left there, moved aside (tilenames.go)
+	tc.answer(out) // what a removed tile left there, moved aside (tilenames.go)
 	server.WriteJSON(w, http.StatusOK, out)
 }
 

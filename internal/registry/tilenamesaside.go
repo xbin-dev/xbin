@@ -58,6 +58,7 @@ type Aside struct {
 	Time    time.Time `json:"time"`
 	Moved   []string  `json:"moved"`
 	Kept    []string  `json:"kept,omitempty"`    // the removed tile's records and data left in place
+	Parked  []string  `json:"parked,omitempty"`  // of Moved, the tile sandboxes' (tilesbx ParkTile; UnparkTile brings them back)
 	Bytes   int64     `json:"bytes,omitempty"`   // GET /tile-names: what it holds now
 	Partial bool      `json:"partial,omitempty"` // Bytes counts only the first maxAsideWalk entries
 	Error   string    `json:"error,omitempty"`   // the move that failed (the create too)
@@ -82,13 +83,22 @@ func (r *Registry) asideTargets(path string) []string {
 }
 
 // runtimeStores lists what a create at path moves aside (move) and what it
-// leaves (kept), on disk now, for path and every claimed path under it:
-// its terminal layer, its directories' (DirKeys of its name), its env
-// layers, build, Go caches, log, tile-sandbox state and people's prefs
-// buckets (main's, its directories', its deployments'); kept: its vault,
-// resource data, PRs and backup records.
-func (r *Registry) runtimeStores(path string) (move, kept []string) {
-	targets := r.asideTargets(path)
+// leaves (kept), on disk now, for path and every claimed path under it but
+// those keep says are the creator's own (a person re-creating their tile:
+// broker claimTileNames): its terminal layer, its directories' (DirKeys of
+// its name), its env layers, build, Go caches, log, tile-sandbox state and
+// people's prefs buckets (main's, its directories', its deployments');
+// kept: its vault, resource data, PRs and backup records.
+func (r *Registry) runtimeStores(path string, keep func(target string) bool) (move, kept []string) {
+	var targets []string
+	for _, t := range r.asideTargets(path) {
+		if keep == nil || !keep(t) {
+			targets = append(targets, t)
+		}
+	}
+	if len(targets) == 0 {
+		return nil, nil
+	}
 	cks := map[string]bool{}
 	for _, t := range targets {
 		cks[util.CompKey(t)] = true
@@ -133,14 +143,29 @@ func (r *Registry) runtimeStores(path string) (move, kept []string) {
 	return present(r.Root, slices.Compact(move)), present(r.Root, kept)
 }
 
-// MoveAsideFor moves path's runtime state aside before a creation route
-// claims its names (see above) and says what moved and what stayed (nil:
-// nothing was there). park, when the path has tile sandboxes, puts them
-// into the aside directory first (stopped, their definitions and state:
-// tilesbx ParkTile) and says what moved. On an error what moved stays
-// where it went, recorded, and the create must fail.
-func (r *Registry) MoveAsideFor(path string, park func(dir string) ([]string, error)) (*Aside, error) {
-	rels, kept := r.runtimeStores(path)
+// LayersToMove are the terminal layers MoveAsideFor(path, keep) would move
+// (their keys): what a creation route holds while it moves them.
+func (r *Registry) LayersToMove(path string, keep func(target string) bool) []string {
+	rels, _ := r.runtimeStores(path, keep)
+	var out []string
+	for _, rel := range rels {
+		if k, ok := strings.CutPrefix(rel, ".xbin/term/"); ok {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// MoveAsideFor moves path's runtime state aside after a creation route
+// claims its names and before it writes the tile (see above) and says what
+// moved and what stayed (nil: nothing was there). keep: the claimed paths
+// whose stores are the creator's own. park, when the path has tile
+// sandboxes, puts them into the aside directory first (stopped, their
+// definitions and state: tilesbx ParkTile) and says what moved. On an
+// error what moved stays where it went, recorded, and the create must put
+// it back (PutBack) and fail.
+func (r *Registry) MoveAsideFor(path string, keep func(target string) bool, park func(dir string) ([]string, error)) (*Aside, error) {
+	rels, kept := r.runtimeStores(path, keep)
 	now := time.Now().UTC()
 	a := &Aside{Path: path, Time: now, Moved: []string{}, Kept: kept}
 	if len(rels) == 0 && park == nil {
@@ -172,11 +197,11 @@ func (r *Registry) MoveAsideFor(path string, park func(dir string) ([]string, er
 	var moveErr error
 	if park != nil { // first: it stops the sandboxes before their state moves
 		moved, err := park(dir)
-		a.Moved = append(a.Moved, moved...)
+		a.Moved, a.Parked = append(a.Moved, moved...), moved
 		if err != nil {
 			moveErr = fmt.Errorf("putting the tile sandboxes aside: %w", err)
 		}
-		rels, _ = r.runtimeStores(path) // what the park moved is gone
+		rels, _ = r.runtimeStores(path, keep) // what the park moved is gone
 	}
 	for _, rel := range rels {
 		if moveErr != nil {
@@ -209,6 +234,60 @@ func (r *Registry) MoveAsideFor(path string, park func(dir string) ([]string, er
 	}
 	slog.Warn("tile names: a new tile's runtime state under its names was a removed tile's — moved aside", "tile", path, "moved", a.Moved, "kept", a.Kept, "to", a.Dir, "err", moveErr)
 	return a, moveErr
+}
+
+// PutBack undoes a's move aside — a creation route refused after it (the
+// rule: a refused create changes nothing): every store that moved goes back
+// to its place (none was made there meanwhile: the route holds the path),
+// then moved.json and the directories made for them go; the aside directory
+// itself goes once empty. A store whose place is taken stays aside, and is
+// said. Parked tile sandboxes (data/sandboxes.json#…) are the caller's to
+// bring back (tilesbx UnparkTile) first.
+func (r *Registry) PutBack(a *Aside) error {
+	if a == nil || a.Dir == "" {
+		return nil
+	}
+	dir := filepath.Join(r.Root, filepath.FromSlash(a.Dir))
+	var stuck []string
+	for i := len(a.Moved) - 1; i >= 0; i-- {
+		rel := a.Moved[i]
+		if slices.Contains(a.Parked, rel) {
+			continue // tile sandboxes: tilesbx UnparkTile
+		}
+		from := filepath.Join(dir, filepath.FromSlash(rel))
+		to := filepath.Join(r.Root, filepath.FromSlash(rel))
+		if _, err := os.Lstat(to); err == nil {
+			stuck = append(stuck, rel)
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+			stuck = append(stuck, rel)
+			continue
+		}
+		if err := os.Rename(from, to); err != nil { // both in xbind's own trees
+			stuck = append(stuck, rel)
+		}
+	}
+	if len(stuck) > 0 {
+		return fmt.Errorf("these stay in %s: %s", a.Dir, strings.Join(stuck, ", "))
+	}
+	_ = os.Remove(filepath.Join(dir, asideRecord))
+	// the mirror's directories, deepest first; each goes only when empty
+	var dirs []string
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() {
+			dirs = append(dirs, p)
+		}
+		return nil
+	})
+	for i := len(dirs) - 1; i >= 0; i-- {
+		_ = os.Remove(dirs[i])
+	}
+	if ents, err := os.ReadDir(filepath.Join(r.Root, filepath.FromSlash(asideDir))); err == nil && len(ents) == 0 {
+		_ = os.Remove(filepath.Join(r.Root, filepath.FromSlash(asideDir)))
+	}
+	slog.Info("tile names: a refused create put back what it had moved aside", "tile", a.Path, "moved back", len(a.Moved))
+	return nil
 }
 
 // maxAsideWalk bounds the entries counted for one aside directory's size.

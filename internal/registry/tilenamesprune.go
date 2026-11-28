@@ -136,7 +136,6 @@ func (n *tileNames) prune(root string, walked map[string]bool, scopes map[string
 		}
 		if k := util.CompKey(p); n.comp[k] == p {
 			delete(n.comp, k)
-			delete(n.alias, p)
 		}
 		if k := util.ScopeKey(p); n.scope[k] == p {
 			delete(n.scope, k)

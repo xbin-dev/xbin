@@ -90,6 +90,7 @@ func cmdTileNames(args []string) error {
 		Refused     []tileNameRow  `json:"refused"`
 		Claims      map[string]int `json:"claims"`
 		Unexplained []string       `json:"unexplained"`
+		OldLayers   int            `json:"unexplainedLayers"`
 		Aside       []asideRow     `json:"aside"`
 		Path        *struct {
 			Path, CompKey, CompHolder, ScopeKey, ScopeHolder string
@@ -111,6 +112,9 @@ func cmdTileNames(args []string) error {
 	fmt.Printf("%d storage names and %d scope data keys owned, %d contested\n", out.Claims["comp"], out.Claims["scope"], out.Claims["contested"])
 	for _, u := range out.Unexplained {
 		fmt.Printf("  ? %s: named after no tile xbind knows (given to no other path on its own)\n", u)
+	}
+	if out.OldLayers > 0 {
+		fmt.Printf("  %d terminal layer(s) named after no tile (most likely sub-directories' from before 2026-11-27, never mounted again)\n", out.OldLayers)
 	}
 	for _, a := range out.Aside {
 		size := fmt.Sprintf("%d bytes", a.Bytes)

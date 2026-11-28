@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/xbin-dev/xbin/internal/fsutil"
+
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -36,8 +38,9 @@ func (r *Registry) resolveLocked(p string) (*Component, bool) {
 
 // LayerKey is the terminal layer a session whose directory is rel mounts,
 // .xbin/term/<key>: the tile's own, util.CompKey(rel), when rel is a
-// registered tile; the layer the first boot found for rel when there was
-// one (tilenamesalias.go); else util.DirKey(tile, rel). false: rel lies in
+// registered tile; else util.DirKey(tile, rel) — a directory's own, fresh
+// the first time (a layer an older xbind kept for the directory under its
+// CompKey is never attributed: third review, A1 twice). false: rel lies in
 // no registered tile (or in an inert entry, or a sealed component, which
 // has no terminal) — it has no layer.
 func (r *Registry) LayerKey(rel string) (string, bool) {
@@ -48,7 +51,7 @@ func (r *Registry) LayerKey(rel string) (string, bool) {
 	switch {
 	case !ok || c.Sealed:
 		return "", false
-	case c.Path == rel || r.layerAlias[rel]:
+	case c.Path == rel:
 		return util.CompKey(rel), true
 	}
 	return util.DirKey(c.Path, rel), true
@@ -101,4 +104,21 @@ func (r *Registry) NestedIn(tile string) []string {
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+// complete says the scan read the whole workspace: the root opened, no
+// directory kept as an earlier scan read it (or not read at all), and none
+// that couldn't be listed for a reason that says nothing (out of
+// descriptors, an I/O error) — gone, or one xbind may not enter, is an
+// answer (scan.go). The tile names' first boot ends only with such a scan.
+func (sc *scan) complete() bool {
+	if sc.rootFailed || len(sc.kept) > 0 {
+		return false
+	}
+	for _, err := range sc.nolist {
+		if !fsutil.Gone(err) && !fsutil.Denied(err) {
+			return false
+		}
+	}
+	return true
 }

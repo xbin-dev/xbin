@@ -455,18 +455,25 @@ names and no inert directory to take them ([elements.md](/docs/elements.md)
 §Tile paths and the names xbind keeps).
 
 - Every creation route (`/create`, `/clone`, `/templates/new`,
-  `/builtins/import`, `/git/import`), admins included, refuses a path
-  whose storage name another path owns or several contest: 403 "can't
+  `/builtins/import`, `/git/import`), admins included, refuses a path at
+  or beneath an inert directory — 409 "<path> is a directory not
+  registered as a tile for its storage name" / "<path> lies inside <dir>,
+  a directory not registered as a tile for its storage name: nothing is
+  created in it until a workspace admin settles its name"; a path beneath
+  one inside a tile is that tile's tree — and a path whose storage name
+  another path owns or several contest: 403 "can't
   create <path>: its storage name <key> … is <the owner, or "another path"
   when the caller can't read it>'s — pick another path" (409 with the same
   text for the loser of two creates racing for one name: the route claims
   the name right before it writes). A '~' in any segment of a new path is refused at
   once, like '+': 403 "can't create <path>: '~' isn't allowed in tile names
   ("/" and "~" map to one data key) — pick another path".
-- **Re-creating at a removed tile's path.** Unless the creator is the
-  person the path's owner entry names, the route first moves the runtime
-  state left under the names of the path and of every path under it that
-  holds one (a nested tile the new tree may bring back) — terminal layers,
+- **Re-creating at a removed tile's path.** Unless they are the creator's
+  own (the person the path's owner entry names; of the nested tiles under
+  it, those whose owner entry names that person), the route moves the
+  runtime state left under the names of the path and of every path under
+  it that holds one (a nested tile the new tree may bring back) — terminal
+  layers,
   their directories' layers, env layers, builds, Go caches, logs, people's
   prefs buckets (main's, directories', deployments'), and the tile
   sandboxes their managers defined (stopped; their definitions dropped
@@ -475,11 +482,16 @@ names and no inert directory to take them ([elements.md](/docs/elements.md)
   under its workspace-relative path, beside a `moved.json`, and says so in
   its answer: `movedAside: {dir, path, time, moved: [<workspace-relative
   path as it was, or data/sandboxes.json#<tile>>], kept: [<the removed
-  tile's vault, resource data, PR and backup records left in place>]}` —
-  in an error answer too, when the create fails after the move. A move
-  that fails (one on another filesystem, say) fails the create — 500, with
-  `movedAside` for what did move, nothing claimed or written; a layer whose
-  session xbind ended but that hasn't let go within 5 s — 409, try again.
+  tile's vault, resource data, PR and backup records left in place>]}`.
+  **A refused creation changes nothing** — this one included: every route
+  checks what it can before it claims, and one refused (or failing) after
+  the claim and the move — a clone whose uses don't resolve, a repository
+  that isn't a tile, a move that fails — removes what it wrote, puts back
+  what it moved aside, brings parked sandboxes back and drops its claim;
+  only what could not be put back is said, as `movedAside` in the error
+  answer. Every terminal layer that moves is held while it moves (its
+  sessions ended): one that hasn't let go within 5 s — 409 naming the
+  layer (`.xbin/term/<key>`), try again.
   xbind never deletes anything in `.xbin/aside/`. Vault secrets, resource
   data and the other leftovers refuse a member (403, as before); an
   admin's create keeps them.
@@ -501,11 +513,9 @@ names and no inert directory to take them ([elements.md](/docs/elements.md)
   session there keeps its layer, and a frame of a sub-path its prefs
   bucket, under `util.DirKey(tile, path)` — the tile's storage name, `+`,
   and 32 hex digits of SHA-256 of the full path — which no other path can
-  share. A layer named after a directory before (its storage name) is kept
-  for it when exactly one directory had that name at the first boot,
-  nothing but the layer is kept under it, and no other path xbind knows of
-  (its own tile and its ancestors aside) shares the directory's first 24
-  bytes.
+  share. A layer an older xbind kept for a directory (under its storage
+  name) is never mounted again: the directory's terminal starts on a fresh
+  layer once, the old one stays on disk.
   `GET /backups?component=`, `POST /restore` and `POST /lifecycle` answer
   409 for a path whose storage name is another's.
 
@@ -515,7 +525,12 @@ GET    /tile-names                 admin. → {refused: [{path, key, holder?,
                                    inside?, message}], claims: {comp,
                                    scope, contested} (counts), unexplained:
                                    [<path>] (state under a name no claim
-                                   explains), aside: [{dir, path, time,
+                                   explains: at most 50 of the other stores,
+                                   then at most 50 terminal layers),
+                                   unexplainedLayers: <how many terminal
+                                   layers no claim explains — most likely
+                                   sub-directories' from before 2026-11-27>,
+                                   aside: [{dir, path, time,
                                    moved, bytes, partial?}] (newest first;
                                    bytes counted over at most 200,000
                                    entries, partial past that)}; ?path=<p>

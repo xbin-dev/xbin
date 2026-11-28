@@ -27,16 +27,17 @@ import (
 const ParkedDefsFile = "sandboxes.json"
 
 // ParkTile puts aside the sandboxes of the tile at path and of every tile
-// under it into dir (an empty directory of xbind's own): stopped, their
+// under it, but those keep says are the creator's own, into dir (an empty
+// directory of xbind's own): stopped, their
 // definitions written to dir/sandboxes.json and forgotten, their state
 // (.xbin/sbx/<CK>) renamed to dir/.xbin/sbx/<CK>. moved lists what moved,
 // workspace-relative, as it was (data/sandboxes.json#<tile> for a tile's
 // definitions). A rename that fails leaves the definitions in place.
-func (m *Manager) ParkTile(path, dir string) (moved []string, err error) {
+func (m *Manager) ParkTile(path, dir string, keep func(tile string) bool) (moved []string, err error) {
 	m.mu.Lock()
 	var tiles []string
 	for _, t := range m.defs.tiles() {
-		if t == path || strings.HasPrefix(t, path+"/") {
+		if (t == path || strings.HasPrefix(t, path+"/")) && (keep == nil || !keep(t)) {
 			tiles = append(tiles, t)
 		}
 	}
@@ -100,4 +101,57 @@ func (m *Manager) ParkTile(path, dir string) (moved []string, err error) {
 		}
 	}
 	return moved, nil
+}
+
+// UnparkTile undoes ParkTile into dir — the creation route was refused
+// after it: each tile's state goes back to .xbin/sbx/<CK> (where nothing
+// was made meanwhile) and its definitions back into data/sandboxes.json,
+// stopped. A definition whose name is defined again meanwhile, or state
+// whose place is taken, stays in dir, and is said.
+func (m *Manager) UnparkTile(dir string) error {
+	b, err := os.ReadFile(filepath.Join(dir, ParkedDefsFile)) // written by ParkTile, in xbind's own .xbin/aside
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var parked defsFile
+	if err := json.Unmarshal(b, &parked); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var stuck []string
+	for t, td := range parked.Tiles {
+		k := Key{Tile: t}
+		rel := ".xbin/sbx/" + k.CK()
+		from := filepath.Join(dir, filepath.FromSlash(rel))
+		to := filepath.Join(m.root, filepath.FromSlash(rel))
+		if _, err := os.Lstat(from); err == nil {
+			if _, err := os.Lstat(to); err == nil {
+				stuck = append(stuck, rel)
+				continue
+			}
+			if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
+				return err
+			}
+			if err := os.Rename(from, to); err != nil { // both in xbind's own .xbin/
+				return err
+			}
+		}
+		for name, d := range td.Sandboxes {
+			if _, taken := m.defs.get(k, name); taken {
+				stuck = append(stuck, t+"#"+name)
+				continue
+			}
+			if err := m.defs.put(k, d); err != nil {
+				return err
+			}
+		}
+	}
+	if len(stuck) > 0 {
+		return fmt.Errorf("these stay in %s: %s", dir, strings.Join(stuck, ", "))
+	}
+	return os.Remove(filepath.Join(dir, ParkedDefsFile))
 }

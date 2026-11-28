@@ -567,9 +567,9 @@ its scope's data key); each name now has one owner path, recorded by path in
 
 - **Nothing is renamed, moved or deleted at the upgrade or at any scan**
   (rules 1, 9). The first boot writes the table, giving every tile there —
-  and every path xbind holds records for, and the one directory an older
-  terminal layer can be attributed to — its names; the second changes
-  nothing. The aged-workspace fixtures check that nothing in the workspace
+  and every path xbind holds records for — its names, once a scan has read
+  the whole workspace (until then nothing is written and it stays the first
+  boot); the second changes nothing, the table included. The aged-workspace fixtures check that nothing in the workspace
   goes and that the files new after two boots are the previous release's
   plus the table; a workspace of the shipped scaffold, examples, builtin
   tiles and templates boots with no refusal and no unexplained state.
@@ -601,10 +601,8 @@ its scope's data key); each name now has one owner path, recorded by path in
   404; `bx tile-names` (rule 6). `.xbin/aside/` is new, xbind's own, and
   xbind never deletes in it.
 - **Starting fresh, once**: a terminal opened in a directory inside a tile
-  whose layer from before could not be attributed to one directory (among
-  them every sub-directory of a tile whose long name shares its first 24
-  bytes with another tile's) starts from a fresh layer (the old one stays
-  on disk); a sub-path frame's prefs start empty once.
+  starts from a fresh root layer once after the upgrade (the old one stays
+  on disk, never mounted again); a sub-path frame's prefs start empty once.
 - **A removed tile's name stays reserved** for its path until the path has
   been gone 30 days, across a restart, with nothing left under it.
 - **Old shells and consoles** show the alert as a line of text.

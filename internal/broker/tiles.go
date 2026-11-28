@@ -104,7 +104,11 @@ func (b *Broker) apiBuiltinsImport(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusConflict, msg, "/docs/auth.md")
 		return
 	}
-	aside, ok := b.claimTileNames(w, r, target) // before anything names it (tilenames.go)
+	if _, known := b.tiles.Get(body.Name); !known { // refused before the claim: a refused create changes nothing
+		server.WriteError(w, http.StatusNotFound, "no such builtin tile: "+body.Name)
+		return
+	}
+	tc, ok := b.claimTileNames(w, r, target) // before anything names it (tilenames.go)
 	if !ok {
 		return
 	}
@@ -115,7 +119,7 @@ func (b *Broker) apiBuiltinsImport(w http.ResponseWriter, r *http.Request) {
 	}
 	installed, files, err := b.tiles.Import(b.Reg.Root, body.Name, target)
 	if err != nil {
-		failAfterClaim(w, aside, http.StatusBadRequest, err.Error())
+		tc.refuse(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	// Record provenance so this tile can be offered updates later
@@ -144,7 +148,7 @@ func (b *Broker) apiBuiltinsImport(w http.ResponseWriter, r *http.Request) {
 	}
 	b.assignOwner(installed, owner) // D24: creator-owned (workspace-owned for admins) unless requested
 	out := map[string]any{"path": installed, "files": files, "pendingGrants": pending}
-	withMovedAside(out, aside) // what a removed tile left there, moved aside (tilenames.go)
+	tc.answer(out) // what a removed tile left there, moved aside (tilenames.go)
 	server.WriteJSON(w, http.StatusOK, out)
 }
 

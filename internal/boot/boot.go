@@ -630,7 +630,8 @@ func (st *State) stepBroker() error {
 	// D229: the harnesses an agent session may run on a tile are its orgs'
 	// and the workspace's to say; the broker knows both.
 	st.Term.AgentGate = func(_ auth.Principal, tile, harness string) error { return brk.AgentHarnessGate(tile, harness) }
-	brk.HoldTermEnv = st.Term.HoldEnv // a restore swaps the terminal layer in whole (WP-9)
+	brk.HoldTermEnv = st.Term.HoldEnv     // a restore swaps the terminal layer in whole (WP-9)
+	brk.HoldTermLayer = st.Term.HoldLayer // a create moves a removed tile's layers aside (broker tilenames.go)
 	brk.ExternalURL = st.externalURL
 	brk.SweepNamespaces()               // crashed data acts become partial, unclaimed namespaces orphaned (08-data §9.3)
 	brk.LoadDeploymentBackupSchedules() // each deployment's own backup schedule (08-data §11.3)

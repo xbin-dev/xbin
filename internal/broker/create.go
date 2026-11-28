@@ -1,12 +1,14 @@
 package broker
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 	"path/filepath"
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/scaffold"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/users"
@@ -82,7 +84,13 @@ func (b *Broker) apiCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	aside, ok := b.claimTileNames(w, r, o.Path) // before anything names it (tilenames.go)
+	// what the scaffold refuses on its own, refused before the claim: a
+	// refused create changes nothing (tilenames.go)
+	if why := scaffoldRefusal(o); why != "" {
+		server.WriteError(w, http.StatusBadRequest, why)
+		return
+	}
+	tc, ok := b.claimTileNames(w, r, o.Path) // before anything names it (tilenames.go)
 	if !ok {
 		return
 	}
@@ -90,7 +98,7 @@ func (b *Broker) apiCreate(w http.ResponseWriter, r *http.Request) {
 	// following no link, never overwriting a name that is there
 	files, err := scaffold.Create(b.Reg.Root, o)
 	if err != nil {
-		failAfterClaim(w, aside, http.StatusBadRequest, err.Error())
+		tc.refuse(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	b.assignOwner(o.Path, owner)
@@ -105,7 +113,7 @@ func (b *Broker) apiCreate(w http.ResponseWriter, r *http.Request) {
 	if owner != "" {
 		out["owner"] = owner
 	}
-	withMovedAside(out, aside) // what a removed tile left there, moved aside (tilenames.go)
+	tc.answer(out) // what a removed tile left there, moved aside (tilenames.go)
 	server.WriteJSON(w, http.StatusOK, out)
 }
 
@@ -247,4 +255,22 @@ func (b *Broker) assignOwner(path, ref string) {
 	if err := b.Users.SetOwner(path, ref); err != nil {
 		slog.Warn("assign owner", "tile", path, "owner", ref, "err", err)
 	}
+}
+
+// scaffoldRefusal is what scaffold.Create would refuse in o before writing
+// anything — the runtime (a removed one said so) — asked before the route
+// claims the tile's names ("" none).
+func scaffoldRefusal(o scaffold.Options) string {
+	rt := o.Runtime
+	if rt == "" {
+		rt = "static"
+	}
+	if err := registry.ValidateRuntime(registry.Manifest{Runtime: rt}); err != nil {
+		return err.Error()
+	}
+	switch rt {
+	case "static", "go", "node", "python": // scaffold.Create's runtimes
+		return ""
+	}
+	return fmt.Sprintf("unknown runtime %q (static|go|node|python)", rt)
 }

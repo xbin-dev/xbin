@@ -175,10 +175,6 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusConflict, err.Error())
 		return
 	}
-	aside, ok := b.claimTileNames(w, r, path) // before anything names it (tilenames.go)
-	if !ok {
-		return
-	}
 	// The target is made by this call beneath the workspace, following no
 	// link (newtiledir.go, the sweep of 2026-11-27, H2): the path may sit in
 	// a tree a session still writes. It exists (empty) before the clone so
@@ -186,16 +182,25 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 	dst, err := makeTileDir(b.Reg.Root, path)
 	switch {
 	case errors.Is(err, errTileDirExists):
-		failAfterClaim(w, aside, http.StatusConflict, path+" already exists")
+		server.WriteError(w, http.StatusConflict, path+" already exists")
 		return
 	case errors.Is(err, errTileDirLink):
-		failAfterClaim(w, aside, http.StatusConflict, "can't import to "+path+": "+err.Error())
+		server.WriteError(w, http.StatusConflict, "can't import to "+path+": "+err.Error())
 		return
 	case err != nil:
-		failAfterClaim(w, aside, http.StatusInternalServerError, err.Error())
+		server.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	defer dst.Close()
+	// the directory made just above is this call's proof that nothing was
+	// there: only now the names (tilenames.go); a refused claim removes it
+	tc, ok := b.claimTileNames(w, r, path)
+	if !ok {
+		if err := removeTileDir(dst, b.Reg.Root, path); err != nil {
+			slog.Warn("the refused creation's directory couldn't be removed", "tile", path, "err", err)
+		}
+		return
+	}
 	// A removed tile's deployment state at the path goes before the tree is
 	// written, so the first Rescan composes the new tile in the zero state (D119i).
 	if err := b.resetDeploymentState(path); err != nil {
@@ -209,13 +214,13 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 	target := filepath.Join(b.Reg.Root, filepath.FromSlash(path)) // git's directory, bound from the workspace root (remoteGit, tileGit: D257)
 	if _, err := remoteGit(r.Context(), b.Reg.Root, target, 5*time.Minute, "clone", "--", url, target); err != nil {
 		discard()
-		failAfterClaim(w, aside, http.StatusBadGateway, "clone failed: "+firstLine(err.Error()))
+		tc.refuse(w, http.StatusBadGateway, "clone failed: "+firstLine(err.Error()))
 		return
 	}
 	if ref := strings.TrimSpace(body.Ref); ref != "" {
 		if out, err := tileGit(b.Reg.Root, target, nil, "checkout", "--quiet", ref); err != nil {
 			discard()
-			failAfterClaim(w, aside, http.StatusBadRequest, "no such tag/branch "+ref+": "+firstLine(err.Error())+firstLine(out))
+			tc.refuse(w, http.StatusBadRequest, "no such tag/branch "+ref+": "+firstLine(err.Error())+firstLine(out))
 			return
 		}
 	}
@@ -223,7 +228,7 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 	// looked at in the directory made above (a link there counts as nothing).
 	if !rootHasFile(dst, "xbin.json") && !rootHasFile(dst, "index.html") {
 		discard()
-		failAfterClaim(w, aside, http.StatusBadRequest, "not a xbin component (no xbin.json or index.html at the repo root)")
+		tc.refuse(w, http.StatusBadRequest, "not a xbin component (no xbin.json or index.html at the repo root)")
 		return
 	}
 
@@ -248,7 +253,7 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 			"error":    "import rejected: the component references things that don't exist — fix its xbin.json and re-import",
 			"warnings": warnings,
 		}
-		withMovedAside(out, aside) // what was moved aside stays so (tilenames.go)
+		tc.undoInto(out) // the claim dropped, what was moved aside put back (tilenames.go)
 		server.WriteJSON(w, http.StatusBadRequest, out)
 		return
 	}
@@ -266,7 +271,7 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 	}
 	b.assignOwner(path, owner) // D24: creator-owned (workspace-owned for admins) unless requested
 	out := map[string]any{"path": path, "remote": url, "ref": body.Ref, "pendingGrants": pending}
-	withMovedAside(out, aside) // what a removed tile left there, moved aside (tilenames.go)
+	tc.answer(out) // what a removed tile left there, moved aside (tilenames.go)
 	server.WriteJSON(w, http.StatusOK, out)
 }
 

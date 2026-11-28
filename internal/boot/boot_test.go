@@ -267,8 +267,8 @@ func TestLegacyWorkspaceBootsTwiceInProcess(t *testing.T) {
 		groups[strings.Join(parts[:min(2, len(parts)-1)], "/")]++
 	}
 	t.Logf("new after two boots: %d files, by directory %v", len(added), groups)
-	if k, _ := r.LayerKey(tile + "/aged-subdir"); k != util.CompKey(tile+"/aged-subdir") {
-		t.Errorf("the directory's layer from before isn't its own: %s", k)
+	if k, _ := r.LayerKey(tile + "/aged-subdir"); k != util.DirKey(tile, tile+"/aged-subdir") { // fresh, once: an old layer is never attributed
+		t.Errorf("the directory's layer: %s", k)
 	}
 	if _, err := os.Stat(filepath.Join(ws, ".xbin", "aside")); !os.IsNotExist(err) {
 		t.Errorf("a boot moved something aside: %v", err)

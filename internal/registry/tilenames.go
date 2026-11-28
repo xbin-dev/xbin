@@ -49,17 +49,21 @@ import (
 //     under them (its vault, data, layer, build, an owner or grant); the
 //     same path always takes them back; only an admin releases or
 //     reassigns one (ReleaseNames, AssignNames — which refuses to move a
-//     live tile's names unless forced). A claim whose path is gone and
-//     left nothing is dropped (tilenamesprune.go).
+//     live tile's names unless forced). A claim whose path has been gone
+//     30 days across a restart and left nothing is dropped
+//     (tilenamesprune.go).
 //   - The first boot with no table claims the name of every component it
 //     registers and of every path xbind holds records for (an offloaded
 //     tile, an owner entry, a deployment record, a grant, a PR target:
-//     recordedPaths), and of the one directory a terminal layer of before
-//     can be attributed to (tilenamesalias.go). Paths that already share
-//     one (an attack in place, or an accident) are contested.
-//   - Creation routes check, then claim before they write (CheckNew,
-//     ClaimNew): of two racing creates one wins, and a claim whose tile
-//     never got written stays its own path's, harmlessly.
+//     recordedPaths). Paths that already share one (an attack in place, or
+//     an accident) are contested. It stays the first boot — nothing written,
+//     every directory present known — until a scan reads the whole
+//     workspace (a failure that says nothing would strand a tile: fourth
+//     review B4).
+//   - Creation routes check, then claim, then move a removed tile's runtime
+//     state aside, before they write (CheckNew, ClaimFresh, MoveAsideFor);
+//     a refusal afterwards undoes it all (Unclaim, PutBack): of two racing
+//     creates one wins, and a refused create changes nothing.
 //   - '~' is refused in a new tile's path (util.TildeNameRefusal).
 //   - A store named after a directory that is no tile — a session's
 //     directory (its terminal layer), a frame's sub-path (its prefs bucket)
@@ -87,16 +91,22 @@ func hasTilde(p string) bool { return strings.Contains(p, "~") }
 // admit decides, for one scan, which walked components keep their CompKey,
 // staging claims of the free ones (Rescan saves them before it publishes),
 // and returns the others' refusals — none of which is ever registered — and
-// whether this was the first scan of a workspace with no table. At that
-// scan the paths xbind holds records for (recorded) claim their names too:
-// they never become components here. Sealed components are not passed.
-func (n *tileNames) admit(root string, walked []string, recorded func() []string) (refused map[string]NameRefusal, fresh bool, err error) {
+// whether this was a first-boot scan of a workspace with no table. At such
+// a scan the paths xbind holds records for (recorded) claim their names
+// too: they never become components here. Sealed components are not
+// passed. complete: the scan read every directory (no failure that says
+// nothing); only such a scan ends the first boot — until then a tile whose
+// directory couldn't be read is not yet a newcomer (fourth review B4).
+func (n *tileNames) admit(root string, walked []string, recorded func() []string, complete bool) (refused map[string]NameRefusal, fresh bool, err error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if err := n.load(root); err != nil {
 		return nil, false, err
 	}
-	fresh, n.fresh = n.fresh, false
+	fresh = n.fresh
+	if complete {
+		n.fresh = false // the first boot's scan read everything: the next is no first boot
+	}
 	isWalked := make(map[string]bool, len(walked))
 	byKey := map[string][]string{}
 	for _, p := range walked {
@@ -369,16 +379,33 @@ func (r *Registry) inertAtLocked(path string) (NameRefusal, bool) {
 	return NameRefusal{}, false
 }
 
-// EnclosingTile is the registered component path lies in, past any inert
-// entry on the way ("" none): whose readers may see why an inert directory
-// is refused — never a way to reach what is in it (Resolve answers nothing
-// there).
-func (r *Registry) EnclosingTile(path string) string {
+// Tree is the one answer to "which tile's tree is this path in", for
+// whatever authorises a write or a creation by a path (the nesting guard,
+// the code API's read check, who may know why a directory is refused):
+// Tile is the registered component at or above path — past any inert entry
+// on the way, which never makes the answer "none" (fourth review B2: a
+// member created a tile inside another's through one) — and Inert, when
+// path lies at or beneath an inert entry, that entry's refusal. Serving
+// and deriving names (Resolve, LayerKey, PrefsKey) stop at the inert entry
+// instead: what is in it is never the tile above's.
+type Tree struct {
+	Tile  string       // "" none
+	Inert *NameRefusal // nil: path is at or beneath no inert entry
+}
+
+// TreeOf is path's Tree.
+func (r *Registry) TreeOf(path string) Tree {
+	path = strings.Trim(path, "/")
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	for p := strings.Trim(path, "/"); p != ""; {
+	var t Tree
+	if nr, ok := r.inertAtLocked(path); ok {
+		t.Inert = &nr
+	}
+	for p := path; p != ""; {
 		if c, ok := r.components[p]; ok {
-			return c.Path
+			t.Tile = c.Path
+			break
 		}
 		i := strings.LastIndexByte(p, '/')
 		if i < 0 {
@@ -386,7 +413,25 @@ func (r *Registry) EnclosingTile(path string) string {
 		}
 		p = p[:i]
 	}
-	return ""
+	return t
+}
+
+// EnclosingTile is TreeOf(path).Tile: the registered component path lies
+// in, past any inert entry ("" none).
+func (r *Registry) EnclosingTile(path string) string { return r.TreeOf(path).Tile }
+
+// InertBeneath lists the inert entries strictly beneath path.
+func (r *Registry) InertBeneath(path string) []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	var out []string
+	for p := range r.nameRefused {
+		if strings.HasPrefix(p, path+"/") {
+			out = append(out, p)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // NameTaken is a name refused because another path owns it, or because it
@@ -416,8 +461,8 @@ func (e *NameTaken) Message(reveal bool) string {
 }
 
 // NameHolder says whether path's storage name is not path's to use: another
-// path owns it (holder; a tile, a removed one, or a directory whose terminal
-// layer from before is kept under it), or it is contested (holder "").
+// path owns it (holder; a tile, or a removed one), or it is contested
+// (holder "").
 // false: path owns it, or nobody does.
 func (r *Registry) NameHolder(path string) (string, bool) {
 	if path == "" {
@@ -468,30 +513,53 @@ func (n *tileNames) newRefusal(path string) error {
 	return nil
 }
 
-// ClaimNew takes the names a new tile at path derives, right before a
+// ClaimNew is ClaimFresh without saying whether the claim is new.
+func (r *Registry) ClaimNew(path string) error {
+	_, err := r.ClaimFresh(path)
+	return err
+}
+
+// Unclaim undoes a claim ClaimFresh made new (fresh): a creation route's
+// refusal after it leaves the table as it was.
+func (r *Registry) Unclaim(path string) error {
+	n := &r.names
+	n.mu.Lock()
+	key := util.CompKey(path)
+	if n.comp[key] == path {
+		delete(n.comp, key)
+		delete(n.absent, path)
+		delete(n.claimedNow, path)
+		n.gen++
+	}
+	n.mu.Unlock()
+	return n.save(r.Root)
+}
+
+// ClaimFresh takes the names a new tile at path derives, right before a
 // creation route writes it: its storage name, unless another path owns it
 // or it is contested, and it checks that no other scope owns its scope
 // data key. The '~' rule holds here too. The claim is on disk when this
-// returns nil.
-func (r *Registry) ClaimNew(path string) error {
+// returns nil; fresh says it is this call's (a removed tile's own path
+// already held it otherwise).
+func (r *Registry) ClaimFresh(path string) (fresh bool, err error) {
 	if why := util.TildeNameRefusal(path); why != "" {
-		return errors.New(why)
+		return false, errors.New(why)
 	}
 	n := &r.names
 	n.mu.Lock()
 	if err := n.load(r.Root); err != nil {
 		n.mu.Unlock()
-		return err
+		return false, err
 	}
 	key := util.CompKey(path)
 	if err := n.newRefusal(path); err != nil {
 		n.mu.Unlock()
-		return err
+		return false, err
 	}
 	if n.comp[key] == path { // its own already (a removed tile re-created)
 		n.markClaimed(path)
 		n.mu.Unlock()
-		return nil
+		return false, nil
 	}
 	n.comp[key] = path
 	n.gen++
@@ -504,9 +572,9 @@ func (r *Registry) ClaimNew(path string) error {
 			n.gen++
 		}
 		n.mu.Unlock()
-		return fmt.Errorf("can't record %s's storage name: %w", path, err)
+		return false, fmt.Errorf("can't record %s's storage name: %w", path, err)
 	}
-	return nil
+	return true, nil
 }
 
 // AssignMoves is what an admin's assignment hands over: the stores named
@@ -517,7 +585,6 @@ type AssignMoves struct {
 	CompKey   string   `json:"compKey,omitempty"`       // the storage name taken
 	From      string   `json:"from,omitempty"`          // its previous holder ("" none)
 	FromLive  bool     `json:"fromLive,omitempty"`      // that holder is a registered tile: it stops being one
-	FromLayer bool     `json:"fromLayer,omitempty"`     // that holder is a directory whose terminal layer from before is kept under the name (tilenamesalias.go)
 	Contest   []string `json:"contest,omitempty"`       // the paths that contested it, refused from now on
 	ScopeKey  string   `json:"scopeKey,omitempty"`      // the scope data key taken, when a scope roots at path
 	ScopeFrom string   `json:"scopeFrom,omitempty"`     // its previous holder
@@ -559,7 +626,7 @@ func (r *Registry) AssignNames(path string, force bool) (moves AssignMoves, err 
 	}
 	moves = AssignMoves{Path: path, Stores: storesOf(ck, "")}
 	if h := n.comp[ck]; h != path {
-		moves.CompKey, moves.From, moves.FromLive, moves.FromLayer = ck, h, h != "" && comps[h], n.alias[h]
+		moves.CompKey, moves.From, moves.FromLive = ck, h, h != "" && comps[h]
 		moves.Contest = slices.Clone(n.contested[ck])
 	}
 	if scopes[path] && sk != wsKey && n.scope[sk] != path {
@@ -572,7 +639,6 @@ func (r *Registry) AssignNames(path string, force bool) (moves AssignMoves, err 
 		return moves, ErrAssignLive
 	}
 	if moves.CompKey != "" {
-		delete(n.alias, moves.From) // a directory's pre-upgrade layer goes with the name
 		n.markClaimed(path)
 		n.comp[ck] = path
 		delete(n.contested, ck)
@@ -619,7 +685,6 @@ func (r *Registry) ReleaseNames(path string) ([]string, error) {
 	for _, k := range slices.Sorted(maps.Keys(n.comp)) {
 		if n.comp[k] == path {
 			delete(n.comp, k)
-			delete(n.alias, path)
 			out = append(out, k)
 		}
 	}

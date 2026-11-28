@@ -23,6 +23,13 @@ func (m *Manager) HoldEnv(rel string) (release func(), err error) {
 	return m.holdLayer(termKey(rel), rel)
 }
 
+// HoldLayer is HoldEnv for layer key itself (.xbin/term/<key>): a creation
+// route holds every layer it moves aside — a tile's, its directories', a
+// nested tile's (broker claimTileNames).
+func (m *Manager) HoldLayer(key string) (release func(), err error) {
+	return m.holdLayer(key, ".xbin/term/"+key)
+}
+
 // holdLayer is HoldEnv for layer key (a tile's, or a person's on a
 // partitioned tile); rel names it in the refusal.
 func (m *Manager) holdLayer(key, rel string) (release func(), err error) {

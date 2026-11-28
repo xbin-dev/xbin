@@ -43,13 +43,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   another's. New: `GET /api/xbin/tile-names`, `POST
   /api/xbin/tile-names/assign` (refused for a live tile's name unless
   `force`) and `/release` (a workspace admin), `bx tile-names`. On upgrade:
-  nothing is renamed, moved or deleted; the first boot gives every tile,
-  every path xbind holds records for, and a directory its terminal layer
-  from before, its names; tiles that already shared one (an accident or an
-  attack) are both inert until an admin assigns the name; admins are told
-  of state no claim explains. A terminal in a directory whose old layer
-  can't be attributed to one directory, and a sub-path frame's prefs, start
-  fresh once ([migration note](/docs/changes/2026-11-27-tile-names.md);
+  nothing is renamed, moved or deleted; the first boot gives every tile and
+  every path xbind holds records for its names (it lasts until a scan reads
+  the whole workspace); tiles that already shared one (an accident or an
+  attack) are both inert until an admin assigns the name; nothing is
+  created at or beneath an inert directory; admins are told of state no
+  claim explains. A terminal in a sub-directory of a tile starts on a fresh
+  root layer once (the old one stays on disk), and a sub-path frame's prefs
+  start fresh once ([migration note](/docs/changes/2026-11-27-tile-names.md);
   elements.md §Tile paths and the names xbind keeps).
 - **Security: a tile created at a removed tile's path inherited its
   terminal layer and build** (every release up to v0.3.85). The next tile a

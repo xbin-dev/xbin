@@ -90,7 +90,8 @@ type scan struct {
 	reads  map[string]tileRead
 	kept   []string // "<tile>: <why>" for each directory kept as the scan before read it
 
-	opened int // directories opened (tests: the scan opens only what may be a tile)
+	opened     int  // directories opened (tests: the scan opens only what may be a tile)
+	rootFailed bool // the workspace root could not be opened: nothing was read (complete)
 }
 
 func (r *Registry) newScan(comps map[string]*Component, scopes map[string]*ScopeManifest, pinned map[string]*PinnedCode) *scan {
@@ -115,6 +116,7 @@ var openDir = func(root *fsutil.Dir, rel string) (*fsutil.Dir, error) { return r
 func (sc *scan) read() {
 	root, err := fsutil.OpenDir(sc.r.Root)
 	if err != nil {
+		sc.rootFailed = true
 		// nothing can be looked up: every tile stays as it was read last
 		for rel, tr := range sc.prev {
 			sc.build(rel, tr, "the workspace root could not be opened: "+errText(err))

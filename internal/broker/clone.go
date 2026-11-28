@@ -107,10 +107,6 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, "clone destination must not nest with the source")
 		return
 	}
-	aside, ok := b.claimTileNames(w, r, to) // before anything names it (tilenames.go)
-	if !ok {
-		return
-	}
 	// The new tile's directory is made by this call beneath the workspace,
 	// following no link, and written through an os.Root of it; the source is
 	// read by descriptor, following none (newtiledir.go, the sweep of
@@ -119,16 +115,25 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 	dst, err := makeTileDir(b.Reg.Root, to)
 	switch {
 	case errors.Is(err, errTileDirExists):
-		failAfterClaim(w, aside, http.StatusConflict, to+" already exists")
+		server.WriteError(w, http.StatusConflict, to+" already exists")
 		return
 	case errors.Is(err, errTileDirLink):
-		failAfterClaim(w, aside, http.StatusConflict, "can't clone to "+to+": "+err.Error())
+		server.WriteError(w, http.StatusConflict, "can't clone to "+to+": "+err.Error())
 		return
 	case err != nil:
-		failAfterClaim(w, aside, http.StatusInternalServerError, err.Error())
+		server.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	defer dst.Close()
+	// the directory made just above is this call's proof that nothing was
+	// there: only now the names (tilenames.go); a refused claim removes it
+	tc, ok := b.claimTileNames(w, r, to)
+	if !ok {
+		if err := removeTileDir(dst, b.Reg.Root, to); err != nil {
+			slog.Warn("the refused creation's directory couldn't be removed", "tile", to, "err", err)
+		}
+		return
+	}
 	// A removed tile's deployment state at the path goes before the tree is
 	// written, so the first Rescan composes the new tile in the zero state (D119i).
 	if err := b.resetDeploymentState(to); err != nil {
@@ -140,7 +145,7 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 			slog.Warn("clone: the failed copy couldn't be removed", "tile", to, "err", err)
 		}
 		_ = b.Reg.Rescan()
-		withMovedAside(payload, aside) // what was moved aside stays so (tilenames.go)
+		tc.undoInto(payload) // the claim dropped, what was moved aside put back (tilenames.go)
 		server.WriteJSON(w, code, payload)
 	}
 
@@ -203,7 +208,7 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 	}
 	b.assignOwner(to, owner) // D24: creator-owned (workspace-owned for admins) unless requested
 	out := map[string]any{"path": to, "from": from, "rewritten": rewritten, "pendingGrants": pending}
-	withMovedAside(out, aside) // what a removed tile left there, moved aside (tilenames.go)
+	tc.answer(out) // what a removed tile left there, moved aside (tilenames.go)
 	server.WriteJSON(w, http.StatusOK, out)
 }
 

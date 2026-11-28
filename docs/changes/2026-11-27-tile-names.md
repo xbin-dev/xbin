@@ -28,7 +28,12 @@ xbind), nothing is left under it — a vault, resource data, a terminal
 layer, a build, a log, anyone's prefs for it, an owner entry, a grant, a
 deployment or checkpoint record — and no directory kept inert for that
 name would take it. Nothing on disk is renamed, moved or deleted, at the
-upgrade or at any scan.
+upgrade or at any scan. The first boot lasts until a scan reads the whole
+workspace: when a directory can't be read for a reason that says nothing
+(an I/O error, out of descriptors), nothing is written and the next scan,
+or the next start, is again the first boot's — a tile whose directory
+failed to open once is never taken for a newcomer. The second boot changes
+nothing.
 
 **What a refused directory is: inert.** A directory with an `xbin.json` or
 `index.html` is not a tile, and nothing in it is served, framed, run or
@@ -56,7 +61,11 @@ The shell's alert, the admin console, `bx doctor`, `bx tile-names` and `GET
 /api/xbin/components/<path>` say which. Creating a tile at a path whose
 name another path holds or several contest is refused for everyone, admins
 included, on every creation route and `bx new` (403; 409 for a create
-racing another for the same name).
+racing another for the same name), and so is creating one at or beneath an
+inert directory (409) — a path beneath one inside a tile is that tile's
+tree: nobody else makes a tile there, and its owner settles the directory
+through an admin's assignment. **A refused creation changes nothing**: no
+claim, nothing moved aside, nothing written.
 
 **Directories inside a tile.** A terminal opened in a directory inside a
 tile, and a frame of a tile's sub-path, used to keep their layer and prefs
@@ -65,43 +74,34 @@ could share with a tile. They are now named after the tile and the
 directory's full path (`.xbin/term/<tile's name>+<32 hex digits>`,
 `data/prefs/<user>/<tile's name>+<32 hex digits>.json`), which no other path
 can share; they claim nothing. A tile's own layer and prefs keep their
-names. For the layers directories already had:
-
-- at the first boot, a layer whose name **exactly one** directory inside a
-  tile has, with nothing else kept under that name, and whose first 24
-  bytes no other tile or path xbind knows of shares (the directory's own
-  tile and its ancestors aside), stays that directory's: its terminals keep
-  mounting it (the table records it as the directory's, under `layers`);
-- any other old layer — its name no directory's any more, or several
-  directories' (an accident, or a directory ground to another's), a vault,
-  a build or a log kept under the name too (a removed tile's), or a sibling
-  tile sharing the long prefix (`apps/customer-relationship-manager/src`
-  beside `apps/customer-relationship-extras`: another tile's tree is what a
-  ground directory needs, and the victim's directory may simply not be on
-  disk at that boot) — stays on disk, unused, and admins are told; a
-  terminal opened in such a directory **starts from a fresh layer** after
-  the upgrade, once;
-- a directory under `node_modules`, `deps` or a hidden directory takes no
-  terminal now, so its old layer is never attributed;
-- this is decided once, from the workspace as it is at that boot: a
-  directory made later never takes an old layer, and a table moved aside
-  later (below) attributes none again once this version has made a
-  directory's layer or moved anything aside.
+names. **A terminal opened in a sub-directory of a tile starts with a fresh
+root layer once after the upgrade**: the layer an older xbind kept for that
+directory, under `.xbin/term/<the directory's storage name>`, is never
+mounted again — xbind can't tell it from one a ground directory would take
+— but stays on disk, untouched. Admins see how many there are in the
+alert, and each in `GET /api/xbin/tile-names` (`bx tile-names`); a
+directory that later becomes a tile under such a name stays inert until an
+admin assigns it.
 
 A sub-path frame's remembered layout and other prefs **start fresh once**.
 
 **Re-creating at a removed tile's path.** Unless the creator is the person
 the path's owner entry names (re-creating your own tile keeps everything,
-as before), a creation route (`/create`, `/clone`, `/templates/new`,
+as before — and, of the nested tiles under it, those whose owner entry is
+theirs), a creation route (`/create`, `/clone`, `/templates/new`,
 `/builtins/import`, `/git/import`) first moves the runtime state the
-removed tile left under the names of the path and of every nested tile or
-directory under it that still holds one — terminal layers, whatever they
+removed tile left under the names of the path and of every nested tile
+under it that still holds one — terminal layers, whatever they
 hold, their directories' layers, env layers, builds, Go caches, logs,
 people's prefs for them, and the tile sandboxes the removed manager tile
 defined (stopped; their definitions and state) — to `.xbin/aside/<UTC
 time>-<key>/`, and says so in its answer (`movedAside: {dir, path, time,
 moved, kept}`; `kept`: the vault, resource data, PR and backup records it
-left), in an error answer too when the create fails afterwards. An org's
+left). A create refused or failing after the move puts it all back and
+drops its claim; only what could not be put back is said, in the error
+answer. Every terminal layer that moves is held while it moves: its
+sessions are ended, and one that still holds on is named in a 409 (try
+again). An org's
 or the workspace's tile has no such person, so its leftovers are always
 moved. Until now the new tile silently mounted the removed one's terminal
 layers, built with its caches and inherited its sandboxes. A move that
@@ -140,9 +140,7 @@ disk (a restored branch, `git checkout`) moves nothing.
   tile removed before the upgrade with no record left, restored from git;
   a tile made while running an older xbind): inert until an admin assigns
   it.
-- **Terminals in sub-directories** whose old layer can't be attributed to
-  one directory — including every sub-directory of a tile whose long name
-  shares its first 24 bytes with a sibling tile — and **sub-path frames'
+- **Terminals in sub-directories of a tile** and **sub-path frames'
   prefs**: start fresh once.
 - **Re-creating someone else's removed tile**: the old terminal layer and
   build are no longer inherited (they are in `.xbin/aside/`).
@@ -177,27 +175,24 @@ as before, and `data/tile-names.json` is the one new file.
   `sandboxes.json` into `data/sandboxes.json` (the same shape) while xbind
   is stopped. Remove what you don't want; xbind never deletes anything
   there.
-- **A terminal layer of a sub-directory you miss**: one that wasn't
-  attributed is still at `.xbin/term/<the directory's old storage name>`
-  (the admins' alert and `bx tile-names` list it); copy what you need from
-  its `upper/` into the directory's new layer by hand, or reinstall.
+- **A terminal layer of a sub-directory you miss**: it is still at
+  `.xbin/term/<the directory's old storage name>` (`bx tile-names` lists
+  them); copy what you need from its `upper/` into the directory's new
+  layer (`.xbin/term/<tile's name>+<32 hex digits>`) by hand, or reinstall.
 - **'~'**: pick another character for new tiles.
 - **An account named root**: move the person to an account of another name.
 - **`data/tile-names.json` that can't be read** (it fails the boot,
   saying why; one written by a newer xbind says so): run the xbind that
   wrote it, or move the file aside to have xbind claim the names of the
-  tiles there anew. A removed tile's names are then forgotten, and
-  sub-directories' terminal layers from before this version are attributed
-  again only where this version never made a directory's layer nor moved
-  anything aside — otherwise those terminals start fresh.
+  tiles there anew. A removed tile's names are then forgotten.
 - **Downgrading**: an older xbind ignores `data/tile-names.json` and
   `.xbin/aside/`, and shares names again as before; it uses the old names
   for directories' terminal layers again, so the layers this version made
   for them are ignored (they stay on disk, and are used again after the
   next upgrade). At the next upgrade the table is read again: a tile the
   older xbind made that left state under its name is inert until an admin
-  assigns it, and layers it made for sub-directories are not attributed
-  (the list is made once). `data/scope-keys.json`, where D118 kept
+  assigns it, and layers it made for sub-directories are not mounted.
+  `data/scope-keys.json`, where D118 kept
   contested scope keys, is read once at the first boot and no longer
   written.
 

@@ -112,28 +112,3 @@ func TestUnreadableManifestTileClaimsItsName(t *testing.T) {
 		t.Fatalf("its name: holder %q", h)
 	}
 }
-
-// A directory xbind may not enter holds no tile and no directory with a
-// layer (as for the scan): one in the workspace at the first boot (a
-// database's 0700 directory, a lost+found) doesn't keep every other
-// directory's layer from before from being attributed.
-func TestUnenterableDirectoryDoesNotStopTheAlias(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root enters every directory")
-	}
-	root := t.TempDir()
-	writeWS(t, root, map[string]string{"apps/x/xbin.json": `{}`, "apps/x/src/a": "a", "apps/x/db/data": "d",
-		".xbin/term/" + util.CompKey("apps/x/src") + "/upper/x": "x"})
-	db := filepath.Join(root, "apps", "x", "db")
-	if err := os.Chmod(db, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(db, 0o755) })
-	r, err := Open(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if k, _ := r.LayerKey("apps/x/src"); k != util.CompKey("apps/x/src") {
-		t.Errorf("apps/x/src's layer from before: %s", k)
-	}
-}

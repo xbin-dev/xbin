@@ -119,14 +119,15 @@ target) theirs. Nothing else does.
   (a restored branch, a `git checkout`) keeps what is under them.
 - **A directory inside a tile** has stores of its own, named after its
   tile and its full path, which no other path can share: a terminal opened
-  in it keeps its own layer, a frame of its sub-path its own prefs. A
-  terminal layer a directory had before 2026-11-27 stays its own when
-  exactly one directory had its name at the upgrade, nothing else (a
-  vault, a build: a tile's) is kept under that name, and no other tile or
-  path xbind knows of shares the directory's first 24 bytes; otherwise it
-  stays on disk unused, and that directory's terminals start from a fresh
-  layer. A
-  sub-path frame's remembered layout starts fresh once.
+  in it keeps its own layer, a frame of its sub-path its own prefs. Its
+  terminal starts on a fresh layer once after the upgrade: the layer an
+  older xbind kept for the directory (named after the directory's storage
+  name) stays on disk, untouched, and is never mounted again; admins see
+  them counted in the alert and listed in `bx tile-names`. A sub-path
+  frame's remembered layout starts fresh once.
+- **Nothing is created at or beneath an inert directory**, by anyone: a
+  path beneath one inside a tile is that tile's tree. A refused creation
+  changes nothing — no name claimed, nothing moved aside, nothing written.
 
 What changes for an existing workspace:
 [changes/2026-11-27-tile-names.md](/docs/changes/2026-11-27-tile-names.md).

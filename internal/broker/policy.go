@@ -445,16 +445,28 @@ func (b *Broker) guardNewComponentTree(path string) error {
 		// sealed component xbin/<name>, shipped now or by a later release
 		return fmt.Errorf("%s: top-level names starting with xbin~ are reserved (they would share a system component's data key) — pick another path", path)
 	}
-	if owner, _, ok := b.Reg.Resolve(path); ok && owner != nil {
-		if owner.Path == path {
-			return &treeConflict{fmt.Sprintf("%s already exists", path), owner.Path}
-		}
-		return &treeConflict{fmt.Sprintf("%s is inside existing component %s", path, owner.Path), owner.Path}
+	// which tile's tree the path is in: the one answer every authorisation
+	// that walks up from a path takes (registry TreeOf), past any inert
+	// entry on the way — Resolve stops there, and a member created a tile
+	// inside another person's through one (fourth review B2)
+	t := b.Reg.TreeOf(path)
+	switch {
+	case t.Inert != nil && t.Inert.Path == path:
+		return &treeConflict{fmt.Sprintf("%s is a directory not registered as a tile for its storage name: nothing is created there until a workspace admin settles its name (bx tile-names)", path), path}
+	case t.Inert != nil:
+		return &treeConflict{fmt.Sprintf("%s lies inside %s, a directory not registered as a tile for its storage name: nothing is created in it until a workspace admin settles its name (bx tile-names)", path, t.Inert.Path), t.Inert.Path}
+	case t.Tile == path:
+		return &treeConflict{fmt.Sprintf("%s already exists", path), path}
+	case t.Tile != "":
+		return &treeConflict{fmt.Sprintf("%s is inside existing component %s", path, t.Tile), t.Tile}
 	}
 	for _, c := range b.Reg.Components() {
 		if strings.HasPrefix(c.Path, path+"/") {
 			return &treeConflict{fmt.Sprintf("%s would contain existing component %s", path, c.Path), c.Path}
 		}
+	}
+	if in := b.Reg.InertBeneath(path); len(in) > 0 {
+		return &treeConflict{fmt.Sprintf("%s would contain %s, a directory not registered as a tile for its storage name", path, in[0]), in[0]}
 	}
 	// Resource data is keyed by util.ScopeKey ("/" → "~"): a tile here could
 	// become a scope sharing another's encrypted volumes (D118).

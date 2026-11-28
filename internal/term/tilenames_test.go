@@ -176,18 +176,23 @@ func TestReview2PreUpgradeSubdirLayerAdopted(t *testing.T) {
 	}
 }
 
-// The one-time alias: a layer from before whose CompKey one directory
-// inside a tile has is still that directory's after the upgrade.
-func TestPreUpgradeSubdirLayerKept(t *testing.T) {
+// A layer from before named after a directory (its CompKey) is never
+// mounted again: the directory's terminal starts on a layer of its own
+// (DirKey), once; the old one stays on disk as it was (fourth review A2).
+func TestPreUpgradeSubdirLayerNotMounted(t *testing.T) {
 	const dir = "apps/crm/src"
-	root := termWS(t, map[string]string{"apps/crm/xbin.json": `{}`, ".xbin/term/" + util.CompKey(dir) + "/upper/etc/tool": "installed"}, dir)
+	old := ".xbin/term/" + util.CompKey(dir) + "/upper/etc/tool"
+	root := termWS(t, map[string]string{"apps/crm/xbin.json": `{}`, old: "installed"}, dir)
 	m, _ := namedManager(t, root)
 	lc, held, err := m.claimLayer(m.dirLayer(dir))
 	if err != nil || held {
 		t.Fatal(err, held)
 	}
 	m.releaseEnv(m.dirLayer(dir))
-	if b, _ := os.ReadFile(filepath.Join(lc.dir, "upper", "etc", "tool")); string(b) != "installed" {
-		t.Fatalf("the directory's layer from before isn't mounted (%s)", lc.dir)
+	if lc.dir != filepath.Join(root, ".xbin", "term", util.DirKey("apps/crm", dir)) {
+		t.Fatalf("the directory's layer: %s", lc.dir)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(old))); string(b) != "installed" {
+		t.Fatal("the old layer was touched")
 	}
 }

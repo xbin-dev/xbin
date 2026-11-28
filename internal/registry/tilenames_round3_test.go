@@ -215,87 +215,6 @@ func TestDirectoryStoreNamesAreInjective(t *testing.T) {
 	}
 }
 
-// Item 3, the one-time alias: at the first boot an old layer whose CompKey
-// exactly one directory inside a tile has stays that directory's; two
-// candidates — none; a directory made after the first boot never gets one;
-// and the aliased name is the directory's claim (a ground tile is refused).
-func TestFirstBootLayerAlias(t *testing.T) {
-	root := t.TempDir()
-	one, gone := "apps/x/src", "apps/x/removed-before"
-	writeWS(t, root, map[string]string{
-		"apps/x/xbin.json":        `{}`,
-		victimTile + "/xbin.json": `{}`,
-		attackTile + "/xbin.json": `{}`,
-		one + "/main.go":          "package main",
-		victimDir + "/a.txt":      "a",
-		attackDir + "/a.txt":      "a",
-		".xbin/term/" + util.CompKey(one) + "/upper/etc/mine":       "one",
-		".xbin/term/" + util.CompKey(victimDir) + "/upper/etc/s3cr": "victim",
-		".xbin/term/" + util.CompKey(gone) + "/upper/etc/x":         "gone",
-		".xbin/term/" + util.CompKey("apps/x") + "/upper/etc/tile":  "tile",
-	})
-	r, err := Open(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if k, _ := r.LayerKey(one); k != util.CompKey(one) {
-		t.Errorf("one candidate: %s's layer is %s, not its old one", one, k)
-	}
-	if k, _ := r.LayerKey("apps/x"); k != util.CompKey("apps/x") {
-		t.Errorf("the tile's own: %s", k)
-	}
-	for _, d := range []string{victimDir, attackDir} {
-		if k, _ := r.LayerKey(d); k == util.CompKey(victimDir) {
-			t.Errorf("two candidates: %s mounts the old layer", d)
-		}
-	}
-	u := strings.Join(r.UnexplainedState(), " ")
-	for _, k := range []string{util.CompKey(victimDir), util.CompKey(gone)} {
-		if !strings.Contains(u, ".xbin/term/"+k) {
-			t.Errorf("the unattributed layer %s isn't listed: %s", k, u)
-		}
-	}
-	if strings.Contains(u, util.CompKey(one)) {
-		t.Errorf("the attributed layer is listed: %s", u)
-	}
-	// a directory made later, with the removed directory's name: no alias, ever
-	writeWS(t, root, map[string]string{gone + "/a.txt": "a"})
-	for range 2 {
-		if r, err = Open(root); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if k, _ := r.LayerKey(gone); k != util.DirKey("apps/x", gone) {
-		t.Errorf("a directory after the first boot: %s", k)
-	}
-	b, _ := os.ReadFile(filepath.Join(root, "data", tileNamesFile))
-	var f namesFile
-	if err := json.Unmarshal(b, &f); err != nil || !slices.Equal(f.Layers, []string{one}) {
-		t.Fatalf("the table's layers: %v %s", err, b)
-	}
-	// the aliased name is the directory's: a tile ground to it is refused
-	if h, other := r.NameHolder(one); other || h != one {
-		t.Fatalf("NameHolder(%s) = %q %v", one, h, other)
-	}
-	// the directory becomes a nested tile: it keeps the layer (its own name)
-	writeWS(t, root, map[string]string{one + "/xbin.json": `{}`})
-	if err := r.Rescan(); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := r.Component(one); !ok {
-		t.Fatalf("the aliased directory as a tile: %+v", r.NameRefusals())
-	}
-	if k, _ := r.LayerKey(one); k != util.CompKey(one) {
-		t.Errorf("as a tile: %s", k)
-	}
-	// nothing renamed, moved or deleted
-	for _, k := range []string{util.CompKey(one), util.CompKey(victimDir), util.CompKey(gone), util.CompKey("apps/x")} {
-		if _, err := os.Stat(filepath.Join(root, ".xbin", "term", k, "upper")); err != nil {
-			t.Errorf("layer %s: %v", k, err)
-		}
-	}
-}
-
 // Item 3, S3: a directory ground to the CompKey of an unattributed old
 // layer (two candidates at the first boot) that becomes a tile later stays
 // inert — the victim directory's layer is nobody's on its own.
@@ -427,7 +346,6 @@ func TestPruneLeavesARouteClaim(t *testing.T) {
 func TestContradictoryTableFailsClosed(t *testing.T) {
 	for name, f := range map[string]namesFile{
 		"two tiles":          {V: 2, Tiles: []string{victimTile, siblingTile}},
-		"a tile and a layer": {V: 2, Tiles: []string{victimTile}, Layers: []string{grindNested}},
 		"held and contested": {V: 2, Tiles: []string{victimTile}, Contested: []string{siblingTile, grindNested}},
 	} {
 		root := t.TempDir()
@@ -538,17 +456,17 @@ func TestReview2RemoveReaddKeepsState(t *testing.T) {
 }
 
 // R3, R4, R5 (confirm review): the scans of legitimate flows move nothing.
-// R3: a directory's layer from before, the directory becoming a tile — its
-// own (the first boot attributed it). R5: a tile removed before the upgrade
-// (no record), restored after; R4: a tile an older xbind made — both with
-// state under their names nothing explains: inert until an admin assigns
-// them, everything in place.
+// R3: a directory's layer from before, the directory becoming a tile; R5: a
+// tile removed before the upgrade (no record), restored after; R4: a tile an
+// older xbind made — each with state under its name nothing explains (an
+// old layer is never attributed: fourth review A2): inert until an admin
+// assigns it, everything in place.
 func TestReview2StateMovedAsideOnLegitFlows(t *testing.T) {
 	for _, tc := range []struct {
 		name, path string
 		registered bool
 	}{
-		{"R3 pre-upgrade subdir layer, dir becomes a tile", "apps/x/sub", true},
+		{"R3 pre-upgrade subdir layer, dir becomes a tile", "apps/x/sub", false}, // its old layer is nobody's now: S3 until an admin assigns
 		{"R5 removed before the upgrade, restored after", "apps/gone", false},
 		{"R4 created while downgraded", "apps/made-on-old", false},
 	} {

@@ -246,9 +246,10 @@ func TestEmptyTableIsNoFirstBoot(t *testing.T) {
 	}
 }
 
-// F6, C6: at the first boot, state named after no tile, scope or directory
-// xbind knows is listed for admins; a tile's own isn't, nor a directory's
-// layer — the one the first boot attributes to it, or one named by DirKey.
+// F6, C6: at the first boot, state named after no tile or scope xbind knows
+// is listed for admins — a sub-directory's layer from before among it (it
+// is never attributed, fourth review A2); a tile's own isn't, nor a
+// directory's layer named by DirKey.
 func TestUnexplainedStateListed(t *testing.T) {
 	root := t.TempDir()
 	orphan := util.CompKey("apps/long-gone-tile-from-before")
@@ -275,7 +276,10 @@ func TestUnexplainedStateListed(t *testing.T) {
 			t.Errorf("not listed: %s (got %s)", want, got)
 		}
 	}
-	for _, not := range []string{util.CompKey("apps/x") + ".json", util.CompKey("apps/x/sub"), util.DirKey("apps/x", "apps/x/sub2")} {
+	if !strings.Contains(got, ".xbin/term/"+util.CompKey("apps/x/sub")) { // a sub-directory's layer from before: nobody's now
+		t.Errorf("an old sub-directory layer isn't listed: %s", got)
+	}
+	for _, not := range []string{util.CompKey("apps/x") + ".json", util.DirKey("apps/x", "apps/x/sub2")} {
 		if strings.Contains(got, not) {
 			t.Errorf("listed though explained: %s", not)
 		}

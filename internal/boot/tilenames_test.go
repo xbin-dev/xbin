@@ -61,8 +61,8 @@ func TestUpgradeClaimsShippedTreesRenamingNothing(t *testing.T) {
 		writeFile(t, filepath.Join(ws, "data", "resources", util.ScopeKey(s), "db", "x"), "x")
 	}
 	// a terminal layer of a directory inside each tile, as sessions there
-	// made them before (named CompKey(directory)): the first boot keeps
-	// each its directory's
+	// made them before (named CompKey(directory)): kept on disk, never
+	// mounted again
 	var subdirs []string
 	for _, c := range comps {
 		ents, _ := os.ReadDir(c.Dir)
@@ -99,13 +99,16 @@ func TestUpgradeClaimsShippedTreesRenamingNothing(t *testing.T) {
 			t.Errorf("%s doesn't own its name", c.Path)
 		}
 	}
-	for _, sub := range subdirs {
-		if k, ok := r.LayerKey(sub); !ok || k != util.CompKey(sub) {
-			t.Errorf("%s's terminal layer from before isn't its own after the upgrade: %q %v", sub, k, ok)
+	for _, sub := range subdirs { // a sub-directory's terminal starts on a layer of its own, once (fourth review A2)
+		if k, ok := r.LayerKey(sub); !ok || k == util.CompKey(sub) {
+			t.Errorf("%s mounts its old layer: %q %v", sub, k, ok)
 		}
 	}
-	if u := r.UnexplainedState(); len(u) != 0 {
-		t.Errorf("a shipped workspace has unexplained state: %v", u)
+	if _, n := r.UnexplainedLayers(); n != len(subdirs) {
+		t.Errorf("%d old layers counted, want %d", n, len(subdirs))
+	}
+	if u := r.UnexplainedState(); len(u) != len(subdirs) {
+		t.Errorf("a shipped workspace has unexplained state beyond the old layers: %v", u)
 	}
 	after := names(t, ws)
 	for _, n := range before {

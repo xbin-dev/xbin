@@ -22,7 +22,7 @@ func TestParkTile(t *testing.T) {
 	state := fe.stateDir(kMgr, "a")
 	must(t, os.MkdirAll(filepath.Join(state, "cur"), 0o700))
 	dir := t.TempDir()
-	moved, err := fe.m.ParkTile("apps/mgr", dir)
+	moved, err := fe.m.ParkTile("apps/mgr", dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
