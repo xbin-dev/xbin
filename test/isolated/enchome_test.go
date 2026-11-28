@@ -316,13 +316,17 @@ func TestEncryptedHomes(t *testing.T) {
 	if r := ehRows(t, d, dave)[ds.id]; r.Home == nil || r.Home.Encryption != "not encrypted yet" || !strings.Contains(r.Home.EncryptionWhy, "made before") {
 		t.Fatalf("dave's row: %+v", r.Home)
 	}
-	// on bob's tile (not his, not trusted): the copy, exactly as before
+	// on bob's tile (not his, not trusted): the tile's fresh home (D255),
+	// under data/home-copies — his home is plaintext
 	dc := w2OpenTerm(t, d, "apps/his", dave)
-	if out, _ := dc.run(t, "cat ~/.ssh/id; echo PLANTED >> ~/.bashrc", time.Minute); !strings.Contains(out, "KEY-OF-dave") {
-		t.Fatalf("dave on bob's tile:\n%s", out)
+	if out, _ := dc.run(t, "cat ~/.ssh/id 2>&1; echo PLANTED >> ~/.bashrc", time.Minute); strings.Contains(out, "KEY-OF-dave") {
+		t.Fatalf("dave on bob's tile reads his real home:\n%s", out)
 	}
-	if r := ehRows(t, d, dave)[dc.id]; r.Home == nil || r.Home.Mode != "copy" {
+	if r := ehRows(t, d, dave)[dc.id]; r.Home == nil || r.Home.Mode != "fresh" || r.Home.Encryption != "not encrypted yet" {
 		t.Fatalf("dave's row on bob's tile: %+v", r.Home)
+	}
+	if layers, _ := filepath.Glob(filepath.Join(d.WS, "data", "home-copies", "dave", "hc_*", "home", ".bashrc")); len(layers) != 1 {
+		t.Fatalf("dave's fresh home on bob's tile is not where D255 keeps it: %v", layers)
 	}
 	for _, s := range []*w2Term{ds, dc} {
 		s.conn.Close()
@@ -332,16 +336,38 @@ func TestEncryptedHomes(t *testing.T) {
 		t.Fatalf("dave's plaintext home changed:\n--- before\n%s\n--- after\n%s", daveBefore, after)
 	}
 
-	// alice on bob's tile: a copy of an encrypted home — refused, saying so
-	if why := ehRefused(t, d, "apps/his", alice); !strings.Contains(why, "your home is encrypted") || !strings.Contains(why, "apps/his") {
-		t.Fatalf("alice on bob's tile: %s", why)
-	}
+	// alice on bob's tile (not hers, not trusted): the tile's fresh home,
+	// kept inside her volume (D258) — nothing of her home, nothing of it in
+	// plaintext on the host, no plaintext fresh home under data/home-copies
 	var sv struct {
 		Home *struct{ Mode, Why, Encryption string }
 	}
 	d.Must(t, "GET", "/api/xbin/agent/signins?tile=apps/his", nil, 200, alice).Decode(t, &sv)
-	if sv.Home == nil || sv.Home.Mode != "copy" || !strings.Contains(sv.Home.Why, "your home is encrypted") || sv.Home.Encryption != "encrypted" {
+	if sv.Home == nil || sv.Home.Mode != "fresh" || sv.Home.Encryption != "encrypted" {
 		t.Fatalf("the trust dialog's view of bob's tile: %+v", sv.Home)
+	}
+	ac := w2OpenTerm(t, d, "apps/his", alice)
+	if out, rc := ac.run(t, "test -e ~/"+marker+".txt && echo REAL-HOME-''VISIBLE; echo TILE-"+marker+" > ~/on-his-tile; cat ~/on-his-tile", time.Minute); rc != 0 || strings.Contains(out, "REAL-HOME-VISIBLE") || !strings.Contains(out, "TILE-"+marker) {
+		t.Fatalf("alice on bob's tile:\n%s", out)
+	}
+	if r := ehRows(t, d, alice)[ac.id]; r.Home == nil || r.Home.Mode != "fresh" || r.Home.Encryption != "encrypted" {
+		t.Fatalf("alice's row on bob's tile: %+v", r.Home)
+	}
+	if hits := ehGrep(d.WS, "TILE-"+marker); len(hits) > 0 {
+		t.Fatalf("alice's tile home is on the host in plaintext: %v", hits)
+	}
+	if layers, _ := filepath.Glob(filepath.Join(d.WS, "data", "home-copies", "alice", "hc_*", "home")); len(layers) != 0 {
+		t.Fatalf("a plaintext fresh home was made for an encrypted home: %v", layers)
+	}
+	ac.conn.Close()
+	d.Call(t, "DELETE", "/ws/term?session="+ac.id, nil, alice)
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if _, open := ehRows(t, d, alice)[ac.id]; !open {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("alice's session on bob's tile never ended")
+		}
 	}
 
 	// the admin's list
