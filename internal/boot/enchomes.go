@@ -292,7 +292,7 @@ func (st *State) migrateOptions(id string) homestore.MigrateOptions {
 		tool = filepath.Join(st.bxDir, "bx")
 	}
 	tm := st.Term
-	return homestore.MigrateOptions{Tool: tool, Busy: func() int { return tm.LiveSessionsOf(id) }, Tiles: tm.PlainTileHomes(term.HomeKeyOf(id))}
+	return homestore.MigrateOptions{Tool: tool, Busy: func() int { return tm.LiveSessionsOf(id) }, TileLabel: func(tile string) string { return tm.TileLabelOf(term.HomeKeyOf(id), tile) }}
 }
 
 // migrateError is a migration route's refusal as an HTTP answer.

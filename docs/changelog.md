@@ -12,6 +12,30 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-28
 
+- **homes: a tile's home never keeps its person's home from being moved;
+  one born during a move, or forgotten, is never left behind or brought
+  back** (D258, after its reviews). A tile home refused for what it holds
+  (a tile's code put an overlay's attribute, a device, an owner or a time
+  the volume does not keep there) or that does not fit after the home is
+  left out of the move: the home and the other tile homes move, it stays
+  where it is, kept, listed with why (`keptWhy`), and the next session on
+  that tile says so. `POST /homes/{user}/migrate`'s `trees` say per tree
+  `moved`, `left-out` or `pending`, on every outcome. A tile home made
+  while the home was copied stops the switch-over ("a run again takes
+  it"); the move lists the tile homes itself. A forget of an unencrypted
+  tile home holds its person's home like a session (a move never switches
+  over under it; one that meets a move says "moved just now: forget
+  again"), and a later run goes on without it — no drop needed. A
+  migrated tile home is never seeded again, and one forgotten is never
+  listed again, when xbind's record lost its tiles. A tile home's file
+  handed out of a session to another process makes the next session say
+  so. An admin can no longer attach to another person's session whose
+  home is encrypted — their home or a tile home of theirs (403).
+  [protocol/homes.md](protocol/homes.md),
+  [protocol/terminals.md](protocol/terminals.md),
+  [isolation.md](isolation.md#your-home-and-what-the-host-sees);
+  [compat.md](compat.md) says what a downgrade does, per target.
+
 - **resources: no decrypted view is mounted again once xbind is stopping.**
   A delivery still in flight at shutdown (a notice to a delegation holder,
   partition mail) reaches its tile through the proxy, which mounts the

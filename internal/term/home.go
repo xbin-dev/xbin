@@ -491,11 +491,15 @@ func (m *Manager) homeNote(o openOpts) (lines []string, ok bool) {
 	}
 	tile := o.home.src.Tile
 	before, first := m.copies.tell(o.launch.homeDir)
+	left := m.leftNote(o) // the tile's home from before the home was encrypted was left out of its move: said once
 	unasked := o.home.ask // no answer, and the client couldn't ask (one that could was refused: NeedsHomeError) — said every time until they answer
-	if !first && !unasked {
+	if !first && !unasked && left == "" {
 		return nil, false
 	}
 	lines = []string{"This session has a fresh home for " + tile + ": nothing from your home is visible to this tile, and what you set up here stays here."}
+	if left != "" {
+		lines = append(lines, left)
+	}
 	if before {
 		lines = append(lines, "The copy of your home an earlier xbin kept for "+tile+" is kept as it was and not used: it may hold copies of files of your real home that were changed there (keys, logins, history). Your sign-in settings list it, with Forget.")
 	}

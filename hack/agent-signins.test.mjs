@@ -321,6 +321,8 @@ test('a tile\'s home kept in an encrypted home, and the unencrypted one kept bes
   assert.equal(kept.forget, 'Forget this copy');
   assert.match(kept.confirm, /this tile's home in your encrypted home, are not touched/);
   assert.equal(kept.enc, '');
+  const left = homeCopyWords({ id: 'hc_1.kept', tile: 'apps/crm', bytes: 2048, kept: true, keptWhy: 'it holds what the encrypted volume cannot be given: an overlay attribute' });
+  assert.match(left.before, /could not be moved into your encrypted home when it was encrypted \(it holds what/);
   for (const w of [enc, stale, kept]) assert.doesNotMatch(JSON.stringify(w), /·/);
 });
 

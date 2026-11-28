@@ -546,10 +546,25 @@ change a tile, the root token, and removals still holds.)
 - **What a move leaves:** the plaintext originals of the tile homes it
   took, untouched under `data/home-copies/<id>/<id>/home`, listed as kept
   (forgotten by their person; xbind removes none).
-- **Downgrading** to v0.3.86 or older (no encrypted homes): see D254 —
-  and a session on such
-  a tile gets a new, unencrypted fresh home under `data/home-copies/`,
-  which the upgrade back lists as kept (the volume's is the one used).
+- **Downgrading**, by target:
+  - **to a release with D255 but without encrypted homes**: a session on
+    an untrusted tile gets a new, unencrypted fresh home under
+    `data/home-copies/`; the upgrade back lists it as kept (the volume's
+    is the one used);
+  - **to v0.3.80–86 (D245's copy, no D255 — v0.3.86 is the security
+    series alone)**: a migrated person's session on an untrusted tile
+    gets D245's copy-on-write view over the kept original `homes/<id>` and
+    writes into the layer's `upper/` (listed as kept from before, `.before`,
+    after the upgrade back); a person whose home was born encrypted has
+    no `homes/<id>`, and the older xbind makes an empty one;
+  - **to v0.3.79**: no copy at all — the real home, which for a migrated
+    person is the kept original `homes/<id>`, read-write on every tile.
+  In every case **what a migrated person writes while downgraded is not
+  in their home after the upgrade back**: their own-tile sessions wrote
+  the kept original `homes/<id>`, which is never used again, and nothing
+  flags it yet — move such files by hand; the kept-originals work (a
+  later release) re-verifies each kept original against the digest
+  recorded at its flip.
   An xbind that rewrites `homes.json` without `tiles` loses nothing: the
   homes are in the volume, a move's are named by its `state.json`, and
   a tile home made by a session since is recorded again at its next

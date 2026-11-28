@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -151,7 +152,7 @@ func encTileLive(t *testing.T, x *encLive) {
 	out, ended := lt.run(readsHome(x.root, "alice") + "; echo " + mark + " > ~/" + name +
 		`; python3 -c 'import os,sys; os.setxattr(os.path.expanduser("~/` + name + `"), sys.argv[1], sys.argv[2].encode())' ` + xname + " " + xval +
 		"; echo XA=$(python3 -c 'import os; print(os.getxattr(os.path.expanduser(\"~/" + name + "\"), \"" + xname + "\").decode())')" +
-		"; echo UP:; ls -a ~/..; echo :UP; echo MI:; cat /proc/self/mountinfo; echo :MI; echo ENV-HOME=$HOME; echo DONE-''OK")
+		"; echo UP:; ls -a ~/..; echo :UP; echo MI:; cat /proc/self/mountinfo; echo :MI; echo ENV-HOME=$HOME; " + seesAll(real, "real-canary") + "; echo DONE-''OK")
 	if ended || !strings.Contains(out, "DONE-OK") || !strings.Contains(out, "XA="+xval) || !strings.Contains(out, "ENV-HOME="+home) {
 		t.Fatalf("alice's session on bob's tile:\n%s", lt.out.String())
 	}
@@ -159,6 +160,9 @@ func encTileLive(t *testing.T, x *encLive) {
 		if strings.Contains(out, secret) {
 			t.Fatalf("a session on bob's tile read %q of alice's real home:\n%s", secret, out)
 		}
+	}
+	if hits := canaryHits(out); hits != "" {
+		t.Fatalf("the real home's canary is somewhere in the tile session's tree:\n%s", hits)
 	}
 	if l := realHomeMounted(out, home); l != "" {
 		t.Fatalf("the real home's path is a mount root in the tile's session: %s", l)
@@ -369,7 +373,10 @@ func TestEncHomeTileVM(t *testing.T) {
 	if lt == nil {
 		t.Fatalf("alice's VM terminal on bob's tile: %s", why)
 	}
-	out, ended := lt.run("uname -r; cat ~/from-ns; cat ~/real-canary 2>&1; echo FROM-VM-" + mark + " > ~/from-vm; echo HOME=$HOME; echo VM-''DONE")
+	out, ended := lt.run("uname -r; cat ~/from-ns; cat ~/real-canary 2>&1; echo FROM-VM-" + mark + " > ~/from-vm; echo HOME=$HOME; " + seesAll(real, "real-canary") + "; echo VM-''DONE")
+	if hits := canaryHits(out); hits != "" {
+		t.Fatalf("the real home's canary is somewhere in the VM session's tree:\n%s", hits)
+	}
 	if ended || !strings.Contains(out, "VM-DONE") || !strings.Contains(out, "FROM-NS-"+mark) || strings.Contains(out, real) || !strings.Contains(out, "HOME="+HomeDir(x.root, "alice")) {
 		t.Fatalf("alice's VM terminal on bob's tile:\n%s", lt.out.String())
 	}
@@ -384,4 +391,165 @@ func TestEncHomeTileVM(t *testing.T) {
 		t.Fatalf("the VM's write is not in the tile's home in the volume, or is in the real home:\n%s", got)
 	}
 	x.noPlaintext(t, "after the VM session", mark, real)
+}
+
+// A SESSION ON ANY TILE OF A PLAINTEXT PERSON'S BLOCKS THEIR MOVE — on an
+// untrusted tile (its fresh home) as on their own — and once it is gone
+// the move takes the tile home with the home: the next session on that
+// tile has it, from the volume, and the original is listed as kept.
+func TestFreshHomeSessionBlocksTheMove(t *testing.T) {
+	x := newEncLive(t)
+	x.seedHome(t, "alice") // a home from before: plaintext
+	_, bx, _ := homeBins(t)
+	pol := x.m.Homes.(*homestore.Policy)
+	opts := homestore.MigrateOptions{Tool: bx, Busy: func() int { return x.m.LiveSessionsOf("alice") }, MarginPercent: 0.0001, MarginMin: 1 << 20,
+		TileLabel: func(id string) string { return x.m.TileLabelOf("alice", id) }}
+	lt := x.mustOpen(t, "alice", "apps/bob")
+	lt.run("echo ON-THE-''TILE > ~/tile-file")
+	out, err := pol.Migrate(context.Background(), "alice", opts)
+	if err != nil || out.Result != homestore.ResultNotMigrated || !strings.Contains(out.Why, "session") {
+		t.Fatalf("a move with a fresh-home session open: %+v %v", out, err)
+	}
+	lt.exit(x.m)
+	x.idle(t, "alice")
+	for deadline := time.Now().Add(20 * time.Second); x.store.PlainUses("alice") > 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the fresh-home session's plain use was never released")
+		}
+	}
+	out, err = pol.Migrate(context.Background(), "alice", opts)
+	if err != nil || out.Result != homestore.ResultEncrypted || len(out.Trees) != 2 || out.Trees[1].Result != homestore.TreeMoved || out.Trees[1].Tile != "apps/bob" {
+		t.Fatalf("the move once no session is open: %+v %v", out, err)
+	}
+	if got := x.once(t, "alice", "apps/bob", "cat ~/tile-file"); !strings.Contains(got, "ON-THE-TILE") {
+		t.Fatalf("the tile home after the move:\n%s", got)
+	}
+	kept := false
+	for _, r := range x.m.HomeCopies("alice") {
+		kept = kept || (r.Kept && strings.HasSuffix(r.ID, keptID))
+	}
+	if !kept {
+		t.Fatalf("the original is not listed as kept: %+v", x.m.HomeCopies("alice"))
+	}
+}
+
+// The plain use of a FRESH-home session is given back on the real release
+// path, after the session's process is reaped and the session removed
+// (the data-loss reviewer's probe).
+func TestFreshHomePlainUseReleasedAfterTheSession(t *testing.T) {
+	h := newHomeLive(t)
+	m := h.m
+	var lt *liveTerm
+	ready := make(chan struct{})
+	rw := &releaseWatch{fakeHomes: &fakeHomes{look: map[string]homestore.Home{"alice": {Why: homestore.WhyExisting, Says: "made before"}}},
+		m: m, report: make(chan string, 4)}
+	var pid int
+	rw.pid = func() int { <-ready; return pid }
+	rw.id = func() string { <-ready; return lt.id }
+	m.Homes = rw
+	lt = h.mustOpen(t, "alice", "apps/bob")
+	if out, _ := lt.run("echo FRESH-$((6*7)) > ~/mark; cat ~/mark"); !strings.Contains(out, "FRESH-42") {
+		t.Fatalf("the fresh-home session: %s", out)
+	}
+	m.mu.Lock()
+	s := m.sessions[lt.id]
+	m.mu.Unlock()
+	if s == nil || s.home.plan.mode != HomeFresh || s.home.dir == "" {
+		t.Fatalf("not a fresh-home session: %+v", s)
+	}
+	pid = s.cmd.Process.Pid
+	close(ready)
+	if n := rw.uses("alice"); n != 1 {
+		t.Fatalf("the fresh-home session holds %d plain uses", n)
+	}
+	lt.exit(m)
+	select {
+	case why := <-rw.report:
+		if why != "released after the session's process was reaped and the session removed" {
+			t.Fatal(why)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the fresh-home session's plain use was never released")
+	}
+	if n := rw.uses("alice"); n != 0 {
+		t.Fatalf("after the session: %d uses", n)
+	}
+}
+
+// A file of a tile home handed out of the session — to a process outside
+// it (the tile's backend, played by the test) — keeps that overlay alive:
+// the next session on the tile cannot have its home mounted again, and
+// says what is true (the security review's F2), not "needs Linux 5.11".
+func TestEncHomeTileHeldOutside(t *testing.T) {
+	x := newEncLive(t)
+	x.once(t, "alice", "apps/alice", "echo kept > ~/kept")
+	keep := x.mustOpen(t, "alice", "apps/alice") // keeps the hold up
+	sock := filepath.Join(x.root, "apps", "bob", "fd.sock")
+	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: sock, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	_ = os.Chmod(sock, 0o777)
+	got := make(chan int, 1)
+	go func() {
+		c, err := ln.AcceptUnix()
+		if err != nil {
+			got <- -1
+			return
+		}
+		defer c.Close()
+		buf, oob := make([]byte, 8), make([]byte, 64)
+		_, n, _, _, _ := c.ReadMsgUnix(buf, oob)
+		msgs, _ := syscall.ParseSocketControlMessage(oob[:n])
+		for _, m := range msgs {
+			if fds, err := syscall.ParseUnixRights(&m); err == nil && len(fds) > 0 {
+				got <- fds[0]
+				return
+			}
+		}
+		got <- -1
+	}()
+	lt := x.mustOpen(t, "alice", "apps/bob")
+	lt.run(`python3 -c 'import os,socket,sys; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); socket.send_fds(s,[b"x"],[os.open(os.path.expanduser("~"),os.O_RDONLY)])' ` + sock)
+	fd := <-got
+	if fd < 0 {
+		t.Fatal("no fd came out of the session")
+	}
+	defer syscall.Close(fd)
+	lt.exit(x.m)
+	for deadline := time.Now().Add(20 * time.Second); len(x.m.ListFor("alice", "", nil)) > 1; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the tile session is still there")
+		}
+	}
+	_, why := x.open(t, "alice", "apps/bob")
+	if !strings.Contains(why, "a process outside your sessions still holds this tile's home open") || strings.Contains(why, "5.11") {
+		t.Fatalf("a session while the old overlay is held outside: %q", why)
+	}
+	keep.exit(x.m)
+}
+
+// seesAll is a script that looks for the real home's canary in the WHOLE
+// tree a session can see — every name on every mount (not /proc, /sys) and
+// the content of every file outside the rootfs's own mount — and prints
+// each hit after SEEN: (the security review's F3: a look at ~'s top and
+// at the mount table's strings is not a search).
+func seesAll(content, name string) string {
+	split := func(v string) string { return v[:1] + "''" + v[1:] } // (the echoed command line never holds the needle)
+	return `echo SEEN-BEGIN; find / \( -path /proc -o -path /sys \) -prune -o -name '` + split(name) + `' -print 2>/dev/null | sed 's/^/SEEN: /'; ` +
+		`for m in $(awk '$5 != "/" && $5 !~ "^/(proc|sys|dev)" {print $5}' /proc/self/mountinfo); do grep -rlsF '` + split(content) + `' "$m" 2>/dev/null; done | sed 's/^/SEEN: /'; echo SEEN-END`
+}
+
+// canaryHits are the hits seesAll printed ("" none).
+func canaryHits(out string) string {
+	_, rest, _ := strings.Cut(out, "SEEN-BEGIN")
+	rest, _, _ = strings.Cut(rest, "SEEN-END")
+	var hits []string
+	for _, l := range strings.Split(rest, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(l), "SEEN: ") {
+			hits = append(hits, strings.TrimSpace(l))
+		}
+	}
+	return strings.Join(hits, "\n")
 }

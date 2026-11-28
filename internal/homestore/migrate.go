@@ -91,10 +91,10 @@ type MigrateOptions struct {
 	MarginMin     int64
 	// Timeout bounds each confined run (0: 24 hours).
 	Timeout time.Duration
-	// Tiles are the person's plaintext homes on tiles (D255) the run takes
-	// with the home (migratetiles.go): read by the caller just before the
-	// run (term: the layers with a home/ under data/home-copies/<id>).
-	Tiles []TileSource
+	// TileLabel, when set, names a tile home (D255's id) for a sentence —
+	// the tile it is for. The run lists the tile homes itself
+	// (migratetiles.go); this is words only.
+	TileLabel func(id string) string
 }
 
 // Outcome is what one run did.
@@ -196,7 +196,14 @@ func (s *Store) Migrate(ctx context.Context, a Account, o MigrateOptions) (out O
 		s.mu.Unlock()
 	}()
 	out = Outcome{Account: a}
+	var trees []*mtree // (the run's source trees, once listed: each one's line in out.Trees)
+	flipped := false
 	defer func() {
+		if out.Trees == nil {
+			for _, t := range trees {
+				out.Trees = append(out.Trees, t.outcome(flipped))
+			}
+		}
 		if err == nil {
 			s.noteMigration(a, out)
 		}
@@ -254,21 +261,21 @@ func (s *Store) Migrate(ctx context.Context, a Account, o MigrateOptions) (out O
 	if kept := s.keptBy(a.ID, a.Instance); kept != "" {
 		return Outcome{}, s.keptRefusal(a.ID, kept)
 	}
-	// the source trees: the home, and the person's homes on tiles
-	// (migratetiles.go) — each through every step below, one refusal
-	// refusing all, naming the tree
+	// the source trees: the home, and the person's homes on tiles as they
+	// are on disk now (migratetiles.go: the two rules) — each through every
+	// step below. A tile tree refused for its content is left out; the
+	// home never waits on one
 	home := &mtree{src: src, root: s.homesRoot(), rel: filepath.ToSlash(filepath.Join("homes", a.ID)), fi: fi}
-	tiles, why := s.tileTrees(a, o)
-	if why != "" {
-		return not(why, "")
+	tiles, lerr := s.listTiles(a, o)
+	if lerr != nil {
+		return not("its homes on tiles could not be listed (none would be moved, and the home is not moved without them): "+lerr.Error(), "")
 	}
-	trees := append([]*mtree{home}, tiles...)
-	notT := func(t *mtree, why, path string) (Outcome, error) {
-		out.Tree = t.id
-		return not(t.says(why), path)
-	}
+	trees = append([]*mtree{home}, tiles...)
 	stillT := func(t *mtree, why, path string) (Outcome, error) {
 		out.Tree = t.id
+		if t.gone() {
+			why = goneWords
+		}
 		return still(t.says(why), path)
 	}
 	if st.State == StateMigrating {
@@ -280,24 +287,22 @@ func (s *Store) Migrate(ctx context.Context, a Account, o MigrateOptions) (out O
 			out.Partial = s.dir(a)
 			return not(why+" — nothing was changed; the unfinished copy stays at "+s.dir(a)+" until an admin drops it (bx homes migrate --drop "+a.ID+")", "")
 		}
-		if why := s.treesResumable(st, tiles); why != "" {
-			out.Partial = s.dir(a)
-			return not(why+" — nothing was changed; the unfinished copy stays at "+s.dir(a)+" until an admin drops it (bx homes migrate --drop "+a.ID+")", "")
-		}
 	}
 	if n := s.busy(a, o); n > 0 {
 		return not(fmt.Sprintf("%d session(s) are open on this home: a home is moved only while none is (end them first)", n), "")
 	}
 
 	// 1. the preflight: each tree, measured and judged, as a confined run sees it
-	var total hometree.Check
-	for _, t := range trees {
+	for _, t := range taken(trees) {
 		chk, err := s.preflight(ctx, a, o, t)
-		if err != nil {
-			if t.id == "" {
-				return not("the preflight could not read the home: "+err.Error(), "")
-			}
-			return notT(t, "the preflight could not read it: "+err.Error(), "")
+		switch {
+		case err != nil && t.id == "":
+			return not("the preflight could not read the home: "+err.Error(), "")
+		case err != nil && errors.Is(err, errMemCeiling):
+			t.leave("the preflight could not read it: "+err.Error(), "")
+			continue
+		case err != nil:
+			return stillOrNot(&out, t, "the preflight could not read it: "+err.Error())
 		}
 		if chk.RefusedCount > 0 {
 			r := chk.Refused[0]
@@ -305,22 +310,33 @@ func (s *Store) Migrate(ctx context.Context, a Account, o MigrateOptions) (out O
 			if chk.RefusedCount > 1 {
 				why += fmt.Sprintf(" (and %d more)", chk.RefusedCount-1)
 			}
-			return notT(t, "it holds what the encrypted volume cannot be given: "+why, r.Path)
+			if t.id == "" {
+				return not("it holds what the encrypted volume cannot be given: "+why, r.Path)
+			}
+			t.leave("it holds what the encrypted volume cannot be given: "+why, r.Path)
+			continue
 		}
 		t.chk = chk
-		total.Cipher += chk.Cipher
 	}
 	chk := home.chk
-	if err := s.checkSpace(ctx, a, o, total, st.State == StateMigrating); err != nil {
-		return not(err.Error(), "")
+	// the space: the home first, then the tile trees in their order as far
+	// as the margin allows — the ones that do not fit are left out
+	if why := s.fitSpace(ctx, a, o, trees, st.State == StateMigrating); why != "" {
+		return not(why, "")
 	}
 	// what the volume is asked to keep — each xattr at its largest value,
 	// the earliest and the latest mtime — tried on a throwaway volume
-	for _, t := range trees {
-		if path, why, err := s.probeVolume(ctx, o, t); err != nil {
-			return notT(t, "the volume could not be tried with what it holds: "+err.Error(), "")
-		} else if why != "" {
-			return notT(t, why, path)
+	for _, t := range taken(trees) {
+		path, why, err := s.probeVolume(ctx, o, t)
+		switch {
+		case err != nil && t.id == "":
+			return not("the volume could not be tried with what the home holds: "+err.Error(), "")
+		case err != nil:
+			return stillOrNot(&out, t, "the volume could not be tried with what it holds: "+err.Error())
+		case why != "" && t.id == "":
+			return not(why, path)
+		case why != "":
+			t.leave(why, path)
 		}
 	}
 
@@ -342,11 +358,6 @@ func (s *Store) Migrate(ctx context.Context, a Account, o MigrateOptions) (out O
 		return Outcome{}, err
 	} else if st.State != StateMigrating || st.Migration == nil {
 		return still("its state changed while it was being moved (it is "+string(st.State)+")", "")
-	}
-	// the tile trees this copy has no record of yet, with their identity
-	// now (a run again resumes only into copies of these directories)
-	if err := s.noteTrees(a, tiles); err != nil {
-		return still("its record of the homes on tiles could not be written: "+err.Error(), "")
 	}
 	// the cipher directory, opened BEFORE anything is written into the
 	// volume: its syncfs reports a writeback error of any write since —
@@ -374,10 +385,33 @@ func (s *Store) Migrate(ctx context.Context, a Account, o MigrateOptions) (out O
 		return l.Release()
 	}
 	defer release()
-	for _, t := range trees {
+	// the record of the tile trees, as they are now: a copy of one that is
+	// gone, made again or left out is removed from the volume; each taken
+	// one is recorded with its identity (a run again resumes only into
+	// copies of these directories)
+	if why := s.reconcileTiles(ctx, a, o, l, trees); why != "" {
+		return still(why, "")
+	}
+	if st, err = s.stateOf(a); err != nil {
+		return Outcome{}, err
+	}
+	for _, t := range taken(trees) {
 		cr, cpath, cwhy, err := s.copyInto(ctx, o, l, t, st.Migration.Full)
 		t.copied = cr
 		out.Copied, out.Skipped, out.Written, out.Steps = out.Copied+cr.Copied, out.Skipped+cr.Skipped, out.Written+cr.Written, out.Steps+cr.Steps
+		if t.id != "" && (cwhy != "" || errors.Is(err, errMemCeiling)) {
+			// refused for what it holds: left out, its unfinished copy
+			// removed (recorded as left out at the flip)
+			why := "it holds what the encrypted volume cannot be given: " + cwhy
+			if err != nil {
+				why = "the copy could not be made: " + err.Error()
+			}
+			t.leave(why, cpath)
+			if why := s.removeTileCopy(ctx, o, l, t.id); why != "" {
+				return stillT(t, why, "")
+			}
+			continue
+		}
 		switch {
 		case err != nil:
 			return stillT(t, "the copy did not finish: "+err.Error(), "")
@@ -396,7 +430,7 @@ func (s *Store) Migrate(ctx context.Context, a Account, o MigrateOptions) (out O
 	// says of the home is as late as can be before the flip (the review's
 	// F1: taken first, a host edit while the copy was summed and synced
 	// went unseen)
-	for _, t := range trees {
+	for _, t := range taken(trees) {
 		// (a clone per run: a detached mount is attached once)
 		vb, done, err := confine.MountedVolume(l, volMount, true)
 		if err != nil {
@@ -429,7 +463,7 @@ func (s *Store) Migrate(ctx context.Context, a Account, o MigrateOptions) (out O
 	if !quiet || s.busy(a, o) > 0 {
 		return still("a session opened on the home while it was copied: it is moved once none is", "")
 	}
-	for _, t := range trees {
+	for _, t := range taken(trees) {
 		if t.sum, err = s.treesum(ctx, o, []sandbox.Bind{t.bind()}, srcMount); err != nil {
 			if t.id == "" {
 				return still("the home's digest could not be taken: "+err.Error(), "")
@@ -444,7 +478,7 @@ func (s *Store) Migrate(ctx context.Context, a Account, o MigrateOptions) (out O
 	if err := s.hook("source-summed"); err != nil {
 		return out, err
 	}
-	for _, t := range trees {
+	for _, t := range taken(trees) {
 		if t.sum.Digest == t.dstSum.Digest {
 			continue
 		}
@@ -474,13 +508,9 @@ func (s *Store) Migrate(ctx context.Context, a Account, o MigrateOptions) (out O
 		}
 		return out, err
 	}
+	flipped = true
 	out.Result, out.State, out.Why, out.Path, out.Partial, out.Tree = ResultEncrypted, StateEncrypted, "", "", "", ""
 	out.Digest, out.Verified, out.Kept = nst.Migration.Digest, nst.Migration.Verified, nst.Migration.Kept
-	for _, t := range trees {
-		to := t.outcome()
-		to.Digest = t.sum.Digest
-		out.Trees = append(out.Trees, to)
-	}
 	return out, nil
 }
 
@@ -588,7 +618,7 @@ func (s *Store) run(ctx context.Context, o MigrateOptions, binds []sandbox.Bind,
 	}
 	res, err := runTool(ctx, c)
 	if gone != nil && gone() {
-		return res.Stdout, -1, fmt.Errorf("the run was stopped at its memory ceiling (%d MiB) — the home holds more than the tools keep track of within it", ToolMemMax>>20)
+		return res.Stdout, -1, fmt.Errorf("%w (%d MiB) — the home holds more than the tools keep track of within it", errMemCeiling, ToolMemMax>>20)
 	}
 	if err != nil {
 		if code, ok := confine.ExitCode(err); ok {
@@ -670,10 +700,13 @@ func (s *Store) copyInto(ctx context.Context, o MigrateOptions, l *Lease, t *mtr
 	return r, "", "", failure(out, code)
 }
 
-// checkSpace is the space rule: after the copy the filesystem that holds
-// homes/.enc keeps the larger of the margin's share of its size and its
-// minimum free. What a partial volume already holds is counted as copied.
-func (s *Store) checkSpace(ctx context.Context, a Account, o MigrateOptions, chk hometree.Check, partial bool) error {
+// fitSpace is the space rule over the trees: after the copy the
+// filesystem that holds homes/.enc keeps the larger of the margin's share
+// of its size and its minimum free. The HOME first — it does not fit: the
+// run's refusal (why) — then each tile tree in its order as far as what is
+// left allows: one that does not fit is left out, saying so. What a
+// partial volume already holds is counted as copied.
+func (s *Store) fitSpace(ctx context.Context, a Account, o MigrateOptions, trees []*mtree, partial bool) string {
 	at := s.encRoot()
 	if _, err := os.Lstat(at); err != nil {
 		at = s.homesRoot()
@@ -684,7 +717,7 @@ func (s *Store) checkSpace(ctx context.Context, a Account, o MigrateOptions, chk
 		statfs = s.statfsHook
 	}
 	if err := statfs(at, &fs); err != nil {
-		return fmt.Errorf("the free space of %s could not be read: %v", at, err)
+		return fmt.Sprintf("the free space of %s could not be read: %v", at, err)
 	}
 	total := int64(fs.Blocks) * int64(fs.Bsize)
 	avail := int64(fs.Bavail) * int64(fs.Bsize)
@@ -696,18 +729,28 @@ func (s *Store) checkSpace(ctx context.Context, a Account, o MigrateOptions, chk
 		min = defaultMarginMin
 	}
 	margin := max(int64(math.Ceil(float64(total)*pct/100)), min)
-	need := chk.Cipher
+	var credit int64
 	if partial {
 		// bind-ok: homes/.enc/<id>.<instance>/vol — homes/ is given to no sandbox (a session gets homes/<id> alone, D257), .enc and the account's directory are xbind's own (0700); a volume's server writes INSIDE vol, never renames it
 		if used, err := confine.DiskUsage(ctx, filepath.Join(s.dir(a), volumeDir)); err == nil {
-			need = max(need-used, 0)
+			credit = used
 		}
 	}
-	if avail-need < margin {
-		return fmt.Errorf("not enough free space: the copy needs about %s, %s is free on the filesystem of %s, and %s must stay free after it (the larger of %g %% of its %s and %s) — needs %s free, %s available",
-			gib(need), gib(avail), at, gib(margin), pct, gib(total), gib(min), gib(need+margin), gib(avail))
+	room := avail - margin + credit
+	need := trees[0].chk.Cipher
+	if need > room {
+		return fmt.Sprintf("not enough free space: the copy needs about %s, %s is free on the filesystem of %s, and %s must stay free after it (the larger of %g %% of its %s and %s) — needs %s free, %s available",
+			gib(need), gib(avail), at, gib(margin), pct, gib(total), gib(min), gib(need+margin-credit), gib(avail))
 	}
-	return nil
+	for _, t := range taken(trees)[1:] {
+		if need+t.chk.Cipher > room {
+			t.leave(fmt.Sprintf("not enough free space for it after the home and the homes on tiles before it: it needs about %s, %s is left (%s must stay free on the filesystem of %s)",
+				gib(t.chk.Cipher), gib(max(room-need, 0)), gib(margin), at), "")
+			continue
+		}
+		need += t.chk.Cipher
+	}
+	return ""
 }
 
 // gib is a size in GiB, for a sentence.
@@ -811,6 +854,25 @@ func (s *Store) markFull(a Account) error {
 	return writeState(s.dir(a), st)
 }
 
+// errMemCeiling: a confined run met its memory ceiling (what it walked
+// holds more than the tools keep track of within it).
+var errMemCeiling = errors.New("the run was stopped at its memory ceiling")
+
+// stillOrNot is the run's end for a tile tree that could not be looked at
+// (an error, not its content): migrating when a copy is under way, else
+// not migrated — naming the tree.
+func stillOrNot(out *Outcome, t *mtree, why string) (Outcome, error) {
+	if t.gone() {
+		why = goneWords
+	}
+	out.Tree, out.Why, out.Path = t.id, t.says(why), ""
+	out.Result = ResultNotMigrated
+	if out.State == StateMigrating {
+		out.Result = ResultMigrating
+	}
+	return *out, nil
+}
+
 // errFlipRefused: the flip found what it must not flip under.
 var errFlipRefused = errors.New("not moved")
 
@@ -865,7 +927,12 @@ func (s *Store) flip(ctx context.Context, a Account, o MigrateOptions, gen0 uint
 	if why := s.notTheSource(st, src); why != "" {
 		return refuse(why)
 	}
-	if why := s.treesResumable(st, trees[1:]); why != "" {
+	if why := s.sameSources(st, taken(trees)); why != "" {
+		return refuse(why)
+	}
+	// every tile home on disk now is a tree of this run — moved, or left
+	// out for its content — or the switch-over waits (migratetiles.go)
+	if why := s.notCovered(a, o, trees); why != "" {
 		return refuse(why)
 	}
 	id, err := dirIDOf(src)
@@ -874,10 +941,12 @@ func (s *Store) flip(ctx context.Context, a Account, o MigrateOptions, gen0 uint
 	}
 	// the last look: each tree's manifest as it is now, against the one
 	// its digest's walk took
-	for _, t := range trees {
+	for _, t := range taken(trees) {
 		out, code, err := s.run(ctx, o, []sandbox.Bind{t.bind()}, nil, "__treesum", "--stat", srcMount)
 		var now hometree.Sum
 		switch {
+		case t.gone():
+			return refuse(t.says(goneWords))
 		case err != nil:
 			return refuse(t.says("the last look could not be taken: " + err.Error()))
 		case code != hometree.ExitOK || json.Unmarshal(out, &now) != nil || now.Manifest == "":
@@ -907,16 +976,22 @@ func (s *Store) flip(ctx context.Context, a Account, o MigrateOptions, gen0 uint
 	st.Migration.Digest, st.Migration.Verified, st.Migration.Kept = sum.Digest, stamp, kept
 	// the tile homes, in the same write: each with its own verified digest
 	// — all the volume's from here, or (the write not made) none
-	byID := map[string]*mtree{}
-	for _, t := range trees[1:] {
-		byID[t.id] = t
-	}
-	tiles := st.Migration.Tiles[:0]
+	byID := map[string]TileMigration{}
 	for _, rec := range st.Migration.Tiles {
-		if t := byID[rec.ID]; t != nil {
+		byID[rec.ID] = rec
+	}
+	var tiles []TileMigration
+	for _, t := range trees[1:] {
+		rec := byID[t.id]
+		rec.ID, rec.Source = t.id, t.rel
+		if t.left != "" {
+			// left out for its content (or the space): recorded so, its
+			// original kept where it is
+			rec.Digest, rec.From, rec.Left, rec.Path = "", nil, t.left, t.leftPath
+		} else {
 			rec.Digest = t.sum.Digest
-			tiles = append(tiles, rec)
 		}
+		tiles = append(tiles, rec)
 	}
 	st.Migration.Tiles = tiles
 	write := writeState
@@ -928,7 +1003,9 @@ func (s *Store) flip(ctx context.Context, a Account, o MigrateOptions, gen0 uint
 	}
 	// the home is encrypted from here: xbind's record follows (StateOf
 	// repairs it if this is lost)
-	_ = s.record(a, st)
+	if err := s.record(a, st); err != nil {
+		slog.Error("homestore: a migrated home could not be written into xbind's record (its state says it is encrypted; StateOf writes it at the next look)", "account", a.ID, "err", err)
+	}
 	if err := s.recordMigratedTiles(a, st.Migration.Tiles); err != nil {
 		slog.Error("homestore: the tile homes a migration moved could not be written into xbind's record (its state names them)", "account", a.ID, "err", err)
 	}

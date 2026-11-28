@@ -25,6 +25,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/confine"
+	"github.com/xbin-dev/xbin/internal/homestore"
 	"github.com/xbin-dev/xbin/internal/pty"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/signins"
@@ -729,6 +730,19 @@ func TestHomeAdminPass(t *testing.T) {
 	// ending is always allowed
 	if !m.CanTouch(real.ID, root) {
 		t.Fatal("an admin can't end a real-home session")
+	}
+	// a session on a tile's home kept in an encrypted volume (bob's tile,
+	// alice's home encrypted): an encrypted person's — no admin pass either
+	encTile := liveSession(t, m, alice, "apps/bob")
+	encTile.home.enc = &encLease{account: homestore.Account{ID: "alice"}}
+	if why := encTile.mayReattach(root, false); why != encHomeRefusal {
+		t.Fatalf("an admin attaching to an encrypted person's tile-home session: %q", why)
+	}
+	if m.adminPass(encTile, root) || !m.CanTouch(encTile.ID, root) {
+		t.Fatal("an admin's pass into an encrypted person's tile-home session (or no end)")
+	}
+	if why := encTile.mayReattach(alice, false); why != "" {
+		t.Fatalf("her own encrypted tile-home session: %q", why)
 	}
 	// without sandboxes nothing changes
 	m.Isolate = false

@@ -220,6 +220,15 @@ func (s *Session) mayReattach(p auth.Principal, partitioned bool) string {
 		}
 		return "session belongs to another user"
 	}
+	if s.home.enc != nil && s.homeKey != HomeKey(p) {
+		// its home is an encrypted person's — their real home or one of
+		// their tile homes, inside their volume: typing there is reading
+		// what the encryption keeps from everyone else, an admin included
+		if p.IsAdmin() {
+			return encHomeRefusal
+		}
+		return "session belongs to another user"
+	}
 	if p.IsAdmin() && (!partitioned || s.homeKey == HomeKey(p)) {
 		return ""
 	}

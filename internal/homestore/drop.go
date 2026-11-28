@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/hometree"
@@ -105,14 +107,22 @@ func (s *Store) DropMigration(ctx context.Context, a Account, o MigrateOptions) 
 	// them was ever a session's — a clone per run (a detached mount is
 	// attached once)
 	specs := []hometree.CopySpec{{Src: volMount, Dst: volMount, Name: volHome, Traces: true}}
-	if st.Migration != nil {
-		for _, t := range st.Migration.Tiles {
-			if TileID(t.ID) {
-				specs = append(specs, hometree.CopySpec{Src: volMount, Dst: volMount, Within: []string{volTiles, t.ID}, Name: volHome, Traces: true})
+	// every tile tree the volume holds — not only the ones the state
+	// names: a look inside lists vol/tiles
+	names, lerr := s.volumeTileNames(ctx, h)
+	if err = lerr; err == nil {
+		for _, id := range names {
+			if !TileID(id) {
+				err = fmt.Errorf("the volume holds %q under %s/, which is no tile home of xbind's", id, volTiles)
+				break
 			}
+			specs = append(specs, hometree.CopySpec{Src: volMount, Dst: volMount, Within: []string{volTiles, id}, Name: volHome, Traces: true})
 		}
 	}
 	for _, sp := range specs {
+		if err != nil {
+			break
+		}
 		vb, closeClone, cerr := confine.MountedVolume(rawOf{h}, volMount, true)
 		if err = cerr; err != nil {
 			break
@@ -157,3 +167,25 @@ func (s *Store) DropMigration(ctx context.Context, a Account, o MigrateOptions) 
 
 // ErrNotMigrating: there is no unfinished copy to drop.
 var ErrNotMigrating = errors.New("there is no unfinished copy to drop")
+
+// volumeTileNames lists vol/tiles of h's volume, by a confined run with its
+// raw clone (none there: none).
+func (s *Store) volumeTileNames(ctx context.Context, h hold) ([]string, error) {
+	vb, done, err := confine.MountedVolume(rawOf{h}, volMount, true)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	res, err := s.runConfined(ctx, confine.Cmd{Argv: []string{"sh", "-c", `d="$1"; [ -d "$d" ] || exit 0; ls -1A -- "$d"`, "sh", volMount + "/" + volTiles},
+		Binds: []sandbox.Bind{vb}, Env: []string{"LC_ALL=C"}, FSCaps: true, Timeout: time.Minute, MaxOutput: 1 << 20})
+	if err != nil {
+		return nil, fmt.Errorf("its tile homes could not be listed: %w", err)
+	}
+	var out []string
+	for _, l := range strings.Split(strings.TrimSpace(string(res.Stdout)), "\n") {
+		if l != "" {
+			out = append(out, l)
+		}
+	}
+	return out, nil
+}

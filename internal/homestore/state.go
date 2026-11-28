@@ -96,6 +96,14 @@ type TileMigration struct {
 	// From is its directory's identity when this copy of it was begun (a
 	// run again resumes only into a copy of the same one).
 	From *DirID `json:"from,omitempty"`
+	// Left: the tree was LEFT OUT of the move, and why — refused for what
+	// it holds (its own preflight, probe or copy) or the space; Path, the
+	// entry. Its plaintext original stays where it is, kept, never used.
+	Left string `json:"left,omitempty"`
+	Path string `json:"path,omitempty"`
+	// Forgotten: its person forgot it since the move (ForgetTile): the
+	// volume holds it no more, whatever xbind's record says.
+	Forgotten bool `json:"forgotten,omitempty"`
 }
 
 // Migration is what a migrated home's state says of its move.

@@ -662,6 +662,10 @@ func (h HoldSpec) Flavour() string {
 // name: nothing a mount option or a path could read as more than a name.
 var holdSegment = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
+// HoldUpperInUse is what a hold says when an overlay cannot be mounted
+// because an earlier mount of its upper is still alive.
+const HoldUpperInUse = "its upper directory is still in use by an earlier mount of it (a process holds a file of that one open)"
+
 // HoldName reports whether name can name an overlay of a stack.
 func HoldName(name string) bool { return holdSegment.MatchString(name) }
 

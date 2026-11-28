@@ -397,7 +397,9 @@ homes: [{ id, tile, name?, created, bytes,   // bytes -1: not measured
                                               //  home is encrypted (moved in by its
                                               //  migration, or made by an older xbind in
                                               //  between): never used again. Its id is the
-                                              //  layer's + ".kept"; sessions 0
+                                              //  layer's + ".kept"; sessions 0; keptWhy?:
+                                              //  why the move left it out (its content,
+                                              //  or the space) — absent: it was moved
           unused }]                           // the tile is trusted now: kept, not used
 kept:  [{ user, id, tile, name?, created, bytes, gone? }]   // admins only: the fresh homes kept
                                               //  from accounts that no longer exist

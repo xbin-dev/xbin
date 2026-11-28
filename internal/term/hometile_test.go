@@ -192,3 +192,30 @@ func TestPlainUseOfAFreshHome(t *testing.T) {
 		}
 	}
 }
+
+// A forget of a PLAINTEXT tile home holds its person's plain use while it
+// removes (a migration never switches over under it), and one that meets
+// the home moved into its volume just now removes nothing and says so.
+func TestForgetHoldsThePlainUse(t *testing.T) {
+	m, tiles, _ := homeRig(t)
+	tiles.set("apps/bob", func(x *homeTile) { x.owner = "user:bob" })
+	f := &fakeHomes{look: map[string]homestore.Home{"alice": {Why: homestore.WhyExisting}}}
+	m.Homes = f
+	id, dir := tileLayer(t, m, "alice", "apps/bob", tiles.identity("apps/bob"), true)
+	uses := -1
+	m.rmTree = func(d string) error { uses = f.uses("alice"); return os.RemoveAll(d) }
+	f.plainErr = map[string]error{"alice": homestore.ErrNowEncrypted}
+	if _, _, err := m.ForgetHomeCopy("alice", id, "why"); !errors.Is(err, ErrMovedJustNow) {
+		t.Fatalf("a forget that met the move: %v", err)
+	}
+	if !hasHome(dir) || uses != -1 {
+		t.Fatal("something was removed after the home was moved")
+	}
+	f.plainErr = nil
+	if _, _, err := m.ForgetHomeCopy("alice", id, "why"); err != nil {
+		t.Fatal(err)
+	}
+	if uses != 1 || f.uses("alice") != 0 {
+		t.Fatalf("the plain uses during the removal %d, after %d", uses, f.uses("alice"))
+	}
+}

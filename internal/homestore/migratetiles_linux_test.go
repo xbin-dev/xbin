@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/hometree"
@@ -39,6 +40,10 @@ if multi:
     os.chown(h + "/theirs", 1000, 1000)
 if bad:
     os.setxattr(h + "/f02", "user.overlay.opaque", b"y")
+    try:
+        os.mknod(h + "/wh", 0o20600, 0)  # an overlay's whiteout (0:0)
+    except OSError:
+        pass
 if sys.argv[4] == "1":
     os.utime(h + "/f03", (32503680000, 32503680000))  # the year 3000: past what the volume keeps
 print("tile fixture ok")
@@ -104,13 +109,12 @@ func (w *world) volumeTileSum(o MigrateOptions, a Account, tile string) hometree
 const (
 	mtA = "hc_aaaaaaaaaaaaaaaaaaaaaaaa"
 	mtB = "hc_bbbbbbbbbbbbbbbbbbbbbbbb"
+	mtC = "hc_cccccccccccccccccccccccc"
 )
 
 // withTiles is o taking the two tile homes.
-func withTiles(o MigrateOptions, ids ...string) MigrateOptions {
-	for _, id := range ids {
-		o.Tiles = append(o.Tiles, TileSource{ID: id, Tile: "apps/" + id[len(id)-1:]})
-	}
+func withTiles(o MigrateOptions, _ ...string) MigrateOptions {
+	o.TileLabel = func(id string) string { return "apps/" + id[len(id)-1:] }
 	return o
 }
 
@@ -191,35 +195,6 @@ func TestMigrateTileHomes(t *testing.T) {
 			_ = l2.Release()
 		})
 	}
-}
-
-// One tree's refusal refuses the whole account, naming the tree: nothing
-// is made, the home stays plaintext, every source as it was.
-func TestMigrateTileHomeRefused(t *testing.T) {
-	w, o := migWorld(t, nil)
-	a := acct("alice")
-	home := w.fixtureHome("alice", false)
-	w.fixtureTile("alice", mtA, "MARK-A", false)
-	tb := w.fixtureTile("alice", mtB, "MARK-B", true)
-	before := snapshot(t, tb)
-	out := w.migrate(a, withTiles(o, mtA, mtB))
-	if out.Result != ResultNotMigrated || out.Tree != mtB || out.Path != "f02" ||
-		!strings.Contains(out.Why, "its home on tile apps/b (data/home-copies/alice/"+mtB+"/home)") || !strings.Contains(out.Why, "user.overlay") {
-		t.Fatalf("a tile home the volume cannot be given: %+v", out)
-	}
-	if st, _ := w.s.StateOf(a); st != StatePlain {
-		t.Fatalf("the state after a refusal: %s", st)
-	}
-	if ents := encEntries(w.s); len(ents) != 0 {
-		t.Fatalf("a volume was made: %v", ents)
-	}
-	if after := snapshot(t, tb); after != before {
-		t.Fatal("the refused tile home changed")
-	}
-	if n, ok := w.s.MigrationNoteOf("alice"); !ok || n.Tree != mtB {
-		t.Fatalf("the note: %+v", n)
-	}
-	_ = home
 }
 
 // The copy killed at point after point — in the home, then in each tile
@@ -306,79 +281,6 @@ func TestMigrateTileHomesKilled(t *testing.T) {
 	t.Logf("kills by tree: %v", stoppedIn)
 }
 
-// Resuming an unfinished copy with tile homes: one forgotten since is not
-// the tree the copy holds — refused, naming it, nothing changed; one made
-// again since (another directory) — refused too; one that is new since is
-// taken. A drop removes the unfinished copy, tile homes and all, and no
-// source.
-func TestMigrateTileHomesResume(t *testing.T) {
-	w, o := migWorld(t, nil)
-	a := acct("alice")
-	home := w.fixtureHome("alice", false)
-	ta := w.fixtureTile("alice", mtA, "MARK-A", false)
-	w.s.migrateHook = func(p string) error {
-		if p == "copied" {
-			return errors.New("stopped here (a test's hook)")
-		}
-		return nil
-	}
-	if _, err := w.s.Migrate(context.Background(), a, withTiles(o, mtA)); err == nil {
-		t.Fatal("the hook did not stop the run")
-	}
-	w.s.migrateHook = nil
-	// a new tile home since: taken, and recorded
-	tb := w.fixtureTile("alice", mtB, "MARK-B", false)
-	if _, err := w.s.Migrate(context.Background(), a, withTiles(o, mtA, mtB)); err != nil {
-		t.Fatal(err)
-	}
-	// (that run flipped: start over with another account for the refusals)
-	if st, _ := w.s.StateOf(a); st != StateEncrypted {
-		t.Fatalf("with a tile home added between runs: %s", st)
-	}
-	b := acct("bob")
-	w.fixtureHome("bob", false)
-	tbA := w.fixtureTile("bob", mtA, "BOB-A", false)
-	w.s.migrateHook = func(p string) error {
-		if p == "copied" {
-			return errors.New("stopped here (a test's hook)")
-		}
-		return nil
-	}
-	_, _ = w.s.Migrate(context.Background(), b, withTiles(o, mtA))
-	w.s.migrateHook = nil
-	// forgotten since (its home/ gone)
-	aside := tbA + ".aside"
-	if err := os.Rename(tbA, aside); err != nil {
-		t.Fatal(err)
-	}
-	out := w.migrate(b, withTiles(o, mtA))
-	if out.Result != ResultMigrating || !strings.Contains(out.Why, "is not there any more") || !strings.Contains(out.Why, mtA) {
-		t.Fatalf("a tile home forgotten between runs: %+v", out)
-	}
-	// made again (another directory at its path)
-	if err := os.MkdirAll(tbA, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	out = w.migrate(b, withTiles(o, mtA))
-	if out.Result != ResultMigrating || !strings.Contains(out.Why, "not the directory this unfinished copy was made from") || !strings.Contains(out.Why, "apps/a") {
-		t.Fatalf("a tile home made again between runs: %+v", out)
-	}
-	if st, _ := w.s.StateOf(b); st != StateMigrating {
-		t.Fatalf("bob's state: %s", st)
-	}
-	snapAside := snapshot(t, aside)
-	if _, err := w.s.DropMigration(context.Background(), b, o); err != nil {
-		t.Fatalf("drop: %v", err)
-	}
-	if st, _ := w.s.StateOf(b); st != StatePlain {
-		t.Fatalf("after the drop: %s", st)
-	}
-	if snapshot(t, aside) != snapAside {
-		t.Fatal("the drop touched a source")
-	}
-	_, _, _ = home, ta, tb
-}
-
 // A record an older xbind rewrote (it drops the tiles it does not know):
 // the volume's state still names the tile homes its migration moved, so
 // they are listed, and mounted, as before.
@@ -413,68 +315,6 @@ func TestMigratedTileHomesOutliveTheRecord(t *testing.T) {
 	}
 	if got := w.runMount(f, "cat ~/f04"); !strings.Contains(got, "MARK-A 4") {
 		t.Fatalf("the tile home: %s", got)
-	}
-}
-
-// Each tree is probed on its own: a tile home with a modification time the
-// volume does not keep refuses the move, naming the tree and the entry —
-// before anything is made.
-func TestMigrateTileHomeProbed(t *testing.T) {
-	w, o := migWorld(t, nil)
-	a := acct("alice")
-	w.fixtureHome("alice", false)
-	w.fixtureTileWith("alice", mtA, "MARK-A", false, true)
-	out := w.migrate(a, withTiles(o, mtA))
-	if out.Result != ResultNotMigrated || out.Tree != mtA || out.Path != "f03" || !strings.Contains(out.Why, "modification time") {
-		t.Fatalf("a tile home with a time the volume does not keep: %+v", out)
-	}
-	if ents := encEntries(w.s); len(ents) != 0 {
-		t.Fatalf("a volume was made: %v", ents)
-	}
-}
-
-// The space rule counts every tree: room for the home alone, not for the
-// home and its tile homes — refused, nothing made.
-func TestMigrateTileHomesSpace(t *testing.T) {
-	w, o := migWorld(t, nil)
-	a := acct("alice")
-	home := w.fixtureHome("alice", false)
-	ta := w.fixtureTile("alice", mtA, "MARK-A", false)
-	chk := func(dir, root string) hometree.Check {
-		fi, err := os.Lstat(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		c, err := w.s.preflight(context.Background(), a, o, &mtree{src: dir, root: root, fi: fi})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return c
-	}
-	hc, tc := chk(home, w.s.homesRoot()), chk(ta, w.s.freshHomesRoot())
-	if tc.Cipher < 64<<10 {
-		t.Fatalf("the tile home is too small to tell (%d bytes)", tc.Cipher)
-	}
-	// a disk with room past the margin for the home and HALF the tile home
-	const bs = 4096
-	margin := o.MarginMin
-	avail := hc.Cipher + margin + tc.Cipher/2
-	w.s.statfsHook = func(_ string, st *syscall.Statfs_t) error {
-		st.Bsize, st.Blocks, st.Bavail = bs, uint64(1<<40/bs), uint64(avail/bs)
-		return nil
-	}
-	o.MarginPercent = 1e-9
-	out := w.migrate(a, withTiles(o, mtA))
-	if out.Result != ResultNotMigrated || !strings.Contains(out.Why, "not enough free space") {
-		t.Fatalf("room for the home, not for its tile home: %+v", out)
-	}
-	if st, _ := w.s.StateOf(a); st != StatePlain {
-		t.Fatalf("the state: %s", st)
-	}
-	// …and with room for both: moved (the control)
-	avail = hc.Cipher + tc.Cipher + margin + 1<<20
-	if out := w.migrate(a, withTiles(o, mtA)); out.Result != ResultEncrypted {
-		t.Fatalf("room for both: %+v", out)
 	}
 }
 
@@ -552,5 +392,518 @@ func TestMigrateDropLooksAtTheTileTrees(t *testing.T) {
 	}
 	if st, _ := w.s.StateOf(a); st != StateMigrating {
 		t.Fatalf("after the refused drop: %s", st)
+	}
+}
+
+// A TILE TREE REFUSED FOR WHAT IT HOLDS NEVER KEEPS THE HOME (the security
+// review's F1: the untrusted tile's code writes it). Bob's code plants an
+// overlay's attribute and a whiteout in alice's fresh home on his tile:
+// the home and the other tile home move; that tile home is LEFT OUT — the
+// outcome says so per tree, the state records it with why, its original is
+// kept untouched, nothing of it is in the volume; xbind's record does not
+// list it as moved.
+func TestMigrateTileHomeRefused(t *testing.T) {
+	w, o := migWorld(t, nil)
+	a := acct("alice")
+	w.fixtureHome("alice", false)
+	w.fixtureTile("alice", mtA, "MARK-A", false)
+	tb := w.fixtureTile("alice", mtB, "MARK-B", true)
+	before := snapshot(t, tb)
+	sumA := w.sumOf(o, filepath.Join(w.root, "data", "home-copies", "alice", mtA, "home"))
+	out := w.migrate(a, withTiles(o))
+	if out.Result != ResultEncrypted || len(out.Trees) != 3 {
+		t.Fatalf("a tile home the volume cannot be given, with the home: %+v", out)
+	}
+	byID := map[string]TreeOutcome{}
+	for _, tr := range out.Trees {
+		byID[tr.ID] = tr
+	}
+	if r := byID[""]; r.Result != TreeMoved {
+		t.Fatalf("the home: %+v", r)
+	}
+	if r := byID[mtA]; r.Result != TreeMoved || r.Digest != sumA.Digest {
+		t.Fatalf("the other tile home: %+v", r)
+	}
+	if r := byID[mtB]; r.Result != TreeLeft || r.Path != "f02" || !strings.Contains(r.Why, "user.overlay") {
+		t.Fatalf("the refused tile home: %+v", r)
+	}
+	st, _ := readState(w.s.dir(a), a)
+	var rec TileMigration
+	for _, tm := range st.Migration.Tiles {
+		if tm.ID == mtB {
+			rec = tm
+		}
+	}
+	if rec.Left == "" || rec.Digest != "" || rec.Path != "f02" {
+		t.Fatalf("the state's record of the left-out tile home: %+v", rec)
+	}
+	if after := snapshot(t, tb); after != before {
+		t.Fatal("the left-out tile home's original changed")
+	}
+	homes, _ := w.s.TileHomes(a)
+	for _, h := range homes {
+		if h.ID == mtB {
+			t.Fatalf("the left-out tile home is listed in the volume: %+v", homes)
+		}
+	}
+	if got := (&Policy{Store: w.s, UID: func(id string) (string, bool) { return a.Instance, id == "alice" }}).LeftTiles("alice"); !strings.Contains(got[mtB], "user.overlay") || len(got) != 1 {
+		t.Fatalf("LeftTiles: %v", got)
+	}
+	l, err := w.s.Acquire(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Release()
+	f, err := l.MountTile(mtB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := w.runMount(f, "ls -A ~ | wc -l"); strings.TrimSpace(got) != "0" {
+		t.Fatalf("the left-out tile home's next session finds something of it in the volume:\n%s", got)
+	}
+}
+
+// Each tree is probed on its own: a tile home with a modification time the
+// volume does not keep is left out, naming the entry; the home moves.
+func TestMigrateTileHomeProbed(t *testing.T) {
+	w, o := migWorld(t, nil)
+	a := acct("alice")
+	w.fixtureHome("alice", false)
+	w.fixtureTileWith("alice", mtA, "MARK-A", false, true)
+	out := w.migrate(a, withTiles(o))
+	if out.Result != ResultEncrypted || len(out.Trees) != 2 || out.Trees[1].Result != TreeLeft || out.Trees[1].Path != "f03" || !strings.Contains(out.Trees[1].Why, "modification time") {
+		t.Fatalf("a tile home with a time the volume does not keep: %+v", out)
+	}
+}
+
+// The space: the home first, then the tile homes in their order as far as
+// the margin allows. Room for the home and half the tile home: the home
+// moves, the tile home is left out ("not enough free space for it"); room
+// for both (another account): both move.
+func TestMigrateTileHomesSpace(t *testing.T) {
+	w, o := migWorld(t, nil)
+	chk := func(a Account, dir, root string) hometree.Check {
+		fi, err := os.Lstat(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := w.s.preflight(context.Background(), a, o, &mtree{src: dir, root: root, fi: fi})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	const bs = 4096
+	var avail int64
+	w.s.statfsHook = func(_ string, st *syscall.Statfs_t) error {
+		st.Bsize, st.Blocks, st.Bavail = bs, uint64(1<<40/bs), uint64(avail/bs)
+		return nil
+	}
+	o.MarginPercent = 1e-9
+	for _, c := range []struct {
+		id   string
+		half bool
+	}{{"alice", true}, {"bob", false}} {
+		a := acct(c.id)
+		home := w.fixtureHome(c.id, false)
+		ta := w.fixtureTile(c.id, mtA, "MARK-"+c.id, false)
+		hc, tc := chk(a, home, w.s.homesRoot()), chk(a, ta, w.s.freshHomesRoot())
+		if tc.Cipher < 64<<10 {
+			t.Fatalf("the tile home is too small to tell (%d bytes)", tc.Cipher)
+		}
+		avail = hc.Cipher + tc.Cipher + o.MarginMin + 1<<20
+		if c.half {
+			avail = hc.Cipher + o.MarginMin + tc.Cipher/2
+		}
+		out := w.migrate(a, withTiles(o))
+		if out.Result != ResultEncrypted || len(out.Trees) != 2 {
+			t.Fatalf("%s: %+v", c.id, out)
+		}
+		tr := out.Trees[1]
+		if c.half && (tr.Result != TreeLeft || !strings.Contains(tr.Why, "not enough free space for it")) {
+			t.Fatalf("room for the home, not for its tile home: %+v", tr)
+		}
+		if !c.half && tr.Result != TreeMoved {
+			t.Fatalf("room for both: %+v", tr)
+		}
+	}
+	// no room for the home itself: refused, nothing made
+	c := acct("carol")
+	ch := w.fixtureHome("carol", false)
+	avail = chk(c, ch, w.s.homesRoot()).Cipher / 2
+	if out := w.migrate(c, withTiles(o)); out.Result != ResultNotMigrated || !strings.Contains(out.Why, "not enough free space") {
+		t.Fatalf("no room for the home: %+v", out)
+	}
+}
+
+// Resuming an unfinished copy with tile homes, each a person's act that
+// does not need an admin: a tile home forgotten since — its unfinished
+// copy is removed from the volume and the move goes on without it; made
+// again since (another directory) — its copy removed, the new one copied
+// in full; new since — taken. A drop removes an unfinished copy, tile
+// homes and all, and no source.
+func TestMigrateTileHomesResume(t *testing.T) {
+	w, o := migWorld(t, nil)
+	o = withTiles(o)
+	stop := func() {
+		w.s.migrateHook = func(p string) error {
+			if p == "copied" {
+				return errors.New("stopped here (a test's hook)")
+			}
+			return nil
+		}
+	}
+	// alice: a tile home new since the first run is taken
+	a := acct("alice")
+	w.fixtureHome("alice", false)
+	w.fixtureTile("alice", mtA, "MARK-A", false)
+	stop()
+	if _, err := w.s.Migrate(context.Background(), a, o); err == nil {
+		t.Fatal("the hook did not stop the run")
+	}
+	w.s.migrateHook = nil
+	w.fixtureTile("alice", mtB, "MARK-B", false)
+	if out := w.migrate(a, o); out.Result != ResultEncrypted || len(out.Trees) != 3 {
+		t.Fatalf("with a tile home added between runs: %+v", out)
+	}
+	// bob: forgotten since
+	b := acct("bob")
+	w.fixtureHome("bob", false)
+	tbA := w.fixtureTile("bob", mtA, "BOB-A", false)
+	stop()
+	_, _ = w.s.Migrate(context.Background(), b, o)
+	w.s.migrateHook = nil
+	aside := filepath.Dir(tbA) + ".forgotten"
+	if err := os.Rename(filepath.Dir(tbA), aside); err != nil {
+		t.Fatal(err)
+	}
+	snapAside := snapshot(t, aside)
+	out := w.migrate(b, o)
+	if out.Result != ResultEncrypted || len(out.Trees) != 1 {
+		t.Fatalf("a tile home forgotten between runs: %+v", out)
+	}
+	if got := w.volumeTiles(o, b); got != "" {
+		t.Fatalf("the forgotten tile home's unfinished copy is still in the volume: %q", got)
+	}
+	if snapshot(t, aside) != snapAside {
+		t.Fatal("the forgotten tile home's directory was touched")
+	}
+	// carol: made again since — the new one is the one moved
+	c := acct("carol")
+	w.fixtureHome("carol", false)
+	tcA := w.fixtureTile("carol", mtA, "CAROL-OLD", false)
+	stop()
+	_, _ = w.s.Migrate(context.Background(), c, o)
+	w.s.migrateHook = nil
+	if err := os.Rename(filepath.Dir(tcA), filepath.Dir(tcA)+".old"); err != nil {
+		t.Fatal(err)
+	}
+	tcA = w.fixtureTile("carol", mtA, "CAROL-NEW", false)
+	sum := w.sumOf(o, tcA)
+	out = w.migrate(c, o)
+	if out.Result != ResultEncrypted || len(out.Trees) != 2 || out.Trees[1].Digest != sum.Digest {
+		t.Fatalf("a tile home made again between runs: %+v", out)
+	}
+	if got := w.volumeTileSum(o, c, mtA); got.Digest != sum.Digest {
+		t.Fatal("the volume holds the old tile home, not the one made again")
+	}
+	// dave: a drop
+	d := acct("dave")
+	w.fixtureHome("dave", false)
+	tdA := w.fixtureTile("dave", mtA, "DAVE-A", false)
+	snapD := snapshot(t, tdA)
+	stop()
+	_, _ = w.s.Migrate(context.Background(), d, o)
+	w.s.migrateHook = nil
+	if _, err := w.s.DropMigration(context.Background(), d, o); err != nil {
+		t.Fatalf("drop: %v", err)
+	}
+	if st, _ := w.s.StateOf(d); st != StatePlain {
+		t.Fatalf("after the drop: %s", st)
+	}
+	if snapshot(t, tdA) != snapD {
+		t.Fatal("the drop touched a source")
+	}
+}
+
+// volumeTiles lists a's volume's tiles/ (through a hold of the volume
+// alone), one name per line.
+func (w *world) volumeTiles(o MigrateOptions, a Account) string {
+	w.t.Helper()
+	h, gone, err := w.s.startVolumeHold(a, nil)
+	if err != nil {
+		w.t.Fatalf("open %s's volume: %v", a.ID, err)
+	}
+	defer gone()
+	defer func() { _ = h.End() }()
+	names, err := w.s.volumeTileNames(context.Background(), h)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return strings.Join(names, "\n")
+}
+
+// A TILE HOME BORN WHILE THE HOME IS COPIED — a session on a new tile that
+// starts and ends between the listing and the flip (the data-loss review's
+// F1) — is not left behind: the flip sees it on disk, is no tree of the
+// run, and refuses ("a run again takes it"); a run again moves it.
+func TestMigrateTileHomeBornDuringTheCopy(t *testing.T) {
+	w, o := migWorld(t, nil)
+	o = withTiles(o)
+	a := acct("alice")
+	w.fixtureHome("alice", false)
+	w.fixtureTile("alice", mtA, "MARK-A", false)
+	born := ""
+	w.s.migrateHook = func(p string) error {
+		if p != "copied" {
+			return nil
+		}
+		rel, err := w.s.usePlain("alice", func() string { return a.Instance }, nil)
+		if err != nil {
+			t.Fatalf("the session's plain use: %v", err)
+		}
+		born = w.fixtureTile("alice", mtC, "MARK-C", false)
+		rel()
+		return nil
+	}
+	out := w.migrate(a, o)
+	w.s.migrateHook = nil
+	if out.Result != ResultMigrating || !strings.Contains(out.Why, "was made while the home was copied") {
+		t.Fatalf("a tile home born during the copy: %+v", out)
+	}
+	sum := w.sumOf(o, born)
+	out = w.migrate(a, o)
+	if out.Result != ResultEncrypted || len(out.Trees) != 3 {
+		t.Fatalf("run again: %+v", out)
+	}
+	if got := w.volumeTileSum(o, a, mtC); got.Digest != sum.Digest {
+		t.Fatal("the tile home born during the first run is not in the volume")
+	}
+}
+
+// A listing of the tile homes that fails refuses the run: none is left
+// behind unseen.
+func TestMigrateTileListingFails(t *testing.T) {
+	w, o := migWorld(t, nil)
+	a := acct("alice")
+	w.fixtureHome("alice", false)
+	w.fixtureTile("alice", mtA, "MARK-A", false)
+	dir := filepath.Join(w.root, "data", "home-copies", "alice")
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0o700)
+	if os.Getuid() == 0 {
+		t.Skip("root reads a mode-0 directory")
+	}
+	out := w.migrate(a, withTiles(o))
+	if out.Result != ResultNotMigrated || !strings.Contains(out.Why, "could not be listed") {
+		t.Fatalf("a listing that fails: %+v", out)
+	}
+	if ents := encEntries(w.s); len(ents) != 0 {
+		t.Fatalf("a volume was made: %v", ents)
+	}
+}
+
+// A tile home forgotten DURING the copy (its person's Forget holds the
+// plain use while it removes — here, the removal itself) stops that run
+// in words, not "exit 127"; the next run goes on without it — no admin's
+// drop needed (the data-loss review's F2).
+func TestMigrateTileHomeForgottenDuringTheCopy(t *testing.T) {
+	w, o := migWorld(t, nil)
+	o = withTiles(o)
+	a := acct("alice")
+	w.fixtureHome("alice", false)
+	w.fixtureTile("alice", mtA, "MARK-A", false)
+	tb := w.fixtureTile("alice", mtB, "MARK-B", false)
+	w.s.migrateHook = func(p string) error {
+		if p != "copied" {
+			return nil
+		}
+		rel, err := w.s.usePlain("alice", func() string { return a.Instance }, nil)
+		if err != nil {
+			t.Fatalf("the forget's plain use: %v", err)
+		}
+		defer rel()
+		return os.Rename(filepath.Dir(tb), filepath.Dir(tb)+".forgotten")
+	}
+	out := w.migrate(a, o)
+	w.s.migrateHook = nil
+	if out.Result != ResultMigrating || strings.Contains(out.Why, "exit 127") {
+		t.Fatalf("a tile home forgotten during the copy: %+v", out)
+	}
+	for i := 0; i < 2; i++ {
+		out = w.migrate(a, o)
+		if out.Result == ResultEncrypted {
+			break
+		}
+	}
+	if out.Result != ResultEncrypted || len(out.Trees) != 2 {
+		t.Fatalf("the runs after: %+v", out)
+	}
+	if got := w.volumeTiles(o, a); got != mtA {
+		t.Fatalf("the volume's tile homes: %q", got)
+	}
+}
+
+// A FORGET THAT MEETS THE FLIP waits for it — the flip holds the id's lock
+// the plain use takes — and is then refused, "moved just now": it never
+// removes the original while the flip records its copy, so that what the
+// person forgot is never brought back by the volume (the data-loss
+// review's F3). Forgetting again forgets the volume's copy.
+func TestMigrateForgetInTheFlipWindow(t *testing.T) {
+	w, o := migWorld(t, nil)
+	o = withTiles(o)
+	a := acct("alice")
+	w.fixtureHome("alice", false)
+	ta := w.fixtureTile("alice", mtA, "MARK-A", false)
+	layer := filepath.Dir(ta)
+	forgot := make(chan error, 1)
+	w.s.migrateHook = func(p string) error {
+		if p != "flip" {
+			return nil
+		}
+		go func() {
+			// the person's Forget, as term does it: the plain use first
+			rel, err := w.s.usePlain("alice", func() string { return a.Instance }, nil)
+			if err != nil {
+				forgot <- err
+				return
+			}
+			defer rel()
+			forgot <- os.Rename(layer, layer+".forgotten")
+		}()
+		select {
+		case err := <-forgot:
+			t.Fatalf("the forget ran inside the flip: %v", err)
+		case <-time.After(300 * time.Millisecond): // (it waits on the flip's lock)
+		}
+		return nil
+	}
+	out := w.migrate(a, o)
+	w.s.migrateHook = nil
+	if out.Result != ResultEncrypted {
+		t.Fatalf("the run: %+v", out)
+	}
+	if err := <-forgot; !errors.Is(err, ErrNowEncrypted) {
+		t.Fatalf("the forget after the flip: %v", err)
+	}
+	if _, err := os.Lstat(layer); err != nil {
+		t.Fatalf("the original was removed: %v", err)
+	}
+	if err := w.s.ForgetTile(context.Background(), a, mtA); err != nil {
+		t.Fatal(err)
+	}
+	if homes, _ := w.s.TileHomes(a); len(homes) != 0 {
+		t.Fatalf("forgotten again, still listed: %+v", homes)
+	}
+}
+
+// A migrated tile home is never seeded again, and stays "migrated", when
+// xbind's record lost its tiles (the data-loss review's F4); one its
+// person forgot is never listed again, whatever the record (F5).
+func TestMigratedTileHomeRecordLost(t *testing.T) {
+	w, o := migWorld(t, nil)
+	a := acct("alice")
+	w.fixtureHome("alice", false)
+	w.fixtureTile("alice", mtA, "MARK-A", false)
+	w.fixtureTile("alice", mtB, "MARK-B", false)
+	if out := w.migrate(a, withTiles(o)); out.Result != ResultEncrypted {
+		t.Fatalf("the run: %+v", out)
+	}
+	lose := func() {
+		if err := w.s.updateRecord(func(rec *recordFile) bool {
+			e := rec.Homes[a.volume()]
+			e.Tiles = nil
+			rec.Homes[a.volume()] = e
+			return true
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lose()
+	l, err := w.s.Acquire(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f, err := l.MountTile(mtA); err != nil {
+		t.Fatal(err)
+	} else {
+		f.Close()
+	}
+	_ = l.Release()
+	if !w.s.TileSeeded(a, mtA) {
+		t.Fatal("a migrated tile home taken for an unseeded one after the record lost its tiles")
+	}
+	homes, _ := w.s.TileHomes(a)
+	for _, h := range homes {
+		if !h.Migrated {
+			t.Fatalf("a migrated tile home no longer says so: %+v", h)
+		}
+	}
+	if err := w.s.ForgetTile(context.Background(), a, mtB); err != nil {
+		t.Fatal(err)
+	}
+	lose()
+	homes, _ = w.s.TileHomes(a)
+	for _, h := range homes {
+		if h.ID == mtB {
+			t.Fatalf("a forgotten migrated tile home is listed again: %+v", homes)
+		}
+	}
+}
+
+// The kept originals after what happens near them: a session's write in a
+// migrated tile home, a forget of another, a measure, a restart, a new
+// tile home, a real-home session — every entry's lstat and content, before
+// and after (the data-loss reviewer's probe).
+func TestMigrateKeptOriginalsUntouchedAfterUse(t *testing.T) {
+	w, o := migWorld(t, nil)
+	a := acct("alice")
+	home := w.fixtureHome("alice", false)
+	ta, tb := w.fixtureTile("alice", mtA, "MARK-A", false), w.fixtureTile("alice", mtB, "MARK-B", false)
+	if out := w.migrate(a, withTiles(o)); out.Result != ResultEncrypted {
+		t.Fatalf("the run: %+v", out)
+	}
+	before := map[string]string{home: snapshot(t, home), ta: snapshot(t, ta), tb: snapshot(t, tb)}
+	l, err := w.s.Acquire(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := l.MountTile(mtA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := w.runMount(f, "echo AFTER > ~/after; rm ~/f04; cat ~/f05"); !strings.Contains(got, "MARK-A 5") {
+		t.Fatalf("the tile session: %s", got)
+	}
+	_ = l.Release()
+	if err := w.s.ForgetTile(context.Background(), a, mtB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.s.MeasureTiles(context.Background(), a); err != nil {
+		t.Logf("measure: %v", err)
+	}
+	w.s = w.store(w.s.o.Gocryptfs, w.barrier, nil)
+	if err := w.s.Probe(); err != nil {
+		t.Fatal(err)
+	}
+	l, err = w.s.Acquire(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err = l.MountTile(mtC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = w.runMount(f, "echo NEW > ~/new")
+	_ = l.Release()
+	l, _ = w.s.Acquire(a)
+	_ = w.run(l, "echo OWN > ~/own-after")
+	_ = l.Release()
+	for dir, snap := range before {
+		if after := snapshot(t, dir); after != snap {
+			t.Errorf("the kept original %s changed", dir)
+		}
 	}
 }

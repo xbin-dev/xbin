@@ -750,6 +750,12 @@ func holdKernel(mp, opt string) error {
 		time.Sleep(50 * time.Millisecond)
 		err = unix.Mount("overlay", mp, "overlay", flags, opt+",userxattr")
 	}
+	if errors.Is(err, unix.EBUSY) {
+		// not the kernel's age: an earlier mount of this upper is still
+		// alive — a process holds a file of it open (an fd handed out of a
+		// session) — and two overlays over one upper are never mounted
+		return fmt.Errorf("mount the overlay: %s (%w)", HoldUpperInUse, err)
+	}
 	return must(err, "mount the overlay (kernel overlayfs with user xattrs needs Linux 5.11)")
 }
 

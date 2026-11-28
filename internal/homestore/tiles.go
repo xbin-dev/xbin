@@ -42,6 +42,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/confine"
@@ -129,6 +130,12 @@ func (l *Lease) MountTile(id string) (*os.File, error) {
 	s.mu.Unlock()
 	if !up {
 		if err := hd.h.AddOverlay(tileOverlaySpec(id)); err != nil {
+			if errors.Is(err, syscall.EBUSY) || strings.Contains(err.Error(), sandbox.HoldUpperInUse) {
+				// the tile's last overlay is still alive: a process outside
+				// the person's sessions holds a file of it open (an fd handed
+				// out of a session)
+				return nil, errors.New("a process outside your sessions still holds this tile's home open, so it cannot be mounted again now: end your sessions (and what they started outside), or forget this tile's home")
+			}
 			return nil, fmt.Errorf("this tile's home could not be mounted: %w", err)
 		}
 		s.mu.Lock()
@@ -172,9 +179,13 @@ func (s *Store) releaseTile(l *Lease, last bool) {
 }
 
 // noteTile writes the tile home id into a's record, when it is not there
-// (its first session's mount made it in the volume). A failure is logged:
-// the home works without its entry, which the next mount writes.
+// (its first session's mount made it in the volume) — as moved in and
+// seeded when the volume's state says its migration brought it (the
+// record lost it: an older xbind's rewrite, a crash after the flip's
+// write): never seeded again (the review's F4). A failure is logged: the
+// home works without its entry, which the next mount writes.
 func (s *Store) noteTile(a Account, id string) {
+	migrated := s.migratedTile(a, id)
 	err := s.updateRecord(func(rec *recordFile) bool {
 		e, ok := rec.Homes[a.volume()]
 		if !ok {
@@ -186,7 +197,7 @@ func (s *Store) noteTile(a Account, id string) {
 		if e.Tiles == nil {
 			e.Tiles = map[string]tileEntry{}
 		}
-		e.Tiles[id] = tileEntry{Since: s.clock().UnixMilli(), Bytes: -1}
+		e.Tiles[id] = tileEntry{Since: s.clock().UnixMilli(), Bytes: -1, Seeded: migrated, Migrated: migrated}
 		rec.Homes[a.volume()] = e
 		return true
 	})
@@ -203,17 +214,32 @@ func (s *Store) TileHomes(a Account) ([]TileHome, error) {
 	if err != nil {
 		return nil, err
 	}
+	// the volume's state: the tiles its migration moved in (seeded,
+	// migrated, whatever the record says) and the ones forgotten since
+	moved, forgotten := map[string]bool{}, map[string]bool{}
+	if st, err := s.stateOf(a); err == nil && st.State == StateEncrypted && st.Migration != nil {
+		for _, t := range st.Migration.Tiles {
+			switch {
+			case t.Forgotten:
+				forgotten[t.ID] = true
+			case t.Left == "" && TileID(t.ID):
+				moved[t.ID] = true
+			}
+		}
+	}
 	seen := map[string]bool{}
 	var out []TileHome
 	for id, t := range e.Tiles {
 		seen[id] = true
-		out = append(out, TileHome{ID: id, Since: t.Since, Seeded: t.Seeded, Bytes: t.Bytes, Measured: t.Measured, Migrated: t.Migrated})
+		th := TileHome{ID: id, Since: t.Since, Seeded: t.Seeded, Bytes: t.Bytes, Measured: t.Measured, Migrated: t.Migrated}
+		if moved[id] && !forgotten[id] {
+			th.Seeded, th.Migrated = true, true
+		}
+		out = append(out, th)
 	}
-	if st, err := s.stateOf(a); err == nil && st.State == StateEncrypted && st.Migration != nil {
-		for _, t := range st.Migration.Tiles {
-			if !seen[t.ID] && TileID(t.ID) {
-				out = append(out, TileHome{ID: t.ID, Since: st.Since, Seeded: true, Bytes: -1, Migrated: true})
-			}
+	for id := range moved {
+		if !seen[id] && !forgotten[id] {
+			out = append(out, TileHome{ID: id, Seeded: true, Bytes: -1, Migrated: true})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
@@ -412,6 +438,12 @@ func (s *Store) ForgetTile(ctx context.Context, a Account, id string) error {
 	if _, err := s.runConfined(ctx, confine.Cmd{Argv: []string{"sh", "-c", script, "sh", dir}, Binds: []sandbox.Bind{vb}, Env: []string{"LC_ALL=C"}, FSCaps: true, Timeout: tileTimeout, MaxOutput: 1 << 16}); err != nil {
 		return fmt.Errorf("it could not be removed: %w", err)
 	}
+	// a tile its migration moved in is marked forgotten in the volume's
+	// state — under the volume's lock — so that a record that lost it, or
+	// an older one, never lists it again (the review's F5)
+	if err := s.forgetMigratedTile(a, id); err != nil {
+		return fmt.Errorf("it was removed, and could not be marked forgotten: %w", err)
+	}
 	err = s.updateRecord(func(rec *recordFile) bool {
 		e, ok := rec.Homes[a.volume()]
 		if !ok {
@@ -426,6 +458,43 @@ func (s *Store) ForgetTile(ctx context.Context, a Account, id string) error {
 	})
 	slog.Info("audit", "event", "home.tile.forget", "account", a.ID, "tile", id)
 	return err
+}
+
+// migratedTile reports whether a's volume state says its migration moved
+// the tile home id in, and it was not forgotten since.
+func (s *Store) migratedTile(a Account, id string) bool {
+	st, err := s.stateOf(a)
+	if err != nil || st.State != StateEncrypted || st.Migration == nil {
+		return false
+	}
+	for _, t := range st.Migration.Tiles {
+		if t.ID == id {
+			return t.Left == "" && !t.Forgotten
+		}
+	}
+	return false
+}
+
+// forgetMigratedTile marks the tile home id forgotten in a's volume state,
+// when its migration moved it in (the volume's lock taken).
+func (s *Store) forgetMigratedTile(a Account, id string) error {
+	unlock := s.lock(a.volume())
+	defer unlock()
+	st, err := readState(s.dir(a), a)
+	if err != nil || st.Migration == nil {
+		return err
+	}
+	changed := false
+	for i, t := range st.Migration.Tiles {
+		if t.ID == id && t.Left == "" && !t.Forgotten {
+			st.Migration.Tiles[i].Forgotten = true
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return writeState(s.dir(a), st)
 }
 
 // runConfined runs c (runTool: a test's stand-in for confine.Run).
@@ -551,4 +620,24 @@ func (p *Policy) MeasureDue(ctx context.Context, id string) error {
 	}
 	_, err = p.Store.MeasureTiles(ctx, a)
 	return err
+}
+
+// LeftTiles are the tile homes id's migration left out, and why (none: an
+// empty map) — the volume's state's.
+func (p *Policy) LeftTiles(id string) map[string]string {
+	out := map[string]string{}
+	a, ok, err := p.encryptedAccount(id, Pin{})
+	if err != nil || !ok {
+		return out
+	}
+	st, err := p.Store.stateOf(a)
+	if err != nil || st.Migration == nil {
+		return out
+	}
+	for _, t := range st.Migration.Tiles {
+		if t.Left != "" {
+			out[t.ID] = t.Left
+		}
+	}
+	return out
 }

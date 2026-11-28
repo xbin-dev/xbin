@@ -262,24 +262,39 @@ func (m *Manager) forgetKept(homeKey, layerID string, meta copyMeta) error {
 	return nil
 }
 
-// PlainTileHomes lists homeKey's PLAINTEXT tile homes — D255's layers with
-// a home/ under data/home-copies — for the migration of their home, which
-// takes them with it (homestore/migratetiles.go). A copy kept from before
-// (upper/) is not one. Nothing is read of what is in them.
-func (m *Manager) PlainTileHomes(homeKey string) []homestore.TileSource {
-	var out []homestore.TileSource
-	root := m.homeCopiesRoot(homeKey)
-	ents, _ := os.ReadDir(root)
-	for _, e := range ents {
-		dir := filepath.Join(root, e.Name())
-		if !e.IsDir() || !homestore.TileID(e.Name()) || !hasHome(dir) {
-			continue
-		}
-		src := homestore.TileSource{ID: e.Name()}
-		if meta, err := readCopyMeta(dir); err == nil {
-			src.Tile = meta.Tile
-		}
-		out = append(out, src)
+// TileLabelOf names homeKey's tile home id for a sentence: the tile it is
+// for, as its layer's record says ("" not known) — a migration's words
+// (homestore.MigrateOptions.TileLabel).
+func (m *Manager) TileLabelOf(homeKey, id string) string {
+	if !homestore.TileID(id) {
+		return ""
 	}
-	return out
+	meta, err := readCopyMeta(filepath.Join(m.homeCopiesRoot(homeKey), id))
+	if err != nil {
+		return ""
+	}
+	return meta.Tile
+}
+
+// leftNote is what a session says, once, on a tile whose plaintext home
+// was LEFT OUT of its person's move into their volume (refused for what
+// it holds, or the space: homestore/migratetiles.go) — "" otherwise.
+func (m *Manager) leftNote(o openOpts) string {
+	if m.Homes == nil || !o.home.enc.encrypted || o.launch == nil || o.launch.homeDir == "" {
+		return ""
+	}
+	dir := o.launch.homeDir
+	if !hasHome(dir) {
+		return ""
+	}
+	why, ok := m.Homes.LeftTiles(o.userID)[filepath.Base(dir)]
+	if !ok {
+		return ""
+	}
+	unlock := m.copies.lock(dir)
+	defer unlock()
+	if marked(dir, "told-left") || mark(dir, "told-left") != nil {
+		return ""
+	}
+	return "Your home on " + o.home.src.Tile + " from before your home was encrypted could not be moved into it (" + why + "): it is kept, unencrypted, where it was — never used again, listed as kept in your sign-in settings, where you can forget it. This session has a new fresh home for the tile, inside your encrypted home."
 }

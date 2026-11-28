@@ -546,7 +546,10 @@ trust.
 - **What it does not protect, while you have a session open:** root on the
   host, and **any process running as xbind's own user on the host**, can
   read an open home (through `/proc/<pid>/root` of a session or of the
-  home's server) and the key in memory. xbind's uid is inside the trust
+  home's server) and the key in memory. The key is in memory at two more
+  moments without a session of yours: while your list of homes on tiles
+  is measured (at most hourly when no session is open, for up to 20
+  seconds) and while you forget one of them. xbind's uid is inside the trust
   boundary; so is the host's root. A sealed vault, a stopped xbind, a
   stolen disk or a copy of the workspace give only ciphertext — on an
   install that unseals by itself (`XBIN_VAULT_PASSPHRASE` in
@@ -606,8 +609,11 @@ trust.
   measured, with when). When your home is not encrypted yet it is under
   `data/home-copies/<you>/<id>/home`, unencrypted, as D255 keeps it — and
   moving your home into its volume moves those too, each verified digest
-  for digest, and keeps the originals there (listed as "kept
-  unencrypted", until you forget them). What stays under
+  for digest — but for one whose content the volume cannot be given, or
+  that does not fit after your home, which is left where it is (your home
+  never waits on a tile's: a tile's code writes its fresh home) — and
+  keeps the originals there (listed as "kept unencrypted", with why for
+  one left, until you forget them). What stays under
   `data/home-copies` for an encrypted home is xbind's record of the tile
   (which tile, your answer), never anything of the home.
 - **VM sessions** get the home the same way: the namespace jail the VM
@@ -626,7 +632,11 @@ trust.
   - the **tile's dev layer**, `.xbin/term/<tile>/upper`: everything a
     session writes OUTSIDE `$HOME` — an `apt install`, `/etc`, `/root`,
     `/usr/local`, a file left in `/var/tmp` — stays there in the clear
-    (`/tmp` is the session's own memory);
+    (`/tmp` is the session's own memory). On a tile that does not keep
+    each person's data apart that layer is the TILE's: the next session
+    there of anybody mounts it, so the tile's owner and its other users
+    read it — not only the host. (This is older than encrypted homes;
+    keep secrets under `$HOME`.)
   - **xbind's log** says that a session started, on which tile, how it
     ended and when — and nothing it printed (below);
   - **which tiles you have a home on**, and your answer for each — the

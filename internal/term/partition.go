@@ -230,13 +230,18 @@ func (m *Manager) adminPass(s *Session, p auth.Principal) bool {
 	// nor in a session that carries its person's saved sign-in, on any tile
 	// (signin.go): driving it would be a way to its environment
 	// nor in one that has its person's real home (home.go): driving it is
-	// writing that home
-	return p.IsAdmin() && (s.homeKey == HomeKey(p) || !(m.partitioned(s) || s.carriesSignin() || s.realHome()))
+	// writing that home; nor in one whose home is in its person's encrypted
+	// volume (their real home or a tile home of theirs)
+	return p.IsAdmin() && (s.homeKey == HomeKey(p) || !(m.partitioned(s) || s.carriesSignin() || s.realHome() || s.home.enc != nil))
 }
 
 // realHomeRefusal is the refusal of an admin on another person's session
 // that has that person's real home.
 const realHomeRefusal = "session belongs to another user: it has their own home, which typing there would change, so an admin can't open it (ending it is allowed)"
+
+// encHomeRefusal: an admin's attach to a session whose home is in another
+// person's encrypted volume (their real home, or a tile home of theirs).
+const encHomeRefusal = "session belongs to another user: its home is kept encrypted for that person — their home, or their home on this tile — so an admin can't open it (ending it is allowed)"
 
 // viewAsBarred is the refusal of p, an admin viewing as a person
 // (read-only), on s when s's tile keeps each person's data apart: view-as

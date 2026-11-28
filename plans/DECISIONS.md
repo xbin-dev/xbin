@@ -7215,3 +7215,14 @@ here: cut from the old end, never reword.
     process and disk with the real home — a gocryptfs bug reachable from
     a session could cross between them, and a session can stall or end
     that process for all the person's sessions (§9 item 7).
+  - **After its reviews (2026-11-28, the plan's §3.18):** the home never
+    waits on a tile tree's content — one refused for what it holds, or
+    that the space after the home cannot hold, is LEFT OUT (recorded, its
+    original kept, its person told), so an untrusted tile's code cannot
+    keep its person's home unencrypted; and a tile home the run does not
+    cover (born during the copy, or not listed for an error) stops the
+    flip, which lists them again under its locks. A forget of a plaintext
+    tile home holds the person's plain use; a resume removes the copy of
+    a tree forgotten or made again. The owner's decision: an admin may not
+    attach to, or drive, another person's session whose home is in that
+    person's volume.

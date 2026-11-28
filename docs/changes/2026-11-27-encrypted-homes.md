@@ -83,10 +83,15 @@ Nothing to do for existing homes and workspaces without a vault.
   are kept where their home is: inside the volume of an encrypted home
   (D258); and an admin's move of an existing home moves them with it,
   keeping the unencrypted originals under `data/home-copies/` (listed as
-  kept; xbind removes none). After a downgrade to a release without this
-  (v0.3.86), a session on such a tile gets a new, unencrypted fresh home
-  under `data/home-copies/`; upgraded again, that one is listed as kept
-  and the volume's is used.
+  kept; xbind removes none) — but for one whose content the volume cannot
+  be given, or that does not fit after the home, which is left where it
+  is (the home never waits on a tile's). What a downgrade does depends on
+  the target ([compat.md](../compat.md)): v0.3.86 is the security series
+  alone, with D245's copy — a migrated person's session on an untrusted
+  tile there gets a copy-on-write view over their kept original. **What a
+  migrated person writes while downgraded is not in their home after the
+  upgrade back** (it is in the kept original `homes/<id>`, or a tile's
+  `upper/`): nothing flags it yet; move such files by hand.
 
 ## Why
 
