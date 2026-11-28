@@ -833,3 +833,53 @@ func keepTimes(dir string, change func()) {
 	change()
 	_ = unix.UtimesNanoAt(unix.AT_FDCWD, dir, []unix.Timespec{st.Atim, st.Mtim}, unix.AT_SYMLINK_NOFOLLOW)
 }
+
+// A copy into directories below the volume's root (a tile home's,
+// CopySpec.Within): they are made where missing, the copy lands in the
+// last, and a link put in place of one is never followed — the copy fails
+// and nothing is written where the link points. With Traces a missing
+// directory is no traces, and nothing is made.
+func TestCopyWithin(t *testing.T) {
+	base := tmp(t)
+	src, vol, elsewhere := filepath.Join(base, "src"), filepath.Join(base, "vol"), filepath.Join(base, "elsewhere")
+	fixture(t, src)
+	for _, d := range []string{vol, elsewhere} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := mustSum(t, src)
+	within := []string{"tiles", "hc_0123456789abcdef01234567"}
+	if _, err := CopyTree(CopySpec{Src: src, Dst: vol, Within: within, Name: "home", Traces: true}); err != nil {
+		t.Fatalf("traces of a tree not there yet: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(vol, "tiles")); err == nil {
+		t.Fatal("a look for traces made a directory")
+	}
+	if _, err := CopyTree(CopySpec{Src: src, Dst: vol, Within: within, Name: "home"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := mustSum(t, filepath.Join(vol, "tiles", within[1], "home")); got.Digest != want.Digest {
+		t.Fatalf("the copy within: %s, the source's %s", got.Digest, want.Digest)
+	}
+	if fi, err := os.Stat(filepath.Join(vol, "tiles")); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Fatalf("the directory made on the way: %v %v", fi, err)
+	}
+	// a link in place of a directory on the way
+	vol2 := filepath.Join(base, "vol2")
+	if err := os.Mkdir(vol2, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, filepath.Join(vol2, "tiles")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CopyTree(CopySpec{Src: src, Dst: vol2, Within: within, Name: "home"}); err == nil {
+		t.Fatal("a copy went through a link on its way")
+	}
+	if ents, _ := os.ReadDir(elsewhere); len(ents) != 0 {
+		t.Fatalf("the copy wrote where the link points: %v", ents)
+	}
+	if _, err := CopyTree(CopySpec{Src: src, Dst: vol, Within: []string{"../x"}, Name: "home"}); err == nil {
+		t.Fatal("a directory that is a path was taken")
+	}
+}

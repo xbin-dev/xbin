@@ -25,6 +25,7 @@ type ehMigOut struct {
 		Since int64
 	}
 	Notes []string
+	Trees []struct{ ID, Source, Digest string }
 }
 
 // A person's existing home is refused while they have a session open, then
@@ -36,10 +37,11 @@ func TestEncryptedHomeMigration(t *testing.T) {
 	a := xbindtest.Require(t)
 	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true})
 	ehNeed(t, d)
-	ehTiles(t, d, "apps/erin")
-	d.AddUser(t, "erin", "pw-erin-3b7a10", "user", map[string]string{"apps/erin": "terminal"})
+	ehTiles(t, d, "apps/erin", "apps/bobs")
+	d.AddUser(t, "erin", "pw-erin-3b7a10", "user", map[string]string{"apps/erin": "terminal", "apps/bobs": "terminal"})
 	d.AddUser(t, "carol", "pw-carol-5c2e81", "admin", nil)
-	ehOwn(t, d, map[string]string{"apps/erin": "user:erin"})
+	d.AddUser(t, "bob", "pw-bob-6e1d77", "user", map[string]string{"apps/bobs": "terminal"})
+	ehOwn(t, d, map[string]string{"apps/erin": "user:erin", "apps/bobs": "user:bob"})
 	erin := xbindtest.H("Authorization", "Bearer "+d.Login(t, "erin", "pw-erin-3b7a10"))
 	carol := xbindtest.H("Authorization", "Bearer "+d.Login(t, "carol", "pw-carol-5c2e81"))
 
@@ -82,6 +84,19 @@ func TestEncryptedHomeMigration(t *testing.T) {
 		t.Fatalf("the owner key's home: %d %s", r.Status, r)
 	}
 	d.Call(t, "DELETE", "/ws/term?session="+s1.id, nil)
+	// …and one on bob's tile, which she has not trusted: its fresh home,
+	// under data/home-copies while her home is plaintext (D255)
+	sT := w2OpenTerm(t, d, "apps/bobs", erin)
+	if out, rc := sT.run(t, "echo FROM-THE-TILE > ~/tile-file && cat ~/notes/a.txt 2>&1; echo ok", time.Minute); rc != 0 || strings.Contains(out, "a note") {
+		t.Fatalf("erin's session on bob's tile: %s", out)
+	}
+	d.Call(t, "DELETE", "/ws/term?session="+sT.id, nil)
+	layers, _ := filepath.Glob(filepath.Join(d.WS, "data", "home-copies", "erin", "hc_*", "home"))
+	if len(layers) != 1 {
+		t.Fatalf("erin's tile homes: %v", layers)
+	}
+	tileHome := layers[0]
+	tileBefore := hcTree(t, tileHome)
 	before := hcTree(t, home)
 	// wait on what the move itself waits for — the session's hold on the
 	// home released, which comes after its row is gone — by asking it: a
@@ -96,11 +111,51 @@ func TestEncryptedHomeMigration(t *testing.T) {
 			t.Fatalf("erin's session's hold on her home was never released: %+v", out)
 		}
 	}
-	if out.Result != "encrypted" || out.State != "encrypted" || len(out.Digest) != 64 || out.Kept == nil || out.Kept.Path != "homes/erin" {
+	if out.Result != "encrypted" || out.State != "encrypted" || len(out.Digest) != 64 || out.Kept == nil || out.Kept.Path != "homes/erin" ||
+		len(out.Trees) != 2 || out.Trees[0].ID != "" || out.Trees[1].Source != strings.TrimPrefix(tileHome, d.WS+"/") || len(out.Trees[1].Digest) != 64 {
 		t.Fatalf("the move: %+v", out)
 	}
 	if after := hcTree(t, home); after != before {
 		t.Fatalf("homes/erin changed in the move:\nbefore:\n%s\nafter:\n%s", before, after)
+	}
+	if after := hcTree(t, tileHome); after != tileBefore {
+		t.Fatalf("her tile home's original changed in the move:\nbefore:\n%s\nafter:\n%s", tileBefore, after)
+	}
+	// her tile home came with it: a session on bob's tile has it, from the
+	// volume — and what it writes is not on the host in plaintext
+	sT2 := w2OpenTerm(t, d, "apps/bobs", erin)
+	if got, rc := sT2.run(t, "cat ~/tile-file; cat ~/notes/a.txt 2>&1; echo TILE-AFTER-MOVE-9f3 > ~/tile-after", time.Minute); rc != 0 || !strings.Contains(got, "FROM-THE-TILE") || strings.Contains(got, "a note") {
+		t.Fatalf("erin's session on bob's tile after the move:\n%s", got)
+	}
+	if r := ehRows(t, d, erin)[sT2.id]; r.Home == nil || r.Home.Encryption != "encrypted" || r.Home.Mode != "fresh" {
+		t.Fatalf("her tile session's row after the move: %+v", r.Home)
+	}
+	if hits := ehGrep(d.WS, "TILE-AFTER-MOVE-9f3"); len(hits) > 0 {
+		t.Fatalf("a tile session's write after the move is on the host in plaintext: %v", hits)
+	}
+	d.Call(t, "DELETE", "/ws/term?session="+sT2.id, nil)
+	if after := hcTree(t, tileHome); after != tileBefore {
+		t.Fatal("a tile session after the move wrote the kept original")
+	}
+	var sl struct {
+		Homes []struct {
+			ID        string
+			Encrypted bool
+			Kept      bool
+		}
+	}
+	d.Must(t, "GET", "/api/xbin/agent/signins", nil, 200, erin).Decode(t, &sl)
+	kinds := map[string]bool{}
+	for _, h := range sl.Homes {
+		switch {
+		case h.Encrypted && !h.Kept && !strings.HasSuffix(h.ID, ".kept"):
+			kinds["encrypted"] = true
+		case h.Kept && strings.HasSuffix(h.ID, ".kept"):
+			kinds["kept"] = true
+		}
+	}
+	if !kinds["encrypted"] || !kinds["kept"] || len(sl.Homes) != 2 {
+		t.Fatalf("her homes on tiles after the move: %+v", sl.Homes)
 	}
 	// a new session: the volume, with what the home held
 	s2 := w2OpenTerm(t, d, "apps/erin", erin)
@@ -120,6 +175,8 @@ func TestEncryptedHomeMigration(t *testing.T) {
 			User, Encryption, State string
 			Verified                *struct{ Digest string }
 			Kept                    *struct{ Path string }
+			TileHomes               int
+			KeptTiles               []string
 		}
 	}
 	d.Must(t, "GET", "/api/xbin/homes", nil, 200, carol).Decode(t, &hl)
@@ -127,7 +184,8 @@ func TestEncryptedHomeMigration(t *testing.T) {
 	for _, h := range hl.Homes {
 		if h.User == "erin" {
 			found = true
-			if h.State != "encrypted" || h.Encryption != "encrypted" || h.Verified == nil || h.Verified.Digest != out.Digest || h.Kept == nil || h.Kept.Path != "homes/erin" {
+			if h.State != "encrypted" || h.Encryption != "encrypted" || h.Verified == nil || h.Verified.Digest != out.Digest || h.Kept == nil || h.Kept.Path != "homes/erin" ||
+				h.TileHomes != 1 || len(h.KeptTiles) != 1 || !strings.HasPrefix(h.KeptTiles[0], "data/home-copies/erin/hc_") {
 				t.Fatalf("erin's row in GET /homes: %+v", h)
 			}
 		}

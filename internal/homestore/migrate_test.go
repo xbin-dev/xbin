@@ -18,6 +18,11 @@ import (
 // manifestNow is what the flip's faked last look answers.
 var manifestNow = "manifest-of-the-home"
 
+// homeTrees is a flip's trees for a's home alone, with its digest sum.
+func homeTrees(s *Store, a Account, sum hometree.Sum) []*mtree {
+	return []*mtree{{src: s.plainHome(a), root: s.homesRoot(), rel: "homes/" + a.ID, sum: sum}}
+}
+
 // digestSum is a digest's answer with the manifest the last look finds.
 func digestSum(d string) hometree.Sum {
 	return hometree.Sum{Format: hometree.Format, Digest: strings.Repeat(d, 32), Manifest: manifestNow}
@@ -58,7 +63,7 @@ func TestFlipRefusals(t *testing.T) {
 	before := stateBytes()
 	o := MigrateOptions{}
 	try := func(gen uint64) error {
-		_, err := s.flip(context.Background(), a, o, gen, digestSum("ab"), &Kept{Path: "homes/alice"})
+		_, err := s.flip(context.Background(), a, o, gen, homeTrees(s, a, digestSum("ab")), &Kept{Path: "homes/alice"})
 		return err
 	}
 	gen0, _ := s.plainQuiet("alice")
@@ -100,7 +105,7 @@ func TestFlipRefusals(t *testing.T) {
 	if stateBytes() != before {
 		t.Fatal("a refused flip wrote the state")
 	}
-	st, err := s.flip(context.Background(), a, o, gen1, digestSum("ab"), &Kept{Path: "homes/alice", Bytes: 4})
+	st, err := s.flip(context.Background(), a, o, gen1, homeTrees(s, a, digestSum("ab")), &Kept{Path: "homes/alice", Bytes: 4})
 	if err != nil || st.State != StateEncrypted || st.Migration.Digest == "" || st.Migration.Kept.Since == 0 {
 		t.Fatalf("the flip: %+v %v", st, err)
 	}
@@ -213,7 +218,7 @@ func TestKeptOriginalIsNobodys(t *testing.T) {
 	mustWrite(t, filepath.Join(s.plainHome(old), ".bashrc"), "the first alice's")
 	migratingVolume(t, s, old)
 	g, _ := s.plainQuiet("alice")
-	if _, err := s.flip(context.Background(), old, MigrateOptions{}, g, digestSum("ef"), &Kept{Path: "homes/alice"}); err != nil {
+	if _, err := s.flip(context.Background(), old, MigrateOptions{}, g, homeTrees(s, old, digestSum("ef")), &Kept{Path: "homes/alice"}); err != nil {
 		t.Fatal(err)
 	}
 	before := tree(t, filepath.Join(s.o.Root, "homes"))
@@ -288,7 +293,7 @@ func TestKeptOriginalMovedAway(t *testing.T) {
 	mustWrite(t, filepath.Join(s.plainHome(old), ".bashrc"), "the first alice's")
 	migratingVolume(t, s, old)
 	g, _ := s.plainQuiet("alice")
-	st, err := s.flip(context.Background(), old, MigrateOptions{}, g, digestSum("ef"), &Kept{Path: "homes/alice"})
+	st, err := s.flip(context.Background(), old, MigrateOptions{}, g, homeTrees(s, old, digestSum("ef")), &Kept{Path: "homes/alice"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -355,7 +360,7 @@ func TestRolledBackMigratingStateIsRefused(t *testing.T) {
 	migratingVolume(t, s, a)
 	before, _ := os.ReadFile(filepath.Join(s.dir(a), stateName))
 	g, _ := s.plainQuiet("alice")
-	if _, err := s.flip(context.Background(), a, MigrateOptions{}, g, digestSum("ab"), &Kept{Path: "homes/alice"}); err != nil {
+	if _, err := s.flip(context.Background(), a, MigrateOptions{}, g, homeTrees(s, a, digestSum("ab")), &Kept{Path: "homes/alice"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok, _ := s.recorded(a); !ok {

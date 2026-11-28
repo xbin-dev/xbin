@@ -163,3 +163,32 @@ func TestForgetOfAnEncryptedHomesTileHomes(t *testing.T) {
 		t.Fatalf("a plaintext person's .kept: %v", err)
 	}
 }
+
+// A session on a tile's FRESH home of a person whose home is plaintext
+// holds the plaintext home's use like one on the real home does: a
+// migration's flip — which moves the tile homes with the home — waits for
+// it (homestore/plain.go). One whose home is encrypted holds none.
+func TestPlainUseOfAFreshHome(t *testing.T) {
+	m, tiles, _ := homeRig(t)
+	tiles.set("apps/bob", func(x *homeTile) { x.owner = "user:bob" })
+	f := &fakeHomes{look: map[string]homestore.Home{"alice": {Why: homestore.WhyExisting}, "carol": {Encrypted: true}}}
+	m.Homes = f
+	for id, want := range map[string]int{"alice": 1, "carol": 0} {
+		p := person(id)
+		o := openOpts{cwd: "apps/bob", tile: "apps/bob", homeKey: id, userID: id, home: m.homePlanFor(p, "apps/bob", false)}
+		if o.home.mode != HomeFresh {
+			t.Fatalf("%s on bob's tile: %+v", id, o.home)
+		}
+		_, _, _, _, revoke, err := m.prepare(&o)
+		if err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+		if got := f.uses(id); got != want {
+			t.Fatalf("%s's plain uses with a fresh-home session open: %d, want %d", id, got, want)
+		}
+		revoke()
+		if got := f.uses(id); got != 0 {
+			t.Fatalf("%s's plain uses after the session: %d", id, got)
+		}
+	}
+}

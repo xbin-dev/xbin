@@ -93,6 +93,9 @@ type TileMigration struct {
 	ID     string `json:"id"`
 	Source string `json:"source"`
 	Digest string `json:"digest,omitempty"`
+	// From is its directory's identity when this copy of it was begun (a
+	// run again resumes only into a copy of the same one).
+	From *DirID `json:"from,omitempty"`
 }
 
 // Migration is what a migrated home's state says of its move.

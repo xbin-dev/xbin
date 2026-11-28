@@ -99,13 +99,30 @@ func (s *Store) DropMigration(ctx context.Context, a Account, o MigrateOptions) 
 		return "", refused
 	}
 	go s.watch(hd)
-	vb, closeClone, err := confine.MountedVolume(rawOf{h}, volMount, true)
 	var out []byte
 	code := -1
-	if err == nil {
-		spec, _ := json.Marshal(hometree.CopySpec{Src: volMount, Dst: volMount, Name: volHome, Traces: true})
+	// the home's copy, and each tile home's (migratetiles.go): none of
+	// them was ever a session's — a clone per run (a detached mount is
+	// attached once)
+	specs := []hometree.CopySpec{{Src: volMount, Dst: volMount, Name: volHome, Traces: true}}
+	if st.Migration != nil {
+		for _, t := range st.Migration.Tiles {
+			if TileID(t.ID) {
+				specs = append(specs, hometree.CopySpec{Src: volMount, Dst: volMount, Within: []string{volTiles, t.ID}, Name: volHome, Traces: true})
+			}
+		}
+	}
+	for _, sp := range specs {
+		vb, closeClone, cerr := confine.MountedVolume(rawOf{h}, volMount, true)
+		if err = cerr; err != nil {
+			break
+		}
+		spec, _ := json.Marshal(sp)
 		out, code, err = s.run(ctx, o, []sandbox.Bind{vb}, spec, "__homecopy")
 		closeClone()
+		if err != nil || code != hometree.ExitOK {
+			break
+		}
 	}
 	endErr := s.drop(hd, true) // (under the volume's lock, which this holds)
 	switch {

@@ -77,7 +77,7 @@ type copier struct {
 func CopyTree(spec CopySpec) (CopyResult, error) {
 	c := &copier{spec: spec, links: map[devKey]string{}, claimed: map[uint64]string{}, buf: make([]byte, 1<<20)}
 	c.overUID, c.overGID = overflowIDs()
-	if v := os.Getenv(StopAfterEnv); v != "" && len(spec.Probe) == 0 {
+	if v := os.Getenv(StopAfterEnv); v != "" && len(spec.Probe) == 0 && len(spec.Times) == 0 {
 		n, err := strconv.ParseInt(v, 10, 64)
 		if err != nil || n <= 0 {
 			return c.res, fmt.Errorf("%s=%q", StopAfterEnv, v)
@@ -98,7 +98,25 @@ func CopyTree(spec CopySpec) (CopyResult, error) {
 	if err != nil {
 		return c.res, err
 	}
-	defer unix.Close(parent)
+	defer func() { unix.Close(parent) }()
+	for _, w := range spec.Within {
+		if !validName(w) {
+			return c.res, fmt.Errorf("the copy's directory %q is not one path component", w)
+		}
+		if spec.Traces {
+			if _, err := lstatAt(parent, w); errors.Is(err, unix.ENOENT) {
+				return c.res, nil // (nothing there: no traces)
+			}
+		} else if err := unix.Mkdirat(parent, w, 0o700); err != nil && !errors.Is(err, unix.EEXIST) {
+			return c.res, fmt.Errorf("%s: %w", w, err)
+		}
+		next, err := openDir(parent, w) // (never through a link)
+		if err != nil {
+			return c.res, fmt.Errorf("%s: %w", w, err)
+		}
+		unix.Close(parent)
+		parent = next
+	}
 	if spec.Traces {
 		return c.res, sessionTraces(parent, spec.Name)
 	}

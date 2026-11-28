@@ -179,6 +179,9 @@ type homeRow struct {
 	// TileHomes: how many of the person's homes on tiles they have not
 	// trusted the volume holds (an encrypted home's; D255 × D254)
 	TileHomes int `json:"tileHomes,omitempty"`
+	// KeptTiles: the plaintext originals of the tile homes its migration
+	// moved into the volume (relative to the workspace), kept untouched
+	KeptTiles []string `json:"keptTiles,omitempty"`
 }
 
 // homeVerified is a migrated home's verified digest and when.
@@ -194,6 +197,9 @@ func migrationRow(row *homeRow, store *homestore.Store, policy *homestore.Policy
 		if m != nil && state == homestore.StateEncrypted {
 			row.Verified = &homeVerified{Digest: m.Digest, At: m.Verified}
 			row.Kept = m.Kept
+			for _, t := range m.Tiles {
+				row.KeptTiles = append(row.KeptTiles, t.Source)
+			}
 		}
 	}
 	if n, ok := store.MigrationNoteOf(id); ok {
@@ -286,7 +292,7 @@ func (st *State) migrateOptions(id string) homestore.MigrateOptions {
 		tool = filepath.Join(st.bxDir, "bx")
 	}
 	tm := st.Term
-	return homestore.MigrateOptions{Tool: tool, Busy: func() int { return tm.LiveSessionsOf(id) }}
+	return homestore.MigrateOptions{Tool: tool, Busy: func() int { return tm.LiveSessionsOf(id) }, Tiles: tm.PlainTileHomes(term.HomeKeyOf(id))}
 }
 
 // migrateError is a migration route's refusal as an HTTP answer.

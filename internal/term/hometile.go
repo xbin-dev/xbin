@@ -167,7 +167,8 @@ func (m *Manager) measureVolume(homeKey string) (sealed bool) {
 // the sessions on it ended (and waited for), then the volume's directory
 // removed by a confined run — refused while the vault is sealed, with
 // nothing removed — then xbind's record of the tile.
-func (m *Manager) forgetVolumeTile(homeKey, dir string, meta copyMeta, why string) (ended int, err error) {
+func (m *Manager) forgetVolumeTile(homeKey, layerID string, meta copyMeta, why string) (ended int, err error) {
+	dir := filepath.Join(m.homeCopiesRoot(homeKey), layerID)
 	c := &m.copies
 	unlock := c.lock(dir)
 	c.mu.Lock()
@@ -206,7 +207,7 @@ func (m *Manager) forgetVolumeTile(homeKey, dir string, meta copyMeta, why strin
 		}
 		return ended, fmt.Errorf("it could not be removed: %w", err)
 	}
-	if err := m.forgetLayerRecord(dir, meta); err != nil {
+	if err := m.forgetLayerRecord(homeKey, layerID, meta); err != nil {
 		return ended, err
 	}
 	slog.Info("audit", "event", "home.copy.forget", "home", homeKey, "tile", meta.Tile, "ended", ended, "encrypted", true)
@@ -216,7 +217,8 @@ func (m *Manager) forgetVolumeTile(homeKey, dir string, meta copyMeta, why strin
 // forgetLayerRecord is what goes of the layer's record once its home is
 // gone: the whole layer when nothing else is in it (no plaintext home kept,
 // no copy from before), else the marks of the home and the answer.
-func (m *Manager) forgetLayerRecord(dir string, meta copyMeta) error {
+func (m *Manager) forgetLayerRecord(homeKey, layerID string, meta copyMeta) error {
+	dir := filepath.Join(m.homeCopiesRoot(homeKey), layerID)
 	if !keptFromBefore(dir) && !hasHome(dir) {
 		if err := m.removeLayer(dir); err != nil { // bind-ok: dir is data/home-copies/<key>/<id> (id checked a single name by ForgetHomeCopy) — data/ is xbind's, masked in every sandbox; it holds xbind's record of the tile alone (the home was in the volume)
 			return fmt.Errorf("its record could not be removed: %w", err)
@@ -238,7 +240,8 @@ func (m *Manager) forgetLayerRecord(dir string, meta copyMeta) error {
 // run, under the layer's lock — no session is on it (it is never mounted
 // once the home is encrypted). The layer goes with it when nothing else is
 // in it.
-func (m *Manager) forgetKept(homeKey, dir string, meta copyMeta) error {
+func (m *Manager) forgetKept(homeKey, layerID string, meta copyMeta) error {
+	dir := filepath.Join(m.homeCopiesRoot(homeKey), layerID)
 	unlock := m.copies.lock(dir)
 	defer unlock()
 	defer func() {
@@ -257,4 +260,26 @@ func (m *Manager) forgetKept(homeKey, dir string, meta copyMeta) error {
 	}
 	slog.Info("audit", "event", "home.copy.forget", "home", homeKey, "tile", meta.Tile, "kept", true)
 	return nil
+}
+
+// PlainTileHomes lists homeKey's PLAINTEXT tile homes — D255's layers with
+// a home/ under data/home-copies — for the migration of their home, which
+// takes them with it (homestore/migratetiles.go). A copy kept from before
+// (upper/) is not one. Nothing is read of what is in them.
+func (m *Manager) PlainTileHomes(homeKey string) []homestore.TileSource {
+	var out []homestore.TileSource
+	root := m.homeCopiesRoot(homeKey)
+	ents, _ := os.ReadDir(root)
+	for _, e := range ents {
+		dir := filepath.Join(root, e.Name())
+		if !e.IsDir() || !homestore.TileID(e.Name()) || !hasHome(dir) {
+			continue
+		}
+		src := homestore.TileSource{ID: e.Name()}
+		if meta, err := readCopyMeta(dir); err == nil {
+			src.Tile = meta.Tile
+		}
+		out = append(out, src)
+	}
+	return out
 }

@@ -704,14 +704,14 @@ func (m *Manager) ForgetHomeCopy(homeKey, id, why string) (tile string, ended in
 		if !inVolume { // only the answer: forgotten with the layer's record
 			unlock := m.copies.lock(dir)
 			defer unlock()
-			return meta.Tile, 0, m.forgetLayerRecord(dir, meta)
+			return meta.Tile, 0, m.forgetLayerRecord(homeKey, layerID, meta)
 		}
-		ended, err := m.forgetVolumeTile(homeKey, dir, meta, why)
+		ended, err := m.forgetVolumeTile(homeKey, layerID, meta, why)
 		return meta.Tile, ended, err
 	case err != nil, before && !keptFromBefore(dir), kept && (!encrypted || !hasHome(dir)), !before && !kept && (encrypted || (!hasHome(dir) && meta.Chosen == 0)):
 		return "", 0, ErrNoHomeCopy
 	case kept:
-		return meta.Tile, 0, m.forgetKept(homeKey, dir, meta)
+		return meta.Tile, 0, m.forgetKept(homeKey, layerID, meta)
 	}
 	c := &m.copies
 	if before {
