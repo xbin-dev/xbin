@@ -62,13 +62,14 @@
   "alone": ["^test/TestLatency", "^test/TestRollBackBound$"],
   // max_procs: measured on a 192-thread box (docs/maintenance.md →
   // "Integration shards"): a sandbox over fuse-overlayfs launches at ~40/s
-  // machine-wide however many CPUs there are; past ~48 processes their
-  // boots queue for it (a fresh isolated xbind's first boot is 47 confined
-  // git runs) and outlast the tests' waits
+  // machine-wide however many CPUs there are, and a fresh isolated xbind's
+  // first boot is 47 confined git runs. 192 processes: boots of 78 s and
+  // ~25 failures; 48: 389 s; 32: 323 s — the long tests, which set the run's
+  // end, run slower the more run beside them
   // and the alone tests: a block of CPUs each doesn't keep their samples
   // clean — CPUs aren't what the others contend for — so they wait for a
   // quiet machine (alone_quiet), which the run's last long tests are
-  "local": { "alone_cpus": 8, "alone_min_cpus": 48, "alone_quiet": 8, "max_procs": 48 },
+  "local": { "alone_cpus": 8, "alone_min_cpus": 48, "alone_quiet": 8, "max_procs": 32 },
   "suites": [
     // the end-to-end suite over a real xbind (TestMain builds one and boots
     // a shared daemon; tests with a daemon of their own start more), Go

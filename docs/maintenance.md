@@ -115,7 +115,7 @@ them longest first, as many at once as there is room for:
   (`$XDG_RUNTIME_DIR/xbin-testshard`, flock'ed files a dying run lets go
   of): a process holds its suite's `cpu`; two runs at once take an equal
   share each while the other waits, any free token otherwise;
-- **processes**: at most the plan's `local.max_procs` (48) of all runs at
+- **processes**: at most the plan's `local.max_procs` (32) of all runs at
   once. The cap is not the CPUs': a sandbox whose root is fuse-overlayfs
   launches at about 40 a second machine-wide on a 192-thread box (the
   kernel overlay's roots about four times that), and a fresh isolated
