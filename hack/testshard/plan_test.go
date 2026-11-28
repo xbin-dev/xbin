@@ -177,12 +177,15 @@ func TestReadTimings(t *testing.T) {
 		"=== testshard: suite unit (2 tests, ~0s): go test a b",
 		"ok  \tgithub.com/xbin-dev/xbin/internal/auth\t12.188s",
 		"--- PASS: TestIgnoredInUnit (1.00s)",
+		"=== testshard: suite test (1 tests, ~80s): (cd ./test/ &&  /x/test.test -test.v=true '-test.run=^(TestPar)$')",
+		"--- PASS: TestPar (0.00s)",
+		"=== testshard: suite test: ok in 82s",
 	}, "\n")
 	got := map[string]float64{}
 	if err := readTimings(strings.NewReader(log), got); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]float64{"test/TestA": 12.5, "test/TestB": 0, "broker/TestC": 3.25, "unit/github.com/xbin-dev/xbin/internal/auth": 12.188}
+	want := map[string]float64{"test/TestA": 12.5, "test/TestB": 0, "broker/TestC": 3.25, "unit/github.com/xbin-dev/xbin/internal/auth": 12.188, "test/TestPar": 81}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("readTimings = %v, want %v", got, want)
 	}

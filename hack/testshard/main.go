@@ -502,6 +502,8 @@ var (
 	ghPrefix   = regexp.MustCompile(`^[^\t]*\t[^\t]*\t\x{feff}?(\d{4}-\d\d-\d\dT[0-9:.]+Z) ?`)
 	tsPrefix   = regexp.MustCompile(`^\x{feff}?\d{4}-\d\d-\d\dT[0-9:.]+Z ?`)
 	headerLine = regexp.MustCompile(`^=== testshard: suite (\S+) \(`)
+	oneTest    = regexp.MustCompile(`^=== testshard: suite \S+ \(1 tests, .*-test\.run=\^\(([A-Za-z0-9_]+)\)\$`)
+	footerLine = regexp.MustCompile(`^=== testshard: suite \S+: ok in ([0-9]+)s`)
 	resultLine = regexp.MustCompile(`^--- (?:PASS|FAIL|SKIP): (\S+) \(([0-9.]+)s\)`)
 	pkgLine    = regexp.MustCompile(`^(?:ok|FAIL)\s+(\S+)\s+([0-9.]+)s`)
 )
@@ -511,7 +513,7 @@ var (
 func readTimings(r io.Reader, got map[string]float64) error {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 1<<20), 1<<24)
-	cur := ""
+	cur, single := "", ""
 	for sc.Scan() {
 		l := sc.Text()
 		if m := ghPrefix.FindStringIndex(l); m != nil {
@@ -520,7 +522,19 @@ func readTimings(r io.Reader, got map[string]float64) error {
 			l = l[m[1]:]
 		}
 		if m := headerLine.FindStringSubmatch(l); m != nil {
-			cur = m[1]
+			cur, single = m[1], ""
+			if o := oneTest.FindStringSubmatch(l); o != nil {
+				single = o[1] // a local run's process of one test
+			}
+			continue
+		}
+		// its process's time, for a test whose parallel subtests make it
+		// report 0.00s itself
+		if m := footerLine.FindStringSubmatch(l); m != nil && single != "" && cur != "unit" {
+			var secs float64
+			if _, err := fmt.Sscan(m[1], &secs); err == nil && got[cur+"/"+single] < secs-1 {
+				got[cur+"/"+single] = secs - 1
+			}
 			continue
 		}
 		if cur == "" {
