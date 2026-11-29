@@ -4,7 +4,7 @@
 // tab list, and how the legacy browser record is adopted once.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeStore, tabsFrom, clampActive, activeIndex, legacyKey, prefKey, vmPrefKey, layoutFromPref, layoutToPref, windowPref, visibleRows, SIGNIN_PURPOSE } from '../web/term-sessions.js';
+import { makeStore, tabsFrom, clampActive, activeIndex, legacyKey, prefKey, vmPrefKey, layoutFromPref, layoutToPref, windowPref, visibleRows, newest, SIGNIN_PURPOSE } from '../web/term-sessions.js';
 
 // a fetch that records calls and answers from a table
 function fakeFetch(answers = {}) {
@@ -54,6 +54,26 @@ test('list asks the directory for this tile and tolerates failure', async () => 
   assert.deepEqual(await bad.list('apps/x'), [], 'no listing → no tabs, never a throw');
   const old = makeStore({ fetch: fakeFetch({}).f });
   assert.deepEqual(await old.list('apps/x'), [], 'an xbind without the route → []');
+});
+
+test('a listing answered after a newer one started says nothing: it would bring back a session that ended', async () => {
+  // the harness's tileIde pass on a loaded machine: an agent tab's session was ended right after it started; the
+  // listing after its close event marked the tab ended, then a listing asked before the end answered last and
+  // made it live again (bx-frame _relist reads through newest())
+  let answer;
+  const late = new Promise((r) => { answer = r; });
+  const shell = { id: 's1', kind: 'shell' }, agent = { id: 'a1', kind: 'agent', provider: 'fake' };
+  const replies = [late.then(() => [shell, agent]), Promise.resolve([shell])];
+  const st = makeStore({ fetch: async () => { const rows = await replies.shift(); return { ok: true, status: 200, text: async () => JSON.stringify(rows) }; } });
+  const list = newest((cwd) => st.list(cwd));
+  let tabs = [{ key: 'k1', ref: 'r1', id: 's1', kind: 'shell' }, { key: 'k2', ref: 'r2', id: 'a1', kind: 'agent', provider: 'fake' }];
+  const relist = async () => { const rows = await list('apps/x'); if (rows) tabs = tabsFrom(rows, tabs); };
+  const before = relist(); // asked while the session still ran
+  await relist();          // asked after its close event
+  assert.equal(tabs.find((t) => t.id === 'a1').ended, true, 'the agent tab ended');
+  answer();
+  await before;
+  assert.equal(tabs.find((t) => t.id === 'a1').ended, true, 'the older listing, answered last, does not bring it back');
 });
 
 test('rename and the window pref go where the server expects', async () => {

@@ -71,7 +71,7 @@ import '/vendor/bx-logs.js';
 import '/vendor/bx-prs.js'; // a <bx-frame> may use them having imported only this module: they stay defined (docs/compat.md)
 import '/vendor/bx-deploy.js';
 import { deepActive, clampBox, dragWindow, anchorBox, anchorOffsets, followBox } from '/vendor/bx-kit.js';
-import { makeStore, tabsFrom, activeIndex, uid, visibleRows } from '/vendor/term-sessions.js';
+import { makeStore, tabsFrom, activeIndex, uid, visibleRows, newest } from '/vendor/term-sessions.js';
 import { titlebar, titlebarCss } from '/vendor/frame-titlebar.js';
 import { agentProviders, reloadProviders, rememberKind, launcherItems, launcherCss, loadEnvStatus, loadTileState, restartAgent, wantVM, openSession, openNew, askOpenSession } from '/vendor/frame-launcher.js';
 import { emptyIde } from '/vendor/frame-ide.js';
@@ -390,11 +390,14 @@ export class BxFrame extends LitElement {
   }
 
   // A session of the user's opened, ended or was renamed — here or in another
-  // browser: the directory says what the tabs are now.
+  // browser: the directory says what the tabs are now — the newest listing
+  // asked (one overtaken by a newer one answers null: term-sessions.js newest).
   async _relist() {
     const gen = this._idGen;
-    const rows = visibleRows(await sessions.list(this.src));
-    if (!this.isConnected) return;
+    this._lister ??= newest((cwd) => sessions.list(cwd));
+    const all = await this._lister(this.src);
+    if (!this.isConnected || !all) return;
+    const rows = visibleRows(all);
     if (gen !== this._idGen) return this._relist(); // a tab got its id meanwhile: this listing may predate that session
     this._sessions = keepTargets(tabsFrom(rows, this._sessions), this._sessions, rows);
     this._reindex();
