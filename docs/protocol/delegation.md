@@ -2453,13 +2453,16 @@ approval binds, as the request reads: a tile call's method, path and text
 body — a `tile-` class, `application/json`, `text/plain` or none, nothing in
 the preview a tile call's doesn't hold, the body whole (`bodyShown`,
 `bodySize` its length); a new session's start as `preview.session`
-preselects it, with no `signInId`, `signInTrust`, `signIn: "needed"`, Home
-question, `modeNotTaken`, `resume`, `continue`, `vm` or `gpu`; a new tile's
+preselects it, with no `signInTrust`, Home question, `modeNotTaken`,
+`resume`, `continue`, `vm` or `gpu`, and no `signIn: "needed"` without a
+`signInId` (a `signInId` with nothing more is the row's own sign-in line,
+unticked: D267); a new tile's
 `create` and body; a web page's `url`; an MCP tile's tool (no `outside`,
 nothing `changed`) and its `arguments` — none with `readWeb` or warnings,
 none with a character that hides text. What it sends is the sheet's Allow as
 the sheet first shows (`grant: "once"`, a start's pick as preselected, no
-`signin`, `trust`, `home` or `remember`), with `knows: ["seen-text"]` and
+`trust`, `home` or `remember`, and `signin: true` only where its person
+ticked the row's sign-in line), with `knows: ["seen-text"]` and
 how much of the text was on screen (`seen.textLen`): xbind allows only all
 of it. Its Allow is armed like the sheet's, again when the list changes; a
 `409 {refusal}` takes Allow off every row, a `409 {changed, reload}` is said

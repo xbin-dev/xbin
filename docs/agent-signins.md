@@ -227,7 +227,15 @@ that session holds.
   style: "Use my Claude Code sign-in ‹label› for this session — Your
   workspace agent directs this session: what it tells the coding agent
   could expose your sign-in." Tick it and that sign-in, and no other,
-  goes into that one session. The next start asks again.
+  goes into that one session. The next start asks again. Where that line
+  is the only thing the start asks of its sign-in (no trust line), its row
+  in the dock's **Waiting for you** has the same line, unticked, and you
+  can start it there; where the coding agent would start signed out
+  without it, the row says so and its Start waits for the tick. Starting
+  signed out, and anything with a trust line, is the sheet's (Review…).
+- A saved sign-in its coding agent **refused** or that **expired** is not
+  offered as the line: the start shows what it runs on without it — and,
+  where that is signed out, the sign-in card in place.
 - On a tile that isn't only yours the **trust line** sits under it —
   "I trust this tile's source", unticked, tickable only together with
   the first, and only once everyone who can change the tile has been

@@ -108,13 +108,14 @@ const PASSES = {
   journeyReal: { all: false, why: 'a real model and a real coding agent (JOURNEY_REAL_*; hack/wsagent-real-run.sh): never scripted' },
   firstRun: { on: ['own'], parts: { own: ['A', 'B', 'C', 'D'] } }, // its four states, each on xbinds of its own
   mcpTemplate: { on: ['iso'] },
-  agentSavedSignin: {}, agentSigninTrust: {},
+  agentSavedSignin: {}, agentSigninTrust: {}, agentSigninRows: {},
   // D255: the question before a first session on a tile that isn't only
   // the person's is asked only with sandboxes; the approval's Home line is
   // drawn from xbind's own question there, and from the written-out facts
   // without them
   homeChoice: { on: ['iso'] }, approvalHome: { on: ['plain', 'iso'] },
   approvalsUx: { on: ['own'] },
+  agentSigninWait: { on: ['own'] },
   // three runs on three instances (HARNESS_PART): the faked matrix at each
   // width unisolated (the scripted coding agent is a host path), the real
   // holder isolated

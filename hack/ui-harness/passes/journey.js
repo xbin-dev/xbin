@@ -71,7 +71,11 @@ async function boot(name, o = {}) {
   const dir = path.join(path.resolve(process.env.HARNESS_DIR), `journey-${name}`);
   const ws = path.join(dir, 'ws');
   for (const m of mounts(ws)) spawnSync('fusermount3', ['-uz', m]); // an earlier run that was killed
-  fs.rmSync(ws, { recursive: true, force: true });
+  try { fs.rmSync(ws, { recursive: true, force: true }); } catch (e) {
+    if (e.code !== 'EACCES') throw e;
+    spawnSync('chmod', ['-R', 'u+rwX', ws]); // an earlier run's on this HARNESS_DIR: a home holds trees its owner can't write or list (a Go module cache, a CLI's own)
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
   fs.mkdirSync(dir, { recursive: true });
   const init = spawnSync(path.join(REPO, 'bin/xbind'), ['init', ws], { encoding: 'utf8' });
   if (init.status !== 0) throw new Error(`xbind init: ${init.stderr || init.stdout}`);

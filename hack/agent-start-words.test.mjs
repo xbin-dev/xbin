@@ -364,6 +364,10 @@ test('a start that would begin signed out says so, and starting so is the second
   assert.equal(S.picked(offered, cpick).preview.session.signInId, 'si_new');
   assert.equal(S.signedOutStart(offered, cpick, { signin: true }), '');
   assert.equal(S.offerSaved(bare, { ...saved, default: false }, { inject: true }), bare, 'not the default: xbind would offer another');
+  // one its coding agent refused, or one expired, would not sign the session in: never offered as one that would (D267)
+  assert.equal(S.offerSaved(bare, { ...saved, refusedAt: Date.now() - 1000, refused: 'revoked' }, { inject: true }), bare, 'refused: not offered');
+  assert.equal(S.offerSaved(bare, { ...saved, expiresAt: Date.now() - 1000 }, { inject: true }), bare, 'expired: not offered');
+  assert.equal(S.picked(S.offerSaved(bare, { ...saved, expiresAt: Date.now() + 86400000 }, { inject: true }), cpick).preview.session.signInId, 'si_new', 'not expired yet: offered');
   assert.equal(S.offerSaved(bare, saved, { inject: false, why: 'switched off' }), bare, "it couldn't go in here");
   const trust = { tile: 'apps/eui', basis: 'tb2_x', allowed: true };
   assert.deepEqual(S.picked(S.offerSaved(bare, saved, { inject: false, trust }), cpick).preview.session.signInTrust, trust, 'the trust line, where the tile asks for it');

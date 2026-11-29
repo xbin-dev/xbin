@@ -294,7 +294,12 @@ func (s *Server) Handler() http.Handler {
 	s.registerDeviceLogin(handleFunc) // device + app sign-in (devicelogin.go)
 
 	handle("GET /{$}", s.authed(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/c/root/", http.StatusFound)
+		// the shell, with the link's query: /?tile=…&session=… is how /xbin/agent opens a session (D267's Sign in…)
+		to := "/c/root/"
+		if r.URL.RawQuery != "" {
+			to += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, to, http.StatusFound)
 	})))
 
 	handle("/c/", s.withAssetTokens(s.authedStatic(http.HandlerFunc(s.handleComponentStatic))))

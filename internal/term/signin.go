@@ -346,13 +346,15 @@ func (m *Manager) SigninPreview(p auth.Principal, tile string, prov agent.Provid
 // the session has none. need: the tile's source isn't only theirs — the
 // sheet carries the trust line too, tickable only with the first. A start
 // that is not approved (their "start without asking" preference) is never
-// asked about: it never has a sign-in.
+// asked about: it never has a sign-in. One that would not sign the session
+// in (offerable) is not offered: the sheet says the coding agent would
+// start signed out, and offers a sign-in (D267).
 func (m *Manager) SigninForStart(p auth.Principal, tile string, prov agent.Provider, forced bool) (sg *signins.Signin, need *SigninTrust) {
 	if m.Signins == nil || p.Agent == "" {
 		return nil, nil
 	}
 	def, err := m.Signins.Peek(p.UserID, prov.ID, "")
-	if err != nil || def == nil {
+	if err != nil || def == nil || !offerable(def) {
 		return nil, nil
 	}
 	pl := m.signinPlanFor(p, openOpts{}, tile, prov, "", forced, false, &DelegateStart{Approved: true, Signin: def.ID, TrustAsked: true})
@@ -511,13 +513,21 @@ func (m *Manager) SigninForPlanned(p auth.Principal, prov agent.Provider, src si
 		return nil
 	}
 	def, err := m.Signins.Peek(p.UserID, prov.ID, "")
-	if err != nil || def == nil || def.Expired(time.Now()) {
+	if err != nil || def == nil || !offerable(def) {
 		return nil
 	}
 	if m.signinBefore(p, src.Tile, forced, false) != "" || src.NeedsTrust() {
 		return nil
 	}
 	return def
+}
+
+// offerable reports a saved sign-in that would sign a session in, as far
+// as xbind knows: not expired, and not refused by its coding agent when a
+// session last used it (saving it anew clears that) — the only kind an
+// approval offers as its line (D267; the card offers the same: its usable).
+func offerable(sg *signins.Signin) bool {
+	return sg.RefusedAt == 0 && !sg.Expired(time.Now())
 }
 
 // othersWords names up to two people and counts the rest.

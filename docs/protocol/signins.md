@@ -547,8 +547,9 @@ the session; never a secret.
   (409 with why, the session running on); a later restart keeps it. A
   session a person's workspace agent started that waits for their sign-in
   says `needsSignin: true` on its row ([agents.md](/docs/protocol/agents.md));
-  the sign-in's shell for it is `/ws/term?…&purpose=signin&for=<session>`,
-  which takes that session's home ([terminals.md](/docs/protocol/terminals.md)).
+  the sign-in's shell for it is `/ws/term?…&purpose=signin&for=<session>`
+  (an ordinary shell that runs the CLI's login: `…&for=<session>`), which
+  takes that session's home ([terminals.md](/docs/protocol/terminals.md)).
   `GET /agent/history` entries carry
   `signin: true` for a session that ran on one, and an admin viewing as
   the person reads no such transcript (403).
@@ -556,7 +557,8 @@ the session; never a secret.
   run on (`signIn`: `connector` | `own` | `needed` — never a saved
   sign-in) and `signInOffered` where the person has one; a start's
   preview carries `signIn`, `signInId` (the sign-in the sheet OFFERS as
-  an unticked line) and `signInTrust`. A session a person's workspace
+  an unticked line — never one its coding agent refused or that expired)
+  and `signInTrust`. A session a person's workspace
   agent starts has their sign-in only where they ticked that line on the
   start's approval — never by default, never under "start without
   asking" ([delegation.md](/docs/protocol/delegation.md)).

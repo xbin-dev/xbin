@@ -20,9 +20,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   tile, a web page's address, an MCP tool of the workspace's tiles and its
   arguments — offers its **Allow** on its right (Allow once, Start, Create
   the tile, Read this page), armed like the sheet's, after **Show all** for
-  a text longer than the row. Anything the sheet would have you choose — a
-  saved sign-in's tick, a trust line, a Home question, a wider "always" —
-  stays on the sheet ([workspace-agent.md](/docs/workspace-agent.md#using-it)).
+  a text longer than the row. A start whose one sign-in decision is your
+  saved sign-in's line has that line on its row, unticked, as on the sheet
+  (*Use my … sign-in for this session*, the sign-in's name, its warning):
+  Start sends what the sheet's would with it ticked or not, and where the
+  coding agent would start signed out without it the row says so and
+  Start waits for the tick. Anything else the sheet would have you choose
+  — a sign-in first (the row says so), a trust line, a Home question, a
+  wider "always" — stays on the sheet
+  ([workspace-agent.md](/docs/workspace-agent.md#using-it)).
 - **Workspace agent: the approval sheet and the review of admin changes or
   a plan have a ×** (*Close — decide later*): what Esc does — nothing is
   decided, it waits in the list, and a Review all goes on to the next.
@@ -59,15 +65,26 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   person must sign in first, and the approval sheet says so above its
   buttons, offers the sign-in in place, and makes "Start signed out — it
   will wait for you to sign in" the secondary choice.
+- **On `/xbin/agent`, Open and Sign in… on a tile agent that waits for
+  you opened the workspace without its tile**: they go to
+  `/?tile=…&session=…`, and `/` dropped a link's query on its way to the
+  shell (so did the agent page's hand-off link, `/?tile=…`). `/` keeps the
+  query now: the shell lands on the tile, and its window on the session.
 - **A saved token the vendor refuses is marked refused**: claude-agent-acp
   answers the API's 401 as `-32603` with `data.errorKind:
   "authentication_failed"`, which xbind (and `sdk/acp`: `IsAuthRefused`)
   read as a plain turn error; the session now says it is signed out and
-  the sign-in list says "refused".
+  the sign-in list says "refused". A start's approval no longer offers a
+  refused sign-in — nor an expired one, which a tile that asks your trust
+  still offered — as the line to tick (`preview.session.signInId`): the
+  sheet says the coding agent would start signed out and offers a sign-in
+  in place.
 - `/ws/term?purpose=signin&for=<agent session>`: "Sign in on this tile
   only" runs in the home of the session it signs in for — an agent
   session on a tile's fresh home keeps it across a restart, and the login
-  used to land in your real home where that session never looked. The
+  used to land in your real home where that session never looked. So does
+  the shell tab "Use a terminal instead" opens to run the CLI's login
+  (`/ws/term?…&for=<agent session>`, no purpose; `<bx-terminal for>`). The
   "tile's own login" hint (`start-defaults` `signIn: "own"`, the card's
   `without`) is kept per home a session mounts, not per person.
 

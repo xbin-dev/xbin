@@ -17,7 +17,7 @@
  * `modeNotTaken` (the agent's suggestion), `continue` (the agent's own idle
  * session the start would continue) — and a message's preview.message.
  */
-import { needTitle, heading, asked as askedJoined, left, toMs, clock, needChangeTitle, sessionRows, MODE_FACT, reveal, TRY_AGAIN } from './agent-chrome-words.js';
+import { needTitle, heading, asked as askedJoined, left, toMs, clock, needChangeTitle, sessionRows, MODE_FACT, reveal, TRY_AGAIN, approveBody } from './agent-chrome-words.js';
 
 /** FROM: where a start's choice came from, as the sheet says it under each picker. */
 export const FROM = Object.freeze({
@@ -305,10 +305,18 @@ export function briefOf(req) {
 
 // ---- a start that would begin signed out (D267) ----------------------------------------------------
 
-/** SIGNED_OUT: the sheet's words for a start whose coding agent would begin signed out — said above its buttons. */
+/**
+ * SIGNED_OUT: the sheet's words for a start whose coding agent would begin
+ * signed out — said above its buttons — and a row of Waiting for you's
+ * shorter ones (D266, D267): row, where the row's own sign-in tick would
+ * sign it in (Start waits for the tick; starting signed out is the
+ * sheet's); review, where there is no saved sign-in to tick.
+ */
 export const SIGNED_OUT = Object.freeze({
   line: (name) => `${name} would start signed out, and your workspace agent can't sign it in. Use your sign-in for this session above, or sign in there. Started signed out, it waits for you to sign in, its brief held until you do.`,
   start: 'Start signed out — it will wait for you to sign in',
+  row: (name) => `${name} would start signed out. Tick your sign-in to start it here.`,
+  review: (name) => `${name} isn't signed in here — Review… to sign in`,
 });
 
 /**
@@ -329,11 +337,14 @@ export function signedOutStart(req, pick, ticks) {
  * saved signin — their default for its coding agent — on the sheet: the
  * start's "Use my … sign-in for this session" line, unticked, and the trust
  * line where the tile asks for it (here: GET /agent/signins?tile=…'s
- * `here`). req as it was where a saved sign-in can't go into a session there.
+ * `here`). req as it was where a saved sign-in can't go into a session
+ * there, and for one its coding agent refused or that expired (refusedAt,
+ * expiresAt): it would not sign the session in.
  */
-export function offerSaved(req, signin, here) {
+export function offerSaved(req, signin, here, now = Date.now()) {
   const s = sess(req);
-  if (!signin || !signin.default || req.kind !== 'session') return req;
+  // (one its coding agent refused, or one expired, is no sign-in to offer: xbind offers none such either)
+  if (!signin || !signin.default || req.kind !== 'session' || signin.refusedAt || (signin.expiresAt && signin.expiresAt <= now)) return req;
   const trust = here && !here.inject && here.trust && here.trust.allowed ? here.trust : null;
   if (here && !here.inject && !trust) return req;
   const offer = { signInId: signin.id, signInTrust: trust };
@@ -354,16 +365,47 @@ export function startChips(req) {
 
 /**
  * signinDecision(req, pick): a start as picked (pickOf's, unless said) asks
- * its person something about its sign-in that only its sheet can — the
- * saved sign-in's tick, a trust line, a sign-in first: its sheet draws a
- * Sign-in row (sessionRows' signin). A row of Waiting for you never starts
- * such a start (D266): it is Deny and Review… there. The one place that
- * says it — what else a start's sign-in asks, it asks here.
+ * its person something about its sign-in — the saved sign-in's tick, a
+ * trust line, a sign-in first: its sheet draws a Sign-in row (sessionRows'
+ * signin). A row of Waiting for you starts such a start only where that is
+ * the saved sign-in's own tick and nothing else (signinTick): it draws the
+ * tick itself, unticked (D267). Anything more — a trust line, a sign-in
+ * first — is Deny and Review… there (D266). The one place that says it —
+ * what else a start's sign-in asks, it asks here.
  */
 export function signinDecision(req, pick = null) {
   if (!req || req.kind !== 'session') return false;
   const s = sess(picked(req, pick || pickOf(req)));
   return !!sessionRows({ ...req, preview: { ...req.preview, session: s } }).signin || !!s.signInTrust;
+}
+
+/**
+ * signinTick(req, pick): the one sign-in decision a row of Waiting for you
+ * takes itself (D267) — the saved sign-in's own tick, where it is ALL the
+ * start as picked asks of its sign-in: xbind offers a saved sign-in
+ * (signInId) and no trust line goes with it. {id, name, out}: the sign-in's
+ * id (the chrome names it from the person's own list), the coding agent's
+ * name, and out — that name where the start would begin signed out without
+ * the tick (signedOutStart), '' where it runs either way. The row draws it
+ * unticked, the sheet's words, and remembers nothing of it. null for
+ * anything else.
+ */
+export function signinTick(req, pick = null) {
+  if (!req || req.kind !== 'session') return null;
+  const pk = pick || pickOf(req), s = sess(picked(req, pk));
+  if (typeof s.signInId !== 'string' || !s.signInId || s.signInTrust) return null;
+  return { id: s.signInId, name: s.providerName || s.provider || 'coding agent', out: signedOutStart(req, pk, null) };
+}
+
+/**
+ * allowBase(req, pick, choice, duration, ticks): what an Allow sends before
+ * the pick and the text (approveBody, for the start as picked: its
+ * sign-in's tick counts only where the coding agent picked offers one) —
+ * the sheet's Allow and a row's Start both build on it, with pickBody and
+ * withSeenText (sheetBody), so a row and the sheet cannot drift (D266, D267).
+ */
+export function allowBase(req, pick, choice = 'once', duration = '', ticks = null) {
+  return approveBody(pick ? picked(req, pick) : req, choice, duration, ticks);
 }
 
 // ---- a message to a tile agent that acts without asking ---------------------------------------------

@@ -20,9 +20,10 @@ package term
 // reads, names it no more than a ticked start's (signinPlanFor).
 //
 // And the CLI's own sign-in ("Sign in on this tile only") runs in a shell
-// of its own (purpose.go) whose login lands in $HOME. It must be the home
-// the agent session it is for mounts — which a restart keeps (home.go) —
-// not one judged anew for the shell (signinShellFor).
+// of its own (purpose.go) — or, "Use a terminal instead", in an ordinary
+// shell tab — whose login lands in $HOME. It must be the home the agent
+// session it is for mounts — which a restart keeps (home.go) — not one
+// judged anew for the shell (signinShellFor).
 
 import (
 	"errors"
@@ -58,17 +59,17 @@ func (m *Manager) signinChoice(p auth.Principal, tile string, prov agent.Provide
 	return 0, nil
 }
 
-// signinShellFor gives a guided sign-in's shell (purpose signin) the home
-// of the agent session it signs in for (forID: /ws/term?for=). The session
-// is read here — the caller's own agent session on the same tile — and the
-// home is never one a client names; only ever the narrower: a session that
-// stays on the tile's fresh home (keep) gives the shell that home, while
-// one on the person's real home leaves the shell to the rule, which may
-// give it the fresh home (that session is ended by the sweep then).
-func (m *Manager) signinShellFor(p auth.Principal, o *openOpts, tile, purpose, forID string) (int, error) {
-	if purpose != PurposeSignin {
-		return 400, errors.New("for: only a sign-in's shell (purpose=signin) names the agent session it signs in for")
-	}
+// signinShellFor gives a shell that runs a coding agent's own sign-in for
+// an agent session — the guided sign-in's (purpose signin), or the
+// ordinary one the card's "Use a terminal instead" opens to run the CLI's
+// login — the home that session mounts (forID: /ws/term?for=). The
+// session is read here — the caller's own agent session on the same tile
+// — and the home is never one a client names; only ever the narrower: a
+// session that stays on the tile's fresh home (keep) gives the shell that
+// home, while one on the person's real home leaves the shell to the rule,
+// which may give it the fresh home (that session is ended by the sweep
+// then).
+func (m *Manager) signinShellFor(p auth.Principal, o *openOpts, tile, forID string) (int, error) {
 	m.mu.Lock()
 	s := m.sessions[forID]
 	m.mu.Unlock()

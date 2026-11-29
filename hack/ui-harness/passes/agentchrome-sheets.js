@@ -8,6 +8,7 @@
 // agentchrome.js for its size (the 1000-line cap).
 
 const { rowChecks } = require('./agentchrome-rows'); // deciding from Waiting for you (D266)
+const { afterDecision } = require('./agentchrome-settle'); // the dock settled after a decision
 
 // review(page, kind, id): the dock opens a request or change set — asked, not awaited in the page: the sheet is waited
 // for by its selector (an evaluate that awaited the dock's fetch lost its context now and then, with no navigation)
@@ -115,18 +116,9 @@ async function sheetChecks({ page, S, check, refresh, sentTo, armed, text, shot,
     await page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve'));
     S.requests = S.requests.filter((r) => r.id !== 'u2'); await refresh();
 
-    // after a decision the dock shows the next request that waits (another of the matrix's): put it off, "not now"
-    // (the next request's sheet draws a moment after the dock moved on — on a
-    // loaded machine after the one look that decided whether to press Escape,
-    // and it then stayed: Escape whenever its dialog is there, until none is)
-    const decided = async (id) => {
-      await page.waitForFunction((i) => document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve')?.request?.id !== i, id);
-      for (const end = Date.now() + 30000; await page.evaluate(() => !!document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve')) && Date.now() < end;) {
-        if (await page.$(`${SHEET} [role="dialog"]`)) await page.keyboard.press('Escape');
-        await page.waitForTimeout(100);
-      }
-      await page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve'), null, { timeout: 1000 });
-    };
+    // after a decision the dock shows the next request that waits (another of the matrix's) once it has read it: that
+    // sheet put off, then none (agentchrome-settle.js)
+    const decided = (id) => afterDecision(page, S, id);
     // ---- the web and MCP tools (D239): a page is approved once, with its whole address; a tool once or always ----
     S.requests.push({ id: 'w2', user: 'admin', agent: 'system/agent', kind: 'web', method: 'POST', target: '/api/xbin/delegate/web/fetch', body: '{"url":"https://status.example.com/incidents?since=today"}',
       bodyShown: true, bodySize: 57, summary: 'To see whether the payment provider reports an outage.', state: 'pending', created: iso(-200), expires: iso(86390000),
@@ -234,8 +226,7 @@ async function signinChecks({ page, S, check, refresh, sentTo, armed, text, shot
     // approved as it comes: nothing of the sign-in is sent
     await armed(['bx-agent-dock', 'bx-agent-approve', 'button[data-allow]']);
     await page.click(`${SHEET} button[data-allow]`);
-    await page.waitForFunction((x) => { const sh = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve'); return !sh || !sh.request || sh.request.id !== x; }, 'g1');
-    if (await page.$(`${SHEET} [role="dialog"]`)) { await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve')); }
+    await afterDecision(page, S, 'g1');
     check(JSON.stringify(sentTo(/g1\/approve$/).map((c) => c.body)) === '[{"grant":"once","knows":["seen-text"],"seen":{"textLen":20}}]', `[${width}] approved without the tick: no sign-in — and all of its brief on screen (D252) (${JSON.stringify(sentTo(/g1\/approve$/).map((c) => c.body))})`);
     // ticked — the person's own click, held like Allow; a script's click ticks nothing
     S.requests = S.requests.filter((r) => r.id !== 'g1'); S.requests.push(start('g1b', { signIn: 'needed', signInId: 'si_harness01' })); await refresh();
@@ -248,8 +239,7 @@ async function signinChecks({ page, S, check, refresh, sentTo, armed, text, shot
     await page.click(`${SHEET} input[data-signin]`);
     await armed(['bx-agent-dock', 'bx-agent-approve', 'button[data-allow]']);
     await page.click(`${SHEET} button[data-allow]`);
-    await page.waitForFunction((x) => { const sh = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve'); return !sh || !sh.request || sh.request.id !== x; }, 'g1b');
-    if (await page.$(`${SHEET} [role="dialog"]`)) { await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve')); }
+    await afterDecision(page, S, 'g1b');
     check(JSON.stringify(sentTo(/g1b\/approve$/).map((c) => c.body)) === '[{"grant":"once","signin":true,"knows":["seen-text"],"seen":{"textLen":20}}]', `[${width}] ticked: the approval carries it (${JSON.stringify(sentTo(/g1b\/approve$/).map((c) => c.body))})`);
     S.requests = S.requests.filter((r) => r.id !== 'g1b'); await refresh();
     // a sign-in that is gone by the time the sheet is read says so (the open would be refused)
@@ -312,8 +302,7 @@ async function signinChecks({ page, S, check, refresh, sentTo, armed, text, shot
       await armed(['bx-agent-dock', 'bx-agent-approve', 'button[data-allow]']);
       await page.click(`${SHEET} button[data-allow]`);
       // decided: the sheet closes, or moves on to the next thing that needs the person
-      await page.waitForFunction((x) => { const sh = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve'); return !sh || !sh.request || sh.request.id !== x; }, id);
-      if (await page.$(`${SHEET} [role="dialog"]`)) { await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve')); }
+      await afterDecision(page, S, id);
       const sentBody = JSON.stringify(sentTo(new RegExp(`${id}/approve$`)).map((c) => c.body));
       check(sentBody === (both ? '[{"grant":"once","signin":true,"trust":true,"shown":"signin+home","knows":["seen-text"],"seen":{"textLen":20}}]' : '[{"grant":"once","signin":true,"knows":["seen-text"],"seen":{"textLen":20}}]'), `[${width}] ${both ? 'both ticked: the approval carries both, and what the trust line showed' : 'the sign-in ticked, the trust line not: no trust is sent'} (${sentBody})`);
       S.requests = S.requests.filter((r) => r.id !== id); await refresh();

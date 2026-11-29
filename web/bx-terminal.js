@@ -27,6 +27,10 @@
  *              omit it for the server's default (the primary, D127p).
  *              Changing it restarts the session; the server's echo is
  *              mirrored back without a restart, as net's is.
+ *   for      — an agent session of the person's on the same tile that this
+ *              new shell runs a coding agent's sign-in for: xbind gives the
+ *              shell the home that session mounts (only ever the narrower;
+ *              D267). Read when the session starts.
  *
  * Events: 'bx-session' (detail: {id, net, scopes:[{id,label,desc}], label,
  * netNote, vm, deployment, asked, api, partition?}) once the server assigns a
@@ -728,7 +732,9 @@ export class BxTerminal extends HTMLElement {
         `&api=${this.getAttribute('api') === '0' ? '0' : '1'}` +
         (this.getAttribute('vm') === '1' ? '&vm=1' : '') +
         // home="ask": the window asked its person which home first (D255) — a start with no answer is refused, never fresh unsaid
-        (this.getAttribute('home') === 'ask' ? '&home=ask' : '');
+        (this.getAttribute('home') === 'ask' ? '&home=ask' : '') +
+        // for: the agent session of the person's this shell runs a sign-in for — xbind gives it that session's home (D267)
+        (this.getAttribute('for') ? `&for=${encodeURIComponent(this.getAttribute('for'))}` : '');
     return new WebSocket(`${proto}//${location.host}/ws/term?${q}`);
   }
 

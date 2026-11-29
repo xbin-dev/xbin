@@ -56,7 +56,7 @@ import '/vendor/agent-signin.js';
 import { uncovered } from '/vendor/agent-armed.js';
 import { trustWords, offerWords } from '/vendor/agent-signins.js';
 import { homeRow, homeBody, homeQuestion } from '/vendor/agent-home-line.js';
-import { pickOf, picked, startView, choose, contChoice, messageView, askedParts, sheetBody, sheetHeading, SHEET, signedOutStart, offerSaved, SIGNED_OUT } from '/vendor/agent-start-words.js';
+import { pickOf, picked, startView, choose, contChoice, messageView, askedParts, sheetBody, sheetHeading, SHEET, signedOutStart, offerSaved, SIGNED_OUT, allowBase } from '/vendor/agent-start-words.js';
 import {
   CHOICES, DURATIONS, tile, levelWords, sends, undoWords, grantChoices, allowLabel, allowSpoken, approveBody, widerWords, sessionRows, settled,
   stopRefusal, stopWords, reveal, HIDDEN_NOTE, clipText, clipNote, ownerWords, webRows, mcpRows, READ_WEB, TRY_AGAIN,
@@ -276,7 +276,7 @@ export class BxAgentApprove extends LitElement {
     // the pick, and how much of the text was on screen when the person clicked: xbind allows only all of it (D251 review
     // H1, D252) — a Try again only what a retry takes; the app's sheet sends the same (sheetBody, D253)
     const continuing = !!(req.kind === 'session' && this._pick && startView(req, this._pick).continuing); // (no Home line: no answer of it)
-    const base = approveBody(picked(req, this._pick || {}), this._choice, this._duration || CHOICES.duration[this._choice], this._ticks);
+    const base = allowBase(req, this._pick, this._choice, this._duration || CHOICES.duration[this._choice], this._ticks); // (a row's Start builds on it too: D267)
     const body = sheetBody(req, this._pick, this._onScreen(req).text, continuing ? base : homeBody(req, this._ticks, base)); // the Home line's answer (D255)
     const r = req.state === 'failed' ? await this.store.retry(req.id, body) : await this.store.approve(req.id, body);
     this._busy = false;

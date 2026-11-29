@@ -7,8 +7,11 @@
  * THE RULE: a row offers Allow only where the row itself shows everything
  * the approval binds, as xbind reads it — and allows exactly what the sheet
  * would allow as it first shows (once, its preselection, no tick, nothing
- * remembered). Anything the sheet would ask a choice of, warn about, or
- * show that a row can't, keeps the row at Deny and Review…. Deny (Reject
+ * remembered) — or, where a start's one sign-in decision is the saved
+ * sign-in's own tick, that tick on the row, unticked, and exactly what the
+ * sheet allows with it in either state (D267). Anything else the sheet
+ * would ask a choice of, warn about, or show that a row can't, keeps the
+ * row at Deny and Review…. Deny (Reject
  * for a plan or admin changes) is on every row that decides: denying needs
  * no reading. When in doubt, no Allow.
  *
@@ -19,8 +22,8 @@
  * allows only all of it (D252, D266).
  */
 import { needTitle, reveal, sessionRows, mcpRows, webRows, ownerWords, approveBody, allowLabel, allowSpoken, stopRefusal } from './agent-chrome-words.js';
-import { pickOf, picked, pickBody, modeChip, boundText, signinDecision, textBytes, batch } from './agent-start-words.js';
-import { homeOf, homeQuestion } from './agent-signins.js';
+import { pickOf, picked, pickBody, modeChip, boundText, signinDecision, signinTick, allowBase, signedOutStart, textBytes, batch, SIGNED_OUT } from './agent-start-words.js';
+import { homeOf, homeQuestion, offerWords } from './agent-signins.js';
 
 /** ROW_KINDS: the request kinds a row may allow — what else xbind files is the sheet's (a newer kind: Review… alone). */
 export const ROW_KINDS = Object.freeze(['call', 'template', 'web', 'mcp', 'session']);
@@ -57,7 +60,9 @@ function plainBody(req) {
  * element; text: what the row's box shows (rowText rules: whole, or Show
  * all first); body: what Allow sends but how much of the text was on screen,
  * which the row adds (withSeenText) where seenText — exactly the sheet's
- * Allow as it first shows (sheetBody).
+ * Allow as it first shows (sheetBody). A start may carry tick {id, name,
+ * line, warn, out, body}: the saved sign-in's own line, drawn on the row
+ * unticked (signinTick), and body — what Start sends with it ticked.
  */
 export function rowAllow(req) {
   if (!req || req.state !== 'pending' || !ROW_KINDS.includes(req.kind)) return null;
@@ -108,26 +113,44 @@ function mcpRow(req, p, base) {
 }
 
 // a tile agent's start, as its sheet PRESELECTS it — the coding agent, its model and mode, the network, the brief — and
-// nothing else the sheet would have its person choose: no sign-in to tick or sign in first (signinDecision), no trust
-// line, no Home question, no bypass mode, no suggestion not taken, no resume or session to continue (the continue's own
-// row), nothing the sheet doesn't show (a VM, a GPU). Start never ticks a sign-in and remembers nothing
+// nothing else the sheet would have its person choose: no sign-in decision but the saved sign-in's own tick
+// (signinDecision, signinTick: no trust line, no sign-in first), no Home question, no bypass mode, no suggestion not
+// taken, no resume or session to continue (the continue's own row), nothing the sheet doesn't show (a VM, a GPU).
+// The tick (D267) is the row's own, the sheet's words, unticked, remembered nowhere: tick.body is what Start sends
+// ticked — the sheet's Start with it ticked — and where the start would begin signed out without it (tick.out)
+// Start waits for it; starting signed out is the sheet's. Start remembers nothing
 function startRow(req, p, base) {
   const s = p.session || {};
   const hs = s.choices && Array.isArray(s.choices.harnesses) ? s.choices.harnesses : [];
-  if (!hs.length || s.continue || s.resume || s.modeNotTaken || s.resumeModeNotTaken || s.vm || s.gpu || homeQuestion(req) || signinDecision(req)) return null;
-  const pick = pickOf(req);
+  const pick = pickOf(req), tick = signinTick(req, pick);
+  if (!hs.length || s.continue || s.resume || s.modeNotTaken || s.resumeModeNotTaken || s.vm || s.gpu || homeQuestion(req) || (signinDecision(req, pick) && !tick)) return null;
   const h = hs.find((x) => x.id === pick.harness);
   const mode = h && (h.modes || []).find((m) => m.id === pick.mode);
   if (!h || !mode || mode.explicit) return null;
   const eff = picked(req, pick), r = sessionRows(eff), es = eff.preview.session;
   if (hides(r.brief) || hides(String(h.name || '')) || hides(String(s.tile || req.tile || ''))) return null;
   const home = homeOf(req);
+  const bodyFor = (ticks) => ({ ...allowBase(req, pick, 'once', '', ticks), ...pickBody(req, pick) }); // (the sheet's: sheetBody over allowBase)
+  const words = tick ? offerWords({ name: tick.name }) : null;
   return { ...base, kind: 'start', title: base.title, label: 'Start', spoken: 'Start',
     chips: [h.name || h.id, pick.model ? `model ${pick.model}` : 'its default model', `mode ${mode.name || mode.id || 'its own default'}`, modeChip(es.asks === true)],
     line: String(s.tile || req.tile || ''),
     parts: [r.network, r.others, ...(home && home.mode !== 'own' ? ['A fresh home here: nothing from your home is visible to this tile.'] : []), r.briefBy].filter(Boolean),
     textLabel: 'What it will be told', text: r.brief, empty: '(nothing: it starts without a message)', byXbin: s.briefBy === 'xbin',
-    body: { ...approveBody(eff, 'once'), ...pickBody(req, pick) }, seenText: true };
+    body: bodyFor(null), seenText: true,
+    ...(tick ? { tick: { ...tick, line: words.line, warn: words.warn, body: bodyFor({ signin: true }) } } : {}) };
+}
+
+/**
+ * rowHold(req): why a start's row stays at Deny and Review… in one short
+ * line, where the sheet has the remedy and the row can't — it would begin
+ * signed out and there is no saved sign-in to tick (SIGNED_OUT.review; the
+ * sheet offers the sign-in in place) — '' for anything else.
+ */
+export function rowHold(req) {
+  if (!req || req.kind !== 'session' || req.state !== 'pending') return '';
+  const pick = pickOf(req), out = signedOutStart(req, pick, null), s = (picked(req, pick).preview || {}).session || {};
+  return out && !s.signInId ? SIGNED_OUT.review(out) : '';
 }
 
 /** rowDeny(row): the row's quiet decision — 'Deny' a request of a kind this chrome knows, 'Reject' a proposed plan or admin changes, '' none. */
@@ -140,8 +163,9 @@ export function rowDeny(row, req = null) {
  * rows(store): the batch (agent-start-words.js batch) as the dock's list
  * draws it — each row with deny (rowDeny) and, for a request whose row
  * shows all it binds, allow (rowAllow); a follow-up keeps its inline
- * (inPlace). stopped: why nothing can be allowed now ('' when it can,
- * stopRefusal) — then no row offers Allow; Deny stays.
+ * (inPlace); hold: why a start's row has no Allow, where the row says it
+ * (rowHold; '' none). stopped: why nothing can be allowed now ('' when it
+ * can, stopRefusal) — then no row offers Allow; Deny stays.
  */
 export function rows(store, stopped = '') {
   const reqs = (store && store.requests) || [];
@@ -149,6 +173,6 @@ export function rows(store, stopped = '') {
   return batch(store).map((r) => {
     const req = r.kind === 'request' ? reqs.find((x) => x.id === r.id) : null;
     const allow = req && !r.inline ? rowAllow(req) : null;
-    return { ...r, deny: rowDeny(r, req), ...(allow ? { allow } : {}), stopped: stop };
+    return { ...r, deny: rowDeny(r, req), ...(allow ? { allow } : {}), hold: req && !allow && !r.inline ? rowHold(req) : '', stopped: stop };
   });
 }
