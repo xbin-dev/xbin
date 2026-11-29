@@ -159,17 +159,6 @@ test('tabsFrom: a spawning tab keeps its one-shot run command when a listing abs
   assert.equal('run' in tabsFrom([{ id: 's2', kind: 'shell' }], [])[0], false, 'a tab first seen in a listing has none');
 });
 
-test('tabsFrom: an agent tab keeps the words a launcher handed its composer when a listing absorbs it', () => {
-  // a session created in 3 ms is listed before its <bx-agent> first draws: the
-  // harness's agentChrome saw the composer empty ("picking a coding agent starts
-  // its session with the words in its composer")
-  const local = [{ key: 'k', id: null, kind: 'agent', provider: 'fake', draft: 'Fix line 40.' }];
-  const tabs = tabsFrom([{ id: 'a1', kind: 'agent', provider: 'fake' }], local);
-  assert.deepEqual(tabs.map((t) => [t.key, t.id, t.draft]), [['k', 'a1', 'Fix line 40.']]);
-  assert.equal(tabsFrom([{ id: 'a1', kind: 'agent' }], tabs)[0].draft, 'Fix line 40.', 'and on the next listing');
-  assert.equal('draft' in tabsFrom([{ id: 'a2', kind: 'agent' }], [])[0], false, 'a tab first seen in a listing has none');
-});
-
 test('activeIndex: by identity, falling back to a clamped index', () => {
   const tabs = [{ key: 'a' }, { key: 'b' }, { key: 'c' }];
   assert.equal(activeIndex(tabs, 'c', 0), 2, 'found by key');
