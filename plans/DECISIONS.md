@@ -7224,6 +7224,184 @@ here: cut from the old end, never reword.
     random; the owner's decision: an admin may not attach to, drive or
     view as another person's session whose home is in their volume.
 
+- **D260 — A confined run's output bound holds, and output past it is
+  never decided on: stdout over its bound fails the run by default, cutting
+  is a caller's choice for what it only shows (2026-11-28; branch
+  `sec/outcap`).** RESOLVED. internal/confine (`Cmd.MaxOutput`,
+  `Cmd.Truncate`, `*OutputCapError`, `ErrOutputCap`), and every caller.
+  - **The bug.** `confine.Run` keeps a tool's stdout and stderr in memory,
+    "per stream; 0 = 64 MiB (the rest is dropped)". The writer embedded
+    `bytes.Buffer`, so it was an `io.ReaderFrom`; os/exec's `io.Copy` uses
+    `ReadFrom` over `Write`, and the bound was never applied in any
+    release. Every tool xbind runs on sandbox-writable data printed into
+    xbind's heap as much as a tile's writer made it print: a diff, a
+    listing of millions of files, a gigabyte commit subject — a denial of
+    service on the workspace from anyone who can write a tile (a member, a
+    backend, an agent).
+  - **Why not just apply the cap as documented.** Every caller had, in
+    practice, always received the whole output. Cut silently, a listing
+    scanned for what to refuse (the estimate's walk, the untracked list),
+    a parsed answer (go list's modules, the seed's sqlite report, gc's
+    surviving trees) or a verification is decided on a part — and the
+    writer pads the output so that the line that matters falls past the
+    cut. So: **fail closed by default.** Stdout past the bound ends the
+    tool (the sandbox's init, which takes everything in it; the direct
+    child) and Run returns the first MaxOutput bytes with an
+    `*OutputCapError{Tool, Stream, Max}` — "git said more than 64 MiB:
+    stopped", `errors.Is(err, ErrOutputCap)`; xbind never holds more than
+    the bound (the buffer grows to it, not past it). **Truncation is
+    opt-in** (`Cmd.Truncate`): the first MaxOutput bytes, no error, the
+    tool neither blocked nor ended, its exit status its answer — for
+    output that is only shown, for a tool whose exit status is the answer
+    (stdout unread: a copy or a removal must never be ended halfway for
+    what it printed), and for callers that ask for limit+1 to tell "too
+    much" themselves (written believing the cap worked). **Stderr** is
+    diagnostics, always cut silently: the callers that read it (a
+    branch's "already exists", capture's vanished-file retry, the
+    index-rebuild retry, error texts) only ever turn a miss into a
+    failure, never into an acceptance.
+  - **The audit, in short** (caller — who grows the output — bound —
+    mode — what a person sees past it):
+    `/git/diff` (diff/show) — the tile's writers — 64 MiB — Truncate,
+    cut at a line — `truncated`, `note`, shown in the Code panel;
+    `/git/log --numstat` — the commits' file lists — 64 MiB — Truncate,
+    the commit cut into left out — `truncated`, `note`;
+    `/git/remote-info` ls-remote — the remote — 64 MiB — fail, and only
+    HEAD and the tags asked for — 502 in words;
+    the untracked list (`?untracked=1`) — files left in a tile — 64 MiB —
+    fail — `untrackedError` in words;
+    the estimate's walk — the work tree — 256 MiB — fail — the entries
+    refusal, as before;
+    go build (confined and direct) — the tile's code — 1 MiB — Truncate
+    (shown; exit status the verdict) — the first 1 MiB of errors;
+    D166's go list — the tile's module graph — 4 MiB — fail — the tile's
+    error in the bound's words;
+    seed rsync and cp — a line per socket the backend made — 1 MiB —
+    Truncate (unread); seed sqlite report — a line per database — 64 MiB
+    (4 MiB nominal before, raised so a sqlite-per-tenant volume of some
+    400 000 databases still seeds) — fail — the seed partial, in words;
+    checkpoint diff patch (16 MiB+1) and summary (64 MiB, the record cut
+    into left out), deploy log (32 MiB+1), the Agent tab's card patch
+    (64/192 KiB+1), file lists (room for maxChanges whole records) and
+    full diff (16 MiB+1) — Truncate, as each documents;
+    tree.go's find -delete and cp -a — nothing on stdout — Truncate;
+    du, every capture/record/drift/gc/purge/known/materialize/refresh
+    script, the backup's cat-file (bounded by xbind's own input) and fsck,
+    merge-file (an input file is at most 32 MiB), format-patch, the
+    preview's answer (20 MiB; a picture past 12 MiB is refused anyway),
+    remote get-url, the template counts (past the bound: "not counted"),
+    mkfs.erofs, init/add/commit -q/fetch -q/reset -q/switch — default:
+    their stdout is fixed, empty or bounded by xbind's own numbers.
+  - **Never break users.** Nothing within these bounds changes. Past them,
+    what worked only because no bound applied: a Code panel diff or
+    history over 64 MiB (now cut, saying so — the browser could not show
+    one anyway); remote-info of a repository listing more than 64 MiB of
+    refs (now asked for HEAD and tags only, which works for it);
+    a seed of a volume with more than ~30 000 sqlite files (bound raised);
+    rsync's lines for many sockets (cut, unread). The rest fail only past
+    sizes no ordinary workspace reaches, in words, never silently.
+  - **Elsewhere.** `internal/tilesbx`'s run output (`headTail`) had a real
+    bound — its writers are Write-only; now pinned by a test through a
+    socket copy. The direct (isolation off) go build used
+    `CombinedOutput`: now the same 1 MiB. xbind's own fixed tools on its
+    own data (gocryptfs, fusermount, newuidmap, go env, nvidia-smi, the
+    release build) are left as they are.
+  - **Amended 2026-11-29 (the owner: "make sure it's high enough like at
+    least 1gb / tile mem limit to generally never get in the way").** The
+    default is 1 GiB (`DefaultMaxOutput`), and every bound that FAILS a run
+    is the default: ls-remote, the untracked list, go list, the seed's
+    sqlite report. Left as they were: the estimate's walk (256 MiB — a
+    listing past it was refused in every release, by a length check after
+    the fact), du's one line (1 MiB), the preview's answer (20 MiB; a
+    picture past 12 MiB is refused anyway), and every Truncate bound — a
+    view's documented cut, which fails nothing. Stderr keeps 64 MiB
+    whatever the bound. A bound one run may reach alone no longer bounds
+    the daemon, so what all runs in flight keep TOGETHER is bounded at
+    4 GiB (`totalMax`, `held`, `holdOutput`): a run whose stdout does not
+    fit is ended and fails (`OutputCapError.Total`) — Truncate too, since
+    a cut for want of room would read as whole — its stderr is dropped,
+    and a run gives its bytes back when it returns (its Result is the
+    caller's from there). Rejected: the tile's memory limit as the bound
+    (the output is held by xbind, outside the tile's cgroup, and a flat
+    number is one rule to document); 1 GiB a run with no total (as many
+    GiB as a tile's writer starts runs).
+
+- **D261 — A local `make integration` runs as the machine has room, not
+  as four shards (2026-11-28; branch `speed/int`).** hack/testshard
+  (local.go, sched.go, pool.go, scratch.go, affected.go), test/prebuilt,
+  hack/integration.jsonc's `local`, docs/maintenance.md → "Integration
+  shards". CI keeps its shards unchanged.
+  - **What.** The suites' test binaries are built once and the helpers
+    (xbind, bx, xbin-vmagent, the fakes) once per run; tests are grouped
+    into processes by their times and run longest first under four
+    budgets: CPU tokens in a pool every local run of the user shares (an
+    equal share each while another waits), a machine-wide cap on test
+    processes (`max_procs`), RAM, and the scratch's bytes, inodes and the
+    user's quota. Every planned test must report a result.
+  - **Why a process cap and not the CPUs.** Measured on the 192-thread
+    box: a sandbox over fuse-overlayfs launches at ~40/s machine-wide
+    whatever the concurrency (8, 16 or 32 isolated boots at once: 43, 34,
+    42 confined runs/s; the kernel overlay ~180/s), and a fresh isolated
+    xbind's first boot is 47 confined git runs. With all 192 tokens the
+    first minute's ~60 boots took 78 s each and failed xbindtest's
+    minute; at 48 processes nothing timed out. The ceiling, not cores,
+    bounds the suite (~5,400 sandboxed confined runs in one run, more
+    sandboxes beside them): see the speed-int report for the product
+    levers (confined runs over the kernel overlay; one sandbox for a
+    first boot's repositories).
+  - **Why the latency tests wait for quiet instead of only being
+    pinned.** TestLatencyGoSaveToServing's dev case: 768 ms median alone,
+    2.8 s pinned to 8 cores of its own beside ~140 processes — the
+    contention is in the kernel and FUSE, not on the CPUs. So they start
+    when at most `alone_quiet` processes still run, which the run's last,
+    long, mostly waiting tests are.
+  - **Scratch.** systemd's /tmp has a million inodes and logind a per-user
+    quota (80 %), both shared with every session of the owner: the first
+    full-parallel run died of ENOSPC/EDQUOT. The run picks the RAM
+    filesystem with the most room for the user (quotactl_fd), budgets it,
+    removes a passed process's tree, and reports a full scratch as such,
+    never as test failures.
+
+- **D264 — A confined tool run's root is the kernel's overlay; fuse-overlayfs
+  stays for every root something is installed into (2026-11-29; the owner:
+  "we can merge everything incl kernel overlay (make sure there wasn't a
+  security reason for using fuse-overlayfs though, I don't remember
+  now)").** `sandbox.Spec.KernelRoot`, set by `confine.Run` alone;
+  `mountRoot` tries the kernel's mount for a root with no upper of its own
+  and falls through to fuse-overlayfs when it is refused.
+  - **Why fuse-overlayfs was there: function, not security.** It came with
+    the range-uid sandbox (88fb80ab, 2026-07-04) "so unprivileged directory
+    renames work (apt install); kernel-overlay fallback when absent" — an
+    unprivileged kernel overlay has no redirect_dir. D78 then ran its tools
+    in the same sandbox and inherited the root, noting the price ("~45 ms
+    per run with fuse-overlayfs (~17 ms kernel overlay)"); no entry gives a
+    security reason, and the kernel's overlay has been every sandbox's root
+    on an install without the helper since that day.
+  - **What was checked.** The tool's privileges are set after the root is
+    made and do not depend on what made it: no capability in any set,
+    no_new_privs (a setuid file of the image gives nothing), the syscall
+    filter, a mount refused — asserted on both roots
+    (`TestConfinedRunRootIsTheKernelsOverlay`). The mount is the init's,
+    with fixed options, over xbind's own image and a fresh tmpfs layer the
+    run's `TmpfsBytes` sizes (`TestTmpfsIsSized`); nothing a tile writes is
+    a layer of it — tile paths are binds. The lower is never written by
+    either driver. What changes is which kernel code serves the tool's file
+    calls on `/` (overlayfs instead of FUSE), and that no fuse-overlayfs
+    process — root in the sandbox's user namespace, capabilities and all,
+    parsing the tool's requests — runs beside the tool any more.
+  - **Measured**: a run starts in 42 ms instead of 108; launches at once
+    go from about 50 a second to about 200 on 192 threads; a fresh xbind's
+    47 git runs take 2 s instead of 5; `make integration` 310–323 s →
+    240–284 s.
+  - **The way back**: `XBIN_CONFINE_ROOT=fuse` (docs/config.md), read at
+    each run. The fallback is tested by making the mount refuse in the
+    test's own init (`kernelRootMount`, `TestKernelRoot`).
+  - **Rejected:** the kernel's overlay for terminals and backends (apt);
+    for a root with a kept upper (a layer is mounted by the driver that
+    wrote it — the overlay-flavour stamp, D120); a flag instead of an
+    environment variable (confine reads it where it runs, as it reads
+    `XBIN_CONFINE_TRACE`).
+
 - **D262 — No migration: a person's unencrypted home is replaced by a new,
   empty encrypted one, and kept (2026-11-29; plans/homes/encrypted-homes.md
   §0.0; supersedes D256).** The owner, verbatim: "Encrypted homes

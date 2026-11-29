@@ -191,6 +191,7 @@ GET /term/sessions/{id}/diff	no-tile
 GET /term/sessions/{id}/events	no-tile
 GET /term/sessions/{id}/log	no-tile
 GET /tile-assets	handled
+GET /tile-names	handled
 GET /tile-report	no-tile
 GET /tile-status	handled
 GET /users	no-tile
@@ -349,6 +350,8 @@ POST /term/sessions/{id}/permissions/{pid}	no-tile
 POST /term/sessions/{id}/prompt	no-tile
 POST /term/sessions/{id}/queue	no-tile
 POST /term/sessions/{id}/restart	no-tile
+POST /tile-names/assign	handled
+POST /tile-names/release	handled
 POST /tile-report	self	?component body.component
 POST /users	handled
 POST /users/{id}/invite	no-tile

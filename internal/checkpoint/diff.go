@@ -7,8 +7,8 @@ package checkpoint
 // with --no-ext-diff --no-textconv, so no driver the tile or anyone names
 // runs; renames are detected, binary files named and not inlined.
 //
-// Its bounds: a patch is cut at 16 MiB (Truncated), a summary at 5 000 files,
-// a diff at 30 s (ErrDiffTimeout, a 504). One diff runs per tile with one
+// Its bounds: a patch is cut at 16 MiB (Truncated), a summary at 5 000 files
+// or 64 MiB of git's records, a diff at 30 s (ErrDiffTimeout, a 504). One diff runs per tile with one
 // more waiting, and two run across xbind; a request past a tile's two answers
 // 429 at once (ErrDiffBusy), so no tile holds the slots other tiles'
 // confirmations need.
@@ -19,6 +19,7 @@ package checkpoint
 // before calling Diff.
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -32,9 +33,10 @@ import (
 
 // The diff's bounds (vars so tests can shrink them).
 var (
-	diffMaxPatch = 16 << 20         // bytes of patch
-	diffMaxFiles = 5000             // files of a summary
-	diffTimeout  = 30 * time.Second // one diff, its capture included
+	diffMaxPatch   = 16 << 20         // bytes of patch
+	diffMaxFiles   = 5000             // files of a summary
+	diffMaxSummary = 64 << 20         // bytes of a summary's records
+	diffTimeout    = 30 * time.Second // one diff, its capture included
 )
 
 const (
@@ -228,13 +230,17 @@ func (s *Store) Diff(ctx context.Context, req DiffRequest) (DiffResult, error) {
 		}
 	}
 
+	// Shown, never decided on: past the bound the answer is cut and says
+	// so (Truncated) — confine's Truncate, the run neither failed nor
+	// ended for it (the bound was never applied up to v0.3.85: every patch
+	// was held whole, and a patch at the cap told only by its length)
 	stat := "0"
 	limit := diffMaxPatch + 1
 	if req.Stat {
-		stat, limit = "1", 64<<20
+		stat, limit = "1", diffMaxSummary
 	}
 	dir := s.Dir(tile)
-	out, err := s.script(ctx, confine.Cmd{Dir: dir, ReadOnlyDir: true, MaxOutput: limit}, // bind-ok: the tile's store, data/checkpoints/<key>.git, an entry xbind made in a directory no sandbox has
+	out, err := s.script(ctx, confine.Cmd{Dir: dir, ReadOnlyDir: true, MaxOutput: limit, Truncate: true}, // bind-ok: the tile's store, data/checkpoints/<key>.git, an entry xbind made in a directory no sandbox has
 		diffScript, dir, res.From.Hash, res.To.Hash, stat, req.Path)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -249,10 +255,13 @@ func (s *Store) Diff(ctx context.Context, req DiffRequest) (DiffResult, error) {
 		}
 		return res, nil
 	}
-	res.Files, res.Truncated = parseDiffStat(out.Stdout, diffMaxFiles)
-	if len(out.Stdout) >= limit {
-		res.Truncated = true
+	sum := out.Stdout
+	cut := len(sum) >= limit
+	if cut { // the record it cut into is left out: no path read short
+		sum = sum[:bytes.LastIndexByte(sum, 0)+1]
 	}
+	res.Files, res.Truncated = parseDiffStat(sum, diffMaxFiles)
+	res.Truncated = res.Truncated || cut
 	return res, nil
 }
 

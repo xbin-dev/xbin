@@ -101,6 +101,7 @@ func TestDowngradePartitions(t *testing.T) {
 	d.stop(t)
 	d.Bin = old
 	d.start(t)
+	up := time.Now() // healthy: its cron runs, alice's job (@every 1m) among its entries if it loads it
 	login()
 	if c, b := e.a.do("GET", "/api/xbin/partitions", ""); c != 404 {
 		t.Skipf("XBIN_DOWNGRADE_BIN answers GET /partitions (%d %.120s): it knows partitions, so this is no downgrade past them", c, b)
@@ -129,8 +130,9 @@ func TestDowngradePartitions(t *testing.T) {
 	if code == 200 || strings.Contains(body, "req-v1") {
 		t.Errorf("BUG: under the previous release %s (xbin.RequirePartition) serves: %d %s", dgReq, code, body)
 	}
-	// alice's job: a minute and some — it never fires as the tile's
-	time.Sleep(75 * time.Second)
+	// alice's job: a minute and some of the previous release running — it
+	// never fires as the tile's
+	time.Sleep(time.Until(up.Add(75 * time.Second)))
 	c, b := e.a.do("GET", "/api/"+dgPart+"/seen", "")
 	if c != 200 || strings.Contains(b, "/alice-tick") {
 		t.Errorf("under the previous release alice's partition's job fired as the tile's: %d %s", c, b)

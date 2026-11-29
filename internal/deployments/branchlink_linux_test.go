@@ -70,7 +70,7 @@ func TestBranchGitNestedTileSwappedForALink(t *testing.T) {
 	if err := p.createBranch(ctx, o, "feat/own"); err != nil {
 		t.Fatalf("a new branch in the nested tile: %v", err)
 	}
-	if b := checkpoint.WorkTreeBranch(nested); b != "feat/own" {
+	if b := checkpoint.WorkTreeBranch(nested, "apps/p/x/other"); b != "feat/own" {
 		t.Fatalf("the nested tile is on %q", b)
 	}
 
@@ -86,8 +86,9 @@ func TestBranchGitNestedTileSwappedForALink(t *testing.T) {
 	if want := "bind sub " + x + ": a symlink is in the way"; err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("the switch was not refused with %q: %v", want, err)
 	}
-	if checkpoint.BranchExists(other, "feat/planted") || checkpoint.WorkTreeBranch(other) != "main" {
+	// read as the other tile's own: beneath the workspace, no link on the way
+	if checkpoint.BranchExists(other, "apps/other", "feat/planted") || checkpoint.WorkTreeBranch(other, "apps/other") != "main" {
 		t.Errorf("another tile's repository was switched: on %q, feat/planted there: %v",
-			checkpoint.WorkTreeBranch(other), checkpoint.BranchExists(other, "feat/planted"))
+			checkpoint.WorkTreeBranch(other, "apps/other"), checkpoint.BranchExists(other, "apps/other", "feat/planted"))
 	}
 }

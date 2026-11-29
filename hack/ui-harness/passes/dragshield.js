@@ -22,7 +22,7 @@
 // in the harness's shared browser the CSS resize corner of before D217
 // kept following, here it stalls at once (checked against 2b9f9d40).
 // Restores the layout and the window's pref it found.
-const { pw, themed, URL, sleep, login, settle, sh, fr, waitFor, waitSel, openShell, usePersonalScreen, tileFrame, shot, checker } = require('../lib');
+const { launch, themed, URL, sleep, login, settle, sh, fr, waitFor, waitSel, openShell, usePersonalScreen, tileFrame, shot, checker } = require('../lib');
 
 const [A, B, C] = ['apps/crawler', 'apps/pinned', 'apps/offline'];
 const R = (r) => r && [Math.round(r.x), Math.round(r.y), Math.round(r.w), Math.round(r.h)];
@@ -81,7 +81,7 @@ async function holdThenDrag(page, check, what, bar, rect) {
 async function dragShield() {
   const args = ['--site-per-process', '--enable-features=IsolateSandboxedIframes'];
   if (process.env.TILE_ASSETS === 'origins') args.push('--host-resolver-rules=MAP *.localhost 127.0.0.1');
-  const browser = themed(await pw.chromium.launch({ args }));
+  const browser = themed(await launch({ args }));
   try { await drags(browser); } finally { await browser.close(); }
 }
 

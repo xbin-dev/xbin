@@ -427,6 +427,15 @@ func mountRoot(s *Spec, base, newroot string) (int, error) {
 	if s.FuseOverlay != "" && s.FuseWatch {
 		return mountFuseWatched(s, opt, newroot)
 	}
+	if s.KernelRoot && s.Upper == "" && s.FuseOverlay != "" {
+		// a throwaway root (Spec.KernelRoot): the kernel's overlay where it
+		// mounts one here, fuse-overlayfs below where it refuses
+		err := kernelRootMount(newroot, opt)
+		if err == nil {
+			return 0, nil
+		}
+		dbg(s.Debug, "overlay: the kernel's refused (%v): fuse-overlayfs", err)
+	}
 	if s.FuseOverlay != "" {
 		// fuse-overlayfs honors redirect_dir/metacopy (which unprivileged kernel
 		// overlayfs forbids), so directory renames work → `apt install` etc. It
@@ -441,6 +450,15 @@ func mountRoot(s *Spec, base, newroot string) (int, error) {
 		return 0, must(err, "mount overlay ("+opt+")")
 	}
 	return 0, nil
+}
+
+// kernelRootMount mounts a throwaway root (Spec.KernelRoot) with the
+// kernel's overlay — the same mount, with the same options, a sandbox has
+// always had where no fuse-overlayfs is installed. A var for the tests,
+// whose binary is the init too: one makes it refuse as a kernel before
+// 5.11 does (kernelroot_linux_test.go).
+var kernelRootMount = func(newroot, opt string) error {
+	return unix.Mount("overlay", newroot, "overlay", 0, opt)
 }
 
 // awaitMaps blocks until the parent writes our uid/gid maps and signals via the

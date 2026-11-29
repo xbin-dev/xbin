@@ -23,6 +23,13 @@ func (m *Manager) HoldEnv(rel string) (release func(), err error) {
 	return m.holdLayer(termKey(rel), rel)
 }
 
+// HoldLayer is HoldEnv for layer key itself (.xbin/term/<key>): a creation
+// route holds every layer it moves aside — a tile's, its directories', a
+// nested tile's (broker claimTileNames).
+func (m *Manager) HoldLayer(key string) (release func(), err error) {
+	return m.holdLayer(key, ".xbin/term/"+key)
+}
+
 // holdLayer is HoldEnv for layer key (a tile's, or a person's on a
 // partitioned tile); rel names it in the refusal.
 func (m *Manager) holdLayer(key, rel string) (release func(), err error) {
@@ -52,13 +59,18 @@ func (m *Manager) holdLayer(key, rel string) (release func(), err error) {
 	}
 }
 
-// ResetEnv wipes a component's persistent terminal layer back to the base
-// rootfs: the sessions holding it are killed and the layer held (HoldEnv) —
-// their overlays unmounted, none mounting it anew while it goes — then it is
-// removed (removeLayer) and released. A session that won't let go fails the
-// reset with the layer untouched.
+// ResetEnv wipes the persistent terminal layer of rel (a tile, or a
+// directory inside one: dirLayer) back to the base rootfs: the sessions
+// holding it are killed and the layer held (HoldEnv) — their overlays
+// unmounted, none mounting it anew while it goes — then it is removed
+// (removeLayer) and released. A session that won't let go fails the reset
+// with the layer untouched. A path in no tile has none: nothing to reset.
 func (m *Manager) ResetEnv(rel string) error {
-	return m.resetLayer(termKey(rel), rel)
+	key := m.dirLayer(rel)
+	if key == "" {
+		return nil
+	}
+	return m.resetLayer(key, rel)
 }
 
 // resetLayer is ResetEnv for layer key.
@@ -72,15 +84,15 @@ func (m *Manager) resetLayer(key, rel string) error {
 }
 
 // callerLayer is the layer p's sessions on rel mount: on a partitioned
-// tile a person's own (PD-22), else the tile's (termKey). A person without
-// a partition id yet has no layer there: "".
+// tile a person's own (PD-22), else rel's (dirLayer). A person without a
+// partition id yet, or a path in no tile, has no layer there: "".
 func (m *Manager) callerLayer(p auth.Principal, rel string) string {
 	if m.TilePartitioned == nil || p.UserID == "" {
-		return termKey(rel)
+		return m.dirLayer(rel)
 	}
 	tile, on := m.TilePartitioned(rel)
 	if !on {
-		return termKey(rel)
+		return m.dirLayer(rel)
 	}
 	if m.PersonPartitionKey == nil {
 		return ""

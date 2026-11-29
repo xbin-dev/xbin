@@ -864,20 +864,33 @@ func opsKept(budgets map[string]opsBudget, p95 time.Duration) map[string]opsBudg
 // R-go a deploy of an edited work tree to dev, which needs a build (the time
 // past the build's own within 1.5 s). One cold cycle of each is discarded,
 // then five warm ones: every sample meets the hard bound and the median meets
-// the p95 target — on the isolated daemon at the budgets' sandbox cost
+// the p95 target — on an isolated daemon at the budgets' sandbox cost
 // (hostNormalized); XBIN_TEST_FULL=1 takes 30 and checks the p95 as
 // measured. No baseline
 // applies: an older xbind has none of these operations.
+//
+// The three reference tiles are measured side by side, each on a daemon of
+// its own (R-go and R-node an isolated one each): their samples are
+// independent, and much of each one's time is waiting — a tile's
+// checkpoints past its burst of 10 come one per 3 s (checkpoint.DefaultCaps),
+// which one tile after another paid in turn.
 func TestLatencyLifecycleOps(t *testing.T) {
 	n, _ := latencySamples()
 	t.Run("R-static", func(t *testing.T) {
+		t.Parallel()
 		a, pws := startPlainDaemon(t)
 		runOpsLatency(t, a, pws, opsStatic(), n)
 	})
 	t.Run("backends", func(t *testing.T) {
-		d := startIsolatedDaemon(t, isoOpts{})
-		t.Run("R-go", func(t *testing.T) { runOpsLatency(t, d.dl(), d.WS, opsGo(), n) })
-		t.Run("R-node", func(t *testing.T) { runOpsLatency(t, d.dl(), d.WS, opsNode(), n) })
+		t.Parallel()
+		for _, ref := range []func() *opsRef{opsGo, opsNode} {
+			r := ref()
+			t.Run(r.name, func(t *testing.T) {
+				t.Parallel()
+				d := startIsolatedDaemon(t, isoOpts{})
+				runOpsLatency(t, d.dl(), d.WS, r, n)
+			})
+		}
 	})
 }
 

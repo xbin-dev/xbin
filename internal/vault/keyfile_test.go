@@ -11,6 +11,10 @@ import (
 // passphrase, a corrupt descriptor or out-of-range parameters are refused,
 // and the in-memory barrier can't be persisted.
 func TestFromKeyfile(t *testing.T) {
+	// the in-memory barrier's refused persist makes its temp file in the
+	// working directory: a temp dir, not the package's (a file appearing in
+	// the checkout made every test that reads the tree miss Go's test cache)
+	t.Chdir(t.TempDir())
 	b, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

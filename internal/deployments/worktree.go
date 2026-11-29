@@ -16,7 +16,6 @@ import (
 	"cmp"
 	"context"
 	"log/slog"
-	"strings"
 	"sync"
 	"time"
 
@@ -287,12 +286,7 @@ func (w *workTrees) measure(tile string) (since string, n int, ok bool, err erro
 	if !found {
 		return "", 0, false, nil
 	}
-	src := checkpoint.Source{Tile: tile, WorkTree: c.Dir}
-	for _, o := range w.p.Reg.Components() {
-		if rel, in := strings.CutPrefix(o.Path, tile+"/"); in {
-			src.Nested = append(src.Nested, rel)
-		}
-	}
+	src := checkpoint.Source{Tile: tile, WorkTree: c.Dir, Nested: w.p.nested(tile)}
 	ctx, cancel := context.WithTimeout(context.Background(), driftTimeout)
 	defer cancel()
 	n, err = w.count(ctx, src, since)

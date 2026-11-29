@@ -32,13 +32,25 @@ func needGit(t *testing.T) {
 type recorder struct {
 	mu   sync.Mutex
 	cmds []confine.Cmd
+	kept []int // each finished run's stdout, in bytes: what xbind held of it
 }
 
 func (r *recorder) run(ctx context.Context, c confine.Cmd) (confine.Result, error) {
 	r.mu.Lock()
 	r.cmds = append(r.cmds, c)
 	r.mu.Unlock()
-	return confine.Run(ctx, c)
+	res, err := confine.Run(ctx, c)
+	r.mu.Lock()
+	r.kept = append(r.kept, len(res.Stdout))
+	r.mu.Unlock()
+	return res, err
+}
+
+// lastKept is the last finished run's stdout, in bytes.
+func (r *recorder) lastKept() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.kept[len(r.kept)-1]
 }
 
 func (r *recorder) count() int {

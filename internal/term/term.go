@@ -194,6 +194,7 @@ type Manager struct {
 	// sessions get today's env.
 	HasDeploymentRecord func(tile string) bool
 	TileAt              func(rel string) (tile string, ok bool) // the registered tile a path is or lies in (sessiondir.go)
+	NotTileWhy          func(rel string) string                 // why a path in no registered tile takes no terminal, when the registry knows (an inert directory)
 	// TileDeployments answers what a session's target choice needs to know
 	// of a tile (D127p, target.go); nil: the zero state for every tile.
 	TileDeployments TileDeploymentsFunc
@@ -223,10 +224,9 @@ type Manager struct {
 	// one made later at its path, for people's fresh homes on it
 	// (homefresh.go). nil ⇒ none is ever followed.
 	TileIdentity func(tile string) string
-	// TilePathOf answers the registered tile that has the identity ident
-	// now ("" none): a fresh home follows its tile when it is moved
-	// (homefresh.go copyTile).
+	// TilePathOf answers the registered tile with the identity ident now ("" none): a fresh home follows its tile (copyTile)
 	TilePathOf func(ident string) string
+	LayerKey   func(rel string) (string, bool) // the registry's, set at boot: a session directory's layer (sessiondir.go dirLayer); nil: its CompKey
 
 	LLMHook  // the workspace's LLM connector for sessions: LLM, Credentials, LLMDoor (llmhook.go, D226)
 	HomeHook // the skeleton a fresh home is seeded with (homefresh.go, D255)
@@ -444,7 +444,7 @@ func (m *Manager) create(o openOpts) (*Session, error) {
 	// before the PTY's first byte (pump hasn't started): this start moved the
 	// tile's layer to the current base, or an agent session's start did and
 	// no shell has said so yet (D175) — an ephemeral session too
-	if note := m.takeMoveNote(o.layerKey(rel), o.movedLayer(), o.launch.baseMoved != ""); m.Isolate && note != "" { // the layer this shell claims: a person's own on a partitioned tile
+	if note := m.takeMoveNote(m.sessionLayer(o, rel), o.movedLayer(), o.launch.baseMoved != ""); m.Isolate && note != "" { // the layer this shell claims: a person's own on a partitioned tile
 		s.hub.Output([]byte(note))
 	}
 	if m.beforeRegister != nil {
@@ -660,8 +660,8 @@ func (m *Manager) sandboxShell(dir, rel, homeDir, token string, o openOpts) (*ex
 	// current one first (base auto-update, D175; claimLayer). On a
 	// partitioned tile a person's layer is their own (partition.go), and
 	// moves the same way.
-	envKey, vmDisk := o.layerKey(rel), ""
-	lc, held, err := m.claimLayer(envKey)
+	envKey, vmDisk := m.sessionLayer(o, rel), ""
+	lc, held, err := m.claimSessionLayer(envKey) // "" (a directory in no tile): held, an ephemeral upper
 	if err != nil {
 		dropView()
 		return nil, nil, nil, "", nil, err

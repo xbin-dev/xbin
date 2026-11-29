@@ -217,12 +217,23 @@ func (b *Broker) apiTemplatesNew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	isBuiltin, srcComp, target, owner, def := plan.builtin, plan.src, plan.target, plan.owner, plan.def
+	tw, err := prepareTree(b.Reg.Root, target) // a late refusal takes back what the copy wrote (createundo.go)
+	if err != nil {
+		server.WriteError(w, http.StatusBadRequest, "can't create "+target+": "+err.Error())
+		return
+	}
+	tc, ok := b.claimTileNames(w, r, target) // before anything names it (tilenames.go)
+	if !ok {
+		_ = tw.undo()
+		return
+	}
+	tc.tree = tw
+	defer tc.finish()
 
 	// A removed tile's deployment state at the path goes before the tree is
-	// written, so the first Rescan composes the new tile in the zero state (D119i).
-	if err := b.resetDeploymentState(target); err != nil {
-		slog.Error("a removed tile's deployment record couldn't be reset for the new tile", "tile", target, "err", err)
-	}
+	// written, so the first Rescan composes the new tile in the zero state
+	// (D119i) — put back if the creation is refused.
+	tc.resetDeployments()
 
 	opts, skipped := instanceOpts(def, body.Partition)
 	who := b.noteInstantiator(target, p) // the first auto mode record names who
@@ -233,7 +244,6 @@ func (b *Broker) apiTemplatesNew(w http.ResponseWriter, r *http.Request) {
 		files       []string
 		builtinName string   // set for builtin templates → gets a `template` remote
 		notCopied   []string // a workspace template's files left out: links, FIFOs, files too large
-		err         error
 	)
 	switch {
 	case isBuiltin:
@@ -242,8 +252,8 @@ func (b *Broker) apiTemplatesNew(w http.ResponseWriter, r *http.Request) {
 	default:
 		installed, files, notCopied, err = instantiateWorkspace(b.Reg.Root, srcComp.Path, target, opts)
 	}
-	if err != nil {
-		server.WriteError(w, http.StatusBadRequest, err.Error())
+	if err = tc.wrote(err); err != nil {
+		tc.refuse(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	who.created() // this request's copy is the one written
@@ -293,6 +303,7 @@ func (b *Broker) apiTemplatesNew(w http.ResponseWriter, r *http.Request) {
 	case def != nil && opts.Partition:
 		out["partition"] = def
 	}
+	tc.answer(out) // what a removed tile left there, moved aside (tilenames.go)
 	server.WriteJSON(w, http.StatusOK, out)
 }
 

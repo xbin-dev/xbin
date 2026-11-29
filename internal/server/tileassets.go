@@ -290,6 +290,10 @@ func (s *Server) serveAssetToken(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad path", http.StatusBadRequest)
 		return
 	}
+	if _, inert := s.Reg.InertAt(cleaned); inert { // nothing in an inert entry is served (registry tilenames.go), as on the plain /c/
+		http.NotFound(w, r)
+		return
+	}
 	// A deployment URL under the token, /c/~<tok>/<tile>+<name>/… (the
 	// document's <base> carries the qualifier): that deployment's code, for a
 	// user who writes the tile (deployserve.go).

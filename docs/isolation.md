@@ -122,6 +122,20 @@ sandbox), so a directory swapped for a link — to another tile's
 repository, to xbind's `data/` — fails the run with the path named instead
 of pointing the tool there.
 
+**The box's own `/`** is the base image with a scratch layer on top, thrown
+away with the run; your tile's files are mounted into it and are no part of
+that layer. It is the kernel's overlay — one mount — rather than the
+fuse-overlayfs a terminal or a backend has: a FUSE server started for a
+50 ms git run was most of what the run cost (a tool run starts in about
+40 ms instead of about 110, and a busy machine starts four times as many a
+second). fuse-overlayfs is there for what a tool run never does — renaming
+a directory of the image, as `apt install` does — and stays for terminals,
+agent sessions, backends and tile sandboxes; a tool run still falls back to
+it where the kernel refuses the mount (Linux before 5.11). What the tool
+may do is the same either way: no capabilities and none to gain, the
+syscall filter, no mount. `XBIN_CONFINE_ROOT=fuse` in xbind's environment
+gives tool runs fuse-overlayfs again ([config.md](/docs/config.md)).
+
 What that means when you build a **Go backend** (`--isolate` workspaces):
 
 | | |
@@ -157,6 +171,20 @@ under isolation; without it the checkpoint is refused, naming the directory.
 The store is xbind's: masked from every terminal, and only confined tools
 open it. Extracting a checkpoint, the deploy log, the diff and the fetch
 remote's view repository run the same way.
+
+**What a confined tool prints is bounded.** Your tile's content decides how
+much a tool says about it — a diff is as big as the change, a listing as
+long as the tree — and xbind holds it in memory, so every run keeps at most
+its bound of each stream. Output xbind reads and acts on — a listing it
+counts or refuses, ids it parses, a report it judges — has 1 GiB, far past
+what a real tile makes a tool say; past it the tool is ended and the job
+fails with the bound in words ("git said more than 1 GiB: stopped"), never
+decided on a part. Output that is only shown to you (the Code panel's diff
+and history, a build's errors, the Agent tab's cards) is cut at the size
+that view documents and says so; stderr is cut at 64 MiB. All runs in
+flight together keep at most 4 GiB: a run that no longer fits is ended and
+fails the same way. The answers that carry it are in the
+[changelog](/docs/changelog.md) (2026-11-28).
 
 **A run that shows another path at its working directory** — a pinned
 tile's build sees its checkpoint at the tile's own path — needs

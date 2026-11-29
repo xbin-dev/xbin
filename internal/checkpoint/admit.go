@@ -13,6 +13,7 @@ package checkpoint
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -275,7 +276,8 @@ func (e Estimate) Check(tile string, c Caps) error {
 const estimateScript = `find -P "$1" -mindepth 1 \( -name .git -printf 'g%y %s %d %P\0' -prune \) -o -printf '%y %s %d %P\0'
 `
 
-const estimateMax = 256 << 20
+// estimateMax bounds the walk's listing (a var for the tests).
+var estimateMax = 256 << 20
 
 // Estimate measures a work tree for a dry run of pausing live reload or
 // adding a deployment, and before a tile's first capture: one confined walk
@@ -286,7 +288,13 @@ func (s *Store) Estimate(ctx context.Context, src Source) (Estimate, error) {
 		return Estimate{}, err
 	}
 	// the work tree from the workspace root, never through a link (capture.go pass)
+	// The listing is decided on — what it counts and names is refused — so
+	// past estimateMax the walk fails (confine.ErrOutputCap) and is ended:
+	// the refusal below, never an estimate of the part that fit.
 	res, err := s.script(ctx, confine.Cmd{Root: s.Root, Dir: src.WorkTree, ReadOnlyDir: true, MaxOutput: estimateMax}, estimateScript, src.WorkTree)
+	if errors.Is(err, confine.ErrOutputCap) || err == nil && len(res.Stdout) >= estimateMax {
+		return Estimate{}, &Refusal{Tile: src.Tile, Rule: RuleEntries, Detail: "the work tree's listing is over " + confine.SizeWords(estimateMax), Hint: sizeHint}
+	}
 	if err != nil {
 		if _, exit := confine.ExitCode(err); exit && len(res.Stdout) > 0 {
 			// the walk ran and met what it couldn't read
@@ -300,9 +308,6 @@ func (s *Store) Estimate(ctx context.Context, src Source) (Estimate, error) {
 				Detail: "files or directories it can't read, which a pinned deployment would silently miss", Paths: firstPaths(lines)}
 		}
 		return Estimate{}, fmt.Errorf("measuring %s: %w", src.Tile, err)
-	}
-	if len(res.Stdout) >= estimateMax {
-		return Estimate{}, &Refusal{Tile: src.Tile, Rule: RuleEntries, Detail: "the work tree's listing is over 256 MiB", Hint: sizeHint}
 	}
 	var e Estimate
 	for _, rec := range bytes.Split(res.Stdout, []byte{0}) {

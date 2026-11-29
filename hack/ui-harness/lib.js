@@ -10,18 +10,35 @@
 const path = require('path');
 const fs = require('fs');
 
-const pw = (() => {
-  try { return require('playwright'); } catch { /* fall through */ }
-  const dir = process.env.PLAYWRIGHT_DIR;
-  if (!dir) throw new Error('playwright not found: npm i -g playwright (+ npx playwright install chromium) or set PLAYWRIGHT_DIR');
-  return require(path.join(dir, 'node_modules', 'playwright'));
-})();
+// Playwright, loaded on first use: `node shots.js --list` (and the needs.js
+// test that reads it) works where it isn't installed
+let playwright;
+const pw = new Proxy({}, { get: (_, k) => {
+  if (!playwright) {
+    try { playwright = require('playwright'); } catch { /* fall through */ }
+    const dir = process.env.PLAYWRIGHT_DIR;
+    if (!playwright && !dir) throw new Error('playwright not found: npm i -g playwright (+ npx playwright install chromium) or set PLAYWRIGHT_DIR');
+    if (!playwright) playwright = require(path.join(dir, 'node_modules', 'playwright'));
+  }
+  return playwright[k];
+} });
 const URL = process.env.URL || 'http://127.0.0.1:8697';
 const OUT = process.env.OUT || path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const log = (...a) => console.log('[shots]', ...a);
+// HARNESS_LOG_TIME=1: each line ends with the seconds since this process
+// started (where a pass spends its time; all.js --profile sets it)
+const T0 = Date.now();
+const log = process.env.HARNESS_LOG_TIME ? (...a) => console.log('[shots]', ...a, `@${((Date.now() - T0) / 1000).toFixed(1)}s`) : (...a) => console.log('[shots]', ...a);
+
+// launch(opts): a Chromium for the harness — shots.js's, and a pass's own
+// (one without --hide-scrollbars, one with tile pages out of process) — in
+// a network namespace of its own with xbind's port (and the journey
+// passes' own xbind's: passes/journey.js) relayed in (quietnet.js), so no
+// network change on this machine fails one of its requests
+const launch = (opts = {}) => require('./quietnet').launch(pw, opts,
+  [+new globalThis.URL(URL).port || 80, +process.env.JOURNEY_PORT || +(process.env.PORT || 8697) + 3], log);
 
 // The system theme every context reports (D184: documents that opt in follow
 // it): dark unless HARNESS_THEME=light. Playwright's own default is light,
@@ -203,4 +220,4 @@ const PICKERS = '.status';
 // those tiles skip on it rather than time out.
 const noGocryptfs = () => process.env.HARNESS_NO_GOCRYPTFS || '';
 
-module.exports = { pw, URL, OUT, fs, sleep, log, THEME, themed, login, closeCtx, settle, sh, fr, waitFor, waitSel, openShell, usePersonalScreen, openTile, foldPrompts, closeTile, tileFrame, gotoTab, shot, shotEl, dumpSelects, checker, showPickers, PICKERS, noGocryptfs };
+module.exports = { pw, launch, URL, OUT, fs, sleep, log, THEME, themed, login, closeCtx, settle, sh, fr, waitFor, waitSel, openShell, usePersonalScreen, openTile, foldPrompts, closeTile, tileFrame, gotoTab, shot, shotEl, dumpSelects, checker, showPickers, PICKERS, noGocryptfs };

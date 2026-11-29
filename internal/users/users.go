@@ -766,12 +766,9 @@ func validID(id string) error {
 
 // --- password hashing (Argon2id, PHC-ish format) ---
 
-const (
-	argonTime    = 3
-	argonMemory  = 64 * 1024
-	argonThreads = 4
-	argonKeyLen  = 32
-)
+// argonTime, argonMemory and argonThreads: argon.go (argon_cheapkdf.go in
+// the unit tests' builds).
+const argonKeyLen = 32
 
 // argonCost is the cost every password is hashed and verified with: the
 // constants above, always, in xbind. A stored hash carries no cost of its

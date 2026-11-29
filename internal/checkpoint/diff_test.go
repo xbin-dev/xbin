@@ -137,16 +137,26 @@ func TestCheckpointDiffNoExternalTools(t *testing.T) {
 		t.Errorf("the work-tree side isn't a checkpoint of the store: %v", err)
 	}
 
-	// the bounds
-	defer func(p, f int) { diffMaxPatch, diffMaxFiles = p, f }(diffMaxPatch, diffMaxFiles)
+	// the bounds: a patch or a summary past its bound is cut and says so,
+	// and xbind held no more of git's answer than the bound (+1: the byte
+	// that tells "past it") — up to v0.3.85 it held the whole of it
+	defer func(p, f, m int) { diffMaxPatch, diffMaxFiles, diffMaxSummary = p, f, m }(diffMaxPatch, diffMaxFiles, diffMaxSummary)
 	diffMaxPatch, diffMaxFiles = 100, 2
 	cut, err := s.Diff(ctx, DiffRequest{Source: src, From: DiffSide{Tree: c1.Hash}, To: DiffSide{Tree: c2.Hash}})
 	if err != nil || len(cut.Patch) != 100 || !cut.Truncated {
 		t.Errorf("a patch past the bound: %d bytes, truncated %v (%v)", len(cut.Patch), cut.Truncated, err)
 	}
+	if kept := rec.lastKept(); kept > 101 {
+		t.Errorf("a patch past the bound: xbind held %d bytes of it, the bound is 100", kept)
+	}
 	cutStat, err := s.Diff(ctx, DiffRequest{Source: src, From: DiffSide{Tree: c1.Hash}, To: DiffSide{Tree: c2.Hash}, Stat: true})
 	if err != nil || len(cutStat.Files) != 2 || !cutStat.Truncated {
 		t.Errorf("a summary past the bound: %d files, truncated %v (%v)", len(cutStat.Files), cutStat.Truncated, err)
+	}
+	diffMaxFiles, diffMaxSummary = 5000, 40
+	cutStat, err = s.Diff(ctx, DiffRequest{Source: src, From: DiffSide{Tree: c1.Hash}, To: DiffSide{Tree: c2.Hash}, Stat: true})
+	if err != nil || !cutStat.Truncated || rec.lastKept() > 40 {
+		t.Errorf("a summary's records past their bound: %d files, truncated %v, %d bytes held (%v); want truncated within 40 bytes", len(cutStat.Files), cutStat.Truncated, rec.lastKept(), err)
 	}
 
 	// every diff-tree ran hardened, with the flags

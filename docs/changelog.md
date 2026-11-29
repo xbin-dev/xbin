@@ -53,7 +53,64 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   [isolation.md](/docs/isolation.md#your-home-and-what-the-host-sees),
   [compat.md](/docs/compat.md).
 
+- **xbind's own tool runs start faster.** Each git, go, du or script run
+  on a tile's data happens in a throwaway sandbox
+  ([isolation.md](/docs/isolation.md) §Confined tool runs). Its `/` — the
+  base image with a scratch layer — is now mounted by the kernel's overlay
+  instead of a fuse-overlayfs server started for that one run: about 40 ms
+  to start instead of about 110, so the Code panel, checkpoints, builds
+  and a workspace's first start are quicker. Nothing a tile can see
+  changes: its files were never part of that layer, the tool has the same
+  (no) privileges, and terminals, agent sessions, backends and tile
+  sandboxes keep fuse-overlayfs, which `apt install` needs. Where the
+  kernel refuses the mount (Linux before 5.11) a tool run uses
+  fuse-overlayfs as before; `XBIN_CONFINE_ROOT=fuse` asks for that
+  everywhere ([config.md](/docs/config.md)).
+
 ## 2026-11-28
+
+- **Security: a tile's writer decided how much memory xbind spent on a
+  tool's output** (every release up to v0.3.85). xbind runs git, go, du,
+  find, rsync and its own scripts on your tile's data in a throwaway
+  sandbox ([isolation.md](/docs/isolation.md) §Confined tool runs) and
+  keeps what the tool prints in memory. The bound on that — 64 MiB a
+  stream unless a run sets less — was never applied: whatever made a tool
+  print — a huge diff, a listing of millions of files, a commit subject of
+  a gigabyte — was held whole, so a member with a tile, or a backend or an
+  agent writing it, could exhaust the daemon's memory for the whole
+  workspace. The bounds hold now, and nothing is decided on output cut
+  short. A tool whose answer xbind reads and acts on has 1 GiB of it — far
+  past what a real tile makes a tool say, so the bound is not what stops
+  honest work; past it the tool is ended and the operation fails in words
+  ("git said more than 1 GiB: stopped"). Output that is only shown is cut
+  at the size its view documents and says so; a tool's stderr past 64 MiB
+  is dropped. And what all tool runs in flight keep together is bounded,
+  at 4 GiB: a run that no longer fits fails the same way ("git stopped:
+  the tools xbind is running have together said more than 4 GiB"). What
+  you can see:
+  - `GET /git/diff` past 64 MiB answers its first 64 MiB, cut at a line,
+    with `truncated: true` and a `note`; `GET /git/log` past 64 MiB of
+    git's answer (the commits' file lists) lists the commits that fit,
+    leaving out the one it cut into, with `truncated` and a `note`. The
+    Code panel now shows either answer's `note` — git's failure too —
+    instead of an empty pane.
+  - `GET /git/remote-info` asks the remote for `HEAD` and its tags only,
+    no longer every ref (a review host's millions); tags past 1 GiB:
+    502 "the repo lists more tags than can be shown: …".
+  - The partition overview's `?untracked=1` (`bx doctor`): a listing past
+    1 GiB is `untrackedError` "listing <tile>'s untracked files: git said
+    more than 1 GiB: stopped", never a count of a cut list.
+  - A deployment's estimate (pausing live reload, adding a deployment):
+    a work-tree listing past 256 MiB is refused as before — the walk is
+    now ended there.
+  - A Go build's output (the failed build's text) is its first 1 MiB,
+    without isolation too; the upgrade check's `go list` past 1 GiB is
+    that tile's error "go said more than 1 GiB: stopped".
+  - Seeding a deployment's data: the sqlite step's report, a line per
+    database, fails the seed past 1 GiB, in words; rsync's notices of
+    skipped sockets and FIFOs are cut and never fail a copy.
+  - The Agent tab's change cards and full diffs, the checkpoint diff and
+    the deploy log keep the caps they document — now in memory too.
 
 - **resources: no decrypted view is mounted again once xbind is stopping.**
   A delivery still in flight at shutdown (a notice to a delegation holder,
@@ -73,6 +130,103 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   admins' failure list: `cat ~/secret; exit` put a home's content into the
   host's journal. Both now say when, how and how fast — never what the
   session printed (docs/isolation.md, What xbind logs about a session).
+- **Security, BREAKING for tiles that share a storage name: a tile could
+  read another tile's secrets, replace its backend and its terminal
+  environment** (every release up to v0.3.85). xbind keeps a tile's vault,
+  build, Go caches, env and terminal layers, logs, run directory, cgroup,
+  archives, PRs and prefs buckets under its storage name: the first 24
+  bytes of its path and a 32-bit hash. A path sharing another tile's first
+  24 bytes can be ground to the same name in seconds — then made as a
+  nested tile (a directory with an `xbin.json` or `index.html`) inside a
+  tile one writes, created beside it with `POST /create` by any member who
+  may make a tile of their own, or simply used as a terminal's directory,
+  since a session's layer was named after the directory it opens in. Its
+  backend read the other tile's vault, its build landed in the other tile's
+  backend binary, and its terminal mounted the other tile's layer, so
+  whoever opened a terminal on that tile — admins too — ran what was left
+  there; a page of the tile's could read and rewrite its viewers' prefs of
+  the other tile. Now each name has one owner path, kept by path in
+  `data/tile-names.json` (tiles and scopes), until its path has been gone
+  30 days across a restart with nothing left under it: a directory whose
+  name another path holds or several contest,
+  or whose name is new to it while state nothing explains is kept under it,
+  is inert — not a tile, nothing in it served, never folded into the tile
+  it sits in or its checkpoints; an alert of kind `tile-name` and `bx
+  doctor` say why — and creating one is refused for everyone (every
+  creation route and `bx new`). A directory inside a tile keeps its
+  terminal layer and its frames' prefs under a name of its own
+  (`util.DirKey`: the tile's name and a 128-bit hash of the full path), so
+  no directory reaches a tile's or another directory's. The archive,
+  restore and lifecycle routes answer 409 for a path whose name is
+  another's. New: `GET /api/xbin/tile-names`, `POST
+  /api/xbin/tile-names/assign` (refused for a live tile's name unless
+  `force`) and `/release` (a workspace admin), `bx tile-names`. On upgrade:
+  nothing is renamed, moved or deleted; the first boot — one scan, which
+  writes the table — gives every tile and every path xbind holds records
+  for its names; a directory a scan can't read for a reason that says
+  nothing (EIO, out of descriptors) is pending, with an admins' alert, and
+  what is beneath it is decided when a scan reads it (`pending` in `GET
+  /tile-names`); tiles that already shared one (an accident or an attack)
+  are both inert until an admin assigns the name; nothing is created at or
+  beneath an inert directory, a deployment URL into one is a 404, and a
+  restore claims its path's names (a `~` tile is restored as before; a
+  refused restore stops and writes nothing); admins are told of state no
+  claim explains. A terminal in a sub-directory of a tile starts on a fresh
+  root layer once (the old one stays on disk), and a sub-path frame's prefs
+  start fresh once ([migration note](/docs/changes/2026-11-27-tile-names.md);
+  elements.md §Tile paths and the names xbind keeps).
+- **Security: a tile created at a removed tile's path inherited its
+  terminal layer and build** (every release up to v0.3.85). The next tile a
+  creation route made at a path mounted the removed one's terminal layer in
+  every terminal and built with its Go caches — a member could leave a
+  trojan in her tile's layer, remove the tile, and wait for an admin to
+  make one there. Now, unless the creator is the person the path's owner
+  entry names (re-creating their own tile keeps everything, as before), the
+  route moves that runtime state — of the path and of every nested tile
+  under it that still holds a name: terminal layers, env layers, builds, Go
+  caches, logs, people's prefs, the tile sandboxes it defined — to
+  `.xbin/aside/<time>-<key>/` before it writes the tile, and says so in its
+  answer (`movedAside`, with what it kept); a create refused after that
+  puts it back, the deployment record it reset too, and removes what it
+  wrote; `bx tile-names` lists what is there. Resource data left at the path now refuses a member, like the
+  vault secrets and entries before; admins create there as before.
+- **Security (low): new account ids.** `root` names the owner token's
+  preferences (`data/prefs/`), so a new account may no longer be named
+  `root` (SSO's `root@…` becomes `root-2`; an existing one keeps working,
+  with an admin alert), nor take an existing account's storage name (an id
+  ground to share its first 24 characters and hash).
+- Tile sandboxes' cgroup leaves are `sbx-<key>.<name>` (were
+  `sbx-<key>-<name>`, which two (tile, sandbox) pairs could share).
+- **Security, BREAKING for new tile names with '~': a scope could take over
+  a removed scope's data** (every release up to v0.3.85). A scope's
+  resource data is kept under its path with "/" written as "~", so
+  `apps/a~b` and `apps/a/b` share it. D118 gave a contested key to the
+  scope that held it, but only while that scope's directory existed: once
+  it was removed, any member who may create a tile could make the other
+  spelling and mount its encrypted volumes with their passwords. A scope's
+  key now stays with it after its directory is gone, while its data is
+  left (the same path re-created gets it back; `bx tile-names release`
+  hands it on), and '~'
+  is refused in new tile names on every creation route and `bx new`,
+  admins included (`can't create <path>: '~' isn't allowed in tile names
+  ("/" and "~" map to one data key) — pick another path`); a directory
+  with '~' that appears after the upgrade is not a tile. Existing '~'
+  tiles keep working. The disk-limit views now name the scope that holds
+  a data key instead of reading the key back with "~" as "/"
+  ([migration note](/docs/changes/2026-11-27-tile-names.md)).
+- **Security (low): two reads of a nested tile followed a link its
+  parent's writer swapped onto its path** (every release up to v0.3.85).
+  The tile asset report (`GET /api/xbin/tile-assets`, `bx doctor`) scanned
+  a tile's directory by path, and the tile-deployments plane read a work
+  tree's branch (`.git/HEAD`, its refs) by path: a writer of a parent tile
+  who replaced a directory on a nested tile's path with a link to another
+  tile had that tile's file names, `/c/` references or branch names shown
+  to the nested tile's readers. Both now reach the tile's directory from
+  the workspace without following a link and read only regular files
+  inside it. Nothing to change on upgrade.
+- PRs: a PR is listed and read only under its own target (`GET
+  /code/prs?target=`, `GET /code/pr`): its store is keyed by the storage
+  name, which two paths could share before the fix above.
 - **Security: a creation request checked one path and wrote another**
   (every release up to v0.3.85). `POST /create`, `/builtins/import` and
   `/templates/new` ran every check — reserved names, who owns the place,

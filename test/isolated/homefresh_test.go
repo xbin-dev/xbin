@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -17,6 +16,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/util"
+	"github.com/xbin-dev/xbin/test/prebuilt"
 	"github.com/xbin-dev/xbin/test/xbindtest"
 )
 
@@ -478,10 +478,8 @@ func TestFreshHomeConfinesAdminsAndBxAgentInAShell(t *testing.T) {
 	for _, tile := range []string{own, his} {
 		d.WriteTile(t, tile, map[string]string{"xbin.json": `{"title":"` + tile + `"}`, "index.html": "<!doctype html><title>" + tile + "</title>"})
 	}
-	build := exec.Command("go", "build", "-o", acp, "./hack/fakeacp")
-	build.Dir, build.Env = a.Repo, append(os.Environ(), "CGO_ENABLED=0")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("building hack/fakeacp: %v\n%s", err, out)
+	if err := prebuilt.Build(a.Repo, acp, "./hack/fakeacp", true); err != nil {
+		t.Fatalf("building hack/fakeacp: %v", err)
 	}
 	d.WaitComponent(t, own)
 	d.WaitComponent(t, his)
@@ -733,4 +731,158 @@ func hcSysAdmin(t *testing.T, out string) bool {
 		t.Fatalf("CapEff: %v in:\n%s", err, out)
 	}
 	return caps&(1<<21) != 0
+}
+
+// covers D255 beside the storage names (master's tile names, the review of
+// 2026-11-28): a directory that can't take its storage name is inert — no
+// tile, no session — and so it gets no home question and no fresh home. A
+// sibling whose name another tile holds (the registry's colliding pair):
+// the person may open terminals on both paths' tree, the holder is someone
+// else's (so a session there would be asked), and on the inert one the
+// dial that asks is refused for what the directory is — never 409
+// {needsHome} — as is an agent start that asks, the question's route
+// answers 404, and nothing is made under data/home-copies.
+func TestFreshHomeNoneOnAnInertDirectory(t *testing.T) {
+	const holder, inert = "apps/customer-support-desk", "apps/customer-support-depad2s1fu" // one CompKey (internal/registry's fixture)
+	if util.CompKey(holder) != util.CompKey(inert) {
+		t.Fatal("the fixture pair no longer shares a storage name")
+	}
+	a := xbindtest.Require(t)
+	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true})
+	write := func(tile string) {
+		t.Helper()
+		for rel, body := range map[string]string{"index.html": "<html><body>" + tile + "</body></html>", "xbin.json": `{"title":"` + tile + `"}`} {
+			p := filepath.Join(d.WS, filepath.FromSlash(tile), rel)
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	write(holder)
+	d.WaitComponent(t, holder)
+	write(inert) // after the holder took the name: inert
+	d.AddUser(t, "alice", "pw-alice-7d1f02", "user", map[string]string{"apps/*": "terminal"})
+	alice := xbindtest.H("Authorization", "Bearer "+d.Login(t, "alice", "pw-alice-7d1f02"))
+	var why string
+	xbindtest.Eventually(t, 30*time.Second, "the registry calls "+inert+" inert", func() (bool, string) {
+		r := d.Call(t, "GET", "/api/xbin/components/"+inert, nil)
+		why = r.String()
+		return r.Status != 200 && strings.Contains(why, "storage name"), fmt.Sprint(r.Status, " ", why)
+	})
+	// the holder is the workspace's, which alice may not call hers: a session there would be asked
+	type home struct {
+		Home *struct {
+			Mode string
+			Ask  bool
+		}
+	}
+	var h home
+	d.Call(t, "GET", "/api/xbin/agent/signins/home?tile="+holder, nil, alice).Decode(t, &h)
+	if h.Home == nil || h.Home.Mode != "fresh" || !h.Home.Ask {
+		t.Fatalf("the holder %s: %+v — the inert case below would prove nothing", holder, h.Home)
+	}
+	// the inert directory: no question, no home
+	if r := d.Call(t, "GET", "/api/xbin/agent/signins/home?tile="+inert, nil, alice); r.Status != 404 || strings.Contains(r.String(), "trust") {
+		t.Fatalf("the question's route on the inert directory: %d %s", r.Status, r)
+	}
+	for _, cwd := range []string{inert, inert + "/sub"} {
+		if conn, r, err := d.Dial(t, "/ws/term?cwd="+cwd+"&net=none&home=ask", alice); err == nil {
+			conn.Close()
+			t.Fatalf("a terminal opened on %s", cwd)
+		} else if r.Status != 403 || strings.Contains(r.String(), "needsHome") || !strings.Contains(r.String(), "a terminal opens on a tile") {
+			t.Fatalf("a dial that asks, at %s: %d %s", cwd, r.Status, r)
+		}
+		if r := d.Call(t, "POST", "/api/xbin/term/sessions", map[string]any{"cwd": cwd, "kind": "agent", "provider": "claude", "home": "ask"}, alice); r.Status != 403 || strings.Contains(r.String(), "needsHome") {
+			t.Fatalf("an agent start that asks, at %s: %d %s", cwd, r.Status, r)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(d.WS, "data", "home-copies")); !os.IsNotExist(err) {
+		t.Fatalf("a refused start at an inert directory made a home: %v", err)
+	}
+}
+
+// covers D255 through the creation route (master's tile names: a removed
+// tile's path re-created by someone else gets a new directory, its old
+// runtime stores moved aside): alice's fresh home is her home on THAT tile
+// — its identity — so the tile deleted and made again at its path through
+// POST /create is another tile: her next session there gets a new fresh
+// home with nothing of the first, which stays listed as gone, never
+// mounted, kept until she forgets it.
+func TestFreshHomeOnATileMadeAgainThroughCreate(t *testing.T) {
+	const tile = "apps/remade"
+	a := xbindtest.Require(t)
+	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true})
+	d.AddUser(t, "alice", "pw-alice-7d1f02", "user", map[string]string{"apps/*": "terminal"})
+	d.AddUser(t, "carol", "pw-carol-5c2e81", "admin", nil)
+	alice := xbindtest.H("Authorization", "Bearer "+d.Login(t, "alice", "pw-alice-7d1f02"))
+	carol := xbindtest.H("Authorization", "Bearer "+d.Login(t, "carol", "pw-carol-5c2e81"))
+	create := func() {
+		t.Helper()
+		if r := d.Call(t, "POST", "/api/xbin/create", map[string]any{"path": tile, "title": "Remade"}, carol); r.Status != 200 {
+			t.Fatalf("carol creating %s: %d %s", tile, r.Status, r)
+		}
+		d.WaitComponent(t, tile)
+	}
+	type rows struct {
+		Homes []struct {
+			ID, Tile string
+			Gone     bool
+			Before   bool
+		}
+	}
+	homes := func() rows {
+		var v rows
+		d.Call(t, "GET", "/api/xbin/agent/signins", nil, alice).Decode(t, &v)
+		return v
+	}
+	session := func(script string) string {
+		t.Helper()
+		s := w2OpenTerm(t, d, tile, alice) // a client that doesn't ask: the fresh home, said in its first lines
+		out, rc := s.run(t, script, time.Minute)
+		if rc != 0 {
+			t.Fatalf("a session on %s (rc %d):\n%s", tile, rc, out)
+		}
+		s.conn.Close()
+		d.Call(t, "DELETE", "/ws/term?session="+s.id, nil, alice)
+		return out
+	}
+	create() // carol's, the workspace's: not alice's alone
+	if out := session(`echo FIRST-''TILE > ~/notes && cat ~/notes`); !strings.Contains(out, "FIRST-TILE") {
+		t.Fatalf("the first tile's fresh home:\n%s", out)
+	}
+	first := homes()
+	if len(first.Homes) != 1 || first.Homes[0].Gone {
+		t.Fatalf("after a session on the first tile: %+v", first.Homes)
+	}
+	// deleted, and made again at its path through the creation route
+	if err := os.RemoveAll(filepath.Join(d.WS, filepath.FromSlash(tile))); err != nil {
+		t.Fatal(err)
+	}
+	xbindtest.Eventually(t, 30*time.Second, tile+" gone from the registry", func() (bool, string) {
+		r := d.Call(t, "GET", "/api/xbin/components/"+tile, nil)
+		return r.Status == 404, fmt.Sprint(r.Status)
+	})
+	create()
+	if out := session(`cat ~/notes 2>&1; ls -a ~; echo END-''LS`); strings.Contains(out, "FIRST-TILE") || !strings.Contains(out, "END-LS") {
+		t.Fatalf("the tile made again sees the first tile's fresh home:\n%s", out)
+	}
+	v := homes()
+	var gone, fresh int
+	for _, h := range v.Homes {
+		switch {
+		case h.Tile == tile && h.Gone && h.ID == first.Homes[0].ID:
+			gone++
+		case h.Tile == tile && !h.Gone && !h.Before:
+			fresh++
+		}
+	}
+	if gone != 1 || fresh != 1 || len(v.Homes) != 2 {
+		t.Fatalf("her homes after the tile was made again: %+v", v.Homes)
+	}
+	if b, err := os.ReadFile(filepath.Join(d.WS, "data", "home-copies", "alice", first.Homes[0].ID, "home", "notes")); err != nil || string(b) != "FIRST-TILE\n" {
+		t.Fatalf("the first tile's fresh home was not kept as it was: %q %v", b, err)
+	}
 }

@@ -18,12 +18,22 @@ GET    /code/file                  read on the tile, admin OR code[:<component>]
                                    {path, content|binary|truncated}; a link out of the tile: 404.
 GET    /git/log                    read on the tile, admin OR code[:<component>]. ?component=<path>&limit=N → {repo,
                                    commits:[{hash,short,author,date,subject,
-                                   add,del,files}], remote}. From the component's
+                                   add,del,files}], remote, truncated?, note?}.
+                                   From the component's
                                    OWN repo (each component is its own git repo);
                                    add/del/files = that commit's churn; remote =
-                                   origin.
+                                   origin. git's answer is kept to 64 MiB:
+                                   past it the commits that fit are listed
+                                   (the one it cut into left out, so no
+                                   churn is counted short), with truncated:
+                                   true and a note in words. note alone:
+                                   git failed (commits empty).
 GET    /git/diff                   read on the tile, admin OR code[:<component>]. ?component=<path>&rev=<hash> → {repo,
-                                   diff}. rev empty = uncommitted changes vs HEAD.
+                                   diff, truncated?, note?}. rev empty =
+                                   uncommitted changes vs HEAD. Past 64 MiB
+                                   the diff is its first 64 MiB, cut at a
+                                   line, with truncated: true and a note.
+                                   note alone: git failed (diff empty).
 GET    /git/activity               read on the tile, admin OR code[:<component>]. ?component=<path> → {repo,
                                    remote, upstreamRef, local:[{t,a}],
                                    upstream:[{t,a}]|null}. Author-date (t, unix)
@@ -32,7 +42,12 @@ GET    /git/activity               read on the tile, admin OR code[:<component>]
                                    exists, its upstream — for activity charts.
 GET    /git/remote-info            xbin:writer. ?url=<git-url> → {defaultBranch,
                                    tags:[…] (newest first), remote}. git ls-remote
-                                   on a URL to preview versions before install.
+                                   of HEAD and the tags (nothing else the
+                                   remote holds is asked for) on a URL to
+                                   preview versions before install. 502
+                                   "cannot reach the repo: …"; 502 "the repo
+                                   lists more tags than can be shown: git
+                                   said more than 64 MiB: stopped".
 POST   /git/import                 same authority as /create on the
                                    resolved path. body {url, path?, ref?,
                                    owner?} — clone a

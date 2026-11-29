@@ -281,8 +281,14 @@ func (r *Runner) goList(ctx context.Context, c *registry.Component, entry string
 			"GOFLAGS=" + readonlyFlags(os.Getenv("GOFLAGS")),
 		}}
 	}
-	cmd.Timeout, cmd.MaxOutput = 10*time.Minute, 4<<20
+	// the list is decided on (which require lines a tile needs): past the
+	// bound the run fails in the bound's words, never a list cut short —
+	// and never goList's own Truncate, which goBuildCmd's build sets
+	cmd.Timeout, cmd.MaxOutput, cmd.Truncate = 10*time.Minute, goListMax, false
 	res, err := confine.Run(ctx, cmd)
+	if errors.Is(err, confine.ErrOutputCap) {
+		return nil, err // (what go said on stderr before it was ended is not why)
+	}
 	if err != nil {
 		msg := strings.TrimSpace(string(res.Stderr))
 		if msg == "" {
@@ -295,6 +301,10 @@ func (r *Runner) goList(ctx context.Context, c *registry.Component, entry string
 	}
 	return res.Stdout, nil
 }
+
+// goListMax bounds what goList reads of the go command's answer, a line
+// per package: confine's default bound (a var for the tests).
+var goListMax = confine.DefaultMaxOutput
 
 // listArgs is `go list` of entry's packages and their dependencies' modules.
 func listArgs(entry string) []string {

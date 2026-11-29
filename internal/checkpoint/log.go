@@ -74,7 +74,8 @@ const (
 )
 
 // logReadMax bounds what one read prints; GC keeps 50 entries per deployment.
-const logReadMax = 32 << 20
+// A var for the tests.
+var logReadMax = 32 << 20
 
 // emptyTree is the tree of an entry that has no checkpoint (a refused
 // capture): git's empty tree, SHA-1 as the store is.
@@ -294,12 +295,13 @@ func (s *Store) Log(ctx context.Context, tile string, q LogQuery) ([]LogEntry, b
 		return nil, false, nil
 	}
 	dir := s.Dir(tile)
-	res, err := s.script(ctx, confine.Cmd{Dir: dir, ReadOnlyDir: true, MaxOutput: logReadMax + 1}, logScript, dir, q.Deployment) // bind-ok: the tile's store, data/checkpoints/<key>.git, an entry xbind made in a directory no sandbox has
+	// Truncate: one byte past logReadMax tells "too long" (below), in words
+	res, err := s.script(ctx, confine.Cmd{Dir: dir, ReadOnlyDir: true, MaxOutput: logReadMax + 1, Truncate: true}, logScript, dir, q.Deployment) // bind-ok: the tile's store, data/checkpoints/<key>.git, an entry xbind made in a directory no sandbox has
 	if err != nil {
 		return nil, false, fmt.Errorf("%s: reading the deploy log: %w", tile, err)
 	}
 	if len(res.Stdout) > logReadMax {
-		return nil, false, fmt.Errorf("%s: the deploy log is over %d MiB: GC trims it", tile, logReadMax>>20)
+		return nil, false, fmt.Errorf("%s: the deploy log is over %s: GC trims it", tile, confine.SizeWords(logReadMax))
 	}
 	all := parseLog(res.Stdout)
 	var out []LogEntry

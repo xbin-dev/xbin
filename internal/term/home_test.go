@@ -1469,8 +1469,7 @@ func TestHomeAskStartsNothing(t *testing.T) {
 
 // What a session on a fresh home says first: once per home when the person
 // chose it; every time when nobody asked them (its client couldn't) — with
-// how to change it; once, after a D245 copy became the home, that it holds
-// what they wrote there.
+// how to change it (a copy kept from before: TestHomeKeepsACopyLayerAsItWas).
 func TestHomeUnaskedStartsFresh(t *testing.T) {
 	m, tiles, _ := homeRig(t)
 	runs := fakeRuns(t, m)

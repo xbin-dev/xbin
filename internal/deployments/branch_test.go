@@ -378,11 +378,11 @@ func TestBranchNewBranch(t *testing.T) {
 	if _, err := f.do(ownerP, OpAdd, &AddRequest{Tile: opSite, Deployment: "dev", NewBranch: "feat/x", DryRun: true}); err != nil {
 		t.Fatalf("a dry run of a new branch: %v", err)
 	}
-	if checkpoint.BranchExists(dir, "feat/x") || checkpoint.WorkTreeBranch(dir) != "main" {
+	if checkpoint.BranchExists(dir, opSite, "feat/x") || checkpoint.WorkTreeBranch(dir, opSite) != "main" {
 		t.Fatal("a dry run created or switched a branch")
 	}
 	f.addDep(AddRequest{Deployment: "dev", Attach: true, NewBranch: "feat/x"})
-	if b := checkpoint.WorkTreeBranch(dir); b != "feat/x" {
+	if b := checkpoint.WorkTreeBranch(dir, opSite); b != "feat/x" {
 		t.Fatalf("after newBranch the work tree is on %q", b)
 	}
 	if rec := f.rec(opSite); rec.AssignedBranch("dev") != "feat/x" || rec.LiveReload != "dev" {
@@ -390,7 +390,7 @@ func TestBranchNewBranch(t *testing.T) {
 	}
 	_, err = f.do(ownerP, OpAdd, &AddRequest{Tile: opSite, Deployment: "qa", NewBranch: "main", From: FromPrimary})
 	wantConflict(t, "newBranch onto an existing branch", err, "already has a branch main")
-	if b := checkpoint.WorkTreeBranch(dir); b != "feat/x" {
+	if b := checkpoint.WorkTreeBranch(dir, opSite); b != "feat/x" {
 		t.Errorf("a refused newBranch switched to %q", b)
 	}
 	o := &op{tile: opSite}
@@ -468,8 +468,8 @@ func fieldsOf(d *DeploymentRecord, known []field) []field {
 // covers D131 — the work tree's branch is read beneath the tile with no git:
 // a branch, a detached HEAD, a gitfile, a reftable placeholder.
 func TestWorkTreeBranchRead(t *testing.T) {
-	dir := t.TempDir()
-	if b := checkpoint.WorkTreeBranch(dir); b != "" {
+	dir := filepath.Join(t.TempDir(), "apps", "t")
+	if b := checkpoint.WorkTreeBranch(dir, "apps/t"); b != "" {
 		t.Errorf("no repository: %q", b)
 	}
 	must := func(rel, body string) {
@@ -492,7 +492,7 @@ func TestWorkTreeBranchRead(t *testing.T) {
 		"ref: refs/heads/release-1.2+x\n": "release-1.2+x",
 	} {
 		must(".git/HEAD", head)
-		if b := checkpoint.WorkTreeBranch(dir); b != want {
+		if b := checkpoint.WorkTreeBranch(dir, "apps/t"); b != want {
 			t.Errorf("HEAD %q: %q, want %q", strings.TrimSpace(head), b, want)
 		}
 	}

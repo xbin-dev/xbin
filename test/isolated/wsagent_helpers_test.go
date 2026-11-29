@@ -12,12 +12,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/xbin-dev/xbin/test/prebuilt"
 	"github.com/xbin-dev/xbin/test/xbindtest"
 )
 
@@ -129,10 +129,8 @@ func startWsAgentAt(t *testing.T, fakeTile string, fakeArgs ...string) *wsEnv {
 	if err := os.MkdirAll(filepath.Dir(acp), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	build := exec.Command("go", "build", "-o", acp, "./hack/fakeacp")
-	build.Dir, build.Env = a.Repo, append(os.Environ(), "CGO_ENABLED=0")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("building hack/fakeacp: %v\n%s", err, out)
+	if err := prebuilt.Build(a.Repo, acp, "./hack/fakeacp", true); err != nil {
+		t.Fatalf("building hack/fakeacp: %v", err)
 	}
 	e := &wsEnv{sealedEnv: &sealedEnv{d: d, sess: map[string]string{}, frames: map[string]xbindtest.Header{}}, t: t, signedIn: map[string]time.Time{}}
 	e.fake = xbindtest.FakeOpenAI(t, a)

@@ -90,6 +90,17 @@ func TestHostileRepoStaysInside(t *testing.T) {
 	}
 }
 
+// The output bound holds in a sandbox as it does direct (TestMaxOutput): a
+// tool over it on stdout fails the run and is ended there — the sandbox
+// with everything in it — stderr past it is dropped, Truncate cuts stdout
+// and lets the tool run on.
+func TestMaxOutputSandboxed(t *testing.T) {
+	fs := testRootfs(t)
+	Configure(fs)
+	defer Configure("")
+	checkMaxOutput(t)
+}
+
 // TmpfsBytes sizes what a run may write in memory: /tmp, /dev/shm and the
 // root's own layer are that big, not the kernel's default (half of RAM each).
 func TestTmpfsIsSized(t *testing.T) {

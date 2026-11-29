@@ -417,15 +417,15 @@ func TestGitViewExcludesIgnored(t *testing.T) {
 	// the head is read beneath the tile: a loose ref, a packed one, a
 	// detached HEAD; a gitfile (never followed out) and no repository omit it
 	hostGit(t, src.WorkTree, "pack-refs", "--all")
-	if got := workTreeHead(src.WorkTree); got != head {
+	if got := workTreeHead(src.WorkTree, src.Tile); got != head {
 		t.Errorf("packed ref: %q, want %s", got, head)
 	}
 	hostGit(t, src.WorkTree, "checkout", "-q", "--detach")
-	if got := workTreeHead(src.WorkTree); got != head {
+	if got := workTreeHead(src.WorkTree, src.Tile); got != head {
 		t.Errorf("detached: %q, want %s", got, head)
 	}
 	gitfile := tile(t, s, "apps/gf", map[string]string{".git": "gitdir: " + filepath.Join(src.WorkTree, ".git") + "\n"})
-	if got := workTreeHead(gitfile.WorkTree); got != "" {
+	if got := workTreeHead(gitfile.WorkTree, gitfile.Tile); got != "" {
 		t.Errorf("a gitfile was followed: %q", got)
 	}
 	plain := tile(t, s, "apps/plain", map[string]string{"a": "a"})

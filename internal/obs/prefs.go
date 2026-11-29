@@ -2,6 +2,7 @@ package obs
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"path/filepath"
 	"sync"
@@ -62,11 +63,30 @@ func (o *Plane) prefsBucket(p auth.Principal) (path, dep string, err error) {
 	if dep != "" {
 		return filepath.Join(prefsfile.Dir(o.Root, user), prefsDeploymentFile(comp, dep)), dep, nil
 	}
-	return prefsfile.Path(o.Root, user, comp), "", nil
+	if comp == prefsfile.Root || o.PrefsKey == nil {
+		return prefsfile.Path(o.Root, user, comp), "", nil
+	}
+	key, ok := o.PrefsKey(comp)
+	if !ok {
+		return "", "", prefsNameRefusal{comp}
+	}
+	return filepath.Join(prefsfile.Dir(o.Root, user), key+".json"), "", nil
+}
+
+// prefsNameRefusal: no bucket may be kept for comp — it lies in an inert
+// directory, or the storage name it would be kept under is another path's
+// (the registry's PrefsKey). A read finds nothing; a write is a 409.
+type prefsNameRefusal struct{ comp string }
+
+func (e prefsNameRefusal) Error() string {
+	return "no prefs can be kept for " + e.comp + ": it is not registered for its storage name, which another path holds (/docs/elements.md)"
 }
 
 func (o *Plane) prefsRead(p auth.Principal) (map[string]json.RawMessage, error) {
 	path, _, err := o.prefsBucket(p)
+	if errors.As(err, new(prefsNameRefusal)) {
+		return map[string]json.RawMessage{}, nil // nothing kept, and a read never writes
+	}
 	if err != nil {
 		return nil, err
 	}

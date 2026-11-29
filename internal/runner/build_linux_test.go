@@ -89,6 +89,16 @@ func TestConfinedGoBuild(t *testing.T) {
 	if _, err := r.build(c); err == nil || !strings.Contains(err.(*BuildError).Output, "undefined") {
 		t.Fatalf("a broken build: %v", err)
 	}
+	// …cut at its bound when the tile's code makes it long, the build's
+	// exit status still its verdict (TestBuildOutputBounded, direct)
+	defer func(n int) { buildOutputMax = n }(buildOutputMax)
+	buildOutputMax = 4096
+	long := "x" + strings.Repeat("y", 20000)
+	write(filepath.Join(tile, "backend", "main.go"), "package main\n\nfunc main() { "+long+"() }\n")
+	_, err = r.build(c)
+	if be, ok := err.(*BuildError); !ok || !strings.Contains(be.Output, "undefined: "+long[:200]) || len(be.Output) > 4096 {
+		t.Fatalf("a broken build with a long error: %v, want its first 4096 bytes as a BuildError", err)
+	}
 }
 
 // A confined build in a workspace whose go.work xbind generated writes the

@@ -111,7 +111,35 @@ func dirWithoutLink(root, rel string) bool {
 	return err == nil && fi.IsDir()
 }
 
-// termKey is the per-component key for a terminal's persistent layer.
+// dirLayer is the persistent layer a session whose directory is rel
+// mounts, .xbin/term/<key> ("" none: an ephemeral upper). A tile's own is
+// its util.CompKey (termKey); a directory inside a tile has its own,
+// util.DirKey(tile, directory) — or the layer the first boot found for it —
+// which no other path can be ground to (LayerKey, the registry's; boot
+// installs it). Before, every directory's was its CompKey, and a directory
+// with another tile's first 24 bytes and hash mounted, reset and held that
+// tile's layer. A path in no registered tile has none. The root layer is
+// "_root", as before.
+func (m *Manager) dirLayer(rel string) string {
+	if rel = strings.Trim(rel, "/"); rel == "" || m.LayerKey == nil {
+		return termKey(rel)
+	}
+	k, _ := m.LayerKey(rel)
+	return k
+}
+
+// claimSessionLayer is claimLayer for a new session's layer key (sessionLayer);
+// "" — a directory in no tile has none — is held: the session gets an
+// ephemeral upper.
+func (m *Manager) claimSessionLayer(key string) (layerClaim, bool, error) {
+	if key == "" {
+		return layerClaim{}, true, nil
+	}
+	return m.claimLayer(key)
+}
+
+// termKey is a tile's own key for its terminal's persistent layer (what
+// its backup holds and a restore or an offload holds: broker termDir).
 func termKey(rel string) string {
 	if rel == "" {
 		return "_root"
@@ -146,6 +174,11 @@ func (m *Manager) sessionDir(rel string) string {
 	}
 	if m.TileAt != nil {
 		if _, ok := m.TileAt(rel); !ok {
+			if m.NotTileWhy != nil {
+				if why := m.NotTileWhy(rel); why != "" {
+					return no + why
+				}
+			}
 			return no + rel + " is not a registered tile, nor inside one"
 		}
 	}

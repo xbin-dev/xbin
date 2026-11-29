@@ -30,6 +30,10 @@ type DeploymentHooks struct {
 	// so a tile created at a path starts in the zero state, whoever creates
 	// it. nil: nothing to reset.
 	ResetDeploymentState func(path string) error
+	// SetAsideDeploymentState is ResetDeploymentState for a creation that
+	// can still be refused: undo puts the record and journal back, keep
+	// drops them (tileClaim). nil: ResetDeploymentState, with no undo.
+	SetAsideDeploymentState func(path string) (undo func() error, keep func(), err error)
 	// DeploymentLeftovers lists the deployment state still keyed by path
 	// that a new tile there would find (a record, a checkpoint store,
 	// non-main data namespaces), for pathLeftovers' refusal list (D82).
@@ -108,6 +112,15 @@ func (b *Broker) resetDeploymentState(path string) error {
 		return f(path)
 	}
 	return nil
+}
+
+// setAsideDeploymentState is SetAsideDeploymentState, or the reset with
+// nothing to undo.
+func (b *Broker) setAsideDeploymentState(path string) (undo func() error, keep func(), err error) {
+	if f := b.SetAsideDeploymentState; f != nil {
+		return f(path)
+	}
+	return func() error { return nil }, func() {}, b.resetDeploymentState(path)
 }
 
 // deploymentLeftovers is pathLeftovers' seam: DeploymentLeftovers, or none.

@@ -233,6 +233,15 @@ func (h tileSbxHooks) StopWhere(pred func(broker.TileSandbox) bool, why string) 
 	h.m.StopWhere(func(k tilesbx.Key, d *tilesbx.Def) bool { return pred(tileSandboxOf(k, d)) }, why)
 }
 
+// ParkTile puts a removed tile's sandboxes aside for a creation route at its
+// path (broker sandboxPark).
+func (h tileSbxHooks) ParkTile(path, dir string, keep func(string) bool) ([]string, error) {
+	return h.m.ParkTile(path, dir, keep)
+}
+
+// UnparkTile brings a refused create's parked sandboxes back (broker tileClaim.undo).
+func (h tileSbxHooks) UnparkTile(dir string) error { return h.m.UnparkTile(dir) }
+
 // tileSandboxOf is a running sandbox as the broker's predicates see it:
 // its tile, its name, its resource mounts.
 func tileSandboxOf(k tilesbx.Key, d *tilesbx.Def) broker.TileSandbox {

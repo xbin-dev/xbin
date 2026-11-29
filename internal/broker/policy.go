@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/users"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -111,7 +112,13 @@ func (b *Broker) ceilingAllows(from, target string) bool {
 // Ahead of all of it, for every creator, admins included: no '+' in a new
 // tile's name (util.PlusNameRefusal), since "<tile>+<name>" is a tile
 // deployment's URL (D127j). Unlike ':' below, which binds non-admins only,
-// it holds on every creation path for everyone.
+// it holds on every creation path for everyone. The same for '~'
+// (util.TildeNameRefusal: "/" and "~" map to one scope data key), and for
+// a path whose storage name another path owns (registry tilenames.go: a
+// util.CompKey shared by grinding a path with the owner's first 24
+// characters, or a removed tile's that still names its vault and build);
+// the owner is named only to whoever may know of it. This only checks:
+// the route claims the name right before it writes (claimTileNames).
 func (b *Broker) canCreateAt(p auth.Principal, path, ownerRef string) (ok bool, msg string) {
 	if why := util.PlusNameRefusal(path); why != "" {
 		return false, why
@@ -120,6 +127,13 @@ func (b *Broker) canCreateAt(p auth.Principal, path, ownerRef string) (ok bool, 
 	// route that handed this check anything else is refused here
 	if why := util.NewTilePathRefusal(path); why != "" {
 		return false, why
+	}
+	if why := util.TildeNameRefusal(path); why != "" {
+		return false, why
+	}
+	if h, other := b.Reg.NameHolder(path); other {
+		taken := &registry.NameTaken{Path: path, Key: util.CompKey(path), Holder: h}
+		return false, "can't create " + taken.Message(b.mayKnowOf(p, h))
 	}
 	if b.IsAdmin(p) {
 		return true, ""
@@ -298,6 +312,12 @@ func (b *Broker) pathLeftovers(path, ownerRef, human string) []string {
 	if _, err := os.Stat(b.vaultPath(path)); err == nil {
 		out = append(out, "vault secrets")
 	}
+	main, _ := scopeKeys(path, util.MainDeployment) // main's resource data, should the tile root a scope (review F7)
+	for _, rel := range []string{main.Plain, main.Enc} {
+		if ents, err := os.ReadDir(filepath.Join(b.Reg.Root, filepath.FromSlash(rel))); err == nil && len(ents) > 0 { // walk-ok: data/ is xbind's own
+			out = append(out, "resource data ("+rel+")")
+		}
+	}
 	if b.Users != nil {
 		out = append(out, b.Users.PathLeftovers(path, ownerRef)...)
 	}
@@ -425,16 +445,28 @@ func (b *Broker) guardNewComponentTree(path string) error {
 		// sealed component xbin/<name>, shipped now or by a later release
 		return fmt.Errorf("%s: top-level names starting with xbin~ are reserved (they would share a system component's data key) — pick another path", path)
 	}
-	if owner, _, ok := b.Reg.Resolve(path); ok && owner != nil {
-		if owner.Path == path {
-			return &treeConflict{fmt.Sprintf("%s already exists", path), owner.Path}
-		}
-		return &treeConflict{fmt.Sprintf("%s is inside existing component %s", path, owner.Path), owner.Path}
+	// which tile's tree the path is in: the one answer every authorisation
+	// that walks up from a path takes (registry TreeOf), past any inert
+	// entry on the way — Resolve stops there, and a member created a tile
+	// inside another person's through one (fourth review B2)
+	t := b.Reg.TreeOf(path)
+	switch {
+	case t.Inert != nil && t.Inert.Path == path:
+		return &treeConflict{fmt.Sprintf("%s is a directory not registered as a tile for its storage name: nothing is created there until a workspace admin settles its name (bx tile-names)", path), path}
+	case t.Inert != nil:
+		return &treeConflict{fmt.Sprintf("%s lies inside %s, a directory not registered as a tile for its storage name: nothing is created in it until a workspace admin settles its name (bx tile-names)", path, t.Inert.Path), t.Inert.Path}
+	case t.Tile == path:
+		return &treeConflict{fmt.Sprintf("%s already exists", path), path}
+	case t.Tile != "":
+		return &treeConflict{fmt.Sprintf("%s is inside existing component %s", path, t.Tile), t.Tile}
 	}
 	for _, c := range b.Reg.Components() {
 		if strings.HasPrefix(c.Path, path+"/") {
 			return &treeConflict{fmt.Sprintf("%s would contain existing component %s", path, c.Path), c.Path}
 		}
+	}
+	if in := b.Reg.InertBeneath(path); len(in) > 0 {
+		return &treeConflict{fmt.Sprintf("%s would contain %s, a directory not registered as a tile for its storage name", path, in[0]), in[0]}
 	}
 	// Resource data is keyed by util.ScopeKey ("/" → "~"): a tile here could
 	// become a scope sharing another's encrypted volumes (D118).

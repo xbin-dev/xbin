@@ -522,6 +522,17 @@ type Spec struct {
 	// init mounts the root with (supports redirect_dir/metacopy that unprivileged
 	// kernel overlayfs forbids, so `apt install` etc. work). "" = kernel overlay.
 	FuseOverlay string `json:"fuseOverlay,omitempty"`
+	// KernelRoot asks for the kernel's own overlay as the root where the
+	// kernel mounts one in this sandbox's user namespace (Linux 5.11), and
+	// fuse-overlayfs only where it does not: for a throwaway root that
+	// nothing is installed into — a confined tool run (git, go, du). Such
+	// a root then costs one mount, not a FUSE server started and torn down
+	// for every run (which no machine does much faster than forty times a
+	// second, whatever its size). It applies only to a root without an
+	// Upper of its own: a kept layer is mounted by the driver that wrote
+	// it. Not for a terminal's or a backend's root — there fuse-overlayfs
+	// is what lets a directory of the rootfs be renamed (apt install).
+	KernelRoot bool `json:"kernelRoot,omitempty"`
 	// Debug makes the init emit a `[sbx] <step>` trace to stderr (a terminal's
 	// PTY / a backend's log pipe) so a sandbox that dies before its entrypoint
 	// is diagnosable step by step. Set per-daemon via XBIN_SANDBOX_DEBUG=1

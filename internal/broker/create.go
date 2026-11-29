@@ -1,12 +1,14 @@
 package broker
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 	"path/filepath"
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/scaffold"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/users"
@@ -82,11 +84,31 @@ func (b *Broker) apiCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// scaffold makes the directory and each file beneath the workspace
-	// following no link, never overwriting a name that is there
-	files, err := scaffold.Create(b.Reg.Root, o)
+	// what the scaffold refuses on its own, refused before the claim: a
+	// refused create changes nothing (tilenames.go)
+	if why := scaffoldRefusal(o); why != "" {
+		server.WriteError(w, http.StatusBadRequest, why)
+		return
+	}
+	// the directory, made by this call or recorded as it is, so a late
+	// refusal takes back what the scaffold wrote (createundo.go)
+	tw, err := prepareTree(b.Reg.Root, o.Path)
 	if err != nil {
-		server.WriteError(w, http.StatusBadRequest, err.Error())
+		server.WriteError(w, http.StatusBadRequest, "can't create "+o.Path+": "+err.Error())
+		return
+	}
+	tc, ok := b.claimTileNames(w, r, o.Path) // before anything names it (tilenames.go)
+	if !ok {
+		_ = tw.undo()
+		return
+	}
+	tc.tree = tw
+	defer tc.finish()
+	// scaffold makes each file beneath the workspace following no link,
+	// never overwriting a name that is there
+	files, err := scaffold.Create(b.Reg.Root, o)
+	if err = tc.wrote(err); err != nil {
+		tc.refuse(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	b.assignOwner(o.Path, owner)
@@ -101,6 +123,7 @@ func (b *Broker) apiCreate(w http.ResponseWriter, r *http.Request) {
 	if owner != "" {
 		out["owner"] = owner
 	}
+	tc.answer(out) // what a removed tile left there, moved aside (tilenames.go)
 	server.WriteJSON(w, http.StatusOK, out)
 }
 
@@ -242,4 +265,22 @@ func (b *Broker) assignOwner(path, ref string) {
 	if err := b.Users.SetOwner(path, ref); err != nil {
 		slog.Warn("assign owner", "tile", path, "owner", ref, "err", err)
 	}
+}
+
+// scaffoldRefusal is what scaffold.Create would refuse in o before writing
+// anything — the runtime (a removed one said so) — asked before the route
+// claims the tile's names ("" none).
+func scaffoldRefusal(o scaffold.Options) string {
+	rt := o.Runtime
+	if rt == "" {
+		rt = "static"
+	}
+	if err := registry.ValidateRuntime(registry.Manifest{Runtime: rt}); err != nil {
+		return err.Error()
+	}
+	switch rt {
+	case "static", "go", "node", "python": // scaffold.Create's runtimes
+		return ""
+	}
+	return fmt.Sprintf("unknown runtime %q (static|go|node|python)", rt)
 }

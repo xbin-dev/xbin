@@ -58,6 +58,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/test/portlease"
+	"github.com/xbin-dev/xbin/test/prebuilt"
 	"github.com/xbin-dev/xbin/test/xbindtest"
 )
 
@@ -86,10 +87,8 @@ func addrs(t *testing.T) (fake, xbind string) {
 func startFake(t *testing.T, a *xbindtest.Assets, addr string) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "fakeopenai")
-	build := exec.Command("go", "build", "-o", bin, "./hack/fakeopenai")
-	build.Dir = a.Repo
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("building hack/fakeopenai: %v\n%s", err, out)
+	if err := prebuilt.Build(a.Repo, bin, "./hack/fakeopenai", false); err != nil {
+		t.Fatalf("building hack/fakeopenai: %v", err)
 	}
 	cmd := exec.Command(bin, "-addr", addr)
 	var log bytes.Buffer

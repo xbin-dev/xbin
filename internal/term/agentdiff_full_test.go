@@ -74,6 +74,9 @@ func TestSnapperFullDiff(t *testing.T) {
 	if err != nil || !trunc || len(p) > 40 || len(p) == 0 || p[len(p)-1] != '\n' {
 		t.Fatalf("capped: %v %v %q", err, trunc, p)
 	}
+	if cap(p) > 41 { // cut in place: what xbind held of git's answer (all of it, up to v0.3.85)
+		t.Fatalf("capped: xbind held %d bytes of the patch, the cap is 40 (+1 to tell)", cap(p))
+	}
 	if _, _, err := s.fullDiff(ctx, "tool:nope", ""); !errors.Is(err, ErrNoDiff) {
 		t.Fatalf("unknown: %v", err)
 	}

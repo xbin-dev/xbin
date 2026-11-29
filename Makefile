@@ -194,11 +194,14 @@ build: $(FUSE_OVERLAYFS) $(GOCRYPTFS) $(XBIN_IROH)
 sealed:
 	env -u GOOS -u GOARCH CGO_ENABLED=0 go run ./cmd/xbind sealed-build --out bin/sealed --sdk sdk --os "$(GOOS)" --arch "$(GOARCH)"
 
+# test: go test ./... and the sdk, the push relay and the MCP example (their
+# own modules, go.work), as hack/check runs them: several processes at once,
+# a long package's tests split into parts, built with -tags xbin_cheapkdf
+# (the unit tests' cheap password hashing). CI's shards (SHARD=i/N) run
+# plain go test over hack/testshard's split.
 test:
 ifeq ($(SHARD),)
-	go test ./...
-	# the sdk, the push relay and the MCP example are their own modules (go.work)
-	go test ./sdk/... ./relay/... ./examples/mcp-server/...
+	@go run ./hack/check -name test test
 else
 	@go run ./hack/testshard unit -shard $(SHARD)
 endif
@@ -217,7 +220,7 @@ endif
 # reads them). `go run ./hack/testshard list [-shard …]` prints the go test
 # commands without running them.
 integration:
-	@go run ./hack/testshard run $(if $(SHARD),-shard $(SHARD)) $(if $(LOGS),-logs $(LOGS)) -exec "$(DELEGATE)"
+	@go run ./hack/testshard run $(if $(SHARD),-shard $(SHARD)) $(if $(LOGS),-logs $(LOGS)) $(if $(JOBS),-jobs $(JOBS)) $(if $(CHANGED),-changed $(CHANGED)) $(if $(ONLY),-only '$(ONLY)') $(if $(SCRATCH),-scratch $(SCRATCH)) -exec "$(DELEGATE)"
 
 # Encrypted homes (D254) with every prerequisite REQUIRED: the hold's stack
 # (a gocryptfs volume in a hold and the overlays over it), internal/homestore
@@ -277,9 +280,15 @@ homes-check:
 gocryptfs-patch-test:
 	GOCRYPTFS_LOCAL=1 GOCRYPTFS_PATCH_TEST=require ./hack/build-gocryptfs.sh $(CURDIR)/bin/gocryptfs-patch-test
 
+# VET_PKGS: only these packages (make check CHANGED=… passes the changed
+# ones and their importers).
 vet:
+ifeq ($(VET_PKGS),)
 	go vet ./...
 	go vet ./sdk/... ./relay/... ./examples/mcp-server/...
+else
+	go vet $(VET_PKGS)
+endif
 
 # Every tree that holds Go sources — listed explicitly so gofmt never walks
 # devws*/ or .rootfs/ (a whole distro of files; the old `gofmt -l .` spent
@@ -292,14 +301,19 @@ fmt-check:
 fmt:
 	gofmt -w $(GOFMT_DIRS)
 
-# The definition of done (docs/maintenance.md): the guards, then the unit
-# tests. CI runs the same split over parallel jobs (`make guards`, `make test
+# The definition of done (docs/maintenance.md): the guards and the unit
+# tests, all at once (hack/check: each guard is `make <guard>`, its output
+# one block under its name; the unit tests as `make test` runs them). CI
+# runs the same split over parallel jobs (`make guards`, `make test
 # SHARD=i/N`), and `make integration`'s shards. Each guard is its own target
-# so a failure names itself.
+# so a failure names itself. CHANGED=<rev>: gofmt, vet and shellcheck over
+# what changed since rev (and untracked files), the rest whole; the unit
+# tests through Go's test cache either way. XBIN_SCRATCH=dir: the scratch
+# directory (TMPDIR, GOTMPDIR) instead of the roomiest RAM filesystem.
 GUARDS := fmt-check vet js-check js-test native-check theme-check shellcheck actionlint pins-offline large-files website-guard
 guards: $(GUARDS)
-check: $(GUARDS) test
-	@echo ">> make check: green"
+check:
+	@go run ./hack/check $(if $(CHANGED),-changed $(CHANGED)) $(GUARDS) test
 
 # Unit tests for pure frontend modules (node's built-in runner, no deps):
 # hack/*.test.mjs — the shell's menu builders today.

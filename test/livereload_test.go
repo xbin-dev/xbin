@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,9 +33,12 @@ import (
 // crash-restarted) leaves no tile-deployment state behind: no
 // data/deployments, data/checkpoints or .xbin/deploy, no dot-level namespace
 // root, nothing per deployment. The root xbin.json and every data/*.json
-// store stay byte-identical throughout.
+// store stay byte-identical throughout — but the tile-names table, which
+// gains exactly the new tile's claim when the tile appears (and differs by
+// nothing else), and from then on stays byte-identical too.
 func TestZeroStateLifecycleFiles(t *testing.T) {
 	const tile = "apps/zs-counter"
+	const table = "data/tile-names.json"
 	stores := func() map[string]string {
 		out := map[string]string{}
 		files, _ := filepath.Glob(filepath.Join(ws, "data", "*.json"))
@@ -55,7 +59,35 @@ func TestZeroStateLifecycleFiles(t *testing.T) {
 	if c, b := get(t, "/api/xbin/components"); c != 200 {
 		t.Fatalf("components: %d %s", c, firstN(b, 200))
 	}
+	// …and the tile-names table claims such a tile by the watcher's batch
+	// too (TestAdminCapability's apps/plain, TestStaticServingAndInjection's
+	// apps/hello, in the same process just before): the baseline waits
+	// until it claims every tile directory under apps/ there is now
+	ents, _ := os.ReadDir(filepath.Join(ws, "apps"))
+	var present []string
+	for _, e := range ents {
+		if e.IsDir() {
+			present = append(present, "apps/"+e.Name())
+		}
+	}
+	if !waitFor(func() bool {
+		raw, _ := os.ReadFile(filepath.Join(ws, filepath.FromSlash(table)))
+		var tbl struct{ Tiles []string }
+		if json.Unmarshal(raw, &tbl) != nil {
+			return false
+		}
+		for _, p := range present {
+			if !slices.Contains(tbl.Tiles, p) {
+				return false
+			}
+		}
+		return true
+	}, time.Minute) {
+		t.Logf("the tile-names table doesn't claim every tile under apps/ (%v) after a minute: the baseline is what it holds", present)
+	}
 	before := stores()
+	tableBefore := before[table]
+	delete(before, table)
 	names := make([]string, 0, len(before))
 	for k := range before {
 		names = append(names, k)
@@ -87,6 +119,8 @@ func TestZeroStateLifecycleFiles(t *testing.T) {
 	}, 120*time.Second) {
 		t.Fatal("the copied counter never came up")
 	}
+	tableRegistered := stores()[table]
+	zeroStateClaimOnly(t, tableBefore, tableRegistered, tile)
 
 	// save: the swap serves the new code
 	src := filepath.Join(ws, filepath.FromSlash(tile), "backend", "main.go")
@@ -134,6 +168,10 @@ func TestZeroStateLifecycleFiles(t *testing.T) {
 		return nil
 	})
 	after := stores()
+	if after[table] != tableRegistered {
+		t.Errorf("the tile's save, swap and restart rewrote the tile-names table:\n%s\n→\n%s", tableRegistered, after[table])
+	}
+	delete(after, table)
 	var diff []string
 	for k, v := range before {
 		if after[k] != v {
@@ -148,6 +186,49 @@ func TestZeroStateLifecycleFiles(t *testing.T) {
 	sort.Strings(diff)
 	if len(diff) > 0 {
 		t.Errorf("a zero-state tile's save, swap and restart changed stores:\n  %s", strings.Join(diff, "\n  "))
+	}
+}
+
+// zeroStateClaimOnly: the tile-names table now differs from before only by
+// tile's claim (both parsed; a table that wasn't there before is one with
+// no claim).
+func zeroStateClaimOnly(t *testing.T, before, now, tile string) {
+	t.Helper()
+	parse := func(s string) map[string]json.RawMessage {
+		m := map[string]json.RawMessage{}
+		if s != "" {
+			if err := json.Unmarshal([]byte(s), &m); err != nil {
+				t.Fatalf("the tile-names table doesn't parse: %v\n%s", err, s)
+			}
+		}
+		return m
+	}
+	tilesOf := func(m map[string]json.RawMessage) []string {
+		var out []string
+		_ = json.Unmarshal(m["tiles"], &out)
+		delete(m, "tiles")
+		sort.Strings(out)
+		return out
+	}
+	b, n := parse(before), parse(now)
+	want := append(tilesOf(b), tile)
+	sort.Strings(want)
+	if got := tilesOf(n); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("the tile-names table's claims: %v, want those before and %s: %v", got, tile, want)
+	}
+	if before == "" {
+		delete(n, "v")
+		delete(n, "scopes")
+	}
+	for k := range b {
+		if string(b[k]) != string(n[k]) {
+			t.Errorf("the tile-names table's %q changed: %s → %s", k, b[k], n[k])
+		}
+	}
+	for k := range n {
+		if _, ok := b[k]; !ok {
+			t.Errorf("the tile-names table gained %q: %s", k, n[k])
+		}
 	}
 }
 
@@ -1037,12 +1118,14 @@ func TestLiveReloadPauseRace(t *testing.T) {
 	t.Parallel()
 	runs := raceRuns()
 	t.Run("static", func(t *testing.T) {
+		t.Parallel() // a daemon of its own: beside the backends'
 		a, ws := startPlainDaemon(t)
 		for run := 1; run <= runs; run++ {
 			raceRun(t, a, ws, "apps/lr-race-static", "static", run)
 		}
 	})
 	t.Run("backends", func(t *testing.T) {
+		t.Parallel()
 		d := startIsolatedDaemon(t, isoOpts{})
 		a := d.dl()
 		rts := []string{"go", "node", "python"}

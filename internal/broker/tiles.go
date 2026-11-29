@@ -2,6 +2,7 @@ package broker
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -104,14 +105,29 @@ func (b *Broker) apiBuiltinsImport(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusConflict, msg, "/docs/auth.md")
 		return
 	}
-	// A removed tile's deployment state at the path goes before the tree is
-	// written, so the first Rescan composes the new tile in the zero state (D119i).
-	if err := b.resetDeploymentState(target); err != nil {
-		slog.Error("a removed tile's deployment record couldn't be reset for the new tile", "tile", target, "err", err)
+	if _, known := b.tiles.Get(body.Name); !known { // refused before the claim: a refused create changes nothing
+		server.WriteError(w, http.StatusBadRequest, fmt.Sprintf("no builtin tile %q", body.Name)) // v0.3.79's answer, then from the import
+		return
 	}
-	installed, files, err := b.tiles.Import(b.Reg.Root, body.Name, target)
+	tw, err := prepareTree(b.Reg.Root, target) // a late refusal takes back what the import wrote (createundo.go)
 	if err != nil {
-		server.WriteError(w, http.StatusBadRequest, err.Error())
+		server.WriteError(w, http.StatusBadRequest, "can't import to "+target+": "+err.Error())
+		return
+	}
+	tc, ok := b.claimTileNames(w, r, target) // before anything names it (tilenames.go)
+	if !ok {
+		_ = tw.undo()
+		return
+	}
+	tc.tree = tw
+	defer tc.finish()
+	// A removed tile's deployment state at the path goes before the tree is
+	// written, so the first Rescan composes the new tile in the zero state
+	// (D119i) — put back if the import is refused.
+	tc.resetDeployments()
+	installed, files, err := b.tiles.Import(b.Reg.Root, body.Name, target)
+	if err = tc.wrote(err); err != nil {
+		tc.refuse(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	// Record provenance so this tile can be offered updates later
@@ -140,6 +156,7 @@ func (b *Broker) apiBuiltinsImport(w http.ResponseWriter, r *http.Request) {
 	}
 	b.assignOwner(installed, owner) // D24: creator-owned (workspace-owned for admins) unless requested
 	out := map[string]any{"path": installed, "files": files, "pendingGrants": pending}
+	tc.answer(out) // what a removed tile left there, moved aside (tilenames.go)
 	server.WriteJSON(w, http.StatusOK, out)
 }
 

@@ -65,11 +65,52 @@ func repoNameFromURL(u string) string {
 // a tile, whose writers replace what is on its path, and is bound without
 // following a link (D257). "" for a command that needs no directory.
 func remoteGit(ctx context.Context, root, dir string, timeout time.Duration, args ...string) (string, error) {
-	c := confine.Cmd{Root: root, Dir: dir, Net: confine.NetHost, Timeout: timeout}
+	return remoteGitCmd(ctx, confine.Cmd{Root: root, Dir: dir, Timeout: timeout}, args...)
+}
+
+// remoteGitCmd is remoteGit for a run c says more of (its bound).
+func remoteGitCmd(ctx context.Context, c confine.Cmd, args ...string) (string, error) {
+	c.Net = confine.NetHost
 	if home, err := os.UserHomeDir(); err == nil && pathIsDir(filepath.Join(home, ".ssh")) {
 		c.Binds = append(c.Binds, sandbox.Bind{Src: filepath.Join(home, ".ssh"), Dst: "/root/.ssh", RO: true}) // bind-ok: the daemon's own ~/.ssh
 	}
 	return confine.GitCmd(ctx, c, args...)
+}
+
+// remoteInfoMax bounds what ls-remote may say of a remote (confine's
+// default bound; a var for the tests).
+var remoteInfoMax = confine.DefaultMaxOutput
+
+// remoteInfo is a remote's default branch and its tags, newest first: an
+// ls-remote of HEAD and the tags alone, confined as remoteGit runs. What
+// else a remote holds — a code review host's refs/changes, millions of
+// them — is never asked for (protocol v2 filters it at the remote), so the
+// answer stays the size of what is shown; past remoteInfoMax all the same,
+// the error (confine.ErrOutputCap).
+func remoteInfo(ctx context.Context, url string) (string, []string, error) {
+	out, err := remoteGitCmd(ctx, confine.Cmd{Timeout: 25 * time.Second, MaxOutput: remoteInfoMax},
+		"ls-remote", "--symref", "--", url, "HEAD", "refs/tags/*")
+	if err != nil {
+		return "", nil, err
+	}
+	var defaultBranch string
+	var tags []string
+	for _, line := range strings.Split(string(out), "\n") {
+		if s, ok := strings.CutPrefix(line, "ref: "); ok { // "ref: refs/heads/main\tHEAD"
+			if b, _, _ := strings.Cut(s, "\t"); strings.HasPrefix(b, "refs/heads/") {
+				defaultBranch = strings.TrimPrefix(b, "refs/heads/")
+			}
+			continue
+		}
+		_, ref, ok := strings.Cut(line, "\t")
+		if !ok {
+			continue
+		}
+		if t, ok := strings.CutPrefix(ref, "refs/tags/"); ok {
+			tags = append(tags, strings.TrimSuffix(t, "^{}")) // deref annotated tags
+		}
+	}
+	return defaultBranch, dedupSortTags(tags), nil
 }
 
 func pathIsDir(p string) bool { fi, err := os.Stat(p); return err == nil && fi.IsDir() }
@@ -89,29 +130,15 @@ func (b *Broker) apiGitRemoteInfo(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, "provide a git URL (https://…, git@…:…, ssh://…)")
 		return
 	}
-	out, err := remoteGit(r.Context(), "", "", 25*time.Second, "ls-remote", "--symref", "--", url)
+	defaultBranch, tags, err := remoteInfo(r.Context(), url)
+	if errors.Is(err, confine.ErrOutputCap) {
+		server.WriteError(w, http.StatusBadGateway, "the repo lists more tags than can be shown: "+firstLine(err.Error()))
+		return
+	}
 	if err != nil {
 		server.WriteError(w, http.StatusBadGateway, "cannot reach the repo: "+firstLine(err.Error()))
 		return
 	}
-	var defaultBranch string
-	var tags []string
-	for _, line := range strings.Split(string(out), "\n") {
-		if s, ok := strings.CutPrefix(line, "ref: "); ok { // "ref: refs/heads/main\tHEAD"
-			if b, _, _ := strings.Cut(s, "\t"); strings.HasPrefix(b, "refs/heads/") {
-				defaultBranch = strings.TrimPrefix(b, "refs/heads/")
-			}
-			continue
-		}
-		_, ref, ok := strings.Cut(line, "\t")
-		if !ok {
-			continue
-		}
-		if t, ok := strings.CutPrefix(ref, "refs/tags/"); ok {
-			tags = append(tags, strings.TrimSuffix(t, "^{}")) // deref annotated tags
-		}
-	}
-	tags = dedupSortTags(tags)
 	server.WriteJSON(w, http.StatusOK, map[string]any{"defaultBranch": defaultBranch, "tags": tags, "remote": url})
 }
 
@@ -192,34 +219,40 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer dst.Close()
-	// A removed tile's deployment state at the path goes before the tree is
-	// written, so the first Rescan composes the new tile in the zero state (D119i).
-	if err := b.resetDeploymentState(path); err != nil {
-		slog.Error("a removed tile's deployment record couldn't be reset for the new tile", "tile", path, "err", err)
-	}
-	discard := func() {
+	// the directory made just above is this call's proof that nothing was
+	// there: only now the names (tilenames.go); a refused claim removes it
+	tc, ok := b.claimTileNames(w, r, path)
+	if !ok {
 		if err := removeTileDir(dst, b.Reg.Root, path); err != nil {
-			slog.Warn("git import: the failed import couldn't be removed", "tile", path, "err", err)
+			slog.Warn("the refused creation's directory couldn't be removed", "tile", path, "err", err)
 		}
+		return
 	}
+	tc.tree = madeTree(b.Reg.Root, path, dst) // a refusal removes the import (createundo.go)
+	defer tc.finish()
+	// A removed tile's deployment state at the path goes before the tree is
+	// written, so the first Rescan composes the new tile in the zero state
+	// (D119i) — put back if the import is refused.
+	tc.resetDeployments()
 	target := filepath.Join(b.Reg.Root, filepath.FromSlash(path)) // git's directory, bound from the workspace root (remoteGit, tileGit: D257)
 	if _, err := remoteGit(r.Context(), b.Reg.Root, target, 5*time.Minute, "clone", "--", url, target); err != nil {
-		discard()
-		server.WriteError(w, http.StatusBadGateway, "clone failed: "+firstLine(err.Error()))
+		tc.refuse(w, http.StatusBadGateway, "clone failed: "+firstLine(err.Error()))
 		return
 	}
 	if ref := strings.TrimSpace(body.Ref); ref != "" {
 		if out, err := tileGit(b.Reg.Root, target, nil, "checkout", "--quiet", ref); err != nil {
-			discard()
-			server.WriteError(w, http.StatusBadRequest, "no such tag/branch "+ref+": "+firstLine(err.Error())+firstLine(out))
+			tc.refuse(w, http.StatusBadRequest, "no such tag/branch "+ref+": "+firstLine(err.Error())+firstLine(out))
 			return
 		}
 	}
 	// It must actually be a xbin component: a manifest or a page at its top,
 	// looked at in the directory made above (a link there counts as nothing).
 	if !rootHasFile(dst, "xbin.json") && !rootHasFile(dst, "index.html") {
-		discard()
-		server.WriteError(w, http.StatusBadRequest, "not a xbin component (no xbin.json or index.html at the repo root)")
+		tc.refuse(w, http.StatusBadRequest, "not a xbin component (no xbin.json or index.html at the repo root)")
+		return
+	}
+	if err := tc.wrote(nil); err != nil {
+		tc.refuse(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
@@ -238,12 +271,12 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(warnings) > 0 {
-		discard()
-		_ = b.Reg.Rescan()
-		server.WriteJSON(w, http.StatusBadRequest, map[string]any{
+		out := map[string]any{
 			"error":    "import rejected: the component references things that don't exist — fix its xbin.json and re-import",
 			"warnings": warnings,
-		})
+		}
+		tc.undoInto(out) // the claim dropped, what was moved aside put back (tilenames.go)
+		server.WriteJSON(w, http.StatusBadRequest, out)
 		return
 	}
 
@@ -260,6 +293,7 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 	}
 	b.assignOwner(path, owner) // D24: creator-owned (workspace-owned for admins) unless requested
 	out := map[string]any{"path": path, "remote": url, "ref": body.Ref, "pendingGrants": pending}
+	tc.answer(out) // what a removed tile left there, moved aside (tilenames.go)
 	server.WriteJSON(w, http.StatusOK, out)
 }
 

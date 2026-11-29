@@ -86,7 +86,12 @@ func TestAgentDiffStaysInTheSessionDir(t *testing.T) {
 					if _, err := r.m.AgentPrompt(context.Background(), info.ID, "slow"); err != nil {
 						t.Fatalf("prompt: %v", err)
 					}
-					during() // the turn's base is taken: the prompt was sent after it
+					// the turn's base is in before during: the prompt waits
+					// for it only 2 s (turnStart), and a snapshot — two
+					// confined git runs — on a loaded machine takes longer; a
+					// change made before it lands is the base's, by design
+					st.snap.syncFor(60 * time.Second)
+					during()
 					var all strings.Builder
 					for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 						evs, next, _, err := r.m.AgentEvents(info.ID, from)

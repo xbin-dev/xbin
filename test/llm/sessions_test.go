@@ -36,12 +36,12 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/xbin-dev/xbin/test/prebuilt"
 	"github.com/xbin-dev/xbin/test/xbindtest"
 )
 
@@ -67,10 +67,8 @@ func TestSessionsOnConnector(t *testing.T) {
 	agentBin := filepath.Join(ws, tile, ".bin", "fakeacp")
 	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, WS: ws, Env: []string{"XBIN_AGENT_FAKE=" + agentBin}})
 	d.WriteTile(t, tile, map[string]string{"xbin.json": `{"title": "Hook"}`, "index.html": `<!doctype html><title>hook</title>`})
-	build := exec.Command("go", "build", "-o", agentBin, "./hack/fakeacp")
-	build.Dir, build.Env = a.Repo, append(os.Environ(), "CGO_ENABLED=0")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("building hack/fakeacp: %v\n%s", err, out)
+	if err := prebuilt.Build(a.Repo, agentBin, "./hack/fakeacp", true); err != nil {
+		t.Fatalf("building hack/fakeacp: %v", err)
 	}
 
 	must := func(want int, method, path string, body any, hdrs ...xbindtest.Header) xbindtest.Resp {

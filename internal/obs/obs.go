@@ -38,6 +38,12 @@ type Plane struct {
 	// PartitionID is a user partition's id (its pkey, the broker's), which
 	// keys its stored status (partitionstatus.go); nil: the wire key.
 	PartitionID func(part util.Partition) (string, error)
+	// PrefsKey names main's prefs bucket of a frame's component (the
+	// registry's): util.CompKey for a tile, util.DirKey(tile, path) for a
+	// sub-path of one — a frame token is minted for a sub-path too, and a
+	// sub-path ground to another tile's CompKey must not reach its viewers'
+	// prefs of that tile. false: none may be kept. nil: CompKey.
+	PrefsKey func(comp string) (string, bool)
 	// PartitionLog answers which log GET /logs on a partitioned tile reads
 	// (partitionlogs.go); nil: every tile's logs as before partitions.
 	PartitionLog PartitionLogFunc

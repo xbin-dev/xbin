@@ -1,39 +1,80 @@
 // What `make integration` runs (hack/testshard, docs/maintenance.md →
-// "Integration shards"): every suite is one `go test -tags=integration
-// -count=1 -v` over one package, and its top-level tests are split into
-// `shards` shards, balanced by hack/integration-timings.json (a test it
-// doesn't know yet goes to the shard its name hashes to). A suite with a
-// "job" runs whole in that CI job instead (`make integration SHARD=<job>`).
-// Every test runs exactly once across the shards and jobs: hack/testshard's
-// tests check that, and that ci.yml runs each shard and job;
-// internal/confine's TestIntegrationPackagesListed that every package with
-// integration-tagged tests is here.
+// "Integration shards"): every suite is a package's integration tests
+// (`go test -tags=integration`), run two ways.
+//
+// On CI, by shard: a suite is one `go test -count=1 -v` over its package,
+// and its top-level tests are split into `shards` shards, balanced by
+// hack/integration-timings.json (a test it doesn't know yet goes to the
+// shard its name hashes to). A suite with a "job" runs whole in that CI job
+// instead (`make integration SHARD=<job>`).
+//
+// Locally (`make integration`, no SHARD): every suite's test binary is built
+// once (go test -c) and the helpers the suites run (xbind, bx, xbin-vmagent,
+// the fakes) once, and the tests are grouped into test processes by their
+// times — a long test, or one without a time, a process of its own; short
+// ones packed into chunks — run longest first, as many at once as the
+// machine has tokens for: one per CPU, shared with every other local run on
+// the machine (a token pool in $XDG_RUNTIME_DIR), a process holding its
+// suite's `cpu` of them and its `mem` of the RAM available, and no more than
+// local.max_procs processes of all the runs at once. JOBS=n caps the
+// tokens a run holds; CHANGED=<rev> runs only the suites the changes since
+// rev can affect (their packages' Go dependencies and their `inputs`);
+// ONLY=<regexp over suite/Test> runs some tests, for iterating.
+//
+// Every test runs exactly once across the shards and jobs, and across a
+// local run's processes: hack/testshard's tests check both (and that ci.yml
+// runs each shard and job), a local run checks that every test it planned
+// reported a result; internal/confine's TestIntegrationPackagesListed that
+// every package with integration-tagged tests is here.
 //
 // A suite: name (unique; the timing file's keys are <name>/<Test>), pkg,
 // env (added to the environment), run (a top-level -run filter: only the
 // tests it matches belong to the suite), skip (passed to -skip as is),
 // timeout (-timeout), delegated (run under the delegating -exec, below),
-// job, overhead (seconds a shard pays before the suite's first test: its
-// build and TestMain, so balancing counts it once per shard).
+// job, overhead (seconds a CI shard pays before the suite's first test: its
+// build and TestMain, so balancing counts it once per shard), startup
+// (seconds a local test process pays before its first test: its TestMain,
+// the binary built already; 1),
+// cpu (tokens: about the cores one of its processes keeps busy; 1),
+// mem (MiB one of its processes may use at its peak, everything it starts
+// included; 512), tmp_mib and tmp_inodes (what one of its processes holds
+// in the run's scratch at its peak; 1024 and 15000), inputs (what its tests read beyond their packages' Go
+// dependencies, for CHANGED: "./cmd/xbind" a package they build and run,
+// "examples/" a path prefix).
 //
 // unit_shards splits `make test` (go test ./... and the sdk and relay
 // modules) by package the same way, for CI's unit jobs
 // (`make test SHARD=i/N`); a bare `make test` runs it whole.
 //
 // alone: patterns over <suite>/<Test> for the tests that measure latency
-// against budgets (plans/dev-flow.md, "Latency budgets"; they must run by
-// themselves). A local `make integration` runs them after every shard is
-// done, so the other shards' load isn't in their samples; a CI shard has a
-// runner of its own, and they stay in their shard.
+// against budgets (plans/dev-flow.md, "Latency budgets"; nothing else may
+// load the machine while they sample). A local run starts them once the
+// rest of its processes have started and at most local.alone_quiet others
+// (of every local run) still run, pins each to a block of local.alone_cpus
+// CPUs of its own (whole cores) and every other test process off the blocks
+// held, and starts no more than alone_quiet others anywhere while one runs;
+// a machine with fewer than local.alone_min_cpus CPUs (or JOBS set) runs
+// them after the rest, one at a time. A CI shard has a runner of its own,
+// and they stay in their shard.
 {
   "shards": 4,
   "unit_shards": 2,
   "alone": ["^test/TestLatency", "^test/TestRollBackBound$"],
+  // max_procs: measured on a 192-thread box (docs/maintenance.md →
+  // "Integration shards"): a sandbox over fuse-overlayfs launches at ~40/s
+  // machine-wide however many CPUs there are, and a fresh isolated xbind's
+  // first boot is 47 confined git runs. 192 processes: boots of 78 s and
+  // ~25 failures; 48: 389 s; 32: 323 s — the long tests, which set the run's
+  // end, run slower the more run beside them
+  // and the alone tests: a block of CPUs each doesn't keep their samples
+  // clean — CPUs aren't what the others contend for — so they wait for a
+  // quiet machine (alone_quiet), which the run's last long tests are
+  "local": { "alone_cpus": 8, "alone_min_cpus": 48, "alone_quiet": 8, "max_procs": 32 },
   "suites": [
     // the end-to-end suite over a real xbind (TestMain builds one and boots
     // a shared daemon; tests with a daemon of their own start more), Go
     // tile backends compiled for real
-    { "name": "test", "pkg": "./test/", "overhead": 25 },
+    { "name": "test", "pkg": "./test/", "overhead": 25, "startup": 2, "inputs": ["./cmd/xbind", "./cmd/bx", "./cmd/xbin-vmagent", "./hack/fakeacp", "./hack/fakeopenai", "./hack/fakeiroh", "examples/", "builtin-tiles/", "builtin-templates/", "workspace-template/", "sdk/", "web/", "docs/", "test/"] },
 
     // the confined tool runs (D78), the sandbox init and a tile sandbox's
     // `bx __sbx-agent` (a minimal lower built in the test) in real
@@ -48,13 +89,13 @@
     // and a partitioned one, the limits. The memory cap's test is in the
     // delegated limits suite. Skip without .rootfs/userns or Chromium
     { "name": "preview", "pkg": "./internal/preview/", "overhead": 3 },
-    { "name": "preview-e2e", "pkg": "./test/preview/", "overhead": 25 },
-    { "name": "runner", "pkg": "./internal/runner/", "overhead": 4 },
+    { "name": "preview-e2e", "pkg": "./test/preview/", "overhead": 25, "inputs": ["./cmd/xbind", "./cmd/bx", "./cmd/xbin-vmagent", "./hack/fakeacp", "./hack/fakeopenai", "./hack/fakeiroh", "examples/", "builtin-tiles/", "builtin-templates/", "workspace-template/", "sdk/", "web/", "docs/", "test/"] },
+    { "name": "runner", "pkg": "./internal/runner/", "overhead": 4, "inputs": ["./cmd/bx", "./cmd/xbin-vmagent", "sdk/"] },
     { "name": "sandbox", "pkg": "./internal/sandbox/", "overhead": 3 },
-    { "name": "agentcore", "pkg": "./internal/sandbox/agentcore/", "overhead": 3 },
+    { "name": "agentcore", "pkg": "./internal/sandbox/agentcore/", "overhead": 3, "inputs": ["./cmd/bx"] },
     { "name": "relay", "pkg": "./internal/sandbox/relay/", "overhead": 3 },
     { "name": "checkpoint", "pkg": "./internal/checkpoint/", "overhead": 3 },
-    { "name": "broker", "pkg": "./internal/broker/", "overhead": 6 },
+    { "name": "broker", "pkg": "./internal/broker/", "overhead": 6, "inputs": ["builtin-templates/"] },
 
     // the cgroup leaves on the real cgroupfs, in a delegated scope where
     // the user's systemd manager makes one (they skip elsewhere)
@@ -66,7 +107,7 @@
     // restart, a live raise; a scope over its disk quota, a raise lifting the
     // 507. Skips without .rootfs/userns, the memory half without delegation,
     // the disk half without gocryptfs
-    { "name": "limits", "pkg": "./test/limits/", "delegated": true, "overhead": 8 },
+    { "name": "limits", "pkg": "./test/limits/", "delegated": true, "overhead": 8, "inputs": ["./cmd/xbind", "./cmd/bx", "./cmd/xbin-vmagent", "./hack/fakeacp", "./hack/fakeopenai", "./hack/fakeiroh", "examples/", "builtin-tiles/", "builtin-templates/", "workspace-template/", "sdk/", "web/", "docs/", "test/"] },
 
     // tile sandboxes (D120) started, driven and ended through the
     // runtime's routes: over a minimal lower (kernel overlay, then
@@ -75,8 +116,8 @@
     // vm cases) needs .rootfs, the vm-assets and KVM, then runs again under
     // QEMU's emulation; their cgroup leaves and memory.max kills need the
     // delegated scope (skip without)
-    { "name": "tilesbx", "pkg": "./internal/tilesbx/", "delegated": true, "overhead": 4 },
-    { "name": "tilesbx-emulate", "pkg": "./internal/tilesbx/", "delegated": true, "overhead": 4,
+    { "name": "tilesbx", "pkg": "./internal/tilesbx/", "delegated": true, "overhead": 4, "inputs": ["./cmd/bx", "./cmd/xbin-vmagent"] },
+    { "name": "tilesbx-emulate", "pkg": "./internal/tilesbx/", "delegated": true, "overhead": 4, "cpu": 2, "inputs": ["./cmd/bx", "./cmd/xbin-vmagent"],
       "env": ["XBIN_VM_ACCEL=emulate"], "run": "^TestLive(VM|Execs|Files)$",
       "skip": "^(TestLiveExecs|TestLiveFiles)$/^(minimal|rootfs|namespace)$" },
 
@@ -105,13 +146,16 @@
     // TestSessionDirSw*, TestAgentDiffStays*), and a tile somebody may read
     // swapped under their start (TestReadableTileSwap*); a person's
     // encrypted home in live sessions — leases, cycles, its server killed,
-    // the seal (D254: TestEncHome*; skip without xbin's gocryptfs/FUSE)
-    { "name": "term", "pkg": "./internal/term/", "run": "^(TestConfined|TestTermMountPoints|TestPartitionLayer|TestFreshHome|TestSessionDirSw|TestAgentDiffStays|TestReadableTileSwap|TestTermHome|TestRefusedStart|TestEncHome)", "overhead": 3 },
+    // the seal, a plaintext home replaced by a new one (D254, D262:
+    // TestEncHome*; skip without xbin's gocryptfs/FUSE)
+    { "name": "term", "pkg": "./internal/term/", "run": "^(TestConfined|TestTermMountPoints|TestPartitionLayer|TestFreshHome|TestSessionDirSw|TestAgentDiffStays|TestReadableTileSwap|TestTermHome|TestRefusedStart|TestEncHome)", "overhead": 3,
+      "inputs": ["./cmd/bx", "./cmd/xbin-vmagent", "./hack/fakeacp"] },
 
     // add's newBranch — xbind's one git write into a tile's repository —
     // with the tile's path swapped for a link (D257): only this test of a
     // unit-heavy package; skips without .rootfs/userns
-    { "name": "deployments", "pkg": "./internal/deployments/", "run": "^TestBranchGit", "overhead": 3 },
+    { "name": "deployments", "pkg": "./internal/deployments/", "run": "^TestBranchGit", "overhead": 3,
+      "inputs": ["internal/boot/deployments.go", "internal/server/impersonate.go"] },
 
     // the app tunnel's iroh sidecar (D204) as xbind runs it: the
     // supervisor launches it in its bare sandbox (the binary passed open,
@@ -121,7 +165,7 @@
     // never does, Drop cuts the device off, the selftest answers. Skips
     // without userns; the real-sidecar test without bin/xbin-iroh (make
     // helpers HELPERS=iroh)
-    { "name": "apptunnel-sidecar", "pkg": "./internal/apptunnel/sidecar/", "overhead": 3 },
+    { "name": "apptunnel-sidecar", "pkg": "./internal/apptunnel/sidecar/", "overhead": 3, "inputs": ["./hack/fakeiroh"] },
 
     // the app tunnel end to end (D204, test/apptunnel over test/xbindtest):
     // an `xbind --isolate` built from this tree running the real
@@ -135,7 +179,7 @@
     // built with the sidecar embedded, run from a memfd. Skips without
     // .rootfs/userns or bin/xbin-iroh, the relay test without iroh-relay
     // (XBIN_IROH_RELAY_TEST, bin/iroh-relay or PATH)
-    { "name": "apptunnel", "pkg": "./test/apptunnel/", "overhead": 8 },
+    { "name": "apptunnel", "pkg": "./test/apptunnel/", "overhead": 8, "inputs": ["./cmd/xbind", "./cmd/bx", "./cmd/xbin-vmagent", "./hack/fakeacp", "./hack/fakeopenai", "./hack/fakeiroh", "examples/", "builtin-tiles/", "builtin-templates/", "workspace-template/", "sdk/", "web/", "docs/", "test/"] },
 
     // the LLM connector end to end (D226, test/llm over test/xbindtest): an
     // `xbind --isolate` built from this tree, auth on, booted from a
@@ -145,13 +189,13 @@
     // reset, a tile admitted by its xbin:llm binding and metered to its
     // person, no key in any answer, log or file, counters across a restart.
     // Skips without .rootfs/userns
-    { "name": "llm", "pkg": "./test/llm/", "overhead": 8 },
+    { "name": "llm", "pkg": "./test/llm/", "overhead": 8, "inputs": ["./cmd/xbind", "./cmd/bx", "./cmd/xbin-vmagent", "./hack/fakeacp", "./hack/fakeopenai", "./hack/fakeiroh", "examples/", "builtin-tiles/", "builtin-templates/", "workspace-template/", "sdk/", "web/", "docs/", "test/"] },
 
     // VM sandboxes (D89): skip without /dev/kvm or the vm-assets; then
     // again under QEMU's emulation (skips without its assets). CI's vm job
     // gives them KVM, the assets and a guest rootfs (XBIN_ROOTFS)
-    { "name": "vm", "pkg": "./internal/vm/", "job": "vm", "overhead": 3 },
-    { "name": "vm-emulate", "pkg": "./internal/vm/", "job": "vm", "overhead": 3, "env": ["XBIN_VM_ACCEL=emulate"] },
+    { "name": "vm", "pkg": "./internal/vm/", "job": "vm", "overhead": 3, "inputs": ["./cmd/xbin-vmagent"] },
+    { "name": "vm-emulate", "pkg": "./internal/vm/", "job": "vm", "overhead": 3, "cpu": 2, "env": ["XBIN_VM_ACCEL=emulate"], "inputs": ["./cmd/xbin-vmagent"] },
 
     // tile sandboxes end to end (WP-21, test/isolated over test/xbindtest):
     // examples/sandbox-go on an `xbind --isolate` built from this tree,
@@ -164,8 +208,8 @@
     // same package runs the coding-sandbox manager's walk, contract and
     // consumers in both modes (minutes each: past go test's 10-minute
     // default when a slow host runs them in one shard)
-    { "name": "isolated", "pkg": "./test/isolated/", "timeout": "30m", "overhead": 8 },
-    { "name": "isolated-emulate", "pkg": "./test/isolated/", "overhead": 8,
+    { "name": "isolated", "pkg": "./test/isolated/", "timeout": "30m", "overhead": 8, "mem": 2048, "tmp_mib": 2048, "inputs": ["./cmd/xbind", "./cmd/bx", "./cmd/xbin-vmagent", "./hack/fakeacp", "./hack/fakeopenai", "./hack/fakeiroh", "examples/", "builtin-tiles/", "builtin-templates/", "workspace-template/", "sdk/", "web/", "docs/", "test/"] },
+    { "name": "isolated-emulate", "pkg": "./test/isolated/", "overhead": 8, "cpu": 2, "mem": 2048, "inputs": ["./cmd/xbind", "./cmd/bx", "./cmd/xbin-vmagent", "./hack/fakeacp", "./hack/fakeopenai", "./hack/fakeiroh", "examples/", "builtin-tiles/", "builtin-templates/", "workspace-template/", "sdk/", "web/", "docs/", "test/"],
       "env": ["XBIN_VM_ACCEL=emulate"], "run": "^TestVM$" }
   ]
 }

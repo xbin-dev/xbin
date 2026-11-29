@@ -171,7 +171,7 @@ pkg_hint() {
 #   F   the fix, in words (or the command, for manual)
 #   REQ 1 when `make check`/`make integration` need it, 0 when optional
 # and may add packages to PKGS (installed first in the root phase).
-LINUX_ITEMS="tools engine go gofmt node userns subids fuse tun kvm cgroup inotify apparmor wsl gomodcache helpers-containerfs helpers-vm firecracker rootfs downgrade playwright swift hooks"
+LINUX_ITEMS="tools engine go gofmt node userns subids fuse tun kvm cgroup inotify scratch apparmor wsl gomodcache helpers-containerfs helpers-vm firecracker rootfs downgrade playwright swift hooks"
 MAC_ITEMS="tools go gofmt node xcode gomodcache playwright hooks linux"
 PKGS='' BREW=''
 RELOGIN=''
@@ -413,6 +413,46 @@ c_inotify() {
   S=warn M="fs.inotify.max_user_watches=$w" K=root F="raise it to 524288"
 }
 r_inotify() { sysctl_set fs.inotify.max_user_watches 524288 /etc/sysctl.d/99-xbin-dev.conf; }
+
+# The scratch a local `make integration` runs its test processes in
+# (hack/testshard/scratch.go): a RAM filesystem, chosen for room — free
+# bytes and inodes, and what this user's quota leaves (logind gives each
+# user 80 % of /tmp and /dev/shm). A process holds up to ~20k inodes and
+# ~0.5 GiB there; systemd's tmp.mount caps /tmp at a million inodes
+# (nr_inodes=1m), which a parallel run on a big machine exhausts. Best of
+# /dev/shm, $XDG_RUNTIME_DIR and /tmp; the fix raises /tmp's cap.
+SCRATCH_PER=20000
+c_scratch() {
+  REQ=0 K='' F='' L="make integration holds test processes back for scratch room (or, below a run's need, fails them with ENOSPC)"
+  local procs need best='' bestfree=0 d free tot opts
+  procs=$(nproc 2>/dev/null || echo 4); need=$((procs * SCRATCH_PER))
+  for d in /dev/shm "${XDG_RUNTIME_DIR:-}" /tmp; do
+    [ -n "$d" ] && [ -d "$d" ] || continue
+    [ "$(stat -f -c %T "$d" 2>/dev/null)" = tmpfs ] || continue
+    free=$(stat -f -c %d "$d" 2>/dev/null || echo 0)
+    [ "$free" -gt "$bestfree" ] && { best=$d; bestfree=$free; }
+  done
+  opts=$(findmnt -no OPTIONS /tmp 2>/dev/null || true)
+  tot=$(stat -f -c %c /tmp 2>/dev/null || echo 0)
+  if [ "$(stat -f -c %T /tmp 2>/dev/null)" = tmpfs ] && [ "$tot" -gt 0 ] && [ "$tot" -lt "$need" ]; then
+    S=warn M="/tmp is a tmpfs of $tot inodes (${procs} CPUs' processes want ~$need); the run uses ${best:-the temp dir} ($bestfree free)"
+    K=root F="raise /tmp's inode cap: mount -o remount,nr_inodes=16m /tmp, and for boots a tmp.mount drop-in (/etc/systemd/system/tmp.mount.d/50-xbin-inodes.conf)"
+    case "$opts" in *nr_inodes=*) ;; *) F="${F% (*}" ;; esac
+    return
+  fi
+  if [ -z "$best" ]; then S=warn M="no RAM filesystem for the test processes' trees: they go to the temp dir"; return; fi
+  S=ok M="test processes' trees in $best ($bestfree inodes free; SCRATCH=<dir> overrides)"
+}
+r_scratch() {
+  mount -o remount,nr_inodes=16m /tmp || return 1
+  if systemctl cat tmp.mount >/dev/null 2>&1; then
+    mkdir -p /etc/systemd/system/tmp.mount.d
+    local o; o=$(systemctl cat tmp.mount | sed -n 's/^Options=//p' | tail -1)
+    case "$o" in *nr_inodes=*) o=$(printf '%s' "$o" | sed 's/nr_inodes=[^,]*/nr_inodes=16m/') ;; *) o="$o,nr_inodes=16m" ;; esac
+    printf '# hack/dev-setup.sh: room for make integration'"'"'s parallel test processes\n[Mount]\nOptions=%s\n' "$o" >/etc/systemd/system/tmp.mount.d/50-xbin-inodes.conf
+    systemctl daemon-reload || true
+  fi
+}
 
 # AppArmor confining fusermount3 (Ubuntu): encrypted resources mount under
 # a workspace's .xbin/resenc — the dev workspaces (the repo's devws*, the

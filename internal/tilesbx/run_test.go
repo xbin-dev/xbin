@@ -2,10 +2,14 @@ package tilesbx
 
 import (
 	"bytes"
+	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // A run's output past maxOutput keeps its first quarter in head and its
@@ -51,6 +55,57 @@ func TestHeadTail(t *testing.T) {
 	if out := newHeadTail(10).result(); out.Head != "" || out.Bytes != 0 {
 		t.Fatalf("nothing: %+v", out)
 	}
+}
+
+// The bound is real on the path a run's output takes — io.Copy from the
+// sandbox's stream socket into touchWriter — not only on a direct Write: a
+// writer that is an io.ReaderFrom (as confine's buffer was, up to v0.3.85)
+// gets the copy's ReadFrom instead of Write and keeps everything. Neither
+// writer is one, and 3 MB down a real socket keeps head and tail in the
+// bound.
+func TestHeadTailBoundThroughCopy(t *testing.T) {
+	for _, w := range []any{&headTail{}, touchWriter{}} {
+		if _, ok := w.(io.ReaderFrom); ok {
+			t.Fatalf("%T is an io.ReaderFrom: a copy into it skips the bound", w)
+		}
+	}
+	a, b, err := socketPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	go func() {
+		_, _ = a.Write(bytes.Repeat([]byte("x"), 3_000_000))
+		a.Close()
+	}()
+	m := &Manager{now: time.Now}
+	h := newHeadTail(65536)
+	if _, err := io.Copy(touchWriter{m, &run{}, h}, b); err != nil {
+		t.Fatal(err)
+	}
+	out := h.result()
+	if len(out.Head)+len(out.Tail) > 65536 || cap(h.head)+cap(h.tail) > 2*65536 || out.Bytes != 3_000_000 || out.Elided != 3_000_000-65536 {
+		t.Fatalf("3 MB through the copy: head %d, tail %d (room %d), elided %d, bytes %d", len(out.Head), len(out.Tail), cap(h.head)+cap(h.tail), out.Elided, out.Bytes)
+	}
+}
+
+// socketPair is a connected pair of unix stream sockets, as net.Conns.
+func socketPair() (net.Conn, net.Conn, error) {
+	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	var cs [2]net.Conn
+	for i, fd := range fds {
+		f := os.NewFile(uintptr(fd), "pair")
+		c, err := net.FileConn(f)
+		f.Close()
+		if err != nil {
+			return nil, nil, err
+		}
+		cs[i] = c
+	}
+	return cs[0], cs[1], nil
 }
 
 // A run's text is UTF-8 with invalid bytes replaced — the bytes a head or

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/test/portlease"
+	"github.com/xbin-dev/xbin/test/prebuilt"
 )
 
 // FakeOpenAI builds hack/fakeopenai — the scripted OpenAI-compatible server
@@ -22,10 +23,8 @@ func FakeOpenAI(t testing.TB, a *Assets) string {
 	t.Helper()
 	addr := portlease.Addr(t)
 	bin := filepath.Join(t.TempDir(), "fakeopenai")
-	build := exec.Command("go", "build", "-o", bin, "./hack/fakeopenai")
-	build.Dir = a.Repo
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("building hack/fakeopenai: %v\n%s", err, out)
+	if err := prebuilt.Build(a.Repo, bin, "./hack/fakeopenai", false); err != nil {
+		t.Fatalf("building hack/fakeopenai: %v", err)
 	}
 	cmd := exec.Command(bin, "-addr", addr)
 	var log bytes.Buffer

@@ -101,7 +101,8 @@ func (s *snapper) fullDiff(ctx context.Context, key, file string) (patch []byte,
 		args = append(args, "--", ":(literal)"+file)
 	}
 	// bind-ok: the snapshotter's own directory, made by MkdirTemp (agentdiff.go); the work tree is not bound at all
-	b, err := confine.GitBytes(ctx, confine.Cmd{Dir: s.gitDir, ReadOnlyDir: true, Timeout: fullDiffTime, MaxOutput: fullPatchCap + 1}, args...)
+	// Truncate: the byte past fullPatchCap tells "cut" (below)
+	b, err := confine.GitBytes(ctx, confine.Cmd{Dir: s.gitDir, ReadOnlyDir: true, Timeout: fullDiffTime, MaxOutput: fullPatchCap + 1, Truncate: true}, args...)
 	if err != nil {
 		s.mu.Lock()
 		gone := s.closed // the session ended under us: its private dir is going

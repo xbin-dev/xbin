@@ -50,8 +50,10 @@ make integration    # end-to-end; compiles real Go backends (network on first
                     # into a log; SHARD=i/N runs one as a CI job does
 make check          # the definition of done: the guards (fmt-check vet
                     # js-check shellcheck pins-offline large-files …, alone:
-                    # `make guards`) and test — CI runs the same split over
-                    # parallel jobs, with integration's shards
+                    # `make guards`) and test, all at once, sized to the
+                    # machine (seconds on a big one; CHANGED=<rev> narrows
+                    # gofmt/vet/shellcheck to a change) — CI runs the same
+                    # split over parallel jobs, with integration's shards
 make hooks          # once per clone: fmt-check + js-check run pre-commit
 make agent-ui-check # the agent template's browser scripts (builtin-templates/
                     # agent/test/*.mjs: its real page in Chromium, a stubbed
@@ -100,7 +102,9 @@ make release TAG=vX.Y.Z   # the whole release (docs/maintenance.md → Releasing
   network sets, users, org tiles in every binding state) and runs the
   Playwright passes in `shots.js`: screenshots + `<select>` dumps, plus
   asserting passes (windows, reload focus, net pickers, permission sets,
-  open-links, context copy) that fail the run. `--shots <pass>` runs one.
+  open-links, context copy) that fail the run. `--shots <pass>` runs one;
+  `run.sh --all` runs every pass in parallel, each on the instance it
+  declares in `needs.js` (hack/ui-harness/README.md).
   Passes drive `testApi()` on bx-shell / bx-frame / bx-admin, never private
   members (`make js-check` enforces it); rules in `docs/maintenance.md` →
   "UI harness". It found real bugs on its first run — use it for UI work.
@@ -116,7 +120,8 @@ make release TAG=vX.Y.Z   # the whole release (docs/maintenance.md → Releasing
   them with a bare `node test/x.mjs` in this checkout: without Playwright
   beside them they print SKIP and exit 0. Writing one:
   `docs/maintenance.md` → "Builtin tiles and templates".
-- Verify before pushing: `make check` (every guard, under a minute) — and
+- Verify before pushing: `make check` (every guard and the unit tests at
+  once; its last line is `>> make check: green`) — and
   `make integration` when you touched the runner/sandbox/broker path. The
   guards and what each protects: `docs/maintenance.md`.
 

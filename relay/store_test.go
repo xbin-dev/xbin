@@ -259,26 +259,37 @@ func TestJournalReplayAndCompaction(t *testing.T) {
 	minCompact = 512
 	defer func() { minCompact = old }()
 	re.j.compactAt = minCompact
-	var wg sync.WaitGroup
-	for g := 0; g < 8; g++ {
-		wg.Add(1)
-		go func(g int) {
-			defer wg.Done()
-			for i := 0; i < 25; i++ {
-				tok := fmt.Sprintf("%064x", g*1000+i)
-				id, err := re.newHandle(tok, topic, "production", now)
-				if err != nil {
-					t.Error(err)
-					return
+	// in two halves, with the compactions the first half started finished
+	// before the second: one compaction can outlast every write (on a loaded
+	// machine it did, and the only snapshot held 26 handles). Then either a
+	// compaction starts in the second half — and snapshots the first half's
+	// 105 handles at least — or none does, because the snapshot it is
+	// compared with already outweighs the second half's journal (96 handles,
+	// ~200 bytes each in either): ≥ 50 handles by size, not by timing.
+	half := func(from, to int) {
+		var wg sync.WaitGroup
+		for g := 0; g < 8; g++ {
+			wg.Add(1)
+			go func(g int) {
+				defer wg.Done()
+				for i := from; i < to; i++ {
+					tok := fmt.Sprintf("%064x", g*1000+i)
+					id, err := re.newHandle(tok, topic, "production", now)
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					if _, err := re.target(id, ws, "", false, now); err != nil {
+						t.Error(err)
+					}
 				}
-				if _, err := re.target(id, ws, "", false, now); err != nil {
-					t.Error(err)
-				}
-			}
-		}(g)
+			}(g)
+		}
+		wg.Wait()
+		re.j.wg.Wait() // background compactions
 	}
-	wg.Wait()
-	re.j.wg.Wait() // background compactions
+	half(0, 13)
+	half(13, 25)
 	var mid state
 	if b, err := os.ReadFile(path); err != nil || json.Unmarshal(b, &mid) != nil || len(mid.Handles) < 50 {
 		t.Fatalf("no compaction ran while writing: the snapshot holds %d handles (%v)", len(mid.Handles), err)
