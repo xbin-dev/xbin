@@ -362,7 +362,9 @@ export class Session {
     switch (ev.type) {
       case 'run':
         if (d.deleted) {
-          const was = this.runs.get(ev.run);
+          // what the page knew of it: the list's row, else the open view's own
+          // (a conversation opened by its address, before the list held it)
+          const was = this.runs.get(ev.run) || this.views.get(ev.run)?.run;
           this.runs.delete(ev.run);
           this.views.delete(ev.run);
           if (this.sel === ev.run) this.on.gone?.(ev.run, d.movedTo, was); // movedTo: it moved to its owner's own space (model/moves.js)

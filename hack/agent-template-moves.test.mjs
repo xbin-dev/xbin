@@ -126,6 +126,13 @@ test('an un-shared hosted conversation followed both steps, the second before it
   app.session.runs.delete(42);
   app.session.apply({ type: 'run', run: 42, root: 42, data: { id: 42, deleted: true, movedTo: B + 42 } });
   await until(() => app.sel === B + 42);
+  // the first step too, on a conversation the page opened by its address — its row never in the list it read (the
+  // harness's agentHosted went home at that step as well): the open view's own run names its owner
+  await app.select(T + 5);
+  assert.equal(app.sel, T + 5);
+  app.session.runs.delete(T + 5);
+  app.session.apply({ type: 'run', run: T + 5, root: T + 5, data: { id: T + 5, deleted: true, movedTo: 43 } });
+  await until(() => app.sel === 43);
   app.session.live.close();
   app.session.liveG?.close();
 });
