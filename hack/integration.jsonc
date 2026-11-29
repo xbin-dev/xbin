@@ -126,16 +126,18 @@
     // are never followed through it (WP-2b), people's layers on a
     // partitioned tile stay apart (PD-22), and one on an older base moves
     // to the current one at a start with base auto-update on (D175); a
-    // person's home is a copy on a tile they have not trusted (D245: the
-    // attack, trust and its voiding, forget, the failures, 50 cycles, agent
-    // sessions — TestHomeCopy*): only these tests of this unit-heavy
-    // package (the broker's run whole above); skip without .rootfs/userns
+    // person's home is a fresh one on a tile they have not trusted (D255:
+    // nothing of the real home by any path, a copy from before kept as it
+    // was, trust and its voiding, the question, forget, the failures, 50
+    // cycles, agent sessions — TestFreshHome*): only these tests of this
+    // unit-heavy package (the broker's run whole above); skip without
+    // .rootfs/userns
     // …and a session's directory swapped for a link between xbind's look at
     // it and the launch, in both layouts, both uid mappings and a VM, the
     // swap as a race, and an agent session's changed files (D257:
     // TestSessionDirSw*, TestAgentDiffStays*), and a tile somebody may read
     // swapped under their start (TestReadableTileSwap*)
-    { "name": "term", "pkg": "./internal/term/", "run": "^(TestConfined|TestTermMountPoints|TestPartitionLayer|TestHomeCopy|TestSessionDirSw|TestAgentDiffStays|TestReadableTileSwap|TestTermHome|TestRefusedStart)", "overhead": 3,
+    { "name": "term", "pkg": "./internal/term/", "run": "^(TestConfined|TestTermMountPoints|TestPartitionLayer|TestFreshHome|TestSessionDirSw|TestAgentDiffStays|TestReadableTileSwap|TestTermHome|TestRefusedStart)", "overhead": 3,
       "inputs": ["./cmd/bx", "./cmd/xbin-vmagent", "./hack/fakeacp"] },
 
     // add's newBranch — xbind's one git write into a tile's repository —

@@ -276,6 +276,8 @@ export const BRIEF_BY_AGENT = 'Written by your agent';
 
 /** MODE_FACT: what a mode that acts without asking means, said plainly where it is picked or shown (D251) — a fact, not a warning. */
 export const MODE_FACT = "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.";
+/** The session's home, as a fact (D255; preview.session.home): the web's sheet asks it as its Home line, the app says it. */
+export const HOME_FACT = { fresh: 'A fresh home on this tile', trusted: 'Your real home (you trust this tile)' };
 
 /**
  * sessionRows(req): a tile agent start as the sheet's rows —
@@ -316,6 +318,8 @@ export function sessionRows(req) {
     // a resume whose last mode was a bypass one resumes in its coding agent's work mode: said (D251 review M2)
     resumed: typeof s.resumeModeNotTaken === 'string' && s.resumeModeNotTaken
       ? `It was in ${s.resumeModeNotTaken}, which skips every check; it resumes in ${s.mode || 'its own default mode'}.` : '',
+    // which home it has (D255): a tile's fresh home, or — on a tile the person trusts — their real one; nothing on their own tile
+    home: !s.home || typeof s.home !== 'object' ? '' : s.home.mode === 'fresh' || s.home.mode === 'copy' ? HOME_FACT.fresh : s.home.trusted === true ? HOME_FACT.trusted : '',
   };
 }
 

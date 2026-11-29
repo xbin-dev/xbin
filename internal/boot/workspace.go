@@ -52,6 +52,19 @@ func seedHomeSkeleton(dir string) error {
 	return nil
 }
 
+// homeSkeletonFiles is the skeleton a fresh home on a tile is seeded with
+// (term.HomeHook, D255): the same dotfiles a new home gets, as bytes — the
+// fresh home is written by a confined run, never by xbind itself.
+func homeSkeletonFiles() map[string][]byte {
+	out := map[string][]byte{}
+	for dst, src := range homeSkel {
+		if b, err := fs.ReadFile(xbin.TemplateFS(), src); err == nil {
+			out[dst] = b
+		}
+	}
+	return out
+}
+
 // seedHomeFile makes name in the home with body, if no such name is there.
 // The create is exclusive and never follows a link: with a look first and a
 // write after (as this was up to v0.3.85), a session of the home's person

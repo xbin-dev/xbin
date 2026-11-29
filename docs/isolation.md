@@ -495,8 +495,8 @@ workspace-wide git is a host-shell job — the root terminal is disabled.) This 
 
 `$HOME` is `<workspace>/homes/<user>` — one home per signed-in user (the root
 token gets `homes/owner`) — and it is **read-write in every terminal on a
-tile that is yours or that you trust** (on any other tile it is a copy:
-below), including component terminals, where it's the one writable thing
+tile that is yours or that you trust** (on any other tile it is a fresh
+home of its own: below), including component terminals, where it's the one writable thing
 outside the component itself. Within a user it is shared: your agent-CLI config, auth/login
 state, and dotfiles live there once and follow you into every terminal you
 open, and they **survive xbind upgrades** (workspace data, not part of any
@@ -513,20 +513,27 @@ anywhere a sandbox can write, is never followed for a mount (§The backend
 sandbox).
 
 **On a tile that isn't only yours and that you haven't trusted, `$HOME` is
-this tile's copy of your home** (D245): the session reads your real home
-and writes to a copy-on-write layer kept for you on that tile
-(`data/home-copies/<user>/<tile>/`, mounted in no sandbox but through its
-overlay), so the tile's code can't leave a file in your home that runs
-later on your own tiles. The overlay is mounted once per person and tile
-in a namespace of its own and attached to each session's sandbox (the
-kernel's overlayfs; fuse-overlayfs on a kernel before 5.11, where only
-root in the session can use the home); nothing is mounted on the host,
-and a copy that can't be mounted fails the session rather than opening
-the real home. A session on a copy runs in the restricted tier whoever
+a fresh home** (D255): a directory kept for you on that tile alone
+(`data/home-copies/<user>/<tile>/`, mounted in no sandbox but as your `~`
+there), seeded with the shell skeleton by a confined run and holding
+nothing of your real home — which is mounted nowhere in such a session,
+so the tile's code can neither read its credentials nor leave a file in
+it that runs later on your own tiles. It is a plain bind mount, named
+from `data/home-copies` (xbind's own) and walked from there without
+following a link, as every bind source is: nothing is mounted on the
+host, every user in the session can use it, and a fresh home that can't
+be prepared — or a tile that changed while the session was being opened
+— fails the session rather than opening the real home. What is in it is
+the sessions': xbind seeds, measures and removes it only by confined runs
+that see that directory alone. A copy of your home an earlier xbin
+(v0.3.82–85) kept for the tile is kept as it was and mounted nowhere. A session on a fresh home runs in the restricted tier whoever
 opened it — an admin's too: with an admin sandbox's CAP_SYS_ADMIN the
-tile's code could mount its way around the copy. The session's row and status bar say
-`home: yours` or `home: this tile's copy`. The rule, trusting a tile and
-forgetting a copy: [agent-signins.md](agent-signins.md#your-home-on-a-tile-that-isnt-only-yours).
+tile's code could mount its way to the real home. xbin's window asks
+before the first such session which home you want (a fresh one, or your
+real home by trusting the tile); the session's row and status bar say
+`home: yours` or `home: fresh here`. The rule, the question, trusting a
+tile and forgetting a fresh home:
+[agent-signins.md](agent-signins.md#your-home-on-a-tile-that-isnt-only-yours).
 
 ## The dev layer — persistent, per-component, resettable
 

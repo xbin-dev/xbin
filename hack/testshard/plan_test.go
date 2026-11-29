@@ -66,7 +66,7 @@ func TestSuitesList(t *testing.T) {
 		t.Fatal("suite term lists nothing")
 	} else {
 		for _, n := range got {
-			if !slices.ContainsFunc([]string{"TestConfined", "TestTermMountPoints", "TestPartitionLayer", "TestHomeCopy", "TestSessionDirSw", "TestAgentDiffStays", "TestReadableTileSwap", "TestTermHome", "TestRefusedStart"},
+			if !slices.ContainsFunc([]string{"TestConfined", "TestTermMountPoints", "TestPartitionLayer", "TestFreshHome", "TestSessionDirSw", "TestAgentDiffStays", "TestReadableTileSwap", "TestTermHome", "TestRefusedStart"},
 				func(prefix string) bool { return strings.HasPrefix(n, prefix) }) {
 				t.Errorf("suite term holds %s, which its run filter excludes", n)
 			}

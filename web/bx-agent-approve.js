@@ -55,6 +55,7 @@ import { agentStore } from '/vendor/agent-chrome-store.js';
 import '/vendor/agent-signin.js';
 import { uncovered } from '/vendor/agent-armed.js';
 import { trustWords, offerWords } from '/vendor/agent-signins.js';
+import { homeRow, homeBody, homeQuestion } from '/vendor/agent-home-line.js';
 import { pickOf, picked, startView, choose, contChoice, messageView, askedParts, sheetBody, sheetHeading, SHEET } from '/vendor/agent-start-words.js';
 import {
   CHOICES, DURATIONS, tile, levelWords, sends, undoWords, grantChoices, allowLabel, allowSpoken, approveBody, widerWords, sessionRows, settled,
@@ -258,8 +259,9 @@ export class BxAgentApprove extends LitElement {
     this._busy = true; this._err = '';
     // the pick, and how much of the text was on screen when the person clicked: xbind allows only all of it (D251 review
     // H1, D252) — a Try again only what a retry takes; the app's sheet sends the same (sheetBody, D253)
-    const body = sheetBody(req, this._pick, this._onScreen(req).text,
-      approveBody(picked(req, this._pick || {}), this._choice, this._duration || CHOICES.duration[this._choice], this._ticks));
+    const continuing = !!(req.kind === 'session' && this._pick && startView(req, this._pick).continuing); // (no Home line: no answer of it)
+    const base = approveBody(picked(req, this._pick || {}), this._choice, this._duration || CHOICES.duration[this._choice], this._ticks);
+    const body = sheetBody(req, this._pick, this._onScreen(req).text, continuing ? base : homeBody(req, this._ticks, base)); // the Home line's answer (D255)
     const r = req.state === 'failed' ? await this.store.retry(req.id, body) : await this.store.approve(req.id, body);
     this._busy = false;
     // stopped meanwhile: say why where Allow was — never send it again
@@ -402,7 +404,9 @@ export class BxAgentApprove extends LitElement {
           : html`<dt>Mode</dt><dd data-row="mode"><span class="chip" data-mode-chip>${r.mode.tag}</span>${r.mode.name ? html` <span class="mono muted">${r.mode.name}</span>` : nothing}<div class="small" data-mode-fact>${r.mode.text}</div>
             ${r.resumed ? html`<div class="small err" data-resumed>${r.resumed}</div>` : nothing}</dd>`}
         ${this._tileRow(req)}
-        ${v && v.continuing ? nothing : signinRow(r, { ...this._ticks, guard: this._widen, set: (patch) => { this._ticks = { ...this._ticks, ...patch }; } })}
+        ${v && v.continuing ? nothing : homeRow(req, { ...this._ticks, guard: this._widen, set: (patch) => { this._ticks = { ...this._ticks, ...patch }; } })}
+        ${/* with a Home line, trusting the tile is its question: the sign-in's own trust line is not drawn beside it (D255) */
+          v && v.continuing ? nothing : signinRow(homeQuestion(req) && r.signin ? { ...r, signin: { ...r.signin, trust: null } } : r, { ...this._ticks, guard: this._widen, set: (patch) => { this._ticks = { ...this._ticks, ...patch }; } })}
         ${/* a new start's network and tile APIs: a continued session keeps its own, which its chips say (D253) */
           v && v.continuing ? nothing : html`<dt>Network</dt><dd>${r.network}</dd>
         <dt>Other tiles</dt><dd>${r.others}</dd>`}

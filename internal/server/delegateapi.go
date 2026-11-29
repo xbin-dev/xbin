@@ -732,7 +732,7 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 		// action on their device (D241) — held to the lock screen's rule
 		// and recorded as such
 		Via            string `json:"via"`
-		signinTickBody        // a start's "use my sign-in" line and its trust line, ticked, and what the sheet showed (signinstrust.go)
+		signinTickBody        // a start's "use my sign-in" line, its trust line, its Home line, and what the sheet showed (signinstrust.go)
 		// a tile agent start's coding agent, model and mode as the person
 		// picked them on the sheet (D250): absent, what the preview shows;
 		// remember: keep the pick for the tile; continue false: a new
@@ -749,7 +749,7 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 	}
 	if r.ContentLength != 0 {
 		if err := DecodeJSON(r, &body); err != nil {
-			WriteError(w, http.StatusBadRequest, `need {grant?: "once" | "hour" | "always", scope?: "call" | "tile", unseen?: true, signin?: true, trust?: true, via?: "notification", harness?, model?, mode?, remember?: true, continue?: false, knows?: [..], seen?: {signInId?, net?, harness?, mode?, textLen?}}`, delegationDocs)
+			WriteError(w, http.StatusBadRequest, `need {grant?: "once" | "hour" | "always", scope?: "call" | "tile", unseen?: true, signin?: true, trust?: true, home?: "fresh" | "trust", via?: "notification", harness?, model?, mode?, remember?: true, continue?: false, knows?: [..], seen?: {signInId?, net?, harness?, mode?, textLen?}}`, delegationDocs)
 			return
 		}
 	}
@@ -808,7 +808,7 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 		}
 	}
 	// a start's sign-in lines, ticked: held to what the sheet showed, before anything is decided
-	basis, ok := s.approveTicksOn(w, a.user, r.PathValue("id"), redrawn, approve && body.Signin, approve && body.Trust, body.Shown)
+	basis, ok := s.approveTicksOn(w, a.user, r.PathValue("id"), redrawn, approve, body.signinTickBody)
 	if !ok {
 		return
 	}
@@ -855,8 +855,8 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 			}
 		}
 	}
-	if approve && body.Trust && req.State == delegation.Approved {
-		s.approvalTrust(out, a.user, req, basis) // the trust line, ticked (signinstrust.go)
+	if approve && req.State == delegation.Approved {
+		s.approvalHome(out, a.user, req, body.signinTickBody, basis) // the trust line ticked, or the Home line's answer (signinstrust.go)
 	}
 	if ap != nil {
 		out["approval"] = ap

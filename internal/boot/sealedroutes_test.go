@@ -600,6 +600,24 @@ func TestSealedRouteAnswers(t *testing.T) {
 		}
 	})
 
+	t.Run("no home to choose", func(t *testing.T) {
+		// which home a person's session on a tile has (D255): no session
+		// opens in a system component, so there is no home to ask about
+		// or to answer for — whoever asks, a person with access to it too
+		on("GET /agent/signins/home")
+		on("PUT /agent/signins/home")
+		for _, as := range [][]string{nil, {reader}} {
+			code, body := api("GET", "/agent/signins/home?tile="+probePath, nil, as...)
+			if code < 400 || strings.Contains(body, `"mode"`) {
+				t.Errorf("GET /agent/signins/home on a system component: %d %s", code, body)
+			}
+			code, body = api("PUT", "/agent/signins/home", map[string]any{"tile": probePath, "choice": "fresh"}, as...)
+			if code < 400 || strings.Contains(body, `"mode"`) {
+				t.Errorf("PUT /agent/signins/home on a system component: %d %s", code, body)
+			}
+		}
+	})
+
 	t.Run("no agent level", func(t *testing.T) {
 		on("GET /agent-levels")
 		code, body := api("GET", "/agent-levels", nil)

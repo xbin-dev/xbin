@@ -66,10 +66,10 @@ type SessionInfo struct {
 	// used. Absent before, for a shell, and where xbind keeps no sign-ins.
 	Signin *SessionSignin `json:"signin,omitempty"`
 	// Home is which home the session mounts, fixed at its start (home.go,
-	// D245): {mode: own | copy, why?, kept?, unsandboxed?, trust?, docs} —
-	// "home: yours", or "home: this tile's copy (changes stay on this
-	// tile)" on a tile whose source its person has not trusted. Absent
-	// where xbind decides nothing (no rule wired).
+	// D255): {mode: own | fresh, why?, kept?, ask?, choice?, trusted?,
+	// unsandboxed?, confined?, trust?, docs} — "home: yours", or "home:
+	// fresh here" on a tile whose source its person has not trusted.
+	// Absent where xbind decides nothing (no rule wired).
 	Home     *SessionHome `json:"home,omitempty"`
 	personal bool         // a person's session on a partitioned tile (Personal)
 }

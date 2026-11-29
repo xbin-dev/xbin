@@ -91,6 +91,11 @@ export const requests = [
   session({ model: '', signIn: 'connector', signInId: 'si_1a2b', signInTrust: { tile: 'apps/orders', basis: 'tb_4', ownerKind: 'workspace', editors: ['carol', 'dave'], allowed: true } }, { id: 'rq_trust_ws' }),
   session({ model: '', signIn: 'connector', signInId: 'si_1a2b', signInTrust: { tile: 'apps/orders', basis: 'tb_5', ownerKind: 'workspace', admin: true, editors: ['carol'], allowed: true } }, { id: 'rq_trust_ws_admin' }),
   session({ model: '', signIn: 'needed' }, { id: 'rq_needs_signin' }),
+  // which home it has (D255): a fresh one on a tile not trusted (with the question the web's sheet asks), the real one on a trusted tile, and on the person's own
+  session({ home: { mode: 'fresh', trust: { tile: 'apps/orders', basis: 'tb2_1', ownerKind: 'org', owner: 'sales', ownerName: 'Sales', editors: ['carol'], allowed: true } } }, { id: 'rq_home_fresh' }),
+  session({ home: { mode: 'copy' } }, { id: 'rq_home_copy' }),
+  session({ home: { mode: 'own', trusted: true } }, { id: 'rq_home_trusted' }),
+  session({ home: { mode: 'own' } }, { id: 'rq_home_own' }),
   // a mode xbind doesn't vouch for (no `asks`): never the green tag
   // …whose words hold characters that reorder or hide text: the sheets show each as its escape
   session({ asks: undefined, mode: 'acceptEdits' }, { id: 'rq_unknown_mode', summary: 'Start it \u2066in a mode\u2069 xbin doesn’t vouch for.\u200B',

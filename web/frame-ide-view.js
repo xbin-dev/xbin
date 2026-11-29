@@ -42,6 +42,7 @@ import { sessionTarget } from '/vendor/deploy-state.js';
 import { layoutToPref, uid } from '/vendor/term-sessions.js';
 import * as M from '/vendor/frame-ide.js';
 import { statusBar, sessionLabel } from '/vendor/frame-status.js';
+import { homeRefused } from '/vendor/frame-home.js';
 
 const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)') : { matches: false };
 const TAB_H = 29; // a pane's tab strip: 28 px and its edge
@@ -281,16 +282,18 @@ function stage(f, placed) {
     const focus = () => { const id = M.paneOf(f._ide, refOf(t)); if (id) activateTab(f, id, refOf(t)); };
     return t.kind === 'agent'
       ? html`<bx-agent style=${style} data-key=${t.key} .ask=${(spec) => f._ask(spec)} @pointerdown=${focus} @focusin=${focus}
-          component=${f.src} session=${t.id ?? nothing} provider=${t.history || t.restarting ? nothing : (t.provider || nothing)} ?ended=${!!t.ended} ?restarting=${!!t.restarting} ?vm=${!!t.vm}
+          component=${f.src} session=${t.id ?? nothing} provider=${t.history || t.restarting ? nothing : (t.provider || nothing)} ?ended=${!!t.ended} ?restarting=${!!t.restarting} ?vm=${!!t.vm} ?home-ask=${!!t.homeAsk} .home=${t.home || null}
           history=${t.history || nothing} resume=${t.resume || nothing} .draft=${t.draft || ''}
           @bx-session=${(ev) => f._gotSession(t.key, ev)}
           @bx-resume=${(ev) => resumeHistory(f, ev.detail, t.key)} @bx-new-agent=${(ev) => f._startKind('agent', ev.detail.provider)}
           @bx-open-terminal=${(ev) => f._signIn(ev)}
           @bx-agent-restart=${(ev) => restartAgent(f, f._sessions.findIndex((s) => s.key === t.key), {}, ev.detail?.what || '', ev.detail?.quiet)}
+          @bx-home-refused=${(ev) => homeRefused(f, t.key, ev)}
           @bx-exit=${() => f._endTab(t.key)}></bx-agent>`
       : html`<bx-terminal style=${style} data-key=${t.key} @pointerdown=${focus} @focusin=${focus}
-          cwd=${f.src} session=${t.id ?? nothing} net=${t.net || nothing} gpu=${t.gpu || 'none'} deployment=${t.deployment || nothing} api=${t.api === false ? '0' : '1'} vm=${t.vm ? '1' : '0'} run=${t.run || nothing}
+          cwd=${f.src} session=${t.id ?? nothing} net=${t.net || nothing} gpu=${t.gpu || 'none'} deployment=${t.deployment || nothing} api=${t.api === false ? '0' : '1'} vm=${t.vm ? '1' : '0'} run=${t.run || nothing} home=${t.homeAsk ? 'ask' : nothing}
           @bx-session=${(ev) => f._gotSession(t.key, ev)}
+          @bx-home-refused=${(ev) => homeRefused(f, t.key, ev)}
           @bx-exit=${() => f._closeTerm(t.key, true)}></bx-terminal>`;
   })}</div>`;
 }
@@ -507,7 +510,7 @@ export function ideTestApi(f) {
     sessionRef: (i = f._active) => (f._sessions[i] ? refOf(f._sessions[i]) : null),
     get status() {
       const el = f.renderRoot?.querySelector('.status');
-      const home = el?.querySelector('.home'); // the session in view's home (D245): yours, or this tile's copy
+      const home = el?.querySelector('.home'); // the session in view's home (D255): own (yours), trusted (yours, a tile you trust), or fresh
       return { folded: !!el?.querySelector('button.fold'), pickers: [...(el?.querySelectorAll('select.scope, button.vm') ?? [])].map((x) => x.className),
         home: home ? { mode: home.dataset.home, text: home.textContent.trim(), title: home.title, link: home.getAttribute('href') || '' } : null };
     },

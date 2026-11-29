@@ -483,7 +483,18 @@ GET    /agent/history             terminal-level. Your past agent sessions,
                                    entry of a session that ran on its
                                    person's saved sign-in carries
                                    signin:true; an admin viewing as them
-                                   gets it without preview
+                                   gets it without preview. Each entry
+                                   carries the home it ran on (home:
+                                   "own" | "fresh" | "copy"; none before
+                                   D245: the real home). A session's own
+                                   token (a terminal's, an agent
+                                   session's) lists, reads, deletes and
+                                   resumes only entries of its own kind
+                                   of home: one from a session on a
+                                   tile's fresh home never an entry with
+                                   the real home or none (404, as not
+                                   yours; D255); a token whose session
+                                   is gone, none
 GET    /agent/history/<id>/events terminal-level (own). {meta, events} — the
                                    persisted transcript in the live /events
                                    shape; 404 when not yours or gone; 403

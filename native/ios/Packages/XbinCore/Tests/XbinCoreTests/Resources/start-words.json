@@ -340,6 +340,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
      },
@@ -526,6 +527,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
      },
@@ -715,6 +717,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
      },
@@ -903,6 +906,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
      },
@@ -1082,6 +1086,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "",
       "trustWhose": ""
      },
@@ -1263,6 +1268,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "",
       "trustWhose": ""
      },
@@ -1456,6 +1462,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "Starts signed out: Gemini CLI isn't served by the workspace's model here.",
       "trustWhose": "This tile belongs to bob (Bob B.). carol can also change it."
      },
@@ -1637,6 +1644,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "",
       "trustWhose": ""
      },
@@ -1818,6 +1826,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "",
       "trustWhose": ""
      },
@@ -2193,6 +2202,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "",
       "trustWhose": ""
      },
@@ -2369,6 +2379,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "",
       "trustWhose": ""
      },
@@ -2560,6 +2571,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
      },
@@ -2900,6 +2912,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
      },
@@ -3097,6 +3110,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
      },
@@ -3304,6 +3318,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "Starts signed out: Gemini CLI isn't served by the workspace's model here.",
       "trustWhose": "This tile belongs to bob (Bob B.). carol can also change it."
      },
@@ -3438,6 +3453,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
      },
@@ -3776,6 +3792,7 @@
       "briefBy": "xbin's update brief — written by xbin for this tile's update, not by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
      },
@@ -4105,6 +4122,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "",
       "trustWhose": ""
      },
@@ -4300,6 +4318,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
      },
@@ -4639,6 +4658,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
      },
@@ -4971,6 +4991,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
      },
@@ -5185,6 +5206,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "It was in bypassPermissions, which skips every check; it resumes in auto.",
+      "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
      },
@@ -5318,6 +5340,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "It was in bypassPermissions, which skips every check; it resumes in default.",
+      "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
      },
@@ -5451,6 +5474,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
      },
@@ -5818,6 +5842,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "",
       "trustWhose": ""
      },
@@ -6005,6 +6030,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
      },
@@ -6350,6 +6376,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
      },
@@ -6764,6 +6791,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
      },
@@ -6891,6 +6919,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
      },
@@ -7086,6 +7115,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
      },
@@ -7463,6 +7493,7 @@
       "briefBy": "Written by your agent",
       "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
       "resumed": "",
+      "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
      },

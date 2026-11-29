@@ -404,13 +404,16 @@ async function agentTab(browser) {
 
   // ---- E: the launcher path — a provider picked from the + menu creates the
   // session eagerly, so its model picker is there BEFORE the first prompt ----
+  // (a start asks which home first — D255 — so its tab comes a moment later: startKind resolves once it is there; the
+  // wait is for the NEW tab all the same, not whichever is last)
+  const tabsBefore = await fr(A.page, TILE, (f) => f.tabs.length);
   await fr(A.page, TILE, (f) => f.startKind('agent', 'fake'));
-  await waitFor(A.page, (t) => {
+  await waitFor(A.page, (t, n) => {
     const api = t.frameFor('apps/crawler')?.testApi();
-    if (!api) return false;
+    if (!api || api.tabs.length <= n) return false;
     const ag = api.agent(api.tabs.length - 1);
     return !!ag && !!ag.sessionId && (ag.options || []).some((o) => o.id === 'model');
-  }, null, { timeout: 15000, label: 'the eager agent shows a model picker before any prompt' });
+  }, tabsBefore, { timeout: 15000, label: 'the eager agent shows a model picker before any prompt' });
   const eagerIdx = await fr(A.page, TILE, (f) => f.tabs.length - 1);
   const eagerOpts = await fr(A.page, TILE, (f, t, i) => f.agent(i).options, eagerIdx);
   check(eagerOpts.some((o) => o.id === 'model'), `a model picker is available before the first prompt (${JSON.stringify(eagerOpts)})`);
@@ -430,19 +433,31 @@ async function agentTab(browser) {
   const newTab = await fr(A.page, TILE, (f) => f.tabs[f.tabs.length - 1]);
   check(newTab.kind === 'shell', `sign-in opened a shell tab in the same window (${JSON.stringify(newTab)})`);
   // the login command is typed into the new shell (once: the tab drops it
-  // after — termRun checks that — so look at the screen, not the attribute)
-  const typed = await A.page.locator(`bx-frame[src="${TILE}"] bx-terminal`).evaluateAll(async (els, cmd) => {
+  // after — termRun checks that — so look at the screen, not the attribute).
+  // The terminals are looked up afresh on every poll (one rendered after the
+  // first look is seen too); on a miss the pass says what each terminal did
+  // and when — dialled, socket open, session frame, run typed — and its screen
+  const looked = performance.now();
+  const typed = await A.page.locator(`bx-frame[src="${TILE}"]`).evaluate(async (frame, cmd) => {
+    const terms = () => { const out = []; const walk = (root) => { for (const el of root.querySelectorAll('*')) { if (el.localName === 'bx-terminal') out.push(el); if (el.shadowRoot) walk(el.shadowRoot); } }; walk(frame.shadowRoot || frame); return out; };
+    const t0 = performance.now(), first = terms();
     for (let i = 0; i < 250; i++) {
-      for (const el of els) {
+      for (const el of terms()) {
         const t = el.testApi?.();
         if (!t) continue;
-        for (let row = 0; row < 40; row++) if ((t.screenLine(row) || '').includes(cmd)) return true;
+        // late: the terminal wasn't there at the first look — a list taken once (as this poll was before) would never have seen it
+        for (let row = 0; row < 40; row++) if ((t.screenLine(row) || '').includes(cmd)) return { ok: true, polls: i, ms: Math.round(performance.now() - t0), late: !first.includes(el) };
       }
       await new Promise((r) => setTimeout(r, 40));
     }
-    return false;
+    return { ok: false, ms: Math.round(performance.now() - t0), terms: terms().map((el) => { const t = el.testApi?.(); const tm = t?.timing || {};
+      const rel = (x) => (x ? Math.round(x - t0) : null); // ms relative to the poll's start (negative: before it)
+      return { id: tm.id, run: tm.run, opened: tm.opened, dial: rel(tm.dial), open: rel(tm.open), sessionFrame: rel(tm.sessionFrame), ran: rel(tm.ran),
+        screen: t ? Array.from({ length: 12 }, (_, r) => t.screenLine(r)).filter(Boolean).join(' | ') : '' }; }) };
   }, lg.command);
-  check(typed, `the shell tab runs the login command (${lg.command})`);
+  if (!typed.ok) log(`agentTab: the login command never showed (${Math.round(performance.now() - looked)} ms): ${JSON.stringify(typed)}`);
+  else log(`agentTab: the login command showed after ${typed.ms} ms (${typed.polls} polls)${typed.late ? ' — in a terminal rendered after the first look' : ''}`);
+  check(typed.ok, `the shell tab runs the login command (${lg.command})${typed.ok ? '' : ` — ${JSON.stringify(typed.terms)}`}`);
 
   // ---- F: history + resume — an ended session's transcript is kept, listed
   // under Recent sessions, opens read-only, and resumes (the fake replays) ----

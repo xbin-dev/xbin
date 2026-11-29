@@ -65,6 +65,8 @@ func (s *Server) registerAgentSigninsAPI() {
 	s.RegisterAPI("POST /agent/signins/trust", s.apiSigninsTrust)
 	s.RegisterAPI("DELETE /agent/signins/trust/{id}", s.apiSigninsUntrust)
 	s.RegisterAPI("DELETE /agent/signins/homes/{id}", s.apiSigninsHomeForget) // signinshome.go (D245)
+	s.RegisterAPI("GET /agent/signins/home", s.apiSigninsHomeGet)             // signinshome.go (D255)
+	s.RegisterAPI("PUT /agent/signins/home", s.apiSigninsHomePut)
 }
 
 // signinsAvail is whether sign-ins are kept here, and why not.

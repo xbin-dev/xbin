@@ -13,7 +13,9 @@ package server
 //	GET    /agent/signins                 its trusted tiles, its home on ?tile=, its copies — no sign-ins
 //	POST   /agent/signins/trust           the dialog's armed button, basis-bound, as a person's
 //	DELETE /agent/signins/trust/{id}      take it back
-//	DELETE /agent/signins/homes/{id}      forget a copy
+//	DELETE /agent/signins/homes/{id}      forget a tile's fresh home
+//	GET    /agent/signins/home            its home on ?tile= (D255)
+//	PUT    /agent/signins/home            its answer: a fresh home there, or trust
 
 import (
 	"net/http"
@@ -30,6 +32,8 @@ var rootTokenRoutes = map[string]bool{
 	"POST /agent/signins/trust":        true,
 	"DELETE /agent/signins/trust/{id}": true,
 	"DELETE /agent/signins/homes/{id}": true,
+	"GET /agent/signins/home":          true,
+	"PUT /agent/signins/home":          true,
 }
 
 // signinsTruster is who answers for a trust or home route: a person

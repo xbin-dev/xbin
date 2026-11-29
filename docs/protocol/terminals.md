@@ -34,7 +34,8 @@ and reset that layer; for a `cwd` in no registered tile there is none:
 Connect with `?cwd=<component-path>` (new session) or `?session=<id>`
 (reattach; scrollback replays first). A session may only be opened on a tile
 where the caller's access level is **terminal** (docs/auth.md), mounts its
-creator's `$HOME`, and carries a per-session `XBIN_TOKEN` scoped to that tile
+creator's `$HOME` — or, on a tile whose source isn't only theirs and that
+they haven't trusted, a fresh home of its own for that tile (D255) — and carries a per-session `XBIN_TOKEN` scoped to that tile
 (docs/overview/09-terminals.md). `cwd` may be a directory inside the tile:
 the session starts there, and that directory is what it writes, but it is
 the tile's session — the level, the token, `XBIN_COMPONENT`, the network,
@@ -67,6 +68,13 @@ query params (all optional):
 
 - `?api=0` — mint **no** terminal token: the shell sees code but every tile/xbin
   API call is unauthorized (default `1`).
+- `?home=ask` — this client asks its person **which home** first (D255,
+  [signins.md](/docs/protocol/signins.md#your-home-on-a-tile-that-isnt-only-yours)):
+  on a tile whose source isn't only theirs, with no answer remembered, the
+  upgrade is refused with **409 `{error, needsHome, docs}`** (`needsHome`:
+  the question) and nothing starts. Without it such a session gets the
+  tile's **fresh home** — nothing of the person's real home — and its
+  first lines say so and how to change it.
 - `?purpose=signin` — a **guided sign-in's shell** (D178: the Agent tab runs
   a CLI's login in it): the session directory lists it with
   `purpose:"signin"` and the name `xbin:sign-in`, clients make no tab of it,

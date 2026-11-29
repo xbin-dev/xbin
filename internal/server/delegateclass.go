@@ -687,7 +687,9 @@ var delegateClasses = map[string]delegateRow{
 	"PUT /agent/signins/policy":                dNever(neverSignins),
 	"POST /agent/signins/trust":                dNever(neverSignins), // "I trust this tile's source": the person's own answer, never their agent's
 	"DELETE /agent/signins/trust/{id}":         dNever(neverSignins),
-	"DELETE /agent/signins/homes/{id}":         dNever(neverSignins), // "forget what this tile wrote to my home": the person's own act (D245)
+	"DELETE /agent/signins/homes/{id}":         dNever(neverSignins), // "forget this tile's home": the person's own act (D245)
+	"GET /agent/signins/home":                  dNo(noSignins),
+	"PUT /agent/signins/home":                  dNever(neverSignins), // which home on a tile, trust included: the person's own answer, never their agent's (D255)
 	"GET /agents/policy":                       dNo(noAgentRules),
 	"PUT /agents/policy":                       dNever(neverAdmin),
 	"PUT /orgs/{org}/agents":                   dNever(neverAdmin),

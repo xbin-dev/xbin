@@ -16,6 +16,8 @@ final class AgentScreenModel {
     var cwd: String?
     var sessionID: String?
     var providerID: String?
+    /// The session is on the tile's fresh home (D255): its sign-in banner says where a login goes.
+    var homeIsFresh = false
     /// The loaded window of the transcript, row by row, and the session's facts.
     let rows = AgentRows()
     var providers: [AgentProvider] = []
@@ -97,6 +99,7 @@ final class AgentScreenModel {
                 let snap = try await client.session(id)
                 cwd = snap.session.cwd
                 providerID = snap.session.provider
+                homeIsFresh = snap.session.homeIsFresh
                 attach(id)
             } else if let cwd {
                 history = (try? await client.history(cwd: cwd)) ?? []
@@ -119,6 +122,7 @@ final class AgentScreenModel {
         do {
             let info = try await client.create(CreateAgentSession(cwd: cwd, provider: provider, resume: resume))
             providerID = provider
+            homeIsFresh = info.homeIsFresh
             // What the workspace agent's view suggested goes with the person
             // to the session they just started — into its composer, still
             // labelled, still unsent (the session's screen is a new one).
@@ -442,6 +446,12 @@ struct AgentScreen: View {
                             .font(.subheadline)
                         Spacer()
                         Button("Sign in") { signingIn = true }.xbinPrimary()
+                    }
+                    // on the tile's fresh home the login is written there, where the
+                    // tile's code can read it: said before the button is pressed (D255)
+                    if m.homeIsFresh {
+                        Text(AgentSignInWords.freshHome)
+                            .font(.footnote)
                     }
                     // the truth about what this button does (D230): the app has no
                     // guided sign-in, so it signs in on this tile; a sign-in saved

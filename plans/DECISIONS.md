@@ -6704,6 +6704,73 @@ here: cut from the old end, never reword.
     reach). The number of tile APIs it may call isn't the session's
     record (the tile's grants are), so the chip doesn't count them.
 
+- **D255 — On a tile a person has not trusted, a fresh home, and the
+  question first (2026-11-27; the owner: "Untrusted tiles and homes - If I
+  don't trust a tile use a fresh home, but also ask if user is sure they
+  want to proceed/how much they trust the tile?"; spec
+  `plans/homes/fresh-home-on-untrusted-tiles.md`).** Supersedes D245's
+  copy-on-write view: it let an untrusted tile's code READ the whole home
+  — the credentials tools leave there (`~/.claude/.credentials.json`,
+  `~/.codex/auth.json`, `~/.ssh`, `~/.netrc`, `~/.config/gh`, `~/.aws`) —
+  while the chip looked safe.
+  - **Two levels, per person and tile, remembered.** "Fresh here" — the
+    default, never warned: a home only for this person on this tile,
+    seeded with the skeleton a new home gets and nothing of the real home,
+    kept across sessions, never deleted by xbind, forgettable; the session
+    confined as a copy session was (admins included). "Trust this tile" —
+    today's trust (sign-in and the real home read-write), with its
+    warning, armed delay, basis, voiding, who may answer and the sweep.
+    An answer from before stays valid (same meaning). D245's middle level
+    is dropped (what keeping it would take: the spec §2).
+  - **Asked before the first session**, in xbin's chrome, where there is
+    no answer: the tile's facts each its own element, "Use a fresh home
+    here" (primary), "Trust this tile" (warned, armed), Cancel. A start
+    that says it can ask (`home: "ask"`) and has no answer is 409
+    `{needsHome}` and starts nothing; one that can't gets the fresh home
+    and says so in its first lines — never a refusal. The answer rides a
+    route of its own (`PUT /agent/signins/home`), the person's own
+    credential only. The workspace agent's approval carries a Home line,
+    fresh preselected. The status bar's chip changes it: to trust by the
+    warned act, back to fresh ending the real-home sessions.
+  - **On disk**: the same place as D245's layers
+    (`data/home-copies/<key>/<id>/`), so list, forget and "never deleted"
+    hold; a plain directory bound as `~`, seeded by a confined run. A
+    D245 layer is **never adopted** (fix round, F1): its upper may hold
+    copies of real-home files a copy session changed — keys, logins,
+    history — so it is kept exactly as it is (never mounted, never
+    changed: no whiteout clean, xbind deletes nothing on its own), listed
+    to its person as "Kept from before" with its size and its own Forget,
+    and the tile gets a new fresh `home/` beside it. What is what is read
+    from the disk (`home/`, `upper/`), never from `meta.json`, which a
+    downgrade to v0.3.85 rewrites. No "bring it over" feature; the
+    migration note says how an admin can hand a file over, and to rotate
+    keys used on a tile not trusted. One function (`freshHomeAt`) says where a
+    tile's fresh home lives: the encrypted-homes work moves it into the
+    person's volume. The hold (`internal/sandbox/hold*.go`) is kept for
+    that work; `internal/term` no longer starts one.
+  - **Rejected:** keeping the copy as the default (the reads); hiding a
+    list of credential paths (never complete); copying git name and email
+    into a fresh home by default (the tile learns the identity, and such
+    lists grow back into the copy); answering in the start request (a
+    route of its own keeps the person-only rule in one place).
+  - **Breaking:** on such tiles the real home is no longer visible — a
+    migration note says to trust the tile or set up the fresh home.
+  - **Fix round (the review's F1–F8):** a session's own token lists and
+    reads only past sessions of its own kind of home (never a real-home
+    transcript from a fresh-home session); a refused start (409
+    `needsHome`: the tile changed since the question) is asked again over
+    its tab, terminal and Agent tab alike; a sign-in offer on a fresh home
+    says the login is stored there, where the tile's code can read it
+    (web, app); the tile's identity is read again at the bind, a mismatch
+    refuses the start; a workspace agent's start body may not carry
+    `home` (400); the confined note is true for the credential (the root
+    token, a shell's token); the network rule is the spec's to fix, not
+    the clamp — an admin's fresh-home session loses the host's network, a
+    member keeps the tile's org network; a plan's start line says the
+    fresh home; the app's approval says which home as a fact row (shared
+    words, vectors); the chip's dialog is the question's sheet in an
+    about view (labelled rows of chips, a line per fact, the warning on
+    the trust action alone).
 - **D257 — A sandbox is shown the directory xbind named: a bind's source
   is opened once, and a path a sandbox can write is walked from a root
   without following a link (2026-11-27; the sweep of that day, findings

@@ -29,7 +29,13 @@ const CARD = `bx-frame[src="${TILE}"] bx-agent-signin[view="trust"]`;
 const DECLINED = `xbin-signin-declined:${TILE}`;
 
 async function agentSigninTrust(browser) {
-  const { check, done } = checker('agent-signin-trust');
+  const { check, skip, done } = checker('agent-signin-trust');
+  if (process.env.HARNESS_ISOLATE) {
+    // under sandboxes a session on apps/leads asks first which home it has (D255) and, answered, runs on a fresh home whose
+    // confined sandbox can't reach the harness's fake coding agent: the card this pass reads is the unisolated harness's
+    skip('the trust card is read on the unisolated harness: under HARNESS_ISOLATE=1 the start asks which home first (the homeChoice pass)');
+    return done();
+  }
   const { ctx, page } = await login(browser, 'admin', 'admin', VIEW);
   const get = async (path = '') => (await ctx.request.get(API + path)).json();
   const sessions = async () => (await ctx.request.get(`${URL}/api/xbin/term/sessions?cwd=${encodeURIComponent(TILE)}`)).json();
@@ -76,11 +82,12 @@ async function agentSigninTrust(browser) {
   });
   check(words.title === 'Use your Fake agent (tests) sign-in on this tile?' && /^This tile belongs to the org .+\. .*dev1.* can also change it\.$/.test(words.whose),
     `the card: whose tile it is and who can change it (${words.title} / ${words.whose})`);
-  check(words.risk === "Trusting means your sign-in is used here and this tile's code can change your home. People who can change this tile could read it and use your Fake agent (tests) account.",
+  check(words.risk === "Trusting means your sign-in is used here and this tile's code can read and change your home. People who can change this tile could read it and use your Fake agent (tests) account.",
     `…the risk, in two sentences (${words.risk})`);
   check(words.yes === 'Trust this tile — use my sign-in' && words.no === 'Start without my sign-in' && words.sameSize && words.sameLook && words.focused === '' && /^Without it, the agent /.test(words.then),
     `…and two choices of the same size and weight, neither focused; what happens without (${JSON.stringify({ yes: words.yes, no: words.no, sameSize: words.sameSize, sameLook: words.sameLook, then: words.then })})`);
-  check(words.text.split(' ').length <= 85, `the whole card is ${words.text.split(' ').length} words: read in a few seconds (the harness agent's name is three words long, twice)`);
+  // (87: D255 added "read and" — on a tile the person trusts the tile's code reads the home, and the card says so)
+  check(words.text.split(' ').length <= 87, `the whole card is ${words.text.split(' ').length} words: read in a few seconds (the harness agent's name is three words long, twice)`);
   await page.locator(`${CARD} button.trust-yes[aria-disabled="false"]`).waitFor({ timeout: 10000 }); // as a person meets it: armed a moment after it shows
   await shotEl(page, `bx-frame[src="${TILE}"] .pop`, 'trust-card-agent-tab');
 

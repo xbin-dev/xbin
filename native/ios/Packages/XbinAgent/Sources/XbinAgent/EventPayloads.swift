@@ -626,6 +626,9 @@ public struct LoginNeeded: Sendable, Hashable {
 public enum AgentSignInWords {
     /// Under the signed-out banner's Sign in button.
     public static let tileOnly = "Signs in on this tile, in a terminal. To save a sign-in that works on your other tiles too, set it up on the web."
+    /// Above it, on a session on the tile's fresh home (D255): where the
+    /// login goes — the web's words (agent-signins.js homeLoginNote).
+    public static let freshHome = "This session has this tile's fresh home: signing in here stores the login in it, where this tile's code can read it."
     /// A card whose coding agent would start signed out (the workspace
     /// agent's brief or plan): the truth, and where to go.
     public static func needed(_ agent: String) -> String {
