@@ -490,7 +490,7 @@ export class BxAgentSignin extends LitElement {
             <button class="go save" type="submit" ?disabled=${p === 'checking'}>Save</button>
           </div>
         </form>` : nothing}
-      ${this.byAgent && p !== 'done' ? html`<div class="hint" data-agent-started>Your workspace agent started this session and reads what it prints: a sign-in goes into it only when you choose it here.</div>` : nothing}
+      ${this.byAgent && p !== 'done' ? html`<div class="hint" data-agent-started>Your workspace agent started this session and reads what it prints: a sign-in goes into it only when you choose it here. A brief you approved for it that it couldn't take signed out is sent once it is signed in.</div>` : nothing}
       <div class="status ${cls}" role="status">${cls === 'ok' ? html`<bx-icon name="ok"></bx-icon>` : cls === 'bad' ? html`<bx-icon name="error"></bx-icon>` : nothing}${line}</div>
       ${this.homeNote && p !== 'done' && (this._how === 'tile' || (p === 'idle' && primary === 'tile')) ? html`<div class="hint" data-home-login>${this.homeNote}</div>` : nothing}
       ${hint ? html`<div class="hint">${hint}</div>` : nothing}

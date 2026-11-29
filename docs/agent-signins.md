@@ -250,7 +250,8 @@ that session holds.
 - **A session your agent started, on its own sign-in card** (D267): a
   session that came up signed out shows the card in the tile's Agent
   tab, which says "Your workspace agent started this session and reads
-  what it prints" and offers **Use my ‹label› sign-in in this session**
+  what it prints" (and that a brief it couldn't take signed out is sent
+  once it is signed in) and offers **Use my ‹label› sign-in in this session**
   (or, with none saved, **Sign in and use it in this session**) — your
   click, a moment after it shows, never Enter. That act is the tick, for
   that session: the session restarts on that sign-in, judged by the rule
