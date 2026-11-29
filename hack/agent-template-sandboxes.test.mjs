@@ -790,3 +790,44 @@ test('the store: a share goes with the version it was read at; a 412 is read aga
   await assert.rejects(app.sbx.shareTerminal(ref, {}), /only its owner/);
   assert.equal(n, 1);
 });
+
+test('a sandbox made while a list read is out stays in the list: the read may predate it', async () => {
+  const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json' } });
+  let release = () => {};
+  let hold = false;
+  const fake = async (url, opt = {}) => {
+    const method = opt.method || 'GET';
+    const u = String(url);
+    if (u.endsWith('/prefs/class')) return json('coding');
+    if (/\/prefs\//.test(u)) return json({}, 404);
+    if (u.endsWith('/classes')) return json({ default: 'coding', classes: [internal, coding] });
+    if (/\/sandboxes(\?fresh=1)?$/.test(u) && method === 'GET') {
+      if (hold) await new Promise((r) => { release = r; });
+      return json({ sandboxes: [sb('old')], managers: managers() }); // never the new one: read before it was made
+    }
+    if (u.endsWith('/sandboxes') && method === 'POST') return json(sb(JSON.parse(opt.body).name), 201);
+    if (u.includes('/stream')) return new Response(new ReadableStream({ start() {} }), { headers: { 'Content-Type': 'text/event-stream' } });
+    return json({});
+  };
+  globalThis.window = globalThis;
+  globalThis.xbin = { self: 'apps/agent', fetch: fake };
+  globalThis.fetch = fake;
+  const { createApp } = await import(new URL('model/app.js', TPL).href);
+  const app = createApp({ frame: (fn) => setTimeout(fn, 0) });
+  await app.loadClasses();
+  await app.sbx.load();
+  const names = () => app.sbx.list.sandboxes.map((s) => s.name).sort().join(',');
+  hold = true;
+  const reading = app.sbx.load(true); // a read out…
+  await new Promise((r) => setTimeout(r, 0));
+  await app.sbx.create({ name: 'fresh', provider: MGR, egress: 'none', visibility: 'private' }, { bind: false }); // …when one is made
+  assert.equal(names(), 'fresh,old');
+  release();
+  await reading;
+  assert.equal(names(), 'fresh,old', 'the read that predates it keeps it (the dialog lost its row: the harness\'s agentHarness)');
+  hold = false;
+  await app.sbx.load(); // not fresh: the backend's 15 s cache may predate it too
+  assert.equal(names(), 'fresh,old');
+  await app.sbx.load(true).catch(() => {});
+  app.session.live?.close();
+});

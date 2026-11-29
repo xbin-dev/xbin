@@ -28,6 +28,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   page had read the conversation's summary at the shared instance — it
   usually comes at once — the page went to its home screen instead. A page
   that followed a conversation once follows it again.
+- **A sandbox made from the agent's Sandboxes dialog could vanish from
+  it.** The dialog shows a new sandbox at once; a read of the list that was
+  already out — or answered from the agent's 15-second cache — then
+  replaced the list with one from before it, and the sandbox was gone from
+  the dialog until the next read. A read now keeps the sandboxes made
+  after it started.
 
 ## 2026-11-28
 
