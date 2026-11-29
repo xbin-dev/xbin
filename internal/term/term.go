@@ -332,6 +332,12 @@ func (m *Manager) ServeWS(w http.ResponseWriter, r *http.Request) {
 		}
 		o := m.openOptsFor(p, tile, cwd, netMode, gpuMode, apiAccess)
 		o.vm, o.purpose = wantVM, purpose
+		if forID := r.URL.Query().Get("for"); forID != "" { // a sign-in's shell takes its agent session's home (signinbind.go)
+			if code, err := m.signinShellFor(p, &o, tile, purpose, forID); err != nil {
+				http.Error(w, err.Error(), code)
+				return
+			}
+		}
 		if code, err := m.pickTarget(p, &o, tile, r.URL.Query().Get("deployment")); err != nil {
 			http.Error(w, err.Error(), code)
 			return

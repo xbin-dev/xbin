@@ -65,8 +65,9 @@ func (s *Server) trustedRows(user string) []trustRow {
 // without a saved sign-in: the tile's own login where a session saw one,
 // the workspace's model where the connector serves, else nothing.
 func (s *Server) withoutSignin(p auth.Principal, tile string, prov agent.Provider) string {
-	row := s.Term.AgentLLM(p.UserID, term.HomeKey(p), tile, []agent.Provider{prov})[prov.ID]
-	signedIn, known := s.Term.HomeLogin(term.HomeKey(p), prov.ID)
+	key := s.Term.LoginKey(p, tile) // the home a session of theirs there mounts (term/signinhome.go)
+	row := s.Term.AgentLLM(p.UserID, key, tile, []agent.Provider{prov})[prov.ID]
+	signedIn, known := s.Term.HomeLogin(key, prov.ID)
 	switch {
 	case known && signedIn && (row == nil || row.Use != "connector"):
 		return "own"

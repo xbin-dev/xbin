@@ -597,7 +597,7 @@ func (s *Session) llmHello(m *Manager, h acp.HelloParams) {
 		return
 	}
 	l := st.llm
-	m.noteLogins(s.homeKey, h.Logins)
+	m.noteLogins(s.loginKey(), h.Logins) // the home it mounts (signinhome.go)
 	if l.token == "" {
 		return
 	}
@@ -803,9 +803,10 @@ type ProviderLLM struct {
 }
 
 // AgentLLM answers, per provider id, what a new agent session of the person
-// with homeKey (user "" = the root token) would run on; nil when sessions
-// get nothing of the connector — then GET /agent/providers is today's.
-func (m *Manager) AgentLLM(userID, homeKey, tile string, provs []agent.Provider) map[string]*ProviderLLM {
+// (user "" = the root token) would run on — loginKey: the home it would
+// mount (LoginKey) — nil when sessions get nothing of the connector — then
+// GET /agent/providers is today's.
+func (m *Manager) AgentLLM(userID, loginKey, tile string, provs []agent.Provider) map[string]*ProviderLLM {
 	if m.LLM == nil {
 		return nil
 	}
@@ -823,7 +824,7 @@ func (m *Manager) AgentLLM(userID, homeKey, tile string, provs []agent.Provider)
 		if prov.Connector != nil {
 			row.Note = why
 		}
-		signedIn, known := m.knownLogin(homeKey, prov.ID)
+		signedIn, known := m.knownLogin(loginKey, prov.ID)
 		if known {
 			row.SignedIn = &signedIn
 		}

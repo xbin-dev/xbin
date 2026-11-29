@@ -31,10 +31,17 @@
  * Properties: harness (the coding agent's id), provider (its name),
  * component (the tile — for "this tile only" and for whether a saved
  * sign-in would be used there), spec (the provider's D178 `signin`, for
- * the tile's own flow), view. Events, bubbling and composed:
- * bx-signin-done {saved?} — signed in; `saved` is the sign-in xbind keeps,
- * absent after the tile's own flow; bx-signin-terminal {fallback} — the
- * person asked for a terminal; bx-signins-changed — the list changed.
+ * the tile's own flow), view, session (the agent session the card signs in
+ * for: the tile's own sign-in runs in that session's home, D267) and
+ * by-agent (the person's workspace agent started it: a saved sign-in goes
+ * in only by the person's act here — "Use my … sign-in in this session",
+ * or "Sign in and use it in this session", armed like Allow). Events,
+ * bubbling and composed: bx-signin-done {saved?} — signed in; `saved` is
+ * the sign-in xbind keeps, absent after the tile's own flow; bx-signin-use
+ * {signin, name} — the person chose that saved sign-in for this session
+ * (by-agent; trusted first where the tile asks); bx-signin-terminal
+ * {fallback} — the person asked for a terminal; bx-signins-changed — the
+ * list changed.
  */
 import { LitElement, html, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
@@ -56,6 +63,9 @@ export class BxAgentSignin extends LitElement {
     component: { type: String },
     view: { type: String, reflect: true }, // '' (the card) | manage | button | name (one sign-in's label, by sid) | trust ("I trust this tile's source")
     homeNote: { type: String, attribute: 'home-note' }, // said before a sign-in on this tile that writes to the session's home (homeLoginNote, D255)
+    session: { type: String }, // the agent session this card signs in for: the tile's own sign-in takes its home (/ws/term?for=)
+    byAgent: { type: Boolean, attribute: 'by-agent' }, // its person's workspace agent started that session (D267)
+    _use: { state: true }, // a saved sign-in's id chosen for this session that waits for the trust card's answer
     _trusting: { state: true }, // the trust card: '' | 'busy' | an error's words
     _trustAll: { state: true }, // …everyone who can change the tile is shown (more than three: before it can be trusted)
     sid: { type: String },
@@ -91,7 +101,8 @@ export class BxAgentSignin extends LitElement {
     this.api = signinsApi();
     this._trusting = '';
     this._trustAll = false;
-    this._armed = new ArmedButtons(this); // "Trust this tile": the person's deliberate click, never Enter
+    this._use = '';
+    this._armed = new ArmedButtons(this); // "Trust this tile", "Use my … sign-in in this session": the person's deliberate click, never Enter
   }
 
   connectedCallback() {
@@ -150,7 +161,8 @@ export class BxAgentSignin extends LitElement {
     this._st = null;
     this._saved = null;
     try {
-      const { flow } = await this.api.guided(this.harness, name || '', false);
+      // a default its coding agent refused, or one expired: the new one takes its place as the default (D267)
+      const { flow } = await this.api.guided(this.harness, name || '', !!this._stale);
       if (this._phase !== 'starting' || this._how !== 'saved') { this.api.cancel(flow.id).catch(() => { }); return; }
       this._flow = flow.id;
       this._st = { url: flow.url, code: flow.paste };
@@ -184,9 +196,40 @@ export class BxAgentSignin extends LitElement {
     this._flow = '';
     this._saved = signin || null;
     this._phase = 'done';
-    this.reload();
+    const r = this.reload();
     this.dispatchEvent(new CustomEvent('bx-signin-done', { detail: { saved: signin || null, here: this._here }, bubbles: true, composed: true }));
     this.dispatchEvent(new CustomEvent('bx-signins-changed', { bubbles: true, composed: true }));
+    if (signin && this.byAgent) r.then(() => this._useSaved(signin)); // "Sign in and use it in this session": the person's act, carried on
+  }
+
+  // ---- a session the person's workspace agent started (D267): a saved sign-in goes in by their act here ----
+
+  // the saved default that would serve: not expired, not refused by its coding agent (null: none)
+  get _usable() {
+    const sg = (this._harness?.signins || []).find((x) => x.default);
+    return sg && !sg.refusedAt && !(sg.expiresAt && sg.expiresAt < Date.now()) ? sg : null;
+  }
+
+  // the default that can't serve any more (refused, expired): a new one replaces it as the default
+  get _stale() {
+    const sg = (this._harness?.signins || []).find((x) => x.default);
+    return sg && (sg.refusedAt || (sg.expiresAt && sg.expiresAt < Date.now())) ? sg : null;
+  }
+
+  // may a saved sign-in go into a session of the person's on this tile at all — now, or once they trust it
+  get _mayUse() { const h = this._here; return !h || h.inject || !!(h.trust && h.trust.allowed); }
+
+  _useClick(e, sg) { if (this._armed.may(e)) this._useSaved(sg); }
+
+  _signInUse(e) { if (this._armed.may(e)) this.startSaved(); }
+
+  // this saved sign-in, for this session: where the tile asks for the person's trust, the trust card first
+  _useSaved(sg) {
+    const h = this._here;
+    if (h && !h.inject && h.trust && h.trust.allowed) { this._use = sg.id; this._useName = sg.name; return; }
+    if (h && !h.inject) { this._phase = 'failed'; this._how = 'saved'; this._msg = `Your saved sign-in ${sg.name} can't go into this session: ${h.why}.`; return; }
+    this._use = '';
+    this.dispatchEvent(new CustomEvent('bx-signin-use', { detail: { signin: sg.id, name: sg.name }, bubbles: true, composed: true }));
   }
 
   // ---- paste a key ----
@@ -231,7 +274,8 @@ export class BxAgentSignin extends LitElement {
 
   _dial(session) {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const q = session ? `session=${encodeURIComponent(session)}` : `cwd=${encodeURIComponent(this.component || '')}&gpu=none&api=0&purpose=${SIGNIN_PURPOSE}`;
+    // (for: the agent session it signs in for — its login lands in the home that session mounts, D267)
+    const q = session ? `session=${encodeURIComponent(session)}` : `cwd=${encodeURIComponent(this.component || '')}&gpu=none&api=0&purpose=${SIGNIN_PURPOSE}${this.session ? `&for=${encodeURIComponent(this.session)}` : ''}`;
     let ws;
     try { ws = new WebSocket(`${proto}//${location.host}/ws/term?${q}`); } catch (e) { this._over(String(e.message || e)); return; }
     ws.binaryType = 'arraybuffer';
@@ -380,6 +424,7 @@ export class BxAgentSignin extends LitElement {
   // where a saved sign-in is used, in one sentence — and whether here
   _usedWords() {
     const here = this._here;
+    if (this.byAgent && this._mayUse) return here && !here.inject ? '' : 'It goes into this session now.';
     if (here && here.trust && here.trust.allowed) return "xbin asks whether you trust this tile's source before it is used here.";
     if (here && !here.inject) return `It isn't used on this tile: ${here.why}.`;
     return "xbind uses it for your coding agents — on a tile that isn't only yours, once you trust it.";
@@ -391,7 +436,9 @@ export class BxAgentSignin extends LitElement {
     if (!this._data || !this._harness) return '';
     const not = whyNot(this._data);
     if (not) return not;
-    const here = this._here;
+    const here = this._here, stale = this._stale;
+    const was = stale ? (stale.refusedAt ? `${this.provider || this._harness.name} refused your saved sign-in ${stale.name} when a session last used it: sign in again — the new one becomes your default. ` : `Your saved sign-in ${stale.name} expired: sign in again. `) : '';
+    if (this.byAgent && this._mayUse) return `${was}${here && here.trust && !here.inject ? "On this tile xbin asks first whether you trust its source." : ''}`.trim();
     if (here && here.trust && here.trust.allowed) return "A sign-in saved with xbind is used on this tile once you trust its source — xbin asks after you sign in.";
     if (here && !here.inject) return `A sign-in saved with xbind isn't used on this tile: ${here.why}.`;
     if (this._primary === 'saved') return `xbind keeps the sign-in sealed and uses it for your coding agents — on a tile that isn't only yours, once you trust it.${this._data.unisolated ? ' This workspace runs without sandboxes (a development workspace): everything it runs could read it.' : ''}`;
@@ -408,10 +455,14 @@ export class BxAgentSignin extends LitElement {
     const canPaste = this._canSave && (this._harness?.keys || []).length > 0;
     const retry = () => (this._how === 'saved' ? this.startSaved() : this.start());
     const label = primary === 'tile' && this._canSave ? 'Sign in on this tile' : primary === 'paste' ? 'Paste a key' : 'Sign in';
-    return html`<div class="box" data-phase=${p} data-how=${this._how}>
+    // a session the person's workspace agent started (D267): what goes in is their act here, armed like Allow
+    const mine = this.byAgent && this._canSave && this._mayUse, use = mine ? this._usable : null;
+    return html`<div class="box" data-phase=${p} data-how=${this._how} data-by-agent=${this.byAgent ? 'true' : nothing}>
       <div class="row">
         <span class="msg">${p === 'done' ? nothing : html`<bx-icon name="warning"></bx-icon>`}<b>Sign in to ${name}</b></span>
-        ${p === 'idle' && primary ? html`<button class="go start" @click=${() => this._go()}>${label}</button>` : nothing}
+        ${p === 'idle' && use ? html`<button class="go use" data-armed=${`use|${use.id}`} aria-disabled="true" @click=${(e) => this._useClick(e, use)} @keydown=${this._armed.key}>Use my ${use.name} sign-in in this session</button>`
+          : p === 'idle' && mine && guided ? html`<button class="go start" data-armed="signin-use" aria-disabled="true" @click=${(e) => this._signInUse(e)} @keydown=${this._armed.key}>Sign in and use it in this session</button>`
+          : p === 'idle' && primary ? html`<button class="go start" @click=${() => this._go()}>${label}</button>` : nothing}
         ${p === 'failed' || p === 'ended' || p === 'error' ? html`<button class="go retry" @click=${retry}>Try again</button>` : nothing}
         ${p === 'old' ? html`<button class="go fallback" @click=${() => this._terminal(true)}>Sign in in a terminal</button>` : nothing}
       </div>
@@ -437,12 +488,14 @@ export class BxAgentSignin extends LitElement {
             <button class="go save" type="submit" ?disabled=${p === 'checking'}>Save</button>
           </div>
         </form>` : nothing}
+      ${this.byAgent && p !== 'done' ? html`<div class="hint" data-agent-started>Your workspace agent started this session and reads what it prints: a sign-in goes into it only when you choose it here.</div>` : nothing}
       <div class="status ${cls}" role="status">${cls === 'ok' ? html`<bx-icon name="ok"></bx-icon>` : cls === 'bad' ? html`<bx-icon name="error"></bx-icon>` : nothing}${line}</div>
       ${this.homeNote && p !== 'done' && (this._how === 'tile' || (p === 'idle' && primary === 'tile')) ? html`<div class="hint" data-home-login>${this.homeNote}</div>` : nothing}
       ${hint ? html`<div class="hint">${hint}</div>` : nothing}
       ${p === 'done' && this._saved && this._here && !this._here.inject && this.spec ? html`<div class="row"><button class="go tile-now" @click=${() => this.start()}>Sign in on this tile</button></div>` : nothing}
       ${p === 'done' ? nothing : html`<div class="row links">
         ${p === 'idle' && primary === 'tile' && guided ? html`<button class="link save-other" @click=${() => this.startSaved()}>Save a sign-in for my other tiles</button>` : nothing}
+        ${p === 'idle' && use && guided ? html`<button class="link save-other" @click=${() => this.startSaved()}>Sign in again instead</button>` : nothing}
         ${p === 'idle' && canPaste && primary !== 'paste' ? html`<button class="link paste-instead" @click=${() => this._pasteForm()}>Paste a key instead</button>` : nothing}
         ${p === 'idle' && primary === 'saved' && this.spec ? html`<button class="link tile-only" @click=${() => this.start()} title="the CLI's own sign-in: its login stays in your home on this workspace">Sign in on this tile only</button>` : nothing}
         ${this.spec && (p === 'idle' || this._how === 'tile') ? html`<button class="link terminal" @click=${() => this._terminal(false)}>Use a terminal instead</button>` : nothing}
@@ -487,6 +540,13 @@ export class BxAgentSignin extends LitElement {
       const { trust } = await this.api.trust(this.component || '', t.basis); // for the question as it was shown: its basis
       this._trusting = '';
       await this.reload();
+      if (this._use) { // trusted for the saved sign-in the person chose for this session (D267): it goes in now
+        const use = { id: this._use, name: this._useName };
+        this._use = '';
+        this.dispatchEvent(new CustomEvent('bx-signins-changed', { bubbles: true, composed: true }));
+        this._useSaved(use);
+        return;
+      }
       this.dispatchEvent(new CustomEvent('bx-signin-trusted', { detail: { trust }, bubbles: true, composed: true }));
       this.dispatchEvent(new CustomEvent('bx-signins-changed', { bubbles: true, composed: true }));
     } catch (err) {
@@ -500,6 +560,7 @@ export class BxAgentSignin extends LitElement {
   }
 
   _without() {
+    if (this._use) { this._use = ''; return; } // back to the card: nothing goes into this session
     this.dispatchEvent(new CustomEvent('bx-signin-declined', { detail: { tile: this.component || '' }, bubbles: true, composed: true }));
   }
 
@@ -530,6 +591,7 @@ export class BxAgentSignin extends LitElement {
 
   render() {
     if (this.view === 'trust') return this._data ? this._trustCard() : nothing;
+    if (!this.view && this._use && this._ask) return this._trustCard(); // the sign-in chosen for this session waits for the person's trust first
     if (this.view === 'name') { // a saved sign-in's label, for xbin's own chrome to name it on an approval
       const sg = (this._data ? this._data.harnesses : []).flatMap((h) => h.signins).find((x) => x.id === this.sid);
       return html`<b class="label" data-known=${sg ? 'true' : 'false'}>${sg ? sg.name : this._data === null ? '…' : '(no longer saved)'}</b>`;
@@ -561,6 +623,8 @@ export class BxAgentSignin extends LitElement {
       get list() { return s._m; },
       get ask() { return s._ask; }, // the trust card's question (null: nothing asked); answering it takes a person's click
       get trusting() { return s._trusting; },
+      get use() { return s._use; }, // a saved sign-in chosen for this session that waits for the trust card (D267)
+      get byAgent() { return !!s.byAgent; },
       start: () => s.start(), // the tile's own sign-in (D178)
       startSaved: (name) => s.startSaved(name), // xbind's guided sign-in
       go: () => s._go(), // the card's main button

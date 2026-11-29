@@ -35,17 +35,21 @@ package term
 // A start by the person's workspace agent: one they approve names the
 // sign-in on xbin's sheet, and where the tile needs trust the sheet carries
 // the trust line — approving without it starts the session without the
-// sign-in; one their "start without asking" preference lets through gets
-// the default on their own and trusted tiles, and never into a tile they
-// haven't trusted. Nothing but the person's own answer in xbin's chrome
-// is trust: not an admin's word, an owner's, the agent's, a page's.
+// sign-in; one their "start without asking" preference lets through never
+// has one. The person's own act on such a session's sign-in card ("Use my
+// … sign-in in this session", in xbin's chrome, in their own signed-in
+// session) is that tick, for that session (D267): a restart that names the
+// sign-in (signinbind.go), judged by this same rule. Nothing but the
+// person's own answer in xbin's chrome is trust: not an admin's word, an
+// owner's, the agent's, a page's.
 //
 // Otherwise the session starts without it and says why. A session that
 // carries one is its person's alone: no admin pass to drive or read it
 // (adminPass, viewAsBarred), and it is ended when the basis changes
 // (SigninSweep: trust revoked, a new editor, another owner), when the
 // sign-in is removed or replaced (EndSigninSessions), and when its person
-// is signed out. A restart never widens what a session was opened with.
+// is signed out. A restart never widens what a session was opened with —
+// unless its person names the sign-in for it on its card.
 //
 // What xbind keeps of such a session is masked (signinredact.go).
 
@@ -54,7 +58,6 @@ import (
 	"log/slog"
 	"os"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -100,41 +103,7 @@ type SigninHook struct {
 	// sign-ins work without sandboxes.
 	SigninDev bool
 
-	homeSeen homeLogins // which providers each home was last found signed in to
-}
-
-// homeLogins remembers, per home and provider, whether an agent host last
-// found the CLI's own login there. In memory: a hint for a launcher and a
-// brief's card, never a decision.
-type homeLogins struct {
-	mu sync.Mutex
-	by map[string]bool // homeKey \x00 provider
-}
-
-// HomeLogin reports whether an agent session last found provider's own
-// login in homeKey's $HOME (known false: none looked yet).
-func (m *Manager) HomeLogin(homeKey, provider string) (signedIn, known bool) {
-	if in, ok := m.knownLogin(homeKey, provider); ok { // the connector's hook-up looked (llmhook.go)
-		return in, true
-	}
-	m.homeSeen.mu.Lock()
-	defer m.homeSeen.mu.Unlock()
-	signedIn, known = m.homeSeen.by[homeKey+"\x00"+provider]
-	return
-}
-
-// NoteHomeLogin records what an agent session found (tests set it too).
-func (m *Manager) NoteHomeLogin(homeKey, provider string, signedIn bool) {
-	m.noteHome(homeKey, provider, signedIn)
-}
-
-func (m *Manager) noteHome(homeKey, provider string, signedIn bool) {
-	m.homeSeen.mu.Lock()
-	defer m.homeSeen.mu.Unlock()
-	if m.homeSeen.by == nil {
-		m.homeSeen.by = map[string]bool{}
-	}
-	m.homeSeen.by[homeKey+"\x00"+provider] = signedIn
+	homeSeen homeLogins // which providers each home was last found signed in to (signinhome.go)
 }
 
 // SigninNone is a session's choice of no saved sign-in (POST /term/sessions
@@ -290,6 +259,9 @@ type signinPlan struct {
 	// agentWhy: a workspace agent's start without the person's tick — why
 	// it has no saved sign-in, said without naming one
 	agentWhy string
+	// by "card": the person chose it for this session on its own sign-in
+	// card (a restart that named it, signinbind.go, D267)
+	by string
 }
 
 // sessionSignin is a live session's: what it carries. secret is the
@@ -312,6 +284,9 @@ type sessionSignin struct {
 	// SigninNone, or a sign-in's id — kept so a restart asks for no more
 	// (signinRestart)
 	choice string
+	// by "card": its person chose it on the session's own sign-in card
+	// (signinPlan.by) — kept so a restart says so again
+	by string
 	// ending: a sweep or a removal is ending the session for its sign-in
 	// (endClaim) — the one that claimed it says why and counts it
 	ending bool
@@ -409,7 +384,10 @@ func (m *Manager) SigninRule(p auth.Principal, tile string, prov agent.Provider)
 // whether the rule lets it in. chosen: the start named the connector.
 func (m *Manager) signinPlanFor(p auth.Principal, o openOpts, rel string, prov agent.Provider, choice string, forced, chosen bool, d *DelegateStart) signinPlan {
 	pl := signinPlan{choice: choice, user: p.UserID, origin: "person"}
-	if p.Agent != "" {
+	if p.Agent != "" || o.origin != "" {
+		// a workspace agent's start — or the restart of one, by its person:
+		// still the session the agent steers and reads, whose row and
+		// events name no sign-in (signinTake)
 		pl.origin = "agent"
 	}
 	if m.Signins == nil || len(prov.Keys) == 0 || choice == SigninNone {
@@ -566,7 +544,7 @@ func (m *Manager) signinTake(pl signinPlan, id, rel string, prov agent.Provider,
 		}
 		return nil, nil // no store: the session is exactly as before — nothing said, nothing noted
 	}
-	ss := &sessionSignin{user: pl.user, choice: pl.choice, held: pl.past}
+	ss := &sessionSignin{user: pl.user, choice: pl.choice, held: pl.past, by: pl.by}
 	if pl.past {
 		ss.red = newRedactor(nil) // the transcript it resumes was made on a sign-in: the shapes at least
 	}
@@ -606,35 +584,40 @@ func (m *Manager) signinTake(pl signinPlan, id, rel string, prov agent.Provider,
 	return ss, sp
 }
 
-// signinRestart is the sign-in a restarted session asks for (RestartAgent):
-// what it was opened with and never more — a restart may be one nobody in
-// the session asked for (a tile manager's protect or reassign). A session
-// opened with none stays without; one opened on a named sign-in keeps that
-// one, or none once it is gone; one the person's workspace agent started
-// (which the agent still steers) keeps the sign-in its approval put in, or
+// signinRestart is the sign-in a restarted session asks for (RestartAgent),
+// and by whose act ("card", signinPlan.by): what it was opened with and
+// never more — a restart may be one nobody in the session asked for (a tile
+// manager's protect or reassign). A session opened with none stays without;
+// one opened on a named sign-in keeps that one, or none once it is gone;
+// one the person's workspace agent started (which the agent still steers)
+// keeps the sign-in its approval — or its person on its card — put in, or
 // none. Only a session opened on the person's default asks for the default
-// again, and the rule is judged anew.
-func (m *Manager) signinRestart(s *Session, provider string) string {
+// again, and the rule is judged anew. use: the sign-in its person chose on
+// the session's own card for this restart (signinbind.go, checked there).
+func (m *Manager) signinRestart(s *Session, provider, use string) (string, string) {
 	s.mu.Lock()
 	ss, origin := s.sig(), s.origin
 	s.mu.Unlock()
 	if ss == nil || m.Signins == nil {
-		return ""
+		return "", ""
 	}
-	want := ss.choice
+	if use != "" {
+		return use, "card" // its person's own act, for this session (D267)
+	}
+	want, by := ss.choice, ""
 	if origin != "" { // agent-started: exactly what it carried
 		want = SigninNone
 		if ss.carries() {
-			want = ss.id
+			want, by = ss.id, ss.by
 		}
 	}
 	if want == "" || want == SigninNone {
-		return want
+		return want, ""
 	}
 	if sg, err := m.Signins.Peek(ss.user, provider, want); err != nil || sg == nil {
-		return SigninNone // removed or revoked since: never another in its place
+		return SigninNone, "" // removed or revoked since: never another in its place
 	}
-	return want
+	return want, by
 }
 
 // signinCredential is what the ACP client is told of a session that
@@ -663,7 +646,7 @@ func (s *Session) signinHello(m *Manager, h acp.HelloParams) {
 	if ss == nil {
 		return
 	}
-	m.noteHome(s.homeKey, s.agent.provider.ID, h.HomeLogin || h.Signin == "home")
+	m.noteHome(s.loginKey(), s.agent.provider.ID, h.HomeLogin || h.Signin == "home") // the home it mounts (signinhome.go)
 	s.mu.Lock()
 	if ss.view.Source != "" { // the host says it once
 		s.mu.Unlock()
@@ -687,10 +670,12 @@ func (s *Session) signinHello(m *Manager, h acp.HelloParams) {
 	default:
 		ss.view.Source = SigninNoneYet
 	}
-	v := ss.view
+	v, by := ss.view, ss.by
 	s.mu.Unlock()
 	text := ""
 	switch {
+	case v.Source == SigninSaved && v.Name == "" && by == "card": // (chosen by its person on this session's card: D267)
+		text = "Using your saved sign-in, as you chose for this session on its sign-in card."
 	case v.Source == SigninSaved && v.Name == "": // (a workspace agent's start: ticked on its approval, named there)
 		text = "Using your saved sign-in, as you ticked on this start's approval."
 	case v.Source == SigninSaved:

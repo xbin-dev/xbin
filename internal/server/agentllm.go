@@ -62,7 +62,7 @@ func (s *Server) withAgentLLM(r *http.Request, tile string, rows []providerRow) 
 	for i, row := range rows {
 		provs[i] = row.Provider
 	}
-	llm := s.Term.AgentLLM(p.UserID, term.HomeKey(p), tile, provs)
+	llm := s.Term.AgentLLM(p.UserID, s.Term.LoginKey(p, tile), tile, provs) // the home a session there mounts
 	for i := range rows {
 		rows[i].LLM = llm[rows[i].ID]
 		rows[i].Saved = s.providerSaved(p, tile, rows[i].Provider, rows[i].LLM)

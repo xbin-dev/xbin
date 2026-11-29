@@ -1,0 +1,70 @@
+package term
+
+// signinhome.go — what xbind remembers of a CLI's own login, per home
+// (the hint "own": the tile's own login, as a session last saw it — GET
+// /delegate/start-defaults, a launcher, a sign-in card). A hint is never a
+// decision. It is kept per home a session MOUNTS: since D255 a person has
+// their real home and, on each tile whose source they haven't trusted, a
+// fresh home of that tile's — a login in one is no login in the other, so
+// keyed by the person alone the hint said "signed in" for a tile whose
+// sessions find none (and the other way round).
+
+import (
+	"sync"
+
+	"github.com/xbin-dev/xbin/internal/auth"
+)
+
+// homeLogins remembers, per home and provider, whether an agent host last
+// found the CLI's own login there. In memory: a hint for a launcher and a
+// brief's card, never a decision.
+type homeLogins struct {
+	mu sync.Mutex
+	by map[string]bool // login key \x00 provider
+}
+
+// loginKey is the key a home's login hints are kept under: the person's
+// home key for their real home, and — on a tile's fresh home — that home's,
+// by the tile's identity (a fresh home is the tile's by its identity, not
+// its path: homefresh.go).
+func loginKey(homeKey string, pl homePlan) string {
+	if pl.guarded && pl.mode == HomeFresh && pl.src.ID != "" {
+		return homeKey + "\x00tile\x00" + pl.src.ID
+	}
+	return homeKey
+}
+
+// loginKey is the key of the home s mounts.
+func (s *Session) loginKey() string { return loginKey(s.homeKey, s.home.plan) }
+
+// LoginKey is the key of the home a new session of p's on tile would mount
+// now (homePlanFor): what HomeLogin and AgentLLM are asked with.
+func (m *Manager) LoginKey(p auth.Principal, tile string) string {
+	return loginKey(HomeKey(p), m.homePlanFor(p, tile, false))
+}
+
+// HomeLogin reports whether an agent session last found provider's own
+// login in the home key names (LoginKey; known false: none looked yet).
+func (m *Manager) HomeLogin(key, provider string) (signedIn, known bool) {
+	if in, ok := m.knownLogin(key, provider); ok { // the connector's hook-up looked (llmhook.go)
+		return in, true
+	}
+	m.homeSeen.mu.Lock()
+	defer m.homeSeen.mu.Unlock()
+	signedIn, known = m.homeSeen.by[key+"\x00"+provider]
+	return
+}
+
+// NoteHomeLogin records what an agent session found (tests set it too).
+func (m *Manager) NoteHomeLogin(key, provider string, signedIn bool) {
+	m.noteHome(key, provider, signedIn)
+}
+
+func (m *Manager) noteHome(key, provider string, signedIn bool) {
+	m.homeSeen.mu.Lock()
+	defer m.homeSeen.mu.Unlock()
+	if m.homeSeen.by == nil {
+		m.homeSeen.by = map[string]bool{}
+	}
+	m.homeSeen.by[key+"\x00"+provider] = signedIn
+}

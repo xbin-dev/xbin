@@ -259,7 +259,10 @@ func (s *Server) continueSession(w http.ResponseWriter, r *http.Request, id, pro
 // name — resuming the conversation where the agent can reopen its own
 // session. Creator only (the new session is the caller's). ?deployment=
 // names the new session's target (D127p), echoed in SessionInfo; a refused
-// one leaves the session running. → {session, resumed}.
+// one leaves the session running. {signin}: the saved sign-in its person
+// chose for this session on its own sign-in card (D267) — the person
+// themselves only, judged by the sign-in rule, refused before the session
+// ends (term/signinbind.go). → {session, resumed}.
 func (s *Server) apiAgentRestart(w http.ResponseWriter, r *http.Request) {
 	id, ok := s.driveOther(w, r)
 	if !ok {
@@ -268,13 +271,14 @@ func (s *Server) apiAgentRestart(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Net, GPU string
 		API, VM  *bool
+		Signin   string
 	}
 	if r.ContentLength != 0 && json.NewDecoder(r.Body).Decode(&body) != nil {
-		apiErr(w, http.StatusBadRequest, "need {net?, api?, gpu?, vm?}")
+		apiErr(w, http.StatusBadRequest, "need {net?, api?, gpu?, vm?, signin?}")
 		return
 	}
-	info, resumed, code, err := s.Term.RestartAgentOnto(auth.PrincipalOf(r), id, body.Net, body.GPU, body.API == nil || *body.API, body.VM,
-		r.URL.Query().Get("deployment")) // the new target (D127p); "" the default
+	info, resumed, code, err := s.Term.RestartAgentSignin(auth.PrincipalOf(r), id, body.Net, body.GPU, body.API == nil || *body.API, body.VM,
+		r.URL.Query().Get("deployment"), body.Signin) // the new target (D127p); "" the default
 	if err != nil {
 		agentOpenErr(w, code, err)
 		return
