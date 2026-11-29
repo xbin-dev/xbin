@@ -12,6 +12,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-29
 
+- **A terminal or agent session started at the same moment as another on
+  the same tile could fail to start** ("sandbox-init: make mount point
+  /.oldroot: no such file or directory" — one start in a hundred with four
+  at once on a small machine; seen where a window restores several tabs).
+  Every start made and removed a directory of that name in the tile's root
+  layer, which the tile's sessions share. A start now changes nothing in
+  the layer.
+
 - **Security (low): descriptors xbind was started with reached every
   sandbox.** Whatever started xbind may leave descriptors open in it — a
   supervisor's pipe, an IDE's socket, a CI runner's — and they are

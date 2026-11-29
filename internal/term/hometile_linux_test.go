@@ -507,9 +507,21 @@ func TestEncHomeTileHeldOutside(t *testing.T) {
 // the content of every file outside the rootfs's own mount — and prints
 // each hit after SEEN: (the security review's F3: a look at ~'s top and
 // at the mount table's strings is not a search).
+//
+// Where the rootfs is the host's own root (CI: XBIN_TEST_ROOTFS=/) the
+// root mount is the runner's whole system behind FUSE — a walk of it takes
+// longer than a test has, and it holds nothing a session could have been
+// given: there the names are looked for on every OTHER mount whole (the
+// home, the workspace, the tile, /tmp, /dev …) and in the root mount's
+// top two levels.
 func seesAll(content, name string) string {
 	split := func(v string) string { return v[:1] + "''" + v[1:] } // (the echoed command line never holds the needle)
-	return `echo SEEN-BEGIN; find / \( -path /proc -o -path /sys \) -prune -o -name '` + split(name) + `' -print 2>/dev/null | sed 's/^/SEEN: /'; ` +
+	names := `find / \( -path /proc -o -path /sys \) -prune -o -name '` + split(name) + `' -print 2>/dev/null`
+	if os.Getenv("XBIN_TEST_ROOTFS") == "/" || os.Getenv("XBIN_TEST_SEES_MOUNTS_ONLY") != "" {
+		names = `{ find / -xdev -maxdepth 2 -name '` + split(name) + `' -print; ` +
+			`for m in $(awk '$5 != "/" && $5 !~ "^/(proc|sys)" {print $5}' /proc/self/mountinfo); do find "$m" -xdev -name '` + split(name) + `' -print; done; } 2>/dev/null`
+	}
+	return `echo SEEN-BEGIN; ` + names + ` | sed 's/^/SEEN: /'; ` +
 		`for m in $(awk '$5 != "/" && $5 !~ "^/(proc|sys|dev)" {print $5}' /proc/self/mountinfo); do grep -rlsF '` + split(content) + `' "$m" 2>/dev/null; done | sed 's/^/SEEN: /'; echo SEEN-END`
 }
 

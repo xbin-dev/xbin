@@ -40,9 +40,8 @@ func hostNetFiles(newroot string, s *Spec) error {
 	return nil
 }
 
-// sealBareRoot remounts a bare root read-only once everything is in it
-// (the .oldroot mount point too): nothing in the sandbox can add a file to
-// it. Its /tmp stays writable.
+// sealBareRoot remounts a bare root read-only once everything is in it:
+// nothing in the sandbox can add a file to it. Its /tmp stays writable.
 func sealBareRoot(newroot string, s *Spec) error {
 	if !s.Bare || s.VM != nil {
 		return nil

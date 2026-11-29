@@ -329,7 +329,6 @@ func TestNoFollowMountPoints(t *testing.T) {
 		{"proc", "", "nested mount point /proc: a symlink is in the way"},
 		{"tmp", "", "nested mount point /tmp: a symlink is in the way"},
 		{"dev", "", "nested mount point /dev: a symlink is in the way"},
-		{".oldroot", "", "nested mount point /.oldroot: a symlink is in the way"},
 	} {
 		t.Run(c.plant, func(t *testing.T) {
 			dir, lower, upper, work := probeRoot(t)

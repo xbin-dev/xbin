@@ -245,15 +245,6 @@ func runInit(specPath string) error {
 		}
 	}
 
-	// pivot_root into the assembled tree.
-	oldroot := filepath.Join(newroot, ".oldroot")
-	if s.NoFollow {
-		if err := nf.oldroot(); err != nil {
-			return err
-		}
-	} else if err := os.MkdirAll(oldroot, 0o700); err != nil {
-		return must(err, "mkdir .oldroot")
-	}
 	if err := sealBareRoot(newroot, &s); err != nil {
 		return err
 	}
@@ -264,16 +255,9 @@ func runInit(specPath string) error {
 			return err
 		}
 	}
-	if err := unix.PivotRoot(newroot, oldroot); err != nil {
-		return must(err, "pivot_root")
+	if err := pivotInto(newroot); err != nil {
+		return err
 	}
-	if err := unix.Chdir("/"); err != nil {
-		return must(err, "chdir /")
-	}
-	if err := unix.Unmount("/.oldroot", unix.MNT_DETACH); err != nil {
-		return must(err, "detach oldroot")
-	}
-	_ = os.Remove("/.oldroot")
 	dropBase() // the base's directory on the host: nothing of this sandbox stays there
 	dbg(s.Debug, "pivot_root done, old root detached")
 
@@ -450,6 +434,43 @@ func mountRoot(s *Spec, base, newroot string) (int, error) {
 		return 0, must(err, "mount overlay ("+opt+")")
 	}
 	return 0, nil
+}
+
+// pivotInto makes newroot — the assembled tree, a mount point of the
+// init's own making — the root, and detaches the old one. The old root is
+// stacked on the new root's own mount point (pivot_root(".", "."), as
+// pivot_root(2) describes) and detached from there through a descriptor:
+// nothing is made in the new root for it.
+//
+// Up to v0.3.85 the old root was pivoted to /.oldroot, a directory made
+// and removed in the root at every start. A terminal's root is its tile's
+// root layer, which the tile's sessions share — each through a
+// fuse-overlayfs of its own, with its own picture of the layer, and one
+// that turns the removal into a whiteout there. Two sessions starting at
+// once could find the name gone under them: "sandbox-init: make mount
+// point /.oldroot: no such file or directory", one start in a hundred with
+// four at once on a small machine (CI, 2026-11-29). A layer from before
+// keeps its whiteout of that name; nothing reads it.
+func pivotInto(newroot string) error {
+	old, err := unix.Open("/", unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return must(err, "open the old root")
+	}
+	defer unix.Close(old)
+	if err := unix.Chdir(newroot); err != nil {
+		return must(err, "chdir the new root")
+	}
+	if err := unix.PivotRoot(".", "."); err != nil {
+		return must(err, "pivot_root")
+	}
+	// (where "." is after a pivot is the kernel's to say: the descriptor is not)
+	if err := unix.Fchdir(old); err != nil {
+		return must(err, "chdir the old root")
+	}
+	if err := unix.Unmount(".", unix.MNT_DETACH); err != nil {
+		return must(err, "detach the old root")
+	}
+	return must(unix.Chdir("/"), "chdir /")
 }
 
 // kernelRootMount mounts a throwaway root (Spec.KernelRoot) with the

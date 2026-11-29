@@ -369,16 +369,6 @@ func mountBindsNoFollow(w *walk, binds []Bind, debug bool) error {
 	return nil
 }
 
-// oldroot makes the pivot's .oldroot in a NoFollow root as a real
-// directory, never through a symlink.
-func (w *walk) oldroot() error {
-	fd, err := w.point("/.oldroot", true, true, false)
-	if err == nil {
-		unix.Close(fd)
-	}
-	return err
-}
-
 // writeInRoot writes data to p (absolute, in the new root) before the pivot,
 // never through a symlink: p's directory is walked with pointAt (made where
 // missing), and a symlink or other non-file at p is replaced by a regular
