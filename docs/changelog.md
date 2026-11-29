@@ -12,6 +12,16 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-29
 
+- **Security (low): descriptors xbind was started with reached every
+  sandbox.** Whatever started xbind may leave descriptors open in it — a
+  supervisor's pipe, an IDE's socket, a CI runner's — and they are
+  inherited by every process xbind starts, so the code in a terminal, an
+  agent session, a backend or a tool run held them too (every release with
+  sandboxes). xbind now marks everything it was started with beyond
+  stdin, stdout and stderr close-on-exec, first thing: it goes no further.
+  A unit started by systemd passes none, so most installs were not
+  affected; `make dev` from an editor's terminal could be.
+
 - **A tool call could vanish from the agent's conversation after its
   backend restarted.** When the agent template's backend is swapped (a
   save, a rebuild) the page reads its conversations again; a call the

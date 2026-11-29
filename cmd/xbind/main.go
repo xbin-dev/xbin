@@ -55,6 +55,7 @@ func main() {
 		}
 	}
 
+	sandbox.SealInherited() // the daemon, first thing: its launcher's descriptors reach nothing it starts
 	cfg := &boot.Config{}
 	cfg.RegisterFlags(flag.CommandLine)
 	flag.Parse()

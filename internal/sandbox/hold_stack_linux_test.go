@@ -691,8 +691,16 @@ func TestHoldStackFailsClosed(t *testing.T) {
 		if stock == "" {
 			stackSkip(t, "XBIN_GOCRYPTFS_STOCK is not set: it names a gocryptfs WITHOUT -xbin-fuse-fd (any distribution's) — the case \"a stock binary is refused\" needs one")
 		}
-		refused("a stock gocryptfs", start(HoldVolume{Cipher: cipher, Bin: stock, Key: stackKey(t, stackPassword)}, ownOverlay),
-			"gocryptfs: it exited before serving the volume", "xbin-fuse-fd")
+		err := start(HoldVolume{Cipher: cipher, Bin: stock, Key: stackKey(t, stackPassword)}, ownOverlay)
+		if err != nil && strings.Contains(err.Error(), "start gocryptfs:") {
+			// a distribution's gocryptfs is linked against its libraries,
+			// and the hold has no loader for it: refused before it runs
+			// (an operator is told it lacks the mode earlier, by the probe,
+			// which runs it on the host)
+			refused("a stock gocryptfs", err, "start gocryptfs:")
+			return
+		}
+		refused("a stock gocryptfs", err, "gocryptfs: it exited before serving the volume", "xbin-fuse-fd")
 	})
 	t.Run("no gocryptfs", func(t *testing.T) {
 		refused("no gocryptfs", start(HoldVolume{Cipher: cipher, Bin: "/nonexistent/gocryptfs", Key: stackKey(t, stackPassword)}, ownOverlay), "open gocryptfs")

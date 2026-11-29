@@ -103,6 +103,10 @@ that a development xbind runs it as one global instance
 ([sealed.md](/docs/sealed.md) → Partitions need sandboxes). There is no
 terminal plane for one: no terminal, no dev layer, no coding agent.
 
+**A sandbox gets only the descriptors xbind hands it.** What xbind itself
+was started with beyond stdin, stdout and stderr — a supervisor's pipe, an
+IDE's socket — is closed to everything it starts.
+
 ## Confined tool runs (xbind's own work on your tile)
 
 Some work on your tile is done by xbind itself rather than by your code:

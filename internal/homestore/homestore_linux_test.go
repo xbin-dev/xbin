@@ -38,6 +38,10 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 2 && os.Args[1] == sandbox.InitArg {
 		sandbox.RunInit(os.Args[2])
 	}
+	// as xbind's main does: what this process was started with (a CI
+	// runner's pipes) is its launcher's, and goes to no sandbox —
+	// TestSandboxesCannotReachAHold counts every descriptor one inherits
+	sandbox.SealInherited()
 	code := m.Run()
 	for _, f := range afterTests {
 		f()
