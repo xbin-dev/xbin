@@ -962,6 +962,18 @@ async function handOff(page, ctx, check, wasOpen, skip) {
   if (!fake) check(false, 'the launcher offers the scripted "fake" coding agent (XBIN_AGENT_FAKE)');
   else if (sandboxed) (skip || log)('picking a coding agent on the launcher (its session, the words in its composer): this xbind runs tiles in sandboxes, where the scripted agent can\'t start — a run without HARNESS_ISOLATE covers it');
   else {
+    if (process.env.HARNESS_TRACE_TERM) {
+      await page.evaluate(() => {
+        const C = customElements.get('bx-agent'); const d = Object.getOwnPropertyDescriptor(C.prototype, 'draft');
+        if (d && !C.prototype.tracedDraft) {
+          C.prototype.tracedDraft = true;
+          Object.defineProperty(C.prototype, 'draft', { configurable: true, get() { return d.get.call(this); },
+            set(v) { console.log(`TRACE draft set ${JSON.stringify(String(v).slice(0, 20))} composer=${JSON.stringify((this.testApi?.().draft || '').slice(0, 20))} updated=${this.hasUpdated} t=${Math.round(performance.now())}`); d.set.call(this, v); } });
+        }
+        document.addEventListener('bx-session', (e) => console.log(`TRACE bx-session ${e.detail?.id} t=${Math.round(performance.now())}`), true);
+      });
+      page.on('console', (m) => { if (m.text().startsWith('TRACE')) log(m.text()); });
+    }
     await fake.click();
     await waitFor(page, (t, p) => { const f = t.frameFor(p)?.testApi(); const g = f && f.agent(f.tabs.length - 1); return !!g && g.status === 'idle' && !f.handoff; }, HAND_TILE, { timeout: 20000, label: 'the picked agent\'s session is idle' });
     const after = await fr(page, HAND_TILE, (f) => { const i = f.tabs.length - 1; return { tab: f.tabs[i], draft: f.agent(i).draft, n: f.tabs.length }; });

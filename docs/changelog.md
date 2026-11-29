@@ -12,6 +12,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-29
 
+- **The words a person handed a tile's coding agent could be lost.** The
+  workspace agent's "Hand this to <tile>'s own agent" opens the tile's
+  window on a new session's launcher with the words; picking a coding
+  agent puts them in its composer, unsent. When the new agent tab drew late
+  (it waits on more since this release's home changes), the window had
+  already taken the words back — the session was there, so its tab "held
+  them" — and the composer stayed empty. The tab takes them the moment
+  they are given.
 - **BREAKING — homes are encrypted: every person starts a new, empty
   home** (D254, D258, D262;
   [migration note](/docs/changes/2026-11-29-encrypted-homes.md)). Where the
