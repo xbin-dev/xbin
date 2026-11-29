@@ -120,6 +120,8 @@ final class XbinWorkspaceAgentRowsTests: XCTestCase {
         e.expect(heading, 30, "a start that offers the saved sign-in")
         let tick = button(e, "approval-signin-tick")
         e.wsScrollTo(tick)
+        // (the brief under it in reach too: the whole line above the decision bar, for the picture)
+        e.wsScrollTo(e.element("approval-brief"))
         XCTAssertFalse(tick.isSelected, "unticked")
         XCTAssertTrue(tick.label.contains("Use my Claude Code sign-in for this session") && tick.label.contains("Work"), tick.label)
         XCTAssertTrue(e.until(10) { tick.isEnabled }, "armed a moment after it shows")
