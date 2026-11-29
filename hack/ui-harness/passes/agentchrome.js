@@ -965,6 +965,13 @@ async function handOff(page, ctx, check, wasOpen, skip) {
     await fake.click();
     await waitFor(page, (t, p) => { const f = t.frameFor(p)?.testApi(); const g = f && f.agent(f.tabs.length - 1); return !!g && g.status === 'idle' && !f.handoff; }, HAND_TILE, { timeout: 20000, label: 'the picked agent\'s session is idle' });
     const after = await fr(page, HAND_TILE, (f) => { const i = f.tabs.length - 1; return { tab: f.tabs[i], draft: f.agent(i).draft, n: f.tabs.length }; });
+    // HARNESS_TRACE_TERM=1: what the new agent tab's element was given and drew, now and 3 s on (the words missing)
+    if (process.env.HARNESS_TRACE_TERM) {
+      const els = () => page.evaluate(() => { const out = []; const walk = (r) => { for (const el of r.querySelectorAll('*')) { if (el.localName === 'bx-agent') out.push({ input: el.draft ?? null, drafted: el.testApi?.().draft ?? null, session: el.getAttribute('session'), status: el.testApi?.().status }); if (el.shadowRoot) walk(el.shadowRoot); } }; walk(document); return out; });
+      log(`TRACE agent elements now: ${JSON.stringify(await els())}`);
+      await page.waitForTimeout(3000);
+      log(`TRACE agent elements 3 s on: ${JSON.stringify(await els())}`);
+    }
     await page.waitForTimeout(300); // (a negative: the words wait for Send)
     check(after.n === tabs0 + 1 && after.tab.provider === 'fake' && after.draft === DRAFT_SEEN && !sent.some((p) => /\/queue$/.test(p)),
       `picking a coding agent starts its session with the words in its composer, unsent (${JSON.stringify({ n: after.n, provider: after.tab.provider, draft: after.draft, sent })})`);
