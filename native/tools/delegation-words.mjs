@@ -14,12 +14,16 @@
 process.env.TZ = 'UTC';
 const W = await import(new URL('../../web/agent-chrome-words.js', import.meta.url).href);
 const P = await import(new URL('../../web/agent-plan-words.js', import.meta.url).href); // a plan's review (DelegationPlanWords.swift)
-const { trustWords, offerWords } = await import(new URL('../../web/agent-signins.js', import.meta.url).href); // whose tile it is, for a start's trust need (D230)
+const { trustWords, offerWords, dayWords } = await import(new URL('../../web/agent-signins.js', import.meta.url).href); // whose tile it is, for a start's trust need (D230)
 const SW = await import(new URL('../../web/agent-start-words.js', import.meta.url).href); // the start the person picks, a follow-up, a message (D250–D253)
 const { withSeenText } = SW; // how much of a start's brief was on screen (D252)
+const RW = await import(new URL('../../web/agent-row-words.js', import.meta.url).href); // what a row of Waiting for you decides (D266)
 
 export const NOW = Date.parse('2026-11-16T10:16:00Z');
 const t = (s) => `2026-11-16T${s}Z`;
+// xbind's sentences for a replacement (D265; internal/delegation)
+const REPLACES_LINE = 'This replaces an earlier request from your agent, which is now withdrawn: nothing you allowed for that one carries over.';
+const REPLACES_SET_LINE = 'This replaces an earlier proposal from your agent, which is now withdrawn.';
 
 const call = (o = {}) => ({ id: 'rq_call', user: 'ana', agent: 'xbin/wsagent', kind: 'call', method: 'POST', target: 'apps/invoices/links/rebuild?dry=0',
   tile: 'apps/invoices', contentType: 'application/json', body: '{"customer":"acme","notify":true}', bodyShown: true, bodySize: 34,
@@ -63,6 +67,9 @@ export const requests = [
   // a body longer than a sheet shows at once: its first CLIP characters (code points, an emoji one), and a note that says so
   call({ id: 'rq_long', body: 'é😀ab'.repeat(1100), bodySize: Buffer.byteLength('é😀ab'.repeat(1100)) }),
   call({ id: 'rq_soon', expires: t('10:16:20'), created: '0001-01-01T00:00:00Z' }),
+  // a request that replaced an earlier one in one step (D265): xbind's sentence, and the one it replaced
+  call({ id: 'rq_replaces', replaces: { id: 'rq_old', created: t('10:00:00'), line: REPLACES_LINE } }),
+  call({ id: 'rq_replaced', state: 'withdrawn', replacedBy: 'rq_replaces', decided: t('10:14:00') }),
   session(),
   // the default of a start the agent asks for: its coding agent's work mode, which acts without asking (D251)
   session({ asks: false, mode: 'auto', net: 'internet', api: false, model: '', credentials: 'own' }, { id: 'rq_never' }),
@@ -146,6 +153,9 @@ export const changesets = [
   { id: 'cs_future', title: 't', state: 'scheduled', created: t('09:00:00'), expires: '2026-11-23T09:00:00Z', items: [item(1)] },
   { id: 'cs_by_xbin', title: 't', state: 'withdrawn', withdrawnBy: 'xbin', created: t('09:00:00'), expires: '2026-11-23T09:00:00Z', items: [item(1)] },
   { id: 'cs_ff', title: 't', state: 'partial', created: t('09:00:00'), expires: '2026-11-23T09:00:00Z', items: [item(1, { result: 'applied' }), item(2, { result: 'failed', error: 'x' }), item(3, { result: 'stale' })] },
+  // a proposal that replaced an earlier one (D265)
+  { id: 'cs_replaces', title: 'Wire up the export, again', state: 'proposed', created: t('09:10:00'), expires: '2026-11-23T09:10:00Z', replaces: { id: 'cs_1', created: t('09:00:00'), line: REPLACES_SET_LINE },
+    items: [item(1)] },
 ];
 
 export const approvals = [
@@ -172,6 +182,9 @@ export const audit = [
   { ts: t('09:58:00'), method: 'POST', path: '/api/apps/orders/rows', tile: 'apps/orders', class: 'tile-write', dryRun: true, status: 200 },
   { ts: t('09:57:00'), method: 'POST', path: '/api/xbin/delegate/requests', class: 'act', status: 200 },
   { ts: t('09:56:00'), method: 'DELETE', path: '/api/xbin/delegate/requests/rq_1', class: 'act', status: 200 },
+  // a replacement's row for the one it replaced (D265)
+  { ts: t('09:55:30'), method: 'DELETE', path: '/api/xbin/delegate/requests/rq_2', class: 'act', status: 200, under: 'replaced' },
+  { ts: t('09:55:20'), method: 'DELETE', path: '/api/xbin/delegate/changesets/cs_2', class: 'act', status: 200, under: 'replaced' },
   { ts: t('09:55:00'), method: 'POST', path: '/api/xbin/delegate/changesets', class: 'act', status: 200 },
   { ts: t('09:54:00'), method: 'POST', path: '/api/xbin/delegate/sessions', class: 'act', status: 200 },
   { ts: t('09:53:00'), method: 'PATCH', path: '/api/xbin/delegate/sessions/h1', class: 'act', status: 200 },
@@ -193,7 +206,7 @@ export const audit = [
 ];
 
 const S = (o = {}) => ({ user: 'ana', workspace: true, paused: false, adminChanges: false, canAdminChanges: false, pendingRequests: 2, standingApprovals: 1, openChangeSets: 1, access: true, agent: 'xbin/wsagent', workspaceAt: t('09:12:00'),
-  takes: ['seen-text', 'seen-session', 'retry-continue', 'device-message'], ...o }); // (what this xbind's approve takes: D253)
+  takes: ['seen-text', 'seen-session', 'retry-continue', 'device-message', 'seen-text-kinds'], ...o }); // (what this xbind's approve takes: D253, D266)
 export const states = [
   { name: 'page', state: S(), llm: { configured: true }, admin: false },
   { name: 'no-state', state: null, llm: null, admin: false },
@@ -334,6 +347,10 @@ export const startCases = [
   // the review's H1: a new session was approved instead of the offered one and failed — Try again says new, or continue
   [{ ...st({ continue: CONT, prompt: FOLLOW, mode: 'default', asks: true }, { id: 'rq_st_failed_offer' }), state: 'failed', failure: { why: "the coding agent didn't start", retry: true },
     chosen: { provider: 'claude', model: '', mode: 'default' } }, [['cont', true], ['cont', false]]],
+  // a coding agent that would begin signed out with nothing saved (D267): the line above the buttons, Start signed out
+  [st({ provider: 'gemini', providerName: 'Gemini CLI', mode: 'autoEdit', signIn: 'needed', signInId: '', net: 'internet',
+    choices: { harnesses: [{ ...HS[2], signInId: undefined, signInTrust: undefined }, HS[1]] }, from: { harness: 'agent', model: 'default', mode: 'default' } }, { id: 'rq_st_signed_out' }),
+    [['harness', 'codex'], ['harness', 'gemini']]],
   // a long brief: clipped on the sheet until Show all
   [st({ prompt: `Goal: ${'é'.repeat(4100)}` }, { id: 'rq_st_long', body: '{"cwd":"apps/eui","kind":"agent"}' }), []], // (the sheet reads preview.session.prompt, never the body: D252)
 ];
@@ -368,7 +385,11 @@ function played(req, steps) {
         signInId: ps.signInId ?? '', trust: !!ps.signInTrust },
       session: { ...sessionVector(p), brief: undefined },
       // the Allow (Start, Send, Try again): with the brief as the sheet shows it, clipped and after Show all
-      allow: [false, true].map((all) => SW.sheetBody(req, pick, W.clipText(brief, all).text, W.approveBody(p, 'once'))) });
+      allow: [false, true].map((all) => SW.sheetBody(req, pick, W.clipText(brief, all).text, W.approveBody(p, 'once'))),
+      // its sign-in (D266, D267): whether only its sheet may decide it, whether it would begin signed out — unticked and
+      // with the saved sign-in ticked — and the Allow with that tick, after Show all
+      signinDecision: SW.signinDecision(req, pick), signedOut: [SW.signedOutStart(req, pick, {}), SW.signedOutStart(req, pick, { signin: true })],
+      allowTicked: SW.sheetBody(req, pick, W.clipText(brief, true).text, W.approveBody(p, 'once', '', { signin: true })) });
   };
   look(null);
   for (const step of steps) {
@@ -404,6 +425,113 @@ out2.batch = { requests: pendingRows.map((r) => r.id), failed: failedRows.map((r
 out2.sheet = { ...SW.SHEET, from: { ...SW.FROM }, modeFact: W.MODE_FACT, appRowLines: SW.APP_ROW_LINES, appRowChars: SW.APP_ROW_CHARS, rowFitLines: SW.ROW_FIT_LINES, rowFitChars: SW.ROW_FIT_CHARS,
   rowLines: SW.ROW_LINES, rowChars: SW.ROW_CHARS, failedHead: W.FAILED_HEAD, tryAgain: W.TRY_AGAIN, seenText: SW.SEEN_TEXT,
   textBytes: ['', 'a', 'é', '😀', 'é😀ab'].map((x) => [x, SW.textBytes(x)]) };
+out2.sheet.signedOut = { line: SW.SIGNED_OUT.line('Claude Code'), start: SW.SIGNED_OUT.start };
+
+// ---- a row of Waiting for you that decides (D266; web/agent-row-words.js) ----
+// Each request as xbind answers it: the Allow its row offers (rowAllow, null: Deny and Review… only), its Deny, whether
+// the app's row offers it (its own fit: the whole text on a phone's row), what the row's Allow sends (with how much of
+// the text was on screen: all of it) — the same body as the sheet's Allow as it first shows (sheetBody), which this
+// generator checks — the bound text, and the row's asked parts.
+const C = (o = {}) => call({ id: 'rq_row_call', bodySize: 33, ...o });
+const T = (create, o = {}) => ({ ...call({ id: 'rq_row_tmpl', kind: 'template', method: 'POST', target: 'xbin/templates/new', tile: '', body: '{"template":"starter","path":"apps/dice"}',
+  bodySize: 41, summary: 'A tile for the dice tool.', preview: { class: 'act', create } }), ...o });
+const WB = (o = {}, p = {}) => web({ id: 'rq_row_web', preview: { class: 'web', url: 'https://status.example.com/incidents?since=today', host: 'status.example.com', ...p }, ...o });
+const CX = (session = {}, o = {}) => st({ provider: 'codex', providerName: 'Codex', mode: 'agent', model: '', signIn: 'connector', signInId: '', from: { harness: 'tile', model: 'default', mode: 'default' }, ...session },
+  { id: 'rq_row_start', ...o });
+export const rowCases = [
+  C(), call(), // (the corpus's own call says 34 bytes of a 33-byte body: not what xbind shows, so no Allow)
+  C({ id: 'rq_row_call_ct', contentType: 'application/json; charset=utf-8' }),
+  C({ id: 'rq_row_call_get', method: 'GET' }), C({ id: 'rq_row_call_head', method: 'HEAD' }),
+  call({ id: 'rq_row_call_bin', body: '', bodyShown: false, bodyBinary: true, bodySize: 3355443, preview: { class: 'tile-write', tile: 'apps/files', body: { binary: true, size: 3355443, sha256: 'ffee' } } }),
+  call({ id: 'rq_row_call_long', body: 'é😀ab'.repeat(1100), bodySize: Buffer.byteLength('é😀ab'.repeat(1100)) }),
+  call({ id: 'rq_row_call_7lines', body: Array(7).fill('ab').join('\n'), bodySize: 20, contentType: 'text/plain' }),
+  call({ id: 'rq_row_call_none', body: '', bodySize: 0, method: 'DELETE', target: 'apps/ledger/rows/7', tile: 'apps/ledger', preview: { class: 'tile-write', tile: 'apps/ledger', level: 'owner' } }),
+  C({ id: 'rq_row_call_web', preview: { class: 'tile-write', tile: 'apps/invoices', readWeb: true } }),
+  C({ id: 'rq_row_call_warn', preview: { class: 'tile-write', tile: 'apps/invoices', warnings: ['PUBLIC: x'] } }),
+  C({ id: 'rq_row_call_key', preview: { class: 'tile-write', tile: 'apps/invoices', somethingNew: 1 } }),
+  C({ id: 'rq_row_call_cls', preview: { class: 'act', tile: 'apps/invoices' } }),
+  C({ id: 'rq_row_call_type', contentType: 'application/octet-stream' }),
+  C({ id: 'rq_row_call_hidden', target: 'apps/invoices/links/\u202Erebuild' }), C({ id: 'rq_row_call_tab', target: 'apps/invoices/links\trebuild' }),
+  C({ id: 'rq_row_call_bidi_body', body: '{"a":"\u202Eb"}', bodySize: Buffer.byteLength('{"a":"\u202Eb"}') }),
+  C({ id: 'rq_row_call_notile', tile: '' }),
+  // a new tile: the template, the place and whose, as xbind read them
+  T({ template: 'starter', path: 'apps/dice', owner: 'user:ana' }),
+  T({ owner: 'org:sales' }, { id: 'rq_row_tmpl_org', body: '{}', bodySize: 2 }), T({ owner: '' }, { id: 'rq_row_tmpl_ws', body: '{}', bodySize: 2 }),
+  T({ owner: 'user:bob', partition: 'user:bob' }, { id: 'rq_row_tmpl_bob', body: '{}', bodySize: 2 }), T({}, { id: 'rq_row_tmpl_unsaid', body: '{}', bodySize: 2 }),
+  T({ template: 'starter', path: 'apps/dice', owner: 'user:ana', more: true }, { id: 'rq_row_tmpl_key' }),
+  { ...T(undefined), id: 'rq_row_tmpl_none', preview: { class: 'act' } },
+  // a web page: its whole address
+  WB(), WB({ id: 'rq_row_web_bare' }, { host: undefined }), WB({ id: 'rq_row_web_read' }, { readWeb: true }), WB({ id: 'rq_row_web_why' }, { why: 'This conversation holds data of Sales', orgs: ['sales'] }),
+  WB({ id: 'rq_row_web_hidden' }, { url: 'https://status.example.com/\u200Bx' }), WB({ id: 'rq_row_web_long' }, { url: `https://status.example.com/${'a'.repeat(400)}` }),
+  // an MCP tool of the workspace's tiles: the server, the tool, its mark, the arguments
+  mcp({ id: 'rq_row_mcp' }), mcp({ id: 'rq_row_mcp_ro', preview: { class: 'mcp', tile: 'apps/dice', server: 'apps/dice', tool: 'roll_dice', readOnly: true, arguments: '{}' } }),
+  mcp({ id: 'rq_row_mcp_changed', preview: { class: 'mcp', tile: 'apps/dice', server: 'apps/dice', tool: 'wipe', arguments: '{}', changed: ['description'] } }),
+  mcp({ id: 'rq_row_mcp_out', tile: 'ext:tracker@1a', preview: { class: 'mcp', server: 'ext:tracker', serverName: 'Tracker', host: 'mcp.tracker.example', outside: true, tool: 'post', arguments: '{}' } }),
+  mcp({ id: 'rq_row_mcp_notool', preview: { class: 'mcp', tile: 'apps/dice', server: 'apps/dice', tool: '', arguments: '{}' } }),
+  mcp({ id: 'rq_row_mcp_noargs', preview: { class: 'mcp', tile: 'apps/dice', server: 'apps/dice', serverName: 'Dice', tool: 'clear' } }),
+  // a tile agent's start, as its sheet preselects it — and every start only its sheet may decide
+  CX(), CX({ model: 'xbin/big', net: 'internet', api: false }, { id: 'rq_row_start_net' }),
+  CX({ briefBy: 'xbin', prompt: XBIN_BRIEF }, { id: 'rq_row_start_xbin' }),
+  CX({ home: { mode: 'fresh' } }, { id: 'rq_row_start_fresh' }), CX({ home: { mode: 'own', trusted: true } }, { id: 'rq_row_start_own' }),
+  CX({ home: { mode: 'fresh', trust: { tile: 'apps/eui', basis: 'tb_1', ownerKind: 'person', owner: 'bob', editors: [], allowed: true } } }, { id: 'rq_row_start_home_q' }),
+  CX({ provider: 'opencode', providerName: 'OpenCode', mode: '' }, { id: 'rq_row_start_oc' }),
+  CX({ mode: 'agent-full-access' }, { id: 'rq_row_start_bypass' }), CX({ modeNotTaken: 'agent-full-access' }, { id: 'rq_row_start_not_taken' }),
+  CX({ continue: CONT, prompt: FOLLOW }, { id: 'rq_row_start_cont' }), CX({ resume: 'ses_1' }, { id: 'rq_row_start_resume' }),
+  CX({ vm: true }, { id: 'rq_row_start_vm' }), CX({ gpu: 'all' }, { id: 'rq_row_start_gpu' }), CX({ readWeb: undefined }, { id: 'rq_row_start_read', preview: undefined }),
+  CX({ prompt: 'Goal: pay \u202Eevil\u202C now' }, { id: 'rq_row_start_hidden' }), CX({ prompt: `Goal: ${'x'.repeat(420)}` }, { id: 'rq_row_start_long' }),
+  st({}, { id: 'rq_row_start_signin' }), // Claude Code offers the saved sign-in: its tick is the sheet's
+  st({ provider: 'gemini', providerName: 'Gemini CLI', mode: 'autoEdit', signIn: 'needed', signInId: '' }, { id: 'rq_row_start_needed' }), // a sign-in first
+  st({ choices: undefined }, { id: 'rq_row_start_old' }),
+  { ...CX({}, { id: 'rq_row_start_failed' }), state: 'failed', failure: { why: 'x', retry: true } },
+  CX({}, { id: 'rq_row_start_replaces', replaces: { id: 'rq_old', created: t('10:00:00'), line: REPLACES_LINE } }),
+  // what a row never allows: a message (its own row, inPlace), a kind this chrome doesn't know
+  msg({}, { id: 'rq_row_msg' }), { ...C({ id: 'rq_row_future' }), kind: 'something-new' },
+];
+// (a start's preview that read the web)
+rowCases.find((r) => r.id === 'rq_row_start_read').preview = { ...CX().preview, readWeb: true };
+out2.rowAllow = rowCases.map((json) => {
+  const a = RW.rowAllow(json);
+  const pick = json.kind === 'session' ? SW.pickOf(json) : null;
+  const rowBody = a && (a.seenText ? withSeenText(a.body, a.text) : a.body);
+  if (a) {
+    const sheet = SW.sheetBody(json, pick, a.text, W.approveBody(pick ? SW.picked(json, pick) : json, 'once'));
+    if (JSON.stringify(sheet) !== JSON.stringify(rowBody)) throw new Error(`${json.id}: the row's Allow sends ${JSON.stringify(rowBody)}, the sheet's ${JSON.stringify(sheet)}`);
+  }
+  return { json, allow: a, deny: RW.rowDeny({ kind: 'request', review: true }, json), app: !!(a && SW.appRowFits(a.text)), rowBody, boundText: SW.boundText(json),
+    parts: SW.askedParts(json, NOW), signinDecision: SW.signinDecision(json) };
+});
+out2.rowDeny = [[{ kind: 'changeset', review: true }, null], [{ kind: 'changeset', review: false }, null], [{ kind: 'retry' }, null], [{ kind: 'session' }, null]]
+  .map(([row, req]) => ({ row, deny: RW.rowDeny(row, req) }));
+out2.freshHome = 'A fresh home here: nothing from your home is visible to this tile.';
+
+// ---- a session the person's workspace agent started that waits for their sign-in (D267; agent-start-words.js batch) ----
+const signinSessions = [
+  { id: 'ts-s1', cwd: 'apps/crm', kind: 'agent', provider: 'claude', status: 'idle', origin: 'agent', needsSignin: true, created: t('10:00:00') },
+  { id: 'ts-s2', cwd: 'apps/eui', kind: 'agent', provider: 'opencode', providerName: 'OpenCode CLI', status: 'error', origin: 'agent', needsSignin: true, updated: t('10:01:00') },
+  { id: 'ts-s3', cwd: '', tile: 'apps/x', kind: 'agent', provider: 'newcli', status: 'idle', origin: 'agent', needsSignin: true, waitingSince: t('10:02:00') },
+  { id: 'ts-s4', kind: 'agent', provider: '', origin: 'agent', needsSignin: true, created: t('10:03:00') },
+  { id: 'ts-s5', cwd: 'apps/own', kind: 'agent', provider: 'claude', origin: '', needsSignin: true }, // a person's own: the card, not a row
+  { id: 'ts-s6', cwd: 'apps/crm', kind: 'agent', provider: 'claude', origin: 'agent', status: 'idle' },
+];
+out2.signinRows = { sessions: signinSessions,
+  rows: SW.batch({ sessions: signinSessions }, NOW).filter((r) => r.signin).map((r) => ({ id: r.id, tile: r.tile, title: r.title, chips: r.chips, parts: r.parts, action: r.action, review: r.review, at: r.at })) };
+
+// ---- the person's saved sign-ins as a session's card and the app name them (D267: never mint beside a usable one) ----
+const DAY = 86400000;
+export const signinList = { available: true, harnesses: [
+  { id: 'claude', name: 'Claude Code', signins: [
+    { id: 'si_9', harness: 'claude', name: 'Work', kind: 'setup-token', default: true, createdAt: NOW - 30 * DAY, expiresAt: NOW + 200 * DAY, refusedAt: 0, refused: '' },
+    { id: 'si_old', harness: 'claude', name: 'Old', kind: 'setup-token', default: false, refusedAt: NOW - 2 * DAY, refused: 'the API refused it (401)' }] },
+  { id: 'codex', name: 'Codex', signins: [{ id: 'si_3', harness: 'codex', name: 'Key', kind: 'api-key', default: true, refusedAt: NOW - 3600e3, refused: 'invalid key' }] },
+  { id: 'gemini', name: 'Gemini CLI', signins: [{ id: 'si_1', harness: 'gemini', name: 'Expired', kind: 'setup-token', default: true, expiresAt: NOW - 1000 }] },
+  { id: 'opencode', name: 'OpenCode', signins: [{ id: 'si_5', harness: 'opencode', name: 'Spare', kind: 'api-key', default: false }] }] };
+// the saved default that would serve: not expired, not refused by its coding agent (web/agent-signin.js _usable)
+const usable = (h) => { const sg = (h.signins || []).find((x) => x.default); return sg && !sg.refusedAt && !(sg.expiresAt && sg.expiresAt < NOW) ? sg.id : ''; };
+// a refused one, as the list says it (web/agent-signin-list.js)
+const refusedWords = (sg) => (sg.refusedAt ? `refused ${dayWords(sg.refusedAt, NOW)}: sign in again` : '');
+out2.signins = { json: signinList, harnesses: signinList.harnesses.map((h) => ({ id: h.id, usable: usable(h), signins: h.signins.map((sg) => ({ id: sg.id, refused: refusedWords(sg) })) })),
+  days: [0, NOW, NOW - 3600e3, NOW - DAY, NOW - 2 * DAY, NOW - 59 * DAY, NOW - 60 * DAY].map((ms) => [ms, dayWords(ms, NOW)]) };
+
 for (const c of plans) {
   const ticks = P.planTicks(c);
   const every = c.items.filter((it) => P.canTick(c, c.items.map((x) => x.n), it)).map((it) => it.n);
@@ -537,6 +665,13 @@ export const demo = {
   followups: ['rq_st', 'rq_st_cont', 'rq_m', 'rq_m_signin', 'rq_m_lines', 'rq_m_clip', 'rq_st_cont_xbin'].map((id) => [...startCases.map(([j]) => j), ...messageCases].find((r) => r.id === id)),
   followupsFailed: startCases.map(([j]) => j).filter((r) => r.id === 'rq_st_failed'),
   signins: { harnesses: [{ id: 'claude', name: 'Claude Code', signins: [{ id: 'si_9', harness: 'claude', name: 'Work', kind: 'setup-token' }] }] },
+  // -XbinAgentDemo rows (D266, D265): what a row of Needs you decides — a tile call, a new tile, a web page, an MCP tool and a
+  // start its row allows whole; a start whose saved sign-in only its sheet ticks; a start that replaced an earlier one; a
+  // plan (Reject and Review…) — with the person's saved sign-ins, one refused (D267)
+  rows: ['rq_row_call', 'rq_row_tmpl', 'rq_row_web', 'rq_row_mcp', 'rq_row_start', 'rq_row_start_signin', 'rq_row_start_replaces', 'rq_row_call_long']
+    .map((id) => rowCases.find((r) => r.id === id)),
+  rowsPlan: byId(plans, 'pl_dice'),
+  rowsSignins: signinList,
 };
 const Q3 = '"'.repeat(3);
 export function demoSwift() {
