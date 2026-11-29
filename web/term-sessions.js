@@ -163,6 +163,10 @@ export function tabsFrom(server, local) {
       ...((s.home ?? was?.home) ? { home: s.home ?? was.home } : {}), // which home it mounts: theirs, or the tile's fresh home (D255)
       baseOutdated: !!was?.baseOutdated,
       ...(was?.run ? { run: was.run } : {}),
+      // the composer's first words a launcher handed an agent tab (open({session:
+      // "new", draft})): kept as `run` is — a listing that absorbs the tab before
+      // its agent element first drew it otherwise lost them
+      ...(was?.draft ? { draft: was.draft } : {}),
     });
   }
   // An AGENT tab whose session the server no longer lists is kept, marked
