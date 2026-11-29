@@ -57,7 +57,8 @@ async function rowChecks({ page, S, check, refresh, sentTo, armed, text, shot, w
   // A: a row Allow; B: its twin, allowed on the sheet; C: one its row can't show whole — denied from its row
   const kinds = [
     ['call', F.call('ca'), F.call('cb'), F.call('cc', '', { bodyBinary: true, bodyShown: false, body: '', bodySize: 9, preview: { class: 'tile-write', tile: 'apps/mail', body: { binary: true, size: 9, sha256: 'ff' } } }), 'Allow once'],
-    ['start', F.start('sa'), F.start('sb'), F.start('sc', { signInId: 'si_harness01' }), 'Start'],
+    // (the saved sign-in's line alone is the row's own tick, D267 — agentsigninrows.js: with the trust line it is the sheet's)
+    ['start', F.start('sa'), F.start('sb'), F.start('sc', { signInId: 'si_harness01', signInTrust: { tile: 'apps/crawler', basis: 'tb_rows', ownerKind: 'org', owner: 'org:sales', allowed: true } }), 'Start'],
     ['template', F.tmpl('ta'), F.tmpl('tb'), F.tmpl('tc', '{"source":"counter-go","path":"apps/t‮aly"}'), 'Create the tile'],
     ['web', F.web('wa'), F.web('wb'), F.web('wc', { readWeb: true }), 'Read this page'],
     ['mcp', F.mcp('ma'), F.mcp('mb'), F.mcp('mc', { outside: true, host: 'mcp.tracker.example' }), 'Allow once'],

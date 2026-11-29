@@ -15,8 +15,10 @@
  *                         Show all, Send and Deny beside Review… — and so
  *                         is any request whose row shows all it binds
  *                         (D266, agent-row-words.js: Allow once, Start,
- *                         Create the tile, Read this page); Deny (Reject)
- *                         is on every row that decides
+ *                         Create the tile, Read this page) — a start whose
+ *                         one sign-in decision is the saved sign-in's tick
+ *                         with that tick on its row, unticked (D267); Deny
+ *                         (Reject) is on every row that decides
  *   <bx-agent-approvals>  the standing approvals, each with Take back
  *   <bx-agent-activity>   "What my agent did": the audit log in sentences
  *                         (Changes · Refused · Everything)
@@ -45,7 +47,7 @@ import { WidenGuard, shown, hiddenLine, signinName } from '/vendor/bx-agent-appr
 import { uncovered } from '/vendor/agent-armed.js';
 import '/vendor/bx-agent-permits.js';
 import { standingRow, STANDING_NOTE, didByDay, DID_FILTERS, DID_NOTE, clock, stateWords, setupSteps, SETUP_INTRO, dockState, sessionModes, notOffered, MODE_DEFAULT, netPrefs, CHOICES, stopWords } from '/vendor/agent-chrome-words.js';
-import { batch, batchTitle, rowText, withSeenText, SHEET } from '/vendor/agent-start-words.js';
+import { batch, batchTitle, rowText, withSeenText, SHEET, SIGNED_OUT } from '/vendor/agent-start-words.js';
 import { rows as needRows } from '/vendor/agent-row-words.js';
 
 // an element that draws the store: it subscribes while it is in the page
@@ -60,7 +62,7 @@ class StoreView extends LitElement {
 }
 
 export class BxAgentNeeds extends StoreView {
-  static properties = { _err: { state: true }, _busy: { state: true }, _all: { state: true }, _stop: { state: true }, _rowErr: { state: true } };
+  static properties = { _err: { state: true }, _busy: { state: true }, _all: { state: true }, _stop: { state: true }, _rowErr: { state: true }, _ticked: { state: true } };
   static styles = [chromeCss, css`:host { display: block; background: var(--bx-panel-2, #262730); border-bottom: 1px solid var(--bx-border-strong, #666A7E);
     box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6)); max-height: 60vh; overflow: auto; }
     .hd { padding: 8px 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .hd h3 { color: var(--bx-text, #E9EAF0); } .hd .grow { flex: 1; }
@@ -70,26 +72,50 @@ export class BxAgentNeeds extends StoreView {
     .list > li.dec .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; align-self: flex-end; }
     .line { overflow-wrap: anywhere; white-space: pre-wrap; }
     pre.body.row { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; }
-    .opening { margin-top: 4px; } .banner { margin: 0 12px 8px; }`];
+    .opening { margin-top: 4px; } .banner { margin: 0 12px 8px; }
+    label.tick { display: flex; gap: 6px; align-items: flex-start; margin-top: 4px; } label.tick input { margin-top: 3px; flex: none; }`];
 
   // _over: the rows whose text box overflows as laid out now (measured after each render and on every resize — a row
   // not measured yet counts as overflowing); _end: the shown-whole rows whose box was scrolled to its end (D252);
   // _stop: xbind's refusal of an Allow sent from a row (the agent stopped meanwhile): no row offers Allow then;
-  // _rowErr: {id, text} — why a row's Allow decided nothing (what it showed changed), on that row
-  constructor() { super(); this._err = ''; this._busy = ''; this._all = new Set(); this._shownAt = new WeakMap(); this._order = ''; this._over = new Map(); this._end = new Set(); this._fitsWas = new Map(); this._stop = ''; this._rowErr = null; }
+  // _rowErr: {id, text} — why a row's Allow decided nothing (what it showed changed), on that row; _ticked: the rows whose
+  // own sign-in tick (D267) their person ticked — row and sign-in, in this element only: never remembered, never ticked
+  // for them; the tick answers as the sheet's does (WidenGuard: their own click, a moment after it shows, never Enter)
+  constructor() {
+    super(); this._err = ''; this._busy = ''; this._all = new Set(); this._shownAt = new WeakMap(); this._order = ''; this._over = new Map(); this._end = new Set(); this._fitsWas = new Map(); this._stop = ''; this._rowErr = null;
+    this._ticked = new Set(); this._widen = new WidenGuard(this);
+  }
   connectedCallback() {
     super.connectedCallback(); this.store.readSessions();
     this._ro = new ResizeObserver(() => this._measure());
   }
   disconnectedCallback() { super.disconnectedCallback(); this._ro?.disconnect(); this._ro = null; }
   /** rearm(): every permission card, and every row's Allow and Deny, waits again (something brought the tray into view — a page's message may). */
-  rearm() { for (const p of this.renderRoot.querySelectorAll('bx-agent-permits')) p.rearm(); this._shownAt = new WeakMap(); this.requestUpdate(); }
+  rearm() { for (const p of this.renderRoot.querySelectorAll('bx-agent-permits')) p.rearm(); this._shownAt = new WeakMap(); this._widen.rearm(); this.requestUpdate(); }
   // when each row's Allow and Deny came into view: they answer as Allow on the sheet does — not before CHOICES.armMs.
   // The list changing — a row gone (the agent can withdraw its own request), one come, the order — moves rows under
-  // the pointer: every row's buttons wait again then (D251 review L1)
+  // the pointer: every row's buttons, and its sign-in tick, wait again then (D251 review L1)
   willUpdate() {
-    const order = batch(this.store).map((r) => `${r.kind}:${r.id}`).join(' ');
-    if (order !== this._order) { this._order = order; this._shownAt = new WeakMap(); }
+    const list = batch(this.store), order = list.map((r) => `${r.kind}:${r.id}`).join(' ');
+    if (order !== this._order) {
+      this._order = order; this._shownAt = new WeakMap(); this._widen.rearm();
+      const ids = new Set(list.map((r) => r.id));
+      if ([...this._ticked].some((k) => !ids.has(k.split('\n')[0]))) this._ticked = new Set([...this._ticked].filter((k) => ids.has(k.split('\n')[0])));
+    }
+  }
+  // a row's own sign-in tick (D267), by the request and the sign-in it offers: ticked by its person, now
+  _tickKey(r) { return r.allow && r.allow.tick ? `${r.id}\n${r.allow.tick.id}` : ''; }
+  _isTicked(r) { const k = this._tickKey(r); return !!k && this._ticked.has(k); }
+  // Start waits for the tick where the start would begin signed out without it (starting signed out is the sheet's)
+  _held(r) { return !!(r.allow && r.allow.tick && r.allow.tick.out && !this._isTicked(r)); }
+  _tick(e, r) {
+    const k = this._tickKey(r);
+    if (!k) return;
+    const next = new Set(this._ticked);
+    if (e.target.checked) next.add(k); else next.delete(k);
+    this._ticked = next;
+    // what the row's buttons send changed under them: they wait again, as for any change of the list
+    for (const b of this.renderRoot.querySelectorAll(`li[data-id="${r.id}"] button[data-send], li[data-id="${r.id}"] button[data-deny]`)) this._shownAt.delete(b);
   }
   updated() {
     for (const el of this.renderRoot.querySelectorAll('button[data-send], button[data-deny]')) if (!this._shownAt.has(el)) this._shownAt.set(el, performance.now());
@@ -147,16 +173,19 @@ export class BxAgentNeeds extends StoreView {
   // why, in the place of every row's Allow; what the row showed changed since — the list read again, and why on the row
   async _send(e, r) {
     const d = this._d(r);
-    if (!d || !this._armedClick(e) || this._sendable(r) !== 'send') return; // all of it on screen, or no Allow (D251 review H1, D252)
+    if (!d || !this._armedClick(e) || this._sendable(r) !== 'send' || this._held(r)) return; // all of it on screen, or no Allow (D251 review H1, D252)
     this._busy = r.id; this._err = ''; this._rowErr = null;
-    // with how much of the text was on screen when its person clicked: xbind allows only all of it (D252, D266)
+    // with how much of the text was on screen when its person clicked: xbind allows only all of it (D252, D266) — and a
+    // start's sign-in as its row's tick stands (D267: the sheet's Start, ticked or not)
     const shownText = d.text ? rowText(d.text, this._all.has(r.id), d.byXbin).shown : '';
-    const res = await this.store.approve(r.id, d.seenText === false ? d.body : withSeenText(d.body, shownText));
+    const body = this._isTicked(r) ? r.allow.tick.body : d.body;
+    const res = await this.store.approve(r.id, d.seenText === false ? body : withSeenText(body, shownText));
     this._busy = '';
     if (res.ok || res.gone) return;
     if (res.stopped) { this._stop = res.stopped; return; }
     if (res.changed) {
       this._all = new Set([...this._all].filter((x) => x !== r.id)); this._end = new Set([...this._end].filter((x) => x !== r.id));
+      this._ticked = new Set([...this._ticked].filter((k) => k.split('\n')[0] !== r.id)); // (ticked for what it showed)
       this._rowErr = { id: r.id, text: res.error };
       await this.store.readRequests();
       this._shownAt = new WeakMap(); // (what it shows now waits as a new row)
@@ -200,7 +229,19 @@ export class BxAgentNeeds extends StoreView {
     if (!a) return r.inline ? this._inline(r, r.inline) : nothing;
     return html`${a.line ? html`<div class="mono small line" data-row-line>${shown(a.line)}</div>` : nothing}
       ${a.parts.length ? html`<span class="parts small muted" data-allow-parts>${a.parts.map((p) => html`<span>${shown(p)}</span>`)}</span>` : nothing}
-      ${a.text ? this._inline(r, a) : a.empty ? html`<span class="small muted" data-inline-empty>${a.textLabel}: ${a.empty}</span>` : nothing}`;
+      ${a.text ? this._inline(r, a) : a.empty ? html`<span class="small muted" data-inline-empty>${a.textLabel}: ${a.empty}</span>` : nothing}
+      ${a.tick && !r.stopped ? this._tickLine(r, a.tick) : nothing}`;
+  }
+
+  // a start's one sign-in decision, on its row (D267): the sheet's line and warning, the sign-in named from the person's
+  // own list, unticked — and, where it would start signed out without it, that said and Start waiting for the tick
+  _tickLine(r, t) {
+    const on = this._isTicked(r);
+    return html`<label class="tick small" data-row-tick=${t.id}><input type="checkbox" data-row-signin data-widen="on" .checked=${on} ?disabled=${this._busy === r.id}
+        @click=${this._widen.click} @keydown=${this._widen.key} @change=${(e) => this._tick(e, r)}>
+        <span><b>${t.line}</b> <bx-agent-signin view="name" sid=${t.id}></bx-agent-signin></span></label>
+      <span class="small" data-row-tick-warn><span class="tag bad"><bx-icon name="warning"></bx-icon>YOUR SIGN-IN</span> <span>${t.warn}</span></span>
+      ${t.out && !on ? html`<span class="small err" data-row-signed-out>${SIGNED_OUT.row(t.out)}</span>` : nothing}`;
   }
 
   // Deny on the left, the quiet one; Review…; Allow — its kind's own word — the primary on the right (or Show all first)
@@ -210,7 +251,7 @@ export class BxAgentNeeds extends StoreView {
     return html`<span class="acts">${r.deny ? html`<button data-deny data-reject=${r.kind === 'changeset' ? '' : nothing} ?disabled=${busy} @click=${(e) => this._deny(e, r)} @keydown=${noEnter}>${r.deny}</button>` : nothing}
       <button data-act @click=${() => this._act(r)}>Review…</button>
       ${!d ? nothing : state !== 'show'
-        ? html`<button class="primary" data-send data-row-allow=${d.kind} aria-label=${d.spoken || d.label || 'Send'} ?disabled=${busy || state !== 'send'} @click=${(e) => this._send(e, r)} @keydown=${noEnter}>${d.label || r.action}</button>`
+        ? html`<button class="primary" data-send data-row-allow=${d.kind} aria-label=${d.spoken || d.label || 'Send'} ?disabled=${busy || state !== 'send' || this._held(r)} @click=${(e) => this._send(e, r)} @keydown=${noEnter}>${d.label || r.action}</button>`
         : html`<button class="primary" data-inline-all @click=${(e) => this._showAll(e, r)}>Show all</button>`}</span>`;
   }
 
@@ -227,6 +268,7 @@ export class BxAgentNeeds extends StoreView {
         <span class="tx"><b>${r.title}</b>
           ${(r.allow ? r.allow.chips : r.chips).length ? html`<span class="chips" data-chips>${(r.allow ? r.allow.chips : r.chips).map((c) => html`<span class="chip">${shown(c)}</span>`)}${signinName(r.signInId)}</span>` : nothing}
           ${this._shows(r)}
+          ${r.hold ? html`<span class="small" data-row-hold>${r.hold}</span>` : nothing}
           ${r.parts.length ? html`<span class="parts small muted" data-parts>${r.parts.map((p) => html`<span>${p}</span>`)}</span>` : nothing}
           ${this._rowErr && this._rowErr.id === r.id ? html`<span class="small err" role="alert" data-row-error>${this._rowErr.text}</span>` : nothing}
           ${r.permits ? html`<bx-agent-permits data-permits .session=${r.id} .agentName=${r.agentName} @bx-agent-permitted=${() => this.store.readSessions()}></bx-agent-permits>` : nothing}</span>

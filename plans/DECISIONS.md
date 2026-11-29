@@ -7460,7 +7460,8 @@ here: cut from the old end, never reword.
   - **Allow only where the row shows all the approval binds**, as xbind
     read it, and only what the sheet's Allow sends as the sheet first
     shows: once, a start's preselection, no sign-in tick, no Home answer,
-    nothing remembered. Per kind: a tile call — method and path whole, a
+    nothing remembered — save the one sign-in decision a row takes itself
+    (the tick on the row, below). Per kind: a tile call — method and path whole, a
     text body (bodyShown, whole, JSON / plain text / none), a preview with
     nothing a tile call's doesn't hold (the lock screen's key list, D241,
     without its notification-sized bounds: the web's row has Show all); a
@@ -7470,10 +7471,26 @@ here: cut from the old end, never reword.
     the workspace's tiles — server, tool, its mark, the arguments. A text
     follows the follow-up rows' rule (D251/D252): whole when it fits, else
     its first lines and Show all, then Allow once all of it was on screen.
-  - **What keeps a row at Deny and Review…**: whatever the sheet would ask
-    a choice of or warn about — a saved sign-in's tick or a sign-in first
-    (`signinDecision` in agent-start-words.js, the one predicate; the
-    sign-in line's work extends it there), a trust line, a Home question, a
+  - **The sign-in tick on the row** (D267's follow-up, same day): every
+    start by a person with a saved sign-in for its coding agent offers
+    that sign-in's line (D230, unticked), so a rule that kept every
+    sign-in decision on the sheet kept all of those people's starts there.
+    Where the start's ONE sign-in decision is that line — a saved sign-in
+    offered, no trust line, nothing else the sheet would ask
+    (`signinTick` beside `signinDecision`) — the row draws it: the sheet's
+    words, the sign-in named from the person's own list, its warning,
+    UNTICKED, held like the sheet's tick (WidenGuard), never remembered.
+    Start sends what the sheet's Start sends in that tick state (one
+    function, `allowBase` + `pickBody`, for both). Where the start would
+    begin signed out without it (`signedOutStart`), the row says so in one
+    line and Start waits for the tick; starting signed out stays the
+    sheet's. Ticking or unticking re-arms the row's buttons.
+  - **What keeps a row at Deny and Review…**: whatever else the sheet would
+    ask a choice of or warn about — a sign-in first (the row says why:
+    "Claude Code isn't signed in here — Review… to sign in"; the sheet has
+    the card), the saved sign-in's tick with anything more
+    (`signinDecision` in agent-start-words.js, the one predicate), a trust
+    line, a Home question, a
     bypass mode preselected or suggested and not taken, a resume, a session
     to continue (its own row), a VM or GPU, a body nobody can read, hidden
     characters, another content type, a warning, `readWeb`, an outside MCP
@@ -7502,8 +7519,9 @@ here: cut from the old end, never reword.
     between Deny and Allow.
   - **Rejected**: the lock screen's fit as the row's gate (four short lines:
     the web's row can show more with Show all, and holds it to xbind's
-    length); Allow on a start that offers the saved sign-in, unticked (it
-    would decide the tick by leaving it); "always" from a row.
+    length); Allow on a start that offers the saved sign-in with its line
+    off the row (it would decide the tick by leaving it — the row draws
+    the line instead); "always" from a row.
   - **Not here**: the app's Needs you (a separate change; the app's rows
     keep their smaller fit, D253).
 

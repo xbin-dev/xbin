@@ -20,9 +20,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   tile, a web page's address, an MCP tool of the workspace's tiles and its
   arguments — offers its **Allow** on its right (Allow once, Start, Create
   the tile, Read this page), armed like the sheet's, after **Show all** for
-  a text longer than the row. Anything the sheet would have you choose — a
-  saved sign-in's tick, a trust line, a Home question, a wider "always" —
-  stays on the sheet ([workspace-agent.md](/docs/workspace-agent.md#using-it)).
+  a text longer than the row. A start whose one sign-in decision is your
+  saved sign-in's line has that line on its row, unticked, as on the sheet
+  (*Use my … sign-in for this session*, the sign-in's name, its warning):
+  Start sends what the sheet's would with it ticked or not, and where the
+  coding agent would start signed out without it the row says so and
+  Start waits for the tick. Anything else the sheet would have you choose
+  — a sign-in first (the row says so), a trust line, a Home question, a
+  wider "always" — stays on the sheet
+  ([workspace-agent.md](/docs/workspace-agent.md#using-it)).
 - **Workspace agent: the approval sheet and the review of admin changes or
   a plan have a ×** (*Close — decide later*): what Esc does — nothing is
   decided, it waits in the list, and a Review all goes on to the next.
