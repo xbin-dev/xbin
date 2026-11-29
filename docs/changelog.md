@@ -12,6 +12,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-29
 
+- **An un-shared hosted conversation could drop its owner on the agent's
+  home page.** Taking everyone out of a hosted conversation moves it back
+  to the shared instance and on into its owner's own space at once; the
+  owner's page follows it both steps. When the second step came while the
+  page was still opening the first, the page went home instead and the
+  conversation had to be found in the list. It now ends up open where the
+  conversation went.
 - **The words a person handed a tile's coding agent could be lost.** The
   workspace agent's "Hand this to <tile>'s own agent" opens the tile's
   window on a new session's launcher with the words; picking a coding

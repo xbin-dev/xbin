@@ -89,7 +89,8 @@ export class Session {
       return;
     }
     let v;
-    try { v = await this.fetchView(id); } catch (e) { this.sel = null; throw e; }
+    // a read that fails once another select took over (a move followed meanwhile) leaves that one's place alone
+    try { v = await this.fetchView(id); } catch (e) { if (this.sel === id) this.sel = null; throw e; }
     if (this.sel !== id) return;
     this.stream(id, v.cursor);
     this.changed();

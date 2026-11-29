@@ -145,7 +145,10 @@ async function agentHosted(browser) {
     const me = await call(A.page, '/me');
     const listed = await A.page.evaluate((id) => [...document.querySelectorAll('#runs .run')].map((e) => e.dataset.id).includes(String(id)), hid);
     log(`TRACE hosted #${hid}: owner ${JSON.stringify(one.body?.owner ?? one.body?.run?.owner)} (${one.status}); me ${JSON.stringify(me.body?.user)} partition ${JSON.stringify(me.body?.partition)}; in the page's list: ${listed}; hash ${await A.page.evaluate(() => location.hash)}`);
-    await A.page.evaluate(() => addEventListener('hashchange', () => console.log(`TRACE hash ${location.hash} t=${Math.round(performance.now())}`)));
+    await A.page.evaluate(() => { // the page routes by replaceState (no hashchange)
+      const rs = history.replaceState.bind(history);
+      history.replaceState = (s, t, u) => { console.log(`TRACE route ${u} t=${Math.round(performance.now())}`); return rs(s, t, u); };
+    });
     A.page.on('console', (m) => { if (m.text().startsWith('TRACE')) log(m.text()); });
   }
   for (const u of ['sales1', 'dev1']) {
