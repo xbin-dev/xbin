@@ -240,22 +240,19 @@ func (s *Store) MarkTileSeeded(a Account, id string) error {
 	})
 }
 
-// updateTile changes a's record of the tile home id by fn (true: write),
-// making the entry when it is missing.
+// updateTile changes a's record of the tile home id by fn (true: write)
+// — when there is one: only a mount records a tile home (noteTile). A
+// measure or a seed's mark that comes after a forget never writes the
+// forgotten home back (the UI harness's termHome: a measure whose du ran
+// before the forget wrote its answer after it, and the home stayed listed).
 func (s *Store) updateTile(a Account, id string, fn func(*tileEntry) bool) error {
 	return s.updateRecord(func(rec *recordFile) bool {
 		e, ok := rec.Homes[a.volume()]
 		if !ok {
 			return false
 		}
-		if e.Tiles == nil {
-			e.Tiles = map[string]tileEntry{}
-		}
 		t, ok := e.Tiles[id]
-		if !ok {
-			t = tileEntry{Since: s.clock().UnixMilli(), Bytes: -1}
-		}
-		if !fn(&t) && ok {
+		if !ok || !fn(&t) {
 			return false
 		}
 		e.Tiles[id] = t
