@@ -10,6 +10,22 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-11-29
+
+- **xbind's own tool runs start faster.** Each git, go, du or script run
+  on a tile's data happens in a throwaway sandbox
+  ([isolation.md](/docs/isolation.md) §Confined tool runs). Its `/` — the
+  base image with a scratch layer — is now mounted by the kernel's overlay
+  instead of a fuse-overlayfs server started for that one run: about 40 ms
+  to start instead of about 110, so the Code panel, checkpoints, builds
+  and a workspace's first start are quicker. Nothing a tile can see
+  changes: its files were never part of that layer, the tool has the same
+  (no) privileges, and terminals, agent sessions, backends and tile
+  sandboxes keep fuse-overlayfs, which `apt install` needs. Where the
+  kernel refuses the mount (Linux before 5.11) a tool run uses
+  fuse-overlayfs as before; `XBIN_CONFINE_ROOT=fuse` asks for that
+  everywhere ([config.md](/docs/config.md)).
+
 ## 2026-11-28
 
 - **Security: a tile's writer decided how much memory xbind spent on a

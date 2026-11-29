@@ -7163,3 +7163,43 @@ here: cut from the old end, never reword.
     filesystem with the most room for the user (quotactl_fd), budgets it,
     removes a passed process's tree, and reports a full scratch as such,
     never as test failures.
+
+- **D264 — A confined tool run's root is the kernel's overlay; fuse-overlayfs
+  stays for every root something is installed into (2026-11-29; the owner:
+  "we can merge everything incl kernel overlay (make sure there wasn't a
+  security reason for using fuse-overlayfs though, I don't remember
+  now)").** `sandbox.Spec.KernelRoot`, set by `confine.Run` alone;
+  `mountRoot` tries the kernel's mount for a root with no upper of its own
+  and falls through to fuse-overlayfs when it is refused.
+  - **Why fuse-overlayfs was there: function, not security.** It came with
+    the range-uid sandbox (88fb80ab, 2026-07-04) "so unprivileged directory
+    renames work (apt install); kernel-overlay fallback when absent" — an
+    unprivileged kernel overlay has no redirect_dir. D78 then ran its tools
+    in the same sandbox and inherited the root, noting the price ("~45 ms
+    per run with fuse-overlayfs (~17 ms kernel overlay)"); no entry gives a
+    security reason, and the kernel's overlay has been every sandbox's root
+    on an install without the helper since that day.
+  - **What was checked.** The tool's privileges are set after the root is
+    made and do not depend on what made it: no capability in any set,
+    no_new_privs (a setuid file of the image gives nothing), the syscall
+    filter, a mount refused — asserted on both roots
+    (`TestConfinedRunRootIsTheKernelsOverlay`). The mount is the init's,
+    with fixed options, over xbind's own image and a fresh tmpfs layer the
+    run's `TmpfsBytes` sizes (`TestTmpfsIsSized`); nothing a tile writes is
+    a layer of it — tile paths are binds. The lower is never written by
+    either driver. What changes is which kernel code serves the tool's file
+    calls on `/` (overlayfs instead of FUSE), and that no fuse-overlayfs
+    process — root in the sandbox's user namespace, capabilities and all,
+    parsing the tool's requests — runs beside the tool any more.
+  - **Measured**: a run starts in 42 ms instead of 108; launches at once
+    go from about 50 a second to about 200 on 192 threads; a fresh xbind's
+    47 git runs take 2 s instead of 5; `make integration` 310–323 s →
+    240–284 s.
+  - **The way back**: `XBIN_CONFINE_ROOT=fuse` (docs/config.md), read at
+    each run. The fallback is tested by making the mount refuse in the
+    test's own init (`kernelRootMount`, `TestKernelRoot`).
+  - **Rejected:** the kernel's overlay for terminals and backends (apt);
+    for a root with a kept upper (a layer is mounted by the driver that
+    wrote it — the overlay-flavour stamp, D120); a flag instead of an
+    environment variable (confine reads it where it runs, as it reads
+    `XBIN_CONFINE_TRACE`).

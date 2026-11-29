@@ -326,7 +326,7 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 			TmpfsBytes:   c.TmpfsBytes,
 			// a root the run throws away: no FUSE server per run (the tool
 			// works in its binds; nothing is installed into the root)
-			KernelRoot: true,
+			KernelRoot: os.Getenv("XBIN_CONFINE_ROOT") != "fuse", // (the operator's way back: docs/config.md)
 		}
 		switch c.Net {
 		case NetHost:

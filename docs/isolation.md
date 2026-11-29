@@ -122,6 +122,20 @@ sandbox), so a directory swapped for a link — to another tile's
 repository, to xbind's `data/` — fails the run with the path named instead
 of pointing the tool there.
 
+**The box's own `/`** is the base image with a scratch layer on top, thrown
+away with the run; your tile's files are mounted into it and are no part of
+that layer. It is the kernel's overlay — one mount — rather than the
+fuse-overlayfs a terminal or a backend has: a FUSE server started for a
+50 ms git run was most of what the run cost (a tool run starts in about
+40 ms instead of about 110, and a busy machine starts four times as many a
+second). fuse-overlayfs is there for what a tool run never does — renaming
+a directory of the image, as `apt install` does — and stays for terminals,
+agent sessions, backends and tile sandboxes; a tool run still falls back to
+it where the kernel refuses the mount (Linux before 5.11). What the tool
+may do is the same either way: no capabilities and none to gain, the
+syscall filter, no mount. `XBIN_CONFINE_ROOT=fuse` in xbind's environment
+gives tool runs fuse-overlayfs again ([config.md](/docs/config.md)).
+
 What that means when you build a **Go backend** (`--isolate` workspaces):
 
 | | |
