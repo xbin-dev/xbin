@@ -12,6 +12,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-29
 
+- app tunnel: the iroh sidecar is built with `curve25519-dalek` 5.1.0 (the
+  advisory announced in curve25519-dalek issue 934: its opt-in AVX-512
+  backend could compute wrong results for attacker-chosen points; xbin's
+  build never enabled that backend, so no shipped sidecar was affected).
+  Nothing to do: the sidecar is embedded in xbind.
 - **Workspace agent: decide from Waiting for you** (D266). Every row that
   is a decision has **Deny** (a plan's or admin changes' **Reject**) on its
   left and **Review…**; a row whose request it shows whole — a tile call's
