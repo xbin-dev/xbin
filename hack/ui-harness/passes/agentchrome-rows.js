@@ -11,6 +11,7 @@
 // row's Allow, and a 409 {changed} said on its row, nothing decided.
 
 const { shotEl } = require('../lib');
+const { afterDecision } = require('./agentchrome-settle');
 
 const DOCK = 'bx-agent-dock', TRAY = `${DOCK} bx-agent-needs`, DLG = 'bx-agent-changes';
 const row = (id) => `${TRAY} li[data-id="${id}"]`;
@@ -50,8 +51,6 @@ async function rowChecks({ page, S, check, refresh, sentTo, armed, text, shot, w
   const gone = (id) => page.waitForFunction((i) => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-needs')?.shadowRoot.querySelector(`li[data-id="${i}"]`), id, { timeout: 5000 }).then(() => true, () => false);
   const settle = () => page.waitForTimeout(700); // a row's buttons are armed CHOICES.armMs after they show, and again after the list changed
   const noSheet = () => page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve'), null, { timeout: 5000 });
-  // the dock shows the next request that waits after a sheet's decision: Escape until none is there
-  const dismiss = async () => { for (let i = 0; i < 40 && await page.$(`${SHEET} [role="dialog"]`); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(80); } await noSheet(); };
   const body = (re) => JSON.stringify((sentTo(re)[0] || {}).body);
 
   // A: a row Allow; B: its twin, allowed on the sheet; C: one its row can't show whole — denied from its row
@@ -119,8 +118,7 @@ async function rowChecks({ page, S, check, refresh, sentTo, armed, text, shot, w
     await page.waitForSelector(`${SHEET} [role="dialog"]`);
     await armed(['bx-agent-dock', 'bx-agent-approve', 'button[data-allow]']);
     await page.click(`${SHEET} button[data-allow]`);
-    await page.waitForFunction((i) => document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve')?.request?.id !== i, b.id);
-    await dismiss();
+    await afterDecision(page, S, b.id); // (the dock shows the next request that waits after a decision: put off)
     const rb = body(new RegExp(`/${a.id}/approve$`)), sb = body(new RegExp(`/${b.id}/approve$`));
     check(rb === sb && /"knows":\[[^\]]*"seen-text"/.test(rb), `${L} ${k}: the row allows exactly what the sheet allows (${rb}${rb === sb ? '' : ` vs ${sb}`})`);
   }
