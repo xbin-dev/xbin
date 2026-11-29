@@ -93,6 +93,7 @@ func TestSavedSignInInSandbox(t *testing.T) {
 		var info struct{ ID string }
 		must(200, alice, "POST", "/api/xbin/term/sessions", b).Decode(t, &info)
 		t.Cleanup(func() { _ = d.Call(t, "DELETE", "/api/xbin/term/sessions/"+info.ID, nil, alice) })
+		d.FollowSession(t, info.ID, alice) // (what it said, should the test fail)
 		xbindtest.Eventually(t, 90*time.Second, "the session idle", func() (bool, string) {
 			evs := events(alice, info.ID, 0)
 			for _, e := range evs {

@@ -125,6 +125,7 @@ func TestSessionsOnConnector(t *testing.T) {
 		_ = json.Unmarshal(r.Body, &info)
 		if r.Status == 200 {
 			t.Cleanup(func() { _ = d.Call(t, "DELETE", "/api/xbin/term/sessions/"+info.ID, nil, alice) })
+			d.FollowSession(t, info.ID, alice) // (what it said, should the test fail)
 		}
 		return info.ID, r
 	}

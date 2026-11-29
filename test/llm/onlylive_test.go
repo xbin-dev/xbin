@@ -135,6 +135,7 @@ func TestConnectorOnlyLive(t *testing.T) {
 			_ = json.Unmarshal(r.Body, &info)
 			id := info.ID
 			t.Cleanup(func() { _ = d.Call(t, "DELETE", "/api/xbin/term/sessions/"+id, nil, alice) })
+			d.FollowSession(t, id, alice) // (what it said, should the test fail)
 
 			// idle, with the options its CLI advertised
 			var all []sessionEvent
@@ -246,6 +247,7 @@ func TestConnectorOnlyLive(t *testing.T) {
 	var info struct{ ID string }
 	_ = json.Unmarshal(r.Body, &info)
 	t.Cleanup(func() { _ = d.Call(t, "DELETE", "/api/xbin/term/sessions/"+info.ID, nil, alice) })
+	d.FollowSession(t, info.ID, alice) // (what it said, should the test fail)
 	other := false
 	xbindtest.Eventually(t, 4*time.Minute, "opencode idle without the rule", func() (bool, string) {
 		idle := false

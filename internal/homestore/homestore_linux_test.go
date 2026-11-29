@@ -1730,3 +1730,65 @@ echo "AFTER-LS:$(ls -a ~ 2>&1)"`)
 	}
 	l.Release()
 }
+
+// A home's overlay — the kernel's, over the volume's FUSE mount — answers
+// a mkdir that races the creation of its parent directory with ECHILD
+// ("No child processes"), where it should answer ENOENT or succeed: a
+// Linux overlayfs race with a FUSE upper (seen on 7.2.15; 849 rounds of
+// 2000 here). The same race on the raw FUSE volume, on a kernel overlay
+// over a plain directory, on tmpfs or on fuse-overlayfs answers it never.
+// It is what made a coding agent (opencode, whose start makes its
+// directories in parallel threads) fail at its start on an encrypted home
+// now and then (the integration run's TestConnectorOnlyLive/opencode:
+// "ECHILD: unknown error, mkdir …/.local/share/opencode/repos").
+// Opt-in (XBIN_HOMES_OVERLAY_RACE=1) until the stack no longer meets it:
+// it fails where the kernel has the race.
+func TestHomeOverlayMkdirRace(t *testing.T) {
+	if os.Getenv("XBIN_HOMES_OVERLAY_RACE") == "" {
+		t.Skip("opt-in (XBIN_HOMES_OVERLAY_RACE=1): a kernel race the stack still meets")
+	}
+	w := newWorld(t, nil)
+	alice := acct("alice")
+	if err := w.s.Create(alice); err != nil {
+		t.Fatal(err)
+	}
+	l, err := w.s.Acquire(alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Release()
+	confine.Configure(w.rootfs)
+	defer confine.Configure("")
+	bin := t.TempDir()
+	build := exec.Command("go", "build", "-o", filepath.Join(bin, "racemkdir"), "./testdata/racemkdir")
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build the race: %v\n%s", err, out)
+	}
+	run := func(binds []sandbox.Bind, dir string) string {
+		t.Helper()
+		res, err := confine.Run(context.Background(), confine.Cmd{
+			Argv:  []string{"/opt/race/racemkdir", dir, "2000"},
+			Binds: append(binds, confine.At(bin, "/opt/race", true)), FSCaps: true, Timeout: 5 * time.Minute,
+		})
+		if err != nil {
+			t.Fatalf("the race in %s: %v\n%s%s", dir, err, res.Stdout, res.Stderr)
+		}
+		return strings.TrimSpace(string(res.Stdout))
+	}
+	raw, done, err := confine.MountedVolume(l, "/mnt/v", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	onRaw := run([]sandbox.Bind{raw}, "/mnt/v")
+	done()
+	f, err := l.Mount()
+	if err != nil {
+		t.Fatal(err)
+	}
+	onHome := run([]sandbox.Bind{{Dst: "/mnt/h", Mount: f}}, "/mnt/h")
+	t.Logf("the raw FUSE volume: %s; the home's overlay over it: %s", onRaw, onHome)
+	if !strings.HasPrefix(onHome, "ECHILD 0 ") {
+		t.Fatalf("a mkdir racing its parent's creation answered ECHILD on the home (%s; the raw volume: %s)", onHome, onRaw)
+	}
+}
