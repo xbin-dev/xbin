@@ -65,6 +65,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   person must sign in first, and the approval sheet says so above its
   buttons, offers the sign-in in place, and makes "Start signed out — it
   will wait for you to sign in" the secondary choice.
+- **On `/xbin/agent`, Open and Sign in… on a tile agent that waits for
+  you opened the workspace without its tile**: they go to
+  `/?tile=…&session=…`, and `/` dropped a link's query on its way to the
+  shell (so did the agent page's hand-off link, `/?tile=…`). `/` keeps the
+  query now: the shell lands on the tile, and its window on the session.
 - **A saved token the vendor refuses is marked refused**: claude-agent-acp
   answers the API's 401 as `-32603` with `data.errorKind:
   "authentication_failed"`, which xbind (and `sdk/acp`: `IsAuthRefused`)
