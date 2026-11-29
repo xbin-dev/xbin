@@ -7393,6 +7393,15 @@ here: cut from the old end, never reword.
     go from about 50 a second to about 200 on 192 threads; a fresh xbind's
     47 git runs take 2 s instead of 5; `make integration` 310–323 s →
     240–284 s.
+  - **Mounted `userxattr`** (the owner's dmesg, 2026-11-29: seven
+    "overlayfs: failed to set xattr on upper … try mounting with
+    'userxattr'" lines for every tool run): the overlay's marks go in
+    user.overlay.*, which a mount in a user namespace may write (tmpfs
+    takes them since Linux 6.6; before that the kernel still mounts, and
+    still says so). A kernel that refuses the option gets the plain mount.
+    The roots with a kept upper on an install without fuse-overlayfs are
+    mounted as they always were, and still log (not changed here: what an
+    existing upper holds was written without the option).
   - **The way back**: `XBIN_CONFINE_ROOT=fuse` (docs/config.md), read at
     each run. The fallback is tested by making the mount refuse in the
     test's own init (`kernelRootMount`, `TestKernelRoot`).

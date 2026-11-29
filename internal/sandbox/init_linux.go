@@ -453,12 +453,22 @@ func mountRoot(s *Spec, base, newroot string) (int, error) {
 }
 
 // kernelRootMount mounts a throwaway root (Spec.KernelRoot) with the
-// kernel's overlay — the same mount, with the same options, a sandbox has
-// always had where no fuse-overlayfs is installed. A var for the tests,
-// whose binary is the init too: one makes it refuse as a kernel before
-// 5.11 does (kernelroot_linux_test.go).
+// kernel's overlay, `userxattr`: the overlay keeps its marks in
+// user.overlay.*, which a mount in a user namespace may write. Without the
+// option the kernel tries trusted.overlay.*, is refused, mounts anyway —
+// and says so in the kernel log, seven lines for every mount: a line of
+// git in the Code panel filled dmesg (seen 2026-11-29, the day this root
+// came). A kernel that knows no such option (before 5.11) refuses it; the
+// plain mount is tried then — what a sandbox has always had where no
+// fuse-overlayfs is installed. A var for the tests, whose binary is the
+// init too: one makes it refuse as a kernel before 5.11 does
+// (kernelroot_linux_test.go).
 var kernelRootMount = func(newroot, opt string) error {
-	return unix.Mount("overlay", newroot, "overlay", 0, opt)
+	err := unix.Mount("overlay", newroot, "overlay", 0, opt+",userxattr")
+	if err != nil {
+		err = unix.Mount("overlay", newroot, "overlay", 0, opt)
+	}
+	return err
 }
 
 // awaitMaps blocks until the parent writes our uid/gid maps and signals via the

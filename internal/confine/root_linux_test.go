@@ -15,7 +15,7 @@ import (
 // directory made at the top), and what the tool itself may do — the lines
 // of its status that say it has no capability and can gain none, and a
 // mount it tries.
-const rootScript = `awk '$5=="/"{for(i=7;i<NF;i++) if($i=="-") t=$(i+1)} END{print "root", t}' /proc/self/mountinfo
+const rootScript = `awk '$5=="/"{for(i=7;i<NF;i++) if($i=="-") {t=$(i+1); o=$(i+3)}} END{print "root", t; print "opts", o}' /proc/self/mountinfo
 touch /tmp/x && mkdir /made-here && echo writable yes
 grep -E '^(NoNewPrivs|Seccomp|CapEff|CapPrm|CapBnd|CapAmb):' /proc/self/status | tr -d '\t'
 mount -t tmpfs none /mnt 2>/dev/null; echo mount $?
@@ -68,6 +68,11 @@ func TestConfinedRunRootIsTheKernelsOverlay(t *testing.T) {
 				// back to fuse-overlayfs: nothing this suite's machines run on;
 				// the fallback itself is sandbox's TestKernelRoot)
 				t.Errorf("the root's filesystem is %q, want %q (fuse-overlayfs at %q)", said["root"], c.root, sandbox.FuseOverlayfs())
+			}
+			// the kernel's overlay is mounted userxattr: without it every
+			// mount writes seven lines into the kernel log
+			if c.root == "overlay" && !strings.Contains(","+said["opts"]+",", ",userxattr,") {
+				t.Errorf("the kernel's overlay is mounted without userxattr (%s): each mount fills the kernel log", said["opts"])
 			}
 			if said["writable"] != "yes" {
 				t.Errorf("the root did not take a file in /tmp and a directory at its top: %v", said)
