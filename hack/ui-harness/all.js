@@ -359,7 +359,7 @@ function checks(out) { // the checker files' PASS / FAIL / SKIP lines (lib.js ch
 // what a person may set for every run (the rest of HARNESS_* is the
 // profile's to set: a shell's HARNESS_ISOLATE must not turn plain runs into
 // isolated ones)
-const KEEP_ENV = ['HARNESS_LOG_TIME', 'HARNESS_HOST_NET', 'HARNESS_OLD_SCAFFOLD', 'HARNESS_IROH'];
+const KEEP_ENV = ['HARNESS_LOG_TIME', 'HARNESS_TRACE_TERM', 'HARNESS_HOST_NET', 'HARNESS_OLD_SCAFFOLD', 'HARNESS_IROH'];
 function baseEnv() {
   const env = { ...process.env };
   for (const k of Object.keys(env)) {

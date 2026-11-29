@@ -151,6 +151,9 @@ const write = (tile, text) => fs.writeFileSync(path.join(WS, tile, 'index.html')
 // context on the same tile.
 async function flow(check, A, R, tile) {
   const P = A.page;
+  if (process.env.HARNESS_TRACE_TERM) {
+    await P.evaluate(() => { const T = customElements.get('bx-terminal')?.prototype; if (T && !T.traced) { T.traced = T.note; T.note = function (x) { console.log(`TRACE note ${this.getAttribute('session')} ${x}`); return T.traced.call(this, x); }; } });
+  }
   // ---- 1. pause live reload, from the entry point ----
   await newShell(P, tile);
   await press(P.locator(`${sel(tile)} ${PICKERS} button.dentry`).first());
@@ -313,6 +316,20 @@ async function livereload(browser) {
   const c = checker('livereload');
   const M = await login(browser, 'admin', 'admin'); // a tile manager: puts things back
   const A = await login(browser, 'dev1', 'devpass123'); // a devs admin: terminal level on both tiles
+  // HARNESS_TRACE_TERM=1: every frame each terminal socket of dev1's page
+  // receives, and every grey line the window hands a terminal (note()), in
+  // order — what a terminal was given when a line is missing
+  if (process.env.HARNESS_TRACE_TERM) {
+    A.page.on('websocket', (ws) => {
+      if (!ws.url().includes('/ws/term')) return;
+      const id = (/session=([\w-]+)/.exec(ws.url()) || [])[1] || 'new';
+      log(`TRACE ws open ${ws.url().replace(/^.*\/ws\/term/, '/ws/term').slice(0, 140)}`);
+      ws.on('framereceived', (f) => log(`TRACE ws<${id} ${JSON.stringify(String(f.payload)).slice(0, 300)}`));
+      ws.on('framesent', (f) => { const p = String(f.payload); if (!/^\{"op":"(ping|ack)/.test(p)) log(`TRACE ws>${id} ${JSON.stringify(p).slice(0, 160)}`); });
+      ws.on('close', () => log(`TRACE ws close ${id}`));
+    });
+    A.page.on('console', (m) => { if (m.text().startsWith('TRACE')) log(m.text()); });
+  }
   const ctxs = [];
   const files = {};
   for (const t of [TILE, NODE]) { try { files[t] = fs.readFileSync(path.join(WS, t, 'index.html')); } catch { /* none */ } }

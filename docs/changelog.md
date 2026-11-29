@@ -44,7 +44,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   out at once (the operation's own and the change's, both a second or more
   on an isolated xbind), the older one answered with the state from before
   both, saw no change, and printed nothing. An overtaken read now answers
-  with the newest one's state, and the line is printed.
+  with the newest one's state, and the line is printed. Likewise when an
+  operation's events came in two bursts (a pause's record and then its
+  deploy, or a node tile's resume the other way round, on a slow xbind):
+  both bursts read the same new state, and the one that finished second
+  compared it with itself. The bursts now run one after another, each
+  against the state the one before it left.
 - **The agent page lost an un-shared hosted conversation on its way home.**
   When a hosted conversation's owner takes everyone else out, it goes back
   to the shared instance and on into the owner's own space, and the
