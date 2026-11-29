@@ -589,7 +589,7 @@ var startLLMOf = func(s *Server, p auth.Principal, tile string, provs []agent.Pr
 		return nil
 	}
 	person := personOf(p)
-	return s.Term.AgentLLM(person.UserID, term.HomeKey(person), tile, provs)
+	return s.Term.AgentLLM(person.UserID, s.Term.LoginKey(p, tile), tile, provs) // the home a session it starts there mounts (term/signinhome.go)
 }
 
 // startSignIn is what a session of prov started for p — a person's agent —
@@ -606,14 +606,13 @@ var startSignIn = func(s *Server, p auth.Principal, tile string, prov agent.Prov
 	if s.Term == nil {
 		return "", "", nil
 	}
-	person := personOf(p)
 	connector := row != nil && row.Connector && row.Use == "connector"
 	if approved && !connector && s.Signins != nil && s.signinsAvail().OK {
 		if sg, trust := s.Term.SigninForStart(p, tile, prov, row != nil && row.Forced); sg != nil {
 			offer, need = sg.ID, trust
 		}
 	}
-	signedIn, known := s.Term.HomeLogin(term.HomeKey(person), prov.ID)
+	signedIn, known := s.Term.HomeLogin(s.Term.LoginKey(p, tile), prov.ID) // that home's own login, as a session last saw it
 	switch {
 	case noSignIn(row) && !(known && signedIn && row.Use == "own-first"):
 		return "connector", offer, need

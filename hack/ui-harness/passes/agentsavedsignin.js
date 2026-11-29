@@ -18,7 +18,10 @@
 // no names, no secrets — and the switch, which stops saving; (f) a tile
 // someone else can change: the card says the saved sign-in
 // isn't used there and offers the tile's own sign-in first, and a session
-// there says who; (g) the element alone at phone width, light and dark.
+// there says who; (g) the element alone at phone width, light and dark;
+// (h) a signed-out session whose person has a usable saved sign-in: the
+// card offers that one first, and its restart carries it — no second one
+// is minted (D267).
 const { URL, OUT, login, closeCtx, settle, fr, waitFor, openShell, usePersonalScreen, openTile, shotEl, checker } = require('../lib');
 
 const TILE = 'apps/signin-own'; // the admin's own tile, made here: nobody else can change it, so a saved sign-in is used by default
@@ -211,6 +214,29 @@ async function agentSavedSignin(browser) {
   await page.keyboard.press('Escape');
   await page.locator(DLG).waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
   check((await page.locator(DLG).count()) === 0, 'Escape closes the list');
+
+  // ---- (h) a signed-out session whose person has a usable saved sign-in (D267): the card offers THAT one first —
+  // never a new one minted beside it — and the restart carries it: still exactly one sign-in saved ----
+  {
+    const opened = await ctx.request.post(`${URL}/api/xbin/term/sessions`, { data: { cwd: TILE, kind: 'agent', provider: 'fake', signin: 'none' } });
+    const sid = opened.ok() ? (await opened.json()).id : '';
+    check(!!sid, `a session of hers opened without her saved sign-in (${opened.status()})`);
+    await waitFor(page, (t, a) => { const api = t.frameFor(a.tile)?.testApi(); return !!api && api.tabs.some((_, i) => api.agent(i)?.sessionId === a.sid); }, { tile: TILE, sid }, { timeout: 15000, label: 'the window shows the session' });
+    const hi = await fr(page, TILE, (f, t, id) => f.tabs.findIndex((_, i) => f.agent(i)?.sessionId === id), sid);
+    await fr(page, TILE, (f, t, i) => f.setActiveTab(i), hi);
+    await fr(page, TILE, (f, t, i) => f.agent(i).send('please fail'), hi);
+    await waitFor(page, (t, a) => { const g = t.frameFor(a.tile)?.testApi().agent(a.i)?.signin; return !!g && !!g.usable; }, { tile: TILE, i: hi }, { timeout: 15000, label: 'the signed-out session shows the card, offering her saved sign-in' });
+    const USE = `bx-frame[src="${TILE}"] bx-agent-signin:not([view]) button.use`;
+    const label = (await page.locator(USE).textContent()).trim();
+    const starts = await page.locator(`bx-frame[src="${TILE}"] bx-agent-signin:not([view]) button.start`).count();
+    check(label === 'Use my Personal sign-in in this session' && starts === 0, `the card's first choice is the sign-in she has ("${label}"), not a new sign-in (${starts} Sign in buttons)`);
+    await shotEl(page, `bx-frame[src="${TILE}"] .pop`, 'signin-card-use-saved');
+    await page.locator(`${USE}[aria-disabled="false"]`).click({ timeout: 15000 }); // armed a moment after it shows, her own click
+    await waitFor(page, (t, a) => { const api = t.frameFor(a.tile)?.testApi(); return !!api && api.tabs.some((_, i) => { const ag = api.agent(i); return !!ag && ag.sessionId && ag.sessionId !== a.sid && !ag.signin && /your saved sign-in: Personal/.test(ag.signinChip || ''); }); },
+      { tile: TILE, sid }, { timeout: 30000, label: 'it restarts on her saved sign-in, and the card is gone' });
+    const kept = await mine();
+    check(kept.length === 1 && kept[0].name === 'Personal', `after the round, still exactly one sign-in saved (${JSON.stringify(kept.map((x) => x.name))})`);
+  }
 
   // ---- (f) a tile someone else can change ----
   await fr(page, TILE, (f) => { while (f.tabs.length) f.closeTab(0); });

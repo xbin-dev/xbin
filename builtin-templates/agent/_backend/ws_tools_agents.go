@@ -262,13 +262,40 @@ func (ag *Agent) wsRunsOn(ctx context.Context, s *wsSession, tile, picked string
 	case "saved":
 		on += ", on a saved sign-in of the person's if they approve the start (xbin's approval names it)"
 	case "needed":
-		if h.SignInOffered {
-			on += " — it would start signed out: xbin's approval offers the person their saved sign-in as a line they tick, each time (prefer a coding agent the workspace's model serves)"
-		} else {
-			on += " — it needs the person's sign-in first: the brief's card has the button, the agent can't sign in for them"
-		}
+		on += " — it would start signed out: " + wsSigninFirst(orStr(h.Name, id), h.SignInOffered)
 	}
 	return on
+}
+
+// wsSigninFirst is what the conversation is told of a start that would
+// begin signed out (xbind's start-defaults: signIn "needed", D267): only its
+// person can sign in, how, and what happens if it starts so.
+func wsSigninFirst(name string, offered bool) string {
+	how := "they sign in in the tile's Agent tab, or on xbin's approval of the start, which offers the sign-in in place"
+	if offered {
+		how = "xbin's approval offers them their saved sign-in as a line they tick, each time"
+	}
+	return "your person must sign in to " + name + " first — only they can, and you are never given the sign-in; " + how +
+		". Tell them so when you ask for the start (or prefer a coding agent the workspace's model serves). Started signed out, it waits for them to sign in, its brief held until they do"
+}
+
+// wsSignedOutStart is wsSigninFirst for the coding agent a start in tile
+// would run on (picked, else the person's own choice, else xbind's
+// default) when xbind says it would begin signed out; "" otherwise, or when
+// xbind doesn't say.
+func (ag *Agent) wsSignedOutStart(ctx context.Context, s *wsSession, tile, picked string) string {
+	var d wsStartDefaults
+	if err := ag.wsWith(ctx, s, func(sid string) (err error) { d, err = wsX.StartDefaults(ctx, sid, tile); return }); err != nil {
+		return ""
+	}
+	id := orStr(picked, d.Harness)
+	if c := d.Chosen; c != nil && picked == "" {
+		id = c.Harness
+	}
+	if h, ok := d.of(id); ok && h.SignIn == "needed" {
+		return "It would start signed out: " + wsSigninFirst(orStr(h.Name, id), h.SignInOffered) + "."
+	}
+	return ""
 }
 
 func wsStartTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (string, error) {
@@ -374,6 +401,8 @@ func wsStartTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (st
 	ag.wsChanged(s.Run, "request")
 	if cont != nil {
 		out += fmt.Sprintf(" It continues tile agent #%d (%s), which is idle there: the brief goes to it as a follow-up and no new session opens — unless your person starts a new one on the approval.", cont.ID, wsAgentWords(cont))
+	} else if w := ag.wsSignedOutStart(ctx, s, start.Tile, start.Harness); w != "" {
+		out += " " + w
 	}
 	if there := ag.wsSessionsOn(ctx, s, start.Tile, cont); there != "" {
 		out += " " + there
@@ -502,6 +531,8 @@ func wsStatusWords(a *wsAgentRow) string {
 	}
 	who += ")"
 	switch {
+	case a.Waits && a.live() && a.Waiting == wsSigninWait:
+		return who + " " + wsWaitsWords(a)
 	case a.Waits && a.live():
 		return who + " " + wsWaitsWords(a) + " Only they can answer."
 	case a.Status == "idle":

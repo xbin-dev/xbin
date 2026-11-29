@@ -214,8 +214,9 @@ export function resumeHistory(f, row, replaceKey) {
 // its <bx-agent> shows "restarting" and creates nothing (bx-frame withholds
 // the provider). A tab whose target changed restarts onto it (?deployment=);
 // one the server doesn't echo ends (targetRefused, 11-contract §7.4).
-// Resolves false when declined (the picker snaps back).
-export async function restartAgent(f, i, patch, what, quiet) {
+// Resolves false when declined (the picker snaps back). signin: the saved
+// sign-in the person chose for this session on its own card (D267).
+export async function restartAgent(f, i, patch, what, quiet, signin) {
   const cur = f._sessions[i];
   if (!cur?.id || cur.ended) return false;
   // quiet: the person just asked for what needs it (a sign-in they saved, D230)
@@ -230,7 +231,7 @@ export async function restartAgent(f, i, patch, what, quiet) {
   try {
     const r = await fetch(`/api/xbin/term/sessions/${encodeURIComponent(cur.id)}/restart${targetQuery(want)}`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ net: want.net || undefined, api: want.api !== false, gpu: want.gpu || 'none', vm: !!want.vm }),
+      body: JSON.stringify({ net: want.net || undefined, api: want.api !== false, gpu: want.gpu || 'none', vm: !!want.vm, signin: signin || undefined }),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || `restart failed (${r.status})`);

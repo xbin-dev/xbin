@@ -30,6 +30,15 @@ func (m *Manager) RestartAgent(p auth.Principal, id, net, gpu string, api bool, 
 // refused one (403 a protected primary, 404 unknown, 400 not a name) leaves
 // the session running.
 func (m *Manager) RestartAgentOnto(p auth.Principal, id, net, gpu string, api bool, vm *bool, deployment string) (info SessionInfo, resumed bool, code int, err error) {
+	return m.RestartAgentSignin(p, id, net, gpu, api, vm, deployment, "")
+}
+
+// RestartAgentSignin is RestartAgentOnto naming use, the saved sign-in its
+// person chose for this session on its own sign-in card ("": none named —
+// it keeps what it was opened with, signinRestart). Refused before the
+// session ends for anyone but the person themselves, and where the rule
+// keeps that sign-in out (signinbind.go, D267).
+func (m *Manager) RestartAgentSignin(p auth.Principal, id, net, gpu string, api bool, vm *bool, deployment, use string) (info SessionInfo, resumed bool, code int, err error) {
 	s, st, err := m.agentOf(id)
 	if err != nil {
 		return SessionInfo{}, false, 404, err
@@ -53,8 +62,14 @@ func (m *Manager) RestartAgentOnto(p auth.Principal, id, net, gpu string, api bo
 	if vm != nil {
 		inVM = *vm // nil keeps the session's sandbox kind
 	}
+	if use != "" {
+		prov, _ := agent.Lookup(provider)
+		if c, err := m.signinChoice(p, tile, prov, use); err != nil {
+			return SessionInfo{}, false, c, fmt.Errorf("this session keeps running: %w", err)
+		}
+	}
 	options := currentOptions(st.log)
-	signin := m.signinRestart(s, provider) // what it was opened with, never more (signin.go)
+	signin, by := m.signinRestart(s, provider, use) // what it was opened with, never more — or its person's choice (signin.go)
 	probe := openOpts{api: api}
 	if c, err := m.pickTarget(p, &probe, tile, deployment); err != nil {
 		return SessionInfo{}, false, c, err
@@ -62,7 +77,8 @@ func (m *Manager) RestartAgentOnto(p auth.Principal, id, net, gpu string, api bo
 	if c, err := m.pickPartition(p, &probe, tile); err != nil { // a refusal leaves the session running too
 		return SessionInfo{}, false, c, err
 	}
-	m.partOpened(&probe) // only a probe: the open below counts again
+	m.partOpened(&probe)   // only a probe: the open below counts again
+	brief := s.heldBrief() // the brief it holds for its person's sign-in goes with it (signinwait.go)
 
 	s.kill()
 	select { // history saved, the tile's layer released, the row gone
@@ -82,9 +98,12 @@ func (m *Manager) RestartAgentOnto(p auth.Principal, id, net, gpu string, api bo
 		}
 	}
 	info, code, err = m.OpenAgentWith(p, AgentOpen{Cwd: s.Cwd, Net: net, GPU: gpu, NoAPI: !api, VM: inVM,
-		Provider: provider, Mode: mode, Name: name, Resume: resume, Options: options, Deployment: deployment, LLM: llm, Signin: signin,
+		Provider: provider, Mode: mode, Name: name, Resume: resume, Options: options, Deployment: deployment, LLM: llm, Signin: signin, signinBy: by,
 		origin: s.origin,          // still the session the person's agent started (delegate.go)
 		home:   s.home.plan.mode}) // on the tile's fresh home it stays on it (home.go)
+	if err == nil && brief != nil {
+		m.carryBrief(info.ID, *brief)
+	}
 	return info, resume != "", code, err
 }
 

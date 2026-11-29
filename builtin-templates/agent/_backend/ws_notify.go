@@ -707,16 +707,16 @@ func (ag *Agent) wsSeen(ctx context.Context, s *wsSession, row *wsAgentRow, a ws
 	// between two reads leaves "idle" as it was; only its number moved (G12)
 	news := next.state() != row.Told || next.Status == "idle" && !next.Waits && next.Turn > row.ToldTurn
 	next.Owed, next.Wake = news, news
-	if next.Waits && a.Questions == 0 {
+	if next.Waits && a.Questions == 0 && !a.NeedsSignin { // (its person's sign-in is news: the conversation asks them for it)
 		// a permission request alone is not the conversation's news: only its person can answer it, and
 		// xbin's chrome tells them. A wake would be a model call (or three) for every command a careful
 		// coding agent asks about. The row says it waits (the page's card, tile_agent_status, a held
 		// message's answer); what it was last told stands until something that is news
 		next.Owed, next.Wake = false, false
 	}
-	if next.state() == wsWorking {
+	if next.state() == wsWorking && row.Told != "waiting:"+wsSigninWait {
 		next.Told, next.Owed, next.Wake = wsWorking, false, false
-	}
+	} // (one that waited for its person's sign-in and runs now: the conversation is told it runs — wsAgentState)
 	// a message it held for its turn's end and didn't deliver (the person switched it meanwhile to a mode that acts
 	// without asking): said once, in xbind's words, as a refused held message is — never sent again from here
 	// (D250 re-review 4a)

@@ -171,6 +171,14 @@ func (f *fake) requireLogin() *acp.Error {
 		_ = f.conn.Notify(acp.MAuthStatus, map[string]any{"authStatus": map[string]any{"kind": "none"}})
 		// the token echoed, as a careless adapter's error might: a consumer's redaction is tested on it
 		return &acp.Error{Code: acp.CodeAuthRequired, Message: "Authentication required: OAuth token has been revoked (" + tok + ")"}
+	case strings.Contains(tok, "invalid"):
+		// a token the vendor's API refuses, answered as claude-agent-acp 0.81.1
+		// answers it (measured 2026-11-29 against api.anthropic.com with a
+		// bogus token): not -32000 — the API's 401 as an internal error, with
+		// the adapter's errorKind
+		_ = f.conn.Notify(acp.MAuthStatus, map[string]any{"authStatus": map[string]any{"kind": "none"}})
+		return &acp.Error{Code: acp.CodeInternal, Message: "Internal error: Failed to authenticate. API Error: 401 OAuth access token is invalid.",
+			Data: json.RawMessage(`{"errorKind":"authentication_failed"}`)}
 	case tok != "":
 		return nil
 	}

@@ -162,8 +162,12 @@ func wsAgentLine(a *wsAgentRow) string {
 func wsAgentState(a *wsAgentRow) string {
 	who := fmt.Sprintf("tile agent #%d in %s (%s)", a.ID, a.Tile, orStr(a.Harness, "coding agent"))
 	switch {
+	case a.Waits && a.live() && a.Waiting == wsSigninWait:
+		return who + " " + wsWaitsWords(a)
 	case a.Waits && a.live():
 		return who + " " + wsWaitsWords(a) + " Only they can answer it — in the tile, or in Needs you. You can't, and a message you send it is held until they did."
+	case a.Status == "running" && a.Told == "waiting:"+wsSigninWait:
+		return who + " is working now: your person signed in, and xbin sent it the brief."
 	case a.Status == "idle":
 		return who + " ended its turn. tile_agent_result reads what it reports: a report to check, not proof."
 	case a.Status == "running":
@@ -190,8 +194,15 @@ func wsLast(a *wsAgentRow) string {
 // quoted.
 func wsQuote(s string) string { return "«" + clip(wsPlain(s), 200) + "»" }
 
+// wsSigninWait is what a tile agent waits for when it waits for its
+// person's sign-in (xbind's needsSignin, D267): said in words of its own.
+const wsSigninWait = "xbin:sign-in"
+
 // wsWaitsWords: what a waiting tile agent waits for, quoted.
 func wsWaitsWords(a *wsAgentRow) string {
+	if a.Waiting == wsSigninWait {
+		return "waits for your person to sign in to " + orStr(a.Harness, "its coding agent") + " — only they can, in the tile's Agent tab or from Needs you; you can't, and you are never given the sign-in. Ask them to sign in. xbin sends it the brief once they did, and tells you when it runs: don't start another session for this brief."
+	}
 	if a.Waiting == "" {
 		return "waits for your person to answer it."
 	}

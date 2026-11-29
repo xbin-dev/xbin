@@ -80,7 +80,14 @@ query params (all optional):
   `purpose:"signin"` and the name `xbin:sign-in`, clients make no tab of it,
   no rename touches it, and xbind ends it 15 minutes after it opened. Any
   other `purpose` (on a new session or a reattach) is 400; only xbind sets a
-  row's purpose.
+  row's purpose. With `&for=<agent session id>` — the caller's own agent
+  session on the same tile, the one it signs in for — the shell gets the
+  **home that session mounts** (D267): the CLI keeps its login in `$HOME`,
+  and an agent session on the tile's fresh home stays on it across a
+  restart, while a shell judged anew could get the real home (the person
+  trusted the tile since). xbind reads the home from the session, never a
+  client's word, and only ever narrows it. `for` without `purpose=signin`
+  is 400, another person's or no session 404, one on another tile 400.
 - `?net=<scope>` (absent = the tile's default: `org` where it exists, else
   `internet` where allowed, else `none` — `GET /term-net?tile=` lists them):
 

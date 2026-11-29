@@ -83,6 +83,7 @@ export class BxAgent extends LitElement {
     vm: { type: Boolean }, // set by the launcher: create the session in a VM sandbox (the tile's choice, frame-launcher.js wantVM)
     homeAsk: { type: Boolean, attribute: 'home-ask' }, // the window asked its person which home first (D255): the start says so (home: "ask")
     home: { attribute: false }, // the session's home, as its row has it ({mode, …}: a sign-in offer on a fresh home says where the login goes)
+    byAgent: { type: Boolean, attribute: 'by-agent' }, // the person's workspace agent started this session (its row's origin): a sign-in goes in by their act on its card (D267)
     draft: { attribute: false, noAccessor: true }, // set by the launcher (open({session: "new", draft})): the composer's first words — plain text, never sent by itself (the setter below)
     _historyMeta: { state: true },
     _providers: { state: true },
@@ -571,6 +572,8 @@ export class BxAgent extends LitElement {
   // — unless it isn't used on this tile, which the strip keeps saying.
   _signedIn(lg, ev) {
     const saved = ev?.detail?.saved, here = ev?.detail?.here;
+    if (saved && this.byAgent) { this._providersP = this._loadProviders(); return; } // a session the agent started: the card's own "use it in this session" restarts it (bx-signin-use)
+    if (saved) this._savedId = saved.id; // the one to restart on, once trusted: not the default when another one is (D267)
     if (saved && here && here.trust) { this._providersP = this._loadProviders().then(() => this.requestUpdate()); return; } // saved; the trust card asks before it is used here
     if (saved && here && !here.inject) return;
     this._signedSeq = this._tx.lastSeq;
@@ -580,10 +583,32 @@ export class BxAgent extends LitElement {
     if (saved) {
       this._signedNote = `Saved as ${saved.name}. ${this.session && !this.ended ? 'Restarting the agent to use it…' : 'New sessions use it.'}`;
       this._providersP = this._loadProviders();
-      if (this.session && !this.ended) this.dispatchEvent(new CustomEvent('bx-agent-restart', { detail: { quiet: true, what: 'to use your saved sign-in' }, bubbles: true }));
+      this._restartOn(saved.id);
+      return;
+    }
+    if (this.byAgent && this.session && !this.ended) { // its own login, in the home the session mounts: a restart takes it up, and sends what waits for it
+      this._signedNote = `Signed in to ${lg.provider}. Restarting the agent to use it…`;
+      this._restartOn('');
       return;
     }
     this._signedNote = `Signed in to ${lg.provider}.${asked ? ' Send your message again.' : ''}`;
+  }
+
+  // a restart for the sign-in the person just gave this session: the saved one named (signin: its id — the restart
+  // puts that one in, never the default in its place: D267), or none named (the tile's own login)
+  _restartOn(signin) {
+    if (this.session && !this.ended) this.dispatchEvent(new CustomEvent('bx-agent-restart', { detail: { quiet: true, what: 'to use your sign-in', signin: signin || undefined }, bubbles: true }));
+  }
+
+  // the person chose, on this session's own card, the saved sign-in it runs on (D267: a session their workspace agent started)
+  _useHere(ev) {
+    const sid = ev?.detail?.signin, name = ev?.detail?.name;
+    if (!sid) return;
+    this._authErr = false;
+    this._signedSeq = this._tx.lastSeq;
+    this._signedNote = `Restarting the agent on your saved sign-in${name ? ` ${name}` : ''}…`;
+    this._providersP = this._loadProviders();
+    this._restartOn(sid);
   }
 
   // ---- "I trust this tile's source" (D230): the tile's source isn't only
@@ -620,7 +645,7 @@ export class BxAgent extends LitElement {
     this._authErr = false;
     this._signedNote = `You trust this tile's source. ${this.session && !this.ended ? 'Restarting the agent to use your sign-in…' : 'New sessions here use your sign-in.'}`;
     this._providersP = this._loadProviders().then(() => this.requestUpdate());
-    if (this.session && !this.ended) this.dispatchEvent(new CustomEvent('bx-agent-restart', { detail: { quiet: true, what: 'to use your saved sign-in' }, bubbles: true }));
+    this._restartOn(this._savedId || ''); // the one just saved, if it was (else the default, as a session of theirs takes it)
   }
 
   _trustCard(t) {
@@ -642,7 +667,8 @@ export class BxAgent extends LitElement {
     const note = homeLoginNote(this.home);
     if ((spec || prov?.savable) && !this._signinTerm) {
       return html`<bx-agent-signin .spec=${spec} harness=${prov?.id || ''} provider=${lg.provider} component=${this.component} home-note=${note}
-        @bx-signin-done=${(ev) => this._signedIn(lg, ev)} @bx-signin-terminal=${(ev) => this._signinTerminal(lg, ev)}></bx-agent-signin>`;
+        session=${this.session || nothing} ?by-agent=${!!this.byAgent}
+        @bx-signin-done=${(ev) => this._signedIn(lg, ev)} @bx-signin-use=${(ev) => this._useHere(ev)} @bx-signin-terminal=${(ev) => this._signinTerminal(lg, ev)}></bx-agent-signin>`;
     }
     // the kit says the agent is signed out; how to sign in is this element's (ChatCtx.signin)
     this._signinFill = () => html`${note ? html`<span class="bxc-muted" data-home-login>${note}</span>` : nothing}<button class="bxc-primary" @click=${() => this._doSignIn(lg)} title="open a terminal that runs the sign-in command in this agent's home">Sign in to ${lg.provider}</button>

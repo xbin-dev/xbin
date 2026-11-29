@@ -160,6 +160,9 @@ func (s *Server) apiTermSessions(w http.ResponseWriter, r *http.Request) {
 			row := map[string]any{"id": si.ID, "cwd": si.Cwd, "kind": si.Kind, "provider": si.Provider, "mode": si.Mode, "status": si.Status, "origin": si.Origin}
 			if si.Kind == term.KindAgent {
 				row["pending"], row["questions"] = si.Pending, si.Questions
+				if si.NeedsSignin { // it waits for its person to sign in (term/signinwait.go, D267): only they can
+					row["needsSignin"] = true
+				}
 				// whether its mode asks its person before it acts (acp.Provider.Asks): what a workspace agent reads to
 				// know a session its person put in an asking mode — the default doesn't (D251)
 				prov, _ := agent.Lookup(si.Provider)

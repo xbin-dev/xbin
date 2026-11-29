@@ -250,8 +250,16 @@ GET    /delegate/start-defaults  the person's agent. ?tile= → {tile,
                                  start's approval (signInOffered: they
                                  have one to tick) — "connector",
                                  "own" (the tile's own login, as a session
-                                 last saw it) or "needed" (none: the
-                                 person signs in first). chosen: {harness,
+                                 last saw it — in the home a session it
+                                 starts there would mount: the person's
+                                 own, or the tile's fresh home) or
+                                 "needed" (none: the person signs in
+                                 first — the agent says so when it asks;
+                                 the sheet says the start would begin
+                                 signed out and offers the sign-in in
+                                 place; started so, the session waits
+                                 for them, needsSignin on its row, its
+                                 brief held: protocol/agents.md). chosen: {harness,
                                  model, mode, asks, from: {harness, model,
                                  mode}} — what a start filed now would
                                  preselect on the approval, and where each

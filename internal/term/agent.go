@@ -135,6 +135,9 @@ type agentState struct {
 	llmChoice string              // the session's own choice of who serves it, kept for a restart
 	redact    func(string) string // masks the session's saved sign-in in a log line (signin.go); nil = none
 	signin    *sessionSignin      // the session's sign-in and the saved one it carries (signin.go); under the Session's mu
+	wait      bool                // a workspace agent's session whose coding agent says it is signed out (signinwait.go); under mu
+	brief     *briefHold          // the brief of a workspace agent's start, until a turn of it ran (signinwait.go); under mu
+	pubWait   bool                // wait as last handed to OnStatus (agentstatus.go); under mu
 
 	// killed: the session is being ended (Session.kill) — the turn that
 	// ends with its agent flushes no held message into it (flushQueue):
@@ -182,7 +185,8 @@ type AgentOpen struct {
 	LLM string
 	// Signin is the session's own choice of saved sign-in (signin.go): ""
 	// (the person's default for the harness), "none", or a sign-in's id.
-	Signin string
+	Signin   string
+	signinBy string // a restart: "card" — its person chose Signin on the session's own card (signinbind.go)
 	// Delegate says how a delegate's open was authorised (delegate.go): the
 	// server's delegate gate fills it; nil for everyone else, and a
 	// delegate's open without it is refused.
@@ -298,6 +302,7 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 	// it into this session (signin.go) — after the partition is known
 	o.signin = m.signinPlanFor(p, o, rel, prov, a.Signin, m.credentialRule(o, rel, prov.ID, o.llmChoice).Forced, a.LLM == sdkacp.UseConnector, a.Delegate)
 	o.signin.past = resumeFrom != nil && resumeFrom.Signin // its transcript comes back with it
+	o.signin.by = a.signinBy
 	if o.signin.bound && (o.signin.saved == nil || o.signin.why != "") {
 		// its person approved a start that uses their saved sign-in: it
 		// opens with that one, or not at all
@@ -736,7 +741,8 @@ func (s *Session) logOne(m *Manager, e agent.Event) {
 		e = s.restated(e)  // the agent's own turn runs: not idle (agentdetached.go)
 	}
 	ev := st.log.Append(e)
-	st.noteSaid(e) // its last line, for a status poll (agentstatus.go)
+	st.noteSaid(e)          // its last line, for a status poll (agentstatus.go)
+	defer s.noteWait(m, ev) // signed out, and the brief it holds for that (signinwait.go)
 	renamed := false
 	if e.Type == agent.EvStatus {
 		var d struct {

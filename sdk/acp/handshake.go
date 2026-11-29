@@ -288,12 +288,13 @@ type authError struct {
 func (e *authError) Error() string { return e.text }
 func (e *authError) Unwrap() error { return e.err }
 
-// authHint turns the agent's -32000 into the person's next step
+// authHint turns the agent's -32000 — or its word that the vendor refused
+// its credential (IsAuthRefused) — into the person's next step
 // (ClientOptions.AuthHint, else how to sign the CLI in) and marks the
 // session signed out; any other error is returned as is.
 func (c *Client) authHint(err error) error {
 	var re *Error
-	if !IsAuthRequired(err) || !errors.As(err, &re) {
+	if !(IsAuthRequired(err) || IsAuthRefused(err)) || !errors.As(err, &re) {
 		return err
 	}
 	c.mu.Lock()

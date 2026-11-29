@@ -34,6 +34,43 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   word nothing changes. `GET /delegate/state` lists it in `takes` as
   `seen-text-kinds` ([protocol/delegation.md](/docs/protocol/delegation.md)).
 
+- **Coding-agent sign-in: a tile agent your workspace agent started no
+  longer loops back to the sign-in card** (D267;
+  [agent-signins.md](/docs/agent-signins.md)). Signing in on such a
+  session's card restarted it with exactly the sign-in it was started with
+  — none — so it came back signed out, and each round minted another
+  one-year token. Your own act on that card ("Use my … sign-in in this
+  session", or "Sign in and use it in this session") is now the tick for
+  that session. `POST /term/sessions/{id}/restart` takes `{signin: <id>}`:
+  the person themselves only (403 for their agent, a session's or a tile's
+  token, view-as, the root token), judged by the sign-in rule (409 with
+  why, the session keeps running); a later restart keeps it. The card
+  offers a usable saved sign-in before a new one on every session, and a
+  restart after a sign-in made there names that sign-in (an older default
+  that was refused or expired is no longer used in its place — it is
+  replaced as the default). The row a workspace agent reads names no
+  sign-in, also after its person restarted it (it did before).
+- **A tile agent that comes up signed out waits for its person**
+  (`needsSignin` on its row, in `GET /term/sessions?compact=1` and in the
+  `term` status event): the brief you approved is held and sent once you
+  signed in, the dock's Waiting for you lists it with **Sign in…**, and
+  your workspace agent is told it waits for you (not that it failed).
+  Where a start would begin signed out, `tile_agent_start` says your
+  person must sign in first, and the approval sheet says so above its
+  buttons, offers the sign-in in place, and makes "Start signed out — it
+  will wait for you to sign in" the secondary choice.
+- **A saved token the vendor refuses is marked refused**: claude-agent-acp
+  answers the API's 401 as `-32603` with `data.errorKind:
+  "authentication_failed"`, which xbind (and `sdk/acp`: `IsAuthRefused`)
+  read as a plain turn error; the session now says it is signed out and
+  the sign-in list says "refused".
+- `/ws/term?purpose=signin&for=<agent session>`: "Sign in on this tile
+  only" runs in the home of the session it signs in for — an agent
+  session on a tile's fresh home keeps it across a restart, and the login
+  used to land in your real home where that session never looked. The
+  "tile's own login" hint (`start-defaults` `signIn: "own"`, the card's
+  `without`) is kept per home a session mounts, not per person.
+
 - **A terminal or agent session started at the same moment as another on
   the same tile could fail to start** ("sandbox-init: make mount point
   /.oldroot: no such file or directory" — one start in a hundred with four

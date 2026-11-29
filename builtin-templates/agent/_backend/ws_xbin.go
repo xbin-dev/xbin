@@ -544,11 +544,14 @@ type wsAgent struct {
 	Pending   int    `json:"pending"`   // permission requests waiting for the person
 	Questions int    `json:"questions"` // questions waiting for the person
 	Waiting   string `json:"waiting,omitempty"`
-	Origin    string `json:"origin,omitempty"` // "agent": this person's agent started it
-	Mine      bool   `json:"mine,omitempty"`   // this handle started it: it may be driven
-	History   string `json:"history,omitempty"`
-	Last      string `json:"last,omitempty"` // the last line it wrote since its last prompt (xbind's compact read)
-	Turn      int    `json:"turn,omitempty"` // the prompts it took so far (the same read)
+	// NeedsSignin: it waits for its person to sign in to its coding agent
+	// (xbind's needsSignin): only they can; the brief goes in once they did
+	NeedsSignin bool   `json:"needsSignin,omitempty"`
+	Origin      string `json:"origin,omitempty"` // "agent": this person's agent started it
+	Mine        bool   `json:"mine,omitempty"`   // this handle started it: it may be driven
+	History     string `json:"history,omitempty"`
+	Last        string `json:"last,omitempty"` // the last line it wrote since its last prompt (xbind's compact read)
+	Turn        int    `json:"turn,omitempty"` // the prompts it took so far (the same read)
 	// EndedBy is "restart" for a session an xbind restart ended (it did not
 	// finish: its history can be resumed); "" otherwise.
 	EndedBy string `json:"endedBy,omitempty"`
@@ -574,7 +577,7 @@ type wsReturned struct {
 }
 
 // waits: the session waits for its person (a permission, a question).
-func (a wsAgent) waits() bool { return a.Pending > 0 || a.Questions > 0 }
+func (a wsAgent) waits() bool { return a.Pending > 0 || a.Questions > 0 || a.NeedsSignin }
 
 // live: it can still take a message.
 func (a wsAgent) live() bool { return a.Status != "ended" && a.Status != "failed" && a.Status != "" }

@@ -26,6 +26,29 @@ func TestIsAuthRequired(t *testing.T) {
 	}
 }
 
+// The vendor's refusal of a credential, as claude-agent-acp 0.81.1 answers
+// it (measured with a bogus token, 2026-11-29): -32603 with errorKind
+// authentication_failed.
+func TestIsAuthRefused(t *testing.T) {
+	refused := &Error{Code: CodeInternal, Message: "Internal error: Failed to authenticate. API Error: 401 OAuth access token is invalid.",
+		Data: []byte(`{"errorKind":"authentication_failed"}`)}
+	for _, x := range []struct {
+		err  error
+		want bool
+	}{
+		{refused, true},
+		{fmt.Errorf("prompt: %w", refused), true},
+		{&Error{Code: CodeInternal, Message: "Internal error: overloaded", Data: []byte(`{"errorKind":"overloaded"}`)}, false},
+		{&Error{Code: CodeInternal, Message: "Failed to authenticate"}, false}, // words alone are no refusal
+		{&Error{Code: CodeAuthRequired, Message: "Authentication required"}, false},
+		{nil, false},
+	} {
+		if got := IsAuthRefused(x.err); got != x.want {
+			t.Errorf("%v: %v, want %v", x.err, got, x.want)
+		}
+	}
+}
+
 func TestSaysSignedOut(t *testing.T) {
 	claude, _ := Lookup("claude")
 	for text, want := range map[string]bool{

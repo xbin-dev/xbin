@@ -139,8 +139,12 @@ person ([agent-signins.md](/docs/agent-signins.md)).
   prefix, in order.
 - Times are Unix milliseconds. `expiresAt` is known for a setup-token
   (created + 365 days) and absent for a key. `refusedAt`: the coding agent
-  itself refused the credential when a session last used it; `refused` its
-  words, with anything credential-shaped masked.
+  itself refused the credential when a session last used it — a -32000, or
+  its vendor's refusal (claude-agent-acp: the API's 401 as -32603 with
+  `data.errorKind: "authentication_failed"`, D267) — ; `refused` its
+  words, with anything credential-shaped masked. A guided sign-in or a
+  paste with `default: true` makes it the default; the card asks for that
+  where the default is refused or expired.
 - Names are one line, up to 40 characters, unique per person and harness
   (case-insensitive). One sign-in per harness is the `default`: the first
   saved, until another is made it; removing the default hands it to the
@@ -536,7 +540,16 @@ the session; never a secret.
   model and what it runs hold the credential
   ([agent-signins.md](/docs/agent-signins.md) → "Who can read it").
 - `POST /term/sessions/{id}/restart` keeps the sign-in the session was
-  started with and never adds one; `GET /agent/history` entries carry
+  started with and never adds one — unless `{signin: <id>}` names the
+  sign-in its person chose for that session on its own card (D267): the
+  person themselves only (403 for their agent, a session's or a tile's
+  token, view-as, the root token), one of theirs (404), judged by the rule
+  (409 with why, the session running on); a later restart keeps it. A
+  session a person's workspace agent started that waits for their sign-in
+  says `needsSignin: true` on its row ([agents.md](/docs/protocol/agents.md));
+  the sign-in's shell for it is `/ws/term?…&purpose=signin&for=<session>`,
+  which takes that session's home ([terminals.md](/docs/protocol/terminals.md)).
+  `GET /agent/history` entries carry
   `signin: true` for a session that ran on one, and an admin viewing as
   the person reads no such transcript (403).
 - `GET /delegate/start-defaults` says per harness what a session would
