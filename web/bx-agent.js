@@ -96,6 +96,7 @@ export class BxAgent extends LitElement {
     _signedNote: { state: true }, // a guided sign-in just worked: what to do now
     _followUp: { state: true }, // {text, after}: plan feedback to send once the rejected turn settles
     _notOffered: { state: true }, // the harnesses this tile's rules keep out, each with why (D229)
+    _afterStart: { state: true }, // {text, interrupt, files, sent}: pressed before the session existed — it goes once it does (_create)
   };
 
   // product-ui §8 (D184): the chat kit's one stylesheet for what it draws
@@ -141,6 +142,8 @@ export class BxAgent extends LitElement {
     this._off = null;
     this._poll = null;
     this._creating = false;
+    this._afterStart = null;
+    this._starting = null; // the start on its way (_create), shared by every caller meanwhile
     this._onVisible = () => { if (document.visibilityState === 'visible' && this.session) this._refetch(); };
   }
 
@@ -388,10 +391,18 @@ export class BxAgent extends LitElement {
   // files: what the composer staged ([{name, mime, data}], base64); sent(): tell it they went
   async _submit(interrupt = false, files = [], sent = null) {
     const text = this._draft.trim();
-    if (this._creating || this.restarting) return; // restarting: the frame brings the new session
+    if (this.restarting) return; // restarting: the frame brings the new session
     if (!this.session) {
-      if (!(await this._create())) return;
-      if (!text && !files.length) return; // started; the settings pickers show now, the first prompt can wait
+      // no session yet — none, or one whose start is on its way (the
+      // launcher's eager start: on a loaded host, or a person's first
+      // session on a new encrypted home, a second or more). What was
+      // pressed goes once it exists (_create); it was dropped without a
+      // word, the text left in the box and the agent idle (the journey
+      // pass's stall at "the coding agent: Enter"). The last press is the
+      // one that goes — once; an empty one only starts it (the settings
+      // pickers show then, the first prompt can wait).
+      if (text || files.length) this._afterStart = { text, interrupt, files, sent };
+      return this._create();
     }
     if (!text && !files.length) return;
     if (await this._prompt(text, interrupt, files)) { this._draft = ''; if (sent) sent(); } // else keep the draft (and the files) to retry
@@ -412,7 +423,28 @@ export class BxAgent extends LitElement {
     } catch (e) { this._error = String(e.message || e); return false; }
   }
 
-  async _create() {
+  // _create starts the session — one start at a time: a call while one is
+  // on its way waits for that one — and, once it exists, sends what was
+  // pressed meanwhile (_submit's _afterStart; a start that failed keeps the
+  // text in the box, and says why). → whether it started.
+  _create() {
+    if (!this._starting) {
+      this._starting = (async () => {
+        const ok = await this._post();
+        const after = this._afterStart;
+        this._afterStart = null;
+        if (ok && after && await this._prompt(after.text, after.interrupt, after.files)) {
+          if (this._draft.trim() === after.text) this._draft = ''; // (what was typed since it was pressed stays)
+          if (after.sent) after.sent();
+        }
+        return ok;
+      })().finally(() => { this._starting = null; });
+    }
+    return this._starting;
+  }
+
+  // _post is the start itself: POST /term/sessions. → whether it started.
+  async _post() {
     this._creating = true; this._error = '';
     try {
       const start = await this._startWith();
@@ -790,7 +822,7 @@ export class BxAgent extends LitElement {
         ${this._trustNeed() ? this._trustCard(this._trustNeed()) : lg ? this._signin(lg) : this._signedNote ? html`<div class="status signed"><bx-icon name="ok"></bx-icon>${this._signedNote}</div>` : nothing}
         <bx-chat-composer .draft=${this._draft} .fit=${this} .commands=${this._commands()} .queue=${queue}
           .pickers=${this._pickers()} .unavailable=${this.session || this.provider || this.restarting ? [] : this._notOffered.map((p) => ({ id: p.id, name: p.name, reason: p.unavailable }))}
-          ?disabled=${this.ended} ?busy=${busy} ?sending=${this._creating || this.restarting} ?attach=${!this.ended && !this.history}
+          ?disabled=${this.ended} ?busy=${busy} ?sending=${this.restarting} ?attach=${!this.ended && !this.history}
           placeholder=${this.ended ? 'the session has ended' : busy ? 'Add to the running turn (Enter) · Ctrl+Enter stops it, then sends' : 'Message the agent (Enter to send, Shift+Enter for a newline)'}
           sendLabel=${this.session ? 'Send' : 'Start'}
           sendTitle=${!this.session ? 'start the agent — with a message it sends it too; without one you can pick the model first' : busy ? 'add it to the running turn (Enter): the agent takes it at its next step, or it waits for the turn to end · Ctrl+Enter: stop the turn, then send it' : 'send (Enter)'}
@@ -809,6 +841,8 @@ export class BxAgent extends LitElement {
   // one calls set_config_option for the next turn.
   _pickers() {
     if (!this.session) {
+      // a message pressed while the start is on its way: it waits for it (_submit)
+      if (this._afterStart) return [{ id: 'starting', note: 'starting the agent: your message goes in as soon as it is up' }];
       if (this.provider || this.restarting) return [];
       const ps = this._providers || [];
       const prov = ps.find((p) => p.id === this._provider);
