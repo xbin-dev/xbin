@@ -319,7 +319,7 @@ func TestTheStateSaysWhatAnApproveTakes(t *testing.T) {
 	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &st) != nil {
 		t.Fatalf("the state: %d %s", rec.Code, rec.Body.String())
 	}
-	for _, word := range []string{"seen-text", "seen-session", "retry-continue", "device-message"} {
+	for _, word := range []string{"seen-text", "seen-session", "retry-continue", "device-message", "seen-text-kinds"} {
 		if !slices.Contains(st.Takes, word) {
 			t.Errorf("takes %v: no %q", st.Takes, word)
 		}

@@ -946,7 +946,10 @@ GET    /delegate/state          the person, their agent's page, or their
                                  and mode), "retry-continue" (a Try
                                  again's continue), "device-message" (an
                                  app that says seen-text decides a
-                                 message); absent on an older xbind. A
+                                 message), "seen-text-kinds" (seen.textLen
+                                 is held for a tile call's, a new tile's,
+                                 a web page's and an MCP tool's text too,
+                                 D266); absent on an older xbind. A
                                  client newer than its xbind sends only
                                  what is listed, and declines what that
                                  xbind can't hold it to (D253)
@@ -1223,7 +1226,14 @@ POST   /delegate/requests/<id>/approve
                                  text (400 without); any length but the
                                  whole text's is 409 {changed: "text",
                                  reload: true}, nothing decided (D252).
-                                 Seen with textLen alone picks nothing.
+                                 The text of the other kinds is held so
+                                 too, with the word (D266): a tile call's
+                                 or a new tile's body when it is text, a
+                                 web page's address (preview.url), an MCP
+                                 tool's arguments (preview.arguments) —
+                                 without the word they are decided as
+                                 before. Seen with textLen alone picks
+                                 nothing.
                                  via: the person
                                  decided from a notification's action
                                  (D241): only once, and only a request the

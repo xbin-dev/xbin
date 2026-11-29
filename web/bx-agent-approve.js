@@ -246,8 +246,12 @@ export class BxAgentApprove extends LitElement {
     return false;
   }
 
-  // the text an approval sends (a start's brief, a message) as this sheet shows it now: {text: the part on screen, clipped}
+  // the text an approval sends (a start's brief, a message) or binds (a body, an address, a tool's arguments: D266) as
+  // this sheet shows it now: {text: the part on screen, clipped}
   _onScreen(req) {
+    if (req.kind === 'call' || req.kind === 'template') return sends(req, this._all);
+    if (req.kind === 'web') return clipText(webRows(req).url, true); // (shown whole, always)
+    if (req.kind === 'mcp') return clipText(mcpRows(req).arguments, this._all);
     return req.kind === 'message' ? clipText(messageView(req).text, this._all) : clipText(sessionRows(this._pick ? picked(req, this._pick) : req).brief, this._allBrief);
   }
 

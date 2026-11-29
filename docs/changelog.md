@@ -12,6 +12,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-29
 
+- **Delegation API: `seen.textLen` is held for every kind with a text**
+  (D266). An approve that says `knows: ["seen-text"]` now says how much of
+  a tile call's or a new tile's body, a web page's address or an MCP tool's
+  arguments was on screen, and xbind allows only all of it (`409 {changed:
+  "text", reload: true}` otherwise, `400` without the length); without the
+  word nothing changes. `GET /delegate/state` lists it in `takes` as
+  `seen-text-kinds` ([protocol/delegation.md](/docs/protocol/delegation.md)).
+
 - **A terminal or agent session started at the same moment as another on
   the same tile could fail to start** ("sandbox-init: make mount point
   /.oldroot: no such file or directory" — one start in a hundred with four

@@ -282,7 +282,13 @@ test('what the sheet\'s Allow sends: the pick, all of the text, and for a Try ag
     'no grant, no tick, nothing remembered — and all of the brief on screen, as an approve says it (the re-review\'s 2)');
   const msg = { id: 'rq_m', kind: 'message', tile: 'apps/eui', state: 'pending', preview: { message: { session: 'ts-1', provider: 'opencode', text: 'Fix it.' } } };
   assert.deepEqual(S.sheetBody(msg, null, 'Fix it.'), { grant: 'once', knows: ['seen-text'], seen: { textLen: 7 } });
-  assert.deepEqual(S.sheetBody({ kind: 'call' }, null, '', { grant: 'hour', scope: 'call' }), { grant: 'hour', scope: 'call' }, 'a call: as approveBody made it');
+  assert.deepEqual(S.sheetBody({ kind: 'call' }, null, '', { grant: 'hour', scope: 'call' }), { grant: 'hour', scope: 'call' }, 'a call with no body: as approveBody made it');
+  // the other kinds' text — a body, an address, a tool's arguments — is held so too (D266): how much of it was on screen
+  const call = { kind: 'call', body: '{"to":"é"}', bodyShown: true, bodySize: 11 };
+  assert.deepEqual(S.sheetBody(call, null, call.body, { grant: 'hour', scope: 'call' }), { grant: 'hour', scope: 'call', knows: ['seen-text'], seen: { textLen: 11 } });
+  assert.deepEqual(S.sheetBody({ ...call, bodyBinary: true, bodyShown: false, body: '' }, null, '', { grant: 'once', unseen: true }), { grant: 'once', unseen: true }, 'bytes nobody can read: nothing to say of them');
+  assert.deepEqual([S.boundText({ kind: 'template', body: '{}', bodyShown: true }), S.boundText({ kind: 'web', preview: { url: 'https://a.example/' } }), S.boundText({ kind: 'mcp', preview: { arguments: '{}' } }), S.boundText(msg), S.boundText(req)],
+    ['{}', 'https://a.example/', '{}', '', ''], 'a brief and a message are the start\'s and the message\'s own');
   // an older xbind's start (no choices): the brief's length only
   assert.deepEqual(S.sheetBody(start({ choices: undefined }), S.pickOf(req), 'ab'), { grant: 'once', knows: ['seen-text'], seen: { textLen: 2 } });
 });
