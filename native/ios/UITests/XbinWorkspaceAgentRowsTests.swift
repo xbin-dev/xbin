@@ -127,6 +127,7 @@ final class XbinWorkspaceAgentRowsTests: XCTestCase {
         XCTAssertTrue(e.until(10) { tick.isEnabled }, "armed a moment after it shows")
         tick.tap()
         XCTAssertTrue(e.until(5) { tick.isSelected }, "the person's own tick")
+        _ = e.until(1.5) { false } // (the frame after it, for the picture)
         e.shot("rows-05-signin-ticked")
         tick.tap()
         XCTAssertTrue(e.until(5) { !tick.isSelected }, "unticked again at once (narrowing is never held)")
