@@ -12,6 +12,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-29
 
+- **A message sent to a coding agent while its session was still being
+  created did nothing.** Picking an agent in a tile window's launcher
+  starts its session at once; a message sent (Enter, or Start) before that
+  start had answered — a second or more on a busy host, or at a person's
+  first session on a new encrypted home — was dropped without a word: the
+  text stayed in the box and the agent sat idle. `<bx-agent>` now sends it
+  as soon as the session exists, once however often it was pressed, and
+  says meanwhile that it will.
+
 - **A terminal or agent session started at the same moment as another on
   the same tile could fail to start** ("sandbox-init: make mount point
   /.oldroot: no such file or directory" — one start in a hundred with four
