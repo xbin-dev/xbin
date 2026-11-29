@@ -47,9 +47,10 @@ func wsMCPTools() []coordTool {
 				"tool":      strProp("the tool's name, as mcp_tools lists it"),
 				"arguments": map[string]any{"type": "object", "description": "the tool's arguments, as its schema says"},
 				"why":       strProp("one sentence your person reads if they are asked: what this call is for (shown as yours)"),
+				"replaces":  wsReplacesProp(),
 				"dry_run":   wsDryProp(),
 			})}},
-			Run: wsTool(wsMCPCallTool)},
+			Run: wsTool(wsReplacing(false, wsMCPCallTool))},
 	}
 }
 
@@ -280,7 +281,8 @@ func wsMCPCallTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (
 			return "", errors.New("why: your person is asked before this tool runs — one sentence: what this call is for")
 		}
 		req := &wsReq{Kind: wsReqMCP, Tile: t.Path, Title: "call " + c.Tool + " on " + t.name(), Method: "POST", Path: wsMCPCallPath, Body: wsMCPBody(c), CType: "application/json"}
-		return wsFile(ctx, ag, s, req, func(sid string) (wsRequest, error) { return wsX.AskMCP(ctx, sid, c, why) })
+		wsMarkReplace(ctx, req)
+		return wsFile(ctx, ag, s, req, func(ctx context.Context, sid string) (wsRequest, error) { return wsX.AskMCP(ctx, sid, c, why) })
 	default:
 		words, gone := wsMCPRefused(err)
 		if words == "" {
@@ -292,6 +294,7 @@ func wsMCPCallTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (
 		}
 		return "", errors.New(words + wsMCPSaid(err, c.Server))
 	}
+	wsReplaceRan(ctx)          // it ran: what it was to replace is obsolete
 	ag.wsRefresh(ctx, s, true) // what the tool answered is the tile's data
 	return wsMCPText(c, res), nil
 }

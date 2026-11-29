@@ -104,14 +104,14 @@ func (f *fakeXbin) ticketedStart(sid string, a wsAgentStart, ticket string) (wsA
 	return *ag, nil, true
 }
 
-func (f *fakeXbin) AskMessage(_ context.Context, sid, id, text, summary string) (wsRequest, error) {
+func (f *fakeXbin) AskMessage(ctx context.Context, sid, id, text, summary string) (wsRequest, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	a := f.agents[id]
 	if a == nil || !a.Mine {
 		return wsRequest{}, &xbin.DelegateError{Status: 403, Message: "a workspace agent drives the sessions it started"}
 	}
-	r, err := f.ask(sid, messageCall(id, text), "message", summary)
+	r, err := f.ask(ctx, sid, messageCall(id, text), "message", summary)
 	if err == nil {
 		f.requests[r.ID].Tile = a.Tile
 		f.requests[r.ID].Preview = map[string]any{"message": map[string]any{"session": id, "provider": a.Provider, "mode": a.Mode, "text": text}}

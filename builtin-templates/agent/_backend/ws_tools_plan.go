@@ -46,9 +46,10 @@ func wsPlanTools() []coordTool {
 					"args": map[string]any{"type": "object", "description": "the kind's arguments"},
 					"why":  strProp("the reason for this one line, in plain words (shown as yours)"),
 				})},
-				"dry_run": wsDryProp(),
+				"replaces": strProp("only to CHANGE a plan of yours that still waits for your person's review (they asked for it otherwise: a line dropped, another brief): its request number. Propose the whole plan as it should now be — xbin withdraws the old one in this same step, and they review only the new one"),
+				"dry_run":  wsDryProp(),
 			})}},
-			Run: wsTool(wsPlanProposeTool)},
+			Run: wsTool(wsReplacing(true, wsPlanProposeTool))},
 	}
 }
 
@@ -360,16 +361,27 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 		return "", errors.New("this agent is halted: nothing is proposed until it is resumed")
 	}
 	var cs wsChangeSet
-	if err := ag.wsWith(ctx, s, func(sid string) (err error) { cs, err = wsX.ProposePlan(ctx, sid, a.Title, items); return }); err != nil {
+	pctx, rp := ctx, wsReplaceFrom(ctx) // a plan's change replaces the whole plan, in one step (D265)
+	if rp != nil {
+		pctx = wsReplacingRef(ctx, rp.old.Ref)
+	}
+	if err := ag.wsWith(pctx, s, func(sid string) (err error) { cs, err = wsX.ProposePlan(pctx, sid, a.Title, items); return }); err != nil {
 		return "", err
 	}
 	body, _ := json.Marshal(meta)
-	_ = ag.db.wsAddReq(&wsReq{Run: s.Run, Kind: wsReqChangeSet, Ref: cs.ID, CallID: toolCallOf(ctx), Body: body,
-		Title: fmt.Sprintf("a plan of %d change(s): %s", len(cs.Items), a.Title), State: "proposed"})
+	row := &wsReq{Run: s.Run, Kind: wsReqChangeSet, Ref: cs.ID, CallID: toolCallOf(ctx), Body: body,
+		Title: fmt.Sprintf("a plan of %d change(s): %s", len(cs.Items), a.Title), State: "proposed"}
+	if rp != nil {
+		row.Replaces = rp.old.ID
+	}
+	_ = ag.db.wsAddReq(row)
+	if rp != nil {
+		_ = ag.wsReplaced(ctx, s, rp, row, true)
+	}
 	wsArmPoll()
 	ag.wsChanged(s.Run, "request")
 	return wsChangeSetText(cs) + "\n" + strings.Join(briefs, "") + wsPlanNotes(cs) + "Proposed as one plan; nothing is applied. Your person reviews it in xbin (the lines above are xbin's, and what they see) and applies what they tick, in order. " +
-		"Their decision reaches you as a workspace update — don't wait for it here, and don't file any of these steps again as single requests.", nil
+		fmt.Sprintf("Their decision reaches you as a workspace update — don't wait for it here, and don't file any of these steps again as single requests. It is request %d: to change it, propose the plan as it should be with replaces: %d.", row.ID, row.ID), nil
 }
 
 // wsPlanNotes says what is special about a proposed plan's lines: which

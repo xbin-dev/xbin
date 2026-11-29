@@ -158,14 +158,14 @@ export function requestCard(r, now = Date.now(), tileName = (p) => p) {
     case 'pending': {
       const left = r.expiresMs ? r.expiresMs - now : 0;
       // each fact its own element (D250): the parts; line joins them for a view that draws text
-      const parts = [r.createdMs ? `asked ${clock(r.createdMs)}` : '', left > 0 ? `expires in ${inWords(left)}` : ''].filter(Boolean);
+      const parts = [r.createdMs ? `asked ${clock(r.createdMs)}` : '', left > 0 ? `expires in ${inWords(left)}` : '', r.replaces ? 'replaces an earlier request' : ''].filter(Boolean);
       return { ...out, waits: true, settled: false, head: W.marker, tone: 'warn', button: local ? '' : W.review, parts, line: parts.join(', ') };
     }
     case 'retry': // approved, and the tile agent didn't start: its person tries it again from xbin's batch (D250)
       return { ...out, waits: true, settled: false, head: 'Approved, but the tile agent didn’t start', glyph: 'error', tone: 'bad', result: r.result || '', button: W.retryMarker };
     case 'proposed': {
       const left = r.expiresMs ? r.expiresMs - now : 0;
-      const parts = [r.createdMs ? `proposed ${clock(r.createdMs)}` : '', left > 0 ? `expires in ${inWords(left)}` : ''].filter(Boolean);
+      const parts = [r.createdMs ? `proposed ${clock(r.createdMs)}` : '', left > 0 ? `expires in ${inWords(left)}` : '', r.replaces ? 'replaces an earlier proposal' : ''].filter(Boolean);
       return { ...out, waits: true, settled: false, head: r.title || 'Admin changes proposed', tone: 'warn', button: W.review, parts, line: parts.join(', ') };
     }
     case 'approved': case 'running': case 'applying':
@@ -176,7 +176,7 @@ export function requestCard(r, now = Date.now(), tileName = (p) => p) {
       return { ...out, head: `${grantWords(r, tile)} — it failed`, glyph: 'error', tone: 'bad', line: [when(r.decidedMs), call, r.resultStatus ? String(r.resultStatus) : ''].filter(Boolean).join(' · '), result: r.result || '' };
     case 'denied': return { ...out, head: r.by === 'agent' ? 'Withdrawn by the agent' : 'Denied by you', glyph: 'xmark', line: when(r.decidedMs) };
     case 'expired': return { ...out, head: 'Expired — not approved within 24 hours.', glyph: 'clock', button: 'Ask again' };
-    case 'withdrawn': return { ...out, head: 'Withdrawn by the agent', glyph: 'xmark' };
+    case 'withdrawn': return { ...out, head: r.replacedBy ? 'Replaced by the agent with a newer request' : 'Withdrawn by the agent', glyph: 'xmark' }; // (D265)
   }
   // a change set's end (applied, partial, rejected, …): its result line, else xbin's word. A plan's card keeps
   // each line's outcome (xbin's review closes itself after an Apply in which nothing failed), stays open on a

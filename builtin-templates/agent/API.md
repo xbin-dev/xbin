@@ -6023,8 +6023,8 @@ orgs, reason, offer: {newSession: {model}}}`.
 | `PATCH /ws/sessions/{id}` | `{name?, archived?, scope? ({orgs, tiles} or null: everything allowed), model?}` → `{session}`; `409` for Main's archive, a model change while it works, and `model_taint` (with `held: true` and the held fields when the session is held and the call needed its handle) |
 | `DELETE /ws/sessions/{id}` | not Main. Closes the handle and withdraws its pending requests; tile agents it started keep running, as their person's |
 | `GET /ws/sessions/{id}/connection?whatIf=<model>` | `{connection: {counts, orgs: [{id, name, kind, state, reason?, tiles, connected}]}, summary, model, handle, budget?}`; `budget` `{tokens, window, setting}`: how much of the conversation its model is sent again with each call — the workspace's context budget (`contextBudget` of xbind's `GET /delegate/state`) under the model's window (D246; absent from an xbind before it), which the scope panel says under the model; with `whatIf` also `whatIf: {model, connects, disconnects, counts, summary, allowed, taintedOrgs}` and, when not allowed, `offer: {newSession: {model}}`. Totals and org-level reasons only: the page reads the tiles' names from xbind itself (`GET /api/xbin/agents/connection?session=<handle>`) |
-| `GET /ws/sessions/{id}/cards` | `{requests: [{id, kind: call\|session\|template\|changeset\|web\|mcp, ref, callId?, tile, title, method, path, brief, state, outcome, createdMs, decidedMs, expiresMs?, grant?, grantUntilMs?, by?, via?, resultStatus?, result?}], agents: [{id, session, tile, harness, mode, asks, brief?, request?, callId?, status, waits, waiting, last, turn, held, startedMs, updatedMs}], briefs: [{id, callId?, tile, goal, doneWhen, leaveAlone, checkBy, state, edited}], plan: [{text, kind: reads\|asks, state}], refusals: [{id, callId, tool, kind, reason, tile, createdMs}], ask?}` — the fields are described under "In fields" below. `ref` is xbind's request id: what its approval chrome is opened with. `session` is xbind's session id: what `open({session})` takes. A run event for the session says the cards changed |
-| `PUT /ws/sessions/{id}/briefs/{bid}` | `{goal?, doneWhen?, leaveAlone?, checkBy?, harness?}`: the person's edit of the brief's text. A request already filed for the old brief is withdrawn and filed again. `harness` (a coding agent among what the tile allows; 409 otherwise, `""` xbind's default again) is kept for an older page: the page no longer offers it — the person picks the coding agent, model and mode on xbin's approval (D250), and a pick is never an edit (`edited` is the text's alone) |
+| `GET /ws/sessions/{id}/cards` | `{requests: [{id, kind: call\|session\|template\|changeset\|web\|mcp, ref, callId?, tile, title, method, path, brief, state, outcome, createdMs, decidedMs, expiresMs?, grant?, grantUntilMs?, by?, via?, resultStatus?, result?, replaces?, replacedBy?}], agents: [{id, session, tile, harness, mode, asks, brief?, request?, callId?, status, waits, waiting, last, turn, held, startedMs, updatedMs}], briefs: [{id, callId?, tile, goal, doneWhen, leaveAlone, checkBy, state, edited}], plan: [{text, kind: reads\|asks, state}], refusals: [{id, callId, tool, kind, reason, tile, createdMs}], ask?}` — the fields are described under "In fields" below. `ref` is xbind's request id: what its approval chrome is opened with. `session` is xbind's session id: what `open({session})` takes. A run event for the session says the cards changed |
+| `PUT /ws/sessions/{id}/briefs/{bid}` | `{goal?, doneWhen?, leaveAlone?, checkBy?, harness?}`: the person's edit of the brief's text. A request already filed for the old brief is filed again as its replacement (xbind's `replaces`, D265: the old one withdrawn in the same step, never both waiting), on the same row. `harness` (a coding agent among what the tile allows; 409 otherwise, `""` xbind's default again) is kept for an older page: the page no longer offers it — the person picks the coding agent, model and mode on xbin's approval (D250), and a pick is never an edit (`edited` is the text's alone) |
 | `GET /ws/sessions/{id}/briefs/{bid}/start-defaults` | what the brief's start would run on, from xbind: `{defaults, picked, harness, harnessName, mode, asks, model, from, chips, line}` — what xbin's approval would preselect and where each part came from (`from`, xbind's start-defaults `chosen`), each fact a chip of its own (`chips: [{text, kind: harness\|model\|mode\|signin, tone?}]`), and `line` them joined with commas for a view that draws text ("Claude Code, asks before acting") |
 | `POST /ws/sessions/{id}/briefs/{bid}/start` | "Review and start…" → `{request, id}` (the request to review; filed now when the agent hadn't asked), or `{started, id, outcome}` where the person's preferences let tile agents start without xbind asking — there the click is the confirmation. Which one is xbind's dry run of the start at the click, not when the agent asked: a start that needs an approval now (the preference changed, or the call itself is refused `needs-approval`) is filed, and answered as `{request, id}` |
 | `GET /ws/needs` | `{items, count}`: what waits for the person because of the agent, oldest first per session — `approval` and `changeset` (with `request`), `tile-agent` (with `tileSession`, `text`), `question` (the agent's own `ask_user`: `text`, and `ask` — its kind —, `choices`, `callId`, and for a redirect `tile`) |
@@ -6057,9 +6057,33 @@ xbind's `GET /delegate/updates` — each row's next step is xbind's: a
 builtin's update is a `builtin.update {id}` line, anything else that
 tile's own agent's, started with xbind's brief; its description and every
 answer say so, and that it never merges or edits code itself; on an xbind
-before the read it says it can't tell) —
+before the read it says it can't tell); `pending_requests` (what this
+conversation filed that still waits for its person, with the numbers) and
+`request_withdraw` (takes one back, D265) —
 with the core `ask_user` (here it takes `choices`, a `kind` and a `tile`),
 notes and `recall`.
+
+**What waits is changed by replacing it** (D265; xbind's
+/docs/protocol/delegation.md §Withdrawing and replacing). Every tool that
+files something for the person — `tile_call`, `tile_create`,
+`tile_agent_start`, `tile_agent_message`, `web_read`, `mcp_call`,
+`plan_propose`, `admin_propose` — takes `replaces`: the number of a request
+of this conversation that still waits (a plan's or a batch's only by
+`plan_propose` / `admin_propose`). The new filing names xbind's id of it,
+and xbind withdraws it in the same step; the old row is `withdrawn`, `by`
+`agent`, with `replacedBy`, the new one carries `replaces`, the brief of a
+start another brief replaced is `replaced`, and the conversation is told in
+the tool's answer — no update is owed for it. Where the tool's act goes
+through without a filing (a call a standing approval covers, a message the
+session takes as it is, a page read freely) the old one is withdrawn.
+Where the old one no longer waits — decided meanwhile — nothing is filed,
+and the answer says what became of it, as `request_withdraw` does for one
+that is decided. Only this conversation's own rows are reached, by number
+or by xbind's id. On an xbind from before `replaces` (its strict 400) the
+old one is withdrawn first (`DELETE /delegate/requests/<id>`, or
+`…/changesets/<id>?open=1`) and the new one filed after. A start filed while
+another start of this conversation on the tile still waits says so, with
+how to take that one back.
 
 **A start is the person's pick; a follow-up goes to the session there**
 (D250, D251; xbind's /docs/protocol/delegation.md §The person's pick).
@@ -6274,7 +6298,11 @@ beside them are the model's, and neither is parsed out of the other.
   HTTP status, for a call) and `result`, one line ("POST /send → 200", "tile
   agent #2 started in apps/orders (Claude Code)", "the tile apps/crm now
   exists", "2 of 3 changes applied", or why it failed). `outcome` stays the
-  sentence the model was told.
+  sentence the model was told. `replaces` is the `id` of the request (in
+  `cards.requests[]`) this one replaced, and `replacedBy`, on that one, the
+  one that replaced it (D265): the page says "replaces an earlier request"
+  on the new card and "Replaced by the agent with a newer request" on the
+  old.
 - **Where a card sits** (`cards.requests[].callId`, `cards.briefs[].callId`):
   the id of the tool call that made it — the `tile_call`, `tile_agent_start`,
   `tile_create`, `plan_propose` or `admin_propose` that filed a request, the

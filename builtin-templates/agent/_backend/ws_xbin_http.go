@@ -420,10 +420,44 @@ func (h wsHTTP) Ask(ctx context.Context, sid string, c wsCall, summary string) (
 		in["knows"] = []string{"retry"}
 	}
 	var raw wsRequestWire
-	if err := h.json(ctx, sid, http.MethodPost, "/api/xbin/delegate/requests", in, &raw); err != nil {
+	err := h.replacing(ctx, sid, in, h.Withdraw, func() error {
+		return h.json(ctx, sid, http.MethodPost, "/api/xbin/delegate/requests", in, &raw)
+	})
+	if err != nil {
 		return wsRequest{}, err
 	}
 	return raw.request(), nil
+}
+
+// replacing files in (a request's body or a proposal's) with file, as a
+// replacement of what ctx names (wsReplacingRef; D265): replaces rides the
+// body, and xbind withdraws the old one in the same step. An xbind before
+// that answers the field with its 400 (its strict "need {…}" without it):
+// then the old one is withdrawn first (withdraw) and the new one filed
+// after — never both waiting, in two steps.
+func (h wsHTTP) replacing(ctx context.Context, sid string, in map[string]any, withdraw func(ctx context.Context, sid, id string) error, file func() error) error {
+	id := wsReplacesOf(ctx)
+	if id == "" {
+		return file()
+	}
+	in["replaces"] = id
+	err := file()
+	if !wsNoReplaces(err) {
+		return err
+	}
+	delete(in, "replaces")
+	if err := withdraw(ctx, sid, id); err != nil {
+		return err
+	}
+	return file()
+}
+
+// wsNoReplaces: err is an xbind from before D265 refusing replaces — its
+// body is read strictly, and its 400 lists the fields it takes without it.
+func wsNoReplaces(err error) bool {
+	var de *xbin.DelegateError
+	return errors.As(err, &de) && de.Refusal == "" && de.Status == http.StatusBadRequest &&
+		strings.Contains(de.Message, "need {") && !strings.Contains(de.Message, "replaces")
 }
 
 // wsRequestWire is a request as xbind writes it (its times are RFC 3339).
@@ -475,6 +509,12 @@ func (h wsHTTP) Request(ctx context.Context, sid, id string) (wsRequest, error) 
 
 func (h wsHTTP) Withdraw(ctx context.Context, sid, id string) error {
 	return h.json(ctx, sid, http.MethodDelete, "/api/xbin/delegate/requests/"+url.PathEscape(id), nil, nil)
+}
+
+// WithdrawSet withdraws a proposal only while it is still proposed
+// (?open=1: a decided plan's waiting line is never cancelled by it).
+func (h wsHTTP) WithdrawSet(ctx context.Context, sid, id string) error {
+	return h.json(ctx, sid, http.MethodDelete, "/api/xbin/delegate/changesets/"+url.PathEscape(id)+"?open=1", nil, nil)
 }
 
 // --- tile agents -------------------------------------------------------------------
@@ -960,13 +1000,17 @@ func (h wsHTTP) Templates(ctx context.Context, sid string) ([]wsTemplate, error)
 // --- admin change sets, previews ---------------------------------------------------
 
 func (h wsHTTP) Propose(ctx context.Context, sid, title string, items []xbin.Change) (wsChangeSet, error) {
-	var out wsChangeSet
-	return out, h.json(ctx, sid, http.MethodPost, "/api/xbin/delegate/changesets", map[string]any{"title": title, "items": items}, &out)
+	return h.propose(ctx, sid, "/api/xbin/delegate/changesets", title, items)
 }
 
 func (h wsHTTP) ProposePlan(ctx context.Context, sid, title string, items []xbin.Change) (wsChangeSet, error) {
+	return h.propose(ctx, sid, "/api/xbin/delegate/plans", title, items)
+}
+
+func (h wsHTTP) propose(ctx context.Context, sid, path, title string, items []xbin.Change) (wsChangeSet, error) {
 	var out wsChangeSet
-	return out, h.json(ctx, sid, http.MethodPost, "/api/xbin/delegate/plans", map[string]any{"title": title, "items": items}, &out)
+	in := map[string]any{"title": title, "items": items}
+	return out, h.replacing(ctx, sid, in, h.WithdrawSet, func() error { return h.json(ctx, sid, http.MethodPost, path, in, &out) })
 }
 
 // DescribePlan asks xbind to describe a plan and propose nothing (dryRun).

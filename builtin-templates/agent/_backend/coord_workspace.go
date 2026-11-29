@@ -54,6 +54,8 @@ func init() {
 			"mcp_tools", "mcp_call", // MCP tiles, through xbind (ws_tools_mcp.go)
 			"account_lookup", // whether an account of a name exists, for an access.set line (ws_tools_access.go; D246)
 			"updates",        // what has an update waiting, and who applies it (ws_tools_updates.go; D248)
+			// what it has waiting for its person, and taking it back (ws_tools_waiting.go; D265)
+			"pending_requests", "request_withdraw",
 		},
 		Limits: coordBounds{Research: wsResearchMax, ResearchTimeout: wsResearchTimeout, Wakes: wsWakeBurst},
 		Is: func(d *DB, run *Run) bool {
@@ -76,6 +78,7 @@ func init() {
 	coordWorkspace.mustRegister(wsMCPTools()...)
 	coordWorkspace.mustRegister(wsAccessTools()...)
 	coordWorkspace.mustRegister(wsUpdateTools()...)
+	coordWorkspace.mustRegister(wsWaitingTools()...)
 }
 
 // wsResolve is the coordinator's boundary, on every tool call: the

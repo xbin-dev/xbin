@@ -24,10 +24,10 @@ export const FROM = Object.freeze({
   tile: 'remembered for this tile', preference: 'your preference', agent: 'suggested by your agent', default: 'the default', you: 'your pick',
 });
 
-/** askedParts(x, now): when it was asked and when it expires — two facts, never one joined line ([] for none). */
+/** askedParts(x, now): when it was asked and when it expires — two facts, never one joined line ([] for none) — and that it replaces an earlier request of the agent's (xbind's replaces, D265). */
 export function askedParts(x, now = Date.now()) {
   const c = toMs(x && x.created), e = toMs(x && x.expires);
-  return [c ? `asked ${clock(c)}` : '', e ? (e > now ? `expires in ${left(e - now)}` : 'expired') : ''].filter(Boolean);
+  return [c ? `asked ${clock(c)}` : '', e ? (e > now ? `expires in ${left(e - now)}` : 'expired') : '', x && x.replaces ? 'replaces an earlier request' : ''].filter(Boolean);
 }
 export { askedJoined };
 

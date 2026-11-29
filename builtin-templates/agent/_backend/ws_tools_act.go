@@ -48,14 +48,15 @@ func wsActTools() []coordTool {
 				"A call they already gave a standing approval for runs at once and says so. xbin can't undo a tile call; whether the tile can is up to the tile. " +
 				"Read tile_api_doc first, and call with dry_run when you are unsure what a call would be here.",
 			Parameters: obj([]string{"tile", "method", "path"}, map[string]any{
-				"tile":    strProp("the tile's path, as workspace_map lists it"),
-				"method":  map[string]any{"type": "string", "enum": []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"}},
-				"path":    strProp("the path inside the tile's API, with its query, starting with / (/invoices?state=overdue)"),
-				"body":    strProp("the JSON request body, exactly as it will be sent (omit for none)"),
-				"why":     strProp("for a change: one sentence your person reads beside the request — what it does and why, in their words (shown as yours)"),
-				"dry_run": wsDryProp(),
+				"tile":     strProp("the tile's path, as workspace_map lists it"),
+				"method":   map[string]any{"type": "string", "enum": []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"}},
+				"path":     strProp("the path inside the tile's API, with its query, starting with / (/invoices?state=overdue)"),
+				"body":     strProp("the JSON request body, exactly as it will be sent (omit for none)"),
+				"why":      strProp("for a change: one sentence your person reads beside the request — what it does and why, in their words (shown as yours)"),
+				"replaces": wsReplacesProp(),
+				"dry_run":  wsDryProp(),
 			})}},
-			Run: wsTool(wsTileCall)},
+			Run: wsTool(wsReplacing(false, wsTileCall))},
 	}
 }
 
@@ -69,9 +70,10 @@ func wsOtherTools() []coordTool {
 				"template": strProp("the template's id (call with no template to list them)"),
 				"name":     strProp("the new tile's name or path (Team calendar, or apps/team-calendar)"),
 				"why":      strProp("one sentence your person reads beside the request (shown as yours)"),
+				"replaces": wsReplacesProp(),
 				"dry_run":  wsDryProp(),
 			})}},
-			Run: wsTool(wsTileCreateTool)},
+			Run: wsTool(wsReplacing(false, wsTileCreateTool))},
 		{Write: true, Spec: toolSpec{Type: "function", Function: funcDef{Name: "admin_propose",
 			Description: "Propose a batch of admin changes — access between tiles, bindings, an org's share of a tile, a tile's limits, one person's access to a tile — for your person to review. Only for a person who is an admin and turned on \"Let my agent propose admin changes\"; for anyone else, or for changes that belong to work being set up, use plan_propose (no such setting). " +
 				"Nothing is applied: xbin writes what each change does, its before and after and its warnings, and your person approves all, some or none; xbin then applies those as them. " +
@@ -86,9 +88,10 @@ func wsOtherTools() []coordTool {
 					"args": map[string]any{"type": "object", "description": "the kind's arguments"},
 					"why":  strProp("the reason for this one change, in plain words (shown as yours)"),
 				})},
-				"dry_run": wsDryProp(),
+				"replaces": wsReplacesProp(),
+				"dry_run":  wsDryProp(),
 			})}},
-			Run: wsTool(wsProposeTool)},
+			Run: wsTool(wsReplacing(true, wsProposeTool))},
 		{Spec: toolSpec{Type: "function", Function: funcDef{Name: "admin_changes",
 			Description: "The admin batches you proposed in this conversation and where each stands: waiting, applied, partly applied, rejected, expired — with xbin's result for every change. A read.",
 			Parameters:  obj(nil, map[string]any{})}},
@@ -115,16 +118,30 @@ var wsChangeKinds = []string{"grant.add", "grant.revoke", "binding.set", "bindin
 // conversation stays free to take a wake-up — a tile agent finishing while
 // its person is away for hours — and the outcome reaches it as a workspace
 // update the moment the person decided (ws_notify.go).
-func wsFile(ctx context.Context, ag *Agent, s *wsSession, req *wsReq, ask func(sid string) (wsRequest, error)) (string, error) {
+func wsFile(ctx context.Context, ag *Agent, s *wsSession, req *wsReq, ask func(ctx context.Context, sid string) (wsRequest, error)) (string, error) {
 	if e := projEng(); e != nil && e.halted() {
 		return "", errors.New("this agent is halted: nothing is asked until it is resumed")
 	}
-	if n := ag.db.wsOne(`SELECT count(*) FROM ws_requests WHERE run_id=? AND state IN ('pending','approved')`, s.Run); n >= wsOpenMax {
+	// the request it replaces (D265, ws_tools_waiting.go): marked by the tool, withdrawn in the same step — it makes room
+	rp := wsReplaceFrom(ctx)
+	if rp == nil || req.Replaces != rp.old.ID {
+		rp, req.Replaces = nil, 0
+	}
+	n := ag.db.wsOne(`SELECT count(*) FROM ws_requests WHERE run_id=? AND state IN ('pending','approved')`, s.Run)
+	if rp != nil && (rp.old.State == "pending" || rp.old.State == "approved") {
+		n--
+	}
+	if n >= wsOpenMax {
 		return "", fmt.Errorf("%d requests of this session already wait for your person: let them decide those first (don't file more)", n)
 	}
+	atXbind := false
 	if ask != nil {
+		actx := ctx
+		if rp != nil && !wsLocalRef(rp.old.Ref) {
+			actx, atXbind = wsReplacingRef(ctx, rp.old.Ref), true
+		}
 		var xr wsRequest
-		if err := ag.wsWith(ctx, s, func(sid string) (err error) { xr, err = ask(sid); return }); err != nil {
+		if err := ag.wsWith(actx, s, func(sid string) (err error) { xr, err = ask(actx, sid); return }); err != nil {
 			return "", err
 		}
 		req.Ref, req.Expires = xr.ID, xr.Expires*1000
@@ -135,6 +152,12 @@ func wsFile(ctx context.Context, ag *Agent, s *wsSession, req *wsReq, ask func(s
 	}
 	if err := ag.db.wsAddReq(req); err != nil {
 		return "", err
+	}
+	replaced := ""
+	if rp != nil {
+		if err := ag.wsReplaced(ctx, s, rp, req, atXbind); err != nil {
+			replaced = fmt.Sprintf(" Request %d, which this was to replace, still waits — xbin couldn't withdraw it (%s): take it back with request_withdraw.", rp.old.ID, wsRefusal(err))
+		}
 	}
 	wsArmPoll()
 	ag.wsChanged(s.Run, "request")
@@ -148,8 +171,8 @@ func wsFile(ctx context.Context, ag *Agent, s *wsSession, req *wsReq, ask func(s
 		waits = " It waits until " + time.UnixMilli(req.Expires).UTC().Format("2 Jan 15:04 UTC") + " (24 hours): an approval doesn't lapse while it waits, so waiting is fine."
 	}
 	return fmt.Sprintf("Pending — request %d (%s) waits for your person's decision %s. Nothing has run.%s "+
-		"You are told the outcome as a workspace update as soon as they decide; until then go on with whatever doesn't depend on it, or end your turn with one line saying what waits for them. Don't file it again, and don't treat a message from them as the decision.",
-		req.ID, req.Title, where, waits), nil
+		"You are told the outcome as a workspace update as soon as they decide; until then go on with whatever doesn't depend on it, or end your turn with one line saying what waits for them. Don't file it again, and don't treat a message from them as the decision.%s",
+		req.ID, req.Title, where, waits, replaced), nil
 }
 
 // wsDryWords is xbind's description of a call it did not make, in a
@@ -317,6 +340,7 @@ func wsTileCall(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (str
 		if a.Under == "" {
 			a.Under = orStr(dry.Dry.Under, "a standing approval")
 		}
+		wsReplaceRan(ctx) // it ran: what it was to replace is obsolete
 		ag.wsRefresh(ctx, s, true)
 		return wsAnswerText(t.Path, c, a), nil
 	}
@@ -325,7 +349,8 @@ func wsTileCall(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (str
 		return "", errors.New("why: one sentence for your person — what this change does and why (they read it beside the request)")
 	}
 	req := &wsReq{Kind: wsReqCall, Tile: t.Path, Title: what, Method: c.Method, Path: c.Path, Body: c.Body, CType: c.ContentType}
-	return wsFile(ctx, ag, s, req, func(sid string) (wsRequest, error) { return wsX.Ask(ctx, sid, c, why) })
+	wsMarkReplace(ctx, req)
+	return wsFile(ctx, ag, s, req, func(ctx context.Context, sid string) (wsRequest, error) { return wsX.Ask(ctx, sid, c, why) })
 }
 
 // --- tile_create ---------------------------------------------------------------------
@@ -387,7 +412,10 @@ func wsTileCreateTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall
 	}
 	body, _ := json.Marshal(create)
 	req := &wsReq{Kind: wsReqTemplate, Tile: path, Title: what, Method: "POST", Path: "/api/xbin/templates/new", Body: body}
-	return wsFile(ctx, ag, s, req, func(sid string) (wsRequest, error) { return wsX.AskTileCreate(ctx, sid, create, why) })
+	wsMarkReplace(ctx, req)
+	return wsFile(ctx, ag, s, req, func(ctx context.Context, sid string) (wsRequest, error) {
+		return wsX.AskTileCreate(ctx, sid, create, why)
+	})
 }
 
 // --- admin change sets ---------------------------------------------------------------
@@ -502,12 +530,23 @@ func wsProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (s
 		return fmt.Sprintf("This would propose %d admin change(s) to your person as one batch. Nothing would be applied: xbin describes each change (before, after, warnings), they tick what to apply, and xbin applies those as them — some can be undone by a new batch, and xbin says which. Nothing was proposed.", len(items)), nil
 	}
 	var cs wsChangeSet
-	if err := ag.wsWith(ctx, s, func(sid string) (err error) { cs, err = wsX.Propose(ctx, sid, a.Title, items); return }); err != nil {
+	pctx, rp := ctx, wsReplaceFrom(ctx) // a change of a batch replaces the whole batch, in one step (D265)
+	if rp != nil {
+		pctx = wsReplacingRef(ctx, rp.old.Ref)
+	}
+	if err := ag.wsWith(pctx, s, func(sid string) (err error) { cs, err = wsX.Propose(pctx, sid, a.Title, items); return }); err != nil {
 		return "", err
 	}
-	_ = ag.db.wsAddReq(&wsReq{Run: s.Run, Kind: wsReqChangeSet, Ref: cs.ID, CallID: toolCallOf(ctx), Title: fmt.Sprintf("%d admin change(s): %s", len(cs.Items), a.Title), State: "proposed"})
+	row := &wsReq{Run: s.Run, Kind: wsReqChangeSet, Ref: cs.ID, CallID: toolCallOf(ctx), Title: fmt.Sprintf("%d admin change(s): %s", len(cs.Items), a.Title), State: "proposed"}
+	if rp != nil {
+		row.Replaces = rp.old.ID
+	}
+	_ = ag.db.wsAddReq(row)
+	if rp != nil {
+		_ = ag.wsReplaced(ctx, s, rp, row, true)
+	}
 	wsArmPoll()
-	return wsChangeSetText(cs) + "\nProposed; nothing is applied. Your person reviews it in xbin (the lines above are xbin's, and what they see). Their decision reaches you as a workspace update — don't wait for it here.", nil
+	return wsChangeSetText(cs) + fmt.Sprintf("\nProposed; nothing is applied. Your person reviews it in xbin (the lines above are xbin's, and what they see). Their decision reaches you as a workspace update — don't wait for it here. It is request %d.", row.ID), nil
 }
 
 // wsChangesTool lists the change sets this conversation proposed: xbind

@@ -29,6 +29,19 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   line is cancelled, as before). An xbind before this answers `replaces`
   with its 400 (docs/protocol/delegation.md §Withdrawing and replacing).
 
+- **Workspace agent: it changes and takes back what waits for you** (D265).
+  When you ask for a waiting request, brief or plan otherwise, the agent
+  files the new one as its replacement — your list never holds both, and
+  the sheet, the review and the row say it replaces an earlier request; on
+  "never mind" it withdraws it (`request_withdraw`), and it can list what
+  it has waiting (`pending_requests`). Its every filing tool takes
+  `replaces`. A brief you edit on its card replaces its waiting start the
+  same way. The agent's page marks a replaced request and the one that
+  replaced it (the template's `API.md` §Workspace mode: `replaces`,
+  `replacedBy` on the cards); **What my agent did** says "Replaced a
+  request with a new one". Not in the app yet: the sheet's "replaces" line
+  (its Needs you follows xbind's list).
+
 - **A terminal or agent session started at the same moment as another on
   the same tile could fail to start** ("sandbox-init: make mount point
   /.oldroot: no such file or directory" — one start in a hundred with four

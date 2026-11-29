@@ -291,6 +291,7 @@ export class BxAgentChanges extends LitElement {
     const items = cs.items || [];
     return html`<div class="in">
         <h2 id="h" tabindex="-1">${w.heading}</h2>
+        ${cs.replaces && cs.replaces.line ? html`<div class="banner" data-replaces><bx-icon name="info"></bx-icon><span>${shown(cs.replaces.line)}</span></div>` : nothing}
         ${cs.title ? html`<div class="quote"><span class="ql">${this.asked ? `Their agent's title — not checked by xbin` : `The agent's title — not checked by xbin`}</span>${hiddenLine(cs.title)}<span class="qt">${shown(cs.title)}</span></div>` : nothing}
         <p class="muted">${w.intro}</p>
         <ul class="items">${items.map((it, i) => this._item(it, i, items.length, true))}</ul>
