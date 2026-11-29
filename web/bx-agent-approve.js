@@ -116,7 +116,7 @@ export const signinRow = (r, ticks = null) => {
       <div class="trustline" data-signin-line>
         <div class="small"><span class="tag bad"><bx-icon name="warning"></bx-icon>YOUR SIGN-IN</span> <span data-warn>${o.warn}</span></div>
         ${ticks ? html`<label class="row"><input type="checkbox" data-signin data-widen="on" .checked=${!!t.signin} @click=${t.guard.click} @keydown=${t.guard.key}
-          @change=${(e) => t.set({ signin: e.target.checked, trust: e.target.checked && !!t.trust })}><span><b>${o.line}</b> <bx-agent-signin view="name" sid=${r.signin.id}></bx-agent-signin></span></label>` : nothing}
+          @change=${(e) => t.set({ signin: e.target.checked, trust: e.target.checked && !!t.trust })}><span><b>${o.line}</b> ${signinName(r.signin.id)}</span></label>` : nothing}
         ${w ? html`<div class="trustline" data-trust-line>
           <div class="small"><span class="tag bad"><bx-icon name="warning"></bx-icon>NOT ONLY YOURS</span> <b data-whose>${w.whose}</b>${w.more > 0 && ticks
             ? html` <button class="link" data-show-all-editors @click=${() => { t.guard.rearm(); t.set({ all: true }); }}>${w.showAll}</button>` : nothing}</div>

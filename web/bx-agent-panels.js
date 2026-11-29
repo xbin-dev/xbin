@@ -239,7 +239,7 @@ export class BxAgentNeeds extends StoreView {
     const on = this._isTicked(r);
     return html`<label class="tick small" data-row-tick=${t.id}><input type="checkbox" data-row-signin data-widen="on" .checked=${on} ?disabled=${this._busy === r.id}
         @click=${this._widen.click} @keydown=${this._widen.key} @change=${(e) => this._tick(e, r)}>
-        <span><b>${t.line}</b> <bx-agent-signin view="name" sid=${t.id}></bx-agent-signin></span></label>
+        <span><b>${t.line}</b> <span class="chip" data-signin-name><bx-agent-signin view="name" sid=${t.id}></bx-agent-signin></span></span></label>
       <span class="small" data-row-tick-warn><span class="tag bad"><bx-icon name="warning"></bx-icon>YOUR SIGN-IN</span> <span>${t.warn}</span></span>
       ${t.out && !on ? html`<span class="small err" data-row-signed-out>${SIGNED_OUT.row(t.out)}</span>` : nothing}`;
   }
