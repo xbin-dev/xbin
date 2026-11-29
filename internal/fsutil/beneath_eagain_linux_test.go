@@ -65,24 +65,25 @@ func TestOpenBeneathRetriesEAGAIN(t *testing.T) {
 	}
 }
 
-// The retry is bounded by time, not a handful of tries: a rename anywhere on
-// the host makes a ".." step answer EAGAIN, and on a loaded machine — where
-// the lookup is preempted mid-walk while hundreds of processes rename —
-// sixteen back to back did all fail ("1 of 3000 opens … failed" at a load
-// of 86). A run of EAGAINs ends in an open; one that never ends gives up
-// after openat2Within.
-func TestOpenat2RetriesForAWhile(t *testing.T) {
+// The retries go past a handful but stay bounded: a rename anywhere on the
+// host makes a ".." step answer EAGAIN, and on a loaded machine — the
+// lookup preempted mid-walk while hundreds of processes rename — sixteen
+// back to back did all fail ("1 of 3000 opens … failed" at a load of 86;
+// runs of 19 measured). Sixty EAGAINs end in an open; one that never ends
+// gives up after openat2Tries, within tens of milliseconds — what a rename
+// storm on the host can cost an open through "..".
+func TestOpenat2RetriesBounded(t *testing.T) {
 	was := sysOpenat2
 	defer func() { sysOpenat2 = was }()
 	calls := 0
 	sysOpenat2 = func(int, string, *unix.OpenHow) (int, error) {
-		if calls++; calls <= 200 {
+		if calls++; calls <= 60 {
 			return -1, unix.EAGAIN
 		}
 		return 7, nil
 	}
 	if fd, err := openat2(0, "x", &unix.OpenHow{}); err != nil || fd != 7 {
-		t.Fatalf("after 200 EAGAINs: %d %v (%d calls)", fd, err, calls)
+		t.Fatalf("after 60 EAGAINs: %d %v (%d calls)", fd, err, calls)
 	}
 	calls = 0
 	sysOpenat2 = func(int, string, *unix.OpenHow) (int, error) { calls++; return -1, unix.EAGAIN }
@@ -90,7 +91,7 @@ func TestOpenat2RetriesForAWhile(t *testing.T) {
 	if _, err := openat2(0, "x", &unix.OpenHow{}); !errors.Is(err, unix.EAGAIN) {
 		t.Fatalf("EAGAIN for ever: %v", err)
 	}
-	if took := time.Since(start); took < openat2Within || took > openat2Within+time.Second {
-		t.Errorf("EAGAIN for ever gave up after %v (%d calls), want about %v", took, calls, openat2Within)
+	if took := time.Since(start); calls != openat2Tries || took > 500*time.Millisecond {
+		t.Errorf("EAGAIN for ever gave up after %d calls, %v (want %d, tens of ms)", calls, took, openat2Tries)
 	}
 }
