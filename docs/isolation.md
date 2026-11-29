@@ -607,7 +607,7 @@ trust.
   not coding-agent logins kept in it, SSH keys, git config or shell
   history; your saved sign-ins are in the vault and still work. The old
   home stays at `homes/<you>`, unencrypted and exactly as it was: never
-  mounted or written again, never removed by xbind. Until an admin removes
+  shown to a session or written again, never removed by xbind. Until an admin removes
   it, the host still holds that plaintext; admins are shown each one
   (`bx homes status`, `GET /alerts`) with how to hand you a file from it
   and how to remove it. While a session of yours is open on the old home,
@@ -624,7 +624,15 @@ trust.
   `not encrypted yet` (with why), as an element of their own;
   `bx homes status` and `GET /api/xbin/homes` list everyone, and
   `GET /alerts` says why new homes are not created encrypted while that
-  holds ([protocol/homes.md](protocol/homes.md)).
+  holds ([protocol/homes.md](protocol/homes.md)). **Not only at an
+  upgrade:** whenever a home can be encrypted where it could not be —
+  the workspace is given a vault passphrase, `--isolate` is turned on,
+  the host becomes able to mount one, the switch goes back to `auto` —
+  every existing unencrypted home is replaced the same way at its
+  person's next session, and the old one kept and listed the same way. A
+  home that is a link an operator made (to another disk) is never
+  replaced: it stays the home, unencrypted, and admins see it listed as
+  "not encrypted: a link" with how to change that.
 - **What changes for you:** a host-side `cp` into an encrypted home no
   longer reaches it (the home is not at `homes/<user>` on the host); copy
   files in through a session. The volume's own server ending (it crashed,

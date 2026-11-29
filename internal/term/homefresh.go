@@ -166,7 +166,7 @@ func partDirs(part string) []string {
 func hasHome(dir string) bool { return plainDir(filepath.Join(dir, "home")) }
 
 // keptFromBefore reports a layer that holds a D245 copy (upper/ is there,
-// whatever it is): kept as it is, never mounted.
+// whatever it is): kept as it is, never shown to a session.
 func keptFromBefore(dir string) bool {
 	_, err := os.Lstat(filepath.Join(dir, "upper"))
 	return err == nil
@@ -233,7 +233,7 @@ type HomeCopyInfo struct {
 	// Kept: this is the tile's PLAINTEXT home under data/home-copies, kept
 	// as it was once the person's home is encrypted (the original its
 	// migration copied into the volume, or one an older xbind made in
-	// between): never mounted again. Forgotten by its own id ("<id>.kept").
+	// between): never shown to a session again. Forgotten by its own id ("<id>.kept").
 	Kept bool `json:"kept,omitempty"`
 }
 
@@ -561,7 +561,7 @@ func (m *Manager) homeRows(homeKey string, sized bool) []HomeCopyInfo {
 		}
 		if hasHome(dir) {
 			home := row
-			if encrypted { // a plaintext one, kept as it was: never mounted again
+			if encrypted { // a plaintext one, kept as it was: never shown to a session again
 				home.ID, home.Kept, home.Chosen = e.Name()+keptID, true, false
 			} else {
 				home.Sessions = m.copies.live(dir)
@@ -671,7 +671,7 @@ var ErrNoHomeCopy = errors.New("no such home of yours on a tile")
 // what they set up there: the sessions on it are ended first (why says so
 // in each), and home/ is removed by a confined run, with the answer kept
 // for the tile. With the suffix ".before" it removes the copy of the home
-// kept from v0.3.82–85 instead (upper/, work/, its stamp): never mounted,
+// kept from v0.3.82–85 instead (upper/, work/, its stamp): never shown to a session,
 // so no session ends. The layer itself goes once neither part is left. It
 // answers the tile it was for and how many sessions it ended.
 //

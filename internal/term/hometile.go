@@ -21,7 +21,7 @@ package term
 // volume; plaintext or being moved → data/home-copies (D255). A plaintext
 // tile home left under data/home-copies once the home is encrypted — the
 // original a migration copied in, or one an older xbind made in between —
-// is KEPT as it was, never mounted again, and listed as such (Kept, its id
+// is KEPT as it was, never shown to a session again, and listed as such (Kept, its id
 // "<id>.kept"), for its person to forget.
 
 import (
@@ -265,7 +265,7 @@ func (m *Manager) forgetKept(homeKey, layerID string, meta copyMeta) error {
 // KeptTileHomes lists homeKey's PLAINTEXT tile homes kept once their
 // home is encrypted — D255's layers with a home/ under data/home-copies,
 // relative to the workspace: a migration moves the home alone, and these
-// stay where they are (never mounted again; their person forgets them).
+// stay where they are (never shown to a session again; their person forgets them).
 // None for a person whose home is not encrypted (those are in use).
 func (m *Manager) KeptTileHomes(homeKey string) []string {
 	if _, encrypted, err := m.volumeTiles(homeKey); err != nil || !encrypted {

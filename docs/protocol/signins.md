@@ -380,11 +380,11 @@ caller's fresh homes:
 homes: [{ id, tile, name?, created, bytes,   // bytes -1: not measured
           sessions,                           // live sessions on it
           gone?,                              // its tile is gone — deleted, or made again
-                                              //  at its path: never mounted again, KEPT
+                                              //  at its path: never shown to a session again, KEPT
                                               //  until forgotten (xbind removes none)
           before?,                            // this row is the copy of your home an earlier
                                               //  xbin (v0.3.82–85) kept for the tile: kept as
-                                              //  it was, never mounted or used; it may hold
+                                              //  it was, never shown to a session or used; it may hold
                                               //  copies of real-home files changed there. Its
                                               //  id is the layer's + ".before"; sessions 0
           chosen?,                            // you answered "a fresh home here"

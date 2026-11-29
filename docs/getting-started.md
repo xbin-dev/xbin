@@ -155,12 +155,13 @@ with the workspace toolchains on PATH, `git`, `vim`, and:
 persistent, **per-user** $HOME seeded with a minimal `.zshrc`/`.bashrc`
 (component-aware prompt, history, aliases). Each signed-in user gets their own
 (the root token uses `homes/owner`), so agent-CLI logins don't mix. Where the
-workspace has a vault passphrase and runs sandboxed, a **new** person's home is
-created encrypted and is mounted only inside their sessions
-([isolation.md](isolation.md#your-home-and-what-the-host-sees)): bring your
-own config in through a session (paste it, or fetch it from a tile). An
-unencrypted home — every home made before this version, and the root token's —
-is still the directory `homes/<you>` on the host: `cp ~/.zshrc
+workspace has a vault passphrase and runs sandboxed, a person's home is
+encrypted and is mounted only inside their sessions — an existing unencrypted
+one is replaced by a new, empty encrypted home at their next session, and kept
+on the host for an admin ([isolation.md](isolation.md#your-home-and-what-the-host-sees)):
+bring your own config in through a session (paste it, or fetch it from a
+tile). An unencrypted home — the root token's, or any where homes are not
+encrypted — is still the directory `homes/<you>` on the host: `cp ~/.zshrc
 $XBIN_WORKSPACE/homes/<you>/` from a host shell works there, and it's
 gitignored, so it stays local to this workspace. The status bar of a session
 says which (`encrypted`, `not encrypted yet`).
