@@ -53,7 +53,8 @@ const TAKES_DEPLOYMENT = new Set(['resume', 'attach']);
 const NOTED = ['liveReload', 'primary', 'protectedPrimary'];
 
 // per frame: {state, loaded, gen, pinned (the /components summary said so),
-// busy, timer, queue, newest (the latest load: an overtaken one answers it),
+// busy, timer, queue, bursts (the event bursts, one after another), newest
+// (the latest load: an overtaken one answers it),
 // seen (the state the terminals were last told about:
 // set by the first load and by each event burst, never by an operation's own
 // answer, which may land before its event)}
@@ -154,15 +155,23 @@ export function onDeployEvent(f, e) {
   } else if (d.op !== 'record' && d.op !== 'deploy' && d.op !== 'data') return;
   if ((d.op === 'record' && (d.what || []).some((w) => NOTED.includes(w))) || (d.op === 'deploy' && (d.result === 'ok' || d.result === 'failed')) || d.op === 'branch') r.queue.push(d);
   clearTimeout(r.timer);
-  r.timer = setTimeout(async () => {
+  r.timer = setTimeout(() => {
     const evs = r.queue;
     r.timer = null; r.queue = [];
-    const next = await loadDeploy(f);
-    const prev = r.seen;
-    r.seen = next;
-    // a branch switch that paused live reload says so itself: its record change prints nothing more
-    const switched = evs.some((ev) => ev.op === 'branch' && ev.paused);
-    for (const ev of evs) if (!(switched && ev.op === 'record')) noteTerminals(f, prev, next, ev);
+    // One burst at a time, each against the state the one before it left.
+    // Two bursts out at once (an operation's events more than the debounce
+    // apart — a pause's record, then its deploy; a node tile's resume, its
+    // deploy, then the record — on a slow xbind) both awaited the same
+    // newest state, and the one that finished second took the other's
+    // "after" as its "before": no change, no line.
+    r.bursts = (r.bursts || Promise.resolve()).then(async () => {
+      const next = await loadDeploy(f);
+      const prev = r.seen;
+      r.seen = next;
+      // a branch switch that paused live reload says so itself: its record change prints nothing more
+      const switched = evs.some((ev) => ev.op === 'branch' && ev.paused);
+      for (const ev of evs) if (!(switched && ev.op === 'record')) noteTerminals(f, prev, next, ev);
+    }).catch(() => { });
   }, 250);
 }
 

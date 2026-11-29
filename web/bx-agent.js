@@ -83,7 +83,7 @@ export class BxAgent extends LitElement {
     vm: { type: Boolean }, // set by the launcher: create the session in a VM sandbox (the tile's choice, frame-launcher.js wantVM)
     homeAsk: { type: Boolean, attribute: 'home-ask' }, // the window asked its person which home first (D255): the start says so (home: "ask")
     home: { attribute: false }, // the session's home, as its row has it ({mode, …}: a sign-in offer on a fresh home says where the login goes)
-    draft: { attribute: false }, // set by the launcher (open({session: "new", draft})): the composer's first words — plain text, never sent by itself
+    draft: { attribute: false, noAccessor: true }, // set by the launcher (open({session: "new", draft})): the composer's first words — plain text, never sent by itself (the setter below)
     _historyMeta: { state: true },
     _providers: { state: true },
     _provider: { state: true },
@@ -195,9 +195,20 @@ export class BxAgent extends LitElement {
 
   // the window [start, end) of the loaded blocks is placed right before the
   // render and the reader's view corrected right after it (chat/window.js)
-  willUpdate(ch) {
-    // the launcher's draft goes into the composer once, as text the person edits and sends — or doesn't
-    if (ch.has('draft') && typeof this.draft === 'string' && this.draft && !this._draft && !this._drafted) { this._draft = this.draft.slice(0, 8000); this._drafted = true; }
+  // the launcher's draft goes into the composer once, as text the person
+  // edits and sends — or doesn't: taken when it is set, not on the next
+  // update. The window drops it from the tab once the session is there (its
+  // element holds it now) and sets '' — before this element's first update
+  // when that comes late, which then saw only the '' and lost the words.
+  get draft() { return this._draftIn; }
+  set draft(v) {
+    const old = this._draftIn;
+    this._draftIn = v;
+    if (typeof v === 'string' && v && !this._draft && !this._drafted) { this._draft = v.slice(0, 8000); this._drafted = true; }
+    this.requestUpdate('draft', old);
+  }
+
+  willUpdate() {
     this._win.place(this._blocks());
   }
 

@@ -12,6 +12,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-29
 
+- **The words a person handed a tile's coding agent could be lost.** The
+  workspace agent's "Hand this to <tile>'s own agent" opens the tile's
+  window on a new session's launcher with the words; picking a coding
+  agent puts them in its composer, unsent. When the new agent tab drew late
+  (it waits on more since this release's home changes), the window had
+  already taken the words back — the session was there, so its tab "held
+  them" — and the composer stayed empty. The tab takes them the moment
+  they are given.
 - **BREAKING — homes are encrypted: every person starts a new, empty
   home** (D254, D258, D262;
   [migration note](/docs/changes/2026-11-29-encrypted-homes.md)). Where the
@@ -85,7 +93,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   out at once (the operation's own and the change's, both a second or more
   on an isolated xbind), the older one answered with the state from before
   both, saw no change, and printed nothing. An overtaken read now answers
-  with the newest one's state, and the line is printed.
+  with the newest one's state, and the line is printed. Likewise when an
+  operation's events came in two bursts (a pause's record and then its
+  deploy, or a node tile's resume the other way round, on a slow xbind):
+  both bursts read the same new state, and the one that finished second
+  compared it with itself. The bursts now run one after another, each
+  against the state the one before it left.
 - **The agent page lost an un-shared hosted conversation on its way home.**
   When a hosted conversation's owner takes everyone else out, it goes back
   to the shared instance and on into the owner's own space, and the

@@ -140,6 +140,14 @@ async function agentHosted(browser) {
   // un-shared (W5-wire, AF × B2d): the admin takes sales1 and dev1 out —
   // hosting ends, it is back at the global instance, and it moves on into
   // the admin's own space; the admin's page follows it both steps
+  if (process.env.HARNESS_TRACE_TERM) { // (what the page's follow decides on: the conversation's owner, the person, the list's row)
+    const one = await call(A.page, `/runs/${hid}`, { global: true });
+    const me = await call(A.page, '/me');
+    const listed = await A.page.evaluate((id) => [...document.querySelectorAll('#runs .run')].map((e) => e.dataset.id).includes(String(id)), hid);
+    log(`TRACE hosted #${hid}: owner ${JSON.stringify(one.body?.owner ?? one.body?.run?.owner)} (${one.status}); me ${JSON.stringify(me.body?.user)} partition ${JSON.stringify(me.body?.partition)}; in the page's list: ${listed}; hash ${await A.page.evaluate(() => location.hash)}`);
+    await A.page.evaluate(() => addEventListener('hashchange', () => console.log(`TRACE hash ${location.hash} t=${Math.round(performance.now())}`)));
+    A.page.on('console', (m) => { if (m.text().startsWith('TRACE')) log(m.text()); });
+  }
   for (const u of ['sales1', 'dev1']) {
     const r = await call(A.page, `/runs/${hid}/members/${u}`, { method: 'DELETE', global: true });
     check(r.status === 200, `the admin takes ${u} out (${r.status}${r.body?.movedTo ? `, back at the global instance as #${r.body.movedTo}` : ''})`);
