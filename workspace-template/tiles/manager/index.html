@@ -217,6 +217,9 @@
     const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
     pretty.addEventListener('input', () => { if (!slugTouched) slug.value = slugify(pretty.value); });
     slug.addEventListener('input', () => { slugTouched = slug.value !== ''; });
+    // what was typed before this script ran (a slow load) gets its URL-safe name too
+    slugTouched = slug.value !== '';
+    if (!slugTouched && pretty.value) slug.value = slugify(pretty.value);
     // Owner picker (docs/auth.md, D24/D25/D52/D53): whoami carries the
     // driving human's org memberships; orgs where they hold the Create knob
     // (or org admin) are offered as the new tile's OWNER. "me" sends an

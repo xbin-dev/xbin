@@ -12,6 +12,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-29
 
+- **The Tile Manager's URL-safe name stayed empty for a name typed while
+  the page loaded.** A pretty name typed before the manager's script ran
+  got no URL-safe name, and Create was refused ("Please fill out this
+  field"). The script now derives it from what is already typed.
 - **A tile window's tab could look live after its session ended.** When a
   session ended (an agent tab closed elsewhere, a session ended right after
   it started) while the window was still reading the session list, an
