@@ -25,6 +25,56 @@ programme is listed in §0.3.
 
 ## 0. Where this stands
 
+### 0.0 As built (D262, 2026-11-29): no migration — a new home in place of the old
+
+The owner's words: "Encrypted homes (migration - I told you we can skip
+the migration implementation fully, after upgrade I expect fresh homes -
+maybe keep unencrypted old ones for ability to revert / manually roll back
++ add admin warning with cleanup instructions". What is built:
+
+- **The switch.** A person with a plaintext `homes/<id>` and no volume
+  gets a NEW, empty encrypted home — seeded as a new account's — at their
+  first session where a home can be born encrypted (isolation, a vault
+  passphrase, a host the probe found able, the switch not off) and while
+  no session of theirs holds the plaintext home (`Policy.decide` →
+  `Store.Replace`; the plain-use count under the id lock, which `usePlain`
+  takes too: a session that starts meanwhile joins the plaintext home).
+  The volume's `state.json` records `previous: {path "homes/<id>", id
+  (dev, inode, birth time), since}`. A sealed vault refuses that session
+  ("ask an admin to unseal it"). The root token's `homes/owner`: never.
+- **The old home** stays exactly where and as it is: never bound again
+  (`usePlain` refuses once the state is encrypted), never written, moved
+  or removed by xbind (partition deletion's orphans move skips it,
+  `KeptOriginal`). It is that account instance's previous home by its
+  identity; an earlier, deleted account's previous home is nobody's — a
+  new account of the id gets a volume beside it, and is refused with the
+  switch off.
+- **Rollback** (`--homes-encrypt=off`): `Policy.reverted` — off, and
+  `homes/<id>` is the very directory `previous` names — answers the
+  plaintext home; the volume is not acquired; tile homes are D255's again
+  (`encryptedAccount` is false). A person with only a volume keeps it; an
+  old home removed by hand, or restored from a backup (a new identity),
+  is never used. On again: the volume.
+- **Admins**: `GET /homes` `kept` (read from the disk at every call:
+  `previous`, `earlier-account`, `unrecognised`; sizes by a confined `du`
+  at most hourly, in the background), the standing alert `homes-kept`,
+  `bx homes status` with the cleanup instructions. No delete route.
+- **The person** is told once, in the first session on the new home
+  (`term.replacedNote`, the record's `told`), what is not in it.
+- **Removed**: `Store.Migrate`/`Policy.Migrate`, the drop, the state
+  `migrating`, `migrations.json`, the space rule, `internal/hometree` and
+  its `bx __…` tools, the throwaway volume's xattr probes, the tool cgroup
+  leaf, `POST`/`DELETE /homes/{user}/migrate`, `bx homes migrate`. A
+  `state.json` that says `migrating` (only this branch's development
+  builds wrote one) is refused as unreadable.
+- **Why** no migration: a byte-for-byte move into a volume was a large
+  piece of machinery and attack surface (three review rounds) for what an
+  admin does by hand for the few files that matter; the old home stays to
+  fall back on.
+
+§3.14, §3.15, §3.17 and §5 are superseded; §3.16 (tile homes in the
+volume) stands, with "a migration" read as "the switch".
+
 ### 0.1 The owner's words
 
 - The goals: "1. root OS where xbin is running only sees encrypted homes,
@@ -80,7 +130,7 @@ Release A is **not** migration, not the D245 copies inside the volume
 | The security review of WP0–2 (one High, four Mediums, nine Lows) | fixed, each seen red first: §3.11. The threat model is rewritten to what was measured (§1); five decisions are the owner's (§9.0). Not done: the builder image's digest (needs a registry lookup); the CI job `homes` and the docker build path have not been seen to run |
 | WP3 terminal integration, WP6 words, WP7 docs | built (2026-11-27): §3.12. The confirm-review's two findings fixed first (§3.11) |
 | WP8 helpers and the kernel matrix | the helpers for the tests that write into homes from the host are the switch (`XBIN_HOMES_ENCRYPT=off`) for those tests; the kernel matrix not run |
-| WP5a the migration engine and its explicit trigger (D256) | built (2026-11-27), and fixed after its data-loss review: §3.14, §3.15 — `bx __treesum`/`__homecheck`/`__homecopy` (`internal/hometree`), `homestore.Store.Migrate` / `Policy.Migrate`, the sessions' plain use, `POST /homes/{user}/migrate`, `bx homes migrate` |
+| WP5a the migration engine and its explicit trigger (D256) | REMOVED by D262 (2026-11-29, §0.0); was built (2026-11-27), and fixed after its data-loss review: §3.14, §3.15 — `bx __treesum`/`__homecheck`/`__homecopy` (`internal/hometree`), `homestore.Store.Migrate` / `Policy.Migrate`, the sessions' plain use, `POST /homes/{user}/migrate`, `bx homes migrate` |
 | WP4, rewritten for D255: a tile's fresh home inside the person's volume (D258); a migration moves the home alone (§3.17) | built (2026-11-28): §3.16, §3.17 |
 | The rest of WP5 (the worker, pre-emption, the kept list and its delete, export/import, attach/keep), WP9 | not started |
 
@@ -1026,6 +1076,9 @@ Each fix seen red first (the branch's red-run log).
 
 ### 3.14 As built (WP5a, 2026-11-27): the migration engine
 
+*Superseded by D262 (2026-11-29, §0.0): there is no migration. Kept as the
+record of what was built, reviewed and removed.*
+
 D256. One account's plaintext home moved into its volume, when an admin
 asks, for an account with no live session. Where this section and §5
 differ, this one is the code; §5 is annotated where it was departed from.
@@ -1299,6 +1352,9 @@ users store only (§5.5a).
 
 ### 3.15 After the data-loss review of WP5a (2026-11-27)
 
+*Superseded by D262 (2026-11-29, §0.0): there is no migration. Kept as the
+record of what was built, reviewed and removed.*
+
 The review said "ready after fixes". Each fix was seen red first (the
 branch's red-run log); where this and §3.14 differ, this is the code.
 
@@ -1427,6 +1483,11 @@ by a confined run. A D245 layer (`upper/`) is kept as D255 keeps it.
 
 ### 3.17 A migration moves the home alone (the owner's decision, 2026-11-28)
 
+*Superseded by D262 (§0.0): there is no migration. What stands: the
+switch to a new encrypted home carries no tile home over either — they
+stay under `data/home-copies`, kept and listed, and the next session on
+such a tile gets a new fresh home in the volume (`leftNote`).*
+
 **A migration moves the person's home, and nothing else.** A plaintext
 person's fresh homes on tiles they have not trusted
 (`data/home-copies/<id>/<layer id>/home`, D255) are not read, listed,
@@ -1478,11 +1539,8 @@ first, the branch's red-run log):
   mounted a tile's volumes again, and that gocryptfs outlived xbind. The
   e2e harness fails a test whose daemon leaves a process naming its
   workspace or a mount under it.
-- **The copier** walks a path one component at a time (no PATH_MAX in the
-  probe's `srcEntry` or the copy's hard links) and names its temporary
-  files with 128 random bits, made exclusively: a home deeper than
-  PATH_MAX, or holding `.xbin-copy-*` names, moves byte for byte.
-- **The record**: the flip's record write error is logged.
+- **The copier** (removed with the migration since, D262) walked a path
+  one component at a time and named its temporary files at random.
 - **EBUSY**: a file of a tile home handed out of a session keeps that
   overlay alive; the next mount is refused with what is true (§9 item 10).
 - **Admins** (the coordinator's decision): no attach, drive or view-as
@@ -1539,6 +1597,9 @@ They need a helper ("write/read a file in X's home") that goes through a session
 The UI harness seeds nothing into homes (`hack/ui-harness/passes/agenthomes.js` is about something else).
 
 ## 5. Migration
+
+*Superseded by D262 (2026-11-29, §0.0): there is no migration. Kept as the
+record of what was built, reviewed and removed.*
 
 ### 5.1 States, per person (`homes/.enc/<user>/state.json`, written atomically)
 

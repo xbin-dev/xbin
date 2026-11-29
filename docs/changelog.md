@@ -10,6 +10,49 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-11-29
+
+- **BREAKING — homes are encrypted: every person starts a new, empty
+  home** (D254, D258, D262;
+  [migration note](/docs/changes/2026-11-29-encrypted-homes.md)). Where the
+  workspace runs with `--isolate`, has a vault passphrase and the host can
+  mount one, a person's home is a gocryptfs volume keyed from the vault
+  (`homes/.enc/<user>.<instance>/`), mounted only inside their sessions:
+  `$HOME` is the same path, read-write and persistent, the host sees
+  ciphertext. A person who has an unencrypted home gets a **new, empty**
+  encrypted one at their first session after the upgrade — nothing of the
+  old one is carried over (coding-agent logins kept in the home, SSH keys,
+  git config, shell history; saved sign-ins are in the vault and stay) —
+  and that session says so. The old home stays at `homes/<user>`, never
+  used, written or removed by xbind; admins are shown each one (`bx homes
+  status`: person, path, size, since when, how to hand a file over, the
+  command that removes it; `GET /homes` `kept`; `GET /alerts` kind
+  `homes-kept`) — it is readable on the host until an admin removes it.
+  To stay unencrypted, set `XBIN_HOMES_ENCRYPT=off` in
+  `/etc/xbin/xbin.env` **before** upgrading; set after it, everyone whose
+  old home is still there uses it again (the encrypted one is kept) until
+  it is switched back on. A sealed vault stops every session but the root
+  token's until an admin unseals it ("ask an admin to unseal it"), and
+  sealing ends the open ones; `POST /vault-seal` answers `endedSessions`
+  and, when a home's server could not be ended,
+  `homesError`/`homesStuck`. A fresh home on a tile a person has not
+  trusted (D255) is kept inside their volume (`tiles/<id>/home`), seeded,
+  measured and forgotten by confined runs; their unencrypted ones from
+  before stay under `data/home-copies/`, listed as kept (`.kept` rows)
+  until they forget them. An admin can no longer attach to, drive or view
+  as another person's session whose home is encrypted (403). New: the
+  session row's `home.encryption` and `home.encryptionWhy`, the status
+  bar's encryption chip, `GET /api/xbin/homes` and `bx homes status`
+  (admins), `GET /alerts` kinds `homes`, `homes-kept` and
+  `homes-not-encrypted`, the operator's switch `--homes-encrypt auto|off`
+  (`XBIN_HOMES_ENCRYPT`); `GET /agent/signins` home rows gain
+  `encrypted`, `bytesAt` and `kept`.
+  [protocol/homes.md](/docs/protocol/homes.md),
+  [protocol/signins.md](/docs/protocol/signins.md),
+  [protocol/terminals.md](/docs/protocol/terminals.md),
+  [isolation.md](/docs/isolation.md#your-home-and-what-the-host-sees),
+  [compat.md](/docs/compat.md).
+
 ## 2026-11-28
 
 - **resources: no decrypted view is mounted again once xbind is stopping.**
@@ -20,59 +63,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   xbind. Deliveries are now closed and waited for first, and a mount
   asked for after the views are down is refused.
 
-- **homes: a tile's fresh home is kept inside an encrypted home's volume;
-  a home's move takes the home alone** (D258). For a person whose home is
-  encrypted, their fresh home on a tile they have not trusted (D255) is
-  `tiles/<id>/home` in their volume — mounted for their sessions there
-  through the same server as their home, never on the host in plaintext;
-  seeded, measured and forgotten by confined runs, not while the vault is
-  sealed (a session there and "forget" are refused then, with nothing
-  removed; the list shows a size as last measured, `bytesAt`).
-  `POST /homes/{user}/migrate` does not carry a plaintext person's tile
-  homes over: they stay under `data/home-copies/<user>/<id>/home`,
-  untouched, listed as kept (`.kept` rows, `keptTiles`), and the next
-  session on such a tile gets a new fresh home in the volume and says so
-  once. An admin can no longer attach to, drive or view as another
-  person's session whose home is encrypted — their home or a tile home of
-  theirs (403). The copy walks a path of any length and its temporary
-  names are random. Additive: `GET /agent/signins` home rows gain
-  `encrypted`, `bytesAt` and `kept`; `GET /homes` rows gain `tileHomes`
-  and `keptTiles`; `bx homes status` says them.
-  [protocol/homes.md](protocol/homes.md),
-  [protocol/signins.md](protocol/signins.md),
-  [protocol/terminals.md](protocol/terminals.md),
-  [isolation.md](isolation.md#your-home-and-what-the-host-sees),
-  [compat.md](compat.md); migration notes:
-  [changes/2026-11-27-encrypted-homes.md](changes/2026-11-27-encrypted-homes.md),
-  [changes/2026-11-27-fresh-home-on-untrusted-tiles.md](changes/2026-11-27-fresh-home-on-untrusted-tiles.md).
-
 ## 2026-11-27
 
-- **homes: an admin can move an existing, unencrypted home into its
-  encrypted volume** (D256). `POST /api/xbin/homes/{user}/migrate` and
-  `bx homes migrate <user>` (admins) run a preflight, a copy, a verify
-  (one digest over the copy and then one over the home, compared, and a
-  last stat-only look at the home just before the switch-over), for a
-  person with no open session (none is ended), and answer `encrypted`,
-  `not-migrated` with why — and the entry's `path` when it is about one
-  (a mount beneath the home, an overlay's whiteout or `user.overlay.*`
-  attribute, a device node, an owner the sandboxes do not map or owner or
-  group 65534 — which `nobody` shares —, an attribute the volume does not
-  take or give back such as a POSIX ACL, a modification time before
-  1677-09-21 or after 2262-04-11, too little space: the disk keeps the
-  larger of 10 % and 5 GiB free) — or `migrating` with why (a copy that
-  does not match names its first differing entry; `partial` says where
-  the unfinished copy is; a run again resumes it, and `DELETE
-  /api/xbin/homes/{user}/migrate` / `bx homes migrate --drop <user>` drops
-  it — never a home). Every step runs in a throwaway sandbox; `homes/<user>`
-  is bound read-only and is never changed, moved or removed: it is the
-  *kept original*, unencrypted on the host until an admin deletes it (a
-  later release adds that, and moves homes by itself). `GET /homes` rows
-  and `bx homes status` gain `state`, `migration` (the last run's
-  outcome), `verified` (digest, when) and `kept` (path, size, since). A
-  deleted account's kept original is given to nobody: a later account of
-  the id is refused it, with the reason, and it is not moved to
-  `data/orphans/`. Protocol: [protocol/homes.md](/docs/protocol/homes.md).
 - **xbind's log and the sandbox failure record hold none of a session's
   output** (every release with sandboxes, up to v0.3.85). A terminal or
   coding-agent session that ended within ten seconds of its start had its
@@ -81,24 +73,6 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   admins' failure list: `cat ~/secret; exit` put a home's content into the
   host's journal. Both now say when, how and how fast — never what the
   session printed (docs/isolation.md, What xbind logs about a session).
-- **New people's homes are created encrypted** (D254;
-  [migration note](/docs/changes/2026-11-27-encrypted-homes.md)). Where
-  the workspace runs with `--isolate`, has a vault passphrase and the host
-  can mount one, a person's home made from this release on is a gocryptfs
-  volume keyed from the vault (`homes/.enc/<user>.<instance>/`), mounted
-  only inside their sessions: `$HOME` is the same path, read-write and
-  persistent as before, the host sees ciphertext. Every existing home is
-  left untouched and unencrypted ("not encrypted yet": a later release
-  moves them), as is every home on a workspace with no vault passphrase or
-  without `--isolate`, and the root token's. A sealed vault stops sessions
-  of people whose home is encrypted (or would be created so), and sealing
-  ends their running ones; `POST /vault-seal` answers `endedSessions` and,
-  when a home's server could not be ended, `homesError`/`homesStuck`. New:
-  the session row's `home.encryption` and `home.encryptionWhy`, the status
-  bar's encryption chip, `GET /api/xbin/homes` and `bx homes status`
-  (admins), `GET /alerts` kinds `homes` and `homes-not-encrypted`, and the
-  operator's switch `--homes-encrypt auto|off` (`XBIN_HOMES_ENCRYPT`).
-  Protocol: [protocol/homes.md](/docs/protocol/homes.md).
 - **Security: a creation request checked one path and wrote another**
   (every release up to v0.3.85). `POST /create`, `/builtins/import` and
   `/templates/new` ran every check — reserved names, who owns the place,

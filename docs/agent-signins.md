@@ -436,13 +436,12 @@ a tile's fresh home is kept inside your encrypted home's volume, and the
 list marks it *encrypted*. Everything above is the same, with two
 differences: while the vault is sealed a session on such a tile is
 refused, and so is *forget* (nothing is removed; the list shows the size
-as last measured, with when). When an admin moves your existing home into
-its volume, the move takes your home alone: your tiles' fresh homes are
-not carried over. They stay where they were, unencrypted, listed as
-*Kept unencrypted* — never used again — until you forget them; your next
+as last measured, with when). When your unencrypted home is replaced by a
+new encrypted one (D262), your tiles' fresh homes are not carried over
+either. They stay where they were, unencrypted, listed as *Kept
+unencrypted* — never used again — until you forget them; your next
 session on such a tile gets a new fresh home inside your encrypted home,
-and says so once. (A session of yours open on any tile keeps the move
-from happening until it ends.)
+and says so once.
 
 **xbind never removes a fresh home on its own** — only *forget* does:
 

@@ -7111,7 +7111,8 @@ here: cut from the old end, never reword.
 - **D256 — An existing home is moved into its account's volume by copy and
   verify, and the plaintext original is kept, untouched, bound by nothing
   (2026-11-27; plans/homes/encrypted-homes.md §3.14 — release B's engine,
-  WP5a).** The owner's rule, verbatim: "homes - must not remove old ones /
+  WP5a).** *Superseded by D262 (2026-11-29): there is no migration; an existing
+  home is replaced by a new, empty encrypted one and kept.* The owner's rule, verbatim: "homes - must not remove old ones /
   needs migration". `homestore.Store.Migrate` (and `Policy.Migrate`, which
   gives an account its uid the one way there is): a preflight, the space
   rule (the larger of 10 % and 5 GiB stays free, a parameter), the home's
@@ -7201,7 +7202,9 @@ here: cut from the old end, never reword.
     Sizes are measured when due (an open home after 30 s, a closed one
     after an hour) — never by starting a hold per listing.
   - **A migration moves the home alone; tile homes are not carried over**
-    (the owner's decision, 2026-11-28; the plan's §3.17). A plaintext
+    (the owner's decision, 2026-11-28; the plan's §3.17 — the migration
+    itself is gone since D262; tile homes are not carried over by the
+    switch either). A plaintext
     person's tile homes stay under `data/home-copies`, kept and listed,
     never mounted again once the home is encrypted; the next session on
     such a tile gets a new fresh home in the volume, told once. Why: a
@@ -7220,3 +7223,38 @@ here: cut from the old end, never reword.
     the copier walks paths of any length and names its temporaries at
     random; the owner's decision: an admin may not attach to, drive or
     view as another person's session whose home is in their volume.
+
+- **D262 — No migration: a person's unencrypted home is replaced by a new,
+  empty encrypted one, and kept (2026-11-29; plans/homes/encrypted-homes.md
+  §0.0; supersedes D256).** The owner, verbatim: "Encrypted homes
+  (migration - I told you we can skip the migration implementation fully,
+  after upgrade I expect fresh homes - maybe keep unencrypted old ones for
+  ability to revert / manually roll back + add admin warning with cleanup
+  instructions".
+  - **The switch**: at a person's first session where a home can be born
+    encrypted, and while no session of theirs holds the plaintext home, a
+    new volume is made in its place; its `state.json` names `homes/<id>` by
+    its identity as the previous home. While one holds it, a new session
+    joins it (one home in use per person). A sealed vault refuses that
+    session (the owner acknowledged: "with a sealed vault, terminals won't
+    start until it is unsealed"); auto-unseal installs are not affected.
+  - **The old home** is never bound again, written, moved or removed by
+    xbind. **Rollback** is the operator's switch: `--homes-encrypt=off`
+    gives each person whose previous home is still there, as the very
+    directory, that home again (the volume kept, unmounted); on again, the
+    volume. No per-person command. A previous home restored from a backup
+    has a new identity and is not used (rejected: matching by path — it
+    would hand a directory nobody vouched for to a person).
+  - **Admins** are shown each kept unencrypted home (person, absolute
+    path, size, since) in `GET /homes` and `bx homes status`, and a
+    standing alert while any exists, with the cleanup instructions. xbind
+    gets no delete route: the admin removes it on the host by hand.
+  - **The person** is told once, in their first session on the new home,
+    that it is new and what is not in it (coding-agent logins kept in the
+    home, SSH keys, git config, shell history; saved sign-ins stay).
+  - **Removed**: the migration engine (D256) and everything only it used:
+    `internal/hometree`, the `migrating` state, notes, the space rule, the
+    tool leaf, the migrate routes and `bx homes migrate`.
+  - **Staying unencrypted through the upgrade**: `XBIN_HOMES_ENCRYPT=off`
+    in `/etc/xbin/xbin.env` before it — never the flag, which v0.3.85
+    refuses.

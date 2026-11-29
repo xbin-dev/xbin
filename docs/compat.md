@@ -530,46 +530,52 @@ change a tile, the root token, and removals still holds.)
   is ignored and the real home is mounted read-write everywhere. Nothing
   is lost either way.
 
-## A fresh home inside an encrypted home's volume (D258)
+## Encrypted homes (D254, D258, D262)
 
-- **What an upgrade does to an existing workspace:** nothing on disk. A
-  person whose home is encrypted gets their next fresh home on a tile
-  they have not trusted inside their volume (`tiles/<id>/home`); the
-  layer's `meta.json` under `data/home-copies/<id>/<id>/` keeps its
-  fields (none added) and is still where the answer is. A person whose
-  home is plaintext sees no change until their home is moved.
-- **Additive fields:** `tiles` in a volume's entry of
-  `data/homestore/homes.json` (format 1); `encrypted`, `bytesAt`, `kept` on a
-  home row, `tileHomes` / `keptTiles` on `GET /homes` rows. Ids ending
-  `.kept` are new.
-- **What a move leaves:** the person's plaintext tile homes, untouched
-  under `data/home-copies/<id>/<id>/home` — a move takes the home alone —
-  listed as kept (forgotten by their person; xbind removes none).
-- **Downgrading**, by target:
-  - **to a release with D255 but without encrypted homes**: a session on
-    an untrusted tile binds that tile's kept plaintext home (from before
-    the move) read-write again — D255 finds its `home/` and seed mark —,
-    or makes a new one where there is none. What is written there is not
-    in the volume after the upgrade back (it is listed as kept again;
-    the volume's tile home is the one used): "never used again" does not
-    hold under that downgrade;
-  - **to v0.3.80–86 (D245's copy, no D255 — v0.3.86 is the security
-    series alone)**: a migrated person's session on an untrusted tile
-    gets D245's copy-on-write view over the kept original `homes/<id>` and
-    writes into the layer's `upper/` (listed as kept from before, `.before`,
-    after the upgrade back); a person whose home was born encrypted has
-    no `homes/<id>`, and the older xbind makes an empty one;
-  - **to v0.3.79**: no copy at all — the real home, which for a migrated
-    person is the kept original `homes/<id>`, read-write on every tile.
-  In every case **what a migrated person writes while downgraded is not
-  in their home after the upgrade back**: their own-tile sessions wrote
-  the kept original `homes/<id>`, which is never used again, and nothing
-  flags it yet — move such files by hand; the kept-originals work (a
-  later release) re-verifies each kept original against the digest
-  recorded at its flip.
-  An xbind that rewrites `homes.json` without `tiles` loses nothing: the
-  tile homes are in the volume, and each is recorded again at its next
-  session (until then it is not listed).
+- **BREAKING — what an upgrade does:** nothing on disk at boot. Where a
+  home can be encrypted (`--isolate`, a vault passphrase, a host that can
+  mount one, the switch not off), each person's **next session starts a
+  new, empty encrypted home** in place of their unencrypted `homes/<id>`
+  — nothing is carried over — and the old directory stays exactly where
+  and as it is, recorded by its identity as the volume's `previous` home
+  in its `state.json`. While the vault is sealed such a session is
+  refused (an install that unseals by itself is not affected). To stay
+  unencrypted through the upgrade, put `XBIN_HOMES_ENCRYPT=off` in
+  `/etc/xbin/xbin.env` **before** upgrading (an older xbind ignores it; it
+  rejects the flag). Migration note:
+  [changes/2026-11-29-encrypted-homes.md](changes/2026-11-29-encrypted-homes.md).
+- **Rollback on this version:** `--homes-encrypt=off` — a person whose
+  previous home is still there, as the very directory, uses it again; the
+  encrypted home is kept, unmounted; switched on again, they are back in
+  it. Each side keeps its own writes; nothing is copied either way.
+- **Downgrading to v0.3.85 or older:** each previous home is where it
+  was, and is the person's home again; their encrypted home (and its tile
+  homes) is not opened by the older xbind, and what they write while
+  downgraded is in the old home, not in the encrypted one after the
+  upgrade back (it is listed as `previous` again). A person whose home was
+  born encrypted has no `homes/<id>`: the older xbind makes an empty one,
+  and after the upgrade back that directory is listed as `unrecognised`
+  (never used). To v0.3.80–86 (D245's copy) a session on an untrusted
+  tile gets D245's view over `homes/<id>`; to a release with D255, the
+  tile's kept unencrypted home is bound read-write again. Nothing is lost
+  either way; nothing flags what was written while downgraded — move such
+  files by hand.
+- **Additive fields:** `previous` in a volume's `state.json` (format 1);
+  `tiles` and `told` in its entry of `data/homestore/homes.json` (format
+  1); `encrypted`, `bytesAt`, `kept` on a home row, `replaces`,
+  `tileHomes`, `keptTiles` on `GET /homes` rows and its `kept` list. Ids
+  ending `.kept` are new. A `state.json` that says `migrating` — written
+  only by this version's unreleased development builds — is refused as
+  unreadable.
+- **Tile homes:** a person whose home is encrypted gets their next fresh
+  home on a tile they have not trusted inside their volume
+  (`tiles/<id>/home`); the layer's `meta.json` under
+  `data/home-copies/<id>/<id>/` keeps its fields and is still where the
+  answer is. Their unencrypted tile homes from before stay under
+  `data/home-copies/<id>/<id>/home`, listed as kept (forgotten by their
+  person; xbind removes none). An xbind that rewrites `homes.json` without
+  `tiles` loses nothing: the tile homes are in the volume, and each is
+  recorded again at its next session (until then it is not listed).
 
 ## Sealed components (system components, D227)
 

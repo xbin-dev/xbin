@@ -1,18 +1,37 @@
 # Protocol: homes
 
-Where each person's home is kept (D254; [isolation.md](../isolation.md#your-home-and-what-the-host-sees)).
-A new person's home is created **encrypted** — a gocryptfs volume keyed
-from the vault, mounted only inside sessions — where the workspace runs
-with `--isolate`, has a vault passphrase and this host can mount one, and
-the operator has not switched it off (`--homes-encrypt=off`). Every other
-home is the unencrypted directory it always was, `homes/<user>`.
+Where each person's home is kept (D254, D262; [isolation.md](../isolation.md#your-home-and-what-the-host-sees)).
+A person's home is **encrypted** — a gocryptfs volume keyed from the
+vault, mounted only inside sessions — where the workspace runs with
+`--isolate`, has a vault passphrase and this host can mount one, and the
+operator has not switched it off (`--homes-encrypt=off`,
+`XBIN_HOMES_ENCRYPT=off`). Every other home is the unencrypted directory
+it always was, `homes/<user>`.
+
+**A person who has an unencrypted home gets a new, empty encrypted one**
+at their first session where a home can be encrypted (D262). Nothing of
+the unencrypted home is carried over: it stays at `homes/<user>`, exactly
+as it was — never bound into a session again, never written, moved or
+removed by xbind — recorded by the directory's identity (device, inode,
+birth time) as that account's *previous home*. While a session of theirs
+is open on the unencrypted home, a new one joins it (one person never has
+two homes in use); the first one after they have all ended makes the
+encrypted home. The session that does says so in its first lines, once.
+The root token's `homes/owner` is never touched.
+
+**Switched off** (`--homes-encrypt=off`), no home is made encrypted, and a
+person whose previous home is still at `homes/<user>` — the very
+directory, by its identity — uses it again: their encrypted home is kept,
+untouched and unmounted, and its tile homes are not listed, until it is
+switched on again. A person with only an encrypted home (born so, or whose
+previous home was removed or replaced) keeps using it. A previous home
+restored from a backup has a new identity: it is "not recognised", and
+never used.
 
 ## `GET /api/xbin/homes` — admins
 
 ```
-GET    /homes                     admin. where each person's home is kept
-POST   /homes/{user}/migrate      admin. move the person's unencrypted home into their encrypted volume now
-DELETE /homes/{user}/migrate      admin. drop an unfinished move (its partial copy), so that one starts afresh
+GET    /homes                     admin. where each person's home is kept, and the unencrypted homes kept on this host
 ```
 
 ```
@@ -20,36 +39,29 @@ DELETE /homes/{user}/migrate      admin. drop an unfinished move (its partial co
             encryption?,   // "encrypted" | "not encrypted yet" | "not encrypted"
                            //  (the root token's homes/owner, listed as "owner")
             why?,          // not encrypted: no-vault | no-isolation | unavailable |
-                           //  off | existing (made before homes were created
-                           //  encrypted) | migrating | no-account
+                           //  off | in-use (a session of theirs is open on it)
+                           //  | no-account
             says?,         // …in a sentence
             new?,          // no home yet: encryption is what it will be created as
+            replaces?,     // their next session replaces the unencrypted home
+                           //  with a new, encrypted one (the old one is kept)
             devKey?,       // encrypted with xbin's built-in development key
                            //  (--dev), which is no secret: says says so
             refused?,      // a session of theirs would be refused now: why
-            state?,        // plain | migrating | encrypted (D256)
-            migration?: { instance, result, why?, path?, tree?, at },
-                           // the last POST …/migrate's outcome (below); at in Unix ms
-            verified?: { digest, at },
-                           // a migrated home: the digest its unencrypted home
-                           //  and its volume both had when the volume became
-                           //  the home, and when
-            kept?: { path, bytes, allocated, entries, since },
-                           // a migrated home: the unencrypted original, kept
-                           //  on the host as it was (never removed by xbind)
             keptTiles?: [path],
-                           // …and their plaintext tile homes from before the
-                           //  home was encrypted (data/home-copies/<user>/<id>/home):
-                           //  not carried over, kept
-                           //  (data/home-copies/<user>/<id>/home), kept so
+                           // their unencrypted tile homes from before the home
+                           //  was encrypted (data/home-copies/<user>/<id>/home):
+                           //  not carried over, kept until they forget them
             tileHomes? }], // how many of the person's homes on tiles they
                            //  have not trusted the volume holds (D258)
   newHomes: { encrypted, why?, says?, devKey? },   // how a new home is created now
-  volumes:  [{ Name, ID, Instance, State, Since, Born, Retired, Err }],
+  volumes:  [{ Name, Path, ID, Instance, State, Since, Born, Retired, Err }],
                            // every volume under homes/.enc: Retired — a deleted
                            //  account's home, kept (never opened, never removed);
                            //  one that is neither an account's own nor Retired
                            //  is a detached home an admin re-attaches
+  kept: [{ user, path, what, since?, bytes, measuredAt? }],
+                           // the unencrypted homes kept on this host (below)
   problems: [string] }     // what could not be ended and may still hold a key;
                            //  xbind's record of the encrypted homes unreadable
 ```
@@ -57,132 +69,50 @@ DELETE /homes/{user}/migrate      admin. drop an unfinished move (its partial co
 403 for anyone else. `bx homes status` prints it, and fails while
 `problems` is not empty.
 
-## `POST /api/xbin/homes/{user}/migrate` — admins
+**`kept`** is read from the disk at every call: each `homes/<user>` that
+no session uses and that is
 
-Moves `homes/<user>` — an existing, unencrypted home — into the person's
-encrypted volume (D256): a preflight, a copy, a verify, a switch-over (the
-"flip"). Every step that reads the home or writes the volume runs in a
-throwaway sandbox (xbind reads no byte of a home itself). The unencrypted
-home is bound **read-only** into those runs and is **never changed, moved
-or removed**: after the move it is the *kept original* — never mounted or
-written again, listed with its size (`kept`) — and removing it is a
-separate admin act of a later release. Until then the host still holds
-that plaintext.
+- `previous` — the person's previous home, which their encrypted home
+  replaced (`since`: when);
+- `earlier-account` — the previous home of an earlier account with the
+  id, deleted since: nobody's now;
+- `unrecognised` — an unencrypted `homes/<user>` beside an encrypted home
+  that is not the one it replaced: made since (an older xbind after a
+  downgrade, by hand) or restored from a backup. Never used.
 
-The person must have **no live session**: nothing here ends one (a later
-release does that, and starts moves by itself). No body. The answer comes
-when the run is over (a large home takes as long as copying it once and
-reading it three times); a client that goes away does not stop it, and a
-run again resumes where it was.
+`path` is absolute; `bytes` is its size on disk as last measured (`-1`:
+not yet), measured by a confined `du` at most once an hour. **Anyone with
+access to the host can read these until they are removed.** xbind never
+removes one and has no route that does: an admin removes one on the host
+— `sudo rm -rf --one-file-system -- '<path>'` — and its row goes with it.
+Not in the new homes: coding-agent logins kept in the home, SSH keys, git
+config, shell history; saved sign-ins are kept in the vault and are still
+there. To hand a person a file from their previous home, copy it on the
+host into a directory of a tile only they can read, as that tile's files
+are owned; or switch encryption off for a while: their sessions use the
+old home again, and they copy what they need into a tile of theirs, then
+from there into the new home once it is back on.
 
-```
-{ result,          // "encrypted" | "not-migrated" | "migrating"
-  state,           // plain | migrating | encrypted: the home's, at the end
-  why?, path?,     // not encrypted: why; path — the entry of the home it is
-                   //  about (relative), when there is one
-  partial?,        // an unfinished copy is kept here (its volume's
-                   //  directory): a run again resumes it; DELETE drops it
-  digest?, verified?, kept?,   // encrypted: as in GET /homes
-  copied?, skipped?, written?, // what the copy did (files written, files
-                   //  already copied by an earlier run, bytes)
-  notes? }         // e.g. that --homes-encrypt=off switches off new homes
-                   //  only, and this move was asked for
-```
-
-**A move takes the home alone** (D258, the owner's decision of
-2026-11-28). A plaintext person's fresh homes on tiles they have not
-trusted (D255, `data/home-copies/<user>/<id>/home`) are not read, copied
-or waited for: after the switch-over they stay where they are, untouched
-— kept, listed to the person as `.kept` rows and in `keptTiles`, never
-mounted again — and the person's next session on such a tile gets a new
-fresh home inside the volume, saying once that the earlier one was not
-carried over. A session of the person's on any tile — their home or a
-tile's fresh home — blocks the switch-over, as one on the home does (the
-plain-use gate counts every plaintext session of theirs).
-
-- `encrypted` — the volume is the home from now on (or was already). A
-  session opened after it gets the volume, with everything the home had.
-- `not-migrated` — the home is not moved, and stays the home in use, with
-  the reason and, where it is about one, the entry's `path`; nothing is
-  made. What the volume cannot be given: a mount beneath the home (a
-  btrfs subvolume inside it counts as one), an overlay's `user.overlay.*`
-  attribute, a `0:0` character device (an overlay's whiteout), any device
-  node; an owner or group the sandboxes do not map — and owner or group
-  65534, which is also what such an owner looks like (a file of another
-  host user) and what `nobody` is: xbind cannot tell the two apart, so
-  give the file to a user of the home in a session (`chown`) or move it
-  out; an extended attribute the volume does not take or does not give
-  back (POSIX ACLs; `security.capability`; a `user.*` value over 65,504
-  bytes — each name is tried at its largest value in the home); a
-  modification time the volume does not keep (before 1677-09-21 or after
-  2262-04-11: `touch` the file in a session); more than 1,048,576 entries
-  in one directory, directories nested more than 512 deep, or more than
-  1,048,576 files with several names (hard links). Also: not enough space
-  (after the copy, the disk that holds `homes/.enc` keeps the larger of
-  10 % and 5 GiB free: "needs X GiB free, Y available"), a live session,
-  no unencrypted home to move.
-- `migrating` — begun and not done, and `partial` says where the
-  unfinished copy is: the copy did not finish; the copy did not match the
-  home (`why` names the first entry that differs and what about it — the
-  next run copies every file); the home changed after its digest was
-  taken; a session opened before the flip; the ciphertext could not be
-  written to disk; `homes/<user>` is not the directory the copy was begun
-  from (deleted and made again — nothing is changed: drop the copy to
-  start over); the volume was mounted as a home since (nothing is
-  changed). The unencrypted home
-  stays the home in use.
-
-**What a move cannot see.** The home's digest is taken last, after the
-copy's; just before the flip a last stat-only walk of the home is compared
-with the digest's (every entry's ctime moves with any change). A change
-made after that walk looked at an entry and before the flip's write is
-not seen — measured, 0.18 s for a home of 51,000 entries on tmpfs (a
-cold disk walks slower), and only for a process of xbind's own user or
-root on the host (or an admin's unrestricted session that unmasks
-`homes/`; no session of the person can start meanwhile). Such a change
-stays in the kept original.
-
-Errors: 403 not an admin; 404 no such account, or the root token's home
-(`owner` has no account and is never moved); 409 a home that cannot be
-judged (its state — one rolled back to "migrating" while xbind's record
-says encrypted —, a detached volume, a kept original — below), or a run
-already under way (one home is moved at a time); 503 a sealed vault, a
-workspace without `--isolate` or without a vault passphrase, or a host
-that cannot mount an encrypted home. `--homes-encrypt=off` does not stop
-an asked-for move; the answer says so in `notes`. `bx homes migrate
-<user>` asks it and prints the outcome.
-
-`DELETE /api/xbin/homes/{user}/migrate` (admins) drops an unfinished copy:
-only a volume in state migrating, that no hold has open, and that a look
-inside finds never mounted as a home; it is renamed out of the account's
-name and removed. The unencrypted home is not touched; an encrypted home
-is never dropped. `{dropped}` — the volume's directory. 409 when there is
-nothing to drop, or a move is under way. `bx homes migrate --drop <user>`.
-
-**A deleted account's kept original.** When an account whose home was
-moved is deleted and its id is given again, `homes/<id>` is the earlier
-account's kept original, recognised by the directory itself (its device,
-inode and birth time, recorded at the flip — not by its path): it is
-given to nobody — the new account's sessions (and a move of its home) are
-refused with the reason. It is never moved to `data/orphans/`. To let the
-new account have a home of its own, an admin **moves the kept original
-out of `homes/`** (for instance into the deleted person's orphans,
-`data/orphans/<id>-…/`, or off the host) — or deletes it, if that old
-plaintext is to go: the new account's next session then makes its own
-home. Put back at `homes/<id>`, it is refused again. Do the same with
-`data/home-copies/<id>/`: the earlier account's kept tile-home originals
-there are not recognised yet, and would reach the new account of that id
-(listed as its kept rows when its home is encrypted, bound in its
-sessions on those tiles when it is not).
+**A deleted account's previous home.** When an account whose home was
+replaced is deleted and its id is given again, `homes/<id>` is the earlier
+account's previous home (recognised by its identity): it is given to
+nobody. The new account gets an encrypted home of its own beside it; with
+the switch off, its sessions are refused with the reason (an unencrypted
+home there would be the earlier one's). It is never moved to
+`data/orphans/`. Do the same with `data/home-copies/<id>/`: the earlier
+account's tile homes there would reach the new account of that id (listed
+as its kept rows when its home is encrypted, bound in its sessions on
+those tiles when it is not).
 
 ## What a session meets for its home
 
 Opening a terminal (`/ws/term`) or an agent session (`POST /term/sessions`)
 is refused — the error says which, and nothing is made — when:
 
-- the vault is **sealed** and the person's home is encrypted, or does not
-  exist yet and would be created encrypted: "the vault is sealed — an
-  admin has to unseal it before terminals and agent sessions can start";
+- the vault is **sealed** and the person's home is encrypted, does not
+  exist yet and would be created encrypted, or is unencrypted and would be
+  replaced by an encrypted one: "the vault is sealed — ask an admin to
+  unseal it";
 - the person's encrypted home cannot be judged: a volume whose state does
   not read, xbind's record of a volume that is not there (`homes/` on a
   disk that is not mounted), an account whose record lost the instance its
@@ -194,12 +124,14 @@ is refused — the error says which, and nothing is made — when:
   cannot mount it — never opened any other way;
 - the account the request was authenticated as is not the account with
   its id any more (deleted, and made again in between);
+- where the home is kept changed while the session was starting (another
+  session made the encrypted home, or took the unencrypted one): start it
+  again;
 - xbind is stopping.
 
 A session on a tile the person has not trusted has that tile's fresh
 home (D255); when the person's home is encrypted it is kept in their
-volume and opened the same way, so the same refusals apply to it. A
-person whose home is not encrypted is not affected by any of these. The
+volume and opened the same way, so the same refusals apply to it. The
 session row's `home.encryption` says how the home is kept
 ([protocol/signins.md](signins.md)); a session whose home is created by
 its start says so in its first lines. When the home's server ends — it
@@ -226,5 +158,7 @@ homesError?, homesStuck?   // a home's server that could not be ended (the
 
 `GET /alerts` shows admins, for as long as each holds: `kind: "homes"`
 (`crit`) — a home's server that could not be ended, xbind's record
-unreadable; `kind: "homes-not-encrypted"` (`warn`) — new homes are not
-created encrypted, and why.
+unreadable; `kind: "homes-kept"` (`warn`) — unencrypted homes are kept on
+this host (how many; `bx homes status` lists them and says what to do);
+`kind: "homes-not-encrypted"` (`warn`) — new homes are not created
+encrypted, and why.

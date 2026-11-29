@@ -295,32 +295,15 @@ bx homes status                        where each person's home is kept:
                                        encrypted, or not yet and why; kept
                                        volumes; problems (admin; fails when
                                        there is one — docs/protocol/homes.md);
-                                       a moved home's verified digest and
-                                       its kept original (path, size, since),
                                        how many of the person's homes on
                                        tiles the volume holds, and their
                                        unencrypted tile homes from before
-                                       the move (kept, not carried over)
-bx homes migrate <user>                move the person's unencrypted home
-                                       into their encrypted volume now:
-                                       preflight, copy, verify, switch over
-                                       (admin; the person must have no open
-                                       session, on any tile). Prints the outcome — encrypted,
-                                       not moved and why (with the entry's
-                                       path), or still migrating and why (run
-                                       it again to resume) — and fails unless
-                                       the home is encrypted at the end.
-                                       homes/<user> is never changed: it is
-                                       kept, unencrypted, as it was. The
-                                       person's homes on tiles they have not
-                                       trusted are not carried over: kept as
-                                       they are; the next session on such a
-                                       tile has a new one. An unfinished
-                                       move says where its copy is kept
-bx homes migrate --drop <user>         remove an unfinished move's copy (a
-                                       volume still being filled, never a
-                                       home) so that a move starts afresh
-                                       (admin; docs/protocol/homes.md)
+                                       (kept, not carried over); the
+                                       unencrypted homes kept on this host
+                                       (person, path, size, since) with how
+                                       to hand a file to its person and how
+                                       to remove one; encrypted homes of
+                                       deleted accounts
 bx agent run [--tile p] [--provider claude|codex|gemini|opencode] [--mode m] [--model m] [--option id=v] [--net s] [--vm] [--llm connector|own] "<prompt>"
                                        an AGENT SESSION on a tile: the coding
                                        agent runs in the tile's sandbox, its

@@ -558,11 +558,12 @@ trust.
   Where xbind's cgroup is not delegated, the home's server can be swapped
   out like any process.
 - **A sealed vault** stops sessions of people whose home is encrypted:
-  a new one is refused ("the vault is sealed — an admin has to unseal it
+  a new one is refused ("the vault is sealed — ask an admin to unseal it
   …"), and sealing ends the running ones, each saying why — every
   person's at once, then their homes' servers. That includes a person
-  whose home does not exist yet and would be created encrypted. People
-  whose home is not encrypted are not affected. One residual, measured: a
+  whose home does not exist yet and would be created encrypted, and one
+  whose unencrypted home would be replaced by an encrypted one (below).
+  An install that unseals by itself is not affected. One residual, measured: a
   program that still held a file of the home open when its server ended
   can go on reading what of that file was already in the kernel's page
   cache, through that descriptor, until it closes it or dies (a new open
@@ -572,20 +573,26 @@ trust.
   development key, which anybody can read in xbin's source. Homes there are
   encrypted with it — which protects nothing — and they say so (the
   session's row, `bx homes status`, `GET /alerts`).
-- **Not encrypted yet:** a home that existed before this version stays
-  where it is, unencrypted and untouched, until an admin moves it into
-  its volume (`bx homes migrate <user>`, `POST /api/xbin/homes/<user>/migrate`,
-  for a person with no open session: a copy, verified digest for digest,
-  then the switch-over; a later release does this by itself). The
-  unencrypted directory is then the **kept original**: never mounted or
-  written again, never removed by xbind — until an admin deletes it, the
-  host still holds that plaintext. So does every home on a
-  workspace with no vault passphrase (`--insecure-vault`, `--no-auth`),
-  without `--isolate`, on a host that cannot mount an encrypted home, or
-  where the operator switched it off (`--homes-encrypt=off`,
-  `XBIN_HOMES_ENCRYPT`; existing encrypted homes stay encrypted and open).
-  The root token's own `homes/owner` has no account and is never
-  encrypted. A session's row and status bar say `encrypted` or
+- **A home from before this version is replaced, not moved** (D262): your
+  first session where a home can be encrypted starts a **new, empty
+  encrypted home**, and says so. Nothing of the old one is carried over —
+  not coding-agent logins kept in it, SSH keys, git config or shell
+  history; your saved sign-ins are in the vault and still work. The old
+  home stays at `homes/<you>`, unencrypted and exactly as it was: never
+  mounted or written again, never removed by xbind. Until an admin removes
+  it, the host still holds that plaintext; admins are shown each one
+  (`bx homes status`, `GET /alerts`) with how to hand you a file from it
+  and how to remove it. While a session of yours is open on the old home,
+  a new one joins it; the first after they have all ended starts the new
+  one. Homes stay unencrypted on a workspace with no vault passphrase
+  (`--insecure-vault`, `--no-auth`), without `--isolate`, on a host that
+  cannot mount an encrypted home, or where the operator switched it off
+  (`--homes-encrypt=off`, `XBIN_HOMES_ENCRYPT=off`): then a person whose
+  old home is still there — the very directory, not one restored from a
+  backup — uses it again, and their encrypted home is kept, unmounted,
+  until it is switched on again; a person with only an encrypted home
+  keeps it. The root token's own `homes/owner` has no account and is
+  never encrypted. A session's row and status bar say `encrypted` or
   `not encrypted yet` (with why), as an element of their own;
   `bx homes status` and `GET /api/xbin/homes` list everyone, and
   `GET /alerts` says why new homes are not created encrypted while that
@@ -608,9 +615,9 @@ trust.
   "forget this tile's home" alike (the list then shows each size as last
   measured, with when). When your home is not encrypted yet it is under
   `data/home-copies/<you>/<id>/home`, unencrypted, as D255 keeps it — and
-  moving your home into its volume does not carry them over: they stay
-  there, unencrypted, listed as "kept unencrypted" until you forget them,
-  and your next session on such a tile gets a new fresh home inside the
+  your new encrypted home does not carry them over: they stay there,
+  unencrypted, listed as "kept unencrypted" until you forget them, and
+  your next session on such a tile gets a new fresh home inside the
   volume. What stays under
   `data/home-copies` for an encrypted home is xbind's record of the tile
   (which tile, your answer), never anything of the home.
