@@ -7445,3 +7445,62 @@ here: cut from the old end, never reword.
   - **Staying unencrypted through the upgrade**: `XBIN_HOMES_ENCRYPT=off`
     in `/etc/xbin/xbin.env` before it — never the flag, which v0.3.85
     refuses.
+
+- **D267 — The person's own act on an agent-started session's sign-in card
+  is the tick; a session that comes up signed out waits for its person
+  (2026-11-29; amends D230; the owner: "before workspace agent starts an
+  ACP tile agent the start command should assert sign-in OR if a started
+  tile agent prompts for signin, the prompt should propagate to workspace
+  agent").** The loop he hit: a session his workspace agent started came
+  up signed out; he signed in on its card; the card restarted it "to use
+  your saved sign-in", and `signinRestart` gave a session the agent
+  started exactly what it carried — none. Signed out again, the card
+  again; each round minted a one-year token ("Claude Code 3").
+  - **The tick, on the session's card.** D230 lets a sign-in into a
+    session the agent steers only by the person's tick on xbin's own
+    sheet, for that start. Their act on that session's own card —
+    "Use my <label> sign-in in this session" (or "Sign in and use it in
+    this session"), in xbin's chrome, armed like Allow — is the same
+    explicit act for that session: the restart names the sign-in
+    (`POST …/restart {signin}`), person-only (signinPerson minus the
+    agent: never the agent, a session's or a tile's token, view-as, the
+    root token), judged by the same rule (the trust card first on a tile
+    that isn't only theirs), refused before the session ends when it
+    can't go in, kept by later restarts (it carried it). The row the
+    agent reads names no sign-in — the restart of an agent-started
+    session is judged as one (`o.origin`), which also closed an older
+    leak: a ticked start its person restarted named its sign-in there.
+    Rejected: binding a sign-in to the session by a separate route
+    (another person-only surface for the same act), and letting any
+    restart of such a session ask for the default (a restart nobody in
+    the session asked for — a tile manager's protect or reassign — would
+    widen it).
+  - **Never mint beside a usable one.** On every session, a card offers a
+    saved sign-in that would serve before a new one; a restart after a
+    sign-in saved there names that sign-in (an older default that was
+    refused or expired was used in its place: the same loop on a person's
+    own session); a new sign-in replaces a refused or expired default.
+  - **Signed out, after the start.** The session's row says
+    `needsSignin`; the brief is held while no turn of it ran, carried by
+    the restart a sign-in makes and sent then (or by the first turn that
+    works after a sign-in of the CLI's own); the dock's Waiting for you
+    lists it; the agent is told in words that only its person can sign
+    in, the brief goes in once they did, and not to start another
+    session — and that it runs, after. The agent is never handed a link,
+    a code or a key. Only agent-started sessions wait: a person's own
+    shows them the card.
+  - **Before the start.** start-defaults' `signIn` is kept per home a
+    session mounts (a tile's fresh home has its own logins); "needed"
+    makes `tile_agent_start` say the person must sign in first, and the
+    sheet say so above its buttons, with the remedies in place and
+    "Start signed out — it will wait for you to sign in" as the
+    secondary choice. An unknown hint blocks nothing.
+  - **Found on the way.** claude-agent-acp 0.81.1 honours
+    `CLAUDE_CODE_OAUTH_TOKEN` on an empty home, and answers a token the
+    API refuses (401) as -32603 `errorKind: "authentication_failed"`, not
+    -32000: nothing classified it, so a refused saved sign-in showed a
+    plain turn error and was never marked refused (`sdk/acp`
+    `IsAuthRefused`). "Sign in on this tile only" ran its login in a
+    shell whose home was judged anew, while the agent session kept the
+    home it started on: the shell takes that session's home now
+    (`/ws/term?for=`), read from the session, only ever narrower.

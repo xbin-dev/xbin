@@ -240,6 +240,24 @@ that session holds.
   Start ("Starts signed out: …").
 - A start on a tile the same plan creates as your own offers the line
   like any other.
+- **Where the chosen coding agent would start signed out** — nothing
+  serves it without a sign-in, and none is ticked — the sheet says so
+  above its buttons, and starting anyway is the secondary choice, in its
+  own words: **Start signed out — it will wait for you to sign in**. The
+  remedies are on the sheet: your saved sign-in's line, or — with none
+  saved — the sign-in card right there; once you saved one, its line is
+  offered, unticked, as above. Changing the coding agent looks again.
+- **A session your agent started, on its own sign-in card** (D267): a
+  session that came up signed out shows the card in the tile's Agent
+  tab, which says "Your workspace agent started this session and reads
+  what it prints" and offers **Use my ‹label› sign-in in this session**
+  (or, with none saved, **Sign in and use it in this session**) — your
+  click, a moment after it shows, never Enter. That act is the tick, for
+  that session: the session restarts on that sign-in, judged by the rule
+  above (on a tile that isn't only yours the trust card asks first), and
+  a later restart keeps it. Nobody but you can do it — not your agent, a
+  session's or a tile's token, an admin viewing as you, the root token —
+  and what your agent reads of the session still names no sign-in.
 
 Your agent is told only that a saved sign-in exists — never its name, in
 `start-defaults`, in the providers list or in what it reads of a session
@@ -264,7 +282,10 @@ A restart keeps what the session was started with and never adds to it:
 one started without a saved sign-in stays without, one your agent started
 keeps exactly what your tick put in — or nothing. (After you trust a tile, the Agent tab
 restarts your own session there — one you opened on your default — and
-that restart uses it.)
+that restart uses it.) The one exception is your own act on the
+session's sign-in card: the restart it makes names the sign-in you chose
+or just saved there, and puts in that one — not your default in its
+place (D267).
 
 **Coming from the stricter rule.** Sessions that were refused a sign-in
 because someone else could change the tile get the question instead: the
@@ -511,12 +532,18 @@ had, a second party; a one-person workspace has none).
 One element, `<bx-agent-signin>`, in xbin's own chrome:
 
 - **The Agent tab.** A coding agent that says it is signed out shows the
-  card: **Sign in** runs the guided sign-in (a link, a code, Finish — the
+  card. Where you have a saved sign-in for it that would serve — not
+  expired, not refused — the card offers **that one first**: **Use my
+  ‹label› sign-in in this session**, and **Sign in again instead** beside
+  it, so a sign-in is never minted next to one you have. Otherwise **Sign
+  in** runs the guided sign-in (a link, a code, Finish — the
   code field has the focus, Enter finishes, Escape cancels), **Paste a key
   instead**, and **Sign in on this tile only** — the CLI's own sign-in,
-  whose login stays in your home on this workspace. After a sign-in is
-  saved the agent restarts on it and its conversation resumes where the
-  coding agent can reopen it. On a tile that isn't only yours the **trust
+  whose login stays in the home the session mounts (your home, or the
+  tile's fresh home: the sign-in's shell takes the session's). After a
+  sign-in is saved the agent restarts on it — that one, named — and its
+  conversation resumes where the coding agent can reopen it. A sign-in
+  saved where the default was refused or expired becomes the default. On a tile that isn't only yours the **trust
   card** asks before a saved sign-in is used ("Use your Claude Code
   sign-in on this tile?"); answered "Start without my sign-in", the header
   keeps "Use my sign-in here…". The tab's status line says what a session
@@ -531,7 +558,8 @@ One element, `<bx-agent-signin>`, in xbin's own chrome:
   sign-ins.
 - **Your workspace agent.** A brief or a plan line whose coding agent
   would start signed out says "Needs your Claude Code sign-in" with a
-  button. The agent's page only names the coding agent
+  button, and your agent is told before it asks for the start that you
+  must sign in first. The agent's page only names the coding agent
   (`xbin:agent-open-signin`): the card is drawn by xbin's chrome, so no
   link, code or key passes through the agent or its page. The approval
   sheet and a plan's start line say what the session runs on, and offer
@@ -543,6 +571,26 @@ One element, `<bx-agent-signin>`, in xbin's own chrome:
   session your workspace agent starts are done on the web. A start
   allowed from the app has **no** saved sign-in, and the sheet says what
   it runs on and where to go for the tick.
+
+## When a session comes up signed out
+
+- **Your own session** shows the card above, and you send your message
+  again once it runs.
+- **A session your workspace agent started** waits for you (D267): its
+  row says `needsSignin`, the dock's **Waiting for you** lists it —
+  "Claude Code on apps/crm needs you to sign in", **Sign in…** opens its
+  card in the tile's Agent tab — and the **brief you approved is held**,
+  not lost: it goes into the session once you signed it in (the restart
+  your sign-in makes carries it; so does the first turn that works after
+  a sign-in of the CLI's own). Your agent is told, in words: it waits for
+  you to sign in, only you can, the brief goes in once you did, and it is
+  not to start another session; it is told again when the session runs.
+  It is never given the link, the code or a key, and can't answer it.
+- **A saved sign-in its vendor refuses** (an expired or revoked token:
+  Claude Code answers the API's 401 as an internal error with
+  `errorKind: "authentication_failed"`) is marked **refused** — the list
+  says "refused …: sign in again" — and the session says it is signed out
+  (the card), not a plain failed turn.
 
 ## Admins and hosts
 

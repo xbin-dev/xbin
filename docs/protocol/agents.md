@@ -50,7 +50,12 @@ GET    /term/sessions             authenticated. the caller's live terminal
                                    tile's source" (agent-signins.md).
                                    A session the person's workspace
                                    agent started names no sign-in: no
-                                   id, name or trust);
+                                   id, name or trust — and, when its
+                                   coding agent says it is signed out,
+                                   needsSignin: true: it waits for its
+                                   person to sign in, its brief held
+                                   until they do (agent-signins.md
+                                   §When a session comes up signed out));
                                    ?cwd=<p> one tile only. ?origin=agent:
                                    only the sessions the person's
                                    workspace agent opened. ?compact=1: a
@@ -59,7 +64,8 @@ GET    /term/sessions             authenticated. the caller's live terminal
                                    for an agent session, asks (its
                                    mode asks its person before it acts:
                                    D251), pending,
-                                   questions, turn (the turn it is on; 0
+                                   questions, needsSignin (as above),
+                                   turn (the turn it is on; 0
                                    before its first prompt) and last
                                    (the last line it wrote: in the
                                    caller's own listing only); with
@@ -351,7 +357,22 @@ POST   /term/sessions/<id>/restart
                                    fresh (the transcript stays in
                                    /agent/history). Its saved sign-in is
                                    what it was started with, never more
-                                   (none stays none). 403 with the reason,
+                                   (none stays none) — unless {signin:
+                                   <id>} names one: the saved sign-in its
+                                   person chose for this session on its
+                                   own sign-in card (D267). Only the
+                                   person themselves (their own signed-in
+                                   session, app or device — never their
+                                   workspace agent, a session's or a
+                                   tile's token, view-as, the root token:
+                                   403), one of theirs for its coding
+                                   agent (404), judged by the sign-in
+                                   rule (409 with why — the tile needs
+                                   their trust, it expired — and the
+                                   session keeps running); a later
+                                   restart keeps it. A brief the session
+                                   held for its person's sign-in goes
+                                   into the new session. 403 with the reason,
                                    and the session keeps running, when its
                                    harness is no longer allowed on the tile
                                    (D229): a restart would end it and could
