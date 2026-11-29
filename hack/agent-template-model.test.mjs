@@ -30,6 +30,7 @@ const push = (ev) => {
 const view = (id, extra = {}) => ({ cursor: 'g.' + seq, run: { id, title: 'run ' + id, status: 'idle', rootId: id, pendingState: {} },
   messages: [], steps: [], links: [], queued: [], drafts: [], chain: [], files: [], memory: {}, config: {}, messageFiles: {}, ...extra });
 const state = { uploadFails: false, draftGone: false };
+const run8 = { messages: [{ id: 81, seq: 1, created: 1, role: 'user', content: 'restart me', runId: 8 }], gate: null };
 // run 6: 40 messages — a user turn, then an answer with a call and its result, per three seqs — and a step at seq 16's time
 const long6 = { status: 'idle', messages: [], steps: [{ id: 1, kind: 'note', detail: '{"text":"a note"}', created: 1016 }] };
 for (let s = 1; s <= 40; s++) {
@@ -82,6 +83,12 @@ const routes = [
     const hi = next ? next.created : Infinity;
     return json(view(6, { messages: page, hasOlder, ...(hasOlder ? { nextBefore: page[0].seq } : {}), compacted: 0, linkCount: 0,
       steps: long6.steps.filter((s) => s.created >= lo && s.created < hi), run: { id: 6, title: 'long', status: long6.status, rootId: 6, pendingState: {} } }));
+  }],
+  // run 8: its view is what it held when the read came in, answered once run8.gate lets it (a read still on its way)
+  ['GET', /\/runs\/8\/view/, async () => {
+    const snap = view(8, { messages: run8.messages.map((m) => ({ ...m })), hasOlder: false });
+    await run8.gate;
+    return json(snap);
   }],
   ['GET', /\/runs\/1\/view$/, () => json(view(1, { access: 'owner', queued: [{ id: 7, text: 'queued one' }] }))],
   ['GET', /\/runs\/2\/view$/, () => json(view(2, { run: { id: 2, title: 'q', status: 'waiting_input', rootId: 2, pendingState: { kind: 'question' }, result: 'which?' } }))],
@@ -426,6 +433,35 @@ test('a window of a long conversation: let go above and below, read back page by
   assert.equal(s.views.get(6).detached, false);
   long6.messages.pop();
   app.session.live.close();
+});
+
+test('a reset re-reads a view: what the stream brought meanwhile stays, though the read answers older', async () => {
+  // the harness's agentTemplate pass on a loaded machine: a swap of the backend mid-call (the stream says reset),
+  // the re-issued call's tool call reached the page while its re-read was on its way, and the re-read — read
+  // before it — replaced the view: the answer after it showed, the call's card never did
+  for (const opts of [{ deltas: true, page: 6 }, {}]) {
+    run8.messages.length = 1;
+    const app = createApp(opts);
+    app.start();
+    await app.select(8);
+    const v = app.session.views.get(8);
+    let open;
+    run8.gate = new Promise((r) => { open = r; });
+    const reads = called('GET', '/runs/8/view').length;
+    push({ type: 'reset' });
+    await until(() => called('GET', '/runs/8/view').length > reads);
+    const call = { id: 82, seq: 2, created: 2, role: 'assistant', content: '', runId: 8,
+      toolCalls: [{ id: 'c82', type: 'function', function: { name: 'note', arguments: '{"summary":"Survive a restart"}' } }] };
+    run8.messages.push(call);
+    push({ type: 'message', run: 8, root: 8, data: call });
+    await until(() => v.messages.some((m) => m.id === 82));
+    open();
+    await until(() => app.session.views.get(8) !== v);
+    run8.gate = null;
+    assert.deepEqual(app.session.views.get(8).messages.map((m) => m.id), [81, 82], `the tool call stays (${JSON.stringify(opts)})`);
+    app.home();
+    app.session.live.close();
+  }
 });
 
 test('a native app\'s uploads: chips stay where they were picked; at home Send sends the draft', async () => {

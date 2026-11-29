@@ -12,6 +12,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-29
 
+- **A tool call could vanish from the agent's conversation after its
+  backend restarted.** When the agent template's backend is swapped (a
+  save, a rebuild) the page reads its conversations again; a call the
+  agent made while that read was on its way was drawn, then dropped when
+  the older read came back — its card gone, the answer after it shown. What
+  arrives while a conversation is read again now stays.
 - **The Tile Manager's URL-safe name stayed empty for a name typed while
   the page loaded.** A pretty name typed before the manager's script ran
   got no URL-safe name, and Create was refused ("Please fill out this

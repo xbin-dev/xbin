@@ -43,6 +43,7 @@ export class Session {
     this.open = new Map();   // ui id → explicitly opened/closed
     this.folds = new Map();  // run id → its FoldCache (fold.js): blocks rebuilt only when they change
     this.loading = new Set();
+    this.rereads = new Map(); // run id → the events the stream brought while its view was read again (reread)
     this.failed = new Failures(); // a card's child whose view read failed: not read again at every paint
     this.version = 0;        // moves on every change: a view drawing a window knows it is stale
     this.following = true;   // the reader is at the open conversation's end (the view says: follow())
@@ -212,8 +213,32 @@ export class Session {
   // does not carry) and keeps what the reader has: a paged view reads the
   // pages it holds — from its newest (or from where the pages let go below
   // start) down to its oldest message — so the rows on screen stay, with
-  // their keys; a whole view is read whole.
+  // their keys; a whole view is read whole. What the stream brings while it
+  // is read — a reset's stream goes on live at once — is taken into the view
+  // read when it is newer than the read (its cursor): the read replaces the
+  // view those events went into (a tool call after a backend swap was lost).
   async reread(id) {
+    const seen = [];
+    this.rereads.set(id, seen);
+    try {
+      const nv = await this.readAgain(id);
+      const at = Number(String(nv?.cursor ?? '').split('.').pop()) || 0;
+      if (nv && this.views.get(id) === nv) for (const ev of seen) if (!(ev.seq <= at)) this.retake(nv, ev);
+      return nv;
+    } finally {
+      if (this.rereads.get(id) === seen) this.rereads.delete(id);
+    }
+  }
+
+  // retake: an event the stream brought while view nv was read, taken into it.
+  retake(nv, ev) {
+    const d = ev.data || {};
+    if (ev.type === 'message' || ev.type === 'step') this.take(nv, ev);
+    else if (ev.type === 'link') upsert(nv.links, d);
+    else if (ev.type === 'inbox') nv.queued = d.queued || [];
+  }
+
+  async readAgain(id) {
     const v = this.views.get(id);
     if (!v || !v.paged || !this.pageSize) return this.fetchView(id, { paged: false });
     const held = v.messages.filter(shown);
@@ -360,6 +385,7 @@ export class Session {
     this.on.event?.(ev);
     // the run moved (and the backend answers): a child whose read failed is tried again soon
     if (ev.type === 'run' || ev.type === 'harness' || ev.type === 'link') this.failed.soon(ev.type === 'link' ? d.childId : ev.run);
+    this.rereads.get(ev.type === 'link' ? d.parentId : ev.run)?.push(ev); // its view is being read again (reread)
     switch (ev.type) {
       case 'run':
         if (d.deleted) {
