@@ -135,6 +135,9 @@ type agentState struct {
 	llmChoice string              // the session's own choice of who serves it, kept for a restart
 	redact    func(string) string // masks the session's saved sign-in in a log line (signin.go); nil = none
 	signin    *sessionSignin      // the session's sign-in and the saved one it carries (signin.go); under the Session's mu
+	wait      bool                // a workspace agent's session whose coding agent says it is signed out (signinwait.go); under mu
+	brief     *briefHold          // the brief of a workspace agent's start, until a turn of it ran (signinwait.go); under mu
+	pubWait   bool                // wait as last handed to OnStatus (agentstatus.go); under mu
 
 	// killed: the session is being ended (Session.kill) — the turn that
 	// ends with its agent flushes no held message into it (flushQueue):
@@ -738,7 +741,8 @@ func (s *Session) logOne(m *Manager, e agent.Event) {
 		e = s.restated(e)  // the agent's own turn runs: not idle (agentdetached.go)
 	}
 	ev := st.log.Append(e)
-	st.noteSaid(e) // its last line, for a status poll (agentstatus.go)
+	st.noteSaid(e)          // its last line, for a status poll (agentstatus.go)
+	defer s.noteWait(m, ev) // signed out, and the brief it holds for that (signinwait.go)
 	renamed := false
 	if e.Type == agent.EvStatus {
 		var d struct {

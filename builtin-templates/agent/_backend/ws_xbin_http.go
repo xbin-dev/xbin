@@ -654,6 +654,9 @@ type wsSessionWire struct {
 	Returned                 []wsReturned
 	Pending, Questions, Turn int
 	Last                     string
+	// NeedsSignin: its coding agent is signed out and waits for its
+	// person's sign-in — xbind holds the brief until they did (D267)
+	NeedsSignin bool
 	// for an id no longer live (the compact read with ids): status "ended",
 	// and by what — "exit", or "restart" when xbind has no record of an end
 	EndedBy string
@@ -673,9 +676,15 @@ func (w wsSessionWire) endedBy() string {
 func (w wsSessionWire) agent() wsAgent {
 	a := wsAgent{ID: w.ID, Tile: w.Cwd, Provider: w.Provider, Mode: w.Mode, Status: wsAgentStatus(w.Status), Pending: w.Pending, Questions: w.Questions,
 		Turn: w.Turn, Last: w.Last, Origin: w.Origin, Mine: w.Origin == "agent", EndedBy: w.endedBy(), Model: w.Model, Continued: w.Continued, Returned: w.Returned,
-		Asks: w.Asks}
+		Asks: w.Asks, NeedsSignin: w.NeedsSignin}
 	if w.Status == "waiting_permission" && !a.waits() {
 		a.Pending = 1
+	}
+	if a.NeedsSignin {
+		a.Waiting = wsSigninWait // waiting, not failed: the turn it was refused is held, and goes in once its person signed in
+		if a.Status == "failed" {
+			a.Status = "idle"
+		}
 	}
 	return a
 }
@@ -739,7 +748,7 @@ func (h wsHTTP) Agent(ctx context.Context, sid, id string) (wsAgent, error) {
 		return a, nil
 	}
 	a = h.named(ctx, sid, a)
-	if !a.waits() {
+	if !a.waits() || a.NeedsSignin { // (what it waits for is its person's sign-in: nothing more to read)
 		return a, nil
 	}
 	var out struct {

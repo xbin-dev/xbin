@@ -39,6 +39,10 @@ type SessionInfo struct {
 	Status     string  `json:"status,omitempty"`    // starting | idle | running | waiting_permission | error | exited
 	Pending    int     `json:"pending,omitempty"`   // unanswered permission requests
 	Questions  int     `json:"questions,omitempty"` // unanswered questions (elicitation.request)
+	// NeedsSignin: a session the person's workspace agent started whose
+	// coding agent says it is signed out — it waits for its person to sign
+	// in, the brief held until they do (signinwait.go, D267)
+	NeedsSignin bool `json:"needsSignin,omitempty"`
 	// LLM is who serves an agent session's model calls where the workspace
 	// has an LLM connector (llmhook.go): "connector" or "own"; absent
 	// without one, and until the session's sandbox settled it.
@@ -100,6 +104,7 @@ func (s *Session) info() SessionInfo {
 	if st := s.agent; st != nil {
 		st.mu.Lock()
 		si.Kind, si.Provider, si.Mode, si.Model, si.Status = KindAgent, st.provider.ID, st.mode, st.model, st.status
+		si.NeedsSignin = st.waitsSigninLocked(s.origin)
 		st.mu.Unlock()
 		si.LLM, si.LLMOffered = st.llmServes(), st.llmOffered()
 		si.Pending = st.perms.Count()

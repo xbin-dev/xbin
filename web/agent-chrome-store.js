@@ -129,7 +129,8 @@ class AgentStore {
     const r = await call('/term/sessions');
     if (r.ok && Array.isArray(r.data)) {
       const next = r.data.filter((x) => x && x.kind === 'agent');
-      const same = JSON.stringify(next.map((x) => [x.id, x.status, x.pending, x.questions])) === JSON.stringify(this.sessions.map((x) => [x.id, x.status, x.pending, x.questions]));
+      const key = (x) => [x.id, x.status, x.pending, x.questions, !!x.needsSignin];
+      const same = JSON.stringify(next.map(key)) === JSON.stringify(this.sessions.map(key));
       this.sessions = next;
       if (same) return;
     }

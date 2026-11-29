@@ -345,9 +345,13 @@ func (m *Manager) OpenAgentPrompted(ctx context.Context, p auth.Principal, a Age
 	if err != nil || prompt == "" {
 		return info, QueueResult{}, code, err
 	}
+	m.holdBrief(info.ID, agent.Prompt{Text: prompt}) // refused signed out, it waits for the person's sign-in (signinwait.go)
 	res, err := m.AgentQueue(ctx, info.ID, agent.Prompt{Text: prompt}, false)
 	if err != nil {
 		m.Kill(info.ID)
+		if sdkacp.IsAuthRequired(err) || sdkacp.IsAuthRefused(err) { // it wouldn't open its session signed out (codex, gemini)
+			return SessionInfo{}, QueueResult{}, 502, fmt.Errorf("the session started signed out, and only its person can sign it in — ask them to sign in to it first (on the start's approval, or in the tile's Agent tab), then start it again; the session was ended: %w", err)
+		}
 		return SessionInfo{}, QueueResult{}, 502, fmt.Errorf("the session started but its first prompt couldn't be handed over, so it was ended: %w", err)
 	}
 	return info, res, code, nil

@@ -105,6 +105,8 @@ type StatusChange struct {
 	User string `json:"user"`
 	ID   string `json:"id"`
 	acp.Summary
+	// NeedsSignin: it waits for its person's sign-in (signinwait.go)
+	NeedsSignin bool `json:"needsSignin,omitempty"`
 }
 
 // movesStatus reports whether a logged event can change the summary.
@@ -123,11 +125,12 @@ func (s *Session) publishStatus(m *Manager) {
 	k := acp.Summary{Pending: st.perms.Count(), Questions: len(st.drv.PendingElicitations())}
 	st.mu.Lock()
 	k.Status, k.Turn = st.status, st.turn
-	same := st.published == k
-	st.published = k
+	wait := st.waitsSigninLocked(s.origin)
+	same := st.published == k && st.pubWait == wait
+	st.published, st.pubWait = k, wait
 	st.mu.Unlock()
 	if same || m.OnStatus == nil {
 		return
 	}
-	m.OnStatus(m.tileOf(s), StatusChange{User: s.homeKey, ID: s.ID, Summary: k})
+	m.OnStatus(m.tileOf(s), StatusChange{User: s.homeKey, ID: s.ID, Summary: k, NeedsSignin: wait})
 }

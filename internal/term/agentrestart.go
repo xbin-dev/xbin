@@ -77,7 +77,8 @@ func (m *Manager) RestartAgentSignin(p auth.Principal, id, net, gpu string, api 
 	if c, err := m.pickPartition(p, &probe, tile); err != nil { // a refusal leaves the session running too
 		return SessionInfo{}, false, c, err
 	}
-	m.partOpened(&probe) // only a probe: the open below counts again
+	m.partOpened(&probe)   // only a probe: the open below counts again
+	brief := s.heldBrief() // the brief it holds for its person's sign-in goes with it (signinwait.go)
 
 	s.kill()
 	select { // history saved, the tile's layer released, the row gone
@@ -100,6 +101,9 @@ func (m *Manager) RestartAgentSignin(p auth.Principal, id, net, gpu string, api 
 		Provider: provider, Mode: mode, Name: name, Resume: resume, Options: options, Deployment: deployment, LLM: llm, Signin: signin, signinBy: by,
 		origin: s.origin,          // still the session the person's agent started (delegate.go)
 		home:   s.home.plan.mode}) // on the tile's fresh home it stays on it (home.go)
+	if err == nil && brief != nil {
+		m.carryBrief(info.ID, *brief)
+	}
 	return info, resume != "", code, err
 }
 
