@@ -92,7 +92,15 @@ async function newSandbox(a, name, { signed, viaSetup = false }) {
   await a.fill('#sbxf-name', name);
   await a.selectOption('#sbxf-egress', 'internet');
   await a.click('#sbxf-create');
-  await until(a, (n) => [...document.querySelectorAll('#sbxdlg .sbxrow .nm')].some((e) => e.textContent.trim() === n) || !!document.querySelector('#sbxf-err'), name, 30000);
+  await until(a, (n) => [...document.querySelectorAll('#sbxdlg .sbxrow .nm')].some((e) => e.textContent.trim() === n) || !!document.querySelector('#sbxf-err'), name, 30000)
+    .catch(async (e) => { // what the dialog showed instead, and what the manager says it has
+      const shown = await a.evaluate(() => ({ rows: [...document.querySelectorAll('#sbxdlg .sbxrow .nm')].map((x) => x.textContent.trim()),
+        msg: document.querySelector('#sbxdlg .msg, #sbxdlg .ok, #sbxdlg .hint')?.textContent?.trim().slice(0, 200) || '', busy: document.querySelector('#sbxf-create')?.textContent || '',
+        form: !!document.querySelector('#sbx-form') })).catch((x) => x.message);
+      const listed = await call(a, '/sandboxes?fresh=1').catch((x) => ({ error: x.message }));
+      log(`agentHarness: no row ${name} in the dialog: ${JSON.stringify(shown)}; the list now: ${JSON.stringify(listed).slice(0, 600)}`);
+      throw e;
+    });
   const err = await a.$('#sbxf-err');
   if (err) throw new Error(`create ${name}: ${await err.textContent()}`);
   const ref = await a.$$eval('#sbxdlg .sbxrow', (els, n) => els.find((e) => e.querySelector('.nm').textContent.trim() === n).dataset.ref, name);
