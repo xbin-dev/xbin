@@ -7,7 +7,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -16,7 +15,7 @@ import (
 
 // LLMKeyFor and RevokeLLMKey against a gateway that answers as xbind does.
 func TestLLMKeyFor(t *testing.T) {
-	sock := filepath.Join(t.TempDir(), "gw.sock")
+	sock := sockPath(t, "gw.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)

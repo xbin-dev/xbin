@@ -1432,6 +1432,10 @@ func TestRegistrationsAtStartActiveOnDeployment(t *testing.T) {
 	writeDataProbe(t, d.WS, tile, probe)
 	a.waitAPI(t, tile+"+dev", "/v", "m2", 3*time.Minute)
 	if !waitFor(func() bool {
+		// a map of dev's own each time: unmarshalled into main's, the
+		// keys dev's backend hasn't set yet (its registrations under way)
+		// kept main's answers — cron and sub OK, its notify not held
+		boot = nil
 		_, b := a.api("GET", tile+"+dev", "/boot", "")
 		return json.Unmarshal([]byte(b), &boot) == nil && strings.HasPrefix(boot["cron"], "OK") && strings.HasPrefix(boot["sub"], "OK")
 	}, time.Minute) {

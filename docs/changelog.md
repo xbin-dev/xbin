@@ -67,6 +67,16 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   fuse-overlayfs as before; `XBIN_CONFINE_ROOT=fuse` asks for that
   everywhere ([config.md](/docs/config.md)).
 
+- **Agent sessions: a changed-files card is never empty because git was
+  slow.** A card's file list, line counts and patch are separate confined
+  git runs; they shared one 8-second budget, so on a loaded machine the
+  last ones ran out of it and the card came with no line counts and an
+  empty patch, as if nothing had been written. Each now has the budget to
+  itself; a patch or counts that still could not be made mark the patch
+  `truncated` (the full diff is fetched from `GET …/diff`), and a list that
+  could not be made arrives as a card with an `error`
+  ([protocol/agents.md](/docs/protocol/agents.md)) instead of no card.
+
 ## 2026-11-28
 
 - **Security: a tile's writer decided how much memory xbind spent on a

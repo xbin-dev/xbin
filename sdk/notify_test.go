@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -15,7 +14,7 @@ import (
 // NotifyUser posts the notification through the gateway with the tile's
 // token; refusals come back as errors, the rate limit as a typed one.
 func TestNotifyUser(t *testing.T) {
-	sock := filepath.Join(t.TempDir(), "gw.sock")
+	sock := sockPath(t, "gw.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)

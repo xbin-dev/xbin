@@ -136,7 +136,7 @@ func TestLegacyWorkspaceBootsTwiceInProcess(t *testing.T) {
 		t.Skip("boots a workspace")
 	}
 	quiet(t)
-	ws := filepath.Join(t.TempDir(), "ws")
+	ws := testWS(t)
 	if err := InitWorkspace(ws); err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +282,7 @@ func TestLegacyHomeConflictStopsInProcess(t *testing.T) {
 		t.Skip("boots a workspace")
 	}
 	quiet(t)
-	ws := filepath.Join(t.TempDir(), "ws")
+	ws := testWS(t)
 	if err := InitWorkspace(ws); err != nil {
 		t.Fatal(err)
 	}
@@ -306,6 +306,23 @@ func quiet(t *testing.T) {
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	t.Cleanup(func() { slog.SetDefault(prev) })
+}
+
+// testWS is a workspace path for a test that boots one, in its TempDir;
+// the run directory a boot makes for it outside the workspace
+// ($XDG_RUNTIME_DIR/xbin-<hash>, .xbin/run links to it) is removed with it:
+// xbind keeps that directory across restarts, and every test's was left
+// behind.
+func testWS(t *testing.T) string {
+	t.Helper()
+	ws := filepath.Join(t.TempDir(), "ws")
+	t.Cleanup(func() {
+		if dst, err := os.Readlink(filepath.Join(ws, ".xbin", "run")); err == nil && filepath.Base(dst) == "run" &&
+			strings.HasPrefix(filepath.Base(filepath.Dir(dst)), "xbin-") {
+			_ = os.RemoveAll(filepath.Dir(dst))
+		}
+	})
+	return ws
 }
 
 func testConfig(ws string, ln net.Listener) *Config {

@@ -269,7 +269,7 @@ func TestDeploymentStateBootsTwiceInProcess(t *testing.T) {
 		t.Skip("confinement is on: the store's tools run directly here")
 	}
 	quiet(t)
-	ws := filepath.Join(t.TempDir(), "ws")
+	ws := testWS(t)
 	if err := InitWorkspace(ws); err != nil {
 		t.Fatal(err)
 	}

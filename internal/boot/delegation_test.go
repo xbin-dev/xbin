@@ -154,7 +154,7 @@ func TestWsAgentHostWebStopsBoot(t *testing.T) {
 	if err := os.WriteFile(bad, []byte(`{"workspaceAgent": {"web": {"mode": "full"}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ws := filepath.Join(t.TempDir(), "ws")
+	ws := testWS(t)
 	if err := InitWorkspace(ws); err != nil {
 		t.Fatal(err)
 	}

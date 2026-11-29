@@ -320,7 +320,7 @@ test('sha256 mismatch: refused, nothing installed', () => {
   // the object itself replaced in the bucket
   writeFileSync(fx.manifest, good);
   const obj = join(fx.s3, 'helpers/containerfs', key, 'amd64.tar.zst');
-  execFileSync('bash', ['-c', 'cd "$(mktemp -d)" && echo evil > gocryptfs && echo x > fuse-overlayfs && tar -cf - gocryptfs fuse-overlayfs | zstd -qf -o "$1"', '_', obj]);
+  execFileSync('bash', ['-c', 'cd "$(mktemp -d -p "$2")" && echo evil > gocryptfs && echo x > fuse-overlayfs && tar -cf - gocryptfs fuse-overlayfs | zstd -qf -o "$1"', '_', obj, root]); // in root: removed with it
   r = fx.run('fetch-helpers.sh', ['containerfs']);
   assert.notEqual(r.code, 0);
   assert.match(r.out, /sha256 mismatch for http:\/\/.*amd64\.tar\.zst/);

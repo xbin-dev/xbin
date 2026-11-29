@@ -86,7 +86,7 @@ func (m dplMux) RegisterAPI(p string, h http.HandlerFunc) { m.HandleFunc(p, h) }
 
 func newDplFix(t *testing.T) *dplFix {
 	t.Helper()
-	ws := filepath.Join(t.TempDir(), "ws")
+	ws := testWS(t)
 	files := map[string]string{"xbin.json": `{"schema":1}`, "apps/crm+ghost/notes.txt": "not a tile\n"}
 	for tile, manifest := range map[string]string{"apps/zs": `{}`, "apps/node": `{"runtime":"node"}`,
 		"apps/pin": `{}`, "apps/crm": `{"runtime":"node"}`, "apps/prot": `{}`, "apps/held": `{}`,

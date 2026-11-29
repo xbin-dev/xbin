@@ -62,7 +62,7 @@ func TestLLMInProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ws := filepath.Join(t.TempDir(), "ws")
+	ws := testWS(t)
 	if err := InitWorkspace(ws); err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestLLMHostFileStopsBoot(t *testing.T) {
 	if err := os.WriteFile(bad, []byte(`{"upstreams": {"x": {"baseURL": "ftp://nope"}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ws := filepath.Join(t.TempDir(), "ws")
+	ws := testWS(t)
 	if err := InitWorkspace(ws); err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +239,7 @@ func TestLLMHostFileStopsBoot(t *testing.T) {
 	}
 	// …and so does a grace that is no duration (on a workspace of its own:
 	// the boot that just stopped half-way still holds the first one's store)
-	ws2 := filepath.Join(t.TempDir(), "ws")
+	ws2 := testWS(t)
 	if err := InitWorkspace(ws2); err != nil {
 		t.Fatal(err)
 	}

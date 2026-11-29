@@ -42,7 +42,7 @@ func probeSpec() sealed.Spec {
 // component: apps/plain (asks for an llm slot) and apps/prov (provides one).
 func probeWorkspace(t *testing.T) string {
 	t.Helper()
-	ws := filepath.Join(t.TempDir(), "ws")
+	ws := testWS(t)
 	if err := InitWorkspace(ws); err != nil {
 		t.Fatal(err)
 	}

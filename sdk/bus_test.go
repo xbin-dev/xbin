@@ -5,7 +5,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"path/filepath"
 	"sync"
 	"testing"
 )
@@ -13,7 +12,7 @@ import (
 // Subscribe / Unsubscribe register this component's bus push subscription
 // through the gateway (xbind scopes it to the caller).
 func TestSubscribe(t *testing.T) {
-	sock := filepath.Join(t.TempDir(), "gw.sock")
+	sock := sockPath(t, "gw.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)

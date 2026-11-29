@@ -38,11 +38,14 @@ import (
 const EvFilesChanged = "files.changed"
 
 const (
-	diffTimeout  = 8 * time.Second // a snapshot slower than this turns diffs off for the session
-	toolPatchCap = 64 << 10        // a tool's patch text; the log ring is 8 MiB
+	toolPatchCap = 64 << 10 // a tool's patch text; the log ring is 8 MiB
 	turnPatchCap = 192 << 10
 	maxChanges   = 200
 )
+
+// diffTimeout bounds one confined git run of the snapshotter: a snapshot
+// slower than this turns diffs off for the session. A var for the tests.
+var diffTimeout = 8 * time.Second
 
 // defaultExcludes are skipped on top of the tile's .gitignore: dependency
 // and cache trees nobody wants hashed on every tool call.
@@ -401,15 +404,30 @@ func (s *snapper) snapshot() (string, error) {
 
 // report emits files.changed for from→to: the per-file list (status and
 // line counts, uncapped up to maxChanges) and the patch (capped).
+//
+// Each step is a confined git run with a budget of its own (diffTimeout):
+// on a loaded machine a run takes seconds, and steps that shared one
+// budget left the last ones without — a card with no counts and an empty
+// patch, read as nothing written. A step that fails never reads as "no
+// changes": a list that couldn't be made is a card with an error, counts
+// or a patch that couldn't be made mark the patch truncated (a client then
+// asks GET …/diff for it).
 func (s *snapper) report(d map[string]any, from, to string, capBytes int) {
-	ctx, cancel := context.WithTimeout(context.Background(), diffTimeout)
-	defer cancel()
-	changes, err := s.changes(ctx, from, to)
-	if err != nil || len(changes) == 0 {
+	changes, counted, err := s.changes(from, to)
+	if err != nil {
+		d["changes"] = []FileChange{}
+		d["patch"] = map[string]any{"format": "git_patch", "text": "", "truncated": true}
+		d["error"] = "the changed files could not be listed: " + err.Error()
+		s.emitUnlessClosed(d)
 		return
 	}
-	patch, _ := s.gitShown(ctx, capBytes+1, "diff-tree", "-r", "-M", "-p", "--no-color", "--no-ext-diff", "--no-textconv", from, to)
-	truncated := false
+	if len(changes) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), diffTimeout)
+	defer cancel()
+	patch, perr := s.gitShown(ctx, capBytes+1, "diff-tree", "-r", "-M", "-p", "--no-color", "--no-ext-diff", "--no-textconv", from, to)
+	truncated := perr != nil || !counted
 	if len(patch) > capBytes {
 		patch, truncated = patch[:capBytes], true
 		if i := bytes.LastIndexByte(patch, '\n'); i > 0 {
@@ -418,6 +436,10 @@ func (s *snapper) report(d map[string]any, from, to string, capBytes int) {
 	}
 	d["changes"] = changes
 	d["patch"] = map[string]any{"format": "git_patch", "text": string(patch), "truncated": truncated}
+	s.emitUnlessClosed(d)
+}
+
+func (s *snapper) emitUnlessClosed(d map[string]any) {
 	s.mu.Lock()
 	closed := s.closed
 	s.mu.Unlock()
@@ -426,12 +448,15 @@ func (s *snapper) report(d map[string]any, from, to string, capBytes int) {
 	}
 }
 
-func (s *snapper) changes(ctx context.Context, from, to string) ([]FileChange, error) {
+// changes lists from→to's files with their line counts; counted is false
+// when the counts couldn't be read (the list stands, its counts are 0).
+func (s *snapper) changes(from, to string) (out []FileChange, counted bool, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), diffTimeout)
+	defer cancel()
 	ns, err := s.gitShown(ctx, changesMax, "diff-tree", "-r", "-M", "-z", "--name-status", from, to)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	var out []FileChange
 	idx := map[string]int{}
 	f := strings.Split(strings.TrimSuffix(string(ns), "\x00"), "\x00")
 	for i := 0; i < len(f) && len(out) < maxChanges; i++ {
@@ -460,9 +485,11 @@ func (s *snapper) changes(ctx context.Context, from, to string) ([]FileChange, e
 		idx[c.Path] = len(out)
 		out = append(out, c)
 	}
-	num, err := s.gitShown(ctx, changesMax, "diff-tree", "-r", "-M", "-z", "--numstat", from, to)
+	nctx, ncancel := context.WithTimeout(context.Background(), diffTimeout)
+	defer ncancel()
+	num, err := s.gitShown(nctx, changesMax, "diff-tree", "-r", "-M", "-z", "--numstat", from, to)
 	if err != nil {
-		return out, nil
+		return out, false, nil
 	}
 	// "add\tdel\tpath\0", or "add\tdel\t\0old\0new\0" for a rename; "-" = binary.
 	// The records come in name-status's order: only as many are read as
@@ -490,5 +517,5 @@ func (s *snapper) changes(ctx context.Context, from, to string) ([]FileChange, e
 		out[j].Add, _ = strconv.Atoi(parts[0])
 		out[j].Del, _ = strconv.Atoi(parts[1])
 	}
-	return out, nil
+	return out, true, nil
 }

@@ -11,7 +11,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -62,7 +61,7 @@ func startStandIn(t *testing.T) *standIn {
 		t.Setenv(k, v)
 	}
 	x := &standIn{kv: map[string][]byte{}, inbox: map[string][]xbin.MailItem{}, gone: map[string]bool{}}
-	sock := filepath.Join(t.TempDir(), "gw.sock")
+	sock := sockPath(t, "gw.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)

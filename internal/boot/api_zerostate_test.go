@@ -49,7 +49,7 @@ http.createServer((req, res) => {
 // workspace has.
 func zsWorkspace(t *testing.T) string {
 	t.Helper()
-	ws := filepath.Join(t.TempDir(), "ws")
+	ws := testWS(t)
 	for rel, body := range map[string]string{
 		"xbin.json":                        `{"schema":1}`,
 		"apps/zs/xbin.json":                `{"title":"Zero"}`,
