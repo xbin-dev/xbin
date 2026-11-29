@@ -672,7 +672,9 @@ by the app**.
   session directory itself, with the person's own session, and draws what
   waits, for which tile, what came of it, and the one button. Review… opens
   the app's own approval sheet; Open (Answer, when the session waits for the
-  person) the app's own agent screen. **A tile's tree cannot describe a
+  person) the app's own agent screen — which, for a session the agent
+  started that waits for its person's sign-in, says so and offers their
+  saved sign-in (D267). **A tile's tree cannot describe a
   grant**: these two take no text, no state and no children, an id that
   isn't the person's draws nothing, and the app draws them only for the tile
   it shows as the person's workspace agent — anywhere else they are an inert

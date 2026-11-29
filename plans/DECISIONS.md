@@ -7505,7 +7505,9 @@ here: cut from the old end, never reword.
     length); Allow on a start that offers the saved sign-in, unticked (it
     would decide the tick by leaving it); "always" from a row.
   - **Not here**: the app's Needs you (a separate change; the app's rows
-    keep their smaller fit, D253).
+    keep their smaller fit, D253). Since landed (wsagent/ios-parity):
+    XbinCore RowWords.appRowAllow — rowAllow, the app's fit (6 lines, 400
+    characters), takes seen-text (+ seen-text-kinds but for a start).
 
 - **D267 — The person's own act on an agent-started session's sign-in card
   is the tick; a session that comes up signed out waits for its person
@@ -7633,4 +7635,5 @@ here: cut from the old end, never reword.
     one waits and how to take it back).
   - **Not done:** the app's sheet doesn't show the "replaces" line yet (its
     Needs you follows xbind's state: the old one leaves it, its
-    notification goes).
+    notification goes). Since done (wsagent/ios-parity): the sheet's and
+    the review's banner, the row's part, the settled and log words.

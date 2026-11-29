@@ -23,6 +23,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   a text longer than the row. Anything the sheet would have you choose — a
   saved sign-in's tick, a trust line, a Home question, a wider "always" —
   stays on the sheet ([workspace-agent.md](/docs/workspace-agent.md#using-it)).
+  **In the xbin app** Needs you does the same — Deny (Reject), Review…,
+  and the Allow where its row shows the text whole (at most 6 lines and
+  400 characters: a phone's row has no Show all), never while your agent
+  is paused or stopped, and never at the largest text sizes; a row whose
+  text changed meanwhile says so in xbind's words. Its sheets send every
+  kind's text length, as the web's do.
 - **Workspace agent: the approval sheet and the review of admin changes or
   a plan have a ×** (*Close — decide later*): what Esc does — nothing is
   decided, it waits in the list, and a Review all goes on to the next.
@@ -58,7 +64,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   Where a start would begin signed out, `tile_agent_start` says your
   person must sign in first, and the approval sheet says so above its
   buttons, offers the sign-in in place, and makes "Start signed out — it
-  will wait for you to sign in" the secondary choice.
+  will wait for you to sign in" the secondary choice. **In the xbin app**
+  too: Needs you lists such a session ("Claude Code on apps/crm needs you
+  to sign in"), its screen offers "Use my … sign-in in this session" where
+  a saved sign-in of yours would serve (where none does, you sign in on
+  the web), the start sheet says it would begin signed out, and the app
+  now ticks your saved sign-in onto a start itself — "Use my … sign-in for
+  this session", unticked — wherever xbind offers it without a trust line.
+  A refused saved sign-in reads as refused there too.
 - **A saved token the vendor refuses is marked refused**: claude-agent-acp
   answers the API's 401 as `-32603` with `data.errorKind:
   "authentication_failed"`, which xbind (and `sdk/acp`: `IsAuthRefused`)
@@ -98,8 +111,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   same way. The agent's page marks a replaced request and the one that
   replaced it (the template's `API.md` §Workspace mode: `replaces`,
   `replacedBy` on the cards); **What my agent did** says "Replaced a
-  request with a new one". Not in the app yet: the sheet's "replaces" line
-  (its Needs you follows xbind's list).
+  request with a new one". The xbin app shows the "replaces" line on its
+  sheet and review and among the row's facts, and its log says the same.
 
 - **A terminal or agent session started at the same moment as another on
   the same tile could fail to start** ("sandbox-init: make mount point
