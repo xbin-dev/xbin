@@ -109,6 +109,11 @@ const PASSES = {
   firstRun: { on: ['own'], parts: { own: ['A', 'B', 'C', 'D'] } }, // its four states, each on xbinds of its own
   mcpTemplate: { on: ['iso'] },
   agentSavedSignin: {}, agentSigninTrust: {},
+  // D255: the question before a first session on a tile that isn't only
+  // the person's is asked only with sandboxes; the approval's Home line is
+  // drawn from xbind's own question there, and from the written-out facts
+  // without them
+  homeChoice: { on: ['iso'] }, approvalHome: { on: ['plain', 'iso'] },
   approvalsUx: { on: ['own'] },
   // three runs on three instances (HARNESS_PART): the faked matrix at each
   // width unisolated (the scripted coding agent is a host path), the real

@@ -46,8 +46,9 @@ test('--all is one run per pass and profile, the excluded ones named', () => {
 test('--changed: a pass module reaches its passes, a product file every pass, a plan none', () => {
   const m = all.mapChanged;
   assert.deepEqual(m(['hack/ui-harness/passes/users.js']).names, ['users']);
-  // agentchrome-plan.js is required by agentchrome.js: agentChrome's
-  assert.deepEqual(m(['hack/ui-harness/passes/agentchrome-plan.js']).names, ['agentChrome']);
+  // agentchrome-plan.js is required by agentchrome.js: agentChrome's — and
+  // approvalHome's, which draws its sheet with agentchrome.js's fake
+  assert.deepEqual(m(['hack/ui-harness/passes/agentchrome-plan.js']).names, ['agentChrome', 'approvalHome']);
   assert.equal(m(['web/bx-frame.js']).every, true);
   assert.equal(m(['hack/ui-harness/lib.js']).every, true);
   assert.equal(m(['plans/DECISIONS.md', 'internal/broker/x_test.go']).none, true);
