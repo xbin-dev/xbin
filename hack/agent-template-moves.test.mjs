@@ -112,6 +112,24 @@ test('a hosted conversation back at the shared instance (un-shared, or continued
   assert.equal(followsMove(T + 3, T + 4, mine, 'alice', 'user'), false);
 });
 
+test('an un-shared hosted conversation followed both steps, the second before its summary reached the page', async () => {
+  const T = 2 ** 39;
+  const app = createApp({ frame: (f) => f() });
+  app.start();
+  await app.select(T + 3);
+  assert.equal(app.sel, T + 3);
+  // un-shared: back at the shared instance as 42 — followed there
+  app.session.apply({ type: 'run', run: T + 3, root: T + 3, data: { id: T + 3, deleted: true, movedTo: 42 } });
+  await until(() => app.sel === 42);
+  // …and on into her own space at once: the page hasn't read 42's summary yet (the harness's agentHosted pass saw it
+  // go home, "→ #0"); it followed this conversation there, so it is hers — followed again
+  app.session.runs.delete(42);
+  app.session.apply({ type: 'run', run: 42, root: 42, data: { id: 42, deleted: true, movedTo: B + 42 } });
+  await until(() => app.sel === B + 42);
+  app.session.live.close();
+  app.session.liveG?.close();
+});
+
 test('the sandbox list is read where you are, each home\'s apart; the banner reads your own', async () => {
   const app = createApp({ frame: (f) => f() });
   calls.length = 0;

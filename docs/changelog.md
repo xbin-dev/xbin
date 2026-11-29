@@ -10,6 +10,25 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-11-29
+
+- **A terminal window could miss the line that says live reload was paused
+  or resumed.** The window prints a grey line in its open terminals when a
+  tile's live reload is paused, resumed or moved ("live reload paused by
+  dev1 — main is pinned to c:…"). It compares the deployments state before
+  the change with the state after — and when two reads of that state were
+  out at once (the operation's own and the change's, both a second or more
+  on an isolated xbind), the older one answered with the state from before
+  both, saw no change, and printed nothing. An overtaken read now answers
+  with the newest one's state, and the line is printed.
+- **The agent page lost an un-shared hosted conversation on its way home.**
+  When a hosted conversation's owner takes everyone else out, it goes back
+  to the shared instance and on into the owner's own space, and the
+  owner's page follows it both steps. When the second step came before the
+  page had read the conversation's summary at the shared instance — it
+  usually comes at once — the page went to its home screen instead. A page
+  that followed a conversation once follows it again.
+
 ## 2026-11-28
 
 - **Security: a tile's writer decided how much memory xbind spent on a

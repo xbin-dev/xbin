@@ -411,10 +411,21 @@ export function createApp(opts = {}) {
 
   const S = opts.Session || Session;
   const A = opts.AutoPage || AutoPage;
+  const followed = new Set(); // the conversations this page followed a move into (gone, below)
   app.session = new S(base, {
     change: () => emit('change'),
     runs: () => emit('runs'),
-    gone: (id, to, row) => (followsMove(id, to, row, app.me?.user) ? app.select(to) : app.home()), // yours, moved to your own space: followed there (model/moves.js)
+    // yours, moved to your own space: followed there (model/moves.js). A
+    // conversation this page followed a move into is yours whatever the
+    // page has read of it: an un-shared hosted one comes back to the shared
+    // instance and moves on into your own space at once — often before its
+    // summary there reached the page, which then went home instead
+    gone: (id, to, row) => {
+      const mine = row || (followed.has(Number(id)) ? { owner: app.me?.user } : null);
+      if (!followsMove(id, to, mine, app.me?.user)) return app.home();
+      followed.add(Number(to));
+      return app.select(to);
+    },
     event: (ev) => app.event(ev),
     reset: () => { app.convs.load().catch(() => {}); app.loadNeeds(); app.board.reset(); },
     frame: opts.frame,
