@@ -54,8 +54,11 @@ import Testing
          "status":"waiting_permission","pending":0,"questions":1,"turn":3}}
         """#)
         #expect(status == .term(TermEvent(component: "apps/t", op: .status, id: "s2", user: "alice",
-                                          status: "waiting_permission", pending: 0, questions: 1, turn: 3)))
+                                          status: "waiting_permission", pending: 0, questions: 1, turn: 3, needsSignin: false)))
         if case .term(let t)? = status { #expect(!t.needsRelist) }
+        // a session its person's agent started that waits for their sign-in (D267): every summary says it, absent is false
+        let signedOut = AppEvent.parse(#"{"type":"term","component":"apps/t","data":{"op":"status","id":"s3","status":"idle","needsSignin":true}}"#)
+        if case .term(let t)? = signedOut { #expect(t.needsSignin == true) } else { Issue.record("\(String(describing: signedOut))") }
         // Fields of a status on another op are not read.
         let odd = AppEvent.parse(#"{"type":"term","data":{"op":"open","id":"s","status":"running","pending":2}}"#)
         #expect(odd == .term(TermEvent(component: "", op: .open, id: "s")))

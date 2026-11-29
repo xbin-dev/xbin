@@ -77,10 +77,11 @@ final class WorkspaceAgentModel {
     /// The sealed component whose native view is the agent's conversation.
     private(set) var holder: TileInfo?
     private(set) var providerNames: [String: String] = [:]
-    /// The person's own names for their saved sign-ins, by id — what a
-    /// follow-up's chips name a sign-in its session carries by (read once a
-    /// sheet or a row needs one).
-    private(set) var signInNames: [String: String] = [:]
+    /// The person's own saved sign-ins (metadata only: `GET /agent/signins`)
+    /// — what a follow-up's chips name a sign-in its session carries by, a
+    /// start's tick names, and a signed-out session's card offers (read once
+    /// a sheet or a row needs one).
+    private(set) var savedSignIns: [SavedSignIn] = []
     @ObservationIgnored private var signInNamesRead = false
 
     /// A read was answered `403 {refusal: "no-agent"}` (docs/protocol/
@@ -120,8 +121,17 @@ final class WorkspaceAgentModel {
     /// it, and what they decline (``StartWords/olderRefusal``).
     var takes: Set<String> { state?.takes ?? [] }
 
-    /// Tile agents the agent started that wait for the person.
+    /// Tile agents the agent started that wait for the person — a
+    /// permission, a question, or their sign-in (D267).
     var waitingSessions: [TermDirectoryEntry] { (workspace?.sessions ?? []).filter { $0.startedByAgent && $0.needsYou } }
+
+    /// The rows of the sessions the agent started that wait for their
+    /// person's sign-in (D267; the web's batch, its words): only they can.
+    var signinRows: [BatchRow] {
+        (workspace?.sessions ?? []).filter(\.waitsForSignin).map {
+            StartWords.signinRow(id: $0.id, tile: $0.cwd, provider: $0.provider, at: $0.lastActive ?? $0.created)
+        }
+    }
 
     /// Tile agents it started, live.
     var tileAgents: [TermDirectoryEntry] { (workspace?.sessions ?? []).filter(\.startedByAgent) }
@@ -148,14 +158,26 @@ final class WorkspaceAgentModel {
     func harnessName(_ id: String) -> String { providerNames[id] ?? "" }
 
     /// A saved sign-in's name from the person's own list ("" unknown, or none).
-    func signInName(_ id: String) -> String { id.isEmpty ? "" : signInNames[id] ?? "" }
+    func signInName(_ id: String) -> String { id.isEmpty ? "" : savedSignIns.first { $0.id == id }?.name ?? "" }
 
-    /// Reads the person's saved sign-ins' names once (again after a refresh)
-    /// when `ids` names one not known yet.
+    /// "refused 2 days ago: sign in again" for a saved sign-in its coding
+    /// agent refused ("" for any other) — said wherever the app names one (D267).
+    func signInRefused(_ id: String) -> String { id.isEmpty ? "" : savedSignIns.first { $0.id == id }?.refusedWords() ?? "" }
+
+    /// Reads the person's saved sign-ins once (again after a refresh) when
+    /// `ids` names one not known yet.
     func readSignInNames(for ids: [String]) async {
-        guard ids.contains(where: { !$0.isEmpty && signInNames[$0] == nil }), !signInNamesRead else { return }
+        guard ids.contains(where: { id in !id.isEmpty && !savedSignIns.contains { $0.id == id } }), !signInNamesRead else { return }
         signInNamesRead = true
-        if let j = await get(DelegateRoute.signins) { signInNames = DelegateRoute.savedSignInNames(j) }
+        if let j = await get(DelegateRoute.signins) { savedSignIns = SavedSignIns.list(j) }
+    }
+
+    /// The person's saved sign-ins with what a session of theirs on `tile`
+    /// would get (`here`): read now, for a signed-out session's card (D267).
+    func signins(tile: String) async -> JSONValue? {
+        let j = await get(DelegateRoute.signins(tile: tile))
+        if let j { savedSignIns = SavedSignIns.list(j) }
+        return j
     }
 
     // MARK: Reading
@@ -328,11 +350,12 @@ final class WorkspaceAgentModel {
     }
 
     /// Approves `id` with a sheet's or a row's own body — a start's pick, a
-    /// continue, a message, each with how much of its text was on screen
-    /// (``StartWords/sheetBody``, built for what this xbind takes; D253).
-    func approve(id: String, body: JSONValue) async -> DelegateOutcome {
+    /// continue, a message, a call, a page, a tool, each with how much of
+    /// its text was on screen (``StartWords/sheetBody``, built for what this
+    /// xbind takes; D253, D266). `standing`: it gives a standing approval.
+    func approve(id: String, body: JSONValue, standing: Bool = false) async -> DelegateOutcome {
         let out = await decideBody(body) { DelegateRoute.approve(id, $0) }
-        await afterDecision(id, standing: false)
+        await afterDecision(id, standing: standing)
         return out
     }
 

@@ -1,0 +1,126 @@
+import Foundation
+
+// The person's saved coding-agent sign-ins, as the app names and offers
+// them (docs/protocol/signins.md §The list; D230, D267) — metadata only:
+// no answer of xbind's carries a secret, and nothing here holds one.
+//
+// D267's rule, the web's (web/agent-signin.js `_usable`): a session's card
+// offers a saved sign-in that would serve — its coding agent's default,
+// not refused by it, not expired — before a new one is ever made; and a
+// sign-in its vendor refused is said to be refused wherever it is named
+// (web/agent-signin-list.js). Held to the web by the `signins` vectors
+// (native/tools/delegation-words.mjs --start-words).
+
+/// One saved sign-in (`GET /agent/signins` → harnesses[].signins[]).
+public struct SavedSignIn: Sendable, Equatable, Identifiable {
+    public var id: String
+    /// The coding agent it signs in (its harness's id).
+    public var harness: String
+    /// The person's own label for it ("Work").
+    public var name: String
+    /// "setup-token" | "api-key".
+    public var kind: String
+    /// Its coding agent's default: what a session of the person's uses.
+    public var isDefault: Bool
+    public var expiresAt: Date?
+    /// When the coding agent itself last refused it (nil: never).
+    public var refusedAt: Date?
+    /// The coding agent's words for that, masked by xbind.
+    public var refused: String
+
+    public init(id: String, harness: String, name: String, kind: String = "", isDefault: Bool = false, expiresAt: Date? = nil, refusedAt: Date? = nil, refused: String = "") {
+        self.id = id
+        self.harness = harness
+        self.name = name
+        self.kind = kind
+        self.isDefault = isDefault
+        self.expiresAt = expiresAt
+        self.refusedAt = refusedAt
+        self.refused = refused
+    }
+
+    public func expired(now: Date = Date()) -> Bool { expiresAt.map { $0 < now } ?? false }
+
+    /// It would serve a session now: neither refused nor expired.
+    public func serves(now: Date = Date()) -> Bool { refusedAt == nil && !expired(now: now) }
+
+    /// "refused 2 days ago: sign in again" — the list's words ("" when its
+    /// coding agent never refused it).
+    public func refusedWords(now: Date = Date(), zone: TimeZone = .current) -> String {
+        guard let refusedAt else { return "" }
+        return "refused \(SavedSignIns.dayWords(refusedAt, now: now, zone: zone)): sign in again"
+    }
+}
+
+public enum SavedSignIns {
+    /// `GET /agent/signins` → every saved sign-in, under its coding agent.
+    public static func list(_ json: JSONValue?) -> [SavedSignIn] {
+        var out: [SavedSignIn] = []
+        for h in json?["harnesses"]?.arrayValue ?? [] {
+            let harness = h["id"]?.stringValue ?? ""
+            for sg in h["signins"]?.arrayValue ?? [] {
+                guard let id = sg["id"]?.stringValue, !id.isEmpty else { continue }
+                out.append(SavedSignIn(id: id, harness: sg["harness"]?.stringValue ?? harness, name: sg["name"]?.stringValue ?? "",
+                                       kind: sg["kind"]?.stringValue ?? "", isDefault: sg["default"]?.boolValue == true,
+                                       expiresAt: ms(sg["expiresAt"]), refusedAt: ms(sg["refusedAt"]), refused: sg["refused"]?.stringValue ?? ""))
+            }
+        }
+        return out
+    }
+
+    /// The saved sign-in a session of `harness` would be offered on its
+    /// card: its default, where it serves (not refused, not expired) — nil
+    /// otherwise (the web's `_usable`).
+    public static func usable(_ list: [SavedSignIn], harness: String, now: Date = Date()) -> SavedSignIn? {
+        guard let sg = list.first(where: { $0.harness == harness && $0.isDefault }), sg.serves(now: now) else { return nil }
+        return sg
+    }
+
+    /// What `GET /agent/signins?tile=` says of a coding agent's sign-in on
+    /// that tile (`here`): whether a session of the person's there would get
+    /// a saved sign-in (`inject`), why not, and whether the only reason is
+    /// that the tile's source isn't only theirs (`trust`: a question the web
+    /// answers). nil where xbind said nothing.
+    public struct Here: Sendable, Equatable {
+        public var inject: Bool
+        public var why: String
+        public var trust: Bool
+    }
+
+    public static func here(_ json: JSONValue?, harness: String) -> Here? {
+        guard let h = (json?["harnesses"]?.arrayValue ?? []).first(where: { $0["id"]?.stringValue == harness })?["here"], h.objectValue != nil else { return nil }
+        return Here(inject: h["inject"]?.boolValue == true, why: h["why"]?.stringValue ?? "", trust: h["trust"]?.objectValue != nil)
+    }
+
+    /// "today", "yesterday", "12 days ago", or the date (the web's dayWords:
+    /// days by `zone`'s midnights; an older one as its UTC date).
+    public static func dayWords(_ d: Date?, now: Date = Date(), zone: TimeZone = .current) -> String {
+        guard let d, d.timeIntervalSince1970 > 0 else { return "never" }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = zone
+        let days = Int((cal.startOfDay(for: now).timeIntervalSince(cal.startOfDay(for: d)) / 86_400).rounded(.down))
+        if days <= 0 { return "today" }
+        if days == 1 { return "yesterday" }
+        if days < 60 { return "\(days) days ago" }
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: d)
+    }
+
+    /// xbind's times here are Unix milliseconds; 0 is none.
+    static func ms(_ v: JSONValue?) -> Date? {
+        guard let n = v?.doubleValue, n > 0 else { return nil }
+        return Date(timeIntervalSince1970: n / 1000)
+    }
+}
+
+extension DelegateRoute {
+    /// The person's saved sign-ins, and with `tile` what a session of theirs
+    /// there would get (`here`, per coding agent).
+    public static func signins(tile: String) -> APIRequest {
+        APIRequest("GET", "/api/xbin/agent/signins?tile=" + URLComponent.encode(tile))
+    }
+}

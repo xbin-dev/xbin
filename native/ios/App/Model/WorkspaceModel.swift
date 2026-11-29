@@ -448,14 +448,16 @@ final class WorkspaceModel: Identifiable {
     /// Needs-you inbox follows it live), anything else re-lists.
     func apply(_ t: TermEvent) {
         agent.sessionsChanged() // a tile agent's card in the agent's conversation follows it
+        // (a summary says whether the session waits for its person's sign-in, D267: the inbox, the badges and the
+        // workspace agent's card follow it)
         guard t.op == .status,
               let updated = TermDirectory.apply(statusOf: t.id, status: t.status, pending: t.pending, questions: t.questions,
-                                                to: sessions) else {
+                                                needsSignin: t.needsSignin, to: sessions) else {
             scheduleRelist()
             return
         }
         let before = sessions.first { $0.id == t.id }
-        let after = before?.applying(status: t.status, pending: t.pending, questions: t.questions)
+        let after = before?.applying(status: t.status, pending: t.pending, questions: t.questions, needsSignin: t.needsSignin)
         sessions = updated
         // A tap for the person watching that session.
         guard AppModel.shared.isShowingAgent(workspace: id, session: t.id) else { return }

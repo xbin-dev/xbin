@@ -44,6 +44,20 @@ final class AgentScreenModel {
     /// The change set under review (D210): a sheet over the transcript.
     var review: ReviewRequest?
     var signInCommand: LoginNeeded?
+    /// The session's row said it waits for its person's sign-in when it was
+    /// read (D267: its workspace agent started it, its coding agent is
+    /// signed out); ``waitsForSignin`` follows the directory live.
+    var startedSignedOut = false
+    /// The person's saved sign-in that would serve this session's coding
+    /// agent (its default, not refused, not expired), what xbind says of a
+    /// saved sign-in on this tile (`here`), and the default that can't serve
+    /// any more — read for a session that waits for its person's sign-in.
+    var usableSignIn: SavedSignIn?
+    var signInHere: SavedSignIns.Here?
+    var staleSignIn: SavedSignIn?
+    /// Why the person's sign-in didn't go in (xbind's words, a 409's).
+    var signInProblem: String?
+    var restarting = false
     /// Files waiting to ride the next prompt (§13): photos, the camera, Files.
     var attachments: [PendingAttachment] = []
     /// The workspace's xbind takes messages while a turn runs (`POST …/queue`,
@@ -100,7 +114,9 @@ final class AgentScreenModel {
                 cwd = snap.session.cwd
                 providerID = snap.session.provider
                 homeIsFresh = snap.session.homeIsFresh
+                startedSignedOut = snap.session.waitsForSignin
                 attach(id)
+                if waitsForSignin { await loadSignIns() }
             } else if let cwd {
                 history = (try? await client.history(cwd: cwd)) ?? []
                 // Eager: the session exists before the first prompt, so the
@@ -389,6 +405,59 @@ final class AgentScreenModel {
         try? await client.end(id)
     }
 
+    // MARK: a session the person's workspace agent started, signed out (D267)
+
+    /// It waits for its person's sign-in: the directory says so now (a
+    /// status event flips it), else the session's own row as it was read.
+    var waitsForSignin: Bool {
+        guard let id = sessionID else { return false }
+        return workspace.sessions.first { $0.id == id }?.waitsForSignin ?? startedSignedOut
+    }
+
+    /// The person's saved sign-ins and what a session of theirs on this tile
+    /// would get (`GET /agent/signins?tile=`).
+    func loadSignIns() async {
+        guard let cwd, let provider = providerID else { return }
+        let j = await workspace.agent.signins(tile: cwd)
+        let list = SavedSignIns.list(j)
+        usableSignIn = SavedSignIns.usable(list, harness: provider)
+        staleSignIn = usableSignIn == nil ? list.first { $0.harness == provider && $0.isDefault && !$0.serves() } : nil
+        signInHere = SavedSignIns.here(j, harness: provider)
+    }
+
+    /// "Use my … sign-in in this session" — the person's own tap on xbin's
+    /// own card, armed like Allow (D267): the session restarts with that
+    /// sign-in (`POST …/restart {signin}`), its held brief goes in, and this
+    /// screen follows the session that takes its place. xbind refuses it
+    /// from anyone but the person (403), and where the rule keeps it out —
+    /// the tile's source needs their trust, it expired — with its words
+    /// (409), the session running on.
+    func useSignIn(_ sg: SavedSignIn) async {
+        guard let id = sessionID, !restarting else { return }
+        restarting = true
+        signInProblem = nil
+        defer { restarting = false }
+        do {
+            let r = try await client.restart(id, RestartOptions(signin: sg.id))
+            sessionID = r.session.id
+            if !r.session.cwd.isEmpty { cwd = r.session.cwd }
+            homeIsFresh = r.session.homeIsFresh
+            startedSignedOut = r.session.waitsForSignin
+            attach(r.session.id)
+            nav?.restarted(from: id, to: r.session.id)
+            Haptics.settle()
+            await workspace.refreshSessions()
+        } catch let e as AgentAPIError {
+            await loadSignIns()
+            // trusting a tile's source is answered on the web (the app has no trust card)
+            signInProblem = e.isConflict && signInHere?.trust == true ? "\(e.description) \(AgentSigninWait.trustOnWeb)" : e.description
+            Haptics.failed()
+        } catch {
+            signInProblem = workspace.describe(error)
+            Haptics.failed()
+        }
+    }
+
     func describe(_ e: any Error) -> String {
         if let a = e as? AgentAPIError { return a.description }
         if let f = e as? FormError { return f.description }
@@ -439,7 +508,11 @@ struct AgentScreen: View {
 
     @ViewBuilder private func session(_ m: AgentScreenModel) -> some View {
         VStack(spacing: 0) {
-            if let login = m.signInCommand {
+            if m.waitsForSignin {
+                // started by the person's workspace agent and signed out (D267): it waits for them — only they can sign it
+                // in — its brief held; their saved sign-in, where one serves, goes in by their own tap here
+                AgentSigninWait(model: m) { signingIn = true }
+            } else if let login = m.signInCommand {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Label("\(login.provider) needs you to sign in", systemImage: "person.badge.key")
@@ -571,6 +644,88 @@ struct AgentScreen: View {
             ComposerView(composer: c, text: text, onSend: onSend, onStop: onStop, onAttach: onAttach,
                          onRemoveAttachment: onRemove)
         }
+    }
+}
+
+/// A session the person's workspace agent started whose coding agent is
+/// signed out (D267): it waits for its person — the agent can't sign it in,
+/// and is never handed a link, a code or a key — and the brief they approved
+/// is held, sent once it is signed in. Where they have a saved sign-in that
+/// would serve it, "Use my … sign-in in this session" puts it in: their own
+/// tap, armed like Allow (600 ms after it shows, the app in front). Where
+/// they have none, the sign-in is made on the web (the guided sign-in isn't
+/// the app's), or on this tile in a terminal.
+struct AgentSigninWait: View {
+    let model: AgentScreenModel
+    /// The tile's own sign-in, in a terminal (the app's existing one).
+    let signInHere: () -> Void
+    @State private var arming = AgentArming()
+    @Environment(\.scenePhase) private var phase
+
+    /// The web's words on the card of a session the agent started.
+    static let held = "Your workspace agent started this session and reads what it prints: a sign-in goes into it only when you choose it here. A brief you approved for it that it couldn't take signed out is sent once it is signed in."
+    /// The app's: where a sign-in is made when none is saved.
+    static let onWeb = "To sign it in with a saved sign-in, open this session on the web: a sign-in made on its card there goes into it."
+    static let trustOnWeb = "Whether you trust this tile's source is answered on the web, on this session's card."
+
+    var body: some View {
+        let m = model
+        let name = m.provider?.name ?? StartWords.providerNames[m.providerID ?? ""] ?? m.providerID ?? ""
+        let row = StartWords.signinRow(id: m.sessionID ?? "", tile: m.cwd ?? "", provider: m.providerID ?? "", providerName: m.provider?.name ?? "")
+        VStack(alignment: .leading, spacing: 8) {
+            Label { Text(verbatim: row.title).font(.subheadline.weight(.semibold)) } icon: { Image(systemName: "person.badge.key") }
+                .accessibilityIdentifier("agent-signin-wait")
+            AgentChipFlow(spacing: 10) {
+                ForEach(Array((row.chips + row.parts).enumerated()), id: \.offset) { _, p in
+                    Text(verbatim: p).font(.caption).foregroundStyle(XbinColor.muted)
+                }
+            }
+            Text(verbatim: Self.held).font(.footnote).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("agent-signin-held")
+            if let sg = m.usableSignIn {
+                if m.signInHere.map({ $0.inject }) ?? true {
+                    Button { if arming.armed { Task { await m.useSignIn(sg) } } } label: {
+                        Text(verbatim: "Use my \(sg.name) sign-in in this session").frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .xbinPrimary()
+                    .disabled(!arming.armed || m.restarting)
+                    .accessibilityHint(arming.armed ? Text(verbatim: "") : Text("Available in a moment"))
+                    .accessibilityIdentifier("agent-signin-use")
+                    .onAppear { arming.arm(settle: 0.4) }
+                } else if m.signInHere?.trust == true {
+                    Text(verbatim: "On this tile xbin asks first whether you trust its source. \(Self.trustOnWeb)").font(.footnote)
+                        .accessibilityIdentifier("agent-signin-trust")
+                } else {
+                    Text(verbatim: "Your saved sign-in \(sg.name) can't go into this session: \(m.signInHere?.why ?? "").").font(.footnote)
+                        .accessibilityIdentifier("agent-signin-not-here")
+                }
+            } else {
+                if let stale = m.staleSignIn {
+                    // the default that can't serve any more: said, never offered (the web's card's words)
+                    Text(verbatim: stale.refusedAt != nil ? "\(name) refused your saved sign-in \(stale.name) when a session last used it: sign in again — the new one becomes your default."
+                         : "Your saved sign-in \(stale.name) expired: sign in again.").font(.footnote)
+                        .accessibilityIdentifier("agent-signin-stale")
+                }
+                Text(verbatim: Self.onWeb).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("agent-signin-on-web")
+                if m.signInCommand != nil {
+                    Button("Sign in on this tile", action: signInHere).xbinSecondary()
+                    Text(AgentSignInWords.tileOnly).font(.footnote).foregroundStyle(.secondary)
+                    if m.homeIsFresh { Text(AgentSignInWords.freshHome).font(.footnote) }
+                }
+            }
+            if let p = m.signInProblem {
+                Label { Text(verbatim: p) } icon: { Image(systemName: "exclamationmark.octagon") }
+                    .font(.footnote).foregroundStyle(XbinColor.danger)
+                    .accessibilityIdentifier("agent-signin-problem")
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(XbinColor.warnBackground)
+        .onChange(of: phase) { _, p in if p == .active { arming.arm() } else { arming.disarm() } }
+        .onChange(of: m.usableSignIn?.id) { _, _ in arming.arm() }
+        .task(id: m.sessionID) { if m.usableSignIn == nil, m.signInHere == nil { await m.loadSignIns() } }
     }
 }
 

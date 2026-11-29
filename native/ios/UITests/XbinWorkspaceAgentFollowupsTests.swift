@@ -56,7 +56,12 @@ final class XbinWorkspaceAgentFollowupsTests: XCTestCase {
         XCTAssertTrue(e.element("approval-mode-fact").label.hasPrefix("It edits files and runs commands in this tile's sandbox without asking you."))
         let remember = e.app.buttons.matching(identifier: "approval-remember").firstMatch
         XCTAssertTrue(remember.exists && !remember.isSelected, "Remember for this tile: unticked until the person picks")
-        XCTAssertTrue(e.element("approval-signin").label.contains("allow it on the web"), "the sign-in line stays the web's (D230): \(e.element("approval-signin").label)")
+        // the saved sign-in xbind offers, with no trust line: the app's own tick (D267) — UNTICKED, named from the person's list
+        let tick = e.app.buttons.matching(identifier: "approval-signin-tick").firstMatch
+        e.expect(tick, 10, "the saved sign-in's tick")
+        XCTAssertFalse(tick.isSelected, "never ticked by default")
+        XCTAssertTrue(tick.label.contains("Use my Claude Code sign-in for this session") && tick.label.contains("Work"), tick.label)
+        XCTAssertFalse(e.element("approval-signin").label.contains("allow it on the web"), "no trust line: not the web's any more")
         let allow = e.app.buttons.matching(identifier: "approval-allow").firstMatch
         XCTAssertEqual(allow.label, "Start")
         // the pickers lead, the tile after them (the web's order)

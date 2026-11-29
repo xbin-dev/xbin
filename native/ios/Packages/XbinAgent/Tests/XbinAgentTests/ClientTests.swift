@@ -73,6 +73,21 @@ import Testing
         #expect(t.requests[4].headers["Content-Type"] == "application/json")
     }
 
+    /// A session the person's agent started that waits for their sign-in
+    /// (D267): its row says so, and its card's restart names the saved
+    /// sign-in the person chose for it — nothing else does.
+    @Test func restartWithTheSignInChosenOnTheCard() async throws {
+        let row: JSONValue = ["id": "s1", "cwd": "apps/crm", "kind": "agent", "provider": "claude", "origin": "agent", "needsSignin": true]
+        let info = try #require(SessionInfo(json: row))
+        #expect(info.waitsForSignin && info.origin == "agent")
+        #expect(SessionInfo(json: ["id": "s2", "needsSignin": true])?.waitsForSignin == false, "a person's own: the card, nothing held")
+        let t = FakeTransport { _ in ok(["session": ["id": "s3", "cwd": "apps/crm", "kind": "agent", "provider": "claude", "origin": "agent"], "resumed": false]) }
+        let next = try await AgentClient(transport: t).restart("s1", RestartOptions(signin: "si_9"))
+        #expect(next.session.id == "s3" && !next.session.waitsForSignin)
+        #expect(t.requests.first?.json?.compactString == #"{"signin":"si_9"}"#)
+        #expect(RestartOptions().body.compactString == "{}" && RestartOptions(signin: "").body.compactString == "{}", "none named: none asked for")
+    }
+
     @Test func refusals() async throws {
         let t = FakeTransport { r in
             if r.path.hasSuffix("/prompt") { return refuse(409, "a turn is running — cancel it or wait for turn.end") }

@@ -143,7 +143,7 @@ public struct InPlace: Sendable, Equatable {
 /// One row of the batch of what waits (the web's `batch`) — the requests
 /// that wait and the starts that may be tried again.
 public struct BatchRow: Sendable, Equatable, Identifiable {
-    /// "request" | "retry".
+    /// "request" | "retry" | "session" (one that waits for its person's sign-in).
     public var kind: String
     public var id: String
     public var title: String
@@ -151,11 +151,13 @@ public struct BatchRow: Sendable, Equatable, Identifiable {
     public var signInId: String
     /// Its facts, each an element of its own (asked, expires; why it failed).
     public var parts: [String]
-    /// "Review…" | "Send" | "Try again".
+    /// "Review…" | "Send" | "Try again" | "Sign in…".
     public var action: String
     public var review: Bool
     public var inline: InPlace?
     public var at: Date?
+    /// A session's row: its tile ("" for the rest).
+    public var tile: String = ""
 }
 
 public enum StartWords {
@@ -187,7 +189,14 @@ public enum StartWords {
     /// again's continue (retry-continue), an app's decision of a message
     /// (device-message). An xbind that says none is older: the app sends it
     /// only what it takes and declines what it couldn't hold the app to.
-    public static let currentTakes: Set<String> = ["seen-text", "seen-session", "retry-continue", "device-message"]
+    /// …and since D266 the text's length for a tile call's, a new tile's, a
+    /// web page's and an MCP tool's text too (seen-text-kinds: ``boundText``).
+    public static let currentTakes: Set<String> = ["seen-text", "seen-session", "retry-continue", "device-message", "seen-text-kinds"]
+
+    /// The word in `takes` that an approve's `seen.textLen` is held for the
+    /// kinds ``boundText`` reads (D266): with it, a sheet and a row of those
+    /// kinds say how much of their text was on screen.
+    public static let seenTextKinds = "seen-text-kinds"
 
     /// The approve's word that `seen.textLen` says how much of the text was
     /// on screen (D252).
@@ -508,11 +517,31 @@ public enum StartWords {
                                  takes: Set<String> = currentTakes) -> JSONValue {
         var body = base.objectValue ?? [:]
         if let pick { body.merge(pickBody(r, pick, takes: takes)) { _, new in new } }
-        // (an xbind before D252 reads an approve strictly: the length goes only to one that takes it)
-        if takes.contains(seenText), r.kind == .message || r.kind == .session { body = withSeenText(body, onScreen: onScreen) }
+        // (an xbind before D252 reads an approve strictly: the length goes only to one that takes it; the other kinds' bound
+        // text to one that says it holds it there too — D266)
+        if takes.contains(seenText), r.kind == .message || r.kind == .session || (!boundText(r).isEmpty && takes.contains(seenTextKinds)) {
+            body = withSeenText(body, onScreen: onScreen)
+        }
         // a Try again keeps the pick's continue — true or false, as its sheet shows: absent, xbind opens a new session
         if r.state == .failed { for k in ["grant", "scope", "unseen", "remember"] { body[k] = nil } }
         return .object(body)
+    }
+
+    /// The text a person reads of a request whose approval sends no brief
+    /// and no message but binds a text all the same, as xbind shows it (""
+    /// none) — a tile call's or a new tile's body when it is text, a web
+    /// page's address, an MCP tool's arguments. Its sheet and its row say
+    /// how much of it was on screen (``withSeenText``), and xbind holds them
+    /// to all of it, as for a brief (D266; the web's boundText, xbind's
+    /// internal/server boundText).
+    public static func boundText(_ r: DelegateRequest) -> String {
+        switch r.kind {
+        case .call, .template:
+            return r.bodyBinary || !r.bodyShown || truthy(r.preview["body"]?["binary"]) ? "" : r.body
+        case .web: return str(r.preview["url"])
+        case .mcp: return str(r.preview["arguments"])
+        default: return ""
+        }
     }
 
     /// Why this app won't send `r`'s approval to an xbind that takes
@@ -546,6 +575,91 @@ public enum StartWords {
 
     /// What a start's session is told first — xbind's reading (preview.session.prompt).
     public static func briefOf(_ r: DelegateRequest) -> String { str(session(r)["prompt"]) }
+
+    // MARK: A start's sign-in (D266, D267)
+
+    /// A start as picked (``pickOf(_:)``'s, unless said) asks its person
+    /// something about its sign-in that only its sheet can — the saved
+    /// sign-in's tick, a trust line, a sign-in first: its sheet draws a
+    /// Sign-in row (the web's sessionRows' `signin`). A row of Needs you
+    /// never starts such a start (D266): it is Deny and Review… there. The
+    /// web's signinDecision — the one predicate.
+    public static func signinDecision(_ r: DelegateRequest, pick: StartPick? = nil) -> Bool {
+        guard r.kind == .session else { return false }
+        let s = session(picked(r, pick ?? pickOf(r)))
+        let offered = !(s["signInId"]?.stringValue ?? "").isEmpty
+        let needed = s["signIn"]?.stringValue == "needed" && s["provider"]?.stringValue != nil
+        return offered || needed || truthy(s["signInTrust"])
+    }
+
+    /// The sheet's words for a start whose coding agent would begin signed
+    /// out (the web's SIGNED_OUT, D267): said above its buttons, and its
+    /// Allow's own words for starting so — the secondary choice.
+    public enum SignedOut {
+        public static func line(_ name: String) -> String {
+            "\(name) would start signed out, and your workspace agent can't sign it in. Use your sign-in for this session above, or sign in there. Started signed out, it waits for you to sign in, its brief held until you do."
+        }
+        public static let start = "Start signed out — it will wait for you to sign in"
+    }
+
+    /// The coding agent's name when the start as picked would begin signed
+    /// out — xbind says it needs a sign-in (`signIn` "needed") and no saved
+    /// sign-in is ticked for it — else "". Not for a session the start
+    /// continues (it has its own), nor a Try again. The web's signedOutStart.
+    public static func signedOutStart(_ r: DelegateRequest, pick: StartPick?, signinTicked: Bool = false) -> String {
+        guard r.kind == .session, r.state != .failed else { return "" }
+        let p = pick.map { picked(r, $0) } ?? r
+        let s = session(p)
+        if truthy(s["continuing"]) { return "" }
+        if let pick, let c = contOf(s), pick.cont, pick.harness == str(c["provider"]) { return "" }
+        guard s["signIn"]?.stringValue == "needed", !(signinTicked && !str(s["signInId"]).isEmpty) else { return "" }
+        return nonEmpty(str(s["providerName"])) ?? nonEmpty(str(s["provider"])) ?? "The coding agent"
+    }
+
+    /// The saved sign-in this app may tick onto a start as picked (D267, the
+    /// app's since D266): the one xbind OFFERS for that coding agent
+    /// (`signInId`) — only where it asks no trust (`signInTrust`: that line is
+    /// the web's sheet's) and the start doesn't continue a session (that one
+    /// keeps its own); "" none. Ticked, the approval carries `signin: true`
+    /// (``DelegationWords/approveBody``'s `signin`), never by default.
+    public static func tickableSignIn(_ r: DelegateRequest, pick: StartPick) -> String {
+        guard r.kind == .session, r.isDecidable, continuing(session(r), pick) == nil else { return "" }
+        let s = session(picked(r, pick))
+        guard !truthy(s["signInTrust"]) else { return "" }
+        return str(s["signInId"])
+    }
+
+    /// The line a start's saved sign-in is ticked by, its warning and what
+    /// the session runs on without it — the web's offerWords.
+    public static func offerWords(name: String, without: String) -> (runs: String, line: String, warn: String) {
+        let n = name.isEmpty ? "coding agent" : name
+        let runs = without == "connector" ? "Runs on the workspace's model." : without == "own" ? "Runs on this tile's own \(n) login."
+            : without == "needed" ? "Starts signed out: \(n) isn't served by the workspace's model here." : "Runs without your saved sign-in."
+        return (runs, "Use my \(n) sign-in for this session", "Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.")
+    }
+
+    // MARK: A session that waits for its person's sign-in (D267)
+
+    /// The coding agents' names where a row carries only the id (a session
+    /// row: GET /term/sessions) — the web's PROVIDER_NAMES.
+    public static let providerNames: [String: String] = ["claude": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI", "opencode": "OpenCode"]
+
+    /// A session the person's workspace agent started that waits for their
+    /// sign-in, as its row of what waits (the web's batch, `needsSignin`):
+    /// only they can sign it in; its brief goes in once they did.
+    public static func signinRow(id: String, tile: String, provider: String, providerName: String = "", at: Date? = nil) -> BatchRow {
+        let name = nonEmpty(providerName) ?? providerNames[provider] ?? nonEmpty(provider) ?? "The tile agent"
+        return BatchRow(kind: "session", id: id, title: "\(name) on \(tile.isEmpty ? "a tile" : tile) needs you to sign in", chips: ["started by your agent"], signInId: "",
+                        parts: ["only you can sign in", "its brief is sent once you do"], action: "Sign in…", review: false, inline: nil, at: at, tile: tile)
+    }
+
+    /// …from a session row as xbind lists it (`GET /term/sessions`): nil
+    /// unless it says `needsSignin` and the person's agent started it.
+    public static func signinRow(_ s: JSONValue) -> BatchRow? {
+        guard s["needsSignin"]?.boolValue == true, s["origin"]?.stringValue == "agent", let id = s["id"]?.stringValue, !id.isEmpty else { return nil }
+        let at = DelegateTime.date(s["waitingSince"]) ?? DelegateTime.date(s["updated"]) ?? DelegateTime.date(s["created"])
+        return signinRow(id: id, tile: nonEmpty(str(s["cwd"])) ?? str(s["tile"]), provider: str(s["provider"]), providerName: str(s["providerName"]), at: at)
+    }
 
     /// A pending start as the batch's chips: the coding agent it would run
     /// on and whether it asks ([] for anything else).
@@ -661,11 +775,18 @@ public enum StartWords {
 
     // MARK: The batch
 
-    /// When it was asked and when it expires — two facts, never one joined line.
-    public static func askedParts(created: Date?, expires: Date?, now: Date = Date(), zone: TimeZone = .current) -> [String] {
+    /// When it was asked and when it expires — two facts, never one joined
+    /// line — and that it replaces an earlier request of the agent's
+    /// (xbind's `replaces`, D265: the chrome's own words; the sheet shows
+    /// xbind's sentence).
+    public static func askedParts(created: Date?, expires: Date?, replaces: Bool = false, now: Date = Date(), zone: TimeZone = .current) -> [String] {
         [created.map { "asked \(DelegationWords.clock($0, zone: zone))" } ?? "",
-         expires.map { $0 > now ? "expires in \(DelegationWords.left($0.timeIntervalSince(now)))" : "expired" } ?? ""].filter { !$0.isEmpty }
+         expires.map { $0 > now ? "expires in \(DelegationWords.left($0.timeIntervalSince(now)))" : "expired" } ?? "",
+         replaces ? replacesPart : ""].filter { !$0.isEmpty }
     }
+
+    /// A row's part for a request that replaced an earlier one (D265).
+    public static let replacesPart = "replaces an earlier request"
 
     /// The batch's rows of requests: each pending one once (a follow-up the
     /// web's row allows: `inline`), and each start that may be tried again,
@@ -675,7 +796,7 @@ public enum StartWords {
         for r in requests where r.state == .pending {
             let inline = inPlace(r)
             rows.append(BatchRow(kind: "request", id: r.id, title: inline?.title ?? DelegationWords.needTitle(r), chips: inline?.chips ?? startChips(r),
-                                 signInId: signInIdOf(r), parts: askedParts(created: r.created, expires: r.expires, now: now, zone: zone),
+                                 signInId: signInIdOf(r), parts: askedParts(created: r.created, expires: r.expires, replaces: r.replaces != nil, now: now, zone: zone),
                                  action: inline == nil ? "Review…" : "Send", review: true, inline: inline, at: r.created))
         }
         for r in failed where r.state == .failed && r.failureRetry {

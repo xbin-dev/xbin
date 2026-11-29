@@ -109,6 +109,8 @@ struct AgentChangeSetSheet: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(verbatim: plan?.heading ?? w.heading).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("changeset-heading")
+                // it replaced an earlier proposal in one step (D265): xbind's sentence, as it is
+                if let line = s.replaces?.line, !line.isEmpty { AgentReplacesBanner(line: line) }
                 if !s.title.isEmpty {
                     AgentQuote(label: asked(s) ? "Their agent's title — not checked by xbin" : "The agent's title — not checked by xbin", text: s.title)
                 }

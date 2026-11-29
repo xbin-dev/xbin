@@ -177,6 +177,14 @@ public struct DelegateRequest: Sendable, Equatable, Identifiable {
     /// What the person picked on a start's approval (`{provider, model?,
     /// mode?, remember?, continue?}`), nil when nothing was.
     public var chosen: JSONValue?
+    /// The person it waits for (xbind's `user`): whose a new tile would be
+    /// (``DelegationWords/ownerWords(_:)``).
+    public var user: String
+    /// The earlier request this one replaced in one step (D265): xbind's
+    /// `replaces: {id, created, line}`, nil for any other.
+    public var replaces: DelegateReplaced?
+    /// On the request a newer one replaced (state withdrawn): its id ("" none).
+    public var replacedBy: String
 
     public init?(json: JSONValue?) {
         guard let json, let id = json["id"]?.stringValue, !id.isEmpty else { return nil }
@@ -205,6 +213,9 @@ public struct DelegateRequest: Sendable, Equatable, Identifiable {
         failureWhy = json["failure"]?["why"]?.stringValue ?? ""
         failureRetry = json["failure"]?["retry"]?.boolValue ?? false
         chosen = json["chosen"].flatMap { $0.objectValue != nil ? $0 : nil }
+        user = json["user"]?.stringValue ?? ""
+        replaces = DelegateReplaced(json: json["replaces"])
+        replacedBy = json["replacedBy"]?.stringValue ?? ""
     }
 
     public var isPending: Bool { state == .pending && kind != .unknown }
@@ -237,6 +248,27 @@ public struct DelegateRequest: Sendable, Equatable, Identifiable {
     public static func split(_ json: JSONValue?) -> (pending: [DelegateRequest], failed: [DelegateRequest]) {
         let all = list(json)
         return (all.filter { $0.state != .failed }, all.filter { $0.state == .failed })
+    }
+}
+
+/// What a request or a proposal replaced (D265; docs/protocol/delegation.md
+/// §Withdrawing and replacing): the earlier one's id and when it was filed,
+/// and xbind's sentence for the sheet and the review — shown verbatim,
+/// never the agent's words, never markup.
+public struct DelegateReplaced: Sendable, Equatable {
+    public var id: String
+    public var created: Date?
+    /// "This replaces an earlier request from your agent, which is now
+    /// withdrawn: nothing you allowed for that one carries over." ("" when
+    /// xbind said none).
+    public var line: String
+
+    /// nil where xbind says nothing of the kind (absent, or not an object).
+    public init?(json: JSONValue?) {
+        guard let json, json.objectValue != nil else { return nil }
+        id = json["id"]?.stringValue ?? ""
+        created = DelegateTime.date(json["created"])
+        line = json["line"]?.stringValue ?? ""
     }
 }
 
@@ -375,6 +407,8 @@ public struct AdminChangeSet: Sendable, Equatable, Identifiable {
     public var from: String
     /// For an undo set: what xbind can't undo, in its words.
     public var byHand: [String]
+    /// The earlier proposal this one replaced in one step (D265).
+    public var replaces: DelegateReplaced?
 
     public init?(json: JSONValue?) {
         guard let json, let id = json["id"]?.stringValue, !id.isEmpty else { return nil }
@@ -390,6 +424,7 @@ public struct AdminChangeSet: Sendable, Equatable, Identifiable {
         plan = json["plan"]?.boolValue ?? false
         from = json["from"]?.stringValue ?? ""
         byHand = (json["byHand"]?.arrayValue ?? []).compactMap(\.stringValue)
+        replaces = DelegateReplaced(json: json["replaces"])
     }
 
     public var isProposed: Bool { state == .proposed }

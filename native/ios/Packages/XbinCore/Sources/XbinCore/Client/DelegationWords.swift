@@ -369,9 +369,16 @@ public enum DelegationWords {
     /// it, or its clipped part) — said as `seen.textLen` with `knows:
     /// ["seen-text"]`: xbind allows only a brief that was all on screen
     /// (D252; the web's withSeenText).
-    public static func approveBody(_ r: DelegateRequest, choice: GrantChoice.ID = .once, duration: String = "", onScreen: String? = nil) -> JSONValue {
+    ///
+    /// `signin`: a start's own "Use my … sign-in for this session", ticked
+    /// (D230; the app's since D266) — sent only where xbind offers one
+    /// (`preview.session.signInId`), never by default; `r` is the start as
+    /// picked (``StartWords/picked(_:_:)``).
+    public static func approveBody(_ r: DelegateRequest, choice: GrantChoice.ID = .once, duration: String = "", onScreen: String? = nil,
+                                   signin: Bool = false) -> JSONValue {
         var o: [String: JSONValue] = [:]
         if sends(r).binary { o["unseen"] = true }
+        if signin, r.kind == .session, !(r.session["signInId"]?.stringValue ?? "").isEmpty { o["signin"] = true }
         if r.kind == .session, let onScreen {
             o["knows"] = .array([.string("seen-text")])
             o["seen"] = .object(["textLen": .int(Int64(onScreen.utf8.count))])
@@ -384,6 +391,19 @@ public enum DelegationWords {
         o["grant"] = .string(duration == "hour" || duration == "always" ? duration : AgentChoices.duration(for: choice))
         o["scope"] = tool ? "tool" : choice == .tile ? "tile" : "call"
         return .object(o)
+    }
+
+    /// Whose a tile an approved creation makes would be, from xbind's own
+    /// check (`preview.create.owner`) — "you", "the org sales", "the
+    /// workspace"; an xbind that doesn't say is not guessed at (the web's
+    /// ownerWords).
+    public static func ownerWords(_ r: DelegateRequest) -> String {
+        guard let owner = r.preview["create"]?["owner"]?.stringValue else { return "xbin decides when it is created" }
+        if owner.isEmpty { return "the workspace" }
+        if owner == "user:\(r.user)" { return "you" }
+        let parts = owner.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        let kind = parts.first ?? "", id = parts.count > 1 ? parts[1] : ""
+        return kind == "org" ? "the org \(id)" : kind == "user" ? "\(id) (another person)" : owner
     }
 
     /// The second step of the wider grant.
@@ -424,12 +444,14 @@ public enum DelegationWords {
         public var signIn: String = ""
         public var signInHolds: String = ""
         /// A saved sign-in is only OFFERED on a start (xbind's `signInId`;
-        /// the rule of 2026-11-17): a line the person ticks on the web's
-        /// sheet, with the tile's trust line under it where the tile isn't
-        /// only theirs. The app has neither line: `signIn` then says what
-        /// the session runs on as it stands, `signInTrust` where to go for
-        /// the tick, and `signInTrustWhose` whose tile it is and who can
-        /// change it (the web's words). "" where nothing is offered.
+        /// the rule of 2026-11-17): a line the person ticks, with the tile's
+        /// trust line under it where the tile isn't only theirs. The app
+        /// draws the tick where xbind asks no trust (D267,
+        /// ``StartWords/tickableSignIn``); the trust line is the web's
+        /// sheet's: `signIn` then says what the session runs on as it
+        /// stands, `signInTrust` where to go for the tick, and
+        /// `signInTrustWhose` whose tile it is and who can change it (the
+        /// web's words). "" where nothing is offered, or no trust is asked.
         public var signInTrustWhose: String = ""
         public var signInTrust: String = ""
         /// Where xbind offers the person a pick of coding agent, model and
@@ -450,6 +472,11 @@ public enum DelegationWords {
     /// The session's home, as a fact (the web's HOME_FACT).
     public static let homeFresh = "A fresh home on this tile"
     public static let homeTrusted = "Your real home (you trust this tile)"
+
+    /// The app's line under a start's sign-in where its coding agent would
+    /// begin signed out and nothing is saved for it (D267): the app has no
+    /// sign-in of its own to run here.
+    public static let signInOnWeb = "To sign in first, save a sign-in on the web: your next start here offers it."
 
     /// What the app says of a start whose coding agent, model and mode the
     /// person may pick on the web's sheet (D250).
@@ -517,8 +544,8 @@ public enum DelegationWords {
                 : signIn == "needed" && s["provider"]?.stringValue != nil ? "Needs your \(who) sign-in: without it the tile agent starts signed out." : "",
             signInHolds: saved ? "The tile's coding agent will hold that sign-in: it, and anything it runs in \(t), can read it." : "",
             signInTrustWhose: whose,
-            signInTrust: offer ? "To use your saved \(who) sign-in for this session, allow it on the web: it is a line you tick there"
-                + (whose.isEmpty ? "." : ", with the tile's trust line under it.") + " Allowed here, the session has no saved sign-in." : "",
+            signInTrust: offer && !whose.isEmpty ? "To use your saved \(who) sign-in for this session, allow it on the web: it is a line you tick there"
+                + ", with the tile's trust line under it. Allowed here, the session has no saved sign-in." : "",
             picks: s["choices"]?.objectValue != nil ? picksOnWeb : "",
             resumed: (s["resumeModeNotTaken"]?.stringValue ?? "").isEmpty ? ""
                 : "It was in \(s["resumeModeNotTaken"]?.stringValue ?? ""), which skips every check; it resumes in \(nonEmpty(s["mode"]?.stringValue) ?? "its own default mode").",
@@ -543,7 +570,9 @@ public enum DelegationWords {
         case .used: return "Allowed by you, and used\(at)"
         case .denied: return "Denied by you\(at)"
         case .expired: return "Expired — not approved within 24 hours."
-        case .withdrawn: return r.withdrawnBy == "xbin" ? "Withdrawn by xbin when your agent was stopped" : "Withdrawn by the agent"
+        case .withdrawn:
+            return r.withdrawnBy == "xbin" ? "Withdrawn by xbin when your agent was stopped"
+                : !r.replacedBy.isEmpty ? "Replaced by your agent with a newer request" : "Withdrawn by the agent" // (D265)
         case .pending: return "Waiting for your approval"
         case .failed: return r.failureWhy.isEmpty ? failedHead : "\(failedHead): \(r.failureWhy)"
         case .unknown: return unknownState.text
@@ -884,6 +913,9 @@ public enum DelegationWords {
             return row.method == "POST" && !rest ? "Began a session" : row.method == "DELETE" ? "Ended a session" : "Updated its session's record"
         }
         if row.method == "POST", !rest { return what == "requests" ? "Asked for your approval" : "Proposed admin changes" }
+        if row.method == "DELETE", row.under == "replaced" { // (D265)
+            return what == "requests" ? "Replaced a request with a new one" : "Replaced proposed changes with new ones"
+        }
         return row.method == "DELETE" ? (what == "requests" ? "Withdrew a request" : "Withdrew proposed admin changes") : ""
     }
 
@@ -1128,7 +1160,8 @@ public enum DelegationWords {
 }
 
 /// What waits for the person because of their agent — the rows the app's
-/// inbox adds above the sessions (the web tray's `needs`), oldest first.
+/// inbox adds above the sessions (the web tray's `needs`, and the decisions
+/// its batch's rows offer: D266), oldest first.
 public struct AgentNeed: Sendable, Equatable, Identifiable {
     /// `retry`: a start that was approved and didn't open, which its person
     /// tries again on the sheet (D250 review L3; the app's since D253).
@@ -1136,6 +1169,8 @@ public struct AgentNeed: Sendable, Equatable, Identifiable {
     public var kind: Kind
     public var id: String
     public var title: String
+    /// The facts joined in one line (the web tray's `note`) — what an older
+    /// row drew; the rows now draw ``parts``, each an element of its own.
     public var note: String
     public var at: Date?
     /// A follow-up the app's row allows (D253; ``StartWords/appInPlace(_:)``):
@@ -1143,12 +1178,21 @@ public struct AgentNeed: Sendable, Equatable, Identifiable {
     /// row's Review… opens the sheet.
     public var inline: InPlace?
     /// The row's facts, each an element of its own (an in-place follow-up's
-    /// session, the asked and expires times; a Try again's why).
+    /// session, the asked and expires times, that it replaces an earlier
+    /// request; a Try again's why; a proposal's notes).
     public var chips: [String] = []
     public var parts: [String] = []
     public var signInId: String = ""
+    /// Another request the app's row allows because it shows all its
+    /// approval binds (D266; ``RowWords/appRowAllow(_:takes:)``): its
+    /// line, parts and text whole, and Allow beside Deny and Review….
+    public var allow: RowAllow?
+    /// The row's quiet decision: "Deny" a request of a kind the app knows,
+    /// "Reject" a proposed plan or admin changes, "" none (``RowWords/rowDeny``).
+    public var deny: String = ""
 
-    public init(kind: Kind, id: String, title: String, note: String, at: Date?, inline: InPlace? = nil, chips: [String] = [], parts: [String] = [], signInId: String = "") {
+    public init(kind: Kind, id: String, title: String, note: String, at: Date?, inline: InPlace? = nil, chips: [String] = [], parts: [String] = [], signInId: String = "",
+                allow: RowAllow? = nil, deny: String = "") {
         self.kind = kind
         self.id = id
         self.title = title
@@ -1158,17 +1202,27 @@ public struct AgentNeed: Sendable, Equatable, Identifiable {
         self.chips = chips
         self.parts = parts
         self.signInId = signInId
+        self.allow = allow
+        self.deny = deny
     }
+
+    /// What the row decides in place, if anything: the kind of its Allow
+    /// ("message" | "continue" | a RowAllow's kind) — "" none. A change of it
+    /// moves what is under the person's finger: the list arms again.
+    public var decides: String { inline?.kind ?? allow?.kind ?? "" }
 
     public static func rows(requests: [DelegateRequest], changesets: [AdminChangeSet], failed: [DelegateRequest] = [], now: Date = Date(), zone: TimeZone = .current,
                             takes: Set<String> = StartWords.currentTakes) -> [AgentNeed] {
         var rows: [AgentNeed] = []
         for r in requests where r.isPending {
             let inline = StartWords.appInPlace(r, takes: takes)
+            let allow = inline == nil ? RowWords.appRowAllow(r, takes: takes) : nil
             rows.append(AgentNeed(kind: .request, id: r.id, title: inline?.title ?? DelegationWords.needTitle(r),
                                   note: DelegationWords.asked(created: r.created, expires: r.expires, now: now, zone: zone), at: r.created,
-                                  inline: inline, chips: inline?.chips ?? [], parts: StartWords.askedParts(created: r.created, expires: r.expires, now: now, zone: zone),
-                                  signInId: inline == nil ? "" : StartWords.signInIdOf(r)))
+                                  inline: inline, chips: inline?.chips ?? allow?.chips ?? StartWords.startChips(r),
+                                  parts: StartWords.askedParts(created: r.created, expires: r.expires, replaces: r.replaces != nil, now: now, zone: zone),
+                                  signInId: inline == nil ? "" : StartWords.signInIdOf(r), allow: allow,
+                                  deny: RowWords.rowDeny(kind: "request", review: true, request: r)))
         }
         for b in StartWords.batch(requests: [], failed: failed, now: now, zone: zone) {
             rows.append(AgentNeed(kind: .retry, id: b.id, title: b.title, note: "", at: b.at, parts: b.parts))
@@ -1176,8 +1230,10 @@ public struct AgentNeed: Sendable, Equatable, Identifiable {
         for c in changesets where c.isProposed {
             let w = DelegationWords.needChangeTitle(c)
             let exp = c.expires.flatMap { $0 > now ? "expires in \(DelegationWords.left($0.timeIntervalSince(now)))" : nil } ?? ""
+            // (the shared words join a proposal's notes with "·": the row shows each as its own element, as the web's batch does)
             rows.append(AgentNeed(kind: .changeset, id: c.id, title: w.title, note: [w.note, exp].filter { !$0.isEmpty }.joined(separator: " · "),
-                                  at: c.created))
+                                  at: c.created, parts: (w.note.components(separatedBy: " · ") + [exp]).filter { !$0.isEmpty },
+                                  deny: RowWords.rowDeny(kind: "changeset", review: true)))
         }
         return rows.sorted { ($0.at ?? .distantPast) < ($1.at ?? .distantPast) }
     }

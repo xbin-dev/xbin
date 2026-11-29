@@ -368,8 +368,10 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         needs.tap()
         let row = e.app.buttons.matching(identifier: "inbox-request:\(ref)").firstMatch
         e.expect(row, 30, "the inbox lists the request")
-        XCTAssertTrue(row.label.contains("Approve a change to Note"), "by what it is: \(row.label)")
+        // (a row that decides: its title, Deny, Review… — D266)
+        XCTAssertTrue(e.element("inbox-title:\(ref)").label.contains("Approve a change to Note"), "by what it is: \(e.element("inbox-title:\(ref)").label)")
         XCTAssertTrue(row.label.contains("Review"), "with Review…")
+        XCTAssertEqual(e.app.buttons.matching(identifier: "inbox-deny:\(ref)").firstMatch.label, "Deny", "and Deny")
         e.shot("wsagent-14-inbox")
         row.tap()
         // the inbox goes, the app's approval shows (never an Allow from a list)

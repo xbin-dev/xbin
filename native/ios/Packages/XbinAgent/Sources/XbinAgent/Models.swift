@@ -93,6 +93,11 @@ public struct SessionInfo: JSONBacked, Sendable, Hashable, Identifiable {
     /// The session's home (D255): "own", "fresh" (the tile's fresh home —
     /// "copy", D245's word, reads as fresh), or "" (an xbind before it).
     public let home: String
+    /// "agent": the person's workspace agent started it ("" their own).
+    public let origin: String
+    /// It waits for its person's sign-in (D267: started by their agent, its
+    /// coding agent signed out) — its brief held until they sign in.
+    public let needsSignin: Bool
 
     public init?(json: JSONValue) {
         guard let id = json["id"]?.string, !id.isEmpty else { return nil }
@@ -118,7 +123,12 @@ public struct SessionInfo: JSONBacked, Sendable, Hashable, Identifiable {
         self.pending = json["pending"]?.int ?? 0
         let h = json["home"]?["mode"]?.string ?? ""
         home = h == "copy" ? "fresh" : h
+        origin = json["origin"]?.string ?? ""
+        needsSignin = json["needsSignin"]?.bool ?? false
     }
+
+    /// Started by the person's workspace agent, and waiting for their sign-in.
+    public var waitsForSignin: Bool { origin == "agent" && needsSignin }
 
     public var isAgent: Bool { kind == "agent" }
     /// On the tile's fresh home: a login made here is written there.
@@ -384,18 +394,23 @@ public struct CreateAgentSession: Sendable, Hashable {
     }
 }
 
-/// `POST /term/sessions/<id>/restart`: other sandbox pickers (nil = keep).
+/// `POST /term/sessions/<id>/restart`: other sandbox pickers (nil = keep),
+/// and the saved sign-in its person chose for this session on its own card
+/// (`signin`, D267 — the person's own tap only: xbind refuses it from
+/// anyone else, 403, and where the rule keeps it out, 409 with why).
 public struct RestartOptions: Sendable, Hashable {
     public var net: String?
     public var api: Bool?
     public var gpu: String?
     public var vm: Bool?
+    public var signin: String?
 
-    public init(net: String? = nil, api: Bool? = nil, gpu: String? = nil, vm: Bool? = nil) {
+    public init(net: String? = nil, api: Bool? = nil, gpu: String? = nil, vm: Bool? = nil, signin: String? = nil) {
         self.net = net
         self.api = api
         self.gpu = gpu
         self.vm = vm
+        self.signin = signin
     }
 
     public var body: JSONValue {
@@ -404,6 +419,7 @@ public struct RestartOptions: Sendable, Hashable {
         if let api { o["api"] = .bool(api) }
         if let gpu { o["gpu"] = .string(gpu) }
         if let vm { o["vm"] = .bool(vm) }
+        if let signin, !signin.isEmpty { o["signin"] = .string(signin) }
         return .object(o)
     }
 }

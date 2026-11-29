@@ -52,18 +52,27 @@ public struct TermDirectoryEntry: Equatable, Sendable, Identifiable {
     /// ("copy", D245's copy-on-write view, reads as "fresh": it became that
     /// home). "" on an xbind that doesn't say.
     public var home: String
+    /// xbind's `needsSignin` (D267): a session the person's workspace agent
+    /// started whose coding agent says it is signed out — it waits for its
+    /// person to sign in, its brief held until they do. Only they can.
+    public var needsSignin: Bool
 
     public init(id: String, cwd: String, net: String = "", label: String = "", scopes: [TermScope] = [], gpu: String = "none",
                 api: Bool = true, name: String = "", created: Date? = nil, lastActive: Date? = nil, clients: Int = 0,
                 envHeld: Bool = false, kind: Kind = .shell, vm: Bool = false, provider: String = "", mode: String = "",
                 model: String = "", status: String = "", pending: Int = 0, questions: Int = 0, deployment: String = "",
-                purpose: String = "", origin: String = "", home: String = "") {
+                purpose: String = "", origin: String = "", home: String = "", needsSignin: Bool = false) {
         self.id = id; self.cwd = cwd; self.net = net; self.label = label; self.scopes = scopes; self.gpu = gpu
         self.api = api; self.name = name; self.created = created; self.lastActive = lastActive; self.clients = clients
         self.envHeld = envHeld; self.kind = kind; self.vm = vm; self.provider = provider; self.mode = mode
         self.model = model; self.status = status; self.pending = pending; self.questions = questions
         self.deployment = deployment; self.purpose = purpose; self.origin = origin; self.home = home
+        self.needsSignin = needsSignin
     }
+
+    /// It waits for its person's sign-in (D267): started by their agent, and
+    /// its coding agent says it is signed out — only they can sign it in.
+    public var waitsForSignin: Bool { startedByAgent && needsSignin }
 
     /// The session's home is the tile's fresh home (``SessionHomeWords``).
     public var homeIsFresh: Bool { home == "fresh" }
@@ -88,8 +97,10 @@ public struct TermDirectoryEntry: Equatable, Sendable, Identifiable {
     /// question). A question alone counts: its session reports
     /// `waiting_permission` too, but a summary can arrive before the status
     /// catches up, and an older xbind may report the question only.
+    /// A session the workspace agent started that waits for its person's
+    /// sign-in counts too (D267): it waits on them, and only them.
     public var needsYou: Bool {
-        kind == .agent && (pending > 0 || questions > 0 || status == "waiting_permission")
+        kind == .agent && (pending > 0 || questions > 0 || status == "waiting_permission" || waitsForSignin)
     }
     public var isAgentBusy: Bool { kind == .agent && (status == "running" || status == "starting") }
 
@@ -98,6 +109,7 @@ public struct TermDirectoryEntry: Equatable, Sendable, Identifiable {
         var parts: [String] = []
         if pending > 0 { parts.append(pending == 1 ? "1 permission" : "\(pending) permissions") }
         if questions > 0 { parts.append(questions == 1 ? "1 question" : "\(questions) questions") }
+        if parts.isEmpty, waitsForSignin { return "needs you to sign in" }
         return parts.isEmpty ? (needsYou ? "waiting for you" : "") : "waiting: " + parts.joined(separator: ", ")
     }
 
@@ -120,12 +132,15 @@ public struct TermDirectoryEntry: Equatable, Sendable, Identifiable {
 
     /// This row with a `/ws/events` `term` `status` summary applied (the
     /// fields it carries; nil = unchanged). The session is an agent.
-    public func applying(status: String?, pending: Int?, questions: Int?) -> TermDirectoryEntry {
+    /// `needsSignin`: the summary's (every status xbind sends says it —
+    /// absent is false; nil: an older caller's, unchanged).
+    public func applying(status: String?, pending: Int?, questions: Int?, needsSignin: Bool? = nil) -> TermDirectoryEntry {
         var e = self
         e.kind = .agent
         if let status { e.status = status }
         if let pending { e.pending = max(0, pending) }
         if let questions { e.questions = max(0, questions) }
+        if let needsSignin { e.needsSignin = needsSignin }
         return e
     }
 }
@@ -201,7 +216,7 @@ public enum TermDirectory {
 
         enum K: String, CodingKey {
             case id, cwd, net, label, scopes, gpu, api, name, created, lastActive, clients, envHeld, kind, vm
-            case provider, mode, model, status, pending, questions, deployment, purpose, origin, home
+            case provider, mode, model, status, pending, questions, deployment, purpose, origin, home, needsSignin
         }
 
         /// `home: {mode, …}` — only the mode is read here.
@@ -223,7 +238,8 @@ public enum TermDirectory {
                 kind: TermDirectoryEntry.Kind(rawValue: s(.kind)) ?? .shell, vm: b(.vm) ?? false,
                 provider: s(.provider), mode: s(.mode), model: s(.model), status: s(.status), pending: i(.pending),
                 questions: i(.questions), deployment: s(.deployment), purpose: s(.purpose), origin: s(.origin),
-                home: (((try? c.decodeIfPresent(Home.self, forKey: .home)) ?? nil)?.mode).flatMap { SessionHomeWords.known($0) } ?? "")
+                home: (((try? c.decodeIfPresent(Home.self, forKey: .home)) ?? nil)?.mode).flatMap { SessionHomeWords.known($0) } ?? "",
+                needsSignin: b(.needsSignin) ?? false)
         }
     }
 
@@ -242,11 +258,11 @@ public enum TermDirectory {
     /// failed prompt — signed out, an API error — leaves the session alive
     /// and listed, and nothing else follows), and a session that ends sends
     /// `close`, which re-lists.
-    public static func apply(statusOf id: String, status: String?, pending: Int?, questions: Int?,
+    public static func apply(statusOf id: String, status: String?, pending: Int?, questions: Int?, needsSignin: Bool? = nil,
                              to entries: [TermDirectoryEntry]) -> [TermDirectoryEntry]? {
         guard let i = entries.firstIndex(where: { $0.id == id }) else { return nil }
         var out = entries
-        out[i] = out[i].applying(status: status, pending: pending, questions: questions)
+        out[i] = out[i].applying(status: status, pending: pending, questions: questions, needsSignin: needsSignin)
         return out
     }
 

@@ -29,6 +29,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   — a sign-in first (the row says so), a trust line, a Home question, a
   wider "always" — stays on the sheet
   ([workspace-agent.md](/docs/workspace-agent.md#using-it)).
+  **In the xbin app** Needs you does the same — Deny (Reject), Review…,
+  and the Allow where its row shows the text whole (at most 6 lines and
+  400 characters: a phone's row has no Show all), never while your agent
+  is paused or stopped, and never at the largest text sizes; a start with a sign-in to tick is
+  decided on its sheet there; a row whose
+  text changed meanwhile says so in xbind's words. Its sheets send every
+  kind's text length, as the web's do.
 - **Workspace agent: the approval sheet and the review of admin changes or
   a plan have a ×** (*Close — decide later*): what Esc does — nothing is
   decided, it waits in the list, and a Review all goes on to the next.
@@ -64,7 +71,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   Where a start would begin signed out, `tile_agent_start` says your
   person must sign in first, and the approval sheet says so above its
   buttons, offers the sign-in in place, and makes "Start signed out — it
-  will wait for you to sign in" the secondary choice.
+  will wait for you to sign in" the secondary choice. **In the xbin app**
+  too: Needs you lists such a session ("Claude Code on apps/crm needs you
+  to sign in"), its screen offers "Use my … sign-in in this session" where
+  a saved sign-in of yours would serve (where none does, you sign in on
+  the web), the start sheet says it would begin signed out, and the app
+  now ticks your saved sign-in onto a start itself — "Use my … sign-in for
+  this session", unticked — wherever xbind offers it without a trust line.
+  A refused saved sign-in reads as refused there too.
 - **On `/xbin/agent`, Open and Sign in… on a tile agent that waits for
   you opened the workspace without its tile**: they go to
   `/?tile=…&session=…`, and `/` dropped a link's query on its way to the
@@ -115,8 +129,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   same way. The agent's page marks a replaced request and the one that
   replaced it (the template's `API.md` §Workspace mode: `replaces`,
   `replacedBy` on the cards); **What my agent did** says "Replaced a
-  request with a new one". Not in the app yet: the sheet's "replaces" line
-  (its Needs you follows xbind's list).
+  request with a new one". The xbin app shows the "replaces" line on its
+  sheet and review and among the row's facts, and its log says the same.
 
 - **A message sent to a coding agent while its session was still being
   created did nothing.** Picking an agent in a tile window's launcher

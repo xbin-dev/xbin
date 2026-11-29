@@ -92,6 +92,19 @@ import Testing
                     StartWords.sheetBody(r, pick: pick, onScreen: DelegationWords.clipText(brief, all: all).text, base: DelegationWords.approveBody(picked, choice: .once))
                 }
                 #expect(JSONValue.array(allow) == state["allow"], "\(id): \(allow)")
+
+                // its sign-in (D266, D267): only its sheet decides it; whether it begins signed out, unticked and ticked;
+                // the Allow with the saved sign-in ticked
+                #expect(StartWords.signinDecision(r, pick: pick) == state["signinDecision"]?.boolValue, "\(id): signinDecision")
+                let out = [false, true].map { StartWords.signedOutStart(r, pick: pick, signinTicked: $0) }
+                #expect(out == strings(state["signedOut"]), "\(id): signed out \(out)")
+                let ticked = StartWords.sheetBody(r, pick: pick, onScreen: DelegationWords.clipText(brief, all: true).text,
+                                                  base: DelegationWords.approveBody(picked, choice: .once, signin: true))
+                #expect(ticked == state["allowTicked"], "\(id): \(ticked)")
+                // the app ticks only what xbind offers with no trust line, never on a continue (that session keeps its own)
+                let tick = StartWords.tickableSignIn(r, pick: pick)
+                let ps2 = picked.session
+                #expect(tick == (r.isDecidable && !view.continuing && ps2["signInTrust"]?.objectValue == nil ? s(ps2, "signInId") : ""), "\(id): the tick \(tick)")
             }
         }
     }
@@ -179,6 +192,7 @@ import Testing
         #expect(StartWords.from == (w["from"]?.objectValue ?? [:]).mapValues { $0.stringValue ?? "" })
         #expect(DelegationWords.modeFact == s(w, "modeFact") && DelegationWords.failedHead == s(w, "failedHead") && DelegationWords.tryAgain == s(w, "tryAgain"))
         #expect(StartWords.seenText == s(w, "seenText"))
+        #expect(StartWords.SignedOut.line("Claude Code") == s(w["signedOut"], "line") && StartWords.SignedOut.start == s(w["signedOut"], "start"))
         for (k, n) in [("appRowLines", StartWords.appRowLines), ("appRowChars", StartWords.appRowChars), ("rowFitLines", StartWords.rowFitLines),
                        ("rowFitChars", StartWords.rowFitChars), ("rowLines", StartWords.rowLines), ("rowChars", StartWords.rowChars)] {
             #expect(Int64(n) == w[k]?.intValue, "\(k)")
@@ -288,8 +302,12 @@ enum SessionRowsCheck {
         #expect(rows.signInTrustWhose == whose, "\(id)")
         if want?["signin"]?["offer"]?.boolValue == true {
             #expect(rows.signIn == s(want, "runs") && rows.signInHolds.isEmpty, "\(id): \(rows.signIn)")
-            #expect(rows.signInTrust.contains("on the web") && rows.signInTrust.contains("has no saved sign-in"), "\(id)")
-            #expect(rows.signInTrust.contains("trust line") == !whose.isEmpty, "\(id)")
+            // the tick is the app's own where xbind asks no trust (D266/D267); a trust line is the web's sheet's
+            if whose.isEmpty {
+                #expect(rows.signInTrust.isEmpty, "\(id): \(rows.signInTrust)")
+            } else {
+                #expect(rows.signInTrust.contains("on the web") && rows.signInTrust.contains("has no saved sign-in") && rows.signInTrust.contains("trust line"), "\(id)")
+            }
         } else {
             #expect(rows.signIn == s(want?["signin"], "text") && rows.signInHolds.isEmpty && rows.signInTrust.isEmpty, "\(id): \(rows.signIn)")
         }

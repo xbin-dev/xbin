@@ -140,9 +140,12 @@ public struct TermEvent: Sendable, Equatable {
     public var questions: Int?
     /// `status` only: prompts taken so far.
     public var turn: Int?
+    /// `status` only: the session waits for its person's sign-in (D267;
+    /// xbind's `needsSignin` — every summary says it, absent is false).
+    public var needsSignin: Bool?
 
     public init(component: String, op: Op, id: String, user: String = "", status: String? = nil,
-                pending: Int? = nil, questions: Int? = nil, turn: Int? = nil) {
+                pending: Int? = nil, questions: Int? = nil, turn: Int? = nil, needsSignin: Bool? = nil) {
         self.component = component
         self.op = op
         self.id = id
@@ -151,6 +154,7 @@ public struct TermEvent: Sendable, Equatable {
         self.pending = pending
         self.questions = questions
         self.turn = turn
+        self.needsSignin = needsSignin
     }
 
     /// nil for an unknown op or no id (ignored, as the web ignores them).
@@ -163,6 +167,7 @@ public struct TermEvent: Sendable, Equatable {
             pending = data["pending"]?.intValue.map { Int($0) }
             questions = data["questions"]?.intValue.map { Int($0) }
             turn = data["turn"]?.intValue.map { Int($0) }
+            needsSignin = data["needsSignin"]?.boolValue == true
         }
     }
 

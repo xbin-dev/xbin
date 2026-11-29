@@ -100,14 +100,19 @@ import Testing
                 #expect(rows.resumed == s(want, "resumed"), "\(id) resumed")
                 #expect(rows.home == s(want, "home"), "\(id) home")
                 // the sign-in a start would use is said before it is allowed, with who will hold it (D230)
-                // a saved sign-in is only offered — a line ticked on the web: the app says what the session runs on (the
-                // web's words) and where to go; whose tile it is, in the web's words, where the tile's trust is asked too
+                // a saved sign-in is only offered — a line ticked: the app says what the session runs on (the web's words)
+                // and draws the tick itself (D267); where the tile's trust is asked too, the tick is the web's — whose tile
+                // it is, in the web's words, and where to go
                 let whose = s(want, "trustWhose")
                 #expect(rows.signInTrustWhose == whose, "\(id)")
                 if want["signin"]?["offer"]?.boolValue == true {
                     #expect(rows.signIn == s(want, "runs") && rows.signInHolds.isEmpty, "\(id)")
-                    #expect(rows.signInTrust.contains("on the web") && rows.signInTrust.contains("has no saved sign-in"), "\(id)")
-                    #expect(rows.signInTrust.contains("trust line") == !whose.isEmpty, "\(id)")
+                    if whose.isEmpty {
+                        #expect(rows.signInTrust.isEmpty && StartWords.tickableSignIn(r, pick: StartWords.pickOf(r)) == s(r.session, "signInId"), "\(id): the app's tick")
+                    } else {
+                        #expect(rows.signInTrust.contains("on the web") && rows.signInTrust.contains("has no saved sign-in") && rows.signInTrust.contains("trust line"), "\(id)")
+                        #expect(StartWords.tickableSignIn(r, pick: StartWords.pickOf(r)).isEmpty, "\(id): a trust line is the web's")
+                    }
                 } else {
                     #expect(rows.signIn == s(want["signin"], "text") && rows.signInHolds.isEmpty && rows.signInTrust.isEmpty, "\(id)")
                 }

@@ -576,10 +576,12 @@ One element, `<bx-agent-signin>`, in xbin's own chrome:
   where the tile isn't only yours.
 - **The app (iOS)** uses a saved sign-in like every other client — it is
   xbind that puts it into the session — and shows what a session signs in
-  with; saving one, trusting a tile, and ticking your sign-in for a
-  session your workspace agent starts are done on the web. A start
-  allowed from the app has **no** saved sign-in, and the sheet says what
-  it runs on and where to go for the tick.
+  with, a refused one as refused. Its start sheet offers your saved
+  sign-in as the same unticked line where the tile is only yours (where
+  it isn't, the line and its trust line are ticked on the web), and a
+  session your workspace agent started that came up signed out offers
+  "Use my … sign-in in this session" on its screen (D267). Saving one and
+  trusting a tile are done on the web.
 
 ## When a session comes up signed out
 

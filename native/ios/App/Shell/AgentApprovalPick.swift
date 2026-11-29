@@ -16,11 +16,15 @@ import XbinRenderer
 struct AgentChips: View {
     let chips: [String]
     var signInName: String = ""
+    /// The saved sign-in's coding agent refused it (D267): said beside its
+    /// name, as the web's list says it ("" none).
+    var signInRefused: String = ""
 
     var body: some View {
         AgentChipFlow(spacing: 6) {
             ForEach(Array(chips.enumerated()), id: \.offset) { _, c in AgentTag(text: c) }
             if !signInName.isEmpty { AgentTag(text: signInName, symbol: "key") }
+            if !signInName.isEmpty, !signInRefused.isEmpty { AgentTag(text: signInRefused, symbol: "exclamationmark.triangle", tone: "danger") }
         }
         .accessibilityElement(children: .combine)
     }
@@ -55,9 +59,58 @@ struct AgentLabelledChips: View {
     let label: String
     let chips: [String]
     var signInName: String = ""
+    var signInRefused: String = ""
 
     var body: some View {
-        ApprovalRow(label: label) { AgentChips(chips: chips, signInName: signInName) }
+        ApprovalRow(label: label) { AgentChips(chips: chips, signInName: signInName, signInRefused: signInRefused) }
+    }
+}
+
+/// A start's own "Use my … sign-in for this session" (D230; the app's since
+/// D266/D267): what the session runs on as it stands, the warning in
+/// xbind's chrome's words, and the line to tick — UNTICKED, never
+/// remembered, the sign-in's label from the person's own list (and refused,
+/// where its coding agent refused it). Ticking widens: armed like Allow.
+/// Only where xbind offers one and asks no trust (StartWords.tickableSignIn).
+struct AgentSignInTick: View {
+    let words: (runs: String, line: String, warn: String)
+    let name: String
+    var refused: String = ""
+    let on: Bool
+    /// Ticking may be done now (armed); unticking always.
+    let armed: Bool
+    let set: (Bool) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: words.runs).font(.callout).accessibilityIdentifier("approval-signin-runs")
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                AgentTag(text: "YOUR SIGN-IN", symbol: "exclamationmark.triangle", tone: "danger")
+                Text(verbatim: words.warn).font(.caption).foregroundStyle(XbinColor.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            Button {
+                if AgentWidening.takes(widening: !on, armed: armed) { set(!on) }
+            } label: {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: on ? "checkmark.square.fill" : "square").foregroundStyle(on ? XbinColor.accent : XbinColor.muted)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: words.line).font(.callout.weight(.semibold)).multilineTextAlignment(.leading)
+                        AgentChips(chips: [], signInName: name, signInRefused: refused)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: [words.line, name, refused].filter { !$0.isEmpty }.joined(separator: ", ")))
+            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+            .accessibilityIdentifier("approval-signin-tick")
+            .widens(armed: on || armed)
+        }
     }
 }
 
@@ -181,15 +234,16 @@ struct AgentContinueChoice: View {
     let cont: StartView.Cont
     let continuing: Bool
     var signInName = ""
+    var signInRefused = ""
     let choose: (Bool) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: StartWords.Sheet.whereItGoes).font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
                 .accessibilityAddTraits(.isHeader)
-            radio(on: continuing, id: "approval-continue", spoken: ([cont.label] + cont.chips + (signInName.isEmpty ? [] : [signInName])).joined(separator: ". "), yes: true) {
+            radio(on: continuing, id: "approval-continue", spoken: ([cont.label] + cont.chips + (signInName.isEmpty ? [] : [signInName, signInRefused].filter { !$0.isEmpty })).joined(separator: ". "), yes: true) {
                 Text(verbatim: cont.label).font(.body.weight(.semibold)).multilineTextAlignment(.leading)
-                AgentChips(chips: cont.chips, signInName: signInName)
+                AgentChips(chips: cont.chips, signInName: signInName, signInRefused: signInRefused)
             }
             radio(on: !continuing, id: "approval-new-session", spoken: cont.sub, yes: false) {
                 Text(verbatim: cont.sub).font(.body).multilineTextAlignment(.leading)

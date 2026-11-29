@@ -135,6 +135,27 @@ import Testing
         #expect(TermDirectoryEntry(id: "q", cwd: "a", kind: .agent, questions: 3).waitingFor == "waiting: 3 questions")
     }
 
+    /// A session the person's workspace agent started that waits for their
+    /// sign-in (D267: xbind's `needsSignin`) waits on them — the inbox, the
+    /// badges — and only one their agent started does; a status event says
+    /// it each time (absent: no longer).
+    @Test func signedOutAgentSessionsWaitForTheirPerson() throws {
+        let json = #"""
+        [{"id":"a1","cwd":"apps/crm","kind":"agent","provider":"claude","status":"idle","origin":"agent","needsSignin":true},
+         {"id":"a2","cwd":"apps/crm","kind":"agent","provider":"claude","status":"idle","needsSignin":true},
+         {"id":"a3","cwd":"apps/crm","kind":"agent","provider":"claude","status":"idle","origin":"agent","needsSignin":"yes"}]
+        """#
+        let list = TermDirectory.decode(Data(json.utf8))
+        #expect(list[0].waitsForSignin && list[0].needsYou && list[0].waitingFor == "needs you to sign in" && list[0].statusText == "needs you to sign in")
+        #expect(list[1].needsSignin && !list[1].waitsForSignin && !list[1].needsYou, "a person's own session shows them the card: not a row")
+        #expect(!list[2].needsSignin, "only a boolean says it")
+        let signedIn = try #require(TermDirectory.apply(statusOf: "a1", status: "running", pending: 0, questions: 0, needsSignin: false, to: list))
+        #expect(!signedIn[0].needsYou && signedIn[0].status == "running")
+        let again = try #require(TermDirectory.apply(statusOf: "a1", status: "idle", pending: 0, questions: 0, needsSignin: true, to: signedIn))
+        #expect(again[0].needsYou && TermDirectory.change(from: signedIn[0], to: again[0]) == .needsYou)
+        #expect(list[0].applying(status: "idle", pending: nil, questions: nil).waitsForSignin, "a caller that doesn't say keeps it")
+    }
+
     /// `/ws/events` `term` `status` events update a row in place (the inbox
     /// follows them without re-listing); an unknown id means re-list.
     @Test func statusEventsApplyInPlace() throws {
