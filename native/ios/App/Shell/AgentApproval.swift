@@ -491,7 +491,10 @@ struct AgentApprovalSheet: View {
         .onChange(of: duration) { _, _ in arming.arm() }
         .onChange(of: pick) { old, new in
             // the sign-in offered is that coding agent's: another one picked, a continue or a new session, unticks it
-            if old?.harness != new?.harness || old?.cont != new?.cont { signinTick = false }
+            if old?.harness != new?.harness || old?.cont != new?.cont {
+                signinTick = false
+                widen.arm() // (its line is another one now: it waits again before it can be ticked)
+            }
             arming.arm()
         }
         .onChange(of: signinTick) { _, _ in arming.arm() }
