@@ -103,6 +103,9 @@ type Store struct {
 	stuck map[string]*stuckHold
 	// clock is time.Now (a test's clock: the probe's wait)
 	clock func() time.Time
+	// confirmWait is how long a probe that said "no" waits before it asks
+	// once more (probeAndRemember): a second; tests make it nothing
+	confirmWait time.Duration
 	// homes is what homes/ resolved to when xbind started (checkHomes)
 	homes homesID
 
@@ -172,7 +175,7 @@ type volumeLock struct {
 // New makes a Store. Nothing is made or mounted until it is used; what
 // homes/ resolves to is noted, as the directory every volume is in.
 func New(o Options) *Store {
-	s := &Store{o: o, holds: map[string]*held{}, locks: map[string]*volumeLock{}, stuck: map[string]*stuckHold{}, clock: time.Now,
+	s := &Store{o: o, holds: map[string]*held{}, locks: map[string]*volumeLock{}, stuck: map[string]*stuckHold{}, clock: time.Now, confirmWait: time.Second,
 		plain: map[string]int{}}
 	s.homes = s.homesNow()
 	return s

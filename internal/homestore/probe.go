@@ -46,6 +46,7 @@ type probeState struct {
 // replaced since — each is looked at again. (Vars: tests shorten them.)
 var (
 	probeRetryMin = 5 * time.Second
+	// (a "no" is asked again once after this, before it is the answer)
 	probeRetryMax = 5 * time.Minute
 )
 
@@ -186,6 +187,16 @@ func (s *Store) probeAndRemember() error {
 	err := s.runProbe()
 	var fixed errFixed
 	isFixed := errors.As(err, &fixed)
+	if err != nil && !isFixed {
+		// a "no" that does not follow from how xbind was started is asked
+		// once more before it is the answer: since D262 a wrong "unavailable"
+		// has a cost — a home born unencrypted in that window is replaced
+		// by a new, empty encrypted one at a later session
+		time.Sleep(s.confirmWait)
+		if err = s.runProbe(); err != nil {
+			isFixed = errors.As(err, &fixed)
+		}
+	}
 	if isFixed {
 		err = fixed.error
 	}
