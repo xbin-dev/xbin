@@ -101,6 +101,10 @@ test('a request\'s card from its fields: waiting with Review… and its expiry; 
   assert.equal(r({ state: 'expired', by: 'xbin' }).head, 'Expired — not approved within 24 hours.');
   assert.equal(r({ state: 'expired' }).button, 'Ask again');
   assert.equal(r({ state: 'withdrawn', by: 'agent' }).head, 'Withdrawn by the agent');
+  // the agent changed what waited (D265): the old card says it was replaced, the new one that it replaces
+  assert.equal(r({ state: 'withdrawn', by: 'agent', replacedBy: 5 }).head, 'Replaced by the agent with a newer request');
+  assert.ok(r({ state: 'pending', replaces: 4, createdMs: 1, expiresMs: Date.now() + 3600e3 }).parts.includes('replaces an earlier request'));
+  assert.ok(!r({ state: 'pending', createdMs: 1 }).parts.includes('replaces an earlier request'));
   assert.equal(r({ state: 'applied', kind: 'changeset', result: '2 of 3 changes applied' }).head, '2 of 3 changes applied');
   assert.equal(r({ state: 'pending', ref: 'brief:1:4' }).button, '', 'a start the brief confirms has no Review…');
   for (const st of ['pending', 'proposed', 'approved', 'running', 'used', 'failed', 'denied', 'expired', 'withdrawn', 'applied']) {

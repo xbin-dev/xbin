@@ -144,10 +144,10 @@ func (f *fakeXbin) WebFetch(_ context.Context, sid, rawURL, ticket string) (wsWe
 	return p, nil
 }
 
-func (f *fakeXbin) AskWeb(_ context.Context, sid, rawURL, summary string) (wsRequest, error) {
+func (f *fakeXbin) AskWeb(ctx context.Context, sid, rawURL, summary string) (wsRequest, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.ask(sid, wsCall{Method: "POST", Path: wsWebFetchPath, Body: wsWebBody(rawURL), ContentType: "application/json"}, "web", summary)
+	return f.ask(ctx, sid, wsCall{Method: "POST", Path: wsWebFetchPath, Body: wsWebBody(rawURL), ContentType: "application/json"}, "web", summary)
 }
 
 func (f *fakeXbin) MarkWeb(_ context.Context, sid string) error {
@@ -270,8 +270,8 @@ func (f *fakeXbin) MCPCall(_ context.Context, sid string, c wsMCPCall, ticket st
 	return out, nil, nil
 }
 
-func (f *fakeXbin) AskMCP(_ context.Context, sid string, c wsMCPCall, summary string) (wsRequest, error) {
+func (f *fakeXbin) AskMCP(ctx context.Context, sid string, c wsMCPCall, summary string) (wsRequest, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.ask(sid, wsCall{Method: "POST", Path: wsMCPCallPath, Body: wsMCPBody(c), ContentType: "application/json"}, "mcp", summary)
+	return f.ask(ctx, sid, wsCall{Method: "POST", Path: wsMCPCallPath, Body: wsMCPBody(c), ContentType: "application/json"}, "mcp", summary)
 }

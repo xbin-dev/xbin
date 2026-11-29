@@ -71,6 +71,36 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   "tile's own login" hint (`start-defaults` `signIn: "own"`, the card's
   `without`) is kept per home a session mounts, not per person.
 
+- **Delegation: an agent takes back and changes what waits for its person**
+  (D265). `POST /delegate/requests`, `POST /delegate/changesets` and `POST
+  /delegate/plans` take `replaces: "<id>"` — a request or proposal of the
+  same agent's that still waits — and xbind withdraws that one in the same
+  step: no read of the person's list shows both, the new one carries
+  `replaces: {id, created, line}` (`line` xbind's sentence, for the sheet
+  and the review), the old one `replacedBy`, and an approved, unused
+  ticket of the old content ends with it. A plan is replaced whole. A
+  withdrawal or a replacement reaches only the agent's own: another
+  agent's request or proposal is a 404 now, as another person's was; one
+  that no longer waits is a 409 that says its `state`, nothing changed.
+  `DELETE /delegate/requests/<id>` also withdraws a start that failed and
+  may be tried again; `DELETE /delegate/changesets/<id>?open=1` withdraws
+  only a proposal still waiting (without it, a decided plan's waiting
+  line is cancelled, as before). An xbind before this answers `replaces`
+  with its 400 (docs/protocol/delegation.md §Withdrawing and replacing).
+
+- **Workspace agent: it changes and takes back what waits for you** (D265).
+  When you ask for a waiting request, brief or plan otherwise, the agent
+  files the new one as its replacement — your list never holds both, and
+  the sheet, the review and the row say it replaces an earlier request; on
+  "never mind" it withdraws it (`request_withdraw`), and it can list what
+  it has waiting (`pending_requests`). Its every filing tool takes
+  `replaces`. A brief you edit on its card replaces its waiting start the
+  same way. The agent's page marks a replaced request and the one that
+  replaced it (the template's `API.md` §Workspace mode: `replaces`,
+  `replacedBy` on the cards); **What my agent did** says "Replaced a
+  request with a new one". Not in the app yet: the sheet's "replaces" line
+  (its Needs you follows xbind's list).
+
 - **A terminal or agent session started at the same moment as another on
   the same tile could fail to start** ("sandbox-init: make mount point
   /.oldroot: no such file or directory" — one start in a hundred with four

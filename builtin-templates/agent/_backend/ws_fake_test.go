@@ -79,9 +79,31 @@ type fakeOrg struct {
 
 type fakeRequest struct {
 	wsRequest
-	call    wsCall
-	summary string
-	used    bool
+	call     wsCall
+	summary  string
+	used     bool
+	replaces string // the request it replaced (D265)
+	agent    string // another holder's, when set: none of this agent's to withdraw or replace
+}
+
+// fakeWaits: r still waits for its person, as xbind's withdrawable.
+func fakeWaits(r *fakeRequest) bool {
+	return r.State == "pending" || r.State == "approved" || r.State == "failed" && r.Failure != nil && r.Failure.Retry
+}
+
+// fakeReplace is xbind taking back old for a replacement or a withdrawal
+// (D265): 404 for none of this agent's, 409 for one that no longer waits.
+func (f *fakeXbin) fakeReplace(old, by string) error {
+	r := f.requests[old]
+	switch {
+	case r == nil || r.agent != "":
+		return &xbin.DelegateError{Status: 404, Message: "no request or proposal of this agent's to replace: it was never filed by it, for this person"}
+	case !fakeWaits(r):
+		return &xbin.DelegateError{Status: 409, Message: "request " + old + " no longer waits for its person: it is " + r.State}
+	}
+	r.State = "withdrawn"
+	f.note("Withdrawn %s by %s", old, by)
+	return nil
 }
 
 func newFakeXbin() *fakeXbin {
@@ -604,21 +626,48 @@ func (f *fakeXbin) call(sid string, c wsCall) (wsAnswer, error) {
 	return wsAnswer{Status: 404, Type: "application/json", Body: []byte(`{"error":"no such route"}`)}, nil
 }
 
-func (f *fakeXbin) ask(sid string, c wsCall, kind, summary string) (wsRequest, error) {
+func (f *fakeXbin) ask(ctx context.Context, sid string, c wsCall, kind, summary string) (wsRequest, error) {
 	if _, err := f.handle(sid); err != nil {
 		return wsRequest{}, err
 	}
-	r := &fakeRequest{wsRequest: wsRequest{ID: f.id("r"), Kind: kind, State: "pending", Tile: f.tileOfPath(c.Path), Expires: time.Now().Add(24 * time.Hour).Unix()},
-		call: c, summary: summary}
+	id := f.id("r")
+	old := wsReplacesOf(ctx)
+	if old != "" { // replaced in the same step: nothing is filed when it can't be
+		if err := f.fakeReplace(old, id); err != nil {
+			return wsRequest{}, err
+		}
+	}
+	r := &fakeRequest{wsRequest: wsRequest{ID: id, Kind: kind, State: "pending", Tile: f.tileOfPath(c.Path), Expires: time.Now().Add(24 * time.Hour).Unix()},
+		call: c, summary: summary, replaces: old}
 	f.requests[r.ID] = r
 	f.note("Ask %s %s %s", r.ID, c.Method, c.Path)
 	return r.wsRequest, nil
 }
 
-func (f *fakeXbin) Ask(_ context.Context, sid string, c wsCall, summary string) (wsRequest, error) {
+// waiting is what waits for the person at xbind: the pending requests and
+// the proposed sets, by id.
+func (f *fakeXbin) waiting() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.ask(sid, c, "call", summary)
+	var out []string
+	for id, r := range f.requests {
+		if r.State == "pending" {
+			out = append(out, id)
+		}
+	}
+	for id, cs := range f.sets {
+		if cs.State == "proposed" {
+			out = append(out, id)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (f *fakeXbin) Ask(ctx context.Context, sid string, c wsCall, summary string) (wsRequest, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.ask(ctx, sid, c, "call", summary)
 }
 
 func (f *fakeXbin) Request(_ context.Context, sid, id string) (wsRequest, error) {
@@ -639,9 +688,29 @@ func (f *fakeXbin) Withdraw(_ context.Context, sid, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.note("Withdraw %s", id)
-	if r := f.requests[id]; r != nil && r.State == "pending" {
-		r.State = "withdrawn"
+	return f.fakeReplace(id, "")
+}
+
+// WithdrawSet is DELETE /delegate/changesets/<id>?open=1: only a proposal
+// still proposed.
+func (f *fakeXbin) WithdrawSet(_ context.Context, sid, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.note("WithdrawSet %s", id)
+	return f.fakeReplaceSet(id, "")
+}
+
+// fakeReplaceSet is fakeReplace for a proposal.
+func (f *fakeXbin) fakeReplaceSet(old, by string) error {
+	cs := f.sets[old]
+	switch {
+	case cs == nil:
+		return &xbin.DelegateError{Status: 404, Message: "no request or proposal of this agent's to replace"}
+	case cs.State != "proposed":
+		return &xbin.DelegateError{Status: 409, Message: "proposal " + old + " no longer waits for its person: it is " + cs.State}
 	}
+	cs.State = "withdrawn"
+	f.note("Withdrawn %s by %s", old, by)
 	return nil
 }
 
@@ -707,13 +776,13 @@ func (f *fakeXbin) Taint(_ context.Context, sid string, orgs []string) error {
 	return nil
 }
 
-func (f *fakeXbin) AskAgentStart(_ context.Context, sid string, a wsAgentStart, summary string) (wsRequest, error) {
+func (f *fakeXbin) AskAgentStart(ctx context.Context, sid string, a wsAgentStart, summary string) (wsRequest, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if _, err := f.tile(sid, a.Tile, false); err != nil {
 		return wsRequest{}, err
 	}
-	r, err := f.ask(sid, fakeStartCall(a), "session", summary)
+	r, err := f.ask(ctx, sid, fakeStartCall(a), "session", summary)
 	if err == nil {
 		f.requests[r.ID].Tile = a.Tile
 	}
@@ -776,11 +845,11 @@ func (f *fakeXbin) AgentStart(_ context.Context, sid string, a wsAgentStart, tic
 	return *ag, nil, nil
 }
 
-func (f *fakeXbin) AskTileCreate(_ context.Context, sid string, t wsTileCreate, summary string) (wsRequest, error) {
+func (f *fakeXbin) AskTileCreate(ctx context.Context, sid string, t wsTileCreate, summary string) (wsRequest, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	body, _ := json.Marshal(t)
-	return f.ask(sid, wsCall{Method: "POST", Path: "/api/xbin/templates/new", Body: body}, "template", summary)
+	return f.ask(ctx, sid, wsCall{Method: "POST", Path: "/api/xbin/templates/new", Body: body}, "template", summary)
 }
 
 func (f *fakeXbin) TileCreate(_ context.Context, sid string, t wsTileCreate, ticket string, dry bool) (string, *wsDry, error) {
@@ -886,13 +955,18 @@ func (f *fakeXbin) Templates(context.Context, string) ([]wsTemplate, error) {
 		{ID: "starter", Name: "Starter", Description: "A blank static component"}, {ID: "agent", Name: "AI Agent", Description: "An assistant"}}, nil
 }
 
-func (f *fakeXbin) Propose(_ context.Context, sid, title string, items []xbin.Change) (wsChangeSet, error) {
+func (f *fakeXbin) Propose(ctx context.Context, sid, title string, items []xbin.Change) (wsChangeSet, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if !f.state.AdminChanges {
 		return wsChangeSet{}, &xbin.DelegateError{Status: 403, Refusal: "admin-read", Message: "admin changes aren't on"}
 	}
 	cs := &wsChangeSet{ID: f.id("cs"), Title: title, State: "proposed"}
+	if old := wsReplacesOf(ctx); old != "" {
+		if err := f.fakeReplaceSet(old, cs.ID); err != nil {
+			return wsChangeSet{}, err
+		}
+	}
 	for i, it := range items {
 		item := xbin.ChangeSetItem{N: i + 1, Kind: it.Kind, Line: "xbin's line for " + it.Kind}
 		if it.Kind == "binding.set" {
@@ -910,19 +984,24 @@ func (f *fakeXbin) Propose(_ context.Context, sid, title string, items []xbin.Ch
 // needsAdmin for a person who is none), a line that names a tile an
 // earlier line creates needing that line.
 func (f *fakeXbin) ProposePlan(ctx context.Context, sid, title string, items []xbin.Change) (wsChangeSet, error) {
-	return f.plan(sid, title, items, false)
+	return f.plan(ctx, sid, title, items, false)
 }
 
 // DescribePlan is xbind's dry run of a plan: described, not kept.
-func (f *fakeXbin) DescribePlan(_ context.Context, sid, title string, items []xbin.Change) (wsChangeSet, error) {
-	return f.plan(sid, title, items, true)
+func (f *fakeXbin) DescribePlan(ctx context.Context, sid, title string, items []xbin.Change) (wsChangeSet, error) {
+	return f.plan(ctx, sid, title, items, true)
 }
 
-func (f *fakeXbin) plan(sid, title string, items []xbin.Change, dry bool) (wsChangeSet, error) {
+func (f *fakeXbin) plan(ctx context.Context, sid, title string, items []xbin.Change, dry bool) (wsChangeSet, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if _, err := f.handle(sid); err != nil {
 		return wsChangeSet{}, err
+	}
+	if old := wsReplacesOf(ctx); old != "" && !dry { // replaced whole, in the same step (D265)
+		if err := f.fakeReplaceSet(old, "a plan"); err != nil {
+			return wsChangeSet{}, err
+		}
 	}
 	if dry && f.noDryRun {
 		f.note("DescribePlan")

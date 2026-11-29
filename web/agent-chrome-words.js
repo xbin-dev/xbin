@@ -331,7 +331,7 @@ export function settled(req) {
     case 'used': return `Allowed by you, and used${at}`;
     case 'denied': return `Denied by you${at}`;
     case 'expired': return 'Expired — not approved within 24 hours.';
-    case 'withdrawn': return req.withdrawnBy === 'xbin' ? 'Withdrawn by xbin when your agent was stopped' : 'Withdrawn by the agent';
+    case 'withdrawn': return req.withdrawnBy === 'xbin' ? 'Withdrawn by xbin when your agent was stopped' : req.replacedBy ? 'Replaced by your agent with a newer request' : 'Withdrawn by the agent';
     case 'pending': return 'Waiting for your approval';
     case 'failed': return req.failure && req.failure.why ? `${FAILED_HEAD}: ${req.failure.why}` : FAILED_HEAD;
   }
@@ -655,6 +655,7 @@ function asking(row) {
   const [, what, rest] = m;
   if (what === 'sessions') return row.method === 'POST' && !rest ? 'Began a session' : row.method === 'DELETE' ? 'Ended a session' : "Updated its session's record";
   if (row.method === 'POST' && !rest) return what === 'requests' ? 'Asked for your approval' : 'Proposed admin changes';
+  if (row.method === 'DELETE' && row.under === 'replaced') return what === 'requests' ? 'Replaced a request with a new one' : 'Replaced proposed changes with new ones'; // (D265)
   return row.method === 'DELETE' ? (what === 'requests' ? 'Withdrew a request' : 'Withdrew proposed admin changes') : '';
 }
 

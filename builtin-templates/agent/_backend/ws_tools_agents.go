@@ -58,25 +58,27 @@ func wsAgentTools() []coordTool {
 				"Pass harness, model or mode only when your person named one: their own choice for the tile and their preference come first (the brief's answer says them). " +
 				"The session is theirs to see and answer; you are told when it ends a turn, fails, or asks them a question.",
 			Parameters: obj(nil, map[string]any{
-				"brief":   coordIntProp("the brief's number (from tile_agent_brief)"),
-				"resume":  strProp("instead of a brief: the number of a tile agent that stopped or failed (#3), to continue it where it was"),
-				"harness": strProp("only when your person named one: the coding agent they asked for (an id: claude, codex, opencode, …) — a suggestion they see; their pick on the approval wins"),
-				"model":   strProp("only when your person named one: the model they asked for — a suggestion"),
-				"mode":    strProp("only when your person named one: the mode they asked for — a suggestion they see; a bypass mode (one that skips every check) is never picked for them"),
-				"new":     map[string]any{"type": "boolean", "description": "true: a new session even where one you started is idle on the tile (say why in reason)"},
-				"reason":  strProp("with new: why a new session rather than the one there — shown to your person"),
-				"dry_run": wsDryProp(),
+				"brief":    coordIntProp("the brief's number (from tile_agent_brief)"),
+				"resume":   strProp("instead of a brief: the number of a tile agent that stopped or failed (#3), to continue it where it was"),
+				"harness":  strProp("only when your person named one: the coding agent they asked for (an id: claude, codex, opencode, …) — a suggestion they see; their pick on the approval wins"),
+				"model":    strProp("only when your person named one: the model they asked for — a suggestion"),
+				"mode":     strProp("only when your person named one: the mode they asked for — a suggestion they see; a bypass mode (one that skips every check) is never picked for them"),
+				"new":      map[string]any{"type": "boolean", "description": "true: a new session even where one you started is idle on the tile (say why in reason)"},
+				"reason":   strProp("with new: why a new session rather than the one there — shown to your person"),
+				"replaces": wsReplacesProp(),
+				"dry_run":  wsDryProp(),
 			})}},
-			Run: wsTool(wsStartTool)},
+			Run: wsTool(wsReplacing(false, wsStartTool))},
 		{Write: true, Spec: toolSpec{Type: "function", Function: funcDef{Name: "tile_agent_message",
 			Description: "Send a message to a tile agent you started: a correction, an answer to something it reported, the next piece of work — the way to follow up in the session that is there. Tile agents normally act without asking, so a message to one is shown to your person and goes when they allow it — the whole text, exactly, once: this tool files it and answers pending. File it and carry on; don't ask them in chat first, and don't open a new session to avoid it. A tile agent in a mode that asks takes your messages as they are. Keep within what the brief was for. " +
 				"If the session waits for your person (a permission request, a question of its own), your message is held until they answered: you never answer for them, and nothing you send counts as their answer. Not for a session you didn't start.",
 			Parameters: obj([]string{"agent", "text"}, map[string]any{
-				"agent":   agent,
-				"text":    strProp("the message, complete in itself"),
-				"dry_run": wsDryProp(),
+				"agent":    agent,
+				"text":     strProp("the message, complete in itself"),
+				"replaces": wsReplacesProp(),
+				"dry_run":  wsDryProp(),
 			})}},
-			Run: wsTool(wsMessageTool)},
+			Run: wsTool(wsReplacing(false, wsMessageTool))},
 		// tile_agent_status: folded into tile_agent_result (D246) — not offered any more (wsSpecs), and still
 		// answered, for one release, for a conversation whose history calls it
 		{Spec: toolSpec{Type: "function", Function: funcDef{Name: "tile_agent_status",
@@ -200,7 +202,7 @@ func wsBriefTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (str
 	}
 	return fmt.Sprintf("Brief %d for %s is in front of your person, who can edit it. Nothing has started.%s "+
 		"Next: tile_agent_start {\"brief\": %d} — xbin shows them the brief as it will be sent and asks them to allow the start. "+
-		"If they asked you to change the brief instead, write a new one.", b.ID, t.name(), on, b.ID), nil
+		"If they ask you to change it, write a new brief — and if this one's start already waits for them, start the new one with replaces: that request's number, so the new one takes its place.", b.ID, t.name(), on, b.ID), nil
 }
 
 // --- starting ------------------------------------------------------------------------
@@ -326,7 +328,9 @@ func wsStartTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (st
 			// a new brief" and briefed the work anew instead of resuming it: the real-model run, 2026-11-17)
 			return "", fmt.Errorf("brief %d was started already (tile_agents lists its tile agent). To continue that tile agent where it stopped — it failed, or a restart cut it off — tile_agent_start {\"resume\": its number}; write a new brief only for new work", b.ID)
 		case "asked":
-			return "", fmt.Errorf("brief %d already waits for your person's decision: don't ask twice", b.ID)
+			if rp := wsReplaceFrom(ctx); rp == nil || rp.old.Brief != b.ID { // (its own start, replaced: a suggestion changed)
+				return "", fmt.Errorf("brief %d already waits for your person's decision: don't ask twice — to change what was asked, start it with replaces: that request's number", b.ID)
+			}
 		case "replaced":
 			return "", fmt.Errorf("brief %d was replaced by a newer one for %s (tile_agents lists them)", b.ID, b.Tile)
 		}
@@ -352,6 +356,11 @@ func wsStartTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (st
 	if n := ag.db.wsOne(`SELECT count(*) FROM ws_agents WHERE run_id=? AND status IN ('starting','running','idle')`, s.Run); n >= wsAgentsLive && cont == nil {
 		return "", fmt.Errorf("this session already has %d tile agents open (at most %d): let one finish, or message one of them", n, wsAgentsLive)
 	}
+	// another start of this conversation's on the tile still waits: said, so a brief meant to change it is filed as its replacement (D265)
+	var also *wsReq
+	if wsReplaceFrom(ctx) == nil {
+		also = ag.wsStartWaitingOn(s.Run, start.Tile)
+	}
 	var dry *wsDry
 	if err := ag.wsWith(ctx, s, func(sid string) (err error) { _, dry, err = wsX.AgentStart(ctx, sid, start, "", true); return }); err != nil {
 		return "", err
@@ -369,13 +378,14 @@ func wsStartTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (st
 	}
 	body, _ := json.Marshal(start)
 	req := &wsReq{Kind: wsReqSession, Tile: start.Tile, Title: title, Method: "POST", Path: "/api/xbin/term/sessions", Body: body}
-	var ask func(string) (wsRequest, error)
+	wsMarkReplace(ctx, req)
+	var ask func(context.Context, string) (wsRequest, error)
 	if dry.NeedsApproval {
 		summary := wsStartSummary(start, brief)
 		if newWhy != "" {
 			summary = clip("A new session: "+newWhy+"\n"+summary, 600)
 		}
-		ask = func(sid string) (wsRequest, error) {
+		ask = func(ctx context.Context, sid string) (wsRequest, error) {
 			return wsX.AskAgentStart(ctx, sid, start, summary)
 		}
 	} else if brief != nil {
@@ -399,6 +409,9 @@ func wsStartTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (st
 		go ag.wsDecideByID(req.ID)
 	}
 	ag.wsChanged(s.Run, "request")
+	if also != nil {
+		out += fmt.Sprintf(" Request %d (%s) also waits for your person on this tile: if this brief was meant to change that one, take it back now (request_withdraw %d) — next time file the new one with replaces, so they never see both.", also.ID, wsPlain(also.Title), also.ID)
+	}
 	if cont != nil {
 		out += fmt.Sprintf(" It continues tile agent #%d (%s), which is idle there: the brief goes to it as a follow-up and no new session opens — unless your person starts a new one on the approval.", cont.ID, wsAgentWords(cont))
 	} else if w := ag.wsSignedOutStart(ctx, s, start.Tile, start.Harness); w != "" {
@@ -408,6 +421,15 @@ func wsStartTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (st
 		out += " " + there
 	}
 	return out, nil
+}
+
+// wsStartWaitingOn is this conversation's start on tile that waits for its
+// person, nil when none does.
+func (ag *Agent) wsStartWaitingOn(run int64, tile string) *wsReq {
+	if rows := ag.db.wsReqs(`WHERE run_id=? AND kind=? AND tile=? AND state IN ('pending','approved') ORDER BY id DESC LIMIT 1`, run, wsReqSession, tile); len(rows) > 0 {
+		return rows[0]
+	}
+	return nil
 }
 
 // wsIdleAgentOn is this conversation's own live tile agent on tile that is
@@ -580,17 +602,19 @@ func wsMessageTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (s
 		if _, err := ag.db.q.Exec(`INSERT INTO ws_held (agent_id, text, created_ms) VALUES (?, ?, ?)`, row.ID, text, nowMs()); err != nil {
 			return "", err
 		}
+		wsReplaceRan(ctx) // held to go in: what it was to replace is obsolete
 		return fmt.Sprintf("Held, not delivered: tile agent #%d %s Your message goes in after they answered — it is not their answer, and you can't give one. Tell your person it waits for them.", row.ID, wsWaitsWords(row)), nil
 	}
 	var outcome string
 	err = ag.wsWith(ctx, s, func(sid string) (err error) { outcome, err = wsX.AgentSay(ctx, sid, row.Session, text); return })
 	if errors.Is(err, xbin.ErrSessionMode) {
 		// it acts without asking — the usual (D251): the message is its person's to approve, exactly that text, once
-		return ag.wsAskMessage(ctx, s, row, text)
+		return ag.wsAskMessage(ctx, s, row, text, true)
 	}
 	if err != nil {
 		return "", err
 	}
+	wsReplaceRan(ctx) // delivered: what it was to replace is obsolete
 	switch outcome {
 	case "steered":
 		return fmt.Sprintf("Delivered to tile agent #%d: it takes it at its next step.", row.ID), nil
@@ -603,11 +627,16 @@ func wsMessageTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (s
 // wsAskMessage files a message to row's session for its person's approval:
 // the session acts without asking — the usual (D251) — so what it is told is
 // theirs to approve, the whole text, once (D250).
-func (ag *Agent) wsAskMessage(ctx context.Context, s *wsSession, row *wsAgentRow, text string) (string, error) {
+// mark: it is the tool's own filing, which takes the place of what the tool
+// replaces (a held message's, filed on a read, never does).
+func (ag *Agent) wsAskMessage(ctx context.Context, s *wsSession, row *wsAgentRow, text string, mark bool) (string, error) {
 	c := messageCall(row.Session, text)
 	req := &wsReq{Kind: wsReqMessage, Tile: row.Tile, Title: fmt.Sprintf("send a message to tile agent #%d in %s (it acts without asking)", row.ID, row.Tile),
 		Method: c.Method, Path: c.Path, Body: []byte(text)}
-	out, err := wsFile(ctx, ag, s, req, func(sid string) (wsRequest, error) {
+	if mark {
+		wsMarkReplace(ctx, req)
+	}
+	out, err := wsFile(ctx, ag, s, req, func(ctx context.Context, sid string) (wsRequest, error) {
 		return wsX.AskMessage(ctx, sid, row.Session, text, clip(text, 500))
 	})
 	if err != nil {

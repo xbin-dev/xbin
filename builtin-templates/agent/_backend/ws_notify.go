@@ -590,6 +590,9 @@ type wsDone struct {
 	Via     string
 	Status  int    // the HTTP status of the call that ran
 	Result  string // one line
+	// Told: the conversation was told in a tool's answer (its own withdrawal,
+	// D265) — no update is owed
+	Told bool
 }
 
 // wsOutcome is wsSettled for an end nobody chose a grant for: who ended it
@@ -607,10 +610,10 @@ func (ag *Agent) wsOutcome(r *wsReq, state, outcome string) {
 // at its next step.
 func (ag *Agent) wsSettled(r *wsReq, d wsDone) {
 	// (an outcome not delivered yet is kept: a plan's waiting line may end before its decision was told)
-	res, err := ag.db.q.Exec(`UPDATE ws_requests SET state=?, outcome=CASE WHEN owed=1 AND outcome<>'' THEN outcome || char(10) || ? ELSE ? END, decided_ms=?, owed=1,
+	res, err := ag.db.q.Exec(`UPDATE ws_requests SET state=?, outcome=CASE WHEN owed=1 AND outcome<>'' THEN outcome || char(10) || ? ELSE ? END, decided_ms=?, owed=?,
 		grant_scope=?, grant_until_ms=?, decided_by=?, decided_via=?, result_status=?, result=?
 		WHERE id=? AND state IN ('pending','approved','proposed','applying','running','waiting','retry')`,
-		d.State, d.Outcome, d.Outcome, nowMs(), d.Grant, d.Until, d.By, d.Via, d.Status, d.Result, r.ID)
+		d.State, d.Outcome, d.Outcome, nowMs(), !d.Told, d.Grant, d.Until, d.By, d.Via, d.Status, d.Result, r.ID)
 	if err != nil {
 		return
 	}
@@ -787,7 +790,7 @@ func (ag *Agent) wsFlushHeld(ctx context.Context, s *wsSession, row *wsAgentRow)
 		if errors.Is(err, xbin.ErrSessionMode) {
 			// it acts without asking — the usual (D251): each held text is filed for its person's approval, the whole
 			// text, once — never dropped; one xbind won't take a request for stays held, tried again
-			if _, ferr := ag.wsAskMessage(ctx, s, row, texts[i]); ferr != nil {
+			if _, ferr := ag.wsAskMessage(ctx, s, row, texts[i], false); ferr != nil {
 				return
 			}
 			_, _ = ag.db.q.Exec(`DELETE FROM ws_held WHERE id=?`, id)

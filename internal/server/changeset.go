@@ -132,7 +132,11 @@ func (s *Server) apiChangeSetNew(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
 	var in changeSetBody
 	if err := DecodeJSON(r, &in); err != nil || in.DryRun || len(in.Items) == 0 {
-		WriteError(w, http.StatusBadRequest, "need {title, items: [{kind, args, why?}]} with at least one operation", delegationDocs)
+		WriteError(w, http.StatusBadRequest, "need {title, items: [{kind, args, why?}], replaces?} with at least one operation", delegationDocs)
+		return
+	}
+	replaces, ok := replacement(w, in.Replaces, false)
+	if !ok {
 		return
 	}
 	if len(in.Items) > delegation.MaxItems {
@@ -149,20 +153,34 @@ func (s *Server) apiChangeSetNew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.holdAccessLines(planAgent{p: a.p}, items, tiles) // a person's access, a builtin's update: held to what the conversation may touch (changeset_access.go)
-	cs, err := s.Delegation.NewChangeSet(delegation.ChangeSet{User: a.user, Agent: a.p.Agent, Title: in.Title, Items: items, Session: a.p.AgentSession})
+	cs, err := s.Delegation.NewChangeSet(delegation.ChangeSet{User: a.user, Agent: a.p.Agent, Title: in.Title, Items: items, Session: a.p.AgentSession, Replaces: replaces})
+	if !s.proposed(w, a, cs, err) {
+		return
+	}
+	WriteJSON(w, http.StatusOK, s.setFor(a, cs))
+}
+
+// proposed answers a refused proposal (false), or tells of a new one: its
+// own notice, and — when it replaced one — that one's (D265).
+func (s *Server) proposed(w http.ResponseWriter, a delegateActor, cs delegation.ChangeSet, err error) bool {
 	switch {
 	case errors.Is(err, delegation.ErrTooManySets):
 		WriteError(w, http.StatusConflict, err.Error(), delegationDocs)
-		return
+		return false
 	case errors.Is(err, delegation.ErrSetTooLarge):
 		WriteError(w, http.StatusRequestEntityTooLarge, err.Error(), delegationDocs)
-		return
+		return false
+	case err != nil && refuseReplace(w, err):
+		return false
 	case err != nil:
 		WriteError(w, http.StatusBadRequest, err.Error(), delegationDocs)
-		return
+		return false
+	}
+	if cs.Replaces != nil {
+		s.replaced(a, "changeset", cs.Replaces.ID)
 	}
 	s.delegateEvent(a.user, "changeset", cs.ID)
-	WriteJSON(w, http.StatusOK, s.setFor(a, cs))
+	return true
 }
 
 // apiChangeSets — GET /delegate/changesets: the person, their agent's page
@@ -200,9 +218,11 @@ func (s *Server) apiChangeSet(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, s.setFor(a, cs))
 }
 
-// endChangeSet moves an open set to state (withdrawn, rejected).
-func (s *Server) endChangeSet(w http.ResponseWriter, a delegateActor, id, state string) bool {
-	if cur, ok := s.Delegation.ChangeSet(a.user, id); ok && !cur.Open() && unsettled(cur) && (cur.From == "" || a.own) {
+// endChangeSet moves an open set to state (withdrawn, rejected). onlyOpen:
+// a decided one is 409 {error, id, state}, whatever of it still waits.
+// The agent ends only a set it proposed (D265).
+func (s *Server) endChangeSet(w http.ResponseWriter, a delegateActor, id, state string, onlyOpen bool) bool {
+	if cur, ok := s.Delegation.ChangeSet(a.user, id); ok && !onlyOpen && !cur.Open() && unsettled(cur) && (cur.From == "" || a.own) && (!a.agent || cur.Agent == a.p.Agent) {
 		// decided, with a line that still waits — for xbind, or with the
 		// admins: taking the plan back ends both, here and in every admin's
 		// copy. The person's own act, or their agent's (it only narrows)
@@ -217,8 +237,8 @@ func (s *Server) endChangeSet(w http.ResponseWriter, a delegateActor, id, state 
 	}
 	cs, err := s.Delegation.UpdateChangeSet(a.user, id, func(cs *delegation.ChangeSet) error {
 		switch {
-		case cs.From != "" && !a.own:
-			return delegation.ErrNoChangeSet // another person's request: the admin's own to decide
+		case cs.From != "" && !a.own, a.agent && cs.Agent != a.p.Agent:
+			return delegation.ErrNoChangeSet // another person's request: the admin's own to decide; another agent's proposal
 		case !cs.Open():
 			return delegation.ErrSetNotOpen
 		}
@@ -240,7 +260,7 @@ func (s *Server) endChangeSet(w http.ResponseWriter, a delegateActor, id, state 
 		WriteError(w, http.StatusNotFound, err.Error(), delegationDocs)
 		return false
 	case errors.Is(err, delegation.ErrSetNotOpen):
-		WriteError(w, http.StatusConflict, err.Error(), delegationDocs)
+		WriteJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "id": cs.ID, "state": cs.State, "docs": delegationDocs})
 		return false
 	case err != nil:
 		WriteError(w, http.StatusInternalServerError, "the change set can't be written", delegationDocs)
@@ -251,11 +271,12 @@ func (s *Server) endChangeSet(w http.ResponseWriter, a delegateActor, id, state 
 	return true
 }
 
-// apiChangeSetWithdraw — DELETE /delegate/changesets/{id}: the agent takes
-// its proposal back (or the person dismisses it).
+// apiChangeSetWithdraw — DELETE /delegate/changesets/{id}[?open=1]: the
+// agent takes its proposal back (or the person dismisses it); with open=1
+// only while it is still proposed — a decided set is left as it is (D265).
 func (s *Server) apiChangeSetWithdraw(w http.ResponseWriter, r *http.Request) {
 	if a, ok := s.delegateCaller(w, r, true, false, true); ok {
-		s.endChangeSet(w, a, r.PathValue("id"), delegation.SetWithdrawn)
+		s.endChangeSet(w, a, r.PathValue("id"), delegation.SetWithdrawn, r.URL.Query().Get("open") == "1")
 	}
 }
 
@@ -276,7 +297,7 @@ func (s *Server) apiChangeSetReject(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if s.endChangeSet(w, a, r.PathValue("id"), delegation.SetRejected) && body.Via != "" {
+	if s.endChangeSet(w, a, r.PathValue("id"), delegation.SetRejected, false) && body.Via != "" {
 		s.delegateAudit(delegation.Call{User: a.user, Method: "POST", Path: "/api/xbin/delegate/changesets/" + r.PathValue("id") + "/reject",
 			Class: "decision:" + delegation.SetRejected, Effect: true, Status: http.StatusOK, Ticket: r.PathValue("id"), Via: body.Via})
 	}
@@ -756,4 +777,7 @@ type changeSetBody struct {
 	// xbind's words, with what an agent may read of it — and propose
 	// nothing: no set is kept, nobody is told.
 	DryRun bool `json:"dryRun"`
+	// Replaces: the id of an open proposal of this agent's that this one
+	// replaces — withdrawn in the same step (D265, delegatereplace.go).
+	Replaces string `json:"replaces"`
 }

@@ -7565,3 +7565,72 @@ here: cut from the old end, never reword.
     shell whose home was judged anew, while the agent session kept the
     home it started on: the shell takes that session's home now
     (`/ws/term?for=`), read from the session, only ever narrower.
+
+- **D265 — An agent changes what waits for its person by replacing it, in
+  one step; it withdraws only its own (2026-11-29; docs/protocol/
+  delegation.md §Withdrawing and replacing, docs/workspace-agent.md §How
+  approvals work).** The owner: "Workspace agent: agents can't
+  modify/withdraw proposals." Once filed, a request, a plan or admin
+  changes sat in "Waiting for you" for 24 hours (7 days) whatever its
+  person said next; the model could only file another beside it.
+  - **Replace, never edit in place.** An approval binds exact content —
+    the ticket is the method, path, query, body and type the person saw,
+    a plan's line is pinned to its sentence and what it resolved to. An
+    edit in place would mean either re-describing and re-pinning a request
+    under its old id — every client, push and log that named the id would
+    then name content nobody saw under it, a sheet open on it would Allow
+    other words than it showed, and "already decided" would have to be
+    told apart from "edited meanwhile" — or a second, softer approval kind.
+    A new request is none of that: judged, described, shown and decided
+    as any other, with its own id, 24 hours and push. What makes it a
+    *modification* for the person is only that the old one goes in the
+    same step: `replaces: <id>` on `POST /delegate/requests`,
+    `/delegate/changesets` and `/delegate/plans`, handled under the lock
+    the person's list is read under (a change set's two files under the
+    sets' lock, the old one written first: a crash between leaves nothing
+    waiting twice). The old one is `withdrawn` with `replacedBy`; an
+    approved and unused ticket of it ends with it; a standing approval
+    given on it is the person's separate choice and stays. A plan is
+    replaced whole: one review.
+  - **Only what still waits, only the agent's own.** Pending, approved and
+    unused, or a start that failed and its person may try again; a
+    proposal nobody decided. Anything else is 409 with its state — the
+    model is told what became of it and nothing is filed. Withdraw scoped
+    by person alone, so any holder of the person's could take back
+    another's: a holder now reaches only what it filed (404, as another
+    person's), and `DELETE …/changesets/<id>?open=1` withdraws only a
+    proposal still proposed — the agent's plain DELETE of a decided plan
+    cancels its waiting line (§Lines that wait), which the model's own
+    withdrawal must never do on its own.
+  - **xbind's words, not the agent's.** The new one carries `replaces:
+    {id, created, line}` — xbind's sentence for the sheet and the review
+    ("This replaces an earlier request from your agent, which is now
+    withdrawn: nothing you allowed for that one carries over."); the row
+    says "replaces an earlier request" in the chrome's own words. The log
+    gets a row for the old one (`under: "replaced"`), the old one's
+    notification is taken back as for any withdrawal.
+  - **The model's side**: `replaces` on every tool that files (one more
+    argument rather than a tool per kind), `request_withdraw`, and
+    `pending_requests`, the read of what waits with the numbers —
+    `admin_changes` lists admin batches only, and the notify state is not
+    the model's to read. The backend looks a number up among the
+    conversation's own rows only. A replacement of what was decided
+    meanwhile reads it again at xbind, records it, and says it in the
+    answer — not again as an update. The prompt asks for it once, for the
+    person's word or a mistake found, never withdraw-and-refile; xbind's
+    caps (20 pending, 200 kept, 10 open sets) bound a loop anyway.
+  - **Compat.** An xbind before this reads its bodies strictly: the field
+    is its 400 that lists the fields without `replaces`. The backend then
+    withdraws the old one first and files after — never both waiting, in
+    two steps. A backend before this never sends the field.
+  - **Rejected:** a `PATCH /delegate/requests/<id>` (the edit in place
+    above); withdrawing and filing as two calls from the backend (the
+    person sees both, a notification for each, and a crash between
+    leaves the wrong one); a dedicated `*_replace` tool per kind (the
+    tool list grows by eight, and the model must pick the tool by the
+    kind of what it replaces anyway); refusing a second start on a tile
+    while one waits (it blocked separate work; the answer says the other
+    one waits and how to take it back).
+  - **Not done:** the app's sheet doesn't show the "replaces" line yet (its
+    Needs you follows xbind's state: the old one leaves it, its
+    notification goes).

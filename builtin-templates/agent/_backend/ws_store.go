@@ -164,6 +164,9 @@ func (d *DB) addWsSchema() error {
 		`ALTER TABLE ws_briefs ADD COLUMN xbin TEXT NOT NULL DEFAULT ''`,
 		// the model a tile agent runs on, as xbind last read it (D250: what the conversation is told of what is there)
 		`ALTER TABLE ws_agents ADD COLUMN model TEXT NOT NULL DEFAULT ''`,
+		// a request that replaced another (D265): the one it replaced, and on that one the one that replaced it
+		`ALTER TABLE ws_requests ADD COLUMN replaces INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE ws_requests ADD COLUMN replaced_by INTEGER NOT NULL DEFAULT 0`,
 	} {
 		_, _ = d.q.Exec(q)
 	}
@@ -373,6 +376,11 @@ type wsReq struct {
 	// is decided.
 	Plan  bool         `json:"plan,omitempty"`
 	Lines []wsPlanLine `json:"lines,omitempty"`
+	// Replaces is the request of this conversation's this one replaced
+	// (D265: the agent changed what waited); ReplacedBy, on that one, the
+	// one that replaced it.
+	Replaces   int64 `json:"replaces,omitempty"`
+	ReplacedBy int64 `json:"replacedBy,omitempty"`
 }
 
 // wsReqWaiting is a decided plan's state while a line of it waits for
@@ -401,12 +409,12 @@ func (r *wsReq) open() bool {
 }
 
 const wsReqCols = `id, run_id, kind, ref, call_id, tile, title, method, path, body, ctype, brief_id, state, outcome, owed, created_ms, decided_ms,
-	grant_scope, grant_until_ms, decided_by, decided_via, result_status, result, expires_ms`
+	grant_scope, grant_until_ms, decided_by, decided_via, result_status, result, expires_ms, replaces, replaced_by`
 
 func scanWsReq(scan func(...any) error) (*wsReq, error) {
 	var r wsReq
 	err := scan(&r.ID, &r.Run, &r.Kind, &r.Ref, &r.CallID, &r.Tile, &r.Title, &r.Method, &r.Path, &r.Body, &r.CType, &r.Brief,
-		&r.State, &r.Outcome, &r.Owed, &r.Created, &r.Decided, &r.Grant, &r.GrantUntil, &r.By, &r.Via, &r.ResultStatus, &r.Result, &r.Expires)
+		&r.State, &r.Outcome, &r.Owed, &r.Created, &r.Decided, &r.Grant, &r.GrantUntil, &r.By, &r.Via, &r.ResultStatus, &r.Result, &r.Expires, &r.Replaces, &r.ReplacedBy)
 	return &r, err
 }
 
@@ -431,9 +439,9 @@ func (d *DB) wsReq(id int64) (*wsReq, error) {
 
 func (d *DB) wsAddReq(r *wsReq) error {
 	r.Created = nowMs()
-	return d.q.QueryRow(`INSERT INTO ws_requests (run_id, kind, ref, call_id, tile, title, method, path, body, ctype, brief_id, state, created_ms, expires_ms)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		r.Run, r.Kind, r.Ref, r.CallID, r.Tile, r.Title, r.Method, r.Path, r.Body, r.CType, r.Brief, orStr(r.State, "pending"), r.Created, r.Expires).Scan(&r.ID)
+	return d.q.QueryRow(`INSERT INTO ws_requests (run_id, kind, ref, call_id, tile, title, method, path, body, ctype, brief_id, state, created_ms, expires_ms, replaces)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		r.Run, r.Kind, r.Ref, r.CallID, r.Tile, r.Title, r.Method, r.Path, r.Body, r.CType, r.Brief, orStr(r.State, "pending"), r.Created, r.Expires, r.Replaces).Scan(&r.ID)
 }
 
 // --- tile agents -------------------------------------------------------------------

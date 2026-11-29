@@ -64,6 +64,24 @@ async function sheetChecks({ page, S, check, refresh, sentTo, armed, text, shot,
     await page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve'));
     S.requests = S.requests.filter((r) => r.id !== 'h2'); await refresh();
 
+    // ---- a request or a proposal that replaces an earlier one (D265): xbind's line on the sheet and the review ----
+    const REPL = 'This replaces an earlier request from your agent, which is now withdrawn: nothing you allowed for that one carries over.';
+    S.requests.push(callReq('rp2', { created: iso(-450), replaces: { id: 'r1', created: iso(-900), line: REPL } }));
+    S.changesets.push({ ...changeSet('rp3'), replaces: { id: 'r0', created: iso(-900), line: 'This replaces an earlier proposal from your agent, which is now withdrawn.' } });
+    await refresh();
+    await review(page, 'request', 'rp2');
+    await page.waitForSelector(`${SHEET} [data-replaces]`);
+    check(await text(`${SHEET} [data-replaces]`) === REPL && /replaces an earlier request/.test(await text(`${SHEET} .foot`)),
+      `[${width}] a replacement's sheet: xbind's line, and the foot says it (${await text(`${SHEET} .foot`)})`);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve'));
+    await review(page, 'changeset', 'rp3');
+    await page.waitForSelector(`${DLG} [data-replaces]`);
+    check(/^This replaces an earlier proposal from your agent/.test(await text(`${DLG} [data-replaces]`)), `[${width}] a replacement's review: xbind's line`);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('bx-agent-changes'));
+    S.requests = S.requests.filter((r) => r.id !== 'rp2'); S.changesets = S.changesets.filter((c) => c.id !== 'rp3'); await refresh();
+
     // ---- a long body: the note says how much is shown, and Show all shows the rest ----
     const long = 'line of the body · '.repeat(260); // 4940 characters
     S.requests.push(callReq('l2', { created: iso(-400), body: long, bodySize: long.length + 260, bodyShown: true }));

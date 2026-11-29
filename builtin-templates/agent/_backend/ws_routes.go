@@ -491,25 +491,32 @@ func handleWsBriefPut(w http.ResponseWriter, r *http.Request) {
 		xbin.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	// a request filed for the old brief: asked again with the new one, on the same row
+	// a request filed for the old brief: asked again with the new one, on the same row — replacing the old one at
+	// xbind in the same step, so the person never has both waiting (D265)
 	for _, req := range agent.db.wsReqs(`WHERE run_id=? AND brief_id=? AND state='pending'`, s.Run, b.ID) {
 		if wsLocalRef(req.Ref) {
 			continue
 		}
 		start := wsStartOf(b, s.Owner)
 		var xr wsRequest
-		if err := agent.wsWith(r.Context(), s, func(sid string) (err error) {
-			xr, err = wsX.AskAgentStart(r.Context(), sid, start, wsStartSummary(start, b))
+		rctx := wsReplacingRef(r.Context(), req.Ref)
+		err := agent.wsWith(rctx, s, func(sid string) (err error) {
+			xr, err = wsX.AskAgentStart(rctx, sid, start, wsStartSummary(start, b))
 			return
-		}); err != nil {
+		})
+		var de *xbin.DelegateError
+		if errors.As(err, &de) && de.Refusal == "" && de.Status == http.StatusConflict {
+			var cur wsRequest
+			if agent.wsWith(r.Context(), s, func(sid string) (err error) { cur, err = wsX.Request(r.Context(), sid, req.Ref); return }) == nil && cur.decided() {
+				continue // decided meanwhile: a pass records what became of it, and tells the conversation
+			}
+		}
+		if err != nil {
 			wsWriteErr(w, err)
 			return
 		}
 		raw, _ := json.Marshal(start)
-		old := req.Ref
-		if _, err := agent.db.q.Exec(`UPDATE ws_requests SET ref=?, body=?, expires_ms=? WHERE id=? AND state='pending'`, xr.ID, raw, xr.Expires*1000, req.ID); err == nil {
-			_ = wsX.Withdraw(r.Context(), s.Handle, old)
-		}
+		_, _ = agent.db.q.Exec(`UPDATE ws_requests SET ref=?, body=?, expires_ms=? WHERE id=? AND state='pending'`, xr.ID, raw, xr.Expires*1000, req.ID)
 	}
 	b.Edited = b.Edited || textChanged
 	agent.wsChanged(s.Run, "brief")

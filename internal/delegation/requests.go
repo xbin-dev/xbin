@@ -186,6 +186,11 @@ type Request struct {
 	// agent's is Failed, and its person may try it again (an older backend
 	// gets the open's answer, as before).
 	Knows []string `json:"knows,omitempty"`
+	// Replaces is the earlier request of the same agent this one replaced
+	// (D265, replace.go), withdrawn when this one was filed; ReplacedBy, on
+	// that one, names this.
+	Replaces   *Replacement `json:"replaces,omitempty"`
+	ReplacedBy string       `json:"replacedBy,omitempty"`
 }
 
 // StartChoice is a person's pick on a tile agent start's approval (D250):
@@ -337,7 +342,9 @@ func (s *Store) saveRequests(p *person, user string, doc requestsDoc) error {
 
 // NewRequest stores a pending request for r.User: r's Agent, Kind, Method,
 // Target, Tile, ContentType, Summary and Preview, and body as the call's
-// body.
+// body. With r.Replaces (its ID) it replaces that request of r.Agent's in
+// the same step (D265): ErrNoRequest when there is no such request of
+// theirs, a *NotOpenError when it no longer waits — nothing is filed then.
 func (s *Store) NewRequest(r Request, body []byte) (Request, error) {
 	if s == nil {
 		return Request{}, ErrNoStore
@@ -356,7 +363,15 @@ func (s *Store) NewRequest(r Request, body []byte) (Request, error) {
 	if err != nil {
 		return Request{}, err
 	}
+	r.ID, r.ReplacedBy = util.RandomToken(12), ""
 	pending := 0
+	if r.Replaces != nil { // the one it replaces is withdrawn in this same step, and makes room
+		old, err := s.withdrawIn(&doc, r.Replaces.ID, orStr(r.Agent, "\x00"), r.ID)
+		if err != nil {
+			return Request{}, err
+		}
+		r.Replaces = &Replacement{ID: old.ID, Created: old.Created, Line: ReplacesRequestLine}
+	}
 	for _, e := range doc.Requests {
 		if e.State == Pending {
 			pending++
@@ -366,7 +381,7 @@ func (s *Store) NewRequest(r Request, body []byte) (Request, error) {
 		return Request{}, ErrTooMany
 	}
 	now := s.now().UTC().Truncate(time.Second)
-	r.ID, r.State, r.Grant = util.RandomToken(12), Pending, ""
+	r.State, r.Grant = Pending, ""
 	r.Created, r.Decided, r.Expires, r.DecidedVia = now, time.Time{}, now.Add(PendingTTL), ""
 	r.DecidedFrom, r.DecidedDevice = "", ""
 	r.BodySize, r.BodySHA256 = len(body), BodyHash(body)
@@ -556,9 +571,15 @@ func (s *Store) DecideAs(user, id string, d Decision) (Request, *Approval, error
 	return out, ap, s.saveRequests(p, user, doc)
 }
 
-// Withdraw takes back user's pending or approved request id (the agent no
-// longer wants it).
-func (s *Store) Withdraw(user, id string) (Request, error) {
+// Withdraw takes back user's request id that still waits for them —
+// pending, approved and unused, or a start that failed and may be tried
+// again (the agent no longer wants it, or the person dismisses it).
+func (s *Store) Withdraw(user, id string) (Request, error) { return s.WithdrawAs(user, id, "") }
+
+// WithdrawAs is Withdraw by agent: only a request that agent filed ("" —
+// the person — any of theirs). ErrNoRequest for none of its; a
+// *NotOpenError (ErrNotPending) for one that no longer waits.
+func (s *Store) WithdrawAs(user, id, agent string) (Request, error) {
 	if s == nil {
 		return Request{}, ErrNoStore
 	}
@@ -568,15 +589,13 @@ func (s *Store) Withdraw(user, id string) (Request, error) {
 	if err != nil {
 		return Request{}, err
 	}
-	i := slices.IndexFunc(doc.Requests, func(r Request) bool { return r.ID == id })
-	if i < 0 {
-		return Request{}, ErrNoRequest
+	r, err := s.withdrawIn(&doc, id, agent, "")
+	if err != nil {
+		if r != nil {
+			return *r, err
+		}
+		return Request{}, err
 	}
-	r := &doc.Requests[i]
-	if r.State != Pending && r.State != Approved {
-		return *r, ErrNotPending
-	}
-	r.State, r.Body, r.Decided = Withdrawn, "", s.now().UTC().Truncate(time.Second)
 	out := *r
 	return out, s.saveRequests(p, user, doc)
 }

@@ -78,7 +78,13 @@ type wsXbin interface {
 	Call(ctx context.Context, sid string, c wsCall) (wsAnswer, error)
 	Ask(ctx context.Context, sid string, c wsCall, summary string) (wsRequest, error)
 	Request(ctx context.Context, sid, id string) (wsRequest, error)
+	// Withdraw takes back a request of this agent's that still waits;
+	// WithdrawSet a proposal still proposed (D265: a decided one is left as
+	// it is, *xbin.DelegateError 409). A filing — Ask and its kin, Propose,
+	// ProposePlan — under wsReplacingRef(ctx, id) replaces that request or
+	// proposal in the same step.
 	Withdraw(ctx context.Context, sid, id string) error
+	WithdrawSet(ctx context.Context, sid, id string) error
 	// Standing are the person's standing approvals for this agent.
 	Standing(ctx context.Context, sid string) ([]wsStanding, error)
 
@@ -148,6 +154,20 @@ type wsXbin interface {
 
 // wsX is xbind for this process: the delegate client, or a test's fake.
 var wsX wsXbin = wsHTTP{}
+
+type wsReplacesKey struct{}
+
+// wsReplacingRef is ctx for one filing that replaces xbind's request or
+// proposal id (D265): xbind withdraws that one in the same step.
+func wsReplacingRef(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, wsReplacesKey{}, id)
+}
+
+// wsReplacesOf is the id a filing under ctx replaces ("" none).
+func wsReplacesOf(ctx context.Context) string {
+	id, _ := ctx.Value(wsReplacesKey{}).(string)
+	return id
+}
 
 // --- shapes ----------------------------------------------------------------------
 
