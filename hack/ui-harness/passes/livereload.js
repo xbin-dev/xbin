@@ -24,7 +24,7 @@
 // reserved) part 0 checks that the window is today's, and the rest prints
 // SKIP with the status it got.
 const path = require('path');
-const { URL, fs, sleep, login, closeCtx, settle, fr, waitFor, waitSel, openShell, usePersonalScreen, openTile, tileFrame, shot, checker, showPickers, PICKERS } = require('../lib');
+const { URL, fs, sleep, log, login, closeCtx, settle, fr, waitFor, waitSel, openShell, usePersonalScreen, openTile, tileFrame, shot, checker, showPickers, PICKERS } = require('../lib');
 
 const TILE = 'apps/reloady';
 const NODE = 'apps/crawler';
@@ -115,6 +115,12 @@ const termText = (page, tile) => page.locator(`${sel(tile)} bx-terminal`).first(
 async function waitTerm(page, tile, re, timeout = 10000) {
   const end = Date.now() + timeout;
   while (Date.now() < end) { if (re.test(await termText(page, tile))) return true; await sleep(200); }
+  // (what each of the window's terminals shows, for the failure's log)
+  const all = await page.locator(`${sel(tile)} bx-terminal`).evaluateAll((els) => els.map((el) => {
+    const t = el.testApi(); const out = []; for (let r = 0; r < 30; r++) out.push(t.screenLine(r));
+    return { session: el.getAttribute('session'), shown: el.checkVisibility?.(), text: out.join('\n').trim().slice(-400) };
+  })).catch((e) => e.message);
+  log(`livereload: ${tile}: no ${re} in the window's terminals: ${JSON.stringify(all)}`);
   return false;
 }
 async function newShell(page, tile) {

@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/test/portlease"
+	"github.com/xbin-dev/xbin/test/prebuilt"
 )
 
 var (
@@ -74,10 +75,10 @@ func TestMain(m *testing.M) {
 
 	bin := filepath.Join(tmp, "xbind")
 	xbindBin = bin
-	build := exec.Command("go", "build", "-o", bin, "./cmd/xbind")
-	build.Dir = repo
-	if out, err := build.CombinedOutput(); err != nil {
-		panic("build xbind: " + string(out))
+	// static, as a release builds it (and xbindtest does); a local run's
+	// build of it when there is one (test/prebuilt), alone in tmp either way
+	if err := prebuilt.Build(repo, bin, "./cmd/xbind", true); err != nil {
+		panic("build xbind: " + err.Error())
 	}
 
 	addr, _, err := portlease.Reserve() // the shared daemon's, for the run

@@ -14,20 +14,22 @@
 // A lease closes the window among everyone who takes one: a port is held by
 // an flock'ed file, one per port, in a directory all harnesses of this user
 // share, from the moment it is picked until its holder lets go (the test's
-// end). The kernel still doesn't know about leases: a process that binds :0
-// itself and keeps the socket can be given a leased port nobody has bound
-// yet. Harnesses that pick a port for something else to bind all come here,
-// so that is no harness's doing any more; xbindtest's daemons survive it
-// too (a first boot that loses its port picks another).
+// end). The kernel doesn't know about leases, so the ports are picked below
+// its ephemeral range, which it never hands out itself (to a :0 bind, or an
+// outgoing connection's source): only a program binding a fixed port there
+// can still take one; xbindtest's daemons survive that too (a first boot
+// that loses its port picks another).
 package portlease
 
 import (
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -62,25 +64,49 @@ func lease(port int) (*os.File, error) {
 // holder of a lease has or is about to bind, and answers it as host:port.
 // The port is the caller's until release, which may be called more than
 // once; a process that ends without it has let go too.
+//
+// It is picked below the kernel's ephemeral range
+// (net.ipv4.ip_local_port_range), which the kernel never hands out by
+// itself: a port from :0 is the kernel's to give again — to any program's
+// :0 bind and as any outgoing connection's source — while its holder's
+// program starts, and a local run's hundreds of test processes made that
+// happen ("bind: address already in use" on a leased port). Only a program
+// that binds a fixed port of that range can still take one.
 func Reserve() (addr string, release func(), err error) {
-	for range 100 {
-		ln, err := net.Listen("tcp", "127.0.0.1:0")
+	lo, hi := belowEphemeral()
+	for range 1000 {
+		port := lo + rand.IntN(hi-lo)
+		f, err := lease(port)
 		if err != nil {
 			return "", nil, err
 		}
-		tcp := ln.Addr().(*net.TCPAddr)
-		f, err := lease(tcp.Port)
-		ln.Close() // held until the lease is: nobody is given the port in between
-		if err != nil {
-			return "", nil, err
+		if f == nil {
+			continue // another harness holds it
 		}
-		if f != nil {
-			return tcp.String(), func() { f.Close() }, nil
+		ln, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port))
+		if err != nil { // bound by something else now
+			f.Close()
+			continue
 		}
-		// another harness holds it: its program is starting, or stopped and
-		// about to start again
+		ln.Close() // the lease holds it among the harnesses; the kernel won't give it out
+		return ln.Addr().String(), func() { f.Close() }, nil
 	}
-	return "", nil, errors.New("portlease: no free port that another harness doesn't hold")
+	return "", nil, errors.New("portlease: no free port below the ephemeral range that another harness doesn't hold")
+}
+
+// belowEphemeral is the range Reserve picks from: the 12000 ports under
+// the kernel's ephemeral range (32768–60999 by default: 20768–32767),
+// never under 10000.
+func belowEphemeral() (lo, hi int) {
+	hi = 32768
+	if b, err := os.ReadFile("/proc/sys/net/ipv4/ip_local_port_range"); err == nil {
+		if f := strings.Fields(string(b)); len(f) == 2 {
+			if n, err := strconv.Atoi(f[0]); err == nil && n > 11000 {
+				hi = n
+			}
+		}
+	}
+	return max(10000, hi-12000), hi
 }
 
 // Addr is Reserve for a test: host:port, held until the test and its

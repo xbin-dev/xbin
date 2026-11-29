@@ -7041,3 +7041,39 @@ here: cut from the old end, never reword.
     `CombinedOutput`: now the same 1 MiB. xbind's own fixed tools on its
     own data (gocryptfs, fusermount, newuidmap, go env, nvidia-smi, the
     release build) are left as they are.
+
+- **D261 — A local `make integration` runs as the machine has room, not
+  as four shards (2026-11-28; branch `speed/int`).** hack/testshard
+  (local.go, sched.go, pool.go, scratch.go, affected.go), test/prebuilt,
+  hack/integration.jsonc's `local`, docs/maintenance.md → "Integration
+  shards". CI keeps its shards unchanged.
+  - **What.** The suites' test binaries are built once and the helpers
+    (xbind, bx, xbin-vmagent, the fakes) once per run; tests are grouped
+    into processes by their times and run longest first under four
+    budgets: CPU tokens in a pool every local run of the user shares (an
+    equal share each while another waits), a machine-wide cap on test
+    processes (`max_procs`), RAM, and the scratch's bytes, inodes and the
+    user's quota. Every planned test must report a result.
+  - **Why a process cap and not the CPUs.** Measured on the 192-thread
+    box: a sandbox over fuse-overlayfs launches at ~40/s machine-wide
+    whatever the concurrency (8, 16 or 32 isolated boots at once: 43, 34,
+    42 confined runs/s; the kernel overlay ~180/s), and a fresh isolated
+    xbind's first boot is 47 confined git runs. With all 192 tokens the
+    first minute's ~60 boots took 78 s each and failed xbindtest's
+    minute; at 48 processes nothing timed out. The ceiling, not cores,
+    bounds the suite (~5,400 sandboxed confined runs in one run, more
+    sandboxes beside them): see the speed-int report for the product
+    levers (confined runs over the kernel overlay; one sandbox for a
+    first boot's repositories).
+  - **Why the latency tests wait for quiet instead of only being
+    pinned.** TestLatencyGoSaveToServing's dev case: 768 ms median alone,
+    2.8 s pinned to 8 cores of its own beside ~140 processes — the
+    contention is in the kernel and FUSE, not on the CPUs. So they start
+    when at most `alone_quiet` processes still run, which the run's last,
+    long, mostly waiting tests are.
+  - **Scratch.** systemd's /tmp has a million inodes and logind a per-user
+    quota (80 %), both shared with every session of the owner: the first
+    full-parallel run died of ENOSPC/EDQUOT. The run picks the RAM
+    filesystem with the most room for the user (quotactl_fd), budgets it,
+    removes a passed process's tree, and reports a full scratch as such,
+    never as test failures.

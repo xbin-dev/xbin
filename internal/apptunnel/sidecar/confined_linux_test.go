@@ -26,6 +26,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/apptunnel/sidecar/fakeiroh"
 	"github.com/xbin-dev/xbin/internal/apptunnel/wire"
 	"github.com/xbin-dev/xbin/internal/sandbox"
+	"github.com/xbin-dev/xbin/test/prebuilt"
 )
 
 func needSandbox(t *testing.T) {
@@ -42,10 +43,8 @@ func TestConfinedFake(t *testing.T) {
 	needSandbox(t)
 	// static, like the real one: the bare root has no libc
 	fake := filepath.Join(t.TempDir(), "fakeiroh")
-	build := exec.Command("go", "build", "-o", fake, "../../../hack/fakeiroh")
-	build.Env = append(os.Environ(), "CGO_ENABLED=0")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build fakeiroh: %v\n%s", err, out)
+	if err := prebuilt.Build(".", fake, "../../../hack/fakeiroh", true); err != nil {
+		t.Fatalf("build fakeiroh: %v", err)
 	}
 	s := New(Options{RunDir: t.TempDir(), Workspace: t.TempDir(), Binary: fake, Isolated: true, minBackoff: 50 * time.Millisecond})
 	defer s.Stop()
@@ -74,10 +73,8 @@ func TestConfinedFake(t *testing.T) {
 func TestConfinedMemfd(t *testing.T) {
 	needSandbox(t)
 	fake := filepath.Join(t.TempDir(), "fakeiroh")
-	build := exec.Command("go", "build", "-o", fake, "../../../hack/fakeiroh")
-	build.Env = append(os.Environ(), "CGO_ENABLED=0")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build fakeiroh: %v\n%s", err, out)
+	if err := prebuilt.Build(".", fake, "../../../hack/fakeiroh", true); err != nil {
+		t.Fatalf("build fakeiroh: %v", err)
 	}
 	bin, _ := os.ReadFile(fake)
 	var gz bytes.Buffer

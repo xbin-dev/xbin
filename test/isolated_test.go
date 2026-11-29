@@ -20,6 +20,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/test/portlease"
+	"github.com/xbin-dev/xbin/test/prebuilt"
 )
 
 // The isolated daemon (15-test-plan §5.1). Pinned and non-primary backends
@@ -368,11 +369,8 @@ func isoVMAgent(t *testing.T) string {
 	b := &isoVMAgentBuilt
 	b.once.Do(func() {
 		out := filepath.Join(filepath.Dir(xbindBin), "vmagent", "xbin-vmagent") // not beside xbind: the shared daemon stays as it was
-		cmd := exec.Command("go", "build", "-o", out, "./cmd/xbin-vmagent")
-		cmd.Dir = repo
-		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
-		if msg, err := cmd.CombinedOutput(); err != nil {
-			b.err = fmt.Errorf("building xbin-vmagent: %v\n%s", err, msg)
+		if err := prebuilt.Build(repo, out, "./cmd/xbin-vmagent", true); err != nil {
+			b.err = fmt.Errorf("building xbin-vmagent: %v", err)
 			return
 		}
 		b.path = out

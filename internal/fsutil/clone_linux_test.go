@@ -102,18 +102,35 @@ func TestCloneSparseKeepsHoles(t *testing.T) {
 }
 
 // reflinkDir is a dir where FICLONE works — the test's temp dir, else one
-// beside the package (a btrfs or XFS checkout when /tmp is a tmpfs) — or
-// skips.
+// in the user's cache directory, else one beside the package (a btrfs or
+// XFS home or checkout when /tmp is a tmpfs) — or skips. The checkout is
+// the last resort: a directory appearing in it makes every test that reads
+// the tree miss Go's test cache.
 func reflinkDir(t *testing.T) string {
 	t.Helper()
-	cands := []string{t.TempDir()}
-	if d, err := os.MkdirTemp(".", ".reflink-test-"); err == nil {
-		t.Cleanup(func() { os.RemoveAll(d) })
-		if abs, err := filepath.Abs(d); err == nil {
-			cands = append(cands, abs)
-		}
+	var bases []string
+	if c, err := os.UserCacheDir(); err == nil {
+		bases = append(bases, c)
 	}
-	for _, dir := range cands {
+	makers := []func() string{t.TempDir}
+	for _, base := range append(bases, ".") {
+		makers = append(makers, func() string {
+			d, err := os.MkdirTemp(base, ".reflink-test-")
+			if err != nil {
+				return ""
+			}
+			t.Cleanup(func() { os.RemoveAll(d) })
+			abs, _ := filepath.Abs(d)
+			return abs
+		})
+	}
+	var tried []string
+	for _, mk := range makers {
+		dir := mk()
+		if dir == "" {
+			continue
+		}
+		tried = append(tried, dir)
 		probe, probe2 := filepath.Join(dir, "p"), filepath.Join(dir, "p2")
 		sparseFile(t, probe, 1<<20, 0)
 		a, _ := os.Open(probe)
@@ -125,7 +142,7 @@ func reflinkDir(t *testing.T) string {
 			return dir
 		}
 	}
-	t.Skipf("no reflinks in %v", cands)
+	t.Skipf("no reflinks in %v", tried)
 	return ""
 }
 

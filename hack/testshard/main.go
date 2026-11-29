@@ -27,13 +27,15 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 )
 
 func main() {
 	if len(os.Args) < 2 {
 		usage()
+	}
+	if os.Args[1] == pinArg { // a local run's pinned test process (local.go)
+		pinAndExec(os.Args[2:])
 	}
 	root, err := repoRoot()
 	if err != nil {
@@ -156,6 +158,10 @@ func suiteSteps(p *plan, units []unit, weight map[string]float64, execWrap strin
 type shardFlags struct {
 	shard, profile, execWrap, logs string
 	unit                           bool
+	jobs                           int    // run without -shard: the tokens it holds at most (0: the machine's CPUs)
+	changed                        string // run without -shard: only the suites changes since this rev can affect
+	only                           string // run without -shard: only the tests whose <suite>/<Test> this matches
+	scratch                        string // run without -shard: the scratch root (default: XBIN_TEST_SCRATCH, else picked; scratch.go)
 }
 
 func parseShardFlags(name string, args []string) (shardFlags, error) {
@@ -165,7 +171,11 @@ func parseShardFlags(name string, args []string) (shardFlags, error) {
 	fs.StringVar(&f.profile, "profile", defaultProfile(), "timing profile")
 	fs.StringVar(&f.execWrap, "exec", "", "go test -exec for the delegated suites (empty: none; they skip)")
 	fs.BoolVar(&f.unit, "unit", false, "list: the unit shards")
-	fs.StringVar(&f.logs, "logs", "", "run without -shard: the shards' logs go here and stay (default: a temp dir, removed when green)")
+	fs.StringVar(&f.logs, "logs", "", "run without -shard: the processes' logs go here and stay (default: a temp dir, removed when green)")
+	fs.IntVar(&f.jobs, "jobs", 0, "run without -shard: hold at most this many tokens (CPUs' worth) at once; 0 = the machine's")
+	fs.StringVar(&f.changed, "changed", "", "run without -shard: only the suites that changes since this git rev can affect")
+	fs.StringVar(&f.scratch, "scratch", "", "run without -shard: the directory the test processes' trees go in (default: $XBIN_TEST_SCRATCH, else the RAM filesystem with the most room)")
+	fs.StringVar(&f.only, "only", "", "run without -shard: only the tests whose <suite>/<Test> this regexp matches (iterating)")
 	if err := fs.Parse(args); err != nil {
 		return f, err
 	}
@@ -235,6 +245,9 @@ func cmdList(root string, args []string) error {
 	}
 	if f.unit {
 		return listUnit(root, p, t, f)
+	}
+	if f.shard == "" {
+		return listLocal(root, p, t, f)
 	}
 	names, steps, after, err := planned(root, p, t, f)
 	if err != nil {
@@ -353,95 +366,17 @@ func cmdRun(root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	names, steps, after, err := planned(root, p, t, f)
+	if f.shard == "" {
+		return runLocal(root, p, t, f) // every suite on this machine (local.go)
+	}
+	_, steps, _, err := planned(root, p, t, f)
 	if err != nil {
 		return err
 	}
-	if f.shard != "" {
-		if bad := failed(runSteps(root, "shard "+f.shard, steps[f.shard], os.Stdout)); len(bad) > 0 {
-			return fmt.Errorf("shard %s: failed: %s", f.shard, strings.Join(bad, ", "))
-		}
-		return nil
+	if bad := failed(runSteps(root, "shard "+f.shard, steps[f.shard], os.Stdout)); len(bad) > 0 {
+		return fmt.Errorf("shard %s: failed: %s", f.shard, strings.Join(bad, ", "))
 	}
-	return runAll(root, names, steps, after, f.logs)
-}
-
-// runAll runs every shard and job at once, each into a log file of its own
-// (in logs, kept; else a temp dir, removed when all pass), and reports each
-// as it ends; then the after steps, by themselves, into after.log; the
-// failures' FAIL lines and tails at the end.
-func runAll(root string, names []string, steps map[string][]step, after []step, logs string) error {
-	dir, keep := logs, logs != ""
-	var err error
-	if keep {
-		err = os.MkdirAll(dir, 0o755)
-	} else {
-		dir, err = os.MkdirTemp("", "xbin-integration-")
-	}
-	if err != nil {
-		return err
-	}
-	fmt.Printf("make integration: %d shards and jobs at once, logs in %s\n", len(names), dir)
-	start := time.Now()
-	var (
-		mu  sync.Mutex
-		bad []string
-		wg  sync.WaitGroup
-	)
-	logOf := func(k string) string { return filepath.Join(dir, strings.ReplaceAll(k, "/", "-of-")+".log") }
-	for _, k := range names {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			lf, err := os.Create(logOf(k))
-			if err != nil {
-				mu.Lock()
-				bad = append(bad, k+": "+err.Error())
-				mu.Unlock()
-				return
-			}
-			res := runSteps(root, k, steps[k], lf)
-			_ = lf.Close()
-			mu.Lock()
-			defer mu.Unlock()
-			if f := failed(res); len(f) > 0 {
-				bad = append(bad, k)
-				fmt.Printf("  %-6s FAIL (%s) after %.0fs — %s\n", k, strings.Join(f, ", "), time.Since(start).Seconds(), logOf(k))
-			} else {
-				fmt.Printf("  %-6s ok after %.0fs\n", k, time.Since(start).Seconds())
-			}
-		}()
-	}
-	wg.Wait()
-	if len(after) > 0 {
-		k := "after"
-		fmt.Printf("  then %d tests by themselves (the plan's alone: latency budgets)\n", stepTests(after))
-		lf, err := os.Create(logOf(k))
-		if err != nil {
-			return err
-		}
-		res := runSteps(root, "after the shards, alone", after, lf)
-		_ = lf.Close()
-		if f := failed(res); len(f) > 0 {
-			bad = append(bad, k)
-			fmt.Printf("  %-6s FAIL (%s) after %.0fs — %s\n", k, strings.Join(f, ", "), time.Since(start).Seconds(), logOf(k))
-		} else {
-			fmt.Printf("  %-6s ok after %.0fs\n", k, time.Since(start).Seconds())
-		}
-	}
-	if len(bad) == 0 {
-		fmt.Printf("make integration: green in %.0fs\n", time.Since(start).Seconds())
-		if !keep {
-			_ = os.RemoveAll(dir)
-		}
-		return nil
-	}
-	sort.Strings(bad)
-	for _, k := range bad {
-		fmt.Printf("\n===== %s (%s): failures and tail\n", k, logOf(k))
-		printFailures(logOf(k))
-	}
-	return fmt.Errorf("failed: %s (logs in %s)", strings.Join(bad, ", "), dir)
+	return nil
 }
 
 // printFailures prints a log's --- FAIL lines and its last 40 lines.
@@ -567,6 +502,8 @@ var (
 	ghPrefix   = regexp.MustCompile(`^[^\t]*\t[^\t]*\t\x{feff}?(\d{4}-\d\d-\d\dT[0-9:.]+Z) ?`)
 	tsPrefix   = regexp.MustCompile(`^\x{feff}?\d{4}-\d\d-\d\dT[0-9:.]+Z ?`)
 	headerLine = regexp.MustCompile(`^=== testshard: suite (\S+) \(`)
+	oneTest    = regexp.MustCompile(`^=== testshard: suite \S+ \(1 tests, .*-test\.run=\^\(([A-Za-z0-9_]+)\)\$`)
+	footerLine = regexp.MustCompile(`^=== testshard: suite \S+: ok in ([0-9]+)s`)
 	resultLine = regexp.MustCompile(`^--- (?:PASS|FAIL|SKIP): (\S+) \(([0-9.]+)s\)`)
 	pkgLine    = regexp.MustCompile(`^(?:ok|FAIL)\s+(\S+)\s+([0-9.]+)s`)
 )
@@ -576,7 +513,7 @@ var (
 func readTimings(r io.Reader, got map[string]float64) error {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 1<<20), 1<<24)
-	cur := ""
+	cur, single := "", ""
 	for sc.Scan() {
 		l := sc.Text()
 		if m := ghPrefix.FindStringIndex(l); m != nil {
@@ -585,7 +522,19 @@ func readTimings(r io.Reader, got map[string]float64) error {
 			l = l[m[1]:]
 		}
 		if m := headerLine.FindStringSubmatch(l); m != nil {
-			cur = m[1]
+			cur, single = m[1], ""
+			if o := oneTest.FindStringSubmatch(l); o != nil {
+				single = o[1] // a local run's process of one test
+			}
+			continue
+		}
+		// its process's time, for a test whose parallel subtests make it
+		// report 0.00s itself
+		if m := footerLine.FindStringSubmatch(l); m != nil && single != "" && cur != "unit" {
+			var secs float64
+			if _, err := fmt.Sscan(m[1], &secs); err == nil && got[cur+"/"+single] < secs-1 {
+				got[cur+"/"+single] = secs - 1
+			}
 			continue
 		}
 		if cur == "" {

@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -57,6 +58,32 @@ func TestZeroStateLifecycleFiles(t *testing.T) {
 	// component listing records every listed tile's level as it answers.
 	if c, b := get(t, "/api/xbin/components"); c != 200 {
 		t.Fatalf("components: %d %s", c, firstN(b, 200))
+	}
+	// …and the tile-names table claims such a tile by the watcher's batch
+	// too (TestAdminCapability's apps/plain, TestStaticServingAndInjection's
+	// apps/hello, in the same process just before): the baseline waits
+	// until it claims every tile directory under apps/ there is now
+	ents, _ := os.ReadDir(filepath.Join(ws, "apps"))
+	var present []string
+	for _, e := range ents {
+		if e.IsDir() {
+			present = append(present, "apps/"+e.Name())
+		}
+	}
+	if !waitFor(func() bool {
+		raw, _ := os.ReadFile(filepath.Join(ws, filepath.FromSlash(table)))
+		var tbl struct{ Tiles []string }
+		if json.Unmarshal(raw, &tbl) != nil {
+			return false
+		}
+		for _, p := range present {
+			if !slices.Contains(tbl.Tiles, p) {
+				return false
+			}
+		}
+		return true
+	}, time.Minute) {
+		t.Logf("the tile-names table doesn't claim every tile under apps/ (%v) after a minute: the baseline is what it holds", present)
 	}
 	before := stores()
 	tableBefore := before[table]
@@ -1091,12 +1118,14 @@ func TestLiveReloadPauseRace(t *testing.T) {
 	t.Parallel()
 	runs := raceRuns()
 	t.Run("static", func(t *testing.T) {
+		t.Parallel() // a daemon of its own: beside the backends'
 		a, ws := startPlainDaemon(t)
 		for run := 1; run <= runs; run++ {
 			raceRun(t, a, ws, "apps/lr-race-static", "static", run)
 		}
 	})
 	t.Run("backends", func(t *testing.T) {
+		t.Parallel()
 		d := startIsolatedDaemon(t, isoOpts{})
 		a := d.dl()
 		rts := []string{"go", "node", "python"}

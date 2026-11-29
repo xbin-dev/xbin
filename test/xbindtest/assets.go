@@ -50,6 +50,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/sandbox"
+	"github.com/xbin-dev/xbin/test/prebuilt"
 )
 
 // Main is TestMain for a package using these helpers: the test binary also
@@ -225,19 +226,17 @@ func (a *Assets) vmEnv() []string {
 }
 
 // build compiles xbind, bx and the guest agent from this tree, static (bx
-// is bound into sandboxes as their agent; the guest agent is a VM's init).
+// is bound into sandboxes as their agent; the guest agent is a VM's init) —
+// or copies a local run's builds of them (test/prebuilt).
 func build(repo string) (string, error) {
 	dir, err := os.MkdirTemp("", "xbindtest-bin-*")
 	if err != nil {
 		return "", err
 	}
 	for out, pkg := range map[string]string{"xbind": "./cmd/xbind", "bx": "./cmd/bx", "xbin-vmagent": "./cmd/xbin-vmagent"} {
-		cmd := exec.Command("go", "build", "-o", filepath.Join(dir, out), pkg)
-		cmd.Dir = repo
-		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
-		if b, err := cmd.CombinedOutput(); err != nil {
+		if err := prebuilt.Build(repo, filepath.Join(dir, out), pkg, true); err != nil {
 			_ = os.RemoveAll(dir)
-			return "", fmt.Errorf("build %s: %v\n%s", pkg, err, b)
+			return "", fmt.Errorf("build %s: %v", pkg, err)
 		}
 	}
 	return dir, nil

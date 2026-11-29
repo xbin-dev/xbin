@@ -41,15 +41,56 @@ type suite struct {
 	Delegated bool     `json:"delegated"`
 	Job       string   `json:"job"`
 	Overhead  float64  `json:"overhead"`
+	// Startup is the seconds a local run's test process of the suite pays
+	// before its first test (its TestMain; the binary is built): 0 = 1.
+	Startup float64 `json:"startup"`
+	// CPU is the tokens one process of the suite holds while it runs in a
+	// local run (sched.go): about the cores it keeps busy (0 = 1).
+	CPU int `json:"cpu"`
+	// Mem is the MiB one process of the suite may use at its peak, with
+	// everything it starts (0 = 512).
+	Mem int `json:"mem"`
+	// TmpMiB and TmpInodes are what one process of the suite may hold in
+	// its scratch at its peak (workspaces, sandboxes' layers, Go caches,
+	// the copies of xbind it runs): 0 = 1024 MiB and 15000.
+	TmpMiB    int `json:"tmp_mib"`
+	TmpInodes int `json:"tmp_inodes"`
+	// Inputs are what the suite's tests read beyond their packages' Go
+	// dependencies, for CHANGED (affected.go): "./cmd/xbind" a package they
+	// build and run (its dependencies count), "examples/" a repo-relative
+	// path prefix (fixtures read at run time).
+	Inputs []string `json:"inputs"`
 }
 
 type plan struct {
 	Shards     int     `json:"shards"`
 	UnitShards int     `json:"unit_shards"`
 	Suites     []suite `json:"suites"`
-	// Alone are patterns over unit keys (<suite>/<Test>): tests a local
-	// run of every shard at once runs after the shards, by themselves.
+	// Alone are patterns over unit keys (<suite>/<Test>): the latency
+	// budgets' tests. A local run gives each CPUs of its own (Local); a
+	// machine too small for that runs them after the rest, by themselves.
 	Alone []string `json:"alone"`
+	Local local    `json:"local"`
+}
+
+// local is how a local run packs the suites onto its machine (sched.go).
+type local struct {
+	// AloneCPUs is how many CPUs each alone test has to itself (pinned:
+	// nothing else of any local run is scheduled there while it runs).
+	AloneCPUs int `json:"alone_cpus"`
+	// AloneMinCPUs: a machine with fewer CPUs runs the alone tests after
+	// everything else instead, by themselves.
+	AloneMinCPUs int `json:"alone_min_cpus"`
+	// AloneQuiet is how many other test processes (of every run) may run
+	// beside the alone tests: they start once the rest of the run has
+	// started and at most this many still run, and while one runs no run
+	// starts more (0 = 1).
+	AloneQuiet int `json:"alone_quiet"`
+	// MaxProcs bounds the test processes every local run on the machine
+	// runs at once, together (0: no bound but the CPUs): their sandboxes'
+	// launches share a machine-wide ceiling that more CPUs don't raise
+	// (docs/maintenance.md → "Integration shards").
+	MaxProcs int `json:"max_procs"`
 }
 
 // alone reports whether key matches one of the plan's alone patterns.
@@ -105,9 +146,53 @@ func loadPlan(root string) (*plan, error) {
 				return nil, fmt.Errorf("%s: suite %s: env %q is not KEY=value", planFile, s.Name, kv)
 			}
 		}
+		if s.CPU < 0 || s.Mem < 0 || s.TmpMiB < 0 || s.TmpInodes < 0 {
+			return nil, fmt.Errorf("%s: suite %s: cpu and mem can't be negative", planFile, s.Name)
+		}
+		for _, in := range s.Inputs {
+			if in == "" || in == "./" || strings.HasPrefix(in, "/") || strings.Contains(in, "..") {
+				return nil, fmt.Errorf("%s: suite %s: input %q is neither a ./package nor a repo-relative path prefix", planFile, s.Name, in)
+			}
+		}
 		seen[s.Name] = true
 	}
+	if p.Local.AloneCPUs < 0 || p.Local.AloneMinCPUs < 0 || p.Local.MaxProcs < 0 || p.Local.AloneQuiet < 0 {
+		return nil, fmt.Errorf("%s: local: alone_cpus and alone_min_cpus can't be negative", planFile)
+	}
 	return &p, nil
+}
+
+func (s *suite) tmpMiB() int {
+	if s.TmpMiB == 0 {
+		return 1024
+	}
+	return s.TmpMiB
+}
+
+func (s *suite) tmpInodes() int {
+	if s.TmpInodes == 0 {
+		return 15_000
+	}
+	return s.TmpInodes
+}
+
+// startup is what one local process of s pays before its first test.
+func (s *suite) startup() float64 {
+	if s.Startup == 0 {
+		return 1
+	}
+	return max(s.Startup, 0)
+}
+
+// cpu is the tokens one process of s holds.
+func (s *suite) cpu() int { return max(s.CPU, 1) }
+
+// mem is the MiB one process of s may use.
+func (s *suite) mem() int {
+	if s.Mem == 0 {
+		return 512
+	}
+	return s.Mem
 }
 
 // jobs are the plan's job names, sorted.

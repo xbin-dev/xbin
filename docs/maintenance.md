@@ -13,12 +13,48 @@ test or a Makefile target next to the thing that needs remembering.
 
 ```
 hack/dev-setup.sh       # once per machine (and after an upgrade): what the checks need here, fixed
-make check              # the guards (make guards: fmt-check vet js-check js-test native-check theme-check shellcheck pins-offline large-files website-guard), then test
+make check              # the guards (make guards: fmt-check vet js-check js-test native-check theme-check shellcheck pins-offline large-files website-guard) and test, all at once
+make check CHANGED=rev  # the same, gofmt / vet / shellcheck narrowed to what changed since rev
 make integration-deps   # once, and after a pull: the helpers (prebuilt), Firecracker, xbind/bx/xbin-vmagent, .rootfs if missing
 make integration        # when the runner / sandbox / broker path changed
 make agent-ui-check     # when the agent template's page, or what it loads from web/, changed (Playwright)
 make hooks              # once per clone: the sub-second subset runs pre-commit
 ```
+
+**How `make check` runs** (`hack/check`, its doc comment has the
+details): every guard is `make <guard>`, all of them at once and beside
+the unit tests; a guard's output is held until it ends and printed as one
+block under `>> <guard>: ok (1.2s)` or `>> <guard>: FAIL (…)`. The unit
+tests are `make test`'s packages (`go test ./...` and the sdk, relay and
+MCP-example modules) as several `go test -json` processes: a package whose
+tests take longer than a few seconds runs as parts, each a `-run` share of
+its top-level tests and part 0 `-skip` of the others' (so every test,
+example and fuzz seed runs exactly once), dealt longest first from the
+times earlier runs recorded. The split is kept per checkout in
+`~/.cache/xbin-dev/check/` until the package's list of tests or the
+machine's thread count changes, so a package nothing touched has the
+flags it had and Go's test cache answers it: a second `make check` after
+a small change re-runs what the change reaches (Go's cache follows
+imports, test files, embedded files and the files and environment a test
+read). The tests build with `-tags xbin_cheapkdf` — the cheapest Argon2id
+for passwords and vault keys (`internal/users`, `internal/vault`:
+`argon_cheapkdf.go`; a program built with it refuses to start; CI's unit
+shards keep the real parameters) — and with `-vet=off`, since the vet guard
+runs the full `go vet` over the same packages. Parallelism comes from the
+machine (every thread; on a small one nothing splits). The scratch
+directory (TMPDIR, GOTMPDIR) is `$XBIN_SCRATCH`, else the RAM filesystem
+with the most room among `$TMPDIR`'s, `/dev/shm`, `$XDG_RUNTIME_DIR` and
+`/tmp` (a full uncached run holds ~80k inodes and ~4 GiB there at its
+peak); a full disk is said once as `>> scratch full: …`. The summary
+names the slowest guards, tests and processes; the last line is `>> make
+check: green` only when everything passed (`>> make check: FAILED: …`
+names what didn't). `CHANGED=rev` narrows gofmt to the changed Go files,
+vet to the changed packages and their importers, shellcheck to whether a
+script changed; every other guard runs whole, and everything when go.mod,
+the Makefile or hack/check changed. On this repo's 192-thread machine a
+warm `make check` takes ~13 s, a no-change one ~8 s (the floor: one test
+that waits out ten 0.7 s windows, `internal/server`
+`TestEventBytesZeroState`, and js-test's longest files).
 
 **A machine that runs everything.** Much of `make integration` skips
 quietly where the machine lacks something (a delegated cgroup, KVM, sub-uid
@@ -87,27 +123,84 @@ a job of its own.
 
 ### Integration shards
 
-`make integration`'s suites — one `go test -tags=integration` over one
-package each, with its environment, filters and timeout — are listed in
-`hack/integration.jsonc`, with what each covers and what it skips without.
-`hack/testshard` lists every suite's top-level tests from source (what `go
-test -list` prints) and splits them into the plan's `shards` (4): measured
-tests longest first onto the least-loaded shard by
+`make integration`'s suites — the integration tests (`-tags=integration`)
+of one package each, with their environment, filters and timeout — are
+listed in `hack/integration.jsonc`, with what each covers and what it skips
+without. `hack/testshard` lists every suite's top-level tests from source
+(what `go test -list` prints) and runs them two ways.
+
+**On CI, by shard.** The tests are split into the plan's `shards` (4):
+measured tests longest first onto the least-loaded shard by
 `hack/integration-timings.json`, a test without a time onto the shard its
-name hashes to (so adding a test moves nothing else). A suite with a `job`
-(the VM suite) runs whole in that CI job. The unit packages split the same
-way into `unit_shards` (2). The tests the plan names `alone` (the latency
-budgets) stay in their shard on CI, where a shard has a runner to itself;
-a local run of every shard at once runs them after the shards, by
-themselves.
+name hashes to (so adding a test moves nothing else); a shard runs one `go
+test -count=1 -v` per suite. A suite with a `job` (the VM suite) runs whole
+in that CI job. The unit packages split the same way into `unit_shards`
+(2). The tests the plan names `alone` (the latency budgets) stay in their
+shard, where a shard has a runner to itself.
+
+**Locally, as the machine has room.** A `make integration` without
+`SHARD` builds every suite's test binary once (`go test -c`, all at once)
+and the helpers the suites run — xbind, bx, xbin-vmagent, the fakes — once,
+handed to the tests through `XBIN_TEST_PREBUILT` (`test/prebuilt`; a test
+without it builds its own, as on CI). It groups the tests into test
+processes by their times — a long test, or one without a time, a process of
+its own; short ones packed into chunks of a share of the run — and runs
+them longest first, as many at once as there is room for:
+
+- **tokens**: one per CPU, in a pool every local run of the user shares
+  (`$XDG_RUNTIME_DIR/xbin-testshard`, flock'ed files a dying run lets go
+  of): a process holds its suite's `cpu`; two runs at once take an equal
+  share each while the other waits, any free token otherwise;
+- **processes**: at most the plan's `local.max_procs` (32) of all runs at
+  once. The cap is not the CPUs': a sandbox whose root is fuse-overlayfs
+  launches at about 40 a second machine-wide on a 192-thread box (the
+  kernel overlay's roots about four times that), and a fresh isolated
+  xbind's first boot is 47 of them (a confined git run per scaffold
+  component) — 60 boots at once took 78 s each;
+- **RAM and scratch**: a process's `mem`, `tmp_mib` and `tmp_inodes`
+  within what was free at the start, and checked live before a start.
+
+The scratch — every process's `TMPDIR` and `GOTMPDIR`, the binaries, the
+logs unless `LOGS` keeps them — is `SCRATCH=<dir>` (`XBIN_TEST_SCRATCH`),
+else the RAM filesystem with the most room for this user among `$TMPDIR`,
+`/dev/shm`, `$XDG_RUNTIME_DIR` and `/tmp`, room being free bytes and inodes
+and what this user's quota leaves (`quotactl_fd`: logind gives each user
+80 % of `/tmp` and `/dev/shm`; systemd's `/tmp` has a million inodes, which a
+parallel run on a big machine exhausts — `hack/dev-setup.sh` checks it). A
+process's tree is removed once it passed and kept when it failed; a process
+that ran out of room (no space left, quota exceeded) is named first in the
+summary as the scratch being full, never as a broken test. Keep `SCRATCH`
+short (37 bytes, as `/tmp/claude-1000/wsagent/x`): a test binds unix
+sockets under its `TempDir`.
+
+The `alone` tests wait for a quiet machine: they start once every other
+process of the run has started and at most `local.alone_quiet` (8) others —
+of every run — still run, each pinned to a block of `local.alone_cpus` CPUs
+of its own (whole cores) with every other process pinned off the blocks
+held, and no run starts more than `alone_quiet` others while one runs.
+Pinning alone doesn't keep their samples clean: what the others contend for
+is the sandboxes' launches, not CPU. A machine with fewer than
+`local.alone_min_cpus` CPUs, or a run with `JOBS` set, runs them after
+everything else, one at a time.
+
+A local run checks that every test it planned reported a result (a
+process that ended first, or a `-run` that missed, fails it), keeps the
+failed processes' logs, prints their `--- FAIL`, `panic:` lines and tails,
+one `FAIL <suite>/<Test>` line per failed test and a `build failed:` line
+per package that didn't build, and exits non-zero. It records the times it
+measured (passing tests) in `~/.cache/xbin-testshard/local-timings.json`,
+which the next run on the machine balances by over the committed `local`
+profile.
 
 | Command | Runs |
 |---|---|
-| `make integration` | every shard and job at once, each into a log under `$TMPDIR` (`LOGS=dir`: there, kept); the failures' FAIL lines and tails at the end (`TMPDIR=…` where /tmp is a small tmpfs: shards' daemons need many inodes) |
+| `make integration` | every suite on this machine as above (`LOGS=dir`: every process's log kept there, green or not; `JOBS=n`: at most n tokens; `SCRATCH=dir`: the scratch) |
+| `make integration CHANGED=origin/master` | only the suites the changes since that rev can affect: a changed file in one of their packages' directories (Go dependencies, `go list -deps -test`), its testdata or embedded files, or under their `inputs` (what they build and run, fixtures); every suite when a file no suite claims changed (outside the plans, the site, the app, CI's workflows), or the plan, the runner, a go.mod/go.sum/go.work, the Makefile. For iterating — the full run is the definition of done |
+| `make integration ONLY='^test/TestLatency'` | the tests whose `<suite>/<Test>` the regexp matches, for iterating |
 | `make integration SHARD=2/4` | one shard in the foreground, as CI's job does; `SHARD=vm` the vm job's suites |
-| `make test SHARD=1/2` | one unit shard (a bare `make test` is unchanged) |
-| `go run ./hack/testshard list [-shard 2/4] [-unit]` | the go test commands a shard runs, without running them |
-| `go run ./hack/testshard timings -profile ci <logs…>` | refresh the timing file from shard logs (`gh run view --log`); `-profile local` from a local run's logs |
+| `make test SHARD=1/2` | one unit shard, plain `go test` (a bare `make test` runs every package through hack/check, above) |
+| `go run ./hack/testshard list [-shard 2/4] [-unit] [-changed rev]` | a local run's processes, or the go test commands a shard runs, without running them |
+| `go run ./hack/testshard timings -profile ci <logs…>` | refresh the timing file from shard logs (`gh run view --log`); `-profile local` from a local run's `LOGS` |
 
 **The app tunnel end to end** (`test/apptunnel`, suite `apptunnel`):
 phones made of `internal/apptunnel/devclient` (`StartIrohClient` runs
@@ -129,7 +222,9 @@ Every test runs exactly once: hack/testshard's tests (in `make test`)
 recompute the split under both timing profiles and fail when an
 integration test lands in no shard or two, a unit package in no unit shard
 or two, a suite's filter matches nothing, or `ci.yml` doesn't run each
-shard and job exactly once (or runs anything unsharded beside them). CI's
+shard and job exactly once (or runs anything unsharded beside them); they
+group a local run's processes for machines of 1 to 1000 tokens, with and
+without times, and fail when a test is in no process or two. CI's
 `shards` job (`testshard verify`) also compiles every suite package and
 checks the source listing against `go test -list`. A shard runs each of its
 suites whatever failed before; a balanced shard takes about a minute and a
@@ -1409,7 +1504,20 @@ that the last release's shell and admin console show the setup alert's
 words — `/xbin/llm` in them — with no tab and no card, and that the page
 works beside them.
 
+**The test run is `hack/ui-harness/run.sh --all`** (`all.js`): every
+asserting pass on a fresh instance of the kind `hack/ui-harness/needs.js`
+declares for it (plain, `--isolate`, partitioned, the sealedfixture build,
+strict asset gating, a light system, an xbind of its own), as many at once
+as the machine holds (isolated ones at most 8: their sandbox launches
+serialise machine-wide), each need built or the run `NOT RUN` with the
+reason, a `SKIP` needs.js doesn't expect a failure, one summary, non-zero
+on anything but all green. `--changed REV` runs what a change can reach.
+`hack/ui-harness/README.md` has the options; a pass added to `shots.js`
+goes into `needs.js` too (`make js-test` checks). The commands below are
+the by-hand uses — one instance, to look:
+
 ```
+hack/ui-harness/run.sh --all              # the test run: every pass, in parallel, one summary
 hack/ui-harness/run.sh                    # build, fresh workspace, seed, every pass, stop
 hack/ui-harness/run.sh --keep             # …and leave xbind up on $PORT
 hack/ui-harness/run.sh --shots windows    # one pass against the running instance
