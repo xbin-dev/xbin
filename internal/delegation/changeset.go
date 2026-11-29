@@ -360,6 +360,11 @@ type ChangeSet struct {
 	// ByHand: for an undo set, what xbind can't undo, in its words (a
 	// created tile is its person's to delete).
 	ByHand []string `json:"byHand,omitempty"`
+	// Replaces is the earlier proposal of the same agent this one replaced
+	// (D265, replace.go), withdrawn when this one was proposed; ReplacedBy,
+	// on that one, names this.
+	Replaces   *Replacement `json:"replaces,omitempty"`
+	ReplacedBy string       `json:"replacedBy,omitempty"`
 }
 
 // lapsed turns cs's waiting lines whose time is up to ItemLapsed (cs.Items
@@ -544,7 +549,10 @@ func (s *Store) setsLocked(p *person, user string) ([]ChangeSet, error) {
 	return out, nil
 }
 
-// NewChangeSet stores cs, proposed, for cs.User.
+// NewChangeSet stores cs, proposed, for cs.User. With cs.Replaces (its ID)
+// it replaces that open proposal of cs.Agent's (D265): withdrawn first,
+// under the same lock — ErrNoChangeSet when there is no such proposal of
+// theirs, a *NotOpenError when it was decided; nothing is proposed then.
 func (s *Store) NewChangeSet(cs ChangeSet) (ChangeSet, error) {
 	if s == nil {
 		return ChangeSet{}, ErrNoStore
@@ -569,10 +577,16 @@ func (s *Store) NewChangeSet(cs ChangeSet) (ChangeSet, error) {
 	if err != nil {
 		return ChangeSet{}, err
 	}
+	var old ChangeSet
+	if cs.Replaces != nil {
+		if old, err = s.replaceSetIn(sets, cs.Replaces.ID, cs.Agent); err != nil {
+			return ChangeSet{}, err
+		}
+	}
 	open, asked := 0, 0
 	for _, e := range sets {
 		switch {
-		case !e.Open():
+		case !e.Open() || e.ID == old.ID && old.ID != "": // the one it replaces makes room
 		case e.From != "":
 			asked++ // other people's requests never crowd out the person's own agent
 		default:
@@ -589,6 +603,17 @@ func (s *Store) NewChangeSet(cs ChangeSet) (ChangeSet, error) {
 	}
 	if len(cs.Title) > 200 {
 		cs.Title = cs.Title[:200]
+	}
+	cs.ReplacedBy = ""
+	if old.ID != "" {
+		// the old one ends first: a crash between the two writes leaves nothing waiting twice
+		cs.Replaces = &Replacement{ID: old.ID, Created: old.Created, Line: ReplacesSetLine}
+		old.State, old.Decided, old.ReplacedBy = SetWithdrawn, now, cs.ID
+		if err := s.writeSet(p, old); err != nil {
+			return ChangeSet{}, err
+		}
+	} else {
+		cs.Replaces = nil
 	}
 	return cs, s.writeSet(p, cs)
 }

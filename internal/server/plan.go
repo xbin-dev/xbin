@@ -405,7 +405,11 @@ func (s *Server) apiPlanNew(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, delegation.MaxSetBytes)
 	var in changeSetBody
 	if err := DecodeJSON(r, &in); err != nil || len(in.Items) == 0 {
-		WriteError(w, http.StatusBadRequest, "need {title, items: [{kind, args, why?}], dryRun?} with at least one line", delegationDocs)
+		WriteError(w, http.StatusBadRequest, "need {title, items: [{kind, args, why?}], dryRun?, replaces?} with at least one line", delegationDocs)
+		return
+	}
+	replaces, ok := replacement(w, in.Replaces, in.DryRun)
+	if !ok {
 		return
 	}
 	if len(in.Items) > delegation.MaxItems {
@@ -448,19 +452,10 @@ func (s *Server) apiPlanNew(w http.ResponseWriter, r *http.Request) {
 		}{dry, true})
 		return
 	}
-	cs, err := s.Delegation.NewChangeSet(delegation.ChangeSet{User: a.user, Agent: a.p.Agent, Title: in.Title, Items: items, Plan: true, Session: a.p.AgentSession})
-	switch {
-	case errors.Is(err, delegation.ErrTooManySets):
-		WriteError(w, http.StatusConflict, err.Error(), delegationDocs)
-		return
-	case errors.Is(err, delegation.ErrSetTooLarge):
-		WriteError(w, http.StatusRequestEntityTooLarge, err.Error(), delegationDocs)
-		return
-	case err != nil:
-		WriteError(w, http.StatusBadRequest, err.Error(), delegationDocs)
+	cs, err := s.Delegation.NewChangeSet(delegation.ChangeSet{User: a.user, Agent: a.p.Agent, Title: in.Title, Items: items, Plan: true, Session: a.p.AgentSession, Replaces: replaces})
+	if !s.proposed(w, a, cs, err) { // (a plan's change is a new plan, replacing the old one whole: D265)
 		return
 	}
-	s.delegateEvent(a.user, "changeset", cs.ID)
 	WriteJSON(w, http.StatusOK, s.setFor(a, cs))
 }
 

@@ -12,6 +12,23 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-29
 
+- **Delegation: an agent takes back and changes what waits for its person**
+  (D265). `POST /delegate/requests`, `POST /delegate/changesets` and `POST
+  /delegate/plans` take `replaces: "<id>"` — a request or proposal of the
+  same agent's that still waits — and xbind withdraws that one in the same
+  step: no read of the person's list shows both, the new one carries
+  `replaces: {id, created, line}` (`line` xbind's sentence, for the sheet
+  and the review), the old one `replacedBy`, and an approved, unused
+  ticket of the old content ends with it. A plan is replaced whole. A
+  withdrawal or a replacement reaches only the agent's own: another
+  agent's request or proposal is a 404 now, as another person's was; one
+  that no longer waits is a 409 that says its `state`, nothing changed.
+  `DELETE /delegate/requests/<id>` also withdraws a start that failed and
+  may be tried again; `DELETE /delegate/changesets/<id>?open=1` withdraws
+  only a proposal still waiting (without it, a decided plan's waiting
+  line is cancelled, as before). An xbind before this answers `replaces`
+  with its 400 (docs/protocol/delegation.md §Withdrawing and replacing).
+
 - **A terminal or agent session started at the same moment as another on
   the same tile could fail to start** ("sandbox-init: make mount point
   /.oldroot: no such file or directory" — one start in a hundred with four

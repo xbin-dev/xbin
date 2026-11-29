@@ -475,6 +475,9 @@ type requestNewBody struct {
 	Summary     string  `json:"summary"`
 	// Knows: what the backend understands of D250's answers ("retry": a failed start, tried again by its person)
 	Knows []string `json:"knows"`
+	// Replaces: the id of a request of this agent's that still waits, which this one replaces — withdrawn in the
+	// same step (D265, delegatereplace.go)
+	Replaces string `json:"replaces"`
 }
 
 // apiDelegateRequestNew — POST /delegate/requests {method, path, body? |
@@ -495,7 +498,11 @@ func (s *Server) apiDelegateRequestNew(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, delegation.MaxBody*2)
 	var in requestNewBody
 	if err := DecodeJSON(r, &in); err != nil || in.Method == "" || in.Path == "" {
-		WriteError(w, http.StatusBadRequest, "need {method, path, body? | bodyBase64?, contentType?, summary?, knows?}", delegationDocs)
+		WriteError(w, http.StatusBadRequest, "need {method, path, body? | bodyBase64?, contentType?, summary?, knows?, replaces?}", delegationDocs)
+		return
+	}
+	replaces, ok := replacement(w, in.Replaces, false)
+	if !ok {
 		return
 	}
 	body := []byte(in.Body)
@@ -637,7 +644,7 @@ func (s *Server) apiDelegateRequestNew(w http.ResponseWriter, r *http.Request) {
 		// many bytes with this hash, unread, or doesn't
 		preview["body"] = map[string]any{"binary": true, "size": len(body), "sha256": delegation.BodyHash(body)}
 	}
-	req.Preview = preview
+	req.Preview, req.Replaces = preview, replaces
 	if slices.Contains(in.Knows, "retry") {
 		req.Knows = []string{"retry"}
 	}
@@ -646,9 +653,14 @@ func (s *Server) apiDelegateRequestNew(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, delegation.ErrTooMany):
 		WriteError(w, http.StatusConflict, err.Error(), delegationDocs)
 		return
+	case err != nil && refuseReplace(w, err):
+		return
 	case err != nil:
 		WriteError(w, http.StatusBadRequest, err.Error(), delegationDocs)
 		return
+	}
+	if out.Replaces != nil {
+		s.replaced(a, "request", out.Replaces.ID) // withdrawn in the same step: its notification goes, the log says so
 	}
 	s.delegateEvent(a.user, "request", out.ID) // and its notification, once it has waited the grace (delegatepush.go)
 	s.notifyAt(out.Expires, a.user, out.ID, out.Agent)
@@ -872,25 +884,7 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 	WriteJSON(w, http.StatusOK, out)
 }
 
-// apiDelegateRequestWithdraw — DELETE /delegate/requests/{id}: the agent
-// (it no longer wants it) or the person.
-func (s *Server) apiDelegateRequestWithdraw(w http.ResponseWriter, r *http.Request) {
-	a, ok := s.delegateCaller(w, r, true, false, true)
-	if !ok {
-		return
-	}
-	req, err := s.Delegation.Withdraw(a.user, r.PathValue("id"))
-	switch {
-	case errors.Is(err, delegation.ErrNoRequest):
-		WriteError(w, http.StatusNotFound, err.Error(), delegationDocs)
-		return
-	case err != nil:
-		WriteError(w, http.StatusConflict, err.Error(), delegationDocs)
-		return
-	}
-	s.delegateEvent(a.user, "request", req.ID)
-	WriteJSON(w, http.StatusOK, a.shown(req))
-}
+// (DELETE /delegate/requests/{id}, the agent's withdrawal: delegatereplace.go)
 
 // ---- standing approvals ----
 

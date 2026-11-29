@@ -1123,8 +1123,15 @@ agent's sandbox can ask and can read, and nothing more.
 ```
 POST   /delegate/requests       the person's agent only. {method, path,
                                  body? | bodyBase64?, contentType?,
-                                 summary?, knows?: ["retry"]} → the
-                                 request, pending. knows ["retry"] (a
+                                 summary?, knows?: ["retry"],
+                                 replaces?: "<id>"} → the request,
+                                 pending. replaces: a request of this
+                                 agent's that still waits, withdrawn in
+                                 the same step (§Withdrawing and
+                                 replacing) — 404 for none of its, 409
+                                 {error, replaces: {id, state}} for one
+                                 that no longer waits, nothing filed
+                                 either way. knows ["retry"] (a
                                  start): the backend waits for its
                                  person's Try again on a start that failed
                                  for a reason not its own (§A start that
@@ -1276,8 +1283,13 @@ POST   /delegate/requests/<id>/retry
                                  that isn't the agent's (state failed,
                                  failure.retry) is a ticket again, for 15
                                  minutes → {request}. 409 otherwise
-DELETE /delegate/requests/<id>  the person, or their agent. withdraws a
-                                 pending or approved request
+DELETE /delegate/requests/<id>  the person, or their agent — only a
+                                 request it filed (404 for any other).
+                                 Withdraws one that still waits: pending,
+                                 approved and not used, or a start that
+                                 failed and may be tried again → the
+                                 request; 409 {error, id, state} for one
+                                 that doesn't, nothing changed
 ```
 
 A request:
@@ -1289,7 +1301,8 @@ A request:
  state: "pending" | "approved" | "denied" | "used" | "expired" | "withdrawn" | "failed",
  grant?, created, decided?, expires, decidedVia?, decidedFrom?, decidedDevice?,
  withdrawnBy?, chosen?: {provider, model?, mode?, remember?, continue?},
- failure?: {at, why, retry?}, retries?}
+ failure?: {at, why, retry?}, retries?, replaces?: {id, created, line},
+ replacedBy?}
 ```
 
 `chosen` is what the person picked on a start's approval — what opens.
@@ -1589,6 +1602,56 @@ the agent makes the same start when told; it files no new request. A
 backend that didn't say it knows gets the open's answer as before, and
 the request is used.
 
+### Withdrawing and replacing
+
+**An approval binds exact content, so nothing that waits is edited in
+place** (D265). A person's agent that no longer wants what it filed
+withdraws it (`DELETE /delegate/requests/<id>`, `DELETE
+/delegate/changesets/<id>?open=1`); one that must change it — its person
+asked for another brief, another body, a plan without a line — files a
+new request or proposal that names the old one, `replaces: "<id>"`, and
+xbind withdraws the old one **in the same step**, under the lock the
+person's list is read under: no read ever shows both waiting.
+
+- **Only the agent's own**: a request or proposal that agent (holder)
+  filed for that person — another person's, another agent's, an undo set
+  the person made, an admin's copy of someone's ask, or an id that never
+  was is `404`, the same answer. The person's own session withdraws
+  (dismisses) any of theirs.
+- **Only what still waits**: a request pending, approved and not used, or
+  a start that failed and may be tried again; a proposal nobody decided.
+  Anything else is `409` with what became of it — `{error, id, state}` for
+  a withdrawal, `{error, replaces: {id, state}}` for a replacement — and
+  nothing is withdrawn or filed. `?open=1` holds a change set's withdrawal
+  to that too: without it the agent's `DELETE` of a decided plan still
+  cancels what of it waits (§Lines that wait).
+- **Nothing carries over.** The new request is a new request: judged,
+  described and shown as any other, its own id, its own 24 hours, a new
+  decision. The old one is `withdrawn` (`replacedBy` names the new one);
+  an approved, unused ticket of the old content ends with it (a call
+  under it is `403 {refusal: "ticket", reason: "withdrawn"}`), and a
+  standing approval given on it is untouched — that was the person's
+  separate choice. A replacement at the pending cap (or the 10 open sets)
+  fits: the old one makes room.
+- **What the person is shown is xbind's**: the new one carries `replaces:
+  {id, created, line}` — `line` xbind's sentence ("This replaces an
+  earlier request from your agent, which is now withdrawn: nothing you
+  allowed for that one carries over.", or of a proposal "This replaces an
+  earlier proposal from your agent, which is now withdrawn."), never the
+  agent's words.
+- **A plan is replaced whole**: one review waits, the new plan's; an asked
+  line of the old one is taken back from the admins as a withdrawal
+  would. A dry run replaces nothing (`400`).
+- **Told like a withdrawal**: a `delegate` event and a holder notice for
+  each of the two ids — the old one's notification is taken back
+  (`agent.clear`), the new one's sent after the grace — and the person's
+  log has a row for the old one (`DELETE …/requests/<old>` or
+  `…/changesets/<old>`, `under: "replaced"`) beside the new one's.
+- **An older xbind** reads its bodies strictly: `replaces` is a `400`
+  whose sentence lists the fields without it, and nothing is filed. A
+  backend that meets one withdraws the old one first and then files the
+  new — never both waiting, at the cost of one step.
+
 ## Standing approvals
 
 ```
@@ -1630,8 +1693,11 @@ handlers as a click (the same checks, restarts, events and audit).
 
 ```
 POST   /delegate/changesets     the person's agent only. {title, items:
-                                 [{kind, args, why?}]} → the change set,
-                                 proposed. Nothing is applied. 403 without
+                                 [{kind, args, why?}], replaces?} → the
+                                 change set, proposed. replaces: an open
+                                 proposal of this agent's, withdrawn in
+                                 the same step (§Withdrawing and
+                                 replacing). Nothing is applied. 403 without
                                  the opt-in; 400 for an unknown kind or
                                  arguments — args read as a request's body
                                  is (each member its kind's, exactly so,
@@ -1644,9 +1710,15 @@ GET    /delegate/changesets     the person, their agent's page, or their
 GET    /delegate/changesets/<id>
                                  the person, their agent's page, or their
                                  agent
-DELETE /delegate/changesets/<id>
-                                 the person, or their agent. withdraws a
-                                 proposal
+DELETE /delegate/changesets/<id>[?open=1]
+                                 the person, or their agent — only a set
+                                 it proposed (404 for any other).
+                                 withdraws a proposal; 409 {error, id,
+                                 state} for a decided one. Without
+                                 open=1, a decided plan with a line that
+                                 waits has that taken back (§Lines that
+                                 wait); with it, a decided set is left as
+                                 it is
 POST   /delegate/changesets/<id>/approve
                                  the person whose agent proposed it, in
                                  their own session, app or device. {items?:
@@ -1716,7 +1788,7 @@ A change set:
 ```
 {id, user, agent?, title, undoOf?,
  state: "proposed" | "applying" | "applied" | "partial" | "rejected" | "expired" | "withdrawn",
- created, decided?, expires, withdrawnBy?,
+ created, decided?, expires, withdrawnBy?, replaces?: {id, created, line}, replacedBy?,
  items: [{n, kind, args, why?, line, before?, after?, effects?, warnings?,
           blocked?, power?, inverse?, result?, error?}]}
 ```
@@ -1939,7 +2011,8 @@ the person reviews it once.
 ```
 POST   /delegate/plans          the person's agent only, under its agent
                                  session. {title, items: [{kind, args,
-                                 why?}]} → a change set with plan: true.
+                                 why?}], dryRun?, replaces?} → a change
+                                 set with plan: true.
                                  Any person's agent: no opt-in to propose.
                                  With dryRun: true the plan is described
                                  and not proposed: the same set as the
@@ -1947,6 +2020,11 @@ POST   /delegate/plans          the person's agent only, under its agent
                                  xbind's words, `blocked` on a line it
                                  can't apply — with no id and dryRun:
                                  true; nothing is kept and nobody is told.
+                                 replaces: an open proposal of this
+                                 agent's — a plan's change is a new plan,
+                                 replacing the old one whole, in the same
+                                 step (§Withdrawing and replacing); never
+                                 with dryRun (400).
                                  A dry run is an act of the rate limit
                                  like the proposal, has the same cap on
                                  lines, and a conversation may make 10 at
@@ -2205,7 +2283,10 @@ status, refused?, ticket?, under?, from?, by?, via?, n?}` — `via`
 applied at another person's request (§Plans, Ask an admin) is a row in
 both logs: in the admin's with `from` — the person who asked, whose agent
 `agent` is — and in the asker's with `by`, the admin, under the asker's
-own set (`ticket`); asking is a row too (`class: "decision:ask"`). Written for every side effect
+own set (`ticket`); asking is a row too (`class: "decision:ask"`). A
+replacement is two rows: the new request's, and one for the one it
+withdrew (`DELETE …/requests/<old>` or `…/changesets/<old>`, `under:
+"replaced"`). Written for every side effect
 that ran, every approval decision (`class: "decision:…"`) and every
 applied change-set item (`class: "changeset:<kind>"`) — always — and for
 tile reads, refusals, dry runs and reads of code, logs and admin state up
@@ -2221,7 +2302,8 @@ page, tiles and view-as sessions can't read it.
 
 `/ws/events` carries `{type: "delegate", data: {op, id?, user}}` to the
 person's own sockets and their agent's page — `op`: `request` (one
-appeared, was decided, withdrawn or used), `approval`, `changeset`,
+appeared, was decided, withdrawn — replaced too: one event each for the
+old and the new — or used), `approval`, `changeset`,
 `state` (the person paused or resumed, changed the admin opt-in or who gets
 an agent — and the workspace's switch going on or off, told to every
 person who has an agent and to the admin who turned it). Refetch the list
