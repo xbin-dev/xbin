@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -17,21 +18,43 @@ const readFlags = unix.O_RDONLY | unix.O_NONBLOCK | unix.O_NOCTTY | unix.O_CLOEX
 // take its fallback, as on a kernel without openat2.
 var forceFallback bool
 
-// openat2Tries bounds openat2's retries on EAGAIN.
-const openat2Tries = 16
+// openat2Within bounds how long openat2 is tried again on EAGAIN.
+const openat2Within = time.Second
+
+// openat2Quick is how many tries come back to back before the backoff.
+const openat2Quick = 16
+
+// sysOpenat2 is the system call (tests: a stand-in).
+var sysOpenat2 = unix.Openat2
 
 // openat2 is unix.Openat2, tried again while it answers EAGAIN: under
 // RESOLVE_BENEATH the kernel gives up on a ".." step that races a rename
-// anywhere on the host and asks the caller to retry (openat2(2)). Without
-// the retry a legitimate in-tree "../x" fails as a plain error on a busy
-// host, and a link that climbs out (a checkpoint's deps/) is never seen as
-// ErrEscapes. Past openat2Tries the EAGAIN is the answer.
+// anywhere on the host (its rename seqlock moved) and asks the caller to
+// retry (openat2(2)). Without the retry a legitimate in-tree "../x" fails
+// as a plain error on a busy host, and a link that climbs out (a
+// checkpoint's deps/) is never seen as ErrEscapes. The retries are bounded
+// by time, not a count: sixteen back to back all failed on a loaded machine
+// (a lookup preempted mid-walk while hundreds of processes rename), so
+// after openat2Quick of them it backs off — 10 µs, doubling to 1 ms — and
+// tries until openat2Within has passed; then the EAGAIN is the answer.
 func openat2(dirfd int, path string, how *unix.OpenHow) (fd int, err error) {
+	var deadline time.Time
+	pause := 10 * time.Microsecond
 	for try := 0; ; try++ {
-		fd, err = unix.Openat2(dirfd, path, how)
-		if !errors.Is(err, unix.EAGAIN) || try+1 >= openat2Tries {
+		fd, err = sysOpenat2(dirfd, path, how)
+		if !errors.Is(err, unix.EAGAIN) {
 			return fd, err
 		}
+		if try < openat2Quick {
+			continue
+		}
+		if deadline.IsZero() {
+			deadline = time.Now().Add(openat2Within)
+		} else if time.Now().After(deadline) {
+			return fd, err
+		}
+		time.Sleep(pause)
+		pause = min(2*pause, time.Millisecond)
 	}
 }
 
