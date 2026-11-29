@@ -12,6 +12,24 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-29
 
+- **The Tile Manager's URL-safe name stayed empty for a name typed while
+  the page loaded.** A pretty name typed before the manager's script ran
+  got no URL-safe name, and Create was refused ("Please fill out this
+  field"). The script now derives it from what is already typed.
+- **A tile window's tab could look live after its session ended.** When a
+  session ended (an agent tab closed elsewhere, a session ended right after
+  it started) while the window was still reading the session list, an
+  older reading that came back last made the ended agent tab live again —
+  no "this session has ended", a composer that wrote into nothing — and
+  could bring back a closed shell's tab. The window now goes by the newest
+  reading only.
+- **An un-shared hosted conversation could drop its owner on the agent's
+  home page.** Taking everyone out of a hosted conversation moves it back
+  to the shared instance and on into its owner's own space at once; the
+  owner's page follows it both steps. When the second step came while the
+  page was still opening the first, the page went home instead and the
+  conversation had to be found in the list. It now ends up open where the
+  conversation went.
 - **The words a person handed a tile's coding agent could be lost.** The
   workspace agent's "Hand this to <tile>'s own agent" opens the tile's
   window on a new session's launcher with the words; picking a coding

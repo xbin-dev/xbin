@@ -225,17 +225,24 @@ export function createApp(opts = {}) {
 
     // --- where you are -------------------------------------------------------------
 
+    // A select another one took over while it read (a move followed
+    // meanwhile: an un-shared hosted conversation moves on at once) ends
+    // there — its failure doesn't send the page home from the newer one.
     async select(id) {
       if (id == null) return app.home();
-      app.sel = +id;
+      const n = +id;
+      app.sel = n;
       app.page = null;
-      emit('select', app.sel);
-      try { await app.session.select(app.sel); } catch (e) {
-        const to = await movedTo(app.sel); // a shared one that moved to your own space since (model/moves.js)
+      emit('select', n);
+      try { await app.session.select(n); } catch (e) {
+        if (app.sel !== n) return;
+        const to = await movedTo(n); // a shared one that moved to your own space since (model/moves.js)
+        if (app.sel !== n) return;
         if (to) return app.select(to);
         app.fail(e);
         return app.home();
       }
+      if (app.sel !== n) return;
       route(router.convHash(app.sel));
       const root = app.root;
       if (root != null) app.convs.read(root);

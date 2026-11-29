@@ -117,6 +117,19 @@ export function visibleRows(rows) {
   return rows.filter((s) => !((s.kind || 'shell') === 'shell' && s.purpose === SIGNIN_PURPOSE));
 }
 
+// newest(fn) → fn, whose answer is null when another call started after it:
+// listings can answer out of order on a loaded machine, and one asked before
+// a session ended, answered after the listing that ended its tab, would make
+// that tab live again. The newer call says what the tabs are now.
+export function newest(fn) {
+  let last = 0;
+  return async (...args) => {
+    const n = ++last;
+    const r = await fn(...args);
+    return n === last ? r : null;
+  };
+}
+
 // tabsFrom(server, local) → the tab list after a listing: the server's
 // rows in its order, each keeping the local tab's `key` (lit's repeat must
 // not remount a live terminal) and its `ref` (the window's layout places the

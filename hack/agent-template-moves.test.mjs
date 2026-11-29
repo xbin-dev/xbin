@@ -23,6 +23,7 @@ const calls = [];
 const streams = [];
 const moved = new Map([[5, B + 50]]); // global id → where it went
 const gone = new Set([5]);            // global ids deleted (moved)
+const held = new Map();               // run id → a promise its view read waits for (a read still in flight)
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json' } });
 const view = (id) => ({ cursor: 'g.1', run: { id, title: 'run ' + id, status: 'idle', rootId: id, owner: id === 9 ? 'bob' : 'alice', pendingState: {} },
   messages: [], steps: [], links: [], queued: [], drafts: [], chain: [], files: [], memory: {}, config: {}, messageFiles: {}, access: 'owner' });
@@ -37,7 +38,10 @@ async function fake(url, opt = {}) {
   calls.push({ method, url: u, home });
   let m;
   if ((m = /\/moves\/(\d+)$/.exec(u))) return home === 'global' && moved.has(+m[1]) ? json({ run: +m[1], state: 'moved', to: moved.get(+m[1]) }) : json({ error: 'no such move' }, 404);
-  if ((m = /\/runs\/(\d+)\/view/.exec(u))) return gone.has(+m[1]) ? json({ error: 'no such run' }, 404) : json(view(+m[1]));
+  if ((m = /\/runs\/(\d+)\/view/.exec(u))) {
+    await held.get(+m[1]);
+    return gone.has(+m[1]) ? json({ error: 'no such run' }, 404) : json(view(+m[1]));
+  }
   if (/\/sandboxes(\?|$)/.test(u)) return json(home === 'global' ? { sandboxes: [box('team-box')], managers: [mgr()] } : { sandboxes: [box('mine')], managers: [mgr(false)] });
   if (/\/sandboxes\/.+\/start/.test(u)) return json(box('team-box'));
   if (u.includes('/me')) return json({ kind: 'user', user: 'alice', manager: false, epochMs: 0, partition: 'user:alice' });
@@ -126,6 +130,34 @@ test('an un-shared hosted conversation followed both steps, the second before it
   app.session.runs.delete(42);
   app.session.apply({ type: 'run', run: 42, root: 42, data: { id: 42, deleted: true, movedTo: B + 42 } });
   await until(() => app.sel === B + 42);
+  app.session.live.close();
+  app.session.liveG?.close();
+});
+
+test('an un-shared hosted conversation moves on while the page is still reading it at the shared instance', async () => {
+  // the harness's agentHosted pass under load (its xbind log): 43's deletion (→ her own space) reached the page
+  // while its read of 43 was in flight; the page followed it on, and that read failed (404) while the read of
+  // B+43 was in flight in turn — the stale failure sent the page home, and the session dropped B+43's read
+  const T = 2 ** 39;
+  const app = createApp({ frame: (f) => f() });
+  app.start();
+  await app.select(T + 5);
+  const answer = {};
+  for (const id of [43, B + 43]) held.set(id, new Promise((r) => { answer[id] = r; }));
+  app.session.apply({ type: 'run', run: T + 5, root: T + 5, data: { id: T + 5, deleted: true, movedTo: 43 } });
+  await until(() => calls.some((c) => c.url.includes('/runs/43/view')));
+  gone.add(43);
+  app.session.apply({ type: 'run', run: 43, root: 43, data: { id: 43, deleted: true, movedTo: B + 43 } });
+  await until(() => calls.some((c) => c.url.includes(`/runs/${B + 43}/view`)));
+  answer[43](); // the read of 43 fails…
+  await new Promise((r) => setTimeout(r, 20));
+  answer[B + 43](); // …then the read of where it went answers
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(app.sel, B + 43, 'the page stays where it followed the conversation');
+  assert.equal(app.session.sel, B + 43, 'and so does the session');
+  assert.ok(app.session.views.has(B + 43), 'its view is read');
+  assert.equal(app.session.live.run, B + 43, 'its stream follows it there');
+  for (const id of [43, B + 43]) held.delete(id);
   app.session.live.close();
   app.session.liveG?.close();
 });
