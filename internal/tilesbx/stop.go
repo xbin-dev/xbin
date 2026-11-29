@@ -57,6 +57,7 @@ func (m *Manager) stopRun(r *run, why string) error {
 	case <-r.done:
 		return nil
 	case <-time.After(m.endWait):
+		reportStuck(m, r) // what its processes wait on, in xbind's log (stuck.go)
 		return &Error{Refusal: RefUnavailable, Msg: fmt.Sprintf("sandbox %q didn't end within %s: it is still stopping", r.def.Name, m.endWait), RetryAfter: 5 * time.Second}
 	}
 }
