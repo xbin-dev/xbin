@@ -240,7 +240,7 @@ func TestSealedComponentServedAndRunFromEmbeddedSource(t *testing.T) {
 		t.Skip("boots a workspace and compiles a backend")
 	}
 	quiet(t)
-	ws := filepath.Join(t.TempDir(), "ws")
+	ws := testWS(t)
 	if err := InitWorkspace(ws); err != nil {
 		t.Fatal(err)
 	}
@@ -454,7 +454,7 @@ func TestSealedNameShadowingAPIRefusesBoot(t *testing.T) {
 		t.Skip("boots a workspace")
 	}
 	quiet(t)
-	ws := filepath.Join(t.TempDir(), "ws")
+	ws := testWS(t)
 	if err := InitWorkspace(ws); err != nil {
 		t.Fatal(err)
 	}
@@ -488,7 +488,7 @@ func TestSealedAgentTemplateHosted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ws := filepath.Join(t.TempDir(), "ws")
+	ws := testWS(t)
 	if err := InitWorkspace(ws); err != nil {
 		t.Fatal(err)
 	}
@@ -594,7 +594,7 @@ func TestSealedProductionNeverCompiles(t *testing.T) {
 		t.Skip("boots a workspace")
 	}
 	quiet(t)
-	ws := filepath.Join(t.TempDir(), "ws")
+	ws := testWS(t)
 	if err := InitWorkspace(ws); err != nil {
 		t.Fatal(err)
 	}
@@ -628,7 +628,7 @@ func TestSealedUpgradeAndDowngrade(t *testing.T) {
 		t.Skip("boots a workspace five times and builds two backends")
 	}
 	quiet(t)
-	ws := filepath.Join(t.TempDir(), "ws")
+	ws := testWS(t)
 	if err := InitWorkspace(ws); err != nil {
 		t.Fatal(err)
 	}

@@ -317,7 +317,7 @@ func (s *lrStoreTrap) WorkTreeMoved(tile string) {
 // nothing reappears at its path. The plane's own notice and state read
 // answer nothing for those tiles either.
 func TestWatchLoopZeroStateNoStoreIO(t *testing.T) {
-	ws := filepath.Join(t.TempDir(), "ws")
+	ws := testWS(t)
 	lrWriteFiles(t, ws, map[string]string{
 		"apps/counter/xbin.json":       `{"runtime":"go"}`,
 		"apps/counter/backend/main.go": `package main`,

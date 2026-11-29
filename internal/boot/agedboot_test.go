@@ -26,7 +26,7 @@ func TestAgedWorkspaceBootsTwice(t *testing.T) {
 		t.Skip("root enters every directory")
 	}
 	quiet(t)
-	ws := filepath.Join(t.TempDir(), "ws")
+	ws := testWS(t)
 	if err := InitWorkspace(ws); err != nil {
 		t.Fatal(err)
 	}

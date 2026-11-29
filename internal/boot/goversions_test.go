@@ -30,7 +30,7 @@ func TestGoBuildVersionsAPI(t *testing.T) {
 	if testing.Short() {
 		t.Skip("boots a workspace")
 	}
-	ws := filepath.Join(t.TempDir(), "ws")
+	ws := testWS(t)
 	state := `{"since":"v0.3.65","done":true,"baseline":{"apps/zsgo":{"had":["zsgo","example.com/dep v1.2.0"]}},
 		"tiles":{"apps/zsgo":{"require":["example.com/dep v1.2.0"],"minimal":true,
 		"changes":[{"module":"example.com/dep","had":"v1.2.0","now":"v1.0.0"}],"checkedAt":"2026-10-01T00:00:00Z"}}}`
@@ -173,7 +173,7 @@ func TestGoBuildVersionsBoot(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("no go")
 	}
-	ws := filepath.Join(t.TempDir(), "ws")
+	ws := testWS(t)
 	proxy := filepath.Join(t.TempDir(), "proxy")
 	goProxyModule(t, proxy, "example.com/base", "v1.0.0", "module example.com/base\n\ngo 1.22\n",
 		map[string]string{"base.go": "package base\n\nconst V = \"base v1.0.0\"\n"})

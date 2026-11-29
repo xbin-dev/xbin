@@ -20,7 +20,7 @@ import (
 // changes nothing.
 func TestUpgradeClaimsShippedTreesRenamingNothing(t *testing.T) {
 	quiet(t)
-	ws := filepath.Join(t.TempDir(), "ws")
+	ws := testWS(t)
 	if err := InitWorkspace(ws); err != nil {
 		t.Fatal(err)
 	}

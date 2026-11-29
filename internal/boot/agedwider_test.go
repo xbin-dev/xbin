@@ -17,7 +17,7 @@ import (
 // things an aged workspace holds, booted twice through Run, then opened.
 func TestAgedWorkspaceBootsTwiceWider(t *testing.T) {
 	quiet(t)
-	ws := filepath.Join(t.TempDir(), "ws")
+	ws := testWS(t)
 	if err := InitWorkspace(ws); err != nil {
 		t.Fatal(err)
 	}

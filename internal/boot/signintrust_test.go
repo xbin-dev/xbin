@@ -21,7 +21,7 @@ func TestSigninTrustIsVoidedByEveryChangeOfItsBasis(t *testing.T) {
 		t.Skip("boots a workspace")
 	}
 	quiet(t)
-	ws := filepath.Join(t.TempDir(), "ws")
+	ws := testWS(t)
 	if err := InitWorkspace(ws); err != nil {
 		t.Fatal(err)
 	}
