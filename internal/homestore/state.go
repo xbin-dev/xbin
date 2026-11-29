@@ -54,8 +54,8 @@ const (
 	// not say there should be.
 	StatePlain State = "plain"
 	// StateEncrypted: the volume is the home. A homes/<user> that is still
-	// there is the person's previous home (Previous): never mounted, never
-	// written again — but while the operator has switched encryption off
+	// there is the person's previous home (Previous): never shown to a
+	// session, never written again (a confined du measures it, read-only) — but while the operator has switched encryption off
 	// (Policy.Off), when it is the very directory the volume replaced.
 	StateEncrypted State = "encrypted"
 )

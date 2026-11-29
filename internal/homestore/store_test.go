@@ -230,6 +230,7 @@ func newTestStore(t testing.TB, mod func(*Options)) (*Store, *fakes) {
 		mod(&o)
 	}
 	s := New(o)
+	s.confirmWait = 0 // (a probe's "no" is asked again at once)
 	f := &fakes{}
 	s.start = func(hs sandbox.HoldSpec, ho sandbox.HoldOptions) (hold, error) {
 		h := &fakeHold{spec: hs, done: make(chan struct{}), key: readKey(t, hs.Volume.Key), locked: flocked(ho.Lock), home: t.TempDir()}
@@ -500,6 +501,7 @@ func TestRecordAndHomes(t *testing.T) {
 			t.Fatal(err)
 		}
 		s2 := New(s.o) // a restart: homes/ resolves to nothing at boot
+		s2.confirmWait = 0
 		s2.start, s2.initVolume, s2.probe = s.start, s.initVolume, probeState{ran: true, swept: true}
 		refused(t, s2, f, "homes/ is a link to a directory that is not there")
 		if ents, _ := os.ReadDir(s.o.Root); len(ents) != 2 { // data, homes (the link)
@@ -523,6 +525,7 @@ func TestRecordAndHomes(t *testing.T) {
 			t.Fatal(err)
 		}
 		s2 := New(s.o)
+		s2.confirmWait = 0
 		s2.start, s2.initVolume, s2.probe = s.start, s.initVolume, probeState{ran: true, swept: true}
 		for _, a := range []Account{alice, acct("bob")} {
 			st, err := s2.StateOf(a)
@@ -558,6 +561,7 @@ func TestRecordAndHomes(t *testing.T) {
 			t.Fatal(err)
 		}
 		s2 := New(s.o)
+		s2.confirmWait = 0
 		if st, err := s2.StateOf(alice); err != nil || st != StatePlain {
 			t.Fatalf("%q %v — this cell is plain by decision: nothing on this workspace says otherwise", st, err)
 		}
@@ -569,6 +573,7 @@ func TestRecordAndHomes(t *testing.T) {
 		}
 		mustMkdir(t, disk) // the bare mount point
 		s2 := New(s.o)
+		s2.confirmWait = 0
 		s2.start, s2.initVolume, s2.probe = s.start, s.initVolume, probeState{ran: true, swept: true}
 		refused(t, s2, f, "homes/ is not the disk it was")
 		// everybody: a new person's empty plaintext home would sit where the real homes come back
@@ -668,6 +673,7 @@ func TestRecordAndHomes(t *testing.T) {
 		}
 		mustMkdir(t, disk)
 		s2 := New(s.o)
+		s2.confirmWait = 0
 		s2.start, s2.initVolume, s2.probe = s.start, s.initVolume, probeState{ran: true, swept: true}
 		refused(t, s2, f, "homes/ is not the disk it was")
 		if _, err := s2.StateOf(acct("bob")); !errors.Is(err, ErrStateUnreadable) {
@@ -856,7 +862,7 @@ func TestCreate(t *testing.T) {
 	if err := os.Symlink("/nonexistent", filepath.Join(homes, "dave")); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Create(acct("dave")); !errors.Is(err, ErrHomeExists) {
+	if err := s.Create(acct("dave")); !errors.Is(err, errNotPlainDir) || !strings.Contains(err.Error(), "not replaced") {
 		t.Errorf("Create over a dangling link: %v", err)
 	}
 	_ = os.Remove(filepath.Join(homes, "dave"))
@@ -1096,6 +1102,7 @@ func TestAcquireRefusals(t *testing.T) {
 				o := s.o
 				c.mod(&o)
 				s2 := New(o)
+				s2.confirmWait = 0
 				s2.start, s2.initVolume = s.start, s.initVolume
 				n := len(f.all())
 				_, err := s2.Acquire(alice)
@@ -1840,10 +1847,12 @@ func TestProbeIsAskedAgain(t *testing.T) {
 		defer s.mu.Unlock()
 		return s.probe.failures
 	}
-	fail := errors.New("no space left on device")
-	f.startFn = func(*fakeHold) error { return fail } // a bad moment
+	// (not an errno's words: make check takes those for its own scratch's)
+	fail := errors.New("a bad moment of this test's")
+	starts := 0
+	f.startFn = func(*fakeHold) error { starts++; return fail } // a bad moment
 	err := s.Available()
-	if err == nil || !strings.Contains(err.Error(), "no space left") || ran() != 1 {
+	if err == nil || !strings.Contains(err.Error(), "a bad moment") || ran() != 1 || starts != 2 {
 		t.Fatalf("the first answer: %v (%d runs)", err, ran())
 	}
 	// her home is encrypted whatever the probe says: refused, never plain

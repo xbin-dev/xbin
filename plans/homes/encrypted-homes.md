@@ -450,7 +450,7 @@ Also considered: *mount on the host, clone into a hold, unmount from the host* �
 ```
 homes/
   <user>/                 plaintext: a home not migrated yet (in use), or the KEPT original
-                          of a migrated one (never mounted, never written by xbind again)
+                          of a migrated one (never shown to a session, never written by xbind again)
   .enc/<user>/
      vol/                 the gocryptfs cipher directory (gocryptfs.conf, encrypted names)
      state.json           xbind's: state, since, digests, format version
@@ -1473,7 +1473,7 @@ reads too).
 
 **A plaintext tile home of an encrypted person** — one from before the
 home was migrated (§3.17: not carried over), or one an xbind without
-§3.16 made in between (a downgrade) — is KEPT where it is: never mounted again,
+§3.16 made in between (a downgrade) — is KEPT where it is: never shown to a session again,
 listed to its person as `kept` (id `<id>.kept`), forgotten by its own id
 by a confined run. A D245 layer (`upper/`) is kept as D255 keeps it.
 
@@ -1495,8 +1495,8 @@ copied, summed, locked or waited for by it. After the switch-over they
 stay exactly where they are, untouched — kept originals, listed to their
 person as `.kept` rows ("from before your home was encrypted: not carried
 over; kept until you forget it") and in `GET /homes`'s `keptTiles`, both
-read from the disk; forgettable by their person as before; never mounted
-again for an encrypted person (the only binder of one needs a plaintext
+read from the disk; forgettable by their person as before; never shown
+to a session again for an encrypted person (the only binder of one needs a plaintext
 decision, `prepare` with the plain use held). The person's next session on
 such a tile gets a NEW fresh home inside the volume (§3.16) and says once,
 in its first lines, that the earlier one was not carried over and is kept
@@ -1611,7 +1611,7 @@ xbind's record; a refused home stays `plain` with no volume, its reason in
 |---|---|---|
 | *(no `.enc/<user>`)* **plain** | plaintext | the home |
 | **migrating** | plaintext | the home; a partial volume exists beside it |
-| **encrypted** | the volume | absent (born encrypted), or the **kept original** — never mounted or written again |
+| **encrypted** | the volume | absent (born encrypted), or the **kept original** — never shown to a session or written again |
 
 `.enc/<user>` exists but `state.json` is missing or unreadable → that person's sessions are refused with the reason. Never a guess, never a fresh empty volume, never the plaintext.
 

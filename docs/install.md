@@ -225,7 +225,14 @@ to run the encryption barrier:
   restart.
 
 The barrier also encrypts **resource data** (kv, filesystem, sqlite, blob),
-not just secrets: see [resources.md](/docs/resources.md).
+not just secrets: see [resources.md](/docs/resources.md) — and people's
+homes: with a vault passphrase and `--isolate`, each person's home is an
+encrypted volume. **Giving a workspace a vault passphrase later** (one that
+ran with `--insecure-vault`) replaces every existing unencrypted home with a
+new, empty encrypted one at each person's next session; the old ones are kept
+on the host and listed to admins (`bx homes status`) until an admin removes
+them ([isolation.md](/docs/isolation.md#your-home-and-what-the-host-sees),
+`XBIN_HOMES_ENCRYPT=off` keeps homes unencrypted).
 - `--insecure-vault` (or `--no-auth`) stores everything in plaintext, for
   throwaway setups.
 - A bare `--dev` encrypts with a built-in, insecure dev key, so `make dev`

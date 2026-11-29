@@ -607,6 +607,9 @@ terminal or agent on its tile's `xbin` admin grant. See
 bx vault status                 # unsealed | sealed | unconfigured | plaintext
 bx vault unseal                 # prompts (no echo); creates the barrier on
                                 # first use and encrypts existing plaintext
+                                # (people's unencrypted homes: replaced by new,
+                                # empty encrypted ones at their next session,
+                                # the old ones kept — isolation.md)
 bx vault seal                   # drop the key from memory
 bx vault rekey                  # change the passphrase (re-wraps the data
                                 # key; nothing is re-encrypted)

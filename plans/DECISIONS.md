@@ -6818,7 +6818,7 @@ here: cut from the old end, never reword.
     hold; a plain directory bound as `~`, seeded by a confined run. A
     D245 layer is **never adopted** (fix round, F1): its upper may hold
     copies of real-home files a copy session changed — keys, logins,
-    history — so it is kept exactly as it is (never mounted, never
+    history — so it is kept exactly as it is (never shown to a session, never
     changed: no whiteout clean, xbind deletes nothing on its own), listed
     to its person as "Kept from before" with its size and its own Forget,
     and the tile gets a new fresh `home/` beside it. What is what is read
@@ -7206,7 +7206,7 @@ here: cut from the old end, never reword.
     itself is gone since D262; tile homes are not carried over by the
     switch either). A plaintext
     person's tile homes stay under `data/home-copies`, kept and listed,
-    never mounted again once the home is encrypted; the next session on
+    never shown to a session again once the home is encrypted; the next session on
     such a tile gets a new fresh home in the volume, told once. Why: a
     carried-over tile home made an untrusted tile's content an input of
     the person's migration, and two review rounds found ways for it to keep

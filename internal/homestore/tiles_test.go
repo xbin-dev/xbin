@@ -285,3 +285,55 @@ func TestMeasureTiles(t *testing.T) {
 		t.Fatalf("a plaintext home's tile homes: %v %v %v", homes, ok, err)
 	}
 }
+
+// A tile home forgotten while a measure of it is under way stays
+// forgotten: the measure's answer, or a seed's mark, never writes a record
+// of a tile home back (the UI harness's termHome@iso: after a forget the
+// home stayed listed, and a second forget met it with no tile). Only a
+// mount — the home there — records one.
+func TestForgottenTileHomeStaysForgotten(t *testing.T) {
+	var s *Store
+	var a Account
+	forgot := false
+	s, _, a = tileStore(t, func(c confine.Cmd) (confine.Result, error) {
+		if c.Argv[0] == "du" && !forgot {
+			// the forget runs while the du is out: it finds no lease on the tile
+			forgot = true
+			if err := s.ForgetTile(context.Background(), a, tileA); err != nil {
+				t.Errorf("the forget during the measure: %v", err)
+			}
+			return confine.Result{Stdout: []byte("12\t" + volMount + "/" + volTiles + "/" + tileA + "/" + volHome + "\n")}, nil
+		}
+		return confine.Result{}, nil
+	})
+	l, err := s.Acquire(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := l.MountTile(tileA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Close()
+	if err := l.Release(); err != nil {
+		t.Fatal(err)
+	}
+	if homes, _ := s.TileHomes(a); len(homes) != 1 {
+		t.Fatalf("the tile home before: %+v", homes)
+	}
+	if _, err := s.MeasureTiles(context.Background(), a); err != nil {
+		t.Fatal(err)
+	}
+	if !forgot {
+		t.Fatal("the test's forget did not run")
+	}
+	if homes, _ := s.TileHomes(a); len(homes) != 0 {
+		t.Fatalf("a forgotten tile home is listed again after a measure: %+v", homes)
+	}
+	if err := s.MarkTileSeeded(a, tileA); err != nil {
+		t.Fatal(err)
+	}
+	if homes, _ := s.TileHomes(a); len(homes) != 0 {
+		t.Fatalf("a seed's mark recorded a forgotten tile home: %+v", homes)
+	}
+}

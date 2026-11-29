@@ -1,11 +1,15 @@
 package homestore
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/xbin-dev/xbin/internal/confine"
 )
 
 // A person who has a plaintext home gets a NEW, empty encrypted one in its
@@ -239,7 +243,7 @@ func TestPolicyAnIDGivenAgain(t *testing.T) {
 // with its directory.
 func TestKeptHomesFromDisk(t *testing.T) {
 	x := newPolicy(t, nil)
-	x.s.runTool = nil
+	x.s.runTool = fakeDu
 	for _, id := range []string{"carol", "fred", "hana"} {
 		x.uids[id] = acct(id).Instance
 		mustWrite(t, filepath.Join(x.homes, id, ".bashrc"), id+"'s own")
@@ -274,6 +278,16 @@ func TestKeptHomesFromDisk(t *testing.T) {
 		}
 	}
 	want("on", map[string]string{"carol": KeptPrevious, "fred": KeptUnrecognised})
+	// the sizes come from one confined du, in the background
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		k := x.p.KeptHomes()
+		if len(k) == 2 && k[0].Bytes == 4096 && k[0].MeasuredAt != 0 && k[1].Bytes == 4096 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the kept homes' sizes: %+v", k)
+		}
+	}
 	x.off = true
 	want("switched off", map[string]string{"fred": KeptUnrecognised}) // (carol's is in use again)
 	x.off = false
@@ -281,4 +295,118 @@ func TestKeptHomesFromDisk(t *testing.T) {
 		t.Fatal(err)
 	}
 	want("carol's removed", map[string]string{"fred": KeptUnrecognised})
+}
+
+// fakeDu answers a confined du as the real one would: 4 KiB each.
+func fakeDu(_ context.Context, c confine.Cmd) (confine.Result, error) {
+	var out strings.Builder
+	for _, a := range c.Argv[3:] {
+		out.WriteString("4\t" + a + "\n")
+	}
+	return confine.Result{Stdout: []byte(out.String())}, nil
+}
+
+// A homes/<id> that is a LINK (an operator's home on another disk), or
+// anything but a plain directory, is the person's home as it always was:
+// never replaced, never anyone's previous home, refused by Replace itself;
+// beside an encrypted home it is listed as unrecognised, never reverted to.
+// homes/ itself a link (every home on another disk) changes nothing: a
+// plaintext home in it is replaced, and its previous home recognised.
+func TestPolicyLinkedHomes(t *testing.T) {
+	x := newPolicy(t, nil)
+	x.s.runTool = fakeDu
+	disk := t.TempDir()
+	mustWrite(t, filepath.Join(disk, "alice", ".bashrc"), "on another disk")
+	x.uids["alice"] = acct("alice").Instance
+	if err := os.Symlink(filepath.Join(disk, "alice"), filepath.Join(x.homes, "alice")); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, filepath.Join(disk, "afile"), "x")
+	x.uids["bea"] = acct("bea").Instance
+	if err := os.Symlink(filepath.Join(disk, "afile"), filepath.Join(x.homes, "bea")); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []func(string) (Home, error){x.p.Look, x.p.Open} {
+		if h, err := f("alice"); err != nil || h.Encrypted || h.Replaces || h.Why != WhyLink || !strings.Contains(h.Says, "a link an operator made") {
+			t.Fatalf("a linked home: %+v %v", h, err)
+		}
+	}
+	x.off = true
+	if h, err := x.p.Open("alice"); err != nil || h.Encrypted || h.Why != WhyLink {
+		t.Fatalf("a linked home, switched off: %+v %v", h, err)
+	}
+	x.off = false
+	if err := x.s.Replace(acct("alice")); !errors.Is(err, errNotPlainDir) {
+		t.Fatalf("Replace of a linked home: %v", err)
+	}
+	if err := x.s.Create(acct("alice")); !errors.Is(err, errNotPlainDir) {
+		t.Fatalf("Create beside a linked home: %v", err)
+	}
+	if rel, err := x.p.UsePlain("alice", Pin{}); err != nil {
+		t.Fatalf("a plaintext use of a linked home: %v", err)
+	} else {
+		rel()
+	}
+	if vol, _ := x.s.keptByPrev("alice", ""); vol != "" {
+		t.Fatalf("a link taken for a previous home: %s", vol)
+	}
+	if len(x.f.inits) != 0 || len(x.p.KeptHomes()) != 0 {
+		t.Fatalf("a volume was made, or a kept home listed: %v %+v", x.f.inits, x.p.KeptHomes())
+	}
+
+	// carol: switched while homes/carol was a directory; an admin then put
+	// a link there — unrecognised, never her previous home, never reverted to
+	x.uids["carol"] = acct("carol").Instance
+	mustWrite(t, filepath.Join(x.homes, "carol", ".bashrc"), "carol's")
+	if h, err := x.p.Open("carol"); err != nil || !h.Previous {
+		t.Fatalf("carol's switch: %+v %v", h, err)
+	} else {
+		h.Lease.Release()
+	}
+	if err := os.Rename(filepath.Join(x.homes, "carol"), filepath.Join(disk, "carol")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(disk, "carol"), filepath.Join(x.homes, "carol")); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := x.s.stateOf(acct("carol"))
+	if x.s.isPrevious(acct("carol"), st) {
+		t.Fatal("a link to the previous home taken for it")
+	}
+	x.off = true
+	if h, err := x.p.Open("carol"); err != nil || !h.Encrypted || h.Reverted {
+		t.Fatalf("switched off, carol with a link where her previous home was: %+v %v", h, err)
+	} else {
+		h.Lease.Release()
+	}
+	x.off = false
+	if k := x.p.KeptHomes(); len(k) != 1 || k[0].User != "carol" || k[0].What != KeptUnrecognised {
+		t.Fatalf("kept: %+v", k)
+	}
+
+	// homes/ itself a link: a plaintext home in it is replaced, as anywhere
+	y := newPolicy(t, nil)
+	y.s.runTool = fakeDu
+	other := filepath.Join(t.TempDir(), "homes")
+	if err := os.Remove(y.homes); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, filepath.Join(other, "dora", ".bashrc"), "dora's")
+	if err := os.Symlink(other, y.homes); err != nil {
+		t.Fatal(err)
+	}
+	y.s.homes = y.s.homesNow()
+	y.uids["dora"] = acct("dora").Instance
+	h, err := y.p.Open("dora")
+	if err != nil || !h.Encrypted || !h.Created || !h.Previous {
+		t.Fatalf("dora's switch under a linked homes/: %+v %v", h, err)
+	}
+	h.Lease.Release()
+	if k := y.p.KeptHomes(); len(k) != 1 || k[0].User != "dora" || k[0].What != KeptPrevious {
+		t.Fatalf("kept under a linked homes/: %+v", k)
+	}
+	y.off = true
+	if h, err := y.p.Open("dora"); err != nil || !h.Reverted {
+		t.Fatalf("switched off under a linked homes/: %+v %v", h, err)
+	}
 }

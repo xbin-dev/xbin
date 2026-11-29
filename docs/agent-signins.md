@@ -450,7 +450,7 @@ and says so once.
 - a tile that is **deleted**, or made again at its path — which is also
   what a workspace **restored from a backup** looks like: every tile gets
   another identity — leaves its homes in your list as "its tile is gone —
-  kept until you forget it". They are never mounted again; your sessions
+  kept until you forget it". They are never shown to a session again; your sessions
   on the new tile start a new one, and your answers are asked again;
 - when an **account is deleted**, its homes are kept. Workspace admins
   see them under *Coding-agent sign-ins → Kept from deleted accounts*,

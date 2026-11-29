@@ -69,7 +69,7 @@ func (p *Policy) KeptHomes() []KeptHome {
 	var out []KeptHome
 	for _, e := range ents {
 		id := e.Name()
-		if id == "owner" || !accountRe.MatchString(id) || !e.IsDir() {
+		if id == "owner" || !accountRe.MatchString(id) {
 			continue
 		}
 		k := KeptHome{User: id, Path: filepath.Join(s.homesRoot(), id), Bytes: -1}
@@ -77,7 +77,20 @@ func (p *Policy) KeptHomes() []KeptHome {
 		if p.UID != nil {
 			uid, exists = p.UID(id)
 		}
-		if _, prev := s.keptByPrev(id, uid); prev != nil {
+		if !e.IsDir() {
+			// a link (an operator's home on another disk) or another kind of
+			// file: the person's home in use while they have no volume; beside
+			// an encrypted home, an unencrypted one that is not its previous
+			// home (never measured: du is not led through a link)
+			if !exists || !instanceRe.MatchString(uid) {
+				continue
+			}
+			a := Account{ID: id, Instance: uid}
+			if st, err := s.stateOf(a); err != nil || st.State != StateEncrypted {
+				continue
+			}
+			k.What = KeptUnrecognised
+		} else if _, prev := s.keptByPrev(id, uid); prev != nil {
 			k.What, k.Since = KeptEarlierAccount, prev.Since
 		} else {
 			if !exists || !instanceRe.MatchString(uid) {
@@ -126,22 +139,23 @@ func (s *Store) keptSizes(ks []KeptHome) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	stale := false
+	var paths []string // (directories only: du is never led through a link)
 	for i := range ks {
 		if sz, ok := m.sizes[ks[i].Path]; ok {
 			ks[i].Bytes, ks[i].MeasuredAt = sz.bytes, sz.at.UnixMilli()
-			stale = stale || s.clock().Sub(sz.at) > keptMeasureEvery
-		} else {
+		}
+		if fi, err := os.Lstat(ks[i].Path); err != nil || !fi.IsDir() {
+			continue
+		}
+		paths = append(paths, ks[i].Path)
+		if sz, ok := m.sizes[ks[i].Path]; !ok || s.clock().Sub(sz.at) > keptMeasureEvery {
 			stale = true
 		}
 	}
-	if !stale || m.running || len(ks) == 0 {
+	if !stale || m.running || len(paths) == 0 {
 		return
 	}
 	m.running = true
-	paths := make([]string, len(ks))
-	for i, k := range ks {
-		paths[i] = k.Path
-	}
 	go func() {
 		got, err := s.measureKept(context.Background(), paths)
 		if err != nil {

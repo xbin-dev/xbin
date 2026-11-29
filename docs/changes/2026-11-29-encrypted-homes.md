@@ -25,10 +25,21 @@ A person who already has a home (`homes/<user>`, unencrypted) gets the new
 one at their first session after the upgrade (D262) — once none of their
 sessions is open on the old one; xbind's restart for the upgrade ends
 them all. That session says so in its first lines. The old home is **not
-moved and not copied**: it stays at `homes/<user>`, never mounted or
-written again, never removed by xbind. Admins are shown each such home —
+moved and not copied**: it stays at `homes/<user>`, never shown to a
+session or written again, never removed by xbind. Admins are shown each such home —
 person, path, size, since when — in `bx homes status`, and `GET /alerts`
 says how many there are while any is there.
+
+**Not only at the upgrade.** The rule is "whenever a home can be
+encrypted": giving a workspace a vault passphrase later (one that ran with
+`--insecure-vault`, or whose vault was never set up), turning `--isolate`
+on, or a host becoming able to mount an encrypted home (a newer kernel,
+FUSE allowed, xbin's gocryptfs installed) replaces every existing
+unencrypted home with a new, empty encrypted one at each person's next
+session — exactly as the upgrade does — and the old ones are kept and
+listed the same way. So does switching `XBIN_HOMES_ENCRYPT` back to
+`auto`, for people who never had an encrypted home. A home that is a link
+an operator made (to another disk) is never replaced.
 
 ## Who's affected
 

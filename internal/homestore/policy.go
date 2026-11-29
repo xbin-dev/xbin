@@ -51,6 +51,12 @@ const (
 	// a session that starts now joins it, and the first one after they
 	// have all ended starts the person's new, encrypted home (Replace).
 	WhyInUse = "in-use"
+	// WhyLink: homes/<id> is a link an operator made (a home on another
+	// disk): it is the person's home as it always was, and never replaced
+	// by an encrypted one, nor anyone's previous home. WhyNotDir: it is
+	// neither a link nor a directory — the same, for what it is.
+	WhyLink   = "link"
+	WhyNotDir = "not-a-directory"
 	// WhyOff: the operator switched encrypting homes off
 	// (--homes-encrypt=off): no home is made encrypted, and a person whose
 	// previous plaintext home is still there uses it again (Home.Reverted).
@@ -180,6 +186,10 @@ func whySays(why string, avail error) string {
 		return "a session of yours is open on it: your first session once they have all ended starts your new, encrypted home (nothing of this one is carried over; it is kept)"
 	case WhyOff:
 		return "the operator switched off encrypting homes on this host (--homes-encrypt=off)"
+	case WhyLink:
+		return "your home is a link an operator made (to another place, another disk): it is not replaced by an encrypted one — ask an admin"
+	case WhyNotDir:
+		return "your home (homes/<you>) is not a plain directory: it is not replaced by an encrypted one — ask an admin"
 	case WhyNoVault:
 		return "this workspace has no vault passphrase (--insecure-vault or --no-auth), so there is nothing to encrypt a home with"
 	case WhyNoIsolation:
@@ -340,7 +350,17 @@ func (p *Policy) decide(id string, open bool, again int, pin Pin) (Home, error) 
 	}
 	// plain: the account's own directory on the host, or no home yet
 	replace := false
-	switch _, err := os.Lstat(s.plainHome(a)); {
+	switch fi, err := os.Lstat(s.plainHome(a)); {
+	case err == nil && !fi.IsDir():
+		// a link an operator made — the person's home on another disk — or
+		// anything else but a plain directory: the person's home as it
+		// always was (the terminal layer does with it what it did), never
+		// replaced, never anyone's previous home
+		why := WhyNotDir
+		if fi.Mode()&os.ModeSymlink != 0 {
+			why = WhyLink
+		}
+		return plain(why, nil, false), nil
 	case err == nil && s.keptBy(id, uid) != "":
 		// the previous home of an EARLIER account of the id: nobody's now —
 		// never given to this account, which gets a new encrypted home
@@ -407,7 +427,7 @@ func (p *Policy) decide(id string, open bool, again int, pin Pin) (Home, error) 
 			// home in use until they have all ended
 			return plain(WhyInUse, nil, false), nil
 		}
-		if errors.Is(err, ErrHomeExists) && again == 0 {
+		if (errors.Is(err, ErrHomeExists) || errors.Is(err, errNotPlainDir)) && again == 0 {
 			// made meanwhile — by another session's start, most likely: as
 			// it is now, once
 			return p.decide(id, open, again+1, pin)

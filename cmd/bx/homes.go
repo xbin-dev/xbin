@@ -57,6 +57,13 @@ func cmdHomes(args []string) error {
 			fmt.Printf("  %-20s unencrypted: their next session starts a new, encrypted home (nothing is carried over; this one is kept)\n", h.User)
 		case h.New:
 			fmt.Printf("  %-20s no home yet (it will be %s)\n", h.User, h.Encryption)
+		case h.Why == "link" || h.Why == "not-a-directory":
+			what := "a link"
+			if h.Why != "link" {
+				what = "not a plain directory"
+			}
+			fmt.Printf("  %-20s not encrypted: %s (homes/%s) — kept as it is, never replaced\n", h.User, what, h.User)
+			fmt.Printf("  %-20s   to give them an encrypted home: make homes/%s a plain directory, or move it away; their next session then starts a new encrypted home\n", "", h.User)
 		case h.Says != "":
 			fmt.Printf("  %-20s %s: %s\n", h.User, h.Encryption, h.Says)
 		default:

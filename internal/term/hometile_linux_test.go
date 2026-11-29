@@ -332,14 +332,26 @@ func TestEncHomeTileForget(t *testing.T) {
 	x.once(t, "alice", "apps/bob", "echo ON-''BOB > ~/on-bob")
 	x.once(t, "alice", "apps/other", "echo ON-''OTHER > ~/on-other")
 	bob, other := x.tileID(t, "alice", "apps/bob"), x.tileID(t, "alice", "apps/other")
-	live := x.mustOpen(t, "alice", "apps/bob")
+	live, live2 := x.mustOpen(t, "alice", "apps/bob"), x.mustOpen(t, "alice", "apps/bob")
 	live.run("true")
+	live2.run("true")
+	// a measure of the tile homes under way as the forget comes (the UI
+	// harness's termHome@iso: the list was being read): it never writes the
+	// forgotten home back
+	measured := make(chan struct{})
+	go func() { defer close(measured); _ = x.m.Homes.MeasureDue(context.Background(), "alice") }()
 	tile, ended, err := x.m.ForgetHomeCopy("alice", bob, "You had xbin forget this tile's home, so this session was ended.")
-	if err != nil || tile != "apps/bob" || ended != 1 {
+	if err != nil || tile != "apps/bob" || ended != 2 {
 		t.Fatalf("forget: %q ended %d: %v", tile, ended, err)
 	}
-	if said := live.untilEnd(); !strings.Contains(said, "forget this tile's home") {
-		t.Fatalf("the session on the forgotten home was not told:\n%s", said)
+	<-measured
+	for _, lt := range []*liveTerm{live, live2} {
+		if said := lt.untilEnd(); !strings.Contains(said, "forget this tile's home") {
+			t.Fatalf("a session on the forgotten home was not told:\n%s", said)
+		}
+	}
+	if _, _, err := x.m.ForgetHomeCopy("alice", bob, "again"); !errors.Is(err, ErrNoHomeCopy) {
+		t.Fatalf("a second forget: %v — no such home", err)
 	}
 	x.idle(t, "alice")
 	got := x.inVolume(t, acct, "ls /mnt/v/tiles; cat /mnt/v/tiles/"+other+"/home/on-other /mnt/v/home/kept; ls /mnt/v/tiles/"+bob+" 2>&1; true")
