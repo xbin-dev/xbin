@@ -206,9 +206,10 @@ async function approvalsUx(browser) {
         const title = await V.page.$eval(`${DOCK} bx-agent-needs [data-batch-title]`, (e) => e.textContent.trim()).catch(() => '');
         const count = await V.page.$eval(`${DOCK} bx-agent-needs [data-batch-count]`, (e) => e.textContent.trim()).catch(() => '');
         check(title === 'Waiting for you' && count === '2', `${L}: the batch is a title with a count badge (${title} / ${count})`);
-        const rows = await V.page.$$eval(`${DOCK} bx-agent-needs li[data-id]`, (ls) => ls.map((l) => ({ kind: l.dataset.kind, id: l.dataset.id, acts: l.querySelectorAll('button').length })));
+        const rows = await V.page.$$eval(`${DOCK} bx-agent-needs li[data-id]`, (ls) => ls.map((l) => ({ kind: l.dataset.kind, id: l.dataset.id, acts: [...l.querySelectorAll('.acts button')].map((x) => x.textContent.trim()) })));
         const ids = rows.map((r) => r.id);
-        check(rows.length === 2 && new Set(ids).size === 2 && rows.every((r) => r.acts === 1), `${L}: two pending, each once, one action each (${JSON.stringify(rows)})`);
+        // each a decision (D266): Deny on the left, Review…, and its Allow only where its row shows all it binds
+        check(rows.length === 2 && new Set(ids).size === 2 && rows.every((r) => r.acts[0] === 'Deny' && r.acts[1] === 'Review…' && r.acts.length <= 3), `${L}: two pending, each once, each Deny and Review… (${JSON.stringify(rows)})`);
         check(JSON.stringify(ids) === JSON.stringify(pending.map((r) => r.id)), `${L}: oldest first (${JSON.stringify(ids)} vs ${JSON.stringify(pending.map((r) => r.id))})`);
         check(!!(await V.page.$(`${DOCK} bx-agent-needs [data-review-all]`)), `${L}: Review all, with two to review`);
         check(!(await textOf(await V.page.$(`${DOCK} bx-agent-needs`))).includes('·'), `${L}: no "·" in the batch`);

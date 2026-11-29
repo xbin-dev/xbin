@@ -784,7 +784,7 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 				return
 			}
 		}
-		if status, why := seenTextRefusal(cur, body.Seen, body.Knows, heldByApp(a.p)); found && cur.Kind == delegation.KindMessage && why != "" { // all of it on screen, or nothing (D251 review H1, D252)
+		if status, why := approveTextRefusal(cur, body.Seen, body.Knows, heldByApp(a.p)); found && why != "" { // all of it on screen, or nothing (D251 review H1, D252, D266)
 			refuseSeen(w, status, why)
 			return
 		}

@@ -7,9 +7,13 @@
 // a state the chrome doesn't know is not decidable. Split out of
 // agentchrome.js for its size (the 1000-line cap).
 
+const { rowChecks } = require('./agentchrome-rows'); // deciding from Waiting for you (D266)
+
 // review(page, kind, id): the dock opens a request or change set — asked, not awaited in the page: the sheet is waited
 // for by its selector (an evaluate that awaited the dock's fetch lost its context now and then, with no navigation)
 const review = (page, kind, id) => page.evaluate(([k, i]) => { document.querySelector('bx-agent-dock').review(k, i); }, [kind, id]);
+// what an Allow sends once all of the text it binds was on screen (D252, D266): the body and the text's length in bytes
+const seenAll = (body, text) => ({ ...body, knows: ['seen-text'], seen: { textLen: Buffer.byteLength(text) } });
 
 async function sheetChecks({ page, S, check, refresh, sentTo, armed, text, shot, width, tag, iso, callReq, changeSet, SHEET, DLG }) {
     // ---- while the agent is stopped: why, in the place of Allow and Apply; Deny and Reject stay ----
@@ -125,7 +129,8 @@ async function sheetChecks({ page, S, check, refresh, sentTo, armed, text, shot,
     await armed(['bx-agent-dock', 'bx-agent-approve', 'button[data-allow]']);
     await page.click(`${SHEET} button[data-allow]`);
     await decided('w2');
-    check(JSON.stringify(sentTo(/w2\/approve$/).map((c) => c.body)) === '[{"grant":"once"}]', `[${width}] …allowed once ({grant: once})`);
+    // (with how much of what it binds was on screen: the whole address — xbind allows only all of it, D266)
+    check(JSON.stringify(sentTo(/w2\/approve$/).map((c) => c.body)) === JSON.stringify([seenAll({ grant: 'once' }, 'https://status.example.com/incidents?since=today')]), `[${width}] …allowed once ({grant: once}, all of the address on screen) (${JSON.stringify(sentTo(/w2\/approve$/).map((c) => c.body))})`);
     await review(page, 'request', 'm2');
     await page.waitForSelector(`${SHEET} [data-row="tool"]`);
     const mcpText = await text(`${SHEET} [role="dialog"]`);
@@ -136,7 +141,7 @@ async function sheetChecks({ page, S, check, refresh, sentTo, armed, text, shot,
     await armed(['bx-agent-dock', 'bx-agent-approve', 'button[data-allow]']);
     await page.click(`${SHEET} button[data-allow]`);
     await decided('m2');
-    check(JSON.stringify(sentTo(/m2\/approve$/).map((c) => c.body)) === '[{"grant":"always","scope":"tool"}]', `[${width}] …always for this tool ({grant: always, scope: tool})`);
+    check(JSON.stringify(sentTo(/m2\/approve$/).map((c) => c.body)) === JSON.stringify([seenAll({ grant: 'always', scope: 'tool' }, '{\n  "table": "main"\n}')]), `[${width}] …always for this tool ({grant: always, scope: tool}, all of its arguments on screen)`);
     S.requests = S.requests.filter((r) => r.id !== 'w2' && r.id !== 'm2'); S.approvals = S.approvals.filter((a) => a.scope !== 'tool'); await refresh();
 
     // the tile's own words — a server's name, a tool's name and title — are never drawn as they came either
@@ -172,9 +177,10 @@ async function sheetChecks({ page, S, check, refresh, sentTo, armed, text, shot,
     await armed(['bx-agent-dock', 'bx-agent-approve', 'button[data-allow]']);
     await page.click(`${SHEET} button[data-allow]`);
     await decided('m4');
-    check(JSON.stringify(sentTo(/m4\/approve$/).map((c) => c.body)) === '[{"grant":"once"}]', `[${width}] …allowed once ({grant: once})`);
+    check(JSON.stringify(sentTo(/m4\/approve$/).map((c) => c.body)) === JSON.stringify([seenAll({ grant: 'once' }, '{\n  "id": "T-7",\n  "text": "fixed"\n}')]), `[${width}] …allowed once ({grant: once}, all of its arguments on screen)`);
     S.requests = S.requests.filter((r) => r.id !== 'm4'); await refresh();
     await signinChecks({ page, S, check, refresh, sentTo, armed, text, shot, width, tag, iso, SHEET });
+    await rowChecks({ page, S, check, refresh, sentTo, armed, text, shot, width, tag, iso, SHEET });
 }
 
 // ---- saved coding-agent sign-ins in the chrome (D230): a start that would use one names it on the sheet — xbind's

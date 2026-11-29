@@ -258,12 +258,31 @@ export function withSeenText(body, onScreen) {
 }
 
 /**
+ * boundText(req): the text a person reads of a request whose approval
+ * sends no brief and no message but binds a text all the same, as xbind
+ * shows it ('' none) — a tile call's or a new tile's body when it is text,
+ * a web page's address, an MCP tool's arguments. Its sheet and its row say
+ * how much of it was on screen (withSeenText), and xbind holds them to all
+ * of it, as for a brief (D266; internal/server boundText).
+ */
+export function boundText(req) {
+  if (!req) return '';
+  const p = req.preview || {};
+  switch (req.kind) {
+    case 'call': case 'template': return req.bodyBinary || req.bodyShown !== true || (p.body && p.body.binary) ? '' : String(req.body ?? '');
+    case 'web': return String(p.url || '');
+    case 'mcp': return String(p.arguments || '');
+  }
+  return '';
+}
+
+/**
  * sheetBody(req, pick, onScreen, base): what the sheet's Allow sends — base
  * (approveBody's {grant, scope?, unseen?, signin?, trust?}) with the pick
  * (pickBody: a start's), how much of the text it sends was on screen when
- * its person clicked (withSeenText: a start's brief, a message — onScreen,
- * the part shown; a Try again's too: xbind holds it to all of a brief as
- * an approve), and for a Try again (a start that failed: POST …/retry)
+ * its person clicked (withSeenText: a start's brief, a message, another
+ * kind's bound text — onScreen, the part shown; a Try again's too: xbind
+ * holds it to all of a brief as an approve), and for a Try again (a start that failed: POST …/retry)
  * only what a retry takes: no grant, nothing remembered — and continue as
  * its sheet shows it, said either way where the start offers a session
  * (xbind continues one on a Try again only when told).
@@ -271,7 +290,7 @@ export function withSeenText(body, onScreen) {
  */
 export function sheetBody(req, pick, onScreen, base = { grant: 'once' }) {
   const body = { ...base, ...(pick ? pickBody(req, pick) : {}) };
-  const out = req.kind === 'message' || req.kind === 'session' ? withSeenText(body, onScreen) : body;
+  const out = req.kind === 'message' || req.kind === 'session' || boundText(req) ? withSeenText(body, onScreen) : body;
   // (a Try again keeps the pick's continue — true or false, as its sheet shows: absent, xbind opens a new session)
   if (req.state === 'failed') { delete out.grant; delete out.scope; delete out.unseen; delete out.remember; }
   return out;
@@ -291,6 +310,20 @@ export function startChips(req) {
   const s = sess(req);
   if (s.continue && s.continue.session) return contChips(s.continue);
   return [s.providerName || s.provider || '', s.model ? `model ${s.model}` : '', modeChip(s.asks === true)].filter(Boolean);
+}
+
+/**
+ * signinDecision(req, pick): a start as picked (pickOf's, unless said) asks
+ * its person something about its sign-in that only its sheet can — the
+ * saved sign-in's tick, a trust line, a sign-in first: its sheet draws a
+ * Sign-in row (sessionRows' signin). A row of Waiting for you never starts
+ * such a start (D266): it is Deny and Review… there. The one place that
+ * says it — what else a start's sign-in asks, it asks here.
+ */
+export function signinDecision(req, pick = null) {
+  if (!req || req.kind !== 'session') return false;
+  const s = sess(picked(req, pick || pickOf(req)));
+  return !!sessionRows({ ...req, preview: { ...req.preview, session: s } }).signin || !!s.signInTrust;
 }
 
 // ---- a message to a tile agent that acts without asking ---------------------------------------------

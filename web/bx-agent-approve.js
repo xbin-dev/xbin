@@ -246,8 +246,12 @@ export class BxAgentApprove extends LitElement {
     return false;
   }
 
-  // the text an approval sends (a start's brief, a message) as this sheet shows it now: {text: the part on screen, clipped}
+  // the text an approval sends (a start's brief, a message) or binds (a body, an address, a tool's arguments: D266) as
+  // this sheet shows it now: {text: the part on screen, clipped}
   _onScreen(req) {
+    if (req.kind === 'call' || req.kind === 'template') return sends(req, this._all);
+    if (req.kind === 'web') return clipText(webRows(req).url, true); // (shown whole, always)
+    if (req.kind === 'mcp') return clipText(mcpRows(req).arguments, this._all);
     return req.kind === 'message' ? clipText(messageView(req).text, this._all) : clipText(sessionRows(this._pick ? picked(req, this._pick) : req).brief, this._allBrief);
   }
 
@@ -308,7 +312,9 @@ export class BxAgentApprove extends LitElement {
     const h = sheetHeading(req, v); // (the app's sheet says the same: agent-start-words.js)
     return html`<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="h" aria-roledescription="xbin approval" data-kind=${req.kind} data-step=${this._step} @keydown=${this._key}>
       <div class="xbar"><bx-icon name="shield"></bx-icon><span>xbin</span><span>approval</span>${this.position ? html`<span data-position>${this.position}</span>` : nothing}
-        ${this.person ? html`<span class="who">asking ${this.person}</span>` : nothing}</div>
+        ${this.person ? html`<span class="who">asking ${this.person}</span>` : nothing}
+        ${/* a way out that decides nothing — what Esc does: it waits in the list (D266) */ ''}<button class="xclose" data-close aria-label=${pending ? 'Close — decide later' : 'Close'} title=${pending ? 'Close — decide later' : 'Close'}
+          @click=${() => this._done('later')}><bx-icon name="xmark"></bx-icon></button></div>
       ${!pending ? html`<div class="in"><h2 id="h" tabindex="-1">${shown(h.before)}<b>${shown(h.strong)}</b>${shown(h.after)}</h2><p>${settled(req)}</p></div>
           <div class="foot"><span class="when"></span><button class="primary" @click=${() => this._done('gone')}>Close</button></div>`
         : this._step === 'wider' ? this._wider(req) : html`<div class="in">

@@ -216,7 +216,7 @@ async function agentChrome(browser) {
     const rows = await page.$$eval(`${DOCK} bx-agent-needs li`, (els) => els.map((e) => `${e.dataset.kind}:${e.dataset.id}`));
     check(rows.join(' ') === 'changeset:c1 request:r1 request:r2 request:s1', `[${width}] the tray lists them oldest first (${rows.join(' ')})`);
     await shot(page, `agent-chrome-tray${tag}`, { fullPage: false });
-    await page.click(`${DOCK} bx-agent-needs li[data-id="r1"] button`);
+    await page.click(`${DOCK} bx-agent-needs li[data-id="r1"] button[data-act]`);
     await page.waitForSelector(`${SHEET} [role="dialog"]`);
     const sheet = await text(`${SHEET} [role="dialog"]`);
     // (the bar's words are elements of their own since D250: "xbin" "approval")
@@ -666,7 +666,7 @@ async function realHolderRun(browser, check, skip) {
   const row = await text(`${DOCK} bx-agent-needs li[data-id="${id1}"]`);
   check(/Approve a change to Wsnote/.test(row) && /Review…/.test(row) && (await page.$$(`${DOCK} bx-agent-needs li`)).length === 1, `[real] the tray lists it (${row})`);
   await shot(page, 'agent-chrome-real-tray', { fullPage: false });
-  await page.click(`${DOCK} bx-agent-needs li[data-id="${id1}"] button`);
+  await page.click(`${DOCK} bx-agent-needs li[data-id="${id1}"] button[data-act]`);
   await page.waitForSelector(`${SHEET} [role="dialog"]`);
   check((await sheetId()) === id1, '[real] …and its Review… opens the same sheet');
   await R.armed(page, ['bx-agent-dock', 'bx-agent-approve', 'button[data-allow]']);
@@ -711,7 +711,7 @@ async function realHolderRun(browser, check, skip) {
   await waitCount(1);
   const id3 = (await pending())[0].id;
   await page.click(`${DOCK} [data-needs]`);
-  await page.click(`${DOCK} bx-agent-needs li[data-id="${id3}"] button`);
+  await page.click(`${DOCK} bx-agent-needs li[data-id="${id3}"] button[data-act]`);
   await page.waitForSelector(`${SHEET} [role="dialog"]`);
   await page.click(`${SHEET} [data-choice="call"] input`);
   check((await text(`${SHEET} button[data-allow]`)) === 'Allow always', '[real] "Always, this exact action" on a real request');
@@ -797,7 +797,7 @@ async function realHolderRun(browser, check, skip) {
   await page.waitForFunction(() => !document.querySelector('bx-agent-changes'));
   await page.click(`${DOCK} [data-needs]`);
   await page.waitForSelector(`${DOCK} bx-agent-needs li[data-kind="changeset"][data-id="${cid}"]`);
-  await page.click(`${DOCK} bx-agent-needs li[data-id="${cid}"] button`);
+  await page.click(`${DOCK} bx-agent-needs li[data-id="${cid}"] button[data-act]`);
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"]`);
   if (!ticks.includes('1+')) await page.check(`${DLG} .item[data-n="1"] input`);
   await R.armed(page, ['bx-agent-changes', 'button[data-apply]']);

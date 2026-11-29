@@ -946,7 +946,10 @@ GET    /delegate/state          the person, their agent's page, or their
                                  and mode), "retry-continue" (a Try
                                  again's continue), "device-message" (an
                                  app that says seen-text decides a
-                                 message); absent on an older xbind. A
+                                 message), "seen-text-kinds" (seen.textLen
+                                 is held for a tile call's, a new tile's,
+                                 a web page's and an MCP tool's text too,
+                                 D266); absent on an older xbind. A
                                  client newer than its xbind sends only
                                  what is listed, and declines what that
                                  xbind can't hold it to (D253)
@@ -1223,7 +1226,14 @@ POST   /delegate/requests/<id>/approve
                                  text (400 without); any length but the
                                  whole text's is 409 {changed: "text",
                                  reload: true}, nothing decided (D252).
-                                 Seen with textLen alone picks nothing.
+                                 The text of the other kinds is held so
+                                 too, with the word (D266): a tile call's
+                                 or a new tile's body when it is text, a
+                                 web page's address (preview.url), an MCP
+                                 tool's arguments (preview.arguments) —
+                                 without the word they are decided as
+                                 before. Seen with textLen alone picks
+                                 nothing.
                                  via: the person
                                  decided from a notification's action
                                  (D241): only once, and only a request the
@@ -2343,7 +2353,27 @@ none opens Preferences: they open from the chrome's own menu only.
 given to the person (`GET /delegate/state`) — a sheet says why in the place
 of Allow or Apply, and Deny or Reject stays. A sheet opened before the stop
 that sends an Allow gets the `409 {refusal}` and shows the same words; it
-never sends the Allow again.
+never sends the Allow again. A sheet's or a review's **×** (*Close — decide
+later*) is Esc: nothing is sent, the item still waits.
+
+**Deciding from the list** (D266). A row of the chrome's list of what waits
+denies (`…/deny`; a proposed set `…/changesets/<id>/reject`) a request of a
+kind it knows, and allows (`…/approve`) only where it shows everything the
+approval binds, as the request reads: a tile call's method, path and text
+body — a `tile-` class, `application/json`, `text/plain` or none, nothing in
+the preview a tile call's doesn't hold, the body whole (`bodyShown`,
+`bodySize` its length); a new session's start as `preview.session`
+preselects it, with no `signInId`, `signInTrust`, `signIn: "needed"`, Home
+question, `modeNotTaken`, `resume`, `continue`, `vm` or `gpu`; a new tile's
+`create` and body; a web page's `url`; an MCP tile's tool (no `outside`,
+nothing `changed`) and its `arguments` — none with `readWeb` or warnings,
+none with a character that hides text. What it sends is the sheet's Allow as
+the sheet first shows (`grant: "once"`, a start's pick as preselected, no
+`signin`, `trust`, `home` or `remember`), with `knows: ["seen-text"]` and
+how much of the text was on screen (`seen.textLen`): xbind allows only all
+of it. Its Allow is armed like the sheet's, again when the list changes; a
+`409 {refusal}` takes Allow off every row, a `409 {changed, reload}` is said
+on its row, and nothing is decided by either.
 
 **What widens the agent's reach is armed like Allow.** A page that baits
 a double-click, or scripts one, must not land it on a control that widens

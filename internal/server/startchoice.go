@@ -503,8 +503,10 @@ func approvalText(req delegation.Request) string {
 // it can't have honoured, rather than send and strip (D253): seen-text
 // (seen.textLen, D252), seen-session (a continue's seen.harness and mode,
 // D251), retry-continue (a Try again's continue), device-message (an app
-// that says seen-text decides a message).
-var approveTakes = []string{knowsSeenText, "seen-session", "retry-continue", "device-message"}
+// that says seen-text decides a message), seen-text-kinds (seen.textLen is
+// held for a tile call's, a new tile's, a web page's and an MCP tool's
+// text too: boundText, D266).
+var approveTakes = []string{knowsSeenText, "seen-session", "retry-continue", "device-message", "seen-text-kinds"}
 
 // oldClip is how much of a text a client up to v0.3.84 showed before Show
 // all: its CLIP, in characters (code points).
@@ -548,6 +550,60 @@ func textSeenRefusal(seen *seenBasis, text string) string {
 		return ""
 	}
 	return seenChanged + "text\x00" + fmt.Sprintf("not all of the text this would send was on screen (%d of its %d bytes): show all of it, then allow — nothing was decided", *seen.TextLen, len(text))
+}
+
+// boundText is the text a person reads of a request whose approval sends
+// no brief and no message but binds a text all the same, as xbind shows it
+// ("" none): a tile call's body and a new tile's body when they are text,
+// a web page's address, an MCP tool's arguments (preview.arguments). A
+// client that knows "seen-text" says how much of it was on screen — a
+// sheet's Allow, and a row of Waiting for you that offers Allow once
+// (D266) — and is held to all of it (boundTextRefusal). Unlike
+// approvalText it holds no client that doesn't say the word: such a
+// client's Allow of these kinds is decided as before.
+func boundText(req delegation.Request) string {
+	switch req.Kind {
+	case delegation.KindCall, delegation.KindTemplate:
+		if req.BodyBinary || !req.BodyShown {
+			return ""
+		}
+		return req.Body
+	case delegation.KindWeb:
+		u, _ := req.Preview["url"].(string)
+		return u
+	case delegation.KindMCP:
+		a, _ := req.Preview["arguments"].(string)
+		return a
+	}
+	return ""
+}
+
+// approveTextRefusal is why an approve of req can't be decided for what
+// its client said of the text ("" it can): a message's (seenTextRefusal),
+// and the other kinds' bound text (boundTextRefusal). A start's brief is
+// its pick's to judge (startPickFor).
+func approveTextRefusal(req delegation.Request, seen *seenBasis, knows []string, app bool) (int, string) {
+	switch req.Kind {
+	case delegation.KindMessage:
+		return seenTextRefusal(req, seen, knows, app)
+	case delegation.KindSession:
+		return 0, ""
+	}
+	return boundTextRefusal(req, seen, knows)
+}
+
+// boundTextRefusal: with knows "seen-text", the length of req's bound text
+// on screen is required (400 without) and must be all of it (409, seenChanged
+// "text": nothing decided — D266); without the word, nothing is asked.
+func boundTextRefusal(req delegation.Request, seen *seenBasis, knows []string) (int, string) {
+	text := boundText(req)
+	switch {
+	case text == "" || !slices.Contains(knows, knowsSeenText):
+		return 0, ""
+	case seen == nil || seen.TextLen == nil:
+		return http.StatusBadRequest, `an approval that knows "seen-text" says how much of the text was on screen when its person allowed it: seen {textLen}`
+	}
+	return http.StatusConflict, textSeenRefusal(seen, text)
 }
 
 // seenChanged is the refusal of an approval whose sheet showed something
