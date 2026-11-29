@@ -56,7 +56,6 @@ import (
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/sandbox/relay"
-	"github.com/xbin-dev/xbin/internal/termwire"
 	sdkacp "github.com/xbin-dev/xbin/sdk/acp"
 )
 
@@ -501,22 +500,6 @@ func (m *Manager) llmDoorRelay(o openOpts, cfg *relay.Config) {
 		cfg.HostFwd, cfg.Resolver, cfg.DNSRefuse = nil, "", true
 		cfg.Doors = map[int]string{llmDoorPort: "unix:" + sock}
 	}
-}
-
-// llmTail is the last n bytes of a terminal's output for xbind's own log and
-// the sandbox failure registry, LLM keys masked — and where the cut may
-// have split a key (a full tail that starts inside a word of a key's
-// characters), that leading word dropped: half a key is not left in it.
-func llmTail(h *termwire.Hub, n int) string {
-	b := h.Tail(n)
-	if len(b) >= n {
-		i := 0
-		for i < len(b) && i < 64 && (b[i] == '_' || b[i] == '-' || b[i] >= '0' && b[i] <= '9' || b[i] >= 'a' && b[i] <= 'z' || b[i] >= 'A' && b[i] <= 'Z') {
-			i++
-		}
-		b = b[i:]
-	}
-	return scrollTail([]byte(maskLLMKeys(string(b))), n)
 }
 
 // llmAddr is the connector's OpenAI base URL as o's session reaches it:

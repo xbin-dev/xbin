@@ -106,6 +106,15 @@ type SessionHome struct {
 	// nothing the person can answer would change it.
 	Trust *SigninTrust `json:"trust,omitempty"`
 	Docs  string       `json:"docs"`
+	// Encryption is how this home is kept on the host's disk (D254), an
+	// element of its own: "encrypted", "not encrypted yet", or — the root
+	// token's home, which has no account — "not encrypted". Absent where
+	// xbind decides nothing about it (no store wired).
+	Encryption string `json:"encryption,omitempty"`
+	// EncryptionWhy says why a home is not encrypted: no vault passphrase,
+	// made before homes were born encrypted, unavailable on this host,
+	// switched off, no sandboxes, the owner key's.
+	EncryptionWhy string `json:"encryptionWhy,omitempty"`
 }
 
 // homePlan is a new session's home, decided before the session exists
@@ -141,6 +150,10 @@ type homePlan struct {
 	// gen is the sweep generation the plan was made under (Manager.judged):
 	// a session registered under a later one is judged again
 	gen uint64
+	// enc is how the home is kept on the host's disk (D254, enchome.go):
+	// decided as the session is prepared (decideHomeStore), and for a rule
+	// shown before any session, as it would be now (HomeRule)
+	enc homeEnc
 }
 
 // confines reports a plan whose session runs with a member's confinement
@@ -157,8 +170,9 @@ func (pl homePlan) confines() bool { return pl.guarded && pl.mode == HomeFresh }
 // sessionHome is a live session's home, fixed at its start.
 type sessionHome struct {
 	plan homePlan
-	dir  string // the fresh home's layer directory ("" for the real home)
-	told bool   // the session said what its home is (homeNote)
+	dir  string    // the fresh home's layer directory ("" for the real home)
+	told bool      // the session said what its home is (homeNote)
+	enc  *encLease // its lease on the person's encrypted home (nil: the home is plaintext; enchome.go)
 }
 
 // homeView is a plan as a row shows it.
@@ -168,6 +182,7 @@ func (pl homePlan) view(m *Manager, agentRow bool) *SessionHome {
 	}
 	v := &SessionHome{Mode: pl.mode, Why: pl.why, Kept: pl.kept, Choice: pl.choice, Ask: pl.ask, Trusted: pl.trusted,
 		Unsandboxed: !m.Isolate, Confined: pl.confines() && pl.admin, NetInstead: pl.netInstead, Docs: HomeDocs}
+	v.Encryption, v.EncryptionWhy = pl.enc.words() // its own element (D254, enchome.go)
 	if pl.refuse != "" {
 		v.Why = pl.refuse // a session would not start: why
 	}
@@ -383,11 +398,23 @@ func (s *Session) realHome() bool {
 // HomeRule answers, for a launcher or a status bar, the home a session p
 // opens on tile would get now (nil: this manager decides nothing).
 func (m *Manager) HomeRule(p auth.Principal, tile string) *SessionHome {
-	return m.homePlanFor(p, tile, false).view(m, false)
+	pl := m.homePlanFor(p, tile, false)
+	if pl.mode != "" && pl.refuse == "" {
+		// where the home would be kept (D254): a refusal a session would
+		// meet is said before the click — the vault sealed, a copy of an
+		// encrypted home (enchome.go)
+		o := openOpts{userID: p.UserID, homeKey: HomeKey(p), home: pl, pin: pinOf(p)}
+		if err := m.decideHomeStore(&o); err != nil {
+			pl.refuse = err.Error()
+		}
+		pl.enc = o.home.enc
+	}
+	return pl.view(m, false)
 }
 
 // homeBind is the bind of the session's home: the real one, or the tile's
-// fresh home (homefresh.go; dir is then its layer). release is called once
+// fresh home (homefresh.go; dir is then its layer) — kept in the person's
+// encrypted volume when their home is encrypted (hometile.go). release is called once
 // the session's sandbox is gone — or at once when it never starts. A fresh
 // home that cannot be had is an error: there is no way from here to a bind
 // of the real home for a session the rule gives a fresh one (D78).
@@ -403,8 +430,25 @@ func (m *Manager) homeBind(homeDir string, o openOpts) (b *sandbox.Bind, dir str
 		// a session nobody decided a home for, where the rule is wired: a
 		// caller that skipped openOptsFor. Never the real home by default
 		return nil, "", none, errors.New("no home was decided for this session (xbind's own fault): it is not started")
+	case pl.enc.encrypted:
+		// the person's encrypted home: a clone of its volume's overlay, at
+		// the same path, through a lease (enchome.go). Never a host path
+		b, release, err := m.encHomeBind(homeDir, o)
+		if err != nil {
+			return nil, "", none, err
+		}
+		return b, "", release, nil
+	case m.Homes != nil && !pl.enc.decided:
+		// sessions are judged by the store when one is wired: one that was
+		// not (a caller that skipped prepare) never gets a home by default
+		return nil, "", none, errors.New("where this session's home is kept was not decided (xbind's own fault): it is not started")
 	default:
 		return realHomeBind(m.Root, homeDir), "", none, nil // the person's real home: read-write
+	}
+	// where the tile's home is kept was decided with the session's (prepare:
+	// decideHomeStore) — one the store was not asked about gets none
+	if m.Homes != nil && !pl.enc.decided {
+		return nil, "", none, errors.New("where this session's home is kept was not decided (xbind's own fault): it is not started")
 	}
 	// the tile as the plan saw it, still: one deleted and made again at its
 	// path while this session was being opened is another tile, and never
@@ -413,6 +457,16 @@ func (m *Manager) homeBind(homeDir string, o openOpts) (b *sandbox.Bind, dir str
 		if now := m.TileIdentity(pl.src.Tile); now != pl.src.ID {
 			return nil, "", none, fmt.Errorf("%s changed while this session was being opened (it is not the tile it was a moment ago), and your real home is not opened there: start it again", pl.src.Tile)
 		}
+	}
+	if pl.enc.encrypted {
+		// the person's home is encrypted: the tile's home is kept in their
+		// volume, mounted through their hold (hometile.go) — never a
+		// plaintext directory on the host
+		b, dir, rel, err := m.encTileBind(homeDir, o)
+		if err != nil {
+			return nil, "", none, fmt.Errorf("this tile's own home for you could not be opened, and your real home is not opened on %s: %w", pl.src.Tile, err)
+		}
+		return b, dir, rel, nil
 	}
 	dir, home, rel, err := m.copies.acquire(m, o.homeKey, pl.src)
 	if err != nil {
@@ -432,16 +486,21 @@ func (m *Manager) homeBind(homeDir string, o openOpts) (b *sandbox.Bind, dir str
 // fresh home (and that a copy of the home from before is kept beside it,
 // unused); every time when nobody asked them — the client couldn't.
 func (m *Manager) homeNote(o openOpts) (lines []string, ok bool) {
+	replaced := m.replacedNote(o) // a new encrypted home in place of the plaintext one: said once, in any session
 	if o.home.mode != HomeFresh || o.launch == nil || o.launch.homeDir == "" {
-		return nil, false
+		return replaced, len(replaced) > 0
 	}
 	tile := o.home.src.Tile
 	before, first := m.copies.tell(o.launch.homeDir)
+	left := m.leftNote(o) // the tile's home from before the home was encrypted was left out of its move: said once
 	unasked := o.home.ask // no answer, and the client couldn't ask (one that could was refused: NeedsHomeError) — said every time until they answer
-	if !first && !unasked {
-		return nil, false
+	if !first && !unasked && left == "" {
+		return replaced, len(replaced) > 0
 	}
-	lines = []string{"This session has a fresh home for " + tile + ": nothing from your home is visible to this tile, and what you set up here stays here."}
+	lines = append(replaced, "This session has a fresh home for "+tile+": nothing from your home is visible to this tile, and what you set up here stays here.")
+	if left != "" {
+		lines = append(lines, left)
+	}
 	if before {
 		lines = append(lines, "The copy of your home an earlier xbin kept for "+tile+" is kept as it was and not used: it may hold copies of files of your real home that were changed there (keys, logins, history). Your sign-in settings list it, with Forget.")
 	}
@@ -469,6 +528,18 @@ func (m *Manager) homeNote(o openOpts) (lines []string, ok bool) {
 		lines = append(lines, "More: "+HomeDocs)
 	}
 	return lines, true
+}
+
+// replacedNote is what the first session on a person's new encrypted home
+// says — the home that replaced their plaintext one (D262) — once.
+func (m *Manager) replacedNote(o openOpts) []string {
+	if m.Homes == nil || o.userID == "" || !o.home.enc.encrypted || !m.Homes.TellReplaced(o.userID) {
+		return nil
+	}
+	return []string{
+		"Your home is new, and encrypted: xbin keeps it encrypted on this host from now on. Nothing of your earlier home was carried over; it is kept, unencrypted, where it was, until an admin removes it.",
+		"Not in this home: coding-agent logins that were kept in your home, SSH keys, git config, shell history. Your saved sign-ins are in the vault and still work. To get a file from your earlier home, ask an admin.",
+	}
 }
 
 // homeNotice is the notice an agent session logs about its home: a

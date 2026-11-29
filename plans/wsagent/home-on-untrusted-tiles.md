@@ -311,6 +311,14 @@ reason. There is no code path from a failed copy to a read-write bind of
 the real home: the bind list is built from the plan, and a copy plan has no
 source path to bind.
 
+**Since D254** (encrypted homes, `plans/homes/encrypted-homes.md`) the
+hold can also hold a stack — a gocryptfs volume and named overlays inside
+it. A hold of one overlay over host directories, which is what this
+section describes and what every layer uses today, is unchanged: the same
+spec fields, the same mounts, the same one request. Where a layer's
+directories are is `layerAt` (`internal/term/homecopy.go`), the one place
+a layer inside a person's volume will be answered from.
+
 ## 5. Where the layer lives, and its life
 
 `data/home-copies/<home key>/<id>/` — `upper/`, `work/`, `meta.json` (the

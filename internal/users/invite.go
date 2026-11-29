@@ -163,6 +163,9 @@ func (s *Store) UpsertInvited(u User) (*User, error) {
 	if err := validID(u.ID); err != nil {
 		return nil, err
 	}
+	if err := s.retiredLocked(u.ID); err != nil { // a deleted account's id (retired.go)
+		return nil, err
+	}
 	u.Email = strings.ToLower(strings.TrimSpace(u.Email))
 	if u.Email != "" && s.emailTakenLocked(u.Email, u.ID) {
 		return nil, fmt.Errorf("email %s is already bound to another user", u.Email)

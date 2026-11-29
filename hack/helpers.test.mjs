@@ -100,6 +100,7 @@ function fixture() {
   mkdirSync(join(hack, 'gocryptfs-patches'), { recursive: true });
   mkdirSync(join(hack, 'gofuse-patches'));
   mkdirSync(join(hack, 'vmkernel'));
+  mkdirSync(join(hack, 'applypatch'));
   for (const f of ['helpers-lib.sh', 's3-lib.sh', 'fetch-helpers.sh', 'publish-helpers.sh', 'helpers.sha256']) {
     copyFileSync(join(repo, 'hack', f), join(hack, f));
   }
@@ -117,6 +118,8 @@ function fixture() {
   writeFileSync(join(hack, 'gocryptfs-patches/0001-a.patch'), 'patch a\n');
   writeFileSync(join(hack, 'gofuse-patches/0001-b.patch'), 'patch b\n');
   writeFileSync(join(hack, 'vmkernel/xbin.config'), 'CONFIG_X=y\n');
+  // what applies the patches in the gocryptfs build (build-gocryptfs.sh)
+  writeFileSync(join(hack, 'applypatch/main.go'), 'package main\n');
   // the iroh group's inputs: the crate (all of it but target/)
   mkdirSync(join(dir, 'sidecar/xbin-iroh/src'), { recursive: true });
   writeFileSync(join(dir, 'sidecar/xbin-iroh/Cargo.toml'), '[package]\nname = "xbin-iroh"\n');
@@ -197,6 +200,9 @@ test('key: 12 hex digits, stable, moved by every build input', () => {
   writeFileSync(join(fx.hack, 'gocryptfs-patches/0002-c.patch'), 'patch c\n');
   const k3 = keyOf(fx, 'containerfs').key;
   assert.notEqual(k3, k2);
+  // the patch applier the build runs (D254: it was in no key)
+  appendFileSync(join(fx.hack, 'applypatch/main.go'), '// changed\n');
+  assert.notEqual(keyOf(fx, 'containerfs').key, k3, 'the patch applier moves the containerfs key');
   assert.equal(keyOf(fx, 'vm').key, vm, 'containerfs inputs leave vm alone');
   appendFileSync(join(fx.hack, 'vmkernel/xbin.config'), 'CONFIG_Y=y\n');
   assert.notEqual(keyOf(fx, 'vm').key, vm);

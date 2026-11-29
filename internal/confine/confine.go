@@ -72,8 +72,9 @@ const (
 
 // Cmd is one confined run. Paths are host paths; every bind lands at the
 // same path inside, so tools print paths the caller understands — except
-// where the run asks for another path to be shown there (DirFrom, At), which
-// only a sandbox can do: a direct run refuses those (ErrNeedsIsolation).
+// where the run asks for another path to be shown there (DirFrom, At) or
+// for a detached mount to be attached (Mounted), which only a sandbox can
+// do: a direct run refuses those (ErrNeedsIsolation).
 //
 // Whose path a bind names (D257, sandbox.Bind): Dir, DirFrom and the binds
 // made by RO, RW and At are opened as they are named, so every component of
@@ -89,7 +90,7 @@ type Cmd struct {
 	Argv    []string       // Argv[0] is looked up in PATH (the sandbox's, or the host's when direct)
 	Dir     string         // working directory; bound read-write unless ReadOnlyDir
 	DirFrom string         // host path mounted at Dir (default Dir itself); needs isolation
-	Binds   []sandbox.Bind // more mounts (read-only, masks, At, …); Dir's bind is added for you
+	Binds   []sandbox.Bind // more mounts (read-only, masks, At, Mounted, …); Dir's bind is added for you
 	// Root, when set, is a directory whose every component is xbind's or the
 	// host's own — the workspace root — that the source of Dir's bind (Dir,
 	// or DirFrom when set) is, or lies in: the sandbox opens Root as it is
@@ -334,6 +335,7 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 		case NetInternet:
 			spec.Net = "relay"
 		}
+		c.withMounts(spec)
 		var err error
 		cmd, h, err = sandbox.Launch(spec)
 		if err != nil {
@@ -424,6 +426,29 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 	return res, err
 }
 
+// mounts reports whether c carries a detached mount to attach (a
+// sandbox.Bind with Mount set: a clone a hold handed out — the volume of
+// an encrypted home for one of xbind's own file tools, D254).
+func (c Cmd) mounts() bool {
+	for _, b := range c.Binds {
+		if b.Mount != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// withMounts makes spec's root one whose mount points are walked without
+// following a symlink (sandbox.Spec.NoFollow, with the base rootfs's own
+// links followed), which is where the init attaches a detached mount: at
+// the mount point it opened, never at a path resolved again. Only a run
+// that carries one is changed.
+func (c Cmd) withMounts(spec *sandbox.Spec) {
+	if c.mounts() {
+		spec.NoFollow, spec.FollowBase = true, true
+	}
+}
+
 // reapAfter maps a started sandbox's user namespace (setup: its handle's
 // SetupUserns, a no-op without one) and only then begins to wait for cmd,
 // answering the channel its exit arrives on.
@@ -486,7 +511,8 @@ func (c Cmd) DirBind() (sandbox.Bind, bool) {
 }
 
 // directOK refuses a direct run that asks for another path at a destination
-// (D119h): DirFrom naming anything but Dir, or a bind made by At. A bind the
+// (D119h): DirFrom naming anything but Dir, a bind made by At, or a
+// detached mount to attach. A bind the
 // caller builds by hand keeps today's direct behaviour whatever its Src and
 // Dst (the git import's ~/.ssh at /root/.ssh): the direct run already sees
 // the host's own files where the sandbox would show them.
@@ -495,6 +521,11 @@ func (c Cmd) directOK() error {
 		return fmt.Errorf("%w (%s shown at %s)", ErrNeedsIsolation, c.DirFrom, c.Dir)
 	}
 	for _, b := range c.Binds {
+		if b.Mount != nil {
+			// a detached mount exists in a sandbox's namespace or nowhere:
+			// never attached on the host, never replaced by b.Src
+			return fmt.Errorf("%w (a mount is attached at %s)", ErrNeedsIsolation, b.Dst)
+		}
 		if src, ok := strings.CutPrefix(b.Src, atMark); ok {
 			return fmt.Errorf("%w (%s shown at %s)", ErrNeedsIsolation, src, b.Dst)
 		}
@@ -552,6 +583,44 @@ func AtIn(root, src, dst string, ro bool) sandbox.Bind {
 // anything but confine it fails to mount rather than binding silently.
 func At(src, dst string, ro bool) sandbox.Bind {
 	return sandbox.Bind{Src: atMark + src, Dst: dst, RO: ro} // bind-ok: the caller's word, checked at each call by TestNoPlainBind
+}
+
+// Mounted attaches a detached mount — a clone a hold handed out
+// (sandbox.Hold.Raw: the volume of an encrypted home, for one of xbind's
+// own file tools) — at dst; needs isolation. There is no source path: a
+// mount that cannot be attached fails the run, it is never replaced by a
+// bind of something on the host. The file stays the caller's, who closes
+// it once the run has ended.
+func Mounted(mount *os.File, dst string, ro bool) sandbox.Bind {
+	return sandbox.Bind{Dst: dst, Mount: mount, RO: ro}
+}
+
+// RawToken is what a home's lease asks for before it hands out its RAW
+// volume (homestore.Lease.RawVolume): proof that the asker is this
+// package. Only confine can make a valid one — the zero value any package
+// can write is not — so the one way to a raw volume is MountedVolume, and
+// the one place it is ever attached is a confined run.
+type RawToken struct{ ok bool }
+
+// Valid reports a token this package made.
+func (t RawToken) Valid() bool { return t.ok }
+
+// RawVolume is something that keeps a volume and gives a detached mount
+// of it to this package alone (a home's lease).
+type RawVolume interface {
+	RawVolume(RawToken) (*os.File, error)
+}
+
+// MountedVolume attaches v's raw volume at dst in a confined run, as
+// Mounted does a mount the caller already holds: for xbind's own file
+// tools on a home's volume (its size, a copy into it, a removal the
+// person asked for). done closes the mount; call it once the run ended.
+func MountedVolume(v RawVolume, dst string, ro bool) (b sandbox.Bind, done func(), err error) {
+	f, err := v.RawVolume(RawToken{ok: true})
+	if err != nil {
+		return sandbox.Bind{}, nil, err
+	}
+	return Mounted(f, dst, ro), func() { f.Close() }, nil
 }
 
 // atMark prefixes the Src of a bind made by At. A path never holds a NUL, so

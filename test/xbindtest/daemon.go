@@ -363,7 +363,13 @@ func (d *Daemon) Stop(t testing.TB) {
 // resource volume's gocryptfs daemonizes, so the reaper (its parent's
 // tree) does not see it — or a mount under it. Either is a decrypted view
 // that outlived the daemon. What is left is ended (by pid) and unmounted,
-// so that the next test starts clean.
+// so that the next test starts clean. What it does not see: an encrypted home's
+// hold — its gocryptfs runs in the hold's namespace, named by paths inside
+// it, so no command line names the workspace (the reaper sees the hold,
+// which is in xbind's tree, and every hold dies with its init), and a
+// mount in another mount namespace than the test's. There is no cheap
+// true check of those from here: xbind writes no record of its holds' pids
+// a stop could read.
 func (d *Daemon) noneLeftIn(t testing.TB) {
 	t.Helper()
 	if d.WS == "" {

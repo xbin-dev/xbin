@@ -393,6 +393,29 @@ func TestPartitionPeopleHooks(t *testing.T) {
 	if !opsExists(filepath.Join(root, "homes/carol")) {
 		t.Error("a person who held no partitions had their home moved")
 	}
+	// a partition holder whose home was migrated into an encrypted volume:
+	// homes/<id> is its kept original and stays where it is (D256); the
+	// agent history moves as before
+	for _, d := range []string{"homes/yan", "data/agent-history/yan"} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.KeptHome = func(id string) string {
+		if id == "yan" {
+			return "yan.0123456789abcdef0123456789abcdef"
+		}
+		return ""
+	}
+	t.Cleanup(func() { b.KeptHome = nil })
+	yuid := "fedcba9876543210fedcba9876543210"
+	b.moveToOrphans("yan", yuid) // (what a holder's deletion does with the home)
+	if !opsExists(filepath.Join(root, "homes/yan")) {
+		t.Error("a kept original was moved at its account's deletion")
+	}
+	if !opsExists(filepath.Join(root, "data", "orphans", "yan-"+yuid[:8], "agent-history")) {
+		t.Error("the history of a person whose home is a kept original was not moved")
+	}
 
 	f.running = []PartitionInstance{{Tile: "apps/pg", Partition: "user:alice"}, {Tile: "apps/pg", Partition: "user:bob"}}
 	b.PartitionPeopleChanged()

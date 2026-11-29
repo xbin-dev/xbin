@@ -289,7 +289,10 @@ func (b *Broker) partitionID(part util.Partition) (string, error) {
 // mintPartitionUID is person userID's uid (PD-43), given to their record at
 // their first partition: adopted from the partition records an older
 // xbind's rewrite of the store left without it (partitionAdoptUID), else
-// fresh. The one place a uid is minted — F4's partitionMintUIDSeam is this.
+// fresh. The partitions' one place a uid is minted — F4's
+// partitionMintUIDSeam is this — through users.Store.EnsureUID, the store's
+// one way to a uid, which asks its guard first (D254: no uid for a record
+// whose encrypted home is on disk under the one it lost).
 func (b *Broker) mintPartitionUID(userID string) (string, error) {
 	if b.Users == nil {
 		return "", fmt.Errorf("no person %q in this workspace", userID)

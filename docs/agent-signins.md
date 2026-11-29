@@ -431,6 +431,18 @@ your sessions on it and then deletes it; while one of them is still
 starting, forget waits for it, and if it doesn't come up in time nothing
 is removed and you are told to try again.
 
+**When your home is encrypted** ([isolation.md](isolation.md#your-home-and-what-the-host-sees))
+a tile's fresh home is kept inside your encrypted home's volume, and the
+list marks it *encrypted*. Everything above is the same, with two
+differences: while the vault is sealed a session on such a tile is
+refused, and so is *forget* (nothing is removed; the list shows the size
+as last measured, with when). When your unencrypted home is replaced by a
+new encrypted one (D262), your tiles' fresh homes are not carried over
+either. They stay where they were, unencrypted, listed as *Kept
+unencrypted* — never used again — until you forget them; your next
+session on such a tile gets a new fresh home inside your encrypted home,
+and says so once.
+
 **xbind never removes a fresh home on its own** — only *forget* does:
 
 - a tile that is **moved or renamed** keeps its people's homes (a home is

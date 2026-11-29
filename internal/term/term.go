@@ -28,8 +28,10 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/delegation"
 	"github.com/xbin-dev/xbin/internal/gpu"
+	"github.com/xbin-dev/xbin/internal/homestore"
 	"github.com/xbin-dev/xbin/internal/layers"
 	"github.com/xbin-dev/xbin/internal/pty"
 	"github.com/xbin-dev/xbin/internal/sandbox"
@@ -208,8 +210,19 @@ type Manager struct {
 	TilePartitioned    func(path string) (tile string, partitioned bool)
 	PersonPartitionKey func(userID string) string
 
-	// TileIdentity answers a tile's identity now — its directory's own, "" when there is none (the broker's):
-	// what tells a tile from one made later at its path, for people's fresh homes (homefresh.go; nil: none followed)
+	// Homes is where people's homes are kept (D254, enchome.go; boot wires
+	// homestore.Policy): every session asks it before its home is made or
+	// bound — a plaintext home as it always was, an encrypted one through a
+	// lease, or a refusal. nil: every home is the directory it always was.
+	Homes HomeVolumes
+	// SeedFiles is the skeleton a new home gets (.zshrc/.bashrc/…, the
+	// files SeedHome writes): an encrypted home born for a session gets
+	// them inside its volume, by a confined run (seedEncrypted). nil: none.
+	SeedFiles func() map[string][]byte
+	// TileIdentity answers a tile's identity now — its directory's own, ""
+	// when there is none (the broker's TileIdentity): what tells a tile from
+	// one made later at its path, for people's fresh homes on it
+	// (homefresh.go). nil ⇒ none is ever followed.
 	TileIdentity func(tile string) string
 	// TilePathOf answers the registered tile with the identity ident now ("" none): a fresh home follows its tile (copyTile)
 	TilePathOf func(ident string) string
@@ -237,7 +250,10 @@ type Manager struct {
 	// it is there, also happens to refuse every mount a session makes
 	beforeRegister func()
 	noReadGuard    bool
-	beforeLaunch   func() // tests: a start's last step before its sandbox is launched (launching, binds.go)
+	// seedRun (tests): stands in for the confined run that seeds a new
+	// encrypted home (seedEncrypted)
+	seedRun      func(confine.Cmd) error
+	beforeLaunch func() // tests: a start's last step before its sandbox is launched (launching, binds.go)
 
 	base      baseState                               // base auto-update: the current base, the remover, notes (basemove.go)
 	stampHook func(dir string, s layers.Stamps) error // tests: stands in for layers.Stamp (Manager.stamp)
@@ -360,6 +376,7 @@ type openOpts struct {
 	gpu        string            // GPU request (owner plane)
 	homeKey    string            // whose $HOME the session mounts
 	userID     string            // creating user, for token attribution ("" = token principal)
+	pin        homestore.Pin     // the account it was authenticated as: its home is that account's or none (enchome.go)
 	api        bool              // mint a live tile-API token (already clamped)
 	restricted bool              // non-admin: D18 kernel lockdown + D17 masks/limits
 	hide       []string          // component dirs masked out of the mount (D17a fallback)
@@ -377,68 +394,8 @@ type openOpts struct {
 	llmOpts                      // its hold on the LLM connector, when it gets one (llmhook.go)
 }
 
-// prepare is the part of opening a session that both kinds share: the cwd,
-// the limits, the user's home and the terminal token. Returns the token's
-// revoke.
-func (m *Manager) prepare(o openOpts) (dir, rel, homeDir, token string, revokeTok func(), err error) {
-	if o.home.refuse != "" { // the home the rule gives it can't be had: never another in its place (home.go)
-		return "", "", "", "", nil, errors.New(o.home.refuse)
-	}
-	dir = m.Root
-	if o.cwd != "" {
-		dir, rel, err = util.SafeJoin(m.Root, o.cwd)
-		if err != nil {
-			return
-		}
-		if !dirWithoutLink(m.Root, rel) {
-			return "", "", "", "", nil, fmt.Errorf("cwd %q is not a directory reached without a link", o.cwd)
-		}
-	}
-
-	m.mu.Lock()
-	if len(m.sessions) >= maxSessions {
-		m.mu.Unlock()
-		return "", "", "", "", nil, fmt.Errorf("session limit (%d) reached%w", maxSessions, errLimit)
-	}
-	perUser := 0 // one user can't exhaust the global pool
-	for _, s := range m.sessions {
-		if s.homeKey == o.homeKey {
-			perUser++
-		}
-	}
-	m.mu.Unlock()
-	if perUser >= maxSessionsPerUser {
-		return "", "", "", "", nil, fmt.Errorf("per-user terminal limit (%d) reached — close some terminals%w", maxSessionsPerUser, errLimit)
-	}
-
-	// This user's $HOME, created + skeleton-seeded on first use (lazy: the user
-	// set is dynamic, so homes materialize per user, not at scaffold time).
-	homeDir = HomeDir(m.Root, o.homeKey)
-	if err = os.MkdirAll(homeDir, 0o700); err != nil {
-		return "", "", "", "", nil, fmt.Errorf("create home %s: %w", homeDir, err)
-	}
-	if m.SeedHome != nil {
-		if err := m.SeedHome(homeDir); err != nil {
-			slog.Warn("seeding terminal home", "dir", homeDir, "err", err)
-		}
-	}
-
-	// Per-session terminal token: the shell's XBIN_TOKEN resolves to THIS
-	// tile's element principal (plans/terminal-tokens.md), not the owner.
-	// Withheld entirely for a code-only terminal (api=0) — no token, no API.
-	if m.Tokens != nil && o.api {
-		token = m.mintTerminal(o.onTile(rel), o) // the tile's, bound to the session's target (target.go)
-	}
-	revokeTok = func() {
-		if token != "" {
-			m.Tokens.RevokeTerminal(token)
-		}
-	}
-	return
-}
-
 func (m *Manager) create(o openOpts) (*Session, error) {
-	dir, rel, homeDir, token, revokeTok, err := m.prepare(o)
+	dir, rel, homeDir, token, revokeTok, err := m.prepare(&o)
 	if err != nil {
 		return nil, err
 	}
@@ -479,10 +436,11 @@ func (m *Manager) create(o openOpts) (*Session, error) {
 		cleanup: cleanup, relay: rl, envKey: envKey, homeKey: o.homeKey, token: token,
 		baseOld: m.layerOutdated(envKey), gpu: o.gpu, api: o.api, target: o.target, part: o.part,
 		purpose: o.purpose, name: nameFor(o.purpose), origin: o.origin,
-		home: sessionHome{plan: o.home, dir: o.launch.homeDir},
+		home: sessionHome{plan: o.home, dir: o.launch.homeDir, enc: o.launch.enc},
 		born: time.Now(), hub: termwire.NewHub(maxScrollback),
 	}
-	s.sayHome(m, o) // a session on a tile's fresh home says what that means (home.go)
+	s.sayHome(m, o)    // a session on a tile's fresh home says what that means (home.go)
+	s.sayEncHome(m, o) // a home born for this session says where it is kept (enchome.go)
 	// before the PTY's first byte (pump hasn't started): this start moved the
 	// tile's layer to the current base, or an agent session's start did and
 	// no shell has said so yet (D175) — an ephemeral session too
@@ -498,10 +456,13 @@ func (m *Manager) create(o openOpts) (*Session, error) {
 	m.changed("open", s)
 	unlist := m.register(s, o, leaf)
 	m.armPurpose(s)
+	if s.home.enc != nil {
+		go m.watchEncHome(s, s.home.enc) // its home's hold going ends it, with the reason (enchome.go)
+	}
 
 	go s.pump(func() {
 		unlist()
-		m.sbxExited(s, o.vm, llmTail(s.hub, 2048))
+		m.sbxExited(s, o.vm)
 		m.remove(s.ID)
 		m.changed("close", s)
 		revokeTok() // the session's API credential dies with it
@@ -876,13 +837,29 @@ func (s *Session) pump(onExit func()) {
 	// its stderr goes to the PTY, not the log) visible server-side: exit 127 +
 	// sub-second uptime = the sandbox never reached the shell.
 	slog.Info("terminal session ended", "id", s.ID, "uptime", time.Since(s.born).Round(time.Second), "exit", exitString(waitErr))
-	// A session that dies this fast never showed anyone its output — surface
-	// the PTY's last bytes (that's where "sandbox-init: <the actual error>"
-	// went) in the log, or the failure is undiagnosable server-side.
-	if time.Since(s.born) < 10*time.Second {
-		tail := llmTail(s.hub, 2048) // room for the [sbx] debug trace + the error line; LLM keys masked
-		if tail != "" {
-			slog.Warn("terminal died at start; last output", "id", s.ID, "tail", tail)
+	diedAtStart(s, "terminal", waitErr)
+}
+
+// diedAtStart says, in xbind's log, that a session ended within ten
+// seconds of its start and not by a signal — what is left of "my terminal
+// won't open" on the server side: when, how, how fast. NEVER what the
+// session printed. Its output is its person's: a `cat ~/secret; exit`
+// would put a home's plaintext in the host's journal (the review's F1),
+// and no line of it can be trusted to be xbind's own — the sandbox init's
+// error and its [sbx] trace go to the same terminal the session's programs
+// write to, and a program can print the same words. They are shown to the
+// person, on their screen, and nowhere else.
+func diedAtStart(s *Session, kind string, waitErr error) {
+	if time.Since(s.born) >= 10*time.Second || waitErr == nil {
+		return
+	}
+	var ee *exec.ExitError
+	if errors.As(waitErr, &ee) {
+		if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+			return // closed or killed
 		}
 	}
+	slog.Warn(kind+" session ended within 10 s of its start", "id", s.ID, "tile", s.tile, "vm", s.vm,
+		"exit", exitString(waitErr), "uptime", time.Since(s.born).Round(time.Millisecond),
+		"note", "its output, where a sandbox's own error goes, is shown to its person and never logged (exit 127: the sandbox could not start it; XBIN_SANDBOX_DEBUG adds the init's steps to that output)")
 }

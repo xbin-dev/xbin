@@ -154,9 +154,16 @@ with the workspace toolchains on PATH, `git`, `vim`, and:
 `homes/<you>` is deliberately **not** your host home: it's a contained,
 persistent, **per-user** $HOME seeded with a minimal `.zshrc`/`.bashrc`
 (component-aware prompt, history, aliases). Each signed-in user gets their own
-(the root token uses `homes/owner`), so agent-CLI logins don't mix. Bring your
-own config by copying it in: `cp ~/.zshrc $XBIN_WORKSPACE/homes/<you>/` from a
-host shell — it's gitignored, so it stays local to this workspace.
+(the root token uses `homes/owner`), so agent-CLI logins don't mix. Where the
+workspace has a vault passphrase and runs sandboxed, a **new** person's home is
+created encrypted and is mounted only inside their sessions
+([isolation.md](isolation.md#your-home-and-what-the-host-sees)): bring your
+own config in through a session (paste it, or fetch it from a tile). An
+unencrypted home — every home made before this version, and the root token's —
+is still the directory `homes/<you>` on the host: `cp ~/.zshrc
+$XBIN_WORKSPACE/homes/<you>/` from a host shell works there, and it's
+gitignored, so it stays local to this workspace. The status bar of a session
+says which (`encrypted`, `not encrypted yet`).
 
 A terminal opened on a component is **scoped to it**: that component's dir and
 `$HOME` are writable, the rest of the workspace is read-only, and `git commit`

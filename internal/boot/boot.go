@@ -23,6 +23,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/deps"
 	"github.com/xbin-dev/xbin/internal/events"
+	"github.com/xbin-dev/xbin/internal/homestore"
 	ingressPkg "github.com/xbin-dev/xbin/internal/ingress"
 	"github.com/xbin-dev/xbin/internal/llm"
 	"github.com/xbin-dev/xbin/internal/proxy"
@@ -89,6 +90,10 @@ type State struct {
 	// Deployments is the deployments plane: its methods are the registry's,
 	// runner's, broker's and terminal manager's deployment hooks (D119c).
 	Deployments *deployments.Plane
+	// homes is the encrypted homes' store and homePolicy what every
+	// session asks of it (enchomes.go, D254); nil without users
+	homes      *homestore.Store
+	homePolicy *homestore.Policy
 
 	trusted          []netip.Prefix
 	externalURL      string
@@ -144,6 +149,9 @@ type Step struct {
 //     mounts its routes.
 //   - workspace before isolation: the tile-sandbox definitions' base pins
 //     (sandboxBasePins) must answer before isolation's base-image GC.
+//   - encrypted-homes after vault, cgroup and isolation (the vault's mode,
+//     a hold's leaf, sandboxes on or off) and before server (GET /homes,
+//     the alerts, the seal's hook).
 //   - go-build-versions after server: the D166 upgrade check (decided in
 //     the registry step, before any build) starts its first pass in the
 //     background once everything else runs; its routes are mounted.
@@ -165,6 +173,7 @@ var Steps = []Step{
 	{"isolation", (*State).stepIsolation},
 	{"vm", (*State).stepVM},
 	{"tile-sandboxes", (*State).stepTileSandboxes},
+	{"encrypted-homes", (*State).stepEncHomes},
 	{"tile-limits", (*State).stepTileLimits},
 	{"server", (*State).stepServer},
 	{"watch", (*State).stepWatch},
@@ -257,6 +266,12 @@ func (st *State) stepAuthUsers() error {
 	if err != nil {
 		return err
 	}
+	// Before anything can give an account a uid — a partition's re-adoption
+	// at the proxy step's first schedule is the earliest — the guard that no
+	// uid is given past an encrypted home of the account's (D254; the
+	// review's F3: it was installed only at the encrypted-homes step).
+	// Detached needs the workspace and the tombstones, nothing else.
+	userStore.SetUIDGuard(homesUIDGuard(homestore.New(homestore.Options{Root: st.WS, Retired: userStore.WasRetired})))
 	a.SetUsers(userStore)
 	if n := userStore.Count(); n > 0 {
 		slog.Info("multi-user mode", "users", n)
@@ -858,6 +873,7 @@ func (st *State) stepServer() error {
 	registerDeploymentsAPI(srv, st.Deployments, st.Broker) // the broker answers the state's vault, registrations, edges, disk
 	st.registerTileSandboxAPI(srv)
 	st.registerGoVersionsAPI(srv)     // the D166 upgrade check's routes and admin alert
+	st.registerHomesAPI(srv)          // people's homes and their alerts (enchomes.go, D254): after the D166 alert, which sets the first source
 	st.setupDelegation(srv)           // people's workspace agents (delegation.go, D228)
 	srv.AgentHolder = st.Sealed.Agent // which component is the agent here: the table's row (D232), "" in a release without one
 	srv.AgentHeld = st.agentHeld      // …and why it can't run, when it can't (wsagent.go)

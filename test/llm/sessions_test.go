@@ -275,14 +275,10 @@ func TestSessionsOnConnector(t *testing.T) {
 	// ---- signed in: the person's own sign-in keeps serving ----
 	// alice's login is in her real home — which a session on a tile that
 	// isn't only hers, and that she hasn't trusted, never sees (D255): there
-	// it starts on the tile's fresh home, signed out, and the connector serves
-	creds := filepath.Join(ws, "homes", "alice", ".fakeacp", "credentials")
-	if err := os.MkdirAll(filepath.Dir(creds), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(creds, []byte("fake-login\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	// it starts on the tile's fresh home, signed out, and the connector
+	// serves. (The login is written once she has trusted the tile, through
+	// a session of hers there: her home may be an encrypted volume that
+	// exists only inside her sessions — D254, the plan's §4.3)
 	id, _ = open(nil)
 	idle(id)
 	if llm, _ := row(id); llm != "connector" {
@@ -302,6 +298,7 @@ func TestSessionsOnConnector(t *testing.T) {
 		t.Fatalf("no question to answer for %s", tile)
 	}
 	must(200, "PUT", "/api/xbin/agent/signins/home", map[string]any{"tile": tile, "choice": "trust", "basis": home.Home.Trust.Basis, "shown": "signin+home"}, alice)
+	d.WriteHome(t, tile, map[string]string{".fakeacp/credentials": "fake-login\n"}, alice)
 	id, _ = open(nil)
 	idle(id)
 	if llm, _ := row(id); llm != "own" {
@@ -318,8 +315,9 @@ func TestSessionsOnConnector(t *testing.T) {
 		t.Fatalf("signed in, the session chose the connector: llm %q", llm)
 	}
 	must(204, "DELETE", "/api/xbin/term/sessions/"+id, nil, alice)
-	if err := os.RemoveAll(filepath.Dir(creds)); err != nil {
-		t.Fatal(err)
+	// (signed out again: through a session of hers, as the sign-in went in)
+	if out, code := d.RunInSession(t, tile, "rm -rf ~/.fakeacp", alice); code != 0 {
+		t.Fatalf("signing out in her home: %s", out)
 	}
 	// …and back to the tile's fresh home, as the rest expects
 	must(200, "PUT", "/api/xbin/agent/signins/home", map[string]any{"tile": tile, "choice": "fresh"}, alice)

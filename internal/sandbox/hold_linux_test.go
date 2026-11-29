@@ -25,7 +25,13 @@ func holdRootfs(t *testing.T) string {
 		fs, _ = filepath.Abs("../../.rootfs")
 	}
 	if _, err := os.Stat(filepath.Join(fs, "bin/sh")); err != nil || !Available() {
-		t.Skip("no rootfs with sh, or no user namespaces")
+		// (where the prerequisites are REQUIRED — make homes-check, CI's
+		// homes job — a machine that cannot run the test fails it)
+		const why = "no rootfs with sh (XBIN_TEST_ROOTFS), or no user namespaces"
+		if os.Getenv("XBIN_E2E_REQUIRE") == "1" {
+			t.Fatalf("XBIN_E2E_REQUIRE=1 and this machine can't run the test: %s", why)
+		}
+		t.Skip(why)
 	}
 	return fs
 }
@@ -383,7 +389,7 @@ func TestHoldRequestThatFailsEndsTheHold(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the request after a late answer: %v", err)
 		}
-		if err := hd.checkClone(int(f.Fd())); err != nil {
+		if err := hd.checkClone(int(f.Fd()), rootMain); err != nil {
 			t.Fatalf("the clone after a late answer: %v", err)
 		}
 		f.Close()
@@ -413,7 +419,7 @@ func TestHoldRequestThatFailsEndsTheHold(t *testing.T) {
 		}
 		defer syscall.Kill(pid, syscall.SIGCONT)
 		hd.mu.Lock()
-		fd, err := hd.request("m", holdChanges)
+		_, fd, err := hd.request("m", true, holdChanges)
 		hd.mu.Unlock()
 		if err == nil || fd >= 0 || !strings.Contains(err.Error(), "the hold was ended") {
 			t.Fatalf("a state change that timed out: fd %d, %v", fd, err)
@@ -467,11 +473,13 @@ func TestHoldRequestThatFailsEndsTheHold(t *testing.T) {
 	})
 	t.Run("a request the hold refuses is no failure", func(t *testing.T) {
 		hd := start(t)
-		hd.mu.Lock()
-		fd, err := hd.request("x", holdChanges)
-		hd.mu.Unlock()
-		if err == nil || fd >= 0 || !strings.Contains(err.Error(), "unknown request") {
-			t.Fatalf("an unknown request: fd %d, %v", fd, err)
+		for _, req := range []string{"x", "m own", "raw", "o {}"} { // (a stack's requests are not a hold of one overlay's)
+			hd.mu.Lock()
+			_, fd, err := hd.request(req, false, holdChanges)
+			hd.mu.Unlock()
+			if err == nil || fd >= 0 || !strings.Contains(err.Error(), "unknown request") {
+				t.Fatalf("request %q: fd %d, %v", req, fd, err)
+			}
 		}
 		f, err := hd.Mount()
 		if err != nil {
@@ -491,18 +499,21 @@ func TestHoldRequestThatFailsEndsTheHold(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer fb.Close()
-		if err := a.checkClone(int(fa.Fd())); err != nil {
+		if err := a.checkClone(int(fa.Fd()), rootMain); err != nil {
 			t.Fatalf("its own clone: %v", err)
 		}
-		if err := a.checkClone(int(fb.Fd())); err == nil || !strings.Contains(err.Error(), "another mount than its overlay") {
+		if err := a.checkClone(int(fb.Fd()), rootMain); err == nil || !strings.Contains(err.Error(), "another mount than was asked for") {
 			t.Fatalf("another hold's overlay: %v", err)
+		}
+		if err := a.checkClone(int(fa.Fd()), rootOverlay("own")); err == nil || !strings.Contains(err.Error(), "never said it has") {
+			t.Fatalf("a mount the hold never named: %v", err)
 		}
 		dir, err := os.Open(t.TempDir())
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer dir.Close()
-		if err := a.checkClone(int(dir.Fd())); err == nil || !strings.Contains(err.Error(), "another mount than its overlay") {
+		if err := a.checkClone(int(dir.Fd()), rootMain); err == nil || !strings.Contains(err.Error(), "another mount than was asked for") {
 			t.Fatalf("a directory that is no overlay: %v", err)
 		}
 	})
@@ -615,7 +626,7 @@ func TestHoldServerThatHasStopped(t *testing.T) {
 				}
 				// the check itself, again and by itself: answered by the kernel
 				err, took = bounded(t, "checkClone with fuse-overlayfs stopped", 20*time.Second, cont, func() error {
-					return hd.checkClone(int(got.Fd()))
+					return hd.checkClone(int(got.Fd()), rootMain)
 				})
 				if err != nil {
 					t.Fatalf("checkClone with fuse-overlayfs stopped: %v", err)

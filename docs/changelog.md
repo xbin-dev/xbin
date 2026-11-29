@@ -12,6 +12,47 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-29
 
+- **BREAKING — homes are encrypted: every person starts a new, empty
+  home** (D254, D258, D262;
+  [migration note](/docs/changes/2026-11-29-encrypted-homes.md)). Where the
+  workspace runs with `--isolate`, has a vault passphrase and the host can
+  mount one, a person's home is a gocryptfs volume keyed from the vault
+  (`homes/.enc/<user>.<instance>/`), mounted only inside their sessions:
+  `$HOME` is the same path, read-write and persistent, the host sees
+  ciphertext. A person who has an unencrypted home gets a **new, empty**
+  encrypted one at their first session after the upgrade — nothing of the
+  old one is carried over (coding-agent logins kept in the home, SSH keys,
+  git config, shell history; saved sign-ins are in the vault and stay) —
+  and that session says so. The old home stays at `homes/<user>`, never
+  used, written or removed by xbind; admins are shown each one (`bx homes
+  status`: person, path, size, since when, how to hand a file over, the
+  command that removes it; `GET /homes` `kept`; `GET /alerts` kind
+  `homes-kept`) — it is readable on the host until an admin removes it.
+  To stay unencrypted, set `XBIN_HOMES_ENCRYPT=off` in
+  `/etc/xbin/xbin.env` **before** upgrading; set after it, everyone whose
+  old home is still there uses it again (the encrypted one is kept) until
+  it is switched back on. A sealed vault stops every session but the root
+  token's until an admin unseals it ("ask an admin to unseal it"), and
+  sealing ends the open ones; `POST /vault-seal` answers `endedSessions`
+  and, when a home's server could not be ended,
+  `homesError`/`homesStuck`. A fresh home on a tile a person has not
+  trusted (D255) is kept inside their volume (`tiles/<id>/home`), seeded,
+  measured and forgotten by confined runs; their unencrypted ones from
+  before stay under `data/home-copies/`, listed as kept (`.kept` rows)
+  until they forget them. An admin can no longer attach to, drive or view
+  as another person's session whose home is encrypted (403). New: the
+  session row's `home.encryption` and `home.encryptionWhy`, the status
+  bar's encryption chip, `GET /api/xbin/homes` and `bx homes status`
+  (admins), `GET /alerts` kinds `homes`, `homes-kept` and
+  `homes-not-encrypted`, the operator's switch `--homes-encrypt auto|off`
+  (`XBIN_HOMES_ENCRYPT`); `GET /agent/signins` home rows gain
+  `encrypted`, `bytesAt` and `kept`.
+  [protocol/homes.md](/docs/protocol/homes.md),
+  [protocol/signins.md](/docs/protocol/signins.md),
+  [protocol/terminals.md](/docs/protocol/terminals.md),
+  [isolation.md](/docs/isolation.md#your-home-and-what-the-host-sees),
+  [compat.md](/docs/compat.md).
+
 - **xbind's own tool runs start faster.** Each git, go, du or script run
   on a tile's data happens in a throwaway sandbox
   ([isolation.md](/docs/isolation.md) §Confined tool runs). Its `/` — the
@@ -119,6 +160,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-27
 
+- **xbind's log and the sandbox failure record hold none of a session's
+  output** (every release with sandboxes, up to v0.3.85). A terminal or
+  coding-agent session that ended within ten seconds of its start had its
+  last 2 KiB of output logged ("terminal died at start; last output"),
+  and one whose sandbox exited 127 had its last 400 bytes copied into the
+  admins' failure list: `cat ~/secret; exit` put a home's content into the
+  host's journal. Both now say when, how and how fast — never what the
+  session printed (docs/isolation.md, What xbind logs about a session).
 - **Security, BREAKING for tiles that share a storage name: a tile could
   read another tile's secrets, replace its backend and its terminal
   environment** (every release up to v0.3.85). xbind keeps a tile's vault,

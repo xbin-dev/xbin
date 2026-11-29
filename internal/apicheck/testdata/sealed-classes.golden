@@ -125,6 +125,7 @@ GET /git/remote-info	no-tile
 GET /go-build-versions	no-tile
 GET /gpus	no-tile
 GET /grants	handled
+GET /homes	no-tile
 GET /ingress	no-tile
 GET /ingress-routes	no-tile
 GET /kv/{rest...}	self	path

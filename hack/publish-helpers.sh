@@ -135,6 +135,9 @@ for g in "${groups[@]}"; do
       cp -f "$DIR/$obj" "$tarball" ;;
     *)
       say "$g: building $key ($arch) from source"
+      # what is published is built from pinned sources in a pinned image
+      # (hack/build-gocryptfs.sh refuses otherwise)
+      export GOCRYPTFS_REQUIRE_PINNED=1
       helpers_build "$g" "$work/build-$g"
       helpers_pack "$g" "$work/build-$g" "$tarball" ;;
   esac

@@ -31,6 +31,11 @@ func initFDs(s *Spec) error {
 	// a hold's socket and the detached mounts to attach (Bind.Mount) are the
 	// init's alone: nothing it starts inherits them, nor does the entry
 	mine := []int{s.HoldFD}
+	if s.Hold != nil && s.Hold.Volume != nil {
+		// the volume's key: gocryptfs gets it by name (holdGocryptfs),
+		// nothing else the init starts does
+		mine = append(mine, s.Hold.Volume.KeyFD)
+	}
 	for _, b := range s.Binds {
 		mine = append(mine, b.MountFD)
 	}
@@ -186,6 +191,12 @@ func openPlain(src string, follow bool) (int, error) {
 // a VM exports a file bind as a file and a directory bind as a directory,
 // and refuses what the init would.
 func SubMode(b Bind) (os.FileMode, error) {
+	if b.Mount != nil {
+		// a detached mount is a directory the init attaches (attachMount);
+		// Src is not looked at — for an encrypted home there is no host
+		// directory to look at (D254)
+		return os.ModeDir | 0o755, nil
+	}
 	fd, st, err := openSource(b)
 	if err != nil {
 		return 0, err

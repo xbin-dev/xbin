@@ -35,7 +35,10 @@ POST   /vault-rekey               admin. body {current, new} — change the
                                    passphraseChanged, the backup-keys alert)
 POST   /vault-unseal              admin. body {passphrase} — unseal (or init
                                    the barrier on first use). {created}
-POST   /vault-seal                admin. drop the key from memory
+POST   /vault-seal                admin. drop the key from memory; the
+                                   sessions on encrypted homes end first
+                                   → {sealed, endedSessions?, homesError?,
+                                   homesStuck?} (protocol/homes.md)
 GET    /vault/<component>          backend/terminal self, or admin. {keys:
                                    […]} — list keys (admin
                                    may list any vault)

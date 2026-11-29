@@ -104,7 +104,10 @@ build_arch() {
         "$repo/bin/vhost-device-vsock" "$repo/bin/xbin-iroh" \
         "$repo/internal/apptunnel/sidecar/embedded/xbin-iroh.linux-$arch.gz"
 
-  local env_pre=(DOCKER="$ENGINE")
+  # GOCRYPTFS_REQUIRE_PINNED: the release's gocryptfs — the binary that
+  # holds people's keys — is built from pinned sources in the pinned
+  # builder image, or the build fails (hack/build-gocryptfs.sh).
+  local env_pre=(DOCKER="$ENGINE" GOCRYPTFS_REQUIRE_PINNED=1)
   if [ "$arch" != "$host_arch" ]; then
     ensure_platform "$arch"
     env_pre+=(PLATFORM="linux/$arch" GOOS=linux GOARCH="$arch")

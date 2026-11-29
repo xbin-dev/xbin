@@ -33,8 +33,10 @@
 #      (installer + rootfs-baked toolchain), the traefik release tarball the
 #      builtin tile's setup script downloads, and each published helper
 #      set's object in the helpers bucket
-# (golang:alpine, the gocryptfs builder image, floats with upstream — no
-# version to rot, nothing to check.)
+#   4b. gocryptfs's build (it handles the keys of people's homes, D254):
+#      its two sources carry a module hash and a commit, and its builder
+#      image a digest — WARN while BUILDER_DIGEST in hack/build-gocryptfs.sh
+#      is empty (publishing a set built from it is refused there)
 #
 # GNU date required (date -d) — fine everywhere we build releases (Linux).
 set -euo pipefail
@@ -178,6 +180,35 @@ if probs=$(helpers_manifest_check); then
   done
 else
   fail "hack/helpers.sha256 is malformed: $(echo "$probs" | tr '\n' ' ')"
+fi
+# gocryptfs's build inputs (4b)
+gb="$repo/hack/build-gocryptfs.sh"
+if [ "$(grep -cE '^[[:space:]]+echo "h1:[A-Za-z0-9+/]{43}= [0-9a-f]{40}" ;;$' "$gb")" -ge 2 ]; then
+  ok "gocryptfs and go-fuse: pinned by module hash and commit"
+else
+  fail "hack/build-gocryptfs.sh no longer pins gocryptfs and go-fuse by module hash and commit (pins())"
+fi
+# The image the binary that holds people's keys is compiled in: an explicit
+# go and alpine version AND its digest — a missing one FAILS (it was a
+# warning, and the release was built on whatever golang:alpine was that
+# day) — and nothing installed into it.
+if grep -qE '^BUILDER_DIGEST="sha256:[0-9a-f]{64}"$' "$gb" &&
+   grep -qE '^BUILDER_IMAGE="docker\.io/library/golang:[0-9]+\.[0-9]+\.[0-9]+-alpine[0-9]+\.[0-9]+"$' "$gb"; then
+  ok "gocryptfs builder image: an explicit version, pinned by digest"
+else
+  fail "gocryptfs builder image is not pinned: hack/build-gocryptfs.sh needs BUILDER_IMAGE with an explicit go and alpine version (never alpine or latest) and BUILDER_DIGEST=sha256:…"
+fi
+# (any apk line that adds, upgrades or fixes, whatever its options:
+# "apk --no-cache add" was not seen by the first form of this check)
+if grep -qE '^[^#]*\bapk\b[^#]*[[:space:]](add|upgrade|fix)\b' "$gb"; then
+  fail "hack/build-gocryptfs.sh installs a package into the builder image (apk): whatever version the mirror has that day — the build takes nothing from outside its pins"
+else
+  ok "gocryptfs build: nothing is installed into the builder image"
+fi
+if grep -q 'GOCRYPTFS_REQUIRE_PINNED=1' "$repo/deploy/publish-release.sh" && grep -q 'GOCRYPTFS_REQUIRE_PINNED=1' "$repo/hack/publish-helpers.sh"; then
+  ok "gocryptfs: the release and the helper set are built with GOCRYPTFS_REQUIRE_PINNED=1"
+else
+  fail "deploy/publish-release.sh or hack/publish-helpers.sh no longer sets GOCRYPTFS_REQUIRE_PINNED=1: a release's gocryptfs could be built unpinned"
 fi
 # The preview browser (D234): the rootfs's Playwright — and so its Chromium
 # build — is a pin, never "latest": it renders people's tiles for them.

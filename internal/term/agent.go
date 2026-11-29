@@ -413,7 +413,7 @@ var (
 // driver started in the background (the session reports `starting` until
 // the handshake is done — a prompt waits for it).
 func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, options map[string]string, resumeID, resumed string) (*Session, error) {
-	dir, rel, homeDir, token, revokeTok, err := m.prepare(o)
+	dir, rel, homeDir, token, revokeTok, err := m.prepare(&o)
 	if err != nil {
 		return nil, err
 	}
@@ -483,7 +483,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		cleanup: cleanup, relay: rl, envKey: envKey, homeKey: o.homeKey, token: token,
 		baseOld: m.layerOutdated(envKey), gpu: o.gpu, api: o.api, target: o.target, part: o.part,
 		origin: o.origin,
-		home:   sessionHome{plan: o.home, dir: o.launch.homeDir},
+		home:   sessionHome{plan: o.home, dir: o.launch.homeDir, enc: o.launch.enc},
 		born:   time.Now(), hub: termwire.NewHub(0), // no terminal socket: the hub keeps its activity clock
 	}
 	st.snap = newSnapper(m.Root, dir, func(e agent.Event) { s.logEvent(m, e) })
@@ -514,8 +514,12 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	if o.launch.baseMoved != "" { // D175: this start moved the tile's layer to the current base
 		s.sayBaseMoved(m, m.sessionLayer(o, rel), o.movedLayer()) // the layer it moved: on a partitioned tile its person's (partition.go)
 	}
-	s.llmSay(m)     // why it runs without the workspace's LLM connector, when that needs saying (llmhook.go)
-	s.sayHome(m, o) // a session on a tile's fresh home says what that means (home.go)
+	s.llmSay(m)        // why it runs without the workspace's LLM connector, when that needs saying (llmhook.go)
+	s.sayHome(m, o)    // a session on a tile's fresh home says what that means (home.go)
+	s.sayEncHome(m, o) // a home born for this session says where it is kept (enchome.go)
+	if s.home.enc != nil {
+		go m.watchEncHome(s, s.home.enc) // its home's hold going ends it, with the reason (enchome.go)
+	}
 
 	// The agent's env: the sandbox env (with the per-user $HOME the CLI reads
 	// its login from) plus the provider's own non-secret knobs. No API keys —
@@ -555,10 +559,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	st.never = make(chan struct{}) // closed when the session ends before its driver ever starts (below)
 	go s.agentPump(m, func() {
 		unlist()
-		st.mu.Lock()
-		tail := string(st.text)
-		st.mu.Unlock()
-		m.sbxExited(s, o.vm, tail)
+		m.sbxExited(s, o.vm)
 		m.remove(s.ID)
 		m.changed("close", s)
 		revokeTok()
@@ -714,17 +715,7 @@ ended:
 	onExit()
 	close(st.gone)
 	slog.Info("agent session ended", "id", s.ID, "uptime", time.Since(s.born).Round(time.Second), "exit", exitString(waitErr))
-	if time.Since(s.born) < 10*time.Second {
-		st.mu.Lock()
-		tail := string(st.text)
-		st.mu.Unlock()
-		if len(tail) > 2048 {
-			tail = tail[len(tail)-2048:]
-		}
-		if tail != "" {
-			slog.Warn("agent session died at start; last output", "id", s.ID, "tail", tail)
-		}
-	}
+	diedAtStart(s, "agent", waitErr) // its log is its person's (GET …/log): never in xbind's (term.go)
 }
 
 // logEvent numbers an event into the log, updates the session's summary

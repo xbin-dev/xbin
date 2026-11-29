@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -167,11 +168,52 @@ func waitNoSessions(t *testing.T, m *Manager) {
 			_ = pprof.Lookup("goroutine").WriteTo(&stacks, 1)
 			tree, _ := exec.Command("ps", "-o", "pid,ppid,stat,etimes,cmd", "--forest", "-g", strconv.Itoa(os.Getpid())).CombinedOutput()
 			for _, s := range m.sorted() {
-				t.Logf("session %s: pid %d, pty closed %v", s.ID, s.cmd.Process.Pid, s.pty == nil)
+				t.Logf("session %s: pid %d, pty closed %v; its process tree, with what each waits on:\n%s", s.ID, s.cmd.Process.Pid, s.pty == nil, procTree(s.cmd.Process.Pid))
 			}
 			t.Fatalf("sessions left: %v\nprocesses:\n%s\ngoroutines:\n%s", m.List(), tree, stacks.String())
 		}
 	}
+}
+
+// procTree is pid and its descendants (by /proc's ppid links), one line
+// each: pid, state, wait channel, command line — what a session that would
+// not end was stuck on (its sandbox's processes are in groups of their
+// own, which ps -g doesn't list).
+func procTree(pid int) string {
+	kids := map[int][]int{}
+	ents, _ := os.ReadDir("/proc")
+	for _, e := range ents {
+		p, err := strconv.Atoi(e.Name())
+		if err != nil {
+			continue
+		}
+		b, err := os.ReadFile("/proc/" + e.Name() + "/stat")
+		if err != nil {
+			continue
+		}
+		f := strings.Fields(string(b[bytes.LastIndexByte(b, ')')+1:]))
+		if len(f) > 1 {
+			pp, _ := strconv.Atoi(f[1])
+			kids[pp] = append(kids[pp], p)
+		}
+	}
+	var out strings.Builder
+	var walk func(int, string)
+	walk = func(p int, indent string) {
+		st, _ := os.ReadFile(fmt.Sprintf("/proc/%d/stat", p))
+		state := "?"
+		if i := bytes.LastIndexByte(st, ')'); i > 0 && i+2 < len(st) {
+			state = string(st[i+2])
+		}
+		wchan, _ := os.ReadFile(fmt.Sprintf("/proc/%d/wchan", p))
+		cl, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", p))
+		fmt.Fprintf(&out, "%s%d %s %s %.120s\n", indent, p, state, wchan, bytes.ReplaceAll(cl, []byte{0}, []byte{' '}))
+		for _, k := range kids[p] {
+			walk(k, indent+"  ")
+		}
+	}
+	walk(pid, "  ")
+	return out.String()
 }
 
 // covers the WP-2b regressions, on the shipped rootfs: an operator's homes/

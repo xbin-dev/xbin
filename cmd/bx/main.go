@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -174,6 +175,11 @@ func usage() {
   bx backup-schedule [<component> --every 24h|--cron "expr" [--keep N] | --rm]   scheduled backups
   bx vault status|unseal|seal|rekey     encryption-at-rest barrier
   bx vault ls|get|set|rm <component> [key] [value]
+  bx homes status                       where each person's home is kept:
+                                        encrypted, or not yet and why (admin)
+  bx homes migrate [--drop] <user>      move an unencrypted home into its
+                                        encrypted volume now; --drop: remove
+                                        an unfinished move's copy (admin)
   bx agent run|send|permit|attach|ls|stop
                                         drive a coding agent in a tile's sandbox
   bx cron ls                            scheduled jobs
@@ -244,6 +250,11 @@ func ownerToken() string {
 //     default-deny). This is the dedicated per-component API tap.
 //   - else → the local default (host).
 //
+// sealTimeout bounds `bx vault seal`'s call: the seal ends the sessions on
+// encrypted homes and their servers — every account at once, a minute and
+// a half at the most — after it sealed the barrier (a var: tests shorten it).
+var sealTimeout = 5 * time.Minute
+
 // apiTimeout bounds one API call; a command whose call renders something
 // (bx preview) raises it first.
 var apiTimeout = 30 * time.Second
@@ -916,10 +927,30 @@ func cmdVault(args []string) error {
 		}
 		return nil
 	case "seal":
-		if err := apiJSON("POST", "/api/xbin/vault-seal", map[string]any{}, nil); err != nil {
+		var out struct {
+			EndedSessions int      `json:"endedSessions"`
+			HomesError    string   `json:"homesError"`
+			HomesStuck    []string `json:"homesStuck"`
+		}
+		// a seal ends the sessions on encrypted homes and their servers —
+		// every account at once, a minute and a half at the most — after
+		// it has sealed the barrier, which is its first step
+		apiTimeout = sealTimeout
+		if err := apiJSON("POST", "/api/xbin/vault-seal", map[string]any{}, &out); err != nil {
+			if os.IsTimeout(err) || errors.Is(err, context.DeadlineExceeded) {
+				return fmt.Errorf("xbind did not answer within %s: the vault IS sealed — its key is dropped first, before anything else — but the encrypted homes may still be closing; `bx homes status` and GET /alerts say whether one could not be closed (%v)", apiTimeout, err)
+			}
 			return err
 		}
 		fmt.Println("vault sealed")
+		if out.EndedSessions > 0 {
+			fmt.Printf("%d session(s) on encrypted homes ended\n", out.EndedSessions)
+		}
+		if out.HomesError != "" {
+			// the barrier is sealed; a home's hold that would not end may
+			// still hold that home's key (D254)
+			return fmt.Errorf("not every encrypted home could be closed (%s): %s", strings.Join(out.HomesStuck, ", "), out.HomesError)
+		}
 		return nil
 	case "rekey":
 		cur, err := readPassphrase("current passphrase: ")

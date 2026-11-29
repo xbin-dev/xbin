@@ -297,6 +297,29 @@ export function homeWords(home) {
 }
 
 /**
+ * encryptionWords(home): how a session's home is kept on the host's disk
+ * (D254) — the row's `home.encryption` ("encrypted" | "not encrypted yet" |
+ * "not encrypted": the root token's home) and `home.encryptionWhy`. Shown
+ * as an element of its own beside the home's words, never joined to them.
+ * Empty text when the row says nothing about it.
+ *
+ *   text   the words ("encrypted", "not encrypted yet", "not encrypted")
+ *   icon   lock | unlock
+ *   tone   '' | 'warn' (not encrypted)
+ *   title  the tooltip: what it means, and why not when it is not
+ */
+export function encryptionWords(home) {
+  const h = home || {};
+  if (!h.encryption) return { text: '', icon: '', tone: '', title: '' };
+  if (h.encryption === 'encrypted') {
+    return { text: 'encrypted', icon: 'lock', tone: '',
+      title: 'Your home is stored encrypted on this host, with the workspace\'s vault: it is mounted only inside your sessions.' };
+  }
+  return { text: h.encryption, icon: 'unlock', tone: 'warn',
+    title: `Your home is stored unencrypted on this host${h.encryptionWhy ? `: ${h.encryptionWhy}` : ''}.` };
+}
+
+/**
  * homeChoiceWords(q, all): the question asked before a person's first
  * session on a tile that isn't only theirs (D255) — xbind's question (a
  * home's `trust`: {tile, name?, basis, ownerKind, owner?, ownerName?,
@@ -422,11 +445,25 @@ export function homeBody(req, ticks, body) {
  * as it was, never used (its id ends ".before"). xbind never removes one on
  * its own: it is kept until the person forgets it. A tile that is moved or
  * renamed keeps its home.
+ * `encrypted`: kept inside the person's encrypted home (its size as last
+ * measured at `bytesAt` when that is not now). `kept`: the tile's
+ * UNENCRYPTED home from before the person's home was encrypted — kept as it
+ * was, never used again (its id ends ".kept").
  */
 export function homeCopyWords(copy) {
   const c = copy || {};
   const size = fmtBytes(c.bytes);
   const tile = c.tile || 'this tile';
+  if (c.kept) {
+    return {
+      what: `Kept unencrypted${size ? ` — ${size}` : ''}`,
+      state: c.gone ? 'its tile is gone — kept until you forget it' : 'kept as it was, not used',
+      before: "Kept unencrypted: this tile's home from before your home was encrypted — not carried over; its files are on this host unencrypted, kept until you forget it. Your sessions on this tile have a new home, kept in your encrypted home.",
+      forget: 'Forget this copy',
+      confirm: `Delete the unencrypted copy of ${tile}'s home kept on this host${size ? ` (${size})` : ''}? It can't be brought back. Your real home, and this tile's home in your encrypted home, are not touched.`,
+      enc: '', sizeAt: '',
+    };
+  }
   if (c.before) {
     return {
       what: `Kept from before${size ? ` — ${size}` : ''}`,
@@ -434,6 +471,7 @@ export function homeCopyWords(copy) {
       before: "Kept from before: this tile's copy of your home from an earlier version — it may hold copies of files from your real home that were changed here (keys, logins, history).",
       forget: 'Forget this copy',
       confirm: `Delete the copy of your home kept from before for ${tile}${size ? ` (${size})` : ''}? It can't be brought back. Your real home, and this tile's fresh home, are not touched.`,
+      enc: '', sizeAt: '',
     };
   }
   const state = c.gone ? 'its tile is gone — kept until you forget it'
@@ -445,6 +483,10 @@ export function homeCopyWords(copy) {
     before: '',
     forget: "Forget this tile's home",
     confirm: `Delete ${c.tile || 'this tile'}'s home for you${size ? ` (${size})` : ''} — what you set up there? Your real home is not touched.${c.sessions > 0 ? ` Your ${c.sessions} session${c.sessions === 1 ? '' : 's'} on it will be ended.` : ''}`,
+    // kept in your encrypted home (D254): a chip of its own; a size as last
+    // measured says when (the vault is sealed, or it was not measured now)
+    enc: c.encrypted ? 'encrypted' : '',
+    sizeAt: c.encrypted && c.bytesAt && size ? `as measured ${new Date(c.bytesAt).toISOString().slice(0, 16).replace('T', ' ')} UTC` : '',
   };
 }
 

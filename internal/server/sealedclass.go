@@ -566,6 +566,7 @@ var sealedRules = map[string]SealedRule{
 	"GET /users/{id}/devices":                              {Class: SealedNoTile},
 	"GET /vault-status":                                    {Class: SealedNoTile},
 	"GET /vm":                                              {Class: SealedNoTile},
+	"GET /homes":                                           {Class: SealedNoTile},
 	"GET /whoami":                                          {Class: SealedNoTile},
 	"GET /workspace-policies":                              {Class: SealedNoTile},
 	"GET /workspace-settings":                              {Class: SealedNoTile},

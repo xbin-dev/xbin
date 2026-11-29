@@ -25,6 +25,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/confine"
+	"github.com/xbin-dev/xbin/internal/homestore"
 	"github.com/xbin-dev/xbin/internal/pty"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/signins"
@@ -268,7 +269,7 @@ func TestHomeRule(t *testing.T) {
 	if pl := m.homePlanFor(alice, "apps/nowhere", false); pl.mode != HomeFresh || pl.refuse == "" {
 		t.Fatalf("no tile: %+v", pl)
 	}
-	if _, _, _, _, _, err := m.prepare(openOpts{cwd: "apps/x", homeKey: "alice", home: m.homePlanFor(alice, "apps/noid", false)}); err == nil || !strings.Contains(err.Error(), "can't keep a home of its own") {
+	if _, _, _, _, _, err := m.prepare(&openOpts{cwd: "apps/x", homeKey: "alice", home: m.homePlanFor(alice, "apps/noid", false)}); err == nil || !strings.Contains(err.Error(), "can't keep a home of its own") {
 		t.Fatalf("prepare with a refused home: %v", err)
 	}
 	if fi, err := os.Stat(HomeDir(m.Root, "alice")); err == nil {
@@ -729,6 +730,25 @@ func TestHomeAdminPass(t *testing.T) {
 	// ending is always allowed
 	if !m.CanTouch(real.ID, root) {
 		t.Fatal("an admin can't end a real-home session")
+	}
+	// a session on a tile's home kept in an encrypted volume (bob's tile,
+	// alice's home encrypted): an encrypted person's — no admin pass either
+	encTile := liveSession(t, m, alice, "apps/bob")
+	encTile.home.enc = &encLease{account: homestore.Account{ID: "alice"}}
+	if why := encTile.mayReattach(root, false); why != encHomeRefusal {
+		t.Fatalf("an admin attaching to an encrypted person's tile-home session: %q", why)
+	}
+	if m.adminPass(encTile, root) || !m.CanTouch(encTile.ID, root) {
+		t.Fatal("an admin's pass into an encrypted person's tile-home session (or no end)")
+	}
+	if why := encTile.mayReattach(alice, false); why != "" {
+		t.Fatalf("her own encrypted tile-home session: %q", why)
+	}
+	// viewing as her: no events, log or diff of it either
+	viewer := alice
+	viewer.Impersonator = "root"
+	if why := m.viewAsBarred(encTile, viewer); !strings.Contains(why, "kept encrypted") {
+		t.Fatalf("an admin viewing as her, on her encrypted tile-home session: %q", why)
 	}
 	// without sandboxes nothing changes
 	m.Isolate = false

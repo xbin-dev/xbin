@@ -2,7 +2,7 @@
 // calls and words (D230). node --test hack/agent-signins.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { signinsApi, SigninsError, harnessOf, whyNot, kindWords, dayWords, expiryWords, signinChip, savedHint, startSignInWords, nextStep, trustWords, namesWords, offerWords, homeWords, homeCopyWords, homeChoiceWords, homeAboutWords, homeLoginNote, isFresh, homeQuestion, homeBody, fmtBytes, HOME_DOCS } from '../web/agent-signins.js';
+import { signinsApi, SigninsError, harnessOf, whyNot, kindWords, dayWords, expiryWords, signinChip, savedHint, startSignInWords, nextStep, trustWords, namesWords, offerWords, homeWords, encryptionWords, homeCopyWords, homeChoiceWords, homeAboutWords, homeLoginNote, isFresh, homeQuestion, homeBody, fmtBytes, HOME_DOCS } from '../web/agent-signins.js';
 
 const DAY = 86400000;
 
@@ -307,6 +307,24 @@ test('which home a session mounts (D255): "yours", "fresh here", what trusting m
   assert.match(homeCopyWords({ tile: 'apps/gone', gone: true }).state, /its tile is gone — kept until you forget it/); // xbind removes none on its own
 });
 
+test('a tile\'s home kept in an encrypted home, and the unencrypted one kept beside it (D254 × D255)', () => {
+  const enc = homeCopyWords({ id: 'hc_1', tile: 'apps/crm', bytes: 4096, encrypted: true });
+  assert.equal(enc.enc, 'encrypted');
+  assert.equal(enc.sizeAt, '');
+  assert.equal(enc.forget, "Forget this tile's home");
+  const stale = homeCopyWords({ id: 'hc_1', tile: 'apps/crm', bytes: 4096, encrypted: true, bytesAt: Date.UTC(2026, 10, 27, 9, 30) });
+  assert.equal(stale.sizeAt, 'as measured 2026-11-27 09:30 UTC');
+  assert.equal(homeCopyWords({ id: 'hc_1', tile: 'apps/crm', bytes: -1, encrypted: true, bytesAt: 1 }).sizeAt, '', 'no size, no "as measured"');
+  const kept = homeCopyWords({ id: 'hc_1.kept', tile: 'apps/crm', bytes: 2048, kept: true });
+  assert.equal(kept.state, 'kept as it was, not used');
+  assert.match(kept.before, /unencrypted/);
+  assert.equal(kept.forget, 'Forget this copy');
+  assert.match(kept.confirm, /this tile's home in your encrypted home, are not touched/);
+  assert.equal(kept.enc, '');
+  assert.match(kept.before, /not carried over/);
+  for (const w of [enc, stale, kept]) assert.doesNotMatch(JSON.stringify(w), /·/);
+});
+
 test('the question before the first session on a tile (D255): each fact its own row, each person a chip — no "·" — two choices and Cancel', () => {
   const q = { tile: 'apps/leads', name: 'Leads', basis: 'tb2_q', ownerKind: 'org', owner: 'sales', ownerName: 'Sales',
     editors: ['dev1', 'sales1', 'x', 'y'], names: { dev1: 'Dev One' }, through: { y: 'apps' }, past: ['bob'], pastUntil: Date.UTC(2026, 10, 18), allowed: true };
@@ -374,6 +392,25 @@ test('forgetting a tile\'s home is one call: DELETE /agent/signins/homes/<id>', 
   const api = signinsApi(async (url, init) => { calls.push([init.method, url]); return new Response(JSON.stringify({ ok: true, tile: 'apps/crm', ended: 1 }), { status: 200, headers: { 'content-type': 'application/json' } }); });
   assert.deepEqual(await api.forgetHome('hc_a/b'), { ok: true, tile: 'apps/crm', ended: 1 });
   assert.deepEqual(calls, [['DELETE', '/api/xbin/agent/signins/homes/hc_a%2Fb']]);
+});
+
+test('encryptionWords: how a home is kept on the host, an element of its own (D254)', () => {
+  const enc = encryptionWords({ mode: 'own', encryption: 'encrypted' });
+  assert.equal(enc.text, 'encrypted');
+  assert.equal(enc.icon, 'lock');
+  assert.equal(enc.tone, '');
+  assert.match(enc.title, /stored encrypted on this host/);
+  const yet = encryptionWords({ mode: 'own', encryption: 'not encrypted yet', encryptionWhy: 'this workspace has no vault passphrase' });
+  assert.equal(yet.text, 'not encrypted yet');
+  assert.equal(yet.icon, 'unlock');
+  assert.equal(yet.tone, 'warn');
+  assert.match(yet.title, /unencrypted on this host: this workspace has no vault passphrase\./);
+  const owner = encryptionWords({ mode: 'own', encryption: 'not encrypted', encryptionWhy: 'the owner key has no account' });
+  assert.equal(owner.text, 'not encrypted');
+  // nothing said: nothing shown — and never a separator joined to the home's words
+  assert.equal(encryptionWords({ mode: 'own' }).text, '');
+  assert.equal(encryptionWords(null).text, '');
+  for (const w of [enc, yet, owner]) assert.doesNotMatch(w.text + w.title, /·/);
 });
 
 test('the home chip\'s dialog (D255): the question\'s rows, a line per fact, the warning on the trust action alone — and, on a fresh home, where a login goes', () => {
