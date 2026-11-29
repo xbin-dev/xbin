@@ -106,7 +106,12 @@ async function agentTemplateLong(browser) {
   await sleep(500);
   let d = await dom(page);
   if (!PERF_ONLY) {
-    const w = await probe(page);
+    // letting the far top go is the window's own step after the stream ends:
+    // read once it has settled (up to 10 s), not after a fixed half second —
+    // on a loaded machine it held 245 of 482 then (the check wants < 240)
+    let w = await probe(page);
+    for (const end = Date.now() + 10000; !(w.hasOlder && w.held < N) && Date.now() < end;) { await sleep(100); w = await probe(page); }
+    d = await dom(page);
     check(w.windowed, 'this xbind serves the scroll window');
     check(windowed(w), `only a window is rendered (${span(w)})`);
     check(w.atBottom && d.gap < 2, `the view follows the bottom (${JSON.stringify(d)})`);

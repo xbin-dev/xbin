@@ -412,6 +412,8 @@ async function llm(browser) {
     await gotoTab(A.page, 'llm', 'Providers');
     const tab = A.page.locator('bx-admin-llm bx-llm-admin');
     await tab.locator(`tr[data-upstream=${UP}]`).waitFor({ timeout: 15000 });
+    // (the provider's status, the quotas and the usage are each read after the row: waited for, as a person sees them come)
+    for (const sel of ['[data-status=ok]', 'bx-llm-quotas', 'bx-llm-usage table[data-usage=user]']) await tab.locator(sel).first().waitFor({ state: 'attached', timeout: 15000 }).catch(() => {});
     check(await tab.locator('[data-status=ok]').count() === 1 && await tab.locator('bx-llm-quotas').count() === 1 && await tab.locator('bx-llm-usage table[data-usage=user]').count() === 1,
       'workspace → LLM is the page\'s element, through the console\'s own identity');
     const bar = A.page.locator('bx-admin .alertbar .al[data-kind="llm-quota"]');

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -17,20 +18,40 @@ const readFlags = unix.O_RDONLY | unix.O_NONBLOCK | unix.O_NOCTTY | unix.O_CLOEX
 // take its fallback, as on a kernel without openat2.
 var forceFallback bool
 
-// openat2Tries bounds openat2's retries on EAGAIN.
-const openat2Tries = 16
+// openat2Tries bounds openat2's tries on EAGAIN: openat2Quick back to back,
+// the rest after a pause from 10 µs doubling to 1 ms — 42 ms at most in
+// all. Measured under TestOpenBeneathRetriesEAGAIN's storm at a load of 70
+// to 95 on 192 threads: a third of 36,000 opens met an EAGAIN, the longest
+// run of them 19 (past the old sixteen; one in ~10,000 opens), 9.5 ms. A
+// bound by count keeps what a host-wide rename storm (a sandbox renaming in
+// a loop) can cost one open through "..": a second's budget let it stall
+// each such open of xbind's for that second.
+const openat2Tries = 64
+
+// openat2Quick is how many tries come back to back before the pauses.
+const openat2Quick = 16
+
+// sysOpenat2 is the system call (tests: a stand-in).
+var sysOpenat2 = unix.Openat2
 
 // openat2 is unix.Openat2, tried again while it answers EAGAIN: under
 // RESOLVE_BENEATH the kernel gives up on a ".." step that races a rename
-// anywhere on the host and asks the caller to retry (openat2(2)). Without
-// the retry a legitimate in-tree "../x" fails as a plain error on a busy
-// host, and a link that climbs out (a checkpoint's deps/) is never seen as
-// ErrEscapes. Past openat2Tries the EAGAIN is the answer.
+// anywhere on the host (its rename seqlock moved) and asks the caller to
+// retry (openat2(2)). Without the retry a legitimate in-tree "../x" fails
+// as a plain error on a busy host, and a link that climbs out (a
+// checkpoint's deps/) is never seen as ErrEscapes. Past openat2Tries the
+// EAGAIN is the answer. Only a path with a ".." step meets it: a plain
+// path (a session's start opens only those) never does.
 func openat2(dirfd int, path string, how *unix.OpenHow) (fd int, err error) {
-	for try := 0; ; try++ {
-		fd, err = unix.Openat2(dirfd, path, how)
-		if !errors.Is(err, unix.EAGAIN) || try+1 >= openat2Tries {
+	pause := 10 * time.Microsecond
+	for try := 1; ; try++ {
+		fd, err = sysOpenat2(dirfd, path, how)
+		if !errors.Is(err, unix.EAGAIN) || try >= openat2Tries {
 			return fd, err
+		}
+		if try >= openat2Quick {
+			time.Sleep(pause)
+			pause = min(2*pause, time.Millisecond)
 		}
 	}
 }

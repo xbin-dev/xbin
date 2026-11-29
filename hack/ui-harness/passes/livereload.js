@@ -316,6 +316,17 @@ async function livereload(browser) {
   const ctxs = [];
   const files = {};
   for (const t of [TILE, NODE]) { try { files[t] = fs.readFileSync(path.join(WS, t, 'index.html')); } catch { /* none */ } }
+  // dev1's first session on a tile that isn't only theirs asks first which
+  // home it gets (D255; with sandboxes only): answered up front — a fresh
+  // home, what their sessions here had before the question — and forgotten
+  // at the end, so the terminal flows below start their shells as before
+  const homes = `${URL}/api/xbin/agent/signins`;
+  if (process.env.HARNESS_ISOLATE) {
+    for (const t of [TILE, NODE]) {
+      const r = await A.ctx.request.put(`${homes}/home`, { data: { tile: t, choice: 'fresh' } });
+      c.check(r.ok(), `dev1 answers ${t}'s home question: a fresh home (${r.status()})`);
+    }
+  }
   try {
     await run(browser, c, M, A, ctxs);
   } catch (e) {
@@ -328,6 +339,10 @@ async function livereload(browser) {
       const s = await resetDeploys(M.ctx, t).catch(() => null);
       if (s?.status === 200) c.check(s.body.record === false, `${t} is back in the zero state`);
       for (const x of [A, ...ctxs]) await dropPref(x.ctx, t).catch(() => { });
+    }
+    if (process.env.HARNESS_ISOLATE) {
+      const v = await (await A.ctx.request.get(homes)).json().catch(() => ({}));
+      for (const h of v.homes || []) if ([TILE, NODE].includes(h.tile)) await A.ctx.request.delete(`${homes}/homes/${h.id}`).catch(() => { });
     }
     for (const x of ctxs) await closeCtx(x.ctx, x.page);
     await closeCtx(A.ctx, A.page);

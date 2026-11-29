@@ -53,7 +53,8 @@ const TAKES_DEPLOYMENT = new Set(['resume', 'attach']);
 const NOTED = ['liveReload', 'primary', 'protectedPrimary'];
 
 // per frame: {state, loaded, gen, pinned (the /components summary said so),
-// busy, timer, queue, seen (the state the terminals were last told about:
+// busy, timer, queue, newest (the latest load: an overtaken one answers it),
+// seen (the state the terminals were last told about:
 // set by the first load and by each event burst, never by an operation's own
 // answer, which may land before its event)}
 const per = new WeakMap();
@@ -83,9 +84,18 @@ const opts = (f) => ({ now: Date.now(), viewing: viewing || '', panel: false, se
 const vmOf = (f) => viewModel(per.get(f)?.state ?? null, opts(f));
 
 // loadDeploy(f) → the state, fetched; null when this xbind can't answer it.
-export async function loadDeploy(f) {
+// A load a newer one overtook answers with the newer one's state, never with
+// r.state as its own answer finds it: while the newer is still out that is
+// the state from before both (an isolated xbind answers in a second or
+// more), and an event burst comparing it with the state before the burst
+// (onDeployEvent) saw no change and printed no line in the terminals.
+export function loadDeploy(f) {
   const r = rec(f);
-  const gen = ++r.gen;
+  const p = load(f, r, ++r.gen);
+  r.newest = p;
+  return p;
+}
+async function load(f, r, gen) {
   let s = null;
   try {
     // a deployment's frame (apps/crm+dev) keeps today's window, and its ref
@@ -96,7 +106,7 @@ export async function loadDeploy(f) {
       if (j && typeof j === 'object' && j.tile === f.src) s = j;
     }
   } catch { /* no state: today's window */ }
-  if (gen !== r.gen) return r.state;
+  if (gen !== r.gen) return r.newest;
   r.state = s;
   if (!r.loaded) r.seen = s;
   if (!s?.record) r.pinned = false; // the page's summary is older than this answer

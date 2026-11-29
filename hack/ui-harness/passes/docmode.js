@@ -102,6 +102,17 @@ async function docMode(browser) {
   const head = await rectIn(page, `.dcell[data-path="${b}"] .head`);
   await sh(page, (t, a) => t.query(`.dcell[data-path="${a}"]`).scrollIntoView({ block: 'start' }), a);
   await settle(page);
+  // the rows' cards grow to their documents (Document mode) as those load:
+  // measured once a's card has its page and neither moves — on a loaded
+  // machine a's card was still its title bar alone (31 px) and the drop
+  // landed on its window button
+  for (const end = Date.now() + 15000; Date.now() < end;) {
+    const one = [await rectIn(page, `.dcell[data-path="${b}"] .head`), await rectIn(page, `.dcell[data-path="${a}"] .card`)];
+    await settle(page);
+    const two = [await rectIn(page, `.dcell[data-path="${b}"] .head`), await rectIn(page, `.dcell[data-path="${a}"] .card`)];
+    if (two[1] && two[1].h > 60 && JSON.stringify(one) === JSON.stringify(two)) break;
+    await sleep(100);
+  }
   let head2 = await rectIn(page, `.dcell[data-path="${b}"] .head`);
   let tgt = await rectIn(page, `.dcell[data-path="${a}"] .card`);
   // the rows above can push b's title bar below the window (the passes
@@ -126,7 +137,8 @@ async function docMode(browser) {
     await page.mouse.down();
     await page.mouse.move(head2.x + 80, head2.y + 10, { steps: 3 });
     await page.mouse.move(tgt.x + tgt.w * 0.9, dropY, { steps: 8 });
-    const mark = await sh(page, (t) => !!t.query('.dmark.v'));
+    // (the bar is drawn on the frames after the move)
+    const mark = await waitFor(page, (t) => !!t.query('.dmark.v'), null, { timeout: 3000, label: 'the drop bar' }).then(() => true, () => false);
     check(mark, `a drop bar shows beside the card while dragging (from ${under[0]} at ${JSON.stringify(head2)} to ${under[1]} at y ${Math.round(dropY)} in ${JSON.stringify(tgt)})`);
     await page.mouse.up();
     await settle(page);
