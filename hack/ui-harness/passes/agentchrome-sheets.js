@@ -94,10 +94,16 @@ async function sheetChecks({ page, S, check, refresh, sentTo, armed, text, shot,
     S.requests = S.requests.filter((r) => r.id !== 'u2'); await refresh();
 
     // after a decision the dock shows the next request that waits (another of the matrix's): put it off, "not now"
+    // (the next request's sheet draws a moment after the dock moved on — on a
+    // loaded machine after the one look that decided whether to press Escape,
+    // and it then stayed: Escape whenever its dialog is there, until none is)
     const decided = async (id) => {
       await page.waitForFunction((i) => document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve')?.request?.id !== i, id);
-      if (await page.$(`${SHEET} [role="dialog"]`)) await page.keyboard.press('Escape');
-      await page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve'));
+      for (const end = Date.now() + 30000; await page.evaluate(() => !!document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve')) && Date.now() < end;) {
+        if (await page.$(`${SHEET} [role="dialog"]`)) await page.keyboard.press('Escape');
+        await page.waitForTimeout(100);
+      }
+      await page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve'), null, { timeout: 1000 });
     };
     // ---- the web and MCP tools (D239): a page is approved once, with its whole address; a tool once or always ----
     S.requests.push({ id: 'w2', user: 'admin', agent: 'system/agent', kind: 'web', method: 'POST', target: '/api/xbin/delegate/web/fetch', body: '{"url":"https://status.example.com/incidents?since=today"}',
