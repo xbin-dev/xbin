@@ -9,14 +9,18 @@ package homestore
 //
 //   - the PLAINTEXT home it always had, homes/<id> on the host, with why
 //     it is not encrypted (Home.Why): the root token's (it has no account),
-//     a home that existed before it could be born encrypted, one that is
-//     migrating (a later release's state), or a NEW home that cannot be
-//     born encrypted here — the operator switched that off, the workspace
-//     has no vault passphrase, it runs without sandboxes, or this host
-//     cannot mount one (the availability probe);
+//     one a session of the person's is open on (it is replaced once none
+//     is), or a home — new or not — that cannot be encrypted here: the
+//     operator switched that off, the workspace has no vault passphrase,
+//     it runs without sandboxes, or this host cannot mount one (the
+//     availability probe). With the operator's switch off, a person whose
+//     volume replaced a plaintext home that is still there, as it was,
+//     gets that previous home again (reverted);
 //   - the person's ENCRYPTED volume, with a lease on it (Open) — created
 //     first when the account has no home yet and one can be born
-//     encrypted;
+//     encrypted, and in place of its plaintext home when it has one and no
+//     session is open on it (Replace, D262: a NEW, empty home — nothing is
+//     carried over; the plaintext one stays where it is, kept);
 //   - a REFUSAL, with the reason: the vault is sealed for a home that is,
 //     or is to be, encrypted; the home cannot be judged (ErrStateUnreadable,
 //     ErrHomeDetached); an earlier hold that will not end (ErrHoldStuck);
@@ -29,7 +33,6 @@ package homestore
 // an encrypted home.
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -44,15 +47,13 @@ const (
 	// WhyNoAccount: the root token's home (homes/owner): it has no account,
 	// so no key, and is left exactly as it is.
 	WhyNoAccount = "no-account"
-	// WhyExisting: the home existed — plaintext — before it could be born
-	// encrypted (made by an earlier xbind, or while one of the reasons
-	// below held). Existing homes are migrated by a later release.
-	WhyExisting = "existing"
-	// WhyMigrating: a later release is migrating it; the plaintext home is
-	// the one in use.
-	WhyMigrating = "migrating"
-	// WhyOff: the operator switched off encrypting new homes
-	// (--homes-encrypt=off).
+	// WhyInUse: a session of the person's is open on their plaintext home:
+	// a session that starts now joins it, and the first one after they
+	// have all ended starts the person's new, encrypted home (Replace).
+	WhyInUse = "in-use"
+	// WhyOff: the operator switched encrypting homes off
+	// (--homes-encrypt=off): no home is made encrypted, and a person whose
+	// previous plaintext home is still there uses it again (Home.Reverted).
 	WhyOff = "off"
 	// WhyNoVault: the workspace has no vault passphrase (--insecure-vault,
 	// --no-auth): there is nothing to key a home from.
@@ -108,6 +109,26 @@ type Home struct {
 	// built-in development passphrase (--dev): "encrypted" with a key
 	// anybody can read in xbin's source — said so wherever it is shown.
 	DevKey bool
+	// Replaces (Encrypted and New): the new volume is made in place of the
+	// person's plaintext homes/<id> (Replace), which stays, kept.
+	// Previous (Encrypted): the volume replaced a plaintext home.
+	// Reverted (plaintext): the operator's switch is off, and this is the
+	// previous home the person's volume replaced — the volume is kept,
+	// untouched, unmounted.
+	Replaces, Previous, Reverted bool
+}
+
+// revertedSays is what a reverted home says.
+const revertedSays = "the operator switched off encrypting homes on this host (--homes-encrypt=off), so your earlier unencrypted home is in use again; your encrypted home is kept, untouched, until it is switched on again"
+
+// off reports the operator's switch (--homes-encrypt=off).
+func (p *Policy) off() bool { return p.Off != nil && p.Off() }
+
+// reverted reports a home in a's volume that the operator's switch gives
+// up for its previous plaintext home: off, and homes/<id> is still the
+// very directory the volume replaced.
+func (p *Policy) reverted(a Account, st stateFile) bool {
+	return st.State == StateEncrypted && p.off() && p.Store.isPrevious(a, st)
 }
 
 // Pin is the account a session was authenticated as: its record's uid
@@ -155,12 +176,10 @@ func whySays(why string, avail error) string {
 	switch why {
 	case WhyNoAccount:
 		return "the owner key has no account, so its home is never encrypted"
-	case WhyExisting:
-		return "it was made before homes were created encrypted here; existing homes are encrypted by a later release"
-	case WhyMigrating:
-		return "it is being moved into an encrypted volume; until that is done the unencrypted home is the one in use"
+	case WhyInUse:
+		return "a session of yours is open on it: your first session once they have all ended starts your new, encrypted home (nothing of this one is carried over; it is kept)"
 	case WhyOff:
-		return "the operator switched off encrypting new homes on this host (--homes-encrypt=off)"
+		return "the operator switched off encrypting homes on this host (--homes-encrypt=off)"
 	case WhyNoVault:
 		return "this workspace has no vault passphrase (--insecure-vault or --no-auth), so there is nothing to encrypt a home with"
 	case WhyNoIsolation:
@@ -184,7 +203,7 @@ func plain(why string, avail error, isNew bool) Home {
 func (p *Policy) notBorn() (string, error) {
 	s := p.Store
 	switch {
-	case p.Off != nil && p.Off():
+	case p.off():
 		return WhyOff, nil
 	case s.o.NoVault != "" || s.o.Derive == nil:
 		return WhyNoVault, nil
@@ -255,7 +274,7 @@ func (p *Policy) decide(id string, open bool, again int, pin Pin) (Home, error) 
 		return plain(WhyNoAccount, nil, false), nil
 	}
 	a := Account{ID: id, Instance: uid}
-	st := StatePlain
+	st := stateFile{State: StatePlain}
 	if uid == "" {
 		// An account with no uid: no volume can be keyed by one — unless
 		// it is the account's own under the uid its record LOST, which is
@@ -279,19 +298,23 @@ func (p *Policy) decide(id string, open bool, again int, pin Pin) (Home, error) 
 		}
 	} else {
 		var err error
-		if st, err = s.StateOf(a); err != nil {
+		if st, err = s.stateOf(a); err != nil {
 			if errors.Is(err, ErrNotAnAccount) {
 				return plain(WhyNoAccount, nil, false), nil
 			}
 			return Home{}, err
 		}
 	}
-	switch st {
-	case StateEncrypted:
+	if st.State == StateEncrypted {
+		if p.reverted(a, st) {
+			// the operator's switch is off: the previous home, as the person
+			// left it; the volume is not opened
+			return Home{Why: WhyOff, Says: revertedSays, Reverted: true}, nil
+		}
 		if !s.o.Isolated {
 			return Home{}, fmt.Errorf("%w: this workspace runs without sandboxes (--isolate), and your home is encrypted: it is only mounted inside one, never on the host — restart xbind with --isolate", ErrUnavailable)
 		}
-		h := Home{Encrypted: true, Account: a, DevKey: p.DevKey, Seeded: s.Seeded(a)}
+		h := Home{Encrypted: true, Account: a, DevKey: p.DevKey, Seeded: s.Seeded(a), Previous: st.Previous != nil}
 		if !open {
 			// what an Open would meet, said before it (a launcher, a row):
 			// a host that cannot mount it, a sealed vault
@@ -314,41 +337,47 @@ func (p *Policy) decide(id string, open bool, again int, pin Pin) (Home, error) 
 		}
 		h.Lease = l
 		return h, nil
-	case StateMigrating:
-		return plain(WhyMigrating, nil, false), nil
 	}
 	// plain: the account's own directory on the host, or no home yet
+	replace := false
 	switch _, err := os.Lstat(s.plainHome(a)); {
 	case err == nil && s.keptBy(id, uid) != "":
-		// the kept original of an EARLIER account's migrated home: nobody's
-		// now — not given to this account, and not shadowed by a new home
-		return Home{}, s.keptRefusal(id, s.keptBy(id, uid))
+		// the previous home of an EARLIER account of the id: nobody's now —
+		// never given to this account, which gets a new encrypted home
+		// beside it where one can be born, and is refused otherwise
+		if why, _ := p.notBorn(); why != "" {
+			return Home{}, s.keptRefusal(id, s.keptBy(id, uid))
+		}
 	case err == nil:
-		if born, ok := s.bornPlain(id); ok {
-			// born here, plaintext, for a reason xbind wrote down then
-			// (BirthPlain): that reason, and when (the review's note (b))
+		why, avail := p.notBorn()
+		if why == "" && s.PlainUses(id) > 0 {
+			why = WhyInUse // (the session joins it: one home in use at a time)
+		}
+		if born, ok := s.bornPlain(id); ok && why != "" && why == born.Why {
+			// born here, plaintext, for the reason that still holds, which
+			// xbind wrote down then (BirthPlain): that reason, and when
 			says := born.Says
 			if says == "" {
 				says = whySays(born.Why, nil)
 			}
 			return Home{Why: born.Why, Says: "it was created unencrypted on " + time.UnixMilli(born.Since).UTC().Format("2006-01-02") + ": " + says}, nil
 		}
-		why, avail := p.notBorn()
-		if why == "" || why == WhyUnavailable {
-			why, avail = WhyExisting, nil // (what it is, more than what the host can do today)
+		if why != "" {
+			return plain(why, avail, false), nil
 		}
-		return plain(why, avail, false), nil
+		replace = true // a new, encrypted home in its place (Replace); it is kept
 	case !errors.Is(err, fs.ErrNotExist):
 		return Home{}, fmt.Errorf("%w: %v", ErrStateUnreadable, err)
-	}
-	// no home yet
-	if why, avail := p.notBorn(); why != "" {
-		return plain(why, avail, true), nil
+	default:
+		// no home yet
+		if why, avail := p.notBorn(); why != "" {
+			return plain(why, avail, true), nil
+		}
 	}
 	if p.Sealed != nil && p.Sealed() {
-		return Home{}, sealedError{err: vault.ErrSealed, unborn: true}
+		return Home{}, sealedError{err: vault.ErrSealed, unborn: true, replacing: replace}
 	}
-	h := Home{Encrypted: true, New: true, Account: a, DevKey: p.DevKey}
+	h := Home{Encrypted: true, New: true, Account: a, DevKey: p.DevKey, Replaces: replace, Previous: replace}
 	if !open {
 		return h, nil
 	}
@@ -368,7 +397,16 @@ func (p *Policy) decide(id string, open bool, again int, pin Pin) (Home, error) 
 		}
 		a.Instance, h.Account = uid, Account{ID: id, Instance: uid}
 	}
-	if err := s.Create(a); err != nil {
+	create := s.Create
+	if replace {
+		create = s.Replace
+	}
+	if err := create(a); err != nil {
+		if errors.Is(err, errPlainInUse) {
+			// a session took the plaintext home since this look: it is the
+			// home in use until they have all ended
+			return plain(WhyInUse, nil, false), nil
+		}
 		if errors.Is(err, ErrHomeExists) && again == 0 {
 			// made meanwhile — by another session's start, most likely: as
 			// it is now, once
@@ -384,6 +422,13 @@ func (p *Policy) decide(id string, open bool, again int, pin Pin) (Home, error) 
 	return h, nil
 }
 
+// TellReplaced reports, once per home, that id's person is to be told
+// their home is new and replaced a plaintext one (Store.TellReplaced).
+func (p *Policy) TellReplaced(id string) bool {
+	a, ok, err := p.encryptedAccount(id, Pin{})
+	return err == nil && ok && p.Store.TellReplaced(a)
+}
+
 // NewHome answers how a new account's home would be created now:
 // encrypted, or plaintext with the reason (the switch, no vault
 // passphrase, no sandboxes, this host). A sealed vault is no reason — it
@@ -393,89 +438,4 @@ func (p *Policy) NewHome() Home {
 		return plain(why, avail, true)
 	}
 	return Home{Encrypted: true, New: true, DevKey: p.DevKey}
-}
-
-// Migrate moves id's plaintext home into its encrypted volume, when an
-// admin asks for it (Store.Migrate; D256). The account must have no live
-// session; nothing here ends one. A sealed vault, a workspace without a
-// vault passphrase, the root token's home and an id that is no account
-// are refused. The operator's switch (--homes-encrypt=off) is about NEW
-// homes: an asked-for migration runs all the same, and says so.
-//
-// An account without an instance is given one — through the users store's
-// one way to one (EnsureUID, which asks Detached first), as a home born
-// encrypted is — once there is a plaintext home to move.
-func (p *Policy) Migrate(ctx context.Context, id string, o MigrateOptions) (Outcome, error) {
-	s := p.Store
-	uid, exists := "", false
-	if p.UID != nil {
-		uid, exists = p.UID(id)
-	}
-	switch {
-	case id == "owner":
-		return Outcome{}, fmt.Errorf("%w: the owner key has no account, and its home (homes/owner) is never moved", ErrNotAnAccount)
-	case !exists || !accountRe.MatchString(id):
-		return Outcome{}, fmt.Errorf("%w: there is no account %q", ErrNotAnAccount, id)
-	case s.o.NoVault != "" || s.o.Derive == nil:
-		return Outcome{}, fmt.Errorf("%w: %s", ErrUnavailable, whySays(WhyNoVault, nil))
-	case p.Sealed != nil && p.Sealed():
-		return Outcome{}, sealedError{err: vault.ErrSealed}
-	}
-	var notes []string
-	if p.Off != nil && p.Off() {
-		notes = append(notes, "new homes are not created encrypted on this host (--homes-encrypt=off); this home was moved because an admin asked for it")
-	}
-	if uid == "" {
-		if det := s.Detached(id, ""); len(det) > 0 {
-			_, err := s.StateOf(Account{ID: id})
-			return Outcome{}, err
-		}
-		if _, err := os.Lstat(s.plainHome(Account{ID: id})); err != nil {
-			return Outcome{Result: ResultNotMigrated, State: StatePlain, Why: "there is no unencrypted home to move (" + s.plainHome(Account{ID: id}) + " is not there)", Notes: notes}, nil
-		}
-		if p.EnsureUID == nil {
-			return Outcome{}, fmt.Errorf("%w: account %s has no instance, and none can be given here", ErrStateUnreadable, id)
-		}
-		var err error
-		if uid, err = p.EnsureUID(id); err != nil {
-			return Outcome{}, fmt.Errorf("%w: the account's identity could not be recorded: %w", ErrStateUnreadable, err)
-		}
-	}
-	out, err := s.Migrate(ctx, Account{ID: id, Instance: uid}, o)
-	out.Notes = append(notes, out.Notes...)
-	return out, err
-}
-
-// HomeState is id's home as an admin's list shows it: its state, and what
-// its migration says (nil: none — plain, or born encrypted). An error is a
-// home that cannot be judged.
-func (p *Policy) HomeState(id string) (State, *Migration, error) {
-	if p.UID == nil {
-		return StatePlain, nil, nil
-	}
-	uid, exists := p.UID(id)
-	if !exists || uid == "" {
-		return StatePlain, nil, nil
-	}
-	st, err := p.Store.stateOf(Account{ID: id, Instance: uid})
-	if err != nil {
-		return "", nil, err
-	}
-	return st.State, st.Migration, nil
-}
-
-// DropMigration removes id's unfinished copy when an admin asks
-// (Store.DropMigration): the account as the users store has it now.
-func (p *Policy) DropMigration(ctx context.Context, id string, o MigrateOptions) (string, error) {
-	uid, exists := "", false
-	if p.UID != nil {
-		uid, exists = p.UID(id)
-	}
-	if !exists || id == "owner" || !accountRe.MatchString(id) {
-		return "", fmt.Errorf("%w: there is no account %q", ErrNotAnAccount, id)
-	}
-	if uid == "" {
-		return "", fmt.Errorf("%w: account %s has no instance, so no volume", ErrNotMigrating, id)
-	}
-	return p.Store.DropMigration(ctx, Account{ID: id, Instance: uid}, o)
 }

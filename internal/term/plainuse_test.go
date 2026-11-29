@@ -58,7 +58,7 @@ func TestPlainUseIsReleasedAfterTheSession(t *testing.T) {
 		}
 		m := NewManager(root, nil)
 		var s *Session
-		rw := &releaseWatch{fakeHomes: &fakeHomes{look: map[string]homestore.Home{"erin": {Why: homestore.WhyExisting, Says: "made before"}}},
+		rw := &releaseWatch{fakeHomes: &fakeHomes{look: map[string]homestore.Home{"erin": {Why: homestore.WhyInUse, Says: "made before"}}},
 			m: m, report: make(chan string, 1)}
 		ready := make(chan struct{})
 		rw.pid = func() int { <-ready; return s.cmd.Process.Pid }
@@ -93,7 +93,7 @@ func TestPlainUseIsReleasedAfterTheSession(t *testing.T) {
 		m := r.m
 		var id string
 		ready := make(chan struct{})
-		rw := &releaseWatch{fakeHomes: &fakeHomes{look: map[string]homestore.Home{"erin": {Why: homestore.WhyExisting, Says: "made before"}}},
+		rw := &releaseWatch{fakeHomes: &fakeHomes{look: map[string]homestore.Home{"erin": {Why: homestore.WhyInUse, Says: "made before"}}},
 			m: m, report: make(chan string, 1)}
 		rw.id = func() string { <-ready; return id }
 		rw.pid = func() int {

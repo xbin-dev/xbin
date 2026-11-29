@@ -30,18 +30,35 @@ const (
 // Create makes a's home, encrypted from its first byte: an empty volume,
 // keyed from the vault for this account — its id and its instance — whose
 // state says the volume is the home. It is for an account that has NO
-// home yet, and refuses every other case: an existing plaintext home is
-// migrated (release B), never shadowed by an empty volume; an existing
-// volume is never replaced. A volume of ANOTHER instance of the same id —
-// a deleted account's, kept — is not this account's home and does not
-// stand in the way: the new one is made beside it, under its own name.
+// home yet — or whose homes/<id> is the previous home of an EARLIER
+// account of the id (keptBy), which stays where it is, nobody's — and
+// refuses every other case: a plaintext home of the account's own is
+// replaced by Replace only, and an existing volume never. A volume of
+// ANOTHER instance of the same id — a deleted account's, kept — is not
+// this account's home and does not stand in the way: the new one is made
+// beside it, under its own name.
 //
 // The volume is built beside its place, under homes/.enc/.new-…, and gets
 // its name by one rename that replaces nothing: a crash before it leaves
 // a directory that is no home; after it, a whole one. A creation that
 // fails removes what it made — files of its own that no session ever saw
 // — and nothing else. Then the home is written into xbind's record.
-func (s *Store) Create(a Account) error {
+func (s *Store) Create(a Account) error { return s.create(a, false) }
+
+// Replace makes a's home a new, empty encrypted one in place of its
+// plaintext homes/<id> (D262): the volume's state names that directory,
+// by its identity, as the person's previous home (Previous), which stays
+// exactly where and as it is — nothing of it is read, carried over,
+// written or removed. Refused (errPlainInUse) while a session holds the
+// plaintext home (usePlain, under the same id lock): one person never has
+// two homes in use.
+func (s *Store) Replace(a Account) error { return s.create(a, true) }
+
+// errPlainInUse: a session of the person's is open on their plaintext
+// home, so it is not replaced now (Replace).
+var errPlainInUse = errors.New("a session of this person is open on their unencrypted home")
+
+func (s *Store) create(a Account, replace bool) error {
 	if err := s.checkAccount(a); err != nil {
 		return err
 	}
@@ -62,16 +79,36 @@ func (s *Store) Create(a Account) error {
 	case st.State != StatePlain:
 		return fmt.Errorf("%w (its state is %s)", ErrHomeExists, st.State)
 	}
+	nst := stateFile{State: StateEncrypted, Account: a.ID, Instance: a.Instance, Born: true}
 	// Lstat: a link there counts as a home too, whatever it points at
-	if _, err := os.Lstat(s.plainHome(a)); err == nil {
-		return fmt.Errorf("%w: %s is there — it is migrated, not replaced", ErrHomeExists, s.plainHome(a))
-	} else if !errors.Is(err, fs.ErrNotExist) {
+	_, err = os.Lstat(s.plainHome(a))
+	switch {
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
 		return fmt.Errorf("%w: %v", ErrHomeExists, err)
+	case err != nil && replace:
+		return fmt.Errorf("%w: %s is not there any more — it is not replaced", ErrHomeExists, s.plainHome(a))
+	case err == nil && s.keptBy(a.ID, a.Instance) != "":
+		// an earlier account's previous home: nobody's — not this account's
+		// to replace, and no bar to a new home beside it
+	case err == nil && !replace:
+		return fmt.Errorf("%w: %s is there — a plaintext home is replaced only by Replace", ErrHomeExists, s.plainHome(a))
+	case err == nil:
+		id, err := dirIDOf(s.plainHome(a))
+		if err != nil {
+			return fmt.Errorf("%w: %s: %v — it is not replaced", ErrHomeExists, s.plainHome(a), err)
+		}
+		s.mu.Lock()
+		inUse := s.plain[a.ID] > 0
+		s.mu.Unlock()
+		if inUse {
+			return errPlainInUse
+		}
+		nst.Previous = &Previous{Path: filepath.ToSlash(filepath.Join("homes", a.ID)), ID: &id, Since: s.clock().UnixMilli()}
 	}
 	if err := s.availableNow(); err != nil {
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
-	if err := s.makeVolume(a, stateFile{State: StateEncrypted, Account: a.ID, Instance: a.Instance, Born: true}); err != nil {
+	if err := s.makeVolume(a, nst); err != nil {
 		return err
 	}
 	// xbind's record, outside homes/ (record.go). The home is there and
@@ -79,7 +116,7 @@ func (s *Store) Create(a Account) error {
 	if st, err := readState(s.dir(a), a); err == nil {
 		_ = s.record(a, st)
 	}
-	slog.Info("audit", "event", "home.create", "account", a.ID, "encrypted", true)
+	slog.Info("audit", "event", "home.create", "account", a.ID, "encrypted", true, "replaces", nst.Previous != nil)
 	return nil
 }
 
@@ -91,8 +128,7 @@ func (s *Store) Create(a Account) error {
 // nothing: a crash before it leaves a directory that is no home (the
 // sweep clears it at the next boot); after it, a whole one. A creation
 // that fails removes what it made — files of its own that no session ever
-// saw — and nothing else. A birth (Create) and a migration's first step
-// (createMigrating) are its two callers.
+// saw — and nothing else.
 func (s *Store) makeVolume(a Account, st stateFile) error {
 	// From here a key is derived and gocryptfs -init runs with it: a seal
 	// waits for this as it waits for an open that starts a hold (join), so

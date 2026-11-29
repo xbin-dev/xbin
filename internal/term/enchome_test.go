@@ -42,6 +42,8 @@ type fakeHomes struct {
 	forgetErr  error
 	measures   int
 	measureErr error
+	// homes that replaced a plaintext one (TellReplaced), and who was told
+	replaced, told map[string]bool
 }
 
 func (f *fakeHomes) TileHomes(id string) (homestore.Account, []homestore.TileHome, bool, error) {
@@ -154,6 +156,19 @@ func (f *fakeHomes) OpenAs(id string, pin homestore.Pin) (homestore.Home, error)
 }
 
 // UsePlain counts the plaintext homes' uses (plainUses).
+func (f *fakeHomes) TellReplaced(id string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.replaced[id] || f.told[id] {
+		return false
+	}
+	if f.told == nil {
+		f.told = map[string]bool{}
+	}
+	f.told[id] = true
+	return true
+}
+
 func (f *fakeHomes) UsePlain(id string, _ homestore.Pin) (func(), error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -265,7 +280,7 @@ func TestEncHomePrepare(t *testing.T) {
 	m.SeedHome = func(dir string) error { seeded[filepath.Base(dir)] = true; return nil }
 	f := &fakeHomes{look: map[string]homestore.Home{
 		"alice": {Encrypted: true, New: true},
-		"bob":   {Why: homestore.WhyExisting, Says: "it was made before homes were created encrypted here"},
+		"bob":   {Why: homestore.WhyInUse, Says: "it was made before homes were created encrypted here"},
 		"dave":  {Why: homestore.WhyNoVault, Says: "this workspace has no vault passphrase", New: true},
 	}, err: map[string]error{"carol": errors.New("the vault is sealed — an admin has to unseal it")}}
 	m.Homes = f
@@ -658,8 +673,8 @@ func TestEncHomePlainUse(t *testing.T) {
 	seeded := map[string]bool{}
 	m.SeedHome = func(dir string) error { seeded[filepath.Base(dir)] = true; return nil }
 	f := &fakeHomes{look: map[string]homestore.Home{
-		"bob":  {Why: homestore.WhyExisting, Says: "made before"},
-		"erin": {Why: homestore.WhyMigrating, Says: "being moved"},
+		"bob":  {Why: homestore.WhyInUse, Says: "made before"},
+		"erin": {Why: homestore.WhyInUse, Says: "being moved"},
 	}, plainErr: map[string]error{"erin": homestore.ErrNowEncrypted}}
 	m.Homes = f
 	open := func(p auth.Principal) (func(), error) {
@@ -695,9 +710,6 @@ func TestEncHomePlainUse(t *testing.T) {
 	if len(f.plainUses) != 1 { // (bob's, at zero)
 		t.Fatalf("uses taken: %v", f.plainUses)
 	}
-	if n := m.LiveSessionsOf("bob"); n != 0 {
-		t.Fatalf("LiveSessionsOf: %d", n)
-	}
 }
 
 // A new account's PLAINTEXT home is born through the store, under the
@@ -714,7 +726,7 @@ func TestEncHomePlainBirthAndPin(t *testing.T) {
 	}
 	f := &fakeHomes{look: map[string]homestore.Home{
 		"dave": {Why: homestore.WhyNoVault, Says: "no vault passphrase", New: true},
-		"erin": {Why: homestore.WhyExisting, Says: "made before"},
+		"erin": {Why: homestore.WhyInUse, Says: "made before"},
 		"fred": {Why: homestore.WhyOff, Says: "switched off", New: true},
 	}}
 	m.Homes = f

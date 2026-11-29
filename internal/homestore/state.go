@@ -53,11 +53,10 @@ const (
 	// volume for the account under homes/.enc, and xbind's record does
 	// not say there should be.
 	StatePlain State = "plain"
-	// StateMigrating: homes/<user> is still the home in use; a partial
-	// volume is being filled beside it (release B).
-	StateMigrating State = "migrating"
-	// StateEncrypted: the volume is the home. A homes/<user> that still
-	// exists is the kept original: never mounted, never written again.
+	// StateEncrypted: the volume is the home. A homes/<user> that is still
+	// there is the person's previous home (Previous): never mounted, never
+	// written again — but while the operator has switched encryption off
+	// (Policy.Off), when it is the very directory the volume replaced.
 	StateEncrypted State = "encrypted"
 )
 
@@ -75,42 +74,25 @@ type stateFile struct {
 	Instance string `json:"instance"`
 	// Since is when the home entered this state (Unix milliseconds).
 	Since int64 `json:"since"`
-	// Born: the home was created encrypted; there is no plaintext original.
+	// Born: the home was created encrypted and empty — nothing was moved
+	// into it.
 	Born bool `json:"born,omitempty"`
-	// Migration: the home was moved here from its plaintext directory
-	// (migrate.go) — under way while the state is migrating, done and
-	// verified once it is encrypted. Absent for a home born encrypted.
-	// (Fields added within format 1: an xbind that does not know them
-	// reads the state as before.)
-	Migration *Migration `json:"migration,omitempty"`
+	// Previous: the plaintext home this volume replaced (D262) — the
+	// person had one when their first session here could make an
+	// encrypted home. Nothing of it was carried over; it stays where it
+	// is. Absent for a home that had none before it.
+	Previous *Previous `json:"previous,omitempty"`
 }
 
-// Migration is what a migrated home's state says of its move.
-type Migration struct {
-	// Source is the plaintext home it was copied from, relative to the
-	// workspace ("homes/<id>").
-	Source string `json:"source"`
-	// Started is when its volume was made (Unix milliseconds).
-	Started int64 `json:"started"`
-	// From is the source directory as it was when this unfinished copy was
-	// begun: a run again resumes only into a copy of THAT directory (the
-	// review's F5) — a homes/<id> made again since (deleted by hand, and
-	// born anew by a session) is not the home this copy is of, and the
-	// copy's removals would have taken what the old home had.
-	From *DirID `json:"from,omitempty"`
-	// Full: the next copy writes every file again — a verify did not
-	// match, and a file changed in place with its mtime set back is not
-	// seen by a copy that skips what has its size and mtime.
-	Full bool `json:"full,omitempty"`
-	// Digest is the digest (internal/hometree, "xbin-treesum/1") that the
-	// source and the volume BOTH had when the home became encrypted, and
-	// Verified when that was (Unix milliseconds). Set at the flip, never
-	// before: an encrypted state without them is a born one.
-	Digest   string `json:"digest,omitempty"`
-	Verified int64  `json:"verified,omitempty"`
-	// Kept is the plaintext original left where it was (the owner's rule:
-	// xbind never removes it): never mounted, never written again.
-	Kept *Kept `json:"kept,omitempty"`
+// Previous is the plaintext home an encrypted one replaced, as it was when
+// the volume was made: it is the previous home where (and only while) a
+// directory with THIS identity is at Path — removed, moved away or
+// restored from a backup (a new identity), it is no longer the person's
+// previous home, and it is never used again.
+type Previous struct {
+	Path  string `json:"path"` // relative to the workspace: "homes/<id>"
+	ID    *DirID `json:"id"`
+	Since int64  `json:"since"` // when the volume replaced it (Unix milliseconds)
 }
 
 // DirID is a directory's identity on its filesystem: device and inode,
@@ -121,19 +103,6 @@ type DirID struct {
 	Ino       uint64 `json:"ino"`
 	BirthSec  int64  `json:"birthSec,omitempty"`
 	BirthNsec uint32 `json:"birthNsec,omitempty"`
-}
-
-// Kept is a migrated home's plaintext original, as it was at the flip.
-type Kept struct {
-	// ID is the original's identity: it is the kept original where (and
-	// only while) a directory with THIS identity is at Path — moved away by
-	// an admin, it is no longer in anyone's way (the review's F4)
-	ID        *DirID `json:"id,omitempty"`
-	Path      string `json:"path"`      // relative to the workspace: "homes/<id>"
-	Bytes     int64  `json:"bytes"`     // its files' logical size, each inode once
-	Allocated int64  `json:"allocated"` // what they take on disk
-	Entries   int64  `json:"entries"`
-	Since     int64  `json:"since"` // the flip (Unix milliseconds)
 }
 
 // encMarker is the file that says homes/.enc is xbind's own making: it is
@@ -233,7 +202,8 @@ func (s *Store) encRoot() string { return filepath.Join(s.homesRoot(), encDir) }
 // dir is the account's directory, homes/.enc/<id>.<instance>.
 func (s *Store) dir(a Account) string { return filepath.Join(s.encRoot(), a.volume()) }
 
-// plainHome is homes/<account id>: the plaintext home, or the kept original.
+// plainHome is homes/<account id>: the plaintext home, or the previous one
+// an encrypted home replaced.
 func (s *Store) plainHome(a Account) string { return filepath.Join(s.homesRoot(), a.ID) }
 
 // homesID is what homes/ resolved to: where its links lead, and the
@@ -382,13 +352,6 @@ func (s *Store) checkWorld() error {
 // tellable from a workspace that never had an encrypted home, and answers
 // "plain" — the record has to be in every backup of data/.
 //
-// StateMigrating is a state this xbind never writes: it is what a later
-// release's migration leaves, and what a downgrade to this one then
-// meets. It means what it says there — the plaintext home is the one in
-// use, the volume beside it is partial — so it is accepted, resolves to
-// the plaintext home (Acquire: ErrNotEncrypted), and the partial volume is
-// never opened and never touched.
-//
 // An error wrapping ErrStateUnreadable means the home cannot be judged:
 // the caller refuses that person's sessions with it — it never falls back
 // to the plaintext home. Nothing here creates anything; the one thing it
@@ -414,16 +377,7 @@ func (s *Store) stateOf(a Account) (stateFile, error) {
 		return stateFile{}, err
 	}
 	if st.State != StatePlain {
-		if st.State == StateMigrating && recorded {
-			// xbind's record lists only homes that ARE encrypted: a state.json
-			// that says "migrating" of one is a state rolled back (a file
-			// restored by hand, an older copy) — never the plaintext kept
-			// original handed out as the home, never a copy resumed over the
-			// volume's later data (the review's F5)
-			return stateFile{}, fmt.Errorf("%w: %s says the home is still being moved, and xbind's record says it has been encrypted since %s — the state was rolled back; nothing is opened, copied or removed until an admin restores it",
-				ErrStateUnreadable, filepath.Join(s.dir(a), stateName), time.UnixMilli(rec.Since).UTC().Format("2006-01-02"))
-		}
-		if st.State == StateEncrypted && !recorded && recErr == nil {
+		if !recorded && recErr == nil {
 			// the volume is there and the record is not (a data/ restored from
 			// before it, a crash between the two writes): the record follows
 			s.record(a, st)
@@ -484,22 +438,15 @@ func readState(dir string, a Account) (stateFile, error) {
 		// (the directory was renamed to pass for this account's: the name
 		// says this instance, the volume another)
 		return refuse("%s is a kept home of a deleted account: it belongs to an earlier account with the id %q, not to this one — it is not opened, moved or removed", dir, a.ID)
-	case st.State != StateMigrating && st.State != StateEncrypted:
+	case st.State != StateEncrypted:
 		return refuse("%s says state %q", filepath.Join(dir, stateName), st.State)
 	}
-	if m := st.Migration; m != nil && m.Source != filepath.ToSlash(filepath.Join("homes", a.ID)) {
-		return refuse("%s says its home was moved from %q, which is not %s's", filepath.Join(dir, stateName), m.Source, a.ID)
+	if p := st.Previous; p != nil && (p.Path != filepath.ToSlash(filepath.Join("homes", a.ID)) || p.ID == nil) {
+		return refuse("%s names a previous home that is not %s's own homes/%s, or not by its identity", filepath.Join(dir, stateName), a.ID, a.ID)
 	}
-	if st.State == StateEncrypted && st.Migration != nil && st.Migration.Digest == "" {
-		// encrypted by a migration that has no verified digest: never
-		// (the flip writes both at once)
-		return refuse("%s says the home was moved into its volume, and names no verified digest of it", filepath.Join(dir, stateName))
-	}
-	if st.State == StateEncrypted {
-		// the volume it says is the home must be one
-		if fi, err := os.Lstat(filepath.Join(dir, volumeDir, volumeConf)); err != nil || !fi.Mode().IsRegular() {
-			return refuse("%s says the home is encrypted, and %s holds no volume", filepath.Join(dir, stateName), filepath.Join(dir, volumeDir))
-		}
+	// the volume it says is the home must be one
+	if fi, err := os.Lstat(filepath.Join(dir, volumeDir, volumeConf)); err != nil || !fi.Mode().IsRegular() {
+		return refuse("%s says the home is encrypted, and %s holds no volume", filepath.Join(dir, stateName), filepath.Join(dir, volumeDir))
 	}
 	return st, nil
 }
@@ -601,11 +548,12 @@ func (s *Store) Detached(id, own string) []string {
 // Volume is one directory under homes/.enc that is named as a home's.
 type Volume struct {
 	Name     string // the directory's own: "<id>.<instance>"
+	Path     string // absolute
 	ID       string
 	Instance string
 	State    State  // "" when its state cannot be read (Err says why)
 	Since    int64  // Unix milliseconds
-	Born     bool   // created encrypted: there is no plaintext original
+	Born     bool   // created encrypted and empty: nothing was moved into it
 	Retired  bool   // a deleted account's (Options.Retired): a kept home
 	Err      string // why it cannot be judged, when it cannot
 }
@@ -626,7 +574,7 @@ func (s *Store) Volumes() []Volume {
 		if dot < 1 || name[dot] != '.' || !instanceRe.MatchString(name[dot+1:]) || !accountRe.MatchString(name[:dot]) {
 			continue
 		}
-		v := Volume{Name: name, ID: name[:dot], Instance: name[dot+1:]}
+		v := Volume{Name: name, ID: name[:dot], Instance: name[dot+1:], Path: filepath.Join(s.encRoot(), name)}
 		v.Retired = s.o.Retired != nil && s.o.Retired(v.ID, v.Instance)
 		if st, err := readState(filepath.Join(s.encRoot(), name), Account{ID: v.ID, Instance: v.Instance}); err != nil {
 			v.Err = err.Error()

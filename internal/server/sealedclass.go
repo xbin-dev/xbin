@@ -625,8 +625,6 @@ var sealedRules = map[string]SealedRule{
 	"POST /users/{id}/invite":                              {Class: SealedNoTile},
 	"POST /vault-rekey":                                    {Class: SealedNoTile},
 	"POST /vault-seal":                                     {Class: SealedNoTile},
-	"POST /homes/{user}/migrate":                           {Class: SealedNoTile},
-	"DELETE /homes/{user}/migrate":                         {Class: SealedNoTile},
 	"POST /vault-unseal":                                   {Class: SealedNoTile},
 	"POST /web-ticket":                                     {Class: SealedNoTile},
 	"PUT /app-tunnel":                                      {Class: SealedNoTile},

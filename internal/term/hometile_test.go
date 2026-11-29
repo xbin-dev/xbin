@@ -51,7 +51,7 @@ func TestHomeRowsOfAnEncryptedHome(t *testing.T) {
 	tiles.set("apps/bob", func(x *homeTile) { x.owner = "user:bob" })
 	tiles.set("apps/other", func(x *homeTile) { x.owner = "user:bob" })
 	m.copies.usage = func(string) (int64, error) { return 4096, nil }
-	f := &fakeHomes{look: map[string]homestore.Home{"alice": {Encrypted: true}, "carol": {Why: homestore.WhyExisting}}}
+	f := &fakeHomes{look: map[string]homestore.Home{"alice": {Encrypted: true}, "carol": {Why: homestore.WhyInUse}}}
 	m.Homes = f
 	bob, bobDir := tileLayer(t, m, "alice", "apps/bob", tiles.identity("apps/bob"), true) // in the volume, and a plaintext one kept
 	other, _ := tileLayer(t, m, "alice", "apps/other", tiles.identity("apps/other"), false)
@@ -157,7 +157,7 @@ func TestForgetOfAnEncryptedHomesTileHomes(t *testing.T) {
 		}
 	}
 	// a plaintext person has no ".kept"
-	f.look["carol"] = homestore.Home{Why: homestore.WhyExisting}
+	f.look["carol"] = homestore.Home{Why: homestore.WhyInUse}
 	cid, _ := tileLayer(t, m, "carol", "apps/bob", tiles.identity("apps/bob"), true)
 	if _, _, err := m.ForgetHomeCopy("carol", cid+keptID, "why"); !errors.Is(err, ErrNoHomeCopy) {
 		t.Fatalf("a plaintext person's .kept: %v", err)
@@ -171,7 +171,7 @@ func TestForgetOfAnEncryptedHomesTileHomes(t *testing.T) {
 func TestPlainUseOfAFreshHome(t *testing.T) {
 	m, tiles, _ := homeRig(t)
 	tiles.set("apps/bob", func(x *homeTile) { x.owner = "user:bob" })
-	f := &fakeHomes{look: map[string]homestore.Home{"alice": {Why: homestore.WhyExisting}, "carol": {Encrypted: true}}}
+	f := &fakeHomes{look: map[string]homestore.Home{"alice": {Why: homestore.WhyInUse}, "carol": {Encrypted: true}}}
 	m.Homes = f
 	for id, want := range map[string]int{"alice": 1, "carol": 0} {
 		p := person(id)

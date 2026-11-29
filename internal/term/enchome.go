@@ -68,10 +68,13 @@ type HomeVolumes interface {
 	MarkSeeded(a homestore.Account) error
 	// UsePlain is a session's use of userID's PLAINTEXT home, taken before
 	// anything of homes/<id> is made, seeded or bound and released once the
-	// session's sandbox is gone: a migration's flip — the moment the
-	// volume becomes the home — refuses while one is out
-	// (homestore/plain.go). It refuses once the home is encrypted.
+	// session's sandbox is gone: the plaintext home is not replaced by a
+	// new encrypted one while one is out (homestore/plain.go). It refuses
+	// once the home is encrypted.
 	UsePlain(userID string, pin homestore.Pin) (release func(), err error)
+	// TellReplaced reports, once per home, that userID's encrypted home is
+	// new and replaced their plaintext one: a session says so first.
+	TellReplaced(userID string) bool
 
 	// The person's homes on tiles kept in their encrypted volume
 	// (hometile.go, homestore/tiles.go). TileHomes lists them as xbind's
@@ -188,20 +191,6 @@ func (m *Manager) usePlainHome(o *openOpts) (release func(), err error) {
 		return nil, homeRefusal(err)
 	}
 	return rel, nil
-}
-
-// LiveSessionsOf counts the live sessions whose home is homeKey's (a
-// migration of that home runs only while there is none; D256).
-func (m *Manager) LiveSessionsOf(homeKey string) int {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	n := 0
-	for _, s := range m.sessions {
-		if s.homeKey == homeKey {
-			n++
-		}
-	}
-	return n
 }
 
 // homeRefusal is a session refused for its home, in the person's words.

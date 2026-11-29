@@ -26,10 +26,15 @@ type sealedError struct {
 	meanwhile bool
 	// unborn: the account has no home yet, and it would be born encrypted
 	unborn bool
+	// replacing: the account's plaintext home is to be replaced by a new,
+	// encrypted one (Replace)
+	replacing bool
 }
 
 func (e sealedError) Error() string {
 	switch {
+	case e.replacing:
+		return "the vault is sealed — ask an admin to unseal it: your next session starts your new, encrypted home, which is made with the vault, and terminals and agent sessions start once it is unsealed"
 	case e.unborn:
 		return "the vault is sealed — an admin has to unseal it before terminals and agent sessions can start (your home is to be created encrypted with it)"
 	case e.meanwhile:

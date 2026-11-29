@@ -51,13 +51,6 @@ type Options struct {
 	// before their hold is ended: it ends that person's sessions, saying
 	// why in each, and returns once they are gone (and how many it ended).
 	EndSessions func(a Account, why string) int
-	// ToolLeaf, when set, makes the cgroup leaf a migration's confined
-	// runs are started in — a memory ceiling over tools that walk a tree
-	// its person controls (ToolCgroupLeaf) — and answers its directory and
-	// what to call once the run is over, which says whether the run met
-	// its ceiling. nil, or a nil directory: the runs are in xbind's cgroup
-	// (the walks keep to hometree's limits all the same).
-	ToolLeaf func(name string) (dir *os.File, done func() (oom bool), err error)
 	// Retired reports whether an account with this id AND this instance
 	// was deleted (users.Store.WasRetired: the tombstones). It is what
 	// tells a kept home of a deleted account — which does not stand in the
@@ -133,22 +126,13 @@ type Store struct {
 	birthPlain func(id string)
 
 	// the sessions on plaintext homes, by account id (plain.go): how many
-	// hold one now, and how many ever took one (the flip's generation)
-	plain    map[string]int
-	plainGen map[string]uint64
-	// migrations: the accounts whose migration runs now (migrate.go)
-	migrations map[string]bool
-	notesMu    sync.Mutex // the migrations' notes (notes.go), one writer
+	// hold one now (Replace waits for none)
+	plain map[string]int
+	// the kept homes' sizes as last measured (kept.go)
+	kept keptMeasures
 
-	// tests: a migration's named points (migrateHook), the flip's write
-	// (writeStateHook), what its confined runs are given (toolEnv) and
-	// what runs them (runTool: confine.Run)
-	migrateHook    func(point string) error
-	writeStateHook func(dir string, st stateFile) error
-	syncHook       func(*os.File) error                // the volume's syncfs (a fault's)
-	removeAll      func(context.Context, string) error // a drop's removal (confine.RemoveAll)
-	toolEnv        []string
-	runTool        func(context.Context, confine.Cmd) (confine.Result, error)
+	// tests: what runs a confined run (runTool: confine.Run)
+	runTool func(context.Context, confine.Cmd) (confine.Result, error)
 }
 
 // held is one person's hold and who has it.
@@ -164,10 +148,6 @@ type held struct {
 	// dropped: it is no longer the account's hold (ended, or dead and
 	// noticed): a lease still out releases nothing
 	dropped bool
-	// migration: the hold of a volume being filled (migrate.go): the
-	// volume and no overlay, leased by the migration alone — never by a
-	// session's open, and its end is nobody's session's
-	migration bool
 	// endErr: why it could not be ended, when it could not
 	endErr error
 	// the person's homes on tiles in it (tiles.go), by id: the sessions'
@@ -193,7 +173,7 @@ type volumeLock struct {
 // homes/ resolves to is noted, as the directory every volume is in.
 func New(o Options) *Store {
 	s := &Store{o: o, holds: map[string]*held{}, locks: map[string]*volumeLock{}, stuck: map[string]*stuckHold{}, clock: time.Now,
-		plain: map[string]int{}, plainGen: map[string]uint64{}, migrations: map[string]bool{}}
+		plain: map[string]int{}}
 	s.homes = s.homesNow()
 	return s
 }
@@ -221,8 +201,8 @@ func (s *Store) lock(vol string) (unlock func()) {
 }
 
 // ErrNotEncrypted: the account's home is not kept in a volume (its state
-// is plain, or migrating — the plaintext home is the one in use): there is
-// nothing here to open, and the caller mounts the home as it always did.
+// is plain): there is nothing here to open, and the caller mounts the
+// home as it always did.
 var ErrNotEncrypted = errors.New("this home is not encrypted")
 
 // ErrStopping: xbind is stopping (Store.Close): no home is opened or made.
@@ -297,11 +277,6 @@ func (s *Store) Acquire(a Account) (*Lease, error) {
 	}
 	epoch, hd := s.epoch, s.holds[vol]
 	s.mu.Unlock()
-	if hd != nil && hd.migration {
-		// a migration is filling the volume: the home is the plaintext one
-		// until its flip, and this hold is the migration's alone
-		return nil, fmt.Errorf("%w (its state is %s)", ErrNotEncrypted, StateMigrating)
-	}
 	if hd != nil && isDone(hd.h) {
 		// it died: its death is being reported; this open starts a new hold
 		s.drop(hd, false)
@@ -381,8 +356,7 @@ func (s *Store) startHold(a Account) (h hold, gone func(), err error) {
 	return s.startVolumeHold(a, []sandbox.HoldOverlay{{Name: OwnOverlay, Upper: volHome, Work: volWork, Mode: 0o700}})
 }
 
-// startVolumeHold starts a hold of a's volume with these overlays (none:
-// the volume alone, for a migration's copy).
+// startVolumeHold starts a hold of a's volume with these overlays.
 func (s *Store) startVolumeHold(a Account, overlays []sandbox.HoldOverlay) (h hold, gone func(), err error) {
 	dir := s.dir(a)
 	lock, err := lockVolume(filepath.Join(dir, lockName))
@@ -540,15 +514,6 @@ func (s *Store) watch(hd *held) {
 	ours := hd.ours
 	s.mu.Unlock()
 	if ours {
-		return
-	}
-	if hd.migration {
-		// a migration's hold: no session holds it, and the copy or digest
-		// that used it fails by itself
-		slog.Warn("homestore: a migration's volume hold ended by itself", "account", hd.a.ID)
-		unlock := s.lock(hd.a.volume())
-		_ = s.drop(hd, false)
-		unlock()
 		return
 	}
 	const why = "Your home stopped being served (its encrypted volume's server ended), so this session was ended. Nothing was lost that had been written; start it again."
@@ -712,7 +677,7 @@ func (s *Store) seal(why string, sessions bool) (accounts []Account, ended int, 
 		wg.Add(1)
 		go func(hd *held) {
 			defer wg.Done()
-			if sessions && s.o.EndSessions != nil && !hd.migration {
+			if sessions && s.o.EndSessions != nil {
 				n := s.o.EndSessions(hd.a, why)
 				count.Lock()
 				ended += n

@@ -40,34 +40,3 @@ func CgroupLeaf(m *cgroup.Manager) func(a Account) (*os.File, func(), error) {
 		}, nil
 	}
 }
-
-// ToolMemMax is the memory ceiling of a migration's confined runs (the
-// preflight, the copy, the digests): far above what the walks hold within
-// hometree's limits (a directory's names, the hard-link groups — about a
-// hundred MiB each at their limits), so that only a runaway is stopped.
-// Reaching it ends that run, and the migration ends unfinished, with the
-// reason — never a flip.
-const ToolMemMax = 1 << 30
-
-// ToolCgroupLeaf is an Options.ToolLeaf over xbind's cgroup manager: a
-// leaf of its own per run, ToolMemMax, a pid ceiling; emptied and removed
-// once the run is over. Where xbind has no delegated cgroup subtree the
-// runs are in xbind's own cgroup.
-func ToolCgroupLeaf(m *cgroup.Manager) func(name string) (*os.File, func() bool, error) {
-	return func(name string) (*os.File, func() bool, error) {
-		if !m.Enabled() {
-			return nil, nil, nil
-		}
-		dir, _, err := m.Prepare(name, cgroup.Limits{MemMax: ToolMemMax, PidsMax: 256})
-		if err != nil {
-			return nil, nil, err
-		}
-		return dir, func() bool {
-			oom := m.OOMKills(name) > 0
-			_ = m.Kill(name)
-			// removes-ok: a cgroup leaf of xbind's own (an empty cgroup directory), once its run is over — nothing on a workspace's disk
-			m.Remove(name)
-			return oom
-		}, nil
-	}
-}

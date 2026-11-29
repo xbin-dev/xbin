@@ -1,55 +1,43 @@
 package main
 
-// homes.go — bx homes status: where each person's home is kept (D254;
-// GET /api/xbin/homes, docs/protocol/homes.md); bx homes migrate <user>:
-// move a person's unencrypted home into their encrypted volume now (D256;
-// POST /api/xbin/homes/{user}/migrate). Admins only.
+// homes.go — bx homes status: where each person's home is kept, and the
+// unencrypted homes kept on this host (D254, D262; GET /api/xbin/homes,
+// docs/protocol/homes.md). Admins only.
 
 import (
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 )
 
 func init() { moreCmds["homes"] = cmdHomes }
 
-const homesUsage = "usage: bx homes status | bx homes migrate [--drop] <user> (docs/bx.md)"
+const homesUsage = "usage: bx homes status (docs/bx.md)"
 
 func cmdHomes(args []string) error {
-	if len(args) == 2 && args[0] == "migrate" && !strings.HasPrefix(args[1], "-") {
-		return cmdHomesMigrate(args[1])
-	}
-	if len(args) == 3 && args[0] == "migrate" && args[1] == "--drop" {
-		return cmdHomesMigrateDrop(args[2])
-	}
-	if len(args) == 0 || args[0] != "status" {
+	if len(args) != 1 || args[0] != "status" {
 		return errors.New(homesUsage)
 	}
 	var out struct {
 		Homes []struct {
-			User, Encryption, Why, Says, Refused, State string
-			New                                         bool
-			Migration                                   *struct {
-				Result, Why, Path string
-				At                int64
-			}
-			Verified *struct {
-				Digest string
-				At     int64
-			}
-			Kept      *homeKept
-			TileHomes int
-			KeptTiles []string
+			User, Encryption, Why, Says, Refused string
+			New, Replaces                        bool
+			TileHomes                            int
+			KeptTiles                            []string
 		}
 		NewHomes struct {
 			Encrypted bool
 			Says      string
 		}
 		Volumes []struct {
-			Name, ID, State, Err string
-			Retired              bool
+			Name, ID, State, Err, Path string
+			Retired                    bool
+		}
+		Kept []struct {
+			User, Path, What  string
+			Since, MeasuredAt int64
+			Bytes             int64
 		}
 		Problems []string
 	}
@@ -65,6 +53,8 @@ func cmdHomes(args []string) error {
 		switch {
 		case h.Refused != "":
 			fmt.Printf("  %-20s refused: %s\n", h.User, h.Refused)
+		case h.Replaces:
+			fmt.Printf("  %-20s unencrypted: their next session starts a new, encrypted home (nothing is carried over; this one is kept)\n", h.User)
 		case h.New:
 			fmt.Printf("  %-20s no home yet (it will be %s)\n", h.User, h.Encryption)
 		case h.Says != "":
@@ -72,33 +62,42 @@ func cmdHomes(args []string) error {
 		default:
 			fmt.Printf("  %-20s %s\n", h.User, h.Encryption)
 		}
-		if v := h.Verified; v != nil {
-			fmt.Printf("  %-20s   moved into its volume %s, verified digest %s\n", "", homeWhen(v.At), v.Digest)
-		}
-		if k := h.Kept; k != nil {
-			fmt.Printf("  %-20s   kept original: %s, %s, since %s (unencrypted on this host; never removed by xbind)\n", "", k.Path, homeSize(k.Bytes), homeWhen(k.Since))
-		}
 		for _, k := range h.KeptTiles {
 			fmt.Printf("  %-20s   kept tile home from before the home was encrypted: %s (not carried over; unencrypted on this host; never removed by xbind)\n", "", k)
 		}
 		if h.TileHomes > 0 {
 			fmt.Printf("  %-20s   the volume holds %d of their homes on tiles they have not trusted\n", "", h.TileHomes)
 		}
-		if m := h.Migration; m != nil && m.Result != "encrypted" {
-			line := m.Result + ": " + m.Why
-			if m.Path != "" {
-				line += " (" + m.Path + ")"
-			}
-			fmt.Printf("  %-20s   last move %s — %s\n", "", homeWhen(m.At), line)
-		}
 	}
 	for _, v := range out.Volumes {
-		if v.Retired {
-			fmt.Printf("  kept volume %s: a deleted account's home (never opened, never removed by xbind)\n", v.Name)
-		}
 		if v.Err != "" {
 			fmt.Printf("  volume %s: %s\n", v.Name, v.Err)
 		}
+	}
+	if len(out.Kept) > 0 {
+		fmt.Printf("\nunencrypted homes kept on this host (%d): anyone with access to the host can read them until they are removed\n", len(out.Kept))
+		for _, k := range out.Kept {
+			size := "size not measured yet"
+			if k.Bytes >= 0 {
+				size = homeSize(k.Bytes) + " (measured " + homeWhen(k.MeasuredAt) + ")"
+			}
+			fmt.Printf("  %-20s %s\n", k.User, k.Path)
+			fmt.Printf("  %-20s   %s, %s\n", "", keptWhat(k.What, k.Since), size)
+		}
+		fmt.Print(keptHelp)
+	}
+	var retired []string
+	for _, v := range out.Volumes {
+		if v.Retired {
+			retired = append(retired, v.Path)
+		}
+	}
+	if len(retired) > 0 {
+		fmt.Printf("\nencrypted homes of deleted accounts (%d): unreadable without the vault, never opened again\n", len(retired))
+		for _, p := range retired {
+			fmt.Printf("  %s\n", p)
+		}
+		fmt.Println("  To remove one, on the host: sudo rm -rf --one-file-system -- '<path>'")
 	}
 	for _, p := range out.Problems {
 		fmt.Println("  ! " + p)
@@ -109,70 +108,33 @@ func cmdHomes(args []string) error {
 	return nil
 }
 
-// homeKept is a migrated home's kept original, as the API says it.
-type homeKept struct {
-	Path      string
-	Bytes     int64
-	Allocated int64
-	Entries   int64
-	Since     int64
+// keptWhat says what a kept home is.
+func keptWhat(what string, since int64) string {
+	switch what {
+	case "previous":
+		return "their previous home, replaced by a new encrypted one " + homeWhen(since) + "; nothing of it was carried over"
+	case "earlier-account":
+		return "the previous home of an earlier, deleted account with this id; nobody's now"
+	}
+	return "not the home their encrypted home replaced (made since, or restored from a backup): never used"
 }
 
-// cmdHomesMigrate asks xbind to move user's home into its volume and
-// prints the outcome; it fails unless the home is encrypted at the end.
-func cmdHomesMigrate(user string) error {
-	apiTimeout = 0 // the run takes as long as the home's copy and its digests
-	var out struct {
-		Result, State, Why, Path, Digest, Partial string
-		Verified                                  int64
-		Kept                                      *homeKept
-		Copied, Skipped, Written                  int64
-		Notes                                     []string
-	}
-	if err := apiJSON("POST", "/api/xbin/homes/"+url.PathEscape(user)+"/migrate", nil, &out); err != nil {
-		return err
-	}
-	for _, n := range out.Notes {
-		fmt.Println("note: " + n)
-	}
-	switch out.Result {
-	case "encrypted":
-		fmt.Printf("%s: encrypted — the volume is the home; verified digest %s (%s)\n", user, out.Digest, homeWhen(out.Verified))
-		if out.Copied+out.Skipped > 0 {
-			fmt.Printf("  copied %d file(s), %s; %d were copied already\n", out.Copied, homeSize(out.Written), out.Skipped)
-		}
-		if k := out.Kept; k != nil {
-			fmt.Printf("  kept original: %s (%s) — unencrypted on this host, never mounted again, never removed by xbind\n", k.Path, homeSize(k.Bytes))
-		}
-		return nil
-	case "not-migrated":
-		return fmt.Errorf("%s: not moved — %s%s", user, out.Why, inPath(out.Path))
-	}
-	if out.Partial != "" {
-		fmt.Printf("  the unfinished copy is kept at %s: run this again to resume it, or `bx homes migrate --drop %s` to remove it\n", out.Partial, user)
-	}
-	return fmt.Errorf("%s: still migrating (the unencrypted home is in use) — %s%s", user, out.Why, inPath(out.Path))
-}
-
-// cmdHomesMigrateDrop removes user's unfinished copy (DELETE
-// /api/xbin/homes/{user}/migrate): never a home, never the unencrypted
-// home.
-func cmdHomesMigrateDrop(user string) error {
-	apiTimeout = 0 // (a look inside the volume, then its removal)
-	var out struct{ Dropped string }
-	if err := apiJSON("DELETE", "/api/xbin/homes/"+url.PathEscape(user)+"/migrate", nil, &out); err != nil {
-		return err
-	}
-	fmt.Printf("%s: the unfinished copy %s was removed; the unencrypted home is as it was, and a move starts afresh\n", user, out.Dropped)
-	return nil
-}
-
-func inPath(p string) string {
-	if p == "" {
-		return ""
-	}
-	return " (at " + p + ")"
-}
+// keptHelp is what an admin does with a kept unencrypted home.
+const keptHelp = `
+  What they are: the homes people had before their home was encrypted.
+  xbind never uses one again (but while encryption is switched off,
+  XBIN_HOMES_ENCRYPT=off, when its person's sessions use it again), and
+  never changes or removes one. Not in the new homes: coding-agent logins
+  kept in the home, SSH keys, git config, shell history. Saved sign-ins
+  (sign-in settings) are kept in the vault and are still there.
+  To hand a file to its person: copy it on the host into a directory of a
+  tile only that person can read, owned as the tile's own files are, and
+  tell them where it is. Or switch encryption off for a while: their
+  sessions use the old home again, and they copy what they need into a
+  tile of theirs, then from there into their new home once it is back on.
+  To remove one, on the host: sudo rm -rf --one-file-system -- '<path>'
+  Its row and the admins' notice go once the directory is gone.
+`
 
 func homeWhen(ms int64) string {
 	if ms == 0 {

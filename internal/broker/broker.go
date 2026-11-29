@@ -120,10 +120,10 @@ type Broker struct {
 	// be ended (a key may still be in memory), and that as an error.
 	SealHomes func() (ended int, stuck []string, err error)
 
-	// KeptHome, if set, names the encrypted volume whose migration left
-	// homes/<id> as its kept original ("": none — D256, homestore's
+	// KeptHome, if set, names the encrypted volume that replaced
+	// homes/<id> as its previous home ("": none — D262, homestore's
 	// KeptOriginal). A deleted partition holder's home is moved to the
-	// orphans (S17) unless it is one: a kept original stays where it is,
+	// orphans (S17) unless it is one: a previous home stays where it is,
 	// byte for byte (the owner's rule), and is nobody's home now.
 	KeptHome func(id string) string
 

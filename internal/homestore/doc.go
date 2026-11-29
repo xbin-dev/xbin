@@ -8,7 +8,8 @@
 //
 //	homes/.enc/<id>.<instance>/     one account's — id AND instance (Account)
 //	    vol/         the gocryptfs cipher directory
-//	    state.json   migrating | encrypted, and whose it is — written atomically
+//	    state.json   encrypted, whose it is, and the plaintext home it replaced
+//	                 (Previous, D262) — written atomically
 //	    lock         flocked by the running hold: one hold per volume, ever
 //	homes/.enc/.xbin-homestore      xbind's marker: it made this directory
 //	data/homestore/homes.json       xbind's own record of the homes it keeps

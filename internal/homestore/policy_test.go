@@ -69,9 +69,9 @@ func newPolicy(t *testing.T, mod func(*Options)) *policyFixture {
 }
 
 // A new account's home is born encrypted, and opens as such from then on;
-// Look makes nothing and opens nothing; an account that has a plaintext
-// home keeps it, untouched; the root token's home is the plaintext one it
-// always had.
+// Look makes nothing and opens nothing; the root token's home is the
+// plaintext one it always had. (A plaintext home of an account's own:
+// switch_test.go.)
 func TestPolicyNewHomesAreBornEncrypted(t *testing.T) {
 	x := newPolicy(t, nil)
 	x.uids["alice"] = acct("alice").Instance
@@ -87,7 +87,7 @@ func TestPolicyNewHomesAreBornEncrypted(t *testing.T) {
 			t.Fatalf("Look(%s) of an account with no home yet: %+v %v", id, h, err)
 		}
 	}
-	for id, want := range map[string]string{"carol": WhyExisting, "owner": WhyNoAccount, "nobody": WhyNoAccount} {
+	for id, want := range map[string]string{"owner": WhyNoAccount, "nobody": WhyNoAccount} {
 		h, err := x.p.Look(id)
 		if err != nil || h.Encrypted || h.Why != want || h.Says == "" {
 			t.Fatalf("Look(%s): %+v %v, want plaintext for %q", id, h, err, want)
@@ -196,8 +196,9 @@ func TestPolicyWhereNewHomesStayPlaintext(t *testing.T) {
 }
 
 // A sealed vault refuses a session of a person whose home is encrypted,
-// and of one whose home is to be born encrypted — never a plaintext home
-// for them; a person with a plaintext home is not affected.
+// of one whose home is to be born encrypted, and of one whose plaintext
+// home is to be replaced by an encrypted one — never a plaintext home for
+// them — saying to ask an admin to unseal it.
 func TestPolicySealedVault(t *testing.T) {
 	x := newPolicy(t, nil)
 	x.uids["alice"] = acct("alice").Instance
@@ -218,8 +219,10 @@ func TestPolicySealedVault(t *testing.T) {
 			t.Fatalf("a home to be born encrypted, sealed: %+v %v", h, err)
 		}
 	}
-	if h, err := x.p.Open("carol"); err != nil || h.Encrypted || h.Why != WhyExisting {
-		t.Fatalf("a plaintext home, sealed: %+v %v", h, err)
+	for _, f := range []func(string) (Home, error){x.p.Look, x.p.Open} {
+		if h, err := f("carol"); !IsSealed(err) || !strings.Contains(err.Error(), "ask an admin to unseal it") || h.Encrypted || h.Why != "" {
+			t.Fatalf("a plaintext home to be replaced, sealed: %+v %v", h, err)
+		}
 	}
 	if after := tree(t, x.homes); after != before || len(x.minted) != 0 {
 		t.Fatalf("a sealed vault's refusals made something:\n%s\nminted %v", after, x.minted)
@@ -227,9 +230,8 @@ func TestPolicySealedVault(t *testing.T) {
 }
 
 // What cannot be judged is refused, with the reason: an account whose
-// record lost its uid beside its volume (no uid given past it), a home
-// that is migrating resolves to the plaintext home, and two first sessions
-// at once make ONE volume and share it.
+// record lost its uid beside its volume (no uid given past it); and two
+// first sessions at once make ONE volume and share it.
 func TestPolicyRefusalsAndRaces(t *testing.T) {
 	x := newPolicy(t, nil)
 	was := acct("alice")
@@ -251,16 +253,6 @@ func TestPolicyRefusalsAndRaces(t *testing.T) {
 	x.uids["alice"] = acct2("alice").Instance
 	if _, err := x.p.Open("alice"); !errors.Is(err, ErrHomeDetached) {
 		t.Fatalf("an account with another uid beside its volume: %v", err)
-	}
-
-	// migrating: the plaintext home is the one in use
-	dave := acct("dave")
-	x.uids["dave"] = dave.Instance
-	mustWrite(t, filepath.Join(x.homes, "dave", ".bashrc"), "in use")
-	mustWrite(t, filepath.Join(x.s.dir(dave), stateName), stateJSON(dave, StateMigrating))
-	mustWrite(t, filepath.Join(x.s.dir(dave), volumeDir, volumeConf), "partial")
-	if h, err := x.p.Open("dave"); err != nil || h.Encrypted || h.Why != WhyMigrating {
-		t.Fatalf("a migrating home: %+v %v", h, err)
 	}
 
 	// two first sessions of one new account, at once
@@ -415,16 +407,14 @@ func TestPolicyAPlainBirthKeepsItsReason(t *testing.T) {
 	if h, err := x.p.Open("fred"); err != nil || h.Encrypted {
 		t.Fatalf("the next plaintext birth after one: %+v %v", h, err)
 	}
-	x.s.probe = probeState{ran: true, swept: true} // the host can, now
 	h, err = x.p.Look("dave")
 	if err != nil || h.Why != WhyUnavailable || !strings.Contains(h.Says, "created unencrypted on") || !strings.Contains(h.Says, "FUSE is refused") {
 		t.Fatalf("the same home later: %+v %v", h, err)
 	}
-	// a home no birth here recorded is what it was before
-	mustWrite(t, filepath.Join(x.homes, "erin", ".bashrc"), "erin's")
-	x.uids["erin"] = ""
-	if h, err := x.p.Look("erin"); err != nil || h.Why != WhyExisting {
-		t.Fatalf("an older home: %+v %v", h, err)
+	// once the host can, it is replaced like any other plaintext home
+	x.s.probe = probeState{ran: true, swept: true}
+	if h, err := x.p.Look("dave"); err != nil || !h.Encrypted || !h.Replaces {
+		t.Fatalf("the same home once the host can: %+v %v", h, err)
 	}
 }
 

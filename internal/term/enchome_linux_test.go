@@ -34,6 +34,7 @@ type encLive struct {
 	mu     sync.Mutex
 	uids   map[string]string
 	sealed bool
+	off    bool // the operator's switch (--homes-encrypt=off)
 }
 
 func newEncLive(t *testing.T) *encLive {
@@ -90,6 +91,7 @@ func newEncLive(t *testing.T) *encLive {
 			return x.uids[id], nil
 		},
 		Sealed: func() bool { x.mu.Lock(); defer x.mu.Unlock(); return x.sealed },
+		Off:    func() bool { x.mu.Lock(); defer x.mu.Unlock(); return x.off },
 	}
 	h.m.SeedFiles = func() map[string][]byte {
 		return map[string][]byte{".bashrc": []byte("# the skeleton's bashrc\n"), ".zshrc": []byte("# the skeleton's zshrc\n")}
@@ -408,15 +410,17 @@ func parentOf(pid int) int {
 
 // The vault's seal ends the sessions on encrypted homes, saying why, and
 // their hold; while it is sealed a new session of that person is refused,
-// and so is one of a person whose home would be born encrypted; a person
-// with a plaintext home is not affected; unsealed, all is as it was.
+// and so is one of a person whose home would be born encrypted, and one of
+// a person whose plaintext home would be replaced by an encrypted one —
+// told to ask an admin to unseal it, nothing made; unsealed, all is as it
+// was.
 func TestEncHomeLiveSeal(t *testing.T) {
 	x := newEncLive(t)
 	x.once(t, "alice", "apps/alice", "echo kept > ~/kept")
 	acct := x.account("alice")
-	x.seedHome(t, "carol") // a plaintext home, from before
+	carol := x.seedHome(t, "carol") // a plaintext home, from before
+	carolWas := treeHash(t, carol)
 	a := x.mustOpen(t, "alice", "apps/alice")
-	c := x.mustOpen(t, "carol", "apps/ws")
 	x.seal(true)
 	accounts, ended, err := x.store.Seal("The vault was sealed, so this session — whose home is encrypted with it — was ended.")
 	if err != nil || ended != 1 || len(accounts) != 1 || accounts[0] != acct {
@@ -426,8 +430,11 @@ func TestEncHomeLiveSeal(t *testing.T) {
 		t.Fatalf("the sealed session's last lines:\n%s", said)
 	}
 	waitHoldGone(t, x.store, acct)
-	if out, ended := c.run("cat ~/.bashrc"); ended || !strings.Contains(out, "REAL_RC") {
-		t.Fatalf("a plaintext home's session, sealed:\n%s", out)
+	if _, why := x.open(t, "carol", "apps/ws"); !strings.Contains(why, "the vault is sealed") || !strings.Contains(why, "ask an admin to unseal it") {
+		t.Fatalf("carol's session while sealed (her plaintext home to be replaced): %q", why)
+	}
+	if treeHash(t, carol) != carolWas || len(x.store.Volumes()) != 1 {
+		t.Fatalf("a refused replacement changed carol's home or made a volume: %+v", x.store.Volumes())
 	}
 	if _, why := x.open(t, "alice", "apps/alice"); !strings.Contains(why, "the vault is sealed") {
 		t.Fatalf("alice's session while sealed: %q", why)
@@ -438,7 +445,6 @@ func TestEncHomeLiveSeal(t *testing.T) {
 	if _, err := os.Lstat(HomeDir(x.root, "root")); err == nil {
 		t.Fatal("a plaintext home was made for an account whose home would be encrypted")
 	}
-	c.exit(x.m)
 	x.seal(false)
 	if out := x.once(t, "alice", "apps/alice", "cat ~/kept"); !strings.Contains(out, "kept") {
 		t.Fatalf("unsealed: %s", out)

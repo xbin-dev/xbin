@@ -486,17 +486,18 @@ func (m *Manager) homeBind(homeDir string, o openOpts) (b *sandbox.Bind, dir str
 // fresh home (and that a copy of the home from before is kept beside it,
 // unused); every time when nobody asked them — the client couldn't.
 func (m *Manager) homeNote(o openOpts) (lines []string, ok bool) {
+	replaced := m.replacedNote(o) // a new encrypted home in place of the plaintext one: said once, in any session
 	if o.home.mode != HomeFresh || o.launch == nil || o.launch.homeDir == "" {
-		return nil, false
+		return replaced, len(replaced) > 0
 	}
 	tile := o.home.src.Tile
 	before, first := m.copies.tell(o.launch.homeDir)
 	left := m.leftNote(o) // the tile's home from before the home was encrypted was left out of its move: said once
 	unasked := o.home.ask // no answer, and the client couldn't ask (one that could was refused: NeedsHomeError) — said every time until they answer
 	if !first && !unasked && left == "" {
-		return nil, false
+		return replaced, len(replaced) > 0
 	}
-	lines = []string{"This session has a fresh home for " + tile + ": nothing from your home is visible to this tile, and what you set up here stays here."}
+	lines = append(replaced, "This session has a fresh home for "+tile+": nothing from your home is visible to this tile, and what you set up here stays here.")
 	if left != "" {
 		lines = append(lines, left)
 	}
@@ -527,6 +528,18 @@ func (m *Manager) homeNote(o openOpts) (lines []string, ok bool) {
 		lines = append(lines, "More: "+HomeDocs)
 	}
 	return lines, true
+}
+
+// replacedNote is what the first session on a person's new encrypted home
+// says — the home that replaced their plaintext one (D262) — once.
+func (m *Manager) replacedNote(o openOpts) []string {
+	if m.Homes == nil || o.userID == "" || !o.home.enc.encrypted || !m.Homes.TellReplaced(o.userID) {
+		return nil
+	}
+	return []string{
+		"Your home is new, and encrypted: xbin keeps it encrypted on this host from now on. Nothing of your earlier home was carried over; it is kept, unencrypted, where it was, until an admin removes it.",
+		"Not in this home: coding-agent logins that were kept in your home, SSH keys, git config, shell history. Your saved sign-ins are in the vault and still work. To get a file from your earlier home, ask an admin.",
+	}
 }
 
 // homeNotice is the notice an agent session logs about its home: a

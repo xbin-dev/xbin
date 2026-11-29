@@ -24,7 +24,6 @@ DELETE /devices/push/{deviceId}	never
 DELETE /devices/push/{deviceId}/activities/{session}	never
 DELETE /devices/{id}	never
 DELETE /grants	never
-DELETE /homes/{user}/migrate	never
 DELETE /kv/{rest...}	never
 DELETE /limits	never
 DELETE /llm/keys	never
@@ -291,7 +290,6 @@ POST /git/import	never
 POST /go-build-versions/check	never
 POST /go-build-versions/dismiss	never
 POST /grants	never
-POST /homes/{user}/migrate	never
 POST /impersonate	never
 POST /impersonate/stop	never
 POST /invite/check	never

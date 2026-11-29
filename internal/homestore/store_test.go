@@ -343,9 +343,9 @@ func TestStateOf(t *testing.T) {
 			mustWrite(t, filepath.Join(dir, stateName), stateJSON(u, StateEncrypted))
 			mustWrite(t, filepath.Join(dir, volumeDir, volumeConf), "{}")
 		}, StateEncrypted, ""},
-		{"migrating", func(dir string) {
-			mustWrite(t, filepath.Join(dir, stateName), stateJSON(u, StateMigrating))
-		}, StateMigrating, ""},
+		{"migrating (an unreleased state)", func(dir string) {
+			mustWrite(t, filepath.Join(dir, stateName), stateJSON(u, "migrating"))
+		}, "", `state "migrating"`},
 		{"no state file", func(dir string) { mustMkdir(t, filepath.Join(dir, volumeDir)) }, "", "without its state.json"},
 		{"an empty directory", func(dir string) { mustMkdir(t, dir) }, "", "without its state.json"},
 		{"a corrupt state file", func(dir string) { mustWrite(t, filepath.Join(dir, stateName), `{"v":1,"state":"encr`) }, "", "unexpected end"},
@@ -842,7 +842,7 @@ func TestCreate(t *testing.T) {
 	}{
 		{alice, ErrHomeExists, "its state is encrypted"},
 		{carol, ErrHomeExists, "its state is encrypted"},
-		{acct("bob"), ErrHomeExists, "it is migrated, not replaced"},
+		{acct("bob"), ErrHomeExists, "a plaintext home is replaced only by Replace"},
 		{acct("owner"), ErrNotAnAccount, "the owner key has no account"},
 		{acct("../x"), ErrNotAnAccount, "not a plain account id"},
 		{Account{ID: "frank"}, ErrStateUnreadable, "no instance"},
@@ -1030,11 +1030,6 @@ func TestAcquireRefusals(t *testing.T) {
 		s.homes = s.homesNow()
 		if _, err := s.Acquire(alice); !errors.Is(err, ErrNotEncrypted) {
 			t.Fatalf("a plaintext home: %v", err)
-		}
-		bob := acct("bob")
-		mustWrite(t, filepath.Join(s.dir(bob), stateName), stateJSON(bob, StateMigrating))
-		if _, err := s.Acquire(bob); !errors.Is(err, ErrNotEncrypted) || !strings.Contains(err.Error(), "migrating") {
-			t.Fatalf("a migrating home: %v", err)
 		}
 		if _, err := s.Acquire(acct("owner")); !errors.Is(err, ErrNotAnAccount) {
 			t.Fatalf("the owner key: %v", err)
@@ -2630,43 +2625,6 @@ func (g *gatedEnd) End() error {
 		<-g.answer
 	})
 	return g.fakeHold.End()
-}
-
-// "migrating" is a state this xbind never writes. It is what a LATER
-// release's migration leaves, and what a downgrade to this one meets: the
-// plaintext home is the one in use, the volume beside it is partial. It
-// resolves to the plaintext home; the partial volume is never opened and
-// never touched (the re-review's D5).
-func TestMigratingResolvesToThePlaintextHome(t *testing.T) {
-	s, f := newTestStore(t, nil)
-	alice := acct("alice")
-	mustWrite(t, filepath.Join(s.plainHome(alice), ".bashrc"), "her plaintext home, in use")
-	mustWrite(t, filepath.Join(s.dir(alice), stateName), stateJSON(alice, StateMigrating))
-	mustWrite(t, filepath.Join(s.dir(alice), volumeDir, volumeConf), "a later release's partial volume")
-	mustWrite(t, filepath.Join(s.dir(alice), volumeDir, "aaaa"), "half a copy")
-	if err := s.makeEnc(); err != nil {
-		t.Fatal(err)
-	}
-	s.homes = s.homesNow()
-	before := tree(t, filepath.Join(s.o.Root, "homes"))
-	if st, err := s.StateOf(alice); err != nil || st != StateMigrating {
-		t.Fatalf("StateOf: %q %v", st, err)
-	}
-	if _, err := s.Acquire(alice); !errors.Is(err, ErrNotEncrypted) || !strings.Contains(err.Error(), "migrating") {
-		t.Fatalf("Acquire: %v — the caller's plaintext path applies", err)
-	}
-	if err := s.Create(alice); !errors.Is(err, ErrHomeExists) {
-		t.Fatalf("Create over a home that is migrating: %v", err)
-	}
-	if len(f.all()) != 0 || len(f.inits) != 0 {
-		t.Fatal("the partial volume was opened, or another created")
-	}
-	if _, ok, _ := s.recorded(alice); ok {
-		t.Fatal("a home that is not encrypted yet was written into the record as one")
-	}
-	if after := tree(t, filepath.Join(s.o.Root, "homes")); after != before {
-		t.Fatalf("homes/ changed:\n%s\nwas:\n%s", after, before)
-	}
 }
 
 // The root token's "owner" has no account and so no volume: every question

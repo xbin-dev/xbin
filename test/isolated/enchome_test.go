@@ -228,8 +228,9 @@ func ehSaid(t *testing.T, s *w2Term, want string) string {
 // covers D254 release A end to end: a new account's home is born encrypted
 // — the host finds only ciphertext, and no mount, with the session open;
 // two sessions share it; it persists across sessions, a restart and a kill
-// of xbind — an account that existed before keeps its plaintext home, bit
-// for bit, labelled "not encrypted yet"; the root token's home is untouched;
+// of xbind — an account that existed before gets a NEW, empty encrypted
+// home at its first session (D262), told so, its plaintext home kept bit
+// for bit and listed to admins; the root token's home is untouched;
 // a copy of an encrypted home on an untrusted tile is refused, a plaintext
 // home's is made as before; sealing ends the session and refuses the next
 // (and a not-yet-created one), unsealing opens it again; gocryptfs killed
@@ -308,32 +309,38 @@ func TestEncryptedHomes(t *testing.T) {
 		t.Fatalf("the root token's row: %+v", r.Home)
 	}
 
-	// dave: his plaintext home, untouched, "not encrypted yet"
+	// dave: his first session starts a NEW, empty encrypted home in place
+	// of his plaintext one (D262), and says so; nothing of the old one is
+	// in it, and the old one stays as it was
 	ds := w2OpenTerm(t, d, "apps/dave", dave)
-	if out, _ := ds.run(t, "cat ~/.ssh/id ~/notes/a.txt", time.Minute); !strings.Contains(out, "KEY-OF-dave") {
-		t.Fatalf("dave's home:\n%s", out)
+	if out, _ := ds.run(t, "cat ~/.ssh/id ~/notes/a.txt 2>&1; echo DAVE-"+marker+" > ~/new-file", time.Minute); strings.Contains(out, "KEY-OF-dave") || strings.Contains(out, "a note") {
+		t.Fatalf("dave's new home holds his old one's files:\n%s", out)
 	}
-	if r := ehRows(t, d, dave)[ds.id]; r.Home == nil || r.Home.Encryption != "not encrypted yet" || !strings.Contains(r.Home.EncryptionWhy, "made before") {
+	ehSaid(t, ds, "Your home is new, and encrypted")
+	if r := ehRows(t, d, dave)[ds.id]; r.Home == nil || r.Home.Encryption != "encrypted" {
 		t.Fatalf("dave's row: %+v", r.Home)
 	}
-	// on bob's tile (not his, not trusted): the tile's fresh home (D255),
-	// under data/home-copies — his home is plaintext
+	// on bob's tile (not his, not trusted): the tile's fresh home, in his
+	// volume — no plaintext one under data/home-copies
 	dc := w2OpenTerm(t, d, "apps/his", dave)
 	if out, _ := dc.run(t, "cat ~/.ssh/id 2>&1; echo PLANTED >> ~/.bashrc", time.Minute); strings.Contains(out, "KEY-OF-dave") {
-		t.Fatalf("dave on bob's tile reads his real home:\n%s", out)
+		t.Fatalf("dave on bob's tile reads his old home:\n%s", out)
 	}
-	if r := ehRows(t, d, dave)[dc.id]; r.Home == nil || r.Home.Mode != "fresh" || r.Home.Encryption != "not encrypted yet" {
+	if r := ehRows(t, d, dave)[dc.id]; r.Home == nil || r.Home.Mode != "fresh" || r.Home.Encryption != "encrypted" {
 		t.Fatalf("dave's row on bob's tile: %+v", r.Home)
 	}
-	if layers, _ := filepath.Glob(filepath.Join(d.WS, "data", "home-copies", "dave", "hc_*", "home", ".bashrc")); len(layers) != 1 {
-		t.Fatalf("dave's fresh home on bob's tile is not where D255 keeps it: %v", layers)
+	if layers, _ := filepath.Glob(filepath.Join(d.WS, "data", "home-copies", "dave", "hc_*", "home")); len(layers) != 0 {
+		t.Fatalf("a plaintext fresh home was made for dave: %v", layers)
 	}
 	for _, s := range []*w2Term{ds, dc} {
 		s.conn.Close()
 		d.Call(t, "DELETE", "/ws/term?session="+s.id, nil, dave)
 	}
 	if after := hcTree(t, daveHome); after != daveBefore {
-		t.Fatalf("dave's plaintext home changed:\n--- before\n%s\n--- after\n%s", daveBefore, after)
+		t.Fatalf("dave's previous home changed:\n--- before\n%s\n--- after\n%s", daveBefore, after)
+	}
+	if hits := ehGrep(d.WS, "DAVE-"+marker); len(hits) > 0 {
+		t.Fatalf("dave's new home is on the host in plaintext: %v", hits)
 	}
 
 	// alice on bob's tile (not hers, not trusted): the tile's fresh home,
@@ -373,21 +380,28 @@ func TestEncryptedHomes(t *testing.T) {
 	// the admin's list
 	var hl struct {
 		Homes []struct{ User, Encryption, Why string }
+		Kept  []struct{ User, Path, What string }
 	}
 	d.Must(t, "GET", "/api/xbin/homes", nil, 200, carol).Decode(t, &hl)
 	got := map[string]string{}
 	for _, h := range hl.Homes {
 		got[h.User] = h.Encryption + "/" + h.Why
 	}
-	if got["alice"] != "encrypted/" || got["dave"] != "not encrypted yet/existing" || got["owner"] != "not encrypted/no-account" || got["carol"] != "encrypted/" {
+	if got["alice"] != "encrypted/" || got["dave"] != "encrypted/" || got["owner"] != "not encrypted/no-account" || got["carol"] != "encrypted/" {
 		t.Fatalf("GET /homes: %v", got)
+	}
+	if len(hl.Kept) != 1 || hl.Kept[0].User != "dave" || hl.Kept[0].What != "previous" || hl.Kept[0].Path != daveHome {
+		t.Fatalf("GET /homes kept: %+v", hl.Kept)
+	}
+	if b := string(d.Must(t, "GET", "/api/xbin/alerts", nil, 200, carol).Body); !strings.Contains(b, `"homes-kept"`) || !strings.Contains(b, "1 unencrypted home is kept") {
+		t.Fatalf("the admins' alerts: %s", b)
 	}
 	if r := d.Call(t, "GET", "/api/xbin/homes", nil, dave); r.Status != 403 {
 		t.Fatalf("GET /homes as a member: %d", r.Status)
 	}
 
 	// the seal: alice's sessions end, saying why; the next is refused, and a
-	// home not yet created that would be encrypted (carol's) too; dave's not
+	// home not yet created that would be encrypted (carol's) too, and dave's
 	var sealed struct {
 		Sealed        bool
 		EndedSessions int
@@ -412,9 +426,9 @@ func TestEncryptedHomes(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(d.WS, "homes", "carol")); err == nil {
 		t.Fatal("a plaintext home was made for carol")
 	}
-	ds = w2OpenTerm(t, d, "apps/dave", dave)
-	ds.conn.Close()
-	d.Call(t, "DELETE", "/ws/term?session="+ds.id, nil, dave)
+	if why := ehRefused(t, d, "apps/dave", dave); !strings.Contains(why, "the vault is sealed") {
+		t.Fatalf("dave's session while sealed: %s", why)
+	}
 	d.Must(t, "POST", "/api/xbin/vault-unseal", map[string]string{"passphrase": "xbin-dev-insecure-vault"}, 200, carol)
 	s3 := w2OpenTerm(t, d, "apps/hers", alice)
 	if out, _ := s3.run(t, "cat ~/"+marker+".txt", time.Minute); !strings.Contains(out, marker) {

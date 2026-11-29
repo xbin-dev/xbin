@@ -26,11 +26,10 @@ import (
 // "plain" only when neither the volume nor the record exists; a record
 // without its volume is refused with the reason.
 //
-// An entry is written when a home becomes encrypted (born so, or — release
-// B — migrated), after the volume has its name; StateOf writes one that is
-// missing when it finds the volume (a data/ restored from an older copy).
-// Nothing here removes an entry: a home that an admin removes for good is
-// release B's explicit act, and takes its entry with it there.
+// An entry is written when a home becomes encrypted (born so, or in place
+// of a plaintext one), after the volume has its name; StateOf writes one
+// that is missing when it finds the volume (a data/ restored from an older
+// copy). Nothing here removes an entry.
 
 // recordVersion is the format of homes.json.
 const recordVersion = 1
@@ -56,6 +55,9 @@ type recordEntry struct {
 	// (Added within format 1: an xbind that does not know it drops it the
 	// next time it rewrites the record — the volume keeps the homes.)
 	Tiles map[string]tileEntry `json:"tiles,omitempty"`
+	// Told: its person was told, in a session's first lines, that this
+	// home is new and their previous one was not carried over (D262)
+	Told bool `json:"told,omitempty"`
 }
 
 // plainFile is data/homestore/plain.json: the plaintext homes born here
@@ -182,6 +184,31 @@ func (s *Store) MarkSeeded(a Account) error {
 		rec.Homes[a.volume()] = e
 		return true
 	})
+}
+
+// TellReplaced reports whether a's person is still to be told that their
+// home is new and replaced a plaintext one, and records that they are
+// told now: true once per home. A record that cannot be written tells
+// them again next time.
+func (s *Store) TellReplaced(a Account) bool {
+	st, err := readState(s.dir(a), a)
+	if err != nil || st.State != StateEncrypted || st.Previous == nil {
+		return false
+	}
+	tell := false
+	err = s.updateRecord(func(rec *recordFile) bool {
+		e, ok := rec.Homes[a.volume()]
+		if !ok || e.Told {
+			return false
+		}
+		e.Told, tell = true, true
+		rec.Homes[a.volume()] = e
+		return true
+	})
+	if err != nil {
+		slog.Warn("homestore: that a person was told of their new home could not be recorded", "account", a.ID, "err", err)
+	}
+	return tell
 }
 
 // plainPath is data/homestore/plain.json.

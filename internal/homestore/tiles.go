@@ -26,9 +26,8 @@ package homestore
 // measured and removed by confined runs, each while the vault is unsealed
 // (a sealed vault has no key: what was last measured is said, with when).
 // xbind's record of the volume (record.go) keeps what it knows of each —
-// when it was made, seeded, its size as last measured — and that it was
-// moved in by a migration (Step 3, migrate.go). NOTHING HERE REMOVES ONE
-// BUT ForgetTile, the person's own click (term.ForgetHomeCopy).
+// when it was made, seeded, its size as last measured. NOTHING HERE
+// REMOVES ONE BUT ForgetTile, the person's own click (term.ForgetHomeCopy).
 
 import (
 	"bufio"
@@ -52,6 +51,9 @@ import (
 
 // volTiles is the volume's directory of tile homes.
 const volTiles = "tiles"
+
+// volMount is where a confined run sees the volume's raw clone.
+const volMount = "/mnt/volume"
 
 // tileRe is a tile home's id: D255's layer id (term.homeCopyID).
 var tileRe = regexp.MustCompile(`^hc_[0-9a-f]{24}$`)
@@ -430,7 +432,8 @@ func (s *Store) runConfined(ctx context.Context, c confine.Cmd) (confine.Result,
 
 // encryptedAccount is id's account when its home is encrypted now — the
 // account its store keeps it under — or ok false when it is not (no
-// account, plaintext, being migrated). An error: the home cannot be judged.
+// account, plaintext, or its previous plaintext home is in use again while
+// the operator's switch is off). An error: the home cannot be judged.
 func (p *Policy) encryptedAccount(id string, pin Pin) (a Account, ok bool, err error) {
 	if err := p.pinned(id, pin); err != nil {
 		return Account{}, false, err
@@ -450,7 +453,7 @@ func (p *Policy) encryptedAccount(id string, pin Pin) (a Account, ok bool, err e
 	case err != nil:
 		return Account{}, false, err
 	}
-	return a, st.State == StateEncrypted, nil
+	return a, st.State == StateEncrypted && !p.reverted(a, st), nil
 }
 
 // TileHomes lists id's homes on tiles kept in their encrypted volume, and
@@ -543,4 +546,14 @@ func (p *Policy) MeasureDue(ctx context.Context, id string) error {
 	}
 	_, err = p.Store.MeasureTiles(ctx, a)
 	return err
+}
+
+// rawOf hands a hold's raw clone of its volume to confine (the only taker).
+type rawOf struct{ h hold }
+
+func (r rawOf) RawVolume(tok confine.RawToken) (*os.File, error) {
+	if !tok.Valid() {
+		return nil, errors.New("a volume's raw clone is attached in a confined run and nowhere else")
+	}
+	return r.h.Raw()
 }
