@@ -1817,11 +1817,12 @@ so the next soak is not surprised:
 - `internal/users` outlasted the default 600 s `go test` timeout under the
   race detector. The cause is argon2id at xbind's cost — 64 MiB and three
   passes per password, for every `Upsert` and `Verify` the package's tests
-  make — not a hang. The package's tests now run on a cheap cost of their
-  own (`kdf_test.go`, a `TestMain`); the cost xbind hashes with is
-  unchanged and asserted (`TestTheKDFCostIsXbinds`); a stored hash records
-  no cost, so nothing outside the test process sees the difference. The
-  package's suite went from ~5 s to well under one.
+  make — not a hang. The package's unit tests now run on a cheap cost
+  (the speed work's `-tags xbin_cheapkdf`, `argon_cheapkdf.go`, which
+  replaced this branch's `kdf_test.go` at the merge with rel/0.3.86); the
+  cost xbind hashes with is unchanged and asserted
+  (`TestArgonProductionParameters`); a stored hash records no cost, so
+  nothing outside the test process sees the difference.
 - `/tmp` ran out of INODES (another session's files on a shared machine;
   the space was there). Tests then failed far from the cause — a deploy
   test timed out "waiting for an event" because the agent history's

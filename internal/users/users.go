@@ -770,18 +770,8 @@ func validID(id string) error {
 // the unit tests' builds).
 const argonKeyLen = 32
 
-// argonCost is the cost every password is hashed and verified with: the
-// constants above, always, in xbind. A stored hash carries no cost of its
-// own (argon2id$salt$hash), so all of a store's hashes are of this one.
-// This package's own tests run on a cheaper one (kdf_test.go) — under
-// -race, 64 MiB per password made the package's soak outlast its timeout.
-var argonCost = struct {
-	time, memory uint32
-	threads      uint8
-}{argonTime, argonMemory, argonThreads}
-
 func hashPassword(password string, salt []byte) string {
-	h := argon2.IDKey([]byte(password), salt, argonCost.time, argonCost.memory, argonCost.threads, argonKeyLen)
+	h := argon2.IDKey([]byte(password), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
 	return fmt.Sprintf("argon2id$%s$%s",
 		base64.RawStdEncoding.EncodeToString(salt),
 		base64.RawStdEncoding.EncodeToString(h))
@@ -800,7 +790,7 @@ func verifyPassword(password, encoded string) bool {
 	if err != nil {
 		return false
 	}
-	got := argon2.IDKey([]byte(password), salt, argonCost.time, argonCost.memory, argonCost.threads, uint32(len(want)))
+	got := argon2.IDKey([]byte(password), salt, argonTime, argonMemory, argonThreads, uint32(len(want)))
 	return subtle.ConstantTimeCompare(got, want) == 1
 }
 
