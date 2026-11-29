@@ -58,6 +58,11 @@ func (s *Store) Replace(a Account) error { return s.create(a, true) }
 // home, so it is not replaced now (Replace).
 var errPlainInUse = errors.New("a session of this person is open on their unencrypted home")
 
+// errNotPlainDir: homes/<id> is a link (an operator's home on another
+// disk) or anything else but a plain directory — the person's home as it
+// was: neither replaced nor shadowed by a volume (Policy answers it, WhyLink).
+var errNotPlainDir = errors.New("the home is not a plain directory")
+
 func (s *Store) create(a Account, replace bool) error {
 	if err := s.checkAccount(a); err != nil {
 		return err
@@ -80,9 +85,12 @@ func (s *Store) create(a Account, replace bool) error {
 		return fmt.Errorf("%w (its state is %s)", ErrHomeExists, st.State)
 	}
 	nst := stateFile{State: StateEncrypted, Account: a.ID, Instance: a.Instance, Born: true}
-	// Lstat: a link there counts as a home too, whatever it points at
-	_, err = os.Lstat(s.plainHome(a))
+	// Lstat: a link there counts as a home too, whatever it points at — and
+	// is never replaced: an operator's home on another disk stays the home
+	fi, err := os.Lstat(s.plainHome(a))
 	switch {
+	case err == nil && !fi.IsDir():
+		return fmt.Errorf("%w: %s is a link or another kind of file — it is not replaced", errNotPlainDir, s.plainHome(a))
 	case err != nil && !errors.Is(err, fs.ErrNotExist):
 		return fmt.Errorf("%w: %v", ErrHomeExists, err)
 	case err != nil && replace:
