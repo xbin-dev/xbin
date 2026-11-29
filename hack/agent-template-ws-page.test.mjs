@@ -72,6 +72,10 @@ test('a tile agent\'s card: status as glyph and word, Answer only when it waits 
   assert.deepEqual([card({ status: 'running' }).word, card({ status: 'running' }).button], ['working 4:10', 'Open']);
   const w = card({ status: 'running', waits: true, waiting: 'may I run the tests?' });
   assert.deepEqual([w.word, w.button, w.line, w.note, w.tone], ['waiting for you', 'Answer', 'Asks: may I run the tests?', 'Only you can answer.', 'warn']);
+  // signed out (D267): its person's sign-in, in words — never the backend's marker as what it "asks"
+  const so = card({ status: 'idle', waits: true, waiting: 'xbin:sign-in' });
+  assert.deepEqual([so.word, so.button, so.note, so.tone], ['waiting for your sign-in', 'Sign in…', 'Only you can sign it in.', 'warn']);
+  assert.ok(so.line.startsWith('Claude Code isn’t signed in here.') && !so.line.includes('xbin:sign-in'), so.line);
   assert.equal(card({ status: 'ended', waits: true }).button, 'Open', 'an ended session waits for nobody');
   assert.equal(card({ status: 'idle' }).word, 'finished');
   assert.equal(card({ status: 'failed' }).tone, 'bad');

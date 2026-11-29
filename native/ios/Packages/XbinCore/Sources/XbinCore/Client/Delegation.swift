@@ -506,10 +506,14 @@ public struct AgentSessionRow: Sendable, Equatable, Identifiable {
     public var last: String
     /// An id that isn't live any more: "exit" | "restart" ("" while live).
     public var endedBy: String
+    /// It came up signed out and waits for its person's sign-in, its brief
+    /// held (xbind's `needsSignin`, D267).
+    public var needsSignin: Bool = false
 
     public init?(json: JSONValue) {
         guard let id = json["id"]?.stringValue, !id.isEmpty else { return nil }
         self.id = id
+        needsSignin = json["needsSignin"]?.boolValue == true
         tile = json["cwd"]?.stringValue ?? ""
         provider = json["provider"]?.stringValue ?? ""
         mode = json["mode"]?.stringValue ?? ""

@@ -728,8 +728,12 @@ func handleWsNeeds(w http.ResponseWriter, r *http.Request) {
 				"title": q.Title, "tile": q.Tile, "since": q.Created, "local": wsLocalRef(q.Ref), "brief": q.Brief})
 		}
 		for _, a := range agent.db.wsAgents(`WHERE run_id=? AND waits=1 AND status IN ('starting','running','idle') ORDER BY id`, s.Run) {
-			items = append(items, map[string]any{"kind": "tile-agent", "session": s.Run, "sessionName": name, "agent": a.ID, "tileSession": a.Session,
-				"tile": a.Tile, "harness": a.Harness, "text": a.Waiting, "since": a.Updated})
+			it := map[string]any{"kind": "tile-agent", "session": s.Run, "sessionName": name, "agent": a.ID, "tileSession": a.Session,
+				"tile": a.Tile, "harness": a.Harness, "text": a.Waiting, "since": a.Updated}
+			if a.Waiting == wsSigninWait { // its person's sign-in (D267): said in words, never the marker
+				it["text"], it["signin"] = "needs you to sign in to its coding agent", true
+			}
+			items = append(items, it)
 		}
 		if err == nil && run.Status == statusWaiting {
 			it := map[string]any{"kind": "question", "session": s.Run, "sessionName": name, "text": run.Result, "since": run.Updated * 1000}

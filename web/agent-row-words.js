@@ -93,7 +93,7 @@ function callRow(req, p, base) {
 function templateRow(req, p, base) {
   const c = p.create;
   if (!onlyKeys(c, CREATE) || !plainBody(req) || hides(String(c.template || '')) || hides(String(c.path || ''))) return null;
-  return { ...base, kind: 'template', chips: [c.template ? `template ${c.template}` : 'the default template', `owned by ${ownerWords(req)}`], line: c.path ? String(c.path) : 'xbin picks its place',
+  return { ...base, kind: 'template', chips: [c.template ? `template ${c.template}` : 'the default template', typeof c.owner === 'string' ? `owned by ${ownerWords(req)}` : `owner: ${ownerWords(req)}`], line: c.path ? String(c.path) : 'xbin picks its place',
     parts: [], textLabel: 'Sends', text: String(req.body ?? ''), empty: 'nothing: the call has no body' };
 }
 

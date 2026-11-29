@@ -765,6 +765,11 @@ export function sessionCard(s, tileName = '', harnessName = '') {
     return { ...c, glyph: 'bell', word: 'waiting for you', tone: 'warn', waits: true, button: 'Answer', note: 'Only you can answer.',
       line: (s.questions || 0) > 0 && !(s.pending > 0) ? 'It asks you a question.' : 'It asks your permission.' };
   }
+  // it came up signed out (the row's needsSignin, D267): its brief is held, and only its person signs it in
+  if (s.needsSignin === true && s.status !== 'ended' && s.status !== 'exited') {
+    return { ...c, glyph: 'bell', word: 'waiting for your sign-in', tone: 'warn', waits: true, button: 'Sign in…', note: 'Only you can sign it in.',
+      line: `${harness} isn’t signed in here. Its brief is held and goes in once you sign in.` };
+  }
   switch (s.status) {
     case 'starting': return { ...c, glyph: 'clock', word: 'starting' };
     case 'running': case 'cancelling': return { ...c, glyph: 'clock', word: 'working' };

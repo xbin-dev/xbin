@@ -12302,6 +12302,67 @@
      "button": "Open",
      "waits": false
     }
+   },
+   {
+    "row": {
+     "id": "s14",
+     "status": "error",
+     "provider": "claude",
+     "needsSignin": true
+    },
+    "tileName": "Orders",
+    "harnessName": "Claude Code",
+    "card": {
+     "tile": "Orders",
+     "harness": "Claude Code",
+     "glyph": "bell",
+     "word": "waiting for your sign-in",
+     "tone": "warn",
+     "line": "Claude Code isn’t signed in here. Its brief is held and goes in once you sign in.",
+     "note": "Only you can sign it in.",
+     "button": "Sign in…",
+     "waits": true
+    }
+   },
+   {
+    "row": {
+     "id": "s15",
+     "status": "idle",
+     "needsSignin": true
+    },
+    "tileName": "Orders",
+    "harnessName": "Claude Code",
+    "card": {
+     "tile": "Orders",
+     "harness": "Claude Code",
+     "glyph": "bell",
+     "word": "waiting for your sign-in",
+     "tone": "warn",
+     "line": "Claude Code isn’t signed in here. Its brief is held and goes in once you sign in.",
+     "note": "Only you can sign it in.",
+     "button": "Sign in…",
+     "waits": true
+    }
+   },
+   {
+    "row": {
+     "id": "s16",
+     "status": "ended",
+     "needsSignin": true
+    },
+    "tileName": "Orders",
+    "harnessName": "Claude Code",
+    "card": {
+     "tile": "Orders",
+     "harness": "Claude Code",
+     "glyph": "check",
+     "word": "finished",
+     "tone": "ok",
+     "line": "",
+     "note": "",
+     "button": "Open",
+     "waits": false
+    }
    }
   ],
   "homeStatus": [

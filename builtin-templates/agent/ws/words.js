@@ -113,10 +113,13 @@ export const possessive = (name) => (/s$/i.test(name) ? `${name}’` : `${name}�
  * Answer when it waits for the person (and "Only you can answer."), else
  * Open.
  */
+const SIGNIN_WAIT = 'xbin:sign-in'; // what a tile agent's `waiting` says while it waits for its person's sign-in
 export function agentCard(a, now = Date.now(), tileName = (p) => p) {
   const live = ['starting', 'running', 'idle'].includes(a.status);
   const waits = !!a.waits && live;
   const base = { tile: tileName(a.tile) || a.tile, path: a.tile, harness: harness(a.harness), waits, live, line: a.last || '', note: '', button: W.open };
+  // it came up signed out (xbind's needsSignin, D267 — the backend's `waiting: "xbin:sign-in"`): only its person signs it in
+  if (waits && a.waiting === SIGNIN_WAIT) return { ...base, glyph: 'bell', word: 'waiting for your sign-in', tone: 'warn', line: `${base.harness} isn’t signed in here. Its brief is held and goes in once you sign in.`, note: 'Only you can sign it in.', button: 'Sign in…' };
   if (waits) return { ...base, glyph: 'bell', word: 'waiting for you', tone: 'warn', line: a.waiting ? `Asks: ${a.waiting}` : 'It waits for your answer.', note: W.onlyYou, button: W.answer };
   switch (a.status) {
     case 'starting': return { ...base, glyph: 'clock', word: 'starting', tone: '' };

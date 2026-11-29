@@ -1141,6 +1141,14 @@ public enum DelegationWords {
             c.button = "Answer"
             return c
         }
+        // it came up signed out (the row's needsSignin, D267): its brief is held, and only its person signs it in
+        if s.needsSignin, s.status != "ended", s.status != "exited" {
+            c.glyph = "bell"; c.word = "waiting for your sign-in"; c.tone = "warn"; c.waits = true
+            c.line = "\(harness) isn’t signed in here. Its brief is held and goes in once you sign in."
+            c.note = "Only you can sign it in."
+            c.button = "Sign in…"
+            return c
+        }
         switch s.status {
         case "starting": c.glyph = "clock"; c.word = "starting"
         case "running", "cancelling": c.glyph = "clock"; c.word = "working"

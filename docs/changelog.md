@@ -67,7 +67,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   (`needsSignin` on its row, in `GET /term/sessions?compact=1` and in the
   `term` status event): the brief you approved is held and sent once you
   signed in, the dock's Waiting for you lists it with **Sign in…**, and
-  your workspace agent is told it waits for you (not that it failed).
+  your workspace agent is told it waits for you (not that it failed); its
+  card in the agent's conversation says *waiting for your sign-in*, with
+  **Sign in…** (`waiting: "xbin:sign-in"` in the template's fields).
   Where a start would begin signed out, `tile_agent_start` says your
   person must sign in first, and the approval sheet says so above its
   buttons, offers the sign-in in place, and makes "Start signed out — it

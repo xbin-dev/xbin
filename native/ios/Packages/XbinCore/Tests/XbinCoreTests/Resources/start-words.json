@@ -12319,7 +12319,7 @@
     "kind": "template",
     "chips": [
      "the default template",
-     "owned by xbin decides when it is created"
+     "owner: xbin decides when it is created"
     ],
     "line": "xbin picks its place",
     "parts": [],

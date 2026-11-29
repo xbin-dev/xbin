@@ -129,7 +129,9 @@ public enum RowWords {
         guard !hides(template), !hides(path) else { return nil }
         var a = base
         a.kind = "template"
-        a.chips = [template.isEmpty ? "the default template" : "template \(template)", "owned by \(DelegationWords.ownerWords(r))"]
+        // (an owner xbind doesn't state is xbin's to decide at creation: said as that, not as "owned by …")
+        let owner = DelegationWords.ownerWords(r)
+        a.chips = [template.isEmpty ? "the default template" : "template \(template)", r.preview["create"]?["owner"]?.stringValue != nil ? "owned by \(owner)" : "owner: \(owner)"]
         a.line = path.isEmpty ? "xbin picks its place" : path
         a.textLabel = "Sends"; a.text = r.body; a.empty = "nothing: the call has no body"
         return a

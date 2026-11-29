@@ -620,6 +620,7 @@ out.small = {
     { id: 's5', status: 'starting' }, { id: 's6', status: 'cancelling' }, { id: 's7', status: 'idle', last: 'done' },
     { id: 's8', status: 'error' }, { id: 's9', status: 'ended', endedBy: 'restart' }, { id: 's10', status: 'ended', pending: 3 },
     { id: 's11', status: 'exited', questions: 1 }, { id: 's12', status: 'exited' }, { id: 's13', status: 'something-new', provider: 'codex' },
+    { id: 's14', status: 'error', provider: 'claude', needsSignin: true }, { id: 's15', status: 'idle', needsSignin: true }, { id: 's16', status: 'ended', needsSignin: true },
   ].flatMap((row, i) => [['Orders', 'Claude Code'], ['', ''], ['Orders', '']].slice(0, i < 2 ? 3 : 1).map(([tileName, harnessName]) => ({ row, tileName, harnessName, card: W.sessionCard(row, tileName, harnessName) }))),
   homeStatus: ['page', 'paused', 'setup', 'off', 'unavailable', 'held', 'soon', 'offline', 'hidden'].flatMap((dock) => [[0, 0, 0], [2, 1, 2], [1, 0, 1], [3, 3, 0]]
     .map(([tileAgents, working, count]) => ({ dock, tileAgents, working, count, out: W.homeStatus(dock, { tileAgents, working, count }) }))),
