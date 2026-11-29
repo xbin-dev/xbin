@@ -39,6 +39,9 @@ import Testing
                 #expect(a.chips == strings(want["chips"]) && a.line == s(want, "line") && a.parts == strings(want["parts"]), "\(id): \(a.chips) \(a.line) \(a.parts)")
                 #expect(a.textLabel == s(want, "textLabel") && a.text == s(want, "text") && a.empty == s(want, "empty") && a.byXbin == want["byXbin"]?.boolValue, "\(id)")
                 #expect(a.body == want["body"] && a.seenText == want["seenText"]?.boolValue, "\(id): \(a.body)")
+                // the saved sign-in's tick the web's row carries (D267): marked here, and never the app's row
+                let ticks = want["tick"].map { !$0.isNull } ?? false
+                #expect(a.tick == ticks && (!ticks || RowWords.appRowAllow(r) == nil), "\(id): tick \(a.tick)")
                 // what the row's Allow sends: its body with all of its text on screen — the sheet's Allow as it first shows
                 let body = RowWords.rowBody(a)
                 #expect(body == c["rowBody"], "\(id): \(body)")

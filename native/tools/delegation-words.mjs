@@ -497,7 +497,7 @@ out2.rowAllow = rowCases.map((json) => {
     const sheet = SW.sheetBody(json, pick, a.text, W.approveBody(pick ? SW.picked(json, pick) : json, 'once'));
     if (JSON.stringify(sheet) !== JSON.stringify(rowBody)) throw new Error(`${json.id}: the row's Allow sends ${JSON.stringify(rowBody)}, the sheet's ${JSON.stringify(sheet)}`);
   }
-  return { json, allow: a, deny: RW.rowDeny({ kind: 'request', review: true }, json), app: !!(a && SW.appRowFits(a.text)), rowBody, boundText: SW.boundText(json),
+  return { json, allow: a, deny: RW.rowDeny({ kind: 'request', review: true }, json), app: !!(a && !a.tick && SW.appRowFits(a.text)), rowBody, boundText: SW.boundText(json),
     parts: SW.askedParts(json, NOW), signinDecision: SW.signinDecision(json) };
 });
 out2.rowDeny = [[{ kind: 'changeset', review: true }, null], [{ kind: 'changeset', review: false }, null], [{ kind: 'retry' }, null], [{ kind: 'session' }, null]]

@@ -592,6 +592,16 @@ public enum StartWords {
         return offered || needed || truthy(s["signInTrust"])
     }
 
+    /// The saved sign-in's own tick is the start's ONE sign-in decision: a
+    /// saved sign-in is offered and no trust line comes with it (the web's
+    /// signinTick, D267). The web's row of Waiting for you carries that
+    /// tick; the app's row doesn't (``RowWords/appRowAllow``): its sheet does.
+    public static func signinTick(_ r: DelegateRequest, pick: StartPick? = nil) -> Bool {
+        guard r.kind == .session else { return false }
+        let s = session(picked(r, pick ?? pickOf(r)))
+        return !(s["signInId"]?.stringValue ?? "").isEmpty && !truthy(s["signInTrust"])
+    }
+
     /// The sheet's words for a start whose coding agent would begin signed
     /// out (the web's SIGNED_OUT, D267): said above its buttons, and its
     /// Allow's own words for starting so — the secondary choice.

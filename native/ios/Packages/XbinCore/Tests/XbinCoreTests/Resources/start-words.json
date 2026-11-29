@@ -16909,10 +16909,80 @@
      }
     }
    },
-   "allow": null,
+   "allow": {
+    "title": "Start a tile agent in Eui",
+    "byXbin": false,
+    "label": "Start",
+    "spoken": "Start",
+    "body": {
+     "grant": "once",
+     "knows": [
+      "continue"
+     ],
+     "seen": {
+      "signInId": "si_9",
+      "net": "none"
+     },
+     "harness": "claude",
+     "model": "",
+     "mode": "auto"
+    },
+    "seenText": true,
+    "kind": "start",
+    "chips": [
+     "Claude Code",
+     "its default model",
+     "mode Auto",
+     "acts without asking"
+    ],
+    "line": "apps/eui",
+    "parts": [
+     "Its model only. No internet.",
+     "It can call the tile APIs this tile is granted.",
+     "Written by your agent"
+    ],
+    "textLabel": "What it will be told",
+    "text": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+    "empty": "(nothing: it starts without a message)",
+    "tick": {
+     "id": "si_9",
+     "name": "Claude Code",
+     "out": "",
+     "line": "Use my Claude Code sign-in for this session",
+     "warn": "Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.",
+     "body": {
+      "grant": "once",
+      "signin": true,
+      "knows": [
+       "continue"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none"
+      },
+      "harness": "claude",
+      "model": "",
+      "mode": "auto"
+     }
+    }
+   },
    "deny": "Deny",
    "app": false,
-   "rowBody": null,
+   "rowBody": {
+    "grant": "once",
+    "knows": [
+     "continue",
+     "seen-text"
+    ],
+    "seen": {
+     "signInId": "si_9",
+     "net": "none",
+     "textLen": 83
+    },
+    "harness": "claude",
+    "model": "",
+    "mode": "auto"
+   },
    "boundText": "",
    "parts": [
     "asked 10:02",

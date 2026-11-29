@@ -47,6 +47,11 @@ public struct RowAllow: Sendable, Equatable {
     /// sheet's Allow as it first shows (``StartWords/sheetBody``).
     public var body: JSONValue
     public var seenText: Bool
+    /// The start's one sign-in decision is its person's saved sign-in's own
+    /// tick (``StartWords/signinTick``, D267): the web's row carries that
+    /// line, unticked. The app's row never does — such a start is its
+    /// sheet's (``RowWords/appRowAllow``), where the tick is.
+    public var tick: Bool = false
 }
 
 public enum RowWords {
@@ -152,16 +157,18 @@ public enum RowWords {
     }
 
     // a tile agent's start, as its sheet PRESELECTS it — the coding agent, its model and mode, the network, the brief — and
-    // nothing else the sheet would have its person choose: no sign-in to tick or sign in first (signinDecision), no trust
-    // line, no Home question, no bypass mode, no suggestion not taken, no resume or session to continue (the continue's own
-    // row), nothing the sheet doesn't show (a VM, a GPU). Start never ticks a sign-in and remembers nothing
+    // nothing else the sheet would have its person choose: no sign-in decision but the saved sign-in's own tick
+    // (signinDecision, signinTick: no trust line, no sign-in first), no Home question, no bypass mode, no suggestion not
+    // taken, no resume or session to continue (the continue's own row), nothing the sheet doesn't show (a VM, a GPU).
+    // The web's row draws that tick; here it only marks the row (tick), which the app leaves to its sheet (appRowAllow)
     private static func startRow(_ r: DelegateRequest, _ p: JSONValue, _ base: RowAllow) -> RowAllow? {
         let s = p["session"] ?? .object([:])
         let hs = s["choices"]?["harnesses"]?.arrayValue ?? []
         let t = StartWords.truthy
-        guard !hs.isEmpty, !t(s["continue"]), !t(s["resume"]), !t(s["modeNotTaken"]), !t(s["resumeModeNotTaken"]), !t(s["vm"]), !t(s["gpu"]),
-              homeQuestion(r) == nil, !StartWords.signinDecision(r) else { return nil }
         let pick = StartWords.pickOf(r)
+        let tick = StartWords.signinTick(r, pick: pick)
+        guard !hs.isEmpty, !t(s["continue"]), !t(s["resume"]), !t(s["modeNotTaken"]), !t(s["resumeModeNotTaken"]), !t(s["vm"]), !t(s["gpu"]),
+              homeQuestion(r) == nil, !StartWords.signinDecision(r, pick: pick) || tick else { return nil }
         guard let h = hs.first(where: { $0["id"]?.stringValue == pick.harness }),
               let mode = (h["modes"]?.arrayValue ?? []).first(where: { $0["id"]?.stringValue == pick.mode }), !t(mode["explicit"]) else { return nil }
         let eff = StartWords.picked(r, pick)
@@ -181,6 +188,7 @@ public enum RowWords {
         body.merge(StartWords.pickBody(r, pick)) { _, new in new }
         a.body = .object(body)
         a.seenText = true
+        a.tick = tick
         return a
     }
 
@@ -216,9 +224,10 @@ public enum RowWords {
     /// whole (no Show all on a phone's row: 6 lines, 400 characters) and its
     /// xbind holds how much of it was on screen — `seen-text`, and
     /// `seen-text-kinds` for the kinds that aren't a start; a start this
-    /// xbind can't hold to what the row shows is the sheet's.
+    /// xbind can't hold to what the row shows is the sheet's — and so is a
+    /// start with a saved sign-in to tick: the app's row carries no tick.
     public static func appRowAllow(_ r: DelegateRequest, takes: Set<String> = StartWords.currentTakes) -> RowAllow? {
-        guard let a = rowAllow(r), takes.contains(StartWords.seenText), StartWords.appRowFits(a.text) else { return nil }
+        guard let a = rowAllow(r), !a.tick, takes.contains(StartWords.seenText), StartWords.appRowFits(a.text) else { return nil }
         if a.kind == "start" {
             guard StartWords.olderRefusal(r, pick: StartWords.pickOf(r), takes: takes).isEmpty else { return nil }
         } else if !takes.contains(StartWords.seenTextKinds) {
