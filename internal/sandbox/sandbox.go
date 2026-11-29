@@ -2,9 +2,11 @@ package sandbox
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -477,12 +479,13 @@ type Spec struct {
 	// masks — yet `apt install` still works. (plans/DECISIONS.md D18; isolation.md.)
 	Restricted bool `json:"restricted,omitempty"`
 
-	// Hold, when set, makes this no sandbox at all but the HOLD of one
-	// overlay mount (hold_linux.go, D245): the init — in the namespaces and
-	// with the uid mapping every sandbox of this xbind gets — mounts the
-	// overlay on a private tmpfs, pivots into it, and serves detached
-	// clones of the mount over a socket Launch makes (HoldFD). Nothing else
-	// of the spec is used but HostUID/HostGID and Debug. StartHold builds it.
+	// Hold, when set, makes this no sandbox at all but a HOLD
+	// (hold_linux.go): the init — in the namespaces and with the uid
+	// mapping every sandbox of this xbind gets — mounts one overlay (D245)
+	// or a stack, a gocryptfs volume and the overlays over it (D254), on a
+	// private tmpfs, pivots into it, and serves detached clones of the
+	// mounts over a socket Launch makes (HoldFD). Nothing else of the spec
+	// is used but HostUID/HostGID, Lock and Debug. StartHold builds it.
 	Hold *HoldSpec `json:"hold,omitempty"`
 
 	// VM, when set, makes this a VM sandbox (plans/vm-sandbox.md): the
@@ -563,17 +566,94 @@ func (s *Spec) tmpfsSize() string {
 	return ",size=" + strconv.FormatInt(s.TmpfsBytes, 10)
 }
 
-// HoldSpec is one overlay a hold mounts and hands out (Spec.Hold): Lower
-// read-only beneath Upper, with Work as the overlay's work directory —
-// host paths, Upper and Work directories xbind made on one filesystem.
-// Fuse is the fuse-overlayfs binary to serve it with ("" = the kernel's
-// overlayfs, with user xattrs).
+// HoldSpec is what a hold mounts and hands out (Spec.Hold). It is one of
+// two things:
+//
+// ONE OVERLAY over host directories (D245: a home's copy-on-write layer) —
+// Lower read-only beneath Upper, with Work as the overlay's work
+// directory: host paths, Upper and Work directories xbind made on one
+// filesystem. Fuse is the fuse-overlayfs binary to serve it with ("" = the
+// kernel's overlayfs, with user xattrs). Hold.Mount clones it.
+//
+// A STACK (D254: an encrypted home) — Volume, a gocryptfs volume the hold
+// mounts for itself, and the named Overlays over directories INSIDE it,
+// always the kernel's. Lower, Upper, Work and Fuse are then empty.
+// Hold.MountOf clones an overlay by its name, Hold.Raw the volume itself,
+// Hold.AddOverlay and Hold.DropOverlay change the set while it runs.
 type HoldSpec struct {
-	Lower string `json:"lower"`
+	Lower string `json:"lower,omitempty"`
+	Upper string `json:"upper,omitempty"`
+	Work  string `json:"work,omitempty"`
+	Fuse  string `json:"fuse,omitempty"`
+
+	Volume   *HoldVolume   `json:"volume,omitempty"`
+	Overlays []HoldOverlay `json:"overlays,omitempty"`
+}
+
+// HoldVolume is the gocryptfs volume of a stack. Cipher is the host
+// directory that holds its ciphertext (bound into the hold; never mounted
+// anywhere the host sees); Bin is the gocryptfs binary — xbin's build,
+// which takes -xbin-fuse-fd (hack/gocryptfs-patches/0002): the hold's
+// init opens /dev/fuse and mounts the filesystem itself, without
+// allow_other, and gocryptfs serves that fd. Key is the read end of a
+// pipe that holds the volume's password and a newline, and nothing else:
+// the init hands it to gocryptfs (-passfile) and never reads it. It stays
+// the caller's until the hold has started (Handle.Started closes it).
+//
+// Init makes this hold no hold at all but the one run that CREATES the
+// volume: `gocryptfs -init` on Cipher — which must be an empty directory —
+// in the hold's namespaces, and nothing is mounted (sandbox.InitVolume).
+type HoldVolume struct {
+	Cipher string   `json:"cipher"`
+	Bin    string   `json:"bin"`
+	Init   bool     `json:"init,omitempty"`
+	Key    *os.File `json:"-"`
+	KeyFD  int      `json:"keyFd,omitempty"` // Key's number in the init (Launch fills it)
+}
+
+// HoldOverlay is one named overlay of a stack. Upper and Work are
+// directories inside the volume, relative to its root (plain segments:
+// "home", "copies/<id>/upper"), made where missing; they must not lie in
+// one another. Lower is a directory inside the volume too, bound
+// read-only beneath the overlay — or "" for an EMPTY lower: the overlay
+// then shows exactly what is in Upper and every write lands there (a
+// person's own home). Mode is the mode a missing Upper is made with (0 =
+// 0700).
+type HoldOverlay struct {
+	Name  string `json:"name"`
+	Lower string `json:"lower,omitempty"`
 	Upper string `json:"upper"`
 	Work  string `json:"work"`
-	Fuse  string `json:"fuse,omitempty"`
+	Mode  uint32 `json:"mode,omitempty"`
 }
+
+// HoldOptions are what a hold is started with besides its spec. HostUID
+// and HostGID are what root in the hold maps to (os.Getuid, os.Getgid),
+// as for every sandbox. Lock, when set, is an O_RDONLY fd of a lock file
+// the caller has already flocked: the hold's init — and what it starts —
+// holds it for as long as the hold lives, and the caller's copy is closed
+// once the hold has started (Spec.Lock). Cgroup, when set, is a cgroup
+// directory open O_DIRECTORY that the hold is started straight into
+// (cgroup.Manager.Prepare); it stays the caller's.
+type HoldOptions struct {
+	HostUID, HostGID int
+	Lock             *os.File
+	Cgroup           *os.File
+}
+
+// HoldStillRunning is the error of a hold's start, or of a volume's
+// creation, whose process could NOT BE ENDED afterwards: it — and whatever
+// it was given, a volume's key among it — may still be there. Done closes
+// once it is gone. Whoever cares that a key is out of memory (a vault's
+// seal) asks for this with errors.As and does not take the failure for an
+// ordinary one.
+type HoldStillRunning struct {
+	Err  error
+	Done <-chan struct{}
+}
+
+func (e *HoldStillRunning) Error() string { return e.Err.Error() }
+func (e *HoldStillRunning) Unwrap() error { return e.Err }
 
 // The overlay flavours a hold mounts (internal/layers' stamp values).
 const (
@@ -587,4 +667,87 @@ func (h HoldSpec) Flavour() string {
 		return HoldFuse
 	}
 	return HoldKernel
+}
+
+// holdSegment is one segment of a path inside a volume, and an overlay's
+// name: nothing a mount option or a path could read as more than a name.
+var holdSegment = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
+// HoldUpperInUse is what a hold says when an overlay cannot be mounted
+// because an earlier mount of its upper is still alive.
+const HoldUpperInUse = "its upper directory is still in use by an earlier mount of it (a process holds a file of that one open)"
+
+// HoldName reports whether name can name an overlay of a stack.
+func HoldName(name string) bool { return holdSegment.MatchString(name) }
+
+// holdPath reports whether p is a path inside a volume as a stack takes
+// it: relative, a few plain segments.
+func holdPath(p string) bool {
+	segs := strings.Split(p, "/")
+	if p == "" || len(segs) > 8 {
+		return false
+	}
+	for _, seg := range segs {
+		if !holdSegment.MatchString(seg) {
+			return false
+		}
+	}
+	return true
+}
+
+// within reports whether path a is b or lies in it.
+func within(a, b string) bool { return a == b || strings.HasPrefix(a, b+"/") }
+
+// Check reports what is wrong with an overlay of a stack.
+func (o HoldOverlay) Check() error {
+	switch {
+	case !HoldName(o.Name):
+		return fmt.Errorf("the overlay's name %q is not a plain name", o.Name)
+	case !holdPath(o.Upper) || !holdPath(o.Work) || (o.Lower != "" && !holdPath(o.Lower)):
+		return fmt.Errorf("overlay %s: its directories are not plain paths inside the volume", o.Name)
+	case within(o.Upper, o.Work) || within(o.Work, o.Upper):
+		return fmt.Errorf("overlay %s: its upper and work directories lie in one another", o.Name)
+	case o.Lower != "" && (within(o.Upper, o.Lower) || within(o.Work, o.Lower) || within(o.Lower, o.Upper) || within(o.Lower, o.Work)):
+		return fmt.Errorf("overlay %s: its lower lies in its upper or work directory, or they in it", o.Name)
+	case o.Mode&^0o777 != 0:
+		return fmt.Errorf("overlay %s: mode %o", o.Name, o.Mode)
+	}
+	return nil
+}
+
+// Check reports what is wrong with a hold's spec, before anything is
+// started: it is one overlay over host paths, or a stack — never a mix.
+func (h HoldSpec) Check() error {
+	if h.Volume == nil {
+		if len(h.Overlays) > 0 {
+			return errors.New("named overlays need a volume")
+		}
+		return nil
+	}
+	if h.Lower != "" || h.Upper != "" || h.Work != "" || h.Fuse != "" {
+		return errors.New("a hold with a volume has named overlays only")
+	}
+	if !filepath.IsAbs(h.Volume.Cipher) || !filepath.IsAbs(h.Volume.Bin) {
+		return errors.New("the volume's cipher directory and gocryptfs are absolute paths")
+	}
+	if h.Volume.Key == nil {
+		return errors.New("the volume has no key")
+	}
+	if h.Volume.Init {
+		if len(h.Overlays) > 0 {
+			return errors.New("a run that creates a volume mounts nothing")
+		}
+		return nil
+	}
+	seen := map[string]bool{}
+	for _, o := range h.Overlays {
+		if err := o.Check(); err != nil {
+			return err
+		}
+		if seen[o.Name] {
+			return fmt.Errorf("overlay %s is named twice", o.Name)
+		}
+		seen[o.Name] = true
+	}
+	return nil
 }

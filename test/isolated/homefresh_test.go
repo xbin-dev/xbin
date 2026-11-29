@@ -66,7 +66,9 @@ func hcTree(t *testing.T, dir string) string {
 // fresh home as it was; forget removes it.
 func TestFreshHomeOnATileThatIsntOnlyYours(t *testing.T) {
 	a := xbindtest.Require(t)
-	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true})
+	// (their homes are the plaintext homes of D245: written and hashed on the
+	// host — so new homes are made unencrypted here; encrypted ones: enchome_test.go)
+	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, Env: []string{"XBIN_HOMES_ENCRYPT=off"}})
 	for _, tile := range []string{"apps/hers", "apps/his"} {
 		for rel, body := range map[string]string{"index.html": "<html><body>" + tile + "</body></html>", "xbin.json": `{"title":"` + tile + `"}`} {
 			p := filepath.Join(d.WS, filepath.FromSlash(tile), rel)
@@ -342,7 +344,9 @@ func TestFreshHomeOnATileThatIsntOnlyYours(t *testing.T) {
 // can't run.
 func TestFreshHomeOnATileThatIsntOnlyYoursVM(t *testing.T) {
 	a := xbindtest.Require(t)
-	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true})
+	// (their homes are the plaintext homes of D245: written and hashed on the
+	// host — so new homes are made unencrypted here; encrypted ones: enchome_test.go)
+	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, Env: []string{"XBIN_HOMES_ENCRYPT=off"}})
 	var st struct{ Status xbindtest.VMStatus }
 	d.Must(t, "GET", "/api/xbin/vm", nil, 200).Decode(t, &st)
 	if !st.Status.Available {
@@ -468,7 +472,9 @@ func TestFreshHomeConfinesAdminsAndBxAgentInAShell(t *testing.T) {
 	ws := filepath.Join(dir, "ws")
 	const own, his = "apps/ws", "apps/his" // the workspace's tile; bob's (once he exists)
 	acp := filepath.Join(ws, own, ".bin", "fakeacp")
-	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, WS: ws, Env: []string{"XBIN_AGENT_FAKE=" + acp + " --persist"}})
+	// (their homes are the plaintext homes of D245: written and hashed on the
+	// host — so new homes are made unencrypted here; encrypted ones: enchome_test.go)
+	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, WS: ws, Env: []string{"XBIN_AGENT_FAKE=" + acp + " --persist", "XBIN_HOMES_ENCRYPT=off"}})
 	for _, tile := range []string{own, his} {
 		d.WriteTile(t, tile, map[string]string{"xbin.json": `{"title":"` + tile + `"}`, "index.html": "<!doctype html><title>" + tile + "</title>"})
 	}
@@ -637,7 +643,9 @@ func TestFreshHomeConfinesAdminsAndBxAgentInAShell(t *testing.T) {
 // admin's sandbox; taking the answer back ends that session.
 func TestFreshHomeRootTokenTrusts(t *testing.T) {
 	a := xbindtest.Require(t)
-	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true})
+	// (their homes are the plaintext homes of D245: written and hashed on the
+	// host — so new homes are made unencrypted here; encrypted ones: enchome_test.go)
+	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, Env: []string{"XBIN_HOMES_ENCRYPT=off"}})
 	const his = "apps/his"
 	d.WriteTile(t, his, map[string]string{"xbin.json": `{"title":"His"}`, "index.html": "<!doctype html><title>his</title>"})
 	d.WaitComponent(t, his)
@@ -806,7 +814,9 @@ func TestFreshHomeNoneOnAnInertDirectory(t *testing.T) {
 func TestFreshHomeOnATileMadeAgainThroughCreate(t *testing.T) {
 	const tile = "apps/remade"
 	a := xbindtest.Require(t)
-	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true})
+	// (her fresh homes are D255's, read on the host under data/home-copies —
+	// so homes are unencrypted here; in an encrypted home's volume: D258)
+	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, Env: []string{"XBIN_HOMES_ENCRYPT=off"}})
 	d.AddUser(t, "alice", "pw-alice-7d1f02", "user", map[string]string{"apps/*": "terminal"})
 	d.AddUser(t, "carol", "pw-carol-5c2e81", "admin", nil)
 	alice := xbindtest.H("Authorization", "Bearer "+d.Login(t, "alice", "pw-alice-7d1f02"))

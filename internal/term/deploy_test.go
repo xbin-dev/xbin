@@ -131,7 +131,7 @@ func TestSessionEnvZeroState(t *testing.T) {
 				"HOME=" + filepath.Join(root, "homes", "ana") + "\nXBIN_TOKEN=TERMTOKEN"},
 	}
 	for _, c := range host {
-		dir, rel, homeDir, token, revoke, err := m.prepare(c.o)
+		dir, rel, homeDir, token, revoke, err := m.prepare(&c.o)
 		if err != nil {
 			t.Fatalf("%s: prepare: %v", c.name, err)
 		}
@@ -326,7 +326,7 @@ func TestSessionTarget(t *testing.T) {
 	}
 	envOf := func(o openOpts) (host, sandboxed []string) {
 		t.Helper()
-		dir, rel, homeDir, token, revoke, err := m.prepare(o)
+		dir, rel, homeDir, token, revoke, err := m.prepare(&o)
 		if err != nil {
 			t.Fatal(err)
 		}

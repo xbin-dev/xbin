@@ -395,6 +395,7 @@ var routeClasses = map[string]RouteClass{
 	"GET /alerts":               Neutral,
 	"GET /limits":               Neutral, // a tile credential reads its own row (D203)
 	"GET /vm":                   Neutral,
+	"GET /homes":                Neutral, // people's homes: no tile, no deployment (D254)
 	"GET /term-net":             Neutral,
 	"GET /native-runtime":       Neutral,
 	"GET /chrome":               Neutral,

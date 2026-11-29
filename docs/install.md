@@ -197,6 +197,19 @@ Tailscale or a proxy.
   run `bx backup <tile>` to snapshot one tile to a bound **archiver tile**.
   That covers its source, resource data and dev layer, scheduled or on
   demand, with offload and restore on the same path.
+- <a id="backups"></a>**People's homes** are in no `bx backup`: they travel
+  with the copy of the workspace directory. An encrypted home (D254,
+  [isolation.md](isolation.md#your-home-and-what-the-host-sees)) is three
+  things that belong in the same backup: its volume under `homes/.enc/`,
+  xbind's record of the encrypted homes in `data/homestore/homes.json`, and
+  the vault — its key file `data/vault/.barrier.json` and the passphrase
+  that unwraps it. **Losing the vault's passphrase or its key file loses
+  every encrypted home**, as it loses encrypted tile data; there is no
+  other key. A backup taken while sessions are open is a copy of a live
+  filesystem — seal the vault or stop xbind for a clean one. If `homes/`
+  is on a disk of its own, back it up together with `data/`: a `data/`
+  restored without its `homes.json`, beside a `homes/` without `.enc/`,
+  looks like a workspace that never had an encrypted home.
 - Upgrades migrate the workspace schema forward untouched; roll back by
   pinning the previous version.
 

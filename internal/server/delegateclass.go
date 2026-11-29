@@ -556,6 +556,7 @@ var delegateClasses = map[string]delegateRow{
 	"GET /tile-assets":                dNo(noNotYet),
 	"GET /openapi.json":               dNo(noNotYet),
 	"GET /vm":                         dNo(noNotYet),
+	"GET /homes":                      dNo(noNotYet),
 	"GET /term-net":                   dNo(noNotYet),
 	"GET /native-runtime":             dNo(noNotYet),
 	"GET /chrome":                     dNo(noNotYet),

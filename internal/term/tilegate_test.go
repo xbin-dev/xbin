@@ -318,7 +318,7 @@ func TestSessionDirThroughALink(t *testing.T) {
 	}
 	pat := g.user(t, "pat", map[string]string{"apps/open": users.LevelTerminal})
 	for _, cwd := range []string{"apps/open/crm", "apps/open/crm/src", "apps/open/alias"} {
-		if _, _, _, _, _, err := m.prepare(openOpts{cwd: cwd, tile: "apps/open", homeKey: "pat"}); err == nil || !strings.Contains(err.Error(), "without a link") {
+		if _, _, _, _, _, err := m.prepare(&openOpts{cwd: cwd, tile: "apps/open", homeKey: "pat"}); err == nil || !strings.Contains(err.Error(), "without a link") {
 			t.Errorf("a session at %s (a link): %v, want refused", cwd, err)
 		}
 		r := httptest.NewRequest("GET", "/ws/term?cwd="+cwd, nil)
@@ -329,7 +329,7 @@ func TestSessionDirThroughALink(t *testing.T) {
 			t.Errorf("pat's terminal at %s (a link): %d, want refused", cwd, w.Code)
 		}
 	}
-	if _, _, _, _, _, err := m.prepare(openOpts{cwd: "apps/open/real", tile: "apps/open", homeKey: "pat"}); err != nil {
+	if _, _, _, _, _, err := m.prepare(&openOpts{cwd: "apps/open/real", tile: "apps/open", homeKey: "pat"}); err != nil {
 		t.Errorf("a session at a real directory inside its tile: %v", err)
 	}
 }

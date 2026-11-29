@@ -472,6 +472,21 @@ change a tile, the root token, and removals still holds.)
   mounts the real home read-write on every tile again (the old exposure),
   and leaves the copies untouched for the next upgrade.
 
+## The ids of deleted accounts (D254)
+
+- **What an upgrade does to an existing workspace:** nothing. Ids that
+  were deleted before the upgrade are not known to xbind, and no account
+  is refused anything.
+- **From then on**, deleting an account writes its id into
+  `data/users.json` under `retiredIds` (when, and the deleted account's
+  internal uid), in the same write that removes the account. A workspace
+  that never deletes an account keeps its `users.json` as it was.
+- **Nothing is refused on the strength of it today:** an id that was
+  deleted can be given to a new account by every way of making one, as
+  before. xbind only remembers.
+- **Downgrading:** an older xbind ignores the key, and drops it the next
+  time it rewrites `users.json`, as it drops every key it doesn't know.
+
 ## A fresh home on a tile they have not trusted (D255)
 
 - **What an upgrade does to an existing workspace:** nothing to a real
@@ -514,6 +529,53 @@ change a tile, the root token, and removals still holds.)
   release wrote kept from before. To v0.3.79 or older: `data/home-copies/`
   is ignored and the real home is mounted read-write everywhere. Nothing
   is lost either way.
+
+## Encrypted homes (D254, D258, D262)
+
+- **BREAKING — what an upgrade does:** nothing on disk at boot. Where a
+  home can be encrypted (`--isolate`, a vault passphrase, a host that can
+  mount one, the switch not off), each person's **next session starts a
+  new, empty encrypted home** in place of their unencrypted `homes/<id>`
+  — nothing is carried over — and the old directory stays exactly where
+  and as it is, recorded by its identity as the volume's `previous` home
+  in its `state.json`. While the vault is sealed such a session is
+  refused (an install that unseals by itself is not affected). To stay
+  unencrypted through the upgrade, put `XBIN_HOMES_ENCRYPT=off` in
+  `/etc/xbin/xbin.env` **before** upgrading (an older xbind ignores it; it
+  rejects the flag). Migration note:
+  [changes/2026-11-29-encrypted-homes.md](changes/2026-11-29-encrypted-homes.md).
+- **Rollback on this version:** `--homes-encrypt=off` — a person whose
+  previous home is still there, as the very directory, uses it again; the
+  encrypted home is kept, unmounted; switched on again, they are back in
+  it. Each side keeps its own writes; nothing is copied either way.
+- **Downgrading to v0.3.85 or older:** each previous home is where it
+  was, and is the person's home again; their encrypted home (and its tile
+  homes) is not opened by the older xbind, and what they write while
+  downgraded is in the old home, not in the encrypted one after the
+  upgrade back (it is listed as `previous` again). A person whose home was
+  born encrypted has no `homes/<id>`: the older xbind makes an empty one,
+  and after the upgrade back that directory is listed as `unrecognised`
+  (never used). To v0.3.80–86 (D245's copy) a session on an untrusted
+  tile gets D245's view over `homes/<id>`; to a release with D255, the
+  tile's kept unencrypted home is bound read-write again. Nothing is lost
+  either way; nothing flags what was written while downgraded — move such
+  files by hand.
+- **Additive fields:** `previous` in a volume's `state.json` (format 1);
+  `tiles` and `told` in its entry of `data/homestore/homes.json` (format
+  1); `encrypted`, `bytesAt`, `kept` on a home row, `replaces`,
+  `tileHomes`, `keptTiles` on `GET /homes` rows and its `kept` list. Ids
+  ending `.kept` are new. A `state.json` that says `migrating` — written
+  only by this version's unreleased development builds — is refused as
+  unreadable.
+- **Tile homes:** a person whose home is encrypted gets their next fresh
+  home on a tile they have not trusted inside their volume
+  (`tiles/<id>/home`); the layer's `meta.json` under
+  `data/home-copies/<id>/<id>/` keeps its fields and is still where the
+  answer is. Their unencrypted tile homes from before stay under
+  `data/home-copies/<id>/<id>/home`, listed as kept (forgotten by their
+  person; xbind removes none). An xbind that rewrites `homes.json` without
+  `tiles` loses nothing: the tile homes are in the volume, and each is
+  recorded again at its next session (until then it is not listed).
 
 ## Sealed components (system components, D227)
 

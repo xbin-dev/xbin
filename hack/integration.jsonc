@@ -121,6 +121,14 @@
       "env": ["XBIN_VM_ACCEL=emulate"], "run": "^TestLive(VM|Execs|Files)$",
       "skip": "^(TestLiveExecs|TestLiveFiles)$/^(minimal|rootfs|namespace)$" },
 
+    // encrypted homes (D254): a person's gocryptfs volume in a hold, opened
+    // through real holds and sandboxes over a real vault — created, shared
+    // by several leases, sealed, killed, refused. Skip without
+    // .rootfs/userns/FUSE or xbin's gocryptfs with -xbin-fuse-fd; the hold's
+    // cgroup leaf is checked in the delegated scope (skips without). The
+    // hold's own tests are in the sandbox suite (TestHoldStack*)
+    { "name": "homestore", "pkg": "./internal/homestore/", "delegated": true, "overhead": 3 },
+
     // a live terminal's layer — a sub-uid's files in it, in range mode —
     // goes whole on a reset and an offload-full (WP-9b), its mount points
     // are never followed through it (WP-2b), people's layers on a
@@ -136,8 +144,11 @@
     // it and the launch, in both layouts, both uid mappings and a VM, the
     // swap as a race, and an agent session's changed files (D257:
     // TestSessionDirSw*, TestAgentDiffStays*), and a tile somebody may read
-    // swapped under their start (TestReadableTileSwap*)
-    { "name": "term", "pkg": "./internal/term/", "run": "^(TestConfined|TestTermMountPoints|TestPartitionLayer|TestFreshHome|TestSessionDirSw|TestAgentDiffStays|TestReadableTileSwap|TestTermHome|TestRefusedStart)", "overhead": 3,
+    // swapped under their start (TestReadableTileSwap*); a person's
+    // encrypted home in live sessions — leases, cycles, its server killed,
+    // the seal, a plaintext home replaced by a new one (D254, D262:
+    // TestEncHome*; skip without xbin's gocryptfs/FUSE)
+    { "name": "term", "pkg": "./internal/term/", "run": "^(TestConfined|TestTermMountPoints|TestPartitionLayer|TestFreshHome|TestSessionDirSw|TestAgentDiffStays|TestReadableTileSwap|TestTermHome|TestRefusedStart|TestEncHome)", "overhead": 3,
       "inputs": ["./cmd/bx", "./cmd/xbin-vmagent", "./hack/fakeacp"] },
 
     // add's newBranch — xbind's one git write into a tile's repository —

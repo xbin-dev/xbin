@@ -239,3 +239,49 @@ func TestUsersSignoutAndSSOOnly(t *testing.T) {
 		t.Fatalf("sso test route: %d %s", w.Code, w.Body.String())
 	}
 }
+
+// POST /users under a deleted account's id (users/retired.go). As xbind
+// runs today the id is given again, as before. Where the store is told to
+// refuse such ids, the API answers 409 with the reason — for a password,
+// an invite and an SSO pre-provisioning alike — and makes no account.
+func TestCreateUserUnderADeletedID(t *testing.T) {
+	b := testBroker(t)
+	st := b.Users
+	withID := func(id string, h func(http.ResponseWriter, *http.Request)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) { r.SetPathValue("id", id); h(w, r) }
+	}
+	create := b.apiUsersCreate
+	del := func(w http.ResponseWriter, r *http.Request) { b.apiUsersDelete(nil, w, r) }
+	bodies := map[string]string{
+		"a password": `{"id":"dana","password":"a-long-password-1"}`,
+		"an invite":  `{"id":"dana"}`,
+		"sso":        `{"id":"dana","sso":true,"email":"dana@corp.com"}`,
+	}
+	// today: made, deleted, made again
+	for name, body := range bodies {
+		if code, out := adminJSON(t, create, "POST", "/api/xbin/users", body); code != 200 {
+			t.Fatalf("%s: create: %d %v", name, code, out)
+		}
+		if code, out := adminJSON(t, withID("dana", del), "DELETE", "/api/xbin/users/dana", ""); code != 200 {
+			t.Fatalf("%s: delete: %d %v", name, code, out)
+		}
+	}
+	if _, ok := st.RetiredID("dana"); !ok {
+		t.Fatal("the deleted id has no tombstone")
+	}
+	// the store refusing them
+	st.RefuseRetiredIDs(true)
+	for name, body := range bodies {
+		code, out := adminJSON(t, create, "POST", "/api/xbin/users", body)
+		msg, _ := out["error"].(string)
+		if code != http.StatusConflict || !strings.Contains(msg, "this id belonged to a deleted account") || !strings.Contains(msg, "choose another id") {
+			t.Errorf("%s under a deleted id: %d %v, want 409 with the reason", name, code, out)
+		}
+		if _, ok := st.Get("dana"); ok {
+			t.Fatalf("%s: an account was made under the deleted id", name)
+		}
+	}
+	if code, out := adminJSON(t, create, "POST", "/api/xbin/users", `{"id":"dana2","password":"a-long-password-1"}`); code != 200 {
+		t.Fatalf("another id: %d %v", code, out)
+	}
+}

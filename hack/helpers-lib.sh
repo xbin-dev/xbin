@@ -66,7 +66,7 @@ helpers_arches() {
 # the prebuilt set (built without it) doesn't apply.
 helpers_overrides() {
   case "$1" in
-    containerfs) echo "GOCRYPTFS_VERSION GOFUSE_VERSION FUSE_OVERLAYFS_VERSION" ;;
+    containerfs) echo "GOCRYPTFS_VERSION GOFUSE_VERSION FUSE_OVERLAYFS_VERSION GOCRYPTFS_LOCAL GOCRYPTFS_BUILDER" ;;
     vm) echo "KERNEL_VERSION KERNEL_SHA256 FC_TAG FC_CONFIG_SHA256 EROFS_UTILS_VERSION QEMU_VERSION QEMU_SHA256 VHOST_VSOCK_VERSION NATIVE" ;;
     iroh) echo "XBIN_IROH_BUILDER" ;;
   esac
@@ -80,7 +80,10 @@ helpers_inputs() {
     containerfs)
       for f in "$HELPERS_ROOT"/hack/gocryptfs-patches/*.patch "$HELPERS_ROOT"/hack/gofuse-patches/*.patch; do
         [ -e "$f" ] && echo "${f#"$HELPERS_ROOT"/}"
-      done ;;
+      done
+      # what applies those patches inside the builder (build-gocryptfs.sh
+      # copies it into the build): a change to it is a change to the binary
+      echo hack/applypatch/main.go ;;
     vm) echo hack/vmkernel/xbin.config ;;
     # the crate: every file but cargo's target/ (the Makefile's IROH_INPUTS)
     iroh) (cd "$HELPERS_ROOT" && find sidecar/xbin-iroh -path sidecar/xbin-iroh/target -prune -o -type f -print) ;;

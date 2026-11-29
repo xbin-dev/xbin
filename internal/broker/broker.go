@@ -113,6 +113,20 @@ type Broker struct {
 	// pendingSeen is the last-published pending-grant key set (RefreshPending).
 	pendingSeen map[string]bool
 
+	// SealHomes, if set, closes every open encrypted home once the barrier
+	// is sealed (D254, boot's homes.go: homestore.Store.Seal): the sessions
+	// of the people whose homes are open are ended first, saying why. It
+	// answers how many sessions it ended, the accounts whose hold could not
+	// be ended (a key may still be in memory), and that as an error.
+	SealHomes func() (ended int, stuck []string, err error)
+
+	// KeptHome, if set, names the encrypted volume that replaced
+	// homes/<id> as its previous home ("": none — D262, homestore's
+	// KeptOriginal). A deleted partition holder's home is moved to the
+	// orphans (S17) unless it is one: a previous home stays where it is,
+	// byte for byte (the owner's rule), and is nobody's home now.
+	KeptHome func(id string) string
+
 	// AdminAlerts, if set, is a source of alerts GET /alerts shows admins
 	// only, whatever tile they name: the Go build versions alert (D166),
 	// which names tiles and their dependency versions.
@@ -272,10 +286,8 @@ func (b *Broker) Close() {
 	// gocryptfs outlived xbind (a session that ended at shutdown — its
 	// encrypted home's hold had ended — sent one). Before the flushes, too,
 	// so a ring's last delivery is in what they save.
-	closeStep("deliveries")
 	b.closeHolderNotes()
 	b.closeMail()
-	closeStep("resources")
 	if b.resenc != nil {
 		b.resenc.Close() // and nothing mounts one again (resenc.ErrClosed)
 	}
@@ -291,9 +303,6 @@ func (b *Broker) Close() {
 	b.flushLedgers()   // counts not yet saved (partitionledger.go)
 	b.flushLimitHits() // hits not yet saved (tilelimits.go)
 }
-
-// closeStep is a test's view of Close's order (nil: nothing).
-var closeStep = func(string) {}
 
 func New(reg *registry.Registry, hub *events.Hub, scopeUIDs bool) (*Broker, error) {
 	b := &Broker{Reg: reg, Hub: hub}

@@ -53,8 +53,9 @@ func seedHomeSkeleton(dir string) error {
 }
 
 // homeSkeletonFiles is the skeleton a fresh home on a tile is seeded with
-// (term.HomeHook, D255): the same dotfiles a new home gets, as bytes — the
-// fresh home is written by a confined run, never by xbind itself.
+// (term.HomeHook, D255), and an encrypted home at its birth
+// (term.Manager.SeedFiles, D254): the same dotfiles a new home gets, as
+// bytes — both are written by a confined run, never by xbind itself.
 func homeSkeletonFiles() map[string][]byte {
 	out := map[string][]byte{}
 	for dst, src := range homeSkel {

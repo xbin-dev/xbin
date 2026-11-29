@@ -241,6 +241,57 @@ file per port in a directory every harness of the user shares, held until
 the test ends; `xbindtest`'s daemons hold one for as long as they live. A
 listener the test itself keeps open needs none.
 
+### `make homes-check`: encrypted homes with their prerequisites required
+
+The tests of encrypted homes (D254) — the hold's stack
+(`internal/sandbox`: `TestHoldStack*`), `internal/homestore` over real
+holds and a real vault (`TestHome*`, `TestSandboxesCannotReachAHold`, and
+the migration's, `TestMigrat*`, which build `./cmd/bx` for their confined
+runs; D256) and a confined run with a volume attached (`internal/confine`:
+`TestMountedVolume`) — are integration tests, and like every one of those
+they **skip** on a machine that lacks a prerequisite: user namespaces,
+FUSE, a rootfs to run their sandboxes on, xbin's gocryptfs with
+`-xbin-fuse-fd`. A skip is silent, so a prerequisite that goes missing —
+a gocryptfs built without its patch, a runner image without FUSE — would
+leave them green and unrun. `make homes-check` runs the same tests with
+`XBIN_E2E_REQUIRE=1`: a skip fails. CI runs it as the job **`homes`**
+(`.github/workflows/ci.yml`: `make gocryptfs-patch-test homes-check`),
+after `make helpers HELPERS=containerfs` has fetched or built the patched
+gocryptfs. Its sandboxes run on `XBIN_TEST_ROOTFS`, the repo's `.rootfs`,
+or — neither there, as on a runner — the machine's own root (its `sh`,
+`python3` and `setpriv`, through `bin/fuse-overlayfs`). What it requires
+beyond that:
+
+- **a stock gocryptfs** — any build WITHOUT `-xbin-fuse-fd` — for the
+  cases "a binary without the mode is refused": `XBIN_GOCRYPTFS_STOCK`, or
+  a `gocryptfs` on `PATH` (the CI job installs the distribution's). None:
+  those cases fail.
+- **a delegated cgroup**, for the one check that a home's key is kept out
+  of swap (`TestHomeKeyHolders`: `memory.swap.max=0` in the hold's leaf).
+  A home works without one, so a machine whose systemd cannot delegate is
+  not failed for it — but it is not passed in silence either: the target
+  prints, and writes into the job's summary, that the no-swap rule was
+  NOT TESTED in that run.
+- `make gocryptfs-patch-test` builds the patched gocryptfs from its
+  pinned sources with this machine's go and requires the patches' own
+  test (`TestAsUserKeepsUndumpable`) to RUN and pass; it needs a user
+  namespace with a uid range and the module proxy.
+
+### The gocryptfs build is pinned, and a release fails without its pins
+
+`hack/build-gocryptfs.sh` builds the binary that holds people's keys:
+sources by module hash and commit, the builder image by an explicit
+version and its digest (`BUILDER_IMAGE`, `BUILDER_DIGEST`), nothing
+installed into the image (the patches are applied by `hack/applypatch`).
+`deploy/publish-release.sh` and `hack/publish-helpers.sh` set
+`GOCRYPTFS_REQUIRE_PINNED=1`, under which a missing or different pin, an
+overridden image, a local build, or a patch test that did not run fails
+the build. To move to another go: one lookup,
+`docker buildx imagetools inspect docker.io/library/golang:<go>-alpine<ver> --format '{{.Manifest.Digest}}'`,
+and both variables changed together. `hack/check-pins.sh` fails on a
+missing pin, a moving tag (`alpine`, `latest`), an `apk` line, or a
+release script without the flag.
+
 ## Exec guard (nothing runs as xbind on tile data)
 
 `internal/confine` `TestNoDirectExec` fails `make test` when daemon code
@@ -1677,6 +1728,15 @@ Offline (`make pins-offline`, part of `make check`):
   directive (sdk, builtin tiles' `go.mod.tile`, examples), because terminals
   build tiles with it.
 - The alpine pins in `hack/build-*.sh` and `deploy/install.sh` agree.
+- gocryptfs's build inputs (it holds the keys of people's homes, D254):
+  `hack/build-gocryptfs.sh` pins gocryptfs and go-fuse each by Go module
+  hash and by commit (a failure when either pin is gone), and its builder
+  image by digest — a **warning** while `BUILDER_DIGEST` there is empty,
+  and `make helpers-publish` refuses to build a gocryptfs for publishing
+  until it is filled in (the lookup is in the script). Both builds — in
+  the image, and `GOCRYPTFS_LOCAL=1` with this machine's go — run the same
+  inner script, which checks the module's hash and the commit the proxy
+  reports against the pins before it patches and compiles.
 
 Online (`make pins`, run by every release): EOL dates of the pinned Alpine
 and Ubuntu releases against endoflife.date, and a HEAD request for every
@@ -1756,7 +1816,13 @@ happens when a download fails (with a warning) and when a version override
 the scripts read (`QEMU_VERSION`, `NATIVE=1`, …) is set. `HELPERS=vm`
 narrows it to one group. To rebuild everything from source regardless:
 `make helpers-build` (the Makefile's own `make gocryptfs fuse-overlayfs
-vm-assets` targets still work too). A published key with no URL configured
+vm-assets` targets still work too; `GOCRYPTFS_LOCAL=1 make gocryptfs`
+builds gocryptfs with this machine's go instead of docker — the pinned
+modules, each checked against the hash in `hack/build-gocryptfs.sh`, and
+the same patches; a release's binary still comes from the docker build).
+Either build refuses a gocryptfs that lacks one of xbin's two modes
+(`-xbin-single-tenant`, `-xbin-fuse-fd`: `hack/gocryptfs-patches/`,
+applied in name order). A published key with no URL configured
 fails with what to set.
 
 **CI.** The test job runs `make helpers HELPERS=containerfs` before `make

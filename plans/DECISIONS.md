@@ -6599,6 +6599,87 @@ here: cut from the old end, never reword.
   - A waiting binding is held to the warnings its person saw on the
     normal (slow-build) path too, as an early one was (M1).
 
+- **D254 — A person's home is a gocryptfs volume keyed from the vault,
+  mounted only inside a hold's namespaces** (2026-11-21;
+  plans/homes/encrypted-homes.md — the design the owner read on 2026-11-18
+  and approved on 2026-11-21). The owner's goals: the host sees only
+  encrypted homes; homes are encrypted with vault secrets as tile data is;
+  the decrypted mount exists only inside mount namespaces. And his rule for
+  what exists: "homes - must not remove old ones / needs migration".
+  - **The stack**: one gocryptfs volume per account at
+    `homes/.enc/<account id>/vol/`, its password `Barrier.DeriveKey` with a
+    label of its own (`home:<account id>`; not `fs:…`, which a tile scope
+    named `home` could derive). The volume is mounted by the init of a hold
+    (D245's, generalised) on a FUSE fd it opened itself, never in the
+    host's mount namespace, and a session gets a clone of a KERNEL OVERLAY
+    over it — empty lower, the volume as upper, so every write lands in
+    the volume and the home stays read-write and persistent. The overlay is
+    there because a FUSE mount held in a sibling user namespace serves one
+    kuid only (measured); overlayfs reaches its layers with the mounter's
+    credentials. Rejected: gocryptfs mounted on the host as tile data is
+    (the host walks the plaintext); kernel fscrypt (an unlocked key opens
+    the files to every process; not btrfs, xfs, zfs); a LUKS image (needs
+    real root); one bespoke FUSE server for all homes (a new on-disk format
+    of ours, one crash ends everybody's sessions).
+  - **The six questions of the design, each taken as recommended** (the
+    owner overruled none): a sealed vault stops terminals and agent
+    sessions for a person whose home is encrypted, and sealing ends such
+    running sessions; a workspace with no vault passphrase keeps plaintext
+    homes with a standing notice, never forced; migration starts by itself
+    per person, with a setting to turn it off; two releases — A: new homes
+    are born encrypted, existing homes untouched and labelled "not
+    encrypted yet", B: migration; gocryptfs per person; scope is homes and
+    the D245 copies plus sealing agent-session transcripts, with tile
+    data's host-visible mounts and the terminal layers later.
+  - **xbind never deletes a home**: not a migrated original, not a home
+    copy, not a deleted account's, not on failure. A missing or unreadable
+    `state.json` under an existing `homes/.enc/<id>` refuses that person's
+    sessions with the reason — never a guess, never a fresh empty volume,
+    never the plaintext. Where the mount cannot be made (no isolation, no
+    vault, no patched gocryptfs, a kernel that refuses), NEW homes stay
+    plaintext and say why; a home that is already encrypted is refused,
+    never opened another way.
+  - **The root token's `homes/owner` is left alone** — it has no account,
+    so no key: never migrated, never born encrypted. The plan that would
+    give it an account (the privilege model) is not decided and not built.
+  - **What it does not claim**: root on the host, and any process of
+    xbind's own uid, can still reach a mounted home through
+    `/proc/<pid>/root` or the key in memory; an auto-unseal install keeps
+    the passphrase on the host; a migrated home's original stays in the
+    clear until an admin deletes it.
+  - **Amended after the security review (2026-11-27)**: a volume belongs
+    to an account's INSTANCE, not to its id — `homes/.enc/<id>.<instance>/`,
+    label `home:<id>:<instance>`, the instance being the users store's uid
+    — because an id can be deleted and given again, and the first
+    person's volume is never deleted. xbind keeps its own record of the
+    homes it keeps encrypted outside `homes/` (`data/homestore/homes.json`)
+    and answers "no encrypted home" only when neither the volume nor the
+    record exists. Every deleted id is remembered (`retiredIds` in
+    `users.json`); REFUSING to give one again is built and switched off,
+    the owner's to decide with four other points (the plan's §9.0). The
+    xbind uid is inside the trust boundary, said so (§1.2).
+  - **Release A, as built (2026-11-27)**: the terminals' integration (WP3)
+    and the words. Every terminal and coding-agent session asks one policy
+    (`homestore.Policy`, `term/enchome.go`) where its person's home is,
+    before anything is made: the plaintext home exactly as it always was
+    (the root token's; a home that existed — labelled "not encrypted yet";
+    a new one where none can be born encrypted: no vault passphrase, no
+    `--isolate`, a host the boot probe found unable, or the operator's
+    `--homes-encrypt=off`), the person's volume through a lease — created
+    at the first session of an account with no home, its dotfiles written
+    inside it by a confined run — or a refusal with the reason (the vault
+    sealed for a home that is or would be encrypted; a home that cannot be
+    judged; an encrypted home without sandboxes; a copy of an encrypted
+    home on an untrusted tile, until WP4). A session ends, saying why, when
+    its home's hold goes; the vault's seal ends the sessions on encrypted
+    homes and their holds first, and says so when one would not end. An
+    account's uid — the volume's instance — is given only through
+    `users.Store.EnsureUID`, which asks `Detached` first. Existing homes
+    are not migrated (release B); a deleted account's plaintext home still
+    goes to a later account of the id (the plan's §3.11 item 5: refusing it
+    needs the hand-over release B builds, and refusing reused ids is the
+    owner's open decision).
+
 - **D253 — The app decides the workspace agent's approvals as the web
   does: the pickers, continuing, messages, Send from Needs you, Try again
   (2026-11-21; the owner: "yeah build that"; D250–D252 on iOS).** The app
@@ -7026,6 +7107,123 @@ here: cut from the old end, never reword.
     path that reaches a site through a local variable. (5) An Optional
     bind is left out for ANY failure to open its source, a missing
     directory included: a reader is told, never kept out.
+
+- **D256 — An existing home is moved into its account's volume by copy and
+  verify, and the plaintext original is kept, untouched, bound by nothing
+  (2026-11-27; plans/homes/encrypted-homes.md §3.14 — release B's engine,
+  WP5a).** *Superseded by D262 (2026-11-29): there is no migration; an existing
+  home is replaced by a new, empty encrypted one and kept.* The owner's rule, verbatim: "homes - must not remove old ones /
+  needs migration". `homestore.Store.Migrate` (and `Policy.Migrate`, which
+  gives an account its uid the one way there is): a preflight, the space
+  rule (the larger of 10 % and 5 GiB stays free, a parameter), the home's
+  extended attributes tried — and read back — on a throwaway volume, the
+  volume born `migrating`, a copy into its raw clone, a digest of the home
+  and one of the copy, the volume's server ended and its disk synced, and
+  the flip: one atomic write of `state.json` (encrypted, the digest both
+  had, when, the kept original's path and size) under the per-id lock
+  every plaintext session takes. Every read of the home and write into the
+  volume is a confined run of the daemon's own bx (`__homecheck`,
+  `__homecopy`, `__treesum`; `internal/hometree`), the home bound
+  read-only: after a move `homes/<id>` is byte for byte — atimes and ctimes
+  included — what it was. Explicit only (`POST /homes/{user}/migrate`, `bx
+  homes migrate`), for an account with no live session; the worker,
+  pre-emption, the kept list and its delete, export/import and attach/keep
+  are the next package's.
+  - **bx copies, not rsync**, though rsync -aHAXS and cp -a with the file
+    capabilities were measured to give the home's exact digest through a
+    volume: the copier's destination side is provably unable to leave the
+    copy (every write relative to a directory opened with O_NOFOLLOW
+    beneath it; a link where a directory belongs is replaced, not
+    followed), its crash points are deterministic for the tests, and it
+    depends on no tool of the rootfs. cp has no resume rule at all.
+  - **Refused homes stay plain**: everything that can refuse a home runs
+    before its volume exists, and the reason (with the entry's path) is a
+    note in `data/homestore/migrations.json`. A copy that does not match is
+    never flipped, and makes the next copy a full one.
+  - **No session is on the plaintext home at the flip, and none wrote it
+    since its digest**: sessions hold a plain use from before the home is
+    made or bound until their sandbox is gone; the flip refuses an open
+    use and a moved generation; a use after the flip is refused, never the
+    kept original.
+  - **A kept original is nobody's after its account is deleted**: a later
+    account of the id is refused it (and a new home over it), and it is not
+    moved to `data/orphans` — what §3.11 item 5 left open for plaintext
+    homes is closed for migrated ones.
+  - **Measured on the way**: the volume refuses POSIX ACLs, and takes a
+    file capability (`security.capability`) without giving it back — both
+    are "not migrated" with the path; a kernel overlay's first mount
+    writes `user.overlay.uuid` on the volume's home, so the volume's
+    digest is taken before any session, and a later check compares the
+    kept original with the flip's digest, never the volume. A 1.05 GiB,
+    51,102-entry home moved in 26 s on tmpfs; ciphertext 1.5 % over the
+    allocated plaintext.
+  - `--homes-encrypt=off` is about new homes: an asked-for move runs, and
+    says so.
+  - **After the data-loss review (same day; the plan's §3.15)**: the home's
+    digest is taken LAST and the flip's last act is a stat-only look (every
+    entry's ctime) against it — what a host edit can still slip past is the
+    last look's own tail (179 ms at 51k entries), and only for xbind's uid
+    or root; the probe sets and reads back the tree's extreme mtimes (a
+    volume keeps the int64-nanosecond range, measured) and each xattr at its
+    largest value; a mismatch names its first differing entry; the
+    overflow id (65534) is refused as an owner — a real nobody with it; the
+    kept original and a migration's source are known by their identity
+    (dev, ino, btime), never their path; a rolled-back "migrating" state and
+    a volume a session mounted are never resumed into; the sync is of an fd
+    opened before the copy; the walks keep to limits and run under a memory
+    ceiling where a cgroup is delegated; an admin can drop an unfinished
+    copy (never a home).
+
+- **D258 — A tile's fresh home lives where its person's home lives: inside
+  an encrypted home's volume, and moved into it with the home
+  (2026-11-28; plans/homes/encrypted-homes.md §3.16, §3.17 — WP4
+  rewritten for D255).** D255 gives a person, on a tile they have not
+  trusted, a fresh home of that tile's under `data/home-copies` — a
+  plaintext directory on the host, which is what an encrypted home is for
+  not having; until this, such a session of a person whose home is
+  encrypted was refused.
+  - Where a session's tile home is kept is decided at its start from the
+    home's state then: encrypted → `vol/tiles/<id>/home` in the person's
+    volume (D255's `<id>`); plaintext or migrating → `data/home-copies`.
+    `data/home-copies/<key>/<id>/meta.json` stays the record of the tile
+    and of the answer for both, never holding anything of the home.
+  - One hold per person: a tile home is an overlay of that hold (`t.<id>`,
+    an empty lower, its upper and work inside the volume), mounted the
+    first time a session needs it and unmounted with its last session; a
+    lease is one home's (its own or one tile's). The session gets a
+    clone, so the seal, a hold's death and `EndEncryptedHomes` end it as
+    they end a real-home session. Measured: the clone's mount table line
+    names an empty lower and two of the hold's fds; nothing of the real
+    home, the raw volume or another tile is reachable from it; the host
+    finds no plaintext name, content or xattr of it, open or after.
+  - Seeding, size and forget are confined runs while the vault is
+    unsealed; sealed, a session there and "forget" are refused (nothing
+    removed) and the list says sizes as last measured, with when.
+    Sizes are measured when due (an open home after 30 s, a closed one
+    after an hour) — never by starting a hold per listing.
+  - **A migration moves the home alone; tile homes are not carried over**
+    (the owner's decision, 2026-11-28; the plan's §3.17 — the migration
+    itself is gone since D262; tile homes are not carried over by the
+    switch either). A plaintext
+    person's tile homes stay under `data/home-copies`, kept and listed,
+    never mounted again once the home is encrypted; the next session on
+    such a tile gets a new fresh home in the volume, told once. Why: a
+    carried-over tile home made an untrusted tile's content an input of
+    the person's migration, and two review rounds found ways for it to keep
+    the real home unencrypted; the machinery to prevent that was not worth
+    carrying a scratch home over.
+  - Rejected for now: a volume per tile home (its own key, gocryptfs
+    process and hold — ~30–80 MB and a process per untrusted tile in
+    use). Accepted residual: the tile homes share the volume's gocryptfs
+    process and disk with the real home — a gocryptfs bug reachable from
+    a session could cross between them, and a session can stall or end
+    that process for all the person's sessions (§9 item 7).
+  - **After its reviews (2026-11-28, the plan's §3.18):** the shutdown
+    closes deliveries before the resources and refuses a mount after it;
+    the copier walks paths of any length and names its temporaries at
+    random; the owner's decision: an admin may not attach to, drive or
+    view as another person's session whose home is in their volume.
+
 - **D260 — A confined run's output bound holds, and output past it is
   never decided on: stdout over its bound fails the run by default, cutting
   is a caller's choice for what it only shows (2026-11-28; branch
@@ -7203,3 +7401,38 @@ here: cut from the old end, never reword.
     wrote it — the overlay-flavour stamp, D120); a flag instead of an
     environment variable (confine reads it where it runs, as it reads
     `XBIN_CONFINE_TRACE`).
+
+- **D262 — No migration: a person's unencrypted home is replaced by a new,
+  empty encrypted one, and kept (2026-11-29; plans/homes/encrypted-homes.md
+  §0.0; supersedes D256).** The owner, verbatim: "Encrypted homes
+  (migration - I told you we can skip the migration implementation fully,
+  after upgrade I expect fresh homes - maybe keep unencrypted old ones for
+  ability to revert / manually roll back + add admin warning with cleanup
+  instructions".
+  - **The switch**: at a person's first session where a home can be born
+    encrypted, and while no session of theirs holds the plaintext home, a
+    new volume is made in its place; its `state.json` names `homes/<id>` by
+    its identity as the previous home. While one holds it, a new session
+    joins it (one home in use per person). A sealed vault refuses that
+    session (the owner acknowledged: "with a sealed vault, terminals won't
+    start until it is unsealed"); auto-unseal installs are not affected.
+  - **The old home** is never bound again, written, moved or removed by
+    xbind. **Rollback** is the operator's switch: `--homes-encrypt=off`
+    gives each person whose previous home is still there, as the very
+    directory, that home again (the volume kept, unmounted); on again, the
+    volume. No per-person command. A previous home restored from a backup
+    has a new identity and is not used (rejected: matching by path — it
+    would hand a directory nobody vouched for to a person).
+  - **Admins** are shown each kept unencrypted home (person, absolute
+    path, size, since) in `GET /homes` and `bx homes status`, and a
+    standing alert while any exists, with the cleanup instructions. xbind
+    gets no delete route: the admin removes it on the host by hand.
+  - **The person** is told once, in their first session on the new home,
+    that it is new and what is not in it (coding-agent logins kept in the
+    home, SSH keys, git config, shell history; saved sign-ins stay).
+  - **Removed**: the migration engine (D256) and everything only it used:
+    `internal/hometree`, the `migrating` state, notes, the space rule, the
+    tool leaf, the migrate routes and `bx homes migrate`.
+  - **Staying unencrypted through the upgrade**: `XBIN_HOMES_ENCRYPT=off`
+    in `/etc/xbin/xbin.env` before it — never the flag, which v0.3.85
+    refuses.

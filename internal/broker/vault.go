@@ -377,8 +377,22 @@ func (b *Broker) apiVaultSeal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.barrier.Seal()
+	out := map[string]any{"sealed": true}
+	if b.SealHomes != nil {
+		// the sessions on encrypted homes end, then the homes' holds — the
+		// keys with them (D254). A hold that would not end is said, here
+		// and in GET /alerts, for as long as it is there: "sealed" is then
+		// not yet true of that home
+		ended, stuck, err := b.SealHomes()
+		out["endedSessions"] = ended
+		if err != nil {
+			slog.Error("vault seal: an encrypted home's hold could not be ended", "accounts", stuck, "err", err)
+			out["homesError"] = err.Error()
+			out["homesStuck"] = stuck
+		}
+	}
 	b.SealResources() // stop stateful components + unmount encrypted resources
-	server.WriteJSON(w, http.StatusOK, map[string]any{"sealed": true})
+	server.WriteJSON(w, http.StatusOK, out)
 }
 
 // apiVaultRekey changes the barrier passphrase (re-wraps the DEK; no data

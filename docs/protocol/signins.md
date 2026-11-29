@@ -353,8 +353,20 @@ home: { mode: "own" | "fresh",  // "home: yours" | "home: fresh here"
                                 //  nothing is protected
         trust?,                 // the question whose answer gives NEW
                                 //  sessions there the real home
+        encryption?,            // how the home is kept on the host's disk
+                                //  (D254): "encrypted" | "not encrypted yet"
+                                //  | "not encrypted" (the root token's home,
+                                //  which has no account) — absent where
+                                //  xbind decides nothing about it
+        encryptionWhy?,         // why it is not encrypted, in a sentence
         docs }
 ```
+
+`encryption` is an element of its own: a client shows it beside the
+home's words, never joined to them. Where a session would be refused for
+its home — the vault is sealed and the home is (or is to be) encrypted —
+`GET /agent/signins?tile=` says so in `why` before the click
+([protocol/homes.md](homes.md)).
 
 `mode` read `copy` before D255 (a copy-on-write view of the real home);
 a session that ran on one resumes on the tile's fresh home — a new one:
@@ -376,6 +388,15 @@ homes: [{ id, tile, name?, created, bytes,   // bytes -1: not measured
                                               //  copies of real-home files changed there. Its
                                               //  id is the layer's + ".before"; sessions 0
           chosen?,                            // you answered "a fresh home here"
+          encrypted?,                         // kept inside your encrypted home's volume
+                                              //  (D258); bytesAt?: bytes is as last
+                                              //  measured then (Unix ms) — the vault is
+                                              //  sealed, or it was not measured now
+          kept?,                              // the tile's UNENCRYPTED home under
+                                              //  data/home-copies, from before your home was
+                                              //  encrypted: not carried over, kept as it was,
+                                              //  never used again. Its id is the layer's +
+                                              //  ".kept"; sessions 0
           unused }]                           // the tile is trusted now: kept, not used
 kept:  [{ user, id, tile, name?, created, bytes, gone? }]   // admins only: the fresh homes kept
                                               //  from accounts that no longer exist
@@ -391,7 +412,11 @@ it are ended first (`ended`), a start under way on it is waited for (up to
 20 s) and ends as it registers; **409** when one is still starting or
 ending then — nothing was removed, ask again; 404 when it isn't theirs.
 With an id ending `.before` it removes the copy kept from before instead
-(no session is on it: `ended` 0), and leaves the tile's fresh home.
+(no session is on it: `ended` 0), and leaves the tile's fresh home. With
+an id ending `.kept` it removes the unencrypted one kept beside an
+encrypted home's (`ended` 0). For a fresh home kept in an encrypted
+home's volume (`encrypted`) the removal runs inside the volume: **409**
+while the vault is sealed — nothing was removed.
 With **`?of=<user>`** an admin forgets one kept from an account that no
 longer exists (404 for a living account's, the root token's, or a caller
 who is no admin). **xbind never removes a fresh home by itself**: a moved
