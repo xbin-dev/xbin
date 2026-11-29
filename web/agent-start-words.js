@@ -337,11 +337,14 @@ export function signedOutStart(req, pick, ticks) {
  * saved signin — their default for its coding agent — on the sheet: the
  * start's "Use my … sign-in for this session" line, unticked, and the trust
  * line where the tile asks for it (here: GET /agent/signins?tile=…'s
- * `here`). req as it was where a saved sign-in can't go into a session there.
+ * `here`). req as it was where a saved sign-in can't go into a session
+ * there, and for one its coding agent refused or that expired (refusedAt,
+ * expiresAt): it would not sign the session in.
  */
-export function offerSaved(req, signin, here) {
+export function offerSaved(req, signin, here, now = Date.now()) {
   const s = sess(req);
-  if (!signin || !signin.default || req.kind !== 'session') return req;
+  // (one its coding agent refused, or one expired, is no sign-in to offer: xbind offers none such either)
+  if (!signin || !signin.default || req.kind !== 'session' || signin.refusedAt || (signin.expiresAt && signin.expiresAt <= now)) return req;
   const trust = here && !here.inject && here.trust && here.trust.allowed ? here.trust : null;
   if (here && !here.inject && !trust) return req;
   const offer = { signInId: signin.id, signInTrust: trust };

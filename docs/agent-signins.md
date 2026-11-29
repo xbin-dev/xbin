@@ -233,6 +233,9 @@ that session holds.
   can start it there; where the coding agent would start signed out
   without it, the row says so and its Start waits for the tick. Starting
   signed out, and anything with a trust line, is the sheet's (Review…).
+- A saved sign-in its coding agent **refused** or that **expired** is not
+  offered as the line: the start shows what it runs on without it — and,
+  where that is signed out, the sign-in card in place.
 - On a tile that isn't only yours the **trust line** sits under it —
   "I trust this tile's source", unticked, tickable only together with
   the first, and only once everyone who can change the tile has been

@@ -69,7 +69,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   answers the API's 401 as `-32603` with `data.errorKind:
   "authentication_failed"`, which xbind (and `sdk/acp`: `IsAuthRefused`)
   read as a plain turn error; the session now says it is signed out and
-  the sign-in list says "refused".
+  the sign-in list says "refused". A start's approval no longer offers a
+  refused sign-in — nor an expired one, which a tile that asks your trust
+  still offered — as the line to tick (`preview.session.signInId`): the
+  sheet says the coding agent would start signed out and offers a sign-in
+  in place.
 - `/ws/term?purpose=signin&for=<agent session>`: "Sign in on this tile
   only" runs in the home of the session it signs in for — an agent
   session on a tile's fresh home keeps it across a restart, and the login

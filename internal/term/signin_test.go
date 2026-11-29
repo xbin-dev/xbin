@@ -1346,6 +1346,50 @@ func TestSigninDelegateStartsAndTrust(t *testing.T) {
 	}
 }
 
+// A start's approval offers her saved sign-in as the line she may tick
+// only where it would sign the session in: not one its coding agent
+// refused when a session last used it, nor one that expired — on her own
+// tile, and on one that would ask her trust first (the expired one used to
+// be offered there: the expiry was read only once the tile needed nothing).
+// The sheet then says the coding agent would start signed out, and offers
+// a sign-in in place.
+func TestSigninForStartOffersOnlyAUsableOne(t *testing.T) {
+	r, f, _ := signinRig(t, "--require-login")
+	f.put("alice", "fake", "Personal", "CLAUDE_CODE_OAUTH_TOKEN", signins.KindSetupToken, fakeSavedToken)
+	alice := termAdmin("alice")
+	prov, _ := agent.Lookup("fake")
+	agentP := auth.Principal{UserID: "alice", User: alice.User, Via: "delegate", Agent: "xbin/wsagent"}
+	edit := func(fn func(sg *signins.Credential)) { f.set(func() { fn(f.by["alice\x00fake"]) }) }
+	offered := func(what string, want bool, wantTrust bool) {
+		t.Helper()
+		sg, need := r.m.SigninForStart(agentP, "apps/x", prov, false)
+		if (sg != nil) != want || (need != nil) != wantTrust {
+			t.Fatalf("%s: offered %+v, trust %+v", what, sg, need)
+		}
+		// …and a start line for a tile the same plan makes hers offers it by the same rule
+		own := signins.Source{Tile: "apps/new", Owner: "user:alice", OwnerKind: "you"}
+		if p := r.m.SigninForPlanned(agentP, prov, own, false); (p != nil) != want {
+			t.Fatalf("%s: a planned tile of hers was offered %+v", what, p)
+		}
+	}
+	offered("a usable one, her own tile", true, false)
+	edit(func(sg *signins.Credential) {
+		sg.RefusedAt, sg.Refused = time.Now().UnixMilli(), "OAuth token has been revoked"
+	})
+	offered("refused by its coding agent, her own tile", false, false)
+	edit(func(sg *signins.Credential) {
+		sg.RefusedAt, sg.Refused, sg.ExpiresAt = 0, "", time.Now().Add(-time.Hour).UnixMilli()
+	})
+	offered("expired, her own tile", false, false)
+	// a tile that asks her trust first
+	f.set(func() { f.owner = "org:sales" })
+	offered("expired, a tile that asks her trust", false, false)
+	edit(func(sg *signins.Credential) { sg.ExpiresAt, sg.RefusedAt = 0, time.Now().UnixMilli() })
+	offered("refused, a tile that asks her trust", false, false)
+	edit(func(sg *signins.Credential) { sg.RefusedAt = 0 })
+	offered("usable again (signed in anew), a tile that asks her trust", true, true)
+}
+
 // A sweep that runs while an agent session's sandbox comes up never sees
 // the session. It is judged when it is listed — and BEFORE its driver
 // starts: the driver's first frame carries the saved sign-in into the

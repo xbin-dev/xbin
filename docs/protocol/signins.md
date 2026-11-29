@@ -556,7 +556,8 @@ the session; never a secret.
   run on (`signIn`: `connector` | `own` | `needed` — never a saved
   sign-in) and `signInOffered` where the person has one; a start's
   preview carries `signIn`, `signInId` (the sign-in the sheet OFFERS as
-  an unticked line) and `signInTrust`. A session a person's workspace
+  an unticked line — never one its coding agent refused or that expired)
+  and `signInTrust`. A session a person's workspace
   agent starts has their sign-in only where they ticked that line on the
   start's approval — never by default, never under "start without
   asking" ([delegation.md](/docs/protocol/delegation.md)).
