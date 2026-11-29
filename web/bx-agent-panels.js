@@ -12,7 +12,11 @@
  *                         and Review all when more than one opens a review.
  *                         A follow-up (a message, a continue) is allowed on
  *                         its row (D251): its chips, its first lines and
- *                         Show all, Send and Deny beside Review…
+ *                         Show all, Send and Deny beside Review… — and so
+ *                         is any request whose row shows all it binds
+ *                         (D266, agent-row-words.js: Allow once, Start,
+ *                         Create the tile, Read this page); Deny (Reject)
+ *                         is on every row that decides
  *   <bx-agent-approvals>  the standing approvals, each with Take back
  *   <bx-agent-activity>   "What my agent did": the audit log in sentences
  *                         (Changes · Refused · Everything)
@@ -40,8 +44,9 @@ import { agentStore } from '/vendor/agent-chrome-store.js';
 import { WidenGuard, shown, hiddenLine, signinName } from '/vendor/bx-agent-approve.js';
 import { uncovered } from '/vendor/agent-armed.js';
 import '/vendor/bx-agent-permits.js';
-import { standingRow, STANDING_NOTE, didByDay, DID_FILTERS, DID_NOTE, clock, stateWords, setupSteps, SETUP_INTRO, dockState, sessionModes, notOffered, MODE_DEFAULT, netPrefs, CHOICES } from '/vendor/agent-chrome-words.js';
+import { standingRow, STANDING_NOTE, didByDay, DID_FILTERS, DID_NOTE, clock, stateWords, setupSteps, SETUP_INTRO, dockState, sessionModes, notOffered, MODE_DEFAULT, netPrefs, CHOICES, stopWords } from '/vendor/agent-chrome-words.js';
 import { batch, batchTitle, rowText, withSeenText, SHEET } from '/vendor/agent-start-words.js';
+import { rows as needRows } from '/vendor/agent-row-words.js';
 
 // an element that draws the store: it subscribes while it is in the page
 class StoreView extends LitElement {
@@ -55,27 +60,31 @@ class StoreView extends LitElement {
 }
 
 export class BxAgentNeeds extends StoreView {
-  static properties = { _err: { state: true }, _busy: { state: true }, _all: { state: true } };
+  static properties = { _err: { state: true }, _busy: { state: true }, _all: { state: true }, _stop: { state: true }, _rowErr: { state: true } };
   static styles = [chromeCss, css`:host { display: block; background: var(--bx-panel-2, #262730); border-bottom: 1px solid var(--bx-border-strong, #666A7E);
     box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6)); max-height: 60vh; overflow: auto; }
     .hd { padding: 8px 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .hd h3 { color: var(--bx-text, #E9EAF0); } .hd .grow { flex: 1; }
     .list > li .tx { display: flex; flex-direction: column; gap: 2px; } .list > li > button { flex: none; }
-    .list > li.inl { flex-wrap: wrap; } .list > li.inl .tx { flex: 1 1 100%; min-width: 0; }
-    .list > li.inl .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; flex: 1 1 100%; }
+    /* a row that decides (D266): its actions on one line at its end where the dock is wide, under its text where it is narrow */
+    .list > li.dec { flex-wrap: wrap; } .list > li.dec .tx { flex: 1 1 280px; min-width: 0; }
+    .list > li.dec .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; align-self: flex-end; }
+    .line { overflow-wrap: anywhere; white-space: pre-wrap; }
     pre.body.row { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; }
-    .opening { margin-top: 4px; }`];
+    .opening { margin-top: 4px; } .banner { margin: 0 12px 8px; }`];
 
   // _over: the rows whose text box overflows as laid out now (measured after each render and on every resize — a row
-  // not measured yet counts as overflowing); _end: the shown-whole rows whose box was scrolled to its end (D252)
-  constructor() { super(); this._err = ''; this._busy = ''; this._all = new Set(); this._shownAt = new WeakMap(); this._order = ''; this._over = new Map(); this._end = new Set(); this._fitsWas = new Map(); }
+  // not measured yet counts as overflowing); _end: the shown-whole rows whose box was scrolled to its end (D252);
+  // _stop: xbind's refusal of an Allow sent from a row (the agent stopped meanwhile): no row offers Allow then;
+  // _rowErr: {id, text} — why a row's Allow decided nothing (what it showed changed), on that row
+  constructor() { super(); this._err = ''; this._busy = ''; this._all = new Set(); this._shownAt = new WeakMap(); this._order = ''; this._over = new Map(); this._end = new Set(); this._fitsWas = new Map(); this._stop = ''; this._rowErr = null; }
   connectedCallback() {
     super.connectedCallback(); this.store.readSessions();
     this._ro = new ResizeObserver(() => this._measure());
   }
   disconnectedCallback() { super.disconnectedCallback(); this._ro?.disconnect(); this._ro = null; }
-  /** rearm(): every permission card, and every row's Send and Deny, waits again (something brought the tray into view — a page's message may). */
+  /** rearm(): every permission card, and every row's Allow and Deny, waits again (something brought the tray into view — a page's message may). */
   rearm() { for (const p of this.renderRoot.querySelectorAll('bx-agent-permits')) p.rearm(); this._shownAt = new WeakMap(); this.requestUpdate(); }
-  // when each row's Send and Deny came into view: they answer as Allow on the sheet does — not before CHOICES.armMs.
+  // when each row's Allow and Deny came into view: they answer as Allow on the sheet does — not before CHOICES.armMs.
   // The list changing — a row gone (the agent can withdraw its own request), one come, the order — moves rows under
   // the pointer: every row's buttons wait again then (D251 review L1)
   willUpdate() {
@@ -86,7 +95,7 @@ export class BxAgentNeeds extends StoreView {
     for (const el of this.renderRoot.querySelectorAll('button[data-send], button[data-deny]')) if (!this._shownAt.has(el)) this._shownAt.set(el, performance.now());
     for (const el of this.renderRoot.querySelectorAll('pre[data-inline-text]')) {
       this._ro?.observe(el);
-      // a Send that becomes clickable (its text scrolled to the end, or the box now showing all of it) waits as a new one
+      // an Allow that becomes clickable (its text scrolled to the end, or the box now showing all of it) waits as a new one
       const li = el.closest('li'), fits = el.dataset.fits, send = li.querySelector('button[data-send]');
       if (fits === 'yes' && this._fitsWas.get(li.dataset.id) !== 'yes' && send) this._shownAt.set(send, performance.now());
       this._fitsWas.set(li.dataset.id, fits);
@@ -94,7 +103,7 @@ export class BxAgentNeeds extends StoreView {
     this._measure();
   }
   // whether each row's text box overflows as it is laid out now — a row whose text the counting calls whole still
-  // offers Show all, not Send, when its box doesn't show all of it on this screen (D252)
+  // offers Show all, not Allow, when its box doesn't show all of it on this screen (D252)
   _measure() {
     let changed = false;
     for (const el of this.renderRoot.querySelectorAll('li[data-id] pre[data-inline-text]')) {
@@ -109,11 +118,16 @@ export class BxAgentNeeds extends StoreView {
     if (this._end.has(id) || el.scrollTop + el.clientHeight < el.scrollHeight - 2) return;
     this._end = new Set([...this._end, id]);
   }
-  // a row's state for Send: 'send' — all of its text is on screen (it fits its box, or it was shown whole and its box
-  // scrolled to its end); 'scroll' — shown whole in a box that must be scrolled to its end first; 'show' — Show all first
+  // what a row allows, if anything: a follow-up's (inPlace, D251), or another request's that its row shows whole (D266)
+  _d(r) { return r.stopped ? null : r.inline || r.allow || null; }
+  // a row's state for Allow: 'send' — all of its text is on screen (it fits its box, or it was shown whole and its box
+  // scrolled to its end; or it has none); 'scroll' — shown whole in a box that must be scrolled to its end first; 'show' — Show all first
   _sendable(r) {
+    const d = this._d(r);
+    if (!d) return 'none';
+    if (!d.text) return 'send';
     const all = this._all.has(r.id), over = this._over.get(r.id) !== false;
-    if (!rowText(r.inline.text, all, r.inline.byXbin).whole) return 'show';
+    if (!rowText(d.text, all, d.byXbin).whole) return 'show';
     if (!over) return 'send';
     if (!all) return 'show';
     return this._end.has(r.id) ? 'send' : 'scroll';
@@ -128,41 +142,51 @@ export class BxAgentNeeds extends StoreView {
     return this.fire('bx-agent-review', { kind: r.kind === 'retry' ? 'request' : r.kind, id: r.id });
   }
 
-  // Send on a follow-up's row (D251): the person's own click, on a button in view for a moment, uncovered, in a window
-  // that has their attention — never Enter, never a script. What the row showed changed since: its sheet shows it as it
-  // is now (nothing was decided)
+  // Allow on a row (D251, D266): the person's own click, on a button in view for a moment, uncovered, in a window that
+  // has their attention — never Enter, never a script. Refused as the sheet's would be, it decides nothing: stopped —
+  // why, in the place of every row's Allow; what the row showed changed since — the list read again, and why on the row
   async _send(e, r) {
-    if (!this._armedClick(e) || this._sendable(r) !== 'send') return; // all of it on screen, or no Send (D251 review H1, D252)
-    this._busy = r.id; this._err = '';
-    // with how much of the text was on screen when its person clicked: xbind allows only all of it (D252)
-    const res = await this.store.approve(r.id, withSeenText(r.inline.body, rowText(r.inline.text, this._all.has(r.id), r.inline.byXbin).shown));
+    const d = this._d(r);
+    if (!d || !this._armedClick(e) || this._sendable(r) !== 'send') return; // all of it on screen, or no Allow (D251 review H1, D252)
+    this._busy = r.id; this._err = ''; this._rowErr = null;
+    // with how much of the text was on screen when its person clicked: xbind allows only all of it (D252, D266)
+    const shownText = d.text ? rowText(d.text, this._all.has(r.id), d.byXbin).shown : '';
+    const res = await this.store.approve(r.id, d.seenText === false ? d.body : withSeenText(d.body, shownText));
     this._busy = '';
     if (res.ok || res.gone) return;
-    if (res.changed) { this.fire('bx-agent-review', { kind: 'request', id: r.id }); return; }
+    if (res.stopped) { this._stop = res.stopped; return; }
+    if (res.changed) {
+      this._all = new Set([...this._all].filter((x) => x !== r.id)); this._end = new Set([...this._end].filter((x) => x !== r.id));
+      this._rowErr = { id: r.id, text: res.error };
+      await this.store.readRequests();
+      this._shownAt = new WeakMap(); // (what it shows now waits as a new row)
+      return;
+    }
     this._err = res.error;
   }
 
+  // Deny (a plan's or admin changes' Reject) on a row: armed as Allow is — the list may move under the pointer
   async _deny(e, r) {
     if (!this._armedClick(e)) return;
-    this._busy = r.id; this._err = '';
-    const res = await this.store.deny(r.id);
+    this._busy = r.id; this._err = ''; this._rowErr = null;
+    const res = r.kind === 'changeset' ? await this.store.reject(r.id) : await this.store.deny(r.id);
     this._busy = '';
     if (!res.ok && !res.gone) this._err = res.error;
   }
 
-  // the follow-up's text: whole when it fits the row (rowText) or once Show all — the goal first, the brief's
-  // standing first paragraph after it — else its first lines and how long it is
-  _inline(r) {
-    const t = rowText(r.inline.text, this._all.has(r.id), r.inline.byXbin);
+  // the row's text: whole when it fits the row (rowText) or once Show all — the goal first, the brief's standing first
+  // paragraph after it — else its first lines and how long it is
+  _inline(r, d) {
+    const t = rowText(d.text, this._all.has(r.id), d.byXbin);
     const state = this._sendable(r);
-    return html`${hiddenLine(r.inline.text)}<pre class="body row small" data-inline-text data-whole=${t.whole ? 'yes' : 'no'} data-fits=${state === 'send' ? 'yes' : 'no'} tabindex="-1"
+    return html`${d.textLabel ? html`<span class="small muted" data-text-label>${d.textLabel}</span>` : nothing}${hiddenLine(d.text)}<pre class="body row small" data-inline-text data-whole=${t.whole ? 'yes' : 'no'} data-fits=${state === 'send' ? 'yes' : 'no'} tabindex="-1"
         @scroll=${(e) => { const was = this._end.has(r.id); this._atEnd(e.currentTarget, r.id); if (!was && this._end.has(r.id)) this.requestUpdate(); }}>${shown(t.lead)}${t.whole ? '' : '…'}</pre>
       ${t.whole && t.opening ? html`<div class="small muted opening" data-inline-opening>${SHEET.opensWith}${shown(t.opening)}</div>` : nothing}
       ${t.note ? html`<span class="small muted" data-inline-note>${t.note}</span>` : nothing}
-      ${state === 'scroll' ? html`<span class="small muted" data-inline-scroll>Scroll to the end of the text to send it</span>` : nothing}`;
+      ${state === 'scroll' ? html`<span class="small muted" data-inline-scroll>Scroll to the end of the text to ${(d.label || 'Send') === 'Send' ? 'send' : 'allow'} it</span>` : nothing}`;
   }
 
-  // Show all: the whole text, in place; Send comes in its place (armed a moment after it shows)
+  // Show all: the whole text, in place; Allow comes in its place (armed a moment after it shows)
   async _showAll(e, r) {
     if (!e.isTrusted) return;
     this._all = new Set([...this._all, r.id]);
@@ -170,24 +194,43 @@ export class BxAgentNeeds extends StoreView {
     this.renderRoot.querySelector(`li[data-id="${r.id}"] [data-inline-text]`)?.focus();
   }
 
+  // what a request's own row shows of it beyond the batch's chips (D266): the line drawn whole, its facts, its text
+  _shows(r) {
+    const a = r.allow;
+    if (!a) return r.inline ? this._inline(r, r.inline) : nothing;
+    return html`${a.line ? html`<div class="mono small line" data-row-line>${shown(a.line)}</div>` : nothing}
+      ${a.parts.length ? html`<span class="parts small muted" data-allow-parts>${a.parts.map((p) => html`<span>${shown(p)}</span>`)}</span>` : nothing}
+      ${a.text ? this._inline(r, a) : a.empty ? html`<span class="small muted" data-inline-empty>${a.textLabel}: ${a.empty}</span>` : nothing}`;
+  }
+
+  // Deny on the left, the quiet one; Review…; Allow — its kind's own word — the primary on the right (or Show all first)
+  _acts(r) {
+    const d = this._d(r), state = this._sendable(r), busy = this._busy === r.id;
+    const noEnter = (e) => { if (e.key === 'Enter') e.preventDefault(); };
+    return html`<span class="acts">${r.deny ? html`<button data-deny data-reject=${r.kind === 'changeset' ? '' : nothing} ?disabled=${busy} @click=${(e) => this._deny(e, r)} @keydown=${noEnter}>${r.deny}</button>` : nothing}
+      <button data-act @click=${() => this._act(r)}>Review…</button>
+      ${!d ? nothing : state !== 'show'
+        ? html`<button class="primary" data-send data-row-allow=${d.kind} aria-label=${d.spoken || d.label || 'Send'} ?disabled=${busy || state !== 'send'} @click=${(e) => this._send(e, r)} @keydown=${noEnter}>${d.label || r.action}</button>`
+        : html`<button class="primary" data-inline-all @click=${(e) => this._showAll(e, r)}>Show all</button>`}</span>`;
+  }
+
   render() {
-    const rows = batch(this.store);
-    const t = batchTitle(rows);
+    const list = needRows(this.store, this._stop);
+    const t = batchTitle(list);
+    const stop = list.length ? list[0].stopped : '', w = stop && list.some((r) => r.deny) ? stopWords(stop, 'request') : null;
     return html`<div class="hd"><h3 data-batch-title>${t.title}</h3>${t.count ? html`<span class="count" data-batch-count>${t.count}</span>` : nothing}
         <span class="small muted grow">oldest first</span>
-        ${t.reviewAll ? html`<button class="primary" data-review-all @click=${() => this.fire('bx-agent-review-all', { items: rows.filter((r) => r.review).map((r) => ({ kind: r.kind, id: r.id })) })}>${t.reviewAll}</button>` : nothing}</div>
-      ${rows.length ? html`<ul class="list" aria-label=${t.title}>${repeat(rows, (r) => `${r.kind}:${r.id}`, (r) => html`<li data-kind=${r.kind} data-id=${r.id} class=${r.inline ? 'inl' : ''}
-          data-inline=${r.inline ? r.inline.kind : nothing}>
+        ${t.reviewAll ? html`<button class="primary" data-review-all @click=${() => this.fire('bx-agent-review-all', { items: list.filter((r) => r.review).map((r) => ({ kind: r.kind, id: r.id })) })}>${t.reviewAll}</button>` : nothing}</div>
+      ${w ? html`<div class="banner warn stopped" role="status" data-stopped=${stop}><bx-icon name="pause"></bx-icon><span><b>${w.title}.</b> ${w.text} ${w.still}</span></div>` : nothing}
+      ${list.length ? html`<ul class="list" aria-label=${t.title}>${repeat(list, (r) => `${r.kind}:${r.id}`, (r) => html`<li data-kind=${r.kind} data-id=${r.id} class=${r.deny || this._d(r) ? 'dec' : ''}
+          data-inline=${(r.inline || r.allow) ? (r.inline || r.allow).kind : nothing}>
         <span class="tx"><b>${r.title}</b>
-          ${r.chips.length ? html`<span class="chips" data-chips>${r.chips.map((c) => html`<span class="chip">${c}</span>`)}${signinName(r.signInId)}</span>` : nothing}
-          ${r.inline ? this._inline(r) : nothing}
+          ${(r.allow ? r.allow.chips : r.chips).length ? html`<span class="chips" data-chips>${(r.allow ? r.allow.chips : r.chips).map((c) => html`<span class="chip">${shown(c)}</span>`)}${signinName(r.signInId)}</span>` : nothing}
+          ${this._shows(r)}
           ${r.parts.length ? html`<span class="parts small muted" data-parts>${r.parts.map((p) => html`<span>${p}</span>`)}</span>` : nothing}
+          ${this._rowErr && this._rowErr.id === r.id ? html`<span class="small err" role="alert" data-row-error>${this._rowErr.text}</span>` : nothing}
           ${r.permits ? html`<bx-agent-permits data-permits .session=${r.id} .agentName=${r.agentName} @bx-agent-permitted=${() => this.store.readSessions()}></bx-agent-permits>` : nothing}</span>
-        ${r.inline ? html`<span class="acts"><button data-act @click=${() => this._act(r)}>Review…</button>
-            <button data-deny ?disabled=${this._busy === r.id} @click=${(e) => this._deny(e, r)} @keydown=${(e) => { if (e.key === 'Enter') e.preventDefault(); }}>Deny</button>
-            ${this._sendable(r) !== 'show'
-              ? html`<button class="primary" data-send ?disabled=${this._busy === r.id || this._sendable(r) !== 'send'} @click=${(e) => this._send(e, r)} @keydown=${(e) => { if (e.key === 'Enter') e.preventDefault(); }}>${r.action}</button>`
-              : html`<button class="primary" data-inline-all @click=${(e) => this._showAll(e, r)}>Show all</button>`}</span>`
+        ${r.deny || this._d(r) ? this._acts(r)
           : r.kind === 'retry' ? html`<button data-retry @click=${() => this.fire('bx-agent-review', { kind: 'request', id: r.id })}>${r.action}</button>`
           : html`<button data-act @click=${() => this._act(r)}>${r.action}</button>`}</li>`)}</ul>`
         : html`<div class="empty" data-empty>Nothing waits for you</div>`}

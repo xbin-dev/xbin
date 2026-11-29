@@ -239,7 +239,9 @@ export class BxAgentChanges extends LitElement {
     if (!cs) return nothing;
     return html`<div class="scrim"></div>
       <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="h" data-view=${this._step ? 'stepup' : this._view} @keydown=${this._key}>
-        <div class="xbar"><bx-icon name="shield"></bx-icon><span data-bar>${cs.plan ? planWords(cs, this._ticks).bar : 'xbin · admin changes'}</span>${this.person ? html`<span class="who">asking ${this.person}</span>` : nothing}</div>
+        <div class="xbar"><bx-icon name="shield"></bx-icon><span data-bar>${cs.plan ? planWords(cs, this._ticks).bar : 'xbin · admin changes'}</span>${this.person ? html`<span class="who">asking ${this.person}</span>` : nothing}
+          ${/* a way out that decides nothing — what Esc does: it waits in the list (D266) */ ''}<button class="xclose" data-close aria-label=${this._view === 'review' ? 'Close — decide later' : 'Close'}
+            title=${this._view === 'review' ? 'Close — decide later' : 'Close'} @click=${() => this._done('later')}><bx-icon name="xmark"></bx-icon></button></div>
         ${this._step ? this._stepUp(cs) : this._view === 'results' ? this._results(cs) : this._review(cs)}
       </div>`;
   }

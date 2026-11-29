@@ -312,6 +312,20 @@ export function startChips(req) {
   return [s.providerName || s.provider || '', s.model ? `model ${s.model}` : '', modeChip(s.asks === true)].filter(Boolean);
 }
 
+/**
+ * signinDecision(req, pick): a start as picked (pickOf's, unless said) asks
+ * its person something about its sign-in that only its sheet can — the
+ * saved sign-in's tick, a trust line, a sign-in first: its sheet draws a
+ * Sign-in row (sessionRows' signin). A row of Waiting for you never starts
+ * such a start (D266): it is Deny and Review… there. The one place that
+ * says it — what else a start's sign-in asks, it asks here.
+ */
+export function signinDecision(req, pick = null) {
+  if (!req || req.kind !== 'session') return false;
+  const s = sess(picked(req, pick || pickOf(req)));
+  return !!sessionRows({ ...req, preview: { ...req.preview, session: s } }).signin || !!s.signInTrust;
+}
+
 // ---- a message to a tile agent that acts without asking ---------------------------------------------
 
 /** signInIdOf(req): the saved sign-in a follow-up's session carries — a message's, a continue's — by id: the chrome names it from the person's own list ('' none). */

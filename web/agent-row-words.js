@@ -1,0 +1,154 @@
+/**
+ * agent-row-words.js — what a row of "Waiting for you" lets its person
+ * decide without opening the sheet (/vendor/agent-row-words.js, D266).
+ * Pure: no DOM, no lit — bx-agent-panels.js draws what these return, node
+ * tests hold them (hack/agent-row-words.test.mjs).
+ *
+ * THE RULE: a row offers Allow only where the row itself shows everything
+ * the approval binds, as xbind reads it — and allows exactly what the sheet
+ * would allow as it first shows (once, its preselection, no tick, nothing
+ * remembered). Anything the sheet would ask a choice of, warn about, or
+ * show that a row can't, keeps the row at Deny and Review…. Deny (Reject
+ * for a plan or admin changes) is on every row that decides: denying needs
+ * no reading. When in doubt, no Allow.
+ *
+ * A follow-up's row (a message, a continue: agent-start-words.js inPlace,
+ * D251) is the model, and its text rule is everyone's: the text whole when
+ * it fits (rowText), else its first lines and Show all; Allow once all of it
+ * was on screen, and the approval says how much was (withSeenText) — xbind
+ * allows only all of it (D252, D266).
+ */
+import { needTitle, reveal, sessionRows, mcpRows, webRows, ownerWords, approveBody, allowLabel, allowSpoken, stopRefusal } from './agent-chrome-words.js';
+import { pickOf, picked, pickBody, modeChip, boundText, signinDecision, textBytes, batch } from './agent-start-words.js';
+import { homeOf, homeQuestion } from './agent-signins.js';
+
+/** ROW_KINDS: the request kinds a row may allow — what else xbind files is the sheet's (a newer kind: Review… alone). */
+export const ROW_KINDS = Object.freeze(['call', 'template', 'web', 'mcp', 'session']);
+/** DECIDES: the request kinds this chrome knows, so a row may deny them (a kind it doesn't know is never decided here). */
+const DECIDES = ['call', 'session', 'template', 'message', 'web', 'mcp'];
+
+const hides = (s) => reveal(s).hidden > 0;
+const onlyKeys = (o, keys) => !!o && typeof o === 'object' && Object.keys(o).every((k) => keys.includes(k));
+// what each kind's preview holds as xbind writes it (delegateapi.go, delegateweb.go, delegatemcp.go): anything else it
+// says — an outside server, a host, a sign-in, a warning, a shape that came later — is the sheet's
+const PREVIEW = Object.freeze({
+  call: ['class', 'reversible', 'tile', 'owner', 'level', 'role', 'standing', 'readWeb', 'warnings'],
+  template: ['class', 'reversible', 'create', 'readWeb'],
+  web: ['class', 'reversible', 'url', 'host', 'orgs', 'why', 'readWeb'],
+  mcp: ['class', 'reversible', 'tile', 'server', 'serverName', 'tool', 'title', 'description', 'readOnly', 'arguments', 'pin', 'changed', 'standing', 'readWeb'],
+});
+const CREATE = ['template', 'path', 'owner', 'partition'];
+const TEXT_TYPES = ['', 'application/json', 'text/plain'];
+
+// a body xbind shows whole, as text the row draws as it is
+function plainBody(req) {
+  const body = String(req.body ?? '');
+  return !req.bodyBinary && req.bodyShown === true && !(req.preview && req.preview.body) && !hides(body) && textBytes(body) === (Number(req.bodySize) || 0);
+}
+
+/**
+ * rowAllow(req): the Allow a row of Waiting for you offers for a pending
+ * request, or null (Deny and Review… only) —
+ *   {kind: 'call' | 'template' | 'web' | 'mcp' | 'start', title, chips,
+ *    line, parts, textLabel, text, empty, byXbin, label, spoken, body,
+ *    seenText}
+ * chips: facts, each an element; line: a mono line drawn whole (the call,
+ * the tile's or server's path; '' none); parts: small facts, each an
+ * element; text: what the row's box shows (rowText rules: whole, or Show
+ * all first); body: what Allow sends but how much of the text was on screen,
+ * which the row adds (withSeenText) where seenText — exactly the sheet's
+ * Allow as it first shows (sheetBody).
+ */
+export function rowAllow(req) {
+  if (!req || req.state !== 'pending' || !ROW_KINDS.includes(req.kind)) return null;
+  const p = req.preview || {};
+  if (p.readWeb || (Array.isArray(p.warnings) && p.warnings.length)) return null; // the sheet says what it may come from, or the warning
+  if (req.kind !== 'session' && !onlyKeys(p, PREVIEW[req.kind])) return null;
+  const once = approveBody(req, 'once');
+  const base = { title: needTitle(req), byXbin: false, label: allowLabel(req, 'once'), spoken: allowSpoken(req, 'once'), body: once, seenText: !!boundText(req) };
+  switch (req.kind) {
+    case 'call': return callRow(req, p, base);
+    case 'template': return templateRow(req, p, base);
+    case 'web': return webRow(req, base);
+    case 'mcp': return mcpRow(req, p, base);
+  }
+  return startRow(req, p, base);
+}
+
+// a tile call: its method and path whole on a line, its body in the box (the lock screen's rule without its size: D241)
+function callRow(req, p, base) {
+  const method = String(req.method || ''), target = String(req.target || '');
+  const ct = String(req.contentType || '').split(';')[0].trim().toLowerCase();
+  if (!req.tile || hides(String(req.tile)) || !method || method === 'GET' || method === 'HEAD' || !target || hides(target) || /[\r\n\t]/.test(target) || !plainBody(req) || !TEXT_TYPES.includes(ct)) return null;
+  if (typeof p.class === 'string' && p.class && !p.class.startsWith('tile-')) return null; // not a write to a tile's API
+  return { ...base, kind: 'call', chips: [], line: `${method} ${target}`, parts: [], textLabel: 'Sends', text: String(req.body ?? ''), empty: 'nothing: the call has no body' };
+}
+
+// a new tile: what xbind read of it — the template, the place, whose — and the body as sent
+function templateRow(req, p, base) {
+  const c = p.create;
+  if (!onlyKeys(c, CREATE) || !plainBody(req) || hides(String(c.template || '')) || hides(String(c.path || ''))) return null;
+  return { ...base, kind: 'template', chips: [c.template ? `template ${c.template}` : 'the default template', `owned by ${ownerWords(req)}`], line: c.path ? String(c.path) : 'xbin picks its place',
+    parts: [], textLabel: 'Sends', text: String(req.body ?? ''), empty: 'nothing: the call has no body' };
+}
+
+// a web page: its whole address in the box, why xbin asks
+function webRow(req, base) {
+  const w = webRows(req);
+  if (!w.url || [w.url, w.host, w.why].some(hides)) return null;
+  return { ...base, kind: 'web', chips: [], line: '', parts: [w.why], textLabel: 'Address', text: w.url, empty: '' };
+}
+
+// an MCP tool of the workspace's own tiles: the server, the tool, its mark, the arguments as sent. An outside server's,
+// a tool that changed since, is the sheet's
+function mcpRow(req, p, base) {
+  const m = mcpRows(req);
+  if (m.outside || m.changed.length || !m.tool || [m.server, m.path, m.tool, m.arguments].some(hides)) return null;
+  return { ...base, kind: 'mcp', chips: [m.server, `tool ${m.tool}`], line: m.path, parts: [m.marked], textLabel: 'Arguments', text: m.arguments, empty: '' };
+}
+
+// a tile agent's start, as its sheet PRESELECTS it — the coding agent, its model and mode, the network, the brief — and
+// nothing else the sheet would have its person choose: no sign-in to tick or sign in first (signinDecision), no trust
+// line, no Home question, no bypass mode, no suggestion not taken, no resume or session to continue (the continue's own
+// row), nothing the sheet doesn't show (a VM, a GPU). Start never ticks a sign-in and remembers nothing
+function startRow(req, p, base) {
+  const s = p.session || {};
+  const hs = s.choices && Array.isArray(s.choices.harnesses) ? s.choices.harnesses : [];
+  if (!hs.length || s.continue || s.resume || s.modeNotTaken || s.resumeModeNotTaken || s.vm || s.gpu || homeQuestion(req) || signinDecision(req)) return null;
+  const pick = pickOf(req);
+  const h = hs.find((x) => x.id === pick.harness);
+  const mode = h && (h.modes || []).find((m) => m.id === pick.mode);
+  if (!h || !mode || mode.explicit) return null;
+  const eff = picked(req, pick), r = sessionRows(eff), es = eff.preview.session;
+  if (hides(r.brief) || hides(String(h.name || '')) || hides(String(s.tile || req.tile || ''))) return null;
+  const home = homeOf(req);
+  return { ...base, kind: 'start', title: base.title, label: 'Start', spoken: 'Start',
+    chips: [h.name || h.id, pick.model ? `model ${pick.model}` : 'its default model', `mode ${mode.name || mode.id || 'its own default'}`, modeChip(es.asks === true)],
+    line: String(s.tile || req.tile || ''),
+    parts: [r.network, r.others, ...(home && home.mode !== 'own' ? ['A fresh home here: nothing from your home is visible to this tile.'] : []), r.briefBy].filter(Boolean),
+    textLabel: 'What it will be told', text: r.brief, empty: '(nothing: it starts without a message)', byXbin: s.briefBy === 'xbin',
+    body: { ...approveBody(eff, 'once'), ...pickBody(req, pick) }, seenText: true };
+}
+
+/** rowDeny(row): the row's quiet decision — 'Deny' a request of a kind this chrome knows, 'Reject' a proposed plan or admin changes, '' none. */
+export function rowDeny(row, req = null) {
+  if (row.kind === 'changeset') return row.review ? 'Reject' : '';
+  return row.kind === 'request' && req && DECIDES.includes(req.kind) ? 'Deny' : '';
+}
+
+/**
+ * rows(store): the batch (agent-start-words.js batch) as the dock's list
+ * draws it — each row with deny (rowDeny) and, for a request whose row
+ * shows all it binds, allow (rowAllow); a follow-up keeps its inline
+ * (inPlace). stopped: why nothing can be allowed now ('' when it can,
+ * stopRefusal) — then no row offers Allow; Deny stays.
+ */
+export function rows(store, stopped = '') {
+  const reqs = (store && store.requests) || [];
+  const stop = stopped || stopRefusal(store && store.state);
+  return batch(store).map((r) => {
+    const req = r.kind === 'request' ? reqs.find((x) => x.id === r.id) : null;
+    const allow = req && !r.inline ? rowAllow(req) : null;
+    return { ...r, deny: rowDeny(r, req), ...(allow ? { allow } : {}), stopped: stop };
+  });
+}

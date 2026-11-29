@@ -7445,3 +7445,64 @@ here: cut from the old end, never reword.
   - **Staying unencrypted through the upgrade**: `XBIN_HOMES_ENCRYPT=off`
     in `/etc/xbin/xbin.env` before it — never the flag, which v0.3.85
     refuses.
+
+- **D266 — A row of Waiting for you offers Allow only where it showed
+  everything the approval binds; Deny always (2026-11-29; the owner's
+  issues "Approval list - no way to Deny/Approve straight from the list"
+  and "When viewing approval there is no way to close the approval window,
+  only Deny/Start").** web/agent-row-words.js (the rule), bx-agent-panels.js
+  (the rows), bx-agent-approve.js and bx-agent-changes.js (the ×),
+  internal/server/startchoice.go boundText (xbind's side).
+  - **Deny on every row that decides** — a request of a kind the chrome
+    knows; Reject for a proposed plan or admin changes: denying needs no
+    reading. Order everywhere: Deny (quiet) left, Review…, the Allow
+    primary right.
+  - **Allow only where the row shows all the approval binds**, as xbind
+    read it, and only what the sheet's Allow sends as the sheet first
+    shows: once, a start's preselection, no sign-in tick, no Home answer,
+    nothing remembered. Per kind: a tile call — method and path whole, a
+    text body (bodyShown, whole, JSON / plain text / none), a preview with
+    nothing a tile call's doesn't hold (the lock screen's key list, D241,
+    without its notification-sized bounds: the web's row has Show all); a
+    new session's start — the coding agent, model and mode as preselected
+    (chips), the network, the brief; a new tile — template, place, owner,
+    body; a web page — the whole address and why xbin asks; an MCP tool of
+    the workspace's tiles — server, tool, its mark, the arguments. A text
+    follows the follow-up rows' rule (D251/D252): whole when it fits, else
+    its first lines and Show all, then Allow once all of it was on screen.
+  - **What keeps a row at Deny and Review…**: whatever the sheet would ask
+    a choice of or warn about — a saved sign-in's tick or a sign-in first
+    (`signinDecision` in agent-start-words.js, the one predicate; the
+    sign-in line's work extends it there), a trust line, a Home question, a
+    bypass mode preselected or suggested and not taken, a resume, a session
+    to continue (its own row), a VM or GPU, a body nobody can read, hidden
+    characters, another content type, a warning, `readWeb`, an outside MCP
+    server, a tool that changed, a preview key the row doesn't know, an
+    older xbind's start without choices; plans and admin changes (ticks).
+    When in doubt, no Allow. The wider choices (always this action, this
+    tool, every change to a tile) are the sheet's only.
+  - **Held like the sheet's Allow**: a row's buttons answer only the
+    person's own click, ARM_MS after the row shows and again when the list
+    changes, never Enter (the follow-up rows' code path). Stopped (state,
+    or a 409 {refusal} to a row's Allow): no row offers Allow, the list
+    says why once. A 409 {changed, reload}: nothing decided, the list read
+    again, xbind's words on the row.
+  - **xbind holds it** (the follow-up rows' mechanism, extended): with
+    `knows: ["seen-text"]` an approve says `seen.textLen` for a tile call's
+    and a new tile's body, a web page's address and an MCP tool's
+    arguments too (boundText), required there (400) and only the whole
+    length allowed (409 {changed: "text"}); without the word nothing
+    changes for those kinds — no client up to now said it for them, so no
+    older client is refused (the 4000-character rule of D253 stays the
+    brief's and the message's). The web's sheet says it too, so a row and
+    the sheet send one body. `takes` names it `seen-text-kinds` for the app.
+  - **The ×**: the approval sheet and the plan / admin changes review have
+    a close control in their bar, "Close — decide later" — exactly Esc
+    (`later`): it waits in the list, a Review all goes on. No third button
+    between Deny and Allow.
+  - **Rejected**: the lock screen's fit as the row's gate (four short lines:
+    the web's row can show more with Show all, and holds it to xbind's
+    length); Allow on a start that offers the saved sign-in, unticked (it
+    would decide the tick by leaving it); "always" from a row.
+  - **Not here**: the app's Needs you (a separate change; the app's rows
+    keep their smaller fit, D253).

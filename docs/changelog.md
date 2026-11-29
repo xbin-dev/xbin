@@ -12,6 +12,20 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-29
 
+- **Workspace agent: decide from Waiting for you** (D266). Every row that
+  is a decision has **Deny** (a plan's or admin changes' **Reject**) on its
+  left and **Review…**; a row whose request it shows whole — a tile call's
+  method, path and body, a tile agent's start as its sheet preselects it
+  (coding agent, model and mode as chips, the network, the brief), a new
+  tile, a web page's address, an MCP tool of the workspace's tiles and its
+  arguments — offers its **Allow** on its right (Allow once, Start, Create
+  the tile, Read this page), armed like the sheet's, after **Show all** for
+  a text longer than the row. Anything the sheet would have you choose — a
+  saved sign-in's tick, a trust line, a Home question, a wider "always" —
+  stays on the sheet ([workspace-agent.md](/docs/workspace-agent.md#using-it)).
+- **Workspace agent: the approval sheet and the review of admin changes or
+  a plan have a ×** (*Close — decide later*): what Esc does — nothing is
+  decided, it waits in the list, and a Review all goes on to the next.
 - **Delegation API: `seen.textLen` is held for every kind with a text**
   (D266). An approve that says `knows: ["seen-text"]` now says how much of
   a tile call's or a new tile's body, a web page's address or an MCP tool's

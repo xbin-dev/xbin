@@ -77,6 +77,10 @@ export const chromeCss = css`
   .xbar { display: flex; align-items: center; gap: 8px; padding: 4px 12px; background: var(--bx-text, #E9EAF0); color: var(--bx-bg, #0B0C12);
     font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; }
   .xbar .who { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; }
+  /* the sheet's and the review's way out that decides nothing (D266): at the bar's end, in its ink */
+  .xbar .xclose { margin: -2px -8px -2px auto; min-height: 24px; min-width: 24px; padding: 0 4px; justify-content: center; border: 0; background: none; color: inherit; }
+  .xbar .who ~ .xclose { margin-left: 4px; }
+  .xbar .xclose:hover:not(:disabled) { background: none; box-shadow: inset 0 0 0 1px currentColor; }
   .rows { display: grid; grid-template-columns: minmax(72px, max-content) 1fr; gap: 6px 12px; }
   .rows > dt { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); padding-top: 1px; }
   .rows > dd { margin: 0; min-width: 0; }

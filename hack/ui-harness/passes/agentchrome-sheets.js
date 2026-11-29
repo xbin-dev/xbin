@@ -7,6 +7,8 @@
 // a state the chrome doesn't know is not decidable. Split out of
 // agentchrome.js for its size (the 1000-line cap).
 
+const { rowChecks } = require('./agentchrome-rows'); // deciding from Waiting for you (D266)
+
 // review(page, kind, id): the dock opens a request or change set — asked, not awaited in the page: the sheet is waited
 // for by its selector (an evaluate that awaited the dock's fetch lost its context now and then, with no navigation)
 const review = (page, kind, id) => page.evaluate(([k, i]) => { document.querySelector('bx-agent-dock').review(k, i); }, [kind, id]);
@@ -178,6 +180,7 @@ async function sheetChecks({ page, S, check, refresh, sentTo, armed, text, shot,
     check(JSON.stringify(sentTo(/m4\/approve$/).map((c) => c.body)) === JSON.stringify([seenAll({ grant: 'once' }, '{\n  "id": "T-7",\n  "text": "fixed"\n}')]), `[${width}] …allowed once ({grant: once}, all of its arguments on screen)`);
     S.requests = S.requests.filter((r) => r.id !== 'm4'); await refresh();
     await signinChecks({ page, S, check, refresh, sentTo, armed, text, shot, width, tag, iso, SHEET });
+    await rowChecks({ page, S, check, refresh, sentTo, armed, text, shot, width, tag, iso, SHEET });
 }
 
 // ---- saved coding-agent sign-ins in the chrome (D230): a start that would use one names it on the sheet — xbind's
