@@ -324,3 +324,41 @@ test('Try again says what its sheet shows: a new session stays a new session, a 
   assert.equal(S.sheetBody(pending, S.pickOf(pending), 'Goal: tic tac toe').continue, true);
   assert.match(S.SHEET.olderXbind, /older than this app/);
 });
+
+test('a tile agent the person\'s agent started that waits for their sign-in is a row of the batch: Sign in…, nothing else to decide (D267)', () => {
+  const rows = S.batch({ sessions: [
+    { id: 's1', cwd: 'apps/crm', provider: 'claude', origin: 'agent', status: 'error', needsSignin: true, created: at('10:40:00') },
+    { id: 's2', cwd: 'apps/x', provider: 'claude', status: 'error', needsSignin: true }, // their own session: its tab shows the card
+  ] }, NOW);
+  assert.equal(rows.length, 1);
+  const [r] = rows;
+  assert.deepEqual([r.kind, r.id, r.tile, r.action, r.review, r.signin, !!r.permits], ['session', 's1', 'apps/crm', 'Sign in…', false, true, false]);
+  assert.equal(r.title, 'Claude Code on apps/crm needs you to sign in');
+  assert.deepEqual(r.chips, ['started by your agent']);
+  noDot(r, 'the sign-in row');
+  assert.equal(S.batchTitle(rows).count, 1);
+});
+
+test('a start that would begin signed out says so, and starting so is the secondary choice in its own words; a sign-in saved on the sheet is offered, unticked (D267)', () => {
+  const req = start({ provider: 'gemini', providerName: 'Gemini CLI', mode: 'default', signIn: 'needed', signInId: '' });
+  const pick = { ...S.pickOf(req), harness: 'gemini', mode: 'default' };
+  // gemini's choice offers si_1 (the fixture): ticked, it starts signed in; unticked, signed out
+  assert.equal(S.signedOutStart(req, pick, {}), 'Gemini CLI');
+  assert.equal(S.signedOutStart(req, pick, { signin: true }), '');
+  assert.equal(S.signedOutStart(req, { ...pick, harness: 'codex', mode: 'read-only' }, {}), '', "the workspace's model serves codex: nothing to sign in to");
+  assert.equal(S.signedOutStart({ ...req, state: 'failed' }, pick, {}), '', 'a Try again is not asked again');
+  assert.ok(S.SIGNED_OUT.start.startsWith('Start signed out'));
+  noDot(S.SIGNED_OUT.line('Claude Code'), 'the signed-out line');
+  // nothing offered for claude yet: a sign-in saved on the sheet is offered as xbind would offer it now
+  const bare = start({ provider: 'claude', providerName: 'Claude Code', signIn: 'needed', signInId: '', choices: { harnesses: [{ id: 'claude', name: 'Claude Code', signIn: 'needed', modes: [] }] } });
+  const cpick = { ...S.pickOf(bare), harness: 'claude' };
+  assert.equal(S.signedOutStart(bare, cpick, { signin: true }), 'Claude Code', 'no line to tick: still signed out');
+  const saved = { id: 'si_new', harness: 'claude', name: 'Claude Code', default: true };
+  const offered = S.offerSaved(bare, saved, { inject: true });
+  assert.equal(S.picked(offered, cpick).preview.session.signInId, 'si_new');
+  assert.equal(S.signedOutStart(offered, cpick, { signin: true }), '');
+  assert.equal(S.offerSaved(bare, { ...saved, default: false }, { inject: true }), bare, 'not the default: xbind would offer another');
+  assert.equal(S.offerSaved(bare, saved, { inject: false, why: 'switched off' }), bare, "it couldn't go in here");
+  const trust = { tile: 'apps/eui', basis: 'tb2_x', allowed: true };
+  assert.deepEqual(S.picked(S.offerSaved(bare, saved, { inject: false, trust }), cpick).preview.session.signInTrust, trust, 'the trust line, where the tile asks for it');
+});

@@ -438,7 +438,7 @@ export class BxAgentSignin extends LitElement {
     if (not) return not;
     const here = this._here, stale = this._stale;
     const was = stale ? (stale.refusedAt ? `${this.provider || this._harness.name} refused your saved sign-in ${stale.name} when a session last used it: sign in again — the new one becomes your default. ` : `Your saved sign-in ${stale.name} expired: sign in again. `) : '';
-    if (this.byAgent && this._mayUse) return `${was}${here && here.trust && !here.inject ? "On this tile xbin asks first whether you trust its source." : ''}`.trim();
+    if (this.session && this._mayUse && (this.byAgent || this._usable)) return `${was}${here && here.trust && !here.inject ? "On this tile xbin asks first whether you trust its source." : ''}`.trim();
     if (here && here.trust && here.trust.allowed) return "A sign-in saved with xbind is used on this tile once you trust its source — xbin asks after you sign in.";
     if (here && !here.inject) return `A sign-in saved with xbind isn't used on this tile: ${here.why}.`;
     if (this._primary === 'saved') return `xbind keeps the sign-in sealed and uses it for your coding agents — on a tile that isn't only yours, once you trust it.${this._data.unisolated ? ' This workspace runs without sandboxes (a development workspace): everything it runs could read it.' : ''}`;
@@ -455,13 +455,15 @@ export class BxAgentSignin extends LitElement {
     const canPaste = this._canSave && (this._harness?.keys || []).length > 0;
     const retry = () => (this._how === 'saved' ? this.startSaved() : this.start());
     const label = primary === 'tile' && this._canSave ? 'Sign in on this tile' : primary === 'paste' ? 'Paste a key' : 'Sign in';
-    // a session the person's workspace agent started (D267): what goes in is their act here, armed like Allow
-    const mine = this.byAgent && this._canSave && this._mayUse, use = mine ? this._usable : null;
+    // a session this card signs in for (D267): a usable saved sign-in is offered first — never a new one minted beside
+    // it ("Sign in again instead" is the secondary path); on one the person's workspace agent started, signing in here
+    // puts it in too. Their act here, armed like Allow
+    const mine = !!this.session && this._canSave && this._mayUse, use = mine ? this._usable : null;
     return html`<div class="box" data-phase=${p} data-how=${this._how} data-by-agent=${this.byAgent ? 'true' : nothing}>
       <div class="row">
         <span class="msg">${p === 'done' ? nothing : html`<bx-icon name="warning"></bx-icon>`}<b>Sign in to ${name}</b></span>
         ${p === 'idle' && use ? html`<button class="go use" data-armed=${`use|${use.id}`} aria-disabled="true" @click=${(e) => this._useClick(e, use)} @keydown=${this._armed.key}>Use my ${use.name} sign-in in this session</button>`
-          : p === 'idle' && mine && guided ? html`<button class="go start" data-armed="signin-use" aria-disabled="true" @click=${(e) => this._signInUse(e)} @keydown=${this._armed.key}>Sign in and use it in this session</button>`
+          : p === 'idle' && mine && this.byAgent && guided ? html`<button class="go start" data-armed="signin-use" aria-disabled="true" @click=${(e) => this._signInUse(e)} @keydown=${this._armed.key}>Sign in and use it in this session</button>`
           : p === 'idle' && primary ? html`<button class="go start" @click=${() => this._go()}>${label}</button>` : nothing}
         ${p === 'failed' || p === 'ended' || p === 'error' ? html`<button class="go retry" @click=${retry}>Try again</button>` : nothing}
         ${p === 'old' ? html`<button class="go fallback" @click=${() => this._terminal(true)}>Sign in in a terminal</button>` : nothing}
@@ -625,6 +627,7 @@ export class BxAgentSignin extends LitElement {
       get trusting() { return s._trusting; },
       get use() { return s._use; }, // a saved sign-in chosen for this session that waits for the trust card (D267)
       get byAgent() { return !!s.byAgent; },
+      get usable() { return s._usable; }, // the saved default this card offers first (null: none that would serve)
       start: () => s.start(), // the tile's own sign-in (D178)
       startSaved: (name) => s.startSaved(name), // xbind's guided sign-in
       go: () => s._go(), // the card's main button

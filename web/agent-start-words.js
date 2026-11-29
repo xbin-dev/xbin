@@ -32,6 +32,8 @@ export function askedParts(x, now = Date.now()) {
 export { askedJoined };
 
 const sess = (req) => (req && req.preview && req.preview.session) || {};
+// the coding agents' names where a row carries only the id (a session row: GET /term/sessions)
+const PROVIDER_NAMES = Object.freeze({ claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', opencode: 'OpenCode' });
 
 /**
  * pickOf(req): the sheet's first pick for a start — what xbind preselected
@@ -282,6 +284,44 @@ export function briefOf(req) {
   return sessionRows(req).brief;
 }
 
+// ---- a start that would begin signed out (D267) ----------------------------------------------------
+
+/** SIGNED_OUT: the sheet's words for a start whose coding agent would begin signed out — said above its buttons. */
+export const SIGNED_OUT = Object.freeze({
+  line: (name) => `${name} would start signed out, and your workspace agent can't sign it in. Use your sign-in for this session above, or sign in there. Started signed out, it waits for you to sign in, its brief held until you do.`,
+  start: 'Start signed out — it will wait for you to sign in',
+});
+
+/**
+ * signedOutStart(req, pick, ticks): the coding agent's name when the start as
+ * picked would begin signed out — xbind says it needs a sign-in (signIn
+ * "needed") and no saved sign-in is ticked for it — else ''. Not for a
+ * session the start continues (it has its own), nor a Try again.
+ */
+export function signedOutStart(req, pick, ticks) {
+  if (!req || req.kind !== 'session' || req.state === 'failed') return '';
+  const p = pick ? picked(req, pick) : req, s = sess(p);
+  if (s.continuing || (pick && s.continue && s.continue.session && pick.cont && pick.harness === s.continue.provider)) return '';
+  return s.signIn === 'needed' && !(ticks && ticks.signin && s.signInId) ? (s.providerName || s.provider || 'The coding agent') : '';
+}
+
+/**
+ * offerSaved(req, signin, here): req as xbind would offer it once the person
+ * saved signin — their default for its coding agent — on the sheet: the
+ * start's "Use my … sign-in for this session" line, unticked, and the trust
+ * line where the tile asks for it (here: GET /agent/signins?tile=…'s
+ * `here`). req as it was where a saved sign-in can't go into a session there.
+ */
+export function offerSaved(req, signin, here) {
+  const s = sess(req);
+  if (!signin || !signin.default || req.kind !== 'session') return req;
+  const trust = here && !here.inject && here.trust && here.trust.allowed ? here.trust : null;
+  if (here && !here.inject && !trust) return req;
+  const offer = { signInId: signin.id, signInTrust: trust };
+  const harnesses = harnessesOf(s).map((h) => (h.id === signin.harness ? { ...h, ...offer } : h));
+  return { ...req, preview: { ...req.preview, session: { ...s, ...(s.provider === signin.harness ? offer : {}), ...(s.choices ? { choices: { ...s.choices, harnesses } } : {}) } } };
+}
+
 /**
  * startChips(req): a pending start as the batch's chips — the coding agent
  * it would run on and whether it asks ([] for anything else).
@@ -437,6 +477,12 @@ export function batch({ requests = [], failed = [], changesets = [], sessions = 
       parts: [...String(w.note || '').split(' · ').filter(Boolean), e > now ? `expires in ${left(e - now)}` : ''].filter(Boolean) });
   }
   for (const s of sessions) {
+    if (s.needsSignin && s.origin === 'agent') { // signed out: only its person can sign it in (D267) — Sign in… opens its card in the tile's Agent tab
+      const tile = s.cwd || s.tile || '', name = s.providerName || PROVIDER_NAMES[s.provider] || s.provider || 'The tile agent';
+      rows.push({ kind: 'session', id: s.id, tile, title: `${name} on ${tile || 'a tile'} needs you to sign in`, chips: ['started by your agent'],
+        parts: ['only you can sign in', 'its brief is sent once you do'], action: 'Sign in…', review: false, signin: true, at: toMs(s.waitingSince || s.updated || s.created) });
+      continue;
+    }
     if (!(s.pending > 0 || s.questions > 0 || s.status === 'waiting_permission')) continue;
     const t = String(s.cwd || s.tile || '').split('/').filter(Boolean).pop() || 'A tile';
     const name = s.providerName || s.provider || 'the tile agent';

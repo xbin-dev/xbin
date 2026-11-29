@@ -38,7 +38,8 @@ const (
 
 type fakeSignins struct {
 	mu      sync.Mutex
-	by      map[string]*signins.Credential // user\x00harness → the default
+	by      map[string]*signins.Credential   // user\x00harness → the default
+	others  map[string][]*signins.Credential // user\x00harness → the others (add)
 	uses    []signins.UseRow
 	refused []string // id: words
 	useErr  error
@@ -116,10 +117,27 @@ func (f *fakeSignins) put(user, harness, name, env, kind, secret string) {
 
 func (f *fakeSignins) get(user, harness, id string) *signins.Credential {
 	c := f.by[user+"\x00"+harness]
-	if c == nil || (id != "" && c.ID != id) {
+	if id != "" && (c == nil || c.ID != id) {
+		for _, o := range f.others[user+"\x00"+harness] { // the ones that aren't the default (add)
+			if o.ID == id {
+				return o
+			}
+		}
 		return nil
 	}
 	return c
+}
+
+// add keeps one more sign-in of user's for harness beside the default, as
+// the store saves a second one: not the default.
+func (f *fakeSignins) add(user, harness, name, env, kind, secret string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.others == nil {
+		f.others = map[string][]*signins.Credential{}
+	}
+	f.others[user+"\x00"+harness] = append(f.others[user+"\x00"+harness], &signins.Credential{Secret: secret,
+		Signin: signins.Signin{ID: "si_" + name, Harness: harness, Name: name, Env: env, Kind: kind, CreatedAt: time.Now().UnixMilli()}})
 }
 
 func (f *fakeSignins) Peek(user, harness, id string) (*signins.Signin, error) {

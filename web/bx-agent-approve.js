@@ -56,7 +56,7 @@ import '/vendor/agent-signin.js';
 import { uncovered } from '/vendor/agent-armed.js';
 import { trustWords, offerWords } from '/vendor/agent-signins.js';
 import { homeRow, homeBody, homeQuestion } from '/vendor/agent-home-line.js';
-import { pickOf, picked, startView, choose, contChoice, messageView, askedParts, sheetBody, sheetHeading, SHEET } from '/vendor/agent-start-words.js';
+import { pickOf, picked, startView, choose, contChoice, messageView, askedParts, sheetBody, sheetHeading, SHEET, signedOutStart, offerSaved, SIGNED_OUT } from '/vendor/agent-start-words.js';
 import {
   CHOICES, DURATIONS, tile, levelWords, sends, undoWords, grantChoices, allowLabel, allowSpoken, approveBody, widerWords, sessionRows, settled,
   stopRefusal, stopWords, reveal, HIDDEN_NOTE, clipText, clipNote, ownerWords, webRows, mcpRows, READ_WEB, TRY_AGAIN,
@@ -108,7 +108,7 @@ export const signinRow = (r, ticks = null) => {
   if (!r.signin) return nothing;
   if (!r.signin.offer) {
     return html`<dt>Sign-in</dt><dd data-row="signin"><div class="small">${r.signin.text}</div>
-      <bx-agent-signin harness=${r.signin.harness} provider=${r.signin.name}></bx-agent-signin></dd>`;
+      <bx-agent-signin harness=${r.signin.harness} provider=${r.signin.name} component=${r.signin.tile || nothing}></bx-agent-signin></dd>`;
   }
   const o = offerWords(r.signin), t = ticks || {};
   const w = r.signin.trust ? trustWords(r.signin.trust, r.signin.name, '', !!t.all) : null;
@@ -199,6 +199,18 @@ export class BxAgentApprove extends LitElement {
     this._timer = 0;
     this.store = agentStore();
     this._widen = new WidenGuard(this); // the wider standing choices
+    this.addEventListener('bx-signin-done', (e) => this._signedHere(e)); // a sign-in made on this sheet's card (D267)
+  }
+
+  // the person saved a sign-in on this sheet: the start offers it as xbind would now — its line, unticked (the pick stays)
+  async _signedHere(e) {
+    const sg = e.detail && e.detail.saved;
+    if (!sg || !this.request || this.request.kind !== 'session') return;
+    const next = offerSaved(this.request, sg, e.detail.here), keep = this._pick;
+    if (next === this.request) return;
+    this.request = next;
+    await this.updateComplete;
+    this._pick = keep;
   }
 
   willUpdate(ch) {
@@ -406,7 +418,8 @@ export class BxAgentApprove extends LitElement {
         ${this._tileRow(req)}
         ${v && v.continuing ? nothing : homeRow(req, { ...this._ticks, guard: this._widen, set: (patch) => { this._ticks = { ...this._ticks, ...patch }; } })}
         ${/* with a Home line, trusting the tile is its question: the sign-in's own trust line is not drawn beside it (D255) */
-          v && v.continuing ? nothing : signinRow(homeQuestion(req) && r.signin ? { ...r, signin: { ...r.signin, trust: null } } : r, { ...this._ticks, guard: this._widen, set: (patch) => { this._ticks = { ...this._ticks, ...patch }; } })}
+          v && v.continuing ? nothing : signinRow(homeQuestion(req) && r.signin ? { ...r, signin: { ...r.signin, trust: null } } : r.signin && !r.signin.offer ? { ...r, signin: { ...r.signin, tile: req.tile || '' } } : r,
+            { ...this._ticks, guard: this._widen, set: (patch) => { this._ticks = { ...this._ticks, ...patch }; } })}
         ${/* a new start's network and tile APIs: a continued session keeps its own, which its chips say (D253) */
           v && v.continuing ? nothing : html`<dt>Network</dt><dd>${r.network}</dd>
         <dt>Other tiles</dt><dd>${r.others}</dd>`}
@@ -496,11 +509,13 @@ export class BxAgentApprove extends LitElement {
     const unread = this._unread(req);
     const on = this._armed && !this._busy && !unread;
     const when = req.kind === 'call' || req.kind === 'mcp' ? askedParts(req) : ['asked every time', ...(req.kind === 'session' ? ['change in Preferences'] : [])];
-    const label = req.state === 'failed' ? TRY_AGAIN : v ? v.label : req.kind === 'message' ? messageView(req).label : allowLabel(req, this._choice);
-    return html`<div class="foot">
+    // a start that would begin signed out (D267): said above the buttons, and starting so is the secondary choice, in its own words
+    const out = this.stopped ? '' : signedOutStart(req, this._pick, this._ticks);
+    const label = out ? SIGNED_OUT.start : req.state === 'failed' ? TRY_AGAIN : v ? v.label : req.kind === 'message' ? messageView(req).label : allowLabel(req, this._choice);
+    return html`${out ? html`<div class="banner warn" role="status" data-signed-out><bx-icon name="warning"></bx-icon><span>${SIGNED_OUT.line(out)}</span></div>` : nothing}<div class="foot">
       <span class="when small muted">${unread ? html`<span data-unread>${SHEET.unread}</span>` : when.map((x) => html`<span>${x}</span>`)}</span>
       ${/* the quiet one — filled only where nothing can be allowed and it is the sheet's one button (as the app's) */ ''}<button data-deny class=${this.stopped ? 'primary' : ''} ?disabled=${this._busy} @click=${this._deny}>Deny</button>
-      ${this.stopped ? this._stop() : html`<button class="primary arming" data-allow=${this._choice} aria-disabled=${on ? 'false' : 'true'} aria-label=${v || req.kind === 'message' ? label : allowSpoken(req, this._choice)}
+      ${this.stopped ? this._stop() : html`<button class=${out ? 'arming' : 'primary arming'} data-allow=${this._choice} data-signed-out=${out ? 'true' : nothing} aria-disabled=${on ? 'false' : 'true'} aria-label=${v || req.kind === 'message' || out ? label : allowSpoken(req, this._choice)}
         @click=${this._allow}>${shown(label)}</button>`}
     </div>`;
   }
