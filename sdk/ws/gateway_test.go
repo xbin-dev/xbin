@@ -4,7 +4,6 @@ import (
 	"context"
 	"net"
 	"net/http"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -15,7 +14,7 @@ import (
 // Dial through xbin.Client(): the handshake goes to the gateway socket with
 // the instance's bearer token, as a backend reaches another tile.
 func TestDialThroughGateway(t *testing.T) {
-	sock := filepath.Join(t.TempDir(), "gw.sock")
+	sock := sockPath(t, "gw.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)

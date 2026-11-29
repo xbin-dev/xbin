@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -25,7 +24,7 @@ import (
 // Client() at it, with the instance token "tok".
 func fakeGateway(t *testing.T, h http.Handler) *Sandboxes {
 	t.Helper()
-	sock := filepath.Join(t.TempDir(), "gw.sock")
+	sock := sockPath(t, "gw.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)
@@ -714,7 +713,7 @@ func TestSandboxForward(t *testing.T) {
 	}
 
 	// xbind unreachable: 503 unavailable in the contract's shape
-	t.Setenv("XBIN_GATEWAY", filepath.Join(t.TempDir(), "nothing.sock"))
+	t.Setenv("XBIN_GATEWAY", sockPath(t, "nothing.sock"))
 	clientOnce = sync.Once{}
 	down := SandboxAPI().Sandbox("sb-1")
 	mgr2 := fakeManager(t, func(w http.ResponseWriter, r *http.Request) { down.Forward(w, r, TarRoute(), nil) })

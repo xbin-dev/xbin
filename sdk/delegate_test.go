@@ -8,7 +8,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -20,7 +19,7 @@ import (
 // delegation API; every refusal xbind gives is an error a caller can tell
 // apart.
 func TestDelegateClient(t *testing.T) {
-	sock := filepath.Join(t.TempDir(), "gw.sock")
+	sock := sockPath(t, "gw.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)

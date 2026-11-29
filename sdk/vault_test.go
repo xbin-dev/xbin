@@ -5,7 +5,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"path/filepath"
 	"sync"
 	"testing"
 )
@@ -14,7 +13,7 @@ import (
 // gateway with the instance token — the way a settings page stores a token
 // (frames can't reach the vault API, D30).
 func TestSetDeleteSecret(t *testing.T) {
-	sock := filepath.Join(t.TempDir(), "gw.sock")
+	sock := sockPath(t, "gw.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)

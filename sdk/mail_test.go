@@ -7,7 +7,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -17,7 +16,7 @@ import (
 // mailGateway serves the mail routes as answer says, recording each call.
 func mailGateway(t *testing.T, answer func(method, path string) (int, string)) func() []string {
 	t.Helper()
-	sock := filepath.Join(t.TempDir(), "gw.sock")
+	sock := sockPath(t, "gw.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)
@@ -182,7 +181,7 @@ func stalledGateway(t *testing.T, body bool) {
 	release := make(chan struct{})
 	mailGateway(t, func(string, string) (int, string) { <-release; return 200, `{}` })
 	if body {
-		sock := filepath.Join(t.TempDir(), "stall.sock")
+		sock := sockPath(t, "stall.sock")
 		ln, err := net.Listen("unix", sock)
 		if err != nil {
 			t.Fatal(err)
