@@ -302,4 +302,12 @@ final class WorkspaceNav {
         entries[depth - 1].panel = .surface(.agent(cwd: cwd, session: session))
         return true
     }
+
+    /// The session this window shows was restarted — its person's sign-in
+    /// went into it (D267) — so the new one is in its place: back, restore
+    /// and Handoff name the session that runs.
+    func restarted(from old: String, to new: String) {
+        guard case .agent(let c, let s?)? = surface, s == old else { return }
+        entries[depth - 1].panel = .surface(.agent(cwd: c, session: new))
+    }
 }

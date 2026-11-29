@@ -36,6 +36,14 @@ import XbinCore
 //               short, long and clipped, and a start that failed and may be
 //               tried again (D253); an Allow of a message is held to all of
 //               its text as xbind holds it (409 reload otherwise)
+//   rows        what a row of Needs you decides (D266): a tile call, a new
+//               tile, a web page, an MCP tool and a start it allows whole; a
+//               start whose saved sign-in only its sheet ticks; a start that
+//               replaced an earlier one (D265); a long body (Review… only); a
+//               plan (Reject) — with the saved sign-ins, one refused (D267).
+//               Every text an approval binds is held to all of it, as xbind
+//               holds it (`rows-paused`: the same, the agent paused — no row
+//               offers Allow, Deny stays)
 
 #if DEBUG
 @MainActor
@@ -68,7 +76,7 @@ final class AgentDemo {
         data = (try? JSONValue(parsing: AgentDemoData.json)) ?? .null
         let pick: [String: String] = ["setup": "never-on-admin", "setup-who": "nobody-chosen", "off": "off", "nomodel": "no-model",
                                       "locked": "locked", "older": "older", "held": "held-other", "none": "admin-without-one",
-                                      "paused": "paused", "grants": "page", "net": "page", "followups": "page"]
+                                      "paused": "paused", "grants": "page", "net": "page", "followups": "page", "rows": "page", "rows-paused": "paused"]
         let chosen = data["states"]?[pick[name] ?? "page"]
         state = chosen?["state"]?.objectValue ?? [:]
         llm = chosen?["llm"] ?? ["configured": true]
@@ -118,6 +126,22 @@ final class AgentDemo {
                 return r
             }
         }
+        if name == "rows" || name == "rows-paused" {
+            // asked a moment ago, oldest first, a day to decide; the plan a week
+            let now = Date()
+            requests = (data["rows"]?.arrayValue ?? []).compactMap(\.objectValue).enumerated().map { i, r in
+                var r = r
+                r["created"] = .string(DelegateTime.rfc3339(now.addingTimeInterval(Double(-300 + i * 20))))
+                r["expires"] = .string(DelegateTime.rfc3339(now.addingTimeInterval(86_400 - 300)))
+                return r
+            }
+            if var cs = data["rowsPlan"]?.objectValue {
+                cs["created"] = .string(DelegateTime.rfc3339(now.addingTimeInterval(-30)))
+                cs["expires"] = .string(DelegateTime.rfc3339(now.addingTimeInterval(7 * 86_400 - 30)))
+                changesets = [cs]
+            }
+            state["canAdminChanges"] = true
+        }
         if let plan = data["plans"]?[name]?.objectValue {
             // a plan to review (D238): as an admin who never opted in, as a
             // person who is no admin, or as an admin asked by someone else
@@ -164,7 +188,8 @@ final class AgentDemo {
         case ("GET", "/api/xbin/llm"): return ok(llm)
         case ("GET", "/api/xbin/components"): return ok([])
         case ("GET", "/api/xbin/agent/providers"): return ok([])
-        case ("GET", "/api/xbin/agent/signins"): return name == "followups" ? ok(data["signins"] ?? .object([:])) : err(404, ["error": "not in the demo"])
+        case ("GET", "/api/xbin/agent/signins"):
+            return name == "followups" ? ok(data["signins"] ?? .object([:])) : name.hasPrefix("rows") ? ok(data["rowsSignins"] ?? .object([:])) : err(404, ["error": "not in the demo"])
         case ("GET", "/api/xbin/term/sessions"): return ok([])
         case ("GET", "/api/xbin/agent/prefs"): return ok(["agentSessions": .object(prefs)])
         case ("PUT", "/api/xbin/agent/prefs"):
@@ -284,8 +309,14 @@ final class AgentDemo {
     /// than the text's is 409 {changed: "text", reload}; a message without
     /// the word from a device is 409 (decided on the web). nil: decided.
     private static func textRefusal(_ r: [String: JSONValue], _ body: JSONValue) -> (status: Int, body: JSONValue)? {
-        let text = r["kind"] == "message" ? r["preview"]?["message"]?["text"]?.stringValue ?? "" : r["preview"]?["session"]?["prompt"]?.stringValue ?? ""
+        // a brief, a message — and since D266 a call's or a new tile's body, a page's address, a tool's arguments
+        // (internal/server boundText), held only where the approve says seen-text, as xbind holds them
+        let req = DelegateRequest(json: .object(r))
+        let bound = req.map(StartWords.boundText) ?? ""
+        let text = r["kind"] == "message" ? r["preview"]?["message"]?["text"]?.stringValue ?? ""
+            : r["kind"] == "session" ? r["preview"]?["session"]?["prompt"]?.stringValue ?? "" : bound
         guard !text.isEmpty else { return nil }
+        if r["kind"] != "message", r["kind"] != "session", body["knows"]?.arrayValue?.contains("seen-text") != true { return nil }
         let says = body["knows"]?.arrayValue?.contains("seen-text") == true
         let len = body["seen"]?["textLen"]?.intValue
         if says, len == nil { return (400, ["error": "an approval that knows \"seen-text\" says how much of the text was on screen"]) }
@@ -300,7 +331,7 @@ final class AgentDemo {
     /// The state with its counts as they are now.
     private var stateNow: JSONValue {
         var s = state
-        if name == "grants" || name == "net" || name == "followups" || name.hasPrefix("plan") {
+        if name == "grants" || name == "net" || name == "followups" || name.hasPrefix("plan") || name.hasPrefix("rows") {
             s["pendingRequests"] = .int(Int64(requests.filter { $0["state"] == "pending" }.count))
             s["openChangeSets"] = .int(Int64(changesets.filter { $0["state"] == "proposed" }.count))
             s["standingApprovals"] = .int(Int64(approvals.count))

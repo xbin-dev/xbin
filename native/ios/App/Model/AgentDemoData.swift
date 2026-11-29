@@ -3044,6 +3044,115 @@ enum AgentDemoData {
      "tile": "Any write to Invoices that you could make yourself, without asking again."
     }
    }
+  },
+  {
+   "id": "rq_st_signed_out",
+   "user": "ana",
+   "agent": "xbin/wsagent",
+   "kind": "session",
+   "method": "POST",
+   "target": "/api/xbin/term/sessions",
+   "tile": "apps/eui",
+   "body": "{\"cwd\":\"apps/eui\",\"kind\":\"agent\",\"prompt\":\"Goal: turn the eui page into a tic tac toe game.\\nDone when: two people can play it.\"}",
+   "bodyShown": true,
+   "bodySize": 120,
+   "bodySha256": "aa11",
+   "summary": "Start a tile agent on the game.",
+   "state": "pending",
+   "created": "2026-11-16T10:02:00Z",
+   "expires": "2026-11-17T10:02:00Z",
+   "preview": {
+    "class": "act",
+    "session": {
+     "tile": "apps/eui",
+     "provider": "gemini",
+     "providerName": "Gemini CLI",
+     "mode": "autoEdit",
+     "asks": false,
+     "net": "internet",
+     "api": true,
+     "model": "",
+     "prompt": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+     "signIn": "needed",
+     "signInId": "",
+     "choices": {
+      "harnesses": [
+       {
+        "id": "gemini",
+        "name": "Gemini CLI",
+        "defaultMode": "autoEdit",
+        "modelsKnown": false,
+        "signIn": "needed",
+        "net": "internet",
+        "modes": [
+         {
+          "id": "default",
+          "name": "Ask before acting",
+          "asks": true
+         },
+         {
+          "id": "autoEdit",
+          "name": "Auto edit",
+          "asks": false
+         },
+         {
+          "id": "yolo",
+          "name": "YOLO",
+          "asks": false,
+          "explicit": true
+         }
+        ],
+        "models": [
+         {
+          "id": ""
+         }
+        ]
+       },
+       {
+        "id": "codex",
+        "name": "Codex",
+        "defaultMode": "agent",
+        "modelsKnown": true,
+        "noSignIn": true,
+        "signIn": "connector",
+        "net": "none",
+        "modes": [
+         {
+          "id": "read-only",
+          "name": "Ask for approval",
+          "asks": true
+         },
+         {
+          "id": "agent",
+          "name": "Approve for me",
+          "asks": false
+         },
+         {
+          "id": "agent-full-access",
+          "name": "Full access",
+          "asks": false,
+          "explicit": true
+         }
+        ],
+        "models": [
+         {
+          "id": ""
+         },
+         {
+          "id": "xbin/big",
+          "from": "connector"
+         }
+        ]
+       }
+      ]
+     },
+     "from": {
+      "harness": "agent",
+      "model": "default",
+      "mode": "default"
+     }
+    }
+   }
   }
  ],
  "rowsPlan": {

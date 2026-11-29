@@ -4,9 +4,10 @@ import XbinCore
 import XbinTerm
 
 /// Needs you (plans/native.md §4): what waits for the user across every
-/// workspace — agent sessions waiting on a permission or a question (from
-/// each workspace's session directory, kept live by its events socket).
-/// Tapping opens it in its workspace, in this window.
+/// workspace — agent sessions waiting on a permission, a question or their
+/// sign-in (from each workspace's session directory, kept live by its events
+/// socket), and what their workspace agent asked. Tapping opens it in its
+/// workspace, in this window.
 struct InboxView: View {
     @Environment(AppModel.self) private var app
     @Environment(SceneModel.self) private var scene
@@ -15,18 +16,29 @@ struct InboxView: View {
     @Environment(\.supportsMultipleWindows) private var multipleWindows
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var phase
-    /// A follow-up row's Send and Deny answer as Allow does (D251 review
-    /// L1): not before the moment after the list shows, and again whenever
-    /// its rows or their order change — a row going moves another under the
-    /// finger — or the app comes back to the front.
+    /// A row's Deny, Send and Allow answer as the sheet's Allow does (D251
+    /// review L1, D266): not before the moment after the list shows, and
+    /// again whenever its rows, their order or what a row decides change —
+    /// a row going moves another under the finger — or the app comes back.
     @State private var rowArming = AgentArming()
+    /// A 409 {refusal} a row's Allow was answered with, by workspace: the
+    /// agent stopped meanwhile — no row offers Allow, the list says why once.
+    @State private var refused: [String: String] = [:]
 
-    /// Every row of the list, in order — the agent's and the sessions that
-    /// wait, of every workspace: any of them coming or going moves the rows
-    /// under the finger, so a change re-arms every row's Send.
+    /// Every row of the list, in order, and what each decides — the agent's
+    /// and the sessions that wait, of every workspace: any of them coming or
+    /// going, or a row gaining or losing its Allow, moves what is under the
+    /// finger, so a change re-arms every row's buttons.
     private var order: [String] {
-        app.workspaces.flatMap { w in w.agent.needs.map { "\(w.id)/\($0.kind.rawValue):\($0.id)" } + w.needsYou.map { "\(w.id)/session:\($0.id)" } }
+        app.workspaces.flatMap { w in
+            w.agent.needs.map { "\(w.id)/\($0.kind.rawValue):\($0.id):\($0.decides)" } + w.needsYou.map { "\(w.id)/session:\($0.id)" }
+                + [stop(w).isEmpty ? "" : "\(w.id)/stopped"]
+        }
     }
+
+    /// Why nothing can be allowed in `w` now ("" when it can): a row's 409,
+    /// else xbind's state (Deny and Reject always work).
+    private func stop(_ w: WorkspaceModel) -> String { refused[w.id] ?? DelegationWords.stopRefusal(w.agent.state) }
 
     var body: some View {
         NavigationStack {
@@ -38,15 +50,26 @@ struct InboxView: View {
                         Section {
                             // What the person's workspace agent asked (D233):
                             // approvals and proposed admin changes, oldest
-                            // first, above the sessions. Review… opens the
-                            // app's own sheet. A follow-up whose text the row
-                            // shows whole may be sent from the row (D253):
-                            // its text, Review…, Deny and Send — armed like
-                            // Allow; at an accessibility text size the row
-                            // is Review… alone.
+                            // first, above the sessions. Every row that
+                            // decides has Deny (Reject for a proposal) and
+                            // Review…, the app's own sheet; a row that shows
+                            // all its approval binds — a follow-up's text
+                            // (D253), a call, a new tile, a page, a tool, a
+                            // start as preselected (D266) — has its Allow
+                            // too, armed like the sheet's. At an
+                            // accessibility text size each row is Review…
+                            // alone.
+                            let stopped = stop(w)
+                            if !stopped.isEmpty, asked.contains(where: { !$0.deny.isEmpty }) {
+                                Label { Text(verbatim: DelegationWords.stopLine(stopped)).font(.callout) } icon: { Image(systemName: "pause.circle") }
+                                    .foregroundStyle(XbinColor.warn)
+                                    .accessibilityElement(children: .combine)
+                                    .accessibilityIdentifier("inbox-stopped")
+                            }
                             ForEach(asked) { n in
-                                if let inline = n.inline, !typeSize.isAccessibilitySize {
-                                    AgentInlineRow(workspace: w, need: n, inline: inline, armed: rowArming.armed) {
+                                if !typeSize.isAccessibilitySize, n.kind != .retry, !n.deny.isEmpty || n.decides != "" {
+                                    AgentInlineRow(workspace: w, need: n, stopped: stopped, armed: rowArming.armed,
+                                                   rearm: { rowArming.arm() }, onStopped: { refused[w.id] = $0 }) {
                                         scene.select(w.id)
                                         scene.review(n.review, afterInbox: true)
                                     }
@@ -61,14 +84,9 @@ struct InboxView: View {
                                         row {
                                             VStack(alignment: .leading, spacing: 2) {
                                                 Text(verbatim: n.title).foregroundStyle(XbinColor.text).multilineTextAlignment(.leading)
-                                                if n.kind == .retry {
-                                                    // (a start that didn't open, D253: each fact an element of its own)
-                                                    ForEach(Array(n.parts.enumerated()), id: \.offset) { _, p in
-                                                        Text(verbatim: p).font(.caption).foregroundStyle(XbinColor.muted).multilineTextAlignment(.leading)
-                                                    }
-                                                } else if !n.note.isEmpty {
-                                                    Text(verbatim: n.note).font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted)
-                                                        .multilineTextAlignment(.leading)
+                                                // (each fact an element of its own)
+                                                ForEach(Array(n.parts.enumerated()), id: \.offset) { _, p in
+                                                    Text(verbatim: p).font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted).multilineTextAlignment(.leading)
                                                 }
                                             }
                                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -79,22 +97,32 @@ struct InboxView: View {
                                 }
                             }
                             ForEach(waiting) { s in
-                                Button {
-                                    scene.select(w.id)
-                                    w.open(.agent(cwd: s.cwd, session: s.id), in: scene.nav(for: w))
-                                    dismiss()
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(verbatim: s.title)
-                                        Text(verbatim: "\(TileInfo.humanize(s.cwd)) · \(s.waitingFor)\(s.startedByAgent ? " · started by your agent" : "")")
-                                            .font(.caption).foregroundStyle(.secondary)
+                                if s.waitsForSignin {
+                                    // a tile agent the person's agent started, signed out (D267): only they can sign it in;
+                                    // its brief goes in once they did — its screen says how
+                                    AgentSigninRow(row: StartWords.signinRow(id: s.id, tile: s.cwd, provider: s.provider)) {
+                                        scene.select(w.id)
+                                        w.open(.agent(cwd: s.cwd, session: s.id), in: scene.nav(for: w))
+                                        dismiss()
                                     }
-                                }
-                                .contextMenu {
-                                    if multipleWindows {
-                                        Button("Open in New Window", systemImage: "macwindow.badge.plus") {
-                                            dismiss()
-                                            openWindow(value: WindowTarget(workspace: w.id, surface: .agent(cwd: s.cwd, session: s.id)))
+                                } else {
+                                    Button {
+                                        scene.select(w.id)
+                                        w.open(.agent(cwd: s.cwd, session: s.id), in: scene.nav(for: w))
+                                        dismiss()
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(verbatim: s.title)
+                                            Text(verbatim: "\(TileInfo.humanize(s.cwd)) · \(s.waitingFor)\(s.startedByAgent ? " · started by your agent" : "")")
+                                                .font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    .contextMenu {
+                                        if multipleWindows {
+                                            Button("Open in New Window", systemImage: "macwindow.badge.plus") {
+                                                dismiss()
+                                                openWindow(value: WindowTarget(workspace: w.id, surface: .agent(cwd: s.cwd, session: s.id)))
+                                            }
                                         }
                                     }
                                 }
@@ -109,7 +137,10 @@ struct InboxView: View {
                                            description: Text("Agent permissions and questions, and what your workspace agent asks you to approve, show up here."))
                 }
             }
-            .refreshable { for w in app.workspaces { await w.refreshSessions(); await w.agent.refresh() } }
+            .refreshable {
+                refused = [:]
+                for w in app.workspaces { await w.refreshSessions(); await w.agent.refresh() }
+            }
             .concreteBackground()
             .navigationTitle("Needs you")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
@@ -123,45 +154,87 @@ struct InboxView: View {
             .onAppear { rowArming.arm(settle: 0.4) }
             .onChange(of: order) { _, _ in rowArming.arm() }
             .onChange(of: phase) { _, p in if p == .active { rowArming.arm() } else { rowArming.disarm() } }
+            // a refusal a row was answered with holds until the state says the agent may act again
+            .onChange(of: app.workspaces.map { DelegationWords.stopRefusal($0.agent.state) }) { _, _ in
+                refused = refused.filter { id, _ in app.workspaces.first { $0.id == id }.map { !DelegationWords.stopRefusal($0.agent.state).isEmpty } ?? false }
+            }
         }
     }
 }
 
-/// A follow-up allowed on its Needs you row (D251 B2, the app's since
-/// D253): what it is, the session's facts as chips, ALL of its text — the
-/// row is offered only where it fits whole (StartWords.appInPlace) — when it
-/// was asked and expires, and Review…, Deny and Send. Send sends what the
-/// sheet would, with the whole text's length (xbind allows only all of it);
-/// what the row showed changed since: its sheet shows it as it is now.
+/// A session the person's workspace agent started that waits for their
+/// sign-in (D267), as its row: what it is, that their agent started it,
+/// each fact an element of its own, and Sign in…, which opens the session's
+/// own screen (its card there offers the person's saved sign-in).
+struct AgentSigninRow: View {
+    let row: BatchRow
+    let open: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Button(action: open) {
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label { Text(verbatim: row.title).foregroundStyle(XbinColor.text).multilineTextAlignment(.leading) }
+                        icon: { Image(systemName: "person.badge.key").foregroundStyle(XbinColor.warn) }
+                    AgentChips(chips: row.chips)
+                    ForEach(Array(row.parts.enumerated()), id: \.offset) { _, p in
+                        Text(verbatim: p).font(.caption).foregroundStyle(XbinColor.muted).multilineTextAlignment(.leading)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: row.action).font(.callout.weight(.semibold)).foregroundStyle(XbinColor.accentText)
+            }
+        }
+        .accessibilityIdentifier("inbox-signin:\(row.id)")
+    }
+}
+
+/// A row of Needs you that decides (D251 B2, D253, D266): what it is, its
+/// facts as chips, the line the approval binds drawn whole, its parts, ALL
+/// of its text — a row is offered Allow only where it shows all of it
+/// (StartWords.appInPlace, RowWords.appRowAllow) — when it was asked, and
+/// Deny (Reject for a proposal), Review… and Allow, in that order. Allow
+/// sends what the sheet would as it first shows, with the whole text's
+/// length (xbind allows only all of it); what the row showed changed since:
+/// the list is read again and xbind's words are on the row. While the agent
+/// is stopped no row offers Allow; Deny stays.
 struct AgentInlineRow: View {
     let workspace: WorkspaceModel
     let need: AgentNeed
-    let inline: InPlace
+    /// Why nothing can be allowed now ("" when it can).
+    let stopped: String
     let armed: Bool
+    /// What the row shows changed: the list's buttons wait again.
+    let rearm: () -> Void
+    /// A 409 {refusal}: the agent stopped meanwhile.
+    let onStopped: (String) -> Void
     let review: () -> Void
     @State private var working = false
     @State private var problem = ""
+
+    /// What the row allows, if anything (nil: Deny and Review… only).
+    private var allowWords: (label: String, spoken: String)? {
+        guard stopped.isEmpty else { return nil }
+        if need.inline != nil { return ("Send", "Send: \(need.title)") }
+        if let a = need.allow { return (a.label, "\(a.spoken): \(need.title)") }
+        return nil
+    }
 
     var body: some View {
         let agent = workspace.agent
         VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: need.title).font(.body.weight(.semibold)).foregroundStyle(XbinColor.text)
                 .accessibilityIdentifier("inbox-title:\(need.id)")
-            AgentChips(chips: inline.chips, signInName: agent.signInName(need.signInId))
-            // all of it, the goal first: xbin's own brief's standing opening paragraph after it (the web's row, rowText)
-            let t = StartWords.rowText(inline.text, all: true, byXbin: inline.byXbin)
-            Text(verbatim: t.lead).font(XbinFont.code).textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                .background(XbinColor.surface2, in: .xbinPlate)
-                .accessibilityLabel(Text(verbatim: "\(StartWords.Sheet.messageRow): \(t.lead)"))
-                .accessibilityIdentifier("inbox-text:\(need.id)")
-            if !t.opening.isEmpty {
-                Text(verbatim: StartWords.Sheet.opensWith + t.opening).font(.caption).foregroundStyle(XbinColor.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("inbox-opening:\(need.id)")
+            if !need.chips.isEmpty {
+                AgentChips(chips: need.chips, signInName: agent.signInName(need.signInId), signInRefused: agent.signInRefused(need.signInId))
+                    .accessibilityIdentifier("inbox-chips:\(need.id)")
             }
-            HStack(spacing: 12) {
+            if let a = need.allow { allowed(a) }
+            if let inline = need.inline { text(inline.text, label: "", byXbin: inline.byXbin, empty: "") }
+            // when it was asked and expires, and that it replaces an earlier request: each its own element
+            AgentChipFlow(spacing: 12) {
                 ForEach(Array(need.parts.enumerated()), id: \.offset) { _, p in
                     Text(verbatim: p).font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted)
                 }
@@ -169,24 +242,29 @@ struct AgentInlineRow: View {
             if !problem.isEmpty {
                 Label { Text(verbatim: problem) } icon: { Image(systemName: "exclamationmark.octagon") }
                     .font(.callout).foregroundStyle(XbinColor.danger)
+                    .accessibilityIdentifier("inbox-problem:\(need.id)")
             }
             HStack(spacing: 8) {
+                if !need.deny.isEmpty {
+                    Button { deny() } label: { Text(verbatim: need.deny).frame(minWidth: 64, minHeight: 36) }
+                        .xbinSecondary() // (a styled button: its own target in a list row)
+                        .disabled(!armed || working)
+                        .accessibilityHint(armed ? Text(verbatim: "") : Text("Available in a moment"))
+                        .accessibilityIdentifier("inbox-deny:\(need.id)")
+                }
                 Button("Review…", action: review)
                     .buttonStyle(.borderless)
                     .frame(minHeight: 44)
-                    .accessibilityIdentifier("inbox-review:\(need.id)")
+                    .accessibilityIdentifier("inbox-\(need.kind.rawValue):\(need.id)")
                 Spacer(minLength: 4)
-                Button { deny() } label: { Text("Deny").frame(minWidth: 64, minHeight: 36) }
-                    .xbinSecondary() // (a styled button: its own target in a list row)
-                    .disabled(!armed || working)
-                    .accessibilityHint(armed ? Text(verbatim: "") : Text("Available in a moment"))
-                    .accessibilityIdentifier("inbox-deny:\(need.id)")
-                Button { send() } label: { Text("Send").frame(minWidth: 64, minHeight: 36) }
-                    .xbinPrimary()
-                    .disabled(!armed || working)
-                    .accessibilityLabel(Text(verbatim: "Send: \(need.title)"))
-                    .accessibilityHint(armed ? Text(verbatim: "") : Text("Available in a moment"))
-                    .accessibilityIdentifier("inbox-send:\(need.id)")
+                if let w = allowWords {
+                    Button { allow() } label: { Text(verbatim: w.label).frame(minWidth: 64, minHeight: 36) }
+                        .xbinPrimary()
+                        .disabled(!armed || working)
+                        .accessibilityLabel(Text(verbatim: w.spoken))
+                        .accessibilityHint(armed ? Text(verbatim: "") : Text("Available in a moment"))
+                        .accessibilityIdentifier(need.inline != nil ? "inbox-send:\(need.id)" : "inbox-allow:\(need.id)")
+                }
             }
         }
         .padding(.vertical, 4)
@@ -194,21 +272,74 @@ struct AgentInlineRow: View {
         .accessibilityIdentifier("inbox-inline:\(need.id)")
     }
 
-    private func send() {
-        guard armed, !working else { return }
+    /// What a request's own row shows beyond its chips (D266): the line the
+    /// approval binds, drawn whole; its facts; its text.
+    @ViewBuilder private func allowed(_ a: RowAllow) -> some View {
+        if !a.line.isEmpty {
+            Text(AgentReveal.attributed(a.line, font: XbinFont.code)).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("inbox-line:\(need.id)")
+        }
+        ForEach(Array(a.parts.enumerated()), id: \.offset) { _, p in
+            Text(AgentReveal.attributed(p, font: .caption)).foregroundStyle(XbinColor.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        text(a.text, label: a.textLabel, byXbin: a.byXbin, empty: a.empty)
+    }
+
+    /// All of the text, the goal first: xbin's own brief's standing opening
+    /// paragraph after it (the web's row, rowText). Empty: what the row says
+    /// in its place.
+    @ViewBuilder private func text(_ text: String, label: String, byXbin: Bool, empty: String) -> some View {
+        if text.isEmpty {
+            if !empty.isEmpty {
+                Text(verbatim: "\(label): \(empty)").font(.caption).foregroundStyle(XbinColor.muted)
+                    .accessibilityIdentifier("inbox-empty:\(need.id)")
+            }
+        } else {
+            let t = StartWords.rowText(text, all: true, byXbin: byXbin)
+            if !label.isEmpty { Text(verbatim: label).font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted) }
+            Text(AgentReveal.attributed(t.lead, font: XbinFont.code)).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                .background(XbinColor.surface2, in: .xbinPlate)
+                .accessibilityLabel(Text(verbatim: "\(label.isEmpty ? StartWords.Sheet.messageRow : label): \(DelegationWords.revealed(t.lead))"))
+                .accessibilityIdentifier("inbox-text:\(need.id)")
+            if !t.opening.isEmpty {
+                Text(verbatim: StartWords.Sheet.opensWith + t.opening).font(.caption).foregroundStyle(XbinColor.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("inbox-opening:\(need.id)")
+            }
+        }
+    }
+
+    private func allow() {
+        guard armed, !working, stopped.isEmpty else { return }
+        // all of the text is on the row (it is offered only where it fits whole): its whole length (D252, D266) — the
+        // sheet's body as it first shows
+        let body: JSONValue
+        if let inline = need.inline {
+            body = .object(StartWords.withSeenText(inline.body.objectValue ?? [:], onScreen: inline.text))
+        } else if let a = need.allow {
+            body = RowWords.rowBody(a)
+        } else { return }
         working = true
         problem = ""
-        // all of the text is on the row (it is offered only where it fits whole): its whole length (D252)
-        let body = JSONValue.object(StartWords.withSeenText(inline.body.objectValue ?? [:], onScreen: inline.text))
         Task {
             let out = await workspace.agent.approve(id: need.id, body: body)
             working = false
             switch out {
             case .done: Haptics.settle()
             case .gone: break // decided elsewhere, withdrawn or expired: the list reads it so
-            case .changed: review() // what the row showed changed since: the sheet shows it as it is now
-            case .stopped(_, let why), .failed(let why): problem = why
-            case .stepUp(let why, _): problem = why
+            case .changed(_, let why):
+                // what the row showed changed since: nothing was decided — the list was read again; xbind's words here,
+                // and every row waits again before it decides anything
+                problem = why
+                rearm()
+            case .stopped(let refusal, _):
+                // the agent stopped meanwhile: no row offers Allow, the list says why (the chrome's words, not the 409's)
+                onStopped(refusal)
+            case .failed(let why), .stepUp(let why, _): problem = why
             case .unseen: review()
             }
         }
@@ -219,8 +350,14 @@ struct AgentInlineRow: View {
         working = true
         problem = ""
         Task {
-            guard let r = workspace.agent.requests.first(where: { $0.id == need.id }) else { working = false; return }
-            let out = await workspace.agent.deny(r)
+            let out: DelegateOutcome
+            if need.kind == .changeset {
+                guard let set = workspace.agent.changesets.first(where: { $0.id == need.id }) else { working = false; return }
+                out = await workspace.agent.reject(set)
+            } else {
+                guard let r = workspace.agent.requests.first(where: { $0.id == need.id }) else { working = false; return }
+                out = await workspace.agent.deny(r)
+            }
             working = false
             if case .failed(let why) = out { problem = why }
         }

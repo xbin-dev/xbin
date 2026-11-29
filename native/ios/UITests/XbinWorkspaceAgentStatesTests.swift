@@ -385,7 +385,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         let bar = e.element("approval-bar")
         XCTAssertEqual(bar.label, "xbin approval, asking \(e.server.userName)", "the bar, as it is read")
         let later = e.app.buttons.matching(identifier: "approval-later").firstMatch
-        XCTAssertEqual(later.label, "Not now")
+        XCTAssertEqual(later.label, "Close — decide later", "Not now, as it is read (D266)")
         let deny = e.app.buttons.matching(identifier: "approval-deny").firstMatch
         let allow = e.app.buttons.matching(identifier: "approval-allow").firstMatch
         XCTAssertEqual(deny.label, "Deny")

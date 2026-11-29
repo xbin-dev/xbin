@@ -668,8 +668,8 @@ export const demo = {
   // -XbinAgentDemo rows (D266, D265): what a row of Needs you decides — a tile call, a new tile, a web page, an MCP tool and a
   // start its row allows whole; a start whose saved sign-in only its sheet ticks; a start that replaced an earlier one; a
   // plan (Reject and Review…) — with the person's saved sign-ins, one refused (D267)
-  rows: ['rq_row_call', 'rq_row_tmpl', 'rq_row_web', 'rq_row_mcp', 'rq_row_start', 'rq_row_start_signin', 'rq_row_start_replaces', 'rq_row_call_long']
-    .map((id) => rowCases.find((r) => r.id === id)),
+  rows: [...['rq_row_call', 'rq_row_tmpl', 'rq_row_web', 'rq_row_mcp', 'rq_row_start', 'rq_row_start_signin', 'rq_row_start_replaces', 'rq_row_call_long']
+    .map((id) => rowCases.find((r) => r.id === id)), startCases.map(([j]) => j).find((r) => r.id === 'rq_st_signed_out')],
   rowsPlan: byId(plans, 'pl_dice'),
   rowsSignins: signinList,
 };

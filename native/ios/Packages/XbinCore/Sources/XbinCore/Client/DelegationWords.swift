@@ -473,6 +473,11 @@ public enum DelegationWords {
     public static let homeFresh = "A fresh home on this tile"
     public static let homeTrusted = "Your real home (you trust this tile)"
 
+    /// The app's line under a start's sign-in where its coding agent would
+    /// begin signed out and nothing is saved for it (D267): the app has no
+    /// sign-in of its own to run here.
+    public static let signInOnWeb = "To sign in first, save a sign-in on the web: your next start here offers it."
+
     /// What the app says of a start whose coding agent, model and mode the
     /// person may pick on the web's sheet (D250).
     public static let picksOnWeb = "The coding agent, model and mode are as xbin preselected them. To pick others, review this start on the web."
