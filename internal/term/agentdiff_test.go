@@ -239,3 +239,89 @@ func TestAgentSessionFilesChanged(t *testing.T) {
 	r.m.Kill(info.ID)
 	waitClose(t, r.change, "close:"+info.ID) // ended and saved before the temp dir goes
 }
+
+// slowGit puts a git first on PATH that waits delay before each diff-tree,
+// and fails the diff-trees with the argument fail ("" none): the shape of a
+// confined git on a loaded machine, where every run is a sandbox and takes
+// seconds.
+func slowGit(t *testing.T, delay time.Duration, fail string) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	dir := t.TempDir()
+	failing := ""
+	if fail != "" {
+		failing = `case " $* " in *" ` + fail + ` "*) exit 1 ;; esac`
+	}
+	script := fmt.Sprintf("#!/bin/sh\ncase \" $* \" in *\" diff-tree \"*) sleep %.2f; %s ;; esac\nexec %s \"$@\"\n", delay.Seconds(), failing, real)
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// A card's steps — its file list, their line counts, its patch — each have
+// the whole budget a confined git run has: on a loaded machine, where each
+// takes most of it, a card that shared one budget lost its patch and came
+// with an empty one, as if nothing had been written. And a patch that could
+// not be made never reads as an empty one: it is marked truncated, which
+// sends a client to GET …/diff for it; a list that could not be made is a
+// card that says so.
+func TestSnapperSlowGitStillReports(t *testing.T) {
+	was := diffTimeout
+	diffTimeout = time.Second
+	defer func() { diffTimeout = was }()
+	for _, fail := range []string{"", "-p", "--name-status"} {
+		t.Run("fail="+fail, func(t *testing.T) {
+			work := t.TempDir()
+			if err := os.WriteFile(filepath.Join(work, "a.txt"), []byte("a\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			gitRepo(t, work)
+			got := make(chan agent.Event, 4)
+			s := newSnapper(work, work, func(e agent.Event) { got <- e })
+			if s == nil {
+				t.Fatal("no snapper")
+			}
+			defer s.close()
+			s.turnStart(10 * time.Second)
+			slowGit(t, 600*time.Millisecond, fail) // each step 0.6 of the budget
+			s.observe(ev(agent.EvToolCall, map[string]any{"id": "t1", "kind": "execute", "status": "in_progress"}))
+			if err := os.WriteFile(filepath.Join(work, "b.txt"), []byte("WRITTEN-IN-THE-CALL\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			s.observe(ev(agent.EvToolUpdate, map[string]any{"id": "t1", "status": "completed"}))
+			var d struct {
+				Changes []FileChange
+				Patch   struct {
+					Text      string
+					Truncated bool
+				}
+				Error string
+			}
+			select {
+			case e := <-got:
+				_ = json.Unmarshal(e.Data, &d)
+			case <-time.After(20 * time.Second):
+				t.Fatal("no files.changed: a slow git read as no changes")
+			}
+			if fail == "--name-status" {
+				if d.Error == "" || len(d.Changes) != 0 || !d.Patch.Truncated {
+					t.Errorf("a list that failed: %+v", d)
+				}
+				return
+			}
+			if len(d.Changes) != 1 || d.Changes[0].Path != "b.txt" || d.Changes[0].Add != 1 || d.Error != "" {
+				t.Errorf("changes: %+v %q", d.Changes, d.Error)
+			}
+			switch {
+			case fail == "-p" && !d.Patch.Truncated:
+				t.Errorf("a patch that failed reads as whole: %+v", d.Patch)
+			case fail == "" && (!strings.Contains(d.Patch.Text, "WRITTEN-IN-THE-CALL") || d.Patch.Truncated):
+				t.Errorf("the patch of a slow git: %+v", d.Patch)
+			}
+		})
+	}
+}
