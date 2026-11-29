@@ -559,7 +559,7 @@ func TestEncryptedHomesWhereTheyCannotBe(t *testing.T) {
 	}
 	stock := os.Getenv("XBIN_GOCRYPTFS_STOCK")
 	steps := []step{
-		{name: "switched off", env: []string{"XBIN_HOMES_ENCRYPT=off"}, who: "bob", why: "switched off encrypting new homes"},
+		{name: "switched off", env: []string{"XBIN_HOMES_ENCRYPT=off"}, who: "bob", why: "switched off encrypting homes"},
 		{name: "no vault passphrase", args: []string{"--insecure-vault"}, who: "dave", why: "no vault passphrase", hersErr: "no vault passphrase"},
 	}
 	if stock != "" {

@@ -814,7 +814,9 @@ func TestFreshHomeNoneOnAnInertDirectory(t *testing.T) {
 func TestFreshHomeOnATileMadeAgainThroughCreate(t *testing.T) {
 	const tile = "apps/remade"
 	a := xbindtest.Require(t)
-	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true})
+	// (her fresh homes are D255's, read on the host under data/home-copies —
+	// so homes are unencrypted here; in an encrypted home's volume: D258)
+	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, Env: []string{"XBIN_HOMES_ENCRYPT=off"}})
 	d.AddUser(t, "alice", "pw-alice-7d1f02", "user", map[string]string{"apps/*": "terminal"})
 	d.AddUser(t, "carol", "pw-carol-5c2e81", "admin", nil)
 	alice := xbindtest.H("Authorization", "Bearer "+d.Login(t, "alice", "pw-alice-7d1f02"))
