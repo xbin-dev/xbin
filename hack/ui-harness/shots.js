@@ -512,7 +512,7 @@ async function contextCopy(browser) {
   await usePersonalScreen(page);
   await openTile(page, 'apps/focusy');
   const frame = await tileFrame(page, 'apps/focusy');
-  await frame.waitForSelector('p', { timeout: 10000 });
+  await frame.waitForFunction(() => !!document.querySelector('p') && !!window.xbin, null, { timeout: 15000 }); // xbin-client's right-click relay is in (it sets window.xbin after it)
   await page.bringToFront();
   for (const x of await page.locator('bx-canvas .pqpop[data-prompts-for="apps/focusy"] .pqx').all()) await x.click(); // fold its decisions' popover (D195)
   const menu = () => sh(page, (t) => t.menuOpen);

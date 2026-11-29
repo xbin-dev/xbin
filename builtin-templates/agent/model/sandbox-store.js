@@ -34,9 +34,9 @@ export function createSandboxStore(app) {
   const rootOf = (v) => (v ? v.run.rootId || v.run.id : null);
   // here: the home the open conversation lives in ('' at home, and unpartitioned)
   const here = () => homeOf(rootOf(conv()));
-  const homes = new Map(); // home → {list, error, loadedAt, inflight}
+  const homes = new Map(); // home → {list, error, loadedAt, inflight, puts}
   const at = (home = here()) => {
-    if (!homes.has(home)) homes.set(home, { list: S.listOf(null), error: '', loadedAt: 0, inflight: null });
+    if (!homes.has(home)) homes.set(home, { list: S.listOf(null), error: '', loadedAt: 0, inflight: null, puts: new Map() });
     return homes.get(home);
   };
   const find = (ref) => sbx.list.sandboxes.find((s) => s.ref === ref) || null;
@@ -45,6 +45,18 @@ export function createSandboxStore(app) {
     if (!s || !s.ref) return;
     const l = sbx.list.sandboxes;
     sbx.list = { ...sbx.list, sandboxes: find(s.ref) ? l.map((x) => (x.ref === s.ref ? { ...x, ...s } : x)) : [s, ...l] };
+    at().puts.set(s.ref, Date.now());
+  };
+  // kept(h, list, since): a list read answered — with the sandboxes put
+  // since `since` that it lacks kept: it may have been read before they
+  // were made (a read in flight when one was created, or the backend's
+  // 15 s cache), and taking it as it is dropped a sandbox just created from
+  // the dialog until the next read (the harness's agentHarness, at load)
+  const CACHED = 15000;
+  const kept = (h, list, since) => {
+    const have = new Set(list.sandboxes.map((x) => x.ref));
+    const keep = h.list.sandboxes.filter((x) => !have.has(x.ref) && (h.puts.get(x.ref) || 0) >= since);
+    return keep.length ? { ...list, sandboxes: [...keep, ...list.sandboxes] } : list;
   };
 
   // recheck: a binding of v's that the list read before doesn't have — one
@@ -108,8 +120,9 @@ export function createSandboxStore(app) {
     load(fresh = false, home = here()) {
       const h = at(home);
       if (h.inflight) return h.inflight;
+      const since = Date.now() - (fresh ? 0 : CACHED);
       h.inflight = actions.sandboxes(fresh, home)
-        .then((r) => { h.list = S.listOf(r); h.error = ''; }, (e) => { h.error = e.message; })
+        .then((r) => { h.list = kept(h, S.listOf(r), since); h.error = ''; }, (e) => { h.error = e.message; })
         .finally(() => { h.inflight = null; h.loadedAt = Date.now(); emit(); });
       return h.inflight;
     },
