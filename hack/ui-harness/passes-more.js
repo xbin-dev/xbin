@@ -48,6 +48,7 @@ function register(P) {
   P.agentSavedSignin = require('./passes/agentsavedsignin').agentSavedSignin; // D230: the sign-ins xbind keeps, through <bx-agent-signin> in the Agent tab
   P.agentSigninTrust = require('./passes/agentsignintrust').agentSigninTrust; // D230 (2026-11-17): "I trust this tile's source" — the card on a tile that isn't only yours, both choices, the list, the switch
   P.agentSigninRows = require('./passes/agentsigninrows').agentSigninRows; // D266/D267: a start's sign-in decided in xbin's chrome — the sheet's signed-out line, the card in place and its guided sign-in, the saved sign-in's tick on a row of Waiting for you (one body with the sheet's, ticked or not; Start waiting for it where it would start signed out); light, 1280 and 430
+  P.agentSigninWait = require('./passes/agentsigninwait').agentSigninWait; // D267: a tile agent the workspace agent started comes up signed out — needsSignin, Waiting for you's row, its card's "Use my … sign-in in this session", the restart and the held brief sent once (its own xbind, HARNESS_ISOLATE=1, make sealed)
   P.approvalsUx = require('./passes/approvalsux').approvalsUx; // D250: one approval, one place — the owner's eui session replayed: one card and one control a start, the coding agent, model and mode picked on xbin's sheet as the approval, remembered for a tile, a follow-up continuing the session that is there, the batch, the buttons' roles; light and dark, 1280 and 430 (its own xbind, HARNESS_ISOLATE=1, make sealed)
 }
 

@@ -115,6 +115,7 @@ const PASSES = {
   // without them
   homeChoice: { on: ['iso'] }, approvalHome: { on: ['plain', 'iso'] },
   approvalsUx: { on: ['own'] },
+  agentSigninWait: { on: ['own'] },
   // three runs on three instances (HARNESS_PART): the faked matrix at each
   // width unisolated (the scripted coding agent is a host path), the real
   // holder isolated

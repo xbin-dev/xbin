@@ -1439,7 +1439,22 @@ used, pause, an admin change set. `wsAgentPage` is the agent's own page in
 the dock on that real backend — empty state, sessions, the scope panel, a
 scripted turn's cards, the notebook — in dark and light, at 1280 and 430.
 Both need `HARNESS_ISOLATE=1`; a development xbind compiles the agent's
-backend on first use (about 15 s warm).
+backend on first use (about 15 s warm). After a decision on a sheet the
+dock shows the next request that waits once it has read it — for a moment
+there is no sheet at all — so a pass waits with `afterDecision`
+(`passes/agentchrome-settle.js`: that next sheet, put off with its ×),
+never with one look that saw none (on a loaded machine the next sheet
+came up after it, over the pass's next step).
+`agentSigninRows` draws a start's coding-agent sign-in (D266, D267) on
+`agentChrome`'s faked delegation with xbind's own sign-in store — the
+sheet's in-place card runs the guided sign-in on fakebin's `claude` —:
+the sheet's signed-out line and its secondary Start, and the saved
+sign-in's tick on a row of Waiting for you, its body held to the sheet's.
+`agentSigninWait` boots an xbind of its own the journeys' way (below; the
+scripted coding agent planted with `--require-login`) and drives a tile
+agent the workspace agent started that comes up signed out: its row's
+`needsSignin`, Waiting for you's row, the session's card and "Use my …
+sign-in in this session", the restart and the held brief sent once.
 `journeyManual` and `journeyAgent` measure the first-run journey — from the
 first login on a fresh install with a host-provided LLM to an agent
 instance that calls a tool of a new MCP tile — by hand and through the
