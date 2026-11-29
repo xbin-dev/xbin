@@ -769,11 +769,12 @@ export class BxFrame extends LitElement {
   // for, xbin asks first which home the session has (frame-home.js, D255):
   // Cancel starts nothing; the answer rides the start as "I asked".
   async _startKind(kind, provider, opts = {}) {
-    const asked = await askHome(this);
+    // (a shell for an agent session's sign-in has that session's home, which xbind reads from it: nothing to ask)
+    const asked = kind === 'shell' && opts.for ? null : await askHome(this);
     if (asked === false) return;
     rememberKind(provider ? { kind, provider } : { kind });
     const tab = { key: uid(), ref: uid(), id: null, kind, name: '', vm: opts.vm ?? wantVM(this), homeAsk: asked === true };
-    if (kind === 'shell') { tab.net = null; tab.gpu = 'none'; if (opts.run) tab.run = opts.run; }
+    if (kind === 'shell') { tab.net = null; tab.gpu = 'none'; if (opts.run) tab.run = opts.run; if (opts.for) tab.for = opts.for; }
     else { tab.provider = provider; if (opts.draft) tab.draft = opts.draft; } // draft: the composer's first words, unsent (openNew)
     this._sessions = [...this._sessions, tab]; // a tab in the focused pane (ideSync)
     this._setActive(this._sessions.length - 1);
@@ -787,10 +788,11 @@ export class BxFrame extends LitElement {
 
   // a sign-in request from an agent tab: open a shell tab that runs the login
   // command (its output — a clickable URL — is right there; the shared $HOME
-  // means the agent then picks up the login).
+  // means the agent then picks up the login) — in the home of the session it
+  // signs in for (detail.for: xbind decides it from that session, D267).
   _signIn(ev) {
-    const run = ev.detail?.run;
-    if (run) this._startKind('shell', null, { run });
+    const run = ev.detail?.run, forId = ev.detail?.for;
+    if (run) this._startKind('shell', null, { run, ...(typeof forId === 'string' && forId ? { for: forId } : {}) });
   }
 
   // Rename the terminal on tab i (blank clears back to its number). Names are

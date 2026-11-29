@@ -7583,3 +7583,12 @@ here: cut from the old end, never reword.
     shell whose home was judged anew, while the agent session kept the
     home it started on: the shell takes that session's home now
     (`/ws/term?for=`), read from the session, only ever narrower.
+  - **The follow-ups, same day.** The card's "Use a terminal instead"
+    opened an ordinary shell tab for the CLI's login with the same bug:
+    `for` is taken by any shell now (the caller's own agent session on
+    the same tile, never a client-named home), the tab skips the home
+    question (the session's home is the answer). A saved sign-in its
+    coding agent refused, or one expired, was still offered as a start's
+    line to tick (`SigninForStart`): an approval offers only one that
+    would sign the session in (`offerable`), as the card's "Use my …"
+    already did. And the row's tick (D266 above).

@@ -132,7 +132,9 @@ func TestSigninCardNamesTheSavedOneOnHerOwnSession(t *testing.T) {
 // home): judged anew — she trusted the tile meanwhile — the shell got her
 // real home, the login went there, and the session never found it. The
 // shell takes the session's home (?for=), read from the session, never a
-// client's word; for nobody else's session, on no other tile.
+// client's word; for nobody else's session, on no other tile. So does the
+// ordinary shell the card's "Use a terminal instead" opens to run the
+// CLI's login (no purpose): the same bug, the same rule.
 func TestSigninShellTakesItsSessionsHome(t *testing.T) {
 	m, tiles, store := homeRig(t)
 	tiles.set("apps/bob", func(x *homeTile) { x.owner = "user:bob" })
@@ -149,11 +151,26 @@ func TestSigninShellTakesItsSessionsHome(t *testing.T) {
 	if o.home.mode != HomeOwn {
 		t.Fatalf("a new shell on the tile she trusts since: %q", o.home.mode)
 	}
-	if code, err := m.signinShellFor(alice, &o, "apps/bob", PurposeSignin, s.ID); err != nil || o.home.mode != HomeFresh || !o.home.kept {
+	if code, err := m.signinShellFor(alice, &o, "apps/bob", s.ID); err != nil || o.home.mode != HomeFresh || !o.home.kept {
 		t.Fatalf("the sign-in's shell for her session: %d %v, home %q", code, err, o.home.mode)
 	}
 	if loginKey("alice", o.home) != s.loginKey() || s.loginKey() == "alice" {
 		t.Fatalf("the shell's login hint is kept under %q, the session's under %q", loginKey("alice", o.home), s.loginKey())
+	}
+	// "Use a terminal instead": an ordinary shell (no purpose) for her session — the same home, by the same rule
+	sh := m.openOptsFor(alice, "apps/bob", "apps/bob", "", "", false)
+	if code, err := m.signinShellFor(alice, &sh, "apps/bob", s.ID); err != nil || sh.home.mode != HomeFresh || !sh.home.kept || sh.purpose != "" {
+		t.Fatalf("the terminal for her session's login: %d %v, home %q, purpose %q", code, err, sh.home.mode, sh.purpose)
+	}
+	// …only ever narrower: a session on her real home leaves a shell to the rule
+	own := fakeSession(t, m, "alice", "apps/bob")
+	own.kind, own.home.plan = KindAgent, m.homePlanFor(alice, "apps/bob", false)
+	if own.home.plan.mode != HomeOwn {
+		t.Fatalf("an agent session on the tile she trusts: %q", own.home.plan.mode)
+	}
+	wide := m.openOptsFor(alice, "apps/bob", "apps/bob", "", "", false)
+	if code, err := m.signinShellFor(alice, &wide, "apps/bob", own.ID); err != nil || wide.home.mode != HomeOwn || wide.home.kept {
+		t.Fatalf("a shell for a session on her real home: %d %v, home %q (kept %v)", code, err, wide.home.mode, wide.home.kept)
 	}
 	dial := func(q string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("GET", "/ws/term?"+q, nil)
@@ -164,17 +181,20 @@ func TestSigninShellTakesItsSessionsHome(t *testing.T) {
 	}
 	bobs := fakeSession(t, m, "bob", "apps/bob")
 	bobs.kind = KindAgent
+	shell := fakeSession(t, m, "alice", "apps/bob") // hers, a shell
 	for q, want := range map[string]int{
-		"cwd=apps/bob&for=" + s.ID:                   400, // not a sign-in's shell
 		"cwd=apps/bob&purpose=signin&for=" + bobs.ID: 404, // someone else's session
+		"cwd=apps/bob&for=" + bobs.ID:                404, // …an ordinary shell's too
 		"cwd=apps/bob&purpose=signin&for=nosuch":     404,
+		"cwd=apps/bob&for=" + shell.ID:               404, // not an agent session
 		"cwd=apps/other&purpose=signin&for=" + s.ID:  400, // on another tile
+		"cwd=apps/other&for=" + s.ID:                 400,
 	} {
 		if w := dial(q); w.Code != want {
 			t.Errorf("%s: %d %s, want %d", q, w.Code, strings.TrimSpace(w.Body.String()), want)
 		}
 	}
-	if n := len(m.sorted()); n != 2 {
+	if n := len(m.sorted()); n != 4 {
 		t.Fatalf("%d sessions: a refused dial started one", n)
 	}
 }

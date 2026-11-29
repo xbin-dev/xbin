@@ -549,10 +549,13 @@ export class BxAgent extends LitElement {
 
   // open a shell tab in the same window that runs the provider's login command
   // in the agent's home ($HOME is shared): the printed URL is clickable (the
-  // web-links addon), far nicer than copying it out of the agent transcript
+  // web-links addon), far nicer than copying it out of the agent transcript.
+  // for: this tab's session — the shell takes the home that session mounts
+  // (xbind reads it from the session, D267), not one judged anew for the shell
   _doSignIn(lg) {
     if (!lg || !lg.command) return;
-    this.dispatchEvent(new CustomEvent('bx-open-terminal', { detail: { run: lg.command }, bubbles: true }));
+    const forId = this.session && !this.ended && !this.history ? this.session : '';
+    this.dispatchEvent(new CustomEvent('bx-open-terminal', { detail: { run: lg.command, ...(forId ? { for: forId } : {}) }, bubbles: true }));
   }
 
   // the provider's guided sign-in (D178: GET /agent/providers `signin`), if any

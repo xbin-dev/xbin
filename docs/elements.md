@@ -862,7 +862,10 @@ wire) to one of two places:
 
 - **xbind's `/ws/term`** — the `cwd`, `net`, `gpu`, `api`, `vm` and
   `session` attributes: a shell on a tile, for people with the terminal
-  level. The shell uses this; its shape follows the shell.
+  level. The shell uses this; its shape follows the shell. `for` names an
+  agent session of yours on the same tile that a new shell runs a coding
+  agent's sign-in for: the shell gets the home that session mounts
+  (`/ws/term?for=`, D267).
 - **`src`** (attribute or property) — any endpoint on the terminal wire,
   from a tile's own page. Typically a sandbox manager's terminal through
   your bound interface ([sandbox-manager.md](sandbox-manager.md)

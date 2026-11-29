@@ -77,7 +77,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - `/ws/term?purpose=signin&for=<agent session>`: "Sign in on this tile
   only" runs in the home of the session it signs in for — an agent
   session on a tile's fresh home keeps it across a restart, and the login
-  used to land in your real home where that session never looked. The
+  used to land in your real home where that session never looked. So does
+  the shell tab "Use a terminal instead" opens to run the CLI's login
+  (`/ws/term?…&for=<agent session>`, no purpose; `<bx-terminal for>`). The
   "tile's own login" hint (`start-defaults` `signIn: "own"`, the card's
   `without`) is kept per home a session mounts, not per person.
 
