@@ -15,6 +15,7 @@ package acp
 //   - Provider.SignInHint: "the agent isn't signed in — run: ‹command›".
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 )
@@ -25,6 +26,24 @@ import (
 func IsAuthRequired(err error) bool {
 	var re *Error
 	return errors.As(err, &re) && re.Code == CodeAuthRequired
+}
+
+// IsAuthRefused reports whether err is (or wraps) the agent's word that the
+// model's vendor refused the credential it runs on: claude-agent-acp 0.81
+// answers a token or key the API turns away (401) not with -32000 but as an
+// internal error whose data names errorKind "authentication_failed"
+// ("Failed to authenticate. API Error: 401 OAuth access token is
+// invalid."). For a host it is a sign-out like IsAuthRequired's — and,
+// while the agent holds the host's credential, that credential refused.
+func IsAuthRefused(err error) bool {
+	var re *Error
+	if !errors.As(err, &re) || len(re.Data) == 0 {
+		return false
+	}
+	var d struct {
+		ErrorKind string `json:"errorKind"`
+	}
+	return json.Unmarshal(re.Data, &d) == nil && d.ErrorKind == "authentication_failed"
 }
 
 // SaysSignedOut reports whether a status detail or a turn's error text

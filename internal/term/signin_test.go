@@ -32,6 +32,7 @@ import (
 const (
 	fakeSavedToken   = "sk-ant-oat01-FAKEFAKEFAKEFAKEFAKEFAKE-term-9f3e"
 	fakeRefusedToken = "sk-ant-oat01-FAKEFAKEFAKEFAKE-refused-term-0002"
+	fakeInvalidToken = "sk-ant-oat01-FAKEFAKEFAKEFAKE-invalid-term-0003"
 	fakeSavedKey     = "sk-proj-FAKEFAKEFAKEFAKEFAKE-term-key-7c1d"
 )
 
@@ -488,6 +489,30 @@ func TestSigninRefused(t *testing.T) {
 	}
 	if all := seen(t, r.m, info.ID); bytes.Contains(all, []byte("FAKEFAKE")) || !bytes.Contains(all, []byte(signinMask)) {
 		t.Fatalf("the refusal as logged:\n%s", all)
+	}
+}
+
+// A token the vendor's API refuses (D267): claude-agent-acp 0.81.1 answers
+// the prompt with the API's 401 as -32603 {errorKind:
+// "authentication_failed"} — not -32000 — and that is the saved sign-in
+// refused: the store is told, and the session says it is signed out (the
+// sign-in card), not a plain turn error.
+func TestSigninRefusedByTheVendor(t *testing.T) {
+	r, f, _ := signinRig(t, "--require-login")
+	f.put("alice", "fake", "Old", "CLAUDE_CODE_OAUTH_TOKEN", signins.KindSetupToken, fakeInvalidToken)
+	info := r.openLLM(t, termAdmin("alice"), AgentOpen{})
+	defer r.endSession(t, info.ID)
+	if _, err := r.m.AgentPrompt(context.Background(), info.ID, "whoami"); err != nil {
+		t.Fatal(err)
+	}
+	r.until(t, func(e SessionEvent) bool {
+		return e.ID == info.ID && e.Type == agent.EvStatus && edata(e.Event)["status"] == agent.StatusError && edata(e.Event)["login"] != nil
+	})
+	f.mu.Lock()
+	refused := append([]string(nil), f.refused...)
+	f.mu.Unlock()
+	if len(refused) != 1 || !strings.HasPrefix(refused[0], "si_Old: ") || !strings.Contains(refused[0], "401") || strings.Contains(refused[0], "FAKEFAKE") {
+		t.Fatalf("the store was told: %q", refused)
 	}
 }
 
