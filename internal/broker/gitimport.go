@@ -79,7 +79,7 @@ func remoteGitCmd(ctx context.Context, c confine.Cmd, args ...string) (string, e
 
 // remoteInfoMax bounds what ls-remote may say of a remote (confine's
 // default bound; a var for the tests).
-var remoteInfoMax = 64 << 20
+var remoteInfoMax = confine.DefaultMaxOutput
 
 // remoteInfo is a remote's default branch and its tags, newest first: an
 // ls-remote of HEAD and the tags alone, confined as remoteGit runs. What

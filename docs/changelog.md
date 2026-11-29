@@ -22,10 +22,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   a gigabyte — was held whole, so a member with a tile, or a backend or an
   agent writing it, could exhaust the daemon's memory for the whole
   workspace. The bounds hold now, and nothing is decided on output cut
-  short: a tool whose answer xbind reads and acts on is ended at its bound
-  and the operation fails in words ("git said more than 64 MiB:
-  stopped"); output that is only shown is cut there and says so; a tool's
-  stderr past its bound is dropped. What you can see:
+  short. A tool whose answer xbind reads and acts on has 1 GiB of it — far
+  past what a real tile makes a tool say, so the bound is not what stops
+  honest work; past it the tool is ended and the operation fails in words
+  ("git said more than 1 GiB: stopped"). Output that is only shown is cut
+  at the size its view documents and says so; a tool's stderr past 64 MiB
+  is dropped. And what all tool runs in flight keep together is bounded,
+  at 4 GiB: a run that no longer fits fails the same way ("git stopped:
+  the tools xbind is running have together said more than 4 GiB"). What
+  you can see:
   - `GET /git/diff` past 64 MiB answers its first 64 MiB, cut at a line,
     with `truncated: true` and a `note`; `GET /git/log` past 64 MiB of
     git's answer (the commits' file lists) lists the commits that fit,
@@ -33,21 +38,20 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     Code panel now shows either answer's `note` — git's failure too —
     instead of an empty pane.
   - `GET /git/remote-info` asks the remote for `HEAD` and its tags only,
-    no longer every ref (a review host's millions); tags past 64 MiB:
+    no longer every ref (a review host's millions); tags past 1 GiB:
     502 "the repo lists more tags than can be shown: …".
   - The partition overview's `?untracked=1` (`bx doctor`): a listing past
-    64 MiB is `untrackedError` "listing <tile>'s untracked files: git said
-    more than 64 MiB: stopped", never a count of a cut list.
+    1 GiB is `untrackedError` "listing <tile>'s untracked files: git said
+    more than 1 GiB: stopped", never a count of a cut list.
   - A deployment's estimate (pausing live reload, adding a deployment):
     a work-tree listing past 256 MiB is refused as before — the walk is
     now ended there.
   - A Go build's output (the failed build's text) is its first 1 MiB,
-    without isolation too; the upgrade check's `go list` past 4 MiB is
-    that tile's error "go said more than 4 MiB: stopped".
+    without isolation too; the upgrade check's `go list` past 1 GiB is
+    that tile's error "go said more than 1 GiB: stopped".
   - Seeding a deployment's data: the sqlite step's report, a line per
-    database, fails the seed past 64 MiB, in words (it was nominally
-    4 MiB); rsync's notices of skipped sockets and FIFOs are cut and
-    never fail a copy.
+    database, fails the seed past 1 GiB, in words; rsync's notices of
+    skipped sockets and FIFOs are cut and never fail a copy.
   - The Agent tab's change cards and full diffs, the checkpoint diff and
     the deploy log keep the caps they document — now in memory too.
 

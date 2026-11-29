@@ -33,6 +33,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -105,14 +106,21 @@ type Cmd struct {
 	ReadOnlyDir bool          // bind Dir read-only
 	Timeout     time.Duration // 0 = 2 minutes
 
-	// MaxOutput bounds what the run keeps of each stream: 0 = 64 MiB. A
-	// tool run on a tile's data says as much as the tile's writer makes it
-	// say, and xbind holds it in memory. Stdout past the bound fails the
-	// run: the tool is ended there and Run answers the first MaxOutput
-	// bytes with an *OutputCapError (ErrOutputCap) — a listing scanned for
-	// what to refuse, or output parsed into a decision, is never decided on
-	// cut short. Stderr — diagnostics — past it is dropped, the tool runs
-	// on.
+	// MaxOutput bounds what the run keeps of each stream: 0 =
+	// DefaultMaxOutput (1 GiB — far past what a tool says of a real tile,
+	// so the bound is never what stops honest work). A tool run on a tile's
+	// data says as much as the tile's writer makes it say, and xbind holds
+	// it in memory. Stdout past the bound fails the run: the tool is ended
+	// there and Run answers the first MaxOutput bytes with an
+	// *OutputCapError (ErrOutputCap) — a listing scanned for what to
+	// refuse, or output parsed into a decision, is never decided on cut
+	// short. Stderr — diagnostics — past it (and past 64 MiB whatever the
+	// bound) is dropped, the tool runs on.
+	//
+	// What all runs in flight keep TOGETHER is bounded too (4 GiB): a run
+	// whose stdout no longer fits fails the same way (OutputCapError.Total),
+	// Truncate or not — a bound a run may reach alone is no bound on xbind's
+	// memory when a tile's writer can start many.
 	MaxOutput int
 	// Truncate keeps the first MaxOutput bytes of stdout and drops the
 	// rest, with no error: for output that is only shown, a tool whose exit
@@ -173,23 +181,60 @@ func ExitCode(err error) (int, bool) {
 var ErrOutputCap = errors.New("confined run: the tool said more than its output bound")
 
 // OutputCapError is a run whose Stream said more than Max bytes: Run kept
-// the first Max of them and ended Tool (Argv[0]'s base name) there.
+// the first Max of them and ended Tool (Argv[0]'s base name) there. Total:
+// it was ended short of Max, because the runs in flight together kept as
+// much as xbind holds of them all.
 type OutputCapError struct {
 	Tool   string
 	Stream string // "stdout": stderr past its bound is dropped, never an error
 	Max    int
+	Total  bool
 }
 
 func (e *OutputCapError) Error() string {
+	if e.Total {
+		return fmt.Sprintf("%s stopped: the tools xbind is running have together said more than %s", e.Tool, sizeWords(totalMax))
+	}
 	return fmt.Sprintf("%s said more than %s: stopped", e.Tool, SizeWords(e.Max))
 }
 
 func (e *OutputCapError) Is(target error) bool { return target == ErrOutputCap }
 
-// SizeWords is n bytes as a person reads a bound: "64 MiB", "64 KiB", or
-// the bytes when it is no whole number of either.
-func SizeWords(n int) string {
+// DefaultMaxOutput is a run's bound where its Cmd names none
+// (Cmd.MaxOutput): 1 GiB.
+const DefaultMaxOutput = 1 << 30
+
+// maxStderr bounds a run's stderr whatever its MaxOutput: diagnostics, of
+// which an error's words show the end.
+const maxStderr = 64 << 20
+
+// totalMax bounds what every run in flight keeps, together (held): four
+// runs at the default bound. A var for the tests.
+var totalMax int64 = 4 << 30
+
+// held is how many bytes the runs in flight keep now. A run takes room for
+// what it keeps (holdOutput) and gives it all back when it returns — its
+// Result is the caller's from there.
+var held atomic.Int64
+
+// holdOutput takes room for n more kept bytes; false, and nothing taken,
+// where the runs together are at their bound.
+func holdOutput(n int) bool {
+	if held.Add(int64(n)) > totalMax {
+		held.Add(-int64(n))
+		return false
+	}
+	return true
+}
+
+// SizeWords is n bytes as a person reads a bound: "1 GiB", "64 MiB",
+// "64 KiB", or the bytes when it is no whole number of any.
+func SizeWords(n int) string { return sizeWords(int64(n)) }
+
+func sizeWords(n int64) string {
 	switch {
+	case n >= 1<<30 && n%(1<<30) == 0:
+		return fmt.Sprintf("%d GiB", n>>30)
 	case n >= 1<<20 && n%(1<<20) == 0:
 		return fmt.Sprintf("%d MiB", n>>20)
 	case n >= 1<<10 && n%(1<<10) == 0:
@@ -226,7 +271,7 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 	defer cancel()
 	limit := c.MaxOutput
 	if limit <= 0 {
-		limit = 64 << 20
+		limit = DefaultMaxOutput
 	}
 	var cmd *exec.Cmd
 	// stdout past the bound ends the tool — the sandbox's init, which takes
@@ -234,7 +279,11 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 	// copy has stopped reading, so whatever the tool still writes meets a
 	// closed pipe. (cmd.Process is set before the copy starts.)
 	out := &capped{max: limit, drop: c.Truncate, over: func() { _ = cmd.Process.Kill() }}
-	errb := &capped{max: limit, drop: true}
+	errb := &capped{max: min(limit, maxStderr), drop: true}
+	// what the two kept counts against every run's total until this one
+	// returns (no return below leaves a copy into them running: each is
+	// after cmd.Wait, or before cmd.Start)
+	defer func() { held.Add(-int64(len(out.b) + len(errb.b))) }()
 
 	mu.RLock()
 	fs := rootfs
@@ -359,8 +408,8 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 		err = <-waited
 	}
 	res := Result{Stdout: out.Bytes(), Stderr: errb.Bytes()}
-	if out.hit && !out.drop { // (before the deadline's and the kill's own words)
-		return res, &OutputCapError{Tool: filepath.Base(c.Argv[0]), Stream: "stdout", Max: limit}
+	if out.total || out.hit && !out.drop { // (before the deadline's and the kill's own words)
+		return res, &OutputCapError{Tool: filepath.Base(c.Argv[0]), Stream: "stdout", Max: limit, Total: out.total}
 	}
 	if ctx.Err() != nil {
 		return res, fmt.Errorf("%s: timed out after %s", c.Argv[0], timeout)
@@ -515,35 +564,47 @@ func MaskOpen(path string) sandbox.Bind { return sandbox.Bind{Dst: path, Mask: t
 // bytes, in a buffer that never grows past them. Past them it drops the
 // rest and reads on (drop: stderr, and Truncate's stdout), or it calls over
 // once and fails the write, which ends os/exec's copy — and over ends the
-// tool. The buffer is a plain field, never an embedded bytes.Buffer: that
-// made capped an io.ReaderFrom, which os/exec's copy uses instead of Write,
-// and no bound was ever applied (up to v0.3.85).
+// tool. Every byte it keeps is taken from the runs' total (holdOutput):
+// where that has no room the stream keeps no more — total — and a stream
+// that can end its tool (stdout: over) does, drop or not; stderr drops.
+// The buffer is a plain field, never an embedded bytes.Buffer: that made
+// capped an io.ReaderFrom, which os/exec's copy uses instead of Write, and
+// no bound was ever applied (up to v0.3.85).
 type capped struct {
-	b    []byte
-	max  int
-	drop bool
-	over func()
-	hit  bool // the stream said more than max
+	b     []byte
+	max   int
+	drop  bool
+	over  func() // nil: the stream never fails its run (stderr)
+	hit   bool   // the stream said more than max
+	total bool   // the stream said more than the runs' total had room for
+	ended bool   // over was called
 }
 
 func (c *capped) Write(p []byte) (int, error) {
-	room := c.max - len(c.b)
-	if len(p) <= room {
-		c.keep(p)
-		return len(p), nil
+	n := 0
+	if !c.total {
+		n = min(len(p), max(c.max-len(c.b), 0))
+		if n > 0 && !holdOutput(n) {
+			n, c.total = 0, true
+		}
 	}
-	if room > 0 {
-		c.keep(p[:room])
+	if n > 0 {
+		c.keep(p[:n])
 	}
-	first := !c.hit
-	c.hit = true
-	if c.drop {
-		return len(p), nil
+	if n == len(p) {
+		return n, nil
 	}
-	if first && c.over != nil {
+	if !c.total {
+		c.hit = true
+	}
+	if c.over == nil || c.drop && !c.total {
+		return len(p), nil // dropped: the tool runs on
+	}
+	if !c.ended {
+		c.ended = true
 		c.over()
 	}
-	return max(room, 0), errOverBound
+	return n, errOverBound
 }
 
 // errOverBound ends the copy into a capped that fails the run; Run answers

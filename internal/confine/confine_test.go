@@ -142,10 +142,14 @@ func checkMaxOutput(t *testing.T) {
 			t.Errorf("%v over its bound ran on for %s: it was not ended at the bound", argv, took)
 		}
 	}
-	// the default bound is 64 MiB
+	// the default bound is 1 GiB — far past what a tool says of a real
+	// tile: what the bound was at first (64 MiB) and a byte is kept whole
+	if DefaultMaxOutput != 1<<30 || SizeWords(DefaultMaxOutput) != "1 GiB" {
+		t.Errorf("the default bound is %s, want 1 GiB", SizeWords(DefaultMaxOutput))
+	}
 	res, err := Run(ctx, Cmd{Argv: []string{"head", "-c", fmt.Sprint(64<<20 + 1), "/dev/zero"}})
-	if err == nil || err.Error() != "head said more than 64 MiB: stopped" || len(res.Stdout) != 64<<20 {
-		t.Errorf("64 MiB and a byte with the default bound: kept %d bytes, err %v", len(res.Stdout), err)
+	if err != nil || len(res.Stdout) != 64<<20+1 {
+		t.Errorf("64 MiB and a byte with the default bound: kept %d bytes, err %v; want all of it", len(res.Stdout), err)
 	}
 
 	// under or at the bound: everything, as ever
@@ -184,5 +188,55 @@ func checkMaxOutput(t *testing.T) {
 	out, err := GitBytes(ctx, Cmd{Dir: dir, ReadOnlyDir: true, MaxOutput: 8}, "log", "--format=%H") // bind-ok: the test's own temporary repository
 	if !errors.Is(err, ErrOutputCap) || err.Error() != "git said more than 8 bytes: stopped" || len(out) != 8 {
 		t.Errorf("git over its bound: %q, %v", out, err)
+	}
+
+	// What all runs in flight keep together is bounded too (totalMax): a
+	// bound one run may reach alone is no bound on xbind's memory when a
+	// tile's writer can start many. A run gives back what it held when it
+	// returns, so nothing is held between runs.
+	if n := held.Load(); n != 0 {
+		t.Fatalf("%d bytes of output held with no run in flight", n)
+	}
+	defer func(old int64) { totalMax = old }(totalMax)
+	totalMax = 100_000
+	// a run whose stdout no longer fits is ended and fails — Truncate too,
+	// which would otherwise answer a cut output as if it were whole
+	for _, trunc := range []bool{false, true} {
+		start := time.Now()
+		res, err = Run(ctx, Cmd{Argv: []string{"sh", "-c", "yes | cat"}, MaxOutput: 1 << 20, Truncate: trunc, Timeout: time.Minute})
+		var oe *OutputCapError
+		want := "sh stopped: the tools xbind is running have together said more than 100000 bytes"
+		if !errors.As(err, &oe) || !errors.Is(err, ErrOutputCap) || !oe.Total || err.Error() != want {
+			t.Errorf("over the runs' total (Truncate %v): err %v, want %q", trunc, err, want)
+		}
+		if len(res.Stdout) > 100_000 {
+			t.Errorf("over the runs' total (Truncate %v): kept %d bytes, more than the total", trunc, len(res.Stdout))
+		}
+		if took := time.Since(start); took > 15*time.Second {
+			t.Errorf("over the runs' total (Truncate %v): ran on for %s, not ended there", trunc, took)
+		}
+		if n := held.Load(); n != 0 {
+			t.Fatalf("%d bytes still held after the run returned", n)
+		}
+	}
+	// with the total taken by other runs: stderr is dropped and the tool
+	// runs on to its own answer; any stdout fails the run
+	if !holdOutput(100_000) {
+		t.Fatal("the whole total could not be taken with nothing held")
+	}
+	res, err = Run(ctx, Cmd{Argv: []string{"sh", "-c", "head -c 5000 /dev/zero >&2; exit 3"}})
+	if c, _ := ExitCode(err); c != 3 || len(res.Stderr) != 0 || len(res.Stdout) != 0 {
+		t.Errorf("stderr with the total taken: exit %d (err %v), kept %d of stderr; want exit 3 and none", c, err, len(res.Stderr))
+	}
+	if _, err = Run(ctx, Cmd{Argv: []string{"printf", "a"}}); !errors.Is(err, ErrOutputCap) {
+		t.Errorf("a byte of stdout with the total taken: err %v, want the output bound's", err)
+	}
+	held.Add(-100_000)
+	if n := held.Load(); n != 0 {
+		t.Fatalf("%d bytes held at the end", n)
+	}
+	// and with room again, a run is whole
+	if res, err = Run(ctx, Cmd{Argv: []string{"printf", "abc"}}); err != nil || string(res.Stdout) != "abc" {
+		t.Errorf("after the total was given back: %q, %v", res.Stdout, err)
 	}
 }

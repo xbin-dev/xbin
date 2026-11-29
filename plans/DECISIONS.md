@@ -7108,6 +7108,25 @@ here: cut from the old end, never reword.
     `CombinedOutput`: now the same 1 MiB. xbind's own fixed tools on its
     own data (gocryptfs, fusermount, newuidmap, go env, nvidia-smi, the
     release build) are left as they are.
+  - **Amended 2026-11-29 (the owner: "make sure it's high enough like at
+    least 1gb / tile mem limit to generally never get in the way").** The
+    default is 1 GiB (`DefaultMaxOutput`), and every bound that FAILS a run
+    is the default: ls-remote, the untracked list, go list, the seed's
+    sqlite report. Left as they were: the estimate's walk (256 MiB — a
+    listing past it was refused in every release, by a length check after
+    the fact), du's one line (1 MiB), the preview's answer (20 MiB; a
+    picture past 12 MiB is refused anyway), and every Truncate bound — a
+    view's documented cut, which fails nothing. Stderr keeps 64 MiB
+    whatever the bound. A bound one run may reach alone no longer bounds
+    the daemon, so what all runs in flight keep TOGETHER is bounded at
+    4 GiB (`totalMax`, `held`, `holdOutput`): a run whose stdout does not
+    fit is ended and fails (`OutputCapError.Total`) — Truncate too, since
+    a cut for want of room would read as whole — its stderr is dropped,
+    and a run gives its bytes back when it returns (its Result is the
+    caller's from there). Rejected: the tile's memory limit as the bound
+    (the output is held by xbind, outside the tile's cgroup, and a flat
+    number is one rule to document); 1 GiB a run with no total (as many
+    GiB as a tile's writer starts runs).
 
 - **D261 — A local `make integration` runs as the machine has room, not
   as four shards (2026-11-28; branch `speed/int`).** hack/testshard

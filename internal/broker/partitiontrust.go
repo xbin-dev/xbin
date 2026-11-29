@@ -275,8 +275,8 @@ func (b *Broker) sweepRemovedModeRecords() {
 const maxUntrackedListed = 20
 
 // untrackedMax bounds the listing untrackedInTile reads (confine's default
-// bound: a million files of 60-byte paths fit). A var for the tests.
-var untrackedMax = 64 << 20
+// bound: sixteen million files of 60-byte paths fit). A var for the tests.
+var untrackedMax = confine.DefaultMaxOutput
 
 // untrackedInTile lists the files the tile's own repository doesn't track
 // (06 §7, AR-9): its directory is shared code, so a file a person leaves

@@ -302,9 +302,9 @@ func (r *Runner) goList(ctx context.Context, c *registry.Component, entry string
 	return res.Stdout, nil
 }
 
-// goListMax bounds what goList reads of the go command's answer: a line
-// per package, some 50 000 packages (a var for the tests).
-var goListMax = 4 << 20
+// goListMax bounds what goList reads of the go command's answer, a line
+// per package: confine's default bound (a var for the tests).
+var goListMax = confine.DefaultMaxOutput
 
 // listArgs is `go list` of entry's packages and their dependencies' modules.
 func listArgs(entry string) []string {

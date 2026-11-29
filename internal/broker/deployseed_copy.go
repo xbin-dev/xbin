@@ -44,10 +44,11 @@ var seedRun = confine.Run
 // and as long as the backend made it (rsync names each socket it skips):
 // cut there, the copy runs on (Truncate). The sqlite step's report is read
 // and decided on, a line per database: past its bound the seed fails, never
-// passing a database whose line was cut off; 64 MiB holds some 400 000.
+// passing a database whose line was cut off; confine's default bound, 1 GiB,
+// holds some six million.
 var (
 	seedListMax   = 1 << 20
-	seedReportMax = 64 << 20
+	seedReportMax = confine.DefaultMaxOutput
 )
 
 // ---- sqlite and filesystem: confined (L10, L11) ----
