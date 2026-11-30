@@ -484,7 +484,7 @@ export class Projects {
   newTask() {
     const pv = this.view();
     const all = ((pv && pv.repos) || []).map((r) => r.slug);
-    this.taskForm = { text: '', title: '', size: 'small', agent: '', repos: [...all], err: '', busy: false, all };
+    this.taskForm = { text: '', title: '', size: 'small', deliver: 'pr', agent: '', repos: [...all], err: '', busy: false, all };
     this.picker = null;
     this.changed();
   }
@@ -497,6 +497,7 @@ export class Projects {
     const spec = { text: f.text.trim() };
     if (f.title.trim()) spec.title = f.title.trim();
     if (f.size === 'big') spec.size = 'big';
+    if (f.deliver === 'answer') spec.deliver = 'answer'; // D272: its answer, no pull request
     if (f.agent) spec.agent = { provider: f.agent };
     if (f.repos.length && f.repos.length < (f.all || []).length) spec.repos = [...f.repos];
     return spec;
@@ -527,6 +528,9 @@ export class Projects {
   }
 
   cancelTask(pid, n, reason = '') { return this.act(() => projectApi(this.app, pid).cancel(n, reason), pid); }
+
+  // settleTask: the person settles task run's rest (D272) — 'done', or 'open' a done task again
+  settleTask(pid, runId, state) { return this.act(() => taskApi(runId).settle(state), pid); }
 
   // --- issues (the batch picker) -------------------------------------------------------------
 

@@ -321,6 +321,63 @@ type ProjectTask struct {
 	CreatedMs  int64           `json:"createdMs"`
 	UpdatedMs  int64           `json:"updatedMs"`
 	CleanedMs  int64           `json:"cleanedMs,omitempty"`
+	// What it delivers and how its rest was settled (D272, project_settle.go):
+	// Deliver deliverPR ("" a task from before: the same) | deliverAnswer;
+	// Settle who decides what follows its turn's end (settle*), since
+	// SettleMs, why or what it delivered SettleNote, by SettleBy; Blocked
+	// a TaskBlock as JSON ("" none).
+	Deliver    string `json:"-"`
+	Settle     string `json:"-"`
+	SettleMs   int64  `json:"-"`
+	SettleNote string `json:"-"`
+	SettleBy   string `json:"-"`
+	Blocked    string `json:"-"`
+}
+
+// A task's deliverable (TaskSpec.Deliver, project_tasks.deliver).
+const (
+	deliverPR     = "pr"     // a pull request: the platform opens it (policy autoPR) or a person does
+	deliverAnswer = "answer" // its answer: an investigation, a build-and-test run — no pull request
+)
+
+// Who settles a task's rest (project_tasks.settle, D272): "" nothing is
+// pending (or a task from before), wait (the platform finishes first: its
+// refs check, its pull request, its dream round), coord (its coordinator
+// decides), you (handed to a person: settle_note says what it needs),
+// person (a person's own message asked for the turn: its answer is theirs),
+// done (settled done: phase done, settle_note its one line).
+const (
+	settleWait   = "wait"
+	settleCoord  = "coord"
+	settleYou    = "you"
+	settlePerson = "person"
+	settleDone   = "done"
+)
+
+// TaskBlock is what a blocked task waits on (project_tasks.blocked): another
+// task of the project, a pull request, or a person.
+type TaskBlock struct {
+	On   string `json:"on"`             // blockTask | blockPR | blockPerson
+	Task int64  `json:"task,omitempty"` // the task's number (blockTask)
+	PR   string `json:"pr,omitempty"`   // the pull request's URL (blockPR)
+	Why  string `json:"why"`
+	By   string `json:"by,omitempty"`
+	Ms   int64  `json:"sinceMs,omitempty"`
+}
+
+const (
+	blockTask   = "task"
+	blockPR     = "pr"
+	blockPerson = "person"
+)
+
+// TaskSettle is TaskView.settle: who settles the task's rest, or how it was
+// settled — the coordinator's or a person's line, or the platform's words.
+type TaskSettle struct {
+	State string `json:"state"` // coord | you | person | done (settle*; wait isn't shown)
+	Note  string `json:"note,omitempty"`
+	By    string `json:"by,omitempty"` // coordinator | a person | platform
+	Ms    int64  `json:"sinceMs,omitempty"`
 }
 
 // TaskPR is one pull request a task opened, or that was linked to it
@@ -381,6 +438,8 @@ type TaskSpec struct {
 	Agent *TaskAgent `json:"agent,omitempty"`
 	Class string     `json:"class,omitempty"` // "" = policy.taskClass
 	Model string     `json:"model,omitempty"` // the built-in agent's model pick
+	// Deliver is what it delivers: deliverPR ("" the same) or deliverAnswer.
+	Deliver string `json:"deliver,omitempty"`
 	// From is the coordinator run that asked (0: a person): turn_by,
 	// project_tasks.from_run and the ledger follow it.
 	From int64 `json:"-"`
@@ -443,7 +502,10 @@ type TaskView struct {
 	TurnBy     string            `json:"turnBy,omitempty"`
 	Step       string            `json:"step,omitempty"` // the workspace step under way
 	Error      string            `json:"error,omitempty"`
-	Last       string            `json:"last,omitempty"` // its latest answer, clipped
+	Last       string            `json:"last,omitempty"`    // its latest answer, clipped
+	Deliver    string            `json:"deliver"`           // pr | answer (D272)
+	Settle     *TaskSettle       `json:"settle,omitempty"`  // who settles its rest, or how it was settled
+	Blocked    *TaskBlock        `json:"blocked,omitempty"` // what it waits on
 	CreatedBy  string            `json:"createdBy"`
 	CreatedMs  int64             `json:"createdMs"`
 	UpdatedMs  int64             `json:"updatedMs"`
@@ -475,6 +537,12 @@ const (
 	taskCancelled      = "cancelled"
 	taskBlocked        = "blocked"
 	taskDeleted        = "deleted"
+	// D272: its turn ended and nothing decides what follows — its
+	// coordinator settles it (column working, waitingFor coordinator); and a
+	// task blocked on another task or a pull request (column working,
+	// waitingFor task | pr) or on a person (column needs-you, waitingFor you).
+	taskToSettle  = "to-settle"
+	taskBlockedOn = "blocked-on"
 )
 
 // TaskRefs are what scm events are routed by (project_refs): a task's
@@ -541,6 +609,7 @@ const (
 	pevTaskState   = "task.state"  // a turn ended: answered, failed, waiting for a person
 	pevTaskHuman   = "task.human"  // a person wrote to the task directly
 	pevTaskCancel  = "task.cancel" // cancelled
+	pevTaskSettle  = "task.settle" // its rest is the coordinator's to settle, or was settled (D272)
 	pevWorkspace   = "workspace"   // a workspace step finished or failed
 	pevPROpened    = "pr.opened"
 	pevPRReady     = "pr.ready" // checks green on the head

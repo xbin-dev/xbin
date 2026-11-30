@@ -42,12 +42,22 @@ func coordWaitWords(v TaskView) string {
 	switch {
 	case w != nil && w.reconnect:
 		return "reconnecting to its coding agent (after a restart)"
+	case v.State == taskBlockedOn && v.Blocked != nil:
+		return "blocked on " + blockWords(*v.Blocked) + ": " + clip(coordPlain(v.Blocked.Why), 200)
+	case v.State == taskToSettle && v.Settle != nil:
+		return "to settle — " + clip(coordPlain(v.Settle.Note), 200) + ": yours to decide (task_settle)"
 	case v.State != taskNeedsYou:
 		return ""
 	case w != nil && w.park != nil:
 		return parkCoordWords(*w.park, "waiting for")
+	case v.RunStatus != statusWaiting && v.Settle != nil && v.Settle.State == settleYou:
+		return "with its person (" + v.Settle.By + "): " + clip(coordPlain(v.Settle.Note), 200)
+	case v.RunStatus != statusWaiting && v.Settle != nil && v.Settle.State == settlePerson && v.Settle.Note != "":
+		return "its answer is its person's (" + clip(coordPlain(v.Settle.Note), 160) + ")"
+	case v.RunStatus != statusWaiting && v.Settle != nil && v.Settle.State == settlePerson:
+		return "its turn was its person's own message: its answer is theirs"
 	case v.RunStatus != statusWaiting:
-		return "its turn ended — its answer is ready (task_result); a message from you starts its next turn"
+		return "its turn ended — its answer is ready (task_result); task_settle settles it, a message from you starts its next turn"
 	}
 	return ""
 }

@@ -12,7 +12,8 @@ import { ctx } from './ui.js';
 import { projectNeeds, needRows } from '../model/project-needs.js';
 
 const TONE = { bad: 'danger', warn: 'warn' };
-const ICON = { question: 'question', approval: 'shield', action: 'shield', login: 'key', project: 'warning', failed: 'warning', unfinished: 'pause' };
+const ICON = { question: 'question', approval: 'shield', action: 'shield', login: 'key', project: 'warning', failed: 'warning', unfinished: 'pause',
+  handed: 'person', blocked: 'warning' };
 
 /** needsSectionTpl(pv): the section (read the first time it is drawn). */
 export function needsSectionTpl(pv) {

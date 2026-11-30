@@ -74,6 +74,7 @@ func queueTaskInput(t *DB, in taskInput) (int64, error) {
 	}
 	pid := in.Project
 	t.AfterCommit(func() { projectPump(pid) })
+	settleNewWork(t, in.Project, in.N, in.Source) // new work: its last rest's settling is over (D272)
 	if k, err := t.taskByN(in.Project, in.N); err == nil {
 		if p, err := t.getProject(in.Project); err == nil {
 			onTaskChange(t, p, k, "state")
@@ -249,16 +250,10 @@ func (d *DB) dropUntaken(runID, before int64) {
 	}
 }
 
-// queueWords is a short view of what waits in the queue for a task (the
-// task view's waitingFor "slot").
-func queueWaits(items []taskInput, n int64) bool {
-	for _, in := range items {
-		if in.N == n {
-			return true
-		}
-	}
-	return false
-}
+// queueWaits: work waits in the queue for task n (the task view's
+// waitingFor "slot"). A dream round waiting isn't work for it: the task
+// rests as it was (D272).
+func queueWaits(items []taskInput, n int64) bool { return workQueued(items, n) }
 
 // frameIssue is an issue's text for a task's first prompt: untrusted.
 func frameIssue(host string, is *scmIssue) string {

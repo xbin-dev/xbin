@@ -24,7 +24,7 @@ const COALESCE = 400;
 // RED: a person's answer holds it up — a question, an approval (a task's:
 // action), a coding agent's sign-in. A workspace's park is red too unless
 // it failed; failures and a turn that stopped part-way are yellow.
-const RED = new Set(['question', 'approval', 'action', 'login']);
+const RED = new Set(['question', 'approval', 'action', 'login', 'handed', 'blocked']); // (D272: handed to you, blocked on you)
 const WS_WORDS = { signin: 'its workspace needs you to sign in to the scm provider', failed: 'its workspace failed',
   blocked: 'its cleanup needs you (work that isn\'t pushed)' };
 

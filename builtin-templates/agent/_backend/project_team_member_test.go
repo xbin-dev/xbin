@@ -782,3 +782,48 @@ func TestMembershipListBounded(t *testing.T) {
 	waitJobsDone(t, fx.projFix, a.ID)
 	waitJobsDone(t, fx.projFix, b.ID)
 }
+
+// The flake of TestMemberRemovedArchives/partition, made deterministic: a
+// credential being minted for a membership (a task's prepare, its creds
+// step) when its person is removed from the team. The membership is
+// archived and its credentials scrubbed while the provider mints; the
+// mint, done, must not write a live credential into the sandbox of a
+// project that is no longer active — before, the gate re-read the
+// sandbox but never the project (the job's copy said active), and the
+// fresh row stayed live: "its credentials scrubbed" never came.
+func TestMemberRemovedWhileMinting(t *testing.T) {
+	fx := newTeamFix(t)
+	d := fx.ag.db
+	fx.def(7, `{}`, "")
+	m := fx.join(t, 7, nil)
+	fx.waitRepoReady(t, m.ID)
+	live := func() int {
+		var n int
+		_ = d.q.QueryRow(`SELECT count(*) FROM project_creds WHERE project_id=? AND state=?`, m.ID, credLive).Scan(&n)
+		return n
+	}
+	hwait(t, "a live credential", func() bool { return live() > 0 })
+	waitJobsDone(t, fx.projFix, m.ID)
+	p, err := d.getProject(m.ID) // the copy a job claimed: active
+	if err != nil || p.State != projActive {
+		t.Fatalf("the membership: %+v %v", p, err)
+	}
+	scmLiveDrop(scmLiveKey(p.ID, p.SandboxRef, "github.com")) // the next ensure mints
+	held, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	fx.scm.mu.Lock()
+	fx.scm.tokenHook = func() { once.Do(func() { close(held); <-release }) }
+	fx.scm.mu.Unlock()
+	errc := make(chan error, 1)
+	go func() { errc <- ensureCreds(context.Background(), p, nil, "", 10*time.Minute) }()
+	<-held
+	fx.ag.teamLeave(m.ID, 404) // its person removed: archived, its credentials scrubbed
+	hwait(t, "its credentials scrubbed", func() bool { return live() == 0 })
+	close(release)
+	if err := <-errc; err == nil {
+		t.Error("a credential was written for an archived membership")
+	}
+	if n := live(); n != 0 {
+		t.Fatalf("%d live credential(s) after the membership was archived", n)
+	}
+}

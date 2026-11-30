@@ -53,7 +53,7 @@ import { html, nothing, repeat } from '/vendor/xb-native.js';
 import { ext } from './ext.js';
 import { ctx, ui, push, top, when } from './ui.js';
 import { can, agentChoices, pinWords, PINNED } from '../model/projects.js';
-import { cardWords, issueWords, prWords } from '../model/project-task.js';
+import { cardWords, issueWords, prWords, settleActions, DELIVERS } from '../model/project-task.js';
 import { projectFeed, feedWords, COORD_EMPTY, COORD_TAIL } from '../model/project-feed.js';
 import { projectOverview, coordPlaceholder, coordWords, fmtTokens } from '../model/project-overview.js';
 import { overviewOf, statusTpl, agentWords, coordBadge, goalTpl, aboutSheet } from './project-status.js';
@@ -224,14 +224,22 @@ function projectTpl(s) {
 }
 
 // a task's row: a tap opens its conversation (whose More menu comes back here);
-// its agent from the overview (ov), else a coding agent's name
+// its agent from the overview (ov), else a coding agent's name. D272: the badge says "to settle"
+// while its coordinator decides, or what it is blocked on; a done task's line of what it delivered
+// (or what it needs from you) leads its subtitle; Done and Back to work are your own settling
 function taskRow(pv, t, c, ov) {
   const w = cardWords(t);
-  const sub = [w.state.text, w.branch ? `branch ${w.branch}` : '', ...w.prs.map(prWords), agentWords(ov, t.n) || w.agent, w.size ? 'big' : '', ...(ext.card(t) || [])].filter(Boolean).join(' · ');
+  const lead = w.settle.result ? `done: ${w.settle.result}` : w.settle.needs ? `needs you: ${w.settle.needs}` : w.state.text;
+  const sub = [lead, w.branch ? `branch ${w.branch}` : '', ...w.prs.map(prWords), agentWords(ov, t.n) || w.agent, w.size ? 'big' : '', ...(ext.card(t) || [])].filter(Boolean).join(' · ');
   const open = !['merged', 'closed', 'done', 'deleted'].includes(t.phase) && !['cancelled', 'failed'].includes(t.state);
-  return html`<row title=${`${w.n} ${w.title}`} subtitle=${sub} tone=${TONE[w.state.tone] || nothing} ?disabled=${!t.run} nav @tap=${() => { if (t.run) ctx.app.select(t.run); }}>
-    ${c.act && open ? html`<actions><button icon="stop" role="destructive" confirm=${{ title: `Cancel task ${w.n}?`, message: 'It stops, with everything it started; its conversation, worktree and branch stay.', label: 'Cancel task', destructive: true }}
-      @tap=${() => pj().cancelTask(pv.id, t.n)}>Cancel task</button></actions>` : nothing}
+  const acts = settleActions(t, c.act);
+  const badge = w.settle.marker || (w.blocked && w.blocked.words) || '';
+  return html`<row title=${`${w.n} ${w.title}`} subtitle=${sub} badge=${badge || nothing} tone=${TONE[w.state.tone] || nothing} ?disabled=${!t.run} nav @tap=${() => { if (t.run) ctx.app.select(t.run); }}>
+    ${c.act && (open || acts.open) ? html`<actions>
+      ${acts.done ? html`<button icon="check" @tap=${() => pj().settleTask(pv.id, t.run, 'done')}>Done</button>` : nothing}
+      ${acts.open ? html`<button icon="refresh" @tap=${() => pj().settleTask(pv.id, t.run, 'open').then((r) => { if (r) ctx.app.select(t.run); })}>Back to work</button>` : nothing}
+      ${open ? html`<button icon="stop" role="destructive" confirm=${{ title: `Cancel task ${w.n}?`, message: 'It stops, with everything it started; its conversation, worktree and branch stay.', label: 'Cancel task', destructive: true }}
+      @tap=${() => pj().cancelTask(pv.id, t.n)}>Cancel task</button>` : nothing}</actions>` : nothing}
   </row>`;
 }
 
@@ -335,6 +343,7 @@ function taskFormTpl(s) {
       <field kind="multiline" label="What to do" placeholder="Fix the login redirect loop on Safari" value=${f.text} @input=${(e) => { f.text = e.value; }}/>
       <field label="Title" placeholder="from what to do" value=${f.title} @input=${(e) => { f.title = e.value; }}/>
       <picker label="Size" value=${f.size} options=${SIZES} @change=${(e) => p.setTask('size', e.value)}/>
+      <picker label="It delivers" value=${f.deliver || 'pr'} options=${DELIVERS} @change=${(e) => p.setTask('deliver', e.value)}/>
       <picker label="Who works on it" value=${f.agent || ''} options=${agentOptions(pv)} @change=${(e) => p.setTask('agent', e.value)}/>
     </section>
     ${(pv.repos || []).length > 1 ? html`<section title="Repos">${repeat(pv.repos, (r) => r.slug, (r) => html`<toggle label=${r.repo} value=${f.repos.includes(r.slug)}

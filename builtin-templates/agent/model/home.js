@@ -24,7 +24,8 @@ export const HOME = {
 // waits on it — no one else watches a task.
 export const REASON = { question: 'has a question for you', approval: 'wants your approval', failed: 'failed', login: 'needs you to sign in',
   unfinished: 'stopped before finishing', review: 'passed CI — its pull request is ready for your review',
-  action: 'action required — its coding agent waits for your approval' };
+  action: 'action required — its coding agent waits for your approval',
+  handed: 'was handed to you', blocked: 'is blocked on you' }; // a project's task (D272: GET /projects/{pid}/needs)
 
 // needWords: an item's reason in words — a sign-in names the coding agent
 // when the item says which (its own `harness`, or its conversation's when

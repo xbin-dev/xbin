@@ -342,10 +342,17 @@ func projectTurnEnd(t *DB, run *Run, why, outcome, result string) {
 		k.Last = last
 		_ = t.setTask(k.ID, map[string]any{"last": last})
 	}
-	wake := k.TurnBy == srcCoordinator || why == turnError || cur.Status == statusWaiting
-	addProjectEvent(t, p.ID, k.N, pevTaskState, map[string]any{
-		"text": fmt.Sprintf("%s (%s)", turnWords(why, cur.Status), clip(firstLine(last), 200)), "why": why,
-		"outcome": outcome, "status": cur.Status, "by": k.TurnBy}, wake, "")
+	// a dream round's end is no news of the task's work (D272): what it
+	// wrote is the round's note (a built-in task's: dreamWroteNote; a
+	// coding agent's: its ingest's), and the task rests as it did before
+	if !dream || cur.Status == statusWaiting || why == turnError {
+		wake := k.TurnBy == srcCoordinator || why == turnError || cur.Status == statusWaiting
+		addProjectEvent(t, p.ID, k.N, pevTaskState, map[string]any{
+			"text": fmt.Sprintf("%s (%s)", turnWords(why, cur.Status), clip(firstLine(last), 200)), "why": why,
+			"outcome": outcome, "status": cur.Status, "by": k.TurnBy}, wake, "")
+	}
+	pid, kid := p.ID, k.ID
+	t.AfterCommit(func() { settleLater(pid, kid) }) // what follows its rest, once every turn-end hook has run (project_settle.go)
 	if k.WS == wsReady && p.State == projActive {
 		_, _ = t.queueJob(p.ID, k.ID, "", pjRefs, "", 0) // what it pushed this turn (deduped while one is live)
 	}
@@ -353,7 +360,6 @@ func projectTurnEnd(t *DB, run *Run, why, outcome, result string) {
 		projectRested(t, p, k)
 	}
 	onTaskChange(t, p, k, "state")
-	pid := p.ID
 	t.AfterCommit(func() { projectPump(pid) })
 }
 
@@ -470,6 +476,11 @@ func projectHumanMessage(run *Run, c who) {
 		}
 		k.TurnBy = srcHuman
 		_ = t.setTask(k.ID, map[string]any{"turn_by": srcHuman})
+		if k.Phase == phaseDone { // writing to a done task opens it again (D272)
+			k.Phase = phaseOpen
+			_ = t.setTask(k.ID, map[string]any{"phase": phaseOpen})
+		}
+		settleNewWork(t, p.ID, k.N, srcPerson) // its next rest is theirs (D272)
 		addProjectEvent(t, p.ID, k.N, pevTaskHuman, map[string]any{"text": orStr(c.user, c.tag()) + " wrote to the task", "by": c.tag()}, false, "")
 		onTaskChange(t, p, k, "state")
 		return nil

@@ -890,3 +890,46 @@ test('Waiting for you (#56): first on a project\'s screen — the questions red,
   assert.equal(titles(r.snapshots.task).length, 4, 'the task\'s conversation pushed over the board');
   assert.ok(called(r, 'GET', /\/runs\/103\/view/).length, 'the conversation it waits in read');
 });
+
+// D272: what follows a task's turn — "to settle" (Working) and what a blocked task waits on are the
+// row's badge; a done answer task's line of what it delivered and what a task handed to you needs lead
+// its subtitle; Done from a rest and Back to work on a done one are your own (a row's actions), New
+// task's "It delivers"
+test('Projects: to settle, blocked, a done answer task; your Done and Back to work; It delivers', async () => {
+  const tasks = [
+    task(7, 1, { title: 'Investigate the flake', column: 'working', state: 'to-settle', waitingFor: 'coordinator', runStatus: 'idle', deliver: 'answer',
+      settle: { state: 'coord', note: 'its turn ended with its answer ready', by: 'platform' } }),
+    task(7, 2, { title: 'Wire the client', column: 'working', state: 'blocked-on', waitingFor: 'task', runStatus: 'idle', blocked: { on: 'task', task: 3, why: 'needs #3' } }),
+    task(7, 3, { title: 'Add the endpoint', column: 'working', state: 'working' }),
+    task(7, 4, { title: 'Clone, build and run the tests', column: 'done', state: 'done', phase: 'done', runStatus: 'idle', deliver: 'answer',
+      settle: { state: 'done', note: 'make test passed: 412 tests', by: 'coordinator' } }),
+    task(7, 5, { title: 'Pick the API shape', column: 'needs-you', state: 'needs-you', waitingFor: 'you', runStatus: 'idle', settle: { state: 'you', note: 'REST or RPC?', by: 'coordinator' } }),
+  ];
+  const seed = projSeed({ tasks: { 7: tasks, 8: [] } });
+  const BOARD = { t: 'screen', p: { title: 'Web' } };
+  const r = await run(seed, [
+    { wait: 40 },
+    { snapshot: 'board' },
+    { tap: { t: 'button', p: { label: 'Done' }, in: { t: 'row', p: { title: '#1 Investigate the flake' } } } }, { wait: 60 },
+    { tap: { t: 'button', p: { label: 'Back to work' }, in: { t: 'row', p: { title: '#4 Clone, build and run the tests' } } } }, { wait: 60 },
+  ], 'proj=7');
+  const board = find(r.snapshots.board, BOARD);
+  const row = (title) => find(board, { t: 'row', p: { title } });
+  assert.equal(row('#1 Investigate the flake').p.badge, 'to settle');
+  assert.match(row('#1 Investigate the flake').p.subtitle, /^its turn ended · branch /, 'its state never joined to what it waits for');
+  assert.equal(row('#2 Wire the client').p.badge, 'blocked on #3');
+  assert.match(row('#4 Clone, build and run the tests').p.subtitle, /^done: make test passed: 412 tests · /);
+  assert.match(row('#5 Pick the API shape').p.subtitle, /^needs you: REST or RPC\? · /);
+  const acts = (title) => all(row(title), { t: 'button', in: { t: 'actions' } }).map((b) => b.p.label);
+  assert.deepEqual(acts('#1 Investigate the flake'), ['Done', 'Cancel task']);
+  assert.deepEqual(acts('#3 Add the endpoint'), ['Cancel task'], 'a working task: no Done');
+  assert.deepEqual(acts('#4 Clone, build and run the tests'), ['Back to work']);
+  assert.deepEqual(bodies(r, 'POST', /\/runs\/101\/task\/settle$/), [{ state: 'done' }]);
+  assert.deepEqual(bodies(r, 'POST', /\/runs\/104\/task\/settle$/), [{ state: 'open' }]);
+  assert.ok(called(r, 'GET', /\/runs\/104\/view/).length, 'Back to work opens its conversation');
+  const f = await run(seed, [{ wait: 40 }, { tap: btn('New task') }, { wait: 40 }, { snapshot: 'form' }], 'proj=7');
+  const picker = find(f.snapshots.form, { t: 'picker', p: { label: 'It delivers' } });
+  assert.ok(picker, 'New task: It delivers');
+  assert.equal(picker.p.value, 'pr');
+  assert.deepEqual(picker.p.options.map((o) => o.value), ['pr', 'answer']);
+});

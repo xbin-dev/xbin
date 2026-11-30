@@ -25,7 +25,8 @@ import (
 // projCoordWrites change a task (approval mode asks the person first: they
 // start or steer work that runs in the project's sandbox, or say which
 // branch a task pushes to).
-var projCoordWrites = map[string]bool{"task_create": true, "task_message": true, "task_cancel": true, "task_retry": true, "task_link_pr": true}
+var projCoordWrites = map[string]bool{"task_create": true, "task_message": true, "task_cancel": true, "task_retry": true, "task_link_pr": true,
+	"task_settle": true}
 
 // The tools' bounds.
 const (
@@ -39,7 +40,7 @@ const (
 // coordToolSpecs are the coordinator's tools. The first sentence of each
 // is pinned (tooldesc_test.go).
 func coordToolSpecs() []toolSpec {
-	taskStates := "queued, preparing, signin, agent-signin (its coding agent waits for a sign-in), working, needs-you (a person's question or approval waits, or its turn ended with its answer ready), ci, ci-failed, ci-passed, awaiting-review, merged, closed, done, failed, cancelled, blocked"
+	taskStates := "queued, preparing, signin, agent-signin (its coding agent waits for a sign-in), working, to-settle (yours to settle: task_settle), blocked-on (blocked on a task, a pull request or a person), needs-you (a person's question or approval waits, or it was handed to a person), ci, ci-failed, ci-passed, awaiting-review, merged, closed, done, failed, cancelled, blocked (its cleanup found unpushed work)"
 	return append([]toolSpec{
 		{Type: "function", Function: funcDef{Name: "task_create",
 			Description: "Create tasks in this project — each its own conversation with a git worktree per repo — started now or queued behind the project's limit of tasks running at once. " +
@@ -53,6 +54,8 @@ func coordToolSpecs() []toolSpec {
 						"repos": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
 							"description": "the repos it works in, owner/name or slug (default: all of the project's)"},
 						"size": map[string]any{"type": "string", "enum": []string{sizeSmall, sizeBig}, "description": "small (default): worktrees in the project's sandbox; big: a sandbox of its own"},
+						"deliver": map[string]any{"type": "string", "enum": []string{deliverPR, deliverAnswer}, "description": "pr (default): it changes code and delivers a pull request; " +
+							"answer: it delivers its answer and no pull request — an investigation, a review, a build-and-test run"},
 					})},
 				"issues": coordIntsProp("issue numbers (1–10), each a task starting from that issue", coordMaxCreate),
 				"repo":   strProp("the repo (owner/name) the issues are in — one of the project's (default: its only repo)"),
@@ -98,6 +101,7 @@ func coordToolSpecs() []toolSpec {
 				"reason": strProp("why, shown in the task"),
 			})}},
 		taskRetrySpec(),
+		taskSettleSpec(), // projects_coord_settle.go (D272)
 		{Type: "function", Function: funcDef{Name: "scm_pr",
 			Description: "Read a pull request through the project's scm provider — state, mergeability, reviews, review comments and checks, with a log excerpt for failing ones; read-only: you cannot merge, approve or push. " +
 				"Name a task (its pull request) or one of the project's repos and a number.",
@@ -164,6 +168,9 @@ var projCoordRun = map[string]projToolFunc{
 	"task_refresh": func(ctx context.Context, ag *Agent, _ *Run, p *Project, args map[string]any) (string, error) {
 		return ag.coordRefresh(ctx, p, args)
 	},
+	"task_settle": func(_ context.Context, ag *Agent, run *Run, p *Project, args map[string]any) (string, error) {
+		return ag.coordSettle(run, p, args) // projects_coord_settle.go (D272)
+	},
 }
 
 // projCoordTools are coordToolSpecs' tools as the project profile registers
@@ -191,10 +198,11 @@ func projCoordTools() []coordTool {
 func (ag *Agent) coordCreate(ctx context.Context, run *Run, p *Project, args map[string]any) (string, error) {
 	var a struct {
 		Tasks []struct {
-			Title string   `json:"title"`
-			Brief string   `json:"brief"`
-			Repos []string `json:"repos"`
-			Size  string   `json:"size"`
+			Title   string   `json:"title"`
+			Brief   string   `json:"brief"`
+			Repos   []string `json:"repos"`
+			Size    string   `json:"size"`
+			Deliver string   `json:"deliver"`
 		} `json:"tasks"`
 		Issues []int  `json:"issues"`
 		Repo   string `json:"repo"`
@@ -243,7 +251,7 @@ func (ag *Agent) coordCreate(ctx context.Context, run *Run, p *Project, args map
 			}
 			slugs = append(slugs, r.Slug)
 		}
-		specs = append(specs, TaskSpec{Title: t.Title, Text: withNote(t.Brief), Repos: slugs, Size: t.Size, From: run.ID})
+		specs = append(specs, TaskSpec{Title: t.Title, Text: withNote(t.Brief), Repos: slugs, Size: t.Size, Deliver: t.Deliver, From: run.ID})
 	}
 	w := coordWho(run.Owner)
 	var made, failed []string
@@ -353,6 +361,7 @@ var coordStateWords = coordStates{
 	taskWorking: "working", taskNeedsYou: "needs a person (a question or approval waits, or its turn ended with its answer ready)", taskCI: "awaiting CI", taskCIFailed: "CI failed",
 	taskAwaitingReview: "awaiting review", taskCIPassed: "CI passed, awaiting review", taskMerged: "merged", taskClosed: "closed", taskDone: "done", taskFailed: "failed",
 	taskCancelled: "cancelled", taskBlocked: "waiting for a person (its cleanup found unpushed work)", taskDeleted: "deleted",
+	taskToSettle: "to settle — its turn ended and its coordinator decides what follows", taskBlockedOn: "blocked",
 	// coordStateOf names the agent and the sandbox (a team board's row: these)
 	taskAgentSignin: "waiting for the owner to sign in to its coding agent in the task's sandbox",
 }
@@ -406,6 +415,12 @@ func coordTaskLine(v TaskView) string {
 	}
 	if v.Engine == engineHarness && v.Harness != "" {
 		b.WriteString(" · " + v.Harness)
+	}
+	if v.Deliver == deliverAnswer {
+		b.WriteString(" · delivers an answer")
+	}
+	if v.Phase == phaseDone && v.Settle != nil && v.Settle.Note != "" {
+		b.WriteString(" · done: " + clip(coordPlain(v.Settle.Note), 200))
 	}
 	if v.Error != "" {
 		b.WriteString(" · " + clip(coordPlain(v.Error), 160))

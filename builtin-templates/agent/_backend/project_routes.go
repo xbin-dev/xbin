@@ -142,7 +142,7 @@ func (d *DB) projectView(p *Project, lv level) ProjectView {
 		if state == taskCIPassed {
 			v.Counts[countReady]++ // in the PR column, and waiting for a person (model/project-pins.js needOf)
 		}
-		if c := askCount(col, state, status); c != countNone {
+		if c := askCount(k, col, state, status); c != countNone {
 			v.Counts[c]++ // the real needs among Needs you's (project_needs.go)
 		}
 	}

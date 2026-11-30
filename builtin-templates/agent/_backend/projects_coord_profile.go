@@ -18,7 +18,7 @@ func init() {
 		Class:  classWeb,
 		Deny:   coordDeny,
 		Allow: []string{"task_create", "task_list", "task_status", "task_message", "task_result", "task_cancel", "task_retry",
-			"scm_pr", "scm_issues", "project_goal", "research", "task_link_pr", "task_refresh"},
+			"task_settle", "scm_pr", "scm_issues", "project_goal", "research", "task_link_pr", "task_refresh"},
 		Limits: coordBounds{Research: researchMax, ResearchTimeout: researchTimeout},
 		Words:  coordStateWords,
 		Is: func(d *DB, run *Run) bool {

@@ -31,6 +31,9 @@ type p1SCM struct {
 	pulls  map[string][]scmPull
 	calls  []string
 	refuse error // every read answers it (a sign-in, say)
+	// tokenHook, when set, runs before each Token call is answered (a test
+	// holds a mint there: what changes while the provider mints)
+	tokenHook func()
 }
 
 func newP1SCM(t *testing.T) *p1SCM {
@@ -95,6 +98,12 @@ func (f *p1SCM) unsupported() error {
 	return &scmError{Status: 501, Refusal: scmRefUnsupported, Message: "not in the test's fake"}
 }
 func (f *p1SCM) Token(ctx context.Context, req scmTokenReq) (*scmToken, error) {
+	f.mu.Lock()
+	hook := f.tokenHook
+	f.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	return f.creds.Token(ctx, req)
 }
 func (f *p1SCM) Revoke(ctx context.Context, req scmRevokeReq) error { return f.creds.Revoke(ctx, req) }

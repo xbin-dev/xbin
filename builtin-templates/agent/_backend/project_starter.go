@@ -381,7 +381,7 @@ func starterDream(t *DB, p *Project, k *ProjectTask, run *Run, why string, parti
 	if partial {
 		opening = "Your builds and tests stopped part-way (your turn hit its limit): keep what you did verify. "
 	}
-	text := dreamPromptFor(p, k, run.Engine == engineHarness, true)
+	text := dreamText(t, p, k, run.Engine == engineHarness, true)
 	text = strings.Replace(text, "This task is over. ", opening, 1)
 	if _, err := queueTaskInput(t, taskInput{Project: p.ID, N: k.N, Kind: "input", Text: text, Source: srcDream, HoldPark: true,
 		Dedupe: fmt.Sprintf("dream:%d:starter", k.N)}); err != nil {
@@ -449,7 +449,7 @@ func jobStarter(ctx context.Context, p *Project, _ *ProjectTask, j *ProjectJob) 
 func starterBuild(ctx context.Context, p *Project) error {
 	ag := projAg()
 	r, _ := ag.db.starterOf(p.ID)
-	_, _, err := ag.createTask(ctx, binderWho(r.By), p, TaskSpec{Title: starterTitle, Text: starterBrief,
+	_, _, err := ag.createTask(ctx, binderWho(r.By), p, TaskSpec{Title: starterTitle, Text: starterBrief, Deliver: deliverAnswer,
 		InTx: func(t *DB, k *ProjectTask) error {
 			cur, ok := t.starterOf(p.ID)
 			if !ok || cur.Build != stWait {
@@ -509,6 +509,7 @@ func starterWiki(p *Project) error {
 			}
 			addProjectEvent(t, p.ID, 0, pevNote, map[string]any{"text": "starter: the coordinator can't build the initial wiki: " + clip(why, 300), "by": "starter"},
 				false, "starter:wiki")
+			starterSettle(t, p, cur) // task #1's rest waited for this step (project_settle.go)
 			return nil
 		})
 	}
@@ -539,6 +540,7 @@ func starterWiki(p *Project) error {
 		}
 		addProjectEvent(t, p.ID, 0, pevNote, map[string]any{"text": "starter: the coordinator builds the initial wiki", "by": "starter"},
 			false, "starter:wiki")
+		starterSettle(t, p, cur) // task #1's rest is its coordinator's now that it is made (project_settle.go)
 		if e := projEng(); e != nil {
 			e.emitInbox(t, run.ID, run.ID)
 		}
@@ -552,6 +554,17 @@ func starterWiki(p *Project) error {
 		}
 	}
 	return err
+}
+
+// starterSettle: the starter's wiki step is over — task #1's rest, which
+// waited for it (settlePending), is looked at.
+func starterSettle(t *DB, p *Project, r starterRec) {
+	if r.Task == 0 {
+		return
+	}
+	if k, err := t.taskByN(p.ID, r.Task); err == nil {
+		settleCheck(t, p, k)
+	}
 }
 
 // starterWikiText is the coordinator's starter message: the goal, task #1's
@@ -574,6 +587,7 @@ func starterWikiText(t *DB, p *Project, r starterRec) string {
 			task = fmt.Sprintf("Task #%d was to run the builds and tests, and ended without an answer: task_status %d and task_result %d say what failed — say it too. ", n, n, n)
 		}
 		verified = fmt.Sprintf(" (as task #%d verified)", n)
+		task += fmt.Sprintf("Task #%d delivers its answer, no pull request: settle it when you have used it (task_settle %d done, a line of what it verified). ", n, n)
 	case r.Build == stFailed:
 		task = "The task that was to run the builds and tests couldn't be made (" + strings.TrimSuffix(r.Error, ".") + "): find how through research. "
 	}

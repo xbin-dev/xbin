@@ -33,6 +33,7 @@ func handleProjectNeeds(w http.ResponseWriter, r *http.Request) {
 		xbin.WriteError(w, 500, err.Error())
 		return
 	}
+	items = append(items, projAg().db.settleNeeds(callerOf(r), p)...) // handed to its person, blocked on them (D272)
 	xbin.WriteJSON(w, 200, map[string]any{"items": items})
 }
 
