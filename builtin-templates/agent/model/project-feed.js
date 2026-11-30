@@ -1,5 +1,5 @@
 // model/project-feed.js — a project's coordinator and its event feed, for
-// both views (API.md §Projects in the UI): app.projects' companion for
+// both views (API-projects.md §Projects in the UI): app.projects' companion for
 // what the coordinator (POST /projects/{pid}/coordinator) and the project's
 // events (GET /projects/{pid}/events) add to a project's page.
 //

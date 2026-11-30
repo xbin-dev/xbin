@@ -1,5 +1,5 @@
 // hack/agent-template-projects.test.mjs — Projects' model for both views
-// (API.md §Projects in the UI): the router's #proj; a task's words
+// (API-projects.md §Projects in the UI): the router's #proj; a task's words
 // (model/project-task.js — the board's columns, a card, the chips with a
 // PR's checks only while the task has no CI, the prep and sign-in cards, Open
 // PR, the crumb, the pinned task's section); the policy's keys

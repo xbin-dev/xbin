@@ -1,4 +1,4 @@
-// project_pr.go — a task's pull requests (API.md §Big tasks, upgrades and
+// project_pr.go — a task's pull requests (API-projects.md §Big tasks, upgrades and
 // pull requests): the pr job pushes the task's branch in every checkout
 // with commits its default branch lacks — never the default branch itself,
 // never anything but the task's own branch — and opens a pull request for

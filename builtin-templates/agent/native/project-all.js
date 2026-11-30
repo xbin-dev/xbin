@@ -1,5 +1,5 @@
 // native/project-all.js — the native view's feature modules for Projects
-// (API.md §Projects in the UI). native/main.js imports this file once; each
+// (API-projects.md §Projects in the UI). native/main.js imports this file once; each
 // module registers its hooks on the native seams (native/ext.js) when
 // imported, so a part lands as a new file plus one import line here —
 // native/main.js and native/chat.js stay as they are.

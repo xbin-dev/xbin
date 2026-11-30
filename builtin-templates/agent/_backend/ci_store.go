@@ -1,4 +1,4 @@
-// ci_store.go — CI in the conversation (API.md §CI in the conversation):
+// ci_store.go — CI in the conversation (API-projects.md §CI in the conversation):
 // the ci_watch table, a watch's stored snapshot (the provider's GET
 // /scm/checks answer, cleaned: redacted, clipped, links kept only when they
 // are http(s), at most 256 KiB), the aggregate a conversation's watches add
@@ -40,7 +40,7 @@ func init() {
 	}
 }
 
-// ciWatchSchema is the CI watches' table (API.md §CI in the conversation),
+// ciWatchSchema is the CI watches' table (API-projects.md §CI in the conversation),
 // additive and idempotent.
 const ciWatchSchema = `
 CREATE TABLE IF NOT EXISTS ci_watch (

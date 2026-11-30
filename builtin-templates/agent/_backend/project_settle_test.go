@@ -170,7 +170,7 @@ func TestTaskSettleTool(t *testing.T) {
 	if w.Code != 200 || got["handed"] != "pick the API's shape: REST or RPC" || !strings.Contains(got["blocked"], "a person decides which goes first") {
 		t.Fatalf("GET needs: %d %v", w.Code, got)
 	}
-	if rows := d.settleNeeds(who{kind: whoUser, user: "carol", level: "read"}, fx.p); len(rows) != 0 {
+	if rows := needsByReason(t, fx, asCarol, "/needs", fx.p.ID); len(rows["handed"])+len(rows["blocked"]) != 0 {
 		t.Fatalf("someone who can't act in it sees %v", rows)
 	}
 	// #3 settles: #2, blocked on it, is to settle again — said why

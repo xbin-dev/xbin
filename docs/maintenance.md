@@ -529,6 +529,15 @@ decision, and `assets_test.go` refuses:
   unchanged, to `docs/changelog/<YYYY-MM>.md` and listed under its "Older
   entries" — cut whole months from the old end, leave the top to the
   entries being added.
+- **an `API.md` within 16 KiB of that cap** (or a part split out beside
+  it, `API-<part>.md`; `TestAPIDocHeadroom`). It is read whole — by `bx
+  api`, the workspace agent's `tile_api_doc` and every `/code/file` reader,
+  whose own cap is 512 KiB and which answer no content past it — so the
+  test fails while a split still has room to be made: move a
+  self-contained section into `API-<topic>.md` beside it and leave a short
+  section that names it and says how to read it (`tile_api_doc {tile,
+  file}`, `bx api <tile> API-<topic>.md`), as the agent template's
+  `API.md` does for `API-projects.md`; or cut what is stale.
 - **nested repos and dependency trees** (`.git`, `node_modules`, `.claude`,
   `deps`): `all:` embeds dotfiles too.
 - **pointers into `plans/`**. The design records are *not* embedded, so a

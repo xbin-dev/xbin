@@ -1,4 +1,4 @@
-// model/project-api.js — the calls of Projects (API.md §Projects), each at
+// model/project-api.js — the calls of Projects (API-projects.md §Projects), each at
 // the home its project or conversation lives in (model/homes.js): in a
 // person's partition a project of their own numbers from 2^40 and lives in
 // their partition, a team project's definition lives at the global

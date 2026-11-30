@@ -1,4 +1,4 @@
-// project_settle.go — what follows a task's turn (D272; API.md §Projects
+// project_settle.go — what follows a task's turn (D272; API-projects.md §Projects
 // and tasks, "Settling a task"): a task delivers a pull request or an
 // answer (project_tasks.deliver), and when its turn ends what comes next
 // is decided by what it did where that is clear — a question waits for a
@@ -36,12 +36,15 @@ import (
 
 // settleBound is how long a coordinator has to settle a task; settleTick
 // how often the settle loop looks; settleStale how long the platform's part
-// after a turn may seem to last before the loop looks at it again (vars:
-// tests).
+// after a turn may seem to last before the loop looks at it again;
+// doneCleanHold how long a done task's cleanup waits — Back to work within
+// it keeps the workspace (a merged task's waits as long for its end dream:
+// dreamCleanHold) (vars: tests).
 var (
-	settleBound = 30 * time.Minute
-	settleTick  = 30 * time.Second
-	settleStale = 2 * time.Minute
+	settleBound   = 30 * time.Minute
+	settleTick    = 30 * time.Second
+	settleStale   = 2 * time.Minute
+	doneCleanHold = 30 * time.Minute
 )
 
 func init() {
@@ -104,6 +107,9 @@ func setSettle(t *DB, p *Project, k *ProjectTask, state, note, by string) {
 	}
 	_ = t.setTask(k.ID, map[string]any{"settle": k.Settle, "settle_note": k.SettleNote, "settle_by": k.SettleBy, "settle_ms": k.SettleMs})
 	onTaskChange(t, p, k, "state")
+	if state == settleYou {
+		settleAskMoment(t, k) // it asks its person now: their push (project_settle_needs.go)
+	}
 }
 
 // setBlocked writes k's block (nil: none).
@@ -114,6 +120,9 @@ func setBlocked(t *DB, k *ProjectTask, b *TaskBlock) {
 		k.Blocked = string(raw)
 	}
 	_ = t.setTask(k.ID, map[string]any{"blocked": k.Blocked})
+	if b != nil && b.On == blockPerson {
+		settleAskMoment(t, k) // blocked on its person: their push (project_settle_needs.go)
+	}
 }
 
 // settleNewWork (queueTaskInput, projectHumanMessage, in their transaction):

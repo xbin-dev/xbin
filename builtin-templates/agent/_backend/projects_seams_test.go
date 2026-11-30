@@ -158,7 +158,7 @@ func TestSCMSecretNeverShows(t *testing.T) {
 	}
 }
 
-// The policy's JSON names are the contract (API.md §Projects): every key
+// The policy's JSON names are the contract (API-projects.md §Projects): every key
 // with its default.
 func TestProjectPolicyDefaults(t *testing.T) {
 	b, _ := json.Marshal(defaultProjectPolicy())

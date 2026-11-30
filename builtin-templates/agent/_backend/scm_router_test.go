@@ -28,7 +28,7 @@ func greenChecks(fx *evFx, sha string) {
 		Checks: []scmCheck{{ID: "1", Name: "test", Status: "completed", Conclusion: "success", Suite: "77"}}, Statuses: []scmStatus{}})
 }
 
-// Each row of the routing table (API.md §scm events and polling).
+// Each row of the routing table (API-projects.md §scm events and polling).
 func TestRoutingTable(t *testing.T) {
 	t.Run("checks failure", func(t *testing.T) {
 		fx := newEvFx(t, modeLegacy, "")

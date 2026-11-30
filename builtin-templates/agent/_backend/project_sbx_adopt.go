@@ -1,4 +1,4 @@
-// project_sbx_adopt.go — a project's own sandbox made once (API.md
+// project_sbx_adopt.go — a project's own sandbox made once (API-projects.md
 // §Projects and tasks, the sandbox job). A manager that makes a VM before
 // its create answers can take longer than a try waits; the sandbox is made
 // all the same. So the create's clientId is one per sandbox (sbxClientID),

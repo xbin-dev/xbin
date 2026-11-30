@@ -1,4 +1,4 @@
-// project-team.js — team projects on the web (API.md §Projects in the UI),
+// project-team.js — team projects on the web (API-projects.md §Projects in the UI),
 // drawn in a project's page (projects.js):
 //
 //   teamBoardTpl(p, pv)  a team project's definition: its members' tasks by

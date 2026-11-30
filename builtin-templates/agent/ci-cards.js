@@ -1,5 +1,5 @@
 // ci-cards.js — CI's outcome cards at the end of the transcript on the web
-// (ext.end; API.md §CI in the conversation): "CI passed on ‹branch›" / "CI
+// (ext.end; API-projects.md §CI in the conversation): "CI passed on ‹branch›" / "CI
 // failed on ‹branch› — test (ubuntu) › go test ./…", one per watch whose
 // outcome you haven't dismissed (its close glyph: kept in your prefs per <watch>:<outcome>,
 // so the next outcome is a new card), from the conversation's CI read or any

@@ -1,5 +1,5 @@
 // project_pr_adopt.go — a task's branch per repo, and pull requests that
-// came to a task another way than its pr job (API.md §Big tasks, upgrades
+// came to a task another way than its pr job (API-projects.md §Big tasks, upgrades
 // and pull requests, "Pull requests"). A task's branch in a repo is the
 // head of its open pull request there that it pushes to (TaskPR.Head, not
 // Tracked), else its own (taskBranchIn): the pr and refs jobs push and read

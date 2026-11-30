@@ -1,4 +1,4 @@
-// project_goal.go — a coordinator's goal (D214, API.md §The coordinator):
+// project_goal.go — a coordinator's goal (D214, API-projects.md §The coordinator):
 // the project_goal tool sets {text, now?}, kept per coordinator
 // (coord_goals; `now` is the turn's and goes when the turn ends). A
 // project's overview shows it — or, before the coordinator set one, its

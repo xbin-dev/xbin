@@ -1,5 +1,5 @@
 // native/project-settings.js — a project's settings in the native view
-// (API.md §Projects in the UI), the web's project-settings.js with the
+// (API-projects.md §Projects in the UI), the web's project-settings.js with the
 // app's primitives — the pushed screen 'project-settings' {pid}:
 //
 //   Status     its sandbox, repos (fetched, head, protected), credentials

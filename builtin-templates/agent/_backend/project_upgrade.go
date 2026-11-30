@@ -1,4 +1,4 @@
-// project_upgrade.go — "Make this a project…" (API.md §Big tasks, upgrades
+// project_upgrade.go — "Make this a project…" (API-projects.md §Big tasks, upgrades
 // and pull requests): GET /runs/{id}/project/detect looks for git repos
 // where a conversation's sandbox works (one command in the sandbox) and
 // says which bound scm provider hosts each; POST /runs/{id}/project makes

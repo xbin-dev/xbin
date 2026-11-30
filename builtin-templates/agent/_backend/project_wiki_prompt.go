@@ -1,4 +1,4 @@
-// project_wiki_prompt.go — the wiki in prompts (API.md §Project wiki): the
+// project_wiki_prompt.go — the wiki in prompts (API-projects.md §Project wiki): the
 // index page is the small layer every prompt carries — framed as notes
 // that may be wrong — and the rest is reached by search and by reading. A
 // task's brief shows the index as it was when the task started (its

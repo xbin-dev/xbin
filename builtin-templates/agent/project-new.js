@@ -1,4 +1,4 @@
-// project-new.js — the new project on the web (API.md §Projects in the
+// project-new.js — the new project on the web (API-projects.md §Projects in the
 // UI, "A new project"), drawn in the Projects page: a wizard over
 // app.projects.form (model/projects.js; its steps model/project-wizard.js)
 // — a step header, a step at a time, Back and Next (Next disabled, saying
@@ -67,7 +67,7 @@ export function newProjectTpl(p) {
   const teamDef = state === 'user' && !!f.teamDef; // a team project's definition, made from your own space
   // yours to pick: a private one for a project (its credentials are yours);
   // a team-visible one for a team's seed — members' sandboxes fork from it
-  // only when they can see it (API.md §Projects in the UI), and an existing sandbox
+  // only when they can see it (API-projects.md §Projects in the UI), and an existing sandbox
   // keeps its own visibility
   const mine = (list.sandboxes || []).filter((s) => s.mine && (s.visibility === 'team') === team && !['deleting', 'archived', 'error'].includes(s.state));
   const provs = (p.scm && p.scm.providers) || [];

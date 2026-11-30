@@ -1,4 +1,4 @@
-// project_dream_ingest.go — a coding agent's dream round's pages (API.md
+// project_dream_ingest.go — a coding agent's dream round's pages (API-projects.md
 // §Project wiki, "Dreaming"; project_dream.go has the round): the files it
 // wrote to its task's folder, <project dir>/.xbin/wiki-out/<n>/<slug>.md,
 // each with the header of the copy it read, applied with compare-and-swap

@@ -1,4 +1,4 @@
-// project_dream.go — a task's dream round (API.md §Project wiki, "Dreaming";
+// project_dream.go — a task's dream round (API-projects.md §Project wiki, "Dreaming";
 // D222): when a task's work goes to review its context is still live, so
 // it is asked — goals, not steps — to improve the project wiki for the next
 // agent: what it verified, how to build and test, traps and decisions,

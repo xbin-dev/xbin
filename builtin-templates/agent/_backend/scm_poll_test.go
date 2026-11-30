@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// The cadence (API.md §scm events and polling): without events every
+// The cadence (API-projects.md §scm events and polling): without events every
 // 2 min to 20 min, every 10 to 2 h, every 30 to 24 h, then a waking "lost
 // track of CI" — while the open PR's pull and comments rows go on every
 // 6 h; with healthy events a first read at 30 min, then every 15.

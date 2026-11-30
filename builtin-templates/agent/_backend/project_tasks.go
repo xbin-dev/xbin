@@ -1,4 +1,4 @@
-// project_tasks.go — a project's tasks (API.md §Projects and tasks): making
+// project_tasks.go — a project's tasks (API-projects.md §Projects and tasks): making
 // one (its conversation — a run with origin project, Config.Project set,
 // the project's sharing copied — its number, branch, ports, its start in
 // the queue and its workspace's first job), what a task looks like
@@ -33,12 +33,15 @@ func perr(code int, format string, args ...any) *projErr {
 }
 
 // refusalBarred, refusalLimit, refusalBusy, refusalDirty,
-// refusalSandboxShared: the agent's own refusals on project routes (API.md §Projects and tasks).
+// refusalSandboxShared: the agent's own refusals on project routes (API-projects.md §Projects and tasks).
 const (
 	refusalBarred = "barred"
 	refusalLimit  = "limit"
 	refusalBusy   = "busy"
 	refusalDirty  = "dirty"
+	// a done task's workspace was cleaned up: it can't work again — the
+	// answer's followUp is a new task's form (D272, project_settle_act.go)
+	refusalCleaned = "cleaned"
 
 	refusalSandboxShared = "sandbox-shared"
 )
@@ -337,7 +340,7 @@ func projectIssue(ctx context.Context, p *Project, repo string, n int) (*scmIssu
 }
 
 // projectAs is the identity a project acts as at its provider: policy.as,
-// else the person in a person's partition, else the bot (API.md §Projects and tasks).
+// else the person in a person's partition, else the bot (API-projects.md §Projects and tasks).
 func projectAs(p *Project) string {
 	if as := policyOf(p.Policy).As; as != "" {
 		return as

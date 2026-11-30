@@ -1,4 +1,4 @@
-// projects-overview.mjs — a project's overview page on the web (D214; API.md
+// projects-overview.mjs — a project's overview page on the web (D214; API-projects.md
 // §Projects in the UI) over moreSeed()'s overview (projects-more-stub.mjs
 // overviewSeed): the status strip's cells and words (scm text plain, links
 // only https), Day/Week (a read with range=week), the fold and its pref, the

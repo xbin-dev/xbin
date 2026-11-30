@@ -133,7 +133,8 @@ func usage() {
                                         propose changes to a tile you can read
   bx code pr show|fetch|comment|close <n> [<component>] [flags]
                                         review · apply (fetch | git am) · decide
-  bx api <component>                    roles + API.md of a component
+  bx api <component> [API-<part>.md]    roles + API.md of a component (or a
+                                        part its API.md names)
   bx grants                             grant table + pending requests
   bx grant <caller> <target>:<role>     approve/add a grant
   bx grant --revoke <caller> <target>:<role>
@@ -368,7 +369,10 @@ func cmdLs() error {
 
 func cmdAPI(args []string) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: bx api <component>")
+		return fmt.Errorf("usage: bx api <component> [API-<part>.md]")
+	}
+	if len(args) > 1 {
+		return cmdAPIPart(args[0], args[1])
 	}
 	var out struct {
 		Component compInfo `json:"component"`

@@ -1,4 +1,4 @@
-// ci-stub.mjs — CI in the conversation (API.md §CI in the conversation) for
+// ci-stub.mjs — CI in the conversation (API-projects.md §CI in the conversation) for
 // the tests, beside backend.mjs's STUB (which stays as it is):
 //
 //   ciSnapshot(sha, opts)  GET /scm/checks as a watch keeps it: a run "ci"

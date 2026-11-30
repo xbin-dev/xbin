@@ -1,6 +1,6 @@
-// model/project-upgrade.js — "Make this a project…" in both views (API.md
+// model/project-upgrade.js — "Make this a project…" in both views (API-projects.md
 // §Projects in the UI): a conversation with a sandbox and git repos in it
-// becomes a project, the conversation its first task (API.md §Big tasks,
+// becomes a project, the conversation its first task (API-projects.md §Big tasks,
 // upgrades and pull requests: GET /runs/{id}/project/detect, then
 // POST /runs/{id}/project).
 //

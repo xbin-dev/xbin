@@ -1,4 +1,4 @@
-// projects_coord_scm.go — the coordinator's read-only scm tools (API.md
+// projects_coord_scm.go — the coordinator's read-only scm tools (API-projects.md
 // §The coordinator): scm_pr reads a pull request — its state and
 // mergeability, its reviews and comments, its checks as one aggregate with
 // the failing jobs, each its failing step and the end of its log — and

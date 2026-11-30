@@ -1,5 +1,5 @@
 // scm_gate.go — who a project's credential is, where it may be written, and
-// who may name a repo for the bot (API.md §scm providers and credentials).
+// who may name a repo for the bot (API-projects.md §scm providers and credentials).
 //
 //   - The identity: policy.as, else `person` in a person's partition (their
 //     own sign-in at the provider), `bot` elsewhere — the global instance

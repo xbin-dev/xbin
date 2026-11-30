@@ -1,5 +1,5 @@
 // project_wiki_role.go — a project's wiki as a knowledge store
-// (coord_know.go, coord_know_owner.go; API.md §Project wiki): its owner
+// (coord_know.go, coord_know_owner.go; API-projects.md §Project wiki): its owner
 // kind — the store id is the project's id, a write tells the project's
 // stream — and who may read and write it (the project profile's Knowledge,
 // coord_know_tools.go): the coordinator, its research subagents, a

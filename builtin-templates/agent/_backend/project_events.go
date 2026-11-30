@@ -1,5 +1,5 @@
 // project_events.go — what Projects hears from the engine and tells
-// others (API.md §Projects and tasks): the call sites' helpers of the hook
+// others (API-projects.md §Projects and tasks): the call sites' helpers of the hook
 // lists (turnEndHooks at every turn end, runStatusHooks at every status
 // write, runViewHooks in a run's answers, runDeletedHooks in deleteOneRun —
 // each skipping hosted conversations and a handle without the feature
@@ -476,9 +476,13 @@ func projectHumanMessage(run *Run, c who) {
 		}
 		k.TurnBy = srcHuman
 		_ = t.setTask(k.ID, map[string]any{"turn_by": srcHuman})
-		if k.Phase == phaseDone { // writing to a done task opens it again (D272)
-			k.Phase = phaseOpen
-			_ = t.setTask(k.ID, map[string]any{"phase": phaseOpen})
+		// writing to a done task opens it again (D272) — unless its workspace
+		// is gone, or going: then it is a conversation about it, as a merged
+		// task's is (reopenRefusal)
+		if k.Phase == phaseDone {
+			if why, _ := reopenRefusal(t, k); why == "" {
+				reopenDoneTx(t, p, k)
+			}
 		}
 		settleNewWork(t, p.ID, k.N, srcPerson) // its next rest is theirs (D272)
 		addProjectEvent(t, p.ID, k.N, pevTaskHuman, map[string]any{"text": orStr(c.user, c.tag()) + " wrote to the task", "by": c.tag()}, false, "")

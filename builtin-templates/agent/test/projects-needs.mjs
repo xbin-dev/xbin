@@ -1,4 +1,4 @@
-// projects-needs.mjs — what waits on you in a project (#56; API.md §Projects
+// projects-needs.mjs — what waits on you in a project (#56; API-projects.md §Projects
 // in the UI): the conversation list's count split — red, what really waits
 // (counts.asks + failed + coord), beside the pull requests ready for review
 // (an older backend's needs-you column as before) — and "Waiting for you"

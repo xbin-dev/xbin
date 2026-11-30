@@ -1,4 +1,4 @@
-// native/project-new.js — a new project in the native view (API.md
+// native/project-new.js — a new project in the native view (API-projects.md
 // §Projects in the UI, "A new project"): the web's wizard
 // (project-new.js) as screens pushed on the stack, one per step, over
 // app.projects.form (model/projects.js; the steps model/project-wizard.js):

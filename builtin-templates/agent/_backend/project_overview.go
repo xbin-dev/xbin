@@ -1,5 +1,5 @@
 // project_overview.go — GET /projects/{pid}/overview?range=day|week (D214,
-// API.md §Projects and tasks, "The overview"): one read for a project
+// API-projects.md §Projects and tasks, "The overview"): one read for a project
 // page's status strip and its board cards — the caller's coordinator, the
 // tasks' worker agents and their subagents, tokens by class of run
 // (usage_hourly.go), the repos at the scm provider and the sandbox

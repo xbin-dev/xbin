@@ -1,4 +1,4 @@
-// model/project-team.js — team projects in both views (API.md §Projects in
+// model/project-team.js — team projects in both views (API-projects.md §Projects in
 // the UI): the team board of a team project's definition (its members'
 // tasks, never their transcripts), "Work on this" — your own half of it in
 // your own space, after you have seen the definition's security part —

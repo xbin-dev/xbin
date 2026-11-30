@@ -1,4 +1,4 @@
-// native/project-team.js — team projects in the native view (API.md
+// native/project-team.js — team projects in the native view (API-projects.md
 // §Projects in the UI), the web's project-team.js with the app's
 // primitives — the pushed screen 'project-team' {pid}:
 //

@@ -1,4 +1,4 @@
-// project_routes.go — Projects' routes (API.md §Projects and tasks, §The
+// project_routes.go — Projects' routes (API-projects.md §Projects and tasks, §The
 // workspace), mounted from routeTables through the chain every route takes.
 // A project is named {pid} (never {id}: at the global instance hostedRoute
 // intercepts every {id} pattern); guard doesn't resolve it, so each project

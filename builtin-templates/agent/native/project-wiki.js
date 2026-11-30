@@ -1,4 +1,4 @@
-// native/project-wiki.js — a project's wiki in the native view (API.md
+// native/project-wiki.js — a project's wiki in the native view (API-projects.md
 // §Project wiki), read-only: editing pages of Markdown, with a merge on a
 // conflict, is the web's (model/features.js DIFFERENCES); agents write it
 // either way. Pushed screens of the stack (native/nav.js):

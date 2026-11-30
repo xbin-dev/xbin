@@ -31,7 +31,7 @@ export const FEATURES = {
   // Home
   'home.greeting': 'the greeting and tagline (HOME, model/home.js)',
   'home.examples': 'example asks; picking one puts it into the composer',
-  'home.needs': '"Needs you" (GET /needs): questions, approvals, a coding agent waiting for you to sign in (named when the item says which, D147 §4.3.9) and failed automations; picking one opens it',
+  'home.needs': '"Needs you" (GET /needs): questions, approvals, a coding agent waiting for you to sign in (named when the item says which, D147 §4.3.9), a project task handed to you or blocked on you (in its coordinator\'s words, D272) and failed automations; picking one opens it',
   'home.mcpHint': 'a hint when no MCP server is bound yet',
 
   // Conversations
@@ -273,7 +273,7 @@ export const FEATURES = {
   'harness.signins': 'Coding-agent sign-ins (the Coding agents settings): your saved sign-ins per coding agent — what each is, its state (expiring in 14 days, expired, refused), the default; rename, make the default, paste a key or token, Forget; unpartitioned or in the shared space, why there are none',
   'harness.account': 'a coding agent\'s conversation names the account it uses ("using Work", or the sandbox\'s own sign-in) and switches it: the default, another saved sign-in, or the sandbox\'s own — the session resumes with it at the next message',
 
-  // Projects (API.md §Projects)
+  // Projects (API-projects.md §Projects)
   'proj.entry': 'Projects atop your conversations (Mine, not while searching; above Pinned — D209): your active projects, those with tasks that need you first (at most 5), each with how many need you and a tap to its board, then All projects; it folds (the fold kept in your prefs), and folded it says how many tasks need you',
   'proj.list': 'the projects you may see — yours and team ones — with their state',
   'proj.new': 'a new project as a wizard, a step at a time (Next says what is missing): the scm provider and its repos (a picker of what you can reach — a choice adds it), the name, the sandbox (one of yours or a new one), the policy basics, the starter work and a review',
@@ -309,12 +309,12 @@ export const FEATURES = {
   'proj.wiki.stats': 'the wiki\'s measures: pages, size, reads per page, versions, dream rounds and their tokens',
   'proj.team': 'a team project: the shared board (others\' tasks without their transcripts), "Work on this" in your own space, reviewing the team\'s changes before they apply, members who left',
   'proj.delete': 'archive or delete a project, keeping or deleting its sandbox, confirmed',
-  'top.task.chips': 'a task conversation\'s branch and PR chips (each a link to the platform)',
+  'top.task.chips': 'a task conversation\'s branch and PR chips (each a link to the platform), and its settling — to settle, blocked on, done and its line, handed to you, yours — with Done, Back to work or New task from it (D272)',
   'top.task.pr': 'Open PR from a task conversation',
   'chat.task.prep': 'a task\'s workspace being prepared, step by step, with Retry when it failed; the sign-in card when it needs you to sign in',
   'link.project': 'links to the Projects page and to a project (#proj, #proj=<id>), and a task\'s way back to its project',
 
-  // CI in the conversation (API.md §Projects "CI in the conversation")
+  // CI in the conversation (API-projects.md §Projects "CI in the conversation")
   'ci.chip': 'the CI chip beside the coding agents chip: running jobs and time, passed, or what failed',
   'ci.dock': 'CI beside the coding agents board: each watched branch or PR with its state',
   'ci.jobs': 'CI runs, their jobs with live progress (steps done, the current step, time) and each job\'s steps',

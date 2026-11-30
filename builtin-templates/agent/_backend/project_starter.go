@@ -1,4 +1,4 @@
-// project_starter.go — a new project's starter work (API.md §Projects and
+// project_starter.go — a new project's starter work (API-projects.md §Projects and
 // tasks, "Starter work"): POST /projects {starter: {build, wiki}} asks for
 // task #1 — clone, build and run the tests — once the project's workspace
 // is ready, and for the creator's coordinator to build the initial wiki.

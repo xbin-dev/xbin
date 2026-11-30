@@ -1,5 +1,5 @@
 // project-feed.js — a project's coordinator and its event feed on the web
-// (API.md §Projects in the UI), drawn in a project's page (projects.js):
+// (API-projects.md §Projects in the UI), drawn in a project's page (projects.js):
 //
 //   coordCardTpl(p, pv)  the coordinator card above the board, a small chat
 //                        (D209; on a backend without the overview — with

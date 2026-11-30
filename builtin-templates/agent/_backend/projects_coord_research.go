@@ -1,5 +1,5 @@
 // projects_coord_research.go — the project coordinator's research
-// subagents (API.md §The coordinator, "research"; D222), on the kit's
+// subagents (API-projects.md §The coordinator, "research"; D222), on the kit's
 // machinery (coord_research.go, coord_reader.go): the coordinator runs in
 // the web class, with no sandbox of its own, so it can't read code.
 // research starts a subagent that can — read, ls, glob and grep over the

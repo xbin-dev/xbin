@@ -1,4 +1,4 @@
-// scm.go — the scm client (API.md §scm providers and credentials): the
+// scm.go — the scm client (API-projects.md §scm providers and credentials): the
 // providers bound to this agent's `scm` slot (multi, service "scm";
 // docs/scm.md is the contract, protocol 1), each called through the xbin
 // gateway as an scmAPI (scm_types.go).

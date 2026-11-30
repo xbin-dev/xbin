@@ -1,5 +1,5 @@
 // project-needs.js — "Waiting for you" atop a project's page on the web
-// (#56; API.md §Projects in the UI): what waits on you in it — a task's
+// (#56; API-projects.md §Projects in the UI): what waits on you in it — a task's
 // question, approval or sign-in (red), a failure (yellow), your
 // coordinator's own question — each with who asks, what, how long ago and
 // Open, which opens the conversation it waits in. Drawn only while

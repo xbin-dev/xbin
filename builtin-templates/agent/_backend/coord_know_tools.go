@@ -1,4 +1,4 @@
-// coord_know_tools.go — the knowledge store's tools (API.md §Project wiki):
+// coord_know_tools.go — the knowledge store's tools (API-projects.md §Project wiki):
 // wiki_search, wiki_read, wiki_list, wiki_history (reading) and
 // wiki_write, wiki_edit, wiki_archive (writing; coord_know.go has the
 // compare-and-swap). Who has them, and on which store, is decided on every

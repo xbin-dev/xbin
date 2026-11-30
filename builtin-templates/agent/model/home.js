@@ -21,16 +21,25 @@ export const HOME = {
 // (the judge, D198) — the item's run carries the reason. review: a project
 // task's pull request passed CI — it waits for you to review and merge it.
 // action: a project task's coding agent asked for a permission and its turn
-// waits on it — no one else watches a task.
+// waits on it — no one else watches a task. handed, blocked: a project's
+// task its coordinator (or the platform, when it didn't decide) handed to
+// you, or blocked on you (D272) — the item's text says what it needs.
 export const REASON = { question: 'has a question for you', approval: 'wants your approval', failed: 'failed', login: 'needs you to sign in',
   unfinished: 'stopped before finishing', review: 'passed CI — its pull request is ready for your review',
   action: 'action required — its coding agent waits for your approval',
-  handed: 'was handed to you', blocked: 'is blocked on you' }; // a project's task (D272: GET /projects/{pid}/needs)
+  handed: 'was handed to you', blocked: 'is blocked on you' };
+
+// plainLine: untrusted text as one line — control and format characters out, clipped
+const plainLine = (s, max = 240) => {
+  const t = String(s ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
+  return t.length > max ? t.slice(0, max - 1) + '…' : t;
+};
 
 // needWords: an item's reason in words — a sign-in names the coding agent
 // when the item says which (its own `harness`, or its conversation's when
 // that is the one waiting): "needs you to sign in to Codex".
 export function needWords(n) {
+  if (n.reason === 'handed' || n.reason === 'blocked') return settleNeedWords(n);
   if (n.reason === 'unfinished') {
     const why = n.run && n.run.unfinished && n.run.unfinished.reason;
     return why ? `${REASON.unfinished}: ${why}` : REASON.unfinished;
@@ -40,4 +49,15 @@ export function needWords(n) {
   const h = n.harness || (own && n.run && n.run.harness) || null;
   const name = h && (h.name || h.provider);
   return name ? `${REASON.login} to ${name}` : `a coding agent ${REASON.login}`;
+}
+
+// settleNeedWords: a task handed to you or blocked on you (D272) in whose
+// words it is — "handed to you: ‹the coordinator's note›", "blocked on you:
+// ‹why›", or the platform's own when the coordinator didn't decide ("the
+// coordinator didn't settle it within 30 minutes: …").
+export function settleNeedWords(n) {
+  const text = plainLine(n.text);
+  if (!text) return REASON[n.reason];
+  if (n.reason === 'handed' && n.by === 'platform') return text;
+  return `${n.reason === 'handed' ? 'handed to you' : 'blocked on you'}: ${text}`;
 }

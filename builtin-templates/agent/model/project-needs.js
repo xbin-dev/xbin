@@ -15,7 +15,7 @@
 //                    text, age, run}] — red first,
 //                    then the longest waiting
 import { projectApi } from './project-api.js';
-import { needWords } from './home.js';
+import { needWords, REASON } from './home.js';
 import { plain } from './project-feed.js';
 import { ago } from './project-overview.js';
 
@@ -25,6 +25,7 @@ const COALESCE = 400;
 // action), a coding agent's sign-in. A workspace's park is red too unless
 // it failed; failures and a turn that stopped part-way are yellow.
 const RED = new Set(['question', 'approval', 'action', 'login', 'handed', 'blocked']); // (D272: handed to you, blocked on you)
+const SETTLED = new Set(['handed', 'blocked']);
 const WS_WORDS = { signin: 'its workspace needs you to sign in to the scm provider', failed: 'its workspace failed',
   blocked: 'its cleanup needs you (work that isn\'t pushed)' };
 
@@ -45,7 +46,8 @@ export function needRows(items, now = Date.now()) {
     return {
       key: `${n.reason}:${n.run.id}:${n.subRun || ''}`, reason: n.reason, tone, n: k || 0,
       who: k ? `#${k}` : 'Coordinator', title: k ? plain(n.run.title, 80) : '',
-      words: n.reason === 'project' ? WS_WORDS[n.ws] || 'its workspace needs you' : needWords(n),
+      // (a task handed to you, or blocked on you: its own words are the row's text — D272)
+      words: n.reason === 'project' ? WS_WORDS[n.ws] || 'its workspace needs you' : SETTLED.has(n.reason) ? REASON[n.reason] : needWords(n),
       text: plain(n.text || '', 240), age: ageWords(n.since, now), since: +n.since || 0,
       run: n.subRun || n.run.id,
     };

@@ -1,5 +1,5 @@
 // projects_coord_research_git.go — a research subagent's read-only git
-// (API.md §The coordinator, "Research"; D222). argv only, never a shell, and
+// (API-projects.md §The coordinator, "Research"; D222). argv only, never a shell, and
 // never git's own reading of the argv taken on trust: every argument is
 // parsed here against an allowlist per subcommand, the way git parses it —
 // an option is one of the subcommand's read-only options by its exact name

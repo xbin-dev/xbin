@@ -1,5 +1,5 @@
 // hack/agent-template-native-overview.test.mjs — a project's overview on the
-// agent template's native screen (D214, API.md §Projects in the UI): the
+// agent template's native screen (D214, API-projects.md §Projects in the UI): the
 // status first (the coordinator, worker agents, subagents, tokens with Day |
 // Week and a chart, source control, the sandbox with its sparklines), the
 // board with each task's agent, the coordinator last (its goal; idle, what

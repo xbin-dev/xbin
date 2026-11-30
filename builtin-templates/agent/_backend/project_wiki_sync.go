@@ -1,4 +1,4 @@
-// project_wiki_sync.go — the wiki as files, for coding agents (API.md
+// project_wiki_sync.go — the wiki as files, for coding agents (API-projects.md
 // §Project wiki, "Coding agents"): a coding agent has no wiki tools, so
 // before a prompt reaches it the workspace gate (projectGate) asks whether
 // its sandbox's copy is current — wiki_sync keeps, per sandbox, the

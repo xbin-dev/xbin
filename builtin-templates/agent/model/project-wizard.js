@@ -1,5 +1,5 @@
 // model/project-wizard.js — the new-project wizard's steps for both views
-// (API.md §Projects in the UI, "A new project"): which steps a form has —
+// (API-projects.md §Projects in the UI, "A new project"): which steps a form has —
 // a team project's definition has no starter, and one made from your own
 // space no sandbox of yours — what keeps a step from going on (Next says
 // it), and what the starter work may be. The form itself is

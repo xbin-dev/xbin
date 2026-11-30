@@ -1,4 +1,4 @@
-// project-web.js — the web's feature modules for Projects (API.md §Projects
+// project-web.js — the web's feature modules for Projects (API-projects.md §Projects
 // in the UI). agent.js imports this file once; each module registers its
 // hooks on the web's seams (web-ext.js) when imported, so a part lands as a
 // new file plus one import line here — agent.js and the other hot files stay

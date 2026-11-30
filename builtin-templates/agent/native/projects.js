@@ -1,4 +1,4 @@
-// native/projects.js — Projects in the native view (API.md §Projects in the
+// native/projects.js — Projects in the native view (API-projects.md §Projects in the
 // UI), the web's projects.js and project-new.js with the app's primitives,
 // as screens of the stack (native/nav.js):
 //
@@ -226,7 +226,8 @@ function projectTpl(s) {
 // a task's row: a tap opens its conversation (whose More menu comes back here);
 // its agent from the overview (ov), else a coding agent's name. D272: the badge says "to settle"
 // while its coordinator decides, or what it is blocked on; a done task's line of what it delivered
-// (or what it needs from you) leads its subtitle; Done and Back to work are your own settling
+// (or what it needs from you) leads its subtitle; Done and Back to work are your own settling —
+// Back to work on one whose workspace is gone is New task from it (its follow-up's form, followUpTask)
 function taskRow(pv, t, c, ov) {
   const w = cardWords(t);
   const lead = w.settle.result ? `done: ${w.settle.result}` : w.settle.needs ? `needs you: ${w.settle.needs}` : w.state.text;
@@ -235,12 +236,28 @@ function taskRow(pv, t, c, ov) {
   const acts = settleActions(t, c.act);
   const badge = w.settle.marker || (w.blocked && w.blocked.words) || '';
   return html`<row title=${`${w.n} ${w.title}`} subtitle=${sub} badge=${badge || nothing} tone=${TONE[w.state.tone] || nothing} ?disabled=${!t.run} nav @tap=${() => { if (t.run) ctx.app.select(t.run); }}>
-    ${c.act && (open || acts.open) ? html`<actions>
+    ${c.act && (open || acts.open || acts.followUp) ? html`<actions>
       ${acts.done ? html`<button icon="check" @tap=${() => pj().settleTask(pv.id, t.run, 'done')}>Done</button>` : nothing}
-      ${acts.open ? html`<button icon="refresh" @tap=${() => pj().settleTask(pv.id, t.run, 'open').then((r) => { if (r) ctx.app.select(t.run); })}>Back to work</button>` : nothing}
+      ${acts.open ? html`<button icon="refresh" @tap=${() => backToWork(pv.id, t.run)}>Back to work</button>` : nothing}
+      ${acts.followUp ? html`<button icon="plus" @tap=${() => backToWork(pv.id, t.run)}>New task from it</button>` : nothing}
       ${open ? html`<button icon="stop" role="destructive" confirm=${{ title: `Cancel task ${w.n}?`, message: 'It stops, with everything it started; its conversation, worktree and branch stay.', label: 'Cancel task', destructive: true }}
       @tap=${() => pj().cancelTask(pv.id, t.n)}>Cancel task</button>` : nothing}</actions>` : nothing}
   </row>`;
+}
+
+// backToWork: a done task opened again, its conversation shown — or, its workspace cleaned up,
+// New task filled in with its follow-up (the backend's form: its answer attached), pushed over
+// its project
+export async function backToWork(pid, runId) {
+  const r = await pj().backToWork(pid, runId);
+  if (r && r.followUp) followUpTask(pid, r.followUp);
+  else if (r) ctx.app.select(runId);
+}
+
+// followUpTask: New task of project pid, filled in with a follow-up (fillTask)
+export function followUpTask(pid, fu) {
+  pj().fillTask(fu);
+  push({ kind: 'project-task-new', pid: +pid });
 }
 
 // the coordinator, a small chat (D209): open it (made on first use), what it

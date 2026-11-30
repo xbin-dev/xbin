@@ -1,4 +1,4 @@
-// coord_profile.go — the coordinator kit (API.md §The coordinator,
+// coord_profile.go — the coordinator kit (API-projects.md §The coordinator,
 // "Profiles"; D222's lineage): what a tool-only coordinating conversation
 // is, whatever it coordinates. A coordinator is a person's own top-level
 // conversation forced into a role: a built-in class it can't leave (its

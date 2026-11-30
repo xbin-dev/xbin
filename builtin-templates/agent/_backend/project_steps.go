@@ -1,4 +1,4 @@
-// project_steps.go — the workspace's job kinds (API.md §The workspace):
+// project_steps.go — the workspace's job kinds (API-projects.md §The workspace):
 // sandbox (find or create the workspace sandbox, label and start it, lay
 // out <workdir>/<slug>), repo (a bare base repo per repo, cloned in a
 // background exec), fetch, prepare (a task's worktrees on its branch, in
@@ -313,7 +313,7 @@ func jobSandbox(ctx context.Context, p *Project, _ *ProjectTask, j *ProjectJob) 
 
 // --- repo, fetch ---------------------------------------------------------------------------------
 
-// repoScript makes or repairs a bare base repo (API.md §The workspace;
+// repoScript makes or repairs a bare base repo (API-projects.md §The workspace;
 // the credential lines come as GIT_CFG_<i>_K / _V pairs).
 const repoScript = `[ -d "$B" ] || git init -q --bare "$B"
 git -C "$B" remote get-url origin >/dev/null 2>&1 || git -C "$B" remote add origin "$U"

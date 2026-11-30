@@ -527,6 +527,9 @@ func (f *fakeXbin) CodeFile(_ context.Context, sid, tile, file string) (wsCodeTe
 	if !ok {
 		return wsCodeText{}, &xbin.DelegateError{Status: 404, Message: "no such file"}
 	}
+	if len(c) > 512<<10 { // what xbind's /code/file answers for a file past its whole-file cap
+		return wsCodeText{Path: file, Truncated: true}, nil
+	}
 	return wsCodeText{Path: file, Content: c}, nil
 }
 

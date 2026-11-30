@@ -1,5 +1,5 @@
 // native/project-status.js — a project's overview on its native screen (D214;
-// API.md §Projects in the UI): model/project-overview.js drawn with the app's
+// API-projects.md §Projects in the UI): model/project-overview.js drawn with the app's
 // primitives for native/projects.js's 'project' screen, which keeps the web
 // page's order — the status, the board, the coordinator:
 //

@@ -1,4 +1,4 @@
-// project-settings.js — a project's Settings tab on the web (API.md
+// project-settings.js — a project's Settings tab on the web (API-projects.md
 // §Projects in the UI):
 //
 //   status    its sandbox (Recreate: a new one when it is gone — or, said

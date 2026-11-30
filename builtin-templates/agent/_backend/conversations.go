@@ -497,10 +497,11 @@ func handleRead(w http.ResponseWriter, r *http.Request) {
 
 // handleNeeds lists what is waiting for the caller: conversations they may
 // talk to where the agent (or a subagent) asks a question or an approval, or
-// whose coding agent or project stopped part-way (judge.go, D198), and
-// automations they own whose last run failed and that they haven't looked
-// at. A question, an approval or a failure carries its words (text) and
-// since when (since, unix ms).
+// whose coding agent or project stopped part-way (judge.go, D198), project
+// tasks handed to them or blocked on them (D272), and automations they own
+// whose last run failed and that they haven't looked at. A question, an
+// approval or a failure carries its words (text) and since when (since,
+// unix ms).
 func handleNeeds(w http.ResponseWriter, r *http.Request) {
 	items, err := needsItems(callerOf(r), "")
 	if err != nil {
@@ -584,7 +585,8 @@ func needsItems(c who, scope string, scopeArgs ...any) ([]map[string]any, error)
 		}
 		listed[x.ID] = len(items) > before
 	}
-	return append(items, ciPassedNeeds(c, where, args, listed)...), nil
+	items = append(items, ciPassedNeeds(c, where, args, listed)...)
+	return append(items, settleAskNeeds(c, where, args, listed)...), nil // handed to them, blocked on them (D272)
 }
 
 // ciPassedNeeds is Needs you's project tasks whose pull request passed CI

@@ -1,5 +1,5 @@
 // scm_handoff.go — an scm event for a person, in a partitioned agent
-// (API.md §scm events and polling; /docs/partitions.md §Partition mail).
+// (API-projects.md §scm events and polling; /docs/partitions.md §Partition mail).
 // The provider delivers every event to the agent's global instance; one
 // `for: user:<id>` belongs to that person's partition, where their
 // projects, tasks and subscriptions live:

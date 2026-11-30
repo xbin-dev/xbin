@@ -1,4 +1,4 @@
-// project-status.js — a project's status on its overview page (D214; API.md
+// project-status.js — a project's status on its overview page (D214; API-projects.md
 // §Projects in the UI), on the web: the words are model/project-overview.js's,
 // these draw them.
 //

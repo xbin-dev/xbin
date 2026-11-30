@@ -182,6 +182,30 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   from before resting with its answer and no pull request is offered to
   its coordinator once after the upgrade. A coding agent told about an
   empty wiki now hears that its folder appears with the first page.
+  A task handed to you or blocked on you asks you everywhere a question
+  does: `GET /needs` items `handed` | `blocked` (`by`: `coordinator`, or
+  `platform` when the coordinator didn't decide — whose words `text` is),
+  so the page's and the app's Needs you and their counts, and a push (kind
+  `handed` | `blocked`, titled `‹project› · ‹task›`, the coordinator's
+  words quoted in its body); a task that is yours unasked (no coordinator)
+  is none, and its card says "yours". A task's conversation shows its
+  settling in its top bar — to settle, blocked on, done and its line,
+  handed to you, yours — with Done and Back to work. Done ends a task as a
+  close does: its workspace is cleaned up 30 minutes later where
+  `policy.cleanup.onClose` cleans a closed one's (refused while work isn't
+  pushed); Back to work meanwhile keeps it, and once it is gone `POST
+  /runs/{id}/task/settle {state: "open"}` is `409` `cleaned` with
+  `followUp`, a new task's form with its answer attached (**New task from
+  it**).
+- agent template: **its Projects reference is `API-projects.md`**, beside
+  its `API.md` (which keeps a short §Projects that names it and says how
+  to read it): `API.md` had reached 4 KB under the 512 KiB an embedded
+  file may have, past which `/code/file` answers none of a file. `bx api
+  <component> API-<part>.md` reads a part an `API.md` names, and the
+  workspace agent's `tile_api_doc` takes `file` (`API.md` or
+  `API-<part>.md`) and says when an `API.md` is too large to read whole
+  instead of calling it empty ([elements.md §API
+  contract](/docs/elements.md)).
 - **docs: the changelog's entries before 2026-11-15** moved, unchanged, to
   archive pages — `/docs/changelog/2026-11a.md` (1st to 14th November) and
   `/docs/changelog/2026-10.md` (October) — listed under

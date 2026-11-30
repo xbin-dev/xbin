@@ -1,4 +1,4 @@
-// ci_watch.go — a CI watch's life (API.md §CI in the conversation): made or
+// ci_watch.go — a CI watch's life (API-projects.md §CI in the conversation): made or
 // refreshed (at most ciMaxLive per conversation, the oldest pushed one
 // ending first), its subscription at the provider (key ci:<id>), reading
 // GET /scm/checks for it (conditional on its etag, one read per watch at a

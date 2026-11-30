@@ -1,5 +1,5 @@
 // project_team_member.go — a team project's membership, in its member's
-// own partition (API.md §Team projects): POST /memberships makes one from
+// own partition (API-projects.md §Team projects): POST /memberships makes one from
 // the definition at the global instance (read through callGlobal as the
 // person; the definition's security part shown first, its hash sent back
 // as accept), its sandbox the person's own — cloned from the team's seed

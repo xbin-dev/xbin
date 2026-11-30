@@ -1,4 +1,4 @@
-// project_prompt.go — a task's brief (API.md §The workspace, "What a task
+// project_prompt.go — a task's brief (API-projects.md §The workspace, "What a task
 // is told"): the # Project section of a built-in task's system prompt,
 // after the sandbox's (context.go), and the same words at the start of a
 // coding agent's first prompt (it has no system prompt of ours). Built from

@@ -1,5 +1,5 @@
 // projects-more.mjs — what the coordinator, the event feed, team projects
-// and "Make this a project…" add to Projects on the web (API.md §Projects in
+// and "Make this a project…" add to Projects on the web (API-projects.md §Projects in
 // the UI) over moreSeed()/teamSeed() and PROJ_MORE_STUB
 // (test/projects-more-stub.mjs), beside PROJ_STUB: the coordinator (the
 // bar at the bottom writes to it, D212; Open; its section below the board,
