@@ -49,6 +49,8 @@ func wsReportUnread(row *wsAgentRow, err error) (string, error) {
 func wsResumeWords(row *wsAgentRow, rep wsAgentReport) string {
 	brief := "To go on, brief a new tile agent with what matters from this report (tile_agent_brief, then tile_agent_start) — don't offer your person to continue this one."
 	switch r := rep.Resume; {
+	case row.Status == "stopped": // (xbind said a restart ended it: it keeps no record a resume reopens — tile_agent_start refuses it)
+		return "It can't be continued where it stopped: xbin has no record of its session to reopen. " + brief
 	case !rep.Ended && row.Status == "failed":
 		// still in xbind's directory (a turn that failed leaves its session open): a resume reopens only a
 		// session that ended — xbind answers one that is open "no such past session"
