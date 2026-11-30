@@ -80,6 +80,52 @@ eq "pick-sim: XBIN_SIM_TYPE creates that type on the newest runtime that has it"
 : >"$FAKE_LOG"
 FAKE_SIMCTL_JSON=$tmp/sim-duo.json XBIN_SIM_ENSURE=xbin-e2e-mine XBIN_SIM_TYPE="iPhone Fold" run "$S/pick-sim.sh"
 has "pick-sim: …a type no runtime has: the rule, and a warning" "$out" "XBIN_SIM_TYPE='iPhone Fold': no available runtime has such a device type"
+# Xcode 27.2 as the Mac mini has it (2026-11-30): the Duo has a runtime of
+# its own, "27.2" as the ordinary one is (listed first here: the tie must not
+# fall to the listing's order), with the "iPhone Duo" CoreSimulator makes for
+# every user; the iPhone 18 Pro is iPhone19,2 — the Duo's generation, and the
+# Duo's name is shorter. Never the rule's, never what a plain create makes.
+python3 - "$tmp/sim-272.json" <<'PY'
+import json, sys
+p18 = {"name": "iPhone 18 Pro", "identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro", "modelIdentifier": "iPhone19,2", "productFamily": "iPhone"}
+duo = {"name": "iPhone Duo", "identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo", "modelIdentifier": "iPhone19,4", "productFamily": "iPhone"}
+rt = lambda i, v, types: {"identifier": "com.apple.CoreSimulator.SimRuntime." + i, "version": v, "platform": "iOS", "isAvailable": True,
+                          "name": "iOS " + v, "supportedDeviceTypes": types}
+dev = lambda name, t, udid: {"name": name, "udid": udid, "isAvailable": True, "deviceTypeIdentifier": t["identifier"], "state": "Shutdown"}
+d = {"devicetypes": [p18, duo],
+     "runtimes": [rt("iOS-27-1", "27.1", [duo]), rt("iOS-27-2-iPhone19-4", "27.2", [duo]), rt("iOS-27-2", "27.2", [p18])],
+     "devices": {"com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4": [dev("iPhone Duo", duo, "DDDDDDDD-0000-4000-8000-000000002724")],
+                 "com.apple.CoreSimulator.SimRuntime.iOS-27-2": [dev("iPhone 18 Pro", p18, "BBBBBBBB-0000-4000-8000-000000002718")]}}
+json.dump(d, open(sys.argv[1], "w"))
+PY
+FAKE_SIMCTL_JSON=$tmp/sim-272.json FAKE_SIM_SDK=27.2 run "$S/pick-sim.sh"
+eq "pick-sim: never an iPhone Duo by the rule (its own iOS 27.2 runtime ties; its name is shorter)" "$rc:$(printf '%s\n' "$out" | tail -n 1)" \
+  "0:platform=iOS Simulator,id=BBBBBBBB-0000-4000-8000-000000002718"
+FAKE_SIMCTL_JSON=$tmp/sim-272.json FAKE_SIM_SDK=27.2 XBIN_SIM="iPhone Duo" run "$S/pick-sim.sh"
+eq "pick-sim: …but XBIN_SIM naming one" "$(printf '%s\n' "$out" | tail -n 1)" "platform=iOS Simulator,id=DDDDDDDD-0000-4000-8000-000000002724"
+: >"$FAKE_LOG"
+FAKE_SIMCTL_JSON=$tmp/sim-272.json FAKE_SIM_SDK=27.2 XBIN_SIM_ENSURE=xbin-e2e-new run "$S/pick-sim.sh"
+eq "pick-sim: a plain create is an iPhone on the ordinary runtime, not the Duo's" "$rc:$(grep 'simctl create' "$FAKE_LOG")" \
+  "0:xcrun simctl create xbin-e2e-new com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-2"
+: >"$FAKE_LOG"
+FAKE_SIMCTL_JSON=$tmp/sim-272.json FAKE_SIM_SDK=27.2 XBIN_SIM_ENSURE=xbin-e2e-duo XBIN_SIM_TYPE="iPhone Duo" run "$S/pick-sim.sh"
+eq "pick-sim: XBIN_SIM_TYPE (XBIN_DUO=1) creates the Duo on its own iOS 27.2 runtime, not on 27.1" "$rc:$(grep 'simctl create' "$FAKE_LOG")" \
+  "0:xcrun simctl create xbin-e2e-duo com.apple.CoreSimulator.SimDeviceType.iPhone-Duo com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4"
+: >"$FAKE_LOG"
+FAKE_SIMCTL_JSON=$tmp/sim-272.json FAKE_SIM_SDK=27.1 XBIN_SIM_ENSURE=xbin-e2e-duo XBIN_SIM_TYPE="iPhone Duo" run "$S/pick-sim.sh"
+eq "pick-sim: …and with an Xcode of the 27.1 SDK, on 27.1" "$rc:$(grep 'simctl create' "$FAKE_LOG")" \
+  "0:xcrun simctl create xbin-e2e-duo com.apple.CoreSimulator.SimDeviceType.iPhone-Duo com.apple.CoreSimulator.SimRuntime.iOS-27-1"
+python3 - "$tmp/sim-272.json" "$tmp/sim-272-old-duo.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+d["devices"]["com.apple.CoreSimulator.SimRuntime.iOS-27-1"] = [{"name": "xbin-e2e-duo", "udid": "DDDDDDDD-0000-4000-8000-000000002714", "isAvailable": True,
+    "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo", "state": "Shutdown"}]
+json.dump(d, open(sys.argv[2], "w"))
+PY
+FAKE_SIMCTL_JSON=$tmp/sim-272-old-duo.json FAKE_SIM_SDK=27.2 XBIN_SIM_ENSURE=xbin-e2e-duo XBIN_SIM_TYPE="iPhone Duo" run "$S/pick-sim.sh"
+eq "pick-sim: XBIN_SIM_ENSURE keeps an existing Duo on its older runtime" "$(printf '%s\n' "$out" | tail -n 1)" \
+  "platform=iOS Simulator,id=DDDDDDDD-0000-4000-8000-000000002714"
+has "pick-sim: …and says a newer runtime has its type" "$out" "xbin-e2e-duo is on iOS 27.1; iOS 27.2 has its device type too"
 XBIN_SIM_ENSURE=xbin-e2e run "$S/pick-sim.sh"
 eq "pick-sim: XBIN_SIM_ENSURE creates a missing device" "$rc:$(printf '%s\n' "$out" | tail -n 1)" \
   "0:platform=iOS Simulator,id=99999999-0000-4000-8000-00000000C0DE"

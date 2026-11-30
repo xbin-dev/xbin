@@ -1443,6 +1443,16 @@ Sharing the Mac (learned 2026-09-26, several agents at once):
   simulator differs), until then the beta, with its DerivedData apart
   (`derived-duo/`). The Duo code is in every such build by itself (D275).
   `XBIN_E2E_WARMUP=120` gives its first boot time.
+  From iOS 27.2 the Duo has a runtime of its own,
+  `com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4` (24B91016s,
+  "iOS 27.2" as the ordinary 24B8117 is), where CoreSimulator makes an
+  "iPhone Duo" for every user: `pick-sim.sh` never picks or creates a Duo by
+  its rule (under Xcode 27.2 the rule took that one, 2026-11-30 — an iPhone
+  of the newest generation with the shortest name), `XBIN_SIM_TYPE` creates
+  it on that runtime, and a Duo made earlier on 27.1 stays there (it says
+  so; `xcrun simctl delete` it to move). No command sets a Duo's pose under
+  Xcode 27.2 either: `simctl` (`io`, `ui`) and `devicectl device`
+  (`orientation`, `settings standby`, `simulate`) have none.
   What it shows: a booted Duo is **closed** — the outer display, 466 × 678
   pt, with the system's vertical bar at the trailing side (the time, the
   signal, then the bar items that prefer it: the workspace switcher, the

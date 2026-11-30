@@ -12,7 +12,7 @@
 # simulator (an iPad) by the same order. No iOS simulator at all but an
 # iOS runtime → create one from the newest iPhone device type the newest
 # runtime supports. Unavailable devices and runtimes never count, nor do
-# the UI tests' own simulators (below). The choice (name, runtime, UDID)
+# the UI tests' own simulators or an iPhone Duo (below). The choice (name, runtime, UDID)
 # goes to stderr.
 #
 #   XBIN_SIM="iPhone 17 Pro"   prefer this device name when it exists
@@ -30,6 +30,15 @@
 # XBIN_SIM_ENSURE name — are theirs alone: neither the rule nor XBIN_SIM
 # picks one (it would tie with the stock model it was made from and win on
 # its shorter name, and an e2e run erases it under whoever else uses it).
+#
+# An iPhone Duo (a device type named "… Duo") is never the rule's either,
+# nor what it creates: its closed screen puts the bar at the side (D200), not
+# the iPhone the builds, snapshots and tests mean. It is an iPhone of the
+# newest generation with the shortest name, and from iOS 27.2 on it has a
+# runtime of its own (iOS-27-2-iPhone19-4, "27.2" as the ordinary one is),
+# where CoreSimulator makes an "iPhone Duo" for every user: under Xcode 27.2
+# the rule took it (2026-11-30). XBIN_SIM naming one, XBIN_SIM_ENSURE and
+# XBIN_SIM_TYPE still get one.
 #
 # Runs under macOS's bash 3.2 (no mapfile, no associative arrays). Needs
 # python3 (Xcode's command line tools ship it) to read `simctl list -j`.
@@ -101,6 +110,10 @@ def generation(name, type_id):
 def type_name(name, type_id):
     return (dtypes.get(type_id) or {}).get("name") or name
 
+def duo(type_id, name=""):
+    # an iPhone Duo (above), by its device type's name
+    return "Duo" in ((dtypes.get(type_id) or {}).get("name") or name)
+
 def rank(name, type_id, runtime_version):
     # Sorted descending: iPhones first, then newer runtime, newer
     # generation, shorter type name (base before Pro/Max), a device named
@@ -128,6 +141,13 @@ if ensure:
     named = [d for d in devices if d[0] == ensure]
     if named:
         n, tid, rt, udid = max(named, key=lambda d: rank(d[0], d[1], d[2]["version"]))
+        # kept on its runtime, said when a newer one has its type (a Duo made
+        # on iOS 27.1 stays there under Xcode 27.2)
+        newer = [r["name"] for r in runtimes.values() if vkey(r["version"]) > vkey(rt["version"])
+                 and any(t.get("identifier") == tid for t in r["types"])]
+        if newer:
+            print("%s is on %s; %s has its device type too — delete it (xcrun simctl delete %s) and the next run makes it there"
+                  % (n, rt["name"], max(newer, key=vkey), n), file=sys.stderr)
         emit("device", udid, "%s (%s)" % (n, rt["name"]))
     devices = []  # none of that name: create it below
 
@@ -146,6 +166,7 @@ if want:
         n, tid, rt, udid = max(named, key=lambda d: rank(d[0], d[1], d[2]["version"]))
         emit("device", udid, "%s (%s)" % (n, rt["name"]))
     print("XBIN_SIM=%r is not an available iOS simulator; picking by the rule" % want, file=sys.stderr)
+devices = [d for d in devices if not duo(d[1])]  # never the rule's (above)
 
 if devices:
     n, tid, rt, udid = max(devices, key=lambda d: rank(d[0], d[1], d[2]["version"]))
@@ -162,7 +183,10 @@ def creatable(rid):
                  if t.get("productFamily") in ("iPhone", "iPad")]
     return [t for t in types if t[1]]
 
-rid = max(runtimes, key=lambda i: vkey(runtimes[i]["version"]))
+# (not a runtime that is only the Duo's: iOS-27-2-iPhone19-4 ties with the
+# ordinary iOS 27.2, and which comes first is the listing's order)
+plain = [i for i in runtimes if any(not duo(t[1], t[0]) for t in creatable(i))]
+rid = max(plain or list(runtimes), key=lambda i: vkey(runtimes[i]["version"]))
 if want_type:
     having = [i for i in runtimes if any(want_type in t[0] for t in creatable(i))]
     if having:
@@ -174,6 +198,10 @@ rt = runtimes[rid]
 types = creatable(rid)
 if want_type:
     types = [t for t in types if want_type in t[0]]
+elif any(not duo(t[1], t[0]) for t in types):
+    types = [t for t in types if not duo(t[1], t[0])]
+else:
+    print("iOS runtime %s has nothing but an iPhone Duo to create" % rt["name"], file=sys.stderr)
 if not types:
     print("iOS runtime %s lists no device types to create a simulator from" % rt["name"], file=sys.stderr)
     sys.exit(3)
