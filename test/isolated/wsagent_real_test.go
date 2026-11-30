@@ -224,7 +224,13 @@ func (e *realEnv) approveAll(person string) int {
 	n := 0
 	for _, r := range e.requests(person) {
 		if r.State == "pending" {
-			e.d.Must(e.t, "POST", "/api/xbin/delegate/requests/"+r.ID+"/approve", map[string]any{"grant": "once"}, 200, e.as(person)...)
+			// as the chrome approves: a start's brief was whole on screen (D252) — without the word, xbind takes the
+			// approval for an older client's, which showed 4000 characters, and refuses a longer brief
+			body := map[string]any{"grant": "once"}
+			if r.Kind == "session" && r.Preview.Session.Prompt != "" {
+				body["knows"], body["seen"] = []string{"seen-text"}, map[string]any{"textLen": len(r.Preview.Session.Prompt)}
+			}
+			e.d.Must(e.t, "POST", "/api/xbin/delegate/requests/"+r.ID+"/approve", body, 200, e.as(person)...)
 			n++
 		}
 	}
