@@ -43,7 +43,7 @@ import { html, nothing, repeat } from '/vendor/lit-all.min.js';
 import { ext, ctx } from './web-ext.js';
 import { can, agentChoices, pinWords, PINNED } from './model/projects.js';
 import { needSplit } from './model/project-pins.js';
-import { cardWords, issueWords } from './model/project-task.js';
+import { cardWords, issueWords, settleActions, DELIVERS } from './model/project-task.js';
 import { newProjectTpl } from './project-new.js';
 import { settingsTpl } from './project-settings.js';
 import { coordCardTpl, feedTpl } from './project-feed.js';
@@ -260,32 +260,44 @@ function boardTpl(p, pv, c, it) {
     ${list.err ? html`<div class="err">${list.err}</div>` : nothing}
     <div class="pboard">${p.board(pv.id).map((col) => html`<div class="pcol" data-col=${col.key}>
         <div class="pcolh">${col.title} <span class="muted">${col.tasks.length || ''}</span></div>
-        ${repeat(col.tasks, (t) => t.n, (t) => taskCardTpl(t, it))}
+        ${repeat(col.tasks, (t) => t.n, (t) => taskCardTpl(t, it, c.act ? pv.id : null))}
       </div>`)}</div>
     ${list.next ? html`<button class="btn ghost btnsm" @click=${() => p.tasks(pv.id, p.filter, true)}>more</button>` : nothing}
     ${!list.items.length && !list.loading ? html`<div class="muted small empty-line">No tasks yet${c.act ? ' — New task, or From issues…' : ''}.</div>` : nothing}`;
 }
 
 // a task's card: opens its conversation; links (its PRs) open on the platform. On the overview (it) its
-// agent's line (model/project-overview.js cardAgent) and a tooltip instead of a title
-function taskCardTpl(t, it = null) {
+// agent's line (model/project-overview.js cardAgent) and a tooltip instead of a title. D272: "to settle"
+// while its coordinator decides, what it is blocked on, a done task's line of what it delivered, what
+// it needs from you — each its own element — and your Done / Back to work (pid: you may act)
+function taskCardTpl(t, it = null, pid = null) {
   const w = cardWords(t);
   const a = it ? cardAgent(it.data, t.n) : null;
   const open = () => { if (t.run) ctx.app.select(t.run); };
   const stop = (e) => e.stopPropagation();
+  const acts = settleActions(t, pid != null);
+  const settle = (state) => (e) => { e.stopPropagation(); pj().settleTask(pid, t.run, state).then((r) => { if (r && state === 'open') open(); }); };
   return html`<div class="ptask" data-n=${t.n} data-state=${t.state || ''} tabindex="0" title=${it ? nothing : t.run ? 'open its conversation' : 'its conversation was deleted'}
       data-tip=${it ? cardTip(t, a) : nothing} data-tip-title=${it ? `${w.n} ${w.title}` : nothing}
       @click=${open} @keydown=${(e) => { if (e.key === 'Enter') open(); }}>
     <div class="pth"><span class="ptn">${w.n}</span><span class="ptt">${w.title}</span></div>
     <div class="ptm"><span class="ptst" data-tone=${w.state.tone}>${w.state.text}</span>
       ${w.size ? html`<span class="badge">big</span>` : nothing}
+      ${w.answer ? html`<span class="badge" title="it delivers its answer, no pull request">answer</span>` : nothing}
+      ${w.settle.marker ? html`<span class="badge pchip psettle" data-tone="run" title=${w.settle.tip}>${w.settle.marker}</span>` : nothing}
+      ${w.blocked ? html`<span class="badge pchip pblocked" data-tone=${w.blocked.tone} title=${w.blocked.title}>${w.blocked.text}</span>` : nothing}
       ${w.agent && !a ? html`<span class="badge" title="a coding agent works on it">${w.agent}</span>` : nothing}</div>
+    ${w.settle.result ? html`<div class="ptr" title="what it delivered">${w.settle.result}</div>` : nothing}
+    ${w.settle.needs ? html`<div class="ptr ptneeds" title="what it needs from you">${w.settle.needs}</div>` : nothing}
     ${a ? agentLineTpl(a) : nothing}
     ${w.branch ? html`<div class="ptb mono" title="its branch"><bx-icon name="branch"></bx-icon>${w.branch}</div>` : nothing}
     ${w.prs.length || ext.has('card') ? html`<div class="ptc">
       ${w.prs.map((c) => (c.url ? html`<a class="badge pchip" data-tone=${c.tone} href=${c.url} target="_blank" rel="noopener noreferrer" title=${c.title} @click=${stop}>${chipBody(c)} ↗</a>`
         : html`<span class="badge pchip" data-tone=${c.tone} title=${c.title}>${chipBody(c)}</span>`))}
       ${ext.card(t) || nothing}</div>` : nothing}
+    ${acts.done || acts.open ? html`<div class="pta">
+      ${acts.done ? html`<button class="btn ghost btnsm" data-act="done" title="settle it done yourself" @click=${settle('done')}>Done</button>` : nothing}
+      ${acts.open ? html`<button class="btn ghost btnsm" data-act="open" title="open it again: your message starts its next turn" @click=${settle('open')}>Back to work</button>` : nothing}</div>` : nothing}
   </div>`;
 }
 
@@ -309,6 +321,8 @@ function taskFormTpl(p, pv) {
       <div class="field"><label>Size</label><select aria-label="Size" @change=${set('size')}>
         <option value="small" ?selected=${f.size !== 'big'}>small — a worktree in the project's sandbox</option>
         <option value="big" ?selected=${f.size === 'big'}>big — its own sandbox, forked</option></select></div>
+      <div class="field"><label>It delivers</label><select aria-label="It delivers" data-f="deliver" @change=${set('deliver')}>
+        ${DELIVERS.map((d) => html`<option value=${d.value} ?selected=${(f.deliver || 'pr') === d.value}>${d.label}</option>`)}</select></div>
       <div class="field"><label>Who works on it</label><select aria-label="Who works on it" data-f="agent" @change=${set('agent')}>${agentOptions(f, pv)}</select></div>
     </div>
     ${(pv.repos || []).length > 1 ? html`<div class="field"><label>Repos</label>${pv.repos.map((r) => html`<label class="chk">
@@ -402,6 +416,9 @@ style.textContent = `
   .projs-page .ptn { color: var(--bx-muted); font: var(--bx-font-meta); font-family: var(--bx-mono); flex: none; }
   .projs-page .ptt { font-weight: 600; overflow-wrap: anywhere; }
   .projs-page .ptm, .projs-page .ptc { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 4px; font: var(--bx-font-meta); }
+  .projs-page .ptr { margin-top: 4px; font: var(--bx-font-meta); color: var(--bx-muted); overflow-wrap: anywhere; }
+  .projs-page .ptr.ptneeds { color: var(--bx-warn); }
+  .projs-page .pta { display: flex; gap: 4px; margin-top: 6px; }
   .projs-page .ptb { display: flex; align-items: center; gap: 4px; font-size: var(--bx-mono-size, 12px); color: var(--bx-muted); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .badge.pchip { color: var(--bx-muted); }
   .ptst[data-tone="run"], .badge.pchip[data-tone="run"] { color: var(--bx-info); }

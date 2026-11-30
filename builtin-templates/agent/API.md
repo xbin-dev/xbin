@@ -3788,14 +3788,12 @@ started step, both on there:
   out and every repo cloned: the last sandbox or repo job done), task #1,
   made as the project's creator (`createTask`, as `POST
   /projects/{pid}/tasks` makes one, its class and engine the policy's),
-  titled "Clone, build and run the tests", its brief built in: for each
-  repo, find how it is built and tested (README, Makefile, CI config,
-  package files; no build docs — say so and work it out from its
-  manifests), build it and run its tests in the workspace, change no code
-  and open no pull request, and answer per repo with the commands that
-  worked, the toolchain, how long they took, what passed and failed (the
-  failing tests' names and first error lines) and what had to be
-  installed or worked around. When its first turn ends it gets a **dream
+  titled "Clone, build and run the tests", its brief built in (per repo:
+  find how it builds and tests, run them, change no code; answer with the
+  commands, toolchain, timings, failures and workarounds). It delivers
+  its answer (`deliver: answer`):
+  its rest is its coordinator's to settle once the starter's message went
+  (§Settling a task). When its first turn ends it gets a **dream
   round** (§Project wiki, "Dreaming"; `policy.dream`, the round's own
   rules — a turn that failed, was cancelled or waits for a person gets
   none), so what it verified goes into the wiki — with `wiki` or without
@@ -3807,13 +3805,9 @@ started step, both on there:
   sent one message, source `starter` (the platform's, never a person's;
   the chat shows it as a notice, "Project starter"), opening `[project
   starter — from the platform, not a person]`: build the project's
-  initial wiki — read task #1's answer (`task_result 1`) and the pages its
-  dream round wrote, then map, with research subagents in parallel (one
-  per repo or area), where things live, how to build, test and run it,
-  the architecture and main flows, conventions and traps; a page per
-  topic and the `index` (≤ 60 lines), paths, commands and errors quoted
-  verbatim with how each fact is known; then tell its person in two lines
-  what the wiki covers. With `build` it goes once task #1's dream round's
+  initial wiki from task #1's answer and pages and research subagents in
+  parallel, a page per topic and the `index`, then tell its person in two
+  lines what it covers. With `build` it goes once task #1's dream round's
   pages are in (a built-in task's dream turn ended; a coding agent's
   ingest over) — at once when there is no round, after 30 minutes at most
   when one doesn't end; when task #1 ends otherwise (its workspace failed,
@@ -3865,7 +3859,8 @@ being deleted no longer counts).
  "repos": ["web"],                          // repo slugs; default every repo (an issue's: its repo)
  "agent": {"provider": "claude-code", "mode": "…"}, // a coding agent answers it; default policy.engine
  "class": "coding",                         // default policy.taskClass
- "model": "…"}                              // the built-in agent's model pick
+ "model": "…",                              // the built-in agent's model pick
+ "deliver": "pr"}                           // pr | answer: its answer alone, no pull request (D272)
 ```
 
 Its number `n` is the project's next; its branch `‹branchPrefix›/‹n›-‹slug›`
@@ -3919,9 +3914,9 @@ by key, and `null` takes a key back to its default.
 **`ProjectView`** — the row, your `level`, its `repos`, the board's `counts`
 (per column, and `ready`: the `pr` column's tasks whose CI passed — they need
 you too; `asks`: the `needs-you` column's tasks a person's question,
-approval or sign-in holds up — or a refused cleanup — and `failed`, those
-whose turn or workspace failed: what really waits, never a task whose turn
-ended with its answer ready; and, in `GET /projects` and `GET
+approval or sign-in holds up — or a refused cleanup, a block on you, a
+task handed to you — and `failed`, those whose turn or workspace failed:
+what really waits, never an answer that is yours to read; and, in `GET /projects` and `GET
 /projects/{pid}` only, `coord`: 1 while your own coordinator of the project
 waits for you — #56) and the slots in use:
 
@@ -3966,6 +3961,9 @@ when the project made it and `sandbox=delete` asked, then its rows.
  "ci": {…},                 // its CI at a glance, when watched (§CI in the conversation)
  "turnBy": "coordinator",   // who asked for its latest turn: human | coordinator | event
  "step": "running web's setup", "error": "", "last": "…its latest answer, clipped…",
+ "deliver": "pr",           // pr | answer (D272; a task from before: pr)
+ "settle": {"state": "coord", "note": "…", "by": "platform", "sinceMs": …}, // §Settling a task
+ "blocked": {"on": "task", "task": 5, "why": "…", "by": "coordinator", "sinceMs": …}, // or {on: "pr", pr: url} | {on: "person"}
  "createdBy": "alice", "createdMs": …, "updatedMs": …}
 ```
 
@@ -3979,8 +3977,8 @@ the task's **`state`** follow from those and its conversation's status:
 | `column` | `state` (`waitingFor`) | When |
 |---|---|---|
 | `queued` | `queued` (`slot` while its start waits in the queue), `preparing` | its workspace isn't ready |
-| `working` | `working` | its conversation runs, waits on its subagents or its own work |
-| `needs-you` | `needs-you` (`you`), `signin` (`signin`), `agent-signin` (`signin`), `failed` (`you`), `blocked` (`you`) | it asks a person something (an approval, a question), its workspace waits for a sign-in to the scm provider (`signin`) or its coding agent for one in the task's sandbox (`agent-signin`: its run parked on pending kind `login`), its workspace failed or its cleanup was refused, its turn failed — or its turn ended and its answer waits for you (no pull request yet) |
+| `working` | `working`, `to-settle` (`coordinator`), `blocked-on` (`task` \| `pr`) | its conversation runs, waits on its subagents or its own work, or the platform's part after its turn (refs, pull request, dream round); its turn ended and its coordinator settles it; it is blocked on another task or a pull request |
+| `needs-you` | `needs-you` (`you`), `signin` (`signin`), `agent-signin` (`signin`), `failed` (`you`), `blocked` (`you`), `blocked-on` (`you`) | it asks a person something (an approval, a question), its workspace waits for a sign-in to the scm provider (`signin`) or its coding agent for one in the task's sandbox (`agent-signin`: its run parked on pending kind `login`), its workspace failed or its cleanup was refused, its turn failed, it is blocked on you — or it was handed to you (`settle.state` `you`, its note what it needs) or its turn answered your own message, or nobody else settles it (`person`) |
 | `pr` | `ci` (`ci`), `ci-failed` (`you`), `ci-passed` (`review`: its CI passed — in Needs you as a `review`, and in the project's `counts.ready`), `awaiting-review` (`review`: no CI to wait for) | a pull request is open and its turn is over |
 | `done` | `merged`, `closed`, `done`, `cancelled`, `deleted` | — |
 
@@ -3990,6 +3988,29 @@ with what it waits for (`waitingFor`). `agent-signin` is the web's and
 native card's "sign in to ‹the coding agent›"; the task's conversation
 shows the coding agent's sign-in card (`signin.js`: the guided sign-in,
 `POST /runs/{id}/harness/authenticate`).
+
+**Settling a task** (D272; `project_settle.go`). A task delivers a pull
+request or, `deliver: answer`, its answer alone. When its turn ends,
+what follows is what it did where that decides — a question waits, a pull
+request is open, CI, a queued message — once the platform's part after it
+is over (`settle.state` `wait`, not shown: its refs check, its pull request,
+its dream round and that round's pages). Otherwise its creator's coordinator
+settles it: `to-settle` under Working, its update (`task.settle`, waking it)
+saying the decision is its own — `task_settle` done (phase `done`,
+`settle.note` its line of what it delivered), back to work, blocked, or to
+you (`settle.state` `you`). A coordinator whose turn saw the update and
+ended without deciding, or that didn't decide in 30 minutes, hands it to
+you, said so; a creator with no coordinator gets it at once (`person`).
+Blocked on a task or a pull request a task of the project follows, it is
+looked at again when that one settles, merges or closes (`task.settle`
+"to settle again"); a cycle goes to you. Handed to you or blocked on you,
+it is a row of `GET /projects/{pid}/needs` (reason `handed` | `blocked`,
+`text` what it needs). `POST /runs/{id}/task/settle`
+`{state: "done" | "open", note?}` (P) is your own: done from a rest
+(409 while it works, waits for an answer, or has a pull request open), open
+a done one again — its next turn is yours; your message to a done task
+opens it too. 200 `{task}`. A task from before resting with its answer and
+no pull request is offered to its coordinator once, at the first takeover.
 
 **`park`** (in `GET /runs/{id}/task`, `GET /projects/{pid}/tasks/{n}` and
 the run view's `projectTask`): the workspace's park of its conversation —
@@ -4123,7 +4144,8 @@ tell is absent (or `null`), never guessed.
 `{id, project, n, kind, body: {text, …}, wake, coordUser, delivered,
 msgId, created}` — `n` 0 is about the project. Kinds: `task.created`,
 `task.state` (a turn ended: answered, failed, waiting for a person),
-`task.human` (a person wrote to the task), `task.cancel`, `workspace`,
+`task.human` (a person wrote to the task), `task.cancel`, `task.settle`
+(§Settling a task), `workspace`,
 `pr.opened`, `pr.ready`, `ci.failed`, `ci.stuck`, `review`, `comment`,
 `merged`, `closed`, `push`, `issue`, `note`. `wake` asks the coordinator of
 `coordUser` (the task's creator; the owner for the project's own) to take a
@@ -4260,7 +4282,8 @@ task framed `[message from the project coordinator]`.
 section after its sandbox's — the project, the task, its branch ("stay on
 it: commit to it and push it", that the platform opens its pull request
 from it — when its turn ends with `policy.autoPR`, when a person asks
-without — and "never run `gh pr create`, never switch to or create another
+without; an answer task: that its final message is its result and no pull
+request is opened — and "never run `gh pr create`, never switch to or create another
 branch, never push the default branch, never merge"), its checkouts and
 where it starts (a repo whose branch is a linked pull request's head says
 so on its line), "each repo's AGENTS.md / CLAUDE.md governs — read it first", the
@@ -4755,12 +4778,13 @@ that its person still takes part:
 
 | Tool | Parameters | What it does |
 |---|---|---|
-| `task_create` | `tasks: [{title?, brief, repos?, size?}]` (1–10) or `issues: [n]` (1–10) with `repo`; `note?` (added to every brief) | creates tasks as its person (each starts when a slot is free and its workspace is ready) |
-| `task_list` | `state?` (a task state, or `open`), `q?`, `scope?` (`mine`, or `team`: a team project's board, read-only), `cursor?`, `limit?` (≤ 50) | the project's tasks, newest activity first: number, title (a task started from an issue: the issue's number, and the title labelled untrusted), state, branch, pull requests. A `needs-you` task's state says which: "waiting for a person to answer: «‹its question›» (asked 2d ago)" (or to approve, or to sign in), or "its turn ended — its answer is ready (task_result); a message from you starts its next turn"; a coding agent being taken over again after a restart whose attach its manager doesn't answer yet: "reconnecting to its coding agent" |
+| `task_create` | `tasks: [{title?, brief, repos?, size?, deliver?}]` (1–10) or `issues: [n]` (1–10) with `repo`; `note?` (added to every brief) | creates tasks as its person (each starts when a slot is free and its workspace is ready) |
+| `task_list` | `state?` (a task state, or `open`), `q?`, `scope?` (`mine`, or `team`: a team project's board, read-only), `cursor?`, `limit?` (≤ 50) | the project's tasks, newest activity first: number, title (a task started from an issue: the issue's number, and the title labelled untrusted), state, branch, pull requests. A state says what waits: "waiting for a person to answer: «‹its question›» (asked 2d ago)" (or to approve, or to sign in), what it is blocked on, why it is to settle; "reconnecting to its coding agent" after a restart |
 | `task_status` | `tasks?` (≤ 10; default every open task), `detail?` | what each is doing now: its phase, whom it waits for, its recent tool calls and latest text, its pull requests and checks |
 | `task_message` | `task`, `text` | a message to a task, through the project's queue. While the task waits for a person the message is held, and the answer quotes what it waits for and its age, and says that only a person may answer it — it is on their Needs you list and the project's page — and that the message goes once they have; the coordinator can neither answer nor decline it |
 | `task_result` | `task`, `offset?`, `limit?` | a task's latest full answer, paged |
 | `task_cancel` | `tasks` (≤ 10), `reason?` | stops tasks and what they started; conversations, worktrees and branches stay |
+| `task_settle` | `task`, `state` (`done` \| `work` \| `blocked` \| `you`), `note`, `text?`, `on?` | settles a resting task (§Settling a task): done with `note` its line; `work` sends `text` back (as `task_message`); blocked `on` `#N`, a pull request (URL or owner/name#N) or `person`, `note` why (a cycle goes to the person); `you` hands it to its person, `note` what it needs. Refused while it works, waits for a person or has a pull request open |
 | `task_retry` | `task` | a task whose workspace failed: its failed workspace jobs (and the project's it waits for) queued again, as the task's Retry (`POST /runs/{id}/task/retry`); one whose last turn ended in an error: that too, and the turn runs again (as Resume, `POST /runs/{id}/resume`). Refused for a task in any other state — waiting for a person, working, in review or over — and while a manager has paused the agent (an errored turn) |
 | `scm_pr` | `task`, or `repo` and `number` | a pull request: state, mergeability, reviews and comments, its checks in one aggregate with each failing job's failing step and the end of its log (≤ 2 KiB each, 8 KiB in all) |
 | `scm_issues` | `repo`, `numbers?` (≤ 10), `state?`, `labels?`, `q?` | issues in full with their comments, or a list |
@@ -4849,8 +4873,8 @@ id. `repo` — in `scm_pr`, `scm_issues` and `task_create`'s issues form — mus
 be one of the project's repos (owner/name or its slug), wherever the agent
 runs: the coordinator reads through the project's identity, which may be
 the provider's bot, and never about a repo nobody named for the project. In
-approval mode `task_create`, `task_message`, `task_cancel`, `task_retry`
-and `task_link_pr` ask first.
+approval mode `task_create`, `task_message`, `task_cancel`, `task_retry`,
+`task_settle` and `task_link_pr` ask first.
 
 **What it may not do.** It acts only on its own project's tasks. It
 **never answers in a person's place**: a message to a task that waits for a
@@ -5119,8 +5143,11 @@ re-sync the copy and go back to the agent in one follow-up prompt carrying
 the conflict's words, the agent's own version kept beside the copy as
 `‹slug›.md.rejected` to merge from (never applied: the ingest reads only
 `*.md`; removed when the round ends) — a page refused for its size or slug
-goes back too; after a second round what is left is dropped, with a task
-note. The end
+goes back too, as does a file whose header is malformed or names another
+page, or one written beside its folder; after a second round what is left
+is dropped, with a task note. The round's end is no news of the task's work
+(no `task.state`): its one note says what it wrote — or that it wrote
+nothing, and why — and the task rests as before it. The end
 dream holds the task's cleanup back (at most 30 minutes) until its round
 is over — its pages ingested — so the session keeps its directory.
 
@@ -5662,9 +5689,13 @@ bar beside Status.
   `TaskView.column`), each task a card: `#n`, its title, its state (and
   what it waits for), its branch, its pull requests (↗ to the platform;
   their checks only while the task has no CI summary — then the CI chip
-  says it) and the chips other modules add (`ext.card(task)`: CI's). A
+  says it) and the chips other modules add (`ext.card(task)`: CI's); D272:
+  "to settle", what a blocked task waits on ("on #5"), a done task's line
+  and what one handed to you needs, each an element of its own, and your
+  **Done** (a rest) or **Back to work** (a done one; it opens the task) —
+  the app's row: its badge, its subtitle's lead, its actions. A
   card opens its task's conversation. **New task** (participants): what to
-  do, a title, small or big, who works on it — the project's default,
+  do, a title, small or big, what it delivers, who works on it — the project's default,
   said as what it does (its policy's coding agent, else the one you used
   last, else the built-in agent; the built-in agent when the policy says
   so or no coding agent is available), or a coding agent of the catalog

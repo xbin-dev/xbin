@@ -206,6 +206,18 @@ export function PROJ_STUB(seed) {
     if (m[2] === 'retry' && f) Object.assign(f.t, { ws: 'preparing', state: 'preparing', column: 'queued', error: '' });
     return json(m[2] === 'close' ? f.t : {}, m[2] === 'close' ? 200 : 202);
   });
+  // D272: a person settles a task — done from its rest, or open a done one again
+  r('POST', new RegExp(`${API}/runs/(\\d+)/task/settle$`), (m, o) => {
+    const f = taskByRun(+m[1]);
+    if (!f) return json({ error: 'this conversation is no task' }, 404);
+    const b = body(o);
+    if (b.state === 'done') Object.assign(f.t, { phase: 'done', column: 'done', state: 'done', waitingFor: '', blocked: undefined,
+      settle: { state: 'done', note: b.note || 'settled by alice', by: 'alice' } });
+    else if (b.state === 'open') Object.assign(f.t, { phase: 'open', column: 'needs-you', state: 'needs-you', waitingFor: 'you',
+      settle: { state: 'person', note: 'opened again by alice: a message to it starts its next turn', by: 'alice' } });
+    else return json({ error: 'state: done or open' }, 400);
+    return json({ task: f.t });
+  });
   r('GET', new RegExp(`${API}/runs/(\\d+)/task/pr$`), () => (P.prRoute ? json({ error: 'method not allowed' }, 405) : plain404()));
   r('POST', new RegExp(`${API}/runs/(\\d+)/task/pr$`), () => (P.prRoute ? json({ job: { id: 9, kind: 'pr', state: 'queued' } }, 202) : plain404()));
 }

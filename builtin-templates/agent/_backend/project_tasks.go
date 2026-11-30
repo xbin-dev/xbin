@@ -161,6 +161,8 @@ func (ag *Agent) createTask(ctx context.Context, w who, p *Project, s TaskSpec) 
 		return nil, nil, perr(400, "text: at most 64 KiB")
 	case !validPick(s.Model):
 		return nil, nil, perr(400, "model: a model id from GET /models (up to 200 characters)")
+	case s.Deliver != "" && s.Deliver != deliverPR && s.Deliver != deliverAnswer:
+		return nil, nil, perr(400, "deliver: pr (a pull request) or answer (its answer, no pull request)")
 	}
 	pol := policyOf(p.Policy)
 	repos, err := ag.db.projectRepos(p.ID)
@@ -244,7 +246,7 @@ func (ag *Agent) createTask(ctx context.Context, w who, p *Project, s TaskSpec) 
 		k = &ProjectTask{ProjectID: p.ID, N: n, Title: title, Slug: slug, Size: orStr(s.Size, sizeSmall),
 			Branch: p.branchPrefix(pol) + "/" + fmt.Sprintf("%d-%s", n, slug), Issue: s.Issue, Repos: use,
 			SandboxRef: p.SandboxRef, PortsBase: portsOf(pol, n).Base, WS: wsPending, Phase: phaseOpen,
-			TurnBy: srcHuman, FromRun: s.From, CreatedBy: w.tag(), CreatedMs: nowMs(), UpdatedMs: nowMs()}
+			TurnBy: srcHuman, FromRun: s.From, CreatedBy: w.tag(), CreatedMs: nowMs(), UpdatedMs: nowMs(), Deliver: orStr(s.Deliver, deliverPR)}
 		if s.From != 0 {
 			k.TurnBy = srcCoordinator
 		}
@@ -275,10 +277,10 @@ func (ag *Agent) createTask(ctx context.Context, w who, p *Project, s TaskSpec) 
 		}
 		reposJSON, _ := json.Marshal(use)
 		if err := t.q.QueryRow(`INSERT INTO project_tasks (project_id, n, run_id, title, slug, size, branch, issue, repos,
-			sandbox_ref, dir, ports_base, ws, phase, turn_by, from_run, created_by, created_ms, updated_ms)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+			sandbox_ref, dir, ports_base, ws, phase, turn_by, from_run, created_by, created_ms, updated_ms, deliver)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
 			p.ID, n, runID, k.Title, k.Slug, k.Size, k.Branch, issueJSON, string(reposJSON), k.SandboxRef, k.Dir,
-			k.PortsBase, k.WS, k.Phase, k.TurnBy, k.FromRun, k.CreatedBy, k.CreatedMs, k.UpdatedMs).Scan(&k.ID); err != nil {
+			k.PortsBase, k.WS, k.Phase, k.TurnBy, k.FromRun, k.CreatedBy, k.CreatedMs, k.UpdatedMs, k.Deliver).Scan(&k.ID); err != nil {
 			return err
 		}
 		k.PRs, k.CIFixes = json.RawMessage("[]"), json.RawMessage("{}")
@@ -427,7 +429,23 @@ func taskDerived(k *ProjectTask, status string, ci *CISummary, queued bool) (col
 	if queued {
 		return colQueued, taskQueued, "slot"
 	}
-	return colNeedsYou, taskNeedsYou, "you" // its turn ended: its answer waits for a person (or the coordinator)
+	// at rest after its turn (D272, project_settle.go): blocked on something,
+	// its coordinator settling it, the platform finishing its part first, or
+	// a person's — handed to them, their own turn's answer, or a task from
+	// before (its turn ended with its answer ready)
+	if b := k.block(); b != nil {
+		if b.On == blockPerson {
+			return colNeedsYou, taskBlockedOn, "you"
+		}
+		return colWorking, taskBlockedOn, b.On
+	}
+	switch k.Settle {
+	case settleCoord:
+		return colWorking, taskToSettle, "coordinator"
+	case settleWait:
+		return colWorking, taskWorking, ""
+	}
+	return colNeedsYou, taskNeedsYou, "you"
 }
 
 // projTaskView is task k as the API shows it.
@@ -435,6 +453,7 @@ func (d *DB) projTaskView(p *Project, k *ProjectTask) TaskView {
 	v := TaskView{Project: k.ProjectID, N: k.N, Run: k.RunID, Title: k.Title, Size: k.Size, Branch: k.Branch,
 		Issue: k.Issue, Repos: k.Repos, WS: k.WS, Phase: k.Phase, SandboxRef: k.SandboxRef, Fork: k.ForkMade,
 		Dir: k.Dir, Checkouts: d.checkouts(k.ID), PRs: k.taskPRs(), TurnBy: k.TurnBy, Error: k.Error, Last: k.Last,
+		Deliver: orStr(k.Deliver, deliverPR), Settle: k.settleView(), Blocked: k.block(),
 		CreatedBy: k.CreatedBy, CreatedMs: k.CreatedMs, UpdatedMs: k.UpdatedMs}
 	if v.Repos == nil {
 		v.Repos = []string{}

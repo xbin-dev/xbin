@@ -487,6 +487,9 @@ func (w *projWorker) finish(p *Project, k *ProjectTask, j *ProjectJob, out jobOu
 		if state == pjDone && j.Task == 0 && (j.Kind == pjSandbox || j.Kind == pjRepo) {
 			starterJobDone(t, p.ID) // the starter's work waits for the workspace (project_starter.go)
 		}
+		if (state == pjDone || state == pjFailed) && k != nil && (j.Kind == pjRefs || j.Kind == pjPR || j.Kind == pjWikiIngest) {
+			settleCheck(t, p, k) // the platform's part after a turn is over: what follows its rest (project_settle.go)
+		}
 		if state == pjDone || state == pjFailed {
 			// what waits on this one looks again now (prepare on the sandbox
 			// and the repos, bind on the setups), and so does the task's

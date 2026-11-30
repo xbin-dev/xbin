@@ -91,7 +91,7 @@ func (d *DB) insertRepo(r *ProjectRepo) error {
 
 const taskCols = `id, project_id, n, run_id, title, slug, size, branch, issue, repos, sandbox_ref, fork_made, dir,
 	ports_base, ws, phase, prs, turn_by, last, setup_tail, ci_fixes, error, from_run, created_by, created_ms,
-	updated_ms, cleaned_ms`
+	updated_ms, cleaned_ms, deliver, settle, settle_ms, settle_note, settle_by, blocked`
 
 func scanTask(scan func(dest ...any) error) (*ProjectTask, error) {
 	k := &ProjectTask{}
@@ -99,7 +99,8 @@ func scanTask(scan func(dest ...any) error) (*ProjectTask, error) {
 	var fork int
 	if err := scan(&k.ID, &k.ProjectID, &k.N, &k.RunID, &k.Title, &k.Slug, &k.Size, &k.Branch, &issue, &repos,
 		&k.SandboxRef, &fork, &k.Dir, &k.PortsBase, &k.WS, &k.Phase, &prs, &k.TurnBy, &k.Last, &k.SetupTail,
-		&fixes, &k.Error, &k.FromRun, &k.CreatedBy, &k.CreatedMs, &k.UpdatedMs, &k.CleanedMs); err != nil {
+		&fixes, &k.Error, &k.FromRun, &k.CreatedBy, &k.CreatedMs, &k.UpdatedMs, &k.CleanedMs,
+		&k.Deliver, &k.Settle, &k.SettleMs, &k.SettleNote, &k.SettleBy, &k.Blocked); err != nil {
 		return nil, err
 	}
 	k.ForkMade = fork != 0

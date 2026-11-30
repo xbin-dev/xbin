@@ -108,9 +108,12 @@ func dreamTurnEnd(t *DB, p *Project, k *ProjectTask, cur *Run, why string) bool 
 		r.Turns, r.Active, r.LastDream, r.JudgeMs = 0, false, true, 0
 		if cur.Engine == engineHarness && p.State == projActive {
 			_, _ = t.queueJob(p.ID, k.ID, "", pjWikiIngest, "", 0)
-		} else if r.HoldClean {
-			r.HoldClean = false
-			dreamLetClean(t, k)
+		} else {
+			dreamWroteNote(t, p, k, cur.ID, r.StartedMs) // what its wiki tools wrote: the round's one note (D272)
+			if r.HoldClean {
+				r.HoldClean = false
+				dreamLetClean(t, k)
+			}
 		}
 	} else {
 		r.Turns++
@@ -125,6 +128,35 @@ func dreamTurnEnd(t *DB, p *Project, k *ProjectTask, cur *Run, why string) bool 
 		dreamMaybe(t, p, k, cur, false)
 	}
 	return dream
+}
+
+// dreamWroteNote is a built-in task's dream round's one note: the pages its
+// wiki tools wrote since the round began, or that it wrote nothing (a
+// coding agent's is its ingest's, project_dream_ingest.go).
+func dreamWroteNote(t *DB, p *Project, k *ProjectTask, runID, since int64) {
+	var wrote []string
+	rows, err := t.q.Query(`SELECT g.slug, r.version, r.archived FROM wiki_revisions r JOIN wiki_pages g ON g.id=r.page_id
+		WHERE r.project_id=? AND r.run_id=? AND r.at_ms>=? ORDER BY r.id`, p.ID, runID, since)
+	if err == nil {
+		for rows.Next() {
+			var slug string
+			var v int64
+			var arch int
+			if rows.Scan(&slug, &v, &arch) == nil {
+				w := fmt.Sprintf("%s (v%d)", slug, v)
+				if arch != 0 {
+					w = slug + " (archived)"
+				}
+				wrote = append(wrote, w)
+			}
+		}
+		rows.Close()
+	}
+	text := "the dream round wrote nothing to the wiki"
+	if len(wrote) > 0 {
+		text = "the dream round wrote the wiki: " + strings.Join(wrote, ", ")
+	}
+	addProjectEvent(t, p.ID, k.N, pevNote, map[string]any{"text": clip(text, 1000)}, false, "")
 }
 
 // dreamJudged (judge.go's judgeDone): run's judgement is over (stored or
@@ -296,7 +328,7 @@ func dreamMaybe(t *DB, p *Project, k *ProjectTask, run *Run, end bool) {
 	if end {
 		which = "end"
 	}
-	text := dreamPromptFor(p, k, run.Engine == engineHarness, end)
+	text := dreamText(t, p, k, run.Engine == engineHarness, end)
 	if _, err := queueTaskInput(t, taskInput{Project: p.ID, N: k.N, Kind: "input", Text: text, Source: srcDream, HoldPark: true,
 		Dedupe: fmt.Sprintf("dream:%d:%s", k.N, which)}); err != nil {
 		logf("project %d task %d: queueing its dream round: %v", p.ID, k.N, err)
@@ -349,6 +381,22 @@ func wikiOutFor(p *Project, k *ProjectTask) string {
 // agent with it).
 var dreamPromptFor = dreamPrompt
 
+// dreamPagesIn is where a coding agent's round reads the wiki; dreamText
+// says instead, while the wiki has no page, that its copy appears with the
+// first (D272: a missing folder isn't something broken).
+func dreamPagesIn(p *Project) string {
+	return fmt.Sprintf("The wiki's pages are in %s (read-only; index.md is the map).", wikiDir(p))
+}
+
+// dreamText is task k's round's prompt as t's wiki stands.
+func dreamText(t *DB, p *Project, k *ProjectTask, harness, end bool) string {
+	text := dreamPromptFor(p, k, harness, end)
+	if harness && t.wikiSeq(p.ID) == 0 {
+		text = strings.Replace(text, dreamPagesIn(p), fmt.Sprintf("The wiki has no pages yet: its read-only copy, %s, appears with the first.", wikiDir(p)), 1)
+	}
+	return text
+}
+
 // dreamPrompt steers goals, not steps (the article's advice): what a good
 // wiki holds for the next agent, and what it never holds.
 func dreamPrompt(p *Project, k *ProjectTask, harness, end bool) string {
@@ -369,9 +417,10 @@ Don't mark what you add with your task number or name: the history records who w
 Don't change code or push in this round.
 `)
 	if harness {
-		fmt.Fprintf(&b, "The wiki's pages are in %s (read-only; index.md is the map). To add or change a page, write the whole page to %s/<slug>.md (make the folder if it isn't there): "+
+		b.WriteString(dreamPagesIn(p) + " ")
+		fmt.Fprintf(&b, "To add or change a page, write the whole page to %s/<slug>.md (make the folder if it isn't there): "+
 			"its first line is the header of the copy you read, `<!-- wiki: <slug> version <N> -->` — `version 0` for a new page — then `# Title`, then the page in Markdown without the title again "+
-			"([[slug]] links to other pages, at most 16 KB). A slug is lowercase letters, digits and dashes.\n", wikiDir(p), wikiOutFor(p, k))
+			"([[slug]] links to other pages, at most 16 KB). A slug is lowercase letters, digits and dashes; the file is named by it. Pages written anywhere else aren't read.\n", wikiOutFor(p, k))
 	} else {
 		b.WriteString("Use wiki_list, wiki_search and wiki_read, then wiki_write or wiki_edit — read a page before you change it.\n")
 	}

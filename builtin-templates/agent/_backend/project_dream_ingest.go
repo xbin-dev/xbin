@@ -44,10 +44,17 @@ func parseDreamPage(file, text string) dreamPage {
 		i++
 	}
 	if i < len(lines) {
-		if m := wikiHeaderRe.FindStringSubmatch(strings.TrimSpace(lines[i])); m != nil {
+		first := strings.TrimSpace(lines[i])
+		if m := wikiHeaderRe.FindStringSubmatch(first); m != nil {
 			pg.slug = strings.ToLower(m[1])
 			pg.base, _ = strconv.ParseInt(m[2], 10, 64)
 			i++
+			if name := strings.ToLower(strings.TrimSuffix(file, ".md")); name != pg.slug {
+				pg.err = fmt.Sprintf("its header names the page %q but the file is %s — write the page to %s.md", pg.slug, file, pg.slug)
+			}
+		} else if strings.HasPrefix(strings.ToLower(strings.Join(strings.Fields(first), "")), "<!--wiki:") {
+			// a header gone wrong is never page text, nor a new page by the file's name
+			pg.err = "its first line isn't the header `<!-- wiki: <slug> version <N> -->` of the copy you read (`version 0` for a new page)"
 		}
 	}
 	for i < len(lines) && strings.TrimSpace(lines[i]) == "" {
@@ -74,7 +81,7 @@ func parseDreamPage(file, text string) dreamPage {
 		break
 	}
 	pg.body = strings.TrimSpace(strings.Join(rest, "\n"))
-	if _, err := wikiSlug(pg.slug); err != nil {
+	if _, err := wikiSlug(pg.slug); err != nil && pg.err == "" {
 		pg.err = err.Error()
 	}
 	return pg
@@ -124,13 +131,14 @@ func jobWikiIngest(ctx context.Context, p *Project, k *ProjectTask, j *ProjectJo
 	}
 	dir := wikiOutFor(p, k)
 	since := d.dreamOf(k.ID).StartedMs - dreamClockSkew.Milliseconds()
+	strays := dreamStrays(ctx, s, p, since) // pages written beside its folder, not in it: never read, said
 	list, err := s.conn.ListDir(ctx, s.id, dir, 0)
 	if err != nil {
-		if sbxRefusal(err) == "not-found" {
-			return doneJob("the dream round wrote no page")
+		if sbxRefusal(err) != "not-found" {
+			note("the dream round's wiki pages weren't read: " + err.Error())
+			return doneJob("listing its pages: " + clip(err.Error(), 200))
 		}
-		note("the dream round's wiki pages weren't read: " + err.Error())
-		return doneJob("listing its pages: " + clip(err.Error(), 200))
+		list = &sbxListing{} // its folder isn't there: it wrote nothing in it
 	}
 	var names []string
 	for _, e := range list.Entries {
@@ -148,7 +156,8 @@ func jobWikiIngest(ctx context.Context, p *Project, k *ProjectTask, j *ProjectJo
 		names = append(names, e.Name)
 	}
 	sort.Strings(names)
-	if len(names) == 0 {
+	if len(names) == 0 && len(strays) == 0 {
+		note(dreamNothing(nil, dir))
 		return doneJob("the dream round wrote no page")
 	}
 	if len(names) > dreamFilesMax {
@@ -201,8 +210,13 @@ func jobWikiIngest(ctx context.Context, p *Project, k *ProjectTask, j *ProjectJo
 		t.putDream(k, r)
 		return nil
 	})
+	bad = append(bad, strays...)
 	if len(wrote) > 0 {
 		note("the dream round wrote the wiki: " + strings.Join(wrote, ", "))
+	} else if len(names) == 0 {
+		note(dreamNothing(strays, dir))
+	} else if len(lost)+len(bad) > 0 {
+		note("the dream round wrote nothing to the wiki yet: its page files were refused — " + strings.Join(append(append([]string{}, lost...), bad...), "; "))
 	}
 	if len(lost)+len(bad) == 0 {
 		return doneJob(fmt.Sprintf("wrote %d page(s)", len(wrote)))
@@ -231,6 +245,33 @@ func jobWikiIngest(ctx context.Context, p *Project, k *ProjectTask, j *ProjectJo
 		note("the dream round's follow-up wasn't sent: " + err.Error())
 	}
 	return doneJob(fmt.Sprintf("wrote %d page(s); %d sent back", len(wrote), len(lost)+len(bad)))
+}
+
+// dreamNothing is the note of a round that wrote no page file in its
+// folder: plainly that, and the files it wrote beside it.
+func dreamNothing(strays []string, dir string) string {
+	if len(strays) == 0 {
+		return "the dream round wrote nothing to the wiki"
+	}
+	return "the dream round wrote nothing to the wiki: its page files weren't in its folder (" + dir + ") — " + strings.Join(strays, "; ")
+}
+
+// dreamStrays are the page files written during the round straight into
+// the dream rounds' folder (.xbin/wiki-out) instead of the task's own in it:
+// never read — each says where it belongs.
+func dreamStrays(ctx context.Context, s *wsbx, p *Project, since int64) []string {
+	list, err := s.conn.ListDir(ctx, s.id, wikiOutDir(p), 0)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range list.Entries {
+		if e.Type == "file" && strings.HasSuffix(e.Name, ".md") && (e.MtimeMs == 0 || e.MtimeMs >= since) {
+			out = append(out, fmt.Sprintf("%s: outside your folder — not read; write it to your folder", e.Name))
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 var dreamFollowUpFor = dreamFollowUp // (a var: tests)

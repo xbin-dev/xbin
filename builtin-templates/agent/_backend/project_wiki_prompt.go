@@ -31,10 +31,16 @@ func wikiBrief(d *DB, p *Project, k *ProjectTask, sub bool) string {
 	v, body, ok := d.wikiIndexFor(p.ID, k.RunID)
 	var b strings.Builder
 	b.WriteString("\n# Project wiki\n")
-	if harness {
+	switch {
+	case harness && !ok && d.wikiSeq(p.ID) == 0:
+		// no page yet: no copy either (D272 — a task once took the missing folder for something broken)
+		fmt.Fprintf(&b, "Project knowledge: the project wiki has no pages yet. Its read-only copy appears in %s/.xbin/wiki/ (index.md the map) "+
+			"with its first page, so that folder may not exist yet: nothing is missing.\n", p.Dir)
+		return b.String()
+	case harness:
 		fmt.Fprintf(&b, "Project knowledge: %s/.xbin/wiki/index.md is the map, one Markdown file per page — grep the folder. "+
 			"It is a read-only copy the platform keeps current.\n", p.Dir)
-	} else {
+	default:
 		b.WriteString("The project's shared notes: wiki_search and wiki_read reach its pages.\n")
 	}
 	if ok {

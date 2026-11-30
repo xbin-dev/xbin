@@ -351,6 +351,10 @@ func (b *ovBoard) tokens(rng string) OvTokens {
 
 // ovState is a worker's state from its task's board column and state.
 func ovState(col, state string) string {
+	switch {
+	case state == taskToSettle || state == taskBlockedOn && col == colWorking:
+		return "idle" // its turn is over: its coordinator, or what it is blocked on, is next (D272)
+	}
 	switch col {
 	case colWorking:
 		return "working"

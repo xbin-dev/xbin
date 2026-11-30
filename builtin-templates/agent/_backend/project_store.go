@@ -228,6 +228,9 @@ func (d *DB) addProjectSchema() error {
 	if _, err := d.q.Exec(projectSchema); err != nil {
 		return fmt.Errorf("projects schema: %w", err)
 	}
+	if err := d.addSettleColumns(); err != nil { // D272 (project_settle.go)
+		return err
+	}
 	if userMode() {
 		return d.seedProjectIDs()
 	}

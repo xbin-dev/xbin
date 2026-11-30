@@ -10,6 +10,27 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-11-30
+
+- agent template, Projects: **what follows a task's turn** (D272). A task
+  says what it delivers — `deliver: "pr"` (the default) or `"answer"` (its
+  answer, no pull request: an investigation, a build-and-test run; the
+  starter's task #1 is one) — in `POST /projects/{pid}/tasks`, the
+  coordinator's `task_create` and New task. When a turn ends and nothing
+  decides what follows (no pull request, no question, no CI), the task is
+  `to-settle` under Working — not Needs you — and its coordinator is
+  woken to settle it with the new `task_settle` (done with a line of what
+  it delivered, back to work, blocked on a task, a pull request or a
+  person, or handed to its person); undecided, it goes to its person's
+  Needs you, said so. `TaskView` gains `deliver`, `settle` and `blocked`;
+  states `to-settle` and `blocked-on`; event kind `task.settle`; `POST
+  /runs/{id}/task/settle {state: done | open}` is a person's own Done or
+  Back to work (also on the board and in the app). A dream round's end is
+  no longer an "answered" update: its one note says what it wrote. A task
+  from before resting with its answer and no pull request is offered to
+  its coordinator once after the upgrade. A coding agent told about an
+  empty wiki now hears that its folder appears with the first page.
+
 ## 2026-11-29
 
 - app tunnel: the iroh sidecar is built with `curve25519-dalek` 5.1.0 (the

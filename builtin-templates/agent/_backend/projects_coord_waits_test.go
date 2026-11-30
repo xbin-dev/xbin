@@ -101,7 +101,7 @@ func TestIdleTaskWords(t *testing.T) {
 		t.Fatalf("the board moved: %s %s", v.Column, v.State)
 	}
 	out, err := fx.tool(t, run, "task_list", map[string]any{})
-	if err != nil || !strings.Contains(out, "#1 Task 1 — its turn ended — its answer is ready (task_result); a message from you starts its next turn") ||
+	if err != nil || !strings.Contains(out, "#1 Task 1 — its turn ended — its answer is ready (task_result); task_settle settles it, a message from you starts its next turn") ||
 		strings.Contains(out, "waiting for a person") {
 		t.Fatalf("task_list: %v\n%s", err, out)
 	}

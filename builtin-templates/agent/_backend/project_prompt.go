@@ -29,8 +29,14 @@ func projectPrompt(d *DB, p *Project, k *ProjectTask, sub bool) string {
 	} else {
 		fmt.Fprintf(&b, "This conversation is task #%d of the project %q%s (%s).\n", k.N, p.Name, title, orStr(k.Size, sizeSmall))
 	}
-	fmt.Fprintf(&b, "Branch: %s — stay on it: commit to it and push it (`git push`). %s Never run `gh pr create`, never switch to or create "+
-		"another branch, never push the default branch, never merge: a person reviews and merges.\n", k.Branch, prWho(pol))
+	if k.answerTask() { // it delivers its answer (D272): no pull request is opened from it
+		fmt.Fprintf(&b, "Branch: %s — stay on it. This task delivers its answer, not a pull request: your final message is its result, and "+
+			"the platform opens no pull request from it. Never run `gh pr create`, never switch to or create another branch, never push the "+
+			"default branch, never merge.\n", k.Branch)
+	} else {
+		fmt.Fprintf(&b, "Branch: %s — stay on it: commit to it and push it (`git push`). %s Never run `gh pr create`, never switch to or create "+
+			"another branch, never push the default branch, never merge: a person reviews and merges.\n", k.Branch, prWho(pol))
+	}
 	repos, _ := d.projectRepos(p.ID)
 	cos := map[string]ProjectCheckout{}
 	for _, c := range d.checkouts(k.ID) {

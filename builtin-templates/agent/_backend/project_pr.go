@@ -131,8 +131,8 @@ func handleTaskPR(w http.ResponseWriter, r *http.Request) {
 func projectRestedPR(t *DB, p *Project, k *ProjectTask) {
 	pol := policyOf(p.Policy)
 	if pol.AutoPR != "draft" && pol.AutoPR != "ready" || p.State != projActive || k.WS != wsReady ||
-		(k.Phase != phaseOpen && k.Phase != phasePR) || k.RunID == 0 {
-		return
+		(k.Phase != phaseOpen && k.Phase != phasePR) || k.RunID == 0 || k.answerTask() {
+		return // (a task that delivers its answer opens none: D272 — a person still may, Open PR)
 	}
 	var status string
 	if t.q.QueryRow(`SELECT status FROM runs WHERE id=?`, k.RunID).Scan(&status) != nil || (status != statusIdle && status != statusDone) {

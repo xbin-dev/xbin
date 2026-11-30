@@ -9,15 +9,18 @@ package main
 // countNone is askCount's "neither" (dropped from the counts).
 const countNone = ""
 
-// askCount is the count a task in column col, state state, its run in
-// status adds to beside its column: asks, failed or neither.
-func askCount(col, state, status string) string {
+// askCount is the count task k in column col, state state, its run in
+// status adds to beside its column: asks, failed or neither. A task its
+// coordinator (or the platform, when it didn't decide) handed to its person
+// asks them (D272); one whose turn ended with its answer ready — a person's
+// own turn, a task from before — doesn't.
+func askCount(k *ProjectTask, col, state, status string) string {
 	switch {
 	case state == taskFailed:
 		return countFailed
 	case col != colNeedsYou:
 		return countNone
-	case state == taskNeedsYou && status != statusWaiting: // its turn ended: its answer is ready
+	case state == taskNeedsYou && status != statusWaiting && k.Settle != settleYou: // its turn ended: its answer is ready
 		return countNone
 	}
 	return countAsks

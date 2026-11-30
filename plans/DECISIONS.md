@@ -3043,3 +3043,123 @@ here: cut from the old end, never reword.
     Needs you follows xbind's state: the old one leaves it, its
     notification goes). Since done (wsagent/ios-parity): the sheet's and
     the review's banner, the row's part, the settled and log words.
+
+- **D272 — What follows a task's turn is decided by what it did, else by
+  its coordinator — never by default into Needs you; a task says at
+  creation whether it delivers a pull request or its answer (2026-11-30;
+  agent template's Projects).** The owner's project (the xbin repo, on
+  v0.3.87): the starter's task #1 ("clone, build and run the tests …
+  change no code and open no pull request") answered, its dream round
+  wrote two pages and answered, the coordinator built the wiki — and #1
+  sat in Needs you, told to the coordinator twice as "answered", with no
+  tool to end it. The owner: a task may deliver no PR; when a turn ends
+  and the next state isn't clear, the coordinator decides Needs you or
+  Done; a Blocked flag (on another task/PR: Working; on a person: Needs
+  you); the dream round's deliverable is its files and its line, picked up
+  without asking anyone.
+  - **The machine as it was** (master 12f1fda6). Stored: `ws` (pending →
+    queued → preparing → (signin →) ready | failed; cleaning → cleaned |
+    blocked) and `phase` (open at `createTask`, project_tasks.go:246 → pr
+    when a PR is recorded, `mergeTaskPRs` project_pr_adopt.go:95 → merged
+    | closed by scm events, scm_router.go:448-450, or Close,
+    project_tasks.go:588; deleted with its conversation,
+    project_events.go:439; `done` declared, project_tasks.go:376, and
+    **never written**). Derived (`taskDerived`, project_tasks.go:368):
+    phase merged/closed/done/deleted → Done; ws pending/queued/preparing
+    → Queued, signin/failed/blocked → Needs you; run waiting_input
+    (question, approval, a coding agent's sign-in) → Needs you
+    (project_tasks.go:397), running/queued/awaiting/sleeping → Working,
+    canceled → Done, error → Needs you failed; phase pr → the PR column by
+    its checks; queued input → Queued; **anything else — the turn ended —
+    → Needs you "you"** (project_tasks.go:430), counted as no ask
+    (project_needs.go:20) yet in the column. Every turn's end
+    (`projectTurnEnd`, project_events.go:319) wrote `task.state`
+    "answered (…)" — the dream round's too (:340-346) — waking the
+    coordinator only for a turn it asked for, an error or a park (:345);
+    auto-PR (`projectRestedPR`, project_pr.go:131) on a task that pushed
+    nothing ended "nothing to push" (:271, :427) and nothing else
+    followed; the dream's ingest that found no file said nothing
+    (project_dream_ingest.go:130, :152). The coordinator's words for it:
+    "its turn ended — its answer is ready (task_result); a message from
+    you starts its next turn" (projects_coord_waits.go:50), and no tool
+    ended a task.
+  - **The machine now.** Stored, additively (`project_tasks.deliver`,
+    `settle`, `settle_ms`, `settle_note`, `settle_by`, `blocked`; ALTERs,
+    `addSettleColumns`): `deliver` pr | answer ("" a task from before: pr);
+    `settle` "" | wait (the platform's part after the turn: refs check,
+    pull request, dream round and its pages, the starter's message for
+    task #1) | coord | you | person | done; `blocked` {on: task | pr |
+    person, task?, pr?, why, by}. Phase `done` is now written: by
+    `task_settle done` or a person's Done. Derived, after the unchanged
+    rules above, for a task at rest in phase open: blocked on a person →
+    Needs you `blocked-on`; on a task or PR → Working `blocked-on`
+    (waitingFor task | pr); settle coord → Working **`to-settle`**
+    (waitingFor coordinator); wait → Working; you / person / "" → Needs
+    you (you counts as an ask; person and "" — an answer that is yours to
+    read, or a task from before — don't). Transitions: a turn's end runs
+    `settleCheck` after every turn-end hook (`settleLater`), and again when
+    a refs, pr or wikiingest job ends (the worker's finish), when the
+    starter's wiki step is over, and from the settle loop. It leaves alone
+    what something decides (phase pr, a park, an error, queued work, a
+    block, a settle already set); waits while the platform's part runs;
+    else hands the rest to the creator's coordinator (settle coord, a
+    `task.settle` update that wakes it: "to settle — ‹why› … yours, with
+    task_settle (done, work, blocked or you) … Unsettled by 14:30 UTC it
+    goes to alice's Needs you") or, with none, to its person (person). New
+    work clears it (`settleNewWork`: any queued input but a dream round;
+    a person's own message makes the next rest theirs and opens a done
+    task). The coordinator's turn that was given the update and ended
+    without settling, or 30 minutes (`settleBound`, the settle loop),
+    hands it to the person with words saying the coordinator didn't
+    decide. A task that settles (done, merged, closed, cancelled, deleted)
+    or a followed PR that merges or closes unblocks what waited on it:
+    "to settle again — what it was blocked on happened: #3 is done (…)".
+    A dream turn's end writes no `task.state`; its one note says what it
+    wrote (a built-in task's from its revisions, a coding agent's from its
+    ingest) or that it wrote nothing and why; the task rests as before.
+  - **One tool, `task_settle {task, state: done | work | blocked | you,
+    note, text?, on?}`**, not four: it is one decision among outcomes of
+    one kind, each with a line of why, the update names it once, the tool
+    list grows by one (14), approval mode asks once. `work` is
+    `task_message` by another name (kept so the update's four choices are
+    one enum). A task's claim to be done or blocked is data (its answer,
+    `task_result`); the coordinator's rule says so. No task-side "I am
+    blocked" channel: none exists that xbind defines (a line in an answer
+    isn't one), so the coordinator infers it.
+  - **The bound is a loop, not a job.** A first cut queued a `settle`
+    job waiting 30 minutes per task: it kept every project's worker from
+    going quiet and sat in the status page's live jobs. The owner's loop
+    (`settleLoop`, beside ciLoop) looks every 30 s; a person's partition
+    asleep is looked at when it wakes (the update's wake keeps it awake
+    until delivered). Its first look at takeover is the **migration**: a
+    task from before resting with its answer and no PR is offered to its
+    coordinator once (the owner's #1: settled after the upgrade).
+  - **Small things from the trace.** The brief matches the deliverable
+    ("This task delivers its answer, not a pull request … no pull request
+    is opened"). A coding agent's brief and dream round say, while the
+    wiki has no page, that its copy appears with the first ("nothing is
+    missing"). The ingest refuses a malformed header or one naming another
+    page (never page text, never a page by the file's name) and says which
+    files were written beside the task's folder; a round with nothing says
+    so. The task reminder appended to the newest message says it is
+    appended after "the message or tool result above", and the system
+    prompt's rule says a tool result ending with one isn't garbled.
+    `dreamPrompt` stays pure: reading the wiki through the agent's handle
+    inside the caller's transaction deadlocked the single connection.
+  - **A race a loaded run found**: task #1's rest was decided before the
+    starter's job had made the coordinator (the refs job won), so it went
+    to the person. Its rest now waits for the starter's wiki step
+    (`settlePending`), which looks again once its message went or failed.
+  - **Board and app.** Web card: "to settle" and "on #5" chips of their
+    own (no '·'), a done task's line, what a handed task needs, Done and
+    Back to work; New task's "It delivers". App row: the badge, the
+    subtitle's lead, the actions, the form's picker. The conversation's
+    top-bar chips don't show settling (not done).
+  - **Rejected:** a new board column for "to settle" (the page and the app
+    lay out five; Working with a chip is truthful: the coordinator is at
+    work on it); settling by default (Done or Needs you without anyone
+    deciding); the old `blocked` state for the new flag (it means a
+    refused cleanup on the page and the team board); a coordinator made
+    for a person who never opened one (tokens they didn't ask for: such a
+    task is theirs); cleaning a done task's workspace (Back to work needs
+    it; Cleanup is there).

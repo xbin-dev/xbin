@@ -48,6 +48,12 @@ export function columns(tasks) {
   return COLUMNS.map((c) => ({ ...c, tasks: by.get(c.key) }));
 }
 
+// What a task delivers (TaskSpec.deliver, D272), as the new task forms offer it.
+export const DELIVERS = [
+  { value: 'pr', label: 'a pull request' },
+  { value: 'answer', label: 'its answer — no pull request' },
+];
+
 // What a task's state (TaskView.state) is called, and its tone.
 export const STATES = {
   queued: ['queued', 'idle'], preparing: ['preparing the workspace', 'run'], signin: ['needs a sign-in', 'warn'],
@@ -57,9 +63,52 @@ export const STATES = {
   // its coding agent waits for a sign-in in the task's sandbox (stateWords names the agent; the
   // conversation's card, signin.js, signs it in)
   'agent-signin': ['sign in to its coding agent', 'warn'],
+  // D272: its turn ended and its coordinator decides what follows (the "to settle" chip says so);
+  // blocked — on what, its chip (blockChip)
+  'to-settle': ['its turn ended', 'idle'], 'blocked-on': ['blocked', 'warn'],
 };
 // What a task waits for (TaskView.waitingFor).
-export const WAITING = { you: 'waiting for you', signin: 'waiting for a sign-in', review: 'waiting for a review', ci: 'waiting for CI', slot: 'waiting for a free slot' };
+export const WAITING = { you: 'waiting for you', signin: 'waiting for a sign-in', review: 'waiting for a review', ci: 'waiting for CI', slot: 'waiting for a free slot',
+  coordinator: 'the coordinator decides', task: 'waiting for a task', pr: 'waiting for a pull request' };
+
+// prOfUrl: "PR #12" for a pull request's URL, else the URL.
+const prOfUrl = (u) => { const m = /\/pulls?\/(\d+)\/?$/.exec(String(u || '')); return m ? `PR #${m[1]}` : 'a pull request'; };
+
+/** blockChip(task): what a blocked task waits on (TaskView.blocked) as a chip of its own, beside its
+ * state "blocked" — {text: 'on #5' | 'on PR #12' | 'on you', tone, title (why, plain), words (the
+ * whole: "blocked on #5"), n (the task's), url (the PR's, https)} — or null. */
+export function blockChip(t) {
+  const b = t && t.blocked;
+  if (!b || !b.on) return null;
+  const why = plain(b.why || '', 300);
+  const what = b.on === 'task' ? `#${b.task}` : b.on === 'pr' ? prOfUrl(b.pr) : 'you';
+  return { kind: 'blocked', text: `on ${what}`, words: `blocked on ${what}`, tone: 'warn', n: b.on === 'task' ? b.task : 0,
+    title: why ? `blocked on ${b.on === 'pr' ? b.pr : what}: ${why}` : `blocked on ${what}`, url: b.on === 'pr' ? safeUrl(b.pr) : '' };
+}
+
+/** settleWords(task): how its rest is settled (TaskView.settle) — {marker: 'to settle' while its
+ * coordinator decides, result: a done task's line of what it delivered, needs: what it needs from you
+ * (handed to you), tip} — every part '' when none. */
+export function settleWords(t) {
+  const s = t && t.settle;
+  const out = { marker: '', result: '', needs: '', tip: '' };
+  if (t && t.state === 'to-settle') {
+    out.marker = 'to settle';
+    out.tip = `its turn ended and nothing decides what follows: the coordinator settles it${s && s.note ? ` (${plain(s.note, 200)})` : ''}`;
+  }
+  if (!s) return out;
+  if (s.state === 'done' && t.phase === 'done') out.result = plain(s.note || '', 300);
+  if (s.state === 'you' && t.state === 'needs-you') out.needs = plain(s.note || '', 300);
+  return out;
+}
+
+/** settleActions(task, canAct): the person's own settling — {done: from its rest (to settle, needs you
+ * with its answer ready, blocked), open: a done task back to work}. */
+export function settleActions(t, canAct = true) {
+  if (!t || !canAct || !t.run) return { done: false, open: false };
+  const resting = t.phase === 'open' && t.ws === 'ready' && t.runStatus !== 'waiting_input' && ['to-settle', 'needs-you', 'blocked-on'].includes(t.state);
+  return { done: resting, open: t.phase === 'done' && !!t.settle && t.settle.state === 'done' };
+}
 
 /** stateWords(task): {text, tone} — tone run | ok | bad | warn | idle. A coding
  * agent's sign-in names it: "sign in to Claude Code". */
@@ -67,7 +116,8 @@ export function stateWords(t) {
   if (t && t.state === 'agent-signin') return { text: `sign in to ${nameOf({ provider: t.harness })}`, tone: 'warn' };
   const [text, tone] = STATES[t && t.state] || [(t && t.state) || (t && t.ws) || '', 'idle'];
   const wait = t && t.waitingFor && WAITING[t.waitingFor];
-  return { text: wait && t.state !== 'signin' ? `${text} · ${wait}` : text, tone };
+  // (the D272 states say what they wait for in a chip of their own: never joined to the state)
+  return { text: wait && !['signin', 'to-settle', 'blocked-on'].includes(t.state) ? `${text} · ${wait}` : text, tone };
 }
 
 // A pull request's state, in words and a tone.
@@ -237,6 +287,7 @@ export function cardWords(t) {
     issue: t.issue ? `${t.issue.repo}#${t.issue.number}` : '',
     agent: t.engine === 'harness' ? t.harness || 'a coding agent' : '',
     size: t.size === 'big' ? 'big' : '',
+    answer: t.deliver === 'answer', blocked: blockChip(t), settle: settleWords(t),
   };
 }
 
