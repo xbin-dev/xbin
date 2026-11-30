@@ -67,12 +67,20 @@ async function vmToggle(browser) {
     const tipA = (await btn.getAttribute('title')) || '';
     check(tipA.includes('unavailable') && tipA.includes(env.vm.reason), `its tooltip carries the reason (${tipA})`);
   }
-  // the window state reaches the server on a 400 ms debounce: B restores from it
-  for (let i = 0; i < 40; i++) {
-    const w = await (await A.ctx.request.get(`${URL}/api/xbin/prefs/term%3Aapps%3Acrawler`)).json().catch(() => null);
-    if (w && w.open) break;
-    await new Promise((r) => setTimeout(r, 100));
-  }
+  // B restores A's window from the server: the window pref saying open (saved on a 400 ms debounce) AND a live
+  // session of A's on the tile (bx-frame _restoreTerm opens a window only onto sessions). Wait for both — the pref
+  // alone says open from the launcher's save, before A's shell has a session: on a loaded machine A closed before
+  // its terminal's socket made one, and B had nothing to restore (A's socket held back 4 s made that every time)
+  await waitFor(A.page, (t) => !!t.frameFor('apps/crawler')?.testApi().tabs[0]?.id, null, { timeout: 20000, label: "A's shell has its session" });
+  const sid = await fr(A.page, TILE, (f) => f.tabs[0].id);
+  const restorable = async (ctx) => {
+    const w = await (await ctx.request.get(`${URL}/api/xbin/prefs/term%3Aapps%3Acrawler`)).json().catch(() => null);
+    const live = (await (await ctx.request.get(`${URL}/api/xbin/term/sessions?cwd=apps%2Fcrawler`)).json().catch(() => [])).map((s) => s.id);
+    return { ok: !!(w && w.open) && live.includes(sid), w, live };
+  };
+  let st = await restorable(A.ctx);
+  for (let i = 0; i < 100 && !st.ok; i++) { await new Promise((r) => setTimeout(r, 100)); st = await restorable(A.ctx); }
+  if (!st.ok) throw new Error(`A's window never reached the server as B restores it: pref ${JSON.stringify(st.w)}, live ${JSON.stringify(st.live)}, A's tab ${sid}`);
   await closeCtx(A.ctx, A.page);
 
   // ---- B: a host that can (the env answer routed): enabled, confirms, reopens with vm=1 ----
@@ -85,7 +93,10 @@ async function vmToggle(browser) {
   await openShell(B.page);
   await usePersonalScreen(B.page);
   await openTile(B.page, TILE);
-  await waitFor(B.page, (t) => !!t.frameFor('apps/crawler')?.testApi().terminalOpen, null, { timeout: 15000, label: "A's open window restored in B" });
+  await waitFor(B.page, (t) => !!t.frameFor('apps/crawler')?.testApi().terminalOpen, null, { timeout: 15000, label: "A's open window restored in B" }).catch(async (e) => {
+    const tabs = await fr(B.page, TILE, (f) => f && f.tabs.map((x) => x.id)).catch(() => null);
+    throw new Error(`${e.message} — what B restores from: ${JSON.stringify(await restorable(B.ctx))}; B's tabs ${JSON.stringify(tabs)}`);
+  });
   await showPickers(B.page, TILE);
   await waitSel(B.page, `${sel} bx-terminal`, { timeout: 20000 });
   const vb = B.page.locator(`${sel} button.vm`);
