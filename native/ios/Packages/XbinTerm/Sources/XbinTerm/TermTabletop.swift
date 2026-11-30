@@ -4,8 +4,9 @@
 // SDK's reserved regions (the active `.division` region's frame, margins
 // included; it is active only while the device is partially folded), never
 // from the hinge angle — Apple's guidance is regions for layout, the hinge for
-// effects. The app compiles that call only with XBIN_SDK_27_1; everything here
-// is the arithmetic, tested on Linux.
+// effects. The app compiles that call only against the iOS 27.1 SDK or later
+// (XbinRenderer's VerticalBar.swift); everything here is the arithmetic,
+// tested on Linux.
 
 import Foundation
 

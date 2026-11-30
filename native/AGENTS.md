@@ -236,7 +236,7 @@ snapshots:
 |---|---|---|
 | `packages` | logs the toolchain (`xcodebuild -version`, `-showsdks`, simulator device types and runtimes); `swift test` in `Packages/XbinCore`, `XbinTerm`, `XbinAgent` — each if present, all run even when one fails (XbinRenderer's model tests run in `snapshots`) | — |
 | `app` | xcodegen if missing (`ci-xcodegen.sh`) → `xcodegen generate` → `xcodebuild build -scheme Xbin` for a simulator, `CODE_SIGNING_ALLOWED=NO` → `build-for-testing -scheme XbinUITests` (compile only: there is no xbind to test against; "Mac mini" below runs them) | `xcresult-app` (`app-build.xcresult` + the full `app-build.log`, `uitests-build.*`) |
-| `duo` | the iPhone Duo code (D200) against the iOS 27.1 SDK: `ci-pick-xcode.sh 27.1` finds the Xcode that has it (the hosted `Xcode_27.1.app`, the Mac mini's `Xcode-beta.app`), `XBIN_SWIFT_CONDITIONS=XBIN_SDK_27_1`, the packages' `swift test` on that toolchain, and the app built for `generic/platform=iOS` (no simulator: a beta Xcode's simulators need its own CoreSimulator, see "Mac mini") | `xcresult-duo` |
+| `duo` | the iPhone Duo code (D200) against an iOS SDK that has it (27.1 or later): `ci-pick-xcode.sh --sdk-min 27.1 --beta` takes the runner's newest release Xcode once it has that SDK and until then the newest beta that does (the Mac mini's `Xcode-beta.app`), the packages' `swift test` on that toolchain, and the app built for `generic/platform=iOS` (no simulator: a beta Xcode's simulators need its own CoreSimulator, see "Mac mini"), which fails unless the Duo code is in it (D275) | `xcresult-duo` |
 | `snapshots` | `xcodebuild test -scheme XbinRenderer` in `Packages/XbinRenderer` on a simulator: every fixture, light/dark × the default, xxxLarge (`large`, the reference's large text) and accessibility2 (`ax2`) Dynamic Type sizes; then the same tests hosted by an app (`ci-hosted-snapshots.sh`, below) | `snapshots` (the PNGs; the hosted ones under `hosted/`), `xcresult-snapshots` (`.xcresult` + log of both) |
 
 Artifacts upload even when a step fails; each job's summary page has a
@@ -284,17 +284,28 @@ Mac mini over ssh included) and most of it is checked here:
   Never the UI tests' own `xbin-e2e*` (an e2e run erases it), not even
   through `XBIN_SIM` — only `XBIN_SIM_ENSURE` reaches it.
   `XBIN_SIM="iPhone 17 Pro"` prefers a name; `XBIN_SIM_ENSURE=xbin-e2e` uses
-  (or creates) the device of exactly that name.
+  (or creates) the device of exactly that name; `XBIN_SIM_TYPE="iPhone
+  Duo"` makes a device it creates of that type (on the newest runtime that
+  has it).
 - `ci-toolchain.sh` (every job), `ci-cache.sh`, `ci-xcodegen.sh`,
   `ci-swift-test.sh`, `ci-build-app.sh`, `ci-uitests.sh`, `ci-snapshots.sh`,
   `ci-hosted-snapshots.sh`, sharing `ci-lib.sh`. Bash 3.2 (macOS's), no
   GNU-only flags. Results go to `$RUNNER_TEMP/xbin-ci/`, which is what the
   workflow uploads.
-- Knobs in the workflow's `env`: `XBIN_XCODE: /Applications/Xcode_27.1.app`
-  pins an Xcode when the runner has several (empty = the runner's default);
-  `XBIN_SWIFT_CONDITIONS: XBIN_SDK_27_1` compiles the iPhone Duo code (every
-  build gets `SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) …`) — only
-  with an Xcode that has the iOS 27.1 SDK, so the two go together.
+- **The Xcode** (D275): every script builds with the newest **release**
+  Xcode under `/Applications` (`XBIN_XCODE_ROOT`) — the newest iOS SDK,
+  then the newest version; never a beta, and whatever `xcode-select` names
+  (`ci-lib.sh` sets `DEVELOPER_DIR` for the script and all it runs;
+  `ci-pick-xcode.sh` prints the choice, `ci-toolchain.sh` logs it and hands
+  it to a job's later steps). A newer Xcode unpacked beside the others is
+  used from the next run on, with no edit and no `xcode-select`. A beta is
+  known by its name (`Xcode-beta.app`, `Xcode_<v>_beta.app` or a link to
+  one, xcodes' `…-Beta…`): nothing inside an Xcode says so — the 27.1 beta
+  (27A9269) carries the release's licence type and keys.
+- Knobs in the workflow's `env`: `XBIN_XCODE: /Applications/Xcode_27.2.app`
+  pins an Xcode instead (empty = the rule above); `XBIN_SWIFT_CONDITIONS`
+  adds compilation conditions to every build (`SWIFT_ACTIVE_COMPILATION_
+  CONDITIONS=$(inherited) …`; none is needed for the iPhone Duo).
   `XBIN_SIGNING=adhoc` signs to run locally (the scripts' default is
   unsigned; `mac-remote.sh run`/`e2e` use adhoc, the app's Keychain needs
   its entitlements).
@@ -385,9 +396,23 @@ gh run download <run-id> -n snapshots -D "$SCRATCH/ios-<run-id>/snapshots"   # j
 - **Check the SDK before using new APIs.** Every job logs `xcodebuild
   -showsdks` and `xcrun simctl list devicetypes` / `runtimes` (its
   "toolchain" step). The iPhone Duo APIs come with the **iOS 27.1** SDK:
-  they sit behind `#if XBIN_SDK_27_1` (off unless `XBIN_SWIFT_CONDITIONS`
-  says so; the `duo` job and swiftui-stubcheck's third build turn it on)
-  and `#available(iOS 27.1, *)`. Confirmed against Xcode 27.1 (27A9269)'s
+  they sit behind `#if canImport(SwiftUI, _version: 8.0.85)` and
+  `#available(iOS 27.1, *)` (D275). That gate is the SDK's own SwiftUI
+  module version (`-user-module-version` in its swiftinterface: 8.0.84.1.104
+  in the iOS 27.0 SDK, 8.0.85.27 in 27.1's), which the compiler reads from
+  whatever SDK the build uses — so every build against 27.1 or later has the
+  Duo code, the app target and the packages alike, from a script, CI or
+  Xcode's own Build, and no setting turns it on or off. Why not a build
+  setting: the Duo code is mostly in the XbinRenderer package, which no
+  project or xcconfig setting reaches (only an xcodebuild command line
+  does, and Xcode's UI has none), and an `[sdk=iphoneos27.1*]` condition
+  must list every later SDK by name. A module without a version passes such
+  a gate with a warning — the stubchecks therefore build their SwiftUI stub
+  with `-user-module-version` 8.0.84, and 8.0.85 for their 27.1 pass. The
+  scripts confirm the result: a built app has the code when `axisBehavior`
+  is among its symbols (`ci_duo_linked`); `ci-build-app.sh` and
+  `release-build.sh` fail when the SDK is 27.1 or later and it isn't.
+  Confirmed against Xcode 27.1 (27A9269)'s
   SDK on 2026-10-26 (D200): SwiftUICore's `ArrangementView(primary:secondary:)`
   and `GeometryProxy.reservedRegions(kind:)` → `ReservedRegion.frame`;
   SwiftUI's `ToolbarContent.axisBehavior(.verticalPreferred)` (an item
@@ -414,11 +439,12 @@ What the hosted runner turned out to be (runs 36237646621–36243877514,
   SDK and only the 27.0 simulator runtimes. Since 2026-09-26 the image also
   carries **Xcode 27.1 (27A9269)** at `/Applications/Xcode_27.1_beta.app`
   (`Xcode_27.1.app` links to it) and Xcode 27.2 beta (27B5019j) —
-  `ci-toolchain.sh` prints every Xcode's version and build. The Duo code
-  needs the iOS 27.1 SDK: `XBIN_XCODE: /Applications/Xcode_27.1.app` with
-  `XBIN_SWIFT_CONDITIONS: XBIN_SDK_27_1` should compile it, not yet tried
-  (check that job's `-showsdks` first). The Mac mini has Xcode 27.1
-  (27A9269) as `Xcode-beta.app`.
+  `ci-toolchain.sh` prints every Xcode, release or beta, and the one the
+  job builds with. Under the scripts' rule (D275) the jobs there take the
+  newest release Xcode on the image — 27.0 as of that run, a 27.1 or 27.2
+  release as soon as the image carries one — and the `duo` job the newest
+  with the iOS 27.1 SDK (the 27.2 beta until then). The Mac mini: see "A new
+  Xcode" below.
 - The image has no **Metal Toolchain**, and SwiftTerm's shader needs it.
   `ci-build-app.sh` fetches it (`xcodebuild -downloadComponent
   MetalToolchain`, about 840 MB, a few seconds). The build runs with
@@ -527,7 +553,9 @@ Mac tools (`ci-local-check.sh`).
   (macOS 27's pre-boot ssh unlock works), and then the daemon starts the
   runner. The KVM is only needed when ssh is down.
 - Xcode 27.0 is selected, with Xcode 27.1 (27A9269) beside it as
-  `Xcode-beta.app`. Homebrew belongs to the admin.
+  `Xcode-beta.app` (2026-11-30: still so; the scripts build with 27.0, the
+  newest release there, and `XBIN_DUO=1` with the beta — "A new Xcode"
+  below installs 27.2). Homebrew belongs to the admin.
 - **The beta's first launch hasn't run** (2026-10-26): every xcodebuild
   under it prints "Install Failed: Authorisation is required to install the
   packages", and its simulators are off ("CoreSimulator is out of date.
@@ -663,9 +691,12 @@ XBIN_MAC=ci@mini native/ios/scripts/mac-remote.sh setup
 ```
 
 It is idempotent — each item is checked and only fixed when missing — and
-does: Xcode (`XBIN_XCODE`, else the selected one, else the newest
-`/Applications/Xcode*.app`) and `xcode-select`; the licence; the
-first-launch packages; the iOS simulator runtime matching the SDK
+does: Xcode (`XBIN_XCODE`, else the newest release Xcode in
+`/Applications` — the one every script builds with — else the selected
+one, else the newest `Xcode*.app`); `xcode-select`, set only when it names
+no Xcode at all (a fresh Mac) — otherwise a warning says the scripts use
+the other one and how to move it once it has proven itself; the licence;
+the first-launch packages; the iOS simulator runtime matching the SDK
 (`xcodebuild -downloadPlatform iOS`); the Metal toolchain; Homebrew with
 xcodegen, xcbeautify and rsync; the simulator `xbin-e2e` (the UI tests'
 own); a LaunchAgent `dev.xbin.ci-cleanup` running `mac-cleanup.sh` daily at
@@ -702,6 +733,77 @@ On the Mac the jobs keep DerivedData and SwiftPM clones on disk
 (`~/Library/Caches/xbin-ci/`), run one at a time (one runner), and start
 from a clean checkout (`actions/checkout` cleans the workspace;
 `$RUNNER_TEMP` is emptied per job).
+
+### A new Xcode (the admin's steps)
+
+Every script builds with the newest **release** Xcode in `/Applications`,
+whatever `xcode-select` names (D275, "§4 → The Xcode"), so a new Xcode is
+unpacked *beside* the others and the scripts take it from their next run;
+the selection moves later, by hand, once the new one has proven itself. As
+of 2026-11-30 the Mac mini has Xcode 27.0 (selected) and the 27.1 beta: no
+release with the iOS 27.1 SDK, so **no TestFlight build so far has the
+iPhone Duo code**. Xcode 27.2 (27B52, iOS 27.2 SDK; it includes the 27.1
+Duo APIs and the Duo simulator; needs macOS 26.6+, the box runs 27.2) fixes
+that. As the **admin** (magik), with the owner's Apple ID only on the
+owner's own computer (no Apple ID on the box):
+
+1. **Download** `Xcode_27.2.xip` (about 3 GB) from
+   developer.apple.com/download/all, signed in there, and copy it over:
+   `scp Xcode_27.2.xip magik@<mini>:/Users/Shared/`. (Or on the box,
+   `brew install xcodes && xcodes download 27.2 --directory /Users/Shared`
+   — it asks for the Apple ID and a 2FA code; `xcodes signout` after.)
+2. **Unpack it under a name of its own** — never in `/Applications`
+   directly: the `.xip` expands to `Xcode.app`, which would replace 27.0
+   (and a beta's expands to `Xcode.app` too — a beta keeps "beta" in its
+   name, which is how the scripts tell it):
+
+   ```sh
+   cd /Users/Shared && xip --expand Xcode_27.2.xip   # a few minutes; wait until Xcode.app is there
+   sudo mv /Users/Shared/Xcode.app /Applications/Xcode_27.2.app
+   rm /Users/Shared/Xcode_27.2.xip
+   ```
+
+3. **Licence, first launch, the iOS 27.2 simulator runtime, the Metal
+   toolchain** — `mac-setup.sh` picks `Xcode_27.2.app` by itself and leaves
+   `xcode-select` alone (it warns that the scripts use 27.2 and names the
+   `xcode-select -s` for later). From this box, with this branch's scripts:
+   `XBIN_MAC=magik@<mini> native/ios/scripts/mac-remote.sh setup --no-runner`
+   (interactive: sudo's password). By hand, the same:
+
+   ```sh
+   X=/Applications/Xcode_27.2.app/Contents/Developer
+   sudo DEVELOPER_DIR=$X xcodebuild -license accept
+   sudo DEVELOPER_DIR=$X xcodebuild -runFirstLaunch          # the shared CoreSimulator; 27.0's runs go on working
+   DEVELOPER_DIR=$X xcodebuild -downloadPlatform iOS         # the iOS 27.2 simulator runtime, about 8 GB (27.1's was 7.85)
+   DEVELOPER_DIR=$X xcodebuild -downloadComponent MetalToolchain   # about 840 MB
+   ```
+
+4. **Check** — one command from this box, as dev:
+   `XBIN_MAC=dev@<mini> native/ios/scripts/mac-remote.sh build` builds the
+   app with whatever the scripts pick and ends with "The iPhone Duo code is
+   in (iOS SDK 27.2)." (`mac-remote.sh toolchain` prints "builds with: Xcode
+   27.2 (27B52, release) at /Applications/Xcode_27.2.app, iOS SDK 27.2: the
+   iPhone Duo code is in" without building). As release,
+   `release-build.sh --team … --key-id … --issuer … --dry-run` prints the
+   same line. CI's runner (ci) takes it on its next job, as does `XBIN_DUO=1`
+   (then the same Xcode as everything else: only the simulator differs).
+5. **The TestFlight build** is then the usual one, with no variable:
+   `ssh release@<mini> 'cd xbin && git fetch && git checkout <tag> &&
+   native/ios/scripts/release-build.sh --team <TEAM> --key-id <KEY>
+   --issuer <ISSUER> --upload'` (it prints "the archive has the iPhone Duo
+   code (iOS SDK 27.2)" before uploading).
+6. **Afterwards**, once a TestFlight build made with it has been tried:
+   `sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer`
+   (only Xcode's own window and a bare `xcodebuild` follow it), and
+   `sudo rm -rf /Applications/Xcode-beta.app` — 27.2 has everything the
+   beta was kept for, and `XBIN_DUO=1` then uses 27.2. The Duo simulators
+   made on the iOS 27.1 runtime keep working under 27.2; the runtime can go
+   once they are gone (`xcrun simctl runtime list`, `xcrun simctl runtime
+   delete <id>`). Keep `Xcode.app` (27.0) until nothing needs it.
+
+The next Xcode goes the same way (`Xcode_<version>.app`); a `brew install
+xcodes && xcodes install <v>` (it names it `Xcode-<v>.app`) works too, as
+long as nobody passes `--select`.
 
 ### Signing and releases
 
@@ -747,10 +849,16 @@ native/ios/scripts/release-build.sh --team <TEAMID> --key-id <KEYID> --issuer <I
 native/ios/scripts/release-build.sh --team <TEAMID> --key-id <KEYID> --issuer <ISSUERID> [--version 1.0.0] [--upload]
 ```
 
-It archives (`xcodebuild archive … -allowProvisioningUpdates
--authenticationKeyPath/-KeyID/-IssuerID`, `DEVELOPMENT_TEAM`, the build
-number from the UTC time or `--build`) and exports with
-`method app-store-connect` — an `.ipa` in `~/xbin-release/<build>-<commit>/`
+It builds with the newest release Xcode in `/Applications` (`XBIN_XCODE`
+overrides). A beta is refused before anything is built — App Store Connect
+refuses its builds — unless `--allow-beta-xcode` (a build nobody uploads).
+It says which Xcode and iOS SDK it archives with and whether the iPhone Duo
+code is in (a warning when the SDK predates it), and checks the archive for
+that code (`ci_duo_linked`): an SDK with the Duo's APIs and an archive
+without its code stop the run before the export. It archives (`xcodebuild
+archive … -allowProvisioningUpdates -authenticationKeyPath/-KeyID/-IssuerID`,
+`DEVELOPMENT_TEAM`, the build number from the UTC time or `--build`) and
+exports with `method app-store-connect` — an `.ipa` in `~/xbin-release/<build>-<commit>/`
 (mode 700), or with `--upload` straight to App Store Connect for TestFlight.
 It refuses to run as ci or an admin, as anyone but the release user, from
 a pull_request- or fork-triggered workflow — or from any workflow without
@@ -990,11 +1098,12 @@ native/ios/scripts/mac-remote.sh shell            # a shell in the mirror
 ```
 
 DerivedData stays on the Mac (`~/xbin-remote/derived`), so the second
-build is incremental. `XBIN_SIM`, `XBIN_XCODE`, `XBIN_SIGNING`,
+build is incremental. The Xcode is the scripts' (the newest release one,
+`XBIN_XCODE` to pin another); `build` and `run` end with whether the
+iPhone Duo code is in. `XBIN_SIM`, `XBIN_XCODE`, `XBIN_SIGNING`,
 `XBIN_SWIFT_CONDITIONS`, `XBIN_SIM_GUI=1` (show the simulator on the Mac's
 screen), `XBIN_SIM_ENSURE`, `XBIN_E2E_ERASE` and `XBIN_DUO=1` (an iPhone
-Duo: the 27.1 Xcode for that run, see "The iPhone Duo") pass through.
-Look at the pulled PNGs.
+Duo, see "The iPhone Duo") pass through. Look at the pulled PNGs.
 
 ### The UI tests against a real xbind
 
@@ -1285,7 +1394,7 @@ Sharing the Mac (learned 2026-09-26, several agents at once):
   |---|---|---|---|
   | iPhone 18 Pro, iOS 27.0 | default (`pick-sim.sh`; e2e: `XBIN_SIM_ENSURE=xbin-e2e[-<you>]`) | 27.0, selected | the sheet over the panels, the top bar |
   | iPad Pro 11-inch (M5), iOS 27.0 | `XBIN_SIM_ENSURE=xbin-e2e-w2-ipad` (made by hand with `simctl create`) | 27.0 | the agent's trailing column, sheets as cards |
-  | **iPhone Duo, iOS 27.1** | `XBIN_DUO=1` (below) | 27.1 (`Xcode-beta.app`, `DEVELOPER_DIR` for the run only) | the system's vertical bar at the side, the Duo code (`XBIN_SDK_27_1`) |
+  | **iPhone Duo, iOS 27.1** | `XBIN_DUO=1` (below) | the scripts' once it has the iOS 27.1 SDK (27.2); until then `Xcode-beta.app` (27.1), `DEVELOPER_DIR` for the run only | the system's vertical bar at the side; `XbinDuoBarTests` |
 
 - **The iPhone Duo** (D200; drawn since 2026-11-16). Apple ships it with
   Xcode 27.1 (Xcode 27.1 Release Notes → Simulator, "the iPhone Duo
@@ -1298,13 +1407,15 @@ Sharing the Mac (learned 2026-09-26, several agents at once):
   with CoreSimulator 1174.9.2 (done 2026-11-16; Xcode 27.0's runs went on
   passing on it). The iOS 27.1 runtime (24A94401, 7.85 GB, `xcodebuild
   -downloadPlatform iOS` under the beta, as dev) supports that one device
-  type. `XBIN_DUO=1 mac-remote.sh e2e|run|build …` picks the Xcode with the
-  iOS 27.1 SDK (`ci-pick-xcode.sh 27.1`), sets
-  `XBIN_SWIFT_CONDITIONS=XBIN_SDK_27_1`, makes and uses the simulator
-  `xbin-e2e-duo` (`pick-sim.sh` creates it from the 27.1 runtime's only
-  type; give `XBIN_SIM_ENSURE=xbin-e2e-duo-<you>` to keep off another's)
-  and keeps its DerivedData apart (`derived-duo/`); `XBIN_E2E_WARMUP=120`
-  gives its first boot time. The default path is untouched.
+  type. `XBIN_DUO=1 mac-remote.sh e2e|run|build …` makes and uses the
+  simulator `xbin-e2e-duo` (`pick-sim.sh` creates it as an iPhone Duo,
+  `XBIN_SIM_TYPE`, on the newest runtime that has one; give
+  `XBIN_SIM_ENSURE=xbin-e2e-duo-<you>` to keep off another's) and builds
+  with an Xcode that has the iOS 27.1 SDK (`ci-pick-xcode.sh --sdk-min 27.1
+  --beta`): the scripts' own once it has (Xcode 27.2 — then only the
+  simulator differs), until then the beta, with its DerivedData apart
+  (`derived-duo/`). The Duo code is in every such build by itself (D275).
+  `XBIN_E2E_WARMUP=120` gives its first boot time.
   What it shows: a booted Duo is **closed** — the outer display, 466 × 678
   pt, with the system's vertical bar at the trailing side (the time, the
   signal, then the bar items that prefer it: the workspace switcher, the

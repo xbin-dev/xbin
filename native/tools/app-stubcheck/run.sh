@@ -118,4 +118,6 @@ let package = Package(
     swiftLanguageModes: [.v6]
 )
 PKG
-cd "$out" && swift build --target AppCheck
+# The stub SwiftUI as the iOS 27.0 SDK's (its module version: the iPhone Duo
+# code's gate reads it, VerticalBar.swift; a module without one passes it).
+cd "$out" && swift build --target AppCheck -Xswiftc -user-module-version -Xswiftc 8.0.84

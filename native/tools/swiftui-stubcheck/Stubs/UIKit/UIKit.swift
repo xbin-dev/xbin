@@ -285,7 +285,7 @@ public final class CALayer { public func render(in ctx: CGContext) {} }
     public var items: [UIBarButtonItem]?
 }
 
-// The iPhone Duo's vertical bar (iOS 27.1 SDK, XBIN_SDK_27_1 — as the SDK
+// The iPhone Duo's vertical bar (iOS 27.1 SDK — as the SDK
 // declares it: UIVerticalBarEdge.h, UITraitCollection (VerticalBar)).
 public protocol UITraitDefinition {}
 public typealias UITrait = any UITraitDefinition.Type

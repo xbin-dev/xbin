@@ -81,5 +81,7 @@ Images: `XbinTreeView` puts an `XbinImages` in the environment
 (`\.xbinImages`) built from `services.imageData`; `image` elements and
 message thumbnails load through it (`data:` sources are decoded without
 it). The app's own screens can set one to get thumbnails in
-`MessageView`. The iPhone Duo's `ArrangementView` (split) compiles only
-with `-DXBIN_SDK_27_1`, off until the 27.1 SDK confirms its names.
+`MessageView`. The iPhone Duo code (the vertical bar, the split's
+`ArrangementView`) compiles in every build against the iOS 27.1 SDK or a
+later one and in no other: its gate is `#if canImport(SwiftUI, _version:
+8.0.85)`, SwiftUI's module version from that SDK on (VerticalBar.swift, D275).

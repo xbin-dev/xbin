@@ -58,8 +58,8 @@ struct NavView: View {
 /// `prefer` isn't `single` (``SplitLayout``): `NavigationSplitView` (its
 /// column visibility the rev-2 `columns`), or — on an open iPhone Duo, where
 /// the system draws its vertical bar (D200) — the Duo's `ArrangementView`,
-/// when built with the iOS 27.1 SDK (`XBIN_SDK_27_1`: ios.yml's `duo` job;
-/// an iPad keeps the columns). A rev-3 split with `halves` (D208) gives
+/// in every build against the iOS 27.1 SDK or later (VerticalBar.swift; an
+/// iPad keeps the columns). A rev-3 split with `halves` (D208) gives
 /// each column half the width: the sidebar measured to half the split, or
 /// the Duo's two panes. Otherwise a rev-2 split (one
 /// with `detail`) collapses to a `NavigationStack` — the list, with the
@@ -86,9 +86,9 @@ struct SplitView: View {
             .background { probe }
     }
 
-    /// Reports an open Duo into ``verticalBar`` (nothing without the 27.1 SDK).
+    /// Reports an open Duo into ``verticalBar`` (nothing built with an SDK older than 27.1).
     @ViewBuilder private var probe: some View {
-        #if XBIN_SDK_27_1
+        #if canImport(SwiftUI, _version: 8.0.85) // the iOS 27.1 SDK or later (VerticalBar.swift)
         if #available(iOS 27.1, *) {
             VerticalBarProbe(present: $verticalBar).frame(width: 0, height: 0).accessibilityHidden(true)
         }
@@ -115,7 +115,7 @@ struct SplitView: View {
         let flags = XbinNavFlags(inNavigation: true, pushed: false, inSheet: nav.inSheet)
         let _ = navTrace("split \(node.key) layout \(layout) width \(String(describing: width)) detail \(SplitState(node).detail)")
         if layout == .columns {
-            #if XBIN_SDK_27_1
+            #if canImport(SwiftUI, _version: 8.0.85) // the iOS 27.1 SDK or later (VerticalBar.swift)
             if #available(iOS 27.1, *), verticalBar {
                 // halves (rev 3) too: the arrangement puts one pane each
                 // side of the hinge
@@ -545,7 +545,7 @@ private struct OwnStackSplit: View {
 /// The one destination of a collapsed split.
 private enum SplitPath: Hashable { case detail }
 
-#if XBIN_SDK_27_1
+#if canImport(SwiftUI, _version: 8.0.85) // the iOS 27.1 SDK or later (VerticalBar.swift)
 /// Two panes on an open iPhone Duo (iOS 27.1): the system's arrangement of
 /// a primary and a secondary pane, which keeps them off the hinge —
 /// `ArrangementView(primary:secondary:)` as the 27.1 SDK declares it

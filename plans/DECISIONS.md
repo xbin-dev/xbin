@@ -3847,3 +3847,57 @@ here: cut from the old end, never reword.
     VMM gets SIGTERM directly) — not measured; a unit written by hand
     keeps the old KillMode until its operator adds the two lines
     (install.md says which).
+- **D275 — The iPhone Duo code follows the SDK the app is built against;
+  the scripts build with the newest release Xcode (2026-11-30; D200,
+  native/AGENTS.md §4 "The Xcode" and Mac mini → "A new Xcode").** The
+  owner: "can you update iOS sdk to .1 (.2 now?) so that Duo sidebar
+  controls work properly?" The Duo code (D200: the bar items that prefer
+  the vertical bar, the hinge's panes, the folded terminal) sat behind an
+  opt-in `XBIN_SDK_27_1` that only the `duo` job and `XBIN_DUO=1` passed,
+  and `release-build.sh` used the selected Xcode, 27.0: no TestFlight build
+  had any of it, and on a Duo the bar showed whatever the system does with
+  an app that says nothing.
+  - **The gate is the SDK's own SwiftUI version:** `#if canImport(SwiftUI,
+    _version: 8.0.85)` at each gated place (VerticalBar.swift, Panes.swift,
+    Navigation.swift, TerminalTabletop.swift), `#available(iOS 27.1, *)`
+    inside as before. SwiftUI's swiftinterface carries
+    `-user-module-version` 8.0.84.1.104 in the iOS 27.0 SDK (Xcode 27.0,
+    27A266a) and 8.0.85.27 in 27.1's (27A9269), and later SDKs only
+    higher; the compiler reads it from whatever SDK the build uses. Checked
+    on the Mac mini: under Xcode 27.0 the gated code is out and the app
+    builds; under the 27.1 beta it is in (`axisBehavior` among the Debug
+    build's symbols) — through xcodebuild's explicit module builds, the
+    packages included. So the app target and the packages, every script,
+    CI and a Build in Xcode's own window agree with no setting.
+    Rejected: a build setting the scripts compute from `xcodebuild -version
+    -sdk iphoneos SDKVersion` (it reaches a package only from an xcodebuild
+    command line; Xcode's own Build would lose the Duo code), an xcconfig
+    `SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphoneos27.1*]` (the same reach,
+    and every later SDK listed by name), `#if compiler(…)` (Xcode 27.0 and
+    27.1 ship the same Swift, 6.4.0.34.1), requiring the 27.1 SDK (nothing
+    would build until Xcode 27.2 is on the Mac mini, and the hosted
+    runner's newest release is still 27.0). Watch-outs: `_version` is an
+    underscored spelling (since Swift 5.8; unchanged through 6.4); a module
+    without a version passes the gate with a warning — so a misread SDK
+    fails loudly on 27.0 (the APIs are missing) rather than dropping the
+    code on 27.1 — and the stubchecks build their stub SwiftUI with
+    `-user-module-version` 8.0.84, or 8.0.85 for their 27.1 pass. A build
+    proves it: `ci-build-app.sh` and `release-build.sh` fail when the SDK is
+    27.1 or later and the built binary lacks `axisBehavior`
+    (`ci_duo_linked`); release-build stops before the export, so such an
+    archive never reaches App Store Connect.
+  - **The Xcode:** every script (ci-lib.sh) builds with `XBIN_XCODE`, else
+    the newest release Xcode under `/Applications` (newest iOS SDK, then
+    version), whatever xcode-select names — so Xcode 27.2 unpacked beside
+    27.0 is used from the next run on, by CI, `mac-remote.sh`,
+    `release-build.sh`, with no edit; xcode-select stays the admin's, moved
+    once the new Xcode has proven itself (`mac-setup.sh` now sets it only
+    when it names no Xcode, and warns otherwise). A beta is known by its
+    name only — the 27.1 beta has the release's `LicenseInfo.plist` type
+    (GM), version keys and icon, so nothing inside tells — and is never the
+    default; `release-build.sh` refuses one up front (`--allow-beta-xcode`
+    for a build nobody uploads: App Store Connect refuses it anyway).
+    `XBIN_DUO=1` and the `duo` job take the newest Xcode with the 27.1 SDK
+    (`ci-pick-xcode.sh --sdk-min 27.1 --beta`): the default once it has it,
+    until then the beta; a Duo simulator is made as a Duo whatever newer
+    iPhones a runtime brings (`XBIN_SIM_TYPE`).

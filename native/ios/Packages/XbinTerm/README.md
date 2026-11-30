@@ -100,8 +100,8 @@ The app's `App/Terminal` draws these; the decisions are here and tested here:
   checks that its copied text equals SwiftTerm's own Copy for the same range.
 - **Accessory slot**: `AccessorySlot` (the settings screen's choices and storage).
 - **Duo tabletop**: `TermTabletopLayout.compute(width:height:fold:keyboardHeight:)`
-  with the active `.division` reserved region as the fold (iOS 27.1 SDK, app code
-  behind `XBIN_SDK_27_1`).
+  with the active `.division` reserved region as the fold (the app's call compiles
+  in every build against the iOS 27.1 SDK or later: XbinRenderer's VerticalBar.swift).
 
 ## Conformance
 

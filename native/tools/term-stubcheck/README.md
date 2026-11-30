@@ -9,7 +9,7 @@ in Swift 6 mode:
 ```sh
 export PATH="$HOME/.local/share/swiftly/bin:$PATH"
 native/tools/term-stubcheck/run.sh                      # the stubs as written
-native/tools/term-stubcheck/run.sh --sdk-27-1           # + the XBIN_SDK_27_1 code (Duo fold)
+native/tools/term-stubcheck/run.sh --sdk-27-1           # as the iOS 27.1 SDK: + the Duo fold
 native/tools/term-stubcheck/run.sh --sendable-bindings  # Binding(get:set:) closures @Sendable
 ```
 

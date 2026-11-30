@@ -12,6 +12,17 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-30
 
+- **The iOS app: the iPhone Duo's vertical bar is in every build made with
+  an Xcode that has the iOS 27.1 SDK or later** (D275). The Duo code (D200:
+  the bar's controls down the screen's side, the two panes either side of
+  the hinge, a `split` and the workspace agent's pane there, the terminal on
+  a folded Duo) was compiled only when a build asked for it, and every
+  TestFlight build so far was made with Xcode 27.0 — so on a Duo those
+  builds left the bar to the system. Now the code follows the SDK the app
+  is built against, with no setting, and the build scripts use the newest
+  release Xcode installed, so the first TestFlight build made with Xcode
+  27.2 has it. Nothing changes for tiles; an older build on a Duo behaves as
+  before.
 - **Stopping xbind: a backend's files stay up while it saves; the unit
   stops xbind first** (D274;
   [isolation.md](/docs/isolation.md#the-backend-sandbox-runtime-plane),

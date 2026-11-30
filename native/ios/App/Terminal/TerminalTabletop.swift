@@ -7,7 +7,7 @@ import XbinTerm
 /// a partially folded iPhone Duo in tabletop the terminal above the fold and
 /// a key panel between the fold and the keyboard. The arithmetic is XbinTerm's
 /// `TermTabletopLayout`; the fold is the active `.division` reserved region
-/// (iOS 27.1 SDK, compiled only with XBIN_SDK_27_1), or a simulated one with
+/// (the iOS 27.1 SDK or later: XbinRenderer's VerticalBar.swift), or a simulated one with
 /// the `-XbinForceTabletop YES` launch argument. The terminal keeps one
 /// identity in both layouts (its UIKit view is never re-hosted).
 struct TerminalArea: View {
@@ -59,7 +59,7 @@ enum TerminalFold {
         if UserDefaults.standard.bool(forKey: forceKey) {
             return TermTabletopLayout.simulatedFold(width: Double(proxy.size.width), height: Double(proxy.size.height))
         }
-        #if XBIN_SDK_27_1
+        #if canImport(SwiftUI, _version: 8.0.85) // the iOS 27.1 SDK or later (XbinRenderer's VerticalBar.swift)
         if #available(iOS 27.1, *) {
             // Only active regions are returned: the fold exists while the
             // device is partially folded (none when flat or closed).

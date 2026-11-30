@@ -10,8 +10,14 @@
 #   XBIN_SIGNING      none (default: unsigned, CODE_SIGNING_ALLOWED=NO) or
 #                     adhoc (signed to run locally — a simulator run that
 #                     needs the app's Keychain entitlements)
-#   XBIN_SWIFT_CONDITIONS  extra compilation conditions, e.g. XBIN_SDK_27_1
-#                     (every build script takes it; ci-lib.sh ci_conditions)
+#   XBIN_SWIFT_CONDITIONS  extra compilation conditions (every build script
+#                     takes it; ci-lib.sh ci_conditions)
+#
+# The Xcode is ci-lib.sh's (XBIN_XCODE, else the newest release one). With
+# the iOS 27.1 SDK or later the build has the iPhone Duo code (D200) by
+# itself — no setting — and this checks that it does: a build of the app
+# without it there fails (ci_duo_linked: the gate in VerticalBar.swift no
+# longer matches the SDK, D275).
 #
 # Results in $XBIN_CI_OUT (default $RUNNER_TEMP/xbin-ci): app-build.xcresult
 # and the full xcodebuild log app-build.log; the build in
@@ -66,10 +72,32 @@ ci_xcodebuild "$XBIN_CI_OUT/app-build.log" build \
   "${CI_SIGN[@]}" \
   ${CI_COND[@]+"${CI_COND[@]}"} || status=$?
 
-if [ "$status" -eq 0 ]; then
-  ci_summary "**App:** \`$scheme\` built for \`$dest\`."
-else
+if [ "$status" -ne 0 ]; then
   ci_error "xcodebuild build -scheme $scheme failed (exit $status); the full log and .xcresult are in the xcresult-app artifact"
   ci_summary "**App:** \`$scheme\` build **failed** (exit $status) — see the xcresult-app artifact."
+  exit "$status"
 fi
+duo=""
+if [ "$scheme" = Xbin ]; then
+  # the product just built (Xcode touches it last): Debug-iphonesimulator or
+  # Debug-iphoneos
+  app=""
+  for a in "$XBIN_CI_DERIVED"/app/Build/Products/Debug-iphone*/Xbin.app; do
+    if [ -d "$a" ] && { [ -z "$app" ] || [ "$a" -nt "$app" ]; }; then app=$a; fi
+  done
+  sdk=$(ci_sdk_version)
+  if [ -z "$app" ]; then
+    ci_warn "no Xbin.app under $XBIN_CI_DERIVED/app/Build/Products to check for the iPhone Duo code"
+  elif ci_duo_linked "$app"; then
+    duo=" The iPhone Duo code is in (iOS SDK ${sdk:-?})."
+  elif ci_duo_sdk "$sdk"; then
+    ci_error "the iOS SDK is $sdk, yet the app has no iPhone Duo code (no axisBehavior in $app): the gate in XbinRenderer's VerticalBar.swift no longer matches this SDK's SwiftUI version (D275)"
+    ci_summary "**App:** \`$scheme\` built, but **without the iPhone Duo code** on the iOS $sdk SDK — see the log."
+    exit 1
+  else
+    duo=" No iPhone Duo code: the iOS SDK is ${sdk:-?}, the Duo's needs $XBIN_DUO_SDK."
+  fi
+fi
+ci_summary "**App:** \`$scheme\` built for \`$dest\`.$duo"
+[ -z "$duo" ] || echo "${duo# }"
 exit "$status"

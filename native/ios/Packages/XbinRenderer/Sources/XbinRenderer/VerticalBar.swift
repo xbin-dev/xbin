@@ -14,8 +14,19 @@ import UIKit
 //            system never places a vertical bar: other hardware, or a size
 //            class or orientation without one) and
 //            systemTraitsAffectingVerticalBarEdge
-// Compiled only with XBIN_SDK_27_1 (ios.yml's `duo` job, `XBIN_XCODE` the
-// 27.1 Xcode); every other build keeps today's bars exactly.
+//
+// Which builds have it: every build against the iOS 27.1 SDK or a later one,
+// and no other — with no setting, flag or script involved. The gate is
+//     #if canImport(SwiftUI, _version: 8.0.85)
+// SwiftUI's module version (the -user-module-version its swiftinterface
+// carries) is 8.0.84.x in the iOS 27.0 SDK (Xcode 27.0, 27A266a) and
+// 8.0.85.x from the 27.1 SDK on (Xcode 27.1, 27A9269); the compiler reads it
+// from the SDK the build uses, so the app, these packages, every script's
+// xcodebuild and a Build in Xcode's own window agree (D275). An older SDK
+// compiles none of it and keeps today's bars exactly. Each gated place in the
+// app repeats that line (grep for it); `#available(iOS 27.1, *)` inside keeps
+// the app running on iOS 27.0. The scripts confirm a build has it by the
+// symbol `axisBehavior` in the binary (ci-lib.sh ci_duo_linked).
 
 extension ToolbarContent {
     /// Items the person reaches all the time (the workspace switcher, Back,
@@ -24,7 +35,7 @@ extension ToolbarContent {
     /// they stay at the top as before.
     @ToolbarContentBuilder
     public func preferVerticalBar() -> some ToolbarContent {
-        #if XBIN_SDK_27_1
+        #if canImport(SwiftUI, _version: 8.0.85) // the iOS 27.1 SDK or later (above)
         if #available(iOS 27.1, *) {
             axisBehavior(.verticalPreferred)
         } else {
@@ -39,10 +50,10 @@ extension ToolbarContent {
 extension View {
     /// Keeps `present` saying whether the system draws its vertical bar
     /// where this view is (an iPhone Duo — closed too: its outer screen has
-    /// the bar at its side). Always false without the 27.1 SDK.
+    /// the bar at its side). Always false built with an SDK older than 27.1.
     public func trackVerticalBar(_ present: Binding<Bool>) -> some View {
         background {
-            #if XBIN_SDK_27_1
+            #if canImport(SwiftUI, _version: 8.0.85) // the iOS 27.1 SDK or later (above)
             if #available(iOS 27.1, *) {
                 VerticalBarProbe(present: present).frame(width: 0, height: 0).accessibilityHidden(true)
             }
@@ -51,7 +62,7 @@ extension View {
     }
 }
 
-#if XBIN_SDK_27_1
+#if canImport(SwiftUI, _version: 8.0.85) // the iOS 27.1 SDK or later (above)
 /// Whether the system places a vertical bar where this view is (an iPhone
 /// Duo, open or closed): reported on appearance and whenever the traits that
 /// decide it change. The two-pane `split` arranges itself for the hinge only
