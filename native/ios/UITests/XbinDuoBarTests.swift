@@ -87,8 +87,13 @@ final class XbinDuoBarTests: XCTestCase {
         e.goHome()
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/desk#t=t-2")!)
         e.expect(e.app.staticTexts["t-2"], 60, "the deep-linked ticket")
-        e.barCheck("duo-07-split-detail", ["Workspaces", "BackButton", "panel-agent"])
-        e.barItem("BackButton")?.tap()
+        if e.isPad {
+            // a tablet keeps both columns: nothing is pushed, the panel's bar stays
+            e.barCheck("duo-07-split-columns", ["Workspaces", "panel-back", "panel-agent"])
+        } else {
+            e.barCheck("duo-07-split-detail", ["Workspaces", "BackButton", "panel-agent"])
+            e.barItem("BackButton")?.tap()
+        }
         e.expect(e.containing("SSO login loops"), 20, "Back shows the list")
         e.barCheck("duo-08-split-list", ["Workspaces", "panel-back", "More", "panel-agent"])
     }
@@ -206,6 +211,127 @@ final class XbinDuoBarTests: XCTestCase {
             e.duoDump("duo-37-no-partitions-entry")
         }
     }
+
+    /// What a tile pushes over its panel, on every device (D275): the
+    /// system's Back, which pops it, and the agent's button beside it — and
+    /// the switcher where the bar has room for it (a Duo's vertical bar, an
+    /// iPad); in a phone's top bar it took the title's place — each once (an
+    /// iPad's agent column open too), the title in view and clear of them.
+    /// A collapsed split's detail (apps/desk; an iPad keeps both columns and
+    /// pushes nothing), a hosted nav's screens (apps/agent: a conversation
+    /// over its list, its subagent over it — where the e2e xbind has the
+    /// agent template), a rev-1 nav's screen (apps/stack) and a window a web
+    /// tile opens (apps/phone's xbin.window); in the demo state, whose counts
+    /// widen the switcher and the agent's button; then the same at the
+    /// largest accessibility text size. `duo-5N-…` / `duo-6N-…` (large).
+    @MainActor
+    func test05PushedScreens() async throws {
+        let server = try XCTUnwrap(E2EServer.fromEnvironment())
+        let agent = try await server.components().contains("apps/agent")
+        if agent {
+            try await server.resetAgent()
+            let parent = try await server.ask("delegate", title: "E2E delegate")
+            try await server.waitForAnswer(parent, "The helper counted.")
+        }
+        for (pass, big) in [false, true].enumerated() {
+            let e = try E2E(self)
+            if big {
+                e.app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+            }
+            e.wsDemo("grants")
+            e.launch()
+            e.ensureWorkspace()
+            e.dismissSystemAlerts()
+            e.goHome()
+            e.expect(e.wsButton, 60, "the agent's button")
+            let n = 50 + 10 * pass
+            let pad = e.isPad
+            // a phone's top bar: Back and the agent's button; with room, the switcher too
+            let pushed = pad || e.onDuo ? ["Workspaces", "BackButton", "panel-agent"] : ["BackButton", "panel-agent"]
+            let all = ["Workspaces", "BackButton", "panel-agent", "panel-back"]
+            // (a link: the tile in front, as Home's search would open it)
+            let open = { (path: String) in e.app.open(URL(string: "xbin://\(e.server.authority)/c/\(path)")!) }
+
+            // a split: its detail pushed over the list on a phone
+            open("apps/desk")
+            let ticket = e.containing("Invoice shows the wrong VAT")
+            e.expect(ticket, 60, "the desk's list")
+            ticket.tap()
+            e.expect(e.app.staticTexts["t-2"], 20, "the ticket")
+            if pad {
+                e.barCheck("duo-\(n)-split-columns", ["Workspaces", "panel-back", "panel-agent"])
+                e.barOnce("duo-\(n)-split-columns", all)
+            } else {
+                e.barCheck("duo-\(n)-split-detail", pushed)
+                e.barOnce("duo-\(n)-split-detail", all)
+                e.titleClear("duo-\(n)-split-detail", "Invoice shows the wrong VAT", of: pushed)
+                e.barItem("BackButton")?.tap()
+                XCTAssertTrue(e.until(10) { ticket.isHittable }, "Back pops the ticket")
+            }
+
+            // a hosted nav: a conversation (its own ✎ and ⋯ in the bar), and
+            // its subagent pushed over it
+            if agent {
+                open("apps/agent")
+                let row = e.agentRow("E2E delegate")
+                e.backToList(row)
+                e.expect(row, 60, "the agent's list")
+                row.tap()
+                let counted = e.containing("The helper counted.")
+                e.expect(counted, 30, "the conversation")
+                if !pad {
+                    e.barCheck("duo-\(n + 1)-conversation", pushed)
+                    e.barOnce("duo-\(n + 1)-conversation", all)
+                    e.titleClear("duo-\(n + 1)-conversation", "E2E delegate", of: pushed)
+                }
+                let card = e.app.buttons["Open"]
+                e.expect(card, 20, "the subagent's card")
+                card.tap()
+                e.expect(e.containing("one, two, three"), 30, "the subagent")
+                // (an iPad: the split's detail column shows it, with a Back of its own)
+                e.barCheck("duo-\(n + 2)-subagent", pad ? ["Workspaces", "BackButton", "panel-back", "panel-agent"] : pushed)
+                e.barOnce("duo-\(n + 2)-subagent", all)
+                if !pad { e.titleClear("duo-\(n + 2)-subagent", "counter", of: pushed) }
+                e.barItem("BackButton")?.tap()
+                XCTAssertTrue(e.until(10) { counted.exists && counted.isHittable }, "Back returns to the conversation")
+            }
+
+            // a rev-1 nav: its next screen
+            open("apps/stack")
+            let book = e.containing("Restore a backup to staging")
+            e.expect(book, 60, "the stack's list")
+            book.tap()
+            e.expect(e.app.staticTexts["rb-2"], 20, "the runbook")
+            e.barCheck("duo-\(n + 3)-nav-pushed", pushed)
+            e.barOnce("duo-\(n + 3)-nav-pushed", all)
+            e.titleClear("duo-\(n + 3)-nav-pushed", "Restore a backup to staging", of: pushed)
+            e.barItem("BackButton")?.tap()
+            XCTAssertTrue(e.until(10) { book.isHittable }, "Back pops the runbook")
+
+            // a window a web tile opens
+            open("apps/phone")
+            let opener = e.app.webViews.firstMatch.buttons["Open a window"]
+            e.expect(opener, 30, "apps/phone's Open a window")
+            opener.tap()
+            let wide = e.app.webViews.staticTexts["wide-left-edge"]
+            e.expect(wide, 30, "the window (apps/wide)")
+            e.barCheck("duo-\(n + 4)-window", pushed)
+            e.barOnce("duo-\(n + 4)-window", all + ["More"])
+            e.titleClear("duo-\(n + 4)-window", "E2E window", of: pushed)
+            if pad {
+                // the agent's column beside it: its button stays one
+                e.barItem("panel-agent")?.tap()
+                e.expect(e.wsClose, 30, "the agent's column")
+                e.duoDump("duo-\(n + 5)-window-agent-column")
+                e.barOnce("duo-\(n + 5)-window-agent-column", all)
+                e.wsClose.tap()
+                XCTAssertTrue(e.until(10) { !e.wsClose.exists }, "Close closes the agent's column")
+            }
+            e.barItem("BackButton")?.tap()
+            XCTAssertTrue(e.until(10) { opener.exists && opener.isHittable }, "Back closes the window")
+            e.app.terminate()
+        }
+    }
 }
 
 extension E2E {
@@ -274,6 +400,34 @@ extension E2E {
             for (label, n) in seen where n > 1 {
                 XCTFail("\(name): \(label) is in the vertical bar \(n) times", file: file, line: line)
             }
+        }
+    }
+
+    /// None of `items` (identifiers or labels) can be tapped twice in the
+    /// window: what the screen in front shows, the switcher and the agent's
+    /// button never doubled — by a pushed screen's bar over the panel's, by
+    /// an iPad's agent column. (Presence is barCheck's.)
+    func barOnce(_ name: String, _ items: [String], file: StaticString = #filePath, line: UInt = #line) {
+        let window = app.windows.firstMatch.frame.insetBy(dx: -0.5, dy: -0.5)
+        for key in items {
+            let q = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", key, key))
+            let frames = q.allElementsBoundByIndex.filter { $0.exists && $0.frame.width > 0 && window.contains($0.frame) && $0.isHittable }.map(\.frame)
+            XCTAssertLessThanOrEqual(frames.count, 1, "\(name): \(key) can be tapped \(frames.count) times: \(frames)", file: file, line: line)
+        }
+    }
+
+    /// The bar's title `title` is in view and none of `items` covers it.
+    func titleClear(_ name: String, _ title: String, of items: [String], file: StaticString = #filePath, line: UInt = #line) {
+        let window = app.windows.firstMatch.frame.insetBy(dx: -0.5, dy: -0.5)
+        let q = app.navigationBars.staticTexts.matching(NSPredicate(format: "label == %@", title))
+        guard let t = q.allElementsBoundByIndex.first(where: { $0.exists && $0.frame.width > 0 && window.contains($0.frame) }) else {
+            XCTFail("\(name): the title \"\(title)\" in the bar", file: file, line: line)
+            return
+        }
+        for key in items {
+            guard let b = barItem(key) else { continue }
+            let both = t.frame.intersection(b.frame)
+            XCTAssertTrue(both.isNull || both.width < 2, "\(name): \(key) \(b.frame) over the title \(t.frame)", file: file, line: line)
         }
     }
 

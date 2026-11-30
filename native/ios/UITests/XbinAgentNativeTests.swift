@@ -640,8 +640,7 @@ extension E2E {
     func backToList(_ row: XCUIElement) {
         for _ in 0..<5 {
             if row.waitForExistence(timeout: 10), row.isHittable { return }
-            let back = app.navigationBars.buttons.matching(identifier: "BackButton").firstMatch
-            guard back.exists, back.isHittable else { return }
+            guard let back = navBack(timeout: 1) else { return }
             back.tap()
         }
     }

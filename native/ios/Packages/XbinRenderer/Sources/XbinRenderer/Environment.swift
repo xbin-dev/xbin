@@ -304,22 +304,25 @@ private struct PushedChromeKey: EnvironmentKey {
 
 /// What the host adds to each screen the tree pushes onto the host's own
 /// stack (``XbinRenderOptions/hostNavigation``: a collapsed `split`'s
-/// detail, a hosted `nav`'s screens) — the app: its bar's standing items,
-/// the workspace switcher and the workspace agent's button, which a pushed
-/// screen otherwise lacks (a destination has only its own toolbar; on an
-/// iPhone Duo its vertical bar held a lone Back, 2026-11-30). Set it on the
-/// host's NavigationStack: a destination takes its environment from there.
+/// detail, a hosted `nav`'s screens; a `nav`'s next screen, not in a sheet)
+/// — the app: its bar's standing items, the workspace agent's button and,
+/// where there is room, the workspace switcher, which a pushed screen
+/// otherwise lacks (a destination has only its own toolbar; on an iPhone
+/// Duo its vertical bar held a lone Back, 2026-11-30). Set it on the host's
+/// NavigationStack: a destination takes its environment from there.
 public struct XbinPushedChrome: Sendable {
     public let apply: @MainActor @Sendable (AnyView) -> AnyView
     public init(_ apply: @escaping @MainActor @Sendable (AnyView) -> AnyView) { self.apply = apply }
 }
 
-/// Applies the host's ``XbinPushedChrome`` to a pushed screen, if any.
+/// Applies the host's ``XbinPushedChrome`` to a pushed screen, if any —
+/// never in a sheet (`active` false): a sheet's bar is its own.
 struct PushedChrome: ViewModifier {
+    var active = true
     @Environment(\.xbinPushedChrome) private var chrome
 
     func body(content: Content) -> some View {
-        if let chrome { chrome.apply(AnyView(content)) } else { content }
+        if active, let chrome { chrome.apply(AnyView(content)) } else { content }
     }
 }
 

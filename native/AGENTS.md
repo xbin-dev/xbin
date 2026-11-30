@@ -1222,7 +1222,20 @@ the side — a Duo whose items sit in a top bar is a build without the Duo
 code — nothing there twice, and the agent's button never folded into the
 bar's overflow ⋯. Elsewhere the same items are checked in the top bar.
 Each screen leaves `duo-NN-<screen>.png` and `.txt`, the bars' items with
-their frames as the accessibility tree has them.
+their frames as the accessibility tree has them. `test05PushedScreens`
+opens, on every device, what a tile pushes over its panel — a collapsed
+split's detail (`apps/desk`; an iPad's two columns push nothing), the
+agent template's conversation and its subagent (`apps/agent`, where the
+xbind has gocryptfs), a rev-1 nav's screen (`apps/stack`) and a window a
+web tile opens (`apps/phone`'s Open a window → `apps/wide`) — and checks
+Back, the agent's button and, where the bar has room (a Duo, an iPad), the
+switcher, none twice (an iPad with the agent's column open too), the
+title in view and clear of them, then all again at the largest
+accessibility text size (`duo-5N-…`, `duo-6N-…`). On a Duo the system's
+vertical bar is a *toolbar* to XCUITest and a panel kept aside keeps its
+items in the tree: find Back with `E2E.navBack` and a bar item with
+`E2E.barItem` (the hittable one in the window), never through
+`navigationBars` or `app.buttons["Workspaces"]` alone.
 `XbinWorkspaceAgentTests` (D233; skipped unless the xbind was started with
 `XBIN_E2E_WSAGENT=1`, which needs `XBIN_E2E_XBIND_ARGS="--isolate --rootfs
 …"` and gocryptfs: e2e-xbind.sh then connects `hack/fakeopenai` as the LLM

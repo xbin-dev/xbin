@@ -542,8 +542,7 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         e.expect(e.containing("what the agent remembers"), 30, "the notebook, pushed over the conversation")
         XCTAssertTrue(e.until(5) { !review.isHittable }, "…covering it")
         e.shot("wsagent-20-notebook")
-        let back = e.app.navigationBars.buttons.matching(identifier: "BackButton").firstMatch
-        e.expect(back, 10, "Back from the notebook")
+        let back = try XCTUnwrap(e.navBack(), "Back from the notebook")
         back.tap()
         e.expect(review, 30, "the conversation again, its card still the app's")
         XCTAssertTrue(e.until(10) { review.isHittable && review.isEnabled }, "Review… can be tapped")

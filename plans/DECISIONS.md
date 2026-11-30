@@ -3927,3 +3927,19 @@ here: cut from the old end, never reword.
     book-posed Duo (no tool sets the pose — `xcrun simctl` of Xcode 27.1
     beta has no posture verb still; the panes, `ArrangementView` and the
     folded terminal stay built, not run) and a real device.
+  - **Checked on every device before the merge** (2026-11-30: iPhone and
+    iPad built with Xcode 27.0, iPhone, iPad and Duo built with Xcode 27.2,
+    the iOS 27.0, 27.1 and 27.2 runtimes; `XbinDuoBarTests.test05`, every
+    pushed screen on each). On a phone's top bar (2) took the title: Back,
+    the switcher and the agent's button — with their counts — beside a
+    screen's own ✎ and ⋯ left it no room, and the bar dropped it (the agent
+    template's conversation and subagent lost their names and status; on
+    master they show). So a pushed screen gets the agent's button everywhere
+    (D233: always in view) and the switcher only where the bar has room —
+    a Duo's vertical bar, a regular width; Back leads to the panel, which
+    has it. A rev-1 `nav`'s next screen (NavView: its push takes the
+    panel's bar too, a lone Back) gets the same, not in a sheet.
+    `pick-sim.sh` never picks or creates an iPhone Duo by its rule: Xcode
+    27.2 brought the Duo a runtime of its own ("27.2", as the ordinary
+    one) with an "iPhone Duo" in every user's set, and the rule took it for
+    `build`/`run`/`snapshots` (as dev; CI's would too, once its user has one).

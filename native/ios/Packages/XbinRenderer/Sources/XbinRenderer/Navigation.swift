@@ -42,9 +42,13 @@ struct NavView: View {
                                                  covered: !shown.isEmpty))
             .navigationDestination(for: String.self) { key in
                 if let screen = cx?.model.node(key) {
+                    // the host's bar items, as a hosted nav's screens have
+                    // them: its pushed screen takes the panel's bar (a lone
+                    // Back, apps/stack 2026-11-30); a sheet's bar is its own
                     NodeView(node: screen)
                         .environment(\.xbinNav, XbinNavFlags(inNavigation: true, pushed: true, inSheet: inSheet, drawersHosted: true,
                                                              covered: shown.last != key))
+                        .modifier(PushedChrome(active: !inSheet))
                 }
             }
         }

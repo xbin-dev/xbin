@@ -24,10 +24,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   27.2 has it. Checked screen by screen on the Duo simulator: with the
   keyboard up the vertical bar keeps the workspace agent's button (and then
   Back) while the rest folds into its ⋯, and a screen's Edit and Done are
-  glyphs there. On every iPhone, a screen a native tile pushes (a `split`'s
-  detail, a `nav`'s next screen) now keeps the workspace switcher and the
-  agent's button beside its Back. Nothing changes for tiles; an older build
-  on a Duo behaves as before.
+  glyphs there. On every device, a screen a native tile pushes (a `split`'s
+  detail, a `nav`'s next screen) or a tile's `xbin.window` now keeps the
+  workspace agent's button beside its Back, and the workspace switcher where
+  the bar has room for it (a Duo's vertical bar, an iPad): a phone's top bar
+  keeps the screen's title instead. Nothing changes for tiles; an older
+  build on a Duo behaves as before.
 - **Stopping xbind: a backend's files stay up while it saves; the unit
   stops xbind first** (D274;
   [isolation.md](/docs/isolation.md#the-backend-sandbox-runtime-plane),

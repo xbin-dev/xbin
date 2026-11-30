@@ -279,7 +279,8 @@ struct WorkspaceView: View {
 
     /// The bar's standing items on a screen a native tile pushes (a
     /// collapsed split's detail, a nav's next screen): the system's Back
-    /// pops it, and the switcher and the agent's button stay (D233).
+    /// pops it, the agent's button stays (D233), and the switcher where the
+    /// bar has room (PushedPanelBar).
     private var pushedChrome: XbinPushedChrome {
         let ws = workspace
         return XbinPushedChrome { AnyView($0.modifier(PushedPanelBar(workspace: ws))) }
@@ -416,18 +417,28 @@ struct AgentBarItem: ViewModifier {
 }
 
 /// A screen pushed over a tile's panel (a native tile's window, a split's
-/// detail, a nav's next screen): the system's Back pops it; the switcher
-/// and the agent's button stay, as on the panel (on an iPhone Duo's
-/// vertical bar, 2026-11-30, such a screen had only its Back there).
+/// detail, a nav's next screen): the system's Back pops it; the agent's
+/// button stays, as on the panel (on an iPhone Duo's vertical bar,
+/// 2026-11-30, such a screen had only its Back there). The switcher too
+/// where the bar has room for it — a Duo's vertical bar, a regular width —
+/// but not in a phone's top bar: beside Back, the screen's own items and
+/// the agent's button it took the title's place, and the bar dropped the
+/// title (the agent template's conversation lost its name and status,
+/// 2026-11-30). Back leads to the panel, which has it.
 struct PushedPanelBar: ViewModifier {
     let workspace: WorkspaceModel
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var verticalBar = false
 
     func body(content: Content) -> some View {
         content
+            .trackVerticalBar($verticalBar)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    WorkspacesBarButton(workspace: workspace)
-                }.preferVerticalBar()
+                if verticalBar || sizeClass == .regular {
+                    ToolbarItem(placement: .topBarLeading) {
+                        WorkspacesBarButton(workspace: workspace)
+                    }.preferVerticalBar()
+                }
             }
             .modifier(AgentBarItem(workspace: workspace))
     }
