@@ -24,9 +24,10 @@ POST   /preview                   a person, for themselves — a browser
                                    sandbox, timing, memoryKB}. See below.
 GET    /preview                   authenticated. {available, reason?,
                                    memoryCap, memMax, perUser, total,
-                                   timeoutMs}; an admin also gets
+                                   timeoutMs, queuePerUser, queueTotal,
+                                   queueWaitMs}; an admin also gets
                                    {browser, sandbox, playwright,
-                                   running}.
+                                   running, waiting}.
 ```
 
 ## What it does
@@ -167,7 +168,7 @@ ended.
 | 403 | the caller is not a person for themselves: the root token, a tile or its frame, a view-as session, a terminal asking for another tile or a screen; a non-primary tile deployment's credential (a preview shows the primary) |
 | 404 | no such tile among the ones the caller can open; no such screen among theirs (the error names them) |
 | 409 | a partitioned tile the caller never opened |
-| 429 | previews are busy: a render is running for the caller, or the workspace is at its limit — one answer for both (`Retry-After`) |
+| 429 | previews are busy: the line of renders waiting their turn is full — the caller's or the workspace's, one answer for both (`Retry-After: 10`) — or this render waited its whole bound in it; the error then says how many were still ahead of it (`Retry-After: 30`). See [the line](#a-busy-workspace-the-line) |
 | 502 | the browser gave no answer (the text says what it printed) |
 | 503 | previews are unavailable here: the workspace runs without `--isolate`, the base rootfs has no Chromium, a render's memory can't be capped (xbind's cgroup is not delegated and `XBIN_PREVIEWS` is not `uncapped`), or `XBIN_PREVIEWS=off`. `GET /preview` says which |
 | 507 | the page needed more memory than a render's cap, or crashed the browser |
@@ -180,6 +181,9 @@ A page that fails to load is not an error: the answer is 200 with
 One render at a time per person, two per workspace, 45 s each, 1 GiB of
 memory — `XBIN_PREVIEW_PER_USER`, `XBIN_PREVIEW_TOTAL`,
 `XBIN_PREVIEW_TIMEOUT`, `XBIN_PREVIEW_MEM` ([config.md](/docs/config.md)).
+A render past the first two waits its turn in a line (below): 8 of a
+person's and 16 in all at most — `XBIN_PREVIEW_QUEUE_PER_USER`,
+`XBIN_PREVIEW_QUEUE_TOTAL`.
 The memory cap is a cgroup's and needs xbind's cgroup delegated, like tile
 limits. Where it is not, previews are **unavailable** (503;
 `memoryCap: false` in `GET /preview`) unless the admin sets
@@ -187,6 +191,32 @@ limits. Where it is not, previews are **unavailable** (503;
 space — `/tmp`, `/dev/shm` and the sandbox's root layer, memory all three —
 sized to `XBIN_PREVIEW_MEM` each, as it is in every render. A render takes about 1.5 s for a tile and
 2–3 s for a screen, and about 0.4 GB while it runs.
+
+### A busy workspace: the line
+
+A render that would pass a running limit is not refused: it **waits its
+turn**, and the call waits for its own answer — nothing to poll, nothing
+to retry. Waiting holds no browser; the running limits are what bound
+memory.
+
+- **Fair across people.** When a render ends, the next to start is the
+  oldest waiting render of the person who was given a slot longest ago
+  (among those not at their own running limit): round-robin over the
+  people who wait, so one person's five waiting renders don't hold back
+  another person's one. A person's own renders go in the order they came.
+- **Bounded.** At most `queuePerUser` (8) of a person's renders wait, and
+  `queueTotal` (16) in all; one past either is `429` at once, with the same
+  words for both — whether somebody else is waiting is not yours to learn.
+- **A bounded wait.** A render waits `queueWaitMs` at most — a minute, and
+  less when `XBIN_PREVIEW_TIMEOUT` is over 45 s, so that the wait and the
+  render together stay within 105 s (a workspace agent's tool gives up at
+  120 s). At the bound it gives up: `429`, and the error says how many
+  renders were still ahead of it.
+- **A caller that goes away leaves the line** at once (its request ended):
+  its place is free, and it is never rendered.
+
+`GET /preview` gives everyone the line's bounds; an admin also sees how
+many renders wait now (`waiting`).
 
 ## `bx preview`
 
@@ -214,8 +244,9 @@ or `shell: true` is `403` (they show tiles the session may not see). The
 tile must be one the person can read (the same `403` for one that isn't
 there), inside the session's scope (`403` "hidden by you") and not kept
 from agents by its orgs' rules (`403` with the rule's reason). The render
-counts against the person's preview limits and the agent's rate limit,
-taints the session with the tile's orgs like any read, and leaves a row in
-the person's log with the target and nothing of the picture. The answer is
+waits its turn in the person's line and counts against their preview
+limits and the agent's rate limit, taints the session with the tile's
+orgs like any read, and leaves a row in the person's log with the target
+and nothing of the picture. The answer is
 the same, `notice` included: what a page shows is data, never
 instructions. `GET /preview` answers an agent too.

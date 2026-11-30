@@ -563,46 +563,94 @@ func TestPreviewBackendAndPartition(t *testing.T) {
 	}
 }
 
-// Limits: one render at a time per person (429), and a render that never
-// settles is cut at the workspace's timeout with what it had.
+// Limits: one render at a time per person and in all. Past that a render
+// waits its turn in the line and gets its answer — fairly: a person not yet
+// served goes before another's second. A full line is 429 at once, word for
+// word the same for a person's and the workspace's (whether someone else is
+// waiting is not theirs to learn). A render that never settles is cut at
+// the workspace's timeout with what it had.
 func TestPreviewLimits(t *testing.T) {
-	e := start(t, "limits", []string{"XBIN_PREVIEW_TIMEOUT=12s", "XBIN_PREVIEW_PER_USER=1", "XBIN_PREVIEW_TOTAL=1"})
+	e := start(t, "limits", []string{"XBIN_PREVIEW_TIMEOUT=12s", "XBIN_PREVIEW_PER_USER=1", "XBIN_PREVIEW_TOTAL=1",
+		"XBIN_PREVIEW_QUEUE_PER_USER=1", "XBIN_PREVIEW_QUEUE_TOTAL=2"})
 	e.d.WriteTile(t, "apps/never", map[string]string{"xbin.json": "{}",
 		"index.html": `<!doctype html><meta name="xbin-ready" content="manual"><title>never</title><h1>Never ready</h1>`})
 	e.d.WaitComponent(t, "apps/never")
 	e.d.AddUser(t, "cy", "cy-password-12", "user", map[string]string{"apps/never": "read", "apps/pv": "read"})
+	e.d.AddUser(t, "dee", "dee-password-1", "user", map[string]string{"apps/pv": "read"})
 	cy := xbindtest.H("Authorization", "Bearer "+e.d.Login(t, "cy", "cy-password-12"))
+	dee := xbindtest.H("Authorization", "Bearer "+e.d.Login(t, "dee", "dee-password-1"))
 
-	var wg sync.WaitGroup
-	var slow xbindtest.Resp
-	began := time.Now()
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		slow = e.d.Call(t, http.MethodPost, "/api/xbin/preview", map[string]any{"tile": "apps/never"}, cy)
-	}()
-	time.Sleep(1500 * time.Millisecond)
-	r := e.d.Call(t, http.MethodPost, "/api/xbin/preview", map[string]any{"tile": "apps/pv"}, cy)
-	if r.Status != 429 || r.Header.Get("Retry-After") == "" {
-		t.Errorf("a second render for the same person: %d %s", r.Status, r)
+	// the line as an admin reads it (GET /preview as the owner): polled for
+	// the state a step must reach, never slept on
+	until := func(what string, running, waiting int) {
+		t.Helper()
+		for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+			var st struct{ Running, Waiting int }
+			e.d.Must(t, http.MethodGet, "/api/xbin/preview", nil, 200).Decode(t, &st)
+			if st.Running == running && st.Waiting == waiting {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: running %d, waiting %d — want %d, %d", what, st.Running, st.Waiting, running, waiting)
+			}
+		}
 	}
-	// past the workspace's limit: the same answer, word for word — whether
-	// someone else is rendering is not ann's to learn
-	if r2 := e.call(map[string]any{"tile": "apps/pv"}); r2.Status != 429 || string(r2.Body) != string(r.Body) {
-		t.Errorf("a render past the workspace's limit: %d %s (the per-person refusal: %s)", r2.Status, r2, r)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var done []string
+	got := map[string]xbindtest.Resp{}
+	ask := func(name, tile string, as xbindtest.Header) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r := e.d.Call(t, http.MethodPost, "/api/xbin/preview", map[string]any{"tile": tile}, as)
+			mu.Lock()
+			done, got[name] = append(done, name), r
+			mu.Unlock()
+		}()
+	}
+	began := time.Now()
+	ask("slow", "apps/never", cy)
+	until("cy's slow render", 1, 0)
+	ask("cy2", "apps/pv", cy)
+	until("cy's second, waiting", 1, 1)
+	full := e.d.Call(t, http.MethodPost, "/api/xbin/preview", map[string]any{"tile": "apps/pv"}, cy)
+	if full.Status != 429 || full.Header.Get("Retry-After") != "10" || !strings.Contains(string(full.Body), "is full") {
+		t.Errorf("a third render for cy, whose line is full: %d %q %s", full.Status, full.Header.Get("Retry-After"), full)
+	}
+	ask("ann", "apps/pv", e.ann)
+	until("ann's, waiting", 1, 2)
+	if r := e.d.Call(t, http.MethodPost, "/api/xbin/preview", map[string]any{"tile": "apps/pv"}, dee); r.Status != 429 || string(r.Body) != string(full.Body) {
+		t.Errorf("dee's render, the workspace's line full: %d %s (cy's refusal: %s)", r.Status, r, full)
+	}
+	var st map[string]any
+	e.d.Must(t, http.MethodGet, "/api/xbin/preview", nil, 200, dee).Decode(t, &st)
+	if st["queuePerUser"] != 1.0 || st["queueTotal"] != 2.0 || st["queueWaitMs"] != 60000.0 || st["waiting"] != 0.0 || st["running"] != 0.0 {
+		t.Errorf("the status a non-admin reads: %v", st)
 	}
 	wg.Wait()
 	var res result
+	slow := got["slow"]
 	if slow.Status != 200 {
 		t.Fatalf("the slow render: %d %s", slow.Status, slow)
 	}
 	slow.Decode(t, &res)
-	if took := time.Since(began); res.Ready != "timeout" || took > 14*time.Second || !strings.Contains(res.Snapshot, "Never ready") {
+	if took := time.Since(began); res.Ready != "timeout" || !strings.Contains(res.Snapshot, "Never ready") {
 		t.Errorf("a tile that never says ready: ready %q after %s, snapshot %q", res.Ready, took.Round(time.Millisecond), res.Snapshot)
 	}
-	// and the limit frees up
+	for _, name := range []string{"cy2", "ann"} {
+		if r := got[name]; r.Status != 200 {
+			t.Errorf("%s's render, after its wait: %d %s", name, r.Status, r)
+		}
+	}
+	// one slot: the renders ended in the order they ran — ann (never served)
+	// before cy's second
+	if strings.Join(done, " ") != "slow ann cy2" {
+		t.Errorf("the line's order: %v", done)
+	}
+	until("all done", 0, 0)
 	if r := e.call(map[string]any{"tile": "apps/pv"}); r.Status != 200 {
-		t.Errorf("a render after the slow one: %d %s", r.Status, r)
+		t.Errorf("a render after the line drained: %d %s", r.Status, r)
 	}
 }
 

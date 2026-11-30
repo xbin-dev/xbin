@@ -856,56 +856,190 @@ const (
 	wsReportCommands = 20
 )
 
+// wsLogPageMax bounds one page of a session's log as the report reads it.
+// A page is cut from xbind's log of the session, which keeps at most 8 MiB
+// of events (live, and the history it saves) — and keeps what a coding
+// agent's tools returned as they came: a screenshot it looked at is an
+// image content block, its bytes in base64, so one page is megabytes where
+// the agent looked at pictures. The read decodes event by event and keeps
+// only the report's fields (wsLogData), so a page this big costs one
+// event's bytes at a time.
+const wsLogPageMax = 24 << 20
+
+// wsLogEvent is one event of a session's log as the report reads it.
+type wsLogEvent struct {
+	Type string    `json:"type"`
+	Data wsLogData `json:"data"`
+}
+
+// wsLogData is what the report reads of an event's data, every type's
+// fields in one (docs/protocol/agents.md §Agent session events): a
+// message's role and text, a tool call's id, title, kind, status and exit
+// code, a change's paths and line counts, a turn's end. Everything else an
+// event carries — content blocks, a command's output, patches, raw input
+// and output — is skipped by the decoder, never kept.
+type wsLogData struct {
+	Role, Text, Parent      string
+	Steered                 bool
+	ID, Title, Kind, Status string
+	ExitCode                *int `json:"exitCode"`
+	Changes                 []struct {
+		Path     string
+		Add, Del int
+	} `json:"changes"`
+	Turn       int
+	StopReason string `json:"stopReason"`
+}
+
+// wsLogPage is a page of the log: its events, whether older ones are
+// kept (and from where to ask for them), and — read from xbind's history
+// of an ended session — that session's record.
+type wsLogPage struct {
+	Events     []wsLogEvent
+	HasOlder   bool
+	NextBefore int
+	Meta       *wsHistoryMeta
+}
+
+// wsHistoryMeta is what the report reads of a past session's record (the
+// history route's meta): whether its coding agent can reopen it, and an
+// xbind's word on why a resume wouldn't find it (D271's resumeGone).
+type wsHistoryMeta struct {
+	Loadable   bool   `json:"loadable"`
+	ResumeGone string `json:"resumeGone"`
+}
+
+// errWsLogCut: a page of the log could not be read whole.
+var errWsLogCut = errors.New("the log could not be read")
+
+// logPage reads one page of the log at path, event by event (wsLogData).
+// A page's shape is xbind's (live: {events, hasOlder, nextBefore, …};
+// history: the same with meta — an xbind that pages no history answers
+// {meta, events} whole); an event whose fields are not the shapes the
+// report knows is read past. What ends the page early — a cut answer, one
+// past wsLogPageMax, a body that isn't JSON — is an error that says which.
+func (h wsHTTP) logPage(ctx context.Context, sid, path string) (wsLogPage, error) {
+	var p wsLogPage
+	resp, err := h.do(ctx, sid, http.MethodGet, path, nil, "", nil)
+	if err != nil {
+		return p, err
+	}
+	if err := h.refused(resp); err != nil {
+		return p, err
+	}
+	defer resp.Body.Close()
+	body := &io.LimitedReader{R: resp.Body, N: wsLogPageMax}
+	dec := json.NewDecoder(body)
+	cut := func(err error) (wsLogPage, error) {
+		switch {
+		case body.N <= 0:
+			return p, fmt.Errorf("%w: a page of it is over %d MiB", errWsLogCut, wsLogPageMax>>20)
+		case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+			return p, fmt.Errorf("%w: xbin's answer ended in the middle (%d events in)", errWsLogCut, len(p.Events))
+		}
+		return p, fmt.Errorf("%w: xbin's answer isn't a page of events (%v)", errWsLogCut, err)
+	}
+	if t, err := dec.Token(); err != nil {
+		return cut(err)
+	} else if t != json.Delim('{') {
+		return cut(fmt.Errorf("it begins with %v", t))
+	}
+	for dec.More() {
+		k, err := dec.Token()
+		if err != nil {
+			return cut(err)
+		}
+		var derr error
+		switch k {
+		case "events":
+			if t, err := dec.Token(); err != nil || t != json.Delim('[') {
+				if err == nil && t == nil { // null: no events
+					continue
+				}
+				return cut(orErr(err, fmt.Errorf("events is %v", t)))
+			}
+			for dec.More() {
+				var ev wsLogEvent
+				// a field of another shape than the report's (a number where it reads a string) leaves the
+				// event's other fields read, and the decoder past it
+				if err := dec.Decode(&ev); err != nil && !errors.As(err, new(*json.UnmarshalTypeError)) {
+					return cut(err)
+				}
+				p.Events = append(p.Events, ev)
+			}
+			_, derr = dec.Token() // ]
+		case "hasOlder":
+			derr = dec.Decode(&p.HasOlder)
+		case "nextBefore":
+			derr = dec.Decode(&p.NextBefore)
+		case "meta":
+			p.Meta = &wsHistoryMeta{}
+			derr = dec.Decode(p.Meta)
+		default: // the fold's state, the cursors: small, and not the report's
+			var skip json.RawMessage
+			derr = dec.Decode(&skip)
+		}
+		if derr != nil && !errors.As(derr, new(*json.UnmarshalTypeError)) {
+			return cut(derr)
+		}
+	}
+	return p, nil
+}
+
+// orErr is err, or else when err is nil.
+func orErr(err, otherwise error) error {
+	if err != nil {
+		return err
+	}
+	return otherwise
+}
+
+// errWsNoTranscript: the session is not live and xbind keeps no transcript
+// of it — it ended before it took a prompt, or xbind stopped without saving
+// it (killed, or crashed).
+var errWsNoTranscript = errors.New("xbin keeps no transcript of this session")
+
 func (h wsHTTP) AgentReport(ctx context.Context, sid, id string) (wsAgentReport, error) {
-	type event struct {
-		Type string          `json:"type"`
-		Data json.RawMessage `json:"data"`
-	}
-	type evPage struct {
-		Events     []event `json:"events"`
-		HasOlder   bool    `json:"hasOlder"`
-		NextBefore int     `json:"nextBefore"`
-	}
+	var rep wsAgentReport
 	base := "/api/xbin/term/sessions/" + url.PathEscape(id) + "/events"
-	var page evPage
-	err := h.get(ctx, sid, base+"?limit=400", &page)
+	page, err := h.logPage(ctx, sid, base+"?limit=400")
 	if err != nil {
 		var de *xbin.DelegateError
 		if !errors.As(err, &de) || de.Status != http.StatusNotFound {
-			return wsAgentReport{}, err
+			return rep, err
 		}
 		base = "/api/xbin/agent/history/" + url.PathEscape(id) + "/events"
-		if err := h.get(ctx, sid, base+"?limit=400", &page); err != nil {
-			return wsAgentReport{}, err
+		if page, err = h.logPage(ctx, sid, base+"?limit=400"); err != nil {
+			if errors.As(err, &de) && de.Status == http.StatusNotFound && de.Refusal == "" {
+				return rep, fmt.Errorf("%w (%s)", errWsNoTranscript, de.Message)
+			}
+			return rep, err
+		}
+		rep.Ended = true
+		if page.Meta != nil {
+			rep.Resume = &wsResume{Loadable: page.Meta.Loadable, Gone: page.Meta.ResumeGone}
 		}
 	}
 	// The report is of the session's last turn — from its last prompt on. The tail page alone often
 	// doesn't reach back to it: an agent that writes its answer token by token (Codex) fills 400 events
 	// with the answer, and its commands and file changes are in the pages before (the feedback run,
 	// 2026-11-17: "Files changed: none reported" of a turn that changed two). Read back to the prompt.
-	prompted := func(evs []event) bool {
+	prompted := func(evs []wsLogEvent) bool {
 		for _, ev := range evs {
-			if ev.Type == "message.delta" {
-				var d struct {
-					Role    string
-					Steered bool
-				}
-				if json.Unmarshal(ev.Data, &d) == nil && d.Role == "user" && !d.Steered {
-					return true
-				}
+			if ev.Type == "message.delta" && ev.Data.Role == "user" && !ev.Data.Steered {
+				return true
 			}
 		}
 		return false
 	}
 	events := page.Events
 	for n := 0; page.HasOlder && page.NextBefore > 0 && !prompted(events) && n < wsReportPages; n++ {
-		var older evPage
-		if err := h.get(ctx, sid, fmt.Sprintf("%s?before=%d&limit=400", base, page.NextBefore), &older); err != nil || len(older.Events) == 0 {
-			break
+		older, err := h.logPage(ctx, sid, fmt.Sprintf("%s?before=%d&limit=400", base, page.NextBefore))
+		if err != nil || len(older.Events) == 0 {
+			break // (what was read stands: the report of what is in it)
 		}
 		events, page = append(older.Events, events...), older
 	}
-	var rep wsAgentReport
 	var text strings.Builder
 	files := map[string]wsFileStat{}
 	// a command is a tool.call (its title and kind) and the tool.update that ends it (its exit code): two
@@ -916,13 +1050,9 @@ func (h wsHTTP) AgentReport(ctx context.Context, sid, id string) (wsAgentReport,
 	}
 	calls := map[string]*call{}
 	for _, ev := range events {
+		d := ev.Data
 		switch ev.Type {
 		case "message.delta":
-			var d struct {
-				Role, Text, Parent string
-				Steered            bool
-			}
-			_ = json.Unmarshal(ev.Data, &d)
 			switch {
 			case d.Role == "user" && !d.Steered: // a new prompt: what came before is an earlier turn's
 				text.Reset()
@@ -932,11 +1062,6 @@ func (h wsHTTP) AgentReport(ctx context.Context, sid, id string) (wsAgentReport,
 				text.WriteString(d.Text)
 			}
 		case "tool.call", "tool.update":
-			var d struct {
-				ID, Title, Kind, Status string
-				ExitCode                *int `json:"exitCode"`
-			}
-			_ = json.Unmarshal(ev.Data, &d)
 			if ev.Type == "tool.call" {
 				text.Reset() // the answer is what it said after its last call
 			}
@@ -956,28 +1081,14 @@ func (h wsHTTP) AgentReport(ctx context.Context, sid, id string) (wsAgentReport,
 				rep.Verified = append(rep.Verified, fmt.Sprintf("%s → exit %d", clip(oneLineTitle(c.title), 160), *d.ExitCode))
 			}
 		case "files.changed":
-			var d struct {
-				Changes []struct {
-					Path     string
-					Add, Del int
-				} `json:"changes"`
-			}
-			_ = json.Unmarshal(ev.Data, &d)
 			for _, c := range d.Changes {
 				f := files[c.Path]
 				f.Path, f.Add, f.Del = c.Path, f.Add+c.Add, f.Del+c.Del
 				files[c.Path] = f
 			}
 		case "turn.end":
-			var d struct {
-				Turn       int
-				StopReason string `json:"stopReason"`
-			}
-			_ = json.Unmarshal(ev.Data, &d)
 			rep.Turn, rep.Status = d.Turn, d.StopReason
 		case "status":
-			var d struct{ Status string }
-			_ = json.Unmarshal(ev.Data, &d)
 			if d.Status == "running" || d.Status == "starting" {
 				rep.Status = "running"
 			}
@@ -1067,7 +1178,8 @@ func (h wsHTTP) ChangeSets(ctx context.Context, sid string) ([]wsChangeSet, erro
 }
 
 // Preview is one tile as its person sees it, read-only. It needs no
-// ticket and counts against the person's preview limits; the picture stays
+// ticket, counts against the person's preview limits and waits its turn in
+// their line past them (D270); the picture stays
 // with xbind's answer — a model is given the text.
 func (h wsHTTP) Preview(ctx context.Context, sid string, p wsPreviewAsk) (wsPreview, error) {
 	in := map[string]any{"tile": p.Tile}

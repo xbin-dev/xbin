@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -682,22 +683,30 @@ func (s *Server) apiPreview(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		res, err = s.RenderPreview(r, userID, t)
 	}
+	if err != nil {
+		writePreviewError(w, err)
+		return
+	}
+	res.PNGBase64 = base64.StdEncoding.EncodeToString(res.PNG)
+	WriteJSON(w, http.StatusOK, res)
+}
+
+// writePreviewError answers a render that did not happen.
+func writePreviewError(w http.ResponseWriter, err error) {
 	var pe *previewError
+	var be *preview.BusyError
 	switch {
 	case errors.As(err, &pe):
 		WriteError(w, pe.code, pe.msg, "/docs/protocol/preview.md")
 	case errors.Is(err, preview.ErrUnavailable):
 		WriteError(w, http.StatusServiceUnavailable, err.Error(), "/docs/protocol/preview.md")
-	case errors.Is(err, preview.ErrBusy):
-		w.Header().Set("Retry-After", "5")
+	case errors.As(err, &be): // the line was full, or this render waited its whole bound in it
+		w.Header().Set("Retry-After", strconv.Itoa(int(be.RetryAfter()/time.Second)))
 		WriteError(w, http.StatusTooManyRequests, err.Error(), "/docs/protocol/preview.md")
 	case errors.Is(err, preview.ErrMemory):
 		WriteError(w, http.StatusInsufficientStorage, err.Error(), "/docs/protocol/preview.md")
-	case err != nil:
-		WriteError(w, http.StatusBadGateway, err.Error(), "/docs/protocol/preview.md")
 	default:
-		res.PNGBase64 = base64.StdEncoding.EncodeToString(res.PNG)
-		WriteJSON(w, http.StatusOK, res)
+		WriteError(w, http.StatusBadGateway, err.Error(), "/docs/protocol/preview.md")
 	}
 }
 
@@ -706,8 +715,8 @@ func (s *Server) apiPreview(w http.ResponseWriter, r *http.Request) {
 // how `bx preview`, the workspace agent and the admin console learn it.
 func (s *Server) apiPreviewStatus(w http.ResponseWriter, r *http.Request) {
 	st := s.Preview.Status()
-	if !s.admin(r) { // the browser build and what is running are the operator's to know
-		st.Browser, st.Sandbox, st.Playwright, st.Running = "", "", "", 0
+	if !s.admin(r) { // the browser build and what is running or waiting are the operator's to know
+		st.Browser, st.Sandbox, st.Playwright, st.Running, st.Waiting = "", "", "", 0, 0
 	}
 	WriteJSON(w, http.StatusOK, st)
 }
@@ -718,8 +727,8 @@ func (s *Server) apiPreviewStatus(w http.ResponseWriter, r *http.Request) {
 // the agent session's scope ("hidden by you"), and not kept from agents by
 // its orgs' rules (the rule's own words). The preview then taints the
 // session with the tile's orgs and leaves a row in the person's log —
-// the target, nothing of the picture. It is rendered as the person and
-// counts against the person's preview limits.
+// the target, nothing of the picture. It is rendered as the person, waits
+// in the person's line and counts against their preview limits.
 func (s *Server) previewDelegate(p auth.Principal, t PreviewTarget) error {
 	if err := s.previewDelegateRefusal(p, t); err != nil {
 		return err

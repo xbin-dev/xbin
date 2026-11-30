@@ -1100,6 +1100,16 @@ sits in an element marked `data-bx-content` and isn't counted as an emoji.
 kind of document, the relay, the hint cookie, density, fonts in every
 asset mode.
 
+[theme-tokens.md](/docs/theme-tokens.md) is generated from `web/theme.css`:
+every custom property the sheet defines, with its value in Night, in Day
+and in the other blocks that set it, and the comment beside it — so "does
+`--bx-x` exist" is one docs search (`GET /api/xbin/docs/search` ranks the
+table row a name keys first). `TestThemeTokensDoc` (`internal/docscheck`,
+part of `make test`) fails when the page and the sheet disagree, and when
+the sheet declares a property its parser didn't read; after a token edit,
+`UPDATE_DOCS=1 go test ./internal/docscheck -run TestThemeTokensDoc`
+rewrites the page.
+
 ### The chat kit's fixtures
 
 `web/chat/blocks.js` is the block model the chat kit draws from

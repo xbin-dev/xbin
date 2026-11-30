@@ -15,6 +15,12 @@ var (
 	ErrNoElicitation     = errors.New("no such pending question")
 	ErrCancelled         = errors.New("the prompt was cancelled before its turn started")
 	ErrNotReady          = errors.New("the agent has not answered initialize yet")
+	// ErrNotReopened: the agent answered session/load with an error of its
+	// own — it couldn't reopen the earlier session. An agent keeps its own
+	// copy of a conversation where it runs (in its home: Claude Code under
+	// ~/.claude/projects, Codex under ~/.codex/sessions) and reopens it from
+	// there alone; a transcript a client kept is not what it reads.
+	ErrNotReopened = errors.New("the agent couldn't reopen this conversation: it keeps its own copy of a conversation where it runs (in its home), and couldn't find or read it there — start a new session")
 )
 
 // Config is one session's setup: which agent, where, and how it is started.

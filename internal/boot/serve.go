@@ -170,10 +170,13 @@ func (st *State) serve(ctx context.Context) error {
 		_ = httpSrv.Close()
 	}()
 	err = httpSrv.Serve(ln)
-	st.stopWatch() // first: a save's batch would otherwise rebuild what StopAll stops, or write after it
 	if st.Term != nil {
-		st.Term.FlushAgents() // open agent conversations become history, not losses (term/history.go)
+		// first: open agent conversations become history, not losses (term/history.go) — before anything that
+		// can take long (the watch loop finishing its batch), so a stop the service manager cuts short with a
+		// SIGKILL has kept them; with no entry, a session that was cut off is one nothing can resume (D271)
+		st.Term.FlushAgents()
 	}
+	st.stopWatch() // then: a save's batch would otherwise rebuild what StopAll stops, or write after it
 
 	run.GoVersions.Stop() // the D166 check's lists end with xbind; a first pass resumes on the next boot
 	run.StopAll()

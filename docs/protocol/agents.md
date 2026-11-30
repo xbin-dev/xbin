@@ -71,7 +71,15 @@ GET    /term/sessions             authenticated. the caller's live terminal
                                    caller's own listing only); with
                                    ?ids=a,b an id that isn't live any
                                    more answers {id, status: "ended",
-                                   endedBy: "exit" | "restart", ended?}
+                                   endedBy: "exit" | "restart", ended?,
+                                   last?}: exit when xbind recorded the
+                                   end — its history entry, or, for a
+                                   session that ended since xbind started
+                                   leaving no transcript (it never took a
+                                   prompt: its start failed), when, and
+                                   last, the line it ended on (its error;
+                                   the caller's own listing only);
+                                   restart when xbind has no record of it
                                    (protocol/delegation.md). [] without
                                    terminal rights; a tile the caller may no
                                    longer open a terminal on is omitted.
@@ -207,7 +215,11 @@ POST   /term/sessions             terminal-level on the tile (a shell's own
                                    /agent/history) to reopen — provider, mode
                                    and name carry over, the agent replays the
                                    earlier turns (session/load); 409 when it
-                                   cannot (start a new one). llm:
+                                   cannot (start a new one) — the agent
+                                   can't reopen sessions, or its own copy
+                                   of the conversation isn't in the home a
+                                   session gets now (the entry's
+                                   resumeGone, below, says why). llm:
                                    "connector" | "own" — who serves its
                                    model calls where the workspace has an
                                    LLM connector (absent: the person's
@@ -491,7 +503,23 @@ GET    /agent/history             terminal-level. Your past agent sessions,
                                    user × tile, the newest 20 per tile;
                                    never-prompted sessions are not kept).
                                    ?cwd= narrows to a tile. loadable: the
-                                   agent can reopen it (resume). An entry of
+                                   agent can reopen it (resume).
+                                   resumeGone (D271): why a resume would
+                                   find nothing now — a coding agent keeps
+                                   its own copy of a conversation in the
+                                   home the session ran on (Claude Code
+                                   ~/.claude/projects, Codex
+                                   ~/.codex/sessions), and reopens it from
+                                   there alone; the home a session gets
+                                   now is another one: the unencrypted
+                                   home a new, encrypted one replaced (or
+                                   this start would replace), the
+                                   encrypted one while encrypting homes is
+                                   switched off, the person's own on a
+                                   tile they don't trust now (its fresh
+                                   home). A resume of it is refused with
+                                   those words (409); the transcript stays
+                                   readable here. An entry of
                                    a session the person's workspace agent
                                    opened carries origin:"agent". An entry of
                                    a session that had a named target carries
@@ -523,7 +551,8 @@ GET    /agent/history/<id>/events terminal-level (own). {meta, events} — the
                                    the session ran on their saved sign-in
                                    (DELETE too).
                                    ?before=&limit= → {meta, …a page} as on a
-                                   live session
+                                   live session. meta carries resumeGone
+                                   as the listing does
 DELETE /agent/history/<id>        terminal-level (own) → 204 (forget it)
 GET    /agent/prefs               a person's own session, app or device
                                    (403 a tile's credentials, a terminal's
@@ -748,4 +777,10 @@ partition mode switch; a session that never took a prompt is not kept). `GET
 /agent/history` lists them and `GET /agent/history/<id>/events` serves one in
 this same shape, read-only; where the agent advertised `loadSession`, `POST
 /term/sessions {resume:<id>}` reopens it (the agent replays the earlier turns
-as events, then continues) and the continuation supersedes the entry.
+as events, then continues) and the continuation supersedes the entry. The
+agent reopens it from its own copy of the conversation, kept in the home the
+session ran on, never from xbind's transcript: where that home is not the one
+a session gets now, the entry says so (`resumeGone`) and the resume is
+refused with it; where xbind can't tell and the agent's `session/load` fails,
+the session ends in `error` saying the agent couldn't reopen the
+conversation — start a new one (D271).

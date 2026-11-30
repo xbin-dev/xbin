@@ -35,6 +35,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/delegation"
 	"github.com/xbin-dev/xbin/internal/registry"
+	xbin "github.com/xbin-dev/xbin/sdk"
 )
 
 // UpdatesSource is the broker's part of the read (the file comment).
@@ -272,7 +273,28 @@ const briefTemplateUpdate = "update"
 const (
 	BriefByXbin  = "xbin"  // xbind's update brief, resolved from {"template": "update"}
 	BriefByAgent = "agent" // text the agent sent — whatever it looks like
+	// BriefByAgentXbin: text the agent sent that ends with xbin's standing
+	// lines (xbin.BriefStanding, word for word, after a blank line; D270) —
+	// the text above them the agent's, the block xbin's own
+	BriefByAgentXbin = "agent+xbin"
 )
+
+// briefByText is who wrote a brief the agent sent as text ("agent", or
+// "agent+xbin" for one that ends with xbin's standing lines), or why it is
+// refused: the standing lines' first line anywhere but in that block at
+// its end — the label is xbind's word, never the text's own claim, so no
+// text may pass itself off as xbin's block.
+func briefByText(prompt string) (by, bad string) {
+	head, _, _ := strings.Cut(xbin.BriefStanding, "\n")
+	text, standing := strings.CutSuffix(prompt, "\n\n"+xbin.BriefStanding)
+	if strings.Contains(text, head) {
+		return "", `a brief carries the line "` + head + `" only as xbin's own block at its end, word for word: leave it out of the brief's text`
+	}
+	if standing {
+		return BriefByAgentXbin, ""
+	}
+	return BriefByAgent, ""
+}
 
 // delegatedStart is a delegated start's body as xbind reads it: these keys,
 // each once, written so (StrictDecode, D252) — what POST /term/sessions
@@ -322,7 +344,11 @@ func (s *Server) startBrief(p auth.Principal, body []byte) ([]byte, string, stri
 	_, prompted := m["prompt"]
 	if sb.Brief == nil {
 		if strings.TrimSpace(sb.Prompt) != "" {
-			return body, BriefByAgent, ""
+			by, bad := briefByText(sb.Prompt)
+			if bad != "" {
+				return nil, "", bad
+			}
+			return body, by, ""
 		}
 		return body, "", ""
 	}
@@ -362,6 +388,7 @@ func updateBriefText(person string, b UpdateBrief) string {
 	}
 	t.WriteString("\nWork inside this tile only. When you are done, answer with: what you changed (each file in a sentence), what you ran to check it and how it ended, and anything you could not do or could not verify. " +
 		"If you need a decision or a permission, ask: your questions go to " + cmpOr(person, "the person") + ", not to the workspace agent.")
+	t.WriteString("\n\n" + xbin.BriefStanding) // xbin's standing lines, as every brief ends (D270)
 	return t.String()
 }
 

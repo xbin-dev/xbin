@@ -48,7 +48,7 @@ func startMode(db *DB) {
 	if err := db.addMoveSchema(); err != nil { // un-shared conversations move to their owner's partition (homes_move.go)
 		logf("move tables: %v", err)
 	}
-	limit := func() int { return parseConfig(db.getSetting("config")).maxActiveRuns() }
+	limit := func() int { return wsTileModelCalls(parseConfig(db.getSetting("config"))) }
 	conf, team := xbin.Resource("conf"), xbin.Resource("team")
 	if conf == "" || team == "" {
 		logf("partitioned (%s) without the conf and team resources in xbin.json's uses: update the agent from its template — "+

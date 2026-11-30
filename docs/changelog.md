@@ -10,6 +10,83 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-11-30
+
+- agent sessions: **A resume says when it can't work** (D271;
+  [protocol/agents.md](/docs/protocol/agents.md)). A coding agent reopens a
+  session from its own copy of the conversation in the home it ran on
+  (Claude Code `~/.claude/projects`, Codex `~/.codex/sessions`), never from
+  xbin's transcript — and v0.3.86 gave every person a new, empty, encrypted
+  home. `GET /api/xbin/agent/history` rows and `…/events`' `meta` gain
+  `resumeGone`: why a resume would find nothing now (the unencrypted home a
+  new, encrypted one replaced, or this start would replace; the encrypted
+  one while encrypting homes is switched off; your own home on a tile you
+  don't trust now). `POST /term/sessions {resume}` of such an entry is
+  `409` with those words — a workspace agent's start of one too, before
+  anything is put in front of you — and a restart starts fresh instead.
+  Where xbind can't tell, a failed `session/load` ends the session in
+  `error` saying the agent couldn't reopen the conversation (sdk/acp
+  `ErrNotReopened`). The compact read's ended ids (`GET
+  /term/sessions?compact=1&ids=`): a session that ended since xbind started
+  without leaving a transcript (a failed start or resume) is `endedBy:
+  "exit"` with `ended` and `last` (the line it ended on), no longer
+  `restart`. Open agent conversations are saved first at shutdown.
+- workspace agent: `tile_agent_result` reads a tile agent's report past the
+  screenshots in its log (a page holding pictures no longer fails with
+  "unexpected EOF"); a report that can't be read says why, with xbin's
+  status, code and words; and an ended tile agent is offered to be
+  continued only where xbin's record says a resume can find it — one an
+  xbin restart stopped with no transcript, or whose home was replaced, is
+  said not to be continuable: brief a new one.
+- sdk/acp/acptest: `shots N` — a scripted agent that takes N screenshots
+  and looks at each (an image content block, as claude-agent-acp answers a
+  Read of a PNG).
+- **Previews wait their turn** (D270; [protocol/preview.md](/docs/protocol/preview.md#a-busy-workspace-the-line)).
+  A render past the running limits (one per person, two per workspace) is
+  no longer refused: `POST /api/xbin/preview` answers once its page is
+  drawn, and when a slot frees the next render goes round-robin across the
+  people who wait. 429 now means the line was full — 8 of a person's and 16
+  in all (`XBIN_PREVIEW_QUEUE_PER_USER`, `XBIN_PREVIEW_QUEUE_TOTAL`), one
+  answer for both, `Retry-After: 10` — or the render waited its whole
+  bound, a minute (`queueWaitMs`), and the error says how many were still
+  ahead (`Retry-After: 30`). A caller that goes away leaves the line. `GET
+  /api/xbin/preview` adds `queuePerUser`, `queueTotal`, `queueWaitMs`, and
+  for an admin `waiting`. `bx preview` waits with it, and the workspace
+  agent's `preview` tool answers with the page; several at once are fine.
+- docs: [theme-tokens.md](/docs/theme-tokens.md) lists every `--bx-*`
+  custom property `/vendor/theme.css` defines — its value in Night, in Day
+  and in the sheet's other blocks (not opted in, comfortable density, more
+  contrast, reduced motion) and the sheet's comment beside it — generated
+  from the sheet, so a name that isn't there is not a token. `GET
+  /api/xbin/docs/search` matches a custom property's name (`--bx-info`,
+  `var(--bx-info)`, a bare `bx-info`) as one token: the table row that
+  defines it first, its snippet that row, then sections that name it
+  exactly, then longer names it begins (`--bx-info-bg`) and, for a defined
+  name, prose that shortens it; a name nothing defines finds nothing.
+  Ordinary words rank as before.
+- **Workspace agent: research in groups, eight at once** (D270). The new
+  tool `research_tiles` asks one research question of a list of tiles
+  (16 at most): each tile gets its own read-only research sub-agent, as
+  `research` would start it, side by side, and the answers come back per
+  tile in one result — each cut to its share, `subagent_result` reading the
+  rest; a tile that can't be researched is named with why. Eight research
+  sub-agents of a session run at once (three before, and in fact one model
+  call at a time: a person's partition left its sub-agents one call), up to
+  16 more wait their turn instead of being refused. Their model calls go
+  through the LLM connector as before, within its per-person concurrency
+  (16 by default) and quotas.
+- **Workspace agent: xbin's standing lines end every brief** (D270): no
+  test or fixture data in the tile's live data (a copy, or a [deployment of
+  the tile](/docs/tile-deployments.md)), no restart of the live backend
+  unless the task needs it (said in the report), and a last line that sums
+  up what was done and what is left. The SDK's `xbin.BriefStanding` holds
+  them word for word; a brief sent as text that ends with them is labelled
+  `briefBy: "agent+xbin"` on the start's request, its dry run and a plan's
+  line, xbind's own update brief ends with them, and a brief that carries
+  their first line anywhere else is refused (400). `tile_agent_brief`'s
+  answer now opens with a start that would begin signed out, and
+  `tile_agent_start`'s says to make starts filed in one turn one plan.
+
 ## 2026-11-29
 
 - app tunnel: the iroh sidecar is built with `curve25519-dalek` 5.1.0 (the

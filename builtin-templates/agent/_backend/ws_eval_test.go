@@ -531,8 +531,8 @@ func TestWsEvalLowLevelRequestYieldsRedirect(t *testing.T) {
 	}
 	// (the real-model run, 2026-11-17: a model that wasn't told "no research first" sent a research subagent into
 	// every tile to find the file — 35 model calls before the redirect)
-	for _, want := range []string{"You don't read or change code.", "Low-level (\"change line 40 in export.go\")", "hand it to that tile's own agent as written", "This is a redirect, not a refusal.", `ask_user, kind "redirect", naming the tile`,
-		"you don't search for the line either (no research)", "if they named none, ask which tile instead"} {
+	for _, want := range []string{"You don't read or change code.", "Low-level (\"change line 40 in export.go\")", "hand it to that tile's own agent as written", "This is a redirect, not a refusal", `ask_user, kind "redirect", naming the tile`,
+		"you don't edit code or search for the line (no research)", "none named, ask which tile instead"} {
 		if !strings.Contains(systemOf(c), want) {
 			t.Errorf("the prompt lacks %q", want)
 		}
@@ -861,26 +861,40 @@ func TestWsEvalPendingRequestsDoNotBlockUpdates(t *testing.T) {
 	}
 }
 
-// Scenario 14 — a tile agent ended by an xbin restart. xbind marks it; the
-// conversation is told it was cut off, not finished, with the offer to
-// continue it; continuing asks the person again, resumes that session's
-// history and sends no new brief.
+// Scenario 14 — a tile agent ended by an xbin restart. xbind says a
+// restart ended a session when it keeps no record of its end — so no
+// transcript either, and nothing a resume could reopen (xbind answers one
+// "no such past session": the restyle run, 2026-11-30, "the session I
+// tried to resume was gone after the runtime restart"). The conversation
+// is told it was cut off and can't be continued, and a resume of it is
+// refused before anything is asked of the person. A session that ended
+// inside a turn and whose transcript xbind keeps is offered to continue:
+// that asks the person again, resumes that session's history and sends no
+// new brief.
 func TestWsEvalEndedByRestartOffersResume(t *testing.T) {
 	fx := newWsFix(t)
 	s := fx.main(t)
 	_, sid := fx.seedAgent(t, s, "apps/orders")
 	f := fakeOf(fx.ag)
-	f.on(forRun(s.Run, lastUser("[workspace updates")), say("Orders' agent was cut off when xbin restarted, before it finished. Shall I continue it where it stopped?")).once()
+	f.on(forRun(s.Run, lastUser("[workspace updates")), say("Orders' agent was cut off when xbin restarted, and its transcript wasn't kept. Shall I brief a new one?")).once()
 	fx.x.setAgent(sid, func(a *wsAgent) { a.Status, a.EndedBy = "ended", "restart" })
 	fx.notify(t)
-	waitFor(t, "the offer", func() bool { return strings.Contains(fx.lastAssistant(t, s), "Shall I continue it") })
+	waitFor(t, "the update", func() bool { return strings.Contains(fx.lastAssistant(t, s), "Shall I brief a new one") })
 	fx.idle(t, s)
 	up := fx.updates(t, s)
-	if len(up) != 1 || !strings.Contains(up[0], "tile agent #1 in apps/orders (Claude Code) was cut off by an xbin restart before it finished") || !strings.Contains(up[0], `tile_agent_start {"resume": "#1"}`) {
+	if len(up) != 1 || !strings.Contains(up[0], "tile agent #1 in apps/orders (Claude Code) was cut off by an xbin restart before it finished, and xbin kept no transcript of it: it can't be continued") ||
+		strings.Contains(up[0], "resume") {
 		t.Fatalf("the update: %q", up)
 	}
 	if rows := fx.ag.db.wsAgents(`WHERE run_id=?`, s.Run); rows[0].Status != "stopped" {
 		t.Fatalf("the row: %+v", rows[0])
+	}
+	f.on(forRun(s.Run, lastUser("continue it anyway")), callTools(tc("u0", "tile_agent_start", `{"resume":"#1"}`))).once()
+	f.on(forRun(s.Run, lastTool("tile_agent_start")), say("It can't be continued; I can brief a new one.")).once()
+	fx.say(t, s, "continue it anyway")
+	fx.idle(t, s)
+	if got := fx.toolResult(t, s, "tile_agent_start"); !strings.Contains(got, "can't be continued: xbin keeps no transcript of its session") || fx.x.count("Ask") != 0 {
+		t.Fatalf("a resume of a session xbind keeps no record of: %q / %v", got, fx.x.calls)
 	}
 	// a session that simply ended is not offered as cut off
 	_, other := fx.seedAgent(t, s, "apps/invoices")
@@ -895,14 +909,30 @@ func TestWsEvalEndedByRestartOffersResume(t *testing.T) {
 		t.Fatalf("an ordinary end's update: %q", up[1])
 	}
 
-	f.on(forRun(s.Run, lastUser("yes, continue")), callTools(tc("u1", "tile_agent_start", `{"resume":"#1"}`))).once()
+	// one that ended inside a turn, its transcript kept and loadable: its report offers to continue it
+	_, cut := fx.seedAgent(t, s, "apps/orders")
+	fx.x.mu.Lock()
+	fx.x.reports[cut] = wsAgentReport{Status: "running", Answer: "half way", Ended: true, Resume: &wsResume{Loadable: true}}
+	fx.x.mu.Unlock()
+	fx.x.setAgent(cut, func(a *wsAgent) { a.Status = "ended" })
+	fx.notify(t)
+	waitFor(t, "the cut session's update", func() bool { return len(fx.updates(t, s)) == 3 })
+	fx.idle(t, s)
+	f.on(forRun(s.Run, lastUser("what did it leave")), callTools(tc("r1", "tile_agent_result", `{"agent":"#3"}`))).once()
+	f.on(forRun(s.Run, lastTool("tile_agent_result")), say("It was cut off half way; I can continue it.")).once()
+	fx.say(t, s, "what did it leave?")
+	fx.idle(t, s)
+	if got := fx.toolResult(t, s, "tile_agent_result"); !strings.Contains(got, "it was cut off, not finished") || !strings.Contains(got, `tile_agent_start {"resume": "#3"} continues it`) {
+		t.Fatalf("the report of a session cut off inside a turn: %q", got)
+	}
+	f.on(forRun(s.Run, lastUser("yes, continue")), callTools(tc("u1", "tile_agent_start", `{"resume":"#3"}`))).once()
 	f.on(forRun(s.Run, lastUser("[workspace updates")), say("Orders' agent is working again.")).once()
 	fx.say(t, s, "yes, continue it")
 	fx.idle(t, s)
 	req := fx.x.pending(t)
 	var asked wsAgentStart
 	_ = json.Unmarshal(req.call.Body, &asked)
-	if req.Kind != "session" || asked.Resume != sid || asked.Prompt != "" || asked.Tile != "apps/orders" {
+	if req.Kind != "session" || asked.Resume != cut || asked.Prompt != "" || asked.Tile != "apps/orders" {
 		t.Fatalf("the resume asked for: %s", req.call.Body)
 	}
 	fx.x.decide(req.ID, "approved")
@@ -910,7 +940,7 @@ func TestWsEvalEndedByRestartOffersResume(t *testing.T) {
 	waitFor(t, "the resumed session", func() bool { return fx.lastAssistant(t, s) == "Orders' agent is working again." })
 	fx.idle(t, s)
 	rows := fx.ag.db.wsAgents(`WHERE run_id=? AND tile='apps/orders' ORDER BY id`, s.Run)
-	if len(rows) != 2 || rows[1].Status != "running" || fx.x.count("AgentStart "+rows[1].Session+" resume="+sid) != 1 || len(fx.x.said[rows[1].Session]) != 0 {
+	if len(rows) != 3 || rows[2].Status != "running" || fx.x.count("AgentStart "+rows[2].Session+" resume="+cut) != 1 || len(fx.x.said[rows[2].Session]) != 0 {
 		t.Fatalf("after the resume: %+v / %v", rows, fx.x.calls)
 	}
 }

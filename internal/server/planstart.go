@@ -204,6 +204,13 @@ func (s *Server) previewStart(a planAgent, op delegation.ChangeOp, planned []del
 		_ = json.Unmarshal(resolved, &r)
 		in.Brief, briefBy = r.Prompt, by
 	}
+	if briefBy == BriefByAgent && strings.TrimSpace(in.Brief) != "" { // the agent's text: ending with xbin's standing lines? (D270)
+		by, bad := briefByText(in.Brief)
+		if bad != "" {
+			return delegation.ChangePreview{}, errors.New(bad)
+		}
+		briefBy = by
+	}
 	switch {
 	case in.Tile == "" || strings.TrimSpace(in.Brief) == "":
 		return delegation.ChangePreview{}, errors.New("agent.start names a tile and the brief the tile agent is told first")

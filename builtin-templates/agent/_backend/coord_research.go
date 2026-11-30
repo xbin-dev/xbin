@@ -47,6 +47,14 @@ type researchStart struct {
 	// kit took its subagents, sandbox, coding agent and optional features
 	// away (nil: none).
 	Config func(child *Config)
+	// Place, when set, decides where the run goes, in the transaction that
+	// makes it — in place of Limit's refusal: nil to start now, the link of
+	// a research subagent to queue behind (it waits, and starts when that
+	// one has ended — without its answer: it was only behind it), or why it
+	// can't (a full queue).
+	Place func(t *DB) (after *Link, err error)
+	// Link names the link it is made under ("": Label, else "research").
+	Link string
 }
 
 // researchQuestion is a research call's question, trimmed, or why it won't
@@ -88,6 +96,22 @@ func researchTimeoutOf(run *Run) time.Duration {
 // and answers what the call says now: "" while it waits (its placeholder
 // stands until resolveAwait answers it), else that it started.
 func (e *Engine) researchSpawn(ts *turnState, tc toolCall, s researchStart) (string, error) {
+	childID, _, after, err := e.researchMake(ts, tc, s, s.Wait)
+	if err != nil {
+		return "", err
+	}
+	if s.Wait {
+		return "", nil // the placeholder waits; resolveAwait answers it
+	}
+	if after != 0 {
+		return fmt.Sprintf("queued research subagent #%d: it starts when #%d has answered (at most %d run at once); its answer arrives as a message when it is done", childID, after, s.Limit), nil
+	}
+	return fmt.Sprintf("started research subagent #%d in the background; its answer arrives as a message when it is done", childID), nil
+}
+
+// researchMake makes the run and its link — a foreground one, the call's,
+// when fg — and says which run it is queued behind (0: none, it starts now).
+func (e *Engine) researchMake(ts *turnState, tc toolCall, s researchStart, fg bool) (childID, linkID, after int64, err error) {
 	run, cfg := ts.run, ts.cfg
 	q := s.Question
 	label := clip(oneLineTitle(s.Label), 80)
@@ -104,15 +128,29 @@ func (e *Engine) researchSpawn(ts *turnState, tc toolCall, s researchStart) (str
 	if s.Config != nil {
 		s.Config(&child)
 	}
-	var childID int64
-	err := e.fenced(func(t *DB) error {
-		if err := researchRoom(t, s, false); err != nil { // again, in the transaction
+	err = e.fenced(func(t *DB) error {
+		var behind *Link
+		if s.Place != nil {
+			var err error
+			if behind, err = s.Place(t); err != nil {
+				return err
+			}
+		} else if err := researchRoom(t, s, false); err != nil { // again, in the transaction
 			return err
+		}
+		status, pending := statusRunning, ""
+		if behind != nil {
+			status, pending = statusAwait, `{"kind":"deps","quiet":true}`
 		}
 		cfgJSON, _ := json.Marshal(child)
 		var err error
-		if childID, err = t.createRunStamped(title, string(cfgJSON), run.ID, statusRunning, runStamp{}); err != nil {
+		if childID, err = t.createRunStamped(title, string(cfgJSON), run.ID, status, runStamp{}); err != nil {
 			return err
+		}
+		if pending != "" {
+			if _, err := t.q.Exec(`UPDATE runs SET pending=? WHERE id=?`, pending, childID); err != nil {
+				return err
+			}
 		}
 		if _, err := t.addMessage(&Message{RunID: childID, Role: "system", Content: child.System}); err != nil {
 			return err
@@ -125,18 +163,32 @@ func (e *Engine) researchSpawn(ts *turnState, tc toolCall, s researchStart) (str
 			return err
 		}
 		mode, tcID, deadline := "bg", "", int64(0)
-		if s.Wait {
-			mode, tcID, deadline = "fg", tc.ID, e.unix()+int64(s.Timeout/time.Second)+30
+		if fg {
+			// queued: its wait is the ones ahead of it as well (each at most its timeout)
+			ahead := int64(1)
+			if behind != nil {
+				ahead += 1 + int64(t.researchQueueDepth(behind.ChildID))
+			}
+			mode, tcID, deadline = "fg", tc.ID, e.unix()+ahead*int64(s.Timeout/time.Second)+30
 		}
-		var linkID int64
 		if err := t.q.QueryRow(`INSERT INTO links (parent_id, child_id, tool_call_id, mode, deadline, label, created)
-			VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`, run.ID, childID, tcID, mode, deadline, orStr(label, "research"), e.unix()).Scan(&linkID); err != nil {
+			VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`, run.ID, childID, tcID, mode, deadline, orStr(s.Link, orStr(label, "research")), e.unix()).Scan(&linkID); err != nil {
 			return err
+		}
+		if behind != nil {
+			if _, err := t.q.Exec(`INSERT OR IGNORE INTO link_deps (child_id, dep_link, dep_run) VALUES (?, ?, ?)`, childID, behind.ID, behind.ChildID); err != nil {
+				return err
+			}
+			after = behind.ChildID
 		}
 		e.emitStep(t, ts.root, t.journal(run.ID, "spawn", map[string]any{"runId": childID, "linkId": linkID, "toolCallId": tc.ID,
 			"task": clip(q, 200), "mode": mode, "research": true}))
-		if s.Wait {
-			if ok, _ := t.setToolPlaceholder(run.ID, tc.ID, fmt.Sprintf("(waiting for research subagent #%d…)", childID)); ok {
+		if fg {
+			wait := fmt.Sprintf("(waiting for research subagent #%d…)", childID)
+			if after != 0 {
+				wait = fmt.Sprintf("(research subagent #%d is queued behind #%d…)", childID, after)
+			}
+			if ok, _ := t.setToolPlaceholder(run.ID, tc.ID, wait); ok {
 				if id, _, err := t.toolResultRow(run.ID, tc.ID); err == nil {
 					e.emitMessageID(t, ts.root, run.ID, id)
 				}
@@ -147,13 +199,31 @@ func (e *Engine) researchSpawn(ts *turnState, tc toolCall, s researchStart) (str
 		t.AfterCommit(func() { e.Poke(childID) })
 		return nil
 	})
-	if err != nil {
-		return "", err
+	return childID, linkID, after, err
+}
+
+// researchQueueDepth is how many queued runs are ahead of run in its line
+// (0: run itself starts when it is started, or runs).
+func (d *DB) researchQueueDepth(run int64) int {
+	n := 0
+	for n < 64 {
+		var dep int64
+		if d.q.QueryRow(`SELECT ld.dep_run FROM link_deps ld JOIN runs r ON r.id=ld.child_id
+			WHERE ld.child_id=? AND r.status=?`, run, statusAwait).Scan(&dep) != nil || dep == 0 {
+			return n
+		}
+		n, run = n+1, dep
 	}
-	if s.Wait {
-		return "", nil // the placeholder waits; resolveAwait answers it
-	}
-	return fmt.Sprintf("started research subagent #%d in the background; its answer arrives as a message when it is done", childID), nil
+	return n
+}
+
+// researchStartedAt is when run began its research (unix seconds): when it
+// was made, or — queued behind another — when the last one ahead of it
+// ended. Its time to answer counts from then (runCodeReadTool).
+func (d *DB) researchStartedAt(run *Run) int64 {
+	var settled int64
+	_ = d.q.QueryRow(`SELECT COALESCE(MAX(l.settled), 0) FROM link_deps ld JOIN links l ON l.id=ld.dep_link WHERE ld.child_id=?`, run.ID).Scan(&settled)
+	return max(run.Created, settled)
 }
 
 // researchTool is a profile's research tool as execTools runs it

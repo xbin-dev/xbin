@@ -331,7 +331,10 @@ theme, so xbind's sign-in pages follow it on that browser too.
 ### Tokens
 
 The values are in `theme.css` itself (Night is its `:root`, Day the block an
-opted-in document gets); the names and what they are for:
+opted-in document gets). Every token, with its value in Night, in Day and
+in the sheet's other blocks, is in
+[theme-tokens.md](/docs/theme-tokens.md) — generated from the sheet, so a
+name that isn't there is not a token. The names and what they are for:
 
 | Group | Tokens | For |
 |---|---|---|

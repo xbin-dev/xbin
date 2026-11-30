@@ -86,6 +86,15 @@ type HistoryMeta struct {
 	// became that home: its coding agent's own session files are there, so
 	// a resume stays on it. Absent: the real home.
 	Home string `json:"home,omitempty"`
+	// HomeKept is where that home was kept (resumehome.go, D271): "plain",
+	// or "encrypted:<instance>" — its coding agent's own copy of the
+	// conversation is there. Absent before D271, and where no store decided
+	// it. Kept in the file only: the routes leave it out.
+	HomeKept string `json:"homeKept,omitempty"`
+	// ResumeGone is never kept: the routes say with it why a resume would
+	// not find the coding agent's copy of the conversation now
+	// (Manager.ResumeGone).
+	ResumeGone string `json:"resumeGone,omitempty"`
 }
 
 // ErrSigninHistory refuses an admin viewing as a person on a past session
@@ -128,18 +137,19 @@ func (m *Manager) sessionHistoryDir(s *Session) string {
 }
 
 // saveHistory persists a session's transcript and meta. Called when the
-// session ends (agentPump) and on shutdown (FlushAgents).
-func (m *Manager) saveHistory(s *Session) {
+// session ends (agentPump) and on shutdown (FlushAgents). It reports
+// whether it saved one.
+func (m *Manager) saveHistory(s *Session) bool {
 	st := s.agent
 	if st == nil {
-		return
+		return false
 	}
 	evs, _ := st.log.Since(0)
 	st.mu.Lock()
 	turns, prov, mode, acpID, loadable, resumed := st.turn, st.provider.ID, st.mode, st.acpID, st.loadable, st.resumed
 	st.mu.Unlock()
 	if turns == 0 {
-		return // never prompted: nothing worth keeping
+		return false // never prompted: nothing worth keeping
 	}
 	s.mu.Lock()
 	name, born := s.name, s.born
@@ -149,22 +159,23 @@ func (m *Manager) saveHistory(s *Session) {
 		Created: born.UTC().Format(time.RFC3339), Ended: time.Now().UTC().Format(time.RFC3339),
 		Turns: turns, Preview: firstPrompt(evs), ACPSessionID: acpID, Loadable: loadable && acpID != "",
 		Deployment: s.target.Deployment, Origin: originOf(s.origin), Agent: s.origin,
-		Signin: s.carriesSignin(), Home: s.historyHome(),
+		Signin: s.carriesSignin(), Home: s.historyHome(), HomeKept: s.homeKept(),
 	}, Events: evs}
 	dir := m.sessionHistoryDir(s)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		slog.Warn("agent history: mkdir", "id", s.ID, "err", err)
-		return
+		return false
 	}
 	bts, _ := json.Marshal(f)
 	if err := fsutil.WriteFileAtomic(filepath.Join(dir, s.ID+".json"), bts, 0o644); err != nil {
 		slog.Warn("agent history: save", "id", s.ID, "err", err)
-		return
+		return false
 	}
 	if resumed != "" && resumed != s.ID { // this session continued that one: one entry, not two
 		_ = m.DeleteHistory(OwnHistory(s.homeKey), resumed)
 	}
 	m.pruneHistory(dir)
+	return true
 }
 
 // firstPrompt is the transcript's first user line, for the listing.

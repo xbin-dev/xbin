@@ -191,8 +191,11 @@ func (s *Server) apiTermSessions(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			row := map[string]any{"id": id, "status": "ended", "endedBy": "restart"}
-			if at, recorded := s.Term.AgentEnded(personOf(p), id); recorded {
+			if at, last, recorded := s.Term.AgentEnded(personOf(p), id); recorded {
 				row["endedBy"], row["ended"] = "exit", at
+				if last != "" && own { // a session that ended unsaved: the last line it said — its error (as a live row's last)
+					row["last"] = last
+				}
 			}
 			out = append(out, row)
 		}

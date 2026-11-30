@@ -398,3 +398,34 @@ func TestPreviewUnavailable(t *testing.T) {
 		}
 	}
 }
+
+// A render that found the line full, or waited its whole bound in it, is a
+// 429 whose Retry-After says when asking again is worth it; GET /preview
+// gives everyone the line's bounds and only an admin what waits in it.
+func TestPreviewBusy(t *testing.T) {
+	for _, c := range []struct {
+		err   error
+		retry string
+		says  string
+	}{
+		{&preview.BusyError{Full: true}, "10", "is full — try again in a minute"},
+		{&preview.BusyError{Ahead: 3, Waited: time.Minute}, "30", "waited 60 s in line and still had 3 ahead of it"},
+	} {
+		w := httptest.NewRecorder()
+		writePreviewError(w, c.err)
+		if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") != c.retry || !strings.Contains(w.Body.String(), c.says) {
+			t.Errorf("%v: %d %q %s", c.err, w.Code, w.Header().Get("Retry-After"), w.Body)
+		}
+	}
+	h, s := impServer(t)
+	s.EnablePreview(&preview.Service{Off: "switched off for this workspace"}, "http://127.0.0.1:8642")
+	s.SetPreviewHandler(h)
+	bob := s.Auth.NewSession("bob", "10.0.0.2")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, withCookie("GET", "/api/xbin/preview", "", bob))
+	for _, want := range []string{`"queuePerUser":8`, `"queueTotal":16`, `"queueWaitMs":60000`, `"waiting":0`, `"perUser":1`, `"total":2`} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("status lacks %s: %s", want, w.Body)
+		}
+	}
+}

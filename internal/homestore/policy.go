@@ -122,6 +122,11 @@ type Home struct {
 	// previous home the person's volume replaced — the volume is kept,
 	// untouched, unmounted.
 	Replaces, Previous, Reverted bool
+	// PreviousSince (Previous, Reverted): when the volume replaced the
+	// plaintext home (Unix milliseconds) — what a session from before
+	// then ran on, and its coding agent's own records with it (a resume's
+	// judge, internal/term's resumehome.go).
+	PreviousSince int64
 }
 
 // revertedSays is what a reverted home says.
@@ -319,12 +324,15 @@ func (p *Policy) decide(id string, open bool, again int, pin Pin) (Home, error) 
 		if p.reverted(a, st) {
 			// the operator's switch is off: the previous home, as the person
 			// left it; the volume is not opened
-			return Home{Why: WhyOff, Says: revertedSays, Reverted: true}, nil
+			return Home{Why: WhyOff, Says: revertedSays, Reverted: true, PreviousSince: st.Previous.Since}, nil
 		}
 		if !s.o.Isolated {
 			return Home{}, fmt.Errorf("%w: this workspace runs without sandboxes (--isolate), and your home is encrypted: it is only mounted inside one, never on the host — restart xbind with --isolate", ErrUnavailable)
 		}
 		h := Home{Encrypted: true, Account: a, DevKey: p.DevKey, Seeded: s.Seeded(a), Previous: st.Previous != nil}
+		if st.Previous != nil {
+			h.PreviousSince = st.Previous.Since
+		}
 		if !open {
 			// what an Open would meet, said before it (a launcher, a row):
 			// a host that cannot mount it, a sealed vault

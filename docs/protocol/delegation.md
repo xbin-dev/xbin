@@ -84,7 +84,7 @@ forwards them):
 |---|---|
 | reads, at the person's level | `GET /whoami`, `/components`, `/components/<path>`, `/tile-status`, `/tile-report`, `/logs`, `/alerts`, `/screens`, `/templates`, `/agent/providers`, `/term/sessions`, `/term/sessions/<id>`, `…/events`, `…/log`, `…/diff`, `/agent/history`, `/agent/history/<id>/events`, `/code/tree`, `/code/file`, `/delegate/tile` (§Where a tile stands), `/delegate/updates` (§Updates), and its own `/delegate/state`, `/delegate/approvals`, `/delegate/requests/<id>`, `/delegate/changesets[/<id>]` |
 | a tile's API | `/api/<tile>/…` where the person can read the tile: `GET`/`HEAD` freely; any other method needs the person's approval — except on a tile's declared MCP endpoint, where `initialize`, `ping` and `tools/list` are reads and every other POST is refused (§MCP tiles) |
-| acts | `POST /preview` (a picture of one tile, as the person: [preview.md](/docs/protocol/preview.md) — no approval; rate-limited), `POST /term/sessions` (approval, or the person's preference), `POST /templates/new` (approval); on sessions **it opened**: `…/prompt`, `…/queue`, `DELETE …/queue[/<qid>]`, `…/cancel`, `DELETE /term/sessions/<id>`; asking: `POST`/`DELETE /delegate/requests…`, `POST`/`DELETE /delegate/changesets…`, `POST /delegate/plans`, `POST /delegate/accounts/lookup` (§A person's access); the web: `POST /delegate/web/fetch` (§Web and MCP: the person's approval of the URL when the conversation holds data); MCP tiles: `POST /delegate/mcp/call` (approval of each tool, §MCP tiles) |
+| acts | `POST /preview` (a picture of one tile, as the person: [preview.md](/docs/protocol/preview.md) — no approval; an act for the rate limit; past the person's running preview limit it waits its turn in the line and answers when drawn), `POST /term/sessions` (approval, or the person's preference), `POST /templates/new` (approval); on sessions **it opened**: `…/prompt`, `…/queue`, `DELETE …/queue[/<qid>]`, `…/cancel`, `DELETE /term/sessions/<id>`; asking: `POST`/`DELETE /delegate/requests…`, `POST`/`DELETE /delegate/changesets…`, `POST /delegate/plans`, `POST /delegate/accounts/lookup` (§A person's access); the web: `POST /delegate/web/fetch` (§Web and MCP: the person's approval of the URL when the conversation holds data); MCP tiles: `POST /delegate/mcp/call` (approval of each tool, §MCP tiles) |
 | admin reads, only for an admin who opted in | `GET /grants`, `/bindings`, `/orgs` (without SSO group rules), `/limits` — answered as the person |
 | refused | everything else: `403 {error, refusal: "not-delegated", class}`. In particular: answering a tile agent's permission request or question, a session's options and restart, terminals, deleting or disabling tiles, code writes and pull requests, the account, devices and sign-in tickets, frame tokens and path tickets, view-as, a person's consents, tile stores, the admin API, and every approval on this page |
 
@@ -326,9 +326,13 @@ GET    /docs/page               signed in. ?path=&section= → {path, title,
   person's own listing, their agent's included — never in an admin's of
   someone else's). With `&ids=a,b` it
   adds, for each id that isn't live any more, `{id, status: "ended",
-  endedBy, ended?}`: `endedBy: "exit"` when xbind recorded the end (its
-  history entry; `ended` is when), `"restart"` when it has no record of
-  one — the session was running when xbind stopped.
+  endedBy, ended?, last?}`: `endedBy: "exit"` when xbind recorded the end
+  — its history entry (`ended` is when), or, for a session that ended
+  since xbind started without leaving a transcript (it never took a
+  prompt: its start failed, a resume its coding agent couldn't reopen),
+  when, and `last`, the line it ended on (its error); `"restart"` when
+  xbind has no record of it — it was live when an earlier xbind stopped
+  without saving it: no transcript, nothing a resume could reopen.
 - **Taint binds what the agent tells tile agents.** What a conversation
   sends a tile agent — a start's first prompt, `…/prompt`, `…/queue` —
   goes to THAT session's model. So each is refused (`403 {refusal:
@@ -485,7 +489,21 @@ brief: {goal, doneWhen, leaveAlone, checkBy, known, commands: [string]}
   agent's briefs have. The review then labels it **xbin's update brief**;
   a brief sent as text is labelled **written by your agent**, whatever it
   says (`start.briefBy`, `preview.session.briefBy`: `"xbin"` |
-  `"agent"`).
+  `"agent"` | `"agent+xbin"`, below).
+- **xbin's standing lines** (D270) end every brief: the SDK's
+  `xbin.BriefStanding`, word for word, after a blank line — keep test and
+  fixture data out of the tile's live data (a copy, or a deployment of the
+  tile: [tile-deployments.md](/docs/tile-deployments.md)), don't restart
+  the live backend unless the task needs it and say so when it did, and
+  end the last message with a line that sums up what was done and what is
+  left. The workspace agent writes them under its briefs; xbind ends its
+  own update brief with them. A brief sent as text that ends with them is
+  `briefBy: "agent+xbin"` — the text above them the agent's, the block
+  xbin's own (a sheet that doesn't know the value shows it as the
+  agent's); one that carries their first line anywhere else is refused,
+  `400`, in a single start, its dry run and a plan's `agent.start` line
+  alike — no text passes itself off as xbin's block. The ticket binds the
+  brief as sent, block and all.
 - With `?tile=` the read is about that tile, held as any read that names
   one (`403 {refusal: "tile" | "hidden"}`). Not audited (it carries no
   code, log or diff). A system component is refused: it updates with xbin
@@ -1495,7 +1513,10 @@ the session (it is never run in the harness's own mode instead), and of
 its options only a model or a thinking level is set — any other ends it.
 A preference applies to the harness it was set for, in a mode that asks.
 Also: and the session's row carries `origin: "agent"`. An agent
-resumes only past sessions it started.
+resumes only past sessions it started — and only where its coding agent's
+own copy of the conversation is in the home the session would get now:
+otherwise the start is refused before anything is filed, with xbind's
+words why (the history entry's `resumeGone`, D271).
 
 ### The person's pick
 

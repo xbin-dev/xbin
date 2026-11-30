@@ -11,10 +11,11 @@
 // (internal/server/preview.go) — so no credential passes through here, into
 // the sandbox, or back to the caller.
 //
-// Bounds: one render at a time per person and two per workspace by default,
-// a hard timeout (the sandbox's init is killed, everything inside with it),
-// and — where xbind's cgroup is delegated — a memory and pids cap on a
-// cgroup leaf the sandbox is started in.
+// Bounds: one render at a time per person and two per workspace by default
+// — the next waits its turn in a bounded, fair line (queue.go) — a hard
+// timeout (the sandbox's init is killed, everything inside with it), and —
+// where xbind's cgroup is delegated — a memory and pids cap on a cgroup
+// leaf the sandbox is started in.
 package preview
 
 import (
@@ -98,10 +99,9 @@ const Notice = "This is the content of a rendered workspace page: what tiles dre
 // ErrUnavailable: this xbind cannot render previews (why is in the text).
 var ErrUnavailable = errors.New("previews are unavailable")
 
-// ErrBusy: the person (or the workspace) is at its concurrent-render cap.
-// One text for both: whether somebody else is rendering is not the
-// caller's to learn.
-var ErrBusy = errors.New("previews are busy: one is being rendered — try again in a moment")
+// ErrBusy: the render did not run because others were ahead of it — the
+// line was full, or it waited its whole bound (*BusyError says which; queue.go).
+var ErrBusy = errors.New("previews are busy")
 
 // ErrMemory: the render was killed at its memory cap, or the page crashed
 // the browser.
@@ -223,12 +223,28 @@ type Service struct {
 	// admin's explicit choice, XBIN_PREVIEWS=uncapped). Without it such an
 	// xbind renders nothing: a page's memory would be the host's.
 	Uncapped bool
+	// The line a render past PerUser or Total waits in for its slot
+	// (queue.go): at most QueuePerUser of one person's renders and
+	// QueueTotal in all; 0 = DefaultQueuePerUser, DefaultQueueTotal.
+	QueuePerUser int
+	QueueTotal   int
 
-	mu     sync.Mutex
-	byUser map[string]int
-	all    int
+	mu       sync.Mutex
+	byUser   map[string]int       // renders running, per person
+	all      int                  // …and in all
+	waiting  map[string][]*waiter // the line: each person's, oldest first
+	nWaiting int
+	served   map[string]uint64 // when each person in the line or running was last given a slot (seq)
+	seq      uint64
 
 	browser atomic.Value // string: the last render's "chromium <version>"
+
+	// tests: draw renders in place of the browser (nil: the browser);
+	// after is the line's wait bound as a timer (nil: time.NewTimer);
+	// queued is told when a render joins the line
+	draw   func(ctx context.Context, req Request) (*Result, error)
+	after  func(time.Duration) (<-chan time.Time, func() bool)
+	queued func(user string)
 }
 
 // Status is what an admin reads about previews on this xbind.
@@ -244,6 +260,12 @@ type Status struct {
 	Total      int    `json:"total"`                // …and per workspace
 	TimeoutMs  int    `json:"timeoutMs"`            // one render
 	Running    int    `json:"running"`              // right now
+	// the line past perUser/total (queue.go): its bounds and how long a
+	// render waits in it at most; Waiting is how many do now (an admin's)
+	QueuePerUser int `json:"queuePerUser"`
+	QueueTotal   int `json:"queueTotal"`
+	QueueWaitMs  int `json:"queueWaitMs"`
+	Waiting      int `json:"waiting"`
 }
 
 func (s *Service) limits() (timeout time.Duration, perUser, total int, mem int64) {
@@ -269,8 +291,9 @@ func (s *Service) Status() Status {
 		return Status{Reason: "not set up"}
 	}
 	timeout, perUser, total, mem := s.limits()
+	qPer, qTotal := s.queueLimits()
 	st := Status{MemoryCap: s.capped(), MemMax: mem, PerUser: perUser, Total: total,
-		TimeoutMs: int(timeout / time.Millisecond)}
+		TimeoutMs: int(timeout / time.Millisecond), QueuePerUser: qPer, QueueTotal: qTotal, QueueWaitMs: int(s.queueWait() / time.Millisecond)}
 	if err := s.Available(); err != nil {
 		st.Reason = strings.TrimPrefix(err.Error(), ErrUnavailable.Error()+": ")
 	} else {
@@ -287,7 +310,7 @@ func (s *Service) Status() Status {
 		}
 	}
 	s.mu.Lock()
-	st.Running = s.all
+	st.Running, st.Waiting = s.all, s.nWaiting
 	s.mu.Unlock()
 	return st
 }
@@ -317,42 +340,30 @@ func (s *Service) Available() error {
 
 func (s *Service) capped() bool { return s.Cgroup != nil && s.Cgroup.Enabled() }
 
-func (s *Service) acquire(user string) (func(), error) {
-	_, per, total, _ := s.limits()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.byUser == nil {
-		s.byUser = map[string]int{}
-	}
-	if s.byUser[user] >= per || s.all >= total {
-		return nil, ErrBusy
-	}
-	s.byUser[user]++
-	s.all++
-	return func() {
-		s.mu.Lock()
-		s.all--
-		if s.byUser[user]--; s.byUser[user] <= 0 {
-			delete(s.byUser, user)
-		}
-		s.mu.Unlock()
-	}, nil
-}
-
-// Render renders req.URL as req.UserID.
+// Render renders req.URL as req.UserID — after a wait in the line when the
+// running caps are reached (queue.go).
 func (s *Service) Render(ctx context.Context, req Request) (*Result, error) {
-	if err := s.Available(); err != nil {
-		return nil, err
+	draw := s.draw // a test's renderer: no browser, no sandbox to check for
+	if draw == nil {
+		if err := s.Available(); err != nil {
+			return nil, err
+		}
+		plan, err := planOf(req.URL)
+		if err != nil {
+			return nil, err
+		}
+		draw = func(ctx context.Context, req Request) (*Result, error) { return s.browse(ctx, req, plan) }
 	}
-	plan, err := planOf(req.URL)
-	if err != nil {
-		return nil, err
-	}
-	release, err := s.acquire(req.UserID)
+	release, err := s.acquire(ctx, req.UserID)
 	if err != nil {
 		return nil, err
 	}
 	defer release()
+	return draw(ctx, req)
+}
+
+// browse is one render in the browser, once it has its slot.
+func (s *Service) browse(ctx context.Context, req Request, plan plan) (*Result, error) {
 	timeout, _, _, mem := s.limits()
 	h, end, err := s.Host.OpenPreview(req.UserID, timeout+5*time.Second, req.Scope)
 	if err != nil {

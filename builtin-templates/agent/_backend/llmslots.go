@@ -169,8 +169,14 @@ func (e *Engine) tryBackgroundLLM() func() {
 
 // gateLimit is this process's gate limit for cfg: a person's partition takes
 // maxActiveRunsPerUser (default 2) of maxActiveRuns; global keeps the
-// configured limit.
+// configured limit. A workspace agent (no config of its own: nothing can
+// set one) holds its session's call and wsResearchMax research subagents'
+// side by side — research fans out, and one call at a time made a group of
+// eight a queue of eight (D270).
 func gateLimit(cfg Config) int {
+	if wsMode() {
+		return wsResearchMax + 1
+	}
 	n := cfg.maxActiveRuns()
 	if userMode() {
 		n = min(n, cfg.maxActiveRunsPerUser())
@@ -185,4 +191,19 @@ func (e *Engine) syncGateLimit() {
 	if userMode() && e.db != nil {
 		e.gate.setLimit(gateLimit(parseConfig(e.db.getSetting("config"))))
 	}
+}
+
+// wsTileModelCalls is the tile-wide cap (llmSlots) on model calls of every
+// person's workspace agent together: the most the slots allow. Its one
+// provider is xbind's LLM connector, which bounds each person's calls in
+// flight (its concurrency setting, 16 by default) and what they spend (its
+// quotas) — the cap a template instance needs so that N partitions don't
+// multiply an upstream's concurrency by N is the connector's here; this one
+// only keeps the whole workspace's fan-outs to a known number. Anywhere
+// else it is the config's maxActiveRuns.
+func wsTileModelCalls(cfg Config) int {
+	if wsMode() {
+		return 32
+	}
+	return cfg.maxActiveRuns()
 }

@@ -40,6 +40,12 @@
 //	cards…      (a prefix) one completed call of each kind — read, edit (a
 //	            diff for hello.txt), delete, move, search, execute (terminal
 //	            output + exit 0), fetch, think, other — then "cards done"
+//	shots N     (a prefix; default 6) a coding agent checking its work by
+//	            eye, N times: an execute call (bx preview --out shot-<i>.png,
+//	            exit 0) and a read call of the picture completed with it as an
+//	            image content block — 256 KiB of PNG bytes in base64, as
+//	            claude-agent-acp answers a Read of an image — then "shots: N
+//	            pictures"
 //	steer…      (a prefix) a slow turn (ten ticks 200 ms apart) that reports
 //	            each steer it received, then "steers: ‹a› | ‹b›" (or "none")
 //	fail        pushes _auth/status_update{kind:none}, then the prompt fails

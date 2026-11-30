@@ -28,6 +28,8 @@ func (st *State) enablePreviews() {
 	}
 	svc.PerUser = previewInt("XBIN_PREVIEW_PER_USER", cfg.PreviewPerUser, preview.DefaultPerUser, 1, 16)
 	svc.Total = max(previewInt("XBIN_PREVIEW_TOTAL", cfg.PreviewTotal, preview.DefaultTotal, 1, 64), svc.PerUser)
+	svc.QueuePerUser = previewInt("XBIN_PREVIEW_QUEUE_PER_USER", cfg.PreviewQueuePer, preview.DefaultQueuePerUser, 1, 64)
+	svc.QueueTotal = previewInt("XBIN_PREVIEW_QUEUE_TOTAL", cfg.PreviewQueue, preview.DefaultQueueTotal, 1, 256) // a person's line is cut to it (Service.queueLimits)
 	svc.Timeout = preview.DefaultTimeout
 	if v := strings.TrimSpace(cfg.PreviewTimeout); v != "" {
 		if d, err := time.ParseDuration(v); err == nil && d >= 10*time.Second && d <= 2*time.Minute {
