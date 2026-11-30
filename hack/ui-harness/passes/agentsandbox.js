@@ -477,18 +477,27 @@ async function agentSandbox(browser) {
       await a.waitForSelector('#msg', { timeout: 30000 });
       await until(a, (n) => document.getElementById('sbxbadge')?.textContent.includes(n), BOX, 15000);
       const nCards = (await a.$$('#timeline .tcard[data-tool="bash"]')).length;
-      await a.fill('#msg', 'sandbox restart');
+      // the command runs until this file exists (fakeopenai "sandbox restart until"), made once the swap is seen: a
+      // rebuild slower than any fixed sleep (a loaded machine: 8 s was not enough) can't let it end before the swap
+      const swapped = path.join(require('os').tmpdir(), `agent-sandbox-swapped-${Date.now()}`);
+      await a.fill('#msg', `sandbox restart until ${swapped}`);
       await a.press('#msg', 'Enter');
       await until(a, (n) => document.querySelectorAll('#timeline .tcard[data-tool="bash"]').length > n, nCards, 30000);
       const bump = path.join(WS, 'apps/agent/_backend/zz_harness.go');
       const t0 = Date.now();
       fs.writeFileSync(bump, `package main\n\n// harness: a save that swaps the backend (${Date.now()})\n`);
       try {
-        await until(a, () => [...document.querySelectorAll('#timeline .msg.assistant:not(.live)')].some((e) => /(Job|Ran): survived/.test(e.textContent)), null, 180000);
+        // the swap: the successor finds the call it lost still running, and its card says it went on as a job
+        const cutOff = await until(a, () => { const e = [...document.querySelectorAll('#timeline .tcard[data-tool="bash"]')].pop();
+          return /^went on as job \d+$/.test(e?.querySelector('.bxc-oc')?.textContent.trim() || ''); }, null, 150000).then(() => true, () => false);
+        log(`agentSandbox restart: ${cutOff ? 'the swap came' : 'no swap'} ${Date.now() - t0} ms after the save`);
+        if (!cutOff) check(false, `the backend swap never came: 150 s after the save the bash card still says "${(await lastCard(a, 'bash'))?.oc}" (the rebuild? xbind.log)`);
+        fs.writeFileSync(swapped, '');
+        await until(a, () => [...document.querySelectorAll('#timeline .msg.assistant:not(.live)')].some((e) => /(Job|Ran): survived/.test(e.textContent)), null, 60000);
         const ans = (await text(a, '#timeline .msg.assistant:not(.live)')).filter((t) => /survived/.test(t)).pop();
         log(`agentSandbox restart: answered ${JSON.stringify(ans)} ${Date.now() - t0} ms after the save`);
         check(ans === 'Job: survived', ans === 'Ran: survived'
-          ? `the swap came only after the command ended (${Date.now() - t0} ms): nothing was cut off — a slow build? (fakeopenai's "sandbox restart" sleeps 8 s)`
+          ? `the command ended before the successor followed it (${Date.now() - t0} ms): nothing was cut off`
           : `the command went on across the swap as a job, and the successor followed it (${ans})`);
         const cut = await lastCard(a, 'bash');
         check(cut && /^went on as job \d+$/.test(cut.oc) && /\brun\b/.test(cut.tone) && /\bdone\b/.test(cut.st),
@@ -498,7 +507,9 @@ async function agentSandbox(browser) {
         await a.click('#timeline .tcard[data-tool="bash"] summary >> nth=-1');
         await shot(a, 'agent-sandbox-restart', { fullPage: false });
       } finally {
+        fs.writeFileSync(swapped, ''); // (the command ends whatever happened)
         fs.rmSync(bump, { force: true });
+        setTimeout(() => fs.rmSync(swapped, { force: true }), 1000).unref();
       }
     }
   } finally {
