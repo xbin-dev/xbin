@@ -74,6 +74,20 @@ import Testing
             for (k, want) in zip(keeps, c["kept"]?.arrayValue ?? []) {
                 #expect(PlanWords.keepTicks(cs, ticks: k) == ints(want), "\(who): kept \(k)")
             }
+            // the start lines' sign-ins (D268): which name one, what Apply sends of them, and the footer's count
+            #expect(cs.items.map(PlanWords.namesSignin) == (c["namesSignin"]?.arrayValue ?? []).compactMap(\.boolValue), "\(who): namesSignin")
+            for x in c["signin"]?.arrayValue ?? [] {
+                var lines: [Int: PlanWords.LineSignin] = [:]
+                for (k, l) in x["lines"]?.objectValue ?? [:] {
+                    lines[Int(k) ?? 0] = .init(without: l["without"]?.boolValue == true, signin: l["signin"]?.boolValue == true, trust: l["trust"]?.boolValue == true)
+                }
+                let tk = ints(x["ticks"])
+                let got = PlanWords.signinLines(cs, ticks: tk, lines: lines), want = x["sends"]
+                let seen = Dictionary(uniqueKeysWithValues: (want?["seen"]?.objectValue ?? [:]).map { (Int($0.key) ?? 0, $0.value["signInId"]?.stringValue ?? "") })
+                #expect(got.signin == ints(want?["signin"]) && got.trust == ints(want?["trust"]) && got.seen == seen, "\(who) \(tk) \(lines): \(got)")
+                let n = PlanWords.signinCount(cs, ticks: tk, lines: lines)
+                #expect(Int64(n) == x["count"]?.intValue && (n > 0 ? PlanWords.signinFoot(n) : "") == s(x, "foot"), "\(who) \(tk) \(lines): \(n)")
+            }
             // after Apply: the review closes itself only when every chosen line was applied and nothing waits
             let closes = try #require(c["closes"]?.arrayValue)
             #expect(closes.count == 4, "\(who)")

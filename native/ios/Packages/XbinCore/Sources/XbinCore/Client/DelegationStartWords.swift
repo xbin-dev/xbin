@@ -190,8 +190,32 @@ public enum StartWords {
     /// (device-message). An xbind that says none is older: the app sends it
     /// only what it takes and declines what it couldn't hold the app to.
     /// …and since D266 the text's length for a tile call's, a new tile's, a
-    /// web page's and an MCP tool's text too (seen-text-kinds: ``boundText``).
-    public static let currentTakes: Set<String> = ["seen-text", "seen-session", "retry-continue", "device-message", "seen-text-kinds"]
+    /// web page's and an MCP tool's text too (seen-text-kinds: ``boundText``);
+    /// since D268 an approval that accepts the sign-in a start names
+    /// (``signinStart``) and a plan's apply that says which sign-in each line
+    /// showed (``planSeen``); since D269 a denial's words (``denyNote``).
+    public static let currentTakes: Set<String> = ["seen-text", "seen-session", "retry-continue", "device-message", "seen-text-kinds", signinStart, denyNote, planSeen]
+
+    /// The approve's word (knows) that approving a start accepts the saved
+    /// sign-in its sheet named (D268; the web's SIGNIN_START): with it xbind
+    /// puts the sign-in it offers (held to `seen.signInId`) into the session
+    /// unless the approval says `signin: false` — "Start without my sign-in".
+    public static let signinStart = "signin-with-start"
+    /// `takes`: a deny and a reject take `{note}`, the person's words for
+    /// their agent (D269) — sent only where listed (an older xbind reads the
+    /// body strictly).
+    public static let denyNote = "deny-note"
+    /// `takes`: a plan's apply says, per line in `signin`, which saved sign-in
+    /// its review showed (`seen: {"<n>": {signInId}}`, D268).
+    public static let planSeen = "plan-seen"
+
+    /// The start's Start is the acceptance of the sign-in it names (D268):
+    /// xbind filed it so (`preview.session.signInWithStart`) and takes the
+    /// word that says it. A start an older xbind filed — or one filed by an
+    /// xbind that doesn't take the word — keeps its line to tick (D267).
+    public static func withStart(_ r: DelegateRequest, takes: Set<String> = currentTakes) -> Bool {
+        r.kind == .session && session(r)["signInWithStart"]?.boolValue == true && takes.contains(signinStart)
+    }
 
     /// The word in `takes` that an approve's `seen.textLen` is held for the
     /// kinds ``boundText`` reads (D266): with it, a sheet and a row of those
@@ -310,9 +334,11 @@ public enum StartWords {
         let s = session(r)
         guard var o = s.objectValue else { return r }
         if let c = continuing(s, pick) {
-            // continuing the session there: its own sign-in, a fact of that session (D251: no tick again)
+            // continuing the session there: its own sign-in, a fact of that session (D251: no tick again, nothing
+            // accepted: D268)
             o["signInId"] = .string(str(c["signInId"]))
             o["signInTrust"] = .null
+            o["signInWithStart"] = false
             return with(r, o)
         }
         guard let h = harnesses(s).first(where: { str($0["id"]) == pick.harness }) else { return r }
@@ -462,6 +488,9 @@ public enum StartWords {
         let ps = session(picked(r, pick))
         var seen: [String: JSONValue] = ["signInId": .string(str(ps["signInId"])), "net": .string(str(ps["net"]))]
         var out: [String: JSONValue] = ["knows": ["continue"]]
+        // approving a new session is accepting the sign-in it names (D268): said, and held to seen.signInId — a continue
+        // carries its session's own (D251); an xbind that doesn't take the word keeps the tick
+        if withStart(r, takes: takes), continuing(s, pick) == nil { out["knows"] = ["continue", .string(signinStart)] }
         if DelegateRequest.resumes(s) { // a resume picks its mode again, nothing else (D251 review M2)
             out["seen"] = .object(seen)
             out["mode"] = .string(pick.mode)
@@ -502,6 +531,20 @@ public enum StartWords {
         return out
     }
 
+    /// An approve body of `base` (``DelegationWords/approveBody``'s) with a
+    /// start's pick (``pickBody``'s) over it — their `knows` and `seen`
+    /// joined, never one dropped for the other (the web's joinBody, D268).
+    public static func joinBody(_ base: [String: JSONValue], _ pick: [String: JSONValue]) -> [String: JSONValue] {
+        var out = base.merging(pick) { _, new in new }
+        if let b = base["knows"]?.arrayValue, let p = pick["knows"]?.arrayValue {
+            var seen = Set<JSONValue>(), knows: [JSONValue] = []
+            for k in p + b where seen.insert(k).inserted { knows.append(k) }
+            out["knows"] = .array(knows)
+        }
+        if let b = base["seen"]?.objectValue, let p = pick["seen"]?.objectValue { out["seen"] = .object(b.merging(p) { _, new in new }) }
+        return out
+    }
+
     /// What the sheet's Allow sends: `base` (``DelegationWords/approveBody``'s
     /// `{grant, scope?, unseen?}`) with the pick, how much of the text it
     /// sends was on screen (a start's brief, a message; a Try again's too:
@@ -516,7 +559,7 @@ public enum StartWords {
     public static func sheetBody(_ r: DelegateRequest, pick: StartPick?, onScreen: String, base: JSONValue = ["grant": "once"],
                                  takes: Set<String> = currentTakes) -> JSONValue {
         var body = base.objectValue ?? [:]
-        if let pick { body.merge(pickBody(r, pick, takes: takes)) { _, new in new } }
+        if let pick { body = joinBody(body, pickBody(r, pick, takes: takes)) }
         // (an xbind before D252 reads an approve strictly: the length goes only to one that takes it; the other kinds' bound
         // text to one that says it holds it there too — D266)
         if takes.contains(seenText), r.kind == .message || r.kind == .session || (!boundText(r).isEmpty && takes.contains(seenTextKinds)) {
@@ -584,20 +627,51 @@ public enum StartWords {
     /// Sign-in row (the web's sessionRows' `signin`). A row of Needs you
     /// never starts such a start (D266): it is Deny and Review… there. The
     /// web's signinDecision — the one predicate.
-    public static func signinDecision(_ r: DelegateRequest, pick: StartPick? = nil) -> Bool {
+    public static func signinDecision(_ r: DelegateRequest, pick: StartPick? = nil, takes: Set<String> = currentTakes) -> Bool {
         guard r.kind == .session else { return false }
         let s = session(picked(r, pick ?? pickOf(r)))
+        // its Start accepts the sign-in it names (D268): only a trust line is left to ask
+        if signinWith(r, pick: pick, takes: takes) != nil { return truthy(s["signInTrust"]) }
         let offered = !(s["signInId"]?.stringValue ?? "").isEmpty
         let needed = s["signIn"]?.stringValue == "needed" && s["provider"]?.stringValue != nil
         return offered || needed || truthy(s["signInTrust"])
     }
 
+    /// The saved sign-in approving a start accepts (D268; the web's
+    /// signinWith).
+    public struct SigninWith: Sendable, Equatable {
+        /// The sign-in's id — the chrome names it from the person's own list.
+        public var id: String
+        /// The coding agent's name.
+        public var name: String
+        /// The tile's trust question, a separate answer (nil none): the web's
+        /// sheet's line — in the app, without it the session runs without
+        /// the sign-in.
+        public var trust: JSONValue?
+    }
+
+    /// The saved sign-in approving the start as picked accepts — where xbind
+    /// says its Start is the acceptance (``withStart``) and names one for the
+    /// coding agent picked (`signInId`). nil for anything else: a session the
+    /// start continues (it carries its own), a pick that names none, and a
+    /// start an older xbind filed (its line is ticked: ``signinTick``).
+    public static func signinWith(_ r: DelegateRequest, pick: StartPick? = nil, takes: Set<String> = currentTakes) -> SigninWith? {
+        guard withStart(r, takes: takes) else { return nil }
+        let pk = pick ?? pickOf(r)
+        if continuing(session(r), pk) != nil { return nil }
+        let ps = session(picked(r, pk))
+        guard let id = ps["signInId"]?.stringValue, !id.isEmpty else { return nil }
+        let t = ps["signInTrust"]
+        return SigninWith(id: id, name: nonEmpty(str(ps["providerName"])) ?? nonEmpty(str(ps["provider"])) ?? "coding agent", trust: t?.objectValue != nil ? t : nil)
+    }
+
     /// The saved sign-in's own tick is the start's ONE sign-in decision: a
     /// saved sign-in is offered and no trust line comes with it (the web's
-    /// signinTick, D267). The web's row of Waiting for you carries that
+    /// signinTick, D267) — never on a start whose Start accepts the sign-in
+    /// (D268: no tick). The web's row of Waiting for you carries that
     /// tick; the app's row doesn't (``RowWords/appRowAllow``): its sheet does.
-    public static func signinTick(_ r: DelegateRequest, pick: StartPick? = nil) -> Bool {
-        guard r.kind == .session else { return false }
+    public static func signinTick(_ r: DelegateRequest, pick: StartPick? = nil, takes: Set<String> = currentTakes) -> Bool {
+        guard r.kind == .session, !withStart(r, takes: takes) else { return false }
         let s = session(picked(r, pick ?? pickOf(r)))
         return !(s["signInId"]?.stringValue ?? "").isEmpty && !truthy(s["signInTrust"])
     }
@@ -610,43 +684,87 @@ public enum StartWords {
             "\(name) would start signed out, and your workspace agent can't sign it in. Use your sign-in for this session above, or sign in there. Started signed out, it waits for you to sign in, its brief held until you do."
         }
         public static let start = "Start signed out — it will wait for you to sign in"
+        /// The web's row, where its tick would sign it in.
+        public static func row(_ name: String) -> String { "\(name) would start signed out. Tick your sign-in to start it here." }
+        /// The web's row, where there is no saved sign-in to tick.
+        public static func review(_ name: String) -> String { "\(name) isn't signed in here — Review… to sign in" }
+        /// A start that names the sign-in, its person chose "Start without my
+        /// sign-in" (D268).
+        public static func without(_ name: String) -> String {
+            "Without your sign-in \(name) would start signed out, and your workspace agent can't sign it in. Started signed out, it waits for you to sign in, its brief held until you do."
+        }
     }
 
     /// The coding agent's name when the start as picked would begin signed
     /// out — xbind says it needs a sign-in (`signIn` "needed") and no saved
-    /// sign-in is ticked for it — else "". Not for a session the start
-    /// continues (it has its own), nor a Try again. The web's signedOutStart.
-    public static func signedOutStart(_ r: DelegateRequest, pick: StartPick?, signinTicked: Bool = false) -> String {
+    /// sign-in goes in: none is ticked for it (an older xbind's start), or
+    /// its person starts it without the one its Start would accept (D268:
+    /// `without`) — else "". Not for a session the start continues (it has
+    /// its own), nor a Try again. The web's signedOutStart.
+    public static func signedOutStart(_ r: DelegateRequest, pick: StartPick?, signinTicked: Bool = false, without: Bool = false,
+                                      takes: Set<String> = currentTakes) -> String {
         guard r.kind == .session, r.state != .failed else { return "" }
         let p = pick.map { picked(r, $0) } ?? r
         let s = session(p)
         if truthy(s["continuing"]) { return "" }
         if let pick, let c = contOf(s), pick.cont, pick.harness == str(c["provider"]) { return "" }
-        guard s["signIn"]?.stringValue == "needed", !(signinTicked && !str(s["signInId"]).isEmpty) else { return "" }
+        let id = str(s["signInId"])
+        let signed = withStart(p, takes: takes) ? !id.isEmpty && !without : signinTicked && !id.isEmpty
+        guard s["signIn"]?.stringValue == "needed", !signed else { return "" }
         return nonEmpty(str(s["providerName"])) ?? nonEmpty(str(s["provider"])) ?? "The coding agent"
     }
 
     /// The saved sign-in this app may tick onto a start as picked (D267, the
     /// app's since D266): the one xbind OFFERS for that coding agent
     /// (`signInId`) — only where it asks no trust (`signInTrust`: that line is
-    /// the web's sheet's) and the start doesn't continue a session (that one
-    /// keeps its own); "" none. Ticked, the approval carries `signin: true`
+    /// the web's sheet's), the start doesn't continue a session (that one
+    /// keeps its own) and its Start isn't the acceptance (D268: a warning,
+    /// ``signinWith``); "" none. Ticked, the approval carries `signin: true`
     /// (``DelegationWords/approveBody``'s `signin`), never by default.
-    public static func tickableSignIn(_ r: DelegateRequest, pick: StartPick) -> String {
-        guard r.kind == .session, r.isDecidable, continuing(session(r), pick) == nil else { return "" }
+    public static func tickableSignIn(_ r: DelegateRequest, pick: StartPick, takes: Set<String> = currentTakes) -> String {
+        guard r.kind == .session, r.isDecidable, continuing(session(r), pick) == nil, !withStart(r, takes: takes) else { return "" }
         let s = session(picked(r, pick))
         guard !truthy(s["signInTrust"]) else { return "" }
         return str(s["signInId"])
     }
 
-    /// The line a start's saved sign-in is ticked by, its warning and what
-    /// the session runs on without it — the web's offerWords.
-    public static func offerWords(name: String, without: String) -> (runs: String, line: String, warn: String) {
+    /// A start's sign-in on xbin's approval (the web's offerWords): what the
+    /// session runs on without it; an older xbind's start's line to tick and
+    /// its warning; and where approving the start is accepting it (D268) the
+    /// red warning — no tick.
+    public struct OfferWords: Sendable, Equatable {
+        /// What the session runs on without the sign-in.
+        public var runs: String
+        /// An older xbind's start: the line to tick (the sign-in's name drawn after it).
+        public var line: String
+        /// …and why it is a warned line.
+        public var warn: String
+        /// D268: what the session runs on, stated (the sign-in's name drawn after it, a chip of its own).
+        public var fact: String
+        /// …why that is a risk, in one sentence.
+        public var risk: String
+        /// The sheet's one quiet control to start without it.
+        public var optOut: String
+        /// What the sheet then says instead.
+        public var optedOut: String
+        /// The control that takes the opt-out back.
+        public var optIn: String
+    }
+
+    public static func offerWords(name: String, without: String) -> OfferWords {
         let n = name.isEmpty ? "coding agent" : name
         let runs = without == "connector" ? "Runs on the workspace's model." : without == "own" ? "Runs on this tile's own \(n) login."
             : without == "needed" ? "Starts signed out: \(n) isn't served by the workspace's model here." : "Runs without your saved sign-in."
-        return (runs, "Use my \(n) sign-in for this session", "Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.")
+        return OfferWords(runs: runs, line: "Use my \(n) sign-in for this session",
+                          warn: "Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.",
+                          fact: "This session runs on your \(n) sign-in.",
+                          risk: "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.",
+                          optOut: "Start without my sign-in", optedOut: "Starts without your sign-in. \(runs)", optIn: "Use my sign-in")
     }
+
+    /// The trust line's words where approving a start accepts its sign-in
+    /// (the web's trustWords' `untrusted`).
+    public static let trustUntrusted = "Without it, the session starts without your sign-in."
 
     // MARK: A session that waits for its person's sign-in (D267)
 

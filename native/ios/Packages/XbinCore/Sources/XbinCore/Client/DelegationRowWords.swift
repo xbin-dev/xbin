@@ -8,7 +8,9 @@ import Foundation
 // THE RULE: a row offers Allow only where the row itself shows everything
 // the approval binds, as xbind reads it — and allows exactly what the sheet
 // would allow as it first shows (once, its preselection, no tick, nothing
-// remembered). Anything the sheet would ask a choice of, warn about, or
+// remembered) — a start that names a saved sign-in its Start accepts
+// (D268) with that sign-in, its warning on the row as on the sheet.
+// Anything the sheet would ask a choice of, warn about, or
 // show that a row can't, keeps the row at Deny and Review…. Deny (Reject
 // for a plan or admin changes) is on every row that decides: denying needs
 // no reading. When in doubt, no Allow.
@@ -52,6 +54,21 @@ public struct RowAllow: Sendable, Equatable {
     /// line, unticked. The app's row never does — such a start is its
     /// sheet's (``RowWords/appRowAllow``), where the tick is.
     public var tick: Bool = false
+    /// The saved sign-in its Start accepts (D268, ``StartWords/signinWith``):
+    /// the sheet's red warning, on the row — and Start uses it. nil for
+    /// anything else.
+    public var signin: RowSignin?
+}
+
+/// A start's sign-in as its row warns of it (D268; the web's row's
+/// `signin`): which saved sign-in (named from the person's own list by id),
+/// the coding agent, and the sheet's words.
+public struct RowSignin: Sendable, Equatable {
+    public var id: String
+    public var name: String
+    /// "This session runs on your Claude Code sign-in."
+    public var fact: String
+    public var risk: String
 }
 
 public enum RowWords {
@@ -90,7 +107,7 @@ public enum RowWords {
 
     /// The Allow a row of Needs you offers for a pending request, or nil
     /// (Deny and Review… only).
-    public static func rowAllow(_ r: DelegateRequest) -> RowAllow? {
+    public static func rowAllow(_ r: DelegateRequest, takes: Set<String> = StartWords.currentTakes) -> RowAllow? {
         guard r.state == .pending, rowKinds.contains(r.kind) else { return nil }
         let p: JSONValue = r.preview.objectValue != nil ? r.preview : .object([:])
         // the sheet says what it may come from, or the warning
@@ -104,7 +121,7 @@ public enum RowWords {
         case .template: return templateRow(r, p, base)
         case .web: return webRow(r, base)
         case .mcp: return mcpRow(r, base)
-        default: return startRow(r, p, base)
+        default: return startRow(r, p, base, takes)
         }
     }
 
@@ -162,15 +179,16 @@ public enum RowWords {
     // nothing else the sheet would have its person choose: no sign-in decision but the saved sign-in's own tick
     // (signinDecision, signinTick: no trust line, no sign-in first), no Home question, no bypass mode, no suggestion not
     // taken, no resume or session to continue (the continue's own row), nothing the sheet doesn't show (a VM, a GPU).
-    // The web's row draws that tick; here it only marks the row (tick), which the app leaves to its sheet (appRowAllow)
-    private static func startRow(_ r: DelegateRequest, _ p: JSONValue, _ base: RowAllow) -> RowAllow? {
+    // The web's row draws that tick; here it only marks the row (tick), which the app leaves to its sheet (appRowAllow).
+    // A start whose Start accepts the sign-in it names (D268) carries signin: the sheet's warning, drawn on the row
+    private static func startRow(_ r: DelegateRequest, _ p: JSONValue, _ base: RowAllow, _ takes: Set<String>) -> RowAllow? {
         let s = p["session"] ?? .object([:])
         let hs = s["choices"]?["harnesses"]?.arrayValue ?? []
         let t = StartWords.truthy
         let pick = StartWords.pickOf(r)
-        let tick = StartWords.signinTick(r, pick: pick)
+        let tick = StartWords.signinTick(r, pick: pick, takes: takes)
         guard !hs.isEmpty, !t(s["continue"]), !t(s["resume"]), !t(s["modeNotTaken"]), !t(s["resumeModeNotTaken"]), !t(s["vm"]), !t(s["gpu"]),
-              homeQuestion(r) == nil, !StartWords.signinDecision(r, pick: pick) || tick else { return nil }
+              homeQuestion(r) == nil, !StartWords.signinDecision(r, pick: pick, takes: takes) || tick else { return nil }
         guard let h = hs.first(where: { $0["id"]?.stringValue == pick.harness }),
               let mode = (h["modes"]?.arrayValue ?? []).first(where: { $0["id"]?.stringValue == pick.mode }), !t(mode["explicit"]) else { return nil }
         let eff = StartWords.picked(r, pick)
@@ -186,11 +204,14 @@ public enum RowWords {
         a.parts = ([rows.network, rows.others] + (home != nil && home?["mode"]?.stringValue != "own" ? [freshHome] : []) + [rows.briefBy]).filter { !$0.isEmpty }
         a.textLabel = "What it will be told"; a.text = rows.brief; a.empty = "(nothing: it starts without a message)"
         a.byXbin = s["briefBy"]?.stringValue == "xbin"
-        var body = DelegationWords.approveBody(eff, choice: .once).objectValue ?? [:]
-        body.merge(StartWords.pickBody(r, pick)) { _, new in new }
-        a.body = .object(body)
+        // (the sheet's: sheetBody over allowBase — their knows and seen joined)
+        a.body = .object(StartWords.joinBody(DelegationWords.approveBody(eff, choice: .once, takes: takes).objectValue ?? [:], StartWords.pickBody(r, pick, takes: takes)))
         a.seenText = true
         a.tick = tick
+        if let sw = StartWords.signinWith(r, pick: pick, takes: takes) {
+            let w = StartWords.offerWords(name: sw.name, without: "")
+            a.signin = RowSignin(id: sw.id, name: sw.name, fact: w.fact, risk: w.risk)
+        }
         return a
     }
 
@@ -229,7 +250,8 @@ public enum RowWords {
     /// xbind can't hold to what the row shows is the sheet's — and so is a
     /// start with a saved sign-in to tick: the app's row carries no tick.
     public static func appRowAllow(_ r: DelegateRequest, takes: Set<String> = StartWords.currentTakes) -> RowAllow? {
-        guard let a = rowAllow(r), !a.tick, takes.contains(StartWords.seenText), StartWords.appRowFits(a.text) else { return nil }
+        // (a start whose Start accepts the sign-in it names has no tick: its row offers Start with the warning, D268)
+        guard let a = rowAllow(r, takes: takes), !a.tick, takes.contains(StartWords.seenText), StartWords.appRowFits(a.text) else { return nil }
         if a.kind == "start" {
             guard StartWords.olderRefusal(r, pick: StartWords.pickOf(r), takes: takes).isEmpty else { return nil }
         } else if !takes.contains(StartWords.seenTextKinds) {

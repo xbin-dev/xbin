@@ -101,10 +101,33 @@ import Testing
                 let ticked = StartWords.sheetBody(r, pick: pick, onScreen: DelegationWords.clipText(brief, all: true).text,
                                                   base: DelegationWords.approveBody(picked, choice: .once, signin: true))
                 #expect(ticked == state["allowTicked"], "\(id): \(ticked)")
-                // the app ticks only what xbind offers with no trust line, never on a continue (that session keeps its own)
+                // the app ticks only what xbind offers with no trust line, never on a continue (that session keeps its own) and
+                // never on a start whose Start accepts the sign-in (D268: a warning)
                 let tick = StartWords.tickableSignIn(r, pick: pick)
                 let ps2 = picked.session
-                #expect(tick == (r.isDecidable && !view.continuing && ps2["signInTrust"]?.objectValue == nil ? s(ps2, "signInId") : ""), "\(id): the tick \(tick)")
+                #expect(tick == (r.isDecidable && !view.continuing && ps2["signInTrust"]?.objectValue == nil && !StartWords.withStart(r) ? s(ps2, "signInId") : ""),
+                        "\(id): the tick \(tick)")
+
+                // the sign-in its Start accepts (D268), the tick an older xbind's start has instead, and "Start without my
+                // sign-in": what Start then sends, and whether it would then begin signed out
+                let with = StartWords.signinWith(r, pick: pick), want = state["signinWith"]
+                if let want, !want.isNull {
+                    let w = try #require(with, "\(id): its Start accepts the sign-in")
+                    #expect(w.id == s(want, "id") && w.name == s(want, "name") && (w.trust != nil) == (want["trust"]?.objectValue != nil), "\(id): \(w)")
+                    #expect(w.trust == (want["trust"]?.objectValue != nil ? want["trust"] : nil), "\(id): its trust question")
+                } else {
+                    #expect(with == nil, "\(id): no sign-in accepted by Start")
+                }
+                #expect(StartWords.signinTick(r, pick: pick) == (state["signinTick"].map { !$0.isNull } ?? false), "\(id): signinTick")
+                #expect(StartWords.signedOutStart(r, pick: pick, without: true) == s(state, "signedOutWithout"), "\(id): signed out, without")
+                let without = StartWords.sheetBody(r, pick: pick, onScreen: DelegationWords.clipText(brief, all: true).text,
+                                                   base: DelegationWords.approveBody(picked, choice: .once, without: true))
+                #expect(without == state["allowWithout"], "\(id): without \(without)")
+                // an xbind that doesn't take the word: the start keeps yesterday's tick, and nothing says the word
+                let older = StartWords.currentTakes.subtracting([StartWords.signinStart])
+                #expect(StartWords.signinWith(r, pick: pick, takes: older) == nil, "\(id)")
+                let oldBody = StartWords.sheetBody(r, pick: pick, onScreen: brief, base: DelegationWords.approveBody(picked, choice: .once, takes: older), takes: older)
+                #expect(oldBody["knows"]?.arrayValue?.contains(.string(StartWords.signinStart)) != true && oldBody["signin"] == nil, "\(id): \(oldBody)")
             }
         }
     }
@@ -193,6 +216,18 @@ import Testing
         #expect(DelegationWords.modeFact == s(w, "modeFact") && DelegationWords.failedHead == s(w, "failedHead") && DelegationWords.tryAgain == s(w, "tryAgain"))
         #expect(StartWords.seenText == s(w, "seenText"))
         #expect(StartWords.SignedOut.line("Claude Code") == s(w["signedOut"], "line") && StartWords.SignedOut.start == s(w["signedOut"], "start"))
+        #expect(StartWords.SignedOut.row("Claude Code") == s(w["signedOut"], "row") && StartWords.SignedOut.review("Claude Code") == s(w["signedOut"], "review"))
+        #expect(StartWords.SignedOut.without("Gemini CLI") == s(w["signedOut"], "without"))
+        // a start's sign-in on the approval: the tick an older xbind's start has, and since D268 the warning (D230, D268)
+        let offers = try #require(w["offer"]?.arrayValue)
+        #expect(offers.count >= 5)
+        for o in offers {
+            let got = StartWords.offerWords(name: s(o, "name"), without: s(o, "without")), ww = o["words"]
+            #expect(got.runs == s(ww, "runs") && got.line == s(ww, "line") && got.warn == s(ww, "warn"), "\(s(o, "without")): \(got)")
+            #expect(got.fact == s(ww, "fact") && got.risk == s(ww, "risk") && got.optOut == s(ww, "optOut") && got.optedOut == s(ww, "optedOut") && got.optIn == s(ww, "optIn"),
+                    "\(s(o, "without")): \(got)")
+        }
+        #expect(StartWords.signinStart == s(w, "signinStart") && StartWords.trustUntrusted == s(w, "trustUntrusted"))
         for (k, n) in [("appRowLines", StartWords.appRowLines), ("appRowChars", StartWords.appRowChars), ("rowFitLines", StartWords.rowFitLines),
                        ("rowFitChars", StartWords.rowFitChars), ("rowLines", StartWords.rowLines), ("rowChars", StartWords.rowChars)] {
             #expect(Int64(n) == w[k]?.intValue, "\(k)")

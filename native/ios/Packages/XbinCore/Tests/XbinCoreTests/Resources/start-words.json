@@ -396,6 +396,28 @@
       "harness": "claude",
       "model": "",
       "mode": "auto"
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "claude",
+      "model": "",
+      "mode": "auto"
      }
     },
     {
@@ -594,6 +616,29 @@
      "allowTicked": {
       "grant": "once",
       "signin": true,
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto",
+      "remember": true
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
       "knows": [
        "continue",
        "seen-text"
@@ -819,6 +864,29 @@
       "model": "opus",
       "mode": "default",
       "remember": true
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "default",
+      "remember": true
      }
     },
     {
@@ -1015,6 +1083,28 @@
      "allowTicked": {
       "grant": "once",
       "signin": true,
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "default"
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
       "knows": [
        "continue",
        "seen-text"
@@ -1230,6 +1320,25 @@
       "model": "",
       "mode": "agent",
       "remember": true
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "codex",
+      "model": "",
+      "mode": "agent",
+      "remember": true
      }
     },
     {
@@ -1419,6 +1528,25 @@
       ""
      ],
      "allowTicked": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "codex",
+      "model": "",
+      "mode": "agent-full-access",
+      "remember": true
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
       "grant": "once",
       "knows": [
        "continue",
@@ -1649,6 +1777,25 @@
       "model": "",
       "mode": "autoEdit",
       "remember": true
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "Gemini CLI",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 83
+      },
+      "harness": "gemini",
+      "model": "",
+      "mode": "autoEdit",
+      "remember": true
      }
     },
     {
@@ -1852,6 +1999,25 @@
       "model": "",
       "mode": "",
       "remember": true
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "opencode",
+      "model": "",
+      "mode": "",
+      "remember": true
      }
     },
     {
@@ -2041,6 +2207,25 @@
       ""
      ],
      "allowTicked": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "opencode",
+      "model": "",
+      "mode": "plan",
+      "remember": true
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
       "grant": "once",
       "knows": [
        "continue",
@@ -2449,6 +2634,24 @@
       "harness": "codex",
       "model": "xbin/big",
       "mode": "agent"
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "codex",
+      "model": "xbin/big",
+      "mode": "agent"
      }
     },
     {
@@ -2635,6 +2838,25 @@
       ""
      ],
      "allowTicked": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "codex",
+      "model": "xbin/big",
+      "mode": "agent-full-access",
+      "remember": true
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
       "grant": "once",
       "knows": [
        "continue",
@@ -2850,6 +3072,29 @@
      "allowTicked": {
       "grant": "once",
       "signin": true,
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "claude",
+      "model": "",
+      "mode": "auto",
+      "remember": true
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
       "knows": [
        "continue",
        "seen-text"
@@ -3223,6 +3468,28 @@
        "textLen": 158
       },
       "continue": true
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "harness": "claude",
+       "mode": "auto",
+       "textLen": 158
+      },
+      "continue": true
      }
     },
     {
@@ -3432,6 +3699,29 @@
      "allowTicked": {
       "grant": "once",
       "signin": true,
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 158
+      },
+      "continue": false,
+      "harness": "claude",
+      "model": "",
+      "mode": "auto"
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
       "knows": [
        "continue",
        "seen-text"
@@ -3678,6 +3968,26 @@
       "model": "",
       "mode": "autoEdit",
       "remember": true
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "Gemini CLI",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 158
+      },
+      "continue": false,
+      "harness": "gemini",
+      "model": "",
+      "mode": "autoEdit",
+      "remember": true
      }
     },
     {
@@ -3818,6 +4128,28 @@
      "allowTicked": {
       "grant": "once",
       "signin": true,
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "harness": "claude",
+       "mode": "auto",
+       "textLen": 158
+      },
+      "continue": true
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
       "knows": [
        "continue",
        "seen-text"
@@ -4190,6 +4522,28 @@
        "textLen": 206
       },
       "continue": true
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "harness": "claude",
+       "mode": "auto",
+       "textLen": 206
+      },
+      "continue": true
      }
     }
    ]
@@ -4540,6 +4894,24 @@
        "textLen": 16
       },
       "continue": true
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "harness": "opencode",
+       "mode": "build",
+       "textLen": 16
+      },
+      "continue": true
      }
     },
     {
@@ -4747,6 +5119,29 @@
      "allowTicked": {
       "grant": "once",
       "signin": true,
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 16
+      },
+      "continue": false,
+      "harness": "claude",
+      "model": "",
+      "mode": "auto"
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
       "knows": [
        "continue",
        "seen-text"
@@ -5119,6 +5514,28 @@
        "textLen": 158
       },
       "continue": true
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "harness": "claude",
+       "mode": "auto",
+       "textLen": 158
+      },
+      "continue": true
      }
     }
    ]
@@ -5473,6 +5890,28 @@
        "textLen": 158
       },
       "continue": true
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "harness": "claude",
+       "mode": "auto",
+       "textLen": 158
+      },
+      "continue": true
      }
     }
    ]
@@ -5703,6 +6142,26 @@
        "textLen": 83
       },
       "mode": "auto"
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
+      "mode": "auto"
      }
     },
     {
@@ -5856,6 +6315,26 @@
        "textLen": 83
       },
       "mode": "default"
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
+      "mode": "default"
      }
     }
    ]
@@ -5991,6 +6470,22 @@
      "allowTicked": {
       "grant": "once",
       "signin": true,
+      "knows": [
+       "seen-text"
+      ],
+      "seen": {
+       "textLen": 83
+      }
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
       "knows": [
        "seen-text"
       ],
@@ -6394,6 +6889,23 @@
       "harness": "codex",
       "model": "xbin/big",
       "mode": "read-only"
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "codex",
+      "model": "xbin/big",
+      "mode": "read-only"
      }
     },
     {
@@ -6590,6 +7102,27 @@
      ],
      "allowTicked": {
       "signin": true,
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "claude",
+      "model": "",
+      "mode": "auto"
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
       "knows": [
        "continue",
        "seen-text"
@@ -6956,6 +7489,27 @@
      ],
      "allowTicked": {
       "signin": true,
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "harness": "claude",
+       "mode": "auto",
+       "textLen": 158
+      },
+      "continue": true
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
       "knows": [
        "continue",
        "seen-text"
@@ -7406,6 +7960,28 @@
       "harness": "claude",
       "model": "",
       "mode": "default"
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 158
+      },
+      "continue": false,
+      "harness": "claude",
+      "model": "",
+      "mode": "default"
      }
     },
     {
@@ -7540,6 +8116,27 @@
      ],
      "allowTicked": {
       "signin": true,
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "harness": "claude",
+       "mode": "auto",
+       "textLen": 158
+      },
+      "continue": true
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
       "knows": [
        "continue",
        "seen-text"
@@ -7758,6 +8355,28 @@
      ],
      "allowTicked": {
       "signin": true,
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 158
+      },
+      "continue": false,
+      "harness": "claude",
+      "model": "",
+      "mode": "default"
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
       "knows": [
        "continue",
        "seen-text"
@@ -8067,6 +8686,24 @@
       "harness": "gemini",
       "model": "",
       "mode": "autoEdit"
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "Gemini CLI",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "internet",
+       "textLen": 83
+      },
+      "harness": "gemini",
+      "model": "",
+      "mode": "autoEdit"
      }
     },
     {
@@ -8262,6 +8899,25 @@
       "model": "",
       "mode": "agent",
       "remember": true
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "codex",
+      "model": "",
+      "mode": "agent",
+      "remember": true
      }
     },
     {
@@ -8443,6 +9099,25 @@
       "Gemini CLI"
      ],
      "allowTicked": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "internet",
+       "textLen": 83
+      },
+      "harness": "gemini",
+      "model": "",
+      "mode": "autoEdit",
+      "remember": true
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "Gemini CLI",
+     "allowWithout": {
       "grant": "once",
       "knows": [
        "continue",
@@ -8855,6 +9530,3686 @@
       },
       "harness": "claude",
       "model": "",
+      "mode": "auto"
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 8206
+      },
+      "harness": "claude",
+      "model": "",
+      "mode": "auto"
+     }
+    }
+   ]
+  },
+  {
+   "json": {
+    "id": "rq_st_with",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "/api/xbin/term/sessions",
+    "tile": "apps/eui",
+    "body": "{\"cwd\":\"apps/eui\",\"kind\":\"agent\",\"prompt\":\"Goal: turn the eui page into a tic tac toe game.\\nDone when: two people can play it.\"}",
+    "bodyShown": true,
+    "bodySize": 120,
+    "bodySha256": "aa11",
+    "summary": "Start a tile agent on the game.",
+    "state": "pending",
+    "created": "2026-11-16T10:02:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/eui",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "net": "none",
+      "api": true,
+      "model": "",
+      "prompt": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+      "signIn": "connector",
+      "signInId": "si_9",
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modelsKnown": false,
+         "signIn": "connector",
+         "signInId": "si_9",
+         "modes": [
+          {
+           "id": "default",
+           "name": "Manual",
+           "asks": true
+          },
+          {
+           "id": "auto",
+           "name": "Auto",
+           "asks": false
+          },
+          {
+           "id": "bypassPermissions",
+           "name": "Bypass permissions",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus",
+           "from": "preference"
+          },
+          {
+           "id": "sonnet",
+           "from": "agent"
+          }
+         ]
+        },
+        {
+         "id": "codex",
+         "name": "Codex",
+         "defaultMode": "agent",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "net": "none",
+         "modes": [
+          {
+           "id": "read-only",
+           "name": "Ask for approval",
+           "asks": true
+          },
+          {
+           "id": "agent",
+           "name": "Approve for me",
+           "asks": false
+          },
+          {
+           "id": "agent-full-access",
+           "name": "Full access",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
+        },
+        {
+         "id": "gemini",
+         "name": "Gemini CLI",
+         "defaultMode": "autoEdit",
+         "modelsKnown": false,
+         "signIn": "needed",
+         "signInId": "si_1",
+         "net": "internet",
+         "signInTrust": {
+          "tile": "apps/eui",
+          "basis": "tb_1",
+          "ownerKind": "person",
+          "owner": "bob",
+          "ownerName": "Bob B.",
+          "editors": [
+           "carol"
+          ],
+          "allowed": true
+         },
+         "modes": [
+          {
+           "id": "default",
+           "name": "Ask before acting",
+           "asks": true
+          },
+          {
+           "id": "autoEdit",
+           "name": "Auto edit",
+           "asks": false
+          },
+          {
+           "id": "yolo",
+           "name": "YOLO",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          }
+         ]
+        },
+        {
+         "id": "opencode",
+         "name": "OpenCode",
+         "defaultMode": "",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "modes": [
+          {
+           "id": "",
+           "name": "its own default",
+           "asks": false
+          },
+          {
+           "id": "build",
+           "name": "build",
+           "asks": false
+          },
+          {
+           "id": "plan",
+           "name": "plan",
+           "asks": false
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/small",
+           "from": "tile"
+          }
+         ]
+        }
+       ]
+      },
+      "from": {
+       "harness": "tile",
+       "model": "default",
+       "mode": "default"
+      },
+      "signInWithStart": true
+     }
+    }
+   },
+   "states": [
+    {
+     "step": null,
+     "pick": {
+      "harness": "claude",
+      "model": "",
+      "mode": "auto",
+      "remember": false,
+      "cont": false,
+      "changed": [],
+      "defaulted": []
+     },
+     "view": {
+      "pickers": [
+       {
+        "id": "harness",
+        "label": "Coding agent",
+        "value": "claude",
+        "from": "remembered for this tile",
+        "options": [
+         {
+          "value": "claude",
+          "label": "Claude Code"
+         },
+         {
+          "value": "codex",
+          "label": "Codex"
+         },
+         {
+          "value": "gemini",
+          "label": "Gemini CLI"
+         },
+         {
+          "value": "opencode",
+          "label": "OpenCode"
+         }
+        ],
+        "warn": ""
+       },
+       {
+        "id": "model",
+        "label": "Model",
+        "value": "",
+        "from": "the default",
+        "options": [
+         {
+          "value": "",
+          "label": "its default"
+         },
+         {
+          "value": "opus",
+          "label": "opus"
+         },
+         {
+          "value": "sonnet",
+          "label": "sonnet (suggested by your agent)"
+         }
+        ],
+        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it."
+       },
+       {
+        "id": "mode",
+        "label": "Mode",
+        "value": "auto",
+        "from": "the default",
+        "options": [
+         {
+          "value": "default",
+          "label": "Manual, asks before acting"
+         },
+         {
+          "value": "auto",
+          "label": "Auto, acts without asking"
+         },
+         {
+          "value": "bypassPermissions",
+          "label": "Bypass permissions, skips every check"
+         }
+        ],
+        "note": "",
+        "warn": ""
+       }
+      ],
+      "cont": null,
+      "continuing": false,
+      "remember": {
+       "shown": true,
+       "label": "Remember for this tile",
+       "note": "Your next start here preselects what you changed.",
+       "keepsMode": true
+      },
+      "asks": false,
+      "modeChip": "acts without asking",
+      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "label": "Start",
+      "details": "POST /api/xbin/term/sessions"
+     },
+     "heading": {
+      "before": "Start a tile agent in ",
+      "strong": "Eui",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue",
+       "signin-with-start"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none"
+      },
+      "harness": "claude",
+      "model": "",
+      "mode": "auto"
+     },
+     "picked": {
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "model": "",
+      "net": "none",
+      "signIn": "connector",
+      "signInId": "si_9",
+      "trust": false
+     },
+     "session": {
+      "agent": "Claude Code",
+      "signin": {
+       "offer": true,
+       "id": "si_9",
+       "name": "Claude Code",
+       "without": "connector",
+       "trust": null,
+       "withStart": true
+      },
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": "auto"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": "",
+      "runs": "Runs on the workspace's model.",
+      "trustWhose": ""
+     },
+     "allow": [
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_9",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "claude",
+       "model": "",
+       "mode": "auto"
+      },
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_9",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "claude",
+       "model": "",
+       "mode": "auto"
+      }
+     ],
+     "signinDecision": false,
+     "signedOut": [
+      "",
+      ""
+     ],
+     "allowTicked": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "claude",
+      "model": "",
+      "mode": "auto"
+     },
+     "signinWith": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "trust": null
+     },
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "signin": false,
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "claude",
+      "model": "",
+      "mode": "auto"
+     }
+    },
+    {
+     "step": [
+      "harness",
+      "codex"
+     ],
+     "pick": {
+      "harness": "codex",
+      "model": "",
+      "mode": "agent",
+      "remember": true,
+      "cont": false,
+      "changed": [
+       "harness"
+      ],
+      "defaulted": [
+       "model",
+       "mode"
+      ]
+     },
+     "view": {
+      "pickers": [
+       {
+        "id": "harness",
+        "label": "Coding agent",
+        "value": "codex",
+        "from": "your pick",
+        "options": [
+         {
+          "value": "claude",
+          "label": "Claude Code"
+         },
+         {
+          "value": "codex",
+          "label": "Codex"
+         },
+         {
+          "value": "gemini",
+          "label": "Gemini CLI"
+         },
+         {
+          "value": "opencode",
+          "label": "OpenCode"
+         }
+        ],
+        "warn": ""
+       },
+       {
+        "id": "model",
+        "label": "Model",
+        "value": "",
+        "from": "the default",
+        "options": [
+         {
+          "value": "",
+          "label": "its default"
+         },
+         {
+          "value": "xbin/big",
+          "label": "xbin/big"
+         }
+        ],
+        "note": ""
+       },
+       {
+        "id": "mode",
+        "label": "Mode",
+        "value": "agent",
+        "from": "the default",
+        "options": [
+         {
+          "value": "read-only",
+          "label": "Ask for approval, asks before acting"
+         },
+         {
+          "value": "agent",
+          "label": "Approve for me, acts without asking"
+         },
+         {
+          "value": "agent-full-access",
+          "label": "Full access, skips every check"
+         }
+        ],
+        "note": "",
+        "warn": ""
+       }
+      ],
+      "cont": null,
+      "continuing": false,
+      "remember": {
+       "shown": true,
+       "label": "Remember for this tile",
+       "note": "Your next start here preselects what you changed.",
+       "keepsMode": true
+      },
+      "asks": false,
+      "modeChip": "acts without asking",
+      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "label": "Start",
+      "details": "POST /api/xbin/term/sessions"
+     },
+     "heading": {
+      "before": "Start a tile agent in ",
+      "strong": "Eui",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue",
+       "signin-with-start"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none"
+      },
+      "harness": "codex",
+      "model": "",
+      "mode": "agent",
+      "remember": true
+     },
+     "picked": {
+      "provider": "codex",
+      "providerName": "Codex",
+      "mode": "agent",
+      "asks": false,
+      "model": "",
+      "net": "none",
+      "signIn": "connector",
+      "signInId": "",
+      "trust": false
+     },
+     "session": {
+      "agent": "Codex",
+      "signin": null,
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": "agent"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": "",
+      "runs": "",
+      "trustWhose": ""
+     },
+     "allow": [
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "codex",
+       "model": "",
+       "mode": "agent",
+       "remember": true
+      },
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "codex",
+       "model": "",
+       "mode": "agent",
+       "remember": true
+      }
+     ],
+     "signinDecision": false,
+     "signedOut": [
+      "",
+      ""
+     ],
+     "allowTicked": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "codex",
+      "model": "",
+      "mode": "agent",
+      "remember": true
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "codex",
+      "model": "",
+      "mode": "agent",
+      "remember": true
+     }
+    },
+    {
+     "step": [
+      "harness",
+      "gemini"
+     ],
+     "pick": {
+      "harness": "gemini",
+      "model": "",
+      "mode": "autoEdit",
+      "remember": true,
+      "cont": false,
+      "changed": [
+       "harness"
+      ],
+      "defaulted": [
+       "model",
+       "mode"
+      ]
+     },
+     "view": {
+      "pickers": [
+       {
+        "id": "harness",
+        "label": "Coding agent",
+        "value": "gemini",
+        "from": "your pick",
+        "options": [
+         {
+          "value": "claude",
+          "label": "Claude Code"
+         },
+         {
+          "value": "codex",
+          "label": "Codex"
+         },
+         {
+          "value": "gemini",
+          "label": "Gemini CLI"
+         },
+         {
+          "value": "opencode",
+          "label": "OpenCode"
+         }
+        ],
+        "warn": ""
+       },
+       {
+        "id": "model",
+        "label": "Model",
+        "value": "",
+        "from": "the default",
+        "options": [
+         {
+          "value": "",
+          "label": "its default"
+         }
+        ],
+        "note": "Gemini CLI's own list shows in its session once it runs: these are the models xbin knows of it."
+       },
+       {
+        "id": "mode",
+        "label": "Mode",
+        "value": "autoEdit",
+        "from": "the default",
+        "options": [
+         {
+          "value": "default",
+          "label": "Ask before acting, asks before acting"
+         },
+         {
+          "value": "autoEdit",
+          "label": "Auto edit, acts without asking"
+         },
+         {
+          "value": "yolo",
+          "label": "YOLO, skips every check"
+         }
+        ],
+        "note": "",
+        "warn": ""
+       }
+      ],
+      "cont": null,
+      "continuing": false,
+      "remember": {
+       "shown": true,
+       "label": "Remember for this tile",
+       "note": "Your next start here preselects what you changed.",
+       "keepsMode": true
+      },
+      "asks": false,
+      "modeChip": "acts without asking",
+      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "label": "Start",
+      "details": "POST /api/xbin/term/sessions"
+     },
+     "heading": {
+      "before": "Start a tile agent in ",
+      "strong": "Eui",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue",
+       "signin-with-start"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet"
+      },
+      "harness": "gemini",
+      "model": "",
+      "mode": "autoEdit",
+      "remember": true
+     },
+     "picked": {
+      "provider": "gemini",
+      "providerName": "Gemini CLI",
+      "mode": "autoEdit",
+      "asks": false,
+      "model": "",
+      "net": "internet",
+      "signIn": "needed",
+      "signInId": "si_1",
+      "trust": true
+     },
+     "session": {
+      "agent": "Gemini CLI",
+      "signin": {
+       "offer": true,
+       "id": "si_1",
+       "name": "Gemini CLI",
+       "without": "needed",
+       "trust": {
+        "tile": "apps/eui",
+        "basis": "tb_1",
+        "ownerKind": "person",
+        "owner": "bob",
+        "ownerName": "Bob B.",
+        "editors": [
+         "carol"
+        ],
+        "allowed": true
+       },
+       "withStart": true
+      },
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": "autoEdit"
+      },
+      "network": "Network: internet",
+      "others": "It can call the tile APIs this tile is granted.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": "",
+      "runs": "Starts signed out: Gemini CLI isn't served by the workspace's model here.",
+      "trustWhose": "This tile belongs to bob (Bob B.). carol can also change it."
+     },
+     "allow": [
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_1",
+        "net": "internet",
+        "textLen": 83
+       },
+       "harness": "gemini",
+       "model": "",
+       "mode": "autoEdit",
+       "remember": true
+      },
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_1",
+        "net": "internet",
+        "textLen": 83
+       },
+       "harness": "gemini",
+       "model": "",
+       "mode": "autoEdit",
+       "remember": true
+      }
+     ],
+     "signinDecision": true,
+     "signedOut": [
+      "",
+      ""
+     ],
+     "allowTicked": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 83
+      },
+      "harness": "gemini",
+      "model": "",
+      "mode": "autoEdit",
+      "remember": true
+     },
+     "signinWith": {
+      "id": "si_1",
+      "name": "Gemini CLI",
+      "trust": {
+       "tile": "apps/eui",
+       "basis": "tb_1",
+       "ownerKind": "person",
+       "owner": "bob",
+       "ownerName": "Bob B.",
+       "editors": [
+        "carol"
+       ],
+       "allowed": true
+      }
+     },
+     "signinTick": null,
+     "signedOutWithout": "Gemini CLI",
+     "allowWithout": {
+      "grant": "once",
+      "signin": false,
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 83
+      },
+      "harness": "gemini",
+      "model": "",
+      "mode": "autoEdit",
+      "remember": true
+     }
+    },
+    {
+     "step": [
+      "harness",
+      "claude"
+     ],
+     "pick": {
+      "harness": "claude",
+      "model": "",
+      "mode": "auto",
+      "remember": true,
+      "cont": false,
+      "changed": [
+       "harness"
+      ],
+      "defaulted": [
+       "model",
+       "mode"
+      ]
+     },
+     "view": {
+      "pickers": [
+       {
+        "id": "harness",
+        "label": "Coding agent",
+        "value": "claude",
+        "from": "your pick",
+        "options": [
+         {
+          "value": "claude",
+          "label": "Claude Code"
+         },
+         {
+          "value": "codex",
+          "label": "Codex"
+         },
+         {
+          "value": "gemini",
+          "label": "Gemini CLI"
+         },
+         {
+          "value": "opencode",
+          "label": "OpenCode"
+         }
+        ],
+        "warn": ""
+       },
+       {
+        "id": "model",
+        "label": "Model",
+        "value": "",
+        "from": "the default",
+        "options": [
+         {
+          "value": "",
+          "label": "its default"
+         },
+         {
+          "value": "opus",
+          "label": "opus"
+         },
+         {
+          "value": "sonnet",
+          "label": "sonnet (suggested by your agent)"
+         }
+        ],
+        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it."
+       },
+       {
+        "id": "mode",
+        "label": "Mode",
+        "value": "auto",
+        "from": "the default",
+        "options": [
+         {
+          "value": "default",
+          "label": "Manual, asks before acting"
+         },
+         {
+          "value": "auto",
+          "label": "Auto, acts without asking"
+         },
+         {
+          "value": "bypassPermissions",
+          "label": "Bypass permissions, skips every check"
+         }
+        ],
+        "note": "",
+        "warn": ""
+       }
+      ],
+      "cont": null,
+      "continuing": false,
+      "remember": {
+       "shown": true,
+       "label": "Remember for this tile",
+       "note": "Your next start here preselects what you changed.",
+       "keepsMode": true
+      },
+      "asks": false,
+      "modeChip": "acts without asking",
+      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "label": "Start",
+      "details": "POST /api/xbin/term/sessions"
+     },
+     "heading": {
+      "before": "Start a tile agent in ",
+      "strong": "Eui",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue",
+       "signin-with-start"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none"
+      },
+      "harness": "claude",
+      "model": "",
+      "mode": "auto",
+      "remember": true
+     },
+     "picked": {
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "model": "",
+      "net": "none",
+      "signIn": "connector",
+      "signInId": "si_9",
+      "trust": false
+     },
+     "session": {
+      "agent": "Claude Code",
+      "signin": {
+       "offer": true,
+       "id": "si_9",
+       "name": "Claude Code",
+       "without": "connector",
+       "trust": null,
+       "withStart": true
+      },
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": "auto"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": "",
+      "runs": "Runs on the workspace's model.",
+      "trustWhose": ""
+     },
+     "allow": [
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_9",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "claude",
+       "model": "",
+       "mode": "auto",
+       "remember": true
+      },
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_9",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "claude",
+       "model": "",
+       "mode": "auto",
+       "remember": true
+      }
+     ],
+     "signinDecision": false,
+     "signedOut": [
+      "",
+      ""
+     ],
+     "allowTicked": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "claude",
+      "model": "",
+      "mode": "auto",
+      "remember": true
+     },
+     "signinWith": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "trust": null
+     },
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "signin": false,
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "claude",
+      "model": "",
+      "mode": "auto",
+      "remember": true
+     }
+    },
+    {
+     "step": [
+      "mode",
+      "default"
+     ],
+     "pick": {
+      "harness": "claude",
+      "model": "",
+      "mode": "default",
+      "remember": true,
+      "cont": false,
+      "changed": [
+       "harness",
+       "mode"
+      ],
+      "defaulted": [
+       "model"
+      ]
+     },
+     "view": {
+      "pickers": [
+       {
+        "id": "harness",
+        "label": "Coding agent",
+        "value": "claude",
+        "from": "your pick",
+        "options": [
+         {
+          "value": "claude",
+          "label": "Claude Code"
+         },
+         {
+          "value": "codex",
+          "label": "Codex"
+         },
+         {
+          "value": "gemini",
+          "label": "Gemini CLI"
+         },
+         {
+          "value": "opencode",
+          "label": "OpenCode"
+         }
+        ],
+        "warn": ""
+       },
+       {
+        "id": "model",
+        "label": "Model",
+        "value": "",
+        "from": "the default",
+        "options": [
+         {
+          "value": "",
+          "label": "its default"
+         },
+         {
+          "value": "opus",
+          "label": "opus"
+         },
+         {
+          "value": "sonnet",
+          "label": "sonnet (suggested by your agent)"
+         }
+        ],
+        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it."
+       },
+       {
+        "id": "mode",
+        "label": "Mode",
+        "value": "default",
+        "from": "your pick",
+        "options": [
+         {
+          "value": "default",
+          "label": "Manual, asks before acting"
+         },
+         {
+          "value": "auto",
+          "label": "Auto, acts without asking"
+         },
+         {
+          "value": "bypassPermissions",
+          "label": "Bypass permissions, skips every check"
+         }
+        ],
+        "note": "",
+        "warn": ""
+       }
+      ],
+      "cont": null,
+      "continuing": false,
+      "remember": {
+       "shown": true,
+       "label": "Remember for this tile",
+       "note": "Your next start here preselects what you changed.",
+       "keepsMode": true
+      },
+      "asks": true,
+      "modeChip": "asks before acting",
+      "fact": "",
+      "label": "Start",
+      "details": "POST /api/xbin/term/sessions"
+     },
+     "heading": {
+      "before": "Start a tile agent in ",
+      "strong": "Eui",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue",
+       "signin-with-start"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none"
+      },
+      "harness": "claude",
+      "model": "",
+      "mode": "default",
+      "remember": true
+     },
+     "picked": {
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "default",
+      "asks": true,
+      "model": "",
+      "net": "none",
+      "signIn": "connector",
+      "signInId": "si_9",
+      "trust": false
+     },
+     "session": {
+      "agent": "Claude Code",
+      "signin": {
+       "offer": true,
+       "id": "si_9",
+       "name": "Claude Code",
+       "without": "connector",
+       "trust": null,
+       "withStart": true
+      },
+      "mode": {
+       "tag": "asks before acting",
+       "tone": "",
+       "text": "It asks you before it edits a file or runs a command.",
+       "name": "default"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": "",
+      "runs": "Runs on the workspace's model.",
+      "trustWhose": ""
+     },
+     "allow": [
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_9",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "claude",
+       "model": "",
+       "mode": "default",
+       "remember": true
+      },
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_9",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "claude",
+       "model": "",
+       "mode": "default",
+       "remember": true
+      }
+     ],
+     "signinDecision": false,
+     "signedOut": [
+      "",
+      ""
+     ],
+     "allowTicked": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "claude",
+      "model": "",
+      "mode": "default",
+      "remember": true
+     },
+     "signinWith": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "trust": null
+     },
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "signin": false,
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "claude",
+      "model": "",
+      "mode": "default",
+      "remember": true
+     }
+    }
+   ]
+  },
+  {
+   "json": {
+    "id": "rq_st_with_cont",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "/api/xbin/term/sessions",
+    "tile": "apps/eui",
+    "body": "{\"cwd\":\"apps/eui\",\"kind\":\"agent\",\"prompt\":\"This is a piece of work in this tile, handed to you by ana's workspace agent on their behalf.\\n\\nGoal: add a computer player.\\nDone when: one person can play it.\"}",
+    "bodyShown": true,
+    "bodySize": 120,
+    "bodySha256": "aa11",
+    "summary": "Start a tile agent on the game.",
+    "state": "pending",
+    "created": "2026-11-16T10:02:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/eui",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "net": "none",
+      "api": true,
+      "model": "",
+      "prompt": "This is a piece of work in this tile, handed to you by ana's workspace agent on their behalf.\n\nGoal: add a computer player.\nDone when: one person can play it.",
+      "signIn": "connector",
+      "signInId": "si_9",
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modelsKnown": false,
+         "signIn": "connector",
+         "signInId": "si_9",
+         "modes": [
+          {
+           "id": "default",
+           "name": "Manual",
+           "asks": true
+          },
+          {
+           "id": "auto",
+           "name": "Auto",
+           "asks": false
+          },
+          {
+           "id": "bypassPermissions",
+           "name": "Bypass permissions",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus",
+           "from": "preference"
+          },
+          {
+           "id": "sonnet",
+           "from": "agent"
+          }
+         ]
+        },
+        {
+         "id": "codex",
+         "name": "Codex",
+         "defaultMode": "agent",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "net": "none",
+         "modes": [
+          {
+           "id": "read-only",
+           "name": "Ask for approval",
+           "asks": true
+          },
+          {
+           "id": "agent",
+           "name": "Approve for me",
+           "asks": false
+          },
+          {
+           "id": "agent-full-access",
+           "name": "Full access",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
+        },
+        {
+         "id": "gemini",
+         "name": "Gemini CLI",
+         "defaultMode": "autoEdit",
+         "modelsKnown": false,
+         "signIn": "needed",
+         "signInId": "si_1",
+         "net": "internet",
+         "signInTrust": {
+          "tile": "apps/eui",
+          "basis": "tb_1",
+          "ownerKind": "person",
+          "owner": "bob",
+          "ownerName": "Bob B.",
+          "editors": [
+           "carol"
+          ],
+          "allowed": true
+         },
+         "modes": [
+          {
+           "id": "default",
+           "name": "Ask before acting",
+           "asks": true
+          },
+          {
+           "id": "autoEdit",
+           "name": "Auto edit",
+           "asks": false
+          },
+          {
+           "id": "yolo",
+           "name": "YOLO",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          }
+         ]
+        },
+        {
+         "id": "opencode",
+         "name": "OpenCode",
+         "defaultMode": "",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "modes": [
+          {
+           "id": "",
+           "name": "its own default",
+           "asks": false
+          },
+          {
+           "id": "build",
+           "name": "build",
+           "asks": false
+          },
+          {
+           "id": "plan",
+           "name": "plan",
+           "asks": false
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/small",
+           "from": "tile"
+          }
+         ]
+        }
+       ]
+      },
+      "from": {
+       "harness": "tile",
+       "model": "default",
+       "mode": "default"
+      },
+      "signInWithStart": true,
+      "continue": {
+       "session": "ts-1",
+       "provider": "claude",
+       "providerName": "Claude Code",
+       "mode": "auto",
+       "asks": false,
+       "model": "opus",
+       "name": "claude: game",
+       "started": "2026-11-16T09:52:00Z",
+       "since": "2026-11-16T09:58:00Z",
+       "signIn": "saved",
+       "signInId": "si_9",
+       "net": "internet",
+       "netLabel": "internet",
+       "api": true
+      }
+     }
+    }
+   },
+   "states": [
+    {
+     "step": null,
+     "pick": {
+      "harness": "claude",
+      "model": "",
+      "mode": "auto",
+      "remember": false,
+      "cont": true,
+      "changed": [],
+      "defaulted": []
+     },
+     "view": {
+      "pickers": [],
+      "cont": {
+       "session": "ts-1",
+       "label": "Continue the Claude Code session from 09:52 with this follow-up",
+       "sub": "Start a new session instead",
+       "chips": [
+        "Claude Code",
+        "model opus",
+        "acts without asking",
+        "uses your Claude Code sign-in",
+        "internet",
+        "can call tile APIs"
+       ],
+       "signInId": "si_9"
+      },
+      "continuing": true,
+      "remember": {
+       "shown": false,
+       "label": "Remember for this tile",
+       "note": "Your next start here preselects what you changed.",
+       "keepsMode": true
+      },
+      "asks": false,
+      "modeChip": "acts without asking",
+      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "label": "Send",
+      "details": "POST /api/xbin/term/sessions"
+     },
+     "heading": {
+      "before": "Continue the session in ",
+      "strong": "Eui",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "harness": "claude",
+       "mode": "auto"
+      },
+      "continue": true
+     },
+     "picked": {
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "model": "",
+      "net": "none",
+      "signIn": "connector",
+      "signInId": "si_9",
+      "trust": false
+     },
+     "session": {
+      "agent": "Claude Code",
+      "signin": {
+       "offer": true,
+       "id": "si_9",
+       "name": "Claude Code",
+       "without": "connector",
+       "trust": null
+      },
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": "auto"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": "",
+      "runs": "Runs on the workspace's model.",
+      "trustWhose": ""
+     },
+     "allow": [
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_9",
+        "net": "none",
+        "harness": "claude",
+        "mode": "auto",
+        "textLen": 158
+       },
+       "continue": true
+      },
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_9",
+        "net": "none",
+        "harness": "claude",
+        "mode": "auto",
+        "textLen": 158
+       },
+       "continue": true
+      }
+     ],
+     "signinDecision": true,
+     "signedOut": [
+      "",
+      ""
+     ],
+     "allowTicked": {
+      "grant": "once",
+      "signin": true,
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "harness": "claude",
+       "mode": "auto",
+       "textLen": 158
+      },
+      "continue": true
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "harness": "claude",
+       "mode": "auto",
+       "textLen": 158
+      },
+      "continue": true
+     }
+    },
+    {
+     "step": [
+      "cont",
+      false
+     ],
+     "pick": {
+      "harness": "claude",
+      "model": "",
+      "mode": "auto",
+      "remember": false,
+      "cont": false,
+      "changed": [],
+      "defaulted": []
+     },
+     "view": {
+      "pickers": [
+       {
+        "id": "harness",
+        "label": "Coding agent",
+        "value": "claude",
+        "from": "remembered for this tile",
+        "options": [
+         {
+          "value": "claude",
+          "label": "Claude Code"
+         },
+         {
+          "value": "codex",
+          "label": "Codex"
+         },
+         {
+          "value": "gemini",
+          "label": "Gemini CLI"
+         },
+         {
+          "value": "opencode",
+          "label": "OpenCode"
+         }
+        ],
+        "warn": ""
+       },
+       {
+        "id": "model",
+        "label": "Model",
+        "value": "",
+        "from": "the default",
+        "options": [
+         {
+          "value": "",
+          "label": "its default"
+         },
+         {
+          "value": "opus",
+          "label": "opus"
+         },
+         {
+          "value": "sonnet",
+          "label": "sonnet (suggested by your agent)"
+         }
+        ],
+        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it."
+       },
+       {
+        "id": "mode",
+        "label": "Mode",
+        "value": "auto",
+        "from": "the default",
+        "options": [
+         {
+          "value": "default",
+          "label": "Manual, asks before acting"
+         },
+         {
+          "value": "auto",
+          "label": "Auto, acts without asking"
+         },
+         {
+          "value": "bypassPermissions",
+          "label": "Bypass permissions, skips every check"
+         }
+        ],
+        "note": "",
+        "warn": ""
+       }
+      ],
+      "cont": {
+       "session": "ts-1",
+       "label": "Continue the Claude Code session from 09:52 with this follow-up",
+       "sub": "Start a new session instead",
+       "chips": [
+        "Claude Code",
+        "model opus",
+        "acts without asking",
+        "uses your Claude Code sign-in",
+        "internet",
+        "can call tile APIs"
+       ],
+       "signInId": "si_9"
+      },
+      "continuing": false,
+      "remember": {
+       "shown": true,
+       "label": "Remember for this tile",
+       "note": "Your next start here preselects what you changed.",
+       "keepsMode": true
+      },
+      "asks": false,
+      "modeChip": "acts without asking",
+      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "label": "Start",
+      "details": "POST /api/xbin/term/sessions"
+     },
+     "heading": {
+      "before": "Start a tile agent in ",
+      "strong": "Eui",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue",
+       "signin-with-start"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none"
+      },
+      "continue": false,
+      "harness": "claude",
+      "model": "",
+      "mode": "auto"
+     },
+     "picked": {
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "model": "",
+      "net": "none",
+      "signIn": "connector",
+      "signInId": "si_9",
+      "trust": false
+     },
+     "session": {
+      "agent": "Claude Code",
+      "signin": {
+       "offer": true,
+       "id": "si_9",
+       "name": "Claude Code",
+       "without": "connector",
+       "trust": null,
+       "withStart": true
+      },
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": "auto"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": "",
+      "runs": "Runs on the workspace's model.",
+      "trustWhose": ""
+     },
+     "allow": [
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_9",
+        "net": "none",
+        "textLen": 158
+       },
+       "continue": false,
+       "harness": "claude",
+       "model": "",
+       "mode": "auto"
+      },
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_9",
+        "net": "none",
+        "textLen": 158
+       },
+       "continue": false,
+       "harness": "claude",
+       "model": "",
+       "mode": "auto"
+      }
+     ],
+     "signinDecision": false,
+     "signedOut": [
+      "",
+      ""
+     ],
+     "allowTicked": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 158
+      },
+      "continue": false,
+      "harness": "claude",
+      "model": "",
+      "mode": "auto"
+     },
+     "signinWith": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "trust": null
+     },
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "signin": false,
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 158
+      },
+      "continue": false,
+      "harness": "claude",
+      "model": "",
+      "mode": "auto"
+     }
+    },
+    {
+     "step": [
+      "cont",
+      true
+     ],
+     "pick": {
+      "harness": "claude",
+      "model": "",
+      "mode": "auto",
+      "remember": false,
+      "cont": true,
+      "changed": [],
+      "defaulted": []
+     },
+     "view": {
+      "pickers": [],
+      "cont": {
+       "session": "ts-1",
+       "label": "Continue the Claude Code session from 09:52 with this follow-up",
+       "sub": "Start a new session instead",
+       "chips": [
+        "Claude Code",
+        "model opus",
+        "acts without asking",
+        "uses your Claude Code sign-in",
+        "internet",
+        "can call tile APIs"
+       ],
+       "signInId": "si_9"
+      },
+      "continuing": true,
+      "remember": {
+       "shown": false,
+       "label": "Remember for this tile",
+       "note": "Your next start here preselects what you changed.",
+       "keepsMode": true
+      },
+      "asks": false,
+      "modeChip": "acts without asking",
+      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "label": "Send",
+      "details": "POST /api/xbin/term/sessions"
+     },
+     "heading": {
+      "before": "Continue the session in ",
+      "strong": "Eui",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "harness": "claude",
+       "mode": "auto"
+      },
+      "continue": true
+     },
+     "picked": {
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "model": "",
+      "net": "none",
+      "signIn": "connector",
+      "signInId": "si_9",
+      "trust": false
+     },
+     "session": {
+      "agent": "Claude Code",
+      "signin": {
+       "offer": true,
+       "id": "si_9",
+       "name": "Claude Code",
+       "without": "connector",
+       "trust": null
+      },
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": "auto"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": "",
+      "runs": "Runs on the workspace's model.",
+      "trustWhose": ""
+     },
+     "allow": [
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_9",
+        "net": "none",
+        "harness": "claude",
+        "mode": "auto",
+        "textLen": 158
+       },
+       "continue": true
+      },
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_9",
+        "net": "none",
+        "harness": "claude",
+        "mode": "auto",
+        "textLen": 158
+       },
+       "continue": true
+      }
+     ],
+     "signinDecision": true,
+     "signedOut": [
+      "",
+      ""
+     ],
+     "allowTicked": {
+      "grant": "once",
+      "signin": true,
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "harness": "claude",
+       "mode": "auto",
+       "textLen": 158
+      },
+      "continue": true
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "harness": "claude",
+       "mode": "auto",
+       "textLen": 158
+      },
+      "continue": true
+     }
+    }
+   ]
+  },
+  {
+   "json": {
+    "id": "rq_st_with_needed",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "/api/xbin/term/sessions",
+    "tile": "apps/eui",
+    "body": "{\"cwd\":\"apps/eui\",\"kind\":\"agent\",\"prompt\":\"Goal: turn the eui page into a tic tac toe game.\\nDone when: two people can play it.\"}",
+    "bodyShown": true,
+    "bodySize": 120,
+    "bodySha256": "aa11",
+    "summary": "Start a tile agent on the game.",
+    "state": "pending",
+    "created": "2026-11-16T10:02:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/eui",
+      "provider": "gemini",
+      "providerName": "Gemini CLI",
+      "mode": "autoEdit",
+      "asks": false,
+      "net": "internet",
+      "api": true,
+      "model": "",
+      "prompt": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+      "signIn": "needed",
+      "signInId": "si_1",
+      "choices": {
+       "harnesses": [
+        {
+         "id": "gemini",
+         "name": "Gemini CLI",
+         "defaultMode": "autoEdit",
+         "modelsKnown": false,
+         "signIn": "needed",
+         "signInId": "si_1",
+         "net": "internet",
+         "modes": [
+          {
+           "id": "default",
+           "name": "Ask before acting",
+           "asks": true
+          },
+          {
+           "id": "autoEdit",
+           "name": "Auto edit",
+           "asks": false
+          },
+          {
+           "id": "yolo",
+           "name": "YOLO",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          }
+         ]
+        },
+        {
+         "id": "codex",
+         "name": "Codex",
+         "defaultMode": "agent",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "net": "none",
+         "modes": [
+          {
+           "id": "read-only",
+           "name": "Ask for approval",
+           "asks": true
+          },
+          {
+           "id": "agent",
+           "name": "Approve for me",
+           "asks": false
+          },
+          {
+           "id": "agent-full-access",
+           "name": "Full access",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
+        }
+       ]
+      },
+      "from": {
+       "harness": "agent",
+       "model": "default",
+       "mode": "default"
+      },
+      "signInWithStart": true
+     }
+    }
+   },
+   "states": [
+    {
+     "step": null,
+     "pick": {
+      "harness": "gemini",
+      "model": "",
+      "mode": "autoEdit",
+      "remember": false,
+      "cont": false,
+      "changed": [],
+      "defaulted": []
+     },
+     "view": {
+      "pickers": [
+       {
+        "id": "harness",
+        "label": "Coding agent",
+        "value": "gemini",
+        "from": "suggested by your agent",
+        "options": [
+         {
+          "value": "gemini",
+          "label": "Gemini CLI"
+         },
+         {
+          "value": "codex",
+          "label": "Codex"
+         }
+        ],
+        "warn": ""
+       },
+       {
+        "id": "model",
+        "label": "Model",
+        "value": "",
+        "from": "the default",
+        "options": [
+         {
+          "value": "",
+          "label": "its default"
+         }
+        ],
+        "note": "Gemini CLI's own list shows in its session once it runs: these are the models xbin knows of it."
+       },
+       {
+        "id": "mode",
+        "label": "Mode",
+        "value": "autoEdit",
+        "from": "the default",
+        "options": [
+         {
+          "value": "default",
+          "label": "Ask before acting, asks before acting"
+         },
+         {
+          "value": "autoEdit",
+          "label": "Auto edit, acts without asking"
+         },
+         {
+          "value": "yolo",
+          "label": "YOLO, skips every check"
+         }
+        ],
+        "note": "",
+        "warn": ""
+       }
+      ],
+      "cont": null,
+      "continuing": false,
+      "remember": {
+       "shown": true,
+       "label": "Remember for this tile",
+       "note": "Your next start here preselects what you changed.",
+       "keepsMode": true
+      },
+      "asks": false,
+      "modeChip": "acts without asking",
+      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "label": "Start",
+      "details": "POST /api/xbin/term/sessions"
+     },
+     "heading": {
+      "before": "Start a tile agent in ",
+      "strong": "Eui",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue",
+       "signin-with-start"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet"
+      },
+      "harness": "gemini",
+      "model": "",
+      "mode": "autoEdit"
+     },
+     "picked": {
+      "provider": "gemini",
+      "providerName": "Gemini CLI",
+      "mode": "autoEdit",
+      "asks": false,
+      "model": "",
+      "net": "internet",
+      "signIn": "needed",
+      "signInId": "si_1",
+      "trust": false
+     },
+     "session": {
+      "agent": "Gemini CLI",
+      "signin": {
+       "offer": true,
+       "id": "si_1",
+       "name": "Gemini CLI",
+       "without": "needed",
+       "trust": null,
+       "withStart": true
+      },
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": "autoEdit"
+      },
+      "network": "Network: internet",
+      "others": "It can call the tile APIs this tile is granted.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": "",
+      "runs": "Starts signed out: Gemini CLI isn't served by the workspace's model here.",
+      "trustWhose": ""
+     },
+     "allow": [
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_1",
+        "net": "internet",
+        "textLen": 83
+       },
+       "harness": "gemini",
+       "model": "",
+       "mode": "autoEdit"
+      },
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_1",
+        "net": "internet",
+        "textLen": 83
+       },
+       "harness": "gemini",
+       "model": "",
+       "mode": "autoEdit"
+      }
+     ],
+     "signinDecision": false,
+     "signedOut": [
+      "",
+      ""
+     ],
+     "allowTicked": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 83
+      },
+      "harness": "gemini",
+      "model": "",
+      "mode": "autoEdit"
+     },
+     "signinWith": {
+      "id": "si_1",
+      "name": "Gemini CLI",
+      "trust": null
+     },
+     "signinTick": null,
+     "signedOutWithout": "Gemini CLI",
+     "allowWithout": {
+      "grant": "once",
+      "signin": false,
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 83
+      },
+      "harness": "gemini",
+      "model": "",
+      "mode": "autoEdit"
+     }
+    },
+    {
+     "step": [
+      "harness",
+      "codex"
+     ],
+     "pick": {
+      "harness": "codex",
+      "model": "",
+      "mode": "agent",
+      "remember": true,
+      "cont": false,
+      "changed": [
+       "harness"
+      ],
+      "defaulted": [
+       "model",
+       "mode"
+      ]
+     },
+     "view": {
+      "pickers": [
+       {
+        "id": "harness",
+        "label": "Coding agent",
+        "value": "codex",
+        "from": "your pick",
+        "options": [
+         {
+          "value": "gemini",
+          "label": "Gemini CLI"
+         },
+         {
+          "value": "codex",
+          "label": "Codex"
+         }
+        ],
+        "warn": ""
+       },
+       {
+        "id": "model",
+        "label": "Model",
+        "value": "",
+        "from": "the default",
+        "options": [
+         {
+          "value": "",
+          "label": "its default"
+         },
+         {
+          "value": "xbin/big",
+          "label": "xbin/big"
+         }
+        ],
+        "note": ""
+       },
+       {
+        "id": "mode",
+        "label": "Mode",
+        "value": "agent",
+        "from": "the default",
+        "options": [
+         {
+          "value": "read-only",
+          "label": "Ask for approval, asks before acting"
+         },
+         {
+          "value": "agent",
+          "label": "Approve for me, acts without asking"
+         },
+         {
+          "value": "agent-full-access",
+          "label": "Full access, skips every check"
+         }
+        ],
+        "note": "",
+        "warn": ""
+       }
+      ],
+      "cont": null,
+      "continuing": false,
+      "remember": {
+       "shown": true,
+       "label": "Remember for this tile",
+       "note": "Your next start here preselects what you changed.",
+       "keepsMode": true
+      },
+      "asks": false,
+      "modeChip": "acts without asking",
+      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "label": "Start",
+      "details": "POST /api/xbin/term/sessions"
+     },
+     "heading": {
+      "before": "Start a tile agent in ",
+      "strong": "Eui",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue",
+       "signin-with-start"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none"
+      },
+      "harness": "codex",
+      "model": "",
+      "mode": "agent",
+      "remember": true
+     },
+     "picked": {
+      "provider": "codex",
+      "providerName": "Codex",
+      "mode": "agent",
+      "asks": false,
+      "model": "",
+      "net": "none",
+      "signIn": "connector",
+      "signInId": "",
+      "trust": false
+     },
+     "session": {
+      "agent": "Codex",
+      "signin": null,
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": "agent"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": "",
+      "runs": "",
+      "trustWhose": ""
+     },
+     "allow": [
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "codex",
+       "model": "",
+       "mode": "agent",
+       "remember": true
+      },
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "codex",
+       "model": "",
+       "mode": "agent",
+       "remember": true
+      }
+     ],
+     "signinDecision": false,
+     "signedOut": [
+      "",
+      ""
+     ],
+     "allowTicked": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "codex",
+      "model": "",
+      "mode": "agent",
+      "remember": true
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "codex",
+      "model": "",
+      "mode": "agent",
+      "remember": true
+     }
+    },
+    {
+     "step": [
+      "harness",
+      "gemini"
+     ],
+     "pick": {
+      "harness": "gemini",
+      "model": "",
+      "mode": "autoEdit",
+      "remember": true,
+      "cont": false,
+      "changed": [
+       "harness"
+      ],
+      "defaulted": [
+       "model",
+       "mode"
+      ]
+     },
+     "view": {
+      "pickers": [
+       {
+        "id": "harness",
+        "label": "Coding agent",
+        "value": "gemini",
+        "from": "your pick",
+        "options": [
+         {
+          "value": "gemini",
+          "label": "Gemini CLI"
+         },
+         {
+          "value": "codex",
+          "label": "Codex"
+         }
+        ],
+        "warn": ""
+       },
+       {
+        "id": "model",
+        "label": "Model",
+        "value": "",
+        "from": "the default",
+        "options": [
+         {
+          "value": "",
+          "label": "its default"
+         }
+        ],
+        "note": "Gemini CLI's own list shows in its session once it runs: these are the models xbin knows of it."
+       },
+       {
+        "id": "mode",
+        "label": "Mode",
+        "value": "autoEdit",
+        "from": "the default",
+        "options": [
+         {
+          "value": "default",
+          "label": "Ask before acting, asks before acting"
+         },
+         {
+          "value": "autoEdit",
+          "label": "Auto edit, acts without asking"
+         },
+         {
+          "value": "yolo",
+          "label": "YOLO, skips every check"
+         }
+        ],
+        "note": "",
+        "warn": ""
+       }
+      ],
+      "cont": null,
+      "continuing": false,
+      "remember": {
+       "shown": true,
+       "label": "Remember for this tile",
+       "note": "Your next start here preselects what you changed.",
+       "keepsMode": true
+      },
+      "asks": false,
+      "modeChip": "acts without asking",
+      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "label": "Start",
+      "details": "POST /api/xbin/term/sessions"
+     },
+     "heading": {
+      "before": "Start a tile agent in ",
+      "strong": "Eui",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue",
+       "signin-with-start"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet"
+      },
+      "harness": "gemini",
+      "model": "",
+      "mode": "autoEdit",
+      "remember": true
+     },
+     "picked": {
+      "provider": "gemini",
+      "providerName": "Gemini CLI",
+      "mode": "autoEdit",
+      "asks": false,
+      "model": "",
+      "net": "internet",
+      "signIn": "needed",
+      "signInId": "si_1",
+      "trust": false
+     },
+     "session": {
+      "agent": "Gemini CLI",
+      "signin": {
+       "offer": true,
+       "id": "si_1",
+       "name": "Gemini CLI",
+       "without": "needed",
+       "trust": null,
+       "withStart": true
+      },
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": "autoEdit"
+      },
+      "network": "Network: internet",
+      "others": "It can call the tile APIs this tile is granted.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": "",
+      "runs": "Starts signed out: Gemini CLI isn't served by the workspace's model here.",
+      "trustWhose": ""
+     },
+     "allow": [
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_1",
+        "net": "internet",
+        "textLen": 83
+       },
+       "harness": "gemini",
+       "model": "",
+       "mode": "autoEdit",
+       "remember": true
+      },
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_1",
+        "net": "internet",
+        "textLen": 83
+       },
+       "harness": "gemini",
+       "model": "",
+       "mode": "autoEdit",
+       "remember": true
+      }
+     ],
+     "signinDecision": false,
+     "signedOut": [
+      "",
+      ""
+     ],
+     "allowTicked": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 83
+      },
+      "harness": "gemini",
+      "model": "",
+      "mode": "autoEdit",
+      "remember": true
+     },
+     "signinWith": {
+      "id": "si_1",
+      "name": "Gemini CLI",
+      "trust": null
+     },
+     "signinTick": null,
+     "signedOutWithout": "Gemini CLI",
+     "allowWithout": {
+      "grant": "once",
+      "signin": false,
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_1",
+       "net": "internet",
+       "textLen": 83
+      },
+      "harness": "gemini",
+      "model": "",
+      "mode": "autoEdit",
+      "remember": true
+     }
+    }
+   ]
+  },
+  {
+   "json": {
+    "id": "rq_st_with_failed",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "/api/xbin/term/sessions",
+    "tile": "apps/eui",
+    "body": "{\"cwd\":\"apps/eui\",\"kind\":\"agent\",\"prompt\":\"Goal: turn the eui page into a tic tac toe game.\\nDone when: two people can play it.\"}",
+    "bodyShown": true,
+    "bodySize": 120,
+    "bodySha256": "aa11",
+    "summary": "Start a tile agent on the game.",
+    "state": "failed",
+    "created": "2026-11-16T10:02:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/eui",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "net": "none",
+      "api": true,
+      "model": "",
+      "prompt": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+      "signIn": "connector",
+      "signInId": "si_9",
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modelsKnown": false,
+         "signIn": "connector",
+         "signInId": "si_9",
+         "modes": [
+          {
+           "id": "default",
+           "name": "Manual",
+           "asks": true
+          },
+          {
+           "id": "auto",
+           "name": "Auto",
+           "asks": false
+          },
+          {
+           "id": "bypassPermissions",
+           "name": "Bypass permissions",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus",
+           "from": "preference"
+          },
+          {
+           "id": "sonnet",
+           "from": "agent"
+          }
+         ]
+        },
+        {
+         "id": "codex",
+         "name": "Codex",
+         "defaultMode": "agent",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "net": "none",
+         "modes": [
+          {
+           "id": "read-only",
+           "name": "Ask for approval",
+           "asks": true
+          },
+          {
+           "id": "agent",
+           "name": "Approve for me",
+           "asks": false
+          },
+          {
+           "id": "agent-full-access",
+           "name": "Full access",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
+        },
+        {
+         "id": "gemini",
+         "name": "Gemini CLI",
+         "defaultMode": "autoEdit",
+         "modelsKnown": false,
+         "signIn": "needed",
+         "signInId": "si_1",
+         "net": "internet",
+         "signInTrust": {
+          "tile": "apps/eui",
+          "basis": "tb_1",
+          "ownerKind": "person",
+          "owner": "bob",
+          "ownerName": "Bob B.",
+          "editors": [
+           "carol"
+          ],
+          "allowed": true
+         },
+         "modes": [
+          {
+           "id": "default",
+           "name": "Ask before acting",
+           "asks": true
+          },
+          {
+           "id": "autoEdit",
+           "name": "Auto edit",
+           "asks": false
+          },
+          {
+           "id": "yolo",
+           "name": "YOLO",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          }
+         ]
+        },
+        {
+         "id": "opencode",
+         "name": "OpenCode",
+         "defaultMode": "",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "modes": [
+          {
+           "id": "",
+           "name": "its own default",
+           "asks": false
+          },
+          {
+           "id": "build",
+           "name": "build",
+           "asks": false
+          },
+          {
+           "id": "plan",
+           "name": "plan",
+           "asks": false
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/small",
+           "from": "tile"
+          }
+         ]
+        }
+       ]
+      },
+      "from": {
+       "harness": "tile",
+       "model": "default",
+       "mode": "default"
+      },
+      "signInWithStart": true
+     }
+    },
+    "decided": "2026-11-16T10:03:00Z",
+    "failure": {
+     "at": "2026-11-16T10:03:30Z",
+     "why": "the coding agent didn't start",
+     "retry": true
+    },
+    "chosen": {
+     "provider": "claude",
+     "model": "",
+     "mode": "auto"
+    }
+   },
+   "states": [
+    {
+     "step": null,
+     "pick": {
+      "harness": "claude",
+      "model": "",
+      "mode": "auto",
+      "remember": false,
+      "cont": false,
+      "changed": [],
+      "defaulted": []
+     },
+     "view": {
+      "pickers": [
+       {
+        "id": "harness",
+        "label": "Coding agent",
+        "value": "claude",
+        "from": "remembered for this tile",
+        "options": [
+         {
+          "value": "claude",
+          "label": "Claude Code"
+         },
+         {
+          "value": "codex",
+          "label": "Codex"
+         },
+         {
+          "value": "gemini",
+          "label": "Gemini CLI"
+         },
+         {
+          "value": "opencode",
+          "label": "OpenCode"
+         }
+        ],
+        "warn": ""
+       },
+       {
+        "id": "model",
+        "label": "Model",
+        "value": "",
+        "from": "the default",
+        "options": [
+         {
+          "value": "",
+          "label": "its default"
+         },
+         {
+          "value": "opus",
+          "label": "opus"
+         },
+         {
+          "value": "sonnet",
+          "label": "sonnet (suggested by your agent)"
+         }
+        ],
+        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it."
+       },
+       {
+        "id": "mode",
+        "label": "Mode",
+        "value": "auto",
+        "from": "the default",
+        "options": [
+         {
+          "value": "default",
+          "label": "Manual, asks before acting"
+         },
+         {
+          "value": "auto",
+          "label": "Auto, acts without asking"
+         },
+         {
+          "value": "bypassPermissions",
+          "label": "Bypass permissions, skips every check"
+         }
+        ],
+        "note": "",
+        "warn": ""
+       }
+      ],
+      "cont": null,
+      "continuing": false,
+      "remember": {
+       "shown": false,
+       "label": "",
+       "note": "",
+       "keepsMode": false
+      },
+      "asks": false,
+      "modeChip": "acts without asking",
+      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "label": "Start",
+      "details": "POST /api/xbin/term/sessions"
+     },
+     "heading": {
+      "before": "Try again to start a tile agent in ",
+      "strong": "Eui",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue",
+       "signin-with-start"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none"
+      },
+      "harness": "claude",
+      "model": "",
+      "mode": "auto"
+     },
+     "picked": {
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "model": "",
+      "net": "none",
+      "signIn": "connector",
+      "signInId": "si_9",
+      "trust": false
+     },
+     "session": {
+      "agent": "Claude Code",
+      "signin": {
+       "offer": true,
+       "id": "si_9",
+       "name": "Claude Code",
+       "without": "connector",
+       "trust": null,
+       "withStart": true
+      },
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": "auto"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": "",
+      "runs": "Runs on the workspace's model.",
+      "trustWhose": ""
+     },
+     "allow": [
+      {
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_9",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "claude",
+       "model": "",
+       "mode": "auto"
+      },
+      {
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_9",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "claude",
+       "model": "",
+       "mode": "auto"
+      }
+     ],
+     "signinDecision": false,
+     "signedOut": [
+      "",
+      ""
+     ],
+     "allowTicked": {
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "claude",
+      "model": "",
+      "mode": "auto"
+     },
+     "signinWith": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "trust": null
+     },
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "signin": false,
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "claude",
+      "model": "",
+      "mode": "auto"
+     }
+    }
+   ]
+  },
+  {
+   "json": {
+    "id": "rq_st_with_resume",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "/api/xbin/term/sessions",
+    "tile": "apps/eui",
+    "body": "{\"cwd\":\"apps/eui\",\"kind\":\"agent\",\"prompt\":\"Goal: turn the eui page into a tic tac toe game.\\nDone when: two people can play it.\"}",
+    "bodyShown": true,
+    "bodySize": 120,
+    "bodySha256": "aa11",
+    "summary": "Start a tile agent on the game.",
+    "state": "pending",
+    "created": "2026-11-16T10:02:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/eui",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "net": "none",
+      "api": true,
+      "model": "",
+      "prompt": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+      "signIn": "connector",
+      "signInId": "si_9",
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modelsKnown": false,
+         "signIn": "connector",
+         "signInId": "si_9",
+         "modes": [
+          {
+           "id": "default",
+           "name": "Manual",
+           "asks": true
+          },
+          {
+           "id": "auto",
+           "name": "Auto",
+           "asks": false
+          },
+          {
+           "id": "bypassPermissions",
+           "name": "Bypass permissions",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus",
+           "from": "preference"
+          },
+          {
+           "id": "sonnet",
+           "from": "agent"
+          }
+         ]
+        }
+       ]
+      },
+      "signInWithStart": true,
+      "resume": true
+     }
+    }
+   },
+   "states": [
+    {
+     "step": null,
+     "pick": {
+      "harness": "claude",
+      "model": "",
+      "mode": "auto",
+      "remember": false,
+      "cont": false,
+      "changed": [],
+      "defaulted": []
+     },
+     "view": {
+      "pickers": [
+       {
+        "id": "mode",
+        "label": "Mode",
+        "value": "auto",
+        "from": "",
+        "options": [
+         {
+          "value": "default",
+          "label": "Manual, asks before acting"
+         },
+         {
+          "value": "auto",
+          "label": "Auto, acts without asking"
+         },
+         {
+          "value": "bypassPermissions",
+          "label": "Bypass permissions, skips every check"
+         }
+        ],
+        "note": "",
+        "warn": ""
+       }
+      ],
+      "cont": null,
+      "continuing": false,
+      "remember": {
+       "shown": false,
+       "label": "",
+       "note": "",
+       "keepsMode": false
+      },
+      "asks": false,
+      "modeChip": "acts without asking",
+      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "label": "Start",
+      "details": "POST /api/xbin/term/sessions"
+     },
+     "heading": {
+      "before": "Continue the tile agent in ",
+      "strong": "Eui",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue",
+       "signin-with-start"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none"
+      },
+      "mode": "auto"
+     },
+     "picked": {
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "model": "",
+      "net": "none",
+      "signIn": "connector",
+      "signInId": "si_9",
+      "trust": false
+     },
+     "session": {
+      "agent": "Claude Code",
+      "signin": {
+       "offer": true,
+       "id": "si_9",
+       "name": "Claude Code",
+       "without": "connector",
+       "trust": null,
+       "withStart": true
+      },
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": "auto"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": "",
+      "runs": "Runs on the workspace's model.",
+      "trustWhose": ""
+     },
+     "allow": [
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_9",
+        "net": "none",
+        "textLen": 83
+       },
+       "mode": "auto"
+      },
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "signin-with-start",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_9",
+        "net": "none",
+        "textLen": 83
+       },
+       "mode": "auto"
+      }
+     ],
+     "signinDecision": false,
+     "signedOut": [
+      "",
+      ""
+     ],
+     "allowTicked": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
+      "mode": "auto"
+     },
+     "signinWith": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "trust": null
+     },
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "signin": false,
+      "knows": [
+       "continue",
+       "signin-with-start",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
       "mode": "auto"
      }
     }
@@ -10129,6 +14484,10 @@
    "rq_st_old",
    "rq_st_signed_out",
    "rq_st_long",
+   "rq_st_with",
+   "rq_st_with_cont",
+   "rq_st_with_needed",
+   "rq_st_with_resume",
    "rq_m",
    "rq_m_signin",
    "rq_m_lines",
@@ -10983,6 +15342,82 @@
     "app": false
    },
    {
+    "kind": "request",
+    "id": "rq_st_with",
+    "title": "Start a tile agent in Eui",
+    "chips": [
+     "Claude Code",
+     "acts without asking"
+    ],
+    "signInId": "",
+    "parts": [
+     "asked 10:02",
+     "expires in 23 h 46 min"
+    ],
+    "action": "Review…",
+    "review": true,
+    "inline": "",
+    "app": false
+   },
+   {
+    "kind": "request",
+    "id": "rq_st_with_cont",
+    "title": "Continue the Claude Code session in eui",
+    "chips": [
+     "Claude Code",
+     "model opus",
+     "acts without asking",
+     "uses your Claude Code sign-in",
+     "internet",
+     "can call tile APIs"
+    ],
+    "signInId": "si_9",
+    "parts": [
+     "asked 10:02",
+     "expires in 23 h 46 min"
+    ],
+    "action": "Send",
+    "review": true,
+    "inline": "continue",
+    "app": true
+   },
+   {
+    "kind": "request",
+    "id": "rq_st_with_needed",
+    "title": "Start a tile agent in Eui",
+    "chips": [
+     "Gemini CLI",
+     "acts without asking"
+    ],
+    "signInId": "",
+    "parts": [
+     "asked 10:02",
+     "expires in 23 h 46 min"
+    ],
+    "action": "Review…",
+    "review": true,
+    "inline": "",
+    "app": false
+   },
+   {
+    "kind": "request",
+    "id": "rq_st_with_resume",
+    "title": "Continue the tile agent in Eui",
+    "chips": [
+     "Claude Code",
+     "acts without asking"
+    ],
+    "signInId": "",
+    "parts": [
+     "asked 10:02",
+     "expires in 23 h 46 min"
+    ],
+    "action": "Review…",
+    "review": true,
+    "inline": "",
+    "app": false
+   },
+   {
     "kind": "retry",
     "id": "rq_st_failed",
     "title": "Didn't start: Start a tile agent in Eui",
@@ -11215,8 +15650,99 @@
   ],
   "signedOut": {
    "line": "Claude Code would start signed out, and your workspace agent can't sign it in. Use your sign-in for this session above, or sign in there. Started signed out, it waits for you to sign in, its brief held until you do.",
-   "start": "Start signed out — it will wait for you to sign in"
-  }
+   "start": "Start signed out — it will wait for you to sign in",
+   "row": "Claude Code would start signed out. Tick your sign-in to start it here.",
+   "review": "Claude Code isn't signed in here — Review… to sign in",
+   "without": "Without your sign-in Gemini CLI would start signed out, and your workspace agent can't sign it in. Started signed out, it waits for you to sign in, its brief held until you do."
+  },
+  "offer": [
+   {
+    "name": "Claude Code",
+    "without": "connector",
+    "words": {
+     "runs": "Runs on the workspace's model.",
+     "line": "Use my Claude Code sign-in for this session",
+     "warn": "Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.",
+     "fact": "This session runs on your Claude Code sign-in.",
+     "risk": "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.",
+     "optOut": "Start without my sign-in",
+     "optedOut": "Starts without your sign-in. Runs on the workspace's model.",
+     "optIn": "Use my sign-in"
+    }
+   },
+   {
+    "name": "Claude Code",
+    "without": "own",
+    "words": {
+     "runs": "Runs on this tile's own Claude Code login.",
+     "line": "Use my Claude Code sign-in for this session",
+     "warn": "Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.",
+     "fact": "This session runs on your Claude Code sign-in.",
+     "risk": "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.",
+     "optOut": "Start without my sign-in",
+     "optedOut": "Starts without your sign-in. Runs on this tile's own Claude Code login.",
+     "optIn": "Use my sign-in"
+    }
+   },
+   {
+    "name": "Claude Code",
+    "without": "needed",
+    "words": {
+     "runs": "Starts signed out: Claude Code isn't served by the workspace's model here.",
+     "line": "Use my Claude Code sign-in for this session",
+     "warn": "Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.",
+     "fact": "This session runs on your Claude Code sign-in.",
+     "risk": "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.",
+     "optOut": "Start without my sign-in",
+     "optedOut": "Starts without your sign-in. Starts signed out: Claude Code isn't served by the workspace's model here.",
+     "optIn": "Use my sign-in"
+    }
+   },
+   {
+    "name": "Claude Code",
+    "without": "",
+    "words": {
+     "runs": "Runs without your saved sign-in.",
+     "line": "Use my Claude Code sign-in for this session",
+     "warn": "Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.",
+     "fact": "This session runs on your Claude Code sign-in.",
+     "risk": "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.",
+     "optOut": "Start without my sign-in",
+     "optedOut": "Starts without your sign-in. Runs without your saved sign-in.",
+     "optIn": "Use my sign-in"
+    }
+   },
+   {
+    "name": "Claude Code",
+    "without": "saved",
+    "words": {
+     "runs": "Runs without your saved sign-in.",
+     "line": "Use my Claude Code sign-in for this session",
+     "warn": "Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.",
+     "fact": "This session runs on your Claude Code sign-in.",
+     "risk": "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.",
+     "optOut": "Start without my sign-in",
+     "optedOut": "Starts without your sign-in. Runs without your saved sign-in.",
+     "optIn": "Use my sign-in"
+    }
+   },
+   {
+    "name": "",
+    "without": "",
+    "words": {
+     "runs": "Runs without your saved sign-in.",
+     "line": "Use my coding agent sign-in for this session",
+     "warn": "Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.",
+     "fact": "This session runs on your coding agent sign-in.",
+     "risk": "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.",
+     "optOut": "Start without my sign-in",
+     "optedOut": "Starts without your sign-in. Runs without your saved sign-in.",
+     "optIn": "Use my sign-in"
+    }
+   }
+  ],
+  "signinStart": "signin-with-start",
+  "trustUntrusted": "Without it, the session starts without your sign-in."
  },
  "rowAllow": [
   {
@@ -17716,6 +22242,827 @@
   },
   {
    "json": {
+    "id": "rq_row_start_with",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "/api/xbin/term/sessions",
+    "tile": "apps/eui",
+    "body": "{\"cwd\":\"apps/eui\",\"kind\":\"agent\",\"prompt\":\"Goal: turn the eui page into a tic tac toe game.\\nDone when: two people can play it.\"}",
+    "bodyShown": true,
+    "bodySize": 120,
+    "bodySha256": "aa11",
+    "summary": "Start a tile agent on the game.",
+    "state": "pending",
+    "created": "2026-11-16T10:02:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/eui",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "net": "none",
+      "api": true,
+      "model": "",
+      "prompt": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+      "signIn": "connector",
+      "signInId": "si_9",
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modelsKnown": false,
+         "signIn": "connector",
+         "signInId": "si_9",
+         "modes": [
+          {
+           "id": "default",
+           "name": "Manual",
+           "asks": true
+          },
+          {
+           "id": "auto",
+           "name": "Auto",
+           "asks": false
+          },
+          {
+           "id": "bypassPermissions",
+           "name": "Bypass permissions",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus",
+           "from": "preference"
+          },
+          {
+           "id": "sonnet",
+           "from": "agent"
+          }
+         ]
+        },
+        {
+         "id": "codex",
+         "name": "Codex",
+         "defaultMode": "agent",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "net": "none",
+         "modes": [
+          {
+           "id": "read-only",
+           "name": "Ask for approval",
+           "asks": true
+          },
+          {
+           "id": "agent",
+           "name": "Approve for me",
+           "asks": false
+          },
+          {
+           "id": "agent-full-access",
+           "name": "Full access",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
+        },
+        {
+         "id": "gemini",
+         "name": "Gemini CLI",
+         "defaultMode": "autoEdit",
+         "modelsKnown": false,
+         "signIn": "needed",
+         "signInId": "si_1",
+         "net": "internet",
+         "signInTrust": {
+          "tile": "apps/eui",
+          "basis": "tb_1",
+          "ownerKind": "person",
+          "owner": "bob",
+          "ownerName": "Bob B.",
+          "editors": [
+           "carol"
+          ],
+          "allowed": true
+         },
+         "modes": [
+          {
+           "id": "default",
+           "name": "Ask before acting",
+           "asks": true
+          },
+          {
+           "id": "autoEdit",
+           "name": "Auto edit",
+           "asks": false
+          },
+          {
+           "id": "yolo",
+           "name": "YOLO",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          }
+         ]
+        },
+        {
+         "id": "opencode",
+         "name": "OpenCode",
+         "defaultMode": "",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "modes": [
+          {
+           "id": "",
+           "name": "its own default",
+           "asks": false
+          },
+          {
+           "id": "build",
+           "name": "build",
+           "asks": false
+          },
+          {
+           "id": "plan",
+           "name": "plan",
+           "asks": false
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/small",
+           "from": "tile"
+          }
+         ]
+        }
+       ]
+      },
+      "from": {
+       "harness": "tile",
+       "model": "default",
+       "mode": "default"
+      },
+      "signInWithStart": true
+     }
+    }
+   },
+   "allow": {
+    "title": "Start a tile agent in Eui",
+    "byXbin": false,
+    "label": "Start",
+    "spoken": "Start",
+    "body": {
+     "grant": "once",
+     "knows": [
+      "continue",
+      "signin-with-start"
+     ],
+     "seen": {
+      "signInId": "si_9",
+      "net": "none"
+     },
+     "harness": "claude",
+     "model": "",
+     "mode": "auto"
+    },
+    "seenText": true,
+    "kind": "start",
+    "chips": [
+     "Claude Code",
+     "its default model",
+     "mode Auto",
+     "acts without asking"
+    ],
+    "line": "apps/eui",
+    "parts": [
+     "Its model only. No internet.",
+     "It can call the tile APIs this tile is granted.",
+     "Written by your agent"
+    ],
+    "textLabel": "What it will be told",
+    "text": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+    "empty": "(nothing: it starts without a message)",
+    "signin": {
+     "id": "si_9",
+     "name": "Claude Code",
+     "fact": "This session runs on your Claude Code sign-in.",
+     "risk": "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in."
+    }
+   },
+   "deny": "Deny",
+   "app": true,
+   "rowBody": {
+    "grant": "once",
+    "knows": [
+     "continue",
+     "signin-with-start",
+     "seen-text"
+    ],
+    "seen": {
+     "signInId": "si_9",
+     "net": "none",
+     "textLen": 83
+    },
+    "harness": "claude",
+    "model": "",
+    "mode": "auto"
+   },
+   "boundText": "",
+   "parts": [
+    "asked 10:02",
+    "expires in 23 h 46 min"
+   ],
+   "signinDecision": false
+  },
+  {
+   "json": {
+    "id": "rq_row_start_with_trust",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "/api/xbin/term/sessions",
+    "tile": "apps/eui",
+    "body": "{\"cwd\":\"apps/eui\",\"kind\":\"agent\",\"prompt\":\"Goal: turn the eui page into a tic tac toe game.\\nDone when: two people can play it.\"}",
+    "bodyShown": true,
+    "bodySize": 120,
+    "bodySha256": "aa11",
+    "summary": "Start a tile agent on the game.",
+    "state": "pending",
+    "created": "2026-11-16T10:02:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/eui",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "net": "none",
+      "api": true,
+      "model": "",
+      "prompt": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+      "signIn": "connector",
+      "signInId": "si_9",
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modelsKnown": false,
+         "signIn": "connector",
+         "signInId": "si_9",
+         "modes": [
+          {
+           "id": "default",
+           "name": "Manual",
+           "asks": true
+          },
+          {
+           "id": "auto",
+           "name": "Auto",
+           "asks": false
+          },
+          {
+           "id": "bypassPermissions",
+           "name": "Bypass permissions",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus",
+           "from": "preference"
+          },
+          {
+           "id": "sonnet",
+           "from": "agent"
+          }
+         ],
+         "signInTrust": {
+          "tile": "apps/eui",
+          "basis": "tb_7",
+          "ownerKind": "person",
+          "owner": "bob",
+          "editors": [
+           "carol"
+          ],
+          "allowed": true
+         }
+        }
+       ]
+      },
+      "from": {
+       "harness": "tile",
+       "model": "default",
+       "mode": "default"
+      },
+      "signInWithStart": true,
+      "signInTrust": {
+       "tile": "apps/eui",
+       "basis": "tb_7",
+       "ownerKind": "person",
+       "owner": "bob",
+       "editors": [
+        "carol"
+       ],
+       "allowed": true
+      }
+     }
+    }
+   },
+   "allow": null,
+   "deny": "Deny",
+   "app": false,
+   "rowBody": null,
+   "boundText": "",
+   "parts": [
+    "asked 10:02",
+    "expires in 23 h 46 min"
+   ],
+   "signinDecision": true
+  },
+  {
+   "json": {
+    "id": "rq_row_start_with_connector",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "/api/xbin/term/sessions",
+    "tile": "apps/eui",
+    "body": "{\"cwd\":\"apps/eui\",\"kind\":\"agent\",\"prompt\":\"Goal: turn the eui page into a tic tac toe game.\\nDone when: two people can play it.\"}",
+    "bodyShown": true,
+    "bodySize": 120,
+    "bodySha256": "aa11",
+    "summary": "Start a tile agent on the game.",
+    "state": "pending",
+    "created": "2026-11-16T10:02:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/eui",
+      "provider": "codex",
+      "providerName": "Codex",
+      "mode": "agent",
+      "asks": false,
+      "net": "none",
+      "api": true,
+      "model": "",
+      "prompt": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+      "signIn": "connector",
+      "signInId": "",
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modelsKnown": false,
+         "signIn": "connector",
+         "signInId": "si_9",
+         "modes": [
+          {
+           "id": "default",
+           "name": "Manual",
+           "asks": true
+          },
+          {
+           "id": "auto",
+           "name": "Auto",
+           "asks": false
+          },
+          {
+           "id": "bypassPermissions",
+           "name": "Bypass permissions",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus",
+           "from": "preference"
+          },
+          {
+           "id": "sonnet",
+           "from": "agent"
+          }
+         ]
+        },
+        {
+         "id": "codex",
+         "name": "Codex",
+         "defaultMode": "agent",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "net": "none",
+         "modes": [
+          {
+           "id": "read-only",
+           "name": "Ask for approval",
+           "asks": true
+          },
+          {
+           "id": "agent",
+           "name": "Approve for me",
+           "asks": false
+          },
+          {
+           "id": "agent-full-access",
+           "name": "Full access",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
+        },
+        {
+         "id": "gemini",
+         "name": "Gemini CLI",
+         "defaultMode": "autoEdit",
+         "modelsKnown": false,
+         "signIn": "needed",
+         "signInId": "si_1",
+         "net": "internet",
+         "signInTrust": {
+          "tile": "apps/eui",
+          "basis": "tb_1",
+          "ownerKind": "person",
+          "owner": "bob",
+          "ownerName": "Bob B.",
+          "editors": [
+           "carol"
+          ],
+          "allowed": true
+         },
+         "modes": [
+          {
+           "id": "default",
+           "name": "Ask before acting",
+           "asks": true
+          },
+          {
+           "id": "autoEdit",
+           "name": "Auto edit",
+           "asks": false
+          },
+          {
+           "id": "yolo",
+           "name": "YOLO",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          }
+         ]
+        },
+        {
+         "id": "opencode",
+         "name": "OpenCode",
+         "defaultMode": "",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "modes": [
+          {
+           "id": "",
+           "name": "its own default",
+           "asks": false
+          },
+          {
+           "id": "build",
+           "name": "build",
+           "asks": false
+          },
+          {
+           "id": "plan",
+           "name": "plan",
+           "asks": false
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/small",
+           "from": "tile"
+          }
+         ]
+        }
+       ]
+      },
+      "from": {
+       "harness": "tile",
+       "model": "default",
+       "mode": "default"
+      },
+      "signInWithStart": true
+     }
+    }
+   },
+   "allow": {
+    "title": "Start a tile agent in Eui",
+    "byXbin": false,
+    "label": "Start",
+    "spoken": "Start",
+    "body": {
+     "grant": "once",
+     "knows": [
+      "continue",
+      "signin-with-start"
+     ],
+     "seen": {
+      "signInId": "",
+      "net": "none"
+     },
+     "harness": "codex",
+     "model": "",
+     "mode": "agent"
+    },
+    "seenText": true,
+    "kind": "start",
+    "chips": [
+     "Codex",
+     "its default model",
+     "mode Approve for me",
+     "acts without asking"
+    ],
+    "line": "apps/eui",
+    "parts": [
+     "Its model only. No internet.",
+     "It can call the tile APIs this tile is granted.",
+     "Written by your agent"
+    ],
+    "textLabel": "What it will be told",
+    "text": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+    "empty": "(nothing: it starts without a message)"
+   },
+   "deny": "Deny",
+   "app": true,
+   "rowBody": {
+    "grant": "once",
+    "knows": [
+     "continue",
+     "signin-with-start",
+     "seen-text"
+    ],
+    "seen": {
+     "signInId": "",
+     "net": "none",
+     "textLen": 83
+    },
+    "harness": "codex",
+    "model": "",
+    "mode": "agent"
+   },
+   "boundText": "",
+   "parts": [
+    "asked 10:02",
+    "expires in 23 h 46 min"
+   ],
+   "signinDecision": false
+  },
+  {
+   "json": {
+    "id": "rq_row_start_with_needed",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "/api/xbin/term/sessions",
+    "tile": "apps/eui",
+    "body": "{\"cwd\":\"apps/eui\",\"kind\":\"agent\",\"prompt\":\"Goal: turn the eui page into a tic tac toe game.\\nDone when: two people can play it.\"}",
+    "bodyShown": true,
+    "bodySize": 120,
+    "bodySha256": "aa11",
+    "summary": "Start a tile agent on the game.",
+    "state": "pending",
+    "created": "2026-11-16T10:02:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/eui",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "net": "none",
+      "api": true,
+      "model": "",
+      "prompt": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+      "signIn": "needed",
+      "signInId": "si_9",
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modelsKnown": false,
+         "signIn": "needed",
+         "signInId": "si_9",
+         "modes": [
+          {
+           "id": "default",
+           "name": "Manual",
+           "asks": true
+          },
+          {
+           "id": "auto",
+           "name": "Auto",
+           "asks": false
+          },
+          {
+           "id": "bypassPermissions",
+           "name": "Bypass permissions",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus",
+           "from": "preference"
+          },
+          {
+           "id": "sonnet",
+           "from": "agent"
+          }
+         ]
+        },
+        {
+         "id": "codex",
+         "name": "Codex",
+         "defaultMode": "agent",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "net": "none",
+         "modes": [
+          {
+           "id": "read-only",
+           "name": "Ask for approval",
+           "asks": true
+          },
+          {
+           "id": "agent",
+           "name": "Approve for me",
+           "asks": false
+          },
+          {
+           "id": "agent-full-access",
+           "name": "Full access",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
+        }
+       ]
+      },
+      "from": {
+       "harness": "tile",
+       "model": "default",
+       "mode": "default"
+      },
+      "signInWithStart": true
+     }
+    }
+   },
+   "allow": {
+    "title": "Start a tile agent in Eui",
+    "byXbin": false,
+    "label": "Start",
+    "spoken": "Start",
+    "body": {
+     "grant": "once",
+     "knows": [
+      "continue",
+      "signin-with-start"
+     ],
+     "seen": {
+      "signInId": "si_9",
+      "net": "none"
+     },
+     "harness": "claude",
+     "model": "",
+     "mode": "auto"
+    },
+    "seenText": true,
+    "kind": "start",
+    "chips": [
+     "Claude Code",
+     "its default model",
+     "mode Auto",
+     "acts without asking"
+    ],
+    "line": "apps/eui",
+    "parts": [
+     "Its model only. No internet.",
+     "It can call the tile APIs this tile is granted.",
+     "Written by your agent"
+    ],
+    "textLabel": "What it will be told",
+    "text": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+    "empty": "(nothing: it starts without a message)",
+    "signin": {
+     "id": "si_9",
+     "name": "Claude Code",
+     "fact": "This session runs on your Claude Code sign-in.",
+     "risk": "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in."
+    }
+   },
+   "deny": "Deny",
+   "app": true,
+   "rowBody": {
+    "grant": "once",
+    "knows": [
+     "continue",
+     "signin-with-start",
+     "seen-text"
+    ],
+    "seen": {
+     "signInId": "si_9",
+     "net": "none",
+     "textLen": 83
+    },
+    "harness": "claude",
+    "model": "",
+    "mode": "auto"
+   },
+   "boundText": "",
+   "parts": [
+    "asked 10:02",
+    "expires in 23 h 46 min"
+   ],
+   "signinDecision": false
+  },
+  {
+   "json": {
     "id": "rq_row_msg",
     "user": "ana",
     "agent": "xbin/wsagent",
@@ -17827,6 +23174,1823 @@
   }
  ],
  "freshHome": "A fresh home here: nothing from your home is visible to this tile.",
+ "decide": {
+  "noteMax": 2000,
+  "note": {
+   "ask": "Ask for changes…",
+   "label": "What should change?",
+   "hint": "Your agent gets these words with the denial, as yours, and nothing is allowed. It can ask again with the change.",
+   "deny": "Deny and tell my agent",
+   "reject": "Reject and tell my agent",
+   "long": "2,400 of 2,000 bytes: make it shorter to send it"
+  },
+  "notes": [
+   {
+    "text": "",
+    "body": null,
+    "too": 0
+   },
+   {
+    "text": "   ",
+    "body": null,
+    "too": 0
+   },
+   {
+    "text": "Use the staging table.",
+    "body": {
+     "note": "Use the staging table."
+    },
+    "too": 0
+   },
+   {
+    "text": "  Use the staging table.\n\tNot the live one.  ",
+    "body": {
+     "note": "Use the staging table.\n\tNot the live one."
+    },
+    "too": 0
+   },
+   {
+    "text": "a\u0007b",
+    "body": null,
+    "too": 0
+   },
+   {
+    "text": "cr\rlf",
+    "body": null,
+    "too": 0
+   },
+   {
+    "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "body": {
+     "note": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "too": 0
+   },
+   {
+    "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "body": null,
+    "too": 2001
+   },
+   {
+    "text": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+    "body": {
+     "note": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+    },
+    "too": 0
+   },
+   {
+    "text": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+    "body": null,
+    "too": 2002
+   },
+   {
+    "text": " spaced　",
+    "body": {
+     "note": "spaced"
+    },
+    "too": 0
+   },
+   {
+    "text": "zero​width",
+    "body": {
+     "note": "zero​width"
+    },
+    "too": 0
+   },
+   {
+    "text": "nul\u0000",
+    "body": null,
+    "too": 0
+   }
+  ],
+  "group": [
+   {
+    "n": 1,
+    "selectAll": "Select all that can be allowed (1)",
+    "from": "1 from one conversation",
+    "allow": "Allow selected (1)",
+    "deny": "Deny selected (1)",
+    "notAll": "One selected is not allowed from the list: Deny, or Review…",
+    "allowed": "1 allowed",
+    "denied": "1 denied",
+    "stopped": "1 not decided: your agent is stopped",
+    "gone": "1 already decided elsewhere or withdrawn",
+    "signin": "1 of these runs on your sign-in",
+    "risk": "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in."
+   },
+   {
+    "n": 2,
+    "selectAll": "Select all that can be allowed (2)",
+    "from": "2 from one conversation",
+    "allow": "Allow selected (2)",
+    "deny": "Deny selected (2)",
+    "notAll": "2 selected are not allowed from the list: Deny, or Review…",
+    "allowed": "2 allowed",
+    "denied": "2 denied",
+    "stopped": "2 not decided: your agent is stopped",
+    "gone": "2 already decided elsewhere or withdrawn",
+    "signin": "2 of these run on your sign-in",
+    "risk": "Your workspace agent directs these sessions and reads what they print, so what it tells their coding agents could expose your sign-in."
+   },
+   {
+    "n": 6,
+    "selectAll": "Select all that can be allowed (6)",
+    "from": "6 from one conversation",
+    "allow": "Allow selected (6)",
+    "deny": "Deny selected (6)",
+    "notAll": "6 selected are not allowed from the list: Deny, or Review…",
+    "allowed": "6 allowed",
+    "denied": "6 denied",
+    "stopped": "6 not decided: your agent is stopped",
+    "gone": "6 already decided elsewhere or withdrawn",
+    "signin": "6 of these run on your sign-in",
+    "risk": "Your workspace agent directs these sessions and reads what they print, so what it tells their coding agents could expose your sign-in."
+   }
+  ],
+  "words": {
+   "select": "Select",
+   "selectThese": "Select these",
+   "clear": "Clear selection",
+   "changed": "Not decided: Start a tile agent in apps/eui — the session changed",
+   "changedBare": "Not decided: x"
+  },
+  "requests": [
+   {
+    "id": "rq_d_call",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "call",
+    "method": "POST",
+    "target": "apps/invoices/links/rebuild?dry=0",
+    "tile": "apps/invoices",
+    "contentType": "application/json",
+    "body": "{\"customer\":\"acme\",\"notify\":true}",
+    "bodyShown": true,
+    "bodySize": 33,
+    "bodySha256": "ab12",
+    "summary": "Rebuild the customer links so the overdue ones show.",
+    "state": "pending",
+    "created": "2026-11-16T10:01:00Z",
+    "expires": "2026-11-17T10:14:00Z",
+    "preview": {
+     "class": "tile-write",
+     "tile": "apps/invoices",
+     "level": "write",
+     "role": "writer",
+     "standing": {
+      "call": "POST to apps/invoices/links/rebuild on Invoices, whatever it sends, without asking again.",
+      "tile": "Any write to Invoices that you could make yourself, without asking again."
+     }
+    },
+    "session": "h1"
+   },
+   {
+    "id": "rq_d_with",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "/api/xbin/term/sessions",
+    "tile": "apps/eui",
+    "body": "{\"cwd\":\"apps/eui\",\"kind\":\"agent\",\"prompt\":\"Goal: turn the eui page into a tic tac toe game.\\nDone when: two people can play it.\"}",
+    "bodyShown": true,
+    "bodySize": 120,
+    "bodySha256": "aa11",
+    "summary": "Start a tile agent on the game.",
+    "state": "pending",
+    "created": "2026-11-16T10:02:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/eui",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "net": "none",
+      "api": true,
+      "model": "",
+      "prompt": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+      "signIn": "connector",
+      "signInId": "si_9",
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modelsKnown": false,
+         "signIn": "connector",
+         "signInId": "si_9",
+         "modes": [
+          {
+           "id": "default",
+           "name": "Manual",
+           "asks": true
+          },
+          {
+           "id": "auto",
+           "name": "Auto",
+           "asks": false
+          },
+          {
+           "id": "bypassPermissions",
+           "name": "Bypass permissions",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus",
+           "from": "preference"
+          },
+          {
+           "id": "sonnet",
+           "from": "agent"
+          }
+         ]
+        },
+        {
+         "id": "codex",
+         "name": "Codex",
+         "defaultMode": "agent",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "net": "none",
+         "modes": [
+          {
+           "id": "read-only",
+           "name": "Ask for approval",
+           "asks": true
+          },
+          {
+           "id": "agent",
+           "name": "Approve for me",
+           "asks": false
+          },
+          {
+           "id": "agent-full-access",
+           "name": "Full access",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
+        },
+        {
+         "id": "gemini",
+         "name": "Gemini CLI",
+         "defaultMode": "autoEdit",
+         "modelsKnown": false,
+         "signIn": "needed",
+         "signInId": "si_1",
+         "net": "internet",
+         "signInTrust": {
+          "tile": "apps/eui",
+          "basis": "tb_1",
+          "ownerKind": "person",
+          "owner": "bob",
+          "ownerName": "Bob B.",
+          "editors": [
+           "carol"
+          ],
+          "allowed": true
+         },
+         "modes": [
+          {
+           "id": "default",
+           "name": "Ask before acting",
+           "asks": true
+          },
+          {
+           "id": "autoEdit",
+           "name": "Auto edit",
+           "asks": false
+          },
+          {
+           "id": "yolo",
+           "name": "YOLO",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          }
+         ]
+        },
+        {
+         "id": "opencode",
+         "name": "OpenCode",
+         "defaultMode": "",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "modes": [
+          {
+           "id": "",
+           "name": "its own default",
+           "asks": false
+          },
+          {
+           "id": "build",
+           "name": "build",
+           "asks": false
+          },
+          {
+           "id": "plan",
+           "name": "plan",
+           "asks": false
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/small",
+           "from": "tile"
+          }
+         ]
+        }
+       ]
+      },
+      "from": {
+       "harness": "tile",
+       "model": "default",
+       "mode": "default"
+      },
+      "signInWithStart": true
+     }
+    },
+    "session": "h1"
+   },
+   {
+    "id": "rq_d_with2",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "/api/xbin/term/sessions",
+    "tile": "apps/two",
+    "body": "{\"cwd\":\"apps/eui\",\"kind\":\"agent\",\"prompt\":\"Goal: turn the eui page into a tic tac toe game.\\nDone when: two people can play it.\"}",
+    "bodyShown": true,
+    "bodySize": 120,
+    "bodySha256": "aa11",
+    "summary": "Start a tile agent on the game.",
+    "state": "pending",
+    "created": "2026-11-16T10:03:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/eui",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "net": "none",
+      "api": true,
+      "model": "",
+      "prompt": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+      "signIn": "connector",
+      "signInId": "si_7",
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modelsKnown": false,
+         "signIn": "connector",
+         "signInId": "si_7",
+         "modes": [
+          {
+           "id": "default",
+           "name": "Manual",
+           "asks": true
+          },
+          {
+           "id": "auto",
+           "name": "Auto",
+           "asks": false
+          },
+          {
+           "id": "bypassPermissions",
+           "name": "Bypass permissions",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus",
+           "from": "preference"
+          },
+          {
+           "id": "sonnet",
+           "from": "agent"
+          }
+         ]
+        },
+        {
+         "id": "codex",
+         "name": "Codex",
+         "defaultMode": "agent",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "net": "none",
+         "modes": [
+          {
+           "id": "read-only",
+           "name": "Ask for approval",
+           "asks": true
+          },
+          {
+           "id": "agent",
+           "name": "Approve for me",
+           "asks": false
+          },
+          {
+           "id": "agent-full-access",
+           "name": "Full access",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
+        }
+       ]
+      },
+      "from": {
+       "harness": "tile",
+       "model": "default",
+       "mode": "default"
+      },
+      "signInWithStart": true
+     }
+    },
+    "session": "h1"
+   },
+   {
+    "id": "rq_d_with3",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "/api/xbin/term/sessions",
+    "tile": "apps/three",
+    "body": "{\"cwd\":\"apps/eui\",\"kind\":\"agent\",\"prompt\":\"Goal: turn the eui page into a tic tac toe game.\\nDone when: two people can play it.\"}",
+    "bodyShown": true,
+    "bodySize": 120,
+    "bodySha256": "aa11",
+    "summary": "Start a tile agent on the game.",
+    "state": "pending",
+    "created": "2026-11-16T10:03:30Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/eui",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "net": "none",
+      "api": true,
+      "model": "",
+      "prompt": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+      "signIn": "connector",
+      "signInId": "si_9",
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modelsKnown": false,
+         "signIn": "connector",
+         "signInId": "si_9",
+         "modes": [
+          {
+           "id": "default",
+           "name": "Manual",
+           "asks": true
+          },
+          {
+           "id": "auto",
+           "name": "Auto",
+           "asks": false
+          },
+          {
+           "id": "bypassPermissions",
+           "name": "Bypass permissions",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus",
+           "from": "preference"
+          },
+          {
+           "id": "sonnet",
+           "from": "agent"
+          }
+         ]
+        },
+        {
+         "id": "codex",
+         "name": "Codex",
+         "defaultMode": "agent",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "net": "none",
+         "modes": [
+          {
+           "id": "read-only",
+           "name": "Ask for approval",
+           "asks": true
+          },
+          {
+           "id": "agent",
+           "name": "Approve for me",
+           "asks": false
+          },
+          {
+           "id": "agent-full-access",
+           "name": "Full access",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
+        },
+        {
+         "id": "gemini",
+         "name": "Gemini CLI",
+         "defaultMode": "autoEdit",
+         "modelsKnown": false,
+         "signIn": "needed",
+         "signInId": "si_1",
+         "net": "internet",
+         "signInTrust": {
+          "tile": "apps/eui",
+          "basis": "tb_1",
+          "ownerKind": "person",
+          "owner": "bob",
+          "ownerName": "Bob B.",
+          "editors": [
+           "carol"
+          ],
+          "allowed": true
+         },
+         "modes": [
+          {
+           "id": "default",
+           "name": "Ask before acting",
+           "asks": true
+          },
+          {
+           "id": "autoEdit",
+           "name": "Auto edit",
+           "asks": false
+          },
+          {
+           "id": "yolo",
+           "name": "YOLO",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          }
+         ]
+        },
+        {
+         "id": "opencode",
+         "name": "OpenCode",
+         "defaultMode": "",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "modes": [
+          {
+           "id": "",
+           "name": "its own default",
+           "asks": false
+          },
+          {
+           "id": "build",
+           "name": "build",
+           "asks": false
+          },
+          {
+           "id": "plan",
+           "name": "plan",
+           "asks": false
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/small",
+           "from": "tile"
+          }
+         ]
+        }
+       ]
+      },
+      "from": {
+       "harness": "tile",
+       "model": "default",
+       "mode": "default"
+      },
+      "signInWithStart": true
+     }
+    },
+    "session": "h1"
+   },
+   {
+    "id": "rq_d_tick",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "/api/xbin/term/sessions",
+    "tile": "apps/eui",
+    "body": "{\"cwd\":\"apps/eui\",\"kind\":\"agent\",\"prompt\":\"Goal: turn the eui page into a tic tac toe game.\\nDone when: two people can play it.\"}",
+    "bodyShown": true,
+    "bodySize": 120,
+    "bodySha256": "aa11",
+    "summary": "Start a tile agent on the game.",
+    "state": "pending",
+    "created": "2026-11-16T10:04:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/eui",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "net": "none",
+      "api": true,
+      "model": "",
+      "prompt": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+      "signIn": "connector",
+      "signInId": "si_9",
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modelsKnown": false,
+         "signIn": "connector",
+         "signInId": "si_9",
+         "modes": [
+          {
+           "id": "default",
+           "name": "Manual",
+           "asks": true
+          },
+          {
+           "id": "auto",
+           "name": "Auto",
+           "asks": false
+          },
+          {
+           "id": "bypassPermissions",
+           "name": "Bypass permissions",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus",
+           "from": "preference"
+          },
+          {
+           "id": "sonnet",
+           "from": "agent"
+          }
+         ]
+        },
+        {
+         "id": "codex",
+         "name": "Codex",
+         "defaultMode": "agent",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "net": "none",
+         "modes": [
+          {
+           "id": "read-only",
+           "name": "Ask for approval",
+           "asks": true
+          },
+          {
+           "id": "agent",
+           "name": "Approve for me",
+           "asks": false
+          },
+          {
+           "id": "agent-full-access",
+           "name": "Full access",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
+        },
+        {
+         "id": "gemini",
+         "name": "Gemini CLI",
+         "defaultMode": "autoEdit",
+         "modelsKnown": false,
+         "signIn": "needed",
+         "signInId": "si_1",
+         "net": "internet",
+         "signInTrust": {
+          "tile": "apps/eui",
+          "basis": "tb_1",
+          "ownerKind": "person",
+          "owner": "bob",
+          "ownerName": "Bob B.",
+          "editors": [
+           "carol"
+          ],
+          "allowed": true
+         },
+         "modes": [
+          {
+           "id": "default",
+           "name": "Ask before acting",
+           "asks": true
+          },
+          {
+           "id": "autoEdit",
+           "name": "Auto edit",
+           "asks": false
+          },
+          {
+           "id": "yolo",
+           "name": "YOLO",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          }
+         ]
+        },
+        {
+         "id": "opencode",
+         "name": "OpenCode",
+         "defaultMode": "",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "modes": [
+          {
+           "id": "",
+           "name": "its own default",
+           "asks": false
+          },
+          {
+           "id": "build",
+           "name": "build",
+           "asks": false
+          },
+          {
+           "id": "plan",
+           "name": "plan",
+           "asks": false
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/small",
+           "from": "tile"
+          }
+         ]
+        }
+       ]
+      },
+      "from": {
+       "harness": "tile",
+       "model": "default",
+       "mode": "default"
+      }
+     }
+    },
+    "session": "h2"
+   },
+   {
+    "id": "rq_d_long",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "call",
+    "method": "POST",
+    "target": "apps/invoices/links/rebuild?dry=0",
+    "tile": "apps/invoices",
+    "contentType": "application/json",
+    "body": "é😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀ab",
+    "bodyShown": true,
+    "bodySize": 8800,
+    "bodySha256": "ab12",
+    "summary": "Rebuild the customer links so the overdue ones show.",
+    "state": "pending",
+    "created": "2026-11-16T10:05:00Z",
+    "expires": "2026-11-17T10:14:00Z",
+    "preview": {
+     "class": "tile-write",
+     "tile": "apps/invoices",
+     "level": "write",
+     "role": "writer",
+     "standing": {
+      "call": "POST to apps/invoices/links/rebuild on Invoices, whatever it sends, without asking again.",
+      "tile": "Any write to Invoices that you could make yourself, without asking again."
+     }
+    },
+    "session": "h2"
+   },
+   {
+    "id": "rq_d_trust",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "/api/xbin/term/sessions",
+    "tile": "apps/eui",
+    "body": "{\"cwd\":\"apps/eui\",\"kind\":\"agent\",\"prompt\":\"Goal: turn the eui page into a tic tac toe game.\\nDone when: two people can play it.\"}",
+    "bodyShown": true,
+    "bodySize": 120,
+    "bodySha256": "aa11",
+    "summary": "Start a tile agent on the game.",
+    "state": "pending",
+    "created": "2026-11-16T10:05:30Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/eui",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "net": "none",
+      "api": true,
+      "model": "",
+      "prompt": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+      "signIn": "connector",
+      "signInId": "si_9",
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modelsKnown": false,
+         "signIn": "connector",
+         "signInId": "si_9",
+         "modes": [
+          {
+           "id": "default",
+           "name": "Manual",
+           "asks": true
+          },
+          {
+           "id": "auto",
+           "name": "Auto",
+           "asks": false
+          },
+          {
+           "id": "bypassPermissions",
+           "name": "Bypass permissions",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus",
+           "from": "preference"
+          },
+          {
+           "id": "sonnet",
+           "from": "agent"
+          }
+         ],
+         "signInTrust": {
+          "tile": "apps/eui",
+          "basis": "tb_7",
+          "ownerKind": "person",
+          "owner": "bob",
+          "editors": [
+           "carol"
+          ],
+          "allowed": true
+         }
+        }
+       ]
+      },
+      "from": {
+       "harness": "tile",
+       "model": "default",
+       "mode": "default"
+      },
+      "signInWithStart": true,
+      "signInTrust": {
+       "tile": "apps/eui",
+       "basis": "tb_7",
+       "ownerKind": "person",
+       "owner": "bob",
+       "editors": [
+        "carol"
+       ],
+       "allowed": true
+      }
+     }
+    },
+    "session": "h2"
+   },
+   {
+    "id": "rq_d_mcp",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "mcp",
+    "method": "POST",
+    "target": "xbin/delegate/mcp/call",
+    "tile": "apps/dice",
+    "contentType": "application/json",
+    "body": "{\"server\":\"apps/dice\",\"tool\":\"wipe\",\"arguments\":{\"table\":\"main\"}}",
+    "bodyShown": true,
+    "bodySize": 62,
+    "bodySha256": "9a8b",
+    "summary": "You asked to clear the table.",
+    "state": "pending",
+    "created": "2026-11-16T10:06:00Z",
+    "expires": "2026-11-17T10:12:00Z",
+    "preview": {
+     "class": "mcp",
+     "tile": "apps/dice",
+     "server": "apps/dice",
+     "serverName": "Dice",
+     "tool": "wipe",
+     "title": "Wipe the table",
+     "description": "Clears every die from the table.",
+     "readOnly": false,
+     "arguments": "{\n  \"table\": \"main\"\n}",
+     "standing": {
+      "tool": "wipe on Dice — this tool again, with any arguments, without asking"
+     }
+    }
+   },
+   {
+    "id": "rq_d_msg",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "message",
+    "method": "POST",
+    "target": "/api/xbin/term/sessions/ts-1/prompt",
+    "tile": "apps/eui",
+    "contentType": "application/json",
+    "bodyShown": true,
+    "bodySize": 40,
+    "bodySha256": "bb22",
+    "summary": "Tell it about the stray O.",
+    "state": "pending",
+    "created": "2026-11-16T10:07:00Z",
+    "expires": "2026-11-17T10:06:00Z",
+    "preview": {
+     "class": "act",
+     "message": {
+      "session": "ts-1",
+      "provider": "opencode",
+      "providerName": "OpenCode",
+      "mode": "build",
+      "asks": false,
+      "model": "xbin/small",
+      "name": "opencode: game",
+      "status": "idle",
+      "text": "Fix the stray O in the corner."
+     }
+    },
+    "session": "h3"
+   }
+  ],
+  "changesets": [
+   {
+    "id": "pl_dice",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "plan": true,
+    "session": "h1",
+    "title": "A dice tool and an assistant",
+    "state": "proposed",
+    "created": "2026-11-16T10:08:00Z",
+    "expires": "2026-11-23T09:00:00Z",
+    "items": [
+     {
+      "n": 1,
+      "kind": "tile.create",
+      "args": {},
+      "line": "Create the tile apps/dice from the template Starter (starter) — yours",
+      "before": {
+       "tile": null
+      },
+      "after": {
+       "owner": "user:ana",
+       "tile": "apps/dice"
+      },
+      "beforeText": "nothing at apps/dice",
+      "afterText": "a new tile, yours",
+      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu"
+     },
+     {
+      "n": 2,
+      "kind": "tile.create",
+      "args": {},
+      "line": "Create the tile apps/assistant from the template AI Agent (agent) — yours",
+      "before": {},
+      "after": {
+       "tile": "apps/assistant"
+      }
+     },
+     {
+      "n": 3,
+      "kind": "binding.set",
+      "args": {},
+      "line": "Bind apps/assistant's llm to xbin:llm",
+      "admin": true,
+      "deferred": true,
+      "needs": [
+       2
+      ],
+      "before": {
+       "binding": []
+      },
+      "after": {
+       "binding": [
+        {
+         "provider": "xbin:llm"
+        }
+       ]
+      },
+      "beforeText": "not bound",
+      "afterText": "the workspace's LLM connector (xbin:llm)",
+      "warnings": [
+       "SPEND: its calls spend the workspace's LLM quota"
+      ]
+     },
+     {
+      "n": 4,
+      "kind": "binding.set",
+      "args": {},
+      "line": "Bind apps/assistant's mcp to apps/dice",
+      "deferred": true,
+      "needs": [
+       1,
+       2
+      ],
+      "before": {
+       "binding": []
+      },
+      "after": {
+       "binding": [
+        {
+         "provider": "apps/dice"
+        }
+       ]
+      },
+      "afterText": "apps/dice"
+     },
+     {
+      "n": 5,
+      "kind": "agent.start",
+      "args": {},
+      "line": "Start a tile agent in apps/dice — Codex, in its mode \"default\", which asks before it edits or runs anything",
+      "deferred": true,
+      "needs": [
+       1
+      ],
+      "start": {
+       "tile": "apps/dice",
+       "provider": "codex",
+       "providerName": "Codex",
+       "mode": "default",
+       "asks": true,
+       "net": "none",
+       "api": true,
+       "prompt": "Goal: roll_dice.\nDone when: tools/list names it."
+      }
+     }
+    ]
+   }
+  ],
+  "rows": [
+   {
+    "id": "rq_d_call",
+    "kind": "request",
+    "title": "Approve a change to Invoices",
+    "deny": "Deny",
+    "stopped": "",
+    "allow": {
+     "kind": "call",
+     "body": {
+      "grant": "once"
+     },
+     "text": "{\"customer\":\"acme\",\"notify\":true}",
+     "byXbin": false,
+     "signin": "",
+     "tick": ""
+    },
+    "inline": null,
+    "state": "send",
+    "pick": "allow",
+    "carries": [
+     "",
+     ""
+    ],
+    "session": "h1"
+   },
+   {
+    "id": "rq_d_with",
+    "kind": "request",
+    "title": "Start a tile agent in Eui",
+    "deny": "Deny",
+    "stopped": "",
+    "allow": {
+     "kind": "start",
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none"
+      },
+      "harness": "claude",
+      "model": "",
+      "mode": "auto"
+     },
+     "text": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+     "byXbin": false,
+     "signin": "si_9",
+     "tick": ""
+    },
+    "inline": null,
+    "state": "send",
+    "pick": "allow",
+    "carries": [
+     "si_9",
+     "si_9"
+    ],
+    "session": "h1"
+   },
+   {
+    "id": "rq_d_with2",
+    "kind": "request",
+    "title": "Start a tile agent in Eui",
+    "deny": "Deny",
+    "stopped": "",
+    "allow": {
+     "kind": "start",
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start"
+      ],
+      "seen": {
+       "signInId": "si_7",
+       "net": "none"
+      },
+      "harness": "claude",
+      "model": "",
+      "mode": "auto"
+     },
+     "text": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+     "byXbin": false,
+     "signin": "si_7",
+     "tick": ""
+    },
+    "inline": null,
+    "state": "send",
+    "pick": "allow",
+    "carries": [
+     "si_7",
+     "si_7"
+    ],
+    "session": "h1"
+   },
+   {
+    "id": "rq_d_with3",
+    "kind": "request",
+    "title": "Start a tile agent in Eui",
+    "deny": "Deny",
+    "stopped": "",
+    "allow": {
+     "kind": "start",
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "signin-with-start"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none"
+      },
+      "harness": "claude",
+      "model": "",
+      "mode": "auto"
+     },
+     "text": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+     "byXbin": false,
+     "signin": "si_9",
+     "tick": ""
+    },
+    "inline": null,
+    "state": "send",
+    "pick": "allow",
+    "carries": [
+     "si_9",
+     "si_9"
+    ],
+    "session": "h1"
+   },
+   {
+    "id": "rq_d_tick",
+    "kind": "request",
+    "title": "Start a tile agent in Eui",
+    "deny": "Deny",
+    "stopped": "",
+    "allow": {
+     "kind": "start",
+     "body": {
+      "grant": "once",
+      "knows": [
+       "continue"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none"
+      },
+      "harness": "claude",
+      "model": "",
+      "mode": "auto"
+     },
+     "text": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+     "byXbin": false,
+     "signin": "",
+     "tick": "si_9"
+    },
+    "inline": null,
+    "state": "send",
+    "pick": "allow",
+    "carries": [
+     "",
+     "si_9"
+    ],
+    "session": "h2"
+   },
+   {
+    "id": "rq_d_long",
+    "kind": "request",
+    "title": "Approve a change to Invoices",
+    "deny": "Deny",
+    "stopped": "",
+    "allow": {
+     "kind": "call",
+     "body": {
+      "grant": "once"
+     },
+     "text": "é😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀abé😀ab",
+     "byXbin": false,
+     "signin": "",
+     "tick": ""
+    },
+    "inline": null,
+    "state": "show",
+    "pick": "",
+    "carries": [
+     "",
+     ""
+    ],
+    "session": "h2"
+   },
+   {
+    "id": "rq_d_trust",
+    "kind": "request",
+    "title": "Start a tile agent in Eui",
+    "deny": "Deny",
+    "stopped": "",
+    "allow": null,
+    "inline": null,
+    "state": "send",
+    "pick": "deny",
+    "carries": [
+     "",
+     ""
+    ],
+    "session": "h2"
+   },
+   {
+    "id": "rq_d_mcp",
+    "kind": "request",
+    "title": "Run wipe on Dice",
+    "deny": "Deny",
+    "stopped": "",
+    "allow": {
+     "kind": "mcp",
+     "body": {
+      "grant": "once"
+     },
+     "text": "{\n  \"table\": \"main\"\n}",
+     "byXbin": false,
+     "signin": "",
+     "tick": ""
+    },
+    "inline": null,
+    "state": "send",
+    "pick": "allow",
+    "carries": [
+     "",
+     ""
+    ],
+    "session": ""
+   },
+   {
+    "id": "rq_d_msg",
+    "kind": "request",
+    "title": "Send a message to OpenCode in eui",
+    "deny": "Deny",
+    "stopped": "",
+    "allow": null,
+    "inline": {
+     "kind": "message",
+     "body": {
+      "grant": "once"
+     },
+     "text": "Fix the stray O in the corner.",
+     "byXbin": false
+    },
+    "state": "send",
+    "pick": "allow",
+    "carries": [
+     "",
+     ""
+    ],
+    "session": "h3"
+   },
+   {
+    "id": "pl_dice",
+    "kind": "changeset",
+    "title": "A plan of 5 changes",
+    "deny": "Reject",
+    "stopped": "",
+    "allow": null,
+    "inline": null,
+    "state": "send",
+    "pick": "deny",
+    "carries": [
+     "",
+     ""
+    ],
+    "session": ""
+   }
+  ],
+  "selectAll": [
+   "rq_d_call",
+   "rq_d_with",
+   "rq_d_with2",
+   "rq_d_with3",
+   "rq_d_tick",
+   "rq_d_mcp",
+   "rq_d_msg"
+  ],
+  "groups": [
+   {
+    "start": 0,
+    "count": 4,
+    "ids": [
+     "rq_d_call",
+     "rq_d_with",
+     "rq_d_with2",
+     "rq_d_with3"
+    ],
+    "these": [
+     "rq_d_call",
+     "rq_d_with",
+     "rq_d_with2",
+     "rq_d_with3"
+    ]
+   },
+   {
+    "start": 4,
+    "count": 3,
+    "ids": [
+     "rq_d_tick",
+     "rq_d_long",
+     "rq_d_trust"
+    ],
+    "these": [
+     "rq_d_tick",
+     "rq_d_trust"
+    ]
+   }
+  ],
+  "bars": [
+   {
+    "selected": [],
+    "ticked": [],
+    "bar": null
+   },
+   {
+    "selected": [
+     "rq_d_call"
+    ],
+    "ticked": [],
+    "bar": null
+   },
+   {
+    "selected": [
+     "rq_d_call",
+     "rq_d_mcp"
+    ],
+    "ticked": [],
+    "bar": {
+     "count": 2,
+     "allow": "Allow selected (2)",
+     "deny": "Deny selected (2)",
+     "why": "",
+     "signin": null
+    }
+   },
+   {
+    "selected": [
+     "rq_d_with",
+     "rq_d_with3"
+    ],
+    "ticked": [],
+    "bar": {
+     "count": 2,
+     "allow": "Allow selected (2)",
+     "deny": "Deny selected (2)",
+     "why": "",
+     "signin": {
+      "count": 2,
+      "ids": [
+       "si_9"
+      ],
+      "fact": "2 of these run on your sign-in",
+      "risk": "Your workspace agent directs these sessions and reads what they print, so what it tells their coding agents could expose your sign-in.",
+      "key": "2\nsi_9"
+     }
+    }
+   },
+   {
+    "selected": [
+     "rq_d_call",
+     "rq_d_with",
+     "rq_d_with2",
+     "rq_d_with3"
+    ],
+    "ticked": [],
+    "bar": {
+     "count": 4,
+     "allow": "Allow selected (4)",
+     "deny": "Deny selected (4)",
+     "why": "",
+     "signin": {
+      "count": 3,
+      "ids": [
+       "si_9",
+       "si_7"
+      ],
+      "fact": "3 of these run on your sign-in",
+      "risk": "Your workspace agent directs these sessions and reads what they print, so what it tells their coding agents could expose your sign-in.",
+      "key": "3\nsi_9 si_7"
+     }
+    }
+   },
+   {
+    "selected": [
+     "rq_d_with",
+     "rq_d_tick"
+    ],
+    "ticked": [
+     "rq_d_tick"
+    ],
+    "bar": {
+     "count": 2,
+     "allow": "Allow selected (2)",
+     "deny": "Deny selected (2)",
+     "why": "",
+     "signin": {
+      "count": 2,
+      "ids": [
+       "si_9"
+      ],
+      "fact": "2 of these run on your sign-in",
+      "risk": "Your workspace agent directs these sessions and reads what they print, so what it tells their coding agents could expose your sign-in.",
+      "key": "2\nsi_9"
+     }
+    }
+   },
+   {
+    "selected": [
+     "rq_d_with",
+     "rq_d_tick"
+    ],
+    "ticked": [],
+    "bar": {
+     "count": 2,
+     "allow": "Allow selected (2)",
+     "deny": "Deny selected (2)",
+     "why": "",
+     "signin": {
+      "count": 1,
+      "ids": [
+       "si_9"
+      ],
+      "fact": "1 of these runs on your sign-in",
+      "risk": "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.",
+      "key": "1\nsi_9"
+     }
+    }
+   },
+   {
+    "selected": [
+     "rq_d_with",
+     "pl_dice"
+    ],
+    "ticked": [],
+    "bar": {
+     "count": 2,
+     "allow": "",
+     "deny": "Deny selected (2)",
+     "why": "One selected is not allowed from the list: Deny, or Review…",
+     "signin": null
+    }
+   },
+   {
+    "selected": [
+     "rq_d_trust",
+     "rq_d_call"
+    ],
+    "ticked": [],
+    "bar": {
+     "count": 2,
+     "allow": "",
+     "deny": "Deny selected (2)",
+     "why": "One selected is not allowed from the list: Deny, or Review…",
+     "signin": null
+    }
+   },
+   {
+    "selected": [
+     "rq_d_call",
+     "rq_d_with",
+     "rq_d_with2",
+     "rq_d_with3",
+     "rq_d_tick",
+     "rq_d_mcp",
+     "rq_d_msg"
+    ],
+    "ticked": [],
+    "bar": {
+     "count": 7,
+     "allow": "Allow selected (7)",
+     "deny": "Deny selected (7)",
+     "why": "",
+     "signin": {
+      "count": 3,
+      "ids": [
+       "si_9",
+       "si_7"
+      ],
+      "fact": "3 of these run on your sign-in",
+      "risk": "Your workspace agent directs these sessions and reads what they print, so what it tells their coding agents could expose your sign-in.",
+      "key": "3\nsi_9 si_7"
+     }
+    }
+   },
+   {
+    "selected": [
+     "rq_d_with",
+     "gone_id"
+    ],
+    "ticked": [],
+    "bar": null
+   }
+  ],
+  "stoppedPick": [
+   [
+    "rq_d_call",
+    "deny"
+   ],
+   [
+    "rq_d_with",
+    "deny"
+   ],
+   [
+    "rq_d_with2",
+    "deny"
+   ],
+   [
+    "rq_d_with3",
+    "deny"
+   ],
+   [
+    "rq_d_tick",
+    "deny"
+   ],
+   [
+    "rq_d_long",
+    "deny"
+   ],
+   [
+    "rq_d_trust",
+    "deny"
+   ],
+   [
+    "rq_d_mcp",
+    "deny"
+   ],
+   [
+    "rq_d_msg",
+    "deny"
+   ],
+   [
+    "pl_dice",
+    "deny"
+   ]
+  ],
+  "outcomes": [
+   {
+    "results": [
+     {
+      "verb": "allow",
+      "title": "a",
+      "ok": true
+     },
+     {
+      "verb": "allow",
+      "title": "b",
+      "ok": true
+     }
+    ],
+    "parts": [
+     "2 allowed"
+    ]
+   },
+   {
+    "results": [
+     {
+      "verb": "deny",
+      "title": "a",
+      "ok": true
+     },
+     {
+      "verb": "deny",
+      "title": "b",
+      "ok": false,
+      "gone": true,
+      "error": "it is no longer pending"
+     }
+    ],
+    "parts": [
+     "1 denied",
+     "1 already decided elsewhere or withdrawn"
+    ]
+   },
+   {
+    "results": [
+     {
+      "verb": "allow",
+      "title": "Start a tile agent in apps/eui",
+      "ok": false,
+      "changed": true,
+      "error": "the session changed"
+     },
+     {
+      "verb": "allow",
+      "title": "b",
+      "ok": true
+     },
+     {
+      "verb": "allow",
+      "title": "c",
+      "ok": false,
+      "error": ""
+     }
+    ],
+    "parts": [
+     "1 allowed",
+     "Not decided: Start a tile agent in apps/eui — the session changed",
+     "Not decided: c"
+    ]
+   },
+   {
+    "results": [
+     {
+      "verb": "allow",
+      "title": "a",
+      "ok": true
+     },
+     {
+      "verb": "allow",
+      "title": "b",
+      "ok": false,
+      "stopped": "paused"
+     },
+     {
+      "verb": "allow",
+      "title": "c",
+      "ok": false,
+      "stopped": true
+     }
+    ],
+    "parts": [
+     "1 allowed",
+     "2 not decided: your agent is stopped"
+    ]
+   },
+   {
+    "results": [],
+    "parts": []
+   }
+  ]
+ },
  "signinRows": {
   "sessions": [
    {

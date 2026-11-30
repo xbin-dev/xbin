@@ -108,7 +108,9 @@ import Testing
                 if want["signin"]?["offer"]?.boolValue == true {
                     #expect(rows.signIn == s(want, "runs") && rows.signInHolds.isEmpty, "\(id)")
                     if whose.isEmpty {
-                        #expect(rows.signInTrust.isEmpty && StartWords.tickableSignIn(r, pick: StartWords.pickOf(r)) == s(r.session, "signInId"), "\(id): the app's tick")
+                        // (a start whose Start accepts the sign-in has no tick: its warning, D268)
+                        #expect(rows.signInTrust.isEmpty && StartWords.tickableSignIn(r, pick: StartWords.pickOf(r)) == (StartWords.withStart(r) ? "" : s(r.session, "signInId")),
+                                "\(id): the app's tick")
                     } else {
                         #expect(rows.signInTrust.contains("on the web") && rows.signInTrust.contains("has no saved sign-in") && rows.signInTrust.contains("trust line"), "\(id)")
                         #expect(StartWords.tickableSignIn(r, pick: StartWords.pickOf(r)).isEmpty, "\(id): a trust line is the web's")

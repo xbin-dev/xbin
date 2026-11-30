@@ -1156,6 +1156,151 @@
   },
   {
    "json": {
+    "id": "rq_denied_note",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "call",
+    "method": "POST",
+    "target": "apps/invoices/links/rebuild?dry=0",
+    "tile": "apps/invoices",
+    "contentType": "application/json",
+    "body": "{\"customer\":\"acme\",\"notify\":true}",
+    "bodyShown": true,
+    "bodySize": 34,
+    "bodySha256": "ab12",
+    "summary": "Rebuild the customer links so the overdue ones show.",
+    "state": "denied",
+    "created": "2026-11-16T10:14:00Z",
+    "expires": "2026-11-17T10:14:00Z",
+    "preview": {
+     "class": "tile-write",
+     "tile": "apps/invoices",
+     "level": "write",
+     "role": "writer",
+     "standing": {
+      "call": "POST to apps/invoices/links/rebuild on Invoices, whatever it sends, without asking again.",
+      "tile": "Any write to Invoices that you could make yourself, without asking again."
+     }
+    },
+    "decided": "2026-11-16T10:15:00Z",
+    "note": "Use the staging table, not the live one."
+   },
+   "tile": {
+    "name": "Invoices",
+    "path": "apps/invoices",
+    "org": ""
+   },
+   "level": "you can write here",
+   "needTitle": "Approve a change to Invoices",
+   "heading": {
+    "before": "Your agent wants to change something in ",
+    "strong": "Invoices",
+    "after": ""
+   },
+   "sends": {
+    "text": "{\"customer\":\"acme\",\"notify\":true}",
+    "binary": false,
+    "clipped": false,
+    "note": "34 bytes · shown in full"
+   },
+   "sendsAll": {
+    "text": "{\"customer\":\"acme\",\"notify\":true}",
+    "binary": false,
+    "clipped": false,
+    "note": "34 bytes · shown in full"
+   },
+   "undo": "xbin can't undo this. Whether Invoices can is up to Invoices.",
+   "choices": [
+    {
+     "id": "once",
+     "label": "Once",
+     "text": "This request only. The agent has 15 minutes to use it.",
+     "wider": false
+    },
+    {
+     "id": "call",
+     "label": "Always, this exact action",
+     "text": "POST to apps/invoices/links/rebuild on Invoices, whatever it sends, without asking again.",
+     "wider": false
+    },
+    {
+     "id": "tile",
+     "label": "Always, every change to Invoices",
+     "text": "Any write to Invoices that you could make yourself, without asking again.",
+     "wider": true
+    }
+   ],
+   "allow": [
+    [
+     "Allow once",
+     "Allow once"
+    ],
+    [
+     "Allow always",
+     "Allow always, this exact action"
+    ],
+    [
+     "Allow every change to Invoices",
+     "Allow every change to Invoices"
+    ]
+   ],
+   "bodies": [
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "always",
+     "scope": "call"
+    },
+    {
+     "grant": "hour",
+     "scope": "tile"
+    },
+    {
+     "grant": "hour",
+     "scope": "call"
+    },
+    {
+     "grant": "always",
+     "scope": "tile"
+    }
+   ],
+   "tool": [
+    "Allow every change to Invoices",
+    "Allow every change to Invoices",
+    {
+     "grant": "always",
+     "scope": "call"
+    },
+    {
+     "grant": "hour",
+     "scope": "call"
+    }
+   ],
+   "seenBodies": null,
+   "net": null,
+   "wider": {
+    "heading": "Allow every change to Invoices?",
+    "means": "From now on your agent can create, change and delete anything in Invoices that you can, without asking.",
+    "ends": "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+    "back": "Go back",
+    "allow": "Allow every change"
+   },
+   "session": null,
+   "settled": "Denied by you, with a note for your agent · 10:15",
+   "asked": "asked 10:14 · expires in 23 h 58 min",
+   "card": {
+    "head": "Denied by you, with a note for your agent · 10:15",
+    "what": "Approve a change to Invoices",
+    "line": "",
+    "glyph": "xmark",
+    "tone": "",
+    "waits": false,
+    "button": ""
+   }
+  },
+  {
+   "json": {
     "id": "rq_expired",
     "user": "ana",
     "agent": "xbin/wsagent",
@@ -5321,6 +5466,792 @@
     "others": "It can call the tile APIs this tile is granted.",
     "brief": "Goal: add CSV export.\nDone when: the export test passes.",
     "briefBy": "Written by your agent",
+    "comes": "Its questions and permission requests come to you, in Orders and in Needs you. Your workspace agent can't answer them.",
+    "resumed": "",
+    "home": "",
+    "runs": "",
+    "trustWhose": ""
+   },
+   "settled": "Waiting for your approval",
+   "asked": "asked 10:02 · expires in 23 h 46 min",
+   "card": {
+    "head": "Waiting for your approval",
+    "what": "Start a tile agent in Orders",
+    "line": "asked 10:02 · expires in 23 h 46 min",
+    "glyph": "shield",
+    "tone": "warn",
+    "waits": true,
+    "button": "Review…"
+   }
+  },
+  {
+   "json": {
+    "id": "rq_with_start",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "xbin/term/sessions",
+    "tile": "apps/orders",
+    "body": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "bodyShown": true,
+    "bodySize": 96,
+    "bodySha256": "cd34",
+    "summary": "Start Claude Code on the export.",
+    "state": "pending",
+    "created": "2026-11-16T10:02:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/orders",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "default",
+      "asks": true,
+      "net": "none",
+      "api": true,
+      "model": "",
+      "prompt": "Goal: add CSV export.\nDone when: the export test passes.",
+      "signIn": "connector",
+      "signInId": "si_1a2b",
+      "signInWithStart": true
+     }
+    }
+   },
+   "tile": {
+    "name": "Orders",
+    "path": "apps/orders",
+    "org": ""
+   },
+   "level": "",
+   "needTitle": "Start a tile agent in Orders",
+   "heading": {
+    "before": "Start a tile agent in ",
+    "strong": "Orders",
+    "after": "?"
+   },
+   "sends": {
+    "text": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "binary": false,
+    "clipped": false,
+    "note": "96 bytes · shown in full"
+   },
+   "sendsAll": {
+    "text": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "binary": false,
+    "clipped": false,
+    "note": "96 bytes · shown in full"
+   },
+   "undo": "xbin can't undo this. Whether Orders can is up to Orders.",
+   "choices": [],
+   "allow": [
+    [
+     "Start",
+     "Start"
+    ],
+    [
+     "Start",
+     "Start"
+    ],
+    [
+     "Start",
+     "Start"
+    ]
+   ],
+   "bodies": [
+    {
+     "grant": "once",
+     "knows": [
+      "signin-with-start"
+     ],
+     "seen": {
+      "signInId": "si_1a2b",
+      "net": "none"
+     }
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "signin-with-start"
+     ],
+     "seen": {
+      "signInId": "si_1a2b",
+      "net": "none"
+     }
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "signin-with-start"
+     ],
+     "seen": {
+      "signInId": "si_1a2b",
+      "net": "none"
+     }
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "signin-with-start"
+     ],
+     "seen": {
+      "signInId": "si_1a2b",
+      "net": "none"
+     }
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "signin-with-start"
+     ],
+     "seen": {
+      "signInId": "si_1a2b",
+      "net": "none"
+     }
+    }
+   ],
+   "tool": [
+    "Start",
+    "Start",
+    {
+     "grant": "once",
+     "knows": [
+      "signin-with-start"
+     ],
+     "seen": {
+      "signInId": "si_1a2b",
+      "net": "none"
+     }
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "signin-with-start"
+     ],
+     "seen": {
+      "signInId": "si_1a2b",
+      "net": "none"
+     }
+    }
+   ],
+   "seenBodies": [
+    {
+     "grant": "once",
+     "knows": [
+      "signin-with-start",
+      "seen-text"
+     ],
+     "seen": {
+      "signInId": "si_1a2b",
+      "net": "none",
+      "textLen": 56
+     }
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "signin-with-start",
+      "seen-text"
+     ],
+     "seen": {
+      "signInId": "si_1a2b",
+      "net": "none",
+      "textLen": 56
+     }
+    }
+   ],
+   "net": null,
+   "wider": {
+    "heading": "Allow every change to Orders?",
+    "means": "From now on your agent can create, change and delete anything in Orders that you can, without asking.",
+    "ends": "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+    "back": "Go back",
+    "allow": "Allow every change"
+   },
+   "session": {
+    "agent": "Claude Code",
+    "signin": {
+     "offer": true,
+     "id": "si_1a2b",
+     "name": "Claude Code",
+     "without": "connector",
+     "trust": null,
+     "withStart": true
+    },
+    "mode": {
+     "tag": "asks before acting",
+     "tone": "",
+     "text": "It asks you before it edits a file or runs a command.",
+     "name": "default"
+    },
+    "network": "Its model only. No internet.",
+    "others": "It can call the tile APIs this tile is granted.",
+    "brief": "Goal: add CSV export.\nDone when: the export test passes.",
+    "briefBy": "Written by your agent",
+    "comes": "Its questions and permission requests come to you, in Orders and in Needs you. Your workspace agent can't answer them.",
+    "resumed": "",
+    "home": "",
+    "runs": "Runs on the workspace's model.",
+    "trustWhose": ""
+   },
+   "settled": "Waiting for your approval",
+   "asked": "asked 10:02 · expires in 23 h 46 min",
+   "card": {
+    "head": "Waiting for your approval",
+    "what": "Start a tile agent in Orders",
+    "line": "asked 10:02 · expires in 23 h 46 min",
+    "glyph": "shield",
+    "tone": "warn",
+    "waits": true,
+    "button": "Review…"
+   }
+  },
+  {
+   "json": {
+    "id": "rq_with_start_trust",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "xbin/term/sessions",
+    "tile": "apps/orders",
+    "body": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "bodyShown": true,
+    "bodySize": 96,
+    "bodySha256": "cd34",
+    "summary": "Start Claude Code on the export.",
+    "state": "pending",
+    "created": "2026-11-16T10:02:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/orders",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "default",
+      "asks": true,
+      "net": "none",
+      "api": true,
+      "model": "",
+      "prompt": "Goal: add CSV export.\nDone when: the export test passes.",
+      "signIn": "connector",
+      "signInId": "si_1a2b",
+      "signInWithStart": true,
+      "signInTrust": {
+       "tile": "apps/orders",
+       "basis": "tb_6",
+       "ownerKind": "person",
+       "owner": "bob",
+       "ownerName": "Bob B.",
+       "editors": [
+        "carol"
+       ],
+       "allowed": true
+      }
+     }
+    }
+   },
+   "tile": {
+    "name": "Orders",
+    "path": "apps/orders",
+    "org": ""
+   },
+   "level": "",
+   "needTitle": "Start a tile agent in Orders",
+   "heading": {
+    "before": "Start a tile agent in ",
+    "strong": "Orders",
+    "after": "?"
+   },
+   "sends": {
+    "text": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "binary": false,
+    "clipped": false,
+    "note": "96 bytes · shown in full"
+   },
+   "sendsAll": {
+    "text": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "binary": false,
+    "clipped": false,
+    "note": "96 bytes · shown in full"
+   },
+   "undo": "xbin can't undo this. Whether Orders can is up to Orders.",
+   "choices": [],
+   "allow": [
+    [
+     "Start",
+     "Start"
+    ],
+    [
+     "Start",
+     "Start"
+    ],
+    [
+     "Start",
+     "Start"
+    ]
+   ],
+   "bodies": [
+    {
+     "grant": "once",
+     "knows": [
+      "signin-with-start"
+     ],
+     "seen": {
+      "signInId": "si_1a2b",
+      "net": "none"
+     }
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "signin-with-start"
+     ],
+     "seen": {
+      "signInId": "si_1a2b",
+      "net": "none"
+     }
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "signin-with-start"
+     ],
+     "seen": {
+      "signInId": "si_1a2b",
+      "net": "none"
+     }
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "signin-with-start"
+     ],
+     "seen": {
+      "signInId": "si_1a2b",
+      "net": "none"
+     }
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "signin-with-start"
+     ],
+     "seen": {
+      "signInId": "si_1a2b",
+      "net": "none"
+     }
+    }
+   ],
+   "tool": [
+    "Start",
+    "Start",
+    {
+     "grant": "once",
+     "knows": [
+      "signin-with-start"
+     ],
+     "seen": {
+      "signInId": "si_1a2b",
+      "net": "none"
+     }
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "signin-with-start"
+     ],
+     "seen": {
+      "signInId": "si_1a2b",
+      "net": "none"
+     }
+    }
+   ],
+   "seenBodies": [
+    {
+     "grant": "once",
+     "knows": [
+      "signin-with-start",
+      "seen-text"
+     ],
+     "seen": {
+      "signInId": "si_1a2b",
+      "net": "none",
+      "textLen": 56
+     }
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "signin-with-start",
+      "seen-text"
+     ],
+     "seen": {
+      "signInId": "si_1a2b",
+      "net": "none",
+      "textLen": 56
+     }
+    }
+   ],
+   "net": null,
+   "wider": {
+    "heading": "Allow every change to Orders?",
+    "means": "From now on your agent can create, change and delete anything in Orders that you can, without asking.",
+    "ends": "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+    "back": "Go back",
+    "allow": "Allow every change"
+   },
+   "session": {
+    "agent": "Claude Code",
+    "signin": {
+     "offer": true,
+     "id": "si_1a2b",
+     "name": "Claude Code",
+     "without": "connector",
+     "trust": {
+      "tile": "apps/orders",
+      "basis": "tb_6",
+      "ownerKind": "person",
+      "owner": "bob",
+      "ownerName": "Bob B.",
+      "editors": [
+       "carol"
+      ],
+      "allowed": true
+     },
+     "withStart": true
+    },
+    "mode": {
+     "tag": "asks before acting",
+     "tone": "",
+     "text": "It asks you before it edits a file or runs a command.",
+     "name": "default"
+    },
+    "network": "Its model only. No internet.",
+    "others": "It can call the tile APIs this tile is granted.",
+    "brief": "Goal: add CSV export.\nDone when: the export test passes.",
+    "briefBy": "Written by your agent",
+    "comes": "Its questions and permission requests come to you, in Orders and in Needs you. Your workspace agent can't answer them.",
+    "resumed": "",
+    "home": "",
+    "runs": "Runs on the workspace's model.",
+    "trustWhose": "This tile belongs to bob (Bob B.). carol can also change it."
+   },
+   "settled": "Waiting for your approval",
+   "asked": "asked 10:02 · expires in 23 h 46 min",
+   "card": {
+    "head": "Waiting for your approval",
+    "what": "Start a tile agent in Orders",
+    "line": "asked 10:02 · expires in 23 h 46 min",
+    "glyph": "shield",
+    "tone": "warn",
+    "waits": true,
+    "button": "Review…"
+   }
+  },
+  {
+   "json": {
+    "id": "rq_with_start_connector",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "xbin/term/sessions",
+    "tile": "apps/orders",
+    "body": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "bodyShown": true,
+    "bodySize": 96,
+    "bodySha256": "cd34",
+    "summary": "Start Claude Code on the export.",
+    "state": "pending",
+    "created": "2026-11-16T10:02:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/orders",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "default",
+      "asks": true,
+      "net": "none",
+      "api": true,
+      "model": "",
+      "prompt": "Goal: add CSV export.\nDone when: the export test passes.",
+      "signIn": "connector",
+      "signInWithStart": true
+     }
+    }
+   },
+   "tile": {
+    "name": "Orders",
+    "path": "apps/orders",
+    "org": ""
+   },
+   "level": "",
+   "needTitle": "Start a tile agent in Orders",
+   "heading": {
+    "before": "Start a tile agent in ",
+    "strong": "Orders",
+    "after": "?"
+   },
+   "sends": {
+    "text": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "binary": false,
+    "clipped": false,
+    "note": "96 bytes · shown in full"
+   },
+   "sendsAll": {
+    "text": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "binary": false,
+    "clipped": false,
+    "note": "96 bytes · shown in full"
+   },
+   "undo": "xbin can't undo this. Whether Orders can is up to Orders.",
+   "choices": [],
+   "allow": [
+    [
+     "Start",
+     "Start"
+    ],
+    [
+     "Start",
+     "Start"
+    ],
+    [
+     "Start",
+     "Start"
+    ]
+   ],
+   "bodies": [
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    }
+   ],
+   "tool": [
+    "Start",
+    "Start",
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    }
+   ],
+   "seenBodies": [
+    {
+     "grant": "once",
+     "knows": [
+      "seen-text"
+     ],
+     "seen": {
+      "textLen": 56
+     }
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "seen-text"
+     ],
+     "seen": {
+      "textLen": 56
+     }
+    }
+   ],
+   "net": null,
+   "wider": {
+    "heading": "Allow every change to Orders?",
+    "means": "From now on your agent can create, change and delete anything in Orders that you can, without asking.",
+    "ends": "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+    "back": "Go back",
+    "allow": "Allow every change"
+   },
+   "session": {
+    "agent": "Claude Code",
+    "signin": null,
+    "mode": {
+     "tag": "asks before acting",
+     "tone": "",
+     "text": "It asks you before it edits a file or runs a command.",
+     "name": "default"
+    },
+    "network": "Its model only. No internet.",
+    "others": "It can call the tile APIs this tile is granted.",
+    "brief": "Goal: add CSV export.\nDone when: the export test passes.",
+    "briefBy": "Written by your agent",
+    "comes": "Its questions and permission requests come to you, in Orders and in Needs you. Your workspace agent can't answer them.",
+    "resumed": "",
+    "home": "",
+    "runs": "",
+    "trustWhose": ""
+   },
+   "settled": "Waiting for your approval",
+   "asked": "asked 10:02 · expires in 23 h 46 min",
+   "card": {
+    "head": "Waiting for your approval",
+    "what": "Start a tile agent in Orders",
+    "line": "asked 10:02 · expires in 23 h 46 min",
+    "glyph": "shield",
+    "tone": "warn",
+    "waits": true,
+    "button": "Review…"
+   }
+  },
+  {
+   "json": {
+    "id": "rq_brief_agent_xbin",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "xbin/term/sessions",
+    "tile": "apps/orders",
+    "body": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "bodyShown": true,
+    "bodySize": 96,
+    "bodySha256": "cd34",
+    "summary": "Start Claude Code on the export.",
+    "state": "pending",
+    "created": "2026-11-16T10:02:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/orders",
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "default",
+      "asks": true,
+      "net": "none",
+      "api": true,
+      "model": "sonnet",
+      "prompt": "Goal: add CSV export.\nDone when: the export test passes.",
+      "briefBy": "agent+xbin"
+     }
+    }
+   },
+   "tile": {
+    "name": "Orders",
+    "path": "apps/orders",
+    "org": ""
+   },
+   "level": "",
+   "needTitle": "Start a tile agent in Orders",
+   "heading": {
+    "before": "Start a tile agent in ",
+    "strong": "Orders",
+    "after": "?"
+   },
+   "sends": {
+    "text": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "binary": false,
+    "clipped": false,
+    "note": "96 bytes · shown in full"
+   },
+   "sendsAll": {
+    "text": "{\"cwd\":\"apps/orders\",\"kind\":\"agent\",\"prompt\":\"Goal: add CSV export.\\nDone when: the export test passes.\"}",
+    "binary": false,
+    "clipped": false,
+    "note": "96 bytes · shown in full"
+   },
+   "undo": "xbin can't undo this. Whether Orders can is up to Orders.",
+   "choices": [],
+   "allow": [
+    [
+     "Start",
+     "Start"
+    ],
+    [
+     "Start",
+     "Start"
+    ],
+    [
+     "Start",
+     "Start"
+    ]
+   ],
+   "bodies": [
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    }
+   ],
+   "tool": [
+    "Start",
+    "Start",
+    {
+     "grant": "once"
+    },
+    {
+     "grant": "once"
+    }
+   ],
+   "seenBodies": [
+    {
+     "grant": "once",
+     "knows": [
+      "seen-text"
+     ],
+     "seen": {
+      "textLen": 56
+     }
+    },
+    {
+     "grant": "once",
+     "knows": [
+      "seen-text"
+     ],
+     "seen": {
+      "textLen": 56
+     }
+    }
+   ],
+   "net": null,
+   "wider": {
+    "heading": "Allow every change to Orders?",
+    "means": "From now on your agent can create, change and delete anything in Orders that you can, without asking.",
+    "ends": "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+    "back": "Go back",
+    "allow": "Allow every change"
+   },
+   "session": {
+    "agent": "Claude Code · model sonnet, through the workspace's connector",
+    "signin": null,
+    "mode": {
+     "tag": "asks before acting",
+     "tone": "",
+     "text": "It asks you before it edits a file or runs a command.",
+     "name": "default"
+    },
+    "network": "Its model only. No internet.",
+    "others": "It can call the tile APIs this tile is granted.",
+    "brief": "Goal: add CSV export.\nDone when: the export test passes.",
+    "briefBy": "Written by your agent, ending with xbin's standing lines",
     "comes": "Its questions and permission requests come to you, in Orders and in Needs you. Your workspace agent can't answer them.",
     "resumed": "",
     "home": "",
@@ -9973,6 +10904,55 @@
   },
   {
    "json": {
+    "ts": "2026-11-16T10:14:05Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/requests/rq_z/deny",
+    "tile": "apps/orders",
+    "class": "decision:deny",
+    "status": 200,
+    "note": true
+   },
+   "text": "You denied a request, with a note for your agent",
+   "strong": "",
+   "detail": "Orders",
+   "icon": "person",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:14:04Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/changesets/cs_z/reject",
+    "class": "decision:rejected",
+    "effect": true,
+    "status": 200,
+    "ticket": "cs_z"
+   },
+   "text": "You rejected proposed changes",
+   "strong": "",
+   "detail": "",
+   "icon": "person",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:14:03Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/changesets/cs_y/reject",
+    "class": "decision:rejected",
+    "effect": true,
+    "status": 200,
+    "ticket": "cs_y",
+    "note": true
+   },
+   "text": "You rejected proposed changes, with a note for your agent",
+   "strong": "",
+   "detail": "",
+   "icon": "person",
+   "group": "change"
+  },
+  {
+   "json": {
     "ts": "2026-11-16T10:03:00Z",
     "method": "POST",
     "path": "/api/xbin/term/sessions",
@@ -11417,6 +12397,30 @@
    {
     "kind": "request",
     "id": "rq_needs_signin",
+    "title": "Start a tile agent in Orders",
+    "note": "asked 10:02 · expires in 23 h 46 min"
+   },
+   {
+    "kind": "request",
+    "id": "rq_with_start",
+    "title": "Start a tile agent in Orders",
+    "note": "asked 10:02 · expires in 23 h 46 min"
+   },
+   {
+    "kind": "request",
+    "id": "rq_with_start_trust",
+    "title": "Start a tile agent in Orders",
+    "note": "asked 10:02 · expires in 23 h 46 min"
+   },
+   {
+    "kind": "request",
+    "id": "rq_with_start_connector",
+    "title": "Start a tile agent in Orders",
+    "note": "asked 10:02 · expires in 23 h 46 min"
+   },
+   {
+    "kind": "request",
+    "id": "rq_brief_agent_xbin",
     "title": "Start a tile agent in Orders",
     "note": "asked 10:02 · expires in 23 h 46 min"
    },
@@ -13376,6 +14380,14 @@
     ],
     []
    ],
+   "namesSignin": [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "signin": null,
    "closes": [
     {
      "json": {
@@ -14213,6 +15225,14 @@
     ],
     []
    ],
+   "namesSignin": [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "signin": null,
    "closes": [
     {
      "json": {
@@ -14703,6 +15723,2368 @@
   },
   {
    "json": {
+    "id": "pl_brief_agent_xbin",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "plan": true,
+    "session": "h1",
+    "title": "A dice tool and an assistant",
+    "state": "proposed",
+    "created": "2026-11-16T09:00:00Z",
+    "expires": "2026-11-23T09:00:00Z",
+    "items": [
+     {
+      "n": 1,
+      "kind": "tile.create",
+      "args": {},
+      "line": "Create the tile apps/dice from the template Starter (starter) — yours",
+      "before": {
+       "tile": null
+      },
+      "after": {
+       "owner": "user:ana",
+       "tile": "apps/dice"
+      },
+      "beforeText": "nothing at apps/dice",
+      "afterText": "a new tile, yours",
+      "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu"
+     },
+     {
+      "n": 2,
+      "kind": "tile.create",
+      "args": {},
+      "line": "Create the tile apps/assistant from the template AI Agent (agent) — yours",
+      "before": {},
+      "after": {
+       "tile": "apps/assistant"
+      }
+     },
+     {
+      "n": 3,
+      "kind": "binding.set",
+      "args": {},
+      "line": "Bind apps/assistant's llm to xbin:llm",
+      "admin": true,
+      "deferred": true,
+      "needs": [
+       2
+      ],
+      "before": {
+       "binding": []
+      },
+      "after": {
+       "binding": [
+        {
+         "provider": "xbin:llm"
+        }
+       ]
+      },
+      "beforeText": "not bound",
+      "afterText": "the workspace's LLM connector (xbin:llm)",
+      "warnings": [
+       "SPEND: its calls spend the workspace's LLM quota"
+      ]
+     },
+     {
+      "n": 4,
+      "kind": "binding.set",
+      "args": {},
+      "line": "Bind apps/assistant's mcp to apps/dice",
+      "deferred": true,
+      "needs": [
+       1,
+       2
+      ],
+      "before": {
+       "binding": []
+      },
+      "after": {
+       "binding": [
+        {
+         "provider": "apps/dice"
+        }
+       ]
+      },
+      "afterText": "apps/dice"
+     },
+     {
+      "n": 5,
+      "kind": "agent.start",
+      "args": {},
+      "line": "Start a tile agent in apps/dice — Codex, in its mode \"default\", which asks before it edits or runs anything",
+      "deferred": true,
+      "needs": [
+       1
+      ],
+      "start": {
+       "tile": "apps/dice",
+       "provider": "codex",
+       "providerName": "Codex",
+       "mode": "default",
+       "asks": true,
+       "net": "none",
+       "api": true,
+       "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+       "briefBy": "agent+xbin"
+      }
+     }
+    ]
+   },
+   "need": {
+    "title": "A plan of 5 changes",
+    "note": "1 has a warning"
+   },
+   "askedWords": "",
+   "waitingWords": "",
+   "items": [
+    {
+     "tag": "new tile",
+     "known": true,
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     },
+     "before": "nothing at apps/dice",
+     "after": "a new tile, yours",
+     "neededBy": [
+      4,
+      5
+     ],
+     "start": null
+    },
+    {
+     "tag": "new tile",
+     "known": true,
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     },
+     "before": "(nothing)",
+     "after": "tile: \"apps/assistant\"",
+     "neededBy": [
+      3,
+      4
+     ],
+     "start": null
+    },
+    {
+     "tag": "binding",
+     "known": true,
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     },
+     "before": "not bound",
+     "after": "the workspace's LLM connector (xbin:llm)",
+     "neededBy": [],
+     "start": null
+    },
+    {
+     "tag": "binding",
+     "known": true,
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     },
+     "before": "binding: []",
+     "after": "apps/dice",
+     "neededBy": [],
+     "start": null
+    },
+    {
+     "tag": "tile agent",
+     "known": true,
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     },
+     "before": null,
+     "after": null,
+     "neededBy": [],
+     "start": {
+      "agent": "Codex",
+      "signin": null,
+      "mode": {
+       "tag": "asks before acting",
+       "tone": "",
+       "text": "It asks you before it edits a file or runs a command.",
+       "name": "default"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "brief": "Goal: roll_dice.\nDone when: tools/list names it.",
+      "briefBy": "Written by your agent, ending with xbin's standing lines",
+      "comes": "Its questions and permission requests come to you, in Dice and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": ""
+     }
+    }
+   ],
+   "ticks": [
+    1,
+    2,
+    4,
+    5
+   ],
+   "words": {
+    "bar": "xbin · plan",
+    "heading": "Your agent proposes 5 changes",
+    "intro": "Each line, its before and after and its warnings are written by xbin from the change itself. Nothing has been applied.",
+    "footer": "4 of 5 ticked · applied in order as you. If one fails, later ones are skipped and earlier ones stay.",
+    "apply": "Apply 4 changes…",
+    "reject": "Reject all",
+    "ask": null,
+    "byHand": []
+   },
+   "none": "Apply none",
+   "lines": [
+    {
+     "state": "ok",
+     "can": true,
+     "alone": true,
+     "notes": {
+      "tag": "",
+      "needs": "",
+      "neededBy": "Needed by line 4 and 5 — unticking this unticks them",
+      "why": ""
+     },
+     "off": [
+      2
+     ],
+     "on": [
+      1,
+      2,
+      4,
+      5
+     ]
+    },
+    {
+     "state": "ok",
+     "can": true,
+     "alone": true,
+     "notes": {
+      "tag": "",
+      "needs": "",
+      "neededBy": "Needed by line 3 and 4 — unticking this unticks them",
+      "why": ""
+     },
+     "off": [
+      1,
+      5
+     ],
+     "on": [
+      1,
+      2,
+      4,
+      5
+     ]
+    },
+    {
+     "state": "ok",
+     "can": true,
+     "alone": false,
+     "notes": {
+      "tag": "admin",
+      "needs": "Needs line 2 — checked again once that exists",
+      "neededBy": "",
+      "why": "An admin change — applied as you."
+     },
+     "off": [
+      1,
+      2,
+      4,
+      5
+     ],
+     "on": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ]
+    },
+    {
+     "state": "ok",
+     "can": true,
+     "alone": false,
+     "notes": {
+      "tag": "",
+      "needs": "Needs line 1 and 2 — checked again once that exists",
+      "neededBy": "",
+      "why": ""
+     },
+     "off": [
+      1,
+      2,
+      5
+     ],
+     "on": [
+      1,
+      2,
+      4,
+      5
+     ]
+    },
+    {
+     "state": "ok",
+     "can": true,
+     "alone": false,
+     "notes": {
+      "tag": "",
+      "needs": "Needs line 1 — checked again once that exists",
+      "neededBy": "",
+      "why": ""
+     },
+     "off": [
+      1,
+      2,
+      4
+     ],
+     "on": [
+      1,
+      2,
+      4,
+      5
+     ]
+    }
+   ],
+   "kept": [
+    [
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    [],
+    [
+     1,
+     2,
+     3
+    ],
+    []
+   ],
+   "namesSignin": [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "signin": null,
+   "closes": [
+    {
+     "json": {
+      "id": "pl_brief_agent_xbin",
+      "user": "ana",
+      "agent": "xbin/wsagent",
+      "plan": true,
+      "session": "h1",
+      "title": "A dice tool and an assistant",
+      "state": "applied",
+      "created": "2026-11-16T09:00:00Z",
+      "expires": "2026-11-23T09:00:00Z",
+      "items": [
+       {
+        "n": 1,
+        "kind": "tile.create",
+        "args": {},
+        "line": "Create the tile apps/dice from the template Starter (starter) — yours",
+        "before": {
+         "tile": null
+        },
+        "after": {
+         "owner": "user:ana",
+         "tile": "apps/dice"
+        },
+        "beforeText": "nothing at apps/dice",
+        "afterText": "a new tile, yours",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "result": "applied"
+       },
+       {
+        "n": 2,
+        "kind": "tile.create",
+        "args": {},
+        "line": "Create the tile apps/assistant from the template AI Agent (agent) — yours",
+        "before": {},
+        "after": {
+         "tile": "apps/assistant"
+        },
+        "result": "applied"
+       },
+       {
+        "n": 3,
+        "kind": "binding.set",
+        "args": {},
+        "line": "Bind apps/assistant's llm to xbin:llm",
+        "admin": true,
+        "deferred": true,
+        "needs": [
+         2
+        ],
+        "before": {
+         "binding": []
+        },
+        "after": {
+         "binding": [
+          {
+           "provider": "xbin:llm"
+          }
+         ]
+        },
+        "beforeText": "not bound",
+        "afterText": "the workspace's LLM connector (xbin:llm)",
+        "warnings": [
+         "SPEND: its calls spend the workspace's LLM quota"
+        ],
+        "result": "rejected"
+       },
+       {
+        "n": 4,
+        "kind": "binding.set",
+        "args": {},
+        "line": "Bind apps/assistant's mcp to apps/dice",
+        "deferred": true,
+        "needs": [
+         1,
+         2
+        ],
+        "before": {
+         "binding": []
+        },
+        "after": {
+         "binding": [
+          {
+           "provider": "apps/dice"
+          }
+         ]
+        },
+        "afterText": "apps/dice",
+        "result": "applied"
+       },
+       {
+        "n": 5,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/dice — Codex, in its mode \"default\", which asks before it edits or runs anything",
+        "deferred": true,
+        "needs": [
+         1
+        ],
+        "start": {
+         "tile": "apps/dice",
+         "provider": "codex",
+         "providerName": "Codex",
+         "mode": "default",
+         "asks": true,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "briefBy": "agent+xbin"
+        },
+        "result": "applied"
+       }
+      ]
+     },
+     "chosen": [
+      1,
+      2,
+      4,
+      5
+     ],
+     "want": true
+    },
+    {
+     "json": {
+      "id": "pl_brief_agent_xbin",
+      "user": "ana",
+      "agent": "xbin/wsagent",
+      "plan": true,
+      "session": "h1",
+      "title": "A dice tool and an assistant",
+      "state": "applied",
+      "created": "2026-11-16T09:00:00Z",
+      "expires": "2026-11-23T09:00:00Z",
+      "items": [
+       {
+        "n": 1,
+        "kind": "tile.create",
+        "args": {},
+        "line": "Create the tile apps/dice from the template Starter (starter) — yours",
+        "before": {
+         "tile": null
+        },
+        "after": {
+         "owner": "user:ana",
+         "tile": "apps/dice"
+        },
+        "beforeText": "nothing at apps/dice",
+        "afterText": "a new tile, yours",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "result": "applied"
+       },
+       {
+        "n": 2,
+        "kind": "tile.create",
+        "args": {},
+        "line": "Create the tile apps/assistant from the template AI Agent (agent) — yours",
+        "before": {},
+        "after": {
+         "tile": "apps/assistant"
+        },
+        "result": "applied"
+       },
+       {
+        "n": 3,
+        "kind": "binding.set",
+        "args": {},
+        "line": "Bind apps/assistant's llm to xbin:llm",
+        "admin": true,
+        "deferred": true,
+        "needs": [
+         2
+        ],
+        "before": {
+         "binding": []
+        },
+        "after": {
+         "binding": [
+          {
+           "provider": "xbin:llm"
+          }
+         ]
+        },
+        "beforeText": "not bound",
+        "afterText": "the workspace's LLM connector (xbin:llm)",
+        "warnings": [
+         "SPEND: its calls spend the workspace's LLM quota"
+        ],
+        "result": "applied"
+       },
+       {
+        "n": 4,
+        "kind": "binding.set",
+        "args": {},
+        "line": "Bind apps/assistant's mcp to apps/dice",
+        "deferred": true,
+        "needs": [
+         1,
+         2
+        ],
+        "before": {
+         "binding": []
+        },
+        "after": {
+         "binding": [
+          {
+           "provider": "apps/dice"
+          }
+         ]
+        },
+        "afterText": "apps/dice",
+        "result": "applied"
+       },
+       {
+        "n": 5,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/dice — Codex, in its mode \"default\", which asks before it edits or runs anything",
+        "deferred": true,
+        "needs": [
+         1
+        ],
+        "start": {
+         "tile": "apps/dice",
+         "provider": "codex",
+         "providerName": "Codex",
+         "mode": "default",
+         "asks": true,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "briefBy": "agent+xbin"
+        },
+        "result": "applied"
+       }
+      ]
+     },
+     "chosen": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "want": true
+    },
+    {
+     "json": {
+      "id": "pl_brief_agent_xbin",
+      "user": "ana",
+      "agent": "xbin/wsagent",
+      "plan": true,
+      "session": "h1",
+      "title": "A dice tool and an assistant",
+      "state": "partial",
+      "created": "2026-11-16T09:00:00Z",
+      "expires": "2026-11-23T09:00:00Z",
+      "items": [
+       {
+        "n": 1,
+        "kind": "tile.create",
+        "args": {},
+        "line": "Create the tile apps/dice from the template Starter (starter) — yours",
+        "before": {
+         "tile": null
+        },
+        "after": {
+         "owner": "user:ana",
+         "tile": "apps/dice"
+        },
+        "beforeText": "nothing at apps/dice",
+        "afterText": "a new tile, yours",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "result": "failed"
+       },
+       {
+        "n": 2,
+        "kind": "tile.create",
+        "args": {},
+        "line": "Create the tile apps/assistant from the template AI Agent (agent) — yours",
+        "before": {},
+        "after": {
+         "tile": "apps/assistant"
+        },
+        "result": "skipped"
+       },
+       {
+        "n": 3,
+        "kind": "binding.set",
+        "args": {},
+        "line": "Bind apps/assistant's llm to xbin:llm",
+        "admin": true,
+        "deferred": true,
+        "needs": [
+         2
+        ],
+        "before": {
+         "binding": []
+        },
+        "after": {
+         "binding": [
+          {
+           "provider": "xbin:llm"
+          }
+         ]
+        },
+        "beforeText": "not bound",
+        "afterText": "the workspace's LLM connector (xbin:llm)",
+        "warnings": [
+         "SPEND: its calls spend the workspace's LLM quota"
+        ],
+        "result": "skipped"
+       },
+       {
+        "n": 4,
+        "kind": "binding.set",
+        "args": {},
+        "line": "Bind apps/assistant's mcp to apps/dice",
+        "deferred": true,
+        "needs": [
+         1,
+         2
+        ],
+        "before": {
+         "binding": []
+        },
+        "after": {
+         "binding": [
+          {
+           "provider": "apps/dice"
+          }
+         ]
+        },
+        "afterText": "apps/dice",
+        "result": "skipped"
+       },
+       {
+        "n": 5,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/dice — Codex, in its mode \"default\", which asks before it edits or runs anything",
+        "deferred": true,
+        "needs": [
+         1
+        ],
+        "start": {
+         "tile": "apps/dice",
+         "provider": "codex",
+         "providerName": "Codex",
+         "mode": "default",
+         "asks": true,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "briefBy": "agent+xbin"
+        },
+        "result": "skipped"
+       }
+      ]
+     },
+     "chosen": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "want": false
+    },
+    {
+     "json": {
+      "id": "pl_brief_agent_xbin",
+      "user": "ana",
+      "agent": "xbin/wsagent",
+      "plan": true,
+      "session": "h1",
+      "title": "A dice tool and an assistant",
+      "state": "applied",
+      "created": "2026-11-16T09:00:00Z",
+      "expires": "2026-11-23T09:00:00Z",
+      "items": [
+       {
+        "n": 1,
+        "kind": "tile.create",
+        "args": {},
+        "line": "Create the tile apps/dice from the template Starter (starter) — yours",
+        "before": {
+         "tile": null
+        },
+        "after": {
+         "owner": "user:ana",
+         "tile": "apps/dice"
+        },
+        "beforeText": "nothing at apps/dice",
+        "afterText": "a new tile, yours",
+        "undoByHand": "xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu",
+        "result": "rejected"
+       },
+       {
+        "n": 2,
+        "kind": "tile.create",
+        "args": {},
+        "line": "Create the tile apps/assistant from the template AI Agent (agent) — yours",
+        "before": {},
+        "after": {
+         "tile": "apps/assistant"
+        },
+        "result": "rejected"
+       },
+       {
+        "n": 3,
+        "kind": "binding.set",
+        "args": {},
+        "line": "Bind apps/assistant's llm to xbin:llm",
+        "admin": true,
+        "deferred": true,
+        "needs": [
+         2
+        ],
+        "before": {
+         "binding": []
+        },
+        "after": {
+         "binding": [
+          {
+           "provider": "xbin:llm"
+          }
+         ]
+        },
+        "beforeText": "not bound",
+        "afterText": "the workspace's LLM connector (xbin:llm)",
+        "warnings": [
+         "SPEND: its calls spend the workspace's LLM quota"
+        ],
+        "result": "rejected"
+       },
+       {
+        "n": 4,
+        "kind": "binding.set",
+        "args": {},
+        "line": "Bind apps/assistant's mcp to apps/dice",
+        "deferred": true,
+        "needs": [
+         1,
+         2
+        ],
+        "before": {
+         "binding": []
+        },
+        "after": {
+         "binding": [
+          {
+           "provider": "apps/dice"
+          }
+         ]
+        },
+        "afterText": "apps/dice",
+        "result": "rejected"
+       },
+       {
+        "n": 5,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/dice — Codex, in its mode \"default\", which asks before it edits or runs anything",
+        "deferred": true,
+        "needs": [
+         1
+        ],
+        "start": {
+         "tile": "apps/dice",
+         "provider": "codex",
+         "providerName": "Codex",
+         "mode": "default",
+         "asks": true,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "briefBy": "agent+xbin"
+        },
+        "result": "rejected"
+       }
+      ]
+     },
+     "chosen": [],
+     "want": false
+    }
+   ]
+  },
+  {
+   "json": {
+    "id": "pl_signin",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "plan": true,
+    "session": "h1",
+    "title": "Restyle six tiles",
+    "state": "proposed",
+    "created": "2026-11-16T09:50:00Z",
+    "expires": "2026-11-23T09:50:00Z",
+    "items": [
+     {
+      "n": 1,
+      "kind": "agent.start",
+      "args": {},
+      "line": "Start a tile agent in apps/a — Claude Code, in its mode \"auto\", which acts without asking",
+      "start": {
+       "tile": "apps/a",
+       "provider": "claude",
+       "providerName": "Claude Code",
+       "mode": "auto",
+       "asks": false,
+       "net": "none",
+       "api": true,
+       "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+       "signIn": "connector",
+       "signInId": "si_9",
+       "signInWithStart": true
+      }
+     },
+     {
+      "n": 2,
+      "kind": "agent.start",
+      "args": {},
+      "line": "Start a tile agent in apps/b — Claude Code, in its mode \"auto\", which acts without asking",
+      "start": {
+       "tile": "apps/b",
+       "provider": "claude",
+       "providerName": "Claude Code",
+       "mode": "auto",
+       "asks": false,
+       "net": "none",
+       "api": true,
+       "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+       "signIn": "needed",
+       "signInId": "si_7",
+       "signInWithStart": true
+      }
+     },
+     {
+      "n": 3,
+      "kind": "agent.start",
+      "args": {},
+      "line": "Start a tile agent in apps/c — Claude Code, in its mode \"auto\", which acts without asking",
+      "start": {
+       "tile": "apps/c",
+       "provider": "claude",
+       "providerName": "Claude Code",
+       "mode": "auto",
+       "asks": false,
+       "net": "none",
+       "api": true,
+       "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+       "signIn": "connector",
+       "signInId": "si_9",
+       "signInWithStart": true,
+       "signInTrust": {
+        "tile": "apps/c",
+        "basis": "tb_c",
+        "ownerKind": "person",
+        "owner": "bob",
+        "ownerName": "Bob B.",
+        "editors": [
+         "carol"
+        ],
+        "allowed": true
+       }
+      }
+     },
+     {
+      "n": 4,
+      "kind": "agent.start",
+      "args": {},
+      "line": "Start a tile agent in apps/d — Codex",
+      "start": {
+       "tile": "apps/d",
+       "provider": "codex",
+       "providerName": "Codex",
+       "mode": "default",
+       "asks": true,
+       "net": "none",
+       "api": true,
+       "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+       "signInId": "si_9",
+       "signInWithStart": true
+      },
+      "warnings": [
+       "PUBLIC: apps/d is reachable from the internet"
+      ]
+     },
+     {
+      "n": 5,
+      "kind": "agent.start",
+      "args": {},
+      "line": "Start a tile agent in apps/e — Codex",
+      "start": {
+       "tile": "apps/e",
+       "provider": "codex",
+       "providerName": "Codex",
+       "mode": "default",
+       "asks": true,
+       "net": "none",
+       "api": true,
+       "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+       "signIn": "connector",
+       "signInWithStart": true
+      }
+     },
+     {
+      "n": 6,
+      "kind": "agent.start",
+      "args": {},
+      "line": "Start a tile agent in apps/f — Claude Code",
+      "start": {
+       "tile": "apps/f",
+       "provider": "claude",
+       "providerName": "Claude Code",
+       "mode": "default",
+       "asks": true,
+       "net": "none",
+       "api": true,
+       "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+       "signIn": "connector",
+       "signInId": "si_9"
+      }
+     }
+    ]
+   },
+   "need": {
+    "title": "A plan of 6 changes",
+    "note": "1 has a warning"
+   },
+   "askedWords": "",
+   "waitingWords": "",
+   "items": [
+    {
+     "tag": "tile agent",
+     "known": true,
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     },
+     "before": null,
+     "after": null,
+     "neededBy": [],
+     "start": {
+      "agent": "Claude Code",
+      "signin": {
+       "offer": true,
+       "id": "si_9",
+       "name": "Claude Code",
+       "without": "connector",
+       "trust": null,
+       "withStart": true
+      },
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": "auto"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "brief": "Goal: roll_dice.\nDone when: tools/list names it.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in A and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": ""
+     }
+    },
+    {
+     "tag": "tile agent",
+     "known": true,
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     },
+     "before": null,
+     "after": null,
+     "neededBy": [],
+     "start": {
+      "agent": "Claude Code",
+      "signin": {
+       "offer": true,
+       "id": "si_7",
+       "name": "Claude Code",
+       "without": "needed",
+       "trust": null,
+       "withStart": true
+      },
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": "auto"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "brief": "Goal: roll_dice.\nDone when: tools/list names it.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in B and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": ""
+     }
+    },
+    {
+     "tag": "tile agent",
+     "known": true,
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     },
+     "before": null,
+     "after": null,
+     "neededBy": [],
+     "start": {
+      "agent": "Claude Code",
+      "signin": {
+       "offer": true,
+       "id": "si_9",
+       "name": "Claude Code",
+       "without": "connector",
+       "trust": {
+        "tile": "apps/c",
+        "basis": "tb_c",
+        "ownerKind": "person",
+        "owner": "bob",
+        "ownerName": "Bob B.",
+        "editors": [
+         "carol"
+        ],
+        "allowed": true
+       },
+       "withStart": true
+      },
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": "auto"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "brief": "Goal: roll_dice.\nDone when: tools/list names it.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in C and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": ""
+     }
+    },
+    {
+     "tag": "tile agent",
+     "known": true,
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     },
+     "before": null,
+     "after": null,
+     "neededBy": [],
+     "start": {
+      "agent": "Codex",
+      "signin": {
+       "offer": true,
+       "id": "si_9",
+       "name": "Codex",
+       "without": "",
+       "trust": null,
+       "withStart": true
+      },
+      "mode": {
+       "tag": "asks before acting",
+       "tone": "",
+       "text": "It asks you before it edits a file or runs a command.",
+       "name": "default"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "brief": "Goal: roll_dice.\nDone when: tools/list names it.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in D and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": ""
+     }
+    },
+    {
+     "tag": "tile agent",
+     "known": true,
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     },
+     "before": null,
+     "after": null,
+     "neededBy": [],
+     "start": {
+      "agent": "Codex",
+      "signin": null,
+      "mode": {
+       "tag": "asks before acting",
+       "tone": "",
+       "text": "It asks you before it edits a file or runs a command.",
+       "name": "default"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "brief": "Goal: roll_dice.\nDone when: tools/list names it.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in E and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": ""
+     }
+    },
+    {
+     "tag": "tile agent",
+     "known": true,
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     },
+     "before": null,
+     "after": null,
+     "neededBy": [],
+     "start": {
+      "agent": "Claude Code",
+      "signin": {
+       "offer": true,
+       "id": "si_9",
+       "name": "Claude Code",
+       "without": "connector",
+       "trust": null
+      },
+      "mode": {
+       "tag": "asks before acting",
+       "tone": "",
+       "text": "It asks you before it edits a file or runs a command.",
+       "name": "default"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "brief": "Goal: roll_dice.\nDone when: tools/list names it.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in F and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": ""
+     }
+    }
+   ],
+   "ticks": [
+    1,
+    2,
+    5,
+    6
+   ],
+   "words": {
+    "bar": "xbin · plan",
+    "heading": "Your agent proposes 6 changes",
+    "intro": "Each line, its before and after and its warnings are written by xbin from the change itself. Nothing has been applied.",
+    "footer": "4 of 6 ticked · applied in order as you. If one fails, later ones are skipped and earlier ones stay.",
+    "apply": "Apply 4 changes…",
+    "reject": "Reject all",
+    "ask": null,
+    "byHand": []
+   },
+   "none": "Apply none",
+   "lines": [
+    {
+     "state": "ok",
+     "can": true,
+     "alone": true,
+     "notes": {
+      "tag": "",
+      "needs": "",
+      "neededBy": "",
+      "why": ""
+     },
+     "off": [
+      2,
+      5,
+      6
+     ],
+     "on": [
+      1,
+      2,
+      5,
+      6
+     ]
+    },
+    {
+     "state": "ok",
+     "can": true,
+     "alone": true,
+     "notes": {
+      "tag": "",
+      "needs": "",
+      "neededBy": "",
+      "why": ""
+     },
+     "off": [
+      1,
+      5,
+      6
+     ],
+     "on": [
+      1,
+      2,
+      5,
+      6
+     ]
+    },
+    {
+     "state": "ok",
+     "can": true,
+     "alone": true,
+     "notes": {
+      "tag": "",
+      "needs": "",
+      "neededBy": "",
+      "why": ""
+     },
+     "off": [
+      1,
+      2,
+      5,
+      6
+     ],
+     "on": [
+      1,
+      2,
+      3,
+      5,
+      6
+     ]
+    },
+    {
+     "state": "ok",
+     "can": true,
+     "alone": true,
+     "notes": {
+      "tag": "",
+      "needs": "",
+      "neededBy": "",
+      "why": ""
+     },
+     "off": [
+      1,
+      2,
+      5,
+      6
+     ],
+     "on": [
+      1,
+      2,
+      4,
+      5,
+      6
+     ]
+    },
+    {
+     "state": "ok",
+     "can": true,
+     "alone": true,
+     "notes": {
+      "tag": "",
+      "needs": "",
+      "neededBy": "",
+      "why": ""
+     },
+     "off": [
+      1,
+      2,
+      6
+     ],
+     "on": [
+      1,
+      2,
+      5,
+      6
+     ]
+    },
+    {
+     "state": "ok",
+     "can": true,
+     "alone": true,
+     "notes": {
+      "tag": "",
+      "needs": "",
+      "neededBy": "",
+      "why": ""
+     },
+     "off": [
+      1,
+      2,
+      5
+     ],
+     "on": [
+      1,
+      2,
+      5,
+      6
+     ]
+    }
+   ],
+   "kept": [
+    [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    [
+     3,
+     4,
+     5
+    ],
+    [
+     1,
+     2,
+     3
+    ],
+    [
+     6
+    ]
+   ],
+   "namesSignin": [
+    true,
+    true,
+    true,
+    true,
+    false,
+    false
+   ],
+   "signin": [
+    {
+     "ticks": [
+      1,
+      2,
+      5,
+      6
+     ],
+     "lines": {},
+     "sends": {
+      "signin": [
+       1,
+       2
+      ],
+      "trust": [],
+      "seen": {
+       "1": {
+        "signInId": "si_9"
+       },
+       "2": {
+        "signInId": "si_7"
+       }
+      }
+     },
+     "count": 2,
+     "foot": "2 of the ticked lines run on your sign-in"
+    },
+    {
+     "ticks": [
+      1,
+      2,
+      5,
+      6
+     ],
+     "lines": {
+      "1": {
+       "without": true
+      }
+     },
+     "sends": {
+      "signin": [
+       2
+      ],
+      "trust": [],
+      "seen": {
+       "2": {
+        "signInId": "si_7"
+       }
+      }
+     },
+     "count": 1,
+     "foot": "1 of the ticked lines runs on your sign-in"
+    },
+    {
+     "ticks": [
+      1,
+      2,
+      5,
+      6
+     ],
+     "lines": {
+      "3": {
+       "trust": true
+      }
+     },
+     "sends": {
+      "signin": [
+       1,
+       2
+      ],
+      "trust": [],
+      "seen": {
+       "1": {
+        "signInId": "si_9"
+       },
+       "2": {
+        "signInId": "si_7"
+       }
+      }
+     },
+     "count": 2,
+     "foot": "2 of the ticked lines run on your sign-in"
+    },
+    {
+     "ticks": [
+      1,
+      2,
+      5,
+      6
+     ],
+     "lines": {
+      "2": {
+       "without": true
+      },
+      "3": {
+       "trust": true,
+       "without": true
+      }
+     },
+     "sends": {
+      "signin": [
+       1
+      ],
+      "trust": [],
+      "seen": {
+       "1": {
+        "signInId": "si_9"
+       }
+      }
+     },
+     "count": 1,
+     "foot": "1 of the ticked lines runs on your sign-in"
+    },
+    {
+     "ticks": [
+      1,
+      2,
+      5,
+      6
+     ],
+     "lines": {
+      "6": {
+       "signin": true
+      }
+     },
+     "sends": {
+      "signin": [
+       1,
+       2,
+       6
+      ],
+      "trust": [],
+      "seen": {
+       "1": {
+        "signInId": "si_9"
+       },
+       "2": {
+        "signInId": "si_7"
+       },
+       "6": {
+        "signInId": "si_9"
+       }
+      }
+     },
+     "count": 3,
+     "foot": "3 of the ticked lines run on your sign-in"
+    },
+    {
+     "ticks": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "lines": {},
+     "sends": {
+      "signin": [
+       1,
+       2,
+       3,
+       4
+      ],
+      "trust": [],
+      "seen": {
+       "1": {
+        "signInId": "si_9"
+       },
+       "2": {
+        "signInId": "si_7"
+       },
+       "3": {
+        "signInId": "si_9"
+       },
+       "4": {
+        "signInId": "si_9"
+       }
+      }
+     },
+     "count": 3,
+     "foot": "3 of the ticked lines run on your sign-in"
+    },
+    {
+     "ticks": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "lines": {
+      "1": {
+       "without": true
+      }
+     },
+     "sends": {
+      "signin": [
+       2,
+       3,
+       4
+      ],
+      "trust": [],
+      "seen": {
+       "2": {
+        "signInId": "si_7"
+       },
+       "3": {
+        "signInId": "si_9"
+       },
+       "4": {
+        "signInId": "si_9"
+       }
+      }
+     },
+     "count": 2,
+     "foot": "2 of the ticked lines run on your sign-in"
+    },
+    {
+     "ticks": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "lines": {
+      "3": {
+       "trust": true
+      }
+     },
+     "sends": {
+      "signin": [
+       1,
+       2,
+       3,
+       4
+      ],
+      "trust": [
+       3
+      ],
+      "seen": {
+       "1": {
+        "signInId": "si_9"
+       },
+       "2": {
+        "signInId": "si_7"
+       },
+       "3": {
+        "signInId": "si_9"
+       },
+       "4": {
+        "signInId": "si_9"
+       }
+      }
+     },
+     "count": 4,
+     "foot": "4 of the ticked lines run on your sign-in"
+    },
+    {
+     "ticks": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "lines": {
+      "2": {
+       "without": true
+      },
+      "3": {
+       "trust": true,
+       "without": true
+      }
+     },
+     "sends": {
+      "signin": [
+       1,
+       4
+      ],
+      "trust": [],
+      "seen": {
+       "1": {
+        "signInId": "si_9"
+       },
+       "4": {
+        "signInId": "si_9"
+       }
+      }
+     },
+     "count": 2,
+     "foot": "2 of the ticked lines run on your sign-in"
+    },
+    {
+     "ticks": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "lines": {
+      "6": {
+       "signin": true
+      }
+     },
+     "sends": {
+      "signin": [
+       1,
+       2,
+       3,
+       4,
+       6
+      ],
+      "trust": [],
+      "seen": {
+       "1": {
+        "signInId": "si_9"
+       },
+       "2": {
+        "signInId": "si_7"
+       },
+       "3": {
+        "signInId": "si_9"
+       },
+       "4": {
+        "signInId": "si_9"
+       },
+       "6": {
+        "signInId": "si_9"
+       }
+      }
+     },
+     "count": 4,
+     "foot": "4 of the ticked lines run on your sign-in"
+    }
+   ],
+   "closes": [
+    {
+     "json": {
+      "id": "pl_signin",
+      "user": "ana",
+      "agent": "xbin/wsagent",
+      "plan": true,
+      "session": "h1",
+      "title": "Restyle six tiles",
+      "state": "applied",
+      "created": "2026-11-16T09:50:00Z",
+      "expires": "2026-11-23T09:50:00Z",
+      "items": [
+       {
+        "n": 1,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/a — Claude Code, in its mode \"auto\", which acts without asking",
+        "start": {
+         "tile": "apps/a",
+         "provider": "claude",
+         "providerName": "Claude Code",
+         "mode": "auto",
+         "asks": false,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signIn": "connector",
+         "signInId": "si_9",
+         "signInWithStart": true
+        },
+        "result": "applied"
+       },
+       {
+        "n": 2,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/b — Claude Code, in its mode \"auto\", which acts without asking",
+        "start": {
+         "tile": "apps/b",
+         "provider": "claude",
+         "providerName": "Claude Code",
+         "mode": "auto",
+         "asks": false,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signIn": "needed",
+         "signInId": "si_7",
+         "signInWithStart": true
+        },
+        "result": "applied"
+       },
+       {
+        "n": 3,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/c — Claude Code, in its mode \"auto\", which acts without asking",
+        "start": {
+         "tile": "apps/c",
+         "provider": "claude",
+         "providerName": "Claude Code",
+         "mode": "auto",
+         "asks": false,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signIn": "connector",
+         "signInId": "si_9",
+         "signInWithStart": true,
+         "signInTrust": {
+          "tile": "apps/c",
+          "basis": "tb_c",
+          "ownerKind": "person",
+          "owner": "bob",
+          "ownerName": "Bob B.",
+          "editors": [
+           "carol"
+          ],
+          "allowed": true
+         }
+        },
+        "result": "rejected"
+       },
+       {
+        "n": 4,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/d — Codex",
+        "start": {
+         "tile": "apps/d",
+         "provider": "codex",
+         "providerName": "Codex",
+         "mode": "default",
+         "asks": true,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signInId": "si_9",
+         "signInWithStart": true
+        },
+        "warnings": [
+         "PUBLIC: apps/d is reachable from the internet"
+        ],
+        "result": "rejected"
+       },
+       {
+        "n": 5,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/e — Codex",
+        "start": {
+         "tile": "apps/e",
+         "provider": "codex",
+         "providerName": "Codex",
+         "mode": "default",
+         "asks": true,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signIn": "connector",
+         "signInWithStart": true
+        },
+        "result": "applied"
+       },
+       {
+        "n": 6,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/f — Claude Code",
+        "start": {
+         "tile": "apps/f",
+         "provider": "claude",
+         "providerName": "Claude Code",
+         "mode": "default",
+         "asks": true,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signIn": "connector",
+         "signInId": "si_9"
+        },
+        "result": "applied"
+       }
+      ]
+     },
+     "chosen": [
+      1,
+      2,
+      5,
+      6
+     ],
+     "want": true
+    },
+    {
+     "json": {
+      "id": "pl_signin",
+      "user": "ana",
+      "agent": "xbin/wsagent",
+      "plan": true,
+      "session": "h1",
+      "title": "Restyle six tiles",
+      "state": "applied",
+      "created": "2026-11-16T09:50:00Z",
+      "expires": "2026-11-23T09:50:00Z",
+      "items": [
+       {
+        "n": 1,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/a — Claude Code, in its mode \"auto\", which acts without asking",
+        "start": {
+         "tile": "apps/a",
+         "provider": "claude",
+         "providerName": "Claude Code",
+         "mode": "auto",
+         "asks": false,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signIn": "connector",
+         "signInId": "si_9",
+         "signInWithStart": true
+        },
+        "result": "applied"
+       },
+       {
+        "n": 2,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/b — Claude Code, in its mode \"auto\", which acts without asking",
+        "start": {
+         "tile": "apps/b",
+         "provider": "claude",
+         "providerName": "Claude Code",
+         "mode": "auto",
+         "asks": false,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signIn": "needed",
+         "signInId": "si_7",
+         "signInWithStart": true
+        },
+        "result": "applied"
+       },
+       {
+        "n": 3,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/c — Claude Code, in its mode \"auto\", which acts without asking",
+        "start": {
+         "tile": "apps/c",
+         "provider": "claude",
+         "providerName": "Claude Code",
+         "mode": "auto",
+         "asks": false,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signIn": "connector",
+         "signInId": "si_9",
+         "signInWithStart": true,
+         "signInTrust": {
+          "tile": "apps/c",
+          "basis": "tb_c",
+          "ownerKind": "person",
+          "owner": "bob",
+          "ownerName": "Bob B.",
+          "editors": [
+           "carol"
+          ],
+          "allowed": true
+         }
+        },
+        "result": "applied"
+       },
+       {
+        "n": 4,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/d — Codex",
+        "start": {
+         "tile": "apps/d",
+         "provider": "codex",
+         "providerName": "Codex",
+         "mode": "default",
+         "asks": true,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signInId": "si_9",
+         "signInWithStart": true
+        },
+        "warnings": [
+         "PUBLIC: apps/d is reachable from the internet"
+        ],
+        "result": "applied"
+       },
+       {
+        "n": 5,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/e — Codex",
+        "start": {
+         "tile": "apps/e",
+         "provider": "codex",
+         "providerName": "Codex",
+         "mode": "default",
+         "asks": true,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signIn": "connector",
+         "signInWithStart": true
+        },
+        "result": "applied"
+       },
+       {
+        "n": 6,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/f — Claude Code",
+        "start": {
+         "tile": "apps/f",
+         "provider": "claude",
+         "providerName": "Claude Code",
+         "mode": "default",
+         "asks": true,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signIn": "connector",
+         "signInId": "si_9"
+        },
+        "result": "applied"
+       }
+      ]
+     },
+     "chosen": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "want": true
+    },
+    {
+     "json": {
+      "id": "pl_signin",
+      "user": "ana",
+      "agent": "xbin/wsagent",
+      "plan": true,
+      "session": "h1",
+      "title": "Restyle six tiles",
+      "state": "partial",
+      "created": "2026-11-16T09:50:00Z",
+      "expires": "2026-11-23T09:50:00Z",
+      "items": [
+       {
+        "n": 1,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/a — Claude Code, in its mode \"auto\", which acts without asking",
+        "start": {
+         "tile": "apps/a",
+         "provider": "claude",
+         "providerName": "Claude Code",
+         "mode": "auto",
+         "asks": false,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signIn": "connector",
+         "signInId": "si_9",
+         "signInWithStart": true
+        },
+        "result": "failed"
+       },
+       {
+        "n": 2,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/b — Claude Code, in its mode \"auto\", which acts without asking",
+        "start": {
+         "tile": "apps/b",
+         "provider": "claude",
+         "providerName": "Claude Code",
+         "mode": "auto",
+         "asks": false,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signIn": "needed",
+         "signInId": "si_7",
+         "signInWithStart": true
+        },
+        "result": "skipped"
+       },
+       {
+        "n": 3,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/c — Claude Code, in its mode \"auto\", which acts without asking",
+        "start": {
+         "tile": "apps/c",
+         "provider": "claude",
+         "providerName": "Claude Code",
+         "mode": "auto",
+         "asks": false,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signIn": "connector",
+         "signInId": "si_9",
+         "signInWithStart": true,
+         "signInTrust": {
+          "tile": "apps/c",
+          "basis": "tb_c",
+          "ownerKind": "person",
+          "owner": "bob",
+          "ownerName": "Bob B.",
+          "editors": [
+           "carol"
+          ],
+          "allowed": true
+         }
+        },
+        "result": "skipped"
+       },
+       {
+        "n": 4,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/d — Codex",
+        "start": {
+         "tile": "apps/d",
+         "provider": "codex",
+         "providerName": "Codex",
+         "mode": "default",
+         "asks": true,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signInId": "si_9",
+         "signInWithStart": true
+        },
+        "warnings": [
+         "PUBLIC: apps/d is reachable from the internet"
+        ],
+        "result": "skipped"
+       },
+       {
+        "n": 5,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/e — Codex",
+        "start": {
+         "tile": "apps/e",
+         "provider": "codex",
+         "providerName": "Codex",
+         "mode": "default",
+         "asks": true,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signIn": "connector",
+         "signInWithStart": true
+        },
+        "result": "skipped"
+       },
+       {
+        "n": 6,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/f — Claude Code",
+        "start": {
+         "tile": "apps/f",
+         "provider": "claude",
+         "providerName": "Claude Code",
+         "mode": "default",
+         "asks": true,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signIn": "connector",
+         "signInId": "si_9"
+        },
+        "result": "skipped"
+       }
+      ]
+     },
+     "chosen": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "want": false
+    },
+    {
+     "json": {
+      "id": "pl_signin",
+      "user": "ana",
+      "agent": "xbin/wsagent",
+      "plan": true,
+      "session": "h1",
+      "title": "Restyle six tiles",
+      "state": "applied",
+      "created": "2026-11-16T09:50:00Z",
+      "expires": "2026-11-23T09:50:00Z",
+      "items": [
+       {
+        "n": 1,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/a — Claude Code, in its mode \"auto\", which acts without asking",
+        "start": {
+         "tile": "apps/a",
+         "provider": "claude",
+         "providerName": "Claude Code",
+         "mode": "auto",
+         "asks": false,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signIn": "connector",
+         "signInId": "si_9",
+         "signInWithStart": true
+        },
+        "result": "rejected"
+       },
+       {
+        "n": 2,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/b — Claude Code, in its mode \"auto\", which acts without asking",
+        "start": {
+         "tile": "apps/b",
+         "provider": "claude",
+         "providerName": "Claude Code",
+         "mode": "auto",
+         "asks": false,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signIn": "needed",
+         "signInId": "si_7",
+         "signInWithStart": true
+        },
+        "result": "rejected"
+       },
+       {
+        "n": 3,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/c — Claude Code, in its mode \"auto\", which acts without asking",
+        "start": {
+         "tile": "apps/c",
+         "provider": "claude",
+         "providerName": "Claude Code",
+         "mode": "auto",
+         "asks": false,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signIn": "connector",
+         "signInId": "si_9",
+         "signInWithStart": true,
+         "signInTrust": {
+          "tile": "apps/c",
+          "basis": "tb_c",
+          "ownerKind": "person",
+          "owner": "bob",
+          "ownerName": "Bob B.",
+          "editors": [
+           "carol"
+          ],
+          "allowed": true
+         }
+        },
+        "result": "rejected"
+       },
+       {
+        "n": 4,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/d — Codex",
+        "start": {
+         "tile": "apps/d",
+         "provider": "codex",
+         "providerName": "Codex",
+         "mode": "default",
+         "asks": true,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signInId": "si_9",
+         "signInWithStart": true
+        },
+        "warnings": [
+         "PUBLIC: apps/d is reachable from the internet"
+        ],
+        "result": "rejected"
+       },
+       {
+        "n": 5,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/e — Codex",
+        "start": {
+         "tile": "apps/e",
+         "provider": "codex",
+         "providerName": "Codex",
+         "mode": "default",
+         "asks": true,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signIn": "connector",
+         "signInWithStart": true
+        },
+        "result": "rejected"
+       },
+       {
+        "n": 6,
+        "kind": "agent.start",
+        "args": {},
+        "line": "Start a tile agent in apps/f — Claude Code",
+        "start": {
+         "tile": "apps/f",
+         "provider": "claude",
+         "providerName": "Claude Code",
+         "mode": "default",
+         "asks": true,
+         "net": "none",
+         "api": true,
+         "prompt": "Goal: roll_dice.\nDone when: tools/list names it.",
+         "signIn": "connector",
+         "signInId": "si_9"
+        },
+        "result": "rejected"
+       }
+      ]
+     },
+     "chosen": [],
+     "want": false
+    }
+   ]
+  },
+  {
+   "json": {
     "id": "pl_user",
     "user": "ana",
     "agent": "xbin/wsagent",
@@ -15041,6 +18423,14 @@
     ],
     []
    ],
+   "namesSignin": [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "signin": null,
    "closes": [
     {
      "json": {
@@ -15756,6 +19146,14 @@
     [],
     []
    ],
+   "namesSignin": [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "signin": null,
    "closes": [
     {
      "json": {
@@ -16452,6 +19850,14 @@
     [],
     []
    ],
+   "namesSignin": [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "signin": null,
    "closes": [
     {
      "json": {
@@ -17208,6 +20614,15 @@
     ],
     []
    ],
+   "namesSignin": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "signin": null,
    "closes": [
     {
      "json": {
@@ -18050,6 +21465,14 @@
     [],
     []
    ],
+   "namesSignin": [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "signin": null,
    "closes": [
     {
      "json": {
@@ -18872,6 +22295,14 @@
     [],
     []
    ],
+   "namesSignin": [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "signin": null,
    "closes": [
     {
      "json": {
@@ -19584,6 +23015,12 @@
     ],
     []
    ],
+   "namesSignin": [
+    false,
+    false,
+    false
+   ],
+   "signin": null,
    "closes": [
     {
      "json": {
@@ -19942,6 +23379,11 @@
     ],
     []
    ],
+   "namesSignin": [
+    false,
+    false
+   ],
+   "signin": null,
    "closes": [
     {
      "json": {
@@ -20378,6 +23820,12 @@
     ],
     []
    ],
+   "namesSignin": [
+    false,
+    false,
+    false
+   ],
+   "signin": null,
    "closes": [
     {
      "json": {
@@ -20884,6 +24332,13 @@
     ],
     []
    ],
+   "namesSignin": [
+    false,
+    false,
+    false,
+    false
+   ],
+   "signin": null,
    "closes": [
     {
      "json": {
@@ -21441,6 +24896,13 @@
     [],
     []
    ],
+   "namesSignin": [
+    false,
+    false,
+    false,
+    false
+   ],
+   "signin": null,
    "closes": [
     {
      "json": {
@@ -21858,6 +25320,10 @@
     ],
     []
    ],
+   "namesSignin": [
+    false
+   ],
+   "signin": null,
    "closes": [
     {
      "json": {

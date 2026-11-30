@@ -41,6 +41,10 @@ import Testing
         #expect(snap.permissions[0].request.rule == PermissionRule(kind: "execute", title: "run ls", scoped: true))
         let hs = try #require(f["historyList"]?.list(HistoryEntry.self))
         #expect(hs.count == 1 && hs[0].loadable && hs[0].turns == 4 && hs[0].preview == "perm one" && hs[0].name == "fake: perm one")
+        #expect(hs[0].resumeGone.isEmpty && hs[0].resumable)
+        // a resume xbind would refuse (D271): said in its words, never offered
+        let gone = try #require(HistoryEntry(json: ["id": "h1", "loadable": true, "resumeGone": "its home was replaced by a new, encrypted one"]))
+        #expect(gone.loadable && !gone.resumable && gone.resumeGone == "its home was replaced by a new, encrypted one")
         let h = try #require(f["history"].flatMap(HistoryTranscript.init(json:)))
         #expect(h.meta.id == hs[0].id && h.events.count >= f["events"]?.array?.count ?? 0) // + the statuses of its end
     }

@@ -42,6 +42,14 @@ import Testing
                 // the saved sign-in's tick the web's row carries (D267): marked here, and never the app's row
                 let ticks = want["tick"].map { !$0.isNull } ?? false
                 #expect(a.tick == ticks && (!ticks || RowWords.appRowAllow(r) == nil), "\(id): tick \(a.tick)")
+                // the sign-in its Start accepts (D268): the sheet's warning on the row — and the app's row has it too
+                if let ws = want["signin"], !ws.isNull {
+                    let got = try #require(a.signin, "\(id): the row's warning")
+                    #expect(got == RowSignin(id: s(ws, "id"), name: s(ws, "name"), fact: s(ws, "fact"), risk: s(ws, "risk")), "\(id): \(got)")
+                    #expect(RowWords.appRowAllow(r)?.signin == got || !StartWords.appRowFits(a.text), "\(id): the app's row warns as the web's")
+                } else {
+                    #expect(a.signin == nil, "\(id): no warning")
+                }
                 // what the row's Allow sends: its body with all of its text on screen — the sheet's Allow as it first shows
                 let body = RowWords.rowBody(a)
                 #expect(body == c["rowBody"], "\(id): \(body)")

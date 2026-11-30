@@ -268,6 +268,12 @@ public struct HistoryEntry: JSONBacked, Sendable, Hashable, Identifiable {
     public let acpSessionId: String
     /// The agent can reopen it: `POST /term/sessions {resume: id}`.
     public let loadable: Bool
+    /// Why a resume would find nothing now, in xbind's words (D271): the
+    /// coding agent reopens a conversation from its own copy in the home the
+    /// session ran on, and a session gets another home now (a new encrypted
+    /// one, a tile not trusted now). xbind refuses such a resume (409); ""
+    /// where it would find it.
+    public let resumeGone: String
 
     public init?(json: JSONValue) {
         guard let id = json["id"]?.string, !id.isEmpty else { return nil }
@@ -283,7 +289,12 @@ public struct HistoryEntry: JSONBacked, Sendable, Hashable, Identifiable {
         preview = json["preview"]?.string ?? ""
         acpSessionId = json["acpSessionId"]?.string ?? ""
         loadable = json["loadable"]?.bool ?? false
+        resumeGone = json["resumeGone"]?.string ?? ""
     }
+
+    /// The app offers to resume it: its agent can reopen it, and xbind
+    /// doesn't say the copy it would reopen is gone (D271).
+    public var resumable: Bool { loadable && resumeGone.isEmpty }
 
     public var createdDate: Date? { parseTime(created) }
     public var endedDate: Date? { parseTime(ended) }
