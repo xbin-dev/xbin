@@ -671,7 +671,9 @@ by the app**.
   (`GET /api/xbin/delegate/requests/<id>`, or the change set) and the
   session directory itself, with the person's own session, and draws what
   waits, for which tile, what came of it, and the one button. Review… opens
-  the app's own approval sheet; Open (Answer, when the session waits for the
+  the app's own approval sheet (decided as on the web's — a start's sign-in
+  as its warning, Ask for changes…, several at once from Needs you:
+  [workspace-agent.md](/docs/workspace-agent.md) §In the xbin app); Open (Answer, when the session waits for the
   person) the app's own agent screen — which, for a session the agent
   started that waits for its person's sign-in, says so and offers their
   saved sign-in (D267). **A tile's tree cannot describe a
