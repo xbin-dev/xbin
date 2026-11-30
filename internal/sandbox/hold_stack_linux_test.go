@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -169,6 +170,54 @@ type stackSandbox struct {
 // attached at /home/h and returns at once.
 func stackLaunch(t *testing.T, rootfs string, f *os.File, script string) *stackSandbox {
 	t.Helper()
+	out := &bytes.Buffer{}
+	sb := stackLaunchTo(t, rootfs, f, script, out)
+	sb.out = out
+	return sb
+}
+
+// stackLaunchSaid starts script as stackLaunch does, its output on a pipe,
+// and returns once it has printed said — while it still runs, so that the
+// test acts at that very point of the script — with what it printed so
+// far. Its later output is not read: it is ended with stop.
+func stackLaunchSaid(t *testing.T, rootfs string, f *os.File, script, said string) (*stackSandbox, string) {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { r.Close() })
+	sb := stackLaunchTo(t, rootfs, f, script, w)
+	sb.out = &bytes.Buffer{}
+	w.Close() // (the sandbox has its own)
+	var got []byte
+	buf := make([]byte, 4096)
+	_ = r.SetReadDeadline(time.Now().Add(30 * time.Second))
+	for !bytes.Contains(got, []byte(said)) {
+		n, err := r.Read(buf)
+		got = append(got, buf[:n]...)
+		if err != nil {
+			_ = sb.cmd.Process.Kill()
+			t.Fatalf("the sandbox did not say %q (%v):\n%s", said, err, got)
+		}
+	}
+	return sb, string(got)
+}
+
+// stop kills the sandbox and returns once it has ended.
+func (sb *stackSandbox) stop(t *testing.T) {
+	t.Helper()
+	_ = sb.cmd.Process.Kill()
+	select {
+	case <-sb.done:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the killed sandbox did not end")
+	}
+}
+
+func stackLaunchTo(t *testing.T, rootfs string, f *os.File, script string, out io.Writer) *stackSandbox {
+	t.Helper()
 	spec := &Spec{
 		Lower: []string{rootfs},
 		Binds: []Bind{{Dst: "/home/h", Mount: f}},
@@ -182,8 +231,8 @@ func stackLaunch(t *testing.T, rootfs string, f *os.File, script string) *stackS
 		f.Close()
 		t.Fatalf("launch: %v", err)
 	}
-	sb := &stackSandbox{cmd: cmd, out: &bytes.Buffer{}, done: make(chan error, 1)}
-	cmd.Stdout, cmd.Stderr = sb.out, sb.out
+	sb := &stackSandbox{cmd: cmd, done: make(chan error, 1)}
+	cmd.Stdout, cmd.Stderr = out, out
 	if err := cmd.Start(); err != nil {
 		f.Close()
 		h.Cleanup()
@@ -540,11 +589,21 @@ func stackGocryptfsPid(t *testing.T, hd *Hold) int {
 // gocryptfs killed, or the hold killed: the hold is gone, a sandbox's
 // clone answers errors and never the host's files, nothing is mounted on
 // the host, the volume is untouched, and the next hold serves it.
+//
+// "The same data" is what was WRITTEN before the kill — a write(2) that
+// returned, which the volume has handed to the ciphertext by then (no
+// writeback cache: TestHoldStackKillKeepsWhatWasWritten). So the sandbox
+// makes ~/up only once its write of ~/kept.txt has returned (&&), and each
+// case has a volume of its own: the ~/up the probe sees is that sandbox's.
+// The two cases used to share one volume, and the second's probe saw the
+// first's ~/up at once and killed the hold while its sandbox was between
+// the truncation of `> ~/kept.txt` and its write — an empty file, which
+// the next hold read faithfully (CI, on v0.3.88's tag; 9 runs in 300 on
+// two busy cores). A write still under way when its volume dies has not
+// returned, and nothing promises it.
 func TestHoldStackDies(t *testing.T) {
 	rootfs, gocryptfs := stackEnv(t)
-	cipher := stackVolume(t, gocryptfs)
-	before := stackHostMounts(t)
-	const loop = `echo kept > ~/kept.txt; touch ~/up; while cat ~/kept.txt >/dev/null 2>&1; do sleep 0.05; done; cat ~/kept.txt 2>&1; ls ~ 2>&1; echo SANDBOX-''SAW-IT-DIE`
+	const loop = `echo kept > ~/kept.txt && touch ~/up && while cat ~/kept.txt >/dev/null 2>&1; do sleep 0.05; done; cat ~/kept.txt 2>&1; ls ~ 2>&1; echo SANDBOX-''SAW-IT-DIE`
 	for _, c := range []struct {
 		name string
 		kill func(hd *Hold) int
@@ -553,6 +612,8 @@ func TestHoldStackDies(t *testing.T) {
 		{"the hold is killed", func(hd *Hold) int { return hd.Pid() }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			cipher := stackVolume(t, gocryptfs)
+			before := stackHostMounts(t)
 			hd := stackStart(t, gocryptfs, cipher, ownOverlay)
 			gc := stackGocryptfsPid(t, hd)
 			sb := stackLaunch(t, rootfs, stackClone(t, hd, "own"), loop)
@@ -602,6 +663,60 @@ func TestHoldStackDies(t *testing.T) {
 			again := stackRun(t, rootfs, hd2, "own", `cat ~/kept.txt`)
 			wantAll(t, "the next hold", again, "kept")
 			hd2.Close()
+		})
+	}
+}
+
+// What the death of the stack keeps — gocryptfs killed, or the hold: a
+// crash, an OOM kill, a kill -9, and every end of a hold, which is a kill
+// too (End) — is every write(2) that RETURNED, the file closed or not,
+// fsync'd or not: the volume has no writeback cache, so gocryptfs has put
+// a write into the ciphertext (the host's page cache; the host's disk is
+// then the host's business, as for any file of it) before the write
+// returns. The sandbox writes, says so and goes on with its files open;
+// the victim is killed the moment it has said so. NOT kept: a store to a
+// shared mapping that was never msync'd — the kernel writes such a page
+// back through gocryptfs on its own time, and syncfs does not wait for a
+// FUSE file's writeback (measured, Linux 7.2: it returns at once with
+// gocryptfs stopped), so no sync before the kill could promise it either.
+func TestHoldStackKillKeepsWhatWasWritten(t *testing.T) {
+	rootfs, gocryptfs := stackEnv(t)
+	script := stackPy(`
+import os, time
+H = os.path.expanduser("~")
+a = os.open(H + "/small", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+os.write(a, b"written\n")
+b = os.open(H + "/large", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+n = os.write(b, b"x" * (1 << 20))  # one write, many requests to gocryptfs
+print("WROTE %d" % n, flush=True)
+time.sleep(600)
+`)
+	for _, c := range []struct {
+		name string
+		kill func(hd *Hold) int
+	}{
+		{"gocryptfs is killed", func(hd *Hold) int { return stackGocryptfsPid(t, hd) }},
+		{"the hold is killed", func(hd *Hold) int { return hd.Pid() }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cipher := stackVolume(t, gocryptfs)
+			hd := stackStart(t, gocryptfs, cipher, ownOverlay)
+			victim := c.kill(hd)
+			sb, said := stackLaunchSaid(t, rootfs, stackClone(t, hd, "own"), script, "WROTE")
+			if err := syscall.Kill(victim, syscall.SIGKILL); err != nil {
+				t.Fatalf("kill %d: %v", victim, err)
+			}
+			select {
+			case <-hd.Done():
+			case <-time.After(20 * time.Second):
+				t.Fatal("the hold did not end")
+			}
+			sb.stop(t)
+			hd.Close()
+			hd2 := stackStart(t, gocryptfs, cipher, ownOverlay)
+			out := stackRun(t, rootfs, hd2, "own", `cat ~/small; echo "large $(wc -c < ~/large) bytes, $(tr -d x < ~/large | wc -c) not x"`)
+			hd2.Close()
+			wantAll(t, "the next hold (the sandbox said "+strings.TrimSpace(said)+")", out, "written", "large 1048576 bytes, 0 not x")
 		})
 	}
 }

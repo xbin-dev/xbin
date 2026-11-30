@@ -1327,7 +1327,8 @@ func TestHomeHostView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	session := w.startSpec(f, nil, `echo `+mark+` > ~/f; touch ~/up; while [ ! -e ~/stop ]; do sleep 0.05; done; echo session-''ended`)
+	// (~/up once the mark is written: the host's reads below look for it)
+	session := w.startSpec(f, nil, `echo `+mark+` > ~/f && touch ~/up; while [ ! -e ~/stop ]; do sleep 0.05; done; echo session-''ended`)
 	stop := func() string {
 		w.run(l, `touch ~/stop`) // (another session of hers: one filesystem)
 		return session.wait()
