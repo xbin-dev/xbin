@@ -327,17 +327,19 @@ struct AgentChangeSetSheet: View {
                     .accessibilityIdentifier("changeset-signin-\(item.n)")
             }
             Text(verbatim: r.network).font(.callout)
-            let brief = DelegationWords.clipText(r.brief, all: wholeBriefs.contains(item.n))
+            // (the box: the text above xbin's standing lines where xbind marked them, D270)
+            let brief = DelegationWords.briefShown(r, all: wholeBriefs.contains(item.n))
             Text("What it will be told — sent exactly like this").font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
             if !r.briefBy.isEmpty { Text(verbatim: r.briefBy).font(.caption).accessibilityIdentifier("changeset-brief-by-\(item.n)") }
             AgentHiddenNote(text: r.brief)
-            Text(AgentReveal.attributed(r.brief.isEmpty ? "Nothing: it starts without a first message." : brief.clipped ? brief.text + "…" : brief.text, font: XbinFont.code))
+            Text(AgentReveal.attributed(r.brief.isEmpty ? "Nothing: it starts without a first message." : brief.clipped ? brief.box + "…" : brief.box, font: XbinFont.code))
                 .textSelection(.enabled)
                 .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                 .background(XbinColor.surface2, in: .xbinPlate)
                 .accessibilityIdentifier("changeset-brief-\(item.n)")
+            AgentStandingLines(standing: brief.standing, id: "changeset-\(item.n)")
             if brief.clipped {
-                Button { wholeBriefs.insert(item.n) } label: { Text(verbatim: DelegationWords.clipNote(brief) + " — Show all") }
+                Button { wholeBriefs.insert(item.n) } label: { Text(verbatim: DelegationWords.clipNote((brief.box, brief.clipped, brief.shown, brief.total)) + " — Show all") }
                     .font(.caption).frame(minHeight: 44)
             }
         }

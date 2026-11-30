@@ -54,7 +54,8 @@ import Testing
                 let body = RowWords.rowBody(a)
                 #expect(body == c["rowBody"], "\(id): \(body)")
                 let pick = r.kind == .session ? StartWords.pickOf(r) : nil
-                let sheet = StartWords.sheetBody(r, pick: pick, onScreen: a.text,
+                #expect(a.standing == s(want, "standing"), "\(id): standing")
+                let sheet = StartWords.sheetBody(r, pick: pick, onScreen: StartWords.rowSeen(text: a.text, standing: a.standing, all: true),
                                                  base: DelegationWords.approveBody(pick.map { StartWords.picked(r, $0) } ?? r, choice: .once))
                 #expect(sheet == body, "\(id): the sheet sends \(sheet)")
             } else {

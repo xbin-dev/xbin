@@ -465,7 +465,7 @@ struct AgentInlineRow: View {
                     .accessibilityIdentifier("inbox-chips:\(need.id)")
             }
             if let a = need.allow { allowed(a) }
-            if let inline = need.inline { text(inline.text, label: "", byXbin: inline.byXbin, empty: "") }
+            if let inline = need.inline { text(inline.text, label: "", byXbin: inline.byXbin, empty: "", standing: inline.standing) }
             // when it was asked and expires, and that it replaces an earlier request: each its own element
             AgentChipFlow(spacing: 12) {
                 ForEach(Array(need.parts.enumerated()), id: \.offset) { _, p in
@@ -532,13 +532,15 @@ struct AgentInlineRow: View {
             Text(AgentReveal.attributed(p, font: .caption)).foregroundStyle(XbinColor.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        text(a.text, label: a.textLabel, byXbin: a.byXbin, empty: a.empty)
+        text(a.text, label: a.textLabel, byXbin: a.byXbin, empty: a.empty, standing: a.standing)
     }
 
     /// All of the text, the goal first: xbin's own brief's standing opening
     /// paragraph after it (the web's row, rowText). Empty: what the row says
     /// in its place.
-    @ViewBuilder private func text(_ text: String, label: String, byXbin: Bool, empty: String) -> some View {
+    /// Under it, xbin's standing lines where xbind marked them at a brief's
+    /// end (D270): one element, closed — not measured, not the row's text.
+    @ViewBuilder private func text(_ text: String, label: String, byXbin: Bool, empty: String, standing: String = "") -> some View {
         if text.isEmpty {
             if !empty.isEmpty {
                 Text(verbatim: "\(label): \(empty)").font(.caption).foregroundStyle(XbinColor.muted)
@@ -558,6 +560,7 @@ struct AgentInlineRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("inbox-opening:\(need.id)")
             }
+            AgentStandingLines(standing: standing, id: "inbox-\(need.id)")
         }
     }
 

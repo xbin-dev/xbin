@@ -483,6 +483,8 @@ public struct AuditRow: Sendable, Equatable {
     /// A decision made with words for the agent (D269): that there were
     /// words, never what (the log keeps no free text).
     public var note: Bool
+    /// An admin's decision on another person's request: whose (D269).
+    public var from: String
 
     public init(json: JSONValue) {
         ts = DelegateTime.date(json["ts"])
@@ -501,6 +503,7 @@ public struct AuditRow: Sendable, Equatable {
         server = json["server"]?.stringValue ?? ""
         tool = json["tool"]?.stringValue ?? ""
         note = json["note"]?.boolValue ?? false
+        from = json["from"]?.stringValue ?? ""
     }
 
     public static func list(_ json: JSONValue?) -> [AuditRow] {

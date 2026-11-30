@@ -64,8 +64,14 @@ import Testing
             #expect(DelegationWords.approveBody(r, choice: .tool, duration: "hour") == c["tool"]?[3], "\(id) tool, an hour")
             // a start's Allow says how much of its brief was on screen — clipped, and after Show all (D252)
             if let want = c["seenBodies"], !want.isNull {
-                let seen = [false, true].map { DelegationWords.approveBody(r, choice: .once, onScreen: DelegationWords.clipText(DelegationWords.sessionRows(r).brief, all: $0).text) }
+                let seen = [false, true].map { DelegationWords.approveBody(r, choice: .once, onScreen: DelegationWords.briefShown(DelegationWords.sessionRows(r), all: $0).text) }
                 #expect(JSONValue.array(seen) == want, "\(id) seen")
+                // the brief as the sheet draws it (D270): the box, clipped; xbin's standing lines under it; how much is on screen
+                for (all, w) in zip([false, true], c["briefShown"]?.arrayValue ?? []) {
+                    let b = DelegationWords.briefShown(DelegationWords.sessionRows(r), all: all)
+                    #expect(b.text == s(w, "text") && b.box == s(w, "box") && b.standing == s(w, "standing") && b.clipped == w["clipped"]?.boolValue
+                        && Int64(b.shown) == w["shown"]?.intValue && Int64(b.total) == w["total"]?.intValue, "\(id) briefShown \(all)")
+                }
             }
             if let want = c["net"], !want.isNull {
                 if r.kind == .web {
@@ -97,6 +103,7 @@ import Testing
                 #expect(rows.network == s(want, "network") && rows.others == s(want, "others"), "\(id)")
                 #expect(rows.brief == s(want, "brief") && rows.comes == s(want, "comes"), "\(id)")
                 #expect(rows.briefBy == s(want, "briefBy"), "\(id) briefBy")
+                #expect(rows.briefText == s(want, "briefText") && rows.standing == s(want, "standing"), "\(id) standing")
                 #expect(rows.resumed == s(want, "resumed"), "\(id) resumed")
                 #expect(rows.home == s(want, "home"), "\(id) home")
                 // the sign-in a start would use is said before it is allowed, with who will hold it (D230)
@@ -194,6 +201,10 @@ import Testing
             #expect(d.icon == s(c, "icon") && d.group == s(c, "group"), "\(s(c["json"], "path"))")
         }
         #expect(DelegationWords.standingNote == v["small"]?["standingNote"]?.stringValue)
+        // xbin's standing lines under a brief (D270): the element's label and note, the lines as drawn
+        let st = v["small"]?["standing"]
+        #expect(DelegationWords.Standing.label == st?["label"]?.stringValue && DelegationWords.Standing.note == st?["note"]?.stringValue)
+        #expect(DelegationWords.standingLines("\n\n" + (st?["block"]?.stringValue ?? "")) == st?["lines"]?.stringValue)
         #expect(DelegationWords.readWeb == v["small"]?["readWeb"]?.stringValue)
         // the Preferences of the web and MCP tools (D239): what the person set, what the policy lets them
         let prefs = try #require(v["small"]?["netPrefs"]?.arrayValue)

@@ -89,10 +89,10 @@ final class XbinWorkspaceAgentSigninTests: XCTestCase {
         e.fuChoose(e.fuPick("harness"), "Claude Code")
         XCTAssertTrue(e.until(10) { warning.exists && allow.label == "Start" })
         XCTAssertTrue(e.until(15) { allow.isEnabled })
-        XCTAssertTrue(e.element("Request 3 of 4").exists, "the third of four that wait")
+        XCTAssertTrue(e.element("Request 3 of 5").exists, "the third of five that wait")
         allow.tap()
         // decided: the next that waits shows (the first of the three left)
-        XCTAssertTrue(e.until(20) { e.element("Request 1 of 3").exists }, "decided, the next one shows")
+        XCTAssertTrue(e.until(20) { e.element("Request 1 of 4").exists }, "decided, the next one shows")
         XCTAssertFalse(e.containing("isn't the one your sheet showed").exists, "Start named the sign-in it showed")
     }
 
@@ -138,6 +138,48 @@ final class XbinWorkspaceAgentSigninTests: XCTestCase {
         start.tap()
         XCTAssertTrue(e.until(20) { !start.exists }, "started from the row")
         XCTAssertFalse(e.containing("isn't the one your sheet showed").exists)
+    }
+
+    /// A brief that ends with xbin's standing lines, marked by xbind (D270):
+    /// the agent's text in the box, the lines one closed element under it —
+    /// on the row (whose fit counts only the agent's text) and on the sheet;
+    /// opened, the lines as the brief carries them. Start from the row says
+    /// all of the brief was on screen (the demo holds it to that, as xbind).
+    @MainActor
+    func test06StandingLines() throws {
+        let e = try launch("signin", ["-XbinAgentArmSeconds", "3"])
+        let needs = e.app.buttons["Needs you"]
+        e.expect(needs, 60, "Home's Needs you")
+        needs.tap()
+        let start = button(e, "inbox-allow:rq_row_start_standing")
+        e.expect(start, 30, "Start on the row: its agent text fits though the lines don't")
+        e.fuReveal(start, up: false)
+        let closed = button(e, "inbox-rq_row_start_standing-standing")
+        XCTAssertTrue(closed.exists && closed.label.contains("xbin's standing lines"), closed.label)
+        let text = e.element("inbox-text:rq_row_start_standing")
+        XCTAssertTrue(text.label.contains("Goal: tidy the dice page.") && !text.label.contains("the same in every brief"), "the box holds the agent's text: \(text.label)")
+        XCTAssertFalse(e.element("inbox-rq_row_start_standing-standing-lines").exists, "closed until opened")
+        closed.tap()
+        let lines = e.element("inbox-rq_row_start_standing-standing-lines")
+        e.expect(lines, 10, "the lines, opened")
+        XCTAssertTrue(lines.label.contains("Keep test and fixture data out of this tile's live data"), lines.label)
+        e.shot("signin-11-standing-row")
+        // the sheet: the same element under the brief; Start says all of the brief was on screen (the demo holds it to that)
+        let review = button(e, "inbox-request:rq_row_start_standing")
+        e.fuReveal(review, up: false)
+        review.tap()
+        let standing = button(e, "approval-standing")
+        e.expect(standing, 30, "the sheet's element under the brief")
+        XCTAssertFalse(e.element("approval-brief").label.contains("the same in every brief"), "the box holds the agent's text")
+        e.wsScrollTo(standing)
+        standing.tap()
+        XCTAssertTrue(e.until(10) { e.element("approval-standing-lines").exists }, "opened")
+        e.shot("signin-12-standing-sheet")
+        let allow = button(e, "approval-allow")
+        XCTAssertTrue(e.until(15) { allow.isEnabled }, "no Show all: the agent's text is whole")
+        allow.tap()
+        XCTAssertTrue(e.until(20) { e.element("Request 1 of 4").exists }, "decided, the next one shows")
+        XCTAssertFalse(e.containing("not all of the text").exists, "all of the brief was on screen")
     }
 
     /// The sheet's "Ask for changes…": the field above the buttons, and

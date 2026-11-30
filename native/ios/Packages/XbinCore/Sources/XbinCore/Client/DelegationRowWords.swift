@@ -54,6 +54,10 @@ public struct RowAllow: Sendable, Equatable {
     /// line, unticked. The app's row never does — such a start is its
     /// sheet's (``RowWords/appRowAllow``), where the tick is.
     public var tick: Bool = false
+    /// A start's brief where xbind marked xbin's standing lines at its end
+    /// (D270): those lines, one closed element under `text` (what is above
+    /// them, the only text measured against the row); "" none.
+    public var standing: String = ""
     /// The saved sign-in its Start accepts (D268, ``StartWords/signinWith``):
     /// the sheet's red warning, on the row — and Start uses it. nil for
     /// anything else.
@@ -202,7 +206,10 @@ public enum RowWords {
                    "mode \(nonEmpty(str(mode["name"])) ?? nonEmpty(str(mode["id"])) ?? "its own default")", StartWords.modeChip(eff.session["asks"]?.boolValue == true)]
         a.line = tile
         a.parts = ([rows.network, rows.others] + (home != nil && home?["mode"]?.stringValue != "own" ? [freshHome] : []) + [rows.briefBy]).filter { !$0.isEmpty }
-        a.textLabel = "What it will be told"; a.text = rows.brief; a.empty = "(nothing: it starts without a message)"
+        // (where xbind marked xbin's standing lines at the brief's end, the box is what is above them and the lines one element
+        // under it, D270: only that text is measured against the row, and rowBody counts the lines once it is whole)
+        a.textLabel = "What it will be told"; a.text = rows.standing.isEmpty ? rows.brief : rows.briefText; a.standing = rows.standing
+        a.empty = "(nothing: it starts without a message)"
         a.byXbin = s["briefBy"]?.stringValue == "xbin"
         // (the sheet's: sheetBody over allowBase — their knows and seen joined)
         a.body = .object(StartWords.joinBody(DelegationWords.approveBody(eff, choice: .once, takes: takes).objectValue ?? [:], StartWords.pickBody(r, pick, takes: takes)))
@@ -240,7 +247,7 @@ public enum RowWords {
     /// What a row's Allow sends: its body, with how much of its text was on
     /// screen where the approval binds one — all of it, on the app's row.
     public static func rowBody(_ a: RowAllow) -> JSONValue {
-        a.seenText ? .object(StartWords.withSeenText(a.body.objectValue ?? [:], onScreen: a.text)) : a.body
+        a.seenText ? .object(StartWords.withSeenText(a.body.objectValue ?? [:], onScreen: StartWords.rowSeen(text: a.text, standing: a.standing, all: true))) : a.body
     }
 
     /// The app's row's Allow: ``rowAllow(_:)`` where the row shows its text

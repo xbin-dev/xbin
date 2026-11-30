@@ -435,6 +435,71 @@ enum AgentDemoData {
    "note": true
   },
   {
+   "ts": "2026-11-16T10:13:50Z",
+   "method": "POST",
+   "path": "/api/xbin/delegate/x/approved",
+   "tile": "apps/orders",
+   "class": "decision:approved",
+   "status": 200
+  },
+  {
+   "ts": "2026-11-16T10:13:49Z",
+   "method": "POST",
+   "path": "/api/xbin/delegate/x/denied",
+   "tile": "apps/orders",
+   "class": "decision:denied",
+   "status": 200
+  },
+  {
+   "ts": "2026-11-16T10:13:48Z",
+   "method": "POST",
+   "path": "/api/xbin/delegate/x/approval",
+   "tile": "apps/orders",
+   "class": "decision:approval",
+   "status": 200
+  },
+  {
+   "ts": "2026-11-16T10:13:47Z",
+   "method": "POST",
+   "path": "/api/xbin/delegate/x/retry",
+   "tile": "apps/orders",
+   "class": "decision:retry",
+   "status": 200
+  },
+  {
+   "ts": "2026-11-16T10:13:46Z",
+   "method": "POST",
+   "path": "/api/xbin/delegate/x/ask",
+   "tile": "apps/orders",
+   "class": "decision:ask",
+   "status": 200
+  },
+  {
+   "ts": "2026-11-16T10:13:45Z",
+   "method": "POST",
+   "path": "/api/xbin/delegate/x/retract",
+   "tile": "apps/orders",
+   "class": "decision:retract",
+   "status": 200
+  },
+  {
+   "ts": "2026-11-16T10:13:44Z",
+   "method": "POST",
+   "path": "/api/xbin/delegate/x/somethingNew",
+   "tile": "apps/orders",
+   "class": "decision:somethingNew",
+   "status": 200
+  },
+  {
+   "ts": "2026-11-16T10:13:40Z",
+   "method": "POST",
+   "path": "/api/xbin/delegate/changesets/cs_b/reject",
+   "class": "decision:rejected",
+   "status": 200,
+   "from": "bob",
+   "note": true
+  },
+  {
    "ts": "2026-11-16T10:03:00Z",
    "method": "POST",
    "path": "/api/xbin/term/sessions",
@@ -4100,6 +4165,204 @@ enum AgentDemoData {
       "mode": "default"
      },
      "signInWithStart": true
+    }
+   }
+  },
+  {
+   "id": "rq_row_start_standing",
+   "user": "ana",
+   "agent": "xbin/wsagent",
+   "kind": "session",
+   "method": "POST",
+   "target": "/api/xbin/term/sessions",
+   "tile": "apps/eui",
+   "body": "{\"cwd\":\"apps/eui\",\"kind\":\"agent\",\"prompt\":\"Goal: tidy the dice page.\\nDone when: it loads.\\n\\nxbin's standing lines, the same in every brief:\\n- Keep test and fixture data out of this tile's live data: work on a copy, or on a deployment of the tile (/docs/tile-deployments.md).\\n- Don't restart the live backend unless the task needs it; when you did, say so in your report.\\n- End your last message with one line that sums up what you did and what is left.\"}",
+   "bodyShown": true,
+   "bodySize": 120,
+   "bodySha256": "aa11",
+   "summary": "Start a tile agent on the game.",
+   "state": "pending",
+   "created": "2026-11-16T10:02:00Z",
+   "expires": "2026-11-17T10:02:00Z",
+   "preview": {
+    "class": "act",
+    "session": {
+     "tile": "apps/eui",
+     "provider": "codex",
+     "providerName": "Codex",
+     "mode": "agent",
+     "asks": false,
+     "net": "none",
+     "api": true,
+     "model": "",
+     "prompt": "Goal: tidy the dice page.\nDone when: it loads.\n\nxbin's standing lines, the same in every brief:\n- Keep test and fixture data out of this tile's live data: work on a copy, or on a deployment of the tile (/docs/tile-deployments.md).\n- Don't restart the live backend unless the task needs it; when you did, say so in your report.\n- End your last message with one line that sums up what you did and what is left.",
+     "signIn": "connector",
+     "signInId": "",
+     "choices": {
+      "harnesses": [
+       {
+        "id": "claude",
+        "name": "Claude Code",
+        "defaultMode": "auto",
+        "modelsKnown": false,
+        "signIn": "connector",
+        "signInId": "si_9",
+        "modes": [
+         {
+          "id": "default",
+          "name": "Manual",
+          "asks": true
+         },
+         {
+          "id": "auto",
+          "name": "Auto",
+          "asks": false
+         },
+         {
+          "id": "bypassPermissions",
+          "name": "Bypass permissions",
+          "asks": false,
+          "explicit": true
+         }
+        ],
+        "models": [
+         {
+          "id": ""
+         },
+         {
+          "id": "opus",
+          "from": "preference"
+         },
+         {
+          "id": "sonnet",
+          "from": "agent"
+         }
+        ]
+       },
+       {
+        "id": "codex",
+        "name": "Codex",
+        "defaultMode": "agent",
+        "modelsKnown": true,
+        "noSignIn": true,
+        "signIn": "connector",
+        "net": "none",
+        "modes": [
+         {
+          "id": "read-only",
+          "name": "Ask for approval",
+          "asks": true
+         },
+         {
+          "id": "agent",
+          "name": "Approve for me",
+          "asks": false
+         },
+         {
+          "id": "agent-full-access",
+          "name": "Full access",
+          "asks": false,
+          "explicit": true
+         }
+        ],
+        "models": [
+         {
+          "id": ""
+         },
+         {
+          "id": "xbin/big",
+          "from": "connector"
+         }
+        ]
+       },
+       {
+        "id": "gemini",
+        "name": "Gemini CLI",
+        "defaultMode": "autoEdit",
+        "modelsKnown": false,
+        "signIn": "needed",
+        "signInId": "si_1",
+        "net": "internet",
+        "signInTrust": {
+         "tile": "apps/eui",
+         "basis": "tb_1",
+         "ownerKind": "person",
+         "owner": "bob",
+         "ownerName": "Bob B.",
+         "editors": [
+          "carol"
+         ],
+         "allowed": true
+        },
+        "modes": [
+         {
+          "id": "default",
+          "name": "Ask before acting",
+          "asks": true
+         },
+         {
+          "id": "autoEdit",
+          "name": "Auto edit",
+          "asks": false
+         },
+         {
+          "id": "yolo",
+          "name": "YOLO",
+          "asks": false,
+          "explicit": true
+         }
+        ],
+        "models": [
+         {
+          "id": ""
+         }
+        ]
+       },
+       {
+        "id": "opencode",
+        "name": "OpenCode",
+        "defaultMode": "",
+        "modelsKnown": true,
+        "noSignIn": true,
+        "modes": [
+         {
+          "id": "",
+          "name": "its own default",
+          "asks": false
+         },
+         {
+          "id": "build",
+          "name": "build",
+          "asks": false
+         },
+         {
+          "id": "plan",
+          "name": "plan",
+          "asks": false
+         }
+        ],
+        "models": [
+         {
+          "id": ""
+         },
+         {
+          "id": "xbin/small",
+          "from": "tile"
+         }
+        ]
+       }
+      ]
+     },
+     "from": {
+      "harness": "tile",
+      "model": "default",
+      "mode": "default"
+     },
+     "briefBy": "agent+xbin",
+     "briefStanding": {
+      "at": 46,
+      "len": 362
+     }
     }
    }
   }

@@ -138,6 +138,10 @@ public struct InPlace: Sendable, Equatable {
     public var byXbin: Bool
     /// What Send sends (before how much of the text was on screen).
     public var body: JSONValue
+    /// A continue's brief, where xbind marked xbin's standing lines at its
+    /// end (D270): those lines, drawn as one closed element under `text`
+    /// (what is above them) — "" none.
+    public var standing: String = ""
 }
 
 /// One row of the batch of what waits (the web's `batch`) — the requests
@@ -865,6 +869,16 @@ public enum StartWords {
         return RowText(whole: false, lead: head, opening: "", note: "\(size): show all of it to send it", shown: head)
     }
 
+    /// How much of a row's text was on screen as the row shows it — what
+    /// ``withSeenText`` counts: the part shown (``rowText``) and, once that
+    /// text is whole, the standing lines drawn under it as one element (D270:
+    /// xbin's fixed lines, marked by xbind; closed or open) — then the whole
+    /// brief (the web's rowSeen). The app's row shows its text whole.
+    public static func rowSeen(text: String, standing: String, all: Bool = false, byXbin: Bool = false) -> String {
+        let t = rowText(text, all: all, byXbin: byXbin)
+        return t.whole && !standing.isEmpty ? text + standing : t.shown
+    }
+
     /// The app's Needs you row shows all of `text` (D253): at most
     /// ``appRowLines`` lines and ``appRowChars`` characters.
     public static func appRowFits(_ text: String) -> Bool {
@@ -885,13 +899,15 @@ public enum StartWords {
         }
         let s = session(r)
         guard r.kind == .session, let c = contOf(s), !DelegateRequest.resumes(s), !harnesses(s).isEmpty else { return nil }
-        let text = briefOf(r)
+        let rows = DelegationWords.sessionRows(r), text = rows.brief
         guard !text.isEmpty, DelegationWords.reveal(text).hidden == 0 else { return nil }
         let tile = r.tilePath.split(separator: "/", omittingEmptySubsequences: true).last.map(String.init) ?? "the tile"
         var body: [String: JSONValue] = ["grant": "once"]
         body.merge(pickBody(r, pickOf(r))) { _, new in new }
-        return InPlace(kind: "continue", title: "Continue the \(nonEmpty(str(c["providerName"])) ?? str(c["provider"])) session in \(tile)", chips: contChips(c), text: text,
-                       byXbin: str(s["briefBy"]) == "xbin", body: .object(body))
+        // (where xbind marked xbin's standing lines at its end, the row's text is what is above them and the lines one element
+        // under it — D270: rowSeen)
+        return InPlace(kind: "continue", title: "Continue the \(nonEmpty(str(c["providerName"])) ?? str(c["provider"])) session in \(tile)", chips: contChips(c),
+                       text: rows.standing.isEmpty ? text : rows.briefText, byXbin: str(s["briefBy"]) == "xbin", body: .object(body), standing: rows.standing)
     }
 
     /// …where the app's row may allow it: its text fits the row

@@ -43,6 +43,11 @@ import Testing
                     #expect(rows.modeTag == s(ws["mode"], "tag") && rows.modeText == s(ws["mode"], "text") && rows.modeName == s(ws["mode"], "name"), "\(id) \(it.n): mode")
                     #expect(s(ws["mode"], "tone") == "" && ws["danger"] == nil && rows.modeTag == s(ws["mode"], "tag") && rows.modeText == s(ws["mode"], "text"), "\(id) \(it.n): the mode, a fact (D251)")
                     #expect(rows.briefBy == s(ws, "briefBy"), "\(id) \(it.n): who wrote the brief")
+                    #expect(rows.briefText == s(ws, "briefText") && rows.standing == s(ws, "standing"), "\(id) \(it.n): the standing lines apart")
+                    for (all, w) in zip([false, true], want["briefShown"]?.arrayValue ?? []) {
+                        let b = DelegationWords.briefShown(rows, all: all)
+                        #expect(b.text == s(w, "text") && b.box == s(w, "box") && b.standing == s(w, "standing") && b.clipped == w["clipped"]?.boolValue, "\(id) \(it.n): briefShown")
+                    }
                 }
             }
             let who = id

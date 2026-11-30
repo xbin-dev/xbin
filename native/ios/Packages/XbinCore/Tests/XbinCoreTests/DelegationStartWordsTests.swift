@@ -88,8 +88,10 @@ import Testing
 
                 // Allow: the brief as the sheet shows it — clipped, and after Show all
                 let brief = DelegationWords.sessionRows(picked).brief
+                // (the brief as the sheet shows it: the text above xbin's standing lines, all of it once that is whole — D270)
                 let allow = [false, true].map { all in
-                    StartWords.sheetBody(r, pick: pick, onScreen: DelegationWords.clipText(brief, all: all).text, base: DelegationWords.approveBody(picked, choice: .once))
+                    StartWords.sheetBody(r, pick: pick, onScreen: DelegationWords.briefShown(DelegationWords.sessionRows(picked), all: all).text,
+                                         base: DelegationWords.approveBody(picked, choice: .once))
                 }
                 #expect(JSONValue.array(allow) == state["allow"], "\(id): \(allow)")
 
@@ -161,6 +163,26 @@ import Testing
             }
             #expect(JSONValue.array(allow) == c["allow"], "\(id): \(allow)")
         }
+    }
+
+    /// A follow-up on its row: its text — a continue's brief above xbin's
+    /// standing lines where xbind marked them, the lines apart (D270) — and
+    /// how much of it a row's Send says was on screen (rowSeen).
+    @Test func inPlaceText() throws {
+        let cases = try #require(v["inPlace"]?.arrayValue)
+        let all = (v["starts"]?.arrayValue ?? []).compactMap { $0["json"] } + (v["messages"]?.arrayValue ?? []).compactMap { $0["json"] }
+        var standing = 0
+        for c in cases {
+            let id = s(c, "id")
+            let r = try #require(all.first { $0["id"]?.stringValue == id }.flatMap { DelegateRequest(json: $0) }, "\(id)")
+            let got = StartWords.inPlace(r), want = c["inPlace"]
+            guard let want, !want.isNull else { #expect(got == nil, "\(id)"); continue }
+            let x = try #require(got, "\(id): in place")
+            #expect(x.kind == s(want, "kind") && x.text == s(want, "text") && x.standing == s(want, "standing") && x.byXbin == want["byXbin"]?.boolValue, "\(id): \(x.text.prefix(20))")
+            #expect([false, true].map { StartWords.rowSeen(text: x.text, standing: x.standing, all: $0, byXbin: x.byXbin) } == strings(c["seen"]), "\(id): seen")
+            if !x.standing.isEmpty { standing += 1 }
+        }
+        #expect(standing >= 1, "a continue whose brief xbind marked")
     }
 
     @Test func rows() throws {
@@ -333,6 +355,8 @@ enum SessionRowsCheck {
         #expect(rows.network == s(want, "network") && rows.others == s(want, "others"), "\(id)")
         if brief { #expect(rows.brief == s(want, "brief"), "\(id)") }
         #expect(rows.comes == s(want, "comes") && rows.resumed == s(want, "resumed"), "\(id)")
+        // where xbind marked xbin's standing lines at the brief's end (D270): the text above them and the lines, apart
+        #expect(rows.briefText == s(want, "briefText") && rows.standing == s(want, "standing"), "\(id): \(rows.briefText.prefix(20)) | \(rows.standing.prefix(20))")
         let whose = s(want, "trustWhose")
         #expect(rows.signInTrustWhose == whose, "\(id)")
         if want?["signin"]?["offer"]?.boolValue == true {

@@ -25,6 +25,14 @@ const t = (s) => `2026-11-16T${s}Z`;
 // xbind's sentences for a replacement (D265; internal/delegation)
 const REPLACES_LINE = 'This replaces an earlier request from your agent, which is now withdrawn: nothing you allowed for that one carries over.';
 const REPLACES_SET_LINE = 'This replaces an earlier proposal from your agent, which is now withdrawn.';
+// xbin's standing lines at a brief's end (D270; sdk BriefStanding), and xbind's mark of them: the byte offset of the blank
+// line before them and the length to the end (briefStanding)
+const STANDING_BLOCK = "xbin's standing lines, the same in every brief:\n"
+  + "- Keep test and fixture data out of this tile's live data: work on a copy, or on a deployment of the tile (/docs/tile-deployments.md).\n"
+  + "- Don't restart the live backend unless the task needs it; when you did, say so in your report.\n"
+  + '- End your last message with one line that sums up what you did and what is left.';
+const u8 = (x) => Buffer.byteLength(x);
+export const withStanding = (text) => ({ prompt: `${text}\n\n${STANDING_BLOCK}`, briefStanding: { at: u8(text), len: u8(`\n\n${STANDING_BLOCK}`) } });
 
 const call = (o = {}) => ({ id: 'rq_call', user: 'ana', agent: 'xbin/wsagent', kind: 'call', method: 'POST', target: 'apps/invoices/links/rebuild?dry=0',
   tile: 'apps/invoices', contentType: 'application/json', body: '{"customer":"acme","notify":true}', bodyShown: true, bodySize: 34,
@@ -109,6 +117,20 @@ export const requests = [
   session({ model: '', signIn: 'connector', signInWithStart: true }, { id: 'rq_with_start_connector' }),
   // a brief xbind labels the agent's with its own standing lines at the end (D270)
   session({ briefBy: 'agent+xbin' }, { id: 'rq_brief_agent_xbin' }),
+  // …and marks where they begin (briefStanding: bytes): the agent's text above them is the brief as drawn, the lines one
+  // element under it — only by xbind's mark, where it is the brief's own end, on a character, for a brief by agent+xbin or xbin
+  ...[['rq_standing', 'agent+xbin', withStanding('Goal: add CSV export.\nDone when: the export test passes.')],
+    ['rq_standing_multibyte', 'agent+xbin', withStanding('Goal: répare l’export 😀.\nDone when: it passes.')],
+    ['rq_standing_xbin', 'xbin', withStanding("This is a piece of work in this tile, handed to you by ana's workspace agent on their behalf, with xbin's own brief for it.\n\nGoal: merge the template.")],
+    ['rq_standing_long', 'agent+xbin', withStanding(`Goal: ${'é'.repeat(4100)}`)],
+    ['rq_standing_unmarked', 'agent+xbin', { prompt: withStanding('Goal: x.').prompt }],
+    ['rq_standing_by_agent', 'agent', withStanding('Goal: x.')],
+    ['rq_standing_short', 'agent+xbin', { ...withStanding('Goal: x.'), briefStanding: { at: 8, len: 5 } }],
+    ['rq_standing_zero', 'agent+xbin', { ...withStanding('Goal: x.'), briefStanding: { at: 8, len: 0 } }],
+    ['rq_standing_float', 'agent+xbin', { ...withStanding('Goal: x.'), briefStanding: { at: 8.5, len: 1 } }],
+    ['rq_standing_cut', 'agent+xbin', (() => { const w = withStanding('Goal: é'); return { ...w, briefStanding: { at: w.briefStanding.at - 1, len: w.briefStanding.len + 1 } }; })()],
+    ['rq_standing_odd', 'agent+xbin', { ...withStanding('Goal: x.'), briefStanding: 'at the end' }],
+  ].map(([id, briefBy, w]) => session({ briefBy, ...w }, { id, body: JSON.stringify({ cwd: 'apps/orders', kind: 'agent', prompt: w.prompt }) })),
   // which home it has (D255): a fresh one on a tile not trusted (with the question the web's sheet asks), the real one on a trusted tile, and on the person's own
   session({ home: { mode: 'fresh', trust: { tile: 'apps/orders', basis: 'tb2_1', ownerKind: 'org', owner: 'sales', ownerName: 'Sales', editors: ['carol'], allowed: true } } }, { id: 'rq_home_fresh' }),
   session({ home: { mode: 'copy' } }, { id: 'rq_home_copy' }),
@@ -188,6 +210,10 @@ export const audit = [
   { ts: t('10:14:05'), method: 'POST', path: '/api/xbin/delegate/requests/rq_z/deny', tile: 'apps/orders', class: 'decision:deny', status: 200, note: true },
   { ts: t('10:14:04'), method: 'POST', path: '/api/xbin/delegate/changesets/cs_z/reject', class: 'decision:rejected', effect: true, status: 200, ticket: 'cs_z' },
   { ts: t('10:14:03'), method: 'POST', path: '/api/xbin/delegate/changesets/cs_y/reject', class: 'decision:rejected', effect: true, status: 200, ticket: 'cs_y', note: true },
+  // a sentence per class xbind writes (DECISION_WORDS), an admin's Decline of another person's request, one this page doesn't know
+  ...['approved', 'denied', 'approval', 'retry', 'ask', 'retract', 'somethingNew'].map((d, i) => ({ ts: t(`10:13:${String(50 - i).padStart(2, '0')}`), method: 'POST',
+    path: `/api/xbin/delegate/x/${d}`, tile: 'apps/orders', class: `decision:${d}`, status: 200 })),
+  { ts: t('10:13:40'), method: 'POST', path: '/api/xbin/delegate/changesets/cs_b/reject', class: 'decision:rejected', status: 200, from: 'bob', note: true },
   { ts: t('10:03:00'), method: 'POST', path: '/api/xbin/term/sessions', tile: 'apps/orders', class: 'act', effect: true, status: 200, under: 'preference' },
   { ts: t('10:02:00'), method: 'GET', path: '/api/apps/ledger/rows', tile: 'apps/ledger', class: 'tile-read', status: 403, refused: 'Finance allows private models only' },
   { ts: t('10:01:00'), method: 'POST', path: '/api/xbin/grants', class: 'changeset:grant.add', effect: true, status: 200 },
@@ -260,8 +286,8 @@ export const plans = [
   dice(),
   // a start whose brief xbind wrote (D248 review): labelled xbin's
   dice({ id: 'pl_brief_xbin' }, (it) => { it[4] = { ...it[4], start: start({ briefBy: 'xbin', prompt: "This is a piece of work in this tile, handed to you by ana's workspace agent on their behalf, with xbin's own brief for it.\n\nGoal: merge the template." }) }; return it; }),
-  // …and one xbind labels the agent's text ending with its standing lines (D270)
-  dice({ id: 'pl_brief_agent_xbin' }, (it) => { it[4] = { ...it[4], start: start({ briefBy: 'agent+xbin' }) }; return it; }),
+  // …and one xbind labels the agent's text ending with its standing lines (D270) — marked where they begin
+  dice({ id: 'pl_brief_agent_xbin' }, (it) => { it[4] = { ...it[4], start: start({ briefBy: 'agent+xbin', ...withStanding('Goal: roll_dice.\nDone when: tools/list names it.') }) }; return it; }),
   // start lines that name the person's saved sign-in (D268): warned, no tick of their own, ticked unless the line asks for
   // the tile's trust or has a real warning; one where the rule gives the connector (names none); one an older xbind
   // proposed (its own tick, the web's)
@@ -392,6 +418,10 @@ export const startCases = [
   // Try again of such a start: it names the sign-in as any start does; Try again accepts it unless opted out
   [{ ...st({ signInWithStart: true }, { id: 'rq_st_with_failed' }), state: 'failed', decided: t('10:03:00'), failure: { at: t('10:03:30'), why: "the coding agent didn't start", retry: true },
     chosen: { provider: 'claude', model: '', mode: 'auto' } }, []],
+  // a follow-up whose brief xbind marked (D270): the row's text is what is above xbin's standing lines
+  [st({ continue: CONT, ...withStanding('Goal: add a computer player.\nDone when: one person can play it.'), briefBy: 'agent+xbin' }, { id: 'rq_st_cont_standing' }), [['cont', false]]],
+  // a start whose agent text fits a phone's row though its standing lines don't (D270: only the agent's text counts)
+  [st({ ...withStanding('Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.'), briefBy: 'agent+xbin' }, { id: 'rq_st_standing' }), [['mode', 'default']]],
   // a resume of such a start: the word too (it is no continue)
   [st({ signInWithStart: true, resume: true, mode: 'auto', choices: { harnesses: [HS[0]] }, from: undefined }, { id: 'rq_st_with_resume' }), []],
 ];
@@ -426,7 +456,7 @@ function played(req, steps) {
         signInId: ps.signInId ?? '', trust: !!ps.signInTrust },
       session: { ...sessionVector(p), brief: undefined },
       // the Allow (Start, Send, Try again): with the brief as the sheet shows it, clipped and after Show all
-      allow: [false, true].map((all) => SW.sheetBody(req, pick, W.clipText(brief, all).text, W.approveBody(p, 'once'))),
+      allow: [false, true].map((all) => SW.sheetBody(req, pick, W.briefShown(W.sessionRows(p), all).text, W.approveBody(p, 'once'))),
       // its sign-in (D266, D267): whether only its sheet may decide it, whether it would begin signed out — unticked and
       // with the saved sign-in ticked — and the Allow with that tick, after Show all
       signinDecision: SW.signinDecision(req, pick), signedOut: [SW.signedOutStart(req, pick, {}), SW.signedOutStart(req, pick, { signin: true })],
@@ -545,6 +575,11 @@ export const rowCases = [
     choices: { harnesses: [{ ...HS[0], signInTrust: { tile: 'apps/eui', basis: 'tb_7', ownerKind: 'person', owner: 'bob', editors: ['carol'], allowed: true } }] } }, { id: 'rq_row_start_with_trust' }),
   CX({ signInWithStart: true }, { id: 'rq_row_start_with_connector' }),
   st({ signInWithStart: true, signIn: 'needed', choices: { harnesses: [{ ...HS[0], signIn: 'needed' }, HS[1]] } }, { id: 'rq_row_start_with_needed' }),
+  // a brief xbind marked xbin's standing lines at the end of (D270): the row's text is the agent's, measured alone — one that
+  // fits a phone's row though the lines don't, an xbin update brief, and one whose agent text is too long for the app's row
+  CX({ briefBy: 'agent+xbin', ...withStanding('Goal: tidy the dice page.\nDone when: it loads.') }, { id: 'rq_row_start_standing' }),
+  CX({ briefBy: 'xbin', ...withStanding(XBIN_BRIEF) }, { id: 'rq_row_start_standing_xbin' }),
+  CX({ briefBy: 'agent+xbin', ...withStanding(`Goal: ${'x'.repeat(420)}`) }, { id: 'rq_row_start_standing_long' }),
   // what a row never allows: a message (its own row, inPlace), a kind this chrome doesn't know
   msg({}, { id: 'rq_row_msg' }), { ...C({ id: 'rq_row_future' }), kind: 'something-new' },
 ];
@@ -553,13 +588,20 @@ rowCases.find((r) => r.id === 'rq_row_start_read').preview = { ...CX().preview, 
 out2.rowAllow = rowCases.map((json) => {
   const a = RW.rowAllow(json);
   const pick = json.kind === 'session' ? SW.pickOf(json) : null;
-  const rowBody = a && (a.seenText ? withSeenText(a.body, a.text) : a.body);
+  // (all of the row's text on screen — with xbin's standing lines drawn under it, where xbind marked them: rowSeen, D270)
+  const rowBody = a && (a.seenText ? withSeenText(a.body, SW.rowSeen(a, true)) : a.body);
   if (a) {
-    const sheet = SW.sheetBody(json, pick, a.text, W.approveBody(pick ? SW.picked(json, pick) : json, 'once'));
+    const sheet = SW.sheetBody(json, pick, SW.rowSeen(a, true), W.approveBody(pick ? SW.picked(json, pick) : json, 'once'));
     if (JSON.stringify(sheet) !== JSON.stringify(rowBody)) throw new Error(`${json.id}: the row's Allow sends ${JSON.stringify(rowBody)}, the sheet's ${JSON.stringify(sheet)}`);
   }
   return { json, allow: a, deny: RW.rowDeny({ kind: 'request', review: true }, json), app: !!(a && !a.tick && SW.appRowFits(a.text)), rowBody, boundText: SW.boundText(json),
     parts: SW.askedParts(json, NOW), signinDecision: SW.signinDecision(json) };
+});
+// a follow-up allowed on its row (inPlace): its text — of a continue whose brief xbind marked, what is above xbin's standing
+// lines, the lines its standing (D270) — and how much of it a row's Send says was on screen (rowSeen), clipped and whole
+out2.inPlace = [...startCases.map(([j]) => j), ...messageCases].map((json) => {
+  const x = SW.inPlace(json);
+  return { id: json.id, inPlace: x && { kind: x.kind, text: x.text, standing: x.standing || '', byXbin: x.byXbin }, seen: x ? [false, true].map((all) => SW.rowSeen(x, all)) : null };
 });
 out2.rowDeny = [[{ kind: 'changeset', review: true }, null], [{ kind: 'changeset', review: false }, null], [{ kind: 'retry' }, null], [{ kind: 'session' }, null]]
   .map(([row, req]) => ({ row, deny: RW.rowDeny(row, req) }));
@@ -668,7 +710,7 @@ for (const c of plans) {
   const every = c.items.filter((it) => P.canTick(c, c.items.map((x) => x.n), it)).map((it) => it.n);
   out.plans.push({ json: c, need: W.needChangeTitle(c), askedWords: P.askedWords(c), waitingWords: P.waitingWords(c),
     items: c.items.map((it) => ({ tag: W.kindTag(it.kind), known: P.knownKind(it.kind), result: W.resultOf(it), before: W.stateText(it, 'before'), after: W.stateText(it, 'after'), neededBy: P.neededBy(c, it.n),
-      start: it.kind === 'agent.start' ? P.startRows(it) : null })),
+      start: it.kind === 'agent.start' ? P.startRows(it) : null, briefShown: it.kind === 'agent.start' ? [false, true].map((all) => W.briefShown(P.startRows(it), all)) : null })),
     ticks, words: P.planWords(c, ticks), none: P.planWords(c, []).apply,
     lines: c.items.map((it) => ({ state: P.lineState(it), can: P.canTick(c, ticks, it), alone: P.canTick(c, [], it), notes: P.lineNotes(c, it),
       off: P.setTick(c, ticks, it.n, false), on: P.setTick(c, ticks, it.n, true) })),
@@ -689,7 +731,9 @@ for (const r of requests) {
     bodies: [W.approveBody(r, 'once'), W.approveBody(r, 'call'), W.approveBody(r, 'tile'), W.approveBody(r, 'call', 'hour'), W.approveBody(r, 'tile', 'always')],
     tool: [W.allowLabel(r, 'tool'), W.allowSpoken(r, 'tool'), W.approveBody(r, 'tool'), W.approveBody(r, 'tool', 'hour')],
     // the app's Allow of a start (no picks): with its brief as the sheet shows it — clipped, and after Show all (D252)
-    seenBodies: r.kind === 'session' ? [false, true].map((all) => withSeenText(W.approveBody(r, 'once'), W.clipText(W.sessionRows(r).brief, all).text)) : null,
+    seenBodies: r.kind === 'session' ? [false, true].map((all) => withSeenText(W.approveBody(r, 'once'), W.briefShown(W.sessionRows(r), all).text)) : null,
+    // the brief as the sheet draws it (D270): the box, clipped; xbin's standing lines under it; how much is on screen
+    briefShown: r.kind === 'session' ? [false, true].map((all) => W.briefShown(W.sessionRows(r), all)) : null,
     net: r.kind === 'web' ? W.webRows(r) : r.kind === 'mcp' ? W.mcpRows(r) : null,
     wider: W.widerWords(r), session: r.kind === 'session' ? { ...W.sessionRows(r), runs: W.sessionRows(r).signin?.offer ? offerWords(W.sessionRows(r).signin).runs : '', trustWhose: r.preview?.session?.signInTrust ? trustWords(r.preview.session.signInTrust, '', '', true).whose : '' } : null, settled: W.settled(r), asked: W.asked(r, NOW), card: W.requestCard(r, NOW) });
 }
@@ -732,6 +776,7 @@ const bridgeCorpus = [
 
 out.bridge = bridgeCorpus.map((msg) => ({ msg, out: W.pageMessage(msg) }));
 out.small = {
+  standing: { ...W.STANDING, lines: W.standingLines(`\n\n${STANDING_BLOCK}`), block: STANDING_BLOCK },
   left: [0, 59e3, 60e3, 59 * 60e3, 3600e3, 3660e3, 47 * 3600e3 + 59 * 60e3, 48 * 3600e3, 7 * 86400e3].map((ms) => [ms, W.left(ms)]),
   bytes: [0, 1, 48, 1023, 1024, 1536, 10239, 10240, 14336, 1048575, 1048576, 3355443].map((n) => [n, W.bytes(n)]),
   admins: [[], ['A'], ['A', 'B'], ['A', 'B', 'C', 'D']].map((n) => [n, W.admins(n)]),
@@ -812,7 +857,8 @@ export const demo = {
   // -XbinAgentDemo signin (D268): starts whose Start accepts the sign-in they name — one its row starts with the warning,
   // one with the tile's trust line (Review…), the sheet's pickers (Codex: none named; Gemini CLI: a needed sign-in), and
   // a Try again of one; "Ask for changes…" on any of them (D269)
-  signin: ['rq_row_start_with', 'rq_row_start_with_trust', 'rq_st_with', 'rq_st_with_needed']
+  // …and a start whose brief ends with xbin's standing lines, marked (D270: one closed element under the agent's text)
+  signin: ['rq_row_start_with', 'rq_row_start_with_trust', 'rq_st_with', 'rq_st_with_needed', 'rq_row_start_standing']
     .map((id) => [...rowCases, ...startCases.map(([j]) => j)].find((r) => r.id === id)),
   signinFailed: startCases.map(([j]) => j).filter((r) => r.id === 'rq_st_with_failed'),
   // -XbinAgentDemo select (D269): several to decide at once — starts on two of the person's sign-ins, one an older xbind

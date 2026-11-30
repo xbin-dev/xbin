@@ -223,3 +223,42 @@ struct AgentSelectBox: View {
         .accessibilityIdentifier("inbox-pick:\(id)")
     }
 }
+
+/// xbin's standing lines under a brief's text, where xbind marked them at
+/// its end (D270: `briefStanding`) — ONE element, closed until its person
+/// opens it, "xbin's standing lines"; open, the lines exactly as the brief
+/// carries them (each hidden character its escape, as everywhere) and what
+/// they are. Not measured against a row, never clipped; once the text above
+/// them is whole they count as shown with it (closed or open). Nothing for a
+/// brief xbind marked none in.
+struct AgentStandingLines: View {
+    let standing: String
+    var id = "approval"
+    @State private var open = false
+
+    var body: some View {
+        if !standing.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Button { open.toggle() } label: {
+                    Label { Text(verbatim: DelegationWords.Standing.label) } icon: { Image(systemName: open ? "chevron.down" : "chevron.right") }
+                        .font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
+                        .frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityAddTraits(open ? [.isButton, .isSelected] : .isButton)
+                .accessibilityHint(Text(verbatim: DelegationWords.Standing.note))
+                .accessibilityIdentifier("\(id)-standing")
+                if open {
+                    Text(AgentReveal.attributed(DelegationWords.standingLines(standing), font: XbinFont.code))
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(XbinColor.surface2, in: .xbinPlate)
+                        .accessibilityIdentifier("\(id)-standing-lines")
+                    Text(verbatim: DelegationWords.Standing.note).font(.caption).foregroundStyle(XbinColor.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+}

@@ -283,7 +283,9 @@ extension AgentNeed {
     /// offered only where it fits whole), so its whole length (D252, D266) —
     /// the sheet's body as it first shows. nil where it offers none.
     public var allowBody: JSONValue? {
-        if let inline { return .object(StartWords.withSeenText(inline.body.objectValue ?? [:], onScreen: inline.text)) }
+        if let inline {
+            return .object(StartWords.withSeenText(inline.body.objectValue ?? [:], onScreen: StartWords.rowSeen(text: inline.text, standing: inline.standing, all: true)))
+        }
         if let allow { return RowWords.rowBody(allow) }
         return nil
     }

@@ -797,19 +797,21 @@ struct AgentApprovalSheet: View {
                 ApprovalRow(label: "Other tiles") { Text(verbatim: s.others).font(.callout) }
             }
         }
-        let brief = DelegationWords.clipText(s.brief, all: showAllBrief)
+        // (the box: the text above xbin's standing lines where xbind marked them, D270 — the lines one closed element under it)
+        let brief = DelegationWords.briefShown(s, all: showAllBrief)
         VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: "What it will be told — \(StartWords.Sheet.sent)").font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
             if !s.briefBy.isEmpty { Text(verbatim: s.briefBy).font(.caption).accessibilityIdentifier("approval-brief-by") }
             AgentHiddenNote(text: s.brief)
-            Text(AgentReveal.attributed(s.brief.isEmpty ? "Nothing: it starts without a first message." : brief.clipped ? brief.text + "…" : brief.text, font: XbinFont.code))
+            Text(AgentReveal.attributed(s.brief.isEmpty ? "Nothing: it starts without a first message." : brief.clipped ? brief.box + "…" : brief.box, font: XbinFont.code))
                 .textSelection(.enabled)
                 .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                 .background(XbinColor.surface2, in: .xbinPlate)
-            if brief.clipped { Text(verbatim: DelegationWords.clipNote(brief)).font(.caption).foregroundStyle(XbinColor.muted) }
+            if brief.clipped { Text(verbatim: DelegationWords.clipNote((brief.box, brief.clipped, brief.shown, brief.total))).font(.caption).foregroundStyle(XbinColor.muted) }
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("approval-brief")
+        AgentStandingLines(standing: brief.standing)
         if brief.clipped { Button("Show all") { showAllBrief = true }.font(.caption).accessibilityIdentifier("approval-brief-show-all") }
         AgentDetails(call: v.details)
         Text(verbatim: s.comes).font(.callout).foregroundStyle(XbinColor.muted)
@@ -907,7 +909,8 @@ struct AgentApprovalSheet: View {
     private func onScreen(_ r: DelegateRequest) -> (text: String, clipped: Bool) {
         switch r.kind {
         case .session:
-            let c = DelegationWords.clipText(DelegationWords.sessionRows(picked(r)).brief, all: showAllBrief)
+            // (all of the brief once the text above xbin's standing lines is whole: the lines are drawn with it — D270)
+            let c = DelegationWords.briefShown(DelegationWords.sessionRows(picked(r)), all: showAllBrief)
             return (c.text, c.clipped)
         case .message:
             let c = DelegationWords.clipText(StartWords.messageView(r).text, all: showAll)
