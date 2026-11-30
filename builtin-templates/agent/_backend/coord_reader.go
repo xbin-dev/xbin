@@ -181,7 +181,7 @@ func (ag *Agent) runCodeReadTool(ctx context.Context, run *Run, cfg Config, name
 	if (!codeReadTools[name] && !wikiToolNames[name]) || (name == "git" && kind != nil && len(kind.Caps.Git) == 0) {
 		return "", fmt.Errorf("%s is not available to a research subagent: it reads %s, and changes nothing else", name, what)
 	}
-	if limit := researchTimeoutOf(run); run.Created > 0 && time.Since(time.Unix(run.Created, 0)) > limit {
+	if limit := researchTimeoutOf(run); run.Created > 0 && time.Since(time.Unix(ag.db.researchStartedAt(run), 0)) > limit {
 		return "", fmt.Errorf("your %d minutes are up: answer now with what you found, and what you could not determine", int(limit/time.Minute))
 	}
 	switch name {

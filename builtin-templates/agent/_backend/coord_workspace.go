@@ -28,9 +28,12 @@ const originWorkspace = "workspace"
 // coordWorkspace is the workspace profile.
 var coordWorkspace *coordProfile
 
-// The profile's limits.
+// The profile's limits. wsResearchMax research subagents of a session run
+// at once — the most its person's gate lets make model calls side by side
+// beside the session's own (gateLimit, D270) — and wsResearchQueueMax more
+// wait their turn, each queued behind one that runs (wsResearchPlace).
 const (
-	wsResearchMax     = 3
+	wsResearchMax     = 8
 	wsResearchTimeout = 10 * time.Minute
 	// wsWakeBurst is how many times a minute a conversation is woken at once
 	// for what its tile agents report (coord_wake.go): the first change
@@ -56,6 +59,7 @@ func init() {
 			"updates",        // what has an update waiting, and who applies it (ws_tools_updates.go; D248)
 			// what it has waiting for its person, and taking it back (ws_tools_waiting.go; D265)
 			"pending_requests", "request_withdraw",
+			"research_tiles", // one research question over a list of tiles (ws_research_group.go; D270)
 		},
 		Limits: coordBounds{Research: wsResearchMax, ResearchTimeout: wsResearchTimeout, Wakes: wsWakeBurst},
 		Is: func(d *DB, run *Run) bool {
@@ -79,7 +83,12 @@ func init() {
 	coordWorkspace.mustRegister(wsAccessTools()...)
 	coordWorkspace.mustRegister(wsUpdateTools()...)
 	coordWorkspace.mustRegister(wsWaitingTools()...)
+	coordWorkspace.mustRegister(wsResearchGroupTools()...)
 }
+
+// wsResearchQueueMax is how many research subagents of a session may wait
+// for their turn beyond wsResearchMax (a var: tests shorten it).
+var wsResearchQueueMax = 16
 
 // wsResolve is the coordinator's boundary, on every tool call: the
 // conversation is a workspace session of the person this process serves.

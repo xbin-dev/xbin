@@ -22,7 +22,7 @@ Everything goes through xbind's delegation, as the person, under the delegation 
 | start a tile agent | a coding-agent session in the tile, opened as the person and marked "started by your agent"; asked every time (or the person's preference). The model never picks the coding agent: it is the person's choice among what the tile's org allows, and its mode and network are the person's preferences |
 | look at a tile's page | a read-only preview of one tile as the person sees it: the agent gets the page as text |
 | steer the tile agents it started | message, read status and result, stop a turn — never one the person started themselves |
-| ask a sub-agent about a tile's code | a read-only research sub-agent lists and reads the tile's files through `/code/tree` and `/code/file` and answers in words |
+| ask a sub-agent about a tile's code | a read-only research sub-agent lists and reads the tile's files through `/code/tree` and `/code/file` and answers in words; one question can go to a list of tiles at once — a sub-agent each, side by side, the answers per tile in one result. Eight run at once and more wait their turn |
 | see what has an update | builtin tiles and the workspace's own pages this xbin ships newer, pages the workspace predates, and tiles made from a template that changed — the rows of its person's own update lists, under the session's scope and the orgs' rules, each with its next step (`GET /delegate/updates`) |
 | create a tile from a template | where the person may create; asked every time |
 | propose admin changes | only for an admin who turned it on: a batch the person reviews; xbind applies what they tick, as them — a builtin's update among them, as a plan's line too ([below](#updates)) |

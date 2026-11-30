@@ -6043,7 +6043,9 @@ status read as before), `tile_logs`, `docs_search`, `docs_read`,
 `tile_agent_message`, `tile_agent_result` (where a tile agent stands now
 and what its last turn left; `tile_agent_status`, folded into it, is no
 longer offered and still answers a conversation whose history calls it,
-for one release), `tile_agent_cancel`, `tile_agents`; `research`; `tile_create`;
+for one release), `tile_agent_cancel`, `tile_agents`; `research`,
+`research_tiles` (one question over a list of tiles, each its own research
+subagent, the answers per tile in one result; below); `tile_create`;
 `plan_propose`; `admin_propose`, `admin_changes` (the change sets and
 plans this conversation proposed, never another session's); `preview`;
 `plan`; `notebook_search`,
@@ -6411,6 +6413,15 @@ filed and nothing starts before the person allows it. What the agent messages
 a tile agent afterwards is not approved message by message: the session's
 own mode — asking before it acts — is the guard, and the page should say
 so where it shows a message being sent.
+
+**Research fans out** (D270). 8 research subagents of a session run at
+once and up to 16 more wait their turn — each queued behind one that runs
+(`awaiting`, pending `{kind: "deps", quiet: true}`), started without its
+answer when that one ends, its 10 minutes counted from then; only a full
+queue is refused. A workspace agent's gate holds its session's model call
+and 8 of its subagents' side by side (no `maxActiveRunsPerUser` there),
+and the tile-wide cap is 32 calls of every person's agent together —
+xbind's LLM connector bounds each person's calls in flight and spend.
 
 **What reaches the model from outside** — a tile's answer, a log, a tile
 agent's report, a research summary, a notebook page — is framed

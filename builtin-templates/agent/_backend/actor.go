@@ -51,14 +51,23 @@ type pendingState struct {
 	// card data (harness_view.go, D147 §4.3.4).
 	Harness *hPark       `json:"harness,omitempty"`
 	Project *ProjectPark `json:"project,omitempty"` // kind "project": the workspace gate's park (project_gate.go)
+	// Quiet, on kind "deps": the run starts without the results of the runs
+	// it waited for — it was only queued behind them (a research subagent
+	// waiting its turn, coord_research.go).
+	Quiet bool `json:"quiet,omitempty"`
 }
 
-// waitEntry is one subagent_wait call the run is parked on.
+// waitEntry is one subagent_wait call the run is parked on — or a tool
+// that waits for several subagents as one call (research_tiles): Head then
+// opens its result and Budget is the bytes its answers share (0: the
+// default split, inlineBudget).
 type waitEntry struct {
 	TC       string  `json:"tc"`
 	Links    []int64 `json:"links"`
 	Need     string  `json:"need"` // all | any
 	Deadline int64   `json:"deadline"`
+	Head     string  `json:"head,omitempty"`
+	Budget   int     `json:"budget,omitempty"`
 }
 
 func parsePending(s string) pendingState {

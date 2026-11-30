@@ -187,7 +187,7 @@ func (e *Engine) resolveAwait(run *Run, ownerSpoke bool) bool {
 				keep = append(keep, w)
 				continue
 			}
-			e.settleCall(t, &turnState{run: run, root: root}, toolCall{ID: w.TC}, e.waitResult(t, ls))
+			e.settleCall(t, &turnState{run: run, root: root}, toolCall{ID: w.TC}, e.waitReport(t, w, ls))
 		}
 		if open == 0 && len(keep) == 0 {
 			if err := t.setStatus(run.ID, statusRunning, 0, run.Result, ""); err != nil {
@@ -282,7 +282,7 @@ func (e *Engine) demoteStep(t *DB, ts *turnState, why string) {
 		e.deliverFg(t, ts.run, ts.root, l, formatLinkResult(t, l, maxChildResult))
 	}
 	for _, w := range ts.waits {
-		e.settleCall(t, ts, toolCall{ID: w.TC}, "(wait abandoned — "+why+")\n\n"+e.waitResult(t, t.queryLinksIn(w.Links)))
+		e.settleCall(t, ts, toolCall{ID: w.TC}, "(wait abandoned — "+why+")\n\n"+e.waitReport(t, w, t.queryLinksIn(w.Links)))
 	}
 	ts.waits = nil
 }
@@ -356,7 +356,7 @@ func (e *Engine) resolveDeps(run *Run) bool {
 			b.WriteString(formatLinkResult(t, d.link, budget))
 			b.WriteString("\n")
 		}
-		if len(deps) > 0 {
+		if len(deps) > 0 && !parsePending(run.Pending).Quiet { // a queued run was behind them, not after their answers
 			m := &Message{RunID: run.ID, Role: "user", Content: strings.TrimSpace(b.String())}
 			if _, err := t.addMessage(m); err != nil {
 				return err
@@ -433,10 +433,31 @@ func outcomeWord(l *Link) string {
 // waitResult reports a subagent_wait: results for what settled (and marks
 // them delivered — the wait consumed them), digests for what still runs.
 func (e *Engine) waitResult(t *DB, ls []*Link) string {
+	return e.waitResultIn(t, ls, inlineBudget(len(ls)))
+}
+
+// waitReport is waitResult for w: under its Head, its answers sharing its
+// Budget (each at least 512 bytes and at most maxChildResult; what is cut
+// says how to read the rest).
+func (e *Engine) waitReport(t *DB, w waitEntry, ls []*Link) string {
+	if w.Head == "" && w.Budget <= 0 {
+		return e.waitResult(t, ls)
+	}
+	budget := inlineBudget(len(ls))
+	if w.Budget > 0 && len(ls) > 0 {
+		budget = min(max((w.Budget-len(w.Head))/len(ls)-80, 512), maxChildResult) // (80: an answer's own header line)
+	}
+	out := e.waitResultIn(t, ls, budget)
+	if w.Head != "" {
+		out = strings.TrimSpace(w.Head + "\n\n" + out)
+	}
+	return out
+}
+
+func (e *Engine) waitResultIn(t *DB, ls []*Link, budget int) string {
 	if len(ls) == 0 {
 		return "nothing to wait for"
 	}
-	budget := inlineBudget(len(ls))
 	var parts []string
 	for _, l := range ls {
 		if l.State == linkRunning {
@@ -531,7 +552,9 @@ func phaseWord(r *Run, l *Link) string {
 	case statusRunning:
 		return "working"
 	case statusAwait:
-		if parsePending(r.Pending).Kind == "deps" {
+		if p := parsePending(r.Pending); p.Kind == "deps" && p.Quiet {
+			return "queued: it starts when the one ahead of it ends"
+		} else if p.Kind == "deps" {
 			return "waiting for the runs it was started after"
 		}
 		return "waiting on its own subagents"

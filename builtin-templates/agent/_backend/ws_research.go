@@ -406,7 +406,7 @@ func researchSpecWs() toolSpec {
 	return toolSpec{Type: "function", Function: funcDef{Name: "research",
 		Description: "Ask a research subagent a question about one tile's code. It reads the tile's files (read-only, through xbin, as your person) and answers in words; it changes nothing, and you never see the code yourself. " +
 			"Use it for any question whose answer is in code: how a tile works, where something is decided, why it fails, what a change would touch. Give it the question and the facts it needs — it sees nothing of this conversation. " +
-			"It answers within 10 minutes (wait false: the answer arrives later as a message); at most 3 run at once. With save_as its answer is kept as a notebook page stamped with the tile and the revision it read.",
+			"It answers within 10 minutes (wait false: the answer arrives later as a message); 8 run at once and more wait their turn — for one question over several tiles, research_tiles asks them all at once. With save_as its answer is kept as a notebook page stamped with the tile and the revision it read.",
 		Parameters: obj([]string{"tile", "question"}, map[string]any{
 			"tile":     strProp("the tile's path, as workspace_map lists it"),
 			"question": strProp("what to find out, with the context it needs"),
@@ -468,22 +468,33 @@ func wsResearch(e *Engine, ctx context.Context, ts *turnState, tc toolCall, scop
 			}
 		}
 	}
+	start, err := wsResearchStart(ctx, e.ag, s, t, q, save)
+	if err != nil {
+		return "", err
+	}
+	start.Label, start.Wait = orStr(str(args["label"]), t.name()), args["wait"] != false
+	return e.researchSpawn(ts, tc, start)
+}
+
+// wsResearchStart is the research subagent of s over tile t, asked q: its
+// binding (the tile, its org, the revision its code is at — from xbind's
+// map, never from the call) and the profile's bounds.
+func wsResearchStart(ctx context.Context, ag *Agent, s *wsSession, t wsTile, q, save string) (researchStart, error) {
 	rev := t.Rev
 	if rev == "" {
 		var fs []wsCodeFile
-		if err := e.ag.wsWith(ctx, s, func(sid string) (err error) { fs, err = wsX.CodeTree(ctx, sid, t.Path); return }); err != nil {
-			return "", e.ag.wsToolErr(ctx, s, err, t.Path)
+		if err := ag.wsWith(ctx, s, func(sid string) (err error) { fs, err = wsX.CodeTree(ctx, sid, t.Path); return }); err != nil {
+			return researchStart{}, ag.wsToolErr(ctx, s, err, t.Path)
 		}
 		rev = wsTreeRev(fs)
 	}
 	b := &CodeReadBinding{Kind: wsReaderKind, Tile: t.Path, Org: t.org(), Rev: rev, Save: save}
-	wait := args["wait"] != false
-	start := researchStart{Question: q, Label: orStr(str(args["label"]), t.name()), Wait: wait, Binding: b,
+	return researchStart{Question: q, Label: t.name(), Wait: true, Binding: b,
 		System: wsResearchSystem(s.Owner, b),
 		Limit:  coordWorkspace.Limits.Research, Timeout: coordWorkspace.Limits.ResearchTimeout, Scope: "this session",
-		Running: func(tx *DB) int {
-			return int(tx.wsOne(`SELECT count(*) FROM runs WHERE parent_id=? AND status IN ('running','queued','awaiting','sleeping','blocked')
-				AND json_extract(CASE WHEN json_valid(config) THEN config ELSE '{}' END, '$.codeRead.kind')=?`, s.Run, wsReaderKind))
+		Running: func(tx *DB) int { n, _, _ := wsResearchOpen(tx, s.Run); return n },
+		Place: func(tx *DB) (*Link, error) {
+			return wsResearchPlace(tx, s.Run, coordWorkspace.Limits.Research, wsResearchQueueMax)
 		},
 		Config: func(child *Config) {
 			for name := range wikiToolNames { // the notebook is scoped by org: a subagent has no tools on it
@@ -491,11 +502,63 @@ func wsResearch(e *Engine, ctx context.Context, ts *turnState, tc toolCall, scop
 			}
 			sort.Strings(child.Deny)
 		},
+	}, nil
+}
+
+// wsResearchOpen is what research of the session's conversation run is
+// open: how many run, which wait their turn (queued: a quiet "deps" park),
+// and every open one, oldest first.
+func wsResearchOpen(t *DB, run int64) (running int, queued, open []int64) {
+	rows, err := t.q.Query(`SELECT id, status, pending FROM runs WHERE parent_id=? AND status IN ('running','queued','awaiting','sleeping','blocked')
+		AND json_extract(CASE WHEN json_valid(config) THEN config ELSE '{}' END, '$.codeRead.kind')=? ORDER BY id`, run, wsReaderKind)
+	if err != nil {
+		return 0, nil, nil
 	}
-	if err := researchRoom(e.db, start, true); err != nil {
-		return "", err
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var status, pending string
+		if rows.Scan(&id, &status, &pending) != nil {
+			continue
+		}
+		open = append(open, id)
+		if p := parsePending(pending); status == statusAwait && p.Kind == "deps" && p.Quiet {
+			queued = append(queued, id)
+		} else {
+			running++
+		}
 	}
-	return e.researchSpawn(ts, tc, start)
+	return running, queued, open
+}
+
+// wsResearchPlace is where a new research subagent of the session goes:
+// it starts now while fewer than limit run; else it queues behind the
+// oldest open one that nothing queues behind yet — so the lines are as
+// many as the runs, a queued one starts as the one ahead of it ends, and
+// no more than limit ever run at once. A queue of queueMax is full.
+func wsResearchPlace(t *DB, run int64, limit, queueMax int) (*Link, error) {
+	running, queued, open := wsResearchOpen(t, run)
+	if running < limit {
+		return nil, nil
+	}
+	if len(queued) >= queueMax {
+		return nil, fmt.Errorf("%d research subagents of this session are running and %d more wait their turn (at most %d at once, %d waiting): wait for some to answer (subagent_wait), then ask again", running, len(queued), limit, queueMax)
+	}
+	behind := map[int64]bool{}
+	for _, q := range queued {
+		var dep int64
+		if t.q.QueryRow(`SELECT dep_run FROM link_deps WHERE child_id=?`, q).Scan(&dep) == nil {
+			behind[dep] = true
+		}
+	}
+	for _, id := range open {
+		if !behind[id] {
+			if l := t.latestLink(id); l != nil && l.ParentID == run {
+				return l, nil
+			}
+		}
+	}
+	return nil, fmt.Errorf("%d research subagents of this session are running (at most %d): wait for one to answer (subagent_wait), then ask again", running, limit)
 }
 
 // wsSaveRefused says why research in s may not save its answer as the page
