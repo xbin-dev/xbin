@@ -12,6 +12,39 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-30
 
+- **Workspace agent: xbin's standing lines no longer push a brief past
+  what fits** (D270; [protocol/delegation.md](/docs/protocol/delegation.md)).
+  Every brief ends with the same four lines of xbin's, and drawn as part
+  of the text they took a short brief past a row's 12 lines: Waiting for
+  you asked for Show all again. Where xbind recognised the lines at a
+  brief's end it now says where they are — `briefStanding: {at, len}`
+  (UTF-8 bytes of `prompt`: the blank line and the lines from `at` on, the
+  text above them before it) beside `briefBy` on a start's
+  `preview.session`, a plan line's `start` and a start's dry run, for a
+  brief labelled `agent+xbin` and xbind's own update brief. xbin's chrome
+  draws the text above them in the brief's box — measured against the
+  row, clipped and shown whole as before — and the lines as one closed
+  element under it, **+ xbin's standing lines**, which opens to show them:
+  on a row of Waiting for you, the approval sheet and a plan's start line.
+  The approval says the brief's whole length once the text above was all
+  on screen with the element drawn. Only by xbind's mark: a text that
+  merely looks like the lines stays in the box. A client that doesn't
+  know the field draws the whole brief as before.
+- workspace agent: **What my agent did** says what each decision of yours
+  was. It said "You allowed a request" for every decision it had no words
+  for: a plan's lines you asked an admin to apply ("You asked an admin to
+  apply lines of your plan"), took back from them ("You took back what you
+  asked of the admins"), a standing approval you gave ("You gave your agent
+  a standing approval") and a start you tried again ("You tried a start
+  again"); an admin's Decline of another person's admin changes now names
+  whose they were, and a decision of a newer xbin is "You made a decision"
+  with its name — never an Allow.
+- bx-frame: a tile's window opens again on the tab you left in view, also
+  when that tab's session took longer than a moment to start (an isolated
+  sandbox, a busy machine). The window's saved state named the tab only
+  once its session existed, and was saved before that: the next visit
+  opened on the tab before it. It is saved again when a tab gets its
+  session.
 - bx-frame: a terminal window open on its launcher is no longer closed by a
   listing of the tile's sessions that arrives while a start there asks for
   its home (the start then went into a closed window: no terminal, no

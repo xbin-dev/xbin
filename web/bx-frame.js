@@ -285,7 +285,9 @@ export class BxFrame extends LitElement {
       this._toldBuild = told;
       this.dispatchEvent(new CustomEvent('bx-build', { bubbles: true, composed: true, detail: { state: this.buildState, phase: this.buildPhase, retry: this.buildRetry } }));
     }
-    if (changed.has('_active') || changed.has('_termOpen') || changed.has('_ide')) this._saveTerm();
+    // (the pref names sessions by id — the tab in view, the layout's tabs — and a tab gets its id after it came, its
+    // sandbox's start: past the 400 ms save, which named none; the next visit then opened on the tab before it)
+    if (changed.has('_active') || changed.has('_termOpen') || changed.has('_ide') || (changed.has('_sessions') && this._idsSaid() !== this._savedIds)) this._saveTerm();
     if (this._termOpen) revealTabs(this);
     if (changed.has('_termOpen')) {
       if (this._termOpen) { this._follow(); this._observePop(); this._loadWindowState(); } else { this._ro?.disconnect(); this._ro = null; }
@@ -360,7 +362,10 @@ export class BxFrame extends LitElement {
       : null;
     if (w || this._hadWindow) sessions.saveWindow(this.src, w);
     this._hadWindow = !!w;
+    this._savedIds = this._idsSaid();
   }
+  // the session ids the window's pref names: the tab in view's, and every tab's
+  _idsSaid() { return `${this._sessions[this._active]?.id ?? ''}\n${this._sessions.map((t) => t.id || '').join(' ')}`; }
 
   // On mount: the user's live sessions on this tile from the server (they are
   // the same in every browser the user signs into), the window as they left
@@ -386,6 +391,7 @@ export class BxFrame extends LitElement {
       }
     }
     this._restored = true;
+    this._savedIds = this._idsSaid(); // (restored from the server: the ids it names change from here)
     if (w && !win) this._saveTerm(); // adopted: now the server's
   }
 

@@ -317,7 +317,7 @@ func (s *Server) previewStart(a planAgent, op delegation.ChangeOp, planned []del
 	} else {
 		pv.Line += ", which acts without asking"
 	}
-	shown["briefBy"] = briefBy // who wrote what it is told first: the review's label, never the text's own claim
+	labelBrief(shown, briefBy, in.Brief) // who wrote what it is told first: the review's label, never the text's own claim (and xbin's own lines in it, D270)
 	pv.Start, _ = json.Marshal(shown)
 	// what the start resolves to is part of what was shown: the network and
 	// the API access too, which a tile's org rules decide once it exists —

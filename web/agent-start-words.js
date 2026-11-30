@@ -539,13 +539,28 @@ export function rowText(text, all = false, byXbin = false) {
 }
 
 /**
+ * rowSeen(d, all): how much of a row's text was on screen as the row shows
+ * it, what withSeenText counts — d: inPlace's or rowAllow's {text, byXbin,
+ * standing?}: the part of the text shown (rowText) and, once that text is
+ * whole, the standing lines drawn under it as one element (D270: xbin's
+ * fixed lines, marked by xbind; closed or open) — then the whole brief. A
+ * text without them is counted alone, as before.
+ */
+export function rowSeen(d, all = false) {
+  const t = rowText(d.text, all, d.byXbin);
+  return t.whole && d.standing ? d.text + d.standing : t.shown;
+}
+
+/**
  * inPlace(req): a follow-up its person can allow on its batch row — a
  * message to a tile agent's session, or a start that continues the agent's
  * own session there (D251 B2): {kind: 'message' | 'continue', title, chips,
- * text, byXbin, body} — body is what Send sends (POST …/approve), what the
+ * text, byXbin, body, standing?} — body is what Send sends (POST …/approve), what the
  * sheet sends for it as preselected; the row adds how much of the text was
- * on screen when its person clicked (withSeenText, rowText(…).shown);
- * byXbin: xbind says xbin wrote the text (its update brief), so the row may
+ * on screen when its person clicked (withSeenText, rowSeen); a continue's
+ * text is its brief above xbin's standing lines where xbind marked them,
+ * the lines its standing (D270: one element under the box; a message has
+ * none); byXbin: xbind says xbin wrote the text (its update brief), so the row may
  * move its opening line (rowText). null for anything else, and for one the
  * sheet must show:
  * text that holds hidden characters, a conversation that read the web, a
@@ -560,10 +575,12 @@ export function inPlace(req) {
   }
   const s = sess(req), c = s.continue && s.continue.session ? s.continue : null;
   if (req.kind !== 'session' || !c || s.resume || !harnessesOf(s).length) return null;
-  const text = briefOf(req);
+  const r = sessionRows(req), text = r.brief;
   if (!text || reveal(text).hidden) return null;
-  return { kind: 'continue', title: `Continue the ${c.providerName || c.provider} session in ${tile}`, chips: contChips(c), text, byXbin: s.briefBy === 'xbin',
-    body: { grant: 'once', ...pickBody(req, pickOf(req)) } };
+  // (where xbind marked xbin's standing lines at its end, the row's text is what is above them and the lines are one
+  // element under it — D270: rowSeen)
+  return { kind: 'continue', title: `Continue the ${c.providerName || c.provider} session in ${tile}`, chips: contChips(c), text: r.standing ? r.briefText : text, byXbin: s.briefBy === 'xbin',
+    body: { grant: 'once', ...pickBody(req, pickOf(req)) }, ...(r.standing ? { standing: r.standing } : {}) };
 }
 
 // ---- the one batch ------------------------------------------------------------------------------

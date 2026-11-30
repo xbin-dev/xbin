@@ -21,7 +21,10 @@
  * D251) is the model, and its text rule is everyone's: the text whole when
  * it fits (rowText), else its first lines and Show all; Allow once all of it
  * was on screen, and the approval says how much was (withSeenText) — xbind
- * allows only all of it (D252, D266).
+ * allows only all of it (D252, D266). The rule is all of the agent's text:
+ * where xbind marked xbin's standing lines at a brief's end (D270), the text
+ * is what is above them; the lines are one labelled element under it,
+ * closed, and count as shown with it (rowSeen).
  */
 import { needTitle, reveal, sessionRows, mcpRows, webRows, ownerWords, approveBody, allowLabel, allowSpoken, stopRefusal } from './agent-chrome-words.js';
 import { pickOf, picked, pickBody, joinBody, modeChip, boundText, signinDecision, signinTick, signinWith, allowBase, signedOutStart, textBytes, batch, SIGNED_OUT } from './agent-start-words.js';
@@ -60,7 +63,10 @@ function plainBody(req) {
  * chips: facts, each an element; line: a mono line drawn whole (the call,
  * the tile's or server's path; '' none); parts: small facts, each an
  * element; text: what the row's box shows (rowText rules: whole, or Show
- * all first); body: what Allow sends but how much of the text was on screen,
+ * all first) — of a start's brief, what is above xbin's standing lines
+ * where xbind marked them, the lines its standing (D270: one element under
+ * the box, counted once the text is whole: rowSeen); body: what Allow
+ * sends but how much of the text was on screen,
  * which the row adds (withSeenText) where seenText — exactly the sheet's
  * Allow as it first shows (sheetBody). A start may carry tick {id, name,
  * line, warn, out, body}: the saved sign-in's own line, drawn on the row
@@ -143,7 +149,10 @@ function startRow(req, p, base) {
     chips: [h.name || h.id, pick.model ? `model ${pick.model}` : 'its default model', `mode ${mode.name || mode.id || 'its own default'}`, modeChip(es.asks === true)],
     line: String(s.tile || req.tile || ''),
     parts: [r.network, r.others, ...(home && home.mode !== 'own' ? ['A fresh home here: nothing from your home is visible to this tile.'] : []), r.briefBy].filter(Boolean),
-    textLabel: 'What it will be told', text: r.brief, empty: '(nothing: it starts without a message)', byXbin: s.briefBy === 'xbin',
+    // (where xbind marked xbin's standing lines at the brief's end, the box is what is above them and the lines one
+    // element under it, D270: only that text is measured against the row, and rowSeen counts the lines once it is whole)
+    textLabel: 'What it will be told', text: r.standing ? r.briefText : r.brief, empty: '(nothing: it starts without a message)', byXbin: s.briefBy === 'xbin',
+    ...(r.standing ? { standing: r.standing } : {}),
     body: bodyFor(null), seenText: true,
     ...(tick ? { tick: { ...tick, line: words.line, warn: words.warn, body: bodyFor({ signin: true }) } } : {}),
     ...(sw ? { signin: { id: sw.id, name: sw.name, fact: with_.fact, risk: with_.risk } } : {}) };

@@ -46,12 +46,12 @@ import { LitElement, html, css, nothing, repeat } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore } from '/vendor/agent-chrome-store.js';
-import { WidenGuard, shown, hiddenLine, signinName, noteBox } from '/vendor/bx-agent-approve.js';
+import { WidenGuard, shown, hiddenLine, signinName, noteBox, standingEl } from '/vendor/bx-agent-approve.js';
 import { NOTE, GROUP, pickable, pickSig, barFor, groupsOf, outcome, carries, selectAll, selectThese } from '/vendor/agent-decide-words.js';
 import { uncovered } from '/vendor/agent-armed.js';
 import '/vendor/bx-agent-permits.js';
 import { standingRow, STANDING_NOTE, didByDay, DID_FILTERS, DID_NOTE, clock, stateWords, setupSteps, SETUP_INTRO, dockState, sessionModes, notOffered, MODE_DEFAULT, netPrefs, CHOICES, stopWords } from '/vendor/agent-chrome-words.js';
-import { batch, batchTitle, rowText, withSeenText, SHEET, SIGNED_OUT } from '/vendor/agent-start-words.js';
+import { batch, batchTitle, rowText, rowSeen, withSeenText, SHEET, SIGNED_OUT } from '/vendor/agent-start-words.js';
 import { rows as needRows } from '/vendor/agent-row-words.js';
 
 // an element that draws the store: it subscribes while it is in the page
@@ -194,7 +194,7 @@ export class BxAgentNeeds extends StoreView {
       let res;
       if (verb === 'allow') {
         if (results.some((x) => x.stopped)) { results.push({ verb, title: r.title, ok: false, stopped: true }); continue; }
-        const d = this._d(r), shownText = d.text ? rowText(d.text, this._all.has(r.id), d.byXbin).shown : '';
+        const d = this._d(r), shownText = rowSeen(d, this._all.has(r.id)); // (with xbin's standing lines once its text was whole: D270)
         const body = this._isTicked(r) ? r.allow.tick.body : d.body;
         res = await this.store.approve(r.id, d.seenText === false ? body : withSeenText(body, shownText));
       } else res = r.kind === 'changeset' ? await this.store.reject(r.id) : await this.store.deny(r.id);
@@ -260,7 +260,8 @@ export class BxAgentNeeds extends StoreView {
     this._busy = r.id; this._err = ''; this._rowErr = null;
     // with how much of the text was on screen when its person clicked: xbind allows only all of it (D252, D266) — and a
     // start's sign-in as its row's tick stands (D267: the sheet's Start, ticked or not)
-    const shownText = d.text ? rowText(d.text, this._all.has(r.id), d.byXbin).shown : '';
+    // (a brief's: with xbin's standing lines drawn under it once the text above them was whole, D270)
+    const shownText = rowSeen(d, this._all.has(r.id));
     const body = this._isTicked(r) ? r.allow.tick.body : d.body;
     const res = await this.store.approve(r.id, d.seenText === false ? body : withSeenText(body, shownText));
     this._busy = '';
@@ -305,7 +306,8 @@ export class BxAgentNeeds extends StoreView {
   }
 
   // the row's text: whole when it fits the row (rowText) or once Show all — the goal first, the brief's standing first
-  // paragraph after it — else its first lines and how long it is
+  // paragraph after it — else its first lines and how long it is; under it, xbin's standing lines where xbind marked
+  // them at a brief's end (D270): one element, closed — not measured, not the row's text
   _inline(r, d) {
     const t = rowText(d.text, this._all.has(r.id), d.byXbin);
     const state = this._sendable(r);
@@ -313,6 +315,7 @@ export class BxAgentNeeds extends StoreView {
         @scroll=${(e) => { const was = this._end.has(r.id); this._atEnd(e.currentTarget, r.id); if (!was && this._end.has(r.id)) this.requestUpdate(); }}>${shown(t.lead)}${t.whole ? '' : '…'}</pre>
       ${t.whole && t.opening ? html`<div class="small muted opening" data-inline-opening>${SHEET.opensWith}${shown(t.opening)}</div>` : nothing}
       ${t.note ? html`<span class="small muted" data-inline-note>${t.note}</span>` : nothing}
+      ${standingEl(d.standing)}
       ${state === 'scroll' ? html`<span class="small muted" data-inline-scroll>Scroll to the end of the text to ${(d.label || 'Send') === 'Send' ? 'send' : 'allow'} it</span>` : nothing}`;
   }
 
@@ -330,7 +333,7 @@ export class BxAgentNeeds extends StoreView {
     if (!a) return r.inline ? this._inline(r, r.inline) : nothing;
     return html`${a.line ? html`<div class="mono small line" data-row-line>${shown(a.line)}</div>` : nothing}
       ${a.parts.length ? html`<span class="parts small muted" data-allow-parts>${a.parts.map((p) => html`<span>${shown(p)}</span>`)}</span>` : nothing}
-      ${a.text ? this._inline(r, a) : a.empty ? html`<span class="small muted" data-inline-empty>${a.textLabel}: ${a.empty}</span>` : nothing}
+      ${a.text ? this._inline(r, a) : a.empty ? html`<span class="small muted" data-inline-empty>${a.textLabel}: ${a.empty}</span>${standingEl(a.standing)}` : nothing}
       ${a.tick && !r.stopped ? this._tickLine(r, a.tick) : nothing}
       ${a.signin ? html`<span class="small parts" data-row-signin-with=${a.signin.id}><span class="tag bad"><bx-icon name="warning"></bx-icon>YOUR SIGN-IN</span><b>${a.signin.fact}</b><span class="chip" data-signin-name><bx-agent-signin view="name" sid=${a.signin.id}></bx-agent-signin></span></span>
         <span class="small" data-row-signin-risk>${a.signin.risk}</span>` : nothing}`;

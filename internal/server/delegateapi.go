@@ -590,9 +590,8 @@ func (s *Server) apiDelegateRequestNew(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, http.StatusForbidden, why, delegationDocs)
 			return
 		}
-		if by != "" {
-			ask["briefBy"] = by // who wrote what the session is told first: the review's label
-		}
+		prompt, _ := ask["prompt"].(string)
+		labelBrief(ask, by, prompt) // who wrote what the session is told first: the review's label (and xbin's own lines in it, D270)
 		req.Tile = ask["tile"].(string)
 		preview["tile"], preview["owner"], preview["session"] = req.Tile, s.policy().OwnerOf(req.Tile), ask
 	case messagePatterns[v.pattern]: // a message to a tile agent that acts without asking (delegatemessage.go, D250)

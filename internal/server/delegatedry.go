@@ -80,9 +80,9 @@ func dryStart(s *Server, p auth.Principal, _ *http.Request, body []byte, row *de
 	if bad != "" {
 		return "brief", bad
 	}
-	if by != "" {
-		preview["briefBy"] = by
-	}
+	var sent struct{ Prompt string }
+	_ = json.Unmarshal(body, &sent) // (read strictly by startBrief already)
+	labelBrief(preview, by, sent.Prompt)
 	ask := sessionAskOf(body)
 	row.Tile, preview["tile"] = ask.Cwd, ask.Cwd
 	if code, why := s.startRefusal(p, ask); why != "" {

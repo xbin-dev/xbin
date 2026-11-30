@@ -52,9 +52,9 @@ import { LitElement, html, css, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore } from '/vendor/agent-chrome-store.js';
-import { uncovered, shown, hiddenLine, signinRow, WidenGuard, noteBox } from '/vendor/bx-agent-approve.js';
+import { uncovered, shown, hiddenLine, signinRow, WidenGuard, noteBox, standingEl } from '/vendor/bx-agent-approve.js';
 import { NOTE } from '/vendor/agent-decide-words.js';
-import { CHOICES, kindTag, warning, stateText, tickable, initialTicks, reviewWords, resultOf, resultsWords, stepUp, stopRefusal, stopWords, endedWords, knownState, UNKNOWN_STATE, clipText, clipNote } from '/vendor/agent-chrome-words.js';
+import { CHOICES, kindTag, warning, stateText, tickable, initialTicks, reviewWords, resultOf, resultsWords, stepUp, stopRefusal, stopWords, endedWords, knownState, UNKNOWN_STATE, clipNote, briefShown } from '/vendor/agent-chrome-words.js';
 import { lineState, canTick, planTicks, setTick, keepTicks, lineNotes, planWords, startRows, askedWords, waitingWords, closesItself, closingWords, PLAN_CLOSE_MS, signinLines, signinCount, SIGNIN_FOOT } from '/vendor/agent-plan-words.js';
 
 const KEEP = 'xbin-agent-ticks:'; // sessionStorage: a set's ticks, kept across signing in again
@@ -299,7 +299,7 @@ export class BxAgentChanges extends LitElement {
   _start(it) {
     const r = startRows(it);
     const all = this._briefs.includes(it.n);
-    const brief = clipText(r.brief, all);
+    const brief = briefShown(r, all); // (the box: the text above xbin's standing lines where xbind marked them, D270)
     return html`<dl class="rows small" data-start>
         <dt>Mode</dt><dd data-row="mode"><span class="tag ${r.mode.tone}">${r.mode.tag}</span>${r.mode.name ? html` <span class="mono muted">${r.mode.name}</span>` : nothing}<div>${r.mode.text}</div></dd>
         <dt>Coding agent</dt><dd data-row="agent">${r.agent}</dd>
@@ -307,8 +307,8 @@ export class BxAgentChanges extends LitElement {
     set: (patch) => { const was = this._onSignin(); this._signins = { ...this._signins, [it.n]: { ...(this._signins[it.n] || {}), ...patch } }; if (this._onSignin() !== was) this._arm(); },
     rearm: () => this._arm() } : null)}
         <dt>Network</dt><dd>${r.network}</dd>
-        <dt>What it will be told</dt><dd>${r.briefBy ? html`<div class="small" data-row="brief-by">${r.briefBy}</div>` : nothing}${hiddenLine(r.brief)}<pre class="brief mono" tabindex="-1" data-row="brief">${shown(brief.text)}${brief.clipped ? '…' : ''}</pre>
-          <div class="small muted">${brief.clipped ? html`${clipNote(brief)} — <button class="link" data-show-all @click=${() => { this._briefs = [...this._briefs, it.n]; }}>Show all</button> · ` : nothing}sent exactly like this</div></dd>
+        <dt>What it will be told</dt><dd>${r.briefBy ? html`<div class="small" data-row="brief-by">${r.briefBy}</div>` : nothing}${hiddenLine(r.brief)}<pre class="brief mono" tabindex="-1" data-row="brief">${shown(brief.box)}${brief.clipped ? '…' : ''}</pre>
+          ${standingEl(brief.standing)}<div class="small muted">${brief.clipped ? html`${clipNote(brief)} — <button class="link" data-show-all @click=${() => { this._briefs = [...this._briefs, it.n]; }}>Show all</button> · ` : nothing}sent exactly like this</div></dd>
       </dl>`;
   }
 

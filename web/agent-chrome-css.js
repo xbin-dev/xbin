@@ -104,6 +104,11 @@ export const chromeCss = css`
     font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); white-space: nowrap; }
   .chip.ok { color: var(--bx-ok, #A3CF5E); border-color: currentColor; } .chip.bad { color: var(--bx-danger, #FF7A7A); border-color: currentColor; }
   .chip.warn { color: var(--bx-warn, #F2994A); border-color: currentColor; }
+  /* xbin's standing lines under a brief (D270): one chip-like disclosure, closed until its person opens it */
+  details.standing { margin-top: 4px; min-width: 0; } details.standing > summary { list-style: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; min-height: 18px;
+    border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); cursor: pointer; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+  details.standing > summary::-webkit-details-marker { display: none; } details.standing > summary::before { content: '+'; } details.standing[open] > summary::before { content: '−'; }
+  details.standing > pre.body { margin-top: 4px; max-height: none; } details.standing > .note { margin-top: 2px; }
   .seg { display: inline-flex; }
   .seg button { border-radius: 0; margin-left: -1px; }
   .seg button[aria-pressed="true"] { background: var(--bx-selection, #262C5C); color: var(--bx-selection-text, #E9EAF0); border-color: var(--bx-accent, #8C9BFF); z-index: 1; }
