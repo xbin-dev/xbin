@@ -275,7 +275,7 @@ func (ag *Agent) wsRunsOn(ctx context.Context, s *wsSession, tile, picked string
 func wsSigninFirst(name string, offered bool) string {
 	how := "they sign in in the tile's Agent tab, or on xbin's approval of the start, which offers the sign-in in place"
 	if offered {
-		how = "xbin's approval offers them their saved sign-in as a line they tick, each time"
+		how = "xbin's approval names their saved sign-in, and approving the start uses it — their own click, each time"
 	}
 	return "your person must sign in to " + name + " first — only they can, and you are never given the sign-in; " + how +
 		". Tell them so when you ask for the start (or prefer a coding agent the workspace's model serves). Started signed out, it waits for them to sign in, its brief held until they do"

@@ -47,7 +47,7 @@ import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore } from '/vendor/agent-chrome-store.js';
 import { uncovered, shown, hiddenLine, signinRow, WidenGuard } from '/vendor/bx-agent-approve.js';
 import { CHOICES, kindTag, warning, stateText, tickable, initialTicks, reviewWords, resultOf, resultsWords, stepUp, stopRefusal, stopWords, endedWords, knownState, UNKNOWN_STATE, clipText, clipNote } from '/vendor/agent-chrome-words.js';
-import { lineState, canTick, planTicks, setTick, keepTicks, lineNotes, planWords, startRows, askedWords, waitingWords, closesItself, closingWords, PLAN_CLOSE_MS } from '/vendor/agent-plan-words.js';
+import { lineState, canTick, planTicks, setTick, keepTicks, lineNotes, planWords, startRows, askedWords, waitingWords, closesItself, closingWords, PLAN_CLOSE_MS, signinLines, namesSignin } from '/vendor/agent-plan-words.js';
 
 const KEEP = 'xbin-agent-ticks:'; // sessionStorage: a set's ticks, kept across signing in again
 
@@ -151,10 +151,10 @@ export class BxAgentChanges extends LitElement {
     try { sessionStorage.setItem(KEEP + this.set.id, JSON.stringify(this._ticks)); } catch { /* not kept */ }
   }
 
-  // the start lines whose sign-in lines are ticked, among the lines to apply: {signin: [n…], trust: [n…]} (trust only with its sign-in)
+  // the start lines whose sign-in goes in, among the lines to apply: {signin: [n…], trust: [n…]} — a line that names
+  // its sign-in by its tick (D268), unless started without it; an older xbind's by its own line (trust only with it)
   _signinTicks() {
-    const on = (k) => this._ticks.filter((n) => this._signins[n] && this._signins[n].signin && this._signins[n][k]);
-    return { signin: on('signin'), trust: on('trust') };
+    return signinLines(this.set, this._ticks, this._signins);
   }
 
   async _apply(e, password = '') {
@@ -255,7 +255,9 @@ export class BxAgentChanges extends LitElement {
     const can = plan ? canTick(cs, this._ticks, it) : tickable(it);
     return html`<li class="item ${it.blocked ? 'blocked' : ''} ${st !== 'ok' && st !== 'blocked' ? 'off' : ''}" data-n=${it.n} data-kind=${it.kind} data-line=${st} role="group"
         aria-label=${`Change ${i + 1} of ${total}${review ? (on ? ', selected' : ', not selected') : ''}`}>
-      ${review ? html`<input type="checkbox" aria-label=${`Apply: ${it.line || it.kind}`} .checked=${on} ?disabled=${!can && !on} @change=${(e) => { this._tick(it.n, e.target.checked); e.target.checked = this._ticks.includes(it.n); }}>` : nothing}
+      ${/* a start line that names the person's sign-in: its tick accepts it (D268) — answered as Allow is */ ''}${review ? html`<input type="checkbox" aria-label=${`Apply: ${it.line || it.kind}`} .checked=${on} ?disabled=${!can && !on}
+        data-widen=${namesSignin(it) ? 'on' : nothing} @click=${namesSignin(it) ? this._widen.click : nothing} @keydown=${namesSignin(it) ? this._widen.key : nothing}
+        @change=${(e) => { this._tick(it.n, e.target.checked); e.target.checked = this._ticks.includes(it.n); }}>` : nothing}
       <div class="ix">
         <div class="line"><span>${it.line || it.kind}</span><span class="tag">${kindTag(it.kind)}</span>${notes.tag ? html`<span class="tag adm" data-admin=${notes.tag}>${notes.tag}</span>` : nothing}
           ${res && res.word ? html`<span class="res ${res.tone}" data-result=${it.result || ''}>${res.icon ? html`<bx-icon name=${res.icon}></bx-icon>` : nothing}${res.word}</span>` : nothing}</div>
@@ -281,7 +283,7 @@ export class BxAgentChanges extends LitElement {
         <dt>Mode</dt><dd data-row="mode"><span class="tag ${r.mode.tone}">${r.mode.tag}</span>${r.mode.name ? html` <span class="mono muted">${r.mode.name}</span>` : nothing}<div>${r.mode.text}</div></dd>
         <dt>Coding agent</dt><dd data-row="agent">${r.agent}</dd>
         ${signinRow(r, this._view === 'review' && !this._busy ? { ...(this._signins[it.n] || {}), guard: this._widen,
-    set: (patch) => { this._signins = { ...this._signins, [it.n]: { ...(this._signins[it.n] || {}), ...patch } }; } } : null)}
+    set: (patch) => { this._signins = { ...this._signins, [it.n]: { ...(this._signins[it.n] || {}), ...patch } }; }, rearm: () => this._arm() } : null)}
         <dt>Network</dt><dd>${r.network}</dd>
         <dt>What it will be told</dt><dd>${r.briefBy ? html`<div class="small" data-row="brief-by">${r.briefBy}</div>` : nothing}${hiddenLine(r.brief)}<pre class="brief mono" tabindex="-1" data-row="brief">${shown(brief.text)}${brief.clipped ? '…' : ''}</pre>
           <div class="small muted">${brief.clipped ? html`${clipNote(brief)} — <button class="link" data-show-all @click=${() => { this._briefs = [...this._briefs, it.n]; }}>Show all</button> · ` : nothing}sent exactly like this</div></dd>

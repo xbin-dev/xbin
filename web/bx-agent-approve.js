@@ -44,9 +44,9 @@
  *
  * The buttons, on every kind (D250): Deny on the left, the quiet
  * secondary; Allow on the right, the primary — coloured as danger only
- * for the wider standing grant, never by promoting Deny. A warning (a
- * saved sign-in on a new session, the trust line, reading the web, hidden
- * text) is said in the body.
+ * for the wider standing grant, never by promoting Deny. A warning (the
+ * saved sign-in a new session runs on, the trust line, reading the web,
+ * hidden text) is said in the body.
  */
 import { LitElement, html, css, nothing, keyed } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
@@ -56,7 +56,7 @@ import '/vendor/agent-signin.js';
 import { uncovered } from '/vendor/agent-armed.js';
 import { trustWords, offerWords } from '/vendor/agent-signins.js';
 import { homeRow, homeBody, homeQuestion } from '/vendor/agent-home-line.js';
-import { pickOf, picked, startView, choose, contChoice, messageView, askedParts, sheetBody, sheetHeading, SHEET, signedOutStart, offerSaved, SIGNED_OUT, allowBase } from '/vendor/agent-start-words.js';
+import { pickOf, picked, startView, choose, contChoice, messageView, askedParts, sheetBody, sheetHeading, SHEET, signedOutStart, offerSaved, SIGNED_OUT, allowBase, signinWith } from '/vendor/agent-start-words.js';
 import {
   CHOICES, DURATIONS, tile, levelWords, sends, undoWords, grantChoices, allowLabel, allowSpoken, approveBody, widerWords, sessionRows, settled,
   stopRefusal, stopWords, reveal, HIDDEN_NOTE, clipText, clipNote, ownerWords, webRows, mcpRows, READ_WEB, TRY_AGAIN,
@@ -85,11 +85,13 @@ export { uncovered }; // (/vendor/agent-armed.js: shared with the sign-in card's
 /**
  * signinRow(r, ticks): a start's "Sign-in" row (sessionRows' signin, D230),
  * drawn here — in the person's own document, never by the agent's page. A
- * session the workspace agent starts never has the person's saved sign-in
- * unless they tick it for this start: the row says what the session runs
- * on as it stands and, where xbind offers one, carries the line "Use my …
- * sign-in ‹label› for this session" — warned, UNTICKED, in xbind's words
- * (the label from their own list, by id). Where the tile's source isn't
+ * session the workspace agent starts has the person's saved sign-in only
+ * by their approval of this start: where its Start accepts the sign-in it
+ * names (D268), signinWithRow. A start an older xbind filed: the row says
+ * what the session runs on as it stands and, where xbind offers one,
+ * carries the line "Use my … sign-in ‹label› for this session" — warned,
+ * UNTICKED, in xbind's words (the label from their own list, by id). Where
+ * the tile's source isn't
  * only theirs the trust line sits under it, tickable only with it, and —
  * when more than three people can change the tile — only once everyone
  * has been shown. ticks: {signin, trust, all, guard, set(patch)} — the
@@ -110,6 +112,7 @@ export const signinRow = (r, ticks = null) => {
     return html`<dt>Sign-in</dt><dd data-row="signin"><div class="small">${r.signin.text}</div>
       <bx-agent-signin harness=${r.signin.harness} provider=${r.signin.name} component=${r.signin.tile || nothing}></bx-agent-signin></dd>`;
   }
+  if (r.signin.withStart) return signinWithRow(r, ticks);
   const o = offerWords(r.signin), t = ticks || {};
   const w = r.signin.trust ? trustWords(r.signin.trust, r.signin.name, '', !!t.all) : null;
   return html`<dt>Sign-in</dt><dd data-row="signin" data-signin-id=${r.signin.id}><span data-runs>${o.runs}</span>
@@ -126,6 +129,36 @@ export const signinRow = (r, ticks = null) => {
           <div class="small muted" data-unticked>${w.more > 0 ? 'Show everyone who can change this tile before you trust it. ' : ''}${w.unticked}</div>
         </div>` : nothing}
       </div></dd>`;
+};
+
+/**
+ * signinWithRow(r, ticks): the Sign-in row of a start whose Start accepts
+ * the sign-in it names (D268) — no tick: a red warning that states it (the
+ * sign-in's name a chip of its own, from the person's own list), the trust
+ * line where the tile asks for it (a separate, lasting answer, ticked as
+ * ever), and one quiet control, "Start without my sign-in" — the sheet's
+ * only (a row never offers it); taken, the row says what the session runs
+ * on instead and offers the sign-in back. ticks: {without, trust, all,
+ * guard, set, rearm} — rearm: what Start sends changed under it, so it
+ * waits again. null draws it read-only (a decided plan's results).
+ */
+const signinWithRow = (r, ticks) => {
+  const o = offerWords(r.signin), t = ticks || {};
+  const w = r.signin.trust && !t.without ? trustWords(r.signin.trust, r.signin.name, '', !!t.all) : null;
+  const toggle = (e) => { if (!e.isTrusted) return; t.set({ without: !t.without, trust: false }); if (t.rearm) t.rearm(); };
+  return html`<dt>Sign-in</dt><dd data-row="signin" data-signin-id=${r.signin.id} data-signin-with-start=${t.without ? 'without' : 'with'}>
+      ${t.without ? html`<span data-runs data-opted-out>${o.optedOut}</span>` : html`<div class="trustline" data-signin-line>
+        <div class="small parts"><span class="tag bad"><bx-icon name="warning"></bx-icon>YOUR SIGN-IN</span><b data-fact>${o.fact}</b>${signinName(r.signin.id)}</div>
+        <div class="small" data-warn>${o.risk}</div></div>`}
+      ${w ? html`<div class="trustline" data-trust-line>
+        <div class="small"><span class="tag bad"><bx-icon name="warning"></bx-icon>NOT ONLY YOURS</span> <b data-whose>${w.whose}</b>${w.more > 0 && ticks
+          ? html` <button class="link" data-show-all-editors @click=${() => { t.guard.rearm(); t.set({ all: true }); }}>${w.showAll}</button>` : nothing}</div>
+        <div class="small" data-risk>${w.risk}</div>
+        ${ticks ? html`<label class="row"><input type="checkbox" data-trust data-widen="on" .checked=${!!t.trust} ?disabled=${w.more > 0} @click=${t.guard.click} @keydown=${t.guard.key}
+          @change=${(e) => { t.set({ trust: e.target.checked }); if (t.rearm) t.rearm(); }}><span><b>${w.line}</b></span></label>` : nothing}
+        <div class="small muted" data-unticked>${w.more > 0 ? 'Show everyone who can change this tile before you trust it. ' : ''}${w.untrusted}</div>
+      </div>` : nothing}
+      ${ticks ? html`<div class="small"><button class="link" data-signin-without=${t.without ? 'back' : 'out'} @click=${toggle}>${t.without ? o.optIn : o.optOut}</button></div>` : nothing}</dd>`;
 };
 
 export class WidenGuard {
@@ -426,7 +459,7 @@ export class BxAgentApprove extends LitElement {
         ${v && v.continuing ? nothing : homeRow(req, { ...this._ticks, guard: this._widen, set: (patch) => { this._ticks = { ...this._ticks, ...patch }; } })}
         ${/* with a Home line, trusting the tile is its question: the sign-in's own trust line is not drawn beside it (D255) */
           v && v.continuing ? nothing : signinRow(homeQuestion(req) && r.signin ? { ...r, signin: { ...r.signin, trust: null } } : r.signin && !r.signin.offer ? { ...r, signin: { ...r.signin, tile: req.tile || '' } } : r,
-            { ...this._ticks, guard: this._widen, set: (patch) => { this._ticks = { ...this._ticks, ...patch }; } })}
+            { ...this._ticks, guard: this._widen, set: (patch) => { this._ticks = { ...this._ticks, ...patch }; }, rearm: () => this._arm() })}
         ${/* a new start's network and tile APIs: a continued session keeps its own, which its chips say (D253) */
           v && v.continuing ? nothing : html`<dt>Network</dt><dd>${r.network}</dd>
         <dt>Other tiles</dt><dd>${r.others}</dd>`}
@@ -519,7 +552,9 @@ export class BxAgentApprove extends LitElement {
     // a start that would begin signed out (D267): said above the buttons, and starting so is the secondary choice, in its own words
     const out = this.stopped ? '' : signedOutStart(req, this._pick, this._ticks);
     const label = out ? SIGNED_OUT.start : req.state === 'failed' ? TRY_AGAIN : v ? v.label : req.kind === 'message' ? messageView(req).label : allowLabel(req, this._choice);
-    return html`${out ? html`<div class="banner warn" role="status" data-signed-out><bx-icon name="warning"></bx-icon><span>${SIGNED_OUT.line(out)}</span></div>` : nothing}<div class="foot">
+    // (opted out of the sign-in its Start would accept, D268: said so — the sign-in can be taken back above)
+    const outLine = out && this._ticks.without && signinWith(req, this._pick) ? SIGNED_OUT.without(out) : SIGNED_OUT.line(out);
+    return html`${out ? html`<div class="banner warn" role="status" data-signed-out><bx-icon name="warning"></bx-icon><span>${outLine}</span></div>` : nothing}<div class="foot">
       <span class="when small muted">${unread ? html`<span data-unread>${SHEET.unread}</span>` : when.map((x) => html`<span>${x}</span>`)}</span>
       ${/* the quiet one — filled only where nothing can be allowed and it is the sheet's one button (as the app's) */ ''}<button data-deny class=${this.stopped ? 'primary' : ''} ?disabled=${this._busy} @click=${this._deny}>Deny</button>
       ${this.stopped ? this._stop() : html`<button class=${out ? 'arming' : 'primary arming'} data-allow=${this._choice} data-signed-out=${out ? 'true' : nothing} aria-disabled=${on ? 'false' : 'true'} aria-label=${v || req.kind === 'message' || out ? label : allowSpoken(req, this._choice)}

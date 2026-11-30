@@ -3043,3 +3043,91 @@ here: cut from the old end, never reword.
     Needs you follows xbind's state: the old one leaves it, its
     notification goes). Since done (wsagent/ios-parity): the sheet's and
     the review's banner, the row's part, the settled and log words.
+
+- **D268 — Approving a start is accepting the sign-in it names: a warning,
+  not a tick (2026-11-30; amends D230 decision A and D267; the owner,
+  after a real task on v0.3.87: "the 'use your signin' checkbox really
+  does not need to be a checkbox, can just become a red warning and
+  accepting the approval accepts using the signin").** internal/term
+  signin.go (THE RULE), internal/server signinstrust.go (signinUse),
+  startchoice.go (approveTakes), delegatesessions.go (connectorServes),
+  delegatestart.go, planstart.go; web/agent-start-words.js (signinWith,
+  SIGNIN_START), agent-chrome-words.js approveBody, agent-row-words.js,
+  bx-agent-approve.js (signinWithRow), bx-agent-panels.js,
+  agent-plan-words.js (namesSignin, signinLines), bx-agent-changes.js.
+  - **The rule.** A saved sign-in goes into a session the person's
+    workspace agent starts only by that person's own approval click for
+    that start, in xbin's chrome — that has not changed; what changed is
+    that the click is the Start itself. It goes in when, all at once:
+    (1) the start is approved — never under "start without asking"
+    (nobody accepted anything), never by the agent, a page, a script
+    (WidenGuard, isTrusted, ARM_MS) or a notification; (2) a session the
+    person opened themselves on that tile would carry it: signinJudge
+    (their session, sandboxes or a dev workspace, the switch, a source
+    only theirs or trusted) and the credential rule — `connectorServes`:
+    not where the rule in force (the workspace's connector-first or
+    connector-only, an org's rule, the person's saved choice of the
+    connector) gives the coding agent the connector and the connector can
+    serve it; and offerable (not refused, not expired); (3) the approval
+    names it: this version's client says `knows: ["signin-with-start"]`
+    with `seen.signInId` — the sign-in its sheet showed, required (400),
+    and refused as changed (409 `{changed: signin}`, nothing decided)
+    where xbind offers another now — and does not say `signin: false`;
+    (4) where the tile asks for trust, the trust line is ticked too.
+  - **What each client's approval means.** With the word: the offered
+    sign-in unless `signin: false`. Without it — v0.3.87's pages still
+    open, the released iOS app, every client before — exactly as before:
+    `signin: true` (the ticked line) puts it in, absent puts nothing in.
+    No older client is read in the new way; an old page reloads into this
+    one. `takes` names the word for an app newer than its xbind.
+    `preview.session.signInWithStart: true` (and a plan line's `start`)
+    says a start this xbind filed is decided so; a start filed before an
+    upgrade has no flag and keeps its tick on this version's sheet and
+    row (the D267 path stays, for those).
+  - **Opting out**: "Start without my sign-in", one quiet link-button
+    under the warning, on the sheet only (and a plan line) — never on a
+    row. It says what the session then runs on (`offerWords.optedOut`),
+    "Use my sign-in" takes it back, and either way Start waits ARM_MS
+    again (what it sends changed). Where the coding agent would then
+    start signed out, the D267 signed-out line (SIGNED_OUT.without) and
+    the secondary "Start signed out — it will wait for you to sign in".
+  - **Trust stays separate.** A tile whose source isn't only the
+    person's keeps its trust line, unticked, its own lasting answer;
+    approving without it starts the session without the sign-in
+    (TrustAsked, as before), and such a start stays Deny and Review… on
+    its row. Not folded into Start: trust is about the tile, for every
+    later session there, and a start is one session.
+  - **The connector case** — decided by reading what a person's own
+    session does, not by `ProviderLLM.Use`. The approval used to skip the
+    offer wherever the providers row said "connector"; under own-first
+    (the default) that row says "connector" once the home was seen
+    signed out, though a person's own session there takes their saved
+    sign-in (signinTake's connector test is the rule's, not the home's).
+    So a start now names the sign-in where the rule is own-first or own,
+    or where the connector can't serve that coding agent, and names none
+    where the rule gives the connector (ProviderLLM.Rule, not on the
+    wire). Residual, stated: where the CLI is also signed in on its own in
+    the home the session mounts and the host prefers that (Codex's
+    `auth.json`, a KeyHome harness) the host leaves the saved sign-in out
+    and the session says so — the warning over-states then, never
+    under-states.
+  - **Each path.** Sheet and row: as above, one body (allowBase +
+    pickBody, joinBody). Try again: decided like an approval — its sheet
+    names the sign-in, Try again accepts it unless opted out (nothing of
+    the earlier decision carried over). A continue (D251): carries the
+    session's own sign-in as a chip; nothing new is accepted, no word is
+    sent (picked() drops the flag). A plan's start line that names the
+    sign-in: the same warning, the line starts unticked (namesSignin), its
+    tick — armed like Allow — is the acceptance, and the apply's existing
+    `signin: [n]` names it (no new wire); the line has the same quiet
+    opt-out. A session's own sign-in card (D267) is unchanged: the act
+    there is the acceptance for that session.
+  - **Rejected**: changing what an absent `signin` means for every client
+    (an old page's untouched tick would carry a sign-in its person never
+    accepted); a preference "always use my sign-in for agent starts"
+    (D230 rejected it: it would be the default again, without a click per
+    start); folding trust into Start; an opt-out on the row (the row is
+    the quick path; the exception is the sheet's).
+  - **Not done**: the iOS app (see the report; native/ untouched) —
+    its approval keeps the old meaning, so a start decided there runs
+    without the sign-in unless its line is ticked.

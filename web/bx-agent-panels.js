@@ -16,8 +16,11 @@
  *                         is any request whose row shows all it binds
  *                         (D266, agent-row-words.js: Allow once, Start,
  *                         Create the tile, Read this page) — a start whose
- *                         one sign-in decision is the saved sign-in's tick
- *                         with that tick on its row, unticked (D267); Deny
+ *                         Start accepts the sign-in it names with that
+ *                         sign-in's warning on its row (D268); one an older
+ *                         xbind filed whose one sign-in decision is the
+ *                         saved sign-in's tick with that tick, unticked
+ *                         (D267); Deny
  *                         (Reject) is on every row that decides
  *   <bx-agent-approvals>  the standing approvals, each with Take back
  *   <bx-agent-activity>   "What my agent did": the audit log in sentences
@@ -230,7 +233,9 @@ export class BxAgentNeeds extends StoreView {
     return html`${a.line ? html`<div class="mono small line" data-row-line>${shown(a.line)}</div>` : nothing}
       ${a.parts.length ? html`<span class="parts small muted" data-allow-parts>${a.parts.map((p) => html`<span>${shown(p)}</span>`)}</span>` : nothing}
       ${a.text ? this._inline(r, a) : a.empty ? html`<span class="small muted" data-inline-empty>${a.textLabel}: ${a.empty}</span>` : nothing}
-      ${a.tick && !r.stopped ? this._tickLine(r, a.tick) : nothing}`;
+      ${a.tick && !r.stopped ? this._tickLine(r, a.tick) : nothing}
+      ${a.signin ? html`<span class="small parts" data-row-signin-with=${a.signin.id}><span class="tag bad"><bx-icon name="warning"></bx-icon>YOUR SIGN-IN</span><b>${a.signin.fact}</b><span class="chip" data-signin-name><bx-agent-signin view="name" sid=${a.signin.id}></bx-agent-signin></span></span>
+        <span class="small" data-row-signin-risk>${a.signin.risk}</span>` : nothing}`;
   }
 
   // a start's one sign-in decision, on its row (D267): the sheet's line and warning, the sign-in named from the person's

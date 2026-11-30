@@ -13,8 +13,8 @@ package server
 // and says which step each came from. Two rules hold whatever the chain
 // says: a mode the agent suggests that doesn't ask before acting is never
 // preselected (the asking default is, and the suggestion is shown beside
-// it), and nothing here ever names a saved sign-in (D230: the person's own
-// unticked line). A start nobody approves — the person's "start without
+// it), and nothing here ever names a saved sign-in (D230: what the start's
+// sheet names, which approving the start accepts — D268). A start nobody approves — the person's "start without
 // asking" — takes the chain without the agent's step (startsUnasked).
 
 import (
@@ -424,7 +424,6 @@ type pickBody struct {
 	Remember             bool
 	Continue             *bool
 	Knows                []string
-	Signin               bool // the sign-in line ticked (a new session's: D230)
 	Seen                 *seenBasis
 }
 
@@ -505,8 +504,10 @@ func approvalText(req delegation.Request) string {
 // D251), retry-continue (a Try again's continue), device-message (an app
 // that says seen-text decides a message), seen-text-kinds (seen.textLen is
 // held for a tile call's, a new tile's, a web page's and an MCP tool's
-// text too: boundText, D266).
-var approveTakes = []string{knowsSeenText, "seen-session", "retry-continue", "device-message", "seen-text-kinds"}
+// text too: boundText, D266), signin-with-start (approving a start accepts
+// the saved sign-in its sheet named, unless it says signin: false — D268,
+// signinUse).
+var approveTakes = []string{knowsSeenText, "seen-session", "retry-continue", "device-message", "seen-text-kinds", knowsSigninStart}
 
 // oldClip is how much of a text a client up to v0.3.84 showed before Show
 // all: its CLIP, in characters (code points).

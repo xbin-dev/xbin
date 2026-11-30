@@ -10,6 +10,32 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-11-30
+
+- **Workspace agent: approving a start is accepting its sign-in** (D268,
+  amends D230 and D267). Where a session you opened yourself on that tile
+  would run on your saved sign-in for the coding agent you picked, a
+  start's sheet no longer has a "Use my … sign-in" tick: it says so as a
+  red warning (**YOUR SIGN-IN** "This session runs on your Claude Code
+  sign-in", the sign-in's name a chip of its own, and the risk), and the
+  ordinary **Start** uses it — on the sheet, on its row of Waiting for you,
+  on a Try again; a plan's start line that names it starts unticked and its
+  tick is the acceptance. **Start without my sign-in**, one quiet control
+  on the sheet, starts it without. Trusting a tile's source stays its own
+  line: Start alone never trusts. Where the connector serves the coding
+  agent by the workspace's rule or your choice, no sign-in is named, as for
+  your own session; under own-first your sign-in is named now even where
+  the tile's home was seen signed out. A start your "start without asking"
+  preference lets through still carries none. Wire, additive:
+  `preview.session.signInWithStart: true` (and on a plan line's `start`);
+  `knows: ["signin-with-start"]` on `POST /delegate/requests/{id}/approve`
+  and `…/retry` — the sign-in offered goes in unless `signin: false`,
+  `seen.signInId` required, 409 `{changed: signin}` where another is
+  offered now; `takes` names it. An approval without the word (v0.3.87's
+  pages, the released app) means what it meant: only `signin: true` puts
+  a sign-in in ([protocol/delegation.md](/docs/protocol/delegation.md),
+  [agent-signins.md](/docs/agent-signins.md)).
+
 ## 2026-11-29
 
 - app tunnel: the iroh sidecar is built with `curve25519-dalek` 5.1.0 (the

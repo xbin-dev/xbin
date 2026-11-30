@@ -32,16 +32,25 @@ package term
 //     tile as it stood: a new person able to change it, another owner, or
 //     a tile made again at the same path asks again.
 //
-// A start by the person's workspace agent: one they approve names the
-// sign-in on xbin's sheet, and where the tile needs trust the sheet carries
-// the trust line — approving without it starts the session without the
-// sign-in; one their "start without asking" preference lets through never
-// has one. The person's own act on such a session's sign-in card ("Use my
-// … sign-in in this session", in xbin's chrome, in their own signed-in
-// session) is that tick, for that session (D267): a restart that names the
-// sign-in (signinbind.go), judged by this same rule. Nothing but the
-// person's own answer in xbin's chrome is trust: not an admin's word, an
-// owner's, the agent's, a page's.
+// A start by the person's workspace agent carries it only by their own
+// approval of THAT start, in xbin's chrome (D268, amending D230 and D267):
+// where a session of their own there would carry it (this rule, and the
+// credential rule: not where the connector serves by a rule or their own
+// choice), xbin's sheet names the sign-in, warned, and approving the start
+// is accepting it — its Start (a plan line's tick, a Try again) — unless
+// they chose "Start without my sign-in". The approval's ticket binds the
+// sign-in's id (DelegateStart.Signin): an approval from a client that
+// doesn't know this (knows "signin-with-start"), as every one up to
+// v0.3.87, carries it only where its line was ticked. Where the tile needs
+// trust the sheet carries the trust line, a separate, lasting answer —
+// approving without it starts the session without the sign-in. A start
+// their "start without asking" preference lets through never has one:
+// nobody accepted anything. The person's own act on such a session's
+// sign-in card ("Use my … sign-in in this session", in xbin's chrome, in
+// their own signed-in session) is the same acceptance, for that session
+// (D267): a restart that names the sign-in (signinbind.go), judged by this
+// same rule. Nothing but the person's own answer in xbin's chrome is
+// trust: not an admin's word, an owner's, the agent's, a page's.
 //
 // Otherwise the session starts without it and says why. A session that
 // carries one is its person's alone: no admin pass to drive or read it
@@ -340,15 +349,15 @@ func (m *Manager) SigninPreview(p auth.Principal, tile string, prov agent.Provid
 
 // SigninForStart answers, for a start by p — a person's workspace agent —
 // on tile that the person is about to APPROVE, the person's default
-// sign-in for prov that the sheet OFFERS (nil: none, or it could not go
-// in): a line of its own, unticked — "Use my … sign-in for this session".
-// Ticked, the open is bound to its id (DelegateStart.Signin); not ticked,
-// the session has none. need: the tile's source isn't only theirs — the
-// sheet carries the trust line too, tickable only with the first. A start
-// that is not approved (their "start without asking" preference) is never
-// asked about: it never has a sign-in. One that would not sign the session
-// in (offerable) is not offered: the sheet says the coding agent would
-// start signed out, and offers a sign-in (D267).
+// sign-in for prov that the sheet NAMES (nil: none, or it could not go
+// in). Approving the start accepts it (D268): the open is bound to its id
+// (DelegateStart.Signin); approved without it ("Start without my
+// sign-in", or an older client's unticked line) the session has none.
+// need: the tile's source isn't only theirs — the sheet carries the trust
+// line too. A start that is not approved (their "start without asking"
+// preference) is never asked about: it never has a sign-in. One that would
+// not sign the session in (offerable) is not offered: the sheet says the
+// coding agent would start signed out, and offers a sign-in (D267).
 func (m *Manager) SigninForStart(p auth.Principal, tile string, prov agent.Provider, forced bool) (sg *signins.Signin, need *SigninTrust) {
 	if m.Signins == nil || p.Agent == "" {
 		return nil, nil
@@ -401,16 +410,16 @@ func (m *Manager) signinPlanFor(p auth.Principal, o openOpts, rel string, prov a
 	if p.Agent != "" {
 		// a workspace agent's start, for its person. The agent directs the
 		// session and reads what it prints, so a sign-in goes in only where
-		// the person TICKED it for this very start, on xbin's own sheet
-		// (DelegateStart.Signin: the approval's "Use my … sign-in for this
-		// session", unticked by default) — each time. A start their
+		// the person ACCEPTED it for this very start, on xbin's own sheet
+		// (DelegateStart.Signin: the sign-in the approval named — its Start,
+		// D268; an older client's ticked line) — each time. A start their
 		// "start without asking" preference lets through never has one, on
-		// any tile; nor one approved without the tick. Nothing of the
-		// person's is looked up for those: the session's row, which the
-		// agent reads, says only that it has none.
+		// any tile; nor one approved without it. Nothing of the person's is
+		// looked up for those: the session's row, which the agent reads,
+		// says only that it has none.
 		if d == nil || !d.Approved || d.Signin == "" {
 			if sg, err := m.Signins.Peek(p.UserID, prov.ID, ""); err == nil && sg != nil { // (that one exists, nothing of it)
-				pl.agentWhy = "your workspace agent started this session, and a saved sign-in goes into such a session only where you tick it on the start's approval"
+				pl.agentWhy = "your workspace agent started this session, and a saved sign-in goes into such a session only where you approve its start with it"
 			}
 			return pl
 		}
@@ -686,8 +695,8 @@ func (s *Session) signinHello(m *Manager, h acp.HelloParams) {
 	switch {
 	case v.Source == SigninSaved && v.Name == "" && by == "card": // (chosen by its person on this session's card: D267)
 		text = "Using your saved sign-in, as you chose for this session on its sign-in card."
-	case v.Source == SigninSaved && v.Name == "": // (a workspace agent's start: ticked on its approval, named there)
-		text = "Using your saved sign-in, as you ticked on this start's approval."
+	case v.Source == SigninSaved && v.Name == "": // (a workspace agent's start: accepted on its approval, named there)
+		text = "Using your saved sign-in, as you approved for this start."
 	case v.Source == SigninSaved:
 		text = "Using your saved sign-in " + v.Name + "."
 	case v.Why != "" && v.Name == "": // (a workspace agent's start: no sign-in is named to it)

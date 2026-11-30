@@ -20,6 +20,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/delegation"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/term"
+	sdkacp "github.com/xbin-dev/xbin/sdk/acp"
 )
 
 // HeaderAgentSession carries the handle a delegate call runs under.
@@ -596,18 +597,17 @@ var startLLMOf = func(s *Server, p auth.Principal, tile string, provs []agent.Pr
 // on tile would sign in with: never a saved sign-in by itself (the agent
 // directs the session). signIn is what it runs on as things are — the
 // connector, the tile's own login as a session last saw it, or "needed";
-// offer is the person's default saved sign-in the approval's sheet may
-// OFFER, as a line of its own that starts unticked ("Use my … sign-in for
-// this session": term's SigninForStart) — only for a start they approve,
-// and not where the connector serves by a rule or their own choice; need
-// is the trust line that goes with it where the tile's source isn't only
-// theirs. A var for tests.
+// offer is the person's default saved sign-in the approval's sheet NAMES —
+// approving the start is accepting it (D268; term's SigninForStart) — only
+// for a start they approve, and only where a session of their own there
+// would carry it: not where the connector serves by a rule or their own
+// choice (connectorServes); need is the trust line that goes with it where
+// the tile's source isn't only theirs. A var for tests.
 var startSignIn = func(s *Server, p auth.Principal, tile string, prov agent.Provider, row *term.ProviderLLM, approved bool) (signIn, offer string, need *term.SigninTrust) {
 	if s.Term == nil {
 		return "", "", nil
 	}
-	connector := row != nil && row.Connector && row.Use == "connector"
-	if approved && !connector && s.Signins != nil && s.signinsAvail().OK {
+	if approved && !connectorServes(row) && s.Signins != nil && s.signinsAvail().OK {
 		if sg, trust := s.Term.SigninForStart(p, tile, prov, row != nil && row.Forced); sg != nil {
 			offer, need = sg.ID, trust
 		}
@@ -630,22 +630,34 @@ func (s *Server) approvalSignIn(p auth.Principal, tile string, prov agent.Provid
 	return startSignIn(s, p, tile, prov, startLLMOf(s, p, tile, []agent.Provider{prov})[prov.ID], true)
 }
 
-// plannedSignIn is the saved sign-in a start line OFFERS (unticked, as
-// approvalSignIn's) for a tile the same plan creates for owner (D230):
-// the person's default, where the new tile will be theirs alone (term's
-// SigninForPlanned). "" otherwise.
+// plannedSignIn is the saved sign-in a start line NAMES (as approvalSignIn's:
+// the line's tick accepts it, D268) for a tile the same plan creates for
+// owner (D230): the person's default, where the new tile will be theirs
+// alone (term's SigninForPlanned). "" otherwise.
 func (s *Server) plannedSignIn(p auth.Principal, tile, owner string, prov agent.Provider) string {
 	if s.Term == nil || s.Signins == nil || s.SigninSourcePlanned == nil || !s.signinsAvail().OK {
 		return ""
 	}
 	row := startLLMOf(s, p, tile, []agent.Provider{prov})[prov.ID]
-	if row != nil && row.Connector && row.Use == "connector" {
+	if connectorServes(row) {
 		return ""
 	}
 	if sg := s.Term.SigninForPlanned(p, prov, s.SigninSourcePlanned(p.UserID, tile, owner), row != nil && row.Forced); sg != nil {
 		return sg.ID
 	}
 	return ""
+}
+
+// connectorServes: a session of a person's own of this harness here would
+// run on the workspace's connector whatever saved sign-in they have — the
+// rule in force (the workspace's connector-first or connector-only, an
+// org's, the person's own choice of the connector) gives it the connector,
+// and the connector can serve it (D268). Under own-first a person's own
+// session takes their saved sign-in, even where the home was seen signed
+// out (row.Use "connector"): so does a start they approve. Where the
+// connector can't serve the harness the saved sign-in is all it has.
+func connectorServes(row *term.ProviderLLM) bool {
+	return row != nil && row.Connector && (row.Rule == sdkacp.UseConnector || row.Rule == "" && row.Use == "connector")
 }
 
 // noSignIn: the connector serves this harness here, whatever sign-ins the

@@ -515,10 +515,10 @@ the session; never a secret.
   `why` (with `id` and `name`) says why a saved sign-in the person has is
   not used: the tile's source isn't only theirs and they haven't said
   they trust it (`trust` then carries the question, as `here.trust`), a
-  start by their workspace agent without their tick (then with no `id`,
-  `name` or `trust`: what the agent can read of a session names nothing
-  of the person's — a session it started on a ticked sign-in says
-  `source: "saved"` and no more),
+  start by their workspace agent they approved without it (then with no
+  `id`, `name` or `trust`: what the agent can read of a session names
+  nothing of the person's — a session it started on an accepted sign-in
+  says `source: "saved"` and no more),
   the connector alone may serve there or was chosen, the vault is sealed,
   a switch is off, it expired, or the CLI is signed in on its own in this
   home (Codex).
@@ -556,12 +556,16 @@ the session; never a secret.
 - `GET /delegate/start-defaults` says per harness what a session would
   run on (`signIn`: `connector` | `own` | `needed` — never a saved
   sign-in) and `signInOffered` where the person has one; a start's
-  preview carries `signIn`, `signInId` (the sign-in the sheet OFFERS as
-  an unticked line — never one its coding agent refused or that expired)
-  and `signInTrust`. A session a person's workspace
-  agent starts has their sign-in only where they ticked that line on the
-  start's approval — never by default, never under "start without
-  asking" ([delegation.md](/docs/protocol/delegation.md)).
+  preview carries `signIn`, `signInId` (the sign-in the sheet names —
+  only where a session of the person's own there would carry it: not
+  where the connector serves by a rule or their choice, never one its
+  coding agent refused or that expired), `signInTrust`, and
+  `signInWithStart: true` (D268: approving the start accepts that
+  sign-in). A session a person's workspace agent starts has their sign-in
+  only by their approval of that start — this version's (`knows:
+  ["signin-with-start"]`, unless `signin: false`) or an older client's
+  ticked line (`signin: true`) — never under "start without asking"
+  ([delegation.md](/docs/protocol/delegation.md)).
 - An admin's `GET`/`POST` on another person's session that carries a saved
   sign-in is 403, as on a partitioned tile; `DELETE` still ends it. Such a
   session's `session` events reach its person's sockets only.

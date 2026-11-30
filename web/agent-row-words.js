@@ -7,8 +7,10 @@
  * THE RULE: a row offers Allow only where the row itself shows everything
  * the approval binds, as xbind reads it — and allows exactly what the sheet
  * would allow as it first shows (once, its preselection, no tick, nothing
- * remembered) — or, where a start's one sign-in decision is the saved
- * sign-in's own tick, that tick on the row, unticked, and exactly what the
+ * remembered) — a start that names a saved sign-in its Start accepts
+ * (D268) with that sign-in, its warning on the row as on the sheet; a start
+ * an older xbind filed, whose one sign-in decision is the saved sign-in's
+ * own tick, with that tick on the row, unticked, and exactly what the
  * sheet allows with it in either state (D267). Anything else the sheet
  * would ask a choice of, warn about, or show that a row can't, keeps the
  * row at Deny and Review…. Deny (Reject
@@ -22,7 +24,7 @@
  * allows only all of it (D252, D266).
  */
 import { needTitle, reveal, sessionRows, mcpRows, webRows, ownerWords, approveBody, allowLabel, allowSpoken, stopRefusal } from './agent-chrome-words.js';
-import { pickOf, picked, pickBody, modeChip, boundText, signinDecision, signinTick, allowBase, signedOutStart, textBytes, batch, SIGNED_OUT } from './agent-start-words.js';
+import { pickOf, picked, pickBody, joinBody, modeChip, boundText, signinDecision, signinTick, signinWith, allowBase, signedOutStart, textBytes, batch, SIGNED_OUT } from './agent-start-words.js';
 import { homeOf, homeQuestion, offerWords } from './agent-signins.js';
 
 /** ROW_KINDS: the request kinds a row may allow — what else xbind files is the sheet's (a newer kind: Review… alone). */
@@ -62,7 +64,9 @@ function plainBody(req) {
  * which the row adds (withSeenText) where seenText — exactly the sheet's
  * Allow as it first shows (sheetBody). A start may carry tick {id, name,
  * line, warn, out, body}: the saved sign-in's own line, drawn on the row
- * unticked (signinTick), and body — what Start sends with it ticked.
+ * unticked (signinTick), and body — what Start sends with it ticked. Or,
+ * where its Start accepts the sign-in it names (D268), signin {id, name,
+ * fact, risk}: the sheet's warning on the row, and Start uses it.
  */
 export function rowAllow(req) {
   if (!req || req.state !== 'pending' || !ROW_KINDS.includes(req.kind)) return null;
@@ -130,15 +134,19 @@ function startRow(req, p, base) {
   const eff = picked(req, pick), r = sessionRows(eff), es = eff.preview.session;
   if (hides(r.brief) || hides(String(h.name || '')) || hides(String(s.tile || req.tile || ''))) return null;
   const home = homeOf(req);
-  const bodyFor = (ticks) => ({ ...allowBase(req, pick, 'once', '', ticks), ...pickBody(req, pick) }); // (the sheet's: sheetBody over allowBase)
+  const bodyFor = (ticks) => joinBody(allowBase(req, pick, 'once', '', ticks), pickBody(req, pick)); // (the sheet's: sheetBody over allowBase)
   const words = tick ? offerWords({ name: tick.name }) : null;
+  // the sign-in its Start accepts (D268): the sheet's red warning, on the row — the sign-in named from the person's
+  // own list by its id; no tick, and Start is the ordinary Start
+  const sw = signinWith(req, pick), with_ = sw ? offerWords({ name: sw.name }) : null;
   return { ...base, kind: 'start', title: base.title, label: 'Start', spoken: 'Start',
     chips: [h.name || h.id, pick.model ? `model ${pick.model}` : 'its default model', `mode ${mode.name || mode.id || 'its own default'}`, modeChip(es.asks === true)],
     line: String(s.tile || req.tile || ''),
     parts: [r.network, r.others, ...(home && home.mode !== 'own' ? ['A fresh home here: nothing from your home is visible to this tile.'] : []), r.briefBy].filter(Boolean),
     textLabel: 'What it will be told', text: r.brief, empty: '(nothing: it starts without a message)', byXbin: s.briefBy === 'xbin',
     body: bodyFor(null), seenText: true,
-    ...(tick ? { tick: { ...tick, line: words.line, warn: words.warn, body: bodyFor({ signin: true }) } } : {}) };
+    ...(tick ? { tick: { ...tick, line: words.line, warn: words.warn, body: bodyFor({ signin: true }) } } : {}),
+    ...(sw ? { signin: { id: sw.id, name: sw.name, fact: with_.fact, risk: with_.risk } } : {}) };
 }
 
 /**

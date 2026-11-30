@@ -248,8 +248,15 @@ export function allowSpoken(req, choice = 'once') {
  * could read is approved only by saying so (unseen); ticks {signin, trust} are a start's own lines, ticked (D230): never by default.
  */
 export function approveBody(req, choice = 'once', duration = '', ticks = null) {
-  const s = (req.kind === 'session' && req.preview && req.preview.session) || {}, use = !!(ticks && ticks.signin && s.signInId);
-  const unseen = { ...(sends(req).binary ? { unseen: true } : {}), ...(use ? { signin: true } : {}), ...(use && ticks.trust && s.signInTrust ? { trust: true, shown: 'signin+home' } : {}) }; // shown: what the trust line says trusting means (signins.TrustShown)
+  const s = (req.kind === 'session' && req.preview && req.preview.session) || {};
+  // a start whose Start accepts the sign-in it names (D268, signInWithStart): used unless its person chose to start
+  // without it — said as signin: false; an older xbind's start only with its line ticked (signin: true)
+  const withStart = s.signInWithStart === true && !!s.signInId, without = withStart && !!(ticks && ticks.without);
+  const use = withStart ? !without : !!(ticks && ticks.signin && s.signInId);
+  const unseen = { ...(sends(req).binary ? { unseen: true } : {}), ...(use && !withStart ? { signin: true } : {}), ...(without ? { signin: false } : {}),
+    ...(use && ticks && ticks.trust && s.signInTrust ? { trust: true, shown: 'signin+home' } : {}), // shown: what the trust line says trusting means (signins.TrustShown)
+    // the word that makes Start the acceptance, and the sign-in it accepts — xbind holds it to that one (D268)
+    ...(withStart ? { knows: [SIGNIN_START], seen: { signInId: String(s.signInId), net: String(s.net || '') } } : {}) };
   if (req.kind === 'mcp' && choice === 'tool') {
     const d = duration === 'hour' || duration === 'always' ? duration : CHOICES.duration.tool;
     return { grant: d, scope: 'tool', ...unseen };
@@ -258,6 +265,13 @@ export function approveBody(req, choice = 'once', duration = '', ticks = null) {
   const d = duration === 'hour' || duration === 'always' ? duration : CHOICES.duration[choice] || 'hour';
   return { grant: d, scope: choice === 'tile' ? 'tile' : 'call', ...unseen };
 }
+
+/**
+ * SIGNIN_START: the approve's word (knows) that approving a start accepts
+ * the saved sign-in its sheet named (D268; re-exported by
+ * agent-start-words.js, which says when it is sent).
+ */
+export const SIGNIN_START = 'signin-with-start';
 
 /** widerWords(req): the second step of the wider grant. */
 export function widerWords(req) {
@@ -305,7 +319,8 @@ export function sessionRows(req) {
     // a saved sign-in is OFFERED (xbind's signInId), never used by itself: the sheet's own line, unticked — the label drawn by the chrome
     // from the person's own list (agent-signins.js offerWords); without it the session runs on signIn. trust: xbind's trust question
     signin: typeof s.signInId === 'string' && s.signInId
-      ? { offer: true, id: s.signInId, name: who, without: s.signIn || '', trust: s.signInTrust && typeof s.signInTrust === 'object' ? s.signInTrust : null }
+      ? { offer: true, id: s.signInId, name: who, without: s.signIn || '', trust: s.signInTrust && typeof s.signInTrust === 'object' ? s.signInTrust : null,
+        ...(s.signInWithStart === true ? { withStart: true } : {}) } // (D268: the start's Start accepts it — a warning, no tick)
       : s.signIn === 'needed' && typeof s.provider === 'string' ? { harness: s.provider, name: who, text: `Needs your ${who} sign-in: without it the tile agent starts signed out.` } : null,
     mode: asks ? { tag: 'asks before acting', tone: '', text: 'It asks you before it edits a file or runs a command.', name: s.mode || '' }
       : { tag: 'acts without asking', tone: '', text: MODE_FACT, name: s.mode || '' },

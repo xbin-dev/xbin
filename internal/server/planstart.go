@@ -28,10 +28,11 @@ import (
 //
 // approved is the line's start as its person was shown it when it was
 // proposed (ChangeItem.Start), and the saved sign-in is read from THAT
-// (D230): the session gets the sign-in the approved line OFFERED only
-// where the person ticked it when they applied (use: "Use my … sign-in
-// for this session", unticked by default) — the open uses exactly that
-// one or refuses — and none otherwise. Never the one a fresh preview
+// (D230): the session gets the sign-in the approved line NAMED only where
+// the apply says so (use: the apply's signin [n] — this version's review
+// sends it for every ticked line that names one, whose tick accepts it,
+// D268; an older one for its ticked "Use my … sign-in") — the open uses
+// exactly that one or refuses — and none otherwise. Never the one a fresh preview
 // resolves at Apply: the person's default may have moved since. A tile an
 // earlier line creates for the person is offered their default where it
 // will be theirs alone (plannedSignIn), and judged for real by the open,
@@ -274,7 +275,7 @@ func (s *Server) previewStart(a planAgent, op delegation.ChangeOp, planned []del
 		}
 		shown = map[string]any{"tile": in.Tile, "provider": prov.ID, "providerName": prov.Name, "mode": mode, "asks": prov.Asks(mode),
 			"options": map[string]string{}, "prompt": in.Brief, "net": def.netFor(harness), "api": true, "vm": false, "gpu": "", "model": pick.Model, "name": "", "resume": false,
-			"from": pick.From}
+			"from": pick.From, "signInWithStart": true}
 		if pick.ModeNotTaken != "" {
 			shown["modeNotTaken"] = pick.ModeNotTaken
 		}
@@ -282,9 +283,9 @@ func (s *Server) previewStart(a planAgent, op delegation.ChangeOp, planned []del
 			shown["options"] = map[string]string{"model": pick.Model}
 		}
 		// what it runs on as things are, and — a tile this plan makes the
-		// person's own — their default saved sign-in, OFFERED like any
-		// start's (D230: the line's own tick): the open judges the tile
-		// itself once it exists
+		// person's own — their default saved sign-in, NAMED like any
+		// start's (D230; the line's tick accepts it, D268): the open judges
+		// the tile itself once it exists
 		if h, _ := def.of(harness); h.SignIn != "" {
 			shown["signIn"] = h.SignIn
 		}

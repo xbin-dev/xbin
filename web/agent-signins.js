@@ -204,6 +204,7 @@ export function trustWords(trust, harness = 'coding agent', without = '', all = 
       : 'Without it, the agent starts signed out — you can sign in on this tile.',
     line: "I trust this tile's source",
     unticked: 'Tick both, or the session starts without your sign-in.',
+    untrusted: 'Without it, the session starts without your sign-in.', // (D268: its Start accepts the sign-in, trust is this line)
     forbidden: t.allowed === false ? `${t.forbidden || "Trusting a tile's source is switched off for this workspace"}.` : '',
   };
 }
@@ -491,23 +492,37 @@ export function homeCopyWords(copy) {
 }
 
 /**
- * offerWords(signin): a start's "use my sign-in" line on xbin's approval
- * (sessionRows' signin: {offer, name, without}) — a session the workspace
- * agent starts never has the person's saved sign-in unless they tick this,
- * each time:
+ * offerWords(signin): a start's sign-in on xbin's approval (sessionRows'
+ * signin: {offer, name, without}) — a session the workspace agent starts
+ * has the person's saved sign-in only by their approval of that start:
  *
- *   runs    what the session runs on as it stands (without the sign-in)
- *   line    the line to tick (the sign-in's label is drawn after it)
- *   warn    why it is a warned line, in one sentence
+ *   runs      what the session runs on without the sign-in
+ *   line      an older xbind's start: the line to tick (the sign-in's label is drawn after it)
+ *   warn      …and why it is a warned line, in one sentence
+ *
+ * and where approving the start is accepting it (D268: signInWithStart) —
+ * a red warning, no tick:
+ *
+ *   fact      what the session runs on, stated (the sign-in's name drawn after it, a chip of its own)
+ *   risk      why that is a risk, in one sentence
+ *   optOut    the sheet's one quiet control to start without it
+ *   optedOut  what the sheet then says instead
+ *   optIn     the control that takes the opt-out back
  */
 export function offerWords(signin) {
   const name = (signin && signin.name) || 'coding agent';
   const w = signin && signin.without;
+  const runs = w === 'connector' ? "Runs on the workspace's model." : w === 'own' ? `Runs on this tile's own ${name} login.`
+    : w === 'needed' ? `Starts signed out: ${name} isn't served by the workspace's model here.` : "Runs without your saved sign-in.";
   return {
-    runs: w === 'connector' ? "Runs on the workspace's model." : w === 'own' ? `Runs on this tile's own ${name} login.`
-      : w === 'needed' ? `Starts signed out: ${name} isn't served by the workspace's model here.` : "Runs without your saved sign-in.",
+    runs,
     line: `Use my ${name} sign-in for this session`,
     warn: 'Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.',
+    fact: `This session runs on your ${name} sign-in.`,
+    risk: 'Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.',
+    optOut: 'Start without my sign-in',
+    optedOut: `Starts without your sign-in. ${runs}`,
+    optIn: 'Use my sign-in',
   };
 }
 

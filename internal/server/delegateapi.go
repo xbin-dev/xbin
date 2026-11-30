@@ -761,7 +761,7 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 	}
 	if r.ContentLength != 0 {
 		if err := DecodeJSON(r, &body); err != nil {
-			WriteError(w, http.StatusBadRequest, `need {grant?: "once" | "hour" | "always", scope?: "call" | "tile", unseen?: true, signin?: true, trust?: true, home?: "fresh" | "trust", via?: "notification", harness?, model?, mode?, remember?: true, continue?: false, knows?: [..], seen?: {signInId?, net?, harness?, mode?, textLen?}}`, delegationDocs)
+			WriteError(w, http.StatusBadRequest, `need {grant?: "once" | "hour" | "always", scope?: "call" | "tile", unseen?: true, signin?: true | false, trust?: true, home?: "fresh" | "trust", via?: "notification", harness?, model?, mode?, remember?: true, continue?: false, knows?: [..], seen?: {signInId?, net?, harness?, mode?, textLen?}}`, delegationDocs)
 			return
 		}
 	}
@@ -788,7 +788,7 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 		// show in full (the same rule the push offered it by)
 		if body.Via == viaNotification && found && cur.State == delegation.Pending {
 			ok, why := delegation.LockScreenOffer(cur)
-			if grant != delegation.GrantOnce || scope != "" || unseen || body.Signin || body.Trust || body.Harness != nil || body.Model != nil || body.Mode != nil || body.Remember {
+			if grant != delegation.GrantOnce || scope != "" || unseen || body.ticked() || body.Trust || body.Harness != nil || body.Model != nil || body.Mode != nil || body.Remember {
 				ok, why = false, "only an approval of this one call can be given from a notification"
 			}
 			if !ok {
@@ -813,19 +813,20 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 		var status int
 		var why string
 		chosen, redrawn, status, why = s.startPickOf(a, r.PathValue("id"), pickBody{Harness: body.Harness, Model: body.Model, Mode: body.Mode, Remember: body.Remember,
-			Continue: body.Continue, Knows: body.Knows, Signin: body.Signin, Seen: body.Seen})
+			Continue: body.Continue, Knows: body.Knows, Seen: body.Seen})
 		if why != "" {
 			refuseSeen(w, status, why)
 			return
 		}
 	}
-	// a start's sign-in lines, ticked: held to what the sheet showed, before anything is decided
-	basis, ok := s.approveTicksOn(w, a.user, r.PathValue("id"), redrawn, approve, body.signinTickBody)
+	// a start's sign-in — accepted with it (D268), or its line ticked — and its trust line: held to what the sheet
+	// showed, before anything is decided
+	basis, use, ok := s.approveTicksOn(w, a.user, r.PathValue("id"), redrawn, approve, body.signinTickBody, body.Knows, body.Seen)
 	if !ok {
 		return
 	}
 	req, ap, err := s.Delegation.DecideAs(a.user, r.PathValue("id"), delegation.Decision{Grant: grant, Scope: scope, Via: a.via,
-		Unseen: unseen, UseSignin: approve && body.Signin, From: body.Via, Device: device, Chosen: chosen, Preview: redrawn})
+		Unseen: unseen, UseSignin: use, From: body.Via, Device: device, Chosen: chosen, Preview: redrawn})
 	switch {
 	case errors.Is(err, delegation.ErrUnseenBody):
 		// say what would be approved: bytes of this size and hash, unread

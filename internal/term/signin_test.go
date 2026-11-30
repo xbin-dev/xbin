@@ -329,7 +329,7 @@ func TestSigninRule(t *testing.T) {
 		"approved, the sign-in's line not ticked":  {Approved: true, Provider: "fake", Mode: "ask"},
 		"approved without it, the trust line seen": {Approved: true, Provider: "fake", Mode: "ask", TrustAsked: true},
 	} {
-		if pl := asAgent(d); pl.saved != nil || pl.bound || !strings.Contains(pl.agentWhy, "only where you tick it") {
+		if pl := asAgent(d); pl.saved != nil || pl.bound || !strings.Contains(pl.agentWhy, "only where you approve its start with it") {
 			t.Errorf("her agent, %s: %+v", name, pl)
 		}
 	}
@@ -984,7 +984,7 @@ func TestSigninDelegateStartIsBoundToTheApprovedSignin(t *testing.T) {
 		t.Fatalf("approved with a sign-in that is gone: %d %v", code, err)
 	}
 	info, code, err = open("")
-	if err != nil || info.Signin == nil || info.Signin.Source == SigninSaved || !strings.Contains(info.Signin.Why, "only where you tick it") {
+	if err != nil || info.Signin == nil || info.Signin.Source == SigninSaved || !strings.Contains(info.Signin.Why, "only where you approve its start with it") {
 		t.Fatalf("approved, none named: %d %v %+v", code, err, info.Signin)
 	}
 	r.endSession(t, info.ID)
@@ -1283,7 +1283,7 @@ func TestSigninDelegateStartsAndTrust(t *testing.T) {
 	if err != nil || info.Signin == nil || info.Signin.Source != SigninSaved || info.Signin.Name != "" || info.Signin.ID != "" {
 		t.Fatalf("ticked on her own tile: %d %v %+v", code, err, info.Signin)
 	}
-	if all := seen(t, r.m, info.ID); bytes.Contains(all, []byte("Personal")) || !bytes.Contains(all, []byte("Using your saved sign-in, as you ticked on this start's approval.")) {
+	if all := seen(t, r.m, info.ID); bytes.Contains(all, []byte("Personal")) || !bytes.Contains(all, []byte("Using your saved sign-in, as you approved for this start.")) {
 		t.Fatalf("what the session says of its sign-in:\n%s", all)
 	}
 	if rows := f.used(); len(rows) != 1 || rows[0].Origin != "agent" {

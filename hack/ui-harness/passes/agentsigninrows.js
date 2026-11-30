@@ -1,24 +1,26 @@
 // hack/ui-harness/passes/agentsigninrows.js — a tile agent's start and its
-// coding agent's sign-in, decided in xbin's chrome (D266, D267): on
+// coding agent's sign-in, decided in xbin's chrome (D266, D267, D268): on
 // agentchrome.js's faked delegation (fakeDelegation: nothing is started),
 // with xbind's own sign-in store — the sheet's in-place card runs xbind's
 // guided sign-in on fakebin's `claude setup-token` (run.sh puts it first on
 // xbind's PATH), the rows name the saved sign-in from the person's own list.
+// The starts are in the shape this xbind files them: approving one is
+// accepting the saved sign-in it names (signInWithStart, D268).
 //
 // (a) the sheet's signed-out line: a start that would begin signed out says
 //     so above its buttons and makes "Start signed out — it will wait for
 //     you to sign in" the secondary; with no saved sign-in the card is in
-//     place — signed in through it, the saved sign-in's line is offered,
-//     unticked, and ticking it makes Start the primary again, and what
-//     Start sends carries it; started signed out, nothing of it is sent.
-// (c) the rows of Waiting for you: a start whose one sign-in decision is
-//     the saved sign-in's line has that line on its row — the sheet's
-//     words, the sign-in's name, its warning — unticked; a scripted click
-//     or one before it is armed ticks nothing, and it is forgotten when the
-//     list closes; where the start would begin signed out without it the
-//     row says so and Start is disabled until it is ticked; ticking re-arms
-//     the row's buttons; Start sends exactly what the sheet's Start sends
-//     with it ticked and unticked; with no saved sign-in to tick the row is
+//     place — signed in through it, the sheet names the sign-in as a red
+//     warning (no tick), the signed-out line goes and Start is the primary
+//     again, and what Start sends accepts it (knows signin-with-start, the
+//     sign-in shown in seen). "Start without my sign-in" — the sheet's one
+//     quiet control — says what it then runs on, brings the signed-out line
+//     back, makes Start wait again, and sends signin: false.
+// (c) the rows of Waiting for you: a start that names the sign-in offers
+//     Start like any other, the sign-in's warning and name on the row — no
+//     tick, no disabled Start, no opt-out; a click before the row is armed
+//     sends nothing; Start sends exactly what the sheet's Start sends; with
+//     a trust line it is Deny and Review…; with no saved sign-in the row is
 //     Deny and Review… and says why.
 // Light, 1280 and 430: signin-row-*.png, signin-sheet-*.png.
 'use strict';
@@ -33,10 +35,11 @@ const API = `${URL}/api/xbin/agent/signins`;
 const CODE = 'harness-code#harness-state'; // what fakebin's claude signs in with
 const TOKEN_MARK = 'sk-ant-oat01-harness';
 const BRIEF = 'Goal: export the crawl as CSV.\nDone when: the export test passes.';
-const ROW_OUT = 'Claude Code would start signed out. Tick your sign-in to start it here.'; // (SIGNED_OUT.row, agent-start-words.js)
 const ROW_HOLD = "Claude Code isn't signed in here — Review… to sign in";
 const SHEET_OUT = "Claude Code would start signed out, and your workspace agent can't sign it in. Use your sign-in for this session above, or sign in there. Started signed out, it waits for you to sign in, its brief held until you do.";
 const START_OUT = 'Start signed out — it will wait for you to sign in';
+const SHEET_WITHOUT = "Without your sign-in Claude Code would start signed out, and your workspace agent can't sign it in. Started signed out, it waits for you to sign in, its brief held until you do."; // (SIGNED_OUT.without)
+const FACT = 'This session runs on your Claude Code sign-in.', RISK = 'Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.'; // (offerWords)
 const HARNESSES = [{ id: 'claude', name: 'Claude Code', defaultMode: 'auto', modelsKnown: false, net: 'none',
   modes: [{ id: 'default', name: 'Default', asks: true }, { id: 'auto', name: 'Auto', asks: false }], models: [{ id: '' }, { id: 'sonnet', from: 'connector' }] }];
 const NOW = Date.now();
@@ -47,7 +50,7 @@ const start = (id, s = {}) => ({ id, user: 'admin', agent: 'system/agent', kind:
   summary: 'the agent\'s own words', body: JSON.stringify({ cwd: TILE, kind: 'agent', prompt: BRIEF }), bodyShown: true, bodySize: Buffer.byteLength(JSON.stringify({ cwd: TILE, kind: 'agent', prompt: BRIEF })),
   bodySha256: 'ab', state: 'pending', created: iso(-90000 + 100 * n++), expires: iso(86000000),
   preview: { class: 'session', tile: TILE, session: { tile: TILE, provider: 'claude', providerName: 'Claude Code', mode: 'auto', asks: false, model: 'sonnet', net: 'none', api: true,
-    signIn: 'connector', prompt: BRIEF, choices: { harnesses: HARNESSES }, from: { harness: 'default', model: 'default', mode: 'default' }, ...s } } });
+    signIn: 'connector', signInWithStart: true, prompt: BRIEF, choices: { harnesses: HARNESSES }, from: { harness: 'default', model: 'default', mode: 'default' }, ...s } } });
 
 async function agentSigninRows(browser) {
   const { check, done } = checker('agent-signin-rows');
@@ -106,108 +109,85 @@ async function agentSigninRows(browser) {
     const cardButtons = await page.$$eval(`${CARD} button`, (bs) => bs.map((b) => b.textContent.trim())).catch(() => []);
     check(cardButtons.includes('Sign in') && /Needs your Claude Code sign-in/.test(await text(`${SHEET} [data-row="signin"]`)), `${L} …and the sign-in card is right there (${cardButtons.join(' | ')})`);
     await shot(page, `signin-sheet-signed-out-card${tag}`, { fullPage: false });
-    // signed in through the card: xbind's guided sign-in — the link, the code — saved, and offered at once as the line, unticked
+    // signed in through the card: xbind's guided sign-in — the link, the code — saved, and named at once as what the session runs on
     await page.click(`${CARD} button.start`);
     await page.waitForSelector(`${CARD} input.code:not([disabled])`, { timeout: 20000 });
     check(/^https:\/\/claude\.com\/cai\/oauth\/authorize\?/.test(await page.getAttribute(`${CARD} a.open`, 'href') || ''), `${L} the card shows the CLI's link, read by xbind`);
     await page.fill(`${CARD} input.code`, CODE);
     await page.press(`${CARD} input.code`, 'Enter');
-    await page.waitForSelector(`${SHEET} input[data-signin]`, { timeout: 30000 });
+    await page.waitForSelector(`${SHEET} [data-row="signin"][data-signin-with-start="with"]`, { timeout: 30000 });
     const saved = (await claude()).signins;
     const sid = saved.length === 1 ? saved[0].id : '';
-    a = await allowOf();
-    check(saved.length === 1 && saved[0].default && (await page.$eval(`${SHEET} [data-row="signin"]`, (e) => e.dataset.signinId)) === sid && !(await page.$eval(`${SHEET} input[data-signin]`, (e) => e.checked))
-      && !!(await page.$(`${SHEET} [data-signed-out]`)) && a.label === START_OUT && !a.primary,
-      `${L} signed in on the sheet: one sign-in saved, offered at once as the line, unticked; still "${START_OUT}" until it is ticked (${JSON.stringify(saved.map((x) => [x.id, x.name, x.default]))} ${JSON.stringify(a)})`);
-    await page.waitForFunction(() => { const n = [...document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve').shadowRoot.querySelectorAll('[data-row="signin"] bx-agent-signin[view="name"]')][0];
-      return n && n.shadowRoot.querySelector('.label')?.dataset.known === 'true'; });
-    await shot(page, `signin-sheet-signed-out-saved${tag}`, { fullPage: false });
-    // ticked — the person's own click, once armed: Start is the primary again, and what it sends carries the sign-in
-    await armed(['bx-agent-dock', 'bx-agent-approve', 'input[data-signin]']);
-    await page.click(`${SHEET} input[data-signin]`);
     await page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve').shadowRoot.querySelector('[data-signed-out]'));
     a = await allowOf();
-    check(a.label === 'Start' && a.primary && !a.out, `${L} ticked: the line above the buttons goes, Start is the primary again (${JSON.stringify(a)})`);
-    await shot(page, `signin-sheet-ticked${tag}`, { fullPage: false });
+    const srow = await text(`${SHEET} [data-row="signin"]`);
+    check(saved.length === 1 && saved[0].default && (await page.$eval(`${SHEET} [data-row="signin"]`, (e) => e.dataset.signinId)) === sid && !(await page.$(`${SHEET} input[data-signin]`))
+      && /YOUR SIGN-IN/.test(srow) && srow.includes(FACT) && srow.includes(RISK) && /Start without my sign-in/.test(srow) && a.label === 'Start' && a.primary && !a.out,
+      `${L} signed in on the sheet: one sign-in saved, named at once as a red warning — no tick — and Start is the primary again (${JSON.stringify(saved.map((x) => [x.id, x.name, x.default]))} ${JSON.stringify(a)} / ${srow})`);
+    await page.waitForFunction(() => { const n = [...document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve').shadowRoot.querySelectorAll('[data-row="signin"] bx-agent-signin[view="name"]')][0];
+      return n && n.shadowRoot.querySelector('.label')?.dataset.known === 'true'; });
+    await shot(page, `signin-sheet-with-signin${tag}`, { fullPage: false });
     await armed(['bx-agent-dock', 'bx-agent-approve', 'button[data-allow]']);
     await page.click(`${SHEET} button[data-allow]`);
     await decided('n1');
-    check(/"signin":true/.test(body('n1')) && body('n1').includes(`"signInId":"${sid}"`), `${L} …and Start sends the sign-in, the one the sheet showed (${body('n1')})`);
+    check(body('n1').includes('"signin-with-start"') && !/"signin":/.test(body('n1')) && body('n1').includes(`"signInId":"${sid}"`), `${L} …and Start accepts the sign-in, the one the sheet showed (${body('n1')})`);
 
     // ---- (c) the rows, with the saved sign-in ----
     S.requests = [start('ra', { signInId: sid }), start('rb', { signIn: 'needed', signInId: sid }), start('sa', { signInId: sid }), start('sb', { signIn: 'needed', signInId: sid }),
       start('so', { signIn: 'needed', signInId: sid }), start('rt', { signInId: sid, signInTrust: { tile: TILE, basis: 'tb_rows', ownerKind: 'org', owner: 'sales', ownerName: 'Sales', editors: ['dev1'], allowed: true } })];
     await refresh(); await close(); await open(); await page.waitForSelector(row('rt'));
-    await settle();
-    const tickOf = (id) => page.$eval(`${row(id)} input[data-row-signin]`, (e) => ({ checked: e.checked, armed: e.getAttribute('aria-disabled') === 'false' })).catch(() => null);
     const startOf = (id) => page.$eval(`${row(id)} button[data-send]`, (b) => ({ label: b.textContent.trim(), disabled: b.disabled, primary: b.classList.contains('primary') })).catch(() => null);
-    for (const id of ['ra', 'rb']) {
-      const line = await text(`${row(id)} [data-row-tick]`), warn = await text(`${row(id)} [data-row-tick-warn]`);
-      const name = await page.evaluate((i) => { const li = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-needs').shadowRoot.querySelector(`li[data-id="${i}"]`);
-        const n = li && li.querySelector('[data-row-tick] bx-agent-signin[view="name"]'); return n ? { sid: n.getAttribute('sid'), known: n.shadowRoot.querySelector('.label')?.dataset.known, label: n.shadowRoot.textContent.trim() } : null; }, id);
-      check(JSON.stringify(await acts(id)) === '["Deny","Review…","Start"]' && (await tickOf(id)).checked === false && line.startsWith('Use my Claude Code sign-in for this session')
-        && name && name.sid === sid && name.known === 'true' && name.label === saved[0].name && /YOUR SIGN-IN/.test(warn) && /could expose your sign-in/.test(warn),
-        `${L} ${id}: its one sign-in decision on its row — the sheet's line, the sign-in named from your list, its warning — unticked; Deny, Review…, Start (${line} / ${JSON.stringify(name)})`);
-    }
-    check((await startOf('ra')).disabled === false && !(await page.$(`${row('ra')} [data-row-signed-out]`)), `${L} ra runs on the workspace's model either way: Start is there, unticked`);
-    check((await startOf('rb')).disabled === true && (await text(`${row('rb')} [data-row-signed-out]`)) === ROW_OUT, `${L} rb would start signed out: "${ROW_OUT}", Start disabled until the tick (${JSON.stringify(await startOf('rb'))})`);
-    check(JSON.stringify(await acts('rt')) === '["Deny","Review…"]' && !(await page.$(`${row('rt')} input[data-row-signin]`)), `${L} the sign-in's line with a trust line: the sheet's — Deny and Review… (${(await acts('rt')).join(' | ')})`);
-    check(!(await text(TRAY)).includes('·'), `${L} no "·" in the list with its ticks`);
-    const lay = await page.$eval(row('rb'), (li) => { const t = li.querySelector('.tx').getBoundingClientRect(), x = li.querySelector('.acts').getBoundingClientRect(); return { right: x.left >= t.right - 1, below: x.top >= t.bottom - 1 }; });
-    check(width >= 640 ? lay.right : lay.below, `${L} the row's actions ${width >= 640 ? 'at its end' : 'under its text'} with the tick (${JSON.stringify(lay)})`);
-    check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${L} no horizontal scroll`);
-    await shotEl(page, row('rb'), `signin-row-tick-off${tag}`);
-    await shot(page, `signin-rows${tag}`, { fullPage: false });
-    // Start, disabled, sends nothing; a script's click and an early one tick nothing
+    // a click the moment the list shows sends nothing (the row's Start is armed like the sheet's)
     await page.click(`${row('rb')} button[data-send]`, { force: true });
-    await page.$eval(`${row('rb')} input[data-row-signin]`, (e) => e.click());
     await page.waitForTimeout(150); // (a negative)
-    check(sentTo(/\/rb\/approve$/).length === 0 && (await tickOf('rb')).checked === false, `${L} a click on the disabled Start sends nothing; a scripted click ticks nothing`);
-    await close(); await open();
-    await page.click(`${row('rb')} input[data-row-signin]`, { force: true });
-    check((await tickOf('rb')).checked === false, `${L} a click the moment the list shows ticks nothing (${JSON.stringify(await tickOf('rb'))})`);
-    // the person's own click, once armed: ticked, the line goes, Start comes — and waits a moment again
-    await armed(['bx-agent-dock', 'bx-agent-needs', 'li[data-id="rb"] input[data-row-signin]']);
-    await page.click(`${row('rb')} input[data-row-signin]`);
-    check((await tickOf('rb')).checked && !(await page.$(`${row('rb')} [data-row-signed-out]`)) && (await startOf('rb')).disabled === false, `${L} ticked by your own click: the signed-out line goes, Start is enabled`);
-    await shotEl(page, row('rb'), `signin-row-tick-on${tag}`);
-    await page.click(`${row('rb')} button[data-send]`, { force: true });
-    await page.waitForTimeout(150);
-    check(sentTo(/\/rb\/approve$/).length === 0, `${L} …and waits a moment again: a click right after the tick sends nothing`);
+    check(sentTo(/\/rb\/approve$/).length === 0, `${L} a click the moment the list shows sends nothing`);
     await settle();
+    for (const id of ['ra', 'rb']) {
+      const warn = await text(`${row(id)} [data-row-signin-with]`), risk = await text(`${row(id)} [data-row-signin-risk]`);
+      const name = await page.evaluate((i) => { const li = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-needs').shadowRoot.querySelector(`li[data-id="${i}"]`);
+        const n = li && li.querySelector('[data-row-signin-with] bx-agent-signin[view="name"]'); return n ? { sid: n.getAttribute('sid'), known: n.shadowRoot.querySelector('.label')?.dataset.known, label: n.shadowRoot.textContent.trim() } : null; }, id);
+      check(JSON.stringify(await acts(id)) === '["Deny","Review…","Start"]' && !(await page.$(`${row(id)} input[data-row-signin]`)) && !(await page.$(`${row(id)} [data-signin-without]`))
+        && /YOUR SIGN-IN/.test(warn) && warn.includes(FACT) && risk === RISK && name && name.sid === sid && name.known === 'true' && name.label === saved[0].name
+        && (await startOf(id)).disabled === false && !(await page.$(`${row(id)} [data-row-signed-out]`)),
+        `${L} ${id}: Start like any other, the sign-in's warning and name on the row — no tick, no opt-out (${warn} / ${JSON.stringify(name)} / ${JSON.stringify(await startOf(id))})`);
+    }
+    check(JSON.stringify(await acts('rt')) === '["Deny","Review…"]' && !(await page.$(`${row('rt')} [data-row-signin-with]`)), `${L} with a trust line, trusting is the sheet's: Deny and Review… (${(await acts('rt')).join(' | ')})`);
+    check(!(await text(TRAY)).includes('·'), `${L} no "·" in the list with its sign-ins`);
+    const lay = await page.$eval(row('rb'), (li) => { const t = li.querySelector('.tx').getBoundingClientRect(), x = li.querySelector('.acts').getBoundingClientRect(); return { right: x.left >= t.right - 1, below: x.top >= t.bottom - 1 }; });
+    check(width >= 640 ? lay.right : lay.below, `${L} the row's actions ${width >= 640 ? 'at its end' : 'under its text'} with the sign-in's warning (${JSON.stringify(lay)})`);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${L} no horizontal scroll`);
+    await shotEl(page, row('rb'), `signin-row-with-signin${tag}`);
+    await shot(page, `signin-rows${tag}`, { fullPage: false });
     await page.click(`${row('rb')} button[data-send]`);
-    check(await gone('rb') && /"signin":true/.test(body('rb')), `${L} rb started from its row, ticked (${body('rb')})`);
-    // never remembered: ticked, the list closed and opened again — unticked
-    await settle();
-    await armed(['bx-agent-dock', 'bx-agent-needs', 'li[data-id="ra"] input[data-row-signin]']);
-    await page.click(`${row('ra')} input[data-row-signin]`);
-    const was = (await tickOf('ra')).checked;
-    await close(); await open(); await page.waitForSelector(row('ra'));
-    check(was && (await tickOf('ra')).checked === false, `${L} a tick is forgotten when the list closes (ticked ${was}, then ${JSON.stringify(await tickOf('ra'))})`);
+    check(await gone('rb') && body('rb').includes('"signin-with-start"') && !/"signin":/.test(body('rb')) && body('rb').includes(`"signInId":"${sid}"`), `${L} rb started from its row, on the sign-in it names (${body('rb')})`);
     await settle();
     await page.click(`${row('ra')} button[data-send]`);
-    check(await gone('ra') && !/"signin"/.test(body('ra')), `${L} ra started from its row, unticked: nothing of the sign-in sent (${body('ra')})`);
+    check(await gone('ra') && body('ra').includes('"signin-with-start"'), `${L} ra started from its row (${body('ra')})`);
     await close();
 
-    // ---- the sheet's twins: one body for the row's Start and the sheet's, in each tick state ----
+    // ---- the sheet's twins: one body for the row's Start and the sheet's ----
     await review('sa'); await armed(['bx-agent-dock', 'bx-agent-approve', 'button[data-allow]']);
     await page.click(`${SHEET} button[data-allow]`); await decided('sa');
-    check(body('ra') === body('sa') && /"knows":\[[^\]]*"seen-text"/.test(body('ra')), `${L} unticked: the row's Start sends exactly what the sheet's sends (${body('ra')}${body('ra') === body('sa') ? '' : ` vs ${body('sa')}`})`);
+    check(body('ra') === body('sa') && /"knows":\[[^\]]*"seen-text"/.test(body('ra')), `${L} the row's Start sends exactly what the sheet's sends (${body('ra')}${body('ra') === body('sa') ? '' : ` vs ${body('sa')}`})`);
     await review('sb');
     a = await allowOf();
-    check(!!(await page.$(`${SHEET} [data-signed-out]`)) && a.label === START_OUT && !a.primary, `${L} with a saved sign-in, unticked: the sheet's signed-out line, "${START_OUT}" the secondary (${JSON.stringify(a)})`);
-    await armed(['bx-agent-dock', 'bx-agent-approve', 'input[data-signin]']);
-    await page.click(`${SHEET} input[data-signin]`);
-    a = await allowOf();
-    check(a.label === 'Start' && a.primary && !(await page.$(`${SHEET} [data-signed-out]`)), `${L} …ticked: Start, the primary (${JSON.stringify(a)})`);
+    check(!(await page.$(`${SHEET} [data-signed-out]`)) && a.label === 'Start' && a.primary, `${L} on the sign-in it names, it starts signed in: Start, the primary (${JSON.stringify(a)})`);
     await armed(['bx-agent-dock', 'bx-agent-approve', 'button[data-allow]']);
     await page.click(`${SHEET} button[data-allow]`); await decided('sb');
-    check(body('rb') === body('sb'), `${L} ticked: the row's Start sends exactly what the sheet's sends (${body('rb')}${body('rb') === body('sb') ? '' : ` vs ${body('sb')}`})`);
-    // started signed out — the sheet's choice: nothing of the sign-in is sent
+    check(body('rb') === body('sb'), `${L} …the row's Start and the sheet's: one body (${body('rb')}${body('rb') === body('sb') ? '' : ` vs ${body('sb')}`})`);
+    // "Start without my sign-in" — the sheet's one quiet control: it says what it runs on then, the signed-out line comes back, Start waits again
     await review('so'); await armed(['bx-agent-dock', 'bx-agent-approve', 'button[data-allow]']);
-    check((await allowOf()).label === START_OUT, `${L} so: "${START_OUT}"`);
+    await page.click(`${SHEET} [data-signin-without="out"]`);
+    await page.waitForSelector(`${SHEET} [data-signed-out]`);
+    a = await allowOf();
+    const optRow = await text(`${SHEET} [data-row="signin"]`);
+    const waits = await page.$eval(`${SHEET} button[data-allow]`, (b) => b.getAttribute('aria-disabled'));
+    check((await text(`${SHEET} .banner[data-signed-out]`)) === SHEET_WITHOUT && a.label === START_OUT && !a.primary && /^Starts without your sign-in\./.test(optRow) && /Use my sign-in/.test(optRow) && waits === 'true',
+      `${L} opted out: "${optRow}", the signed-out line, "${START_OUT}" the secondary — and it waits again (${JSON.stringify(a)} ${waits})`);
+    await shot(page, `signin-sheet-optout${tag}`, { fullPage: false });
+    await armed(['bx-agent-dock', 'bx-agent-approve', 'button[data-allow]']);
     await page.click(`${SHEET} button[data-allow]`); await decided('so');
-    check(!!sentTo(/\/so\/approve$/).length && !/"signin"/.test(body('so')), `${L} started signed out from the sheet: no sign-in sent (${body('so')})`);
+    check(/"signin":false/.test(body('so')) && body('so').includes('"signin-with-start"'), `${L} started without the sign-in: signin: false, said (${body('so')})`);
 
     S.requests = []; await refresh();
     for (const sg of (await claude()).signins) await ctx.request.delete(`${API}/${sg.id}`);

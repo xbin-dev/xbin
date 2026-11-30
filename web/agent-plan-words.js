@@ -68,6 +68,7 @@ export function planTicks(cs) {
   const ticks = [], asked = !!(cs && cs.from);
   for (const it of items(cs)) {
     if (CHOICES.warnedStartUnticked && it.warnings && it.warnings.length) continue;
+    if (namesSignin(it)) continue; // its tick is the acceptance of the person's sign-in (D268): theirs to make
     if (it.admin && !asked) continue;
     if (canTick(cs, ticks, it)) ticks.push(it.n);
   }
@@ -169,6 +170,33 @@ export function waitingWords(cs) {
 
 /** closingWords: what the results say while they close themselves. */
 export const closingWords = 'Applied. This closes by itself — each line’s outcome stays in the conversation.';
+
+/**
+ * namesSignin(item): an agent.start line whose tick accepts the person's
+ * saved sign-in it names (D268: xbind's start.signInWithStart and
+ * start.signInId) — warned on the line, and unticked when the review opens.
+ */
+export function namesSignin(item) {
+  const s = item && item.kind === 'agent.start' && item.start;
+  return !!(s && s.signInWithStart === true && typeof s.signInId === 'string' && s.signInId);
+}
+
+/**
+ * signinLines(cs, ticks, lines): what an Apply sends of the start lines'
+ * sign-ins — {signin: [n…], trust: [n…]} among the lines ticked. A line
+ * that names its sign-in (namesSignin) is accepted by its tick unless its
+ * person chose to start it without (lines[n].without); a line an older
+ * xbind proposed only where its own line was ticked (lines[n].signin). The
+ * trust line goes only with the sign-in (lines[n].trust).
+ */
+export function signinLines(cs, ticks, lines = {}) {
+  const on = (n) => {
+    const it = items(cs)[n - 1], l = lines[n] || {};
+    return namesSignin(it) ? !l.without : !!l.signin;
+  };
+  const signin = ticks.filter(on);
+  return { signin, trust: signin.filter((n) => !!(lines[n] && lines[n].trust)) };
+}
 
 /** startRows(item): an agent.start line as a single start's sheet draws it (sessionRows) — from xbind's `start`. */
 export function startRows(item) {

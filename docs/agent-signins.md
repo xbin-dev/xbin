@@ -124,8 +124,8 @@ So xbind decides, itself, at every start:
 1. **It is your own session**: opened by your signed-in browser, app or
    device. Never by an admin viewing as you, a tile's own credentials (a
    frame, a backend, a terminal's token), or the root token. A session
-   **your workspace agent** starts has a sign-in only where you ticked it
-   for that start (below).
+   **your workspace agent** starts has a sign-in only by your approval of
+   that start (below).
 2. **Sandboxes are on**, the workspace's switch is on, the connector
    isn't the only one allowed to serve, and you didn't choose it.
 3. **The default is on.** On a tile whose source is only your own — you
@@ -216,65 +216,93 @@ sessions there that run on a saved sign-in.
 **Your workspace agent never gets your sign-in by itself.** It directs a
 session it starts — it writes the session's prompts and reads what the
 session prints — so what it tells the coding agent could expose a sign-in
-that session holds.
+that session holds. **Approving the start is accepting that it uses your
+sign-in** (D268): your own click on that start, in xbin's chrome, each
+time.
 
 - A start your **"start without asking"** preference lets through
-  **never has your sign-in**, on any tile — your own included. There is
-  no setting that changes this.
-- A start **you approve** shows, on xbin's own sheet, what the session
-  runs on as it stands ("Runs on the workspace's model.") and — when you
-  have a sign-in saved — a line of its own, **unticked**, in the warned
-  style: "Use my Claude Code sign-in ‹label› for this session — Your
-  workspace agent directs this session: what it tells the coding agent
-  could expose your sign-in." Tick it and that sign-in, and no other,
-  goes into that one session. The next start asks again. Where that line
-  is the only thing the start asks of its sign-in (no trust line), its row
-  in the dock's **Waiting for you** has the same line, unticked, and you
-  can start it there; where the coding agent would start signed out
-  without it, the row says so and its Start waits for the tick. Starting
-  signed out, and anything with a trust line, is the sheet's (Review…).
+  **never has your sign-in**, on any tile — your own included: nobody
+  accepted anything. There is no setting that changes this.
+- A start **you approve** that would run on your saved sign-in — where a
+  session you opened yourself on that tile would (below) — says so on
+  xbin's own sheet, as a red warning and no tick: **YOUR SIGN-IN** "This
+  session runs on your Claude Code sign-in." with the sign-in's name from
+  your own list as a chip of its own, and "Your workspace agent directs it
+  and reads what it prints, so what it tells the coding agent could expose
+  your sign-in." Its **Start** is the ordinary Start, and it puts that
+  sign-in, and no other, into that one session. The next start asks
+  again. The approval names the sign-in the sheet showed: if another is
+  offered by the time you click (you saved a new default, the old one was
+  removed), nothing is decided and the sheet shows it as it is now.
+- **Start without my sign-in** — one quiet control under the warning, on
+  the sheet only — starts it without: the sheet then says what it runs on
+  instead ("Starts without your sign-in. Runs on the workspace's model."),
+  **Use my sign-in** takes it back, and Start waits a moment again either
+  way. Where the coding agent would then start signed out, the sheet says
+  so above its buttons and Start is **Start signed out — it will wait for
+  you to sign in**.
+- Its row in the dock's **Waiting for you** offers **Start** like any
+  other start, with the same warning and the sign-in's name on the row;
+  starting without it is the sheet's (Review…).
+- **When it would go in** is decided as for your own session there: the
+  rule above (your session, sandboxes, the switch, a tile whose source is
+  only yours or that you trust, a sign-in that is neither refused nor
+  expired) and who serves the coding agent — where the workspace's rule
+  (connector-first, connector-only, an org's private-models rule) or your
+  own choice gives it the workspace's model, a session of yours there runs
+  on no saved sign-in, and neither does the start: its sheet names none,
+  and runs on the model. Under the default rule (your own sign-in first) a
+  session of yours there carries your saved sign-in, and so does the
+  start you approve. Where the CLI is also signed in on its own in the
+  home it mounts (Codex's `auth.json`), the session runs on that login, as
+  yours would, and says so.
 - A saved sign-in its coding agent **refused** or that **expired** is not
-  offered as the line: the start shows what it runs on without it — and,
-  where that is signed out, the sign-in card in place.
-- On a tile that isn't only yours the **trust line** sits under it —
-  "I trust this tile's source", unticked, tickable only together with
-  the first, and only once everyone who can change the tile has been
-  shown. Tick both, or the session starts without your sign-in:
-  approving a start never implies using your sign-in, and never implies
-  trust.
-- Left unticked, the session runs on the workspace's model with a coding
-  agent it serves — the default for a start your agent proposes. Where
-  the chosen coding agent can't run that way, the sheet says so before
-  Start ("Starts signed out: …").
-- A start on a tile the same plan creates as your own offers the line
-  like any other.
-- **Where the chosen coding agent would start signed out** — nothing
-  serves it without a sign-in, and none is ticked — the sheet says so
-  above its buttons, and starting anyway is the secondary choice, in its
-  own words: **Start signed out — it will wait for you to sign in**. The
-  remedies are on the sheet: your saved sign-in's line, or — with none
-  saved — the sign-in card right there; once you saved one, its line is
-  offered, unticked, as above. Changing the coding agent looks again.
+  named: the start shows what it runs on without it — and, where that is
+  signed out, the sign-in card in place.
+- On a tile that isn't only yours the **trust line** sits under the
+  warning — "I trust this tile's source", unticked, and only tickable once
+  everyone who can change the tile has been shown. Trust is a separate,
+  lasting answer about the tile: Start alone never implies it, so a start
+  approved without the trust line ticked runs without your sign-in, and
+  its row in Waiting for you is Deny and Review….
+- A start that would start signed out with nothing saved shows the
+  sign-in card on the sheet; once you saved one there, the sheet names it
+  as above. Changing the coding agent looks again.
+- **A Try again** of a start that failed (D250) is decided like an
+  approval: its sheet names the sign-in, and Try again uses it unless you
+  choose to start without it. **A follow-up** to a session your agent
+  started (continuing it, D251) carries what that session carries — its
+  sign-in a chip, nothing new accepted.
+- **A plan's start line** that names your sign-in says so on the line,
+  with the same warning, and starts unticked: your tick on that line,
+  armed like Allow, is the acceptance; the line has the same quiet
+  control to start it without. A start on a tile the same plan creates as
+  your own names it like any other.
+- An approval from a page or an app made before this (v0.3.87 and
+  earlier) means what it meant: its sign-in went in only where its line
+  was ticked. A start filed before an xbind took this rule keeps its line
+  to tick on the sheet.
 - **A session your agent started, on its own sign-in card** (D267): a
   session that came up signed out shows the card in the tile's Agent
   tab, which says "Your workspace agent started this session and reads
   what it prints" (and that a brief it couldn't take signed out is sent
   once it is signed in) and offers **Use my ‹label› sign-in in this session**
   (or, with none saved, **Sign in and use it in this session**) — your
-  click, a moment after it shows, never Enter. That act is the tick, for
-  that session: the session restarts on that sign-in, judged by the rule
-  above (on a tile that isn't only yours the trust card asks first), and
-  a later restart keeps it. Nobody but you can do it — not your agent, a
-  session's or a tile's token, an admin viewing as you, the root token —
-  and what your agent reads of the session still names no sign-in.
+  click, a moment after it shows, never Enter. That act is the
+  acceptance, for that session: the session restarts on that sign-in,
+  judged by the rule above (on a tile that isn't only yours the trust card
+  asks first), and a later restart keeps it. Nobody but you can do it —
+  not your agent, a session's or a tile's token, an admin viewing as you,
+  the root token — and what your agent reads of the session still names
+  no sign-in.
 
 Your agent is told only that a saved sign-in exists — never its name, in
 `start-defaults`, in the providers list or in what it reads of a session
-it started. **What remains when you do tick it**: your agent can steer
-that session — ask it to print its environment, to write the sign-in to
-a file in the tile — and masking what the session prints is best-effort
-(a file written in the tile is not masked at all). Tick it for a start
-whose brief you have read.
+it started. **What remains when you approve one on it**: your agent can
+steer that session — ask it to print its environment, to write the
+sign-in to a file in the tile — and masking what the session prints is
+best-effort (a file written in the tile is not masked at all). Approve a
+start on your sign-in when you have read its brief.
 
 Workspace admins are not counted among the people who "can change" a
 tile: an admin can change any tile, its grants and the workspace itself.
@@ -289,7 +317,7 @@ once it ended (an admin viewing as you sees the entry, not what was said:
 
 A restart keeps what the session was started with and never adds to it:
 one started without a saved sign-in stays without, one your agent started
-keeps exactly what your tick put in — or nothing. (After you trust a tile, the Agent tab
+keeps exactly what your approval put in — or nothing. (After you trust a tile, the Agent tab
 restarts your own session there — one you opened on your default — and
 that restart uses it.) The one exception is your own act on the
 session's sign-in card: the restart it makes names the sign-in you chose
@@ -300,7 +328,8 @@ place (D267).
 because someone else could change the tile get the question instead: the
 next time you open the Agent tab there, the card asks. Nothing is trusted
 for you. A session your workspace agent starts, which used your sign-in
-when you approved the start, now uses it only when you tick the line. Your own tiles that nobody else can change keep working as they
+when you approved the start, then used it only when you ticked its line;
+since D268 approving the start is accepting it again, the sheet saying so. Your own tiles that nobody else can change keep working as they
 did; tiles owned by an org, the workspace or another person — where the
 old rule used your sign-in if nobody else could change them — now ask
 once.
@@ -332,7 +361,7 @@ once.
 | A tile's own code (backend, frame) | no: `data/` is in no sandbox, the routes refuse tile credentials — it reaches a sign-in only by running inside your coding-agent session, as above |
 | **Code that runs in your own session** | **yes**: the coding agent, its tools, the project's hooks and scripts share its environment. The same was always true of a login in `$HOME`, which is the broader credential. |
 | **The coding agent's model** | **yes**: it can run a command that prints the credential and read the answer. It is the credential's own vendor unless you pointed the agent elsewhere. |
-| **Your workspace agent's model** | never by default: a session it starts has your sign-in only where you ticked "Use my … sign-in for this session" on that start's approval — and then **it can**: it prompts that session and reads its results. Masking (next row) lowers the chance; it does not prevent a session that is asked to from handing the credential over in a form xbind doesn't recognise. |
+| **Your workspace agent's model** | never by itself: a session it starts has your sign-in only where you approved that start on it (the sheet's warning, D268; never a start without asking) — and then **it can**: it prompts that session and reads its results. Masking (next row) lowers the chance; it does not prevent a session that is asked to from handing the credential over in a form xbind doesn't recognise. |
 | What xbind keeps of a session (events to pages, history, your agent's `tile_agent_result`, logs, backups of them) | masked, **not guaranteed**: xbind replaces the credential with `[saved sign-in]` on the joined text of each stream — as it is, with anything between its characters (spaces, newlines), as base64, hex or `%XX` — and masks anything shaped like a harness credential (`sk-…`, `AIza…`). That catches a tool that printed its environment. It cannot catch every encoding, and it is not a boundary: treat a session that holds your sign-in as able to disclose it. |
 | **The coding agent's own files in your home** | **not masked**: Claude Code and Codex keep their own transcripts (`~/.claude/projects/`, `~/.codex/sessions/`) — xbind needs them there to resume a conversation. If a tool printed the credential, it is in those files, where your sessions on your own tiles and the tiles you trust can read it (a tile you haven't trusted has a fresh home and sees none of it). If that happened: remove the sign-in here, revoke it at its vendor, and delete that transcript. |
 | **Your home, shared by your own and your trusted tiles** | **closed** on a tile that isn't only yours and that you haven't trusted: your sessions there have a *fresh* home of their own, nothing of your real home in it, neither read nor written ([your home on a tile that isn't only yours](#your-home-on-a-tile-that-isnt-only-yours)). So code there can't read a `claude auth login` kept in `$HOME`, an SSH key, a `~/.netrc` or the transcripts of the row above, nor leave a `~/.claude/settings.json` hook, a `~/.gitconfig` setting or a `~/.bashrc` line that runs later on your own tiles. On a tile you trust it can do both. |
@@ -571,14 +600,16 @@ One element, `<bx-agent-signin>`, in xbin's own chrome:
   must sign in first. The agent's page only names the coding agent
   (`xbin:agent-open-signin`): the card is drawn by xbin's chrome, so no
   link, code or key passes through the agent or its page. The approval
-  sheet and a plan's start line say what the session runs on, and offer
-  your saved sign-in as an unticked line — with the trust line under it
-  where the tile isn't only yours.
+  sheet and a plan's start line say what the session runs on: your saved
+  sign-in, as a red warning that approving the start accepts (D268) —
+  with the trust line under it where the tile isn't only yours.
 - **The app (iOS)** uses a saved sign-in like every other client — it is
   xbind that puts it into the session — and shows what a session signs in
-  with, a refused one as refused. Its start sheet offers your saved
-  sign-in as the same unticked line where the tile is only yours (where
-  it isn't, the line and its trust line are ticked on the web), and a
+  with, a refused one as refused. Its start sheet still offers your saved
+  sign-in as an unticked line where the tile is only yours (where it
+  isn't, the line and its trust line are ticked on the web) — the app
+  doesn't take D268's rule yet, and its approval means what it always
+  did: the sign-in only where ticked — and a
   session your workspace agent started that came up signed out offers
   "Use my … sign-in in this session" on its screen (D267). Saving one and
   trusting a tile are done on the web.
