@@ -81,7 +81,7 @@ async function agentSigninRows(browser) {
     const open = async () => { if (!(await page.$(TRAY))) await page.click(`${DOCK} [data-needs]`); await page.waitForSelector(`${TRAY} .hd`); };
     const close = async () => { if (await page.$(TRAY)) await page.click(`${DOCK} [data-needs]`); await page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-needs')); };
     const settle = () => page.waitForTimeout(700); // CHOICES.armMs, and a little
-    const acts = (id) => page.$$eval(`${row(id)} .acts button`, (bs) => bs.map((b) => b.textContent.trim())).catch(() => []);
+    const acts = (id) => page.$$eval(`${row(id)} .acts button:not([data-ask-changes])`, /* (D269: the words, agentdecide.js) */ (bs) => bs.map((b) => b.textContent.trim())).catch(() => []);
     const gone = (id) => page.waitForFunction((i) => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-needs')?.shadowRoot.querySelector(`li[data-id="${i}"]`), id, { timeout: 5000 }).then(() => true, () => false);
     const review = async (id) => { await page.evaluate((i) => { document.querySelector('bx-agent-dock').review('request', i); }, id); await page.waitForSelector(`${SHEET} [role="dialog"]`); };
     const decided = (id) => afterDecision(page, S, id); // (the dock then shows the next that waits: put off — agentchrome-settle.js)

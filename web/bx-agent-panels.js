@@ -46,7 +46,8 @@ import { LitElement, html, css, nothing, repeat } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore } from '/vendor/agent-chrome-store.js';
-import { WidenGuard, shown, hiddenLine, signinName } from '/vendor/bx-agent-approve.js';
+import { WidenGuard, shown, hiddenLine, signinName, noteBox } from '/vendor/bx-agent-approve.js';
+import { NOTE, GROUP, pickable, pickSig, barFor, groupsOf, outcome } from '/vendor/agent-decide-words.js';
 import { uncovered } from '/vendor/agent-armed.js';
 import '/vendor/bx-agent-permits.js';
 import { standingRow, STANDING_NOTE, didByDay, DID_FILTERS, DID_NOTE, clock, stateWords, setupSteps, SETUP_INTRO, dockState, sessionModes, notOffered, MODE_DEFAULT, netPrefs, CHOICES, stopWords } from '/vendor/agent-chrome-words.js';
@@ -65,7 +66,9 @@ class StoreView extends LitElement {
 }
 
 export class BxAgentNeeds extends StoreView {
-  static properties = { _err: { state: true }, _busy: { state: true }, _all: { state: true }, _stop: { state: true }, _rowErr: { state: true }, _ticked: { state: true } };
+  static properties = { _err: { state: true }, _busy: { state: true }, _all: { state: true }, _stop: { state: true }, _rowErr: { state: true }, _ticked: { state: true },
+    _notes: { state: true }, // _notes: the rows whose "Ask for changes…" is open, id → the words so far (D269)
+    _sel: { state: true }, _done: { state: true } }; // _sel: the rows selected, id → what each was selected for (pickSig); _done: a group decision's outcome, as parts
   static styles = [chromeCss, css`:host { display: block; background: var(--bx-panel-2, #262730); border-bottom: 1px solid var(--bx-border-strong, #666A7E);
     box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6)); max-height: 60vh; overflow: auto; }
     .hd { padding: 8px 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .hd h3 { color: var(--bx-text, #E9EAF0); } .hd .grow { flex: 1; }
@@ -76,7 +79,12 @@ export class BxAgentNeeds extends StoreView {
     .line { overflow-wrap: anywhere; white-space: pre-wrap; }
     pre.body.row { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; }
     .opening { margin-top: 4px; } .banner { margin: 0 12px 8px; }
-    label.tick { display: flex; gap: 6px; align-items: flex-start; margin-top: 4px; } label.tick input { margin-top: 3px; flex: none; }`];
+    label.tick { display: flex; gap: 6px; align-items: flex-start; margin-top: 4px; } label.tick input { margin-top: 3px; flex: none; }
+    .notebox { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; } .notebox textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 3.5em; }
+    /* a selection (D269): a box at a row's start, the bar over the list, a run of one conversation's requests under one header */
+    .list > li > input.pick { flex: none; margin-top: 4px; } .list > li.grp { padding-top: 6px; padding-bottom: 0; border-bottom: 0; }
+    .bar { position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 12px; margin: 0 0 8px;
+      background: var(--bx-selection, #262C5C); border-top: 1px solid var(--bx-accent, #8C9BFF); border-bottom: 1px solid var(--bx-accent, #8C9BFF); } .bar .grow, .grp .grow { flex: 1; min-width: 0; }`];
 
   // _over: the rows whose text box overflows as laid out now (measured after each render and on every resize — a row
   // not measured yet counts as overflowing); _end: the shown-whole rows whose box was scrolled to its end (D252);
@@ -86,7 +94,8 @@ export class BxAgentNeeds extends StoreView {
   // for them; the tick answers as the sheet's does (WidenGuard: their own click, a moment after it shows, never Enter)
   constructor() {
     super(); this._err = ''; this._busy = ''; this._all = new Set(); this._shownAt = new WeakMap(); this._order = ''; this._over = new Map(); this._end = new Set(); this._fitsWas = new Map(); this._stop = ''; this._rowErr = null;
-    this._ticked = new Set(); this._widen = new WidenGuard(this);
+    this._ticked = new Set(); this._widen = new WidenGuard(this); this._notes = new Map();
+    this._sel = new Map(); this._barAt = performance.now(); this._done = [];
   }
   connectedCallback() {
     super.connectedCallback(); this.store.readSessions();
@@ -101,7 +110,7 @@ export class BxAgentNeeds extends StoreView {
   willUpdate() {
     const list = batch(this.store), order = list.map((r) => `${r.kind}:${r.id}`).join(' ');
     if (order !== this._order) {
-      this._order = order; this._shownAt = new WeakMap(); this._widen.rearm();
+      this._order = order; this._shownAt = new WeakMap(); this._widen.rearm(); this._barAt = performance.now(); // (the bar's Allow waits again too: D269)
       const ids = new Set(list.map((r) => r.id));
       if ([...this._ticked].some((k) => !ids.has(k.split('\n')[0]))) this._ticked = new Set([...this._ticked].filter((k) => ids.has(k.split('\n')[0])));
     }
@@ -121,7 +130,7 @@ export class BxAgentNeeds extends StoreView {
     for (const b of this.renderRoot.querySelectorAll(`li[data-id="${r.id}"] button[data-send], li[data-id="${r.id}"] button[data-deny]`)) this._shownAt.delete(b);
   }
   updated() {
-    for (const el of this.renderRoot.querySelectorAll('button[data-send], button[data-deny]')) if (!this._shownAt.has(el)) this._shownAt.set(el, performance.now());
+    for (const el of this.renderRoot.querySelectorAll('button[data-send], button[data-deny], button[data-deny-note]')) if (!this._shownAt.has(el)) this._shownAt.set(el, performance.now());
     for (const el of this.renderRoot.querySelectorAll('pre[data-inline-text]')) {
       this._ro?.observe(el);
       // an Allow that becomes clickable (its text scrolled to the end, or the box now showing all of it) waits as a new one
@@ -130,6 +139,63 @@ export class BxAgentNeeds extends StoreView {
       this._fitsWas.set(li.dataset.id, fits);
     }
     this._measure();
+    this._prune();
+  }
+
+  // ---- group decisions (D269): every row that decides has a select box; the bar decides the selected, each as its row would ----
+
+  // what each row may be selected for now (agent-decide-words.js pickable): its own Allow only while all of its text is on screen
+  _kinds(list) {
+    const out = new Map();
+    for (const r of list) {
+      const k = pickable(r, this._held(r) ? 'held' : this._sendable(r));
+      if (k) out.set(r.id, k);
+    }
+    return out;
+  }
+  // a selected row that left the list, lost what it was selected for, or now sends something else drops out — the bar waits again
+  _prune() {
+    if (!this._sel.size) return;
+    const list = needRows(this.store, this._stop), kinds = this._kinds(list);
+    const keep = new Map([...this._sel].filter(([id, sig]) => { const r = list.find((x) => x.id === id); return r && kinds.has(id) && pickSig(r) === sig && (sig === 'deny' || kinds.get(id) === 'allow'); }));
+    if (keep.size !== this._sel.size) { this._sel = keep; this._barAt = performance.now(); }
+  }
+  _select(rs, on) {
+    const list = needRows(this.store, this._stop), kinds = this._kinds(list), next = new Map(this._sel);
+    for (const r of rs) {
+      const row = list.find((x) => x.id === r.id);
+      if (on && row && kinds.has(r.id)) next.set(r.id, kinds.get(r.id) === 'allow' ? pickSig(row) : 'deny'); else next.delete(r.id);
+    }
+    this._sel = next; this._barAt = performance.now(); this._done = [];
+  }
+  _barArmed(e) {
+    const el = e.currentTarget;
+    return e.isTrusted && !this._busy && performance.now() - this._barAt >= CHOICES.armMs && document.hasFocus() && uncovered(el);
+  }
+  // the bar's Allow or Deny: each selected row decided exactly as its own button would — one ordinary decision at a time,
+  // in the list's order; one refused as changed is said by name and the rest are decided
+  async _group(e, verb) {
+    if (!this._barArmed(e)) return;
+    const list = needRows(this.store, this._stop), kinds = this._kinds(list);
+    const rs = list.filter((r) => this._sel.has(r.id));
+    if (rs.length < 2 || (verb === 'allow' && rs.some((r) => kinds.get(r.id) !== 'allow' || pickSig(r) !== this._sel.get(r.id)))) return;
+    this._busy = 'group'; this._err = ''; this._rowErr = null; this._done = [];
+    const results = [];
+    for (const r of rs) {
+      let res;
+      if (verb === 'allow') {
+        if (results.some((x) => x.stopped)) { results.push({ verb, title: r.title, ok: false, stopped: true }); continue; }
+        const d = this._d(r), shownText = d.text ? rowText(d.text, this._all.has(r.id), d.byXbin).shown : '';
+        const body = this._isTicked(r) ? r.allow.tick.body : d.body;
+        res = await this.store.approve(r.id, d.seenText === false ? body : withSeenText(body, shownText));
+      } else res = r.kind === 'changeset' ? await this.store.reject(r.id) : await this.store.deny(r.id);
+      results.push({ verb, title: r.title, ok: !!res.ok, changed: !!res.changed, stopped: res.stopped || '', gone: !!res.gone, error: res.ok ? '' : res.error });
+      if (res.stopped) this._stop = res.stopped;
+    }
+    this._busy = '';
+    this._sel = new Map(); // (decided, or to look at again: nothing stays selected for a second click)
+    this._done = outcome(results); this._barAt = performance.now();
+    if (results.some((x) => x.changed)) { await this.store.readRequests(); this._shownAt = new WeakMap(); }
   }
   // whether each row's text box overflows as it is laid out now — a row whose text the counting calls whole still
   // offers Show all, not Allow, when its box doesn't show all of it on this screen (D252)
@@ -197,13 +263,31 @@ export class BxAgentNeeds extends StoreView {
     this._err = res.error;
   }
 
-  // Deny (a plan's or admin changes' Reject) on a row: armed as Allow is — the list may move under the pointer
-  async _deny(e, r) {
+  // Deny (a plan's or admin changes' Reject) on a row: armed as Allow is — the list may move under the pointer. note: the
+  // person's words for their agent, "Deny and tell my agent" (D269)
+  async _deny(e, r, note = '') {
     if (!this._armedClick(e)) return;
     this._busy = r.id; this._err = ''; this._rowErr = null;
-    const res = r.kind === 'changeset' ? await this.store.reject(r.id) : await this.store.deny(r.id);
+    const res = r.kind === 'changeset' ? await this.store.reject(r.id, note) : await this.store.deny(r.id, note);
     this._busy = '';
+    if (res.ok || res.gone) { const n = new Map(this._notes); n.delete(r.id); this._notes = n; }
     if (!res.ok && !res.gone) this._err = res.error;
+  }
+
+  // "Ask for changes…" on a row: its field opens under the row's text (focus in it), or closes
+  async _askChanges(r) {
+    const n = new Map(this._notes);
+    if (n.has(r.id)) n.delete(r.id); else n.set(r.id, '');
+    this._notes = n;
+    await this.updateComplete;
+    if (n.has(r.id)) this.renderRoot.querySelector(`li[data-id="${r.id}"] textarea[data-note]`)?.focus();
+  }
+
+  // a row may take words with its Deny: a request's (of a kind this chrome decides), a proposal of the person's own
+  _asks(r) {
+    if (r.deny === 'Deny' && r.kind === 'request') return true;
+    const cs = r.deny === 'Reject' && r.kind === 'changeset' ? (this.store.changesets || []).find((c) => c.id === r.id) : null;
+    return !!cs && !cs.from; // (another person's request to an admin: its words would go to no agent of theirs)
   }
 
   // the row's text: whole when it fits the row (rowText) or once Show all — the goal first, the brief's standing first
@@ -254,6 +338,7 @@ export class BxAgentNeeds extends StoreView {
     const d = this._d(r), state = this._sendable(r), busy = this._busy === r.id;
     const noEnter = (e) => { if (e.key === 'Enter') e.preventDefault(); };
     return html`<span class="acts">${r.deny ? html`<button data-deny data-reject=${r.kind === 'changeset' ? '' : nothing} ?disabled=${busy} @click=${(e) => this._deny(e, r)} @keydown=${noEnter}>${r.deny}</button>` : nothing}
+      ${this._asks(r) ? html`<button data-ask-changes aria-expanded=${this._notes.has(r.id) ? 'true' : 'false'} ?disabled=${busy} @click=${() => this._askChanges(r)}>${NOTE.ask}</button>` : nothing}
       <button data-act @click=${() => this._act(r)}>Review…</button>
       ${!d ? nothing : state !== 'show'
         ? html`<button class="primary" data-send data-row-allow=${d.kind} aria-label=${d.spoken || d.label || 'Send'} ?disabled=${busy || state !== 'send' || this._held(r)} @click=${(e) => this._send(e, r)} @keydown=${noEnter}>${d.label || r.action}</button>`
@@ -264,25 +349,58 @@ export class BxAgentNeeds extends StoreView {
     const list = needRows(this.store, this._stop);
     const t = batchTitle(list);
     const stop = list.length ? list[0].stopped : '', w = stop && list.some((r) => r.deny) ? stopWords(stop, 'request') : null;
+    // group decisions (D269): what each row may be selected for, the bar over the selection, the runs of one conversation
+    const kinds = this._kinds(list), canAllow = list.filter((r) => kinds.get(r.id) === 'allow');
+    const bar = barFor(list, new Set(this._sel.keys()), kinds);
+    const sess = (id) => String(((this.store.requests || []).find((x) => x.id === id) || {}).session || '');
+    const groups = groupsOf(list, sess), items = [];
+    list.forEach((r, i) => { const g = groups.find((x) => x.start === i); if (g) items.push({ group: g }); items.push({ r }); });
+    this._picks = list.filter((r) => r.deny).length > 1; // (one row that decides: nothing to select it with)
+    const noEnter = (e) => { if (e.key === 'Enter') e.preventDefault(); };
+    const barOn = performance.now() - this._barAt >= CHOICES.armMs; // (drawn as waiting; the click is checked again)
+    if (bar && !barOn) setTimeout(() => this.requestUpdate(), CHOICES.armMs + 20);
     return html`<div class="hd"><h3 data-batch-title>${t.title}</h3>${t.count ? html`<span class="count" data-batch-count>${t.count}</span>` : nothing}
         <span class="small muted grow">oldest first</span>
+        ${canAllow.length > 1 ? html`<button data-select-all ?disabled=${!!this._busy} @click=${() => this._select(canAllow, true)}>${GROUP.selectAll(canAllow.length)}</button>` : nothing}
         ${t.reviewAll ? html`<button class="primary" data-review-all @click=${() => this.fire('bx-agent-review-all', { items: list.filter((r) => r.review).map((r) => ({ kind: r.kind, id: r.id })) })}>${t.reviewAll}</button>` : nothing}</div>
       ${w ? html`<div class="banner warn stopped" role="status" data-stopped=${stop}><bx-icon name="pause"></bx-icon><span><b>${w.title}.</b> ${w.text} ${w.still}</span></div>` : nothing}
-      ${list.length ? html`<ul class="list" aria-label=${t.title}>${repeat(list, (r) => `${r.kind}:${r.id}`, (r) => html`<li data-kind=${r.kind} data-id=${r.id} class=${r.deny || this._d(r) ? 'dec' : ''}
+      ${bar ? html`<div class="bar" role="region" aria-label="Selection" data-bar><span class="small grow" data-bar-why>${bar.why}</span>
+          <button class="link" data-bar-clear @click=${() => this._select(list, false)}>${GROUP.clear}</button>
+          <button data-bar-deny aria-disabled=${barOn && !this._busy ? 'false' : 'true'} @click=${(e) => this._group(e, 'deny')} @keydown=${noEnter}>${bar.deny}</button>
+          ${bar.allow ? html`<button class="primary" data-bar-allow aria-disabled=${barOn && !this._busy ? 'false' : 'true'} @click=${(e) => this._group(e, 'allow')} @keydown=${noEnter}>${bar.allow}</button>` : nothing}</div>` : nothing}
+      ${this._done.length ? html`<div class="banner" role="status" data-group-done><bx-icon name="info"></bx-icon><span class="parts">${this._done.map((x) => html`<span>${shown(x)}</span>`)}</span></div>` : nothing}
+      ${list.length ? html`<ul class="list" aria-label=${t.title}>${repeat(items, (x) => (x.group ? `g:${x.group.ids[0]}` : `${x.r.kind}:${x.r.id}`), (x) => (x.group ? this._groupHead(x.group, list, kinds) : this._row(x.r, kinds)))}</ul>`
+        : html`<div class="empty" data-empty>Nothing waits for you</div>`}
+      ${this._err ? html`<div class="banner bad" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}`;
+  }
+
+  // a run of requests of one conversation: one header, its count, and "Select these" (xbind records no turn: no more is claimed)
+  _groupHead(g, list, kinds) {
+    const rs = list.filter((r) => g.ids.includes(r.id) && kinds.has(r.id));
+    return html`<li class="grp" data-group=${g.ids.join(' ')}><span class="small muted grow">${GROUP.from(g.count)}</span>
+      ${rs.length > 1 ? html`<button class="link" data-select-group ?disabled=${!!this._busy} @click=${() => this._select(rs, true)}>${GROUP.selectThese}</button>` : nothing}</li>`;
+  }
+
+  _row(r, kinds) {
+    const k = kinds.get(r.id) || '';
+    return html`<li data-kind=${r.kind} data-id=${r.id} class=${r.deny || this._d(r) ? 'dec' : ''}
           data-inline=${(r.inline || r.allow) ? (r.inline || r.allow).kind : nothing}>
+        ${r.deny && this._picks ? html`<input type="checkbox" class="pick" data-pick=${k || 'none'} .checked=${this._sel.has(r.id)} ?disabled=${!k || !!this._busy}
+          aria-label=${`${GROUP.select}: ${r.title}`} title=${k ? GROUP.select : 'Show all of it to select it'} @change=${(e) => this._select([r], e.target.checked)}>` : nothing}
         <span class="tx"><b>${r.title}</b>
           ${(r.allow ? r.allow.chips : r.chips).length ? html`<span class="chips" data-chips>${(r.allow ? r.allow.chips : r.chips).map((c) => html`<span class="chip">${shown(c)}</span>`)}${signinName(r.signInId)}</span>` : nothing}
           ${this._shows(r)}
           ${r.hold ? html`<span class="small" data-row-hold>${r.hold}</span>` : nothing}
           ${r.parts.length ? html`<span class="parts small muted" data-parts>${r.parts.map((p) => html`<span>${p}</span>`)}</span>` : nothing}
           ${this._rowErr && this._rowErr.id === r.id ? html`<span class="small err" role="alert" data-row-error>${this._rowErr.text}</span>` : nothing}
+          ${this._notes.has(r.id) && this._asks(r) ? noteBox({ id: `note-${r.id}`, text: this._notes.get(r.id), busy: this._busy === r.id, label: r.kind === 'changeset' ? NOTE.reject : NOTE.deny,
+            set: (t) => { this._notes = new Map(this._notes).set(r.id, t); }, close: () => this._askChanges(r), send: (e, note) => this._deny(e, r, note) }) : nothing}
           ${r.permits ? html`<bx-agent-permits data-permits .session=${r.id} .agentName=${r.agentName} @bx-agent-permitted=${() => this.store.readSessions()}></bx-agent-permits>` : nothing}</span>
         ${r.deny || this._d(r) ? this._acts(r)
           : r.kind === 'retry' ? html`<button data-retry @click=${() => this.fire('bx-agent-review', { kind: 'request', id: r.id })}>${r.action}</button>`
-          : html`<button data-act @click=${() => this._act(r)}>${r.action}</button>`}</li>`)}</ul>`
-        : html`<div class="empty" data-empty>Nothing waits for you</div>`}
-      ${this._err ? html`<div class="banner bad" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}`;
+          : html`<button data-act @click=${() => this._act(r)}>${r.action}</button>`}</li>`;
   }
+
 }
 
 export class BxAgentApprovals extends StoreView {

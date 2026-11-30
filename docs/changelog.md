@@ -12,6 +12,18 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-30
 
+- **Workspace agent: tell your agent what to change, and decide several at
+  once** (D269). Beside Deny — on the approval sheet, a row of Waiting for
+  you and a plan's or admin changes' review — **Ask for changes…** opens
+  "What should change?" and **Deny and tell my agent** (**Reject and tell
+  my agent**): the denial carries your words to your agent. In Waiting for
+  you, every row that decides has a select box (once its text was shown
+  whole); with two or more selected a bar offers **Deny selected (n)** and,
+  where every one offers its own Allow, **Allow selected (n)** — each sent
+  as its row's own decision, a refusal named — with **Select all that can
+  be allowed (n)**, and a conversation's consecutive requests share a
+  header ("4 from one conversation", **Select these**)
+  ([workspace-agent.md](/docs/workspace-agent.md)).
 - **Delegation: deny with words** (D269). `POST /delegate/requests/{id}/deny`
   and `/delegate/changesets/{id}/reject` take `{note}` — the person's words
   about what should change (plain text, at most 2000 bytes; a control

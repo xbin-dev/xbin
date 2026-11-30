@@ -344,7 +344,7 @@ export function settled(req) {
   switch (req.state) {
     case 'approved': return `Allowed${req.grant === 'once' || !req.grant ? ' once' : ''} by you${at}`;
     case 'used': return `Allowed by you, and used${at}`;
-    case 'denied': return `Denied by you${at}`;
+    case 'denied': return `Denied by you${req.note ? ', with a note for your agent' : ''}${at}`; // (D269: the words are yours, not repeated here)
     case 'expired': return 'Expired — not approved within 24 hours.';
     case 'withdrawn': return req.withdrawnBy === 'xbin' ? 'Withdrawn by xbin when your agent was stopped' : req.replacedBy ? 'Replaced by your agent with a newer request' : 'Withdrawn by the agent';
     case 'pending': return 'Waiting for your approval';
@@ -682,7 +682,9 @@ export function did(row) {
   const effect = typeof row.effect === 'string' ? row.effect : '';
   if (cls.startsWith('decision:')) {
     const d = cls.slice(9);
-    return { text: d.startsWith('den') ? 'You denied a request' : d.startsWith('revoke') ? 'You took an approval back' : 'You allowed a request', strong: '', detail: [t, effect || grantWords(row.under)].filter(Boolean).join(' · '), icon: 'person', group: 'change', at };
+    // (a proposal turned down is "rejected"; with words for the agent, the log says so and never what they were: D269)
+    const verb = d.startsWith('den') ? 'You denied a request' : d === 'rejected' ? 'You rejected proposed changes' : d.startsWith('revoke') ? 'You took an approval back' : 'You allowed a request';
+    return { text: `${verb}${row.note ? ', with a note for your agent' : ''}`, strong: '', detail: [t, effect || grantWords(row.under)].filter(Boolean).join(' · '), icon: 'person', group: 'change', at };
   }
   if (cls === 'web') {
     const host = webHost(row.path);

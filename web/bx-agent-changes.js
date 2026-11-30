@@ -45,7 +45,8 @@ import { LitElement, html, css, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore } from '/vendor/agent-chrome-store.js';
-import { uncovered, shown, hiddenLine, signinRow, WidenGuard } from '/vendor/bx-agent-approve.js';
+import { uncovered, shown, hiddenLine, signinRow, WidenGuard, noteBox } from '/vendor/bx-agent-approve.js';
+import { NOTE } from '/vendor/agent-decide-words.js';
 import { CHOICES, kindTag, warning, stateText, tickable, initialTicks, reviewWords, resultOf, resultsWords, stepUp, stopRefusal, stopWords, endedWords, knownState, UNKNOWN_STATE, clipText, clipNote } from '/vendor/agent-chrome-words.js';
 import { lineState, canTick, planTicks, setTick, keepTicks, lineNotes, planWords, startRows, askedWords, waitingWords, closesItself, closingWords, PLAN_CLOSE_MS, signinLines, namesSignin } from '/vendor/agent-plan-words.js';
 
@@ -56,6 +57,7 @@ export class BxAgentChanges extends LitElement {
     set: { attribute: false }, person: { type: String },
     _ticks: { state: true }, _signins: { state: true }, _view: { state: true }, _step: { state: true }, _busy: { state: true }, _err: { state: true }, _armed: { state: true },
     _stopped: { state: true }, _briefs: { state: true }, _closing: { state: true },
+    _note: { state: true }, // "Ask for changes…": null closed, else the words so far (D269)
   };
 
   static styles = [chromeCss, css`
@@ -93,13 +95,15 @@ export class BxAgentChanges extends LitElement {
     .ask { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border: 1px solid var(--bx-warn, #F2994A); border-radius: var(--bx-radius, 2px); }
     .ask { align-items: center; flex-wrap: wrap; border-color: var(--bx-border, #33353F); }
     .ask .fw { flex: 1; min-width: 200px; }
+    .notebox { display: flex; flex-direction: column; gap: 4px; padding: 8px 16px; border-top: 1px solid var(--bx-border, #33353F); }
+    .notebox textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 3.5em; }
   `];
 
   constructor() {
     super();
     this.set = null; this.person = '';
     this._ticks = []; this._view = 'review'; this._step = null; this._busy = false; this._err = ''; this._armed = false;
-    this._stopped = ''; this._briefs = []; this._closing = false;
+    this._stopped = ''; this._briefs = []; this._closing = false; this._note = null;
     this._signins = {}; // n → {signin, trust, all}: a start line's own sign-in lines, ticked ("Use my … sign-in", "I trust this tile's source")
     this._widen = new WidenGuard(this); // …a tick held like Apply: the person's own click, a moment after it shows
     this._timer = 0; this._closeTimer = 0;
@@ -112,7 +116,7 @@ export class BxAgentChanges extends LitElement {
   willUpdate(ch) {
     if (!ch.has('set') || !this.set) return;
     const cs = this.set;
-    if ((ch.get('set') || {}).id !== cs.id) { this._closing = false; clearTimeout(this._closeTimer); } // another set: nothing of the last one's closing
+    if ((ch.get('set') || {}).id !== cs.id) { this._closing = false; clearTimeout(this._closeTimer); this._note = null; } // another set: nothing of the last one's closing, nor its words
     this._view = cs.state === 'proposed' ? 'review' : 'results';
     this._step = null; this._err = ''; this._stopped = '';
     let kept = null;
@@ -192,10 +196,10 @@ export class BxAgentChanges extends LitElement {
     if (r.stopped) this._stopped = r.stopped; else this._err = r.error;
   }
 
-  async _reject(e) {
+  async _reject(e, note = '') {
     if (!e || !e.isTrusted || this._busy) return;
     this._busy = true;
-    const r = await this.store.reject(this.set.id);
+    const r = await this.store.reject(this.set.id, note); // note: "Reject and tell my agent" (D269)
     this._busy = false;
     if (r.ok) { try { sessionStorage.removeItem(KEEP + this.set.id); } catch { /* nothing kept */ } this._done('rejected'); } else this._err = r.error;
   }
@@ -228,7 +232,7 @@ export class BxAgentChanges extends LitElement {
     if (e.key === 'Escape') { e.preventDefault(); this._done('later'); return; }
     if (e.key === 'Enter' && e.target instanceof HTMLElement && e.target.matches('button[data-apply]')) { e.preventDefault(); return; }
     if (e.key !== 'Tab') return;
-    const f = [...this.renderRoot.querySelectorAll('button:not([disabled]), input:not([disabled])')].filter((x) => x.offsetParent !== null);
+    const f = [...this.renderRoot.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea')].filter((x) => x.offsetParent !== null);
     if (!f.length) return;
     const at = this.renderRoot.activeElement, first = f[0], last = f[f.length - 1];
     if (e.shiftKey && (at === first || !f.includes(at))) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
@@ -303,8 +307,12 @@ export class BxAgentChanges extends LitElement {
         ${w.ask ? this._askRow(w.ask) : nothing}
         ${this._err ? html`<div class="banner bad" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}
       </div>
+      ${/* the person's own proposal: rejected with words for their agent (D269) — another person's request takes none */ ''}${!this.asked && this._note !== null
+        ? noteBox({ id: 'note', text: this._note, set: (t) => { this._note = t; }, close: () => { this._note = null; }, send: (e, note) => this._reject(e, note), label: NOTE.reject, busy: this._busy }) : nothing}
       <div class="foot"><span class="fw small muted" aria-live="polite">${w.footer}</span>
         <button data-reject ?disabled=${this._busy} @click=${this._reject}>${w.reject}</button>
+        ${this.asked ? nothing : html`<button data-ask-changes aria-expanded=${this._note !== null ? 'true' : 'false'} ?disabled=${this._busy}
+          @click=${async () => { this._note = this._note === null ? '' : null; await this.updateComplete; if (this._note !== null) this.renderRoot.querySelector('textarea[data-note]')?.focus(); }}>${NOTE.ask}</button>`}
         ${this.stopped ? this._stop() : html`<button class="primary" data-apply aria-disabled=${this._armed && !this._busy ? 'false' : 'true'} @click=${this._apply}>${w.apply}</button>`}</div>`;
   }
 

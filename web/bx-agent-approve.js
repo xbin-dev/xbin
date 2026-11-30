@@ -56,6 +56,7 @@ import '/vendor/agent-signin.js';
 import { uncovered } from '/vendor/agent-armed.js';
 import { trustWords, offerWords } from '/vendor/agent-signins.js';
 import { homeRow, homeBody, homeQuestion } from '/vendor/agent-home-line.js';
+import { NOTE, noteOf } from '/vendor/agent-decide-words.js';
 import { pickOf, picked, startView, choose, contChoice, messageView, askedParts, sheetBody, sheetHeading, SHEET, signedOutStart, offerSaved, SIGNED_OUT, allowBase, signinWith } from '/vendor/agent-start-words.js';
 import {
   CHOICES, DURATIONS, tile, levelWords, sends, undoWords, grantChoices, allowLabel, allowSpoken, approveBody, widerWords, sessionRows, settled,
@@ -161,6 +162,24 @@ const signinWithRow = (r, ticks) => {
       ${ticks ? html`<div class="small"><button class="link" data-signin-without=${t.without ? 'back' : 'out'} @click=${toggle}>${t.without ? o.optIn : o.optOut}</button></div>` : nothing}</dd>`;
 };
 
+/**
+ * noteBox(n): "Ask for changes…" opened — one field, "What should change?",
+ * and the quiet "Deny and tell my agent" (D269): n {id, text, set(text),
+ * send(e), close(), label (NOTE.deny or NOTE.reject), busy}. Drawn by xbin's
+ * chrome only; the words are the person's own, sent only by their click on
+ * the button — Enter in the field is a new line, Escape closes the field
+ * (and keeps the sheet open), nothing is ever decided from the keyboard.
+ */
+export const noteBox = (n) => {
+  const v = noteOf(n.text);
+  const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); n.close(); } };
+  return html`<div class="notebox" data-note-box>
+      <label class="small" for=${n.id}><b>${NOTE.label}</b></label>
+      <textarea id=${n.id} data-note rows="3" .value=${n.text || ''} @input=${(e) => n.set(e.target.value)} @keydown=${key}></textarea>
+      <div class="small ${v.too ? 'err' : 'muted'}" data-note-hint>${v.too ? NOTE.long(v.too) : NOTE.hint}</div>
+      <div class="btns"><button data-deny-note ?disabled=${n.busy || !v.body} @click=${(e) => { if (v.body) n.send(e, v.body.note); }}>${n.label}</button></div></div>`;
+};
+
 export class WidenGuard {
   constructor(host) { this.host = host; this.seen = new WeakMap(); host.addController(this); }
   hostUpdated() {
@@ -189,6 +208,7 @@ export class BxAgentApprove extends LitElement {
     request: { attribute: false }, person: { type: String }, position: { type: String },
     _choice: { state: true }, _duration: { state: true }, _step: { state: true }, _armed: { state: true }, _busy: { state: true }, _err: { state: true }, _all: { state: true },
     _stopped: { state: true }, _allBrief: { state: true }, _ticks: { state: true }, // _ticks: the start's own sign-in lines {signin, trust, all}
+    _note: { state: true }, // "Ask for changes…": null closed, else the words so far (D269)
     _pick: { state: true }, // a start's coding agent, model and mode as the person picks them here (D250)
   };
 
@@ -218,6 +238,8 @@ export class BxAgentApprove extends LitElement {
     .cont label.on { border-color: var(--bx-accent, #8C9BFF); background: var(--bx-selection, #262C5C); }
     details.call summary { cursor: pointer; color: var(--bx-muted, #A3A6B6); }
     .foot .when { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+    .notebox { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-top: 1px solid var(--bx-border, #33353F); }
+    .notebox textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 3.5em; }
     @media (prefers-reduced-motion: no-preference) { button.arming { transition: opacity .15s; } }
   `];
 
@@ -229,6 +251,7 @@ export class BxAgentApprove extends LitElement {
     this._allBrief = false;
     this._ticks = {};
     this._pick = null;
+    this._note = null;
     this._timer = 0;
     this.store = agentStore();
     this._widen = new WidenGuard(this); // the wider standing choices
@@ -248,7 +271,7 @@ export class BxAgentApprove extends LitElement {
 
   willUpdate(ch) {
     if (ch.has('request')) {
-      this._choice = 'once'; this._duration = ''; this._step = 'main'; this._err = ''; this._all = false; this._allBrief = false; this._stopped = ''; this._ticks = {};
+      this._choice = 'once'; this._duration = ''; this._step = 'main'; this._err = ''; this._all = false; this._allBrief = false; this._stopped = ''; this._ticks = {}; this._note = null;
       this._pick = this.request && this.request.kind === 'session' ? pickOf(this.request) : null;
       this._arm();
     }
@@ -327,10 +350,10 @@ export class BxAgentApprove extends LitElement {
     this._err = why;
   }
 
-  async _deny(e) {
+  async _deny(e, note = '') {
     if (!e || !e.isTrusted || this._busy) return;
     this._busy = true; this._err = '';
-    const r = await this.store.deny(this.request.id);
+    const r = await this.store.deny(this.request.id, note);
     this._busy = false;
     if (r.ok) this._done('deny'); else if (r.gone) this._done('gone'); else this._err = r.error;
   }
@@ -340,7 +363,7 @@ export class BxAgentApprove extends LitElement {
     // Enter never allows: on an Allow button it does nothing (Space, the person's deliberate press, does)
     if (e.key === 'Enter' && e.target instanceof HTMLElement && e.target.matches('button[data-allow]')) { e.preventDefault(); return; }
     if (e.key !== 'Tab') return;
-    const f = [...this.renderRoot.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex="0"]')].filter((x) => x.offsetParent !== null);
+    const f = [...this.renderRoot.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea, [tabindex="0"]')].filter((x) => x.offsetParent !== null);
     if (!f.length) return;
     const at = this.renderRoot.activeElement, first = f[0], last = f[f.length - 1];
     if (e.shiftKey && (at === first || !f.includes(at))) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
@@ -554,12 +577,24 @@ export class BxAgentApprove extends LitElement {
     const label = out ? SIGNED_OUT.start : req.state === 'failed' ? TRY_AGAIN : v ? v.label : req.kind === 'message' ? messageView(req).label : allowLabel(req, this._choice);
     // (opted out of the sign-in its Start would accept, D268: said so — the sign-in can be taken back above)
     const outLine = out && this._ticks.without && signinWith(req, this._pick) ? SIGNED_OUT.without(out) : SIGNED_OUT.line(out);
-    return html`${out ? html`<div class="banner warn" role="status" data-signed-out><bx-icon name="warning"></bx-icon><span>${outLine}</span></div>` : nothing}<div class="foot">
+    // "Ask for changes…": a denial with the person's words for their agent (D269) — a request's, never a Try again's
+    const asks = req.state === 'pending';
+    return html`${out ? html`<div class="banner warn" role="status" data-signed-out><bx-icon name="warning"></bx-icon><span>${outLine}</span></div>` : nothing}
+      ${asks && this._note !== null ? noteBox({ id: 'note', text: this._note, set: (t) => { this._note = t; }, close: () => { this._note = null; this.renderRoot.querySelector('button[data-ask-changes]')?.focus(); },
+        send: (e, note) => this._deny(e, note), label: NOTE.deny, busy: this._busy }) : nothing}<div class="foot">
       <span class="when small muted">${unread ? html`<span data-unread>${SHEET.unread}</span>` : when.map((x) => html`<span>${x}</span>`)}</span>
       ${/* the quiet one — filled only where nothing can be allowed and it is the sheet's one button (as the app's) */ ''}<button data-deny class=${this.stopped ? 'primary' : ''} ?disabled=${this._busy} @click=${this._deny}>Deny</button>
+      ${asks ? html`<button data-ask-changes aria-expanded=${this._note !== null ? 'true' : 'false'} ?disabled=${this._busy} @click=${() => this._askChanges()}>${NOTE.ask}</button>` : nothing}
       ${this.stopped ? this._stop() : html`<button class=${out ? 'arming' : 'primary arming'} data-allow=${this._choice} data-signed-out=${out ? 'true' : nothing} aria-disabled=${on ? 'false' : 'true'} aria-label=${v || req.kind === 'message' || out ? label : allowSpoken(req, this._choice)}
         @click=${this._allow}>${shown(label)}</button>`}
     </div>`;
+  }
+
+  // "Ask for changes…": the field opens (focus in it) or closes; what is typed stays until the sheet shows another request
+  async _askChanges() {
+    this._note = this._note === null ? '' : null;
+    await this.updateComplete;
+    if (this._note !== null) this.renderRoot.querySelector('textarea[data-note]')?.focus();
   }
 
   // Show all: the rest of the text, and focus — which was on the button that goes — on the text itself (Escape still closes)

@@ -47,7 +47,7 @@ async function rowChecks({ page, S, check, refresh, sentTo, armed, text, shot, w
   const L = `[${width}]`;
   const open = async () => { if (!(await page.$(TRAY))) await page.click(`${DOCK} [data-needs]`); await page.waitForSelector(`${TRAY} .hd`); };
   const close = async () => { if (await page.$(TRAY)) await page.click(`${DOCK} [data-needs]`); };
-  const acts = (id) => page.$$eval(`${row(id)} .acts button`, (bs) => bs.map((b) => b.textContent.trim())).catch(() => []);
+  const acts = (id) => page.$$eval(`${row(id)} .acts button:not([data-ask-changes])`, /* (D269: the words, agentdecide.js) */ (bs) => bs.map((b) => b.textContent.trim())).catch(() => []);
   const gone = (id) => page.waitForFunction((i) => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-needs')?.shadowRoot.querySelector(`li[data-id="${i}"]`), id, { timeout: 5000 }).then(() => true, () => false);
   const settle = () => page.waitForTimeout(700); // a row's buttons are armed CHOICES.armMs after they show, and again after the list changed
   const noSheet = () => page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve'), null, { timeout: 5000 });
