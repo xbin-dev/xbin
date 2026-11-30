@@ -47,7 +47,7 @@ extension ToolbarContent {
             switch hold {
             case .normal: preferVerticalBarAxis()
             case .high: visibilityPriority(.high).preferVerticalBarAxis()
-            case .highest: visibilityPriority(ToolbarItemVisibilityPriority(higherThan: .high)).preferVerticalBarAxis()
+            case .highest: visibilityPriority(BarHoldPriority.highest).preferVerticalBarAxis()
             }
         } else {
             preferVerticalBarAxis()
@@ -66,6 +66,17 @@ extension ToolbarContent {
         self
         #endif
     }
+}
+
+/// The agent's button's priority, made once. Made in each body, it is a new
+/// priority every time, and in an app built with the iOS 27.2 SDK a tap on
+/// Allow in a Needs you row did nothing — the row stayed (on an iPhone, not
+/// only a Duo; XbinWorkspaceAgentRowsTests.test01 failed 3 of 3, and passed
+/// with the priority made once or not set; an iOS 27.0 SDK build passed,
+/// 2026-11-30).
+@available(iOS 27.0, *)
+@MainActor private enum BarHoldPriority {
+    static let highest = ToolbarItemVisibilityPriority(higherThan: .high)
 }
 
 /// How long a bar item stays in view when its bar runs out of room

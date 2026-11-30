@@ -3943,3 +3943,9 @@ here: cut from the old end, never reword.
     27.2 brought the Duo a runtime of its own ("27.2", as the ordinary
     one) with an "iPhone Duo" in every user's set, and the rule took it for
     `build`/`run`/`snapshots` (as dev; CI's would too, once its user has one).
+    And the agent's button's `.highest` priority is made once: made in each
+    body (`ToolbarItemVisibilityPriority(higherThan: .high)`) it was a new
+    value on every update, and in an app built with the iOS 27.2 SDK Allow
+    on a Needs you row did nothing (`XbinWorkspaceAgentRowsTests.test01`
+    failed 3 of 3; passed with the value made once, or with no priority; a
+    27.0 build and master built with 27.2 passed).
