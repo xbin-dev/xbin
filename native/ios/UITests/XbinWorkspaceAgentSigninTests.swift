@@ -43,6 +43,29 @@ final class XbinWorkspaceAgentSigninTests: XCTestCase {
 
     @MainActor private func button(_ e: E2E, _ id: String) -> XCUIElement { e.app.buttons.matching(identifier: id).firstMatch }
 
+    /// Scrolls the sheet in front back up until `element` can be tapped
+    /// (wsScrollTo only goes down).
+    @MainActor private func scrollUp(_ e: E2E, _ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        var tries = 0
+        while !(element.exists && element.isHittable), tries < 12 {
+            e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 0.05, thenDragTo: e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
+            tries += 1
+        }
+        XCTAssertTrue(element.exists && element.isHittable, "\(element) can be scrolled back into reach", file: file, line: line)
+    }
+
+    /// Scrolls the list in front with the keyboard up: drags inside what the
+    /// keyboard leaves of it, until `element` is above the keyboard.
+    @MainActor private func revealAboveKeyboard(_ e: E2E, _ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let keyboard = e.app.keyboards.firstMatch
+        var tries = 0
+        while !(element.exists && element.isHittable && (!keyboard.exists || element.frame.maxY < keyboard.frame.minY)), tries < 10 {
+            e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).press(forDuration: 0.05, thenDragTo: e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+            tries += 1
+        }
+        XCTAssertTrue(element.exists && element.isHittable, "\(element) above the keyboard", file: file, line: line)
+    }
+
     /// The sheet: the warning, the opt-out and back (Start waits again each
     /// time), a coding agent that names no sign-in, one whose tile asks for
     /// its trust, and Start — held by the demo to the sign-in shown.
@@ -74,10 +97,12 @@ final class XbinWorkspaceAgentSigninTests: XCTestCase {
         back.tap()
         XCTAssertTrue(e.until(10) { warning.exists }, "the warning again")
         XCTAssertFalse(allow.isEnabled, "…and Start waits again")
-        // Codex: the connector serves it — no sign-in named, no warning
+        // Codex: the connector serves it — no sign-in named, no warning (the picker is above, back up the sheet)
+        scrollUp(e, e.fuPick("harness"))
         e.fuChoose(e.fuPick("harness"), "Codex")
         XCTAssertTrue(e.until(10) { !warning.exists }, "Codex runs on the workspace's model: nothing to accept")
         // Gemini CLI: its tile asks for its trust — the web's line; from here it runs without, and would start signed out
+        scrollUp(e, e.fuPick("harness"))
         e.fuChoose(e.fuPick("harness"), "Gemini CLI")
         XCTAssertTrue(e.until(10) { e.containing("where the tile's trust line is ticked with it").exists }, "the trust line is the web's")
         XCTAssertFalse(warning.exists)
@@ -86,6 +111,7 @@ final class XbinWorkspaceAgentSigninTests: XCTestCase {
         XCTAssertTrue(out.exists && out.label.hasPrefix("Without your sign-in Gemini CLI would start signed out"), out.label)
         e.shot("signin-03-sheet-trust-on-web")
         // back to Claude Code, and Start: decided (the demo refuses a Start that doesn't name the sign-in shown)
+        scrollUp(e, e.fuPick("harness"))
         e.fuChoose(e.fuPick("harness"), "Claude Code")
         XCTAssertTrue(e.until(10) { warning.exists && allow.label == "Start" })
         XCTAssertTrue(e.until(15) { allow.isEnabled })
@@ -127,13 +153,20 @@ final class XbinWorkspaceAgentSigninTests: XCTestCase {
         XCTAssertTrue(trust.exists, "nothing decided by Return")
         e.shot("signin-05-ask-for-changes")
         let send = button(e, "inbox-rq_row_start_with_trust-deny-note")
-        e.fuReveal(send, up: false)
+        revealAboveKeyboard(e, send)
         XCTAssertEqual(send.label, "Deny and tell my agent")
         XCTAssertTrue(e.until(15) { send.isEnabled })
         send.tap()
         XCTAssertTrue(e.until(20) { !trust.exists }, "denied with the words")
-        // Start from the row: decided, held by the demo to the sign-in the warning named
-        e.fuReveal(start, up: true)
+        // Start from the row: decided, held by the demo to the sign-in the warning named — back up the list to it (its
+        // frame is checked before its hittability: a row scrolled out of a lazy list has no activation point)
+        let window = e.app.windows.firstMatch.frame
+        var tries = 0
+        while !(start.exists && start.frame.minY > window.minY + 80 && start.frame.maxY < window.maxY - 40), tries < 10 {
+            e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).press(forDuration: 0.05, thenDragTo: e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65)))
+            tries += 1
+        }
+        XCTAssertTrue(start.exists && start.isHittable, "the start's row in reach again")
         XCTAssertTrue(e.until(15) { start.isEnabled }, "it arms")
         start.tap()
         XCTAssertTrue(e.until(20) { !start.exists }, "started from the row")
@@ -152,8 +185,9 @@ final class XbinWorkspaceAgentSigninTests: XCTestCase {
         e.expect(needs, 60, "Home's Needs you")
         needs.tap()
         let start = button(e, "inbox-allow:rq_row_start_standing")
-        e.expect(start, 30, "Start on the row: its agent text fits though the lines don't")
-        e.fuReveal(start, up: false)
+        e.expect(e.app.buttons["inbox-select-all"], 30, "the list")
+        e.fuReveal(start, up: false) // (the list is lazy: the last row exists once scrolled to)
+        XCTAssertTrue(start.exists, "Start on the row: its agent text fits though the lines don't")
         let closed = button(e, "inbox-rq_row_start_standing-standing")
         XCTAssertTrue(closed.exists && closed.label.contains("xbin's standing lines"), closed.label)
         let text = e.element("inbox-text:rq_row_start_standing")
