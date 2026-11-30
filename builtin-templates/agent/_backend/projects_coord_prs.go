@@ -1,5 +1,5 @@
 // projects_coord_prs.go — a task's pull requests, for the coordinator and
-// for people (API.md §The coordinator, §Big tasks, upgrades and pull
+// for people (API-projects.md §The coordinator, §Big tasks, upgrades and pull
 // requests). task_link_pr and POST /projects/{pid}/tasks/{n}/link-pr link a
 // pull request of one of the task's repos to it (linkTaskPR): read at once,
 // recorded, the task in review — and ended as an event would end it when

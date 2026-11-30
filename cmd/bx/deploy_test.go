@@ -409,6 +409,13 @@ func TestBxTodayInvocationsUnchanged(t *testing.T) {
 			"GET /api/xbin/components/notes+ideas",
 			"exit 0",
 		}},
+		{"", []string{"api", "apps/agent", "API-projects.md"}, []string{ // a part its API.md split out beside it
+			"GET /api/xbin/code/file?component=apps%2Fagent&file=API-projects.md",
+			"exit 0",
+		}},
+		{"", []string{"api", "apps/agent", "secret.md"}, []string{
+			"exit 1",
+		}},
 		{"", []string{"grants"}, []string{
 			"GET /api/xbin/grants",
 			"exit 0",

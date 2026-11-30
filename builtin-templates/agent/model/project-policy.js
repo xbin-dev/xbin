@@ -1,8 +1,8 @@
 // model/project-policy.js — a project's policy keys as the settings show
-// them, and the helpers that read and write one key (API.md §Projects and
+// them, and the helpers that read and write one key (API-projects.md §Projects and
 // tasks, ProjectPolicy). Re-exported by model/projects.js.
 
-// The policy's keys (ProjectPolicy, API.md §Projects and tasks), grouped as
+// The policy's keys (ProjectPolicy, API-projects.md §Projects and tasks), grouped as
 // the settings show them. type: text | area | lines (a list, one per line) |
 // number | bool | select (options) | class (a class you may use) | harness
 // (a coding agent of the catalog). A key the build doesn't know is kept as

@@ -446,7 +446,7 @@ describes it (`protocol` 1, `eventId`, `for`, `forPid`, `kind`, `action`,
 
 What the agent then does with an event — route it to a project's task,
 tell the task CI failed, forward a review, end a merged task — is the
-agent template's API.md §scm events and polling.
+agent template's API-projects.md §scm events and polling.
 
 ### A partitioned agent
 

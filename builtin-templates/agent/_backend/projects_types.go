@@ -1,4 +1,4 @@
-// projects_types.go — the shapes of Projects (API.md §Projects): a project
+// projects_types.go — the shapes of Projects (API-projects.md §Projects): a project
 // holds a coding sandbox, its repos, a policy, a coordinator and task
 // conversations, each task with a git worktree per repo; and CI, as the
 // conversation's scm provider reports it, for what a task or a coding
@@ -797,7 +797,7 @@ type PolicyCoord struct {
 }
 
 // defaultProjectPolicy is every key's default (the spec's policy table;
-// API.md §Projects).
+// API-projects.md §Projects).
 func defaultProjectPolicy() ProjectPolicy {
 	return ProjectPolicy{
 		TaskClass: "coding", Engine: "auto", TaskPermissions: taskPermAsk, Dream: true, MaxTasks: 3, MaxOpenTasks: 20, MaxCreatesDay: 50,

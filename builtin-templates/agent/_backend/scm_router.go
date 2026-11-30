@@ -139,7 +139,7 @@ func scmTaskRepos(t *DB, p *Project, k *ProjectTask) []ProjectRepo {
 	return out
 }
 
-// scmRouteTask is the routing table (API.md §scm events and polling,
+// scmRouteTask is the routing table (API-projects.md §scm events and polling,
 // "Routing") for one task.
 func scmRouteTask(t *DB, p *Project, k *ProjectTask, repo string, ev *scmEvent) {
 	own := scmOwnLogin(t, p, k)

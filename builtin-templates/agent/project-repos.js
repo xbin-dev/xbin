@@ -1,4 +1,4 @@
-// project-repos.js — the new-project wizard's repo picker on the web (API.md
+// project-repos.js — the new-project wizard's repo picker on the web (API-projects.md
 // §Projects in the UI, "A new project"): an ARIA combobox over the repos
 // you can reach through the form's provider (GET /projects/scm/repos). It
 // opens on focus with your repos (the first page), filters as you type (a

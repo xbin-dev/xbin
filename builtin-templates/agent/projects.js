@@ -1,4 +1,4 @@
-// projects.js — the Projects page on the web (API.md §Projects in the UI):
+// projects.js — the Projects page on the web (API-projects.md §Projects in the UI):
 //
 //   listTop  Projects atop your conversations (Mine, not while searching;
 //            D209): your active projects — those with tasks that need you

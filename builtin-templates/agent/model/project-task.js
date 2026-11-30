@@ -1,5 +1,5 @@
 // model/project-task.js — the words of a project's tasks, for both views
-// (API.md §Projects in the UI): the board's columns and a card's words, a
+// (API-projects.md §Projects in the UI): the board's columns and a card's words, a
 // task conversation's chips (branch, pull request, the setup outcome), its
 // prep card (the workspace being prepared, step by step) and sign-in card,
 // "Open PR", the crumb back to its project, and the task's section of the

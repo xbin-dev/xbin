@@ -1,4 +1,4 @@
-// sandbox_snapshots.go — a project's fork-base snapshot (API.md §Big tasks,
+// sandbox_snapshots.go — a project's fork-base snapshot (API-projects.md §Big tasks,
 // upgrades and pull requests): the snapshot job, which takes one of the
 // project's sandbox only while it is quiet — no task of any project
 // working there, no command or coding agent busy in it, no workspace job
@@ -134,7 +134,7 @@ func reposReady(d *DB, pid int64) bool {
 // running is looked at again.
 func jobSnapshot(ctx context.Context, p *Project, _ *ProjectTask, j *ProjectJob) (jobOutcome, error) {
 	d := projAg().db
-	// a team definition's is its seed's (API.md §Team projects): what a bot
+	// a team definition's is its seed's (API-projects.md §Team projects): what a bot
 	// membership's {new} sandbox is cloned from (it holds no credential;
 	// the scrub below finds none)
 	if p.State != projActive || p.SandboxRef == "" || p.Dir == "" {

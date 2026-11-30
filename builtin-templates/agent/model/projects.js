@@ -1,5 +1,5 @@
 // model/projects.js — the Projects page's state and calls for both views
-// (API.md §Projects in the UI), as app.projects — the AutoPage pattern
+// (API-projects.md §Projects in the UI), as app.projects — the AutoPage pattern
 // (model/auto.js): what is open (the list, one project's board or its
 // settings, the new-project form), the list the sidebar entry counts, and
 // every action a view takes. No lit, no DOM, no dialogs: a view asks "are

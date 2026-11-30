@@ -1,4 +1,4 @@
-// projects.mjs — Projects on the web (API.md §Projects in the UI) over
+// projects.mjs — Projects on the web (API-projects.md §Projects in the UI) over
 // projSeed() and PROJ_STUB (test/projects-stub.mjs): Projects atop your
 // conversations (D209: the active ones with the tasks that need you, All
 // projects, the fold kept in your prefs, Mine only and not while

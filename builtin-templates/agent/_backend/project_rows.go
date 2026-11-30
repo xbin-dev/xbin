@@ -227,7 +227,7 @@ func (d *DB) putCheckout(c ProjectCheckout) error {
 // has it, else — for a run with origin project only — the role derived from
 // what is authoritative (project_tasks.run_id for a task, the session key
 // proj:<pid>:coord:<user> for a coordinator) and written back to the run's
-// config, which an older build may have dropped (API.md §Projects and tasks,
+// config, which an older build may have dropped (API-projects.md §Projects and tasks,
 // "Rolling back"). nil: the run plays no role in a project. Every reader of
 // a project run's role goes through here, never the stored field alone.
 func (d *DB) projectRefOf(run *Run) *ProjectRef {

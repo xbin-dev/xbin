@@ -2,7 +2,7 @@
 // one (project_routes.go): members, repos, status, warm, the issue picker,
 // the event feed, and the task routes (the task list, a new task, a batch
 // from issues, cancel; a task conversation's GET /runs/{id}/task and its
-// actions). API.md §Projects and tasks, §The workspace.
+// actions). API-projects.md §Projects and tasks, §The workspace.
 package main
 
 import (

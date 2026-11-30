@@ -1,4 +1,4 @@
-// project_settle.go — what follows a task's turn (D272; API.md §Projects
+// project_settle.go — what follows a task's turn (D272; API-projects.md §Projects
 // and tasks, "Settling a task"): a task delivers a pull request or an
 // answer (project_tasks.deliver), and when its turn ends what comes next
 // is decided by what it did where that is clear — a question waits for a

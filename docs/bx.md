@@ -276,7 +276,9 @@ bx code pr <target> --title <t> [-m <msg>] [--base <rev>] <patch.mbox>…
 bx code pr show|fetch|comment|close <n> [<component>] [flags]
                                        review · fetch the series · discuss ·
                                        close (--merged|--rejected|--withdrawn)
-bx api <component>                     roles + API.md — how to integrate with it
+bx api <component> [API-<part>.md]    roles + API.md — how to integrate with it;
+                                       with a part an API.md names (split out
+                                       beside it), that file
 bx grants                              grant table + pending requests (a
                                        partitioned tile's on another's people's
                                        data: whose data it would reach)

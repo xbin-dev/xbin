@@ -1313,7 +1313,12 @@ integrates with you in minutes. Standard shape (scaffolded by
 4. **Bus topics** you publish, if any.
 5. **Use it**: a copy-paste `uses` snippet.
 
-Keep it truthful over pretty — it's a contract, not marketing.
+Keep it truthful over pretty — it's a contract, not marketing. Keep it
+well under 512 KiB: it is read whole, and a read through `/code/file` (the
+workspace agent's) gets none of a larger file. A large one moves
+self-contained sections into parts beside it, `API-<part>.md` (lowercase
+letters, digits, dashes), and names each in a short section of its own:
+`bx api <path> API-<part>.md` and the workspace agent read a part by name.
 
 ### A person's agent
 

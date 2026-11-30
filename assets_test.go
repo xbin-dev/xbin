@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -102,5 +103,47 @@ func TestEmbeddedAssets(t *testing.T) {
 	sort.Strings(problems)
 	for _, p := range problems {
 		t.Error(p)
+	}
+}
+
+// A tile's API.md, and each part split out beside it (API-<part>.md), is
+// read whole: by `bx api`, the workspace agent's tile_api_doc and every
+// /code/file reader — whose cap (internal/broker maxFileBytes) is the
+// embedded files' 512 KiB: past it a read gets no content at all — and
+// like every embedded file it may not pass that cap (TestEmbeddedAssets).
+// The agent template's API.md once sat within 4 KB of it, so that the next
+// change to it could not land. Within apiDocMargin of the cap this fails,
+// while a split still has room to be made.
+const apiDocMargin = 16 << 10
+
+// apiDocTooBig: an API doc of size bytes is within apiDocMargin of the cap.
+func apiDocTooBig(size int) bool { return size > 512<<10-apiDocMargin }
+
+func TestAPIDocHeadroom(t *testing.T) {
+	if !apiDocTooBig(520387) || apiDocTooBig(400<<10) {
+		t.Fatal("apiDocTooBig: the margin is off")
+	}
+	err := fs.WalkDir(assets, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		base := path.Base(p)
+		if base != "API.md" && !(strings.HasPrefix(base, "API-") && strings.HasSuffix(base, ".md")) {
+			return nil
+		}
+		data, err := fs.ReadFile(assets, p)
+		if err != nil {
+			return err
+		}
+		if apiDocTooBig(len(data)) {
+			t.Errorf("%s is %d bytes: within %d KiB of the %d KiB an embedded file may have, and past which /code/file (tile_api_doc's read) answers none of it. "+
+				"Move a self-contained section into a part beside it, API-<topic>.md, and leave a short section in its place that names it and says how to read it — "+
+				"as builtin-templates/agent/API.md does for API-projects.md — or cut what is stale (docs/maintenance.md, \"Embedded assets\")",
+				p, len(data), apiDocMargin>>10, 512)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

@@ -1,4 +1,4 @@
-// project_store.go — Projects' rows (API.md §Projects and tasks): the
+// project_store.go — Projects' rows (API-projects.md §Projects and tasks): the
 // tables (projects, project_members, project_repos, project_tasks,
 // project_checkouts, project_jobs, project_queue, project_events), made by
 // addProjectSchema from schemaAdds — additive and idempotent, never on the
@@ -54,7 +54,7 @@ func init() {
 	}
 }
 
-// projectSchema is every Projects table (API.md §Projects and tasks). New
+// projectSchema is every Projects table (API-projects.md §Projects and tasks). New
 // columns are added with addColumn below, never by editing a CREATE.
 const projectSchema = `
 CREATE TABLE IF NOT EXISTS projects (
@@ -407,7 +407,7 @@ func validRepo(repo string) bool {
 	return ok && part(o) && part(n)
 }
 
-// branchPrefix is the policy's prefix, or xbin/<uid> (API.md §The workspace).
+// branchPrefix is the policy's prefix, or xbin/<uid> (API-projects.md §The workspace).
 func (p *Project) branchPrefix(pol ProjectPolicy) string {
 	if pol.BranchPrefix != "" {
 		return pol.BranchPrefix
@@ -432,7 +432,7 @@ func validBranchPrefix(s string) bool {
 	return true
 }
 
-// portsOf is task n's ports (API.md §The workspace).
+// portsOf is task n's ports (API-projects.md §The workspace).
 func portsOf(pol ProjectPolicy, n int64) TaskPorts {
 	slots := max(pol.Ports.Slots, 1)
 	return TaskPorts{Base: pol.Ports.Base + int((n-1)%int64(slots))*pol.Ports.Span, Span: pol.Ports.Span}
@@ -632,7 +632,7 @@ func (d *DB) projectLevel(w who, pid int64) level {
 }
 
 // copyACLToTasks writes the project's sharing onto every task conversation
-// it has (API.md §Projects and tasks; the precedent of triggers_admin.go): the run
+// it has (API-projects.md §Projects and tasks; the precedent of triggers_admin.go): the run
 // owner stays the task's creator; visibility, team role and members are the
 // project's (writeTaskMembers). Coordinators stay private. The caller
 // flushes and re-publishes (afterACLChange).
@@ -677,7 +677,7 @@ func (d *DB) copyACLToTasks(pid int64) ([]int64, error) {
 // writeTaskMembers gives task conversation runID the project's members and
 // — when someone else created the task — the project's owner as a
 // participant: the owner may do on every task what a participant may
-// (API.md §Projects and tasks), and the task's sandbox is bound with the
+// (API-projects.md §Projects and tasks), and the task's sandbox is bound with the
 // owner's authority (jobBind), which every tool call re-checks as a
 // participant of the conversation (sandboxUse). The owner is never a
 // member row of the project, so nothing else puts them there.

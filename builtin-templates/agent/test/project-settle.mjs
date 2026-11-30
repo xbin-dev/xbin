@@ -1,5 +1,5 @@
 // project-settle.mjs — a project's board and what follows a task's turn
-// (D272, API.md §Projects and tasks, "Settling a task") over projSeed() with
+// (D272, API-projects.md §Projects and tasks, "Settling a task") over projSeed() with
 // tasks in each new state: "to settle" under Working while the coordinator
 // decides (a chip of its own, never Needs you), blocked on a task (Working)
 // or on you (Needs you) with what it waits on as a chip, a done answer task

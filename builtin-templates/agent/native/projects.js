@@ -1,4 +1,4 @@
-// native/projects.js — Projects in the native view (API.md §Projects in the
+// native/projects.js — Projects in the native view (API-projects.md §Projects in the
 // UI), the web's projects.js and project-new.js with the app's primitives,
 // as screens of the stack (native/nav.js):
 //

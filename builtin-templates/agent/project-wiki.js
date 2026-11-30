@@ -1,4 +1,4 @@
-// project-wiki.js — a project's Wiki tab on the web (API.md §Project wiki),
+// project-wiki.js — a project's Wiki tab on the web (API-projects.md §Project wiki),
 // drawn in a project's page (projects.js): the pages on the left — a
 // search, the index first, each with its version, size, who wrote it last
 // and how often agents read it — and on the right one page (markdown as

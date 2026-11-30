@@ -1,5 +1,5 @@
 // hack/agent-template-native-projects.test.mjs — Projects in the agent
-// template's native view (API.md §Projects in the UI): Projects atop your
+// template's native view (API-projects.md §Projects in the UI): Projects atop your
 // conversations (D209: needs-you first, All projects, the fold kept), the menu's row,
 // the list, a project's board (ext.card's words), #proj and back, a new
 // task, tasks from issues, the settings (status, the policy saved at its

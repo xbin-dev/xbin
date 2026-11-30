@@ -1,4 +1,4 @@
-// project_team.go — team projects (API.md §Team projects): the tables
+// project_team.go — team projects (API-projects.md §Team projects): the tables
 // (project_board at the global instance, project_board_out in a member's
 // partition), a definition's security part and its hash, the board's push
 // from a membership (taskChangedHooks → project_board_out → a PUT to the
@@ -37,7 +37,7 @@ func init() {
 	ownerLoops = append(ownerLoops, teamLoop)
 }
 
-// boardSchema is T's tables (API.md §Team projects): project_board at the
+// boardSchema is T's tables (API-projects.md §Team projects): project_board at the
 // global instance, project_board_out in a person's partition. Both are made
 // in every home (an empty table costs nothing, and a home's mode can't be
 // told apart in a migration test); only the home that uses one writes it.
@@ -89,7 +89,7 @@ func (d *DB) addTeamSchema() error {
 // --- the definition's security part -----------------------------------------------------
 
 // teamSecurityKeys are the policy keys a membership takes from its
-// definition only once its member accepted them (API.md §Team projects):
+// definition only once its member accepted them (API-projects.md §Team projects):
 // what runs beside the member's token or decides as whom. The other keys
 // follow the definition at once.
 var teamSecurityKeys = []string{"instructions", "checks", "prConventions", "taskClass", "engine", "harness", "as",
@@ -337,7 +337,7 @@ func teamSendDue(ctx context.Context, ag *Agent) time.Duration {
 
 // teamSend PUTs one board row to the global instance: done, it goes (unless
 // a newer one was written meanwhile); 404 or 403 — no longer a member, or
-// the definition is gone — the membership is archived (API.md §Team projects);
+// the definition is gone — the membership is archived (API-projects.md §Team projects);
 // 400, it can never be taken, it goes; anything else is tried again after
 // teamBackoff doubling to teamBackoffMax. Answers whether the membership left.
 func teamSend(ctx context.Context, ag *Agent, o teamOut) (left bool) {

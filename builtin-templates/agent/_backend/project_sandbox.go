@@ -1,4 +1,4 @@
-// project_sandbox.go — a big task's own sandbox (API.md §Big tasks,
+// project_sandbox.go — a big task's own sandbox (API-projects.md §Big tasks,
 // upgrades and pull requests): provisionFork, which prepare calls for a big
 // task, clones the project's sandbox from its fork base (sandbox_snapshots.go)
 // — or, without one or without the manager's clone, makes a fresh sandbox

@@ -1,4 +1,4 @@
-// project_resandbox.go — POST /projects/{pid}/sandbox/recreate (API.md
+// project_resandbox.go — POST /projects/{pid}/sandbox/recreate (API-projects.md
 // §Projects and tasks, "Recreating the sandbox"): a new workspace sandbox
 // for a project whose sandbox is gone — its manager lost it, or it was
 // deleted outside the agent — or, with force, for one that is still there

@@ -1,4 +1,4 @@
-// projects_coord_resolve.go — the coordinator (API.md §The coordinator): a
+// projects_coord_resolve.go — the coordinator (API-projects.md §The coordinator): a
 // person's conversation that creates and steers a project's tasks. One per
 // person per project, made when they first ask for it (POST
 // /projects/{pid}/coordinator): a run with origin project, its session key

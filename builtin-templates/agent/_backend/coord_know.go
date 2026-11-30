@@ -1,4 +1,4 @@
-// coord_know.go — the knowledge store (API.md §Project wiki, D222): notes
+// coord_know.go — the knowledge store (API-projects.md §Project wiki, D222): notes
 // agents and people keep, in the agent's own database, every version kept.
 // Pages are Markdown with [[slug]] links; a page called index is the map,
 // injected (short) into prompts, the rest is reached by search and by

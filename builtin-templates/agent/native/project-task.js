@@ -1,5 +1,5 @@
 // native/project-task.js — a project's conversation in the native view
-// (API.md §Projects in the UI), the web's project-chips.js with the app's
+// (API-projects.md §Projects in the UI), the web's project-chips.js with the app's
 // primitives, and "Make this a project…":
 //
 //   toolbar   on a task: one menu titled with its branch — the branch, each

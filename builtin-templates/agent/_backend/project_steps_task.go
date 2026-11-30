@@ -3,7 +3,7 @@
 // the background), bind (the conversation bound to its checkout: the
 // workspace is ready and the parked turn goes on), refs (what the task
 // pushed, and its pull requests) and cleanup (its worktrees and branch, or
-// a project being deleted). API.md §The workspace.
+// a project being deleted). API-projects.md §The workspace.
 package main
 
 import (

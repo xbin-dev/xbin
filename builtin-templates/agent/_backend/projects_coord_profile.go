@@ -1,5 +1,5 @@
 // projects_coord_profile.go — Projects' coordinator as a profile of the
-// coordinator kit (coord_profile.go; API.md §The coordinator): the first
+// coordinator kit (coord_profile.go; API-projects.md §The coordinator): the first
 // one, and what the kit was drawn from. A coordinator of a project is a
 // run with origin project in the built-in web class (the web lane — it
 // steers tasks that have egress), its session key proj:<pid>:coord:<user>;

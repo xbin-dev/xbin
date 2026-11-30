@@ -158,6 +158,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   from before resting with its answer and no pull request is offered to
   its coordinator once after the upgrade. A coding agent told about an
   empty wiki now hears that its folder appears with the first page.
+- agent template: **its Projects reference is `API-projects.md`**, beside
+  its `API.md` (which keeps a short §Projects that names it and says how
+  to read it): `API.md` had reached 4 KB under the 512 KiB an embedded
+  file may have, past which `/code/file` answers none of a file. `bx api
+  <component> API-<part>.md` reads a part an `API.md` names, and the
+  workspace agent's `tile_api_doc` takes `file` (`API.md` or
+  `API-<part>.md`) and says when an `API.md` is too large to read whole
+  instead of calling it empty ([elements.md §API
+  contract](/docs/elements.md)).
 
 ## 2026-11-29
 

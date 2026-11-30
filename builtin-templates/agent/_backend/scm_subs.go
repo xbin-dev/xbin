@@ -1,5 +1,5 @@
 // scm_subs.go — what an scm provider is asked to send this home, and what
-// routes it here (API.md §scm events and polling, "Subscriptions").
+// routes it here (API-projects.md §scm events and polling, "Subscriptions").
 //
 //   - The refs hook (projectRefsHooks: the task's refs job saw its branch on
 //     the remote, a PR open or change; an event moved its head) writes the

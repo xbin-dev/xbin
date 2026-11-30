@@ -1,5 +1,5 @@
 // scm_poll.go — the reads that stand in for scm events, and the reads an
-// event asks for (API.md §scm events and polling, "Polling"). A row of
+// event asks for (API-projects.md §scm events and polling, "Polling"). A row of
 // scm_poll is one conditional read of one task's repo: its head's checks
 // (kind checks), its open PR (pull) or its PR's timeline (comments).
 //
@@ -729,7 +729,7 @@ func scmApplyPull(d *DB, r *scmPollRow, pl *scmPull) (final bool) {
 	return final
 }
 
-// scmSemKey is a semantic dedupe key (API.md §scm events and polling,
+// scmSemKey is a semantic dedupe key (API-projects.md §scm events and polling,
 // "Once only"): the same fact from an event and a poll is acted on once.
 func scmSemKey(pid, n int64, kind, ref, sub, state string) string {
 	return fmt.Sprintf("sem:%d:%d:%s:%s:%s:%s", pid, n, kind, strings.ToLower(ref), sub, state)

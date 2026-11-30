@@ -1,5 +1,5 @@
 // projects_coord_push.go — a project's runs among what needs a person
-// (API.md §The coordinator, "Needs and pushes"): GET /needs items of a
+// (API-projects.md §The coordinator, "Needs and pushes"): GET /needs items of a
 // project's run carry project {id, name, n} (n 0: a coordinator); GET
 // /projects/{pid}/needs is the same list for one project; a push about a
 // task (a question, an approval, a failure) is titled "<project> · <task>";

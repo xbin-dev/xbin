@@ -142,7 +142,7 @@ type Config struct {
 	HarnessIdleMin *int `json:"harnessIdleMin,omitempty"`
 	MaxHarness     int  `json:"maxHarness,omitempty"`
 
-	// Project: the run is a project's task or its coordinator (API.md
+	// Project: the run is a project's task or its coordinator (API-projects.md
 	// §Projects; projects_types.go) — set when the run is made, never
 	// changed, inherited by its subagents. A run of a project has origin
 	// "project"; the global defaults never hold one (PUT /config).

@@ -1,4 +1,4 @@
-// project_queue.go — the queue and the pump (API.md §Projects and tasks,
+// project_queue.go — the queue and the pump (API-projects.md §Projects and tasks,
 // "Tasks at once"): a task's start and every message the coordinator or an
 // scm event sends a task wait in project_queue; projectPump moves them,
 // oldest first, into their runs' inboxes while fewer than policy.maxTasks

@@ -1,4 +1,4 @@
-// project_worker.go — the project worker (API.md §The workspace, "Jobs"):
+// project_worker.go — the project worker (API-projects.md §The workspace, "Jobs"):
 // in the engine owner only, started at takeover (beside the ownerLoops it
 // starts with a context the shutdown cancels) and stopped with the engine.
 // It claims due jobs of project_jobs under the engine's fence (writing its

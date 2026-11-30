@@ -1,4 +1,4 @@
-// project-chips.js — a project's conversation on the web (API.md §Projects
+// project-chips.js — a project's conversation on the web (API-projects.md §Projects
 // in the UI): what a task's conversation shows of its project.
 //
 //   top    the task's branch chip (↗ to it on the platform), its pull

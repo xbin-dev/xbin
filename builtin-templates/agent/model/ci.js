@@ -1,4 +1,4 @@
-// model/ci.js — CI in the conversation (API.md §CI in the conversation)
+// model/ci.js — CI in the conversation (API-projects.md §CI in the conversation)
 // for both views, as app.ci: what the platform's CI says about what a
 // conversation pushed — a project task's branch and pull request, the
 // branches its coding sessions pushed, a branch or pull request a person

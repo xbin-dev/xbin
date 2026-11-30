@@ -1,5 +1,5 @@
 // project_events.go — what Projects hears from the engine and tells
-// others (API.md §Projects and tasks): the call sites' helpers of the hook
+// others (API-projects.md §Projects and tasks): the call sites' helpers of the hook
 // lists (turnEndHooks at every turn end, runStatusHooks at every status
 // write, runViewHooks in a run's answers, runDeletedHooks in deleteOneRun —
 // each skipping hosted conversations and a handle without the feature

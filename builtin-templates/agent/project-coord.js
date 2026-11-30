@@ -1,5 +1,5 @@
 // project-coord.js — the coordinator on a project's overview page, and the
-// page's height (D214; API.md
+// page's height (D214; API-projects.md
 // §Projects in the UI), on the web:
 //
 //   coordSecTpl(p, pv, it)  the coordinator's section (#pcoord): a header —

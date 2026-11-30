@@ -1,5 +1,5 @@
 // project_gate.go — the workspace gate and the other places the engine
-// asks Projects something (API.md §The workspace): projectGate in
+// asks Projects something (API-projects.md §The workspace): projectGate in
 // Engine.pass parks a task's turn until its workspace is ready (and while
 // its credential is being renewed); a task's built-in run takes a
 // subagent's place at the model-call gate; a project run's class never has

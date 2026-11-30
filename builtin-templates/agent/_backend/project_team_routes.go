@@ -1,5 +1,5 @@
 // project_team_routes.go — team projects' routes at the global instance
-// (API.md §Team projects): the board (read, a member's row PUT from their
+// (API-projects.md §Team projects): the board (read, a member's row PUT from their
 // own partition, the owner hiding a row) and the definition's seed sandbox.
 // The membership routes (a person's partition) are project_team_member.go.
 //
