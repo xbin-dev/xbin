@@ -8,6 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	xbin "github.com/xbin-dev/xbin"
 	"github.com/xbin-dev/xbin/internal/auth"
 )
 
@@ -88,5 +89,49 @@ func TestDocsSearchCSSTokens(t *testing.T) {
 	// an exact name outranks a section that only has longer names it begins
 	if hits := docsSearchFor(t, s, "--bx-ok"); docsPaths(hits) != "tokens.md#status kit.md#palette kit.md#tokens" {
 		t.Errorf("--bx-ok: %q", docsPaths(hits))
+	}
+}
+
+// The workspace agent's docs_search, end to end: over the docs this xbind
+// embeds, through the route with the agent's credential, "does --bx-info
+// exist" lands on the generated token list (docs/theme-tokens.md) first,
+// its snippet the token's row; a name theme.css doesn't define finds no
+// row there. The list is one read, too.
+func TestDocsSearchFindsThemeTokens(t *testing.T) {
+	w := delegateWorld(t)
+	w.s.DocsFS = xbin.DocsFS()
+	bob := delegateCredBare("d-bob")
+	search := func(q string) []docsHit {
+		t.Helper()
+		rec := w.do(w.full, "GET", "/api/xbin/docs/search?q="+url.QueryEscape(q)+"&limit=6", "", bob)
+		return decode[struct{ Results []docsHit }](t, rec).Results
+	}
+	for q, name := range map[string]string{
+		"--bx-info": "--bx-info", "bx-info": "--bx-info", "var(--bx-info)": "--bx-info", "--bx-info token": "--bx-info",
+		"--bx-warn-bg": "--bx-warn-bg", "--bx-ok-bg": "--bx-ok-bg", "--bx-info-bg": "--bx-info-bg",
+		"--bx-syn-string": "--bx-syn-string", "--bx-term-bright-red": "--bx-term-bright-red", "--bx-scheme": "--bx-scheme",
+	} {
+		hits := search(q)
+		if len(hits) == 0 || hits[0].Path != "theme-tokens.md" || !strings.HasPrefix(hits[0].Snippet, "…| `"+name+"` |") {
+			t.Errorf("docs_search %q: first %+v, want theme-tokens.md at the row of %s", q, hits, name)
+		}
+	}
+	for _, q := range []string{"--bx-nonexistent", "--bx-text-bg", "--bx-yellow", "bx-nonexistent"} {
+		for _, h := range search(q) {
+			if h.Path == "theme-tokens.md" {
+				t.Errorf("docs_search %q found the token list: %+v", q, h)
+			}
+		}
+	}
+	if hits := search("--bx-nonexistent"); len(hits) != 0 {
+		t.Errorf("--bx-nonexistent: %+v", hits)
+	}
+	rec := w.do(w.full, "GET", "/api/xbin/docs/page?path=theme-tokens.md&section=the-list", "", bob)
+	page := decode[struct {
+		Markdown  string
+		Truncated bool
+	}](t, rec)
+	if rec.Code != 200 || page.Truncated || !strings.Contains(page.Markdown, "| `--bx-info` |") || !strings.Contains(page.Markdown, "| `--bx-scheme` |") {
+		t.Errorf("the list as one read: %d, truncated %v, %d bytes", rec.Code, page.Truncated, len(page.Markdown))
 	}
 }
