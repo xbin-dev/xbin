@@ -226,13 +226,16 @@ final class XbinWorkspaceAgentFollowupsTests: XCTestCase {
         // (the oldest first: the start that didn't open leads)
         let retry = e.app.buttons.matching(identifier: "inbox-retry:rq_st_failed").firstMatch
         e.expect(retry, 30, "the start that didn't open")
+        // the rows' buttons are armed together a moment after the list shows: the first decision row's, on the first screen
+        let firstDeny = e.app.buttons.matching(identifier: "inbox-deny:rq_st").firstMatch
+        e.expect(firstDeny, 10, "the first row that decides")
+        XCTAssertFalse(firstDeny.isEnabled, "not armed when the list shows")
         XCTAssertTrue(retry.label.contains("Didn't start: Start a tile agent in Eui") && retry.label.contains("Try again"), retry.label)
         let cont = e.app.buttons.matching(identifier: "inbox-send:rq_st_cont").firstMatch
         e.fuReveal(cont, up: false)
         XCTAssertTrue(cont.exists, "a follow-up that continues a session, likewise")
         e.fuReveal(send, up: false)
         e.expect(send, 30, "a short message's Send on its row")
-        XCTAssertFalse(send.isEnabled, "not armed when the list shows")
         XCTAssertTrue(e.element("inbox-text:rq_m").label.contains("Fix the stray O in the corner."), "all of its text on the row")
         e.shot("followups-09-needs-you")
         XCTAssertTrue(e.until(20) { send.isEnabled }, "it arms")
@@ -414,7 +417,7 @@ extension E2E {
         func inView() -> Bool {
             guard element.exists else { return false }
             let f = element.frame, w = app.windows.firstMatch.frame
-            return !f.isEmpty && f.minY >= w.minY + 60 && f.maxY <= w.maxY - 20
+            return !f.isEmpty && f.midY > w.minY + 60 && f.midY < w.maxY - 4 // (its middle in the window, below the bar)
         }
         var tries = 0
         while !(inView() && element.isHittable), tries < 12 {
