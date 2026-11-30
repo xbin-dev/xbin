@@ -40,6 +40,7 @@ const call = (id, x = {}, p = {}) => req(id, 'call', `{"invoice":"${id}","paid":
 const start = (id, brief) => req(id, 'session', JSON.stringify({ cwd: 'apps/crawler', kind: 'agent', prompt: brief }), { target: '/api/xbin/term/sessions', tile: 'apps/crawler',
   preview: { class: 'session', tile: 'apps/crawler', session: { tile: 'apps/crawler', provider: 'claude', providerName: 'Claude Code', mode: 'auto', asks: false, model: 'sonnet', net: 'none', api: true,
     signIn: 'connector', signInWithStart: true, prompt: brief, choices: { harnesses: HARNESSES }, from: { harness: 'default', model: 'default', mode: 'default' } } } });
+const pickOfIn = (page, sel) => page.$eval(`${sel} input.pick`, (e) => ({ kind: e.dataset.pick, disabled: e.disabled, checked: e.checked })).catch(() => null);
 const plan = (id, x = {}) => ({ id, user: 'admin', agent: 'system/agent', title: 'Dice for the assistant', plan: true, state: 'proposed', created: iso(-60000), expires: iso(6 * 86400000),
   items: [{ n: 1, kind: 'tile.create', args: {}, line: 'Create apps/dice from the empty template, owned by you', before: 'no tile', after: 'apps/dice' }], ...x });
 
@@ -50,6 +51,10 @@ async function agentDecide(browser) {
     const L = `[${width}]`;
     const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width, height: 1000 }, colorScheme: 'light' });
     const S = await fakeDelegation(ctx);
+    // the person's own sign-ins, as xbind lists them: the start on one names it from here (bx-agent-signin view="name")
+    const mine = { available: true, vault: 'open', policy: { enabled: true }, flows: [], harnesses: [{ id: 'claude', name: 'Claude Code', guided: true, keys: [],
+      signins: [{ id: 'si_harness01', harness: 'claude', name: 'Personal', kind: 'setup-token', default: true, createdAt: NOW - 86400000 }] }] };
+    await ctx.route('**/api/xbin/agent/signins', (route) => (route.request().method() === 'GET' ? route.fulfill({ contentType: 'application/json', body: JSON.stringify(mine) }) : route.fallback()));
     const refresh = () => page.evaluate(() => import('/vendor/agent-chrome-store.js').then((m) => m.agentStore().refresh()));
     const sentTo = (re) => S.sent.filter((c) => re.test(`${c.m} ${c.p}`));
     const body = (re) => JSON.stringify((sentTo(re)[0] || {}).body);
@@ -60,6 +65,7 @@ async function agentDecide(browser) {
     const settle = () => page.waitForTimeout(700); // CHOICES.armMs, and a little
     const gone = (id) => page.waitForFunction((i) => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-needs')?.shadowRoot.querySelector(`li[data-id="${i}"]`), id, { timeout: 5000 }).then(() => true, () => false);
     const review = (kind, id) => page.evaluate(([k, i]) => { document.querySelector('bx-agent-dock').review(k, i); }, [kind, id]);
+    const pickOf = (id) => pickOfIn(page, row(id));
     const noDot = async (sel, what) => check(!(await text(sel)).includes('·'), `${L} no "·" in ${what}`);
     await page.goto(`${URL}/xbin/agent`);
     await page.waitForSelector(`${DOCK} header`);
@@ -121,20 +127,26 @@ async function agentDecide(browser) {
     S.changesets = []; await refresh();
 
     // ---- (b) a selection ----
-    S.requests = [call('g1'), call('g2'), call('g3'), start('g4', LONG), call('w1', { session: 'h-conv2' }, { warnings: ['PUBLIC: anyone can read it'] })];
-    await refresh(); await open(); await page.waitForSelector(row('w1'));
+    const s1 = start('s1', 'Goal: one more export.'); s1.session = 'h-conv3'; s1.preview.session.signInId = 'si_harness01';
+    S.requests = [call('g1'), call('g2'), call('g3'), start('g4', LONG), call('w1', { session: 'h-conv2' }, { warnings: ['PUBLIC: anyone can read it'] }), s1];
+    await refresh(); await open(); await page.waitForSelector(row('s1'));
+    // a start that would put the person's sign-in into its session: only its own box selects it, armed like Allow
+    await page.click(`${row('s1')} input.pick`, { force: true });
+    const s1a = await pickOf('s1');
+    await page.waitForFunction(() => { const e = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-needs').shadowRoot.querySelector('li[data-id="s1"] input.pick'); return e && e.getAttribute('aria-disabled') === 'false'; }, null, { timeout: 5000 });
+    check(s1a && !s1a.checked && (await page.$eval(`${row('s1')} input.pick`, (e) => e.dataset.widen)) === 'on', `${L} a start on the person's sign-in: its box is armed like Allow — a click the moment it shows selects nothing (${JSON.stringify(s1a)})`);
     const head = await text(`${TRAY} li.grp`);
-    const pickOf = (id) => page.$eval(`${row(id)} input.pick`, (e) => ({ kind: e.dataset.pick, disabled: e.disabled, checked: e.checked })).catch(() => null);
     check(/^4 from one conversation/.test(head) && /Select these/.test(head) && (await page.$$(`${TRAY} li.grp`)).length === 1, `${L} the four of one conversation share one header (${head})`);
     check((await pickOf('g4')).disabled && (await pickOf('w1')).kind === 'deny' && !(await pickOf('w1')).disabled && (await pickOf('g1')).kind === 'allow',
       `${L} a text that needs Show all can't be selected yet; a row the sheet must decide is selected to deny (${JSON.stringify([await pickOf('g4'), await pickOf('w1')])})`);
     const all = await text(`${TRAY} [data-select-all]`);
-    check(all === 'Select all that can be allowed (3)', `${L} "${all}"`);
+    check(all === 'Select all that can be allowed (3)', `${L} "${all}" — not the start on the person's sign-in`);
     await page.click(`${TRAY} [data-select-all]`);
     await page.waitForSelector(`${TRAY} [data-bar]`);
     const bar0 = await page.$eval(`${TRAY} [data-bar-allow]`, (b) => ({ label: b.textContent.trim(), armed: b.getAttribute('aria-disabled') === 'false' }));
     await page.click(`${TRAY} [data-bar-allow]`, { force: true });
     await page.waitForTimeout(150); // (a negative)
+    check(!(await pickOf('s1')).checked, `${L} "Select all" leaves the start on the person's sign-in to its own box`);
     check(bar0.label === 'Allow selected (3)' && !bar0.armed && sentTo(/\/approve$/).length === 0 && (await text(`${TRAY} [data-bar-deny]`)) === 'Deny selected (3)',
       `${L} three selected: the bar's Allow selected (3) and Deny selected (3) — a click the moment it shows sends nothing (${JSON.stringify(bar0)})`);
     // Show all: the long brief's row can be selected — the bar waits again
@@ -157,6 +169,7 @@ async function agentDecide(browser) {
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${L} no horizontal scroll with the bar`);
     await noDot(`${TRAY} [data-bar]`, 'the bar'); await noDot(`${TRAY} li.grp`, "a conversation's header");
     await page.$eval(TRAY, (e) => { e.scrollTop = 0; });
+    await armed(['bx-agent-dock', 'bx-agent-needs', 'button[data-bar-allow]']);
     await shot(page, `decide-selection${tag}`, { fullPage: false });
     // what each row's own Allow sends, for the bar to send the same
     const own = await page.evaluate(() => {

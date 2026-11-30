@@ -3189,6 +3189,16 @@ here: cut from the old end, never reword.
     title with xbind's words, the rest are decided; once the agent is
     stopped the rest are not sent; the selection is cleared after (a
     second click must be a second look).
+  - **A start on the person's sign-in is selected only by its own box**
+    (D268's rule kept: the sign-in goes in only by its person's own click
+    for that start). "Select all that can be allowed" and "Select these"
+    leave out every start whose Allow carries the saved sign-in (its
+    warning on the row, or — a start filed before D268 — its row's tick
+    ticked), and that start's own box is armed like Allow (WidenGuard: the
+    person's own click, ARM_MS after it shows, never Enter): ticking it is
+    the person's act for that start, and Allow selected then sends its
+    row's own body. Its row's tick, ticked or unticked after it was
+    selected, drops it out (what it sends changed).
   - **One conversation, not one turn.** xbind records which conversation
     filed a request (`session`, its handle) and not which turn: so
     consecutive requests of one conversation share a header — "n from one
