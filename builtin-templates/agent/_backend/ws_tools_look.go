@@ -69,7 +69,7 @@ func wsLookTools() []coordTool {
 			Description: "Search xbin's own documentation by words, for the best-matching sections with a snippet each. A read. " +
 				"Use it whenever a question is about how xbin works or what is possible — and before you tell your person something can't be done. docs_read reads a hit in full.",
 			Parameters: obj([]string{"query"}, map[string]any{
-				"query": strProp("two or three words the page would use (bindings interface slot) — every word must be in one section; a whole sentence finds only the closest sections"),
+				"query": strProp("two or three words the page would use (bindings interface slot) — every word must be in one section; a whole sentence finds only the closest sections. A theme token (--bx-info) is one word: its row in the token list comes first"),
 				"limit": intProp("hits (default 6, at most 15)"),
 			})}},
 			Run: wsTool(wsDocsSearchTool)},
