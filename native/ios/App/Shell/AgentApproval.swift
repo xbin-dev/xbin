@@ -324,6 +324,10 @@ struct AgentDecisionBar: View {
     /// Allow is the secondary choice (starting signed out: the sheet's own
     /// words for it, never the ordinary primary).
     var quietAllow = false
+    /// "Ask for changes…" beside Deny (D269): its field is open; nil, no
+    /// such control (a Try again, an xbind that takes no words).
+    var askOpen = false
+    var onAsk: (() -> Void)?
     let onDeny: () -> Void
     let onAllow: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -354,15 +358,17 @@ struct AgentDecisionBar: View {
                             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                             .accessibilityIdentifier("\(id)-note")
                     }
+                    if let onAsk { askRow(onAsk) }
                     layout {
                         denyButton
                         allowButton
                     }
                 }
             } else {
-                // why nothing can be allowed, the whole width, and Deny under it
+                // why nothing can be allowed, the whole width, and Deny under it (and its words: denying is never held)
                 VStack(spacing: 8) {
                     stoppedLine
+                    if let onAsk { askRow(onAsk) }
                     denyButton
                 }
             }
@@ -371,6 +377,14 @@ struct AgentDecisionBar: View {
         .frame(maxWidth: .infinity)
         .background(XbinColor.surface, ignoresSafeAreaEdges: .bottom)
         .overlay(alignment: .top) { Rectangle().fill(XbinColor.border).frame(height: 1) }
+    }
+
+    /// "Ask for changes…", the quiet control on Deny's side.
+    private func askRow(_ toggle: @escaping () -> Void) -> some View {
+        HStack {
+            AgentAskChanges(open: askOpen, id: id, disabled: working, toggle: toggle)
+            Spacer(minLength: 0)
+        }
     }
 
     @ViewBuilder private var denyButton: some View {
@@ -435,6 +449,12 @@ struct AgentApprovalSheet: View {
     /// app's since D266): never by default, never remembered; another coding
     /// agent picked, or a continue, unticks it (the offer is that agent's).
     @State private var signinTick = false
+    /// "Start without my sign-in" (D268): the person starts it without the
+    /// sign-in its Start would accept — reset with the coding agent picked
+    /// (the offer is that agent's), a continue, another request.
+    @State private var without = false
+    /// "Ask for changes…" (D269): nil closed, else the words so far.
+    @State private var note: String?
     /// A message's end has been on screen (the whole-text rule, D253).
     @State private var reachedEnd = false
     /// A 409's refusal: the agent stopped while the sheet was open.
@@ -445,6 +465,25 @@ struct AgentApprovalSheet: View {
 
     /// Why nothing can be allowed now ("" when it can): xbind's 409, else the state.
     private var stop: String { refusal.isEmpty ? DelegationWords.stopRefusal(workspace.agent.state) : refusal }
+
+    /// What this workspace's xbind takes (D253): what the sheet sends it.
+    private var takes: Set<String> { workspace.agent.takes }
+
+    /// The saved sign-in this start's Start accepts here (D268): its warning
+    /// is drawn — not where the tile asks for its trust, a line this app
+    /// doesn't draw (the web's sheet's): from here such a start runs without it.
+    private func accepts(_ r: DelegateRequest, _ p: StartPick) -> StartWords.SigninWith? {
+        guard r.isDecidable, let sw = StartWords.signinWith(r, pick: p, takes: takes), sw.trust == nil else { return nil }
+        return sw
+    }
+
+    /// The start as decided here goes without the sign-in its Start would
+    /// accept: its person started it without, or its tile asks a trust this
+    /// app doesn't draw (`signin: false`, said — the sheet says it runs without).
+    private func startsWithout(_ r: DelegateRequest) -> Bool {
+        guard let pick, let sw = StartWords.signinWith(r, pick: pick, takes: takes) else { return false }
+        return without || sw.trust != nil
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -471,9 +510,12 @@ struct AgentApprovalSheet: View {
             request = await workspace.agent.request(id)
             pick = request.flatMap { $0.kind == .session ? StartWords.pickOf($0) : nil }
             signinTick = false
+            without = false
+            note = nil
             loaded = true
             if let r = request {
-                await workspace.agent.readSignInNames(for: [StartWords.signInIdOf(r), pick.map { StartWords.tickableSignIn(r, pick: $0) } ?? ""])
+                await workspace.agent.readSignInNames(for: [StartWords.signInIdOf(r), pick.map { StartWords.tickableSignIn(r, pick: $0, takes: takes) } ?? "",
+                                                            pick.flatMap { StartWords.signinWith(r, pick: $0, takes: takes)?.id } ?? ""])
             }
             if let r = request, !r.isDecidable { place = await AgentNotifications.shared.placeOf(r, in: workspace) }
             duration = AgentChoices.duration(for: choice)
@@ -493,11 +535,14 @@ struct AgentApprovalSheet: View {
             // the sign-in offered is that coding agent's: another one picked, a continue or a new session, unticks it
             if old?.harness != new?.harness || old?.cont != new?.cont {
                 signinTick = false
+                without = false // (the sign-in its Start accepts is that coding agent's: D268)
                 widen.arm() // (its line is another one now: it waits again before it can be ticked)
             }
             arming.arm()
         }
         .onChange(of: signinTick) { _, _ in arming.arm() }
+        // started without the sign-in, or with it again: what Start sends changed — it waits again (D268)
+        .onChange(of: without) { _, _ in arming.arm() }
         // Something covers the sheet: nothing under it is armed.
         .onChange(of: wider) { _, up in
             if up { arming.disarm(); widen.disarm() } else { arming.arm(); widen.arm() }
@@ -697,11 +742,25 @@ struct AgentApprovalSheet: View {
                 ApprovalRow(label: "Coding agent") { Text(verbatim: s.agent).font(.callout) }
             }
             if !s.signIn.isEmpty, !v.continuing {
-                // what the session runs on, in xbin's words (D230) — the coding agent PICKED's offer: a saved sign-in goes
-                // in only by the person's tick, here where xbind asks no trust (D267), on the web's sheet where it does
-                let tick = r.isDecidable ? StartWords.tickableSignIn(r, pick: p) : ""
-                if !tick.isEmpty {
-                    let ps = StartWords.picked(r, p).session
+                // what the session runs on, in xbin's words (D230) — the coding agent PICKED's offer: where its Start accepts
+                // the sign-in it names (D268), the red warning and the quiet "Start without my sign-in"; a start an older
+                // xbind filed goes in only by the person's tick, here where xbind asks no trust (D267), on the web's sheet
+                // where it does
+                let tick = r.isDecidable ? StartWords.tickableSignIn(r, pick: p, takes: takes) : ""
+                let ps = StartWords.picked(r, p).session
+                if let sw = accepts(r, p) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: "Sign-in").font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
+                        AgentSignInWarning(words: StartWords.offerWords(name: sw.name, without: ps["signIn"]?.stringValue ?? ""),
+                                           name: workspace.agent.signInName(sw.id), refused: workspace.agent.signInRefused(sw.id),
+                                           without: without, optOut: { without = $0 })
+                    }
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(alignment: .bottom) { Rectangle().fill(XbinColor.border).frame(height: 1) }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("approval-signin")
+                } else if !tick.isEmpty {
                     let who = ps["providerName"]?.stringValue ?? ps["provider"]?.stringValue ?? ""
                     ApprovalRow(label: "Sign-in") {
                         AgentSignInTick(words: StartWords.offerWords(name: who, without: ps["signIn"]?.stringValue ?? ""),
@@ -802,30 +861,43 @@ struct AgentApprovalSheet: View {
     private func buttons(_ r: DelegateRequest) -> some View {
         let v = r.kind == .session ? StartWords.startView(r, pick ?? StartWords.pickOf(r)) : nil
         // a start that would begin signed out (D267): said above the buttons, and starting so is the secondary choice, in
-        // its own words
-        let out = stop.isEmpty ? StartWords.signedOutStart(r, pick: pick, signinTicked: ticked(r)) : ""
+        // its own words — started without the sign-in its Start would accept (D268), the words for that
+        let off = startsWithout(r)
+        let out = stop.isEmpty ? StartWords.signedOutStart(r, pick: pick, signinTicked: ticked(r), without: off, takes: takes) : ""
         let label = !out.isEmpty ? StartWords.SignedOut.start : r.isRetryable ? DelegationWords.tryAgain : v?.label ?? DelegationWords.allowLabel(r, choice: choice)
         let held = unread(r)
         // an older xbind that couldn't hold this to what the sheet shows: declined here, never sent otherwise (D253)
-        let older = StartWords.olderRefusal(r, pick: pick, takes: workspace.agent.takes)
-        return AgentDecisionBar(deny: "Deny", allow: label,
-                                allowSpoken: v != nil || r.kind == .message || !out.isEmpty ? label : DelegationWords.allowSpoken(r, choice: choice),
-                                armed: arming.armed && !held && older.isEmpty, working: working,
-                                stopped: DelegationWords.stopLine(stop),
-                                note: !older.isEmpty ? older : held && r.kind != .unknown ? (clipped(r) ? StartWords.Sheet.unread : StartWords.Sheet.reachEnd) : "",
-                                banner: out.isEmpty ? "" : StartWords.SignedOut.line(out), quietAllow: !out.isEmpty,
-                                onDeny: { deny(r) },
-                                onAllow: {
-                                    // The wider grant is never one tap: its own sheet, Go back first.
-                                    if r.kind == .call, choice == .tile { wider = true } else { send(r, choice: choice) }
-                                })
+        let older = StartWords.olderRefusal(r, pick: pick, takes: takes)
+        // "Ask for changes…" (D269): a request's, never a Try again's — where this xbind takes the words
+        let asks = r.isPending && workspace.agent.takesNote
+        return VStack(spacing: 0) {
+            if asks, note != nil {
+                AgentNoteBox(text: Binding(get: { note ?? "" }, set: { note = $0 }), label: DecideWords.Note.deny, working: working) { words in deny(r, note: words) }
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(XbinColor.surface)
+                    .overlay(alignment: .top) { Rectangle().fill(XbinColor.border).frame(height: 1) }
+            }
+            AgentDecisionBar(deny: "Deny", allow: label,
+                             allowSpoken: v != nil || r.kind == .message || !out.isEmpty ? label : DelegationWords.allowSpoken(r, choice: choice),
+                             armed: arming.armed && !held && older.isEmpty, working: working,
+                             stopped: DelegationWords.stopLine(stop),
+                             note: !older.isEmpty ? older : held && r.kind != .unknown ? (clipped(r) ? StartWords.Sheet.unread : StartWords.Sheet.reachEnd) : "",
+                             banner: out.isEmpty ? "" : off && StartWords.signinWith(r, pick: pick, takes: takes) != nil ? StartWords.SignedOut.without(out) : StartWords.SignedOut.line(out),
+                             quietAllow: !out.isEmpty,
+                             askOpen: note != nil, onAsk: asks ? { note = note == nil ? "" : nil } : nil,
+                             onDeny: { deny(r) },
+                             onAllow: {
+                                 // The wider grant is never one tap: its own sheet, Go back first.
+                                 if r.kind == .call, choice == .tile { wider = true } else { send(r, choice: choice) }
+                             })
+        }
     }
 
     /// The start's own sign-in line is ticked, and xbind offers it as the
     /// sheet shows it now (StartWords.tickableSignIn).
     private func ticked(_ r: DelegateRequest) -> Bool {
         guard signinTick, let pick else { return false }
-        return !StartWords.tickableSignIn(r, pick: pick).isEmpty
+        return !StartWords.tickableSignIn(r, pick: pick, takes: takes).isEmpty
     }
 
     /// The text an approval sends or binds (a start's brief, a message, a
@@ -885,8 +957,10 @@ struct AgentApprovalSheet: View {
         let takes = workspace.agent.takes
         guard StartWords.olderRefusal(r, pick: pick, takes: takes).isEmpty else { working = false; return }
         let start = r.kind == .session || r.kind == .message
-        let base = start ? DelegationWords.approveBody(picked(r), choice: .once, signin: ticked(r))
-            : DelegationWords.approveBody(r, choice: choice, duration: duration)
+        // a start whose Start accepts the sign-in it names (D268): the word and the sign-in shown — or signin: false,
+        // started without it
+        let base = start ? DelegationWords.approveBody(picked(r), choice: .once, signin: ticked(r), without: startsWithout(r), takes: takes)
+            : DelegationWords.approveBody(r, choice: choice, duration: duration, takes: takes)
         let body = StartWords.sheetBody(r, pick: pick, onScreen: onScreen(r).text, base: base, takes: takes)
         Task {
             let out = r.isRetryable ? await workspace.agent.retry(id: r.id, body: body)
@@ -896,11 +970,12 @@ struct AgentApprovalSheet: View {
         }
     }
 
-    private func deny(_ r: DelegateRequest) {
+    /// Deny — with `note`, "Deny and tell my agent" (D269): the person's words.
+    private func deny(_ r: DelegateRequest, note words: String = "") {
         working = true
         problem = nil
         Task {
-            let out = await workspace.agent.deny(r)
+            let out = await workspace.agent.deny(r, note: words)
             working = false
             settle(out, allowed: false)
         }
@@ -930,6 +1005,7 @@ struct AgentApprovalSheet: View {
                 request = fresh
                 pick = fresh.kind == .session ? StartWords.pickOf(fresh) : nil
                 signinTick = false
+                without = false
                 showAll = false
                 showAllBrief = false
                 reachedEnd = false

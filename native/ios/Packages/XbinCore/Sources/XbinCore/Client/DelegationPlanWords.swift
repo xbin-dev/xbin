@@ -212,6 +212,13 @@ public enum PlanWords {
         return s["signInWithStart"]?.boolValue == true && !(s["signInId"]?.stringValue ?? "").isEmpty
     }
 
+    /// A start line that asks for its tile's trust with the sign-in it names
+    /// (`start.signInTrust`): a separate, lasting answer — it starts
+    /// unticked, and without that trust the session runs without the sign-in.
+    public static func asksTrust(_ item: AdminChangeSet.Item) -> Bool {
+        item.kind == "agent.start" && StartWords.truthy(item.start?["signInTrust"])
+    }
+
     /// A start line's answers on the review: started without its sign-in
     /// (D268's opt-out), an older xbind's line ticked, its trust line ticked.
     public struct LineSignin: Sendable, Equatable {
