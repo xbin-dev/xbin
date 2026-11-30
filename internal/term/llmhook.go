@@ -800,6 +800,12 @@ type ProviderLLM struct {
 	// SignedIn: whether the person's home had a sign-in of this provider
 	// when an agent session last looked; absent before any did.
 	SignedIn *bool `json:"signedIn,omitempty"`
+	// Rule is what the credential rule settles for a session here, before
+	// any home was looked at: connector | own | own-first (CredentialRule's
+	// rule). Use can say "connector" under own-first (the home was seen
+	// signed out) where a session still takes the person's saved sign-in;
+	// Rule says whether one would go in (D268). Not on the wire.
+	Rule string `json:"-"`
 }
 
 // AgentLLM answers, per provider id, what a new agent session of the person
@@ -829,6 +835,7 @@ func (m *Manager) AgentLLM(userID, loginKey, tile string, provs []agent.Provider
 			row.SignedIn = &signedIn
 		}
 		rule := cr.rule()
+		row.Rule = rule
 		switch {
 		case !row.Connector && cr.Forced:
 			row.Use = "unavailable"

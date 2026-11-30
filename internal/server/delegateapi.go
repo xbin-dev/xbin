@@ -743,8 +743,10 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 		// Via "notification": the person decided from a notification's
 		// action on their device (D241) — held to the lock screen's rule
 		// and recorded as such
-		Via            string `json:"via"`
-		signinTickBody        // a start's "use my sign-in" line, its trust line, its Home line, and what the sheet showed (signinstrust.go)
+		Via string `json:"via"`
+		// Note: a denial's words for the agent — "Deny and tell my agent" (D269, delegatenote.go)
+		Note           *string `json:"note"`
+		signinTickBody         // a start's "use my sign-in" line, its trust line, its Home line, and what the sheet showed (signinstrust.go)
 		// a tile agent start's coding agent, model and mode as the person
 		// picked them on the sheet (D250): absent, what the preview shows;
 		// remember: keep the pick for the tile; continue false: a new
@@ -761,12 +763,20 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 	}
 	if r.ContentLength != 0 {
 		if err := DecodeJSON(r, &body); err != nil {
-			WriteError(w, http.StatusBadRequest, `need {grant?: "once" | "hour" | "always", scope?: "call" | "tile", unseen?: true, signin?: true, trust?: true, home?: "fresh" | "trust", via?: "notification", harness?, model?, mode?, remember?: true, continue?: false, knows?: [..], seen?: {signInId?, net?, harness?, mode?, textLen?}}`, delegationDocs)
+			WriteError(w, http.StatusBadRequest, `need {grant?: "once" | "hour" | "always", scope?: "call" | "tile", unseen?: true, signin?: true | false, trust?: true, home?: "fresh" | "trust", via?: "notification", harness?, model?, mode?, remember?: true, continue?: false, knows?: [..], seen?: {signInId?, net?, harness?, mode?, textLen?}}`, delegationDocs)
 			return
 		}
 	}
 	if body.Via != "" && body.Via != viaNotification {
 		WriteError(w, http.StatusBadRequest, `via: "notification" or nothing`, delegationDocs)
+		return
+	}
+	note, err := noteOf(body.Note)
+	if err == nil && approve && body.Note != nil {
+		err = errors.New("note: words for your agent go with a denial (…/deny), never with an approval")
+	}
+	if err != nil {
+		WriteError(w, http.StatusBadRequest, err.Error(), delegationDocs)
 		return
 	}
 	if approve {
@@ -788,7 +798,7 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 		// show in full (the same rule the push offered it by)
 		if body.Via == viaNotification && found && cur.State == delegation.Pending {
 			ok, why := delegation.LockScreenOffer(cur)
-			if grant != delegation.GrantOnce || scope != "" || unseen || body.Signin || body.Trust || body.Harness != nil || body.Model != nil || body.Mode != nil || body.Remember {
+			if grant != delegation.GrantOnce || scope != "" || unseen || body.ticked() || body.Trust || body.Harness != nil || body.Model != nil || body.Mode != nil || body.Remember {
 				ok, why = false, "only an approval of this one call can be given from a notification"
 			}
 			if !ok {
@@ -813,19 +823,20 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 		var status int
 		var why string
 		chosen, redrawn, status, why = s.startPickOf(a, r.PathValue("id"), pickBody{Harness: body.Harness, Model: body.Model, Mode: body.Mode, Remember: body.Remember,
-			Continue: body.Continue, Knows: body.Knows, Signin: body.Signin, Seen: body.Seen})
+			Continue: body.Continue, Knows: body.Knows, Seen: body.Seen})
 		if why != "" {
 			refuseSeen(w, status, why)
 			return
 		}
 	}
-	// a start's sign-in lines, ticked: held to what the sheet showed, before anything is decided
-	basis, ok := s.approveTicksOn(w, a.user, r.PathValue("id"), redrawn, approve, body.signinTickBody)
+	// a start's sign-in — accepted with it (D268), or its line ticked — and its trust line: held to what the sheet
+	// showed, before anything is decided
+	basis, use, ok := s.approveTicksOn(w, a.user, r.PathValue("id"), redrawn, approve, body.signinTickBody, body.Knows, body.Seen)
 	if !ok {
 		return
 	}
 	req, ap, err := s.Delegation.DecideAs(a.user, r.PathValue("id"), delegation.Decision{Grant: grant, Scope: scope, Via: a.via,
-		Unseen: unseen, UseSignin: approve && body.Signin, From: body.Via, Device: device, Chosen: chosen, Preview: redrawn})
+		Unseen: unseen, UseSignin: use, Note: note, From: body.Via, Device: device, Chosen: chosen, Preview: redrawn})
 	switch {
 	case errors.Is(err, delegation.ErrUnseenBody):
 		// say what would be approved: bytes of this size and hash, unread
@@ -879,7 +890,7 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 		under += " " + ap.Scope
 	}
 	s.delegateAudit(delegation.Call{User: a.user, Agent: req.Agent, Method: req.Method, Path: req.Path(), Tile: req.Tile,
-		Class: "decision:" + req.State, Effect: true, Status: http.StatusOK, Ticket: req.ID, Under: under, Via: body.Via})
+		Class: "decision:" + req.State, Effect: true, Status: http.StatusOK, Ticket: req.ID, Under: under, Via: body.Via, Note: req.Note != ""})
 	s.delegateEvent(a.user, "request", req.ID)
 	WriteJSON(w, http.StatusOK, out)
 }

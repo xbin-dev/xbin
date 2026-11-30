@@ -220,8 +220,9 @@ func (s *Server) apiChangeSet(w http.ResponseWriter, r *http.Request) {
 
 // endChangeSet moves an open set to state (withdrawn, rejected). onlyOpen:
 // a decided one is 409 {error, id, state}, whatever of it still waits.
-// The agent ends only a set it proposed (D265).
-func (s *Server) endChangeSet(w http.ResponseWriter, a delegateActor, id, state string, onlyOpen bool) bool {
+// The agent ends only a set it proposed (D265). note: the person's words
+// for their agent with a rejection (D269) — kept on the set.
+func (s *Server) endChangeSet(w http.ResponseWriter, a delegateActor, id, state string, onlyOpen bool, note string) bool {
 	if cur, ok := s.Delegation.ChangeSet(a.user, id); ok && !onlyOpen && !cur.Open() && unsettled(cur) && (cur.From == "" || a.own) && (!a.agent || cur.Agent == a.p.Agent) {
 		// decided, with a line that still waits — for xbind, or with the
 		// admins: taking the plan back ends both, here and in every admin's
@@ -245,6 +246,9 @@ func (s *Server) endChangeSet(w http.ResponseWriter, a delegateActor, id, state 
 		cs.State, cs.Decided = state, time.Now().UTC().Truncate(time.Second)
 		if cs.From != "" {
 			cs.State = delegation.SetRejected // an admin turning a request down, whichever button said it
+		}
+		if state == delegation.SetRejected {
+			cs.Note = note
 		}
 		return nil
 	})
@@ -276,30 +280,41 @@ func (s *Server) endChangeSet(w http.ResponseWriter, a delegateActor, id, state 
 // only while it is still proposed — a decided set is left as it is (D265).
 func (s *Server) apiChangeSetWithdraw(w http.ResponseWriter, r *http.Request) {
 	if a, ok := s.delegateCaller(w, r, true, false, true); ok {
-		s.endChangeSet(w, a, r.PathValue("id"), delegation.SetWithdrawn, r.URL.Query().Get("open") == "1")
+		s.endChangeSet(w, a, r.PathValue("id"), delegation.SetWithdrawn, r.URL.Query().Get("open") == "1", "")
 	}
 }
 
 // apiChangeSetReject — POST /delegate/changesets/{id}/reject: the person.
 // {via: "notification"} says the person rejected it from a notification's
-// action (D241): the log says so.
+// action (D241): the log says so. {note}: "Reject and tell my agent" — the
+// person's words for the agent that proposed it (D269), only on their own
+// set (another person's request to an admin takes none: 400).
 func (s *Server) apiChangeSetReject(w http.ResponseWriter, r *http.Request) {
 	a, ok := s.delegateCaller(w, r, true, false, false)
 	if !ok {
 		return
 	}
 	var body struct {
-		Via string `json:"via"`
+		Via  string  `json:"via"`
+		Note *string `json:"note"`
 	}
 	if r.ContentLength != 0 {
 		if err := DecodeJSON(r, &body); err != nil || body.Via != "" && body.Via != viaNotification {
-			WriteError(w, http.StatusBadRequest, `need {via?: "notification"}`, delegationDocs)
+			WriteError(w, http.StatusBadRequest, `need {via?: "notification", note?}`, delegationDocs)
 			return
 		}
 	}
-	if s.endChangeSet(w, a, r.PathValue("id"), delegation.SetRejected, false) && body.Via != "" {
+	note, err := noteOf(body.Note)
+	if cur, ok := s.Delegation.ChangeSet(a.user, r.PathValue("id")); err == nil && ok && cur.From != "" && note != "" {
+		err = errors.New("note: words go to your own agent, and this is a request from " + cur.From + ": reject it without")
+	}
+	if err != nil {
+		WriteError(w, http.StatusBadRequest, err.Error(), delegationDocs)
+		return
+	}
+	if s.endChangeSet(w, a, r.PathValue("id"), delegation.SetRejected, false, note) && (body.Via != "" || note != "") {
 		s.delegateAudit(delegation.Call{User: a.user, Method: "POST", Path: "/api/xbin/delegate/changesets/" + r.PathValue("id") + "/reject",
-			Class: "decision:" + delegation.SetRejected, Effect: true, Status: http.StatusOK, Ticket: r.PathValue("id"), Via: body.Via})
+			Class: "decision:" + delegation.SetRejected, Effect: true, Status: http.StatusOK, Ticket: r.PathValue("id"), Via: body.Via, Note: note != ""})
 	}
 }
 

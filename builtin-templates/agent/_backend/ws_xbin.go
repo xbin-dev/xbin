@@ -520,6 +520,9 @@ type wsRequest struct {
 	// Failure: an approved start that didn't open (state "failed"): xbind's
 	// words, and whether the person may try it again from the card.
 	Failure *wsFailure `json:"failure,omitempty"`
+	// Note: what the person wrote denying it — "Deny and tell my agent"
+	// (D269): their own words about this request (wsDeniedWords).
+	Note string `json:"note,omitempty"`
 }
 
 // wsChosen is a start's approval as the person picked it.
@@ -747,6 +750,7 @@ type wsChangeSet struct {
 	State string               `json:"state"`
 	Plan  bool                 `json:"plan,omitempty"`
 	Items []xbin.ChangeSetItem `json:"items"`
+	Note  string               `json:"note,omitempty"` // the person's words rejecting it (D269)
 }
 
 func (c wsChangeSet) decided() bool { return c.State != "proposed" && c.State != "applying" }

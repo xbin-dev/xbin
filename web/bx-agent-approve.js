@@ -44,9 +44,9 @@
  *
  * The buttons, on every kind (D250): Deny on the left, the quiet
  * secondary; Allow on the right, the primary — coloured as danger only
- * for the wider standing grant, never by promoting Deny. A warning (a
- * saved sign-in on a new session, the trust line, reading the web, hidden
- * text) is said in the body.
+ * for the wider standing grant, never by promoting Deny. A warning (the
+ * saved sign-in a new session runs on, the trust line, reading the web,
+ * hidden text) is said in the body.
  */
 import { LitElement, html, css, nothing, keyed } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
@@ -56,7 +56,8 @@ import '/vendor/agent-signin.js';
 import { uncovered } from '/vendor/agent-armed.js';
 import { trustWords, offerWords } from '/vendor/agent-signins.js';
 import { homeRow, homeBody, homeQuestion } from '/vendor/agent-home-line.js';
-import { pickOf, picked, startView, choose, contChoice, messageView, askedParts, sheetBody, sheetHeading, SHEET, signedOutStart, offerSaved, SIGNED_OUT, allowBase } from '/vendor/agent-start-words.js';
+import { NOTE, noteOf } from '/vendor/agent-decide-words.js';
+import { pickOf, picked, startView, choose, contChoice, messageView, askedParts, sheetBody, sheetHeading, SHEET, signedOutStart, offerSaved, SIGNED_OUT, allowBase, signinWith } from '/vendor/agent-start-words.js';
 import {
   CHOICES, DURATIONS, tile, levelWords, sends, undoWords, grantChoices, allowLabel, allowSpoken, approveBody, widerWords, sessionRows, settled,
   stopRefusal, stopWords, reveal, HIDDEN_NOTE, clipText, clipNote, ownerWords, webRows, mcpRows, READ_WEB, TRY_AGAIN,
@@ -85,11 +86,13 @@ export { uncovered }; // (/vendor/agent-armed.js: shared with the sign-in card's
 /**
  * signinRow(r, ticks): a start's "Sign-in" row (sessionRows' signin, D230),
  * drawn here — in the person's own document, never by the agent's page. A
- * session the workspace agent starts never has the person's saved sign-in
- * unless they tick it for this start: the row says what the session runs
- * on as it stands and, where xbind offers one, carries the line "Use my …
- * sign-in ‹label› for this session" — warned, UNTICKED, in xbind's words
- * (the label from their own list, by id). Where the tile's source isn't
+ * session the workspace agent starts has the person's saved sign-in only
+ * by their approval of this start: where its Start accepts the sign-in it
+ * names (D268), signinWithRow. A start an older xbind filed: the row says
+ * what the session runs on as it stands and, where xbind offers one,
+ * carries the line "Use my … sign-in ‹label› for this session" — warned,
+ * UNTICKED, in xbind's words (the label from their own list, by id). Where
+ * the tile's source isn't
  * only theirs the trust line sits under it, tickable only with it, and —
  * when more than three people can change the tile — only once everyone
  * has been shown. ticks: {signin, trust, all, guard, set(patch)} — the
@@ -110,6 +113,7 @@ export const signinRow = (r, ticks = null) => {
     return html`<dt>Sign-in</dt><dd data-row="signin"><div class="small">${r.signin.text}</div>
       <bx-agent-signin harness=${r.signin.harness} provider=${r.signin.name} component=${r.signin.tile || nothing}></bx-agent-signin></dd>`;
   }
+  if (r.signin.withStart) return signinWithRow(r, ticks);
   const o = offerWords(r.signin), t = ticks || {};
   const w = r.signin.trust ? trustWords(r.signin.trust, r.signin.name, '', !!t.all) : null;
   return html`<dt>Sign-in</dt><dd data-row="signin" data-signin-id=${r.signin.id}><span data-runs>${o.runs}</span>
@@ -126,6 +130,54 @@ export const signinRow = (r, ticks = null) => {
           <div class="small muted" data-unticked>${w.more > 0 ? 'Show everyone who can change this tile before you trust it. ' : ''}${w.unticked}</div>
         </div>` : nothing}
       </div></dd>`;
+};
+
+/**
+ * signinWithRow(r, ticks): the Sign-in row of a start whose Start accepts
+ * the sign-in it names (D268) — no tick: a red warning that states it (the
+ * sign-in's name a chip of its own, from the person's own list), the trust
+ * line where the tile asks for it (a separate, lasting answer, ticked as
+ * ever), and one quiet control, "Start without my sign-in" — the sheet's
+ * only (a row never offers it); taken, the row says what the session runs
+ * on instead and offers the sign-in back. ticks: {without, trust, all,
+ * guard, set, rearm} — rearm: what Start sends changed under it, so it
+ * waits again. null draws it read-only (a decided plan's results).
+ */
+const signinWithRow = (r, ticks) => {
+  const o = offerWords(r.signin), t = ticks || {};
+  const w = r.signin.trust && !t.without ? trustWords(r.signin.trust, r.signin.name, '', !!t.all) : null;
+  const toggle = (e) => { if (!e.isTrusted) return; t.set({ without: !t.without, trust: false }); if (t.rearm) t.rearm(); };
+  return html`<dt>Sign-in</dt><dd data-row="signin" data-signin-id=${r.signin.id} data-signin-with-start=${t.without ? 'without' : 'with'}>
+      ${t.without ? html`<span data-runs data-opted-out>${o.optedOut}</span>` : html`<div class="trustline" data-signin-line>
+        <div class="small parts"><span class="tag bad"><bx-icon name="warning"></bx-icon>YOUR SIGN-IN</span><b data-fact>${o.fact}</b>${signinName(r.signin.id)}</div>
+        <div class="small" data-warn>${o.risk}</div></div>`}
+      ${w ? html`<div class="trustline" data-trust-line>
+        <div class="small"><span class="tag bad"><bx-icon name="warning"></bx-icon>NOT ONLY YOURS</span> <b data-whose>${w.whose}</b>${w.more > 0 && ticks
+          ? html` <button class="link" data-show-all-editors @click=${() => { t.guard.rearm(); t.set({ all: true }); }}>${w.showAll}</button>` : nothing}</div>
+        <div class="small" data-risk>${w.risk}</div>
+        ${ticks ? html`<label class="row"><input type="checkbox" data-trust data-widen="on" .checked=${!!t.trust} ?disabled=${w.more > 0} @click=${t.guard.click} @keydown=${t.guard.key}
+          @change=${(e) => { t.set({ trust: e.target.checked }); if (t.rearm) t.rearm(); }}><span><b>${w.line}</b></span></label>` : nothing}
+        <div class="small muted" data-unticked>${w.more > 0 ? 'Show everyone who can change this tile before you trust it. ' : ''}${w.untrusted}</div>
+      </div>` : nothing}
+      ${ticks ? html`<div class="small"><button class="link" data-signin-without=${t.without ? 'back' : 'out'} @click=${toggle}>${t.without ? o.optIn : o.optOut}</button></div>` : nothing}</dd>`;
+};
+
+/**
+ * noteBox(n): "Ask for changes…" opened — one field, "What should change?",
+ * and the quiet "Deny and tell my agent" (D269): n {id, text, set(text),
+ * send(e), close(), label (NOTE.deny or NOTE.reject), busy}. Drawn by xbin's
+ * chrome only; the words are the person's own, sent only by their click on
+ * the button — Enter in the field is a new line, Escape closes the field
+ * (and keeps the sheet open), nothing is ever decided from the keyboard.
+ */
+export const noteBox = (n) => {
+  const v = noteOf(n.text);
+  const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); n.close(); } };
+  return html`<div class="notebox" data-note-box>
+      <label class="small" for=${n.id}><b>${NOTE.label}</b></label>
+      <textarea id=${n.id} data-note rows="3" .value=${n.text || ''} @input=${(e) => n.set(e.target.value)} @keydown=${key}></textarea>
+      <div class="small ${v.too ? 'err' : 'muted'}" data-note-hint>${v.too ? NOTE.long(v.too) : NOTE.hint}</div>
+      <div class="btns"><button data-deny-note ?disabled=${n.busy || !v.body} @click=${(e) => { if (v.body) n.send(e, v.body.note); }}>${n.label}</button></div></div>`;
 };
 
 export class WidenGuard {
@@ -156,6 +208,7 @@ export class BxAgentApprove extends LitElement {
     request: { attribute: false }, person: { type: String }, position: { type: String },
     _choice: { state: true }, _duration: { state: true }, _step: { state: true }, _armed: { state: true }, _busy: { state: true }, _err: { state: true }, _all: { state: true },
     _stopped: { state: true }, _allBrief: { state: true }, _ticks: { state: true }, // _ticks: the start's own sign-in lines {signin, trust, all}
+    _note: { state: true }, // "Ask for changes…": null closed, else the words so far (D269)
     _pick: { state: true }, // a start's coding agent, model and mode as the person picks them here (D250)
   };
 
@@ -185,6 +238,8 @@ export class BxAgentApprove extends LitElement {
     .cont label.on { border-color: var(--bx-accent, #8C9BFF); background: var(--bx-selection, #262C5C); }
     details.call summary { cursor: pointer; color: var(--bx-muted, #A3A6B6); }
     .foot .when { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+    .notebox { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-top: 1px solid var(--bx-border, #33353F); }
+    .notebox textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 3.5em; }
     @media (prefers-reduced-motion: no-preference) { button.arming { transition: opacity .15s; } }
   `];
 
@@ -196,6 +251,7 @@ export class BxAgentApprove extends LitElement {
     this._allBrief = false;
     this._ticks = {};
     this._pick = null;
+    this._note = null;
     this._timer = 0;
     this.store = agentStore();
     this._widen = new WidenGuard(this); // the wider standing choices
@@ -215,7 +271,7 @@ export class BxAgentApprove extends LitElement {
 
   willUpdate(ch) {
     if (ch.has('request')) {
-      this._choice = 'once'; this._duration = ''; this._step = 'main'; this._err = ''; this._all = false; this._allBrief = false; this._stopped = ''; this._ticks = {};
+      this._choice = 'once'; this._duration = ''; this._step = 'main'; this._err = ''; this._all = false; this._allBrief = false; this._stopped = ''; this._ticks = {}; this._note = null;
       this._pick = this.request && this.request.kind === 'session' ? pickOf(this.request) : null;
       this._arm();
     }
@@ -294,10 +350,10 @@ export class BxAgentApprove extends LitElement {
     this._err = why;
   }
 
-  async _deny(e) {
+  async _deny(e, note = '') {
     if (!e || !e.isTrusted || this._busy) return;
     this._busy = true; this._err = '';
-    const r = await this.store.deny(this.request.id);
+    const r = await this.store.deny(this.request.id, note);
     this._busy = false;
     if (r.ok) this._done('deny'); else if (r.gone) this._done('gone'); else this._err = r.error;
   }
@@ -307,7 +363,7 @@ export class BxAgentApprove extends LitElement {
     // Enter never allows: on an Allow button it does nothing (Space, the person's deliberate press, does)
     if (e.key === 'Enter' && e.target instanceof HTMLElement && e.target.matches('button[data-allow]')) { e.preventDefault(); return; }
     if (e.key !== 'Tab') return;
-    const f = [...this.renderRoot.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex="0"]')].filter((x) => x.offsetParent !== null);
+    const f = [...this.renderRoot.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea, [tabindex="0"]')].filter((x) => x.offsetParent !== null);
     if (!f.length) return;
     const at = this.renderRoot.activeElement, first = f[0], last = f[f.length - 1];
     if (e.shiftKey && (at === first || !f.includes(at))) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
@@ -426,7 +482,7 @@ export class BxAgentApprove extends LitElement {
         ${v && v.continuing ? nothing : homeRow(req, { ...this._ticks, guard: this._widen, set: (patch) => { this._ticks = { ...this._ticks, ...patch }; } })}
         ${/* with a Home line, trusting the tile is its question: the sign-in's own trust line is not drawn beside it (D255) */
           v && v.continuing ? nothing : signinRow(homeQuestion(req) && r.signin ? { ...r, signin: { ...r.signin, trust: null } } : r.signin && !r.signin.offer ? { ...r, signin: { ...r.signin, tile: req.tile || '' } } : r,
-            { ...this._ticks, guard: this._widen, set: (patch) => { this._ticks = { ...this._ticks, ...patch }; } })}
+            { ...this._ticks, guard: this._widen, set: (patch) => { this._ticks = { ...this._ticks, ...patch }; }, rearm: () => this._arm() })}
         ${/* a new start's network and tile APIs: a continued session keeps its own, which its chips say (D253) */
           v && v.continuing ? nothing : html`<dt>Network</dt><dd>${r.network}</dd>
         <dt>Other tiles</dt><dd>${r.others}</dd>`}
@@ -519,12 +575,26 @@ export class BxAgentApprove extends LitElement {
     // a start that would begin signed out (D267): said above the buttons, and starting so is the secondary choice, in its own words
     const out = this.stopped ? '' : signedOutStart(req, this._pick, this._ticks);
     const label = out ? SIGNED_OUT.start : req.state === 'failed' ? TRY_AGAIN : v ? v.label : req.kind === 'message' ? messageView(req).label : allowLabel(req, this._choice);
-    return html`${out ? html`<div class="banner warn" role="status" data-signed-out><bx-icon name="warning"></bx-icon><span>${SIGNED_OUT.line(out)}</span></div>` : nothing}<div class="foot">
+    // (opted out of the sign-in its Start would accept, D268: said so — the sign-in can be taken back above)
+    const outLine = out && this._ticks.without && signinWith(req, this._pick) ? SIGNED_OUT.without(out) : SIGNED_OUT.line(out);
+    // "Ask for changes…": a denial with the person's words for their agent (D269) — a request's, never a Try again's
+    const asks = req.state === 'pending';
+    return html`${out ? html`<div class="banner warn" role="status" data-signed-out><bx-icon name="warning"></bx-icon><span>${outLine}</span></div>` : nothing}
+      ${asks && this._note !== null ? noteBox({ id: 'note', text: this._note, set: (t) => { this._note = t; }, close: () => { this._note = null; this.renderRoot.querySelector('button[data-ask-changes]')?.focus(); },
+        send: (e, note) => this._deny(e, note), label: NOTE.deny, busy: this._busy }) : nothing}<div class="foot">
       <span class="when small muted">${unread ? html`<span data-unread>${SHEET.unread}</span>` : when.map((x) => html`<span>${x}</span>`)}</span>
       ${/* the quiet one — filled only where nothing can be allowed and it is the sheet's one button (as the app's) */ ''}<button data-deny class=${this.stopped ? 'primary' : ''} ?disabled=${this._busy} @click=${this._deny}>Deny</button>
+      ${asks ? html`<button data-ask-changes aria-expanded=${this._note !== null ? 'true' : 'false'} ?disabled=${this._busy} @click=${() => this._askChanges()}>${NOTE.ask}</button>` : nothing}
       ${this.stopped ? this._stop() : html`<button class=${out ? 'arming' : 'primary arming'} data-allow=${this._choice} data-signed-out=${out ? 'true' : nothing} aria-disabled=${on ? 'false' : 'true'} aria-label=${v || req.kind === 'message' || out ? label : allowSpoken(req, this._choice)}
         @click=${this._allow}>${shown(label)}</button>`}
     </div>`;
+  }
+
+  // "Ask for changes…": the field opens (focus in it) or closes; what is typed stays until the sheet shows another request
+  async _askChanges() {
+    this._note = this._note === null ? '' : null;
+    await this.updateComplete;
+    if (this._note !== null) this.renderRoot.querySelector('textarea[data-note]')?.focus();
   }
 
   // Show all: the rest of the text, and focus — which was on the button that goes — on the text itself (Escape still closes)

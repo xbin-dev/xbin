@@ -206,7 +206,7 @@ async function approvalsUx(browser) {
         const title = await V.page.$eval(`${DOCK} bx-agent-needs [data-batch-title]`, (e) => e.textContent.trim()).catch(() => '');
         const count = await V.page.$eval(`${DOCK} bx-agent-needs [data-batch-count]`, (e) => e.textContent.trim()).catch(() => '');
         check(title === 'Waiting for you' && count === '2', `${L}: the batch is a title with a count badge (${title} / ${count})`);
-        const rows = await V.page.$$eval(`${DOCK} bx-agent-needs li[data-id]`, (ls) => ls.map((l) => ({ kind: l.dataset.kind, id: l.dataset.id, acts: [...l.querySelectorAll('.acts button')].map((x) => x.textContent.trim()) })));
+        const rows = await V.page.$$eval(`${DOCK} bx-agent-needs li[data-id]`, (ls) => ls.map((l) => ({ kind: l.dataset.kind, id: l.dataset.id, acts: [...l.querySelectorAll('.acts button:not([data-ask-changes])')].map((x) => x.textContent.trim()) }))); // (D269's words: agentdecide.js)
         const ids = rows.map((r) => r.id);
         // each a decision (D266): Deny on the left, Review…, and its Allow only where its row shows all it binds
         check(rows.length === 2 && new Set(ids).size === 2 && rows.every((r) => r.acts[0] === 'Deny' && r.acts[1] === 'Review…' && r.acts.length <= 3), `${L}: two pending, each once, each Deny and Review… (${JSON.stringify(rows)})`);

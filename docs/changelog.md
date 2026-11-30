@@ -87,6 +87,52 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   answer now opens with a start that would begin signed out, and
   `tile_agent_start`'s says to make starts filed in one turn one plan.
 
+- **Workspace agent: tell your agent what to change, and decide several at
+  once** (D269). Beside Deny — on the approval sheet, a row of Waiting for
+  you and a plan's or admin changes' review — **Ask for changes…** opens
+  "What should change?" and **Deny and tell my agent** (**Reject and tell
+  my agent**): the denial carries your words to your agent. In Waiting for
+  you, every row that decides has a select box (once its text was shown
+  whole); with two or more selected a bar offers **Deny selected (n)** and,
+  where every one offers its own Allow, **Allow selected (n)** — each sent
+  as its row's own decision, a refusal named — with **Select all that can
+  be allowed (n)**, and a conversation's consecutive requests share a
+  header ("4 from one conversation", **Select these**)
+  ([workspace-agent.md](/docs/workspace-agent.md)).
+- **Delegation: deny with words** (D269). `POST /delegate/requests/{id}/deny`
+  and `/delegate/changesets/{id}/reject` take `{note}` — the person's words
+  about what should change (plain text, at most 2000 bytes; a control
+  character but a line break or a tab, blanks only, or a note on an approve
+  are a 400; another person's request to an admin takes none). Kept as the
+  request's (the set's) `note`, read by the person and the agent that filed
+  it; the person's log row says `note: true`, never the words. The
+  workspace agent hears them inside that request's update, as its person's
+  own words about it, approving nothing. `takes` says `deny-note`
+  ([protocol/delegation.md §Deny with words](/docs/protocol/delegation.md)).
+- **Workspace agent: approving a start is accepting its sign-in** (D268,
+  amends D230 and D267). Where a session you opened yourself on that tile
+  would run on your saved sign-in for the coding agent you picked, a
+  start's sheet no longer has a "Use my … sign-in" tick: it says so as a
+  red warning (**YOUR SIGN-IN** "This session runs on your Claude Code
+  sign-in", the sign-in's name a chip of its own, and the risk), and the
+  ordinary **Start** uses it — on the sheet, on its row of Waiting for you,
+  on a Try again; a plan's start line that names it starts unticked and its
+  tick is the acceptance. **Start without my sign-in**, one quiet control
+  on the sheet, starts it without. Trusting a tile's source stays its own
+  line: Start alone never trusts. Where the connector serves the coding
+  agent by the workspace's rule or your choice, no sign-in is named, as for
+  your own session; under own-first your sign-in is named now even where
+  the tile's home was seen signed out. A start your "start without asking"
+  preference lets through still carries none. Wire, additive:
+  `preview.session.signInWithStart: true` (and on a plan line's `start`);
+  `knows: ["signin-with-start"]` on `POST /delegate/requests/{id}/approve`
+  and `…/retry` — the sign-in offered goes in unless `signin: false`,
+  `seen.signInId` required, 409 `{changed: signin}` where another is
+  offered now; `takes` names it. An approval without the word (v0.3.87's
+  pages, the released app) means what it meant: only `signin: true` puts
+  a sign-in in ([protocol/delegation.md](/docs/protocol/delegation.md),
+  [agent-signins.md](/docs/agent-signins.md)).
+
 ## 2026-11-29
 
 - app tunnel: the iroh sidecar is built with `curve25519-dalek` 5.1.0 (the

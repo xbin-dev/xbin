@@ -3180,3 +3180,177 @@ here: cut from the old end, never reword.
     open is not messageable from the backend (only worded correctly);
     xbind saves no history during a live session, so a crash mid-turn
     still leaves no entry.
+
+- **D268 — Approving a start is accepting the sign-in it names: a warning,
+  not a tick (2026-11-30; amends D230 decision A and D267; the owner,
+  after a real task on v0.3.87: "the 'use your signin' checkbox really
+  does not need to be a checkbox, can just become a red warning and
+  accepting the approval accepts using the signin").** internal/term
+  signin.go (THE RULE), internal/server signinstrust.go (signinUse),
+  startchoice.go (approveTakes), delegatesessions.go (connectorServes),
+  delegatestart.go, planstart.go; web/agent-start-words.js (signinWith,
+  SIGNIN_START), agent-chrome-words.js approveBody, agent-row-words.js,
+  bx-agent-approve.js (signinWithRow), bx-agent-panels.js,
+  agent-plan-words.js (namesSignin, signinLines), bx-agent-changes.js.
+  - **The rule.** A saved sign-in goes into a session the person's
+    workspace agent starts only by that person's own approval click for
+    that start, in xbin's chrome — that has not changed; what changed is
+    that the click is the Start itself. It goes in when, all at once:
+    (1) the start is approved — never under "start without asking"
+    (nobody accepted anything), never by the agent, a page, a script
+    (WidenGuard, isTrusted, ARM_MS) or a notification; (2) a session the
+    person opened themselves on that tile would carry it: signinJudge
+    (their session, sandboxes or a dev workspace, the switch, a source
+    only theirs or trusted) and the credential rule — `connectorServes`:
+    not where the rule in force (the workspace's connector-first or
+    connector-only, an org's rule, the person's saved choice of the
+    connector) gives the coding agent the connector and the connector can
+    serve it; and offerable (not refused, not expired); (3) the approval
+    names it: this version's client says `knows: ["signin-with-start"]`
+    with `seen.signInId` — the sign-in its sheet showed, required (400),
+    and refused as changed (409 `{changed: signin}`, nothing decided)
+    where xbind offers another now — and does not say `signin: false`;
+    (4) where the tile asks for trust, the trust line is ticked too.
+  - **What each client's approval means.** With the word: the offered
+    sign-in unless `signin: false`. Without it — v0.3.87's pages still
+    open, the released iOS app, every client before — exactly as before:
+    `signin: true` (the ticked line) puts it in, absent puts nothing in.
+    No older client is read in the new way; an old page reloads into this
+    one. `takes` names the word for an app newer than its xbind.
+    `preview.session.signInWithStart: true` (and a plan line's `start`)
+    says a start this xbind filed is decided so; a start filed before an
+    upgrade has no flag and keeps its tick on this version's sheet and
+    row (the D267 path stays, for those).
+  - **Opting out**: "Start without my sign-in", one quiet link-button
+    under the warning, on the sheet only (and a plan line) — never on a
+    row. It says what the session then runs on (`offerWords.optedOut`),
+    "Use my sign-in" takes it back, and either way Start waits ARM_MS
+    again (what it sends changed). Where the coding agent would then
+    start signed out, the D267 signed-out line (SIGNED_OUT.without) and
+    the secondary "Start signed out — it will wait for you to sign in".
+  - **Trust stays separate.** A tile whose source isn't only the
+    person's keeps its trust line, unticked, its own lasting answer;
+    approving without it starts the session without the sign-in
+    (TrustAsked, as before), and such a start stays Deny and Review… on
+    its row. Not folded into Start: trust is about the tile, for every
+    later session there, and a start is one session.
+  - **The connector case** — decided by reading what a person's own
+    session does, not by `ProviderLLM.Use`. The approval used to skip the
+    offer wherever the providers row said "connector"; under own-first
+    (the default) that row says "connector" once the home was seen
+    signed out, though a person's own session there takes their saved
+    sign-in (signinTake's connector test is the rule's, not the home's).
+    So a start now names the sign-in where the rule is own-first or own,
+    or where the connector can't serve that coding agent, and names none
+    where the rule gives the connector (ProviderLLM.Rule, not on the
+    wire). Residual, stated: where the CLI is also signed in on its own in
+    the home the session mounts and the host prefers that (Codex's
+    `auth.json`, a KeyHome harness) the host leaves the saved sign-in out
+    and the session says so — the warning over-states then, never
+    under-states.
+  - **Each path.** Sheet and row: as above, one body (allowBase +
+    pickBody, joinBody). Try again: decided like an approval — its sheet
+    names the sign-in, Try again accepts it unless opted out (nothing of
+    the earlier decision carried over). A continue (D251): carries the
+    session's own sign-in as a chip; nothing new is accepted, no word is
+    sent (picked() drops the flag). A plan's start line that names the
+    sign-in: the same warning, the line starts unticked (namesSignin), its
+    tick — armed like Allow — is the acceptance, and the apply's existing
+    `signin: [n]` names it (no new wire); the line has the same quiet
+    opt-out. A session's own sign-in card (D267) is unchanged: the act
+    there is the acceptance for that session.
+  - **Rejected**: changing what an absent `signin` means for every client
+    (an old page's untouched tick would carry a sign-in its person never
+    accepted); a preference "always use my sign-in for agent starts"
+    (D230 rejected it: it would be the default again, without a click per
+    start); folding trust into Start; an opt-out on the row (the row is
+    the quick path; the exception is the sheet's).
+  - **Not done**: the iOS app (see the report; native/ untouched) —
+    its approval keeps the old meaning, so a start decided there runs
+    without the sign-in unless its line is ticked.
+
+- **D269 — Deny with words; decide several at once (2026-11-30; the
+  owner, after a real task on v0.3.87: "accepting 6 times is not great …
+  in approvals there is no way to tell the agent what to change, there's
+  just deny; Group approvals would be quite nice").** internal/server
+  delegatenote.go, delegateapi.go, changeset.go; internal/delegation
+  (Request.Note, ChangeSet.Note, Call.Note); the agent's backend
+  ws_notify.go (wsDeniedWords, wsRejectedWords); web/agent-decide-words.js
+  (the rules), bx-agent-approve.js (noteBox), bx-agent-panels.js (the
+  list's selection and bar), bx-agent-changes.js.
+  - **Deny with words.** Beside Deny — on the sheet, a row of Waiting for
+    you, a plan's or admin changes' review — "Ask for changes…" opens one
+    field, "What should change?", and **Deny and tell my agent** (Reject
+    and tell my agent), quiet like Deny. Enter in the field is a new line
+    and decides nothing; Escape closes the field, not the sheet; an empty
+    field sends nothing. `POST …/deny {note}`, `…/reject {note}`: plain
+    text, trimmed, ≤ 2000 bytes, no control character but a line break
+    or a tab (400), never on an approve (400), never on another person's
+    request to an admin (400: no agent of the admin's to tell). Kept as
+    the request's (set's) `note` in the person's delegation data beside
+    the request's body and the agent's summary (data/delegation/<user>/,
+    0600, xbind's own — not separately encrypted, as the rest of the
+    request isn't); read by the person and the agent that filed it. The
+    person's log says `note: true` — that there were words, never what
+    (the log keeps no free text: no summary, no arguments, D240).
+    `takes` names `deny-note`: an xbind before it reads the body strictly
+    (400), so an app newer than its xbind sends words only where listed.
+  - **What the agent hears.** The backend reads the denial as any other
+    and the request's workspace update says: "denied by your person, who
+    wrote, in xbin's approval: «…» Their own words, as a message from them
+    about this request. Nothing ran, and it approves nothing: change what
+    they asked for and file the new request — it replaces nothing, this
+    one is decided — or ask them if what they want isn't clear." The
+    words carry the person's authority — they typed them in xbin's chrome
+    — so they are named as theirs, but they stay inside the update for
+    that request (one line, markers defused, redacted, quoted: a note
+    that imitates "[workspace updates …" opens nothing) and never read as
+    xbin's instruction or as an approval. The system prompt is not
+    changed (its budget, and another change in flight): the guidance is
+    the update's own line. Evals: a denial with words → exactly one new
+    request reflecting them, a fresh one, nothing approved or run; a plan
+    rejected with words → the words in the update.
+  - **Group decisions.** In Waiting for you, with two or more rows that
+    decide, every row that decides has a select box; a row whose text
+    still needs Show all (or a scroll to its end) can't be selected until
+    it was shown whole. Two or more selected: a bar (sticky over the
+    list) — **Deny selected (n)**, for any rows; **Allow selected (n)**
+    only where every one selected offers its own Allow now (else the bar
+    says how many can't be allowed from the list); "Select all that can
+    be allowed (n)" in the list's header. One mechanism: the bar sends,
+    one by one in the list's order, exactly the decision each row's own
+    button would (`_d(r)`, `withSeenText`, the row's own sign-in state) —
+    xbind sees n ordinary decisions. Held as the rows are: a selection
+    is pinned to what its row would send (pickSig) — a row that left, lost
+    its Allow or now sends something else drops out —, the bar's buttons
+    answer only the person's own click ARM_MS after the selection or the
+    list last changed, never Enter. One refused as changed is said by its
+    title with xbind's words, the rest are decided; once the agent is
+    stopped the rest are not sent; the selection is cleared after (a
+    second click must be a second look).
+  - **A start on the person's sign-in is selected only by its own box**
+    (D268's rule kept: the sign-in goes in only by its person's own click
+    for that start). "Select all that can be allowed" and "Select these"
+    leave out every start whose Allow carries the saved sign-in (its
+    warning on the row, or — a start filed before D268 — its row's tick
+    ticked), and that start's own box is armed like Allow (WidenGuard: the
+    person's own click, ARM_MS after it shows, never Enter): ticking it is
+    the person's act for that start, and Allow selected then sends its
+    row's own body. Its row's tick, ticked or unticked after it was
+    selected, drops it out (what it sends changed).
+  - **One conversation, not one turn.** xbind records which conversation
+    filed a request (`session`, its handle) and not which turn: so
+    consecutive requests of one conversation share a header — "n from one
+    conversation", with "Select these" — and nothing claims "one turn"
+    (a handle renewed after a day splits a run in two, never joins two
+    conversations).
+  - **Rejected**: an "Allow selected" that allows the allowable part of a
+    mixed selection (the count on the button would not be what it does);
+    a batch route on xbind (a second approval path, which every rule of
+    the rows would have to be written again for); a note on the row
+    without its field (the words need room, and a row's buttons stay
+    four); remembering a selection across closing the list.
+  - **Found on the way**: the log's words said "You allowed a request"
+    for a rejected proposal (`decision:rejected` from a notification) —
+    now "You rejected proposed changes".
+  - **Not done**: the iOS app (native/ untouched; see the report).

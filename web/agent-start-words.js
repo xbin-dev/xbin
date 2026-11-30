@@ -17,7 +17,7 @@
  * `modeNotTaken` (the agent's suggestion), `continue` (the agent's own idle
  * session the start would continue) — and a message's preview.message.
  */
-import { needTitle, heading, asked as askedJoined, left, toMs, clock, needChangeTitle, sessionRows, MODE_FACT, reveal, TRY_AGAIN, approveBody } from './agent-chrome-words.js';
+import { needTitle, heading, asked as askedJoined, left, toMs, clock, needChangeTitle, sessionRows, MODE_FACT, reveal, TRY_AGAIN, approveBody, SIGNIN_START } from './agent-chrome-words.js';
 
 /** FROM: where a start's choice came from, as the sheet says it under each picker. */
 export const FROM = Object.freeze({
@@ -71,8 +71,9 @@ export function picked(req, pick) {
   const s = sess(req);
   const c = s.continue && s.continue.session ? s.continue : null;
   if (c && pick.cont && pick.harness === c.provider) {
-    // continuing the session there: its own sign-in, a fact of that session (D251: no tick again) — what seen says
-    return { ...req, preview: { ...req.preview, session: { ...s, signInId: c.signInId || '', signInTrust: null } } };
+    // continuing the session there: its own sign-in, a fact of that session (D251: no tick again, nothing accepted:
+    // D268) — what seen says
+    return { ...req, preview: { ...req.preview, session: { ...s, signInId: c.signInId || '', signInTrust: null, signInWithStart: false } } };
   }
   const h = harnessesOf(s).find((x) => x.id === pick.harness);
   if (!h) return req;
@@ -224,12 +225,16 @@ export function pickBody(req, pick) {
   const ps = sess(picked(req, pick));
   // (how much of what it would be told was on screen is the caller's to say: withSeenText — D252)
   const out = { knows: ['continue'], seen: { signInId: String(ps.signInId || ''), net: String(ps.net || '') } };
+  const c = s.continue && s.continue.session ? s.continue : null;
+  const continuing = !!(c && pick.cont && pick.harness === c.provider);
+  // approving a new session is accepting the sign-in it names (D268): said, and held to seen.signInId — a continue
+  // carries its session's own (D251)
+  if (s.signInWithStart === true && !continuing) out.knows.push(SIGNIN_START);
   if (s.resume) { // a resume picks its mode again, nothing else (D251 review M2)
     out.mode = pick.mode;
     return out;
   }
-  const c = s.continue && s.continue.session ? s.continue : null;
-  if (c && pick.cont && pick.harness === c.provider) {
+  if (continuing) {
     // continuing: the session keeps its own — held to it as shown: its coding agent and mode (D251); said, not
     // left to a default (a Try again continues only when told: D253)
     out.seen.harness = String(c.provider || '');
@@ -253,6 +258,29 @@ export const textBytes = (text) => new TextEncoder().encode(String(text ?? '')).
  * text that was all on screen (D252).
  */
 export const SEEN_TEXT = 'seen-text';
+
+/**
+ * SIGNIN_START: the approve's word (knows) that approving a start accepts
+ * the saved sign-in its sheet named (D268): with it, xbind puts the sign-in
+ * it offers (preview.session.signInId, held to seen.signInId) into the
+ * session unless the approval says signin: false — "Start without my
+ * sign-in". Said only for a start whose preview says so (signInWithStart):
+ * one filed by an older xbind keeps its line to tick. (approveBody and
+ * pickBody say it; joinBody keeps both.)
+ */
+export { SIGNIN_START };
+
+/**
+ * joinBody(base, pick): an approve body of base (approveBody's) with a
+ * start's pick (pickBody's) over it — their knows and seen joined, never
+ * one dropped for the other.
+ */
+export function joinBody(base, pick) {
+  const out = { ...base, ...pick };
+  if (base.knows && pick.knows) out.knows = [...new Set([...pick.knows, ...base.knows])];
+  if (base.seen && pick.seen) out.seen = { ...base.seen, ...pick.seen };
+  return out;
+}
 
 /** withSeenText(body, onScreen): an approve body that says how much of the text was on screen (onScreen: the part shown) when its person clicked. */
 export function withSeenText(body, onScreen) {
@@ -291,7 +319,7 @@ export function boundText(req) {
  * The web's sheet and the app's send exactly this (D253).
  */
 export function sheetBody(req, pick, onScreen, base = { grant: 'once' }) {
-  const body = { ...base, ...(pick ? pickBody(req, pick) : {}) };
+  const body = joinBody(base, pick ? pickBody(req, pick) : {});
   const out = req.kind === 'message' || req.kind === 'session' || boundText(req) ? withSeenText(body, onScreen) : body;
   // (a Try again keeps the pick's continue — true or false, as its sheet shows: absent, xbind opens a new session)
   if (req.state === 'failed') { delete out.grant; delete out.scope; delete out.unseen; delete out.remember; }
@@ -317,6 +345,8 @@ export const SIGNED_OUT = Object.freeze({
   start: 'Start signed out — it will wait for you to sign in',
   row: (name) => `${name} would start signed out. Tick your sign-in to start it here.`,
   review: (name) => `${name} isn't signed in here — Review… to sign in`,
+  // a start that names the sign-in, its person chose "Start without my sign-in" (D268)
+  without: (name) => `Without your sign-in ${name} would start signed out, and your workspace agent can't sign it in. Started signed out, it waits for you to sign in, its brief held until you do.`,
 });
 
 /**
@@ -329,7 +359,10 @@ export function signedOutStart(req, pick, ticks) {
   if (!req || req.kind !== 'session' || req.state === 'failed') return '';
   const p = pick ? picked(req, pick) : req, s = sess(p);
   if (s.continuing || (pick && s.continue && s.continue.session && pick.cont && pick.harness === s.continue.provider)) return '';
-  return s.signIn === 'needed' && !(ticks && ticks.signin && s.signInId) ? (s.providerName || s.provider || 'The coding agent') : '';
+  // the sign-in it names goes in with the start (D268) unless its person chose to start without it; an older
+  // xbind's start only where its line was ticked
+  const signed = s.signInWithStart === true ? !!s.signInId && !(ticks && ticks.without) : !!(ticks && ticks.signin && s.signInId);
+  return s.signIn === 'needed' && !signed ? (s.providerName || s.provider || 'The coding agent') : '';
 }
 
 /**
@@ -376,7 +409,27 @@ export function startChips(req) {
 export function signinDecision(req, pick = null) {
   if (!req || req.kind !== 'session') return false;
   const s = sess(picked(req, pick || pickOf(req)));
+  if (signinWith(req, pick)) return !!s.signInTrust; // its Start accepts the sign-in (D268): only a trust line is left to ask
   return !!sessionRows({ ...req, preview: { ...req.preview, session: s } }).signin || !!s.signInTrust;
+}
+
+/**
+ * signinWith(req, pick): the saved sign-in approving the start as picked
+ * accepts (D268) — where xbind says its Start is the acceptance
+ * (preview.session.signInWithStart) and names one for the coding agent
+ * picked (signInId): {id, name, trust} — the chrome names it from the
+ * person's own list by id; trust, the tile's trust question, a separate
+ * answer (null none). null for anything else: a session the start
+ * continues (it carries its own), a pick that names none, and a start an
+ * older xbind filed (its line is ticked: signinTick).
+ */
+export function signinWith(req, pick = null) {
+  if (!req || req.kind !== 'session' || sess(req).signInWithStart !== true) return null;
+  const pk = pick || pickOf(req), s = sess(req);
+  if (s.continue && s.continue.session && pk.cont && pk.harness === s.continue.provider) return null;
+  const ps = sess(picked(req, pk));
+  if (typeof ps.signInId !== 'string' || !ps.signInId) return null;
+  return { id: ps.signInId, name: ps.providerName || ps.provider || 'coding agent', trust: ps.signInTrust && typeof ps.signInTrust === 'object' ? ps.signInTrust : null };
 }
 
 /**
@@ -391,7 +444,7 @@ export function signinDecision(req, pick = null) {
  * anything else.
  */
 export function signinTick(req, pick = null) {
-  if (!req || req.kind !== 'session') return null;
+  if (!req || req.kind !== 'session' || sess(req).signInWithStart === true) return null; // (D268: its Start accepts it, no tick)
   const pk = pick || pickOf(req), s = sess(picked(req, pk));
   if (typeof s.signInId !== 'string' || !s.signInId || s.signInTrust) return null;
   return { id: s.signInId, name: s.providerName || s.provider || 'coding agent', out: signedOutStart(req, pk, null) };

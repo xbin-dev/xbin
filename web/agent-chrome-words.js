@@ -248,8 +248,15 @@ export function allowSpoken(req, choice = 'once') {
  * could read is approved only by saying so (unseen); ticks {signin, trust} are a start's own lines, ticked (D230): never by default.
  */
 export function approveBody(req, choice = 'once', duration = '', ticks = null) {
-  const s = (req.kind === 'session' && req.preview && req.preview.session) || {}, use = !!(ticks && ticks.signin && s.signInId);
-  const unseen = { ...(sends(req).binary ? { unseen: true } : {}), ...(use ? { signin: true } : {}), ...(use && ticks.trust && s.signInTrust ? { trust: true, shown: 'signin+home' } : {}) }; // shown: what the trust line says trusting means (signins.TrustShown)
+  const s = (req.kind === 'session' && req.preview && req.preview.session) || {};
+  // a start whose Start accepts the sign-in it names (D268, signInWithStart): used unless its person chose to start
+  // without it — said as signin: false; an older xbind's start only with its line ticked (signin: true)
+  const withStart = s.signInWithStart === true && !!s.signInId, without = withStart && !!(ticks && ticks.without);
+  const use = withStart ? !without : !!(ticks && ticks.signin && s.signInId);
+  const unseen = { ...(sends(req).binary ? { unseen: true } : {}), ...(use && !withStart ? { signin: true } : {}), ...(without ? { signin: false } : {}),
+    ...(use && ticks && ticks.trust && s.signInTrust ? { trust: true, shown: 'signin+home' } : {}), // shown: what the trust line says trusting means (signins.TrustShown)
+    // the word that makes Start the acceptance, and the sign-in it accepts — xbind holds it to that one (D268)
+    ...(withStart ? { knows: [SIGNIN_START], seen: { signInId: String(s.signInId), net: String(s.net || '') } } : {}) };
   if (req.kind === 'mcp' && choice === 'tool') {
     const d = duration === 'hour' || duration === 'always' ? duration : CHOICES.duration.tool;
     return { grant: d, scope: 'tool', ...unseen };
@@ -258,6 +265,13 @@ export function approveBody(req, choice = 'once', duration = '', ticks = null) {
   const d = duration === 'hour' || duration === 'always' ? duration : CHOICES.duration[choice] || 'hour';
   return { grant: d, scope: choice === 'tile' ? 'tile' : 'call', ...unseen };
 }
+
+/**
+ * SIGNIN_START: the approve's word (knows) that approving a start accepts
+ * the saved sign-in its sheet named (D268; re-exported by
+ * agent-start-words.js, which says when it is sent).
+ */
+export const SIGNIN_START = 'signin-with-start';
 
 /** widerWords(req): the second step of the wider grant. */
 export function widerWords(req) {
@@ -273,6 +287,8 @@ export function widerWords(req) {
 /** Who wrote what a tile agent is told first: xbind's update brief, or the agent (anything else). */
 export const BRIEF_BY_XBIN = "xbin's update brief — written by xbin for this tile's update, not by your agent";
 export const BRIEF_BY_AGENT = 'Written by your agent';
+/** …the agent's own text, ending with the standing lines xbin adds to every brief (xbind's briefBy "agent+xbin"). */
+export const BRIEF_BY_AGENT_XBIN = "Written by your agent, ending with xbin's standing lines";
 
 /** MODE_FACT: what a mode that acts without asking means, said plainly where it is picked or shown (D251) — a fact, not a warning. */
 export const MODE_FACT = "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.";
@@ -305,7 +321,8 @@ export function sessionRows(req) {
     // a saved sign-in is OFFERED (xbind's signInId), never used by itself: the sheet's own line, unticked — the label drawn by the chrome
     // from the person's own list (agent-signins.js offerWords); without it the session runs on signIn. trust: xbind's trust question
     signin: typeof s.signInId === 'string' && s.signInId
-      ? { offer: true, id: s.signInId, name: who, without: s.signIn || '', trust: s.signInTrust && typeof s.signInTrust === 'object' ? s.signInTrust : null }
+      ? { offer: true, id: s.signInId, name: who, without: s.signIn || '', trust: s.signInTrust && typeof s.signInTrust === 'object' ? s.signInTrust : null,
+        ...(s.signInWithStart === true ? { withStart: true } : {}) } // (D268: the start's Start accepts it — a warning, no tick)
       : s.signIn === 'needed' && typeof s.provider === 'string' ? { harness: s.provider, name: who, text: `Needs your ${who} sign-in: without it the tile agent starts signed out.` } : null,
     mode: asks ? { tag: 'asks before acting', tone: '', text: 'It asks you before it edits a file or runs a command.', name: s.mode || '' }
       : { tag: 'acts without asking', tone: '', text: MODE_FACT, name: s.mode || '' },
@@ -313,7 +330,9 @@ export function sessionRows(req) {
     others: s.api === false ? 'It can call no other tile.' : 'It can call the tile APIs this tile is granted.',
     brief,
     // who wrote it, as xbind says (D248 review): xbind's update brief is xbin's; any other text the agent's, whatever it says
-    briefBy: !brief ? '' : s.briefBy === 'xbin' ? BRIEF_BY_XBIN : BRIEF_BY_AGENT,
+    // ("agent+xbin": the agent's text with xbin's standing block at its end — the agent's words all the same; any other
+    // value, or none, is the agent's)
+    briefBy: !brief ? '' : s.briefBy === 'xbin' ? BRIEF_BY_XBIN : s.briefBy === 'agent+xbin' ? BRIEF_BY_AGENT_XBIN : BRIEF_BY_AGENT,
     comes: `Its questions and permission requests come to you, in ${t} and in Needs you. Your workspace agent can't answer them.`,
     // a resume whose last mode was a bypass one resumes in its coding agent's work mode: said (D251 review M2)
     resumed: typeof s.resumeModeNotTaken === 'string' && s.resumeModeNotTaken
@@ -329,7 +348,7 @@ export function settled(req) {
   switch (req.state) {
     case 'approved': return `Allowed${req.grant === 'once' || !req.grant ? ' once' : ''} by you${at}`;
     case 'used': return `Allowed by you, and used${at}`;
-    case 'denied': return `Denied by you${at}`;
+    case 'denied': return `Denied by you${req.note ? ', with a note for your agent' : ''}${at}`; // (D269: the words are yours, not repeated here)
     case 'expired': return 'Expired — not approved within 24 hours.';
     case 'withdrawn': return req.withdrawnBy === 'xbin' ? 'Withdrawn by xbin when your agent was stopped' : req.replacedBy ? 'Replaced by your agent with a newer request' : 'Withdrawn by the agent';
     case 'pending': return 'Waiting for your approval';
@@ -667,7 +686,9 @@ export function did(row) {
   const effect = typeof row.effect === 'string' ? row.effect : '';
   if (cls.startsWith('decision:')) {
     const d = cls.slice(9);
-    return { text: d.startsWith('den') ? 'You denied a request' : d.startsWith('revoke') ? 'You took an approval back' : 'You allowed a request', strong: '', detail: [t, effect || grantWords(row.under)].filter(Boolean).join(' · '), icon: 'person', group: 'change', at };
+    // (a proposal turned down is "rejected"; with words for the agent, the log says so and never what they were: D269)
+    const verb = d.startsWith('den') ? 'You denied a request' : d === 'rejected' ? 'You rejected proposed changes' : d.startsWith('revoke') ? 'You took an approval back' : 'You allowed a request';
+    return { text: `${verb}${row.note ? ', with a note for your agent' : ''}`, strong: '', detail: [t, effect || grantWords(row.under)].filter(Boolean).join(' · '), icon: 'person', group: 'change', at };
   }
   if (cls === 'web') {
     const host = webHost(row.path);

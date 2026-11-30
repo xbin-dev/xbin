@@ -81,30 +81,43 @@ func (s *Server) withoutSignin(p auth.Principal, tile string, prov agent.Provide
 
 // approveTicksOn is signinTicks for a request's approval, held to preview —
 // the request's (nil), or the one redrawn for the person's pick of coding
-// agent (D250: the sign-in offered is that coding agent's). It answers the
+// agent (D250: the sign-in offered is that coding agent's). use: the start
+// carries the saved sign-in the sheet named — an approval that knows
+// "signin-with-start" (D268) unless it says signin: false, an older
+// client's only where it says signin: true (signinUse). It answers the
 // refusal itself (ok false).
-func (s *Server) approveTicksOn(w http.ResponseWriter, user, id string, preview map[string]any, approve bool, b signinTickBody) (basis string, ok bool) {
-	use, trust := approve && b.Signin, approve && (b.Trust || b.Home == term.HomeChoseTrust)
-	if b.Home != "" && b.Home != term.HomeChoseFresh && b.Home != term.HomeChoseTrust {
-		WriteError(w, http.StatusBadRequest, `home: the start's Home line as the person left it — "fresh" or "trust"`, delegationDocs)
-		return "", false
-	}
-	if !use && !trust {
-		return "", true
-	}
-	if trust && !s.trustShown(w, b.Shown) { // the sheet said what trusting means, or it is an old page's
-		return "", false
-	}
+func (s *Server) approveTicksOn(w http.ResponseWriter, user, id string, preview map[string]any, approve bool, b signinTickBody, knows []string, seen *seenBasis) (basis string, use, ok bool) {
 	if preview == nil {
 		cur, _ := s.Delegation.Request(user, id)
+		if cur.Kind != delegation.KindSession {
+			b.Signin = nil // (another kind's approval carries no sign-in, whatever its client knows)
+			knows = slices.DeleteFunc(slices.Clone(knows), func(k string) bool { return k == knowsSigninStart })
+		}
 		preview = cur.Preview
+	}
+	if slices.Contains(knows, knowsSigninStart) && approve && (seen == nil || seen.SignInID == nil) {
+		// the word makes Start the acceptance of the sign-in the sheet named: it says which (signInId "" for none)
+		WriteError(w, http.StatusBadRequest, `an approval that knows "signin-with-start" says which saved sign-in its sheet named: seen {signInId, net} — "" for none`, delegationDocs)
+		return "", false, false
+	}
+	use = approve && b.signinUse(knows, preview)
+	trust := approve && (b.Trust || b.Home == term.HomeChoseTrust)
+	if b.Home != "" && b.Home != term.HomeChoseFresh && b.Home != term.HomeChoseTrust {
+		WriteError(w, http.StatusBadRequest, `home: the start's Home line as the person left it — "fresh" or "trust"`, delegationDocs)
+		return "", false, false
+	}
+	if !use && !trust {
+		return "", false, true
+	}
+	if trust && !s.trustShown(w, b.Shown) { // the sheet said what trusting means, or it is an old page's
+		return "", false, false
 	}
 	basis, status, why := s.signinTicks(user, preview, use, trust)
 	if why != "" {
 		WriteJSON(w, status, map[string]any{"error": why, "changed": status == http.StatusConflict, "docs": agentSigninsDocs})
-		return "", false
+		return "", false, false
 	}
-	return basis, true
+	return basis, use, true
 }
 
 // planTicks is signinTicks for a plan's apply: signin and trust name the
@@ -346,11 +359,40 @@ const trustNotShown = "xbin was updated since this page was loaded: trusting a t
 // ticked, and — with the trust line — what the sheet said trusting means;
 // and its Home line (D255) as the person left it: "fresh" (preselected) or
 // "trust" (their armed pick) — absent from a client that drew none.
+// Signin: true the sign-in's line ticked; false "Start without my sign-in"
+// (D268); absent — what that means depends on the client (signinUse).
 type signinTickBody struct {
-	Signin, Trust bool
-	Shown         string
-	Home          string
+	Signin *bool
+	Trust  bool
+	Shown  string
+	Home   string
 }
+
+// knowsSigninStart is the approve's word that approving a start is
+// accepting the saved sign-in its sheet named (D268): with it, a start's
+// approval carries the sign-in xbind offers (preview.session.signInId) —
+// held to the one the sheet showed (seen.signInId, required) — unless it
+// says signin: false. Without it, as every client up to v0.3.87 sends, only
+// signin: true does.
+const knowsSigninStart = "signin-with-start"
+
+// signinUse: an approval with b carries the saved sign-in preview's start
+// offers — said by signin: true, or by this version's client's silence
+// (knows "signin-with-start"), never by an older one's.
+func (b signinTickBody) signinUse(knows []string, preview map[string]any) bool {
+	switch {
+	case b.Signin != nil:
+		return *b.Signin
+	case !slices.Contains(knows, knowsSigninStart):
+		return false // an older client's silence: the line it drew was left unticked
+	}
+	sess, _ := preview["session"].(map[string]any)
+	id, _ := sess["signInId"].(string)
+	return id != ""
+}
+
+// ticked: the sign-in's line said ticked (a notification's check).
+func (b signinTickBody) ticked() bool { return b.Signin != nil && *b.Signin }
 
 // homeQuestion is the basis of a start's Home line's question — the tile
 // isn't only the person's and they have not trusted it (preview.session.

@@ -134,7 +134,12 @@ type Request struct {
 	// … sign-in for this session" — the line the sheet offered, unticked
 	// (preview.session.signInId). The ticket's start carries that sign-in
 	// only then.
-	UseSignin  bool   `json:"useSignin,omitempty"`
+	UseSignin bool `json:"useSignin,omitempty"`
+	// Note is what the person said when they denied it — "Deny and tell my
+	// agent" (D269): their own plain text, at most MaxNote bytes, for the
+	// agent that filed it to take as their word on this request. Only on a
+	// denied request; the log says a note was given, never what.
+	Note       string `json:"note,omitempty"`
 	BodySize   int    `json:"bodySize"`
 	BodySHA256 string `json:"bodySha256"`
 	// Summary is the agent's own words, shown as such.
@@ -477,7 +482,8 @@ func (s *Store) DecideWith(user, id, grant, scope, via string, unseen bool) (Req
 type Decision struct {
 	Grant, Scope, Via string
 	Unseen            bool
-	UseSignin         bool // the start's own "use my sign-in" line, ticked
+	UseSignin         bool   // the start's saved sign-in goes in (D230, D268)
+	Note              string // a denial's words for the agent (D269)
 	From, Device      string
 	// Chosen: a tile agent start's coding agent, model and mode as the
 	// person picked them (D250); Preview, the request's preview redrawn for
@@ -552,7 +558,7 @@ func (s *Store) DecideAs(user, id string, d Decision) (Request, *Approval, error
 	}
 	var ap *Approval
 	if grant == "" {
-		r.State, r.Body = Denied, ""
+		r.State, r.Body, r.Note = Denied, "", d.Note
 	} else {
 		r.State, r.Expires, r.ApprovedAt = Approved, now.Add(TicketTTL), now
 		if grant != GrantOnce {

@@ -4,9 +4,9 @@
 // release's build of the workspace agent, the scripted model, and the
 // scripted coding agent planted in the tile, run with --require-login: it
 // is signed out until a sign-in reaches it). The person has a saved
-// sign-in for it; the start is approved on xbin's sheet without its line
-// ticked (the sheet offers it unticked), so the session comes up signed
-// out and waits for its person:
+// sign-in for it; the sheet names it and Start would accept it (D268), but
+// the person picks "Start without my sign-in", so the session comes up
+// signed out and waits for its person:
 //
 // (1) its row says needsSignin — and what the agent reads of it names no
 //     sign-in; the dock's Waiting for you lists "… needs you to sign in"
@@ -95,12 +95,15 @@ async function agentSigninWait(browser) {
     await f.click('.wsc-brief [data-marker="approval"]');
     await page.waitForSelector(`${SHEET} [role="dialog"]`);
     await page.selectOption(`${SHEET} [data-select="harness"]`, FAKE);
-    await page.waitForSelector(`${SHEET} input[data-signin]`, { timeout: 10000 });
-    check((await page.$eval(`${SHEET} input[data-signin]`, (e) => e.checked)) === false, 'the sheet offers the saved sign-in as its line, unticked — and the person leaves it');
+    await page.waitForSelector(`${SHEET} [data-row="signin"][data-signin-with-start="with"]`, { timeout: 10000 });
+    check(!(await page.$(`${SHEET} input[data-signin]`)) && /This session runs on your/.test(await page.textContent(`${SHEET} [data-row="signin"]`)),
+      'the sheet names the saved sign-in Start would accept — no tick (D268) — and the person picks "Start without my sign-in"');
+    await page.click(`${SHEET} [data-signin-without="out"]`);
+    await page.waitForSelector(`${SHEET} [data-opted-out]`);
     await R.armed(page, ['bx-agent-dock', 'bx-agent-approve', 'button[data-allow]']);
     await page.click(`${SHEET} button[data-allow]`);
     const used = await until(async () => { const r = (await call('GET', `/delegate/requests/${req.id}`)).data; return r && ['used', 'failed'].includes(r.state) ? r : null; }, 120000);
-    check(used && used.state === 'used' && used.chosen && used.chosen.provider === FAKE && !used.chosen.signin, `the start opened, on the scripted agent, without the sign-in (${JSON.stringify(used && used.chosen)})`);
+    check(used && used.state === 'used' && used.chosen && used.chosen.provider === FAKE && !used.useSignin, `the start opened, on the scripted agent, without the sign-in (${JSON.stringify(used && { chosen: used.chosen, useSignin: used.useSignin })})`);
     if (await page.$(`${SHEET} [role="dialog"]`)) await page.keyboard.press('Escape');
 
     // ---- (1) it comes up signed out and waits for its person ----

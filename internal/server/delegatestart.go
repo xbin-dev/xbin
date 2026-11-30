@@ -251,11 +251,12 @@ func (s *Server) sessionPreviewFor(p auth.Principal, body []byte, person *delega
 	if err := s.agentPolicy().SessionAllows(delegation.Subject{Holder: p.Agent, User: p.UserID, Tile: eff.Tile, Model: p.AgentModel}, eff.Provider.ID); err != nil {
 		return nil, err.Error()
 	}
-	// signIn: what it runs on as things are; signInId OFFERS the person's saved sign-in (the sheet's own line,
-	// unticked; the label is drawn from their list); signInTrust: the trust line that goes with it (signinstrust.go)
+	// signIn: what it runs on as things are; signInId NAMES the person's saved sign-in that a session of theirs there
+	// would carry (the label is drawn from their list) — approving the start accepts it (signInWithStart, D268: a
+	// client that knows "signin-with-start"); signInTrust: the trust line that goes with it (signinstrust.go)
 	signIn, signInID, trust := s.approvalSignIn(p, eff.Tile, eff.Provider)
 	out := map[string]any{
-		"signIn": signIn, "signInId": signInID, "signInTrust": trustLine(trust),
+		"signIn": signIn, "signInId": signInID, "signInTrust": trustLine(trust), "signInWithStart": true,
 		"home": s.homeLine(p, eff.Tile), // the Home line (D255): fresh preselected, trust the person's armed pick
 		"tile": eff.Tile, "provider": eff.Provider.ID, "providerName": eff.Provider.Name, "mode": eff.Mode,
 		// false: this mode lets the tile agent act without asking. The mode
@@ -329,7 +330,7 @@ func (s *Server) apiDelegateRequestRetry(w http.ResponseWriter, r *http.Request)
 		Seen     *seenBasis
 	}
 	if r.ContentLength != 0 && DecodeJSON(r, &body) != nil {
-		WriteError(w, http.StatusBadRequest, `need {harness?, model?, mode?, continue?, signin?: true, trust?: true, shown?, knows?, seen?}`, delegationDocs)
+		WriteError(w, http.StatusBadRequest, `need {harness?, model?, mode?, continue?, signin?: true | false, trust?: true, shown?, knows?, seen?}`, delegationDocs)
 		return
 	}
 	cont := body.Continue != nil && *body.Continue
@@ -367,7 +368,7 @@ func (s *Server) apiDelegateRequestRetry(w http.ResponseWriter, r *http.Request)
 	}
 	var chosen *delegation.StartChoice
 	var redrawn map[string]any
-	if pb := (pickBody{Harness: body.Harness, Model: body.Model, Mode: body.Mode, Continue: &cont, Knows: body.Knows, Seen: body.Seen, Signin: body.Signin}); pb.picks() || cont {
+	if pb := (pickBody{Harness: body.Harness, Model: body.Model, Mode: body.Mode, Continue: &cont, Knows: body.Knows, Seen: body.Seen}); pb.picks() || cont {
 		var status int
 		var why string
 		if chosen, redrawn, status, why = s.startPickFor(a, cur, pb); why != "" {
@@ -377,11 +378,11 @@ func (s *Server) apiDelegateRequestRetry(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
-	basis, ok := s.approveTicksOn(w, a.user, cur.ID, redrawn, true, body.signinTickBody)
+	basis, use, ok := s.approveTicksOn(w, a.user, cur.ID, redrawn, true, body.signinTickBody, body.Knows, body.Seen)
 	if !ok {
 		return
 	}
-	req, err := s.Delegation.Retry(a.user, cur.ID, delegation.RetryDecision{Chosen: chosen, Preview: redrawn, UseSignin: body.Signin})
+	req, err := s.Delegation.Retry(a.user, cur.ID, delegation.RetryDecision{Chosen: chosen, Preview: redrawn, UseSignin: use})
 	if err != nil {
 		WriteError(w, http.StatusConflict, err.Error(), delegationDocs)
 		return

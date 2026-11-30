@@ -44,10 +44,15 @@ func TestSigninDocsSayTheLimits(t *testing.T) {
 		"a workspace tile is an admin's own":            "**for a workspace admin**",
 		"the agent never gets it by itself":             "**Your workspace agent never gets your sign-in by itself.**",
 		"never under start without asking, on any tile": "**never has your sign-in**, on any tile",
-		"the line is unticked":                          "a line of its own, **unticked**",
-		"approving is neither using nor trusting":       "approving a start never implies using your sign-in, and never implies trust",
-		"what a ticked start exposes":                   "your agent can steer that session",
-		"a file in the tile is not masked":              "a file written in the tile is not masked at all",
+		// D268: approving a start accepts the sign-in it names — said as a warning, opt-out the sheet's; trust stays apart
+		"approving the start is accepting it":          "**Approving the start is accepting that it uses your sign-in**",
+		"…as a red warning, no tick":                   "as a red warning and no tick",
+		"…the opt-out, the sheet's only":               "**Start without my sign-in** — one quiet control under the warning, on the sheet only",
+		"…named as for the person's own session":       "**When it would go in** is decided as for your own session there",
+		"approving never implies trust":                "Start alone never implies it",
+		"an older client's approval keeps its meaning": "means what it meant: its sign-in went in only where its line was ticked",
+		"what an approved start exposes":               "your agent can steer that session",
+		"a file in the tile is not masked":             "a file written in the tile is not masked at all",
 		// D255 (superseding D245's copy): a fresh home on a tile the person has not trusted — nothing of the real one
 		"the home: closed on an untrusted tile":        "**closed** on a tile that isn't only yours and that you haven't trusted",
 		"…nothing of it, said plainly":                 "**Nothing of your home is visible there**",
@@ -88,7 +93,8 @@ func TestSigninDocsSayTheLimits(t *testing.T) {
 	if !strings.Contains(proto, "This lowers accidental exposure and is not a guarantee") {
 		t.Error("docs/protocol/signins.md doesn't say masking is not a guarantee")
 	}
-	for _, stale := range []string{"that tile's fresh home now", "whiteouts", "not closed in this version", "mounted read-write into every session of yours", "wherever it appears whole", "no other person has terminal access", "can also open terminals on", "never on a start your", "gets your default sign-in on a tile", "asks again** when someone new"} {
+	for _, stale := range []string{"that tile's fresh home now", "whiteouts", "not closed in this version", "mounted read-write into every session of yours", "wherever it appears whole", "no other person has terminal access", "can also open terminals on", "never on a start your", "gets your default sign-in on a tile", "asks again** when someone new",
+		"approving a start never implies using your sign-in" /* D268: it does now */} {
 		if strings.Contains(guide, stale) || strings.Contains(proto, stale) {
 			t.Errorf("a doc still says %q", stale)
 		}

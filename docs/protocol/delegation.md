@@ -975,7 +975,11 @@ GET    /delegate/state          the person, their agent's page, or their
                                  message), "seen-text-kinds" (seen.textLen
                                  is held for a tile call's, a new tile's,
                                  a web page's and an MCP tool's text too,
-                                 D266); absent on an older xbind. A
+                                 D266), "signin-with-start" (approving a
+                                 start accepts the sign-in its sheet
+                                 named, D268), "deny-note" (a deny and a
+                                 reject take {note}, D269); absent on an
+                                 older xbind. A
                                  client newer than its xbind sends only
                                  what is listed, and declines what that
                                  xbind can't hold it to (D253)
@@ -1211,11 +1215,12 @@ POST   /delegate/requests/<id>/approve
                                  device — never the agent's page (403).
                                  {grant?: "once" | "hour" | "always",
                                  scope?: "call" | "tile", unseen?: true,
-                                 signin?: true, trust?: true,
+                                 signin?: true | false, trust?: true,
                                  home?: "fresh" | "trust",
                                  via?: "notification", harness?, model?,
                                  mode?, remember?: true, continue?: false,
-                                 knows?: ["continue", "seen-text"],
+                                 knows?: ["continue", "seen-text",
+                                 "signin-with-start"],
                                  seen?: {signInId?, net?, harness?, mode?,
                                  textLen?}}
                                  → {request, approval?, trust?}. harness,
@@ -1226,14 +1231,23 @@ POST   /delegate/requests/<id>/approve
                                  the tile; knows ["continue"]: the client
                                  shows a continue (preview.session.
                                  continue), which the approval then is
-                                 unless continue: false. signin: a
-                                 tile agent's start whose sheet offered
-                                 the person's saved sign-in (preview.
-                                 session.signInId), ticked — without it
-                                 the session has none. trust: its trust
-                                 line (signInTrust), ticked with it — "I
-                                 trust this tile's source"; 409 {changed}
-                                 when the tile is no longer as shown.
+                                 unless continue: false. knows
+                                 ["signin-with-start"] (D268): approving
+                                 a start accepts the person's saved
+                                 sign-in its sheet named (preview.
+                                 session.signInId) — it goes in unless
+                                 signin: false ("Start without my
+                                 sign-in"); seen.signInId required (400
+                                 without), and where xbind offers
+                                 another now 409 {changed: signin}.
+                                 Without the word (every client up to
+                                 v0.3.87): signin: true — its line
+                                 ticked — puts it in; absent, the
+                                 session has none. trust: its trust line
+                                 (signInTrust) — "I trust this tile's
+                                 source"; 409 {changed} when the tile is
+                                 no longer as shown; without it a start
+                                 that asks for trust has no sign-in.
                                  home: its Home line (preview.session.
                                  home, D255) as the person left it —
                                  "fresh" remembers a fresh home for the
@@ -1284,17 +1298,27 @@ POST   /delegate/requests/<id>/approve
                                  no longer pending; 409 {refusal} while
                                  the agent is stopped (§The switches)
 POST   /delegate/requests/<id>/deny
-                                 the person. {via?: "notification"} →
-                                 {request}
+                                 the person. {via?: "notification",
+                                 note?} → {request}. note: "Deny and tell
+                                 my agent" — the person's words about what
+                                 should change, plain text, at most 2000
+                                 bytes (400 for more, for blanks only, for
+                                 a control character but a line break or
+                                 a tab; 400 on an approve): kept as the
+                                 request's note (§Deny with words)
 POST   /delegate/requests/<id>/retry
                                  the person, in their own session, app or
                                  device.
                                  {harness?, model?, mode?, continue?,
-                                 knows?, signin?: true, trust?: true,
-                                 seen?} — the sheet again,
+                                 knows?, signin?: true | false,
+                                 trust?: true, seen?} — the sheet again,
                                  its earlier picks preselected; validated
-                                 as an approval's, and no earlier tick
-                                 carried over (signin only as ticked now).
+                                 as an approval's, and nothing carried
+                                 over of the earlier sign-in: the sign-in
+                                 as this Try again says it (knows
+                                 "signin-with-start": the one its sheet
+                                 named, unless signin: false; else only
+                                 signin: true).
                                  continue: true continues the session the
                                  start offers, only with seen {harness,
                                  mode} as the sheet showed it (400
@@ -1413,40 +1437,58 @@ as things are: on the tile's own login where a session saw one, or
 on the workspace's LLM connector (`noSignIn`), so a start doesn't open on
 a coding agent the connector can't serve and nobody is signed in to.
 
-**A session the agent starts never has the person's saved sign-in
-unless they tick it for that start.** The agent directs such a session —
-its prompts, and what it reads back — so what it tells the coding agent
-could expose a sign-in the session holds.
+**A session the agent starts has the person's saved sign-in only by
+their approval of that start** (D268, amending D230 and D267). The agent
+directs such a session — its prompts, and what it reads back — so what it
+tells the coding agent could expose a sign-in the session holds.
 
 - **A start under the person's "start without asking" preference has
-  none**, on any tile. `start-defaults` never says `signIn: "saved"`; it
-  says what the session would run on (`connector`, `own`, `needed`), and
-  the default harness is one the workspace's model serves.
+  none**, on any tile: nobody accepted anything. `start-defaults` never
+  says `signIn: "saved"`; it says what the session would run on
+  (`connector`, `own`, `needed`), and the default harness is one the
+  workspace's model serves.
 - **A start the person approves** carries, in `preview.session` (and a
-  plan line's `start`), `signIn` — what it runs on as it stands — and,
-  where the person has a sign-in saved and it could go in, `signInId`:
-  the sheet OFFERS it as a line of its own, unticked and in the warned
-  style — "Use my Claude Code sign-in ‹label› for this session", the
-  label from the person's own list, with "Your workspace agent directs
-  this session: what it tells the coding agent could expose your
-  sign-in." The tick travels with the approval — `POST
-  …/requests/<id>/approve {grant, signin: true}`; a plan's apply names
-  the lines: `…/changesets/<id>/approve {items, signin: [n, …]}` — and is
-  kept on the request (`useSignin`): the ticket then carries that id,
-  and the session opens with exactly that sign-in or is refused (403: it
-  was removed — ask again). Not ticked, the session has none.
+  plan line's `start`), `signIn` — what it runs on without the sign-in —
+  and, where a session the person opened there themselves would carry
+  their saved sign-in, `signInId`: the rule of
+  [signins.md](/docs/protocol/signins.md) (their session, sandboxes, the
+  switch, the tile's source, neither refused nor expired) and the
+  credential rule — none where the connector serves that coding agent by
+  the workspace's mode (connector-first, connector-only), an org's rule or
+  the person's own choice; their default under own-first. `signInWithStart:
+  true` says that **approving the start is accepting it**: the sheet names
+  the sign-in as a warning — "This session runs on your Claude Code
+  sign-in", the label from the person's own list, "Your workspace agent
+  directs it and reads what it prints, so what it tells the coding agent
+  could expose your sign-in" — and its Start is the acceptance: `POST
+  …/requests/<id>/approve {grant, knows: ["signin-with-start", …], seen:
+  {signInId, net, …}}`. **Start without my sign-in**, the sheet's one
+  quiet control, sends `signin: false`. A plan's apply names the lines
+  whose sign-in goes in: `…/changesets/<id>/approve {items, signin: [n,
+  …]}` — this version's review names every ticked line whose `start`
+  says `signInWithStart` and names one (the line starts unticked; its
+  tick accepts it) unless it was started without. The acceptance is kept
+  on the request (`useSignin`): the ticket carries that id, and the
+  session opens with exactly that sign-in or is refused (403: it was
+  removed — ask again).
+- **An older client's approval** (v0.3.87's sheet, the released iOS
+  app), which doesn't say `signin-with-start`, means what it meant: the
+  line it drew was "Use my Claude Code sign-in ‹label› for this session",
+  unticked, and its sign-in goes in only with `signin: true`; absent, the
+  session has none. A start filed before this (its preview without
+  `signInWithStart`) is drawn with that line by this version too.
 - **Where the tile's source isn't only the person's**
   ([signins.md](/docs/protocol/signins.md) → "Trusting a tile's source")
   the preview also carries `signInTrust` — xbind's question, with its
-  `basis` — and the sheet draws the **trust line** under the first:
-  unticked, tickable only with it. `{signin: true, trust: true}` (a
-  plan: `trust: [n, …]`, each also in `signin`) records the person's
-  trust in that tile before the session opens (→ `trust`, or
+  `basis` — and the sheet draws the **trust line** under the sign-in:
+  unticked, a separate, lasting answer. `trust: true` (with the sign-in
+  accepted; a plan: `trust: [n, …]`, each also in `signin`) records the
+  person's trust in that tile before the session opens (→ `trust`, or
   `trustError`) — **for the tile as the sheet showed it**: where it
   changed since (another owner, someone else able to change it), the
   approval is refused whole, 409 `{changed: true}`, nothing is decided
-  or applied, and the agent asks again. The sign-in ticked without the
-  trust line: the session starts without it.
+  or applied, and the agent asks again. Approved without the trust line:
+  the session starts without the sign-in.
 - **The Home line** (D255,
   [signins.md](/docs/protocol/signins.md#your-home-on-a-tile-that-isnt-only-yours)):
   `preview.session.home: {mode, trust?, trusted?}` — the home the
@@ -1691,6 +1733,38 @@ person's list is read under: no read ever shows both waiting.
   backend that meets one withdraws the old one first and then files the
   new — never both waiting, at the cost of one step.
 
+### Deny with words
+
+**A person can tell their agent what to change** (D269). "Ask for
+changes…" beside Deny — on the sheet, a row of Waiting for you, a plan's
+or admin changes' review — opens one field, "What should change?", and
+**Deny and tell my agent** (**Reject and tell my agent**) sends the
+denial with the words: `POST …/requests/<id>/deny {note}`,
+`…/changesets/<id>/reject {note}`.
+
+- **The person's own, in their own session**: the agent and its page
+  can't deny (403); the words are plain text, trimmed, at most 2000 bytes;
+  a line break and a tab are kept, any other control character is a 400
+  (an approval with a `note` is a 400 too: words go with a denial). A
+  request from another person to an admin takes none (400): there is no
+  agent of the admin's to tell.
+- **Kept with the decision**: the request's `note` (a set's `note`), in
+  the person's delegation data with the rest of the request, read by the
+  person and by the agent that filed it (`GET …/requests/<id>`,
+  `…/changesets/<id>`) — never by anyone else's. The person's log has
+  the decision with `note: true` — that there were words, never what
+  they said.
+- **What the agent hears**: the workspace agent's backend reads the
+  denial as any other and gives its model the words inside the request's
+  workspace update, attributed: "denied by your person, who wrote, in
+  xbin's approval: «…»" — their own words, as a message from them about
+  that request; they approve nothing, and nothing is left to replace (the
+  request is decided), so what the agent files next is a new request,
+  approved like any other.
+- **An older xbind** reads the body strictly: `note` is a 400 and nothing
+  is decided. `GET /delegate/state`'s `takes` says `"deny-note"` where it
+  is taken: an app newer than its xbind sends words only then.
+
 ## Standing approvals
 
 ```
@@ -1784,9 +1858,13 @@ POST   /delegate/changesets/<id>/approve
                                  {refusal} while the agent is stopped
                                  (§The switches); nothing is applied
 POST   /delegate/changesets/<id>/reject
-                                 the person. {via?: "notification"} → the
-                                 set (via: rejected from a notification's
-                                 action — the log says so)
+                                 the person. {via?: "notification",
+                                 note?} → the set (via: rejected from a
+                                 notification's action — the log says so;
+                                 note: "Reject and tell my agent", as a
+                                 request's deny, kept as the set's note —
+                                 400 on another person's request to an
+                                 admin, §Deny with words)
 POST   /delegate/changesets/<id>/undo
                                  the person. → a new change set that
                                  undoes the applied items of this one that

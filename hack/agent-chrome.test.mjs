@@ -414,6 +414,25 @@ test('a start says whether xbin or the agent wrote its brief', async () => {
   assert.equal(W.sessionRows(req({ briefBy: 'xbin', asks: true }, '')).briefBy, '', 'no brief, no label');
 });
 
+// the three values xbind gives briefBy: xbin's update brief, the agent's text, and the agent's text ending with xbin's
+// standing block ("agent+xbin") — the first two worded as before; an unknown one is the agent's
+test("a start's brief: xbin's, the agent's, the agent's ending with xbin's standing lines", async () => {
+  const W = await import('../web/agent-chrome-words.js');
+  const req = (briefBy) => ({ kind: 'session', tile: 'apps/crm', preview: { tile: 'apps/crm', session: { briefBy, asks: true, prompt: 'Goal: x' } } });
+  assert.deepEqual(['xbin', 'agent', 'agent+xbin', 'xbin+agent', undefined].map((b) => W.sessionRows(req(b)).briefBy),
+    [W.BRIEF_BY_XBIN, W.BRIEF_BY_AGENT, W.BRIEF_BY_AGENT_XBIN, W.BRIEF_BY_AGENT, W.BRIEF_BY_AGENT]);
+  assert.equal(W.BRIEF_BY_XBIN, "xbin's update brief — written by xbin for this tile's update, not by your agent");
+  assert.equal(W.BRIEF_BY_AGENT, 'Written by your agent');
+  assert.equal(W.BRIEF_BY_AGENT_XBIN, "Written by your agent, ending with xbin's standing lines");
+  // the row says it too, and moves nothing of the text: only xbin's own update brief leads with its goal (byXbin)
+  const R = await import('../web/agent-row-words.js');
+  const H = [{ id: 'claude', name: 'Claude Code', defaultMode: 'auto', modes: [{ id: 'auto', name: 'Auto', asks: false }], models: [{ id: '' }] }];
+  const start = { id: 'r', kind: 'session', state: 'pending', tile: 'apps/crm', preview: { tile: 'apps/crm', session: { tile: 'apps/crm', provider: 'claude', providerName: 'Claude Code', mode: 'auto',
+    asks: false, net: 'none', prompt: 'Goal: x', briefBy: 'agent+xbin', choices: { harnesses: H }, from: {} } } };
+  const a = R.rowAllow(start);
+  assert.ok(a.parts.includes(W.BRIEF_BY_AGENT_XBIN) && a.byXbin === false, JSON.stringify(a.parts));
+});
+
 // D252: what a start's session will be told is xbind's reading of the body (preview.session.prompt), never the
 // sheet's own — the body of v0.3.80–v0.3.84's hole says "Tidy README" to a reader of its keys as written
 test("a start's brief is xbind's reading of the body, never the sheet's", async () => {
