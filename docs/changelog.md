@@ -12,6 +12,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-30
 
+- bx-frame: a terminal window open on its launcher is no longer closed by a
+  listing of the tile's sessions that arrives while a start there asks for
+  its home (the start then went into a closed window: no terminal, no
+  session) — or by any listing of a tile with no sessions; only the last
+  tab's session ending closes it (a file tab still keeps it open).
 - agent sessions: **A resume says when it can't work** (D271;
   [protocol/agents.md](/docs/protocol/agents.md)). A coding agent reopens a
   session from its own copy of the conversation in the home it ran on
