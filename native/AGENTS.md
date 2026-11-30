@@ -766,7 +766,7 @@ owner's own computer (no Apple ID on the box):
 3. **Licence, first launch, the iOS 27.2 simulator runtime, the Metal
    toolchain** — `mac-setup.sh` picks `Xcode_27.2.app` by itself and leaves
    `xcode-select` alone (it warns that the scripts use 27.2 and names the
-   `xcode-select -s` for later). From this box, with this branch's scripts:
+   `xcode-select -s` for later). From this box (scripts of D275 or later):
    `XBIN_MAC=magik@<mini> native/ios/scripts/mac-remote.sh setup --no-runner`
    (interactive: sudo's password). By hand, the same:
 
