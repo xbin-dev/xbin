@@ -1178,7 +1178,8 @@ func (h wsHTTP) ChangeSets(ctx context.Context, sid string) ([]wsChangeSet, erro
 }
 
 // Preview is one tile as its person sees it, read-only. It needs no
-// ticket and counts against the person's preview limits; the picture stays
+// ticket, counts against the person's preview limits and waits its turn in
+// their line past them (D270); the picture stays
 // with xbind's answer — a model is given the text.
 func (h wsHTTP) Preview(ctx context.Context, sid string, p wsPreviewAsk) (wsPreview, error) {
 	in := map[string]any{"tile": p.Tile}
