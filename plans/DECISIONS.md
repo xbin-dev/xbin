@@ -3253,12 +3253,50 @@ here: cut from the old end, never reword.
     names the sign-in, Try again accepts it unless opted out (nothing of
     the earlier decision carried over). A continue (D251): carries the
     session's own sign-in as a chip; nothing new is accepted, no word is
-    sent (picked() drops the flag). A plan's start line that names the
-    sign-in: the same warning, the line starts unticked (namesSignin), its
-    tick — armed like Allow — is the acceptance, and the apply's existing
-    `signin: [n]` names it (no new wire); the line has the same quiet
-    opt-out. A session's own sign-in card (D267) is unchanged: the act
-    there is the acceptance for that session.
+    sent (picked() drops the flag). Several of Waiting for you at once
+    (D269): selected like any row; the selection bar carries the warning
+    and **Allow selected** is the acceptance for each (D269 below). A
+    plan's start line that names the sign-in (namesSignin): the same
+    warning, no tick of its own, and it starts TICKED like any line
+    without a warning — the sign-in is a stated fact with its warning,
+    accepted by **Apply** (the precedent: "acts without asking" became a
+    fact on the line in D251 and stopped unticking it); the review's
+    footer says it once more beside Apply, "3 of the ticked lines run on
+    your sign-in" (signinCount), and Apply waits ARM_MS again whenever
+    that count moves (a line ticked or unticked, opted out or back). The
+    apply's existing `signin: [n]` lists every applied line that names it
+    and wasn't opted out; the line has the same quiet opt-out, which says
+    what the session then runs on. A line that asks for the tile's trust
+    keeps its trust tick and starts unticked; a line with a real warning
+    (public, quota, an admin's line) stays unticked as before. A session's
+    own sign-in card (D267) is unchanged: the act there is the acceptance
+    for that session.
+  - **Withdrawn (2026-11-30, the same day): the line's tick as the
+    acceptance.** The first build of this decision kept two safeguards of
+    its own — a plan's sign-in line started unticked, its tick armed like
+    Allow, and (D269) a start on the sign-in was selected only by its own
+    box. Together they put the owner's six clicks back for exactly his
+    case (six Claude Code starts on his sign-in: six boxes and an Allow,
+    or six ticks and an Apply), and his complaint was the six: "accepting
+    6 times is not great". One acceptance for several is the point; what
+    holds it is that the acceptance is a click that says what it accepts —
+    the warning on the bar, on each line and in the footer, how many and
+    which sign-ins — armed and never Enter.
+  - **A plan binds what its review showed** (plan-seen). A plan's lines
+    are fixed when proposed (ChangeItem.Start), so the apply already puts
+    in exactly the sign-in each line named; the apply now also says it —
+    `seen: {"<n>": {signInId}}` for each line in `signin`, held to it
+    (409 {changed: signin, reload}, nothing applied, where a line names
+    another) — and xbind refuses the whole apply as changed, before the
+    set is claimed, where the sign-in a line in `signin` names was
+    removed, expired or refused by its coding agent since (namedSigninGone:
+    what a single start's sheet would show as another offer; before this
+    the open refused that one line after the lines before it had run).
+    `seen` is optional — v0.3.87's page sends `signin` alone and keeps its
+    meaning — and `takes` names `plan-seen` (an xbind before it decodes
+    the body strictly). A sign-in still named but no longer the person's
+    default is not "changed": they accepted the one they were shown
+    (D230).
   - **Rejected**: changing what an absent `signin` means for every client
     (an old page's untouched tick would carry a sign-in its person never
     accepted); a preference "always use my sign-in for agent starts"
@@ -3328,16 +3366,32 @@ here: cut from the old end, never reword.
     title with xbind's words, the rest are decided; once the agent is
     stopped the rest are not sent; the selection is cleared after (a
     second click must be a second look).
-  - **A start on the person's sign-in is selected only by its own box**
-    (D268's rule kept: the sign-in goes in only by its person's own click
-    for that start). "Select all that can be allowed" and "Select these"
-    leave out every start whose Allow carries the saved sign-in (its
+  - **A start on the person's sign-in is selected like any other row,
+    and the bar carries its warning** (amended the same day: the owner's
+    "accepting 6 times is not great" was about exactly six such starts).
+    Select all, Select these and its own box select it as any row that
+    offers its Allow (its box no more armed than any other). With one or
+    more selected starts whose Allow carries the saved sign-in (its
     warning on the row, or — a start filed before D268 — its row's tick
-    ticked), and that start's own box is armed like Allow (WidenGuard: the
-    person's own click, ARM_MS after it shows, never Enter): ticking it is
-    the person's act for that start, and Allow selected then sends its
-    row's own body. Its row's tick, ticked or unticked after it was
-    selected, drops it out (what it sends changed).
+    ticked: carries()), the bar shows the red warning itself before its
+    Allow: YOUR SIGN-IN, "3 of these run on your sign-in", each distinct
+    sign-in's name as a chip, and the risk in the plural ("Your workspace
+    agent directs these sessions and reads what they print, so what it
+    tells their coding agents could expose your sign-in"). **Allow
+    selected** is then the acceptance for each: each start is decided
+    with its own row's body (the signin-with-start word, seen.signInId).
+    The bar's buttons wait ARM_MS again whenever the warning appears,
+    goes, or says another count or sign-in (barFor's signin.key), and the
+    click is refused where the warning as drawn isn't the selection's
+    now; a row whose tick is ticked or unticked after it was selected
+    still drops out (what it sends changed). D268's rule holds: the
+    sign-in goes in only by its person's own armed click in xbin's chrome
+    that said it — here the bar's.
+  - **Withdrawn: "selected only by its own box"** — the first build's
+    safeguard (Select all and Select these left such starts out; each box
+    was armed like Allow), which made six sign-in starts six boxes and an
+    Allow. One acceptance for several is the point (D268's withdrawn
+    safeguards).
   - **One conversation, not one turn.** xbind records which conversation
     filed a request (`session`, its handle) and not which turn: so
     consecutive requests of one conversation share a header — "n from one
@@ -3352,7 +3406,12 @@ here: cut from the old end, never reword.
     four); remembering a selection across closing the list.
   - **Found on the way**: the log's words said "You allowed a request"
     for a rejected proposal (`decision:rejected` from a notification) —
-    now "You rejected proposed changes".
+    now "You rejected proposed changes". And a plain Reject of a plan or
+    admin changes from xbin's chrome — no note, not from a notification —
+    was not written to the person's log at all: every reject is now, as
+    every deny is (`decision:rejected`, the set, its agent, `from` on an
+    admin's Decline of another person's request; `note: true`, never the
+    words).
   - **Not done**: the iOS app (native/ untouched; see the report).
 
 - **D272 — What follows a task's turn is decided by what it did, else by

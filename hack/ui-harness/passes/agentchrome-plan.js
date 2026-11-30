@@ -9,7 +9,16 @@
 // — "needs an admin", Ask an admin; the admin's review of that request; a
 // kind this page doesn't know; hidden characters in a brief as escapes; a
 // builtin's update (D248) — an admin's line, a scaffold page's warned, and
-// what xbind made of it.
+// what xbind made of it. And (planSigninChecks, D268 as amended: "accepting
+// 6 times is not great") a plan of starts on the person's saved sign-in:
+// each line warned — YOUR SIGN-IN, its fact, the sign-in's name, the risk —
+// with no tick of its own, all ticked; the footer says "3 of the ticked
+// lines run on your sign-in" beside Apply; Apply answers no click the
+// moment it shows and never Enter; one Apply sends every line in signin
+// with the sign-in each showed (seen); a refusal as changed applies
+// nothing, says why and waits again; one line opted out — the footer says
+// 2, Apply waits again — leaves it out; a line that asks for trust starts
+// unticked with its trust tick.
 // Screenshots: out/agent-plan-*.png (both widths; run it in both themes).
 
 const review = (page, id) => page.evaluate((i) => { document.querySelector('bx-agent-dock').review('changeset', i); }, id);
@@ -191,6 +200,102 @@ async function planChecks({ page, S, check, refresh, sentTo, armed, text, shot, 
   S.changesets = S.changesets.filter((c) => !/^pl/.test(c.id));
   S.state.paused = false; S.state.adminChanges = admin0; S.state.canAdminChanges = true;
   await refresh();
+  await planSigninChecks({ page, S, check, refresh, sentTo, armed, text, shot, width, tag, iso, DLG, ticks, close });
+}
+
+const SID = 'si_planrows01';
+const RISK = 'Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.'; // (offerWords)
+const onSignin = (tile, s = {}) => ({ tile, provider: 'claude', providerName: 'Claude Code', mode: 'default', asks: true, net: 'none', api: true, prompt: BRIEF,
+  signIn: 'connector', signInId: SID, signInWithStart: true, ...s });
+const signinPlan = (id, iso, n, extra = []) => ({ ...plan(id, iso), title: 'Three tile agents', items: [...Array.from({ length: n }, (_, i) => ({ n: i + 1, kind: 'agent.start', args: {},
+  line: `Start a tile agent in apps/s${i + 1} — Claude Code, in its mode "default", which asks before it edits or runs anything`, start: onSignin(`apps/s${i + 1}`) })), ...extra] });
+
+async function planSigninChecks({ page, S, check, refresh, sentTo, armed, text, shot, width, tag, iso, DLG, ticks, close }) {
+  // the person's own sign-ins, as xbind lists them: the lines name theirs from here (bx-agent-signin view="name")
+  const mine = { available: true, vault: 'open', policy: { enabled: true }, flows: [], harnesses: [{ id: 'claude', name: 'Claude Code', guided: true, keys: [],
+    signins: [{ id: SID, harness: 'claude', name: 'Work', kind: 'setup-token', default: true, createdAt: Date.now() - 86400000 }] }] };
+  const list = (route) => (route.request().method() === 'GET' ? route.fulfill({ contentType: 'application/json', body: JSON.stringify(mine) }) : route.fallback());
+  await page.route('**/api/xbin/agent/signins', list);
+  const applied = (id) => sentTo(new RegExp(`^POST /changesets/${id}/approve$`));
+  const ariaApply = () => page.$eval(`${DLG} button[data-apply]`, (b) => b.getAttribute('aria-disabled'));
+  const known = () => page.waitForFunction(() => [...document.querySelector('bx-agent-changes').shadowRoot.querySelectorAll('[data-row="signin"] bx-agent-signin[view="name"]')]
+    .every((n) => n.shadowRoot.querySelector('.label')?.dataset.known === 'true'), null, { timeout: 5000 }).catch(() => {});
+
+  // ---- three lines on the sign-in: each warned, all ticked, the footer's count; one Apply ----
+  S.changesets.push(signinPlan('ps1', iso, 3));
+  await refresh();
+  await review(page, 'ps1');
+  await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"] .item[data-n="3"] [data-row="signin"]`);
+  await known();
+  for (const n of [1, 2, 3]) {
+    const w = await text(`${DLG} .item[data-n="${n}"] [data-row="signin"]`);
+    const nm = await page.$eval(`${DLG} .item[data-n="${n}"] [data-row="signin"] bx-agent-signin[view="name"]`, (e) => e.shadowRoot.textContent.trim()).catch(() => '');
+    check(/YOUR SIGN-IN/.test(w) && w.includes('This session runs on your Claude Code sign-in.') && nm === 'Work' && w.includes(RISK) && /Start without my sign-in/.test(w)
+      && !(await page.$(`${DLG} .item[data-n="${n}"] input[data-signin]`)), `[${width}] line ${n}: the sign-in's warning, its name, the risk — no tick of its own (${w} / ${nm})`);
+  }
+  const foot = await text(`${DLG} [data-plan-signin]`);
+  check((await ticks()) === '1+ 2+ 3+' && /^YOUR SIGN-IN/.test(foot) && foot.includes('3 of the ticked lines run on your sign-in') && (await text(`${DLG} [data-apply]`)) === 'Apply 3 changes…'
+    && !foot.includes('·'), `[${width}] all three ticked, and the footer says so beside Apply (${await ticks()} / ${foot})`);
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `[${width}] no horizontal scroll`);
+  await page.click(`${DLG} button[data-apply]`, { force: true });
+  await page.waitForTimeout(150); // (a negative)
+  check(applied('ps1').length === 0, `[${width}] a click on Apply the moment the review shows applies nothing`);
+  await armed(['bx-agent-changes', 'button[data-apply]']);
+  await page.focus(`${DLG} button[data-apply]`); await page.keyboard.press('Enter');
+  await page.waitForTimeout(150); // (a negative)
+  check(applied('ps1').length === 0, `[${width}] Enter on Apply applies nothing`);
+  await page.$eval(`${DLG} .item[data-n="3"]`, (e) => e.scrollIntoView({ block: 'end' }));
+  await shot(page, `agent-plan-signin${tag}`, { fullPage: false });
+  // what a line showed changed since: xbind refuses the apply as changed — nothing applied, the review says why and waits again
+  const changed = (route) => route.fulfill({ status: 409, contentType: 'application/json',
+    body: JSON.stringify({ error: 'line 2: the saved sign-in it names was refused by its coding agent since — start it without your sign-in, or sign in again and ask your agent to propose it again. Nothing was applied', changed: 'signin', reload: true }) });
+  await page.route('**/api/xbin/delegate/changesets/ps1/approve', changed);
+  await page.click(`${DLG} button[data-apply]`);
+  await page.waitForSelector(`${DLG} .banner.bad[role="alert"]`);
+  const after = await ariaApply();
+  await page.unroute('**/api/xbin/delegate/changesets/ps1/approve', changed);
+  check(/line 2: the saved sign-in it names was refused/.test(await text(`${DLG} .banner.bad`)) && after === 'true' && applied('ps1').length === 0 && (await ticks()) === '1+ 2+ 3+',
+    `[${width}] refused as changed: nothing applied, why said, Apply waits again (${after})`);
+  await armed(['bx-agent-changes', 'button[data-apply]']);
+  await page.click(`${DLG} button[data-apply]`);
+  await page.waitForFunction(() => !document.querySelector('bx-agent-changes'), null, { timeout: 8000 });
+  const b1 = (applied('ps1')[0] || {}).body || {};
+  check(JSON.stringify(b1.items) === '[1,2,3]' && JSON.stringify(b1.signin) === '[1,2,3]' && JSON.stringify(b1.seen) === JSON.stringify({ 1: { signInId: SID }, 2: { signInId: SID }, 3: { signInId: SID } }) && !b1.trust,
+    `[${width}] one Apply: the three lines, each on the sign-in its review showed (${JSON.stringify(b1)})`);
+  S.changesets = S.changesets.filter((c) => c.id !== 'ps1');
+
+  // ---- one opted out: the footer says 2 and Apply waits again; a line that asks for the tile's trust starts unticked with its trust tick ----
+  const trust = { tile: 'apps/s4', basis: 'tb_plan', ownerKind: 'org', owner: 'sales', ownerName: 'Sales', editors: [], allowed: true };
+  S.changesets.push(signinPlan('ps2', iso, 3, [{ n: 4, kind: 'agent.start', args: {}, line: 'Start a tile agent in apps/s4 — Claude Code, in its mode "default", which asks before it edits or runs anything',
+    start: onSignin('apps/s4', { signInTrust: trust }) }]));
+  await refresh();
+  await review(page, 'ps2');
+  await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"] .item[data-n="4"] [data-row="signin"]`);
+  check((await ticks()) === '1+ 2+ 3+ 4-' && !!(await page.$(`${DLG} .item[data-n="4"] input[data-trust]`)) && (await text(`${DLG} [data-plan-signin]`)).includes('3 of the ticked lines'),
+    `[${width}] a line that asks for the tile's trust starts unticked, its trust tick its own (${await ticks()})`);
+  await armed(['bx-agent-changes', 'button[data-apply]']);
+  await page.click(`${DLG} .item[data-n="2"] [data-signin-without="out"]`);
+  await page.waitForSelector(`${DLG} .item[data-n="2"] [data-opted-out]`);
+  const out = await text(`${DLG} .item[data-n="2"] [data-row="signin"]`), foot2 = await text(`${DLG} [data-plan-signin]`), wait2 = await ariaApply();
+  check(/^Starts without your sign-in\. Runs on the workspace's model\./.test(out) && /Use my sign-in/.test(out) && foot2.includes('2 of the ticked lines run on your sign-in') && wait2 === 'true' && (await ticks()) === '1+ 2+ 3+ 4-',
+    `[${width}] line 2 opted out: it says what it runs on, the footer says 2, Apply waits again (${out} / ${foot2} / ${wait2})`);
+  // unticking a line on the sign-in moves the count too — and Apply waits again
+  await armed(['bx-agent-changes', 'button[data-apply]']);
+  await page.uncheck(`${DLG} .item[data-n="3"] input[aria-label^="Apply"]`);
+  check((await text(`${DLG} [data-plan-signin]`)).includes('1 of the ticked lines runs on your sign-in') && (await ariaApply()) === 'true', `[${width}] a line unticked: the count says 1, Apply waits again`);
+  await page.check(`${DLG} .item[data-n="3"] input[aria-label^="Apply"]`);
+  await page.$eval(`${DLG} .item[data-n="2"]`, (e) => e.scrollIntoView({ block: 'center' }));
+  await shot(page, `agent-plan-signin-optout${tag}`, { fullPage: false });
+  await armed(['bx-agent-changes', 'button[data-apply]']);
+  await page.click(`${DLG} button[data-apply]`);
+  await page.waitForFunction(() => !document.querySelector('bx-agent-changes'), null, { timeout: 8000 });
+  const b2 = (applied('ps2')[0] || {}).body || {};
+  check(JSON.stringify(b2.items) === '[1,2,3]' && JSON.stringify(b2.signin) === '[1,3]' && JSON.stringify(b2.seen) === JSON.stringify({ 1: { signInId: SID }, 3: { signInId: SID } }),
+    `[${width}] applied with line 2 opted out: two lines on the sign-in (${JSON.stringify(b2)})`);
+  S.changesets = S.changesets.filter((c) => c.id !== 'ps2');
+  await page.unroute('**/api/xbin/agent/signins', list);
+  await refresh();
+  void close;
 }
 
 module.exports = { planChecks };

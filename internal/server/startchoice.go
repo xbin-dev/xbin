@@ -508,8 +508,11 @@ func approvalText(req delegation.Request) string {
 // the saved sign-in its sheet named, unless it says signin: false — D268,
 // signinUse), deny-note (a deny or a reject takes {note}: the person's words
 // for their agent — D269, delegatenote.go; an xbind before it refuses the
-// field, so an app sends one only where this is listed).
-var approveTakes = []string{knowsSeenText, "seen-session", "retry-continue", "device-message", "seen-text-kinds", knowsSigninStart, "deny-note"}
+// field, so an app sends one only where this is listed), plan-seen (a
+// plan's apply takes seen {"<n>": {signInId}}: the sign-in each start line
+// whose sign-in it accepts showed on its review — D268, planTicks; an xbind
+// before it refuses the field).
+var approveTakes = []string{knowsSeenText, "seen-session", "retry-continue", "device-message", "seen-text-kinds", knowsSigninStart, "deny-note", "plan-seen"}
 
 // oldClip is how much of a text a client up to v0.3.84 showed before Show
 // all: its CLIP, in characters (code points).

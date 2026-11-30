@@ -12,6 +12,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-30
 
+- bx-frame: a terminal window open on its launcher is no longer closed by a
+  listing of the tile's sessions that arrives while a start there asks for
+  its home (the start then went into a closed window: no terminal, no
+  session) — or by any listing of a tile with no sessions; only the last
+  tab's session ending closes it (a file tab still keeps it open).
 - agent sessions: **A resume says when it can't work** (D271;
   [protocol/agents.md](/docs/protocol/agents.md)). A coding agent reopens a
   session from its own copy of the conversation in the home it ran on
@@ -97,8 +102,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   where every one offers its own Allow, **Allow selected (n)** — each sent
   as its row's own decision, a refusal named — with **Select all that can
   be allowed (n)**, and a conversation's consecutive requests share a
-  header ("4 from one conversation", **Select these**)
-  ([workspace-agent.md](/docs/workspace-agent.md)).
+  header ("4 from one conversation", **Select these**). A start on your
+  saved sign-in is selected like any other row; the bar then carries the
+  sign-in's red warning before its Allow — **YOUR SIGN-IN** "6 of these
+  run on your sign-in", each sign-in's name, the risk — and **Allow
+  selected** accepts it for each: six starts on your sign-in are one
+  click ([workspace-agent.md](/docs/workspace-agent.md)).
 - **Delegation: deny with words** (D269). `POST /delegate/requests/{id}/deny`
   and `/delegate/changesets/{id}/reject` take `{note}` — the person's words
   about what should change (plain text, at most 2000 bytes; a control
@@ -116,9 +125,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   red warning (**YOUR SIGN-IN** "This session runs on your Claude Code
   sign-in", the sign-in's name a chip of its own, and the risk), and the
   ordinary **Start** uses it — on the sheet, on its row of Waiting for you,
-  on a Try again; a plan's start line that names it starts unticked and its
-  tick is the acceptance. **Start without my sign-in**, one quiet control
-  on the sheet, starts it without. Trusting a tile's source stays its own
+  on a Try again, and **Allow selected** for several (the warning on the
+  bar); a plan's start line that names it carries the same warning, starts
+  ticked, and **Apply** accepts it for every such line — the review's
+  footer counts them ("3 of the ticked lines run on your sign-in").
+  **Start without my sign-in**, one quiet control on the sheet and on each
+  such plan line, starts it without. Trusting a tile's source stays its own
   line: Start alone never trusts. Where the connector serves the coding
   agent by the workspace's rule or your choice, no sign-in is named, as for
   your own session; under own-first your sign-in is named now even where
@@ -128,10 +140,22 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `knows: ["signin-with-start"]` on `POST /delegate/requests/{id}/approve`
   and `…/retry` — the sign-in offered goes in unless `signin: false`,
   `seen.signInId` required, 409 `{changed: signin}` where another is
-  offered now; `takes` names it. An approval without the word (v0.3.87's
-  pages, the released app) means what it meant: only `signin: true` puts
-  a sign-in in ([protocol/delegation.md](/docs/protocol/delegation.md),
+  offered now; `takes` names it. `POST /delegate/changesets/{id}/approve`
+  takes `seen: {"<n>": {signInId}}` — the sign-in each line in `signin`
+  showed on the review — and is 409 `{changed: signin, reload}`, nothing
+  applied, where a line names another, or where the sign-in a line in
+  `signin` names is gone, expired or refused since (also without `seen`:
+  before anything is applied, no longer at that line's open); `takes`
+  names `plan-seen`. An approval without the word (v0.3.87's pages, the
+  released app) means what it meant: only `signin: true` puts a sign-in
+  in, and a plan's apply only on the lines it lists in `signin`
+  ([protocol/delegation.md](/docs/protocol/delegation.md),
   [agent-signins.md](/docs/agent-signins.md)).
+- delegation: every **Reject** of a plan or admin changes is in the
+  person's log (`GET /delegate/audit`: `decision:rejected`, the set as
+  `ticket`, the proposing agent, `from` for an admin's Decline of another
+  person's request) — a plain one from xbin's chrome too, not only one
+  from a notification or with words; never the words.
 
 - agent template, projects: a credential being minted for a project when
   it is archived or deleted — a team membership whose person was removed,

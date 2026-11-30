@@ -978,7 +978,9 @@ GET    /delegate/state          the person, their agent's page, or their
                                  D266), "signin-with-start" (approving a
                                  start accepts the sign-in its sheet
                                  named, D268), "deny-note" (a deny and a
-                                 reject take {note}, D269); absent on an
+                                 reject take {note}, D269), "plan-seen" (a
+                                 plan's apply takes seen {"<n>":
+                                 {signInId}}, D268); absent on an
                                  older xbind. A
                                  client newer than its xbind sends only
                                  what is listed, and declines what that
@@ -1463,11 +1465,17 @@ tells the coding agent could expose a sign-in the session holds.
   could expose your sign-in" — and its Start is the acceptance: `POST
   …/requests/<id>/approve {grant, knows: ["signin-with-start", …], seen:
   {signInId, net, …}}`. **Start without my sign-in**, the sheet's one
-  quiet control, sends `signin: false`. A plan's apply names the lines
+  quiet control, sends `signin: false`. Several starts at once (the dock's
+  **Allow selected**, [workspace-agent.md](/docs/workspace-agent.md)) are
+  that many such approvals, each its own row's, the bar carrying the
+  warning. A plan's apply names the lines
   whose sign-in goes in: `…/changesets/<id>/approve {items, signin: [n,
-  …]}` — this version's review names every ticked line whose `start`
-  says `signInWithStart` and names one (the line starts unticked; its
-  tick accepts it) unless it was started without. The acceptance is kept
+  …], seen: {"<n>": {signInId}}}` — this version's review names every
+  applied line whose `start` says `signInWithStart` and names one (the
+  line carries the warning and starts ticked like any line without one;
+  **Apply** accepts it, the footer counting such lines) unless it was
+  started without, and says per line the sign-in it showed (`takes`:
+  `plan-seen`). The acceptance is kept
   on the request (`useSignin`): the ticket carries that id, and the
   session opens with exactly that sign-in or is refused (403: it was
   removed — ask again).
@@ -1836,11 +1844,25 @@ POST   /delegate/changesets/<id>/approve
                                  the person whose agent proposed it, in
                                  their own session, app or device. {items?:
                                  [n, …], password?, signin?: [n, …],
-                                 trust?: [n, …], knows?: [kind, …]} (the
-                                 agent.start lines whose "use my sign-in"
-                                 line, and trust line, were ticked; 409
-                                 {changed} when a trusted line's tile is
-                                 no longer as shown — nothing applied;
+                                 trust?: [n, …], seen?: {"<n>":
+                                 {signInId}}, knows?: [kind, …]} (signin:
+                                 the agent.start lines whose saved sign-in
+                                 goes in — §Starting a tile agent: each
+                                 applied line that names one and says
+                                 signInWithStart, unless started without;
+                                 an older review's ticked "use my sign-in"
+                                 lines — and trust those whose trust line
+                                 was ticked with it; 409 {changed} when a
+                                 trusted line's tile is no longer as shown
+                                 — nothing applied; seen: per line in
+                                 signin, the sign-in its review showed —
+                                 409 {error, changed: "signin", reload},
+                                 nothing applied, where the line names
+                                 another, and with or without seen where
+                                 the one a line in signin names was
+                                 removed, expired or refused since; seen
+                                 naming a line not in signin, or without
+                                 its signInId, is 400;
                                  knows: the line kinds newer than the
                                  eight every client knows — access.set,
                                  builtin.update — that this client shows
@@ -2400,7 +2422,11 @@ status, refused?, ticket?, under?, from?, by?, via?, n?}` — `via`
 applied at another person's request (§Plans, Ask an admin) is a row in
 both logs: in the admin's with `from` — the person who asked, whose agent
 `agent` is — and in the asker's with `by`, the admin, under the asker's
-own set (`ticket`); asking is a row too (`class: "decision:ask"`). A
+own set (`ticket`); asking is a row too (`class: "decision:ask"`), and
+so is every reject of a set — `decision:rejected`, its `ticket`, its
+`agent`, `from` on an admin's Decline of another person's request —
+whether from xbin's chrome or a notification, with words or without
+(`note: true`, never the words). A
 replacement is two rows: the new request's, and one for the one it
 withdrew (`DELETE …/requests/<old>` or `…/changesets/<old>`, `under:
 "replaced"`). Written for every side effect

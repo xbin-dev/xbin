@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/agent"
 	"github.com/xbin-dev/xbin/internal/auth"
@@ -120,11 +121,27 @@ func (s *Server) approveTicksOn(w http.ResponseWriter, user, id string, preview 
 	return basis, use, true
 }
 
-// planTicks is signinTicks for a plan's apply: signin and trust name the
-// agent.start lines whose "use my sign-in" and trust lines the person
-// ticked — only the person's own plan, only lines they chose to apply. →
-// per ticked line, whether its trust line is ticked too.
-func (s *Server) planTicks(user string, cs delegation.ChangeSet, chosen, signin, trust []int) (ticks map[int]bool, status int, why string) {
+// planTicks is signinTicks for a plan's apply: signin names the
+// agent.start lines whose saved sign-in goes in — each one this version's
+// review shows the sign-in's warning on, unless its person started it
+// without (one Apply accepts them all, D268); an older review's ticked "Use
+// my … sign-in" lines — and trust those whose trust line the person ticked
+// with it; only the person's own plan, only lines they chose to apply.
+// seen: per line in signin, the sign-in its review showed (optional, as an
+// older client sends none): a line that names another, or whose named
+// sign-in can no longer go in, refuses the whole apply as changed
+// (seenChanged "signin": nothing applied — the open would otherwise refuse
+// that line alone, after the lines before it). → per line in signin or
+// trust, whether its trust line is ticked too.
+func (s *Server) planTicks(user string, cs delegation.ChangeSet, chosen, signin, trust []int, seen map[int]planSeen) (ticks map[int]bool, status int, why string) {
+	for n, sn := range seen {
+		switch {
+		case !slices.Contains(signin, n):
+			return nil, http.StatusBadRequest, fmt.Sprintf("seen names line %d, whose saved sign-in this apply doesn't use (signin): say what the review showed only of the lines it names", n)
+		case sn.SignInID == nil:
+			return nil, http.StatusBadRequest, fmt.Sprintf(`seen: line %d's entry says which saved sign-in its review showed: {"signInId": "…"}`, n)
+		}
+	}
 	ticks = map[int]bool{}
 	for _, n := range slices.Concat(signin, trust) {
 		if n < 1 || n > len(cs.Items) || !slices.Contains(chosen, n) || cs.From != "" || cs.Items[n-1].Kind != delegation.KindAgentStart {
@@ -132,12 +149,52 @@ func (s *Server) planTicks(user string, cs delegation.ChangeSet, chosen, signin,
 		}
 		var start map[string]any
 		_ = json.Unmarshal(cs.Items[n-1].Start, &start)
-		if _, status, why := s.signinTicks(user, map[string]any{"session": start}, slices.Contains(signin, n), slices.Contains(trust, n)); why != "" {
+		use := slices.Contains(signin, n)
+		if _, status, why := s.signinTicks(user, map[string]any{"session": start}, use, slices.Contains(trust, n)); why != "" {
 			return nil, status, fmt.Sprintf("line %d: %s", n, why)
+		}
+		if use {
+			named, _ := start["signInId"].(string)
+			if sn, ok := seen[n]; ok && *sn.SignInID != named {
+				return nil, http.StatusConflict, seenChanged + "signin\x00" + fmt.Sprintf("line %d names another saved sign-in than your review showed: look again — nothing was applied", n)
+			}
+			if gone := s.namedSigninGone(user, start, named); gone != "" {
+				return nil, http.StatusConflict, seenChanged + "signin\x00" + fmt.Sprintf("line %d: %s — start it without your sign-in, or sign in again and ask your agent to propose it again. Nothing was applied", n, gone)
+			}
 		}
 		ticks[n] = slices.Contains(trust, n)
 	}
 	return ticks, 0, ""
+}
+
+// planSeen is what a plan's review showed of a start line's sign-in: the
+// saved sign-in its warning named (start.signInId).
+type planSeen struct {
+	SignInID *string `json:"signInId"`
+}
+
+// namedSigninGone is why the saved sign-in id a plan's start line names
+// can't go into its session now ("" it can, as far as the person's list
+// says): no longer theirs, expired, or refused by its coding agent since
+// the line was proposed — what a single start's sheet would show as a
+// changed offer. The open judges the rest (the tile, the rule) itself.
+func (s *Server) namedSigninGone(user string, start map[string]any, id string) string {
+	if s.Signins == nil || id == "" {
+		return ""
+	}
+	prov, _ := start["provider"].(string)
+	sg, err := s.Signins.Peek(user, prov, id)
+	switch {
+	case err != nil:
+		return "" // (none can be had at all now — the vault sealed: the open says so for that line)
+	case sg == nil:
+		return "the saved sign-in it names is no longer one of yours"
+	case sg.Expired(time.Now()):
+		return "the saved sign-in it names has expired"
+	case sg.RefusedAt > 0:
+		return "the saved sign-in it names was refused by its coding agent since"
+	}
+	return ""
 }
 
 // tileSource is where the code of the tile path lies in comes from, for

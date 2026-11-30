@@ -22,7 +22,15 @@
 //     sends nothing; Start sends exactly what the sheet's Start sends; with
 //     a trust line it is Deny and Review…; with no saved sign-in the row is
 //     Deny and Review… and says why.
-// Light, 1280 and 430: signin-row-*.png, signin-sheet-*.png.
+// (d) "accepting 6 times is not great": six starts on the saved sign-in —
+//     Select all selects all six; the bar shows the warning itself before
+//     its Allow (YOUR SIGN-IN, "6 of these run on your sign-in", the
+//     sign-in's name from the person's own list, the risk); a click the
+//     moment it shows, and Enter, send nothing; a change of the selection
+//     (the warning's count) makes it wait again; one Allow selected sends
+//     six approvals, each exactly its row's own Start (the word, the
+//     sign-in its row showed, once, nothing remembered).
+// Light, 1280 and 430: signin-row-*.png, signin-sheet-*.png, signin-group-*.png.
 'use strict';
 const { URL, login, closeCtx, checker, log, shot, shotEl } = require('../lib');
 const { fakeDelegation } = require('./agentchrome');
@@ -188,6 +196,49 @@ async function agentSigninRows(browser) {
     await armed(['bx-agent-dock', 'bx-agent-approve', 'button[data-allow]']);
     await page.click(`${SHEET} button[data-allow]`); await decided('so');
     check(/"signin":false/.test(body('so')) && body('so').includes('"signin-with-start"'), `${L} started without the sign-in: signin: false, said (${body('so')})`);
+
+    // ---- (d) six starts on the sign-in: Select all, the bar's warning, one armed Allow selected ----
+    const SIX = ['x1', 'x2', 'x3', 'x4', 'x5', 'x6'];
+    S.requests = SIX.map((id) => start(id, { signInId: sid }));
+    await refresh(); await open(); await page.waitForSelector(row('x6'));
+    const barAllow = () => page.$eval(`${TRAY} [data-bar-allow]`, (b) => ({ label: b.textContent.trim(), armed: b.getAttribute('aria-disabled') === 'false' })).catch(() => null);
+    const sixSent = () => sentTo(/\/x\d\/approve$/).length;
+    check((await text(`${TRAY} [data-select-all]`)) === 'Select all that can be allowed (6)', `${L} "Select all that can be allowed (6)": the six on the sign-in (${await text(`${TRAY} [data-select-all]`)})`);
+    await page.click(`${TRAY} [data-select-all]`);
+    await page.waitForSelector(`${TRAY} [data-bar-signin]`);
+    const b0 = await barAllow();
+    await page.click(`${TRAY} [data-bar-allow]`, { force: true });
+    await page.waitForTimeout(150); // (a negative)
+    check(b0 && b0.label === 'Allow selected (6)' && !b0.armed && sixSent() === 0, `${L} six selected: Allow selected (6) — a click the moment it shows sends nothing (${JSON.stringify(b0)})`);
+    await page.waitForFunction(() => { const n = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-needs').shadowRoot.querySelector('[data-bar-signin] bx-agent-signin[view="name"]');
+      return n && n.shadowRoot.querySelector('.label')?.dataset.known === 'true'; }, null, { timeout: 5000 });
+    const w6 = await text(`${TRAY} [data-bar-signin]`);
+    const names = await page.$$eval(`${TRAY} [data-bar-signin] bx-agent-signin[view="name"]`, (els) => els.map((e) => [e.getAttribute('sid'), e.shadowRoot.textContent.trim()]));
+    const first = await page.$eval(`${TRAY} [data-bar]`, (b) => { const w = b.querySelector('[data-bar-signin]'), a = b.querySelector('[data-bar-allow]'); return (w.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING) > 0; });
+    check(/^YOUR SIGN-IN/.test(w6) && w6.includes('6 of these run on your sign-in') && JSON.stringify(names) === JSON.stringify([[sid, saved[0].name]])
+      && w6.includes('Your workspace agent directs these sessions and reads what they print, so what it tells their coding agents could expose your sign-in.') && first,
+      `${L} the bar's warning, before its Allow: YOUR SIGN-IN, the count, the sign-in's name once, the risk (${w6} / ${JSON.stringify(names)})`);
+    check(!w6.includes('·') && (await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)), `${L} no "·" in the bar, no horizontal scroll`);
+    await armed(['bx-agent-dock', 'bx-agent-needs', 'button[data-bar-allow]']);
+    // a change of the selection — the warning says 5 — waits again
+    await page.click(`${row('x6')} input.pick`);
+    const b5 = await barAllow();
+    check(b5 && b5.label === 'Allow selected (5)' && !b5.armed && /5 of these run on your sign-in/.test(await text(`${TRAY} [data-bar-signin]`)), `${L} one unselected: the warning says 5, and Allow selected waits again (${JSON.stringify(b5)})`);
+    await page.click(`${row('x6')} input.pick`);
+    await armed(['bx-agent-dock', 'bx-agent-needs', 'button[data-bar-allow]']);
+    await page.focus(`${TRAY} [data-bar-allow]`); await page.keyboard.press('Enter');
+    await page.waitForTimeout(150); // (a negative)
+    check(sixSent() === 0, `${L} Enter on Allow selected decides nothing`);
+    await page.$eval(TRAY, (e) => { e.scrollTop = 0; });
+    await shot(page, `signin-group-bar${tag}`, { fullPage: false });
+    await shotEl(page, `${TRAY} [data-bar]`, `signin-group-bar-only${tag}`);
+    await page.click(`${TRAY} [data-bar-allow]`);
+    await page.waitForSelector(`${TRAY} [data-group-done]`, { timeout: 15000 });
+    const bodies = SIX.map((id) => (sentTo(new RegExp(`/${id}/approve$`))[0] || {}).body || null);
+    check(bodies.every((b) => b && JSON.stringify(b) === body('ra')) && bodies.every((b) => b.grant === 'once' && !b.remember && !('signin' in b) && b.seen.signInId === sid && b.knows.includes('signin-with-start'))
+      && /6 allowed/.test(await text(`${TRAY} [data-group-done]`)) && S.requests.every((r) => r.state === 'approved'),
+      `${L} one Allow selected: six approvals, each its row's own Start — the word, the sign-in its row showed, once, nothing remembered (${JSON.stringify(bodies[0])})`);
+    await close();
 
     S.requests = []; await refresh();
     for (const sg of (await claude()).signins) await ctx.request.delete(`${API}/${sg.id}`);

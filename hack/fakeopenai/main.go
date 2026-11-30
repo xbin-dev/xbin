@@ -48,9 +48,11 @@
 //	             "Ran: <its first line>" (the job outlived its own pkill -f)
 //	sandbox kill bash "…3000 lines…; echo last words; sleep 60" in the background
 //	             → bash_kill {job} → "Killed: <its last line>" (the footer)
-//	sandbox restart
-//	             bash "sleep 8; echo survived" (the harness restarts the agent's
-//	             backend under it); the lost call names its job → bash_output
+//	sandbox restart [until <path>]
+//	             bash "sleep 8; echo survived" — with until, a loop that ends
+//	             once <path> exists (≤ 120 s): the harness restarts the
+//	             agent's backend under it, then makes the file; the lost call
+//	             names its job → bash_output
 //	sandbox browser
 //	             browser_check {target "./page.html", screenshots [0], a script
 //	             reading #out} (D136) → "Checked: <its first line>", plus
@@ -196,7 +198,28 @@ var (
 	jobRe = regexp.MustCompile(`\bjob (\d+)`)
 	// pkillCmd would kill its own shell if the command were in its cmdline
 	pkillCmd = "echo before; pkill -f marker-h1; echo after marker-h1"
+	// untilRe: "sandbox restart until <path>" — the file the harness makes once
+	// it saw the backend swap (a path of these characters only: it is quoted
+	// into a shell command)
+	untilRe = regexp.MustCompile(`sandbox restart until (/[A-Za-z0-9_./@+-]+)`)
 )
+
+// restartCmd is "sandbox restart"'s command: it runs across the agent
+// backend's swap. Asked with "until <path>" it ends once that file exists
+// (at most 120 s) — the harness makes it once it has seen the swap, so a
+// slow rebuild never lets it end first; else it sleeps 8 s.
+func restartCmd(conv []turn) string {
+	for i := len(conv) - 1; i >= 0; i-- {
+		if conv[i].Role != "user" {
+			continue
+		}
+		if m := untilRe.FindStringSubmatch(conv[i].Text); m != nil {
+			return fmt.Sprintf("i=0; while [ ! -e '%s' ] && [ $i -lt 1200 ]; do sleep 0.1; i=$((i+1)); done; echo survived", m[1])
+		}
+		break
+	}
+	return "sleep 8; echo survived"
+}
 
 func record(wire, model string, conv []turn, system, reminder string) *reqRec {
 	r := &reqRec{ID: callSeq.Add(1), Wire: wire, Model: model, Sub: strings.Contains(system, "You are a subagent"), Start: time.Now().UnixMilli(),
@@ -507,7 +530,7 @@ func script(conv []turn, system string) plan {
 		return plan{Calls: []call{{"bash", map[string]any{"command": "for i in $(seq 1 3000); do echo line $i; done; echo last words; sleep 60",
 			"background": true, "summary": "Start a chatty job"}}}}
 	case strings.Contains(lastUser, "sandbox restart"):
-		return plan{Calls: []call{{"bash", map[string]any{"command": "sleep 8; echo survived", "summary": "Survive a restart"}}}}
+		return plan{Calls: []call{{"bash", map[string]any{"command": restartCmd(conv), "summary": "Survive a restart"}}}}
 	case strings.Contains(lastUser, "sandbox browser"):
 		return plan{Calls: []call{{"browser_check", map[string]any{"target": "./page.html", "wait_ms": 300, "screenshots_ms": []int{0},
 			"script": "return await page.locator('#out').textContent()", "summary": "Check the page in a browser"}}}}

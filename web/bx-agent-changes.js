@@ -26,7 +26,14 @@
  * coding agent, the mode and the brief "sent exactly like this", as the
  * single start's sheet draws them. A line says which lines it needs and
  * which need it; unticking one unticks the lines that need it, and a line
- * can be ticked only with the lines it needs. A line that takes an admin's
+ * can be ticked only with the lines it needs. A start line that names the
+ * person's saved sign-in carries its red warning and no tick of its own: it
+ * starts ticked, and Apply — the footer saying how many of the ticked lines
+ * run on the sign-in — accepts it for each (D268 as amended: "accepting 6
+ * times is not great"); a quiet "Start without my sign-in" on the line opts
+ * that one out, and Apply waits again whenever that count moves. A line
+ * that asks for the tile's trust keeps its own trust tick and starts
+ * unticked. A line that takes an admin's
  * rights is marked: for an admin it starts unticked and reads "applied as
  * you" — their tick and Apply (on a recent sign-in) are the consent for
  * that line; for anyone else it reads "needs an admin", can't be ticked,
@@ -48,7 +55,7 @@ import { agentStore } from '/vendor/agent-chrome-store.js';
 import { uncovered, shown, hiddenLine, signinRow, WidenGuard, noteBox } from '/vendor/bx-agent-approve.js';
 import { NOTE } from '/vendor/agent-decide-words.js';
 import { CHOICES, kindTag, warning, stateText, tickable, initialTicks, reviewWords, resultOf, resultsWords, stepUp, stopRefusal, stopWords, endedWords, knownState, UNKNOWN_STATE, clipText, clipNote } from '/vendor/agent-chrome-words.js';
-import { lineState, canTick, planTicks, setTick, keepTicks, lineNotes, planWords, startRows, askedWords, waitingWords, closesItself, closingWords, PLAN_CLOSE_MS, signinLines, namesSignin } from '/vendor/agent-plan-words.js';
+import { lineState, canTick, planTicks, setTick, keepTicks, lineNotes, planWords, startRows, askedWords, waitingWords, closesItself, closingWords, PLAN_CLOSE_MS, signinLines, signinCount, SIGNIN_FOOT } from '/vendor/agent-plan-words.js';
 
 const KEEP = 'xbin-agent-ticks:'; // sessionStorage: a set's ticks, kept across signing in again
 
@@ -85,6 +92,7 @@ export class BxAgentChanges extends LitElement {
     .res.ok { color: var(--bx-ok, #A3CF5E); } .res.bad { color: var(--bx-danger, #FF7A7A); } .res.warn { color: var(--bx-warn, #F2994A); }
     .foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 16px; border-top: 1px solid var(--bx-border, #33353F); }
     .foot .fw { flex: 1; min-width: 160px; }
+    .foot .signin { flex: 1 1 100%; } /* the ticked lines on the person's sign-in, said once more above Apply (D268) */
     .step { display: flex; flex-direction: column; gap: 8px; max-width: 460px; }
     .item.off { border-style: dashed; }
     .item .tag.adm { border-color: var(--bx-warn, #F2994A); color: var(--bx-warn, #F2994A); }
@@ -116,7 +124,7 @@ export class BxAgentChanges extends LitElement {
   willUpdate(ch) {
     if (!ch.has('set') || !this.set) return;
     const cs = this.set;
-    if ((ch.get('set') || {}).id !== cs.id) { this._closing = false; clearTimeout(this._closeTimer); this._note = null; } // another set: nothing of the last one's closing, nor its words
+    if ((ch.get('set') || {}).id !== cs.id) { this._closing = false; clearTimeout(this._closeTimer); this._note = null; this._signins = {}; } // another set: nothing of the last one's closing, its words, its lines' sign-in answers
     this._view = cs.state === 'proposed' ? 'review' : 'results';
     this._step = null; this._err = ''; this._stopped = '';
     let kept = null;
@@ -150,13 +158,18 @@ export class BxAgentChanges extends LitElement {
   }
 
   _tick(n, on) {
+    const was = this._onSignin();
     if (this.set.plan) this._ticks = on && !canTick(this.set, this._ticks, this.set.items[n - 1]) ? this._ticks : setTick(this.set, this._ticks, n, on);
     else this._ticks = on ? [...new Set([...this._ticks, n])].sort((a, b) => a - b) : this._ticks.filter((x) => x !== n);
     try { sessionStorage.setItem(KEEP + this.set.id, JSON.stringify(this._ticks)); } catch { /* not kept */ }
+    if (this._onSignin() !== was) this._arm(); // what Apply accepts of the person's sign-in moved: it waits again (D268)
   }
 
-  // the start lines whose sign-in goes in, among the lines to apply: {signin: [n…], trust: [n…]} — a line that names
-  // its sign-in by its tick (D268), unless started without it; an older xbind's by its own line (trust only with it)
+  // how many of the ticked lines run on the person's saved sign-in once applied (the footer's count; 0 for admin changes)
+  _onSignin() { return this.set && this.set.plan ? signinCount(this.set, this._ticks, this._signins) : 0; }
+
+  // the start lines whose sign-in goes in, among the lines to apply: {signin: [n…], trust: [n…], seen} — a line that
+  // names its sign-in, by Apply (D268), unless started without it; an older xbind's by its own line (trust only with it)
   _signinTicks() {
     return signinLines(this.set, this._ticks, this._signins);
   }
@@ -184,6 +197,11 @@ export class BxAgentChanges extends LitElement {
       return;
     }
     if (r.stepUp) { this._step = { kind: r.stepUp, error: r.error || '' }; this._arm(); return; }
+    if (r.changed) { // what a line showed changed since (its sign-in): nothing was applied — read the set again, say why, wait again
+      const fresh = await this.store.changeset(this.set.id);
+      if (fresh) this.set = fresh;
+      await this.updateComplete;
+    }
     this._err = r.error; this._arm();
   }
 
@@ -259,8 +277,7 @@ export class BxAgentChanges extends LitElement {
     const can = plan ? canTick(cs, this._ticks, it) : tickable(it);
     return html`<li class="item ${it.blocked ? 'blocked' : ''} ${st !== 'ok' && st !== 'blocked' ? 'off' : ''}" data-n=${it.n} data-kind=${it.kind} data-line=${st} role="group"
         aria-label=${`Change ${i + 1} of ${total}${review ? (on ? ', selected' : ', not selected') : ''}`}>
-      ${/* a start line that names the person's sign-in: its tick accepts it (D268) — answered as Allow is */ ''}${review ? html`<input type="checkbox" aria-label=${`Apply: ${it.line || it.kind}`} .checked=${on} ?disabled=${!can && !on}
-        data-widen=${namesSignin(it) ? 'on' : nothing} @click=${namesSignin(it) ? this._widen.click : nothing} @keydown=${namesSignin(it) ? this._widen.key : nothing}
+      ${review ? html`<input type="checkbox" aria-label=${`Apply: ${it.line || it.kind}`} .checked=${on} ?disabled=${!can && !on}
         @change=${(e) => { this._tick(it.n, e.target.checked); e.target.checked = this._ticks.includes(it.n); }}>` : nothing}
       <div class="ix">
         <div class="line"><span>${it.line || it.kind}</span><span class="tag">${kindTag(it.kind)}</span>${notes.tag ? html`<span class="tag adm" data-admin=${notes.tag}>${notes.tag}</span>` : nothing}
@@ -287,7 +304,8 @@ export class BxAgentChanges extends LitElement {
         <dt>Mode</dt><dd data-row="mode"><span class="tag ${r.mode.tone}">${r.mode.tag}</span>${r.mode.name ? html` <span class="mono muted">${r.mode.name}</span>` : nothing}<div>${r.mode.text}</div></dd>
         <dt>Coding agent</dt><dd data-row="agent">${r.agent}</dd>
         ${signinRow(r, this._view === 'review' && !this._busy ? { ...(this._signins[it.n] || {}), guard: this._widen,
-    set: (patch) => { this._signins = { ...this._signins, [it.n]: { ...(this._signins[it.n] || {}), ...patch } }; }, rearm: () => this._arm() } : null)}
+    set: (patch) => { const was = this._onSignin(); this._signins = { ...this._signins, [it.n]: { ...(this._signins[it.n] || {}), ...patch } }; if (this._onSignin() !== was) this._arm(); },
+    rearm: () => this._arm() } : null)}
         <dt>Network</dt><dd>${r.network}</dd>
         <dt>What it will be told</dt><dd>${r.briefBy ? html`<div class="small" data-row="brief-by">${r.briefBy}</div>` : nothing}${hiddenLine(r.brief)}<pre class="brief mono" tabindex="-1" data-row="brief">${shown(brief.text)}${brief.clipped ? '…' : ''}</pre>
           <div class="small muted">${brief.clipped ? html`${clipNote(brief)} — <button class="link" data-show-all @click=${() => { this._briefs = [...this._briefs, it.n]; }}>Show all</button> · ` : nothing}sent exactly like this</div></dd>
@@ -309,7 +327,8 @@ export class BxAgentChanges extends LitElement {
       </div>
       ${/* the person's own proposal: rejected with words for their agent (D269) — another person's request takes none */ ''}${!this.asked && this._note !== null
         ? noteBox({ id: 'note', text: this._note, set: (t) => { this._note = t; }, close: () => { this._note = null; }, send: (e, note) => this._reject(e, note), label: NOTE.reject, busy: this._busy }) : nothing}
-      <div class="foot"><span class="fw small muted" aria-live="polite">${w.footer}</span>
+      <div class="foot">${cs.plan && this._onSignin() ? html`<span class="small parts signin" data-plan-signin=${this._onSignin()}><span class="tag bad"><bx-icon name="warning"></bx-icon>YOUR SIGN-IN</span><b>${SIGNIN_FOOT(this._onSignin())}</b></span>` : nothing}
+        <span class="fw small muted" aria-live="polite">${w.footer}</span>
         <button data-reject ?disabled=${this._busy} @click=${this._reject}>${w.reject}</button>
         ${this.asked ? nothing : html`<button data-ask-changes aria-expanded=${this._note !== null ? 'true' : 'false'} ?disabled=${this._busy}
           @click=${async () => { this._note = this._note === null ? '' : null; await this.updateComplete; if (this._note !== null) this.renderRoot.querySelector('textarea[data-note]')?.focus(); }}>${NOTE.ask}</button>`}

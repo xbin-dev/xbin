@@ -235,7 +235,7 @@ time.
   offered by the time you click (you saved a new default, the old one was
   removed), nothing is decided and the sheet shows it as it is now.
 - **Start without my sign-in** — one quiet control under the warning, on
-  the sheet only — starts it without: the sheet then says what it runs on
+  the sheet (and on a plan's start line, below) — starts it without: the sheet then says what it runs on
   instead ("Starts without your sign-in. Runs on the workspace's model."),
   **Use my sign-in** takes it back, and Start waits a moment again either
   way. Where the coding agent would then start signed out, the sheet says
@@ -244,6 +244,14 @@ time.
 - Its row in the dock's **Waiting for you** offers **Start** like any
   other start, with the same warning and the sign-in's name on the row;
   starting without it is the sheet's (Review…).
+- **Several at once**: such a start is selected like any other row
+  (its box, **Select all that can be allowed**, a conversation's **Select
+  these**). The selection bar then carries the warning itself, before its
+  Allow — **YOUR SIGN-IN** "3 of these run on your sign-in", each sign-in's
+  name as a chip, and the risk — and **Allow selected** is the acceptance
+  for each of them: each start is decided with its own row's approval,
+  naming the sign-in its row showed. The bar's buttons wait a moment again
+  whenever the selection or the warning changes, and never answer Enter.
 - **When it would go in** is decided as for your own session there: the
   rule above (your session, sandboxes, the switch, a tile whose source is
   only yours or that you trust, a sign-in that is neither refused nor
@@ -274,13 +282,20 @@ time.
   started (continuing it, D251) carries what that session carries — its
   sign-in a chip, nothing new accepted.
 - **A plan's start line** that names your sign-in says so on the line,
-  with the same warning, and starts unticked: your tick on that line,
-  armed like Allow, is the acceptance; the line has the same quiet
-  control to start it without. A start on a tile the same plan creates as
-  your own names it like any other.
+  with the same warning, no tick of its own, and starts ticked like any
+  line without a warning: **Apply** is the acceptance, for every such line
+  you leave ticked — the footer says it once more beside Apply ("3 of the
+  ticked lines run on your sign-in"), and Apply waits a moment again
+  whenever that count changes. Each line has the same quiet control to
+  start it without; the line then says what it runs on instead. A line
+  that asks you to trust its tile's source keeps its trust tick and starts
+  unticked. The apply names the sign-in each line showed: if a line names
+  another by then, or the one it names was removed, expired or refused
+  since, nothing is applied and the review says why. A start on a tile the
+  same plan creates as your own names it like any other.
 - An approval from a page or an app made before this (v0.3.87 and
   earlier) means what it meant: its sign-in went in only where its line
-  was ticked. A start filed before an xbind took this rule keeps its line
+  was ticked — a plan's apply only on the lines it named. A start filed before an xbind took this rule keeps its line
   to tick on the sheet.
 - **A session your agent started, on its own sign-in card** (D267): a
   session that came up signed out shows the card in the tile's Agent

@@ -62,13 +62,18 @@ export function canTick(cs, ticks, item) {
  * warning, one that can't be ticked, or one whose needed line isn't ticked;
  * and never an admin's line of the person's own plan: ticking it is how an
  * admin consents to it. (A request from another person is all admin lines,
- * and an admin opened it to apply them: those start as any line does.)
+ * and an admin opened it to apply them: those start as any line does.) A
+ * start line that names the person's saved sign-in starts ticked like any
+ * line without a warning: the sign-in is a fact on the line, with its
+ * warning, accepted by Apply (D268 as amended — "accepting 6 times is not
+ * great"; the footer says how many: signinCount) — unless the line asks for
+ * the tile's trust, a separate answer of its own: that one starts unticked.
  */
 export function planTicks(cs) {
   const ticks = [], asked = !!(cs && cs.from);
   for (const it of items(cs)) {
     if (CHOICES.warnedStartUnticked && it.warnings && it.warnings.length) continue;
-    if (namesSignin(it)) continue; // its tick is the acceptance of the person's sign-in (D268): theirs to make
+    if (namesSignin(it) && it.start.signInTrust) continue; // trusting the tile is its own lasting answer: theirs to give
     if (it.admin && !asked) continue;
     if (canTick(cs, ticks, it)) ticks.push(it.n);
   }
@@ -172,9 +177,11 @@ export function waitingWords(cs) {
 export const closingWords = 'Applied. This closes by itself — each line’s outcome stays in the conversation.';
 
 /**
- * namesSignin(item): an agent.start line whose tick accepts the person's
- * saved sign-in it names (D268: xbind's start.signInWithStart and
- * start.signInId) — warned on the line, and unticked when the review opens.
+ * namesSignin(item): an agent.start line that names the person's saved
+ * sign-in its session runs on (D268: xbind's start.signInWithStart and
+ * start.signInId) — warned on the line, no tick of its own: applying the
+ * line accepts it (unless its person starts it without), and the footer
+ * says so once more with the count.
  */
 export function namesSignin(item) {
   const s = item && item.kind === 'agent.start' && item.start;
@@ -183,11 +190,13 @@ export function namesSignin(item) {
 
 /**
  * signinLines(cs, ticks, lines): what an Apply sends of the start lines'
- * sign-ins — {signin: [n…], trust: [n…]} among the lines ticked. A line
- * that names its sign-in (namesSignin) is accepted by its tick unless its
- * person chose to start it without (lines[n].without); a line an older
- * xbind proposed only where its own line was ticked (lines[n].signin). The
- * trust line goes only with the sign-in (lines[n].trust).
+ * sign-ins — {signin: [n…], trust: [n…], seen: {n: {signInId}}} among the
+ * lines ticked. A line that names its sign-in (namesSignin) is accepted by
+ * Apply unless its person chose to start it without (lines[n].without); a
+ * line an older xbind proposed only where its own line was ticked
+ * (lines[n].signin). The trust line goes only with the sign-in
+ * (lines[n].trust). seen: the sign-in each of them showed on the review —
+ * xbind refuses the apply as changed where a line names another (plan-seen).
  */
 export function signinLines(cs, ticks, lines = {}) {
   const on = (n) => {
@@ -195,8 +204,24 @@ export function signinLines(cs, ticks, lines = {}) {
     return namesSignin(it) ? !l.without : !!l.signin;
   };
   const signin = ticks.filter(on);
-  return { signin, trust: signin.filter((n) => !!(lines[n] && lines[n].trust)) };
+  const seen = Object.fromEntries(signin.map((n) => [n, { signInId: String(((items(cs)[n - 1] || {}).start || {}).signInId || '') }]));
+  return { signin, trust: signin.filter((n) => !!(lines[n] && lines[n].trust)), seen };
 }
+
+/**
+ * signinCount(cs, ticks, lines): how many of the ticked lines run on the
+ * person's saved sign-in once applied — those signinLines sends, but a line
+ * that asks for the tile's trust only with its trust line ticked (without
+ * it the session starts without the sign-in). The review's footer says it
+ * beside Apply (SIGNIN_FOOT), and Apply waits again whenever it moves.
+ */
+export function signinCount(cs, ticks, lines = {}) {
+  const asks = (n) => !!(((items(cs)[n - 1] || {}).start || {}).signInTrust);
+  return signinLines(cs, ticks, lines).signin.filter((n) => !asks(n) || !!(lines[n] && lines[n].trust)).length;
+}
+
+/** SIGNIN_FOOT(n): the footer's words, beside Apply, for n ticked lines that run on the person's sign-in. */
+export const SIGNIN_FOOT = (n) => `${n} of the ticked lines ${n === 1 ? 'runs' : 'run'} on your sign-in`;
 
 /** startRows(item): an agent.start line as a single start's sheet draws it (sessionRows) — from xbind's `start`. */
 export function startRows(item) {

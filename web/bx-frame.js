@@ -399,10 +399,14 @@ export class BxFrame extends LitElement {
     if (!this.isConnected || !all) return;
     const rows = visibleRows(all);
     if (gen !== this._idGen) return this._relist(); // a tab got its id meanwhile: this listing may predate that session
+    const had = this._sessions.length;
     this._sessions = keepTargets(tabsFrom(rows, this._sessions), this._sessions, rows);
     this._reindex();
     loadTileState(this); // a session that ended is history now; a reset/rebuilt layer is current
-    if (!this._sessions.length && this._termOpen && !ideHasTabs(this)) this._termOpen = false; // a file tab keeps it open
+    // the last tab's session ended: the window goes with it (a file tab keeps it open) — but a window open on its
+    // launcher stays: a listing that lands while a start there asks for its home, before its tab exists, never closes
+    // it under the start (a loaded machine's ordering: the tab then started in no window)
+    if (had && !this._sessions.length && this._termOpen && !ideHasTabs(this)) this._termOpen = false;
   }
 
   disconnectedCallback() {

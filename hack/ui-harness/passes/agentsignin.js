@@ -14,7 +14,10 @@
 // terminal's width is one link from each row; (e) a click on a later row of
 // an OSC 8 link opens the whole URL in a new tab, with no confirm(); (f) an
 // OSC 8 link that shows one URL and points at another asks first, naming its
-// real target (the security review of D178).
+// real target (the security review of D178) — its shell started in a window
+// that a listing of no sessions, landing while the start asks for its home,
+// leaves open (bx-frame _relist: only a listing that took the last tab away
+// closes the window).
 const { URL, login, closeCtx, settle, fr, waitFor, waitSel, openShell, usePersonalScreen, openTile, shotEl, checker } = require('../lib');
 
 const TILE = 'apps/crawler';
@@ -151,8 +154,28 @@ async function agentSignin(browser) {
   // ---- (f) an OSC 8 link that shows one URL and goes to another asks first ----
   await page.evaluate(() => { window.__opened = []; window.__asked = []; window.confirm = (m) => { window.__asked.push(String(m)); return false; }; });
   const printLink = `printf '\\033]8;;${DECEPTIVE.to}\\007${DECEPTIVE.shows}\\033]8;;\\007\\n'`;
+  // (e)'s closes ended their sessions, and the directory's events list the tile again: a listing of no sessions that
+  // lands while the start below asks for its home (GET /agent/signins/home, before its tab exists) must leave the
+  // window it was opened in open — a loaded machine lost that race (the window closed, the tab started in no window).
+  // Made every time here: while the question is out, the tile is listed (a visibilitychange lists every frame's) and
+  // the question answered only once that listing was. A listing closes the window only where it took the last tab
+  for (let k = 0; k < 200 && (await listed()).length; k++) await page.waitForTimeout(50); // (e)'s sessions ended
+  let relisted = '';
+  const homeAsked = async (route) => {
+    if (route.request().method() === 'GET' && !relisted) {
+      const listing = page.waitForResponse((r) => r.request().method() === 'GET' && /\/api\/xbin\/term\/sessions\?cwd=apps%2Fcrawler/.test(r.url()), { timeout: 5000 });
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      relisted = await listing.then((r) => r.text().then((t) => t.trim()), (e) => `no listing: ${e.message.split('\n')[0]}`);
+      await settle(page);
+    }
+    return route.fallback();
+  };
+  await page.route('**/api/xbin/agent/signins/home?**', homeAsked);
   await fr(page, TILE, (f) => f.open('term')); // (e) closed every tab, and the window with them
   await fr(page, TILE, (f, t, run) => f.startKind('shell', null, { run }), printLink);
+  await page.unroute('**/api/xbin/agent/signins/home?**', homeAsked);
+  const win = await fr(page, TILE, (f) => ({ open: f.terminalOpen, tabs: f.tabs.length }));
+  check(relisted === '[]' && win.open && win.tabs === 1, `a listing of no sessions that lands while a start asks for its home leaves its window open (listed ${relisted}; ${JSON.stringify(win)})`);
   await waitSel(page, `${TERM} textarea`, { timeout: 20000 });
   const dat = await page.locator(TERM).last().evaluate(async (el, shows) => {
     const t = el.testApi();

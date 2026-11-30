@@ -96,12 +96,25 @@ test('a continue carries its session\'s own sign-in: no word, no warning', () =>
   assert.ok(!b.knows.includes(S.SIGNIN_START) && !('signin' in b), JSON.stringify(b));
 });
 
-test('a plan\'s start line that names a sign-in starts unticked: its tick is the acceptance', () => {
+test('"accepting 6 times is not great": a plan\'s start lines that name the sign-in start ticked, warned, and one Apply accepts them all', () => {
   const line = (n, s = {}) => ({ n, kind: 'agent.start', line: `Start a tile agent in apps/t${n}`, start: { tile: `apps/t${n}`, provider: 'claude', providerName: 'Claude Code', mode: 'auto', signInWithStart: true, ...s } });
-  const cs = { id: 'cs1', plan: true, state: 'proposed', items: [line(1, { signInId: 'si_1' }), line(2, {}), line(3, { signInId: 'si_1', signInWithStart: undefined })] };
-  assert.deepEqual(P.planTicks(cs), [2, 3], 'the line that names a sign-in waits for its person\'s tick');
-  assert.deepEqual(P.signinLines(cs, [1, 2, 3], {}), { signin: [1], trust: [] }, 'ticked, it is sent as accepted');
-  assert.deepEqual(P.signinLines(cs, [1, 2], { 1: { without: true } }), { signin: [], trust: [] }, 'opted out');
-  assert.deepEqual(P.signinLines(cs, [3], { 3: { signin: true } }), { signin: [3], trust: [] }, 'an older xbind\'s line: its own tick');
-  assert.deepEqual(P.signinLines(cs, [3], {}), { signin: [], trust: [] });
+  const trust = { basis: 'b', tile: 'apps/t4', ownerKind: 'org', owner: 'sales', allowed: true };
+  const cs = { id: 'cs1', plan: true, state: 'proposed', items: [line(1, { signInId: 'si_1' }), line(2, {}), line(3, { signInId: 'si_1', signInWithStart: undefined }),
+    line(4, { signInId: 'si_1', signInTrust: trust }), line(5, { signInId: 'si_2' }), { ...line(6, { signInId: 'si_1' }), warnings: ['QUOTA: it spends the workspace\'s quota'] }] };
+  assert.deepEqual(P.planTicks(cs), [1, 2, 3, 5], 'a line on the sign-in starts ticked like any line without a warning — a trust answer or a real warning keeps it unticked');
+  assert.deepEqual(P.signinLines(cs, [1, 2, 3, 5], {}), { signin: [1, 5], trust: [], seen: { 1: { signInId: 'si_1' }, 5: { signInId: 'si_2' } } },
+    'applied, each line on the sign-in is sent as accepted, with the sign-in its review showed');
+  assert.deepEqual(P.signinLines(cs, [1, 2, 5], { 1: { without: true } }), { signin: [5], trust: [], seen: { 5: { signInId: 'si_2' } } }, 'opted out: that line starts without it');
+  assert.deepEqual(P.signinLines(cs, [3], { 3: { signin: true } }), { signin: [3], trust: [], seen: { 3: { signInId: 'si_1' } } }, 'an older xbind\'s line: its own tick');
+  assert.deepEqual(P.signinLines(cs, [3], {}), { signin: [], trust: [], seen: {} });
+  // the footer, beside Apply: how many of the ticked lines run on the sign-in — a line that asks for trust only with it
+  assert.equal(P.signinCount(cs, [1, 2, 3, 5], {}), 2);
+  assert.equal(P.signinCount(cs, [1, 4, 5], {}), 2, 'the trust line unticked: that line starts without the sign-in');
+  assert.equal(P.signinCount(cs, [1, 4, 5], { 4: { trust: true } }), 3);
+  assert.equal(P.signinCount(cs, [1, 5], { 5: { without: true } }), 1);
+  assert.equal(P.SIGNIN_FOOT(3), '3 of the ticked lines run on your sign-in');
+  assert.equal(P.SIGNIN_FOOT(1), '1 of the ticked lines runs on your sign-in');
+  // ticking such a line is an ordinary tick: Apply is the acceptance (and waits again when the count moves)
+  assert.ok(P.canTick(cs, [], cs.items[0]));
+  noDot([P.SIGNIN_FOOT(2)], 'the footer');
 });
