@@ -44,10 +44,15 @@ func TestSigninDocsSayTheLimits(t *testing.T) {
 		"a workspace tile is an admin's own":            "**for a workspace admin**",
 		"the agent never gets it by itself":             "**Your workspace agent never gets your sign-in by itself.**",
 		"never under start without asking, on any tile": "**never has your sign-in**, on any tile",
-		// D268: approving a start accepts the sign-in it names — said as a warning, opt-out the sheet's; trust stays apart
+		// D268: approving a start accepts the sign-in it names — said as a warning, opt-out the sheet's and a plan line's
+		// (never a row's); trust stays apart. As amended: one acceptance for several — Allow selected with the warning on
+		// the bar, a plan's Apply with it on each line and in the footer
 		"approving the start is accepting it":          "**Approving the start is accepting that it uses your sign-in**",
 		"…as a red warning, no tick":                   "as a red warning and no tick",
-		"…the opt-out, the sheet's only":               "**Start without my sign-in** — one quiet control under the warning, on the sheet only",
+		"…the opt-out, the sheet's and a plan line's":  "**Start without my sign-in** — one quiet control under the warning, on the sheet (and on a plan's start line, below)",
+		"…several at once: the bar carries it":         "The selection bar then carries the warning itself, before its Allow",
+		"…and Allow selected accepts each":             "**Allow selected** is the acceptance for each of them",
+		"…a plan's Apply accepts each warned line":     "**Apply** is the acceptance, for every such line you leave ticked",
 		"…named as for the person's own session":       "**When it would go in** is decided as for your own session there",
 		"approving never implies trust":                "Start alone never implies it",
 		"an older client's approval keeps its meaning": "means what it meant: its sign-in went in only where its line was ticked",
