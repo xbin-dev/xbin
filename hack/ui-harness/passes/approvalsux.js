@@ -349,15 +349,41 @@ async function approvalsUx(browser) {
         const txt = await V.page.$eval(`${row} [data-inline-text]`, (e) => ({ whole: e.dataset.whole, fits: e.dataset.fits, text: e.textContent }));
         check(txt.whole === 'yes' && txt.fits === 'yes' && /^This is a piece of work in this tile/.test(txt.text) && /Goal: Add a computer player/.test(txt.text) && !(await V.page.$(`${row} [data-inline-opening]`)) && !(await V.page.$(`${row} [data-inline-all]`)),
           `${L}: a short follow-up is on its row whole, as the agent wrote it (${txt.text.slice(0, 60)})`);
+        // xbin's standing lines (D270), where xbind marked them at the brief's end: not in the box, nor counted against the
+        // row — one element under it, closed; opened, exactly what xbind marked
+        const ss = second.preview.session, st = ss.briefStanding || {};
+        const marked = Buffer.from(ss.prompt).subarray(st.at).toString().replace(/^\n+/, '');
+        const el = async () => V.page.$eval(`${row} [data-brief-standing]`, (d) => ({ open: d.open, label: d.querySelector('summary').textContent.trim(), lines: d.querySelector('[data-standing-lines]').textContent })).catch(() => null);
+        const closed = await el();
+        check(ss.briefBy === 'agent+xbin' && st.at + st.len === Buffer.byteLength(ss.prompt) && /^xbin's standing lines, the same in every brief:\n- /.test(marked) && !txt.text.includes(marked.split('\n')[0])
+          && !!closed && !closed.open && closed.label === "xbin's standing lines", `${L}: xbin's standing lines are one closed element under the text, not in its box (${JSON.stringify(st)}, ${JSON.stringify(closed && { open: closed.open, label: closed.label })})`);
+        await V.page.click(`${row} [data-brief-standing] summary`);
+        const opened = await el();
+        check(!!opened && opened.open && opened.lines === marked, `${L}: opened, they are exactly the lines xbind marked (${JSON.stringify(opened && opened.lines.slice(0, 50))})`);
+        await V.page.click(`${row} [data-brief-standing] summary`);
         const wide = await V.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
         check(wide, `${L}: no horizontal scroll with the continue's row`);
         check(!(await textOf(await V.page.$(row))).includes('·'), `${L}: no "·" on the continue's row`);
       }
+      const crowS = `${DOCK} bx-agent-needs li[data-inline="continue"] [data-brief-standing]`; // (its lines opened, to look at: D270)
+      await V.page.click(`${crowS} summary`);
+      await shot(V.page, `auto-batch-continue-standing${tag(scheme, width)}`, { fullPage: false });
+      await V.page.click(`${crowS} summary`);
       await V.page.click(`${DOCK} [data-needs]`);
       await vf.locator('.wsc-brief [data-marker="approval"]').last().click();
       await V.page.waitForSelector(`${SHEET} [data-continue]`);
       await sleep(700);
       await shot(V.page, `auto-sheet-continue${tag(scheme, width)}`, { fullPage: false });
+      // the sheet's brief: the text above xbin's standing lines in its box, the lines closed under it — and opened
+      await V.page.$eval(`${SHEET} [data-row="brief"]`, (e) => e.scrollIntoView({ block: 'start' }));
+      await shot(V.page, `auto-sheet-continue-standing-closed${tag(scheme, width)}`, { fullPage: false });
+      await V.page.click(`${SHEET} [data-brief-standing] summary`);
+      await V.page.$eval(`${SHEET} [data-brief-standing]`, (e) => e.scrollIntoView({ block: 'center' }));
+      await shot(V.page, `auto-sheet-continue-standing-open${tag(scheme, width)}`, { fullPage: false });
+      if (scheme === 'dark') {
+        const sb = await V.page.$eval(`${SHEET} [data-row="brief"]`, (e) => e.textContent);
+        check(!sb.includes("xbin's standing lines, the same") && await V.page.$eval(`${SHEET} [data-brief-standing]`, (d) => d.open), `${width} px: the sheet's box holds the text above the lines; they open under it`);
+      }
       await V.page.keyboard.press('Escape');
       await V.ctx.close();
       contexts.pop();

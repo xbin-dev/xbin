@@ -3,8 +3,10 @@
 // signed in as the same user shows the same tabs, names included, and
 // attaches to the same session; (b) another user on the first browser sees
 // none of them and never asks for them; (c) the pref-held window state and
-// the legacy browser record are adopted, not trusted. The session tabs are
-// in the window's panes (D202): `.ptab[data-ref^="s:"]`.
+// the legacy browser record are adopted, not trusted; (e) the window's pref
+// names the tab in view by its session — a new tab's too, once it has one,
+// however late its session comes — so the next visit opens on it. The
+// session tabs are in the window's panes (D202): `.ptab[data-ref^="s:"]`.
 const { URL, login, closeCtx, settle, sh, fr, waitFor, waitSel, openShell, usePersonalScreen, openTile, shot, checker } = require('../lib');
 
 async function termSessions(browser) {
@@ -150,6 +152,52 @@ async function termSessions(browser) {
   await sh(A.page, (t) => t.closeTile('apps/crawler'));
   await closeCtx(A.ctx, A.page);
   await closeCtx(B.ctx, B.page);
+
+  // ---- E: the window's pref names its active tab by its session — also a tab that got its session only after it became
+  //      the active one: a new tab whose sandbox took its time. The pref was saved 400 ms after the tab came, named no
+  //      session then, and was never saved again: its layout kept the tab before it as the one in view, and the next
+  //      visit opened the window on that one. (After the tidy: no other page of admin's saves the window) ----
+  const E = await login(browser, 'admin', 'admin');
+  await purge(E.ctx);
+  await resetWindow(E.ctx);
+  const prefOf = async (ctx) => (await ctx.request.get(`${URL}/api/xbin/prefs/term%3Aapps%3Acrawler`)).json().catch(() => null);
+  // the second tab's session is made 1.5 s after the tab — a sandbox that takes its time to start (an isolated xbind,
+  // a loaded machine). (Its terminal's socket reaches xbind that much later, what the page sent kept for it; routed
+  // before the shell loads — the route patches new documents)
+  let holdNext = false;
+  await E.page.routeWebSocket(/\/ws\/term\?cwd=/, (ws) => {
+    const hold = holdNext;
+    holdNext = false;
+    if (!hold) { ws.connectToServer(); return; }
+    const sent = [];
+    let server = null;
+    ws.onMessage((m) => (server ? server.send(m) : sent.push(m)));
+    setTimeout(() => { server = ws.connectToServer(); server.onMessage((m) => ws.send(m)); for (const m of sent.splice(0)) server.send(m); }, 1500);
+  });
+  await openCrawlerTerm(E.page); // its first tab, a shell with its session
+  holdNext = true;
+  await fr(E.page, 'apps/crawler', (f) => f.newTerm()); // a second, the one in view
+  await waitFor(E.page, (t) => { const a = t.frameFor('apps/crawler')?.testApi(); return !!a && a.tabs.length === 2 && a.tabs.every((x) => x.id); }, null, { timeout: 20000, label: 'two tabs with their sessions' });
+  const [t1, t2] = await fr(E.page, 'apps/crawler', (f) => f.tabs.map((x) => x.id));
+  const activeE = await fr(E.page, 'apps/crawler', (f) => f.tabs[f.activeTab]?.id);
+  let wE = null;
+  for (let i = 0; i < 30 && !(wE && wE.activeId === t2); i++) { await new Promise((r) => setTimeout(r, 100)); wE = await prefOf(E.ctx); } // (a 400 ms debounce)
+  const inView = wE && wE.ide && wE.ide.panes ? Object.values(wE.ide.panes).map((p) => p.active) : [];
+  check(activeE === t2 && !!wE && wE.activeId === t2 && inView.includes(`s#${t2}`), `the window's pref names the tab in view by its session once it has one (${JSON.stringify({ t1, t2, activeE, pref: wE && { active: wE.active, activeId: wE.activeId, inView } })})`);
+  await closeCtx(E.ctx, E.page);
+  // the next visit opens the window on that tab
+  const E2 = await login(browser, 'admin', 'admin');
+  await openShell(E2.page);
+  await usePersonalScreen(E2.page);
+  await openTile(E2.page, 'apps/crawler');
+  await waitFor(E2.page, (t) => { const a = t.frameFor('apps/crawler')?.testApi(); return !!a && a.terminalOpen && a.tabs.length === 2 && a.tabs.every((x) => x.id); }, null, { timeout: 20000, label: 'the window restored with its two tabs' });
+  await settle(E2.page);
+  const back = await fr(E2.page, 'apps/crawler', (f) => ({ active: f.tabs[f.activeTab]?.id, tabs: f.tabs.map((x) => x.id) }));
+  check(back.active === t2, `the next visit opens the window on the tab that was in view (${JSON.stringify({ t1, t2, back })})`);
+  for (const id of back.tabs) await E2.ctx.request.delete(`${URL}/ws/term?session=${encodeURIComponent(id)}`);
+  await E2.ctx.request.delete(`${URL}/api/xbin/prefs/term%3Aapps%3Acrawler`);
+  await sh(E2.page, (t) => t.closeTile('apps/crawler'));
+  await closeCtx(E2.ctx, E2.page);
   done();
 }
 

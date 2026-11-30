@@ -1,8 +1,9 @@
 /**
  * agent-chrome-words.js — what xbin's own chrome for the workspace agent
  * says, and the rules it decides by (/vendor/agent-chrome-words.js, D232).
- * Pure: no DOM, no lit, no imports but its sibling agent-result-words.js
- * (an item's outcome, re-exported here) — the elements draw what these return
+ * Pure: no DOM, no lit, no imports but its siblings agent-result-words.js
+ * (an item's outcome) and agent-brief-words.js (a text clipped, a brief apart
+ * from xbin's standing lines), re-exported here — the elements draw what these return
  * (bx-agent-dock.js, bx-agent-approve.js, bx-agent-changes.js,
  * bx-agent-panels.js), and node tests hold them.
  *
@@ -15,6 +16,8 @@
  * The choices the design left to its recommendations (the open questions
  * of the UX plan) are the constants of CHOICES below — one place.
  */
+
+import { clipText, clipNote, briefParts } from './agent-brief-words.js';
 
 /** The design's recommendations, where the owner has not decided otherwise. */
 export const CHOICES = Object.freeze({
@@ -118,18 +121,8 @@ export function heading(req) {
   return { before: 'Your agent wants to change something in ', strong: t, after: '' };
 }
 
-/** CLIP: the most of a body or a brief a sheet shows before Show all, in characters (code points) — the app's too. */
-export const CLIP = 4000;
-
-/** clipText(text, all): {text, clipped, shown, total} — all of it, or its first CLIP characters (all: the person asked for all). */
-export function clipText(text, all = false) {
-  const cps = [...String(text ?? '')];
-  if (all || cps.length <= CLIP) return { text: cps.join(''), clipped: false, shown: cps.length, total: cps.length };
-  return { text: cps.slice(0, CLIP).join(''), clipped: true, shown: CLIP, total: cps.length };
-}
-
-/** clipNote(c): "first 4000 of 9321 characters" for clipped text ('' for text shown whole). */
-export const clipNote = (c) => (c.clipped ? `first ${c.shown} of ${c.total} characters` : '');
+// a text as a sheet shows it — clipped, and a brief apart from xbin's standing lines (D270): its own module, re-exported
+export { CLIP, clipText, clipNote, STANDING, briefParts, standingLines, briefShown } from './agent-brief-words.js';
 
 /**
  * sends(req, all): what the call carries — {text, note, binary, clipped}:
@@ -290,6 +283,7 @@ export const BRIEF_BY_AGENT = 'Written by your agent';
 /** …the agent's own text, ending with the standing lines xbin adds to every brief (xbind's briefBy "agent+xbin"). */
 export const BRIEF_BY_AGENT_XBIN = "Written by your agent, ending with xbin's standing lines";
 
+
 /** MODE_FACT: what a mode that acts without asking means, said plainly where it is picked or shown (D251) — a fact, not a warning. */
 export const MODE_FACT = "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.";
 /** The session's home, as a fact (D255; preview.session.home): the web's sheet asks it as its Home line, the app says it. */
@@ -316,6 +310,8 @@ export function sessionRows(req) {
   // what the session will be told is xbind's reading of the body (preview.session.prompt) — never this chrome's own
   // reading of the bytes, which a body with a key in another case or twice could make another text (D252)
   const brief = typeof s.prompt === 'string' ? s.prompt : '';
+  // where xbind says xbin's standing lines end it (D270): the text above them, and the lines — drawn apart
+  const parts = s.briefBy === 'agent+xbin' || s.briefBy === 'xbin' ? briefParts(brief, s.briefStanding) : { standing: '' };
   return {
     agent: `${who}${model}${cred}`,
     // a saved sign-in is OFFERED (xbind's signInId), never used by itself: the sheet's own line, unticked — the label drawn by the chrome
@@ -333,6 +329,8 @@ export function sessionRows(req) {
     // ("agent+xbin": the agent's text with xbin's standing block at its end — the agent's words all the same; any other
     // value, or none, is the agent's)
     briefBy: !brief ? '' : s.briefBy === 'xbin' ? BRIEF_BY_XBIN : s.briefBy === 'agent+xbin' ? BRIEF_BY_AGENT_XBIN : BRIEF_BY_AGENT,
+    // briefText, standing: the brief apart where xbind marked xbin's standing lines (briefParts; none: the brief is one text)
+    ...(parts.standing ? { briefText: parts.text, standing: parts.standing } : {}),
     comes: `Its questions and permission requests come to you, in ${t} and in Needs you. Your workspace agent can't answer them.`,
     // a resume whose last mode was a bypass one resumes in its coding agent's work mode: said (D251 review M2)
     resumed: typeof s.resumeModeNotTaken === 'string' && s.resumeModeNotTaken
@@ -678,6 +676,32 @@ function asking(row) {
   return row.method === 'DELETE' ? (what === 'requests' ? 'Withdrew a request' : 'Withdrew proposed admin changes') : '';
 }
 
+/**
+ * DECISION_WORDS: the person's log's sentence for each decision class
+ * xbind writes ("decision:<what>", internal/server): an approve and a deny
+ * ("decision:" + the request's state), a standing approval given, a failed
+ * start tried again, proposed changes rejected, a plan's lines asked of the
+ * admins and taken back from them. internal/docscheck
+ * TestDecisionClassesHaveWords fails while a class xbind writes has none.
+ */
+export const DECISION_WORDS = Object.freeze({
+  approved: 'You allowed a request',
+  denied: 'You denied a request',
+  approval: 'You gave your agent a standing approval',
+  retry: 'You tried a start again',
+  rejected: 'You rejected proposed changes',
+  ask: 'You asked an admin to apply lines of your plan',
+  retract: 'You took back what you asked of the admins',
+});
+
+// a decision's sentence: xbind's class's own; an older log's verbs by their stem; a class this page doesn't know is said
+// as a decision, never as an Allow
+function decisionWords(d, row) {
+  if (d === 'rejected' && row.from) return `You declined admin changes ${row.from} asked for`; // (an admin's Decline of another person's request: D269)
+  if (Object.hasOwn(DECISION_WORDS, d)) return DECISION_WORDS[d];
+  return d.startsWith('den') ? DECISION_WORDS.denied : d.startsWith('revoke') ? 'You took an approval back' : d.startsWith('approve') ? DECISION_WORDS.approved : '';
+}
+
 export function did(row) {
   const t = lastOf(row.tile) || '';
   const call = `${row.method || ''} ${row.path || ''}`.trim();
@@ -685,10 +709,10 @@ export function did(row) {
   const cls = String(row.class || '');
   const effect = typeof row.effect === 'string' ? row.effect : '';
   if (cls.startsWith('decision:')) {
-    const d = cls.slice(9);
-    // (a proposal turned down is "rejected"; with words for the agent, the log says so and never what they were: D269)
-    const verb = d.startsWith('den') ? 'You denied a request' : d === 'rejected' ? 'You rejected proposed changes' : d.startsWith('revoke') ? 'You took an approval back' : 'You allowed a request';
-    return { text: `${verb}${row.note ? ', with a note for your agent' : ''}`, strong: '', detail: [t, effect || grantWords(row.under)].filter(Boolean).join(' · '), icon: 'person', group: 'change', at };
+    const d = cls.slice(9), verb = decisionWords(d, row);
+    // (with words for the agent, the log says so and never what they were: D269)
+    return { text: `${verb || 'You made a decision'}${row.note ? ', with a note for your agent' : ''}`, strong: '',
+      detail: [t, verb ? '' : d, effect || grantWords(row.under)].filter(Boolean).join(' · '), icon: 'person', group: 'change', at };
   }
   if (cls === 'web') {
     const host = webHost(row.path);

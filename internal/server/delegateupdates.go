@@ -296,6 +296,53 @@ func briefByText(prompt string) (by, bad string) {
 	return BriefByAgent, ""
 }
 
+// briefStandingOf is where xbin's standing lines are in prompt, as xbind
+// recognises them at its end (D270): {"at", "len"} in UTF-8 bytes —
+// prompt[at:at+len] is the blank line and the block that end it, word for
+// word ("\n\n" + xbin.BriefStanding), and everything before at the text
+// above them (the agent's, or xbind's update brief). nil where the prompt
+// doesn't end with them, or carries their first line anywhere else (such a
+// brief is refused: briefByText). A client draws the block as xbin's own,
+// one collapsed element under its label, only where this says so — never
+// by its own search for the words.
+func briefStandingOf(prompt string) map[string]int {
+	head, _, _ := strings.Cut(xbin.BriefStanding, "\n")
+	text, ok := strings.CutSuffix(prompt, "\n\n"+xbin.BriefStanding)
+	if !ok || strings.Contains(text, head) {
+		return nil
+	}
+	return map[string]int{"at": len(text), "len": len(prompt) - len(text)}
+}
+
+// labelBrief says on a start's preview (a request's preview.session, a dry
+// run's preview, a plan line's start) who wrote its brief (by: "" none
+// said) and, for a brief xbind labelled as ending with xbin's standing
+// lines — the agent's text with them, or its own update brief — where they
+// are (briefStanding).
+func labelBrief(m map[string]any, by, prompt string) {
+	if by == "" {
+		return
+	}
+	m["briefBy"] = by
+	if by != BriefByAgentXbin && by != BriefByXbin {
+		return
+	}
+	if st := briefStandingOf(prompt); st != nil {
+		m["briefStanding"] = st
+	}
+}
+
+// keepBriefLabel carries a start's label from the preview its person was
+// shown (shown) to the one drawn again when it is decided (to): the brief
+// is the same bytes, and so is where its standing lines are.
+func keepBriefLabel(to, shown map[string]any) {
+	for _, k := range []string{"briefBy", "briefStanding"} {
+		if v, ok := shown[k]; ok {
+			to[k] = v
+		}
+	}
+}
+
 // delegatedStart is a delegated start's body as xbind reads it: these keys,
 // each once, written so (StrictDecode, D252) — what POST /term/sessions
 // takes (agentCreateBody, embedded: the one field list), and a workspace

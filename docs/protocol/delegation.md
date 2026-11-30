@@ -503,7 +503,22 @@ brief: {goal, doneWhen, leaveAlone, checkBy, known, commands: [string]}
   agent's); one that carries their first line anywhere else is refused,
   `400`, in a single start, its dry run and a plan's `agent.start` line
   alike — no text passes itself off as xbin's block. The ticket binds the
-  brief as sent, block and all.
+  brief as sent, block and all. Where xbind recognised the block at the
+  end — `briefBy` `"agent+xbin"`, and its own update brief (`"xbin"`) —
+  it says where it is: `briefStanding: {at, len}` beside `briefBy` (on
+  `preview.session`, a plan line's `start` and a start's dry run), in
+  UTF-8 bytes of the brief — `prompt[at:at+len]` is the blank line and the
+  block that end it, word for word, and the text above them is
+  `prompt[:at]`. A client draws only that text in the brief's box —
+  measured, clipped and shown whole by the usual rules — and the block as
+  one labelled element under it, closed until its person opens it
+  ("xbin's standing lines"): xbin's fixed words, which need not be read
+  each time. The approval still says how much of the brief was on screen
+  (`seen.textLen`, the whole length once the text above was all on screen
+  with the element drawn). A client draws the block apart only by this
+  field — never by its own search for the words; with no `briefStanding`
+  (an older xbind, a brief without the block) the brief is one text, as
+  before.
 - With `?tile=` the read is about that tile, held as any read that names
   one (`403 {refusal: "tile" | "hidden"}`). Not audited (it carries no
   code, log or diff). A system component is refused: it updates with xbin
@@ -1399,7 +1414,11 @@ option the start carries; `asks: false` means the mode lets the tile agent
 act without asking — the default (D251): say so on the card as a fact,
 not a warning. A new session's start also
 carries what the person may pick (§The person's pick): `choices`,
-`from`, `suggested?`, `modeNotTaken?` and `continue?`. For a message,
+`from`, `suggested?`, `modeNotTaken?` and `continue?` — and, for a brief,
+`prompt`, `briefBy` and `briefStanding?` (§Updates: xbin's standing lines
+at its end, which a client draws as one labelled element under the text
+above them). A message carries no standing lines: its text is the
+agent's, drawn whole. For a message,
 `preview.message` is `{session, provider, providerName, mode, asks: false,
 model, name, status, text, signInId?}` — show the whole text:
 approving sends exactly it, once, to that session (`signInId`: the
@@ -1412,7 +1431,11 @@ text's length, any other is 409 `{changed: "text", reload: true}`,
 nothing decided (D251 review H1, D252). That is all xbind can hold a
 client to: a client that sends the whole length of a text it didn't show
 is believed — the rule that it shows a text before it offers Allow is
-the client's own (the web's and the app's: Show all). An approve or a Try again
+the client's own (the web's and the app's: Show all). The rule is all of
+the agent's text: a brief whose `briefStanding` marks xbin's standing
+lines is on screen once the text above them was, with the lines drawn
+under it as their labelled element, open or closed (D270) — the approve
+then says the brief's whole length. An approve or a Try again
 without the word (every client up to v0.3.84) says nothing of what was
 on screen, and such a client showed the first 4000 characters (code
 points) of a text until its person pressed Show all: a text longer than

@@ -773,9 +773,7 @@ func (s *Server) startPickFor(a delegateActor, req delegation.Request, b pickBod
 	if why != "" {
 		return nil, nil, http.StatusConflict, "this start can't open as you picked it: " + why
 	}
-	if by, ok := shown["briefBy"]; ok {
-		redrawn["briefBy"] = by
-	}
+	keepBriefLabel(redrawn, shown)
 	if why := seenRefusal(b.Seen, redrawn); why != "" {
 		return nil, nil, http.StatusConflict, why
 	}
