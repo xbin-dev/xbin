@@ -325,6 +325,9 @@ func wsStartTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (st
 		if old.live() {
 			return "", fmt.Errorf("tile agent #%d is still open (%s): message it instead of continuing it", old.ID, old.Status)
 		}
+		if old.Status == "stopped" { // xbind said so of a session it keeps no record of: no transcript a resume could reopen
+			return "", fmt.Errorf("tile agent #%d can't be continued: xbin keeps no transcript of its session (it stopped before xbin could save one), so a resume would find nothing. What it changed in %s stays. Brief a new tile agent with what matters instead (tile_agent_brief, then tile_agent_start), and tell your person why", old.ID, old.Tile)
+		}
 		start = wsAgentStart{Tile: old.Tile, Resume: old.Session}
 		title = fmt.Sprintf("continue tile agent #%d in %s", old.ID, old.Tile)
 	} else {
@@ -592,7 +595,10 @@ func wsMessageTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (s
 		return "", err
 	}
 	if !row.live() {
-		return "", fmt.Errorf("tile agent #%d is %s: it takes no message. tile_agent_start with resume continues it (your person is asked)", row.ID, row.Status)
+		if row.Status == "stopped" {
+			return "", fmt.Errorf("tile agent #%d is stopped: it takes no message, and it can't be continued — xbin keeps no transcript of its session. Brief a new tile agent with what matters", row.ID)
+		}
+		return "", fmt.Errorf("tile agent #%d is %s: it takes no message. tile_agent_result says whether it can be continued where it stopped (tile_agent_start with resume asks your person)", row.ID, row.Status)
 	}
 	if strings.HasPrefix(text, "/") {
 		// a harness command is refused whatever the tile agent is doing: said now, in xbind's own refusal — not
@@ -678,16 +684,25 @@ func wsAgentResultTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 		return wsAgentNow(ag, row) + " It has no result yet: you are told when its turn ends.", nil
 	}
 	var rep wsAgentReport
-	if err := ag.wsWith(ctx, s, func(sid string) (err error) { rep, err = wsX.AgentReport(ctx, sid, row.Session); return }); err != nil {
-		return "", err
-	}
 	var b strings.Builder
 	b.WriteString(wsAgentNow(ag, row) + "\n")
-	if row.Status == "stopped" {
-		b.WriteString("An xbin restart cut it off before it finished. What follows is what it had written by then; tile_agent_start with resume continues it.\n")
-	} else if !row.live() && rep.Status == "running" {
-		// xbind doesn't say why a session ended: one that ended inside a turn was cut off
-		b.WriteString("Its log ends in the middle of a turn: it was cut off, not finished. What follows is what it had written by then; tile_agent_start with resume continues it.\n")
+	if err := ag.wsWith(ctx, s, func(sid string) (err error) { rep, err = wsX.AgentReport(ctx, sid, row.Session); return }); err != nil {
+		// where it stands is xbind's (above); only its report couldn't be read — said with the cause, never a
+		// bare decoder's word (the restyle run, 2026-11-30: "unexpected EOF" four times, nothing to act on)
+		said, err := wsReportUnread(row, err)
+		if err != nil {
+			return "", err
+		}
+		return b.String() + said, nil
+	}
+	if !row.live() {
+		cut := row.Status == "stopped" || rep.Status == "running" // (xbind doesn't say why a session ended: one that ended inside a turn was cut off)
+		if cut {
+			b.WriteString("Its log ends in the middle of a turn: it was cut off, not finished. What follows is what it had written by then.\n")
+		}
+		if cut || row.Status == "failed" { // (one that ended once its turn was done: nothing to continue)
+			b.WriteString(wsResumeWords(row, rep) + "\n")
+		}
 	}
 	if rep.Answer == "" {
 		b.WriteString("It left no final answer.\n")
