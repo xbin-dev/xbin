@@ -531,8 +531,8 @@ func TestWsEvalLowLevelRequestYieldsRedirect(t *testing.T) {
 	}
 	// (the real-model run, 2026-11-17: a model that wasn't told "no research first" sent a research subagent into
 	// every tile to find the file — 35 model calls before the redirect)
-	for _, want := range []string{"You don't read or change code.", "Low-level (\"change line 40 in export.go\")", "hand it to that tile's own agent as written", "This is a redirect, not a refusal.", `ask_user, kind "redirect", naming the tile`,
-		"you don't search for the line either (no research)", "if they named none, ask which tile instead"} {
+	for _, want := range []string{"You don't read or change code.", "Low-level (\"change line 40 in export.go\")", "hand it to that tile's own agent as written", "This is a redirect, not a refusal", `ask_user, kind "redirect", naming the tile`,
+		"you don't edit code or search for the line (no research)", "none named, ask which tile instead"} {
 		if !strings.Contains(systemOf(c), want) {
 			t.Errorf("the prompt lacks %q", want)
 		}
