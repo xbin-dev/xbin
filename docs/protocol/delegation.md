@@ -485,7 +485,21 @@ brief: {goal, doneWhen, leaveAlone, checkBy, known, commands: [string]}
   agent's briefs have. The review then labels it **xbin's update brief**;
   a brief sent as text is labelled **written by your agent**, whatever it
   says (`start.briefBy`, `preview.session.briefBy`: `"xbin"` |
-  `"agent"`).
+  `"agent"` | `"agent+xbin"`, below).
+- **xbin's standing lines** (D270) end every brief: the SDK's
+  `xbin.BriefStanding`, word for word, after a blank line — keep test and
+  fixture data out of the tile's live data (a copy, or a deployment of the
+  tile: [tile-deployments.md](/docs/tile-deployments.md)), don't restart
+  the live backend unless the task needs it and say so when it did, and
+  end the last message with a line that sums up what was done and what is
+  left. The workspace agent writes them under its briefs; xbind ends its
+  own update brief with them. A brief sent as text that ends with them is
+  `briefBy: "agent+xbin"` — the text above them the agent's, the block
+  xbin's own (a sheet that doesn't know the value shows it as the
+  agent's); one that carries their first line anywhere else is refused,
+  `400`, in a single start, its dry run and a plan's `agent.start` line
+  alike — no text passes itself off as xbin's block. The ticket binds the
+  brief as sent, block and all.
 - With `?tile=` the read is about that tile, held as any read that names
   one (`403 {refusal: "tile" | "hidden"}`). Not audited (it carries no
   code, log or diff). A system component is refused: it updates with xbin

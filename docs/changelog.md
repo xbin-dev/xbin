@@ -10,6 +10,31 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-11-30
+
+- **Workspace agent: research in groups, eight at once** (D270). The new
+  tool `research_tiles` asks one research question of a list of tiles
+  (16 at most): each tile gets its own read-only research sub-agent, as
+  `research` would start it, side by side, and the answers come back per
+  tile in one result — each cut to its share, `subagent_result` reading the
+  rest; a tile that can't be researched is named with why. Eight research
+  sub-agents of a session run at once (three before, and in fact one model
+  call at a time: a person's partition left its sub-agents one call), up to
+  16 more wait their turn instead of being refused. Their model calls go
+  through the LLM connector as before, within its per-person concurrency
+  (16 by default) and quotas.
+- **Workspace agent: xbin's standing lines end every brief** (D270): no
+  test or fixture data in the tile's live data (a copy, or a [deployment of
+  the tile](/docs/tile-deployments.md)), no restart of the live backend
+  unless the task needs it (said in the report), and a last line that sums
+  up what was done and what is left. The SDK's `xbin.BriefStanding` holds
+  them word for word; a brief sent as text that ends with them is labelled
+  `briefBy: "agent+xbin"` on the start's request, its dry run and a plan's
+  line, xbind's own update brief ends with them, and a brief that carries
+  their first line anywhere else is refused (400). `tile_agent_brief`'s
+  answer now opens with a start that would begin signed out, and
+  `tile_agent_start`'s says to make starts filed in one turn one plan.
+
 ## 2026-11-29
 
 - app tunnel: the iroh sidecar is built with `curve25519-dalek` 5.1.0 (the

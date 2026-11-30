@@ -122,6 +122,9 @@ func wsBriefText(b *wsBrief, person string) string {
 	}
 	s.WriteString("\nWork inside this tile only. When you are done, answer with: what you changed (each file in a sentence), what you ran to check it and how it ended, and anything you could not do or could not verify. " +
 		"If you need a decision or a permission, ask: your questions go to " + orStr(person, "the person") + ", not to the workspace agent.")
+	// xbin's standing lines, word for word (D270): xbind labels a brief that ends with them as the agent's text
+	// with xbin's block, so the person's review tells the two apart
+	s.WriteString("\n\n" + xbin.BriefStanding)
 	return s.String()
 }
 
@@ -197,10 +200,14 @@ func wsBriefTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (str
 	}
 	ag.wsChanged(s.Run, "brief")
 	on := ""
-	if w := ag.wsRunsOn(ctx, s, t.Path, ""); w != "" {
+	w, signedOut := ag.wsStartLook(ctx, s, t.Path, "")
+	if signedOut != "" {
+		w, _, _ = strings.Cut(w, " — it would start signed out") // said first, below
+	}
+	if w != "" {
 		on = " It would run on " + w + " — your person picks on the approval among what the tile allows; pass harness, model or mode to tile_agent_start only when they named one."
 	}
-	return fmt.Sprintf("Brief %d for %s is in front of your person, who can edit it. Nothing has started.%s "+
+	return wsBriefSignedOut(signedOut) + fmt.Sprintf("Brief %d for %s is in front of your person, who can edit it. Nothing has started.%s "+
 		"Next: tile_agent_start {\"brief\": %d} — xbin shows them the brief as it will be sent and asks them to allow the start. "+
 		"If they ask you to change it, write a new brief — and if this one's start already waits for them, start the new one with replaces: that request's number, so the new one takes its place.", b.ID, t.name(), on, b.ID), nil
 }
@@ -232,10 +239,12 @@ func wsStartSummary(a wsAgentStart, b *wsBrief) string {
 // Code, asks before acting"), by xbind's defaults and the person's pick;
 // "" when xbind doesn't say.
 func (ag *Agent) wsRunsOn(ctx context.Context, s *wsSession, tile, picked string) string {
-	var d wsStartDefaults
-	if err := ag.wsWith(ctx, s, func(sid string) (err error) { d, err = wsX.StartDefaults(ctx, sid, tile); return }); err != nil {
-		return ""
-	}
+	on, _ := ag.wsStartLook(ctx, s, tile, picked)
+	return on
+}
+
+// wsRunsOnOf is wsRunsOn's clause from xbind's start-defaults d.
+func wsRunsOnOf(d wsStartDefaults, picked string) string {
 	id, asks, model, from := orStr(picked, d.Harness), false, "", ""
 	if id == "" {
 		return ""
@@ -286,10 +295,12 @@ func wsSigninFirst(name string, offered bool) string {
 // default) when xbind says it would begin signed out; "" otherwise, or when
 // xbind doesn't say.
 func (ag *Agent) wsSignedOutStart(ctx context.Context, s *wsSession, tile, picked string) string {
-	var d wsStartDefaults
-	if err := ag.wsWith(ctx, s, func(sid string) (err error) { d, err = wsX.StartDefaults(ctx, sid, tile); return }); err != nil {
-		return ""
-	}
+	_, out := ag.wsStartLook(ctx, s, tile, picked)
+	return out
+}
+
+// wsSignedOutOf is wsSignedOutStart from xbind's start-defaults d.
+func wsSignedOutOf(d wsStartDefaults, picked string) string {
 	id := orStr(picked, d.Harness)
 	if c := d.Chosen; c != nil && picked == "" {
 		id = c.Harness
@@ -419,6 +430,9 @@ func wsStartTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (st
 	}
 	if there := ag.wsSessionsOn(ctx, s, start.Tile, cont); there != "" {
 		out += " " + there
+	}
+	if batch := ag.wsSameTurnStarts(c0.Run, req); batch != "" { // one intent, one review (D270)
+		out += " " + batch
 	}
 	return out, nil
 }

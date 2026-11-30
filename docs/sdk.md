@@ -1109,6 +1109,12 @@ refusal (a JSON-RPC error's message, a request it sent): an outsider's
 words, never part of `Message` — show it as data (D240). Data that reaches the component from other tiles — bus events,
 partition mail, anything a tile's API returns — is untrusted input.
 
+`xbin.BriefStanding` is xbin's standing lines (D270), word for word: end a
+brief for a tile agent's start with it, after a blank line, and xbind's
+review labels the block xbin's (`briefBy: "agent+xbin"`,
+[delegation.md](/docs/protocol/delegation.md) §Updates); a brief that
+carries its first line anywhere else is refused.
+
 ### Tile sandboxes, for manager tiles — `xbin.SandboxAPI()`
 
 A **manager tile** serves the sandbox-manager contract

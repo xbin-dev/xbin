@@ -540,6 +540,18 @@ func AgentSessionID(ctx context.Context) string {
 // AsPerson()): xbind holds them to the session's model.
 const AgentSessionHeader = agentSessionHeader
 
+// BriefStanding is xbin's standing lines (D270): the block, word for word,
+// that ends every brief a workspace agent hands a tile agent — what xbin
+// asks of every tile agent whatever the work. A brief ends with it after a
+// blank line; xbind labels such a brief "agent+xbin" (the agent's text, and
+// this block xbin's — docs/protocol/delegation.md §Agent sessions), ends
+// its own update brief with it, and refuses a brief that carries its first
+// line anywhere else.
+const BriefStanding = "xbin's standing lines, the same in every brief:\n" +
+	"- Keep test and fixture data out of this tile's live data: work on a copy, or on a deployment of the tile (/docs/tile-deployments.md).\n" +
+	"- Don't restart the live backend unless the task needs it; when you did, say so in your report.\n" +
+	"- End your last message with one line that sums up what you did and what is left."
+
 // SessionScope is what a conversation may see: orgs (every tile under
 // them; "workspace" for the tiles in no org) and single tiles. A nil
 // *SessionScope is everything the person can see.

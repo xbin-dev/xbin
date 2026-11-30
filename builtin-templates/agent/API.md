@@ -6423,6 +6423,13 @@ and 8 of its subagents' side by side (no `maxActiveRunsPerUser` there),
 and the tile-wide cap is 32 calls of every person's agent together —
 xbind's LLM connector bounds each person's calls in flight and spend.
 
+**Briefs and batches** (D270). Every brief ends with xbin's standing lines
+(the SDK's `xbin.BriefStanding`, after a blank line; xbind labels such a
+brief `agent+xbin`). `tile_agent_brief`'s answer opens with a start that
+would begin signed out (start-defaults `signIn: "needed"`): tell the person,
+file nothing more; `tile_agent_start`'s, when another start this turn waits
+at xbind, says to make them one plan (withdraw, then `plan_propose`).
+
 **What reaches the model from outside** — a tile's answer, a log, a tile
 agent's report, a research summary, a notebook page — is framed
 `[untrusted — from …]` with the frames' and the updates' markers defused.
