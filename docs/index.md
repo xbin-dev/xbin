@@ -96,6 +96,9 @@ overview is the map that puts them in context.
 - [frontend-kit.md](/docs/frontend-kit.md) — the `/vendor/` modules a tile
   may import (`bx-kit`, `bx-dialog`, `bx-code`, …), the theme's mechanics
   (opting in, tokens, icons), the URL rules, lit pitfalls
+- [theme-tokens.md](/docs/theme-tokens.md) — every `--bx-*` custom property
+  `/vendor/theme.css` defines, with its value in Night, in Day and in the
+  sheet's other blocks, generated from the sheet
 - [design.md](/docs/design.md) — the design guide for tiles: calm surfaces,
   one accent, status as glyph + word + colour, square corners, dialogs that
   show the plan before they ask, the workspace's voice, both themes
