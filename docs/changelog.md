@@ -256,6 +256,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   archive pages — `/docs/changelog/2026-11a.md` (1st to 14th November) and
   `/docs/changelog/2026-10.md` (October) — listed under
   [Older entries](#older-entries) at the end of this page.
+- **A session xbin can't reopen isn't offered a Resume**: the Agent tab's
+  past session and the launcher's Recent sessions say "can't be resumed"
+  with xbind's reason (`resumeGone`, D271) instead of a Resume that could
+  only be refused, and a tile agent "stopped for the update" — one xbin has
+  no transcript of — no longer says it can continue where it stopped.
 
 ## 2026-11-29
 

@@ -76,7 +76,7 @@ const STATE = { user: 'ana', mode: 'workspace', delegation: { workspace: true, p
   s.cards[1].agents[1].status = 'stopped';
   s.cards[1].agents[1].waits = false;
   const { ctx, page, errors } = await openWs(browser, s);
-  ok('a tile agent an update cut off: "stopped for the update", and that it can continue', (await text(page, '.wsc-agent[data-agent="8"]')).includes('stopped for the update') && (await text(page, '.wsc-agent[data-agent="8"]')).includes('continue where it stopped'));
+  ok('a tile agent an update cut off: "stopped for the update", and that it can’t be continued (D271: no transcript of it)', (await text(page, '.wsc-agent[data-agent="8"]')).includes('stopped for the update') && (await text(page, '.wsc-agent[data-agent="8"]')).includes('can’t be continued'));
   await page.evaluate(() => { window.__bye(); window.__drop(true); });
   await until(async () => !!(await page.$('.wsp-banner[data-state="updating"]')));
   ok('the backend said bye and is gone: "xbin is updating"', (await text(page, '.wsp-banner[data-state="updating"]')).includes('xbin is updating. Back in about a minute.'));

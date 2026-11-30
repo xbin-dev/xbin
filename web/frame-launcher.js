@@ -310,9 +310,11 @@ export function launcher(f) {
         <button class="lopen" title="open the transcript (read-only)" @click=${() => openHistory(f, r)}>
           <span class="lname">${rowTitle(r)}</span>
           <span class="lsub">${provName(f, r.provider)} · ${r.turns} turn${r.turns === 1 ? '' : 's'} · ${ago(r.ended)}${r.origin === 'agent' ? ' · started by your agent' : ''}</span></button>
-        ${r.loadable
+        ${r.loadable && !r.resumeGone
           ? html`<button class="lresume" title="continue this conversation: the agent reopens it and replays the turns" @click=${() => resumeHistory(f, r)}>Resume</button>`
-          : html`<span class="lsub" title="this agent cannot reopen a session">read-only</span>`}
+          : r.resumeGone // xbind says why its coding agent's own copy isn't where a session would run now (D271): no Resume that could only be refused
+            ? html`<span class="lsub" data-resume-gone title=${r.resumeGone}>can’t be resumed</span>`
+            : html`<span class="lsub" title="this agent cannot reopen a session">read-only</span>`}
       </div>`)}
     </div>` : nothing}
   </div>`;

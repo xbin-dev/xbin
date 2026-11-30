@@ -822,7 +822,7 @@ export function sessionCard(s, tileName = '', harnessName = '') {
     case 'error': return { ...c, glyph: 'error', word: 'failed', tone: 'danger' };
     case 'ended': case 'exited':
       return s.endedBy === 'restart'
-        ? { ...c, glyph: 'pause', word: 'stopped for the update', tone: 'warn', line: "It didn't finish. Its transcript is kept, and it can continue where it stopped." }
+        ? { ...c, glyph: 'pause', word: 'stopped for the update', tone: 'warn', line: "It didn't finish, and it can't be continued: xbin has no transcript of it. Brief a new one." }
         : { ...c, glyph: 'check', word: 'finished', tone: 'ok' };
   }
   return c;

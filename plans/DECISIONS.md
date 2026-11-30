@@ -3147,9 +3147,9 @@ here: cut from the old end, never reword.
     client draws the whole brief as before (additive). Messages carry no
     block (`tile_agent_message` sends the model's text alone; only a
     brief — a start's, a continue's, a plan line's — ends with it), so a
-    message's row is unchanged. Not done: the iOS app (native/ untouched)
-    — its rows still count the whole brief (6 lines, 400 characters), so a
-    brief there is Review… until it takes the same split.
+    message's row is unchanged. The iOS app takes the same split (its
+    rows' 6 lines and 400 characters count the agent's text alone; the
+    lines are one closed disclosure on the sheet, a row and a plan line).
   - **One review for one intent; signed out first.** `tile_agent_start`'s
     answer, when another start of the same turn waits at xbind, says to
     make them one plan (withdraw, then `plan_propose`: a plan replaces only
@@ -3336,9 +3336,11 @@ here: cut from the old end, never reword.
     (D230 rejected it: it would be the default again, without a click per
     start); folding trust into Start; an opt-out on the row (the row is
     the quick path; the exception is the sheet's).
-  - **Not done**: the iOS app (see the report; native/ untouched) —
-    its approval keeps the old meaning, so a start decided there runs
-    without the sign-in unless its line is ticked.
+  - **The iOS app** has it too (the warning and "Start without my
+    sign-in" on its sheet, rows and a plan's lines; the word sent only
+    where `takes` lists it). Its trust line is still the web's: a start
+    whose tile asks for trust is decided from the app without the
+    sign-in, and says so.
 
 - **D269 — Deny with words; decide several at once (2026-11-30; the
   owner, after a real task on v0.3.87: "accepting 6 times is not great …
@@ -3445,7 +3447,13 @@ here: cut from the old end, never reword.
     every deny is (`decision:rejected`, the set, its agent, `from` on an
     admin's Decline of another person's request; `note: true`, never the
     words).
-  - **Not done**: the iOS app (native/ untouched; see the report).
+  - **The iOS app** has both (Ask for changes… on its sheet, rows and
+    plan sheet, the note sent only where `takes` lists `deny-note`; the
+    selection and its bar in Needs you). And found porting it: the web's
+    Resume was offered on `loadable` alone — it and the launcher's row
+    now leave it out where xbind says `resumeGone` (D271) — and the
+    "stopped for the update" card still said it can continue where it
+    stopped; `restart` means no transcript, so it says it can't.
 
 - **D272 — What follows a task's turn is decided by what it did, else by
   its coordinator — never by default into Needs you; a task says at

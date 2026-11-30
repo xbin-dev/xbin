@@ -1267,7 +1267,7 @@ public enum DelegationWords {
         case "ended", "exited":
             if s.endedBy == "restart" {
                 c.glyph = "pause"; c.word = "stopped for the update"; c.tone = "warn"
-                c.line = "It didn't finish. Its transcript is kept, and it can continue where it stopped."
+                c.line = "It didn't finish, and it can't be continued: xbin has no transcript of it. Brief a new one."
             } else {
                 c.glyph = "check"; c.word = "finished"; c.tone = "ok"
             }

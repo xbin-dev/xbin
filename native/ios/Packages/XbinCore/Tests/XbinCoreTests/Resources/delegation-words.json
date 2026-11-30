@@ -16029,7 +16029,7 @@
      "glyph": "pause",
      "word": "stopped for the update",
      "tone": "warn",
-     "line": "It didn't finish. Its transcript is kept, and it can continue where it stopped.",
+     "line": "It didn't finish, and it can't be continued: xbin has no transcript of it. Brief a new one.",
      "note": "",
      "button": "Open",
      "waits": false

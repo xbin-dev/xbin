@@ -127,7 +127,7 @@ export function agentCard(a, now = Date.now(), tileName = (p) => p) {
     case 'idle': case 'ended': return { ...base, glyph: 'check', word: 'finished', tone: 'ok' };
     case 'failed': return { ...base, glyph: 'error', word: 'failed', tone: 'bad' };
     // an xbin restart cut it off mid-turn: it did not finish (the agent offers to continue it)
-    case 'stopped': return { ...base, glyph: 'pause', word: 'stopped for the update', tone: 'warn', line: 'It didn’t finish. Its transcript is kept, and it can continue where it stopped.' };
+    case 'stopped': return { ...base, glyph: 'pause', word: 'stopped for the update', tone: 'warn', line: 'It didn’t finish, and it can’t be continued: xbin has no transcript of it. Brief a new one.' };
     case 'lost': return { ...base, glyph: 'error', word: 'couldn’t continue', tone: 'bad', line: 'Its transcript is kept. Open it to see where it stopped.' };
   }
   return { ...base, glyph: 'pause', word: 'stopped', tone: '' };

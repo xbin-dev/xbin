@@ -806,8 +806,9 @@ export class BxAgent extends LitElement {
         ${pill ? html`<button class="bxc-pill" @click=${() => this._jumpLatest()}><bx-icon name="chevron-down"></bx-icon>${pill}</button>` : nothing}
         ${this.ended ? html`<div class="status ended"><span class="dot exited"></span>
           <span>${this.history ? 'a past session — read-only' : 'this session has ended — the transcript stays until you close the tab'}</span>
-          ${this.history && this._historyMeta?.loadable ? html`<button @click=${this._doResume} title="reopen this conversation: the agent replays these turns, then continues">Resume</button>` : nothing}
-          ${this.history && this._historyMeta && !this._historyMeta.loadable ? html`<button @click=${this._doNewHere} title="this agent cannot reopen a session — start a fresh one on this tile">Start a new session here</button>` : nothing}
+          ${this.history && this._historyMeta?.loadable && !this._historyMeta.resumeGone ? html`<button @click=${this._doResume} title="reopen this conversation: the agent replays these turns, then continues">Resume</button>` : nothing}
+          ${this.history && this._historyMeta?.resumeGone ? html`<span class="bxc-muted" data-resume-gone>${this._historyMeta.resumeGone}</span>` : nothing}
+          ${this.history && this._historyMeta && (!this._historyMeta.loadable || this._historyMeta.resumeGone) ? html`<button @click=${this._doNewHere} title=${this._historyMeta.resumeGone ? 'start a fresh session on this tile' : 'this agent cannot reopen a session — start a fresh one on this tile'}>Start a new session here</button>` : nothing}
         </div>` : nothing}
         <div class="status">
           <span class="dot ${status}"></span>
