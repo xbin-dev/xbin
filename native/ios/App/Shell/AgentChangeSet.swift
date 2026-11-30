@@ -25,7 +25,15 @@ import XbinRenderer
 // changes is offered the switch here (it widens: armed), anyone else reads
 // "needs an admin" and can ask one; an admin reviews such a request as
 // coming from that person. A line of a kind this app doesn't know is shown
-// and can't be ticked (the web's review of a newer xbind knows it).
+// and can't be ticked (the web's review of a newer xbind knows it). A start
+// line that names the person's saved sign-in (D268) carries the start's red
+// warning and no tick of its own: it starts ticked, and Apply — the footer
+// beside it saying how many of the ticked lines run on the sign-in —
+// accepts it for each; a quiet "Start without my sign-in" on the line opts
+// that one out, and Apply waits again whenever that count moves. A line that
+// asks for the tile's trust starts unticked and, from here, runs without the
+// sign-in (the trust line is the web's review's). "Ask for changes…" (D269)
+// rejects the person's own proposal with words for their agent.
 
 struct AgentChangeSetSheet: View {
     let workspace: WorkspaceModel
@@ -45,6 +53,10 @@ struct AgentChangeSetSheet: View {
     @State private var wrongPassword = false
     /// A 409's refusal: the agent stopped while the review was open.
     @State private var refusal = ""
+    /// The start lines' sign-in answers (D268): started without it.
+    @State private var lines: [Int: PlanWords.LineSignin] = [:]
+    /// "Ask for changes…" (D269): nil closed, else the words so far.
+    @State private var note: String?
 
     /// Briefs shown whole (a start line's "Show all").
     @State private var wholeBriefs: Set<Int> = []
@@ -63,6 +75,22 @@ struct AgentChangeSetSheet: View {
 
     private func asked(_ s: AdminChangeSet) -> Bool { !s.from.isEmpty }
     private var order: [Int] { ticks.sorted() }
+
+    /// The lines' sign-in answers as Apply sends them: a line that asks for
+    /// its tile's trust runs without the sign-in from here — this app draws
+    /// no trust line (the web's review's).
+    private func signinLines(_ s: AdminChangeSet) -> [Int: PlanWords.LineSignin] {
+        var out = lines
+        for it in s.items where PlanWords.namesSignin(it) && PlanWords.asksTrust(it) { out[it.n, default: .init()].without = true }
+        return out
+    }
+
+    /// How many of the ticked lines run on the person's sign-in once
+    /// applied (the footer's count; 0 for admin changes).
+    private var onSignin: Int {
+        guard let s = set, s.plan, s.isProposed else { return 0 }
+        return PlanWords.signinCount(s, ticks: order, lines: signinLines(s))
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -94,10 +122,19 @@ struct AgentChangeSetSheet: View {
             let s = await workspace.agent.changeset(id)
             set = s
             loaded = true
-            if let s { ticks = Set(s.plan ? PlanWords.planTicks(s) : DelegationWords.initialTicks(s)) }
+            lines = [:]
+            note = nil
+            if let s {
+                ticks = Set(s.plan ? PlanWords.planTicks(s) : DelegationWords.initialTicks(s))
+                // the person's own names for the sign-ins its start lines name
+                await workspace.agent.readSignInNames(for: s.items.compactMap { $0.start?["signInId"]?.stringValue })
+            }
             arming.arm(settle: 0.4)
         }
         .onChange(of: phase) { _, p in if p == .active { arming.arm() } else { arming.disarm() } }
+        // what Apply accepts of the person's sign-in moved — a line ticked or unticked, started without or back: it waits
+        // again (D268)
+        .onChange(of: onSignin) { _, _ in arming.arm() }
     }
 
     // MARK: The review
@@ -130,9 +167,34 @@ struct AgentChangeSetSheet: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        // the ticked lines on the person's sign-in, said once more beside Apply (D268): Apply is the acceptance for each
+        if onSignin > 0 {
+            VStack(alignment: .leading, spacing: 4) {
+                AgentTag(text: "YOUR SIGN-IN", symbol: "exclamationmark.triangle", tone: "danger")
+                Text(verbatim: PlanWords.signinFoot(onSignin)).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(XbinColor.dangerBackground)
+            .overlay(alignment: .top) { Rectangle().fill(XbinColor.border).frame(height: 1) }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("changeset-signin-foot")
+        }
+        // "Ask for changes…" (D269): the person's own proposal, rejected with words for their agent — another person's
+        // request to an admin takes none
+        let asks = !asked(s) && workspace.agent.takesNote
+        if asks, note != nil {
+            AgentNoteBox(text: Binding(get: { note ?? "" }, set: { note = $0 }), label: DecideWords.Note.reject, working: working, id: "changeset") { words in
+                decide(s, apply: false, note: words)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(XbinColor.surface)
+            .overlay(alignment: .top) { Rectangle().fill(XbinColor.border).frame(height: 1) }
+        }
         // ("Apply none" rejects: nothing is allowed by it, so it stays while stopped)
         AgentDecisionBar(deny: plan?.reject ?? "Reject all", allow: plan?.apply ?? w.apply, id: "changeset", armed: arming.armed, working: working,
                          stopped: ticks.isEmpty ? "" : DelegationWords.stopLine(stop, changeset: true),
+                         askOpen: note != nil, onAsk: asks ? { note = note == nil ? "" : nil } : nil,
                          onDeny: { decide(s, apply: false) }, onAllow: { decide(s, apply: !ticks.isEmpty) })
     }
 
@@ -202,7 +264,7 @@ struct AgentChangeSetSheet: View {
             // (outermost: the element made above is the one that is dimmed)
             .disabled(!canTick)
             if !notes.why.isEmpty { Text(verbatim: notes.why).font(.callout).foregroundStyle(XbinColor.muted).accessibilityIdentifier("changeset-why-\(item.n)") }
-            if item.kind == "agent.start", let r = PlanWords.startRows(item) { startRows(item, r) }
+            if item.kind == "agent.start", let r = PlanWords.startRows(item) { startRows(item, r, in: s) }
             if item.before != nil || item.after != nil {
                 VStack(alignment: .leading, spacing: 0) {
                     beforeAfter("Before", item.before, fill: XbinColor.dangerBackground)
@@ -241,7 +303,7 @@ struct AgentChangeSetSheet: View {
 
     /// An agent.start line: the mode first, the coding agent, the network,
     /// and the brief as it will be sent — as the start's own sheet draws them.
-    @ViewBuilder private func startRows(_ item: AdminChangeSet.Item, _ r: DelegationWords.SessionRows) -> some View {
+    @ViewBuilder private func startRows(_ item: AdminChangeSet.Item, _ r: DelegationWords.SessionRows, in s: AdminChangeSet) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 AgentTag(text: r.modeTag) // a fact, never a warning (D251)
@@ -249,22 +311,35 @@ struct AgentChangeSetSheet: View {
             }
             Text(verbatim: r.modeText).font(.callout)
             Text(verbatim: "Coding agent: \(r.agent)").font(.callout)
-            if !r.signIn.isEmpty { // what it runs on (D230): a saved sign-in goes in only by a tick on the web's review
+            let start = item.start ?? .object([:])
+            if PlanWords.namesSignin(item), !PlanWords.asksTrust(item) {
+                // the sign-in it names (D268): the start's warning, no tick of its own — Apply accepts it unless this line
+                // starts without it (during the review only)
+                let sid = start["signInId"]?.stringValue ?? ""
+                let name = start["providerName"]?.stringValue ?? start["provider"]?.stringValue ?? ""
+                let review = s.isProposed && !working
+                AgentSignInWarning(words: StartWords.offerWords(name: name, without: start["signIn"]?.stringValue ?? ""),
+                                   name: workspace.agent.signInName(sid), refused: workspace.agent.signInRefused(sid),
+                                   without: lines[item.n]?.without == true,
+                                   optOut: review ? { lines[item.n, default: .init()].without = $0 } : nil, id: "changeset-\(item.n)")
+            } else if !r.signIn.isEmpty { // what it runs on (D230): a saved sign-in goes in only by a tick on the web's review
                 Text(verbatim: [r.signIn.hasSuffix(".") ? r.signIn : r.signIn + ".", r.signInHolds, r.signInTrustWhose, r.signInTrust].filter { !$0.isEmpty }.joined(separator: " ")).font(.callout)
                     .accessibilityIdentifier("changeset-signin-\(item.n)")
             }
             Text(verbatim: r.network).font(.callout)
-            let brief = DelegationWords.clipText(r.brief, all: wholeBriefs.contains(item.n))
+            // (the box: the text above xbin's standing lines where xbind marked them, D270)
+            let brief = DelegationWords.briefShown(r, all: wholeBriefs.contains(item.n))
             Text("What it will be told — sent exactly like this").font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
             if !r.briefBy.isEmpty { Text(verbatim: r.briefBy).font(.caption).accessibilityIdentifier("changeset-brief-by-\(item.n)") }
             AgentHiddenNote(text: r.brief)
-            Text(AgentReveal.attributed(r.brief.isEmpty ? "Nothing: it starts without a first message." : brief.clipped ? brief.text + "…" : brief.text, font: XbinFont.code))
+            Text(AgentReveal.attributed(r.brief.isEmpty ? "Nothing: it starts without a first message." : brief.clipped ? brief.box + "…" : brief.box, font: XbinFont.code))
                 .textSelection(.enabled)
                 .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                 .background(XbinColor.surface2, in: .xbinPlate)
                 .accessibilityIdentifier("changeset-brief-\(item.n)")
+            AgentStandingLines(standing: brief.standing, id: "changeset-\(item.n)")
             if brief.clipped {
-                Button { wholeBriefs.insert(item.n) } label: { Text(verbatim: DelegationWords.clipNote(brief) + " — Show all") }
+                Button { wholeBriefs.insert(item.n) } label: { Text(verbatim: DelegationWords.clipNote((brief.box, brief.clipped, brief.shown, brief.total)) + " — Show all") }
                     .font(.caption).frame(minHeight: 44)
             }
         }
@@ -295,14 +370,14 @@ struct AgentChangeSetSheet: View {
 
     // MARK: Deciding
 
-    private func decide(_ s: AdminChangeSet, apply: Bool, password: String = "") {
+    private func decide(_ s: AdminChangeSet, apply: Bool, password: String = "", note words: String = "") {
         working = true
         problem = nil
         Task {
             defer { working = false }
             guard apply else {
-                // "Apply none" and Reject all end the set rejected.
-                settle(await workspace.agent.reject(s))
+                // "Apply none" and Reject all end the set rejected — with the person's words for their agent (D269)
+                settle(await workspace.agent.reject(s, note: words))
                 return
             }
             // The app's own gate first; the server's rule still stands after it.
@@ -315,7 +390,9 @@ struct AgentChangeSetSheet: View {
                 }
             }
             let chosen = s.items.map(\.n).filter { ticks.contains($0) }
-            settle(await workspace.agent.apply(s, items: chosen, password: password), chosen: chosen)
+            // the start lines whose sign-in goes in — each warned one not started without (D268) — and what each showed
+            let sl = s.plan ? PlanWords.signinLines(s, ticks: chosen, lines: signinLines(s)) : (signin: [], trust: [], seen: [:])
+            settle(await workspace.agent.apply(s, items: chosen, password: password, signin: sl.signin, seen: sl.seen), chosen: chosen)
         }
     }
 
@@ -344,8 +421,20 @@ struct AgentChangeSetSheet: View {
         case .gone(let why):
             problem = "It no longer waits: \(why)"
             Task { set = await workspace.agent.changeset(id) }
-        case .failed(let why), .changed(_, let why): // (a change set's apply is never answered with reload; said if it were)
+        case .failed(let why):
             problem = why
+        case .changed(_, let why):
+            // what a line showed changed since (its sign-in, D268): nothing was applied — read the set again, say why in
+            // xbind's words, and Apply waits again
+            problem = why
+            Task {
+                if let fresh = await workspace.agent.changeset(id) {
+                    set = fresh
+                    ticks = Set(fresh.plan ? PlanWords.keepTicks(fresh, ticks: order) : order.filter { n in fresh.items.contains { $0.n == n && DelegationWords.tickable($0) } })
+                    await workspace.agent.readSignInNames(for: fresh.items.compactMap { $0.start?["signInId"]?.stringValue })
+                }
+                arming.arm()
+            }
         case .unseen:
             problem = "xbin refused it."
         case .stopped(let why, _):

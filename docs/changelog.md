@@ -29,7 +29,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   The approval says the brief's whole length once the text above was all
   on screen with the element drawn. Only by xbind's mark: a text that
   merely looks like the lines stays in the box. A client that doesn't
-  know the field draws the whole brief as before.
+  know the field draws the whole brief as before. The xbin app draws the
+  same element on its sheet, a Needs you row and a plan's start line, and
+  its row's fit (6 lines, 400 characters) counts only the text above it.
 - workspace agent: **What my agent did** says what each decision of yours
   was. It said "You allowed a request" for every decision it had no words
   for: a plan's lines you asked an admin to apply ("You asked an admin to
@@ -38,7 +40,7 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   a standing approval") and a start you tried again ("You tried a start
   again"); an admin's Decline of another person's admin changes now names
   whose they were, and a decision of a newer xbin is "You made a decision"
-  with its name — never an Allow.
+  with its name — never an Allow. The xbin app's log says the same.
 - bx-frame: a tile's window opens again on the tab you left in view, also
   when that tab's session took longer than a moment to start (an isolated
   sandbox, a busy machine). The window's saved state named the tab only
@@ -68,7 +70,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   /term/sessions?compact=1&ids=`): a session that ended since xbind started
   without leaving a transcript (a failed start or resume) is `endedBy:
   "exit"` with `ended` and `last` (the line it ended on), no longer
-  `restart`. Open agent conversations are saved first at shutdown.
+  `restart`. Open agent conversations are saved first at shutdown. The
+  xbin app's agent screen no longer offers such a session to resume: its
+  row says xbind's words, and a refused resume shows them.
 - workspace agent: `tile_agent_result` reads a tile agent's report past the
   screenshots in its log (a page holding pictures no longer fails with
   "unexpected EOF"); a report that can't be read says why, with xbin's
@@ -140,7 +144,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   sign-in's red warning before its Allow — **YOUR SIGN-IN** "6 of these
   run on your sign-in", each sign-in's name, the risk — and **Allow
   selected** accepts it for each: six starts on your sign-in are one
-  click ([workspace-agent.md](/docs/workspace-agent.md)).
+  click ([workspace-agent.md](/docs/workspace-agent.md)). The xbin app has
+  them too, where its workspace's xbin takes the words (`deny-note`):
+  Ask for changes… beside Deny on its sheet, under a row's buttons in
+  Needs you and on a plan's review; the select boxes, Select all, the runs
+  of one conversation and the bar at the foot of Needs you, its warning and
+  buttons armed like Allow.
 - **Delegation: deny with words** (D269). `POST /delegate/requests/{id}/deny`
   and `/delegate/changesets/{id}/reject` take `{note}` — the person's words
   about what should change (plain text, at most 2000 bytes; a control
@@ -168,7 +177,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   agent by the workspace's rule or your choice, no sign-in is named, as for
   your own session; under own-first your sign-in is named now even where
   the tile's home was seen signed out. A start your "start without asking"
-  preference lets through still carries none. Wire, additive:
+  preference lets through still carries none. The xbin app decides the
+  same way — the sheet's warning and opt-out (and on Try again), a row's
+  warning and Start, the bar of several, a plan's warned lines and footer;
+  a tile that asks for its trust is the web's review there, so from the app
+  such a start runs without your sign-in, and says so. Wire, additive:
   `preview.session.signInWithStart: true` (and on a plan line's `start`);
   `knows: ["signin-with-start"]` on `POST /delegate/requests/{id}/approve`
   and `…/retry` — the sign-in offered goes in unless `signin: false`,
@@ -180,7 +193,7 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `signin` names is gone, expired or refused since (also without `seen`:
   before anything is applied, no longer at that line's open); `takes`
   names `plan-seen`. An approval without the word (v0.3.87's pages, the
-  released app) means what it meant: only `signin: true` puts a sign-in
+  app before this version) means what it meant: only `signin: true` puts a sign-in
   in, and a plan's apply only on the lines it lists in `signin`
   ([protocol/delegation.md](/docs/protocol/delegation.md),
   [agent-signins.md](/docs/agent-signins.md)).

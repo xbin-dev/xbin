@@ -121,6 +121,11 @@ final class WorkspaceAgentModel {
     /// it, and what they decline (``StartWords/olderRefusal``).
     var takes: Set<String> { state?.takes ?? [] }
 
+    /// This workspace's xbind takes a denial's words for the agent (D269:
+    /// `takes` lists `deny-note`): only then does the app offer "Ask for
+    /// changes…" — an older one reads a deny's body strictly.
+    var takesNote: Bool { takes.contains(StartWords.denyNote) }
+
     /// Tile agents the agent started that wait for the person — a
     /// permission, a question, or their sign-in (D267).
     var waitingSessions: [TermDirectoryEntry] { (workspace?.sessions ?? []).filter { $0.startedByAgent && $0.needsYou } }
@@ -353,9 +358,9 @@ final class WorkspaceAgentModel {
     /// continue, a message, a call, a page, a tool, each with how much of
     /// its text was on screen (``StartWords/sheetBody``, built for what this
     /// xbind takes; D253, D266). `standing`: it gives a standing approval.
-    func approve(id: String, body: JSONValue, standing: Bool = false) async -> DelegateOutcome {
+    func approve(id: String, body: JSONValue, standing: Bool = false, reread: Bool = true) async -> DelegateOutcome {
         let out = await decideBody(body) { DelegateRoute.approve(id, $0) }
-        await afterDecision(id, standing: standing)
+        if reread { await afterDecision(id, standing: standing) }
         return out
     }
 
@@ -367,10 +372,21 @@ final class WorkspaceAgentModel {
         return out
     }
 
-    func deny(_ r: DelegateRequest) async -> DelegateOutcome {
-        let out = await decide(DelegateRoute.deny(r.id))
-        await afterDecision(r.id, standing: false)
+    /// Deny — with `note`, "Deny and tell my agent" (D269): the person's own
+    /// words, sent only where this xbind takes them (the chrome offers the
+    /// field only then: ``takesNote``). `reread`: read the lists again after
+    /// (a group decision reads them once, at its end).
+    func deny(_ r: DelegateRequest, note: String = "", reread: Bool = true) async -> DelegateOutcome {
+        let out = await decide(DelegateRoute.deny(r.id, note: takesNote ? note : ""))
+        if reread { await afterDecision(r.id, standing: false) }
         return out
+    }
+
+    /// After a group decision (D269): the state and the lists, once.
+    func afterGroup() async {
+        await readState()
+        await readRequests()
+        await readChangesets()
     }
 
     private func afterDecision(_ id: String, standing: Bool) async {
@@ -390,17 +406,27 @@ final class WorkspaceAgentModel {
 
     /// Approves the ticked items of a change set; xbind asks for a recent
     /// sign-in first when it has none (`.stepUp`).
-    func apply(_ set: AdminChangeSet, items: [Int], password: String = "") async -> DelegateOutcome {
-        let out = await decide(DelegateRoute.apply(set.id, items: items, password: password), sentPassword: !password.isEmpty)
+    ///
+    /// `signin`: the start lines whose sign-in goes in (D268: Apply accepts
+    /// each line the review warned names it, unless started without), and
+    /// `seen` what each showed — said only to an xbind that takes it
+    /// (`plan-seen`).
+    func apply(_ set: AdminChangeSet, items: [Int], password: String = "", signin: [Int] = [], seen: [Int: String] = [:]) async -> DelegateOutcome {
+        let out = await decide(DelegateRoute.apply(set.id, items: items, password: password, signin: signin,
+                                                   seen: takes.contains(StartWords.planSeen) ? seen : nil), sentPassword: !password.isEmpty)
         await readState()
         await readChangesets()
         return out
     }
 
-    func reject(_ set: AdminChangeSet) async -> DelegateOutcome {
-        let out = await decide(DelegateRoute.reject(set.id))
-        await readState()
-        await readChangesets()
+    /// Reject — with `note`, "Reject and tell my agent" on the person's own
+    /// proposal (D269; never another person's request to an admin).
+    func reject(_ set: AdminChangeSet, note: String = "", reread: Bool = true) async -> DelegateOutcome {
+        let out = await decide(DelegateRoute.reject(set.id, note: takesNote && set.from.isEmpty ? note : ""))
+        if reread {
+            await readState()
+            await readChangesets()
+        }
         return out
     }
 

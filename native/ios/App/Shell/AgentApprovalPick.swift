@@ -73,7 +73,7 @@ struct AgentLabelledChips: View {
 /// where its coding agent refused it). Ticking widens: armed like Allow.
 /// Only where xbind offers one and asks no trust (StartWords.tickableSignIn).
 struct AgentSignInTick: View {
-    let words: (runs: String, line: String, warn: String)
+    let words: StartWords.OfferWords
     let name: String
     var refused: String = ""
     let on: Bool

@@ -185,6 +185,14 @@ public struct DelegateRequest: Sendable, Equatable, Identifiable {
     public var replaces: DelegateReplaced?
     /// On the request a newer one replaced (state withdrawn): its id ("" none).
     public var replacedBy: String
+    /// A denied one's words for its agent, "Deny and tell my agent" (D269):
+    /// the person's own text, read by them and that agent — the app says
+    /// there was one, never repeats it ("" none).
+    public var note: String
+    /// The agent's conversation that filed it (xbind's `session`, its
+    /// handle; "" unknown): consecutive requests of one share a header in
+    /// Needs you (D269) — never a turn, which xbind doesn't record.
+    public var conversation: String
 
     public init?(json: JSONValue?) {
         guard let json, let id = json["id"]?.stringValue, !id.isEmpty else { return nil }
@@ -216,6 +224,8 @@ public struct DelegateRequest: Sendable, Equatable, Identifiable {
         user = json["user"]?.stringValue ?? ""
         replaces = DelegateReplaced(json: json["replaces"])
         replacedBy = json["replacedBy"]?.stringValue ?? ""
+        note = json["note"]?.stringValue ?? ""
+        conversation = json["session"]?.stringValue ?? ""
     }
 
     public var isPending: Bool { state == .pending && kind != .unknown }
@@ -409,6 +419,9 @@ public struct AdminChangeSet: Sendable, Equatable, Identifiable {
     public var byHand: [String]
     /// The earlier proposal this one replaced in one step (D265).
     public var replaces: DelegateReplaced?
+    /// A rejected one's words for its agent, "Reject and tell my agent"
+    /// (D269; "" none).
+    public var note: String
 
     public init?(json: JSONValue?) {
         guard let json, let id = json["id"]?.stringValue, !id.isEmpty else { return nil }
@@ -425,6 +438,7 @@ public struct AdminChangeSet: Sendable, Equatable, Identifiable {
         from = json["from"]?.stringValue ?? ""
         byHand = (json["byHand"]?.arrayValue ?? []).compactMap(\.stringValue)
         replaces = DelegateReplaced(json: json["replaces"])
+        note = json["note"]?.stringValue ?? ""
     }
 
     public var isProposed: Bool { state == .proposed }
@@ -466,6 +480,11 @@ public struct AuditRow: Sendable, Equatable {
     /// An outside MCP server's call or list (D240): the server, the tool.
     public var server: String
     public var tool: String
+    /// A decision made with words for the agent (D269): that there were
+    /// words, never what (the log keeps no free text).
+    public var note: Bool
+    /// An admin's decision on another person's request: whose (D269).
+    public var from: String
 
     public init(json: JSONValue) {
         ts = DelegateTime.date(json["ts"])
@@ -483,6 +502,8 @@ public struct AuditRow: Sendable, Equatable {
         bytes = Int(json["bytes"]?.intValue ?? 0)
         server = json["server"]?.stringValue ?? ""
         tool = json["tool"]?.stringValue ?? ""
+        note = json["note"]?.boolValue ?? false
+        from = json["from"]?.stringValue ?? ""
     }
 
     public static func list(_ json: JSONValue?) -> [AuditRow] {
@@ -562,7 +583,13 @@ public enum DelegateRoute {
     public static func approve(_ id: String, _ body: JSONValue) -> APIRequest {
         .json("POST", "\(base)/requests/\(seg(id))/approve", body)
     }
-    public static func deny(_ id: String) -> APIRequest { .json("POST", "\(base)/requests/\(seg(id))/deny", .object([:])) }
+    /// Deny — with `note`, "Deny and tell my agent" (D269): the person's
+    /// words, sent only to an xbind whose `takes` lists `deny-note` (the
+    /// caller's: ``noteBody(_:takes:)``).
+    public static func deny(_ id: String, note: String = "") -> APIRequest { .json("POST", "\(base)/requests/\(seg(id))/deny", noteBody(note)) }
+
+    /// A deny's or a reject's body: `{note}` with words, `{}` without.
+    static func noteBody(_ note: String) -> JSONValue { note.isEmpty ? .object([:]) : .object(["note": .string(note)]) }
     /// Try again: a start that failed for a reason not the agent's is a
     /// ticket again — `{harness?, model?, mode?, knows?, seen?}`, the picks
     /// validated as an approval's (``StartWords/sheetBody``).
@@ -585,14 +612,26 @@ public enum DelegateRoute {
 
     /// Apply the ticked items of a change set (never an empty list: xbind
     /// applies nothing for one, and the app rejects instead).
-    public static func apply(_ id: String, items: [Int], password: String = "") -> APIRequest {
+    ///
+    /// `signin`: the start lines whose saved sign-in goes in — each one the
+    /// review warned names it and its person didn't start without (D268:
+    /// Apply accepts them, ``PlanWords/signinLines``); `seen`: per such line,
+    /// the sign-in its review showed (`{"<n>": {signInId}}`, plan-seen) —
+    /// nil for an xbind that doesn't take it.
+    public static func apply(_ id: String, items: [Int], password: String = "", signin: [Int] = [], seen: [Int: String]? = nil) -> APIRequest {
         // knows: the line kinds newer than every client's that this app shows for what they are —
         // xbind applies a line of one only then, so an older app never applies one (D246)
         var o: [String: JSONValue] = ["items": .array(items.map { .int(Int64($0)) }), "knows": .array(PlanWords.newerKinds.map { .string($0) })]
         if !password.isEmpty { o["password"] = .string(password) }
+        if !signin.isEmpty {
+            o["signin"] = .array(signin.map { .int(Int64($0)) })
+            if let seen { o["seen"] = .object(Dictionary(uniqueKeysWithValues: seen.map { (String($0.key), JSONValue.object(["signInId": .string($0.value)])) })) }
+        }
         return .json("POST", "\(base)/changesets/\(seg(id))/approve", .object(o))
     }
-    public static func reject(_ id: String) -> APIRequest { .json("POST", "\(base)/changesets/\(seg(id))/reject", .object([:])) }
+    /// Reject — with `note`, "Reject and tell my agent" on the person's own
+    /// proposal (D269; never another person's request to an admin).
+    public static func reject(_ id: String, note: String = "") -> APIRequest { .json("POST", "\(base)/changesets/\(seg(id))/reject", noteBody(note)) }
     public static func undo(_ id: String) -> APIRequest { .json("POST", "\(base)/changesets/\(seg(id))/undo", .object([:])) }
     /// Sends the lines of a plan that need an admin to the workspace's
     /// admins, as a request from the person (their own tap).
@@ -683,7 +722,9 @@ public enum DelegateOutcome: Sendable, Equatable {
             return .unseen(size: Int(j["bodySize"]?.intValue ?? 0), sha256: j["bodySha256"]?.stringValue ?? "")
         }
         if r.status == 409, let refusal = j["refusal"]?.stringValue, !refusal.isEmpty { return .stopped(refusal: refusal, message: msg) }
-        if r.status == 409, j["reload"]?.boolValue == true {
+        // (a refusal of what a sign-in's line showed says changed: true without reload — the trust a line asked for, a
+        // sign-in gone: the same, nothing decided)
+        if r.status == 409, j["reload"]?.boolValue == true || j["changed"]?.boolValue == true {
             return .changed(what: j["changed"]?.stringValue ?? "", message: j["error"]?.stringValue ?? "It changed since your sheet showed it")
         }
         if r.status == 409 || r.status == 404 { return .gone(msg) }

@@ -18,12 +18,21 @@ const { trustWords, offerWords, dayWords } = await import(new URL('../../web/age
 const SW = await import(new URL('../../web/agent-start-words.js', import.meta.url).href); // the start the person picks, a follow-up, a message (D250–D253)
 const { withSeenText } = SW; // how much of a start's brief was on screen (D252)
 const RW = await import(new URL('../../web/agent-row-words.js', import.meta.url).href); // what a row of Waiting for you decides (D266)
+const DW = await import(new URL('../../web/agent-decide-words.js', import.meta.url).href); // deny with words, several at once (D269)
 
 export const NOW = Date.parse('2026-11-16T10:16:00Z');
 const t = (s) => `2026-11-16T${s}Z`;
 // xbind's sentences for a replacement (D265; internal/delegation)
 const REPLACES_LINE = 'This replaces an earlier request from your agent, which is now withdrawn: nothing you allowed for that one carries over.';
 const REPLACES_SET_LINE = 'This replaces an earlier proposal from your agent, which is now withdrawn.';
+// xbin's standing lines at a brief's end (D270; sdk BriefStanding), and xbind's mark of them: the byte offset of the blank
+// line before them and the length to the end (briefStanding)
+const STANDING_BLOCK = "xbin's standing lines, the same in every brief:\n"
+  + "- Keep test and fixture data out of this tile's live data: work on a copy, or on a deployment of the tile (/docs/tile-deployments.md).\n"
+  + "- Don't restart the live backend unless the task needs it; when you did, say so in your report.\n"
+  + '- End your last message with one line that sums up what you did and what is left.';
+const u8 = (x) => Buffer.byteLength(x);
+export const withStanding = (text) => ({ prompt: `${text}\n\n${STANDING_BLOCK}`, briefStanding: { at: u8(text), len: u8(`\n\n${STANDING_BLOCK}`) } });
 
 const call = (o = {}) => ({ id: 'rq_call', user: 'ana', agent: 'xbin/wsagent', kind: 'call', method: 'POST', target: 'apps/invoices/links/rebuild?dry=0',
   tile: 'apps/invoices', contentType: 'application/json', body: '{"customer":"acme","notify":true}', bodyShown: true, bodySize: 34,
@@ -59,6 +68,8 @@ export const requests = [
   call({ id: 'rq_always', state: 'approved', grant: 'always', decided: t('10:16:00') }),
   call({ id: 'rq_used', state: 'used', grant: 'once', decided: t('10:16:00') }),
   call({ id: 'rq_denied', state: 'denied', decided: t('10:15:00') }),
+  // denied with words for the agent (D269): said, never repeated
+  call({ id: 'rq_denied_note', state: 'denied', decided: t('10:15:00'), note: 'Use the staging table, not the live one.' }),
   call({ id: 'rq_expired', state: 'expired', expires: t('09:00:00') }),
   call({ id: 'rq_withdrawn', state: 'withdrawn' }),
   // a state this chrome doesn't know (a newer xbind's): never one that can be decided
@@ -98,6 +109,28 @@ export const requests = [
   session({ model: '', signIn: 'connector', signInId: 'si_1a2b', signInTrust: { tile: 'apps/orders', basis: 'tb_4', ownerKind: 'workspace', editors: ['carol', 'dave'], allowed: true } }, { id: 'rq_trust_ws' }),
   session({ model: '', signIn: 'connector', signInId: 'si_1a2b', signInTrust: { tile: 'apps/orders', basis: 'tb_5', ownerKind: 'workspace', admin: true, editors: ['carol'], allowed: true } }, { id: 'rq_trust_ws_admin' }),
   session({ model: '', signIn: 'needed' }, { id: 'rq_needs_signin' }),
+  // approving the start accepts the sign-in it names (D268, signInWithStart): a warning, no tick — alone, with the tile's
+  // trust line (a separate answer), and where the rule gives the coding agent the connector (it names none)
+  session({ model: '', signIn: 'connector', signInId: 'si_1a2b', signInWithStart: true }, { id: 'rq_with_start' }),
+  session({ model: '', signIn: 'connector', signInId: 'si_1a2b', signInWithStart: true, signInTrust: { tile: 'apps/orders', basis: 'tb_6', ownerKind: 'person', owner: 'bob',
+    ownerName: 'Bob B.', editors: ['carol'], allowed: true } }, { id: 'rq_with_start_trust' }),
+  session({ model: '', signIn: 'connector', signInWithStart: true }, { id: 'rq_with_start_connector' }),
+  // a brief xbind labels the agent's with its own standing lines at the end (D270)
+  session({ briefBy: 'agent+xbin' }, { id: 'rq_brief_agent_xbin' }),
+  // …and marks where they begin (briefStanding: bytes): the agent's text above them is the brief as drawn, the lines one
+  // element under it — only by xbind's mark, where it is the brief's own end, on a character, for a brief by agent+xbin or xbin
+  ...[['rq_standing', 'agent+xbin', withStanding('Goal: add CSV export.\nDone when: the export test passes.')],
+    ['rq_standing_multibyte', 'agent+xbin', withStanding('Goal: répare l’export 😀.\nDone when: it passes.')],
+    ['rq_standing_xbin', 'xbin', withStanding("This is a piece of work in this tile, handed to you by ana's workspace agent on their behalf, with xbin's own brief for it.\n\nGoal: merge the template.")],
+    ['rq_standing_long', 'agent+xbin', withStanding(`Goal: ${'é'.repeat(4100)}`)],
+    ['rq_standing_unmarked', 'agent+xbin', { prompt: withStanding('Goal: x.').prompt }],
+    ['rq_standing_by_agent', 'agent', withStanding('Goal: x.')],
+    ['rq_standing_short', 'agent+xbin', { ...withStanding('Goal: x.'), briefStanding: { at: 8, len: 5 } }],
+    ['rq_standing_zero', 'agent+xbin', { ...withStanding('Goal: x.'), briefStanding: { at: 8, len: 0 } }],
+    ['rq_standing_float', 'agent+xbin', { ...withStanding('Goal: x.'), briefStanding: { at: 8.5, len: 1 } }],
+    ['rq_standing_cut', 'agent+xbin', (() => { const w = withStanding('Goal: é'); return { ...w, briefStanding: { at: w.briefStanding.at - 1, len: w.briefStanding.len + 1 } }; })()],
+    ['rq_standing_odd', 'agent+xbin', { ...withStanding('Goal: x.'), briefStanding: 'at the end' }],
+  ].map(([id, briefBy, w]) => session({ briefBy, ...w }, { id, body: JSON.stringify({ cwd: 'apps/orders', kind: 'agent', prompt: w.prompt }) })),
   // which home it has (D255): a fresh one on a tile not trusted (with the question the web's sheet asks), the real one on a trusted tile, and on the person's own
   session({ home: { mode: 'fresh', trust: { tile: 'apps/orders', basis: 'tb2_1', ownerKind: 'org', owner: 'sales', ownerName: 'Sales', editors: ['carol'], allowed: true } } }, { id: 'rq_home_fresh' }),
   session({ home: { mode: 'copy' } }, { id: 'rq_home_copy' }),
@@ -173,6 +206,14 @@ export const audit = [
   { ts: t('10:14:30'), method: 'POST', path: '/api/xbin/delegate/requests/rq_x/approve', tile: 'apps/orders', class: 'decision:approve', status: 200, under: 'hour tile' },
   { ts: t('10:14:20'), method: 'POST', path: '/api/xbin/delegate/requests/rq_y/deny', tile: 'apps/orders', class: 'decision:deny', status: 200 },
   { ts: t('10:14:10'), method: 'DELETE', path: '/api/xbin/delegate/approvals/ap_1', tile: 'apps/orders', class: 'decision:revoke', status: 204 },
+  // deny with words, every reject in the log (D269): that there were words, never what
+  { ts: t('10:14:05'), method: 'POST', path: '/api/xbin/delegate/requests/rq_z/deny', tile: 'apps/orders', class: 'decision:deny', status: 200, note: true },
+  { ts: t('10:14:04'), method: 'POST', path: '/api/xbin/delegate/changesets/cs_z/reject', class: 'decision:rejected', effect: true, status: 200, ticket: 'cs_z' },
+  { ts: t('10:14:03'), method: 'POST', path: '/api/xbin/delegate/changesets/cs_y/reject', class: 'decision:rejected', effect: true, status: 200, ticket: 'cs_y', note: true },
+  // a sentence per class xbind writes (DECISION_WORDS), an admin's Decline of another person's request, one this page doesn't know
+  ...['approved', 'denied', 'approval', 'retry', 'ask', 'retract', 'somethingNew'].map((d, i) => ({ ts: t(`10:13:${String(50 - i).padStart(2, '0')}`), method: 'POST',
+    path: `/api/xbin/delegate/x/${d}`, tile: 'apps/orders', class: `decision:${d}`, status: 200 })),
+  { ts: t('10:13:40'), method: 'POST', path: '/api/xbin/delegate/changesets/cs_b/reject', class: 'decision:rejected', status: 200, from: 'bob', note: true },
   { ts: t('10:03:00'), method: 'POST', path: '/api/xbin/term/sessions', tile: 'apps/orders', class: 'act', effect: true, status: 200, under: 'preference' },
   { ts: t('10:02:00'), method: 'GET', path: '/api/apps/ledger/rows', tile: 'apps/ledger', class: 'tile-read', status: 403, refused: 'Finance allows private models only' },
   { ts: t('10:01:00'), method: 'POST', path: '/api/xbin/grants', class: 'changeset:grant.add', effect: true, status: 200 },
@@ -206,7 +247,7 @@ export const audit = [
 ];
 
 const S = (o = {}) => ({ user: 'ana', workspace: true, paused: false, adminChanges: false, canAdminChanges: false, pendingRequests: 2, standingApprovals: 1, openChangeSets: 1, access: true, agent: 'xbin/wsagent', workspaceAt: t('09:12:00'),
-  takes: ['seen-text', 'seen-session', 'retry-continue', 'device-message', 'seen-text-kinds'], ...o }); // (what this xbind's approve takes: D253, D266)
+  takes: ['seen-text', 'seen-session', 'retry-continue', 'device-message', 'seen-text-kinds', 'signin-with-start', 'deny-note', 'plan-seen'], ...o }); // (what this xbind's approve takes: D253, D266, D268, D269 — internal/server approveTakes)
 export const states = [
   { name: 'page', state: S(), llm: { configured: true }, admin: false },
   { name: 'no-state', state: null, llm: null, admin: false },
@@ -245,6 +286,20 @@ export const plans = [
   dice(),
   // a start whose brief xbind wrote (D248 review): labelled xbin's
   dice({ id: 'pl_brief_xbin' }, (it) => { it[4] = { ...it[4], start: start({ briefBy: 'xbin', prompt: "This is a piece of work in this tile, handed to you by ana's workspace agent on their behalf, with xbin's own brief for it.\n\nGoal: merge the template." }) }; return it; }),
+  // …and one xbind labels the agent's text ending with its standing lines (D270) — marked where they begin
+  dice({ id: 'pl_brief_agent_xbin' }, (it) => { it[4] = { ...it[4], start: start({ briefBy: 'agent+xbin', ...withStanding('Goal: roll_dice.\nDone when: tools/list names it.') }) }; return it; }),
+  // start lines that name the person's saved sign-in (D268): warned, no tick of their own, ticked unless the line asks for
+  // the tile's trust or has a real warning; one where the rule gives the connector (names none); one an older xbind
+  // proposed (its own tick, the web's)
+  { id: 'pl_signin', user: 'ana', agent: 'xbin/wsagent', plan: true, session: 'h1', title: 'Restyle six tiles', state: 'proposed', created: t('09:50:00'), expires: '2026-11-23T09:50:00Z', items: [
+    { n: 1, kind: 'agent.start', args: {}, line: 'Start a tile agent in apps/a — Claude Code, in its mode "auto", which acts without asking', start: start({ tile: 'apps/a', provider: 'claude', providerName: 'Claude Code', mode: 'auto', asks: false, signIn: 'connector', signInId: 'si_9', signInWithStart: true }) },
+    { n: 2, kind: 'agent.start', args: {}, line: 'Start a tile agent in apps/b — Claude Code, in its mode "auto", which acts without asking', start: start({ tile: 'apps/b', provider: 'claude', providerName: 'Claude Code', mode: 'auto', asks: false, signIn: 'needed', signInId: 'si_7', signInWithStart: true }) },
+    { n: 3, kind: 'agent.start', args: {}, line: 'Start a tile agent in apps/c — Claude Code, in its mode "auto", which acts without asking', start: start({ tile: 'apps/c', provider: 'claude', providerName: 'Claude Code', mode: 'auto', asks: false, signIn: 'connector', signInId: 'si_9', signInWithStart: true,
+      signInTrust: { tile: 'apps/c', basis: 'tb_c', ownerKind: 'person', owner: 'bob', ownerName: 'Bob B.', editors: ['carol'], allowed: true } }) },
+    { n: 4, kind: 'agent.start', args: {}, line: 'Start a tile agent in apps/d — Codex', start: start({ tile: 'apps/d', signInId: 'si_9', signInWithStart: true }), warnings: ['PUBLIC: apps/d is reachable from the internet'] },
+    { n: 5, kind: 'agent.start', args: {}, line: 'Start a tile agent in apps/e — Codex', start: start({ tile: 'apps/e', signIn: 'connector', signInWithStart: true }) },
+    { n: 6, kind: 'agent.start', args: {}, line: 'Start a tile agent in apps/f — Claude Code', start: start({ tile: 'apps/f', provider: 'claude', providerName: 'Claude Code', signIn: 'connector', signInId: 'si_9' }) },
+  ] },
   // a person who is no admin: the admin's line carries xbind's sentence and nothing else
   dice({ id: 'pl_user' }, (it) => { it[2] = { n: 3, kind: 'binding.set', args: {}, line: "Bind apps/assistant's llm to xbin:llm", admin: true, needsAdmin: true, needs: [2] }; return it; }),
   // …after they applied the rest, and after they asked an admin
@@ -353,6 +408,22 @@ export const startCases = [
     [['harness', 'codex'], ['harness', 'gemini']]],
   // a long brief: clipped on the sheet until Show all
   [st({ prompt: `Goal: ${'é'.repeat(4100)}` }, { id: 'rq_st_long', body: '{"cwd":"apps/eui","kind":"agent"}' }), []], // (the sheet reads preview.session.prompt, never the body: D252)
+  // approving the start accepts the sign-in it names (D268): Claude Code's, a warning — then Codex (the connector serves
+  // it: none named), Gemini CLI (its sign-in with the tile's trust line), back; continuing a session carries its own
+  [st({ signInWithStart: true }, { id: 'rq_st_with' }), [['harness', 'codex'], ['harness', 'gemini'], ['harness', 'claude'], ['mode', 'default']]],
+  [st({ signInWithStart: true, continue: CONT, prompt: FOLLOW }, { id: 'rq_st_with_cont' }), [['cont', false], ['cont', true]]],
+  // …where the coding agent would start signed out without it: the start signs it in; opted out, the signed-out line
+  [st({ provider: 'gemini', providerName: 'Gemini CLI', mode: 'autoEdit', signIn: 'needed', signInId: 'si_1', signInWithStart: true, net: 'internet',
+    choices: { harnesses: [{ ...HS[2], signInTrust: undefined }, HS[1]] }, from: { harness: 'agent', model: 'default', mode: 'default' } }, { id: 'rq_st_with_needed' }), [['harness', 'codex'], ['harness', 'gemini']]],
+  // Try again of such a start: it names the sign-in as any start does; Try again accepts it unless opted out
+  [{ ...st({ signInWithStart: true }, { id: 'rq_st_with_failed' }), state: 'failed', decided: t('10:03:00'), failure: { at: t('10:03:30'), why: "the coding agent didn't start", retry: true },
+    chosen: { provider: 'claude', model: '', mode: 'auto' } }, []],
+  // a follow-up whose brief xbind marked (D270): the row's text is what is above xbin's standing lines
+  [st({ continue: CONT, ...withStanding('Goal: add a computer player.\nDone when: one person can play it.'), briefBy: 'agent+xbin' }, { id: 'rq_st_cont_standing' }), [['cont', false]]],
+  // a start whose agent text fits a phone's row though its standing lines don't (D270: only the agent's text counts)
+  [st({ ...withStanding('Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.'), briefBy: 'agent+xbin' }, { id: 'rq_st_standing' }), [['mode', 'default']]],
+  // a resume of such a start: the word too (it is no continue)
+  [st({ signInWithStart: true, resume: true, mode: 'auto', choices: { harnesses: [HS[0]] }, from: undefined }, { id: 'rq_st_with_resume' }), []],
 ];
 const msg = (m = {}, o = {}) => ({ id: 'rq_m', user: 'ana', agent: 'xbin/wsagent', kind: 'message', method: 'POST', target: '/api/xbin/term/sessions/ts-1/prompt', tile: 'apps/eui',
   contentType: 'application/json', bodyShown: true, bodySize: 40, bodySha256: 'bb22', summary: 'Tell it about the stray O.', state: 'pending', created: t('10:06:00'), expires: '2026-11-17T10:06:00Z',
@@ -385,11 +456,16 @@ function played(req, steps) {
         signInId: ps.signInId ?? '', trust: !!ps.signInTrust },
       session: { ...sessionVector(p), brief: undefined },
       // the Allow (Start, Send, Try again): with the brief as the sheet shows it, clipped and after Show all
-      allow: [false, true].map((all) => SW.sheetBody(req, pick, W.clipText(brief, all).text, W.approveBody(p, 'once'))),
+      allow: [false, true].map((all) => SW.sheetBody(req, pick, W.briefShown(W.sessionRows(p), all).text, W.approveBody(p, 'once'))),
       // its sign-in (D266, D267): whether only its sheet may decide it, whether it would begin signed out — unticked and
       // with the saved sign-in ticked — and the Allow with that tick, after Show all
       signinDecision: SW.signinDecision(req, pick), signedOut: [SW.signedOutStart(req, pick, {}), SW.signedOutStart(req, pick, { signin: true })],
-      allowTicked: SW.sheetBody(req, pick, W.clipText(brief, true).text, W.approveBody(p, 'once', '', { signin: true })) });
+      allowTicked: SW.sheetBody(req, pick, W.clipText(brief, true).text, W.approveBody(p, 'once', '', { signin: true })),
+      // the sign-in its Start accepts (D268), the tick an older xbind's start has instead, and "Start without my
+      // sign-in": what Start then sends, and whether it would then begin signed out
+      signinWith: SW.signinWith(req, pick), signinTick: SW.signinTick(req, pick),
+      signedOutWithout: SW.signedOutStart(req, pick, { without: true }),
+      allowWithout: SW.sheetBody(req, pick, W.clipText(brief, true).text, W.approveBody(p, 'once', '', { without: true })) });
   };
   look(null);
   for (const step of steps) {
@@ -425,7 +501,15 @@ out2.batch = { requests: pendingRows.map((r) => r.id), failed: failedRows.map((r
 out2.sheet = { ...SW.SHEET, from: { ...SW.FROM }, modeFact: W.MODE_FACT, appRowLines: SW.APP_ROW_LINES, appRowChars: SW.APP_ROW_CHARS, rowFitLines: SW.ROW_FIT_LINES, rowFitChars: SW.ROW_FIT_CHARS,
   rowLines: SW.ROW_LINES, rowChars: SW.ROW_CHARS, failedHead: W.FAILED_HEAD, tryAgain: W.TRY_AGAIN, seenText: SW.SEEN_TEXT,
   textBytes: ['', 'a', 'é', '😀', 'é😀ab'].map((x) => [x, SW.textBytes(x)]) };
-out2.sheet.signedOut = { line: SW.SIGNED_OUT.line('Claude Code'), start: SW.SIGNED_OUT.start };
+out2.sheet.signedOut = { line: SW.SIGNED_OUT.line('Claude Code'), start: SW.SIGNED_OUT.start, row: SW.SIGNED_OUT.row('Claude Code'), review: SW.SIGNED_OUT.review('Claude Code'),
+  without: SW.SIGNED_OUT.without('Gemini CLI') };
+// a start's sign-in on the approval, for each thing the session would run on without it (agent-signins.js offerWords:
+// the tick an older xbind's start has, and since D268 the warning — fact, risk, the opt-out and what it says); the
+// trust line's words where approving accepts the sign-in
+out2.sheet.offer = ['connector', 'own', 'needed', '', 'saved'].map((without) => ({ name: 'Claude Code', without, words: offerWords({ name: 'Claude Code', without }) }))
+  .concat([{ name: '', without: '', words: offerWords({}) }]);
+out2.sheet.signinStart = SW.SIGNIN_START;
+out2.sheet.trustUntrusted = trustWords({}, 'Claude Code').untrusted;
 
 // ---- a row of Waiting for you that decides (D266; web/agent-row-words.js) ----
 // Each request as xbind answers it: the Allow its row offers (rowAllow, null: Deny and Review… only), its Deny, whether
@@ -484,6 +568,18 @@ export const rowCases = [
   st({ choices: undefined }, { id: 'rq_row_start_old' }),
   { ...CX({}, { id: 'rq_row_start_failed' }), state: 'failed', failure: { why: 'x', retry: true } },
   CX({}, { id: 'rq_row_start_replaces', replaces: { id: 'rq_old', created: t('10:00:00'), line: REPLACES_LINE } }),
+  // a start whose Start accepts the sign-in it names (D268): Start on the row, with the warning — but not with the
+  // tile's trust line (the sheet's); one the connector serves (it names none); one that signs a needed sign-in in
+  st({ signInWithStart: true }, { id: 'rq_row_start_with' }),
+  st({ signInWithStart: true, signInTrust: { tile: 'apps/eui', basis: 'tb_7', ownerKind: 'person', owner: 'bob', editors: ['carol'], allowed: true },
+    choices: { harnesses: [{ ...HS[0], signInTrust: { tile: 'apps/eui', basis: 'tb_7', ownerKind: 'person', owner: 'bob', editors: ['carol'], allowed: true } }] } }, { id: 'rq_row_start_with_trust' }),
+  CX({ signInWithStart: true }, { id: 'rq_row_start_with_connector' }),
+  st({ signInWithStart: true, signIn: 'needed', choices: { harnesses: [{ ...HS[0], signIn: 'needed' }, HS[1]] } }, { id: 'rq_row_start_with_needed' }),
+  // a brief xbind marked xbin's standing lines at the end of (D270): the row's text is the agent's, measured alone — one that
+  // fits a phone's row though the lines don't, an xbin update brief, and one whose agent text is too long for the app's row
+  CX({ briefBy: 'agent+xbin', ...withStanding('Goal: tidy the dice page.\nDone when: it loads.') }, { id: 'rq_row_start_standing' }),
+  CX({ briefBy: 'xbin', ...withStanding(XBIN_BRIEF) }, { id: 'rq_row_start_standing_xbin' }),
+  CX({ briefBy: 'agent+xbin', ...withStanding(`Goal: ${'x'.repeat(420)}`) }, { id: 'rq_row_start_standing_long' }),
   // what a row never allows: a message (its own row, inPlace), a kind this chrome doesn't know
   msg({}, { id: 'rq_row_msg' }), { ...C({ id: 'rq_row_future' }), kind: 'something-new' },
 ];
@@ -492,17 +588,94 @@ rowCases.find((r) => r.id === 'rq_row_start_read').preview = { ...CX().preview, 
 out2.rowAllow = rowCases.map((json) => {
   const a = RW.rowAllow(json);
   const pick = json.kind === 'session' ? SW.pickOf(json) : null;
-  const rowBody = a && (a.seenText ? withSeenText(a.body, a.text) : a.body);
+  // (all of the row's text on screen — with xbin's standing lines drawn under it, where xbind marked them: rowSeen, D270)
+  const rowBody = a && (a.seenText ? withSeenText(a.body, SW.rowSeen(a, true)) : a.body);
   if (a) {
-    const sheet = SW.sheetBody(json, pick, a.text, W.approveBody(pick ? SW.picked(json, pick) : json, 'once'));
+    const sheet = SW.sheetBody(json, pick, SW.rowSeen(a, true), W.approveBody(pick ? SW.picked(json, pick) : json, 'once'));
     if (JSON.stringify(sheet) !== JSON.stringify(rowBody)) throw new Error(`${json.id}: the row's Allow sends ${JSON.stringify(rowBody)}, the sheet's ${JSON.stringify(sheet)}`);
   }
   return { json, allow: a, deny: RW.rowDeny({ kind: 'request', review: true }, json), app: !!(a && !a.tick && SW.appRowFits(a.text)), rowBody, boundText: SW.boundText(json),
     parts: SW.askedParts(json, NOW), signinDecision: SW.signinDecision(json) };
 });
+// a follow-up allowed on its row (inPlace): its text — of a continue whose brief xbind marked, what is above xbin's standing
+// lines, the lines its standing (D270) — and how much of it a row's Send says was on screen (rowSeen), clipped and whole
+out2.inPlace = [...startCases.map(([j]) => j), ...messageCases].map((json) => {
+  const x = SW.inPlace(json);
+  return { id: json.id, inPlace: x && { kind: x.kind, text: x.text, standing: x.standing || '', byXbin: x.byXbin }, seen: x ? [false, true].map((all) => SW.rowSeen(x, all)) : null };
+});
 out2.rowDeny = [[{ kind: 'changeset', review: true }, null], [{ kind: 'changeset', review: false }, null], [{ kind: 'retry' }, null], [{ kind: 'session' }, null]]
   .map(([row, req]) => ({ row, deny: RW.rowDeny(row, req) }));
 out2.freshHome = 'A fresh home here: nothing from your home is visible to this tile.';
+
+// ---- deny with words; several of Waiting for you decided at once (D269; web/agent-decide-words.js) ----
+// The words of "Ask for changes…" and what a note may be (noteOf: xbind's bound and refusals), and the selection model
+// over a list as the web's rows draw it (agent-row-words.js rows): what each row may be selected for (pickable), Select
+// all, the runs of one conversation and their Select these, the bar for selections — its sign-in warning with the
+// starts that carry the person's sign-in (carries) — and a group decision's outcome.
+const D = (id, created, session, base) => ({ ...base, id, created: t(created), ...(session ? { session } : {}) });
+// (another saved sign-in for the second start: si_7, the person's "Home")
+const HS7 = { ...HS[0], signInId: 'si_7' };
+export const decideRequests = [
+  D('rq_d_call', '10:01:00', 'h1', C()),
+  D('rq_d_with', '10:02:00', 'h1', st({ signInWithStart: true })),
+  D('rq_d_with2', '10:03:00', 'h1', st({ signInWithStart: true, signInId: 'si_7', choices: { harnesses: [HS7, HS[1]] } }, { tile: 'apps/two' })),
+  D('rq_d_with3', '10:03:30', 'h1', st({ signInWithStart: true }, { tile: 'apps/three' })),
+  D('rq_d_tick', '10:04:00', 'h2', st({})), // an older xbind's start: its row's tick (D267)
+  D('rq_d_long', '10:05:00', 'h2', call({ body: 'é😀ab'.repeat(1100), bodySize: Buffer.byteLength('é😀ab'.repeat(1100)) })),
+  D('rq_d_trust', '10:05:30', 'h2', rowCases.find((r) => r.id === 'rq_row_start_with_trust')),
+  D('rq_d_mcp', '10:06:00', '', mcp()),
+  D('rq_d_msg', '10:07:00', 'h3', msg()),
+];
+const decideSets = [{ ...dice(), created: t('10:08:00') }];
+const decideStore = { requests: decideRequests, changesets: decideSets, state: S() };
+const dRows = RW.rows(decideStore);
+// each row's own state as the web's list holds it: 'send' where all of its text is on screen (whole on the row), 'show'
+// where Show all is still needed
+const dState = (r) => { const d = r.inline || r.allow; return d && d.text && !SW.rowText(d.text, false, !!d.byXbin).whole ? 'show' : 'send'; };
+const dKinds = new Map(dRows.map((r) => [r.id, DW.pickable(r, dState(r))]).filter(([, k]) => k));
+const dSession = (id) => String((decideRequests.find((x) => x.id === id) || {}).session || '');
+const dGroups = DW.groupsOf(dRows, dSession);
+const rowById = (id) => dRows.find((r) => r.id === id);
+const barCase = (selected, ticked = []) => ({ selected, ticked,
+  bar: DW.barFor(dRows, new Set(selected), dKinds, (id) => DW.carries(rowById(id), ticked.includes(id))) });
+out2.decide = {
+  noteMax: DW.NOTE_MAX,
+  note: { ...DW.NOTE, long: DW.NOTE.long(2400) },
+  notes: ['', '   ', 'Use the staging table.', '  Use the staging table.\n\tNot the live one.  ', 'a\u0007b', 'cr\rlf', 'x'.repeat(2000), 'x'.repeat(2001), 'é'.repeat(1000), 'é'.repeat(1001),
+    ' spaced　', 'zero​width', 'nul\u0000'].map((text) => ({ text, ...DW.noteOf(text) })),
+  group: [1, 2, 6].map((n) => ({ n, selectAll: DW.GROUP.selectAll(n), from: DW.GROUP.from(n), allow: DW.GROUP.allow(n), deny: DW.GROUP.deny(n), notAll: DW.GROUP.notAll(n),
+    allowed: DW.GROUP.allowed(n), denied: DW.GROUP.denied(n), stopped: DW.GROUP.stopped(n), gone: DW.GROUP.gone(n), signin: DW.GROUP.signin(n), risk: DW.GROUP.risk(n) })),
+  words: { select: DW.GROUP.select, selectThese: DW.GROUP.selectThese, clear: DW.GROUP.clear, changed: DW.GROUP.changed('Start a tile agent in apps/eui', 'the session changed'), changedBare: DW.GROUP.changed('x', '') },
+  requests: decideRequests, changesets: decideSets, // (as xbind answers them: the app's own rows are made of the same — DelegationDecideWordsTests)
+  // the rows as the web's list draws them, apart from what the app's own rows are made of (the same requests)
+  rows: dRows.map((r) => ({ id: r.id, kind: r.kind, title: r.title, deny: r.deny, stopped: r.stopped,
+    allow: r.allow ? { kind: r.allow.kind, body: r.allow.body, text: r.allow.text, byXbin: !!r.allow.byXbin, signin: r.allow.signin ? r.allow.signin.id : '', tick: r.allow.tick ? r.allow.tick.id : '' } : null,
+    inline: r.inline ? { kind: r.inline.kind, body: r.inline.body, text: r.inline.text, byXbin: !!r.inline.byXbin } : null,
+    state: dState(r), pick: dKinds.get(r.id) || '', carries: [DW.carries(r, false), DW.carries(r, true)], session: dSession(r.id) })),
+  selectAll: DW.selectAll(dRows, dKinds).map((r) => r.id),
+  groups: dGroups.map((g) => ({ ...g, these: DW.selectThese(g, dRows, dKinds).map((r) => r.id) })),
+  bars: [
+    barCase([]), barCase(['rq_d_call']),
+    barCase(['rq_d_call', 'rq_d_mcp']), // nothing on the sign-in
+    barCase(['rq_d_with', 'rq_d_with3']), // two starts on one sign-in
+    barCase(['rq_d_call', 'rq_d_with', 'rq_d_with2', 'rq_d_with3']), // three on two sign-ins
+    barCase(['rq_d_with', 'rq_d_tick'], ['rq_d_tick']), barCase(['rq_d_with', 'rq_d_tick']), // an older start's tick, ticked and not
+    barCase(['rq_d_with', 'pl_dice']), // a plan among them: Deny selected only
+    barCase(['rq_d_trust', 'rq_d_call']), // a start only the sheet decides: Deny selected only
+    barCase(DW.selectAll(dRows, dKinds).map((r) => r.id)),
+    barCase(['rq_d_with', 'gone_id']), // an id no row has any more
+  ],
+  // while the agent is stopped no row offers Allow: what each may then be selected for
+  stoppedPick: RW.rows(decideStore, 'paused').map((r) => [r.id, DW.pickable(r, 'send')]),
+  outcomes: [
+    [{ verb: 'allow', title: 'a', ok: true }, { verb: 'allow', title: 'b', ok: true }],
+    [{ verb: 'deny', title: 'a', ok: true }, { verb: 'deny', title: 'b', ok: false, gone: true, error: 'it is no longer pending' }],
+    [{ verb: 'allow', title: 'Start a tile agent in apps/eui', ok: false, changed: true, error: 'the session changed' }, { verb: 'allow', title: 'b', ok: true },
+      { verb: 'allow', title: 'c', ok: false, error: '' }],
+    [{ verb: 'allow', title: 'a', ok: true }, { verb: 'allow', title: 'b', ok: false, stopped: 'paused' }, { verb: 'allow', title: 'c', ok: false, stopped: true }],
+    [],
+  ].map((results) => ({ results, parts: DW.outcome(results) })),
+};
 
 // ---- a session the person's workspace agent started that waits for their sign-in (D267; agent-start-words.js batch) ----
 const signinSessions = [
@@ -537,11 +710,16 @@ for (const c of plans) {
   const every = c.items.filter((it) => P.canTick(c, c.items.map((x) => x.n), it)).map((it) => it.n);
   out.plans.push({ json: c, need: W.needChangeTitle(c), askedWords: P.askedWords(c), waitingWords: P.waitingWords(c),
     items: c.items.map((it) => ({ tag: W.kindTag(it.kind), known: P.knownKind(it.kind), result: W.resultOf(it), before: W.stateText(it, 'before'), after: W.stateText(it, 'after'), neededBy: P.neededBy(c, it.n),
-      start: it.kind === 'agent.start' ? P.startRows(it) : null })),
+      start: it.kind === 'agent.start' ? P.startRows(it) : null, briefShown: it.kind === 'agent.start' ? [false, true].map((all) => W.briefShown(P.startRows(it), all)) : null })),
     ticks, words: P.planWords(c, ticks), none: P.planWords(c, []).apply,
     lines: c.items.map((it) => ({ state: P.lineState(it), can: P.canTick(c, ticks, it), alone: P.canTick(c, [], it), notes: P.lineNotes(c, it),
       off: P.setTick(c, ticks, it.n, false), on: P.setTick(c, ticks, it.n, true) })),
     kept: [c.items.map((it) => it.n), [3, 4, 5], [1, 2, 3], [6]].map((k) => P.keepTicks(c, k)),
+    // the start lines' sign-ins (D268): which name one, what Apply sends of them and the footer's count — as it opens,
+    // every line ticked, one opted out, a trust line ticked, an older line's own tick
+    namesSignin: c.items.map((it) => P.namesSignin(it)),
+    signin: !c.items.some((it) => it.kind === 'agent.start' && it.start && it.start.signInId) ? null : [ticks, c.items.map((it) => it.n)].flatMap((tk) => [{}, { 1: { without: true } }, { 3: { trust: true } }, { 2: { without: true }, 3: { trust: true, without: true } }, { 6: { signin: true } }]
+      .map((lines) => { const count = P.signinCount(c, tk, lines); return { ticks: tk, lines, sends: P.signinLines(c, tk, lines), count, foot: count ? P.SIGNIN_FOOT(count) : '' }; })),
     // after Apply: does the review close itself? — what was ticked, every line that can be, and a failure
     closes: [[ticks, 0], [every, 0], [every, every[0] || 0], [[], 0]].map(([chosen, failAt]) => { const json = decided(c, chosen, failAt); return { json, chosen, want: P.closesItself(json, chosen) }; }) });
 }
@@ -553,7 +731,9 @@ for (const r of requests) {
     bodies: [W.approveBody(r, 'once'), W.approveBody(r, 'call'), W.approveBody(r, 'tile'), W.approveBody(r, 'call', 'hour'), W.approveBody(r, 'tile', 'always')],
     tool: [W.allowLabel(r, 'tool'), W.allowSpoken(r, 'tool'), W.approveBody(r, 'tool'), W.approveBody(r, 'tool', 'hour')],
     // the app's Allow of a start (no picks): with its brief as the sheet shows it — clipped, and after Show all (D252)
-    seenBodies: r.kind === 'session' ? [false, true].map((all) => withSeenText(W.approveBody(r, 'once'), W.clipText(W.sessionRows(r).brief, all).text)) : null,
+    seenBodies: r.kind === 'session' ? [false, true].map((all) => withSeenText(W.approveBody(r, 'once'), W.briefShown(W.sessionRows(r), all).text)) : null,
+    // the brief as the sheet draws it (D270): the box, clipped; xbin's standing lines under it; how much is on screen
+    briefShown: r.kind === 'session' ? [false, true].map((all) => W.briefShown(W.sessionRows(r), all)) : null,
     net: r.kind === 'web' ? W.webRows(r) : r.kind === 'mcp' ? W.mcpRows(r) : null,
     wider: W.widerWords(r), session: r.kind === 'session' ? { ...W.sessionRows(r), runs: W.sessionRows(r).signin?.offer ? offerWords(W.sessionRows(r).signin).runs : '', trustWhose: r.preview?.session?.signInTrust ? trustWords(r.preview.session.signInTrust, '', '', true).whose : '' } : null, settled: W.settled(r), asked: W.asked(r, NOW), card: W.requestCard(r, NOW) });
 }
@@ -596,6 +776,7 @@ const bridgeCorpus = [
 
 out.bridge = bridgeCorpus.map((msg) => ({ msg, out: W.pageMessage(msg) }));
 out.small = {
+  standing: { ...W.STANDING, lines: W.standingLines(`\n\n${STANDING_BLOCK}`), block: STANDING_BLOCK },
   left: [0, 59e3, 60e3, 59 * 60e3, 3600e3, 3660e3, 47 * 3600e3 + 59 * 60e3, 48 * 3600e3, 7 * 86400e3].map((ms) => [ms, W.left(ms)]),
   bytes: [0, 1, 48, 1023, 1024, 1536, 10239, 10240, 14336, 1048575, 1048576, 3355443].map((n) => [n, W.bytes(n)]),
   admins: [[], ['A'], ['A', 'B'], ['A', 'B', 'C', 'D']].map((n) => [n, W.admins(n)]),
@@ -673,7 +854,26 @@ export const demo = {
     .map((id) => rowCases.find((r) => r.id === id)), startCases.map(([j]) => j).find((r) => r.id === 'rq_st_signed_out')],
   rowsPlan: byId(plans, 'pl_dice'),
   rowsSignins: signinList,
+  // -XbinAgentDemo signin (D268): starts whose Start accepts the sign-in they name — one its row starts with the warning,
+  // one with the tile's trust line (Review…), the sheet's pickers (Codex: none named; Gemini CLI: a needed sign-in), and
+  // a Try again of one; "Ask for changes…" on any of them (D269)
+  // …and a start whose brief ends with xbin's standing lines, marked (D270: one closed element under the agent's text)
+  signin: ['rq_row_start_with', 'rq_row_start_with_trust', 'rq_st_with', 'rq_st_with_needed', 'rq_row_start_standing']
+    .map((id) => [...rowCases, ...startCases.map(([j]) => j)].find((r) => r.id === id)),
+  signinFailed: startCases.map(([j]) => j).filter((r) => r.id === 'rq_st_with_failed'),
+  // -XbinAgentDemo select (D269): several to decide at once — starts on two of the person's sign-ins, one an older xbind
+  // filed (its row's tick), a call, a long body, a start only its sheet decides, a tool, a message — runs of one
+  // conversation; and a plan
+  select: decideRequests,
+  selectPlan: decideSets[0],
+  // -XbinAgentDemo plan-signin (D268): a plan whose start lines run on the person's sign-in — Apply accepts it for each
+  // (plans['plan-signin'] below)
+  withSignins: { available: true, harnesses: [
+    { id: 'claude', name: 'Claude Code', signins: [{ id: 'si_9', harness: 'claude', name: 'Work', kind: 'setup-token', default: true }, { id: 'si_7', harness: 'claude', name: 'Home', kind: 'setup-token', default: false }] },
+    { id: 'codex', name: 'Codex', signins: [] },
+    { id: 'gemini', name: 'Gemini CLI', signins: [{ id: 'si_1', harness: 'gemini', name: 'Personal', kind: 'setup-token', default: true }] }] },
 };
+demo.plans['plan-signin'] = byId(plans, 'pl_signin');
 const Q3 = '"'.repeat(3);
 export function demoSwift() {
   const json = JSON.stringify(demo, null, 1);

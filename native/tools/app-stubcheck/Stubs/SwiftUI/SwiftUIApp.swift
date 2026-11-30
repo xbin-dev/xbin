@@ -156,6 +156,11 @@ extension View {
     public func preferredColorScheme(_ colorScheme: ColorScheme?) -> some View { _V(self) }
 }
 
+// "Ask for changes…"'s field (Shell/AgentDecide.swift, D269): Return is a new line.
+public struct TextEditor: _Leaf {
+    public init(text: Binding<String>) {}
+}
+
 // The panels, Home and the screens (Shell/PanelStack.swift, Shell/Screens).
 extension TextField where Label == Text {
     public init(_ titleKey: LocalizedStringKey, text: Binding<String>, prompt: Text?) {}

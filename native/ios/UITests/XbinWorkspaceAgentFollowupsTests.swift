@@ -222,14 +222,21 @@ final class XbinWorkspaceAgentFollowupsTests: XCTestCase {
         e.expect(needs, 60, "Home's Needs you")
         needs.tap()
         let send = e.app.buttons.matching(identifier: "inbox-send:rq_m").firstMatch
-        e.expect(send, 30, "a short message's Send on its row")
-        XCTAssertFalse(send.isEnabled, "not armed when the list shows")
-        XCTAssertTrue(e.element("inbox-text:rq_m").label.contains("Fix the stray O in the corner."), "all of its text on the row")
-        XCTAssertTrue(e.app.buttons.matching(identifier: "inbox-send:rq_st_cont").firstMatch.exists, "a follow-up that continues a session, likewise")
+        // (a lazy list whose rows are taller since D269 — a box, Ask for changes…: the row exists once scrolled to)
         // (the oldest first: the start that didn't open leads)
         let retry = e.app.buttons.matching(identifier: "inbox-retry:rq_st_failed").firstMatch
-        XCTAssertTrue(retry.exists, "the start that didn't open")
+        e.expect(retry, 30, "the start that didn't open")
+        // the rows' buttons are armed together a moment after the list shows: the first decision row's, on the first screen
+        let firstDeny = e.app.buttons.matching(identifier: "inbox-deny:rq_st").firstMatch
+        e.expect(firstDeny, 10, "the first row that decides")
+        XCTAssertFalse(firstDeny.isEnabled, "not armed when the list shows")
         XCTAssertTrue(retry.label.contains("Didn't start: Start a tile agent in Eui") && retry.label.contains("Try again"), retry.label)
+        let cont = e.app.buttons.matching(identifier: "inbox-send:rq_st_cont").firstMatch
+        e.fuReveal(cont, up: false)
+        XCTAssertTrue(cont.exists, "a follow-up that continues a session, likewise")
+        e.fuReveal(send, up: false)
+        e.expect(send, 30, "a short message's Send on its row")
+        XCTAssertTrue(e.element("inbox-text:rq_m").label.contains("Fix the stray O in the corner."), "all of its text on the row")
         e.shot("followups-09-needs-you")
         XCTAssertTrue(e.until(20) { send.isEnabled }, "it arms")
         send.tap()
@@ -346,7 +353,7 @@ final class XbinWorkspaceAgentFollowupsTests: XCTestCase {
             shot("message-clipped")
             close()
             e.app.buttons["Needs you"].tap()
-            e.expect(e.app.buttons.matching(identifier: "inbox-send:rq_m").firstMatch, 30, "the rows")
+            e.expect(e.app.buttons.matching(identifier: "inbox-retry:rq_st_failed").firstMatch, 30, "the rows")
             shot("needs-you")
             e.app.buttons["Done"].tap()
             e.app.terminate()
@@ -384,12 +391,14 @@ extension E2E {
     func fuScrollTo(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         let top = self.element("approval-bar"), deny = app.buttons.matching(identifier: "approval-deny").firstMatch
         let note = self.element("approval-note")
+        // (the decision bar's "Ask for changes…" sits above Deny where the xbind takes a denial's words: D269)
+        let ask = app.buttons.matching(identifier: "approval-ask-changes").firstMatch
         let window = app.windows.firstMatch.frame
         var tries = 0
         while element.exists, !element.isHittable, tries < 60 {
             let x = top.exists ? top.frame.midX : window.midX
-            // the decision bar's top: its note (what holds Allow back) when it has one, else Deny
-            let barTop = min(deny.exists ? deny.frame.minY : window.height, note.exists ? note.frame.minY : window.height)
+            // the decision bar's top: its note (what holds Allow back) when it has one, Ask for changes…, else Deny
+            let barTop = min(deny.exists ? deny.frame.minY : window.height, note.exists ? note.frame.minY : window.height, ask.exists ? ask.frame.minY : window.height)
             var from = barTop < window.height ? barTop - 24 : window.height * 0.7
             var to = top.exists ? top.frame.maxY + 24 : window.height * 0.2
             if from - to < 40 { from = window.height * 0.7; to = window.height * 0.2 } // (no room: the old way)
@@ -403,9 +412,20 @@ extension E2E {
     /// Scrolls the list in front (Needs you: a lazy list) until `element`
     /// is there and can be tapped — down the list, or back `up`.
     func fuReveal(_ element: XCUIElement, up: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        // A row's own frame says which way it is, once the list has made it; and a frame wholly outside the window is
+        // never asked whether it can be tapped (a row a lazy list scrolled out has no activation point, and asking fails
+        // the test). Without a frame yet, the way the caller says.
+        let w = app.windows.firstMatch.frame
         var tries = 0
-        while !(element.exists && element.isHittable), tries < 12 {
-            let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.35 : 0.7)), b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.7 : 0.35))
+        while tries < 12 {
+            var upward = up
+            if element.exists {
+                let f = element.frame
+                let off = f.isEmpty || f.minY >= w.maxY || f.maxY <= w.minY
+                if !off, element.isHittable { break }
+                if !f.isEmpty { if f.minY >= w.maxY - 40 { upward = false } else if f.maxY <= w.minY + 100 { upward = true } }
+            }
+            let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: upward ? 0.35 : 0.7)), b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: upward ? 0.7 : 0.35))
             a.press(forDuration: 0.05, thenDragTo: b)
             tries += 1
         }

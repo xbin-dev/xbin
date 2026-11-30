@@ -44,6 +44,21 @@ import XbinCore
 //               Every text an approval binds is held to all of it, as xbind
 //               holds it (`rows-paused`: the same, the agent paused — no row
 //               offers Allow, Deny stays)
+//   signin      starts whose Start accepts the sign-in they name (D268): a
+//               row that starts one with the warning, one with the tile's
+//               trust line (Review…), a sheet with the pickers (Codex names
+//               none; Gemini CLI signs a needed sign-in in) and a Try again
+//               of one; an approve that says the word is held to the sign-in
+//               shown, as xbind holds it (400 without, 409 another)
+//   select      several to decide at once (D269): starts on two of the
+//               person's sign-ins, one an older xbind filed, a call, a long
+//               body, a start only its sheet decides, a tool, a message — in
+//               runs of one conversation — and a plan
+//   plan-signin a plan whose start lines run on the person's sign-in (D268):
+//               Apply accepts it for each; its `signin` and `seen` are held
+//               to the lines as xbind holds them
+// Any demo's Deny and Reject keep the person's words (D269): the request's
+// settled line says it was denied with a note.
 
 #if DEBUG
 @MainActor
@@ -76,7 +91,8 @@ final class AgentDemo {
         data = (try? JSONValue(parsing: AgentDemoData.json)) ?? .null
         let pick: [String: String] = ["setup": "never-on-admin", "setup-who": "nobody-chosen", "off": "off", "nomodel": "no-model",
                                       "locked": "locked", "older": "older", "held": "held-other", "none": "admin-without-one",
-                                      "paused": "paused", "grants": "page", "net": "page", "followups": "page", "rows": "page", "rows-paused": "paused"]
+                                      "paused": "paused", "grants": "page", "net": "page", "followups": "page", "rows": "page", "rows-paused": "paused",
+                                      "signin": "page", "select": "page"]
         let chosen = data["states"]?[pick[name] ?? "page"]
         state = chosen?["state"]?.objectValue ?? [:]
         llm = chosen?["llm"] ?? ["configured": true]
@@ -142,6 +158,38 @@ final class AgentDemo {
             }
             state["canAdminChanges"] = true
         }
+        if name == "signin" {
+            // asked a moment ago, oldest first, a day to decide; the Try again a moment before
+            let now = Date()
+            requests = (data["signin"]?.arrayValue ?? []).compactMap(\.objectValue).enumerated().map { i, r in
+                var r = r
+                r["created"] = .string(DelegateTime.rfc3339(now.addingTimeInterval(Double(-300 + i * 20))))
+                r["expires"] = .string(DelegateTime.rfc3339(now.addingTimeInterval(86_400 - 300)))
+                return r
+            }
+            failed = (data["signinFailed"]?.arrayValue ?? []).compactMap(\.objectValue).map { r in
+                var r = r
+                r["created"] = .string(DelegateTime.rfc3339(now.addingTimeInterval(-600)))
+                r["expires"] = .string(DelegateTime.rfc3339(now.addingTimeInterval(86_400 - 600)))
+                return r
+            }
+        }
+        if name == "select" {
+            // the corpus's order kept, asked minutes ago; the plan last
+            let now = Date()
+            let list = (data["select"]?.arrayValue ?? []).compactMap(\.objectValue)
+            requests = list.enumerated().map { i, r in
+                var r = r
+                r["created"] = .string(DelegateTime.rfc3339(now.addingTimeInterval(Double(-600 + i * 30))))
+                r["expires"] = .string(DelegateTime.rfc3339(now.addingTimeInterval(86_400 - 600)))
+                return r
+            }
+            if var cs = data["selectPlan"]?.objectValue {
+                cs["created"] = .string(DelegateTime.rfc3339(now.addingTimeInterval(-10)))
+                cs["expires"] = .string(DelegateTime.rfc3339(now.addingTimeInterval(7 * 86_400 - 10)))
+                changesets = [cs]
+            }
+        }
         if let plan = data["plans"]?[name]?.objectValue {
             // a plan to review (D238): as an admin who never opted in, as a
             // person who is no admin, or as an admin asked by someone else
@@ -189,7 +237,8 @@ final class AgentDemo {
         case ("GET", "/api/xbin/components"): return ok([])
         case ("GET", "/api/xbin/agent/providers"): return ok([])
         case ("GET", "/api/xbin/agent/signins"):
-            return name == "followups" ? ok(data["signins"] ?? .object([:])) : name.hasPrefix("rows") ? ok(data["rowsSignins"] ?? .object([:])) : err(404, ["error": "not in the demo"])
+            return name == "followups" ? ok(data["signins"] ?? .object([:])) : name.hasPrefix("rows") ? ok(data["rowsSignins"] ?? .object([:]))
+                : ["signin", "select", "plan-signin"].contains(name) ? ok(data["withSignins"] ?? .object([:])) : err(404, ["error": "not in the demo"])
         case ("GET", "/api/xbin/term/sessions"): return ok([])
         case ("GET", "/api/xbin/agent/prefs"): return ok(["agentSessions": .object(prefs)])
         case ("PUT", "/api/xbin/agent/prefs"):
@@ -212,6 +261,8 @@ final class AgentDemo {
                 // a start that failed: read, or tried again — a ticket again (xbind's retry)
                 if req.method == "GET" { return ok(.object(failed[f])) }
                 guard verb == "retry", failed[f]["state"] == "failed" else { return err(409, ["error": "it can't be tried again"]) }
+                // decided like an approval: the sign-in its sheet named, unless started without (D268)
+                if let refused = Self.signinRefusal(failed[f], body) { return err(refused.status, refused.body) }
                 failed[f]["state"] = "approved"
                 failed[f]["decided"] = .string(DelegateTime.rfc3339(Date()))
                 return ok(["request": .object(failed[f])])
@@ -221,9 +272,13 @@ final class AgentDemo {
             guard requests[i]["state"] == "pending" else { return err(409, ["error": "no longer pending"]) }
             if verb == "deny" {
                 requests[i]["state"] = "denied"
+                // the person's words for their agent (D269): kept with the decision
+                if let n = body["note"]?.stringValue, !n.isEmpty { requests[i]["note"] = .string(n) }
             } else if verb == "approve" {
                 // xbind's rule for a text: all of it on screen, or nothing decided (D252, D253)
                 if let refused = Self.textRefusal(requests[i], body) { return err(refused.status, refused.body) }
+                // …and for a start whose Start accepts the sign-in it names: the one its sheet showed (D268)
+                if let refused = Self.signinRefusal(requests[i], body) { return err(refused.status, refused.body) }
                 let grant = body["grant"]?.stringValue ?? "once"
                 requests[i]["state"] = "approved"
                 requests[i]["grant"] = .string(grant)
@@ -249,6 +304,7 @@ final class AgentDemo {
             switch verb {
             case "reject":
                 changesets[i]["state"] = "rejected"
+                if let n = body["note"]?.stringValue, !n.isEmpty { changesets[i]["note"] = .string(n) } // (D269)
                 return ok(.object(changesets[i]))
             case "ask":
                 // the lines that need an admin go to the admins: marked "asked"
@@ -263,6 +319,16 @@ final class AgentDemo {
                 // personal lines need nothing
                 let ticked = (body["items"]?.arrayValue ?? []).compactMap { $0.intValue.map(Int.init) }
                 let items = (changesets[i]["items"]?.arrayValue ?? []).compactMap(\.objectValue)
+                // the start lines whose sign-in goes in, held to what each line names (D268, plan-seen)
+                for n in (body["signin"]?.arrayValue ?? []).compactMap({ $0.intValue.map(Int.init) }) {
+                    guard ticked.contains(n), let it = items.first(where: { Int($0["n"]?.intValue ?? 0) == n }), it["kind"] == "agent.start" else {
+                        return err(400, ["error": .string("line \(n) is not a tile agent's start you chose to apply: nothing to tick there")])
+                    }
+                    if let seen = body["seen"]?[String(n)], seen["signInId"]?.stringValue != it["start"]?["signInId"]?.stringValue {
+                        return err(409, ["error": .string("line \(n) names another saved sign-in than your review showed: look again — nothing was applied"),
+                                         "changed": "signin", "reload": true])
+                    }
+                }
                 let admin = items.contains { ticked.contains(Int($0["n"]?.intValue ?? 0)) && $0["admin"] == true }
                 if admin, body["password"]?.stringValue != Self.password {
                     return err(403, ["error": body["password"] == nil ? "a recent sign-in is needed" : "wrong password", "stepUp": "password"])
@@ -328,10 +394,31 @@ final class AgentDemo {
         return nil
     }
 
+    /// What xbind answers an approve of a start whose Start accepts the
+    /// sign-in it names (D268, internal/server signinstrust.go): an approval
+    /// that says the word says which sign-in its sheet showed (400 without),
+    /// and only the one offered now for the coding agent picked (409 {changed:
+    /// signin, reload} for another). nil: decided — an older client's, as before.
+    private static func signinRefusal(_ r: [String: JSONValue], _ body: JSONValue) -> (status: Int, body: JSONValue)? {
+        let s = r["preview"]?["session"]
+        guard r["kind"] == "session", s?["signInWithStart"] == true, body["knows"]?.arrayValue?.contains("signin-with-start") == true else { return nil }
+        guard let seen = body["seen"]?["signInId"]?.stringValue else {
+            return (400, ["error": "an approval that knows \"signin-with-start\" says which saved sign-in its sheet named: seen {signInId, net} — \"\" for none"])
+        }
+        let provider = s?["provider"]?.stringValue ?? ""
+        let harness = body["harness"]?.stringValue ?? provider
+        let h = s?["choices"]?["harnesses"]?.arrayValue?.first { $0["id"]?.stringValue == harness }
+        let offered = (h?["signInId"]?.stringValue).flatMap { $0.isEmpty ? nil : $0 } ?? (harness == provider ? s?["signInId"]?.stringValue ?? "" : "")
+        guard seen == offered else {
+            return (409, ["error": "the saved sign-in this start would use isn't the one your sheet showed: look again — nothing was decided", "changed": "signin", "reload": true])
+        }
+        return nil
+    }
+
     /// The state with its counts as they are now.
     private var stateNow: JSONValue {
         var s = state
-        if name == "grants" || name == "net" || name == "followups" || name.hasPrefix("plan") || name.hasPrefix("rows") {
+        if name == "grants" || name == "net" || name == "followups" || name.hasPrefix("plan") || name.hasPrefix("rows") || name == "signin" || name == "select" {
             s["pendingRequests"] = .int(Int64(requests.filter { $0["state"] == "pending" }.count))
             s["openChangeSets"] = .int(Int64(changesets.filter { $0["state"] == "proposed" }.count))
             s["standingApprovals"] = .int(Int64(approvals.count))

@@ -970,9 +970,16 @@ struct AgentLauncher: View {
                             VStack(alignment: .leading) {
                                 Text(verbatim: h.name.isEmpty ? h.preview : h.name).lineLimit(2)
                                 Text(verbatim: "\(h.provider) · \(h.turns) turns").font(.caption).foregroundStyle(.secondary)
+                                // a resume xbind would refuse (D271): its words, and nothing to tap — the coding agent's own
+                                // copy of the conversation isn't in the home a session gets now
+                                if !h.resumeGone.isEmpty {
+                                    Text(verbatim: "Can't be resumed: \(h.resumeGone)").font(.caption).foregroundStyle(XbinColor.warn)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .accessibilityIdentifier("agent-resume-gone")
+                                }
                             }
                         }
-                        .disabled(!h.loadable || model.starting)
+                        .disabled(!h.resumable || model.starting)
                     }
                 }
             }

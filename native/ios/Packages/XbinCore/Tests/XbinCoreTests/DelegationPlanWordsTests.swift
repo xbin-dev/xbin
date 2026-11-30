@@ -43,6 +43,11 @@ import Testing
                     #expect(rows.modeTag == s(ws["mode"], "tag") && rows.modeText == s(ws["mode"], "text") && rows.modeName == s(ws["mode"], "name"), "\(id) \(it.n): mode")
                     #expect(s(ws["mode"], "tone") == "" && ws["danger"] == nil && rows.modeTag == s(ws["mode"], "tag") && rows.modeText == s(ws["mode"], "text"), "\(id) \(it.n): the mode, a fact (D251)")
                     #expect(rows.briefBy == s(ws, "briefBy"), "\(id) \(it.n): who wrote the brief")
+                    #expect(rows.briefText == s(ws, "briefText") && rows.standing == s(ws, "standing"), "\(id) \(it.n): the standing lines apart")
+                    for (all, w) in zip([false, true], want["briefShown"]?.arrayValue ?? []) {
+                        let b = DelegationWords.briefShown(rows, all: all)
+                        #expect(b.text == s(w, "text") && b.box == s(w, "box") && b.standing == s(w, "standing") && b.clipped == w["clipped"]?.boolValue, "\(id) \(it.n): briefShown")
+                    }
                 }
             }
             let who = id
@@ -73,6 +78,20 @@ import Testing
             let keeps: [[Int]] = [cs.items.map(\.n), [3, 4, 5], [1, 2, 3], [6]]
             for (k, want) in zip(keeps, c["kept"]?.arrayValue ?? []) {
                 #expect(PlanWords.keepTicks(cs, ticks: k) == ints(want), "\(who): kept \(k)")
+            }
+            // the start lines' sign-ins (D268): which name one, what Apply sends of them, and the footer's count
+            #expect(cs.items.map(PlanWords.namesSignin) == (c["namesSignin"]?.arrayValue ?? []).compactMap(\.boolValue), "\(who): namesSignin")
+            for x in c["signin"]?.arrayValue ?? [] {
+                var lines: [Int: PlanWords.LineSignin] = [:]
+                for (k, l) in x["lines"]?.objectValue ?? [:] {
+                    lines[Int(k) ?? 0] = .init(without: l["without"]?.boolValue == true, signin: l["signin"]?.boolValue == true, trust: l["trust"]?.boolValue == true)
+                }
+                let tk = ints(x["ticks"])
+                let got = PlanWords.signinLines(cs, ticks: tk, lines: lines), want = x["sends"]
+                let seen = Dictionary(uniqueKeysWithValues: (want?["seen"]?.objectValue ?? [:]).map { (Int($0.key) ?? 0, $0.value["signInId"]?.stringValue ?? "") })
+                #expect(got.signin == ints(want?["signin"]) && got.trust == ints(want?["trust"]) && got.seen == seen, "\(who) \(tk) \(lines): \(got)")
+                let n = PlanWords.signinCount(cs, ticks: tk, lines: lines)
+                #expect(Int64(n) == x["count"]?.intValue && (n > 0 ? PlanWords.signinFoot(n) : "") == s(x, "foot"), "\(who) \(tk) \(lines): \(n)")
             }
             // after Apply: the review closes itself only when every chosen line was applied and nothing waits
             let closes = try #require(c["closes"]?.arrayValue)
