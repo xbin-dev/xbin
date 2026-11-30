@@ -169,9 +169,9 @@ struct AgentChangeSetSheet: View {
         }
         // the ticked lines on the person's sign-in, said once more beside Apply (D268): Apply is the acceptance for each
         if onSignin > 0 {
-            AgentChipFlow(spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
                 AgentTag(text: "YOUR SIGN-IN", symbol: "exclamationmark.triangle", tone: "danger")
-                Text(verbatim: PlanWords.signinFoot(onSignin)).font(.callout.weight(.semibold))
+                Text(verbatim: PlanWords.signinFoot(onSignin)).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 14).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)

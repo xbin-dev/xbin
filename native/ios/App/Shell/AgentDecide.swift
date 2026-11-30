@@ -36,13 +36,11 @@ struct AgentSignInWarning: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("\(id)-signin-opted-out")
             } else {
+                // (the badge, the fact, the sign-in's name — each its own element; the fact wraps on a phone, never runs out)
                 VStack(alignment: .leading, spacing: 6) {
-                    AgentChipFlow(spacing: 6) {
-                        AgentTag(text: "YOUR SIGN-IN", symbol: "exclamationmark.triangle", tone: "danger")
-                        Text(verbatim: words.fact).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                        if !name.isEmpty { AgentTag(text: name, symbol: "key") }
-                        if !name.isEmpty, !refused.isEmpty { AgentTag(text: refused, symbol: "exclamationmark.triangle", tone: "danger") }
-                    }
+                    AgentTag(text: "YOUR SIGN-IN", symbol: "exclamationmark.triangle", tone: "danger")
+                    Text(verbatim: words.fact).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                    if !name.isEmpty { AgentChips(chips: [], signInName: name, signInRefused: refused) }
                     Text(verbatim: words.risk).font(.caption).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(8)
@@ -150,9 +148,10 @@ struct AgentSelectionBar: View {
         VStack(alignment: .leading, spacing: 8) {
             if let w = bar.signin {
                 VStack(alignment: .leading, spacing: 4) {
+                    AgentTag(text: "YOUR SIGN-IN", symbol: "exclamationmark.triangle", tone: "danger")
+                    Text(verbatim: w.fact).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                    // a chip per distinct sign-in the selection runs on
                     AgentChipFlow(spacing: 6) {
-                        AgentTag(text: "YOUR SIGN-IN", symbol: "exclamationmark.triangle", tone: "danger")
-                        Text(verbatim: w.fact).font(.callout.weight(.semibold)).accessibilityIdentifier("inbox-bar-signin-fact")
                         ForEach(w.ids, id: \.self) { sid in
                             let n = names(sid)
                             if !n.isEmpty { AgentTag(text: n, symbol: "key") }

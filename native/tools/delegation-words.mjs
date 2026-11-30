@@ -247,7 +247,7 @@ export const audit = [
 ];
 
 const S = (o = {}) => ({ user: 'ana', workspace: true, paused: false, adminChanges: false, canAdminChanges: false, pendingRequests: 2, standingApprovals: 1, openChangeSets: 1, access: true, agent: 'xbin/wsagent', workspaceAt: t('09:12:00'),
-  takes: ['seen-text', 'seen-session', 'retry-continue', 'device-message', 'seen-text-kinds'], ...o }); // (what this xbind's approve takes: D253, D266)
+  takes: ['seen-text', 'seen-session', 'retry-continue', 'device-message', 'seen-text-kinds', 'signin-with-start', 'deny-note', 'plan-seen'], ...o }); // (what this xbind's approve takes: D253, D266, D268, D269 — internal/server approveTakes)
 export const states = [
   { name: 'page', state: S(), llm: { configured: true }, admin: false },
   { name: 'no-state', state: null, llm: null, admin: false },

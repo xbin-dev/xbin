@@ -759,7 +759,10 @@ enum AgentDemoData {
      "seen-session",
      "retry-continue",
      "device-message",
-     "seen-text-kinds"
+     "seen-text-kinds",
+     "signin-with-start",
+     "deny-note",
+     "plan-seen"
     ]
    },
    "llm": {
@@ -784,7 +787,10 @@ enum AgentDemoData {
      "seen-session",
      "retry-continue",
      "device-message",
-     "seen-text-kinds"
+     "seen-text-kinds",
+     "signin-with-start",
+     "deny-note",
+     "plan-seen"
     ]
    },
    "llm": {
@@ -808,7 +814,10 @@ enum AgentDemoData {
      "seen-session",
      "retry-continue",
      "device-message",
-     "seen-text-kinds"
+     "seen-text-kinds",
+     "signin-with-start",
+     "deny-note",
+     "plan-seen"
     ]
    },
    "llm": {
@@ -832,7 +841,10 @@ enum AgentDemoData {
      "seen-session",
      "retry-continue",
      "device-message",
-     "seen-text-kinds"
+     "seen-text-kinds",
+     "signin-with-start",
+     "deny-note",
+     "plan-seen"
     ],
     "who": {
      "everyone": false,
@@ -861,7 +873,10 @@ enum AgentDemoData {
      "seen-session",
      "retry-continue",
      "device-message",
-     "seen-text-kinds"
+     "seen-text-kinds",
+     "signin-with-start",
+     "deny-note",
+     "plan-seen"
     ]
    },
    "llm": {
@@ -886,7 +901,10 @@ enum AgentDemoData {
      "seen-session",
      "retry-continue",
      "device-message",
-     "seen-text-kinds"
+     "seen-text-kinds",
+     "signin-with-start",
+     "deny-note",
+     "plan-seen"
     ]
    },
    "llm": {
@@ -911,7 +929,10 @@ enum AgentDemoData {
      "seen-session",
      "retry-continue",
      "device-message",
-     "seen-text-kinds"
+     "seen-text-kinds",
+     "signin-with-start",
+     "deny-note",
+     "plan-seen"
     ],
     "who": {
      "everyone": false,
@@ -941,7 +962,10 @@ enum AgentDemoData {
      "seen-session",
      "retry-continue",
      "device-message",
-     "seen-text-kinds"
+     "seen-text-kinds",
+     "signin-with-start",
+     "deny-note",
+     "plan-seen"
     ],
     "who": {
      "everyone": false,
@@ -972,7 +996,10 @@ enum AgentDemoData {
      "seen-session",
      "retry-continue",
      "device-message",
-     "seen-text-kinds"
+     "seen-text-kinds",
+     "signin-with-start",
+     "deny-note",
+     "plan-seen"
     ]
    },
    "llm": {
@@ -997,7 +1024,10 @@ enum AgentDemoData {
      "seen-session",
      "retry-continue",
      "device-message",
-     "seen-text-kinds"
+     "seen-text-kinds",
+     "signin-with-start",
+     "deny-note",
+     "plan-seen"
     ],
     "pausedAt": "2026-11-16T10:31:00Z"
    },
@@ -1023,7 +1053,10 @@ enum AgentDemoData {
      "seen-session",
      "retry-continue",
      "device-message",
-     "seen-text-kinds"
+     "seen-text-kinds",
+     "signin-with-start",
+     "deny-note",
+     "plan-seen"
     ],
     "held": "locked"
    },
@@ -1049,7 +1082,10 @@ enum AgentDemoData {
      "seen-session",
      "retry-continue",
      "device-message",
-     "seen-text-kinds"
+     "seen-text-kinds",
+     "signin-with-start",
+     "deny-note",
+     "plan-seen"
     ],
     "held": "older"
    },
@@ -1075,7 +1111,10 @@ enum AgentDemoData {
      "seen-session",
      "retry-continue",
      "device-message",
-     "seen-text-kinds"
+     "seen-text-kinds",
+     "signin-with-start",
+     "deny-note",
+     "plan-seen"
     ],
     "held": "unavailable",
     "heldWhy": "tiles run without sandboxes here."
@@ -1102,7 +1141,10 @@ enum AgentDemoData {
      "seen-session",
      "retry-continue",
      "device-message",
-     "seen-text-kinds"
+     "seen-text-kinds",
+     "signin-with-start",
+     "deny-note",
+     "plan-seen"
     ]
    },
    "llm": null
@@ -1125,7 +1167,10 @@ enum AgentDemoData {
      "seen-session",
      "retry-continue",
      "device-message",
-     "seen-text-kinds"
+     "seen-text-kinds",
+     "signin-with-start",
+     "deny-note",
+     "plan-seen"
     ],
     "who": {
      "everyone": false,
@@ -1155,7 +1200,10 @@ enum AgentDemoData {
      "seen-session",
      "retry-continue",
      "device-message",
-     "seen-text-kinds"
+     "seen-text-kinds",
+     "signin-with-start",
+     "deny-note",
+     "plan-seen"
     ],
     "who": {
      "everyone": true,
@@ -1185,7 +1233,10 @@ enum AgentDemoData {
      "seen-session",
      "retry-continue",
      "device-message",
-     "seen-text-kinds"
+     "seen-text-kinds",
+     "signin-with-start",
+     "deny-note",
+     "plan-seen"
     ],
     "held": "locked",
     "who": {
