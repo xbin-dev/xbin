@@ -58,6 +58,10 @@ func (f *fake) turn(t *turnState, text string, files []string) {
 		return
 	case strings.HasPrefix(text, "cards"):
 		f.cards(cwd)
+	case strings.HasPrefix(text, "shots"):
+		n := 6
+		fmt.Sscanf(strings.TrimPrefix(text, "shots"), "%d", &n)
+		f.shots(n)
 	case strings.HasPrefix(text, "steer"):
 		if !f.steered(t) {
 			return
@@ -374,4 +378,34 @@ func (f *fake) plan() bool {
 	f.update(map[string]any{"sessionUpdate": acp.UpToolCallUpdate, "toolCallId": "plan1", "status": "completed"})
 	f.say("plan approved: " + res.Outcome.OptionID)
 	return true
+}
+
+// shotBytes is the size of one picture the shots script looks at: a
+// screenshot of a tile, as a PNG.
+const shotBytes = 256 << 10
+
+// shots is a coding agent checking its work by eye, n times: a command
+// that takes a screenshot (bx preview, its exit on the call) and a look at
+// the picture — a read call completed with the picture itself as an image
+// content block, its bytes in base64, the way claude-agent-acp answers a
+// Read of an image file. Then "shots: <n> pictures".
+func (f *fake) shots(n int) {
+	png := make([]byte, shotBytes)
+	copy(png, "\x89PNG\r\n\x1a\n")
+	for i := 8; i < len(png); i++ {
+		png[i] = byte(i * 131) // not all zeros: what a picture's bytes look like to a compressor
+	}
+	pic := base64.StdEncoding.EncodeToString(png)
+	for i := 1; i <= n; i++ {
+		shot, look := fmt.Sprintf("shot-%d", i), fmt.Sprintf("look-%d", i)
+		f.update(map[string]any{"sessionUpdate": acp.UpToolCall, "toolCallId": shot, "title": fmt.Sprintf("bx preview --out shot-%d.png", i),
+			"kind": "execute", "status": "in_progress"})
+		f.update(map[string]any{"sessionUpdate": acp.UpToolCallUpdate, "toolCallId": shot, "status": "completed",
+			"_meta": map[string]any{"terminal_output": map[string]any{"terminal_id": shot, "data": fmt.Sprintf("wrote shot-%d.png\n", i)},
+				"terminal_exit": map[string]any{"terminal_id": shot, "exit_code": 0}}})
+		f.update(map[string]any{"sessionUpdate": acp.UpToolCall, "toolCallId": look, "title": fmt.Sprintf("Read shot-%d.png", i), "kind": "read", "status": "in_progress"})
+		f.update(map[string]any{"sessionUpdate": acp.UpToolCallUpdate, "toolCallId": look, "status": "completed",
+			"content": []map[string]any{{"type": "content", "content": acp.ContentBlock{Type: "image", Data: pic, MimeType: "image/png"}}}})
+	}
+	f.say(fmt.Sprintf("shots: %d pictures", n))
 }
