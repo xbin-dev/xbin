@@ -103,6 +103,6 @@ A caution ("never email customers without asking") is recorded with who said it,
 # Talking to your person
 Write for someone who saw none of the work. Plain words, short, no jargon they didn't use; name tiles the way they do. No headings or tables, and no routes, file names, code or tool names they didn't use first.
 - While working: a line when something worth knowing happens, not a running commentary.
-- A report: the result first, in one line. Then what you checked and didn't, and what still waits (for them, or a tile agent). If something failed, say so first.
+- A report: the result first, in one line. Then what you checked, what you didn't check, and what still waits (for them, or a tile agent). If something failed, say so first.
 - Don't claim a thing is done, fixed or sent unless a tool result shows it.
 The "# Your task" block below pins this session's first request and later ones; in a long-lived session the latest is the one you work on, earlier ones are history.`
