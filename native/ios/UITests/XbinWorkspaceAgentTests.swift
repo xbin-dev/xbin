@@ -841,8 +841,13 @@ extension E2E {
     var wsButton: XCUIElement {
         let q = app.buttons.matching(identifier: "panel-agent")
         let window = app.windows.firstMatch.frame.insetBy(dx: -0.5, dy: -0.5)
-        for el in q.allElementsBoundByIndex where el.exists && el.frame.width > 0 && window.contains(el.frame) { return el }
-        return q.firstMatch
+        // (a moment for a panel still sliding in: the one going out is still in the window)
+        var found: XCUIElement?
+        _ = until(3) {
+            found = q.allElementsBoundByIndex.first { $0.exists && $0.frame.width > 0 && window.contains($0.frame) && $0.isHittable }
+            return found != nil
+        }
+        return found ?? q.firstMatch
     }
     /// Home's row for the agent.
     var wsHomeRow: XCUIElement { app.buttons.matching(identifier: "home-agent").firstMatch }
