@@ -12,6 +12,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-30
 
+- workspace agent: **What my agent did** says what each decision of yours
+  was. It said "You allowed a request" for every decision it had no words
+  for: a plan's lines you asked an admin to apply ("You asked an admin to
+  apply lines of your plan"), took back from them ("You took back what you
+  asked of the admins"), a standing approval you gave ("You gave your agent
+  a standing approval") and a start you tried again ("You tried a start
+  again"); an admin's Decline of another person's admin changes now names
+  whose they were, and a decision of a newer xbin is "You made a decision"
+  with its name — never an Allow.
 - bx-frame: a terminal window open on its launcher is no longer closed by a
   listing of the tile's sessions that arrives while a start there asks for
   its home (the start then went into a closed window: no terminal, no

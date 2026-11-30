@@ -429,6 +429,15 @@ So a new decision is written once, in the log, and cited by id everywhere
 else; a design record that stops being true gets its status flipped rather
 than deleted.
 
+`TestDecisionClassesHaveWords` (same package) reads every
+`"decision:<what>"` class xbind writes to a person's log out of
+`internal/`'s Go source and fails while one has no sentence in
+`web/agent-chrome-words.js` `DECISION_WORDS` (the log once said "You
+allowed a request" for every class it didn't know). A class written as
+`"decision:" + <expression>` must have the expression's values named in
+the test; give a new class its words there and its line in
+`hack/agent-did-words.test.mjs`.
+
 `TestDeploymentWording` (same package) guards the vocabulary of tile
 deployments and live reload: the prose strings of the terminal window's
 modules (`web/deploy-state.js`, `web/deploy-panel.js`, `web/frame-deploy.js`,
