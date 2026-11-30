@@ -266,10 +266,23 @@ struct WorkspaceView: View {
                 NavigationStack(path: $nav.windows) {
                     surface(s)
                         .modifier(PanelBar(workspace: workspace, level: 2))
-                        .navigationDestination(for: PushedWindow.self) { w in WindowScreen(workspace: workspace, window: w) }
+                        .navigationDestination(for: PushedWindow.self) { w in
+                            WindowScreen(workspace: workspace, window: w).modifier(PushedPanelBar(workspace: workspace))
+                        }
                 }
+                // what a native tile pushes onto this stack keeps the bar's
+                // standing items (XbinPushedChrome)
+                .environment(\.xbinPushedChrome, pushedChrome)
             }
         }
+    }
+
+    /// The bar's standing items on a screen a native tile pushes (a
+    /// collapsed split's detail, a nav's next screen): the system's Back
+    /// pops it, and the switcher and the agent's button stay (D233).
+    private var pushedChrome: XbinPushedChrome {
+        let ws = workspace
+        return XbinPushedChrome { AnyView($0.modifier(PushedPanelBar(workspace: ws))) }
     }
 
     @ViewBuilder private func surface(_ s: Surface) -> some View {
@@ -302,8 +315,6 @@ struct WorkspaceView: View {
 struct PanelBar: ViewModifier {
     let workspace: WorkspaceModel
     let level: Int
-    @Environment(AppModel.self) private var app
-    @Environment(SceneModel.self) private var scene
     @Environment(WorkspaceNav.self) private var nav
     @Environment(\.panelActive) private var panelActive
     /// An iPhone Duo's vertical bar holds the items (D200).
@@ -317,27 +328,20 @@ struct PanelBar: ViewModifier {
             .concreteBackground()
             .background(PanelAccessibility(hidden: !panelActive).accessibilityHidden(true))
             .navigationBarTitleDisplayMode(.inline)
+            // Where the bar runs out of room — a Duo's vertical bar with the
+            // keyboard up has three places, or two — the agent's button stays
+            // longest, then the way back (`hold`); the switcher and the
+            // panel's own items go into the system's ⋯ first.
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button { withAnimation { scene.showSwitcher = true } } label: {
-                        HStack(spacing: 3) {
-                            Image(systemName: "arrow.left.arrow.right").font(.footnote.weight(.semibold))
-                            if app.needsYouCount > 0 {
-                                Text(verbatim: "\(app.needsYouCount)").font(.caption2.bold().monospacedDigit())
-                                    .padding(.horizontal, 5).padding(.vertical, 1)
-                                    .background(XbinColor.accent, in: .xbinPlate).foregroundStyle(XbinColor.onAccent)
-                            }
-                        }
-                    }
-                    .accessibilityLabel("Workspaces")
-                    .accessibilityValue(app.needsYouCount > 0 ? Text("\(app.needsYouCount) need you") : Text(verbatim: workspace.title))
+                    WorkspacesBarButton(workspace: workspace)
                 }.preferVerticalBar()
                 if level == 1 {
                     ToolbarItem(placement: .topBarLeading) {
                         Button { nav.back() } label: { Image(systemName: "square.grid.2x2") }
                             .accessibilityLabel("Home")
                             .accessibilityIdentifier("panel-home")
-                    }.preferVerticalBar()
+                    }.preferVerticalBar(hold: .high)
                 } else if level == 2 {
                     ToolbarItem(placement: .topBarLeading) {
                         Button { nav.back() } label: {
@@ -351,33 +355,81 @@ struct PanelBar: ViewModifier {
                         }
                         .accessibilityLabel(Text(verbatim: backTitle))
                         .accessibilityIdentifier("panel-back")
-                    }.preferVerticalBar()
+                    }.preferVerticalBar(hold: .high)
                 }
             }
-            // The workspace agent (D233): the trailing-most item of every
-            // panel's bar — on an open Duo, of the vertical bar, always in
-            // view. Not there at all for a person without an agent, or on an
-            // xbind that has none. Its item comes from a view AFTER the
-            // panel's content, in the placement the panels' own trailing
-            // items use: a bar lays its items out in the order their views
-            // come (an ancestor's first — which would put it before the
-            // panel's own Edit or ⋯).
-            .overlay(alignment: .topTrailing) {
-                Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
-                    .toolbar {
-                        if workspace.agent.chip.shown {
-                            ToolbarItem(placement: .primaryAction) {
-                                AgentBarButton(workspace: workspace)
-                            }.preferVerticalBar()
-                        }
-                    }
-            }
+            .modifier(AgentBarItem(workspace: workspace))
     }
 
     /// Where back goes: the screen under the surface, or Home.
     private var backTitle: String {
         if case .screen(let id)? = nav.below { return workspace.home.screen(id)?.name ?? "Screen" }
         return "Home"
+    }
+}
+
+/// The workspace switcher, the first item of every panel's bar: small, with
+/// what needs you.
+struct WorkspacesBarButton: View {
+    let workspace: WorkspaceModel
+    @Environment(AppModel.self) private var app
+    @Environment(SceneModel.self) private var scene
+
+    var body: some View {
+        Button { withAnimation { scene.showSwitcher = true } } label: {
+            HStack(spacing: 3) {
+                Image(systemName: "arrow.left.arrow.right").font(.footnote.weight(.semibold))
+                if app.needsYouCount > 0 {
+                    Text(verbatim: "\(app.needsYouCount)").font(.caption2.bold().monospacedDigit())
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .background(XbinColor.accent, in: .xbinPlate).foregroundStyle(XbinColor.onAccent)
+                }
+            }
+        }
+        .accessibilityLabel("Workspaces")
+        .accessibilityValue(app.needsYouCount > 0 ? Text("\(app.needsYouCount) need you") : Text(verbatim: workspace.title))
+    }
+}
+
+/// The workspace agent (D233): the trailing-most item of every panel's bar —
+/// on a Duo, of the vertical bar, always in view, even where the bar runs
+/// out of room (`hold: .highest`). Not there at all for a person without an agent, or
+/// on an xbind that has none. Its item comes from a view AFTER the panel's
+/// content, in the placement the panels' own trailing items use: a bar lays
+/// its items out in the order their views come (an ancestor's first — which
+/// would put it before the panel's own Edit or ⋯).
+struct AgentBarItem: ViewModifier {
+    let workspace: WorkspaceModel
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .topTrailing) {
+            Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
+                .toolbar {
+                    if workspace.agent.chip.shown {
+                        ToolbarItem(placement: .primaryAction) {
+                            AgentBarButton(workspace: workspace)
+                        }.preferVerticalBar(hold: .highest)
+                    }
+                }
+        }
+    }
+}
+
+/// A screen pushed over a tile's panel (a native tile's window, a split's
+/// detail, a nav's next screen): the system's Back pops it; the switcher
+/// and the agent's button stay, as on the panel (on an iPhone Duo's
+/// vertical bar, 2026-11-30, such a screen had only its Back there).
+struct PushedPanelBar: ViewModifier {
+    let workspace: WorkspaceModel
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    WorkspacesBarButton(workspace: workspace)
+                }.preferVerticalBar()
+            }
+            .modifier(AgentBarItem(workspace: workspace))
     }
 }
 

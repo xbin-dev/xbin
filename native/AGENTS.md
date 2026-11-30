@@ -1209,6 +1209,20 @@ in on a fresh start can forget what it added: `E2E.forgetFreshWorkspaces`
 (a Debug fresh start forgets the previous one's workspaces as Remove does
 — test09's two same-server workspaces, left behind, stalled the next
 test's native widget).
+`XbinDuoBarTests` (D200, D275) walk every screen — Home, a screen and its
+edit mode, a web tile and its ⋯, a native tile, a collapsed split's detail
+and its list, a terminal tab with the software keyboard up and down and its
+⋯, an agent session with and without the keyboard, the switcher, Settings,
+the workspace agent, Needs you, an approval, xbind's own page — in the
+agent's demo state with five things waiting, and check the bar: the items
+that belong there (by identifier or label), each tappable, whole, inside
+the window and apart; on an iPhone Duo (the runner's
+`SIMULATOR_MODEL_IDENTIFIER` iPhone19,4) every one in the vertical bar at
+the side — a Duo whose items sit in a top bar is a build without the Duo
+code — nothing there twice, and the agent's button never folded into the
+bar's overflow ⋯. Elsewhere the same items are checked in the top bar.
+Each screen leaves `duo-NN-<screen>.png` and `.txt`, the bars' items with
+their frames as the accessibility tree has them.
 `XbinWorkspaceAgentTests` (D233; skipped unless the xbind was started with
 `XBIN_E2E_WSAGENT=1`, which needs `XBIN_E2E_XBIND_ARGS="--isolate --rootfs
 …"` and gocryptfs: e2e-xbind.sh then connects `hack/fakeopenai` as the LLM
@@ -1440,6 +1454,19 @@ Sharing the Mac (learned 2026-09-26, several agents at once):
   so the tile behind is out of reach while the agent is open (the wider
   grant's sheet does take a medium detent); test10 skips the medium step
   on a side bar.
+  Every screen on a closed Duo (2026-11-30, `XbinDuoBarTests`, shots
+  `duo-NN-*`): the bar's items are where they belong on Home, a screen,
+  web and native tiles, terminals and agent sessions, and the sheets keep
+  their own bars (the agent's sheet has Close and the shield in a vertical
+  bar of its own). With the software keyboard up the vertical bar has room
+  for three places (a terminal) or two (an agent session's composer), and
+  the system folds the rest into its ⋯ — it took the agent's button too,
+  until `preferVerticalBar(hold:)`: `.highest` (`visibilityPriority`) on
+  the agent's button, `.high` on the way back. A screen a native tile pushes (a split's detail)
+  had only the system's Back: the app's `XbinPushedChrome` now gives it
+  the switcher and the agent's button. A screen's Edit and Done are glyphs
+  there (Done's word filled its capsule). `xcrun simctl` of the 27.1 beta
+  still has no posture verb: the open and book poses stay unverified.
   More ways the pose was looked for (2026-11-16, none sets it): `simctl`
   has no posture verb (`help`, `ui`, `io`); `xcrun devicectl device` (it
   sees simulators) only *monitors* the hinge (`motion hinge-angle`) and

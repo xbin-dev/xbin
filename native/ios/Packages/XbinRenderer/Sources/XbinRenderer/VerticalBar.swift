@@ -30,11 +30,32 @@ import UIKit
 
 extension ToolbarContent {
     /// Items the person reaches all the time (the workspace switcher, Back,
-    /// the tile's ⋯ and its toolbar): on an open Duo they prefer the
-    /// vertical bar at the screen's side; wherever there is no vertical bar
-    /// they stay at the top as before.
+    /// the tile's ⋯ and its toolbar): on a Duo they prefer the vertical bar
+    /// at the screen's side; wherever there is no vertical bar they stay at
+    /// the top as before.
+    ///
+    /// `hold`: how long the item stays in view when the bar runs out of
+    /// room — the system folds what holds least into its overflow ⋯ first.
+    /// A closed Duo's vertical bar has three places with the software
+    /// keyboard up over a terminal, two over a composer (2026-11-30: it
+    /// folded the workspace agent's button away with the panel's ⋯); the
+    /// way back holds `.high`, the agent's button — always in view, D233 —
+    /// `.highest`. `ToolbarItemVisibilityPriority` is in the iOS 27.0 SDK.
+    @MainActor @ToolbarContentBuilder
+    public func preferVerticalBar(hold: XbinBarHold = .normal) -> some ToolbarContent {
+        if #available(iOS 27.0, *) {
+            switch hold {
+            case .normal: preferVerticalBarAxis()
+            case .high: visibilityPriority(.high).preferVerticalBarAxis()
+            case .highest: visibilityPriority(ToolbarItemVisibilityPriority(higherThan: .high)).preferVerticalBarAxis()
+            }
+        } else {
+            preferVerticalBarAxis()
+        }
+    }
+
     @ToolbarContentBuilder
-    public func preferVerticalBar() -> some ToolbarContent {
+    fileprivate func preferVerticalBarAxis() -> some ToolbarContent {
         #if canImport(SwiftUI, _version: 8.0.85) // the iOS 27.1 SDK or later (above)
         if #available(iOS 27.1, *) {
             axisBehavior(.verticalPreferred)
@@ -45,6 +66,17 @@ extension ToolbarContent {
         self
         #endif
     }
+}
+
+/// How long a bar item stays in view when its bar runs out of room
+/// (``ToolbarContent/preferVerticalBar(hold:)``).
+public enum XbinBarHold: Sendable {
+    /// as the system decides
+    case normal
+    /// after the normal ones have gone into the ⋯ (the way back)
+    case high
+    /// the last to go (the workspace agent's button)
+    case highest
 }
 
 extension View {

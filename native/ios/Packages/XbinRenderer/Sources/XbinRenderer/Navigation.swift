@@ -376,6 +376,7 @@ private struct HostedCollapsedSplit: View {
                     }
                 }
                 .modifier(carried)
+                .modifier(PushedChrome())
             }
     }
 }
@@ -442,6 +443,7 @@ private struct HostedNavLevel: View {
         .navigationDestination(isPresented: over) {
             if next < count {
                 HostedNavLevel(screens: screens, index: next, carried: carried, topSheets: topSheets, pop: pop).modifier(carried)
+                    .modifier(PushedChrome())
             }
         }
     }

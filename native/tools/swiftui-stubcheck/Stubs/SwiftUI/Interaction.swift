@@ -162,3 +162,17 @@ extension ToolbarContent {
 extension ToolbarContentBuilder {
     public static func buildLimitedAvailability(_ content: any ToolbarContent) -> some ToolbarContent { _ToolbarTuple(()) }
 }
+// iOS 27.0 SDK: which items a crowded bar keeps in view
+@available(iOS 27.0, *)
+public struct ToolbarItemVisibilityPriority: Hashable, Sendable {
+    public static let automatic = ToolbarItemVisibilityPriority(), low = ToolbarItemVisibilityPriority(),
+        high = ToolbarItemVisibilityPriority()
+    init() {}
+    public init(lowerThan other: ToolbarItemVisibilityPriority) {}
+    public init(higherThan other: ToolbarItemVisibilityPriority) {}
+}
+public struct _ToolbarPriority<C>: _ToolbarLeaf {}
+@available(iOS 27.0, *)
+extension ToolbarContent {
+    @MainActor public func visibilityPriority(_ priority: ToolbarItemVisibilityPriority) -> some ToolbarContent { _ToolbarPriority<Self>() }
+}

@@ -21,8 +21,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   builds left the bar to the system. Now the code follows the SDK the app
   is built against, with no setting, and the build scripts use the newest
   release Xcode installed, so the first TestFlight build made with Xcode
-  27.2 has it. Nothing changes for tiles; an older build on a Duo behaves as
-  before.
+  27.2 has it. Checked screen by screen on the Duo simulator: with the
+  keyboard up the vertical bar keeps the workspace agent's button (and then
+  Back) while the rest folds into its ⋯, and a screen's Edit and Done are
+  glyphs there. On every iPhone, a screen a native tile pushes (a `split`'s
+  detail, a `nav`'s next screen) now keeps the workspace switcher and the
+  agent's button beside its Back. Nothing changes for tiles; an older build
+  on a Duo behaves as before.
 - **Stopping xbind: a backend's files stay up while it saves; the unit
   stops xbind first** (D274;
   [isolation.md](/docs/isolation.md#the-backend-sandbox-runtime-plane),

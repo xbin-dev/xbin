@@ -29,6 +29,7 @@ public protocol XCUIElementSnapshot {
     var frame: CGRect { get }
     var label: String { get }
     var elementType: XCUIElement.ElementType { get }
+    var isEnabled: Bool { get }
     var children: [any XCUIElementSnapshot] { get }
 }
 
@@ -164,7 +165,8 @@ public protocol XCUIElementTypeQueryProvider {
 open class XCUIElement: XCUIElementTypeQueryProvider {
     open var debugDescription: String { "" }
     public enum ElementType: UInt, Sendable {
-        case any, other, application, button, staticText, textField, secureTextField, textView, searchField, webView, cell
+        case any, other, application, button, staticText, textField, secureTextField, textView, searchField, webView, cell,
+             navigationBar, toolbar, tabBar, menuButton, sheet
     }
     open var exists: Bool { false }
     open var isHittable: Bool { false }

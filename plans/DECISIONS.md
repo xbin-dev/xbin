@@ -3901,3 +3901,29 @@ here: cut from the old end, never reword.
     (`ci-pick-xcode.sh --sdk-min 27.1 --beta`): the default once it has it,
     until then the beta; a Duo simulator is made as a Duo whatever newer
     iPhones a runtime brings (`XBIN_SIM_TYPE`).
+  - **On a Duo, screen by screen** (the iOS 27.1 simulator's Duo, closed —
+    its outer display, which has the vertical bar; `XbinDuoBarTests`, with
+    the 27.1 beta). Right already: Home (switcher, the agent's button, the
+    search folded into a button at the bar's foot), a screen, a web tile and
+    a native tile (switcher and Back, then ⋯ and the agent's button; the ⋯
+    menus open from the bar), the terminal and an agent session without the
+    keyboard, the switcher (its panel stops at the bar), Settings and Needs
+    you (sheets with their own Done), the workspace agent's sheet (Close and
+    the shield in the sheet's own vertical bar), an approval (its sheet and
+    trusted bar stop at the bar). Fixed: (1) with the software keyboard up
+    the vertical bar has room for three places (a terminal) or two (an agent
+    session's composer): the system folded the panel's ⋯ *and the agent's
+    button* into its overflow ⋯ — `preferVerticalBar(hold:)` now gives the
+    agent's button the highest `visibilityPriority` (iOS 27.0 SDK) and the
+    way back (Back, Home) a high one, so the switcher and the panel's own
+    items fold first, then Back, never the agent's button; (2) a screen a native tile pushes onto the panel's
+    stack (a collapsed split's detail, a nav's next screen, a window) had
+    only the system's Back — no switcher, no agent's button: the renderer
+    now applies the host's `XbinPushedChrome` to such screens, and the app
+    gives them the switcher and the agent's button (on every iPhone, not
+    only a Duo); (3) a screen's Edit and Done are glyphs on the vertical bar
+    (Done's word filled its capsule; a larger text size would spill it, as
+    Back's name did before D200's follow-up). Unverified: an open or
+    book-posed Duo (no tool sets the pose — `xcrun simctl` of Xcode 27.1
+    beta has no posture verb still; the panes, `ArrangementView` and the
+    folded terminal stay built, not run) and a real device.

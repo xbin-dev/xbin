@@ -298,6 +298,31 @@ private struct SplitSheetsKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct PushedChromeKey: EnvironmentKey {
+    static let defaultValue: XbinPushedChrome? = nil
+}
+
+/// What the host adds to each screen the tree pushes onto the host's own
+/// stack (``XbinRenderOptions/hostNavigation``: a collapsed `split`'s
+/// detail, a hosted `nav`'s screens) — the app: its bar's standing items,
+/// the workspace switcher and the workspace agent's button, which a pushed
+/// screen otherwise lacks (a destination has only its own toolbar; on an
+/// iPhone Duo its vertical bar held a lone Back, 2026-11-30). Set it on the
+/// host's NavigationStack: a destination takes its environment from there.
+public struct XbinPushedChrome: Sendable {
+    public let apply: @MainActor @Sendable (AnyView) -> AnyView
+    public init(_ apply: @escaping @MainActor @Sendable (AnyView) -> AnyView) { self.apply = apply }
+}
+
+/// Applies the host's ``XbinPushedChrome`` to a pushed screen, if any.
+struct PushedChrome: ViewModifier {
+    @Environment(\.xbinPushedChrome) private var chrome
+
+    func body(content: Content) -> some View {
+        if let chrome { chrome.apply(AnyView(content)) } else { content }
+    }
+}
+
 extension EnvironmentValues {
     var xbin: XbinRenderContext? {
         get { self[ContextKey.self] }
@@ -317,6 +342,13 @@ extension EnvironmentValues {
     var xbinConfirm: ConfirmHost? {
         get { self[ConfirmKey.self] }
         set { self[ConfirmKey.self] = newValue }
+    }
+
+    /// The host's items for the screens the tree pushes onto its stack
+    /// (``XbinPushedChrome``).
+    public var xbinPushedChrome: XbinPushedChrome? {
+        get { self[PushedChromeKey.self] }
+        set { self[PushedChromeKey.self] = newValue }
     }
 
     /// The images of the tree (``XbinImages``): message thumbnails and
