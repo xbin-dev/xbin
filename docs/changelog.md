@@ -12,6 +12,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-30
 
+- agent template, projects: a credential being minted for a project when
+  it is archived or deleted — a team membership whose person was removed,
+  say — is no longer written into its sandbox afterwards: the write
+  re-reads the project's state under the sandbox's lock, so it is refused
+  or lands before the archive's scrub empties it. Before, a task's
+  workspace step that started while the membership was active could leave
+  a live credential behind the scrub.
 - agent template, Projects: **what follows a task's turn** (D272). A task
   says what it delivers — `deliver: "pr"` (the default) or `"answer"` (its
   answer, no pull request: an investigation, a build-and-test run; the

@@ -61,7 +61,10 @@ func ensureCreds(ctx context.Context, p *Project, k *ProjectTask, ref string, mi
 	mu.Lock()
 	defer mu.Unlock()
 	release := scmHoldSandbox(ref)
-	_, err = scmGateNow(ctx, conn, id, p, k, ref, as)
+	err = scmProjectActiveNow(p, ref)
+	if err == nil {
+		_, err = scmGateNow(ctx, conn, id, p, k, ref, as)
+	}
 	release()
 	if err != nil {
 		return err
@@ -99,6 +102,10 @@ func ensureCreds(ctx context.Context, p *Project, k *ProjectTask, ref string, mi
 		return fmt.Errorf("%s handed out a credential this agent can't write into a file", p.SCM)
 	}
 	defer scmHoldSandbox(ref)()
+	if err := scmProjectActiveNow(p, ref); err != nil { // archived or deleted while the provider minted
+		scmRevoke(ctx, p, scmCredRow{PID: p.ID, Ref: ref, Host: host, Purpose: req.Purpose})
+		return err
+	}
 	box, err := scmGateNow(ctx, conn, id, p, k, ref, as)
 	if err != nil {
 		var ge *scmGateError
@@ -165,6 +172,31 @@ func scmGateNow(ctx context.Context, conn *sbxConn, id string, p *Project, k *Pr
 		return nil, &scmGateError{Box: sbxLabel(box), Why: why}
 	}
 	return box, nil
+}
+
+// scmProjectActiveNow: p is active as the projects store holds it now
+// (projectsInSandbox), not as the caller's copy says — a job's, read when it
+// was claimed. Asked under ref's lock, before the mint and again before the
+// write: an archive (a membership whose person left the team) or a delete
+// commits before its scrub takes that lock, so a credential is either
+// refused here or written before the scrub that empties it — never left
+// live in the sandbox of a project that is no longer active. A store that
+// doesn't know p (the scm part's own tests) leaves the copy's word.
+func scmProjectActiveNow(p *Project, ref string) error {
+	for _, r := range []string{ref, p.SandboxRef} {
+		if r == "" {
+			continue
+		}
+		for _, cur := range projectsInSandbox(r) {
+			if cur.ID == p.ID {
+				if !scmActive(cur) {
+					return fmt.Errorf("project %s is %s now: it takes no credentials", p.Name, cur.State)
+				}
+				return nil
+			}
+		}
+	}
+	return nil
 }
 
 // scmPendingRow: whether row must be written live before its files —
