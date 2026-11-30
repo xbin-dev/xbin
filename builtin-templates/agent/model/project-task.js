@@ -103,17 +103,55 @@ export function settleWords(t) {
 }
 
 /** settleActions(task, canAct): the person's own settling — {done: from its rest (to settle, needs you
- * with its answer ready, blocked), open: a done task back to work}. */
+ * with its answer ready, blocked), open: a done task back to work, followUp: a done task whose
+ * workspace was cleaned up — Back to work there is a new task, its answer attached (the backend's
+ * 409 `cleaned` names its form: followUp)}. */
 export function settleActions(t, canAct = true) {
-  if (!t || !canAct || !t.run) return { done: false, open: false };
+  if (!t || !canAct || !t.run) return { done: false, open: false, followUp: false };
   const resting = t.phase === 'open' && t.ws === 'ready' && t.runStatus !== 'waiting_input' && ['to-settle', 'needs-you', 'blocked-on'].includes(t.state);
-  return { done: resting, open: t.phase === 'done' && !!t.settle && t.settle.state === 'done' };
+  const done = t.phase === 'done' && !!t.settle && t.settle.state === 'done';
+  return { done: resting, open: done && t.ws !== 'cleaned' && t.ws !== 'cleaning', followUp: done && t.ws === 'cleaned' };
+}
+
+// at rest after its turn: what its settle says is so now (a question since asks for itself)
+const resting = (t) => t.ws === 'ready' && (t.runStatus === 'idle' || t.runStatus === 'done');
+
+/** yoursUnasked(task): its rest is its person's without anyone asking — no coordinator settles it,
+ * their own turn's answer, opened again by them (settle `person`, D272): no ask, and said so. */
+export const yoursUnasked = (t) => !!t && t.state === 'needs-you' && !!t.settle && t.settle.state === 'person' && resting(t);
+
+/** settleBar(task, canAct): the settling a task's own conversation shows in its top bar (D272) —
+ * chips, each an element of its own: 'to settle' while its coordinator decides, what it is blocked
+ * on ('blocked on #5' | 'blocked on PR #12' | 'blocked on you', blockChip), 'done', 'handed to you',
+ * 'yours' (its person's, unasked); line: a done task's one line of what it delivered, or what a
+ * handed one needs ({kind: result | needs, text}); actions: settleActions'. */
+export function settleBar(t, canAct = true) {
+  const out = { chips: [], line: null, actions: settleActions(t, canAct) };
+  if (!t) return out;
+  const s = t.settle || {};
+  const w = settleWords(t);
+  const b = blockChip(t);
+  if (w.marker) out.chips.push({ kind: 'settle', text: w.marker, tone: 'run', title: w.tip });
+  if (b) out.chips.push({ ...b, text: b.words });
+  if (t.phase === 'done' && s.state === 'done') {
+    out.chips.push({ kind: 'done', text: 'done', tone: 'ok', title: `settled done by ${plain(s.by || '', 60) || 'its coordinator'}` });
+    if (w.result) out.line = { kind: 'result', text: w.result, title: `what it delivered: ${w.result}` };
+  } else if (s.state === 'you' && t.state === 'needs-you' && resting(t)) {
+    out.chips.push({ kind: 'handed', text: 'handed to you', tone: 'warn',
+      title: s.by === 'platform' ? 'its coordinator didn\'t settle it: it is yours to settle' : 'its coordinator handed it to you' });
+    if (w.needs) out.line = { kind: 'needs', text: w.needs, title: `what it needs from you: ${w.needs}` };
+  } else if (yoursUnasked(t)) {
+    out.chips.push({ kind: 'yours', text: 'yours', tone: 'idle',
+      title: `its rest is yours, and no one asks: read its answer, write to it or mark it Done${s.note ? ` (${plain(s.note, 200)})` : ''}` });
+  }
+  return out;
 }
 
 /** stateWords(task): {text, tone} — tone run | ok | bad | warn | idle. A coding
  * agent's sign-in names it: "sign in to Claude Code". */
 export function stateWords(t) {
   if (t && t.state === 'agent-signin') return { text: `sign in to ${nameOf({ provider: t.harness })}`, tone: 'warn' };
+  if (yoursUnasked(t)) return { text: 'yours', tone: 'idle' }; // in Needs you, yet no one asks (D272)
   const [text, tone] = STATES[t && t.state] || [(t && t.state) || (t && t.ws) || '', 'idle'];
   const wait = t && t.waitingFor && WAITING[t.waitingFor];
   // (the D272 states say what they wait for in a chip of their own: never joined to the state)

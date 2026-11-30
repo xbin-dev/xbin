@@ -31,7 +31,7 @@ export const FEATURES = {
   // Home
   'home.greeting': 'the greeting and tagline (HOME, model/home.js)',
   'home.examples': 'example asks; picking one puts it into the composer',
-  'home.needs': '"Needs you" (GET /needs): questions, approvals, a coding agent waiting for you to sign in (named when the item says which, D147 §4.3.9) and failed automations; picking one opens it',
+  'home.needs': '"Needs you" (GET /needs): questions, approvals, a coding agent waiting for you to sign in (named when the item says which, D147 §4.3.9), a project task handed to you or blocked on you (in its coordinator\'s words, D272) and failed automations; picking one opens it',
   'home.mcpHint': 'a hint when no MCP server is bound yet',
 
   // Conversations
@@ -309,7 +309,7 @@ export const FEATURES = {
   'proj.wiki.stats': 'the wiki\'s measures: pages, size, reads per page, versions, dream rounds and their tokens',
   'proj.team': 'a team project: the shared board (others\' tasks without their transcripts), "Work on this" in your own space, reviewing the team\'s changes before they apply, members who left',
   'proj.delete': 'archive or delete a project, keeping or deleting its sandbox, confirmed',
-  'top.task.chips': 'a task conversation\'s branch and PR chips (each a link to the platform)',
+  'top.task.chips': 'a task conversation\'s branch and PR chips (each a link to the platform), and its settling — to settle, blocked on, done and its line, handed to you, yours — with Done, Back to work or New task from it (D272)',
   'top.task.pr': 'Open PR from a task conversation',
   'chat.task.prep': 'a task\'s workspace being prepared, step by step, with Retry when it failed; the sign-in card when it needs you to sign in',
   'link.project': 'links to the Projects page and to a project (#proj, #proj=<id>), and a task\'s way back to its project',

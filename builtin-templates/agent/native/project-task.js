@@ -6,7 +6,10 @@
 //             pull request with its state (↗ opens it on the platform; its
 //             checks only while the task has no CI summary), the setup
 //             outcome, and Open PR (once the backend is known to have it,
-//             confirmed) — a phone's bar holds little
+//             confirmed) — a phone's bar holds little; its settling (D272)
+//             titles it when there is one ("to settle", "blocked on #3",
+//             "done", "handed to you", "yours"), its line and your Done,
+//             Back to work or New task from it in it
 //   subtitle  "‹project› #n" (a coordinator: "‹project› · coordinator")
 //   menu      Project: ‹name› — back to its board; Retry the workspace when
 //             it failed; on a root conversation of yours with a sandbox and
@@ -27,11 +30,12 @@
 import { html, nothing, repeat } from '/vendor/xb-native.js';
 import { ext } from './ext.js';
 import { ctx, fail, push, ui } from './ui.js';
-import { taskOf, taskChips, prepCard, prButton, crumb, taskSection, prWords } from '../model/project-task.js';
+import { taskOf, taskChips, settleBar, prepCard, prButton, crumb, taskSection, prWords } from '../model/project-task.js';
 import { NATIVE_ICON } from '../model/ci.js';
 import { homeOf } from '../model/homes.js';
 import { upgradeOffer, projectUpgrade } from '../model/project-upgrade.js';
 import { openProjects } from './nav.js';
+import { followUpTask } from './projects.js';
 
 const pj = () => ctx.app.projects;
 const talk = (v) => ctx.app.rules.access(v).talk;
@@ -44,12 +48,33 @@ export function openUrl(url) {
   Promise.resolve().then(() => globalThis.xbin.native.open(url)).catch((e) => fail(e));
 }
 
+// the settling chips' glyphs (D272)
+const SETTLE_ICON = { settle: 'clock', blocked: 'pause', done: 'check', handed: 'question', yours: 'person' };
+
+// backToWork: a done task opened again — or, its workspace cleaned up, its project's New task filled
+// in with the follow-up (its answer attached), over its project
+async function backToWork(v) {
+  const id = v.run.id;
+  const pid = v.project && v.project.id;
+  acts.set(id, { busy: 'open', note: '', err: false });
+  ctx.paint();
+  const r = await pj().backToWork(pid, id);
+  acts.set(id, { busy: '', note: '', err: !r });
+  if (!r) fail(pj().err);
+  ctx.paint();
+  if (r && r.followUp && pid != null) {
+    await ctx.app.openProjects(pid); // the model on its project first: the stack's push then opens nothing again (a new task's form would go)
+    openProjects(pid);
+    followUpTask(pid, r.followUp);
+  }
+}
+
 async function act(v, what, opts) {
   const id = v.run.id;
   acts.set(id, { busy: what, note: '', err: false });
   ctx.paint();
   let note = '', err = false;
-  try { await pj().taskAction(id, what, opts); note = what === 'pr' ? 'The pull request is being opened…' : 'Its failed steps run again.'; } catch (e) {
+  try { await pj().taskAction(id, what, opts); note = what === 'pr' ? 'The pull request is being opened…' : what === 'retry' ? 'Its failed steps run again.' : ''; } catch (e) {
     err = !(e.status === 404 && what === 'pr');
     note = err ? e.message : '';
   }
@@ -65,15 +90,24 @@ ext.register({
     const pv = v.project ? pj().ensure(v.project.id) : null;
     const chips = taskChips(v, pv);
     const pr = prButton(v, pj().prRouteAt(homeOf(v.run.id), v.run.id), talk(v));
-    if (!chips.length && !pr.shown) return null;
+    const sb = settleBar(t, talk(v));
+    const a = sb.actions;
+    if (!chips.length && !pr.shown && !sb.chips.length) return null;
     const busy = (acts.get(v.run.id) || {}).busy;
-    const label = (chips.find((c) => c.kind === 'pr') || chips[0] || { text: 'Pull request' }).text;
-    return html`<menu icon="branch" label=${label}>
+    const label = (sb.chips[0] || chips.find((c) => c.kind === 'pr') || chips[0] || { text: 'Pull request' }).text;
+    return html`<menu icon=${sb.chips.length ? SETTLE_ICON[sb.chips[0].kind] || 'tag' : 'branch'} label=${label}>
+      ${sb.chips.map((c) => html`<button icon=${SETTLE_ICON[c.kind] || 'tag'} ?disabled=${!/^https:/i.test(c.url || '')} @tap=${() => openUrl(c.url)}>${c.url ? `${c.text} ↗` : c.text}</button>`)}
+      ${sb.line ? html`<button icon=${sb.line.kind === 'needs' ? 'question' : 'check'} disabled>${sb.line.text}</button>` : nothing}
+      ${sb.chips.length && chips.length ? html`<divider/>` : nothing}
       ${chips.map((c) => html`<button icon=${c.kind === 'branch' ? 'branch' : c.kind === 'pr' ? NATIVE_ICON[c.checksTone] || 'link' : c.tone === 'bad' ? 'warning' : 'check'}
         ?disabled=${!/^https:/i.test(c.url || '')} @tap=${() => openUrl(c.url)}>${c.url ? `${prWords(c)} ↗` : prWords(c)}</button>`)}
       ${pr.shown ? html`<divider/><button icon="upload" ?disabled=${pr.disabled || busy === 'pr'}
         confirm=${{ title: `Open a pull request for ${t.branch}?`, message: 'People outside xbin will see it.', label: 'Open PR' }}
         @tap=${() => act(v, 'pr', {})}>${busy === 'pr' ? 'Opening…' : 'Open PR'}</button>` : nothing}
+      ${a.done || a.open || a.followUp ? html`<divider/>` : nothing}
+      ${a.done ? html`<button icon="check" ?disabled=${!!busy} @tap=${() => act(v, 'settle', 'done')}>Done</button>` : nothing}
+      ${a.open ? html`<button icon="refresh" ?disabled=${!!busy} @tap=${() => backToWork(v)}>Back to work</button>` : nothing}
+      ${a.followUp ? html`<button icon="plus" ?disabled=${!!busy} @tap=${() => backToWork(v)}>New task from it</button>` : nothing}
     </menu>`;
   },
   subtitle(v) {

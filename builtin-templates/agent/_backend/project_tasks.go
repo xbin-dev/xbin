@@ -39,6 +39,9 @@ const (
 	refusalLimit  = "limit"
 	refusalBusy   = "busy"
 	refusalDirty  = "dirty"
+	// a done task's workspace was cleaned up: it can't work again — the
+	// answer's followUp is a new task's form (D272, project_settle_act.go)
+	refusalCleaned = "cleaned"
 
 	refusalSandboxShared = "sandbox-shared"
 )

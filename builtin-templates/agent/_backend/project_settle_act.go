@@ -52,7 +52,10 @@ func settleRefusal(t *DB, k *ProjectTask) string {
 
 // settleDoneTx settles k done: phase done, with by's line of what it
 // delivered (the board's Done card says it). What was blocked on it is
-// looked at again (settleTaskChanged).
+// looked at again (settleTaskChanged). It ends as a closed task does: its
+// workspace is cleaned up when the policy cleans a closed task's
+// (cleanup.onClose) — the same cleanup job, which refuses work that isn't
+// pushed — after doneCleanHold, while Back to work may still want it.
 func settleDoneTx(t *DB, p *Project, k *ProjectTask, by, note string) {
 	note = clip(projRedact(strings.Join(strings.Fields(note), " ")), 300)
 	k.Phase = phaseDone
@@ -61,6 +64,59 @@ func settleDoneTx(t *DB, p *Project, k *ProjectTask, by, note string) {
 	setSettle(t, p, k, settleDone, note, by)
 	addProjectEvent(t, p.ID, k.N, pevTaskSettle, map[string]any{"text": "settled done by " + by + orStr(": "+note, ""), "by": by, "state": settleDone}, false, "")
 	onTaskChange(t, p, k, "phase")
+	if policyOf(p.Policy).Cleanup.OnClose && k.WS != wsPending && k.WS != wsCleaned && k.WS != wsCleaning {
+		_, _ = t.queueJob(p.ID, k.ID, "", pjCleanup, by, doneCleanHold)
+	}
+}
+
+// reopenRefusal says why done task k can't work again ("" it can): its
+// workspace is being cleaned up, or is gone (followUp: a new task's form
+// does the follow-up).
+func reopenRefusal(t *DB, k *ProjectTask) (why string, gone bool) {
+	switch {
+	case k.WS == wsCleaned:
+		return fmt.Sprintf("#%d's workspace was cleaned up after it was settled done: it can't work in it again — "+
+			"a new task does the follow-up, its answer attached (followUp)", k.N), true
+	case k.WS == wsCleaning:
+		return fmt.Sprintf("#%d's workspace is being cleaned up: once that is over, a new task does the follow-up", k.N), false
+	}
+	if j := t.liveJob(k.ProjectID, k.ID, "", pjCleanup); j != nil && j.State == pjRunning {
+		return fmt.Sprintf("#%d's workspace is being cleaned up: once that is over, a new task does the follow-up", k.N), false
+	}
+	return "", false
+}
+
+// reopenDoneTx opens done task k again (its phase open): a cleanup of its
+// workspace still queued is dropped, and one that was refused is over —
+// it removed nothing, so the workspace is ready again.
+func reopenDoneTx(t *DB, p *Project, k *ProjectTask) {
+	_, _ = t.q.Exec(`UPDATE project_jobs SET state=?, step=?, next_ms=0, updated_ms=? WHERE task_id=? AND kind=? AND state IN ('queued','waiting')`,
+		pjDone, "dropped: the task works again", nowMs(), k.ID, pjCleanup)
+	if k.WS == wsBlocked {
+		setWS(t, p, k, wsReady, "")
+	}
+	k.Phase = phaseOpen
+	_ = t.setTask(k.ID, map[string]any{"phase": phaseOpen})
+}
+
+// taskFollowUp is a new task's form for the follow-up of done task k whose
+// workspace is gone: a title, and a text with what it delivered and its
+// answer attached (the person writes what to do next) — the same repos,
+// size and deliverable.
+func taskFollowUp(k *ProjectTask) map[string]any {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Follow-up to #%d (%s), settled done", k.N, clip(k.Title, 120))
+	if k.SettleNote != "" {
+		b.WriteString(": " + k.SettleNote)
+	}
+	b.WriteString(". Its workspace was cleaned up. Its answer:\n\n")
+	b.WriteString(orStr(strings.TrimSpace(k.Last), "(it recorded none)"))
+	repos := k.Repos
+	if repos == nil {
+		repos = []string{}
+	}
+	return map[string]any{"title": clip("Follow-up to #"+fmt.Sprint(k.N)+": "+k.Title, 120), "text": b.String(),
+		"deliver": orStr(k.Deliver, deliverPR), "size": orStr(k.Size, sizeSmall), "repos": repos}
 }
 
 // settleYouTx hands k to its person with what it needs from them.
@@ -82,37 +138,6 @@ func settleBlockTx(t *DB, p *Project, k *ProjectTask, b TaskBlock) {
 		"by": b.By, "state": "blocked"}, false, "")
 }
 
-// settleNeeds are GET /projects/{pid}/needs' rows for p's tasks at rest
-// that wait for their person (D272): handed to them (reason handed, the
-// note what it needs) or blocked on them (reason blocked, why) — for those
-// who may act in the project (a participant), as the other rows.
-func (d *DB) settleNeeds(c who, p *Project) []map[string]any {
-	out := []map[string]any{}
-	if d.projectLevel(c, p.ID) < lvParticipant {
-		return out
-	}
-	ks, err := d.tasksWhere(`WHERE project_id=? AND phase='open' AND run_id<>0 AND (settle=? OR blocked<>'')`, p.ID, settleYou)
-	if err != nil {
-		return out
-	}
-	for _, k := range ks {
-		run, err := d.getRun(k.RunID)
-		if err != nil || (run.Status != statusIdle && run.Status != statusDone) {
-			continue // working, or a park the other rows list
-		}
-		reason, text, since := "handed", k.SettleNote, k.SettleMs
-		if b := k.block(); b != nil {
-			if b.On != blockPerson {
-				continue
-			}
-			reason, text, since = "blocked", b.Why, b.Ms
-		}
-		out = append(out, map[string]any{"run": map[string]any{"id": run.ID, "title": run.Title}, "reason": reason, "subRun": 0,
-			"text": clip(text, needTextMax), "since": since, "project": map[string]any{"id": p.ID, "name": p.Name, "n": k.N}})
-	}
-	return out
-}
-
 // blockWords is what a block waits on, in words: "#5", "the pull request
 // https://…", "a person".
 func blockWords(b TaskBlock) string {
@@ -128,7 +153,8 @@ func blockWords(b TaskBlock) string {
 // handleTaskSettle: POST /runs/{id}/task/settle {state: done | open,
 // note?} — a person settles the task: done (from its rest, whatever its
 // coordinator did or does), or open again (a done one: its next turn is
-// theirs, their message starts it). 200 the task.
+// theirs, their message starts it) — 409 cleaned with followUp once its
+// workspace is gone (reopenRefusal). 200 the task.
 func handleTaskSettle(w http.ResponseWriter, r *http.Request) {
 	p, k, ok := actTask(w, r)
 	if !ok {
@@ -169,8 +195,12 @@ func handleTaskSettle(w http.ResponseWriter, r *http.Request) {
 		if cur.Phase != phaseDone {
 			return &projErr{code: 409, msg: fmt.Sprintf("#%d is %s: only a done task opens again", cur.N, cur.Phase)}
 		}
-		cur.Phase = phaseOpen
-		_ = t.setTask(cur.ID, map[string]any{"phase": phaseOpen})
+		if why, gone := reopenRefusal(t, cur); gone {
+			return &projErr{code: 409, refusal: refusalCleaned, msg: why, extra: map[string]any{"followUp": taskFollowUp(cur)}}
+		} else if why != "" {
+			return &projErr{code: 409, refusal: refusalBusy, msg: why}
+		}
+		reopenDoneTx(t, p, cur)
 		setSettle(t, p, cur, settlePerson, "opened again by "+by+": a message to it starts its next turn", by)
 		addProjectEvent(t, p.ID, cur.N, pevTaskSettle, map[string]any{"text": "opened again by " + by, "by": by, "state": "open"}, false, "")
 		onTaskChange(t, p, cur, "phase")

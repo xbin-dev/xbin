@@ -364,13 +364,29 @@ you, said so; a creator with no coordinator gets it at once (`person`).
 Blocked on a task or a pull request a task of the project follows, it is
 looked at again when that one settles, merges or closes (`task.settle`
 "to settle again"); a cycle goes to you. Handed to you or blocked on you,
-it is a row of `GET /projects/{pid}/needs` (reason `handed` | `blocked`,
-`text` what it needs). `POST /runs/{id}/task/settle`
-`{state: "done" | "open", note?}` (P) is your own: done from a rest
-(409 while it works, waits for an answer, or has a pull request open), open
-a done one again — its next turn is yours; your message to a done task
-opens it too. 200 `{task}`. A task from before resting with its answer and
-no pull request is offered to its coordinator once, at the first takeover.
+it asks you as a question does: a row of `GET /needs` and `GET
+/projects/{pid}/needs` (reason `handed` | `blocked`, `text` what it needs,
+`by` whose words — `coordinator`, or `platform` when the coordinator
+didn't decide — `since`), and a push (kind `handed` | `blocked`, as a
+question's: after its grace, once per hand or block, collapsed per
+conversation, titled `‹project› · ‹task›`, the coordinator's words quoted
+in its body as theirs, never its title). One that is yours unasked (no
+coordinator settles it: `person`; your own turn's answer) is neither.
+Done, it ends as a closed task does: its workspace is cleaned up as
+`policy.cleanup.onClose` says — the same cleanup, refused while work isn't
+pushed — 30 minutes later, and Back to work meanwhile keeps it.
+`POST /runs/{id}/task/settle` `{state: "done" | "open", note?}` (P) is your
+own: done from a rest (409 while it works, waits for an answer, or has a
+pull request open), open a done one again — its next turn is yours (a
+cleanup still queued is dropped; one that was refused leaves the
+workspace `ready`); your message to a done task opens it too. Once its
+workspace is cleaned up (or while it is), open is 409 — refusal `cleaned`
+with `followUp` `{title, text, deliver, size, repos}`, a new task's form
+with what it delivered and its answer attached (`busy` while the cleanup
+runs) — and a message to it is a conversation about it, as a merged
+task's: it stays done. 200 `{task}`. A task from before resting with its
+answer and no pull request is offered to its coordinator once, at the
+first takeover.
 
 **`park`** (in `GET /runs/{id}/task`, `GET /projects/{pid}/tasks/{n}` and
 the run view's `projectTask`): the workspace's park of its conversation —
@@ -663,7 +679,8 @@ agent, its setup — gets `TASK_DIR`, `BRANCH`, `TASK_PORT_BASE`,
 `TASK_PORT_SPAN`, `PORT` (the first of its ports) and `GH_CONFIG_DIR`
 (§scm providers and credentials).
 
-**Cleanup** — on close with `cleanup`, by the policy on a merge or a close,
+**Cleanup** — on close with `cleanup`, by the policy on a merge or a close
+(a task settled done ends as a close, 30 minutes on: §Settling a task),
 when its conversation is deleted, and by `POST /runs/{id}/task/cleanup` —
 first makes sure nothing would be lost: each checkout has no uncommitted
 change and no commit its upstream (else the default branch on the remote)
@@ -1286,8 +1303,10 @@ updates' and frames' markers inside such text lose their bracket.
 `project` `{id, name, n}` (`n` 0 for a coordinator); `GET
 /projects/{pid}/needs` lists the project's alone — its tasks' and your own
 coordinator's (its `ask_user`), with `text` and `since` as `/needs` has them;
-the project's page shows it as **Waiting for you** (§Projects in the UI). A push about a task (a
-question, an approval, a failure) is titled `‹project› · ‹task›`. The
+the project's page shows it as **Waiting for you** (§Projects in the UI);
+a task handed to you or blocked on you is in both (§Settling a task). A
+push about a task (a question, an approval, a failure, a hand or a block)
+is titled `‹project› · ‹task›`. The
 project's own pushes go to the person whose task it is, within the same
 per-person budget, collapsed on the device per project and kind
 (`project:‹id›:‹kind›`): `pr-ready` (a task's pull request is green),
@@ -2052,7 +2071,10 @@ bar beside Status.
   says it) and the chips other modules add (`ext.card(task)`: CI's); D272:
   "to settle", what a blocked task waits on ("on #5"), a done task's line
   and what one handed to you needs, each an element of its own, and your
-  **Done** (a rest) or **Back to work** (a done one; it opens the task) —
+  **Done** (a rest) or **Back to work** (a done one; it opens the task;
+  once its workspace was cleaned up, **New task from it**: New task filled
+  in with the backend's `followUp`, its answer attached); a rest that is
+  yours unasked (`settle` `person`) says "yours", not "needs you" —
   the app's row: its badge, its subtitle's lead, its actions. A
   card opens its task's conversation. **New task** (participants): what to
   do, a title, small or big, what it delivers, who works on it — the project's default,
@@ -2278,7 +2300,13 @@ conversation list) shows its project:
   and the setup outcome; **Open PR** on a task with a branch and no open
   pull request, for people who may act on it, once the backend is known to
   have `POST /runs/{id}/task/pr` (a `GET` of it answers 405 there, 404 where
-  it isn't — asked once, nothing opened to find out), confirmed;
+  it isn't — asked once, nothing opened to find out), confirmed; and its
+  settling (D272), each an element of its own: **to settle**, what it is
+  **blocked on** ("blocked on #5", "blocked on PR #12" ↗, "blocked on
+  you"), **done** with its line of what it delivered, **handed to you**
+  with what it needs, **yours** (a rest yours unasked), and your **Done**,
+  **Back to work** or **New task from it** (as on the board) — the app's
+  task menu is titled with the first of them and holds the rest;
 - at the end of the transcript, while its workspace is prepared, the
   **prep card**: what is under way, a step per repo (its checkout, its
   setup's exit), **Retry** when it failed (`POST /runs/{id}/task/retry`);
@@ -2301,9 +2329,9 @@ events coalesced for 250 ms into one read each.
 
 | Module | What it holds |
 |---|---|
-| `model/projects.js` | `createProjects(app)` → `app.projects`: `list`, `load()`, `open(pid, tab)` (`opens` counts them), `opened`, `pinned(n)` (atop the conversations: `{items, total, need, asks, ready, split, shown, none}`), `folded`/`setFolded(on)` (prefs/projects-folded) — both from `model/project-pins.js` (`pinnedOf`, `readFold`, `writeFold`, `pinWords`, `needSplit`, `PINNED`), `board(pid)`, `tasks(pid, filter)`, `take(ev)`, `create(body)`, `createTask(pid, spec)`, `batch(pid, issues)`, `patch(pid, body)`, `remove(pid, sandbox)`, `status(pid)`, `warm(pid)`, `issues(pid, q)`, `signin(scm)`, `forget(scm)`, `pending(pid)`, `accept(pid, hash)`, the forms (`newProject`, `newTask`, `openPicker`, `editPolicy`) and `POLICY` (the policy's keys, grouped); it emits `projects` |
+| `model/projects.js` | `createProjects(app)` → `app.projects`: `list`, `load()`, `open(pid, tab)` (`opens` counts them), `opened`, `pinned(n)` (atop the conversations: `{items, total, need, asks, ready, split, shown, none}`), `folded`/`setFolded(on)` (prefs/projects-folded) — both from `model/project-pins.js` (`pinnedOf`, `readFold`, `writeFold`, `pinWords`, `needSplit`, `PINNED`), `board(pid)`, `tasks(pid, filter)`, `take(ev)`, `create(body)`, `createTask(pid, spec)`, `batch(pid, issues)`, `patch(pid, body)`, `remove(pid, sandbox)`, `status(pid)`, `warm(pid)`, `issues(pid, q)`, `signin(scm)`, `forget(scm)`, `pending(pid)`, `accept(pid, hash)`, `settleTask(pid, run, state)`, `backToWork(pid, run)` (`{opened}`, or `{followUp}` once its workspace is gone), the forms (`newProject`, `newTask`, `fillTask(followUp)`, `openPicker`, `editPolicy`) and `POLICY` (the policy's keys, grouped); it emits `projects` |
 | `model/project-policy.js` | `POLICY` (the policy's keys as the settings show them), `policyGet(policy, path)`, `policySet(policy, path, value)`, `fieldValue(field, raw)`, `fieldText(field, value)` — re-exported by `model/projects.js` |
-| `model/project-task.js` | a task's words: `columns`, `columnOf`, `cardWords`, `stateWords`, `taskChips(view, project)`, `prChip`, `setupOutcome`, `prepCard(view, me)`, `prButton(view, route)`, `crumb(view)`, `taskSection(view)` |
+| `model/project-task.js` | a task's words: `columns`, `columnOf`, `cardWords`, `stateWords`, `taskChips(view, project)`, `settleBar(task, canAct)` (its settling in its top bar: `{chips, line, actions}`), `settleActions` (`done`, `open`, `followUp`), `prChip`, `setupOutcome`, `prepCard(view, me)`, `prButton(view, route)`, `crumb(view)`, `taskSection(view)` |
 | `model/project-api.js` | `projectApi(app, pid)` (`needs()` among its calls), `taskApi(runId)`, `scmApi(home)`, `listProjects`, `createProject` — each call at its home, a refusal kept whole (`e.status`, `e.refusal`, `e.data`) |
 | `model/router.js` | `#proj`, `#proj=<id>` (`parse().proj`, `projHash`); `app.openProjects(pid)` |
 | `model/project-feed.js` | `projectFeed(app)`: a project's events (`load(pid)`, `items(pid)`, read since the last one on a `project` event) and your coordinator (`coord(pid)`, `openCoordinator(pid)`, `messageCoordinator(pid, text)`, `preview(pid)` — the card's small chat: `{shown, run, state, line, tail, more, loading, err}`, `readTail(pid)`); `coordTail(blocks, n)`, `coordState(run)`, `COORD_EMPTY`, `feedWords(ev)`, `plain(text)`, `httpsUrl(url)`; `model/projects.js` `pinWords(view)` |

@@ -25,7 +25,8 @@ import (
 func init() { projectEventHooks = append(projectEventHooks, coordDigest) }
 
 // handleProjectNeeds is GET /projects/{pid}/needs: /needs, for the
-// project's runs (its tasks and the caller's coordinator).
+// project's runs (its tasks — those handed to or blocked on a person too —
+// and the caller's coordinator).
 func handleProjectNeeds(w http.ResponseWriter, r *http.Request) {
 	p, _ := projectOf(r)
 	items, err := needsItems(callerOf(r), "r.origin=? AND r.origin_id=?", originProject, p.ID)
@@ -33,7 +34,6 @@ func handleProjectNeeds(w http.ResponseWriter, r *http.Request) {
 		xbin.WriteError(w, 500, err.Error())
 		return
 	}
-	items = append(items, projAg().db.settleNeeds(callerOf(r), p)...) // handed to its person, blocked on them (D272)
 	xbin.WriteJSON(w, 200, map[string]any{"items": items})
 }
 

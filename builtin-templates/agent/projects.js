@@ -276,7 +276,9 @@ function taskCardTpl(t, it = null, pid = null) {
   const open = () => { if (t.run) ctx.app.select(t.run); };
   const stop = (e) => e.stopPropagation();
   const acts = settleActions(t, pid != null);
-  const settle = (state) => (e) => { e.stopPropagation(); pj().settleTask(pid, t.run, state).then((r) => { if (r && state === 'open') open(); }); };
+  const settle = (state) => (e) => { e.stopPropagation(); pj().settleTask(pid, t.run, state); };
+  // Back to work: opened again, its conversation shown — or, its workspace gone, New task with its follow-up
+  const again = (e) => { e.stopPropagation(); pj().backToWork(pid, t.run).then((r) => { if (r && r.followUp) pj().fillTask(r.followUp); else if (r) open(); }); };
   return html`<div class="ptask" data-n=${t.n} data-state=${t.state || ''} tabindex="0" title=${it ? nothing : t.run ? 'open its conversation' : 'its conversation was deleted'}
       data-tip=${it ? cardTip(t, a) : nothing} data-tip-title=${it ? `${w.n} ${w.title}` : nothing}
       @click=${open} @keydown=${(e) => { if (e.key === 'Enter') open(); }}>
@@ -295,9 +297,10 @@ function taskCardTpl(t, it = null, pid = null) {
       ${w.prs.map((c) => (c.url ? html`<a class="badge pchip" data-tone=${c.tone} href=${c.url} target="_blank" rel="noopener noreferrer" title=${c.title} @click=${stop}>${chipBody(c)} ↗</a>`
         : html`<span class="badge pchip" data-tone=${c.tone} title=${c.title}>${chipBody(c)}</span>`))}
       ${ext.card(t) || nothing}</div>` : nothing}
-    ${acts.done || acts.open ? html`<div class="pta">
+    ${acts.done || acts.open || acts.followUp ? html`<div class="pta">
       ${acts.done ? html`<button class="btn ghost btnsm" data-act="done" title="settle it done yourself" @click=${settle('done')}>Done</button>` : nothing}
-      ${acts.open ? html`<button class="btn ghost btnsm" data-act="open" title="open it again: your message starts its next turn" @click=${settle('open')}>Back to work</button>` : nothing}</div>` : nothing}
+      ${acts.open ? html`<button class="btn ghost btnsm" data-act="open" title="open it again: your message starts its next turn" @click=${again}>Back to work</button>` : nothing}
+      ${acts.followUp ? html`<button class="btn ghost btnsm" data-act="followup" title="its workspace was cleaned up: a new task does the follow-up, its answer attached" @click=${again}>New task from it</button>` : nothing}</div>` : nothing}
   </div>`;
 }
 

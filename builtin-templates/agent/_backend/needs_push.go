@@ -2,7 +2,8 @@
 //
 // The moments GET /needs lists — the agent (or a subagent) asks a question
 // or wants an approval, a coding agent's or project's turn stopped part-way
-// (judge.go, D198), an automation's run failed — also go out as a push
+// (judge.go, D198), a project's task was handed to its person or blocked on
+// them (project_settle_needs.go, D272), an automation's run failed — also go out as a push
 // notification to the xbin app of each person who would see them there
 // (xbin.NotifyUserWith → POST /api/xbin/notify, which delivers only to people
 // who can read this tile, through the workspace's push relay, sealed to the
@@ -142,10 +143,15 @@ func (ag *Agent) needsPushes(runID int64) []needsPush {
 			body = acp.Need{Kind: acp.NeedQuestion, What: plainText(run.Result)}.Text() // the question, else "The agent is waiting for your answer."
 			fp = run.Result
 		}
-	case run.Status == statusIdle && run.ParentID == 0:
+	case (run.Status == statusIdle || run.Status == statusDone) && run.ParentID == 0:
 		v := ag.db.verdictOf(run.ID) // a turn that stopped part-way (judge.go, D198)
-		if !v.shown() {
-			return nil
+		if run.Status != statusIdle || !v.shown() {
+			// a project task handed to its person, or blocked on them (project_settle_needs.go)
+			var ok bool
+			if state, body, fp, ok = ag.db.settleAskPush(run); !ok {
+				return nil
+			}
+			break
 		}
 		state = needUnfinished
 		name := "The agent"

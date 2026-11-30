@@ -3464,13 +3464,75 @@ here: cut from the old end, never reword.
   - **Board and app.** Web card: "to settle" and "on #5" chips of their
     own (no '·'), a done task's line, what a handed task needs, Done and
     Back to work; New task's "It delivers". App row: the badge, the
-    subtitle's lead, the actions, the form's picker. The conversation's
-    top-bar chips don't show settling (not done).
+    subtitle's lead, the actions, the form's picker. A rest that is its
+    person's unasked (`person`) says "yours", not "needs you · waiting for
+    you". The conversation's top bar (`settleBar`, model/project-task.js):
+    to settle, blocked on #N / PR / you, done with its line, handed to you
+    with what it needs, yours — separate elements — and Done, Back to work
+    or New task from it; the app's task menu is titled with the first.
+  - **Asks everywhere (the same day's second round).** Handed to its person
+    or blocked on them, a task was only on its project's strip, counts and
+    board. Now it is a row of `GET /needs` too (`settleAskNeeds`, after
+    `ciPassedNeeds`, the ACL's scope; reason `handed` | `blocked`, `by`
+    coordinator | platform) — so the page's and the app's Needs you and
+    the app's badge — and `GET /projects/{pid}/needs` gets it the same way
+    (no second list). The push is the ask path's own, not a digest: the
+    hand or block calls `needsMoment` after its commit; `needsPushes`
+    reads the run again after the grace (nothing if it moved on), the same
+    people as a question (owner and participant members a level still
+    lets act), dedupe on reason, since and words, collapse `needs:<run>`
+    (a new hand replaces the old on the device), kind = reason. Its title
+    is the question's (`‹project› · ‹task›`); the coordinator's note is
+    model-written, so the body quotes it as theirs ("Its coordinator handed
+    it to you: “…”"); the platform's hand (the coordinator didn't decide)
+    is the platform's own words. Taken back as a question is: not sent if
+    settled within the grace, replaced by the conversation's next push,
+    cleared by the app when its conversation opens — a tile has no
+    withdraw. `person` stays no ask anywhere.
+  - **A done task's workspace.** The cleanup rules as they were: no rule in
+    time — a merged or closed task's workspace is cleaned at the merge or
+    close as `policy.cleanup` says (a merged one's held up to 30 minutes by
+    its end dream, `dreamCleanHold`), by Close with cleanup, by the owner's
+    Cleanup, by deleting the conversation; a cancelled one keeps it. Done
+    is now a close for that: `settleDoneTx` queues the same cleanup job
+    when `cleanup.onClose`, held `doneCleanHold` (30 minutes: a Done made
+    in haste — often the coordinator's — is undone by Back to work without
+    losing anything; the same wait a merged task's cleanup may have). The
+    job's guard is unchanged: work that isn't pushed refuses it (`ws`
+    blocked, nothing removed). Back to work: a queued cleanup is dropped;
+    a refused one is over (`ws` ready again); one under way is 409 busy;
+    a workspace gone is 409 `cleaned` with `followUp` {title, text,
+    deliver, size, repos} — what it delivered and its answer attached —
+    which the page and the app put in New task (**New task from it**). A
+    person's message to a task whose workspace is gone leaves it done (a
+    conversation about it, as a merged task's).
+  - **The template's API.md hit its cap.** 520,387 of 524,288 bytes: the
+    embedded-file cap (assets_test.go), which is also /code/file's
+    whole-file read (internal/broker, 512 KiB, past which it answers no
+    content — tile_api_doc then said "API.md is empty"). A sweep of every
+    documented route, tool, file, env var and JSON name against the code
+    found nothing stale; five removals of history and repeats gave 395
+    bytes. So §Projects (167 KB, self-contained) is `API-projects.md`
+    beside it, unchanged; API.md keeps its opening paragraph and a section
+    naming the parts and how each reader gets them. Readers: `bx api
+    <component> API-<part>.md` (through /code/file: the tile's readers,
+    the same people the Projects routes serve), `tile_api_doc {file}`
+    (`API.md` or `API-<part>.md`, nothing else; too large is said, never
+    "empty"), a tile agent's own files; the grants UI shows API.md's
+    pointer. 100 code comments citing a Projects section now name the new
+    file. `TestAPIDocHeadroom` fails within 16 KiB of the cap, saying how
+    to split.
   - **Rejected:** a new board column for "to settle" (the page and the app
     lay out five; Working with a chip is truthful: the coordinator is at
     work on it); settling by default (Done or Needs you without anyone
     deciding); the old `blocked` state for the new flag (it means a
     refused cleanup on the page and the team board); a coordinator made
     for a person who never opened one (tokens they didn't ask for: such a
-    task is theirs); cleaning a done task's workspace (Back to work needs
-    it; Cleanup is there).
+    task is theirs); keeping a done task's workspace for good (a big
+    task's fork each, never cleaned unless someone calls a route no view
+    offers); re-preparing a cleaned task's workspace on Back to work (its
+    branch deleted, a big task's fork gone, its checkouts' rows removed: a
+    new task in all but name, which the follow-up is, honestly); a
+    days-long hold (no such rule exists for merged or closed tasks);
+    xbind's GET /components/{path} answering the parts (xbind's surface,
+    for a template's doc layout; /code/file already reads them).

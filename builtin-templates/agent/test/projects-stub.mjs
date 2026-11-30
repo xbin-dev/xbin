@@ -211,6 +211,11 @@ export function PROJ_STUB(seed) {
     const f = taskByRun(+m[1]);
     if (!f) return json({ error: 'this conversation is no task' }, 404);
     const b = body(o);
+    if (b.state === 'open' && f.t.ws === 'cleaned') { // its workspace is gone: a new task's form, its answer attached
+      return json({ error: `#${f.t.n}'s workspace was cleaned up after it was settled done: it can't work in it again`, refusal: 'cleaned',
+        followUp: { title: `Follow-up to #${f.t.n}: ${f.t.title}`, text: `Follow-up to #${f.t.n} (${f.t.title}), settled done: ${(f.t.settle || {}).note || ''}. `
+          + `Its workspace was cleaned up. Its answer:\n\n${f.t.last || ''}`, deliver: f.t.deliver || 'pr', size: f.t.size, repos: f.t.repos } }, 409);
+    }
     if (b.state === 'done') Object.assign(f.t, { phase: 'done', column: 'done', state: 'done', waitingFor: '', blocked: undefined,
       settle: { state: 'done', note: b.note || 'settled by alice', by: 'alice' } });
     else if (b.state === 'open') Object.assign(f.t, { phase: 'open', column: 'needs-you', state: 'needs-you', waitingFor: 'you',

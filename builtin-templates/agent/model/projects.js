@@ -489,6 +489,19 @@ export class Projects {
     this.changed();
   }
   setTask(k, v) { if (this.taskForm) { this.taskForm[k] = v; this.changed(); } }
+  // fillTask: New task filled in with a done task's follow-up (D272: the backend's 409 `cleaned`
+  // names it — its workspace is gone, so a new task does the work, its answer attached)
+  fillTask(fu) {
+    if (!this.taskForm) this.newTask();
+    const f = this.taskForm;
+    const want = Array.isArray(fu && fu.repos) ? fu.repos : [];
+    const repos = f.all.length ? f.all.filter((s) => want.includes(s)) : [...want];
+    Object.assign(f, { title: String((fu && fu.title) || ''), text: String((fu && fu.text) || ''), deliver: fu && fu.deliver === 'answer' ? 'answer' : 'pr',
+      size: fu && fu.size === 'big' ? 'big' : 'small', repos: repos.length ? repos : [...f.all] });
+    if (!f.all.length) f.all = [...f.repos];
+    this.flash = 'Its workspace was cleaned up, so a new task does the follow-up — its answer is attached: say what to do, then make it.';
+    this.changed();
+  }
   closeTask() { this.taskForm = null; this.changed(); }
 
   // specOf: the form as a TaskSpec — the agent a coding agent's id ('' the
@@ -531,6 +544,21 @@ export class Projects {
 
   // settleTask: the person settles task run's rest (D272) — 'done', or 'open' a done task again
   settleTask(pid, runId, state) { return this.act(() => taskApi(runId).settle(state), pid); }
+  // backToWork: Back to work on done task run — {opened: true}; or, its workspace cleaned up (the
+  // backend's 409 `cleaned`), {followUp}: a new task's form, its answer attached (fillTask); null
+  // when refused otherwise (said: pj.err)
+  async backToWork(pid, runId) {
+    try {
+      await taskApi(runId).settle('open');
+      this.rereadTask(runId);
+      if (pid != null) await this.refresh(pid);
+      return { opened: true };
+    } catch (e) {
+      if (e.refusal === 'cleaned' && e.data && e.data.followUp) return { followUp: e.data.followUp };
+      this.fail(e);
+      return null;
+    }
+  }
 
   // --- issues (the batch picker) -------------------------------------------------------------
 
