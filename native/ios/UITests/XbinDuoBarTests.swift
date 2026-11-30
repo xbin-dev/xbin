@@ -91,7 +91,8 @@ final class XbinDuoBarTests: XCTestCase {
             // a tablet keeps both columns: nothing is pushed, the panel's bar stays
             e.barCheck("duo-07-split-columns", ["Workspaces", "panel-back", "panel-agent"])
         } else {
-            e.barCheck("duo-07-split-detail", ["Workspaces", "BackButton", "panel-agent"])
+            // (the switcher where the bar has room: a Duo's vertical bar — a phone's top bar keeps the title)
+            e.barCheck("duo-07-split-detail", e.onDuo ? ["Workspaces", "BackButton", "panel-agent"] : ["BackButton", "panel-agent"])
             e.barItem("BackButton")?.tap()
         }
         e.expect(e.containing("SSO login loops"), 20, "Back shows the list")
@@ -228,10 +229,11 @@ final class XbinDuoBarTests: XCTestCase {
     func test05PushedScreens() async throws {
         let server = try XCTUnwrap(E2EServer.fromEnvironment())
         let agent = try await server.components().contains("apps/agent")
+        var conversation = 0
         if agent {
             try await server.resetAgent()
-            let parent = try await server.ask("delegate", title: "E2E delegate")
-            try await server.waitForAnswer(parent, "The helper counted.")
+            conversation = try await server.ask("delegate", title: "E2E delegate")
+            try await server.waitForAnswer(conversation, "The helper counted.")
         }
         for (pass, big) in [false, true].enumerated() {
             let e = try E2E(self)
@@ -272,11 +274,8 @@ final class XbinDuoBarTests: XCTestCase {
             // a hosted nav: a conversation (its own ✎ and ⋯ in the bar), and
             // its subagent pushed over it
             if agent {
-                open("apps/agent")
-                let row = e.agentRow("E2E delegate")
-                e.backToList(row)
-                e.expect(row, 60, "the agent's list")
-                row.tap()
+                // (a link to it: at the largest text size its row is below the list's fold)
+                open("apps/agent#c=\(conversation)")
                 let counted = e.containing("The helper counted.")
                 e.expect(counted, 30, "the conversation")
                 if !pad {
