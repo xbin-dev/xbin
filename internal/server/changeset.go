@@ -354,6 +354,11 @@ func (s *Server) apiChangeSetApprove(w http.ResponseWriter, r *http.Request) {
 		// Shown, with ticked trust lines: what the page said trusting
 		// means (signins.TrustShown)
 		Shown string `json:"shown"`
+		// Seen: for each line in Signin, the saved sign-in its review
+		// showed — {"<n>": {"signInId"}} (D268): the apply is refused as
+		// changed, nothing applied, where the line names another. Absent
+		// from a client before it, which is read as before.
+		Seen map[int]planSeen `json:"seen"`
 		// Knows: the line kinds newer than the eight every client knows
 		// (newerKinds) that this client draws as what they are — a line of
 		// one is applied only when it is named here (D246)
@@ -362,7 +367,7 @@ func (s *Server) apiChangeSetApprove(w http.ResponseWriter, r *http.Request) {
 	if r.ContentLength != 0 {
 		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 		if err := DecodeJSON(r, &body); err != nil {
-			WriteError(w, http.StatusBadRequest, "need {items: [n, …], password?, signin?: [n, …], trust?: [n, …]}", delegationDocs)
+			WriteError(w, http.StatusBadRequest, `need {items: [n, …], password?, signin?: [n, …], trust?: [n, …], seen?: {"<n>": {signInId}}}`, delegationDocs)
 			return
 		}
 	}
@@ -459,7 +464,11 @@ func (s *Server) apiChangeSetApprove(w http.ResponseWriter, r *http.Request) {
 	if len(body.Trust) > 0 && !s.trustShown(w, body.Shown) {
 		return
 	}
-	ticks, status, why := s.planTicks(a.user, cs, chosen, body.Signin, body.Trust)
+	ticks, status, why := s.planTicks(a.user, cs, chosen, body.Signin, body.Trust, body.Seen)
+	if strings.HasPrefix(why, seenChanged) { // a line's sign-in isn't as its review showed it, or can't go in now: look again
+		refuseSeen(w, status, why)
+		return
+	}
 	if why != "" {
 		WriteJSON(w, status, map[string]any{"error": why, "changed": status == http.StatusConflict, "docs": agentSigninsDocs})
 		return

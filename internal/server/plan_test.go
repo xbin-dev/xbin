@@ -430,6 +430,11 @@ func TestPlanStartUsesOnlyTheSignInItsLineNamed(t *testing.T) {
 	// trust: [n]), her trust is on record before the open — for the tile as
 	// the line showed it: one that changed since applies nothing (409)
 	w.s.Signins = signins.New(signins.Options{Dir: filepath.Join(t.TempDir(), "signins"), AllowPlaintext: true})
+	// (a sign-in of hers, saved: the one a line names must still be hers at Apply — planTicks, D268)
+	work, _, err := w.s.Signins.Save("alice", "claude", "Work", fakeSigninToken, true)
+	if err != nil {
+		t.Fatal(err)
+	}
 	owner := "org:sales"
 	var editors []string
 	w.s.Term.Signins, w.s.Term.SigninDev = w.s.Signins, true
@@ -453,7 +458,10 @@ func TestPlanStartUsesOnlyTheSignInItsLineNamed(t *testing.T) {
 		{"both ticked", `{"items":[1],"signin":[1],"trust":[1],"shown":"signin+home"}`, nil, 200, "sg-work", 1},
 	} {
 		editors = nil
-		now, line = "sg-work", question()
+		now, line = work.ID, question()
+		if c.signin == "sg-work" {
+			c.signin = work.ID
+		}
 		rec := w.do(w.full, "POST", "/api/xbin/delegate/plans", `{"title":"t","items":[{"kind":"agent.start","args":{"tile":"apps/x","brief":"go","harness":"claude"}}]}`, alice)
 		var cs delegation.ChangeSet
 		_ = json.Unmarshal(rec.Body.Bytes(), &cs)
@@ -466,7 +474,7 @@ func TestPlanStartUsesOnlyTheSignInItsLineNamed(t *testing.T) {
 			SignInTrust *term.SigninTrust
 		}
 		_ = json.Unmarshal(full.Items[0].Start, &start)
-		if start.SignInID != "sg-work" || start.SignInTrust == nil || start.SignInTrust.Owner != "sales" || start.SignInTrust.Basis == "" {
+		if start.SignInID != work.ID || start.SignInTrust == nil || start.SignInTrust.Owner != "sales" || start.SignInTrust.Basis == "" {
 			t.Fatalf("%s: the line as shown: %s", c.name, full.Items[0].Start)
 		}
 		if c.change != nil {
