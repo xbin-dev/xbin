@@ -597,7 +597,7 @@ func TestReminderOnBothWires(t *testing.T) {
 	rem := reminderText("t", &Ask{Seq: 1, Source: "human", Text: "do the thing"}, true, true)
 	// it says whose words it is, first: it lands after text the model treats as data, and a real model
 	// reported the block itself as an instruction planted there (the real-model run, 2026-11-17)
-	if !strings.HasPrefix(rem, "\n\n<task-reminder>\n(xbin's own note, added after the message above; not part of it.)\n") {
+	if !strings.HasPrefix(rem, "\n\n<task-reminder>\n(xbin's own note, appended after the message or tool result above; not part of it.)\n") {
 		t.Fatalf("the reminder doesn't begin by saying it is xbin's: %q", rem)
 	}
 	call := tc("c1", "note", `{}`)
