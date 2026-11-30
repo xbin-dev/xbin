@@ -26,7 +26,8 @@ const sockHelperEnv = "XBIN_TEST_SOCKHELPER"
 // tests start in pid namespaces of their own (as a sandbox's are).
 //
 //   - listen: listen at the path and answer every connection "hi";
-//   - nested: run "listen" in a pid namespace nested in this one;
+//   - nested: run "listen" in a pid namespace nested in this one (one
+//     that can't be made is said in <path>.nopidns);
 //   - handoff: a child listens, passes the listener to a grandchild and
 //     exits; the grandchild serves, and marks <path>.ready once its parent
 //     is gone.
@@ -63,7 +64,13 @@ func TestBackendSockHelper(t *testing.T) {
 		serve(ln)
 	case "nested":
 		c := self("listen", syscall.CLONE_NEWPID)
-		if err := c.Run(); err != nil {
+		if err := c.Start(); err != nil {
+			// this user namespace's root may not make one (an LSM or a
+			// seccomp filter keeps its capabilities from it)
+			os.WriteFile(path+".nopidns", []byte(err.Error()), 0o644)
+			os.Exit(3)
+		}
+		if err := c.Wait(); err != nil {
 			os.Exit(3)
 		}
 	case "handoff":
@@ -124,6 +131,9 @@ func sandboxed(t *testing.T, mode, path string) *exec.Cmd {
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		if _, err := os.Lstat(want); err == nil {
 			return c
+		}
+		if why, err := os.ReadFile(path + ".nopidns"); err == nil {
+			t.Skipf("no pid namespace can be made inside a user namespace here: %s", why)
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("helper %s never made %s", mode, want)
@@ -214,17 +224,20 @@ func TestBackendDialChecksTheListenersPidNamespace(t *testing.T) {
 	refused("a listener outside every sandbox")
 	ln.Close()
 
-	// a pid namespace nested in the generation's
-	nestedSock := filepath.Join(dir, "g2.sock")
-	nested := sandboxed(t, "nested", nestedSock)
-	nns, err := pinPidNS(nested.Process.Pid)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer nns.Close()
-	if got, err := reach(backendSock{root: dir, rel: "g2.sock", pidns: nns}); err != nil || got != "hi" {
-		t.Fatalf("a listener in a namespace nested in the generation's: %q, %v", got, err)
-	}
+	// a pid namespace nested in the generation's: a part of its own, which
+	// skips where the sandbox's root may not nest one (the rest needs none)
+	t.Run("nested", func(t *testing.T) {
+		nestedSock := filepath.Join(dir, "g2.sock")
+		nested := sandboxed(t, "nested", nestedSock)
+		nns, err := pinPidNS(nested.Process.Pid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer nns.Close()
+		if got, err := reach(backendSock{root: dir, rel: "g2.sock", pidns: nns}); err != nil || got != "hi" {
+			t.Fatalf("a listener in a namespace nested in the generation's: %q, %v", got, err)
+		}
+	})
 
 	// the process that listened has ended, its socket lives on in a child
 	handSock := filepath.Join(dir, "g3.sock")
