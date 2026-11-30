@@ -425,6 +425,85 @@ func (d *Daemon) Restart(t testing.TB) {
 	d.start(t)
 }
 
+// StopAll stops xbind as systemd's default stop of a unit
+// (KillMode=control-group) does: SIGTERM to xbind and, in the same
+// instant, to every other process of it — its process tree and what
+// daemonized away from it (a resource volume's gocryptfs and its logger,
+// found by the workspace on their command lines, as noneLeftIn finds them)
+// — then a wait for them all, 90 s, and a kill of what is left. xbin's own
+// unit stops with KillMode=mixed since D274 (StopMixed); this is the stop
+// of a unit written before, or by hand. Boot starts it again.
+func (d *Daemon) StopAll(t testing.TB) { t.Helper(); d.stopAsUnit(t, false) }
+
+// StopMixed stops xbind as its unit does since D274 (KillMode=mixed):
+// SIGTERM to xbind alone, and the moment it has exited SIGKILL to every
+// other process of it that is left (those StopAll would signal). Boot
+// starts it again.
+func (d *Daemon) StopMixed(t testing.TB) { t.Helper(); d.stopAsUnit(t, true) }
+
+// stopAsUnit is StopAll (mixed false) and StopMixed. Every process must be
+// gone after, as with Stop.
+func (d *Daemon) stopAsUnit(t testing.TB, mixed bool) {
+	t.Helper()
+	if d.rem != nil {
+		t.Fatal("xbindtest: a remote xbind isn't the test's to stop")
+	}
+	d.mu.Lock()
+	cmd, done := d.cmd, d.done
+	d.cmd = nil
+	d.mu.Unlock()
+	if cmd == nil {
+		return
+	}
+	d.track(cmd.Process.Pid)
+	if d.WS != "" {
+		ents, _ := os.ReadDir("/proc")
+		for _, e := range ents {
+			if p, err := strconv.Atoi(e.Name()); err == nil && p != os.Getpid() && strings.Contains(cmdline(p), d.WS+"/") {
+				d.track(p)
+			}
+		}
+	}
+	d.mu.Lock()
+	rest := map[int]string{}
+	for p, cl := range d.seen {
+		if p != cmd.Process.Pid && cl != "" {
+			rest[p] = cl
+		}
+	}
+	d.mu.Unlock()
+	signal := func(sig syscall.Signal) {
+		for p, cl := range rest {
+			if cmdline(p) == cl { // still the process seen, not a pid used again
+				_ = syscall.Kill(p, sig)
+			}
+		}
+	}
+	_ = cmd.Process.Signal(syscall.SIGTERM) // the main process first, as systemd does
+	if !mixed {
+		signal(syscall.SIGTERM)
+	}
+	select {
+	case <-done:
+	case <-time.After(90 * time.Second):
+		t.Errorf("xbind (pid %d) didn't exit within 90 s of SIGTERM: killed", cmd.Process.Pid)
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		<-done
+	}
+	if mixed {
+		signal(syscall.SIGKILL)
+	}
+	d.reap(t)
+	d.noneLeftIn(t)
+}
+
+// Boot starts xbind again on the same workspace and address, after Stop,
+// StopAll or Kill.
+func (d *Daemon) Boot(t testing.TB) {
+	t.Helper()
+	d.start(t)
+}
+
 // Kill kills xbind's process group at once (a crash): what it started dies
 // with it or is killed by the reaper check.
 func (d *Daemon) Kill(t testing.TB) {

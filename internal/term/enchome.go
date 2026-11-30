@@ -348,9 +348,38 @@ const encHangupWait = 5 * time.Second
 // terminal that has not gone when the wait is over is ended with its home.
 // It answers how many it hung up and how many were still there.
 func (m *Manager) HangUpEncryptedHomes() (hung, left int) {
+	hung, left = m.hangUp(func(s *Session) bool { return s.home.enc != nil })
+	if left > 0 {
+		slog.Warn("terminals on encrypted homes were still there when the wait after their hangup was over: they end with their homes", "count", left)
+	}
+	return hung, left
+}
+
+// HangUpTerminals hangs up every terminal, on any home — as
+// HangUpEncryptedHomes does those on encrypted ones — and waits until they
+// are gone, at most encHangupWait. It is xbind's stop, before the homes'
+// holds end (D274): what a shell writes on its way out is then written
+// while xbind still runs, whatever the service manager does once xbind has
+// exited — the unit's KillMode=mixed sends SIGKILL to every process left
+// at that moment, and a terminal that was hung up only by xbind's exit
+// (its PTY closing) would race that kill with its history. Agent sessions
+// are left as they are (HangUpEncryptedHomes says why). It answers how
+// many it hung up and how many were still there.
+func (m *Manager) HangUpTerminals() (hung, left int) {
+	hung, left = m.hangUp(func(*Session) bool { return true })
+	if left > 0 {
+		slog.Warn("terminals were still there when the wait after their hangup was over: they end with xbind", "count", left)
+	}
+	return hung, left
+}
+
+// hangUp sends SIGHUP to every terminal session (agent sessions left out)
+// which pick answers true for, and waits until they are gone, at most
+// encHangupWait.
+func (m *Manager) hangUp(pick func(*Session) bool) (hung, left int) {
 	var ids []string
 	for _, s := range m.sorted() {
-		if s.home.enc == nil || s.agent != nil || s.cmd == nil || s.cmd.Process == nil {
+		if s.agent != nil || s.cmd == nil || s.cmd.Process == nil || !pick(s) {
 			continue
 		}
 		if s.cmd.Process.Signal(syscall.SIGHUP) == nil {
@@ -358,9 +387,6 @@ func (m *Manager) HangUpEncryptedHomes() (hung, left int) {
 		}
 	}
 	still := m.waitGone(ids, encHangupWait)
-	if len(still) > 0 {
-		slog.Warn("terminals on encrypted homes were still there when the wait after their hangup was over: they end with their homes", "sessions", still)
-	}
 	return len(ids), len(still)
 }
 

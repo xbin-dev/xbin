@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strings"
 	"syscall"
 	"time"
@@ -50,7 +51,7 @@ func mountFuseWatched(s *Spec, opt, newroot string) (int, error) {
 	// signal to xbind's process group (a ^C in the terminal xbind runs in).
 	fo.Dir = "/"
 	fo.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := fo.Start(); err != nil {
+	if err := startStopProof(fo.Start); err != nil {
 		return 0, must(err, "start fuse-overlayfs")
 	}
 	pid := fo.Process.Pid
@@ -82,6 +83,31 @@ func mountFuseWatched(s *Spec, opt, newroot string) (int, error) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+}
+
+// startStopProof runs start — which starts the FUSE server of the
+// sandbox's root, fuse-overlayfs — with SIGTERM ignored, and so ignored in
+// the server: a disposition set to ignore stays so across fork and exec,
+// and fuse-overlayfs keeps it (libfuse's handlers replace only a default
+// one). A service manager's stop signal (systemd's KillMode=control-group
+// sends SIGTERM to every process of xbind's unit at once) then no longer
+// takes the root away under the sandbox while xbind is still ending it in
+// order: a backend's drain and save, a tile sandbox's flush (D274). The
+// server never outlives its sandbox: it runs in the sandbox's pid namespace
+// and dies with its PID 1. The init's SIGTERM is Go's again after — the
+// runtime's handler, which the exec of the entry resets to the default.
+// SIGINT and SIGHUP are left alone: an entry sees them as it always did (a
+// shell keeps a signal that was ignored at its start ignored, and a
+// terminal's hangup is a SIGHUP).
+func startStopProof(start func() error) error {
+	signal.Ignore(syscall.SIGTERM)
+	defer func() {
+		// Ignore took the runtime's handler away, and Reset alone would
+		// leave it so: Notify puts it back, Reset drops the channel
+		signal.Notify(make(chan os.Signal, 1), syscall.SIGTERM)
+		signal.Reset(syscall.SIGTERM)
+	}()
+	return start()
 }
 
 // childExited reports whether the child pid has exited, without reaping it.

@@ -1863,9 +1863,9 @@ vm-assets` targets still work too; `GOCRYPTFS_LOCAL=1 make gocryptfs`
 builds gocryptfs with this machine's go instead of docker — the pinned
 modules, each checked against the hash in `hack/build-gocryptfs.sh`, and
 the same patches; a release's binary still comes from the docker build).
-Either build refuses a gocryptfs that lacks one of xbin's two modes
-(`-xbin-single-tenant`, `-xbin-fuse-fd`: `hack/gocryptfs-patches/`,
-applied in name order). A published key with no URL configured
+Either build refuses a gocryptfs that lacks one of xbin's three modes
+(`-xbin-single-tenant`, `-xbin-fuse-fd`, `-xbin-stop-fd`:
+`hack/gocryptfs-patches/`, applied in name order). A published key with no URL configured
 fails with what to set.
 
 **CI.** The test job runs `make helpers HELPERS=containerfs` before `make

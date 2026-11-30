@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -147,6 +148,22 @@ func (d daemon) signal(sig syscall.Signal) {
 		return
 	}
 	_ = unix.Kill(d.pid, sig)
+}
+
+// ignores reports whether d ignores sig (its SigIgn in /proc): a gocryptfs
+// given -xbin-stop-fd does SIGTERM. false where it can't be read.
+func (d daemon) ignores(sig syscall.Signal) bool {
+	b, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(d.pid), "status"))
+	if err != nil {
+		return false
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if v, ok := strings.CutPrefix(l, "SigIgn:"); ok {
+			mask, err := strconv.ParseUint(strings.TrimSpace(v), 16, 64)
+			return err == nil && mask&(1<<(uint(sig)-1)) != 0
+		}
+	}
+	return false
 }
 
 // closeDaemons releases ds's pidfds.

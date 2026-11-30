@@ -88,6 +88,15 @@ already pulls in).
 - `Ensure` inits (first use) + mounts + migrates a legacy plaintext dir;
   `UnmountAll` on seal/shutdown; `RecoverStale` lazy-unmounts a crashed xbind's
   leftovers at start.
+- the view's lifetime (D274): each gocryptfs gets `-xbin-stop-fd 3`
+  (`hack/gocryptfs-patches/0003`) — it ignores SIGINT/SIGTERM, so a service
+  manager's stop signal to every process of the unit doesn't end a view under
+  the backends still saving into it; xbind unmounts it after them (`Close`),
+  and it exits once the kernel lets go of the connection. Fd 3 is the read
+  end of one pipe whose write end xbind holds for its life (close-on-exec):
+  its EOF — xbind dead, however — unmounts the view as stock gocryptfs's
+  SIGTERM handler does. A gocryptfs without the flag (a distribution's on
+  `PATH`) is mounted without it and keeps the stock behaviour.
 
 Accessibility: in range-uid mode container-uid-0 maps to the host `xbin` user
 (`sandbox/launch_linux.go`), so a xbin-owned FUSE mount is reachable by the

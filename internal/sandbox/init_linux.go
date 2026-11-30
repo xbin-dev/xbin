@@ -426,8 +426,10 @@ func mountRoot(s *Spec, base, newroot string) (int, error) {
 		// backgrounds itself once mounted; Run returns when the mount is ready.
 		// CombinedOutput so its harmless mount-flag warnings (e.g. "lazytime")
 		// don't print into every terminal; surface output only on failure.
+		// SIGTERM ignored: the stop signal is not the root's end (startStopProof)
 		fo := exec.Command(s.FuseOverlay, "-o", opt, newroot)
-		if out, err := fo.CombinedOutput(); err != nil {
+		var out []byte
+		if err := startStopProof(func() (err error) { out, err = fo.CombinedOutput(); return err }); err != nil {
 			return 0, must(fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out))), "fuse-overlayfs mount")
 		}
 	} else if err := mountOverlay(newroot, opt); err != nil {

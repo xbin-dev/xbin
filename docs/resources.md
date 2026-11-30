@@ -36,10 +36,9 @@ Delivery: each granted resource appears in the backend env as
 `XBIN_RES_<NAME>` (name uppercased; e.g. `events` → `XBIN_RES_EVENTS`).
 For brokered types (kv/blob/bus/cron) the value is the canonical id you pass to
 the APIs; for **filesystem** it's a directory path, and for **sqlite** a file
-path (both a real rw path bound into your sandbox — the *decrypted* mount when
-encryption is on, see §Encryption). The on-disk bytes are ciphertext under
-`data/resources-enc/<scope>/` (or plaintext `data/resources/<scope>/` when the
-vault is off) — gitignored, captured by backups.
+path (both a real rw path bound into your sandbox — the *decrypted* mount,
+see §Encryption). The on-disk bytes are ciphertext under
+`data/resources-enc/<scope>/` — gitignored, captured by backups.
 
 That `<scope>` is the scope's **data key**: its path with `/` written as `~`
 (`apps/thing` → `apps~thing`; workspace-level resources use `workspace`).
@@ -107,9 +106,29 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   passphrase; `bx backup erase` crypto-erases a tile's backups
   ([14-lifecycle.md](/docs/overview/14-lifecycle.md) §Sealed archives). No
   backup runs while the vault is sealed or not set up yet.
+- **What a volume keeps, and when xbind stops.** The decrypted view has no
+  write cache: a `write` that returned is in the ciphertext files on the
+  host before it returns, and on disk as any host file is (at once after an
+  `fsync`, which reaches the ciphertext file). When xbind stops
+  (`systemctl stop`/`restart`, an upgrade), your backend gets SIGTERM and
+  5 s, and its volumes stay mounted for it until it has exited: a backend
+  that saves on SIGTERM — appends a line and fsyncs, commits a row, closes
+  its database — keeps it, as it would in a plain directory. xbind
+  unmounts the volumes after the backends; each volume's gocryptfs ignores
+  the service manager's stop signal, and ends with xbind if xbind dies
+  (xbin's gocryptfs, `-xbin-stop-fd`; a distribution's, if xbind found
+  one on `PATH` instead, still ends on the signal).
+  (Through v0.3.88 it ended on that signal: harmlessly as a rule — it kept
+  serving the sandboxes that still had the view mounted — but at once when
+  xbind itself had a file of the volume open at that moment, a backup
+  reading it, and a save under way then failed with "transport endpoint is
+  not connected". D274; [isolation.md](/docs/isolation.md) §The backend
+  sandbox.)
 
-Only an explicit `--insecure-vault` (or `--no-auth`) stores resource data
-plaintext, for throwaway/inspection setups.
+`--insecure-vault` (or `--no-auth`) leaves the vault without a key: secrets
+are stored plaintext, and a component that uses a `filesystem`, `sqlite` or
+`blob` resource is **held** — there is nothing to encrypt its volume with,
+and no plaintext volume. Those setups are for throwaway inspection.
 
 ## kv — small structured state
 

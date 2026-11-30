@@ -12,6 +12,29 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-30
 
+- **Stopping xbind: a backend's files stay up while it saves; the unit
+  stops xbind first** (D274;
+  [isolation.md](/docs/isolation.md#the-backend-sandbox-runtime-plane),
+  [resources.md](/docs/resources.md#encryption-at-rest)). A stop
+  (`systemctl stop`/`restart`, an upgrade) sent SIGTERM to every process
+  of xbind's unit at the same instant, the FUSE servers under each
+  sandbox included: a backend's `/` (fuse-overlayfs) was gone a few
+  milliseconds into its own SIGTERM — a file it had not read yet, a
+  write outside its resource dirs failed with "transport endpoint is not
+  connected" — and an encrypted resource ended with it when xbind had a
+  file of it open at that moment (a backup reading it), so a save into
+  it failed the same way. Both servers now ignore the stop signal; xbind
+  ends them after the sandboxes that use them, and a volume's server ends
+  with xbind if xbind dies. The unit the installer writes adds
+  `KillMode=mixed` and `TimeoutStopSec=90`: SIGTERM to xbind alone, which
+  stops backends (5 s each), tile sandboxes and VMs, terminals (now every
+  terminal is hung up and waited for, 5 s, not only those on encrypted
+  homes), homes and volumes in order, then SIGKILL to what is left. An
+  upgrade's stop sends SIGTERM to xbind first, also under the old unit. A
+  unit of your own: add those two lines ([install.md](/docs/install.md)).
+  A backend that saves on SIGTERM keeps what it saves within its 5 s,
+  encrypted or not; on an xbind crash under `mixed`, what is left is
+  killed at once.
 - **Encrypted homes: stopping xbind no longer loses what a terminal
   writes on its way out** (D273;
   [isolation.md](/docs/isolation.md#your-home-and-what-the-host-sees)).

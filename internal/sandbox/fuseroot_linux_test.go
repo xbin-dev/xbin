@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -117,6 +118,104 @@ func TestFuseRootCreateInRoot(t *testing.T) {
 			if unix.Stat(proc(fuse, "root")+"/", &root) != nil || unix.Stat(proc(fuse, "cwd")+"/", &cwd) != nil ||
 				root.Dev != cwd.Dev || root.Ino != cwd.Ino {
 				t.Errorf("fuse-overlayfs's cwd (%d:%d) isn't its root (%d:%d)", cwd.Dev, cwd.Ino, root.Dev, root.Ino)
+			}
+		})
+	}
+}
+
+// covers D274 — the root's FUSE server outlives a service manager's stop
+// signal (systemd's KillMode=control-group sends SIGTERM to every process
+// of xbind's unit at once): fuse-overlayfs starts with SIGTERM ignored
+// (startStopProof) and keeps it so, under the daemonizing mount (terminals,
+// backends) and the watched one (tile sandboxes); the entry's signals are
+// as they always were. SIGTERM to the server, and the sandbox
+// still writes and reads its root. Through v0.3.88 fuse-overlayfs exited on
+// it: everything the sandbox did with its root from then on failed with
+// "transport endpoint is not connected" while xbind was still stopping it.
+func TestFuseRootOutlivesAStopSignal(t *testing.T) {
+	if !Available() {
+		t.Skip("unprivileged user namespaces unavailable")
+	}
+	fuse := os.Getenv("XBIN_FUSE_OVERLAYFS")
+	if !isExecutable(fuse) {
+		fuse, _ = filepath.Abs("../../bin/fuse-overlayfs")
+	}
+	if !isExecutable(fuse) {
+		fuse, _ = exec.LookPath("fuse-overlayfs")
+	}
+	if !isExecutable(fuse) {
+		t.Skip("no fuse-overlayfs (make fuse-overlayfs, XBIN_FUSE_OVERLAYFS or PATH)")
+	}
+	t.Setenv("XBIN_FUSE_OVERLAYFS", fuse)
+	ignores := func(pid int, sig unix.Signal) bool {
+		b, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "status"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range strings.Split(string(b), "\n") {
+			if v, ok := strings.CutPrefix(l, "SigIgn:"); ok {
+				mask, err := strconv.ParseUint(strings.TrimSpace(v), 16, 64)
+				return err == nil && mask&(1<<(uint(sig)-1)) != 0
+			}
+		}
+		t.Fatalf("no SigIgn for pid %d", pid)
+		return false
+	}
+	for _, v := range []struct {
+		name            string
+		watch, noFollow bool
+	}{{"daemonized", false, false}, {"watched", true, true}} {
+		t.Run(v.name, func(t *testing.T) {
+			_, lower, upper, work := probeRoot(t)
+			fac, child, err := NewFactory()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer fac.Close()
+			spec := probeSpec(lower, upper, work, "write:/x", "read:/x", "again")
+			spec.Agent, spec.FuseWatch, spec.NoFollow = child, v.watch, v.noFollow
+			cmd, _, buf := startSpec(t, spec)
+			defer func() {
+				_ = cmd.Process.Kill()
+				_ = cmd.Wait()
+			}()
+			report := func() agentReport {
+				t.Helper()
+				c, err := fac.Dial()
+				if err != nil {
+					t.Fatalf("dial: %v\n%s", err, buf.Bytes())
+				}
+				defer c.Close()
+				_ = c.SetDeadline(time.Now().Add(20 * time.Second))
+				var r agentReport
+				if err := json.NewDecoder(bufio.NewReader(c)).Decode(&r); err != nil {
+					t.Fatalf("no report: %v\n%s", err, buf.Bytes())
+				}
+				return r
+			}
+			if r := report(); r.Ops["write:/x"] != "ok" || r.Ops["read:/x"] != "w" {
+				t.Fatalf("before the signal: %v\n%s", r.Ops, buf.Bytes())
+			}
+			// the server: the one left once the mount is up (daemonized, the
+			// foreground one has exited by now)
+			server := childNamed(t, cmd.Process.Pid, "fuse-overlayfs")
+			if server == 0 {
+				t.Fatalf("no fuse-overlayfs under the init (pid %d)", cmd.Process.Pid)
+			}
+			if !ignores(server, unix.SIGTERM) {
+				t.Errorf("fuse-overlayfs (pid %d) does not ignore SIGTERM", server)
+			}
+			// (a Go entry installs its own SIGTERM handler whatever it
+			// inherits: TestStartStopProof checks that one with a shell)
+			if ignores(cmd.Process.Pid, unix.SIGHUP) || ignores(cmd.Process.Pid, unix.SIGINT) {
+				t.Errorf("the entry (pid %d) starts with SIGHUP or SIGINT ignored", cmd.Process.Pid)
+			}
+			if err := unix.Kill(server, unix.SIGTERM); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(200 * time.Millisecond) // what an exit on it would take
+			if r := report(); r.Ops["write:/x"] != "ok" || r.Ops["read:/x"] != "w" {
+				t.Errorf("after SIGTERM to fuse-overlayfs the root answers %v, want write ok and read w", r.Ops)
 			}
 		})
 	}

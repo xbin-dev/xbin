@@ -632,7 +632,7 @@ func (s *Store) Seal(why string) (accounts []Account, ended int, err error) {
 // creation from its first step on, for good — a late request does not
 // start a hold the shutdown would leave. Sessions are not ended here: xbind
 // has hung up the terminals on these homes before it calls this
-// (term.Manager.HangUpEncryptedHomes, boot/serve.go), so that what a shell
+// (term.Manager.HangUpTerminals, boot/serve.go), so that what a shell
 // writes on its way out reaches its home; what is left ends with xbind.
 func (s *Store) Close() error {
 	s.mu.Lock()

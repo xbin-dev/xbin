@@ -1,0 +1,122 @@
+From: xbin <xbin@xbin.dev>
+Subject: [PATCH] a mount of its own that outlives the stop signal (-xbin-stop-fd)
+
+Applies on top of 0002 (xbin fuse-fd), gocryptfs v2.6.1.
+
+xbin mounts each encrypted tile resource (a filesystem or sqlite volume)
+with a gocryptfs of its own and binds the decrypted view into the tile's
+sandboxes (docs/resources.md). xbind's service manager sends its stop
+signal to every process of xbind's unit at once (systemd's
+KillMode=control-group), this server included. Stock gocryptfs then
+unmounts its mountpoint (fusermount -u) and waits for the connection to
+end — which keeps the volume served to a sandbox that has its own bind of
+it — but when that unmount is refused, because something in xbind's mount
+namespace has a file of the volume open at that moment (a backup reading
+it), it unmounts lazily and EXITS: the connection is aborted, and every
+backend still saving into the volume on its own stop signal gets "Transport
+endpoint is not connected" (measured, D274: 9 saves in 9 lost with a file
+held open across the stop; 0 in 50 without).
+
+-xbin-stop-fd N:
+  - SIGINT and SIGTERM are IGNORED. The mount is ended by its starter:
+    xbind unmounts it (fusermount -u) once the backends that use it have
+    ended, and the server exits when the kernel lets go of the connection,
+    as any gocryptfs does.
+  - N is the read end of a pipe whose write end the starter holds for as
+    long as it lives, inherited at N (through the daemonizing fork too).
+    Its end of file is the starter gone — a crash, a SIGKILL — and the
+    mount then ends as a stock mount ends on SIGTERM: unmounted (lazily
+    where that is refused), the process exiting once the connection ends.
+    Without it a server that ignores the stop signal would outlive a
+    starter that died. The fd is made close-on-exec once mounted: what the
+    server starts (fusermount, logger) never holds it.
+  - N must be above 2; not with -xbin-fuse-fd (which has its own end) or
+    -reverse. A stock binary given the flag exits with "flag provided but
+    not defined"; xbind tells a patched binary by `gocryptfs -hh` listing
+    it, and mounts without it otherwise (the stock behaviour).
+
+No on-disk format change.
+---
+diff --git a/cli_args.go b/cli_args.go
+index aaf6a2c..92f489e 100644
+--- a/cli_args.go
++++ b/cli_args.go
+@@ -36,6 +36,8 @@ type argContainer struct {
+ 	dev, nodev, suid, nosuid, exec, noexec, rw, ro, kernel_cache, acl bool
+ 	masterkey, mountpoint, cipherdir, cpuprofile,
+ 	memprofile, ko, ctlsock, fsname, force_owner, trace, context string
++	// xbin: -xbin-stop-fd (0: none)
++	xbin_stop_fd int
+ 	// FIDO2
+ 	fido2                string
+ 	fido2_assert_options []string
+@@ -196,6 +198,11 @@ func parseCliOpts(osArgs []string) (args argContainer) {
+ 		"Serve an inherited FUSE fd (xbin patch): MOUNTPOINT must be /dev/fd/N, "+
+ 			"an open /dev/fuse the caller has already mounted. gocryptfs then "+
+ 			"never calls mount(2) or fusermount, also when running as root.")
++	flagSet.IntVar(&args.xbin_stop_fd, "xbin-stop-fd", 0,
++		"Ignore SIGINT and SIGTERM (xbin patch): the mount ends when it is "+
++			"unmounted, or when this inherited fd - the read end of a pipe whose "+
++			"write end the starter holds - reaches end of file: then it is "+
++			"unmounted as a stock mount is on SIGTERM.")
+ 
+ 	// Mount options with opposites
+ 	flagSet.BoolVar(&args.dev, "dev", false, "Allow device files")
+@@ -321,6 +328,10 @@ func parseCliOpts(osArgs []string) (args argContainer) {
+ 		tlog.Fatal.Printf("The option -xbin-fuse-fd cannot be used with -reverse, -idle or -ctlsock")
+ 		os.Exit(exitcodes.Usage)
+ 	}
++	if args.xbin_stop_fd != 0 && (args.xbin_stop_fd < 3 || args.xbin_fuse_fd || args.reverse) {
++		tlog.Fatal.Printf("-xbin-stop-fd: %d is not an inherited fd above 2, or the option is used with -xbin-fuse-fd or -reverse", args.xbin_stop_fd)
++		os.Exit(exitcodes.Usage)
++	}
+ 	if args.xbin_single_tenant && (args.reverse || args.plaintextnames || args.sharedstorage) {
+ 		tlog.Fatal.Printf("The option -xbin-single-tenant cannot be used with -reverse, -plaintextnames or -sharedstorage")
+ 		os.Exit(exitcodes.Usage)
+diff --git a/mount.go b/mount.go
+index 82cdaeb..fa7557d 100644
+--- a/mount.go
++++ b/mount.go
+@@ -164,6 +164,12 @@ func doMount(args *argContainer) {
+ 		// down under the processes that still use it. Ignored, the kernel
+ 		// drops them as they are sent.
+ 		signal.Ignore(os.Interrupt, syscall.SIGTERM)
++	} else if args.xbin_stop_fd > 0 {
++		// xbin: the same for a mount of our own — its starter (xbind) ends
++		// it, by unmounting it once the processes that use it have ended,
++		// or by its own end (watchStopFd).
++		signal.Ignore(os.Interrupt, syscall.SIGTERM)
++		watchStopFd(srv, args.mountpoint, args.xbin_stop_fd)
+ 	} else {
+ 		handleSigint(srv, args.mountpoint)
+ 	}
+@@ -626,6 +632,29 @@ func handleSigint(srv *fuse.Server, mountpoint string) {
+ 	}()
+ }
+ 
++// watchStopFd (xbin, -xbin-stop-fd): fd is the read end of a pipe whose
++// write end the process that started this mount holds for as long as it
++// lives. Its end of file is that process gone — however it ended, by a
++// SIGKILL too — and the mount then ends as a stop signal ends a stock one:
++// it is unmounted (lazily where that is refused), and this process exits
++// once the kernel is done with it. The fd is made close-on-exec first: what
++// this process starts (fusermount, logger) never holds it.
++func watchStopFd(srv *fuse.Server, mountpoint string, fd int) {
++	syscall.CloseOnExec(fd)
++	f := os.NewFile(uintptr(fd), "xbin-stop-fd")
++	go func() {
++		var b [64]byte
++		for {
++			if _, err := f.Read(b[:]); err != nil {
++				break
++			}
++		}
++		tlog.Info.Printf("-xbin-stop-fd: the starter is gone, unmounting")
++		unmount(srv, mountpoint)
++		os.Exit(exitcodes.SigInt)
++	}()
++}
++
+ // isFuseFdMountpoint reports the magic "/dev/fd/N" (N > 0) mountpoint form
+ // that go-fuse serves from an inherited fd.
+ func isFuseFdMountpoint(mountpoint string) bool {

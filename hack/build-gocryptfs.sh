@@ -9,9 +9,12 @@
 # Two pinned sources are patched before building:
 #   - gocryptfs + hack/gocryptfs-patches/, applied in name order: the xbin
 #     single-tenant mode (-xbin-single-tenant), which container-store
-#     resources need (docs/resources.md), and serving an inherited FUSE fd
+#     resources need (docs/resources.md), serving an inherited FUSE fd
 #     as root (-xbin-fuse-fd), which encrypted homes need
-#     (plans/homes/encrypted-homes.md, D254);
+#     (plans/homes/encrypted-homes.md, D254), and a mount that outlives the
+#     service manager's stop signal and ends with its starter
+#     (-xbin-stop-fd), which keeps a tile's encrypted volume up while its
+#     backends save at a stop (D274);
 #   - go-fuse + hack/gofuse-patches/: the FUSE writeback-cache opt-in the
 #     single-tenant mode uses to batch small writes (go-fuse never wired
 #     the flag upstream). Wired in with a local `replace`.
@@ -101,12 +104,13 @@ BUILDER="${GOCRYPTFS_BUILDER:-$BUILDER_IMAGE${BUILDER_DIGEST:+@$BUILDER_DIGEST}}
 PATCH_TEST="${GOCRYPTFS_PATCH_TEST:-run}"
 [ -n "${GOCRYPTFS_REQUIRE_PINNED:-}" ] && PATCH_TEST=require
 
-# check_built: the two modes are not optional — container-store resources are
-# held without the first (internal/resenc probes for it at mount time), and
-# no home is encrypted without the second (internal/homestore's probe).
+# check_built: the modes are not optional — container-store resources are
+# held without the first (internal/resenc probes for it at mount time), no
+# home is encrypted without the second (internal/homestore's probe), and
+# without the third a tile's volume ends at the stop signal (D274).
 check_built() {
     "$DEST/gocryptfs" --version | head -1
-    for mode in xbin-single-tenant xbin-fuse-fd; do
+    for mode in xbin-single-tenant xbin-fuse-fd xbin-stop-fd; do
         "$DEST/gocryptfs" -hh 2>&1 | grep -q -- "$mode" || {
             echo "error: built gocryptfs lacks -$mode (patch not applied?)" >&2
             exit 1

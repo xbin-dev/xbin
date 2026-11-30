@@ -11,7 +11,8 @@ import (
 // finds them (daemon_linux.go).
 type daemon struct{ pid int }
 
-func daemonsOn(string) []daemon        { return nil }
-func (daemon) wait(time.Duration) bool { return true }
-func (daemon) signal(syscall.Signal)   {}
-func closeDaemons([]daemon)            {}
+func daemonsOn(string) []daemon            { return nil }
+func (daemon) wait(time.Duration) bool     { return true }
+func (daemon) signal(syscall.Signal)       {}
+func (daemon) ignores(syscall.Signal) bool { return false }
+func closeDaemons([]daemon)                {}

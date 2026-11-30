@@ -994,8 +994,26 @@ test_userns() {
     warn "    kernel.unprivileged_userns_clone=0, or AppArmor/seccomp policy blocking unshare"
   fi
 }
+# stop_running stops a running xbind for an upgrade: SIGTERM to xbind
+# first and alone, which ends its tiles, sessions and volumes in order, and
+# a wait for it — also for an install whose unit still sends the stop
+# signal to every process at once (KillMode=control-group, before D274) —
+# then the unit's own stop for whatever is left.
+stop_running() {
+  sc is-active --quiet xbin 2>/dev/null || return 0
+  info "stopping running xbin for upgrade"
+  if sc kill --kill-who=main --signal=SIGTERM xbin 2>/dev/null; then
+    local i=0 pid
+    while [ "$i" -lt 90 ]; do
+      pid=$(sc show -p MainPID --value xbin 2>/dev/null) || break
+      [ -n "$pid" ] && [ "$pid" != 0 ] || break
+      sleep 1; i=$((i+1))
+    done
+  fi
+  sc stop xbin
+}
 install_files() {
-  sc is-active --quiet xbin 2>/dev/null && { info "stopping running xbin for upgrade"; sc stop xbin; }
+  stop_running
   install -d -m 0755 "$PREFIX" "$PREFIX/bin"
   local b; for b in xbind bx fuse-overlayfs gocryptfs; do
     [ -f "$XBIN_PREBUILT_BIN/$b" ] || die "missing artifact: $XBIN_PREBUILT_BIN/$b"
@@ -1174,6 +1192,10 @@ Restart=on-failure
 # cgroup subtree; give it time to drain before the new instance attaches, or the
 # immediate restart can fail with 219/CGROUP ("cgroup busy") and flap.
 RestartSec=15
+# A stop sends SIGTERM to xbind alone: it ends its tiles, sandboxes,
+# terminals and volumes in order; then SIGKILL to what is left (D274).
+KillMode=mixed
+TimeoutStopSec=90
 # tmpfs run dir for IPC sockets — bind-mounted RW into sandboxes, so it must be
 # tmpfs not host disk (plans/isolation.md).
 RuntimeDirectory=xbin

@@ -28,6 +28,21 @@ mounted. Its own source is read-only at runtime, so **persist state only in a
 resource dir**; anything you write elsewhere lands in a throwaway overlay and is
 gone on the next restart ([resources.md](/docs/resources.md)).
 
+**When xbind stops** — `systemctl stop` or `restart`, an upgrade, a
+reboot — your backend gets SIGTERM from xbind and 5 s to finish what it
+holds and save, and its whole filesystem stays as it was until it has
+exited: its root and its resource dirs, encrypted or not. Then xbind ends
+the rest in order (tile sandboxes and VMs synced, terminals hung up, homes,
+volumes) and exits. The servers under a sandbox — the FUSE server of its
+`/` (fuse-overlayfs) and of an encrypted resource (gocryptfs) — ignore the
+service manager's stop signal: xbind ends them, after the sandboxes that
+use them. (Through v0.3.88 a stop sent SIGTERM to every process of xbind's
+at the same instant, those servers included: a backend's `/` was gone
+within a few milliseconds of its stop signal — a file it had not read yet,
+a write outside its resource dirs, failed with "transport endpoint is not
+connected" — and an encrypted resource xbind itself had a file of open at
+that moment, a backup reading it, went with its server. D274.)
+
 **Every mount is of the directory xbind named, never of where a link
 leads** (D257). A tile's directory — and anything in it: a directory a
 session opens in, a tile nested in another tile, a file inside a resource —
@@ -664,7 +679,10 @@ trust.
   ends. (It ignores the stop signal the service manager sends every
   process of xbind's: xbind ends it, after your terminals. In v0.3.88
   and before it ended at that signal, and a shell's history from a
-  terminal open at a restart was lost.)
+  terminal open at a restart was lost.) A terminal on a home that is
+  not encrypted is hung up the same way and waited for (5 s), since
+  xbind's unit ends whatever is left with SIGKILL the moment xbind has
+  exited (D274).
 - **Your home on a tile you have not trusted** (its fresh home, D255) is
   kept where your home is. When your home is encrypted it is a directory
   of **your volume** (`tiles/<id>/home` inside it), mounted for your

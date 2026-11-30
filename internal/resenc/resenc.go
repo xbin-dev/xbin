@@ -62,10 +62,11 @@ type Manager struct {
 	// a late caller (a notice in flight at shutdown) gets ErrClosed, never a
 	// decrypted view that outlives the daemon.
 	closed bool
-	// stSupport caches whether the binary understands -xbin-single-tenant
-	// (our patched build does; a stock/distro gocryptfs does not).
-	stOnce    sync.Once
-	stSupport bool
+	// what the binary understands, read once from its long help: our
+	// patched build has -xbin-single-tenant and -xbin-stop-fd, a stock or
+	// distro gocryptfs neither
+	helpOnce             sync.Once
+	stSupport, stopFlags bool
 }
 
 // keyLock is one volume's lock and how many wait on or hold it.
@@ -323,8 +324,17 @@ func (m *Manager) Ensure(resID, scopeKey, name string, singleTenant bool) (strin
 	if singleTenant {
 		args = append(args, "-xbin-single-tenant")
 	}
+	var extra []*os.File
+	if m.supportsStopFD() {
+		// the stop signal is not the view's end (stopFD): xbind ends it
+		r, err := stopFD()
+		if err != nil {
+			return "", fmt.Errorf("gocryptfs mount %s: %w", resID, err)
+		}
+		args, extra = append(args, "-xbin-stop-fd", "3"), []*os.File{r}
+	}
 	args = append(args, acipher, amount)
-	if err := m.run(pw, args...); err != nil {
+	if err := m.runWith(pw, extra, args...); err != nil {
 		if singleTenant && strings.Contains(err.Error(), "user_allow_other") {
 			// fusermount3 gates -allow_other (implied by single-tenant mode)
 			// behind /etc/fuse.conf for non-root; the system installer
@@ -401,14 +411,53 @@ func (m *Manager) mountDeniedHint(out string) string {
 // SupportsSingleTenant reports whether the gocryptfs binary carries the xbin
 // single-tenant patch (probed once via its long help text).
 func (m *Manager) SupportsSingleTenant() bool {
-	if m.bin == "" {
-		return false
-	}
-	m.stOnce.Do(func() {
+	m.probeHelp()
+	return m.stSupport
+}
+
+// supportsStopFD reports whether the gocryptfs binary has -xbin-stop-fd
+// (hack/gocryptfs-patches/0003): a view it serves then outlives the service
+// manager's stop signal, and ends when xbind unmounts it or is gone.
+func (m *Manager) supportsStopFD() bool {
+	m.probeHelp()
+	return m.stopFlags
+}
+
+// probeHelp reads, once, which of xbin's flags the binary understands.
+func (m *Manager) probeHelp() {
+	m.helpOnce.Do(func() {
+		if m.bin == "" {
+			return
+		}
 		out, _ := exec.Command(m.bin, "-hh").CombinedOutput() // exec-ok: gocryptfs's own help, no workspace input
 		m.stSupport = strings.Contains(string(out), "xbin-single-tenant")
+		m.stopFlags = strings.Contains(string(out), "xbin-stop-fd")
 	})
-	return m.stSupport
+}
+
+// The stop pipe (D274): every view's gocryptfs gets its read end as
+// -xbin-stop-fd and ignores the stop signal a service manager sends every
+// process of xbind's unit at once (systemd's KillMode=control-group). Stock
+// gocryptfs unmounts its view on that signal and waits for the sandboxes'
+// binds of it to go — but where the unmount is refused, because a file of
+// the view is open in xbind's own namespace at that moment (a backup
+// reading it), it unmounts lazily and exits, and every backend still
+// saving into the view on its own stop signal gets ENOTCONN. With the flag
+// xbind ends a view (Unmount, Close) after the backends that use it. The
+// write end is xbind's for its whole life, close-on-exec, so no child of
+// xbind holds it: its end of file is xbind gone — a crash, a SIGKILL — and
+// each view then unmounts as a stock one does on the signal, rather than
+// outliving it. A package variable: a Manager's going away never closes it.
+var stopPipe struct {
+	once sync.Once
+	r, w *os.File
+	err  error
+}
+
+// stopFD is the stop pipe's read end, made on first use.
+func stopFD() (*os.File, error) {
+	stopPipe.once.Do(func() { stopPipe.r, stopPipe.w, stopPipe.err = os.Pipe() })
+	return stopPipe.r, stopPipe.err
 }
 
 // Unmount unmounts one resource's decrypted view (the ciphertext stays),
@@ -485,8 +534,9 @@ func removeMountpoint(mount string) (bool, error) {
 // volume's lock) — one some sandbox's copy of an earlier mount kept alive —
 // because a second daemon on one ciphertext must never run (I2). It
 // removes the mountpoint, which frees one that only namespaces' copies
-// pinned, and waits for it; then asks it to stop (SIGTERM: gocryptfs
-// exits) and waits; then kills it. One that outlives all that is an error,
+// pinned, and waits for it; then asks it to stop (SIGTERM: a stock
+// gocryptfs exits) and waits — not one that ignores the signal
+// (-xbin-stop-fd); then kills it. One that outlives all that is an error,
 // and nothing mounts. It returns once none runs.
 func endStale(cipher, mount string) error {
 	ds := daemonsOn(cipher)
@@ -500,9 +550,11 @@ func endStale(cipher, mount string) error {
 			continue
 		}
 		slog.Warn("resource encryption: ending a gocryptfs that still serves a view's ciphertext before mounting it again", "pid", d.pid, "cipher", cipher)
-		d.signal(syscall.SIGTERM)
-		if d.wait(daemonStopGrace) {
-			continue
+		if !d.ignores(syscall.SIGTERM) {
+			d.signal(syscall.SIGTERM)
+			if d.wait(daemonStopGrace) {
+				continue
+			}
 		}
 		d.signal(syscall.SIGKILL)
 		if !d.wait(daemonStopGrace) {
@@ -704,9 +756,13 @@ func (m *Manager) RecoverStale() {
 
 // --- helpers ---------------------------------------------------------------
 
-func (m *Manager) run(pw string, args ...string) error {
+func (m *Manager) run(pw string, args ...string) error { return m.runWith(pw, nil, args...) }
+
+// runWith is run with extra files inherited from fd 3 on.
+func (m *Manager) runWith(pw string, extra []*os.File, args ...string) error {
 	cmd := exec.Command(m.bin, args...) // exec-ok: gocryptfs on cipher dirs under data/ — xbind-only, never sandbox-writable
 	cmd.Stdin = strings.NewReader(pw)   // -passfile /dev/stdin reads one line
+	cmd.ExtraFiles = extra
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))

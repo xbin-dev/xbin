@@ -53,6 +53,18 @@ Restart=on-failure
 # /etc/needrestart/conf.d/xbin.conf, which the installer writes so OS security
 # updates don't auto-restart (and thereby seal) the daemon.
 RestartSec=15
+# How a stop (systemctl stop/restart, an upgrade, a reboot) ends xbind:
+# SIGTERM to xbind ALONE, which ends what it runs in order — the tiles'
+# backends (SIGTERM, 5 s to save), tile sandboxes and VMs (synced), the
+# terminals (hung up, 5 s), people's encrypted homes, the tiles' encrypted
+# volumes — and then SIGKILL to whatever is left when it exits. The default
+# (control-group) sent SIGTERM to every process of the unit at the same
+# instant, so the FUSE servers under sandboxes' roots and volumes, and the
+# VMs, could end before the backends and sessions that still used them
+# (D274). xbind's stop takes seconds, under a minute at worst; past
+# TimeoutStopSec everything left is killed.
+KillMode=mixed
+TimeoutStopSec=90
 
 # A tmpfs at /run/xbin for xbind's IPC sockets. The run dir is bind-mounted
 # RW into every component sandbox, so it must be tmpfs, never host disk

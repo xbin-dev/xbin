@@ -136,9 +136,11 @@ From there it's plain systemd: `systemctl status xbin`, `journalctl -u xbin
 The service binds **loopback only** by design; see
 [Exposure](#exposure) to reach it.
 
-Upgrade by re-running the script. It takes a fast path: it swaps the
-binaries, rootfs and SDK and restarts. The user, the vault and the workspace
-are untouched, except for a VM policy nobody ever set.
+Upgrade by re-running the script. It takes a fast path: it stops xbind
+(SIGTERM to xbind first and alone, so it ends its tiles and sessions in
+order), swaps the binaries, rootfs and SDK, rewrites the unit and starts
+it. The user, the vault and the workspace are untouched, except for a VM
+policy nobody ever set.
 
 Uninstall with `systemctl disable --now xbin && rm
 /etc/systemd/system/xbin.service && userdel -r xbin`.
@@ -186,6 +188,20 @@ The one rule: **don't add systemd namespace or filesystem hardening**
 `NoNewPrivileges=yes`, …). xbind builds the sandboxes itself, and those
 directives break it. The boundary is the VM, kept on loopback behind
 Tailscale or a proxy.
+
+A unit of your own should also stop xbind as the installer's does (D274):
+
+```ini
+KillMode=mixed
+TimeoutStopSec=90
+```
+
+A stop then sends SIGTERM to xbind alone, which ends its backends,
+sandboxes, VMs, terminals and volumes in order before it exits; systemd
+kills what is left after. Without them systemd's default sends SIGTERM to
+every process of the unit at the same instant: VMs and terminals' programs
+then end before xbind has stopped them. Your own process supervisor: send
+SIGTERM to xbind only, and wait for it (under a minute).
 
 ## Operating
 

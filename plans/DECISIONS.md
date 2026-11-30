@@ -3721,3 +3721,129 @@ here: cut from the old end, never reword.
     (`internal/resenc`: gocryptfs in its stock signal mode, which
     unmounts and exits on SIGTERM) still end at systemd's stop signal —
     noted from the code, not looked into here.
+
+- **D274 — A service stop no longer takes a sandbox's FUSE servers away
+  before xbind has stopped the sandbox; the unit stops xbind first
+  (KillMode=mixed) (2026-11-30; plans/vault-data.md §gocryptfs).** The
+  question D273 left open: at `systemctl stop`, does a tile backend lose
+  what it saves into its encrypted resource, which it would keep in a plain
+  directory? Measured with a transient systemd user unit carrying the
+  installer's properties (`Delegate=yes`, the default KillMode), a backend
+  that 300 ms after its SIGTERM (0 ms and 3 s too) appends a line to a file
+  of its `filesystem` volume and fsyncs it, commits a row to its `sqlite`
+  volume (WAL, synchronous=FULL) and closes the database, and does the
+  same into a plain host directory bound into its sandbox (its socket's run
+  dir: there is no unencrypted resource to compare with — every
+  filesystem/sqlite resource is a gocryptfs volume, and with the vault off
+  it is held; resources.md said otherwise and is corrected). Checked at the
+  next boot through the backend: the line, the row, `PRAGMA
+  integrity_check`.
+  - **The volume: kept, as a rule.** `systemctl stop` 300 ms 20/20, 0 ms
+    10/10, 3 s 2/2; SIGTERM by hand to every pid of the unit's cgroup,
+    children first 10/10, parent first 10/10; xbind alone (orderly)
+    10/10; the plain directory 10/10 wherever it was measured. Why: stock
+    gocryptfs's SIGTERM handler runs `fusermount -u` on xbind's mount of
+    the view — in xbind's mount namespace, where nothing holds it — and
+    then waits for the FUSE connection to end, which it does only when
+    the last mount of the volume goes: the backend sandbox's own bind of
+    it, at the backend's exit. Seen: no view mounted in xbind's namespace
+    20 ms into the stop, both gocryptfs alive until the backend exited 3 s
+    later, their `logger` children dead at once.
+  - **Lost when xbind has a file of the view open at the signal** — a
+    backup reading it (xbind's own reads of a volume; a blob volume's
+    requests). The unmount is
+    refused, gocryptfs unmounts lazily and exits, the connection aborts:
+    the line was lost 9 of 9 times with a file held open across the stop
+    (the 10th run held nothing yet) — "transport endpoint is not
+    connected" at the save — while the sqlite volume, not held, kept 10/10
+    and the plain directory 10/10. Since v0.1.0.
+  - **The backend's root: gone in every all-at-once stop.** fuse-overlayfs
+    (every backend's and terminal's `/` where it is installed — every
+    install) exits on SIGTERM; 60 ms into the stop it was gone, and the
+    backend's read of a file of its root it had not read before and its
+    write to `/var/tmp` failed with ENOTCONN 60 of 60 times (0 of 10 in
+    the orderly stop). Paths through its cached dentries into the resource
+    binds still worked, so the saves above did. A tile sandbox's agent
+    ends its sandbox at once when its watched fuse-overlayfs dies
+    (ExitRootGone): nothing flushed. Since v0.1.0.
+  - **Built.** (1) The sandbox init starts fuse-overlayfs with SIGTERM
+    ignored (`startStopProof`: libfuse replaces only a default handler, so
+    it stays ignored in the server) and gives the runtime's handler back
+    before it execs the entry — SIGINT and SIGHUP untouched (a shell keeps
+    an ignored signal ignored; a terminal's hangup is a SIGHUP). The
+    server dies with the sandbox's PID 1, as before. (2)
+    `hack/gocryptfs-patches/0003`, `-xbin-stop-fd N`: SIGINT and SIGTERM
+    ignored; fd N's end of file unmounts the view as the stock handler did
+    and exits. resenc passes `-xbin-stop-fd 3` when `-hh` lists it, fd 3
+    the read end of one pipe whose write end xbind holds for its whole life
+    (close-on-exec, a package variable: no Manager's GC closes it), so
+    xbind's death — a SIGKILL too — ends every view; xbind's own end is the
+    unmount it already made (`Close`, after the backends). `endStale`
+    skips its SIGTERM for a daemon whose SigIgn has it. A gocryptfs without
+    the flag (a distribution's on PATH) mounts as before. (3)
+    `term.Manager.HangUpTerminals`: every terminal hung up and waited for
+    (5 s) before the homes close, not only those on encrypted homes
+    (`HangUpEncryptedHomes` stays, for D273's test). (4) The unit
+    (`deploy/xbin.service` and the installer's) gets `KillMode=mixed` and
+    `TimeoutStopSec=90`; the installer's upgrade sends SIGTERM to xbind's
+    main process first and waits for it (≤ 90 s) before `systemctl stop`,
+    so the upgrade that brings this — still under the old unit — stops in
+    order too.
+  - **Measured after:** with a file held open across `systemctl stop`
+    (old KillMode) 10/10 kept, the root read and write 10/10; without it
+    10/10; `KillMode=mixed` 10/10 (plain directory 10/10, the stop 330 ms);
+    xbind SIGKILLed under the old KillMode — systemd then SIGTERMs the rest
+    — 5/5 kept, the stop done in 355 ms (the stop pipe's EOF; with an
+    ignored SIGTERM alone it would have waited out TimeoutStopSec). Tests,
+    each red with its fix taken out and green with it:
+    `TestFuseRootOutlivesAStopSignal` (internal/sandbox; daemonized and
+    watched; the server's SigIgn has SIGTERM, the entry's neither of the
+    two it leaves alone; SIGTERM to the server, then the sandbox writes and
+    reads `/`), `TestStartStopProof` (a shell started inside has SIGTERM
+    ignored, one started after has it at its default: without the
+    Notify that gives the runtime's handler back, ignored),
+    `TestViewOutlivesTheStopSignal` (resenc: a file of the view held open
+    in the test's namespace, SIGTERM to its gocryptfs, a sandbox's bind of
+    the view takes a write 300 ms later; red: "failed"),
+    `TestViewEndsWithItsStarter` (the pipe's close unmounts the view and
+    ends gocryptfs), and in test/isolated `TestStopSignalToEveryProcess…`
+    `KeepsATilesSave` (xbindtest's new `StopAll`: SIGTERM to xbind, its
+    tree and the workspace's daemons at once; red without the stop fd:
+    nothing saved; red without startStopProof: `root=false`),
+    `…KeepsAnEncryptedHomesHangup` (D273 end to end) and
+    `TestStopMixedKeepsATerminalsHangup` (xbindtest's `StopMixed`; an EXIT
+    trap that takes 300 ms on a plaintext home: lost 2 of 2 without
+    HangUpTerminals, kept 2 of 2 with it — with an instant trap the shell
+    won the race 3 of 3).
+  - **KillMode=mixed, evaluated.** For: every stop is xbind's own ordered
+    one with everything it depends on still up — also what no flag can
+    protect: QEMU ends the guest on SIGTERM, a VM's VMM is not its
+    sandbox's PID 1. xbind's stop is bounded by its parts: backends 5 s
+    (and 5 s for generations no state holds), tile sandboxes 15 s,
+    terminals 5 s, up to 2 s per agent session's flush, the watch loop's
+    batch —
+    seconds as a rule, under a minute at worst: `TimeoutStopSec=90`
+    (systemd's usual default, written down). Against: (a) it reaches an
+    install only with its next installer run — every upgrade is one, and
+    the flags above cover a unit that is never rewritten; (b) at xbind's
+    exit what is left gets SIGKILL — after the ordered stop that is
+    leftovers only, and terminals are hung up first now; agent sessions
+    get SIGKILL there instead of the SIGTERM at the start (their
+    conversations are history already, D271); (c) on an xbind crash,
+    backends get SIGKILL, not SIGTERM, at once (a dead mount of a view is
+    left for the next boot's RecoverStale). Taken: (a) and (b) are what we
+    want once xbind has stopped everything in order; (c) is a crash.
+  - **Rejected:** SIGTERM-ignoring gocryptfs without the stop pipe (an old
+    unit would wait out TimeoutStopSec after a crash, and outside systemd
+    a view would outlive xbind mounted); PDEATHSIG for the view's server
+    (gocryptfs daemonizes: its parent is the launcher that exits at once;
+    `-fg` as xbind's child is a different start for every view, and
+    PDEATHSIG is the creating thread's death in Go); ignoring SIGHUP and
+    SIGINT for fuse-overlayfs too (the entry would inherit them ignored:
+    a shell would never hang up).
+  - **Open:** the containerfs helper key changes again (CI and `make
+    helpers` build gocryptfs from source until `make helpers-publish
+    HELPERS=containerfs`); VM sandboxes at a stop under an old unit (the
+    VMM gets SIGTERM directly) — not measured; a unit written by hand
+    keeps the old KillMode until its operator adds the two lines
+    (install.md says which).

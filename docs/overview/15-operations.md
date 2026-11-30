@@ -161,6 +161,7 @@ The directives that ARE there are load-bearing:
 | `RuntimeDirectory=xbin` (mode 0700) | a **tmpfs** at `/run/xbin` for xbind's IPC sockets (the gateway socket + each backend's listen socket). The run dir is bind-mounted **read-write into every sandbox**, and the isolation model forbids RW host-disk mounts in sandboxes — tmpfs only (docs/isolation.md). xbind picks it up via `$RUNTIME_DIRECTORY`; without one it falls back to `$XDG_RUNTIME_DIR`/`$TMPDIR` and warns if no tmpfs is found. |
 | `Delegate=yes` | xbind manages its own cgroup-v2 subtree: one leaf per backend with memory (`XBIN_LIMIT_MEM`, default 2 GiB), pids (≥512, scaled by CPUs), and CPU-weight caps — a runaway tile OOMs *alone*. |
 | `LimitNOFILE=1048576`, `TasksMax=infinity`, `OOMPolicy=continue` | a busy workspace holds many watches, sockets and child processes; one component's OOM must not take the daemon down. |
+| `KillMode=mixed`, `TimeoutStopSec=90` | a stop sends SIGTERM to **xbind alone**: it ends what it runs in order — the backends (SIGTERM, 5 s), tile sandboxes and VMs (synced), terminals (hung up, 5 s), encrypted homes, the tiles' encrypted volumes — and exits; systemd then SIGKILLs whatever is left, at once (and everything, past 90 s). The default (`control-group`) sent SIGTERM to every process of the unit at the same instant: the FUSE servers of sandboxes' roots and volumes, and the VMs, could go before the backends and sessions using them (D274). A unit without these lines still stops safely since D274 — those servers ignore the signal — but VMs and anything else xbind runs get it before xbind has stopped them. On an xbind **crash** with `mixed`, what is left is SIGKILLed at once: backends get no SIGTERM then. |
 | `Restart=on-failure`, `RestartSec=15` | restart on a crash, but wait 15 s first: a workspace's delegated cgroup subtree (sandboxes, rootless podman) has to drain before the new instance can attach, or the immediate restart fails `219/CGROUP` ("cgroup busy") and flaps. |
 | `Environment=XBIN_ROOTFS/XBIN_FUSE_OVERLAYFS/XBIN_GOCRYPTFS/XBIN_SDK_PATH` | pin the sandbox base image, the bundled overlay/crypto helpers, and the SDK location. |
 | `EnvironmentFile=-/etc/xbin/xbin.env` | optional secrets/opt-ins (vault passphrase, ingress listener). |
@@ -284,7 +285,13 @@ nothing else.
     reloads and rebuilds nothing and only moves the work tree's changed-file
     count.
 
-Shutdown (SIGTERM): close the HTTP server, stop every backend, exit.
+Shutdown (SIGTERM): close the HTTP server; make open agent conversations
+history; stop the watcher; stop every backend (SIGTERM, 5 s, then
+SIGKILL); stop tile sandboxes and VMs (synced, 15 s); close the gateway,
+ingress, app tunnel and LLM listeners; hang up every terminal (5 s); end
+the encrypted homes; unmount the tiles' encrypted volumes; exit. Each step
+finds what it stops still served: the FUSE servers under sandboxes and
+volumes ignore the service manager's stop signal (D274).
 
 ## Flags & environment
 
