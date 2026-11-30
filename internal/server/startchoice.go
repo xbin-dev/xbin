@@ -506,8 +506,10 @@ func approvalText(req delegation.Request) string {
 // held for a tile call's, a new tile's, a web page's and an MCP tool's
 // text too: boundText, D266), signin-with-start (approving a start accepts
 // the saved sign-in its sheet named, unless it says signin: false — D268,
-// signinUse).
-var approveTakes = []string{knowsSeenText, "seen-session", "retry-continue", "device-message", "seen-text-kinds", knowsSigninStart}
+// signinUse), deny-note (a deny or a reject takes {note}: the person's words
+// for their agent — D269, delegatenote.go; an xbind before it refuses the
+// field, so an app sends one only where this is listed).
+var approveTakes = []string{knowsSeenText, "seen-session", "retry-continue", "device-message", "seen-text-kinds", knowsSigninStart, "deny-note"}
 
 // oldClip is how much of a text a client up to v0.3.84 showed before Show
 // all: its CLIP, in characters (code points).

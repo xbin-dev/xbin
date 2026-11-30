@@ -3156,6 +3156,8 @@ here: cut from the old end, never reword.
     request isn't); read by the person and the agent that filed it. The
     person's log says `note: true` — that there were words, never what
     (the log keeps no free text: no summary, no arguments, D240).
+    `takes` names `deny-note`: an xbind before it reads the body strictly
+    (400), so an app newer than its xbind sends words only where listed.
   - **What the agent hears.** The backend reads the denial as any other
     and the request's workspace update says: "denied by your person, who
     wrote, in xbin's approval: «…» Their own words, as a message from them

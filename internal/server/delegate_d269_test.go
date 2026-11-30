@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,6 +22,9 @@ func TestDenyWithANote(t *testing.T) {
 	deny := func(id, body string) (int, string) {
 		rec := w.do(w.full, "POST", "/api/xbin/delegate/requests/"+id+"/deny", body, person)
 		return rec.Code, rec.Body.String()
+	}
+	if !slices.Contains(approveTakes, "deny-note") {
+		t.Fatalf("takes doesn't say a deny takes a note: %v", approveTakes)
 	}
 	req := ask()
 	note := "Not this one: use the staging tile,\nand keep the old notes."

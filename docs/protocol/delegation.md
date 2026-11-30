@@ -959,7 +959,9 @@ GET    /delegate/state          the person, their agent's page, or their
                                  a web page's and an MCP tool's text too,
                                  D266), "signin-with-start" (approving a
                                  start accepts the sign-in its sheet
-                                 named, D268); absent on an older xbind. A
+                                 named, D268), "deny-note" (a deny and a
+                                 reject take {note}, D269); absent on an
+                                 older xbind. A
                                  client newer than its xbind sends only
                                  what is listed, and declines what that
                                  xbind can't hold it to (D253)
@@ -1739,7 +1741,8 @@ denial with the words: `POST …/requests/<id>/deny {note}`,
   request is decided), so what the agent files next is a new request,
   approved like any other.
 - **An older xbind** reads the body strictly: `note` is a 400 and nothing
-  is decided; the chrome that sends it is this xbind's own.
+  is decided. `GET /delegate/state`'s `takes` says `"deny-note"` where it
+  is taken: an app newer than its xbind sends words only then.
 
 ## Standing approvals
 

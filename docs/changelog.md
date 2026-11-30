@@ -32,7 +32,7 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   request's (the set's) `note`, read by the person and the agent that filed
   it; the person's log row says `note: true`, never the words. The
   workspace agent hears them inside that request's update, as its person's
-  own words about it, approving nothing
+  own words about it, approving nothing. `takes` says `deny-note`
   ([protocol/delegation.md §Deny with words](/docs/protocol/delegation.md)).
 - **Workspace agent: approving a start is accepting its sign-in** (D268,
   amends D230 and D267). Where a session you opened yourself on that tile
