@@ -710,6 +710,21 @@ type wsAgentReport struct {
 	Files    []wsFileStat `json:"files,omitempty"`
 	Verified []string     `json:"verified,omitempty"` // commands it ran and how they ended
 	Turn     int          `json:"turn,omitempty"`
+	// Ended: the session left xbind's directory, and this was read from the
+	// transcript xbind kept of it (its history). Resume is what that
+	// record says of continuing it (wsResume; nil: it wasn't read there, or
+	// xbind's record doesn't say).
+	Ended  bool      `json:"ended,omitempty"`
+	Resume *wsResume `json:"resume,omitempty"`
+}
+
+// wsResume is xbind's word on continuing a past session: whether its
+// coding agent can reopen it at all (loadable), and — from an xbind that
+// can tell (D271) — why a resume can't find the coding agent's own copy of
+// the conversation where it would run now ("" none known).
+type wsResume struct {
+	Loadable bool   `json:"loadable"`
+	Gone     string `json:"gone,omitempty"`
 }
 
 type wsFileStat struct {
