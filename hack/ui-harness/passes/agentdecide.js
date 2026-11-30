@@ -17,7 +17,11 @@
 //     selected until it was shown whole; the bar's Allow answers nothing a
 //     moment after the selection changed, never Enter; it sends, one by
 //     one, exactly what each row's own Allow sends; one refused as changed
-//     is said by name, the rest decided.
+//     is said by name, the rest decided. A start on the person's sign-in is
+//     selected like any other row — by Select all too — and the bar then
+//     carries its warning (YOUR SIGN-IN, the count, the sign-in's name, the
+//     risk) before its Allow, which accepts it (D268 as amended; six of them
+//     on a real saved sign-in: agentsigninrows.js).
 // Light, 1280 and 430: decide-*.png.
 'use strict';
 const { URL, login, closeCtx, checker, log, shot, shotEl } = require('../lib');
@@ -130,25 +134,33 @@ async function agentDecide(browser) {
     const s1 = start('s1', 'Goal: one more export.'); s1.session = 'h-conv3'; s1.preview.session.signInId = 'si_harness01';
     S.requests = [call('g1'), call('g2'), call('g3'), start('g4', LONG), call('w1', { session: 'h-conv2' }, { warnings: ['PUBLIC: anyone can read it'] }), s1];
     await refresh(); await open(); await page.waitForSelector(row('s1'));
-    // a start that would put the person's sign-in into its session: only its own box selects it, armed like Allow
-    await page.click(`${row('s1')} input.pick`, { force: true });
+    // a start that would put the person's sign-in into its session: a box like any other row's (the bar carries the warning)
     const s1a = await pickOf('s1');
-    await page.waitForFunction(() => { const e = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-needs').shadowRoot.querySelector('li[data-id="s1"] input.pick'); return e && e.getAttribute('aria-disabled') === 'false'; }, null, { timeout: 5000 });
-    check(s1a && !s1a.checked && (await page.$eval(`${row('s1')} input.pick`, (e) => e.dataset.widen)) === 'on', `${L} a start on the person's sign-in: its box is armed like Allow — a click the moment it shows selects nothing (${JSON.stringify(s1a)})`);
+    check(s1a && s1a.kind === 'allow' && !s1a.disabled && (await page.$eval(`${row('s1')} input.pick`, (e) => e.dataset.widen)) === undefined, `${L} a start on the person's sign-in: a box like any other row's (${JSON.stringify(s1a)})`);
     const head = await text(`${TRAY} li.grp`);
     check(/^4 from one conversation/.test(head) && /Select these/.test(head) && (await page.$$(`${TRAY} li.grp`)).length === 1, `${L} the four of one conversation share one header (${head})`);
     check((await pickOf('g4')).disabled && (await pickOf('w1')).kind === 'deny' && !(await pickOf('w1')).disabled && (await pickOf('g1')).kind === 'allow',
       `${L} a text that needs Show all can't be selected yet; a row the sheet must decide is selected to deny (${JSON.stringify([await pickOf('g4'), await pickOf('w1')])})`);
     const all = await text(`${TRAY} [data-select-all]`);
-    check(all === 'Select all that can be allowed (3)', `${L} "${all}" — not the start on the person's sign-in`);
+    check(all === 'Select all that can be allowed (4)', `${L} "${all}" — the start on the person's sign-in among them`);
     await page.click(`${TRAY} [data-select-all]`);
     await page.waitForSelector(`${TRAY} [data-bar]`);
     const bar0 = await page.$eval(`${TRAY} [data-bar-allow]`, (b) => ({ label: b.textContent.trim(), armed: b.getAttribute('aria-disabled') === 'false' }));
     await page.click(`${TRAY} [data-bar-allow]`, { force: true });
     await page.waitForTimeout(150); // (a negative)
-    check(!(await pickOf('s1')).checked, `${L} "Select all" leaves the start on the person's sign-in to its own box`);
-    check(bar0.label === 'Allow selected (3)' && !bar0.armed && sentTo(/\/approve$/).length === 0 && (await text(`${TRAY} [data-bar-deny]`)) === 'Deny selected (3)',
-      `${L} three selected: the bar's Allow selected (3) and Deny selected (3) — a click the moment it shows sends nothing (${JSON.stringify(bar0)})`);
+    check((await pickOf('s1')).checked, `${L} "Select all" selects the start on the person's sign-in too`);
+    check(bar0.label === 'Allow selected (4)' && !bar0.armed && sentTo(/\/approve$/).length === 0 && (await text(`${TRAY} [data-bar-deny]`)) === 'Deny selected (4)',
+      `${L} four selected: the bar's Allow selected (4) and Deny selected (4) — a click the moment it shows sends nothing (${JSON.stringify(bar0)})`);
+    // …and the bar says, before its Allow, that one of them runs on the person's sign-in — named from their own list
+    await page.waitForFunction(() => { const n = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-needs').shadowRoot.querySelector('[data-bar-signin] bx-agent-signin[view="name"]');
+      return n && n.shadowRoot.querySelector('.label')?.dataset.known === 'true'; }, null, { timeout: 5000 }).catch(() => {});
+    const warn0 = await text(`${TRAY} [data-bar-signin]`);
+    const name0 = await page.evaluate(() => [...document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-needs').shadowRoot.querySelectorAll('[data-bar-signin] bx-agent-signin[view="name"]')]
+      .map((n) => n.shadowRoot.textContent.trim()).join(' | '));
+    const before = await page.$eval(`${TRAY} [data-bar]`, (b) => { const w = b.querySelector('[data-bar-signin]'), a = b.querySelector('[data-bar-allow]'); return !!w && !!a && (w.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING) > 0; });
+    check(/^YOUR SIGN-IN/.test(warn0) && warn0.includes('1 of these runs on your sign-in') && name0 === 'Personal'
+      && warn0.includes('Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.') && before,
+      `${L} the bar's warning, before its Allow: the count, the sign-in's name, the risk (${warn0} / ${name0})`);
     // Show all: the long brief's row can be selected — the bar waits again
     await page.click(`${row('g4')} [data-inline-all]`);
     await page.waitForFunction(() => { const e = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-needs').shadowRoot.querySelector('li[data-id="g4"] input.pick'); return e && !e.disabled; }, null, { timeout: 5000 })
@@ -161,8 +173,8 @@ async function agentDecide(browser) {
     await page.click(`${row('g4')} input.pick`);
     await page.click(`${row('w1')} input.pick`);
     const why = await text(`${TRAY} [data-bar-why]`);
-    check(!(await page.$(`${TRAY} [data-bar-allow]`)) && why === 'One selected is not allowed from the list: Deny, or Review…' && (await text(`${TRAY} [data-bar-deny]`)) === 'Deny selected (5)',
-      `${L} with a row its list can't allow: Deny selected (5), and why there is no Allow selected (${why})`);
+    check(!(await page.$(`${TRAY} [data-bar-allow]`)) && why === 'One selected is not allowed from the list: Deny, or Review…' && (await text(`${TRAY} [data-bar-deny]`)) === 'Deny selected (6)'
+      && !(await page.$(`${TRAY} [data-bar-signin]`)), `${L} with a row its list can't allow: Deny selected (6), why there is no Allow selected — and no sign-in warning, Deny carries none (${why})`);
     await page.$eval(TRAY, (e) => { e.scrollTop = 0; });
     await shot(page, `decide-selection-mixed${tag}`, { fullPage: false });
     await page.click(`${row('w1')} input.pick`);
@@ -181,17 +193,21 @@ async function agentDecide(browser) {
       ? route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'the call this showed changed: look again — nothing was decided', changed: 'text', reload: true }) }) : route.fallback());
     await ctx.route('**/api/xbin/delegate/requests/*/approve', changed);
     await armed(['bx-agent-dock', 'bx-agent-needs', 'button[data-bar-allow]']);
-    check((await text(`${TRAY} [data-bar-allow]`)) === 'Allow selected (4)', `${L} four selected, all allowed from the list: Allow selected (4)`);
+    check((await text(`${TRAY} [data-bar-allow]`)) === 'Allow selected (5)' && /1 of these runs on your sign-in/.test(await text(`${TRAY} [data-bar-signin]`)),
+      `${L} five selected, all allowed from the list: Allow selected (5), the warning back with its Allow`);
     await page.click(`${TRAY} [data-bar-allow]`);
     await page.waitForSelector(`${TRAY} [data-group-done]`, { timeout: 10000 });
     await ctx.unroute('**/api/xbin/delegate/requests/*/approve', changed);
     const doneText = await text(`${TRAY} [data-group-done]`);
     const sentIds = sentTo(/\/approve$/).map((c) => c.p.split('/')[2]);
     const same = ['g1', 'g3'].every((id) => { const b = (sentTo(new RegExp(`/${id}/approve$`))[0] || {}).body; return b && b.grant === own[id].grant && JSON.stringify(b.knows) === '["seen-text"]' && b.seen.textLen === bytes(S.requests.find((r) => r.id === id).body); });
-    const g4b = (sentTo(/\/g4\/approve$/)[0] || {}).body || {};
-    check(JSON.stringify(sentIds) === '["g1","g3","g4"]' && same && g4b.seen && g4b.seen.textLen === bytes(LONG) && g4b.knows.includes('signin-with-start') && S.requests.find((r) => r.id === 'g2').state === 'pending',
+    const g4b = (sentTo(/\/g4\/approve$/)[0] || {}).body || {}, s1b = (sentTo(/\/s1\/approve$/)[0] || {}).body || {};
+    check(JSON.stringify(sentIds) === '["s1","g1","g3","g4"]' && same && g4b.seen && g4b.seen.textLen === bytes(LONG) && g4b.knows.includes('signin-with-start') && S.requests.find((r) => r.id === 'g2').state === 'pending',
       `${L} Allow selected: one ordinary approval each, in the list's order, each what its row's own Allow sends — the long brief with all of it on screen (${JSON.stringify(sentIds)})`);
-    check(/3 allowed/.test(doneText) && /Not decided: Approve a change to /.test(doneText) && /look again — nothing was decided/.test(doneText) && !doneText.includes('·'),
+    const s1want = { ...own.s1, knows: [...new Set([...(own.s1.knows || []), 'seen-text'])], seen: { ...own.s1.seen, textLen: bytes('Goal: one more export.') } }; // (its row's: withSeenText)
+    check(JSON.stringify(s1b) === JSON.stringify(s1want) && s1b.knows.includes('signin-with-start') && s1b.seen.signInId === 'si_harness01' && !('signin' in s1b) && !s1b.remember,
+      `${L} …the start on the sign-in with its row's own body: the word, the sign-in its row showed, nothing remembered (${JSON.stringify(s1b)})`);
+    check(/4 allowed/.test(doneText) && /Not decided: Approve a change to /.test(doneText) && /look again — nothing was decided/.test(doneText) && !doneText.includes('·'),
       `${L} the outcome: what was allowed, and the one refused as changed, by name, in xbind's words (${doneText})`);
     await page.$eval(TRAY, (e) => { e.scrollTop = 0; });
     await shot(page, `decide-selection-done${tag}`, { fullPage: false });
