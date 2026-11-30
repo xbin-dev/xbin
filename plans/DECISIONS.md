@@ -3131,3 +3131,52 @@ here: cut from the old end, never reword.
     and the search counted substrings. `docs/theme-tokens.md` is generated
     from `web/theme.css` and guarded (TestThemeTokensDoc); a custom
     property's name is one token in `/docs/search`, its defining row first.
+
+- **D271 — A resume is judged against the home it would run on; a tile
+  agent's report reads past the pictures in its log (2026-11-30).** From
+  the same restyle-six-tiles retro as D270: "The full reports for
+  epd-tile-llm and epd-tile-lotus wouldn't open at all — four attempts,
+  same error", and "the session I tried to resume was gone after the
+  runtime restart, so 'continue where it stopped' turned into writing a
+  fresh brief and a fresh approval".
+  - **The report.** xbind logs a tool's result as the coding agent sent it
+    — Claude Code's Read of a PNG is an image block, base64 and all — and
+    bounds a page of the events route by count only; the backend read a
+    400-event page through a 1 MiB limit and decoded it whole, so a page
+    with a few screenshots ended mid-document: "unexpected EOF", every
+    time. The reader now decodes a page event by event, only the fields
+    the report needs (text, a call's title, kind, status and exit code,
+    file stats, turn end), skipping content blocks, up to 24 MiB a page —
+    which copes with every xbind; pictures never reach the model's text.
+    A report that can't be read says why, with xbind's status, code and
+    words, quoted and bounded. Checked and not failing: the history route
+    (the same page, plus `meta`), a session on its person's saved sign-in
+    (D230's refusals are view-as only), a fresh or encrypted home, an
+    event the reducer can't parse.
+  - **The resume.** A coding agent reopens a session (`session/load`) from
+    its own copy of the conversation in its home — never from xbind's
+    history. xbind said `endedBy: "restart"` exactly when it had no history
+    entry, so the backend's "continue it" always met 404; and after v0.3.86
+    replaced plaintext homes with new, empty, encrypted ones (D262), a
+    resume of an earlier session could only fail in `session/load`. Each
+    history entry now records where its home was kept (`homeKept`, in the
+    file only); `ResumeGone` compares it — for older entries their start
+    against the volume's replacement time — and the tile's home rule with
+    the home a session gets now. A mismatch refuses the resume before
+    anything starts (409, words for the person and their agent), shows as
+    `resumeGone` on history rows, and makes a restart start fresh. Where
+    xbind can't tell, a failed `session/load` says the agent couldn't
+    reopen it (sdk/acp `ErrNotReopened`). Sessions that end without a
+    transcript are remembered for the boot, so the compact read says `exit`
+    (+ `last`) rather than `restart`; `restart` means no transcript, and
+    the workspace agent never offers to resume such a tile agent.
+    `FlushAgents` runs before the watcher stops.
+  - **Rejected:** copying the coding agents' stores into the new home (D262
+    carries nothing over on purpose; the previous home is never opened),
+    resuming from xbind's transcript (the CLI never reads it), and a
+    smaller page shape on the events route (the reader copes; it would
+    only save bandwidth).
+  - **Not done:** a tile agent whose turn failed but whose session is still
+    open is not messageable from the backend (only worded correctly);
+    xbind saves no history during a live session, so a crash mid-turn
+    still leaves no entry.

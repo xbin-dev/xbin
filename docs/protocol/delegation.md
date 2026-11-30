@@ -326,9 +326,13 @@ GET    /docs/page               signed in. ?path=&section= → {path, title,
   person's own listing, their agent's included — never in an admin's of
   someone else's). With `&ids=a,b` it
   adds, for each id that isn't live any more, `{id, status: "ended",
-  endedBy, ended?}`: `endedBy: "exit"` when xbind recorded the end (its
-  history entry; `ended` is when), `"restart"` when it has no record of
-  one — the session was running when xbind stopped.
+  endedBy, ended?, last?}`: `endedBy: "exit"` when xbind recorded the end
+  — its history entry (`ended` is when), or, for a session that ended
+  since xbind started without leaving a transcript (it never took a
+  prompt: its start failed, a resume its coding agent couldn't reopen),
+  when, and `last`, the line it ended on (its error); `"restart"` when
+  xbind has no record of it — it was live when an earlier xbind stopped
+  without saving it: no transcript, nothing a resume could reopen.
 - **Taint binds what the agent tells tile agents.** What a conversation
   sends a tile agent — a start's first prompt, `…/prompt`, `…/queue` —
   goes to THAT session's model. So each is refused (`403 {refusal:
@@ -1509,7 +1513,10 @@ the session (it is never run in the harness's own mode instead), and of
 its options only a model or a thinking level is set — any other ends it.
 A preference applies to the harness it was set for, in a mode that asks.
 Also: and the session's row carries `origin: "agent"`. An agent
-resumes only past sessions it started.
+resumes only past sessions it started — and only where its coding agent's
+own copy of the conversation is in the home the session would get now:
+otherwise the start is refused before anything is filed, with xbind's
+words why (the history entry's `resumeGone`, D271).
 
 ### The person's pick
 

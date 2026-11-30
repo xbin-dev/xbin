@@ -12,6 +12,35 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-30
 
+- agent sessions: **A resume says when it can't work** (D271;
+  [protocol/agents.md](/docs/protocol/agents.md)). A coding agent reopens a
+  session from its own copy of the conversation in the home it ran on
+  (Claude Code `~/.claude/projects`, Codex `~/.codex/sessions`), never from
+  xbin's transcript — and v0.3.86 gave every person a new, empty, encrypted
+  home. `GET /api/xbin/agent/history` rows and `…/events`' `meta` gain
+  `resumeGone`: why a resume would find nothing now (the unencrypted home a
+  new, encrypted one replaced, or this start would replace; the encrypted
+  one while encrypting homes is switched off; your own home on a tile you
+  don't trust now). `POST /term/sessions {resume}` of such an entry is
+  `409` with those words — a workspace agent's start of one too, before
+  anything is put in front of you — and a restart starts fresh instead.
+  Where xbind can't tell, a failed `session/load` ends the session in
+  `error` saying the agent couldn't reopen the conversation (sdk/acp
+  `ErrNotReopened`). The compact read's ended ids (`GET
+  /term/sessions?compact=1&ids=`): a session that ended since xbind started
+  without leaving a transcript (a failed start or resume) is `endedBy:
+  "exit"` with `ended` and `last` (the line it ended on), no longer
+  `restart`. Open agent conversations are saved first at shutdown.
+- workspace agent: `tile_agent_result` reads a tile agent's report past the
+  screenshots in its log (a page holding pictures no longer fails with
+  "unexpected EOF"); a report that can't be read says why, with xbin's
+  status, code and words; and an ended tile agent is offered to be
+  continued only where xbin's record says a resume can find it — one an
+  xbin restart stopped with no transcript, or whose home was replaced, is
+  said not to be continuable: brief a new one.
+- sdk/acp/acptest: `shots N` — a scripted agent that takes N screenshots
+  and looks at each (an image content block, as claude-agent-acp answers a
+  Read of a PNG).
 - **Previews wait their turn** (D270; [protocol/preview.md](/docs/protocol/preview.md#a-busy-workspace-the-line)).
   A render past the running limits (one per person, two per workspace) is
   no longer refused: `POST /api/xbin/preview` answers once its page is
