@@ -3131,3 +3131,77 @@ here: cut from the old end, never reword.
   - **Not done**: the iOS app (see the report; native/ untouched) —
     its approval keeps the old meaning, so a start decided there runs
     without the sign-in unless its line is ticked.
+
+- **D269 — Deny with words; decide several at once (2026-11-30; the
+  owner, after a real task on v0.3.87: "accepting 6 times is not great …
+  in approvals there is no way to tell the agent what to change, there's
+  just deny; Group approvals would be quite nice").** internal/server
+  delegatenote.go, delegateapi.go, changeset.go; internal/delegation
+  (Request.Note, ChangeSet.Note, Call.Note); the agent's backend
+  ws_notify.go (wsDeniedWords, wsRejectedWords); web/agent-decide-words.js
+  (the rules), bx-agent-approve.js (noteBox), bx-agent-panels.js (the
+  list's selection and bar), bx-agent-changes.js.
+  - **Deny with words.** Beside Deny — on the sheet, a row of Waiting for
+    you, a plan's or admin changes' review — "Ask for changes…" opens one
+    field, "What should change?", and **Deny and tell my agent** (Reject
+    and tell my agent), quiet like Deny. Enter in the field is a new line
+    and decides nothing; Escape closes the field, not the sheet; an empty
+    field sends nothing. `POST …/deny {note}`, `…/reject {note}`: plain
+    text, trimmed, ≤ 2000 bytes, no control character but a line break
+    or a tab (400), never on an approve (400), never on another person's
+    request to an admin (400: no agent of the admin's to tell). Kept as
+    the request's (set's) `note` in the person's delegation data beside
+    the request's body and the agent's summary (data/delegation/<user>/,
+    0600, xbind's own — not separately encrypted, as the rest of the
+    request isn't); read by the person and the agent that filed it. The
+    person's log says `note: true` — that there were words, never what
+    (the log keeps no free text: no summary, no arguments, D240).
+  - **What the agent hears.** The backend reads the denial as any other
+    and the request's workspace update says: "denied by your person, who
+    wrote, in xbin's approval: «…» Their own words, as a message from them
+    about this request. Nothing ran, and it approves nothing: change what
+    they asked for and file the new request — it replaces nothing, this
+    one is decided — or ask them if what they want isn't clear." The
+    words carry the person's authority — they typed them in xbin's chrome
+    — so they are named as theirs, but they stay inside the update for
+    that request (one line, markers defused, redacted, quoted: a note
+    that imitates "[workspace updates …" opens nothing) and never read as
+    xbin's instruction or as an approval. The system prompt is not
+    changed (its budget, and another change in flight): the guidance is
+    the update's own line. Evals: a denial with words → exactly one new
+    request reflecting them, a fresh one, nothing approved or run; a plan
+    rejected with words → the words in the update.
+  - **Group decisions.** In Waiting for you, with two or more rows that
+    decide, every row that decides has a select box; a row whose text
+    still needs Show all (or a scroll to its end) can't be selected until
+    it was shown whole. Two or more selected: a bar (sticky over the
+    list) — **Deny selected (n)**, for any rows; **Allow selected (n)**
+    only where every one selected offers its own Allow now (else the bar
+    says how many can't be allowed from the list); "Select all that can
+    be allowed (n)" in the list's header. One mechanism: the bar sends,
+    one by one in the list's order, exactly the decision each row's own
+    button would (`_d(r)`, `withSeenText`, the row's own sign-in state) —
+    xbind sees n ordinary decisions. Held as the rows are: a selection
+    is pinned to what its row would send (pickSig) — a row that left, lost
+    its Allow or now sends something else drops out —, the bar's buttons
+    answer only the person's own click ARM_MS after the selection or the
+    list last changed, never Enter. One refused as changed is said by its
+    title with xbind's words, the rest are decided; once the agent is
+    stopped the rest are not sent; the selection is cleared after (a
+    second click must be a second look).
+  - **One conversation, not one turn.** xbind records which conversation
+    filed a request (`session`, its handle) and not which turn: so
+    consecutive requests of one conversation share a header — "n from one
+    conversation", with "Select these" — and nothing claims "one turn"
+    (a handle renewed after a day splits a run in two, never joins two
+    conversations).
+  - **Rejected**: an "Allow selected" that allows the allowable part of a
+    mixed selection (the count on the button would not be what it does);
+    a batch route on xbind (a second approval path, which every rule of
+    the rows would have to be written again for); a note on the row
+    without its field (the words need room, and a row's buttons stay
+    four); remembering a selection across closing the list.
+  - **Found on the way**: the log's words said "You allowed a request"
+    for a rejected proposal (`decision:rejected` from a notification) —
+    now "You rejected proposed changes".
+  - **Not done**: the iOS app (native/ untouched; see the report).

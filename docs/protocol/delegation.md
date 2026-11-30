@@ -1278,8 +1278,14 @@ POST   /delegate/requests/<id>/approve
                                  no longer pending; 409 {refusal} while
                                  the agent is stopped (§The switches)
 POST   /delegate/requests/<id>/deny
-                                 the person. {via?: "notification"} →
-                                 {request}
+                                 the person. {via?: "notification",
+                                 note?} → {request}. note: "Deny and tell
+                                 my agent" — the person's words about what
+                                 should change, plain text, at most 2000
+                                 bytes (400 for more, for blanks only, for
+                                 a control character but a line break or
+                                 a tab; 400 on an approve): kept as the
+                                 request's note (§Deny with words)
 POST   /delegate/requests/<id>/retry
                                  the person, in their own session, app or
                                  device.
@@ -1704,6 +1710,37 @@ person's list is read under: no read ever shows both waiting.
   backend that meets one withdraws the old one first and then files the
   new — never both waiting, at the cost of one step.
 
+### Deny with words
+
+**A person can tell their agent what to change** (D269). "Ask for
+changes…" beside Deny — on the sheet, a row of Waiting for you, a plan's
+or admin changes' review — opens one field, "What should change?", and
+**Deny and tell my agent** (**Reject and tell my agent**) sends the
+denial with the words: `POST …/requests/<id>/deny {note}`,
+`…/changesets/<id>/reject {note}`.
+
+- **The person's own, in their own session**: the agent and its page
+  can't deny (403); the words are plain text, trimmed, at most 2000 bytes;
+  a line break and a tab are kept, any other control character is a 400
+  (an approval with a `note` is a 400 too: words go with a denial). A
+  request from another person to an admin takes none (400): there is no
+  agent of the admin's to tell.
+- **Kept with the decision**: the request's `note` (a set's `note`), in
+  the person's delegation data with the rest of the request, read by the
+  person and by the agent that filed it (`GET …/requests/<id>`,
+  `…/changesets/<id>`) — never by anyone else's. The person's log has
+  the decision with `note: true` — that there were words, never what
+  they said.
+- **What the agent hears**: the workspace agent's backend reads the
+  denial as any other and gives its model the words inside the request's
+  workspace update, attributed: "denied by your person, who wrote, in
+  xbin's approval: «…»" — their own words, as a message from them about
+  that request; they approve nothing, and nothing is left to replace (the
+  request is decided), so what the agent files next is a new request,
+  approved like any other.
+- **An older xbind** reads the body strictly: `note` is a 400 and nothing
+  is decided; the chrome that sends it is this xbind's own.
+
 ## Standing approvals
 
 ```
@@ -1797,9 +1834,13 @@ POST   /delegate/changesets/<id>/approve
                                  {refusal} while the agent is stopped
                                  (§The switches); nothing is applied
 POST   /delegate/changesets/<id>/reject
-                                 the person. {via?: "notification"} → the
-                                 set (via: rejected from a notification's
-                                 action — the log says so)
+                                 the person. {via?: "notification",
+                                 note?} → the set (via: rejected from a
+                                 notification's action — the log says so;
+                                 note: "Reject and tell my agent", as a
+                                 request's deny, kept as the set's note —
+                                 400 on another person's request to an
+                                 admin, §Deny with words)
 POST   /delegate/changesets/<id>/undo
                                  the person. → a new change set that
                                  undoes the applied items of this one that

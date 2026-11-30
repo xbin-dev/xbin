@@ -365,6 +365,9 @@ type ChangeSet struct {
 	// on that one, names this.
 	Replaces   *Replacement `json:"replaces,omitempty"`
 	ReplacedBy string       `json:"replacedBy,omitempty"`
+	// Note is what the person said when they rejected it — "Reject and tell
+	// my agent" (D269): their plain text for the agent that proposed it.
+	Note string `json:"note,omitempty"`
 }
 
 // lapsed turns cs's waiting lines whose time is up to ItemLapsed (cs.Items

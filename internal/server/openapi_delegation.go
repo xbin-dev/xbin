@@ -93,7 +93,12 @@ func delegationEndpoints() []ep {
 				"harness": str("a tile agent start's coding agent, as the person picked it (preview.session.choices)"), "model": str("its model (\"\": the harness's default)"), "mode": str("its mode"),
 				"remember": boolean(), "continue": boolean(), "knows": oapi{"type": "array", "items": str("continue | seen-text | signin-with-start")},
 				"seen": oapi{"type": "object", "description": "what the sheet showed: {signInId?, net?}"}}), "{request, approval?, trust?}"},
-		{"POST", "/delegate/requests/{id}/deny", tag, "Deny a request", person, "{via?: notification} → {request}. 409 when it is no longer pending. via: denied from a notification's action (the log says so).", id, nil, "{request}"},
+		{"POST", "/delegate/requests/{id}/deny", tag, "Deny a request", person, "{via?: notification, note?} → {request}. 409 when it is no longer pending. via: denied from a notification's action (the log says so). note: \"Deny and tell my agent\" (D269) — the person's words about what should change, plain text, at most 2000 bytes (400 otherwise, and on an approve): kept as the request's note, read by the person and the agent that filed it; the log says note: true, never the words.", id,
+			func() oapi {
+				b := jsonBody("deny (optional)", oapi{"via": str("notification"), "note": str("the person's words for their agent: what should change (≤ 2000 bytes)")})
+				b["required"] = false
+				return b
+			}(), "{request}"},
 		{"POST", "/delegate/requests/{id}/retry", tag, "Try a failed start again", person,
 			"{harness?, model?, mode?, continue?, knows?, signin?, trust?, seen?} — the sheet again, its earlier picks preselected, validated as an approval's; nothing of the earlier sign-in is kept: knows signin-with-start accepts the one its sheet names unless signin: false (D268), without it only signin: true. continue: true continues the offered session, only with seen {harness, mode} as shown (400 without; 409 {changed, reload} where it is otherwise now); a body that picks without it opens a new session (D253). Where a session is offered, a body that knows continue and says neither continue nor a pick is 409 {changed: session, reload}; so is continue: true where none is offered or without knows continue. A text past 4000 characters without knows seen-text is 409 {changed: text, reload}, as on an approve. A tile agent's start that was approved and failed to open for a reason that isn't the agent's (state failed, failure.retry: the coding agent or the sandbox didn't start), filed by a backend that knows it (knows [retry]), becomes a ticket again for 15 minutes; the agent's backend, told by a notice, makes the same start — no new request from the agent (D250). → {request}. 409 for any other request, past its 24 hours, and while the agent is stopped (as approve).", id, nil, "{request}"},
 		{"DELETE", "/delegate/requests/{id}", tag, "Withdraw a request", orOnlyA, "One that still waits — pending, approved and not used, or a start that failed and may be tried again — that the agent no longer wants: the agent only a request it filed (404 for any other), the person any of theirs. → the request; 409 {error, id, state} for one that no longer waits, nothing changed (D265).", id, nil, "request"},
@@ -119,7 +124,12 @@ func delegationEndpoints() []ep {
 		{"POST", "/delegate/changesets/{id}/ask", tag, "Ask an admin to apply a plan's admin lines", person,
 			"{items?: [n, …]} (absent: every line that waits for an admin) → the person's change set, those lines' result \"asked\". Each workspace admin gets a change set from that person (from, askOf, askId; items[].of), described as that admin would apply it; the first to approve or reject ends the others' copies (withdrawn, decidedBy) and the results come back to the asker's lines. A line is asked once the lines it needs are applied. 409 {refusal} while the person's agent is stopped; 409 with no admin account or past 3 requests waiting.", id,
 			jsonBody("ask", oapi{"items": oapi{"type": "array", "items": integer()}}), "change set"},
-		{"POST", "/delegate/changesets/{id}/reject", tag, "Reject a change set", person, "{via?: notification} → the change set. 409 when it is no longer proposed. via: rejected from a notification's action (the log says so).", id, nil, "change set"},
+		{"POST", "/delegate/changesets/{id}/reject", tag, "Reject a change set", person, "{via?: notification, note?} → the change set. 409 when it is no longer proposed. via: rejected from a notification's action (the log says so). note: \"Reject and tell my agent\" (D269), as a deny's — kept as the set's note; 400 on another person's request to an admin.", id,
+			func() oapi {
+				b := jsonBody("reject (optional)", oapi{"via": str("notification"), "note": str("the person's words for their agent: what should change (≤ 2000 bytes)")})
+				b["required"] = false
+				return b
+			}(), "change set"},
 		{"POST", "/delegate/changesets/{id}/undo", tag, "Propose the set that undoes an applied one", person, "→ a new change set of the person's own (undoOf), holding the inverse of each applied item that has one, newest first — approved like any other. 409 when nothing of it can be undone by xbind.", id, nil, "change set"},
 	}
 }

@@ -276,6 +276,9 @@ func (ag *Agent) wsCheckReq(ctx context.Context, s *wsSession, r *wsReq) bool {
 			return false
 		}
 		done := wsDone{State: cs.State, By: "person", Outcome: "your person decided — " + wsChangeSetText(cs), Result: result}
+		if cs.State == "rejected" && strings.TrimSpace(cs.Note) != "" {
+			done.Outcome = wsRejectedWords(cs.Note) + "\n" + wsChangeSetText(cs)
+		}
 		if cs.Plan { // the tile agents it started are this conversation's to follow; what still waits is said
 			ag.wsPlanLines(r, cs) // each line's outcome, for the plan's card: xbin's review closes itself
 			done.Outcome += ag.wsPlanDecided(ctx, s, r, cs)
@@ -310,8 +313,7 @@ func (ag *Agent) wsCheckReq(ctx context.Context, s *wsSession, r *wsReq) bool {
 	case "approved":
 		ag.wsDecide(ctx, s, r, xr)
 	case "denied":
-		ag.wsSettled(r, wsDone{State: "denied", By: "person", Via: xr.Via,
-			Outcome: "denied by your person. Nothing ran. Don't ask for it again unless they say so; if you don't know what they want instead, ask them."})
+		ag.wsSettled(r, wsDone{State: "denied", By: "person", Via: xr.Via, Outcome: wsDeniedWords(xr.Note)})
 	case "expired":
 		ag.wsOutcome(r, "expired", "expired — not approved within 24 hours. Nothing ran. Mention it when your person is back; file it again only if they still want it.")
 	case "withdrawn":
@@ -321,6 +323,32 @@ func (ag *Agent) wsCheckReq(ctx context.Context, s *wsSession, r *wsReq) bool {
 	}
 	return false
 }
+
+// wsDeniedWords is what the conversation is told of a request its person
+// denied — with the words they wrote denying it, where they did ("Deny and
+// tell my agent", D269). Those are the person's own, typed in xbin's
+// approval: told as theirs, inside the request's update (one line, every
+// marker defused, quoted), with what to do — never as xbin's instruction,
+// and never as an approval of anything.
+func wsDeniedWords(note string) string {
+	if note = strings.TrimSpace(note); note == "" {
+		return "denied by your person. Nothing ran. Don't ask for it again unless they say so; if you don't know what they want instead, ask them."
+	}
+	return "denied by your person, who wrote, in xbin's approval: " + wsNote(note) + " Their own words, as a message from them about this request. Nothing ran, and it approves nothing: " +
+		"change what they asked for and file the new request — it replaces nothing, this one is decided — or ask them if what they want isn't clear."
+}
+
+// wsRejectedWords is wsDeniedWords for a plan or admin changes rejected
+// with words ("Reject and tell my agent").
+func wsRejectedWords(note string) string {
+	return "rejected by your person, who wrote, in xbin's review: " + wsNote(note) + " Their own words, as a message from them about this proposal. Nothing was applied, and it approves nothing: " +
+		"change what they asked for and propose the new one — it replaces nothing, this one is decided — or ask them if what they want isn't clear."
+}
+
+// wsNote is a person's note as the conversation reads it: one line,
+// redacted, markers defused, quoted, bounded (xbind keeps at most 2000
+// bytes of it).
+func wsNote(note string) string { return "«" + clip(wsPlain(note), 2000) + "»" }
 
 // wsClaim takes r for running, once: the row leaves pending/approved for
 // "running" in one statement, so two passes (or a pass and a click) never

@@ -743,8 +743,10 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 		// Via "notification": the person decided from a notification's
 		// action on their device (D241) — held to the lock screen's rule
 		// and recorded as such
-		Via            string `json:"via"`
-		signinTickBody        // a start's "use my sign-in" line, its trust line, its Home line, and what the sheet showed (signinstrust.go)
+		Via string `json:"via"`
+		// Note: a denial's words for the agent — "Deny and tell my agent" (D269, delegatenote.go)
+		Note           *string `json:"note"`
+		signinTickBody         // a start's "use my sign-in" line, its trust line, its Home line, and what the sheet showed (signinstrust.go)
 		// a tile agent start's coding agent, model and mode as the person
 		// picked them on the sheet (D250): absent, what the preview shows;
 		// remember: keep the pick for the tile; continue false: a new
@@ -767,6 +769,14 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 	}
 	if body.Via != "" && body.Via != viaNotification {
 		WriteError(w, http.StatusBadRequest, `via: "notification" or nothing`, delegationDocs)
+		return
+	}
+	note, err := noteOf(body.Note)
+	if err == nil && approve && body.Note != nil {
+		err = errors.New("note: words for your agent go with a denial (…/deny), never with an approval")
+	}
+	if err != nil {
+		WriteError(w, http.StatusBadRequest, err.Error(), delegationDocs)
 		return
 	}
 	if approve {
@@ -826,7 +836,7 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 		return
 	}
 	req, ap, err := s.Delegation.DecideAs(a.user, r.PathValue("id"), delegation.Decision{Grant: grant, Scope: scope, Via: a.via,
-		Unseen: unseen, UseSignin: use, From: body.Via, Device: device, Chosen: chosen, Preview: redrawn})
+		Unseen: unseen, UseSignin: use, Note: note, From: body.Via, Device: device, Chosen: chosen, Preview: redrawn})
 	switch {
 	case errors.Is(err, delegation.ErrUnseenBody):
 		// say what would be approved: bytes of this size and hash, unread
@@ -880,7 +890,7 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 		under += " " + ap.Scope
 	}
 	s.delegateAudit(delegation.Call{User: a.user, Agent: req.Agent, Method: req.Method, Path: req.Path(), Tile: req.Tile,
-		Class: "decision:" + req.State, Effect: true, Status: http.StatusOK, Ticket: req.ID, Under: under, Via: body.Via})
+		Class: "decision:" + req.State, Effect: true, Status: http.StatusOK, Ticket: req.ID, Under: under, Via: body.Via, Note: req.Note != ""})
 	s.delegateEvent(a.user, "request", req.ID)
 	WriteJSON(w, http.StatusOK, out)
 }

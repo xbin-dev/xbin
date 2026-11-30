@@ -116,7 +116,7 @@ func wsNoLongerWaits(r *wsReq, tail string) string {
 	if outcome == "" {
 		outcome = "it is " + r.State + "."
 	}
-	return head + "no longer waits for your person — " + clip(outcome, 700) + " " + tail
+	return head + "no longer waits for your person — " + clip(outcome, 3000) + " " + tail // (room for its person's words: D269)
 }
 
 // --- what waits -------------------------------------------------------------------

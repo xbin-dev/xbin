@@ -172,8 +172,9 @@ class AgentStore {
     return { ok: false, stopped: stopOf(r), error: say(r, "It couldn't be tried again") };
   }
 
-  async deny(id) {
-    const r = await call(`/delegate/requests/${encodeURIComponent(id)}/deny`, { method: 'POST', body: {} });
+  /** deny(id, note?): note — the person's words for their agent, "Deny and tell my agent" (D269; agent-decide-words.js noteOf). */
+  async deny(id, note = '') {
+    const r = await call(`/delegate/requests/${encodeURIComponent(id)}/deny`, { method: 'POST', body: note ? { note } : {} });
     this.readState(); this.readRequests();
     return r.ok ? { ok: true } : { ok: false, gone: r.status === 409 || r.status === 404, error: say(r, "It couldn't be denied") };
   }
@@ -210,8 +211,9 @@ class AgentStore {
     return r.ok ? { ok: true, set: r.data } : { ok: false, stopped: stopOf(r), error: say(r, "The admins couldn't be asked") };
   }
 
-  async reject(id) {
-    const r = await call(`/delegate/changesets/${encodeURIComponent(id)}/reject`, { method: 'POST', body: {} });
+  /** reject(id, note?): note — "Reject and tell my agent" on the person's own proposal (D269). */
+  async reject(id, note = '') {
+    const r = await call(`/delegate/changesets/${encodeURIComponent(id)}/reject`, { method: 'POST', body: note ? { note } : {} });
     this.readState(); this.readChangesets();
     return r.ok ? { ok: true, set: r.data } : { ok: false, error: say(r, "It couldn't be rejected") };
   }

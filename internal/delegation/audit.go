@@ -75,6 +75,9 @@ type Call struct {
 	// N: rows the gate left out before this one — refusals, dry runs and
 	// reads beyond what it writes a minute (the gate's audit limit).
 	N int `json:"n,omitempty"`
+	// Note: a denial or a rejection the person gave with words for their
+	// agent (D269) — that there were words, never what they said.
+	Note bool `json:"note,omitempty"`
 }
 
 // Log is the store. A nil *Log records nothing. Rows are appended under a
