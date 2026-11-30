@@ -187,6 +187,10 @@ type Options struct {
 	// bytes (nil: statfs(2)). Tests stand in for both.
 	DiskUsage func(ctx context.Context, dir string) (int64, error)
 	Statfs    func(dir string) (free, total int64)
+	// MemTotal is the host's RAM in bytes, 0 when unknown (nil:
+	// /proc/meminfo's MemTotal): ¾ of it is total.memMiB's default.
+	// Tests stand a fixed machine in.
+	MemTotal func() int64
 }
 
 // Manager is the runtime: definitions, policy, live state, handlers.
@@ -239,6 +243,8 @@ type Manager struct {
 	// leafStats reads a running sandbox's leaf for the CPU and memory
 	// sampler (nil: m.cg's Usage; a test reads a fake directory, sample.go).
 	leafStats func(leaf string) (cgroup.Usage, bool)
+	// memTotal is Options.MemTotal (nil: hostMemBytes; hostMem).
+	memTotal func() int64
 
 	mu     sync.Mutex // defs, live and the policy file
 	defs   *defStore
@@ -261,7 +267,7 @@ func New(o Options) *Manager {
 		rootfs: o.Rootfs, bxPath: o.BxPath, launcher: o.Deps.Launcher,
 		modes: map[string]*modeOps{ModeNamespace: nsOps, ModeVM: vmOps},
 		net:   &netState{budget: relay.NewBudget(flowBudgetSize()), listen: o.Deps.Listen},
-		live:  map[Key]map[string]*box{}, rings: map[string]*ringBudget{}}
+		live:  map[Key]map[string]*box{}, rings: map[string]*ringBudget{}, memTotal: o.MemTotal}
 	if m.now == nil {
 		m.now = time.Now
 	}

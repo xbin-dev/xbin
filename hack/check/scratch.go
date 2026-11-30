@@ -101,6 +101,10 @@ type scratchWatch struct {
 	full string // the first such line
 }
 
+// see notes the first line of s that says a disk is full. ENOSPC from a
+// fork/exec or an unshare is no disk: a namespace count at its limit
+// (user.max_user_namespaces 0, in a sandbox that forbids nesting), which
+// the tests that need a namespace skip on.
 func (w *scratchWatch) see(s string) {
 	if s == "" {
 		return
@@ -109,14 +113,19 @@ func (w *scratchWatch) see(s string) {
 	if !strings.Contains(l, "no space left on device") && !strings.Contains(l, "disk quota exceeded") {
 		return
 	}
-	w.mu.Lock()
-	if w.full == "" {
-		w.full = strings.TrimSpace(s)
-		if i := strings.IndexByte(w.full, '\n'); i >= 0 {
-			w.full = w.full[:i]
+	for _, line := range strings.Split(s, "\n") {
+		ll := strings.ToLower(line)
+		if !strings.Contains(ll, "no space left on device") && !strings.Contains(ll, "disk quota exceeded") ||
+			strings.Contains(ll, "fork/exec") || strings.Contains(ll, "unshare") {
+			continue
 		}
+		w.mu.Lock()
+		if w.full == "" {
+			w.full = strings.TrimSpace(line)
+		}
+		w.mu.Unlock()
+		return
 	}
-	w.mu.Unlock()
 }
 
 func (w *scratchWatch) report() string {

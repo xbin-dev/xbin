@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/xbin-dev/xbin/internal/limits"
-	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/vm"
 )
 
@@ -68,8 +67,15 @@ func TestTileLimitsWiring(t *testing.T) {
 	if a := st.limitApplied("apps/zsnode", limits.MemMiB); a != 0 {
 		t.Errorf("applied with nothing running: %d", a)
 	}
-	if m := st.limitMax(limits.MemMiB); m != runner.HostMemory()>>20 || m <= 0 {
-		t.Errorf("memMiB's maximum: %d", m)
+	// the maxima and the rooms are the machine's (machine_test.go)
+	if m := st.limitMax(limits.MemMiB); m != testMemTotal>>20 {
+		t.Errorf("memMiB's maximum: %d, want the host's memory", m)
+	}
+	if m := st.limitMax(limits.SbxMemMiB); m != testMemTotal/4*3>>20 {
+		t.Errorf("sbxMemMiB's maximum: %d, want ¾ of the host's memory (every tile sandbox's together)", m)
+	}
+	if m := st.limitMax(limits.SbxDiskGiB); m != testDisk>>30-testDisk>>30/10 {
+		t.Errorf("sbxDiskGiB's maximum: %d, want the partition less its 10 %% reserve", m)
 	}
 	if m := st.limitMax(limits.VMVCPUs); m < 1 || m > 32 {
 		t.Errorf("vmVCPUs' maximum: %d", m)
@@ -78,10 +84,10 @@ func TestTileLimitsWiring(t *testing.T) {
 		t.Errorf("sbxVCPUs' maximum: %d", m)
 	}
 	src := st.limitSources()
-	if c := src.Capacity(limits.MemMiB); c.Kind != limits.MemMiB || c.Total <= 0 || c.Free < 0 || c.Free > c.Total || c.Max != c.Total {
+	if c := src.Capacity(limits.MemMiB); c.Kind != limits.MemMiB || c.Total != testMemTotal>>20 || c.Free != testMemFree>>20 || c.Max != c.Total {
 		t.Errorf("memory's room: %+v", c)
 	}
-	if c := src.Capacity(limits.SbxDiskGiB); c.Total <= 0 || c.Max <= 0 || c.Max >= c.Total {
+	if c := src.Capacity(limits.SbxDiskGiB); c.Total != testDisk>>30 || c.Free != testDiskFree>>30 || c.Max != testDisk>>30-testDisk>>30/10 {
 		t.Errorf("sandbox disk's room: %+v", c)
 	}
 	if u := src.Usage("apps/zsnode", limits.SbxMemMiB); u != 0 {

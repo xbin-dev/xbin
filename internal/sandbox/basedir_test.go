@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -133,16 +134,34 @@ func TestSetBaseDir(t *testing.T) {
 	if ents, _ := os.ReadDir(behind); len(ents) != 0 {
 		t.Errorf("a planted link: %d entries were made behind it", len(ents))
 	}
-	if os.Getuid() != 0 {
-		// somebody else's: the system's temp directory is root's (and the
-		// name under it is one anybody could have taken first)
-		never := filepath.Join("/tmp", "xbin-test-never-made-"+filepath.Base(top))
-		refused("another user's parent", never, "belongs to another user")
+	// somebody else's: the system's temp directory is root's (and the name
+	// under it is one anybody could have taken first) — or, where this
+	// user has a /tmp of its own (a sandbox's private tmpfs), the root
+	// directory; as root, or where both are this user's, there is none
+	t.Run("another user's parent", func(t *testing.T) {
+		parent := ""
+		for _, d := range []string{"/tmp", "/"} {
+			if fi, err := os.Lstat(d); err == nil && fi.IsDir() && int(fi.Sys().(*syscall.Stat_t).Uid) != os.Getuid() {
+				parent = d
+				break
+			}
+		}
+		if parent == "" {
+			t.Skip("no directory here is another user's: /tmp and / are this user's")
+		}
+		never := filepath.Join(parent, "xbin-test-never-made-"+filepath.Base(top))
+		before := launchBaseDir()
+		if err := SetBaseDir(never); err == nil || !strings.Contains(err.Error(), "belongs to another user") {
+			t.Errorf("under %s: %v, want %q", parent, err, "belongs to another user")
+		}
+		if launchBaseDir() != before {
+			t.Error("the refused directory was taken")
+		}
 		if _, err := os.Lstat(never); err == nil {
 			t.Errorf("a directory was made under another user's parent before it was refused")
 			_ = os.Remove(never) // (the test's own, empty)
 		}
-	}
+	})
 }
 
 // The sweep takes what a launch leaves — a spec file, an empty mount

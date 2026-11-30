@@ -1,6 +1,7 @@
 package broker
 
 import (
+	"crypto/sha256"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -242,6 +243,18 @@ func TestPartitionBindsThroughHooks(t *testing.T) {
 			t.Skip("fusermount(3) absent: skipping the FUSE test")
 		}
 	}
+	// and FUSE mounts are allowed here: one volume of a throwaway
+	// manager's, as internal/resenc's own tests probe (a sandbox can have
+	// /dev/fuse and fusermount3 and still be refused the mount — no
+	// privilege for the setuid helper, an AppArmor profile)
+	probe := resenc.New(t.TempDir(), bin, func(label string) ([]byte, error) {
+		k := sha256.Sum256([]byte("probe/" + label))
+		return k[:], nil
+	})
+	if _, err := probe.Ensure("res:probe/x", "probe", "x", false); err != nil {
+		t.Skipf("gocryptfs can't mount a volume here: %v", err)
+	}
+	probe.UnmountAll()
 	w := partFx(t)
 	b := w.b
 	realPartitionIdentity()

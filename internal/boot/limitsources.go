@@ -25,6 +25,44 @@ import (
 	"github.com/xbin-dev/xbin/internal/sbx"
 )
 
+// hostMachine is what a booted xbind reads of the machine it runs on: the
+// memory a tile may be granted and how much is free (the limits here),
+// and the workspace partition's size (here, the tile-sandbox runtime's
+// caps and the broker's disk monitor). Its zero value reads the host.
+// Boot's tests stand a fixed machine in (machine_test.go), so a limit or
+// a room they assert is the same on a 3 GiB disk and a 2 TB one.
+var hostMachine machine
+
+// machine: nil fields read the host.
+type machine struct {
+	memTotal func() int64                         // bytes: runner.HostMemory
+	memFree  func() int64                         // bytes: memFree
+	statfs   func(dir string) (free, total int64) // bytes: statfs(2) of the partition holding dir
+}
+
+func (m machine) memory() int64 {
+	if m.memTotal != nil {
+		return m.memTotal()
+	}
+	return runner.HostMemory()
+}
+
+func (m machine) available() int64 {
+	if m.memFree != nil {
+		return m.memFree()
+	}
+	return memFree()
+}
+
+// diskGiB is the free and total GiB of the partition holding dir.
+func (m machine) diskGiB(dir string) (free, total int64) {
+	if m.statfs != nil {
+		free, total = m.statfs(dir)
+		return free >> 30, total >> 30
+	}
+	return statfsGiB(dir)
+}
+
 // limitSources are the runtime's answers.
 func (st *State) limitSources() broker.LimitSources {
 	room := &roomCache{read: st.limitRoom}
@@ -85,7 +123,7 @@ func (st *State) limitDefault(tile string, k limits.Kind) (int64, bool) {
 func (st *State) limitMax(k limits.Kind) int64 {
 	switch k {
 	case limits.MemMiB:
-		return runner.HostMemory() >> 20
+		return hostMachine.memory() >> 20
 	case limits.VMMemMiB:
 		return int64(st.VM.Policy().BudgetMiB)
 	case limits.VMVCPUs:
@@ -101,7 +139,7 @@ func (st *State) limitMax(k limits.Kind) int64 {
 		case limits.SbxVCPUs:
 			return int64(cpus)
 		}
-		if _, total := statfsGiB(st.WS); total > 0 {
+		if _, total := hostMachine.diskGiB(st.WS); total > 0 {
 			return min(int64(disk), total-int64(float64(total)*limits.ReserveFraction))
 		}
 		return int64(disk)
@@ -145,7 +183,7 @@ func (st *State) limitRoom(k limits.Kind) limits.Capacity {
 	c := limits.Capacity{Kind: k, Max: st.limitMax(k)}
 	switch k {
 	case limits.MemMiB:
-		c.Total, c.Free = runner.HostMemory()>>20, memFree()>>20
+		c.Total, c.Free = hostMachine.memory()>>20, hostMachine.available()>>20
 	case limits.VMMemMiB:
 		if st.VM != nil {
 			c.Total = int64(st.VM.Policy().BudgetMiB)
@@ -159,7 +197,7 @@ func (st *State) limitRoom(k limits.Kind) limits.Capacity {
 			c.Total, c.Free = int64(capMiB), max(0, int64(capMiB-used))
 		}
 	case limits.SbxDiskGiB:
-		c.Free, c.Total = statfsGiB(st.WS)
+		c.Free, c.Total = hostMachine.diskGiB(st.WS)
 	}
 	return c
 }

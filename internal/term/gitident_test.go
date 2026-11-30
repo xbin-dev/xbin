@@ -53,8 +53,17 @@ func TestGitIdentityIsAFallback(t *testing.T) {
 	}
 	ident := func() string {
 		t.Helper()
+		// every scope git reads is the test's: the system file above, the
+		// global one in home (HOME, and GIT_CONFIG_GLOBAL naming it, so no
+		// XDG_CONFIG_HOME of this machine's counts), and no repository's —
+		// run from home, git looks for none above it (run from this package's
+		// directory, the checkout's own .git/config was read: an identity a
+		// developer set in their clone answered "no identity set")
 		cmd := exec.Command("git", "var", "GIT_COMMITTER_IDENT")
-		cmd.Env = []string{"HOME=" + home, "EMAIL=ana@xbin.invalid", "GIT_CONFIG_SYSTEM=" + sys, "PATH=" + os.Getenv("PATH")}
+		cmd.Dir = home
+		cmd.Env = []string{"HOME=" + home, "EMAIL=ana@xbin.invalid", "GIT_CONFIG_SYSTEM=" + sys,
+			"GIT_CONFIG_GLOBAL=" + filepath.Join(home, ".gitconfig"), "GIT_CEILING_DIRECTORIES=" + filepath.Dir(home),
+			"PATH=" + os.Getenv("PATH")}
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("git var: %v %s", err, out)

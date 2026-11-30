@@ -86,8 +86,8 @@ func TestGrantedRaisesLimits(t *testing.T) {
 	if pt := fe.m.PolicyPerTile("apps/mgr"); pt.MemMiB != 3072 || pt.VCPUs != 8 || pt.DiskGiB != 100 {
 		t.Errorf("PolicyPerTile, the store's default: %+v, want the policy's without the grant", pt)
 	}
-	if mem, cpus, disk := fe.m.GrantMax(); mem <= 0 || cpus != 256 || disk != 65536 {
-		t.Errorf("GrantMax: %d %d %d", mem, cpus, disk)
+	if mem, cpus, disk := fe.m.GrantMax(); mem != testMemTotal/4*3>>20 || cpus != 256 || disk != 65536 {
+		t.Errorf("GrantMax: %d %d %d, want ¾ of the host's RAM (48 GiB), 256, 65536", mem, cpus, disk)
 	}
 	if l := lim("apps/other"); l.PerTile.MemMiB != 8192 || l.PerTile.VCPUs != 8 {
 		t.Errorf("another tile: %+v", l)

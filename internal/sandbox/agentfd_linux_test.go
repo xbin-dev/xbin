@@ -3,6 +3,8 @@
 package sandbox
 
 import (
+	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -193,12 +195,26 @@ func TestOpenSubCrossesAMount(t *testing.T) {
 			UidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getuid(), Size: 1}},
 			GidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getgid(), Size: 1}},
 		}
-		out, err := cmd.CombinedOutput()
-		if err != nil && strings.Contains(string(out)+err.Error(), "operation not permitted") {
-			t.Skipf("no user namespace here: %v\n%s", err, out)
+		var out bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &out, &out
+		if err := cmd.Start(); err != nil {
+			// the clone itself was refused: EPERM, or ENOSPC where
+			// user.max_user_namespaces is 0 (a sandbox that forbids nesting)
+			t.Skipf("no user and mount namespace here: %v", err)
 		}
-		if err != nil || !strings.Contains(string(out), "PASS") {
-			t.Fatalf("in the namespace: %v\n%s", err, out)
+		err := cmd.Wait()
+		if s := out.String(); err == nil && strings.Contains(s, "--- SKIP: TestOpenSubCrossesAMount") {
+			// made, but it may not mount (below): its reason
+			var why []string
+			for _, l := range strings.Split(s, "\n") {
+				if l = strings.TrimSpace(l); l != "" && l != "PASS" && !strings.HasPrefix(l, "=== ") && !strings.HasPrefix(l, "--- ") {
+					why = append(why, l)
+				}
+			}
+			t.Skipf("in the namespace: %s", strings.Join(why, "; "))
+		}
+		if err != nil || !strings.Contains(out.String(), "PASS") {
+			t.Fatalf("in the namespace: %v\n%s", err, out.String())
 		}
 		return
 	}
@@ -206,7 +222,12 @@ func TestOpenSubCrossesAMount(t *testing.T) {
 	name := filepath.Join(dir, "scope", "name")
 	tMkdir(t, name)
 	tWrite(t, filepath.Join(name, "under"), "UNDER-THE-MOUNT")
-	if err := unix.Mount("tmpfs", name, "tmpfs", 0, ""); err != nil {
+	if err := unix.Mount("tmpfs", name, "tmpfs", 0, ""); errors.Is(err, unix.EPERM) || errors.Is(err, unix.EACCES) {
+		// root of its own user and mount namespace, refused anyway: an LSM
+		// or a seccomp filter takes the capability away (Ubuntu's
+		// apparmor_restrict_unprivileged_userns, a container's profile)
+		t.Skipf("this user namespace may not mount a tmpfs: %v", err)
+	} else if err != nil {
 		t.Fatalf("mount: %v", err)
 	}
 	defer unix.Unmount(name, unix.MNT_DETACH)

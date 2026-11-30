@@ -113,6 +113,15 @@ func (m *Manager) prepareLeaf(k Key, d *Def, l cgroup.Limits) (*os.File, string,
 	return m.cg.Prepare(Leaf(k, d.Name), l)
 }
 
+// hostMem is the host's RAM the caps derive from: Options.MemTotal's (a
+// test's fixed machine), else MemTotal.
+func (m *Manager) hostMem() int64 {
+	if m.memTotal != nil {
+		return m.memTotal()
+	}
+	return hostMemBytes()
+}
+
 // hostMemBytes is the host's RAM (MemTotal), 0 when unknown (no cap).
 func hostMemBytes() int64 {
 	f, err := os.Open("/proc/meminfo")

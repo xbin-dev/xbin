@@ -126,11 +126,17 @@ func envQuota() int64 {
 	return n * mult
 }
 
+// monitorDiskFree is a new monitor's reading of the partition: diskFree.
+// This package's tests stand a fixed machine in (machine_test.go), so no
+// verdict of theirs follows the disk they run on; WithDiskStatfs does for
+// one broker.
+var monitorDiskFree = diskFree
+
 func newDiskMon(root string, quota int64, scopeUsage func() map[string]int64) *diskMon {
 	if quota <= 0 {
 		quota = defaultQuotaBytes
 	}
-	return &diskMon{root: root, quota: quota, scopeUsage: scopeUsage, free: diskFree, blocked: map[string]string{}, stop: make(chan struct{}), kicks: make(chan struct{}, 1)}
+	return &diskMon{root: root, quota: quota, scopeUsage: scopeUsage, free: monitorDiskFree, blocked: map[string]string{}, stop: make(chan struct{}), kicks: make(chan struct{}, 1)}
 }
 
 // run scans every interval until stop() (the daemon's shutdown).

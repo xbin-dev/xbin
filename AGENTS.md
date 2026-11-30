@@ -124,6 +124,14 @@ make release TAG=vX.Y.Z   # the whole release (docs/maintenance.md → Releasing
   once; its last line is `>> make check: green`) — and
   `make integration` when you touched the runner/sandbox/broker path. The
   guards and what each protects: `docs/maintenance.md`.
+- `make test` is green on a machine with no user namespaces (or ones that
+  give no capabilities, as under Ubuntu's AppArmor restriction), no sub-uids,
+  FUSE, delegated cgroup or KVM — inside a tile sandbox, a container: the
+  tests that need one skip, naming what is missing (`go test -v` shows it),
+  and none reads the machine's size (the caps that derive from it run on a
+  fixed machine) or your `~/.gitconfig` (a package whose tests run git calls
+  `test/gitenv`). `hack/dev-setup.sh --check` lists what this machine lacks
+  and the tests that costs; most of it is `make integration`'s.
 
 ## Hard rules
 
