@@ -3352,5 +3352,10 @@ here: cut from the old end, never reword.
     four); remembering a selection across closing the list.
   - **Found on the way**: the log's words said "You allowed a request"
     for a rejected proposal (`decision:rejected` from a notification) —
-    now "You rejected proposed changes".
+    now "You rejected proposed changes". And a plain Reject of a plan or
+    admin changes from xbin's chrome — no note, not from a notification —
+    was not written to the person's log at all: every reject is now, as
+    every deny is (`decision:rejected`, the set, its agent, `from` on an
+    admin's Decline of another person's request; `note: true`, never the
+    words).
   - **Not done**: the iOS app (native/ untouched; see the report).

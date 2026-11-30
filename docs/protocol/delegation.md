@@ -2400,7 +2400,11 @@ status, refused?, ticket?, under?, from?, by?, via?, n?}` — `via`
 applied at another person's request (§Plans, Ask an admin) is a row in
 both logs: in the admin's with `from` — the person who asked, whose agent
 `agent` is — and in the asker's with `by`, the admin, under the asker's
-own set (`ticket`); asking is a row too (`class: "decision:ask"`). A
+own set (`ticket`); asking is a row too (`class: "decision:ask"`), and
+so is every reject of a set — `decision:rejected`, its `ticket`, its
+`agent`, `from` on an admin's Decline of another person's request —
+whether from xbin's chrome or a notification, with words or without
+(`note: true`, never the words). A
 replacement is two rows: the new request's, and one for the one it
 withdrew (`DELETE …/requests/<old>` or `…/changesets/<old>`, `under:
 "replaced"`). Written for every side effect

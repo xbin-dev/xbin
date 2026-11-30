@@ -312,9 +312,12 @@ func (s *Server) apiChangeSetReject(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusBadRequest, err.Error(), delegationDocs)
 		return
 	}
-	if s.endChangeSet(w, a, r.PathValue("id"), delegation.SetRejected, false, note) && (body.Via != "" || note != "") {
-		s.delegateAudit(delegation.Call{User: a.user, Method: "POST", Path: "/api/xbin/delegate/changesets/" + r.PathValue("id") + "/reject",
-			Class: "decision:" + delegation.SetRejected, Effect: true, Status: http.StatusOK, Ticket: r.PathValue("id"), Via: body.Via, Note: note != ""})
+	// every reject is in the person's log, as every deny is: who, when, which set, whose agent proposed it — from
+	// xbin's chrome, a notification, with words or without (that there were words, never what)
+	if id := r.PathValue("id"); s.endChangeSet(w, a, id, delegation.SetRejected, false, note) {
+		cs, _ := s.Delegation.ChangeSet(a.user, id)
+		s.delegateAudit(delegation.Call{User: a.user, Agent: cs.Agent, Method: "POST", Path: "/api/xbin/delegate/changesets/" + id + "/reject",
+			Class: "decision:" + delegation.SetRejected, Effect: true, Status: http.StatusOK, Ticket: id, Via: body.Via, Note: note != "", From: cs.From})
 	}
 }
 

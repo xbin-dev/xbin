@@ -132,6 +132,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   pages, the released app) means what it meant: only `signin: true` puts
   a sign-in in ([protocol/delegation.md](/docs/protocol/delegation.md),
   [agent-signins.md](/docs/agent-signins.md)).
+- delegation: every **Reject** of a plan or admin changes is in the
+  person's log (`GET /delegate/audit`: `decision:rejected`, the set as
+  `ticket`, the proposing agent, `from` for an admin's Decline of another
+  person's request) — a plain one from xbin's chrome too, not only one
+  from a notification or with words; never the words.
 
 ## 2026-11-29
 

@@ -103,4 +103,53 @@ func TestRejectChangeSetWithANote(t *testing.T) {
 	}
 }
 
+// A plain Reject — a plan's or admin changes', from xbin's chrome, with no
+// note and not from a notification — is in the person's log like every
+// deny: who (the person), when, which set and whose agent proposed it;
+// an admin's Decline of another person's request too, saying whose. Never
+// a note's words.
+func TestEveryRejectIsLogged(t *testing.T) {
+	w := delegateWorld(t)
+	person := w.cookie("alice")
+	set := func(from string) delegation.ChangeSet {
+		cs, err := w.store.NewChangeSet(delegation.ChangeSet{User: "alice", Agent: dHolder, Title: "a plan", Plan: true, From: from,
+			Items: []delegation.ChangeItem{{ChangeOp: delegation.ChangeOp{Kind: "grant.add"}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cs
+	}
+	type row struct {
+		Class, Ticket, Agent, From, Method, Path string
+		Note                                     bool
+		TS                                       string `json:"ts"`
+	}
+	logged := func(id string) []row {
+		var out struct{ Calls []row }
+		_ = json.Unmarshal(w.do(w.full, "GET", "/api/xbin/delegate/audit", "", person).Body.Bytes(), &out)
+		return slices.DeleteFunc(out.Calls, func(r row) bool { return r.Ticket != id })
+	}
+	plain, asked := set(""), set("bob")
+	for _, c := range []struct {
+		cs   delegation.ChangeSet
+		body string
+	}{{plain, ""}, {asked, "{}"}} {
+		if rec := w.do(w.full, "POST", "/api/xbin/delegate/changesets/"+c.cs.ID+"/reject", c.body, person); rec.Code != 200 {
+			t.Fatalf("reject %s: %d %s", c.cs.ID, rec.Code, rec.Body.String())
+		}
+		rows := logged(c.cs.ID)
+		if len(rows) != 1 || rows[0].Class != "decision:rejected" || rows[0].Note || rows[0].Agent != dHolder || rows[0].TS == "" ||
+			rows[0].Path != "/api/xbin/delegate/changesets/"+c.cs.ID+"/reject" || rows[0].From != c.cs.From {
+			t.Fatalf("the log of a plain reject of %s (from %q): %+v", c.cs.ID, c.cs.From, rows)
+		}
+	}
+	// a refused reject (decided already) writes nothing
+	if rec := w.do(w.full, "POST", "/api/xbin/delegate/changesets/"+plain.ID+"/reject", "", person); rec.Code != 409 {
+		t.Fatalf("a second reject: %d %s", rec.Code, rec.Body.String())
+	}
+	if rows := logged(plain.ID); len(rows) != 1 {
+		t.Fatalf("a refused reject was logged: %+v", rows)
+	}
+}
+
 func noteJSON(s string) string { b, _ := json.Marshal(s); return string(b) }
