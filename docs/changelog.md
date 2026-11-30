@@ -39,6 +39,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   again"); an admin's Decline of another person's admin changes now names
   whose they were, and a decision of a newer xbin is "You made a decision"
   with its name — never an Allow.
+- bx-frame: a tile's window opens again on the tab you left in view, also
+  when that tab's session took longer than a moment to start (an isolated
+  sandbox, a busy machine). The window's saved state named the tab only
+  once its session existed, and was saved before that: the next visit
+  opened on the tab before it. It is saved again when a tab gets its
+  session.
 - bx-frame: a terminal window open on its launcher is no longer closed by a
   listing of the tile's sessions that arrives while a start there asks for
   its home (the start then went into a closed window: no terminal, no
