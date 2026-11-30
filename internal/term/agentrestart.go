@@ -89,10 +89,13 @@ func (m *Manager) RestartAgentSignin(p auth.Principal, id, net, gpu string, api 
 	// what to resume: this session's own transcript — or, when it took no
 	// prompt (never saved), the past session it had itself reopened — from
 	// the store the new session saves to (resumeHere: a partition's history
-	// continues in the partition, a person's own outside it)
+	// continues in the partition, a person's own outside it), where its
+	// coding agent's own copy is in the home the new one gets (resumehome.go:
+	// else it starts fresh, its transcript kept)
 	resume := ""
 	for _, cand := range []string{id, reopened} {
-		if meta, fromPart, err := m.historyMetaFrom(HistoryOf(p), cand); cand != "" && err == nil && meta.Loadable && meta.ACPSessionID != "" && fromPart == probe.part.personal() {
+		if meta, fromPart, err := m.historyMetaFrom(HistoryOf(p), cand); cand != "" && err == nil && meta.Loadable && meta.ACPSessionID != "" && fromPart == probe.part.personal() &&
+			m.ResumeGone(p, meta) == "" {
 			resume = cand
 			break
 		}

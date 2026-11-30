@@ -78,6 +78,10 @@ func (c *Client) openSession(ctx context.Context) error {
 		err := c.conn.CallCtx(ctx, MSessionLoad, SessionLoadParams{SessionID: c.cfg.ResumeID, Cwd: c.cfg.Cwd, MCPServers: []any{}, Meta: c.cfg.Provider.SessionMeta}, &ld)
 		if err != nil {
 			c.replaying.Store(false)
+			if re := (*Error)(nil); errors.As(err, &re) && !IsAuthRequired(err) && !IsAuthRefused(err) {
+				// the agent's own answer, not a sign-out: what it reopens from wasn't there for it
+				return fmt.Errorf("session/load: %w — %w", err, ErrNotReopened)
+			}
 			return fmt.Errorf("session/load: %w", c.authHint(deadlineHint(err, "reopen the session")))
 		}
 		sess = SessionNewResult{SessionID: c.cfg.ResumeID, Modes: ld.Modes, ConfigOptions: ld.ConfigOptions}

@@ -144,6 +144,9 @@ func (m *Manager) DelegateEffective(p auth.Principal, a AgentOpen) (EffectiveSta
 		case !meta.Loadable || meta.ACPSessionID == "":
 			return EffectiveStart{}, 409, agent.ErrResumeUnsupported
 		}
+		if why := m.ResumeGone(p, meta); why != "" { // its coding agent's own copy isn't where it would run (resumehome.go)
+			return EffectiveStart{}, 409, resumeGoneErr(why)
+		}
 		providerID = meta.Provider
 		if mode == "" {
 			mode = meta.Mode
@@ -324,15 +327,20 @@ func (m *Manager) ConnectorModels(ctx context.Context, userID, tile string, prov
 }
 
 // AgentEnded says how an agent session of p that is no longer live ended:
-// its history entry's end time and true, or false when xbind has no record
-// of an end — the session was running when xbind stopped (a session that
-// ends while xbind runs always leaves its entry).
-func (m *Manager) AgentEnded(p auth.Principal, id string) (ended string, recorded bool) {
+// its history entry's end time and true — or, for one that ended this boot
+// leaving no transcript (it never took a prompt: its start failed, or it
+// was closed unused; agentended.go), when, and the last line it said (its
+// error) — or false when xbind has no record of an end: the session was
+// running when an earlier xbind stopped without saving it.
+func (m *Manager) AgentEnded(p auth.Principal, id string) (ended, last string, recorded bool) {
 	meta, _, err := m.historyMetaFrom(HistoryOf(p), id)
-	if err != nil || meta.ID == "" {
-		return "", false
+	if err == nil && meta.ID != "" {
+		return meta.Ended, "", true
 	}
-	return meta.Ended, true
+	if r, ok := m.ended.of(id, HomeKey(p)); ok {
+		return r.at, r.last, true
+	}
+	return "", "", false
 }
 
 // OpenAgentPrompted is OpenAgentWith for a start that carries its first

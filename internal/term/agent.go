@@ -239,6 +239,9 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 		if !meta.Loadable || meta.ACPSessionID == "" {
 			return SessionInfo{}, 409, agent.ErrResumeUnsupported
 		}
+		if why := m.ResumeGone(p, meta); why != "" { // nothing for its session/load to find (resumehome.go)
+			return SessionInfo{}, 409, resumeGoneErr(why)
+		}
 		providerID, resumeID = meta.Provider, meta.ACPSessionID
 		resumeFrom = &meta
 		if mode == "" && p.Agent == "" { // a delegate's mode is its ticket's or the person's preference
@@ -716,7 +719,7 @@ ended:
 	}
 	st.snap.close()
 	close(st.done)
-	m.saveHistory(s) // the transcript outlives the session (history.go: read back, resume)
+	m.noteUnsaved(s, m.saveHistory(s)) // the transcript outlives the session (history.go: read back, resume); one never saved is noted (agentended.go)
 	onExit()
 	close(st.gone)
 	slog.Info("agent session ended", "id", s.ID, "uptime", time.Since(s.born).Round(time.Second), "exit", exitString(waitErr))

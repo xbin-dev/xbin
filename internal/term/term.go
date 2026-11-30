@@ -240,6 +240,7 @@ type Manager struct {
 	rmTree   func(dir string) error // tests: stands in for removeLayer's confined removal
 	parts    partState              // partition holds and opens in flight (partitionhold.go)
 	copies   homeCopies             // the fresh homes of people on tiles they haven't trusted (homefresh.go)
+	ended    endedSessions          // agent sessions that ended this boot leaving no transcript (agentended.go)
 	// judged counts the sweeps of running sessions (HomeSweep, the sign-in
 	// sweep and ends): a session whose plan was made under an earlier count
 	// is judged again when it registers (home.go registered)

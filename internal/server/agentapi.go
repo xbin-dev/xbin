@@ -397,6 +397,10 @@ func (s *Server) apiAgentHistory(w http.ResponseWriter, r *http.Request) {
 	if f := s.Term.HistoryHomeFilter(auth.PrincipalOf(r)); f != nil { // a session's token: its own kind of home only (D255)
 		rows = slices.DeleteFunc(rows, func(m term.HistoryMeta) bool { return !f(m) })
 	}
+	gone := s.Term.ResumeJudge(auth.PrincipalOf(r))
+	for i := range rows { // why a resume would find nothing now, where it wouldn't (D271); where the home was kept is xbind's own
+		rows[i].ResumeGone, rows[i].HomeKept = gone(rows[i]), ""
+	}
 	WriteJSON(w, http.StatusOK, rows)
 }
 
@@ -420,6 +424,7 @@ func (s *Server) apiAgentHistoryEvents(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, http.StatusNotFound, "no such past session")
 		return
 	}
+	meta.ResumeGone, meta.HomeKept = s.Term.ResumeGone(auth.PrincipalOf(r), meta), "" // (as the listing: D271)
 	q := r.URL.Query()
 	if before, limit, paged := agent.ParsePageQuery(q.Get("before"), q.Get("limit"), q.Has); paged {
 		WriteJSON(w, http.StatusOK, struct {

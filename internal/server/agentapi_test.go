@@ -114,7 +114,7 @@ func TestAgentHistoryRoutes(t *testing.T) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		f := fmt.Sprintf(`{"meta":{"id":%q,"cwd":"apps/x","provider":"claude","mode":"plan","name":"old","created":"2026-01-01T00:00:00Z","ended":"2026-01-01T00:01:00Z","turns":2,"preview":"fix the tests","acpSessionId":"c-123","loadable":%v},"events":[{"seq":1,"ts":1,"type":"status","data":{"status":"idle"}}]}`, id, loadable)
+		f := fmt.Sprintf(`{"meta":{"id":%q,"cwd":"apps/x","provider":"claude","mode":"plan","name":"old","created":"2026-01-01T00:00:00Z","ended":"2026-01-01T00:01:00Z","turns":2,"preview":"fix the tests","acpSessionId":"c-123","loadable":%v,"homeKept":"encrypted:0123456789abcdef0123456789abcdef"},"events":[{"seq":1,"ts":1,"type":"status","data":{"status":"idle"}}]}`, id, loadable)
 		if err := os.WriteFile(filepath.Join(dir, id+".json"), []byte(f), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -132,6 +132,12 @@ func TestAgentHistoryRoutes(t *testing.T) {
 	}
 	if c, _ := do(alice, "GET", "/agent/history/nope/events", ""); c != 404 {
 		t.Fatalf("unknown: %d", c)
+	}
+	// where the home it ran on was kept is xbind's own record (D271): never in an answer
+	for _, path := range []string{"/agent/history?cwd=apps/x", "/agent/history/h1/events", "/agent/history/h1/events?limit=5"} {
+		if _, b := do(alice, "GET", path, ""); strings.Contains(b, "homeKept") || strings.Contains(b, "0123456789abcdef") {
+			t.Fatalf("%s answers the home's record: %s", path, b)
+		}
 	}
 	// without before/limit: exactly the old shape; with them, a page (D130)
 	var whole map[string]json.RawMessage
