@@ -12,6 +12,29 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-30
 
+- **Previews wait their turn** (D270; [protocol/preview.md](/docs/protocol/preview.md#a-busy-workspace-the-line)).
+  A render past the running limits (one per person, two per workspace) is
+  no longer refused: `POST /api/xbin/preview` answers once its page is
+  drawn, and when a slot frees the next render goes round-robin across the
+  people who wait. 429 now means the line was full — 8 of a person's and 16
+  in all (`XBIN_PREVIEW_QUEUE_PER_USER`, `XBIN_PREVIEW_QUEUE_TOTAL`), one
+  answer for both, `Retry-After: 10` — or the render waited its whole
+  bound, a minute (`queueWaitMs`), and the error says how many were still
+  ahead (`Retry-After: 30`). A caller that goes away leaves the line. `GET
+  /api/xbin/preview` adds `queuePerUser`, `queueTotal`, `queueWaitMs`, and
+  for an admin `waiting`. `bx preview` waits with it, and the workspace
+  agent's `preview` tool answers with the page; several at once are fine.
+- docs: [theme-tokens.md](/docs/theme-tokens.md) lists every `--bx-*`
+  custom property `/vendor/theme.css` defines — its value in Night, in Day
+  and in the sheet's other blocks (not opted in, comfortable density, more
+  contrast, reduced motion) and the sheet's comment beside it — generated
+  from the sheet, so a name that isn't there is not a token. `GET
+  /api/xbin/docs/search` matches a custom property's name (`--bx-info`,
+  `var(--bx-info)`, a bare `bx-info`) as one token: the table row that
+  defines it first, its snippet that row, then sections that name it
+  exactly, then longer names it begins (`--bx-info-bg`) and, for a defined
+  name, prose that shortens it; a name nothing defines finds nothing.
+  Ordinary words rank as before.
 - **Workspace agent: research in groups, eight at once** (D270). The new
   tool `research_tiles` asks one research question of a list of tiles
   (16 at most): each tile gets its own read-only research sub-agent, as

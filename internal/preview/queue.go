@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// queue.go — the line a render waits in for its slot (docs/protocol/preview.md,
-// "A busy workspace: the line").
+// queue.go — the line a render waits in for its slot (D270;
+// docs/protocol/preview.md, "A busy workspace: the line").
 //
 // A render past the running caps (PerUser, Total) is not refused: it waits
 // for a slot, and its caller for its own answer. The line is bounded — per

@@ -3043,3 +3043,91 @@ here: cut from the old end, never reword.
     Needs you follows xbind's state: the old one leaves it, its
     notification goes). Since done (wsagent/ios-parity): the sheet's and
     the review's banner, the row's part, the settled and log words.
+
+- **D270 — Previews wait their turn; research fans out, in groups and eight
+  at once; xbin's standing lines end every brief (2026-11-30).** From the
+  workspace agent's retro of a real task on v0.3.87 (restyle six tiles)
+  and the owner's additions: "Previews - shouldn't error to agent - should
+  just queue N previews and process them sequentially; Research agents -
+  workspace agent should be encourage to spawn > 3 at the same time,
+  Possibly give it a tool to spawn agent group, where in the tool it gives
+  one prompt once, and a list of tiles to run that research prompt on".
+  - **Previews queue** (amends D234; `internal/preview/queue.go`). A
+    workspace agent and its tile agents (`bx preview` from a tile's
+    terminal) preview as the same person, so the per-person cap of one
+    turned every look but the first into a 429 ("Previews were busy twice,
+    so one tile still has no look from me"). PerUser and Total stay the
+    RUNNING caps — they bound the browsers, ~0.4 GB each; a render past
+    them waits holding no browser, and its call answers when drawn. Fair:
+    when a slot frees, the next render is the oldest of the person given a
+    slot longest ago, among those below their own cap — round-robin over
+    people, first come first served within one. Bounded: 8 a person and 16
+    in all (`XBIN_PREVIEW_QUEUE_PER_USER`, `…_TOTAL`) — at 1.5–3 s a render
+    both drain in about 20 s; one past either is 429 at once, one text for
+    both. The wait is min(60 s, 105 s − XBIN_PREVIEW_TIMEOUT), floor 10 s,
+    so wait and render fit the agent's 120 s tool timeout; at the bound it
+    gives up with its place; a caller whose request ends leaves at once.
+    `GET /preview` gains the bounds, `waiting` for an admin only. The
+    backend doesn't retry a line-keeping xbind's 429 (it would only wait
+    again) and tells the model to go on and look later; against an older
+    xbind it waits Retry-After and asks again while a render still fits.
+    Rejected: plain FIFO (one burst holds everyone back), an unbounded
+    line (callers kept past their patience), a client retry loop against
+    the new xbind, raising the running caps (memory is what they bound).
+  - **Research: the real cap was the gate, not the 3.** The tool said "at
+    most 3 run at once" (wsResearchMax; the project coordinator's is 4,
+    D222 — neither with a recorded reason), but a person's partition gets
+    maxActiveRunsPerUser (2) of the process's model calls and the gate
+    keeps one for top-level calls, so a workspace agent's subagents made
+    ONE model call at a time; and the tile-wide cap (maxActiveRuns, 4,
+    subagents 3) was shared by every person's agent. A workspace agent has
+    no config anything can set and one provider, xbind's LLM connector,
+    which already bounds each person's calls in flight (16 by default) and
+    spend (quotas). So in workspace mode: 8 research subagents of a
+    session run, the gate holds the session's call and 8 subagents', and
+    the tile-wide cap is 32 (the slots' most) — 3–4 people fanning out at
+    once. An admin's lower connector concurrency is met by the 429 retries
+    a model call already has. Past 8, research queues instead of failing:
+    a new subagent waits behind the oldest open one nothing waits behind
+    yet (a quiet `deps` park: started when that one ends, without its
+    answer), so there are as many lines as runs and never more than 8 at
+    once; its ten minutes count from its start; 16 may wait. Rejected: a
+    queue at the model gate alone (a queued run's ten minutes would tick
+    while it waited), and handing a queued run the answer it waited behind
+    (another tile's — noise, and the deps hand-over's default).
+  - **research_tiles.** One question, a list of tiles (16 at most): each
+    gets exactly the subagent `research` starts (the binding from xbind's
+    map, never the call; the same reader, bounds and queue) and the call
+    waits on all of them as one `subagent_wait` — its result opens with
+    the tiles that couldn't be researched and why (never dropped), then
+    each answer cut to its share of 14 KiB, `subagent_result` for the rest.
+    Its own tool rather than `tiles` on `research`: a different answer
+    shape (per tile, a head) and no `save_as`. The prompt says to use it
+    for a request across tiles.
+  - **xbin's standing lines end every brief** (`xbin.BriefStanding`): no
+    test or fixture data in a tile's live data (a copy or a deployment of
+    the tile), no restart of the live backend unless the task needs it,
+    said in the report, and a last line that sums up what was done and
+    what is left — what the retro's tile agents lacked, and the part of a
+    report that survived when the whole wouldn't open. The backend writes
+    them under its briefs; xbind recognises them, word for word, at a
+    brief's end and labels it `briefBy: "agent+xbin"` — the review's label
+    stays xbind's word and true — ends its own update brief with them, and
+    refuses a brief that carries their first line elsewhere. Rejected:
+    xbind appending them to the agent's text (a request pending across the
+    upgrade would no longer match its ticket's body), and a heading the
+    agent writes and nobody checks (the text's own claim).
+  - **One review for one intent; signed out first.** `tile_agent_start`'s
+    answer, when another start of the same turn waits at xbind, says to
+    make them one plan (withdraw, then `plan_propose`: a plan replaces only
+    a plan) — it still files: refusing blocked separate work (D265's
+    review); `tile_agent_brief`'s answer leads with a start that would
+    begin signed out (D267's signIn "needed"); the prompt says both, and
+    that a brief never loosens what xbin's docs specify (a brief allowed a
+    round status dot where the theme guide says 8 px squares), within its
+    16 KiB by tightening wording, no rule dropped.
+  - **The theme's tokens are one search away.** The agent couldn't confirm
+    `--bx-info` exists: the docs shortened names ("each with a -bg tint"),
+    and the search counted substrings. `docs/theme-tokens.md` is generated
+    from `web/theme.css` and guarded (TestThemeTokensDoc); a custom
+    property's name is one token in `/docs/search`, its defining row first.
