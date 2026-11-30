@@ -130,10 +130,14 @@ func TestÜber(t *testing.T) {}
 func TestScratchWatch(t *testing.T) {
 	w := &scratchWatch{dir: t.TempDir()}
 	w.see("ok  \tpkg\t0.1s")
+	// ENOSPC from a clone is a namespace count, not a disk: a machine where
+	// no user namespace may be made says it in every test that tries one
+	w.see("    agentfd_linux_test.go:203: no user and mount namespace here: fork/exec /x/sandbox.test: no space left on device")
+	w.see("unshare: unshare failed: No space left on device")
 	if w.report() != "" {
 		t.Fatal("nothing full yet")
 	}
-	w.see("go: writing x: write /tmp/go-build1/b001/_pkg_.a: no space left on device\nmore")
+	w.see("fork/exec /x/y.test: no space left on device\ngo: writing x: write /tmp/go-build1/b001/_pkg_.a: no space left on device\nmore")
 	w.see("open y: disk quota exceeded")
 	if r := w.report(); r == "" || !regexp.MustCompile(`^scratch full: .*first: go: writing x: .*no space left on device\)`).MatchString(r) {
 		t.Errorf("report %q", r)
