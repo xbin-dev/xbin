@@ -932,7 +932,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
                         let back = e.app.buttons.matching(identifier: "panel-back").firstMatch
                         e.wsAssertBarItem(back, "\(state): Back")
                         if e.wsVerticalBar {
-                            XCTAssertLessThanOrEqual(back.frame.width, e.app.buttons["Workspaces"].frame.width + 0.5,
+                            XCTAssertLessThanOrEqual(back.frame.width, (e.barItem("Workspaces") ?? e.app.buttons["Workspaces"]).frame.width + 0.5,
                                                      "\(state): Back as narrow as the vertical bar's other items: \(back.frame)")
                         }
                     }

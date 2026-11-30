@@ -175,7 +175,8 @@ extension E2E {
     /// can get wrong is an item drawn smaller, or pushed out of view.
     func wsAssertBarItem(_ element: XCUIElement, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
         let f = element.frame, window = app.windows.firstMatch.frame
-        let peer = app.buttons["Workspaces"]
+        // (the switcher in front: on an iPhone Duo a panel kept aside keeps its own in the tree)
+        let peer = barItem("Workspaces") ?? app.buttons["Workspaces"]
         XCTAssertTrue(peer.exists, "\(what): the bar's workspace switcher", file: file, line: line)
         XCTAssertGreaterThanOrEqual(f.height, peer.frame.height - 0.5, "\(what): \(f) against the switcher's \(peer.frame)", file: file, line: line)
         // (a lone glyph — Back on the vertical bar — is narrower than high)
@@ -187,7 +188,7 @@ extension E2E {
     /// D200): its items stacked down the side, the agent's button under the
     /// workspace switcher rather than beside it.
     var wsVerticalBar: Bool {
-        let switcher = app.buttons["Workspaces"].frame
+        let switcher = (barItem("Workspaces") ?? app.buttons["Workspaces"]).frame
         return switcher.height > 0 && wsButton.frame.minY >= switcher.maxY - 1
     }
 

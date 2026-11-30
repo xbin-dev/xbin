@@ -834,8 +834,16 @@ extension E2EServer {
 // MARK: - Driving the agent's chrome
 
 extension E2E {
-    /// The bar's agent button (the trailing-most item of the panel in front).
-    var wsButton: XCUIElement { app.buttons.matching(identifier: "panel-agent").firstMatch }
+    /// The bar's agent button (the trailing-most item of the panel in front):
+    /// the one in the window — on an iPhone Duo a panel kept aside keeps its
+    /// vertical bar's items in the tree, off the screen's side, and the
+    /// first match was Home's (test21 over a tile, 2026-11-30).
+    var wsButton: XCUIElement {
+        let q = app.buttons.matching(identifier: "panel-agent")
+        let window = app.windows.firstMatch.frame.insetBy(dx: -0.5, dy: -0.5)
+        for el in q.allElementsBoundByIndex where el.exists && el.frame.width > 0 && window.contains(el.frame) { return el }
+        return q.firstMatch
+    }
     /// Home's row for the agent.
     var wsHomeRow: XCUIElement { app.buttons.matching(identifier: "home-agent").firstMatch }
     /// The agent container's close button.
