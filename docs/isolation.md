@@ -225,7 +225,9 @@ above, and tighter:
   picture, text, console — on stdout; xbind opens no file the sandbox wrote.
   The picture is decoded and re-encoded by xbind before anyone gets it, and
   every credential-shaped string is cut from the text.
-- **Bounded.** One render per person and two per workspace at a time, a
+- **Bounded.** One render per person and two per workspace at a time (the
+  next waits its turn in a bounded line, holding no browser while it waits:
+  [preview.md](/docs/protocol/preview.md#a-busy-workspace-the-line)), a
   hard timeout that kills the sandbox's init (and so everything in it), and
   a cgroup leaf with a memory and a pids cap the sandbox is started in
   ([config.md](/docs/config.md): `XBIN_PREVIEW_*`). The cap needs xbind's

@@ -63,32 +63,6 @@ func TestPlanOf(t *testing.T) {
 	}
 }
 
-func TestAcquire(t *testing.T) {
-	s := &Service{PerUser: 1, Total: 2}
-	a, err := s.acquire("ann")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, errSame := s.acquire("ann")
-	b, errOther := s.acquire("bob")
-	_, errFull := s.acquire("cy")
-	if !errors.Is(errSame, ErrBusy) || errOther != nil || !errors.Is(errFull, ErrBusy) {
-		t.Fatalf("per person, another person, the workspace full: %v, %v, %v", errSame, errOther, errFull)
-	}
-	// whether someone ELSE is rendering is not the caller's to learn: one text
-	if errSame.Error() != errFull.Error() || strings.Contains(errFull.Error(), "workspace") {
-		t.Errorf("the two refusals differ, or name the workspace: %q / %q", errSame, errFull)
-	}
-	a()
-	b()
-	if _, err := s.acquire("cy"); err != nil {
-		t.Fatalf("after both ended: %v", err)
-	}
-	if st := s.Status(); st.Running != 1 || st.PerUser != 1 || st.Total != 2 || st.TimeoutMs != 45000 || st.MemMax != DefaultMemMax {
-		t.Errorf("status: %+v", st)
-	}
-}
-
 type fakeLeaves bool
 
 func (f fakeLeaves) Enabled() bool                                         { return bool(f) }

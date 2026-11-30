@@ -851,7 +851,11 @@ argument — and no other tile or screen can be asked for there. Elsewhere
 `XBIN_TOKEN` must be a person's own sign-in (the root token is nobody's
 view): `--screen <name>` renders a screen of theirs with its tiles,
 `--shell` a tile on its screen. Nothing the render loads can write; 503
-means this xbind can't render (`bx preview --status` says why).
+means this xbind can't render (`bx preview --status` says why). When
+other previews are rendering, yours waits its turn — up to a minute in
+line, then the render — and `bx` waits with it; 429 means the line was
+full or the wait ran out (the error says which, and how many were still
+ahead): try again in a minute.
 
 **Native UIs** (`bx native tree`, `bx lint --native`, `bx preview
 --native`; D98) — how an agent sees the `native.js` it writes
