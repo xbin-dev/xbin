@@ -646,6 +646,25 @@ trust.
   session starts it again. A home that is encrypted is never opened any
   other way: without `--isolate`, or on a host that cannot mount it, its
   sessions are refused with the reason.
+- **What your home keeps when its server ends** — xbind stopping, a crash,
+  an out-of-memory kill: everything a program **wrote** (a `write` that
+  returned, the file closed or not, synced or not) — the volume has no
+  write cache, so a write is in the encrypted files on the host before it
+  returns, and from there on disk as any file of the host's is (at once
+  for a program that fsyncs). Not kept: a write still under way at that
+  moment — `echo x > file` empties the file and then writes it, and only
+  the first may have happened — and a change made through a shared memory
+  mapping (`mmap`) that the program has not `msync`'d: the kernel writes
+  those back on its own time, and in an encrypted home only while its
+  server runs (a home that is not encrypted outlives xbind and gets them
+  later). **When xbind stops** — `systemctl stop` or `restart`, an
+  upgrade — your terminals are hung up first, while your home is still
+  there, so a shell writes its history and a program that saves on a
+  hangup or a stop signal saves into your home; then the home's server
+  ends. (It ignores the stop signal the service manager sends every
+  process of xbind's: xbind ends it, after your terminals. In v0.3.88
+  and before it ended at that signal, and a shell's history from a
+  terminal open at a restart was lost.)
 - **Your home on a tile you have not trusted** (its fresh home, D255) is
   kept where your home is. When your home is encrypted it is a directory
   of **your volume** (`tiles/<id>/home` inside it), mounted for your

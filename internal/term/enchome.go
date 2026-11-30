@@ -41,6 +41,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/agent"
@@ -304,7 +305,16 @@ func (m *Manager) EndEncryptedHomes(userID, why string) int {
 			n++
 		}
 	}
-	deadline := time.Now().Add(encEndWait)
+	if ids = m.waitGone(ids, encEndWait); len(ids) > 0 {
+		slog.Warn("sessions on an encrypted home were still ending when the wait was over", "account", userID, "sessions", ids)
+	}
+	return n
+}
+
+// waitGone waits until none of ids is a live session any more, at most
+// wait, and answers the ones still there.
+func (m *Manager) waitGone(ids []string, wait time.Duration) []string {
+	deadline := time.Now().Add(wait)
 	for len(ids) > 0 && time.Now().Before(deadline) {
 		m.mu.Lock()
 		left := ids[:0]
@@ -319,10 +329,39 @@ func (m *Manager) EndEncryptedHomes(userID, why string) int {
 			time.Sleep(20 * time.Millisecond)
 		}
 	}
-	if len(ids) > 0 {
-		slog.Warn("sessions on an encrypted home were still ending when the wait was over", "account", userID, "sessions", ids)
+	return ids
+}
+
+// encHangupWait bounds how long HangUpEncryptedHomes waits for the
+// terminals it hung up.
+const encHangupWait = 5 * time.Second
+
+// HangUpEncryptedHomes hangs up every terminal on an encrypted home — a
+// SIGHUP, what the end of its terminal sends: a shell writes its history,
+// passes the hangup to its jobs and exits — and waits until they are gone,
+// at most encHangupWait. It is xbind's stop, before the homes' holds end
+// (homestore.Store.Close): through v0.3.88 the holds ended first, each
+// terminal was killed as its home went, and what a shell would have written
+// on its hangup at xbind's exit had no home to go to (a home that is not
+// encrypted outlives xbind, and gets it). Agent sessions are left as they
+// are: they go with xbind, their conversations kept (FlushAgents, D271). A
+// terminal that has not gone when the wait is over is ended with its home.
+// It answers how many it hung up and how many were still there.
+func (m *Manager) HangUpEncryptedHomes() (hung, left int) {
+	var ids []string
+	for _, s := range m.sorted() {
+		if s.home.enc == nil || s.agent != nil || s.cmd == nil || s.cmd.Process == nil {
+			continue
+		}
+		if s.cmd.Process.Signal(syscall.SIGHUP) == nil {
+			ids = append(ids, s.ID)
+		}
 	}
-	return n
+	still := m.waitGone(ids, encHangupWait)
+	if len(still) > 0 {
+		slog.Warn("terminals on encrypted homes were still there when the wait after their hangup was over: they end with their homes", "sessions", still)
+	}
+	return len(ids), len(still)
 }
 
 // seedEncrypted writes a new encrypted home's dotfiles — the skeleton a

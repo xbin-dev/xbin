@@ -3636,3 +3636,88 @@ here: cut from the old end, never reword.
     days-long hold (no such rule exists for merged or closed tasks);
     xbind's GET /components/{path} answering the parts (xbind's surface,
     for a template's doc layout; /code/file already reads them).
+
+- **D273 — An encrypted home outlives the service manager's stop signal;
+  xbind's stop hangs up the terminals on it before it ends it; a home
+  keeps every write that returned, and the docs say so (2026-11-30;
+  plans/homes/encrypted-homes.md §7, Appendix B).** Started by
+  `TestHoldStackDies/the_hold_is_killed` failing on CI on v0.3.88's tag
+  ("the next hold: no "kept" in" an empty output) after the same commit
+  passed on master.
+  - **The failure was the test's.** Its two cases shared one volume, and
+    the second case's probe found the first case's `~/up` at once and
+    killed the hold while the sandbox was between the truncation of
+    `> ~/kept.txt` and its write: the ciphertext file was 0 bytes (killed
+    before the WRITE) or 18 (the header only: killed inside gocryptfs's
+    WRITE), and the next hold read the empty file faithfully. The helper
+    captures stdout and stderr, so the empty output was an empty file,
+    not a missing one. Reproduced 9 in 300 runs pinned to two cores with
+    six busy loops beside them (0 in 100 with two); instrumented, 8 in
+    250, every one in the second case, `~/up` seen at the first probe,
+    the sandbox's `echo` answered "I/O error"; forced every time with a
+    pause between the truncation and the write. Fixed by a volume per
+    case and `echo … && touch ~/up`. `TestHomeHostView`'s marker got the
+    same `&&` (a failed write would have left its host-reads check
+    vacuous).
+  - **What a home keeps when its server dies — measured, now promised.**
+    The volume is write-through: go-fuse's writeback cache is only
+    switched on for the single-tenant mode under
+    `XBIN_GOCRYPTFS_WRITEBACK`, and the hold starts gocryptfs with an
+    empty environment and without that mode. A `write(2)` of 5 B and of
+    1 MiB, the file left open and unsynced, is in the ciphertext when the
+    hold or gocryptfs is SIGKILLed 2 ms later
+    (`TestHoldStackKillKeepsWhatWasWritten`); it is in the host's page
+    cache then, and on disk when the host writes it back or a program
+    fsyncs (gocryptfs passes fsync to the ciphertext file). Not kept: a
+    write under way, and a store to a `MAP_SHARED` mapping that was never
+    `msync`'d (read back as 4096 zero bytes; with `msync`, kept). A
+    `syncfs` before End's kill was built and dropped: on Linux 7.2,
+    `syncfs` on the volume returns at once with gocryptfs SIGSTOPped and
+    a mapped page dirty — it starts the page's WRITE and does not wait
+    for it — and an orderly End lost the page about once in four, so it
+    promised nothing a test could hold.
+  - **What a stop lost, v0.3.86–v0.3.88.** systemd's stop
+    (`KillMode=control-group`, the unit's default) sends SIGTERM to every
+    process of the unit at once. The hold's init (pid 1 of its pid
+    namespace, where a signal from outside is delivered only to a handler
+    — and Go installs an exiting one) and gocryptfs (0002's handler) both
+    exited on it, at the start of the stop; each terminal on the home was
+    then ended as its home went (`watchEncHome`), and what a shell writes
+    on its hangup (its history) or a program saves on SIGTERM failed with
+    ENOTCONN. Without the signal, `Store.Close` still ended the holds
+    before the terminals, which end at xbind's exit. A home that is not
+    encrypted outlives xbind and got both.
+  - **Built.** The hold's init ignores SIGTERM, SIGINT and SIGHUP
+    (`sandbox.runHold`); gocryptfs under `-xbin-fuse-fd` ignores SIGINT
+    and SIGTERM (`hack/gocryptfs-patches/0002`; the containerfs helper
+    key changes, so CI and `make helpers` build it from source until
+    `make helpers-publish`). A hold still ends by xbind's SIGKILL (End)
+    or its socket's EOF (xbind gone). xbind's stop calls
+    `term.Manager.HangUpEncryptedHomes` — SIGHUP to each terminal on an
+    encrypted home, up to 5 s for them to go — before
+    `homestore.Store.Close`. Agent sessions go with xbind as before:
+    their teardown must not run at a stop (D271's `FlushAgents`).
+    Tests: `TestHoldStackOutlivesAStopSignal` (SigIgn of the init and of
+    gocryptfs; red on v0.3.88 for both) and
+    `TestEncHomeLiveStopKeepsTheHangup` (SIGTERM to the stack's processes
+    and the shell, then the stop; an EXIT trap's file and the shell's
+    history are in the home at the next start; red with v0.3.88's
+    gocryptfs, with the init's exiting handler, and with the old order).
+    Bash on a hangup while reading a line exits as on end of input:
+    it saves its history and runs an EXIT trap, not a HUP trap.
+  - **Rejected:** `KillMode=mixed` in the unit (it reaches an install only
+    with its next installer run, and it sends SIGKILL to every remaining
+    process the moment xbind exits — reasoned, not measured: the
+    terminals on unencrypted homes would race their hangup's history
+    against it); a `syncfs` before the kill (above); fsync of every file
+    in the volume at a stop (a request per file: minutes on a large
+    home); unmounting the volume at an orderly end so that eviction waits
+    for the mapped pages' WRITEs (only where no session holds a clone,
+    and only on kernels whose FUSE writeback has no temporary pages —
+    left open).
+  - **Open:** a change to a shared mapping that was not `msync`'d is
+    still lost when the home's server ends; a terminal not gone within
+    5 s of its hangup ends with its home; tile data's decrypted views
+    (`internal/resenc`: gocryptfs in its stock signal mode, which
+    unmounts and exits on SIGTERM) still end at systemd's stop signal —
+    noted from the code, not looked into here.

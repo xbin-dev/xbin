@@ -15,6 +15,19 @@ sessions (D254, [isolation.md](../isolation.md#your-home-and-what-the-host-sees)
 Inside a session `$HOME` is the same path, read-write and persistent. On
 the host it is ciphertext, mounted nowhere the host's mount table shows.
 
+It is served by a process of its own, and when that ends — xbind
+stopping, a crash, an out-of-memory kill — the home keeps every `write`
+that returned (it has no write cache), but not a write still under way
+(`echo x > file` empties the file before it writes it), nor a change made
+through a shared memory mapping that was not `msync`'d: an unencrypted
+home's kernel cache outlived xbind and wrote such a change later, an
+encrypted home's does not. Programs that `fsync`/`msync` what they need
+kept — as they must to survive a host crash anyway — lose nothing. When
+xbind stops, terminals on encrypted homes are hung up before the homes
+end, so a shell writes its history as it did in the old home (from the
+release after v0.3.88: in v0.3.86–v0.3.88 the home ended at the service
+manager's stop signal, first, and that history was lost).
+
 "Where it can be": the workspace runs with `--isolate`, has a vault
 passphrase, this host can mount an encrypted home (xbind tries at boot),
 and the operator has not switched it off (`XBIN_HOMES_ENCRYPT=off`).

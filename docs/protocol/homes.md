@@ -137,7 +137,13 @@ session row's `home.encryption` says how the home is kept
 its start says so in its first lines. When the home's server ends — it
 crashed, it was killed, the vault was sealed — that person's sessions on
 it end, each saying why in its last lines; the next session starts it
-again.
+again. What the home keeps then is every `write` that returned (no write
+cache: it is in the ciphertext before it returns); not a write still
+under way, nor a change to a shared mapping that was not `msync`'d
+([isolation.md](../isolation.md#your-home-and-what-the-host-sees)). On a
+stop of xbind its terminals on encrypted homes are hung up first (a
+shell writes its history), then the homes' servers end; those ignore the
+service manager's own stop signal (SIGTERM, SIGINT, SIGHUP).
 
 ## The seal's share
 

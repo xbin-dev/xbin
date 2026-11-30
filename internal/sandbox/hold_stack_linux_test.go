@@ -721,6 +721,71 @@ time.sleep(600)
 	}
 }
 
+// procSigMask is one of /proc/<pid>/status's signal masks (SigIgn, SigCgt).
+func procSigMask(t *testing.T, pid int, field string) uint64 {
+	t.Helper()
+	v, err := strconv.ParseUint(procStatus(t, pid)[field], 16, 64)
+	if err != nil {
+		t.Fatalf("%s of %d: %v", field, pid, err)
+	}
+	return v
+}
+
+// A service manager's stop signal does not end a stack. systemd's stop
+// (KillMode=control-group, the unit's default) sends SIGTERM to every
+// process of xbind's unit at once — each hold's init and its gocryptfs
+// among them — while xbind is still ending the sessions on those homes in
+// order (the terminals first, boot/serve.go). A hold is xbind's to end,
+// so its init and gocryptfs IGNORE SIGTERM, SIGINT and SIGHUP (the kernel
+// drops them as they are sent: SigIgn), and after all three the home
+// serves as before.
+// Through v0.3.88 both exited on SIGTERM: the home died at the start of
+// every `systemctl stop`, and what its sessions wrote on their way out (a
+// shell's history at its hangup, a program's save) went nowhere.
+func TestHoldStackOutlivesAStopSignal(t *testing.T) {
+	rootfs, gocryptfs := stackEnv(t)
+	cipher := stackVolume(t, gocryptfs)
+	hd := stackStart(t, gocryptfs, cipher, ownOverlay)
+	gc := stackGocryptfsPid(t, hd)
+	sigs := []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP}
+	for _, p := range []struct {
+		name, hint string
+		pid        int
+	}{
+		{"the hold's init", "", hd.Pid()},
+		{"gocryptfs", " — a gocryptfs built before hack/gocryptfs-patches/0002 ignored them: rebuild it (make helpers HELPERS=containerfs, or GOCRYPTFS_LOCAL=1 make gocryptfs)", gc},
+	} {
+		ign, cgt := procSigMask(t, p.pid, "SigIgn"), procSigMask(t, p.pid, "SigCgt")
+		for _, sig := range sigs {
+			if ign&(1<<(uint(sig)-1)) == 0 {
+				t.Errorf("%s does not ignore %v (SigIgn %016x, SigCgt %016x)%s", p.name, sig, ign, cgt, p.hint)
+			}
+		}
+	}
+	if t.Failed() {
+		return
+	}
+	for _, pid := range []int{hd.Pid(), gc} {
+		for _, sig := range sigs {
+			if err := syscall.Kill(pid, sig); err != nil {
+				t.Fatalf("signal %d: %v", pid, err)
+			}
+		}
+	}
+	out := stackRun(t, rootfs, hd, "own", `echo still-here > ~/f && cat ~/f`)
+	wantAll(t, "the home after the stop signals", out, "still-here")
+	select {
+	case <-hd.Done():
+		t.Fatal("the hold ended")
+	default:
+	}
+	for _, pid := range []int{hd.Pid(), gc} {
+		if err := syscall.Kill(pid, 0); err != nil {
+			t.Fatalf("process %d is gone: %v", pid, err)
+		}
+	}
+}
+
 // treeDigest is a digest of every entry under dir: its path, type, size
 // and content. Entries this user cannot read are listed with their error
 // (which is then part of the digest: it must not change either).

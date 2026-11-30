@@ -201,9 +201,16 @@ func (st *State) serve(ctx context.Context) error {
 		st.signinFlows.Close() // guided sign-ins under way: their sandboxes end
 	}
 	if st.homes != nil {
-		// every open encrypted home's hold ends — its key with it — before
-		// xbind does (they would die with it; this says so when one will
-		// not). After every listener is closed (the review's note (d): a
+		// the terminals on encrypted homes first, hung up while their homes
+		// are still served: what a shell writes on its hangup (its history)
+		// is kept, as in a home that is not encrypted — the holds ignore the
+		// service manager's stop signal for this (sandbox.runHold)
+		if st.Term != nil {
+			st.Term.HangUpEncryptedHomes()
+		}
+		// then every open encrypted home's hold ends — its key with it —
+		// before xbind does (they would die with it; this says so when one
+		// will not). After every listener is closed (the review's note (d): a
 		// late request reopened a hold), and Close refuses any open from its
 		// first step on, for good.
 		if err := st.homes.Close(); err != nil {

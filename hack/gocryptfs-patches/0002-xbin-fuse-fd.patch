@@ -45,9 +45,14 @@ fails, i.e. never for root.
     root with a second uid to become:
       unshare -U --map-root-user --map-auto \
         go test -run TestAsUserKeepsUndumpable ./internal/syscallcompat/
-  - SIGINT/SIGTERM exit without trying to unmount: the fd is not ours to
-    unmount and "fusermount -u -z /dev/fd/N" must not be run on it;
-    exiting closes the fd, which aborts the connection.
+  - SIGINT and SIGTERM are IGNORED. The server is ended by whoever
+    mounted the fd — xbin kills it (SIGKILL) once it has ended the
+    volume's users and synced the volume — and a service manager's stop
+    signal (systemd sends SIGTERM to every process of xbin's unit) must
+    not take the volume down under the sessions that still use it. (It
+    used to exit on them, without unmounting: "fusermount -u -z
+    /dev/fd/N" must never be run on a fd that is not gocryptfs's to
+    unmount — handleSigint still skips that for any other /dev/fd/N.)
   - Not with -reverse, -idle or -ctlsock.
 
 -allow_other keeps its second, stock meaning with an inherited fd: as
@@ -249,7 +254,7 @@ index cd643b5..8f3f4e6 100644
  	// a filesystem. The child will do all the work.
  	if !args.fg && flagSet.NArg() == 2 {
 diff --git a/mount.go b/mount.go
-index e41dba6..9d7eae6 100644
+index e41dba6..82cdaeb 100644
 --- a/mount.go
 +++ b/mount.go
 @@ -63,7 +63,15 @@ func doMount(args *argContainer) {
@@ -269,7 +274,26 @@ index e41dba6..9d7eae6 100644
  		err = isDir(args.mountpoint)
  	} else if strings.HasPrefix(args.mountpoint, "/dev/fd/") {
  		// Magic fuse fd syntax, do nothing and let go-fuse figure it out.
-@@ -449,7 +457,13 @@ func initGoFuse(rootNode fs.InodeEmbedder, args *argContainer) *fuse.Server {
+@@ -148,7 +156,17 @@ func doMount(args *argContainer) {
+ 	// Wait for SIGINT in the background and unmount ourselves if we get it.
+ 	// This prevents a dangling "Transport endpoint is not connected"
+ 	// mountpoint if the user hits CTRL-C.
+-	handleSigint(srv, args.mountpoint)
++	if args.xbin_fuse_fd {
++		// xbin: the server of an inherited fd is ended by whoever mounted
++		// it — by SIGKILL, once it has stopped the volume's users and synced
++		// it — and by nothing else. A service manager's stop signal (systemd
++		// sends SIGTERM to every process of a unit) must not take the volume
++		// down under the processes that still use it. Ignored, the kernel
++		// drops them as they are sent.
++		signal.Ignore(os.Interrupt, syscall.SIGTERM)
++	} else {
++		handleSigint(srv, args.mountpoint)
++	}
+ 	// Return memory that was allocated for scrypt (64M by default!) and other
+ 	// stuff that is no longer needed to the OS
+ 	debug.FreeOSMemory()
+@@ -449,7 +467,13 @@ func initGoFuse(rootNode fs.InodeEmbedder, args *argContainer) *fuse.Server {
  		SyncRead: args.serialize_reads,
  		// Attempt to directly call mount(2) before trying fusermount. This means we
  		// can do without fusermount if running as root.
@@ -284,7 +308,7 @@ index e41dba6..9d7eae6 100644
  	}
  
  	mOpts := &fuseOpts.MountOptions
-@@ -592,11 +606,31 @@ func handleSigint(srv *fuse.Server, mountpoint string) {
+@@ -592,11 +616,31 @@ func handleSigint(srv *fuse.Server, mountpoint string) {
  	signal.Notify(ch, syscall.SIGTERM)
  	go func() {
  		<-ch

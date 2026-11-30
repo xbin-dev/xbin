@@ -12,6 +12,21 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-30
 
+- **Encrypted homes: stopping xbind no longer loses what a terminal
+  writes on its way out** (D273;
+  [isolation.md](/docs/isolation.md#your-home-and-what-the-host-sees)).
+  systemd's stop sends SIGTERM to every process of xbind's unit, and an
+  encrypted home's server (its hold and gocryptfs) ended at that signal —
+  before xbind had ended anything — so in every terminal open at a
+  restart or an upgrade a shell's history, and whatever a program saved
+  on its way out, failed with "Transport endpoint is not connected". The
+  server now ignores SIGTERM, SIGINT and SIGHUP (xbind ends it), and
+  xbind's stop hangs up the terminals on encrypted homes — up to 5 s —
+  before it ends the homes; agent sessions go with xbind as before.
+  Written down now: what a home keeps when its server ends, by a stop or
+  a crash — every `write` that returned; not a write still under way, nor
+  a change to a shared mapping (`mmap`) that was not `msync`'d, which an
+  unencrypted home's page cache kept.
 - **Workspace agent: xbin's standing lines no longer push a brief past
   what fits** (D270; [protocol/delegation.md](/docs/protocol/delegation.md)).
   Every brief ends with the same four lines of xbin's, and drawn as part

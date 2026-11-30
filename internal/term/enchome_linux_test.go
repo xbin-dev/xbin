@@ -35,6 +35,8 @@ type encLive struct {
 	uids   map[string]string
 	sealed bool
 	off    bool // the operator's switch (--homes-encrypt=off)
+	opts   homestore.Options
+	policy *homestore.Policy
 }
 
 func newEncLive(t *testing.T) *encLive {
@@ -61,16 +63,17 @@ func newEncLive(t *testing.T) *encLive {
 		sum := sha256.Sum256([]byte("enclive/" + label))
 		return sum[:], nil
 	}
-	x.store = homestore.New(homestore.Options{
+	x.opts = homestore.Options{
 		Root: h.root, Gocryptfs: bin, Derive: derive, Isolated: true,
 		EndSessions: func(a homestore.Account, why string) int { return h.m.EndEncryptedHomes(a.ID, why) },
 		Ended:       func(a homestore.Account, why string) { h.m.EndDeadEncryptedHomes(a.ID, why) },
-	})
+	}
+	x.store = homestore.New(x.opts)
 	if err := x.store.Probe(); err != nil {
 		skip("an encrypted home cannot be mounted here: " + err.Error())
 	}
 	n := 0
-	h.m.Homes = &homestore.Policy{
+	x.policy = &homestore.Policy{
 		Store: x.store,
 		UID: func(id string) (string, bool) {
 			x.mu.Lock()
@@ -93,6 +96,7 @@ func newEncLive(t *testing.T) *encLive {
 		Sealed: func() bool { x.mu.Lock(); defer x.mu.Unlock(); return x.sealed },
 		Off:    func() bool { x.mu.Lock(); defer x.mu.Unlock(); return x.off },
 	}
+	h.m.Homes = x.policy
 	h.m.SeedFiles = func() map[string][]byte {
 		return map[string][]byte{".bashrc": []byte("# the skeleton's bashrc\n"), ".zshrc": []byte("# the skeleton's zshrc\n")}
 	}
@@ -106,6 +110,17 @@ func newEncLive(t *testing.T) *encLive {
 		}
 	})
 	return x
+}
+
+// restart gives the sessions a new Store over the same homes — the next
+// xbind's — once the last one was closed (xbind stopped).
+func (x *encLive) restart(t *testing.T) {
+	t.Helper()
+	x.store = homestore.New(x.opts)
+	if err := x.store.Probe(); err != nil {
+		t.Fatalf("the next store's probe: %v", err)
+	}
+	x.policy.Store = x.store
 }
 
 func (x *encLive) seal(on bool) {
@@ -395,6 +410,70 @@ func TestEncHomeLiveDeath(t *testing.T) {
 			t.Fatalf("%s killed: the next session's home:\n%s", victim, out)
 		}
 		waitHoldGone(t, x.store, acct)
+	}
+}
+
+// xbind's stop as a service manager makes it. systemd's stop
+// (KillMode=control-group, the unit's default) sends SIGTERM to every
+// process of xbind's unit at once — the home's hold, its gocryptfs, the
+// session's shell — and xbind then stops in order (boot/serve.go): it hangs
+// up the terminals on encrypted homes while their homes are still served
+// (HangUpEncryptedHomes) and only then ends the homes' holds (Store.Close).
+// What the shell writes on its way out — its history, an EXIT trap's
+// file — is in the home at the next start. Through v0.3.88 the hold and gocryptfs
+// exited on that SIGTERM, and the holds ended before the terminals: the
+// shell was killed as its home went, and what it would have written was
+// lost (a home that is not encrypted outlives xbind, and gets it).
+func TestEncHomeLiveStopKeepsTheHangup(t *testing.T) {
+	x := newEncLive(t)
+	x.once(t, "alice", "apps/alice", "true") // her home, made
+	lt := x.mustOpen(t, "alice", "apps/alice")
+	if out, ended := lt.run(`trap 'echo kept-on-the-way-out > ~/on-exit' EXIT; history -s typed-before-the-stop`); ended {
+		t.Fatalf("the terminal ended:\n%s", out)
+	}
+	procs := encProcs()
+	if len(procs) != 1 {
+		t.Fatalf("gocryptfs processes: %v", procs)
+	}
+	gc, _ := strconv.Atoi(strings.SplitN(procs[0], ":", 2)[0])
+	var shell int
+	for _, s := range x.m.sorted() {
+		if s.home.enc != nil {
+			shell = s.cmd.Process.Pid
+		}
+	}
+	if shell == 0 {
+		t.Fatal("no session on the encrypted home")
+	}
+	// the service manager's stop signal, to every process of the stack and
+	// of the session
+	for _, pid := range []int{gc, parentOf(gc), shell} {
+		if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
+			t.Fatalf("SIGTERM to %d: %v", pid, err)
+		}
+	}
+	// xbind's stop
+	if hung, left := x.m.HangUpEncryptedHomes(); hung != 1 || left != 0 {
+		t.Fatalf("hung up %d terminals, %d still there (want 1, 0)", hung, left)
+	}
+	said := lt.untilEnd()
+	if strings.Contains(said, "Your home stopped being served") {
+		t.Fatalf("the terminal was ended by its home's going, not by its hangup:\n%s", said)
+	}
+	if err := x.store.Close(); err != nil {
+		t.Fatalf("closing the store: %v", err)
+	}
+	if procs := encProcs(); len(procs) > 0 {
+		t.Fatalf("left running after the store closed: %v", procs)
+	}
+	// the next xbind
+	x.restart(t)
+	out := x.once(t, "alice", "apps/alice", "cat ~/on-exit; grep -c typed-before-the-stop ~/.bash_history")
+	if !strings.Contains(out, "kept-on-the-way-out") {
+		t.Fatalf("what the shell wrote on its way out is not in the home:\n%s", out)
+	}
+	if !strings.Contains(out, "\n1\r") && !strings.Contains(out, "\n1\n") {
+		t.Fatalf("the shell's history did not reach the home:\n%s", out)
 	}
 }
 

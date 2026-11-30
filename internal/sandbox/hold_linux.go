@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -519,6 +520,16 @@ func (st *holdState) roots() (string, error) {
 // stack — leave the host's tree, serve clones until xbind's end of the
 // socket closes.
 func runHold(s *Spec) error {
+	// A hold is ended by xbind — SIGKILL (End), or its end of the socket
+	// closing — and by nothing else. A service manager's stop signal (systemd
+	// sends SIGTERM to every process of the unit, KillMode=control-group)
+	// must not take a home down under the sessions on it while xbind is
+	// still ending them, in order (boot: the terminals first). As pid 1 of its
+	// namespace the init is sent a signal from outside only where it has a
+	// handler, and Go installs one for each of these that exits; ignored,
+	// they are dropped — and stay ignored in what it starts
+	// (fuse-overlayfs; gocryptfs ignores them itself under -xbin-fuse-fd).
+	signal.Ignore(syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	say := func(msg string) { _ = unix.Sendmsg(s.HoldFD, []byte(msg), nil, nil, 0) }
 	var (
 		st  *holdState
