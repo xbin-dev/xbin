@@ -152,7 +152,7 @@ func (m *Manager) totalMemMiBLocked() int {
 	if t := m.policy.get().Effective().Total.MemMiB; t > 0 {
 		return t
 	}
-	return int(hostMemBytes() / 4 * 3 >> 20)
+	return int(m.hostMem() / 4 * 3 >> 20)
 }
 
 // tileDiskBytesLocked is what the tile's sandboxes were last measured to

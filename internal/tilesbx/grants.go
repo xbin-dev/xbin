@@ -62,7 +62,7 @@ func (m *Manager) PolicyPerTile(tile string) PerTile { return m.policy.snapshot(
 func (m *Manager) GrantMax() (memMiB, vcpus, diskGiB int) {
 	memMiB = m.policy.snapshot().Effective().Total.MemMiB
 	if memMiB <= 0 {
-		memMiB = int(hostMemBytes() / 4 * 3 >> 20)
+		memMiB = int(m.hostMem() / 4 * 3 >> 20)
 	}
 	return memMiB, 256, 65536
 }

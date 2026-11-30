@@ -38,6 +38,8 @@ func (st *State) stepTileSandboxes() error {
 		Rootfs:   st.rootfs,
 		BxPath:   bx,
 		Deps:     st.tileSandboxDeps(),
+		MemTotal: hostMachine.memTotal, // nil (outside boot's tests): the host's
+		Statfs:   hostMachine.statfs,
 	})
 	if err := st.TileSbx.Health(); err != nil {
 		slog.Error("tile sandboxes: definitions unreadable", "err", err)

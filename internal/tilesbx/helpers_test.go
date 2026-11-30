@@ -92,6 +92,15 @@ type testEnv struct {
 	mux *http.ServeMux
 }
 
+// The machine every test runtime runs on, whatever this one is: the caps
+// that derive from the host — total.memMiB's default, ¾ of its RAM (48 GiB
+// here), and the low-disk rule over the workspace partition — read these,
+// so a test says the same on a laptop, a 3 GiB tile sandbox and a 2 TB
+// build box. A test of the low-disk path sets its own Statfs.
+const testMemTotal = 64 << 30
+
+func testStatfs(string) (free, total int64) { return 400 << 30, 500 << 30 }
+
 // newEnv builds an isolated runtime over a fresh workspace, and the routes
 // as internal/boot mounts them.
 func newEnv(t *testing.T, mut ...func(*Options)) *testEnv {
@@ -99,6 +108,8 @@ func newEnv(t *testing.T, mut ...func(*Options)) *testEnv {
 	o := Options{Root: t.TempDir(), Isolated: true, UIDRange: true, Deps: testDeps(),
 		Now:       func() time.Time { return time.UnixMilli(1790000000000) },
 		DiskUsage: func(context.Context, string) (int64, error) { return 0, nil }, // no du runs in the unit tests
+		MemTotal:  func() int64 { return testMemTotal },
+		Statfs:    testStatfs,
 	}
 	for _, f := range mut {
 		f(&o)

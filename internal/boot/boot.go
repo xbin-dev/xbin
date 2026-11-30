@@ -544,7 +544,7 @@ func (st *State) stepAssets() error {
 // Broker: grants/RBAC policy, vault, resources (plans/auth.md).
 func (st *State) stepBroker() error {
 	ws, reg, userStore := st.WS, st.Reg, st.Users
-	brk, err := broker.New(reg, st.Hub, st.Cfg.ScopeUIDs && st.priv.Euid() == 0)
+	brk, err := broker.New(reg, st.Hub, st.Cfg.ScopeUIDs && st.priv.Euid() == 0, broker.WithDiskStatfs(hostMachine.statfs))
 	if err != nil {
 		return err
 	}

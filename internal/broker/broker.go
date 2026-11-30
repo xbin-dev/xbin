@@ -304,7 +304,22 @@ func (b *Broker) Close() {
 	b.flushLimitHits() // hits not yet saved (tilelimits.go)
 }
 
-func New(reg *registry.Registry, hub *events.Hub, scopeUIDs bool) (*Broker, error) {
+// Option adjusts a Broker as New builds it, before its disk monitor's
+// first scan.
+type Option func(*Broker)
+
+// WithDiskStatfs stands statfs in for the disk monitor's reading of the
+// workspace partition — its free and total bytes; a test's fixed machine
+// (internal/boot's tests boot a whole xbind on one), never a setting.
+func WithDiskStatfs(statfs func(dir string) (free, total int64)) Option {
+	return func(b *Broker) {
+		if statfs != nil {
+			b.disk.free = statfs
+		}
+	}
+}
+
+func New(reg *registry.Registry, hub *events.Hub, scopeUIDs bool, opts ...Option) (*Broker, error) {
 	b := &Broker{Reg: reg, Hub: hub}
 	var err error
 	if b.kv, err = openKV(reg.Root); err != nil {
@@ -324,6 +339,9 @@ func New(reg *registry.Registry, hub *events.Hub, scopeUIDs bool) (*Broker, erro
 	b.disk = newDiskMon(reg.Root, envQuota(), b.scopeDiskUsage)
 	b.disk.sbxUsage, b.disk.onLow = b.sandboxUsage, b.sandboxesLowDisk // disk pressure only (tilesbx_hooks.go)
 	b.disk.tiles = b                                                   // raised quotas, their actions and hits (diskraise.go, D203)
+	for _, o := range opts {
+		o(b)
+	}
 	go b.disk.run()
 	b.initPartitionModes() // before the first Provision: a pending tile's mode is known
 	b.Provision()
