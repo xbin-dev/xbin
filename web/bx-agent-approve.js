@@ -60,7 +60,7 @@ import { NOTE, noteOf } from '/vendor/agent-decide-words.js';
 import { pickOf, picked, startView, choose, contChoice, messageView, askedParts, sheetBody, sheetHeading, SHEET, signedOutStart, offerSaved, SIGNED_OUT, allowBase, signinWith } from '/vendor/agent-start-words.js';
 import {
   CHOICES, DURATIONS, tile, levelWords, sends, undoWords, grantChoices, allowLabel, allowSpoken, approveBody, widerWords, sessionRows, settled,
-  stopRefusal, stopWords, reveal, HIDDEN_NOTE, clipText, clipNote, ownerWords, webRows, mcpRows, READ_WEB, TRY_AGAIN,
+  stopRefusal, stopWords, reveal, HIDDEN_NOTE, clipText, clipNote, ownerWords, webRows, mcpRows, READ_WEB, TRY_AGAIN, STANDING, standingLines, briefShown,
 } from '/vendor/agent-chrome-words.js';
 
 /** shown(text): the agent's text as parts — each hidden character (bidi, zero-width, control) a chip, ⟨U+202E⟩, never interpreted. */
@@ -69,6 +69,18 @@ export const shown = (text) => reveal(text).parts.map((p) => (p.hidden ? html`<s
 export const hiddenLine = (text) => (reveal(text).hidden ? html`<div class="small hidnote" data-hidden><bx-icon name="warning"></bx-icon><span>${HIDDEN_NOTE}</span></div>` : nothing);
 
 export { uncovered }; // (/vendor/agent-armed.js: shared with the sign-in card's trust button)
+
+/**
+ * standingEl(standing): xbin's standing lines under a brief's text, where
+ * xbind marked them (D270: sessionRows' standing) — ONE element, closed
+ * until its person opens it, "+ xbin's standing lines"; open, the lines as
+ * the brief carries them (hidden characters escaped, as everywhere) and
+ * what they are. A row, the sheet and a plan's line draw it; nothing for a
+ * brief xbind marked none in.
+ */
+export const standingEl = (standing) => (standing ? html`<details class="standing small" data-brief-standing>
+    <summary data-standing-label>${STANDING.label}</summary><pre class="body" data-standing-lines>${shown(standingLines(standing))}</pre>
+    <div class="small muted note">${STANDING.note}</div></details>` : nothing);
 
 /**
  * WidenGuard: a control that widens what the agent may do — start tile
@@ -320,7 +332,8 @@ export class BxAgentApprove extends LitElement {
     if (req.kind === 'call' || req.kind === 'template') return sends(req, this._all);
     if (req.kind === 'web') return clipText(webRows(req).url, true); // (shown whole, always)
     if (req.kind === 'mcp') return clipText(mcpRows(req).arguments, this._all);
-    return req.kind === 'message' ? clipText(messageView(req).text, this._all) : clipText(sessionRows(this._pick ? picked(req, this._pick) : req).brief, this._allBrief);
+    // (a brief: the text above xbin's standing lines where xbind marked them, all of it once that is shown whole — D270)
+    return req.kind === 'message' ? clipText(messageView(req).text, this._all) : briefShown(sessionRows(this._pick ? picked(req, this._pick) : req), this._allBrief);
   }
 
   async _allow(e) {
@@ -452,7 +465,7 @@ export class BxAgentApprove extends LitElement {
   _session(req, v) {
     const eff = this._pick ? picked(req, this._pick) : req;
     const r = sessionRows(eff);
-    const brief = clipText(r.brief, this._allBrief);
+    const brief = briefShown(r, this._allBrief); // (the box: the text above xbin's standing lines where xbind marked them, D270)
     const set = (field, value) => {
       this._pick = choose(this._pick, req, field, value);
       if (field === 'harness') this._ticks = {}; // the sign-in offered is that coding agent's
@@ -486,7 +499,8 @@ export class BxAgentApprove extends LitElement {
         ${/* a new start's network and tile APIs: a continued session keeps its own, which its chips say (D253) */
           v && v.continuing ? nothing : html`<dt>Network</dt><dd>${r.network}</dd>
         <dt>Other tiles</dt><dd>${r.others}</dd>`}
-        <dt>What it will be told</dt><dd>${r.briefBy ? html`<div class="small" data-row="brief-by">${r.briefBy}</div>` : nothing}${hiddenLine(r.brief)}<pre class="body brief" tabindex="-1" data-row="brief">${r.brief ? html`${shown(brief.text)}${brief.clipped ? '…' : ''}` : '(nothing: it starts without a message)'}</pre>
+        <dt>What it will be told</dt><dd>${r.briefBy ? html`<div class="small" data-row="brief-by">${r.briefBy}</div>` : nothing}${hiddenLine(r.brief)}<pre class="body brief" tabindex="-1" data-row="brief">${r.brief ? html`${shown(brief.box)}${brief.clipped ? '…' : ''}` : '(nothing: it starts without a message)'}</pre>
+          ${standingEl(brief.standing)}
           <div class="small muted">${brief.clipped ? html`${clipNote(brief)} — <button class="link" data-show-all @click=${() => this._showAll('_allBrief')}>Show all</button> ` : nothing}${SHEET.sent}</div></dd>
       </dl>
       <details class="call small" data-details><summary>${SHEET.details}</summary><div class="mono" data-call>${v ? v.details : `${req.method} ${req.target}`}</div></details>

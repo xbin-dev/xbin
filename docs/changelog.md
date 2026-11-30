@@ -12,6 +12,24 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-11-30
 
+- **Workspace agent: xbin's standing lines no longer push a brief past
+  what fits** (D270; [protocol/delegation.md](/docs/protocol/delegation.md)).
+  Every brief ends with the same four lines of xbin's, and drawn as part
+  of the text they took a short brief past a row's 12 lines: Waiting for
+  you asked for Show all again. Where xbind recognised the lines at a
+  brief's end it now says where they are — `briefStanding: {at, len}`
+  (UTF-8 bytes of `prompt`: the blank line and the lines from `at` on, the
+  text above them before it) beside `briefBy` on a start's
+  `preview.session`, a plan line's `start` and a start's dry run, for a
+  brief labelled `agent+xbin` and xbind's own update brief. xbin's chrome
+  draws the text above them in the brief's box — measured against the
+  row, clipped and shown whole as before — and the lines as one closed
+  element under it, **+ xbin's standing lines**, which opens to show them:
+  on a row of Waiting for you, the approval sheet and a plan's start line.
+  The approval says the brief's whole length once the text above was all
+  on screen with the element drawn. Only by xbind's mark: a text that
+  merely looks like the lines stays in the box. A client that doesn't
+  know the field draws the whole brief as before.
 - workspace agent: **What my agent did** says what each decision of yours
   was. It said "You allowed a request" for every decision it had no words
   for: a plan's lines you asked an admin to apply ("You asked an admin to

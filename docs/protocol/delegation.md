@@ -1431,7 +1431,11 @@ text's length, any other is 409 `{changed: "text", reload: true}`,
 nothing decided (D251 review H1, D252). That is all xbind can hold a
 client to: a client that sends the whole length of a text it didn't show
 is believed — the rule that it shows a text before it offers Allow is
-the client's own (the web's and the app's: Show all). An approve or a Try again
+the client's own (the web's and the app's: Show all). The rule is all of
+the agent's text: a brief whose `briefStanding` marks xbin's standing
+lines is on screen once the text above them was, with the lines drawn
+under it as their labelled element, open or closed (D270) — the approve
+then says the brief's whole length. An approve or a Try again
 without the word (every client up to v0.3.84) says nothing of what was
 on screen, and such a client showed the first 4000 characters (code
 points) of a text until its person pressed Show all: a text longer than

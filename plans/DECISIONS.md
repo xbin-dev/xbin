@@ -3117,6 +3117,39 @@ here: cut from the old end, never reword.
     xbind appending them to the agent's text (a request pending across the
     upgrade would no longer match its ticket's body), and a heading the
     agent writes and nobody checks (the text's own claim).
+  - **…and they are not the agent's text to read each time** (amended the
+    same day). Drawn as part of the brief, the four lines took every short
+    brief past a row's fit (12 lines, 1,200 characters, its box: at 430 px
+    even a short one), so Waiting for you asked for Show all again — one
+    by one, the opposite of this round (approvalsUx@own failed on it; the
+    pass was not weakened). The block is fixed, recognised byte for byte by
+    xbind and labelled as xbin's, so: **xbind says where it is** —
+    `briefStanding: {at, len}` beside `briefBy` (a request's
+    preview.session, a plan line's start, a dry run; kept when the preview
+    is drawn again at the approve), in UTF-8 bytes of the brief:
+    prompt[at:] the blank line and the block, prompt[:at] the text above
+    them — only where xbind itself recognised the block at the end
+    (`agent+xbin`, and its own update brief, `xbin`). **The chrome draws a
+    brief in two parts**: the text above in the box — it alone measured
+    against the row's 12 lines, 1,200 characters and box, it alone
+    deciding Show all, it alone clipped on the sheet — and the block as ONE
+    labelled element under it, "+ xbin's standing lines", closed by default
+    on a row, the sheet and a plan's start line, opening to the lines
+    (agent-chrome-words.js briefParts, briefShown; agent-start-words.js
+    rowSeen; bx-agent-approve.js standingEl). **The rule stays all of the
+    agent's text on screen** (D252, D266): the brief counts as on screen
+    when the text above was whole on screen and the element was drawn,
+    open or closed — the approval then says `seen.textLen` for the whole
+    brief, as xbind requires (unchanged). Only by xbind's mark — never a
+    constant or a search in the chrome: a text that merely looks like the
+    block stays the agent's text in the box; with no `briefStanding` (an
+    older xbind, a brief without the block) nothing changes, and an older
+    client draws the whole brief as before (additive). Messages carry no
+    block (`tile_agent_message` sends the model's text alone; only a
+    brief — a start's, a continue's, a plan line's — ends with it), so a
+    message's row is unchanged. Not done: the iOS app (native/ untouched)
+    — its rows still count the whole brief (6 lines, 400 characters), so a
+    brief there is Review… until it takes the same split.
   - **One review for one intent; signed out first.** `tile_agent_start`'s
     answer, when another start of the same turn waits at xbind, says to
     make them one plan (withdraw, then `plan_propose`: a plan replaces only
