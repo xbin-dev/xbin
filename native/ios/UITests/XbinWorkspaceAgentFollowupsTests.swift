@@ -412,16 +412,20 @@ extension E2E {
     /// Scrolls the list in front (Needs you: a lazy list) until `element`
     /// is there and can be tapped — down the list, or back `up`.
     func fuReveal(_ element: XCUIElement, up: Bool, file: StaticString = #filePath, line: UInt = #line) {
-        // (its frame first: a row a lazy list scrolled out keeps a frame with no activation point, and asking it whether
-        // it can be tapped fails the test)
-        func inView() -> Bool {
-            guard element.exists else { return false }
-            let f = element.frame, w = app.windows.firstMatch.frame
-            return !f.isEmpty && f.midY > w.minY + 60 && f.midY < w.maxY - 4 // (its middle in the window, below the bar)
-        }
+        // A row's own frame says which way it is, once the list has made it; and a frame wholly outside the window is
+        // never asked whether it can be tapped (a row a lazy list scrolled out has no activation point, and asking fails
+        // the test). Without a frame yet, the way the caller says.
+        let w = app.windows.firstMatch.frame
         var tries = 0
-        while !(inView() && element.isHittable), tries < 12 {
-            let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.35 : 0.7)), b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.7 : 0.35))
+        while tries < 12 {
+            var upward = up
+            if element.exists {
+                let f = element.frame
+                let off = f.isEmpty || f.minY >= w.maxY || f.maxY <= w.minY
+                if !off, element.isHittable { break }
+                if !f.isEmpty { if f.minY >= w.maxY - 40 { upward = false } else if f.maxY <= w.minY + 100 { upward = true } }
+            }
+            let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: upward ? 0.35 : 0.7)), b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: upward ? 0.7 : 0.35))
             a.press(forDuration: 0.05, thenDragTo: b)
             tries += 1
         }
