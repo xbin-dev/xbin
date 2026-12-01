@@ -318,7 +318,13 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         let tags = ["asks before acting", "acts without asking"]
         XCTAssertTrue(mode.exists && tags.contains { mode.label == $0 || mode.label.hasPrefix("Mode, \($0), ") }, "the mode: \(mode.label)")
         XCTAssertTrue(tile.exists, "the coding agent's row")
-        XCTAssertLessThan(mode.frame.minY, tile.frame.minY, "the mode's row comes first")
+        if e.app.buttons.matching(identifier: "approval-pick-mode").firstMatch.exists {
+            // a start the person picks for (D253, the agent's brief leaves the picks to the approval): the coding
+            // agent, its model, then the mode, as the web's sheet has them
+            XCTAssertLessThan(tile.frame.minY, mode.frame.minY, "the pickers: the coding agent before the mode")
+        } else {
+            XCTAssertLessThan(mode.frame.minY, tile.frame.minY, "the mode's row comes first")
+        }
         XCTAssertTrue(e.containing("List what is in the tile").exists, "what it will be told, as sent")
         XCTAssertTrue(e.containing("sent exactly like this").exists)
         let start = e.app.buttons.matching(identifier: "approval-allow").firstMatch
