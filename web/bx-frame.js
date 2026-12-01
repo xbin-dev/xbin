@@ -657,6 +657,17 @@ export class BxFrame extends LitElement {
       }));
     } else if (d.type === 'xbin:open-session') { // xbin.openSession: one of the viewer's sessions, in its tile's window (D229, frame-launcher.js)
       askOpenSession(this, d, (ok) => this._iframe?.contentWindow?.postMessage({ type: 'xbin:reply', id: d.id, result: !!ok }, this._frame?.origin || '*'));
+    } else if (d.type === 'xbin:open-agent') {
+      // A tile asks the shell to open the person's workspace agent, as its
+      // chip does (D278: the welcome tile's "Open my workspace agent"). It
+      // carries nothing and grants nothing; it is passed on only for the
+      // person's own act in this tile — a click or key still active, this
+      // frame holding the focus — and at most once a second, so a page can't
+      // open the dock by itself or keep opening it.
+      const now = Date.now();
+      if (!navigator.userActivation?.isActive || deepActive() !== this._iframe || now - (this._agentAt || 0) < 1000) return;
+      this._agentAt = now;
+      this.dispatchEvent(new CustomEvent('bx-open-agent', { bubbles: true, composed: true, detail: { from: this.src } }));
     }
   }
 

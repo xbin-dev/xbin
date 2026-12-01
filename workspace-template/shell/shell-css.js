@@ -438,6 +438,9 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
       .drawer-backdrop { position: fixed; inset: 0; z-index: 3550; background: var(--bx-scrim, rgba(0, 0, 0, 0.55)); }
 
       main { -webkit-touch-callout: none; }
+      /* the workspace agent's dock, the whole page here, covers the body only: the
+         top bar keeps its chip, which closes it again (the dock has no × when full) */
+      .body.mobile { position: relative; }
 
       /* the tile-admin popover → a sheet under the bars (tap above to close) */
       .admin-pop-backdrop { background: var(--bx-scrim, rgba(0, 0, 0, 0.55)); }

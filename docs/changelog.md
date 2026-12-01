@@ -10,6 +10,24 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-01
+
+- **Tile → shell: `xbin:open-agent` opens the person's workspace agent**
+  (D278; [protocol.md](/docs/protocol.md) §Tile ↔ shell messaging). A
+  tile's page can offer "Open my workspace agent": the message (no
+  payload) asks the shell to do what the top bar's workspace agent chip
+  does — the dock, its set-up steps for an admin before workspace agents
+  are set up, nothing where the person has no chip. It carries no text,
+  grants nothing and only opens; `<bx-frame>` passes it on (as
+  `bx-open-agent {from}`) only on the person's own click or key in that
+  tile and at most once a second. No answer; a shell from before today and
+  the xbin app ignore it, so say the other ways in beside the control (the
+  chip, Ctrl+J / ⌘J).
+- **Shell, on a phone: the workspace agent's dock no longer covers the
+  top bar.** It filled the whole page with no × and hid the chip that
+  closes it; it now fills the space under the top bar and the screen
+  tabs, and the agent's button closes it again (scaffold `shell/`).
+
 ## 2026-11-30
 
 - **Stopping xbind: a backend's files stay up while it saves; the unit

@@ -26,7 +26,8 @@
  *                       chip is hidden, before setup or while turned off
  *
  * Ctrl+J / ⌘J toggles the dock unless the person is typing somewhere (a
- * terminal, a field): there the keys are theirs.
+ * terminal, a field): there the keys are theirs. A tile's bx-open-agent
+ * (xbin:open-agent, D278) opens it as the chip does.
  */
 import { html, nothing } from 'lit';
 import { onEvent } from '/vendor/events-socket.js';
@@ -56,7 +57,11 @@ export function followAgent(shell) {
     openAgent(shell, about(shell), !a.open);
   };
   window.addEventListener('keydown', key);
-  return () => { off(); window.removeEventListener('keydown', key); };
+  // a tile's "Open my workspace agent" (xbin:open-agent, D278; <bx-frame> passes it on only for the
+  // person's own click in that tile): what the chip does, opening only — nothing where there is no chip
+  const ask = () => { if (chipOf(shell).shown && !a.open) openAgent(shell, about(shell), true); };
+  window.addEventListener('bx-open-agent', ask);
+  return () => { off(); window.removeEventListener('keydown', key); window.removeEventListener('bx-open-agent', ask); };
 }
 
 // what the person has in front when they open the dock: the active tile's window, if any (the page is told: "about <tile>")
