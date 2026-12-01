@@ -4002,6 +4002,16 @@ here: cut from the old end, never reword.
       — every later terminal and composer had the key row docked at the
       bottom, as with a hardware keyboard. It drags the terminal down now
       (D125), the app's own way.
+    - *The iPhone's "Allow on a row did nothing"* (the reason given for
+      the priority made once, above): it came back on an iPhone built with
+      Xcode 27.0, the priority made once — and the simulator logged the
+      tap at (283, 75), under the Needs you sheet's bar: the reveal had
+      stopped as soon as Allow, its middle under the bar, answered
+      hittable. Not the SDK and not the app: `fuReveal` now wants the row
+      wholly below the sheet's bar (above a selection's bar at the foot).
+      The priority stays made once (a value made in each body is a new one
+      on every update either way), but the 3-of-3 above was the reveal's
+      landing, not proof of an SDK change.
     - *Taps at an edge, in full runs only*: a plan's tick hittable with
       its middle on the decision bar's top edge (the tap hit the bar's
       padding; `wsScrollTo` now wants it wholly inside the sheet's band),
