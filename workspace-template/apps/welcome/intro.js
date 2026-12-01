@@ -354,8 +354,8 @@ class Tour {
         await tour.clock.sleep(ms);
       },
       async press(k, tag) {
-        const el = st.k(k);
-        tour._tag(tag, /right-click/i.test(tag)); // a menu opens below-right of a right-click: its word goes the other way
+        const el = st.k(k), right = el ? el.getBoundingClientRect().right - st.el.getBoundingClientRect().left : null;
+        tour._tag(tag, /right-click/i.test(tag), right); // a menu opens below-right of a right-click: its word goes the other way
         tour.ptr.classList.add('down');
         el?.classList.add('press');
         await tour.clock.sleep(220);
@@ -384,7 +384,7 @@ class Tour {
   }
 
   // the word for what the pointer does, beside it, inside the stage
-  _tag(text, away = false) {
+  _tag(text, away = false, right = null) {
     const p = this._ptr || { x: 0, y: 0 }, el = this.tagEl, W = this.stage.el.clientWidth, H = this.stage.el.clientHeight;
     el.textContent = text;
     const w = el.offsetWidth || 80, h = el.offsetHeight || 18;
@@ -392,7 +392,8 @@ class Tour {
     if (x + w > W - 4) x = p.x - w - 10;
     if (x < 4) x = Math.min(W - w - 4, p.x + 14);
     if (y + h > H - 4) y = p.y - h - 8;
-    if (y < 4) y = p.y + 14;
+    if (y < 4 && away) { y = 2; x = Math.min(W - w - 4, (right ?? p.x + 10) + 6); } // at the top edge (a tab): beside it, clear of the menu below
+    else if (y < 4) y = p.y + 14;
     Object.assign(el.style, { left: `${x}px`, top: `${y}px` });
     el.classList.add('on');
     clearTimeout(this._tagT);
