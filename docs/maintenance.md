@@ -1426,6 +1426,18 @@ namespaces, and the agent's own tool sandbox off — runs that half.
 list in the launcher, and the admin console's `<bx-org-agents>` editor on
 `apps/focusy` with the scripted `fake` provider; it sets org rules and the
 workspace's bounds and puts every one back.
+`welcome` (D278) drives the welcome tile alone on a Tiled screen, as a new
+workspace shows it: the tour starts by itself, plays into its next scene,
+stops at its end frame and stays there; markers, the arrow keys, Replay,
+Pause; reduced motion's stills; a hovered note's picture; deep links;
+`xbin:open-agent` opening the dock on a click and not on a page's own
+message; the phone's dock under the top bar; no sideways scroll at 360
+and 390 px. It holds the tour's drawn menus to the shell's own lines and
+order (`tileMenuItems`, `canvasMenuItems`, `modes.js`, the literals in
+`shell-tabs.js` and the agent's words), so a renamed control fails it
+until the tour says the new name. Its stills of every scene land in
+`out/welcome-<theme>-<width>-s<n>.png`; `WELCOME_VIDEO=1` also records the
+whole tour in each theme (a minute each, no assertion).
 `deployments` drives the terminal window's Deployments panel on the static,
 org-owned `deployy` (so it needs no `--isolate`): a manager, a terminal-level
 user and a reader add `dev` with live reload attached, see the rows, the

@@ -92,6 +92,35 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   that tile's own window — its terminal, a link to one of its sessions —
   is in front; it switched to the screen's first tile, hiding the window
   just opened.
+- **Tile → shell: `xbin:open-agent` opens the person's workspace agent**
+  (D278; [protocol.md](/docs/protocol.md) §Tile ↔ shell messaging). A
+  tile's page can offer "Open my workspace agent": the message (no
+  payload) asks the shell to do what the top bar's workspace agent chip
+  does — the dock, its set-up steps for an admin before workspace agents
+  are set up, nothing where the person has no chip — about nothing (the
+  asking tile isn't offered as the message's subject). It carries no text,
+  grants nothing and only opens; `<bx-frame>` passes it on (as
+  `bx-open-agent {from}`) only on the person's own click or key in that
+  tile and at most once a second. No answer; a shell from before today and
+  the xbin app ignore it, so say the other ways in beside the control (the
+  chip, Ctrl+J / ⌘J).
+- **The welcome tile is rewritten** (D278; new workspaces — an existing
+  one keeps its own until `bx builtin update scaffold:apps/welcome`): a
+  one-minute tour of the controls — the workspace agent's chip, asking for
+  an outcome, its approvals, a tile agent building a tile, right-click
+  menus, the layout — played once on an abstract workspace drawn in the
+  theme's tokens, with step markers, pause and replay, stills under
+  reduced motion and a phone's own drawing; its end frame offers "Open my
+  workspace agent". Then the working parts, now led by a **Workspace
+  agent** note, each with a small picture that moves only under the
+  pointer or focus, and the mental model below. Every note id and deep
+  link (`#storage/kv`) is unchanged; the heading "the mental model" stays.
+  [design.md](/docs/design.md) says why this tile alone animates, and that
+  no other tile takes it as licence.
+- **Shell, on a phone: the workspace agent's dock no longer covers the
+  top bar.** It filled the whole page with no × and hid the chip that
+  closes it; it now fills the space under the top bar and the screen
+  tabs, and the agent's button closes it again (scaffold `shell/`).
 
 ## 2026-11-30
 

@@ -4250,3 +4250,124 @@ here: cut from the old end, never reword.
   (seed.sh), and the journeys open the Tile Manager from the sidebar (one
   counted click); firstrun.js asserts the new screen on fresh `xbind
   init`s, and the old root page's in state E.
+
+- **D278 — The welcome tile teaches with the workspace's one animation: a
+  tour that plays once and stops, stepped and replayed by the person, and
+  pictures that move only under the pointer; a tile may ask the shell to
+  open the person's workspace agent, `xbin:open-agent` (2026-12-01;
+  docs/design.md §The rules, docs/protocol.md §Tile ↔ shell messaging,
+  workspace-template/apps/welcome/).** The owner (2026-12-01): a new
+  workspace starts Tiled with the welcome tile alone (another branch), and
+  the tile's main page becomes "a nice slideshow/animation of how to use
+  the workspace, hinting the user at main controls", the area boxes each
+  with "a small mini animation (more abstract) … only animating on-hover",
+  and the phone's web reasonable through onboarding.
+  - **The licence, and its limits.** design.md rule 8 (no illustrations)
+    and rule 10 (motion confirms a change and stops; nothing loops) forbid
+    this in a tile. They are amended for the welcome tile alone, and say
+    no other tile takes it as licence. The tour plays once, by itself,
+    when 55 % of its stage is in view; it holds when that falls under 25 %
+    or the tab is hidden (a frame on another screen reports no
+    intersection) and goes on when back. The hold is its own state, apart
+    from the person's Pause: the button keeps saying Pause while it holds,
+    and a Pause pressed then pauses it (sharing the state flipped the
+    button to Play out of sight, and the next press resumed a tour nobody
+    could see). It never loops. Play / Pause / Replay, eight step markers
+    (`aria-current="step"`, "Step 3: Ask for an outcome"), the arrow keys,
+    Home and End. Every scene ends on a still that shows the control it
+    teaches (the approval sheet, not its aftermath; the tab's Layout lines
+    and Open tile ▸, not only the result), so the markers are a slideshow;
+    under reduced motion that slideshow is all there is — no autoplay, no
+    Play, Next step, nothing moving. The pictures on the notes are still
+    glyphs; they play once on hover or keyboard focus, and once as a note
+    opens (a tap, on touch); never under reduced motion. No field colour:
+    the old "start here" note's cobalt broke rule 9 and is now a plate
+    with its caps bar; no gradient, glow or blur. A sandboxed tile has no
+    storage, so "once" is per load, and only while the stage is in view.
+  - **Abstract, but true to the controls.** The stage is blocks and lines
+    in the tokens (intro-stage.js), with real glyphs (`bx-icons.js`) and
+    the real words of what it teaches; what it doesn't teach is a block.
+    Every drawn label is the shell's or xbin's own and in its order: the
+    tile menu (menus.js; with the agent active, "Ask my agent about this
+    tile" after "Open full page", shell-agent.js), the screen tab's menu
+    (shell-tabs.js, modes.js), the background's and Open tile ▸ (menus.js),
+    the dock and the agent's page ("Workspace agent", "Waiting for you",
+    "Ask for an outcome…", ws/words.js), the approval sheet ("Your agent
+    wants to create a tile", "Start a tile agent in new-users?", Deny, Ask
+    for changes…, "Create the tile", "Start"; agent-chrome-words.js), the
+    cards ("Allowed once by you", "Brief for new-users’ agent", "Review and
+    start…", "starting" → "working 0:42" → "finished", Open). On a small
+    stage a long menu drops lines (never reorders them). The harness pass
+    `welcome` checks the drawn menus against `tileMenuItems`,
+    `canvasMenuItems`, `MODE_INFO` and the literals, and the agent's words
+    against their sources: a renamed control fails it.
+  - **The scenes, and where they depart from the brief.** (1) the
+    workspace, its parts named; (2) the chip opens the dock (Ctrl+J /
+    ⌘J); (3) an outcome typed into "Ask for an outcome…": a tile that
+    connects to the CRM and charts weekly new users per owner; (4) it
+    asks first: the request card, xbin's sheet, Create the tile, then the
+    brief's own approval and Start — a start is approved by itself in the
+    product, so the tour shows two approvals rather than pretend one; (5)
+    the tile agent's card runs, **Open** shows its session in the tile's
+    window and opens the tile on the screen (xbin places no tile an agent
+    made on a screen by itself, so the tour doesn't either), the page fills
+    in with a chart labelled "Example data" and the agent's last line says
+    the numbers are examples until the CRM's key is in the vault — the
+    brief's scene 6 (the tile agent live) is folded in here, where it
+    reads at a phone's size too; (6) right-click (or ⋯) a tile: its menu;
+    (7) the layout from the **screen tab's** menu, not the background's: on
+    a Tiled screen the background is the 8 px gutter between tiles, and the
+    tab is how a person reaches Layout there; (8) on the Canvas that left,
+    the background's menu, Open tile ▸, a tile opened. End frame: the
+    workspace at rest, Replay, and "Open my workspace agent" with the other
+    ways in beside it.
+  - **A phone's own drawing.** On a phone — a touch screen no wider than
+    820 px (the shell is then its phone layout), or a tile under 520 px on a
+    touch or phone-width screen (the app's page) — the stage draws the
+    shell's phone layout — the tab row,
+    one tile at a time and its switcher, the dock as the page, menus as
+    bottom sheets, the sidebar as a drawer, a touch marker for the pointer
+    — and the captions say tap, press and hold, ⋯. Scenes 7 and 8 there
+    teach the tile switcher and the sidebar drawer instead: the tab's
+    Layout menu has no long-press on iOS, and a phone shows one tile at a
+    time whatever the layout. A narrow tile on a desktop (a Canvas card of
+    576 × 384) keeps the desktop's drawing, its sidebar folded to its rail,
+    because the controls it teaches are the desktop's; choosing by the
+    tile's width alone drew a phone in a desktop's card, with phone words,
+    too tall to start. A desktop drawing scaled down was rejected: its
+    12 px labels would be 5 px.
+  - **`xbin:open-agent`.** The smallest message: no payload; the shell
+    does what the chip does (the dock, its set-up state for an admin
+    before setup, nothing without a chip) and only opens — about nothing:
+    the chip offers the tile in front as the next message's subject ("About
+    welcome"), and from the welcome tile that would invite the agent to
+    read "make a tile that charts the CRM" as a change to the welcome tile;
+    a tile that asks for the dock is never made its subject. It carries no text — a tile must not put words in
+    the person's mouth — and grants nothing. Gated: `<bx-frame>` passes it
+    on (as `bx-open-agent`) only while the page holds a click's or key's
+    activation (`navigator.userActivation`, which reaches the embedder) and
+    the frame has the focus, at most once a second — so a page can't open
+    the dock by itself, after the person moved elsewhere, or in a loop; a
+    tile can still open it on any click in itself, which is the person's
+    act in that tile. No answer: "opened" would tell any tile whether its
+    viewer has an agent, and "understood" helps only a new welcome tile
+    under an old shell, which the words beside the button cover (the chip,
+    Ctrl+J; the app's own button). Outside a frame (the app, a bare tab)
+    the button isn't offered at all.
+  - **The phone's dock, fixed on the way.** On a narrow screen the dock
+    was `position: absolute; inset: 0` against the page: it covered the
+    top bar, and the full dock has no ×, so the chip that closes it was
+    hidden — the welcome tile's button would have stranded a phone.
+    `.body.mobile` is now its containing block: the dock fills the space
+    under the top bar and the screen tabs, and the agent's button closes
+    it (shell-css.js, one rule).
+  - **Rejected:** a video or GIF (an asset that isn't theme-aware, can't be
+    stepped, has no reduced-motion form and dates with every chrome
+    change); one SVG scaled to the tile (unreadable at 360 px); copying the
+    shell's own elements into the stage (a pixel copy dates, and the
+    shell's elements are chrome, not a tile's to run); a tile-side helper
+    `xbin.openAgent()` (one message, one page using it: not yet).
+  - **Open:** in the xbin app the tour shows the browser's controls (the
+    app has its own; the page says the tour shows the workspace in a
+    browser only by the end frame's words); the Tiled first screen and its
+    seed are the other branch's, and this tour's scene 1 assumes it.
