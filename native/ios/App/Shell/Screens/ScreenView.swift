@@ -19,6 +19,8 @@ struct ScreenView: View {
     @XbinCardHeight private var cardHeight
     @State private var editor: ScreenEditor?
     @State private var problem: String?
+    /// An iPhone Duo's vertical bar holds the bar's items (D200).
+    @State private var verticalBar = false
 
     // A card's height (`cardHeight`): a wide one is as tall, twice as wide
     // (D128: compact; and it grows with large text).
@@ -43,14 +45,28 @@ struct ScreenView: View {
             }
         }
         .navigationTitle(Text(verbatim: screen?.name ?? "Screen"))
+        .trackVerticalBar($verticalBar)
         .toolbar {
             if let s = screen {
                 ToolbarItem(placement: .primaryAction) {
+                    // The vertical bar is one glyph wide: Done's word reached
+                    // its capsule's edges there (2026-11-30) and a larger
+                    // text size would spill it, as Back's name did — a glyph
+                    // there, the word for VoiceOver.
                     if let editor {
-                        Button("Done") { save(editor) }.fontWeight(.semibold)
+                        Button { save(editor) } label: {
+                            if verticalBar { Image(systemName: "checkmark") } else { Text("Done") }
+                        }
+                        .fontWeight(.semibold)
+                        .accessibilityLabel(Text("Done"))
                     } else {
-                        Button("Edit") { self.editor = ScreenEditor(screen: s, cards: workspace.cards(for: s),
-                                                                     hidden: workspace.mobile.hidden(for: s.id, screenTiles: s.tiles)) }
+                        Button {
+                            self.editor = ScreenEditor(screen: s, cards: workspace.cards(for: s),
+                                                       hidden: workspace.mobile.hidden(for: s.id, screenTiles: s.tiles))
+                        } label: {
+                            if verticalBar { Image(systemName: "pencil") } else { Text("Edit") }
+                        }
+                        .accessibilityLabel(Text("Edit"))
                     }
                 }.preferVerticalBar()
             }

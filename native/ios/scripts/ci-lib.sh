@@ -22,14 +22,177 @@ export XBIN_CI_OUT XBIN_CI_DERIVED XBIN_CI_SPM
 
 in_actions() { [ "${GITHUB_ACTIONS:-}" = true ]; }
 
-# XBIN_XCODE pins the Xcode every script runs (DEVELOPER_DIR), not just
-# ci-toolchain.sh: in CI ci-toolchain.sh exports it to the later steps
-# through GITHUB_ENV, but `mac-remote.sh build`/`run`/`e2e` call the other
-# scripts directly, and they built with the Mac's default Xcode though
-# XBIN_XCODE said the beta (2026-10-26). A DEVELOPER_DIR already set wins.
-if [ -n "${XBIN_XCODE:-}" ] && [ -z "${DEVELOPER_DIR:-}" ] && [ -d "${XBIN_XCODE%/}/Contents/Developer" ]; then
-  DEVELOPER_DIR="${XBIN_XCODE%/}/Contents/Developer"
-  export DEVELOPER_DIR
+# ---- the Xcode -----------------------------------------------------------
+# Every script that sources this builds with the same Xcode — DEVELOPER_DIR,
+# set here for the script and all it runs (`mac-remote.sh build`/`run`/`e2e`
+# call the scripts directly, so ci-toolchain.sh alone can't decide it; they
+# once built with the Mac's default though XBIN_XCODE said the beta,
+# 2026-10-26). In this order:
+#   1. a DEVELOPER_DIR already set (Actions: ci-toolchain.sh hands its choice
+#      to the job's later steps that way);
+#   2. XBIN_XCODE, an Xcode .app;
+#   3. the newest RELEASE Xcode under XBIN_XCODE_ROOT (default /Applications)
+#      — the newest iOS SDK, then the newest version (ci_pick_xcode) — never
+#      a beta, and not merely the selected one: an Xcode unpacked beside the
+#      others is used from the next run on, xcode-select untouched (that is
+#      the admin's, changed once the new one has proven itself; D275);
+#   4. no Xcode there (Linux, a dry run): nothing — xcode-select's.
+
+# ci_vkey <version> — a dotted version as text that sorts as the version
+# does: 27.2 → 000027000002000000000000 (four parts, six digits each).
+ci_vkey() { printf '%s\n' "$1" | awk -F. '{ printf "%06d%06d%06d%06d\n", $1 + 0, $2 + 0, $3 + 0, $4 + 0 }'; }
+# ci_version_ge <a> <b> — version a is b or newer.
+ci_version_ge() { [[ ! "$(ci_vkey "$1")" < "$(ci_vkey "$2")" ]]; }
+
+# ci_plist_string <XML plist> <key> — the string of a key (Xcode's
+# Contents/version.plist is XML); nothing when there is none.
+ci_plist_string() {
+  [ -f "$1" ] || return 0
+  awk -v k="<key>$2</key>" '
+    f && match($0, /<string>[^<]*<\/string>/) { print substr($0, RSTART + 8, RLENGTH - 17); exit }
+    index($0, k) {
+      f = 1
+      $0 = substr($0, index($0, k) + length(k))
+      if (match($0, /<string>[^<]*<\/string>/)) { print substr($0, RSTART + 8, RLENGTH - 17); exit }
+    }' "$1"
+}
+
+# ci_xcode_sdk <Xcode.app> — the newest iOS SDK it carries ("27.2", from
+# its SDKs' directory names); nothing for none.
+ci_xcode_sdk() {
+  local s v best=""
+  for s in "${1%/}"/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS[0-9]*.sdk; do
+    [ -d "$s" ] || continue
+    v=${s##*/iPhoneOS}
+    v=${v%.sdk}
+    if [ -z "$best" ] || ! ci_version_ge "$best" "$v"; then best=$v; fi
+  done
+  printf '%s\n' "$best"
+}
+
+# ci_xcode_beta <Xcode.app> — true for a beta. Nothing inside an Xcode says
+# so (the 27.1 beta, 27A9269, has the release's licence type, GM, version
+# keys and icon), so its name does, or the name of what a link points to:
+# Apple's beta downloads unpack as Xcode-beta.app, the hosted runners' are
+# Xcode_<v>_beta.app (their Xcode_<v>.app may be a link to one), xcodes
+# names them …-Beta…. A beta renamed Xcode.app passes for a release — and
+# App Store Connect refuses what it builds.
+ci_xcode_beta() {
+  local a=${1%/} real
+  real=$a
+  if [ -L "$a" ]; then real=$(cd "$a" 2>/dev/null && pwd -P) || real=$a; fi
+  case "$(basename "$a") $(basename "$real")" in *[Bb][Ee][Tt][Aa]*) return 0 ;; esac
+  return 1
+}
+
+# ci_xcodes — every Xcode under XBIN_XCODE_ROOT (default /Applications) with
+# an iOS SDK, the best first: the newest iOS SDK, then the newest version,
+# then a directory before a link to one. A line each, tab-separated:
+# <path> <iOS SDK> <version> <build> <release|beta>.
+ci_xcodes() {
+  local root=${XBIN_XCODE_ROOT:-/Applications} a sdk v b kind real
+  for a in "$root"/Xcode*.app; do
+    [ -d "$a" ] || continue
+    sdk=$(ci_xcode_sdk "$a")
+    [ -n "$sdk" ] || continue
+    v=$(ci_plist_string "$a/Contents/version.plist" CFBundleShortVersionString)
+    b=$(ci_plist_string "$a/Contents/version.plist" ProductBuildVersion)
+    kind=release
+    if ci_xcode_beta "$a"; then kind=beta; fi
+    real=1
+    if [ -L "$a" ]; then real=0; fi
+    printf '%s%s%s\t%s\t%s\t%s\t%s\t%s\n' "$(ci_vkey "$sdk")" "$(ci_vkey "${v:-0}")" "$real" "$a" "$sdk" "${v:-?}" "${b:-?}" "$kind"
+  done | LC_ALL=C sort -r -t "$(printf '\t')" -k1,1 | cut -f2-
+}
+
+# ci_pick_xcode [--sdk-min V] [--beta] — the path of the best Xcode
+# (ci_xcodes) that is a release; with --sdk-min, the best whose iOS SDK is V
+# or newer; with --beta, the best beta when no release qualifies. Status 1
+# and nothing printed when none does.
+# shellcheck disable=SC2120 # ci-pick-xcode.sh and mac-remote.sh pass them
+ci_pick_xcode() {
+  local beta=0 min="" path sdk kind pick="" beta_pick="" tab
+  tab=$(printf '\t')
+  while [ $# -gt 0 ]; do
+    case $1 in
+    --beta) beta=1; shift ;;
+    --sdk-min) min=${2:?--sdk-min needs a version}; shift 2 ;;
+    *) echo "ci_pick_xcode: unknown argument $1" >&2; return 2 ;;
+    esac
+  done
+  while IFS=$tab read -r path sdk _ _ kind; do
+    [ -n "$path" ] || continue
+    if [ -n "$min" ] && ! ci_version_ge "$sdk" "$min"; then continue; fi
+    if [ "$kind" = release ]; then
+      pick=$path
+      break
+    fi
+    [ -n "$beta_pick" ] || beta_pick=$path
+  done <<EOF
+$(ci_xcodes)
+EOF
+  if [ -z "$pick" ] && [ "$beta" = 1 ]; then pick=$beta_pick; fi
+  [ -n "$pick" ] || return 1
+  printf '%s\n' "$pick"
+}
+
+# ci_xcode_app — the Xcode.app this script builds with (DEVELOPER_DIR's,
+# else xcode-select's); nothing when neither is an Xcode.app.
+ci_xcode_app() {
+  local d=${DEVELOPER_DIR:-}
+  [ -n "$d" ] || d=$(xcode-select -p 2>/dev/null || true)
+  d=${d%/}
+  case $d in *.app/Contents/Developer) printf '%s\n' "${d%/Contents/Developer}" ;; esac
+}
+
+# ci_sdk_version — the version of the iOS SDK builds use ("27.2"); nothing
+# when xcodebuild can't say.
+ci_sdk_version() {
+  local v
+  v=$(xcodebuild -version -sdk iphoneos SDKVersion 2>/dev/null | tail -n 1 | tr -d ' ') || v=""
+  case $v in [0-9]*) printf '%s\n' "$v" ;; esac
+}
+
+# The iPhone Duo code (D200: the vertical bar, the hinge's panes, the
+# folded terminal) is in every build against the iOS 27.1 SDK or later and in
+# no other: its gate is XbinRenderer's VerticalBar.swift, which reads the
+# SDK's own SwiftUI version (D275) — no setting turns it on or off.
+XBIN_DUO_SDK=27.1
+# ci_duo_sdk <iOS SDK version> — true when that SDK has the Duo's APIs.
+ci_duo_sdk() { [ -n "${1:-}" ] && ci_version_ge "$1" "$XBIN_DUO_SDK"; }
+# ci_duo_linked <Xbin.app> — true when a built app has the Duo code: the
+# vertical bar's SwiftUI call, axisBehavior, among the symbols of its binary
+# (or of a Debug build's Xbin.debug.dylib).
+ci_duo_linked() {
+  local f
+  for f in "${1%/}/Xbin" "${1%/}/Xbin.debug.dylib"; do
+    if [ -f "$f" ] && LC_ALL=C grep -a -q axisBehavior "$f"; then return 0; fi
+  done
+  return 1
+}
+
+# ci_xcode_line — what the build uses, in a line: the Xcode (version, build,
+# release or beta, where), its iOS SDK and whether the Duo code is in.
+ci_xcode_line() {
+  local app v b sdk kind=release duo
+  app=$(ci_xcode_app)
+  v=$(xcodebuild -version 2>/dev/null | awk '/^Xcode /{ print $2; exit }') || v=""
+  b=$(xcodebuild -version 2>/dev/null | awk '/^Build version /{ print $3; exit }') || b=""
+  sdk=$(ci_sdk_version)
+  if [ -n "$app" ] && ci_xcode_beta "$app"; then kind=beta; fi
+  if ci_duo_sdk "$sdk"; then duo="the iPhone Duo code is in"
+  else duo="no iPhone Duo code (it needs the iOS $XBIN_DUO_SDK SDK or later)"; fi
+  printf 'Xcode %s (%s, %s) at %s, iOS SDK %s: %s\n' "${v:-?}" "${b:-?}" "$kind" "${app:-?}" "${sdk:-?}" "$duo"
+}
+
+if [ -z "${DEVELOPER_DIR:-}" ]; then
+  if [ -n "${XBIN_XCODE:-}" ]; then
+    if [ -d "${XBIN_XCODE%/}/Contents/Developer" ]; then DEVELOPER_DIR="${XBIN_XCODE%/}/Contents/Developer"; fi
+  elif ci_x=$(ci_pick_xcode 2>/dev/null); then
+    DEVELOPER_DIR="$ci_x/Contents/Developer"
+  fi
+  unset ci_x
+  if [ -n "${DEVELOPER_DIR:-}" ]; then export DEVELOPER_DIR; fi
 fi
 
 ci_group() { if in_actions; then echo "::group::$*"; else echo ">> $*"; fi; }
@@ -185,9 +348,9 @@ ci_signing() {
 }
 
 # ci_conditions — sets CI_COND, the build settings that add Swift
-# compilation conditions from XBIN_SWIFT_CONDITIONS (space-separated, e.g.
-# XBIN_SDK_27_1 once XBIN_XCODE pins an Xcode with the iOS 27.1 SDK — the
-# iPhone Duo APIs; ios.yml's env sets it, empty by default). Empty → none.
+# compilation conditions from XBIN_SWIFT_CONDITIONS (space-separated; ios.yml's
+# env sets it, empty by default). Empty → none. (The iPhone Duo code needs
+# none: it follows the SDK, D275.)
 # shellcheck disable=SC2034 # CI_COND is for the caller
 ci_conditions() {
   CI_COND=()

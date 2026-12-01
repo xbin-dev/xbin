@@ -47,7 +47,15 @@
 #                      <command>/ — logs, .xcresult bundles, PNGs
 #   XBIN_MAC_SSH_OPTS  extra ssh options, e.g. "-p 2222 -i ~/.ssh/mini"
 #   XBIN_SIM, XBIN_SIGNING, XBIN_XCODE, XBIN_SWIFT_CONDITIONS, XBIN_SIM_GUI=1,
-#   XBIN_E2E_ERASE, XBIN_E2E_WARMUP, XBIN_SIM_ENSURE, XBIN_E2E_TUNNEL_FORWARD,
+#   XBIN_E2E_ERASE, XBIN_E2E_WARMUP, XBIN_SIM_ENSURE, XBIN_E2E_TUNNEL_FORWARD
+#                      passed through (pick-sim.sh, ci-*.sh; GUI: show the
+#                      simulator on the Mac's screen: Simulator.app, or
+#                      DeviceHub.app from Xcode 27 on; ENSURE: a
+#                      simulator of that name, made if missing — e2e's
+#                      default is xbin-e2e, give another to keep off it).
+#                      The Xcode: XBIN_XCODE, else the newest release Xcode
+#                      in /Applications (ci-lib.sh; xcode-select's choice
+#                      doesn't matter)
 #   XBIN_E2E_TIMEOUT   e2e: seconds a run may take in all (default 3600; 0:
 #                      no limit). A run ends when the Mac says its command
 #                      returned — never when ssh's forwarded connections
@@ -61,19 +69,16 @@
 #   XBIN_E2E_WSAGENT (1: e2e-xbind.sh sets the workspace agent up — it needs
 #                      --isolate in XBIN_E2E_XBIND_ARGS — and
 #                      XbinWorkspaceAgentTests run, D233)
-#   XBIN_DUO           1: on an iPhone Duo (D200; opt-in — CI's Xcode is
-#                      27.0): build, run and e2e with the Xcode that has
-#                      the iOS 27.1 SDK (ci-pick-xcode.sh 27.1, for this run
-#                      only: DEVELOPER_DIR, never xcode-select),
-#                      XBIN_SWIFT_CONDITIONS=XBIN_SDK_27_1, the simulator
-#                      xbin-e2e-duo (made on the iOS 27.1 runtime, whose one
-#                      device type is the Duo) and DerivedData of its own
-#                      (derived-duo/); each of those can still be given
-#                      passed through (pick-sim.sh, ci-*.sh; GUI: show the
-#                      simulator on the Mac's screen: Simulator.app, or
-#                      DeviceHub.app from Xcode 27 on; ENSURE: a
-#                      simulator of that name, made if missing — e2e's
-#                      default is xbin-e2e, give another to keep off it)
+#   XBIN_DUO           1: on an iPhone Duo (D200): run and e2e on the
+#                      simulator xbin-e2e-duo (made on the newest iOS runtime
+#                      from 27.1 on: the Duo is its device type), built with
+#                      the Xcode every script uses once that has the iOS 27.1
+#                      SDK — whose builds have the Duo code by themselves —
+#                      and until then with one that has (ci-pick-xcode.sh
+#                      --sdk-min 27.1 --beta: a beta, for this run only —
+#                      DEVELOPER_DIR, never xcode-select — with DerivedData
+#                      of its own, derived-duo/); XBIN_XCODE and
+#                      XBIN_SIM_ENSURE still win
 #
 # The same file runs on the Mac as `mac-remote.sh --on-mac <command>` (what
 # the commands above invoke over ssh; usable at the Mac too). Bash 3.2.
@@ -96,18 +101,21 @@ on_mac() {
   export PATH
   local base derived=derived
   base=${XBIN_MAC_BASE:-$(dirname "$repo")}
-  # XBIN_DUO=1: an iPhone Duo, opt-in (see the header). Set before ci-lib.sh,
-  # which turns XBIN_XCODE into DEVELOPER_DIR; the other Xcode's build
-  # products never mix with the default one's.
+  # XBIN_DUO=1: an iPhone Duo (see the header). Set before ci-lib.sh, which
+  # turns XBIN_XCODE into DEVELOPER_DIR; another Xcode's build products never
+  # mix with the default one's.
   if [ "${XBIN_DUO:-0}" = 1 ]; then
+    local default_xcode
+    default_xcode=$(env -u DEVELOPER_DIR -u XBIN_XCODE "$here/ci-pick-xcode.sh" 2>/dev/null) || default_xcode=""
     if [ -z "${XBIN_XCODE:-}" ]; then
-      XBIN_XCODE=$("$here/ci-pick-xcode.sh" 27.1) || return 1
+      XBIN_XCODE=$(env -u DEVELOPER_DIR -u XBIN_XCODE "$here/ci-pick-xcode.sh" --sdk-min 27.1 --beta) || return 1
     fi
-    XBIN_SWIFT_CONDITIONS=${XBIN_SWIFT_CONDITIONS:-XBIN_SDK_27_1}
+    XBIN_XCODE=${XBIN_XCODE%/}
     XBIN_SIM_ENSURE=${XBIN_SIM_ENSURE:-xbin-e2e-duo}
-    export XBIN_XCODE XBIN_SWIFT_CONDITIONS XBIN_SIM_ENSURE
-    derived="derived-duo"
-    say "iPhone Duo: $XBIN_XCODE, $XBIN_SWIFT_CONDITIONS, simulator $XBIN_SIM_ENSURE"
+    XBIN_SIM_TYPE=${XBIN_SIM_TYPE:-iPhone Duo}
+    export XBIN_XCODE XBIN_SIM_ENSURE XBIN_SIM_TYPE
+    if [ "$XBIN_XCODE" != "$default_xcode" ]; then derived="derived-duo"; fi
+    say "iPhone Duo: $XBIN_XCODE$([ "$derived" = derived ] && echo ' (the default Xcode)'), simulator $XBIN_SIM_ENSURE"
   fi
   export XBIN_CI_OUT="$base/out/$cmd" XBIN_CI_DERIVED="$base/$derived"
   export XBIN_CI_TOOLS="$base/tools"
@@ -130,8 +138,7 @@ on_mac() {
   build)
     xcodegen_on_path
     # --device: for a device, no simulator — what ios.yml's duo job builds
-    # (with XBIN_XCODE the 27.1 Xcode and XBIN_SWIFT_CONDITIONS=XBIN_SDK_27_1:
-    # a beta Xcode's simulators may not run here).
+    # (a beta Xcode's simulators may not run here).
     if [ "${1:-}" = --device ]; then dest="generic/platform=iOS"; else dest=$("$S/pick-sim.sh"); fi
     "$S/ci-build-app.sh" "$dest"
     ;;
@@ -279,7 +286,7 @@ remote() {
   while [ $# -gt 0 ] && [ "$1" != -- ]; do opts+=("$1"); shift; done
   [ $# -gt 0 ] && shift
   local v
-  for v in XBIN_MAC_SENTINEL XBIN_SIM XBIN_SIGNING XBIN_XCODE XBIN_SWIFT_CONDITIONS XBIN_SIM_GUI XBIN_E2E_ERASE XBIN_E2E_WARMUP XBIN_SIM_ENSURE \
+  for v in XBIN_MAC_SENTINEL XBIN_SIM XBIN_SIGNING XBIN_XCODE XBIN_SWIFT_CONDITIONS XBIN_SIM_GUI XBIN_E2E_ERASE XBIN_E2E_WARMUP XBIN_SIM_ENSURE XBIN_SIM_TYPE \
     XBIN_E2E_TUNNEL_FORWARD XBIN_E2E_TUNNEL XBIN_E2E_WSAGENT XBIN_E2E_PUSH_RELAY XBIN_DUO XBIN_E2E_RECORD XBIN_E2E_RECORD_OPEN XBIN_E2E_RECORD_THEMES XBIN_E2E_RECORD_DISPLAY; do
     if [ -n "${!v:-}" ]; then envs="$envs $v=$(printf '%q' "${!v}")"; fi
   done

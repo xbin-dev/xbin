@@ -267,6 +267,14 @@ final class E2E {
         return nil
     }
 
+    /// `element` is in the window and can be tapped — never asked of one
+    /// outside it (a panel kept aside: asking fails the test).
+    func hittableInWindow(_ element: XCUIElement) -> Bool {
+        guard element.exists else { return false }
+        let f = element.frame, window = app.windows.firstMatch.frame
+        return !f.isEmpty && window.intersects(f) && element.isHittable
+    }
+
     /// The first element of `query` that can be tapped, within `timeout`
     /// seconds — a panel under the one in front keeps its elements in
     /// XCUITest's snapshot (not hittable), before the front panel's.
@@ -292,6 +300,21 @@ final class E2E {
             _ = app.otherElements["xbin-e2e-never"].waitForExistence(timeout: 0.3)
         } while Date() < deadline
         return condition()
+    }
+
+    /// Waits (up to `timeout` s) until `element` holds still between two
+    /// reads ~0.3 s apart: a drag's fling goes on after XCUITest's "idle",
+    /// and a row judged mid-fling had moved under the sheet's edge by the
+    /// time it was asked again (2026-12-01). Without the element yet, a
+    /// moment for the fling to run out.
+    func settled(_ element: XCUIElement, timeout: TimeInterval = 3) {
+        guard element.exists else { _ = app.otherElements["xbin-e2e-never"].waitForExistence(timeout: 0.6); return }
+        var last = element.frame
+        _ = until(timeout) {
+            let now = element.exists ? element.frame : .null
+            defer { last = now }
+            return now == last
+        }
     }
 
     // MARK: The terminal
@@ -354,6 +377,9 @@ final class E2E {
         var seen = ""
         let ends = [Self.rowKeys[0], Self.rowKeys[Self.rowKeys.count - 1]]
         let above = until(20) {
+            // (an iPad whose software keyboard was put away by its own Hide key keeps it minimized, the key row docked
+            // at the bottom as with a hardware keyboard, for every later test in that simulator: XbinDuoBarTests no
+            // longer uses that key)
             guard let kb = softKeyboard() else { seen = "no keyboard on screen"; return false }
             seen = "keyboard \(kb)"
             for label in ends {
@@ -367,12 +393,31 @@ final class E2E {
         XCTAssertTrue(above, "the key row sits right above the keyboard: \(seen)", file: file, line: line)
         guard above, let kb = softKeyboard() else { return }
         for label in Self.rowKeys {
-            let key = app.buttons[label]
+            let key = rowKey(label, keyboard: kb)
             XCTAssertTrue(key.exists && key.isHittable, "the key row's \(label)", file: file, line: line)
             let f = key.frame
             print("xbin-e2e: key \(label) \(f), keyboard \(kb)")
             XCTAssertTrue(Self.onTop(f, of: kb), "\(label) sits right above the keyboard: \(f), keyboard \(kb)", file: file, line: line)
         }
+    }
+
+    /// The key row's key labelled `label`, not the software keyboard's: an
+    /// iPad's keyboard has a Tab of its own, labelled the same (2026-12-01).
+    func rowKey(_ label: String, keyboard kb: CGRect) -> XCUIElement {
+        let keys = app.buttons.matching(NSPredicate(format: "label == %@", label))
+        return keys.allElementsBoundByIndex.first { $0.exists && !kb.intersects($0.frame) } ?? keys.firstMatch
+    }
+
+    /// Sends the app to the background: Home — or, where the simulator
+    /// ignores that press, Settings opened in front of it. On a closed
+    /// iPhone Duo the press left the app in front, its scene never left the
+    /// foreground, and nothing a return to the app does happened
+    /// (XbinOnboardingTests.test08's sign-in problem bar, 2026-12-01).
+    func toBackground() {
+        XCUIDevice.shared.press(.home)
+        if until(3, { app.state != .runningForeground }) { return }
+        XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
+        _ = until(10) { app.state != .runningForeground }
     }
 
     /// Taps through a system alert (Save Password?, a permission) if one is up.
@@ -539,6 +584,13 @@ final class E2E {
         let row = screenRow(id)
         XCTAssertTrue(row.waitForExistence(timeout: 30), "Home lists screen \(id)", file: file, line: line)
         row.tap()
+        // The first launch's notification permission can come up as the row is tapped: XCUITest's interruption
+        // handler answers it, and the tap then goes to hit point {-1, -1} — nothing opened (a closed Duo, the run's
+        // first test, 2026-12-01). Home's row still in front a moment later: tap it again.
+        if !until(3, { !hittableInWindow(row) }) {
+            dismissSystemAlerts()
+            if hittableInWindow(row) { row.tap() }
+        }
     }
 
     /// An edge swipe: from the left edge (back) or the right (forward),

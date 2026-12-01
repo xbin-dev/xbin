@@ -204,7 +204,7 @@ final class XbinOnboardingTests: XCTestCase {
         let mine = try XCTUnwrap(devices.max { ($0.created ?? 0) < ($1.created ?? 0) })
         try await e.server.removeDevice(mine.id)
         // Back to the foreground: the app refreshes, its device login fails.
-        XCUIDevice.shared.press(.home)
+        e.toBackground()
         e.app.activate()
         let again = e.app.buttons["Sign in again"]
         XCTAssertTrue(again.waitForExistence(timeout: 45), "the sign-in problem bar")
@@ -223,10 +223,12 @@ final class XbinOnboardingTests: XCTestCase {
         password.typeText(e.server.password + "\n")
         XCTAssertTrue(e.app.buttons["Sign in again"].waitForNonExistence(timeout: 60), "signed in again")
         e.dismissSavePassword()
-        // One workspace in the switcher, not two.
-        e.app.buttons["Workspaces"].tap()
+        // One workspace in the switcher, not two. (openSwitcher: the Save
+        // Password sheet, its Not Now just tapped, is still sliding away — a
+        // plain tap on Workspaces landed nowhere, hit point {-1, -1}, on three
+        // simulators, 2026-11-30.)
         let rows = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", e.server.url.host ?? "127.0.0.1"))
-        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(e.openSwitcher(showing: rows.firstMatch))
         e.shot("onboarding-10-replaced")
         XCTAssertEqual(rows.count, 1, "the workspace was replaced, not added twice")
         let now = try await e.server.devices()

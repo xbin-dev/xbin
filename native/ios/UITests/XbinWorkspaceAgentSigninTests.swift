@@ -158,15 +158,8 @@ final class XbinWorkspaceAgentSigninTests: XCTestCase {
         XCTAssertTrue(e.until(15) { send.isEnabled })
         send.tap()
         XCTAssertTrue(e.until(20) { !trust.exists }, "denied with the words")
-        // Start from the row: decided, held by the demo to the sign-in the warning named — back up the list to it (its
-        // frame is checked before its hittability: a row scrolled out of a lazy list has no activation point)
-        let window = e.app.windows.firstMatch.frame
-        var tries = 0
-        while !(start.exists && start.frame.minY > window.minY + 80 && start.frame.maxY < window.maxY - 40), tries < 10 {
-            e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).press(forDuration: 0.05, thenDragTo: e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65)))
-            tries += 1
-        }
-        XCTAssertTrue(start.exists && start.isHittable, "the start's row in reach again")
+        // Start from the row: decided, held by the demo to the sign-in the warning named — back up the list to it
+        e.fuReveal(start, up: true)
         XCTAssertTrue(e.until(15) { start.isEnabled }, "it arms")
         start.tap()
         XCTAssertTrue(e.until(20) { !start.exists }, "started from the row")

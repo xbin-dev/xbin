@@ -146,17 +146,70 @@ extension E2E {
         return element.frame.maxY < bottom + 40 && element.frame.maxY > bottom - 120
     }
 
-    /// Scrolls the sheet in front until `element` can be tapped.
+    /// Scrolls the sheet in front until `element` can be tapped — on a grant
+    /// sheet, wholly inside its scrolling band, not just its middle: a tick
+    /// whose middle sat on the decision bar's top edge took a tap on the
+    /// bar's padding, and nothing was ticked (a plan's line 4, an iPhone,
+    /// 2026-12-01). One taller than the band: its middle well inside. The
+    /// band is read once (the bars don't move as the sheet scrolls): a test
+    /// that times its taps against the arming delay counts on a quick reveal.
     func wsScrollTo(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let sheet = self.element("approval-bar").exists
+        let band = sheet ? wsSheetBand() : .null
         var tries = 0
-        while element.exists, !element.isHittable, tries < 12 {
-            // (a short drag well inside the sheet: never its grabber, never a button)
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
-            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        while element.exists, tries < 12 {
+            if element.isHittable {
+                guard sheet else { break }
+                let f = element.frame, fits = f.height <= band.height
+                if fits ? f.minY >= band.minY - 1 && f.maxY <= band.maxY + 1 : f.midY > band.minY + 20 && f.midY < band.maxY - 20 { break }
+                // (gone up past it: the drags only go down — take it where it can be tapped)
+                if fits ? f.minY < band.minY : f.midY <= band.minY + 20 { break }
+            }
+            let (from, to) = wsSheetDrag(sheet ? band : nil)
             from.press(forDuration: 0.05, thenDragTo: to)
+            settled(element)
             tries += 1
         }
+        if !(element.exists && element.isHittable) { print("xbin-e2e: \(element) not scrolled into reach:\n\(app.debugDescription)"); shot("fail-\(line)") }
         XCTAssertTrue(element.exists && element.isHittable, "\(element) can be scrolled into reach", file: file, line: line)
+    }
+
+    /// The scrolling band of the grant sheet in front: below its trusted
+    /// bar, above its decision bar (its note, sign-in foot, Ask for
+    /// changes…, Deny — the topmost there — less the bar's padding; decided,
+    /// its results' bar). At the largest text size on an iPad it is a band in
+    /// the middle of the window.
+    func wsSheetBand() -> CGRect {
+        let window = app.windows.firstMatch.frame
+        // (the decision bar's parts, or — decided — the results' bar: Undo, Done, the closing line; one query)
+        let ids = ["approval-note", "approval-signed-out", "approval-ask-changes", "approval-deny", "approval-done", "changeset-signin-foot",
+                   "changeset-note", "changeset-ask-changes", "changeset-deny", "changeset-undo", "changeset-done", "changeset-closing",
+                   "wider-note", "wider-deny"]
+        let either = NSPredicate(format: ids.map { "identifier == '\($0)'" }.joined(separator: " OR "))
+        let tops = app.descendants(matching: .any).matching(either).allElementsBoundByIndex
+            .map(\.frame).filter { $0.height > 0 && window.intersects($0) }.map(\.minY)
+        let bar = element("approval-bar").frame
+        let top = bar.height > 0 ? bar.maxY + 16 : window.minY + window.height * 0.25
+        let bottom = tops.min().map { $0 - 28 } ?? window.minY + window.height * 0.9
+        guard bottom - top >= 80 else {
+            return CGRect(x: window.minX, y: window.minY + window.height * 0.25, width: window.width, height: window.height * 0.65)
+        }
+        return CGRect(x: bar.width > 0 ? bar.minX : window.minX, y: top, width: bar.width > 0 ? bar.width : window.width, height: bottom - top)
+    }
+
+    /// A short drag up inside `band` (nil: no grant sheet in front — Needs
+    /// you's list, a card on an iPad whose middle is inside it — 55 % → 35 %
+    /// of the window), never the sheet's grabber or a button. A drag from
+    /// 55 % of the window started on an iPad's decision bar at the largest
+    /// text size and scrolled nothing (2026-12-01).
+    func wsSheetDrag(_ band: CGRect?) -> (XCUICoordinate, XCUICoordinate) {
+        guard let band else {
+            return (app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)), app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+        }
+        let window = app.windows.firstMatch.frame
+        let origin = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+        let from = band.maxY - 16, to = max(band.minY + 16, from - window.height * 0.2)
+        return (origin.withOffset(CGVector(dx: band.midX, dy: from)), origin.withOffset(CGVector(dx: band.midX, dy: to)))
     }
 
     /// `element` is a whole touch target — at least 44 × 44 pt (Apple's
@@ -175,7 +228,8 @@ extension E2E {
     /// can get wrong is an item drawn smaller, or pushed out of view.
     func wsAssertBarItem(_ element: XCUIElement, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
         let f = element.frame, window = app.windows.firstMatch.frame
-        let peer = app.buttons["Workspaces"]
+        // (the switcher in front: on an iPhone Duo a panel kept aside keeps its own in the tree)
+        let peer = barItem("Workspaces") ?? app.buttons["Workspaces"]
         XCTAssertTrue(peer.exists, "\(what): the bar's workspace switcher", file: file, line: line)
         XCTAssertGreaterThanOrEqual(f.height, peer.frame.height - 0.5, "\(what): \(f) against the switcher's \(peer.frame)", file: file, line: line)
         // (a lone glyph — Back on the vertical bar — is narrower than high)
@@ -187,7 +241,7 @@ extension E2E {
     /// D200): its items stacked down the side, the agent's button under the
     /// workspace switcher rather than beside it.
     var wsVerticalBar: Bool {
-        let switcher = app.buttons["Workspaces"].frame
+        let switcher = (barItem("Workspaces") ?? app.buttons["Workspaces"]).frame
         return switcher.height > 0 && wsButton.frame.minY >= switcher.maxY - 1
     }
 

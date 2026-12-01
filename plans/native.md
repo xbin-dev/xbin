@@ -1785,9 +1785,10 @@ ones, and must exercise the whole vocabulary.
 
 **Rendering (§10, §15).** The SwiftUI tint is `accentText` (darkened amber in
 light mode) for text contrast. `split` stacks both panes when compact, like
-the reference renderer; the iPhone Duo APIs sit behind `XBIN_SDK_27_1`
-(off until the 27.1 SDK is on CI: `split`'s ArrangementView, the terminal's
-tabletop). Snapshots render
+the reference renderer; the iPhone Duo APIs (`split`'s ArrangementView,
+the vertical bar, the terminal's tabletop) compile in every build against
+the iOS 27.1 SDK or later and in no other (D275: `#if canImport(SwiftUI,
+_version: 8.0.85)`; until then behind an opt-in `XBIN_SDK_27_1`). Snapshots render
 a hosted offscreen window (ImageRenderer draws UIKit-backed views as
 placeholders). The reference renderer draws pull-to-refresh as a bar button
 and folds swipe actions into a ⋯ popover.

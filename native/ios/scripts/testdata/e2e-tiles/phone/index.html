@@ -15,6 +15,9 @@
 <body>
   <h1>phone-heading</h1>
   <p id="report">viewport ?</p>
+  <!-- A window this tile opens (xbin.window, another tile framed): the app
+       pushes it over the tile's panel (XbinDuoBarTests.test05). -->
+  <button id="window" type="button" onclick="xbin.window({ src: 'apps/wide', title: 'E2E window' })">Open a window</button>
   <script>
     const report = document.getElementById('report');
     const tick = () => {

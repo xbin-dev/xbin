@@ -508,6 +508,13 @@ extension NativeTileRuntime: WKNavigationDelegate, WKScriptMessageHandler {
     }
 }
 
+/// Whether a native tile's first screen took the tile's ⋯ into its own
+/// (``XbinHostMenu``): the screen's bar then leaves its ⋯ out.
+@MainActor @Observable
+final class TileMenuPlace {
+    var merged = false
+}
+
 /// The screen of a native tile: the renderer over the runtime's tree. The
 /// runtime comes from ``NativeRuntimePool`` — warm when the tile's widget
 /// ran it, kept warm after the screen goes — which parks its hidden
@@ -536,6 +543,27 @@ struct NativeTileScreen: View {
     /// The deep link already handed to the runtime (D189): coming back from
     /// a page the tile pushed onto this stack doesn't open it again.
     @State private var handledFragment: String?
+    /// Whether the tile's own first screen holds this screen's ⋯ items.
+    @State private var tileMenu = TileMenuPlace()
+
+    /// The tile's own menu: in the bar's ⋯, or at the end of the tile's first screen's ⋯ (XbinHostMenu).
+    private var hostMenu: XbinHostMenu {
+        let place = tileMenu
+        return XbinHostMenu(items: [
+            .init("Reload", systemImage: "arrow.clockwise") { runtime?.reload() },
+            .init("Open as web page", systemImage: "globe") {
+                AppSettings.setForcesWeb(workspace.id, tile.path, true)
+                fallBack("Showing the web page — the native view is off for this tile.")
+            },
+            // The tile's sessions screen (D132): its tabs and tools.
+            .init("Sessions & tools", systemImage: "rectangle.stack") {
+                workspace.open(.sessions(tile: tile.path, show: .first), in: nav)
+            },
+            .init("New session…", systemImage: "plus.rectangle.on.rectangle") {
+                workspace.open(.sessions(tile: tile.path, show: .launcher), in: nav)
+            },
+        ], merged: { on in if place.merged != on { place.merged = on } })
+    }
 
     var body: some View {
         ZStack {
@@ -545,6 +573,8 @@ struct NativeTileScreen: View {
                     // onto it rather than nesting a stack (D189).
                     XbinTreeView(store: rt.store, send: { rt.call($0) }, services: rt.services,
                                  options: XbinRenderOptions(hostNavigation: true))
+                        // on a phone the tile's first screen takes this screen's ⋯ into a ⋯ of its own
+                        .environment(\.xbinHostMenu, sizeClass == .compact ? hostMenu : nil)
                         .modifier(AttachPickers(picker: rt.hatches.attach.picker))
                         .overlay(alignment: .bottom) { AttachStatusView(flow: rt.hatches.attach) }
                 } else {
@@ -554,22 +584,18 @@ struct NativeTileScreen: View {
         }
         .navigationTitle(Text(verbatim: runtime?.title ?? tile.title))
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button("Reload", systemImage: "arrow.clockwise") { runtime?.reload() }
-                    Button("Open as web page", systemImage: "globe") {
-                        AppSettings.setForcesWeb(workspace.id, tile.path, true)
-                        fallBack("Showing the web page — the native view is off for this tile.")
-                    }
-                    // The tile's sessions screen (D132): its tabs and tools.
-                    Button("Sessions & tools", systemImage: "rectangle.stack") {
-                        workspace.open(.sessions(tile: tile.path, show: .first), in: nav)
-                    }
-                    Button("New session…", systemImage: "plus.rectangle.on.rectangle") {
-                        workspace.open(.sessions(tile: tile.path, show: .launcher), in: nav)
-                    }
-                } label: { Image(systemName: "ellipsis.circle") }
-            }.preferVerticalBar()
+            // The tile's ⋯ — unless, on a phone, the tile's first screen has a ⋯ of its own and took these items into
+            // it: two side by side, beside the way back, the switcher, the screen's own button and the workspace
+            // agent's, left the bar no room and it dropped the screen's title (the agent template's list, 2026-12-01).
+            if !(sizeClass == .compact && runtime?.lifecycle.phase == .live && tileMenu.merged) {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        ForEach(hostMenu.items) { item in
+                            Button(item.title, systemImage: item.systemImage) { item.action() }
+                        }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                }.preferVerticalBar()
+            }
         }
         .onAppear {
             let pool = NativeRuntimePool.shared

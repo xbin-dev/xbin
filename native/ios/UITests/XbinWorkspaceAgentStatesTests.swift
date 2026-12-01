@@ -251,7 +251,9 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
             e.expect(heading, 30, "the start's approval (\(id))")
             XCTAssertEqual(heading.label, "Start a tile agent in Orders?")
             e.expect(chip, 10, "\(id): the mode's tag")
-            XCTAssertEqual(chip.label, "acts without asking", id)
+            // (the Mode row is one element to VoiceOver — ApprovalRow combines its children — and carries the tag's
+            // identifier: "Mode, <the tag>, <the line>…"; a start's picker row keeps the tag an element of its own)
+            XCTAssertTrue(chip.label.hasPrefix("Mode, acts without asking, "), "\(id): the mode's tag first: \(chip.label)")
             XCTAssertFalse(e.containing("asks before acting").exists, "\(id): never that it asks")
             XCTAssertTrue(e.containing("It edits files and runs commands in this tile's sandbox without asking you.").exists)
             XCTAssertEqual(allow.label, "Start", id)
@@ -279,7 +281,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         // …and one xbind says asks: its tag, Start
         e.wsInbox("inbox-request:rq_sess")
         e.expect(heading, 30, "a start in a mode that asks")
-        XCTAssertEqual(chip.label, "asks before acting")
+        XCTAssertTrue(chip.label.hasPrefix("Mode, asks before acting, "), "the mode's tag first: \(chip.label)")
         XCTAssertEqual(allow.label, "Start")
         e.app.buttons.matching(identifier: "approval-later").firstMatch.tap()
     }
@@ -291,7 +293,9 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
     func test06DemoWideningIsArmed() throws {
         let e = try E2E(self)
         e.wsDemo("grants")
-        e.app.launchArguments += ["-XbinAgentArmSeconds", "8", "-XbinAgentGate", "allow"]
+        // (15 s: the reveal of the last choice waits for each drag's fling to settle, and the taps below must come
+        // before the choices arm)
+        e.app.launchArguments += ["-XbinAgentArmSeconds", "15", "-XbinAgentGate", "allow"]
         e.launch()
         e.ensureWorkspace()
         e.goHome()
@@ -309,7 +313,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         call.tap()
         XCTAssertEqual(allow.label, "Allow once", "a tap on an unarmed standing choice chose nothing")
         e.shot("wsagent2-16-widening-unarmed")
-        XCTAssertTrue(e.until(20) { call.isEnabled && tile.isEnabled }, "the standing choices arm a moment later")
+        XCTAssertTrue(e.until(30) { call.isEnabled && tile.isEnabled }, "the standing choices arm a moment later")
         call.tap()
         // (spoken, the button says which "always": the visible words are "Allow always")
         XCTAssertTrue(e.until(10) { allow.label == "Allow always, this exact action" }, "armed, the choice is taken: \(allow.label)")
@@ -327,7 +331,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         // the wider grant's own sheet: one hour, and "until I take it back" armed like Allow
         tile.tap()
         XCTAssertTrue(e.until(10) { allow.label.hasPrefix("Allow every change to") })
-        XCTAssertTrue(e.until(20) { allow.isEnabled }, "Allow arms after the choice")
+        XCTAssertTrue(e.until(30) { allow.isEnabled }, "Allow arms after the choice")
         allow.tap()
         e.expect(e.element("wider-heading"), 15, "the wider grant's second sheet")
         let wHour = e.app.buttons.matching(identifier: "wider-duration-hour").firstMatch
@@ -336,7 +340,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         XCTAssertFalse(wAlways.isEnabled, "“Until I take it back” is not armed when the sheet appears")
         wAlways.tap()
         XCTAssertTrue(wHour.wsSelected, "a tap on it unarmed changes nothing")
-        XCTAssertTrue(e.until(20) { wAlways.isEnabled }, "…it arms a moment later")
+        XCTAssertTrue(e.until(30) { wAlways.isEnabled }, "…it arms a moment later")
         e.app.buttons.matching(identifier: "wider-deny").firstMatch.tap()
         XCTAssertTrue(e.until(10) { !e.element("wider-heading").exists })
         e.app.buttons.matching(identifier: "approval-later").firstMatch.tap()
@@ -353,7 +357,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         start.tap()
         XCTAssertTrue(ask.wsSelected, "a tap on it unarmed changes nothing")
         e.shot("wsagent2-17-prefs-unarmed")
-        XCTAssertTrue(e.until(20) { start.isEnabled }, "it arms a moment later")
+        XCTAssertTrue(e.until(30) { start.isEnabled }, "it arms a moment later")
         start.tap()
         XCTAssertTrue(e.until(10) { start.wsSelected }, "armed, it is taken")
         ask.tap()
@@ -474,7 +478,14 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         }
         XCTAssertTrue(note.exists, "…and whose it is")
         e.shot("wsagent2-19-activity")
-        e.app.buttons["Done"].tap()
+        // On an iPhone Duo the sheet's bar minimizes as the list scrolls down (iOS 27's bar minimization, the system's
+        // own on the Duo's outer screen) and comes back when it scrolls the other way: a short drag back first.
+        let done = e.app.buttons["Done"]
+        if !(done.exists && done.isHittable) {
+            list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
+        }
+        XCTAssertTrue(e.until(10) { done.exists && done.isHittable }, "the sheet's Done")
+        done.tap()
     }
 
     /// The largest text size: nothing of a grant is cut, the rows stack,
@@ -498,9 +509,15 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(allow.frame.minY, deny.frame.maxY - 1, "\(what): stacked, Allow below Deny (\(deny.frame) / \(allow.frame))")
             XCTAssertTrue(deny.isHittable && allow.isHittable, "\(what): both can be reached")
             XCTAssertLessThanOrEqual(allow.frame.maxY, window.maxY, "\(what): Allow is on the screen")
-            // (the sheet's whole width — a phone's screen, an iPad's centred sheet: the same margin on both sides)
-            XCTAssertLessThan(abs(deny.frame.minX - (window.maxX - deny.frame.maxX)), 2, "\(what): full-width buttons (\(deny.frame) in \(window))")
-            if !e.isPad { XCTAssertGreaterThanOrEqual(deny.frame.width, window.width * 0.8, "\(what): full-width buttons") }
+            // (the sheet's whole width — a phone's screen, an iPad's centred sheet: the same margin on both sides; on an
+            // iPhone Duo the sheet stops at the system's vertical bar, at most 90 pt of the window's trailing side)
+            let left = deny.frame.minX - window.minX, right = window.maxX - deny.frame.maxX
+            if e.onDuo {
+                XCTAssertTrue(right >= left - 2 && right <= left + 90, "\(what): full-width buttons up to the vertical bar (\(deny.frame) in \(window))")
+            } else {
+                XCTAssertLessThan(abs(left - right), 2, "\(what): full-width buttons (\(deny.frame) in \(window))")
+            }
+            if !e.isPad { XCTAssertGreaterThanOrEqual(deny.frame.width, (window.width - (e.onDuo ? 90 : 0)) * 0.8, "\(what): full-width buttons") }
             XCTAssertGreaterThanOrEqual(deny.frame.height, 44, "\(what): a full touch target")
         }
 
@@ -767,7 +784,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         let review = e.wsReview(ref)
         e.expect(review, 90, "the request's card, loaded while in reach")
         XCTAssertTrue(review.isEnabled)
-        XCUIDevice.shared.press(.home)
+        e.toBackground()
         _ = e.app.otherElements["xbin-e2e-never"].waitForExistence(timeout: 2)
         e.app.activate()
         let line = e.element("agent-offline")
@@ -932,7 +949,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
                         let back = e.app.buttons.matching(identifier: "panel-back").firstMatch
                         e.wsAssertBarItem(back, "\(state): Back")
                         if e.wsVerticalBar {
-                            XCTAssertLessThanOrEqual(back.frame.width, e.app.buttons["Workspaces"].frame.width + 0.5,
+                            XCTAssertLessThanOrEqual(back.frame.width, (e.barItem("Workspaces") ?? e.app.buttons["Workspaces"]).frame.width + 0.5,
                                                      "\(state): Back as narrow as the vertical bar's other items: \(back.frame)")
                         }
                     }

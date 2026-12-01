@@ -298,6 +298,93 @@ private struct SplitSheetsKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct PushedChromeKey: EnvironmentKey {
+    static let defaultValue: XbinPushedChrome? = nil
+}
+
+/// What the host adds to each screen the tree pushes onto the host's own
+/// stack (``XbinRenderOptions/hostNavigation``: a collapsed `split`'s
+/// detail, a hosted `nav`'s screens; a `nav`'s next screen, not in a sheet)
+/// — the app: its bar's standing items, the workspace agent's button and,
+/// where there is room, the workspace switcher, which a pushed screen
+/// otherwise lacks (a destination has only its own toolbar; on an iPhone
+/// Duo its vertical bar held a lone Back, 2026-11-30). Set it on the host's
+/// NavigationStack: a destination takes its environment from there.
+public struct XbinPushedChrome: Sendable {
+    public let apply: @MainActor @Sendable (AnyView) -> AnyView
+    public init(_ apply: @escaping @MainActor @Sendable (AnyView) -> AnyView) { self.apply = apply }
+}
+
+/// Applies the host's ``XbinPushedChrome`` to a pushed screen, if any —
+/// never in a sheet (`active` false): a sheet's bar is its own.
+struct PushedChrome: ViewModifier {
+    var active = true
+    @Environment(\.xbinPushedChrome) private var chrome
+
+    func body(content: Content) -> some View {
+        if active, let chrome { chrome.apply(AnyView(content)) } else { content }
+    }
+}
+
+/// The host's own menu for the tile — the app's ⋯ on a tile's panel:
+/// Reload, Open as web page, Sessions & tools, New session… — offered to
+/// the tree's first screen. When that screen has a ⋯ of its own in the bar,
+/// the items go at the end of it, a section of their own, and `merged`
+/// says so (the host then leaves its own ⋯ out); `merged(false)` when it
+/// has none. Two ⋯ side by side, with the way back, the switcher, the
+/// screen's own button and the workspace agent's, left a phone's bar no
+/// room and it dropped the screen's title (the agent template's list,
+/// 2026-12-01). Only the screen at the root of the host's stack — not one
+/// pushed over it, not one in a sheet — and only its first toolbar menu.
+/// Set it on the ``XbinTreeView``; a host that keeps its ⋯ sets none.
+public struct XbinHostMenu: @unchecked Sendable {
+    public struct Item: Identifiable {
+        public let title: String
+        public let systemImage: String
+        public let action: @MainActor () -> Void
+        public var id: String { title }
+
+        public init(_ title: String, systemImage: String, action: @escaping @MainActor () -> Void) {
+            self.title = title
+            self.systemImage = systemImage
+            self.action = action
+        }
+    }
+
+    public let items: [Item]
+    /// Whether the root screen holds the items (on its appearance, and
+    /// whenever that changes).
+    public let merged: @MainActor (Bool) -> Void
+
+    public init(items: [Item], merged: @escaping @MainActor (Bool) -> Void) {
+        self.items = items
+        self.merged = merged
+    }
+}
+
+private struct HostMenuKey: EnvironmentKey {
+    static var defaultValue: XbinHostMenu? { nil }
+}
+
+/// The host's items for this one menu (the root screen's first in its bar).
+private struct HostMenuHereKey: EnvironmentKey {
+    static var defaultValue: XbinHostMenu? { nil }
+}
+
+extension EnvironmentValues {
+    /// The host's own menu, for the tree's first screen to take into its ⋯
+    /// (``XbinHostMenu``).
+    public var xbinHostMenu: XbinHostMenu? {
+        get { self[HostMenuKey.self] }
+        set { self[HostMenuKey.self] = newValue }
+    }
+
+    var xbinHostMenuHere: XbinHostMenu? {
+        get { self[HostMenuHereKey.self] }
+        set { self[HostMenuHereKey.self] = newValue }
+    }
+}
+
 extension EnvironmentValues {
     var xbin: XbinRenderContext? {
         get { self[ContextKey.self] }
@@ -317,6 +404,13 @@ extension EnvironmentValues {
     var xbinConfirm: ConfirmHost? {
         get { self[ConfirmKey.self] }
         set { self[ConfirmKey.self] = newValue }
+    }
+
+    /// The host's items for the screens the tree pushes onto its stack
+    /// (``XbinPushedChrome``).
+    public var xbinPushedChrome: XbinPushedChrome? {
+        get { self[PushedChromeKey.self] }
+        set { self[PushedChromeKey.self] = newValue }
     }
 
     /// The images of the tree (``XbinImages``): message thumbnails and

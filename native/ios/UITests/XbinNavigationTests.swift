@@ -183,11 +183,20 @@ extension E2E {
         if open.waitForExistence(timeout: 3) { open.tap() }
     }
 
-    /// Taps the navigation bar's Back (the system's, not the panel's) and
-    /// expects `shown` to be hittable after it; dumps the tree when not.
+    /// The system's Back of the screen in front (not the panel's), once it
+    /// can be tapped: in the navigation bar — or, on an iPhone Duo, in the
+    /// system's vertical bar, which XCUITest lists as a toolbar.
+    func navBack(timeout: TimeInterval = 10) -> XCUIElement? {
+        firstHittable(app.buttons.matching(identifier: "BackButton"), timeout: timeout)
+    }
+
+    /// Taps the bar's Back (the system's, not the panel's) and expects
+    /// `shown` to be hittable after it; dumps the tree when not.
     func tapNavBack(listShows shown: XCUIElement, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
-        let back = app.navigationBars.buttons.matching(identifier: "BackButton").firstMatch
-        XCTAssertTrue(back.waitForExistence(timeout: 10), "the bar's Back", file: file, line: line)
+        guard let back = navBack() else {
+            XCTFail("the bar's Back", file: file, line: line)
+            return
+        }
         back.tap()
         if !(shown.waitForExistence(timeout: 10) && until(10) { shown.isHittable }) {
             print("xbin-nav after Back:\n\(app.debugDescription)")

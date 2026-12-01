@@ -30,19 +30,26 @@ private struct ScreenContent: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
     @Environment(\.xbinNav) private var nav
+    @Environment(\.xbinHostMenu) private var hostMenu
 
     var body: some View {
         let layout = ScreenLayout(node)
         let p = node.props
         let large = ScreenLayout.largeTitle(node, pushed: nav.pushed, inSheet: nav.inSheet)
+        // the host's ⋯ joins this screen's own (XbinHostMenu): the root of the host's stack only
+        let host = nav.pushed || nav.inSheet ? nil : hostMenu
+        let takes = host != nil && ToolbarGroups(layout.toolbar).actions.contains { $0.type == "menu" }
         ScreenBody(node: node, layout: layout)
             .navigationTitle(p.string("title") ?? "")
             .navigationSubtitle(p.string("subtitle") ?? "")
             .navigationBarTitleDisplayMode(large ? .large : .inline)
             .toolbar {
                 ScreenToolbar(toolbar: layout.toolbar, leading: layout.leadingToolbar,
-                              bottom: nav.covered ? nil : layout.bottomToolbar, search: node.value("search") != nil)
+                              bottom: nav.covered ? nil : layout.bottomToolbar, search: node.value("search") != nil,
+                              hostMenu: takes ? host : nil)
             }
+            .onAppear { host?.merged(takes) }
+            .onChange(of: takes) { _, now in host?.merged(now) }
             .modifier(RefreshModifier(node: node))
             .modifier(SearchModifier(node: node))
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -153,6 +160,8 @@ struct ScreenToolbar: ToolbarContent {
     /// The screen searches: on iOS 26+ the search field lives in the bottom
     /// bar, so a bottom toolbar keeps a place for it (else it is pushed out).
     var search = false
+    /// The host's ⋯, for the first menu among the actions (``XbinHostMenu``).
+    var hostMenu: XbinHostMenu?
 
     var body: some ToolbarContent {
         if let leading, !leading.children.isEmpty {
@@ -184,11 +193,15 @@ struct ScreenToolbar: ToolbarContent {
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
         }
+        let firstMenu = groups.actions.first { $0.type == "menu" }
         ToolbarItemGroup(placement: .topBarTrailing) {
             // At their ideal size: a bar item is otherwise measured short
             // and its label truncated ("d…" for a `draft` badge).
-            ForEach(groups.actions) { NodeView(node: $0).fixedSize() }
-                .environment(\.xbinPlacement, .toolbar)
+            ForEach(groups.actions) { item in
+                NodeView(node: item).fixedSize()
+                    .environment(\.xbinHostMenuHere, item === firstMenu ? hostMenu : nil)
+            }
+            .environment(\.xbinPlacement, .toolbar)
         }.preferVerticalBar()
     }
 }

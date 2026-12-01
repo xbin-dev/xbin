@@ -58,6 +58,74 @@ eq "pick-sim: …nor XBIN_SIM" "$(printf '%s\n' "$out" | tail -n 1)" "platform=i
 has "pick-sim: …and says why" "$out" "is the UI tests' own simulator"
 FAKE_SIMCTL_JSON=$tmp/sim-with-e2e.json XBIN_SIM_ENSURE=xbin-e2e run "$S/pick-sim.sh"
 eq "pick-sim: XBIN_SIM_ENSURE still gets it" "$(printf '%s\n' "$out" | tail -n 1)" "platform=iOS Simulator,id=99999999-0000-4000-8000-00000000E2E0"
+# XBIN_SIM_TYPE (XBIN_DUO=1's "iPhone Duo"): a simulator it creates is of
+# that type, on the newest runtime that has it — not the newest iPhone
+python3 - "$td/simctl-typical.json" "$tmp/sim-duo.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+duo = {"name": "iPhone Duo", "identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo", "modelIdentifier": "iPhone19,4", "productFamily": "iPhone"}
+d["devicetypes"].append(duo)
+for r in d["runtimes"]:
+    if r["identifier"].endswith("iOS-27-1"):
+        r["supportedDeviceTypes"].append(duo)
+d["runtimes"].append({"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-28-1", "version": "28.1", "platform": "iOS", "isAvailable": True,
+                      "name": "iOS 28.1", "supportedDeviceTypes": [{"name": "iPhone 19", "identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-19",
+                                                                     "modelIdentifier": "iPhone20,1", "productFamily": "iPhone"}]})
+json.dump(d, open(sys.argv[2], "w"))
+PY
+: >"$FAKE_LOG"
+FAKE_SIMCTL_JSON=$tmp/sim-duo.json XBIN_SIM_ENSURE=xbin-e2e-duo XBIN_SIM_TYPE="iPhone Duo" run "$S/pick-sim.sh"
+eq "pick-sim: XBIN_SIM_TYPE creates that type on the newest runtime that has it" "$rc:$(grep 'simctl create' "$FAKE_LOG")" \
+  "0:xcrun simctl create xbin-e2e-duo com.apple.CoreSimulator.SimDeviceType.iPhone-Duo com.apple.CoreSimulator.SimRuntime.iOS-27-1"
+: >"$FAKE_LOG"
+FAKE_SIMCTL_JSON=$tmp/sim-duo.json XBIN_SIM_ENSURE=xbin-e2e-mine XBIN_SIM_TYPE="iPhone Fold" run "$S/pick-sim.sh"
+has "pick-sim: …a type no runtime has: the rule, and a warning" "$out" "XBIN_SIM_TYPE='iPhone Fold': no available runtime has such a device type"
+# Xcode 27.2 as the Mac mini has it (2026-11-30): the Duo has a runtime of
+# its own, "27.2" as the ordinary one is (listed first here: the tie must not
+# fall to the listing's order), with the "iPhone Duo" CoreSimulator makes for
+# every user; the iPhone 18 Pro is iPhone19,2 — the Duo's generation, and the
+# Duo's name is shorter. Never the rule's, never what a plain create makes.
+python3 - "$tmp/sim-272.json" <<'PY'
+import json, sys
+p18 = {"name": "iPhone 18 Pro", "identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro", "modelIdentifier": "iPhone19,2", "productFamily": "iPhone"}
+duo = {"name": "iPhone Duo", "identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo", "modelIdentifier": "iPhone19,4", "productFamily": "iPhone"}
+rt = lambda i, v, types: {"identifier": "com.apple.CoreSimulator.SimRuntime." + i, "version": v, "platform": "iOS", "isAvailable": True,
+                          "name": "iOS " + v, "supportedDeviceTypes": types}
+dev = lambda name, t, udid: {"name": name, "udid": udid, "isAvailable": True, "deviceTypeIdentifier": t["identifier"], "state": "Shutdown"}
+d = {"devicetypes": [p18, duo],
+     "runtimes": [rt("iOS-27-1", "27.1", [duo]), rt("iOS-27-2-iPhone19-4", "27.2", [duo]), rt("iOS-27-2", "27.2", [p18])],
+     "devices": {"com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4": [dev("iPhone Duo", duo, "DDDDDDDD-0000-4000-8000-000000002724")],
+                 "com.apple.CoreSimulator.SimRuntime.iOS-27-2": [dev("iPhone 18 Pro", p18, "BBBBBBBB-0000-4000-8000-000000002718")]}}
+json.dump(d, open(sys.argv[1], "w"))
+PY
+FAKE_SIMCTL_JSON=$tmp/sim-272.json FAKE_SIM_SDK=27.2 run "$S/pick-sim.sh"
+eq "pick-sim: never an iPhone Duo by the rule (its own iOS 27.2 runtime ties; its name is shorter)" "$rc:$(printf '%s\n' "$out" | tail -n 1)" \
+  "0:platform=iOS Simulator,id=BBBBBBBB-0000-4000-8000-000000002718"
+FAKE_SIMCTL_JSON=$tmp/sim-272.json FAKE_SIM_SDK=27.2 XBIN_SIM="iPhone Duo" run "$S/pick-sim.sh"
+eq "pick-sim: …but XBIN_SIM naming one" "$(printf '%s\n' "$out" | tail -n 1)" "platform=iOS Simulator,id=DDDDDDDD-0000-4000-8000-000000002724"
+: >"$FAKE_LOG"
+FAKE_SIMCTL_JSON=$tmp/sim-272.json FAKE_SIM_SDK=27.2 XBIN_SIM_ENSURE=xbin-e2e-new run "$S/pick-sim.sh"
+eq "pick-sim: a plain create is an iPhone on the ordinary runtime, not the Duo's" "$rc:$(grep 'simctl create' "$FAKE_LOG")" \
+  "0:xcrun simctl create xbin-e2e-new com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-2"
+: >"$FAKE_LOG"
+FAKE_SIMCTL_JSON=$tmp/sim-272.json FAKE_SIM_SDK=27.2 XBIN_SIM_ENSURE=xbin-e2e-duo XBIN_SIM_TYPE="iPhone Duo" run "$S/pick-sim.sh"
+eq "pick-sim: XBIN_SIM_TYPE (XBIN_DUO=1) creates the Duo on its own iOS 27.2 runtime, not on 27.1" "$rc:$(grep 'simctl create' "$FAKE_LOG")" \
+  "0:xcrun simctl create xbin-e2e-duo com.apple.CoreSimulator.SimDeviceType.iPhone-Duo com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4"
+: >"$FAKE_LOG"
+FAKE_SIMCTL_JSON=$tmp/sim-272.json FAKE_SIM_SDK=27.1 XBIN_SIM_ENSURE=xbin-e2e-duo XBIN_SIM_TYPE="iPhone Duo" run "$S/pick-sim.sh"
+eq "pick-sim: …and with an Xcode of the 27.1 SDK, on 27.1" "$rc:$(grep 'simctl create' "$FAKE_LOG")" \
+  "0:xcrun simctl create xbin-e2e-duo com.apple.CoreSimulator.SimDeviceType.iPhone-Duo com.apple.CoreSimulator.SimRuntime.iOS-27-1"
+python3 - "$tmp/sim-272.json" "$tmp/sim-272-old-duo.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+d["devices"]["com.apple.CoreSimulator.SimRuntime.iOS-27-1"] = [{"name": "xbin-e2e-duo", "udid": "DDDDDDDD-0000-4000-8000-000000002714", "isAvailable": True,
+    "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo", "state": "Shutdown"}]
+json.dump(d, open(sys.argv[2], "w"))
+PY
+FAKE_SIMCTL_JSON=$tmp/sim-272-old-duo.json FAKE_SIM_SDK=27.2 XBIN_SIM_ENSURE=xbin-e2e-duo XBIN_SIM_TYPE="iPhone Duo" run "$S/pick-sim.sh"
+eq "pick-sim: XBIN_SIM_ENSURE keeps an existing Duo on its older runtime" "$(printf '%s\n' "$out" | tail -n 1)" \
+  "platform=iOS Simulator,id=DDDDDDDD-0000-4000-8000-000000002714"
+has "pick-sim: …and says a newer runtime has its type" "$out" "xbin-e2e-duo is on iOS 27.1; iOS 27.2 has its device type too"
 XBIN_SIM_ENSURE=xbin-e2e run "$S/pick-sim.sh"
 eq "pick-sim: XBIN_SIM_ENSURE creates a missing device" "$rc:$(printf '%s\n' "$out" | tail -n 1)" \
   "0:platform=iOS Simulator,id=99999999-0000-4000-8000-00000000C0DE"
@@ -158,15 +226,73 @@ eq "ci-lib: XBIN_XCODE → DEVELOPER_DIR in every script (mac-remote.sh build ca
 eq "ci-lib: …a DEVELOPER_DIR already set wins" \
   "$(DEVELOPER_DIR=/x XBIN_XCODE="$tmp/Xcode_27.1.app" bash -c '. "$1/ci-lib.sh" && echo "$DEVELOPER_DIR"' _ "$S")" "/x"
 
-# ---- ci-pick-xcode.sh ------------------------------------------------------
-mkdir -p "$tmp/apps/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk" \
-  "$tmp/apps/Xcode-beta.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.1.sdk"
+# ---- the Xcode: ci-lib.sh's rule, ci-pick-xcode.sh -----------------------
+# The Mac mini today: Xcode 27.0 (selected) and the 27.1 beta beside it.
+reset_env
+X=$tmp/apps
+rm -rf "$X"
+fake_xcode "$X/Xcode.app" 27.0 27A266a 27.0
+fake_xcode "$X/Xcode-beta.app" 27.1 27A9269 27.1
+pick() { XBIN_XCODE_ROOT=$X "$S/ci-pick-xcode.sh" "$@" 2>/dev/null; }
+devdir() { env -u DEVELOPER_DIR XBIN_XCODE_ROOT="$X" "$@" bash -c '. "$1/ci-lib.sh" && echo "${DEVELOPER_DIR:-}"' _ "$S"; }
+eq "ci-pick-xcode: the newest release Xcode, never a beta" "$(pick)" "$X/Xcode.app"
+eq "ci-lib: every script builds with it" "$(devdir)" "$X/Xcode.app/Contents/Developer"
 : >"$GITHUB_ENV"
-eq "ci-pick-xcode: the Xcode with the iOS 27.1 SDK" "$(XBIN_XCODE_ROOT=$tmp/apps "$S/ci-pick-xcode.sh" 27.1)" "$tmp/apps/Xcode-beta.app"
-eq "ci-pick-xcode: …handed to the later steps" "$(cat "$GITHUB_ENV")" "XBIN_XCODE=$tmp/apps/Xcode-beta.app"
+eq "ci-pick-xcode --sdk-min 27.1 --beta (the Duo's): a beta that has the SDK while no release does" \
+  "$(pick --sdk-min 27.1 --beta)" "$X/Xcode-beta.app"
+eq "ci-pick-xcode: …handed to the later steps" "$(cat "$GITHUB_ENV")" "XBIN_XCODE=$X/Xcode-beta.app"
+eq "ci-pick-xcode: …and in the older form" "$(pick 27.1)" "$X/Xcode-beta.app"
 rc=0
-XBIN_XCODE_ROOT=$tmp/apps "$S/ci-pick-xcode.sh" 28.0 >/dev/null 2>&1 || rc=$?
+pick --sdk-min 27.1 >/dev/null || rc=$?
+eq "ci-pick-xcode: no release with that SDK, no --beta → fails" "$rc" 1
+XBIN_XCODE_ROOT=$X run "$S/ci-pick-xcode.sh" 28.0
 eq "ci-pick-xcode: no Xcode with that SDK fails" "$rc" 1
+has "ci-pick-xcode: …listing what there is" "$out" "$X/Xcode-beta.app	27.1	27.1	27A9269	beta"
+: >"$GITHUB_ENV"
+# The owner installs Xcode 27.2 beside them: everything takes it at once.
+fake_xcode "$X/Xcode_27.2.app" 27.2 27B52 27.2
+eq "ci-pick-xcode: Xcode_27.2.app appears → the default, no edits" "$(pick)" "$X/Xcode_27.2.app"
+eq "ci-lib: …every script's" "$(devdir)" "$X/Xcode_27.2.app/Contents/Developer"
+eq "ci-pick-xcode: …and the Duo's (a release has the SDK now)" "$(pick --sdk-min 27.1 --beta)" "$X/Xcode_27.2.app"
+eq "ci-lib: XBIN_XCODE still wins" "$(devdir XBIN_XCODE="$X/Xcode.app")" "$X/Xcode.app/Contents/Developer"
+eq "ci-lib: …and a DEVELOPER_DIR already set" \
+  "$(DEVELOPER_DIR=/x XBIN_XCODE_ROOT=$X bash -c '. "$1/ci-lib.sh" && echo "$DEVELOPER_DIR"' _ "$S")" "/x"
+: >"$GITHUB_ENV"
+XBIN_XCODE_ROOT=$X run "$S/ci-toolchain.sh"
+eq "ci-toolchain: runs with it" "$rc" 0
+has "ci-toolchain: says what it builds with" "$out" \
+  "builds with: Xcode 27.2 (27B52, release) at $X/Xcode_27.2.app, iOS SDK 27.2: the iPhone Duo code is in"
+has "ci-toolchain: lists the Xcodes, the beta and the one it builds with" "$out" "$X/Xcode_27.2.app 27.2 27.2 27B52 release  <- builds"
+has "ci-toolchain: …the beta" "$out" "$X/Xcode-beta.app 27.1 27.1 27A9269 beta"
+eq "ci-toolchain: hands it to the job's later steps" "$(cat "$GITHUB_ENV")" "DEVELOPER_DIR=$X/Xcode_27.2.app/Contents/Developer"
+has "ci-toolchain: …and to the summary" "$(cat "$GITHUB_STEP_SUMMARY")" "**Builds with:** Xcode 27.2 (27B52, release)"
+XBIN_XCODE_ROOT=$X XBIN_XCODE=$X/Xcode.app run "$S/ci-toolchain.sh"
+has "ci-toolchain: an Xcode without the 27.1 SDK says the Duo code is out" "$out" \
+  "iOS SDK 27.0: no iPhone Duo code (it needs the iOS 27.1 SDK or later)"
+# …or replaces Xcode.app with it
+rm -rf "$X/Xcode_27.2.app" "$X/Xcode.app"
+fake_xcode "$X/Xcode.app" 27.2 27B52 27.2
+eq "ci-pick-xcode: a replaced Xcode.app" "$(pick)" "$X/Xcode.app"
+# A hosted runner's names: links, _beta, and 27.10 after 27.9.
+H=$tmp/hosted
+rm -rf "$H"
+fake_xcode "$H/Xcode_27.0.app" 27.0 27A266a 27.0
+ln -s "$H/Xcode_27.0.app" "$H/Xcode.app"
+fake_xcode "$H/Xcode_27.1_beta.app" 27.1 27A9269 27.1
+ln -s "$H/Xcode_27.1_beta.app" "$H/Xcode_27.1.app"
+fake_xcode "$H/Xcode_27.2_beta.app" 27.2 27B5019j 27.2
+eq "ci-pick-xcode, hosted: the release itself, not the link to it" "$(XBIN_XCODE_ROOT=$H "$S/ci-pick-xcode.sh" 2>/dev/null)" "$H/Xcode_27.0.app"
+eq "ci-pick-xcode, hosted: a link to a beta is a beta; the Duo's is the newest beta" \
+  "$(XBIN_XCODE_ROOT=$H "$S/ci-pick-xcode.sh" --sdk-min 27.1 --beta 2>/dev/null)" "$H/Xcode_27.2_beta.app"
+fake_xcode "$H/Xcode_27.9.app" 27.9 27J1 27.9
+fake_xcode "$H/Xcode_27.10.app" 27.10 27K1 27.10
+eq "ci-pick-xcode: versions compare as numbers (27.10 after 27.9)" "$(XBIN_XCODE_ROOT=$H "$S/ci-pick-xcode.sh" 2>/dev/null)" "$H/Xcode_27.10.app"
+eq "ci_xcode_beta: by its name or its link's target" \
+  "$(for a in Xcode_27.1.app Xcode_27.1_beta.app Xcode.app Xcode_27.10.app; do lib ci_xcode_beta "$H/$a" && echo beta || echo release; done | tr '\n' ' ')" \
+  "beta beta release release "
+eq "ci_plist_string: an XML plist's string" "$(lib ci_plist_string "$H/Xcode_27.2_beta.app/Contents/version.plist" ProductBuildVersion)" 27B5019j
+eq "ci_duo_sdk: 27.1 and later" "$(for v in 27.0 27.0.1 27.1 27.2 28.0; do lib ci_duo_sdk "$v" && printf '%s+ ' "$v" || printf '%s- ' "$v"; done)" \
+  "27.0- 27.0.1- 27.1+ 27.2+ 28.0+ "
 : >"$GITHUB_ENV"
 
 # ---- ci-swift-test.sh ----------------------------------------------------
@@ -217,9 +343,9 @@ XBIN_SIGNING=adhoc XBIN_CI_DERIVED=$tmp/dd run "$S/ci-build-app.sh" "$dest"
 has "ci-build-app: XBIN_SIGNING=adhoc signs to run locally; DerivedData and SwiftPM dirs follow XBIN_CI_DERIVED" "$(cat "$FAKE_LOG")" \
   "-derivedDataPath $tmp/dd/app -clonedSourcePackagesDirPath $tmp/dd/SourcePackages -resultBundlePath $RUNNER_TEMP/xbin-ci/app-build.xcresult -skipMacroValidation -skipPackagePluginValidation -IDEBuildingContinueBuildingAfterErrors=YES COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER="
 : >"$FAKE_LOG"
-XBIN_SWIFT_CONDITIONS=" XBIN_SDK_27_1  XBIN_OTHER " run "$S/ci-build-app.sh" "$dest"
+XBIN_SWIFT_CONDITIONS=" XBIN_ONE  XBIN_OTHER " run "$S/ci-build-app.sh" "$dest"
 has "ci-build-app: XBIN_SWIFT_CONDITIONS adds compilation conditions to the target's own" "$(cat "$FAKE_LOG")" \
-  "COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=\$(inherited) XBIN_SDK_27_1 XBIN_OTHER"
+  "COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=\$(inherited) XBIN_ONE XBIN_OTHER"
 : >"$FAKE_LOG"
 run "$S/ci-build-app.sh" "$dest"
 hasnt "ci-build-app: …and nothing without it" "$(cat "$FAKE_LOG")" "SWIFT_ACTIVE_COMPILATION_CONDITIONS"
@@ -256,6 +382,25 @@ eq "xcbeautify: one without --renderer runs plain" "$(grep '^xcbeautify' "$FAKE_
 : >"$FAKE_LOG"
 GITHUB_ACTIONS="" run "$S/ci-build-app.sh" "$dest"
 eq "xcbeautify: outside Actions runs plain" "$rc:$(grep '^xcbeautify' "$FAKE_LOG")" "0:xcbeautify "
+# The iPhone Duo code: with the iOS 27.1 SDK or later the build has it by
+# itself, and the step checks the product for it.
+reset_env
+export FAKE_SCHEMES="Xbin"
+prod=$RUNNER_TEMP/xbin-derived/app/Build/Products/Debug-iphonesimulator
+DEVELOPER_DIR=$H/Xcode_27.0.app/Contents/Developer FAKE_APP_PRODUCTS=$prod run "$S/ci-build-app.sh" "$dest"
+eq "ci-build-app, iOS SDK 27.0: builds" "$rc" 0
+has "ci-build-app, iOS SDK 27.0: …and says the Duo code is out" "$(cat "$GITHUB_STEP_SUMMARY")" "No iPhone Duo code: the iOS SDK is 27.0, the Duo's needs 27.1."
+rm -rf "$RUNNER_TEMP/xbin-derived"
+: >"$GITHUB_STEP_SUMMARY"
+DEVELOPER_DIR=$H/Xcode_27.2_beta.app/Contents/Developer FAKE_APP_PRODUCTS=$prod run "$S/ci-build-app.sh" "$dest"
+eq "ci-build-app, iOS SDK 27.2: builds" "$rc" 0
+has "ci-build-app, iOS SDK 27.2: …with the Duo code in, no setting" "$(cat "$GITHUB_STEP_SUMMARY")" "The iPhone Duo code is in (iOS SDK 27.2)."
+hasnt "ci-build-app, iOS SDK 27.2: …no compilation condition for it" "$(cat "$FAKE_LOG")" "SWIFT_ACTIVE_COMPILATION_CONDITIONS"
+rm -rf "$RUNNER_TEMP/xbin-derived"
+FAKE_DUO_BROKEN=1 DEVELOPER_DIR=$H/Xcode_27.2_beta.app/Contents/Developer FAKE_APP_PRODUCTS=$prod run "$S/ci-build-app.sh" "$dest"
+eq "ci-build-app: an SDK with the Duo's APIs and a build without its code fails" "$rc" 1
+has "ci-build-app: …saying the gate no longer matches" "$out" "::error::the iOS SDK is 27.2, yet the app has no iPhone Duo code"
+rm -rf "$RUNNER_TEMP/xbin-derived"
 rm -f "$repo/native/ios/project.yml"
 rm -rf "$repo/native/ios/Xbin.xcodeproj"
 
@@ -282,9 +427,9 @@ eq "ci-snapshots: PNGs where ios.yml uploads them" "$(find "$RUNNER_TEMP/snapsho
 isdir "ci-snapshots: xcresult where ios.yml uploads it" "$RUNNER_TEMP/xbin-ci/snapshots-test.xcresult"
 has "ci-snapshots: summary counts PNGs" "$(cat "$GITHUB_STEP_SUMMARY")" "3 PNG in the snapshots artifact"
 : >"$FAKE_LOG"
-XBIN_SWIFT_CONDITIONS=XBIN_SDK_27_1 run "$S/ci-snapshots.sh" "$dest"
+XBIN_SWIFT_CONDITIONS=XBIN_ONE run "$S/ci-snapshots.sh" "$dest"
 has "ci-snapshots: XBIN_SWIFT_CONDITIONS reaches the renderer's tests" "$(cat "$FAKE_LOG")" \
-  "CODE_SIGNING_ALLOWED=NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=\$(inherited) XBIN_SDK_27_1"
+  "CODE_SIGNING_ALLOWED=NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=\$(inherited) XBIN_ONE"
 : >"$FAKE_LOG"
 FAKE_XCODEBUILD_STATUS=65 run "$S/ci-snapshots.sh" "$dest"
 eq "ci-snapshots: a failing test fails the step" "$rc" 65

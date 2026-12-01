@@ -78,10 +78,20 @@ let package = Package(
     ]
 )
 EOF
-cd "$out" && swift build
+# The stub SwiftUI tells which SDK it stands for as the real one does, by its
+# module version — the iPhone Duo code's gate is `canImport(SwiftUI,
+# _version: 8.0.85)` (VerticalBar.swift, D275): 8.0.84 is the iOS 27.0 SDK's,
+# 8.0.85 the 27.1 SDK's. (A module without one would pass the gate, with a
+# warning.) -Xswiftc reaches every module; only SwiftUI's version is read.
+sdk27_0="-Xswiftc -user-module-version -Xswiftc 8.0.84"
+sdk27_1="-Xswiftc -user-module-version -Xswiftc 8.0.85"
+# shellcheck disable=SC2086 # the flags, split on purpose
+cd "$out" && swift build $sdk27_0
 # …and the snapshot tests as the hosted XbinSnapshotTests compile them.
-swift build -Xswiftc -DXBIN_SNAPSHOT_HOST
-# …and the views as an iOS 27.1 SDK build would (XBIN_SDK_27_1: the iPhone
-# Duo's ArrangementView, vertical bar and trait, stubbed as the 27.1 SDK
-# declares them, D200).
-swift build -Xswiftc -DXBIN_SDK_27_1
+# shellcheck disable=SC2086
+swift build $sdk27_0 -Xswiftc -DXBIN_SNAPSHOT_HOST
+# …and the views as an iOS 27.1 SDK build compiles them (the iPhone Duo's
+# ArrangementView, vertical bar and trait, stubbed as the 27.1 SDK declares
+# them, D200).
+# shellcheck disable=SC2086
+swift build $sdk27_1

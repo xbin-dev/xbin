@@ -858,7 +858,8 @@ shows your web page when the tree uses them.
   a document beside the conversation it belongs to, which stays live in the
   other half — instead of a list column beside the detail (the second keeps
   at least 480 points: on an iPad in portrait it gets a little more); on an open
-  iPhone Duo one column each side of the hinge. The person drags the bar
+  iPhone Duo one column each side of the hinge (app builds made with the
+  iOS 27.1 SDK or later; an earlier build lays them out as an iPad does). The person drags the bar
   between them to any other ratio (each side keeps at least 280 points;
   the tile isn't told). The bar's sidebar button
   hides the first column, as for a list (`columns`). Compact, it collapses

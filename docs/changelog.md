@@ -10,8 +10,65 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-01
+
+- **The iOS app: on a phone, a native tile's screen with a ⋯ of its own
+  keeps its title** (D275). Beside the way back, the workspace switcher,
+  the screen's own button and the workspace agent's, the tile's ⋯ (Reload,
+  Open as web page, Sessions & tools, New session…) next to the screen's
+  own ⋯ left a phone's bar no room, and the bar dropped the title — the
+  agent template's conversation list showed no "Agent" since the workspace
+  agent's button came (D233). On a phone (a compact width) those four items
+  now go at the end of the tile's first screen's ⋯, as a section of their
+  own, and the bar has one ⋯; a screen without a ⋯ of its own (the native
+  counter), an iPad and the web view keep the tile's ⋯ as before. Nothing
+  changes for tiles.
+- **The iOS app: at the accessibility text sizes the workspace agent's
+  approval sheets are a page on an iPad** (D275). The default card left a
+  band of two or three lines between the sheet's trusted bar and its
+  buttons, both grown with the text, to read a request through. Below those
+  sizes, and on a phone, the sheets are as before.
+- **The iOS app: on a phone, a coding-agent session keeps the workspace
+  agent's button in its bar** (D275, D233). The bar of a tile's sessions
+  screen on an agent tab — the switcher, the way back, the session's model
+  and mode button and its ⋯ — had no room left for the workspace agent's
+  button, and the system tucked it into its own overflow ⋯. The agent's
+  button now stays longest (then the way back): the session's model and
+  mode button and its ⋯ (Full screen, Terminal on this tile, End session)
+  go into the overflow ⋯ instead, one tap further. Where the bar has room
+  (an iPad, a terminal tab) nothing changes.
+- **The iOS app: after a device is removed from a workspace, signing in
+  again works at once** (D275). Back in front, the app's requests each
+  asked to sign in with the removed device — four or five refused attempts
+  together, which xbind's sign-in throttle counts against the address: at
+  five, the person's own password, typed into "Sign in again" within 30 s,
+  was refused as "too many attempts". The app now asks once and takes the
+  answer for the rest; enrolling again signs in as before.
+- **The iOS app: on a closed iPhone Duo a swipe from the screen's right
+  edge goes forward again** (D275), to the tile a swipe back left aside.
+  The system's vertical bar sits between the panels and that edge, and a
+  swipe that began over it was refused. Elsewhere nothing changes.
+
 ## 2026-11-30
 
+- **The iOS app: the iPhone Duo's vertical bar is in every build made with
+  an Xcode that has the iOS 27.1 SDK or later** (D275). The Duo code (D200:
+  the bar's controls down the screen's side, the two panes either side of
+  the hinge, a `split` and the workspace agent's pane there, the terminal on
+  a folded Duo) was compiled only when a build asked for it, and every
+  TestFlight build so far was made with Xcode 27.0 — so on a Duo those
+  builds left the bar to the system. Now the code follows the SDK the app
+  is built against, with no setting, and the build scripts use the newest
+  release Xcode installed, so the first TestFlight build made with Xcode
+  27.2 has it. Checked screen by screen on the Duo simulator: with the
+  keyboard up the vertical bar keeps the workspace agent's button (and then
+  Back) while the rest folds into its ⋯, and a screen's Edit and Done are
+  glyphs there. On every device, a screen a native tile pushes (a `split`'s
+  detail, a `nav`'s next screen) or a tile's `xbin.window` now keeps the
+  workspace agent's button beside its Back, and the workspace switcher where
+  the bar has room for it (a Duo's vertical bar, an iPad): a phone's top bar
+  keeps the screen's title instead. Nothing changes for tiles; an older
+  build on a Duo behaves as before.
 - **Stopping xbind: a backend's files stay up while it saves; the unit
   stops xbind first** (D274;
   [isolation.md](/docs/isolation.md#the-backend-sandbox-runtime-plane),

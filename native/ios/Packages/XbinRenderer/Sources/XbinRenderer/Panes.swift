@@ -11,7 +11,7 @@ import UIKit
 /// the agent opens). The secondary takes `fraction` of the width, at least
 /// `minSecondary` and never so much that the primary drops under
 /// `minPrimary`. Where the system draws its vertical bar — an open Duo
-/// (D200; iOS 27.1, compiled with `XBIN_SDK_27_1`) — the panes are halves,
+/// (D200; built with the iOS 27.1 SDK or later, VerticalBar.swift) — the panes are halves,
 /// one each side of the hinge. (The Duo simulator boots closed — a compact
 /// width, the agent a sheet — and no test can open it: built, not run.)
 public struct XbinTwoPanes<Primary: View, Secondary: View>: View {
@@ -56,9 +56,9 @@ public struct XbinTwoPanes<Primary: View, Secondary: View>: View {
         return max(0, min(max(total * fraction, minSecondary), most))
     }
 
-    /// Reports an open Duo into ``verticalBar`` (nothing without the 27.1 SDK).
+    /// Reports an open Duo into ``verticalBar`` (nothing built with an SDK older than 27.1).
     @ViewBuilder private var probe: some View {
-        #if XBIN_SDK_27_1
+        #if canImport(SwiftUI, _version: 8.0.85) // the iOS 27.1 SDK or later (VerticalBar.swift)
         if #available(iOS 27.1, *) {
             VerticalBarProbe(present: $verticalBar).frame(width: 0, height: 0).accessibilityHidden(true)
         }

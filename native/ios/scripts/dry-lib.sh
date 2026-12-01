@@ -123,13 +123,41 @@ cat >"$bin/xcodebuild" <<'SH'
 # -license, -checkFirstLaunchStatus, -runFirstLaunch, -list, and the build
 # actions (build, test, build-for-testing, test-without-building)
 echo "xcodebuild $*" >>"$FAKE_LOG"
+# Which Xcode: DEVELOPER_DIR's when it is a fake_xcode (its version.plist
+# and iOS SDK directories), else Xcode 27.0 (27A5000a); FAKE_SDK overrides
+# the SDK either way.
+xv=27.0 xb=27A5000a xs=27.0
+if [ -n "${DEVELOPER_DIR:-}" ] && [ -f "$DEVELOPER_DIR/../version.plist" ]; then
+  xv=$(sed -n '/CFBundleShortVersionString/{n;s/.*<string>\(.*\)<\/string>.*/\1/p;}' "$DEVELOPER_DIR/../version.plist")
+  xb=$(sed -n '/ProductBuildVersion/{n;s/.*<string>\(.*\)<\/string>.*/\1/p;}' "$DEVELOPER_DIR/../version.plist")
+  for d in "$DEVELOPER_DIR"/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS[0-9]*.sdk; do
+    [ -d "$d" ] || continue
+    xs=${d##*/iPhoneOS}
+    xs=${xs%.sdk}
+  done
+fi
+xs=${FAKE_SDK:-$xs}
+# duo_bin <file>: a built binary — with the iPhone Duo code's symbol when the
+# SDK is 27.1 or later, as the real gate does (FAKE_DUO_BROKEN=1: a gate
+# that stopped matching)
+duo_bin() {
+  mkdir -p "$(dirname "$1")"
+  if [ "${FAKE_DUO_BROKEN:-0}" != 1 ] && [ "$(printf '%s\n27.1\n' "$xs" | sort -t. -k1,1n -k2,2n | head -n 1)" = 27.1 ]; then
+    printf 'bin $s7SwiftUI14ToolbarContentPAAE12axisBehavior bin' >"$1"
+  else
+    printf 'bin' >"$1"
+  fi
+}
 case "$1" in
--version) printf 'Xcode 27.0\nBuild version 27A5000a\n'; exit 0 ;;
+-version)
+  # -version -sdk iphoneos SDKVersion: the SDK's version alone
+  if [ "${2:-}" = -sdk ]; then echo "$xs"; else printf 'Xcode %s\nBuild version %s\n' "$xv" "$xb"; fi
+  exit 0 ;;
 -downloadComponent)
   [ "${FAKE_DOWNLOAD_STATUS:-0}" = 0 ] && [ "${FAKE_STATEFUL:-0}" = 1 ] && touch "$FAKE_STATE/metal"
   exit "${FAKE_DOWNLOAD_STATUS:-0}" ;;
 -downloadPlatform)
-  [ "${FAKE_STATEFUL:-0}" = 1 ] && fake-simjson add-runtime "$FAKE_SIMCTL_JSON" "${FAKE_SDK:-27.0}"
+  [ "${FAKE_STATEFUL:-0}" = 1 ] && fake-simjson add-runtime "$FAKE_SIMCTL_JSON" "$xs"
   exit "${FAKE_PLATFORM_STATUS:-0}" ;;
 -license)
   if [ "${2:-}" = accept ]; then touch "$FAKE_STATE/license"; exit 0; fi
@@ -140,7 +168,7 @@ case "$1" in
   exit "${FAKE_FIRSTLAUNCH_STATUS:-0}" ;;
 -runFirstLaunch) touch "$FAKE_STATE/firstlaunch"; exit 0 ;;
 -showsdks)
-  v=${FAKE_SDK:-27.0}
+  v=$xs
   printf 'iOS SDKs:\n\tiOS %s                      \t-sdk iphoneos%s\n\niOS Simulator SDKs:\n\tSimulator - iOS %s          \t-sdk iphonesimulator%s\n' "$v" "$v" "$v" "$v"
   exit 0 ;;
 -list)
@@ -172,7 +200,7 @@ if [ "${FAKE_STRICT_SCHEMES:-0}" = 1 ] && [ -n "$scheme" ]; then
 fi
 # archive leaves the .xcarchive, -exportArchive an .ipa (unless FAKE_NO_IPA=1)
 if [ "${FAKE_XCODEBUILD_STATUS:-0}" = 0 ]; then
-  [ "$action" = archive ] && [ -n "$archive" ] && mkdir -p "$archive/Products/Applications/Xbin.app"
+  [ "$action" = archive ] && [ -n "$archive" ] && duo_bin "$archive/Products/Applications/Xbin.app/Xbin"
   [ "$action" = -exportArchive ] && [ -n "$export" ] && [ "${FAKE_NO_IPA:-0}" = 0 ] && mkdir -p "$export" && printf 'IPA' >"$export/Xbin.ipa"
 fi
 echo "env SNAPSHOT_DIR=${TEST_RUNNER_SNAPSHOT_DIR:-} FIXTURES_DIR=${TEST_RUNNER_FIXTURES_DIR:-}" >>"$FAKE_LOG"
@@ -195,6 +223,7 @@ if [ "$action" = test-without-building ] && [ "${FAKE_E2E_PNGS:-0}" -gt 0 ] && [
 fi
 if [ "$action" = build ] && [ -n "${FAKE_APP_PRODUCTS:-}" ]; then
   mkdir -p "$FAKE_APP_PRODUCTS/Xbin.app"
+  duo_bin "$FAKE_APP_PRODUCTS/Xbin.app/Xbin.debug.dylib"
 fi
 exit "${FAKE_XCODEBUILD_STATUS:-0}"
 SH
@@ -450,6 +479,30 @@ SH
 chmod +x "$bin"/*
 export PATH="$bin:$PATH"
 
+# fake_xcode <dir> <version> <build> <iOS SDK> — an Xcode as the scripts look
+# at one: Contents/version.plist (XML, as Xcode's) and the SDK's directory;
+# the fake xcodebuild answers for it when DEVELOPER_DIR points into it.
+fake_xcode() {
+  mkdir -p "$1/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS$4.sdk" \
+    "$1/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator$4.sdk"
+  cat >"$1/Contents/version.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>BuildVersion</key>
+	<string>2</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$2</string>
+	<key>ProductBuildVersion</key>
+	<string>$3</string>
+	<key>ProjectName</key>
+	<string>IDEApplication</string>
+</dict>
+</plist>
+EOF
+}
+
 # A scratch tree: the scripts at their real path, so XBIN_REPO resolves here.
 repo=$tmp/repo
 mkdir -p "$repo/native/ios/scripts" "$repo/native/fixtures"
@@ -473,7 +526,7 @@ reset_env() {
   : >"$FAKE_LOG"
   rm -rf "$FAKE_STATE"
   mkdir -p "$FAKE_STATE"
-  unset XBIN_SIM XBIN_SIM_ENSURE XBIN_XCODE DEVELOPER_DIR TEST_RUNNER_SNAPSHOT_DIR TEST_RUNNER_FIXTURES_DIR \
+  unset XBIN_SIM XBIN_SIM_ENSURE XBIN_SIM_TYPE XBIN_XCODE XBIN_DUO FAKE_DUO_BROKEN FAKE_SDK DEVELOPER_DIR TEST_RUNNER_SNAPSHOT_DIR TEST_RUNNER_FIXTURES_DIR \
     XBIN_CI_OUT XBIN_CI_DERIVED XBIN_CI_SPM XBIN_CI_CACHE XBIN_CI_CACHE_ROOT XBIN_CI_CACHE_VERSION XBIN_CI_TOOLS \
     RUNNER_ENVIRONMENT RUNNER_NAME XBIN_SIGNING XBIN_SWIFT_CONDITIONS XBIN_E2E_URL XBIN_E2E_USER XBIN_E2E_PASSWORD XBIN_E2E_ERASE XBIN_E2E_ONLY \
     TEST_RUNNER_E2E_DIR FAKE_SCHEMES FAKE_STRICT_SCHEMES FAKE_PNGS FAKE_E2E_PNGS FAKE_ATTACH FAKE_XCODEBUILD_STATUS FAKE_BOOT_STATUS \
@@ -486,6 +539,9 @@ reset_env() {
     GITHUB_EVENT_PATH RUNNER_NAME XBIN_CI_USER XBIN_RELEASE_USER XBIN_DEV_USER XBIN_CI_REPO GITHUB_REPOSITORY \
     GITHUB_WORKFLOW_REF FAKE_GH_APPROVAL FAKE_PGREP FAKE_PGREP_MATCH XBIN_RUNNER_DIR
   export XCBEAUTIFY=0 # off unless a case turns it on
+  # where Xcodes are (ci-lib.sh): none, unless a case makes some (fake_xcode)
+  mkdir -p "$tmp/no-xcodes"
+  export XBIN_XCODE_ROOT=$tmp/no-xcodes
   export XBIN_SOCKETFILTERFW=$bin/socketfilterfw XBIN_SSHD_CONFIG=$tmp/sshd/sshd_config
   mkdir -p "$tmp/sshd/sshd_config.d"
   printf 'Include /etc/ssh/sshd_config.d/*\nUsePAM yes\n' >"$tmp/sshd/sshd_config"

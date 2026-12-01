@@ -3847,3 +3847,246 @@ here: cut from the old end, never reword.
     VMM gets SIGTERM directly) — not measured; a unit written by hand
     keeps the old KillMode until its operator adds the two lines
     (install.md says which).
+- **D275 — The iPhone Duo code follows the SDK the app is built against;
+  the scripts build with the newest release Xcode (2026-11-30; D200,
+  native/AGENTS.md §4 "The Xcode" and Mac mini → "A new Xcode").** The
+  owner: "can you update iOS sdk to .1 (.2 now?) so that Duo sidebar
+  controls work properly?" The Duo code (D200: the bar items that prefer
+  the vertical bar, the hinge's panes, the folded terminal) sat behind an
+  opt-in `XBIN_SDK_27_1` that only the `duo` job and `XBIN_DUO=1` passed,
+  and `release-build.sh` used the selected Xcode, 27.0: no TestFlight build
+  had any of it, and on a Duo the bar showed whatever the system does with
+  an app that says nothing.
+  - **The gate is the SDK's own SwiftUI version:** `#if canImport(SwiftUI,
+    _version: 8.0.85)` at each gated place (VerticalBar.swift, Panes.swift,
+    Navigation.swift, TerminalTabletop.swift), `#available(iOS 27.1, *)`
+    inside as before. SwiftUI's swiftinterface carries
+    `-user-module-version` 8.0.84.1.104 in the iOS 27.0 SDK (Xcode 27.0,
+    27A266a) and 8.0.85.27 in 27.1's (27A9269), and later SDKs only
+    higher; the compiler reads it from whatever SDK the build uses. Checked
+    on the Mac mini: under Xcode 27.0 the gated code is out and the app
+    builds; under the 27.1 beta it is in (`axisBehavior` among the Debug
+    build's symbols) — through xcodebuild's explicit module builds, the
+    packages included. So the app target and the packages, every script,
+    CI and a Build in Xcode's own window agree with no setting.
+    Rejected: a build setting the scripts compute from `xcodebuild -version
+    -sdk iphoneos SDKVersion` (it reaches a package only from an xcodebuild
+    command line; Xcode's own Build would lose the Duo code), an xcconfig
+    `SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphoneos27.1*]` (the same reach,
+    and every later SDK listed by name), `#if compiler(…)` (Xcode 27.0 and
+    27.1 ship the same Swift, 6.4.0.34.1), requiring the 27.1 SDK (nothing
+    would build until Xcode 27.2 is on the Mac mini, and the hosted
+    runner's newest release is still 27.0). Watch-outs: `_version` is an
+    underscored spelling (since Swift 5.8; unchanged through 6.4); a module
+    without a version passes the gate with a warning — so a misread SDK
+    fails loudly on 27.0 (the APIs are missing) rather than dropping the
+    code on 27.1 — and the stubchecks build their stub SwiftUI with
+    `-user-module-version` 8.0.84, or 8.0.85 for their 27.1 pass. A build
+    proves it: `ci-build-app.sh` and `release-build.sh` fail when the SDK is
+    27.1 or later and the built binary lacks `axisBehavior`
+    (`ci_duo_linked`); release-build stops before the export, so such an
+    archive never reaches App Store Connect.
+  - **The Xcode:** every script (ci-lib.sh) builds with `XBIN_XCODE`, else
+    the newest release Xcode under `/Applications` (newest iOS SDK, then
+    version), whatever xcode-select names — so Xcode 27.2 unpacked beside
+    27.0 is used from the next run on, by CI, `mac-remote.sh`,
+    `release-build.sh`, with no edit; xcode-select stays the admin's, moved
+    once the new Xcode has proven itself (`mac-setup.sh` now sets it only
+    when it names no Xcode, and warns otherwise). A beta is known by its
+    name only — the 27.1 beta has the release's `LicenseInfo.plist` type
+    (GM), version keys and icon, so nothing inside tells — and is never the
+    default; `release-build.sh` refuses one up front (`--allow-beta-xcode`
+    for a build nobody uploads: App Store Connect refuses it anyway).
+    `XBIN_DUO=1` and the `duo` job take the newest Xcode with the 27.1 SDK
+    (`ci-pick-xcode.sh --sdk-min 27.1 --beta`): the default once it has it,
+    until then the beta; a Duo simulator is made as a Duo whatever newer
+    iPhones a runtime brings (`XBIN_SIM_TYPE`).
+  - **On a Duo, screen by screen** (the iOS 27.1 simulator's Duo, closed —
+    its outer display, which has the vertical bar; `XbinDuoBarTests`, with
+    the 27.1 beta). Right already: Home (switcher, the agent's button, the
+    search folded into a button at the bar's foot), a screen, a web tile and
+    a native tile (switcher and Back, then ⋯ and the agent's button; the ⋯
+    menus open from the bar), the terminal and an agent session without the
+    keyboard, the switcher (its panel stops at the bar), Settings and Needs
+    you (sheets with their own Done), the workspace agent's sheet (Close and
+    the shield in the sheet's own vertical bar), an approval (its sheet and
+    trusted bar stop at the bar). Fixed: (1) with the software keyboard up
+    the vertical bar has room for three places (a terminal) or two (an agent
+    session's composer): the system folded the panel's ⋯ *and the agent's
+    button* into its overflow ⋯ — `preferVerticalBar(hold:)` now gives the
+    agent's button the highest `visibilityPriority` (iOS 27.0 SDK) and the
+    way back (Back, Home) a high one, so the switcher and the panel's own
+    items fold first, then Back, never the agent's button; (2) a screen a native tile pushes onto the panel's
+    stack (a collapsed split's detail, a nav's next screen, a window) had
+    only the system's Back — no switcher, no agent's button: the renderer
+    now applies the host's `XbinPushedChrome` to such screens, and the app
+    gives them the switcher and the agent's button (on every iPhone, not
+    only a Duo); (3) a screen's Edit and Done are glyphs on the vertical bar
+    (Done's word filled its capsule; a larger text size would spill it, as
+    Back's name did before D200's follow-up). Unverified: an open or
+    book-posed Duo (no tool sets the pose — `xcrun simctl` of Xcode 27.1
+    beta has no posture verb still; the panes, `ArrangementView` and the
+    folded terminal stay built, not run) and a real device.
+  - **Checked on every device before the merge** (2026-11-30: iPhone and
+    iPad built with Xcode 27.0, iPhone, iPad and Duo built with Xcode 27.2,
+    the iOS 27.0, 27.1 and 27.2 runtimes; `XbinDuoBarTests.test05`, every
+    pushed screen on each). On a phone's top bar (2) took the title: Back,
+    the switcher and the agent's button — with their counts — beside a
+    screen's own ✎ and ⋯ left it no room, and the bar dropped it (the agent
+    template's conversation and subagent lost their names and status; on
+    master they show). So a pushed screen gets the agent's button everywhere
+    (D233: always in view) and the switcher only where the bar has room —
+    a Duo's vertical bar, a regular width; Back leads to the panel, which
+    has it. A rev-1 `nav`'s next screen (NavView: its push takes the
+    panel's bar too, a lone Back) gets the same, not in a sheet. The
+    priorities act on every bar that runs out of room, not only a Duo's:
+    on a phone a coding-agent session's bar (the switcher, Back, the
+    session's model-and-mode button and its ⋯) had folded the agent's
+    button into the system's overflow ⋯ (master: `XbinDuoBarTests.test03`
+    red on an iPhone); now that ⋯ holds the session's two buttons and the
+    agent's button stays (D233: always in view) — one tap more to the
+    session's model, mode and End session (found reviewing, 2026-12-01).
+    `pick-sim.sh` never picks or creates an iPhone Duo by its rule: Xcode
+    27.2 brought the Duo a runtime of its own ("27.2", as the ordinary
+    one) with an "iPhone Duo" in every user's set, and the rule took it for
+    `build`/`run`/`snapshots` (as dev; CI's would too, once its user has one).
+    And the agent's button's `.highest` priority is made once (a constant,
+    not `ToolbarItemVisibilityPriority(higherThan: .high)` anew in each
+    body) — harmless, and nothing a person sees depends on it: it was first
+    blamed for a dead Allow on a Needs you row in the 27.2 build, which was
+    the UI test's tap under the Needs you sheet's bar (below, *The iPhone's
+    "Allow on a row did nothing"*).
+  - **The suites green with Xcode 27.2, for the first TestFlight build made
+    with it (2026-12-01; iPhone 18 Pro and iPad Pro 11" on the iOS 27.2
+    runtime, the Duo on its own).** What was red, and why:
+    - *An iPad's Needs you* (`XbinWorkspaceAgentRowsTests.test01`, red on
+      the iPad built with 27.2, master too): not the SDK. The plan's row is
+      the list's last, below the replacement, and the test went *up* to it;
+      it found it only while the lazy list still held it, and whether it did
+      depended on how far each drag flung the list (550 pt a drag on the
+      iPad's sheet; one drag or three to the same row from run to run). Then
+      `fuReveal` judged a row by the window, which holds an iPad sheet's
+      rows outside the sheet's card: asking such a row whether it can be
+      tapped fails the test. Both fixed in the test (down to the plan; the
+      list's own frame). Allow on a row works on the iPad built with 27.2
+      (the row gone at once). `XbinWorkspaceAgentSigninTests.test02` had the
+      same window check (red on an iPad before, green after).
+    - *A phone's agent list had no title* (`XbinAgentNativeTests.test01`,
+      red since D233, master too): an app fault. Back with its word, the
+      switcher, the screen's ✎ and ⋯, the tile's ⋯ and the agent's button
+      left no room and the bar dropped "Agent". On a compact width the
+      tile's ⋯ items (Reload, Open as web page, Sessions & tools, New
+      session…) now go at the end of the tile's first screen's own ⋯, a
+      section of their own, and the panel's bar leaves its ⋯ out
+      (`XbinHostMenu` in XbinRenderer: only the root screen of the host's
+      stack, only its first toolbar menu; a screen without one keeps the
+      tile's ⋯). Rejected: the switcher off a phone's tile panels (every
+      panel's first item), Back as a glyph alone (by the shots' widths,
+      still too little room), `visibilityPriority(.low)` on the tile's ⋯
+      (not tried: folded, it would be an overflow ⋯ of the same width).
+    - *An iPad at the largest text size* (`StatesTests.test08`,
+      `FollowupsTests.test06`): the grant sheet's form card left two or
+      three lines between the trusted bar and the decision bar; the tests'
+      drags started on the decision bar, or ran out of tries over a 4,000-
+      character message. The grant sheets are a page there now
+      (`GrantSheetSizing`, accessibility sizes only), and `wsScrollTo`
+      drags inside the band, as `fuScrollTo` did.
+    - *A closed Duo's forward swipe* (`ScreensTests.test01`): an app
+      fault. The edge pans start only on the panel stack's area, and the
+      right one at the screen's edge — on a Duo past the stack, over the
+      vertical bar (the touch at x 464 of 466) — so forward never began.
+      It may now begin to the right of the stack (`EdgePans.shouldBegin`)
+      across a strip no wider than a vertical bar (100 pt; the Duo's is
+      72); back is unchanged, and so is every device whose stack reaches the
+      edge. First written for any strip, it let a swipe begun over an
+      iPad's open agent column (D233: 40 % of the width beside the panels)
+      move the panels behind it forward — found reviewing the branch,
+      2026-12-01; `ScreensTests.test01b` holds it (red without the strip's
+      limit).
+    - *An iPad's terminal and wide page* (`E2ETests.test04`, `test06`,
+      red on master too): tests. An iPad's software keyboard has a Tab key
+      of its own, labelled as the key row's, and `app.buttons["Tab"]` took
+      it; one XCUITest pinch on an iPad's large web view zooms 1.37×, a
+      second 1.88× (the page has no cap there). And `test04`'s "no keyboard
+      on screen" in a full run (green alone): `XbinDuoBarTests.test02` put
+      the terminal's keyboard away with the iPad keyboard's own Hide key,
+      which leaves the software keyboard minimized for the whole simulator
+      — every later terminal and composer had the key row docked at the
+      bottom, as with a hardware keyboard. It drags the terminal down now
+      (D125), the app's own way.
+    - *The iPhone's "Allow on a row did nothing"* (`RowsTests.test01`, 3
+      of 3 on 2026-11-30 — a 27.2 build on an iOS 27.0 iPhone — and first
+      put down to the priority made in each body, above): the test's tap,
+      not the SDK and not the app. It came back on an iPhone built with
+      Xcode 27.0, the priority made once, the simulator logging the tap at
+      (283, 75): under the Needs you sheet's bar. Settled on 2026-12-01 by a
+      probe (not kept in the suite) that placed a row's Allow by slow drags
+      at each height of the sheet's top and tapped there, in 27.2 builds:
+      on an iPhone 18 Pro the sheet's bar (y 62–131, the list's content
+      blurred under it) takes every tap — nothing, or under Done the sheet
+      closes — and from its edge down one tap on Allow allows; on an iPad
+      the same at the card's bar (y 275–340); on a closed Duo the sheet's
+      bar is its own vertical bar and minimizes, so all of a row the sheet
+      shows takes the tap but its top 4 pt. XCUITest calls Allow hittable
+      under the bar all the same (its hit test passes through the bar's
+      empty places; the bar's frame it reports, y 78–184 on the iPhone, is
+      not where taps stop either). Master's reveal stopped once Allow
+      answered hittable — coming up from the plan, as it entered at the
+      top, under the bar — and how far each drag flung the list decided
+      whether it stopped there. With the priority made in each body again
+      (a 27.2 build, the iOS 27.0 iPhone of the 3-of-3) test01 passed, one
+      tap on an Allow in view allowed, and master's reveal, three times,
+      left Allow mid-screen and allowed. So a person can't hit a dead
+      Allow: what shows under the bar is the system's blur, as under any
+      sheet's bar, and the part below it takes one tap. After another
+      row's decision every row's buttons wait (D266: the order changed
+      under the finger; 0.75–0.85 s from the tap there), then one tap
+      decides (4 of 4 on an iPad and on a Duo). `fuReveal` now wants the
+      row wholly below the sheet's bar (above a selection's bar at the
+      foot), waits for a drag's fling to settle (`E2E.settled`) and takes a
+      disarmed row in view as revealed (a disabled control has no
+      activation point to ask), judged once: asked again after its loop, a
+      row that had answered disarmed armed in that moment and answered not
+      hittable (`RowsTests.test01` on the Duo's full run at d3cc29f8). The
+      priority stays made once, harmless.
+    - *Taps at an edge, in full runs only*: a plan's tick hittable with
+      its middle on the decision bar's top edge (the tap hit the bar's
+      padding; `wsScrollTo` now wants it wholly inside the sheet's band),
+      and the review's "Show all" hittable under its floating bar, the
+      swipes 40 pt short of the diff's end (a slow swipe more). And on a
+      closed Duo `XCUIDevice`'s Home press left the app in front — no
+      scene-phase change, so `OnboardingTests.test08`'s refresh never came
+      (red on master too); `E2E.toBackground` opens Settings where Home
+      did nothing. A run's first launch can have a tap taken by the
+      notification permission's alert: XCUITest answers it and puts the tap
+      at {-1, -1} (`ScreensTests.test01` first in a run on a Duo, "the
+      screen's cards"); `E2E.openScreen` taps Home's row again while it is
+      still in front.
+    - *Signing in again after the device was removed* (`OnboardingTests.
+      test08`, then `test09`, red in the iPad's full run of 2026-12-01;
+      green in earlier ones): an app fault, on master too. Back in front
+      the app's requests each got 401, and each that came after the device
+      sign-in before it had failed asked for one of its own (the
+      single-flight covers only a sign-in in progress): xbind's log has four
+      refused challenges in a run that passed and five in 40 ms in this one.
+      xbind counts each against the address's sign-in throttle (five
+      failures: 30 s of 429, re-armed by every later failure), so the
+      person's password, typed into "Sign in again" 7 s later, was refused
+      as "too many attempts", and the next test's fresh sign-in after it.
+      `WorkspaceAuth` now remembers a device the server said it doesn't
+      know (404 on the challenge) and fails at once for it, with no request,
+      until the record has another device id (`ClientAuthTests.
+      aRemovedDeviceIsAskedOnce`: six requests, one challenge; red without
+      it).
+    - *Outdated tests*: the Mode row is one element to VoiceOver
+      (`ApprovalRow` combines, D233) and carries the tag's identifier —
+      `StatesTests.test05` read the row's label as the tag's (since D251,
+      on every device). On a closed Duo: iOS 27 minimizes a sheet's bar
+      as its list scrolls down (the system's own there), so Done comes back
+      with a scroll the other way (`test07`); a sheet stops at the vertical
+      bar (`test08`'s full width); a page kept aside starts where the panel
+      ends, under the vertical bar (`ScreensTests.test01`); a panel kept
+      aside keeps its Edit in the tree (`E2E.barItem`); dev's section opens
+      under the fold (`SessionsTests.test02`); and the transcript came back
+      from a review with the call's card at the window's top edge, where
+      the tap was the status bar's scroll-to-top (`AgentReviewTests`).

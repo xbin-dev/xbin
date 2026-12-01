@@ -114,6 +114,7 @@ struct AgentChangeSetSheet: View {
         }
         .background(XbinColor.background)
         .presentationDetents([.large])
+        .modifier(GrantSheetSizing())
         .presentationDragIndicator(.hidden)
         .interactiveDismissDisabled(working)
         .task(id: id) {

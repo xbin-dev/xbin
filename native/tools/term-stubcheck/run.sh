@@ -10,7 +10,10 @@
 #
 # --sendable-bindings: Binding(get:set:) closures @Sendable (the strictest
 #   reading of the SDK; the terminal's own new code avoids them).
-# --sdk-27-1: also compile the XBIN_SDK_27_1 code (the iPhone Duo APIs as
+# --sdk-27-1: compile as against the iOS 27.1 SDK — the stub SwiftUI's module
+#   version 8.0.85 (8.0.84, the 27.0 SDK's, without), which the app's gate
+#   `canImport(SwiftUI, _version: 8.0.85)` reads (D275) — so the iPhone Duo
+#   code compiles too (the iPhone Duo APIs as
 #   reported, stubbed in Stubs/SwiftUITerm.swift).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -87,4 +90,6 @@ let package = Package(
 )
 PKG
 cd "$out"
-if [ "$sdk271" = 1 ]; then swift build -Xswiftc -DXBIN_SDK_27_1; else swift build; fi
+version=8.0.84
+[ "$sdk271" = 1 ] && version=8.0.85
+swift build -Xswiftc -user-module-version -Xswiftc "$version"

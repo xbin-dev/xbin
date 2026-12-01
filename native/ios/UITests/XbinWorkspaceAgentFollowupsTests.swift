@@ -406,30 +406,87 @@ extension E2E {
             origin.withOffset(CGVector(dx: x, dy: from)).press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: x, dy: to)))
             tries += 1
         }
+        if !(element.exists && element.isHittable) { print("xbin-e2e: \(element) not scrolled into reach:\n\(app.debugDescription)"); shot("fail-\(line)") }
         XCTAssertTrue(element.exists && element.isHittable, "\(element) can be scrolled into reach", file: file, line: line)
     }
 
     /// Scrolls the list in front (Needs you: a lazy list) until `element`
-    /// is there and can be tapped — down the list, or back `up`.
+    /// is wholly in view and can be tapped — down the list, or back `up`.
     func fuReveal(_ element: XCUIElement, up: Bool, file: StaticString = #filePath, line: UInt = #line) {
-        // A row's own frame says which way it is, once the list has made it; and a frame wholly outside the window is
-        // never asked whether it can be tapped (a row a lazy list scrolled out has no activation point, and asking fails
-        // the test). Without a frame yet, the way the caller says.
-        let w = app.windows.firstMatch.frame
+        // A row's own frame says which way it is, once the list has made it; and a row the list shows none of is
+        // never asked whether it can be tapped (a row scrolled out, or under a sheet's edge, has no activation point,
+        // and asking fails the test). Without a frame yet, the way the caller says. The list is the sheet's — on an
+        // iPad a card in the middle of the window, whose rows outside it the window still holds — and what it shows
+        // is what its bar (and a selection's bar at its foot) leave: an Allow hittable under the sheet's bar took the
+        // tap there and allowed nothing (the touch at y 75, an iPhone, 2026-12-01). The drags stay inside it.
+        let list = frontList(), seen = frontVisible(list)
         var tries = 0
+        // (judged once: asked again after the loop, a row that answered "disarmed" a moment earlier had armed meanwhile
+        // and, in that very moment, answered not hittable — a closed Duo, 2026-12-01; the caller waits for isEnabled and
+        // checks what its tap did)
+        var found = false
         while tries < 12 {
             var upward = up
             if element.exists {
                 let f = element.frame
-                let off = f.isEmpty || f.minY >= w.maxY || f.maxY <= w.minY
-                if !off, element.isHittable { break }
-                if !f.isEmpty { if f.minY >= w.maxY - 40 { upward = false } else if f.maxY <= w.minY + 100 { upward = true } }
+                if !f.isEmpty {
+                    // (asked whether it can be tapped only when wholly in view: a row clipped by the sheet has no activation point)
+                    if fuShows(f, in: list), fuInside(f, seen), fuTappable(element) { found = true; break }
+                    if f.maxY > seen.maxY { upward = false } else if f.minY < seen.minY { upward = true }
+                }
             }
-            let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: upward ? 0.35 : 0.7)), b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: upward ? 0.7 : 0.35))
-            a.press(forDuration: 0.05, thenDragTo: b)
+            let x = seen.midX, near = seen.minY + seen.height * 0.25, far = seen.minY + seen.height * 0.75
+            let origin = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+            origin.withOffset(CGVector(dx: x, dy: upward ? near : far)).press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: x, dy: upward ? far : near)))
+            settled(element)
             tries += 1
         }
-        XCTAssertTrue(element.exists && element.isHittable, "\(element) in the list", file: file, line: line)
+        let shown = found || element.exists && fuShows(element.frame, in: list) && fuInside(element.frame, seen) && fuTappable(element)
+        if !shown { print("xbin-e2e: \(element) not in view in the list \(list), shown \(seen):\n\(app.debugDescription)"); shot("fail-\(line)") }
+        XCTAssertTrue(shown, "\(element) in the list", file: file, line: line)
+    }
+
+    /// The list in front: the last in the tree (Needs you's, over Home's).
+    func frontList() -> CGRect {
+        let lists = app.collectionViews.allElementsBoundByIndex.filter { $0.exists && $0.frame.width > 0 && $0.frame.height > 0 }
+        return lists.last?.frame ?? app.windows.firstMatch.frame
+    }
+
+    /// What of `list` is in view: below the bar over its top (the sheet's
+    /// navigation bar), above a selection's bar at its foot, in the window.
+    func frontVisible(_ list: CGRect) -> CGRect {
+        let window = app.windows.firstMatch.frame
+        var top = max(list.minY, window.minY), bottom = min(list.maxY, window.maxY)
+        for bar in app.navigationBars.allElementsBoundByIndex where bar.exists {
+            let f = bar.frame
+            if f.width > 0, f.minX < list.maxX, f.maxX > list.minX, f.maxY > top, f.minY < list.minY + 140 { top = f.maxY }
+        }
+        let foot = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "inbox-bar-")).allElementsBoundByIndex
+            .map(\.frame).filter { $0.height > 0 && $0.minY > top + 100 }.map(\.minY)
+        if let f = foot.min() { bottom = min(bottom, f - 12) }
+        return CGRect(x: list.minX, y: top, width: list.width, height: max(bottom - top, 1))
+    }
+
+    /// Whether `element` takes a tap where it is — or is disabled, which no
+    /// hit test reaches: the rows disarm while they arm again (another row
+    /// decided, the order changed), and a Deny in view read as not hittable
+    /// for those seconds (a closed Duo, 2026-12-01). The caller waits for
+    /// `isEnabled` itself.
+    func fuTappable(_ element: XCUIElement) -> Bool {
+        // (enabled first: a disarmed row's button has no activation point — asking it whether it can be tapped failed
+        // the test, a closed Duo, 2026-12-01)
+        !element.isEnabled || element.isHittable
+    }
+
+    /// Whether `f` is wholly in `seen` — or, taller than it, its middle well inside.
+    func fuInside(_ f: CGRect, _ seen: CGRect) -> Bool {
+        f.height <= seen.height ? f.minY >= seen.minY - 1 && f.maxY <= seen.maxY + 1 : f.midY > seen.minY + 20 && f.midY < seen.maxY - 20
+    }
+
+    /// Whether the list shows some of `f` (a row's own frame stays where the list would draw it).
+    func fuShows(_ f: CGRect, in list: CGRect) -> Bool {
+        let seen = f.intersection(list)
+        return !f.isEmpty && !seen.isNull && seen.height >= min(12, f.height)
     }
 
     /// One of a start's pickers on the sheet.

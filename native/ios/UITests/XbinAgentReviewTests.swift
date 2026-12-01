@@ -87,6 +87,13 @@ final class XbinAgentReviewTests: XCTestCase {
             times.append(Date().timeIntervalSince(t0))
         }
         print("xbin-e2e: swipe times through 400 lines: \(times.map { String(format: "%.2f", $0) }.joined(separator: " "))")
+        // Out from under the floating bottom bar: the swipes can stop with "Show all" hittable but under the bar's
+        // buttons, short of the diff's end, and the tap then pressed nothing (an iPhone, 2026-12-01: the touch at
+        // x 24, beside the bar's ‹, "Show all" still there 10 s later). A slow swipe more takes it above the bar.
+        let barItems = ["review-prev", "review-position", "review-next"].map { e.app.descendants(matching: .any)[$0] }
+        for _ in 0..<4 where barItems.contains(where: { $0.exists && $0.frame.insetBy(dx: -6, dy: -6).intersects(showAll.frame) }) {
+            diff.swipeUp(velocity: .slow)
+        }
         XCTAssertTrue(showAll.isHittable, "Show all after the first 400 lines")
         XCTAssertTrue(["Show all 3001 lines", "Show all 3,001 lines"].contains(showAll.label), "it counts every line (\(showAll.label))")
         e.shot("review-06-show-all")
@@ -113,9 +120,22 @@ final class XbinAgentReviewTests: XCTestCase {
         // (its headline: "Create review-gen && for i in …")
         let call = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND value == %@", "Create review-gen", "collapsed")).firstMatch
         XCTAssertTrue(call.waitForExistence(timeout: 10), "the shell call's card, folded")
+        // On a small screen (a closed iPhone Duo) the transcript came back from the review with the card at the
+        // window's top edge, and the tap there was the status bar's: it scrolled the transcript to its top and the
+        // card stayed folded (the touch at y 11, 2026-12-01). Into the transcript first.
+        for _ in 0..<6 where call.frame.minY < 100 { e.app.swipeDown() }
         call.tap()
+        let unfolded = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND value == %@", "Create review-gen", "expanded")).firstMatch
+        XCTAssertTrue(unfolded.waitForExistence(timeout: 10), "the shell call's card unfolds")
         let rows = e.app.buttons.matching(identifier: "review-file:\(Self.gen)/f12.txt")
-        XCTAssertTrue(e.until(10) { rows.count >= 1 && rows.element(boundBy: 0).isHittable }, "the call's files")
+        XCTAssertTrue(e.until(10) { rows.count >= 1 }, "the call's files")
+        // (the call's twelfth file under the card: below the composer on a small screen until the transcript moves up)
+        let callRow = rows.element(boundBy: 0)
+        for _ in 0..<8 where !e.hittableInWindow(callRow) {
+            e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.6))
+                .press(forDuration: 0.05, thenDragTo: e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.45)))
+        }
+        XCTAssertTrue(e.hittableInWindow(callRow), "the call's files in view")
         e.shot("review-09-call")
         rows.element(boundBy: 0).tap() // the call's (above the turn's): past its 64 KiB, by toolCallId
         XCTAssertTrue(e.until(20) { position.exists && position.label == "12 of 31" }, "the call's review, at the file (\(position.label))")

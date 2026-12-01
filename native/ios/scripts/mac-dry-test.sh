@@ -125,7 +125,7 @@ realhome=$HOME
 setup_env
 run "$S/mac-setup.sh" --check
 eq "mac-setup --check: a fresh Mac is not ready" "$rc" 1
-for want in "MISSING xcode-select → $xdev" "MISSING Xcode licence accepted" "MISSING Xcode first-launch packages" \
+for want in "MISSING xcode-select → an Xcode ($xdev when it names none)" "MISSING Xcode licence accepted" "MISSING Xcode first-launch packages" \
   "MISSING iOS 27.0 simulator runtime" "MISSING Metal toolchain" "MISSING brew: xcodegen" "MISSING brew: rsync" \
   "MISSING simulator xbin-e2e" "MISSING daily cleanup" "MISSING Actions runner xbin-mini"; do
   has "mac-setup --check: $want" "$out" "$want"
@@ -224,7 +224,34 @@ has "mac-setup: …says so" "$out" "this runs on the Mac"
 setup_env
 XBIN_APPLICATIONS=$tmp/none run "$S/mac-setup.sh" --check
 eq "mac-setup: no Xcode → stops there" "$rc" 1
-has "mac-setup: …and says how to get one" "$out" "install Xcode 27"
+has "mac-setup: …and says how to get one" "$out" "install the newest Xcode release"
+# A new release Xcode beside the selected one (Xcode 27.2 next to 27.0 and the
+# 27.1 beta): mac-setup readies it for the scripts, which use it at once, and
+# leaves xcode-select to the admin.
+setup_env
+unset FAKE_SDK
+x2=$tmp/apps2
+rm -rf "$x2"
+fake_xcode "$x2/Xcode.app" 27.0 27A266a 27.0
+fake_xcode "$x2/Xcode-beta.app" 27.1 27A9269 27.1
+export XBIN_APPLICATIONS=$x2 FAKE_XCODE_SELECT=$x2/Xcode.app/Contents/Developer
+run "$S/mac-setup.sh" --check
+has "mac-setup --check: the newest release Xcode, not the beta" "$out" "ok      Xcode ($x2/Xcode.app)"
+has "mac-setup --check: …xcode-select names an Xcode: fine" "$out" "ok      xcode-select → an Xcode"
+fake_xcode "$x2/Xcode_27.2.app" 27.2 27B52 27.2
+x2dev=$x2/Xcode_27.2.app/Contents/Developer
+: >"$FAKE_LOG"
+run "$S/mac-setup.sh" --no-runner
+log=$(cat "$FAKE_LOG")
+has "mac-setup: a new release Xcode beside the selected one is the scripts' at once" "$out" "ok      Xcode ($x2/Xcode_27.2.app)"
+hasnt "mac-setup: …xcode-select left where it is" "$log" "xcode-select -s"
+has "mac-setup: …and a warning says when to move it" "$out" \
+  "warn    xcode-select names $x2/Xcode.app; the scripts build with $x2/Xcode_27.2.app (the newest release Xcode, or XBIN_XCODE) whatever it names — once that one has proven itself, the admin: sudo xcode-select -s $x2dev"
+has "mac-setup: …its licence accepted" "$log" "sudo env DEVELOPER_DIR=$x2dev xcodebuild -license accept"
+has "mac-setup: …its first launch" "$log" "sudo env DEVELOPER_DIR=$x2dev xcodebuild -runFirstLaunch"
+has "mac-setup: …its simulator runtime" "$out" "ok      iOS 27.2 simulator runtime (done)"
+has "mac-setup: …the Xcodes listed, the beta marked" "$out" "$x2/Xcode-beta.app, iOS SDK 27.1"
+unset XBIN_APPLICATIONS FAKE_XCODE_SELECT
 setup_env
 FAKE_SLEEP=0 FAKE_AUTOLOGIN=ci run "$S/mac-setup.sh" --check
 has "mac-setup: sleep off is fine" "$out" "ok      system sleep off"
@@ -561,6 +588,35 @@ PY2
   hasnt "release-build, no keychains yet: …and puts no default back" "$(cat "$FAKE_LOG")" "security default-keychain -d user -s $HOME/Library/Keychains/login.keychain-db"
   eq "release-build: imports Apple's current WWDR intermediates (G3–G6) from its own copy" \
     "$(grep -c 'BEGIN CERTIFICATE' "$FAKE_STATE/imported" 2>/dev/null || true)" 4
+  # The Xcode: the newest release one in /Applications — a beta refused up
+  # front — and the archive checked for the iPhone Duo code.
+  RX=$tmp/rel-apps
+  rm -rf "$RX"
+  fake_xcode "$RX/Xcode.app" 27.0 27A266a 27.0
+  fake_xcode "$RX/Xcode-beta.app" 27.1 27A9269 27.1
+  XBIN_XCODE_ROOT=$RX run "$R" "$@" --dry-run --build 50
+  eq "release-build: the newest release Xcode" "$rc" 0
+  has "release-build: …says which, its SDK and the Duo code" "$out" \
+    "with Xcode 27.0 (27A266a, release) at $RX/Xcode.app, iOS SDK 27.0: no iPhone Duo code (it needs the iOS 27.1 SDK or later)"
+  has "release-build: …and warns that this build lacks it" "$out" "this build has no iPhone Duo code"
+  : >"$FAKE_LOG"
+  XBIN_XCODE_ROOT=$RX XBIN_XCODE=$RX/Xcode-beta.app run "$R" "$@" --build 51 --upload --out "$tmp/rel-beta"
+  eq "release-build: a beta Xcode is refused" "$rc:$(printf '%s' "$out" | grep -c 'is a beta Xcode' || true)" "2:1"
+  hasnt "release-build: …up front: nothing built" "$(cat "$FAKE_LOG")" "xcodebuild archive"
+  XBIN_XCODE_ROOT=$RX XBIN_XCODE=$RX/Xcode-beta.app run "$R" "$@" --dry-run --build 52 --allow-beta-xcode
+  eq "release-build: …unless --allow-beta-xcode" "$rc" 0
+  has "release-build: …which it warns about" "$out" "archiving with a beta Xcode ($RX/Xcode-beta.app"
+  fake_xcode "$RX/Xcode_27.2.app" 27.2 27B52 27.2
+  : >"$FAKE_LOG"
+  XBIN_XCODE_ROOT=$RX run "$R" "$@" --build 53 --upload --out "$tmp/rel-272"
+  eq "release-build: Xcode 27.2 installed → used, no variable" "$rc" 0
+  has "release-build: …says so" "$out" "with Xcode 27.2 (27B52, release) at $RX/Xcode_27.2.app, iOS SDK 27.2: the iPhone Duo code is in"
+  has "release-build: …and checked the archive" "$out" "release-build: the archive has the iPhone Duo code (iOS SDK 27.2)"
+  has "release-build: …then uploaded" "$out" "uploaded build 53 to App Store Connect"
+  : >"$FAKE_LOG"
+  FAKE_DUO_BROKEN=1 XBIN_XCODE_ROOT=$RX run "$R" "$@" --build 54 --upload --out "$tmp/rel-noduo"
+  eq "release-build: an archive without the Duo code its SDK has is refused" "$rc:$(printf '%s' "$out" | grep -c 'yet the archive has no iPhone Duo code' || true)" "2:1"
+  hasnt "release-build: …nothing exported or uploaded" "$(cat "$FAKE_LOG")" "-exportArchive"
   set --
   unset XBIN_RELEASE_USER XBIN_CI_USER
   export HOME=$realhome
@@ -654,6 +710,38 @@ isfile "mac-remote run: …and the app's log" "$tmp/pull/run/app.log"
 rm -rf "$FAKE_REMOTE_HOME/xbin-remote/derived/app/Build"
 run "$S/mac-remote.sh" run --wait 0
 eq "mac-remote run: no app after the build fails" "$rc" 1
+
+# XBIN_DUO=1: until a release Xcode has the iOS 27.1 SDK, the Xcode that has
+# it (the beta), DerivedData of its own; once one does, the default Xcode —
+# only the simulator differs. The Duo code follows the SDK, no setting.
+DX=$tmp/duo-apps
+rm -rf "$DX"
+fake_xcode "$DX/Xcode.app" 27.0 27A266a 27.0
+fake_xcode "$DX/Xcode-beta.app" 27.1 27A9269 27.1
+: >"$FAKE_LOG"
+XBIN_XCODE_ROOT=$DX XBIN_DUO=1 FAKE_APP_PRODUCTS=$FAKE_REMOTE_HOME/xbin-remote/derived-duo/app/Build/Products/Debug-iphonesimulator \
+  run "$S/mac-remote.sh" build
+eq "mac-remote XBIN_DUO=1: builds" "$rc" 0
+has "mac-remote XBIN_DUO=1: the beta while no release has the iOS 27.1 SDK, the Duo simulator" "$out" \
+  "iPhone Duo: $DX/Xcode-beta.app, simulator xbin-e2e-duo"
+has "mac-remote XBIN_DUO=1: …DerivedData of its own" "$(cat "$FAKE_LOG")" "-derivedDataPath $FAKE_REMOTE_HOME/xbin-remote/derived-duo/app"
+has "mac-remote XBIN_DUO=1: …the Duo code in" "$out" "The iPhone Duo code is in (iOS SDK 27.1)."
+hasnt "mac-remote XBIN_DUO=1: …by no compilation condition" "$(cat "$FAKE_LOG")" "SWIFT_ACTIVE_COMPILATION_CONDITIONS"
+XBIN_XCODE_ROOT=$DX FAKE_APP_PRODUCTS=$FAKE_REMOTE_HOME/xbin-remote/derived/app/Build/Products/Debug-iphonesimulator \
+  run "$S/mac-remote.sh" build
+has "mac-remote build: the newest release Xcode (27.0 here): no Duo code" "$out" "No iPhone Duo code: the iOS SDK is 27.0"
+fake_xcode "$DX/Xcode_27.2.app" 27.2 27B52 27.2
+: >"$FAKE_LOG"
+XBIN_XCODE_ROOT=$DX FAKE_APP_PRODUCTS=$FAKE_REMOTE_HOME/xbin-remote/derived/app/Build/Products/Debug-iphonesimulator \
+  run "$S/mac-remote.sh" build
+has "mac-remote build: Xcode 27.2 installed → every build has the Duo code, no variable" "$out" "The iPhone Duo code is in (iOS SDK 27.2)."
+: >"$FAKE_LOG"
+XBIN_XCODE_ROOT=$DX XBIN_DUO=1 FAKE_APP_PRODUCTS=$FAKE_REMOTE_HOME/xbin-remote/derived/app/Build/Products/Debug-iphonesimulator \
+  run "$S/mac-remote.sh" build
+has "mac-remote XBIN_DUO=1: …then the default Xcode, only the simulator differs" "$out" \
+  "iPhone Duo: $DX/Xcode_27.2.app (the default Xcode), simulator xbin-e2e-duo"
+has "mac-remote XBIN_DUO=1: …in the default DerivedData" "$(cat "$FAKE_LOG")" "-derivedDataPath $FAKE_REMOTE_HOME/xbin-remote/derived/app"
+rm -rf "$FAKE_REMOTE_HOME/xbin-remote/derived/app/Build" "$FAKE_REMOTE_HOME/xbin-remote/derived-duo"
 
 : >"$FAKE_LOG"
 run "$S/mac-remote.sh" packages XbinCore

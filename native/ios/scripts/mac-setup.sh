@@ -24,9 +24,13 @@
 #       <user> runs ci's and dev's mac-cleanup.sh at 04:30. Their own runs
 #       then install no LaunchAgent for either.
 #
-# Items, in order: macOS; Xcode (XBIN_XCODE, else the selected one, else the
-# newest /Applications/Xcode*.app — installing it is yours: the App Store or
-# `xcodes`); xcode-select; the licence; the first-launch packages; the iOS
+# Items, in order: macOS; Xcode (XBIN_XCODE, else the newest release Xcode in
+# /Applications — the one every script builds with, ci-lib.sh — else the
+# selected one, else the newest Xcode*.app; installing it is yours: a .xip
+# from developer.apple.com or `xcodes`); xcode-select (set only when it names
+# no Xcode at all: the scripts don't follow it, and moving it off a working
+# Xcode is the admin's call once a new one has proven itself — a warning
+# says so); the licence; the first-launch packages; the iOS
 # simulator platform matching the SDK (xcodebuild -downloadPlatform iOS);
 # the Metal toolchain (SwiftTerm's shader); Homebrew with xcodegen,
 # xcbeautify and rsync (mac-remote.sh syncs with it); the simulator
@@ -84,7 +88,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-apps=${XBIN_APPLICATIONS:-/Applications}
+apps=${XBIN_APPLICATIONS:-${XBIN_XCODE_ROOT:-/Applications}}
 home_ci=${XBIN_CI_HOME:-$HOME/xbin-ci}
 runner_dir=${XBIN_RUNNER_DIR:-$HOME/actions-runner}
 agent_label=dev.xbin.ci-cleanup
@@ -128,14 +132,18 @@ echo "macOS $(sw_vers -productVersion 2>/dev/null || echo '?') on $(uname -m)$([
 
 # ---- Xcode ---------------------------------------------------------------
 xcode=""
+# what the system's xcode-select names (sudo and Xcode's own UI use it; the
+# scripts don't)
+sel=$(env -u DEVELOPER_DIR xcode-select -p 2>/dev/null || true)
+sel_app=""
+case $sel in *.app/Contents/Developer) sel_app=${sel%/Contents/Developer} ;; esac
 if [ -n "${XBIN_XCODE:-}" ]; then
   xcode=${XBIN_XCODE%/}
 else
-  sel=$(xcode-select -p 2>/dev/null || true)
-  case $sel in
-  *.app/Contents/Developer) xcode=${sel%/Contents/Developer} ;;
-  esac
-  if [ -z "$xcode" ] || [ ! -d "$xcode/Contents/Developer" ]; then
+  # the scripts' Xcode: the newest release one (ci-lib.sh)
+  xcode=$(XBIN_XCODE_ROOT=$apps ci_pick_xcode 2>/dev/null) || xcode=""
+  if [ -z "$xcode" ] && [ -n "$sel_app" ] && [ -d "$sel" ]; then xcode=$sel_app; fi
+  if [ -z "$xcode" ]; then
     # The newest Xcode*.app by name (Xcode_27.1 > Xcode_27.0 > Xcode).
     xcode=$({ find "$apps" -maxdepth 1 -name 'Xcode*.app' -type d 2>/dev/null || true; } | LC_ALL=C sort | tail -n 1)
   fi
@@ -144,7 +152,7 @@ has_xcode() { [ -n "$xcode" ] && [ -d "$xcode/Contents/Developer" ]; }
 no_fix_xcode() { return 1; }
 item "Xcode (${xcode:-none found in $apps})" has_xcode no_fix_xcode
 if ! has_xcode; then
-  printf '\nmac-setup: no Xcode, so nothing else can be checked: install Xcode 27 (the App Store, or\nbrew install xcodes && xcodes install 27.0), open it once, then run this again.\n' >&2
+  printf '\nmac-setup: no Xcode, so nothing else can be checked: install the newest Xcode release (a .xip\nfrom developer.apple.com/download, or xcodes — native/AGENTS.md → Mac mini → A new Xcode),\nthen run this again.\n' >&2
   exit 1
 fi
 dev="$xcode/Contents/Developer"
@@ -152,10 +160,24 @@ export DEVELOPER_DIR=$dev
 
 # xcode-select -p answers DEVELOPER_DIR when it is set (as above): the
 # system's selection is the one without it. sudo drops DEVELOPER_DIR, so
-# the root steps get it back by env.
-selected() { [ "$(env -u DEVELOPER_DIR xcode-select -p 2>/dev/null || true)" = "$dev" ]; }
+# the root steps get it back by env. The scripts never follow the selection
+# (ci-lib.sh): it is set here only when it names no Xcode at all (a fresh
+# Mac: the command line tools) — moving it off a working Xcode to a newer
+# one is the admin's step once that one has proven itself.
+selected() {
+  local now
+  now=$(env -u DEVELOPER_DIR xcode-select -p 2>/dev/null || true)
+  [ "$now" = "$dev" ] && return 0
+  case $now in *.app/Contents/Developer) [ -d "$now" ] && return 0 ;; esac
+  return 1
+}
 select_it() { sudo xcode-select -s "$dev"; }
-item "xcode-select → $dev" selected select_it
+item "xcode-select → an Xcode ($dev when it names none)" selected select_it
+sel=$(env -u DEVELOPER_DIR xcode-select -p 2>/dev/null || true)
+case $sel in *.app/Contents/Developer) ;; *) sel="" ;; esac
+if [ -n "$sel" ] && [ "$sel" != "$dev" ]; then
+  warn "xcode-select names ${sel%/Contents/Developer}; the scripts build with $xcode (the newest release Xcode, or XBIN_XCODE) whatever it names — once that one has proven itself, the admin: sudo xcode-select -s $dev"
+fi
 
 licensed() { xcodebuild -license check >/dev/null 2>&1; }
 accept() { sudo env DEVELOPER_DIR="$dev" xcodebuild -license accept; }
@@ -647,7 +669,9 @@ for a in "$apps"/Xcode*.app; do
   [ -d "$a" ] || continue
   v=$(defaults read "$a/Contents/Info" CFBundleShortVersionString 2>/dev/null || echo '?')
   bv=$(defaults read "$a/Contents/version" ProductBuildVersion 2>/dev/null || echo '?')
-  info "Xcode $v ($bv) $a$([ "$a" = "$xcode" ] && echo ' — selected')"
+  kind=""
+  if ci_xcode_beta "$a"; then kind=", beta"; fi
+  info "Xcode $v ($bv$kind) $a, iOS SDK $(ci_xcode_sdk "$a" | sed 's/^$/none/')$([ "$a" = "$xcode" ] && echo ' — the scripts build with it')$([ "$a" = "$sel_app" ] && echo ' — xcode-select')"
 done
 info "SDKs: $(xcodebuild -showsdks 2>/dev/null | sed -n 's/.*-sdk \([a-z]*[0-9.]*\).*/\1/p' | paste -sd ' ' -)"
 info "simulator runtimes: $(xcrun simctl list runtimes -j 2>/dev/null | python3 -c '

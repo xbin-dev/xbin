@@ -110,8 +110,9 @@ public func withAnimation<Result>(_ body: () throws -> Result) rethrows -> Resul
 extension Section where Parent == EmptyView, Content: View, Footer: View {
     public init(@ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {}
 }
-// iOS 27.1 (reported: github.com/artemnovichkov/iPhone-Duo-by-Examples); only
-// with XBIN_SDK_27_1.
+// iOS 27.1 (reported: github.com/artemnovichkov/iPhone-Duo-by-Examples); the app
+// reaches it only when run.sh --sdk-27-1 builds the stub SwiftUI as the 27.1
+// SDK's (-user-module-version 8.0.85).
 public struct ReservedRegion: Identifiable, Sendable {
     public var id: Int { 0 }
     public var frame: CGRect { .zero }

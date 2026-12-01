@@ -4,8 +4,11 @@ There is no Apple toolchain here (native/AGENTS.md); SwiftUI code otherwise
 meets a compiler only on the Apple CI, minutes per round trip. This tool
 compiles `native/ios/Packages/XbinRenderer`'s views (and its snapshot tests,
 twice: as the package runs them and with `XBIN_SNAPSHOT_HOST`, as the hosted
-XbinSnapshotTests target does; and once more with `XBIN_SDK_27_1`, the iPhone
-Duo path, against stubs of the 27.1 SDK's own declarations — D200) against
+XbinSnapshotTests target does; and once more as against the iOS 27.1 SDK, the
+iPhone Duo path, against stubs of that SDK's own declarations — D200: the stub
+SwiftUI carries the module version `-user-module-version` 8.0.84, the 27.0
+SDK's, and 8.0.85 for that build, which the views' gate `canImport(SwiftUI,
+_version: 8.0.85)` reads as it reads the real SDK's, D275) against
 **hand-written stubs** of the SwiftUI, UIKit, Charts and QuickLook API they use
 (`Stubs/`), with the real XbinCore and XbinRendererModel, in Swift 6 mode:
 

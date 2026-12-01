@@ -68,9 +68,11 @@ final class XbinWorkspaceAgentRowsTests: XCTestCase {
         e.fuReveal(replaces, up: true)
         XCTAssertTrue(e.containing("replaces an earlier request").exists, "the row says it replaces an earlier request")
         XCTAssertTrue(button(e, "inbox-allow:rq_row_start_replaces").exists, "a start as preselected: Start on its row")
-        // a plan: Reject and Review…
+        // a plan: Reject and Review… — the list's last row, below the replacement: down from there. (Asked to go
+        // up, the reveal only found it when the list still held it, and whether it did depends on how far the
+        // drags flung the list: an iPad's sheet, 2026-12-01, scrolled 550 pt a drag and had let it go.)
         let reject = button(e, "inbox-deny:pl_dice")
-        e.fuReveal(reject, up: true)
+        e.fuReveal(reject, up: false)
         XCTAssertEqual(reject.label, "Reject")
         XCTAssertFalse(button(e, "inbox-allow:pl_dice").exists, "a plan's ticks are its review's")
         e.shot("rows-02-needs-you-more")

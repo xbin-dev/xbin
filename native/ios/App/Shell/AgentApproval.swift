@@ -38,6 +38,20 @@ import XbinRenderer
 //     and while the app is not in front. Narrowing (back to Once, to one
 //     hour) is never held up.
 
+/// A grant sheet's size where sheets are cards (an iPad): at the
+/// accessibility text sizes a page, not the system's form — the form's card
+/// left a band of two or three lines between the trusted bar and the
+/// decision bar, both grown with the text, to read a request through (an
+/// iPad at the largest size, 2026-12-01). Below those sizes, and on a phone
+/// (its sheets fill the width either way), the system's own.
+struct GrantSheetSizing: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        if typeSize.isAccessibilitySize { content.presentationSizing(.page) } else { content }
+    }
+}
+
 /// The bar that says whose sheet this is: xbin's, asking this person.
 struct AgentTrustedBar: View {
     let title: String
@@ -504,6 +518,7 @@ struct AgentApprovalSheet: View {
         }
         .background(XbinColor.background)
         .presentationDetents([.large])
+        .modifier(GrantSheetSizing())
         .presentationDragIndicator(.hidden)
         .interactiveDismissDisabled(working)
         .task(id: id) {
@@ -1093,6 +1108,7 @@ struct AgentWiderSheet: View {
         .background(XbinColor.background)
         // (at accessibility sizes the words and the two stacked buttons need the whole height)
         .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+        .modifier(GrantSheetSizing())
         .interactiveDismissDisabled(working)
         .onAppear {
             // the whole tile, however the first sheet's duration stood: one hour unless the person widens it here

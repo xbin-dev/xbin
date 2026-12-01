@@ -14,7 +14,8 @@
 # exists).
 #
 #   release-build.sh --team T --key-id K --issuer I [--upload] [--version V]
-#                    [--build N] [--key P] [--out DIR] [--allow-dirty] [--dry-run]
+#                    [--build N] [--key P] [--out DIR] [--allow-dirty]
+#                    [--allow-beta-xcode] [--dry-run]
 #
 #   --team T        the Apple Developer team id (XBIN_TEAM_ID)
 #   --key-id K      the API key's id (XBIN_ASC_KEY_ID)
@@ -28,9 +29,18 @@
 #   --build N       CURRENT_PROJECT_VERSION (default: the UTC time, YYYYMMDDHHMM)
 #   --out DIR       default ~/xbin-release/<build>-<commit>, mode 700
 #   --allow-dirty   build a tree with uncommitted changes (never for a real release)
+#   --allow-beta-xcode  archive with a beta Xcode (a test build: App Store
+#                   Connect refuses an upload built with one)
 #   --dry-run       the checks, then the commands it would run (nothing built)
 #
-# XBIN_XCODE picks the Xcode (else the selected one). The archive is signed
+# The Xcode: XBIN_XCODE, else the newest release Xcode in /Applications
+# (ci-lib.sh — whichever xcode-select names doesn't matter): a new Xcode
+# unpacked there is used from the next run on, no variable needed. A beta is
+# refused before anything is built (--allow-beta-xcode). It says which Xcode
+# and iOS SDK it archives with and whether the iPhone Duo code is in (D200:
+# every build against the iOS 27.1 SDK or later has it), and checks the
+# archive for it: an SDK that should have given it and an archive without it
+# stop the run before the export or upload. The archive is signed
 # with a development identity before the export re-signs it for
 # distribution. That identity lives in a keychain of this script's own,
 # ~/Library/Keychains/xbin-signing.keychain-db (XBIN_SIGNING_KEYCHAIN), made
@@ -44,7 +54,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 . "$here/ci-lib.sh"
 
 team=${XBIN_TEAM_ID:-} kid=${XBIN_ASC_KEY_ID:-} issuer=${XBIN_ASC_ISSUER_ID:-} key=${XBIN_ASC_KEY:-}
-upload=0 version="" build="" out="" allow_dirty=0 dry=0
+upload=0 version="" build="" out="" allow_dirty=0 allow_beta=0 dry=0
 while [ $# -gt 0 ]; do
   case $1 in
   --team) team=${2:?--team needs a value}; shift 2 ;;
@@ -56,6 +66,7 @@ while [ $# -gt 0 ]; do
   --build) build=${2:?}; shift 2 ;;
   --out) out=${2:?}; shift 2 ;;
   --allow-dirty) allow_dirty=1; shift ;;
+  --allow-beta-xcode) allow_beta=1; shift ;;
   --dry-run) dry=1; shift ;;
   -h | --help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
   *) echo "release-build: unknown argument $1 (--help)" >&2; exit 2 ;;
@@ -125,8 +136,23 @@ printf '%s' "$build" | grep -Eq '^[0-9]+(\.[0-9]+){0,2}$' || refuse "--build: di
 [ -z "$version" ] || printf '%s' "$version" | grep -Eq '^[0-9]+(\.[0-9]+){0,2}$' || refuse "--version: like 1.2.3, got '$version'"
 out=${out:-$HOME/xbin-release/$build-$commit}
 
+# ---- the Xcode -------------------------------------------------------------
+# ci-lib.sh has set DEVELOPER_DIR: the newest release Xcode, or XBIN_XCODE,
+# which wins here over a DEVELOPER_DIR from the environment too.
 if [ -n "${XBIN_XCODE:-}" ]; then export DEVELOPER_DIR=${XBIN_XCODE%/}/Contents/Developer; fi
-xcodebuild -version >/dev/null 2>&1 || refuse "no working xcodebuild (XBIN_XCODE, or xcode-select)"
+xcodebuild -version >/dev/null 2>&1 || refuse "no working xcodebuild (XBIN_XCODE, or an Xcode in /Applications)"
+xcode_app=$(ci_xcode_app)
+sdk=$(ci_sdk_version)
+xcode_line=$(ci_xcode_line)
+if [ -n "$xcode_app" ] && ci_xcode_beta "$xcode_app"; then
+  [ "$allow_beta" = 1 ] ||
+    refuse "$xcode_app is a beta Xcode (its name says so): App Store Connect refuses an upload built with one. Install the release beside it (native/AGENTS.md → Mac mini → A new Xcode) — this script then uses it with no variable — or, for a test build nobody uploads, --allow-beta-xcode"
+  ci_warn "archiving with a beta Xcode ($xcode_app, --allow-beta-xcode): App Store Connect refuses to take such a build"
+fi
+duo_sdk=0
+if ci_duo_sdk "$sdk"; then duo_sdk=1; else
+  ci_warn "the iOS SDK is ${sdk:-unknown}: this build has no iPhone Duo code (the vertical bar needs the iOS $XBIN_DUO_SDK SDK or later — install the newest release Xcode, native/AGENTS.md → Mac mini → A new Xcode)"
+fi
 # Non-interactive ssh sessions skip the login profile: Homebrew's PATH
 # (mac-setup.sh installs xcodegen there). Appended, never prepended: the
 # export runs rsync by name, and Homebrew's (3.x) in front of the system's
@@ -148,7 +174,8 @@ destination="export"
 [ "$upload" = 0 ] || destination="upload"
 
 echo "release-build: $commit, build $build${version:+, version $version}, team $team, key $kid → $destination"
-echo "               as $me with $(xcodebuild -version 2>/dev/null | head -n 1), into $out"
+echo "               as $me, into $out"
+echo "               with $xcode_line"
 
 # A distribution identity in this keychain would be used instead of the
 # cloud-managed certificate — and is a distribution private key on disk.
@@ -283,6 +310,15 @@ until archive; do
   rm -rf "$out/Xbin.xcarchive"
 done
 [ -d "$out/Xbin.xcarchive" ] || refuse "no archive at $out/Xbin.xcarchive (see $out/archive.log)"
+# The iPhone Duo code: there whenever the SDK has its APIs, or nothing leaves.
+archived=$out/Xbin.xcarchive/Products/Applications/Xbin.app
+if ci_duo_linked "$archived"; then
+  echo "release-build: the archive has the iPhone Duo code (iOS SDK $sdk)"
+elif [ "$duo_sdk" = 1 ]; then
+  refuse "the iOS SDK is $sdk, yet the archive has no iPhone Duo code (no axisBehavior in $archived): the gate in XbinRenderer's VerticalBar.swift no longer matches this SDK (D275) — nothing exported or uploaded"
+else
+  echo "release-build: the archive has no iPhone Duo code (iOS SDK ${sdk:-?})"
+fi
 ci_xcodebuild "$out/export.log" -exportArchive -archivePath "$out/Xbin.xcarchive" -exportPath "$out/export" \
   -exportOptionsPlist "$out/ExportOptions.plist" "${auth[@]}"
 rm -rf "$out/derived"

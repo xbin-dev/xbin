@@ -36,40 +36,82 @@ final class XbinScreensTests: XCTestCase {
         let heading = e.app.webViews.firstMatch.staticTexts["the mental model"]
         XCTAssertTrue(heading.waitForExistence(timeout: 30), "apps/welcome's page, full screen")
         XCTAssertEqual(e.backButton.label, E2EServer.screenName, "the bar's way back names the screen")
+        // where the page ends in front: the window's width, or on an iPhone Duo what its vertical bar leaves
+        let page = e.app.webViews.containing(.staticText, identifier: "the mental model").firstMatch
+        let front = page.frame
 
         // Back: the screen again, its Edit in the bar.
         e.edgeSwipe(fromLeft: true, fraction: 0.75)
-        let edit = e.app.buttons["Edit"]
-        XCTAssertTrue(e.until(10) { edit.exists && edit.isHittable && welcome.isHittable }, "back on the screen after a left-edge swipe")
+        // (the screen's Edit in the window: on an iPhone Duo a panel kept aside keeps its vertical bar's items in the
+        // tree, and asking one of those whether it can be tapped fails — E2E.barItem asks only the ones in the window)
+        XCTAssertTrue(e.until(10) { e.barItem("Edit") != nil && e.hittableInWindow(welcome) }, "back on the screen after a left-edge swipe")
         // The tile's panel is kept aside, off screen to the right. Asked of
         // the web view itself: the page's own accessibility frames can keep
         // a position from mid-slide when the main thread is busy (the
         // screen's widget runtimes start as its cards reappear), so the
         // heading's isHittable isn't a reliable witness here.
-        let page = e.app.webViews.containing(.staticText, identifier: "the mental model").firstMatch
-        XCTAssertTrue(e.until(5) { !page.exists || page.frame.minX >= e.app.frame.maxX - 1 }, "the tile left the screen (kept aside for forward)")
+        // (on an iPhone Duo the panel's width is what the vertical bar leaves, and the page kept aside starts there,
+        // under the bar: 394 of 466 pt, 2026-12-01)
+        XCTAssertTrue(e.until(5) { !page.exists || page.frame.minX >= front.maxX - 1 }, "the tile left the screen (kept aside for forward): \(page.frame), in front \(front)")
         e.shot("screens-01-back")
 
         // Forward: the same page, not reloaded from nothing.
         e.edgeSwipe(fromLeft: false, fraction: 0.75)
         XCTAssertTrue(heading.waitForExistence(timeout: 10), "forward to the tile after a right-edge swipe")
-        XCTAssertTrue(e.until(5) { e.backButton.isHittable }, "the tile's bar")
+        XCTAssertTrue(e.until(5) { e.barItem("panel-back") != nil }, "the tile's bar")
 
         // A peek: a short slow drag from the left edge, then let go.
         e.edgeSwipe(fromLeft: true, fraction: 0.18, speed: 250)
-        XCTAssertTrue(e.until(5) { heading.exists && e.backButton.isHittable && !edit.exists }, "a short drag only peeks: still on the tile")
+        XCTAssertTrue(e.until(5) { heading.exists && e.barItem("panel-back") != nil && e.barItem("Edit") == nil }, "a short drag only peeks: still on the tile")
         e.shot("screens-01-after-peek")
 
         // No forward without a back first.
         e.edgeSwipe(fromLeft: false, fraction: 0.75)
-        XCTAssertTrue(e.until(3) { heading.exists && e.backButton.isHittable }, "nothing to go forward to")
+        XCTAssertTrue(e.until(3) { heading.exists && e.barItem("panel-back") != nil }, "nothing to go forward to")
 
         // The bar: ‹ E2E screen, then ▦ Home.
-        e.backButton.tap()
-        XCTAssertTrue(edit.waitForExistence(timeout: 10), "‹ the screen")
-        e.homeButton.tap()
+        (e.barItem("panel-back") ?? e.backButton).tap()
+        XCTAssertTrue(e.until(10) { e.barItem("Edit") != nil }, "‹ the screen")
+        (e.barItem("panel-home") ?? e.homeButton).tap()
         XCTAssertTrue(e.screenRow().waitForExistence(timeout: 10), "▦ Home")
         e.shot("screens-01-home")
+    }
+
+    /// An iPad with the workspace agent's column open (D233): a swipe in from
+    /// the screen's right edge begins over the column, and the panels behind
+    /// stay where they are — forward begins right of the panels only across
+    /// a closed Duo's vertical bar (D275). With the column closed, the same
+    /// swipe goes forward.
+    @MainActor
+    func test01bRightEdgeOverTheAgentColumn() async throws {
+        let e = try E2E(self)
+        try XCTSkipUnless(e.isPad, "the agent's column is a regular width's (an iPad)")
+        try await e.server.seedScreens()
+        e.wsDemo("grants")
+        e.launch()
+        e.ensureWorkspace()
+        e.openScreen()
+        let welcome = e.card("apps/welcome")
+        XCTAssertTrue(welcome.waitForExistence(timeout: 20), "the screen's cards")
+        welcome.tap()
+        let heading = e.app.webViews.firstMatch.staticTexts["the mental model"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 30), "apps/welcome's page")
+        e.edgeSwipe(fromLeft: true, fraction: 0.5)
+        XCTAssertTrue(e.until(10) { e.barItem("Edit") != nil && e.hittableInWindow(welcome) }, "back on the screen: forward to the tile is possible")
+        e.barItem("panel-agent")?.tap()
+        e.expect(e.wsClose, 30, "the agent's column")
+        e.shot("screens-01b-column")
+        e.edgeSwipe(fromLeft: false, fraction: 0.3)
+        _ = e.until(1.5) { false } // (the slide, had one begun)
+        e.shot("screens-01b-after-swipe")
+        // (the screen's Edit and its card in front: a forward to the tile takes both away — the tile's page in front of
+        // the column's left, its heading not always hittable beside the column, 2026-12-01)
+        XCTAssertTrue(e.barItem("Edit") != nil && e.hittableInWindow(welcome), "a swipe begun over the agent's column left the panels on the screen")
+        XCTAssertTrue(e.wsClose.exists, "…and the column open")
+        e.wsClose.tap()
+        XCTAssertTrue(e.until(10) { !e.wsClose.exists }, "the column closed")
+        e.edgeSwipe(fromLeft: false, fraction: 0.5)
+        XCTAssertTrue(heading.waitForExistence(timeout: 10), "forward from the panels' own edge")
     }
 
     /// Edit: the third card to the top, one card wide, one hidden; Done
@@ -239,7 +281,9 @@ final class XbinScreensTests: XCTestCase {
         e.ensureWorkspace()
         e.openTile("apps/welcome")
         XCTAssertTrue(e.app.webViews.firstMatch.waitForExistence(timeout: 30))
-        e.app.buttons["Workspaces"].tap()
+        // (the switcher in front: on an iPhone Duo Home's panel, kept aside,
+        // keeps its vertical bar's Workspaces in the tree too)
+        e.openSwitcher(showing: e.app.staticTexts["Used recently"])
         XCTAssertTrue(e.app.staticTexts["Used recently"].waitForExistence(timeout: 10), "the switcher's Used recently")
         XCTAssertTrue(e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Welcome")).firstMatch.exists, "the tile in it")
         e.shot("screens-06-switcher")
@@ -265,7 +309,9 @@ final class XbinScreensTests: XCTestCase {
                 .waitForExistence(timeout: 10), "All tiles' personal folder")
             XCTAssertTrue(e.tileRow("apps/welcome").exists, "a workspace tile in All tiles")
             e.shot("gallery-\(appearance)-06-all-tiles")
-            e.app.navigationBars.buttons.matching(NSPredicate(format: "label != %@", "Workspaces")).firstMatch.tap()
+            // All tiles' Back (on an iPhone Duo in the vertical bar: not a navigation bar's)
+            XCTAssertNotNil(e.navBack(), "All tiles' Back")
+            e.navBack()?.tap()
             XCTAssertTrue(e.screenRow().waitForExistence(timeout: 10), "back on Home")
             e.screenRow().tap()
             XCTAssertTrue(e.card("apps/welcome").waitForExistence(timeout: 20))

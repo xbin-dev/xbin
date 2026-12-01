@@ -50,9 +50,14 @@ final class XbinE2ETests: XCTestCase {
         XCTAssertTrue(heading.frame.minX >= 0 && heading.frame.maxX <= width, "on screen: \(heading.frame)")
         // The page starts right under the toolbar: no band between them (a
         // large-title area, empty, once stood there, ~60 pt).
-        let bar = e.app.buttons["Workspaces"].frame
+        // (the switcher in front: on an iPhone Duo the panel kept aside keeps
+        // its vertical bar's items in the tree — two match — and the bar is
+        // at the side, the page under the title)
+        let bar = e.barItem("Workspaces")?.frame ?? .zero
         print("xbin-e2e: web view \(web.frame), toolbar button \(bar)")
-        XCTAssertTrue(web.frame.minY - bar.maxY < 24, "the page right under the toolbar: \(web.frame), toolbar \(bar)")
+        if !e.onDuo {
+            XCTAssertTrue(web.frame.minY - bar.maxY < 24, "the page right under the toolbar: \(web.frame), toolbar \(bar)")
+        }
     }
 
     /// The native counter: its native.js draws natively, +1 reaches the
@@ -245,8 +250,13 @@ final class XbinE2ETests: XCTestCase {
         // About the view's middle (a web text can't be pinched: no hit point),
         // so the zoomed shot shows the page's empty middle; the strip's
         // growth below is the check.
-        web.pinch(withScale: 3, velocity: 2)
-        let zoomed = e.until(5) { left.frame.height > before * 1.8 }
+        // (one pinch of XCUITest's on an iPad's large web view zooms 1.37×, two 1.88× — the page has no cap
+        // there, 2026-12-01: a second pinch where the first fell short)
+        var zoomed = false
+        for _ in 0..<3 where !zoomed {
+            web.pinch(withScale: 3, velocity: 2)
+            zoomed = e.until(5) { left.frame.height > before * 1.8 }
+        }
         e.shot("06-wide-zoomed")
         XCTAssertTrue(zoomed, "pinch zooms in: \(before) → \(left.frame.height) pt")
 
@@ -254,7 +264,9 @@ final class XbinE2ETests: XCTestCase {
         let phone = e.app.webViews.firstMatch
         let own = phone.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "viewport ")).firstMatch
         XCTAssertTrue(own.waitForExistence(timeout: 30), "apps/phone's page")
-        let expected = "viewport 1 width=device-width, initial-scale=1 layout \(Int(width))"
+        // the device's width as the page gets it: its view's (on an iPhone
+        // Duo the system's vertical bar takes the window's side: 382 of 466)
+        let expected = "viewport 1 width=device-width, initial-scale=1 layout \(Int(phone.frame.width.rounded()))"
         let kept = e.until(10) { own.label == expected }
         e.shot("06-phone")
         XCTAssertTrue(kept, "its own viewport, alone and as written: \(own.label), want \(expected)")

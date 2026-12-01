@@ -1,6 +1,6 @@
 // Stubs for the renderer's interaction pieces: gestures, transitions and
 // animation, geometry, UIKit representables, the iOS 26 toolbar spacer,
-// menus' styles and order, and (behind XBIN_SDK_27_1) the iPhone Duo's
+// menus' styles and order, and (the iOS 27.1 SDK's) the iPhone Duo's
 // ArrangementView and toolbar axis behavior, as the iOS 27.1 SDK declares
 // them (D200).
 
@@ -135,7 +135,8 @@ extension UIViewRepresentable where Coordinator == Void {
     public func makeCoordinator() {}
 }
 
-// MARK: iPhone Duo (iOS 27.1 SDK, XBIN_SDK_27_1) — as the 27.1 SDK declares it
+// MARK: iPhone Duo (iOS 27.1 SDK; the views reach it when run.sh builds this
+// module as the 27.1 SDK's, -user-module-version 8.0.85) — as the 27.1 SDK declares it
 // (Xcode 27.1, 27A9269: SwiftUICore's ArrangementView, SwiftUI's
 // ToolbarItemAxisBehavior)
 
@@ -160,4 +161,18 @@ extension ToolbarContent {
 }
 extension ToolbarContentBuilder {
     public static func buildLimitedAvailability(_ content: any ToolbarContent) -> some ToolbarContent { _ToolbarTuple(()) }
+}
+// iOS 27.0 SDK: which items a crowded bar keeps in view
+@available(iOS 27.0, *)
+public struct ToolbarItemVisibilityPriority: Hashable, Sendable {
+    public static let automatic = ToolbarItemVisibilityPriority(), low = ToolbarItemVisibilityPriority(),
+        high = ToolbarItemVisibilityPriority()
+    init() {}
+    public init(lowerThan other: ToolbarItemVisibilityPriority) {}
+    public init(higherThan other: ToolbarItemVisibilityPriority) {}
+}
+public struct _ToolbarPriority<C>: _ToolbarLeaf {}
+@available(iOS 27.0, *)
+extension ToolbarContent {
+    @MainActor public func visibilityPriority(_ priority: ToolbarItemVisibilityPriority) -> some ToolbarContent { _ToolbarPriority<Self>() }
 }
