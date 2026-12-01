@@ -86,7 +86,8 @@
 .ln { display: block; height: 6px; margin: 0 0 7px; background: var(--bx-border); width: 86%; }
 .ln.w1 { width: 64%; } .ln.w2 { width: 76%; } .ln.w3 { width: 52%; }
 .ln.h { height: 10px; width: 42%; background: var(--bx-border-strong); margin-bottom: 10px; }
-.wl-stage { height: 34%; border: 1px solid var(--bx-border); margin-bottom: 8px; }
+.wl { height: 100%; display: flex; flex-direction: column; }
+.wl-stage { flex: 0 1 34%; min-height: 12px; border: 1px solid var(--bx-border); margin-bottom: 8px; }
 .wl-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 4px; margin-bottom: 10px; }
 .wl-boxes i { height: 18px; border: 1px solid var(--bx-border); }
 .mg-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
@@ -322,6 +323,8 @@
 .tour-ctl { margin: 8px 0 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tour-ctl button { display: inline-flex; align-items: center; gap: 6px; }
 .tour-ctl [hidden] { display: none; }
+/* a phone: the markers fill the row; Next step only where the slideshow is all there is */
+@media (max-width: 520px) and (prefers-reduced-motion: no-preference) { .tour-ctl .next { display: none; } }
 .steps { display: flex; gap: 4px; flex-wrap: wrap; }
 .steps button.st {
   min-width: 28px; justify-content: center; padding: 0; font-variant-numeric: tabular-nums;

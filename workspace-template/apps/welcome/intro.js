@@ -78,7 +78,7 @@ function stillStates(phone, e) {
   const s = [...e];
   s[3] = { ...e[2], convo: [U, A1, R1(false)], wait: 1, sheet: 'create', ptr: 'allow' };
   if (phone) {
-    s[7] = { ...e[6], callouts: [], drawer: true, ptr: 'row-manager' };
+    s[7] = { ...e[6], callouts: [], drawer: true, ptr: 'row-manager:l' };
   } else {
     s[6] = { ...e[5], menu: { kind: 'tab', at: 'tab', hot: 'm-canvas' }, ptr: 'm-canvas' };
     s[7] = { ...e[6], menu: { kind: 'canvas', at: 'bg', hot: 'm-open', sub: 'open', subOf: 'm-open', subHot: 's-manager' }, ptr: 's-manager' };
@@ -265,7 +265,7 @@ const SCENES = [
         await t.press('ham', 'Tap');
         t.set({ drawer: true });
         await t.wait(1100);
-        await t.move('row-manager', 600);
+        await t.move('row-manager', 600, 'l');
         await t.press('row-manager', 'Tap');
         t.set({ drawer: false, tiles: ['welcome', 'crm', 'mgr'], front: 'mgr', ptr: 'sw-mgr' });
         await t.wait(2000);
@@ -355,7 +355,7 @@ class Tour {
       },
       async press(k, tag) {
         const el = st.k(k);
-        tour._tag(tag);
+        tour._tag(tag, /right-click/i.test(tag)); // a menu opens below-right of a right-click: its word goes the other way
         tour.ptr.classList.add('down');
         el?.classList.add('press');
         await tour.clock.sleep(220);
@@ -375,19 +375,25 @@ class Tour {
 
   _ptrAt(k) {
     if (!k) { this.ptr.classList.remove('on'); this._ptr = null; return; }
-    const p = k === 'main' ? this.stage.point('main') : this.stage.point(k);
+    const [key, at] = k.split(':'); // 'row-manager:l': a spot in it, not its centre
+    const p = this.stage.point(key, at);
     this._ptr = p;
     this.ptr.getAnimations().forEach((a) => a.cancel());
     this.ptr.style.transform = `translate(${p.x}px, ${p.y}px)`;
     this.ptr.classList.add('on');
   }
 
-  _tag(text) {
-    const p = this._ptr || { x: 0, y: 0 }, el = this.tagEl, W = this.stage.el.clientWidth;
+  // the word for what the pointer does, beside it, inside the stage
+  _tag(text, away = false) {
+    const p = this._ptr || { x: 0, y: 0 }, el = this.tagEl, W = this.stage.el.clientWidth, H = this.stage.el.clientHeight;
     el.textContent = text;
-    const w = el.offsetWidth || 80;
-    const x = p.x + 14 + w > W - 4 ? p.x - w - 10 : p.x + 14;
-    Object.assign(el.style, { left: `${Math.max(4, x)}px`, top: `${p.y + 14}px` });
+    const w = el.offsetWidth || 80, h = el.offsetHeight || 18;
+    let x = away ? p.x - w - 10 : p.x + 14, y = away ? p.y - h - 6 : p.y + 14;
+    if (x + w > W - 4) x = p.x - w - 10;
+    if (x < 4) x = Math.min(W - w - 4, p.x + 14);
+    if (y + h > H - 4) y = p.y - h - 8;
+    if (y < 4) y = p.y + 14;
+    Object.assign(el.style, { left: `${x}px`, top: `${y}px` });
     el.classList.add('on');
     clearTimeout(this._tagT);
     this._tagT = setTimeout(() => el.classList.remove('on'), 900);

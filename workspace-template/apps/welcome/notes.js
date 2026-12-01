@@ -190,7 +190,7 @@ class WelcomeNotes extends LitElement {
     if (!framed) return html`<p class="docs-link">Open it from your workspace: the workspace agent chip in the top bar, or Ctrl+J.</p>`;
     return html`<div class="open-agent">
       <button @click=${() => window.parent.postMessage({ type: 'xbin:open-agent' }, '*')}>Open my workspace agent</button>
-      <span>or the workspace agent chip in the top bar, or Ctrl+J</span></div>`;
+      <span>${matchMedia('(max-width: 600px)').matches ? 'or the agent\u2019s button in the top bar' : 'or the workspace agent chip in the top bar, or Ctrl+J'}</span></div>`;
   }
 
   _topic(top) {

@@ -293,9 +293,12 @@ export class Stage {
     for (const t of this.el.querySelectorAll('.s-tile')) {
       const id = t.dataset.t, on = S.tiles.includes(id);
       const front = this.phone ? id === S.front : true;
-      t.classList.toggle('off', !on || !front);
       const b = this.phone ? [0, 0, 100, 100] : boxes[id] || [50, 0, 50, 100];
-      if (on || !t.style.left) Object.assign(t.style, { left: b[0] + '%', top: b[1] + '%', width: b[2] + '%', height: b[3] + '%' });
+      const box = { left: b[0] + '%', top: b[1] + '%', width: b[2] + '%', height: b[3] + '%' };
+      // a tile that comes onto the screen appears where it lands (it fades in there; the others make room)
+      if (on && t.classList.contains('off')) { t.style.transition = 'none'; Object.assign(t.style, box); void t.offsetWidth; t.style.transition = ''; }
+      else if (on || !t.style.left) Object.assign(t.style, box);
+      t.classList.toggle('off', !on || !front);
     }
   }
 
