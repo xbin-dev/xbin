@@ -468,7 +468,11 @@ extension E2E {
     /// decided, the order changed), and a Deny in view read as not hittable
     /// for those seconds (a closed Duo, 2026-12-01). The caller waits for
     /// `isEnabled` itself.
-    func fuTappable(_ element: XCUIElement) -> Bool { element.isHittable || !element.isEnabled }
+    func fuTappable(_ element: XCUIElement) -> Bool {
+        // (enabled first: a disarmed row's button has no activation point — asking it whether it can be tapped failed
+        // the test, a closed Duo, 2026-12-01)
+        !element.isEnabled || element.isHittable
+    }
 
     /// Whether `f` is wholly in `seen` — or, taller than it, its middle well inside.
     func fuInside(_ f: CGRect, _ seen: CGRect) -> Bool {
