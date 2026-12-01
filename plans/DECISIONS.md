@@ -4008,7 +4008,10 @@ here: cut from the old end, never reword.
       tap at (283, 75), under the Needs you sheet's bar: the reveal had
       stopped as soon as Allow, its middle under the bar, answered
       hittable. Not the SDK and not the app: `fuReveal` now wants the row
-      wholly below the sheet's bar (above a selection's bar at the foot).
+      wholly below the sheet's bar (above a selection's bar at the foot),
+      waits for a drag's fling to settle (`E2E.settled`) and takes a row in
+      view that is disarmed — re-arming after another row's decision — as
+      revealed (a disabled control takes no hit test).
       The priority stays made once (a value made in each body is a new one
       on every update either way), but the 3-of-3 above was the reveal's
       landing, not proof of an SDK change.
