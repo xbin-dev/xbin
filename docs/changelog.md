@@ -48,6 +48,50 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   edge goes forward again** (D275), to the tile a swipe back left aside.
   The system's vertical bar sits between the panels and that edge, and a
   swipe that began over it was refused. Elsewhere nothing changes.
+- **First run: a username, Generate for the vault's passphrase, and a
+  language model on a page of its own; nothing opens by itself** (D276;
+  [auth.md §Owner login mechanics](/docs/auth.md#owner-login-mechanics),
+  [llm.md](/docs/llm.md#setting-it-up-admins),
+  [protocol/users.md](/docs/protocol/users.md#first-run)). The sheet the
+  login URL opens on a new workspace asks for a **username** (it starts
+  as `admin`, selected) and a password — no "Your name" and no sign-in
+  name made from it any more; the account is called by its id — and,
+  where the vault is unconfigured, its passphrase, which **Generate** now
+  makes (five groups of four letters and digits that read one way, about
+  99 bits), shown in clear text with **Copy** beside it. When no model is
+  in force — no admin's provider and none from the host's file
+  (`XBIN_LLM_CONFIG`: a hosted workspace starts with one, and never sees
+  this page) — a second page, **Connect a language model**, connects one:
+  OpenAI, OpenRouter or any OpenAI-compatible base URL, its API key (kept
+  in the vault), then the default model, one preselected; a refused key,
+  an address that answers nothing or an empty model list is said in place.
+  It has no skip, and that browser owes it until it is done: a reload
+  brings it back for that account (xbind gates nothing: a workspace
+  without a model works as before). Then, with a model in force, the
+  person's workspace agent is turned on (the host's `workspaceAgent`
+  still decides where it says so) and the workspace opens — with the dock
+  closed. "Not now — set up by hand" and the shell's *Secure this
+  workspace* card are gone; the sheet's directions name the admin
+  console's real places (user management → sign-in; vault). No route
+  changed. A shell from before this mounts the new sheet; only a reload
+  during its second page doesn't bring that page back. On a phone's
+  browser the sheet fills the screen above the keyboard (16 px fields,
+  44 px targets), and **add a device** then offers **Open the xbin app on
+  this phone** — the enroll link, one tap ([auth.md](/docs/auth.md)).
+- **A new workspace's first screen: Tiled, the welcome tile alone** (D277;
+  [overview/04-frontend.md](/docs/overview/04-frontend.md#the-shell-chrome-is-just-components)).
+  `xbind init`'s root page seeds `apps/welcome` alone, and
+  `<bx-shell seed-mode="tiled">` makes the seeded screen Tiled; the Tile
+  Manager, API docs and admin console are in the sidebar and in **Open
+  tile**. `seed-mode` takes any layout mode (`canvas`, `fixed`, `doc`,
+  `tiled`); a root page without it seeds as before (Canvas, two per row),
+  and a workspace default screen still wins. Only a person with no saved
+  layout is seeded, so no existing screen changes (`bx builtin update
+  scaffold:root` brings the new seed to people who haven't opened the
+  workspace yet). On a phone, a Tiled screen now keeps the tile shown while
+  that tile's own window — its terminal, a link to one of its sessions —
+  is in front; it switched to the screen's first tile, hiding the window
+  just opened.
 
 ## 2026-11-30
 

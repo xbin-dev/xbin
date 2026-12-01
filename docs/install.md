@@ -148,29 +148,37 @@ Uninstall with `systemctl disable --now xbin && rm
 ## First login, then an account, then lock the door
 
 The login URL, `http://127.0.0.1:8642/login?token=…`, carries the
-**owner/bootstrap** credential: the root key, not a person's account. Move to
-real accounts and close that door:
+**owner/bootstrap** credential: the root key, not a person's account.
+Opening it the first time shows xbin's **first-run sheet** (D276;
+[auth.md §Owner login mechanics](/docs/auth.md#owner-login-mechanics)),
+which moves you to a real account in one go:
 
-1. **Open the token URL.** You are now the owner, a full admin.
-   - If you chose **manual unseal** at install, the vault boots
-     *unconfigured*. Open **admin tile → vault** and set the passphrase once:
-     it creates the barrier and cannot be recovered.
-   - After every daemon restart, unseal there again, or with `bx vault
-     unseal` ([auth.md](/docs/auth.md)).
-2. **Create an admin user**: **admin tile → Users → add user**, role
-   `admin`. The `admin` role reaches **every** tile. Regular users get an
-   explicit tile allow-list and no terminal by default.
-3. **Sign out, then sign back in** as that user, so your session is a real
-   account and not the owner-token cookie.
-4. **Disable token login**: **user management → sign-in → Disable token-URL
-   login**.
+1. **Welcome to your workspace.** A username (it starts as `admin`) and a
+   password — this becomes an admin account, and the browser is signed in
+   as it at once. If you chose **manual unseal** at install, the vault
+   boots *unconfigured* and the sheet asks for its passphrase twice:
+   **Generate** makes one and **Copy** puts it on your clipboard. Keep it:
+   it cannot be recovered, and after every daemon restart you unseal the
+   vault with it again (the admin console's **vault**, or `bx vault
+   unseal`; [auth.md](/docs/auth.md)). Where the installer unseals it
+   (`XBIN_VAULT_PASSPHRASE`) nothing is asked.
+2. **Connect a language model** — only when the server wasn't started
+   with one (`XBIN_LLM_CONFIG`, [llm.md](/docs/llm.md)): OpenAI,
+   OpenRouter, or any OpenAI-compatible address, its API key, and the
+   default model. Your workspace agent is turned on for you once a model
+   is in force.
+3. **Disable token login** when you invite anyone else in: the admin
+   console's **user management → sign-in → Disable token-URL login**.
    - The `…/login?token=` URL and the owner-token cookie stop working; from
      then on everyone signs in with an account.
    - The `bx` CLI's `Bearer` token is deliberately unaffected. To revoke it
      too, rotate `.xbin/token` and restart.
 
-Skipping steps 2–4 is fine on a solo machine behind Tailscale, where the
-login token is the only lock. Do them before you invite anyone else in.
+Leaving token login on is fine on a solo machine behind Tailscale, where
+the login token is the only lock. More people get accounts in the admin
+console's **user management → users** (the `admin` role reaches **every**
+tile; regular users get an explicit tile allow-list and no terminal by
+default).
 
 **Wiring it up by hand?** The unit is
 [`deploy/xbin.service`](https://github.com/xbin-dev/xbin/blob/master/deploy/xbin.service)

@@ -1510,7 +1510,11 @@ brings a dead end back, or a second approval, fails it. After the count it
 plays a second plan with a tile agent's start (the scripted coding agent,
 planted then) to drive the start line and its apply with no sign-in step;
 its screenshots of the review are `out/journey-shots/plan-*.png`. Both go
-through the first-run sheet (D237) the login URL now lands on. The review's
+through the first-run sheet (D237, D276) the login URL now lands on — the
+host's model, so one page: the username, a password, Generate and Copy —
+and open the Tile Manager from the sidebar, and the dock from its chip:
+a new workspace's first screen is the welcome tile alone (D277), and the
+dock no longer opens by itself. The review's
 other states — a mode that doesn't ask, a person who is no admin and Ask an
 admin, a request from another person, a kind the page doesn't know — are
 `agentChrome`'s, on its faked delegation (`passes/agentchrome-plan.js`,
@@ -1531,17 +1535,34 @@ tokens) and `-transcript.md`. `hack/wsagent-real-run.sh <base-url> <model>
 `XBIN_REAL_LLM_BASE` is set, so CI never calls a provider) and writes the
 graded table; `plans/wsagent/real-model-run-2026-11-17.md` is the first
 such run.
-`firstRun` asserts that sheet on xbinds of its own, booted the journeys' way
-(`boot(name, {llm, host, vault})`: no host file, more of the host's keys, the
-host unsealing) on the same port, one after the other: the installer's
-default (keyboard path, a weak password, a repeat that doesn't match, Not now
-and its per-browser memory, the whole sheet ending in the dock with the
-agent's composer focused, a second browser after, the swap refused), the
-host unsealing with no model, the host's `workspaceAgent` on for admins with
-the vault's setup answered 500 by the pass (what is left), and the host's
-`false`. Its screenshots — every state at 1280 and 390, dark and light, and
-at 200 % — go to `FIRSTRUN_SHOTS` (default `out/firstrun-shots`); its
-passwords and passphrases are made per run. Same needs as the journeys.
+`firstRun` asserts that sheet (D237, D276) and a new workspace's first
+screen (D277) on xbinds of its own, booted the journeys' way
+(`boot(name, {llm, host, vault, insecure, fakeKey, prepare})`: no host
+file, more of the host's keys, the host unsealing, `--insecure-vault`, the
+one key `hack/fakeopenai -key` takes, a hook that changes the workspace
+before xbind starts), each state on an instance of its own (`HARNESS_PART`
+A–F): A the installer's default with the host's model — the username's
+rule, the keyboard path, a weak password, Generate and Copy (the
+clipboard read back), a repeat edited to differ, a browser that said
+"Not now" before, the framed shell, the phone (16 px fields, 44 px
+targets, the button above a keyboard), then the whole of it with no page 2,
+no dock, the Tiled first screen with the Tile Manager, API docs and
+admin console in the sidebar and Open tile, a second browser after and
+the swap refused; B no model — page 2, an address that answers nothing
+and a refused key said in place with nothing kept, the right key, the
+model picked, a reload on each phase; C the host's `workspaceAgent` on
+for admins with the vault's setup answered 500 (what is left); D the
+host's `false` and a sealed vault (answered by the pass); E the previous
+release's shell and root page (`HARNESS_PREV_SCAFFOLD`, default v0.3.89,
+by `git archive`) mounting this sheet, the vault failing on page 1 and
+asked again on page 2, a second tab of the old shell — no gate — and its
+Canvas first screen; F no vault, on a phone, both pages by touch. Its
+screenshots — every state at 1280 and 390, dark and light, and at 200 % —
+go to `FIRSTRUN_SHOTS` (default `out/firstrun-shots`); its passwords, keys
+and passphrases are made per run. Same needs as the journeys. The seeded
+workspace keeps the first screen from before D277 for every other pass:
+`seed.sh` sets a workspace default screen of the four tiles (D37 wins
+over the root page's seed).
 `limitsCaps` drives the tile limits (D203) end to end against the real API
 in both themes: the harness xbind enforces only the data disk quota (no
 cgroup delegation, VM runtime or tile sandboxes), so its tiles root their

@@ -6,7 +6,7 @@
  * Usage (see root/index.html):
  *
  *   <script type="module" src="/c/shell/bx-shell.js"></script>
- *   <bx-shell name="my workspace">
+ *   <bx-shell name="my workspace" seed-mode="tiled">  <!-- the first screen's mode (D277; none: Canvas) -->
  *     <bx-frame src="apps/welcome"></bx-frame>   <!-- seeds the first screen -->
  *   </bx-shell>
  *
@@ -127,7 +127,6 @@ export class BxShell extends LitElement {
     _ownedTiles: { state: true }, // tiles this human OWNS (⚙ on their own tiles, D24)
     _pendingN: { state: true },   // ⚑ badge: actionable pending approvals/requests
     _prompts: { state: true },    // path → the decisions waiting on that tile (D195, shell-prompts.js)
-    _setupCard: { state: true },  // first-run hardening prompt (root token, no users)
     _dialogs: { state: true },    // shell-rendered dialogs a tile asked for
     _spawnWins: { state: true },  // pop-out windows a tile asked for
     _menu: { state: true },       // open context menu {items, x, y, anchor, sheet, title, tile} (null = closed)
@@ -248,7 +247,7 @@ export class BxShell extends LitElement {
     this._offFront = onWindowFront((key) => { this._front = key; });
     this._offRoute = followRoute(this); // ?screen=&tile=&at= — landed on once the layout is in
     this._offAgent = followAgent(this); // the workspace agent's chip (shell-agent.js)
-    afterFirstRun(this); // back from the first-run sheet: the dock, when it turned the agent on
+    afterFirstRun(this); // back from the first-run sheet: its mark cleared, nothing opens by itself (D276)
     // Narrow-screen layout: switch to the mobile shell (off-canvas sidebar,
     // stacked tiles) under 820px. matchMedia so it flips live on rotate/resize.
     this._mq = window.matchMedia('(max-width: 820px)');
@@ -538,7 +537,10 @@ export class BxShell extends LitElement {
   }
 
   // Seed a default screen from the slotted <bx-frame> pins, but only once the
-  // saved layout has been consulted and found empty. Lay them out two per row.
+  // saved layout has been consulted and found empty. Lay them out two per row,
+  // on a screen in the mode <bx-shell seed-mode="…"> names (D277: a new
+  // workspace's root page says tiled; without it — every root page before —
+  // the Canvas, as ever). The workspace default screen (D37) brings its own.
   _ensureScreen() {
     if (!this._layoutLoaded || this._screens.length) return;
     // Seed only tiles this user can actually read (the components list is
@@ -559,7 +561,8 @@ export class BxShell extends LitElement {
         w: DEF_W, h: DEF_H,
       }));
     }
-    this._screens = [{ id: uid(), name: 'Home', tiles, ...(def.length && this._wsDefaultBlocks?.length ? { blocks: this._wsDefaultBlocks } : {}), ...(def.length ? this._wsDefaultLayout : {}) }];
+    const seedMode = def.length ? {} : layoutFields({ mode: this.getAttribute('seed-mode') }); // a mode modes.js knows, else none (the Canvas)
+    this._screens = [{ id: uid(), name: 'Home', tiles, ...(def.length && this._wsDefaultBlocks?.length ? { blocks: this._wsDefaultBlocks } : {}), ...(def.length ? this._wsDefaultLayout : seedMode) }];
     this._active = this._screens[0].id;
     this._save();
   }
@@ -1431,15 +1434,7 @@ export class BxShell extends LitElement {
         this._adminOrgs = new Set((d.orgs ?? []).filter((o) => o.admin).map((o) => o.id));
         this._ownedTiles = new Set(d.owned ?? []);
         this._orgish = !!((d.orgs ?? []).length || (d.owned ?? []).length);
-        await firstRun(this); // the bootstrap state: the first-run sheet, before any hint of the shell's (shell-first-run.js)
-        // First-run hardening card: running on the bootstrap token with no
-        // accounts yet (the reusable token URL is the only credential).
-        if (d.kind === 'root' && !localStorage.getItem('xbin-setup-dismissed')) {
-          const u = await fetch('/api/xbin/users').then((x) => (x.ok ? x.json() : null)).catch(() => null);
-          this._setupCard = !!u && (u.users ?? []).length === 0;
-        } else {
-          this._setupCard = false;
-        }
+        await firstRun(this); // the bootstrap state (and a page it still owes): the first-run sheet, before any hint of the shell's (shell-first-run.js)
       }
     } catch { /* xbind restarting */ }
     loadAccessRequests(this);
@@ -1704,15 +1699,6 @@ export class BxShell extends LitElement {
   render() {
     return html`
       ${this._firstRun ? nothing : alertsTpl(this)}
-      ${this._setupCard && !this._firstRun ? html`<div class="alerts"><div class="alert warn" role="alert">
-        <bx-icon class="ico" name="warning"></bx-icon><span class="lvl">Warning</span>
-        <span class="msg"><b>Secure this workspace:</b> (1) create your admin account
-          (admin tile → users), (2) then disable token sign-in (users →
-          sign-in security). The bootstrap token URL in your server logs is a
-          reusable credential — anyone who sees it gets in.</span>
-        <button class="dismiss"
-          @click=${() => { localStorage.setItem('xbin-setup-dismissed', '1'); this._setupCard = false; }}>dismiss</button>
-      </div></div>` : nothing}
       ${this._toasts.length ? html`<div class="toasts">
         ${repeat(this._toasts.slice(-3), (t) => t.id, (t) => html`
           <div class="toast st-${STATUS[t.level] ? t.level : 'info'}" role="status" @click=${() => { t.action?.(); this._dismissToast(t.id); }} title=${t.action ? 'open' : 'dismiss'}>

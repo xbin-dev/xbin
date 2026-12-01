@@ -8,7 +8,8 @@
 // screen at the screen's edge, and Escape cancels; a new screen starts
 // Tiled; the tile menu's Rotate split turns a split; closing a tile
 // gives its space to its sibling; a reload keeps the tree; a phone shows one
-// tile with a switcher; switching back to Canvas shows every tile where it
+// tile with a switcher, and keeps it shown while the tile's own window is
+// in front; switching back to Canvas shows every tile where it
 // was. An org screen in Tiled shows no dividers in view mode, and a draft's
 // divider drag is published with the screen at a new revision. Run it in
 // both themes (HARNESS_THEME=light).
@@ -205,6 +206,14 @@ async function tiled(browser) {
   await settle(page);
   const ph2 = await sh(page, (t) => [...t.query('.tiled').querySelectorAll('.ttile:not(.off)')].map((e) => e.dataset.path));
   check(other && ph2.length === 1 && ph2[0] === other, `the switcher shows another tile (${ph2})`);
+  // its own window to the front (the >_ button, a link to one of its sessions): the tile under it stays the one shown —
+  // the first came back, hiding the window just opened (a window that is no tile in front, tiling.js phoneTile)
+  await sh(page, (t, p) => t.frameFor(p)?.open(), other);
+  await sleep(400); await settle(page);
+  const ph3 = await sh(page, (t) => [...t.query('.tiled').querySelectorAll('.ttile:not(.off)')].map((e) => e.dataset.path));
+  check(ph3.length === 1 && ph3[0] === other, `its own window opened, the tile under it stays shown (${ph3})`);
+  await sh(page, (t, p) => t.frameFor(p)?.testApi().closeTerminal(), other);
+  await settle(page);
   const phr = await tileRect(page, ph2[0]);
   // the pane under the switcher: from the switcher's bottom to the tiled
   // area's (warning banners above main, D188, may take some of the height)

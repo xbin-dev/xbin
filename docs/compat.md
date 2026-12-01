@@ -729,6 +729,38 @@ its scope's data key); each name now has one owner path, recorded by path in
   the next upgrade the table is used again; a tile the older xbind made
   that left state under its name is inert until an admin assigns it.
 
+## The first-run sheet and a new workspace's first screen (D276, D277)
+
+The sheet runs once, in a workspace with no accounts, so an existing
+workspace never meets it; what an upgrade can bring is an older scaffold
+on a newer xbind (a workspace made but never opened, or one whose shell a
+person kept):
+
+- **The sheet is xbind's** (`/vendor/bx-first-run.js`, rule 3): the same
+  element, mounted the same way, with no attributes; the hook that mounts
+  it lives in the workspace's shell. A shell from D237 on mounts today's
+  sheet in the bootstrap state: both pages, the agent turned on at the
+  end, no dock opened by itself (the sheet leaves its old "open the dock"
+  mark unset). Only a reload during page 2 differs: that shell's hook
+  doesn't bring page 2 back, and the workspace is as it is without a
+  model — its admin alert and the agent chrome's setup steps say what is
+  missing. A shell from before D237 has no hook and keeps the old path.
+  "Not now" is gone; that shell's hook still reads its old mark and skips
+  the sheet in a browser that set it.
+- **A current shell on an older xbind** (a downgrade) mounts that xbind's
+  sheet in the bootstrap state only, and gives the shell back on its "Not
+  now".
+- **The first screen** is seeded from the root page's `<bx-frame>`
+  children in the mode `<bx-shell seed-mode="…">` names (D277). A root page
+  without the attribute — every root page before — seeds as ever: Canvas,
+  two per row; a workspace default screen (D37) wins over both. Only a
+  person with no saved layout is seeded, so nobody's screens change at an
+  upgrade. A current root page on an older shell seeds the welcome tile
+  alone, on a Canvas screen (the old shell ignores the attribute).
+- **No new wire, no new state on the server**: the sheet uses the
+  existing routes; "page 2 is owed" is a mark in the browser
+  (`localStorage`), never a gate of xbind's.
+
 ## What this does *not* promise
 
 - Undocumented internals: `.xbin/` contents, the on-disk shape of

@@ -11,11 +11,13 @@
   The <bx-frame> children below SEED the first screen the very first time a
   user opens the workspace:
       <bx-frame src="apps/thing"></bx-frame>
-  After that, each user's layout is saved server-side (per user) and is the
-  source of truth — they organise tiles into named "screens" (the tabs up
-  top), open tiles from the sidebar, drag cards between columns, and close
-  what they don't want. Editing this seed list only affects users who haven't
-  opened the workspace yet.
+  and seed-mode names that screen's layout mode — tiled, canvas, fixed or doc
+  (D277; without it, Canvas: tiles two per row). After that, each user's
+  layout is saved server-side (per user) and is the source of truth — they
+  organise tiles into named "screens" (the tabs up top), open tiles from the
+  sidebar or a screen's "Open tile" menu, and close what they don't want.
+  Editing this seed list only affects users who haven't opened the workspace
+  yet; a workspace default screen an admin set (D37) wins over it.
 -->
 <html lang="en" data-bx-theme="auto">
 <head>
@@ -33,11 +35,8 @@
   </style>
 </head>
 <body class="bx">
-  <bx-shell name="workspace">
-    <bx-frame src="tiles/manager"></bx-frame>
+  <bx-shell name="workspace" seed-mode="tiled">
     <bx-frame src="apps/welcome"></bx-frame>
-    <bx-frame src="tiles/apidocs" height="520px"></bx-frame>
-    <bx-frame src="tiles/admin" height="480px"></bx-frame>
   </bx-shell>
 </body>
 </html>

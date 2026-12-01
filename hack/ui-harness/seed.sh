@@ -146,6 +146,13 @@ pending() { has_json /bindings "any(p['component'] == '$1' and p['slot'] == '$2'
 until_ok 60 "the manifests written above reach the registry" eval 'pending apps/consumer feeds && pending apps/racks web' || exit 1
 
 say "shared screens + folders (D37/D55)"
+# the passes are written for the first screen from before D277 — Canvas, the
+# Tile Manager, the welcome tile, API docs and the admin console, two per row
+# — while a new workspace's root page seeds a Tiled screen of the welcome
+# tile alone (passes/firstrun.js asserts that one, on xbinds of its own): the
+# workspace default screen, which wins over the root page's seed (D37), keeps
+# this fixture's as it was
+api PUT /screens/default '{"tiles":[{"path":"tiles/manager","x":0,"y":0,"w":576,"h":384},{"path":"apps/welcome","x":576,"y":0,"w":576,"h":384},{"path":"tiles/apidocs","x":0,"y":384,"w":576,"h":384},{"path":"tiles/admin","x":576,"y":384,"w":576,"h":384}]}'
 api PUT /screens/org '{"org":"devs","name":"Devs HQ","edit":"write","tiles":[{"path":"apps/crawler","x":0,"y":0,"w":576,"h":384},{"path":"apps/pinned","x":576,"y":0,"w":576,"h":384}]}'
 api PUT /screens/org '{"org":"sales","name":"Sales board","edit":"admins","tiles":[{"path":"apps/leads","x":0,"y":0,"w":576,"h":384}]}'
 api PUT /screens/folders '{"scope":"org:devs","folders":[{"id":"f1","name":"Crawling","icon":"🕷","items":["apps/crawler","apps/offline"]}],"rev":0}'

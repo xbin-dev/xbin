@@ -248,5 +248,17 @@ export function normalise(t, paths, rect = DEF_RECT) {
 // the tiles in order, each splitting the last one's space.
 export const fromPaths = (paths, rect = DEF_RECT) => normalise(null, paths, rect);
 
+// phoneTile(order, front, last) → the one tile a phone shows: the active
+// window's tile when it is one of this screen's (front 'tile:<path>',
+// zorder.js); else the tile shown last, while it is still on the screen —
+// a window that isn't a tile (a tile's terminal window, 'pop:…'; a spawned
+// one) coming to the front never switches the tile under it, which would
+// hide that very window; else the first.
+export function phoneTile(order, front, last) {
+  const f = typeof front === 'string' && front.startsWith('tile:') ? front.slice(5) : '';
+  if (order.includes(f)) return f;
+  return order.includes(last) ? last : order[0];
+}
+
 // same(a, b): two trees alike (no write when an edit changes nothing).
 export const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
