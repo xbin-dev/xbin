@@ -510,6 +510,7 @@ class Tour {
   // a step marker, an arrow key: that scene — played when the tour is playing, else its still
   jump(i) {
     i = Math.max(0, Math.min(SCENES.length - 1, i));
+    this.started = true; // the person took the tour in hand: it never starts again by itself
     if (this.mode === 'playing') { this.play(i); return; }
     this.mode = 'still';
     this.still(i);
@@ -531,6 +532,7 @@ class Tour {
       const to = k === 'ArrowRight' ? this.i + 1 : k === 'ArrowLeft' ? this.i - 1 : k === 'Home' ? 0 : k === 'End' ? n - 1 : null;
       if (to == null || e.altKey || e.ctrlKey || e.metaKey) return;
       e.preventDefault();
+      this.started = true;
       if (this.mode === 'playing') this.pause();
       this.mode = 'still';
       this.still(to);
@@ -561,7 +563,7 @@ class Tour {
       width = this.root.clientWidth;
       const swapped = this._layout();
       if (this.mode === 'playing' && swapped) this.play(this.i);
-      else if (this.mode !== 'playing' && this.mode !== 'paused') this.still(this.i, false);
+      else if (swapped || (this.mode !== 'playing' && this.mode !== 'paused')) this.still(this.i, false); // paused mid-scene in the other drawing: its still
     }).observe(this.root);
   }
 }
