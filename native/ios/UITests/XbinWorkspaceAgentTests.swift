@@ -306,15 +306,17 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         e.ensureWorkspace()
         e.goHome()
         e.wsOpen()
-        let review = e.wsReview(ref)
-        e.expect(review, 90, "the start's card with Review…")
+        let review = e.wsStartReview(ref)
+        e.expect(review, 90, "the start's pending act: Review… or its brief's marker")
         review.tap()
         let heading = e.element("approval-heading")
         e.expect(heading, 30, "the start's approval")
         XCTAssertTrue(heading.label.contains("Start a tile agent in Note?"), "the heading: \(heading.label)")
-        // the mode leads the rows: a fact, either way (D251)
+        // the mode leads the rows: a fact, either way (D251) — the Mode row is one element to VoiceOver and carries the
+        // tag's identifier ("Mode, <the tag>, …"); a start's picker row keeps the tag an element of its own
         let mode = e.element("approval-mode-chip"), tile = e.app.staticTexts["Coding agent"]
-        XCTAssertTrue(mode.exists && ["asks before acting", "acts without asking"].contains(mode.label), "the mode: \(mode.label)")
+        let tags = ["asks before acting", "acts without asking"]
+        XCTAssertTrue(mode.exists && tags.contains { mode.label == $0 || mode.label.hasPrefix("Mode, \($0), ") }, "the mode: \(mode.label)")
         XCTAssertTrue(tile.exists, "the coding agent's row")
         XCTAssertLessThan(mode.frame.minY, tile.frame.minY, "the mode's row comes first")
         XCTAssertTrue(e.containing("List what is in the tile").exists, "what it will be told, as sent")
@@ -637,7 +639,7 @@ final class XbinWorkspaceAgentTests: XCTestCase {
             XCTAssertTrue(e.until(10) { !e.element("approval-heading").exists })
 
             // a tile agent's start
-            e.wsReview(start).tap()
+            e.wsStartReview(start).tap()
             e.expect(e.element("approval-heading"), 30, "the start's approval")
             shot("session-start")
             e.app.buttons.matching(identifier: "approval-later").firstMatch.tap()
@@ -863,6 +865,14 @@ extension E2E {
 
     /// A request card's Review… (the card is the app's).
     func wsReview(_ id: String) -> XCUIElement { app.buttons.matching(identifier: "agent-review:\(id)").firstMatch }
+
+    /// A start's pending act: xbin's card with Review…, or — a start the
+    /// agent wrote a brief for — the brief's marker, "Waiting for your
+    /// approval ↑ open it", which asks xbin's chrome to open the request by
+    /// its id (D250: one item a pending act, the brief's card alone).
+    func wsStartReview(_ id: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@", "agent-review:\(id)", "Waiting for your approval")).firstMatch
+    }
 
     /// iOS's "Save Password?" comes up some seconds after a first sign-in,
     /// over whatever the test is on by then: Not Now, if it is up now.
