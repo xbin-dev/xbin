@@ -411,29 +411,32 @@ extension E2E {
     }
 
     /// Scrolls the list in front (Needs you: a lazy list) until `element`
-    /// is there and can be tapped — down the list, or back `up`.
+    /// is wholly in view and can be tapped — down the list, or back `up`.
     func fuReveal(_ element: XCUIElement, up: Bool, file: StaticString = #filePath, line: UInt = #line) {
         // A row's own frame says which way it is, once the list has made it; and a row the list shows none of is
         // never asked whether it can be tapped (a row scrolled out, or under a sheet's edge, has no activation point,
         // and asking fails the test). Without a frame yet, the way the caller says. The list is the sheet's — on an
-        // iPad a card in the middle of the window, whose rows outside it the window still holds — and the drags
-        // stay inside it.
-        let list = frontList()
+        // iPad a card in the middle of the window, whose rows outside it the window still holds — and what it shows
+        // is what its bar (and a selection's bar at its foot) leave: an Allow hittable under the sheet's bar took the
+        // tap there and allowed nothing (the touch at y 75, an iPhone, 2026-12-01). The drags stay inside it.
+        let list = frontList(), seen = frontVisible(list)
         var tries = 0
         while tries < 12 {
             var upward = up
             if element.exists {
                 let f = element.frame
-                if fuShows(f, in: list), element.isHittable { break }
-                if !f.isEmpty { if f.midY >= list.maxY - 40 { upward = false } else if f.midY <= list.minY + 100 { upward = true } }
+                if !f.isEmpty {
+                    if fuShows(f, in: list), element.isHittable, fuInside(f, seen) { break }
+                    if f.maxY > seen.maxY { upward = false } else if f.minY < seen.minY { upward = true }
+                }
             }
-            let x = list.midX, near = list.minY + list.height * 0.3, far = list.minY + list.height * 0.75
+            let x = seen.midX, near = seen.minY + seen.height * 0.25, far = seen.minY + seen.height * 0.75
             let origin = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
             origin.withOffset(CGVector(dx: x, dy: upward ? near : far)).press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: x, dy: upward ? far : near)))
             tries += 1
         }
-        let shown = element.exists && fuShows(element.frame, in: list) && element.isHittable
-        if !shown { print("xbin-e2e: \(element) not in the list \(list):\n\(app.debugDescription)"); shot("fail-\(line)") }
+        let shown = element.exists && fuShows(element.frame, in: list) && element.isHittable && fuInside(element.frame, seen)
+        if !shown { print("xbin-e2e: \(element) not in view in the list \(list), shown \(seen):\n\(app.debugDescription)"); shot("fail-\(line)") }
         XCTAssertTrue(shown, "\(element) in the list", file: file, line: line)
     }
 
@@ -441,6 +444,26 @@ extension E2E {
     func frontList() -> CGRect {
         let lists = app.collectionViews.allElementsBoundByIndex.filter { $0.exists && $0.frame.width > 0 && $0.frame.height > 0 }
         return lists.last?.frame ?? app.windows.firstMatch.frame
+    }
+
+    /// What of `list` is in view: below the bar over its top (the sheet's
+    /// navigation bar), above a selection's bar at its foot, in the window.
+    func frontVisible(_ list: CGRect) -> CGRect {
+        let window = app.windows.firstMatch.frame
+        var top = max(list.minY, window.minY), bottom = min(list.maxY, window.maxY)
+        for bar in app.navigationBars.allElementsBoundByIndex where bar.exists {
+            let f = bar.frame
+            if f.width > 0, f.minX < list.maxX, f.maxX > list.minX, f.maxY > top, f.minY < list.minY + 140 { top = f.maxY }
+        }
+        let foot = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "inbox-bar-")).allElementsBoundByIndex
+            .map(\.frame).filter { $0.height > 0 && $0.minY > top + 100 }.map(\.minY)
+        if let f = foot.min() { bottom = min(bottom, f - 12) }
+        return CGRect(x: list.minX, y: top, width: list.width, height: max(bottom - top, 1))
+    }
+
+    /// Whether `f` is wholly in `seen` — or, taller than it, its middle well inside.
+    func fuInside(_ f: CGRect, _ seen: CGRect) -> Bool {
+        f.height <= seen.height ? f.minY >= seen.minY - 1 && f.maxY <= seen.maxY + 1 : f.midY > seen.minY + 20 && f.midY < seen.maxY - 20
     }
 
     /// Whether the list shows some of `f` (a row's own frame stays where the list would draw it).
