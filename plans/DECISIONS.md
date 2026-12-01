@@ -3995,9 +3995,14 @@ here: cut from the old end, never reword.
       fault. The edge pans start only on the panel stack's area, and the
       right one at the screen's edge — on a Duo past the stack, over the
       vertical bar (the touch at x 464 of 466) — so forward never began.
-      It may now begin to the right of the stack (`EdgePans.shouldBegin`);
-      back is unchanged, and so is every device whose stack reaches the
-      edge.
+      It may now begin to the right of the stack (`EdgePans.shouldBegin`)
+      across a strip no wider than a vertical bar (100 pt; the Duo's is
+      72); back is unchanged, and so is every device whose stack reaches the
+      edge. First written for any strip, it let a swipe begun over an
+      iPad's open agent column (D233: 40 % of the width beside the panels)
+      move the panels behind it forward — found reviewing the branch,
+      2026-12-01; `ScreensTests.test01b` holds it (red without the strip's
+      limit).
     - *An iPad's terminal and wide page* (`E2ETests.test04`, `test06`,
       red on master too): tests. An iPad's software keyboard has a Tab key
       of its own, labelled as the key row's, and `app.buttons["Tab"]` took
@@ -4049,7 +4054,11 @@ here: cut from the old end, never reword.
       closed Duo `XCUIDevice`'s Home press left the app in front — no
       scene-phase change, so `OnboardingTests.test08`'s refresh never came
       (red on master too); `E2E.toBackground` opens Settings where Home
-      did nothing.
+      did nothing. A run's first launch can have a tap taken by the
+      notification permission's alert: XCUITest answers it and puts the tap
+      at {-1, -1} (`ScreensTests.test01` first in a run on a Duo, "the
+      screen's cards"); `E2E.openScreen` taps Home's row again while it is
+      still in front.
     - *Outdated tests*: the Mode row is one element to VoiceOver
       (`ApprovalRow` combines, D233) and carries the tag's identifier —
       `StatesTests.test05` read the row's label as the tag's (since D251,

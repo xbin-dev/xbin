@@ -1149,7 +1149,9 @@ YES` (Debug builds: the terminal gets an empty input view).
 shell writes it (one screen, `E2E screen`, of three tiles) and clear its
 `mobile-screens`, then: Home → the screen's cards → a tile, a left-edge
 swipe back and a right-edge one forward (`E2E.edgeSwipe`: a press at the
-edge, dragged, held a moment), a short slow one only peeks; Edit reorders
+edge, dragged, held a moment), a short slow one only peeks — on an iPad
+with the workspace agent's column open, one from the screen's edge over
+the column leaves the panels (`test01b`, D275); Edit reorders
 (the row's reorder handle dragged), makes a card wide and hides one, Done
 writes the pref and a relaunch shows it so; + Create tile → the build
 chooser → the fake agent answers its prompt in the new tile; a chrome tile

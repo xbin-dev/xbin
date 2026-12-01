@@ -77,6 +77,43 @@ final class XbinScreensTests: XCTestCase {
         e.shot("screens-01-home")
     }
 
+    /// An iPad with the workspace agent's column open (D233): a swipe in from
+    /// the screen's right edge begins over the column, and the panels behind
+    /// stay where they are — forward begins right of the panels only across
+    /// a closed Duo's vertical bar (D275). With the column closed, the same
+    /// swipe goes forward.
+    @MainActor
+    func test01bRightEdgeOverTheAgentColumn() async throws {
+        let e = try E2E(self)
+        try XCTSkipUnless(e.isPad, "the agent's column is a regular width's (an iPad)")
+        try await e.server.seedScreens()
+        e.wsDemo("grants")
+        e.launch()
+        e.ensureWorkspace()
+        e.openScreen()
+        let welcome = e.card("apps/welcome")
+        XCTAssertTrue(welcome.waitForExistence(timeout: 20), "the screen's cards")
+        welcome.tap()
+        let heading = e.app.webViews.firstMatch.staticTexts["the mental model"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 30), "apps/welcome's page")
+        e.edgeSwipe(fromLeft: true, fraction: 0.5)
+        XCTAssertTrue(e.until(10) { e.barItem("Edit") != nil && e.hittableInWindow(welcome) }, "back on the screen: forward to the tile is possible")
+        e.barItem("panel-agent")?.tap()
+        e.expect(e.wsClose, 30, "the agent's column")
+        e.shot("screens-01b-column")
+        e.edgeSwipe(fromLeft: false, fraction: 0.3)
+        _ = e.until(1.5) { false } // (the slide, had one begun)
+        e.shot("screens-01b-after-swipe")
+        // (the screen's Edit and its card in front: a forward to the tile takes both away — the tile's page in front of
+        // the column's left, its heading not always hittable beside the column, 2026-12-01)
+        XCTAssertTrue(e.barItem("Edit") != nil && e.hittableInWindow(welcome), "a swipe begun over the agent's column left the panels on the screen")
+        XCTAssertTrue(e.wsClose.exists, "…and the column open")
+        e.wsClose.tap()
+        XCTAssertTrue(e.until(10) { !e.wsClose.exists }, "the column closed")
+        e.edgeSwipe(fromLeft: false, fraction: 0.5)
+        XCTAssertTrue(heading.waitForExistence(timeout: 10), "forward from the panels' own edge")
+    }
+
     /// Edit: the third card to the top, one card wide, one hidden; Done
     /// saves it in the account's mobile-screens pref, and a new launch
     /// shows the screen that way.

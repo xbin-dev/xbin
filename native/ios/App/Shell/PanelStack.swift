@@ -236,14 +236,23 @@ struct EdgePans: UIViewRepresentable {
             }
         }
 
+        /// The widest strip between this stack and the window's trailing
+        /// edge that a forward swipe may start across: a closed iPhone Duo's
+        /// vertical bar (72 pt of 466), never a pane beside the panels (an
+        /// iPad's workspace agent column, 40 % of the width, 340 pt or more).
+        static let barStrip: CGFloat = 100
+
         func shouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard config.enabled, let window, window.rootViewController?.presentedViewController == nil else { return false }
             let p = g.location(in: self)
             // Forward starts at the screen's right edge, which on a closed iPhone Duo is past this stack: the system's
             // vertical bar sits between them, and a swipe that began over it was refused — no forward at all there
-            // (2026-12-01). Back's edge is the stack's own everywhere.
-            let fromTrailing = g === right && p.x >= bounds.maxX && p.y >= bounds.minY && p.y <= bounds.maxY
-            guard config.enabled, let window, window.rootViewController?.presentedViewController == nil,
-                  bounds.contains(p) || fromTrailing else { return false }
+            // (2026-12-01). Only across such a strip: a swipe that begins over the agent's column on an iPad is the
+            // column's, as before, not the panels' forward behind it. Back's edge is the stack's own everywhere.
+            let strip = window.bounds.maxX - convert(CGPoint(x: bounds.maxX, y: bounds.midY), to: window).x
+            let fromTrailing = g === right && strip <= Self.barStrip
+                && p.x >= bounds.maxX && p.y >= bounds.minY && p.y <= bounds.maxY
+            guard bounds.contains(p) || fromTrailing else { return false }
             if g === right { return config.canForward }
             guard config.canBack else { return false }
             return !Self.innerStackCanPop(in: window, at: g.location(in: window))

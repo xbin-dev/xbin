@@ -584,6 +584,13 @@ final class E2E {
         let row = screenRow(id)
         XCTAssertTrue(row.waitForExistence(timeout: 30), "Home lists screen \(id)", file: file, line: line)
         row.tap()
+        // The first launch's notification permission can come up as the row is tapped: XCUITest's interruption
+        // handler answers it, and the tap then goes to hit point {-1, -1} — nothing opened (a closed Duo, the run's
+        // first test, 2026-12-01). Home's row still in front a moment later: tap it again.
+        if !until(3, { !hittableInWindow(row) }) {
+            dismissSystemAlerts()
+            if hittableInWindow(row) { row.tap() }
+        }
     }
 
     /// An edge swipe: from the left edge (back) or the right (forward),
