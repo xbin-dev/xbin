@@ -217,6 +217,7 @@ async function welcome(browser) {
       const fw = await alone(w.page);
       await stills(fw, theme, 1600);
       check(!(await tour(fw)).phone && (await sideways(fw)) <= 0, `${theme}: 1600 × 1000 draws the desktop, no sideways scroll`);
+      check(await fw.evaluate(() => document.getElementById('onphone').hidden), `${theme}: on a desk the page says nothing of the phone's app`);
       await sh(w.page, (t) => t.flushSave());
       await w.ctx.close();
     }
@@ -257,6 +258,9 @@ async function welcome(browser) {
       check((await tour(fp)).phone, `${theme}: the phone's drawing at 390`);
       await stills(fp, theme, 390);
       check((await sideways(fp)) <= 0, `${theme}: no sideways scroll at 390 in the shell`);
+      const app = await fp.evaluate(() => { const b = document.getElementById('onphone'); const a = b.querySelector('a'); return { shown: !b.hidden && b.getBoundingClientRect().height > 0, href: a.getAttribute('href'), target: a.target, words: b.textContent.replace(/\s+/g, ' ') }; });
+      check(app.shown && app.href === '/xbin/devices?add=1' && app.target === '_blank' && /add a device/.test(app.words) && /Open the xbin app on this phone/.test(app.words),
+        `${theme}: a phone's browser in the shell is shown the way to the app (${JSON.stringify(app).slice(0, 160)})`);
       if (theme === 'dark') {
         await fp.click('.steps .st[data-step="5"]');
         const cap6 = await fp.evaluate(() => document.querySelector('.tour-cap p').textContent);
@@ -288,6 +292,7 @@ async function welcome(browser) {
     await page.click('welcome-notes >> .note.featured');
     const over = await sideways(page.mainFrame());
     check(over <= 0 && (await tour(page.mainFrame())).phone, `${width} px on its own: the phone's drawing, no sideways scroll (${over})`);
+    check(await page.evaluate(() => document.getElementById('onphone').hidden), `${width} px on its own (as the app shows it): nothing about adding this phone`);
     await ctx.close();
   }
 

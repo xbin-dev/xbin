@@ -104,6 +104,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   tile and at most once a second. No answer; a shell from before today and
   the xbin app ignore it, so say the other ways in beside the control (the
   chip, Ctrl+J / ⌘J).
+  On a phone's browser the page also says how to go on to the xbin app:
+  settings, add a device, "Open the xbin app on this phone" (the app itself
+  never shows that line).
 - **The welcome tile is rewritten** (D278; new workspaces — an existing
   one keeps its own until `bx builtin update scaffold:apps/welcome`): a
   one-minute tour of the controls — the workspace agent's chip, asking for

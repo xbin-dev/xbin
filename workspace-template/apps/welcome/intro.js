@@ -573,3 +573,13 @@ class Tour {
 }
 
 export const tour = new Tour(document.querySelector('#tour'));
+
+// The way on to the app, for a phone's browser inside the shell: settings → add a device there has "Open the xbin
+// app on this phone" (D276). Never in the app itself, which shows this page bare, and not on a desk (D278).
+const onPhone = document.getElementById('onphone');
+if (onPhone) {
+  const mq = matchMedia('(pointer: coarse) and (max-width: 820px)');
+  const show = () => { onPhone.hidden = !(framed && mq.matches); };
+  mq.addEventListener('change', show);
+  show();
+}
