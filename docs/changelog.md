@@ -37,6 +37,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   mode button and its ⋯ (Full screen, Terminal on this tile, End session)
   go into the overflow ⋯ instead, one tap further. Where the bar has room
   (an iPad, a terminal tab) nothing changes.
+- **The iOS app: after a device is removed from a workspace, signing in
+  again works at once** (D275). Back in front, the app's requests each
+  asked to sign in with the removed device — four or five refused attempts
+  together, which xbind's sign-in throttle counts against the address: at
+  five, the person's own password, typed into "Sign in again" within 30 s,
+  was refused as "too many attempts". The app now asks once and takes the
+  answer for the rest; enrolling again signs in as before.
 - **The iOS app: on a closed iPhone Duo a swipe from the screen's right
   edge goes forward again** (D275), to the tile a swipe back left aside.
   The system's vertical bar sits between the panels and that edge, and a

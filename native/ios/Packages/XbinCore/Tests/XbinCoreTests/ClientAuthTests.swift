@@ -70,6 +70,48 @@ import Testing
         #expect(await s.count("POST /login/device/challenge") == 1)
     }
 
+    /// The device removed on the server: requests whose 401 comes after the
+    /// first sign-in has failed take its answer instead of each asking
+    /// again — every refused challenge counts against the address's sign-in
+    /// throttle, and five of them locked out the person's own password for
+    /// 30 s (D275). A new enrollment (another device id) signs in.
+    @Test func aRemovedDeviceIsAskedOnce() async throws {
+        let s = FakeServer()
+        await deviceLoginRoutes(s, deviceId: "dev-2")
+        let n = Box(0)
+        await s.on("GET /api/xbin/components") { r in
+            if r.header("Authorization") == "Bearer tok-1" { return json(200, []) }
+            // (one after another: each 401 lands once the sign-in before it has failed)
+            let i = n.value
+            n.mutate { $0 += 1 }
+            try? await Task.sleep(nanoseconds: UInt64(i) * 5_000_000)
+            return json(401, ["error": "signed out"])
+        }
+        let keys = FakeKeys()
+        await keys.add(enrolledRecord().id)
+        let store = MemorySessionStore()
+        await store.saveSession(SessionCredential(token: "dead", kind: .device), workspace: enrolledRecord().id)
+        let auth = WorkspaceAuth(record: enrolledRecord(), transport: s, keys: keys, sessions: store, clientHeader: "app/1")
+        let refused = await withTaskGroup(of: Bool.self) { g in
+            for _ in 0..<6 {
+                g.addTask {
+                    do { _ = try await auth.send(APIRequest("GET", "/api/xbin/components")); return false } catch {
+                        return (error as? SignInError) == .deviceRemoved
+                    }
+                }
+            }
+            return await g.reduce(into: 0) { $0 += $1 ? 1 : 0 }
+        }
+        #expect(refused == 6)
+        #expect(await s.count("POST /login/device/challenge") == 1)
+        await #expect(throws: SignInError.deviceRemoved) { try await auth.signIn() }
+        #expect(await s.count("POST /login/device/challenge") == 1)
+        // enrolled again: another device id, which signs in
+        await auth.update(record: enrolledRecord(deviceId: "dev-2"))
+        #expect(try await auth.signIn().token == "tok-1")
+        #expect(await s.count("POST /login/device/challenge") == 2)
+    }
+
     /// A 401 after a successful re-sign is returned, not retried forever.
     @Test func noRetryLoop() async throws {
         let s = FakeServer()

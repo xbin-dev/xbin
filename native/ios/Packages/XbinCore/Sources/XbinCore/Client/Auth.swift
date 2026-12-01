@@ -138,6 +138,15 @@ public actor WorkspaceAuth {
     private let clientHeader: String
     private let now: @Sendable () -> Date
     private var inflight: Task<SessionCredential, any Error>?
+    /// The device the server said it doesn't know (404 on the challenge,
+    /// ``SignInError/deviceRemoved``): every later sign-in for it fails at
+    /// once, with no request. Back in front the app sends several requests
+    /// together, and each 401 that came after the first sign-in had failed
+    /// asked for one of its own — four or five refused challenges in 40 ms,
+    /// each counted by xbind's sign-in throttle; at five the person's own
+    /// password, typed into "Sign in again" within 30 s, was refused as too
+    /// many attempts (D275). Enrolling again brings another device id.
+    private var removedDevice: String?
     private var loaded = false
     private var observers: [UUID: @Sendable (SessionCredential?) -> Void] = [:]
 
@@ -253,6 +262,7 @@ public actor WorkspaceAuth {
         await loadIfNeeded()
         if let c = credential, c.token != stale, !c.isExpired(at: now()) { return c }
         if let t = inflight { return try await t.value }
+        if let gone = removedDevice, gone == record.deviceId { throw SignInError.deviceRemoved }
         let t = Task { try await self.deviceSignIn() }
         inflight = t
         defer { inflight = nil }
@@ -270,7 +280,9 @@ public actor WorkspaceAuth {
         let ch = try await sendAnonymous(.json("POST", AppAuthRoute.challenge, ["deviceId": .string(deviceId)]))
         switch ch.status {
         case 200: break
-        case 404: throw SignInError.deviceRemoved
+        case 404:
+            removedDevice = deviceId
+            throw SignInError.deviceRemoved
         case 429: throw SignInError.throttled
         case 403 where APIError(ch).isTunnelRequired: throw SignInError.tunnelRequired(APIError(ch).message)
         default: throw SignInError.server(APIError(ch))

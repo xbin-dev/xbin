@@ -4059,6 +4059,22 @@ here: cut from the old end, never reword.
       at {-1, -1} (`ScreensTests.test01` first in a run on a Duo, "the
       screen's cards"); `E2E.openScreen` taps Home's row again while it is
       still in front.
+    - *Signing in again after the device was removed* (`OnboardingTests.
+      test08`, then `test09`, red in the iPad's full run of 2026-12-01;
+      green in earlier ones): an app fault, on master too. Back in front
+      the app's requests each got 401, and each that came after the device
+      sign-in before it had failed asked for one of its own (the
+      single-flight covers only a sign-in in progress): xbind's log has four
+      refused challenges in a run that passed and five in 40 ms in this one.
+      xbind counts each against the address's sign-in throttle (five
+      failures: 30 s of 429, re-armed by every later failure), so the
+      person's password, typed into "Sign in again" 7 s later, was refused
+      as "too many attempts", and the next test's fresh sign-in after it.
+      `WorkspaceAuth` now remembers a device the server said it doesn't
+      know (404 on the challenge) and fails at once for it, with no request,
+      until the record has another device id (`ClientAuthTests.
+      aRemovedDeviceIsAskedOnce`: six requests, one challenge; red without
+      it).
     - *Outdated tests*: the Mode row is one element to VoiceOver
       (`ApprovalRow` combines, D233) and carries the tag's identifier —
       `StatesTests.test05` read the row's label as the tag's (since D251,
