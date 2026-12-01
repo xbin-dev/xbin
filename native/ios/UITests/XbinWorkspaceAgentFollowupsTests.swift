@@ -427,7 +427,7 @@ extension E2E {
                 let f = element.frame
                 if !f.isEmpty {
                     // (asked whether it can be tapped only when wholly in view: a row clipped by the sheet has no activation point)
-                    if fuShows(f, in: list), fuInside(f, seen), element.isHittable { break }
+                    if fuShows(f, in: list), fuInside(f, seen), fuTappable(element) { break }
                     if f.maxY > seen.maxY { upward = false } else if f.minY < seen.minY { upward = true }
                 }
             }
@@ -437,7 +437,7 @@ extension E2E {
             settled(element)
             tries += 1
         }
-        let shown = element.exists && fuShows(element.frame, in: list) && fuInside(element.frame, seen) && element.isHittable
+        let shown = element.exists && fuShows(element.frame, in: list) && fuInside(element.frame, seen) && fuTappable(element)
         if !shown { print("xbin-e2e: \(element) not in view in the list \(list), shown \(seen):\n\(app.debugDescription)"); shot("fail-\(line)") }
         XCTAssertTrue(shown, "\(element) in the list", file: file, line: line)
     }
@@ -462,6 +462,13 @@ extension E2E {
         if let f = foot.min() { bottom = min(bottom, f - 12) }
         return CGRect(x: list.minX, y: top, width: list.width, height: max(bottom - top, 1))
     }
+
+    /// Whether `element` takes a tap where it is — or is disabled, which no
+    /// hit test reaches: the rows disarm while they arm again (another row
+    /// decided, the order changed), and a Deny in view read as not hittable
+    /// for those seconds (a closed Duo, 2026-12-01). The caller waits for
+    /// `isEnabled` itself.
+    func fuTappable(_ element: XCUIElement) -> Bool { element.isHittable || !element.isEnabled }
 
     /// Whether `f` is wholly in `seen` — or, taller than it, its middle well inside.
     func fuInside(_ f: CGRect, _ seen: CGRect) -> Bool {
