@@ -162,7 +162,9 @@ export function routeUpdated(s) {
 
 // routeBar(shell): what a link named but can't be shown, above the canvas
 export function routeBar(s) {
-  if (!s._routeMsg) return nothing;
+  // (held under the first-run sheet, as the shell's alerts are: a reload during its second page still names the
+  // token's screen, which isn't the new account's — the sheet's end loads the workspace afresh)
+  if (!s._routeMsg || s._firstRun) return nothing;
   return html`<div class="orgbar routemsg" role="alert">
     <bx-icon class="ico" name="warning" label="Warning"></bx-icon>
     <span class="txt">${s._routeMsg.map((m) => html`<div>${m}</div>`)}</span>

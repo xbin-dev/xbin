@@ -363,6 +363,8 @@ async function stateB(browser, check) {
     await J0.shellUp(page);
     await page2Up(page);
     check((await api(page, '/whoami')).body.id === 'bo' && (await sheetApi(page)).page === 'model', 'B: a reload during page 2 shows page 2 again, as the new account');
+    check(!/doesn’t exist any more/.test(await page.locator('bx-shell').evaluate((el) => (el.shadowRoot || el).textContent || '')),
+      'B: …and the shell behind it does not complain about the token’s screen while the sheet is up');
     await page.click(`${S} [data-provider="other"]`);
     check(await activeId(page) === 'bxfr-url' && /OpenAI-compatible/.test(await text(page, '#bxfr-url-hint')) && await page.getAttribute(`${S} #bxfr-url`, 'placeholder') === 'https://api.example.com/v1',
       'B: Other: the base URL, with what it is and an example');
