@@ -421,13 +421,17 @@ extension E2E {
         // tap there and allowed nothing (the touch at y 75, an iPhone, 2026-12-01). The drags stay inside it.
         let list = frontList(), seen = frontVisible(list)
         var tries = 0
+        // (judged once: asked again after the loop, a row that answered "disarmed" a moment earlier had armed meanwhile
+        // and, in that very moment, answered not hittable — a closed Duo, 2026-12-01; the caller waits for isEnabled and
+        // checks what its tap did)
+        var found = false
         while tries < 12 {
             var upward = up
             if element.exists {
                 let f = element.frame
                 if !f.isEmpty {
                     // (asked whether it can be tapped only when wholly in view: a row clipped by the sheet has no activation point)
-                    if fuShows(f, in: list), fuInside(f, seen), fuTappable(element) { break }
+                    if fuShows(f, in: list), fuInside(f, seen), fuTappable(element) { found = true; break }
                     if f.maxY > seen.maxY { upward = false } else if f.minY < seen.minY { upward = true }
                 }
             }
@@ -437,7 +441,7 @@ extension E2E {
             settled(element)
             tries += 1
         }
-        let shown = element.exists && fuShows(element.frame, in: list) && fuInside(element.frame, seen) && fuTappable(element)
+        let shown = found || element.exists && fuShows(element.frame, in: list) && fuInside(element.frame, seen) && fuTappable(element)
         if !shown { print("xbin-e2e: \(element) not in view in the list \(list), shown \(seen):\n\(app.debugDescription)"); shot("fail-\(line)") }
         XCTAssertTrue(shown, "\(element) in the list", file: file, line: line)
     }

@@ -4045,7 +4045,10 @@ here: cut from the old end, never reword.
       row wholly below the sheet's bar (above a selection's bar at the
       foot), waits for a drag's fling to settle (`E2E.settled`) and takes a
       disarmed row in view as revealed (a disabled control has no
-      activation point to ask). The priority stays made once, harmless.
+      activation point to ask), judged once: asked again after its loop, a
+      row that had answered disarmed armed in that moment and answered not
+      hittable (`RowsTests.test01` on the Duo's full run at d3cc29f8). The
+      priority stays made once, harmless.
     - *Taps at an edge, in full runs only*: a plan's tick hittable with
       its middle on the decision bar's top edge (the tap hit the bar's
       padding; `wsScrollTo` now wants it wholly inside the sheet's band),
