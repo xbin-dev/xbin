@@ -326,6 +326,65 @@ struct PushedChrome: ViewModifier {
     }
 }
 
+/// The host's own menu for the tile — the app's ⋯ on a tile's panel:
+/// Reload, Open as web page, Sessions & tools, New session… — offered to
+/// the tree's first screen. When that screen has a ⋯ of its own in the bar,
+/// the items go at the end of it, a section of their own, and `merged`
+/// says so (the host then leaves its own ⋯ out); `merged(false)` when it
+/// has none. Two ⋯ side by side, with the way back, the switcher, the
+/// screen's own button and the workspace agent's, left a phone's bar no
+/// room and it dropped the screen's title (the agent template's list,
+/// 2026-12-01). Only the screen at the root of the host's stack — not one
+/// pushed over it, not one in a sheet — and only its first toolbar menu.
+/// Set it on the ``XbinTreeView``; a host that keeps its ⋯ sets none.
+public struct XbinHostMenu: @unchecked Sendable {
+    public struct Item: Identifiable {
+        public let title: String
+        public let systemImage: String
+        public let action: @MainActor () -> Void
+        public var id: String { title }
+
+        public init(_ title: String, systemImage: String, action: @escaping @MainActor () -> Void) {
+            self.title = title
+            self.systemImage = systemImage
+            self.action = action
+        }
+    }
+
+    public let items: [Item]
+    /// Whether the root screen holds the items (on its appearance, and
+    /// whenever that changes).
+    public let merged: @MainActor (Bool) -> Void
+
+    public init(items: [Item], merged: @escaping @MainActor (Bool) -> Void) {
+        self.items = items
+        self.merged = merged
+    }
+}
+
+private struct HostMenuKey: EnvironmentKey {
+    static var defaultValue: XbinHostMenu? { nil }
+}
+
+/// The host's items for this one menu (the root screen's first in its bar).
+private struct HostMenuHereKey: EnvironmentKey {
+    static var defaultValue: XbinHostMenu? { nil }
+}
+
+extension EnvironmentValues {
+    /// The host's own menu, for the tree's first screen to take into its ⋯
+    /// (``XbinHostMenu``).
+    public var xbinHostMenu: XbinHostMenu? {
+        get { self[HostMenuKey.self] }
+        set { self[HostMenuKey.self] = newValue }
+    }
+
+    var xbinHostMenuHere: XbinHostMenu? {
+        get { self[HostMenuHereKey.self] }
+        set { self[HostMenuHereKey.self] = newValue }
+    }
+}
+
 extension EnvironmentValues {
     var xbin: XbinRenderContext? {
         get { self[ContextKey.self] }

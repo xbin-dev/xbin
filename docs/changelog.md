@@ -10,6 +10,29 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-01
+
+- **The iOS app: on a phone, a native tile's screen with a ⋯ of its own
+  keeps its title** (D275). Beside the way back, the workspace switcher,
+  the screen's own button and the workspace agent's, the tile's ⋯ (Reload,
+  Open as web page, Sessions & tools, New session…) next to the screen's
+  own ⋯ left a phone's bar no room, and the bar dropped the title — the
+  agent template's conversation list showed no "Agent" since the workspace
+  agent's button came (D233). On a phone (a compact width) those four items
+  now go at the end of the tile's first screen's ⋯, as a section of their
+  own, and the bar has one ⋯; a screen without a ⋯ of its own (the native
+  counter), an iPad and the web view keep the tile's ⋯ as before. Nothing
+  changes for tiles.
+- **The iOS app: at the accessibility text sizes the workspace agent's
+  approval sheets are a page on an iPad** (D275). The default card left a
+  band of two or three lines between the sheet's trusted bar and its
+  buttons, both grown with the text, to read a request through. Below those
+  sizes, and on a phone, the sheets are as before.
+- **The iOS app: on a closed iPhone Duo a swipe from the screen's right
+  edge goes forward again** (D275), to the tile a swipe back left aside.
+  The system's vertical bar sits between the panels and that edge, and a
+  swipe that began over it was refused. Elsewhere nothing changes.
+
 ## 2026-11-30
 
 - **The iOS app: the iPhone Duo's vertical bar is in every build made with

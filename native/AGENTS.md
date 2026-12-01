@@ -1490,6 +1490,16 @@ Sharing the Mac (learned 2026-09-26, several agents at once):
   the switcher and the agent's button. A screen's Edit and Done are glyphs
   there (Done's word filled its capsule). `xcrun simctl` of the 27.1 beta
   still has no posture verb: the open and book poses stay unverified.
+  What a test must expect on a closed Duo (2026-12-01, D275): a sheet's
+  bar *minimizes* as its list scrolls down (iOS 27's bar minimization, the
+  system's choice on that screen) and comes back on a scroll the other way
+  — Done is not in the tree until then; a sheet, and a panel's content,
+  stop at the vertical bar (394 of 466 pt), so "full width" and "kept
+  aside, off screen" are measured against that, not the window; and a tap
+  at the window's top edge is the status bar's scroll-to-top. In every
+  test, a lazy list or a sheet is judged and dragged by its own frame
+  (`fuReveal`, `wsScrollTo`), never the window's: an iPad's sheet is a card
+  in the middle of the window, which still holds the rows outside it.
   More ways the pose was looked for (2026-11-16, none sets it): `simctl`
   has no posture verb (`help`, `ui`, `io`); `xcrun devicectl device` (it
   sees simulators) only *monitors* the hinge (`motion hinge-angle`) and

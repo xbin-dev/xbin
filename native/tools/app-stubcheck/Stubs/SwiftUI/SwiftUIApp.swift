@@ -60,6 +60,7 @@ extension View {
     public func onDrag(_ data: @escaping () -> NSItemProvider) -> some View { _V(self) }
     public func searchable(text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: LocalizedStringKey) -> some View { _V(self) }
     public func presentationDetents(_ detents: Set<PresentationDetent>, selection: Binding<PresentationDetent>) -> some View { _V(self) }
+    public func presentationSizing(_ sizing: some PresentationSizing) -> some View { _V(self) }
     public func handlesExternalEvents(preferring: Set<String>, allowing: Set<String>) -> some View { _V(self) }
     public func interactiveDismissDisabled(_ disabled: Bool = true) -> some View { _V(self) }
     public func fileImporter(isPresented: Binding<Bool>, allowedContentTypes: [UTType], allowsMultipleSelection: Bool,
@@ -276,4 +277,11 @@ extension View {
 // moment" while they are not; D233).
 extension View {
     public func accessibilityHint(_ hint: Text) -> some View { _V(self) }
+}
+
+// A sheet's size where sheets are cards (iOS 18): the app's grant sheets ask for a page at accessibility sizes.
+public protocol PresentationSizing {}
+public struct PagePresentationSizing: PresentationSizing {}
+extension PresentationSizing where Self == PagePresentationSizing {
+    public static var page: PagePresentationSizing { PagePresentationSizing() }
 }

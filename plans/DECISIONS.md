@@ -3949,3 +3949,62 @@ here: cut from the old end, never reword.
     on a Needs you row did nothing (`XbinWorkspaceAgentRowsTests.test01`
     failed 3 of 3; passed with the value made once, or with no priority; a
     27.0 build and master built with 27.2 passed).
+  - **The suites green with Xcode 27.2, for the first TestFlight build made
+    with it (2026-12-01; iPhone 18 Pro and iPad Pro 11" on the iOS 27.2
+    runtime, the Duo on its own).** What was red, and why:
+    - *An iPad's Needs you* (`XbinWorkspaceAgentRowsTests.test01`, red on
+      the iPad built with 27.2, master too): not the SDK. The plan's row is
+      the list's last, below the replacement, and the test went *up* to it;
+      it found it only while the lazy list still held it, and whether it did
+      depended on how far each drag flung the list (550 pt a drag on the
+      iPad's sheet; one drag or three to the same row from run to run). Then
+      `fuReveal` judged a row by the window, which holds an iPad sheet's
+      rows outside the sheet's card: asking such a row whether it can be
+      tapped fails the test. Both fixed in the test (down to the plan; the
+      list's own frame). Allow on a row works on the iPad built with 27.2
+      (the row gone at once). `XbinWorkspaceAgentSigninTests.test02` had the
+      same window check (red on an iPad before, green after).
+    - *A phone's agent list had no title* (`XbinAgentNativeTests.test01`,
+      red since D233, master too): an app fault. Back with its word, the
+      switcher, the screen's ✎ and ⋯, the tile's ⋯ and the agent's button
+      left no room and the bar dropped "Agent". On a compact width the
+      tile's ⋯ items (Reload, Open as web page, Sessions & tools, New
+      session…) now go at the end of the tile's first screen's own ⋯, a
+      section of their own, and the panel's bar leaves its ⋯ out
+      (`XbinHostMenu` in XbinRenderer: only the root screen of the host's
+      stack, only its first toolbar menu; a screen without one keeps the
+      tile's ⋯). Rejected: the switcher off a phone's tile panels (every
+      panel's first item), Back as a glyph alone (by the shots' widths,
+      still too little room), `visibilityPriority(.low)` on the tile's ⋯
+      (not tried: folded, it would be an overflow ⋯ of the same width).
+    - *An iPad at the largest text size* (`StatesTests.test08`,
+      `FollowupsTests.test06`): the grant sheet's form card left two or
+      three lines between the trusted bar and the decision bar; the tests'
+      drags started on the decision bar, or ran out of tries over a 4,000-
+      character message. The grant sheets are a page there now
+      (`GrantSheetSizing`, accessibility sizes only), and `wsScrollTo`
+      drags inside the band, as `fuScrollTo` did.
+    - *A closed Duo's forward swipe* (`ScreensTests.test01`): an app
+      fault. The edge pans start only on the panel stack's area, and the
+      right one at the screen's edge — on a Duo past the stack, over the
+      vertical bar (the touch at x 464 of 466) — so forward never began.
+      It may now begin to the right of the stack (`EdgePans.shouldBegin`);
+      back is unchanged, and so is every device whose stack reaches the
+      edge.
+    - *An iPad's terminal and wide page* (`E2ETests.test04`, `test06`,
+      red on master too): tests. An iPad's software keyboard has a Tab key
+      of its own, labelled as the key row's, and `app.buttons["Tab"]` took
+      it; one XCUITest pinch on an iPad's large web view zooms 1.37×, a
+      second 1.88× (the page has no cap there).
+    - *Outdated tests*: the Mode row is one element to VoiceOver
+      (`ApprovalRow` combines, D233) and carries the tag's identifier —
+      `StatesTests.test05` read the row's label as the tag's (since D251,
+      on every device). On a closed Duo: iOS 27 minimizes a sheet's bar
+      as its list scrolls down (the system's own there), so Done comes back
+      with a scroll the other way (`test07`); a sheet stops at the vertical
+      bar (`test08`'s full width); a page kept aside starts where the panel
+      ends, under the vertical bar (`ScreensTests.test01`); a panel kept
+      aside keeps its Edit in the tree (`E2E.barItem`); dev's section opens
+      under the fold (`SessionsTests.test02`); and the transcript came back
+      from a review with the call's card at the window's top edge, where
+      the tap was the status bar's scroll-to-top (`AgentReviewTests`).

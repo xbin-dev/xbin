@@ -143,6 +143,8 @@ struct MenuNodeView: View {
     @Environment(\.xbin) private var cx
     @Environment(\.xbinPlacement) private var placement
     @Environment(\.xbinConfirm) private var confirm
+    /// The host's own items, when this is the root screen's ⋯ (XbinHostMenu).
+    @Environment(\.xbinHostMenuHere) private var hostMenu
 
     var body: some View {
         let p = node.props
@@ -150,8 +152,16 @@ struct MenuNodeView: View {
         let symbol = XbinIcons.symbol(p.string("icon"))
         let context = cx
         let host = confirm
+        let tile = hostMenu?.items ?? []
         Menu {
             MenuItemsView(menu: node, cx: context, confirm: host)
+            if !tile.isEmpty {
+                Section {
+                    ForEach(tile) { item in
+                        Button(item.title, systemImage: item.systemImage) { item.action() }
+                    }
+                }
+            }
         } label: {
             if placement == .toolbar, let symbol {
                 Label(label.isEmpty ? "More" : label, systemImage: symbol).labelStyle(.iconOnly)

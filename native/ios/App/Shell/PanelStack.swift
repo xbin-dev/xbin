@@ -237,8 +237,13 @@ struct EdgePans: UIViewRepresentable {
         }
 
         func shouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            let p = g.location(in: self)
+            // Forward starts at the screen's right edge, which on a closed iPhone Duo is past this stack: the system's
+            // vertical bar sits between them, and a swipe that began over it was refused — no forward at all there
+            // (2026-12-01). Back's edge is the stack's own everywhere.
+            let fromTrailing = g === right && p.x >= bounds.maxX && p.y >= bounds.minY && p.y <= bounds.maxY
             guard config.enabled, let window, window.rootViewController?.presentedViewController == nil,
-                  bounds.contains(g.location(in: self)) else { return false }
+                  bounds.contains(p) || fromTrailing else { return false }
             if g === right { return config.canForward }
             guard config.canBack else { return false }
             return !Self.innerStackCanPop(in: window, at: g.location(in: window))
