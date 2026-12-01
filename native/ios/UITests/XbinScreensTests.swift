@@ -36,38 +36,43 @@ final class XbinScreensTests: XCTestCase {
         let heading = e.app.webViews.firstMatch.staticTexts["the mental model"]
         XCTAssertTrue(heading.waitForExistence(timeout: 30), "apps/welcome's page, full screen")
         XCTAssertEqual(e.backButton.label, E2EServer.screenName, "the bar's way back names the screen")
+        // where the page ends in front: the window's width, or on an iPhone Duo what its vertical bar leaves
+        let page = e.app.webViews.containing(.staticText, identifier: "the mental model").firstMatch
+        let front = page.frame
 
         // Back: the screen again, its Edit in the bar.
         e.edgeSwipe(fromLeft: true, fraction: 0.75)
-        let edit = e.app.buttons["Edit"]
-        XCTAssertTrue(e.until(10) { edit.exists && edit.isHittable && welcome.isHittable }, "back on the screen after a left-edge swipe")
+        // (the screen's Edit in the window: on an iPhone Duo a panel kept aside keeps its vertical bar's items in the
+        // tree, and asking one of those whether it can be tapped fails — E2E.barItem asks only the ones in the window)
+        XCTAssertTrue(e.until(10) { e.barItem("Edit") != nil && e.hittableInWindow(welcome) }, "back on the screen after a left-edge swipe")
         // The tile's panel is kept aside, off screen to the right. Asked of
         // the web view itself: the page's own accessibility frames can keep
         // a position from mid-slide when the main thread is busy (the
         // screen's widget runtimes start as its cards reappear), so the
         // heading's isHittable isn't a reliable witness here.
-        let page = e.app.webViews.containing(.staticText, identifier: "the mental model").firstMatch
-        XCTAssertTrue(e.until(5) { !page.exists || page.frame.minX >= e.app.frame.maxX - 1 }, "the tile left the screen (kept aside for forward)")
+        // (on an iPhone Duo the panel's width is what the vertical bar leaves, and the page kept aside starts there,
+        // under the bar: 394 of 466 pt, 2026-12-01)
+        XCTAssertTrue(e.until(5) { !page.exists || page.frame.minX >= front.maxX - 1 }, "the tile left the screen (kept aside for forward): \(page.frame), in front \(front)")
         e.shot("screens-01-back")
 
         // Forward: the same page, not reloaded from nothing.
         e.edgeSwipe(fromLeft: false, fraction: 0.75)
         XCTAssertTrue(heading.waitForExistence(timeout: 10), "forward to the tile after a right-edge swipe")
-        XCTAssertTrue(e.until(5) { e.backButton.isHittable }, "the tile's bar")
+        XCTAssertTrue(e.until(5) { e.barItem("panel-back") != nil }, "the tile's bar")
 
         // A peek: a short slow drag from the left edge, then let go.
         e.edgeSwipe(fromLeft: true, fraction: 0.18, speed: 250)
-        XCTAssertTrue(e.until(5) { heading.exists && e.backButton.isHittable && !edit.exists }, "a short drag only peeks: still on the tile")
+        XCTAssertTrue(e.until(5) { heading.exists && e.barItem("panel-back") != nil && e.barItem("Edit") == nil }, "a short drag only peeks: still on the tile")
         e.shot("screens-01-after-peek")
 
         // No forward without a back first.
         e.edgeSwipe(fromLeft: false, fraction: 0.75)
-        XCTAssertTrue(e.until(3) { heading.exists && e.backButton.isHittable }, "nothing to go forward to")
+        XCTAssertTrue(e.until(3) { heading.exists && e.barItem("panel-back") != nil }, "nothing to go forward to")
 
         // The bar: ‹ E2E screen, then ▦ Home.
-        e.backButton.tap()
-        XCTAssertTrue(edit.waitForExistence(timeout: 10), "‹ the screen")
-        e.homeButton.tap()
+        (e.barItem("panel-back") ?? e.backButton).tap()
+        XCTAssertTrue(e.until(10) { e.barItem("Edit") != nil }, "‹ the screen")
+        (e.barItem("panel-home") ?? e.homeButton).tap()
         XCTAssertTrue(e.screenRow().waitForExistence(timeout: 10), "▦ Home")
         e.shot("screens-01-home")
     }

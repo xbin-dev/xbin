@@ -150,13 +150,37 @@ extension E2E {
     func wsScrollTo(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         var tries = 0
         while element.exists, !element.isHittable, tries < 12 {
-            // (a short drag well inside the sheet: never its grabber, never a button)
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
-            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            let (from, to) = wsSheetDrag()
             from.press(forDuration: 0.05, thenDragTo: to)
             tries += 1
         }
+        if !(element.exists && element.isHittable) { print("xbin-e2e: \(element) not scrolled into reach:\n\(app.debugDescription)"); shot("fail-\(line)") }
         XCTAssertTrue(element.exists && element.isHittable, "\(element) can be scrolled into reach", file: file, line: line)
+    }
+
+    /// A short drag up inside the scrolling part of the sheet in front, never
+    /// its grabber or a button: from just above its decision bar (its note,
+    /// Ask for changes…, Deny — the topmost there) toward its trusted bar.
+    /// At the largest text size on an iPad that part is a band in the middle
+    /// of the window, and a drag from 55 % of the window started on the
+    /// decision bar and scrolled nothing (2026-12-01). With no grant sheet in
+    /// front (Needs you's list), 55 % → 35 % of the window as before.
+    func wsSheetDrag() -> (XCUICoordinate, XCUICoordinate) {
+        let window = app.windows.firstMatch.frame
+        let origin = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+        let tops = ["approval-note", "approval-signed-out", "approval-ask-changes", "approval-deny", "changeset-signin-foot", "changeset-note",
+                    "changeset-ask-changes", "changeset-deny", "wider-note", "wider-deny"]
+            .map { app.descendants(matching: .any).matching(identifier: $0).firstMatch }
+            .filter { $0.exists && $0.frame.height > 0 && window.intersects($0.frame) }
+            .map(\.frame.minY)
+        let bar = element("approval-bar")
+        let top = bar.exists && bar.frame.height > 0 ? bar.frame.maxY : window.minY + window.height * 0.25
+        if let bottom = tops.min(), bottom - top >= 80 {
+            let x = bar.exists && bar.frame.width > 0 ? bar.frame.midX : window.midX
+            let from = bottom - 24, to = max(top + 24, from - window.height * 0.2)
+            return (origin.withOffset(CGVector(dx: x, dy: from)), origin.withOffset(CGVector(dx: x, dy: to)))
+        }
+        return (app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)), app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
     }
 
     /// `element` is a whole touch target — at least 44 × 44 pt (Apple's

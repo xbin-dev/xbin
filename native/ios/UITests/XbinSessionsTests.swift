@@ -128,7 +128,13 @@ final class XbinSessionsTests: XCTestCase {
         }
         dev.tap()
         let branchRow = e.app.descendants(matching: .any).matching(identifier: "branch-row").firstMatch
-        XCTAssertTrue(branchRow.waitForExistence(timeout: 10), "dev's Branch row")
+        // (dev's section opens under the list's fold on a small screen — a closed iPhone Duo — and the list makes its
+        // rows once they are scrolled to)
+        for _ in 0..<6 where !branchRow.waitForExistence(timeout: 2) {
+            e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4)))
+        }
+        e.expect(branchRow, 10, "dev's Branch row")
         XCTAssertTrue(e.until(10) { branchRow.label.contains("feature/e2e · takes \(wt) this time") }, "the Branch row: \(branchRow.label)")
         e.shot("sessions-08-branch-row")
         try await e.server.resetDeployments(tile)

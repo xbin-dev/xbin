@@ -267,6 +267,14 @@ final class E2E {
         return nil
     }
 
+    /// `element` is in the window and can be tapped — never asked of one
+    /// outside it (a panel kept aside: asking fails the test).
+    func hittableInWindow(_ element: XCUIElement) -> Bool {
+        guard element.exists else { return false }
+        let f = element.frame, window = app.windows.firstMatch.frame
+        return !f.isEmpty && window.intersects(f) && element.isHittable
+    }
+
     /// The first element of `query` that can be tapped, within `timeout`
     /// seconds — a panel under the one in front keeps its elements in
     /// XCUITest's snapshot (not hittable), before the front panel's.
@@ -367,12 +375,19 @@ final class E2E {
         XCTAssertTrue(above, "the key row sits right above the keyboard: \(seen)", file: file, line: line)
         guard above, let kb = softKeyboard() else { return }
         for label in Self.rowKeys {
-            let key = app.buttons[label]
+            let key = rowKey(label, keyboard: kb)
             XCTAssertTrue(key.exists && key.isHittable, "the key row's \(label)", file: file, line: line)
             let f = key.frame
             print("xbin-e2e: key \(label) \(f), keyboard \(kb)")
             XCTAssertTrue(Self.onTop(f, of: kb), "\(label) sits right above the keyboard: \(f), keyboard \(kb)", file: file, line: line)
         }
+    }
+
+    /// The key row's key labelled `label`, not the software keyboard's: an
+    /// iPad's keyboard has a Tab of its own, labelled the same (2026-12-01).
+    func rowKey(_ label: String, keyboard kb: CGRect) -> XCUIElement {
+        let keys = app.buttons.matching(NSPredicate(format: "label == %@", label))
+        return keys.allElementsBoundByIndex.first { $0.exists && !kb.intersects($0.frame) } ?? keys.firstMatch
     }
 
     /// Taps through a system alert (Save Password?, a permission) if one is up.

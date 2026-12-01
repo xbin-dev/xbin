@@ -250,8 +250,13 @@ final class XbinE2ETests: XCTestCase {
         // About the view's middle (a web text can't be pinched: no hit point),
         // so the zoomed shot shows the page's empty middle; the strip's
         // growth below is the check.
-        web.pinch(withScale: 3, velocity: 2)
-        let zoomed = e.until(5) { left.frame.height > before * 1.8 }
+        // (one pinch of XCUITest's on an iPad's large web view zooms 1.37×, two 1.88× — the page has no cap
+        // there, 2026-12-01: a second pinch where the first fell short)
+        var zoomed = false
+        for _ in 0..<3 where !zoomed {
+            web.pinch(withScale: 3, velocity: 2)
+            zoomed = e.until(5) { left.frame.height > before * 1.8 }
+        }
         e.shot("06-wide-zoomed")
         XCTAssertTrue(zoomed, "pinch zooms in: \(before) → \(left.frame.height) pt")
 

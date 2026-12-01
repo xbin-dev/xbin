@@ -251,7 +251,9 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
             e.expect(heading, 30, "the start's approval (\(id))")
             XCTAssertEqual(heading.label, "Start a tile agent in Orders?")
             e.expect(chip, 10, "\(id): the mode's tag")
-            XCTAssertEqual(chip.label, "acts without asking", id)
+            // (the Mode row is one element to VoiceOver — ApprovalRow combines its children — and carries the tag's
+            // identifier: "Mode, <the tag>, <the line>…"; a start's picker row keeps the tag an element of its own)
+            XCTAssertTrue(chip.label.hasPrefix("Mode, acts without asking, "), "\(id): the mode's tag first: \(chip.label)")
             XCTAssertFalse(e.containing("asks before acting").exists, "\(id): never that it asks")
             XCTAssertTrue(e.containing("It edits files and runs commands in this tile's sandbox without asking you.").exists)
             XCTAssertEqual(allow.label, "Start", id)
@@ -279,7 +281,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         // …and one xbind says asks: its tag, Start
         e.wsInbox("inbox-request:rq_sess")
         e.expect(heading, 30, "a start in a mode that asks")
-        XCTAssertEqual(chip.label, "asks before acting")
+        XCTAssertTrue(chip.label.hasPrefix("Mode, asks before acting, "), "the mode's tag first: \(chip.label)")
         XCTAssertEqual(allow.label, "Start")
         e.app.buttons.matching(identifier: "approval-later").firstMatch.tap()
     }
@@ -474,7 +476,14 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         }
         XCTAssertTrue(note.exists, "…and whose it is")
         e.shot("wsagent2-19-activity")
-        e.app.buttons["Done"].tap()
+        // On an iPhone Duo the sheet's bar minimizes as the list scrolls down (iOS 27's bar minimization, the system's
+        // own on the Duo's outer screen) and comes back when it scrolls the other way: a short drag back first.
+        let done = e.app.buttons["Done"]
+        if !(done.exists && done.isHittable) {
+            list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
+        }
+        XCTAssertTrue(e.until(10) { done.exists && done.isHittable }, "the sheet's Done")
+        done.tap()
     }
 
     /// The largest text size: nothing of a grant is cut, the rows stack,
@@ -498,9 +507,15 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(allow.frame.minY, deny.frame.maxY - 1, "\(what): stacked, Allow below Deny (\(deny.frame) / \(allow.frame))")
             XCTAssertTrue(deny.isHittable && allow.isHittable, "\(what): both can be reached")
             XCTAssertLessThanOrEqual(allow.frame.maxY, window.maxY, "\(what): Allow is on the screen")
-            // (the sheet's whole width — a phone's screen, an iPad's centred sheet: the same margin on both sides)
-            XCTAssertLessThan(abs(deny.frame.minX - (window.maxX - deny.frame.maxX)), 2, "\(what): full-width buttons (\(deny.frame) in \(window))")
-            if !e.isPad { XCTAssertGreaterThanOrEqual(deny.frame.width, window.width * 0.8, "\(what): full-width buttons") }
+            // (the sheet's whole width — a phone's screen, an iPad's centred sheet: the same margin on both sides; on an
+            // iPhone Duo the sheet stops at the system's vertical bar, at most 90 pt of the window's trailing side)
+            let left = deny.frame.minX - window.minX, right = window.maxX - deny.frame.maxX
+            if e.onDuo {
+                XCTAssertTrue(right >= left - 2 && right <= left + 90, "\(what): full-width buttons up to the vertical bar (\(deny.frame) in \(window))")
+            } else {
+                XCTAssertLessThan(abs(left - right), 2, "\(what): full-width buttons (\(deny.frame) in \(window))")
+            }
+            if !e.isPad { XCTAssertGreaterThanOrEqual(deny.frame.width, (window.width - (e.onDuo ? 90 : 0)) * 0.8, "\(what): full-width buttons") }
             XCTAssertGreaterThanOrEqual(deny.frame.height, 44, "\(what): a full touch target")
         }
 

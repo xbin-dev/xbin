@@ -406,30 +406,47 @@ extension E2E {
             origin.withOffset(CGVector(dx: x, dy: from)).press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: x, dy: to)))
             tries += 1
         }
+        if !(element.exists && element.isHittable) { print("xbin-e2e: \(element) not scrolled into reach:\n\(app.debugDescription)"); shot("fail-\(line)") }
         XCTAssertTrue(element.exists && element.isHittable, "\(element) can be scrolled into reach", file: file, line: line)
     }
 
     /// Scrolls the list in front (Needs you: a lazy list) until `element`
     /// is there and can be tapped — down the list, or back `up`.
     func fuReveal(_ element: XCUIElement, up: Bool, file: StaticString = #filePath, line: UInt = #line) {
-        // A row's own frame says which way it is, once the list has made it; and a frame wholly outside the window is
-        // never asked whether it can be tapped (a row a lazy list scrolled out has no activation point, and asking fails
-        // the test). Without a frame yet, the way the caller says.
-        let w = app.windows.firstMatch.frame
+        // A row's own frame says which way it is, once the list has made it; and a row the list shows none of is
+        // never asked whether it can be tapped (a row scrolled out, or under a sheet's edge, has no activation point,
+        // and asking fails the test). Without a frame yet, the way the caller says. The list is the sheet's — on an
+        // iPad a card in the middle of the window, whose rows outside it the window still holds — and the drags
+        // stay inside it.
+        let list = frontList()
         var tries = 0
         while tries < 12 {
             var upward = up
             if element.exists {
                 let f = element.frame
-                let off = f.isEmpty || f.minY >= w.maxY || f.maxY <= w.minY
-                if !off, element.isHittable { break }
-                if !f.isEmpty { if f.minY >= w.maxY - 40 { upward = false } else if f.maxY <= w.minY + 100 { upward = true } }
+                if fuShows(f, in: list), element.isHittable { break }
+                if !f.isEmpty { if f.midY >= list.maxY - 40 { upward = false } else if f.midY <= list.minY + 100 { upward = true } }
             }
-            let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: upward ? 0.35 : 0.7)), b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: upward ? 0.7 : 0.35))
-            a.press(forDuration: 0.05, thenDragTo: b)
+            let x = list.midX, near = list.minY + list.height * 0.3, far = list.minY + list.height * 0.75
+            let origin = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+            origin.withOffset(CGVector(dx: x, dy: upward ? near : far)).press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: x, dy: upward ? far : near)))
             tries += 1
         }
-        XCTAssertTrue(element.exists && element.isHittable, "\(element) in the list", file: file, line: line)
+        let shown = element.exists && fuShows(element.frame, in: list) && element.isHittable
+        if !shown { print("xbin-e2e: \(element) not in the list \(list):\n\(app.debugDescription)"); shot("fail-\(line)") }
+        XCTAssertTrue(shown, "\(element) in the list", file: file, line: line)
+    }
+
+    /// The list in front: the last in the tree (Needs you's, over Home's).
+    func frontList() -> CGRect {
+        let lists = app.collectionViews.allElementsBoundByIndex.filter { $0.exists && $0.frame.width > 0 && $0.frame.height > 0 }
+        return lists.last?.frame ?? app.windows.firstMatch.frame
+    }
+
+    /// Whether the list shows some of `f` (a row's own frame stays where the list would draw it).
+    func fuShows(_ f: CGRect, in list: CGRect) -> Bool {
+        let seen = f.intersection(list)
+        return !f.isEmpty && !seen.isNull && seen.height >= min(12, f.height)
     }
 
     /// One of a start's pickers on the sheet.
