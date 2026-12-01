@@ -1495,8 +1495,10 @@ Sharing the Mac (learned 2026-09-26, several agents at once):
   system's choice on that screen) and comes back on a scroll the other way
   — Done is not in the tree until then; a sheet, and a panel's content,
   stop at the vertical bar (394 of 466 pt), so "full width" and "kept
-  aside, off screen" are measured against that, not the window; and a tap
-  at the window's top edge is the status bar's scroll-to-top. In every
+  aside, off screen" are measured against that, not the window; a tap
+  at the window's top edge is the status bar's scroll-to-top; and
+  `XCUIDevice`'s Home press leaves the app in front — send it away with
+  `E2E.toBackground` (Settings in front of it where Home did nothing). In every
   test, a lazy list or a sheet is judged and dragged by its own frame
   (`fuReveal`, `wsScrollTo`), never the window's: an iPad's sheet is a card
   in the middle of the window, which still holds the rows outside it. And

@@ -4002,6 +4002,15 @@ here: cut from the old end, never reword.
       — every later terminal and composer had the key row docked at the
       bottom, as with a hardware keyboard. It drags the terminal down now
       (D125), the app's own way.
+    - *Taps at an edge, in full runs only*: a plan's tick hittable with
+      its middle on the decision bar's top edge (the tap hit the bar's
+      padding; `wsScrollTo` now wants it wholly inside the sheet's band),
+      and the review's "Show all" hittable under its floating bar, the
+      swipes 40 pt short of the diff's end (a slow swipe more). And on a
+      closed Duo `XCUIDevice`'s Home press left the app in front — no
+      scene-phase change, so `OnboardingTests.test08`'s refresh never came
+      (red on master too); `E2E.toBackground` opens Settings where Home
+      did nothing.
     - *Outdated tests*: the Mode row is one element to VoiceOver
       (`ApprovalRow` combines, D233) and carries the tag's identifier —
       `StatesTests.test05` read the row's label as the tag's (since D251,
