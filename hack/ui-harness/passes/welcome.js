@@ -40,6 +40,7 @@ const tour = (f) => f.evaluate(() => {
     end: !document.querySelector('.tour-end')?.hidden,
     current: document.querySelector('.steps .st[aria-current="step"]')?.dataset.step ?? null,
     phone: stage.classList.contains('phone'),
+    narrow: stage.classList.contains('narrow'),
     running: stage.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length,
   };
 });
@@ -218,6 +219,35 @@ async function welcome(browser) {
       check(!(await tour(fw)).phone && (await sideways(fw)) <= 0, `${theme}: 1600 × 1000 draws the desktop, no sideways scroll`);
       await sh(w.page, (t) => t.flushSave());
       await w.ctx.close();
+    }
+
+    // ---- a Canvas card at its default size (576 × 384): the tour starts there too, drawn
+    // as the desktop it is on (the phone's drawing is a phone's, not a narrow tile's) ----
+    if (theme === 'dark') {
+      const c = await login(browser, 'admin', 'admin', { viewport: { width: 1280, height: 800 }, colorScheme: theme });
+      await openShell(c.page);
+      await sh(c.page, (t) => t.addScreen('canvas'));
+      await sh(c.page, (t) => { for (const o of [...t.openTiles]) t.closeTile(o.path); t.openTile('apps/welcome'); return t.flushSave(); });
+      const fc = await tileFrame(c.page, 'apps/welcome');
+      await fc.waitForSelector('.steps .st', { timeout: 15000 });
+      const s = await until(fc, (x) => x.play === 'Pause', 6000, 'the tour starts by itself in a Canvas card');
+      check(s.step === 'Step 1 of 8' && !s.phone && s.narrow && (await sideways(fc)) <= 0,
+        `a Canvas card on a desktop: the tour starts by itself in the desktop's drawing, its sidebar folded, no sideways scroll (${JSON.stringify(s)})`);
+      // (sideways() left the page scrolled to its end: the stage is out of sight)
+      await sleep(400);
+      let h = await tour(fc);
+      check(h.play === 'Pause' && h.running === 0, `out of sight it holds — nothing moving — and its button still says Pause (${JSON.stringify(h)})`);
+      await fc.click('[data-play]');
+      await fc.evaluate(() => scrollTo(0, 0));
+      await sleep(400);
+      h = await tour(fc);
+      check(h.play === 'Play' && h.running === 0, `Pause pressed while it held pauses it: back in sight it stays paused (${JSON.stringify(h)})`);
+      await fc.click('.steps .st[data-step="5"]');
+      h = await fc.evaluate(() => document.querySelector('.stage').classList.contains('menued'));
+      check(h, 'a marker then shows its still (scene 6: the tile menu)');
+      await fc.locator('.stage').screenshot({ path: `${OUT}/welcome-dark-canvas-card-s6.png` });
+      await sh(c.page, (t) => t.flushSave());
+      await c.ctx.close();
     }
 
     // ---- a phone: the shell at 390 ----

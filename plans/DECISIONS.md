@@ -3865,8 +3865,11 @@ here: cut from the old end, never reword.
     no other tile takes it as licence. The tour plays once, by itself,
     when 55 % of its stage is in view; it holds when that falls under 25 %
     or the tab is hidden (a frame on another screen reports no
-    intersection) and goes on when back, unless the person paused it; it
-    never loops. Play / Pause / Replay, eight step markers
+    intersection) and goes on when back. The hold is its own state, apart
+    from the person's Pause: the button keeps saying Pause while it holds,
+    and a Pause pressed then pauses it (sharing the state flipped the
+    button to Play out of sight, and the next press resumed a tour nobody
+    could see). It never loops. Play / Pause / Replay, eight step markers
     (`aria-current="step"`, "Step 3: Ask for an outcome"), the arrow keys,
     Home and End. Every scene ends on a still that shows the control it
     teaches (the approval sheet, not its aftermath; the tab's Layout lines
@@ -3915,15 +3918,21 @@ here: cut from the old end, never reword.
     the background's menu, Open tile ▸, a tile opened. End frame: the
     workspace at rest, Replay, and "Open my workspace agent" with the other
     ways in beside it.
-  - **A phone's own drawing.** Under 520 px (or on a touch screen no wider
-    than a phone's) the stage draws the shell's phone layout — the tab row,
+  - **A phone's own drawing.** On a phone — a touch screen no wider than
+    820 px (the shell is then its phone layout), or a tile under 520 px on a
+    touch or phone-width screen (the app's page) — the stage draws the
+    shell's phone layout — the tab row,
     one tile at a time and its switcher, the dock as the page, menus as
     bottom sheets, the sidebar as a drawer, a touch marker for the pointer
     — and the captions say tap, press and hold, ⋯. Scenes 7 and 8 there
     teach the tile switcher and the sidebar drawer instead: the tab's
     Layout menu has no long-press on iOS, and a phone shows one tile at a
-    time whatever the layout. A desktop drawing scaled down was rejected:
-    its 12 px labels would be 5 px.
+    time whatever the layout. A narrow tile on a desktop (a Canvas card of
+    576 × 384) keeps the desktop's drawing, its sidebar folded to its rail,
+    because the controls it teaches are the desktop's; choosing by the
+    tile's width alone drew a phone in a desktop's card, with phone words,
+    too tall to start. A desktop drawing scaled down was rejected: its
+    12 px labels would be 5 px.
   - **`xbin:open-agent`.** The smallest message: no payload; the shell
     does what the chip does (the dock, its set-up state for an admin
     before setup, nothing without a chip) and only opens — about nothing:

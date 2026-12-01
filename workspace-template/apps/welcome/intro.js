@@ -54,11 +54,12 @@ const ASKED = [U, A1, R1(true), B1(true)];
 const BASE = Object.freeze({ layout: 'tiled', tiles: ['welcome'], front: 'welcome', crm: 'none', bars: 0, mine: false, dock: false, chip: false,
   comp: '', focus: false, convo: [], wait: 0, sheet: null, win: false, rows: 0, menu: null, drawer: false, callouts: [], ptr: null });
 
-const CALLOUTS = (phone) => (phone ? ['ham', 'tabp', 'tile'] : ['tab', 'chips', 'side', 'tile']);
+// (a narrow desktop drawing keeps its sidebar collapsed: nothing to name there)
+const CALLOUTS = (phone, narrow = false) => (phone ? ['ham', 'tabp', 'tile'] : narrow ? ['tab', 'chips', 'tile'] : ['tab', 'chips', 'side', 'tile']);
 
-function endStates(phone) {
+function endStates(phone, narrow) {
   const e = [];
-  e[0] = { ...BASE, callouts: CALLOUTS(phone) };
+  e[0] = { ...BASE, callouts: CALLOUTS(phone, narrow) };
   e[1] = { ...e[0], callouts: [], dock: true, chip: true, ptr: 'chip' };
   e[2] = { ...e[1], convo: [U], ptr: 'send' };
   e[3] = { ...e[2], convo: ASKED, mine: true, ptr: 'composer' };
@@ -99,7 +100,7 @@ const SCENES = [
       : 'A screen of tiles under the top bar: the screen’s tab, the chips, and the sidebar with every tile you can open.'),
     async run(t, c) {
       await t.wait(400);
-      const list = CALLOUTS(c.phone);
+      const list = CALLOUTS(c.phone, c.narrow);
       for (let n = 1; n <= list.length; n++) { t.set({ callouts: list.slice(0, n) }); await t.wait(650); }
       await t.wait(1400);
     },
@@ -310,9 +311,9 @@ class Tour {
     this.clock = new Clock();
     this.i = 0;
     this.seen = new Set();
-    this.mode = 'still'; // still | playing | paused | ended
+    this.mode = 'still'; // still | playing | paused (by the person) | ended
+    this.held = false; // out of sight (the stage scrolled away, another screen, the tab hidden): a playing tour waits, still "playing"
     this.started = false;
-    this.userPaused = false;
     this.visible = false;
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
     this.coarse = matchMedia('(hover: none)');
@@ -321,15 +322,20 @@ class Tour {
     this._wire();
   }
 
-  ctx() { return { phone: this.stage.phone, touch: this.coarse.matches }; }
+  ctx() { return { phone: this.stage.phone, narrow: this.stage.narrow, touch: this.coarse.matches }; }
 
-  // the phone's drawing where the tile is narrow, or on a phone-sized touch screen (the shell is then its phone layout)
+  // Which drawing: the phone's on a phone — a touch screen of a phone's size,
+  // where the shell is its phone layout — or a narrow tile on a touch screen
+  // or a small one (the xbin app's page, a tablet's split); the desktop's
+  // everywhere else, its sidebar collapsed in a narrow tile (a Canvas card).
   _layout() {
-    const w = this.root.clientWidth || 0;
-    const phone = w < 520 || (this.coarse.matches && Math.min(screen.width, screen.height) <= 820 && screen.width <= 820);
-    if (phone === this.stage.phone && this._ends) return false;
+    const w = this.root.clientWidth || 0, small = screen.width <= 820; // (a laptop's 1280 × 800 is no phone)
+    const phone = (this.coarse.matches && small) || (w < 520 && (this.coarse.matches || small));
+    const narrow = !phone && w < 640;
+    if (phone === this.stage.phone && narrow === this.stage.narrow && this._ends) return false;
     this.stage.setPhone(phone);
-    this._ends = endStates(phone);
+    this.stage.setNarrow(narrow);
+    this._ends = endStates(phone, narrow);
     this._stills = stillStates(phone, this._ends);
     return true;
   }
@@ -460,10 +466,10 @@ class Tour {
     if (this.reduced.matches) return this.still(from);
     this._stop();
     this.started = true;
-    this.userPaused = false;
     this.mode = 'playing';
     const run = this.clock;
-    if (!this.visible || document.hidden) this._autoPause(true);
+    this.held = !this.visible || document.hidden;
+    this._sync();
     try {
       for (let i = from; i < SCENES.length; i++) {
         this.i = i;
@@ -484,28 +490,25 @@ class Tour {
     }
   }
 
-  pause(byUser = true) {
-    if (this.mode !== 'playing') return;
-    this.mode = 'paused';
-    if (byUser) this.userPaused = true;
-    this.clock.pause();
-    for (const a of this.stage.el.getAnimations({ subtree: true })) a.pause();
-    this._controls();
-  }
+  // the person's Pause and Play
+  pause() { if (this.mode === 'playing') { this.mode = 'paused'; this._sync(); this._controls(); } }
+  resume() { if (this.mode === 'paused') { this.mode = 'playing'; this._sync(); this._controls(); } }
 
-  resume() {
-    if (this.mode !== 'paused') return;
-    this.mode = 'playing';
-    this.userPaused = false;
-    for (const a of this.stage.el.getAnimations({ subtree: true })) if (a.playState === 'paused') a.play();
-    this.clock.resume();
-    this._controls();
-  }
+  // out of sight (the tile, the tab, the stage scrolled away): the tour waits and goes on when it is
+  // seen again — its own hold, apart from the person's Pause, so their button never changes under them
+  _autoPause(hidden) { this.held = !!hidden; this._sync(); }
 
-  // hidden (the tile, the tab, the stage scrolled away): hold the tour; back in view, it goes on unless the person paused it
-  _autoPause(hidden) {
-    if (hidden) { if (this.mode === 'playing') { this.pause(false); this._held = true; } return; }
-    if (this._held && this.mode === 'paused' && !this.userPaused) { this._held = false; this.resume(); }
+  // time and motion run only while the tour plays and is seen
+  _sync() {
+    const run = this.mode === 'playing' && !this.held;
+    if (run === !this.clock.paused) return;
+    if (run) {
+      for (const a of this.stage.el.getAnimations({ subtree: true })) if (a.playState === 'paused') a.play();
+      this.clock.resume();
+    } else {
+      this.clock.pause();
+      for (const a of this.stage.el.getAnimations({ subtree: true })) a.pause();
+    }
   }
 
   // a step marker, an arrow key: that scene — played when the tour is playing, else its still

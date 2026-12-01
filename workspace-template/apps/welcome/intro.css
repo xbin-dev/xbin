@@ -274,6 +274,12 @@
 @keyframes s-pop { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 @keyframes s-in { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
 
+/* ---- a narrow desktop drawing (a small card): the sidebar collapsed to its rail, the dock wider ---- */
+.narrow .s-side { width: 12px; padding: 0; }
+.narrow .s-side > * { display: none; }
+.narrow.dock .s-dock, .narrow .s-dk { width: 46cqw; }
+.narrow .s-chip.blank { display: none; }
+
 /* ---- a phone's drawing: the tab row, one tile at a time, the dock as the page, sheets ---- */
 .phone .s-ham { display: inline-flex; padding: 2px; border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); }
 .phone .s-brand { margin-right: 0; }

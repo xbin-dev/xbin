@@ -229,6 +229,7 @@ export class Stage {
     this.el = host.querySelector('.stage');
     this.S = null;
     this.phone = false;
+    this.narrow = false;
     this._items = new Map();
   }
 
@@ -245,6 +246,7 @@ export class Stage {
   }
 
   setPhone(v) { this.phone = !!v; this.el.classList.toggle('phone', this.phone); }
+  setNarrow(v) { this.narrow = !!v; this.el.classList.toggle('narrow', this.narrow); }
 
   // render(S, instant): show state S; with instant, no transition (a still, a jump)
   render(S, instant = false) {
