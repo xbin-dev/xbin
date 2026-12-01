@@ -782,7 +782,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         let review = e.wsReview(ref)
         e.expect(review, 90, "the request's card, loaded while in reach")
         XCTAssertTrue(review.isEnabled)
-        XCUIDevice.shared.press(.home)
+        e.toBackground()
         _ = e.app.otherElements["xbin-e2e-never"].waitForExistence(timeout: 2)
         e.app.activate()
         let line = e.element("agent-offline")

@@ -393,6 +393,18 @@ final class E2E {
         return keys.allElementsBoundByIndex.first { $0.exists && !kb.intersects($0.frame) } ?? keys.firstMatch
     }
 
+    /// Sends the app to the background: Home — or, where the simulator
+    /// ignores that press, Settings opened in front of it. On a closed
+    /// iPhone Duo the press left the app in front, its scene never left the
+    /// foreground, and nothing a return to the app does happened
+    /// (XbinOnboardingTests.test08's sign-in problem bar, 2026-12-01).
+    func toBackground() {
+        XCUIDevice.shared.press(.home)
+        if until(3, { app.state != .runningForeground }) { return }
+        XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
+        _ = until(10) { app.state != .runningForeground }
+    }
+
     /// Taps through a system alert (Save Password?, a permission) if one is up.
     func dismissSystemAlerts() {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")

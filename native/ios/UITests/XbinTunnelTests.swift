@@ -131,7 +131,7 @@ final class XbinTunnelTests: XCTestCase {
 
         // The background drops the endpoint (iroh #4289); the front makes
         // a new one and the workspace answers again.
-        XCUIDevice.shared.press(.home)
+        e.toBackground()
         try await Task.sleep(nanoseconds: 3_000_000_000)
         e.app.activate()
         e.goHome()
@@ -200,7 +200,7 @@ final class XbinTunnelTests: XCTestCase {
     /// owner's lock screen, #42), then back to the front — no navigation.
     @MainActor
     private func background(_ e: E2E, seconds: UInt64) async throws {
-        XCUIDevice.shared.press(.home)
+        e.toBackground()
         try await Task.sleep(nanoseconds: seconds * 1_000_000_000)
         e.app.activate()
     }

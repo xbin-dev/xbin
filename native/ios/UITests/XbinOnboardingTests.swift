@@ -204,7 +204,7 @@ final class XbinOnboardingTests: XCTestCase {
         let mine = try XCTUnwrap(devices.max { ($0.created ?? 0) < ($1.created ?? 0) })
         try await e.server.removeDevice(mine.id)
         // Back to the foreground: the app refreshes, its device login fails.
-        XCUIDevice.shared.press(.home)
+        e.toBackground()
         e.app.activate()
         let again = e.app.buttons["Sign in again"]
         XCTAssertTrue(again.waitForExistence(timeout: 45), "the sign-in problem bar")
