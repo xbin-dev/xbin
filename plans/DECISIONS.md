@@ -3925,9 +3925,12 @@ here: cut from the old end, never reword.
     time whatever the layout. A desktop drawing scaled down was rejected:
     its 12 px labels would be 5 px.
   - **`xbin:open-agent`.** The smallest message: no payload; the shell
-    does what the chip does (`openAgent(shell, about(shell), true)`: the
-    dock, its set-up state for an admin before setup, nothing without a
-    chip) and only opens. It carries no text — a tile must not put words in
+    does what the chip does (the dock, its set-up state for an admin
+    before setup, nothing without a chip) and only opens — about nothing:
+    the chip offers the tile in front as the next message's subject ("About
+    welcome"), and from the welcome tile that would invite the agent to
+    read "make a tile that charts the CRM" as a change to the welcome tile;
+    a tile that asks for the dock is never made its subject. It carries no text — a tile must not put words in
     the person's mouth — and grants nothing. Gated: `<bx-frame>` passes it
     on (as `bx-open-agent`) only while the page holds a click's or key's
     activation (`navigator.userActivation`, which reaches the embedder) and

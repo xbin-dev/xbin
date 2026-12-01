@@ -17,7 +17,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   tile's page can offer "Open my workspace agent": the message (no
   payload) asks the shell to do what the top bar's workspace agent chip
   does — the dock, its set-up steps for an admin before workspace agents
-  are set up, nothing where the person has no chip. It carries no text,
+  are set up, nothing where the person has no chip — about nothing (the
+  asking tile isn't offered as the message's subject). It carries no text,
   grants nothing and only opens; `<bx-frame>` passes it on (as
   `bx-open-agent {from}`) only on the person's own click or key in that
   tile and at most once a second. No answer; a shell from before today and

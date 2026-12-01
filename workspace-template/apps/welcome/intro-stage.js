@@ -202,7 +202,7 @@ function sheetHTML(kind) {
   }
   return `${bar}<div class="in"><h4>Start a tile agent in <b>new-users</b>?</h4><dl>
     <dt>Coding agent</dt><dd><span class="pick">Claude Code</span></dd><dt>Mode</dt><dd><span class="pick">acts without asking</span></dd>
-    <dt>Brief</dt><dd class="brief">Chart new users per week, by owner, from the CRM.</dd></dl></div>${foot('Start')}`;
+    <dt>What it will be told</dt><dd class="brief">Chart new users per week, by owner, from the CRM.</dd></dl></div>${foot('Start')}`;
 }
 
 // ---- where the tiles sit (% of the tile area), per layout ----

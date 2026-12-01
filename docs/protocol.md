@@ -448,7 +448,10 @@ no terminal window and never answers.
 asks the shell to do what a click on the top bar's workspace agent chip
 does: open the viewer's dock — its set-up steps for an admin before
 workspace agents are set up — and nothing where the viewer has no chip.
-It opens only; a dock that is open stays as it is. It carries nothing:
+It opens only; a dock that is open stays as it is. It opens the dock about
+nothing: the tile that asked is not offered as the subject of the next
+message (the chip, pressed while a tile is in front, offers that tile). It
+carries nothing:
 no text goes into the agent's message box (a page must not put words in
 the person's mouth) and it grants nothing. `<bx-frame>` passes it on, as
 the DOM event `bx-open-agent {from}`, only for the person's own act in

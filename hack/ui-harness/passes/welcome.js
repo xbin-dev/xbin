@@ -158,7 +158,9 @@ async function welcome(browser) {
         `the drawn screen-tab menu is the shell's (${JSON.stringify(drawnTab)}; Layout ${JSON.stringify(layout)})`);
       const chrome = read('web/agent-chrome-words.js'), ws = read('builtin-templates/agent/ws/words.js');
       const words = { 'Create the tile': chrome, 'Waiting for your approval': chrome, 'Ask for changes…': read('web/agent-chrome-words.js') + read('web/bx-agent-approve.js'),
-        'Ask for an outcome…': ws, 'Review and start…': ws, 'Allowed once ': ws, 'Your agent wants to create a tile': chrome, 'Start a tile agent in ': chrome };
+        'Ask for an outcome…': ws, 'Review and start…': ws, 'Allowed once ': ws, 'Your agent wants to create a tile': chrome, 'Start a tile agent in ': chrome,
+        'acts without asking': chrome, '<dt>Coding agent</dt>': read('web/bx-agent-approve.js'), '<dt>What it will be told</dt>': read('web/bx-agent-approve.js'),
+        '<dt>Name and place</dt>': read('web/bx-agent-approve.js') };
       const missing = Object.entries(words).filter(([w, src]) => !src.includes(w)).map(([w]) => w);
       check(!missing.length, `the agent's words the tour draws are xbin's (${JSON.stringify(missing)} missing)`);
 
@@ -191,6 +193,8 @@ async function welcome(browser) {
       await f.click('[data-open-agent]');
       await sleep(1500);
       check(await dockOpen(page), '"Open my workspace agent" opens the dock, as the chip does');
+      const about = await page.evaluate(() => document.querySelector('bx-shell').shadowRoot.querySelector('bx-agent-dock')?.context ?? null);
+      check(about === null, `…about nothing: the welcome tile isn't made the next message's subject (${JSON.stringify(about)})`);
       await page.click('button.chip.agent');
       await sleep(400);
       check(!(await dockOpen(page)), 'the chip closes it again');

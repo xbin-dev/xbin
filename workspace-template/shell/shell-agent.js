@@ -58,8 +58,9 @@ export function followAgent(shell) {
   };
   window.addEventListener('keydown', key);
   // a tile's "Open my workspace agent" (xbin:open-agent, D278; <bx-frame> passes it on only for the
-  // person's own click in that tile): what the chip does, opening only — nothing where there is no chip
-  const ask = () => { if (chipOf(shell).shown && !a.open) openAgent(shell, about(shell), true); };
+  // person's own click in that tile): what the chip does, opening only — nothing where there is no chip —
+  // and about nothing: the tile that asked is not made the subject of the person's next message
+  const ask = () => { if (chipOf(shell).shown && !a.open) openAgent(shell, null, true); };
   window.addEventListener('bx-open-agent', ask);
   return () => { off(); window.removeEventListener('keydown', key); window.removeEventListener('bx-open-agent', ask); };
 }
