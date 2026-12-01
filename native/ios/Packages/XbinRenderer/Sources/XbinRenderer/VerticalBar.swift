@@ -68,12 +68,12 @@ extension ToolbarContent {
     }
 }
 
-/// The agent's button's priority, made once. Made in each body, it is a new
-/// priority every time, and in an app built with the iOS 27.2 SDK a tap on
-/// Allow in a Needs you row did nothing — the row stayed (on an iPhone, not
-/// only a Duo; XbinWorkspaceAgentRowsTests.test01 failed 3 of 3, and passed
-/// with the priority made once or not set; an iOS 27.0 SDK build passed,
-/// 2026-11-30).
+/// The agent's button's priority, made once: the same value on every
+/// update rather than a new one in each body. Nothing a person sees
+/// depends on it — the "Allow on a Needs you row did nothing" first blamed
+/// on the priority made in each body was the UI test's tap landing under
+/// the Needs you sheet's bar, where no tap reaches the list, on a build
+/// with either (D275).
 @available(iOS 27.0, *)
 @MainActor private enum BarHoldPriority {
     static let highest = ToolbarItemVisibilityPriority(higherThan: .high)

@@ -28,6 +28,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   band of two or three lines between the sheet's trusted bar and its
   buttons, both grown with the text, to read a request through. Below those
   sizes, and on a phone, the sheets are as before.
+- **The iOS app: on a phone, a coding-agent session keeps the workspace
+  agent's button in its bar** (D275, D233). The bar of a tile's sessions
+  screen on an agent tab — the switcher, the way back, the session's model
+  and mode button and its ⋯ — had no room left for the workspace agent's
+  button, and the system tucked it into its own overflow ⋯. The agent's
+  button now stays longest (then the way back): the session's model and
+  mode button and its ⋯ (Full screen, Terminal on this tile, End session)
+  go into the overflow ⋯ instead, one tap further. Where the bar has room
+  (an iPad, a terminal tab) nothing changes.
 - **The iOS app: on a closed iPhone Duo a swipe from the screen's right
   edge goes forward again** (D275), to the tile a swipe back left aside.
   The system's vertical bar sits between the panels and that edge, and a

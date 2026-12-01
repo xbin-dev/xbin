@@ -3938,17 +3938,24 @@ here: cut from the old end, never reword.
     (D233: always in view) and the switcher only where the bar has room —
     a Duo's vertical bar, a regular width; Back leads to the panel, which
     has it. A rev-1 `nav`'s next screen (NavView: its push takes the
-    panel's bar too, a lone Back) gets the same, not in a sheet.
+    panel's bar too, a lone Back) gets the same, not in a sheet. The
+    priorities act on every bar that runs out of room, not only a Duo's:
+    on a phone a coding-agent session's bar (the switcher, Back, the
+    session's model-and-mode button and its ⋯) had folded the agent's
+    button into the system's overflow ⋯ (master: `XbinDuoBarTests.test03`
+    red on an iPhone); now that ⋯ holds the session's two buttons and the
+    agent's button stays (D233: always in view) — one tap more to the
+    session's model, mode and End session (found reviewing, 2026-12-01).
     `pick-sim.sh` never picks or creates an iPhone Duo by its rule: Xcode
     27.2 brought the Duo a runtime of its own ("27.2", as the ordinary
     one) with an "iPhone Duo" in every user's set, and the rule took it for
     `build`/`run`/`snapshots` (as dev; CI's would too, once its user has one).
-    And the agent's button's `.highest` priority is made once: made in each
-    body (`ToolbarItemVisibilityPriority(higherThan: .high)`) it was a new
-    value on every update, and in an app built with the iOS 27.2 SDK Allow
-    on a Needs you row did nothing (`XbinWorkspaceAgentRowsTests.test01`
-    failed 3 of 3; passed with the value made once, or with no priority; a
-    27.0 build and master built with 27.2 passed).
+    And the agent's button's `.highest` priority is made once (a constant,
+    not `ToolbarItemVisibilityPriority(higherThan: .high)` anew in each
+    body) — harmless, and nothing a person sees depends on it: it was first
+    blamed for a dead Allow on a Needs you row in the 27.2 build, which was
+    the UI test's tap under the Needs you sheet's bar (below, *The iPhone's
+    "Allow on a row did nothing"*).
   - **The suites green with Xcode 27.2, for the first TestFlight build made
     with it (2026-12-01; iPhone 18 Pro and iPad Pro 11" on the iOS 27.2
     runtime, the Duo on its own).** What was red, and why:
@@ -4002,19 +4009,38 @@ here: cut from the old end, never reword.
       — every later terminal and composer had the key row docked at the
       bottom, as with a hardware keyboard. It drags the terminal down now
       (D125), the app's own way.
-    - *The iPhone's "Allow on a row did nothing"* (the reason given for
-      the priority made once, above): it came back on an iPhone built with
-      Xcode 27.0, the priority made once — and the simulator logged the
-      tap at (283, 75), under the Needs you sheet's bar: the reveal had
-      stopped as soon as Allow, its middle under the bar, answered
-      hittable. Not the SDK and not the app: `fuReveal` now wants the row
-      wholly below the sheet's bar (above a selection's bar at the foot),
-      waits for a drag's fling to settle (`E2E.settled`) and takes a row in
-      view that is disarmed — re-arming after another row's decision — as
-      revealed (a disabled control takes no hit test).
-      The priority stays made once (a value made in each body is a new one
-      on every update either way), but the 3-of-3 above was the reveal's
-      landing, not proof of an SDK change.
+    - *The iPhone's "Allow on a row did nothing"* (`RowsTests.test01`, 3
+      of 3 on 2026-11-30 — a 27.2 build on an iOS 27.0 iPhone — and first
+      put down to the priority made in each body, above): the test's tap,
+      not the SDK and not the app. It came back on an iPhone built with
+      Xcode 27.0, the priority made once, the simulator logging the tap at
+      (283, 75): under the Needs you sheet's bar. Settled on 2026-12-01 by a
+      probe (not kept in the suite) that placed a row's Allow by slow drags
+      at each height of the sheet's top and tapped there, in 27.2 builds:
+      on an iPhone 18 Pro the sheet's bar (y 62–131, the list's content
+      blurred under it) takes every tap — nothing, or under Done the sheet
+      closes — and from its edge down one tap on Allow allows; on an iPad
+      the same at the card's bar (y 275–340); on a closed Duo the sheet's
+      bar is its own vertical bar and minimizes, so all of a row the sheet
+      shows takes the tap but its top 4 pt. XCUITest calls Allow hittable
+      under the bar all the same (its hit test passes through the bar's
+      empty places; the bar's frame it reports, y 78–184 on the iPhone, is
+      not where taps stop either). Master's reveal stopped once Allow
+      answered hittable — coming up from the plan, as it entered at the
+      top, under the bar — and how far each drag flung the list decided
+      whether it stopped there. With the priority made in each body again
+      (a 27.2 build, the iOS 27.0 iPhone of the 3-of-3) test01 passed, one
+      tap on an Allow in view allowed, and master's reveal, three times,
+      left Allow mid-screen and allowed. So a person can't hit a dead
+      Allow: what shows under the bar is the system's blur, as under any
+      sheet's bar, and the part below it takes one tap. After another
+      row's decision every row's buttons wait (D266: the order changed
+      under the finger; 0.75–0.85 s from the tap there), then one tap
+      decides (4 of 4 on an iPad and on a Duo). `fuReveal` now wants the
+      row wholly below the sheet's bar (above a selection's bar at the
+      foot), waits for a drag's fling to settle (`E2E.settled`) and takes a
+      disarmed row in view as revealed (a disabled control has no
+      activation point to ask). The priority stays made once, harmless.
     - *Taps at an edge, in full runs only*: a plan's tick hittable with
       its middle on the decision bar's top edge (the tap hit the bar's
       padding; `wsScrollTo` now wants it wholly inside the sheet's band),

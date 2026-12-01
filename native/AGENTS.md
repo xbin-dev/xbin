@@ -1419,9 +1419,10 @@ Sharing the Mac (learned 2026-09-26, several agents at once):
 
   | device | how | Xcode | what it adds |
   |---|---|---|---|
-  | iPhone 18 Pro, iOS 27.0 | default (`pick-sim.sh`; e2e: `XBIN_SIM_ENSURE=xbin-e2e[-<you>]`) | 27.0, selected | the sheet over the panels, the top bar |
-  | iPad Pro 11-inch (M5), iOS 27.0 | `XBIN_SIM_ENSURE=xbin-e2e-w2-ipad` (made by hand with `simctl create`) | 27.0 | the agent's trailing column, sheets as cards |
-  | **iPhone Duo, iOS 27.1** | `XBIN_DUO=1` (below) | the scripts' once it has the iOS 27.1 SDK (27.2); until then `Xcode-beta.app` (27.1), `DEVELOPER_DIR` for the run only | the system's vertical bar at the side; `XbinDuoBarTests` |
+  | iPhone 18 Pro, iOS 27.2 | default (`pick-sim.sh`; e2e: `XBIN_SIM_ENSURE=xbin-e2e[-<you>]`) | the scripts' (the newest release: 27.2 since 2026-11-30, D275) | the sheet over the panels, the top bar |
+  | iPad Pro 11-inch (M5), iOS 27.2 | `XBIN_SIM_ENSURE=xbin-e2e-<you>-ipad` (made by hand with `simctl create`, on the 27.2 runtime) | the scripts' | the agent's trailing column, sheets as cards |
+  | **iPhone Duo, its own iOS 27.2 runtime** | `XBIN_DUO=1` (below) | the scripts' (27.2; before it `Xcode-beta.app`, 27.1) | the system's vertical bar at the side; `XbinDuoBarTests` |
+  | iPhone 18 Pro, iOS 27.0 | `XBIN_XCODE=/Applications/Xcode.app` and `XBIN_SIM_ENSURE` naming a simulator on the 27.0 runtime | 27.0 | the app as an iOS 27.0 SDK build has it: no Duo code; a TestFlight build before D275 |
 
 - **The iPhone Duo** (D200; drawn since 2026-11-16). Apple ships it with
   Xcode 27.1 (Xcode 27.1 Release Notes → Simulator, "the iPhone Duo
@@ -1501,7 +1502,12 @@ Sharing the Mac (learned 2026-09-26, several agents at once):
   `E2E.toBackground` (Settings in front of it where Home did nothing). In every
   test, a lazy list or a sheet is judged and dragged by its own frame
   (`fuReveal`, `wsScrollTo`), never the window's: an iPad's sheet is a card
-  in the middle of the window, which still holds the rows outside it. And
+  in the middle of the window, which still holds the rows outside it. A
+  control is tapped only once it is wholly below a sheet's bar: XCUITest
+  calls one under the bar hittable (its hit test passes through the bar's
+  empty places), but the bar takes the touch — nothing happens, or Done
+  closes the sheet (Needs you on an iPhone 18 Pro: the bar is y 62–131,
+  the frame XCUITest gives it 78–184; D275). And
   no test taps an iPad keyboard's own Hide key: it leaves the software
   keyboard minimized for every later test in that simulator (the key row
   docked at the bottom, as with a hardware keyboard) — drag the view down,
