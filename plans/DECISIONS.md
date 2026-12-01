@@ -3995,7 +3995,13 @@ here: cut from the old end, never reword.
       red on master too): tests. An iPad's software keyboard has a Tab key
       of its own, labelled as the key row's, and `app.buttons["Tab"]` took
       it; one XCUITest pinch on an iPad's large web view zooms 1.37×, a
-      second 1.88× (the page has no cap there).
+      second 1.88× (the page has no cap there). And `test04`'s "no keyboard
+      on screen" in a full run (green alone): `XbinDuoBarTests.test02` put
+      the terminal's keyboard away with the iPad keyboard's own Hide key,
+      which leaves the software keyboard minimized for the whole simulator
+      — every later terminal and composer had the key row docked at the
+      bottom, as with a hardware keyboard. It drags the terminal down now
+      (D125), the app's own way.
     - *Outdated tests*: the Mode row is one element to VoiceOver
       (`ApprovalRow` combines, D233) and carries the tag's identifier —
       `StatesTests.test05` read the row's label as the tag's (since D251,

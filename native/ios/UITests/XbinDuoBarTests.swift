@@ -115,10 +115,16 @@ final class XbinDuoBarTests: XCTestCase {
         // goes into the system's ⋯
         e.barCheck("duo-10-terminal-keyboard", ["panel-back", "panel-agent"])
         XCTAssertNotNil(e.barItem("More") ?? e.barItem("BottomOverflowBarButtonItem"), "the terminal's ⋯ (or the bar's overflow holding it)")
-        // the keyboard down: everything in view again
-        let hide = e.app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Hide keyboard", "Dismiss keyboard")).firstMatch
-        if hide.exists, hide.isHittable { hide.tap() } else { e.app.swipeDown() }
-        _ = e.until(10) { !e.app.keyboards.firstMatch.exists }
+        // the keyboard down: everything in view again. The app's own way — the terminal dragged down into it (D125) —
+        // never the system keyboard's Hide key: on an iPad that key leaves the software keyboard minimized for the
+        // whole simulator, and every later test's keyboard stayed down with it (E2ETests.test04's key row found "no
+        // keyboard on screen" in a full run, its key row docked as with a hardware keyboard, 2026-12-01).
+        for _ in 0..<3 where e.softKeyboard() != nil {
+            e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+                .press(forDuration: 0.05, thenDragTo: e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)),
+                       withVelocity: XCUIGestureVelocity(600), thenHoldForDuration: 0.1)
+            _ = e.until(5) { e.softKeyboard() == nil }
+        }
         e.barCheck("duo-11-terminal", ["Workspaces", "panel-back", "More", "panel-agent"])
         e.barItem("More")?.tap()
         e.expect(e.app.buttons["Find"], 10, "the terminal's ⋯ menu")

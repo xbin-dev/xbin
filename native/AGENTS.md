@@ -1499,7 +1499,11 @@ Sharing the Mac (learned 2026-09-26, several agents at once):
   at the window's top edge is the status bar's scroll-to-top. In every
   test, a lazy list or a sheet is judged and dragged by its own frame
   (`fuReveal`, `wsScrollTo`), never the window's: an iPad's sheet is a card
-  in the middle of the window, which still holds the rows outside it.
+  in the middle of the window, which still holds the rows outside it. And
+  no test taps an iPad keyboard's own Hide key: it leaves the software
+  keyboard minimized for every later test in that simulator (the key row
+  docked at the bottom, as with a hardware keyboard) — drag the view down,
+  or use the app's Hide keyboard.
   More ways the pose was looked for (2026-11-16, none sets it): `simctl`
   has no posture verb (`help`, `ui`, `io`); `xcrun devicectl device` (it
   sees simulators) only *monitors* the hinge (`motion hinge-angle`) and

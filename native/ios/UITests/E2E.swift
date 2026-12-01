@@ -362,6 +362,9 @@ final class E2E {
         var seen = ""
         let ends = [Self.rowKeys[0], Self.rowKeys[Self.rowKeys.count - 1]]
         let above = until(20) {
+            // (an iPad whose software keyboard was put away by its own Hide key keeps it minimized, the key row docked
+            // at the bottom as with a hardware keyboard, for every later test in that simulator: XbinDuoBarTests no
+            // longer uses that key)
             guard let kb = softKeyboard() else { seen = "no keyboard on screen"; return false }
             seen = "keyboard \(kb)"
             for label in ends {
