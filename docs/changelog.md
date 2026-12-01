@@ -38,7 +38,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   workspace* card are gone; the sheet's directions name the admin
   console's real places (user management → sign-in; vault). No route
   changed. A shell from before this mounts the new sheet; only a reload
-  during its second page doesn't bring that page back.
+  during its second page doesn't bring that page back. On a phone's
+  browser the sheet fills the screen above the keyboard (16 px fields,
+  44 px targets), and **add a device** then offers **Open the xbin app on
+  this phone** — the enroll link, one tap ([auth.md](/docs/auth.md)).
 - **A new workspace's first screen: Tiled, the welcome tile alone** (D277;
   [overview/04-frontend.md](/docs/overview/04-frontend.md#the-shell-chrome-is-just-components)).
   `xbind init`'s root page seeds `apps/welcome` alone, and

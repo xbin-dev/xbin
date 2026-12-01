@@ -1473,7 +1473,9 @@ account — the bootstrap owner token has none.
   **devices…**) shows a QR code and the raw
   `xbin://enroll?u=<address>&c=<code>` link: a one-time code, valid 5
   minutes, that enrolls one device *for you*. Scan it with the app (*Log
-  in* → *Scan QR code*), or open the link on the phone. Alternatively sign
+  in* → *Scan QR code*), or open the link on the phone — on a phone's
+  browser (a touch screen) the panel offers it as **Open the xbin app on
+  this phone**, one tap into the app with the code (D276). Alternatively sign
   in inside the app with your password or SSO — it asks the workspace which
   sign-in methods it offers (`GET /api/xbin/login/methods`), then enrolls
   itself the same way.

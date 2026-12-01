@@ -3934,8 +3934,9 @@ here: cut from the old end, never reword.
     the host's file: as it says; an admin's: left), read again as the
     account at the end. Then `location.replace('/')` — the dock no longer
     opens: the welcome tile leads and shows where the agent is (its
-    rewrite, with a tile→shell `xbin:open-agent`, is a change of its own). The sheet always writes `xbin-first-run = done`,
-    so a D237 hook opens nothing either.
+    rewrite, with a tile→shell `xbin:open-agent`, is a change of its
+    own). The sheet always writes `xbin-first-run = done`, so a D237
+    hook opens nothing either.
   - **"Not now" and the card.** No skip. A browser that carries the old
     `xbin-first-run-skipped` gets the sheet again (today's hook ignores
     it; the sheet removes it); a D237 hook still reads it — fine, it keeps
@@ -3951,7 +3952,13 @@ here: cut from the old end, never reword.
     and buttons are 16 px (iOS zooms into a smaller field) and 44 px tall
     there and on coarse pointers; the passphrase gets the whole width,
     Copy and Generate under it. Its CSS moved under `:root` so the
-    page's `.bx input`/`.bx button` (0,1,1) can't undo it.
+    page's `.bx input`/`.bx button` (0,1,1) can't undo it. And on to the
+    app: on a phone the add-a-device panel's QR code can't be scanned by
+    the phone showing it, and its `xbin://enroll` link was a read-only
+    field — on a coarse pointer the panel (`/vendor/bx-pair.js`, the
+    shell's `bx-devices.js` for a classic code) now shows **Open the xbin
+    app on this phone**, a link the app handles (its `xbin` scheme), one
+    tap from the workspace to the app signed in.
   - **Compatibility.** Same element, no attributes, the same events
     (`bx-first-run-made {user, agent, left}`); a D237 hook mounts it in
     the bootstrap state and gets both pages, only a reload during page 2

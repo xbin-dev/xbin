@@ -43,7 +43,9 @@
 //      ever, nothing blocked; then Connect and Continue; no dock; the old
 //      root page's first screen (Canvas, four tiles)
 //   F  no vault (--insecure-vault), no model, on a phone (390 wide,
-//      touch): both pages by touch, page 2 saying where the key is kept
+//      touch): both pages by touch, page 2 saying where the key is kept,
+//      then on to the app: settings → add a device, whose code a tap
+//      opens in the xbin app on this phone
 //
 // A screenshot of each state at 1280 and 390 wide, dark and light, and at
 // 200 % zoom (FIRSTRUN_SHOTS, default out/firstrun-shots). Passwords, keys
@@ -589,6 +591,17 @@ async function stateF(browser, check) {
     await page.screenshot({ path: path.join(SHOTS, 'f-first-screen-phone-dark.png') });
     const fs1 = await firstScreen(page);
     check(fs1.screens[0].mode === 'tiled' && fs1.screens[0].tiles.join(' ') === 'apps/welcome', 'F: the phone\'s first screen: the welcome tile');
+    // on to the app, from this phone: settings → add a device — its code is for this phone, so a tap opens the app with it
+    await page.locator('bx-shell .top button.chip.settings').tap();
+    await page.locator('bx-shell .wsmenu [data-add-device]').tap();
+    const app = page.locator('bx-devices a[data-open-app]').first();
+    await app.waitFor({ state: 'visible', timeout: 20000 }).catch(() => {});
+    const href = (await app.getAttribute('href').catch(() => '')) || '';
+    const box = await app.boundingBox().catch(() => null);
+    check(/^xbin:\/\/enroll\?u=.+&c=/.test(href) && !!box && box.height >= 44 && /Open the xbin app on this phone/.test(await app.innerText().catch(() => '')),
+      `F: on to the app — settings, add a device: on a phone, "Open the xbin app on this phone" carries the code (${href.replace(/c=[^&]+/, 'c=…')})`);
+    check(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), 'F: …and the page doesn\'t scroll sideways');
+    await page.screenshot({ path: path.join(SHOTS, 'f-add-device-phone-dark.png') });
   } finally {
     await ctx.close().catch(() => {});
     await X.stop();

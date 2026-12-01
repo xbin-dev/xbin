@@ -177,6 +177,12 @@ export class BxDevices extends LitElement {
     .hint.bad { color: var(--bx-danger, #FF7A7A); }
     .or { margin-top: 8px; }
     a { color: var(--bx-link, #8C9BFF); }
+    /* on a phone the code is for this phone: the link opens the app on it (D276) */
+    a.app { display: none; }
+    @media (pointer: coarse) {
+      a.app { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin: 0 0 8px; padding: 0 12px;
+        border: 1px solid var(--bx-accent, #8C9BFF); border-radius: var(--bx-radius, 2px); color: var(--bx-accent, #8C9BFF); font-weight: 600; text-decoration: none; }
+    }
     /* a tunnel code's QR code is bigger (D204) */
     .box.wide { width: min(560px, calc(100vw - 32px)); }
     bx-pair { margin-top: 12px; }
@@ -391,6 +397,7 @@ export class BxDevices extends LitElement {
           <li>Tap <b>Log in</b> → <b>Scan QR code</b>, and point it here.</li>
           <li>Confirm with Face ID — done.</li>
         </ol>
+        <a class="app" data-open-app href=${en.url}><bx-icon name="device"></bx-icon>Open the xbin app on this phone</a>
         <label class="addr" for="addr">Address your phone uses</label>
         <div class="link"><input id="addr" data-addr .value=${en.addr} spellcheck="false" autocomplete="off" inputmode="url"
             @change=${(e) => this._setAddr(e.target.value)} @keydown=${(e) => { if (e.key === 'Enter') e.target.blur(); }}>

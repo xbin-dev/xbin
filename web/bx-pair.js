@@ -79,6 +79,12 @@ const pairCss = css`
   .hint { font: var(--bx-font-meta, 400 12px/16px system-ui, sans-serif); color: var(--bx-muted, #A3A6B6); margin-top: 4px; }
   .hint.bad { color: var(--bx-danger, #FF7A7A); }
   .or { margin-top: 10px; }
+  /* on a phone the code is for this phone: the link opens the app on it (D276) */
+  a.app { display: none; }
+  @media (pointer: coarse) {
+    a.app { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin-top: 10px; padding: 0 12px;
+      border: 1px solid var(--bx-accent, #8C9BFF); border-radius: var(--bx-radius, 2px); color: var(--bx-accent, #8C9BFF); font-weight: 600; text-decoration: none; }
+  }
   .classic { margin-top: 10px; }
   a { color: var(--bx-link, #8C9BFF); }
   button { box-sizing: border-box; min-height: var(--bx-control-h, 28px); padding: 0 12px; cursor: pointer; font: inherit; font-weight: 600;
@@ -308,6 +314,7 @@ export class BxPair extends LitElement {
         ${t ? html`<li>Your phone shows a six-digit code. The same code appears here: compare them, then confirm.</li>`
           : html`<li>Confirm with Face ID — done.</li>`}
       </ol>
+      <a class="app" data-open-app href=${this._link}><bx-icon name="device"></bx-icon>Open the xbin app on this phone</a>
       ${t ? html`<div class="status ${connecting ? 'on' : ''}" data-status><bx-icon name=${connecting ? 'signal' : 'hourglass'}></bx-icon>${connecting
         ? 'A phone is connecting — its code appears here in a moment.' : 'Waiting for your phone to scan the code…'}</div>` : nothing}
       <div class="timer">works once, for ${clock(left)} more · for your account only${t ? ' · over an iroh tunnel' : ''}</div>

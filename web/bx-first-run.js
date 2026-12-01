@@ -383,7 +383,6 @@ export class BxFirstRun extends LitElement {
     if (done) { owed.clear(); return this._end(vaultWhy ? [WORDS.vaultLeft(vaultWhy)] : []); }
     const mode = v.ok && v.data ? v.data.mode : '';
     const p2 = { vault: mode === 'unconfigured' ? 'new' : mode === 'sealed' ? 'unlock' : '', plain: mode === 'plaintext', vaultWhy, phase: 'provider', name: '', who: '', other: false, models: [], own: true };
-    this._page = 'model';
     if (llm && llm.configured) {
       // a provider is in (a reload after Connect): its models, to choose the default from
       const list = await call('/llm/v1/models');
@@ -395,11 +394,13 @@ export class BxFirstRun extends LitElement {
         const pv = PROVIDERS.find((x) => x.baseURL && u && x.baseURL === u.baseURL);
         this._p2 = { ...p2, phase: 'pick', name: u ? u.name : '', who: pv ? pv.label : u ? u.name : '', other: !pv, models, own: false, baseURL: u ? u.baseURL : '' };
         this._f = { ...this._f, provider: pv ? pv.id : 'other', url: pv ? '' : (u && u.baseURL) || '', model: models.includes(this._f.model) ? this._f.model : pickOf(models, u ? u.name : '', pv) };
+        this._page = 'model';
         this._busy = '';
         return;
       }
     }
     this._p2 = p2;
+    this._page = 'model';
     this._busy = '';
     if (vaultWhy && p2.vault) this._err = { vault: WORDS.errors.vaultFailed(vaultWhy) };
   }
