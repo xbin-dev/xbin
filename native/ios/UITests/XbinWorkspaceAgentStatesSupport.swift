@@ -167,6 +167,7 @@ extension E2E {
             }
             let (from, to) = wsSheetDrag(sheet ? band : nil)
             from.press(forDuration: 0.05, thenDragTo: to)
+            settled(element)
             tries += 1
         }
         if !(element.exists && element.isHittable) { print("xbin-e2e: \(element) not scrolled into reach:\n\(app.debugDescription)"); shot("fail-\(line)") }

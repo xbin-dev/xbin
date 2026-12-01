@@ -302,6 +302,21 @@ final class E2E {
         return condition()
     }
 
+    /// Waits (up to `timeout` s) until `element` holds still between two
+    /// reads ~0.3 s apart: a drag's fling goes on after XCUITest's "idle",
+    /// and a row judged mid-fling had moved under the sheet's edge by the
+    /// time it was asked again (2026-12-01). Without the element yet, a
+    /// moment for the fling to run out.
+    func settled(_ element: XCUIElement, timeout: TimeInterval = 3) {
+        guard element.exists else { _ = app.otherElements["xbin-e2e-never"].waitForExistence(timeout: 0.6); return }
+        var last = element.frame
+        _ = until(timeout) {
+            let now = element.exists ? element.frame : .null
+            defer { last = now }
+            return now == last
+        }
+    }
+
     // MARK: The terminal
 
     /// The key row's keys, by their accessibility labels (AccessorySlot).

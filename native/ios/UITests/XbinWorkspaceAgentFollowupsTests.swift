@@ -426,16 +426,18 @@ extension E2E {
             if element.exists {
                 let f = element.frame
                 if !f.isEmpty {
-                    if fuShows(f, in: list), element.isHittable, fuInside(f, seen) { break }
+                    // (asked whether it can be tapped only when wholly in view: a row clipped by the sheet has no activation point)
+                    if fuShows(f, in: list), fuInside(f, seen), element.isHittable { break }
                     if f.maxY > seen.maxY { upward = false } else if f.minY < seen.minY { upward = true }
                 }
             }
             let x = seen.midX, near = seen.minY + seen.height * 0.25, far = seen.minY + seen.height * 0.75
             let origin = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
             origin.withOffset(CGVector(dx: x, dy: upward ? near : far)).press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: x, dy: upward ? far : near)))
+            settled(element)
             tries += 1
         }
-        let shown = element.exists && fuShows(element.frame, in: list) && element.isHittable && fuInside(element.frame, seen)
+        let shown = element.exists && fuShows(element.frame, in: list) && fuInside(element.frame, seen) && element.isHittable
         if !shown { print("xbin-e2e: \(element) not in view in the list \(list), shown \(seen):\n\(app.debugDescription)"); shot("fail-\(line)") }
         XCTAssertTrue(shown, "\(element) in the list", file: file, line: line)
     }

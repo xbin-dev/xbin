@@ -293,7 +293,9 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
     func test06DemoWideningIsArmed() throws {
         let e = try E2E(self)
         e.wsDemo("grants")
-        e.app.launchArguments += ["-XbinAgentArmSeconds", "8", "-XbinAgentGate", "allow"]
+        // (15 s: the reveal of the last choice waits for each drag's fling to settle, and the taps below must come
+        // before the choices arm)
+        e.app.launchArguments += ["-XbinAgentArmSeconds", "15", "-XbinAgentGate", "allow"]
         e.launch()
         e.ensureWorkspace()
         e.goHome()
@@ -311,7 +313,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         call.tap()
         XCTAssertEqual(allow.label, "Allow once", "a tap on an unarmed standing choice chose nothing")
         e.shot("wsagent2-16-widening-unarmed")
-        XCTAssertTrue(e.until(20) { call.isEnabled && tile.isEnabled }, "the standing choices arm a moment later")
+        XCTAssertTrue(e.until(30) { call.isEnabled && tile.isEnabled }, "the standing choices arm a moment later")
         call.tap()
         // (spoken, the button says which "always": the visible words are "Allow always")
         XCTAssertTrue(e.until(10) { allow.label == "Allow always, this exact action" }, "armed, the choice is taken: \(allow.label)")
@@ -329,7 +331,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         // the wider grant's own sheet: one hour, and "until I take it back" armed like Allow
         tile.tap()
         XCTAssertTrue(e.until(10) { allow.label.hasPrefix("Allow every change to") })
-        XCTAssertTrue(e.until(20) { allow.isEnabled }, "Allow arms after the choice")
+        XCTAssertTrue(e.until(30) { allow.isEnabled }, "Allow arms after the choice")
         allow.tap()
         e.expect(e.element("wider-heading"), 15, "the wider grant's second sheet")
         let wHour = e.app.buttons.matching(identifier: "wider-duration-hour").firstMatch
@@ -338,7 +340,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         XCTAssertFalse(wAlways.isEnabled, "“Until I take it back” is not armed when the sheet appears")
         wAlways.tap()
         XCTAssertTrue(wHour.wsSelected, "a tap on it unarmed changes nothing")
-        XCTAssertTrue(e.until(20) { wAlways.isEnabled }, "…it arms a moment later")
+        XCTAssertTrue(e.until(30) { wAlways.isEnabled }, "…it arms a moment later")
         e.app.buttons.matching(identifier: "wider-deny").firstMatch.tap()
         XCTAssertTrue(e.until(10) { !e.element("wider-heading").exists })
         e.app.buttons.matching(identifier: "approval-later").firstMatch.tap()
@@ -355,7 +357,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         start.tap()
         XCTAssertTrue(ask.wsSelected, "a tap on it unarmed changes nothing")
         e.shot("wsagent2-17-prefs-unarmed")
-        XCTAssertTrue(e.until(20) { start.isEnabled }, "it arms a moment later")
+        XCTAssertTrue(e.until(30) { start.isEnabled }, "it arms a moment later")
         start.tap()
         XCTAssertTrue(e.until(10) { start.wsSelected }, "armed, it is taken")
         ask.tap()
