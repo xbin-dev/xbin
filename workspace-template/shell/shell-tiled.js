@@ -42,7 +42,7 @@ import { dragPointer } from '/vendor/bx-kit.js';
 import { activeWindow } from './zorder.js';
 import { screenMode } from './modes.js';
 import { titleOf } from '/vendor/tile-meta.js';
-import { normalise, layout, insert, setRatio, rotate, swapSibling, parentOf, leaves, same, zoneOf, drop } from './tiling.js';
+import { normalise, layout, insert, setRatio, rotate, swapSibling, parentOf, leaves, same, zoneOf, drop, phoneTile } from './tiling.js';
 
 const GUT = 4;       // half the gutter between two tiles
 const SWITCH_H = 40; // a phone's tile switcher
@@ -122,9 +122,9 @@ export function tiledView(c) {
   let tree = treeOf(placed, c.arrange, pane);
   if (c._tdiv) tree = setRatio(tree, c._tdiv.node, c._tdiv.ratio);
   const order = leaves(tree), td = c._tdrag, ed = c.canMutate && !c.mobile, target = td?.drop && !td.drop.screen ? td.drop.target : null;
-  // the phone: one tile, the switcher above it
-  const front = c._front?.startsWith('tile:') ? c._front.slice(5) : '';
-  const shown = c.mobile ? (order.includes(front) ? front : order[0]) : null;
+  // the phone: one tile, the switcher above it — a tile's own window in front keeps its tile shown (tiling.js phoneTile)
+  const shown = c.mobile ? phoneTile(order, c._front, c._tshown) : null;
+  if (c.mobile) c._tshown = shown;
   const top = c.mobile ? SWITCH_H : 0;
   const boxes = c.mobile ? new Map() : boxesOf(tree, pane);
   const dividers = c.mobile ? [] : layout(tree, outer(pane)).dividers;

@@ -3991,7 +3991,14 @@ here: cut from the old end, never reword.
   two per row). A workspace default screen (D37) still wins, with its own
   mode. The Tile Manager, API docs and admin console stay in the sidebar
   and in Open tile. On a phone a Tiled screen is one tile with its
-  switcher strip. Rejected: seeding a workspace default screen at `xbind
+  switcher strip — which showed the first tile whenever a window that is
+  no tile came to the front: a tile's own terminal window (`pop:N` in
+  zorder's terms), so the `>_` button or a link to a session (the agent's
+  "Sign in…", "Open") on any other tile hid the very window it opened.
+  Found by agentSigninWait at 430 px once the first screen was Tiled;
+  `tiling.js phoneTile` keeps the tile shown last until a tile comes to the
+  front (hack/tiling.test.mjs; the tiled pass opens a tile's window on a
+  phone). Rejected: seeding a workspace default screen at `xbind
   init` (server state written for every workspace, which an admin would
   meet as "workspace default" in the share menu); hard-coding Tiled in
   the shell (an old root page's four seeds would be squeezed into one

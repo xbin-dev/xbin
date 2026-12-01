@@ -52,7 +52,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   and a workspace default screen still wins. Only a person with no saved
   layout is seeded, so no existing screen changes (`bx builtin update
   scaffold:root` brings the new seed to people who haven't opened the
-  workspace yet).
+  workspace yet). On a phone, a Tiled screen now keeps the tile shown while
+  that tile's own window — its terminal, a link to one of its sessions —
+  is in front; it switched to the screen's first tile, hiding the window
+  just opened.
 
 ## 2026-11-30
 
