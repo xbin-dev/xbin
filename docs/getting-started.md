@@ -13,8 +13,13 @@ xbind --isolate --rootfs /var/lib/xbin/rootfs \
 # prints the one-time login URL
 ```
 
-Open the login URL. It sets a cookie and drops you on the workspace root
-page. Binding to `127.0.0.1` is deliberate: xbin is remote code execution by
+Open the login URL. It sets a cookie, and the first time the first-run
+sheet makes your account (a username — `admin` to start — and a password),
+sets up the vault and, when the server wasn't started with a model,
+connects one ([install.md](/docs/install.md)); then the workspace opens on
+its first screen: the welcome tile, Tiled (D277). The Tile Manager, the API
+docs and the admin console are in the sidebar and in a screen's **Open
+tile** menu. Binding to `127.0.0.1` is deliberate: xbin is remote code execution by
 design, so expose it via Tailscale/WireGuard or a TLS reverse proxy, never raw
 to the internet.
 

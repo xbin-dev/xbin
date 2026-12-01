@@ -240,7 +240,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     /* ---- background context menu ---- */
     .ctx-backdrop { position: fixed; inset: 0; z-index: 3000; }
 
-    /* ---- workspace health banners (/alerts) and the first-run card: the
+    /* ---- workspace health banners (/alerts): the
        status tint, its icon and word, then the message ---- */
     /* in the page's flow, never over the top bar or the tabs (a sticky strip
        covered them); one line each, the full text on a click */

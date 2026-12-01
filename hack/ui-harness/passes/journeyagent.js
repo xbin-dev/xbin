@@ -2,7 +2,7 @@
 // the workspace agent (plans/wsagent/journey.md): the same start as
 // journeymanual.js — a fresh install, the host's LLM, the first login —
 // then the first-run sheet (the account, the vault and the agent turned
-// on, in one: D237), ONE prompt — "Make a tool that rolls dice and give it
+// on, in one: D237, D276), the chip that opens the dock, ONE prompt — "Make a tool that rolls dice and give it
 // to a new assistant I can chat with." — and ONE review: the agent
 // proposes the whole of it as a plan (D238, D243), five lines in xbind's words.
 // Every interaction is counted the same way (journey.js); a place where
@@ -34,7 +34,7 @@ const DOCK = 'bx-agent-dock';
 const DLG = 'bx-agent-changes';
 const TA = 'bx-chat-composer textarea';
 const ASSISTANT = 'apps/assistant';
-const PERSON = { id: 'ada', name: 'Ada Admin', password: require('crypto').randomBytes(12).toString('base64url') }; // (made per run, never logged)
+const PERSON = { id: 'ada', password: require('crypto').randomBytes(12).toString('base64url') }; // (made per run, never logged)
 
 const ws = (words, steps) => `${words}\nws: ${steps.join(' ;; ')}`;
 const j = (name, args) => `${name} ${JSON.stringify(args)}`;
@@ -78,21 +78,18 @@ async function journeyAgent(browser) {
     await J0.firstLogin(J, page, X);
     const root = await call('GET', '/delegate/state');
     check(root.status === 403, `the owner token's session has no workspace agent: an agent is a person's (${root.status})`);
-    // the first-run sheet (D237): the account, the vault and the agent in one
+    // the first-run sheet (D237, D276): the account, the vault and the agent in one
     const started = await J0.firstRunSheet(J, page, PERSON);
-    check(started, 'the first-run sheet starts in the name field');
+    check(started, 'the first-run sheet starts in the username, its "admin" selected');
     const me = await call('GET', '/whoami');
     check(me.data && me.data.kind === 'user' && me.data.id === PERSON.id && me.data.role === 'admin', `the sheet signed this browser in as the new admin account (${me.data && me.data.id})`);
     const sw = await call('GET', '/delegate/workspace');
     check(sw.data && sw.data.enabled === true && sw.data.who && sw.data.who.everyone === false && sw.data.who.entries === 1, `…and turned workspace agents on for this person alone (${JSON.stringify(sw.data && sw.data.who)})`);
     const frame = async () => { const el = await page.waitForSelector(`${DOCK} iframe`, { state: 'attached', timeout: 60000 }); const f = await el.contentFrame(); await f.waitForSelector('.wsp-main[aria-busy="false"]', { timeout: 120000 }); return f; };
-    let f = await J.wait('the dock opens by itself; the agent\'s page is up (its backend starts in its sandbox)', async () => { await page.waitForSelector(`${DOCK}[open]`, { timeout: 30000 }); return frame(); });
-    let focus = '';
-    for (let i = 0; i < 40 && focus !== 'textarea'; i++) {
-      focus = await f.evaluate(() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return document.hasFocus() && a ? a.localName : ''; });
-      if (focus !== 'textarea') await page.waitForTimeout(250);
-    }
-    check(focus === 'textarea', `the agent's composer has the keys: the prompt is typed straight in (${focus || 'nothing focused'})`);
+    await page.waitForTimeout(1500);
+    check(await page.locator(`${DOCK}[open]`).count() === 0, 'after the sheet the dock stays closed: nothing opens by itself (D276)');
+    await J.click('top bar: the workspace agent chip (opens the dock)', () => page.locator('button.chip.agent').click(), { note: 'the welcome tile shows where it is (D276)' });
+    let f = await J.wait('the agent\'s page is up (its backend starts in its sandbox)', async () => { await page.waitForSelector(`${DOCK}[open]`, { timeout: 30000 }); return frame(); });
     const main = () => f.locator('.wsp-main').innerText();
     const say = async (what, text) => { await J.field(`the agent: ${what}`, () => f.fill(TA, text)); await J.key('the agent: Enter', () => f.press(TA, 'Enter')); };
     // the scripted model's "Done: …" after the person's message `after`

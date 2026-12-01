@@ -3847,3 +3847,149 @@ here: cut from the old end, never reword.
     VMM gets SIGTERM directly) — not measured; a unit written by hand
     keeps the old KillMode until its operator adds the two lines
     (install.md says which).
+
+- **D276 — The first-run flow: a username, Generate for the vault, a
+  language model on a page of its own when the host brings none, the
+  workspace agent as the last step, no skip (2026-12-01; the owner's
+  request of that day; supersedes D237's form, its button pair, "Not now"
+  and the dock opening by itself — D237's routes, its swap, its host
+  preset and its states stand).** The owner: "Your name - change to
+  username, prefill with admin, drop the 'your username is made from it',
+  password - keep, vault - add generate button which adds a copy button.
+  Connect a language model - let's add that to the onboarding flow when
+  (only when) the service isn't started with env supplied LLM (hosted
+  oferring will do that). 'not now' shouldn't be an option", and "Make
+  sure using xbin as a website on mobile is somewhat reasonable at least
+  through onbeoarding to app setup". `web/bx-first-run.js`,
+  `web/first-run-words.js`, `workspace-template/shell/shell-first-run.js`,
+  `bx-shell.js` (the card); docs/auth.md §Owner login mechanics,
+  protocol/users.md §First run, llm.md, install.md, workspace-agent.md,
+  compat.md; hack/first-run.test.mjs; harness pass firstrun (six states).
+  - **Page 1, "Welcome to your workspace".** One field "Username",
+    `admin` to start, selected (typing replaces it). It is the sign-in id;
+    `POST /users` gets no name, so the account is called by its id (the
+    server's default). The rule shows only while the value breaks it, and
+    the client refuses exactly what the server refuses of a new account:
+    the pattern, `owner` and — new here — `root` (`NewIDRefusal`). The
+    label "A password" became "Password", beside "Username". The vault's
+    two fields stay, with **Generate**: five groups of four letters from
+    `a–z 2–9` without `i l o` (31, so 20 letters hold 20·log₂31 ≈ 99.1
+    bits — the brief's "100 bits" needs a 32-letter alphabet, which this
+    one can't be without a letter that reads two ways; uniform by
+    dropping bytes ≥ 248), from `crypto.getRandomValues`, shown in clear
+    text with **Copy** beside it (the Clipboard API; where it is refused,
+    or the page isn't a secure context — a LAN address over http —
+    `execCommand('copy')` on the selected field, and failing that the text
+    stays selected and a line says to copy it from there). A line after
+    Generate says to keep it and that it is typed after each restart; the
+    "cannot be recovered" warning stays; editing by hand stays allowed;
+    the vault's form stays marked not-a-sign-in. One button, "Create my
+    account". The agent box and its two buttons are gone: page 1 says
+    something of the agent only where the host or an admin decided it
+    (host-on — now "…it is in the top bar once you are in", since nothing
+    opens —, host-off, set). The token line and the "left" lines name the
+    admin console's real places (user management → sign-in; vault).
+  - **Page 2, "Connect a language model".** After page 1's steps (the
+    account, the swap, the vault — the key is sealed under the vault, so
+    the order matters), only when `GET /llm` says nothing is configured
+    and `GET /llm/config` doesn't show the host holding the connector
+    (`lockAll`, `*`, or `enabled` locked off): an `XBIN_LLM_CONFIG` file
+    with an upstream — what the hosted offering will use, the owner's "env
+    supplied LLM" — means it never shows (no new variable). Presets only
+    for providers the connector is documented and tested with: **OpenAI**
+    (docs/llm.md's example upstream) and **OpenRouter** (its cost and
+    reasoning reports are read; the SDK's URL tests), then **Other** (a
+    base URL, `https://api.example.com/v1` as the example, no key needed
+    for a local server). The upstream is named after the preset, or the
+    address's host (`api.deepseek.com` → `deepseek`, loopback/IP →
+    `local`). **Connect**: `PUT /llm/upstreams/{name} {baseURL, key}`,
+    then `GET /llm/v1/models` (its `upstream_errors` for this one); a
+    refused key (401/403), an address that answers nothing, a non-list or
+    an empty list is said in place — under the key or the address — and
+    the upstream is taken out again (`DELETE`), so `configured` never
+    reports a provider that failed and the nudges stay true. Then the
+    default model, preselected (the preset's first listed choice, else
+    the newest one chats with — no embeddings, speech, images or dated
+    snapshots — else the list's first), and **Continue**: `POST
+    …/test {model}` (one token: a router whose model list is open to all
+    refuses a wrong key only here — back to the key, said there) and `PUT
+    /llm/config {defaults: {model}}`. No skip. Vault modes: unsealed (the
+    host's or page 1's) — nothing asked; unconfigured (page 1's setup
+    failed) — page 2 asks the passphrase again first, the one typed or
+    generated still in the fields, the failure said; sealed (a restart
+    before page 2 was done) — one field to unlock it first; plaintext
+    (`--insecure-vault`) — the key is stored in the clear (0600, as every
+    secret there) and the key's line says so. No new server surface.
+  - **Owed, in the browser only.** From the swap on, `localStorage
+    xbin-first-run-model = <id>` until a default model is set: the
+    shell's hook mounts the sheet for that account (whoami kind user, the
+    same id, not read-only), which reads what is set — a default model in
+    force or the setting not this account's ends it; a provider in with no
+    default resumes at the model's choice. localStorage, not
+    sessionStorage: a closed tab is still owed. It is no gate of xbind's:
+    an existing workspace never has the mark, and without it today's
+    nudges (the setup steps, the admin alert) are what remain.
+  - **Last: the agent, then the workspace.** `PUT /delegate/workspace`
+    as D237 decided it (never switched: on, for me; on with nobody: me;
+    the host's file: as it says; an admin's: left), read again as the
+    account at the end. Then `location.replace('/')` — the dock no longer
+    opens: the welcome tile leads and shows where the agent is (its
+    rewrite, with a tile→shell `xbin:open-agent`, is a change of its own). The sheet always writes `xbin-first-run = done`,
+    so a D237 hook opens nothing either.
+  - **"Not now" and the card.** No skip. A browser that carries the old
+    `xbin-first-run-skipped` gets the sheet again (today's hook ignores
+    it; the sheet removes it); a D237 hook still reads it — fine, it keeps
+    that shell's old path. The shell's "Secure this workspace" card is
+    gone: besides "Not now" it showed only to `--no-auth` with no
+    accounts (where its advice — make an account, turn token sign-in off
+    — was wrong), a root shell framed by another page, and a shell newer
+    than its xbind; install.md taught that manual path and now teaches
+    the sheet.
+  - **Phones.** At ≤ 520 px the sheet is the whole visible area — sized
+    to the visual viewport, so a keyboard shrinks it rather than covering
+    it — with the page's button row pinned at its bottom; fields, pickers
+    and buttons are 16 px (iOS zooms into a smaller field) and 44 px tall
+    there and on coarse pointers; the passphrase gets the whole width,
+    Copy and Generate under it. Its CSS moved under `:root` so the
+    page's `.bx input`/`.bx button` (0,1,1) can't undo it.
+  - **Compatibility.** Same element, no attributes, the same events
+    (`bx-first-run-made {user, agent, left}`); a D237 hook mounts it in
+    the bootstrap state and gets both pages, only a reload during page 2
+    isn't brought back (harness state E: v0.3.89's shell and root page on
+    this xbind). The new hook keeps listening for an old sheet's
+    `bx-first-run-skip` (a downgrade).
+  - **Rejected:** a server-side "model owed" state (a gate an existing
+    workspace could trip on); keeping the failed upstream for the next try
+    (`configured` would lie to the nudges); testing the key at Connect
+    with the preselected model before the person chose (a provider whose
+    preselected model their key can't reach would fail a good key); a
+    copy-only display instead of filling the fields (the owner: the
+    fields, and a Copy beside); more presets (DeepSeek, Gemini…: named in
+    the effort table, but not tested end to end through this flow — Other
+    takes them).
+  - **Open:** the iOS app's own first run (still D237's "not built");
+    `/xbin/llm` keeps its own form (no presets there).
+
+- **D277 — A new workspace's first screen: Tiled, the welcome tile alone,
+  declared by the root page (2026-12-01; the owner: "First screen - right
+  now we show 4 tiles in grid mode. Let's - start in tiled mode, welcome
+  tile only").** `workspace-template/root/index.html` seeds `apps/welcome`
+  alone and says `<bx-shell seed-mode="tiled">`; `_ensureScreen`
+  (bx-shell.js) gives the seeded Home that mode (through `layoutFields`,
+  so only a mode modes.js knows; the seeds keep their two-per-row places,
+  so switching the screen to Canvas shows them on the grid). The
+  attribute, not the shell, says it: the shell and the root page are
+  separate scaffold units of possibly different ages, and a root page
+  without it — every one before — must seed exactly as before (Canvas,
+  two per row). A workspace default screen (D37) still wins, with its own
+  mode. The Tile Manager, API docs and admin console stay in the sidebar
+  and in Open tile. On a phone a Tiled screen is one tile with its
+  switcher strip. Rejected: seeding a workspace default screen at `xbind
+  init` (server state written for every workspace, which an admin would
+  meet as "workspace default" in the share menu); hard-coding Tiled in
+  the shell (an old root page's four seeds would be squeezed into one
+  Tiled screen). The harness's seeded workspace keeps the old Home for its
+  passes through a workspace default screen of the same four tiles
+  (seed.sh), and the journeys open the Tile Manager from the sidebar (one
+  counted click); firstrun.js asserts the new screen on fresh `xbind
+  init`s, and the old root page's in state E.

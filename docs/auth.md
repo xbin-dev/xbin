@@ -2073,37 +2073,60 @@ behave exactly as before.
 
 - First boot generates a token (`.xbin/token`); xbind prints
   `…/login?token=…` — opening it sets an HttpOnly SameSite=Lax cookie.
-- **First run** (D237). While the workspace has no accounts at all, the
-  shell opens on the token's browser session with **one sheet** of xbin's
-  own chrome: your name, a password, the vault's passphrase twice (none
-  when the host unseals it with `XBIN_VAULT_PASSPHRASE`; once, to unlock
-  it, when it is set up and sealed) and **Create my account and turn on
-  my workspace agent**. It makes an ordinary admin account through
+- **First run** (D237, D276). While the workspace has no accounts at all,
+  the shell opens on the token's browser session with a sheet of xbin's
+  own chrome. **Page 1, "Welcome to your workspace"**: a username (it
+  starts as `admin`, selected, so typing replaces it; it is the account's
+  sign-in id and, until changed, its name — the rule `[a-z0-9][a-z0-9._-]`,
+  up to 32, not `owner` or `root`, is said only when what is typed breaks
+  it), a password, and — when the vault is unconfigured — the vault's
+  passphrase twice, which **Generate** fills with a new one (five groups
+  of four letters and digits, nothing that reads two ways: about 99 bits)
+  shown in clear text with **Copy** beside it (none when the host unseals
+  the vault with `XBIN_VAULT_PASSPHRASE`; once, to unlock it, when it is
+  set up and sealed; none with `--insecure-vault`), and **Create my
+  account**. It makes an ordinary admin account through
   `POST /api/xbin/users` (its password rules, its audit line), signs this
-  browser in as it in one step (`POST /api/xbin/first-run/session`:
-  the token's browser session only, the bootstrap account only — the
+  browser in as it in one step (`POST /api/xbin/first-run/session`: the
+  token's browser session only, the bootstrap account only — the
   workspace's only account, an enabled admin that never signed in, made in
   the last 15 minutes — its own password, same origin, throttled with
-  `/login`, audited; docs/protocol/users.md §First run), sets up the vault
-  as that account and, where a model is connected, gives that person a
-  workspace agent — `who: "me"`, never everyone: it turns workspace agents
-  on when they were never switched (`{enabled: true, who: "me"}`), or,
-  when they are on already (an admin's switch, or the host's file leaving
-  who to admins) and nobody has been given one, gives the person theirs
-  (`{who: "me"}`); where the host's file gives admins or everyone one there
-  is nothing to send, and where an admin has set them up already, or the
-  host's file turns them off, they are left as they are. The shell then
-  reloads as the account, with the agent's dock open when the person has
-  one. A quiet button makes the account without the agent; with no model
-  the sheet says the agent needs one (`/xbin/llm`). A step after the
-  account that fails is said as what is left — the person is signed in by
-  then. **Not now** is remembered in that browser only, and everything is
-  then as before. A workspace with any account (an invited one included)
-  never sees the sheet, nor does `--dev` (its seeded admin) or
-  `--no-auth`; a shell from before it has no hook and keeps the old path.
-  The token stays the bootstrap credential: its browser sign-in until you
-  turn token sign-in off, the token itself (bx's bearer) until you rotate
-  it (both below).
+  `/login`, audited; docs/protocol/users.md §First run) and sets up the
+  vault as that account. **Page 2, "Connect a language model"**, follows
+  only when no model is in force — no admin's provider and none from the
+  host's file (`XBIN_LLM_CONFIG`, docs/llm.md: a hosted workspace starts
+  with one, and never sees this page) — and the host's file doesn't hold
+  the connector's settings. It has no skip: a provider (OpenAI,
+  OpenRouter, or Other — any OpenAI-compatible base URL), its API key
+  (kept in the vault, which this page sets up or opens first when it
+  can't hold the key yet), **Connect** — the key stored, the provider's
+  models listed (a refused key, an address that answers nothing or an
+  empty list is said in place, and nothing of it is kept) — then the
+  default model, one preselected, and **Continue**, which makes one call
+  with it and sets it (`docs/protocol/llm.md`). Last, where a model is in
+  force, the person gets their workspace agent — `who: "me"`, never
+  everyone: it turns workspace agents on when they were never switched
+  (`{enabled: true, who: "me"}`), or, when they are on already (an
+  admin's switch, or the host's file leaving who to admins) and nobody has
+  been given one, gives the person theirs (`{who: "me"}`); where the
+  host's file gives admins or everyone one there is nothing to send, and
+  where an admin has set them up already, or the host's file turns them
+  off, they are left as they are (page 1 says which). The shell then
+  reloads as the account; nothing opens by itself — the welcome tile
+  shows where the agent is. A step after the account that fails is said
+  as what is left — the person is signed in by then. Page 2 is owed from
+  the moment the browser is the account's until a default model is set:
+  this browser remembers it (`localStorage`), so a reload brings page 2
+  back for that account — it is no gate of xbind's, and a workspace
+  without a model stays usable (its setup steps and the admin alert say
+  what is missing). There is no "Not now". A workspace with any account
+  (an invited one included) never sees the sheet, nor does `--dev` (its
+  seeded admin) or `--no-auth`; a shell from before D237 has no hook and
+  keeps the old path, and one from before D276 shows page 1 and page 2
+  but doesn't bring page 2 back after a reload. The token stays the
+  bootstrap credential: its browser sign-in until you turn token sign-in
+  off (admin console, user management → sign-in), the token itself (bx's
+  bearer) until you rotate it (both below).
 - CLI/scripts use `Authorization: Bearer`. **Inside a terminal**, `$XBIN_TOKEN`
   is a per-session token scoped to that tile (the tile's element principal —
   self-admin + its approved grants, never the owner; docs/overview/09-terminals.md);

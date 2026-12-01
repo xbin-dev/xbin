@@ -35,7 +35,7 @@ const DLG = 'bx-agent-changes';
 const TA = 'bx-chat-composer textarea';
 const WSAGENT = 'xbin/wsagent';
 const SAY = 'Make a tool that rolls dice and give it to a new assistant I can chat with.';
-const PERSON = { id: 'ada', name: 'Ada Admin', password: require('crypto').randomBytes(12).toString('base64url') }; // (made per run, never logged)
+const PERSON = { id: 'ada', password: require('crypto').randomBytes(12).toString('base64url') }; // (made per run, never logged)
 const redact = (s) => String(s).replace(/\b(xbl_|xbs_|xbt_|sk-)[A-Za-z0-9_-]{8,}/g, '[redacted]').replace(/Bearer [A-Za-z0-9_.-]{12,}/g, 'Bearer [redacted]').replace(/token=[0-9a-f]+/g, 'token=…');
 
 async function journeyReal(browser) {
@@ -60,7 +60,8 @@ async function journeyReal(browser) {
     await J0.firstLogin(J, page, X);
     await J0.firstRunSheet(J, page, PERSON);
     const frame = async () => { const el = await page.waitForSelector(`${DOCK} iframe`, { state: 'attached', timeout: 60000 }); const f = await el.contentFrame(); await f.waitForSelector('.wsp-main[aria-busy="false"]', { timeout: 180000 }); return f; };
-    const f = await J.wait('the dock opens by itself; the agent\'s page is up', async () => { await page.waitForSelector(`${DOCK}[open]`, { timeout: 30000 }); return frame(); });
+    await J.click('top bar: the workspace agent chip (opens the dock)', () => page.locator('button.chip.agent').click(), { note: 'the sheet no longer opens it (D276)' });
+    const f = await J.wait('the agent\'s page is up', async () => { await page.waitForSelector(`${DOCK}[open]`, { timeout: 30000 }); return frame(); });
     // JOURNEY_REAL_HARNESS: hold the workspace to one coding agent (an admin's setting, made here through the API and
     // not counted: the journey's own default is whatever xbind resolves — the first the connector can serve)
     if (process.env.JOURNEY_REAL_HARNESS) {

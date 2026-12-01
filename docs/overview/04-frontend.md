@@ -156,9 +156,12 @@ The root page (`root/index.html`) is a thin document composing
 `<bx-shell>`; the shell implementation lives in the workspace's own
 `shell/` component. There is **no privileged chrome** — open a terminal on
 `shell/` and restyle the workspace live. The `<bx-frame>` children of
-`<bx-shell>` only *seed* a user's first screen; after that the per-user
-layout, saved server-side through the prefs API (so it follows you across
-browsers), is the source of truth.
+`<bx-shell>` only *seed* a user's first screen, in the mode its
+`seed-mode` attribute names (a new workspace's root page: `tiled`, the
+welcome tile alone; a root page without it seeds a Canvas, two tiles per
+row — D277); a workspace default screen an admin set wins over both (D37).
+After that the per-user layout, saved server-side through the prefs API
+(so it follows you across browsers), is the source of truth.
 
 What the shell provides:
 
@@ -235,8 +238,12 @@ What the shell provides:
   surface for org admins to manage members, teams, and per-tile access.
 - **Dialog/window service** — shell-rendered modals and pop-out tile
   windows spawned on behalf of tiles via the verified relay above.
-- The **Welcome tile** (`apps/welcome`) seeds the first screen alongside
-  the Tile Manager, API docs, and admin console.
+- The **Welcome tile** (`apps/welcome`) is a new workspace's first screen,
+  alone and Tiled (D277); the Tile Manager, API docs and admin console are
+  a click away in the sidebar and a screen's **Open tile** menu.
+- The **first-run sheet** (`/vendor/bx-first-run.js`, D237, D276) is
+  xbind's own chrome over the shell on the owner's first visit: the shell
+  only asks whether to show it and mounts it (`shell-first-run.js`).
 
 ## The admin tile is just a tile
 

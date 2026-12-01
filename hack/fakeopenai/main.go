@@ -962,6 +962,7 @@ func main() {
 	scriptFile := flag.String("script", "", "a demo script (JSON): with one, the only script (demo.go)")
 	day := flag.String("day", "", "the demo's day, YYYY-MM-DD, its answers name days from (default: demo.go's demoDay rule)")
 	chatOnly := flag.Bool("chat-only", false, "serve chat completions only: POST /v1/responses is a 404, as on a provider without a Responses API (the connector then translates, D244)")
+	key := flag.String("key", "", "the one API key it takes: a request without Authorization: Bearer <key> is refused 401, as a provider refuses a wrong key (the first-run sheet's page 2, D276)")
 	flag.Parse()
 	if *day != "" {
 		d, err := time.ParseInLocation("2006-01-02", *day, time.Local)
@@ -983,7 +984,25 @@ func main() {
 		servePort = n + 1
 	}
 	log.Printf("fakeopenai on %s", *addr)
-	log.Fatal(http.ListenAndServe(*addr, newMux(*chatOnly)))
+	var h http.Handler = newMux(*chatOnly)
+	if *key != "" {
+		h = keyed(*key, h)
+	}
+	log.Fatal(http.ListenAndServe(*addr, h))
+}
+
+// keyed refuses every request that doesn't carry key as its bearer — the
+// model list too, as OpenAI's API does — with a 401 in OpenAI's error shape.
+func keyed(key string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+key {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":{"message":"Incorrect API key provided.","type":"invalid_request_error","code":"invalid_api_key"}}` + "\n"))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // newMux is the server's routes. chatOnly leaves the Responses API out:

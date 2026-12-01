@@ -55,13 +55,18 @@ function noJourney() {
 const mounts = (dir) => fs.readFileSync('/proc/self/mounts', 'utf8').split('\n').map((l) => l.split(' ')[1] || '').filter((m) => m.startsWith(dir + '/'));
 
 /**
- * boot(name, {llm, host, vault, real}): a fresh workspace under
- * $HARNESS_DIR/journey-<name>, the scripted model and a production-mode
- * xbind on it. → {url, ws, token, stop()}. The login URL is the one xbind
- * prints (…/login?token=…). The default is the journey's install; the
- * first-run pass (firstrun.js) varies it: llm false — no host file, no
- * model; host — more keys of the host's file (its workspaceAgent); vault —
- * the host unseals with this passphrase (XBIN_VAULT_PASSPHRASE); real —
+ * boot(name, {llm, host, vault, insecure, fakeKey, prepare, real}): a fresh
+ * workspace under $HARNESS_DIR/journey-<name>, the scripted model and a
+ * production-mode xbind on it. → {url, ws, token, fake, stop()}. The login
+ * URL is the one xbind prints (…/login?token=…). The default is the
+ * journey's install; the first-run pass (firstrun.js) varies it: llm false
+ * — no host file, no model (the scripted model still runs, at `fake`, for
+ * the sheet's page 2 to connect); host — more keys of the host's file (its
+ * workspaceAgent); vault — the host unseals with this passphrase
+ * (XBIN_VAULT_PASSPHRASE); insecure — --insecure-vault (no vault: secrets
+ * in the clear); fakeKey — the one API key the scripted model takes (else
+ * any); prepare(ws) — runs on the workspace `xbind init` made, before xbind
+ * starts (an older scaffold put in place); real —
  * {base, model, keyFile, quota}: the upstream is a real endpoint (its key
  * read by xbind from keyFile, never by this harness), no scripted model and
  * no scripted coding agent: the journey as a person meets it
@@ -95,13 +100,14 @@ async function boot(name, o = {}) {
       upstreams: { fake: { baseURL: `http://${FAKE}/v1`, keyFile: 'llm.key', models: ['fake-chat', 'gpt-5-fake'] } },
       defaults: { model: 'fake/fake-chat' }, ...(o.host || {}),
     }, null, 1) + '\n');
-    fake = spawn(path.join(REPO, 'bin/fakeopenai'), ['-addr', FAKE], { cwd: REPO, stdio: ['ignore', out('fakeopenai.log'), out('fakeopenai.err')] });
+    fake = spawn(path.join(REPO, 'bin/fakeopenai'), ['-addr', FAKE, ...(o.fakeKey ? ['-key', o.fakeKey] : [])], { cwd: REPO, stdio: ['ignore', out('fakeopenai.log'), out('fakeopenai.err')] });
   }
   // the scripted coding agent's binary, where the dice tile will be made (a real one comes from the rootfs) — or
   // in another tile (o.fake: {tile, args}: its arguments, e.g. --no-default-mode, which makes it a coding agent
   // whose catalog names no default mode, as OpenCode's does)
   const fakeTile = (o.fake && o.fake.tile) || DICE;
   if (o.plant || o.fake) plant(ws, fakeTile);
+  if (o.prepare) o.prepare(ws);
   const env = { ...process.env, XBIN_SDK_PATH: path.join(REPO, 'sdk'), XBIN_BIN: path.join(REPO, 'bin'), XBIN_LLM_CONFIG: path.join(dir, 'llm.jsonc'),
     XBIN_AGENT_FAKE: [path.join(ws, fakeTile, '.bin', 'fakeacp'), ...((o.fake && o.fake.args) || [])].join(' ') };
   if (o.real) delete env.XBIN_AGENT_FAKE; // the coding agents are the rootfs's own
@@ -109,7 +115,7 @@ async function boot(name, o = {}) {
   delete env.XBIN_VAULT_PASSPHRASE; // manual unseal, the installer's default: the vault boots unconfigured
   if (o.vault) env.XBIN_VAULT_PASSPHRASE = o.vault; // …or the host unseals it
   const rootfs = process.env.ROOTFS || process.env.XBIN_TEST_ROOTFS || path.join(REPO, '.rootfs');
-  const xbind = spawn(path.join(REPO, 'bin/xbind'), ['--isolate', '--rootfs', rootfs, '--workspace', ws, '--listen', `127.0.0.1:${PORT}`, '--external-url', URL],
+  const xbind = spawn(path.join(REPO, 'bin/xbind'), ['--isolate', '--rootfs', rootfs, '--workspace', ws, '--listen', `127.0.0.1:${PORT}`, '--external-url', URL, ...(o.insecure ? ['--insecure-vault'] : [])],
     { cwd: REPO, env, stdio: ['ignore', out('xbind.log'), out('xbind.err')] });
   const gone = (p) => p.exitCode !== null || p.signalCode !== null;
   const stop = async () => {
@@ -129,7 +135,7 @@ async function boot(name, o = {}) {
     }
   } catch (e) { await stop(); throw e; }
   log(`journey ${name}: xbind (no --dev, --isolate) on ${URL}, workspace ${ws}`);
-  return { url: URL, dir, ws, token: fs.readFileSync(path.join(ws, '.xbin', 'token'), 'utf8').trim(), stop };
+  return { url: URL, dir, ws, fake: `http://${FAKE}/v1`, token: fs.readFileSync(path.join(ws, '.xbin', 'token'), 'utf8').trim(), stop };
 }
 
 /** plant(ws, tile): the scripted coding agent's binary inside the dice tile's directory (or tile's) — which need not be a tile yet (its sandbox sees its own directory). */
@@ -251,39 +257,44 @@ async function firstLogin(J, page, X) {
   await J.nav('open the one-time login URL', async () => { await page.goto(`${X.url}/login?token=${X.token}`); await shellUp(page); });
 }
 /**
- * firstRunSheet(J, page, who, {agent}): the first-run sheet the login URL
- * lands on (D237) — the name, a password, the vault's passphrase twice
- * (it asks: the vault boots unconfigured here), and the primary button
- * (agent: "Create my account and turn on my workspace agent") or the quiet
- * one; the page reloads as the new account. → whether focus started in
- * the name.
+ * firstRunSheet(J, page, who): the first-run sheet the login URL lands on
+ * (D237, D276) — the username (it starts as "admin": typed over), a
+ * password, the vault's passphrase (it asks: the vault boots unconfigured
+ * here) by Generate and Copy, and "Create my account". The host's file
+ * brings the model, so there is no second page: the sheet turns the
+ * workspace agent on for this person ("Just me") and the page reloads as
+ * the new account — the dock stays closed. → whether focus started in the
+ * username, with its text selected.
  */
-async function firstRunSheet(J, page, who, { agent = true } = {}) {
+async function firstRunSheet(J, page, who) {
   const S = 'bx-first-run';
-  await page.waitForSelector(`${S} [data-state="form"] #bxfr-name`, { timeout: 30000 });
-  const focused = await page.evaluate(() => (document.activeElement && document.activeElement.id) === 'bxfr-name');
-  await J.field('first-run sheet: your name', () => page.fill(`${S} #bxfr-name`, who.name), { note: `the sign-in name follows from it (${who.id})` });
+  await page.waitForSelector(`${S} [data-state="form"] #bxfr-id`, { timeout: 30000 });
+  const focused = await page.evaluate(() => { const a = document.activeElement; return !!a && a.id === 'bxfr-id' && a.value === 'admin' && a.selectionStart === 0 && a.selectionEnd === a.value.length; });
+  await J.field('first-run sheet: the username', () => page.fill(`${S} #bxfr-id`, who.id), { note: 'it starts as "admin", selected: typing replaces it' });
   await J.field('first-run sheet: a password', () => page.fill(`${S} #bxfr-pw`, who.password));
-  const vault = require('crypto').randomBytes(12).toString('base64url'); // (made per run, never logged)
-  await J.field('first-run sheet: the vault\'s passphrase', () => page.fill(`${S} #bxfr-vault`, vault), { note: 'absent where the host unseals (XBIN_VAULT_PASSPHRASE)' });
-  await J.field('first-run sheet: the passphrase again', () => page.fill(`${S} #bxfr-repeat`, vault));
-  const button = agent ? 'first-run sheet: "Create my account and turn on my workspace agent"' : 'first-run sheet: "Create my account without it"';
-  await J.click(button, async () => {
-    await Promise.all([page.waitForNavigation({ timeout: 60000 }), page.click(`${S} ${agent ? '[data-primary]' : '[data-quiet]'}`)]);
+  await J.click('first-run sheet: the vault\'s "Generate"', () => page.click(`${S} [data-generate]`), { note: 'fills both passphrase fields; absent where the host unseals (XBIN_VAULT_PASSPHRASE)' });
+  await J.click('first-run sheet: "Copy" (the passphrase, to keep)', () => page.click(`${S} [data-copy]`));
+  await J.click('first-run sheet: "Create my account"', async () => {
+    await Promise.all([page.waitForNavigation({ timeout: 60000 }), page.click(`${S} [data-primary]`)]);
     await shellUp(page);
-  }, { note: 'makes the admin account, signs this browser in as it, sets up the vault' + (agent ? ', turns the workspace agent on for this person ("Just me")' : '') });
+  }, { note: 'makes the admin account, signs this browser in as it, sets up the vault, turns the workspace agent on for this person ("Just me")' });
   return focused;
+}
+/** manager(J, page): the Tile Manager's frame — opened from the sidebar first when it isn't on the screen (a new workspace's first screen is the welcome tile alone, D277). */
+async function manager(J, page) {
+  if (!(await page.evaluate(() => document.querySelector('bx-shell').testApi().isOpen('tiles/manager')))) await openFromSidebar(J, page, 'tiles/manager');
+  return tileFrame(page, 'tiles/manager');
 }
 /** makeTile(J, page, name): the Tile Manager's create tab (the one it opens on) → a static tile. */
 async function makeTile(J, page, name) {
-  const m = await tileFrame(page, 'tiles/manager');
+  const m = await manager(J, page);
   await J.field(`Tile Manager: the new tile's name (${name})`, () => m.locator('input#pretty').fill(name));
   await J.click('Tile Manager: "Create"', () => m.locator('button#create').click());
   await J.wait('the tile is created', () => m.waitForSelector(`text=created apps/${name.toLowerCase()}`, { timeout: 20000 }));
 }
 /** makeFromTemplate(J, page, title, tile, {tabOpen}): the Tile Manager's templates tab → an instance at `tile` ('' = the template's default path); tabOpen: the tab is open already (no click). */
 async function makeFromTemplate(J, page, title, tile, { tabOpen = false } = {}) {
-  const m = await tileFrame(page, 'tiles/manager');
+  const m = await manager(J, page);
   if (!tabOpen) await J.click('Tile Manager: the "new from template" tab', () => m.locator('.tabs button[data-tab="template"]').click());
   const card = m.locator('#templates .tile', { has: m.locator('.title', { hasText: new RegExp(`^${title}$`) }) });
   await card.waitFor({ timeout: 20000 });
@@ -321,4 +332,4 @@ async function servesDice(ctx, X) {
   return { ok: false, status };
 }
 
-module.exports = { REPO, URL, DICE, SHOTS, servesDice, BUILD, SAY_BUILD, STEPS, ASK, ROLLED, noJourney, boot, plant, journey, openPage, tileFrame, shellUp, firstLogin, firstRunSheet, makeTile, makeFromTemplate, openFromSidebar, askAssistant };
+module.exports = { REPO, URL, FAKE, DICE, SHOTS, servesDice, manager, BUILD, SAY_BUILD, STEPS, ASK, ROLLED, noJourney, boot, plant, journey, openPage, tileFrame, shellUp, firstLogin, firstRunSheet, makeTile, makeFromTemplate, openFromSidebar, askAssistant };

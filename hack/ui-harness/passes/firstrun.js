@@ -1,53 +1,74 @@
-// hack/ui-harness/passes/firstrun.js — the first-run sheet (D237; plans/
-// wsagent/journey.md G3, G5, G7), asserted on xbinds of its own booted as an
-// install boots one (journey.js boot: no --dev, --isolate, the owner-token
-// login), in the states the sheet has:
+// hack/ui-harness/passes/firstrun.js — the first-run sheet (D237, D276) and a
+// new workspace's first screen (D277), asserted on xbinds of their own
+// booted as an install boots one (journey.js boot: no --dev, --isolate, the
+// owner-token login), in the states the sheet has:
 //
-//   A  the installer's default — manual vault, the host's model: two vault
-//      fields and "Create my account and turn on my workspace agent".
-//      Keyboard-first (focus in the name, Enter moves on, the field that
-//      isn't right says why in place: a weak password, a repeat that
-//      doesn't match — and nothing is made), "Not now" (gone, the shell as
-//      before, remembered in this browser only: another browser sees the
-//      sheet), the shell framed by another page (no sheet there), then the
-//      whole sheet: signed in as the account, the vault
-//      unsealed, the agent on for them alone, the dock open with the
-//      agent's composer focused; a second browser afterwards gets no sheet,
-//      and the swap route refuses everyone outside the bootstrap state
-//   B  the host unseals and there is no model: no vault field, the agent
-//      needs a model (/xbin/llm), "Create my account" — the answer to POST
-//      /users lost on the way (the pass aborts it after xbind made the
-//      account): the sheet finds the account and goes on, one admin — and
-//      the dock stays closed
+//   A  the installer's default — manual vault, the host's model
+//      (XBIN_LLM_CONFIG: what a hosted workspace starts with): page 1 alone,
+//      never page 2. A username that starts as "admin", selected; its rule
+//      said only when the value breaks it; keyboard-first (Enter moves on,
+//      a weak password said in place); Generate (both fields, in clear
+//      text, a line to keep it) and Copy (what it copied is the field's);
+//      a repeat edited by hand that no longer matches (nothing made); no
+//      "Not now" — a browser that said it before D276 sees the sheet; the
+//      shell framed by another page (no sheet there); the phone (390 wide,
+//      touch): 16 px fields, 44 px targets, Generate and Copy by touch, the
+//      button above a keyboard; then the whole of it: signed in as the
+//      account, the vault unsealed, the agent on for them alone — and the
+//      dock closed; the first screen Tiled, the welcome tile alone, the
+//      Tile Manager, API docs and admin console in the sidebar and in Open
+//      tile; a second browser gets no sheet, and the swap route refuses
+//      everyone outside the bootstrap state
+//   B  no model (no host file), the host unseals: page 1 without vault
+//      fields; POST /users's answer lost (the sheet finds the account);
+//      page 2 in place: the presets, no skip; a reload brings page 2 back
+//      as the new account; Other — an address that answers nothing, a key
+//      the provider refuses (hack/fakeopenai -key), each said in place and
+//      the upstream taken out again; the right key: the models listed, one
+//      preselected; a reload there keeps the choice open; Continue: the
+//      default model set, the agent on, no mark left
 //   C  the host's preset {"workspaceAgent": {"enabled": true, "who":
 //      "admins"}}: on for the new admin with no click, the host's locks on
-//      the API; the vault's setup fails (the route answered 500 by the
-//      pass): the account is made, the person signed in, the sheet says
-//      what is left
+//      the API; the vault's setup fails (answered 500 by the pass): the
+//      account is made, the person signed in, the sheet says what is left
 //   D  the host's "workspaceAgent": false: the sheet says the host turned
 //      agents off; and a vault that is set up and sealed (its status and
 //      the unseal answered by the pass): one field to unlock it, tried
 //      first, a wrong passphrase said in place with nothing made
+//   E  an older workspace scaffold (the last release's shell/ and root/,
+//      HARNESS_PREV_SCAFFOLD, default v0.3.89: its hook) on this xbind, no
+//      model, manual vault whose setup fails once: the old hook mounts
+//      this sheet; page 2 asks the vault again first; a second tab — the
+//      old shell, which doesn't bring page 2 back — is the workspace as
+//      ever, nothing blocked; then Connect and Continue; no dock; the old
+//      root page's first screen (Canvas, four tiles)
+//   F  no vault (--insecure-vault), no model, on a phone (390 wide,
+//      touch): both pages by touch, page 2 saying where the key is kept
 //
 // A screenshot of each state at 1280 and 390 wide, dark and light, and at
-// 200 % zoom (FIRSTRUN_SHOTS, default out/firstrun-shots). Passwords and
-// passphrases are made per run and never logged; the login URL's token is
-// redacted from every error. Needs HARNESS_ISOLATE=1 and `make sealed`
-// (the dock's agent page), like the journey passes; it uses nothing of the
-// seeded workspace, and boots on the journey's port ($PORT+3).
+// 200 % zoom (FIRSTRUN_SHOTS, default out/firstrun-shots). Passwords, keys
+// and passphrases are made per run and never logged; the login URL's token
+// is redacted from every error. Needs HARNESS_ISOLATE=1 and `make sealed`,
+// like the journey passes; it uses nothing of the seeded workspace, and
+// boots on the journey's port ($PORT+3), its scripted model on $PORT+4.
 'use strict';
 const path = require('path');
 const crypto = require('crypto');
+const { spawnSync } = require('child_process');
 const { fs, OUT, log, checker } = require('../lib');
 const J0 = require('./journey');
 
 const SHOTS = process.env.FIRSTRUN_SHOTS || path.join(OUT, 'firstrun-shots');
+const PREV = process.env.HARNESS_PREV_SCAFFOLD || 'v0.3.89';
 const S = 'bx-first-run';
+const OWED = 'xbin-first-run-model';
 const secret = () => crypto.randomBytes(12).toString('base64url');
 const redact = (e) => String(e && e.message || e).replace(/token=[0-9a-f]+/g, 'token=…');
+const PASS = /^[a-hjkmnp-z2-9]{4}(-[a-hjkmnp-z2-9]{4}){4}$/;
+const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 
-async function newPage(browser, theme = 'dark') {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, colorScheme: theme });
+async function newPage(browser, theme = 'dark', o = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, colorScheme: theme, ...o });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => log('firstRun: PAGE ERROR', redact(e)));
   return { ctx, page };
@@ -64,57 +85,107 @@ const bearer = async (X, p, method = 'GET', body) => {
   const r = await fetch(`${X.url}/api/xbin${p}`, { method, headers: { Authorization: `Bearer ${X.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
   return { status: r.status, body: await r.json().catch(() => null) };
 };
-const sheetUp = (page) => page.waitForSelector(`${S} [data-state="form"] #bxfr-name`, { timeout: 30000 });
+const sheetUp = (page) => page.waitForSelector(`${S} [data-state="form"] #bxfr-id`, { timeout: 30000 });
+const page2Up = (page, phase = 'provider') => page.waitForSelector(`${S} [data-page="model"][data-phase="${phase}"]:not([data-state="left"])`, { timeout: 60000 });
 const activeId = (page) => page.evaluate(() => (document.activeElement && document.activeElement.id) || '');
 const sheetApi = (page) => page.evaluate((s) => { const el = document.querySelector(s); return el && el.testApi ? el.testApi() : null; }, S);
-// the deepest focused element's tag, through shadow roots
-const deepFocus = (frameOrPage) => frameOrPage.evaluate(() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return { tag: a ? a.localName : '', has: document.hasFocus() }; });
+const text = (page, sel) => page.locator(`${S} ${sel}`).innerText().catch(() => '');
+const count = (page, sel) => page.locator(`${S} ${sel}`).count();
+const owed = (page) => page.evaluate((k) => localStorage.getItem(k), OWED);
+const upstreams = async (X) => ((await bearer(X, '/llm/config')).body.upstreams || []).filter((u) => u.source !== 'host').map((u) => u.name);
+// pagesSeen(page): from now on, every page the sheet shows is written down in this tab (it survives the reload)
+const watchPages = (page) => page.evaluate(() => {
+  sessionStorage.setItem('fr-pages', '');
+  new MutationObserver(() => { const p = document.querySelector('bx-first-run [data-page]'); if (p) sessionStorage.setItem('fr-pages', `${sessionStorage.getItem('fr-pages')} ${p.dataset.page}`); })
+    .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-page'] });
+});
 
 /** shots(page, name): the state at 1280 and 390, dark and light, and at 200 % (a 640-wide viewport) — and whether any of them scrolls sideways. */
-async function shots(page, name) {
+async function shots(page, name, { phone = false } = {}) {
   fs.mkdirSync(SHOTS, { recursive: true });
   const sideways = [];
-  for (const [w, h, tag] of [[1280, 900, 'desktop'], [390, 844, 'phone'], [640, 450, 'zoom200']]) {
+  const sizes = phone ? [[390, 844, 'phone']] : [[1280, 900, 'desktop'], [390, 844, 'phone'], [640, 450, 'zoom200']];
+  for (const [w, h, tag] of sizes) {
     await page.setViewportSize({ width: w, height: h });
     for (const theme of tag === 'zoom200' ? ['dark'] : ['dark', 'light']) {
       await page.emulateMedia({ colorScheme: theme });
       await page.waitForTimeout(150);
       await page.screenshot({ path: path.join(SHOTS, `${name}-${tag}-${theme}.png`) });
-      const over = await page.evaluate((s) => { const el = document.querySelector(s); return !!el && el.scrollWidth > el.clientWidth + 1; }, S);
+      const over = await page.evaluate((s) => { const el = document.querySelector(s); return !!el && (el.scrollWidth > el.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1); }, S);
       if (over) sideways.push(`${tag}-${theme}`);
     }
   }
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize(phone ? PHONE.viewport : { width: 1280, height: 900 });
   await page.emulateMedia({ colorScheme: 'dark' });
   return sideways;
 }
 
+/** phoneChecks(page, check, tag): at 390 wide — fields at 16 px (iOS zooms into a smaller one), targets 44 px tall, the page's button above a keyboard (the visible part 450 tall), nothing sideways. */
+async function phoneChecks(page, check, tag) {
+  const m = await page.evaluate((s) => {
+    const el = document.querySelector(s);
+    const fields = [...el.querySelectorAll('input:not([hidden]), select')].map((x) => parseFloat(getComputedStyle(x).fontSize));
+    const targets = [...el.querySelectorAll('button:not(.link), input:not([hidden]), select')].filter((x) => x.offsetParent).map((x) => Math.round(x.getBoundingClientRect().height));
+    return { fields, targets, wide: el.scrollWidth > el.clientWidth + 1 };
+  }, S);
+  check(m.fields.length > 0 && m.fields.every((n) => n >= 16), `${tag}: every field at 16 px or more on a phone (${m.fields.join(' ')})`);
+  check(m.targets.every((n) => n >= 44), `${tag}: every button and field 44 px tall or more (${m.targets.join(' ')})`);
+  check(!m.wide, `${tag}: nothing scrolls sideways at 390`);
+  await page.setViewportSize({ width: 390, height: 450 }); // a keyboard up: the part of the screen it leaves
+  await page.waitForTimeout(200);
+  const b = await page.locator(`${S} [data-primary]`).boundingBox();
+  check(!!b && b.y >= 0 && b.y + b.height <= 450, `${tag}: with a keyboard's worth of the screen gone, the page's button is still in view (${b && Math.round(b.y)}–${b && Math.round(b.y + b.height)} of 450)`);
+  await page.setViewportSize(PHONE.viewport);
+}
+
+/** firstScreen(page): the signed-in person's screens and open tiles, as the shell has them. */
+async function firstScreen(page) {
+  const o = await page.evaluate(() => {
+    const t = document.querySelector('bx-shell').testApi();
+    const flat = (items) => (items || []).flatMap((x) => [x.label, x.hint, x.keywords, ...(x.items ? flat(x.items) : [])]).filter((x) => typeof x === 'string');
+    const open = t.canvasMenuItems().find((x) => x.label === 'Open tile');
+    return { screens: t.screens.map((s) => ({ name: s.name, mode: s.mode || 'canvas', tiles: s.tiles.map((x) => x.path) })), openTile: flat(open && open.items).join('\n') };
+  });
+  o.side = [];
+  for (const p of ['tiles/manager', 'tiles/apidocs', 'tiles/admin']) if (await page.locator(`.item[data-path="${p}"]`).count()) o.side.push(p); // the sidebar (bx-side's own shadow root)
+  return o;
+}
+
 async function stateA(browser, check) {
   const X = await J0.boot('firstrun-a');
-  const P = { name: 'Ada Admin', password: secret(), vault: secret() };
+  const P = { id: 'ada', password: secret() };
   const ctxs = [];
   try {
-    // ---- the sheet, as the login URL opens it ----
+    // ---- page 1, as the login URL opens it ----
     let { ctx, page } = await newPage(browser);
     ctxs.push(ctx);
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: X.url });
     await open(page, X);
     await sheetUp(page);
+    // a browser that said "Not now" before D276 is asked like any other: the mark is read by no hook of today's, and the sheet takes it away
+    await page.evaluate(() => localStorage.setItem('xbin-first-run-skipped', '1'));
+    await page.reload();
+    await J0.shellUp(page);
+    await sheetUp(page);
+    check(await page.evaluate(() => localStorage.getItem('xbin-first-run-skipped')) === null, 'A: a browser that said "Not now" before is asked again, and the old mark is gone');
     const boot = await api(page, '/first-run');
     check(boot.status === 200 && boot.body.bootstrap === true, 'A: GET /first-run — the owner token\'s browser session, no accounts: bootstrap');
     check((await bearer(X, '/first-run')).body.bootstrap === false, 'A: bx\'s bearer is no browser: not the bootstrap state');
     const t = await sheetApi(page);
-    check(t && t.plan.vault === 'new' && t.plan.agent.kind === 'offer', `A: the plan — two vault fields, the agent offered (${JSON.stringify(t && t.plan)})`);
-    check(await page.locator(`${S} [data-primary]`).innerText() === 'Create my account and turn on my workspace agent', 'A: the primary button turns the agent on');
-    check(await page.locator(`${S} [data-quiet]`).count() === 1, 'A: a quiet button makes the account without it');
-    check(/asks you before it changes anything/.test(await page.locator(`${S} [data-agent]`).innerText()), 'A: one sentence says what the agent is and that it asks first');
-    check(/cannot be recovered/.test(await page.locator(`${S} #bxfr-vault-hint`).innerText()) && /bxfr-vault-hint/.test(await page.getAttribute(`${S} #bxfr-vault`, 'aria-describedby')),
+    check(t && t.plan.vault === 'new' && t.plan.model === false && t.plan.agent.kind === 'offer', `A: the plan — two vault fields, the host's model (no page 2), the agent turned on at the end (${JSON.stringify(t && t.plan)})`);
+    const labels = await page.evaluate((s) => [...document.querySelectorAll(`${s} label`)].map((l) => l.textContent.trim()), S);
+    check(labels.join('|') === 'Username|Password|A passphrase for the vault|The passphrase again', `A: the fields — a username, no name, no sign-in name made from one (${labels.join(' | ')})`);
+    check(await page.evaluate(() => { const a = document.activeElement; return a.id === 'bxfr-id' && a.value === 'admin' && a.selectionStart === 0 && a.selectionEnd === 5; }), 'A: focus starts in the username, "admin" in it and selected');
+    check(await count(page, '[data-id-rule]') === 0, 'A: "admin" breaks no rule: no rule said');
+    check(await text(page, '[data-primary]') === 'Create my account' && await count(page, '[data-quiet]') === 0 && await count(page, '[data-skip]') === 0
+      && await count(page, '[data-agent]') === 0, 'A: one button, "Create my account" — no quiet one, no "Not now", no agent box');
+    check(/cannot be recovered/.test(await text(page, '#bxfr-vault-hint')) && /bxfr-vault-hint/.test(await page.getAttribute(`${S} #bxfr-vault`, 'aria-describedby')),
       'A: the vault\'s "cannot be recovered" line, over its two fields (and the passphrase\'s description)');
-    check(/Admin → Users → sign-in security/.test(await page.locator(`${S} [data-token]`).innerText()), 'A: the sign-in link keeps working until it is turned off — said, with where');
-    check(await activeId(page) === 'bxfr-name', 'A: focus starts in the name');
+    check(/admin console, user management → sign-in\./.test(await text(page, '[data-token]')), 'A: the sign-in link keeps working until it is turned off — said, with the admin console\'s real place');
     check(await page.evaluate(() => document.querySelector('bx-shell').inert === true), 'A: the shell behind the sheet is inert');
-    check(await page.evaluate(() => !document.querySelector('bx-shell').shadowRoot.querySelector('.alerts')), 'A: no first-run hint under the sheet (no setup card, no alert)');
+    check(await page.evaluate(() => !document.querySelector('bx-shell').shadowRoot.querySelector('.alerts')), 'A: no first-run hint under the sheet (no card, no alert)');
     const ac = await page.evaluate((s) => [...document.querySelectorAll(`${s} input`)].map((i) => `${i.name}:${i.autocomplete}`).join(' '), S);
-    check(/username:username/.test(ac) && /password:new-password/.test(ac) && /name:name/.test(ac) && /vault-passphrase:off/.test(ac), `A: a password manager is offered the new credential, not the vault's (${ac})`);
+    check(/username:username/.test(ac) && /password:new-password/.test(ac) && /vault-passphrase:off/.test(ac), `A: a password manager is offered the new credential, not the vault's (${ac})`);
     check(await page.evaluate((s) => document.querySelector(`${s} #bxfr-vault`).form.id !== document.querySelector(`${s} #bxfr-pw`).form.id, S), 'A: the vault\'s fields are not the sign-up form\'s');
     const wide = await shots(page, 'a-sheet');
     check(wide.length === 0, `A: the sheet never scrolls sideways — 1280, 390, 200 % (${wide.join(' ') || 'none'})`);
@@ -126,7 +197,7 @@ async function stateA(browser, check) {
     await sheetUp(fr.page);
     await fr.page.evaluate(() => { const f = document.createElement('iframe'); f.id = 'framed-shell'; f.src = '/c/root/'; f.style.cssText = 'position:fixed;inset:0;z-index:2000;width:100%;height:100%'; document.body.append(f); });
     const inner = await (await fr.page.waitForSelector('#framed-shell')).contentFrame();
-    await inner.waitForFunction(() => { const t = document.querySelector('bx-shell')?.testApi?.(); return !!t && t.screens.length > 0; }, null, { timeout: 30000 });
+    await inner.waitForFunction(() => { const x = document.querySelector('bx-shell')?.testApi?.(); return !!x && x.screens.length > 0; }, null, { timeout: 30000 });
     await inner.waitForFunction(async () => (await (await fetch('/api/xbin/first-run')).json()).bootstrap === true, null, { timeout: 10000 });
     let mounted = false;
     for (let i = 0; i < 12 && !mounted; i++) { mounted = (await inner.locator('bx-first-run').count()) > 0; if (!mounted) await fr.page.waitForTimeout(250); }
@@ -134,71 +205,90 @@ async function stateA(browser, check) {
     await fr.ctx.close();
 
     // ---- keyboard-first, and errors in place ----
-    await page.keyboard.type(P.name);
-    check((await sheetApi(page)).fields.id === 'ada', 'A: the name gives the sign-in name (ada)');
+    await page.keyboard.type('Ada Smith'); // over the selected "admin"
+    check((await sheetApi(page)).fields.id === 'ada smith' && await count(page, '[data-id-rule]') === 1
+      && await page.getAttribute(`${S} #bxfr-id`, 'aria-invalid') === 'true', 'A: typing replaces "admin" (lowercase); a value that breaks the rule says the rule');
+    await shots(page, 'a-username-rule');
+    await page.fill(`${S} #bxfr-id`, P.id);
+    check(await count(page, '[data-id-rule]') === 0, 'A: …and says nothing once it is right');
     await page.keyboard.press('Enter');
-    check(await activeId(page) === 'bxfr-pw', 'A: Enter in the name moves on to the password');
+    check(await activeId(page) === 'bxfr-pw', 'A: Enter in the username moves on to the password');
     await page.keyboard.type('short');
     await page.keyboard.press('Enter');
-    check(await page.locator(`${S} [data-err="password"]`).count() === 1 && await activeId(page) === 'bxfr-pw', 'A: a weak password — said under it, and the cursor stays');
+    check(await count(page, '[data-err="password"]') === 1 && await activeId(page) === 'bxfr-pw', 'A: a weak password — said under it, and the cursor stays');
     check(await page.getAttribute(`${S} #bxfr-pw`, 'aria-invalid') === 'true' && /bxfr-pw-err/.test(await page.getAttribute(`${S} #bxfr-pw`, 'aria-describedby')), 'A: the error is the field\'s (aria-invalid, aria-describedby)');
     await shots(page, 'a-weak-password');
     await page.fill(`${S} #bxfr-pw`, P.password);
     await page.press(`${S} #bxfr-pw`, 'Enter');
     check(await activeId(page) === 'bxfr-vault', 'A: Enter moves on to the vault\'s passphrase');
-    await page.keyboard.type(P.vault);
-    await page.keyboard.press('Enter');
-    check(await activeId(page) === 'bxfr-repeat', 'A: …and to its repeat');
-    await page.keyboard.type(`${P.vault}x`);
-    await page.keyboard.press('Enter'); // the last field: the primary button
+    check(await count(page, '[data-copy]') === 0 && await count(page, '[data-keep]') === 0, 'A: before Generate: no Copy, no line to keep it');
+    await page.click(`${S} [data-generate]`);
+    const pass = await page.inputValue(`${S} #bxfr-vault`);
+    check(PASS.test(pass) && await page.inputValue(`${S} #bxfr-repeat`) === pass, 'A: Generate fills both fields with one passphrase — five groups of four unambiguous letters');
+    check(await page.getAttribute(`${S} #bxfr-vault`, 'type') === 'text' && await page.getAttribute(`${S} #bxfr-repeat`, 'type') === 'text', 'A: …shown in clear text');
+    check(/you type it again each time xbin restarts/.test(await text(page, '[data-keep]')) && /cannot be recovered/.test(await text(page, '#bxfr-vault-hint')),
+      'A: …a line says to keep it and that it is typed after each restart; the "cannot be recovered" warning stays');
+    await page.click(`${S} [data-copy]`);
+    await page.waitForFunction((s) => /Copied/.test(document.querySelector(`${s} [data-copy]`).textContent), S, { timeout: 5000 }).catch(() => {});
+    const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
+    check(/Copied/.test(await text(page, '[data-copy]')) && clip === pass, 'A: Copy puts the passphrase on the clipboard, and says it copied');
+    await shots(page, 'a-generated');
+    const again = await page.click(`${S} [data-generate]`).then(() => page.inputValue(`${S} #bxfr-vault`));
+    check(PASS.test(again) && again !== pass && /Copy/.test(await text(page, '[data-copy]')) && !/Copied/.test(await text(page, '[data-copy]')), 'A: Generate again: another passphrase, to copy again');
+    await page.fill(`${S} #bxfr-repeat`, `${again}x`); // edited by hand: allowed, and checked
+    await page.press(`${S} #bxfr-repeat`, 'Enter'); // the last field: the primary button
     await page.waitForSelector(`${S} [data-err="repeat"]`, { timeout: 5000 });
-    check(/don't match/.test(await page.locator(`${S} [data-err="repeat"]`).innerText()), 'A: a repeat that doesn\'t match — said under it');
+    check(/don't match/.test(await text(page, '[data-err="repeat"]')), 'A: a repeat edited so it doesn\'t match — said under it');
     check(((await bearer(X, '/users')).body.users || []).length === 0, 'A: …and nothing was made');
     await shots(page, 'a-repeat-mismatch');
+    await page.fill(`${S} #bxfr-repeat`, again);
 
-    // ---- Not now ----
-    await page.click(`${S} [data-skip]`);
-    await page.waitForSelector(S, { state: 'detached', timeout: 5000 });
-    check(await page.evaluate(() => document.querySelector('bx-shell').inert === false), 'A: "Not now" — the sheet is gone and the shell is the shell again');
-    await page.waitForFunction(() => !!document.querySelector('bx-shell').shadowRoot.querySelector('.alerts .alert'), null, { timeout: 10000 }).catch(() => {});
-    check(/Secure this workspace/.test(await page.evaluate(() => document.querySelector('bx-shell').shadowRoot.querySelector('.alerts')?.innerText || '')), 'A: …and everything is as before: the setup card');
-    await page.reload();
-    await J0.shellUp(page);
-    await page.waitForTimeout(1500);
-    check(await page.locator(S).count() === 0, 'A: skipping is remembered in this browser');
-    await page.screenshot({ path: path.join(SHOTS, 'a-skipped-desktop-dark.png') });
+    // ---- the phone: 390 wide, touch ----
+    const ph = await newPage(browser, 'dark', PHONE);
+    ctxs.push(ph.ctx);
+    await ph.ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: X.url });
+    await open(ph.page, X);
+    await sheetUp(ph.page);
+    await ph.page.locator(`${S} [data-generate]`).tap();
+    await ph.page.locator(`${S} [data-copy]`).tap();
+    await ph.page.waitForTimeout(300);
+    check(PASS.test(await ph.page.inputValue(`${S} #bxfr-vault`)) && /Cop/.test(await text(ph.page, '[data-copy]')), 'A (phone): Generate and Copy by touch');
+    await phoneChecks(ph.page, check, 'A (phone)');
+    await shots(ph.page, 'a-phone', { phone: true });
+    await ph.ctx.close();
 
-    // ---- another browser: the sheet again, and the whole of it ----
-    ({ ctx, page } = await newPage(browser));
-    ctxs.push(ctx);
-    await open(page, X);
-    await sheetUp(page);
-    check(true, 'A: another browser sees the sheet ("Not now" is that browser\'s)');
-    await page.fill(`${S} #bxfr-name`, P.name);
-    await page.fill(`${S} #bxfr-pw`, P.password);
-    await page.fill(`${S} #bxfr-vault`, P.vault);
-    await page.fill(`${S} #bxfr-repeat`, P.vault);
+    // ---- the whole of it ----
+    await watchPages(page);
     const t0 = Date.now();
     await Promise.all([page.waitForNavigation({ timeout: 60000 }), page.click(`${S} [data-primary]`)]);
     await J0.shellUp(page);
+    const seen = await page.evaluate(() => sessionStorage.getItem('fr-pages'));
+    check(!/model/.test(seen || ''), `A: the host's model: page 2 never showed (${(seen || '').trim().split(' ').filter((x, i, a) => a.indexOf(x) === i).join(' ')})`);
     const who = await api(page, '/whoami');
-    check(who.body.kind === 'user' && who.body.id === 'ada' && who.body.role === 'admin', `A: this browser is signed in as the new admin account (${who.body.kind} ${who.body.id})`);
+    check(who.body.kind === 'user' && who.body.id === 'ada' && who.body.role === 'admin' && who.body.name === 'ada', `A: this browser is signed in as the new admin account, named by its username (${who.body.kind} ${who.body.id} "${who.body.name}"; ${Date.now() - t0} ms)`);
     check((await bearer(X, '/vault-status')).body.mode === 'unsealed', 'A: the vault is set up and unsealed');
+    check((await upstreams(X)).length === 0, 'A: nothing of the connector touched: the host\'s model is the one');
     const ws = await api(page, '/delegate/workspace');
     check(ws.body.enabled === true && ws.body.by === 'user:ada' && ws.body.who && ws.body.who.everyone === false && ws.body.who.entries === 1, `A: workspace agents on, by ada, for ada alone — never "everyone" (${JSON.stringify(ws.body.who)})`);
-    await page.waitForSelector('bx-agent-dock[open]', { timeout: 30000 });
-    const el = await page.waitForSelector('bx-agent-dock iframe', { state: 'attached', timeout: 60000 });
-    const f = await el.contentFrame();
-    await f.waitForSelector('.wsp-main[aria-busy="false"]', { timeout: 120000 });
-    let focus = { tag: '' };
-    for (let i = 0; i < 40 && focus.tag !== 'textarea'; i++) { focus = await deepFocus(f); if (focus.tag !== 'textarea') await page.waitForTimeout(250); }
-    const top = await deepFocus(page);
-    check(focus.tag === 'textarea' && focus.has && top.tag === 'iframe', `A: the dock opened by itself, the agent's composer focused (${focus.tag}, top ${top.tag}; ${Date.now() - t0} ms)`);
+    await page.waitForTimeout(2000);
+    check(await page.locator('bx-agent-dock[open]').count() === 0, 'A: the dock stays closed: nothing opens by itself (D276)');
+    check(await owed(page) === null && await page.evaluate(() => sessionStorage.getItem('xbin-first-run')) === null, 'A: no mark left in this browser');
     check(await page.evaluate(() => !document.querySelector('bx-shell').shadowRoot.querySelector('.alerts .alert.warn')), 'A: after the sheet, no first-run hint stacks on top (no setup card, no vault alert)');
-    await page.screenshot({ path: path.join(SHOTS, 'a-done-desktop-dark.png') });
+    // ---- the first screen (D277) ----
+    await page.locator('.item[data-path="tiles/manager"]').first().waitFor({ state: 'attached', timeout: 20000 }).catch(() => {});
+    const fs1 = await firstScreen(page);
+    check(fs1.screens.length === 1 && fs1.screens[0].name === 'Home' && fs1.screens[0].mode === 'tiled' && fs1.screens[0].tiles.join(' ') === 'apps/welcome',
+      `A: the first screen is Tiled, the welcome tile alone (${JSON.stringify(fs1.screens)})`);
+    check(['tiles/manager', 'tiles/apidocs', 'tiles/admin'].every((p) => fs1.side.includes(p) && fs1.openTile.includes(p)),
+      `A: the Tile Manager, API docs and the admin console stay a click away — the sidebar and Open tile (${['tiles/manager', 'tiles/apidocs', 'tiles/admin'].map((p) => `${p}:${fs1.side.includes(p) ? 'side' : '-'}/${fs1.openTile.includes(p) ? 'open' : '-'}`).join(' ')})`);
+    await page.waitForSelector('.card[data-path="apps/welcome"] bx-frame', { state: 'attached', timeout: 20000 });
+    await page.screenshot({ path: path.join(SHOTS, 'a-first-screen-desktop-dark.png') });
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.screenshot({ path: path.join(SHOTS, 'a-first-screen-desktop-light.png') });
+    await page.emulateMedia({ colorScheme: 'dark' });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: path.join(SHOTS, 'a-done-phone-dark.png') });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(SHOTS, 'a-first-screen-phone-dark.png') });
     await page.setViewportSize({ width: 1280, height: 900 });
 
     // ---- afterwards: no sheet, and the swap refused outside the bootstrap state ----
@@ -218,18 +308,26 @@ async function stateA(browser, check) {
   }
 }
 
+/** connect(page, {url, key}): page 2's provider phase — Other, its base URL and a key — and Connect. */
+async function connect(page, { url, key }) {
+  if (!(await page.locator(`${S} [data-provider="other"][aria-pressed="true"]`).count())) await page.click(`${S} [data-provider="other"]`);
+  await page.fill(`${S} #bxfr-url`, url);
+  await page.fill(`${S} #bxfr-key`, key);
+  await page.click(`${S} [data-primary]`);
+  await page.waitForFunction((s) => { const t = document.querySelector(s)?.testApi(); return !!t && !t.busy; }, S, { timeout: 60000 });
+}
+
 async function stateB(browser, check) {
-  const X = await J0.boot('firstrun-b', { llm: false, vault: secret() });
+  const KEY = `sk-fake-${secret()}`;
+  const X = await J0.boot('firstrun-b', { llm: false, vault: secret(), fakeKey: KEY });
   const { ctx, page } = await newPage(browser);
   try {
     await open(page, X);
     await sheetUp(page);
     const t = await sheetApi(page);
-    check(t.plan.vault === '' && await page.locator(`${S} #bxfr-vault`).count() === 0, 'B: the host unseals: no vault field');
-    check(t.plan.agent.kind === 'no-model' && /needs a language model/.test(await page.locator(`${S} [data-agent]`).innerText()) && await page.getAttribute(`${S} [data-agent] a[data-link]`, 'href') === '/xbin/llm',
-      'B: no model: the agent needs one, and the sheet links /xbin/llm');
-    check(await page.locator(`${S} [data-primary]`).innerText() === 'Create my account' && await page.locator(`${S} [data-quiet]`).count() === 0, 'B: …and the button is just "Create my account"');
-    const wide = await shots(page, 'b-host-vault-no-model');
+    check(t.plan.vault === '' && await count(page, '#bxfr-vault') === 0, 'B: the host unseals: no vault field');
+    check(t.plan.model === true && await count(page, '[data-agent]') === 0 && await text(page, '[data-primary]') === 'Create my account', 'B: no model: page 2 follows; page 1 says nothing of the agent');
+    const wide = await shots(page, 'b-account');
     check(wide.length === 0, `B: never sideways (${wide.join(' ') || 'none'})`);
     // the answer to POST /users is lost — the account is made, the page hears a network error: the
     // sheet looks for it before saying anything, and goes on with it; never a second admin
@@ -240,16 +338,77 @@ async function stateB(browser, check) {
       await r.fetch();
       return r.abort('failed');
     });
-    await page.fill(`${S} #bxfr-name`, 'Bo Builder');
+    await page.fill(`${S} #bxfr-id`, 'bo');
     await page.fill(`${S} #bxfr-pw`, secret());
-    await Promise.all([page.waitForNavigation({ timeout: 60000 }), page.press(`${S} #bxfr-pw`, 'Enter')]);
-    await J0.shellUp(page);
+    await page.press(`${S} #bxfr-pw`, 'Enter');
+    await page2Up(page);
     const who = await api(page, '/whoami');
-    check(who.body.id === 'bo' && who.body.role === 'admin', `B: Enter in the last field is the primary button: signed in as bo (${who.body.id})`);
+    check(who.body.id === 'bo' && who.body.role === 'admin', `B: Enter in the last field is the button: signed in as bo (${who.body.id})`);
     const accounts = ((await bearer(X, '/users')).body.users || []).map((u) => u.id);
     check(lost && accounts.join(' ') === 'bo', `B: POST /users answered nothing, the account was made: the sheet went on with it, one admin (${accounts.join(' ')})`);
+    check(await owed(page) === 'bo', 'B: this browser owes bo page 2 (its mark)');
+    // ---- page 2 ----
+    check(await text(page, 'h1') === 'Connect a language model', 'B: page 2 — "Connect a language model", in place');
+    const btns = await page.evaluate((s) => [...document.querySelectorAll(`${s} button`)].map((b) => b.textContent.trim()).join('|'), S);
+    check(btns === 'OpenAI|OpenRouter|Other|Connect', `B: the presets and Connect — no skip, no "not now" (${btns})`);
+    check(await page.getAttribute(`${S} [data-provider="openai"]`, 'aria-pressed') === 'true' && /xbin calls https:\/\/api\.openai\.com\/v1\./.test(await text(page, '[data-calls]')),
+      'B: OpenAI to start, saying where calls go');
+    check(/vault/.test(await text(page, '[data-key-hint]')) && await activeId(page) === 'bxfr-key', 'B: the key — kept in the vault, said — has the keys');
+    check(await page.evaluate(() => document.querySelector('bx-shell').inert === true), 'B: the shell behind page 2 is inert');
+    await shots(page, 'b-model');
+    // a reload during page 2: page 2 again, as bo
+    await page.reload();
+    await J0.shellUp(page);
+    await page2Up(page);
+    check((await api(page, '/whoami')).body.id === 'bo' && (await sheetApi(page)).page === 'model', 'B: a reload during page 2 shows page 2 again, as the new account');
+    await page.click(`${S} [data-provider="other"]`);
+    check(await activeId(page) === 'bxfr-url' && /OpenAI-compatible/.test(await text(page, '#bxfr-url-hint')) && await page.getAttribute(`${S} #bxfr-url`, 'placeholder') === 'https://api.example.com/v1',
+      'B: Other: the base URL, with what it is and an example');
+    await shots(page, 'b-model-other');
+    await page.click(`${S} [data-primary]`);
+    check(await count(page, '[data-err="url"]') === 1, 'B: no address: said under it');
+    // an address that answers nothing
+    await connect(page, { url: 'http://127.0.0.1:1/v1', key: 'sk-anything' });
+    check(/couldn't reach 127\.0\.0\.1:1 \(/.test(await text(page, '[data-err="url"]')) && (await sheetApi(page)).phase === 'provider', `B: an address that answers nothing — said under the address (${await text(page, '[data-err="url"]')})`);
+    check((await upstreams(X)).length === 0, 'B: …and the provider it put in is taken out again');
+    await shots(page, 'b-unreachable');
+    // a key the provider refuses
+    await connect(page, { url: X.fake, key: 'sk-wrong' });
+    check(/refused this key/.test(await text(page, '[data-err="key"]')) && await page.inputValue(`${S} #bxfr-key`) === '' && await activeId(page) === 'bxfr-key',
+      `B: a refused key — said under the key, the field emptied for the right one (${await text(page, '[data-err="key"]')})`);
+    check((await upstreams(X)).length === 0, 'B: …and nothing of it kept');
+    await shots(page, 'b-refused-key');
+    // the right key
+    await connect(page, { url: X.fake, key: KEY });
+    await page2Up(page, 'pick');
+    const p = await sheetApi(page);
+    check(/answered: it lists 3 models/.test(await text(page, '[data-connected]')) && [...p.models].sort().join(' ') === 'local/fake-chat local/fake-think local/gpt-5-fake' && p.fields.model === 'local/fake-chat',
+      `B: the right key: its models listed, one preselected (${p.models.join(' ')} → ${p.fields.model})`);
+    check(await page.inputValue(`${S} #bxfr-model`) === 'local/fake-chat' && await activeId(page) === 'bxfr-model', 'B: …in a picker that has the keys');
+    const cfg = (await bearer(X, '/llm/config')).body;
+    const up = (cfg.upstreams || []).find((u) => u.name === 'local');
+    check(up && up.baseURL === X.fake && up.key && up.key.set && up.key.source === 'vault' && !cfg.defaults.model, `B: the provider is in, its key in the vault; no default yet (${JSON.stringify(up && up.key)})`);
+    await shots(page, 'b-pick');
+    // a reload while choosing: the choice is open again
+    await page.reload();
+    await J0.shellUp(page);
+    await page2Up(page, 'pick');
+    check((await sheetApi(page)).fields.model === 'local/fake-chat', 'B: a reload while choosing: page 2 again, the model to choose');
+    await page.selectOption(`${S} #bxfr-model`, 'local/gpt-5-fake');
+    await watchPages(page);
+    await Promise.all([page.waitForNavigation({ timeout: 60000 }), page.click(`${S} [data-primary]`)]);
+    await J0.shellUp(page);
+    const llm = (await api(page, '/llm')).body;
+    check(llm.configured === true && llm.defaults.model === 'local/gpt-5-fake', `B: Continue — the default model set (${llm.defaults.model})`);
+    check((await upstreams(X)).join(' ') === 'local', 'B: one provider, the one that worked');
+    const ws = await api(page, '/delegate/workspace');
+    check(ws.body.enabled === true && ws.body.who && ws.body.who.entries === 1 && ws.body.who.everyone === false, 'B: then the agent, turned on for bo alone');
     await page.waitForTimeout(2000);
-    check(await page.locator('bx-agent-dock[open]').count() === 0 && (await api(page, '/delegate/workspace')).body.enabled === false, 'B: the agent was not turned on, and the dock stays closed');
+    check(await page.locator(S).count() === 0 && await owed(page) === null && await page.locator('bx-agent-dock[open]').count() === 0, 'B: the workspace: no sheet, no mark, the dock closed');
+    await page.reload();
+    await J0.shellUp(page);
+    await page.waitForTimeout(1500);
+    check(await page.locator(S).count() === 0, 'B: …and none after a reload');
   } finally {
     await ctx.close().catch(() => {});
     await X.stop();
@@ -263,22 +422,22 @@ async function stateC(browser, check) {
     await open(page, X);
     await sheetUp(page);
     const t = await sheetApi(page);
-    check(t.plan.agent.kind === 'host-on' && /Your host has turned it on/.test(await page.locator(`${S} [data-agent]`).innerText()), 'C: the host\'s preset: the sheet says the agent is on for them');
-    check(await page.locator(`${S} [data-primary]`).innerText() === 'Create my account', 'C: …and the button needs to turn nothing on');
+    check(t.plan.agent.kind === 'host-on' && /Your host has turned on your workspace agent: it is in the top bar once you are in\./.test(await text(page, '[data-agent]')),
+      'C: the host\'s preset: the sheet says the agent is on for them, and where');
+    check(await text(page, '[data-primary]') === 'Create my account', 'C: …and the button needs to turn nothing on');
     const ws0 = await bearer(X, '/delegate/workspace');
     check(ws0.body.enabled === true && ws0.body.by === 'host' && ws0.body.locks && ws0.body.locks.enabled.locked && ws0.body.locks.who.locked, `C: on by the host, enabled and who locked (${JSON.stringify(ws0.body.locks)})`);
     check((await bearer(X, '/delegate/workspace', 'PUT', { enabled: false })).status === 409, 'C: the host\'s switch can\'t be turned off through the API (409)');
     await shots(page, 'c-host-on');
     // the vault's setup fails (answered by the pass): the account is made anyway, and what is left is said
     await page.route('**/api/xbin/vault-unseal', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"the disk is full"}' }));
-    await page.fill(`${S} #bxfr-name`, 'Cy Admin');
-    const pw = secret();
-    await page.fill(`${S} #bxfr-pw`, pw);
+    await page.fill(`${S} #bxfr-id`, 'cy');
+    await page.fill(`${S} #bxfr-pw`, secret());
     await page.fill(`${S} #bxfr-vault`, 'v');
     await page.fill(`${S} #bxfr-repeat`, 'v');
     await page.click(`${S} [data-primary]`);
     await page.waitForSelector(`${S} [data-state="left"]`, { timeout: 30000 });
-    check(/The vault isn't set up \(the disk is full\)/.test(await page.locator(`${S} [data-left]`).innerText()), 'C: the vault failed: the sheet says what is left');
+    check(/The vault isn't set up \(the disk is full\)\. Set it up in the admin console: vault\./.test(await text(page, '[data-left]')), 'C: the vault failed: the sheet says what is left, and where');
     check((await api(page, '/whoami')).body.id === 'cy', 'C: …and the person is signed in as their account all the same, not locked out');
     await shots(page, 'c-vault-left');
     await page.unroute('**/api/xbin/vault-unseal');
@@ -287,6 +446,8 @@ async function stateC(browser, check) {
     const st = await api(page, '/delegate/state');
     check(st.body.access === true && st.body.locks && st.body.locks.who, 'C: the host gave the new admin an agent of their own, with no click');
     check((await bearer(X, '/vault-status')).body.mode === 'unconfigured', 'C: the vault is left for the admin console, as the sheet said');
+    await page.waitForTimeout(1500);
+    check(await page.locator('bx-agent-dock[open]').count() === 0, 'C: the dock stays closed');
     await page.goto(`${X.url}/xbin/system`);
     await page.waitForSelector('[data-host]', { timeout: 20000 }).catch(() => {});
     check(/Set by your host/.test(await page.locator('[data-host]').first().innerText().catch(() => ''))
@@ -306,26 +467,128 @@ async function stateD(browser, check) {
     await open(page, X);
     await sheetUp(page);
     const t = await sheetApi(page);
-    check(t.plan.agent.kind === 'host-off' && /turned workspace agents off/.test(await page.locator(`${S} [data-agent]`).innerText()), 'D: the host locked agents off: the sheet says so');
-    check(await page.locator(`${S} [data-primary]`).innerText() === 'Create my account' && await page.locator(`${S} [data-quiet]`).count() === 0, 'D: …and offers no agent');
+    check(t.plan.agent.kind === 'host-off' && /turned workspace agents off/.test(await text(page, '[data-agent]')), 'D: the host locked agents off: the sheet says so');
+    check(await text(page, '[data-primary]') === 'Create my account' && await count(page, '[data-quiet]') === 0, 'D: …and offers no agent');
     await shots(page, 'd-host-off');
     // a vault set up and sealed (after a restart without the host's passphrase): answered by the pass —
     // one field, to unlock it, tried before anything is made: a wrong passphrase is said in place
     await page.route('**/api/xbin/vault-status', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"initialized":true,"sealed":true,"mode":"sealed","insecure":false}' }));
     await page.route('**/api/xbin/vault-unseal', (r) => r.fulfill({ status: 403, contentType: 'application/json', body: '{"error":"bad passphrase"}' }));
-    await page.evaluate(() => { try { localStorage.clear(); } catch { /* none */ } });
     await page.reload();
     await J0.shellUp(page);
     await sheetUp(page);
-    check((await sheetApi(page)).plan.vault === 'unlock' && await page.locator(`${S} #bxfr-repeat`).count() === 0, 'D: a sealed vault: one field, to unlock it');
-    await page.fill(`${S} #bxfr-name`, 'Di Admin');
+    check((await sheetApi(page)).plan.vault === 'unlock' && await count(page, '#bxfr-repeat') === 0 && await count(page, '[data-generate]') === 0, 'D: a sealed vault: one field, to unlock it (nothing to generate)');
+    await page.fill(`${S} #bxfr-id`, 'di');
     await page.fill(`${S} #bxfr-pw`, secret());
     await page.fill(`${S} #bxfr-vault`, 'not-the-passphrase');
     await page.press(`${S} #bxfr-vault`, 'Enter');
     await page.waitForSelector(`${S} [data-err="vault"]`, { timeout: 10000 });
-    check(/isn't the vault's passphrase/.test(await page.locator(`${S} [data-err="vault"]`).innerText()) && ((await bearer(X, '/users')).body.users || []).length === 0,
+    check(/isn't the vault's passphrase/.test(await text(page, '[data-err="vault"]')) && ((await bearer(X, '/users')).body.users || []).length === 0,
       'D: …a wrong passphrase is said under it, and nothing was made');
     await shots(page, 'd-unlock-wrong');
+  } finally {
+    await ctx.close().catch(() => {});
+    await X.stop();
+  }
+}
+
+// prevScaffold(ws): the last release's shell/ and root/ in place of this tree's — a workspace whose scaffold is older than its xbind
+function prevScaffold(ws) {
+  for (const d of ['shell', 'root']) {
+    fs.rmSync(path.join(ws, d), { recursive: true, force: true });
+    fs.mkdirSync(path.join(ws, d), { recursive: true });
+    const r = spawnSync('sh', ['-c', 'git -C "$0" archive "$1" "workspace-template/$2" | tar -x --strip-components=2 -C "$3"', J0.REPO, PREV, d, path.join(ws, d)], { encoding: 'utf8' });
+    if (r.status !== 0 || !fs.existsSync(path.join(ws, d, 'index.html'))) throw new Error(`the ${PREV} scaffold's ${d}/: ${r.stderr}`);
+  }
+}
+
+async function stateE(browser, check) {
+  const KEY = `sk-fake-${secret()}`;
+  const X = await J0.boot('firstrun-e', { llm: false, fakeKey: KEY, prepare: prevScaffold });
+  const ctxs = [];
+  try {
+    const { ctx, page } = await newPage(browser);
+    ctxs.push(ctx);
+    await open(page, X);
+    check(!/seed-mode/.test(fs.readFileSync(path.join(X.ws, 'root', 'index.html'), 'utf8')) && /bx-first-run-skip/.test(fs.readFileSync(path.join(X.ws, 'shell', 'shell-first-run.js'), 'utf8')),
+      `E: the workspace's shell and root page are ${PREV}'s`);
+    await sheetUp(page);
+    const t = await sheetApi(page);
+    check(t.plan.vault === 'new' && t.plan.model === true && await text(page, '[data-primary]') === 'Create my account', `E: ${PREV}'s hook mounts this sheet: page 1 as today's`);
+    // the vault's setup fails once: page 2 asks for it again, before the key needs it
+    let failed = false;
+    await page.route('**/api/xbin/vault-unseal', (r) => { if (failed) return r.continue(); failed = true; return r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"the disk is full"}' }); });
+    await page.fill(`${S} #bxfr-id`, 'eve');
+    await page.fill(`${S} #bxfr-pw`, secret());
+    await page.click(`${S} [data-generate]`);
+    const pass = await page.inputValue(`${S} #bxfr-vault`);
+    await page.click(`${S} [data-primary]`);
+    await page2Up(page);
+    check(failed && /The vault couldn't be set up \(the disk is full\)\. Try again here/.test(await text(page, '[data-err="vault"]')) && await page.inputValue(`${S} #bxfr-vault`) === pass
+      && await page.inputValue(`${S} #bxfr-repeat`) === pass, 'E: the vault failed on page 1: page 2 asks for it first, the passphrase as it was, the failure said');
+    check(/isn't set up yet: choose its passphrase here/.test(await text(page, 'fieldset[data-vault="new"]')), 'E: …saying why: the key is kept in it');
+    await shots(page, 'e-model-vault');
+    // a second tab: the old shell doesn't bring page 2 back — the workspace is as ever, nothing blocked
+    const tab = await ctx.newPage();
+    await tab.goto(`${X.url}/`);
+    await J0.shellUp(tab);
+    await tab.waitForTimeout(2500);
+    check(await tab.locator(S).count() === 0 && await tab.evaluate(() => document.querySelector('bx-shell').inert === false), `E: another tab, ${PREV}'s shell: no sheet — no gate; the workspace as ever`);
+    await tab.waitForFunction(() => /No LLM is set up/.test(document.querySelector('bx-shell').shadowRoot.querySelector('.alerts')?.innerText || ''), null, { timeout: 25000 }).catch(() => {});
+    check(/No LLM is set up/.test(await tab.evaluate(() => document.querySelector('bx-shell').shadowRoot.querySelector('.alerts')?.innerText || '')), 'E: …its nudge for the missing model is the admin alert, as before');
+    await tab.close();
+    await page.unroute('**/api/xbin/vault-unseal');
+    await connect(page, { url: X.fake, key: KEY });
+    await page2Up(page, 'pick');
+    check((await bearer(X, '/vault-status')).body.mode === 'unsealed', 'E: Connect set the vault up first, then the key');
+    await Promise.all([page.waitForNavigation({ timeout: 60000 }), page.click(`${S} [data-primary]`)]);
+    await J0.shellUp(page);
+    check((await api(page, '/llm')).body.defaults.model === 'local/fake-chat' && (await api(page, '/delegate/workspace')).body.enabled === true, 'E: the model and the agent, as with today\'s shell');
+    await page.waitForTimeout(2000);
+    check(await page.locator('bx-agent-dock[open]').count() === 0, `E: ${PREV}'s shell opens no dock either (the sheet leaves it nothing to open)`);
+    const fs1 = await firstScreen(page);
+    check(fs1.screens.length === 1 && fs1.screens[0].mode === 'canvas' && fs1.screens[0].tiles.join(' ') === 'tiles/manager apps/welcome tiles/apidocs tiles/admin',
+      `E: ${PREV}'s root page: the first screen as ever — Canvas, its four tiles (${JSON.stringify(fs1.screens)})`);
+    await page.screenshot({ path: path.join(SHOTS, 'e-old-shell-done-desktop-dark.png') });
+  } finally {
+    for (const c of ctxs) await c.close().catch(() => {});
+    await X.stop();
+  }
+}
+
+async function stateF(browser, check) {
+  const KEY = `sk-fake-${secret()}`;
+  const X = await J0.boot('firstrun-f', { llm: false, insecure: true, fakeKey: KEY });
+  const { ctx, page } = await newPage(browser, 'dark', PHONE);
+  try {
+    await open(page, X);
+    await sheetUp(page);
+    const t = await sheetApi(page);
+    check(t.plan.vault === '' && t.plan.plain === true && t.plan.model === true, 'F: no vault (plaintext): no vault field; no model: page 2 follows');
+    await phoneChecks(page, check, 'F page 1');
+    await page.locator(`${S} #bxfr-id`).tap();
+    await page.fill(`${S} #bxfr-id`, 'fay');
+    await page.fill(`${S} #bxfr-pw`, secret());
+    await page.locator(`${S} [data-primary]`).tap();
+    await page2Up(page);
+    check(/without a vault: the key is kept unencrypted/.test(await text(page, '[data-key-hint]')), 'F: page 2 says where the key is kept without a vault');
+    await page.locator(`${S} [data-provider="other"]`).tap();
+    await phoneChecks(page, check, 'F page 2');
+    await shots(page, 'f-phone-model', { phone: true });
+    await page.fill(`${S} #bxfr-url`, X.fake);
+    await page.fill(`${S} #bxfr-key`, KEY);
+    await page.locator(`${S} [data-primary]`).tap();
+    await page2Up(page, 'pick');
+    await phoneChecks(page, check, 'F page 2, the model');
+    await shots(page, 'f-phone-pick', { phone: true });
+    await Promise.all([page.waitForNavigation({ timeout: 60000 }), page.locator(`${S} [data-primary]`).tap()]);
+    await J0.shellUp(page);
+    const cfg = (await bearer(X, '/llm/config')).body;
+    check(cfg.vault === 'plaintext' && (cfg.upstreams || []).some((u) => u.name === 'local' && u.key && u.key.set) && cfg.defaults.model === 'local/fake-chat', `F: the key kept without a vault, the default set (${cfg.vault})`);
+    await page.waitForTimeout(1000);
+    await page.screenshot({ path: path.join(SHOTS, 'f-first-screen-phone-dark.png') });
+    const fs1 = await firstScreen(page);
+    check(fs1.screens[0].mode === 'tiled' && fs1.screens[0].tiles.join(' ') === 'apps/welcome', 'F: the phone\'s first screen: the welcome tile');
   } finally {
     await ctx.close().catch(() => {});
     await X.stop();
@@ -336,9 +599,9 @@ async function firstRun(browser) {
   const { check, skip, done } = checker('first-run');
   const why = J0.noJourney();
   if (why) { skip(`the first-run sheet: ${why}`); done(); return; }
-  // HARNESS_PART=A…D: that state alone (all.js runs the four apart: each
-  // boots xbinds of its own and leaves nothing to the next)
-  for (const [name, fn] of [['A', stateA], ['B', stateB], ['C', stateC], ['D', stateD]]) {
+  // HARNESS_PART=A…F: that state alone (all.js runs them apart: each boots
+  // xbinds of its own and leaves nothing to the next)
+  for (const [name, fn] of [['A', stateA], ['B', stateB], ['C', stateC], ['D', stateD], ['E', stateE], ['F', stateF]]) {
     if (process.env.HARNESS_PART && process.env.HARNESS_PART !== name) continue;
     const t = Date.now();
     try { await fn(browser, check); } catch (e) { check(false, `${name}: ${redact(e).split('\n').slice(0, 3).join(' ')}`); }
