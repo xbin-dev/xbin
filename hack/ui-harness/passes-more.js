@@ -52,6 +52,7 @@ function register(P) {
   P.agentDecide = require('./passes/agentdecide').agentDecide; // D269: "Deny and tell my agent" on the sheet, a row and a plan's review; group decisions in Waiting for you — select boxes, one conversation's header, the bar's Allow selected / Deny selected, each as its row's own, a refusal said by name; light, 1280 and 430
   P.agentSigninWait = require('./passes/agentsigninwait').agentSigninWait; // D267: a tile agent the workspace agent started comes up signed out — needsSignin, Waiting for you's row, its card's "Use my … sign-in in this session", the restart and the held brief sent once (its own xbind, HARNESS_ISOLATE=1, make sealed)
   P.approvalsUx = require('./passes/approvalsux').approvalsUx; // D250: one approval, one place — the owner's eui session replayed: one card and one control a start, the coding agent, model and mode picked on xbin's sheet as the approval, remembered for a tile, a follow-up continuing the session that is there, the batch, the buttons' roles; light and dark, 1280 and 430 (its own xbind, HARNESS_ISOLATE=1, make sealed)
+  P.welcome = require('./passes/welcome').welcome; // D278: the welcome tile alone on a Tiled screen — the tour plays once and stops, markers and keys, Replay, reduced motion's stills, the notes' pictures under the pointer, deep links, xbin:open-agent (and not without a click), the phone's dock, 360/390 px, the drawn menus against the shell's; stills at 1280, 1600, 390 in both themes
 }
 
 module.exports = { register };

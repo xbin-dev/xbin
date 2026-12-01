@@ -116,6 +116,7 @@ const PASSES = {
   homeChoice: { on: ['iso'] }, approvalHome: { on: ['plain', 'iso'] },
   approvalsUx: { on: ['own'] },
   agentSigninWait: { on: ['own'] },
+  welcome: {}, // D278: the welcome tile's tour, notes and xbin:open-agent
   // three runs on three instances (HARNESS_PART): the faked matrix at each
   // width unisolated (the scripted coding agent is a host path), the real
   // holder isolated
