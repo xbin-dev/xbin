@@ -103,9 +103,10 @@
 .pg-tabs span { display: inline-flex; align-items: center; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--bx-muted); white-space: nowrap; }
 .pg-tabs span.on { color: var(--bx-text); border-bottom-color: var(--bx-accent); }
 .pg-body { position: relative; flex: 1; min-height: 0; }
-.dash, .cfgp { position: absolute; inset: 0; transition: opacity 180ms ease-out, visibility 0s; }
+/* a tab's pane leaves at once and the other fades in: fading both showed one through the other */
+.dash, .cfgp { position: absolute; inset: 0; transition: opacity 160ms ease-out; }
 .dash { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px; }
-.pg.cfg .dash, .pg:not(.cfg) .cfgp { opacity: 0; visibility: hidden; transition: opacity 180ms ease-out, visibility 0s 180ms; }
+.pg.cfg .dash, .pg:not(.cfg) .cfgp { opacity: 0; visibility: hidden; transition: none; }
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .stat { display: flex; flex-direction: column; gap: 5px; padding: 6px 7px; border: 1px solid var(--bx-border); min-width: 0; }
 .stat .ln.lb, .owners .ln.lb { height: 5px; margin: 0; }
@@ -135,6 +136,7 @@
 }
 .note svg { color: var(--bx-muted); }
 .pg.noted .note { opacity: 1; transform: translateY(-50%); }
+.pg:not(.noted) .note { transition: none; } /* it pops in, and is simply gone when the page is connected (no ghost under the bars) */
 .o0 { background: var(--bx-term-blue); } .o1 { background: var(--bx-term-magenta); } .o2 { background: var(--bx-term-cyan); }
 .legend { flex: none; display: flex; gap: 10px; color: var(--bx-muted); white-space: nowrap; overflow: hidden; }
 .legend span { display: inline-flex; align-items: center; gap: 4px; }
