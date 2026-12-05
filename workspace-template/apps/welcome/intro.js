@@ -443,6 +443,7 @@ class Tour {
       root.classList.add('ready');
       return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     });
+    document.fonts?.addEventListener?.('loadingdone', () => this._reserve()); // (a face later than the 3 s wait)
     this._wire();
   }
 
