@@ -14,6 +14,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/delegation"
+	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/term"
 )
 
@@ -431,96 +432,130 @@ func TestWaitingLineIsHeldToItsPersonsRights(t *testing.T) {
 	// the account is read again when it would apply: alice, disabled meanwhile, gets nothing bound (TestWaitingLineEnds)
 }
 
-// A line that takes an admin's rights never waits (review decision): an
-// approval given with a recent sign-in applies now or not at all — it must
-// not reach 24 hours ahead. Such a binding is blocked, with xbind's words
-// for what to do (propose it again once the tile provides the interface),
-// which the agent reads too; and no line of a request to the admins waits.
-func TestAnAdminsLineNeverWaits(t *testing.T) {
+// A line that takes an admin's rights waits only for a person who can apply
+// it themselves (D279 as amended; D243 had it never wait): an admin's own
+// line is approved on Apply's recent sign-in and applied, with their rights
+// as they are then, once the tile provides it. Anyone else's is blocked,
+// with xbind's words for what to do (propose it again once the tile
+// provides the interface), which the agent reads too — never offered to
+// ask an admin; and no line of a request to the admins waits.
+func TestAnAdminsLineWaitsOnlyForWhoCanApplyIt(t *testing.T) {
 	const plan = `[{"kind":"tile.create","args":{"template":"blank","path":"apps/dice"}},{"kind":"agent.start","args":{"tile":"apps/dice","brief":"b","harness":"claude"}},
 		{"kind":"binding.set","args":{"component":"apps/x","slot":"mcp","provider":"apps/dice"}}]`
-	const later = "apps/dice provides no mcp yet, and this binding takes an admin's rights — only a binding between your own tiles may wait for a tile to be built. Propose it again, in a plan of its own, once apps/dice provides mcp"
-	for _, user := range []string{"bob", "alice"} { // an admin; a person who is none
-		t.Run(user, func(t *testing.T) {
-			w := startingWorld(t)
-			w.write(map[string]string{"apps/x/xbin.json": `{"runtime":"go","interfaces":{"mcp":{"kind":"http","service":"mcp","multi":true}}}`})
-			w.rescan()
-			_, cred := w.session(user)
-			_, bob := w.session("bob")
-			cs := w.plan(t, user, plan)
-			l := cs.Items[2]
-			if l.Wait != nil || l.Blocked != later || l.Later != later || !l.Admin || l.NeedsAdmin {
-				t.Fatalf("the workspace's tile bound to a tile still to be built: %+v — want it blocked with xbind's words, not waiting, not to be asked", l)
+	const later = "apps/dice provides no mcp yet, and this binding takes an admin's rights — only a binding you can apply yourself may wait for a tile to be built. Propose it again, in a plan of its own, once apps/dice provides mcp"
+	t.Run("an admin", func(t *testing.T) {
+		w := startingWorld(t)
+		w.write(map[string]string{"apps/x/xbin.json": `{"runtime":"go","interfaces":{"mcp":{"kind":"http","service":"mcp","multi":true}}}`})
+		w.rescan()
+		sid, bob := w.session("bob")
+		w.a.TestAgeSession(sid, 11*time.Minute, 0)
+		cs := w.plan(t, "bob", plan)
+		l := cs.Items[2]
+		if l.Wait == nil || l.Blocked != "" || l.Later != "" || !l.Admin || l.NeedsAdmin || len(l.Effects) != 5 ||
+			l.Effects[3] != "it is applied as you, with an admin's rights, only if you still have them then" {
+			t.Fatalf("the workspace's tile bound to bob's tile still to be built: %+v\n%s", l, strings.Join(l.Effects, "\n"))
+		}
+		if code, body := w.do("POST", "/delegate/changesets/"+cs.ID+"/approve", `{"items":[1,2,3]}`, bob); code != 403 || !strings.Contains(body, `"stepUp":"password"`) {
+			t.Fatalf("an admin's waiting line on an old sign-in: %d %s", code, body)
+		}
+		if done := w.approve(t, cs.ID, `{"items":[1,2,3],"password":"password1"}`, bob); results(done) != "applied,applied,waiting" {
+			t.Fatalf("the plan: %s (%s)", results(done), done.Items[2].Error)
+		}
+		w.dice(diceProvides)
+		if got := w.set(t, "bob", cs.ID).Items[2]; got.Result != delegation.ItemApplied || w.binding("apps/x", "mcp") != "apps/dice" ||
+			w.b.Reg.Workspace().BindingCaps["apps/x"]["mcp"]["apps/dice"] != "reader" {
+			t.Fatalf("once the tile provides mcp: %s (%s), bound %q", got.Result, got.Error, w.binding("apps/x", "mcp"))
+		}
+	})
+	t.Run("a person who is none", func(t *testing.T) {
+		w := startingWorld(t)
+		w.write(map[string]string{"apps/x/xbin.json": `{"runtime":"go","interfaces":{"mcp":{"kind":"http","service":"mcp","multi":true}}}`})
+		w.rescan()
+		_, cred := w.session("alice")
+		_, bob := w.session("bob")
+		cs := w.plan(t, "alice", plan)
+		l := cs.Items[2]
+		if l.Wait != nil || l.Blocked != later || l.Later != later || !l.Admin || l.NeedsAdmin {
+			t.Fatalf("the workspace's tile bound to a tile still to be built: %+v — want it blocked with xbind's words, not waiting, not to be asked", l)
+		}
+		// the agent reads what to do (the words name the line's own tiles and nothing else), not the refusal's own text
+		code, body := w.do("GET", "/delegate/changesets/"+cs.ID, "", agentOf("alice"))
+		if code != 200 || !strings.Contains(body, `"later":"apps/dice provides no mcp yet`) {
+			t.Fatalf("the agent reads: %d %s", code, body)
+		}
+		done := w.approve(t, cs.ID, `{"items":[1,2]}`, cred)
+		if results(done) != "applied,applied,blocked" {
+			t.Fatalf("the plan: %s", results(done))
+		}
+		if code, body := w.do("POST", "/delegate/changesets/"+cs.ID+"/ask", "", cred); code == 200 {
+			t.Fatalf("a line xbind can't apply was sent to the admins: %s", body)
+		}
+		w.dice(diceProvides)
+		if got := w.set(t, "alice", cs.ID).Items[2]; got.Result != delegation.ItemBlocked || w.binding("apps/x", "mcp") != "" {
+			t.Fatalf("after the tile provides mcp: %s, bound %q — nothing waited", got.Result, w.binding("apps/x", "mcp"))
+		}
+		// proposed again once the tile provides it: an admin's line she asks for; no line of the admin's copy waits
+		again := w.plan(t, "alice", `[{"kind":"binding.set","args":{"component":"apps/x","slot":"mcp","provider":"apps/dice"}}]`)
+		if again.Items[0].Wait != nil || again.Items[0].Later != "" || !again.Items[0].NeedsAdmin {
+			t.Fatalf("proposed again: %+v", again.Items[0])
+		}
+		if code, body := w.do("POST", "/delegate/changesets/"+again.ID+"/ask", "", cred); code != 200 {
+			t.Fatalf("ask: %d %s", code, body)
+		}
+		var apply delegation.ChangeSet
+		sets, _ := w.store.ChangeSets("bob")
+		for _, o := range sets {
+			if o.From == "alice" && o.AskOf == again.ID {
+				apply = o
 			}
-			// the agent reads what to do (the words name the line's own tiles and nothing else), not the refusal's own text
-			code, body := w.do("GET", "/delegate/changesets/"+cs.ID, "", agentOf(user))
-			if code != 200 || !strings.Contains(body, `"later":"apps/dice provides no mcp yet`) {
-				t.Fatalf("the agent reads: %d %s", code, body)
-			}
-			done := w.approve(t, cs.ID, `{"items":[1,2],"password":"password1"}`, cred)
-			if results(done) != "applied,applied,blocked" {
-				t.Fatalf("the plan: %s", results(done))
-			}
-			if code, body := w.do("POST", "/delegate/changesets/"+cs.ID+"/ask", "", cred); code == 200 {
-				t.Fatalf("a line xbind can't apply was sent to the admins: %s", body)
-			}
-			w.dice(diceProvides)
-			if got := w.set(t, user, cs.ID).Items[2]; got.Result != delegation.ItemBlocked || w.binding("apps/x", "mcp") != "" {
-				t.Fatalf("after the tile provides mcp: %s, bound %q — nothing waited", got.Result, w.binding("apps/x", "mcp"))
-			}
-			// proposed again once the tile provides it: an ordinary admin's line, applied now, with the admin's sign-in
-			again := w.plan(t, user, `[{"kind":"binding.set","args":{"component":"apps/x","slot":"mcp","provider":"apps/dice"}}]`)
-			if again.Items[0].Wait != nil || again.Items[0].Later != "" || again.Items[0].Blocked != "" || !again.Items[0].Admin {
-				t.Fatalf("proposed again: %+v", again.Items[0])
-			}
-			apply := again
-			if user == "alice" { // she asks; no line of the admin's copy waits
-				if code, body := w.do("POST", "/delegate/changesets/"+again.ID+"/ask", "", cred); code != 200 {
-					t.Fatalf("ask: %d %s", code, body)
-				}
-				sets, _ := w.store.ChangeSets("bob")
-				for _, o := range sets {
-					if o.From == "alice" && o.AskOf == again.ID {
-						apply = o
-					}
-				}
-				if apply.From != "alice" || apply.Items[0].Wait != nil {
-					t.Fatalf("the admin's copy: %+v", apply)
-				}
-			}
-			if out := w.approve(t, apply.ID, `{"items":[1],"password":"password1"}`, bob); results(out) != "applied" || w.binding("apps/x", "mcp") != "apps/dice" {
-				t.Fatalf("the admin applies it now: %s, bound %q", results(out), w.binding("apps/x", "mcp"))
-			}
-		})
-	}
-	// a waiting line that is an admin's, or in a request, can't be made — and one found on disk all the same ends, unbound
+		}
+		if apply.From != "alice" || apply.Items[0].Wait != nil {
+			t.Fatalf("the admin's copy: %+v", apply)
+		}
+		if out := w.approve(t, apply.ID, `{"items":[1],"password":"password1"}`, bob); results(out) != "applied" || w.binding("apps/x", "mcp") != "apps/dice" {
+			t.Fatalf("the admin applies it now: %s, bound %q", results(out), w.binding("apps/x", "mcp"))
+		}
+	})
+	// a waiting line of a request to the admins can't be made — and one found on disk all the same ends, unbound
 	w, _, cs := waitWorld(t, "bob")
-	if _, err := w.store.UpdateChangeSet("bob", cs.ID, func(c *delegation.ChangeSet) error { c.Items[3].Admin = true; return nil }); err != nil {
+	if _, err := w.store.UpdateChangeSet("bob", cs.ID, func(c *delegation.ChangeSet) error { c.From = "alice"; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	w.dice(diceProvides)
-	if got := w.set(t, "bob", cs.ID).Items[3]; got.Result != delegation.ItemCancelled || !strings.Contains(got.Error, "doesn't wait") || w.binding("apps/assistant", "mcp") != "" {
-		t.Fatalf("an admin's line found waiting: %s (%q), bound %q", got.Result, got.Error, w.binding("apps/assistant", "mcp"))
+	if got := w.set(t, "bob", cs.ID).Items[3]; got.Result != delegation.ItemCancelled || got.Error != "a line of a request to the admins doesn't wait: nothing was bound" || w.binding("apps/assistant", "mcp") != "" {
+		t.Fatalf("a request's line found waiting: %s (%q), bound %q", got.Result, got.Error, w.binding("apps/assistant", "mcp"))
 	}
 }
 
-// Nothing but a binding to a tile an earlier line starts a tile agent in
-// can wait: over every kind, with a start before it in every tile it could
-// name, on tiles that exist and tiles the plan makes.
+// Nothing but a binding to a tile an earlier line starts a tile agent in —
+// or of a slot of a tile an earlier line starts one in (D279) — can wait:
+// over every kind, with a start before it in every tile it could name, on
+// tiles that exist and tiles the plan makes. A line that waits is one its
+// person applies themselves: personal, or an admin's line of an admin.
 func TestOnlyABindingWaits(t *testing.T) {
 	w := changeSetWorld(t)
 	planTemplates(t, w)
 	w.write(map[string]string{
-		"apps/empty/xbin.json": `{}`,
-		"apps/asst/xbin.json":  `{"runtime":"go","interfaces":{"mcp":{"kind":"http","service":"mcp","multi":true},"llm":{"kind":"http","service":"openai","multi":true},"net":{"kind":"net"}}}`,
-		"apps/tool/xbin.json":  diceProvides,
+		"apps/empty/xbin.json":  `{}`,
+		"apps/asst/xbin.json":   `{"runtime":"go","interfaces":{"mcp":{"kind":"http","service":"mcp","multi":true},"llm":{"kind":"http","service":"openai","multi":true},"net":{"kind":"net"}}}`,
+		"apps/tool/xbin.json":   diceProvides,
+		"apps/tool-a/xbin.json": diceProvides,
+		"apps/two/xbin.json":    `{"runtime":"go","provides":{"a":{"kind":"http","service":"a"},"b":{"kind":"http","service":"b"}}}`,
+		"apps/exp/xbin.json":    `{"runtime":"go","exposes":{"mcp":{"kind":"http","paths":["/*"]}}}`,
 	})
 	w.rescan()
-	planned := []delegation.PlannedTile{
-		{N: 1, Path: "apps/p-blank", Template: "blank", Owner: "user:bob", Manifest: []byte(`{}`)},
-		{N: 2, Path: "apps/p-asst", Template: "assistant", Owner: "user:bob", Manifest: []byte(`{"interfaces":{"mcp":{"kind":"http","service":"mcp","multi":true},"llm":{"kind":"http","service":"openai","multi":true},"net":{"kind":"net"}}}`)},
+	for tile, owner := range map[string]string{"apps/tool": "user:bob", "apps/tool-a": "user:alice", "apps/two": "user:bob", "apps/exp": "user:bob"} {
+		if err := w.b.Users.SetOwner(tile, owner); err != nil {
+			t.Fatal(err)
+		}
 	}
-	tiles := []string{"apps/empty", "apps/asst", "apps/tool", "apps/x", "apps/pg", "apps/p-blank", "apps/p-asst", "apps/nope"}
+	plannedFor := func(user string) []delegation.PlannedTile {
+		return []delegation.PlannedTile{
+			{N: 1, Path: "apps/p-blank", Template: "blank", Owner: "user:" + user, Manifest: []byte(`{}`)},
+			{N: 2, Path: "apps/p-asst", Template: "assistant", Owner: "user:" + user, Manifest: []byte(`{"interfaces":{"mcp":{"kind":"http","service":"mcp","multi":true},"llm":{"kind":"http","service":"openai","multi":true},"net":{"kind":"net"}}}`)},
+		}
+	}
+	tiles := []string{"apps/empty", "apps/asst", "apps/tool", "apps/tool-a", "apps/two", "apps/exp", "apps/x", "apps/pg", "apps/p-blank", "apps/p-asst", "apps/nope"}
 	var starts []delegation.PlannedStart
 	for i, tile := range tiles {
 		starts = append(starts, delegation.PlannedStart{N: 3 + i, Tile: tile})
@@ -546,49 +581,86 @@ func TestOnlyABindingWaits(t *testing.T) {
 		op(ChangeTileCreate, map[string]any{"template": "blank", "path": a + "/in"})
 		op(ChangeTileCreate, map[string]any{"template": "tool", "path": a})
 	}
-	waits := 0
-	for _, user := range []string{"bob", "alice"} {
+	slotWaits, provideWaits, adminWaits := 0, 0, 0
+	for _, user := range []string{"bob", "alice"} { // an admin; a person who is none
 		p := personP(t, w.partWS, user)
+		planned := plannedFor(user)
+		component := func(path string) *registry.Component {
+			if pt, ok := plannedTile(planned, path); ok {
+				return plannedComponent(pt)
+			}
+			c, _ := w.b.Reg.Component(path)
+			return c
+		}
 		for _, o := range ops {
 			pv, err := w.b.PreviewPlan(p, o, planned, starts)
 			if err != nil || pv.Waits == nil {
 				// and with no start before it, nothing waits at all
 				continue
 			}
-			waits++
 			var body bindingBody
 			_ = json.Unmarshal(o.Args, &body)
 			wt := *pv.Waits
-			if pv.Admin || pv.Blocked != "" {
-				t.Errorf("%s: %s waits though it takes an admin's rights or can't be applied (admin %v, blocked %q)", user, o.Args, pv.Admin, pv.Blocked)
+			if pv.Blocked != "" || pv.Admin && user != "bob" {
+				t.Errorf("%s: %s waits though it can't be applied, or not by its person (admin %v, blocked %q)", user, o.Args, pv.Admin, pv.Blocked)
 			}
 			if o.Kind != ChangeBindingSet || body.Provider == "" || body.Add || wt.Tile != body.Provider || wt.Component != body.Component || wt.Slot != body.Slot ||
-				wt.Kind != "http" || wt.Service == "" || wt.Role != delegation.WaitRole || body.Provider == "xbin:llm" || !pv.Deferred || pv.Pin == "" {
+				wt.Kind != "http" || body.Provider == "xbin:llm" || !pv.Deferred || pv.Pin == "" {
 				t.Errorf("%s: %s %s waits (%+v): only a binding of one slot to one tile, pinned, may", user, o.Kind, o.Args, wt)
+			}
+			if pv.Admin {
+				adminWaits++
+			}
+			if wt.SlotWait() {
+				slotWaits++
+				c, pc := component(wt.Component), component(wt.Tile)
+				_, declared := c.Manifest.Interfaces[wt.Slot]
+				_, exposed := c.Manifest.Exposes[wt.Slot]
+				if declared || exposed {
+					t.Errorf("%s: %s waits for a slot %s already declares", user, o.Args, wt.Component)
+				}
+				if https := httpProvides(pc); len(https) != 1 || pc.Manifest.Provides[https[0]].Service != wt.Service || provideRole(pc.Manifest.Provides[https[0]]) != wt.Role {
+					t.Errorf("%s: %s waits for its slot, bound to %s, which doesn't provide one http interface as pinned (%+v)", user, o.Args, wt.Tile, wt)
+				}
+				continue
+			}
+			provideWaits++
+			if wt.Service == "" || wt.Role != delegation.WaitRole {
+				t.Errorf("%s: %s waits for a provide of no service, or not as reader (%+v)", user, o.Args, wt)
 			}
 			if pc, ok := w.b.Reg.Component(wt.Tile); ok && !providesNone(pc, wt.Service) {
 				t.Errorf("%s: %s waits on %s, which provides %s already", user, o.Args, wt.Tile, wt.Service)
 			}
-			if none, err := w.b.PreviewPlan(p, o, planned, nil); err != nil || none.Waits != nil {
-				t.Errorf("%s: %s waits with no start before it (err %v)", user, o.Args, err)
+		}
+		for _, o := range ops { // with no start before it, nothing waits at all
+			if pv, err := w.b.PreviewPlan(p, o, planned, nil); err == nil && pv.Waits != nil {
+				t.Errorf("%s: %s waits with no start before it", user, o.Args)
 			}
 		}
 	}
-	if waits == 0 {
-		t.Fatal("no line of the corpus waits: the property is checked on nothing")
+	if slotWaits == 0 || provideWaits == 0 || adminWaits == 0 {
+		t.Fatalf("slot waits %d, provide waits %d, an admin's %d: the property is checked on too little", slotWaits, provideWaits, adminWaits)
 	}
 }
 
 // …and through the API, for every kind in every position after a start, for
 // an admin and for a person who is none, proposed and asked of an admin:
-// a line that waits is a person's own binding, and no line of a request waits.
+// a line that waits is a binding its person applies themselves (an admin's
+// only for an admin), and no line of a request waits.
 func TestOnlyAPersonsOwnBindingWaits(t *testing.T) {
-	w := startingWorld(t)
-	w.write(map[string]string{"apps/x/xbin.json": `{"runtime":"go","interfaces":{"mcp":{"kind":"http","service":"mcp","multi":true}}}`,
-		"apps/mine/xbin.json": `{"runtime":"go","interfaces":{"mcp":{"kind":"http","service":"mcp","multi":true}}}`})
-	w.rescan()
-	if err := w.b.Users.SetOwner("apps/mine", "user:alice"); err != nil {
-		t.Fatal(err)
+	// a world for each person and line: a person's agent acts at most 30
+	// times a minute, and a plan refused for that says nothing of waits
+	world := func() *csWorld {
+		w := startingWorld(t)
+		w.write(map[string]string{"apps/x/xbin.json": `{"runtime":"go","interfaces":{"mcp":{"kind":"http","service":"mcp","multi":true}}}`,
+			"apps/mine/xbin.json": `{"runtime":"go","interfaces":{"mcp":{"kind":"http","service":"mcp","multi":true}}}`, "apps/crm/xbin.json": crmProvides})
+		w.rescan()
+		for _, tile := range []string{"apps/mine", "apps/crm"} {
+			if err := w.b.Users.SetOwner(tile, "user:alice"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return w
 	}
 	lines := []string{
 		`{"kind":"binding.set","args":{"component":"apps/x","slot":"mcp","provider":"apps/dice"}}`,
@@ -599,11 +671,13 @@ func TestOnlyAPersonsOwnBindingWaits(t *testing.T) {
 		`{"kind":"org.share","args":{"org":"fin","tile":"apps/dice","level":"read"}}`,
 		`{"kind":"limits.set","args":{"tile":"apps/dice","kind":"memMiB","value":4096}}`,
 		`{"kind":"binding.remove","args":{"component":"apps/mine","slot":"mcp"}}`,
+		`{"kind":"binding.set","args":{"component":"apps/dice","slot":"crm","provider":"apps/crm"}}`, // a slot its tile agent is to declare (D279)
 	}
-	waits := 0
+	waits, slots := 0, 0
 	for _, user := range []string{"bob", "alice"} {
-		_, cred := w.session(user)
 		for i, line := range lines {
+			w := world()
+			_, cred := w.session(user)
 			for _, pos := range []string{"after the start", "before the start"} {
 				dice, asst := fmt.Sprintf("apps/dice-%s-%d-%d", user, i, len(pos)), fmt.Sprintf("apps/asst-%s-%d-%d", user, i, len(pos))
 				l := strings.NewReplacer("apps/dice", dice, "apps/assistant", asst).Replace(line)
@@ -613,6 +687,9 @@ func TestOnlyAPersonsOwnBindingWaits(t *testing.T) {
 					items = `[{"kind":"tile.create","args":{"template":"blank","path":"` + dice + `"}},{"kind":"tile.create","args":{"template":"assistant","path":"` + asst + `"}},` + l + `,` + start + `]`
 				}
 				code, body := w.do("POST", "/delegate/plans", `{"title":"t","items":`+items+`}`, agentOf(user))
+				if code == http.StatusTooManyRequests {
+					t.Fatalf("%s, %s, %s: refused for acting too fast — the test checks nothing past this: %s", user, pos, l, body)
+				}
 				if code != 200 {
 					continue // (a line a plan can't hold on a tile still to be made: nothing to wait)
 				}
@@ -624,7 +701,11 @@ func TestOnlyAPersonsOwnBindingWaits(t *testing.T) {
 						continue
 					}
 					waits++
-					if it.Kind != ChangeBindingSet || it.Admin || it.NeedsAdmin || it.Blocked != "" || pos != "after the start" || it.Wait.Tile != dice {
+					if it.Wait.SlotWait() {
+						slots++
+					}
+					if it.Kind != ChangeBindingSet || it.Admin && user != "bob" || it.NeedsAdmin || it.Blocked != "" || pos != "after the start" ||
+						!it.Wait.SlotWait() && it.Wait.Tile != dice || it.Wait.SlotWait() && (it.Wait.Component != dice || it.Wait.Tile != "apps/crm") {
 						t.Errorf("%s, %s, %s: waits — %+v", user, pos, l, it)
 					}
 				}
@@ -646,7 +727,7 @@ func TestOnlyAPersonsOwnBindingWaits(t *testing.T) {
 							if o.From != "" && (it.Wait != nil || it.Result == delegation.ItemWaiting) {
 								t.Errorf("%s, %s, %s: a line of a request to the admins waits — %+v", user, pos, l, it)
 							}
-							if it.Result == delegation.ItemWaiting && (it.Admin || it.Kind != ChangeBindingSet) {
+							if it.Result == delegation.ItemWaiting && it.Kind != ChangeBindingSet {
 								t.Errorf("%s, %s, %s: an admin's line is waiting — %+v", user, pos, l, it)
 							}
 						}
@@ -664,8 +745,8 @@ func TestOnlyAPersonsOwnBindingWaits(t *testing.T) {
 			}
 		}
 	}
-	if waits == 0 {
-		t.Fatal("nothing waited: the property is checked on nothing")
+	if waits == 0 || slots == 0 {
+		t.Fatalf("%d lines waited, %d for a slot: the property is checked on too little", waits, slots)
 	}
 }
 

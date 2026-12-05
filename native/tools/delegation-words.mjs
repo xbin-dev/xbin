@@ -312,6 +312,16 @@ export const plans = [
   dice({ id: 'pl_waits', state: 'applied' }, (it) => it.map((x) => (x.n === 4 ? { ...x, result: 'waiting', wait: { component: 'apps/assistant', slot: 'mcp', tile: 'apps/dice', kind: 'http', service: 'mcp', role: 'reader', until: '2026-11-17T09:00:00Z' } } : { ...x, result: 'applied' }))),
   dice({ id: 'pl_held', state: 'applied' }, (it) => it.map((x) => (x.n === 4 ? { ...x, result: 'waiting', wait: { component: 'apps/assistant', slot: 'mcp', tile: 'apps/dice', kind: 'http', service: 'mcp', role: 'reader', until: '2026-11-17T09:00:00Z', held: 'apps/dice declares mcp for the role "writer": what you approved is the role reader' } }
     : x.n === 5 ? { ...x, result: 'lapsed', error: 'apps/dice did not provide mcp within 24 hours of the plan being applied: nothing was bound' } : { ...x, result: 'applied' }))),
+  // slot waits (D279): the tile is still to declare the slot — one waiting, one held because it declared it otherwise
+  dice({ id: 'pl_slot_held', state: 'applied' }, (it) => it.map((x) => (x.n === 4 ? { ...x, result: 'waiting', wait: { on: 'slot', component: 'apps/assistant', slot: 'crm', tile: 'apps/crm', kind: 'http', service: '', role: 'reader', until: '2026-11-17T09:00:00Z', held: 'apps/assistant declares crm as a net slot: what you approved is an http slot bound to apps/crm' } }
+    : x.n === 3 ? { ...x, result: 'waiting', wait: { on: 'slot', component: 'apps/assistant', slot: 'llm', tile: 'apps/gw', kind: 'http', service: 'openai', role: 'reader', until: '2026-11-17T09:00:00Z' } } : { ...x, result: 'applied' }))),
+  // an admin's own lines (D279): a binding or an unbinding without a warning starts ticked; a warned one, and another admin kind, unticked
+  { id: 'pl_admin_binds', user: 'ana', agent: 'xbin/wsagent', plan: true, session: 'h1', title: 'Wire the bot', state: 'proposed', created: t('09:20:00'), expires: '2026-11-23T09:20:00Z', items: [
+    { n: 1, kind: 'binding.set', args: {}, line: "Bind apps/bot's crm to apps/crm", admin: true, beforeText: 'not bound', afterText: 'apps/crm, once apps/bot declares crm' },
+    { n: 2, kind: 'binding.remove', args: {}, line: "Unbind apps/bot's old", admin: true },
+    { n: 3, kind: 'binding.set', args: {}, line: "Bind apps/bot's web to the public hostname", admin: true, warnings: ['PUBLIC: anyone on the internet can reach it'] },
+    { n: 4, kind: 'grant.add', args: {}, line: 'Let apps/bot use apps/crm as reader', admin: true },
+  ] },
   // a chain: 3 needs 2 needs 1
   { id: 'pl_chain', plan: true, title: 't', state: 'proposed', created: t('09:00:00'), expires: '2026-11-23T09:00:00Z', items: [{ n: 1, kind: 'tile.create', line: 'a' }, { n: 2, kind: 'binding.set', line: 'b', needs: [1] }, { n: 3, kind: 'agent.start', line: 'c', needs: [2], start: start({ providerName: '', asks: 'yes' }) }] },
   // an admin's copy of another person's request, and an undo set that says what it can't undo
@@ -342,6 +352,11 @@ export const plans = [
       result: 'applied', out: { update: 'proposed', files: 2, tile: 'tiles/apidocs', proposal: 3 } },
     { n: 3, kind: 'builtin.update', args: { id: 'scaffold:tiles/organisations' }, line: "Install the workspace's own page tiles/organisations, which this workspace predates: 1 file", admin: true, result: 'applied', out: { update: 'installed', files: 1, tile: 'tiles/organisations' } },
     { n: 4, kind: 'builtin.update', args: { id: 'tile:odd' }, line: 'Update the builtin tile odd (apps/odd) from v1 to v2', admin: true, result: 'applied', out: { update: 'something-newer', files: 1, tile: 'apps/odd' } }] },
+  // the person's pick of a provider (D280): a line the web offers it on (the app says where), and one applied as picked
+  { id: 'pl_pick', user: 'ana', agent: 'xbin/wsagent', plan: true, title: 'Wire the bot', state: 'proposed', created: t('09:20:00'), expires: '2026-11-23T09:20:00Z', items: [
+    { n: 1, kind: 'binding.set', args: { component: 'apps/bot', slot: 'crm', provider: 'apps/crm' }, line: "Bind apps/bot's crm to apps/crm", pickable: true },
+    { n: 2, kind: 'binding.set', args: { component: 'apps/bot', slot: 'mail', provider: 'apps/mail2' }, line: "Bind apps/bot's mail to apps/mail2", result: 'applied', picked: true,
+      proposed: { component: 'apps/bot', slot: 'mail', provider: 'apps/mail' } }] },
   { id: 'pl_undo', plan: true, undoOf: 'pl_dice', title: 'Undo: A dice tool', state: 'proposed', created: t('09:20:00'), expires: '2026-11-23T09:00:00Z', byHand: ["xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu"],
     items: [{ n: 1, kind: 'binding.remove', args: {}, line: "Unbind apps/assistant's mcp", before: { binding: [{ provider: 'apps/dice' }] }, after: { binding: [] }, beforeText: 'apps/dice', afterText: 'not bound' }] },
 ];
@@ -712,6 +727,8 @@ for (const c of plans) {
     items: c.items.map((it) => ({ tag: W.kindTag(it.kind), known: P.knownKind(it.kind), result: W.resultOf(it), before: W.stateText(it, 'before'), after: W.stateText(it, 'after'), neededBy: P.neededBy(c, it.n),
       start: it.kind === 'agent.start' ? P.startRows(it) : null, briefShown: it.kind === 'agent.start' ? [false, true].map((all) => W.briefShown(P.startRows(it), all)) : null })),
     ticks, words: P.planWords(c, ticks), none: P.planWords(c, []).apply,
+    // the app's words for a pick (D280): its plan sheet's footer line, a picked line's word — only where there is one
+    ...(P.appPickFoot(c) || c.items.some((it) => it.picked) ? { pick: { foot: P.appPickFoot(c), words: c.items.map((it) => P.appPickWord(it)), proposed: c.items.map((it) => (it.picked ? P.proposedOf(it) : '')) } } : {}),
     lines: c.items.map((it) => ({ state: P.lineState(it), can: P.canTick(c, ticks, it), alone: P.canTick(c, [], it), notes: P.lineNotes(c, it),
       off: P.setTick(c, ticks, it.n, false), on: P.setTick(c, ticks, it.n, true) })),
     kept: [c.items.map((it) => it.n), [3, 4, 5], [1, 2, 3], [6]].map((k) => P.keepTicks(c, k)),

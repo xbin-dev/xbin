@@ -101,8 +101,10 @@ mkdir -p apps/thing && $EDITOR apps/thing/index.html
 ```
 
 It appears in the shell sidebar immediately (click to open as a card). To
-**pin** it, add `<bx-frame src="apps/thing"></bx-frame>` inside the
-`<bx-shell>` in `root/index.html` — or frame it from any other component.
+**pin** it to the first screen of people who haven't opened the workspace
+yet, add `<bx-frame src="apps/thing"></bx-frame>` inside the `<bx-shell>`
+in `root/index.html` (its `seed-mode` attribute names that screen's
+layout mode, D277) — or frame it from any other component.
 
 **Create a Go backend component:** `bx new apps/thing --runtime go --expose`
 (scaffolds manifest, view, `backend/main.go`, `go.mod`, `API.md`). Other

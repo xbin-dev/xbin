@@ -67,10 +67,18 @@ public enum PlanWords {
         return item.needs.allSatisfy { ticks.contains($0) || result(c, $0) == "applied" }
     }
 
+    /// The kinds of an admin's line that start ticked on the person's own
+    /// plan when they carry no warning (D279; agent-plan-words.js
+    /// ADMIN_TICKED).
+    public static let adminTicked = ["binding.set", "binding.remove"]
+
     /// The lines ticked when the review opens: never one with a warning,
     /// one that can't be ticked, or one whose needed line isn't ticked —
-    /// and never an admin's line of the person's own plan: ticking it is
-    /// how an admin consents to it. (A request from another person is all
+    /// and never an admin's line of the person's own plan but a binding:
+    /// ticking a grant, a share, a limit, an access or a builtin's update
+    /// is how an admin consents to it, while a binding without a warning
+    /// starts ticked like any line, Apply's recent sign-in its consent
+    /// (D279). (A request from another person is all
     /// admin lines, opened to apply them: those start as any line does.) A
     /// start line that names the person's saved sign-in starts ticked like
     /// any line without a warning — the sign-in is a fact on the line, with
@@ -82,7 +90,7 @@ public enum PlanWords {
         for it in c.items {
             if AgentChoices.warnedStartUnticked, !it.warnings.isEmpty { continue }
             if namesSignin(it), StartWords.truthy(it.start?["signInTrust"]) { continue } // trusting the tile is its own lasting answer
-            if it.admin, !asked { continue }
+            if it.admin, !asked, !adminTicked.contains(it.kind) { continue }
             if canTick(c, ticks: ticks, item: it) { ticks.append(it.n) }
         }
         return ticks
@@ -123,7 +131,7 @@ public enum PlanWords {
     public static func waitingWords(_ c: AdminChangeSet) -> String {
         let n = c.items.filter { $0.result == "waiting" }.count
         guard n > 0 else { return "" }
-        return "\(plural(n, "line")) \(n == 1 ? "waits" : "wait"): xbin applies \(n == 1 ? "it" : "them") by itself once the tile provides what you approved. Rejecting the plan from here cancels \(n == 1 ? "it" : "them")."
+        return "\(plural(n, "line")) \(n == 1 ? "waits" : "wait"): xbin applies \(n == 1 ? "it" : "them") by itself once the tile declares what you approved. Rejecting the plan from here cancels \(n == 1 ? "it" : "them")."
     }
 
     /// The same line as the app's sheet says it. The app shows what waits
@@ -133,7 +141,7 @@ public enum PlanWords {
     public static func waitingWordsInApp(_ c: AdminChangeSet) -> String {
         let n = c.items.filter { $0.result == "waiting" }.count
         guard n > 0 else { return "" }
-        return "\(plural(n, "line")) \(n == 1 ? "waits" : "wait"): xbin applies \(n == 1 ? "it" : "them") by itself once the tile provides what you approved. To cancel \(n == 1 ? "it" : "them"), open this review on the web."
+        return "\(plural(n, "line")) \(n == 1 ? "waits" : "wait"): xbin applies \(n == 1 ? "it" : "them") by itself once the tile declares what you approved. To cancel \(n == 1 ? "it" : "them"), open this review on the web."
     }
 
     /// What the review says under a line, beside xbind's own words.
@@ -281,4 +289,25 @@ public enum PlanWords {
                 waits > 0 ? "\(plural(waits, "line")) \(waits == 1 ? "needs" : "need") an admin and \(waits == 1 ? "was" : "were") not applied." : ""]
             .filter { !$0.isEmpty }.joined(separator: " ")
     }
+
+    // MARK: The person's pick of a provider (D280)
+
+    /// The app shows and applies a plan as proposed: it has no picker. A line
+    /// whose tile the person changed on the web reads `pickWeb`, and the plan
+    /// sheet's footer says where a binding is changed (`appPickFoot`).
+    public static let pickWeb = "changed on the web"
+    public static let pickWebFoot = "A binding can be changed on the web before you apply."
+
+    /// A line the web's review offers Change… on: xbind marks it pickable, it is
+    /// a line of the person's own plan (their agent's — not a request from
+    /// another person, not an undo xbind made) and not decided.
+    public static func pickable(_ c: AdminChangeSet, _ item: AdminChangeSet.Item) -> Bool {
+        c.plan && c.from.isEmpty && !c.agent.isEmpty && item.kind == "binding.set" && item.pickable && item.result.isEmpty
+    }
+
+    /// The word beside a line whose tile the person changed on the web ("" any other).
+    public static func appPickWord(_ item: AdminChangeSet.Item) -> String { item.picked ? pickWeb : "" }
+
+    /// The plan sheet's footer line where a line could be changed on the web ("" none).
+    public static func appPickFoot(_ c: AdminChangeSet) -> String { c.items.contains { pickable(c, $0) } ? pickWebFoot : "" }
 }

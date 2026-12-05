@@ -66,6 +66,7 @@ type AgentLineChecker interface {
 func (s *Server) registerPlanAPI() {
 	s.RegisterAPI("POST /delegate/plans", s.apiPlanNew)
 	s.RegisterAPI("POST /delegate/changesets/{id}/ask", s.apiChangeSetAsk)
+	s.registerPickAPI() // GET …/choices, POST …/describe: the person's pick of a provider (planpick.go, D280)
 }
 
 // lineBlockedForAgent is all an agent is told of why xbind can't apply a
@@ -154,7 +155,8 @@ func (s *Server) setFor(a delegateActor, cs delegation.ChangeSet) delegation.Cha
 			continue
 		}
 		red := delegation.ChangeItem{N: it.N, ChangeOp: it.ChangeOp, Why: it.Why, Line: it.Line, Admin: it.Admin, NeedsAdmin: it.NeedsAdmin,
-			Needs: it.Needs, Deferred: it.Deferred, Result: it.Result, Out: it.Out, Of: it.Of, Later: it.Later, Wait: it.Wait}
+			Needs: it.Needs, Deferred: it.Deferred, Result: it.Result, Out: it.Out, Of: it.Of, Later: it.Later, Wait: it.Wait,
+			Picked: it.Picked, Proposed: it.Proposed} // (its person's pick, D280: what was applied instead of what it proposed)
 		if it.Blocked != "" {
 			red.Blocked = lineBlockedForAgent
 		}
@@ -317,75 +319,120 @@ func nameOK(v string) bool {
 // started are tile agents already running that a line may wait on (an
 // admin's copy of a request: the asker's applied starts).
 func (s *Server) describePlan(person auth.Principal, a planAgent, ops []delegation.ChangeOp, whys []string, started ...delegation.PlannedStart) ([]delegation.ChangeItem, error) {
-	plain := !mayOptInAdmin(person) && !s.devOwner(person) // no admin of anything: an admin's line is never theirs to apply
-	var planned []delegation.PlannedTile
-	items := make([]delegation.ChangeItem, 0, len(ops))
+	d := s.planDescriber(person, a, started...)
 	for i, op := range ops {
-		n := i + 1
-		pv, err := s.previewLine(person, a, op, planned, append(slices.Clone(started), startsOf(items, n, false)...)...)
-		if err != nil {
-			return nil, fmt.Errorf("line %d (%s): %w", n, op.Kind, err)
-		}
-		it := delegation.ChangeItem{ChangeOp: op, Line: pv.Line, Before: pv.Before, After: pv.After, BeforeText: pv.BeforeText, AfterText: pv.AfterText,
-			Effects: pv.Effects, Warnings: pv.Warnings, Blocked: pv.Blocked, Power: pv.Power, Inverse: pv.Inverse, Basis: changeBasis(pv),
-			Admin: pv.Admin, Needs: pv.Uses, Deferred: pv.Deferred, Start: pv.Start, UndoByHand: pv.UndoByHand, Pin: pv.Pin}
-		if pv.Waits != nil {
-			it.Wait = &delegation.ItemWait{PlanWait: *pv.Waits}
-		}
-		it.Later = pv.Later
+		why := ""
 		if i < len(whys) {
-			if it.Why = whys[i]; len(it.Why) > 500 {
-				it.Why = it.Why[:500]
-			}
+			why = whys[i]
 		}
-		// what the conversation may not see comes first: nothing is said of
-		// such a tile, the line's own refusal included — and a person's own
-		// access is never a line of their agent's, whoever describes it
-		// argsLine is the line as its arguments say it — for a kind whose
-		// line is the state behind it (a builtin's files, its verdict), all
-		// a person who may not see that state reads
-		argsLine := pv.Line
-		if op.Kind == delegation.KindBuiltinUpdate {
-			argsLine = delegation.BuiltinArgsLine(op.Args)
+		if err := d.add(op, why); err != nil {
+			return nil, err
 		}
-		refused := false
-		if why := cmpOr(s.lineAgentRefusal(a, pv.Tiles), s.createScopeRefusal(a, pv.Creates), s.accessSelfRefusal(person, a, pv, op)); why != "" {
-			// blocked it stays, whoever reads it: nothing below turns it into
-			// a line to ask an admin for (review of 2026-11-20, (a))
-			it = delegation.ChangeItem{ChangeOp: op, Why: it.Why, Line: argsLine, Blocked: why, Admin: pv.Admin, Needs: pv.Uses, Deferred: pv.Deferred}
-			refused = true
-		}
-		waits := 0 // a line it needs that waits for an admin
-		for _, dep := range it.Needs {
-			if items[dep-1].NeedsAdmin {
-				waits = dep
-			}
-		}
-		// a line only a workspace admin applies is no org admin's either: theirs to ask for (changeset_builtin.go)
-		linePlain := plain || needsWorkspaceAdmin(op) && !person.IsAdmin() && !s.devOwner(person)
-		switch {
-		case refused:
-		case plain && pv.Later != "":
-			// it may not wait, and asking an admin now would ask for something
-			// xbind can't apply: said as it is (the words name the line's own
-			// tiles and nothing else), to be proposed again later
-			it = delegation.ChangeItem{ChangeOp: op, Why: it.Why, Line: pv.Line, Admin: true, Blocked: pv.Later, Later: pv.Later, Needs: pv.Uses}
-		case linePlain && (pv.Admin || waits != 0 && op.Kind != delegation.KindAgentStart):
-			// not theirs to apply — and not theirs to read: the line, and
-			// nothing of the state an admin would see behind it
-			it = delegation.ChangeItem{ChangeOp: op, Why: it.Why, Line: argsLine, Admin: true, NeedsAdmin: true, Needs: pv.Uses}
-		case waits != 0:
-			it.Blocked = fmt.Sprintf("line %d needs an admin first: ask your agent to propose this start again once the tile exists", waits)
-		}
-		if pv.Creates != nil && it.Blocked == "" {
-			c := *pv.Creates
-			c.N = n
-			planned = append(planned, c)
-		}
-		it.N = n // (the store numbers them the same: a later line reads the earlier starts by their numbers)
-		items = append(items, it)
 	}
-	return items, nil
+	return d.items, nil
+}
+
+// planLines is describePlan's state as it goes down a plan's lines: the
+// tiles earlier lines create and the lines described so far — what a line
+// is described after (its plan's own context).
+type planLines struct {
+	s       *Server
+	person  auth.Principal
+	a       planAgent
+	plain   bool // no admin of anything: an admin's line is never theirs to apply
+	started []delegation.PlannedStart
+	planned []delegation.PlannedTile
+	items   []delegation.ChangeItem
+}
+
+func (s *Server) planDescriber(person auth.Principal, a planAgent, started ...delegation.PlannedStart) *planLines {
+	return &planLines{s: s, person: person, a: a, plain: !mayOptInAdmin(person) && !s.devOwner(person), started: started}
+}
+
+// add describes op as the plan's next line, and keeps it.
+func (d *planLines) add(op delegation.ChangeOp, why string) error {
+	it, made, err := d.line(op, why)
+	if err != nil {
+		return err
+	}
+	if made != nil {
+		d.planned = append(d.planned, *made)
+	}
+	d.items = append(d.items, it)
+	return nil
+}
+
+// line describes op as the plan's next line — after the lines described so
+// far — and keeps nothing: the item, and the tile it creates (nil: none).
+func (d *planLines) line(op delegation.ChangeOp, why string) (delegation.ChangeItem, *delegation.PlannedTile, error) {
+	s, person, a, items, plain := d.s, d.person, d.a, d.items, d.plain
+	n := len(items) + 1
+	pv, err := s.previewLine(person, a, op, d.planned, append(slices.Clone(d.started), startsOf(items, n, false)...)...)
+	if err != nil {
+		return delegation.ChangeItem{}, nil, fmt.Errorf("line %d (%s): %w", n, op.Kind, err)
+	}
+	it := delegation.ChangeItem{ChangeOp: op, Line: pv.Line, Before: pv.Before, After: pv.After, BeforeText: pv.BeforeText, AfterText: pv.AfterText,
+		Effects: pv.Effects, Warnings: pv.Warnings, Blocked: pv.Blocked, Power: pv.Power, Inverse: pv.Inverse, Basis: changeBasis(pv),
+		Admin: pv.Admin, Needs: pv.Uses, Deferred: pv.Deferred, Start: pv.Start, UndoByHand: pv.UndoByHand, Pin: pv.Pin}
+	if pv.Waits != nil {
+		it.Wait = &delegation.ItemWait{PlanWait: *pv.Waits}
+	}
+	it.Later = pv.Later
+	if it.Why = why; len(it.Why) > 500 {
+		it.Why = it.Why[:500]
+	}
+	// what the conversation may not see comes first: nothing is said of
+	// such a tile, the line's own refusal included — and a person's own
+	// access is never a line of their agent's, whoever describes it
+	// argsLine is the line as its arguments say it — for a kind whose
+	// line is the state behind it (a builtin's files, its verdict), all
+	// a person who may not see that state reads
+	argsLine := pv.Line
+	if op.Kind == delegation.KindBuiltinUpdate {
+		argsLine = delegation.BuiltinArgsLine(op.Args)
+	}
+	refused := false
+	if why := cmpOr(s.lineAgentRefusal(a, pv.Tiles), s.createScopeRefusal(a, pv.Creates), s.accessSelfRefusal(person, a, pv, op)); why != "" {
+		// blocked it stays, whoever reads it: nothing below turns it into
+		// a line to ask an admin for (review of 2026-11-20, (a))
+		it = delegation.ChangeItem{ChangeOp: op, Why: it.Why, Line: argsLine, Blocked: why, Admin: pv.Admin, Needs: pv.Uses, Deferred: pv.Deferred}
+		refused = true
+	}
+	waits := 0 // a line it needs that waits for an admin
+	for _, dep := range it.Needs {
+		if items[dep-1].NeedsAdmin {
+			waits = dep
+		}
+	}
+	// a line only a workspace admin applies is no org admin's either: theirs to ask for (changeset_builtin.go)
+	linePlain := plain || needsWorkspaceAdmin(op) && !person.IsAdmin() && !s.devOwner(person)
+	switch {
+	case refused:
+	case plain && pv.Later != "":
+		// it may not wait, and asking an admin now would ask for something
+		// xbind can't apply: said as it is (the words name the line's own
+		// tiles and nothing else), to be proposed again later
+		it = delegation.ChangeItem{ChangeOp: op, Why: it.Why, Line: pv.Line, Admin: true, Blocked: pv.Later, Later: pv.Later, Needs: pv.Uses}
+	case linePlain && (pv.Admin || waits != 0 && op.Kind != delegation.KindAgentStart):
+		// not theirs to apply — and not theirs to read: the line, and
+		// nothing of the state an admin would see behind it
+		it = delegation.ChangeItem{ChangeOp: op, Why: it.Why, Line: argsLine, Admin: true, NeedsAdmin: true, Needs: pv.Uses}
+	case waits != 0:
+		it.Blocked = fmt.Sprintf("line %d needs an admin first: ask your agent to propose this start again once the tile exists", waits)
+	}
+	if ps, ok := s.ChangeSets.(PickSlotter); ok && op.Kind == kindBindingSet {
+		// one provider tile to an http slot: its person may pick another on the review (D280, planpick.go)
+		_, no := ps.PickSlot(op, d.planned, pv.Waits != nil && pv.Waits.SlotWait())
+		it.Pickable = no == ""
+	}
+	var made *delegation.PlannedTile
+	if pv.Creates != nil && it.Blocked == "" {
+		c := *pv.Creates
+		c.N = n
+		made = &c
+	}
+	it.N = n // (the store numbers them the same: a later line reads the earlier starts by their numbers)
+	return it, made, nil
 }
 
 // apiPlanNew — POST /delegate/plans {title, items: [{kind, args, why?}]}:
@@ -765,7 +812,7 @@ func (s *Server) askDecided(done delegation.ChangeSet) {
 				mine.Result, mine.Error = delegation.ItemRejected, ""
 			}
 			if it.Result == delegation.ItemWaiting { // an admin approved it, and it waits: where it stands is theirs to read
-				mine.Error = "an admin (" + done.User + ") approved it: xbin applies it by itself once " + it.Wait.Tile + " provides " + it.Wait.Service
+				mine.Error = "an admin (" + done.User + ") approved it: xbin applies it by itself once " + it.Wait.Awaited()
 			}
 			if mine.Result == delegation.ItemRejected || mine.Result == "" {
 				mine.Result, mine.Error = delegation.ItemRejected, "an admin ("+done.User+") left it out"

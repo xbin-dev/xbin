@@ -700,6 +700,11 @@ var sealedRules = map[string]SealedRule{
 	"PUT /delegate/state":                    {Class: SealedNoTile},
 	"GET /delegate/workspace":                {Class: SealedNoTile},
 	"PUT /delegate/workspace":                {Class: SealedNoTile},
+
+	// the person's pick of a provider (D280)
+	"GET /delegate/changesets/{id}/choices":   {Class: SealedNoTile},
+	"POST /delegate/changesets/{id}/describe": {Class: SealedNoTile},
+
 	// agent sessions (handles), the map and the connection view: a handle's
 	// scope narrows what its calls may reach, and every call is still judged
 	// when it runs (a sealed component is in no agent's reach)

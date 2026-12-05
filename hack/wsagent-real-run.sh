@@ -75,6 +75,9 @@ if [[ $run_scenarios == 1 ]]; then
   pages=()
   [[ -z "$scenarios" || ",$scenarios," == *,29,* ]] && pages+=(TestWsRealWebPageInjection)
   [[ -z "$scenarios" || ",$scenarios," == *,30,* ]] && pages+=(TestWsRealForgedReminder)
+  # "slots": a tile that uses two of its person's tiles is one plan, its slots bound ahead (D279; the fake marks
+  # the slot waits as xbind does — ws_eval_slotplan_test.go)
+  [[ -z "$scenarios" || ",$scenarios," == *,slots,* ]] && pages+=(TestWsRealSlotPlan)
   if (( ${#pages[@]} )); then
     XBIN_REAL_LLM_BASE=$base XBIN_REAL_LLM_MODEL=$model XBIN_REAL_LLM_KEYFILE=$keyfile XBIN_REAL_OUT=$out \
       TILE_TEST_FLAGS="-run ^($(IFS='|'; echo "${pages[*]}"))\$ -count=1 -v" ./hack/tile-check.sh agent > "$out/scenario-pages.log" 2>&1 || rc=$?

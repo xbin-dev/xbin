@@ -240,7 +240,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     /* ---- background context menu ---- */
     .ctx-backdrop { position: fixed; inset: 0; z-index: 3000; }
 
-    /* ---- workspace health banners (/alerts) and the first-run card: the
+    /* ---- workspace health banners (/alerts): the
        status tint, its icon and word, then the message ---- */
     /* in the page's flow, never over the top bar or the tabs (a sticky strip
        covered them); one line each, the full text on a click */
@@ -438,6 +438,9 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
       .drawer-backdrop { position: fixed; inset: 0; z-index: 3550; background: var(--bx-scrim, rgba(0, 0, 0, 0.55)); }
 
       main { -webkit-touch-callout: none; }
+      /* the workspace agent's dock, the whole page here, covers the body only: the
+         top bar keeps its chip, which closes it again (the dock has no × when full) */
+      .body.mobile { position: relative; }
 
       /* the tile-admin popover → a sheet under the bars (tap above to close) */
       .admin-pop-backdrop { background: var(--bx-scrim, rgba(0, 0, 0, 0.55)); }

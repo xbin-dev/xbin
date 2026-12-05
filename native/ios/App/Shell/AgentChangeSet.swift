@@ -164,6 +164,10 @@ struct AgentChangeSetSheet: View {
                         .font(.callout).foregroundStyle(XbinColor.danger)
                 }
                 Text(verbatim: plan?.footer ?? w.footer).font(.caption).foregroundStyle(XbinColor.muted)
+                // the app applies a plan as proposed: where a binding's tile can be changed, it says so (D280)
+                if !PlanWords.appPickFoot(s).isEmpty {
+                    Text(verbatim: PlanWords.appPickFoot(s)).font(.caption).foregroundStyle(XbinColor.muted).accessibilityIdentifier("changeset-pick-foot")
+                }
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -249,6 +253,8 @@ struct AgentChangeSetSheet: View {
                         HStack(spacing: 6) {
                             AgentTag(text: DelegationWords.kindTag(item.kind))
                             if !notes.tag.isEmpty { AgentTag(text: notes.tag, symbol: "person.badge.key", tone: "warn") }
+                            // its tile changed on the web's review before it was applied (D280): the line is the binding as applied
+                            if item.picked { AgentTag(text: PlanWords.appPickWord(item)).accessibilityIdentifier("changeset-picked-\(item.n)") }
                         }
                     }
                     Spacer(minLength: 0)
@@ -519,6 +525,8 @@ struct AgentChangeSetSheet: View {
                         if !r.word.isEmpty {
                             AgentTag(text: r.word, symbol: XbinIcons.symbol(r.icon) ?? "", tone: r.tone)
                         }
+                        // applied with the tile the person picked on the web (D280): the line above is the binding as applied
+                        if item.picked { AgentTag(text: PlanWords.appPickWord(item)).accessibilityIdentifier("changeset-picked-\(item.n)") }
                         if !r.text.isEmpty { Text(verbatim: r.text).font(.callout).foregroundStyle(XbinColor.muted) }
                         if item.result == "applied", !item.undoByHand.isEmpty {
                             Text(verbatim: item.undoByHand + ".").font(.caption).foregroundStyle(XbinColor.muted)

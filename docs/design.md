@@ -77,7 +77,8 @@ both themes (Settings → Theme: Light, then Dark) before you call it done.
    their content: show it as they wrote it.
 8. **Flat.** Borders separate things; shadows only lift what floats over
    the page (`--bx-shadow-pop` for menus and popovers). No gradients, glows,
-   blur, glass, illustrations or photographs.
+   blur, glass, illustrations or photographs (the welcome tile's tour is
+   the one exception, below rule 10).
 9. **No brand fields in a tile.** The four field colours (yellow, green,
    magenta, cobalt) belong to the workspace's own chrome: the part tabs on
    system windows, the yellow banner of an elevated mode, the first-run
@@ -87,6 +88,18 @@ both themes (Settings → Theme: Light, then Dark) before you call it done.
     `--bx-dur-panel` with `--bx-ease-out` (all 0 under reduced motion).
     Nothing loops, pulses or shimmers; a "working" label with the elapsed
     time shows progress.
+
+**One exception, the welcome tile's** (D278). Its tour is the workspace's
+one teaching animation: an abstract workspace drawn from blocks and lines
+in the tokens, with the real names of the controls, played as short
+scenes under captions. It plays once, by itself, when it is in view, and
+stops; the person pauses it, steps through its scenes and replays it; it
+holds while the tile or the tab is hidden; under reduced motion it is a
+slideshow of stills. The small pictures on its notes move only under the
+pointer or the keyboard's focus (once as a note opens, on touch), and are
+still glyphs otherwise. It uses no field colour, no gradient and no glow.
+That licence is the welcome tile's alone: no other tile takes it as one
+for an illustration or a loop of its own.
 
 ## Components
 

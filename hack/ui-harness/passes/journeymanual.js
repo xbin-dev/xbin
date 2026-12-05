@@ -4,10 +4,11 @@
 // CALLS a roll_dice tool served by a new MCP tile, on today's shortest path
 // through the real UI — every interaction counted (journey.js).
 //
-// The path: the first-run sheet the login URL lands on (D237) — an account,
-// the vault's passphrase, its quiet button that leaves the workspace agent
-// off (skipping the sheet and finding the vault's banner costs the same:
-// five); a new tile and its own coding agent, told to make it an MCP server
+// The path: the first-run sheet the login URL lands on (D237, D276) — an
+// account, the vault's passphrase by Generate and Copy (the workspace agent
+// is turned on there too, and not used here); the Tile Manager opened from
+// the sidebar (a new workspace's first screen is the welcome tile alone,
+// D277); a new tile and its own coding agent, told to make it an MCP server
 // from /docs/mcp.md (D243: there is no template to stamp one from — the
 // scripted agent writes it, asking before each command); an instance of the
 // agent template; its `mcp` slot bound to the new tile and its `llm` slot (marked
@@ -21,7 +22,7 @@ const { checker, log } = require('../lib');
 const J0 = require('./journey');
 
 const AGENT = 'apps/agent';
-const PERSON = { id: 'ada', name: 'Ada Admin', password: require('crypto').randomBytes(12).toString('base64url') }; // (made per run, never logged)
+const PERSON = { id: 'ada', password: require('crypto').randomBytes(12).toString('base64url') }; // (made per run, never logged)
 
 async function journeyManual(browser) {
   const { check, skip, done } = checker('journey-manual');
@@ -36,7 +37,7 @@ async function journeyManual(browser) {
     const J = J0.journey('manual', () => page);
 
     await J0.firstLogin(J, page, X);
-    await J0.firstRunSheet(J, page, PERSON, { agent: false });
+    await J0.firstRunSheet(J, page, PERSON);
     const me = await (await ctx.request.get(`${X.url}/api/xbin/whoami`)).json();
     check(me.kind === 'user' && me.id === PERSON.id, `the sheet signed this browser in as the new account (${me.id})`);
     const llm = await (await ctx.request.get(`${X.url}/api/xbin/llm/config`)).json();

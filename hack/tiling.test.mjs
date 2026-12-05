@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { clean, leaves, layout, insert, remove, setRatio, swap, rotate, swapSibling, parentOf, pathOf, normalise, fromPaths,
-  same, zoneOf, place, placeRoot, drop, SWAP_ZONE, MAX_DEPTH, MAX_LEAVES } from '../workspace-template/shell/tiling.js';
+  same, zoneOf, place, placeRoot, drop, SWAP_ZONE, MAX_DEPTH, MAX_LEAVES, phoneTile } from '../workspace-template/shell/tiling.js';
 
 const R = { x: 0, y: 0, w: 1600, h: 900 };
 const rectOf = (t, p, r = R) => layout(t, r).rects.get(p);
@@ -184,4 +184,18 @@ test('drop: swap, a half of the screen or of a tile, nothing', () => {
   assert.equal(drop(t, 'a', null), t);
   // the result is a tree clean() keeps as it is
   for (const d of [{ target: 'b', zone: 'top' }, { screen: true, zone: 'left' }]) assert.deepEqual(clean(drop(t, 'c', d)), drop(t, 'c', d));
+});
+
+test('phoneTile: a phone shows the active tile; a window that is no tile keeps the tile under it', () => {
+  const order = ['apps/welcome', 'apps/eui', 'tiles/manager'];
+  assert.equal(phoneTile(order, '', ''), 'apps/welcome', 'nothing active yet: the first');
+  assert.equal(phoneTile(order, 'tile:apps/eui', 'apps/welcome'), 'apps/eui', 'a tile brought to the front');
+  // a tile's terminal window (a pop-up, 'pop:N') or a spawned window to the front: the tile shown stays —
+  // falling back to the first hid the window just opened in the second (a link with a session, the >_ button)
+  assert.equal(phoneTile(order, 'pop:3', 'apps/eui'), 'apps/eui');
+  assert.equal(phoneTile(order, 'spawn:x', 'tiles/manager'), 'tiles/manager');
+  assert.equal(phoneTile(order, 'tile:apps/gone', 'apps/eui'), 'apps/eui', 'a tile of another screen: the one shown');
+  assert.equal(phoneTile(order, 'pop:3', 'apps/closed'), 'apps/welcome', 'the one shown was closed: the first');
+  assert.equal(phoneTile(order, null, undefined), 'apps/welcome');
+  assert.equal(phoneTile([], 'tile:x', 'x'), undefined, 'no tiles: none');
 });

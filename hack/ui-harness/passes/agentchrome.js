@@ -47,7 +47,7 @@
 const { URL, login, closeCtx, shot, checker, log, openShell, usePersonalScreen, openTile, closeTile, sh, settle, fr, waitFor, waitSel } = require('../lib');
 const R = require('./wsagentpage'); // the real holder's plumbing: the scripted model, the note tile, the page's frame
 const { sheetChecks } = require('./agentchrome-sheets');
-const { planChecks } = require('./agentchrome-plan');
+const { planChecks, createdChecks, pickRoute, pickApply } = require('./agentchrome-plan');
 
 const NOW = Date.now();
 const iso = (ms) => new Date(NOW + ms).toISOString();
@@ -117,8 +117,10 @@ async function fakeDelegation(ctx) {
       if (seg[2] === 'reject') { c.state = 'rejected'; return json(route, c); }
       if (seg[2] === 'undo') { const u = { ...changeSet(`u${++S.n}`), title: '', undoOf: c.id, items: c.items.filter((it) => it.result === 'applied').map((it, i) => ({ n: i + 1, kind: it.kind, args: {}, line: `Undo: ${it.line}`, before: it.after, after: it.before })) }; S.changesets.push(u); return json(route, u); }
       if (seg[2] === 'ask') { for (const it of c.items) if (it.needsAdmin && !it.result) it.result = 'asked'; return json(route, c); }
+      if (seg[2] === 'choices' || seg[2] === 'describe') return pickRoute(route, json, c, seg[2], req, body); // the person's pick of a provider (D280; agentchrome-plan.js)
       if (S.refuse) return json(route, { error: 'the agent is stopped', refusal: S.refuse }, 409);
       if (c.plan) { // a plan (agentchrome-plan.js): a line that needs an admin is never the person's to apply; a line marked failsAtApply fails, and what follows is skipped
+        const refused = pickApply(c, body); if (refused) return json(route, refused, 409); // a pick refused as changed, or the line rewritten as picked (D280)
         let failed = false;
         for (const it of c.items) {
           if (it.needsAdmin || it.result === 'asked') continue;
@@ -543,6 +545,7 @@ async function agentChrome(browser) {
     } else check(false, 'dev1 has a tile on their screen to open the menu of');
     await U.ctx.close();
   }
+  for (const [p, wd] of [['1280', 1400], ['430', 390]]) if (!PART || PART === p) await createdChecks(browser, check, { width: wd, iso, fakeDelegation, lib: require('../lib') }); // a tile the person's Apply created opens (D281): Tiled on a desk, a phone
   if (!PART || PART === 'real') await realHolder(browser, check, skip);
   done();
 }

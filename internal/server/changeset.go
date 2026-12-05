@@ -363,11 +363,15 @@ func (s *Server) apiChangeSetApprove(w http.ResponseWriter, r *http.Request) {
 		// (newerKinds) that this client draws as what they are — a line of
 		// one is applied only when it is named here (D246)
 		Knows []string `json:"knows"`
+		// Picks: the person's pick of a binding line's provider on the
+		// review (D280) — {"<n>": {provider, pin}}, the pin …/describe
+		// answered: the line is applied as picked (planpick.go)
+		Picks map[int]planPick `json:"picks"`
 	}
 	if r.ContentLength != 0 {
 		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 		if err := DecodeJSON(r, &body); err != nil {
-			WriteError(w, http.StatusBadRequest, `need {items: [n, …], password?, signin?: [n, …], trust?: [n, …], seen?: {"<n>": {signInId}}}`, delegationDocs)
+			WriteError(w, http.StatusBadRequest, `need {items: [n, …], password?, signin?: [n, …], trust?: [n, …], seen?: {"<n>": {signInId}}, picks?: {"<n>": {provider, pin}}}`, delegationDocs)
 			return
 		}
 	}
@@ -437,9 +441,22 @@ func (s *Server) apiChangeSetApprove(w http.ResponseWriter, r *http.Request) {
 	// agent proposed the line blind and learns of it only whether it was
 	// applied (setFor). A request from another person is an admin's act
 	// too: the step-up.
+	// the person's picks of a provider (D280): each picked line, as it will be
+	// applied — judged below (its step-up, the lines it needs) as that line
+	picked, ok := s.planPicks(w, a.p, cs, chosen, body.Picks)
+	if !ok {
+		return
+	}
+	judged := cs
+	if len(picked) > 0 {
+		judged.Items = slices.Clone(cs.Items)
+		for n, it := range picked {
+			judged.Items[n-1] = it
+		}
+	}
 	stepUp := true
 	if cs.Plan {
-		admin, refusal := planChosen(cs, chosen)
+		admin, refusal := planChosen(judged, chosen)
 		if refusal != "" {
 			WriteError(w, http.StatusBadRequest, refusal, delegationDocs)
 			return
@@ -498,8 +515,13 @@ func (s *Server) apiChangeSetApprove(w http.ResponseWriter, r *http.Request) {
 		refuseDecision(w, refusal, msg)
 		return
 	}
+	// (the store's copy changes only when the results are written)
+	cs.Items = slices.Clone(cs.Items)
 	for n, t := range ticks { // the start lines' sign-in ticks, checked before the claim
 		cs.Items[n-1].SigninUse, cs.Items[n-1].SigninTrust = true, t
+	}
+	for n, it := range picked { // a picked line is rewritten once, as it is applied: the agent reads what was applied, and what it proposed (D280)
+		cs.Items[n-1] = it
 	}
 	s.applyChangeSet(r.Context(), a.p, &cs, chosen)
 	cs, err = s.Delegation.UpdateChangeSet(a.user, id, func(stored *delegation.ChangeSet) error {
@@ -596,30 +618,32 @@ func (s *Server) applyChangeSet(ctx context.Context, approver auth.Principal, cs
 			it.Result, it.Error = delegation.ItemFailed, pv.Blocked
 		case cs.Plan && cs.From == "" && !it.Admin && pv.Admin:
 			it.Result, it.Error = delegation.ItemFailed, "this now takes an admin's rights — it was yours to do when it was proposed: nothing was applied; ask your agent to propose it again"
-		case cs.Plan && cs.From == "" && it.Wait != nil && !it.Admin && pv.Waits == nil && earlyStale(*it, pv):
+		case cs.Plan && cs.From == "" && it.Wait != nil && pv.Waits == nil && earlyStale(*it, pv):
 			// …provided early, but the slot or a warning isn't as proposed: stale, as any changed line (D251 review M1)
 			it.Result, it.Error = delegation.ItemStale, "it changed since the change set was proposed: nothing was applied — ask your agent to propose it again"
-		case cs.Plan && cs.From == "" && it.Wait != nil && !it.Admin && pv.Waits == nil:
+		case cs.Plan && cs.From == "" && it.Wait != nil && pv.Waits == nil:
 			// the tile it waits on provides already: the plan's tile agent, acting without asking (D251), was quicker
 			// than the apply reaching this line. Approved as a line that waits, it is judged as one — by the
 			// watcher, at once (watchWaits): bound if the tile provides exactly what was approved and the slot is
 			// still as proposed (Was: the proposal's), as any waiting line is (planwait.go judgeWait)
 			s.startWaitingAs(it, pv, string(it.Before))
 			s.delegateAudit(delegation.Call{User: cs.User, Agent: cs.Agent, Method: pv.Call.Method, Path: "/api/xbin" + pv.Call.Path, Tile: it.Wait.Component,
-				Class: "changeset:" + it.Kind, Effect: true, Status: http.StatusAccepted, Ticket: cs.ID, Session: cs.Session, Under: "waits", From: cs.From})
+				Class: "changeset:" + it.Kind, Effect: true, Status: http.StatusAccepted, Ticket: cs.ID, Session: cs.Session, Under: "waits", From: cs.From,
+				Picked: it.Picked, Proposed: proposedProvider(*it)})
 			applied++
 			continue
 		case cs.Plan && lineStale(*it, pv), !cs.Plan && changeBasis(pv) != it.Basis:
 			it.Result, it.Error = delegation.ItemStale, "it changed since the change set was proposed: nothing was applied — ask your agent to propose it again"
-		case it.Wait != nil && (it.Admin || pv.Admin || cs.From != ""):
-			// only a person's own binding waits (planwait.go): never an admin's line, never a line of a request
-			it.Result, it.Error = delegation.ItemFailed, "a line that takes an admin's rights doesn't wait: nothing was applied — ask your agent to propose it again once the tile provides what it binds"
+		case it.Wait != nil && cs.From != "":
+			// a line its person applies themselves waits (planwait.go) — never a line of a request to the admins
+			it.Result, it.Error = delegation.ItemFailed, "a line of a request to the admins doesn't wait: nothing was applied — ask your agent to propose it again once "+it.Wait.Awaited()
 		case it.Wait != nil && pv.Waits != nil:
 			// approved, and it waits: xbind applies it by itself once the
 			// tile provides exactly what was approved (planwait.go)
 			s.startWaiting(it, pv)
 			s.delegateAudit(delegation.Call{User: cs.User, Agent: cs.Agent, Method: pv.Call.Method, Path: "/api/xbin" + pv.Call.Path, Tile: it.Wait.Component,
-				Class: "changeset:" + it.Kind, Effect: true, Status: http.StatusAccepted, Ticket: cs.ID, Session: cs.Session, Under: "waits", From: cs.From})
+				Class: "changeset:" + it.Kind, Effect: true, Status: http.StatusAccepted, Ticket: cs.ID, Session: cs.Session, Under: "waits", From: cs.From,
+				Picked: it.Picked, Proposed: proposedProvider(*it)})
 			applied++
 			continue
 		default:
@@ -648,7 +672,8 @@ func (s *Server) applyChangeSet(ctx context.Context, approver auth.Principal, cs
 			}
 		}
 		row := delegation.Call{User: cs.User, Agent: cs.Agent, Method: pv.Call.Method, Path: "/api/xbin" + pv.Call.Path,
-			Class: "changeset:" + it.Kind, Effect: true, Status: resultStatus(it.Result), Refused: it.Error, Ticket: cs.ID, Session: cs.Session}
+			Class: "changeset:" + it.Kind, Effect: true, Status: resultStatus(it.Result), Refused: it.Error, Ticket: cs.ID, Session: cs.Session,
+			Picked: it.Picked, Proposed: proposedProvider(*it)}
 		if cs.From != "" {
 			// an admin applied what another person asked for: the admin's log
 			// says whose request (and whose agent proposed it), and the

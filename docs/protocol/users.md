@@ -375,19 +375,28 @@ POST   /auth-settings/sso/test    admin/xbin:users. probe the provider
 
 ## First run
 
-The first-run sheet (D237; docs/auth.md §Owner login mechanics): the owner
-opens the login URL for the first time and makes their account, sets up
-the vault and turns on their workspace agent in one sheet of xbin's
-chrome. It calls the ordinary routes — `POST /users {id, name, role:
-"admin", password}`, then the swap below, then as the new account `POST
-/vault-unseal {passphrase}` (when the vault isn't set up and the host
-doesn't unseal it; a sealed one is unlocked first, as the token) and, with
-a model connected, `PUT /delegate/workspace {enabled: true, who: "me"}`
-when the switch was never set, or `{who: "me"}` when workspace agents are
-on and nobody has one (nothing where the host's file gives admins or
-everyone one, or an admin set them up already, or the host turns them
-off; docs/protocol/delegation.md) — so each keeps its own rules, refusals
-and audit line.
+The first-run sheet (D237, D276; docs/auth.md §Owner login mechanics):
+the owner opens the login URL for the first time and makes their account,
+sets up the vault, connects a language model when none is in force, and
+gets their workspace agent, in a sheet of xbin's chrome. It calls the
+ordinary routes — `POST /users {id, role: "admin", password}` (no name:
+the account is called by its id), then the swap below, then as the new
+account `POST /vault-unseal {passphrase}` (when the vault isn't set up
+and the host doesn't unseal it; a sealed one is unlocked first, as the
+token); then, only when `GET /llm` says nothing is configured and the
+host's file doesn't hold the connector, its second page: `PUT
+/llm/upstreams/{name} {baseURL, key}`, `GET /llm/v1/models`, `POST
+/llm/upstreams/{name}/test {model}` and `PUT /llm/config {defaults:
+{model}}` (docs/protocol/llm.md; a provider that fails is removed again
+with `DELETE /llm/upstreams/{name}`); last, with a model in force, `PUT
+/delegate/workspace {enabled: true, who: "me"}` when the switch was never
+set, or `{who: "me"}` when workspace agents are on and nobody has one
+(nothing where the host's file gives admins or everyone one, or an admin
+set them up already, or the host turns them off;
+docs/protocol/delegation.md) — so each keeps its own rules, refusals and
+audit line. Nothing here is new surface: the second page is "owed" in the
+browser only (a reload brings it back for that account), never by
+xbind.
 
 ```
 GET    /first-run                 authenticated. {bootstrap}: true only to
@@ -421,8 +430,9 @@ POST   /first-run/session         the owner token's browser session only
                                    login link, its cookie) until an admin
                                    turns token sign-in off (PATCH
                                    /auth-settings {tokenLoginDisabled:
-                                   true}; Admin → Users → sign-in
-                                   security), the token itself (a bearer)
+                                   true}; the admin console's user
+                                   management → sign-in), the token
+                                   itself (a bearer)
                                    until it is rotated (POST
                                    /auth-rotate-token)
 ```

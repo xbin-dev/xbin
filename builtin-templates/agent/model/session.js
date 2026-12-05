@@ -21,7 +21,7 @@ const nextFrame = (f) => (typeof requestAnimationFrame === 'function' ? requestA
 export class Session {
   /**
    * @param {string} base  this backend's prefix (/api/<self>)
-   * @param {object} on    {change(), runs(), gone(id, movedTo?, row?), event(ev), reset(), frame?(fn)} — the
+   * @param {object} on    {change(), runs(), gone(id, movedTo?, row?), lost?(id), event(ev), reset(), frame?(fn)} — the
    *                       page repaints on change; the conversation list takes every event
    * @param {object} opts  {deltas, page}: stream drafts as deltas (API.md "Deltas"), and
    *                       read the open conversation's view in pages of `page` messages
@@ -52,6 +52,8 @@ export class Session {
       event: (ev) => this.apply(ev),
       reset: () => this.reload(),
       state: (s) => { if (home === homeOf(this.sel) && s !== this.conn) { this.conn = s; this.changed(); } },
+      // the open conversation's stream answered 404: it is no more at that home (model/stream.js)
+      lost: (run) => { if (this.sel === run && home === homeOf(run)) this.on.lost?.(run); },
     });
     this.live = new Live(base, feed(''), { deltas: this.deltas });
     this.liveG = twoHomes() ? new Live(base, feed('global'), { deltas: this.deltas, home: 'global' }) : null;

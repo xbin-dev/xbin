@@ -791,6 +791,9 @@ func (b *Broker) apiBindingSet(w http.ResponseWriter, r *http.Request) {
 		}
 		still = func(component func(string) (*registry.Component, bool)) error {
 			if state, why := waitStateIn(component, wait); state != delegation.WaitReady {
+				if wait.SlotWait() { // (pending, under the lock: the slot went)
+					return &waitChanged{cmp.Or(why, wait.Component+" no longer declares "+wait.Slot+" as it was approved")}
+				}
 				return &waitChanged{cmp.Or(why, wait.Tile+" no longer provides "+wait.Service+" as it was approved")}
 			}
 			return nil

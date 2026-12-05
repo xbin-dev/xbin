@@ -43,6 +43,8 @@ export const W = Object.freeze({
   markerOpen: 'open it',
   retryMarker: 'Try again in Waiting for you',
   open: 'Open',
+  // a decided plan's line whose provider the person changed on xbin's review (D280): its line is the binding as applied
+  picked: 'changed by your person',
   reviewStart: 'Review and start…',
   start: 'Start',
   onlyYou: 'Only you can answer.',
@@ -200,8 +202,9 @@ const LINE_WORD = Object.freeze({
 /**
  * planLines(r): a decided plan's lines as its card lists them (cards →
  * requests[].lines: xbind's sentence and the outcome of each) — [{n, text,
- * result, glyph, tone, word, note, open}]; open: it failed, went stale or
- * was skipped. [] for a row that is no decided plan.
+ * result, glyph, tone, word, picked, note, open}]; picked: W.picked for a
+ * line whose provider the person changed on the review (D280), its text
+ * the binding as applied; open: it failed, went stale or was skipped. [] for a row that is no decided plan.
  */
 export function planLines(r) {
   return (Array.isArray(r && r.lines) ? r.lines : []).map((l) => {
@@ -209,7 +212,7 @@ export function planLines(r) {
     // a line that waits: approved, and xbin applies it by itself once its tile provides what was approved
     const [glyph, tone, word] = result === 'waiting' ? ['clock', 'warn', `waits for ${l.waits || 'its tile'}`]
       : LINE_WORD[result] || (l.needsAdmin ? ['lock', 'warn', 'needs an admin'] : l.blocked || result === 'blocked' ? ['lock', 'warn', 'can’t be applied'] : ['xmark', '', result || 'not applied']);
-    return { n: l.n, text: String(l.line || l.kind || ''), result, glyph, tone, word, note: ['failed', 'stale', 'lapsed', 'cancelled'].includes(result) ? String(l.error || '') : '', open: ['failed', 'stale', 'skipped'].includes(result) };
+    return { n: l.n, text: String(l.line || l.kind || ''), result, glyph, tone, word, picked: l.picked ? W.picked : '', note: ['failed', 'stale', 'lapsed', 'cancelled'].includes(result) ? String(l.error || '') : '', open: ['failed', 'stale', 'skipped'].includes(result) };
   });
 }
 

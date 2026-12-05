@@ -106,7 +106,7 @@ const PASSES = {
   journeyManual: { on: ['own'] },
   journeyAgent: { on: ['own'] },
   journeyReal: { all: false, why: 'a real model and a real coding agent (JOURNEY_REAL_*; hack/wsagent-real-run.sh): never scripted' },
-  firstRun: { on: ['own'], parts: { own: ['A', 'B', 'C', 'D'] } }, // its four states, each on xbinds of its own
+  firstRun: { on: ['own'], parts: { own: ['A', 'B', 'C', 'D', 'E', 'F'] } }, // its six states, each on xbinds of its own
   mcpTemplate: { on: ['iso'] },
   agentSavedSignin: {}, agentSigninTrust: {}, agentSigninRows: {}, agentDecide: {},
   // D255: the question before a first session on a tile that isn't only
@@ -116,6 +116,7 @@ const PASSES = {
   homeChoice: { on: ['iso'] }, approvalHome: { on: ['plain', 'iso'] },
   approvalsUx: { on: ['own'] },
   agentSigninWait: { on: ['own'] },
+  welcome: {}, // D278: the welcome tile's tour, notes and xbin:open-agent — every word of its plans the product's (D279, D280)
   // three runs on three instances (HARNESS_PART): the faked matrix at each
   // width unisolated (the scripted coding agent is a host path), the real
   // holder isolated

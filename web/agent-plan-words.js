@@ -60,21 +60,27 @@ export function canTick(cs, ticks, item) {
 /**
  * planTicks(cs): the lines ticked when the review opens — never one with a
  * warning, one that can't be ticked, or one whose needed line isn't ticked;
- * and never an admin's line of the person's own plan: ticking it is how an
- * admin consents to it. (A request from another person is all admin lines,
- * and an admin opened it to apply them: those start as any line does.) A
+ * and never an admin's line of the person's own plan but a binding
+ * (binding.set, binding.remove — ADMIN_TICKED): ticking a grant, a share, a
+ * limit, an access or a builtin's update is how an admin consents to it,
+ * while a binding without a warning is what the plan is for and starts
+ * ticked like any line — Apply's recent sign-in is the consent (D279: the
+ * least manual interaction). (A request from another person is all admin
+ * lines, and an admin opened it to apply them: those start as any line does.) A
  * start line that names the person's saved sign-in starts ticked like any
  * line without a warning: the sign-in is a fact on the line, with its
  * warning, accepted by Apply (D268 as amended — "accepting 6 times is not
  * great"; the footer says how many: signinCount) — unless the line asks for
  * the tile's trust, a separate answer of its own: that one starts unticked.
  */
+/** ADMIN_TICKED: the kinds of an admin's line that start ticked on the person's own plan when they carry no warning (D279). */
+export const ADMIN_TICKED = Object.freeze(['binding.set', 'binding.remove']);
 export function planTicks(cs) {
   const ticks = [], asked = !!(cs && cs.from);
   for (const it of items(cs)) {
     if (CHOICES.warnedStartUnticked && it.warnings && it.warnings.length) continue;
     if (namesSignin(it) && it.start.signInTrust) continue; // trusting the tile is its own lasting answer: theirs to give
-    if (it.admin && !asked) continue;
+    if (it.admin && !asked && !ADMIN_TICKED.includes(it.kind)) continue;
     if (canTick(cs, ticks, it)) ticks.push(it.n);
   }
   return ticks;
@@ -170,7 +176,7 @@ export function closesItself(cs, chosen) {
 /** waitingWords(cs): the results' line about lines that wait for xbin ('' none). */
 export function waitingWords(cs) {
   const n = items(cs).filter((it) => it.result === 'waiting').length;
-  return n ? `${plural(n, 'line')} ${n === 1 ? 'waits' : 'wait'}: xbin applies ${n === 1 ? 'it' : 'them'} by itself once the tile provides what you approved. Rejecting the plan from here cancels ${n === 1 ? 'it' : 'them'}.` : '';
+  return n ? `${plural(n, 'line')} ${n === 1 ? 'waits' : 'wait'}: xbin applies ${n === 1 ? 'it' : 'them'} by itself once the tile declares what you approved. Rejecting the plan from here cancels ${n === 1 ? 'it' : 'them'}.` : '';
 }
 
 /** closingWords: what the results say while they close themselves. */
@@ -245,4 +251,111 @@ export function askedWords(cs) {
   const asked = all.filter((it) => it.result === 'asked').length, waits = all.filter((it) => it.needsAdmin && !it.result).length;
   return [asked ? `${plural(asked, 'line')} ${asked === 1 ? 'was' : 'were'} sent to the workspace's admins. You are told here when one of them decides.` : '',
     waits ? `${plural(waits, 'line')} ${waits === 1 ? 'needs' : 'need'} an admin and ${waits === 1 ? 'was' : 'were'} not applied.` : ''].filter(Boolean).join(' ');
+}
+
+// ---- the person's pick of a binding's provider (D280; docs/protocol/delegation.md §The person's pick of a provider) ----
+
+/**
+ * PICK: the words of the pick — the quiet control at the end of a pickable
+ * line's After row, the list's heading and the marks of its rows, what a
+ * list with nothing else (or more than it shows) says, the line under a
+ * picked one and the way back to the proposed one; and the app's (it has
+ * no picker: a picked line reads "changed on the web", and its plan sheet
+ * says where a binding is changed).
+ */
+export const PICK = Object.freeze({
+  change: 'Change…',
+  heading: 'Bind it to another tile instead',
+  proposed: 'proposed',
+  admin: 'admin',
+  needsAdmin: 'needs an admin',
+  waits: 'waits',
+  blocked: 'can’t be applied',
+  none: 'No other tile here provides what this slot takes.',
+  more: 'More tiles provide it: these are the first 50.',
+  changed: (provider) => `Changed by you — your agent proposed ${provider}`,
+  use: 'Use the proposed one',
+  web: 'changed on the web',
+  webFoot: 'A binding can be changed on the web before you apply.',
+});
+
+/**
+ * pickable(cs, item): line `item` offers Change… — xbind marks it pickable
+ * (a binding of one provider tile to an http slot: never the LLM connector,
+ * a named set, a route, several providers, a remove), it is a line of the
+ * person's own plan (their agent's — not a request from another person, not
+ * an undo xbind made) and not decided.
+ */
+export function pickable(cs, item) {
+  return !!(cs && cs.plan && !cs.from && cs.agent && item && item.kind === 'binding.set' && item.pickable === true && !item.result);
+}
+
+/** proposedOf(item): the provider the agent proposed — of a picked line its own arguments (`proposed`), else the line's. */
+export function proposedOf(item) {
+  const a = (item && (item.picked ? item.proposed : item.args)) || {};
+  return String(a.provider || (Array.isArray(a.providers) && a.providers.length === 1 ? a.providers[0] : '') || '');
+}
+
+/** pickedLine(item): under a line whose provider the person changed (xbind's `picked`), "Changed by you — your agent proposed apps/crm"; '' else. */
+export function pickedLine(item) {
+  return item && item.picked ? PICK.changed(proposedOf(item)) : '';
+}
+
+/**
+ * withPicks(cs, picks): cs as the review shows it — each picked line
+ * (picks: {n: {provider, pin, item}}) replaced by xbind's description of
+ * the binding as picked. What the ticks, the notes and the footer are
+ * judged on.
+ */
+export function withPicks(cs, picks = {}) {
+  if (!cs || !Object.keys(picks || {}).length) return cs;
+  return { ...cs, items: items(cs).map((it) => (picks[it.n] && picks[it.n].item ? { ...picks[it.n].item, n: it.n } : it)) };
+}
+
+/**
+ * pickedTicks(cs, ticks, n): the ticks once line n of cs (as withPicks
+ * shows it) was picked or put back — the tick stays, but a line with a
+ * warning is unticked (the standing rule) and one that can't be ticked
+ * (blocked, not the person's to apply) is unticked with the lines that
+ * need it. A line that was not ticked stays so. untickWarned false: the
+ * proposed line is put back ("Use the proposed one") — its warning was the
+ * person's to read when they ticked it.
+ */
+export function pickedTicks(cs, ticks, n, untickWarned = true) {
+  const it = items(cs)[n - 1];
+  if (!it || !ticks.includes(n)) return ticks;
+  const warned = untickWarned && CHOICES.warnedStartUnticked && it.warnings && it.warnings.length;
+  return warned || !canTick(cs, ticks.filter((x) => x !== n), it) ? setTick(cs, ticks, n, false) : ticks;
+}
+
+/** pickBody(picks, ticks): an Apply's picks — {"<n>": {provider, pin}} of the ticked lines that were picked ({} none). */
+export function pickBody(picks, ticks) {
+  return Object.fromEntries(Object.entries(picks || {}).filter(([n, p]) => p && p.provider && ticks.includes(Number(n))).map(([n, p]) => [n, { provider: p.provider, pin: p.pin }]));
+}
+
+/** pickRow(choice, proposed): a row of the list — {provider, line, marks: [word…], blocked}: the marks separate words, never joined. */
+export function pickRow(c, proposed) {
+  const marks = [c.provider === proposed ? PICK.proposed : '', c.needsAdmin ? PICK.needsAdmin : c.admin ? PICK.admin : '', c.waits ? PICK.waits : '', c.blocked ? PICK.blocked : ''].filter(Boolean);
+  return { provider: String(c.provider || ''), line: String(c.line || ''), marks, blocked: String(c.blocked || '') };
+}
+
+/** appPickWord(item): the app's word beside a picked line (it shows and applies a plan as proposed): "changed on the web"; '' else. */
+export function appPickWord(item) {
+  return item && item.picked ? PICK.web : '';
+}
+
+/** appPickFoot(cs): the app's plan sheet footer line where a line of the person's own plan could be changed on the web; '' else. */
+export function appPickFoot(cs) {
+  return items(cs).some((it) => pickable(cs, it)) ? PICK.webFoot : '';
+}
+
+/**
+ * createdTiles(cs, chosen): the tiles an Apply made in this page created —
+ * the paths (xbind's `out.path`) of its applied tile.create lines among
+ * those chosen. The review hands them to the shell when it closes, which
+ * opens each on the screen in view (D281).
+ */
+export function createdTiles(cs, chosen) {
+  return items(cs).filter((it) => it.kind === 'tile.create' && it.result === 'applied' && (chosen || []).includes(it.n))
+    .map((it) => it.out && typeof it.out.path === 'string' ? it.out.path : '').filter(Boolean);
 }

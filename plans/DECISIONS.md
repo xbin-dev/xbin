@@ -4090,3 +4090,639 @@ here: cut from the old end, never reword.
       under the fold (`SessionsTests.test02`); and the transcript came back
       from a review with the call's card at the window's top edge, where
       the tap was the status bar's scroll-to-top (`AgentReviewTests`).
+
+- **D276 — The first-run flow: a username, Generate for the vault, a
+  language model on a page of its own when the host brings none, the
+  workspace agent as the last step, no skip (2026-12-01; the owner's
+  request of that day; supersedes D237's form, its button pair, "Not now"
+  and the dock opening by itself — D237's routes, its swap, its host
+  preset and its states stand).** The owner: "Your name - change to
+  username, prefill with admin, drop the 'your username is made from it',
+  password - keep, vault - add generate button which adds a copy button.
+  Connect a language model - let's add that to the onboarding flow when
+  (only when) the service isn't started with env supplied LLM (hosted
+  oferring will do that). 'not now' shouldn't be an option", and "Make
+  sure using xbin as a website on mobile is somewhat reasonable at least
+  through onbeoarding to app setup". `web/bx-first-run.js`,
+  `web/first-run-words.js`, `workspace-template/shell/shell-first-run.js`,
+  `bx-shell.js` (the card); docs/auth.md §Owner login mechanics,
+  protocol/users.md §First run, llm.md, install.md, workspace-agent.md,
+  compat.md; hack/first-run.test.mjs; harness pass firstrun (six states).
+  - **Page 1, "Welcome to your workspace".** One field "Username",
+    `admin` to start, selected (typing replaces it). It is the sign-in id;
+    `POST /users` gets no name, so the account is called by its id (the
+    server's default). The rule shows only while the value breaks it, and
+    the client refuses exactly what the server refuses of a new account:
+    the pattern, `owner` and — new here — `root` (`NewIDRefusal`). The
+    label "A password" became "Password", beside "Username". The vault's
+    two fields stay, with **Generate**: five groups of four letters from
+    `a–z 2–9` without `i l o` (31, so 20 letters hold 20·log₂31 ≈ 99.1
+    bits — the brief's "100 bits" needs a 32-letter alphabet, which this
+    one can't be without a letter that reads two ways; uniform by
+    dropping bytes ≥ 248), from `crypto.getRandomValues`, shown in clear
+    text with **Copy** beside it (the Clipboard API; where it is refused,
+    or the page isn't a secure context — a LAN address over http —
+    `execCommand('copy')` on the selected field, and failing that the text
+    stays selected and a line says to copy it from there). A line after
+    Generate says to keep it and that it is typed after each restart; the
+    "cannot be recovered" warning stays; editing by hand stays allowed;
+    the vault's form stays marked not-a-sign-in. One button, "Create my
+    account". The agent box and its two buttons are gone: page 1 says
+    something of the agent only where the host or an admin decided it
+    (host-on — now "…it is in the top bar once you are in", since nothing
+    opens —, host-off, set). The token line and the "left" lines name the
+    admin console's real places (user management → sign-in; vault).
+  - **Page 2, "Connect a language model".** After page 1's steps (the
+    account, the swap, the vault — the key is sealed under the vault, so
+    the order matters), only when `GET /llm` says nothing is configured
+    and `GET /llm/config` doesn't show the host holding the connector
+    (`lockAll`, `*`, or `enabled` locked off): an `XBIN_LLM_CONFIG` file
+    with an upstream — what the hosted offering will use, the owner's "env
+    supplied LLM" — means it never shows (no new variable). Presets only
+    for providers the connector is documented and tested with: **OpenAI**
+    (docs/llm.md's example upstream) and **OpenRouter** (its cost and
+    reasoning reports are read; the SDK's URL tests), then **Other** (a
+    base URL, `https://api.example.com/v1` as the example, no key needed
+    for a local server). The upstream is named after the preset, or the
+    address's host (`api.deepseek.com` → `deepseek`, loopback/IP →
+    `local`). **Connect**: `PUT /llm/upstreams/{name} {baseURL, key}`,
+    then `GET /llm/v1/models` (its `upstream_errors` for this one); a
+    refused key (401/403), an address that answers nothing, a non-list or
+    an empty list is said in place — under the key or the address — and
+    the upstream is taken out again (`DELETE`), so `configured` never
+    reports a provider that failed and the nudges stay true. Then the
+    default model, preselected (the preset's first listed choice, else
+    the newest one chats with — no embeddings, speech, images or dated
+    snapshots — else the list's first), and **Continue**: `POST
+    …/test {model}` (one token: a router whose model list is open to all
+    refuses a wrong key only here — back to the key, said there) and `PUT
+    /llm/config {defaults: {model}}`. No skip. Vault modes: unsealed (the
+    host's or page 1's) — nothing asked; unconfigured (page 1's setup
+    failed) — page 2 asks the passphrase again first, the one typed or
+    generated still in the fields, the failure said; sealed (a restart
+    before page 2 was done) — one field to unlock it first; plaintext
+    (`--insecure-vault`) — the key is stored in the clear (0600, as every
+    secret there) and the key's line says so. No new server surface.
+  - **Owed, in the browser only.** From the swap on, `localStorage
+    xbin-first-run-model = <id>` until a default model is set: the
+    shell's hook mounts the sheet for that account (whoami kind user, the
+    same id, not read-only), which reads what is set — a default model in
+    force or the setting not this account's ends it; a provider in with no
+    default resumes at the model's choice. localStorage, not
+    sessionStorage: a closed tab is still owed. It is no gate of xbind's:
+    an existing workspace never has the mark, and without it today's
+    nudges (the setup steps, the admin alert) are what remain.
+  - **Last: the agent, then the workspace.** `PUT /delegate/workspace`
+    as D237 decided it (never switched: on, for me; on with nobody: me;
+    the host's file: as it says; an admin's: left), read again as the
+    account at the end. Then `location.replace('/')` — the dock no longer
+    opens: the welcome tile leads and shows where the agent is (its
+    rewrite, with a tile→shell `xbin:open-agent`, is a change of its
+    own). The sheet always writes `xbin-first-run = done`, so a D237
+    hook opens nothing either.
+  - **"Not now" and the card.** No skip. A browser that carries the old
+    `xbin-first-run-skipped` gets the sheet again (today's hook ignores
+    it; the sheet removes it); a D237 hook still reads it — fine, it keeps
+    that shell's old path. The shell's "Secure this workspace" card is
+    gone: besides "Not now" it showed only to `--no-auth` with no
+    accounts (where its advice — make an account, turn token sign-in off
+    — was wrong), a root shell framed by another page, and a shell newer
+    than its xbind; install.md taught that manual path and now teaches
+    the sheet.
+  - **Phones.** At ≤ 520 px the sheet is the whole visible area — sized
+    to the visual viewport, so a keyboard shrinks it rather than covering
+    it — with the page's button row pinned at its bottom; fields, pickers
+    and buttons are 16 px (iOS zooms into a smaller field) and 44 px tall
+    there and on coarse pointers; the passphrase gets the whole width,
+    Copy and Generate under it. Its CSS moved under `:root` so the
+    page's `.bx input`/`.bx button` (0,1,1) can't undo it. And on to the
+    app: on a phone the add-a-device panel's QR code can't be scanned by
+    the phone showing it, and its `xbin://enroll` link was a read-only
+    field — on a coarse pointer the panel (`/vendor/bx-pair.js`, the
+    shell's `bx-devices.js` for a classic code) now shows **Open the xbin
+    app on this phone**, a link the app handles (its `xbin` scheme), one
+    tap from the workspace to the app signed in.
+  - **Compatibility.** Same element, no attributes, the same events
+    (`bx-first-run-made {user, agent, left}`); a D237 hook mounts it in
+    the bootstrap state and gets both pages, only a reload during page 2
+    isn't brought back (harness state E: v0.3.89's shell and root page on
+    this xbind). The new hook keeps listening for an old sheet's
+    `bx-first-run-skip` (a downgrade).
+  - **Rejected:** a server-side "model owed" state (a gate an existing
+    workspace could trip on); keeping the failed upstream for the next try
+    (`configured` would lie to the nudges); testing the key at Connect
+    with the preselected model before the person chose (a provider whose
+    preselected model their key can't reach would fail a good key); a
+    copy-only display instead of filling the fields (the owner: the
+    fields, and a Copy beside); more presets (DeepSeek, Gemini…: named in
+    the effort table, but not tested end to end through this flow — Other
+    takes them).
+  - **Open:** the iOS app's own first run (still D237's "not built");
+    `/xbin/llm` keeps its own form (no presets there).
+
+- **D277 — A new workspace's first screen: Tiled, the welcome tile alone,
+  declared by the root page (2026-12-01; the owner: "First screen - right
+  now we show 4 tiles in grid mode. Let's - start in tiled mode, welcome
+  tile only").** `workspace-template/root/index.html` seeds `apps/welcome`
+  alone and says `<bx-shell seed-mode="tiled">`; `_ensureScreen`
+  (bx-shell.js) gives the seeded Home that mode (through `layoutFields`,
+  so only a mode modes.js knows; the seeds keep their two-per-row places,
+  so switching the screen to Canvas shows them on the grid). The
+  attribute, not the shell, says it: the shell and the root page are
+  separate scaffold units of possibly different ages, and a root page
+  without it — every one before — must seed exactly as before (Canvas,
+  two per row). A workspace default screen (D37) still wins, with its own
+  mode. The Tile Manager, API docs and admin console stay in the sidebar
+  and in Open tile. On a phone a Tiled screen is one tile with its
+  switcher strip — which showed the first tile whenever a window that is
+  no tile came to the front: a tile's own terminal window (`pop:N` in
+  zorder's terms), so the `>_` button or a link to a session (the agent's
+  "Sign in…", "Open") on any other tile hid the very window it opened.
+  Found by agentSigninWait at 430 px once the first screen was Tiled;
+  `tiling.js phoneTile` keeps the tile shown last until a tile comes to the
+  front (hack/tiling.test.mjs; the tiled pass opens a tile's window on a
+  phone). Rejected: seeding a workspace default screen at `xbind
+  init` (server state written for every workspace, which an admin would
+  meet as "workspace default" in the share menu); hard-coding Tiled in
+  the shell (an old root page's four seeds would be squeezed into one
+  Tiled screen). The harness's seeded workspace keeps the old Home for its
+  passes through a workspace default screen of the same four tiles
+  (seed.sh), and the journeys open the Tile Manager from the sidebar (one
+  counted click); firstrun.js asserts the new screen on fresh `xbind
+  init`s, and the old root page's in state E.
+
+- **D278 — The welcome tile teaches with the workspace's one animation: a
+  tour that plays once and stops, stepped and replayed by the person, and
+  pictures that move only under the pointer; a tile may ask the shell to
+  open the person's workspace agent, `xbin:open-agent` (2026-12-01;
+  docs/design.md §The rules, docs/protocol.md §Tile ↔ shell messaging,
+  workspace-template/apps/welcome/).** The owner (2026-12-01): a new
+  workspace starts Tiled with the welcome tile alone (another branch), and
+  the tile's main page becomes "a nice slideshow/animation of how to use
+  the workspace, hinting the user at main controls", the area boxes each
+  with "a small mini animation (more abstract) … only animating on-hover",
+  and the phone's web reasonable through onboarding.
+  - **The licence, and its limits.** design.md rule 8 (no illustrations)
+    and rule 10 (motion confirms a change and stops; nothing loops) forbid
+    this in a tile. They are amended for the welcome tile alone, and say
+    no other tile takes it as licence. The tour plays once, by itself,
+    when 55 % of its stage is in view; it holds when that falls under 25 %
+    or the tab is hidden (a frame on another screen reports no
+    intersection) and goes on when back. The hold is its own state, apart
+    from the person's Pause: the button keeps saying Pause while it holds,
+    and a Pause pressed then pauses it (sharing the state flipped the
+    button to Play out of sight, and the next press resumed a tour nobody
+    could see). It never loops. Play / Pause / Replay, twelve step markers
+    (`aria-current="step"`, "Step 2: Ask for an outcome"; on a phone two
+    rows of six beside the glyph, each at least 24 px), the arrow keys,
+    Home and End. Every scene ends on a still that shows the control it
+    teaches (a plan's review, not its aftermath; the tab's Layout lines
+    and Open tile ▸, not only the result), so the markers are a slideshow;
+    under reduced motion that slideshow is all there is — no autoplay, no
+    Play, Next step, nothing moving. The pictures on the notes are still
+    glyphs; they play once on hover or keyboard focus, and once as a note
+    opens (a tap, on touch); never under reduced motion. No field colour:
+    the old "start here" note's cobalt broke rule 9 and is now a plate
+    with its caps bar; no gradient, glow or blur. A sandboxed tile has no
+    storage, so "once" is per load, and only while the stage is in view.
+  - **Abstract, but true to the controls.** The stage is blocks and lines
+    in the tokens (intro-stage.js), with real glyphs (`bx-icons.js`) and
+    the real words of what it teaches; what it doesn't teach is a block.
+    Every drawn label is the shell's or xbin's own and in its order: the
+    tile menu (menus.js; with the agent active, "Ask my agent about this
+    tile" after "Open full page", shell-agent.js), the screen tab's menu
+    (shell-tabs.js, modes.js), the background's and Open tile ▸ (menus.js),
+    the dock and the agent's page ("Workspace agent", "Waiting for you"
+    and its count, the chip's count, "Ask for an outcome…", ws/words.js),
+    a plan's review (bx-agent-changes.js: "xbin" "plan", "Your agent
+    proposes 2 changes", each line's tick, xbind's sentence and kind tag,
+    Before / After, "Needs line 1 — checked again once that exists",
+    Mode, Coding agent, What it will be told, "2 of 2 ticked", Reject all,
+    Ask for changes…, Apply 2 changes…; then "All 2 changes applied",
+    applied, and "Applied. This closes by itself — …";
+    agent-plan-words.js, agent-chrome-words.js, agent-decide-words.js),
+    xbind's sentences ("Create the tile apps/new-users from the template
+    Starter (starter) — yours", "Start a tile agent in apps/new-users —
+    Claude Code, in its mode "auto", which acts without asking", "Bind
+    apps/wbr-bot's crm to apps/new-users"; plan.go, planstart.go,
+    changeset.go), and the cards ("Waiting for your approval ↑ open it",
+    "2 of 2 changes applied" with each line and its outcome, Open;
+    "starting" → "working 0:42" → "finished", Open). On a small stage a
+    long menu drops lines, and a review drops parts of its lines level by
+    level until both its views fit (the agent's quoted reasons first, the
+    binding lines' Before / After last) — never reordering them. The
+    harness pass `welcome` checks the drawn menus against `tileMenuItems`,
+    `canvasMenuItems`, `MODE_INFO` and the literals, and the review and
+    the cards word for word against the chrome's own functions run on the
+    same plan and against xbind's format strings: a renamed control fails
+    it. The invented pages are the example tiles' own (what a tile agent
+    might build): a few words — "New users", Dashboard and Configure, "Per
+    week, by owner", the owners' names, "Not connected. Add the CRM in
+    Configure.", CRM address, API key, Connect, Connected, Total, "Updated
+    just now"; "Weekly review", "Mondays 09:00", the slots crm and slack,
+    "not bound" / "bound", Send now, "Sent to #weekly-review", "Next run
+    Monday 09:00" — and blocks and lines otherwise.
+  - **The scenes, and where they depart from the brief** (as reworked
+    after the owner's reviews of 2026-12-05, below). (1) an empty screen —
+    top bar, sidebar (slack-bridge already the person's own, under
+    *mine*), dotted background, no tile, nothing named — then the pointer
+    fades in and the chip opens the dock (Ctrl+J / ⌘J); (2) an outcome
+    typed into "Ask for an outcome…": a tile that connects to the CRM and
+    charts weekly new users per owner; (3) one plan, your review: the
+    agent says it proposes one plan, its card's marker "Waiting for your
+    approval ↑ open it" (the chip and the dock's header count 1) opens
+    xbin's review over everything, its two lines ticked — create
+    apps/new-users from Starter, start its tile agent with the brief —
+    Apply, the results in place, and it closes itself after 1.8 s; the
+    card lists both lines applied, and the new tile opens on the Tiled
+    screen by itself, alone, as its row appears under *mine* (a phone:
+    in front, under the agent's page); (4) the tile takes shape: its tile agent's card says
+    what it is doing ("Laying out the page", then "Needs the CRM's address
+    and API key: the tile's Configure tab") while the page builds itself
+    in the order its code would — the heading, its Dashboard and Configure
+    tabs, three stat cards still "—", the chart's frame (gridlines,
+    baseline, six week ticks), the legend, the owners' table and rows, and
+    "Not connected. Add the CRM in Configure." where the bars would be:
+    all layout, no data; (5) connect it: half-way, the person opens the
+    tile's own Configure tab, types the CRM's address and the key (dots
+    only, never characters), Connect, "Connected"; back on Dashboard the
+    bars grow from the baseline, the values replace "—", the meters fill
+    — 23 of the page's 25 parts are in place; (6) only now **Open** on the
+    card shows the tile agent's session in the tile's window, its steps
+    arriving while the last parts land (the table's total, "Updated just
+    now") and the card turns finished; its ✕ closes it; (7) ask for the
+    next one: wbr-bot, a weekly business review PDF to Slack every Monday
+    from new-users' numbers through slack-bridge — typed faster, the
+    viewer knows the flow — and a plan of four lines, all ticked: create
+    apps/wbr-bot, start its tile agent, and bind its crm slot to
+    apps/new-users and its slack slot to apps/slack-bridge ahead of the
+    slots, lines that wait; Apply 4 changes…, "All 2 changes applied" and
+    the two that wait, closed by itself; wbr-bot opens beside new-users
+    by Tiled's rule (shell/tiling.js `insert`: the focused tile's space
+    split along its longer side, the new tile second — with the dock open
+    the pane is taller than wide at every stage width, so it lands
+    under); (8) tiles use each other: wbr-bot's page pops in, its slot
+    rows "not bound"; its tile agent says it declared the slots, and xbin
+    applies the two waiting bindings by itself, one after the other — the
+    rows turn bound with the provider beside, the plan's card turns those
+    lines from waiting to applied (the dock stays open for it); (9) on a
+    schedule: the chip closes the dock, Send now — a pulse travels from
+    new-users' chart into the crm row (pulled), the PDF fills in, a pulse
+    leaves the slack row for slack-bridge's row in the sidebar, which
+    lights (pushed: that tile isn't open), then "Sent to #weekly-review"
+    and "Next run Monday 09:00" (the tile's own cron job; no approval);
+    (10) right-click (or ⋯) a tile: its menu; (11) the layout from the
+    **screen tab's** menu, not the background's: on a Tiled screen the
+    background is the 8 px gutter between tiles, and the tab is how a
+    person reaches Layout there; (12) on the Canvas that left (two cards),
+    the background's menu, Open tile ▸ (by name: …, slack-bridge,
+    wbr-bot "open", welcome), a tile opened where the background was
+    clicked. End frame: the workspace at rest, Replay, and "Open my
+    workspace agent" with the other ways in beside it. About 85 s on a
+    desk and on a phone.
+  - **The second example, and the approval flow as a workspace has it
+    (the owner, 2026-12-05).** "Add an example where a second tile is
+    built, wbr-bot … binds to crm and to a preexisting slack-bridge tile.
+    Make sure the approval flow is accurate like in real workspace (ie
+    ideally workspace agent handles binding, user approves)"; then "design
+    with the least manual user interaction principle". So: work that
+    creates or binds is ONE plan (ws_prompt.go, `plan_propose`): the old
+    tour's single "Create the tile" sheet and the brief card's "Review
+    and start…" were the chain of single approvals the agent is told not
+    to use, and are gone with their code. The review is xbin's dialog over
+    the workspace, never inside the dock (a phone's is the whole screen);
+    lines without a warning or an admin's rights start ticked (`planTicks`)
+    — bindings between a person's own tiles are such lines — and the
+    person presses only Apply. A plan's binding of a slot its new tile has
+    not declared yet is a line that waits, applied by xbin once the tile
+    declares the slot (built on another branch, the slot-wait one); a tile a plan
+    creates opens on the screen by itself after Apply, and a binding line
+    carries a quiet Change… (the product's provider pick) — both being
+    built. The words of the waiting lines and Change… sit in one marked
+    block of intro-stage.js (`WAITING`) and their check is a named SKIP
+    until those changes are merged here. A pulse is drawn on a layer of
+    its own over the stage (transform and opacity only) and moves nothing
+    else; a row lights by an overlay's opacity under its words. Two tiles
+    on one screen: each page hides parts when its tile is small — the
+    first keeps its heading and chart, the second its schedule, slots and
+    Send now, and its PDF where it has room (container queries on the
+    tile's body).
+  - **The owner's review (2026-12-05), and the motion rules it set.** The
+    first version opened on a drawing of the welcome tile itself with
+    callouts outlining the parts of the screen ("a bit jank at the
+    start", and the tile nested in itself), opened the new tile's session
+    as soon as it started, had the new tile share the screen with the
+    welcome tile, and built only a bar chart — which isn't how code grows
+    a page. Now the welcome tile is never drawn on the stage (its name
+    stays in the sidebar), the tile agent is shown only once nine tenths
+    of the page is in place, and the page grows part by part, with the
+    step that connects it in the middle. The rules, checked from inside
+    the page every animation frame by the harness pass: nothing the tour
+    does moves or resizes anything outside what animates — the stage, the
+    caption block (as tall as the tallest caption at that width), the
+    step markers and the buttons (Play / Pause / Replay as wide as the
+    longest word; Next step hidden, not removed) keep their boxes from the
+    first frame to the end frame, played or stepped; inside the new tile
+    every part has its final box from the start and pops in place
+    (opacity and a scale from .92, 200 ms, ease-out, staggered; bars grow
+    with `scaleY` from the baseline), and the Configure pane takes the
+    dashboard's box; only `transform` and `opacity` animate, no bounce, no
+    blur. The tour shows once the theme's faces are loaded and starts only
+    after that first frame is painted; the pointer fades in and never
+    jumps while shown. A small card's drawing drops the legend and the
+    owners' table and stacks the Configure fields; the phone closes the
+    agent's page to show the tile (in front once the plan made it), and
+    opens the agent's page again to press Open. Where the key is kept is left unsaid:
+    docs/sdk.md has a tile's settings page post a key to its own backend,
+    which keeps it in the tile's vault, but the tour's tile is anyone's
+    to build.
+  - **A phone's own drawing.** On a phone — a touch screen no wider than
+    820 px (the shell is then its phone layout), or a tile under 520 px on a
+    touch or phone-width screen (the app's page) — the stage draws the
+    shell's phone layout — the tab row,
+    one tile at a time and its switcher, the dock as the page, menus as
+    bottom sheets, the sidebar as a drawer, a touch marker for the pointer
+    — and the captions say tap, press and hold, ⋯. Scenes 11 and 12 there
+    teach the sidebar drawer (another tile opened) and then the tile
+    switcher instead, which needs the tiles: the tab's Layout menu has
+    no long-press on iOS, and a phone shows one tile at a time whatever
+    the layout. A narrow tile on a desktop (a Canvas card of
+    576 × 384) keeps the desktop's drawing, its sidebar folded to its rail,
+    because the controls it teaches are the desktop's; choosing by the
+    tile's width alone drew a phone in a desktop's card, with phone words,
+    too tall to start. A desktop drawing scaled down was rejected: its
+    12 px labels would be 5 px.
+  - **`xbin:open-agent`.** The smallest message: no payload; the shell
+    does what the chip does (the dock, its set-up state for an admin
+    before setup, nothing without a chip) and only opens — about nothing:
+    the chip offers the tile in front as the next message's subject ("About
+    welcome"), and from the welcome tile that would invite the agent to
+    read "make a tile that charts the CRM" as a change to the welcome tile;
+    a tile that asks for the dock is never made its subject. It carries no text — a tile must not put words in
+    the person's mouth — and grants nothing. Gated: `<bx-frame>` passes it
+    on (as `bx-open-agent`) only while the page holds a click's or key's
+    activation (`navigator.userActivation`, which reaches the embedder) and
+    the frame has the focus, at most once a second — so a page can't open
+    the dock by itself, after the person moved elsewhere, or in a loop; a
+    tile can still open it on any click in itself, which is the person's
+    act in that tile. No answer: "opened" would tell any tile whether its
+    viewer has an agent, and "understood" helps only a new welcome tile
+    under an old shell, which the words beside the button cover (the chip,
+    Ctrl+J; the app's own button). Outside a frame (the app, a bare tab)
+    the button isn't offered at all.
+  - **The phone's dock, fixed on the way.** On a narrow screen the dock
+    was `position: absolute; inset: 0` against the page: it covered the
+    top bar, and the full dock has no ×, so the chip that closes it was
+    hidden — the welcome tile's button would have stranded a phone.
+    `.body.mobile` is now its containing block: the dock fills the space
+    under the top bar and the screen tabs, and the agent's button closes
+    it (shell-css.js, one rule).
+  - **Rejected:** a video or GIF (an asset that isn't theme-aware, can't be
+    stepped, has no reduced-motion form and dates with every chrome
+    change); one SVG scaled to the tile (unreadable at 360 px); copying the
+    shell's own elements into the stage (a pixel copy dates, and the
+    shell's elements are chrome, not a tile's to run); a tile-side helper
+    `xbin.openAgent()` (one message, one page using it: not yet).
+  - **Open:** in the xbin app the tour shows the browser's controls (the
+    app has its own; the page says the tour shows the workspace in a
+    browser only by the end frame's words); the Tiled first screen and its
+    seed are the other branch's.
+
+- **D279 — A plan binds a slot its tile is still to declare: one review for
+  a tile that uses other tiles; a binding its person can apply themselves
+  waits, an admin's own included (2026-12-05; the owner: "let's allow plans
+  to pre-approve actions like future binding, such that the user only needs
+  to review one plan, and additional binding approval is only needed when
+  the agent wants to do something not preapproved", and then: "Review
+  should default have bindings preselected, such that user only needs to
+  click accept … generally design with the 'least manual user interaction'
+  principle").** internal/broker plan_slotwait.go (previewSlotWait,
+  slotWaitStateIn), plan.go (waitsOn, the provide wait's admin rule,
+  mayApplyAdmin), netfn.go; internal/delegation (PlanWait.On, Awaited);
+  internal/server planwait.go, changeset.go, plan.go; web/agent-result-words.js
+  (waitWhat), agent-plan-words.js (planTicks, waitingWords) and their Swift
+  ports; the agent template's backend ws_tools_plan.go, ws_plan_slots.go,
+  ws_prompt.go; sdk ChangeSetWait.
+  - **The rule.** D243's provide wait had a mirror xbind refused: "make a
+    bot that reads tile A and posts through tile B" bound the bot's slots
+    before its coding agent had declared them, which was blocked ("does not
+    request an interface slot"), so the person reviewed a second plan once
+    the bot existed. A `binding.set {component, slot, provider}` is now a
+    **slot wait** (`wait.on: "slot"`) when: one provider, no route, not a
+    remove; `component` is a tile an earlier line creates or one that
+    exists, and an earlier line starts a tile agent in it; its manifest
+    (the template's for a planned tile) declares no interface slot and no
+    `exposes` entry of that name; the provider is a tile (existing or
+    planned) with exactly one http provide, not by instance; and its person
+    can apply it themselves (below). It is pinned (`pin`, the wait hashed)
+    to the provider's one http provide as described — `service` (maybe
+    "") and `role` (defaulted as `provideRole`) — and ready when the tile
+    declares an http slot of that name, of no service or the pinned one
+    (`multi` is fine). Held, with xbind's words, for an `exposes` entry of
+    that name, a slot of another kind, another service, or a provider whose
+    http provides changed (count, service, role, instances); pending while
+    the name is absent; gone with either tile, or either made again. Every
+    other rule of a waiting line holds unchanged: the stop and pause rules,
+    the tiles' identities and owners, `Was`, the agent refusals, warnings
+    the person did not see, at most once, 24 hours, cancel and lapse, the
+    bind re-read under the registry's lock (`WithBindWait`), the role
+    recorded in `bindingCaps`, an early declaration judged at once.
+  - **Why exactly one http provide.** The slot is not declared, so nothing
+    says which of a provider's services it wants: with one there is nothing
+    to choose and nothing to pin but that one; with several the person
+    would approve a guess. "Propose it again, in a plan of its own, once
+    apps/bot declares crm" — a binding of a declared slot is judged as
+    ever. Kinds other than http (net, stream) are not bound ahead: they
+    route traffic or open ports, and the plan kinds already bind only http
+    slots.
+  - **Why the role is pinned and capped.** What the person reads is "can
+    call apps/crm as reader" — the role the provider grants now. A provider
+    that widens its role before Apply makes the line stale; one that widens
+    it after the bind gets no more through this binding (`cappedRole`,
+    D243's mechanism): the approval was for that role, not for whatever
+    the provider declares later.
+  - **Who it waits for (amended the same day, for both kinds).** D243 let
+    only a personal binding wait: an admin's approval, given with a recent
+    sign-in, was to apply now or not at all. But a tile an admin makes by
+    hand is the workspace's (resolveCreateOwner), so for the usual solo
+    admin a binding from their agent-made tile to such a tile is an admin's
+    line, and could never be approved ahead — the second review again. A
+    line now waits when its person can apply it themselves: personal, or
+    an admin's line of a workspace admin or an org admin (`mayApplyAdmin`,
+    the test that already decides "not approvable by you"; an org admin's
+    allowance is the handler's to judge when it binds). It is `admin` and
+    waiting, approved with the plan's step-up at Apply like any admin line,
+    and says "it is applied as you, with an admin's rights, only if you
+    still have them then". The approval is safe to give ahead because it is
+    pinned to one exact binding — nothing but that binding can come of it
+    — and the approver's rights are read again when it applies: someone no
+    longer an admin gets nothing bound ("you no longer have the rights this
+    line was approved with"). A line approved as personal that comes to
+    need an admin's rights still ends (no sign-in vouched for those). Never
+    a wait: the LLM connector or a named set (a workspace admin's, spending
+    quota or reaching the network — bound on a slot that is there), a
+    person who would need someone else ("…only a binding you can apply
+    yourself may wait for a tile to be built. Propose it again, in a plan
+    of its own, once …"; never offered to Ask an admin), and any line of a
+    request to the admins, which applies now or not at all.
+  - **Why a two-ended wait doesn't wait.** A slot not declared bound to a
+    tile that provides nothing yet would pin nothing on either side: the
+    approval would be for whatever two coding agents write. A line waits
+    for one tile; the other end must stand when it is described.
+  - **The review starts with bindings ticked** (C). An admin's
+    `binding.set` / `binding.remove` without a warning starts ticked on the
+    person's own plan, as any line: it keeps its `admin` tag and "An admin
+    change — applied as you", and Apply still asks the recent sign-in, which
+    is the consent. A binding is what the plan is for and its line says all
+    of it; every other admin kind (a grant, an org's share, a limit, a
+    person's access, a builtin's update) and every warned line still start
+    unticked — the least manual interaction where the line is plain, a tick
+    of one's own where it isn't. (The owner, asked the same day whether an
+    admin's binding lines should start ticked and be approved ahead:
+    "binding lines start ticked".)
+  - **The workspace agent.** Its tool and prompt say: a slot a tile's agent
+    is still to add goes in the same plan after that `agent.start`; it waits
+    and xbin applies it; a second plan only for what the tile turned out to
+    need beyond that. For a tile it has built that must call another tile,
+    an http interface slot bound in the same plan — the binding is the call
+    grant; `grant.add` is for a target that provides no interface, an
+    admin's line of a later plan (a grant names no tile the plan only
+    creates). Filing a plan, the backend first asks xbind's dry run which
+    lines are slot waits and appends, before xbin's standing lines (D270,
+    still recognised at the brief's end), one paragraph of its own to the
+    brief of the start in that tile: `Add to "interfaces" in this tile's
+    xbin.json, exactly so and keeping what is there: "crm": {"kind":
+    "http"} — these are the slots your person's plan binds. xbin binds each one they approved by itself
+    once the manifest declares it exactly so; until a slot is bound, calls
+    through it fail: show that on the page instead of crashing.` It names
+    no provider and no service, so it stays true whatever the person ticks
+    on the review (an http slot of no service is what every slot wait
+    accepts); what each slot is for is the agent's own text. A dry run
+    that blocks a line files nothing and answers as a dry run does (every
+    filing is described first now, not only one with a slot wait: a plan
+    with a dead line in front of the person was the 2026-11-17 run's
+    complaint). The prompt sat 7 bytes under its 16 KiB budget: the new
+    line ("A tile you build that calls other tiles gets an http slot bound
+    to each, in the same plan (no grant.add).") cost the tool bullet's
+    "a line that waits for the tile agent's provide" and the hook-up's
+    example (the tool's own description and the waited update say both);
+    plan_propose's description stays under its 1100 bytes with the rest of
+    the rule in its `kind` parameter.
+  - **Left out:** binding a slot ahead to several providers (`providers`,
+    `multi`), or with a route; a slot of another kind; letting the person
+    change a binding line's provider on the review, and opening the tiles a
+    plan created after Apply (a follow-up); a slot wait on an admin's copy
+    of a request; no new route, kind or body for `POST /bindings`.
+- **D280 — The person's pick of a binding's provider on the review: a plan's
+  binding of one provider tile can be changed before Apply, and the agent is
+  told what was approved instead (2026-12-05; the owner: "Review should
+  default have bindings preselected, such that user only needs to click
+  accept. User should be able to untick/change proposed/preapproved
+  bindings, such that the agent can see what other binding user approved
+  when that happens, but generally design with the 'least manual user
+  interaction' principle").** internal/server planpick.go (…/choices,
+  …/describe, planPicks, pickPin), changeset.go (approve's picks, the
+  rewritten item, the log rows), plan.go (planLines: a line described in
+  its plan's own context; setFor), planwait.go; internal/broker
+  plan_pick.go (PickSlot, PickProviders); internal/delegation
+  (ChangeItem.Picked, Proposed; Call.Picked, Proposed); web/
+  bx-agent-changes.js, agent-plan-words.js (PICK, pickable, pickedLine),
+  agent-chrome-store.js, agent-chrome-words.js (did); the agent template's
+  ws_tools_plan.go and ws/words.js; sdk ChangeSetItem; the app's
+  DelegationPlanWords.swift and AgentChangeSet.swift.
+  - **The rule.** On the review of the person's own plan, a `binding.set`
+    line that binds one provider tile to an http slot (declared, or a slot
+    wait) carries a quiet `Change…` at the end of its After row: the tiles
+    the slot could take instead, the proposed one marked. Picking one
+    replaces the line with xbind's description of that binding ("Changed by
+    you — your agent proposed apps/crm", with `Use the proposed one`) and
+    re-arms Apply; the tick stays, except that a picked line with a warning
+    is unticked (the standing rule) and one xbind blocks can't be ticked.
+    The pick goes with Apply (`picks: {"<n>": {provider, pin}}`); the line
+    is applied — or starts waiting — as picked, under every rule a line of
+    its kind has, and the item is rewritten once (`args` as applied,
+    `proposed` the agent's, `picked`). The agent's update says, for that
+    line, what was applied and what it proposed, and to tell the tile agent
+    what its slot is bound to now; the plan's card says "changed by your
+    person".
+  - **Why a pick and not "Ask for changes…".** D269's words go back to the
+    agent, which files a new plan, which the person reviews again: two
+    rounds for "bind it to the other CRM". A binding's provider is one
+    choice among tiles xbind can list and describe itself; making it on the
+    review is one click more than accepting, and the agent learns it as a
+    fact of what was applied, not as a request to act on. Anything else —
+    another slot, another tile created, another brief — stays words.
+  - **Why the candidates are what the conversation could name.** A pick is
+    the person's, but the plan is the conversation's: what it binds is
+    reached by the consumer's code and by a tile agent the same plan
+    starts, under that conversation. So a candidate passes the test every
+    tile a line names passes (the person reads it, it is inside the
+    conversation's scope, its orgs' agent rules let the agent in) — a pick
+    is no way past the scope a person gave a conversation — and is not the
+    consumer, and provides http the slot takes (its service; for a slot of
+    none or one still to be declared, at least one http provide). While the
+    conversation is over, nothing is offered (409): its scope can't be read.
+    Each candidate is described as the line would be (admin, waits,
+    blocked with xbind's words); existing tiles only, the proposed one
+    first.
+  - **Why the pin.** The review draws xbind's description of the picked
+    binding; Apply must apply that and nothing else. `…/describe` answers a
+    hash of everything the line shows; at Apply xbind describes it again
+    and refuses the whole Apply (`409 {changed: [n]}`, nothing applied) if
+    it differs, is blocked, isn't the person's to apply, or the tile is no
+    longer a candidate — as every "what the review showed changed" refusal.
+    After the rewrite the ordinary stale check holds the line to the same
+    description up to the moment it applies.
+  - **The person's own session only.** `…/choices` and `…/describe` are
+    never the agent's, its conversation's or its page's (403): the agent
+    never learns the candidates, only what was applied (`picked`,
+    `proposed`), in the reduced view of an admin's line too. The two reads
+    are limited as dry runs are (10 at once a set, one more every 6 s).
+  - **Left out:** a picker in the app (it shows and applies a plan as
+    proposed; a picked line reads "changed on the web", and the plan sheet
+    says a binding can be changed there); picks on an admin's copy of a
+    request (`from`: 400 — a request is applied as asked or not at all);
+    changing a slot's name, a route, the LLM connector, a named set, several
+    providers, `binding.remove`; a planned tile (one an earlier line
+    creates) as a candidate other than the proposed one.
+- **D281 — A tile a plan created opens on the person's screen as the review
+  closes (2026-12-05; the owner's "generally design with the 'least manual
+  user interaction' principle", for the review of D279/D280).** web/
+  bx-agent-changes.js (the tiles an Apply made here: agent-plan-words.js
+  createdTiles, carried on bx-agent-done), bx-agent-dock.js
+  (bx-agent-created {tiles}; a "Create the tile" allowed on its sheet,
+  watched until its request is used); workspace-template/shell/
+  shell-agent.js (openCreated).
+  - **The rule.** When the person applies, in the workspace's shell, a plan
+    (or allows a single "Create the tile") and it creates tiles, the shell
+    opens each on the screen in view, as a click on its sidebar row would —
+    Tiled places it beside the tile in focus (tiling.js), on a phone it is
+    the tile in front — once the review has closed; the dock stays as it
+    is. Only for an Apply made in that page and only the tiles that Apply
+    created; never a line xbind applies later by itself, a set applied
+    elsewhere and merely opened here, a tile already on the screen, or the
+    standalone `/xbin/agent` (it has no screen).
+  - **Why.** After Apply the person's next step was always the same: find
+    the new tile in the sidebar and click it. The plan already named the
+    tile and the person had just approved making it; the click added
+    nothing but a search. The review closing is the moment: the results
+    have been seen (a failure keeps the review open, and the tile then
+    opens when the person closes it).
+  - **Why shell-side, and only the person's own Apply.** The trusted chrome
+    knows the outcome (xbind's `out.path` of the applied `tile.create`
+    lines, or that a single creation's request was used), but what is on
+    the screen and how a tile opens is the shell's — its layouts, its
+    screens, an org screen in view mode opening on the person's own. So the
+    dock says which tiles with one composed event (`bx-agent-created
+    {tiles}`) and the shell opens them with its own open-tile path; a shell
+    from before it doesn't listen and nothing breaks (scaffold units are
+    additive). Opening is tied to the click that applied, in that page: a
+    line that waits and is applied later, an Apply from the app or another
+    tab, would move tiles under a person who is doing something else. A
+    single creation is made by the agent's call under its ticket, a moment
+    after the person's Allow: the dock watches that request until xbind
+    says it was used (at most its 15 minutes), and the shell reads its
+    components again until the tile is listed (15 s).
+  - **Left out:** opening a tile a tile agent's own work creates; focusing
+    the new tile's window or its tile agent's session; closing the dock on
+    a phone (the person closes it with the agent's button, as ever).

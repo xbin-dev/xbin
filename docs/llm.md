@@ -25,7 +25,23 @@ The optional `llm-gw` tile is unchanged and still works. A tile binds its
 
 ## Setting it up (admins)
 
-Open **`/xbin/llm`** — or the admin console's **workspace → LLM**, which is
+**On a new workspace, the first-run sheet does it** (D276): when no model
+is in force, its second page, *Connect a language model*, asks the owner
+for a provider — **OpenAI**, **OpenRouter** (the two this page's examples
+and the connector's tests use), or **Other**, any OpenAI-compatible base
+URL (a local server needs no key) — and its API key, connects (the
+upstream is named after the provider: `openai`, `openrouter`, or the
+address's host — `local` for a loopback or IP address), lists the
+provider's models and sets the default model the owner picks, one
+preselected; a refused key, an address that answers nothing or an empty
+list is said in place and nothing of it is kept. It uses the routes below
+(`PUT /llm/upstreams/{name}`, `GET /llm/v1/models`, `POST
+…/test`, `PUT /llm/config`) and keeps the key in the vault, which it sets
+up or opens first when it can't hold one yet. It has no skip, and it never
+shows where the host's file (§The host's file) brings a model — a hosted
+workspace's start ([auth.md §Owner login mechanics](/docs/auth.md#owner-login-mechanics)).
+
+Afterwards, or on a workspace made before it: open **`/xbin/llm`** — or the admin console's **workspace → LLM**, which is
 the same page — or use `bx llm`. Until a provider exists, the admin console
 shows one card, *Set up an LLM for this workspace*, that leads there, and
 an admin's shell a banner saying the same (admins only; **dismiss** — in

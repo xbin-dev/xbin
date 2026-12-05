@@ -394,6 +394,7 @@ tile → frame   xbin:window   {id, spec}              request a pop-out window
 tile → frame   xbin:window-close {id}                close a window it opened
 tile → frame   xbin:open-deployments {tile}          open another tile's Deployments panel
 tile → frame   xbin:open-session {id, tile, session} show one of the viewer's sessions in its tile's window (D229)
+tile → frame   xbin:open-agent {}                    open the viewer's workspace agent, as its top-bar chip does (D278)
 tile → frame   xbin:meta     {meta: {title?, icon?, badge?}}  the page's title, icon and badge for its window (D194)
 tile → parent  xbin:scroll-focus {}                  the pointer entered this document (cosmetic)
 tile → frame   xbin:contextmenu {x, y, selection, html} a right-click: the shell's tile menu (Copy first with a selection)
@@ -442,6 +443,25 @@ active, so a page cannot navigate the workspace by itself. The answer is
 `xbin:reply {id, result}`: whether the request was taken. The window lists
 the viewer's own sessions, so the message grants nothing; the xbin app has
 no terminal window and never answers.
+
+`xbin:open-agent` (D278; the welcome tile's "Open my workspace agent")
+asks the shell to do what a click on the top bar's workspace agent chip
+does: open the viewer's dock — its set-up steps for an admin before
+workspace agents are set up — and nothing where the viewer has no chip.
+It opens only; a dock that is open stays as it is. It opens the dock about
+nothing: the tile that asked is not offered as the subject of the next
+message (the chip, pressed while a tile is in front, offers that tile). It
+carries nothing:
+no text goes into the agent's message box (a page must not put words in
+the person's mouth) and it grants nothing. `<bx-frame>` passes it on, as
+the DOM event `bx-open-agent {from}`, only for the person's own act in
+that tile — the page still holds the activation of a click or key, which
+reaches the embedder too (`navigator.userActivation`), and the tile's
+frame has the focus — and at most once a second, so a page can't open
+the dock by itself or keep opening it. There is no answer. A shell from
+before it ignores the message, and so does the xbin app (a tile's page is
+no frame there): a page that offers the control says the other ways in
+beside it — the chip, Ctrl+J (⌘J), or in the app the agent's own button.
 
 `xbin:copy` (D199; `xbin.copy({text, html})`) asks the embedding page to
 write the person's clipboard — a sandboxed tile has none of its own. Text

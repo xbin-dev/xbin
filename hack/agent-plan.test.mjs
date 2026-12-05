@@ -26,11 +26,17 @@ test('what starts ticked: never a warned line, an admin\'s line of one\'s own pl
   assert.equal(W.lineNotes(cs, cs.items[2]).tag, 'admin');
   assert.equal(W.lineNotes(cs, cs.items[2]).why, 'An admin change — applied as you.');
   assert.equal(W.lineNotes(cs, cs.items[0]).why, '');
-  // …and it starts unticked with no warning too, with what needs it
+  // …an admin's line of another kind than a binding starts unticked with no warning too, with what needs it
   const plain = dice();
-  plain.items[2].warnings = undefined;
+  plain.items[2] = { ...plain.items[2], kind: 'grant.add', line: 'Let apps/assistant use apps/x as reader', warnings: undefined };
   plain.items[3].needs = [1, 2, 3];
   assert.deepEqual(W.planTicks(plain), [1, 2, 5]);
+  // …and an admin's binding with no warning starts ticked, like any line (D279): Apply's recent sign-in is the consent
+  const bind = dice();
+  bind.items[2].warnings = undefined;
+  bind.items[3].needs = [1, 2, 3];
+  assert.deepEqual(W.planTicks(bind), [1, 2, 3, 4, 5]);
+  assert.equal(W.lineNotes(bind, bind.items[2]).why, 'An admin change — applied as you.', 'it keeps its admin note');
   // a warned creation: what needs it starts unticked with it
   const warned = dice();
   warned.items[0].warnings = ['PUBLIC: x'];
@@ -151,7 +157,7 @@ test('a line that waits: approved, xbin\'s to apply — the review closes itself
   ['applied', 'applied', 'applied', 'waiting', 'applied'].forEach((r, i) => { cs.items[i].result = r; });
   cs.items[3].wait = { component: 'apps/assistant', slot: 'mcp', tile: 'apps/dice', kind: 'http', service: 'mcp', role: 'reader', until: '2026-11-17T10:00:00Z' };
   assert.equal(W.closesItself(cs, [1, 2, 3, 4, 5]), true, 'nothing is left for the person to do');
-  assert.equal(W.waitingWords(cs), '1 line waits: xbin applies it by itself once the tile provides what you approved. Rejecting the plan from here cancels it.');
+  assert.equal(W.waitingWords(cs), '1 line waits: xbin applies it by itself once the tile declares what you approved. Rejecting the plan from here cancels it.');
   assert.deepEqual([C.resultOf(cs.items[3]).word, C.resultOf(cs.items[3]).tone], ['waiting', 'warn']);
   assert.equal(C.resultOf(cs.items[3]).text, 'xbin applies it by itself once apps/dice provides mcp; nothing is bound until then.');
   const now = Date.parse('2026-11-16T10:00:00Z');
@@ -168,4 +174,97 @@ test('a line that waits: approved, xbin\'s to apply — the review closes itself
   assert.deepEqual([C.resultOf(cs.items[3]).word, C.resultOf(cs.items[3]).text], ['lapsed — never applied', cs.items[3].error]);
   assert.equal(C.needs({ changesets: [cs] }, now).length, 0);
   assert.equal(W.waitingWords(cs), '');
+});
+
+test('an admin\'s bindings start ticked, every other admin kind and every warned line unticked (D279)', () => {
+  const line = (n, kind, o = {}) => ({ n, kind, line: `line ${n}`, admin: true, ...o });
+  const cs = { id: 'a', plan: true, state: 'proposed', items: [
+    line(1, 'binding.set'), line(2, 'binding.remove'), line(3, 'binding.set', { warnings: ['PUBLIC: x'] }), line(4, 'grant.add'), line(5, 'grant.revoke'),
+    line(6, 'org.share'), line(7, 'limits.set'), line(8, 'access.set'), line(9, 'builtin.update'), line(10, 'binding.set', { needsAdmin: true }),
+    line(11, 'binding.set', { needs: [4] }), line(12, 'tile.create', { admin: false }),
+  ] };
+  assert.deepEqual(W.planTicks(cs), [1, 2, 12], 'a binding that needs an unticked line waits for it; one that needs an admin is never ticked');
+  assert.deepEqual([...W.ADMIN_TICKED], ['binding.set', 'binding.remove']);
+  // a request from another person: all its lines start as any line does
+  assert.deepEqual(W.planTicks({ ...cs, from: 'bob' }), [1, 2, 4, 5, 6, 7, 8, 9, 11, 12]);
+});
+
+test('what a waiting line waits for: a provide, or a slot its tile is still to declare (D279)', () => {
+  const R = C;
+  const until = '2026-12-06T10:00:00Z';
+  const provide = { component: 'apps/assistant', slot: 'mcp', tile: 'apps/dice', kind: 'http', service: 'mcp', role: 'reader', until };
+  const slot = { on: 'slot', component: 'apps/bot', slot: 'crm', tile: 'apps/crm', kind: 'http', service: '', role: 'reader', until };
+  assert.equal(R.waitWhat(provide), 'apps/dice provides mcp');
+  assert.equal(R.waitWhat(slot), 'apps/bot declares the slot crm');
+  assert.equal(R.waitText({ result: 'waiting', wait: slot }), 'xbin applies it by itself once apps/bot declares the slot crm; nothing is bound until then.');
+  assert.equal(R.waitText({ result: 'waiting', wait: { ...slot, held: 'apps/bot declares crm as a net slot: what you approved is an http slot bound to apps/crm' } }),
+    'Not bound — apps/bot declares crm as a net slot: what you approved is an http slot bound to apps/crm. xbin applies it once apps/bot declares the slot crm as you approved it.');
+  assert.equal(R.waitText({ result: 'waiting', wait: provide }), 'xbin applies it by itself once apps/dice provides mcp; nothing is bound until then.', 'a provide wait reads as before');
+  const decided = { id: 'p', plan: true, state: 'applied', decided: '2026-12-05T10:00:00Z', created: '2026-12-05T09:00:00Z', items: [
+    { n: 1, kind: 'binding.set', line: "Bind apps/assistant's mcp to apps/dice", result: 'waiting', wait: provide },
+    { n: 2, kind: 'binding.set', line: "Bind apps/bot's crm to apps/crm", result: 'waiting', wait: slot }] };
+  assert.equal(W.waitingWords(decided), '2 lines wait: xbin applies them by itself once the tile declares what you approved. Rejecting the plan from here cancels them.');
+  assert.equal(W.waitingWords({ items: [decided.items[1]] }), '1 line waits: xbin applies it by itself once the tile declares what you approved. Rejecting the plan from here cancels it.');
+  const now = Date.parse('2026-12-05T11:00:00Z');
+  const rows = R.needs({ changesets: [decided] }, now);
+  assert.deepEqual(rows.map((r) => [r.title, r.note]), [
+    ["Waiting: Bind apps/assistant's mcp to apps/dice", 'xbin applies it once apps/dice provides mcp · lapses in 23 h'],
+    ["Waiting: Bind apps/bot's crm to apps/crm", 'xbin applies it once apps/bot declares the slot crm · lapses in 23 h']]);
+});
+
+test('the person\'s pick of a binding\'s provider (D280): where it is offered, how a picked line is judged, what Apply sends, what is said', () => {
+  const pk = (it = {}) => ({ n: 4, kind: 'binding.set', line: "Bind apps/assistant's mcp to apps/dice", deferred: true, needs: [1, 2], pickable: true,
+    args: { component: 'apps/assistant', slot: 'mcp', provider: 'apps/dice' }, ...it });
+  const cs = dice({ agent: 'xbin/wsagent' });
+  cs.items[3] = pk();
+  // offered on xbind's pickable line of the person's own plan, undecided — never a request from another person, an undo, a line of another kind
+  assert.equal(W.pickable(cs, cs.items[3]), true);
+  for (const [why, set, it] of [['a request', { ...cs, from: 'bob' }, cs.items[3]], ['an undo xbind made', { ...cs, agent: '' }, cs.items[3]], ['not a plan', { ...cs, plan: false }, cs.items[3]],
+    ['not marked', cs, pk({ pickable: false })], ['decided', cs, pk({ result: 'applied' })], ['another kind', cs, { ...pk(), kind: 'binding.remove' }]]) assert.equal(W.pickable(set, it), false, why);
+  // a picked line is judged as xbind described it with the picked tile: the tick stays, a warned or blocked one is unticked with what needs it
+  const ticks = W.planTicks(cs);
+  assert.deepEqual(ticks, [1, 2, 4, 5]);
+  const fine = { provider: 'apps/dice2', pin: 'p1', item: pk({ line: "Bind apps/assistant's mcp to apps/dice2", args: { component: 'apps/assistant', slot: 'mcp', provider: 'apps/dice2' } }) };
+  const warned = { provider: 'apps/pw', pin: 'p2', item: pk({ line: "Bind apps/assistant's mcp to apps/pw", warnings: ['apps/pw holds xbin: …'] }) };
+  const blocked = { provider: 'apps/multi', pin: 'p3', item: pk({ line: "Bind apps/assistant's mcp to apps/multi", blocked: 'apps/multi provides several http services (a, b): …' }) };
+  assert.deepEqual(W.pickedTicks(W.withPicks(cs, { 4: fine }), ticks, 4), [1, 2, 4, 5]);
+  assert.deepEqual(W.pickedTicks(W.withPicks(cs, { 4: warned }), ticks, 4), [1, 2, 5]);
+  assert.deepEqual(W.pickedTicks(W.withPicks(cs, { 4: blocked }), ticks, 4), [1, 2, 5]);
+  assert.equal(W.canTick(W.withPicks(cs, { 4: blocked }), [1, 2], W.withPicks(cs, { 4: blocked }).items[3]), false);
+  assert.deepEqual(W.pickedTicks(W.withPicks(cs, { 4: warned }), [1, 2, 5], 4), [1, 2, 5], 'an unticked line stays unticked');
+  assert.deepEqual(W.pickedTicks(cs, ticks, 4, false), [1, 2, 4, 5], 'the proposed one put back keeps its tick');
+  assert.equal(W.withPicks(cs, { 4: fine }).items[3].line, "Bind apps/assistant's mcp to apps/dice2");
+  assert.equal(W.withPicks(cs, {}), cs);
+  // what Apply sends: the ticked lines' picks, provider and pin
+  assert.deepEqual(W.pickBody({ 4: fine }, [1, 2, 4, 5]), { 4: { provider: 'apps/dice2', pin: 'p1' } });
+  assert.deepEqual(W.pickBody({ 4: fine }, [1, 2, 5]), {});
+  // the list's rows: the marks are separate words; the proposed one marked
+  assert.deepEqual(W.pickRow({ provider: 'apps/dice', line: 'Bind …' }, 'apps/dice').marks, ['proposed']);
+  assert.deepEqual(W.pickRow({ provider: 'apps/x', line: 'Bind …', admin: true, waits: true }, 'apps/dice').marks, ['admin', 'waits']);
+  assert.deepEqual(W.pickRow({ provider: 'apps/y', needsAdmin: true, admin: true, blocked: 'no' }, 'apps/dice').marks, ['needs an admin', 'can’t be applied']);
+  // what is said of a picked line, on the web and in the app
+  const done = pk({ result: 'applied', picked: true, line: "Bind apps/assistant's mcp to apps/dice2", args: { provider: 'apps/dice2' }, proposed: { component: 'apps/assistant', slot: 'mcp', provider: 'apps/dice' } });
+  assert.equal(W.proposedOf(done), 'apps/dice');
+  assert.equal(W.proposedOf(pk()), 'apps/dice');
+  assert.equal(W.proposedOf(pk({ args: { providers: ['apps/one'] } })), 'apps/one');
+  assert.equal(W.pickedLine(done), 'Changed by you — your agent proposed apps/dice');
+  assert.equal(W.pickedLine(pk()), '');
+  assert.equal(W.appPickWord(done), 'changed on the web');
+  assert.equal(W.appPickFoot(cs), 'A binding can be changed on the web before you apply.');
+  assert.equal(W.appPickFoot(dice()), '');
+  assert.equal(W.PICK.change, 'Change…');
+  assert.equal(W.PICK.use, 'Use the proposed one');
+  // the log's row (What my agent did)
+  assert.equal(C.did({ class: 'changeset:binding.set', status: 200, picked: true, proposed: 'apps/dice' }).detail, 'binding — you changed it (your agent proposed apps/dice)');
+  assert.equal(C.did({ class: 'changeset:binding.set', status: 200 }).detail, 'binding');
+});
+
+test('the tiles an Apply created: its applied tile.create lines among those chosen (D281)', () => {
+  const cs = dice({ items: [
+    { n: 1, kind: 'tile.create', result: 'applied', out: { path: 'apps/dice' } },
+    { n: 2, kind: 'tile.create', result: 'failed' },
+    { n: 3, kind: 'tile.create', result: 'applied', out: { path: 'apps/old' } },
+    { n: 4, kind: 'agent.start', result: 'applied', out: { session: 's1' } }] });
+  assert.deepEqual(W.createdTiles(cs, [1, 2, 4]), ['apps/dice']);
+  assert.deepEqual(W.createdTiles(cs, []), []);
 });

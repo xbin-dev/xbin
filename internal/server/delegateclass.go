@@ -352,6 +352,9 @@ var delegateClasses = map[string]delegateRow{
 	"POST /delegate/changesets/{id}/ask":     dNever(neverApprove), // asking an admin is the person's own act
 	"POST /delegate/changesets/{id}/reject":  dNever(neverApprove),
 	"POST /delegate/changesets/{id}/undo":    dNever(neverApprove),
+	// the person's pick of a provider on their own review (D280, planpick.go)
+	"GET /delegate/changesets/{id}/choices":   dNever(neverApprove),
+	"POST /delegate/changesets/{id}/describe": dNever(neverApprove),
 
 	// ---- never: answering a tile agent, or deciding what it asks ----
 	"POST /term/sessions/{id}/permissions/{pid}":  dNever(neverAnswer),
