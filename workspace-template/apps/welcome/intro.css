@@ -155,7 +155,7 @@
 .pg .orow .trk i.in { transform: none; }
 .orow.tot { margin-top: auto; grid-template-columns: minmax(0, 1fr) auto; padding-top: 5px; height: 21px; box-sizing: border-box; border-top: 1px solid var(--bx-border-strong); }
 .orow.tot b { font-weight: 600; }
-/* (the page's own footer: a bare .foot also reached xbin's approval sheet's, whose buttons then wrapped out of it) */
+/* (the page's own footer, scoped: a bare .foot once reached the old approval sheet's footer and wrapped its buttons out of it) */
 .pg .foot { height: 14px; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); color: var(--bx-muted); white-space: nowrap; }
 /* the Configure tab: the same box as the dashboard */
 .cfgp { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
@@ -270,7 +270,7 @@
 .s-wrows .r.said { border: 0; padding: 2px 0; white-space: normal; }
 .s-wrows .r.said p { margin: 0; }
 
-/* ---- the dock: xbin's header, the agent's page, xbin's sheet ---- */
+/* ---- the dock: xbin's header, the agent's page ---- */
 .s-dock { flex: none; width: 0; overflow: hidden; transition: width var(--t-move) var(--t-ease); }
 .dock .s-dock { width: 34cqw; }
 .s-dk {
