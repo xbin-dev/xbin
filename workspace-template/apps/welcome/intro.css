@@ -230,14 +230,17 @@
 }
 @container s-tb (max-height: 150px) {
   .bp-h { display: none; }
-  .bp { row-gap: 4px; grid-template-areas: "s pdf" "c pdf" "k pdf" "g pdf" ". pdf" ". pdf"; }
+  /* (the PDF is as wide as a low tile lets it be: what was sent and the next run keep to Send now's line) */
+  .bp { row-gap: 3px; grid-template-columns: minmax(0, 1fr) minmax(0, 24%); grid-template-rows: auto auto auto auto minmax(0, 1fr);
+    grid-template-areas: "s pdf" "c pdf" "k pdf" "g pdf" ". pdf"; }
+  .bp-go { row-gap: 0; }
 }
 @container s-tb (max-width: 250px) {
   .bp-pdf { display: none; }
   .bp { grid-template-columns: minmax(0, 1fr); grid-template-areas: "h" "s" "c" "k" "g" "."; }
 }
 @container s-tb (max-width: 250px) and (max-height: 150px) {
-  .bp { grid-template-areas: "s" "c" "k" "g" "." "."; }
+  .bp { grid-template-columns: minmax(0, 1fr); grid-template-areas: "s" "c" "k" "g" "."; }
 }
 
 /* the tile's window: its tile agent's session, live */
