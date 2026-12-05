@@ -42,12 +42,22 @@
  * and Ask an admin sends it to the workspace's admins as a request from
  * them (set.from on the admin's side: the same dialog, saying who asks). A
  * line of a kind this page doesn't know is shown and can't be ticked.
+ * A binding of one provider tile to an http slot that xbind marks
+ * pickable carries a quiet Change… at the end of its After row (D280):
+ * the tiles the slot could take instead (…/choices), the proposed one
+ * marked; picking one draws xbind's description of that binding in the
+ * line's place (…/describe), says "Changed by you — your agent proposed
+ * …" with Use the proposed one, and makes Apply wait again. The tick
+ * stays — a picked line with a warning is unticked, one xbind blocks can't
+ * be ticked — and the pick goes with Apply (picks: {n: {provider, pin}});
+ * nothing reaches the agent before. Never on a request from another person.
  * After Apply the results show in place; when every chosen line was
  * applied and nothing is left to do, the review closes itself (the plan's
  * card in the conversation keeps each line's outcome) — a failure stays
  * open until the person closes it.
  *
- *   events      bx-agent-done {id, verdict: 'applied' | 'rejected' | 'later', self?: true}
+ *   events      bx-agent-done {id, verdict: 'applied' | 'rejected' | 'later', self?: true, created?: [path…]}
+ *                 (created: the tiles an Apply made here created — the dock hands them to the shell, D281)
  *               bx-agent-review {kind: 'changeset', id}   (Undo made a new set: review it)
  */
 import { LitElement, html, css, nothing } from '/vendor/lit-all.min.js';
@@ -57,9 +67,19 @@ import { agentStore } from '/vendor/agent-chrome-store.js';
 import { uncovered, shown, hiddenLine, signinRow, WidenGuard, noteBox, standingEl } from '/vendor/bx-agent-approve.js';
 import { NOTE } from '/vendor/agent-decide-words.js';
 import { CHOICES, kindTag, warning, stateText, tickable, initialTicks, reviewWords, resultOf, resultsWords, stepUp, stopRefusal, stopWords, endedWords, knownState, UNKNOWN_STATE, clipNote, briefShown } from '/vendor/agent-chrome-words.js';
-import { lineState, canTick, planTicks, setTick, keepTicks, lineNotes, planWords, startRows, askedWords, waitingWords, closesItself, closingWords, PLAN_CLOSE_MS, signinLines, signinCount, SIGNIN_FOOT } from '/vendor/agent-plan-words.js';
+import { lineState, canTick, planTicks, setTick, keepTicks, lineNotes, planWords, startRows, askedWords, waitingWords, closesItself, closingWords, PLAN_CLOSE_MS, signinLines, signinCount, SIGNIN_FOOT,
+  PICK, pickable, proposedOf, withPicks, pickedTicks, pickBody, pickRow, createdTiles } from '/vendor/agent-plan-words.js';
 
 const KEEP = 'xbin-agent-ticks:'; // sessionStorage: a set's ticks, kept across signing in again
+const PICKS = 'xbin-agent-picks:'; // …and its picks of a provider (D280): {n: {provider, pin, item}}
+
+// a set's picks as kept (signing in again leaves the page): only lines that still offer one
+function keptPicks(cs) {
+  let kept = null;
+  try { kept = JSON.parse(sessionStorage.getItem(PICKS + cs.id) || 'null'); } catch { /* none kept */ }
+  if (!kept || typeof kept !== 'object' || cs.state !== 'proposed') return {};
+  return Object.fromEntries(Object.entries(kept).filter(([n, p]) => p && typeof p.provider === 'string' && p.item && pickable(cs, (cs.items || [])[Number(n) - 1])));
+}
 
 export class BxAgentChanges extends LitElement {
   static properties = {
@@ -67,6 +87,8 @@ export class BxAgentChanges extends LitElement {
     _ticks: { state: true }, _signins: { state: true }, _view: { state: true }, _step: { state: true }, _busy: { state: true }, _err: { state: true }, _armed: { state: true },
     _stopped: { state: true }, _briefs: { state: true }, _closing: { state: true },
     _note: { state: true }, // "Ask for changes…": null closed, else the words so far (D269)
+    _picks: { state: true }, // the person's picks of a provider (D280): {n: {provider, pin, item}}
+    _pickOpen: { state: true }, // the list of tiles a line could take: {n, loading?, error?, proposed?, choices?, more?} | null
   };
 
   static styles = [chromeCss, css`
@@ -107,13 +129,22 @@ export class BxAgentChanges extends LitElement {
     .ask .fw { flex: 1; min-width: 200px; }
     .notebox { display: flex; flex-direction: column; gap: 4px; padding: 8px 16px; border-top: 1px solid var(--bx-border, #33353F); }
     .notebox textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 3.5em; }
+    /* the pick of a provider (D280): a quiet control at the end of the After row, the list under the line, the note */
+    .ba .a .pickbtn { margin-left: 8px; padding: 0 6px; min-height: 0; font: var(--bx-font-meta, 12px/16px "Instrument Sans", system-ui, sans-serif); white-space: nowrap; }
+    .pickrow-alone { display: flex; justify-content: flex-end; }
+    .picklist { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); }
+    .picklist .pickrow { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; min-height: 0; padding: 6px 8px; font-weight: 400; }
+    .picklist .pickrow.on { border-color: var(--bx-accent, #8C9BFF); }
+    .picklist .pickrow .pk { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+    .picklist .pickrow .pk b { font-weight: 600; }
+    .pickline { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
   `];
 
   constructor() {
     super();
     this.set = null; this.person = '';
     this._ticks = []; this._view = 'review'; this._step = null; this._busy = false; this._err = ''; this._armed = false;
-    this._stopped = ''; this._briefs = []; this._closing = false; this._note = null;
+    this._stopped = ''; this._briefs = []; this._closing = false; this._note = null; this._picks = {}; this._pickOpen = null; this._created = [];
     this._signins = {}; // n → {signin, trust, all}: a start line's own sign-in lines, ticked ("Use my … sign-in", "I trust this tile's source")
     this._widen = new WidenGuard(this); // …a tick held like Apply: the person's own click, a moment after it shows
     this._timer = 0; this._closeTimer = 0;
@@ -126,13 +157,18 @@ export class BxAgentChanges extends LitElement {
   willUpdate(ch) {
     if (!ch.has('set') || !this.set) return;
     const cs = this.set;
-    if ((ch.get('set') || {}).id !== cs.id) { this._closing = false; clearTimeout(this._closeTimer); this._note = null; this._signins = {}; } // another set: nothing of the last one's closing, its words, its lines' sign-in answers
+    if ((ch.get('set') || {}).id !== cs.id) { // another set: nothing of the last one's closing, its words, its lines' sign-in answers, what an Apply created
+      this._closing = false; clearTimeout(this._closeTimer); this._note = null; this._signins = {}; this._created = [];
+      this._picks = keptPicks(cs); this._pickOpen = null; // its own picks, as kept across signing in again (D280)
+    }
+    if (cs.state !== 'proposed') { this._picks = {}; this._pickOpen = null; }
     this._view = cs.state === 'proposed' ? 'review' : 'results';
     this._step = null; this._err = ''; this._stopped = '';
     let kept = null;
     try { kept = JSON.parse(sessionStorage.getItem(KEEP + cs.id) || 'null'); } catch { /* none kept */ }
     const ok = new Set((cs.items || []).filter(tickable).map((it) => it.n));
-    if (cs.plan) this._ticks = Array.isArray(kept) ? keepTicks(cs, kept) : planTicks(cs);
+    const shown = withPicks(cs, this._picks); // (a picked line is judged as xbind described it with the picked tile)
+    if (cs.plan) this._ticks = Array.isArray(kept) ? keepTicks(shown, kept) : planTicks(shown);
     else this._ticks = Array.isArray(kept) ? kept.filter((n) => ok.has(n)) : initialTicks(cs);
     this._briefs = [];
     this._arm();
@@ -156,15 +192,89 @@ export class BxAgentChanges extends LitElement {
 
   _done(verdict, self = false) {
     clearTimeout(this._closeTimer);
-    this.dispatchEvent(new CustomEvent('bx-agent-done', { detail: { id: this.set && this.set.id, verdict, ...(self ? { self: true } : {}) }, bubbles: true, composed: true }));
+    const created = this._created || [];
+    this._created = [];
+    this.dispatchEvent(new CustomEvent('bx-agent-done', { detail: { id: this.set && this.set.id, verdict, ...(self ? { self: true } : {}), ...(created.length ? { created } : {}) }, bubbles: true, composed: true }));
   }
 
   _tick(n, on) {
-    const was = this._onSignin();
-    if (this.set.plan) this._ticks = on && !canTick(this.set, this._ticks, this.set.items[n - 1]) ? this._ticks : setTick(this.set, this._ticks, n, on);
+    const was = this._onSignin(), cs = this._shown();
+    if (cs.plan) this._ticks = on && !canTick(cs, this._ticks, cs.items[n - 1]) ? this._ticks : setTick(cs, this._ticks, n, on);
     else this._ticks = on ? [...new Set([...this._ticks, n])].sort((a, b) => a - b) : this._ticks.filter((x) => x !== n);
-    try { sessionStorage.setItem(KEEP + this.set.id, JSON.stringify(this._ticks)); } catch { /* not kept */ }
+    this._keep();
     if (this._onSignin() !== was) this._arm(); // what Apply accepts of the person's sign-in moved: it waits again (D268)
+  }
+
+  // the ticks and the picks, kept across signing in again
+  _keep() {
+    try { sessionStorage.setItem(KEEP + this.set.id, JSON.stringify(this._ticks)); sessionStorage.setItem(PICKS + this.set.id, JSON.stringify(this._picks)); } catch { /* not kept */ }
+  }
+
+  /** the set as the review shows it: each picked line as xbind described it with the picked tile (D280). */
+  _shown() { return this.set && this.set.plan && !this.asked && this._view === 'review' ? withPicks(this.set, this._picks) : this.set; }
+
+  // ---- the pick of a provider (D280) ----
+
+  // Change…: the tiles the line's slot could take instead, read from xbind (and closed again)
+  async _togglePick(n) {
+    if (this._pickOpen && this._pickOpen.n === n) { this._pickOpen = null; return; }
+    this._pickOpen = { n, loading: true };
+    const r = await this.store.choices(this.set.id, n);
+    if (!this._pickOpen || this._pickOpen.n !== n) return; // closed, or another opened meanwhile
+    this._pickOpen = r.ok ? { n, proposed: r.proposed, choices: r.choices, more: r.more } : { n, error: r.error };
+    await this.updateComplete;
+    this.renderRoot.querySelector(`[data-n="${n}"] .picklist button`)?.focus();
+  }
+
+  // a tile picked: xbind describes the line with it; that is what the review shows, and Apply waits again
+  async _pick(n, provider) {
+    const open = this._pickOpen;
+    if (!open || this._busy) return;
+    if (provider === open.proposed) { this._unpick(n); this._pickOpen = null; return; }
+    this._busy = true;
+    const d = await this.store.describe(this.set.id, n, provider);
+    this._busy = false;
+    if (!d.ok) { this._pickOpen = { ...open, error: d.error }; return; }
+    this._picks = { ...this._picks, [n]: { provider, pin: d.pin, item: d.item } };
+    this._pickOpen = null;
+    this._ticks = pickedTicks(this._shown(), this._ticks, n);
+    this._keep(); this._arm();
+    await this.updateComplete;
+    this.renderRoot.querySelector(`[data-n="${n}"] [data-pick-change]`)?.focus();
+  }
+
+  // Use the proposed one: the line as the agent proposed it again
+  _unpick(n) {
+    if (!this._picks[n]) return;
+    const { [n]: _gone, ...rest } = this._picks;
+    this._picks = rest;
+    this._ticks = pickedTicks(this._shown(), this._ticks, n, false);
+    this._keep(); this._arm();
+  }
+
+  // after a 409 {changed: [n]}: a picked line is described again as it is now — or put back, when it can't be
+  async _redescribe(ns) {
+    for (const n of ns) {
+      const p = this._picks[n];
+      if (!p) continue;
+      const d = await this.store.describe(this.set.id, n, p.provider);
+      if (d.ok) this._picks = { ...this._picks, [n]: { ...p, pin: d.pin, item: d.item } };
+      else { const { [n]: _gone, ...rest } = this._picks; this._picks = rest; }
+      this._ticks = pickedTicks(this._shown(), this._ticks, n);
+    }
+    this._keep();
+  }
+
+  _pickList(n) {
+    const o = this._pickOpen;
+    if (o.loading) return html`<div class="picklist small muted" data-picks=${n} role="status">…</div>`;
+    if (o.error) return html`<div class="picklist" data-picks=${n}><div class="banner bad" role="alert"><bx-icon name="error"></bx-icon><span>${o.error}</span></div></div>`;
+    const cur = (this._picks[n] && this._picks[n].provider) || o.proposed;
+    return html`<div class="picklist" data-picks=${n} role="group" aria-label=${PICK.heading}><div class="small muted">${PICK.heading}</div>
+      ${o.choices.map((c) => { const r = pickRow(c, o.proposed); return html`<button class="pickrow ${r.provider === cur ? 'on' : ''}" data-pick=${r.provider} aria-pressed=${r.provider === cur ? 'true' : 'false'} ?disabled=${this._busy}
+          @click=${() => this._pick(n, r.provider)}><span class="pk"><b class="mono">${r.provider}</b>${r.marks.map((m) => html`<span class="tag" data-mark=${m}>${m}</span>`)}</span>
+          ${r.line ? html`<span class="small muted">${r.line}</span>` : nothing}${r.blocked ? html`<span class="small" data-pick-blocked>${r.blocked}</span>` : nothing}</button>`; })}
+      ${o.choices.length < 2 ? html`<div class="small muted" data-picks-none>${PICK.none}</div>` : nothing}${o.more ? html`<div class="small muted" data-picks-more>${PICK.more}</div>` : nothing}</div>`;
   }
 
   // how many of the ticked lines run on the person's saved sign-in once applied (the footer's count; 0 for admin changes)
@@ -181,11 +291,12 @@ export class BxAgentChanges extends LitElement {
     if (!this._ticks.length) return this._reject(e);
     if (this.stopped) return; // "Apply none" ends the set rejected
     this._busy = true; this._err = '';
-    const r = await this.store.apply(this.set.id, this._ticks, password, this._signinTicks());
+    const r = await this.store.apply(this.set.id, this._ticks, password, this._signinTicks(), this.asked ? {} : pickBody(this._picks, this._ticks));
     this._busy = false;
     if (r.ok) {
-      try { sessionStorage.removeItem(KEEP + this.set.id); } catch { /* nothing kept */ }
+      try { sessionStorage.removeItem(KEEP + this.set.id); sessionStorage.removeItem(PICKS + this.set.id); } catch { /* nothing kept */ }
       const chosen = this._ticks;
+      this._created = createdTiles(r.set, chosen); // opened on the screen once the review closes (D281)
       this.set = r.set; this._view = 'results'; this._step = null;
       // every chosen line applied, nothing left to do here: the results show for a moment and the review closes
       // itself — the plan's card in the conversation keeps them. A failure stays open until the person closes it
@@ -199,9 +310,10 @@ export class BxAgentChanges extends LitElement {
       return;
     }
     if (r.stepUp) { this._step = { kind: r.stepUp, error: r.error || '' }; this._arm(); return; }
-    if (r.changed) { // what a line showed changed since (its sign-in): nothing was applied — read the set again, say why, wait again
+    if (r.changed) { // what a line showed changed since (its sign-in, a picked line): nothing was applied — read the set again, say why, wait again
       const fresh = await this.store.changeset(this.set.id);
       if (fresh) this.set = fresh;
+      if (Array.isArray(r.changed)) await this._redescribe(r.changed); // (D280: the picked lines xbind describes otherwise now)
       await this.updateComplete;
     }
     this._err = r.error; this._arm();
@@ -249,6 +361,11 @@ export class BxAgentChanges extends LitElement {
   }
 
   _key(e) {
+    if (e.key === 'Escape' && this._pickOpen) { // the list closes first, and the line's Change… has the keys again
+      e.preventDefault(); const n = this._pickOpen.n; this._pickOpen = null;
+      this.updateComplete.then(() => this.renderRoot.querySelector(`[data-n="${n}"] [data-pick-change]`)?.focus());
+      return;
+    }
     if (e.key === 'Escape') { e.preventDefault(); this._done('later'); return; }
     if (e.key === 'Enter' && e.target instanceof HTMLElement && e.target.matches('button[data-apply]')) { e.preventDefault(); return; }
     if (e.key !== 'Tab') return;
@@ -266,12 +383,17 @@ export class BxAgentChanges extends LitElement {
         <div class="xbar"><bx-icon name="shield"></bx-icon><span data-bar>${cs.plan ? planWords(cs, this._ticks).bar : 'xbin · admin changes'}</span>${this.person ? html`<span class="who">asking ${this.person}</span>` : nothing}
           ${/* a way out that decides nothing — what Esc does: it waits in the list (D266) */ ''}<button class="xclose" data-close aria-label=${this._view === 'review' ? 'Close — decide later' : 'Close'}
             title=${this._view === 'review' ? 'Close — decide later' : 'Close'} @click=${() => this._done('later')}><bx-icon name="xmark"></bx-icon></button></div>
-        ${this._step ? this._stepUp(cs) : this._view === 'results' ? this._results(cs) : this._review(cs)}
+        ${this._step ? this._stepUp(cs) : this._view === 'results' ? this._results(cs) : this._review(this._shown())}
       </div>`;
   }
 
   _item(it, i, total, review) {
-    const cs = this.set, plan = !!cs.plan;
+    const cs = review ? this._shown() : this.set, plan = !!cs.plan;
+    const orig = ((this.set.items || [])[it.n - 1]) || it; // (the line as the agent proposed it: what a pick is offered on)
+    const pick = review && !this.asked && pickable(this.set, orig), picked = review ? this._picks[it.n] : null;
+    const change = pick ? html`<button class="quiet pickbtn" data-pick-change aria-expanded=${this._pickOpen && this._pickOpen.n === it.n ? 'true' : 'false'} ?disabled=${this._busy}
+      @click=${() => this._togglePick(it.n)}>${PICK.change}</button>` : nothing;
+    const ba = it.before != null || it.after != null;
     const on = this._ticks.includes(it.n);
     const res = review ? null : resultOf(it);
     const st = plan ? lineState(it) : (it.blocked ? 'blocked' : 'ok');
@@ -289,7 +411,9 @@ export class BxAgentChanges extends LitElement {
         ${review && notes.why ? html`<div class="small muted" data-why>${notes.why}</div>` : nothing}
         ${res && res.text ? html`<div class="small ${res.tone === 'bad' ? 'err' : 'muted'}">${res.text}</div>` : nothing}
         ${it.kind === 'agent.start' && it.start ? this._start(it) : nothing}
-        ${it.before != null || it.after != null ? html`<div class="ba mono small"><div class="b" data-before><span class="lb">Before</span>${stateText(it, 'before') ?? '—'}</div><div class="a" data-after><span class="lb">After</span>${stateText(it, 'after') ?? '—'}</div></div>` : nothing}
+        ${ba ? html`<div class="ba mono small"><div class="b" data-before><span class="lb">Before</span>${stateText(it, 'before') ?? '—'}</div><div class="a" data-after><span class="lb">After</span>${stateText(it, 'after') ?? '—'}${change}</div></div>` : pick ? html`<div class="pickrow-alone">${change}</div>` : nothing}
+        ${pick && this._pickOpen && this._pickOpen.n === it.n ? this._pickList(it.n) : nothing}
+        ${picked || (!review && it.picked) ? html`<div class="small pickline" data-picked><span>${PICK.changed(proposedOf(review ? orig : it))}</span>${picked ? html`<button class="link" data-pick-undo ?disabled=${this._busy} @click=${() => this._unpick(it.n)}>${PICK.use}</button>` : nothing}</div>` : nothing}
         ${(it.effects || []).length ? html`<div class="small" data-effects>${[].concat(it.effects).join(' · ')}</div>` : nothing}
         ${review && (notes.needs || notes.neededBy) ? html`<div class="small muted" data-needs>${[notes.needs, notes.neededBy].filter(Boolean).join(' · ')}</div>` : nothing}
         ${!review && it.result === 'applied' && it.undoByHand ? html`<div class="small muted" data-byhand>${it.undoByHand}.</div>` : nothing}

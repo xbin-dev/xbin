@@ -352,6 +352,11 @@ export const plans = [
       result: 'applied', out: { update: 'proposed', files: 2, tile: 'tiles/apidocs', proposal: 3 } },
     { n: 3, kind: 'builtin.update', args: { id: 'scaffold:tiles/organisations' }, line: "Install the workspace's own page tiles/organisations, which this workspace predates: 1 file", admin: true, result: 'applied', out: { update: 'installed', files: 1, tile: 'tiles/organisations' } },
     { n: 4, kind: 'builtin.update', args: { id: 'tile:odd' }, line: 'Update the builtin tile odd (apps/odd) from v1 to v2', admin: true, result: 'applied', out: { update: 'something-newer', files: 1, tile: 'apps/odd' } }] },
+  // the person's pick of a provider (D280): a line the web offers it on (the app says where), and one applied as picked
+  { id: 'pl_pick', user: 'ana', agent: 'xbin/wsagent', plan: true, title: 'Wire the bot', state: 'proposed', created: t('09:20:00'), expires: '2026-11-23T09:20:00Z', items: [
+    { n: 1, kind: 'binding.set', args: { component: 'apps/bot', slot: 'crm', provider: 'apps/crm' }, line: "Bind apps/bot's crm to apps/crm", pickable: true },
+    { n: 2, kind: 'binding.set', args: { component: 'apps/bot', slot: 'mail', provider: 'apps/mail2' }, line: "Bind apps/bot's mail to apps/mail2", result: 'applied', picked: true,
+      proposed: { component: 'apps/bot', slot: 'mail', provider: 'apps/mail' } }] },
   { id: 'pl_undo', plan: true, undoOf: 'pl_dice', title: 'Undo: A dice tool', state: 'proposed', created: t('09:20:00'), expires: '2026-11-23T09:00:00Z', byHand: ["xbin doesn't delete tiles: deleting apps/dice is yours to do, from the tile's own menu"],
     items: [{ n: 1, kind: 'binding.remove', args: {}, line: "Unbind apps/assistant's mcp", before: { binding: [{ provider: 'apps/dice' }] }, after: { binding: [] }, beforeText: 'apps/dice', afterText: 'not bound' }] },
 ];
@@ -722,6 +727,8 @@ for (const c of plans) {
     items: c.items.map((it) => ({ tag: W.kindTag(it.kind), known: P.knownKind(it.kind), result: W.resultOf(it), before: W.stateText(it, 'before'), after: W.stateText(it, 'after'), neededBy: P.neededBy(c, it.n),
       start: it.kind === 'agent.start' ? P.startRows(it) : null, briefShown: it.kind === 'agent.start' ? [false, true].map((all) => W.briefShown(P.startRows(it), all)) : null })),
     ticks, words: P.planWords(c, ticks), none: P.planWords(c, []).apply,
+    // the app's words for a pick (D280): its plan sheet's footer line, a picked line's word — only where there is one
+    ...(P.appPickFoot(c) || c.items.some((it) => it.picked) ? { pick: { foot: P.appPickFoot(c), words: c.items.map((it) => P.appPickWord(it)), proposed: c.items.map((it) => (it.picked ? P.proposedOf(it) : '')) } } : {}),
     lines: c.items.map((it) => ({ state: P.lineState(it), can: P.canTick(c, ticks, it), alone: P.canTick(c, [], it), notes: P.lineNotes(c, it),
       off: P.setTick(c, ticks, it.n, false), on: P.setTick(c, ticks, it.n, true) })),
     kept: [c.items.map((it) => it.n), [3, 4, 5], [1, 2, 3], [6]].map((k) => P.keepTicks(c, k)),

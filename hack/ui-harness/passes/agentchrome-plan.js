@@ -18,7 +18,16 @@
 // with the sign-in each showed (seen); a refusal as changed applies
 // nothing, says why and waits again; one line opted out — the footer says
 // 2, Apply waits again — leaves it out; a line that asks for trust starts
-// unticked with its trust tick.
+// unticked with its trust tick. And (planPickChecks, D280) the person's pick
+// of a binding's provider: Change… only on xbind's pickable line, at the end
+// of its After row; the list — the proposed tile marked, each row's marks
+// separate words; a pick re-describes the line, says "Changed by you — your
+// agent proposed …" and makes Apply wait again; a warned pick unticks the
+// line, a blocked one can't be ticked; Use the proposed one; a refusal as
+// changed describes the pick again; Apply sends {picks}; the results show
+// the line as applied. And (createdChecks, D281, in the shell) a tile the
+// person's Apply created is on the screen once the review closes — on a
+// Tiled screen and at 390 px — never one applied elsewhere, never twice.
 // Screenshots: out/agent-plan-*.png (both widths; run it in both themes).
 
 const review = (page, id) => page.evaluate((i) => { document.querySelector('bx-agent-dock').review('changeset', i); }, id);
@@ -201,6 +210,135 @@ async function planChecks({ page, S, check, refresh, sentTo, armed, text, shot, 
   S.state.paused = false; S.state.adminChanges = admin0; S.state.canAdminChanges = true;
   await refresh();
   await planSigninChecks({ page, S, check, refresh, sentTo, armed, text, shot, width, tag, iso, DLG, ticks, close });
+  await planPickChecks({ page, S, check, refresh, sentTo, armed, text, shot, width, tag, iso, DLG, ticks, close });
+}
+
+// ---- the person's pick of a binding's provider (D280) ----
+const bind = (to, o = {}) => ({ n: 4, kind: 'binding.set', args: { component: 'apps/assistant', slot: 'mcp', provider: to }, line: `Bind apps/assistant's mcp to ${to}`, deferred: true, needs: [1, 2], pickable: true,
+  before: { binding: [] }, after: { binding: [{ provider: to }] }, beforeText: 'not bound', afterText: to, effects: ['apps/assistant\'s backend restarts'], why: 'The tool', ...o });
+const pickPlan = (id, iso) => {
+  const p = plan(id, iso);
+  p.items[3] = bind('apps/dice');
+  p.pickFake = { 4: { proposed: 'apps/dice',
+    choices: [{ provider: 'apps/dice', line: "Bind apps/assistant's mcp to apps/dice" }, { provider: 'apps/dice2', line: "Bind apps/assistant's mcp to apps/dice2" },
+      { provider: 'apps/pw', line: "Bind apps/assistant's mcp to apps/pw", admin: true }, { provider: 'apps/multi', line: "Bind apps/assistant's mcp to apps/multi", blocked: 'apps/multi provides several http services (a, b): a slot that is still to be declared can be bound ahead only to a tile that provides one' }],
+    items: { 'apps/dice2': bind('apps/dice2'), 'apps/pw': bind('apps/pw', { admin: true, warnings: ['apps/pw holds xbin: whatever its API does with that, apps/assistant can now ask it to do'] }),
+      'apps/multi': bind('apps/multi', { blocked: 'apps/multi provides several http services (a, b): a slot that is still to be declared can be bound ahead only to a tile that provides one', admin: true }) } } };
+  return p;
+};
+
+async function planPickChecks({ page, S, check, refresh, sentTo, armed, text, shot, width, tag, iso, DLG, ticks }) {
+  const ariaApply = () => page.$eval(`${DLG} button[data-apply]`, (b) => b.getAttribute('aria-disabled'));
+  const L4 = `${DLG} .item[data-n="4"]`;
+  const pickTo = async (to) => {
+    if (!(await page.$(`${L4} .picklist`))) await page.click(`${L4} [data-pick-change]`);
+    await page.waitForSelector(`${L4} .picklist [data-pick="${to}"]`);
+    await page.click(`${L4} .picklist [data-pick="${to}"]`);
+    await page.waitForFunction((t) => { const it = document.querySelector('bx-agent-changes').shadowRoot.querySelector('.item[data-n="4"]'); return it && !it.querySelector('.picklist') && it.querySelector('.line span').textContent.endsWith(t); }, to);
+  };
+  S.state.canAdminChanges = true;
+  S.changesets.push(pickPlan('pk1', iso));
+  await refresh();
+  await review(page, 'pk1');
+  await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"] ${'.item[data-n="4"]'} [data-after] [data-pick-change]`);
+  const where = await page.$$eval(`${DLG} [data-pick-change]`, (bs) => bs.map((b) => b.closest('.item').dataset.n + (b.closest('[data-after]') ? 'A' : '')).join(' '));
+  check(where === '4A' && (await text(`${L4} [data-pick-change]`)) === 'Change…', `[${width}] Change… only on xbind's pickable binding, at the end of its After row (${where})`);
+  // the list: the proposed tile first and marked, each row with xbind's sentence; marks are separate words
+  await armed(['bx-agent-changes', 'button[data-apply]']);
+  await page.click(`${L4} [data-pick-change]`);
+  await page.waitForSelector(`${L4} .picklist [data-pick="apps/multi"]`);
+  const rows = await page.$$eval(`${L4} .picklist [data-pick]`, (bs) => bs.map((b) => [b.dataset.pick, [...b.querySelectorAll('[data-mark]')].map((m) => m.textContent.trim()).join('|'), b.getAttribute('aria-pressed')]));
+  const listText = await text(`${L4} .picklist`);
+  check(JSON.stringify(rows) === JSON.stringify([['apps/dice', 'proposed', 'true'], ['apps/dice2', '', 'false'], ['apps/pw', 'admin', 'false'], ['apps/multi', 'can’t be applied', 'false']])
+    && /Bind it to another tile instead/.test(listText) && /Bind apps\/assistant's mcp to apps\/dice2/.test(listText) && !listText.includes('·'),
+  `[${width}] the list: the proposed one marked, each tile with xbind's line and its marks apart (${JSON.stringify(rows)})`);
+  await shot(page, `agent-plan-pick${tag}`, { fullPage: false });
+  await page.keyboard.press('Escape');
+  check(!(await page.$(`${L4} .picklist`)) && !!(await page.$('bx-agent-changes')), `[${width}] Escape closes the list first, not the review`);
+  // a pick: xbind's line for it in place, said as the person's change; Apply waits again; the tick stays
+  await pickTo('apps/dice2');
+  const p1 = await text(`${L4}`), a1 = await ariaApply();
+  check(/After\s*apps\/dice2/.test(p1) && (await text(`${L4} [data-picked]`)) === 'Changed by you — your agent proposed apps/diceUse the proposed one' && a1 === 'true' && (await ticks()) === '1+ 2+ 3- 4+ 5+',
+    `[${width}] a pick: the line as xbind describes it, "Changed by you — your agent proposed apps/dice", Apply waits again, the tick stays (${a1}; ${await ticks()})`);
+  // a warned pick unticks the line; a blocked one can't be ticked; Use the proposed one puts the agent's line back
+  await pickTo('apps/pw');
+  check((await ticks()) === '1+ 2+ 3- 4- 5+' && !!(await page.$(`${L4} [data-warning]`)), `[${width}] a pick with a warning: unticked, the warning shown (${await ticks()})`);
+  await pickTo('apps/multi');
+  check(await page.$eval(`${L4} input`, (e) => e.disabled) && !!(await page.$(`${L4} [data-blocked]`)), `[${width}] a pick xbind blocks: can't be ticked, its reason shown`);
+  await page.click(`${L4} [data-pick-undo]`);
+  await page.waitForFunction(() => !document.querySelector('bx-agent-changes').shadowRoot.querySelector('.item[data-n="4"] [data-picked]'));
+  check(/to apps\/dice$/.test(await text(`${L4} .line span`)) && !(await page.$eval(`${L4} input`, (e) => e.disabled)), `[${width}] Use the proposed one: the agent's line again, tickable`);
+  await page.check(`${L4} input`);
+  await pickTo('apps/dice2');
+  // refused as changed (the tile changed since): nothing applied, the pick described again, Apply waits again
+  const described = () => sentTo(/POST \/changesets\/pk1\/describe$/).length;
+  const d0 = described();
+  S.changesets.find((c) => c.id === 'pk1').pickStale = [4];
+  await armed(['bx-agent-changes', 'button[data-apply]']);
+  await page.click(`${DLG} button[data-apply]`);
+  await page.waitForSelector(`${DLG} .banner.bad[role="alert"]`);
+  check(/not as your review showed it with the tile you picked/.test(await text(`${DLG} .banner.bad`)) && described() === d0 + 1 && (await ariaApply()) === 'true' && (await ticks()) === '1+ 2+ 3- 4+ 5+',
+    `[${width}] a pick refused as changed: nothing applied, described again, Apply waits again`);
+  await armed(['bx-agent-changes', 'button[data-apply]']);
+  await page.click(`${DLG} button[data-apply]`);
+  await page.waitForSelector(`${DLG} [role="dialog"][data-view="results"]`);
+  const sent = sentTo(/^POST \/changesets\/pk1\/approve$/).map((c) => c.body).pop() || {};
+  check(JSON.stringify(sent.picks) === JSON.stringify({ 4: { provider: 'apps/dice2', pin: 'pin:apps/dice2' } }) && JSON.stringify(sent.items) === '[1,2,4,5]',
+    `[${width}] Apply sends the pick with the line (${JSON.stringify(sent)})`);
+  check(/to apps\/dice2/.test(await text(`${L4} .line`)) && (await text(`${L4} [data-picked]`)) === 'Changed by you — your agent proposed apps/dice' && !(await page.$(`${L4} [data-pick-change]`)),
+    `[${width}] the results: the line as applied, and that the person changed it`);
+  await shot(page, `agent-plan-picked${tag}`, { fullPage: false });
+  await page.waitForFunction(() => !document.querySelector('bx-agent-changes'), null, { timeout: 6000 }).catch(async () => { await page.click(`${DLG} button[data-done]`); });
+  S.changesets = S.changesets.filter((c) => c.id !== 'pk1');
+  await refresh();
+}
+
+// ---- a tile the person's own Apply created opens on the screen (D281), in the shell ----
+async function createdChecks(browser, check, { width, iso, fakeDelegation, lib }) {
+  const { URL, login, openShell, usePersonalScreen, sh, waitFor } = lib;
+  const tag = `[created ${width}]`;
+  const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width, height: 860 } });
+  try {
+    const S = await fakeDelegation(ctx);
+    await openShell(page);
+    await usePersonalScreen(page);
+    const comps = ((await (await ctx.request.get(`${URL}/api/xbin/components`)).json()) || []).filter((c) => /^apps\/[a-z0-9-]+$/.test(c.path) && !c.offloaded && !c.hidden).map((c) => c.path).sort();
+    const [made, there, other] = comps;
+    if (!other) { check(false, `${tag} three tiles of the seed to stand for the created ones (${comps.join(', ')})`); return; }
+    if (width > 640) await sh(page, (t) => t.addScreen('tiled'));
+    await sh(page, (t, a) => { for (const o of [...t.openTiles]) t.closeTile(o.path); t.openTile(a); return t.flushSave(); }, there);
+    const tile = (p) => ({ kind: 'tile.create', args: {}, line: `Create the tile ${p} from the template Starter (starter) — yours`, before: { tile: null }, after: { tile: p }, beforeText: `nothing at ${p}`, afterText: 'a new tile, yours', applyOut: { path: p } });
+    S.changesets.push({ ...plan('pc1', iso), title: 'Two tiles', items: [{ n: 1, ...tile(made) }, { n: 2, ...tile(there) }] });
+    S.changesets.push({ ...plan('pc2', iso), title: 'Applied elsewhere', state: 'applied', items: [{ n: 1, ...tile(other), result: 'applied', out: { path: other } }] });
+    await page.click('bx-shell button.chip.agent');
+    await page.waitForSelector('bx-shell bx-agent-dock[open] header');
+    const dock = () => page.evaluate(() => !!document.querySelector('bx-shell').shadowRoot.querySelector('bx-agent-dock[open]'));
+    // applied in another page: its results opened here and closed open nothing
+    await page.evaluate(() => document.querySelector('bx-shell').shadowRoot.querySelector('bx-agent-dock').review('changeset', 'pc2'));
+    await page.waitForSelector('bx-agent-changes [role="dialog"][data-view="results"] button[data-done]');
+    await page.click('bx-agent-changes button[data-done]');
+    await page.waitForFunction(() => !document.querySelector('bx-agent-changes'));
+    await page.waitForTimeout(800); // (a negative)
+    check(!(await sh(page, (t, a) => t.isOpen(a), other)), `${tag} a plan applied elsewhere opens nothing when its results are closed here`);
+    // the person's own Apply here: the tile it created is on the screen once the review has closed — the one already there stays once
+    await page.evaluate(() => document.querySelector('bx-shell').shadowRoot.querySelector('bx-agent-dock').review('changeset', 'pc1'));
+    await page.waitForSelector('bx-agent-changes [role="dialog"][data-view="review"] .item[data-n="2"]');
+    await page.waitForFunction(() => document.querySelector('bx-agent-changes').shadowRoot.querySelector('button[data-apply]')?.getAttribute('aria-disabled') === 'false', null, { timeout: 5000 });
+    check(!(await sh(page, (t, a) => t.isOpen(a), made)), `${tag} nothing opens before Apply`);
+    await page.click('bx-agent-changes button[data-apply]');
+    await page.waitForSelector('bx-agent-changes [role="dialog"][data-view="results"] [data-closing]');
+    check(!(await sh(page, (t, a) => t.isOpen(a), made)), `${tag} …nor while the results show`);
+    await page.waitForFunction(() => !document.querySelector('bx-agent-changes'), null, { timeout: 6000 });
+    await waitFor(page, (t, a) => t.isOpen(a), made, { timeout: 15000, label: 'the created tile on the screen' }).catch(() => {});
+    await page.waitForTimeout(400);
+    const st = await sh(page, (t, a) => ({ open: t.openTiles.map((o) => o.path), tiled: t.screenMode, tiling: JSON.stringify(t.tiling ? t.tiling() : null),
+      active: !!t.query(`.card[data-path="${a.made}"]`)?.classList.contains('active') }), { made });
+    const once = (p) => st.open.filter((x) => x === p).length === 1;
+    check(once(made) && once(there) && !st.open.includes(other) && st.active && (width < 640 || (st.tiled === 'tiled' && st.tiling.includes(made))) && (await dock()),
+      `${tag} the created tile is on the screen — in front${width > 640 ? ', placed by Tiled' : ''} — the one already there once, the dock as it was (${JSON.stringify(st)})`);
+  } finally {
+    await ctx.close();
+  }
 }
 
 const SID = 'si_planrows01';
@@ -298,4 +436,4 @@ async function planSigninChecks({ page, S, check, refresh, sentTo, armed, text, 
   void close;
 }
 
-module.exports = { planChecks };
+module.exports = { planChecks, createdChecks };

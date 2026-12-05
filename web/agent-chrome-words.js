@@ -685,6 +685,9 @@ function asking(row) {
  * admins and taken back from them. internal/docscheck
  * TestDecisionClassesHaveWords fails while a class xbind writes has none.
  */
+/** PICKED_ROW(proposed): the log's words for a plan's line applied with the tile the person picked (D280). */
+export const PICKED_ROW = (proposed) => `you changed it${proposed ? ` (your agent proposed ${proposed})` : ''}`;
+
 export const DECISION_WORDS = Object.freeze({
   approved: 'You allowed a request',
   denied: 'You denied a request',
@@ -724,7 +727,8 @@ export function did(row) {
     detail: [webHost(row.path), row.refused ? String(row.refused) : cls === 'mcp' ? underWords(row) : '', row.bytes ? bytes(row.bytes) : ''].filter(Boolean).join(' · '), icon: row.refused ? 'lock' : 'plug', group: row.refused ? 'refused' : cls === 'mcp' ? 'change' : 'read', at };
   if (cls === 'mcp' && !row.refused) return { text: 'Ran a tool of ', strong: t, detail: [row.under === 'preference' ? 'without asking: marked read-only, your preference' : underWords(row), row.status >= 400 ? 'failed' : ''].filter(Boolean).join(' · '), icon: 'plug', group: 'change', at };
   if (cls === 'mcp-read' && !row.refused) return { text: 'Read the tools of ', strong: t, detail: '', icon: 'eye', group: 'read', at };
-  if (cls.startsWith('changeset:')) return { text: 'Applied an admin change as you', strong: '', detail: `${kindTag(cls.slice(10))}${row.status >= 400 ? ' · failed' : ''}`, icon: 'shield', group: 'change', at };
+  // (a line whose tile the person changed on the review, D280: the row is the binding as applied, and says so)
+  if (cls.startsWith('changeset:')) return { text: 'Applied an admin change as you', strong: '', detail: `${kindTag(cls.slice(10))}${row.status >= 400 ? ' · failed' : ''}${row.picked ? ` — ${PICKED_ROW(row.proposed)}` : ''}`, icon: 'shield', group: 'change', at };
   if (row.refused) return { text: 'Was refused: ', strong: t || call, detail: String(row.refused), icon: 'lock', group: 'refused', at };
   const under = underWords(row);
   if (cls === 'session' || /\/term\/sessions$/.test(row.path || '')) return { text: 'Started a tile agent in ', strong: t, detail: [effect, under].filter(Boolean).join(' · '), icon: 'agent', group: 'change', at };

@@ -192,13 +192,14 @@ class AgentStore {
    * 'signin'} | {ok: false, error}: approve the ticked items of a change
    * set. xbind asks for a recent sign-in first when it has none.
    */
-  async apply(id, items, password = '', ticks = {}) { // ticks {signin, trust, seen}: the start lines whose sign-in goes in (D230, D268), and what each showed
+  async apply(id, items, password = '', ticks = {}, picks = {}) { // ticks {signin, trust, seen}: the start lines whose sign-in goes in (D230, D268), and what each showed
     const signin = ticks.signin || [], trust = ticks.trust || [], seen = ticks.seen || {};
+    const picked = picks && Object.keys(picks).length ? { picks } : {}; // {"<n>": {provider, pin}}: the binding lines whose tile the person changed (D280)
     const r = await call(`/delegate/changesets/${encodeURIComponent(id)}/approve`, { method: 'POST',
       // knows: the line kinds newer than every client's that this chrome draws for what they are — xbind applies a line of one only then (D246, D248);
       // shown: what the trust line said trusting means (agent-chrome-words.js approveBody; signins.TrustShown); seen: the sign-in each line in
       // signin named on the review — refused as changed where a line names another now (D268, plan-seen)
-      body: { items, knows: ['access.set', 'builtin.update'], ...(password ? { password } : {}), ...(signin.length ? { signin, seen } : {}), ...(trust.length ? { trust, shown: 'signin+home' } : {}) } });
+      body: { items, knows: ['access.set', 'builtin.update'], ...(password ? { password } : {}), ...(signin.length ? { signin, seen } : {}), ...(trust.length ? { trust, shown: 'signin+home' } : {}), ...picked } });
     this.readState(); this.readChangesets();
     if (r.ok) return { ok: true, set: r.data };
     if (r.status === 403 && r.data && r.data.stepUp) return { ok: false, stepUp: r.data.stepUp, error: password ? say(r, 'That password was not accepted') : '' };
@@ -206,6 +207,22 @@ class AgentStore {
     // 409 {changed}: what a line showed changed since (its sign-in, a tile's source) — nothing applied; the review looks again
     if (!stopped && r.status === 409 && r.data && r.data.changed) return { ok: false, changed: r.data.changed, error: say(r, 'It changed since your review showed it') };
     return { ok: false, stopped, error: say(r, "The changes couldn't be applied") };
+  }
+
+  /**
+   * choices(id, n) → {ok, proposed, choices: [{provider, line, admin?, needsAdmin?, waits?, blocked?}], more} |
+   * {ok: false, error}: the tiles a plan's binding line could be bound to instead, each line in xbind's words (D280).
+   */
+  async choices(id, n) {
+    const r = await call(`/delegate/changesets/${encodeURIComponent(id)}/choices?n=${encodeURIComponent(n)}`);
+    return r.ok ? { ok: true, proposed: String(r.data.proposed || ''), choices: Array.isArray(r.data.choices) ? r.data.choices : [], more: !!r.data.more }
+      : { ok: false, error: say(r, "The tiles it could be bound to couldn't be read") };
+  }
+
+  /** describe(id, n, provider) → {ok, item, pin} | {ok: false, error}: line n as xbind would describe it with that tile — nothing is stored (D280). */
+  async describe(id, n, provider) {
+    const r = await call(`/delegate/changesets/${encodeURIComponent(id)}/describe`, { method: 'POST', body: { n, provider } });
+    return r.ok && r.data && r.data.item ? { ok: true, item: r.data.item, pin: String(r.data.pin || '') } : { ok: false, error: say(r, "The line couldn't be described with that tile") };
   }
 
   /** ask(id, items?) → {ok, set}: send the lines of a plan that need an admin to the workspace's admins, as a request from the person — their own click. */

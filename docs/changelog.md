@@ -36,8 +36,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   SDK: `ChangeSetItem` gains `Args`, `Picked`, `Proposed`. The workspace
   agent's update for the decided plan says, of a picked line, "Line 3 was
   applied with your person's change: … — you proposed apps/crm", and its
-  card marks the line "changed by your person". Not breaking: new routes
-  and fields; a review from before it offers no `Change…`.
+  card marks the line "changed by your person"; What my agent did says
+  "you changed it". The iOS app has no picker: it shows and applies a plan
+  as proposed, a picked line reads "changed on the web", and its sheet
+  says "A binding can be changed on the web before you apply." where one
+  could be. Not breaking: new routes and fields; a review from before it
+  offers no `Change…`.
 - **Shell: a tile the person's own Apply created opens on the screen**
   (D281; [workspace-agent.md §How approvals work](/docs/workspace-agent.md)).
   When the review of a plan applied in the shell closes, each tile its

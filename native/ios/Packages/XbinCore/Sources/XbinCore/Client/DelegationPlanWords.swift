@@ -289,4 +289,25 @@ public enum PlanWords {
                 waits > 0 ? "\(plural(waits, "line")) \(waits == 1 ? "needs" : "need") an admin and \(waits == 1 ? "was" : "were") not applied." : ""]
             .filter { !$0.isEmpty }.joined(separator: " ")
     }
+
+    // MARK: The person's pick of a provider (D280)
+
+    /// The app shows and applies a plan as proposed: it has no picker. A line
+    /// whose tile the person changed on the web reads `pickWeb`, and the plan
+    /// sheet's footer says where a binding is changed (`appPickFoot`).
+    public static let pickWeb = "changed on the web"
+    public static let pickWebFoot = "A binding can be changed on the web before you apply."
+
+    /// A line the web's review offers Change… on: xbind marks it pickable, it is
+    /// a line of the person's own plan (their agent's — not a request from
+    /// another person, not an undo xbind made) and not decided.
+    public static func pickable(_ c: AdminChangeSet, _ item: AdminChangeSet.Item) -> Bool {
+        c.plan && c.from.isEmpty && !c.agent.isEmpty && item.kind == "binding.set" && item.pickable && item.result.isEmpty
+    }
+
+    /// The word beside a line whose tile the person changed on the web ("" any other).
+    public static func appPickWord(_ item: AdminChangeSet.Item) -> String { item.picked ? pickWeb : "" }
+
+    /// The plan sheet's footer line where a line could be changed on the web ("" none).
+    public static func appPickFoot(_ c: AdminChangeSet) -> String { c.items.contains { pickable(c, $0) } ? pickWebFoot : "" }
 }

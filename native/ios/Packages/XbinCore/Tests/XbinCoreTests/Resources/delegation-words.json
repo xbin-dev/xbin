@@ -29768,6 +29768,349 @@
   },
   {
    "json": {
+    "id": "pl_pick",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "plan": true,
+    "title": "Wire the bot",
+    "state": "proposed",
+    "created": "2026-11-16T09:20:00Z",
+    "expires": "2026-11-23T09:20:00Z",
+    "items": [
+     {
+      "n": 1,
+      "kind": "binding.set",
+      "args": {
+       "component": "apps/bot",
+       "slot": "crm",
+       "provider": "apps/crm"
+      },
+      "line": "Bind apps/bot's crm to apps/crm",
+      "pickable": true
+     },
+     {
+      "n": 2,
+      "kind": "binding.set",
+      "args": {
+       "component": "apps/bot",
+       "slot": "mail",
+       "provider": "apps/mail2"
+      },
+      "line": "Bind apps/bot's mail to apps/mail2",
+      "result": "applied",
+      "picked": true,
+      "proposed": {
+       "component": "apps/bot",
+       "slot": "mail",
+       "provider": "apps/mail"
+      }
+     }
+    ]
+   },
+   "need": {
+    "title": "A plan of 2 changes",
+    "note": ""
+   },
+   "askedWords": "",
+   "waitingWords": "",
+   "items": [
+    {
+     "tag": "binding",
+     "known": true,
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     },
+     "before": null,
+     "after": null,
+     "neededBy": [],
+     "start": null,
+     "briefShown": null
+    },
+    {
+     "tag": "binding",
+     "known": true,
+     "result": {
+      "word": "applied",
+      "icon": "ok",
+      "tone": "ok",
+      "text": ""
+     },
+     "before": null,
+     "after": null,
+     "neededBy": [],
+     "start": null,
+     "briefShown": null
+    }
+   ],
+   "ticks": [
+    1
+   ],
+   "words": {
+    "bar": "xbin · plan",
+    "heading": "Your agent proposes 2 changes",
+    "intro": "Each line, its before and after and its warnings are written by xbin from the change itself. Nothing has been applied.",
+    "footer": "1 of 2 ticked · applied in order as you. If one fails, later ones are skipped and earlier ones stay.",
+    "apply": "Apply 1 change…",
+    "reject": "Reject all",
+    "ask": null,
+    "byHand": []
+   },
+   "none": "Apply none",
+   "pick": {
+    "foot": "A binding can be changed on the web before you apply.",
+    "words": [
+     "",
+     "changed on the web"
+    ],
+    "proposed": [
+     "",
+     "apps/mail"
+    ]
+   },
+   "lines": [
+    {
+     "state": "ok",
+     "can": true,
+     "alone": true,
+     "notes": {
+      "tag": "",
+      "needs": "",
+      "neededBy": "",
+      "why": ""
+     },
+     "off": [],
+     "on": [
+      1
+     ]
+    },
+    {
+     "state": "decided",
+     "can": false,
+     "alone": false,
+     "notes": {
+      "tag": "",
+      "needs": "",
+      "neededBy": "",
+      "why": ""
+     },
+     "off": [
+      1
+     ],
+     "on": [
+      1,
+      2
+     ]
+    }
+   ],
+   "kept": [
+    [
+     1
+    ],
+    [],
+    [
+     1
+    ],
+    []
+   ],
+   "namesSignin": [
+    false,
+    false
+   ],
+   "signin": null,
+   "closes": [
+    {
+     "json": {
+      "id": "pl_pick",
+      "user": "ana",
+      "agent": "xbin/wsagent",
+      "plan": true,
+      "title": "Wire the bot",
+      "state": "applied",
+      "created": "2026-11-16T09:20:00Z",
+      "expires": "2026-11-23T09:20:00Z",
+      "items": [
+       {
+        "n": 1,
+        "kind": "binding.set",
+        "args": {
+         "component": "apps/bot",
+         "slot": "crm",
+         "provider": "apps/crm"
+        },
+        "line": "Bind apps/bot's crm to apps/crm",
+        "pickable": true,
+        "result": "applied"
+       },
+       {
+        "n": 2,
+        "kind": "binding.set",
+        "args": {
+         "component": "apps/bot",
+         "slot": "mail",
+         "provider": "apps/mail2"
+        },
+        "line": "Bind apps/bot's mail to apps/mail2",
+        "result": "applied",
+        "picked": true,
+        "proposed": {
+         "component": "apps/bot",
+         "slot": "mail",
+         "provider": "apps/mail"
+        }
+       }
+      ]
+     },
+     "chosen": [
+      1
+     ],
+     "want": true
+    },
+    {
+     "json": {
+      "id": "pl_pick",
+      "user": "ana",
+      "agent": "xbin/wsagent",
+      "plan": true,
+      "title": "Wire the bot",
+      "state": "applied",
+      "created": "2026-11-16T09:20:00Z",
+      "expires": "2026-11-23T09:20:00Z",
+      "items": [
+       {
+        "n": 1,
+        "kind": "binding.set",
+        "args": {
+         "component": "apps/bot",
+         "slot": "crm",
+         "provider": "apps/crm"
+        },
+        "line": "Bind apps/bot's crm to apps/crm",
+        "pickable": true,
+        "result": "applied"
+       },
+       {
+        "n": 2,
+        "kind": "binding.set",
+        "args": {
+         "component": "apps/bot",
+         "slot": "mail",
+         "provider": "apps/mail2"
+        },
+        "line": "Bind apps/bot's mail to apps/mail2",
+        "result": "applied",
+        "picked": true,
+        "proposed": {
+         "component": "apps/bot",
+         "slot": "mail",
+         "provider": "apps/mail"
+        }
+       }
+      ]
+     },
+     "chosen": [
+      1
+     ],
+     "want": true
+    },
+    {
+     "json": {
+      "id": "pl_pick",
+      "user": "ana",
+      "agent": "xbin/wsagent",
+      "plan": true,
+      "title": "Wire the bot",
+      "state": "partial",
+      "created": "2026-11-16T09:20:00Z",
+      "expires": "2026-11-23T09:20:00Z",
+      "items": [
+       {
+        "n": 1,
+        "kind": "binding.set",
+        "args": {
+         "component": "apps/bot",
+         "slot": "crm",
+         "provider": "apps/crm"
+        },
+        "line": "Bind apps/bot's crm to apps/crm",
+        "pickable": true,
+        "result": "failed"
+       },
+       {
+        "n": 2,
+        "kind": "binding.set",
+        "args": {
+         "component": "apps/bot",
+         "slot": "mail",
+         "provider": "apps/mail2"
+        },
+        "line": "Bind apps/bot's mail to apps/mail2",
+        "result": "applied",
+        "picked": true,
+        "proposed": {
+         "component": "apps/bot",
+         "slot": "mail",
+         "provider": "apps/mail"
+        }
+       }
+      ]
+     },
+     "chosen": [
+      1
+     ],
+     "want": false
+    },
+    {
+     "json": {
+      "id": "pl_pick",
+      "user": "ana",
+      "agent": "xbin/wsagent",
+      "plan": true,
+      "title": "Wire the bot",
+      "state": "applied",
+      "created": "2026-11-16T09:20:00Z",
+      "expires": "2026-11-23T09:20:00Z",
+      "items": [
+       {
+        "n": 1,
+        "kind": "binding.set",
+        "args": {
+         "component": "apps/bot",
+         "slot": "crm",
+         "provider": "apps/crm"
+        },
+        "line": "Bind apps/bot's crm to apps/crm",
+        "pickable": true,
+        "result": "rejected"
+       },
+       {
+        "n": 2,
+        "kind": "binding.set",
+        "args": {
+         "component": "apps/bot",
+         "slot": "mail",
+         "provider": "apps/mail2"
+        },
+        "line": "Bind apps/bot's mail to apps/mail2",
+        "result": "applied",
+        "picked": true,
+        "proposed": {
+         "component": "apps/bot",
+         "slot": "mail",
+         "provider": "apps/mail"
+        }
+       }
+      ]
+     },
+     "chosen": [],
+     "want": false
+    }
+   ]
+  },
+  {
+   "json": {
     "id": "pl_undo",
     "plan": true,
     "undoOf": "pl_dice",

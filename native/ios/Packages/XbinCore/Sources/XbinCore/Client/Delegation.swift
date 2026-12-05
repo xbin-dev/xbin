@@ -368,6 +368,14 @@ public struct AdminChangeSet: Sendable, Equatable, Identifiable {
             public var proposal: Int
         }
         public var builtinOut: BuiltinOut?
+        /// The person's pick of a binding's provider (D280): `pickable`, xbind
+        /// marks a line whose tile can be changed on the web's review (the app
+        /// has no picker); `picked`, it was changed there before it was applied
+        /// — `line` is the binding as applied, `proposed` the tile the agent
+        /// proposed.
+        public var pickable: Bool
+        public var picked: Bool
+        public var proposed: String
 
         public var id: Int { n }
 
@@ -397,6 +405,10 @@ public struct AdminChangeSet: Sendable, Equatable, Identifiable {
             waitOn = json["wait"]?["on"]?.stringValue ?? ""
             waitComponent = json["wait"]?["component"]?.stringValue ?? ""
             waitSlot = json["wait"]?["slot"]?.stringValue ?? ""
+            pickable = json["pickable"]?.boolValue ?? false
+            picked = json["picked"]?.boolValue ?? false
+            let p = json["proposed"]
+            proposed = p?["provider"]?.stringValue ?? ((p?["providers"]?.arrayValue).flatMap { $0.count == 1 ? $0[0].stringValue : nil } ?? "")
             if let o = json["out"], o.objectValue != nil, kind == "builtin.update" {
                 builtinOut = BuiltinOut(update: o["update"]?.stringValue ?? "", files: Int(o["files"]?.intValue ?? 0),
                                         tile: o["tile"]?.stringValue ?? "", proposal: Int(o["proposal"]?.intValue ?? 0))
@@ -430,6 +442,8 @@ public struct AdminChangeSet: Sendable, Equatable, Identifiable {
     /// A rejected one's words for its agent, "Reject and tell my agent"
     /// (D269; "" none).
     public var note: String
+    /// The agent that proposed it ("" for a set xbind made: an undo).
+    public var agent: String
 
     public init?(json: JSONValue?) {
         guard let json, let id = json["id"]?.stringValue, !id.isEmpty else { return nil }
@@ -447,6 +461,7 @@ public struct AdminChangeSet: Sendable, Equatable, Identifiable {
         byHand = (json["byHand"]?.arrayValue ?? []).compactMap(\.stringValue)
         replaces = DelegateReplaced(json: json["replaces"])
         note = json["note"]?.stringValue ?? ""
+        agent = json["agent"]?.stringValue ?? ""
     }
 
     public var isProposed: Bool { state == .proposed }

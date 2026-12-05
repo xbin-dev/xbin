@@ -19,6 +19,8 @@ import Testing
     @Test func plans() throws {
         let cases = try #require(v["plans"]?.arrayValue)
         #expect(cases.count >= 10)
+        #expect(cases.contains { $0["pick"]?["foot"]?.stringValue == PlanWords.pickWebFoot && ($0["pick"]?["words"]?.arrayValue ?? []).contains { $0.stringValue == PlanWords.pickWeb } },
+                "the corpus holds a plan with a line that can be changed on the web and one that was (D280)")
         for c in cases {
             let cs = try #require(AdminChangeSet(json: c["json"]))
             let id = cs.id
@@ -49,6 +51,14 @@ import Testing
                         #expect(b.text == s(w, "text") && b.box == s(w, "box") && b.standing == s(w, "standing") && b.clipped == w["clipped"]?.boolValue, "\(id) \(it.n): briefShown")
                     }
                 }
+            }
+            // the person's pick of a provider (D280): the app's footer line and a picked line's word, the tile the agent proposed
+            let pick = c["pick"]
+            #expect(PlanWords.appPickFoot(cs) == s(pick, "foot"), "\(id): pick foot")
+            let pickWords = (pick?["words"]?.arrayValue ?? []).compactMap(\.stringValue), proposed = (pick?["proposed"]?.arrayValue ?? []).compactMap(\.stringValue)
+            for (i, it) in cs.items.enumerated() {
+                #expect(PlanWords.appPickWord(it) == (pickWords.indices.contains(i) ? pickWords[i] : ""), "\(id) \(it.n): pick word")
+                #expect((it.picked ? it.proposed : "") == (proposed.indices.contains(i) ? proposed[i] : ""), "\(id) \(it.n): proposed")
             }
             let who = id
             let ticks = PlanWords.planTicks(cs)
