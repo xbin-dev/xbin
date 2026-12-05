@@ -26,11 +26,17 @@ test('what starts ticked: never a warned line, an admin\'s line of one\'s own pl
   assert.equal(W.lineNotes(cs, cs.items[2]).tag, 'admin');
   assert.equal(W.lineNotes(cs, cs.items[2]).why, 'An admin change — applied as you.');
   assert.equal(W.lineNotes(cs, cs.items[0]).why, '');
-  // …and it starts unticked with no warning too, with what needs it
+  // …an admin's line of another kind than a binding starts unticked with no warning too, with what needs it
   const plain = dice();
-  plain.items[2].warnings = undefined;
+  plain.items[2] = { ...plain.items[2], kind: 'grant.add', line: 'Let apps/assistant use apps/x as reader', warnings: undefined };
   plain.items[3].needs = [1, 2, 3];
   assert.deepEqual(W.planTicks(plain), [1, 2, 5]);
+  // …and an admin's binding with no warning starts ticked, like any line (D279): Apply's recent sign-in is the consent
+  const bind = dice();
+  bind.items[2].warnings = undefined;
+  bind.items[3].needs = [1, 2, 3];
+  assert.deepEqual(W.planTicks(bind), [1, 2, 3, 4, 5]);
+  assert.equal(W.lineNotes(bind, bind.items[2]).why, 'An admin change — applied as you.', 'it keeps its admin note');
   // a warned creation: what needs it starts unticked with it
   const warned = dice();
   warned.items[0].warnings = ['PUBLIC: x'];
@@ -151,7 +157,7 @@ test('a line that waits: approved, xbin\'s to apply — the review closes itself
   ['applied', 'applied', 'applied', 'waiting', 'applied'].forEach((r, i) => { cs.items[i].result = r; });
   cs.items[3].wait = { component: 'apps/assistant', slot: 'mcp', tile: 'apps/dice', kind: 'http', service: 'mcp', role: 'reader', until: '2026-11-17T10:00:00Z' };
   assert.equal(W.closesItself(cs, [1, 2, 3, 4, 5]), true, 'nothing is left for the person to do');
-  assert.equal(W.waitingWords(cs), '1 line waits: xbin applies it by itself once the tile provides what you approved. Rejecting the plan from here cancels it.');
+  assert.equal(W.waitingWords(cs), '1 line waits: xbin applies it by itself once the tile declares what you approved. Rejecting the plan from here cancels it.');
   assert.deepEqual([C.resultOf(cs.items[3]).word, C.resultOf(cs.items[3]).tone], ['waiting', 'warn']);
   assert.equal(C.resultOf(cs.items[3]).text, 'xbin applies it by itself once apps/dice provides mcp; nothing is bound until then.');
   const now = Date.parse('2026-11-16T10:00:00Z');
@@ -168,4 +174,40 @@ test('a line that waits: approved, xbin\'s to apply — the review closes itself
   assert.deepEqual([C.resultOf(cs.items[3]).word, C.resultOf(cs.items[3]).text], ['lapsed — never applied', cs.items[3].error]);
   assert.equal(C.needs({ changesets: [cs] }, now).length, 0);
   assert.equal(W.waitingWords(cs), '');
+});
+
+test('an admin\'s bindings start ticked, every other admin kind and every warned line unticked (D279)', () => {
+  const line = (n, kind, o = {}) => ({ n, kind, line: `line ${n}`, admin: true, ...o });
+  const cs = { id: 'a', plan: true, state: 'proposed', items: [
+    line(1, 'binding.set'), line(2, 'binding.remove'), line(3, 'binding.set', { warnings: ['PUBLIC: x'] }), line(4, 'grant.add'), line(5, 'grant.revoke'),
+    line(6, 'org.share'), line(7, 'limits.set'), line(8, 'access.set'), line(9, 'builtin.update'), line(10, 'binding.set', { needsAdmin: true }),
+    line(11, 'binding.set', { needs: [4] }), line(12, 'tile.create', { admin: false }),
+  ] };
+  assert.deepEqual(W.planTicks(cs), [1, 2, 12], 'a binding that needs an unticked line waits for it; one that needs an admin is never ticked');
+  assert.deepEqual([...W.ADMIN_TICKED], ['binding.set', 'binding.remove']);
+  // a request from another person: all its lines start as any line does
+  assert.deepEqual(W.planTicks({ ...cs, from: 'bob' }), [1, 2, 4, 5, 6, 7, 8, 9, 11, 12]);
+});
+
+test('what a waiting line waits for: a provide, or a slot its tile is still to declare (D279)', () => {
+  const R = C;
+  const until = '2026-12-06T10:00:00Z';
+  const provide = { component: 'apps/assistant', slot: 'mcp', tile: 'apps/dice', kind: 'http', service: 'mcp', role: 'reader', until };
+  const slot = { on: 'slot', component: 'apps/bot', slot: 'crm', tile: 'apps/crm', kind: 'http', service: '', role: 'reader', until };
+  assert.equal(R.waitWhat(provide), 'apps/dice provides mcp');
+  assert.equal(R.waitWhat(slot), 'apps/bot declares the slot crm');
+  assert.equal(R.waitText({ result: 'waiting', wait: slot }), 'xbin applies it by itself once apps/bot declares the slot crm; nothing is bound until then.');
+  assert.equal(R.waitText({ result: 'waiting', wait: { ...slot, held: 'apps/bot declares crm as a net slot: what you approved is an http slot bound to apps/crm' } }),
+    'Not bound — apps/bot declares crm as a net slot: what you approved is an http slot bound to apps/crm. xbin applies it once apps/bot declares the slot crm as you approved it.');
+  assert.equal(R.waitText({ result: 'waiting', wait: provide }), 'xbin applies it by itself once apps/dice provides mcp; nothing is bound until then.', 'a provide wait reads as before');
+  const decided = { id: 'p', plan: true, state: 'applied', decided: '2026-12-05T10:00:00Z', created: '2026-12-05T09:00:00Z', items: [
+    { n: 1, kind: 'binding.set', line: "Bind apps/assistant's mcp to apps/dice", result: 'waiting', wait: provide },
+    { n: 2, kind: 'binding.set', line: "Bind apps/bot's crm to apps/crm", result: 'waiting', wait: slot }] };
+  assert.equal(W.waitingWords(decided), '2 lines wait: xbin applies them by itself once the tile declares what you approved. Rejecting the plan from here cancels them.');
+  assert.equal(W.waitingWords({ items: [decided.items[1]] }), '1 line waits: xbin applies it by itself once the tile declares what you approved. Rejecting the plan from here cancels it.');
+  const now = Date.parse('2026-12-05T11:00:00Z');
+  const rows = R.needs({ changesets: [decided] }, now);
+  assert.deepEqual(rows.map((r) => [r.title, r.note]), [
+    ["Waiting: Bind apps/assistant's mcp to apps/dice", 'xbin applies it once apps/dice provides mcp · lapses in 23 h'],
+    ["Waiting: Bind apps/bot's crm to apps/crm", 'xbin applies it once apps/bot declares the slot crm · lapses in 23 h']]);
 });

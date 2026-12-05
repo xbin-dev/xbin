@@ -312,6 +312,16 @@ export const plans = [
   dice({ id: 'pl_waits', state: 'applied' }, (it) => it.map((x) => (x.n === 4 ? { ...x, result: 'waiting', wait: { component: 'apps/assistant', slot: 'mcp', tile: 'apps/dice', kind: 'http', service: 'mcp', role: 'reader', until: '2026-11-17T09:00:00Z' } } : { ...x, result: 'applied' }))),
   dice({ id: 'pl_held', state: 'applied' }, (it) => it.map((x) => (x.n === 4 ? { ...x, result: 'waiting', wait: { component: 'apps/assistant', slot: 'mcp', tile: 'apps/dice', kind: 'http', service: 'mcp', role: 'reader', until: '2026-11-17T09:00:00Z', held: 'apps/dice declares mcp for the role "writer": what you approved is the role reader' } }
     : x.n === 5 ? { ...x, result: 'lapsed', error: 'apps/dice did not provide mcp within 24 hours of the plan being applied: nothing was bound' } : { ...x, result: 'applied' }))),
+  // slot waits (D279): the tile is still to declare the slot — one waiting, one held because it declared it otherwise
+  dice({ id: 'pl_slot_held', state: 'applied' }, (it) => it.map((x) => (x.n === 4 ? { ...x, result: 'waiting', wait: { on: 'slot', component: 'apps/assistant', slot: 'crm', tile: 'apps/crm', kind: 'http', service: '', role: 'reader', until: '2026-11-17T09:00:00Z', held: 'apps/assistant declares crm as a net slot: what you approved is an http slot bound to apps/crm' } }
+    : x.n === 3 ? { ...x, result: 'waiting', wait: { on: 'slot', component: 'apps/assistant', slot: 'llm', tile: 'apps/gw', kind: 'http', service: 'openai', role: 'reader', until: '2026-11-17T09:00:00Z' } } : { ...x, result: 'applied' }))),
+  // an admin's own lines (D279): a binding or an unbinding without a warning starts ticked; a warned one, and another admin kind, unticked
+  { id: 'pl_admin_binds', user: 'ana', agent: 'xbin/wsagent', plan: true, session: 'h1', title: 'Wire the bot', state: 'proposed', created: t('09:20:00'), expires: '2026-11-23T09:20:00Z', items: [
+    { n: 1, kind: 'binding.set', args: {}, line: "Bind apps/bot's crm to apps/crm", admin: true, beforeText: 'not bound', afterText: 'apps/crm, once apps/bot declares crm' },
+    { n: 2, kind: 'binding.remove', args: {}, line: "Unbind apps/bot's old", admin: true },
+    { n: 3, kind: 'binding.set', args: {}, line: "Bind apps/bot's web to the public hostname", admin: true, warnings: ['PUBLIC: anyone on the internet can reach it'] },
+    { n: 4, kind: 'grant.add', args: {}, line: 'Let apps/bot use apps/crm as reader', admin: true },
+  ] },
   // a chain: 3 needs 2 needs 1
   { id: 'pl_chain', plan: true, title: 't', state: 'proposed', created: t('09:00:00'), expires: '2026-11-23T09:00:00Z', items: [{ n: 1, kind: 'tile.create', line: 'a' }, { n: 2, kind: 'binding.set', line: 'b', needs: [1] }, { n: 3, kind: 'agent.start', line: 'c', needs: [2], start: start({ providerName: '', asks: 'yes' }) }] },
   // an admin's copy of another person's request, and an undo set that says what it can't undo

@@ -51,6 +51,17 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   be built. Propose it again, in a plan of its own, once …" (the words were
   "…only a binding between your own tiles may wait…") — and no line of a
   request to the admins ever waits.
+- **A plan's review: an admin's binding starts ticked** (D279). On a
+  person's own plan an admin's `binding.set` or `binding.remove` line
+  without a warning now starts ticked, like any line, keeping its `admin`
+  tag and "An admin change — applied as you." — Apply's recent sign-in is
+  the consent, so a plan that wires its tiles is one click. Warned lines,
+  and an admin's grant, org share, limit, access and builtin update, still
+  start unticked (`/vendor/agent-plan-words.js`: `planTicks`,
+  `ADMIN_TICKED`; the iOS app the same). A waiting line's words say
+  "declares" for both kinds ("xbin applies it by itself once the tile
+  declares what you approved"), and a slot wait's "Waiting: …" row and card
+  "xbin applies it once apps/bot declares the slot crm" (`waitWhat`).
 
 ## 2026-12-01
 

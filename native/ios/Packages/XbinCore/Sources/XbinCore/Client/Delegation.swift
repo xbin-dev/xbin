@@ -350,9 +350,14 @@ public struct AdminChangeSet: Sendable, Equatable, Identifiable {
         /// A line that waits (D243): the tile it waits on to provide
         /// `waitService`; with result "waiting", `waitHeld` is xbind's
         /// words for why it is not bound though the tile provides something.
+        /// A slot wait (D279, `waitOn` "slot"): `waitComponent` is still to
+        /// declare its slot `waitSlot`, to be bound to `waitTile`.
         public var waitTile: String
         public var waitService: String
         public var waitHeld: String
+        public var waitOn: String
+        public var waitComponent: String
+        public var waitSlot: String
         /// What an applied builtin.update line made (D248): xbind's out.
         public struct BuiltinOut: Sendable, Equatable {
             /// updated | installed | proposed
@@ -389,6 +394,9 @@ public struct AdminChangeSet: Sendable, Equatable, Identifiable {
             waitTile = json["wait"]?["tile"]?.stringValue ?? ""
             waitService = json["wait"]?["service"]?.stringValue ?? ""
             waitHeld = json["wait"]?["held"]?.stringValue ?? ""
+            waitOn = json["wait"]?["on"]?.stringValue ?? ""
+            waitComponent = json["wait"]?["component"]?.stringValue ?? ""
+            waitSlot = json["wait"]?["slot"]?.stringValue ?? ""
             if let o = json["out"], o.objectValue != nil, kind == "builtin.update" {
                 builtinOut = BuiltinOut(update: o["update"]?.stringValue ?? "", files: Int(o["files"]?.intValue ?? 0),
                                         tile: o["tile"]?.stringValue ?? "", proposal: Int(o["proposal"]?.intValue ?? 0))

@@ -60,21 +60,27 @@ export function canTick(cs, ticks, item) {
 /**
  * planTicks(cs): the lines ticked when the review opens — never one with a
  * warning, one that can't be ticked, or one whose needed line isn't ticked;
- * and never an admin's line of the person's own plan: ticking it is how an
- * admin consents to it. (A request from another person is all admin lines,
- * and an admin opened it to apply them: those start as any line does.) A
+ * and never an admin's line of the person's own plan but a binding
+ * (binding.set, binding.remove — ADMIN_TICKED): ticking a grant, a share, a
+ * limit, an access or a builtin's update is how an admin consents to it,
+ * while a binding without a warning is what the plan is for and starts
+ * ticked like any line — Apply's recent sign-in is the consent (D279: the
+ * least manual interaction). (A request from another person is all admin
+ * lines, and an admin opened it to apply them: those start as any line does.) A
  * start line that names the person's saved sign-in starts ticked like any
  * line without a warning: the sign-in is a fact on the line, with its
  * warning, accepted by Apply (D268 as amended — "accepting 6 times is not
  * great"; the footer says how many: signinCount) — unless the line asks for
  * the tile's trust, a separate answer of its own: that one starts unticked.
  */
+/** ADMIN_TICKED: the kinds of an admin's line that start ticked on the person's own plan when they carry no warning (D279). */
+export const ADMIN_TICKED = Object.freeze(['binding.set', 'binding.remove']);
 export function planTicks(cs) {
   const ticks = [], asked = !!(cs && cs.from);
   for (const it of items(cs)) {
     if (CHOICES.warnedStartUnticked && it.warnings && it.warnings.length) continue;
     if (namesSignin(it) && it.start.signInTrust) continue; // trusting the tile is its own lasting answer: theirs to give
-    if (it.admin && !asked) continue;
+    if (it.admin && !asked && !ADMIN_TICKED.includes(it.kind)) continue;
     if (canTick(cs, ticks, it)) ticks.push(it.n);
   }
   return ticks;
@@ -170,7 +176,7 @@ export function closesItself(cs, chosen) {
 /** waitingWords(cs): the results' line about lines that wait for xbin ('' none). */
 export function waitingWords(cs) {
   const n = items(cs).filter((it) => it.result === 'waiting').length;
-  return n ? `${plural(n, 'line')} ${n === 1 ? 'waits' : 'wait'}: xbin applies ${n === 1 ? 'it' : 'them'} by itself once the tile provides what you approved. Rejecting the plan from here cancels ${n === 1 ? 'it' : 'them'}.` : '';
+  return n ? `${plural(n, 'line')} ${n === 1 ? 'waits' : 'wait'}: xbin applies ${n === 1 ? 'it' : 'them'} by itself once the tile declares what you approved. Rejecting the plan from here cancels ${n === 1 ? 'it' : 'them'}.` : '';
 }
 
 /** closingWords: what the results say while they close themselves. */
