@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	xbin "github.com/xbin-dev/xbin/sdk"
@@ -32,7 +33,7 @@ func wsPlanTools() []coordTool {
 			Description: "Propose multi-step work as ONE plan your person reviews once: create tiles, bind their slots, start a tile agent, and any admin change. " +
 				"Use it whenever an outcome takes more than one change that creates or binds something — never a chain of single requests, which is a sheet a step. " +
 				"Nothing is applied: xbin writes what each line does and its warnings; your person ticks lines and applies them in order. Order: a tile, the tile agent that builds it, then what binds to it; a later line names an earlier line's tile by its path. " +
-				"A binding to a tile that provides nothing yet is allowed only after the agent.start line in that tile: it waits, and xbin applies it by itself once the tile agent declared the provide. " +
+				"A binding to a tile that provides nothing yet, or of a slot a tile agent is still to add, goes after that agent.start line: it waits, and xbin applies it once the tile declares exactly that. " +
 				"A line that takes an admin's rights (the workspace's LLM connector, a grant) starts unticked for an admin, and for anyone else xbin offers to ask one. " +
 				"This returns xbin's description at once; the decision reaches you as a workspace update, with each line's result and the tile agents it started.",
 			Parameters: obj([]string{"title", "changes"}, map[string]any{
@@ -41,8 +42,8 @@ func wsPlanTools() []coordTool {
 					"kind": map[string]any{"type": "string", "enum": wsPlanKinds,
 						"description": "tile.create {template, name} — a new tile, your person's (name: \"Dice\" or a path, apps/dice); " +
 							"agent.start {tile, goal, done_when, leave_alone?, check_by?, known?} or {tile, template: \"mcp-tool\", tool: {name, arguments, result}} — a tile agent with that brief (tile: an existing tile, or the path of one this plan creates; harness or mode only when your person named one: theirs to choose); " +
-							"binding.set {component, slot, provider} — provider a tile's path, or xbin:llm for the workspace's LLM connector; access.set {tile, user, level} — one person's own level on a tile (user: their account id — account_lookup — or the name your person gave; level none, read, write or terminal: terminal starts unticked); builtin.update {id} — a builtin's update as updates lists it, only the id (an admin's line; xbin applies it only where it merges cleanly, else files it as a proposal on the tile); agent.start {tile, template: \"update\"} — a tile's agent on xbin's brief for its update; and admin_propose's other kinds. " +
-							"A tile that reads another tile's API needs a grant.add {from, target, role} line beside its start: tile_status says when a use is pending"},
+							"binding.set {component, slot, provider} — provider a tile's path, or xbin:llm for the workspace's LLM connector; a slot the tile's agent is still to add (a tile this plan creates, or one it starts a tile agent in) is bound in this same plan after that start — xbin adds its declaration to the brief, and a second plan is only for what the tile turned out to need beyond what was approved; access.set {tile, user, level} — one person's own level on a tile (user: their account id — account_lookup — or the name your person gave; level none, read, write or terminal: terminal starts unticked); builtin.update {id} — a builtin's update as updates lists it, only the id (an admin's line; xbin applies it only where it merges cleanly, else files it as a proposal on the tile); agent.start {tile, template: \"update\"} — a tile's agent on xbin's brief for its update; and admin_propose's other kinds. " +
+							"A tile you have built that must call another tile's http interface gets it through a slot: ask its tile agent for an http interface slot and bind it to that tile (binding.set) in the same plan — the binding is the call grant. grant.add {from, target, role} only for a target that provides no interface: an admin's line of a later plan (tile_status says when a use is pending)"},
 					"args": map[string]any{"type": "object", "description": "the kind's arguments"},
 					"why":  strProp("the reason for this one line, in plain words (shown as yours)"),
 				})},
@@ -76,7 +77,8 @@ type wsPlanLine struct {
 	NeedsAdmin bool   `json:"needsAdmin,omitempty"`
 	Blocked    bool   `json:"blocked,omitempty"`
 	// Waits: what a waiting line waits for, in xbind's terms ("apps/dice to
-	// provide mcp"), and until when (ms).
+	// provide mcp", "apps/bot to declare its crm slot" — D279), and until
+	// when (ms).
 	Waits   string `json:"waits,omitempty"`
 	UntilMs int64  `json:"untilMs,omitempty"`
 }
@@ -131,7 +133,7 @@ func (ag *Agent) wsPlanLines(r *wsReq, cs wsChangeSet) {
 		l := wsPlanLine{N: it.N, Kind: it.Kind, Line: clip(it.Line, 300), Result: it.Result, Error: clip(it.Error, 300),
 			NeedsAdmin: it.NeedsAdmin, Blocked: it.Blocked != ""}
 		if it.Wait != nil {
-			l.Waits = clip(it.Wait.Tile+" to provide "+it.Wait.Service, 200)
+			l.Waits = clip(wsWaitsFor(*it.Wait), 200)
 			if !it.Wait.Until.IsZero() {
 				l.UntilMs = it.Wait.Until.UnixMilli()
 			}
@@ -145,6 +147,16 @@ func (ag *Agent) wsPlanLines(r *wsReq, cs wsChangeSet) {
 	if _, err := ag.db.q.Exec(`UPDATE ws_requests SET body=? WHERE id=?`, body, r.ID); err == nil {
 		r.Body = body
 	}
+}
+
+// wsWaitsFor is what a waiting line waits for, as the conversation and its
+// card say it: "apps/dice to provide mcp", or for a slot wait (D279)
+// "apps/bot to declare its crm slot".
+func wsWaitsFor(w xbin.ChangeSetWait) string {
+	if w.On == "slot" {
+		return w.Component + " to declare its " + w.Slot + " slot"
+	}
+	return w.Tile + " to provide " + w.Service
 }
 
 // wsPlanCovers is the open plan of run that already holds this step — a
@@ -269,7 +281,7 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 	made := map[string]string{} // a created tile's name and path (lower case) → its path
 	meta := wsPlanMeta{Plan: true, Starts: map[int]string{}}
 	items := make([]xbin.Change, 0, len(a.Changes))
-	var briefs []string // the briefs a template wrote, as the tile agents will be told them
+	briefs := map[int]string{} // the briefs a template (or this backend, D279) wrote, as the tile agents will be told them
 	for i, ch := range a.Changes {
 		n := i + 1
 		switch {
@@ -329,7 +341,7 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 			}
 			args, meta.Starts[n] = line, tile
 			if strings.TrimSpace(str(ch.Args["template"])) != "" { // a brief it did not write itself: shown to it, below
-				briefs = append(briefs, fmt.Sprintf("Line %d's brief, as the template wrote it — what its tile agent is told first, and what your person reads (and may edit) on the review:\n%s\n", n, clip(str(line["brief"]), 2400)))
+				briefs[n] = fmt.Sprintf("Line %d's brief, as the template wrote it — what its tile agent is told first, and what your person reads (and may edit) on the review:\n%s\n", n, clip(str(line["brief"]), 2400))
 			}
 		default:
 			// a tile this plan creates may be named by the name it was given
@@ -355,10 +367,25 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 			return "", err
 		}
 		cs.ID, cs.State = "(not proposed)", "a dry run"
-		return "As xbin would describe it — " + wsChangeSetText(cs) + "\n" + strings.Join(briefs, "") + wsPlanNotes(cs) + plain, nil
+		return "As xbin would describe it — " + wsChangeSetText(cs) + "\n" + wsBriefsText(briefs) + wsPlanNotes(cs) + plain, nil
 	}
 	if e := projEng(); e != nil && e.halted() {
 		return "", errors.New("this agent is halted: nothing is proposed until it is resumed")
+	}
+	// xbind's dry run first (D279): which lines bind a slot a tile agent is still to declare — that tile's brief then
+	// says exactly what to declare —, and whether a line is dead: such a plan is not put in front of anyone
+	dry, slots, err := ag.wsPlanSlots(ctx, s, a.Title, items, meta.Starts)
+	if err != nil {
+		return "", err
+	}
+	if dry != nil && wsPlanBlocked(*dry) {
+		plain := fmt.Sprintf("This would propose %d change(s) to your person as one plan, but xbin can't apply a line of it as it stands: nothing was proposed. Mend or drop that line and propose the plan again.", len(items))
+		dry.ID, dry.State = "(not proposed)", "a dry run"
+		return "As xbin would describe it — " + wsChangeSetText(*dry) + "\n" + wsBriefsText(briefs) + wsPlanNotes(*dry) + plain, nil
+	}
+	for n, para := range slots {
+		args, _ := items[n-1].Args.(map[string]any)
+		briefs[n] = fmt.Sprintf("Line %d's brief, with the slots this plan binds ahead added by xbin before its standing lines — what its tile agent is told first, and what your person reads (and may edit) on the review:\n%s\n", n, wsBriefShown(str(args["brief"]), para))
 	}
 	var cs wsChangeSet
 	pctx, rp := ctx, wsReplaceFrom(ctx) // a plan's change replaces the whole plan, in one step (D265)
@@ -380,8 +407,22 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 	}
 	wsArmPoll()
 	ag.wsChanged(s.Run, "request")
-	return wsChangeSetText(cs) + "\n" + strings.Join(briefs, "") + wsPlanNotes(cs) + "Proposed as one plan; nothing is applied. Your person reviews it in xbin (the lines above are xbin's, and what they see) and applies what they tick, in order. " +
+	return wsChangeSetText(cs) + "\n" + wsBriefsText(briefs) + wsPlanNotes(cs) + "Proposed as one plan; nothing is applied. Your person reviews it in xbin (the lines above are xbin's, and what they see) and applies what they tick, in order. " +
 		fmt.Sprintf("Their decision reaches you as a workspace update — don't wait for it here, and don't file any of these steps again as single requests. It is request %d: to change it, propose the plan as it should be with replaces: %d.", row.ID, row.ID), nil
+}
+
+// wsBriefsText is the briefs the model is shown, in line order.
+func wsBriefsText(briefs map[int]string) string {
+	lines := make([]int, 0, len(briefs))
+	for n := range briefs {
+		lines = append(lines, n)
+	}
+	sort.Ints(lines)
+	var b strings.Builder
+	for _, n := range lines {
+		b.WriteString(briefs[n])
+	}
+	return b.String()
 }
 
 // wsPlanNotes says what is special about a proposed plan's lines: which
@@ -394,7 +435,10 @@ func wsPlanNotes(cs wsChangeSet) string {
 		if it.Later != "" {
 			waiting += fmt.Sprintf("Line %s can't be part of this plan — xbin says: %s. Leave it out now; when the tile agent has reported and you have checked the tile, propose that one line as a plan of its own. ", n, wsPlain(it.Later))
 		}
-		if it.Wait != nil && it.Blocked == "" {
+		switch {
+		case it.Wait != nil && it.Blocked == "" && it.Wait.On == "slot":
+			waiting += fmt.Sprintf("Line %s waits by design: your person approves it on the review, and xbin applies it by itself once %s declares its %s slot — xbin adds to the brief of the start in %s exactly what to declare (when the plan is filed). ", n, it.Wait.Component, it.Wait.Slot, it.Wait.Component)
+		case it.Wait != nil && it.Blocked == "":
 			waiting += fmt.Sprintf("Line %s waits by design: your person approves it on the review, and xbin applies it by itself once %s provides %s — which the tile agent of an earlier line writes (the brief template \"mcp-tool\" tells it to). ", n, it.Wait.Tile, it.Wait.Service)
 		}
 		switch {
@@ -461,7 +505,11 @@ func (ag *Agent) wsPlanDecided(ctx context.Context, s *wsSession, r *wsReq, cs w
 			it.N, row.ID, row.Tile, orStr(row.Harness, "coding agent"), map[bool]string{true: "asks before acting", false: "acts without asking"}[row.Asks])
 	}
 	for _, it := range cs.Items {
-		if it.Result == "waiting" && it.Wait != nil {
+		switch {
+		case it.Result == "waiting" && it.Wait != nil && it.Wait.On == "slot":
+			fmt.Fprintf(&b, "\nLine %d is approved and waits: xbin applies it by itself, as your person, once %s declares its %s slot — an http slot in its manifest, which is the tile agent's to write (its brief says exactly what). Once bound, %s can call %s as %s. Nothing is bound until then, a slot declared any other way is not bound, and the line lapses in 24 hours. You are told when it is applied or ends; until then the outcome isn't reached — don't say it is.",
+				it.N, it.Wait.Component, it.Wait.Slot, it.Wait.Component, it.Wait.Tile, orStr(it.Wait.Role, "reader"))
+		case it.Result == "waiting" && it.Wait != nil:
 			fmt.Fprintf(&b, "\nLine %d is approved and waits: xbin applies it by itself, as your person, once %s provides %s — an http interface for the role %s in its manifest, which is the tile agent's to write (its brief says so). Nothing is bound until then, a tile that declares anything else is not bound, and the line lapses in 24 hours. You are told when it is applied or ends; until then the outcome isn't reached — don't say it is.",
 				it.N, it.Wait.Tile, it.Wait.Service, orStr(it.Wait.Role, "reader"))
 		}

@@ -17,7 +17,7 @@
  * `modeNotTaken` (the agent's suggestion), `continue` (the agent's own idle
  * session the start would continue) — and a message's preview.message.
  */
-import { needTitle, heading, asked as askedJoined, left, toMs, clock, needChangeTitle, sessionRows, MODE_FACT, reveal, TRY_AGAIN, approveBody, SIGNIN_START } from './agent-chrome-words.js';
+import { needTitle, heading, asked as askedJoined, left, toMs, clock, needChangeTitle, sessionRows, MODE_FACT, reveal, TRY_AGAIN, approveBody, SIGNIN_START, waitWhat } from './agent-chrome-words.js';
 
 /** FROM: where a start's choice came from, as the sheet says it under each picker. */
 export const FROM = Object.freeze({
@@ -613,7 +613,7 @@ export function batch({ requests = [], failed = [], changesets = [], sessions = 
       if (it.result !== 'waiting' || !it.wait) continue;
       const u = toMs(it.wait.until);
       rows.push({ kind: 'changeset', id: c.id, waits: true, title: `Waiting: ${it.line || 'a line of your plan'}`, chips: [], review: false, action: 'Open', at: toMs(c.decided || c.created),
-        parts: [it.wait.held ? `not bound: ${it.wait.held}` : `xbin applies it once ${it.wait.tile} provides ${it.wait.service}`, u > now ? `lapses in ${left(u - now)}` : ''].filter(Boolean) });
+        parts: [it.wait.held ? `not bound: ${it.wait.held}` : `xbin applies it once ${waitWhat(it.wait)}`, u > now ? `lapses in ${left(u - now)}` : ''].filter(Boolean) });
     }
     if (c.state !== 'proposed') continue;
     const w = needChangeTitle(c), e = toMs(c.expires);

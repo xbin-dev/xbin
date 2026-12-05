@@ -765,7 +765,7 @@ func (s *Server) askDecided(done delegation.ChangeSet) {
 				mine.Result, mine.Error = delegation.ItemRejected, ""
 			}
 			if it.Result == delegation.ItemWaiting { // an admin approved it, and it waits: where it stands is theirs to read
-				mine.Error = "an admin (" + done.User + ") approved it: xbin applies it by itself once " + it.Wait.Tile + " provides " + it.Wait.Service
+				mine.Error = "an admin (" + done.User + ") approved it: xbin applies it by itself once " + it.Wait.Awaited()
 			}
 			if mine.Result == delegation.ItemRejected || mine.Result == "" {
 				mine.Result, mine.Error = delegation.ItemRejected, "an admin ("+done.User+") left it out"

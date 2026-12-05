@@ -3873,7 +3873,16 @@ proposal #n and that the next step is that tile's own agent
 `update` (`tile_agent_brief`, and a plan's `agent.start {tile, template:
 "update"}`) takes xbind's brief for the tile's update word for word, from
 `GET /delegate/updates?tile=`; a tile with no such update is an error
-saying what to do instead. The request's card is a change set's
+saying what to do instead. Before a plan is filed, xbind's dry run
+describes it (D279; an xbind with none: filed as it is): a plan with a line
+xbind can't apply is not filed — the model reads it as a dry run's answer —
+and for every line xbind marks as a slot wait (a binding of a slot the
+tile's agent is still to declare, `wait.on: "slot"`) the brief of the
+`agent.start` line in that tile gains, before xbin's standing lines, this
+backend's paragraph: `Add to "interfaces" in this tile's xbin.json,
+exactly so and keeping what is there: "crm": {"kind": "http"} — these are
+the slots your person's plan binds. …` (one entry per slot, no provider and no service);
+the model is shown the brief as amended. The request's card is a change set's
 (`cards.requests[]`, kind `changeset`, titled "a plan of N change(s): …").
 When xbind says it was decided, each applied `agent.start` line's session
 (`out.session`) becomes a tile agent of this conversation (`cards.agents[]`,
@@ -3889,10 +3898,12 @@ a failed, stale or skipped line stays marked, and **Open** shows xbin's
 results. Of a line that takes an admin's rights the agent is told only
 whether it was applied, unless its person lets it read admin state.
 A **line that waits** (xbind's `wait`: a binding to a tile that provides
-nothing until the tile agent an earlier line starts has written it —
+nothing, or of a slot a tile has not declared (`wait.on: "slot"`, D279),
+until the tile agent an earlier line starts has written it —
 /docs/protocol/delegation.md §Lines that wait) keeps the plan's row in
 `state: "waiting"` after the decision, its line `result: "waiting"` with
-`waits` ("apps/dice to provide mcp") and `untilMs`; the backend follows it
+`waits` ("apps/dice to provide mcp", "apps/bot to declare its crm slot")
+and `untilMs`; the backend follows it
 on, and when xbind has applied it, or it ended, the conversation gets a
 second update ("Line 5 of the plan, which waited for …, was applied by
 xbin now" — or why not) and the row its final state. Until then the

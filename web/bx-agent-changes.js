@@ -34,9 +34,11 @@
  * that one out, and Apply waits again whenever that count moves. A line
  * that asks for the tile's trust keeps its own trust tick and starts
  * unticked. A line that takes an admin's
- * rights is marked: for an admin it starts unticked and reads "applied as
- * you" — their tick and Apply (on a recent sign-in) are the consent for
- * that line; for anyone else it reads "needs an admin", can't be ticked,
+ * rights is marked: for an admin it reads "applied as you", and Apply (on a
+ * recent sign-in) is the consent for that line — an admin's binding
+ * (binding.set, binding.remove) without a warning starts ticked like any
+ * line, every other admin line unticked, their own tick (D279); for anyone
+ * else it reads "needs an admin", can't be ticked,
  * and Ask an admin sends it to the workspace's admins as a request from
  * them (set.from on the admin's side: the same dialog, saying who asks). A
  * line of a kind this page doesn't know is shown and can't be ticked.

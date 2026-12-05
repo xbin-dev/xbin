@@ -12,14 +12,21 @@ const RESULT = {
   stale: { word: 'out of date', icon: 'refresh', tone: 'warn', text: 'Someone changed this after the agent proposed it. What you ticked no longer matches, so xbin left it alone.' },
   rejected: { word: 'left out by you', icon: 'minus', tone: '' }, blocked: { word: "couldn't be applied", icon: 'lock', tone: 'warn' },
   asked: { word: 'sent to an admin', icon: 'clock', tone: '' },
-  // a plan's line that waits (item.wait): approved, applied by xbin once its tile provides what was approved — or never
+  // a plan's line that waits (item.wait): approved, applied by xbin once its tile declares what was approved — or never
   waiting: { word: 'waiting', icon: 'clock', tone: 'warn' }, lapsed: { word: 'lapsed — never applied', icon: 'clock', tone: '' }, cancelled: { word: 'cancelled — never applied', icon: 'minus', tone: '' },
 };
+/**
+ * waitWhat(wait): what a waiting line waits for, from xbind's fields — "apps/dice provides mcp", or for a slot wait
+ * (wait.on 'slot', D279) "apps/bot declares the slot crm".
+ */
+export function waitWhat(w) {
+  return w && w.on === 'slot' ? `${w.component} declares the slot ${w.slot}` : `${w && w.tile} provides ${w && w.service}`;
+}
 /** waitText(item): where a waiting line stands, from xbind's fields — what it waits for, or why it is held ('' for a line that doesn't wait). */
 export function waitText(item) {
   const w = item && item.wait;
   if (!w || item.result !== 'waiting') return '';
-  const what = `${w.tile} provides ${w.service}`;
+  const what = waitWhat(w);
   return w.held ? `Not bound — ${w.held}. xbin applies it once ${what} as you approved it.` : `xbin applies it by itself once ${what}; nothing is bound until then.`;
 }
 /**

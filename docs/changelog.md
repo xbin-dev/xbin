@@ -10,6 +10,74 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-05
+
+- **Plans: a tile that uses other tiles is one review** (D279). A plan's
+  `binding.set` of a slot its tile has not declared yet — a tile the plan
+  creates, or one it starts a tile agent in, after that `agent.start`
+  line — to a tile that provides exactly one http service now **waits**
+  instead of being blocked: approved on the plan's review, xbind applies
+  it by itself, as the person, once the tile's manifest declares that slot
+  as an http slot (of no service, or of the provider's), and never
+  otherwise. It is the mirror of D243's provide wait: the item's `wait`
+  carries `on: "slot"` and is pinned to the provider's one http provide —
+  its service and role — as it stood (`wait: {on, component, slot, tile,
+  kind, service, role}`); the role stays the binding's limit
+  (`bindingCaps`). xbind's words: "applies once apps/bot declares the slot
+  crm; nothing is bound until then", `afterText` "apps/crm, once apps/bot
+  declares crm"; a held line says why ("apps/bot declares crm as a net
+  slot: …"); a lapsed one "apps/bot did not declare the slot crm within 24
+  hours …". What can't wait for its slot (a provider with no or several
+  http provides, both ends unbuilt, by instance, the LLM connector) is
+  blocked with words that say to propose it again
+  ([protocol/delegation.md §Lines that wait](/docs/protocol/delegation.md)).
+  **For tile authors:** a slot a plan binds ahead is named in your brief —
+  declare it exactly as an http slot under `interfaces`
+  ([workspace-agent.md §For tile authors](/docs/workspace-agent.md)). Not
+  breaking: `on` is a new field, absent on a provide wait (on disk and on
+  the wire as before); a page or app from before it words a slot wait with
+  the old sentence ("once apps/crm provides crm").
+- **Plans: an admin's own binding may wait too** (D279). A waiting line —
+  either kind — is no longer only a binding between the person's own
+  tiles: one that takes an admin's rights waits for a person who can apply
+  it themselves (a workspace admin, an org admin within their allowance),
+  so an admin's agent-made tile can be wired ahead to a tile the admin made
+  by hand (which is the workspace's). It is `admin`, approved with the
+  plan's recent sign-in, and its `effects` add "it is applied as you, with
+  an admin's rights, only if you still have them then": when it binds, the
+  handler's check runs with the person's rights then, and someone who is
+  no longer an admin gets nothing bound. Anyone else's such line stays
+  blocked — "…only a binding you can apply yourself may wait for a tile to
+  be built. Propose it again, in a plan of its own, once …" (the words were
+  "…only a binding between your own tiles may wait…") — and no line of a
+  request to the admins ever waits.
+- **A plan's review: an admin's binding starts ticked** (D279). On a
+  person's own plan an admin's `binding.set` or `binding.remove` line
+  without a warning now starts ticked, like any line, keeping its `admin`
+  tag and "An admin change — applied as you." — Apply's recent sign-in is
+  the consent, so a plan that wires its tiles is one click. Warned lines,
+  and an admin's grant, org share, limit, access and builtin update, still
+  start unticked (`/vendor/agent-plan-words.js`: `planTicks`,
+  `ADMIN_TICKED`; the iOS app the same). A waiting line's words say
+  "declares" for both kinds ("xbin applies it by itself once the tile
+  declares what you approved"), and a slot wait's "Waiting: …" row and card
+  "xbin applies it once apps/bot declares the slot crm" (`waitWhat`).
+- **The workspace agent proposes a tile that uses other tiles as one plan**
+  (D279; the agent template). Its tool and prompt say to bind the slots a
+  tile's coding agent is still to add in the same plan, after its start — an
+  http interface slot for each tile it must call, the binding being the call
+  grant (`grant.add` only for a target that provides no interface, in a
+  later plan). Filing a plan, it first asks xbind's dry run which lines are
+  slot waits, and the brief of the start in that tile gains, before xbin's
+  standing lines, "Add to "interfaces" in this tile's xbin.json, exactly so
+  and keeping what is there: "crm": {"kind": "http"} — these are the slots
+  your person's plan binds.
+  xbin binds each one they approved by itself once the manifest declares it
+  exactly so; until a slot is bound, calls through it fail: show that on the
+  page instead of crashing." A plan whose dry run has a line xbind can't
+  apply is no longer filed: the agent reads xbind's description and mends
+  it. The SDK's `ChangeSetWait` gains `On`, `Component` and `Slot`.
+
 ## 2026-12-01
 
 - **The iOS app: on a phone, a native tile's screen with a ⋯ of its own

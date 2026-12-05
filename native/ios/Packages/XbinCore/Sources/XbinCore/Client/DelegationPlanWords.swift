@@ -67,10 +67,18 @@ public enum PlanWords {
         return item.needs.allSatisfy { ticks.contains($0) || result(c, $0) == "applied" }
     }
 
+    /// The kinds of an admin's line that start ticked on the person's own
+    /// plan when they carry no warning (D279; agent-plan-words.js
+    /// ADMIN_TICKED).
+    public static let adminTicked = ["binding.set", "binding.remove"]
+
     /// The lines ticked when the review opens: never one with a warning,
     /// one that can't be ticked, or one whose needed line isn't ticked —
-    /// and never an admin's line of the person's own plan: ticking it is
-    /// how an admin consents to it. (A request from another person is all
+    /// and never an admin's line of the person's own plan but a binding:
+    /// ticking a grant, a share, a limit, an access or a builtin's update
+    /// is how an admin consents to it, while a binding without a warning
+    /// starts ticked like any line, Apply's recent sign-in its consent
+    /// (D279). (A request from another person is all
     /// admin lines, opened to apply them: those start as any line does.) A
     /// start line that names the person's saved sign-in starts ticked like
     /// any line without a warning — the sign-in is a fact on the line, with
@@ -82,7 +90,7 @@ public enum PlanWords {
         for it in c.items {
             if AgentChoices.warnedStartUnticked, !it.warnings.isEmpty { continue }
             if namesSignin(it), StartWords.truthy(it.start?["signInTrust"]) { continue } // trusting the tile is its own lasting answer
-            if it.admin, !asked { continue }
+            if it.admin, !asked, !adminTicked.contains(it.kind) { continue }
             if canTick(c, ticks: ticks, item: it) { ticks.append(it.n) }
         }
         return ticks
@@ -123,7 +131,7 @@ public enum PlanWords {
     public static func waitingWords(_ c: AdminChangeSet) -> String {
         let n = c.items.filter { $0.result == "waiting" }.count
         guard n > 0 else { return "" }
-        return "\(plural(n, "line")) \(n == 1 ? "waits" : "wait"): xbin applies \(n == 1 ? "it" : "them") by itself once the tile provides what you approved. Rejecting the plan from here cancels \(n == 1 ? "it" : "them")."
+        return "\(plural(n, "line")) \(n == 1 ? "waits" : "wait"): xbin applies \(n == 1 ? "it" : "them") by itself once the tile declares what you approved. Rejecting the plan from here cancels \(n == 1 ? "it" : "them")."
     }
 
     /// The same line as the app's sheet says it. The app shows what waits
@@ -133,7 +141,7 @@ public enum PlanWords {
     public static func waitingWordsInApp(_ c: AdminChangeSet) -> String {
         let n = c.items.filter { $0.result == "waiting" }.count
         guard n > 0 else { return "" }
-        return "\(plural(n, "line")) \(n == 1 ? "waits" : "wait"): xbin applies \(n == 1 ? "it" : "them") by itself once the tile provides what you approved. To cancel \(n == 1 ? "it" : "them"), open this review on the web."
+        return "\(plural(n, "line")) \(n == 1 ? "waits" : "wait"): xbin applies \(n == 1 ? "it" : "them") by itself once the tile declares what you approved. To cancel \(n == 1 ? "it" : "them"), open this review on the web."
     }
 
     /// What the review says under a line, beside xbind's own words.

@@ -58,17 +58,45 @@ const MaxWait = 24 * time.Hour
 // caller needs of the tile that provides it, and nothing wider.
 const WaitRole = "reader"
 
-// PlanWait is what a waiting binding waits for, and is pinned to: Tile
-// declaring a provide of Service, of Kind, granting Role — to be bound to
-// Component's Slot. Anything else the tile declares is not what was
-// approved.
+// PlanWait is what a waiting binding waits for, and is pinned to — one of
+// two kinds (On):
+//
+//   - a provide wait (On ""; D243): Tile declaring a provide of Service, of
+//     Kind, granting Role — to be bound to Component's Slot, which
+//     Component declares already;
+//   - a slot wait (On "slot"; D279): Component declaring Slot as an http
+//     slot (of no service, or of Service), to be bound to Tile — which
+//     provides Service already, as its one http provide, granting Role.
+//
+// Anything else either tile declares is not what was approved.
 type PlanWait struct {
+	// On: "" a provide wait (the provider is still to provide), WaitOnSlot
+	// a slot wait (the consumer is still to declare its slot). Absent on a
+	// provide wait: on disk and on the wire it is as it was before slot
+	// waits.
+	On        string `json:"on,omitempty"`
 	Component string `json:"component"`
 	Slot      string `json:"slot"`
 	Tile      string `json:"tile"`
 	Kind      string `json:"kind"`
 	Service   string `json:"service"`
 	Role      string `json:"role"`
+}
+
+// WaitOnSlot is PlanWait.On of a slot wait: the tile whose slot it binds is
+// still to declare that slot (D279).
+const WaitOnSlot = "slot"
+
+// SlotWait reports a slot wait (PlanWait.On).
+func (w PlanWait) SlotWait() bool { return w.On == WaitOnSlot }
+
+// Awaited is what w waits for, in xbind's words: "apps/dice provides mcp"
+// (a provide wait), "apps/bot declares the slot crm" (a slot wait).
+func (w PlanWait) Awaited() string {
+	if w.SlotWait() {
+		return w.Component + " declares the slot " + w.Slot
+	}
+	return w.Tile + " provides " + w.Service
 }
 
 // ItemWait is a waiting line's state: PlanWait as approved; from the
@@ -115,9 +143,9 @@ type PlannedStart struct {
 type WaitState string
 
 const (
-	WaitPending WaitState = "pending" // the tile provides nothing of the kind yet
-	WaitReady   WaitState = "ready"   // it provides exactly what was approved
-	WaitHeld    WaitState = "held"    // it provides something else: not bound, and said
+	WaitPending WaitState = "pending" // the tile provides nothing of the kind yet (a slot wait: declares no such slot)
+	WaitReady   WaitState = "ready"   // it declares exactly what was approved
+	WaitHeld    WaitState = "held"    // it declares something else: not bound, and said
 	WaitGone    WaitState = "gone"    // a tile of the line is no more
 )
 
@@ -229,9 +257,10 @@ type ChangePreview struct {
 	// theirs, whoever describes it.
 	Account string
 	// Waits: the line can't be applied yet — the tile it binds to provides
-	// nothing of the kind until a tile agent an earlier line starts has
+	// nothing of the kind, or the tile whose slot it binds declares no such
+	// slot (PlanWait.On), until a tile agent an earlier line starts has
 	// written it. Approved, it waits (ItemWaiting) and xbind applies it by
-	// itself once the tile provides exactly this.
+	// itself once the tile declares exactly this.
 	Waits *PlanWait
 }
 
@@ -317,8 +346,9 @@ type ChangeItem struct {
 	// Pin: ChangePreview.Pin as the line was described — what a deferred
 	// line, which has no Basis to hold it, is held to beside its sentence.
 	Pin string `json:"pin,omitempty"`
-	// Wait: a line that waits for a tile to provide what it binds
-	// (ChangePreview.Waits); with Result "waiting", where the wait stands.
+	// Wait: a line that waits for a tile to provide what it binds, or to
+	// declare the slot it binds (ChangePreview.Waits); with Result
+	// "waiting", where the wait stands.
 	Wait *ItemWait `json:"wait,omitempty"`
 	// Later: xbind's words for a line that may not wait (ChangePreview.Later):
 	// propose it again once its tile provides what it binds. The agent
@@ -383,6 +413,9 @@ func lapsed(cs *ChangeSet, now time.Time) bool {
 		}
 		cs.Items[i].Result = ItemLapsed
 		cs.Items[i].Error = fmt.Sprintf("%s did not provide %s within %d hours of the plan being applied: nothing was bound", it.Wait.Tile, it.Wait.Service, int(MaxWait/time.Hour))
+		if it.Wait.SlotWait() {
+			cs.Items[i].Error = fmt.Sprintf("%s did not declare the slot %s within %d hours of the plan being applied: nothing was bound", it.Wait.Component, it.Wait.Slot, int(MaxWait/time.Hour))
+		}
 	}
 	return changed
 }

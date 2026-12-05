@@ -4487,3 +4487,127 @@ here: cut from the old end, never reword.
     app has its own; the page says the tour shows the workspace in a
     browser only by the end frame's words); the Tiled first screen and its
     seed are the other branch's.
+
+- **D279 — A plan binds a slot its tile is still to declare: one review for
+  a tile that uses other tiles; a binding its person can apply themselves
+  waits, an admin's own included (2026-12-05; the owner: "let's allow plans
+  to pre-approve actions like future binding, such that the user only needs
+  to review one plan, and additional binding approval is only needed when
+  the agent wants to do something not preapproved", and then: "Review
+  should default have bindings preselected, such that user only needs to
+  click accept … generally design with the 'least manual user interaction'
+  principle").** internal/broker plan_slotwait.go (previewSlotWait,
+  slotWaitStateIn), plan.go (waitsOn, the provide wait's admin rule,
+  mayApplyAdmin), netfn.go; internal/delegation (PlanWait.On, Awaited);
+  internal/server planwait.go, changeset.go, plan.go; web/agent-result-words.js
+  (waitWhat), agent-plan-words.js (planTicks, waitingWords) and their Swift
+  ports; the agent template's backend ws_tools_plan.go, ws_plan_slots.go,
+  ws_prompt.go; sdk ChangeSetWait.
+  - **The rule.** D243's provide wait had a mirror xbind refused: "make a
+    bot that reads tile A and posts through tile B" bound the bot's slots
+    before its coding agent had declared them, which was blocked ("does not
+    request an interface slot"), so the person reviewed a second plan once
+    the bot existed. A `binding.set {component, slot, provider}` is now a
+    **slot wait** (`wait.on: "slot"`) when: one provider, no route, not a
+    remove; `component` is a tile an earlier line creates or one that
+    exists, and an earlier line starts a tile agent in it; its manifest
+    (the template's for a planned tile) declares no interface slot and no
+    `exposes` entry of that name; the provider is a tile (existing or
+    planned) with exactly one http provide, not by instance; and its person
+    can apply it themselves (below). It is pinned (`pin`, the wait hashed)
+    to the provider's one http provide as described — `service` (maybe
+    "") and `role` (defaulted as `provideRole`) — and ready when the tile
+    declares an http slot of that name, of no service or the pinned one
+    (`multi` is fine). Held, with xbind's words, for an `exposes` entry of
+    that name, a slot of another kind, another service, or a provider whose
+    http provides changed (count, service, role, instances); pending while
+    the name is absent; gone with either tile, or either made again. Every
+    other rule of a waiting line holds unchanged: the stop and pause rules,
+    the tiles' identities and owners, `Was`, the agent refusals, warnings
+    the person did not see, at most once, 24 hours, cancel and lapse, the
+    bind re-read under the registry's lock (`WithBindWait`), the role
+    recorded in `bindingCaps`, an early declaration judged at once.
+  - **Why exactly one http provide.** The slot is not declared, so nothing
+    says which of a provider's services it wants: with one there is nothing
+    to choose and nothing to pin but that one; with several the person
+    would approve a guess. "Propose it again, in a plan of its own, once
+    apps/bot declares crm" — a binding of a declared slot is judged as
+    ever. Kinds other than http (net, stream) are not bound ahead: they
+    route traffic or open ports, and the plan kinds already bind only http
+    slots.
+  - **Why the role is pinned and capped.** What the person reads is "can
+    call apps/crm as reader" — the role the provider grants now. A provider
+    that widens its role before Apply makes the line stale; one that widens
+    it after the bind gets no more through this binding (`cappedRole`,
+    D243's mechanism): the approval was for that role, not for whatever
+    the provider declares later.
+  - **Who it waits for (amended the same day, for both kinds).** D243 let
+    only a personal binding wait: an admin's approval, given with a recent
+    sign-in, was to apply now or not at all. But a tile an admin makes by
+    hand is the workspace's (resolveCreateOwner), so for the usual solo
+    admin a binding from their agent-made tile to such a tile is an admin's
+    line, and could never be approved ahead — the second review again. A
+    line now waits when its person can apply it themselves: personal, or
+    an admin's line of a workspace admin or an org admin (`mayApplyAdmin`,
+    the test that already decides "not approvable by you"; an org admin's
+    allowance is the handler's to judge when it binds). It is `admin` and
+    waiting, approved with the plan's step-up at Apply like any admin line,
+    and says "it is applied as you, with an admin's rights, only if you
+    still have them then". The approval is safe to give ahead because it is
+    pinned to one exact binding — nothing but that binding can come of it
+    — and the approver's rights are read again when it applies: someone no
+    longer an admin gets nothing bound ("you no longer have the rights this
+    line was approved with"). A line approved as personal that comes to
+    need an admin's rights still ends (no sign-in vouched for those). Never
+    a wait: the LLM connector or a named set (a workspace admin's, spending
+    quota or reaching the network — bound on a slot that is there), a
+    person who would need someone else ("…only a binding you can apply
+    yourself may wait for a tile to be built. Propose it again, in a plan
+    of its own, once …"; never offered to Ask an admin), and any line of a
+    request to the admins, which applies now or not at all.
+  - **Why a two-ended wait doesn't wait.** A slot not declared bound to a
+    tile that provides nothing yet would pin nothing on either side: the
+    approval would be for whatever two coding agents write. A line waits
+    for one tile; the other end must stand when it is described.
+  - **The review starts with bindings ticked** (C). An admin's
+    `binding.set` / `binding.remove` without a warning starts ticked on the
+    person's own plan, as any line: it keeps its `admin` tag and "An admin
+    change — applied as you", and Apply still asks the recent sign-in, which
+    is the consent. A binding is what the plan is for and its line says all
+    of it; every other admin kind (a grant, an org's share, a limit, a
+    person's access, a builtin's update) and every warned line still start
+    unticked — the least manual interaction where the line is plain, a tick
+    of one's own where it isn't.
+  - **The workspace agent.** Its tool and prompt say: a slot a tile's agent
+    is still to add goes in the same plan after that `agent.start`; it waits
+    and xbin applies it; a second plan only for what the tile turned out to
+    need beyond that. For a tile it has built that must call another tile,
+    an http interface slot bound in the same plan — the binding is the call
+    grant; `grant.add` is for a target that provides no interface, an
+    admin's line of a later plan (a grant names no tile the plan only
+    creates). Filing a plan, the backend first asks xbind's dry run which
+    lines are slot waits and appends, before xbin's standing lines (D270,
+    still recognised at the brief's end), one paragraph of its own to the
+    brief of the start in that tile: `Add to "interfaces" in this tile's
+    xbin.json, exactly so and keeping what is there: "crm": {"kind":
+    "http"} — these are the slots your person's plan binds. xbin binds each one they approved by itself
+    once the manifest declares it exactly so; until a slot is bound, calls
+    through it fail: show that on the page instead of crashing.` It names
+    no provider and no service, so it stays true whatever the person ticks
+    on the review (an http slot of no service is what every slot wait
+    accepts); what each slot is for is the agent's own text. A dry run
+    that blocks a line files nothing and answers as a dry run does (every
+    filing is described first now, not only one with a slot wait: a plan
+    with a dead line in front of the person was the 2026-11-17 run's
+    complaint). The prompt sat 7 bytes under its 16 KiB budget: the new
+    line ("A tile you build that calls other tiles gets an http slot bound
+    to each, in the same plan (no grant.add).") cost the tool bullet's
+    "a line that waits for the tile agent's provide" and the hook-up's
+    example (the tool's own description and the waited update say both);
+    plan_propose's description stays under its 1100 bytes with the rest of
+    the rule in its `kind` parameter.
+  - **Left out:** binding a slot ahead to several providers (`providers`,
+    `multi`), or with a route; a slot of another kind; letting the person
+    change a binding line's provider on the review, and opening the tiles a
+    plan created after Apply (a follow-up); a slot wait on an admin's copy
+    of a request; no new route, kind or body for `POST /bindings`.

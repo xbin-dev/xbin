@@ -109,9 +109,10 @@ import Testing
     /// closes itself, and a failure keeps it open.
     @Test func adminLinesAndClosing() throws {
         let cs = try #require(AdminChangeSet(json: try JSONValue(parsing: """
-        {"id":"x","plan":true,"state":"proposed","items":[{"n":1,"kind":"tile.create","line":"a"},{"n":2,"kind":"binding.set","line":"b","admin":true,"needs":[1]},{"n":3,"kind":"binding.set","line":"c","needs":[1]}]}
+        {"id":"x","plan":true,"state":"proposed","items":[{"n":1,"kind":"tile.create","line":"a"},{"n":2,"kind":"binding.set","line":"b","admin":true,"needs":[1]},{"n":3,"kind":"binding.set","line":"c","needs":[1]},{"n":4,"kind":"grant.add","line":"d","admin":true}]}
         """)))
-        #expect(PlanWords.planTicks(cs) == [1, 3])
+        // an admin's binding with no warning starts ticked like any line; an admin's grant does not (D279)
+        #expect(PlanWords.planTicks(cs) == [1, 2, 3])
         #expect(PlanWords.lineState(cs.items[1]) == .ok && PlanWords.canTick(cs, ticks: [1], item: cs.items[1]))
         #expect(PlanWords.lineNotes(cs, item: cs.items[1]).why == "An admin change — applied as you.")
         #expect(PlanWords.lineNotes(cs, item: cs.items[0]).why.isEmpty)
@@ -160,7 +161,7 @@ import Testing
         #expect(r.word == "waiting" && r.tone == "warn")
         #expect(r.text == "Not bound — \(held). xbin applies it once apps/dice provides mcp as you approved it.", "the whole mismatch is the person's to read")
         let words = PlanWords.waitingWordsInApp(cs)
-        #expect(words == "1 line waits: xbin applies it by itself once the tile provides what you approved. To cancel it, open this review on the web.")
+        #expect(words == "1 line waits: xbin applies it by itself once the tile declares what you approved. To cancel it, open this review on the web.")
         #expect(!words.contains("from here"), "the sheet has no control that cancels a waiting line")
         var two = cs
         two.items.append(cs.items[1])
@@ -168,6 +169,15 @@ import Testing
         var none = cs
         none.items.removeLast()
         #expect(PlanWords.waitingWordsInApp(none).isEmpty)
+        // a slot wait (D279): the tile is still to declare its slot
+        let slot = try #require(AdminChangeSet(json: try JSONValue(parsing: #"""
+        {"id":"c2","user":"bob","agent":"apps/q","title":"A bot","state":"applied","plan":true,"items":[
+          {"n":1,"kind":"binding.set","line":"Bind apps/bot's crm to apps/crm","result":"waiting",
+           "wait":{"on":"slot","component":"apps/bot","slot":"crm","tile":"apps/crm","kind":"http","service":"","role":"reader","until":"2026-11-17T10:00:00Z"}}]}
+        """#)))
+        #expect(DelegationWords.waitWhat(slot.items[0]) == "apps/bot declares the slot crm")
+        #expect(DelegationWords.resultOf(slot.items[0]).text == "xbin applies it by itself once apps/bot declares the slot crm; nothing is bound until then.")
+        #expect(DelegationWords.waitWhat(cs.items[1]) == "apps/dice provides mcp", "a provide wait reads as before")
         // a result this app doesn't know is shown as xbind named it, with no tone and nothing to press
         var unknown = cs.items[1]
         unknown.result = "parked"

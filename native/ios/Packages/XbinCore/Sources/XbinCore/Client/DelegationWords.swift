@@ -880,7 +880,7 @@ public enum DelegationWords {
         case "rejected": return ("left out by you", "minus", "", "")
         case "blocked": return ("couldn't be applied", "lock", "warn", item.blocked.isEmpty ? item.error : item.blocked)
         case "asked": return ("sent to an admin", "clock", "", "")
-        // a plan's line that waits: approved, applied by xbin once its tile provides what was approved — or never
+        // a plan's line that waits: approved, applied by xbin once its tile declares what was approved — or never
         case "waiting": return ("waiting", "clock", "warn", waitText(item))
         case "lapsed": return ("lapsed — never applied", "clock", "", item.error)
         case "cancelled": return ("cancelled — never applied", "minus", "", item.error)
@@ -904,11 +904,18 @@ public enum DelegationWords {
         }
     }
 
+    /// What a waiting line waits for, from xbind's fields: "apps/dice
+    /// provides mcp", or for a slot wait (D279) "apps/bot declares the
+    /// slot crm".
+    public static func waitWhat(_ item: AdminChangeSet.Item) -> String {
+        item.waitOn == "slot" ? "\(item.waitComponent) declares the slot \(item.waitSlot)" : "\(item.waitTile) provides \(item.waitService)"
+    }
+
     /// Where a waiting line stands, from xbind's fields ("" for a line
     /// that doesn't wait).
     public static func waitText(_ item: AdminChangeSet.Item) -> String {
         guard item.result == "waiting", !item.waitTile.isEmpty else { return "" }
-        let what = "\(item.waitTile) provides \(item.waitService)"
+        let what = waitWhat(item)
         return item.waitHeld.isEmpty ? "xbin applies it by itself once \(what); nothing is bound until then."
             : "Not bound — \(item.waitHeld). xbin applies it once \(what) as you approved it."
     }

@@ -460,9 +460,10 @@ type ChangeSetItem struct {
 	NeedsAdmin bool            `json:"needsAdmin,omitempty"`
 	Needs      []int           `json:"needs,omitempty"`
 	Out        json.RawMessage `json:"out,omitempty"`
-	// Wait: the line waits for Tile to provide Service (result "waiting"
-	// once its person approved it): xbind applies it by itself then, and
-	// only if the tile declares exactly that.
+	// Wait: the line waits for Tile to provide Service, or for Component to
+	// declare Slot (Wait.On "slot") — result "waiting" once its person
+	// approved it: xbind applies it by itself then, and only if the tile
+	// declares exactly that.
 	Wait *ChangeSetWait `json:"wait,omitempty"`
 	// Later: xbind's words for a line that would have to wait and may not
 	// (it takes an admin's rights): propose it again once its tile
@@ -470,13 +471,18 @@ type ChangeSetItem struct {
 	Later string `json:"later,omitempty"`
 }
 
-// ChangeSetWait is what a plan's waiting line waits for.
+// ChangeSetWait is what a plan's waiting line waits for: Tile to provide
+// Service (On ""), or — a slot wait, On "slot" — Component to declare its
+// Slot, to be bound to Tile (docs/protocol/delegation.md §Lines that wait).
 type ChangeSetWait struct {
-	Tile    string    `json:"tile"`
-	Service string    `json:"service"`
-	Kind    string    `json:"kind"`
-	Role    string    `json:"role"`
-	Until   time.Time `json:"until,omitempty"`
+	On        string    `json:"on,omitempty"`
+	Component string    `json:"component,omitempty"`
+	Slot      string    `json:"slot,omitempty"`
+	Tile      string    `json:"tile"`
+	Service   string    `json:"service"`
+	Kind      string    `json:"kind"`
+	Role      string    `json:"role"`
+	Until     time.Time `json:"until,omitempty"`
 	// Held: set while the tile declares something other than what was
 	// approved, so the line is not applied — one fixed sentence of
 	// xbind's; what the tile declared is the person's to read.

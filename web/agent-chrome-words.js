@@ -18,6 +18,7 @@
  */
 
 import { clipText, clipNote, briefParts } from './agent-brief-words.js';
+import { waitWhat } from './agent-result-words.js';
 
 /** The design's recommendations, where the owner has not decided otherwise. */
 export const CHOICES = Object.freeze({
@@ -512,7 +513,7 @@ export function needChangeTitle(cs) {
 }
 
 // an item's outcome in words — RESULT, waitText, builtinText (D248), resultOf — lives in its sibling (the size budget, D219)
-export { waitText, builtinText, resultOf } from './agent-result-words.js';
+export { waitText, waitWhat, builtinText, resultOf } from './agent-result-words.js';
 
 const NUM = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const num = (n) => NUM[n] || String(n);
@@ -633,7 +634,7 @@ export function needs({ requests = [], changesets = [], sessions = [] } = {}, no
       if (it.result !== 'waiting' || !it.wait) continue;
       const u = toMs(it.wait.until);
       rows.push({ kind: 'changeset', id: c.id, waits: true, title: `Waiting: ${it.line || 'a line of your plan'}`,
-        note: [it.wait.held ? `not bound — ${it.wait.held}` : `xbin applies it once ${it.wait.tile} provides ${it.wait.service}`, u > now ? `lapses in ${left(u - now)}` : ''].filter(Boolean).join(' · '), action: 'Open', at: toMs(c.decided || c.created) });
+        note: [it.wait.held ? `not bound — ${it.wait.held}` : `xbin applies it once ${waitWhat(it.wait)}`, u > now ? `lapses in ${left(u - now)}` : ''].filter(Boolean).join(' · '), action: 'Open', at: toMs(c.decided || c.created) });
     }
     if (c.state !== 'proposed') continue;
     const w = needChangeTitle(c), e = toMs(c.expires);
