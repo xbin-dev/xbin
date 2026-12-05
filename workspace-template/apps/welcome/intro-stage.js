@@ -9,7 +9,14 @@
  * shows it (workspace-template/shell/menus.js, shell-tabs.js, shell-agent.js;
  * the agent's chrome in /vendor/agent-chrome-words.js and its page's words).
  * A line of a long menu may be left out on a small stage (`minor`), never
- * moved. What is not taught is a block, not a word.
+ * moved. What is not taught is a block, not a word. The one exception is
+ * the new tile's own page: it is invented (it is what a tile agent might
+ * build), so it keeps to a few words and is blocks and lines otherwise.
+ *
+ * That page builds itself part by part (PARTS, in the order code would make
+ * them): every part has its box from the start and only fades and scales in
+ * place, so nothing moves when one appears; the Configure pane takes the
+ * same box as the dashboard.
  *
  * Two drawings of the same states: the desktop's (top bar, sidebar, canvas,
  * the dock beside it) and a phone's (the tab row under the top bar, one tile
@@ -23,11 +30,29 @@ const I = (name, size = 12) => iconSvg(name, { size });
 // what a person types to their agent, and what it answers (an example)
 export const ASK = 'Make a tile that connects to our CRM and charts new users per week, by owner.';
 const PLAN = 'Plan: create apps/new-users, then brief its tile agent to connect to the CRM and draw the chart. Each step waits for your approval.';
-const LAST = 'Chart drawn from example data. Add the CRM’s API key to this tile’s vault to show real numbers.';
+export const LAST = 'Connected to the CRM. The chart shows the last six weeks.';
+export const NEEDS = 'Needs the CRM’s address and API key: the tile’s Configure tab';
+// what the person types into the tile's Configure tab (the key is only ever dots)
+export const ADDR = 'https://crm.example.com';
+export const KEYLEN = 16;
 
-// the example chart: six weeks, three owners (stacked; arbitrary, and labelled as an example)
+// the example chart: six weeks, three owners (stacked; arbitrary)
 const WEEKS = [[3, 2, 1], [4, 2, 2], [3, 3, 2], [5, 3, 2], [4, 4, 3], [6, 4, 3]];
 const OWNERS = ['Ana', 'Ben', 'Chen'];
+const PEAK = Math.max(...WEEKS.map((w) => w[0] + w[1] + w[2]));
+const PER = OWNERS.map((_, j) => WEEKS.reduce((n, w) => n + w[j], 0)); // each owner's six weeks
+const TOTAL = PER.reduce((a, b) => a + b, 0);
+const STATS = [String(TOTAL), String(WEEKS[5].reduce((a, b) => a + b, 0)), '+18%'];
+
+// The new tile's page, part by part, in the order its code would make them:
+// the layout (heading, tabs, stat cards, the chart's frame, legend, the
+// owners' table and its rows), then what the CRM's numbers fill in (bars, values,
+// meters), then the last touches (the table's total, "Updated just now").
+export const PARTS = ['head', 'tabs', 'st0', 'st1', 'st2', 'chart', 'legend', 'owners', 'row0', 'row1', 'row2',
+  'bar0', 'bar1', 'bar2', 'bar3', 'bar4', 'bar5', 'val0', 'val1', 'val2', 'met0', 'met1', 'met2',
+  'total', 'foot'];
+export const LAID = PARTS.indexOf('bar0'); // all layout, no data
+export const FILLED = PARTS.indexOf('total'); // the numbers in: all but the last touches
 
 const lines = (n, cls = '') => Array.from({ length: n }, (_, i) => `<i class="ln ${cls} w${i % 4}"></i>`).join('');
 
@@ -38,10 +63,35 @@ function tileHTML(id, name, path, body) {
     <div class="s-tb">${body}</div></div></div>`;
 }
 
-const chartHTML = () => `<div class="chart">
-    <div class="ch-h"><b>New users per week, by owner</b><span class="ex">Example data</span></div>
-    <div class="bars">${WEEKS.map((w, i) => `<span class="bar" data-i="${i}">${w.map((v, j) => `<i class="o${j}" style="flex-grow:${v}"></i>`).join('')}</span>`).join('')}</div>
-    <div class="legend">${OWNERS.map((o, j) => `<span><i class="o${j}"></i>${o}</span>`).join('')}</div>
+// the new tile's page: a dashboard and its Configure tab, in one box
+const pageHTML = () => `<div class="pg" data-k="pg">
+    <div class="pg-h" data-part="head"><b>New users</b></div>
+    <div class="pg-tabs" data-part="tabs"><span class="on" data-k="tab-dash">Dashboard</span><span data-k="tab-cfg">Configure</span></div>
+    <div class="pg-body" data-k="pg-body">
+      <div class="dash">
+        <div class="stats">${STATS.map((v, i) => `<div class="stat" data-part="st${i}"><i class="ln lb w${i + 1}"></i><span class="v"><span class="none">—</span><b data-part="val${i}">${v}</b></span></div>`).join('')}</div>
+        <div class="main">
+          <div class="chart" data-part="chart">
+            <div class="ch-t">Per week, by owner</div>
+            <div class="plot"><i class="gl" style="top:25%"></i><i class="gl" style="top:50%"></i><i class="gl" style="top:75%"></i>
+              <div class="bars">${WEEKS.map((w, i) => `<span class="bar" data-part="bar${i}" style="height:${Math.round((w[0] + w[1] + w[2]) / PEAK * 88)}%">${w.map((v, j) => `<i class="o${j}" style="flex-grow:${v}"></i>`).join('')}</span>`).join('')}</div>
+              <div class="note" data-k="note">${I('plug')}<span>Not connected. Add the CRM in Configure.</span></div></div>
+            <div class="ticks">${WEEKS.map(() => '<i></i>').join('')}</div>
+            <div class="legend" data-part="legend">${OWNERS.map((o, j) => `<span><i class="o${j}"></i>${o}</span>`).join('')}</div>
+          </div>
+          <div class="owners" data-part="owners"><i class="ln lb w3"></i>
+            ${OWNERS.map((o, j) => `<div class="orow" data-part="row${j}"><span>${o}</span><span class="trk"><i class="o${j}" data-part="met${j}" style="width:${Math.round(PER[j] / PER[0] * 100)}%"></i></span></div>`).join('')}
+            <div class="orow tot" data-part="total"><span>Total</span><b>${TOTAL}</b></div>
+          </div>
+        </div>
+        <div class="foot" data-part="foot">Updated just now</div>
+      </div>
+      <div class="cfgp" data-k="cfg">
+        <div class="f"><span>CRM address</span><span class="fld" data-k="cfg-addr"><span class="v"></span><i class="caret"></i></span></div>
+        <div class="f"><span>API key</span><span class="fld key" data-k="cfg-key"><span class="v"></span><i class="caret"></i></span></div>
+        <div class="go"><span class="btn primary" data-k="cfg-connect">Connect</span><span class="ok" data-k="cfg-ok">${I('check')}<span>Connected</span></span></div>
+      </div>
+    </div>
   </div>`;
 
 function stageHTML() {
@@ -66,11 +116,10 @@ function stageHTML() {
       <svg class="s-dots" aria-hidden="true"><defs><pattern id="s-dot" width="24" height="24" patternUnits="userSpaceOnUse">
         <path d="M12 9.5v5M9.5 12h5" stroke="currentColor" stroke-width="1"/></pattern></defs><rect width="100%" height="100%" fill="url(#s-dot)"/></svg>
       <div class="s-switch" data-k="switch">
-        <span data-sw="welcome" data-k="sw-welcome">welcome</span><span data-sw="crm" data-k="sw-crm">new-users</span><span data-sw="mgr" data-k="sw-mgr">manager</span>
+        <span data-sw="crm" data-k="sw-crm">new-users</span><span data-sw="mgr" data-k="sw-mgr">manager</span>
       </div>
       <div class="s-tiles">
-        ${tileHTML('welcome', 'welcome', 'apps/welcome', `<div class="wl">${lines(1, 'h')}<div class="wl-stage"></div><div class="wl-boxes"><i></i><i></i><i></i><i></i><i></i><i></i></div>${lines(3)}</div>`)}
-        ${tileHTML('crm', 'new-users', 'apps/new-users', `<div class="crm-empty">${lines(2)}</div>${chartHTML()}`)}
+        ${tileHTML('crm', 'new-users', 'apps/new-users', pageHTML())}
         ${tileHTML('mgr', 'manager', 'tiles/manager', `<div class="mg"><div class="mg-tabs"><i></i><i></i><i></i><i></i></div>${lines(1, 'f')}${lines(1, 'f')}${lines(1, 'f')}<i class="mg-btn"></i></div>`)}
       </div>
       <i class="s-bg" data-k="bg"></i>
@@ -79,8 +128,9 @@ function stageHTML() {
         <div class="s-wtabs"><span class="on">${I('agent')}<span>Claude Code</span></span></div>
         <div class="s-wrows">
           <div class="r">${I('doc')}<span>Read API.md</span></div>
-          <div class="r">${I('pencil')}<span>Edit index.html</span><em class="add">+38</em></div>
-          <div class="r">${I('pencil')}<span>Edit backend/main.go</span><em class="add">+61</em></div>
+          <div class="r">${I('pencil')}<span>Edit index.html</span><em class="add">+64</em></div>
+          <div class="r">${I('pencil')}<span>Edit backend/crm.go</span><em class="add">+48</em></div>
+          <div class="r">${I('pencil')}<span>Edit backend/main.go</span><em class="add">+31</em></div>
           <div class="r">${I('terminal')}<span>Run go build</span><em>exit 0</em></div>
           <div class="r said"><p>${LAST}</p></div>
         </div>
@@ -103,6 +153,9 @@ function stageHTML() {
   <div class="s-tag"></div>
 </div>`;
 }
+
+// the tile agent's session: its rows, as many as S.rows shows
+export const ROWS = 6;
 
 // ---- the menus, as the shell builds them (menus.js, shell-tabs.js, shell-agent.js) ----
 // grid: the tile menu's four squares; sep; header; a line {icon, label, hint, sub, off, minor, key}
@@ -144,11 +197,11 @@ const CANVAS_MENU = [
   { icon: 'doc', label: 'Layout', hint: 'Canvas', sub: 1 },
   { icon: 'restore', label: 'Bring windows on-screen', hint: 'pop-ups, floats', minor: 1 },
 ];
-// Open tile ▸: the find box, then every tile — the ones on this screen quiet, "open"
+// Open tile ▸: the find box, then every tile — the one on this screen quiet, "open"
 const OPEN_SUB = [
   { input: 'find a tile…' },
   { label: 'admin', mono: 1 }, { label: 'apidocs', mono: 1 }, { label: 'manager', mono: 1, key: 's-manager' },
-  { label: 'new-users', mono: 1, hint: 'open', off: 1 }, { label: 'organisations', mono: 1 }, { label: 'welcome', mono: 1, hint: 'open', off: 1 },
+  { label: 'new-users', mono: 1, hint: 'open', off: 1 }, { label: 'organisations', mono: 1 }, { label: 'welcome', mono: 1 },
 ];
 const MENUS = { tile: TILE_MENU, tab: TAB_MENU, canvas: CANVAS_MENU };
 const TITLES = { tile: 'new-users', tab: 'Home', canvas: 'Home' }; // a phone's sheet names what it is about
@@ -187,7 +240,7 @@ function itemHTML(it) {
       const [g, word, tone] = it.status === 'finished' ? ['check', 'finished', 'ok'] : it.status === 'starting' ? ['clock', 'starting', ''] : ['clock', `working ${it.time}`, ''];
       return `<div class="it card run"><div class="ch ${tone}">${I(g)}<b class="word">${word}</b></div>
         <div class="who"><b>Claude Code</b><span>new-users</span></div>
-        <div class="last">${it.status === 'finished' ? LAST : it.status === 'starting' ? '' : 'Writing the chart'}</div><span class="btn" data-k="open-run">Open</span></div>`;
+        <div class="last">${it.status === 'finished' ? LAST : it.last || ''}</div><span class="btn" data-k="open-run">Open</span></div>`;
     }
   }
   return '';
@@ -206,20 +259,14 @@ function sheetHTML(kind) {
 }
 
 // ---- where the tiles sit (% of the tile area), per layout ----
+// (Open tile ▸ on a Canvas opens the tile where the background was right-clicked: .s-bg)
 const BOXES = {
-  tiled: (on) => (on.length < 2 ? { welcome: [0, 0, 100, 100] } : on.length < 3 ? { welcome: [0, 0, 50, 100], crm: [50, 0, 50, 100] }
-    : { welcome: [0, 0, 50, 100], crm: [50, 0, 50, 50], mgr: [50, 50, 50, 50] }),
-  canvas: () => ({ welcome: [0, 0, 43, 48], crm: [45, 0, 43, 48], mgr: [0, 51, 43, 46] }),
+  tiled: (on) => (on.length < 2 ? { crm: [0, 0, 100, 100], mgr: [0, 0, 100, 100] } : { crm: [0, 0, 50, 100], mgr: [50, 0, 50, 100] }),
+  canvas: (on, narrow) => (narrow ? { crm: [0, 0, 62, 98], mgr: [64, 42, 35, 56] } : { crm: [0, 0, 58, 68], mgr: [60, 50, 38, 48] }),
 };
 
-// the parts a callout can name, and its words (scene 1)
+// the parts a callout can name, and its words
 const CALLOUTS = {
-  tab: { k: 'tab', label: 'screen tab', at: 'right' },
-  chips: { k: 'chips', label: 'chips', at: 'left' },
-  side: { k: 'side', label: 'sidebar', at: 'mid' },
-  tile: { k: 'th-welcome', box: 'tile-welcome', label: 'tile', at: 'mid' },
-  ham: { k: 'ham', label: 'sidebar', at: 'right' },
-  tabp: { k: 'tab-p', label: 'screen tabs', at: 'right' },
   switch: { k: 'switch', label: 'tiles on this screen', at: 'inright' },
 };
 
@@ -231,6 +278,7 @@ export class Stage {
     this.phone = false;
     this.narrow = false;
     this._items = new Map();
+    this._parts = PARTS.map((p) => this.el.querySelector(`[data-part="${p}"]`));
   }
 
   k(key) { return this.el.querySelector(`[data-k="${key}"]`); }
@@ -238,7 +286,7 @@ export class Stage {
   // point(key, at) → {x, y} in the stage's px: where the pointer goes for that part (its centre, or a spot in it)
   point(key, at = 'c') {
     const r0 = this.el.getBoundingClientRect();
-    const el = key === 'tile-welcome' ? this.el.querySelector('.s-tile[data-t="welcome"] .s-card') : this.k(key);
+    const el = this.k(key);
     if (!el) return { x: r0.width / 2, y: r0.height / 2 };
     const r = el.getBoundingClientRect();
     const x = at === 'l' ? r.left + Math.min(28, r.width / 3) : r.left + r.width / 2;
@@ -256,19 +304,14 @@ export class Stage {
     const c = el.classList;
     c.toggle('dock', !!S.dock); c.toggle('drawer', !!S.drawer); c.toggle('sheeted', !!S.sheet);
     c.toggle('canvas', S.layout === 'canvas'); c.toggle('menued', !!S.menu); c.toggle('wined', !!S.win);
+    c.toggle('empty', !S.tiles.length);
     this.k('chip').classList.toggle('on', !!S.chip);
     for (const t of el.querySelectorAll('.s-tab .mode')) t.style.display = S.layout === 'canvas' ? 'none' : '';
     el.querySelector('.s-row.mine').classList.toggle('on', !!S.mine);
     el.querySelector('.s-sec.mine').classList.toggle('on', !!S.mine);
-    for (const n of ['welcome', 'crm', 'mgr']) {
-      const row = this.k(`row-${n === 'crm' ? 'crm' : n === 'mgr' ? 'manager' : n}`);
-      if (row) row.classList.toggle('open', S.tiles.includes(n));
-    }
+    for (const n of ['crm', 'mgr']) this.k(`row-${n === 'crm' ? 'crm' : 'manager'}`)?.classList.toggle('open', S.tiles.includes(n));
     this._tiles(S);
-    // the new tile's page: empty, then the chart a bar at a time
-    const crm = el.querySelector('.s-tile[data-t="crm"]');
-    crm.classList.toggle('charted', S.crm === 'chart');
-    crm.querySelectorAll('.bar').forEach((b, i) => b.classList.toggle('up', S.crm === 'chart' && i < (S.bars ?? 6)));
+    this._page(S);
     // the dock: count, conversation, composer, sheet
     const wait = el.querySelector('.s-wait');
     wait.classList.toggle('on', S.wait > 0);
@@ -290,12 +333,28 @@ export class Stage {
     if (instant) { void el.offsetWidth; el.classList.remove('instant'); }
   }
 
+  // the new tile's page: its first S.page parts in place, the note, the tab shown, the Configure form
+  _page(S) {
+    const n = S.page || 0;
+    this._parts.forEach((p, i) => p.classList.toggle('in', i < n));
+    const pg = this.k('pg');
+    pg.classList.toggle('cfg', S.pane === 'cfg');
+    pg.classList.toggle('noted', !!S.note);
+    this.k('tab-dash').classList.toggle('on', S.pane !== 'cfg');
+    this.k('tab-cfg').classList.toggle('on', S.pane === 'cfg');
+    this.k('cfg-addr').querySelector('.v').textContent = S.addr || '';
+    this.k('cfg-key').querySelector('.v').textContent = '•'.repeat(S.key || 0);
+    this.k('cfg-addr').classList.toggle('on', S.fld === 'addr');
+    this.k('cfg-key').classList.toggle('on', S.fld === 'key');
+    this.k('cfg-ok').classList.toggle('on', !!S.linked);
+  }
+
   _tiles(S) {
-    const boxes = (BOXES[S.layout] || BOXES.tiled)(S.tiles);
+    const boxes = (BOXES[S.layout] || BOXES.tiled)(S.tiles, this.narrow);
     for (const t of this.el.querySelectorAll('.s-tile')) {
       const id = t.dataset.t, on = S.tiles.includes(id);
       const front = this.phone ? id === S.front : true;
-      const b = this.phone ? [0, 0, 100, 100] : boxes[id] || [50, 0, 50, 100];
+      const b = this.phone ? [0, 0, 100, 100] : boxes[id] || [0, 0, 100, 100];
       const box = { left: b[0] + '%', top: b[1] + '%', width: b[2] + '%', height: b[3] + '%' };
       // a tile that comes onto the screen appears where it lands (it fades in there; the others make room)
       if (on && t.classList.contains('off')) { t.style.transition = 'none'; Object.assign(t.style, box); void t.offsetWidth; t.style.transition = ''; }
@@ -341,7 +400,7 @@ export class Stage {
       const r0 = this.el.getBoundingClientRect(), rr = row.getBoundingClientRect(), mr = menu.getBoundingClientRect();
       const w = sub.offsetWidth, h = sub.offsetHeight;
       let x = mr.right - r0.left - 2, y = rr.top - r0.top - 5;
-      if (x + w > r0.width - 4) x = mr.left - r0.left - w + 2;
+      if (x + w > r0.width - 4) x = Math.max(4, mr.left - r0.left - w + 2);
       y = Math.max(4, Math.min(y, r0.height - h - 4));
       Object.assign(sub.style, { left: x + 'px', top: y + 'px' });
     } else sub.classList.remove('on');
@@ -364,7 +423,7 @@ export class Stage {
     box.dataset.key = key;
     const r0 = this.el.getBoundingClientRect();
     box.innerHTML = want.map((c) => {
-      const el = c.box === 'tile-welcome' ? this.el.querySelector('.s-tile[data-t="welcome"] .s-card') : this.k(c.k);
+      const el = this.k(c.k);
       if (!el) return '';
       const r = el.getBoundingClientRect();
       // drawn 2px inside its part, so an outline never meets the stage's edge or its neighbour's
