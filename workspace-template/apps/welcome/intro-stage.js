@@ -186,10 +186,10 @@ const slotHTML = (slot, to) => `<div class="bp-r bp-slot" data-bp="${slot}" data
     <span class="sw"><span class="no">not bound</span><span class="yes">${I('check')}<span>bound</span></span></span><span class="to">${to}</span></div>`;
 const botHTML = () => `<div class="bp" data-k="bp">
     <div class="bp-h" data-bp="head"><b>Weekly review</b></div>
-    <div class="bp-r bp-sched" data-bp="sched">${I('clock')}<span>Mondays 09:00</span></div>
+    <div class="bp-r bp-sched" data-bp="sched">${I('clock')}<span>Mondays 09:00</span><span class="next n1">Next run Monday 09:00</span></div>
     ${slotHTML('crm', 'new-users')}
     ${slotHTML('slack', 'slack-bridge')}
-    <div class="bp-r bp-go" data-bp="send"><span class="btn" data-k="bp-send">Send now</span><span class="sent">${I('check')}<span>Sent to #weekly-review</span></span><span class="next">Next run Monday 09:00</span></div>
+    <div class="bp-r bp-go" data-bp="send"><span class="btn" data-k="bp-send">Send now</span><span class="sent">${I('check')}<span>Sent to #weekly-review</span></span><span class="next n2">Next run Monday 09:00</span></div>
     <div class="bp-pdf" data-bp="pdf" data-k="bp-pdf"><div class="sheet"><span class="blank">${I('file', 16)}</span>
       <i class="sh-t" data-sh="0"></i><i class="ln w0" data-sh="1"></i><i class="ln w2" data-sh="2"></i>
       <div class="sh-ch" data-sh="3">${[38, 52, 46, 70, 62, 88].map((h) => `<i style="height:${h}%"></i>`).join('')}</div>

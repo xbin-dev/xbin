@@ -188,7 +188,9 @@
 .bp-r > * { white-space: nowrap; }
 .bp-sched { grid-area: s; }
 .bp-sched > svg { color: var(--bx-muted); }
-.bp-go .next { color: var(--bx-muted); }
+.bp .next { color: var(--bx-muted); }
+/* the next run: after what was sent, or — on a low tile — beside the schedule, where its line has room */
+.bp .next.n1 { display: none; }
 .bp [data-bp="crm"] { grid-area: c; }
 .bp [data-bp="slack"] { grid-area: k; }
 .bp-slot .sl { min-width: 36px; font: 400 var(--bx-mono-size)/16px var(--bx-mono); }
@@ -234,6 +236,8 @@
   .bp { row-gap: 3px; grid-template-columns: minmax(0, 1fr) minmax(0, 24%); grid-template-rows: auto auto auto auto minmax(0, 1fr);
     grid-template-areas: "s pdf" "c pdf" "k pdf" "g pdf" ". pdf"; }
   .bp-go { row-gap: 0; }
+  .bp .next.n1 { display: inline; }
+  .bp .next.n2 { display: none; }
 }
 @container s-tb (max-width: 250px) {
   .bp-pdf { display: none; }
