@@ -47,7 +47,7 @@
 const { URL, login, closeCtx, shot, checker, log, openShell, usePersonalScreen, openTile, closeTile, sh, settle, fr, waitFor, waitSel } = require('../lib');
 const R = require('./wsagentpage'); // the real holder's plumbing: the scripted model, the note tile, the page's frame
 const { sheetChecks } = require('./agentchrome-sheets');
-const { planChecks, createdChecks } = require('./agentchrome-plan');
+const { planChecks, createdChecks, pickRoute, pickApply } = require('./agentchrome-plan');
 
 const NOW = Date.now();
 const iso = (ms) => new Date(NOW + ms).toISOString();
@@ -117,15 +117,10 @@ async function fakeDelegation(ctx) {
       if (seg[2] === 'reject') { c.state = 'rejected'; return json(route, c); }
       if (seg[2] === 'undo') { const u = { ...changeSet(`u${++S.n}`), title: '', undoOf: c.id, items: c.items.filter((it) => it.result === 'applied').map((it, i) => ({ n: i + 1, kind: it.kind, args: {}, line: `Undo: ${it.line}`, before: it.after, after: it.before })) }; S.changesets.push(u); return json(route, u); }
       if (seg[2] === 'ask') { for (const it of c.items) if (it.needsAdmin && !it.result) it.result = 'asked'; return json(route, c); }
-      // the person's pick of a provider (D280; agentchrome-plan.js planPickChecks): a set's pickFake {n: {proposed, choices, items: {provider: item}}}
-      if (seg[2] === 'choices') { const n = Number(new globalThis.URL(req.url()).searchParams.get('n')), pc = (c.pickFake || {})[n]; return pc ? json(route, { n, proposed: pc.proposed, choices: pc.choices }) : json(route, { error: `line ${n} takes no pick` }, 400); }
-      if (seg[2] === 'describe') { const pc = (c.pickFake || {})[body.n], it = pc && pc.items[body.provider]; return it ? json(route, { n: body.n, provider: body.provider, item: { ...it, n: body.n }, pin: `pin:${body.provider}` }) : json(route, { error: 'not one of the line\'s choices' }, 400); }
+      if (seg[2] === 'choices' || seg[2] === 'describe') return pickRoute(route, json, c, seg[2], req, body); // the person's pick of a provider (D280; agentchrome-plan.js)
       if (S.refuse) return json(route, { error: 'the agent is stopped', refusal: S.refuse }, 409);
       if (c.plan) { // a plan (agentchrome-plan.js): a line that needs an admin is never the person's to apply; a line marked failsAtApply fails, and what follows is skipped
-        // a pick whose pin isn't the line's now (pickStale: once) refuses the whole Apply, as xbind does (D280)
-        const picks = Object.entries(body.picks || {}), stale = picks.filter(([n, p]) => !((c.pickFake || {})[n] || { items: {} }).items[p.provider] || p.pin !== `pin:${p.provider}` || (c.pickStale || []).includes(Number(n))).map(([n]) => Number(n));
-        if (stale.length) { c.pickStale = []; return json(route, { error: `line ${stale.join(', ')} is not as your review showed it with the tile you picked: nothing was applied — look at it again`, changed: stale }, 409); }
-        for (const [n, p] of picks) { const it = c.items[n - 1]; if (body.items.includes(Number(n))) Object.assign(it, c.pickFake[n].items[p.provider], { n: Number(n), picked: true, proposed: it.args }); }
+        const refused = pickApply(c, body); if (refused) return json(route, refused, 409); // a pick refused as changed, or the line rewritten as picked (D280)
         let failed = false;
         for (const it of c.items) {
           if (it.needsAdmin || it.result === 'asked') continue;
@@ -550,9 +545,7 @@ async function agentChrome(browser) {
     } else check(false, 'dev1 has a tile on their screen to open the menu of');
     await U.ctx.close();
   }
-  // a tile the person's own Apply created opens on the screen (D281): a Tiled screen on a desk, and a phone
-  if (!PART || PART === '1280') await createdChecks(browser, check, { width: 1400, iso, fakeDelegation, lib: require('../lib') });
-  if (!PART || PART === '430') await createdChecks(browser, check, { width: 390, iso, fakeDelegation, lib: require('../lib') });
+  for (const [p, wd] of [['1280', 1400], ['430', 390]]) if (!PART || PART === p) await createdChecks(browser, check, { width: wd, iso, fakeDelegation, lib: require('../lib') }); // a tile the person's Apply created opens (D281): Tiled on a desk, a phone
   if (!PART || PART === 'real') await realHolder(browser, check, skip);
   done();
 }

@@ -436,4 +436,23 @@ async function planSigninChecks({ page, S, check, refresh, sentTo, armed, text, 
   void close;
 }
 
-module.exports = { planChecks, createdChecks };
+// the faked delegation's side of a pick (agentchrome.js fakeDelegation): a set's pickFake {n: {proposed, choices, items: {provider: item}}}
+function pickRoute(route, json, c, what, req, body) {
+  if (what === 'choices') {
+    const n = Number(new globalThis.URL(req.url()).searchParams.get('n')), pc = (c.pickFake || {})[n];
+    return pc ? json(route, { n, proposed: pc.proposed, choices: pc.choices }) : json(route, { error: `line ${n} takes no pick` }, 400);
+  }
+  const pc = (c.pickFake || {})[body.n], it = pc && pc.items[body.provider];
+  return it ? json(route, { n: body.n, provider: body.provider, item: { ...it, n: body.n }, pin: `pin:${body.provider}` }) : json(route, { error: 'not one of the line\'s choices' }, 400);
+}
+// …and at Apply: a pick whose pin isn't the line's now (pickStale: once) refuses the whole Apply, as xbind does → the 409's body;
+// else each chosen picked line is rewritten as applied (picked, proposed) → null
+function pickApply(c, body) {
+  const picks = Object.entries(body.picks || {});
+  const stale = picks.filter(([n, p]) => !((c.pickFake || {})[n] || { items: {} }).items[p.provider] || p.pin !== `pin:${p.provider}` || (c.pickStale || []).includes(Number(n))).map(([n]) => Number(n));
+  if (stale.length) { c.pickStale = []; return { error: `line ${stale.join(', ')} is not as your review showed it with the tile you picked: nothing was applied — look at it again`, changed: stale }; }
+  for (const [n, p] of picks) { const it = c.items[n - 1]; if (body.items.includes(Number(n))) Object.assign(it, c.pickFake[n].items[p.provider], { n: Number(n), picked: true, proposed: it.args }); }
+  return null;
+}
+
+module.exports = { planChecks, createdChecks, pickRoute, pickApply };

@@ -116,6 +116,16 @@ func TestPlanPickChoices(t *testing.T) {
 	if x := c.of("apps/alien"); !x.Admin || x.Blocked != "" { // alice's tile: an admin's binding, bob being one
 		t.Errorf("apps/alien's line: %+v", x)
 	}
+	// a declared slot of no service takes a tile with any http provide
+	w.write(map[string]string{"apps/any/xbin.json": `{"runtime":"go","interfaces":{"api":{"kind":"http"}}}`, "apps/any/backend/main.go": diceMain})
+	w.rescan()
+	if err := w.b.Users.SetOwner("apps/any", "user:bob"); err != nil {
+		t.Fatal(err)
+	}
+	anyPlan := w.plan(t, "bob", `[{"kind":"binding.set","args":{"component":"apps/any","slot":"api","provider":"apps/crm2"}}]`)
+	if code, c, body := w.choices(t, anyPlan.ID, 1, bob); code != 200 || c.providers() != "apps/crm2,apps/alien,apps/crm,apps/multi" || c.of("apps/multi").Blocked != "" {
+		t.Fatalf("a declared slot of no service: %d %s", code, body)
+	}
 	// a conversation limited to some tiles: only those
 	narrow := w.scoped(t, "bob", "apps/app", "apps/crm", "apps/crm2")
 	ns := w.planAs(t, "bob", narrow, `[{"kind":"binding.set","args":{"component":"apps/app","slot":"crm","provider":"apps/crm"}}]`)
