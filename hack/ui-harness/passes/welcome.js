@@ -9,13 +9,30 @@
 // 390 px; no console error; both themes. The drawn menus are checked
 // against the shell's own (tileMenuItems, canvasMenuItems, modes.js, the
 // literals in shell-tabs.js and the agent's words): a line drawn must be a
-// real line, in the real order. The motion is held to its rules from
-// inside the page, every animation frame (WATCH): the stage, the caption
-// and the controls keep their boxes from the first frame (the first 2.5 s
-// of autoplay and across every still, at 1280 and 390); no tile named
-// welcome is ever drawn; scene 1 starts on an empty screen; the tile
+// real line, in the real order. A plan's review and its cards are checked
+// word for word against the product: the chrome's own functions
+// (agent-plan-words.js planWords, lineNotes, closingWords; agent-chrome-
+// words.js kindTag, resultsWords, sessionRows; agent-decide-words.js; the
+// agent page's ws/words.js), and xbind's sentences against the format
+// strings in internal/broker/plan.go, changeset.go, internal/server/
+// planstart.go and the agent's ws_notify.go — except the words of a
+// binding line that waits for its own tile (D279, not merged here) and its
+// Change… (the product's provider pick), which are named SKIPs. The motion
+// is held to its rules from inside the page, every animation frame
+// (WATCH): the stage, the caption and the controls keep their boxes from
+// the first frame (the first 2.5 s of autoplay and across every still, at
+// 1280 and 390); no tile named welcome is ever drawn; slack-bridge is under
+// mine from the first frame; scene 1 starts on an empty screen; the tile
 // agent's window shows only once 90 % of the new tile's page is in place;
-// the Configure tab shows while the page is part built, its key only dots.
+// the Configure tab shows while the page is part built, its key only dots;
+// a plan's review is drawn over everything, the dock too, never inside it,
+// and closes itself PLAN_CLOSE_MS after its results; in the second example
+// wbr-bot's rows say bound — and the plan's card says its two waiting lines
+// were applied — only after the plan's results and once the page shows the
+// two slots. At 390 the stage, the caption and all twelve markers (each at
+// least 24 px, with a gap) are on screen without scrolling. No word of
+// either example page, or of a review, is cut, outside its box or over
+// another.
 // Stills of every scene at 1280×800, 1600×1000 and 390 px in both themes
 // land in out/welcome-<theme>-<w>-s<n>.png.
 // WELCOME_VIDEO=1 also records the whole tour in each theme (out/welcome-video-*),
@@ -35,7 +52,8 @@ const PREFS = `${URL}/api/xbin/prefs/layout`;
 const WATCH = () => {
   if (!/\/c\/apps\/welcome\//.test(location.pathname)) return;
   const W = window.__tour = { boxes: { stage: {}, cap: {}, ctl: {} }, early: { stage: {}, cap: {}, ctl: {} }, frames: 0, play0: null, poster: null,
-    steps: [], welcome: 0, winLow: [], cfg: [], keyBad: [], playing: false };
+    steps: [], welcome: 0, winLow: [], cfg: [], keyBad: [], playing: false,
+    noSlack: 0, planIn: 0, planBare: 0, res: [], cur: null, order: {}, boundEarly: [] };
   const box = (e) => { const r = e.getBoundingClientRect(); return [r.x + scrollX, r.y + scrollY, r.width, r.height].map((v) => Math.round(v)).join(','); };
   const tick = () => {
     const root = document.querySelector('.tour.ready'), st = root?.querySelector('.stage');
@@ -62,6 +80,27 @@ const WATCH = () => {
       if (playing && crmShown && cs.visibility === 'visible' && cs.opacity > 0.01) W.cfg.push(+ratio.toFixed(3));
       const key = st.querySelector('.fld.key .v')?.textContent ?? '';
       if (!/^•*$/.test(key)) W.keyBad.push(key);
+      // slack-bridge: the person's own tile, listed under mine from the first frame (wherever the sidebar shows its
+      // rows: a small card folds it to its rail)
+      const sl = st.querySelector('.s-row[data-row="slack"]'), folded = st.classList.contains('narrow') && !st.classList.contains('drawer');
+      if (!folded && (!sl || getComputedStyle(sl).display === 'none')) W.noSlack++;
+      // a plan's review: xbin's dialog over everything (the dock too), never inside the dock; closed by itself after its results
+      const plan = st.querySelector('.s-plan'), on = plan.classList.contains('on'), res = on && plan.classList.contains('res');
+      if (plan.closest('.s-dock')) W.planIn++;
+      if (on) {
+        const sc = plan.querySelector('.pl-scrim').getBoundingClientRect(), dk = st.querySelector('.s-dock').getBoundingClientRect();
+        if (dk.width > 1 && !(sc.left <= dk.left + 1 && sc.right >= dk.right - 1 && sc.top <= dk.top + 1 && sc.bottom >= dk.bottom - 1)) W.planBare++;
+      }
+      if (playing && res && !W.cur) W.cur = { id: plan.dataset.id, t0: Math.round(now) };
+      if (!res && W.cur) { W.res.push({ ...W.cur, t1: Math.round(now), playing }); W.cur = null; }
+      // the second example, in order: the plan's results, the page's two slots, then a binding applied (rows, card)
+      if (playing) {
+        const mark = (k, c) => { if (c && W.order[k] == null) W.order[k] = Math.round(now); };
+        const slots = ['crm', 'slack'].every((x) => st.querySelector(`.bp [data-bp="${x}"]`)?.classList.contains('in'));
+        const bound = st.querySelectorAll('.bp-slot.bound').length, card = st.querySelectorAll('.it.plan[data-plan="p2"] .pl-lines li[data-r="applied"]').length;
+        mark('p2res', res && plan.dataset.id === 'p2'); mark('slots', slots); mark('bound', bound > 0); mark('card', card > 2);
+        if ((bound > 0 || card > 2) && !slots) W.boundEarly.push({ bound, card });
+      }
     }
     requestAnimationFrame(tick);
   };
@@ -72,44 +111,77 @@ const kinds = (o) => Object.keys(o);
 // one box per width of the page: nothing the tour did moved them
 const steady = (o) => kinds(o).length === new Set(kinds(o).map((k) => k.split('|')[0])).size;
 
-// the words of the new tile's page that are drawn but don't fit their box (cut by a box that hides its overflow, or outside the tile)
+// the words drawn that don't fit their box — cut by a box that hides its overflow, outside their tile (or the open
+// review), or over another word — on both example tiles' pages and in a plan's review
 const clipped = (f) => f.evaluate(() => {
-  const card = document.querySelector('.s-tile[data-t="crm"] .s-card'), cr = card.getBoundingClientRect(), bad = [];
-  const shown = (el) => { for (let e = el; e && e !== card; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility !== 'visible' || +cs.opacity < 0.05) return false; } return true; };
-  for (const el of card.querySelectorAll('.pg *')) {
-    if (!shown(el)) continue;
-    const cs = getComputedStyle(el), words = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
-    if ((cs.overflowX !== 'visible' || cs.overflowY !== 'visible') && el.textContent.trim() && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) bad.push(el.textContent.trim().slice(0, 40));
-    if (words) { const r = el.getBoundingClientRect(); if (r.right > cr.right + 1 || r.bottom > cr.bottom + 1 || r.left < cr.left - 1) bad.push(el.textContent.trim().slice(0, 40)); }
+  const bad = [];
+  const boxes = [...['crm', 'wbr'].map((t) => [document.querySelector(`.s-tile[data-t="${t}"]`), t === 'crm' ? '.pg' : '.bp']).filter(([t]) => !t.classList.contains('off')).map(([t, sel]) => [t.querySelector('.s-card'), sel]),
+    ...(document.querySelector('.s-plan.on') ? [[document.querySelector('.s-plan .pl-dlg'), '.pl-views']] : [])];
+  for (const [card, sel] of boxes) {
+    const cr = card.getBoundingClientRect(), texts = [];
+    const shown = (el) => { for (let e = el; e && e !== card; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility !== 'visible' || +cs.opacity < 0.05) return false; } return true; };
+    for (const el of card.querySelectorAll(`${sel}, ${sel} *`)) {
+      if (!shown(el)) continue;
+      const cs = getComputedStyle(el), words = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+      if ((cs.overflowX !== 'visible' || cs.overflowY !== 'visible') && el.textContent.trim() && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) bad.push(el.textContent.trim().slice(0, 40));
+      if (words) {
+        const r = el.getBoundingClientRect();
+        if (r.right > cr.right + 1 || r.bottom > cr.bottom + 1 || r.left < cr.left - 1 || r.top < cr.top - 1) bad.push(el.textContent.trim().slice(0, 40));
+        texts.push([el, r]);
+      }
+    }
+    for (const [i, [a, ra]] of texts.entries()) for (const [b, rb] of texts.slice(i + 1)) {
+      if (a.contains(b) || b.contains(a)) continue;
+      const x = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), y = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+      if (x > 2 && y > 2) bad.push(`${a.textContent.trim().slice(0, 20)} over ${b.textContent.trim().slice(0, 20)}`);
+    }
   }
   return bad;
 });
-// xbin's approval at scene 3's still: the buttons that are not inside their sheet (a rule of the new tile's page once reached the sheet's footer)
-async function sheetOut(f) {
-  await f.click('.steps .st[data-step="2"]');
+// xbin's review at a scene's still: open, over the workspace and not in the dock, every line ticked, its three
+// buttons and each of its lines inside the dialog, nothing cut off its bottom (a rule of the new tile's page once
+// reached the old approval sheet's footer and pushed a button out of it)
+async function planOut(f, step) {
+  await f.click(`.steps .st[data-step="${step}"]`);
   await sleep(200);
   return f.evaluate(() => {
-    const s = document.querySelector('.stage .s-sheet'), r = s.getBoundingClientRect(), bs = [...s.querySelectorAll('.foot .b')];
-    const out = bs.filter((b) => { const q = b.getBoundingClientRect(); return q.width < 1 || q.bottom > r.bottom + 1 || q.right > r.right + 1 || q.left < r.left - 1 || q.top < r.top - 1; }).map((b) => b.textContent);
-    return { n: bs.length, sheeted: document.querySelector('.stage').classList.contains('sheeted'), out };
+    const p = document.querySelector('.stage .s-plan'), d = p.querySelector('.pl-dlg'), r = d.getBoundingClientRect(), views = p.querySelector('.pl-views');
+    const out = (q) => { const x = q.getBoundingClientRect(); return x.width < 1 || x.bottom > r.bottom + 1 || x.right > r.right + 1 || x.left < r.left - 1 || x.top < r.top - 1; };
+    const bs = [...p.querySelectorAll('.pl-frev .pb')], its = [...p.querySelectorAll('.pl-rev .pl-it')];
+    return { on: p.classList.contains('on') && !p.classList.contains('res'), inDock: !!p.closest('.s-dock'), buttons: bs.map((b) => b.textContent.trim()), lines: its.length,
+      ticked: p.querySelectorAll('.pl-rev .tick.on').length, out: [...bs, ...its].filter(out).map((e) => e.textContent.trim().slice(0, 30)), cut: views.scrollHeight > views.clientHeight + 1 };
   });
 }
-// each still shows the control its scene taught: the half-built page and its note, Configure connected, the session's window
+// each still shows the control its scene taught: the plan's review, the half-built page and its note, Configure
+// connected, the session's window; the second plan's review, the slots bound by xbin, the PDF sent
 async function stillsShow(f, theme, w, check) {
   const at = async (i) => { await f.click(`.steps .st[data-step="${i}"]`); await sleep(120); return f.evaluate(() => {
-    const st = document.querySelector('.stage'), pg = st.querySelector('.pg'), parts = [...pg.querySelectorAll('[data-part]')];
+    const st = document.querySelector('.stage'), pg = st.querySelector('.pg'), parts = [...pg.querySelectorAll('[data-part]')], plan = st.querySelector('.s-plan');
     return { noted: pg.classList.contains('noted'), cfg: pg.classList.contains('cfg'), ok: !!st.querySelector('.cfgp .ok.on'),
       key: st.querySelector('.fld.key .v').textContent, addr: st.querySelector('.fld[data-k="cfg-addr"] .v').textContent,
       win: st.classList.contains('wined'), rows: st.querySelectorAll('.s-wrows .r.on').length, tile: !st.querySelector('.s-tile[data-t="crm"]').classList.contains('off'),
-      ratio: parts.filter((p) => p.classList.contains('in')).length / parts.length };
+      ratio: parts.filter((p) => p.classList.contains('in')).length / parts.length,
+      plan: plan.classList.contains('on') ? plan.dataset.id : '', ticks: plan.querySelectorAll('.pl-rev .tick.on').length,
+      bot: !st.querySelector('.s-tile[data-t="wbr"]').classList.contains('off'), slots: st.querySelectorAll('.bp-slot.in').length, bound: st.querySelectorAll('.bp-slot.bound').length,
+      card: [...st.querySelectorAll('.it.plan[data-plan="p2"] .pl-lines li')].map((l) => l.dataset.r).join(','),
+      sent: st.querySelector('.bp').classList.contains('sent'), sheet: st.querySelectorAll('.bp [data-sh].in').length, dock: st.classList.contains('dock') };
   }); };
-  const s4 = await at(3), s5 = await at(4), s6 = await at(5);
+  const s3 = await at(2), s4 = await at(3), s5 = await at(4), s6 = await at(5), s7 = await at(6), s8 = await at(7), s9 = await at(8);
+  check(s3.plan === 'p1' && s3.ticks === 2, `${theme} ${w}: scene 3's still: xbin's review of the first plan, its two lines ticked (${JSON.stringify(s3)})`);
   check(s4.tile && s4.noted && !s4.cfg && s4.ratio > 0.2 && s4.ratio < 0.6, `${theme} ${w}: scene 4's still: the page half built, all layout, "Not connected" (${JSON.stringify(s4)})`);
   check(s5.tile && s5.cfg && s5.ok && /^•+$/.test(s5.key) && /crm\.example\.com/.test(s5.addr), `${theme} ${w}: scene 5's still: the Configure tab filled in and connected, the key dots (${JSON.stringify(s5)})`);
   check(s6.win && s6.rows >= 5 && s6.ratio >= 0.9, `${theme} ${w}: scene 6's still: the tile agent's session open, its rows shown (${JSON.stringify(s6)})`);
-  check((await clipped(f)).length === 0, `${theme} ${w}: no word of the new tile's page cut or outside it (${JSON.stringify(await clipped(f))})`);
-  const so = await sheetOut(f);
-  check(so.sheeted && so.n === 3 && so.out.length === 0, `${theme} ${w}: scene 3's still: the approval's three buttons sit inside its sheet (${JSON.stringify(so)})`);
+  check(s7.plan === 'p2' && s7.ticks === 4 && !s7.bot, `${theme} ${w}: scene 7's still: the second plan's review, all four lines ticked, wbr-bot not made yet (${JSON.stringify(s7)})`);
+  check(s8.bot && s8.slots === 2 && s8.bound === 2 && s8.card === 'applied,applied,applied,applied' && (s8.dock || /390/.test(String(w))),
+    `${theme} ${w}: scene 8's still: wbr-bot's two slots bound, the plan's card says all four lines applied, the dock open on a desk (${JSON.stringify(s8)})`);
+  check(s9.bot && s9.bound === 2 && s9.sent && s9.sheet > 0 && !s9.dock, `${theme} ${w}: scene 9's still: sent, the PDF made, both rows bound (${JSON.stringify(s9)})`);
+  check((await clipped(f)).length === 0, `${theme} ${w}: no word of either example page cut, outside it or over another (${JSON.stringify(await clipped(f))})`);
+  for (const step of [2, 6]) {
+    const po = await planOut(f, step);
+    check(po.on && !po.inDock && po.buttons.length === 3 && po.lines === po.ticked && po.lines >= 2 && po.out.length === 0 && !po.cut,
+      `${theme} ${w}: scene ${step + 1}'s still: the review over the workspace, every line ticked, its three buttons and its lines inside it (${JSON.stringify(po)})`);
+    check((await clipped(f)).length === 0, `${theme} ${w}: …no word of the review cut, outside it or over another (${JSON.stringify(await clipped(f))})`);
+  }
 }
 
 // a Tiled screen with the welcome tile alone; the tile's document
@@ -176,8 +248,119 @@ async function stills(f, theme, w) {
 const inOrder = (a, b) => { let j = 0; for (const x of a) { while (j < b.length && b[j] !== x) j++; if (j++ >= b.length) return false; } return true; };
 const plain = (s) => String(s || '').replace(/…$/, '').trim();
 
+// A plan's review and its cards, word for word: what the tour draws (read from the stage, every line of both views
+// and both cards) against what the product would say for the same plan — the chrome's own functions run here on a
+// change set of the same lines, xbind's sentences built from the format strings in its Go sources (each must be
+// there). The words of a binding line that waits for its own tile (D279) and of its Change… are not in this
+// checkout's product yet: named SKIPs until they are.
+const go = (fmt, ...a) => { let i = 0; return fmt.replace(/%[sqd]/g, (m) => (m === '%q' ? JSON.stringify(a[i++]) : String(a[i++]))); };
+const readPlan = (f) => f.evaluate(() => {
+  const p = document.querySelector('.stage .s-plan'), t = (e) => (e ? e.textContent.trim() : null), all = (r, q) => [...r.querySelectorAll(q)].map((e) => e.textContent.trim());
+  const item = (li) => ({ kind: li.dataset.kind, sen: t(li.querySelector('.sen')), tags: all(li, '.ln1 .tg:not(.res)'), res: t(li.querySelector('.tg.res span')), notes: all(li, '.nt span'),
+    dts: all(li, '.pl-rows dt'), mode: t(li.querySelector('.pl-rows .tg')), modeName: t(li.querySelector('.pl-rows .mono')), agent: t(li.querySelector('.pl-rows dt:nth-of-type(2) + dd')),
+    sent: t(li.querySelector('.pl-rows .sm')), labels: all(li, '.ba .lb'), before: t(li.querySelector('.ba .bf .lb + span')), after: t(li.querySelector('.ba .af .lb + span')),
+    change: t(li.querySelector('.ba .pb.q')), effect: t(li.querySelector('.ef > span')), rt: t(li.querySelector('.rt')), byhand: t(li.querySelector('.bh')), ql: t(li.querySelector('.quote .ql')) });
+  const rev = p.querySelector('.pl-rev'), res = p.querySelector('.pl-res');
+  return { id: p.dataset.id, bar: all(p, '.pl-bar > span:not(.sp):not(.x)'), heading: t(rev.querySelector('h4')), title: t(rev.querySelector(':scope > .quote .ql')), intro: t(rev.querySelector(':scope > p')),
+    items: [...rev.querySelectorAll('.pl-it')].map(item), foot: t(p.querySelector('.pl-frev .fw')), buttons: all(p, '.pl-frev .pb'),
+    rHeading: t(res.querySelector('h4')), rPara: t(res.querySelector(':scope > p')), rItems: [...res.querySelectorAll('.pl-it')].map(item), closing: t(p.querySelector('.pl-fres .fw')) };
+});
+// the plans' cards as drawn: {plan: {marker: [...], head, lines: [[text, word]], button}}
+const readCards = (f) => f.evaluate(() => Object.fromEntries([...document.querySelectorAll('.stage .it.plan')].map((c) => [c.dataset.plan, {
+  marker: [...c.querySelectorAll('.mkr > span')].map((e) => e.textContent.trim()), head: c.querySelector('.ch b')?.textContent.trim() ?? null,
+  lines: [...c.querySelectorAll('.pl-lines li')].map((l) => [l.querySelector('.lt').textContent.trim(), l.querySelector('.lst span').textContent.trim(), l.dataset.r]),
+  button: c.querySelector(':scope > .btn')?.textContent.trim() ?? null }])));
+async function planWordsCheck(f, check, skip) {
+  const PW = await import(path.join(REPO, 'web/agent-plan-words.js')), CW = await import(path.join(REPO, 'web/agent-chrome-words.js'));
+  const DW = await import(path.join(REPO, 'web/agent-decide-words.js')), WS = await import(path.join(REPO, 'builtin-templates/agent/ws/words.js'));
+  const changes = read('web/bx-agent-changes.js'), cards = read('builtin-templates/agent/ws/cards.js');
+  const planGo = read('internal/broker/plan.go'), startGo = read('internal/server/planstart.go'), csGo = read('internal/broker/changeset.go'), notifyGo = read('builtin-templates/agent/_backend/ws_notify.go');
+  const tpl = /"title":\s*"([^"]+)"/.exec(read('builtin-templates/starter/xbin.json'))[1];
+  const F = { create: 'Create the tile %s from the template %s — %s', start: 'Start a tile agent in %s — %s, %s', mode: 'in its mode %q', bind: 'Bind %s to %s%s', head: '%d of %d changes applied' };
+  const byHand = (p) => `xbin doesn't delete tiles: deleting ${p} is yours to do, from the tile's own menu`;
+  const lits = [[planGo, `"${F.create}"`], [planGo, 'whose := "yours"'], [planGo, 'BeforeText: "nothing at " + a.Path'], [planGo, '"a new tile, "+whose'],
+    [planGo, 'tpl = t.Title + " (" + a.Template + ")"'], [planGo, 'UndoByHand: "xbin doesn\'t delete tiles: deleting " + a.Path + " is yours to do, from the tile\'s own menu"'],
+    [startGo, `"${F.start}"`], [startGo, `"${F.mode}"`], [startGo, 'pv.Line += ", which acts without asking"'], [csGo, `"${F.bind}"`], [csGo, 'slot := body.Component + "\'s " + body.Slot'],
+    [csGo, 'return "not bound"'], [notifyGo, `"${F.head}"`],
+    [changes, '<dt>Mode</dt>'], [changes, '<dt>Coding agent</dt>'], [changes, '<dt>Network</dt>'], [changes, '<dt>What it will be told</dt>'], [changes, 'sent exactly like this'],
+    [changes, '<span class="lb">Before</span>'], [changes, '<span class="lb">After</span>'], [changes, "Agent's reason — not checked by xbin"], [changes, "The agent's title — not checked by xbin"],
+    [changes, '${it.undoByHand}.'], [cards, '<span aria-hidden="true">↑</span>']];
+  const missing = lits.filter(([src, l]) => !src.includes(l)).map(([, l]) => l);
+  check(!missing.length, `the review's and the cards' fixed words and xbind's format strings the tour draws are in the product's sources (${JSON.stringify(missing)} missing)`);
+  const agent = WS.harness('claude'), rows = CW.sessionRows({ preview: { session: { asks: false, mode: 'auto', providerName: agent } } });
+  const line = { create: (p) => go(F.create, p, `${tpl} (starter)`, 'yours'), start: (p) => `${go(F.start, p, agent, go(F.mode, 'auto'))}, which acts without asking`,
+    bind: (c, sl, to) => go(F.bind, `${c}'s ${sl}`, to, '') };
+  const PLANS = {
+    p1: [['tile.create', line.create('apps/new-users'), null, 'apps/new-users'], ['agent.start', line.start('apps/new-users'), [1]]],
+    // (the binding lines' needs, [1, 2], are D279's: "Needs line 1 and 2 — checked again once that exists")
+    p2: [['tile.create', line.create('apps/wbr-bot'), null, 'apps/wbr-bot'], ['agent.start', line.start('apps/wbr-bot'), [1]],
+      ['binding.set', line.bind('apps/wbr-bot', 'crm', 'apps/new-users'), [1, 2]], ['binding.set', line.bind('apps/wbr-bot', 'slack', 'apps/slack-bridge'), [1, 2]]],
+  };
+  const bad = [];
+  const eq = (label, got, want) => { if (got !== want) bad.push(`${label}: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`); };
+  for (const [step, id] of [[2, 'p1'], [6, 'p2']]) {
+    await f.click(`.steps .st[data-step="${step}"]`);
+    await sleep(150);
+    const d = await readPlan(f), want = PLANS[id];
+    const items = want.map(([kind, l, needs], i) => ({ n: i + 1, kind, line: l, ...(needs ? { needs, deferred: true } : {}) }));
+    const cs = { plan: true, items }, w = PW.planWords(cs, items.map((x) => x.n));
+    const done = { plan: true, items: items.map((x) => ({ ...x, result: x.kind === 'binding.set' ? 'waiting' : 'applied' })) };
+    eq(`${id} plan`, d.id, id);
+    eq(`${id} bar`, d.bar.join(' · '), w.bar); eq(`${id} heading`, d.heading, w.heading); eq(`${id} intro`, d.intro, w.intro);
+    eq(`${id} title label`, d.title, "The agent's title — not checked by xbin");
+    eq(`${id} footer`, d.foot, w.footer.split(' · ')[0]); eq(`${id} buttons`, d.buttons.join('|'), [w.reject, DW.NOTE.ask, w.apply].join('|'));
+    eq(`${id} lines`, d.items.length, items.length); eq(`${id} results' lines`, d.rItems.length, items.length);
+    eq(`${id} results' heading`, d.rHeading, CW.resultsWords(done).title); eq(`${id} closing`, d.closing, PW.closingWords);
+    items.forEach((x, i) => {
+      const it = d.items[i] || {}, r = d.rItems[i] || {}, notes = PW.lineNotes(cs, x), L = `${id} line ${x.n}`;
+      for (const v of [it, r]) { eq(`${L} sentence`, v.sen, x.line); eq(`${L} tag`, (v.tags || []).join('|'), CW.kindTag(x.kind)); eq(`${L} reason's label`, v.ql, "Agent's reason — not checked by xbin"); }
+      eq(`${L} notes`, (it.notes || []).join(' · '), [notes.needs, notes.neededBy].filter(Boolean).join(' · '));
+      if (x.kind === 'agent.start') for (const v of [it, r]) {
+        eq(`${L} rows`, (v.dts || []).join('|'), 'Mode|Coding agent|Network|What it will be told'); eq(`${L} mode`, v.mode, rows.mode.tag); eq(`${L} mode's name`, v.modeName, 'auto');
+        eq(`${L} coding agent`, v.agent, rows.agent); eq(`${L} sent`, v.sent, 'sent exactly like this');
+      }
+      if (x.kind === 'tile.create') {
+        for (const v of [it, r]) { eq(`${L} before`, v.before, `nothing at ${want[i][3]}`); eq(`${L} after`, v.after, 'a new tile, yours'); eq(`${L} labels`, (v.labels || []).join('|'), 'Before|After'); }
+        eq(`${L} by hand`, r.byhand, `${byHand(want[i][3])}.`);
+      }
+      if (x.kind !== 'binding.set') eq(`${L} result`, r.res, CW.resultOf({ result: 'applied' }).word);
+    });
+    if (id === 'p2') {
+      const lines = d.items.filter((x) => x.kind === 'binding.set'), rl = d.rItems.filter((x) => x.kind === 'binding.set');
+      skip(`the words of a binding line that waits for its own tile — Before ${JSON.stringify(lines.map((x) => x.before))}, After ${JSON.stringify(lines.map((x) => x.after))}, its effect, its result ${JSON.stringify(rl.map((x) => x.res))} and text, the results' sentence and the card's word: waits for D279 (plans/slot-wait)`);
+      skip(`a binding line's ${JSON.stringify(lines.map((x) => x.change))} on the review: waits for the product's provider pick`);
+    }
+  }
+  // the cards: a plan that waits — the marker; decided — how many applied (ws_notify.go), each line's sentence and outcome, Open
+  const word = WS.planLines({ lines: [{ n: 1, line: 'x', result: 'applied' }] })[0].word;
+  await f.click('.steps .st[data-step="2"]');
+  await sleep(120);
+  let c = await readCards(f);
+  eq('p1 marker', (c.p1?.marker || []).join(' '), `${WS.W.marker} ↑ ${WS.W.markerOpen}`);
+  await f.click('.steps .st[data-step="7"]');
+  await sleep(120);
+  c = await readCards(f);
+  for (const id of ['p1', 'p2']) {
+    const n = PLANS[id].length;
+    eq(`${id} card's head`, c[id]?.head, go(F.head, n, n)); eq(`${id} card's button`, c[id]?.button, WS.W.open);
+    eq(`${id} card's lines`, JSON.stringify((c[id]?.lines || []).map(([t, wd]) => [t, wd])), JSON.stringify(PLANS[id].map(([, l]) => [l, word])));
+  }
+  // …and the second plan's card while its bindings wait: the head counts what was applied of the lines chosen
+  c = await f.evaluate(async () => {
+    const api = (await import('./intro.js')).tour.testApi();
+    api.draw(api.end(6));
+    const card = document.querySelector('.stage .it.plan[data-plan="p2"]');
+    const out = { head: card.querySelector('.ch b').textContent.trim(), lines: [...card.querySelectorAll('.pl-lines li')].map((l) => [l.querySelector('.lt').textContent.trim(), l.dataset.r]) };
+    api.back();
+    return out;
+  });
+  eq("p2 card's head while two lines wait", c.head, go(F.head, 2, 4));
+  eq("p2 card's lines while two wait", JSON.stringify(c.lines.map(([t]) => t)), JSON.stringify(PLANS.p2.map(([, l]) => l)));
+  check(!bad.length, `every word of xbin's two reviews (both views) and of the plans' cards is the product's (${JSON.stringify(bad)})`);
+}
+
 async function welcome(browser) {
-  const { check, done } = checker('welcome');
+  const { check, skip, done } = checker('welcome');
   const shell = await login(browser, 'admin', 'admin', { viewport: { width: 1280, height: 800 } });
   const original = await (await shell.ctx.request.get(PREFS)).json();
   await shell.ctx.close();
@@ -191,7 +374,7 @@ async function welcome(browser) {
     await ctx.addInitScript(WATCH);
     const f = await alone(page);
     const N = await count(f), of = (i) => `Step ${i} of ${N}`;
-    check(N === 9, `${theme}: nine scenes (${N})`);
+    check(N === 12, `${theme}: twelve scenes (${N})`);
     let s = await until(f, (x) => x.play === 'Pause', 6000, 'the tour starts by itself');
     check(s.step === of(1) && !s.end, `${theme}: it starts by itself at step 1, the stage in view (${JSON.stringify(s)})`);
     s = await until(f, (x) => x.step === of(2), 9000, 'it goes on to step 2');
@@ -209,6 +392,15 @@ async function welcome(browser) {
       check(w.winLow.length === 0, `the tile agent's window never shows while under 90 % of the page is in place (${JSON.stringify(w.winLow.slice(0, 5))})`);
       check(w.cfg.length > 0 && w.cfg.every((r) => r > 0 && r < 1), `the Configure tab shows while the page is part built, neither empty nor whole (${w.cfg.length} frames, ${Math.min(...w.cfg)}–${Math.max(...w.cfg)})`);
       check(w.keyBad.length === 0, `the API key field never shows anything but dots (${JSON.stringify(w.keyBad.slice(0, 3))})`);
+      // the second example: its plan reviewed, wbr-bot built, its waiting bindings applied by xbin, Send now — watched every frame
+      await f.evaluate(() => { const W = window.__tour; W.order = {}; W.res = []; W.boundEarly = []; });
+      await until(f, (x) => x.step === of(10), 60000, 'scenes 7 to 9 play through');
+      w = await watched(f);
+      const o = w.order, closed = w.res.find((r) => r.id === 'p2'), PW = await import(path.join(REPO, 'web/agent-plan-words.js'));
+      check(o.p2res > 0 && o.slots > o.p2res && o.bound >= o.slots && o.card >= o.slots && w.boundEarly.length === 0,
+        `wbr-bot's rows say bound, and the plan's card that its waiting lines were applied, only after the plan's results and once the page shows its two slots (${JSON.stringify({ order: o, early: w.boundEarly.slice(0, 3) })})`);
+      check(!!closed && closed.t1 - closed.t0 >= PW.PLAN_CLOSE_MS - 60 && closed.t1 - closed.t0 <= PW.PLAN_CLOSE_MS + 600 && read('workspace-template/apps/welcome/intro.js').includes(`const PLAN_CLOSE_MS = ${PW.PLAN_CLOSE_MS};`),
+        `the review closes itself PLAN_CLOSE_MS (${PW.PLAN_CLOSE_MS} ms, agent-plan-words.js) after its results, no click (${JSON.stringify(w.res)})`);
     }
     // the last scene, then the end frame — and nothing after it
     await f.click(`.steps .st[data-step="${N - 1}"]`);
@@ -247,7 +439,7 @@ async function welcome(browser) {
 
     if (theme === 'dark') {
       // the drawn menus are the shell's own lines, in its order
-      await f.click('.steps .st[data-step="6"]');
+      await f.click('.steps .st[data-step="9"]');
       const drawnTile = await f.evaluate(() => [...document.querySelectorAll('.s-menu .mq span, .s-menu .mi .ml')].map((e) => e.textContent.trim()));
       const realTile = await sh(page, (t) => t.tileMenuItems('apps/welcome').flatMap((x) => (x.kind === 'grid' ? x.cells.map((c) => c.label) : x.label ? [x.label] : [])));
       const agentLine = 'Ask my agent about this tile';
@@ -255,7 +447,7 @@ async function welcome(browser) {
       const tileOk = inOrder(drawnTile.filter((x) => x !== agentLine).map(plain), realTile.map(plain));
       check(tileOk && drawnTile.indexOf(agentLine) === drawnTile.indexOf('Open full page') + 1,
         `the drawn tile menu is the real one's lines in its order (${JSON.stringify(drawnTile)} in ${JSON.stringify(realTile)})`);
-      await f.click('.steps .st[data-step="8"]');
+      await f.click('.steps .st[data-step="11"]');
       const drawnCanvas = await f.evaluate(() => [...document.querySelectorAll('.s-menu .mi .ml')].map((e) => e.textContent.trim()));
       const drawnOpen = await f.evaluate(() => ({ find: document.querySelector('.s-sub .minput')?.textContent.trim(), rows: [...document.querySelectorAll('.s-sub .mi .ml')].map((e) => e.textContent.trim()) }));
       const realCanvas = await sh(page, (t) => t.canvasMenuItems().map((x) => x.label).filter(Boolean));
@@ -263,7 +455,7 @@ async function welcome(browser) {
       check(inOrder(drawnCanvas.map(plain), realCanvas.map(plain)), `the drawn background menu is the real one's lines in order (${JSON.stringify(drawnCanvas)} in ${JSON.stringify(realCanvas)})`);
       check(drawnOpen.find === realOpen[0].placeholder && inOrder(drawnOpen.rows, [...drawnOpen.rows].sort()),
         `Open tile ▸: the find box's words (${drawnOpen.find}) and the tiles by name`);
-      await f.click('.steps .st[data-step="7"]');
+      await f.click('.steps .st[data-step="10"]');
       const drawnTab = await f.evaluate(() => [...document.querySelectorAll('.s-menu .mi .ml')].map((e) => e.textContent.trim()));
       const modes = await import(path.join(REPO, 'workspace-template/shell/modes.js'));
       const layout = Object.values(modes.MODE_INFO).map((m) => m.label);
@@ -271,13 +463,7 @@ async function welcome(browser) {
       check(inOrder(drawnTab, ['Rename…', 'Add heading', 'Add text', ...layout, 'Close']) && drawnTab.includes('Rename…') && drawnTab.includes('Close')
         && layout.every((l) => drawnTab.includes(l)) && tabs.includes("label: 'Rename…'") && tabs.includes("label: 'Close'") && blocks.includes("label: 'Add heading'") && blocks.includes("label: 'Add text'"),
         `the drawn screen-tab menu is the shell's (${JSON.stringify(drawnTab)}; Layout ${JSON.stringify(layout)})`);
-      const chrome = read('web/agent-chrome-words.js'), ws = read('builtin-templates/agent/ws/words.js');
-      const words = { 'Create the tile': chrome, 'Waiting for your approval': chrome, 'Ask for changes…': read('web/agent-chrome-words.js') + read('web/bx-agent-approve.js'),
-        'Ask for an outcome…': ws, 'Review and start…': ws, 'Allowed once ': ws, 'Your agent wants to create a tile': chrome, 'Start a tile agent in ': chrome,
-        'acts without asking': chrome, '<dt>Coding agent</dt>': read('web/bx-agent-approve.js'), '<dt>What it will be told</dt>': read('web/bx-agent-approve.js'),
-        '<dt>Name and place</dt>': read('web/bx-agent-approve.js') };
-      const missing = Object.entries(words).filter(([w, src]) => !src.includes(w)).map(([w]) => w);
-      check(!missing.length, `the agent's words the tour draws are xbin's (${JSON.stringify(missing)} missing)`);
+      await planWordsCheck(f, check, skip);
 
       // the pictures: the hovered note's moves, the others don't
       await f.hover('welcome-notes >> .note.go >> nth=3');
@@ -326,6 +512,8 @@ async function welcome(browser) {
     check(steady(w.boxes.stage) && steady(w.boxes.cap) && steady(w.boxes.ctl),
       `${theme}: …and so does everything it did at 1280, played or stepped (${w.frames} frames: ${JSON.stringify(w.boxes)})`);
     check(w.welcome === 0, `${theme}: no tile named welcome is ever drawn on the stage (${w.welcome} frames)`);
+    check(w.noSlack === 0, `${theme}: slack-bridge is listed under mine from the first frame (${w.noSlack} frames without it)`);
+    check(w.planIn === 0 && w.planBare === 0, `${theme}: a plan's review is never drawn inside the dock, and its scrim covers the dock (${JSON.stringify({ inDock: w.planIn, bare: w.planBare })})`);
     await stillsShow(f, theme, 1280, check);
     check((await sideways(f)) <= 0, `${theme}: no sideways scroll at 1280`);
     await sh(page, (t) => t.flushSave());
@@ -363,19 +551,24 @@ async function welcome(browser) {
       await sleep(400);
       h = await tour(fc);
       check(h.play === 'Play' && h.running === 0, `Pause pressed while it held pauses it: back in sight it stays paused (${JSON.stringify(h)})`);
-      await fc.click('.steps .st[data-step="6"]');
+      await fc.click('.steps .st[data-step="9"]');
       h = await fc.evaluate(() => document.querySelector('.stage').classList.contains('menued'));
-      check(h, 'a marker then shows its still (scene 7: the tile menu)');
-      await fc.locator('.stage').screenshot({ path: `${OUT}/welcome-dark-canvas-card-s7.png` });
-      // the small card's drawing: every still, the words inside their boxes
-      for (const i of [3, 4, 5, 8]) {
+      check(h, 'a marker then shows its still (scene 10: the tile menu)');
+      await fc.locator('.stage').screenshot({ path: `${OUT}/welcome-dark-canvas-card-s10.png` });
+      // the small card's drawing: every still, the words inside their boxes, none over another
+      const cut = [];
+      for (const i of [2, 3, 4, 5, 6, 7, 8, 10, 11]) {
         await fc.click(`.steps .st[data-step="${i}"]`);
         await sleep(120);
         await fc.locator('.stage').screenshot({ path: `${OUT}/welcome-dark-canvas-card-s${i + 1}.png` });
+        for (const x of await clipped(fc)) cut.push(`s${i + 1}: ${x}`);
       }
-      check((await clipped(fc)).length === 0, `the small card's drawing clips no word of the new tile's page (${JSON.stringify(await clipped(fc))})`);
-      const so = await sheetOut(fc);
-      check(so.sheeted && so.n === 3 && so.out.length === 0, `the small card's drawing keeps the approval's three buttons inside its sheet (${JSON.stringify(so)})`);
+      check(cut.length === 0, `the small card's drawing clips no word of either page or a review, nor puts one over another (${JSON.stringify(cut)})`);
+      for (const step of [2, 6]) {
+        const po = await planOut(fc, step);
+        check(po.on && !po.inDock && po.buttons.length === 3 && po.lines === po.ticked && po.out.length === 0 && !po.cut,
+          `the small card's drawing keeps scene ${step + 1}'s review whole: its three buttons and its lines inside it (${JSON.stringify(po)})`);
+      }
       await sh(c.page, (t) => t.flushSave());
       await c.ctx.close();
     }
@@ -406,12 +599,28 @@ async function welcome(browser) {
       check(st390.boxes.length === 1 && steady(wp.boxes.stage) && steady(wp.boxes.cap) && steady(wp.boxes.ctl) && wp.welcome === 0,
         `${theme}: at 390 the boxes never change, played or stepped, and no welcome tile is drawn (${JSON.stringify({ stills: st390.boxes, all: wp.boxes, welcome: wp.welcome })})`);
       await stillsShow(fp, theme, 390, check);
+      // a phone in the shell: the stage, the caption and every control on screen without scrolling; the twelve
+      // markers at least 24 px each way, with a gap between them
+      const geo = await fp.evaluate(async () => {
+        scrollTo(0, 0);
+        await new Promise((r) => requestAnimationFrame(r));
+        const r = (q) => document.querySelector(q).getBoundingClientRect(), ms = [...document.querySelectorAll('.steps .st')].map((b) => b.getBoundingClientRect());
+        let gap = Infinity;
+        for (const [i, a] of ms.entries()) for (const b of ms.slice(i + 1)) {
+          const dx = Math.max(b.left - a.right, a.left - b.right), dy = Math.max(b.top - a.bottom, a.top - b.bottom);
+          gap = Math.min(gap, Math.max(dx, dy));
+        }
+        return { vh: innerHeight, vw: innerWidth, stage: Math.round(r('.stage').bottom), cap: Math.round(r('.tour-cap').bottom), ctl: Math.round(r('.tour-ctl').bottom),
+          right: Math.round(Math.max(...ms.map((m) => m.right), r('.tour-ctl').right)), w: Math.round(Math.min(...ms.map((m) => m.width))), h: Math.round(Math.min(...ms.map((m) => m.height))), gap: Math.round(gap) };
+      });
+      check(geo.ctl <= geo.vh && geo.cap <= geo.ctl && geo.right <= geo.vw && geo.w >= 24 && geo.h >= 24 && geo.gap >= 2,
+        `${theme}: at 390 the stage, the caption and all the controls are on screen unscrolled; the markers ≥ 24 px with a gap (${JSON.stringify(geo)})`);
       check((await sideways(fp)) <= 0, `${theme}: no sideways scroll at 390 in the shell`);
       const app = await fp.evaluate(() => { const b = document.getElementById('onphone'); const a = b.querySelector('a'); return { shown: !b.hidden && b.getBoundingClientRect().height > 0, href: a.getAttribute('href'), target: a.target, words: b.textContent.replace(/\s+/g, ' ') }; });
       check(app.shown && app.href === '/xbin/devices?add=1' && app.target === '_blank' && /add a device/.test(app.words) && /Open the xbin app on this phone/.test(app.words),
         `${theme}: a phone's browser in the shell is shown the way to the app (${JSON.stringify(app).slice(0, 160)})`);
       if (theme === 'dark') {
-        await fp.click('.steps .st[data-step="6"]');
+        await fp.click('.steps .st[data-step="9"]');
         const cap7 = await fp.evaluate(() => document.querySelector('.tour-cap p').textContent);
         check(/Press and hold/.test(cap7) && !/Right-click/.test(cap7), `the phone's words: press and hold, not right-click (${cap7})`);
         // the button opens the dock as a page under the top bar, and the agent's button there closes it
@@ -471,7 +680,7 @@ async function welcome(browser) {
         const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: w, height: h }, colorScheme: theme, recordVideo: { dir, size: { width: w, height: h } }, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
         await ctx.addInitScript(WATCH);
         const f = await alone(page);
-        await until(f, (x) => x.play === 'Replay', 100000, 'the recorded tour ends');
+        await until(f, (x) => x.play === 'Replay', 140000, 'the recorded tour ends');
         const v = await watched(f), at = v.steps.filter(([st]) => /^Step/.test(st)), t0 = v.play0?.t ?? at[0][1];
         const lens = at.map(([st, a], i) => `${st.replace(/^Step (\d+).*/, '$1')}:${(((at[i + 1]?.[1] ?? v.end) - Math.max(a, t0)) / 1000).toFixed(1)}s`);
         log('scenes', `${theme} ${w}: ${lens.join(' ')}; total ${((v.end - t0) / 1000).toFixed(1)}s`);
