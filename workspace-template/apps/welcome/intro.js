@@ -134,6 +134,7 @@ async function review(t, c, id, rest, after, closed) {
   await t.move(`rev-${id}`, 550);
   await t.press(`rev-${id}`, tapOr(c));
   t.set({ plan: { id, view: 'review' } });
+  t.untag();
   await t.wait(450);
   for (const [k, ms, hold] of rest) { await t.move(k, ms, 'l'); await t.wait(hold); }
   await t.move('plan-apply', 450);
@@ -575,6 +576,11 @@ class Tour {
       wait: (ms) => tour.clock.sleep(ms),
       ptrAt: (k) => tour._ptrAt(k),
       ptrHide: () => tour.ptr.classList.remove('on'), // it fades out where it is
+      untag() { // a dialog opened over where it was: the word goes at once
+        const el = tour.tagEl;
+        clearTimeout(tour._tagT);
+        el.style.transition = 'none'; el.classList.remove('on'); void el.offsetWidth; el.style.transition = '';
+      },
       pulse: (from, to, ms) => st.pulse(from, to, ms),
       flash: (k) => st.flash(k),
       async move(k, ms = 600, at) {
