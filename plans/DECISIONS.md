@@ -4395,7 +4395,7 @@ here: cut from the old end, never reword.
     — bindings between a person's own tiles are such lines — and the
     person presses only Apply. A plan's binding of a slot its new tile has
     not declared yet is a line that waits, applied by xbin once the tile
-    declares the slot (D279, built on another branch); a tile a plan
+    declares the slot (built on another branch, the slot-wait one); a tile a plan
     creates opens on the screen by itself after Apply, and a binding line
     carries a quiet Change… (the product's provider pick) — both being
     built. The words of the waiting lines and Change… sit in one marked

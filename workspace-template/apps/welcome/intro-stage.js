@@ -62,7 +62,7 @@ export const LINES = Object.freeze({
   bind: (c, s, to) => `Bind ${c}'s ${s} to ${to}`,
 });
 
-// ==== PENDING (D279, branch plans/slot-wait): a binding line that waits for its OWN tile to declare the slot ====
+// ==== PENDING (the slot-wait branch): a binding line that waits for its OWN tile to declare the slot ====
 // The product change that lets a plan bind a slot its new tile hasn't declared yet is not merged here. These are
 // the words it is specified to say; they are the only strings of such a line the tour draws, so the merged
 // product's words are one edit away, and the welcome pass's word check for them is a named skip until then.
