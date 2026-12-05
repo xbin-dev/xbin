@@ -25,7 +25,8 @@ const sockHelperEnv = "XBIN_TEST_SOCKHELPER"
 // TestBackendSockHelper is not a test: it is the processes the listener
 // tests start in pid namespaces of their own (as a sandbox's are).
 //
-//   - listen: listen at the path and answer every connection "hi";
+//   - listen: listen at the path, mark <path>.listening once it takes
+//     connections, and answer every connection "hi";
 //   - nested: run "listen" in a pid namespace nested in this one (one
 //     that can't be made is said in <path>.nopidns);
 //   - handoff: a child listens, passes the listener to a grandchild and
@@ -61,6 +62,7 @@ func TestBackendSockHelper(t *testing.T) {
 		if err != nil {
 			os.Exit(2)
 		}
+		os.WriteFile(path+".listening", nil, 0o644)
 		serve(ln)
 	case "nested":
 		c := self("listen", syscall.CLONE_NEWPID)
@@ -107,8 +109,9 @@ func TestBackendSockHelper(t *testing.T) {
 }
 
 // sandboxed starts a helper in a user and pid namespace of its own, as a
-// sandbox's init is, and waits for its socket (and, for handoff, its
-// marker); it is killed — and with it its namespace — at the end.
+// sandbox's init is, and waits for its marker that the socket takes
+// connections (for handoff, that the listening process is gone); it is
+// killed — and with it its namespace — at the end.
 func sandboxed(t *testing.T, mode, path string) *exec.Cmd {
 	t.Helper()
 	c := exec.Command(os.Args[0], "-test.run=^TestBackendSockHelper$")
@@ -124,7 +127,9 @@ func sandboxed(t *testing.T, mode, path string) *exec.Cmd {
 		t.Skipf("no user and pid namespaces here: %v", err)
 	}
 	t.Cleanup(func() { c.Process.Kill(); c.Wait() })
-	want := path
+	// not the socket's own file: bind(2) makes it, and until listen(2) a
+	// dial of it is refused (ECONNREFUSED)
+	want := path + ".listening"
 	if mode == "handoff" {
 		want = path + ".ready"
 	}
