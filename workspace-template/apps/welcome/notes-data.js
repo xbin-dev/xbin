@@ -73,7 +73,9 @@ export const NOTES = [
           <em>finished</em>), and <strong>Open</strong> shows its session live in
           the tile's window.</p>
           <p>Work of several steps comes as <strong>one plan</strong>: one review,
-          a line a step, ticked lines applied with <em>Apply</em>.</p>`,
+          a line a step, ticked lines applied with <em>Apply</em>. A binding's tile
+          can be changed there first (<em>Change…</em>), and a tile the plan makes
+          opens on your screen.</p>`,
       },
     ],
   },

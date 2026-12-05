@@ -322,6 +322,29 @@ func TestPlanPickAnAdminsLine(t *testing.T) {
 	}
 }
 
+// While the conversation that proposed the plan is over, nothing is offered
+// and no pick is applied: its scope — what a candidate is held to — can't
+// be read.
+func TestPlanPickNeedsItsConversation(t *testing.T) {
+	w := pickWorld(t)
+	_, bob := w.session("bob")
+	narrow := w.scoped(t, "bob", "apps/app", "apps/crm", "apps/crm2")
+	cs := w.planAs(t, "bob", narrow, `[{"kind":"binding.set","args":{"component":"apps/app","slot":"crm","provider":"apps/crm"}}]`)
+	_, _, pin, _ := w.describe(t, cs.ID, 1, "apps/crm2", bob)
+	if _, err := w.store.DeleteAgentSession("bob", "apps/q", cs.Session); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, body := w.choices(t, cs.ID, 1, bob); code != 409 || !strings.Contains(body, "conversation") {
+		t.Fatalf("the choices of a plan whose conversation is over: %d %s", code, body)
+	}
+	if code, body := w.do("POST", "/delegate/changesets/"+cs.ID+"/approve", `{"items":[1],"picks":{"1":{"provider":"apps/crm2","pin":"`+pin+`"}}}`, bob); code != 409 || !strings.Contains(body, `"changed":[1]`) {
+		t.Fatalf("a pick on a plan whose conversation is over: %d %s", code, body)
+	}
+	if w.binding("apps/app", "crm") != "" {
+		t.Fatal("bound")
+	}
+}
+
 // Picks never apply to an admin's copy of another person's request.
 func TestPlanPickNotOnARequest(t *testing.T) {
 	w := pickWorld(t)
