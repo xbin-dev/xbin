@@ -4577,7 +4577,9 @@ here: cut from the old end, never reword.
     of it; every other admin kind (a grant, an org's share, a limit, a
     person's access, a builtin's update) and every warned line still start
     unticked — the least manual interaction where the line is plain, a tick
-    of one's own where it isn't.
+    of one's own where it isn't. (The owner, asked the same day whether an
+    admin's binding lines should start ticked and be approved ahead:
+    "binding lines start ticked".)
   - **The workspace agent.** Its tool and prompt say: a slot a tile's agent
     is still to add goes in the same plan after that `agent.start`; it waits
     and xbin applies it; a second plan only for what the tile turned out to
