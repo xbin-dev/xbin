@@ -419,6 +419,7 @@ export function createApp(opts = {}) {
   const S = opts.Session || Session;
   const A = opts.AutoPage || AutoPage;
   const followed = new Set(); // the conversations this page followed a move into (gone, below)
+  const lostOnce = new Set(); // the conversations read again because their stream said they were no more (lost, below)
   app.session = new S(base, {
     change: () => emit('change'),
     runs: () => emit('runs'),
@@ -432,6 +433,18 @@ export function createApp(opts = {}) {
       if (!followsMove(id, to, mine, app.me?.user)) return app.home();
       followed.add(Number(to));
       return app.select(to);
+    },
+    // lost: the open conversation's stream says it is no more — it was
+    // deleted or moved on before the stream was listening, so no `run` event
+    // said where (an un-shared hosted one is back at the shared instance and
+    // moves on into its owner's own space at once). Reading it again finds
+    // out: select() follows a move, or goes home. Once per conversation: a
+    // view that reads while its stream doesn't is not asked in a loop.
+    lost: (id) => {
+      const n = Number(id);
+      if (app.sel !== n || lostOnce.has(n)) return;
+      lostOnce.add(n);
+      app.select(n);
     },
     event: (ev) => app.event(ev),
     reset: () => { app.convs.load().catch(() => {}); app.loadNeeds(); app.board.reset(); },

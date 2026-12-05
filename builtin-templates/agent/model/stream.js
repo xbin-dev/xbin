@@ -12,6 +12,12 @@
 //     successor answers;
 //   - a stream that just ends is retried with a short backoff, and the tile
 //     shows that it is reconnecting;
+//   - a 404 for the run it follows means that run is no more — deleted, or
+//     moved on to another space between the read of its view and this
+//     connection (a `run` event deleting it was sent before anyone
+//     listened): on.lost(run) says so once per follow, and whoever owns the
+//     selection reads it again, which finds where it went. Retrying alone
+//     would ask for a run that never comes back;
 //   - in a partitioned instance (model/partition.js) the stream closes while
 //     the page is hidden and reconnects from its cursor when it shows again,
 //     so a background tab doesn't keep the viewer's partition running. An
@@ -24,7 +30,8 @@ const doc = () => (typeof document !== 'undefined' ? document : null);
 export class Live {
   /**
    * @param {string} base      this backend's prefix (/api/<self>)
-   * @param {object} on        {event(ev), reset(), state(s)} — s: live | reconnecting
+   * @param {object} on        {event(ev), reset(), state(s), lost?(run)} — s: live | reconnecting;
+   *                           lost: the followed run answered 404 (once per follow)
    * @param {object} opts      {deltas}: ask for text.delta / thinking.delta / tool.delta
    *                           (API.md "Deltas") instead of the whole draft text (a tool
    *                           call's whole arguments) every time; {pauseHidden}: close
@@ -98,12 +105,17 @@ export class Live {
 
   async loop(gen) {
     let backoff = 400;
+    let lost = false; // on.lost was told for this follow
     while (gen === this.gen) {
       let bye = false;
       const ctrl = new AbortController();
       this.ctrl = ctrl;
       try {
         const r = await xbin.fetch(this.url(), { signal: ctrl.signal, headers: { Accept: 'text/event-stream' }, ...(this.home ? { partition: this.home } : {}) });
+        if (r.status === 404 && this.run != null && !lost && gen === this.gen) {
+          lost = true;
+          this.on.lost?.(this.run); // (a new follow from there ends this loop: gen moved)
+        }
         if (!r.ok || !r.body) throw new Error(`stream: HTTP ${r.status}`);
         this.on.state?.('live');
         backoff = 400;

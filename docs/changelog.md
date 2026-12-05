@@ -12,6 +12,17 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-05
 
+- **Agent template: the page follows an un-shared conversation home even
+  when it missed the event that said so.** A hosted conversation its host
+  un-shares is back at the shared instance and moves on into its owner's
+  own space at once. A page that read its view just before that move and
+  connected its stream just after got 404 for a conversation that would
+  never come back, retried for ever, and stayed where it was. The stream
+  (`model/stream.js`) now says so once (`on.lost(run)`) when the run it
+  follows answers 404, and the page reads the conversation again, which
+  follows the move (`GET /moves/{id}`) or goes home. Instances made from
+  the template get it when they take the template's update.
+
 - **Plans: the person can change a binding's provider on the review**
   (D280). On the review of their own plan, a `binding.set` line that binds
   one provider tile to an http slot (declared, or still to be declared) —
