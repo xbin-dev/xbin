@@ -3,18 +3,29 @@ package server
 // planwait.go — a plan's lines that wait (D243; docs/protocol/delegation.md
 // §Plans → Lines that wait).
 //
-// One kind of line can be approved before it can be applied: a binding to
-// a tile that provides nothing of what the slot wants YET, because a tile
-// agent an earlier line of the same plan starts is still to write it ("bind
-// the assistant's mcp slot to the dice tile" before the dice tile is an MCP
-// server). The person approves it on the plan's one review; xbind applies
-// it by itself, as them, the moment the tile's manifest declares exactly
-// what was approved — and never otherwise:
+// One kind of line can be approved before it can be applied: a binding
+// whose one end is not built YET, because a tile agent an earlier line of
+// the same plan starts is still to write its manifest. Two ends, two kinds
+// (delegation.PlanWait.On):
+//
+//   - a provide wait (D243): a binding to a tile that provides nothing of
+//     what the slot wants yet ("bind the assistant's mcp slot to the dice
+//     tile" before the dice tile is an MCP server);
+//   - a slot wait (D279): a binding of a slot the tile has not declared yet,
+//     to a tile that provides one http service ("bind the new bot's crm
+//     slot to the CRM tile" before the bot's coding agent wrote its
+//     manifest).
+//
+// The person approves it on the plan's one review; xbind applies it by
+// itself, as them, the moment the manifest declares exactly what was
+// approved — and never otherwise:
 //
 //   - it is pinned (delegation.PlanWait) to the consumer's slot, the
-//     provider tile, and the provide's kind, service and role. A tile that
-//     declares anything else is not bound: the line stays waiting, says
-//     why (ItemWait.Held), and its person is told;
+//     provider tile, and the provide's kind, service and role (a slot wait:
+//     the slot's name, an http slot of no service or of that service, and
+//     the provider's one http provide as it stood). A tile that declares
+//     anything else is not bound: the line stays waiting, says why
+//     (ItemWait.Held), and its person is told;
 //   - it lapses delegation.MaxWait after the plan was applied;
 //   - it is cancelled when the person's agent stops for good or they lose
 //     it, when the person takes the plan back (reject, undo) or their
@@ -34,9 +45,16 @@ package server
 //   - it applies at most once (waitMu, and the item's result), and the
 //     call is audited as a line of the person's approved plan.
 //
+// Its person applies it themselves: a personal line, or (D279 as amended)
+// an admin's line of an admin who can apply it with their own rights —
+// approved with a recent sign-in like any admin line, and applied only if
+// they still have those rights when it binds. A line approved as personal
+// that has come to need an admin's rights ends; a line of a request to the
+// admins never waits (it applies now or not at all).
+//
 // Nothing else waits: only binding.set carries a PlanWait
-// (TestOnlyABindingWaits), and an admin's line to the LLM connector is
-// applied at Apply as ever.
+// (TestOnlyABindingWaits), and a line to the LLM connector is applied at
+// Apply as ever.
 
 import (
 	"context"
@@ -253,8 +271,8 @@ func (s *Server) judgeWait(cs delegation.ChangeSet, i int) bool {
 	if !ok {
 		return true
 	}
-	if it.Admin || cs.From != "" { // never: only a person's own binding waits. One on disk all the same ends here
-		return end("a line that takes an admin's rights doesn't wait: nothing was bound")
+	if cs.From != "" { // never: a request to the admins applies now or not at all. One on disk all the same ends here
+		return end("a line of a request to the admins doesn't wait: nothing was bound")
 	}
 	person, ok := s.personByID(cs.User)
 	if !ok {
@@ -302,9 +320,13 @@ func (s *Server) judgeWait(cs delegation.ChangeSet, i int) bool {
 		return end(agent.gone)
 	case s.lineAgentRefusal(agent, []string{w.Component, w.Tile}) != "":
 		return end(s.lineAgentRefusal(agent, []string{w.Component, w.Tile}))
+	case pv.Blocked != "" && it.Admin && pv.Forbidden:
+		// approved with an admin's rights, which the person no longer has (the handler's 403, run as them now)
+		return end("you no longer have the rights this line was approved with: nothing was bound")
 	case pv.Blocked != "":
 		return end(pv.Blocked)
-	case pv.Admin:
+	case pv.Admin && !it.Admin:
+		// approved as their own, with no recent sign-in: an admin's rights were never consented to
 		return end("this now takes an admin's rights — it was yours to do when you approved it: nothing was bound")
 	case string(pv.Before) != w.Was:
 		return end(fmt.Sprintf("%s's %s was bound by someone since you approved this: nothing was changed", w.Component, w.Slot))

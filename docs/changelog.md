@@ -10,6 +10,48 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-05
+
+- **Plans: a tile that uses other tiles is one review** (D279). A plan's
+  `binding.set` of a slot its tile has not declared yet — a tile the plan
+  creates, or one it starts a tile agent in, after that `agent.start`
+  line — to a tile that provides exactly one http service now **waits**
+  instead of being blocked: approved on the plan's review, xbind applies
+  it by itself, as the person, once the tile's manifest declares that slot
+  as an http slot (of no service, or of the provider's), and never
+  otherwise. It is the mirror of D243's provide wait: the item's `wait`
+  carries `on: "slot"` and is pinned to the provider's one http provide —
+  its service and role — as it stood (`wait: {on, component, slot, tile,
+  kind, service, role}`); the role stays the binding's limit
+  (`bindingCaps`). xbind's words: "applies once apps/bot declares the slot
+  crm; nothing is bound until then", `afterText` "apps/crm, once apps/bot
+  declares crm"; a held line says why ("apps/bot declares crm as a net
+  slot: …"); a lapsed one "apps/bot did not declare the slot crm within 24
+  hours …". What can't wait for its slot (a provider with no or several
+  http provides, both ends unbuilt, by instance, the LLM connector) is
+  blocked with words that say to propose it again
+  ([protocol/delegation.md §Lines that wait](/docs/protocol/delegation.md)).
+  **For tile authors:** a slot a plan binds ahead is named in your brief —
+  declare it exactly as an http slot under `interfaces`
+  ([workspace-agent.md §For tile authors](/docs/workspace-agent.md)). Not
+  breaking: `on` is a new field, absent on a provide wait (on disk and on
+  the wire as before); a page or app from before it words a slot wait with
+  the old sentence ("once apps/crm provides crm").
+- **Plans: an admin's own binding may wait too** (D279). A waiting line —
+  either kind — is no longer only a binding between the person's own
+  tiles: one that takes an admin's rights waits for a person who can apply
+  it themselves (a workspace admin, an org admin within their allowance),
+  so an admin's agent-made tile can be wired ahead to a tile the admin made
+  by hand (which is the workspace's). It is `admin`, approved with the
+  plan's recent sign-in, and its `effects` add "it is applied as you, with
+  an admin's rights, only if you still have them then": when it binds, the
+  handler's check runs with the person's rights then, and someone who is
+  no longer an admin gets nothing bound. Anyone else's such line stays
+  blocked — "…only a binding you can apply yourself may wait for a tile to
+  be built. Propose it again, in a plan of its own, once …" (the words were
+  "…only a binding between your own tiles may wait…") — and no line of a
+  request to the admins ever waits.
+
 ## 2026-12-01
 
 - **The iOS app: on a phone, a native tile's screen with a ⋯ of its own

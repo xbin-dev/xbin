@@ -596,10 +596,10 @@ func (s *Server) applyChangeSet(ctx context.Context, approver auth.Principal, cs
 			it.Result, it.Error = delegation.ItemFailed, pv.Blocked
 		case cs.Plan && cs.From == "" && !it.Admin && pv.Admin:
 			it.Result, it.Error = delegation.ItemFailed, "this now takes an admin's rights — it was yours to do when it was proposed: nothing was applied; ask your agent to propose it again"
-		case cs.Plan && cs.From == "" && it.Wait != nil && !it.Admin && pv.Waits == nil && earlyStale(*it, pv):
+		case cs.Plan && cs.From == "" && it.Wait != nil && pv.Waits == nil && earlyStale(*it, pv):
 			// …provided early, but the slot or a warning isn't as proposed: stale, as any changed line (D251 review M1)
 			it.Result, it.Error = delegation.ItemStale, "it changed since the change set was proposed: nothing was applied — ask your agent to propose it again"
-		case cs.Plan && cs.From == "" && it.Wait != nil && !it.Admin && pv.Waits == nil:
+		case cs.Plan && cs.From == "" && it.Wait != nil && pv.Waits == nil:
 			// the tile it waits on provides already: the plan's tile agent, acting without asking (D251), was quicker
 			// than the apply reaching this line. Approved as a line that waits, it is judged as one — by the
 			// watcher, at once (watchWaits): bound if the tile provides exactly what was approved and the slot is
@@ -611,9 +611,9 @@ func (s *Server) applyChangeSet(ctx context.Context, approver auth.Principal, cs
 			continue
 		case cs.Plan && lineStale(*it, pv), !cs.Plan && changeBasis(pv) != it.Basis:
 			it.Result, it.Error = delegation.ItemStale, "it changed since the change set was proposed: nothing was applied — ask your agent to propose it again"
-		case it.Wait != nil && (it.Admin || pv.Admin || cs.From != ""):
-			// only a person's own binding waits (planwait.go): never an admin's line, never a line of a request
-			it.Result, it.Error = delegation.ItemFailed, "a line that takes an admin's rights doesn't wait: nothing was applied — ask your agent to propose it again once the tile provides what it binds"
+		case it.Wait != nil && cs.From != "":
+			// a line its person applies themselves waits (planwait.go) — never a line of a request to the admins
+			it.Result, it.Error = delegation.ItemFailed, "a line of a request to the admins doesn't wait: nothing was applied — ask your agent to propose it again once "+it.Wait.Awaited()
 		case it.Wait != nil && pv.Waits != nil:
 			// approved, and it waits: xbind applies it by itself once the
 			// tile provides exactly what was approved (planwait.go)

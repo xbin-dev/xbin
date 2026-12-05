@@ -2236,8 +2236,12 @@ and its items carry, beside a change set's:
   (never `xbin:llm` or a named set), a tile agent's start. An approval
   whose chosen lines are all personal needs no recent sign-in. One that
   holds an `admin` line needs the step-up and nothing else: an admin who
-  ticks that line (it starts unticked on xbin's review) and applies it has
-  consented to that line of that plan. The standing opt-in
+  leaves that line ticked and applies it has consented to that line of
+  that plan. On xbin's review an admin's `binding.set` or `binding.remove`
+  without a warning starts ticked, like any line (D279: one review, one
+  click); every other admin line — a grant, an org's share, a limit, a
+  person's access, a builtin's update — and every warned line starts
+  unticked. The standing opt-in
   (`adminChanges`) is not asked for and not turned on — it remains what
   lets an agent read admin state and propose through `POST
   /delegate/changesets`; without it the agent proposed the line blind and
@@ -2314,27 +2318,95 @@ and its items carry, beside a change set's:
 
 #### Lines that wait
 
-One kind of line can be approved before it can be applied: a **personal**
-`binding.set` — between the person's own tiles — of one http slot to one
-tile that **provides nothing of what the slot wants yet**, where an
-earlier line of the same plan starts a tile agent in that tile ("bind the assistant's `mcp` slot to the dice tile" before the
-dice tile is an MCP server — its coding agent is still to write the
-manifest). Without such a start before it, the line is `blocked` as ever.
+One kind of line can be approved before it can be applied: a
+`binding.set` of one slot to one tile whose one end is **not built yet**,
+because an earlier line of the same plan starts a tile agent that is
+still to write that end's manifest. Two ends, two kinds — `wait.on`:
 
-- **In the proposal** the item carries `wait: {component, slot, tile,
-  kind, service, role}` — what it is pinned to: the consumer's slot, the
-  provider tile, and a provide of that `service`, of `kind` `http`,
-  granting `role` `reader` — `deferred`, `needs` (the creations and the
-  start), and xbind's words in `effects`: "applies once apps/dice provides
-  mcp; nothing is bound until then", that only exactly that is bound, and
-  that it waits at most 24 hours. `afterText` is "apps/dice, once it
-  provides mcp".
-- **A line that takes an admin's rights never waits**, and neither does
-  any line of a request to the admins (`from`): an approval given with a
-  recent sign-in applies now or not at all. Such a binding is `blocked`,
-  and carries `later` — xbind's words for what to do, which the agent
-  reads too: "…Propose it again, in a plan of its own, once apps/dice
-  provides mcp". It is not offered to Ask an admin.
+- **A provide wait** (`on` absent; D243): one http slot the tile
+  declares, bound to a tile that **provides nothing of what the slot
+  wants yet**, where an earlier line starts a tile agent in that provider
+  ("bind the assistant's `mcp` slot to the dice tile" before the dice tile
+  is an MCP server).
+- **A slot wait** (`on: "slot"`; D279): a slot the tile **has not declared
+  yet**, bound to a tile that provides one http service already, where an
+  earlier line starts a tile agent in the tile whose slot it is ("bind the
+  new bot's `crm` slot to the CRM tile" before the bot's coding agent wrote
+  its manifest). So "make a tile that reads tile A and posts through tile
+  B" is one review: the creation, its tile agent, and the two bindings.
+
+Without such a start before it, the line is `blocked` as ever. Only a
+binding its person can apply themselves waits (below).
+
+- **In the proposal of a provide wait** the item carries `wait:
+  {component, slot, tile, kind, service, role}` — what it is pinned to:
+  the consumer's slot, the provider tile, and a provide of that `service`,
+  of `kind` `http`, granting `role` `reader` — `deferred`, `needs` (the
+  creations and the start), and xbind's words in `effects`: "applies once
+  apps/dice provides mcp; nothing is bound until then", that only exactly
+  that is bound, and that it waits at most 24 hours. `afterText` is
+  "apps/dice, once it provides mcp".
+- **A slot wait** is a `binding.set {component, slot, provider}` with one
+  provider, no route (`host`, `zone`, `listen`, `add`), whose `component`
+  is a tile an earlier line creates or one that exists, in which an
+  earlier line starts a tile agent, and whose manifest (the template's,
+  for a tile the plan creates) declares **no interface slot and no
+  `exposes` entry** of that name; the provider is a tile — one that exists
+  or one the plan creates — with **exactly one http provide**, not by
+  instance. Its item carries `wait: {on: "slot", component, slot, tile,
+  kind: "http", service, role}` — `service` and `role` the provider's one
+  http provide as it stands when the plan is described (`service` may be
+  `""`; `role` defaults to `reader`): the line is pinned to them (`pin`),
+  and a provider that declares another service or role before Apply makes
+  the line `stale`. `deferred`, `needs` (the creations and the start),
+  `beforeText` "not bound", `afterText` "apps/crm, once apps/bot declares
+  crm", and in `effects`, in order: "applies once apps/bot declares the
+  slot crm; nothing is bound until then", "xbin applies it by itself, as
+  you, when apps/bot's manifest declares crm as an http slot — and only
+  that: if it declares anything else it is not bound, and you are told",
+  "it waits at most 24 hours after you apply this plan, then lapses",
+  "once bound: apps/bot's backend restarts, and its code, and everyone who
+  can change it, can call apps/crm as reader". A warned provider (one that
+  holds workspace powers; both ends keeping each person's data apart)
+  carries its warning as any binding to it does.
+- **Not a slot wait**, and `blocked` (with `later` where the words say to
+  propose it again — the agent reads it, and the line is not offered to
+  Ask an admin): no start in the tile — "apps/bot does not request an
+  interface slot "crm" (and exposes none by that name)", as ever; a
+  provider with no http provide — "apps/plain provides no http interface:
+  a slot that is still to be declared can be bound ahead only to a tile
+  that provides one. Propose it again once apps/plain does"; both ends
+  unbuilt (a start in the provider too) — "apps/bot has not declared crm
+  and apps/dice provides nothing yet: a line waits for one tile, not two.
+  Propose it again, in a plan of its own, once one of them is built"; a
+  provider of several http services — "apps/multi provides several http
+  services (crm, metrics): a slot that is still to be declared can be
+  bound ahead only to a tile that provides one. Propose it again, in a
+  plan of its own, once apps/bot declares crm"; a provider by instance —
+  "… is bound by instance …"; the LLM connector — "apps/bot has not
+  declared crm yet, and a binding of the workspace's LLM connector never
+  waits for a tile to be built. Propose it again, in a plan of its own,
+  once apps/bot declares crm".
+- **Who it waits for.** A line waits when its person can apply it
+  themselves: a **personal** binding (between their own tiles), or one
+  that takes an **admin's rights** for a person who has them — a
+  workspace admin, an org admin (whose allowance the handler judges when
+  it applies). Such a line is `admin` and waiting: approved, like any
+  admin line, with a recent sign-in at Apply, and its `effects` add, after
+  how long it waits, "it is applied as you, with an admin's rights, only
+  if you still have them then". (A tile an admin makes by hand is the
+  workspace's, so their agent's tile bound to it is an admin's line: under
+  D243's rule it could never be approved ahead.) Anyone else's such
+  binding is `blocked` with `later`: "apps/dice provides no mcp yet, and
+  this binding takes an admin's rights — only a binding you can apply
+  yourself may wait for a tile to be built. Propose it again, in a plan of
+  its own, once apps/dice provides mcp" (a slot wait: "apps/bot has not
+  declared crm yet, … once apps/bot declares crm"); it is not offered to
+  Ask an admin. The approval is safe to give ahead because it is pinned to
+  one exact binding — nothing but that binding can come of it later —
+  and the approver's rights are read again when it applies. No line of a
+  request to the admins (`from`) waits: an admin applying another
+  person's request applies it now or not at all.
 - **Approved**, its `result` is `waiting` and `wait` gains `until` (24
   hours on). The set's `state` is as if it were applied. Nothing is bound.
 - **xbind applies it by itself**, as the person who approved it, after a
@@ -2344,19 +2416,35 @@ manifest). Without such a start before it, the line is `blocked` as ever.
   rights now, the proposing conversation's scope and hidden tiles, both
   tiles' agent levels, their orgs' agent rules, the account. `result`
   becomes `applied` (with its `inverse`: it can be undone). At most once.
-  A tile that provides it already when Apply reaches the line — its tile
+  A tile that declares it already when Apply reaches the line — its tile
   agent, acting without asking (D251), was quicker — is judged the same
-  way, at once: never `stale` for being early.
+  way, at once: never `stale` for being early. An `admin` line applies,
+  with the person's rights as they are then, as an admin's or as their
+  own; someone who is no longer an admin gets nothing bound ("you no
+  longer have the rights this line was approved with: nothing was
+  bound"). A line approved as personal that has come to take an admin's
+  rights ends: no sign-in vouched for those.
 - **The approved role stays the binding's limit.** The bind reads the
   tile's manifest once more under the lock the binding is written under,
   and records the role with it (`bindingCaps` in the workspace's
-  `xbin.json`). A tile that declares `writer` or `admin` afterwards gets
-  no more than `reader` through that binding; one that declares a role
+  `xbin.json`): `reader` for a provide wait, the provider's role as it was
+  pinned for a slot wait. A tile that declares a wider role afterwards
+  gets no more than that through that binding; one that declares a role
   outside reader / writer / admin gets nothing through it. Binding the
   slot again — by hand, or in a new review — is a new decision, to what
   the tile declares then.
-- **A tile that declares something else** — another role, another kind or
-  service, by instance, the service twice — is **not bound**: the line
+- **A tile that declares something else** is **not bound**. For a provide
+  wait: another role, another kind or service, by instance, the service
+  twice. For a slot wait: an `exposes` entry of that name ("apps/bot
+  declares crm as an endpoint for the outside: what you approved is an
+  http slot bound to apps/crm"), a slot of another kind ("… as a net slot:
+  …"), an http slot for another service than the pinned one ("apps/bot
+  declares crm for the service "mcp": what you approved is a slot bound to
+  apps/crm, which provides crm") — a slot of no service, or `multi`, is
+  what was approved — and a provider that no longer has exactly one http
+  provide, or whose provide's service, role or `instances` moved ("apps/crm
+  no longer provides what it did when you approved this (it grants the
+  role "writer" now, not reader): nothing is bound"). The line
   stays `waiting`, and `wait.held` says why in xbind's words — to the
   person's own session: the whole mismatch, shown on the review's card
   and in Needs you. Their agent reads that the line waits and, as `held`,
@@ -2364,7 +2452,9 @@ manifest). Without such a start before it, the line is `blocked` as ever.
   approved" — never what the tile declared (nor `was`, `owners`), an
   admin's agent that reads admin state included. It applies if the tile
   later declares what was approved.
-- **It ends, never applied:** `lapsed` when `until` passes; `cancelled`
+- **It ends, never applied:** `lapsed` when `until` passes ("apps/dice did
+  not provide mcp within 24 hours …"; a slot wait: "apps/bot did not
+  declare the slot crm within 24 hours …"); `cancelled`
   (`error` says why) when the person takes the plan back — `POST …/reject`
   on a decided set with a waiting line cancels it, as does `…/undo` — or
   their agent does (`DELETE`), when their agent stops for good
@@ -2383,6 +2473,10 @@ manifest). Without such a start before it, the line is `blocked` as ever.
   was refused or ended (409, `refused` why).
 - A `delegate` event (`op: "changeset"`) follows each change. Nothing but
   such a binding waits.
+- `wait.on` is additive (D279): a client from before it reads a slot wait
+  as a provide wait and words it with the old sentence ("once apps/crm
+  provides crm"); xbin's own pages say "once apps/bot declares the slot
+  crm", and a "Waiting: …" row the same.
 
 ## A tile's agent level
 

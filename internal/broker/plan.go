@@ -371,6 +371,13 @@ func (b *Broker) previewPlannedBinding(p auth.Principal, pv delegation.ChangePre
 		return pv, nil
 	}
 	def, ok := c.Manifest.Interfaces[body.Slot]
+	if _, exposed := c.Manifest.Exposes[body.Slot]; !ok && !exposed && len(refs) == 1 {
+		if st, built := startIn(starts, body.Component); built && b.slotWaitProvider(planned, refs[0]) {
+			// the slot is still to be declared, by the tile agent an earlier
+			// line starts in the tile: a slot wait (D279, plan_slotwait.go)
+			return b.previewSlotWait(p, pv, body, refs[0], comp, compPlanned, planned, starts, st)
+		}
+	}
 	switch {
 	case !ok:
 		return block("%s does not request an interface slot %q (and exposes none by that name)", body.Component, body.Slot)
@@ -381,16 +388,7 @@ func (b *Broker) previewPlannedBinding(p auth.Principal, pv delegation.ChangePre
 	}
 	// personal: the tile is (will be) the person's own, and so is every
 	// provider — what selfMayBind lets a personal tile's owner wire (D88)
-	self := ""
-	if b.Users != nil && p.User != nil && !p.User.Disabled && p.UserID != "" {
-		self = users.OwnerKindUser + ":" + p.UserID
-	}
-	owns := func(tile string) bool {
-		if t, ok := plannedTile(planned, tile); ok {
-			return self != "" && t.Owner == self
-		}
-		return self != "" && b.Users.Owner(providerPath(tile)) == self
-	}
+	owns := b.planOwns(p, planned)
 	personal := owns(body.Component)
 	seen := map[string]bool{}
 	var wait *delegation.PlanWait
@@ -463,11 +461,11 @@ func (b *Broker) previewPlannedBinding(p auth.Principal, pv delegation.ChangePre
 		}
 	}
 	pv.Effects = append([]string{body.Component + "'s backend restarts"}, pv.Effects...)
-	if wait != nil && !personal {
-		// only a person's own binding waits: one that takes an admin's
-		// rights is approved with a recent sign-in, and that sign-in must
-		// not reach 24 hours ahead. It is a line of a later review.
-		later := fmt.Sprintf("%s provides no %s yet, and this binding takes an admin's rights — only a binding between your own tiles may wait for a tile to be built. Propose it again, in a plan of its own, once %s provides %s",
+	if wait != nil && !personal && !b.mayApplyAdmin(p) {
+		// only a binding its person can apply themselves waits (D279 as
+		// amended): one that would need someone else's rights is a line of
+		// a later review — a request to the admins applies now or not at all
+		later := fmt.Sprintf("%s provides no %s yet, and this binding takes an admin's rights — only a binding you can apply yourself may wait for a tile to be built. Propose it again, in a plan of its own, once %s provides %s",
 			wait.Tile, wait.Service, wait.Tile, wait.Service)
 		pv, _ = block("%s", later)
 		pv.Later = later
@@ -477,10 +475,10 @@ func (b *Broker) previewPlannedBinding(p auth.Principal, pv delegation.ChangePre
 		pv.Waits, pv.Deferred = wait, true
 		pv.Pin = delegation.BodyHash(mustJSON(wait))
 		pv.AfterText = wait.Tile + ", once it provides " + wait.Service
-		pv.Effects = append(waitWords(*wait), fmt.Sprintf("once bound: %s's backend restarts, and its code, and everyone who can change it, can call %s as %s", body.Component, wait.Tile, wait.Role))
+		pv.Effects = append(waitWords(*wait, !personal), fmt.Sprintf("once bound: %s's backend restarts, and its code, and everyone who can change it, can call %s as %s", body.Component, wait.Tile, wait.Role))
 	}
 	pv.Admin = !personal
-	if pv.Admin && !b.IsAdmin(p) && !(p.Access != nil && len(p.Access.AdminOrgs()) > 0) {
+	if pv.Admin && !b.mayApplyAdmin(p) {
 		// the refusal POST /bindings gives anyone who is neither the owner within their own property nor an admin
 		pv.Blocked = "not approvable by you — bindings are wired by a workspace admin, an org admin within their org's allowance (D26), or a personal tile's owner within their own allowance (D88)"
 	}
@@ -536,6 +534,22 @@ func (b *Broker) AgentLineAllows(holder, user, model, tile string) error {
 	return b.agentPolicy().TileAllows(delegation.Subject{Holder: holder, User: user, Tile: tile, Model: model})
 }
 
+// planOwns is a planned binding's test of "the person's own" (D88): tile is
+// one an earlier line creates for p, or one p owns. A personal binding is
+// one whose tile and every provider pass it.
+func (b *Broker) planOwns(p auth.Principal, planned []delegation.PlannedTile) func(string) bool {
+	self := ""
+	if b.Users != nil && p.User != nil && !p.User.Disabled && p.UserID != "" {
+		self = users.OwnerKindUser + ":" + p.UserID
+	}
+	return func(tile string) bool {
+		if t, ok := plannedTile(planned, tile); ok {
+			return self != "" && t.Owner == self
+		}
+		return self != "" && b.Users.Owner(providerPath(tile)) == self
+	}
+}
+
 // startIn is the earlier agent.start line of the plan that starts a tile
 // agent in tile.
 func startIn(starts []delegation.PlannedStart, tile string) (delegation.PlannedStart, bool) {
@@ -561,7 +575,9 @@ func providesNone(c *registry.Component, service string) bool {
 
 // waitsOn: a binding names one existing provider that an earlier line of
 // the plan starts a tile agent in and that provides nothing of what the
-// slot wants yet.
+// slot wants yet — or (a slot wait, D279) it binds a slot the existing
+// tile declares nothing by, to one tile, and an earlier line of the plan
+// starts a tile agent in that tile, which may declare it.
 func (b *Broker) waitsOn(body bindingBody, starts []delegation.PlannedStart) bool {
 	if len(starts) == 0 || body.Provider == "" && len(body.Providers) != 1 {
 		return false
@@ -571,6 +587,11 @@ func (b *Broker) waitsOn(body bindingBody, starts []delegation.PlannedStart) boo
 		return false
 	}
 	def, ok := c.Manifest.Interfaces[body.Slot]
+	if _, exposed := c.Manifest.Exposes[body.Slot]; !ok && !exposed {
+		_, built := startIn(starts, body.Component)
+		route := body.Add || body.Host != "" || body.Zone != "" || body.Listen != ""
+		return built && !route && b.slotWaitProvider(nil, cmp.Or(body.Provider, strings.Join(body.Providers, "")))
+	}
 	if !ok || def.Kind != "http" || def.Service == "" {
 		return false
 	}
@@ -583,13 +604,33 @@ func (b *Broker) waitsOn(body bindingBody, starts []delegation.PlannedStart) boo
 }
 
 // waitWords are xbind's sentences for a line that waits (w): what it waits
-// for, how long, and what does not get bound.
-func waitWords(w delegation.PlanWait) []string {
-	return []string{
+// for, how long, and what does not get bound — and, for a line that takes
+// an admin's rights (admin), that those are read again when it applies.
+func waitWords(w delegation.PlanWait, admin bool) []string {
+	return withAdminWait([]string{
 		fmt.Sprintf("applies once %s provides %s; nothing is bound until then", w.Tile, w.Service),
 		fmt.Sprintf("xbin applies it by itself, as you, when %s's manifest declares %s as %s interface for the role %s — and only that: if it declares anything else it is not bound, and you are told", w.Tile, w.Service, article(w.Kind), w.Role),
 		fmt.Sprintf("it waits at most %d hours after you apply this plan, then lapses", int(delegation.MaxWait/time.Hour)),
+	}, admin)
+}
+
+// adminWaitWords is the sentence a waiting line that takes an admin's
+// rights adds after how long it waits (D279 as amended).
+const adminWaitWords = "it is applied as you, with an admin's rights, only if you still have them then"
+
+func withAdminWait(words []string, admin bool) []string {
+	if admin {
+		words = append(words, adminWaitWords)
 	}
+	return words
+}
+
+// mayApplyAdmin: p can apply a line that takes an admin's rights with their
+// own hands — a workspace admin, or an org admin (whose allowance the
+// handler's own check judges when it is applied). Anyone else would need
+// another person: such a line is theirs to ask for, and never waits.
+func (b *Broker) mayApplyAdmin(p auth.Principal) bool {
+	return b.IsAdmin(p) || p.Access != nil && len(p.Access.AdminOrgs()) > 0
 }
 
 func article(kind string) string {
@@ -600,11 +641,11 @@ func article(kind string) string {
 }
 
 // PreviewWait judges a waiting line (op, pinned to w) as p would apply it
-// NOW: pending while the tile provides nothing of the kind; held, with
-// xbind's words for why, when it provides something else than was
-// approved; gone when a tile of the line is no more; ready — with the
-// ordinary preview of the binding, the handler's own check — when it
-// provides exactly what was approved.
+// NOW: pending while the tile provides nothing of the kind (a slot wait:
+// declares no such slot); held, with xbind's words for why, when it
+// declares something else than was approved; gone when a tile of the line
+// is no more; ready — with the ordinary preview of the binding, the
+// handler's own check — when it declares exactly what was approved.
 func (b *Broker) PreviewWait(p auth.Principal, op delegation.ChangeOp, w delegation.PlanWait) (delegation.ChangePreview, delegation.WaitState, string, error) {
 	state, why := b.waitState(w)
 	if state != delegation.WaitReady {
@@ -645,8 +686,12 @@ type waitChanged struct{ why string }
 func (e *waitChanged) Error() string { return e.why }
 
 // waitStateIn is waitState over component — the registry's lookup, or the
-// one MutateWorkspaceWhen hands a write.
+// one MutateWorkspaceWhen hands a write. A slot wait is judged by
+// slotWaitStateIn (D279); below, a provide wait.
 func waitStateIn(component func(string) (*registry.Component, bool), w delegation.PlanWait) (delegation.WaitState, string) {
+	if w.SlotWait() {
+		return slotWaitStateIn(component, w)
+	}
 	if _, ok := component(w.Component); !ok {
 		return delegation.WaitGone, w.Component + " no longer exists"
 	}
