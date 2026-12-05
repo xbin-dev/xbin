@@ -28,10 +28,18 @@
  * Ctrl+J / ⌘J toggles the dock unless the person is typing somewhere (a
  * terminal, a field): there the keys are theirs. A tile's bx-open-agent
  * (xbin:open-agent, D278) opens it as the chip does.
+ *
+ * A tile the person's own Apply created opens on the screen in view
+ * (D281): the dock says which once the review has closed (bx-agent-created
+ * {tiles}: a plan's tile.create lines, or a "Create the tile" they allowed
+ * on this page) and openCreated opens each as a click on its sidebar row
+ * would — on a Tiled screen tiling.js places it, on a phone it is the tile
+ * in front — leaving a tile already on the screen, and the dock, as they are.
  */
 import { html, nothing } from 'lit';
 import { onEvent } from '/vendor/events-socket.js';
 import { deepActive } from '/vendor/bx-kit.js';
+import { validTile } from './route.js';
 
 const get = (path) => fetch('/api/xbin' + path, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
@@ -62,7 +70,33 @@ export function followAgent(shell) {
   // and about nothing: the tile that asked is not made the subject of the person's next message
   const ask = () => { if (chipOf(shell).shown && !a.open) openAgent(shell, null, true); };
   window.addEventListener('bx-open-agent', ask);
-  return () => { off(); window.removeEventListener('keydown', key); window.removeEventListener('bx-open-agent', ask); };
+  // the tiles the person's own Apply in xbin's review created (D281): the dock's word, from this page only
+  const made = (e) => { openCreated(shell, e.detail && e.detail.tiles); };
+  window.addEventListener('bx-agent-created', made);
+  return () => { off(); window.removeEventListener('keydown', key); window.removeEventListener('bx-open-agent', ask); window.removeEventListener('bx-agent-created', made); };
+}
+
+/**
+ * openCreated(shell, tiles): open each tile a person's own Apply created on
+ * the screen in view, as a click on its sidebar row would, once the shell
+ * lists it (a "Create the tile" is made by the agent's call a moment after
+ * xbind says its ticket was used: the components are read again, for up to
+ * 15 s); the first is brought to the front and into view. A tile already on
+ * the screen, or one the person can't list, is left alone.
+ */
+export async function openCreated(shell, tiles) {
+  const want = [...new Set((Array.isArray(tiles) ? tiles : []).filter((p) => typeof p === 'string' && validTile(p)))].filter((p) => !shell._isOpen(p));
+  if (!want.length) return;
+  const listed = (p) => shell._components.some((c) => c.path === p);
+  for (let i = 0; i < 30 && want.some((p) => !listed(p)); i++) {
+    if (i) await new Promise((r) => setTimeout(r, 500));
+    await shell._load();
+  }
+  const open = want.filter((p) => listed(p) && !shell._isOpen(p));
+  for (const p of open) shell._toggle(p);
+  if (!open.length) return;
+  shell._routeFocus = { path: open[0], at: null, session: '', tries: 0 }; // to the front and into view, once its card is drawn (shell-route.js)
+  shell.requestUpdate();
 }
 
 // what the person has in front when they open the dock: the active tile's window, if any (the page is told: "about <tile>")

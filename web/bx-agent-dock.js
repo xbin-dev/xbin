@@ -39,6 +39,10 @@
  *               bx-agent-new-session {tile, draft}   (cancelable) a new session of the tile's own agent, the draft in its
  *                         composer, unsent: a shell that can opens the tile's window on it and takes the event
  *                         (preventDefault); untaken — an older shell, /xbin/agent — the dock shows a plain link to the tile
+ *               bx-agent-created {tiles}   the tiles the person's own Apply in this page created — a plan's
+ *                         tile.create lines, once its review has closed; a "Create the tile" they allowed here, once
+ *                         the agent's call made it: a shell opens each on the screen in view (D281); one that doesn't
+ *                         listen, or /xbin/agent, does nothing with it
  */
 import { LitElement, html, css, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
@@ -93,6 +97,7 @@ export class BxAgentDock extends LitElement {
     this._w = CHOICES.dockWidth; this._view = 'chat'; this._tray = false; this._menu = false; this._sheet = null; this._frame = null; this._narrow = false; this._err = ''; this._handoff = null; this._signinFor = '';
     this._framed = ''; this._dialog = null; this._said = '';
     this._queue = null; // Review all: [{kind, id}] still to show, and how many it began with (D250)
+    this._creating = new Map(); // a "Create the tile" allowed here: request id → {path, until} until the agent's call made it (D281)
     this.store = agentStore();
     this._onMsg = (e) => this._message(e);
     this._onResize = () => { this._narrow = window.innerWidth < CHOICES.narrow; };
@@ -102,7 +107,7 @@ export class BxAgentDock extends LitElement {
     super.connectedCallback();
     this.setAttribute('role', 'complementary');
     this.setAttribute('aria-label', 'Workspace agent');
-    this._off = this.store.subscribe(() => { this._resolveFrame(); this.requestUpdate(); });
+    this._off = this.store.subscribe(() => { this._resolveFrame(); this._checkCreating(); this.requestUpdate(); });
     window.addEventListener('message', this._onMsg);
     window.addEventListener('resize', this._onResize);
     this._onResize();
@@ -209,7 +214,12 @@ export class BxAgentDock extends LitElement {
     // the shell's: over the whole workspace, not inside the dock
     if (!this._dialog) {
       this._dialog = document.createElement('bx-agent-changes');
-      this._dialog.addEventListener('bx-agent-done', () => { this._dialog?.remove(); this._dialog = null; if (!this._nextQueued()) this.renderRoot.querySelector('[data-needs]')?.focus(); });
+      this._dialog.addEventListener('bx-agent-done', (e) => {
+        const made = (e.detail && e.detail.created) || [];
+        this._dialog?.remove(); this._dialog = null;
+        if (made.length) this._opened(made); // the review is closed: the tiles its Apply created open on the screen (D281)
+        if (!this._nextQueued()) this.renderRoot.querySelector('[data-needs]')?.focus();
+      });
       this._dialog.addEventListener('bx-agent-review', (e) => { e.stopPropagation(); this.review(e.detail.kind, e.detail.id); });
       document.body.append(this._dialog);
     }
@@ -217,9 +227,30 @@ export class BxAgentDock extends LitElement {
     this._dialog.set = set;
   }
 
+  // the tiles the person's own Apply here created: the shell opens them (D281)
+  _opened(tiles) {
+    this.dispatchEvent(new CustomEvent('bx-agent-created', { detail: { tiles: [...tiles] }, bubbles: true, composed: true }));
+  }
+
+  // a "Create the tile" the person allowed on this page's sheet: its ticket is the agent's to use, so the tile
+  // exists once xbind says the request was used — then it opens as a plan's would; anything else ends the watch
+  async _checkCreating() {
+    for (const [id, w] of this._creating) {
+      if (w.busy) continue;
+      if (Date.now() > w.until) { this._creating.delete(id); continue; }
+      w.busy = true;
+      const req = await this.store.request(id);
+      w.busy = false;
+      if (!req || ['denied', 'expired', 'withdrawn', 'failed'].includes(req.state)) this._creating.delete(id);
+      else if (req.state === 'used' && this._creating.delete(id)) this._opened([w.path]);
+    }
+  }
+
   _sheetDone(e) {
-    const v = e.detail.verdict;
+    const v = e.detail.verdict, req = this._sheet && this._sheet.req;
     this._sheet = null;
+    const made = req && req.kind === 'template' && req.preview && req.preview.create && req.preview.create.path;
+    if (v === 'allow' && made) { this._creating.set(req.id, { path: String(made), until: Date.now() + 15 * 60e3 }); this._checkCreating(); }
     if (this._queue) { // Review all: the next in the batch, whatever was decided ("later" too: it stays in the batch)
       if (!this._nextQueued()) this.updateComplete.then(() => this.renderRoot.querySelector('[data-needs]')?.focus());
       return;

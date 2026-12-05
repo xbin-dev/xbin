@@ -38,6 +38,19 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   applied with your person's change: … — you proposed apps/crm", and its
   card marks the line "changed by your person". Not breaking: new routes
   and fields; a review from before it offers no `Change…`.
+- **Shell: a tile the person's own Apply created opens on the screen**
+  (D281; [workspace-agent.md §How approvals work](/docs/workspace-agent.md)).
+  When the review of a plan applied in the shell closes, each tile its
+  `tile.create` lines made opens on the screen in view, as a click on its
+  sidebar row would — placed by a Tiled screen's layout, the tile in
+  front on a phone — and the dock stays as it was; a "Create the tile" the
+  person allowed on that page opens once the agent's call made it. Never
+  for a line xbind applies later by itself, a set applied elsewhere, a
+  tile already on the screen, or on `/xbin/agent`. xbin's dock says which
+  with one composed event, `bx-agent-created {tiles: [path…]}`, which the
+  shell (scaffold `shell/`: new workspaces, and shells that take the
+  update — `bx builtin update scaffold:shell`) listens for; a shell from
+  before it doesn't listen, and nothing opens.
 - **Plans: a tile that uses other tiles is one review** (D279). A plan's
   `binding.set` of a slot its tile has not declared yet — a tile the plan
   creates, or one it starts a tile agent in, after that `agent.start`

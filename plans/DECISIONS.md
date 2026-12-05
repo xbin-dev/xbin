@@ -4683,3 +4683,44 @@ here: cut from the old end, never reword.
     changing a slot's name, a route, the LLM connector, a named set, several
     providers, `binding.remove`; a planned tile (one an earlier line
     creates) as a candidate other than the proposed one.
+- **D281 — A tile a plan created opens on the person's screen as the review
+  closes (2026-12-05; the owner's "generally design with the 'least manual
+  user interaction' principle", for the review of D279/D280).** web/
+  bx-agent-changes.js (the tiles an Apply made here: agent-plan-words.js
+  createdTiles, carried on bx-agent-done), bx-agent-dock.js
+  (bx-agent-created {tiles}; a "Create the tile" allowed on its sheet,
+  watched until its request is used); workspace-template/shell/
+  shell-agent.js (openCreated).
+  - **The rule.** When the person applies, in the workspace's shell, a plan
+    (or allows a single "Create the tile") and it creates tiles, the shell
+    opens each on the screen in view, as a click on its sidebar row would —
+    Tiled places it beside the tile in focus (tiling.js), on a phone it is
+    the tile in front — once the review has closed; the dock stays as it
+    is. Only for an Apply made in that page and only the tiles that Apply
+    created; never a line xbind applies later by itself, a set applied
+    elsewhere and merely opened here, a tile already on the screen, or the
+    standalone `/xbin/agent` (it has no screen).
+  - **Why.** After Apply the person's next step was always the same: find
+    the new tile in the sidebar and click it. The plan already named the
+    tile and the person had just approved making it; the click added
+    nothing but a search. The review closing is the moment: the results
+    have been seen (a failure keeps the review open, and the tile then
+    opens when the person closes it).
+  - **Why shell-side, and only the person's own Apply.** The trusted chrome
+    knows the outcome (xbind's `out.path` of the applied `tile.create`
+    lines, or that a single creation's request was used), but what is on
+    the screen and how a tile opens is the shell's — its layouts, its
+    screens, an org screen in view mode opening on the person's own. So the
+    dock says which tiles with one composed event (`bx-agent-created
+    {tiles}`) and the shell opens them with its own open-tile path; a shell
+    from before it doesn't listen and nothing breaks (scaffold units are
+    additive). Opening is tied to the click that applied, in that page: a
+    line that waits and is applied later, an Apply from the app or another
+    tab, would move tiles under a person who is doing something else. A
+    single creation is made by the agent's call under its ticket, a moment
+    after the person's Allow: the dock watches that request until xbind
+    says it was used (at most its 15 minutes), and the shell reads its
+    components again until the tile is listed (15 s).
+  - **Left out:** opening a tile a tile agent's own work creates; focusing
+    the new tile's window or its tile agent's session; closing the dock on
+    a phone (the person closes it with the agent's button, as ever).
