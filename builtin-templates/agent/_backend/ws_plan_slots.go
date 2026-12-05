@@ -28,7 +28,8 @@ func wsSlotParagraph(slots []string) string {
 	for i, s := range slots {
 		entries[i] = fmt.Sprintf("%q: {\"kind\": \"http\"}", s)
 	}
-	return "Declare in this tile's xbin.json, exactly: \"interfaces\": {" + strings.Join(entries, ", ") + "} — these are the slots your person's plan binds. " +
+	// ("add … keeping what is there": on a tile that exists, "declare interfaces: {…}" read as the whole map would drop its other slots)
+	return "Add to \"interfaces\" in this tile's xbin.json, exactly so and keeping what is there: " + strings.Join(entries, ", ") + " — these are the slots your person's plan binds. " +
 		"xbin binds each one they approved by itself once the manifest declares it exactly so; until a slot is bound, calls through it fail: show that on the page instead of crashing."
 }
 

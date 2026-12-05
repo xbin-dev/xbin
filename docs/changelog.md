@@ -69,8 +69,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   grant (`grant.add` only for a target that provides no interface, in a
   later plan). Filing a plan, it first asks xbind's dry run which lines are
   slot waits, and the brief of the start in that tile gains, before xbin's
-  standing lines, "Declare in this tile's xbin.json, exactly: "interfaces":
-  {"crm": {"kind": "http"}} — these are the slots your person's plan binds.
+  standing lines, "Add to "interfaces" in this tile's xbin.json, exactly so
+  and keeping what is there: "crm": {"kind": "http"} — these are the slots
+  your person's plan binds.
   xbin binds each one they approved by itself once the manifest declares it
   exactly so; until a slot is bound, calls through it fail: show that on the
   page instead of crashing." A plan whose dry run has a line xbind can't

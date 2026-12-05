@@ -4191,9 +4191,9 @@ here: cut from the old end, never reword.
     creates). Filing a plan, the backend first asks xbind's dry run which
     lines are slot waits and appends, before xbin's standing lines (D270,
     still recognised at the brief's end), one paragraph of its own to the
-    brief of the start in that tile: `Declare in this tile's xbin.json,
-    exactly: "interfaces": {"crm": {"kind": "http"}} — these are the slots
-    your person's plan binds. xbin binds each one they approved by itself
+    brief of the start in that tile: `Add to "interfaces" in this tile's
+    xbin.json, exactly so and keeping what is there: "crm": {"kind":
+    "http"} — these are the slots your person's plan binds. xbin binds each one they approved by itself
     once the manifest declares it exactly so; until a slot is bound, calls
     through it fail: show that on the page instead of crashing.` It names
     no provider and no service, so it stays true whatever the person ticks

@@ -15,11 +15,11 @@ import (
 // stay the brief's end; a brief at its fields' limits still fits a start.
 func TestWsSlotParagraph(t *testing.T) {
 	one := wsSlotParagraph([]string{"crm"})
-	if one != `Declare in this tile's xbin.json, exactly: "interfaces": {"crm": {"kind": "http"}} — these are the slots your person's plan binds. xbin binds each one they approved by itself once the manifest declares it exactly so; until a slot is bound, calls through it fail: show that on the page instead of crashing.` {
+	if one != `Add to "interfaces" in this tile's xbin.json, exactly so and keeping what is there: "crm": {"kind": "http"} — these are the slots your person's plan binds. xbin binds each one they approved by itself once the manifest declares it exactly so; until a slot is bound, calls through it fail: show that on the page instead of crashing.` {
 		t.Fatalf("one slot: %s", one)
 	}
 	two := wsSlotParagraph([]string{"users", "slack"})
-	if !strings.HasPrefix(two, `Declare in this tile's xbin.json, exactly: "interfaces": {"users": {"kind": "http"}, "slack": {"kind": "http"}} — these are the slots your person's plan binds.`) {
+	if !strings.HasPrefix(two, `Add to "interfaces" in this tile's xbin.json, exactly so and keeping what is there: "users": {"kind": "http"}, "slack": {"kind": "http"} — these are the slots your person's plan binds.`) {
 		t.Fatalf("two slots: %s", two)
 	}
 	b := &wsBrief{Tile: "apps/bot", Goal: strings.Repeat("g", wsBriefField), DoneWhen: strings.Repeat("d", wsBriefField), LeaveAlone: strings.Repeat("l", wsBriefField),
@@ -176,7 +176,7 @@ func TestWsPlanWithADeadLineIsNotFiled(t *testing.T) {
 		t.Fatalf("on an xbind with no dry run: %s", got)
 	}
 	cs := planOf(t, fx)
-	if brief := str(fx.x.planArgs[cs.ID+"/2"]["brief"]); strings.Contains(brief, "Declare in this tile's xbin.json") || !strings.HasSuffix(brief, xbin.BriefStanding) {
+	if brief := str(fx.x.planArgs[cs.ID+"/2"]["brief"]); strings.Contains(brief, "in this tile's xbin.json, exactly so") || !strings.HasSuffix(brief, xbin.BriefStanding) {
 		t.Fatalf("the brief, filed where xbind describes nothing: %s", brief)
 	}
 }

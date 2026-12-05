@@ -3879,9 +3879,9 @@ xbind can't apply is not filed — the model reads it as a dry run's answer —
 and for every line xbind marks as a slot wait (a binding of a slot the
 tile's agent is still to declare, `wait.on: "slot"`) the brief of the
 `agent.start` line in that tile gains, before xbin's standing lines, this
-backend's paragraph: `Declare in this tile's xbin.json, exactly:
-"interfaces": {"crm": {"kind": "http"}} — these are the slots your
-person's plan binds. …` (one entry per slot, no provider and no service);
+backend's paragraph: `Add to "interfaces" in this tile's xbin.json,
+exactly so and keeping what is there: "crm": {"kind": "http"} — these are
+the slots your person's plan binds. …` (one entry per slot, no provider and no service);
 the model is shown the brief as amended. The request's card is a change set's
 (`cards.requests[]`, kind `changeset`, titled "a plan of N change(s): …").
 When xbind says it was decided, each applied `agent.start` line's session
