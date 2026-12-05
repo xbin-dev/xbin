@@ -185,8 +185,8 @@ const SCENES = [
   {
     title: 'One plan, your review',
     cap: (c) => (c.phone
-      ? 'Work that creates or connects comes as one plan, each line in xbin’s words, not the agent’s. Nothing happens before Apply.'
-      : 'Work that creates or connects comes as one plan. xbin writes every line, not the agent; tick what to apply, and nothing happens before Apply. Then the new tile opens on your screen.'),
+      ? 'Work that creates or connects comes as one plan, each line in xbin’s words and already ticked. Nothing happens before Apply.'
+      : 'Work that creates or connects comes as one plan. xbin writes every line, not the agent, and has them ticked: press Apply, or untick what you don’t want first. Then the new tile opens on your screen.'),
     async run(t, c) {
       await t.wait(400);
       t.set({ convo: [U1, A1] });
