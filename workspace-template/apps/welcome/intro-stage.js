@@ -62,10 +62,10 @@ export const LINES = Object.freeze({
   bind: (c, s, to) => `Bind ${c}'s ${s} to ${to}`,
 });
 
-// ==== PENDING (the slot-wait branch): a binding line that waits for its OWN tile to declare the slot ====
-// The product change that lets a plan bind a slot its new tile hasn't declared yet is not merged here. These are
-// the words it is specified to say; they are the only strings of such a line the tour draws, so the merged
-// product's words are one edit away, and the welcome pass's word check for them is a named skip until then.
+// ---- a binding line that waits for its OWN tile to declare the slot (D279), and its Change… (D280) ----
+// The only strings of such a line the tour draws: xbind's (internal/broker/plan_slotwait.go: its after, its first
+// effect), the review's (agent-result-words.js waitText, agent-plan-words.js waitingWords and PICK.change) and the
+// agent page's card (ws/words.js planLines over the backend's wsWaitsFor) — the welcome pass checks each against them.
 export const WAITING = Object.freeze({
   before: 'not bound',
   after: (tile, slot, to) => `${to}, once ${tile} declares ${slot}`,
@@ -77,10 +77,9 @@ export const WAITING = Object.freeze({
   needs: [1, 2], // the lines it needs ("Needs line 1 and 2 — checked again once that exists")
   rows: 1, // its row in Waiting for you while it waits, as a line that waits for a provider is today (agent-start-words.js batch)
   // the quiet control at the end of a binding line's After row on the review: bind the slot to another tile instead
-  // (the product's provider pick, being built; never pointed at in the tour)
+  // (the person's pick of a provider, D280; never pointed at in the tour)
   change: 'Change…',
 });
-// ==== end PENDING ====
 
 // The plans: the agent's title, and each line — its kind, xbind's sentence, before and after, effects, the lines it
 // needs, the agent's reason (quoted, unchecked); a start line's coding agent, mode and brief

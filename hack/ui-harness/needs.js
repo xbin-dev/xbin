@@ -116,10 +116,7 @@ const PASSES = {
   homeChoice: { on: ['iso'] }, approvalHome: { on: ['plain', 'iso'] },
   approvalsUx: { on: ['own'] },
   agentSigninWait: { on: ['own'] },
-  welcome: { skips: { plain: [ // D278: the welcome tile's tour, notes and xbin:open-agent
-    /waits for D279 \(plans\/slot-wait\)/, // the words of a binding line that waits for its own tile: that product change isn't merged here yet
-    /waits for the product's provider pick/, // a binding line's Change… on the review: the product's provider pick, not built here yet
-  ] } },
+  welcome: {}, // D278: the welcome tile's tour, notes and xbin:open-agent — every word of its plans the product's (D279, D280)
   // three runs on three instances (HARNESS_PART): the faked matrix at each
   // width unisolated (the scripted coding agent is a host path), the real
   // holder isolated
