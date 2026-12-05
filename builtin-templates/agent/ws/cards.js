@@ -81,6 +81,7 @@ function requestView(q, act) {
     ${w.result ? html`<div class="wsc-line">${w.result}</div>` : nothing}
     ${w.lines && w.lines.length ? html`<ol class="wsc-lines" data-lines>${w.lines.map((l) => html`<li data-n=${l.n} data-result=${l.result}>
       <span class="wsc-ltext">${l.text}</span> <span class="wsc-st ${l.tone ? 'wsc-' + l.tone : ''}">${icon(l.glyph)}${l.word}</span>
+      ${l.picked ? html`<div class="wsc-picked" data-picked>${l.picked}</div>` : nothing}
       ${l.note ? html`<div class="wsc-err">${l.note}</div>` : nothing}</li>`)}</ol>` : nothing}
     ${w.todo ? html`<div class="wsc-line wsc-wrap" data-todo>${w.todo}</div>` : nothing}
     ${local ? html`<div class="wsc-line">Start it from the brief.</div>` : nothing}

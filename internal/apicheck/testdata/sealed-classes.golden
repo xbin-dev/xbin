@@ -95,6 +95,7 @@ GET /delegate/approvals	no-tile
 GET /delegate/audit	no-tile
 GET /delegate/changesets	no-tile
 GET /delegate/changesets/{id}	no-tile
+GET /delegate/changesets/{id}/choices	no-tile
 GET /delegate/map	no-tile
 GET /delegate/mcp/servers	no-tile
 GET /delegate/requests	no-tile
@@ -240,6 +241,7 @@ POST /delegate/approvals	refused	body.tile
 POST /delegate/changesets	no-tile
 POST /delegate/changesets/{id}/approve	no-tile
 POST /delegate/changesets/{id}/ask	no-tile
+POST /delegate/changesets/{id}/describe	no-tile
 POST /delegate/changesets/{id}/reject	no-tile
 POST /delegate/changesets/{id}/undo	no-tile
 POST /delegate/mcp/call	refused	body.server

@@ -536,6 +536,10 @@ var routeClasses = map[string]RouteClass{
 	"POST /delegate/changesets/{id}/approve": PrimaryOnly,
 	"POST /delegate/changesets/{id}/reject":  PrimaryOnly,
 	"POST /delegate/changesets/{id}/undo":    PrimaryOnly,
+
+	// the person's pick of a provider (D280)
+	"GET /delegate/changesets/{id}/choices":   PrimaryOnly,
+	"POST /delegate/changesets/{id}/describe": PrimaryOnly,
 }
 
 // classGate applies D127r to one /api/xbin request, r2 as the API mux sees it.

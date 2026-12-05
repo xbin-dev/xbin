@@ -134,6 +134,9 @@ test('a decided plan\'s card keeps each line\'s outcome, stays open on a failure
   assert.deepEqual([waits.head, waits.button, waits.settled, waits.todo], ['1 of 2 changes applied', 'Open', true, undefined]);
   assert.deepEqual(W.planLines({ lines: [{ n: 1, line: 'Bind mcp', result: 'lapsed', error: 'apps/dice did not provide mcp within 24 hours' }, { n: 2, line: 'b', result: 'cancelled', error: 'you cancelled it' }] }).map((l) => [l.word, l.note]),
     [['lapsed — never applied', 'apps/dice did not provide mcp within 24 hours'], ['cancelled — never applied', 'you cancelled it']]);
+  // a line whose provider the person changed on the review (D280): its text the binding as applied, marked
+  assert.deepEqual(W.planLines({ lines: [{ n: 3, line: 'Bind apps/bot\'s crm to apps/crm2', result: 'waiting', waits: 'apps/bot to declare its crm slot', picked: true }, { n: 4, line: 'b', result: 'applied' }] }).map((l) => [l.text, l.picked]),
+    [['Bind apps/bot\'s crm to apps/crm2', 'changed by your person'], ['b', '']]);
   // a row that is no decided plan: as before
   assert.deepEqual(W.planLines({ state: 'applied', kind: 'changeset' }), []);
   assert.equal(plan(undefined).button, '');

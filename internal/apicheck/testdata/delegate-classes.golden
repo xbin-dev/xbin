@@ -96,6 +96,7 @@ GET /delegate/approvals	read
 GET /delegate/audit	never
 GET /delegate/changesets	read
 GET /delegate/changesets/{id}	read
+GET /delegate/changesets/{id}/choices	never
 GET /delegate/map	read
 GET /delegate/mcp/servers	read
 GET /delegate/requests	never
@@ -241,6 +242,7 @@ POST /delegate/approvals	never
 POST /delegate/changesets	act
 POST /delegate/changesets/{id}/approve	never
 POST /delegate/changesets/{id}/ask	never
+POST /delegate/changesets/{id}/describe	never
 POST /delegate/changesets/{id}/reject	never
 POST /delegate/changesets/{id}/undo	never
 POST /delegate/mcp/call	act

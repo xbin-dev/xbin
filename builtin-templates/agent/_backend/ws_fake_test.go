@@ -1172,6 +1172,32 @@ func (f *fakeXbin) applyPlan(id string, ticks []int, failAt int) {
 	f.note("ApplyPlan %s", id)
 }
 
+// pick is the person changing plan id's binding line n to provider on
+// xbin's review before they apply it (D280): the line becomes the binding
+// as picked — args, xbind's sentence, what it waits for — and keeps the
+// agent's own arguments as proposed.
+func (f *fakeXbin) pick(id string, n int, provider string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	it := &f.sets[id].Items[n-1]
+	args := f.planArgs[id+"/"+fmt.Sprint(n)]
+	it.Proposed, _ = json.Marshal(args)
+	picked := map[string]any{}
+	for k, v := range args {
+		picked[k] = v
+	}
+	picked["provider"] = provider
+	it.Args, _ = json.Marshal(picked)
+	it.Picked = true
+	it.Line = fmt.Sprintf("Bind %s's %s to %s", str(args["component"]), str(args["slot"]), provider)
+	if it.Wait != nil {
+		w := *it.Wait
+		w.Tile = provider
+		it.Wait = &w
+	}
+	f.note("Pick %s/%d %s", id, n, provider)
+}
+
 // waited is xbind settling plan id's waiting line n by itself: applied
 // (the tile agent declared the provide), or ended with result and why.
 func (f *fakeXbin) waited(id string, n int, result, why string) {

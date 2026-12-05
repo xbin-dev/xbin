@@ -364,7 +364,8 @@ func (s *Server) tileThere(tile string) (string, bool) {
 // why — as a line of the person's approved plan (under: "waited").
 func (s *Server) waitAudit(cs delegation.ChangeSet, it delegation.ChangeItem, status int, refused string) {
 	row := delegation.Call{User: cs.User, Agent: cs.Agent, Method: http.MethodPost, Path: "/api/xbin/bindings", Tile: it.Wait.Component,
-		Class: "changeset:" + it.Kind, Effect: true, Status: status, Refused: refused, Ticket: cs.ID, Session: cs.Session, Under: "waited"}
+		Class: "changeset:" + it.Kind, Effect: true, Status: status, Refused: refused, Ticket: cs.ID, Session: cs.Session, Under: "waited",
+		Picked: it.Picked, Proposed: proposedProvider(it)}
 	if cs.From != "" {
 		row.From, row.Session = cs.From, ""
 		s.delegateAudit(delegation.Call{User: cs.From, Agent: cs.Agent, Method: row.Method, Path: row.Path, Tile: row.Tile, Class: row.Class, Effect: true,

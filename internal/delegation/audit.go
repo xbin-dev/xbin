@@ -78,6 +78,11 @@ type Call struct {
 	// Note: a denial or a rejection the person gave with words for their
 	// agent (D269) — that there were words, never what they said.
 	Note bool `json:"note,omitempty"`
+	// Picked: a plan's line whose provider the person changed on xbin's
+	// review before applying it (D280) — the row is the binding as applied;
+	// Proposed is the provider the agent proposed.
+	Picked   bool   `json:"picked,omitempty"`
+	Proposed string `json:"proposed,omitempty"`
 }
 
 // Log is the store. A nil *Log records nothing. Rows are appended under a

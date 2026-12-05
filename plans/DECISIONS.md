@@ -4611,3 +4611,75 @@ here: cut from the old end, never reword.
     change a binding line's provider on the review, and opening the tiles a
     plan created after Apply (a follow-up); a slot wait on an admin's copy
     of a request; no new route, kind or body for `POST /bindings`.
+- **D280 — The person's pick of a binding's provider on the review: a plan's
+  binding of one provider tile can be changed before Apply, and the agent is
+  told what was approved instead (2026-12-05; the owner: "Review should
+  default have bindings preselected, such that user only needs to click
+  accept. User should be able to untick/change proposed/preapproved
+  bindings, such that the agent can see what other binding user approved
+  when that happens, but generally design with the 'least manual user
+  interaction' principle").** internal/server planpick.go (…/choices,
+  …/describe, planPicks, pickPin), changeset.go (approve's picks, the
+  rewritten item, the log rows), plan.go (planLines: a line described in
+  its plan's own context; setFor), planwait.go; internal/broker
+  plan_pick.go (PickSlot, PickProviders); internal/delegation
+  (ChangeItem.Picked, Proposed; Call.Picked, Proposed); web/
+  bx-agent-changes.js, agent-plan-words.js (PICK, pickable, pickedLine),
+  agent-chrome-store.js, agent-chrome-words.js (did); the agent template's
+  ws_tools_plan.go and ws/words.js; sdk ChangeSetItem; the app's
+  DelegationPlanWords.swift and AgentChangeSet.swift.
+  - **The rule.** On the review of the person's own plan, a `binding.set`
+    line that binds one provider tile to an http slot (declared, or a slot
+    wait) carries a quiet `Change…` at the end of its After row: the tiles
+    the slot could take instead, the proposed one marked. Picking one
+    replaces the line with xbind's description of that binding ("Changed by
+    you — your agent proposed apps/crm", with `Use the proposed one`) and
+    re-arms Apply; the tick stays, except that a picked line with a warning
+    is unticked (the standing rule) and one xbind blocks can't be ticked.
+    The pick goes with Apply (`picks: {"<n>": {provider, pin}}`); the line
+    is applied — or starts waiting — as picked, under every rule a line of
+    its kind has, and the item is rewritten once (`args` as applied,
+    `proposed` the agent's, `picked`). The agent's update says, for that
+    line, what was applied and what it proposed, and to tell the tile agent
+    what its slot is bound to now; the plan's card says "changed by your
+    person".
+  - **Why a pick and not "Ask for changes…".** D269's words go back to the
+    agent, which files a new plan, which the person reviews again: two
+    rounds for "bind it to the other CRM". A binding's provider is one
+    choice among tiles xbind can list and describe itself; making it on the
+    review is one click more than accepting, and the agent learns it as a
+    fact of what was applied, not as a request to act on. Anything else —
+    another slot, another tile created, another brief — stays words.
+  - **Why the candidates are what the conversation could name.** A pick is
+    the person's, but the plan is the conversation's: what it binds is
+    reached by the consumer's code and by a tile agent the same plan
+    starts, under that conversation. So a candidate passes the test every
+    tile a line names passes (the person reads it, it is inside the
+    conversation's scope, its orgs' agent rules let the agent in) — a pick
+    is no way past the scope a person gave a conversation — and is not the
+    consumer, and provides http the slot takes (its service; for a slot of
+    none or one still to be declared, at least one http provide). While the
+    conversation is over, nothing is offered (409): its scope can't be read.
+    Each candidate is described as the line would be (admin, waits,
+    blocked with xbind's words); existing tiles only, the proposed one
+    first.
+  - **Why the pin.** The review draws xbind's description of the picked
+    binding; Apply must apply that and nothing else. `…/describe` answers a
+    hash of everything the line shows; at Apply xbind describes it again
+    and refuses the whole Apply (`409 {changed: [n]}`, nothing applied) if
+    it differs, is blocked, isn't the person's to apply, or the tile is no
+    longer a candidate — as every "what the review showed changed" refusal.
+    After the rewrite the ordinary stale check holds the line to the same
+    description up to the moment it applies.
+  - **The person's own session only.** `…/choices` and `…/describe` are
+    never the agent's, its conversation's or its page's (403): the agent
+    never learns the candidates, only what was applied (`picked`,
+    `proposed`), in the reduced view of an admin's line too. The two reads
+    are limited as dry runs are (10 at once a set, one more every 6 s).
+  - **Left out:** a picker in the app (it shows and applies a plan as
+    proposed; a picked line reads "changed on the web", and the plan sheet
+    says a binding can be changed there); picks on an admin's copy of a
+    request (`from`: 400 — a request is applied as asked or not at all);
+    changing a slot's name, a route, the LLM connector, a named set, several
+    providers, `binding.remove`; a planned tile (one an earlier line
+    creates) as a candidate other than the proposed one.

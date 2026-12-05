@@ -12,6 +12,32 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-05
 
+- **Plans: the person can change a binding's provider on the review**
+  (D280). On the review of their own plan, a `binding.set` line that binds
+  one provider tile to an http slot (declared, or still to be declared) —
+  xbind marks it `pickable` — carries `Change…`: the tiles the slot could
+  take instead, each as xbind would describe the line. The pick goes with
+  Apply and the line is applied (or waits) as picked, under every rule a
+  line of its kind has. New, all the person's own session's (403 to the
+  agent, its conversation and its page): `GET
+  /delegate/changesets/<id>/choices?n=<n>` → `{n, proposed, choices:
+  [{provider, line, admin?, needsAdmin?, waits?, blocked?}], more?}` — the
+  proposed tile first, then tiles the proposing conversation could name on
+  a line that provide what the slot takes, at most 50; `POST
+  …/describe {n, provider}` → `{n, provider, item, pin}`; and `…/approve`
+  takes `picks: {"<n>": {provider, pin}}` — `409 {error, changed: [n]}`,
+  nothing applied, where the picked line isn't as its pin, is blocked, or
+  its tile is no longer a choice; `400` on a request from another person.
+  A picked line's item carries `picked: true` and `proposed` (the agent's
+  own arguments), its `args`, line, before/after, effects, warnings,
+  `admin` and `wait` those of the binding as applied; the agent reads
+  both, never the choices; the log row says `picked` and `proposed`
+  ([protocol/delegation.md §The person's pick of a provider](/docs/protocol/delegation.md)).
+  SDK: `ChangeSetItem` gains `Args`, `Picked`, `Proposed`. The workspace
+  agent's update for the decided plan says, of a picked line, "Line 3 was
+  applied with your person's change: … — you proposed apps/crm", and its
+  card marks the line "changed by your person". Not breaking: new routes
+  and fields; a review from before it offers no `Change…`.
 - **Plans: a tile that uses other tiles is one review** (D279). A plan's
   `binding.set` of a slot its tile has not declared yet — a tile the plan
   creates, or one it starts a tile agent in, after that `agent.start`

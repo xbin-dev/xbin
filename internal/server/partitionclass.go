@@ -697,4 +697,8 @@ var partitionClasses = map[string]PartitionClass{
 	"POST /delegate/changesets/{id}/approve": PartitionNeutral,
 	"POST /delegate/changesets/{id}/reject":  PartitionNeutral,
 	"POST /delegate/changesets/{id}/undo":    PartitionNeutral,
+
+	// the person's pick of a provider (D280)
+	"GET /delegate/changesets/{id}/choices":   PartitionNeutral,
+	"POST /delegate/changesets/{id}/describe": PartitionNeutral,
 }

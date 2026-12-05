@@ -469,6 +469,13 @@ type ChangeSetItem struct {
 	// (it takes an admin's rights): propose it again once its tile
 	// provides what it binds.
 	Later string `json:"later,omitempty"`
+	// Args are the line's arguments as xbind keeps them. Picked: its person
+	// changed the line's provider on xbin's review before applying it
+	// (D280) — Args and Line are then the binding as applied, and Proposed
+	// is the agent's own arguments.
+	Args     json.RawMessage `json:"args,omitempty"`
+	Picked   bool            `json:"picked,omitempty"`
+	Proposed json.RawMessage `json:"proposed,omitempty"`
 }
 
 // ChangeSetWait is what a plan's waiting line waits for: Tile to provide

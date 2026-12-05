@@ -81,6 +81,9 @@ type wsPlanLine struct {
 	// when (ms).
 	Waits   string `json:"waits,omitempty"`
 	UntilMs int64  `json:"untilMs,omitempty"`
+	// Picked: the person changed the line's provider on xbin's review
+	// (D280) — Line is the binding as applied; the card says so.
+	Picked bool `json:"picked,omitempty"`
 }
 
 // wsPlanHasWaiting: a line of the decided plan still waits for xbind.
@@ -131,7 +134,7 @@ func (ag *Agent) wsPlanLines(r *wsReq, cs wsChangeSet) {
 	meta.Lines = meta.Lines[:0]
 	for _, it := range cs.Items {
 		l := wsPlanLine{N: it.N, Kind: it.Kind, Line: clip(it.Line, 300), Result: it.Result, Error: clip(it.Error, 300),
-			NeedsAdmin: it.NeedsAdmin, Blocked: it.Blocked != ""}
+			NeedsAdmin: it.NeedsAdmin, Blocked: it.Blocked != "", Picked: it.Picked}
 		if it.Wait != nil {
 			l.Waits = clip(wsWaitsFor(*it.Wait), 200)
 			if !it.Wait.Until.IsZero() {
@@ -505,6 +508,9 @@ func (ag *Agent) wsPlanDecided(ctx context.Context, s *wsSession, r *wsReq, cs w
 			it.N, row.ID, row.Tile, orStr(row.Harness, "coding agent"), map[bool]string{true: "asks before acting", false: "acts without asking"}[row.Asks])
 	}
 	for _, it := range cs.Items {
+		b.WriteString(wsPickedWords(it))
+	}
+	for _, it := range cs.Items {
 		switch {
 		case it.Result == "waiting" && it.Wait != nil && it.Wait.On == "slot":
 			fmt.Fprintf(&b, "\nLine %d is approved and waits: xbin applies it by itself, as your person, once %s declares its %s slot — an http slot in its manifest, which is the tile agent's to write (its brief says exactly what). Once bound, %s can call %s as %s. Nothing is bound until then, a slot declared any other way is not bound, and the line lapses in 24 hours. You are told when it is applied or ends; until then the outcome isn't reached — don't say it is.",
@@ -526,4 +532,31 @@ func (ag *Agent) wsPlanDecided(ctx context.Context, s *wsSession, r *wsReq, cs w
 		b.WriteString("\nVerify what you can yourself (workspace_map, a tile's status, a read of its API) before you tell your person it is done.")
 	}
 	return b.String()
+}
+
+// wsPickedWords is what the decided plan's update says of a line whose
+// provider the person changed on xbin's review (D280; "" for any other):
+// what was applied, in xbind's words, and what the agent proposed — with
+// what to do about a tile agent it told otherwise. A fact of the decision,
+// never a request to act on beyond that.
+func wsPickedWords(it xbin.ChangeSetItem) string {
+	if !it.Picked || it.Result != "applied" && it.Result != "waiting" {
+		return ""
+	}
+	var a struct {
+		Provider  string   `json:"provider"`
+		Providers []string `json:"providers"`
+	}
+	_ = json.Unmarshal(it.Proposed, &a)
+	prov := a.Provider
+	if prov == "" && len(a.Providers) == 1 {
+		prov = a.Providers[0]
+	}
+	prov = clip(wsPlain(orStr(prov, "another tile")), 200)
+	verb := "was applied with"
+	if it.Result == "waiting" {
+		verb = "waits, with"
+	}
+	return fmt.Sprintf("\nLine %d %s your person's change: %s — you proposed %s. If the tile agent was told about %s, tell it what its slot is bound to now.",
+		it.N, verb, wsPlain(it.Line), prov, prov)
 }

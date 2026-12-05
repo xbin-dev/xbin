@@ -354,6 +354,16 @@ type ChangeItem struct {
 	// propose it again once its tile provides what it binds. The agent
 	// reads it — it says nothing the line's own arguments don't.
 	Later string `json:"later,omitempty"`
+	// Picked: its person changed the line's provider on xbin's review and
+	// applied it so (D280): ChangeOp is the binding as applied, and Line,
+	// Before, After, Effects, Warnings, Admin and Wait are that binding's;
+	// Proposed is the agent's own arguments. The agent reads both.
+	Picked   bool            `json:"picked,omitempty"`
+	Proposed json.RawMessage `json:"proposed,omitempty"`
+	// Pickable: xbind's — a binding of one provider tile to an http slot,
+	// whose provider its person may pick on the review of their own plan
+	// (D280): what a review offers Change… on.
+	Pickable bool `json:"pickable,omitempty"`
 }
 
 // ChangeSet is one proposal.

@@ -1868,7 +1868,12 @@ POST   /delegate/changesets/<id>/approve
                                  their own session, app or device. {items?:
                                  [n, …], password?, signin?: [n, …],
                                  trust?: [n, …], seen?: {"<n>":
-                                 {signInId}}, knows?: [kind, …]} (signin:
+                                 {signInId}}, knows?: [kind, …], picks?:
+                                 {"<n>": {provider, pin}}} (picks: a
+                                 plan's binding lines whose provider the
+                                 person changed on the review, applied as
+                                 picked — §The person's pick of a
+                                 provider; signin:
                                  the agent.start lines whose saved sign-in
                                  goes in — §Starting a tile agent: each
                                  applied line that names one and says
@@ -2204,6 +2209,20 @@ POST   /delegate/changesets/<id>/ask
                                  {items?: [n, …]} → their set, the lines
                                  that need an admin marked "asked";
                                  {retract: true} takes the request back
+GET    /delegate/changesets/<id>/choices?n=<n>
+                                 the person, in their own session — never
+                                 their agent, its conversation or its page
+                                 (403). → {n, proposed, choices:
+                                 [{provider, line, admin?, needsAdmin?,
+                                 waits?, blocked?}], more?}: the tiles line
+                                 n's slot could be bound to instead (§The
+                                 person's pick of a provider)
+POST   /delegate/changesets/<id>/describe
+                                 the person, in their own session (403
+                                 otherwise). {n, provider} → {n, provider,
+                                 item, pin}: line n as xbind would
+                                 describe it with that provider; nothing
+                                 is stored
 ```
 
 A plan may hold the kinds above and two more:
@@ -2217,7 +2236,7 @@ and its items carry, beside a change set's:
 
 ```
 {…, beforeText?, afterText?, admin?, needsAdmin?, needs?: [n, …],
- deferred?, start?, out?, undoByHand?, of?}
+ deferred?, start?, out?, undoByHand?, of?, pickable?, picked?, proposed?}
 ```
 
 - **A later line may name a tile an earlier `tile.create` line makes.** It
@@ -2278,7 +2297,9 @@ and its items carry, beside a change set's:
   an agent read admin state. This holds for the proposal's answer, both
   GETs and a withdrawal's answer, and for change sets proposed the old
   way. A line the person themselves may not make (the handler's 403)
-  carries no state for anyone.
+  carries no state for anyone. Of a line whose provider the person
+  changed (§The person's pick of a provider) it reads, beside these,
+  `picked` and `proposed` — its own arguments — and never the choices.
 - **What a `tile.create` line says** is read from the template's
   manifest: the new tile's own resources; what its code asks for, which
   waits for an approval — except a use of something in the scope the tile
@@ -2479,6 +2500,74 @@ binding its person can apply themselves waits (below).
   as a provide wait and words it with the old sentence ("once apps/crm
   provides crm"); xbin's own pages say "once apps/bot declares the slot
   crm", and a "Waiting: …" row the same.
+
+#### The person's pick of a provider
+
+**A review comes ready to accept, and the person may still change what
+their agent proposed** (D280). On the review of their own plan, a
+`binding.set` line that binds **one provider tile** to an **http slot** —
+one its tile declares, or one it is still to declare (a slot wait) —
+carries `Change…` (xbind marks such a line `pickable`): the tiles the slot
+could be bound to instead. A pick is
+the person's, made in their own session and sent with Apply; until then
+nothing is stored and nothing reaches the agent. No line of a request to
+the admins (`from`), the LLM connector, a named network set, a route
+(`host`, `zone`, `listen`, `add`), several providers, a provider by
+instance or `binding.remove` takes a pick (`400`, "line n takes no pick:
+…").
+
+- **`GET …/choices?n=<n>`** → `{n, proposed, choices: [{provider, line,
+  admin?, needsAdmin?, waits?, blocked?}], more?}`: the proposed provider
+  first, then by path, at most 50 (`more: true` beyond). A candidate is a
+  tile that **the proposing conversation could name on a line** — the
+  same test a line's tiles get (§Plans: the person can read it, it is
+  inside the conversation's scope, its orgs' agent rules let the agent
+  in) — that is **not the consumer**, and that **provides http the slot
+  can take**: for a declared slot that names a service, that service; for
+  a declared slot of none, or a slot still to be declared, at least one
+  http provide. Each carries xbind's sentence for the line with it, and
+  whether that line would be an admin's (`needsAdmin`: one the person
+  can't apply), would wait, or is blocked — with xbind's words ("apps/multi
+  provides several http services …" for a slot still to be declared, "…
+  is bound by instance …", "not approvable by you — …").
+- **`POST …/describe {n, provider}`** → `{n, provider, item, pin}`: line
+  n exactly as xbind would describe it with that provider, in the plan's
+  own context (the earlier lines' creations and starts), and `pin`, a hash
+  of everything the line shows (its sentence, before and after, effects,
+  warnings, `admin`, the wait). A provider `…/choices` would not list is
+  `400`. Nothing is stored. (The item's own `pin` is what a line is held
+  to as ever; the pick's pin is beside it.)
+- **Apply carries the pick**: `…/approve {items, picks: {"<n>":
+  {provider, pin}}}`. For each picked line among `items`, xbind builds the
+  line with the picked provider and describes it now, and refuses the
+  whole Apply — `409 {error, changed: [n, …]}`, nothing applied, as the
+  other "what the review showed changed" refusals — where its pin differs
+  from the one sent, it is blocked or not the person's to apply
+  (`needsAdmin`), or the tile is not one `…/choices` would list now.
+  Otherwise the line is applied — or starts waiting — **as picked**, under
+  every rule a line of its kind has: an admin's line needs the recent
+  sign-in; the lines it needs are applied with it; a slot wait is pinned to
+  the picked provider's one http provide and binds only that tile; `was`,
+  owners and identities as ever. A pick on a line that is not chosen, or
+  of the proposed provider, is no pick. Picks are `400` on a request from
+  another person.
+- **The item is rewritten once**, as it is applied: `args` the binding as
+  applied, `proposed` the agent's own arguments, `picked: true`, and
+  `line`, before/after, effects, warnings, `admin` and `wait` those of the
+  picked binding. Undo undoes the binding as applied.
+- **What the agent reads** of a picked line is what it reads of any line of
+  its plan, plus `picked` and `proposed`, in the reduced view of an admin's
+  line too. It never learns the candidates: `…/choices` and `…/describe`
+  are the person's own session's (`403` to the agent's credential, its
+  conversation and its page).
+- **Audited** as the binding as applied; the row carries `picked: true` and
+  `proposed` (the provider the agent named), so What my agent did says "you
+  changed it".
+- **Limits**: the two reads are counted as a conversation's dry runs are —
+  10 at once a set, one more every 6 s (`429` + `Retry-After`); `404` for a
+  set that is not open; `409` while the conversation that proposed the plan
+  is over (nothing is offered: a pick is held to that conversation's
+  scope).
 
 ## A tile's agent level
 

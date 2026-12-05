@@ -3908,6 +3908,16 @@ on, and when xbind has applied it, or it ended, the conversation gets a
 second update ("Line 5 of the plan, which waited for …, was applied by
 xbin now" — or why not) and the row its final state. Until then the
 decision's update says the outcome isn't reached.
+A **line whose provider the person changed** on xbin's review (D280;
+/docs/protocol/delegation.md §The person's pick of a provider: xbind's
+`picked: true`, `proposed` the agent's own arguments) is said in the
+decision's update as what was applied — "Line 3 was applied with your
+person's change: Bind apps/bot's crm to apps/crm2 — you proposed apps/crm.
+If the tile agent was told about apps/crm, tell it what its slot is bound
+to now." (a line that waits: "Line 3 waits, with your person's change: …")
+— and its card line carries `picked: true`: the card shows xbind's line as
+applied, with the note "changed by your person". The candidates the person
+chose from are never the agent's to read.
 
 **MCP tiles** (D239; `/docs/protocol/delegation.md` §MCP tiles). A tile
 xbind's map marks `mcp: true` serves MCP at `/api/<tile>/mcp`.
