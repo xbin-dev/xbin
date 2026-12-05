@@ -84,6 +84,16 @@ const clipped = (f) => f.evaluate(() => {
   }
   return bad;
 });
+// xbin's approval at scene 3's still: the buttons that are not inside their sheet (a rule of the new tile's page once reached the sheet's footer)
+async function sheetOut(f) {
+  await f.click('.steps .st[data-step="2"]');
+  await sleep(200);
+  return f.evaluate(() => {
+    const s = document.querySelector('.stage .s-sheet'), r = s.getBoundingClientRect(), bs = [...s.querySelectorAll('.foot .b')];
+    const out = bs.filter((b) => { const q = b.getBoundingClientRect(); return q.width < 1 || q.bottom > r.bottom + 1 || q.right > r.right + 1 || q.left < r.left - 1 || q.top < r.top - 1; }).map((b) => b.textContent);
+    return { n: bs.length, sheeted: document.querySelector('.stage').classList.contains('sheeted'), out };
+  });
+}
 // each still shows the control its scene taught: the half-built page and its note, Configure connected, the session's window
 async function stillsShow(f, theme, w, check) {
   const at = async (i) => { await f.click(`.steps .st[data-step="${i}"]`); await sleep(120); return f.evaluate(() => {
@@ -98,6 +108,8 @@ async function stillsShow(f, theme, w, check) {
   check(s5.tile && s5.cfg && s5.ok && /^•+$/.test(s5.key) && /crm\.example\.com/.test(s5.addr), `${theme} ${w}: scene 5's still: the Configure tab filled in and connected, the key dots (${JSON.stringify(s5)})`);
   check(s6.win && s6.rows >= 5 && s6.ratio >= 0.9, `${theme} ${w}: scene 6's still: the tile agent's session open, its rows shown (${JSON.stringify(s6)})`);
   check((await clipped(f)).length === 0, `${theme} ${w}: no word of the new tile's page cut or outside it (${JSON.stringify(await clipped(f))})`);
+  const so = await sheetOut(f);
+  check(so.sheeted && so.n === 3 && so.out.length === 0, `${theme} ${w}: scene 3's still: the approval's three buttons sit inside its sheet (${JSON.stringify(so)})`);
 }
 
 // a Tiled screen with the welcome tile alone; the tile's document
@@ -362,6 +374,8 @@ async function welcome(browser) {
         await fc.locator('.stage').screenshot({ path: `${OUT}/welcome-dark-canvas-card-s${i + 1}.png` });
       }
       check((await clipped(fc)).length === 0, `the small card's drawing clips no word of the new tile's page (${JSON.stringify(await clipped(fc))})`);
+      const so = await sheetOut(fc);
+      check(so.sheeted && so.n === 3 && so.out.length === 0, `the small card's drawing keeps the approval's three buttons inside its sheet (${JSON.stringify(so)})`);
       await sh(c.page, (t) => t.flushSave());
       await c.ctx.close();
     }
