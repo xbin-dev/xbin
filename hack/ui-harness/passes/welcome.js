@@ -115,10 +115,11 @@ const steady = (o) => kinds(o).length === new Set(kinds(o).map((k) => k.split('|
 // review), or over another word — on both example tiles' pages and in a plan's review
 const clipped = (f) => f.evaluate(() => {
   const bad = [];
-  const boxes = [...['crm', 'wbr'].map((t) => [document.querySelector(`.s-tile[data-t="${t}"]`), t === 'crm' ? '.pg' : '.bp']).filter(([t]) => !t.classList.contains('off')).map(([t, sel]) => [t.querySelector('.s-card'), sel]),
-    ...(document.querySelector('.s-plan.on') ? [[document.querySelector('.s-plan .pl-dlg'), '.pl-views']] : [])];
-  for (const [card, sel] of boxes) {
-    const cr = card.getBoundingClientRect(), texts = [];
+  // (a page's words inside the page's own box — its tile's padding is not room for them; a review's inside the dialog)
+  const boxes = [...['crm', 'wbr'].map((t) => [document.querySelector(`.s-tile[data-t="${t}"]`), t === 'crm' ? '.pg' : '.bp']).filter(([t]) => !t.classList.contains('off')).map(([t, sel]) => [t.querySelector('.s-card'), sel, t.querySelector(sel)]),
+    ...(document.querySelector('.s-plan.on') ? [[document.querySelector('.s-plan .pl-dlg'), '.pl-views', document.querySelector('.s-plan .pl-dlg')]] : [])];
+  for (const [card, sel, own] of boxes) {
+    const cr = own.getBoundingClientRect(), texts = [];
     const shown = (el) => { for (let e = el; e && e !== card; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility !== 'visible' || +cs.opacity < 0.05) return false; } return true; };
     for (const el of card.querySelectorAll(`${sel}, ${sel} *`)) {
       if (!shown(el)) continue;
