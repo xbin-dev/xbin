@@ -1439,13 +1439,26 @@ until the tour says the new name. It holds the motion to its rules from
 inside the page, every animation frame (an init script, `WATCH`): the
 stage, the caption block and the controls keep their boxes through the
 first 2.5 s of autoplay and across every still, at 1280 and 390; no tile
-named welcome is drawn; scene 1 starts with no tile and no callout; the
-tile agent's window shows only once 90 % of the new tile's page is in
-place; the Configure tab shows while the page is part built, its key only
-dots; each still shows its control; no word of the new page is cut. Its
-stills of every scene land in `out/welcome-<theme>-<width>-s<n>.png`;
-`WELCOME_VIDEO=1` also records the whole tour in each theme (a minute
-each) and logs each scene's length.
+named welcome is drawn; slack-bridge is under *mine* from the first
+frame; scene 1 starts with no tile and no callout; the tile agent's
+window shows only once 90 % of the new tile's page is in place; the
+Configure tab shows while the page is part built, its key only dots; a
+plan's review is drawn over the dock, never in it, and closes itself
+`PLAN_CLOSE_MS` after its results; wbr-bot's rows say bound, and the
+plan's card that its waiting lines were applied, only after the plan's
+results and once its page shows the two slots; each still shows its
+control; at 390 the stage, caption and all twelve markers (≥ 24 px, with
+a gap) are on screen unscrolled; no word of either example page or of a
+review is cut, outside its box or over another. It holds a plan's review
+and the plans' cards word for word to the product — the chrome's own
+functions (`planWords`, `lineNotes`, `resultsWords`, …) run on the same
+plan, and xbind's sentences to the format strings in its Go sources —
+except the words of a binding line that waits for its own tile and its
+Change…, two declared SKIPs (needs.js) until those product changes are
+merged. Its stills of every scene land in
+`out/welcome-<theme>-<width>-s<n>.png`; `WELCOME_VIDEO=1` also records
+the whole tour in each theme (a minute and a half each) and logs each
+scene's length.
 `deployments` drives the terminal window's Deployments panel on the static,
 org-owned `deployy` (so it needs no `--isolate`): a manager, a terminal-level
 user and a reader add `dev` with live reload attached, see the rows, the

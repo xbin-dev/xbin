@@ -4272,10 +4272,11 @@ here: cut from the old end, never reword.
     from the person's Pause: the button keeps saying Pause while it holds,
     and a Pause pressed then pauses it (sharing the state flipped the
     button to Play out of sight, and the next press resumed a tour nobody
-    could see). It never loops. Play / Pause / Replay, nine step markers
-    (`aria-current="step"`, "Step 3: Ask for an outcome"), the arrow keys,
+    could see). It never loops. Play / Pause / Replay, twelve step markers
+    (`aria-current="step"`, "Step 2: Ask for an outcome"; on a phone two
+    rows of six beside the glyph, each at least 24 px), the arrow keys,
     Home and End. Every scene ends on a still that shows the control it
-    teaches (the approval sheet, not its aftermath; the tab's Layout lines
+    teaches (a plan's review, not its aftermath; the tab's Layout lines
     and Open tile ▸, not only the result), so the markers are a slideshow;
     under reduced motion that slideshow is all there is — no autoplay, no
     Play, Next step, nothing moving. The pictures on the notes are still
@@ -4291,35 +4292,51 @@ here: cut from the old end, never reword.
     tile menu (menus.js; with the agent active, "Ask my agent about this
     tile" after "Open full page", shell-agent.js), the screen tab's menu
     (shell-tabs.js, modes.js), the background's and Open tile ▸ (menus.js),
-    the dock and the agent's page ("Workspace agent", "Waiting for you",
-    "Ask for an outcome…", ws/words.js), the approval sheet ("Your agent
-    wants to create a tile", "Start a tile agent in new-users?", Deny, Ask
-    for changes…, "Create the tile", "Start"; agent-chrome-words.js), the
-    cards ("Allowed once by you", "Brief for new-users’ agent", "Review and
-    start…", "starting" → "working 0:42" → "finished", Open). On a small
-    stage a long menu drops lines (never reorders them). The harness pass
-    `welcome` checks the drawn menus against `tileMenuItems`,
-    `canvasMenuItems`, `MODE_INFO` and the literals, and the agent's words
-    against their sources: a renamed control fails it. The one invented
-    page is the new tile's own (it is what a tile agent might build): a
-    few words — "New users", Dashboard and Configure, "Per week, by
-    owner", the owners' names, "Not connected. Add the CRM in
-    Configure.", CRM address, API key, Connect, Connected, Total,
-    "Updated just now" — and blocks and lines otherwise.
+    the dock and the agent's page ("Workspace agent", "Waiting for you"
+    and its count, the chip's count, "Ask for an outcome…", ws/words.js),
+    a plan's review (bx-agent-changes.js: "xbin" "plan", "Your agent
+    proposes 2 changes", each line's tick, xbind's sentence and kind tag,
+    Before / After, "Needs line 1 — checked again once that exists",
+    Mode, Coding agent, What it will be told, "2 of 2 ticked", Reject all,
+    Ask for changes…, Apply 2 changes…; then "All 2 changes applied",
+    applied, and "Applied. This closes by itself — …";
+    agent-plan-words.js, agent-chrome-words.js, agent-decide-words.js),
+    xbind's sentences ("Create the tile apps/new-users from the template
+    Starter (starter) — yours", "Start a tile agent in apps/new-users —
+    Claude Code, in its mode "auto", which acts without asking", "Bind
+    apps/wbr-bot's crm to apps/new-users"; plan.go, planstart.go,
+    changeset.go), and the cards ("Waiting for your approval ↑ open it",
+    "2 of 2 changes applied" with each line and its outcome, Open;
+    "starting" → "working 0:42" → "finished", Open). On a small stage a
+    long menu drops lines, and a review drops parts of its lines level by
+    level until both its views fit (the agent's quoted reasons first, the
+    binding lines' Before / After last) — never reordering them. The
+    harness pass `welcome` checks the drawn menus against `tileMenuItems`,
+    `canvasMenuItems`, `MODE_INFO` and the literals, and the review and
+    the cards word for word against the chrome's own functions run on the
+    same plan and against xbind's format strings: a renamed control fails
+    it. The invented pages are the example tiles' own (what a tile agent
+    might build): a few words — "New users", Dashboard and Configure, "Per
+    week, by owner", the owners' names, "Not connected. Add the CRM in
+    Configure.", CRM address, API key, Connect, Connected, Total, "Updated
+    just now"; "Weekly review", "Mondays 09:00", the slots crm and slack,
+    "not bound" / "bound", Send now, "Sent to #weekly-review", "Next run
+    Monday 09:00" — and blocks and lines otherwise.
   - **The scenes, and where they depart from the brief** (as reworked
-    after the owner's review of 2026-12-05, below). (1) an empty screen —
-    top bar, sidebar, dotted background, no tile, nothing named — then the
-    pointer fades in and the chip opens the dock (Ctrl+J / ⌘J); (2) an
-    outcome typed into "Ask for an outcome…": a tile that connects to the
-    CRM and charts weekly new users per owner; (3) it asks first: the
-    request card, xbin's sheet, Create the tile, then the brief's own
-    approval and Start — a start is approved by itself in the product, so
-    the tour shows two approvals rather than pretend one; between them the
-    new tile, listed under *mine*, is opened from the sidebar and appears
-    alone, filling the screen (xbin places no tile an agent made on a
-    screen by itself — `tile_create` only makes it, ws_notify.go — so the
-    person opens it; a small card's folded sidebar opens over the canvas
-    for that click); (4) the tile takes shape: its tile agent's card says
+    after the owner's reviews of 2026-12-05, below). (1) an empty screen —
+    top bar, sidebar (slack-bridge already the person's own, under
+    *mine*), dotted background, no tile, nothing named — then the pointer
+    fades in and the chip opens the dock (Ctrl+J / ⌘J); (2) an outcome
+    typed into "Ask for an outcome…": a tile that connects to the CRM and
+    charts weekly new users per owner; (3) one plan, your review: the
+    agent says it proposes one plan, its card's marker "Waiting for your
+    approval ↑ open it" (the chip and the dock's header count 1) opens
+    xbin's review over everything, its two lines ticked — create
+    apps/new-users from Starter, start its tile agent with the brief —
+    Apply, the results in place, and it closes itself after 1.8 s; the
+    card lists both lines applied, and the new tile opens on the Tiled
+    screen by itself, alone, as its row appears under *mine* (a phone:
+    in front, under the agent's page); (4) the tile takes shape: its tile agent's card says
     what it is doing ("Laying out the page", then "Needs the CRM's address
     and API key: the tile's Configure tab") while the page builds itself
     in the order its code would — the heading, its Dashboard and Configure
@@ -4333,14 +4350,63 @@ here: cut from the old end, never reword.
     — 23 of the page's 25 parts are in place; (6) only now **Open** on the
     card shows the tile agent's session in the tile's window, its steps
     arriving while the last parts land (the table's total, "Updated just
-    now") and the card turns finished; its ✕ closes it; (7) right-click
-    (or ⋯) a tile: its menu; (8) the layout from the **screen tab's**
-    menu, not the background's: on a Tiled screen the background is the
-    8 px gutter between tiles, and the tab is how a person reaches Layout
-    there; (9) on the Canvas that left (one card), the background's menu,
-    Open tile ▸, a tile opened where the background was clicked. End
-    frame: the workspace at rest, Replay, and "Open my workspace agent"
-    with the other ways in beside it. About 67 s on a desk and on a phone.
+    now") and the card turns finished; its ✕ closes it; (7) ask for the
+    next one: wbr-bot, a weekly business review PDF to Slack every Monday
+    from new-users' numbers through slack-bridge — typed faster, the
+    viewer knows the flow — and a plan of four lines, all ticked: create
+    apps/wbr-bot, start its tile agent, and bind its crm slot to
+    apps/new-users and its slack slot to apps/slack-bridge ahead of the
+    slots, lines that wait; Apply 4 changes…, "All 2 changes applied" and
+    the two that wait, closed by itself; wbr-bot opens beside new-users
+    by Tiled's rule (shell/tiling.js `insert`: the focused tile's space
+    split along its longer side, the new tile second — with the dock open
+    the pane is taller than wide at every stage width, so it lands
+    under); (8) tiles use each other: wbr-bot's page pops in, its slot
+    rows "not bound"; its tile agent says it declared the slots, and xbin
+    applies the two waiting bindings by itself, one after the other — the
+    rows turn bound with the provider beside, the plan's card turns those
+    lines from waiting to applied (the dock stays open for it); (9) on a
+    schedule: the chip closes the dock, Send now — a pulse travels from
+    new-users' chart into the crm row (pulled), the PDF fills in, a pulse
+    leaves the slack row for slack-bridge's row in the sidebar, which
+    lights (pushed: that tile isn't open), then "Sent to #weekly-review"
+    and "Next run Monday 09:00" (the tile's own cron job; no approval);
+    (10) right-click (or ⋯) a tile: its menu; (11) the layout from the
+    **screen tab's** menu, not the background's: on a Tiled screen the
+    background is the 8 px gutter between tiles, and the tab is how a
+    person reaches Layout there; (12) on the Canvas that left (two cards),
+    the background's menu, Open tile ▸ (by name: …, slack-bridge,
+    wbr-bot "open", welcome), a tile opened where the background was
+    clicked. End frame: the workspace at rest, Replay, and "Open my
+    workspace agent" with the other ways in beside it. About 85 s on a
+    desk and on a phone.
+  - **The second example, and the approval flow as a workspace has it
+    (the owner, 2026-12-05).** "Add an example where a second tile is
+    built, wbr-bot … binds to crm and to a preexisting slack-bridge tile.
+    Make sure the approval flow is accurate like in real workspace (ie
+    ideally workspace agent handles binding, user approves)"; then "design
+    with the least manual user interaction principle". So: work that
+    creates or binds is ONE plan (ws_prompt.go, `plan_propose`): the old
+    tour's single "Create the tile" sheet and the brief card's "Review
+    and start…" were the chain of single approvals the agent is told not
+    to use, and are gone with their code. The review is xbin's dialog over
+    the workspace, never inside the dock (a phone's is the whole screen);
+    lines without a warning or an admin's rights start ticked (`planTicks`)
+    — bindings between a person's own tiles are such lines — and the
+    person presses only Apply. A plan's binding of a slot its new tile has
+    not declared yet is a line that waits, applied by xbin once the tile
+    declares the slot (D279, built on another branch); a tile a plan
+    creates opens on the screen by itself after Apply, and a binding line
+    carries a quiet Change… (the product's provider pick) — both being
+    built. The words of the waiting lines and Change… sit in one marked
+    block of intro-stage.js (`WAITING`) and their check is a named SKIP
+    until those changes are merged here. A pulse is drawn on a layer of
+    its own over the stage (transform and opacity only) and moves nothing
+    else; a row lights by an overlay's opacity under its words. Two tiles
+    on one screen: each page hides parts when its tile is small — the
+    first keeps its heading and chart, the second its schedule, slots and
+    Send now, and its PDF where it has room (container queries on the
+    tile's body).
   - **The owner's review (2026-12-05), and the motion rules it set.** The
     first version opened on a drawing of the welcome tile itself with
     callouts outlining the parts of the screen ("a bit jank at the
@@ -4365,8 +4431,8 @@ here: cut from the old end, never reword.
     after that first frame is painted; the pointer fades in and never
     jumps while shown. A small card's drawing drops the legend and the
     owners' table and stacks the Configure fields; the phone closes the
-    agent's page to open the tile from the drawer, and opens the agent's
-    page again to press Open. Where the key is kept is left unsaid:
+    agent's page to show the tile (in front once the plan made it), and
+    opens the agent's page again to press Open. Where the key is kept is left unsaid:
     docs/sdk.md has a tile's settings page post a key to its own backend,
     which keeps it in the tile's vault, but the tour's tile is anyone's
     to build.
@@ -4376,9 +4442,9 @@ here: cut from the old end, never reword.
     shell's phone layout — the tab row,
     one tile at a time and its switcher, the dock as the page, menus as
     bottom sheets, the sidebar as a drawer, a touch marker for the pointer
-    — and the captions say tap, press and hold, ⋯. Scenes 8 and 9 there
+    — and the captions say tap, press and hold, ⋯. Scenes 11 and 12 there
     teach the sidebar drawer (another tile opened) and then the tile
-    switcher instead, which needs the two tiles: the tab's Layout menu has
+    switcher instead, which needs the tiles: the tab's Layout menu has
     no long-press on iOS, and a phone shows one tile at a time whatever
     the layout. A narrow tile on a desktop (a Canvas card of
     576 × 384) keeps the desktop's drawing, its sidebar folded to its rail,

@@ -106,18 +106,24 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   chip, Ctrl+J / ⌘J).
 - **The welcome tile is rewritten** (D278; new workspaces — an existing
   one keeps its own until `bx builtin update scaffold:apps/welcome`): a
-  one-minute tour of the controls in nine scenes, played once on an
+  short tour of the controls in twelve scenes, played once on an
   abstract workspace drawn in the theme's tokens. It starts on an empty
-  screen: the workspace agent's chip, asking for an outcome, its
-  approvals (Create the tile, Start); the new tile, opened from the
-  sidebar, then builds itself on the screen part by part as a tile agent
-  would write it, and half-way through the person adds the CRM's address
-  and API key in the tile's own Configure tab and the numbers come in;
-  only near the end does Open show the tile agent's session, as it
-  finishes the page; then right-click menus and the layout. Step
-  markers, pause and replay, stills under reduced motion and a phone's
-  own drawing; nothing around the stage moves while it plays; its end
-  frame offers "Open my workspace agent". Then the working parts, now led by a **Workspace
+  screen: the workspace agent's chip, asking for an outcome, and the one
+  plan that makes the tile, reviewed in xbin's own dialog (every line in
+  xbind's words, ticked, Apply) that closes itself; the new tile opens on
+  the screen and builds itself part by part as a tile agent would write
+  it, and half-way through the person adds the CRM's address and API key
+  in the tile's own Configure tab and the numbers come in; only then does
+  Open show the tile agent's session, as it finishes the page. A second
+  tile uses the first: wbr-bot, a weekly business review PDF sent to
+  Slack every Monday — its plan binds its crm slot to new-users and its
+  slack slot to the person's own slack-bridge ahead, xbin applies those
+  bindings once the tile declares the slots, and Send now shows the data
+  pulled from new-users and pushed through slack-bridge, on the tile's own
+  schedule. Then right-click menus and the layout. Step markers (on a
+  phone two rows of six), pause and replay, stills under reduced motion
+  and a phone's own drawing; nothing around the stage moves while it
+  plays; its end frame offers "Open my workspace agent". Then the working parts, now led by a **Workspace
   agent** note, each with a small picture that moves only under the
   pointer or focus, and the mental model below. Every note id and deep
   link (`#storage/kv`) is unchanged; the heading "the mental model" stays.
