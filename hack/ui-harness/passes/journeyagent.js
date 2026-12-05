@@ -23,7 +23,8 @@
 // answered in the dock's Needs you (open, "Allow always", close). xbind
 // binds the assistant by itself when the tile provides mcp; the agent
 // checks and says done. The person's own roll comes after and is counted
-// apart. Screenshots: out/journey-shots/plan-*.png. Needs
+// apart — the tiles the plan created are on the screen already (D281:
+// they open as the review closes), so it starts with no sidebar click. Screenshots: out/journey-shots/plan-*.png. Needs
 // HARNESS_ISOLATE=1, `make sealed`.
 'use strict';
 const path = require('path');
@@ -254,6 +255,9 @@ async function journeyAgent(browser) {
     check(done1.deadEnds === 0, `from the login URL to the agent's "done": ${done1.interactions} interactions, one prompt, one review, no dead end`);
 
     J.section('the chat (the person\'s own try: no longer part of "done")');
+    // the tiles the plan created opened on the screen as its review closed — nobody clicked their sidebar rows (D281)
+    const opened = [await J0.onScreen(page, J0.DICE), await J0.onScreen(page, ASSISTANT)];
+    check(opened.every(Boolean), `the tiles the plan created are on the screen with no click on the sidebar (${J0.DICE}: ${opened[0]}, ${ASSISTANT}: ${opened[1]})`);
     await J.click('top bar: the workspace agent chip (closes the dock: it covers the tile)', () => page.locator('button.chip.agent').click());
     await J0.openFromSidebar(J, page, ASSISTANT);
     const pop = page.locator(`.pqpop[data-prompts-for="${ASSISTANT}"]`);

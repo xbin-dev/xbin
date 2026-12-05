@@ -302,9 +302,14 @@ async function makeFromTemplate(J, page, title, tile, { tabOpen = false } = {}) 
   await J.click(`the ${title} template: "create"`, () => card.locator('button.make').click());
   await J.wait('the instance is created', () => m.waitForSelector(`text=created ${tile || 'apps/agent'}`, { timeout: 120000 }));
 }
-/** openFromSidebar(J, page, tile): a click on the tile's sidebar row opens its window on the screen. */
+/** onScreen(page, tile): the tile is open on the screen in view (the shell's own list). */
+const onScreen = (page, tile) => page.evaluate((t) => document.querySelector('bx-shell').testApi().isOpen(t), tile);
+/**
+ * openFromSidebar(J, page, tile): a click on the tile's sidebar row opens its window on the screen — no click where it is
+ * on the screen already (a tile the person's own Apply created opens by itself, D281: a click on its row would close it).
+ */
 async function openFromSidebar(J, page, tile) {
-  await J.click(`sidebar: ${tile} (opens the tile)`, () => page.locator(`.item[data-path="${tile}"]`).click());
+  if (!(await onScreen(page, tile))) await J.click(`sidebar: ${tile} (opens the tile)`, () => page.locator(`.item[data-path="${tile}"]`).click());
   await page.waitForSelector(`.card[data-path="${tile}"] bx-frame`, { state: 'attached', timeout: 20000 });
   await page.locator(`.card[data-path="${tile}"]`).evaluate((el) => el.scrollIntoView({ block: 'start' }));
 }
@@ -332,4 +337,4 @@ async function servesDice(ctx, X) {
   return { ok: false, status };
 }
 
-module.exports = { REPO, URL, FAKE, DICE, SHOTS, servesDice, manager, BUILD, SAY_BUILD, STEPS, ASK, ROLLED, noJourney, boot, plant, journey, openPage, tileFrame, shellUp, firstLogin, firstRunSheet, makeTile, makeFromTemplate, openFromSidebar, askAssistant };
+module.exports = { REPO, URL, FAKE, DICE, SHOTS, servesDice, manager, BUILD, SAY_BUILD, STEPS, ASK, ROLLED, noJourney, boot, plant, journey, openPage, tileFrame, shellUp, firstLogin, firstRunSheet, makeTile, makeFromTemplate, openFromSidebar, onScreen, askAssistant };
