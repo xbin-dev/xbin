@@ -25,6 +25,12 @@ type fakeXbin struct {
 
 	noDryRun bool // an xbind from before plans had a dry run: DescribePlan is unavailable
 
+	// a tile's manifest as far as a plan's binding needs it (D279): the
+	// interface slots it declares, and the service of its one http provide
+	// ("" none; a tile listed with "*" provides several)
+	slots    map[string][]string
+	provides map[string]string
+
 	startArgs []map[string]any // each agent.start line's arguments as proposed, in order
 
 	tiles     map[string]*wsTile
@@ -112,6 +118,7 @@ func newFakeXbin() *fakeXbin {
 		standing: map[string]bool{}, agents: map[string]*wsAgent{}, reports: map[string]wsAgentReport{}, sets: map[string]*wsChangeSet{}, planArgs: map[string]map[string]any{},
 		docs: map[string]string{}, code: map[string]map[string]string{}, logs: map[string]string{},
 		api: map[string]func([]byte) (int, string){}, said: map[string][]string{}, startAsk: true, pages: map[string]string{},
+		slots: map[string][]string{}, provides: map[string]string{},
 		harnesses: []wsHarness{{ID: "claude", Name: "Claude Code"}, {ID: "codex", Name: "Codex"}},
 		state:     wsState{User: "alice", Workspace: true},
 		net:       fakeNet{webOff: "web-off", mcpOff: "mcp-off", pages: map[string]wsWebPage{}}} // as xbind: off until an admin and the person turn them on
@@ -1016,6 +1023,7 @@ func (f *fakeXbin) plan(ctx context.Context, sid, title string, items []xbin.Cha
 	}
 	made := map[string]int{}
 	blank, started := map[string]bool{}, map[string]int{} // tiles made from the empty template; tiles an earlier line starts a tile agent in
+	planSlots := map[string][]string{}                    // the slots a planned tile's template declares
 	for i, it := range items {
 		raw, _ := json.Marshal(it.Args)
 		var args map[string]any
@@ -1034,6 +1042,9 @@ func (f *fakeXbin) plan(ctx context.Context, sid, title string, items []xbin.Cha
 			}
 			made[str(args["path"])] = item.N
 			blank[str(args["path"])] = str(args["template"]) == "starter"
+			if str(args["template"]) == "agent" {
+				planSlots[str(args["path"])] = []string{"llm", "mcp"}
+			}
 		case "access.set":
 			f.accessLine(&item, args) // as an agent reads it (ws_fake_access_test.go)
 		case "builtin.update":
@@ -1051,6 +1062,19 @@ func (f *fakeXbin) plan(ctx context.Context, sid, title string, items []xbin.Cha
 			item.Line = "Bind " + str(args["component"]) + "'s " + str(args["slot"]) + " to " + str(args["provider"])
 			if str(args["provider"]) == "xbin:llm" {
 				item.Admin, item.Warnings = true, []string{"SPEND: its calls spend the workspace's LLM quota"}
+			}
+			// a slot its tile declares nothing by, to a tile with one http provide: the line waits when a tile agent
+			// is started in that tile first (D279) — an admin's too, for an admin
+			comp, slot, prov := str(args["component"]), str(args["slot"]), str(args["provider"])
+			declared := hasStr(f.slots[comp], slot) || hasStr(planSlots[comp], slot)
+			if n := started[comp]; n > 0 && !declared && (made[comp] > 0 || f.tiles[comp] != nil) && f.tiles[prov] != nil && f.provides[prov] != "" && f.provides[prov] != "*" && !item.Admin {
+				item.Wait = &xbin.ChangeSetWait{On: "slot", Component: comp, Slot: slot, Tile: prov, Kind: "http", Service: f.provides[prov], Role: "reader"}
+				if !hasInt(item.Needs, n) {
+					item.Needs = append(item.Needs, n)
+				}
+			} else if n := started[comp]; n > 0 && !declared && (made[comp] > 0 || f.tiles[comp] != nil) && f.provides[prov] == "*" {
+				item.Admin, item.Blocked = true, prov+" provides several http services: a slot that is still to be declared can be bound ahead only to a tile that provides one. Propose it again, in a plan of its own, once "+comp+" declares "+slot
+				item.Later = item.Blocked
 			}
 			// a tile that provides nothing yet: the line waits when a tile agent is started in it first, else it can't be applied
 			if prov := str(args["provider"]); blank[prov] {

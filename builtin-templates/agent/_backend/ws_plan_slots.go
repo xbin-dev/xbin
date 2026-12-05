@@ -1,0 +1,120 @@
+// ws_plan_slots.go — a plan's slots bound ahead (D279; xbind's
+// docs/protocol/delegation.md §Lines that wait). A binding of a slot the
+// tile's own agent is still to declare waits, and xbind binds it the moment
+// the manifest declares exactly that slot — so the tile agent must be told
+// exactly what to declare. Before a plan is filed, xbind's dry run says
+// which of its lines are such slot waits, and this backend — not the model
+// — appends one paragraph to the brief of the agent.start line in each such
+// tile, before xbin's standing lines (D270): which slots, declared how. It
+// names no provider and no service, so it stays true whatever the person
+// ticks on the review; what each slot is for is the agent's own text.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+
+	xbin "github.com/xbin-dev/xbin/sdk"
+)
+
+// wsSlotParagraph is the paragraph a start's brief gains for the slots a
+// plan binds ahead in its tile (in the order the plan binds them).
+func wsSlotParagraph(slots []string) string {
+	entries := make([]string, len(slots))
+	for i, s := range slots {
+		entries[i] = fmt.Sprintf("%q: {\"kind\": \"http\"}", s)
+	}
+	return "Declare in this tile's xbin.json, exactly: \"interfaces\": {" + strings.Join(entries, ", ") + "} — these are the slots your person's plan binds. " +
+		"xbin binds each one they approved by itself once the manifest declares it exactly so; until a slot is bound, calls through it fail: show that on the page instead of crashing."
+}
+
+// wsWithSlots is brief with the slot paragraph before xbin's standing
+// lines, which stay its end (D270: xbind recognises them only there).
+func wsWithSlots(brief, para string) string {
+	if body, ok := strings.CutSuffix(brief, "\n\n"+xbin.BriefStanding); ok {
+		return body + "\n\n" + para + "\n\n" + xbin.BriefStanding
+	}
+	return strings.TrimRight(brief, "\n") + "\n\n" + para
+}
+
+// wsSlotWaits are the slots each agent.start line of a described plan (cs)
+// is to declare: for every line xbind marks as a slot wait, the start line
+// in its tile that comes before it (starts: line → tile), as xbind's own
+// rule picks it — the first.
+func wsSlotWaits(cs wsChangeSet, starts map[int]string) map[int][]string {
+	out := map[int][]string{}
+	lines := make([]int, 0, len(starts))
+	for n := range starts {
+		lines = append(lines, n)
+	}
+	sort.Ints(lines)
+	for _, it := range cs.Items {
+		if it.Kind != "binding.set" || it.Blocked != "" || it.Wait == nil || it.Wait.On != "slot" || it.Wait.Slot == "" {
+			continue
+		}
+		for _, n := range lines {
+			if n < it.N && starts[n] == it.Wait.Component {
+				if !slices.Contains(out[n], it.Wait.Slot) {
+					out[n] = append(out[n], it.Wait.Slot)
+				}
+				break
+			}
+		}
+	}
+	return out
+}
+
+// wsPlanBlocked: a line of the described plan xbind can't apply.
+func wsPlanBlocked(cs wsChangeSet) bool {
+	return slices.ContainsFunc(cs.Items, func(it xbin.ChangeSetItem) bool { return it.Blocked != "" })
+}
+
+// wsPlanSlots describes the plan with xbind's dry run before it is filed
+// and amends, in items, the brief of each start whose tile a line binds a
+// slot of ahead. It answers the dry run (the plan as xbind would describe
+// it, for an answer when a line of it is blocked — then nothing is filed)
+// and the lines whose brief it amended, with the paragraph. An xbind with
+// no dry run describes nothing: the plan is filed as it is (it binds
+// nothing ahead).
+func (ag *Agent) wsPlanSlots(ctx context.Context, s *wsSession, title string, items []xbin.Change, starts map[int]string) (*wsChangeSet, map[int]string, error) {
+	var cs wsChangeSet
+	if err := ag.wsWith(ctx, s, func(sid string) (err error) { cs, err = wsX.DescribePlan(ctx, sid, title, items); return }); err != nil {
+		if errors.Is(err, errWsUnavailable) {
+			return nil, nil, nil
+		}
+		return nil, nil, err
+	}
+	if wsPlanBlocked(cs) {
+		return &cs, nil, nil
+	}
+	amended := map[int]string{}
+	for n, slots := range wsSlotWaits(cs, starts) {
+		if n < 1 || n > len(items) {
+			continue
+		}
+		args, ok := items[n-1].Args.(map[string]any)
+		brief, isText := args["brief"].(string)
+		if !ok || !isText { // xbind's own brief (an update's): not this backend's to write in
+			continue
+		}
+		para := wsSlotParagraph(slots)
+		args["brief"] = wsWithSlots(brief, para)
+		amended[n] = para
+	}
+	return &cs, amended, nil
+}
+
+// wsBriefShown is a brief as the model is shown it after this backend
+// added the slot paragraph: clipped as a template's brief is, and the
+// paragraph always in view.
+func wsBriefShown(brief, para string) string {
+	shown := clip(brief, 2400)
+	if para != "" && !strings.Contains(shown, para) {
+		shown += "\n[…]\n" + para
+	}
+	return shown
+}

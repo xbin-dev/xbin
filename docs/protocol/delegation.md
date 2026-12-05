@@ -2226,8 +2226,10 @@ and its items carry, beside a change set's:
   those lines), and judged by the handler's own check when it is applied,
   after the tile exists; it is `stale` if xbind's sentence then differs or
   a warning appears that was not shown. On a tile that is still to be
-  made a plan binds http slots (to tiles and to `xbin:llm`) and starts a
-  tile agent; anything else waits until the tile exists (`400`). Lines
+  made a plan binds http slots (to tiles and to `xbin:llm`) — one its
+  template declares, or one its tile agent is still to declare (§Lines
+  that wait) — and starts a tile agent; anything else waits until the tile
+  exists (`400`). Lines
   apply in order, a line only with the lines it `needs` (`400`
   otherwise), and a failure skips the rest.
 - **`admin`** — applying the line takes an admin's rights. A line without

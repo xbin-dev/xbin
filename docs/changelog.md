@@ -62,6 +62,20 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   "declares" for both kinds ("xbin applies it by itself once the tile
   declares what you approved"), and a slot wait's "Waiting: …" row and card
   "xbin applies it once apps/bot declares the slot crm" (`waitWhat`).
+- **The workspace agent proposes a tile that uses other tiles as one plan**
+  (D279; the agent template). Its tool and prompt say to bind the slots a
+  tile's coding agent is still to add in the same plan, after its start — an
+  http interface slot for each tile it must call, the binding being the call
+  grant (`grant.add` only for a target that provides no interface, in a
+  later plan). Filing a plan, it first asks xbind's dry run which lines are
+  slot waits, and the brief of the start in that tile gains, before xbin's
+  standing lines, "Declare in this tile's xbin.json, exactly: "interfaces":
+  {"crm": {"kind": "http"}} — these are the slots your person's plan binds.
+  xbin binds each one they approved by itself once the manifest declares it
+  exactly so; until a slot is bound, calls through it fail: show that on the
+  page instead of crashing." A plan whose dry run has a line xbind can't
+  apply is no longer filed: the agent reads xbind's description and mends
+  it. The SDK's `ChangeSetWait` gains `On`, `Component` and `Slot`.
 
 ## 2026-12-01
 

@@ -4199,7 +4199,16 @@ here: cut from the old end, never reword.
     no provider and no service, so it stays true whatever the person ticks
     on the review (an http slot of no service is what every slot wait
     accepts); what each slot is for is the agent's own text. A dry run
-    that blocks a line files nothing and answers as a dry run does.
+    that blocks a line files nothing and answers as a dry run does (every
+    filing is described first now, not only one with a slot wait: a plan
+    with a dead line in front of the person was the 2026-11-17 run's
+    complaint). The prompt sat 7 bytes under its 16 KiB budget: the new
+    line ("A tile you build that calls other tiles gets an http slot bound
+    to each, in the same plan (no grant.add).") cost the tool bullet's
+    "a line that waits for the tile agent's provide" and the hook-up's
+    example (the tool's own description and the waited update say both);
+    plan_propose's description stays under its 1100 bytes with the rest of
+    the rule in its `kind` parameter.
   - **Left out:** binding a slot ahead to several providers (`providers`,
     `multi`), or with a route; a slot of another kind; letting the person
     change a binding line's provider on the review, and opening the tiles a
