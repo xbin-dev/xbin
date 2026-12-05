@@ -1435,9 +1435,17 @@ message; the phone's dock under the top bar; no sideways scroll at 360
 and 390 px. It holds the tour's drawn menus to the shell's own lines and
 order (`tileMenuItems`, `canvasMenuItems`, `modes.js`, the literals in
 `shell-tabs.js` and the agent's words), so a renamed control fails it
-until the tour says the new name. Its stills of every scene land in
-`out/welcome-<theme>-<width>-s<n>.png`; `WELCOME_VIDEO=1` also records the
-whole tour in each theme (a minute each, no assertion).
+until the tour says the new name. It holds the motion to its rules from
+inside the page, every animation frame (an init script, `WATCH`): the
+stage, the caption block and the controls keep their boxes through the
+first 2.5 s of autoplay and across every still, at 1280 and 390; no tile
+named welcome is drawn; scene 1 starts with no tile and no callout; the
+tile agent's window shows only once 90 % of the new tile's page is in
+place; the Configure tab shows while the page is part built, its key only
+dots; each still shows its control; no word of the new page is cut. Its
+stills of every scene land in `out/welcome-<theme>-<width>-s<n>.png`;
+`WELCOME_VIDEO=1` also records the whole tour in each theme (a minute
+each) and logs each scene's length.
 `deployments` drives the terminal window's Deployments panel on the static,
 org-owned `deployy` (so it needs no `--isolate`): a manager, a terminal-level
 user and a reader add `dev` with live reload attached, see the rows, the

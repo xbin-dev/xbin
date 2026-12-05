@@ -106,12 +106,18 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   chip, Ctrl+J / ⌘J).
 - **The welcome tile is rewritten** (D278; new workspaces — an existing
   one keeps its own until `bx builtin update scaffold:apps/welcome`): a
-  one-minute tour of the controls — the workspace agent's chip, asking for
-  an outcome, its approvals, a tile agent building a tile, right-click
-  menus, the layout — played once on an abstract workspace drawn in the
-  theme's tokens, with step markers, pause and replay, stills under
-  reduced motion and a phone's own drawing; its end frame offers "Open my
-  workspace agent". Then the working parts, now led by a **Workspace
+  one-minute tour of the controls in nine scenes, played once on an
+  abstract workspace drawn in the theme's tokens. It starts on an empty
+  screen: the workspace agent's chip, asking for an outcome, its
+  approvals (Create the tile, Start); the new tile, opened from the
+  sidebar, then builds itself on the screen part by part as a tile agent
+  would write it, and half-way through the person adds the CRM's address
+  and API key in the tile's own Configure tab and the numbers come in;
+  only near the end does Open show the tile agent's session, as it
+  finishes the page; then right-click menus and the layout. Step
+  markers, pause and replay, stills under reduced motion and a phone's
+  own drawing; nothing around the stage moves while it plays; its end
+  frame offers "Open my workspace agent". Then the working parts, now led by a **Workspace
   agent** note, each with a small picture that moves only under the
   pointer or focus, and the mental model below. Every note id and deep
   link (`#storage/kv`) is unchanged; the heading "the mental model" stays.

@@ -4272,7 +4272,7 @@ here: cut from the old end, never reword.
     from the person's Pause: the button keeps saying Pause while it holds,
     and a Pause pressed then pauses it (sharing the state flipped the
     button to Play out of sight, and the next press resumed a tour nobody
-    could see). It never loops. Play / Pause / Replay, eight step markers
+    could see). It never loops. Play / Pause / Replay, nine step markers
     (`aria-current="step"`, "Step 3: Ask for an outcome"), the arrow keys,
     Home and End. Every scene ends on a still that shows the control it
     teaches (the approval sheet, not its aftermath; the tab's Layout lines
@@ -4300,37 +4300,87 @@ here: cut from the old end, never reword.
     stage a long menu drops lines (never reorders them). The harness pass
     `welcome` checks the drawn menus against `tileMenuItems`,
     `canvasMenuItems`, `MODE_INFO` and the literals, and the agent's words
-    against their sources: a renamed control fails it.
-  - **The scenes, and where they depart from the brief.** (1) the
-    workspace, its parts named; (2) the chip opens the dock (Ctrl+J /
-    ⌘J); (3) an outcome typed into "Ask for an outcome…": a tile that
-    connects to the CRM and charts weekly new users per owner; (4) it
-    asks first: the request card, xbin's sheet, Create the tile, then the
-    brief's own approval and Start — a start is approved by itself in the
-    product, so the tour shows two approvals rather than pretend one; (5)
-    the tile agent's card runs, **Open** shows its session in the tile's
-    window and opens the tile on the screen (xbin places no tile an agent
-    made on a screen by itself, so the tour doesn't either), the page fills
-    in with a chart labelled "Example data" and the agent's last line says
-    the numbers are examples until the CRM's key is in the vault — the
-    brief's scene 6 (the tile agent live) is folded in here, where it
-    reads at a phone's size too; (6) right-click (or ⋯) a tile: its menu;
-    (7) the layout from the **screen tab's** menu, not the background's: on
-    a Tiled screen the background is the 8 px gutter between tiles, and the
-    tab is how a person reaches Layout there; (8) on the Canvas that left,
-    the background's menu, Open tile ▸, a tile opened. End frame: the
-    workspace at rest, Replay, and "Open my workspace agent" with the other
-    ways in beside it.
+    against their sources: a renamed control fails it. The one invented
+    page is the new tile's own (it is what a tile agent might build): a
+    few words — "New users", Dashboard and Configure, "Per week, by
+    owner", the owners' names, "Not connected. Add the CRM in
+    Configure.", CRM address, API key, Connect, Connected, Total,
+    "Updated just now" — and blocks and lines otherwise.
+  - **The scenes, and where they depart from the brief** (as reworked
+    after the owner's review of 2026-12-05, below). (1) an empty screen —
+    top bar, sidebar, dotted background, no tile, nothing named — then the
+    pointer fades in and the chip opens the dock (Ctrl+J / ⌘J); (2) an
+    outcome typed into "Ask for an outcome…": a tile that connects to the
+    CRM and charts weekly new users per owner; (3) it asks first: the
+    request card, xbin's sheet, Create the tile, then the brief's own
+    approval and Start — a start is approved by itself in the product, so
+    the tour shows two approvals rather than pretend one; between them the
+    new tile, listed under *mine*, is opened from the sidebar and appears
+    alone, filling the screen (xbin places no tile an agent made on a
+    screen by itself — `tile_create` only makes it, ws_notify.go — so the
+    person opens it; a small card's folded sidebar opens over the canvas
+    for that click); (4) the tile takes shape: its tile agent's card says
+    what it is doing ("Laying out the page", then "Needs the CRM's address
+    and API key: the tile's Configure tab") while the page builds itself
+    in the order its code would — the heading, its Dashboard and Configure
+    tabs, three stat cards still "—", the chart's frame (gridlines,
+    baseline, six week ticks), the legend, the owners' table and rows, and
+    "Not connected. Add the CRM in Configure." where the bars would be:
+    all layout, no data; (5) connect it: half-way, the person opens the
+    tile's own Configure tab, types the CRM's address and the key (dots
+    only, never characters), Connect, "Connected"; back on Dashboard the
+    bars grow from the baseline, the values replace "—", the meters fill
+    — 23 of the page's 25 parts are in place; (6) only now **Open** on the
+    card shows the tile agent's session in the tile's window, its steps
+    arriving while the last parts land (the table's total, "Updated just
+    now") and the card turns finished; its ✕ closes it; (7) right-click
+    (or ⋯) a tile: its menu; (8) the layout from the **screen tab's**
+    menu, not the background's: on a Tiled screen the background is the
+    8 px gutter between tiles, and the tab is how a person reaches Layout
+    there; (9) on the Canvas that left (one card), the background's menu,
+    Open tile ▸, a tile opened where the background was clicked. End
+    frame: the workspace at rest, Replay, and "Open my workspace agent"
+    with the other ways in beside it. About 67 s on a desk and on a phone.
+  - **The owner's review (2026-12-05), and the motion rules it set.** The
+    first version opened on a drawing of the welcome tile itself with
+    callouts outlining the parts of the screen ("a bit jank at the
+    start", and the tile nested in itself), opened the new tile's session
+    as soon as it started, had the new tile share the screen with the
+    welcome tile, and built only a bar chart — which isn't how code grows
+    a page. Now the welcome tile is never drawn on the stage (its name
+    stays in the sidebar), the tile agent is shown only once nine tenths
+    of the page is in place, and the page grows part by part, with the
+    step that connects it in the middle. The rules, checked from inside
+    the page every animation frame by the harness pass: nothing the tour
+    does moves or resizes anything outside what animates — the stage, the
+    caption block (as tall as the tallest caption at that width), the
+    step markers and the buttons (Play / Pause / Replay as wide as the
+    longest word; Next step hidden, not removed) keep their boxes from the
+    first frame to the end frame, played or stepped; inside the new tile
+    every part has its final box from the start and pops in place
+    (opacity and a scale from .92, 200 ms, ease-out, staggered; bars grow
+    with `scaleY` from the baseline), and the Configure pane takes the
+    dashboard's box; only `transform` and `opacity` animate, no bounce, no
+    blur. The tour shows once the theme's faces are loaded and starts only
+    after that first frame is painted; the pointer fades in and never
+    jumps while shown. A small card's drawing drops the legend and the
+    owners' table and stacks the Configure fields; the phone closes the
+    agent's page to open the tile from the drawer, and opens the agent's
+    page again to press Open. Where the key is kept is left unsaid:
+    docs/sdk.md has a tile's settings page post a key to its own backend,
+    which keeps it in the tile's vault, but the tour's tile is anyone's
+    to build.
   - **A phone's own drawing.** On a phone — a touch screen no wider than
     820 px (the shell is then its phone layout), or a tile under 520 px on a
     touch or phone-width screen (the app's page) — the stage draws the
     shell's phone layout — the tab row,
     one tile at a time and its switcher, the dock as the page, menus as
     bottom sheets, the sidebar as a drawer, a touch marker for the pointer
-    — and the captions say tap, press and hold, ⋯. Scenes 7 and 8 there
-    teach the tile switcher and the sidebar drawer instead: the tab's
-    Layout menu has no long-press on iOS, and a phone shows one tile at a
-    time whatever the layout. A narrow tile on a desktop (a Canvas card of
+    — and the captions say tap, press and hold, ⋯. Scenes 8 and 9 there
+    teach the sidebar drawer (another tile opened) and then the tile
+    switcher instead, which needs the two tiles: the tab's Layout menu has
+    no long-press on iOS, and a phone shows one tile at a time whatever
+    the layout. A narrow tile on a desktop (a Canvas card of
     576 × 384) keeps the desktop's drawing, its sidebar folded to its rail,
     because the controls it teaches are the desktop's; choosing by the
     tile's width alone drew a phone in a desktop's card, with phone words,
@@ -4370,4 +4420,4 @@ here: cut from the old end, never reword.
   - **Open:** in the xbin app the tour shows the browser's controls (the
     app has its own; the page says the tour shows the workspace in a
     browser only by the end frame's words); the Tiled first screen and its
-    seed are the other branch's, and this tour's scene 1 assumes it.
+    seed are the other branch's.
