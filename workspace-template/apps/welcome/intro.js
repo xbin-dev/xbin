@@ -1,11 +1,15 @@
 /**
- * intro.js — the welcome tile's tour (D278): nine short scenes of using
+ * intro.js — the welcome tile's tour (D278): twelve short scenes of using
  * the workspace, played once on the stage intro-stage.js draws, each with a
  * caption that names the control it teaches. It starts on an empty screen:
- * the person opens their agent, asks for a tile, allows it; the tile then
- * builds itself on the screen part by part, the person connects it in its
- * own Configure tab half-way, and only near the end opens its tile agent's
- * session; then the menus and the layout.
+ * the person opens their agent, asks for a tile, and reviews the one plan
+ * that makes it in xbin's own dialog; the tile then builds itself on the
+ * screen part by part, the person connects it in its own Configure tab
+ * half-way, and only near the end opens its tile agent's session. Then a
+ * second tile that uses the first: its plan binds its slots ahead, xbin
+ * applies those bindings once the tile declares them, and Send now shows
+ * the data move — pulled from new-users, pushed through slack-bridge — on
+ * the tile's Monday schedule. Then the menus and the layout.
  *
  * The workspace's one teaching animation, and it keeps to that: it plays
  * once, by itself, when the stage is mostly in view; it pauses while the
@@ -23,7 +27,7 @@
  * always name the other ways in, so a shell that doesn't know the message
  * is no dead end.
  */
-import { Stage, ASK, ADDR, KEYLEN, NEEDS, PARTS, LAID, FILLED, ROWS } from './intro-stage.js';
+import { Stage, ASK, ASK2, ADDR, KEYLEN, NEEDS, PARTS, LAID, FILLED, ROWS, BOT, SHEET, RESULTS } from './intro-stage.js';
 import { iconSvg } from '/vendor/bx-icons.js';
 
 const CANCEL = Symbol('cancelled');
@@ -50,52 +54,70 @@ class Clock {
 }
 
 // ---- the states: where each scene ends ----
-const U = { id: 'u', kind: 'user' };
+// how long a plan's results stay up before its review closes itself (agent-plan-words.js PLAN_CLOSE_MS)
+const PLAN_CLOSE_MS = 1800;
+const U1 = { id: 'u1', kind: 'user' };
 const A1 = { id: 'a1', kind: 'agent' };
-const R1 = (done) => ({ id: 'r1', kind: 'req', done });
-const B1 = (done) => ({ id: 'b1', kind: 'brief', done });
+const U2 = { id: 'u2', kind: 'user' };
+const A2 = { id: 'a2', kind: 'agent' };
+// a plan's card: proposed (no results), or decided — each line's outcome, and what its head says: how many of the
+// lines chosen were applied when the person decided, said again once the lines that waited are applied
+// (builtin-templates/agent/_backend/ws_notify.go "%d of %d changes applied")
+const PLAN = (id, res, applied) => ({ id, kind: 'plan', plan: id, ...(res ? { res, head: `${applied ?? res.filter((r) => r === 'applied').length} of ${res.length} changes applied` } : {}) });
+const P1 = PLAN('p1', RESULTS('p1'));
+const P2 = (res = RESULTS('p2')) => PLAN('p2', res, res.includes('waiting') ? RESULTS('p2').filter((r) => r === 'applied').length : undefined);
 const RUN = (status, time = '', last = '') => ({ id: 't1', kind: 'run', status, time, last });
-const ASKED = [U, A1, R1(true), B1(true)];
+const RUN2 = (status, time = '', last = '') => ({ id: 't2', kind: 'run', status, time, last });
+const ASKED = [U1, A1, P1];
+const BUILT = [...ASKED, RUN('finished')];
+const ASKED2 = [...BUILT, U2, A2];
 const ALL = PARTS.length;
 
-// the start: an empty screen — no tiles, the dock closed, nothing named
-const BASE = Object.freeze({ layout: 'tiled', tiles: [], front: '', mine: false, dock: false, chip: false,
-  comp: '', focus: false, convo: [], wait: 0, sheet: null, win: false, rows: 0, menu: null, drawer: false, callouts: [], ptr: null,
-  page: 0, note: false, pane: 'dash', fld: '', addr: '', key: 0, linked: false });
+// the start: an empty screen — no tiles, the dock closed, nothing named; slack-bridge already the person's own
+const BASE = Object.freeze({ layout: 'tiled', tiles: [], front: '', made: [], dock: false, chip: false,
+  comp: '', focus: false, convo: [], plan: null, win: false, rows: 0, menu: null, drawer: false, callouts: [], ptr: null,
+  page: 0, note: false, pane: 'dash', fld: '', addr: '', key: 0, linked: false, bot: 0, bound: 0, sheet: 0, sent: false });
 const TILE = { tiles: ['crm'], front: 'crm' };
+const TWO = { tiles: ['crm', 'wbr'], front: 'wbr' };
 
 function endStates(phone) {
   const e = [];
   e[0] = { ...BASE, dock: true, chip: true, ptr: 'chip' };
-  e[1] = { ...e[0], convo: [U], ptr: 'send' };
-  // the desktop opens the new tile from the sidebar as soon as it exists; a phone, once the agent's page is closed (scene 4)
-  e[2] = { ...e[1], convo: ASKED, mine: true, ...(phone ? {} : TILE), ptr: 'composer' };
+  e[1] = { ...e[0], convo: [U1], ptr: 'send' };
+  // a tile a plan made opens on the screen by itself once the review has closed (a phone: in front, under the agent's page)
+  e[2] = { ...e[1], convo: ASKED, made: ['crm'], ...TILE, ptr: null };
   e[3] = { ...e[2], ...TILE, page: LAID, note: true, convo: [...ASKED, RUN('working', '0:24', NEEDS)], ptr: null,
     ...(phone ? { dock: false, chip: false } : {}) };
   e[4] = { ...e[3], page: FILLED, note: false, addr: ADDR, key: KEYLEN, linked: true, convo: [...ASKED, RUN('working', '0:36', 'Drawing the chart')], ptr: 'tab-dash' };
-  e[5] = { ...e[4], page: ALL, convo: [...ASKED, RUN('finished')], ptr: phone ? null : 'open-run' };
-  e[6] = { ...e[5], dock: false, chip: false, menu: { kind: 'tile', at: 'th-crm', hot: 'm-ask' }, ptr: 'm-ask' };
-  e[7] = phone ? { ...e[6], menu: null, tiles: ['crm', 'mgr'], front: 'mgr', ptr: 'sw-mgr' }
-    : { ...e[6], menu: null, layout: 'canvas', ptr: 'tab' };
-  e[8] = phone ? { ...e[7], front: 'crm', callouts: ['switch'], ptr: 'sw-crm' }
-    : { ...e[7], tiles: ['crm', 'mgr'], ptr: 'th-mgr' };
+  e[5] = { ...e[4], page: ALL, convo: BUILT, ptr: phone ? null : 'open-run' };
+  // the second example: asked, its plan applied (its two bindings wait), wbr-bot opened beside new-users by itself
+  // (a phone: in front, once the agent's page is closed)
+  e[6] = { ...e[5], ...TWO, made: ['crm', 'wbr'], convo: [...ASKED2, P2(), RUN2('starting')], ptr: null, ...(phone ? { dock: false, chip: false } : {}) };
+  e[7] = { ...e[6], bot: BOT.length, bound: 2, convo: [...ASKED2, P2(RESULTS('p2').map(() => 'applied')), RUN2('finished')], ptr: null };
+  e[8] = { ...e[7], dock: false, chip: false, sheet: SHEET, sent: true, ptr: 'bp-send' };
+  e[9] = { ...e[8], menu: { kind: 'tile', at: 'th-wbr', hot: 'm-ask' }, ptr: 'm-ask' };
+  e[10] = phone ? { ...e[9], menu: null, tiles: ['crm', 'wbr', 'mgr'], front: 'mgr', ptr: 'sw-mgr' }
+    : { ...e[9], menu: null, layout: 'canvas', ptr: 'tab' };
+  e[11] = phone ? { ...e[10], front: 'wbr', callouts: ['switch'], ptr: 'sw-wbr' }
+    : { ...e[10], tiles: ['crm', 'wbr', 'mgr'], ptr: 'th-mgr' };
   return e;
 }
 
 // The slideshow's picture of a scene: its end, except where the control it
-// teaches is gone by then — the approval, the Configure tab, the tile
+// teaches is gone by then — a plan's review, the Configure tab, the tile
 // agent's window, the tab's Layout lines, Open tile ▸, the sidebar.
 function stillStates(phone, e) {
   const s = [...e];
-  s[2] = { ...e[1], convo: [U, A1, R1(false)], wait: 1, sheet: 'create', ptr: 'allow' };
+  s[2] = { ...e[1], convo: [U1, A1, PLAN('p1')], plan: { id: 'p1', view: 'review' }, ptr: 'plan-apply' };
   s[3] = { ...e[3] }; // the page half built, all layout: "Not connected"
   s[4] = { ...e[3], pane: 'cfg', addr: ADDR, key: KEYLEN, linked: true, ptr: 'cfg-connect' };
   s[5] = { ...e[5], win: true, rows: ROWS, ptr: phone ? 'win-x' : 'open-run' };
+  s[6] = { ...e[5], dock: true, chip: true, convo: [...ASKED2, PLAN('p2')], plan: { id: 'p2', view: 'review' }, ptr: 'plan-apply' };
   if (phone) {
-    s[7] = { ...e[6], menu: null, drawer: true, ptr: 'row-manager:l' };
+    s[10] = { ...e[9], menu: null, drawer: true, ptr: 'row-manager:l' };
   } else {
-    s[7] = { ...e[6], menu: { kind: 'tab', at: 'tab', hot: 'm-canvas' }, ptr: 'm-canvas' };
-    s[8] = { ...e[7], menu: { kind: 'canvas', at: 'bg', hot: 'm-open', sub: 'open', subOf: 'm-open', subHot: 's-manager' }, ptr: 's-manager' };
+    s[10] = { ...e[9], menu: { kind: 'tab', at: 'tab', hot: 'm-canvas' }, ptr: 'm-canvas' };
+    s[11] = { ...e[10], menu: { kind: 'canvas', at: 'bg', hot: 'm-open', sub: 'open', subOf: 'm-open', subHot: 's-manager' }, ptr: 's-manager' };
   }
   return s;
 }
@@ -105,6 +127,29 @@ function stillStates(phone, e) {
 const tapOr = (c) => (c.phone || c.touch ? 'Tap' : 'Click');
 // the tile menu button in a tile's title bar, drawn as the shell draws it
 const MORE = `<span class="gl">${iconSvg('ellipsis', { size: 16, label: 'tile menu' })}</span>`;
+
+// a plan reviewed: its card's marker opens xbin's review over everything; the pointer rests on the lines it
+// teaches, then Apply; the results show in place and the review closes itself
+async function review(t, c, id, rest, after, closed) {
+  await t.move(`rev-${id}`, 550);
+  await t.press(`rev-${id}`, tapOr(c));
+  t.set({ plan: { id, view: 'review' } });
+  await t.wait(450);
+  for (const [k, ms, hold] of rest) { await t.move(k, ms, 'l'); await t.wait(hold); }
+  await t.move('plan-apply', 450);
+  await t.press('plan-apply', tapOr(c));
+  t.set({ plan: { id, view: 'results' }, ...after });
+  await t.wait(PLAN_CLOSE_MS);
+  t.set({ plan: null, ...closed }); // (a tile the plan made opens on the screen as the review closes, listed under mine)
+}
+// a phone closes the agent's page with its button: the tile in front shows
+async function closeAgent(t) {
+  await t.move('chip', 550);
+  await t.press('chip', 'Tap');
+  t.set({ dock: false, chip: false });
+  t.ptrHide();
+}
+
 const SCENES = [
   {
     title: 'Open your agent',
@@ -132,76 +177,38 @@ const SCENES = [
       await t.wait(450);
       await t.move('send', 500);
       await t.press('send', tapOr(c));
-      t.set({ comp: '', focus: false, convo: [U], ptr: 'send' });
+      t.set({ comp: '', focus: false, convo: [U1], ptr: 'send' });
       await t.wait(1100);
     },
   },
   {
-    title: 'It asks first',
+    title: 'One plan, your review',
     cap: (c) => (c.phone
-      ? 'Each step opens xbin’s own approval first — here Create the tile, then Start. Nothing happens until you allow it.'
-      : 'It asks before it changes anything: each step opens xbin’s own approval — here Create the tile, then Start. The new tile is listed under mine in the sidebar; a click opens it.'),
+      ? 'Work that creates or connects comes as one plan, each line in xbin’s words, not the agent’s. Nothing happens before Apply.'
+      : 'Work that creates or connects comes as one plan. xbin writes every line, not the agent; tick what to apply, and nothing happens before Apply. Then the new tile opens on your screen.'),
     async run(t, c) {
-      await t.wait(500);
-      t.set({ convo: [U, A1] });
-      await t.wait(1500);
-      t.set({ convo: [U, A1, R1(false)], wait: 1 });
-      await t.wait(700);
-      await t.move('rev-r1', 600);
-      await t.press('rev-r1', tapOr(c));
-      t.set({ sheet: 'create' });
-      await t.wait(1700);
-      await t.move('allow', 500);
-      await t.press('allow', tapOr(c));
-      t.set({ sheet: null, convo: [U, A1, R1(true)], wait: 0, mine: true });
-      await t.wait(700);
-      if (!c.phone) {
-        // xbin opens no tile by itself: the person does, from the sidebar (folded to its rail on a small card)
-        if (c.narrow) {
-          await t.move('side', 600);
-          await t.press('side', 'Click');
-          t.set({ drawer: true });
-          await t.wait(450);
-        }
-        await t.move('row-crm', 700, 'l');
-        await t.press('row-crm', 'Click');
-        t.set({ drawer: false, ...TILE });
-        await t.wait(900);
-      }
-      t.set({ convo: [U, A1, R1(true), B1(false)] });
-      await t.wait(1200);
-      await t.move('rev-b1', 600);
-      await t.press('rev-b1', tapOr(c));
-      t.set({ sheet: 'start' });
-      await t.wait(1700);
-      await t.move('allow', 500);
-      await t.press('allow', tapOr(c));
-      t.set({ sheet: null, convo: ASKED, ptr: 'composer' });
-      await t.wait(600);
+      await t.wait(400);
+      t.set({ convo: [U1, A1] });
+      await t.wait(1400);
+      t.set({ convo: [U1, A1, PLAN('p1')] });
+      await t.wait(650);
+      await review(t, c, 'p1', [['plan-l1', 500, 450], ['plan-l2', 450, 650]], { convo: ASKED }, { made: ['crm'], ...TILE });
+      t.ptrHide();
+      await t.wait(1100);
     },
   },
   {
     title: 'The tile takes shape',
     cap: (c) => (c.phone
-      ? 'The agent’s button closes its page; the sidebar has the new tile under mine. Its own coding agent builds it, part by part.'
+      ? 'The agent’s button closes its page, and the new tile is in front. Its own coding agent builds it, part by part.'
       : 'The new tile’s own coding agent builds it: the page fills in part by part as it saves, and its card in the dock says what it is doing.'),
     async run(t, c) {
       t.set({ convo: [...ASKED, RUN('starting')] });
       if (c.phone) {
+        t.ptrAt('pg-body');
+        await t.wait(450);
+        await closeAgent(t);
         await t.wait(600);
-        await t.move('chip', 600);
-        await t.press('chip', 'Tap');
-        t.set({ dock: false, chip: false });
-        await t.wait(500);
-        await t.move('ham', 500);
-        await t.press('ham', 'Tap');
-        t.set({ drawer: true });
-        await t.wait(600);
-        await t.move('row-crm', 500, 'l');
-        await t.press('row-crm', 'Tap');
-        t.set({ drawer: false, ...TILE });
-        t.ptrHide();
-        await t.wait(700);
       } else {
         t.ptrHide(); // nothing to click while it builds
         await t.wait(900);
@@ -281,13 +288,102 @@ const SCENES = [
       await t.wait(220);
       t.set({ page: ALL });
       await t.wait(600);
-      t.set({ rows: ROWS, convo: [...ASKED, RUN('finished')] });
+      t.set({ rows: ROWS, convo: BUILT });
       await t.wait(1600);
       if (c.phone) t.ptrAt('pg-body');
       await t.move('win-x', 600);
       await t.press('win-x', tapOr(c));
       t.set({ win: false, rows: 0, ptr: c.phone ? null : 'open-run' });
       await t.wait(700);
+    },
+  },
+  {
+    title: 'Ask for the next one',
+    cap: () => 'A second tile that uses the first: ask the same way, review its plan, and its own agent builds it.',
+    async run(t, c) {
+      if (c.phone) {
+        t.ptrAt('pg-body');
+        await t.wait(200);
+        await t.move('chip', 550);
+        await t.press('chip', 'Tap');
+        t.set({ dock: true, chip: true });
+        await t.wait(500);
+      }
+      await t.move('composer', 600, 'l');
+      await t.press('composer', tapOr(c));
+      t.set({ focus: true });
+      for (let i = 3; i < ASK2.length; i += 3) { t.set({ comp: ASK2.slice(0, i) }); await t.wait(18); } // (the viewer knows typing by now)
+      t.set({ comp: ASK2 });
+      await t.wait(300);
+      await t.move('send', 400);
+      await t.press('send', tapOr(c));
+      t.set({ comp: '', focus: false, convo: [...BUILT, U2] });
+      await t.wait(500);
+      t.set({ convo: ASKED2 });
+      await t.wait(1300);
+      t.set({ convo: [...ASKED2, PLAN('p2')] });
+      await t.wait(500);
+      // the bindings are lines of the same plan, ahead of the slots they bind: they wait
+      await review(t, c, 'p2', [['plan-l3', 500, 450], ['plan-l4', 350, 650]], { convo: [...ASKED2, P2(), RUN2('starting')] }, { made: ['crm', 'wbr'], ...TWO });
+      if (c.phone) {
+        await t.wait(500);
+        await closeAgent(t);
+      } else t.ptrHide();
+      await t.wait(900);
+    },
+  },
+  {
+    title: 'Tiles use each other',
+    cap: (c) => (c.phone
+      ? 'A tile reaches another only through a binding you approved: these two, ahead in the plan, apply once the tile declares the slots.'
+      : 'A tile reaches another only through a binding you approved. You approved these two ahead, in the plan; xbin applies them by itself once the new tile declares exactly those slots.'),
+    async run(t, c) {
+      t.ptrHide();
+      const run = (time, last) => RUN2('working', time, last);
+      const card = (res, r) => ({ convo: [...ASKED2, P2(res), r] });
+      t.set(card(undefined, run('0:03', 'Laying out the page')));
+      await t.wait(450);
+      // its page, as its code makes it: the heading, the schedule, a row per slot it declares ("not bound"), the PDF's frame, Send now
+      for (let n = 1; n <= BOT.length; n++) { t.set({ bot: n }); await t.wait(n === 3 || n === 4 ? 280 : 200); }
+      t.set(card(undefined, run('0:19', 'Declared the crm and slack slots')));
+      await t.wait(900);
+      // xbin applies the two bindings that waited, by itself, one after the other: the rows say so, and so does the plan's card
+      const res = RESULTS('p2');
+      t.set({ bound: 1, ...card(res.map((r, i) => (i === 2 ? 'applied' : r)), run('0:21', 'Declared the crm and slack slots')) });
+      await t.wait(750);
+      t.set({ bound: 2, ...card(res.map(() => 'applied'), run('0:22', 'Declared the crm and slack slots')) });
+      await t.wait(900);
+      t.set(card(res.map(() => 'applied'), RUN2('finished')));
+      await t.wait(1500);
+    },
+  },
+  {
+    title: 'On a schedule',
+    cap: () => 'The bot reads the numbers from new-users, makes the PDF and sends it through slack-bridge, every Monday. Send now tries it.',
+    async run(t, c) {
+      if (c.phone) {
+        t.ptrAt('bp');
+        await t.wait(250);
+      } else {
+        await t.move('chip', 700);
+        await t.press('chip', 'Click');
+        t.set({ dock: false, chip: false }); // the tiles get the room
+        await t.wait(750);
+      }
+      await t.move('bp-send', 600);
+      await t.press('bp-send', tapOr(c));
+      // pulled: new-users' numbers, through the crm binding (a phone shows one tile: the row lights)
+      if (!c.phone) { t.pulse('pg-chart', 'bp-crm', 650); await t.wait(560); }
+      t.flash('bp-crm');
+      await t.wait(300);
+      for (let i = 1; i <= SHEET; i++) { t.set({ sheet: i }); await t.wait(90); } // the PDF, made
+      await t.wait(250);
+      // pushed: through the slack binding, to slack-bridge (not open: its row in the sidebar answers)
+      t.flash('bp-slack');
+      if (!c.phone && !c.narrow) { t.pulse('bp-slack', 'row-slack', 700); await t.wait(620); t.flash('row-slack'); }
+      await t.wait(380);
+      t.set({ sent: true, ptr: 'bp-send' });
+      await t.wait(1700);
     },
   },
   {
@@ -299,25 +395,16 @@ const SCENES = [
         ? `Tap ${MORE} in a tile’s title bar for the tile’s menu: terminal, logs, source, proposals, Open full page, Ask my agent about this tile.`
         : `Right-click a tile (or ${MORE} in its title bar) for its controls: terminal, logs, source, proposals, Open full page, Ask my agent about this tile.`),
     async run(t, c) {
-      if (!c.phone) {
-        await t.move('chip', 800);
-        await t.press('chip', 'Click');
-        t.set({ dock: false, chip: false });
-        await t.wait(800);
-      } else {
-        t.ptrAt('pg-body');
-        await t.wait(250);
-      }
-      const at = c.touch && !c.phone ? 'more-crm' : 'th-crm'; // a tablet: the tile menu button (no long-press on a wide screen)
-      await t.move(at, 700, at === 'th-crm' ? 'l' : undefined);
+      const at = c.touch && !c.phone ? 'more-wbr' : 'th-wbr'; // a tablet: the tile menu button (no long-press on a wide screen)
+      await t.move(at, 700, at === 'th-wbr' ? 'l' : undefined);
       if (c.phone) await t.hold(at); else await t.press(at, c.touch ? 'Tap' : 'Right-click');
-      t.set({ menu: { kind: 'tile', at: 'th-crm' } });
-      await t.wait(700);
-      for (const q of ['m-terminal', 'm-logs', 'm-source', 'm-proposals']) { await t.move(q, 260); t.hot(q); await t.wait(240); }
-      await t.move('m-ask', 650);
+      t.set({ menu: { kind: 'tile', at: 'th-wbr' } });
+      await t.wait(650);
+      for (const q of ['m-terminal', 'm-logs', 'm-source', 'm-proposals']) { await t.move(q, 240); t.hot(q); await t.wait(220); }
+      await t.move('m-ask', 600);
       t.hot('m-ask');
       t.set({ ptr: 'm-ask' });
-      await t.wait(1700);
+      await t.wait(1500);
     },
   },
   {
@@ -328,31 +415,31 @@ const SCENES = [
       : 'Right-click the screen’s tab to change its layout: Canvas, Fixed width, Document or Tiled. A new screen starts Tiled.'),
     async run(t, c) {
       t.set({ menu: null });
-      await t.wait(500);
+      await t.wait(450);
       if (c.phone) {
-        await t.move('ham', 700);
+        await t.move('ham', 650);
         await t.press('ham', 'Tap');
         t.set({ drawer: true });
-        await t.wait(1000);
-        await t.move('row-manager', 600, 'l');
+        await t.wait(900);
+        await t.move('row-manager', 550, 'l');
         await t.press('row-manager', 'Tap');
-        t.set({ drawer: false, tiles: ['crm', 'mgr'], front: 'mgr', ptr: 'sw-mgr' });
+        t.set({ drawer: false, tiles: ['crm', 'wbr', 'mgr'], front: 'mgr', ptr: 'sw-mgr' });
         t.ptrHide(); // (a finger lifts: nothing points at the drawer gone)
-        await t.wait(1700);
+        await t.wait(1500);
         return;
       }
-      await t.move('tab', 800);
+      await t.move('tab', 750);
       await t.press('tab', 'Right-click');
       t.set({ menu: { kind: 'tab', at: 'tab' } });
-      await t.wait(900);
-      await t.move('m-canvas', 600);
+      await t.wait(850);
+      await t.move('m-canvas', 550);
       t.hot('m-canvas');
-      await t.wait(550);
+      await t.wait(500);
       await t.press('m-canvas', 'Click');
       t.set({ menu: null, layout: 'canvas', ptr: 'tab' });
       await t.wait(500);
-      await t.move('tab', 500);
-      await t.wait(1100);
+      await t.move('tab', 450);
+      await t.wait(1000);
     },
   },
   {
@@ -363,35 +450,35 @@ const SCENES = [
       : 'Right-click the background to open another tile, create one or start a new screen. A tile’s menu has the same lines under “workspace”.'),
     async run(t, c) {
       if (c.phone) {
-        await t.move('sw-crm', 700);
+        await t.move('sw-crm', 650);
         await t.press('sw-crm', 'Tap');
         t.set({ front: 'crm' });
-        await t.wait(1000);
-        await t.move('sw-mgr', 500);
+        await t.wait(900);
+        await t.move('sw-mgr', 450);
         await t.press('sw-mgr', 'Tap');
         t.set({ front: 'mgr' });
-        await t.wait(900);
-        await t.move('sw-crm', 500);
-        await t.press('sw-crm', 'Tap');
-        t.set({ front: 'crm', callouts: ['switch'], ptr: 'sw-crm' });
-        await t.wait(1800);
+        await t.wait(800);
+        await t.move('sw-wbr', 450);
+        await t.press('sw-wbr', 'Tap');
+        t.set({ front: 'wbr', callouts: ['switch'], ptr: 'sw-wbr' });
+        await t.wait(1700);
         return;
       }
-      await t.move('bg', 900);
+      await t.move('bg', 850);
       await t.press('bg', 'Right-click');
       t.set({ menu: { kind: 'canvas', at: 'bg' } });
-      await t.wait(900);
+      await t.wait(850);
       await t.move('m-open', 500);
       t.set({ menu: { kind: 'canvas', at: 'bg', hot: 'm-open', sub: 'open', subOf: 'm-open' } });
-      await t.wait(900);
-      await t.move('s-manager', 600);
+      await t.wait(850);
+      await t.move('s-manager', 550);
       t.set({ menu: { ...t.S().menu, subHot: 's-manager' } });
-      await t.wait(500);
+      await t.wait(450);
       await t.press('s-manager', 'Click');
-      t.set({ menu: null, tiles: ['crm', 'mgr'], ptr: 'th-mgr' });
+      t.set({ menu: null, tiles: ['crm', 'wbr', 'mgr'], ptr: 'th-mgr' });
       await t.wait(500);
       await t.move('th-mgr', 500, 'l');
-      await t.wait(1300);
+      await t.wait(1200);
     },
   },
 ];
@@ -412,7 +499,7 @@ class Tour {
   constructor(root) {
     this.root = root;
     root.innerHTML = `<div class="tour-stage"></div>
-      <div class="tour-cap" aria-live="polite"><span class="step"></span><p></p><p class="measure" aria-hidden="true"></p></div>
+      <div class="tour-cap" aria-live="polite"><span class="step"></span><div class="caps"><p></p>${SCENES.map(() => '<p class="ghost" aria-hidden="true"></p>').join('')}</div></div>
       <div class="tour-ctl">
         <button type="button" class="play" data-play><span class="ic"></span><span class="lbl"><span></span></span></button>
         <div class="steps" role="group" aria-label="Steps of the tour">${SCENES.map((s, i) => `<button type="button" class="st" data-step="${i}">${i + 1}</button>`).join('')}</div>
@@ -443,11 +530,14 @@ class Tour {
       root.classList.add('ready');
       return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     });
-    document.fonts?.addEventListener?.('loadingdone', () => this._reserve()); // (a face later than the 3 s wait)
+    document.fonts?.addEventListener?.('loadingdone', () => { this._reserve(); this.stage.refit(); }); // (a face later than the 3 s wait)
     this._wire();
   }
 
   ctx() { return { phone: this.stage.phone, narrow: this.stage.narrow, touch: this.coarse.matches }; }
+
+  // what the welcome harness pass drives (docs/maintenance.md, UI harness): a scene's end drawn as it is, and back
+  testApi() { return { end: (i) => this._ends[i], draw: (S) => this.stage.render(S, true), back: () => this.still(this.i, false) }; }
 
   // the first frame, until the person or the tour moves on: scene 1's start (an empty screen) where the
   // tour will play by itself — its first frame then is the one already shown; scene 1's still under reduced motion
@@ -485,6 +575,8 @@ class Tour {
       wait: (ms) => tour.clock.sleep(ms),
       ptrAt: (k) => tour._ptrAt(k),
       ptrHide: () => tour.ptr.classList.remove('on'), // it fades out where it is
+      pulse: (from, to, ms) => st.pulse(from, to, ms),
+      flash: (k) => st.flash(k),
       async move(k, ms = 600, at) {
         const to = st.point(k, at), from = tour._ptr || to;
         tour.ptr.classList.add('on');
@@ -560,13 +652,15 @@ class Tour {
   }
 
   // The caption block keeps one height from the first frame to the last: the
-  // tallest caption of this drawing, at this width (nothing under it moves).
+  // tallest caption of this drawing — every caption sits, unseen, in the same
+  // grid cell as the one shown, so the height follows the width in the same
+  // frame (measured by script, a new width showed the old height for a frame).
   _reserve() {
-    const p = this.root.querySelector('.tour-cap p:not(.measure)'), m = this.root.querySelector('.tour-cap .measure'), c = this.ctx();
-    let h = 0;
-    for (const s of SCENES) { m.innerHTML = `<b>${(c.phone && s.titlePhone) || s.title}.</b> ${s.cap(c)}`; h = Math.max(h, m.offsetHeight); }
-    m.textContent = '';
-    p.style.minHeight = h ? `${h}px` : '';
+    const c = this.ctx();
+    this.root.querySelectorAll('.tour-cap .ghost').forEach((g, i) => {
+      const s = SCENES[i];
+      g.innerHTML = `<b>${(c.phone && s.titlePhone) || s.title}.</b> ${s.cap(c)}`;
+    });
   }
 
   _controls() {
