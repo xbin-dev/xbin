@@ -12,6 +12,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-05
 
+- app tunnel: the iroh sidecar is built with `pin-project-lite` 0.2.19 (its
+  author withdrew 0.2.17 from crates.io; no advisory names it). Nothing to
+  do: the sidecar is embedded in xbind.
+
 - **Agent template: the page follows an un-shared conversation home even
   when it missed the event that said so.** A hosted conversation its host
   un-shares is back at the shared instance and moves on into its owner's
