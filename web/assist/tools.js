@@ -38,7 +38,8 @@ export const TOOL_LIMITS = Object.freeze({
 
 const S = (description) => ({ type: 'string', description });
 const I = (description) => ({ type: 'integer', description });
-const fn = (name, description, properties, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
+// (an empty `required` is left out: some servers that take the OpenAI wire refuse one)
+const fn = (name, description, properties, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, ...(required.length ? { required } : {}) } } });
 
 /** TOOL_DEFS: the tools as sent (OpenAI's function tools; plain JSON Schema any compatible server takes). */
 export const TOOL_DEFS = Object.freeze([

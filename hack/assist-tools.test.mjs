@@ -22,6 +22,7 @@ test('the tools as sent: four functions with plain JSON Schema parameters', () =
     assert.ok(!JSON.stringify(t).includes('additionalProperties'), 'nothing a strict server may refuse');
   }
   assert.deepEqual(TOOL_DEFS[2].function.parameters.required, ['path', 'old_text', 'new_text']);
+  assert.ok(!('required' in TOOL_DEFS[0].function.parameters), 'no empty required list');
 });
 
 test('list_files: sorted, sizes, dir and match, the cap said', async () => {
