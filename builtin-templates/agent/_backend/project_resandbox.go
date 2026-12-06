@@ -464,33 +464,6 @@ func retrySandboxJob(w http.ResponseWriter, p *Project, c who, spec sandboxNew) 
 	xbin.WriteJSON(w, http.StatusAccepted, map[string]any{"project": projAg().db.projectView(p, projAg().db.projectLevel(c, p.ID)), "jobs": jobs, "gone": false, "new": spec})
 }
 
-// retrySandboxJob: the project's sandbox job queued again for the sandbox
-// still waiting to be made (spec) — what POST /projects/{pid}/warm queues
-// too. One already queued or at work (a double click) is answered as it is.
-func retrySandboxJob(w http.ResponseWriter, p *Project, c who, spec sandboxNew) {
-	var jobs []*ProjectJob
-	err := projAg().db.Tx(func(t *DB) error {
-		if j := t.liveJob(p.ID, 0, "", pjSandbox); j != nil {
-			jobs = append(jobs, j)
-			return nil
-		}
-		j, err := t.queueJob(p.ID, 0, "", pjSandbox, c.tag(), 0)
-		if err != nil {
-			return err
-		}
-		jobs = append(jobs, j)
-		addProjectEvent(t, p.ID, 0, pevNote, map[string]any{"text": "the project's workspace is tried again with the same settings", "by": c.tag()}, false, "")
-		emitProject(t, p.ID, "project", 0)
-		return nil
-	})
-	if err != nil {
-		writeProjErr(w, err)
-		return
-	}
-	p, _ = projAg().db.getProject(p.ID)
-	xbin.WriteJSON(w, http.StatusAccepted, map[string]any{"project": projAg().db.projectView(p, projAg().db.projectLevel(c, p.ID)), "jobs": jobs, "gone": false, "new": spec})
-}
-
 // errRecreateBusy: a recreate refused as busy, found inside its transaction.
 type errRecreateBusy string
 
