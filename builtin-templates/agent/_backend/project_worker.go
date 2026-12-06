@@ -346,6 +346,9 @@ func (w *projWorker) claim(j *ProjectJob) bool {
 		res, err := t.q.Exec(`UPDATE project_jobs SET state='running', epoch=?, updated_ms=? WHERE id=? AND state IN ('queued','waiting')`,
 			epoch, nowMs(), j.ID)
 		ok = err == nil && rowsAffected(res) == 1
+		if ok && j.Task == 0 && (j.Kind == pjSandbox || j.Kind == pjRepo) {
+			emitProject(t, j.Project, "job", 0) // the page's workspace line: queued → creating
+		}
 		return err
 	})
 	j.Epoch = epoch

@@ -10,6 +10,17 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-06
+
+- **Agent template: a project page says what its workspace is doing.**
+  After a project was created the page showed nothing while its sandbox was
+  made — often minutes — and then a task or a failure. `GET /projects/{pid}`
+  now carries `workspace` (`state` pending / queued / creating / ready /
+  failed, `since`, `step`, `waiting`), derived from the project's sandbox
+  and repo jobs, and the page shows "creating the project workspace…
+  3m 10s", then "workspace ready", with a placeholder card for the starter
+  task in Queued until it is made. A new field: nothing to do.
+
 ## 2026-12-05
 
 - app tunnel: the iroh sidecar is built with `pin-project-lite` 0.2.19 (its

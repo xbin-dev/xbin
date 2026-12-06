@@ -810,3 +810,20 @@ test('"Open PR": probed once per home, a 404 of the mux hides it', async () => {
   await assert.rejects(pj.taskAction(101, 'pr', {}), (e) => e.status === 404);
   assert.equal(pj.prRouteAt('', 101), false, 'the route is gone: hidden');
 });
+
+test('the project workspace line and the starter placeholder', async () => {
+  const P = await import(new URL('model/project-workspace.js', TPL));
+  const now = 10_000_000;
+  const creating = { state: 'creating', since: now - 190_000, step: 'sandbox', waiting: 'Clone, build and run the tests' };
+  assert.equal(P.workspaceWords(creating, now).text, 'creating the project workspace… 3m 10s');
+  assert.equal(P.workspaceWords({ ...creating, state: 'queued' }, now).text, 'waiting to create the project workspace… 3m 10s');
+  assert.equal(P.workspaceWords({ state: 'ready' }, now).text, 'workspace ready');
+  assert.equal(P.workspaceWords(undefined, now), null);
+  const ph = P.placeholderTask(creating);
+  assert.equal(ph.title, 'Clone, build and run the tests');
+  assert.equal(W.cardWords(ph).state.text, 'waiting for the project workspace');
+  const cols = W.columns([ph]);
+  assert.deepEqual(cols[0].tasks.map((t) => t.placeholder), [true], 'in Queued');
+  assert.equal(P.placeholderTask({ state: 'failed', waiting: 'x' }), null);
+  assert.equal(P.placeholderTask({ state: 'creating' }), null, 'no starter wanted: nothing to show');
+});

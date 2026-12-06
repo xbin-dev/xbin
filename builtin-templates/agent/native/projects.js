@@ -54,6 +54,7 @@ import { ext } from './ext.js';
 import { ctx, ui, push, top, when } from './ui.js';
 import { can, agentChoices, pinWords, PINNED } from '../model/projects.js';
 import { cardWords, issueWords, prWords, settleActions, DELIVERS } from '../model/project-task.js';
+import { workspaceWords } from '../model/project-workspace.js';
 import { projectFeed, feedWords, COORD_EMPTY, COORD_TAIL } from '../model/project-feed.js';
 import { projectOverview, coordPlaceholder, coordWords, fmtTokens } from '../model/project-overview.js';
 import { overviewOf, statusTpl, agentWords, coordBadge, goalTpl, aboutSheet } from './project-status.js';
@@ -208,6 +209,7 @@ function projectTpl(s) {
       <field kind="search" placeholder="Find a task" submit="search" value=${p.filter.q} @submit=${(e) => p.setFilter({ q: e.value || '' })}
         @change=${(e) => { if ((e.value || '') !== p.filter.q) p.setFilter({ q: e.value || '' }); }}/></section>
     ${list.err ? html`<section><notice tone="danger" text=${list.err}/></section>` : nothing}
+    ${workspaceRow(pv)}
     ${repeat(p.board(pv.id), (col) => col.key, (col) => html`<section title=${`${col.title}${col.tasks.length ? ` (${col.tasks.length})` : ''}`}>
       ${col.tasks.length ? repeat(col.tasks, (t) => t.n, (t) => taskRow(pv, t, c, ov)) : html`<empty text="none"/>`}
     </section>`)}
@@ -223,6 +225,12 @@ function projectTpl(s) {
   </screen>`;
 }
 
+// the workspace line (model/project-workspace.js): what the project's workspace is doing, while it is made and after
+function workspaceRow(pv) {
+  const w = workspaceWords(pv.workspace);
+  return w ? html`<section><row title=${w.text} icon=${w.tone === 'ok' ? 'check' : w.tone === 'bad' ? 'warning' : 'clock'} tone=${TONE[w.tone] || nothing}/></section>` : nothing;
+}
+
 // a task's row: a tap opens its conversation (whose More menu comes back here);
 // its agent from the overview (ov), else a coding agent's name. D272: the badge says "to settle"
 // while its coordinator decides, or what it is blocked on; a done task's line of what it delivered
@@ -232,10 +240,10 @@ function taskRow(pv, t, c, ov) {
   const w = cardWords(t);
   const lead = w.settle.result ? `done: ${w.settle.result}` : w.settle.needs ? `needs you: ${w.settle.needs}` : w.state.text;
   const sub = [lead, w.branch ? `branch ${w.branch}` : '', ...w.prs.map(prWords), agentWords(ov, t.n) || w.agent, w.size ? 'big' : '', ...(ext.card(t) || [])].filter(Boolean).join(' · ');
-  const open = !['merged', 'closed', 'done', 'deleted'].includes(t.phase) && !['cancelled', 'failed'].includes(t.state);
+  const open = !t.placeholder && !['merged', 'closed', 'done', 'deleted'].includes(t.phase) && !['cancelled', 'failed'].includes(t.state);
   const acts = settleActions(t, c.act);
   const badge = w.settle.marker || (w.blocked && w.blocked.words) || '';
-  return html`<row title=${`${w.n} ${w.title}`} subtitle=${sub} badge=${badge || nothing} tone=${TONE[w.state.tone] || nothing} ?disabled=${!t.run} nav @tap=${() => { if (t.run) ctx.app.select(t.run); }}>
+  return html`<row title=${`${w.n} ${w.title}`.trim()} subtitle=${sub} badge=${badge || nothing} tone=${TONE[w.state.tone] || nothing} ?disabled=${!t.run} nav @tap=${() => { if (t.run) ctx.app.select(t.run); }}>
     ${c.act && (open || acts.open || acts.followUp) ? html`<actions>
       ${acts.done ? html`<button icon="check" @tap=${() => pj().settleTask(pv.id, t.run, 'done')}>Done</button>` : nothing}
       ${acts.open ? html`<button icon="refresh" @tap=${() => backToWork(pv.id, t.run)}>Back to work</button>` : nothing}
