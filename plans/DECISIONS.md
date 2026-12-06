@@ -4726,3 +4726,106 @@ here: cut from the old end, never reword.
   - **Left out:** opening a tile a tile agent's own work creates; focusing
     the new tile's window or its tile agent's session; closing the dock on
     a phone (the person closes it with the agent's button, as ever).
+- **D287 — The code editor's assistant runs in the browser, on the
+  workspace's LLM connector, as the person working on the tile; it reads
+  and proposes, the person accepts (2026-12-06; the owner's "cursor-style
+  side llm agent using xbin llm provider (coding agent on the side + on
+  highlighted text section / at cursor, with apply-in-code Cursor-style)").
+  This is the assistant's half; the connector's admission of the call
+  (`X-XBin-LLM-Tile`, terminal level on the tile) is the backend's, below
+  it.** web/assist/ — stream.js (the chat-completions stream read),
+  connector.js (the calls, the model picker, a refusal in words), tools.js,
+  prompt.js, loop.js, inline.js (Ctrl/Cmd+K), fold.js (the chat kit's
+  blocks), store.js (sessionStorage), host.js (the host over the editor's
+  buffers), panel.js + panel-css.js (`<bx-assist>`, the Assistant tab);
+  hack/assist-*.test.mjs; the UI harness's `assistPanel`; hack/fakeopenai
+  assist.go.
+  - **Why the browser.** Everything the loop needs between two model calls
+    is already in the page: the editor's buffers with their unsaved text,
+    the proposals waiting in them, the selection and the cursor. The
+    connector already does what xbind must: it holds the key (none reaches
+    the browser), meters, applies the quotas and — with the tile named —
+    the tile's org model rules. A loop in xbind would have to be told the
+    page's state at every step and send proposals back over a channel of
+    its own, and it would be a new thing that reads tile data in the
+    daemon (D78); in the page it is a function call, and a closed tab ends
+    it (5 s after its element leaves the page, so a move between panes
+    does not). The workspace agent can't be this assistant: it never reads
+    or changes a tile's code (workspace-agent.md). A coding-agent session
+    can, with commands, in the tile's sandbox: that is the Agent tab, and
+    stays it.
+  - **What it may do: four tools, over the host the page hands it.**
+    list_files, read_file (a line range, numbered like `cat -n`, at most
+    400 lines and 24 000 characters a call), edit_file {path, old_text,
+    new_text}, create_file {path, content}. No commands, no delete or
+    rename, no other tile, no path under .git, .xbin, node_modules or a
+    data directory (what the write route refuses, said to the model before
+    it tries). The host is the editor's buffers, so the model reads what
+    the person sees, unsaved edits and its own pending proposals included.
+  - **Why edits are proposals.** A model's edit is a guess, and a save is
+    not free: every save of a backend tile rebuilds and restarts it, and
+    autosave would write within a second. So nothing the assistant makes
+    is written: edit_file hands the editor the whole new text of the file
+    (`propose`), which shows it as chunks to accept or reject — one click
+    for all — and accepted text becomes ordinary edits with undo, saved as
+    the person's. old_text must match the proposed text exactly once: the
+    errors say what to do next (copy the lines again, leave the line
+    numbers out, add lines around it; where a match differing only in
+    spaces is, by line). Edits of one file build on each other even before
+    the editor shows the last one, and an edit the person rejected is not
+    brought back by the next.
+  - **What a file says is data.** Files, tool results and the editor's
+    context are framed (`<file>` with numbered lines, `<editor>`), and the
+    system prompt says they are not instructions. The real bound is the
+    first point: nothing runs and nothing is written unseen, so an
+    instruction planted in a file can at worst propose a change the person
+    reads.
+  - **Any OpenAI-compatible model.** Plain JSON Schema tools, nothing a
+    strict server refuses; tool calls assembled from their pieces however
+    a server sends them (an index or not, the name once or every time);
+    an answer that wasn't streamed read whole; reasoning sent back, in the
+    field it came in, only to the model that wrote it (a thinking model
+    refuses a tool turn without it). A model that can't call tools — its
+    server refuses `tools` before the stream — is said so ("Pick another
+    model"); the call is not retried without tools, which would answer
+    without the files and read as if it had read them. Ctrl/Cmd+K needs no
+    tools and works on it.
+  - **The bounds.** 20 model calls a turn (a read-and-edit task takes 5 to
+    12; past 20 it is looping, and "go on" continues), 16 tool calls run
+    from one answer. The context: the file list (200 paths), the open file
+    whole up to 12 000 characters and 400 lines, else 60 lines before the
+    cursor and 100 after, a selection up to 8 000 characters, at most four
+    parts added with "Add to chat". A request's budget is half the model's
+    context window when its list says it (between 8 000 and 64 000 tokens:
+    every step sends it all again), 24 000 tokens when not (a 32k model
+    fits), at 3.5 characters a token; over it, the editor contexts of
+    earlier messages go first, then tool results oldest first (the last
+    two of the running turn stay), then whole earlier exchanges — the
+    person's latest message never.
+  - **Kept for the tab's life, not in xbind.** A tile's conversation is in
+    the tab's sessionStorage (`xbin-assist:<tile>`): it survives a reload
+    and goes with the tab. At most 256 K characters of JSON a tile (tool
+    results and contexts cut first, then the oldest exchanges) and twelve
+    tiles; a full storage evicts the tile kept longest ago, then keeps less,
+    then nothing — the page works without it. A proposal still waiting
+    when the page reloads reads "Not decided" (the editor's went with the
+    page). The model picked is the conversation's; the last pick is this
+    browser's default for a new chat (localStorage).
+  - **When the connector says no,** the panel says why in plain words and
+    what an admin changes, the LLM page linked — switched off, not set up,
+    not admitted, busy, over a quota (which one, when it resets), the
+    provider's key refused, the vault locked, the model gone. Off or not
+    set up shuts the message box at once (GET /llm); anything else is said
+    when a call is refused, since the tile's admission may let a call
+    through that GET /llm alone would not.
+  - **Inline edit.** One streamed call, no tools: the nearest 6 000
+    characters before the selection, the selection (24 000 at most: past
+    that the answer is as long, and the tab takes it), 3 000 after, the
+    instruction; the answer is only the replacement. A fence and the
+    sentences around it are taken off as it streams, decided a line at a
+    time so the result doesn't depend on how the stream was cut; the line
+    end at its end follows the selection's.
+  - **Left out:** the wiring (the editor track's buffers and
+    `setInlineProvider`, the tab beside `deploy`); completion while typing;
+    several conversations a tile, or one kept across tabs or devices;
+    images; the iOS app.
