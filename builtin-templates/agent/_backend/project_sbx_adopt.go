@@ -88,8 +88,10 @@ func adoptMade(ctx context.Context, conn *sbxConn, p *Project, made string) (*sb
 	return nil, nil
 }
 
-func addTwins(pid int64, refs []string) {
-	d := projAg().db
+func addTwins(pid int64, refs []string) { addTwinsAt(projAg().db, pid, refs) }
+
+// addTwinsAt queues refs as p's twins in d (a transaction's, or the store).
+func addTwinsAt(d *DB, pid int64, refs []string) {
 	var have []string
 	_ = json.Unmarshal([]byte(d.getSetting(twinsKey(pid))), &have)
 	seen := map[string]bool{}

@@ -107,7 +107,7 @@ conversation.
 | `GET /projects/{pid}/status` | V | — | `ProjectStatus` — its `sandbox.gone` says the manager has no such sandbox (§Recreating the sandbox) |
 | `GET /projects/{pid}/overview?range=day\|week` | V | — | `Overview` — the page's status strip and its cards in one read (below) |
 | `POST /projects/{pid}/warm` | P | — | **202** `{jobs}`: start the sandbox, fetch the repos, renew credentials — for a project whose sandbox could not be made, its sandbox job again (§Recreating the sandbox) |
-| `POST /projects/{pid}/sandbox/recreate` | O | `{new?: {provider, image?, size?, egress?}, force?}` | **202** `{project, jobs, gone, new}`: a new workspace sandbox (§Recreating the sandbox) — for a project whose sandbox could not be made, without `new` or with the same settings, its sandbox job again with the same `clientId` (a retry); **409** "the project's sandbox is being made" while its sandbox job is queued or at work; **409** `refusal: "exists"` when the old one is still there and `force` isn't said, **502** `refusal: "unavailable"` when its manager can't say; **409** `refusal: "busy"` while a project job is at work, a task's turn is at work in a sandbox still there (force or not: it would go on there, its unpushed work lost), or the project changed meanwhile (a second recreate at once); **409** for a team project's definition |
+| `POST /projects/{pid}/sandbox/recreate` | O | `{new?: {provider, image?, size?, egress?}, force?}` | **202** `{project, jobs, gone, new}`: a new workspace sandbox (§Recreating the sandbox), with the old one's settings or as `new` says — **400** for a `new` its manager doesn't offer — for a project whose sandbox could not be made, without `new` or with the same settings, its sandbox job again with the same `clientId` (a retry); **409** "the project's sandbox is being made" while its sandbox job is queued or at work; **409** `refusal: "exists"` when the old one is still there and `force` isn't said, **502** `refusal: "unavailable"` when its manager can't say; **409** `refusal: "busy"` while a project job is at work, a task's turn is at work in a sandbox still there (force or not: it would go on there, its unpushed work lost), or the project changed meanwhile (a second recreate at once); **409** for a team project's definition |
 | `GET /projects/{pid}/issues?repo=&q=&state=&labels=&cursor=` | V | — | the provider's page of issues of one of the project's repos (bodies clipped to 2 KiB; untrusted text) |
 | `GET /projects/{pid}/tasks?col=&phase=&q=&mine=1&cursor=&limit=` | V | — | `{items: [TaskView], next}` |
 | `POST /projects/{pid}/tasks` | P | `TaskSpec` | **201** `{task: TaskView, run}` |
@@ -421,7 +421,9 @@ its `TaskView` with `park`. (`task` stays the pinned task.)
 **Status** (`GET /projects/{pid}/status`):
 
 ```jsonc
-{"sandbox": {"ref": "…", "name": "web", "state": "running", "workdir": "/work", "shared": false},
+{"sandbox": {"ref": "…", "name": "web", "state": "running", "workdir": "/work", "shared": false,
+             "provider": "apps/coding-sandbox", "image": "base", "size": "small", "egress": "internet"},
+ // provider, image, size, egress: its settings (§Recreating the sandbox) — absent when not known
  "repos": [{"slug": "web", "state": "ready", "fetchedMs": …, "head": "…", "protected": false, "error": ""}],
  "creds": [{"sandbox": "…", "host": "github.com", "identity": "person", "login": "alice", "state": "live", "expiresMs": …}],
  "jobs": [ProjectJob…],                 // live ones and the last 20 finished
@@ -631,8 +633,15 @@ lost it, or it was deleted outside the agent; the status says `sandbox.gone`
 and its jobs fail "no such sandbox" — never comes back by itself: the
 sandbox job only opens the one the project names. Its owner recreates it
 (`POST /projects/{pid}/sandbox/recreate`; Settings → Recreate sandbox): a
-new sandbox on the same manager with its defaults (internet egress where it
-offers it), or as `new` says. The project forgets what lived in the old
+new sandbox with the settings of the one it replaces — the old sandbox's
+own while its manager still has it, else the ones the project kept (below)
+— or as `new` says: a manager bound to the agent, and an image, a size and
+an egress that manager offers (checked against its hello when it answers:
+**400** naming the field, `new.size: … has no size "xl" — it has small,
+large`; omitted ones are its defaults, internet egress where it offers
+it). A kept setting the manager no longer offers falls back to its
+default. The answer's `new` is what the new sandbox is asked for; the
+project's note says it too. The project forgets what lived in the old
 one — `P`, its repos' bases (an adopted repo becomes a base of the
 project's own), its fork base, its tasks' checkouts — and the jobs that
 waited to act there fail "superseded"; the sandbox job makes the new one
@@ -652,8 +661,20 @@ waiting — is **retried**, not recreated: without `new`, or with the same
 settings, the route queues its sandbox job again (as `POST …/warm` does)
 with the same generation, so the same `clientId` — a create whose answer
 was lost is taken up, never made twice. Other settings make a new
-generation, as above. Only while that job is queued or at work is the
-answer **409** "the project's sandbox is being made".
+generation, as above (and what the failed generation may have made — a
+create whose answer was lost — is deleted, never left at the manager).
+Only while that job is queued or at work is the answer **409** "the
+project's sandbox is being made".
+
+**The sandbox's settings** — its manager, image, size and egress — are
+kept by the project: its sandbox job records them as the manager says them
+each time it opens the sandbox (a size changed at the manager too), and the
+settings a sandbox still to be made waits with are the ones asked for. The
+status's `sandbox` says them (`provider`, `image`, `size`, `egress`: the
+manager's word while it has the sandbox, else the kept ones); Settings
+shows them and its Recreate form starts from them. A project from before
+this was kept knows its manager only (from its ref) until its sandbox job
+next runs — Warm, or a recreate. A project deleted forgets them.
 
 **The workspace gate.** A task's turn waits until its workspace is ready.
 Its conversation is parked — `sleeping` while it is being prepared (or its
