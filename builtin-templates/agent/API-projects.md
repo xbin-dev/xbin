@@ -408,7 +408,9 @@ its `TaskView` with `park`. (`task` stays the pinned task.)
  "creds": [{"sandbox": "…", "host": "github.com", "identity": "person", "login": "alice", "state": "live", "expiresMs": …}],
  "jobs": [ProjectJob…],                 // live ones and the last 20 finished
  "slots": {"used": 2, "max": 3},
- "warnings": [{"kind": "unprotected", "repo": "acme/web", "text": "…"}]}
+ "warnings": [{"kind": "unprotected", "repo": "acme/web", "text": "…"}],
+ "workspace": {"failed": true, "text": "couldn't create the project's workspace. Retry to try again", "detail": "<the manager's own words>"}}
+ // workspace: only while the project has no sandbox and its sandbox job failed; Retry = POST …/sandbox/recreate
 ```
 
 Credentials show their metadata only — never a token. A `slots` warning

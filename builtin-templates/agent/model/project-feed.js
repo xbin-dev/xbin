@@ -60,6 +60,7 @@ export function feedWords(ev) {
   return {
     id: ev.id, n: ev.n || 0, kind: ev.kind, label, tone,
     text: plain(body.text || body.title || ''),
+    detail: plain(body.detail || '', 4000),
     by: plain(body.by || '', 60),
     url: httpsUrl(body.url),
     when: ev.created || 0,

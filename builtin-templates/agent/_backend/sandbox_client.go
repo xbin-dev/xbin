@@ -116,6 +116,61 @@ func (e *sbxError) Error() string {
 	return b.String()
 }
 
+// Detail is the refusal in the manager's own words, the hint and the retry
+// delay — for logs and diagnostics, never for default UI text (Plain is that).
+func (e *sbxError) Detail() string { return e.Error() }
+
+// Plain is the refusal in words for a person: what is the matter, by the
+// refusal's class, without the manager's message or its status line.
+func (e *sbxError) Plain() string {
+	w := map[string]string{
+		"not-found":    "the sandbox isn't there any more, or isn't shared with this agent",
+		"not-allowed":  "you aren't allowed to do that in the sandbox",
+		"precondition": "a file changed while it was being edited",
+		"too-large":    "that is over the sandbox service's size limit",
+		"limit":        "the sandbox service is at its limit of sandboxes or running commands",
+		"unsupported":  "the sandbox service doesn't offer that",
+		"lost":         "the command was lost when its sandbox restarted",
+		"unavailable":  "the sandbox service is still starting up",
+		"unreachable":  "the sandbox service didn't answer",
+		"unbound":      "the sandbox service isn't connected any more",
+		"invalid":      "the sandbox service didn't accept the request",
+	}[e.Refusal]
+	switch {
+	case e.Refusal == "state" && e.State != "":
+		w = "the sandbox is " + e.State
+	case w == "":
+		w = "the sandbox service couldn't do that"
+	}
+	if e.RetryAfterMs > 0 {
+		w += " — try again in " + humanDelay(time.Duration(e.RetryAfterMs)*time.Millisecond)
+	}
+	return w
+}
+
+// humanDelay says a wait in words: "a few seconds", "about 2 minutes".
+func humanDelay(d time.Duration) string {
+	switch {
+	case d < 15*time.Second:
+		return "a few seconds"
+	case d < 90*time.Second:
+		return "about a minute"
+	case d < 90*time.Minute:
+		return fmt.Sprintf("about %d minutes", int(d.Round(time.Minute)/time.Minute))
+	}
+	return "a while"
+}
+
+// plainErr is err in words for a person: a manager's refusal by its class,
+// "" for anything else (the caller says what it knows).
+func plainErr(err error) string {
+	var e *sbxError
+	if errors.As(err, &e) {
+		return e.Plain()
+	}
+	return ""
+}
+
 // sbxRefusal is err's refusal ("" when it isn't a manager's).
 func sbxRefusal(err error) string {
 	var e *sbxError

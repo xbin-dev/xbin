@@ -164,6 +164,15 @@ type ProjectStatus struct {
 	Jobs     []ProjectJob     `json:"jobs"` // live ones and the last 20 finished
 	Slots    ProjectSlots     `json:"slots"`
 	Warnings []ProjectWarning `json:"warnings"`
+	// Workspace is set while the project has no sandbox and its sandbox job failed: Text is for a person,
+	// Detail the provider's own words (for the operator); Retry is POST /projects/{pid}/sandbox/recreate.
+	Workspace *StatusWorkspace `json:"workspace,omitempty"`
+}
+
+type StatusWorkspace struct {
+	Failed bool   `json:"failed"`
+	Text   string `json:"text"`
+	Detail string `json:"detail,omitempty"`
 }
 
 type StatusSandbox struct {
