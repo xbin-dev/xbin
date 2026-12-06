@@ -281,7 +281,9 @@ primary.
   asset mode every deployment has its own origin, so its `localStorage` and
   cookie-authenticated `fetch` are its own.
 - **In another page,** `<bx-frame src="apps/crm+dev">` shows the deployment
-  (for people who may open it).
+  (for people who may open it); its window's code tools — Files, Changes,
+  PRs, the editor and the Assistant — are the tile's, as a window showing
+  a deployment keeps them (below).
 
 ### Your terminal's target
 
