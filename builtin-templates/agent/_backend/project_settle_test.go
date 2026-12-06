@@ -566,13 +566,48 @@ func TestSettleAnswerTaskSettlesItself(t *testing.T) {
 	if k, _ := d.taskByN(fx.p.ID, 4); k.Phase != phaseOpen {
 		t.Fatalf("a PR task: %s", k.Phase)
 	}
-	// 5: a coordinator reads its creator's answer task
-	holdCoordinator(t, d, fx.coordinator(t, asAlice, fx.p.ID))
+	// 5: its creator has a coordinator: done all the same, the coordinator told
+	coord := fx.coordinator(t, asAlice, fx.p.ID)
+	holdCoordinator(t, d, coord)
 	fx.addTask(t, fx.p, 5, "alice")
 	setDeliver(t, d, fx.p, 5, deliverAnswer)
 	setLast(5, "the answer")
 	restTask(t, d, fx.p, 5)
-	if v := taskViewN(t, d, fx.p, 5); v.State != taskToSettle {
-		t.Fatalf("a coordinated answer task: %s", v.State)
+	if k, _ := d.taskByN(fx.p.ID, 5); k.Phase != phaseDone || k.SettleBy != "platform" {
+		t.Fatalf("a coordinated answer task: %s by %q", k.Phase, k.SettleBy)
+	}
+	if ups := eventTexts(d, fx.p.ID, 5, pevTaskSettle); len(ups) != 1 || !strings.HasPrefix(ups[0], "settled done by platform") {
+		t.Fatalf("the coordinator's update: %q", ups)
+	}
+	// 6: waiting on a question: untouched, Needs you
+	fx.addTask(t, fx.p, 6, "alice")
+	setDeliver(t, d, fx.p, 6, deliverAnswer)
+	setLast(6, "which one?")
+	k6, _ := d.taskByN(fx.p.ID, 6)
+	_ = d.Tx(func(tx *DB) error {
+		if err := tx.setStatus(k6.RunID, statusWaiting, 0, "", ""); err != nil {
+			return err
+		}
+		settleCheck(tx, fx.p, k6)
+		return nil
+	})
+	if k, _ := d.taskByN(fx.p.ID, 6); k.Phase != phaseOpen {
+		t.Fatalf("a waiting task: %s", k.Phase)
+	}
+	if v := taskViewN(t, d, fx.p, 6); v.State != taskNeedsYou {
+		t.Fatalf("a waiting task: %s", v.State)
+	}
+	// 7: its dream round is active: Waiting (Working), not done
+	fx.addTask(t, fx.p, 7, "alice")
+	setDeliver(t, d, fx.p, 7, deliverAnswer)
+	setLast(7, "the answer")
+	k7, _ := d.taskByN(fx.p.ID, 7)
+	d.putDream(k7, dreamRow{Active: true})
+	restTask(t, d, fx.p, 7)
+	if k, _ := d.taskByN(fx.p.ID, 7); k.Phase != phaseOpen || k.Settle != settleWait {
+		t.Fatalf("a pending dream round: %s %q", k.Phase, k.Settle)
+	}
+	if v := taskViewN(t, d, fx.p, 7); v.Column != colWorking {
+		t.Fatalf("a pending dream round: %s %s", v.Column, v.State)
 	}
 }

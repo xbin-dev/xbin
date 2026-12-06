@@ -210,11 +210,11 @@ func settleCheck(t *DB, p *Project, k *ProjectTask) {
 		}
 		return
 	}
-	user := settleCoordOf(t, p, k)
-	if note, ok := settleAuto(t, k, user); ok {
+	if note, ok := settleAuto(t, k); ok {
 		settleDoneTx(t, p, k, "platform", note)
 		return
 	}
+	user := settleCoordOf(t, p, k)
 	why := settleWhy(t, p, k)
 	if user == "" {
 		setSettle(t, p, k, settlePerson, why+" — no coordinator settles it: yours", "platform")
@@ -228,11 +228,11 @@ func settleCheck(t *DB, p *Project, k *ProjectTask) {
 }
 
 // settleAuto: k's rest settles itself done (D282) — it delivers an answer, no
-// pull request, its turn ended with that answer and nothing waits on it, and
-// no coordinator is there to read it (the starter's task #1, whose coordinator
-// is only told of it; or a task nobody's coordinator watches). note is the
-// line of what it delivered.
-func settleAuto(t *DB, k *ProjectTask, coord string) (note string, ok bool) {
+// pull request, its turn ended with that answer and nothing waits on it
+// (settleCheck got here). Whoever its creator is: a coordinator has no settle
+// action to wait for, and is told by the settle update; a person reopens it
+// with POST /runs/{id}/task/settle. note is the line of what it delivered.
+func settleAuto(t *DB, k *ProjectTask) (note string, ok bool) {
 	if !k.answerTask() || strings.TrimSpace(k.Last) == "" || k.Phase != phaseOpen {
 		return "", false
 	}
@@ -245,9 +245,6 @@ func settleAuto(t *DB, k *ProjectTask, coord string) (note string, ok bool) {
 			note += " and kept what it verified in the wiki"
 		}
 		return note + ": its answer is its result", true
-	}
-	if coord != "" {
-		return "", false
 	}
 	return "delivered its answer: its turn ended with it, no pull request", true
 }

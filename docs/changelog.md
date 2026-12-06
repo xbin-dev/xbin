@@ -13,8 +13,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 ## 2026-12-05
 
 - **Agent template: a finished task that delivers an answer settles itself
-  to done.** The starter's first task (and an answer task whose creator has
-  no coordinator) no longer waits in Needs you for a settle nobody could
+  to done.** The starter's first task (and any answer task, whoever
+  created it) no longer waits in Needs you for a settle nobody could
   give: once its turn ends with an answer and its dream round is over it is
   `done`, with a line of what it delivered. Tasks with a pull request, a
   question or a block are untouched; `POST /runs/{id}/task/settle` still
