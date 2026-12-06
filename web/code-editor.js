@@ -181,7 +181,7 @@ export class FileBuffer {
       EditorView.updateListener.of((u) => this._onUpdate(u)),
       EditorView.domEventHandlers({
         focus: () => { this.reg.focused(this.path); if (Date.now() - this._headAt > 3000) this.readHead(); },
-        blur: () => { this.flush(); },
+        blur: () => { if (prefs.autosave) this.flush(); },
       }),
       EditorView.contentAttributes.of({ 'aria-label': this.path }),
     ];
@@ -262,7 +262,7 @@ export class FileBuffer {
 
   /** attachView(parent, root): show the buffer in a view under parent (root: its shadow root). */
   attachView(parent, root) {
-    if (this.view) this._saveView();
+    if (this.view) { this._saveView(); this.views = Math.max(0, this.views - 1); } // one view at a time: the newest
     this.views++;
     const view = new EditorView({ state: this.state, parent, root });
     this.view = view;
@@ -275,10 +275,12 @@ export class FileBuffer {
     return view;
   }
   detachView(view) {
-    if (this.view !== view) { view.destroy(); return; }
+    if (this.view !== view) return; // a view another attach replaced: destroyed and counted then
     this._saveView();
     this.views = Math.max(0, this.views - 1);
-    this.flush();
+    // a tab switch writes when autosave is on; closing the tab always does
+    // (release): with autosave off, nothing typed is lost either
+    if (prefs.autosave) this.flush();
     if (!this.views && !this.reg.held(this.path)) this.release();
   }
   _saveView() {
@@ -398,9 +400,10 @@ export class FileBuffer {
     const text = String(d.content ?? ''), rev = typeof d.rev === 'string' ? d.rev : '';
     if (text === this.text()) { m.loaded(rev); this.stale = ''; return; }
     if (clean) {
-      if (lineSep(text) !== this.sep) this._rebuild(text); else this._takeText(text);
-      m.loaded(rev);
       this.stale = '';
+      if (lineSep(text) !== this.sep) { this._rebuild(text).then(() => m.loaded(rev)); return; }
+      this._takeText(text);
+      m.loaded(rev);
       return;
     }
     if (rev && rev !== m.base && this.stale !== rev) { this.stale = rev; this._changed(); }
@@ -413,6 +416,7 @@ export class FileBuffer {
   // a file whose line ends changed under a clean buffer: a fresh state in the new ends
   async _rebuild(text) {
     this.sep = lineSep(text);
+    if (this._proposal) { const p = this._proposal; this._proposal = null; p.resolve({ accepted: verdict(p), closed: true }); }
     const lang = await cmLanguage(this.path);
     const head = this.state.field(headField, false);
     this.state = EditorState.create({ doc: text, extensions: this._extensions(lang, text) });

@@ -4903,7 +4903,9 @@ here: cut from the old end, never reword.
     save, so every autosave of a backend tile rebuilds it — the same as
     saving from a terminal's editor, and what pausing live reload (D119)
     is for. A person who doesn't want saves while typing turns autosave
-    off (the `editor` pref, the head's switch); then Ctrl/Cmd+S saves. The
+    off (the `editor` pref, the head's switch); then Ctrl/Cmd+S saves, and
+    nothing is written on a timer, on blur or on a tab switch — but
+    closing the tab or the page still writes: nothing typed is lost. The
     shell's own Ctrl/Cmd+S (an org screen's draft) never sees one pressed
     in the editor. On the page closing, a small file's last write is a
     keepalive request; one too big for that, or a conflict, asks the

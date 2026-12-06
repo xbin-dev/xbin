@@ -11,8 +11,9 @@
  *
  * Autosave: a write about DELAY after the last edit (and at the latest
  * MAX_WAIT after the first unsaved one, so a long run of typing is not
- * hours unsaved), and at once on flush() — blur, a tab switch, closing,
- * Ctrl/Cmd+S. Without autosave, only flush() writes. Writes never overlap:
+ * hours unsaved), and at once on flush() — the editor flushes on blur and
+ * a tab switch, on closing and on Ctrl/Cmd+S. Without autosave, only
+ * flush() writes (the editor then flushes on Ctrl/Cmd+S and on closing). Writes never overlap:
  * an edit while one is out is written after it lands, at once when flush()
  * asked for it. Each write carries `base`, the rev the text was read or
  * last written at; the server refuses it (409) when the file is no longer
