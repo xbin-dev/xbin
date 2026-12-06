@@ -10,6 +10,17 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-06
+
+- **Agent template: a task is woken by its CI result, not the person.** A
+  failing check on a task's head now always queues the task one input (the
+  failing job, step and log tail), capped by `policy.ci.maxPerDay` (then
+  `ci.stuck`); `policy.ci.autoFix` is ignored. A green settle on an idle
+  task queues one input too. A task whose PR checks are running reads
+  "awaiting CI", not Needs you, and the "stopped before finishing" judge
+  no longer flags an agent that only reports those pending checks. The
+  task brief tells it to poll its own checks and end with a result.
+
 ## 2026-12-05
 
 - app tunnel: the iroh sidecar is built with `pin-project-lite` 0.2.19 (its

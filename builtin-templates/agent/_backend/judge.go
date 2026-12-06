@@ -45,6 +45,12 @@ const judgePrompt = "You check whether an AI agent's turn delivered what it was 
 	"Answer delivered=true when the requested work is done or the question is fully answered. " +
 	`Reply with JSON only: {"delivered": true|false, "reason": "<at most 15 words, for the person>"}`
 
+// judgePendingNote is added while the task's PR checks run: the platform
+// wakes the task when they settle, so reporting them is not stopping early.
+const judgePendingNote = " The agent's pull request has CI checks still running and the platform wakes the agent when they settle: " +
+	"an agent whose only open item is those pending checks has delivered (delivered=true). " +
+	"One that gave up on a failure or blocker it did not resolve has not."
+
 const judgeSchema = `CREATE TABLE IF NOT EXISTS run_verdicts (
   run_id INTEGER PRIMARY KEY, delivered INTEGER NOT NULL, reason TEXT NOT NULL DEFAULT '',
   judged_ms INTEGER NOT NULL, dismissed_by TEXT NOT NULL DEFAULT '', dismissed_ms INTEGER NOT NULL DEFAULT 0)`
@@ -161,9 +167,13 @@ func (e *Engine) judge(runID int64) {
 		return // busy: the next turn end judges again
 	}
 	defer release()
+	note := ""
+	if k := e.db.taskByRun(runID); k != nil && taskChecksPending(k, taskCISummary(runID)) {
+		note = judgePendingNote
+	}
 	reply, err := e.chat(ctx, LLMRequest{
 		Run: runID, Purpose: "judge", Model: modelFor(ctx, cfg, "memory"), Wire: cfg.Wire,
-		Msgs: []wireMsg{{Role: "system", Content: judgePrompt},
+		Msgs: []wireMsg{{Role: "system", Content: judgePrompt + note},
 			{Role: "user", Content: "The person's last request:\n" + clip(ask, judgeClip) + "\n\nThe agent's final message:\n" + clip(answer, judgeClip)}},
 	}, nil)
 	if err != nil {

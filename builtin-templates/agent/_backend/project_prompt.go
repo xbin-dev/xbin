@@ -82,6 +82,11 @@ func projectPrompt(d *DB, p *Project, k *ProjectTask, sub bool) string {
 			fmt.Fprintf(&b, "- `%s`\n", c)
 		}
 	}
+	if !k.answerTask() {
+		b.WriteString("\nCI: after you push, the platform wakes you when the checks on your head commit settle (red or green). " +
+			"Don't end a turn with \"checks still pending\": poll your own checks first, bounded (`gh pr checks <n> --watch`, or a few " +
+			"`gh run watch` rounds), and end with the result — green, or what you fixed and pushed. If you must end while they run, say so plainly and stop.\n")
+	}
 	if s := strings.TrimSpace(pol.PRConventions); s != "" {
 		fmt.Fprintf(&b, "\nPull request conventions:\n%s\n", s)
 	}
