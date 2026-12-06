@@ -246,3 +246,35 @@ func TestChatOnlyTranslatedMatchesTheResponsesWire(t *testing.T) {
 		}
 	}
 }
+
+// The editor assistant's scripts (assist.go): the inline edit's upper case
+// inside a fence, the two-edit turn, the reader's explain turn.
+func TestAssistScripts(t *testing.T) {
+	inline := "File: main.go\n<before>\nfunc bye() {\n\t</before>\n<selection>\nprintln(\"Bye\")</selection>\n<after>\n\n}</after>\n\nInstruction: upper case it"
+	p, ok := assistScript([]turn{{Role: "user", Text: inline}}, inlinePrompt+" Answer with only the new text.", nil)
+	if !ok || p.Text != "Here it is:\n```go\nPRINTLN(\"BYE\")\n```\n" {
+		t.Fatalf("inline: %v %q", ok, p.Text)
+	}
+	if _, ok := assistScript([]turn{{Role: "user", Text: "Instruction: rename it"}}, inlinePrompt, nil); ok {
+		t.Fatal("inline: another instruction answered")
+	}
+	all := []string{"list_files", "read_file", "edit_file", "create_file"}
+	conv := []turn{{Role: "user", Text: "<editor>\nexplain main.go\n</editor>\n\nSay hi and see you, please"}}
+	p, ok = assistScript(conv, "You are the coding assistant", all)
+	if !ok || len(p.Calls) != 1 || p.Calls[0].Name != "read_file" {
+		t.Fatalf("two edits, step 1: %+v", p)
+	}
+	conv = append(conv, turn{Role: "assistant"}, turn{Role: "tool", Tool: "read_file", Text: "<file>"})
+	p, _ = assistScript(conv, "", all)
+	if len(p.Calls) != 2 || p.Calls[1].Args["new_text"] != `println("See you")` {
+		t.Fatalf("two edits, step 2: %+v", p)
+	}
+	read := []string{"list_files", "read_file"}
+	if _, ok := assistScript([]turn{{Role: "user", Text: "say hi and see you"}}, "", read); ok {
+		t.Fatal("an edit turn answered a reader, who has no edit tools")
+	}
+	p, ok = assistScript([]turn{{Role: "user", Text: "Explain main.go"}, {Role: "tool", Tool: "read_file"}}, "", read)
+	if !ok || !strings.Contains(p.Text, "prints a greeting") {
+		t.Fatalf("explain: %+v", p)
+	}
+}

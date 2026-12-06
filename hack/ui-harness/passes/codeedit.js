@@ -217,6 +217,8 @@ async function codeEdit(browser) {
 
     // ---- the inline edit, with a fake provider ----
     await openFile(page, 'main.go');
+    check((await fr(page, T, (f) => f.code.inline)) === 'real' && (await ed(page, 'main.go')).inlineOffered, 'the window registered the connector\'s inline edit with its first file: Ctrl/Cmd+K is offered (D287)');
+    await fr(page, T, (f) => f.code.fakeInline(null));
     check(!(await ed(page, 'main.go')).inlineOffered, 'no inline provider: Ctrl/Cmd+K is not offered');
     await fr(page, T, (f) => f.code.fakeInline(['const answer', ' = 42', '']));
     const m0 = (await ed(page, 'main.go')).text;
@@ -251,7 +253,10 @@ async function codeEdit(browser) {
     await page.keyboard.press('Control+l');
     const sent = await page.evaluate(() => window.__assist.slice(-1)[0] || null);
     check(!!sent && sent.component === T && sent.path === 'main.go' && sent.selection.text === 'compute()', `Ctrl/Cmd+L sends bx-assist-open with the selection (${JSON.stringify(sent)})`);
-    await fr(page, T, (f) => f.code.fakeInline(null));
+    // the window opens the Assistant beside the editor with the selection as a part (D287; codeAssist drives it): settled before typing on
+    check(!!(await until(async () => ((await page.locator(`${sel} bx-assist .part`).count()) > 0 ? true : null), 'the Assistant\'s part')), 'and the window\'s Assistant opens with it as a part of the next message');
+    await settle(page);
+    await fr(page, T, (f) => f.code.realInline());
     const act = await fr(page, T, (f) => f.code.active);
     check(act?.path === 'main.go' && act.selection.text === 'compute()' && act.cursor.line === 4, `buffers.active(): the focused file, its selection and cursor (${JSON.stringify(act)})`);
 

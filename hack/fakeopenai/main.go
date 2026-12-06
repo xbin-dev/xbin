@@ -165,17 +165,18 @@ var callSeq, callIDs atomic.Int64
 
 // reqRec is one model request, for GET /debug/requests.
 type reqRec struct {
-	ID       int64  `json:"id"`
-	Wire     string `json:"wire"`
-	Model    string `json:"model"`
-	Last     string `json:"last"` // the last user text
-	Sub      bool   `json:"sub"`  // a subagent's request
-	Start    int64  `json:"start"`
-	End      int64  `json:"end"`
-	Canceled bool   `json:"canceled"` // the caller hung up before the answer
-	System   string `json:"system"`   // the system prompt's first 4000 characters
-	Reminder string `json:"reminder"` // the task reminder on the last message ("" = none)
-	Purpose  string `json:"purpose"`  // turn | compact | title
+	ID       int64    `json:"id"`
+	Wire     string   `json:"wire"`
+	Model    string   `json:"model"`
+	Last     string   `json:"last"` // the last user text
+	Sub      bool     `json:"sub"`  // a subagent's request
+	Start    int64    `json:"start"`
+	End      int64    `json:"end"`
+	Canceled bool     `json:"canceled"` // the caller hung up before the answer
+	System   string   `json:"system"`   // the system prompt's first 4000 characters
+	Reminder string   `json:"reminder"` // the task reminder on the last message ("" = none)
+	Purpose  string   `json:"purpose"`  // turn | compact | title
+	Tools    []string `json:"tools"`    // the tools the request offered, by name
 }
 
 // Where the agent's task reminder starts (the agent's asks.go): after two
@@ -678,6 +679,9 @@ func chatCompletions(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	rec := record("chat", req.Model, conv, system, reminder)
+	recMu.Lock()
+	rec.Tools = offered(req.Tools)
+	recMu.Unlock()
 	if !wait(r.Context(), p.Delay) {
 		rec.done(true)
 		return

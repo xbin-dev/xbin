@@ -104,6 +104,7 @@ const PASSES = {
   } },
   agentPolicy: {}, projectWizard: {}, agentEffort: {}, llm: {}, agentStartSend: {},
   assistPanel: { on: ['plain', 'light'] },
+  codeAssist: { on: ['plain', 'light'] },
   wsAgentPage: { on: ['iso'] },
   journeyManual: { on: ['own'] },
   journeyAgent: { on: ['own'] },

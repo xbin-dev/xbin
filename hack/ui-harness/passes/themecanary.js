@@ -11,7 +11,8 @@
 // colours built at runtime, an xterm theme that ignores the tokens.
 //
 // Screens, as the admin (the sign-in page signed out), in a light and a dark
-// system: the sign-in page, the shell, a terminal window, the code window,
+// system: the sign-in page, the shell, a terminal window, the code window
+// (and its Assistant, on the fake upstream),
 // the admin console, the partitions page, and the agent template's chat
 // (when the seeded agent tile can run: it needs gocryptfs). Test fixtures
 // (the seed's apps/*) aren't shipped UI and aren't audited; their frames are
@@ -250,6 +251,30 @@ async function themeCanary(browser) {
       await record('code', page);
       await page.keyboard.press('Escape').catch(() => {});
       await fr(page, host, (f) => { const e = f.code.editor('index.html'); e.rejectAll(); f.code.fakeInline(null); }).catch(() => {});
+      // the Assistant beside the editor (D287), on the fake upstream: a turn's
+      // tool lines and answer, the proposal in the editor, its row in the
+      // panel's list. What it sets is put back.
+      const llm = (method, p, data) => page.request.fetch(`${URL}/api/xbin${p}`, { method, headers: { 'Content-Type': 'application/json' }, ...(data ? { data: JSON.stringify(data) } : {}), failOnStatusCode: false });
+      const was = await (await llm('GET', '/llm/config')).json().catch(() => ({}));
+      await llm('PUT', '/llm/upstreams/canary', { baseURL: `http://${process.env.FAKEOPENAI_ADDR || '127.0.0.1:18977'}/v1`, key: '' });
+      await llm('PUT', '/llm/config', { enabled: true, defaults: { model: 'canary/fake-chat' } });
+      await llm('PUT', `/code/file?component=${encodeURIComponent(host)}&file=main.go`, { content: 'package main\n\nfunc main() {\n\tprintln("Hello")\n}\n', base: '' });
+      try {
+        await fr(page, host, (f) => f.ide.openAssist()).catch(() => {});
+        const box = page.locator(`bx-frame[src="${host}"] bx-assist bx-chat-composer textarea`);
+        await box.waitFor({ timeout: 15000 }).catch(() => {});
+        await box.fill('Say hi instead.').catch(() => {});
+        await box.press('Enter').catch(() => {});
+        await page.locator(`bx-frame[src="${host}"] bx-assist .file[data-file="main.go"]`).waitFor({ timeout: 20000 }).catch(() => {});
+        await page.locator(`bx-frame[src="${host}"] bx-assist .bxc-row[data-kind="assistant"]`).waitFor({ timeout: 20000 }).catch(() => {});
+        await sleep(600);
+        await record('assist', page);
+        await fr(page, host, (f) => { f.ide.openFile('main.go'); f.code.editor('main.go').rejectAll(); }).catch(() => {});
+        await fr(page, host, (f) => { f.ide.close('assist'); f.ide.close('f:main.go'); }).catch(() => {});
+      } finally {
+        await llm('PUT', '/llm/config', { enabled: was.enabled !== false, defaults: { model: (was.defaults && was.defaults.model) || '' } });
+        await llm('DELETE', '/llm/upstreams/canary');
+      }
       await fr(page, host, (f) => { f.ide.close('f:index.html'); if (f.ide.side) f.ide.openTool(f.ide.side); f.closeTerminal(); }).catch(() => {});
       await closeTile(page, host);
       // the layout save is debounced and the page navigates below: save now,

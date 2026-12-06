@@ -124,7 +124,7 @@ func pick(conv []turn, system string, tools []string) plan {
 				return p
 			}
 			if _, ok := wsScript(conv); !ok { // a "ws:" line answers first
-				if p, ok := assistScript(conv, tools); ok { // the editor assistant's turn (assist.go)
+				if p, ok := assistScript(conv, system, tools); ok { // the editor assistant's turn or inline edit (assist.go)
 					return p
 				}
 			}
