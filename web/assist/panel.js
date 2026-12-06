@@ -347,6 +347,10 @@ export class BxAssist extends LitElement {
 
   _empty() {
     const mac = /Mac|iPhone|iPad/.test((globalThis.navigator && navigator.platform) || '');
+    if (this._s && this._s.readOnly) {
+      return html`<div class="empty"><div class="lead">Ask about this tile’s code.</div>
+        <div>The assistant reads the tile’s files and explains them.</div></div>`;
+    }
     return html`<div class="empty">
       <div class="lead">Ask about this tile’s code, or ask for a change.</div>
       <div>The assistant reads the tile’s files. Its changes come to the editor as proposals: you accept or reject them there.</div>
