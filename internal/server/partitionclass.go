@@ -340,6 +340,7 @@ var partitionClasses = map[string]PartitionClass{
 	// ---- code: one tree for every partition ----
 	"GET /code/tree":                  PartitionNeutral,
 	"GET /code/file":                  PartitionNeutral,
+	"PUT /code/file":                  PartitionNeutral, // one tree for every partition; its handler takes people and the owner token only (D285)
 	"GET /git/log":                    PartitionNeutral,
 	"GET /git/diff":                   PartitionNeutral,
 	"GET /git/activity":               PartitionNeutral,

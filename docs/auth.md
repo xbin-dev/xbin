@@ -1134,7 +1134,7 @@ or `prefix/*` (a scope/subtree; `*` = all) — to an **access level**, monotone
 |-------|--------|
 | `read` | see the tile: load `/c/<tile>/`, get a frame token, see it in the shell, read its source in a terminal |
 | `write` | everything read grants, plus edit/drive the tile (the old allow-list power) |
-| `terminal` | everything write grants, plus a **root shell** in the tile's directory (`/ws/term`, and resetting its dev layer) |
+| `terminal` | everything write grants, plus a **root shell** in the tile's directory (`/ws/term`, and resetting its dev layer), and **editing its files** in the tile window's editor (`PUT /api/xbin/code/file`, D285 — a person's own session, app or device, or the owner token; never a tile's credential, a terminal's or agent session's token, view-as or a workspace agent) |
 
 Levels union: the highest matching entry wins, so patterns widen access and
 can never narrow it (`{"apps/*": "read", "apps/chat": "terminal"}` gives a
@@ -2027,7 +2027,9 @@ by a workspace admin per account and for everyone at once:
   - `noTerminal` — the account is capped at **write** on every tile,
     whatever gave it terminal (ownership, org admin, org level, a share, an
     exact entry, a default): no shells, no agent sessions, no backend logs
-    (logs follow terminal level). Switching it on ends their open sessions.
+    (logs follow terminal level), no editing in the tile window's editor
+    (it follows terminal level, D285). Switching it on ends their open
+    sessions.
 - **Permission and network sets on a user** (`sets`, `netSets` — the same
   sets orgs attach, D28/D54), for the tiles that user owns. The workspace
   **personal defaults** (admin console → organisations → *personal tiles*,

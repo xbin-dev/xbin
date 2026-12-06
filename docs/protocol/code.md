@@ -3,8 +3,9 @@
 Part of the [protocol reference](/docs/protocol.md), which holds the
 conventions every route shares (authentication, tokens, headers) and the
 index of these topic pages. This page:
-reading a tile's code and git history, importing a
-repository, and cross-tile change proposals (code PRs).
+reading a tile's code and git history, writing a tile's file from the
+tile window's editor, importing a repository, and cross-tile change
+proposals (code PRs).
 
 Rows are paths below `/api/xbin/`; the words before the first full stop
 of a row say who may call it.
@@ -16,6 +17,68 @@ GET    /code/tree                  read on the tile, admin OR code[:<component>]
                                    [{path,size}]} — its files.
 GET    /code/file                  read on the tile, admin OR code[:<component>]. ?component=<path>&file=<rel> →
                                    {path, content|binary|truncated}; a link out of the tile: 404.
+                                   With content also rev — the lowercase
+                                   hex SHA-256 of the file's bytes, and the
+                                   answer's strong ETag "<rev>":
+                                   If-None-Match answers 304, no body
+                                   (Cache-Control: private, no-cache) — and
+                                   writable: true when this caller could
+                                   PUT the file now (PUT below, and the
+                                   file is valid UTF-8, a regular file at
+                                   its own path). The ETag names the bytes
+                                   only: a 304 keeps the writable the
+                                   client read with them.
+                                   &at=head: the file as committed at the
+                                   component's HEAD, read by git confined —
+                                   {path, at: "head", content, rev}, or
+                                   absent: true (not in HEAD, or no commit
+                                   yet), norepo: true (the component is no
+                                   git repository), or binary|truncated
+                                   with size, as above. Any other at: 400.
+PUT    /code/file                  a person with terminal on the tile (D285). ?component=<path>&file=<rel>,
+                                   body {content, base} → {path, rev,
+                                   size}: the tile window's editor writes
+                                   one file. A person's own session, app or
+                                   device, or the owner token, with
+                                   terminal level on the tile the file
+                                   lies in (a nested tile's own) — the
+                                   level a shell there needs; never a
+                                   tile's, terminal's or agent session's
+                                   credential, view-as, a person's
+                                   workspace agent or an LLM key: 403
+                                   {error, refusal: "access"}. base is the
+                                   rev last read: when the file is no
+                                   longer that, 409 {error, refusal:
+                                   "changed", rev} (its rev now; "" when it
+                                   is gone, or past 32 MiB, or swapped
+                                   while the write ran). base "" creates
+                                   the file and the directories it needs:
+                                   409 {error, refusal: "exists", rev}
+                                   when something is there. content is written as sent
+                                   (CRLF stays CRLF), through a temporary
+                                   file beside it renamed over it; no link
+                                   on the way is followed; an existing
+                                   file keeps its mode bits, a new one is
+                                   0644. Writing what the file holds
+                                   writes nothing (200 all the same).
+                                   Refused (refusal): content over 512 KiB
+                                   413 "size"; a NUL byte in it 400
+                                   "binary"; a path under .git, .xbin,
+                                   node_modules or data at any depth of its
+                                   tile (whichever component path names
+                                   it), 403 "path"; a link, a FIFO, a socket, a
+                                   device or a directory at the target, or
+                                   a link or a file on the way to it, 409
+                                   "notfile"; a tile deployment's
+                                   checkpoint (component=<tile>+<name>)
+                                   400 "checkpoint"; a body that isn't
+                                   {content, base} 400 "body"; an inert
+                                   entry or a path in no tile 404; a
+                                   sealed component 400. A write is a save
+                                   like a terminal's: the watcher reloads
+                                   the tile and rebuilds its backend, or —
+                                   live reload paused — counts it as the
+                                   work tree's drift.
 GET    /git/log                    read on the tile, admin OR code[:<component>]. ?component=<path>&limit=N → {repo,
                                    commits:[{hash,short,author,date,subject,
                                    add,del,files}], remote, truncated?, note?}.

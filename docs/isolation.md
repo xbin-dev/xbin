@@ -19,7 +19,7 @@ A running backend sees a minimal, purpose-built filesystem:
 |-------|--------|------------|
 | base rootfs | read-only | Go / node / python toolchains + core tools |
 | env layer | read-only | your `setup` deps, prebuilt into an overlay lower |
-| your component dir | **read-only** | your source (editing is the terminal's job) — for a pinned tile deployment, its checkpoint instead, at the same path (§Pinned backends and tile deployments) |
+| your component dir | **read-only** | your source (editing is the editing plane's job: a terminal, or a person in the tile window's editor) — for a pinned tile deployment, its checkpoint instead, at the same path (§Pinned backends and tile deployments) |
 | granted resource dirs | **read-write** | `filesystem`/`sqlite` resources you were granted — for a tile deployment other than `main`, its own data, at the same paths |
 
 It does **not** see other components' source, other elements' vaults, the

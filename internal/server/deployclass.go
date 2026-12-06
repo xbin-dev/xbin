@@ -201,6 +201,7 @@ var routeClasses = map[string]RouteClass{
 	// code is reached through the edge policy ----
 	"GET /code/tree":                  Neutral,
 	"GET /code/file":                  Neutral,
+	"PUT /code/file":                  PrimaryOnly, // a person's edit (D285): no tile credential writes code here
 	"GET /git/log":                    Neutral,
 	"GET /git/diff":                   Neutral,
 	"GET /git/activity":               Neutral,

@@ -4726,3 +4726,87 @@ here: cut from the old end, never reword.
   - **Left out:** opening a tile a tile agent's own work creates; focusing
     the new tile's window or its tile agent's session; closing the dock on
     a phone (the person closes it with the agent's button, as ever).
+- **D285 — A tile's files are written from the tile window's editor, by a
+  person with terminal level on the tile, on the revision they read
+  (2026-12-06; the owner: "Direct code editor in tile console/tile
+  terminal - right now code can be viewed read-only, but we should also
+  allow editing … autosave by default").** internal/broker codewrite.go
+  (apiCodeFileWrite, codeWriteRefusal, codeEditor, codeWritable,
+  codeFileAtHead), code.go (GET /code/file's rev, ETag, writable, at=head);
+  internal/fsutil writein.go (WriteIn, shared with internal/builtins
+  tilefs.go writeTile); the route rows (openapi.go, deployclass.go
+  primary-only, partitionclass.go neutral, sealedclass.go refused,
+  delegateclass.go never, and their goldens).
+  - **The route.** `PUT /code/file?component=&file=` `{content, base}` →
+    `{path, rev, size}`. `rev` is the lowercase hex SHA-256 of the bytes,
+    the same `GET /code/file` answers (and sends as its strong ETag,
+    `If-None-Match` → 304). `base` is the rev the editor read: the write is
+    made only while the file is still that, else `409 {refusal: "changed",
+    rev}` with the rev now (`""` when the file is gone); `base: ""` creates,
+    with its directories, and refuses over anything that is there (`409
+    exists`). A write of the bytes already there writes nothing — autosave
+    of an unchanged buffer reloads nothing. Refused besides: over 512 KiB
+    (the view's own bound), a NUL byte, a path under `.git`, `.xbin`,
+    `node_modules` or `data` at any depth (what the tree leaves out, and
+    xbind's), anything but a regular file at the target or a link or file
+    on the way (`409 notfile`), a deployment's checkpoint
+    (`<tile>+<name>`), a sealed component, an inert entry or a path in no
+    tile. Each refusal carries a `refusal` word for the editor.
+  - **Who: terminal level on the tile the file lies in, people only.**
+    Whoever can change a tile's code today does it through a shell there;
+    the editor gives exactly them the same power and nobody a new one. Write
+    level ("edit/drive the tile") would have handed code to `noTerminal`
+    accounts, which are capped at write precisely so they can't change
+    code. The file's own tile decides (registry TreeOf of the file): a
+    nested tile's files need terminal on the nested tile, even named from
+    the parent's path — stricter than the parent's shell, which writes the
+    whole tree, and the honest reading of an admin who gave the nested tile
+    a lower level. "A person" is their own session, app or device, or the
+    owner token (the root token is the owner; `bx` with it may edit like
+    any admin): never a tile's credential — frame, backend, terminal or
+    agent-session token, a cron or bus delivery — never view-as or a
+    preview, never a workspace agent (delegation: never, with the code
+    writes), never an LLM key. Tile code that wants to change code has its
+    terminal; a frame token that could write would let any page of the tile
+    rewrite the tile. The partition class is neutral rather than PersonOnly
+    because PersonOnly turns the root token away; the handler is the
+    boundary, the deployment class (primary-only) a second one for
+    credentials.
+  - **How: the safe write, shared.** xbind writes a tree its sandboxes
+    write, so every path element is the tile writers' to swap while the
+    call runs. `fsutil.WriteIn` is the builtin update's write made common:
+    the file's directory reached (and, for a create, made) with no link on
+    the way and held open as an `os.Root`; what is at the target looked at
+    without following it; the precondition read through the held directory
+    (a non-blocking open, the same inode as looked at, or no rev); the
+    bytes into an exclusive `.<name>.<random>.tmp` (the watcher ignores it),
+    synced, renamed over the target. A directory swapped for a link after
+    the look still takes the write in the directory that was checked; a
+    target swapped for a link is replaced, never followed. The precondition
+    and the rename are not one atomic step — nothing makes them one against
+    a writer with the directory — so a terminal's save in that instant is
+    overwritten, as two editors' saves overwrite each other; the window is
+    the time of one rename.
+  - **What a save sets off: what any save does.** The write is a rename in
+    the tile's directory; the watcher sees it as it sees a terminal
+    editor's save — a reload of the tile and a rebuild of its backend, or,
+    live reload paused, the work tree's drift notice. A rebuild that fails
+    leaves the running generation serving (runner buildAndStart: a failed
+    compile or an unhealthy start never touches it; the old one stops only
+    once the new one is healthy — a VM backend with data binds excepted,
+    which stops its guest after the compile and before the start), so
+    autosave of half-typed code shows a build error, not a dead tile.
+    Nothing new is published: the editor's own follow is the events it
+    already watches.
+  - **What GET adds for the editor.** `writable` says whether this caller
+    could write the file now — the rule above, and a file the editor can
+    hold: valid UTF-8 (the answer's string can't carry other bytes, and a
+    save would replace them) at its own path (the read follows a link that
+    stays in the tile; the write never does). `at=head` is the file as
+    committed, for the editor's changed-line marks: `git cat-file blob
+    HEAD:./<path>`, confined, the path never an option or a revision
+    expression (it follows `HEAD:`, and the argument starts with `HEAD`);
+    git's "no" is `absent` (not in HEAD, no commit yet), no repository
+    `norepo`.
+  - **Left out:** delete and rename (the terminal's, as before); a per-file
+    event; the iOS app (its Code tool stays read-only).
