@@ -51,6 +51,8 @@ export const assistCss = css`
   .blocked bx-icon { color: var(--bx-warn, #F2994A); margin-top: 1px; }
   .blocked .admin { grid-column: 2; color: var(--bx-muted, #A3A6B6); }
   .blocked a { color: var(--bx-link, #8C9BFF); }
+  .ro { display: flex; align-items: flex-start; gap: 8px; color: var(--bx-muted, #A3A6B6); }
+  .ro bx-icon { flex: none; margin-top: 1px; }
   .parts { display: flex; flex-wrap: wrap; gap: 6px; }
   .part { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 0 2px 0 8px; min-height: 24px; box-sizing: border-box;
     border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730);

@@ -21,6 +21,16 @@
  * why, in plain words, with what an admin changes. The conversation is kept
  * for the tab's life in sessionStorage per tile (assist/store.js).
  *
+ * The conversation is the tile's for the page's life, not the element's:
+ * the tab moved to another pane, or closed and opened again, shows it as it
+ * is — a turn still running, the proposals still waiting in the editor and
+ * what the person decided meanwhile (a closed tab's turn stops after 5 s).
+ * New chat keeps the rows of the proposals still waiting. A person the
+ * tree says may only read the tile is told so, and the assistant is offered
+ * no edit tools (loop.js).
+ *
+ *   el.focus()                                          // the message box
+ *
  * Events: 'bx-open-tab {ref: "f:<path>"}' (bubbles, composed) when a
  * proposed file's row is clicked and the host has no open(path).
  */
@@ -44,7 +54,7 @@ useDiffHighlighter(diffHTML, langFor); // the code panels' highlighter is here a
 
 const storage = (kind) => { try { return globalThis[kind] || null; } catch { return null; } };
 const STATE_ICON = { pending: 'wait', all: 'ok', some: 'ok', none: 'xmark', failed: 'warning', lost: 'minus' };
-const GONE_MS = 5000; // a tab that left the page for this long (closed, not moved) stops its turn
+const GONE_MS = 5000; // the tab gone from the page this long (closed, not moved): its turn stops
 const lineOf = (text, at) => { let n = 1; for (let i = text.indexOf('\n'); i >= 0 && i < at; i = text.indexOf('\n', i + 1)) n++; return n; };
 
 // words with "the LLM page" as a link to it
@@ -53,14 +63,117 @@ const linked = (words, link) => {
   return i < 0 ? words : html`${words.slice(0, i)}<a href=${link} target="_blank" rel="noopener">the LLM page</a>${words.slice(i + 'the LLM page'.length)}`;
 };
 
+/**
+ * A tile's conversation for the page's life. The tab's element comes and
+ * goes — a move to another pane draws a new one, a closed tab drops it —
+ * while the conversation, a turn still running and the proposals waiting in
+ * the editor go on here, so the element that shows it next shows them as
+ * they are (a proposal decided meanwhile included). sessionStorage keeps it
+ * across a reload, where the editor's proposals go with the page.
+ */
+const LIVE = new Map(); // tile → Session
+
+class Session {
+  constructor(tile, host) {
+    this.tile = tile;
+    this.els = new Set();
+    const kept = load(storage('sessionStorage'), tile);
+    this.view = kept && kept.view ? AssistView.from(kept.view) : new AssistView();
+    this.conn = connector({ tile });
+    this.asst = new Assistant({ tile, host, chat: (body, o) => this.conn.chat(body, o), onEvent: (e) => this.event(e) });
+    if (kept && kept.conv) this.asst.restore(kept.conv);
+    this.asst.model = modelFor(tile, { session: storage('sessionStorage'), local: storage('localStorage') });
+    this.models = null;   // modelChoices(): {options, value, windowOf}
+    this.blocked = null;  // the connector can't serve: refusal() words; hard: nothing can be sent
+    this.readOnly = false; // the person may only read the tile: the assistant explains, proposes nothing
+    this.parts = [];      // added with "Add to chat": [{path, selection, lines}]
+    this.draft = '';
+    this.open = new Map(); // a fold's state: "<k>:<slot>" → open
+    this.revs = new Map();
+    this.loadModels();
+  }
+
+  paint() { for (const el of this.els) el._paint(); }
+
+  async loadModels() {
+    const conn = this.conn, want = this.asst.model, host = this.asst.host;
+    const [st, ms, canEdit] = await Promise.all([conn.status(), conn.models(),
+      host && typeof host.canEdit === 'function' ? host.canEdit().catch(() => true) : true]);
+    const s = st.ok ? st.data || {} : {};
+    if (s.configured === false) this.blocked = { ...refusal(new LLMError('xbin_llm_not_configured', '')), hard: true };
+    else if (s.enabled === false) this.blocked = { ...refusal(new LLMError('xbin_llm_disabled', '')), hard: true };
+    else if (!ms.ok) this.blocked = refusal(ms.error); // a call may still be admitted for this tile: the box stays open
+    this.readOnly = canEdit === false;
+    this.unlisted = !ms.ok; // the models' list was refused: read again once a call goes through
+    this.models = modelChoices(ms.ok && ms.data && Array.isArray(ms.data.data) ? ms.data.data : [], want);
+    this.pick(this.models.value, false);
+  }
+
+  pick(value, keep = true) {
+    this.asst.model = value || '';
+    const w = this.models ? this.models.windowOf(value) : 0;
+    this.asst.window = w;
+    this.view.window = w;
+    if (this.view.usage) this.view.usage = { ...this.view.usage, size: w };
+    if (keep) { rememberModel(storage('localStorage'), value); this.save(); }
+    this.paint();
+  }
+
+  // the loop's events
+  event(e) {
+    if (e.type === 'proposal' && e.decided) {
+      const { path, seq } = e;
+      e.decided.then((r) => this.decided(path, seq, r), (err) => this.decided(path, seq, err instanceof Error ? err : new Error(String(err))));
+    }
+    // it answered: whatever said no has changed (and the models it may pick may have too)
+    if (e.type === 'done' && !e.error) {
+      if (this.blocked && !this.blocked.hard) this.blocked = null;
+      if (this.unlisted) this.loadModels();
+    }
+    // refused as the box above the composer already says: the transcript says it now, once
+    if (e.type === 'error' && this.blocked && !this.blocked.hard && e.words && e.words.text === this.blocked.text) this.blocked = { ...this.blocked, said: true };
+    if (this.view.apply(e)) this.paint();
+    if (e.type === 'tool-done' || e.type === 'done') this.save();
+  }
+
+  // a proposal decided in the editor: its row, in whichever view now holds it (New chat keeps the waiting ones)
+  decided(path, seq, result) {
+    if (this.view.decide(path, seq, result)) { this.save(); this.paint(); }
+  }
+
+  save() {
+    clearTimeout(this.saveT);
+    const { tile, asst, view } = this;
+    this.saveT = setTimeout(() => save(storage('sessionStorage'), tile, { model: asst.model, conv: asst.snapshot(), view: view.toJSON() }), 300);
+  }
+
+  newChat() {
+    this.asst.clear();
+    const waiting = this.view.pending(); // still in the editor: their rows stay, and follow what the person decides there
+    this.view = new AssistView();
+    this.view.window = this.asst.window;
+    this.view.files = waiting;
+    this.parts = [];
+    this.open.clear();
+    clearTimeout(this.saveT);
+    drop(storage('sessionStorage'), this.tile);
+    if (waiting.length) this.save();
+    this.paint();
+  }
+}
+
+function sessionFor(tile, host) {
+  let s = LIVE.get(tile);
+  if (!s) { s = new Session(tile, host); LIVE.set(tile, s); } else if (host) s.asst.setHost(host);
+  return s;
+}
+
+const EMPTY_VIEW = new AssistView();
+
 export class BxAssist extends LitElement {
   static properties = {
     component: { type: String },
     host: { attribute: false },
-    _draft: { state: true },
-    _models: { state: true },
-    _blocked: { state: true },
-    _parts: { state: true },
     _tick: { state: true },
   };
 
@@ -70,27 +183,36 @@ export class BxAssist extends LitElement {
     super();
     this.component = '';
     this.host = null;
-    this._draft = '';
-    this._models = null;  // modelChoices(): {options, value, windowOf}
-    this._blocked = null; // the connector can't serve: refusal() words; hard: nothing can be sent
-    this._parts = [];     // added with "Add to chat": [{path, selection, lines}]
     this._tick = 0;
-    this._view = new AssistView();
-    this._asst = null;
-    this._for = null;
-    this._open = new Map(); // a fold's state: "<k>:<slot>" → open
-    this._revs = new Map();
+    this._s = null;
     this._raf = 0;
     this._stick = true;
     this._ctx = this._makeCtx();
   }
 
-  connectedCallback() { super.connectedCallback(); clearTimeout(this._gone); }
+  // the conversation's state, which the tile's session holds
+  get _asst() { return this._s ? this._s.asst : null; }
+  get _view() { return this._s ? this._s.view : EMPTY_VIEW; }
+  get _models() { return this._s ? this._s.models : null; }
+  get _blocked() { return this._s ? this._s.blocked : null; }
+  get _parts() { return this._s ? this._s.parts : []; }
+  set _parts(v) { if (this._s) { this._s.parts = v; this.requestUpdate(); } }
+  get _draft() { return this._s ? this._s.draft : ''; }
+  set _draft(v) { if (this._s) { this._s.draft = v; this.requestUpdate(); } }
+
+  connectedCallback() {
+    super.connectedCallback();
+    clearTimeout(this._gone);
+    if (this._s) this._s.els.add(this);
+  }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    // a move between panes reconnects at once; a closed tab doesn't, and its turn stops
-    this._gone = setTimeout(() => { if (!this.isConnected && this._asst) this._asst.stop(); }, GONE_MS);
+    const s = this._s;
+    if (!s) return;
+    s.els.delete(this);
+    // a move between panes shows the session again at once; a closed tab doesn't, and its turn stops
+    this._gone = setTimeout(() => { if (!s.els.size) s.asst.stop(); }, GONE_MS);
   }
 
   willUpdate(ch) {
@@ -104,72 +226,22 @@ export class BxAssist extends LitElement {
     if (sc && this._stick) sc.scrollTop = sc.scrollHeight;
   }
 
-  // a tile's conversation: the kept one, or a new one; the models on offer
+  // the tile's conversation: the one this page holds, else the kept one, else a new one
   _setup() {
-    if (this._asst && this._for === this.component) { this._asst.setHost(this.host); return; }
-    if (this._asst) this._asst.stop();
-    this._for = this.component;
-    const kept = load(storage('sessionStorage'), this.component);
-    this._view = kept && kept.view ? AssistView.from(kept.view) : new AssistView();
-    this._conn = connector({ tile: this.component });
-    this._asst = new Assistant({ tile: this.component, host: this.host, chat: (body, o) => this._conn.chat(body, o), onEvent: (e) => this._event(e) });
-    if (kept && kept.conv) this._asst.restore(kept.conv);
-    this._asst.model = modelFor(this.component, { session: storage('sessionStorage'), local: storage('localStorage') });
-    this._models = null;
-    this._blocked = null;
-    this._parts = [];
-    this._loadModels();
+    if (!this.component) return;
+    if (this._s && this._s.tile === this.component) { if (this.host) this._s.asst.setHost(this.host); return; }
+    if (this._s) this._s.els.delete(this);
+    this._s = sessionFor(this.component, this.host);
+    if (this.isConnected) this._s.els.add(this);
   }
 
-  async _loadModels() {
-    const conn = this._conn, want = this._asst.model;
-    const [st, ms] = await Promise.all([conn.status(), conn.models()]);
-    if (conn !== this._conn) return; // another tile since
-    const s = st.ok ? st.data || {} : {};
-    if (s.configured === false) this._blocked = { ...refusal(new LLMError('xbin_llm_not_configured', '')), hard: true };
-    else if (s.enabled === false) this._blocked = { ...refusal(new LLMError('xbin_llm_disabled', '')), hard: true };
-    else if (!ms.ok) this._blocked = refusal(ms.error); // a call may still be admitted for this tile: the box stays open
-    this._models = modelChoices(ms.ok && ms.data && Array.isArray(ms.data.data) ? ms.data.data : [], want);
-    this._pick(this._models.value, false);
-  }
-
-  _pick(value, keep = true) {
-    this._asst.model = value || '';
-    const w = this._models ? this._models.windowOf(value) : 0;
-    this._asst.window = w;
-    this._view.window = w;
-    if (this._view.usage) this._view.usage = { ...this._view.usage, size: w };
-    if (keep) { rememberModel(storage('localStorage'), value); this._save(); }
-    this._paint();
-  }
-
-  // ---- the loop's events -------------------------------------------------------------------
-
-  _event(e) {
-    if (e.type === 'proposal' && e.decided) {
-      const { path, seq } = e;
-      e.decided.then((r) => this._decided(path, seq, r), (err) => this._decided(path, seq, err instanceof Error ? err : new Error(String(err))));
-    }
-    if (e.type === 'done' && !e.error && this._blocked && !this._blocked.hard) this._blocked = null; // it answered: whatever said no has changed
-    if (this._view.apply(e)) this._paint();
-    if (e.type === 'tool-done' || e.type === 'done') this._save();
-  }
-
-  _decided(path, seq, result) {
-    if (this._view.decide(path, seq, result)) { this._save(); this._paint(); }
-  }
+  _pick(value, keep = true) { if (this._s) this._s.pick(value, keep); }
 
   // draw again at the next frame (text streams in many small pieces)
   _paint() {
     if (this._raf) return;
     const go = () => { this._raf = 0; this._tick++; };
     this._raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(go) : setTimeout(go, 16);
-  }
-
-  _save() {
-    clearTimeout(this._saveT);
-    const tile = this.component, asst = this._asst, view = this._view;
-    this._saveT = setTimeout(() => save(storage('sessionStorage'), tile, { model: asst.model, conv: asst.snapshot(), view: view.toJSON() }), 300);
   }
 
   // ---- what the person does ------------------------------------------------------------------
@@ -185,23 +257,22 @@ export class BxAssist extends LitElement {
     this._paint();
   }
 
-  /** newChat(): the conversation starts again (the editor keeps the proposals it shows). */
-  newChat() {
-    if (!this._asst) return;
-    this._asst.clear();
-    this._view = new AssistView();
-    this._view.window = this._asst.window;
-    this._parts = [];
-    clearTimeout(this._saveT);
-    drop(storage('sessionStorage'), this.component);
-    this._paint();
+  /** newChat(): the conversation starts again; proposals still waiting in the editor keep their rows. */
+  newChat() { if (this._s) this._s.newChat(); }
+
+  /** focus(): the message box takes the keyboard. */
+  async focus() {
+    await this.updateComplete;
+    const c = this.renderRoot.querySelector('bx-chat-composer');
+    if (c) c.focus(); else super.focus();
   }
 
   /**
-   * addContext({path, selection: {from, to, text}}): a part of a file goes
-   * with the next message ("Add to chat"); at most four, the newest kept.
+   * addContext({path, selection: {from, to, text}}, {focus}): a part of a
+   * file goes with the next message ("Add to chat"); at most four, the
+   * newest kept; the message box takes the keyboard unless focus is false.
    */
-  async addContext({ path = '', selection = null } = {}) {
+  async addContext({ path = '', selection = null } = {}, { focus = true } = {}) {
     if (!path || !selection || !String(selection.text || '').trim()) return;
     let lines = '';
     try {
@@ -213,27 +284,27 @@ export class BxAssist extends LitElement {
     } catch { lines = ''; }
     const same = (p) => p.path === path && p.selection.from === selection.from && p.selection.to === selection.to;
     this._parts = [...this._parts.filter((p) => !same(p)), { path, selection, lines }].slice(-4);
-    await this.updateComplete;
-    this.renderRoot.querySelector('bx-chat-composer')?.focus();
+    if (focus) await this.focus();
   }
 
   _openFile(path) {
-    if (this.host && typeof this.host.open === 'function') { this.host.open(path); return; }
+    if (this.host && typeof this.host.open === 'function' && this.host.open(path) !== false) return;
     this.dispatchEvent(new CustomEvent('bx-open-tab', { detail: { ref: 'f:' + path }, bubbles: true, composed: true }));
   }
 
   // what the chat kit's views ask of their host (blocks.js ChatCtx)
   _makeCtx() {
     const self = this;
-    const bumpRev = (b) => self._revs.set(b.k, (self._revs.get(b.k) || 0) + 1);
+    const opens = () => (self._s ? self._s.open : new Map()), revs = () => (self._s ? self._s.revs : new Map());
+    const bumpRev = (b) => revs().set(b.k, (revs().get(b.k) || 0) + 1);
     return {
       get running() { return !!(self._asst && self._asst.running); },
       ended: false,
       agentName: 'Assistant',
       role: 'owner',
-      isOpen: (b, slot, dflt) => { const v = self._open.get(`${b.k}:${slot}`); return v == null ? !!dflt : v; },
-      setOpen: (b, slot, open) => { self._open.set(`${b.k}:${slot}`, !!open); bumpRev(b); self._paint(); },
-      rev: (b) => self._revs.get(b.k) || 0,
+      isOpen: (b, slot, dflt) => { const v = opens().get(`${b.k}:${slot}`); return v == null ? !!dflt : v; },
+      setOpen: (b, slot, open) => { opens().set(`${b.k}:${slot}`, !!open); bumpRev(b); self._paint(); },
+      rev: (b) => revs().get(b.k) || 0,
       copy: (text) => (globalThis.navigator && navigator.clipboard ? navigator.clipboard.writeText(text) : undefined),
       copyMessage: (b) => (globalThis.navigator && navigator.clipboard ? navigator.clipboard.writeText(b.text || '').catch(() => {}) : undefined),
       rowAttrs: (b) => (b.kind === 'tool' ? { 'data-tool': b.rec.name, 'data-state': b.state } : b.kind === 'notice' && b.code ? { 'data-code': b.code } : null),
@@ -262,6 +333,7 @@ export class BxAssist extends LitElement {
       <div class="foot">
         ${this._files()}
         ${this._blockedView()}
+        ${this._s && this._s.readOnly && !this._blocked ? html`<div class="ro" data-readonly><bx-icon name="lock"></bx-icon><span>You can read this tile’s files but not change them, so the assistant explains changes and proposes none.</span></div>` : nothing}
         ${this._partsView()}
         <bx-chat-composer .draft=${this._draft} .fit=${this} ?busy=${running} ?sending=${running} ?disabled=${hard}
           placeholder=${running ? 'The assistant is answering' : 'Ask about this tile’s code, or for a change'} label="Message the assistant"
@@ -296,7 +368,7 @@ export class BxAssist extends LitElement {
 
   _blockedView() {
     const b = this._blocked;
-    if (!b) return nothing;
+    if (!b || b.said) return nothing;
     return html`<div class="blocked" role="alert" data-blocked=${b.code || ''}><bx-icon name="warning"></bx-icon><span>${b.text}</span>
       ${b.admin ? html`<span class="admin">${linked(b.admin, b.link)}</span>` : nothing}</div>`;
   }
