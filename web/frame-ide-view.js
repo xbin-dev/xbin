@@ -43,6 +43,7 @@ import { layoutToPref, uid } from '/vendor/term-sessions.js';
 import * as M from '/vendor/frame-ide.js';
 import { statusBar, sessionLabel } from '/vendor/frame-status.js';
 import { homeRefused } from '/vendor/frame-home.js';
+import { buffersFor } from '/vendor/code-buffers.js';
 
 const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)') : { matches: false };
 const TAB_H = 29; // a pane's tab strip: 28 px and its edge
@@ -201,7 +202,11 @@ function tabInfo(f, ref) {
     return { label: name, icon: t?.kind === 'agent' ? 'agent' : 'terminal', ended: !!t?.ended, note: byAgent ? 'your agent' : undefined,
       title: `${name}${t?.ended ? ' (ended)' : ''}${byAgent ? ' — started by your agent' : ''} — double-click to rename · drag to another pane, or to a pane's edge to split` };
   }
-  if (ref.startsWith('f:')) return { label: base(ref.slice(2)), icon: 'file', title: ref.slice(2) };
+  if (ref.startsWith('f:')) {
+    // the editor's word for a file that needs a look: unsaved, saving, conflict, not saved, proposed (D286)
+    const note = buffersFor(f.src).get(ref.slice(2))?.info().note || undefined;
+    return { label: base(ref.slice(2)), icon: 'file', note, title: note ? `${ref.slice(2)} — ${note}` : ref.slice(2) };
+  }
   if (ref.startsWith('w:')) return { label: base(ref.slice(2)), icon: 'diff', note: 'changes', title: `${ref.slice(2)} — changes not yet committed` };
   if (ref.startsWith('c:')) return { label: ref.slice(2, 9), icon: 'diff', title: `commit ${ref.slice(2)}` };
   if (ref.startsWith('pr:')) return { label: `#${ref.slice(3)}`, icon: 'branch', title: `change proposal #${ref.slice(3)}` };
@@ -457,9 +462,25 @@ const scrollStrip = (e) => {
   e.preventDefault();
 };
 
+// The window's open files (code-buffers.js, D286): a proposal for a file
+// opens its tab here, the tabs' words follow the editor's, and a file whose
+// tab closed is written out and let go once no view shows it.
+function bindBuffers(f) {
+  const reg = buffersFor(f.src);
+  if (f._bufReg !== reg) {
+    f._bufOff?.();
+    f._bufReg = reg;
+    reg.setOpener((path) => { if (f.isConnected && f._bufReg === reg) openRef(f, `f:${path}`); });
+    const off = reg.on('change', () => { if (!f.isConnected || f._bufReg !== reg) off(); else f.requestUpdate(); });
+    f._bufOff = off;
+  }
+  reg.hold(M.allTabs(f._ide).filter((r) => r.startsWith('f:')).map((r) => r.slice(2)));
+}
+
 // ideBody(f): everything under the title bar.
 export function ideBody(f) {
   const ide = f._ide;
+  bindBuffers(f);
   for (const ref of M.allTabs(ide)) { const m = modOf(ref); if (m) need(f, m); }
   if (ide.side) need(f, ide.side === 'prs' ? 'prs' : 'tree');
   let { panes, dividers } = M.rects(ide.tree);

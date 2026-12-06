@@ -4840,3 +4840,122 @@ here: cut from the old end, never reword.
     assistant gives nobody a model they couldn't reach by opening the
     Agent tab there — and the org rules that bind that session bind it.
   - **Not here:** the assistant itself (the assistant track's D287 half).
+- **D286 — The tile window edits files: CodeMirror 6 vendored a package a
+  file with no build step, autosave on the rev it read, and the window's
+  buffers for the assistant (2026-12-06; the owner: "Direct code editor in
+  tile console/tile terminal … highlight changed lines (vs git), autosave
+  by default, basic autocomplete, cursor-style side llm agent … with
+  apply-in-code Cursor-style").** web/ code-view.js (`<bx-code-view>` hosts
+  the editor), code-editor.js (FileBuffer), code-cm.js (the look, the
+  languages, the changes gutter), code-pending.js (proposed and inline
+  changes), code-save.js and code-lines.js (pure), code-buffers.js (the
+  registry other shell code calls), code-tree.js (New file),
+  frame-ide-view.js (the tabs' words, the buffers' opener and hold),
+  frame-testapi.js (`code`); hack/vendor.sh (`cm/`), web/vendor/cm/;
+  internal/server vendor_cm_test.go; hack/code-{lines,save,buffers}.test.mjs;
+  the codeEdit harness pass, tileIde/codePanels/themeCanary on the editor.
+  - **The library: CodeMirror 6, vendored without a build step.** The
+    no-build rule (D12) holds: what the browser loads is each npm
+    package's own ESM file, byte for byte but for its import lines, whose
+    bare specifiers `hack/vendor.sh` rewrites to absolute `/vendor/cm/<name>.js`
+    URLs (a sed over lines that start with import/export or close a
+    multi-line import; nothing else is touched — checked against the
+    fetched files). No bundler, no minifier, no node, no import map (the
+    workspace's map is the workspace's, and new shipped code may not add a
+    bare specifier). D12's note foresaw this: "growth would demand an
+    import-map generator, not a bundler" — the script is that generator,
+    writing the map into the URLs. The set is closed: the script lists
+    every specifier of every file and fails on a bare one or one naming an
+    unvendored file, and TestVendorCodeMirror holds the same against the
+    server. Names keep no version (`/vendor/cm/view.js`), like the other
+    vendored files: shipped URLs are frozen, and an upgrade within a major
+    version keeps them meaning the same module. 54 modules, 1.93 MB; the
+    editor's first file loads ~1.17 MB of it once (state, view, language,
+    commands, search, autocomplete, lezer's runtime) plus its language
+    (Go: 37 KB), each answered with an ETag thereafter; nothing loads until
+    a file tab opens. The spec chose CodeMirror (decision 1); Monaco would
+    not have fit the rule — its ESM build imports CSS and wants a bundler,
+    its AMD build is one file of several MB, over the 1 MiB cap. Languages: lezer packs for Go, JS/TS/JSX/TSX, HTML,
+    CSS, JSON, Markdown, Python, Rust, YAML; `@codemirror/legacy-modes`
+    stream modes for the rest highlight.js covered (shell, TOML,
+    Dockerfile, INI, diff, Lua, Ruby, Perl, R, Swift, C-likes, XML, SQL,
+    nginx, protobuf, CMake, PowerShell, VB, WAT, SCSS/Less, Groovy). PHP
+    and GraphQL are plain (no pack vendored); Makefiles use the shell mode.
+  - **The look is the workspace's.** Every colour, font and corner of the
+    library's own chrome (gutters, selection, cursor, search panel,
+    tooltips, autocomplete, buttons, fields) is set from a token in the
+    editor's theme, and the syntax through a highlighter whose classes
+    wear `--bx-syn-*` in the roles highlight.js had (a file reads the same
+    as before). The themeCanary pass audits the code window with the
+    search panel, a proposal and the inline prompt up, in both schemes.
+    Autocomplete's icon glyphs are off (one is an emoji); the search
+    panel's words are in sentence case.
+  - **Who edits: whoever the server says may write** (`writable`, D285:
+    terminal level on the tile). Read-only otherwise, in the same editor:
+    the reader keeps highlighting, search and the changes gutter.
+  - **Autosave, and its meeting with live reload.** A write about a second
+    after the last keystroke (at most 10 s into a run of typing), at once
+    on Ctrl/Cmd+S, blur, a tab switch and closing; never two at once, an
+    edit made while one is out written after it; a failure retried with a
+    growing wait (2, 5, 15, 30 s) when it may pass (no answer, 5xx, 429),
+    said so in the head, and waiting for the person when it won't (too
+    big, a NUL, no permission). Live reload is not changed: a save is a
+    save, so every autosave of a backend tile rebuilds it — the same as
+    saving from a terminal's editor, and what pausing live reload (D119)
+    is for. A person who doesn't want saves while typing turns autosave
+    off (the `editor` pref, the head's switch); then Ctrl/Cmd+S saves. The
+    shell's own Ctrl/Cmd+S (an org screen's draft) never sees one pressed
+    in the editor. On the page closing, a small file's last write is a
+    keepalive request; one too big for that, or a conflict, asks the
+    person to stay.
+  - **Never overwrite silently.** Every write carries the rev the editor
+    read (`base`); a 409 `changed` fetches the file: the same text is no
+    conflict, else both are shown as a diff (− on disk, + yours) with Keep
+    mine (written on the disk's rev) and Take theirs (the disk's text as an
+    undoable edit, nothing written). A file with nothing unsaved follows
+    the disk as the smallest edit, so the cursor and scroll stay; one with
+    unsaved edits is left alone and says "Changed on disk too".
+    Following: the tile's save events, and a conditional re-read
+    (`If-None-Match: "<rev>"`, a 304 costs nothing) every 4 s while the
+    tab is in view and the page visible — live reload paused sends no
+    event for a second edit or an external one.
+  - **Changed lines against HEAD** (`GET /code/file?…&at=head`): a Myers
+    line diff (code-lines.js; a keystroke costs one line, a difference
+    past 1500 edits is one hunk, never a stall) recomputed 120 ms after the
+    text changes; marks for added, changed and deleted lines; a click
+    shows what HEAD had and offers Revert this change (an ordinary edit).
+    Untracked: every line new; no repository: no marks. Read again after a
+    write and when the editor gets the focus.
+  - **The buffers: the window holds the files, not the view.** A file's
+    editor state (text, undo, selection, pending changes) lives in a
+    FileBuffer while its tab is in the window; the view comes and goes with
+    the tab in sight. So a tab switch keeps unsaved text and undo, and a
+    proposal can be staged for a tab not in view. code-buffers.js is the
+    registry, without CodeMirror, so the window and other shell code import
+    it cheaply; its API is the spec's contract with the assistant (D287):
+    `buffersFor(c).active()`, `open()`, `read(path, {proposed})`,
+    `propose(path, text, {label})`, `on('change')`, `setInlineProvider(fn)`.
+    A file whose tab closed is written and let go — unless its text isn't
+    on disk (a conflict, a failing write): then it is kept, and its tab
+    opens on it again.
+  - **Proposals stay outside the text until accepted.** @codemirror/merge's
+    unified view (the spec's suggestion) puts the new text *in* the
+    document and shows the old as widgets: autosave would write a proposal
+    nobody accepted. Here the document is the person's text; a proposal is
+    chunks (a line diff against the text with the proposal applied),
+    drawn as the lines they would replace (tinted) and the lines they
+    would bring (a widget), each with Accept and Reject, and a bar with
+    Accept all and Reject all. A chunk's range follows the person's
+    typing. Accepting is one ordinary, undoable edit that autosave writes.
+    A proposal's line ends become the file's. merge (and lint) are not
+    vendored: nothing uses them.
+  - **Inline edit and "add to chat".** Ctrl/Cmd+K, when a provider is
+    registered, opens a prompt over the selection; the provider's pieces
+    stream into a pending chunk on that range; Ctrl/Cmd+Enter accepts, Esc
+    rejects (or stops it while it writes). Ctrl/Cmd+L dispatches
+    `bx-assist-open {component, path, selection}`. Both are proved without
+    a model: frame-testapi's `code.stageProposal` and `code.fakeInline`.
+  - **Left out:** the app's Code tool (read-only), delete and rename (the
+    terminal's), a language server, model-driven ghost text, PHP and
+    GraphQL highlighting, a tile-level `writable` on `/code/tree` (the
+    tree asks one small file's `writable` to offer New file).

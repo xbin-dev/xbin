@@ -12,6 +12,30 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-06
 
+- **The tile window edits files** (D286). A file's tab
+  (`<bx-code-view>`, the same element and attributes) is now an editor,
+  CodeMirror 6 on the workspace's theme, for a person with terminal level on
+  the tile (the server's `writable`); anyone else sees it read-only, as
+  before. It saves itself about a second after the last keystroke and at
+  once on Ctrl/Cmd+S, blur, a tab switch and closing (the person's
+  **Autosave** switch, the `editor` pref, turns that off); a file changed
+  on disk meanwhile is never overwritten — both texts show as a diff with
+  Keep mine and Take theirs; a file with nothing unsaved follows the disk.
+  The gutter marks lines changed since the last commit, with a look back
+  and **Revert this change**; autocomplete takes the language's
+  completions and the words of the tile's open files; Files has **New
+  file**. For shell code (the tile window's assistant): the window's open
+  files are `/vendor/code-buffers.js` — `buffersFor(tile)` with
+  `active()`, `open()`, `read(path, {proposed})`, `propose(path, text,
+  {label})` (shown as chunks the person accepts or rejects; nothing is
+  written before) and `on('change')`, and `setInlineProvider(fn)` behind
+  Ctrl/Cmd+K; Ctrl/Cmd+L dispatches `bx-assist-open`
+  ([frontend-kit.md](/docs/frontend-kit.md),
+  [elements.md](/docs/elements.md)). CodeMirror is vendored under
+  `/vendor/cm/` — each package's own ESM file, its imports rewritten to
+  `/vendor/cm/` URLs: no build step, no import map. Saves are ordinary
+  saves: live reload is unchanged. The app's Code tool stays read-only.
+
 - **Code API: a tile's files are written from the tile window's editor**
   (D285). New: `PUT /api/xbin/code/file?component=<path>&file=<rel>`
   `{content, base}` → `{path, rev, size}`, for a person (their own

@@ -3,10 +3,23 @@
  * a diff, the viewer half of what <bx-code> was (code-tree.js has the lists).
  *
  *   <bx-code-view component="apps/x" path="backend/main.go">
- *     the file, read-only (editing is the terminal's and the agent's job):
- *     a breadcrumb, a line-number gutter and the code highlighted for its
- *     language. It follows the file live, keeping its scroll, when the
- *     tile's work tree changes.
+ *     the file in the editor (D286): CodeMirror, its language highlighted,
+ *     the lines changed since the last commit marked in the gutter. A
+ *     person who may change the tile's files (terminal level on it, as the
+ *     server says: `writable`) edits it, and it saves itself about a second
+ *     after the last keystroke (code-editor.js; the head says how the save
+ *     stands, and has the person's Autosave switch); anyone else reads it.
+ *     A write the disk refused because the file changed meanwhile shows
+ *     both texts as a diff with Keep mine and Take theirs. It follows the
+ *     file live, keeping the cursor and scroll, while nothing is unsaved.
+ *     Ctrl/Cmd+S saves now (and never reaches the shell's own Ctrl/Cmd+S);
+ *     Ctrl/Cmd+K edits the selection with the assistant, where one is
+ *     registered (code-buffers.js setInlineProvider); Ctrl/Cmd+L sends the
+ *     selection to it (`bx-assist-open`). The text lives in a buffer of the
+ *     window (code-buffers.js) while its tab is open, so a tab switch keeps
+ *     unsaved text, undo and a pending proposal. Without the editor's
+ *     modules (they load with the first file) it shows the file read-only,
+ *     highlighted, as before.
  *   <bx-code-diff component="apps/x" rev="" path="backend/main.go">
  *     rev '' — the uncommitted change (followed live), else a commit; path
  *     narrows it to one file's part. Its head says what it is: the file and
@@ -23,6 +36,7 @@ import { scrollCss } from '/vendor/scroll-css.js';
 import { codeCss, hl, langFor, diffHTML } from '/vendor/bx-code.js';
 import { codeGet, watchCode } from '/vendor/code-tree.js';
 import { fileDiffs, relTime, commitOf } from '/vendor/code-shared.js';
+import { buffersFor } from '/vendor/code-buffers.js';
 import '/vendor/bx-icons.js';
 
 const viewCss = css`
@@ -56,27 +70,135 @@ const viewCss = css`
   .err bx-icon { margin-right: 6px; }
 `;
 
+// the editor's frame: the head's save word and switch, the conflict, the host CodeMirror draws in
+const editCss = css`
+  .head { flex-wrap: wrap; row-gap: 0; }
+  .head .stat.ok { color: var(--bx-ok, #A3CF5E); }
+  .head .stat.warn { color: var(--bx-warn, #F2994A); }
+  .head .stat.danger { color: var(--bx-danger, #FF7A7A); white-space: normal; }
+  .head .auto { flex: none; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: var(--bx-muted, #A3A6B6);
+    font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+  .head .auto input { margin: 0; accent-color: var(--bx-accent, #8C9BFF); }
+  .ed { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .ed > .cm-editor { flex: 1; min-height: 0; }
+  .ed[hidden] { display: none; }
+  .conflict { flex: none; display: flex; flex-direction: column; max-height: 45%; min-height: 0; border-bottom: 1px solid var(--bx-border, #33353F);
+    background: var(--bx-warn-bg, #382F2C); color: var(--bx-text, #E9EAF0); }
+  .conflict .ctop { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 12px; }
+  .conflict .ctop .why { flex: 1 1 240px; min-width: 0; }
+  .conflict .ctop bx-icon { color: var(--bx-warn, #F2994A); }
+  .conflict .legend { padding: 0 12px 4px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+  .conflict pre.diff { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 4px 0; background: var(--bx-code-bg, #16171D); border-top: 1px solid var(--bx-border, #33353F); }
+  .conflict pre.diff > span { padding: 0 12px; }
+  button { font: inherit; }
+  .conflict button { box-sizing: border-box; height: var(--bx-control-h, 28px); padding: 0 12px; border-radius: var(--bx-radius, 2px); cursor: pointer;
+    font-weight: 600; color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); border: 1px solid var(--bx-border-strong, #666A7E); }
+  .conflict button.primary { color: var(--bx-accent-ink, #0B0C12); background: var(--bx-accent, #8C9BFF); border-color: var(--bx-accent, #8C9BFF); }
+  .conflict button:hover { background: var(--bx-hover, #2A2B34); }
+  .conflict button.primary:hover { background: var(--bx-accent-hover, #A9B4FF); }
+  :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px); }
+`;
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
+
 export class BxCodeView extends LitElement {
   static properties = {
     component: { type: String },
     path: { type: String },
-    _file: { state: true },   // {content|binary|truncated|size}
+    _file: { state: true },   // the plain view's file (no editor modules): {content|binary|truncated|size}
     _err: { state: true },
     _gone: { state: true },   // the file isn't in the work tree (deleted, renamed, never there)
+    _mode: { state: true },   // '' loading | 'edit' the editor | 'plain' the highlighted read-only view
   };
-  static styles = [scrollCss, codeCss, viewCss];
+  static styles = [scrollCss, codeCss, viewCss, editCss];
 
-  constructor() { super(); this._file = null; this._err = ''; this._gone = false; }
+  constructor() {
+    super();
+    this._file = null; this._err = ''; this._gone = false; this._mode = '';
+    this._gen = 0; this._buf = null; this._view = null; this._key = '';
+    this._host = document.createElement('div');
+    this._host.className = 'ed code';
+    // Ctrl/Cmd+S here saves this file — and stops: the shell binds it too (an org screen's draft)
+    this._onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 's' || e.key === 'S')) {
+        e.preventDefault(); e.stopPropagation();
+        this._buf?.flush();
+      }
+    };
+  }
   connectedCallback() {
     super.connectedCallback();
-    this._off = watchCode(() => this.component, () => this._load(true));
+    this.addEventListener('keydown', this._onKey);
+    // the plain view follows the file itself; the editor's buffer does its own following
+    this._off = watchCode(() => (this._mode === 'plain' ? this.component : ''), () => this._loadPlain(true));
+    if (this.component && this.path && !this._buf && this.hasUpdated) this._open();
   }
-  disconnectedCallback() { this._off?.(); super.disconnectedCallback(); }
-  willUpdate(ch) { if ((ch.has('component') || ch.has('path')) && (ch.get('component') !== undefined || ch.get('path') !== undefined)) { this._file = null; this._gone = false; } }
-  updated(ch) { if ((ch.has('component') || ch.has('path')) && this.component && this.path) this._load(false); }
+  disconnectedCallback() {
+    this.removeEventListener('keydown', this._onKey);
+    this._off?.();
+    this._release();
+    super.disconnectedCallback();
+  }
+  willUpdate(ch) {
+    if ((ch.has('component') || ch.has('path')) && (ch.get('component') !== undefined || ch.get('path') !== undefined)) {
+      this._release(); this._file = null; this._gone = false; this._err = ''; this._mode = '';
+    }
+  }
+  updated(ch) { if ((ch.has('component') || ch.has('path')) && this.component && this.path) this._open(); }
+
+  _release() {
+    this._gen++;
+    if (this._buf) { this._bufOff?.(); if (this._view) this._buf.detachView(this._view); }
+    this._buf = null; this._view = null; this._bufOff = null;
+  }
+
+  // the file's buffer — the window's, when the tab was open before — in the editor
+  async _open() {
+    const c = this.component, p = this.path, gen = ++this._gen;
+    const reg = buffersFor(c);
+    let file = null;
+    if (!reg.get(p)) {
+      const r = await codeGet(`code/file?component=${encodeURIComponent(c)}&file=${encodeURIComponent(p)}`);
+      if (gen !== this._gen) return;
+      if (r.status === 404) {
+        // a proposal for a file that doesn't exist yet: it opens as a new file
+        if (!reg.waiting(p)) { this._gone = true; this._err = ''; return; }
+        file = { content: '', rev: '', writable: true, create: true };
+      } else if (r.err) { this._err = r.err; return; }
+      else file = r.data;
+      if (file.binary || file.truncated) { this._file = file; this._mode = 'plain'; return; }
+    }
+    let ed;
+    try { ed = await import('/vendor/code-editor.js'); } catch { ed = null; }
+    if (gen !== this._gen) return;
+    if (!ed) { this._loadPlain(false); return; }
+    const buf = await ed.FileBuffer.open(c, p, file);
+    if (gen !== this._gen) return;
+    this._ed = ed;
+    this._buf = buf;
+    this._bufOff = buf.onChange(() => this._bufChanged());
+    this._mode = 'edit';
+    this._gone = buf.gone;
+    await this.updateComplete;
+    if (gen !== this._gen) return;
+    this._view = buf.attachView(this._host, this.renderRoot);
+    this._key = this._bufKey();
+  }
+  _bufKey() {
+    const b = this._buf;
+    if (!b) return '';
+    const w = b.words();
+    return `${w.text}|${w.tone}|${!!b.conflict}|${b.gone}|${b.writable}|${b.autosave}`;
+  }
+  _bufChanged() {
+    const k = this._bufKey();
+    if (k === this._key) return;
+    this._key = k;
+    this._gone = !!this._buf?.gone;
+    this.requestUpdate();
+  }
 
   // quiet: a live refresh — no loading flicker, the scroll kept, a render only when the file changed
-  async _load(quiet) {
+  async _loadPlain(quiet) {
     const c = this.component, p = this.path;
     if (!c || !p) return;
     const r = await codeGet(`code/file?component=${encodeURIComponent(c)}&file=${encodeURIComponent(p)}`);
@@ -85,7 +207,7 @@ export class BxCodeView extends LitElement {
     // pref after a rename) says so in a sentence, also on a live refresh
     if (r.status === 404) { this._gone = true; this._err = ''; this._file = null; return; }
     if (r.err) { if (!quiet) this._err = r.err; return; }
-    this._err = ''; this._gone = false;
+    this._err = ''; this._gone = false; this._mode = 'plain';
     const f = r.data, was = this._file;
     if (quiet && was && was.content === f.content && was.binary === f.binary && was.truncated === f.truncated) return;
     const main = this.renderRoot.querySelector('.main');
@@ -96,9 +218,7 @@ export class BxCodeView extends LitElement {
     main.scrollTop = st ?? 0; main.scrollLeft = sl ?? 0;
   }
 
-  _body() {
-    if (this._gone) return html`<span class="muted gone">There's no ${this.path} in this tile's files: it may have been deleted or renamed.</span>`;
-    if (this._err) return html`<span class="err"><bx-icon name="error"></bx-icon>${this._err}</span>`;
+  _plain() {
     const f = this._file;
     if (!f) return html`<span class="muted">loading…</span>`;
     if (f.binary) return html`<span class="muted">binary file (${f.size} bytes)</span>`;
@@ -115,17 +235,41 @@ export class BxCodeView extends LitElement {
       </div>`;
   }
 
+  _conflict() {
+    const c = this._buf?.conflict;
+    if (!c) return nothing;
+    return html`<div class="conflict" role="alert">
+      <div class="ctop"><bx-icon name="warning"></bx-icon>
+        <span class="why">${c.absent ? 'This file was deleted on disk while you edited it.' : 'This file changed on disk while you edited it. Nothing was overwritten.'}</span>
+        <button class="primary" data-act="keep" title=${c.absent ? 'Write your text to the file again' : 'Write your text over the version on disk'} @click=${() => this._buf.keepMine()}>Keep mine</button>
+        <button data-act="theirs" title=${c.absent ? 'Let the file go' : 'Show the version on disk instead (undo brings yours back)'} @click=${() => { this._buf.takeTheirs(); this._view?.focus(); }}>Take theirs</button>
+      </div>
+      ${c.absent || c.binary ? nothing : html`<div class="legend">− on disk now, + yours</div>
+        <pre class="diff hljs">${unsafeHTML(diffHTML(c.patch))}</pre>`}
+    </div>`;
+  }
+
   render() {
     const parts = (this.path || '').split('/');
     const name = parts.pop();
+    const b = this._mode === 'edit' ? this._buf : null;
+    const w = b ? b.words() : { text: this._mode === 'plain' ? 'read-only' : '', tone: '' };
+    const gone = html`<span class="muted gone">There's no ${this.path} in this tile's files: it may have been deleted or renamed.</span>`;
     return html`
       <div class="head" title=${`${this.component} / ${this.path}`}>
         <bx-icon name="file"></bx-icon>
         <span class="crumb">${parts.length ? html`${parts.join(' / ')} / ` : nothing}<b>${name}</b></span>
-        <span class="stat">read-only</span>
+        <span class=${`stat ${w.tone}`} data-save=${b?.machine?.state || ''}>${w.text}</span>
+        ${b?.writable ? html`<label class="auto" title="Save about a second after you stop typing; off: ${IS_MAC ? 'Cmd' : 'Ctrl'}+S saves">
+          <input type="checkbox" .checked=${b.autosave} @change=${(e) => this._ed.setAutosave(e.target.checked)}>Autosave</label>` : nothing}
       </div>
-      <div class="main">${this._body()}</div>`;
+      ${this._conflict()}
+      ${this._err ? html`<div class="main"><span class="err"><bx-icon name="error"></bx-icon>${this._err}</span></div>`
+        : this._gone ? html`<div class="main">${gone}</div>${this._mode === 'edit' ? html`<div hidden>${this._host}</div>` : nothing}`
+        : this._mode === 'edit' ? this._host
+        : html`<div class="main">${this._mode === 'plain' ? this._plain() : html`<span class="muted">loading…</span>`}</div>`}`;
   }
+
 }
 customElements.define('bx-code-view', BxCodeView);
 

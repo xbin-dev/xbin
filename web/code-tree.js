@@ -8,6 +8,9 @@
  *     the tile's files as a tree, with a filter; folders fold; a changed file
  *     carries its working-tree status (M, A, D, R). A file opens as
  *     `bx-open-tab` {ref: 'f:<path>'}; `active` (a path) marks the open one.
+ *     For a person who may change the tile's files (D286), + makes a new
+ *     one: a name (in the open file's folder to start with), created empty
+ *     through PUT /api/xbin/code/file with base "" and opened as a tab.
  *   <bx-code-changes component="apps/x" active="w:backend/main.go">
  *     what isn't committed yet, one row per file with its +/- counts
  *     ({ref: 'w:<path>'}), then the history ({ref: 'c:<rev>'}), then the
@@ -102,7 +105,29 @@ export const panelCss = css`
   .muted { color: var(--bx-muted, #A3A6B6); padding: 6px 10px; display: block; }
   .err { color: var(--bx-danger, #FF7A7A); padding: 8px 10px; display: block; }
   .err bx-icon { margin-right: 6px; }
+  .bar { flex: none; display: flex; align-items: center; gap: 4px; margin: 8px; }
+  .bar .filter { flex: 1; min-width: 0; margin: 0; }
+  .nf { flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: var(--bx-control-h, 28px);
+    height: var(--bx-control-h, 28px); padding: 0; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
+    background: var(--bx-panel, #1F2028); color: var(--bx-muted, #A3A6B6); cursor: pointer; }
+  .nf:hover, .nf[aria-expanded="true"] { color: var(--bx-text, #E9EAF0); background: var(--bx-hover, #2A2B34); }
+  .newfile { flex: none; margin: 0 8px 8px; }
+  .newfile .filter { width: 100%; margin: 0; }
+  .newfile .hint { display: block; padding: 4px 2px 0; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+  .newfile .hint.bad { color: var(--bx-danger, #FF7A7A); }
 `;
+
+// newFileProblem(path): why a new file's name won't do, or '' (the server
+// says the rest: a folder it never lists, a file that exists)
+export function newFileProblem(path) {
+  const p = String(path || '').trim();
+  if (!p) return 'Type a name';
+  if (p.startsWith('/')) return 'A path inside the tile, without a leading /';
+  if (p.endsWith('/')) return 'A file name, not a folder';
+  if (p.split('/').some((x) => x === '..' || x === '.' || x === '')) return 'No . or .. or empty parts';
+  if (/[\x00-\x1f]/.test(p)) return 'No control characters';
+  return '';
+}
 
 export class BxCodeTree extends LitElement {
   static properties = {
@@ -113,12 +138,14 @@ export class BxCodeTree extends LitElement {
     _collapsed: { state: true },
     _q: { state: true },        // the filter
     _err: { state: true },
+    _canWrite: { state: true }, // the person may change the tile's files (D286)
+    _nf: { state: true },       // the new file's row: {name, why, busy} or null
   };
   static styles = [scrollCss, panelCss];
 
   constructor() {
     super();
-    this._tree = null; this._st = {}; this._collapsed = new Set(); this._q = ''; this._err = '';
+    this._tree = null; this._st = {}; this._collapsed = new Set(); this._q = ''; this._err = ''; this._canWrite = false; this._nf = null;
   }
   connectedCallback() {
     super.connectedCallback();
@@ -126,7 +153,7 @@ export class BxCodeTree extends LitElement {
   }
   disconnectedCallback() { this._off?.(); super.disconnectedCallback(); }
   willUpdate(ch) {
-    if (ch.has('component') && ch.get('component') !== undefined) { this._tree = null; this._st = {}; this._collapsed = new Set(); }
+    if (ch.has('component') && ch.get('component') !== undefined) { this._tree = null; this._st = {}; this._collapsed = new Set(); this._canWrite = false; this._probed = ''; this._nf = null; }
   }
   updated(ch) { if (ch.has('component') && this.component) this._load(); }
 
@@ -140,6 +167,57 @@ export class BxCodeTree extends LitElement {
     this._err = '';
     this._tree = t.data.files || [];
     this._st = d.data && d.data.repo !== false ? statusMap(d.data.diff) : {};
+    this._probeWrite(c, t.data);
+  }
+  // whether + is offered: the tree's `writable` where the server says, else
+  // its smallest file's (GET /code/file says `writable` of each file), once
+  async _probeWrite(c, tree) {
+    if (typeof tree.writable === 'boolean') { this._canWrite = tree.writable; return; }
+    if (this._probed === c) return;
+    this._probed = c;
+    const f = (tree.files || []).slice().sort((a, b) => a.size - b.size)[0];
+    if (!f) return;
+    const r = await codeGet(`code/file?component=${encodeURIComponent(c)}&file=${encodeURIComponent(f.path)}`);
+    if (c === this.component) this._canWrite = r.data?.writable === true;
+  }
+
+  _startNew() {
+    if (this._nf) { this._nf = null; return; }
+    const dir = this.active && this.active.includes('/') ? this.active.slice(0, this.active.lastIndexOf('/') + 1) : '';
+    this._nf = { name: dir, why: '', busy: false };
+    this.updateComplete.then(() => { const i = this.renderRoot.querySelector('.newfile input'); i?.focus(); i?.setSelectionRange(dir.length, dir.length); });
+  }
+  async _createNew() {
+    const nf = this._nf;
+    if (!nf || nf.busy) return;
+    const path = nf.name.trim(), why = newFileProblem(path);
+    if (why) { this._nf = { ...nf, why }; return; }
+    this._nf = { ...nf, busy: true, why: '' };
+    let r, d = {};
+    try {
+      r = await fetch(`/api/xbin/code/file?component=${encodeURIComponent(this.component)}&file=${encodeURIComponent(path)}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: '', base: '' }),
+      });
+      try { d = await r.json(); } catch { /* no body */ }
+    } catch (e) { this._nf = { ...nf, busy: false, why: `Not created: ${e.message || e}` }; return; }
+    if (r.ok || (r.status === 409 && d.refusal === 'exists')) {
+      // made (or there already): it opens either way
+      this._nf = null;
+      openTab(this, 'f:' + path);
+      this._load();
+      return;
+    }
+    this._nf = { ...nf, busy: false, why: `Not created: ${d.error || (r.status === 403 ? 'you may not change this tile\'s files' : `error ${r.status}`)}` };
+  }
+  _newRow() {
+    const nf = this._nf;
+    if (!nf) return nothing;
+    return html`<div class="newfile">
+      <input class="filter" placeholder="new file, e.g. src/util.go" aria-label="new file's name" .value=${nf.name} ?disabled=${nf.busy}
+        @input=${(e) => { this._nf = { ...nf, name: e.target.value, why: '' }; }}
+        @keydown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); this._createNew(); } else if (e.key === 'Escape') { e.preventDefault(); this._nf = null; } }}>
+      <span class=${`hint${nf.why ? ' bad' : ''}`}>${nf.why || (nf.busy ? 'Creating…' : 'Enter creates it, Esc cancels')}</span>
+    </div>`;
   }
 
   _toggle(path) {
@@ -176,8 +254,13 @@ export class BxCodeTree extends LitElement {
 
   render() {
     return html`
-      <input class="filter" placeholder="filter files…" aria-label="filter files" .value=${this._q}
-             @input=${(e) => { this._q = e.target.value; }}>
+      <div class="bar">
+        <input class="filter" placeholder="filter files…" aria-label="filter files" .value=${this._q}
+               @input=${(e) => { this._q = e.target.value; }}>
+        ${this._canWrite ? html`<button class="nf" title="New file" aria-label="New file" aria-expanded=${this._nf ? 'true' : 'false'}
+          @click=${() => this._startNew()}><bx-icon name="plus"></bx-icon></button>` : nothing}
+      </div>
+      ${this._newRow()}
       ${this._err ? html`<span class="err"><bx-icon name="error"></bx-icon>${this._err}</span>` : nothing}
       <div class="list" role="tree" aria-label="files" @keydown=${listKeys}>
         ${this._tree == null ? (this._err ? nothing : html`<span class="muted">loading…</span>`)

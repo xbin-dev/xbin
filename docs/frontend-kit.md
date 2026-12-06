@@ -2,8 +2,8 @@
 
 Every shipped frontend module lives under `/vendor/` beside the vendored
 libraries (lit, xterm, marked, highlight.js, qrcode-generator — the last at
-`/vendor/qrcode.mjs`), served unauthenticated so a sandboxed tile frame can
-load it. This page says which of those modules are **for tiles**, which are
+`/vendor/qrcode.mjs` — and CodeMirror 6 under `/vendor/cm/`, below), served
+unauthenticated so a sandboxed tile frame can load it. This page says which of those modules are **for tiles**, which are
 **shell chrome**, and the rules that keep the URLs stable across xbind
 upgrades ([compat.md](/docs/compat.md) rule 3).
 
@@ -150,10 +150,18 @@ they wear the stylesheet of the root they sit in.
 tile API; tiles use `xbin.dialog` / `xbin.window`), `/vendor/bx-logs.js`,
 `/vendor/bx-prs.js`, and the tile window's side panels and tabs (D202:
 `/vendor/code-tree.js` `<bx-code-tree>` and `<bx-code-changes>`,
-`/vendor/code-view.js` `<bx-code-view>` and `<bx-code-diff>`,
-`/vendor/pr-panels.js` `<bx-pr-list>` and `<bx-pr-view>`, which ask the
-window for a tab with `bx-open-tab {ref}`; `/vendor/code-shared.js` their
-pure rules) (the terminal pop-up's panels — reachable through
+`/vendor/code-view.js` `<bx-code-view>` — a file in the editor, D286 —
+and `<bx-code-diff>`, `/vendor/pr-panels.js` `<bx-pr-list>` and
+`<bx-pr-view>`, which ask the window for a tab with `bx-open-tab {ref}`;
+`/vendor/code-shared.js` their pure rules; and the editor's modules, loaded
+with the first file tab: `/vendor/code-editor.js` (a file's buffer — its
+text, undo, saving and following the disk — kept while its tab is open),
+`/vendor/code-cm.js` (CodeMirror as the window wears it: the theme on the
+tokens, the languages, the gutter of lines changed against HEAD),
+`/vendor/code-pending.js` (proposed and inline changes over the text),
+and their pure rules `/vendor/code-save.js` (when a write goes:
+`SaveMachine`, `saveWords`, `tabNote`) and `/vendor/code-lines.js` (the
+line diff: `diffLines`, `lineMarks`, `lineEdits`, `patchOf`)) (the terminal pop-up's panels — reachable through
 `<bx-frame>`; `<bx-logs deployment="<name>">` shows a non-primary tile
 deployment's log, and nothing unless the server echoes it — on a
 partitioned tile `<bx-logs partition="global|user:<id>">` asks for the
@@ -215,6 +223,53 @@ mapped onto the IDE), `/vendor/frame-css.js` (`<bx-frame>`'s own styles), `/vend
 test surface for the UI harness), and the shell's own siblings under
 `shell/`. They are served, and they will keep being served, but their
 shapes follow the shell.
+
+**The tile window's open files** (D286) are `/vendor/code-buffers.js`,
+shell-only like the window: one registry per tile on the page, through
+which code in the shell — the assistant beside the editor — reads what the
+person has open, unsaved text included, and proposes changes the person
+accepts in the editor. Nothing of a proposal is written before it is
+accepted; an accepted chunk is an ordinary edit of the text (undo takes it
+back) and autosave writes it.
+
+```js
+import { buffersFor, setInlineProvider } from '/vendor/code-buffers.js';
+
+const b = buffersFor('apps/x');                  // one per component per page
+b.active();      // {path, selection: {from, to, text}, cursor: {offset, line, col}} | null
+b.open();        // [{path, dirty, pending}]
+await b.read('main.go');                 // {content, rev} | {absent} | {binary} | {truncated}
+await b.read('main.go', { proposed: true });   // with its pending proposal applied
+const { accepted } = await b.propose('main.go', newText, { label: 'Rename x' });
+                 // 'all' | 'some' | 'none' once every chunk is decided; its tab opens
+const off = b.on('change', () => { /* open files, dirty state or proposals changed */ });
+setInlineProvider(async function* ({ component, path, before, selected, after, instruction, signal }) {
+  yield 'the replacement, ';                    // streamed into a pending change
+  yield 'a piece at a time';                    // Ctrl/Cmd+Enter accepts, Esc rejects
+});
+```
+
+`read` of a file no editor holds asks the server (`GET /code/file`). A
+path that doesn't exist is proposed as a new file (its tab opens on it;
+Accept creates it). A second `propose` for a file replaces the pending
+one, which resolves `{accepted, replaced: true}`; closing the tab
+resolves `{accepted, closed: true}`. `active()`'s offsets are the
+editor's: a line break counts one, whatever the file's line ends. Without
+an inline provider, Ctrl/Cmd+K is not offered. The editor dispatches
+`bx-assist-open {component, path, selection}` (bubbling, composed) on
+Ctrl/Cmd+L. A tile's frame has none of this: it reads code with
+`code`/`code:<comp>` grants ([protocol/code.md](/docs/protocol/code.md)).
+
+**CodeMirror 6** is vendored under `/vendor/cm/` (D286): each npm
+package's own ESM file at a pinned version, its bare imports rewritten by
+`hack/vendor.sh` to `/vendor/cm/` URLs — `/vendor/cm/state.js`,
+`view.js`, `language.js`, `commands.js`, `search.js`, `autocomplete.js`,
+`lezer-*.js`, `lang-go.js`, `lang-javascript.js` (and `-html`, `-css`,
+`-json`, `-markdown`, `-python`, `-rust`, `-yaml`), the stream modes of
+`@codemirror/legacy-modes` under `/vendor/cm/legacy/`. No import map is
+needed. A tile may import them by URL; their API is CodeMirror's own, at
+the version this xbind ships (the script's pins), and an upgrade moves
+it within its major version.
 
 **The workspace agent's chrome** (D232;
 [workspace-agent.md](/docs/workspace-agent.md) §Using it,

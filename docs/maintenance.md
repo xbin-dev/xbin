@@ -1459,6 +1459,17 @@ merged. Its stills of every scene land in
 `out/welcome-<theme>-<width>-s<n>.png`; `WELCOME_VIDEO=1` also records
 the whole tour in each theme (a minute and a half each) and logs each
 scene's length.
+`codeEdit` (D286) drives the tile window's editor on a tile it makes
+(`apps/codeedit`, two committed files): autosave and the tab's word,
+Ctrl/Cmd+S (never reaching the shell's own), the gutter against HEAD and
+Revert, autosave off, a conflict resolved both ways, a clean buffer
+following the disk, New file, proposals (one chunk accepted, one
+rejected; a new file), the inline edit through a fake provider
+(`f.code.fakeInline`) — no model —, Ctrl/Cmd+L's `bx-assist-open`, a
+reader (`infra1`, read on the tile) and a phone; it reads the editor
+through `testApi().code` (`editor(path)`, `stageProposal`,
+`proposalResult`, `open`, `active`), never the elements' members. Run it
+in both themes; it puts the admin's `editor` pref back.
 `deployments` drives the terminal window's Deployments panel on the static,
 org-owned `deployy` (so it needs no `--isolate`): a manager, a terminal-level
 user and a reader add `dev` with live reload attached, see the rows, the
@@ -1688,6 +1699,9 @@ Rules that keep it cheap to maintain:
   it, never a count — `ide` drives its panes, tabs, tools, dock and status
   bar (D202: `panes`, `focus`, `openTool`, `openFile`, `open(ref)`,
   `split`, `move(ref, pane, zone)`, `setDock`, `sessionRef(i)`, `status`),
+  `code` its editor (D286: `editor(path)` — text, save, marks, chunks,
+  conflict and their controls —, `stageProposal`, `proposalResult`,
+  `fakeInline`, `open`, `active`),
   `reloads` the reloads it completed, and `deploy` its
   live reload controls: `state`, `chip`, `offer`, `entry`, `banner`,
   `chipItems()`, `chipAction(label)`, the tile API select's
@@ -1817,7 +1831,14 @@ Offline (`make pins-offline`, part of `make check`):
   `hack/vendor.sh` fetches the pinned builds and rewrites the list; to bump
   a dependency edit the version there, run it, commit both. Never edit a
   vendored file by hand — the checksum exists so a hand edit cannot reach a
-  release unnoticed.
+  release unnoticed. CodeMirror 6 (`cm/`, D286) is no bundle: each
+  package's own ESM file, its bare import specifiers rewritten to
+  `/vendor/cm/` URLs by the script, which fails when an import of any file
+  is still bare or names a file it didn't vendor (`hack/vendor.sh cm`
+  refreshes that set alone); `TestVendorCodeMirror` (internal/server) holds
+  the same against what /vendor/ serves. A package that grows a new
+  dependency is added to the script's list; a file dropped from it stays
+  (its URL is shipped).
 - Go versions agree: `go.mod` and `deploy/install.sh` (`XBIN_GO_VERSION`)
   are equal; `ci.yml`'s `go-version` is go.mod's major.minor (gofmt output
   differs across minors); the rootfs-baked toolchain
