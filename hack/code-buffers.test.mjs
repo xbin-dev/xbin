@@ -4,7 +4,9 @@
 // proposal applied) and of one that isn't (absent, binary, truncated), a
 // proposal for a file with no editor waiting for its tab and handed over
 // when it opens, a second proposal replacing the first, the window's hold
-// letting a closed tab's file go, the inline provider.
+// letting a closed tab's file go (and a proposal still waiting for it), a
+// proposal the file can't take refused before anything is staged (`staged`),
+// the inline provider.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Buffers, buffersFor, setInlineProvider, inlineProvider } from '../web/code-buffers.js';
@@ -23,12 +25,13 @@ function adapter(path, text, { rev = 'r1', views = 1 } = {}) {
   return a;
 }
 
-// a fake server for GET /api/xbin/code/file
-function server(files) {
+// a fake server for GET /api/xbin/code/file (and /code/tree: {writable: tree})
+function server(files, { tree = true } = {}) {
   const asked = [];
   const f = async (url) => {
     asked.push(url);
     const u = new URL(url, 'http://x');
+    if (u.pathname.endsWith('/code/tree')) return { ok: true, status: 200, json: async () => ({ files: [], writable: tree }) };
     const file = u.searchParams.get('file');
     const v = files[file];
     if (v === undefined) return { ok: false, status: 404, json: async () => ({ error: 'not found' }) };
@@ -75,6 +78,7 @@ test('a proposal for a file with no editor opens its tab and waits; the editor t
   let changes = 0;
   const off = b.on('change', () => changes++);
   const p = b.propose('/new.go', 'package x\n', { label: 'add x' });
+  await p.staged;
   assert.deepEqual(opened, ['new.go'], 'the tab is asked for (a leading slash dropped)');
   assert.ok(b.waiting('new.go'));
   assert.deepEqual(b.open(), [{ path: 'new.go', dirty: false, pending: true }]);
@@ -91,8 +95,11 @@ test('a proposal for a file with no editor opens its tab and waits; the editor t
 
 test('a second proposal for a waiting file replaces the first', async () => {
   const b = new Buffers('apps/x', { fetch: server({}) });
+  b.setOpener(() => true);
   const p1 = b.propose('a.go', 'one');
+  await p1.staged;
   const p2 = b.propose('a.go', 'two');
+  await p2.staged;
   assert.deepEqual(await p1, { accepted: 'none', replaced: true });
   const a = adapter('a.go', '');
   b.attach(a);
@@ -124,8 +131,54 @@ test('the window\'s hold lets a closed tab\'s file go once no view shows it', ()
 test('bad proposals are refused', async () => {
   const b = new Buffers('apps/x', { fetch: server({}) });
   await assert.rejects(b.propose('', 'x'), /no path/);
-  await assert.rejects(b.propose('a', null), /not text/);
+  await assert.rejects(b.propose('a', null).staged, /not text/);
   assert.throws(() => b.on('nope', () => {}), /no event/);
+});
+
+test('a proposal the file can\'t take is refused before anything is staged, in words', async () => {
+  const f = server({ 'ro.go': { path: 'ro.go', content: 'x', rev: 'r', writable: false }, 'b.bin': { path: 'b.bin', binary: true, size: 9 },
+    'big.log': { path: 'big.log', truncated: true, size: 900000 }, 'ok.go': { path: 'ok.go', content: 'x', rev: 'r', writable: true } });
+  const b = new Buffers('apps/x', { fetch: f });
+  await assert.rejects(b.propose('ok.go', 'y').staged, /no editor is open for apps\/x/, 'no window: nothing to show it in');
+  const opened = [];
+  b.setOpener((p) => { opened.push(p); return true; });
+  const ro = b.propose('ro.go', 'y');
+  await assert.rejects(ro.staged, /ro\.go is read-only for you: changing this tile's files needs terminal level on the tile/);
+  await assert.rejects(ro, /read-only/, 'the decision rejects too');
+  await assert.rejects(b.propose('b.bin', 'y').staged, /binary/);
+  await assert.rejects(b.propose('big.log', 'y').staged, /over 512 KiB/);
+  assert.deepEqual(opened, [], 'no tab opened for a refused proposal');
+  assert.deepEqual(b.open(), [], 'nothing waits');
+  // a new file: the tree says whether this person may write the tile
+  const nb = new Buffers('apps/y', { fetch: server({}, { tree: false }) });
+  nb.setOpener(() => true);
+  await assert.rejects(nb.propose('new.go', 'x').staged, /new\.go can't be made: you may not change this tile's files/);
+  // an open file: its editor refuses at once (a read-only buffer), within the stage
+  const a = adapter('ed.go', 'x');
+  a.propose = () => Promise.reject(new Error('ed.go is read-only for you'));
+  b.attach(a);
+  await assert.rejects(b.propose('ed.go', 'y').staged, /read-only/);
+  // and takes it: staged resolves while the decision waits for the person
+  const ok = b.propose('ok.go', 'y');
+  await ok.staged;
+  assert.ok(b.waiting('ok.go') && opened.includes('ok.go'));
+  // the window says it couldn't open the tab: refused, nothing left waiting
+  const full = new Buffers('apps/z', { fetch: f });
+  full.setOpener(() => false);
+  await assert.rejects(full.propose('ok.go', 'y').staged, /no room for another tab/);
+  assert.ok(!full.waiting('ok.go'));
+});
+
+test('a proposal still waiting when its tab closes resolves closed', async () => {
+  const b = new Buffers('apps/x', { fetch: server({}) });
+  b.setOpener(() => true);
+  const p = b.propose('gone.go', 'x');
+  await p.staged;
+  b.hold(['gone.go']);
+  assert.ok(b.waiting('gone.go'), 'its tab is there: it waits');
+  b.hold([]);
+  assert.deepEqual(await p, { accepted: 'none', closed: true });
+  assert.ok(!b.waiting('gone.go'));
 });
 
 test('the inline provider is one per page; every registry hears it change', () => {

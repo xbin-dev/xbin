@@ -21,8 +21,17 @@
  *                     proposal for a file replaces the first (which then
  *                     resolves {accepted, replaced: true}); resolves
  *                     {accepted: 'all' | 'some' | 'none'} once every chunk
- *                     is decided. A path that doesn't exist is a new file.
- *                     Nothing of it is written before it is accepted.
+ *                     is decided ({…, closed: true}: its tab closed, or the
+ *                     editor let it go, before every chunk was). A path that
+ *                     doesn't exist is a new file. Nothing of it is written
+ *                     before it is accepted. The promise carries `staged`:
+ *                     a promise that settles once the proposal is staged —
+ *                     rejecting, with words a person (and a model) reads,
+ *                     when the file can't take one: read-only for this
+ *                     person, binary, too large, no window to show it in
+ *                     (then the decision rejects too)
+ *     .openFile(path) the file's tab, opened (or brought forward) in the
+ *                     window; false when there is no window to ask
  *     .on('change', fn)   open files, their dirty state or pending
  *                     proposals changed (also: which one is focused);
  *                     returns the unsubscribe
@@ -35,9 +44,10 @@
  *
  * The editor's side (code-editor.js): attach(adapter) → detach, get(path),
  * focused(path), waiting(path). The window's side (frame-ide-view.js):
- * setOpener(fn(path)) opens a file's tab, hold(paths) says which file tabs
- * the window has — a file whose tab is gone and that no view shows is
- * written out and let go (adapter.release()).
+ * setOpener(fn(path)) opens a file's tab (false: it couldn't), hold(paths)
+ * says which file tabs the window has — a file whose tab is gone and that no
+ * view shows is written out and let go (adapter.release()), and a proposal
+ * still waiting for a tab that closed resolves {accepted: 'none', closed}.
  *
  * An adapter: {path, views, text(), rev(), info() → {dirty, pending, note},
  * cursorInfo() → {selection, cursor}, propose(content, label) → Promise,
@@ -45,6 +55,7 @@
  */
 
 const ALL = new Map();
+const MAX_BYTES = 512 * 1024; // what the editor opens and saves (PUT /code/file)
 let provider = null;
 
 /** buffersFor(component): the one registry of that component's open files on this page. */
@@ -107,20 +118,66 @@ export class Buffers {
 
   propose(path, content, { label = '' } = {}) {
     path = String(path || '').replace(/^\/+/, '');
-    if (!path) return Promise.reject(new Error('propose: no path'));
-    if (typeof content !== 'string') return Promise.reject(new Error('propose: the content is not text'));
-    const a = this._bufs.get(path);
-    let p;
-    if (a) p = a.propose(content, label);
-    else {
-      const old = this._waiting.get(path);
-      if (old) old.resolve({ accepted: 'none', replaced: true });
-      p = new Promise((resolve, reject) => this._waiting.set(path, { content, label, resolve, reject }));
-      this.changed();
-    }
-    // its tab opens (or comes forward), so the person sees what waits
-    try { this._opener?.(path); } catch { /* the window went */ }
+    if (!path) return refused(new Error('propose: no path'));
+    if (typeof content !== 'string') return refused(new Error('propose: the content is not text'));
+    let decide;
+    const p = new Promise((resolve, reject) => { decide = { resolve, reject }; });
+    p.catch(() => {}); // a caller that only awaits `staged` leaves no rejection unheard
+    p.staged = this._stage(path, content, label, decide);
+    p.staged.catch((e) => decide.reject(e));
     return p;
+  }
+
+  // stage a proposal: in the open editor at once; for a file with no editor
+  // yet, once the server says this person may change it, waiting for its tab
+  async _stage(path, content, label, decide) {
+    if (!this._opener) throw new Error(`no editor is open for ${this.component}`);
+    if (!this._bufs.has(path)) await this._mayPropose(path);
+    const a = this._bufs.get(path);
+    if (a) {
+      let d;
+      try { d = Promise.resolve(a.propose(content, label)); } catch (e) { d = Promise.reject(e); }
+      d.then(decide.resolve, decide.reject);
+      this.openFile(path); // its tab comes forward, so the person sees what waits
+      // the editor refuses at once (a read-only file) or takes it
+      await Promise.race([d.then(() => {}), new Promise((r) => setTimeout(r, 0))]);
+      return;
+    }
+    const old = this._waiting.get(path);
+    if (old) old.resolve({ accepted: 'none', replaced: true });
+    this._waiting.set(path, { content, label, resolve: decide.resolve, reject: decide.reject });
+    this.changed();
+    // its tab opens, and its editor takes the proposal when it does (attach)
+    if (!this.openFile(path) && !this._bufs.has(path)) {
+      const w = this._waiting.get(path);
+      if (w && w.resolve === decide.resolve) this._waiting.delete(path);
+      this.changed();
+      throw new Error('the window has no room for another tab: close some, then ask again');
+    }
+  }
+
+  // whether this person may change the file (it exists) or make it (it
+  // doesn't): the server's writable, else why not in words
+  async _mayPropose(path) {
+    const q = `component=${enc(this.component)}`;
+    let r = await this._fetch(`/api/xbin/code/file?${q}&file=${enc(path)}`, { cache: 'no-store' });
+    if (r.status === 404) {
+      r = await this._fetch(`/api/xbin/code/tree?${q}`, { cache: 'no-store' });
+      const t = r.ok ? await r.json().catch(() => null) : null;
+      if (t && t.writable === false) throw new Error(`${path} can't be made: you may not change this tile's files (that needs terminal level on the tile)`);
+      return;
+    }
+    let d = null;
+    try { d = await r.json(); } catch { d = null; }
+    if (!r.ok) throw new Error((d && d.error) || (r.status === 403 ? `no code access for ${this.component}` : `error ${r.status}`));
+    if (d?.binary) throw new Error(`${path} is a binary file: the editor can't change it`);
+    if (d?.truncated) throw new Error(`${path} is over ${MAX_BYTES / 1024} KiB: the editor can't open it`);
+    if (d?.writable === false) throw new Error(`${path} is read-only for you: changing this tile's files needs terminal level on the tile`);
+  }
+
+  openFile(path) {
+    if (!this._opener) return false;
+    try { return this._opener(String(path || '').replace(/^\/+/, '')) !== false; } catch { return false; /* the window went */ }
   }
 
   on(ev, fn) {
@@ -152,8 +209,19 @@ export class Buffers {
   hold(paths) {
     this._held = new Set(paths);
     for (const a of [...this._bufs.values()]) if (!a.views && !this._held.has(a.path)) a.release();
+    // a proposal whose tab closed before its editor opened goes with it
+    for (const [p, w] of [...this._waiting]) if (!this._held.has(p)) { this._waiting.delete(p); w.resolve({ accepted: 'none', closed: true }); this.changed(); }
   }
   held(path) { return !!this._held?.has(path); }
 
   changed() { for (const fn of [...this._ls]) { try { fn(); } catch { /* a listener's own trouble */ } } }
+}
+
+// a refused proposal: the decision and `staged` both reject
+function refused(e) {
+  const p = Promise.reject(e);
+  p.catch(() => {});
+  p.staged = Promise.reject(e);
+  p.staged.catch(() => {});
+  return p;
 }

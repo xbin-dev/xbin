@@ -220,7 +220,7 @@ export class FileBuffer {
     return { selection: { from: r.from, to: r.to, text: s.sliceDoc(r.from, r.to) }, cursor: { offset: r.head, line: line.number, col: r.head - line.from + 1 } };
   }
   propose(content, label = '') {
-    if (!this.writable) return Promise.reject(new Error(`${this.path} is read-only for you`));
+    if (!this.writable) return Promise.reject(new Error(`${this.path} is read-only for you: changing this tile's files needs terminal level on the tile`));
     const target = String(content).split(/\r?\n/);
     const es = lineEdits(this.state.doc.toJSON(), target, this.sep, 1);
     const prev = this._proposal;
