@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -599,5 +600,63 @@ func TestCodeFileAtHead(t *testing.T) {
 	// read-gated like the file itself
 	if w := codeCall(t, c.b.apiCodeFile, auth.Principal{Component: "apps/email", Via: "instance"}, "GET", "/code/file?component=apps/calendar&at=head&file=main.go", ""); w.Code != 403 {
 		t.Errorf("an element without a code grant: %d", w.Code)
+	}
+}
+
+// covers D287 — GET /code/tree's writable: whether the caller could write
+// files in the component now, by the write's own rule (a person with
+// terminal level on the tile; never a tile's credential, view-as or a
+// noTerminal account), and never in a directory nothing is edited in. The
+// tree's New file and the assistant's edits are offered by it.
+func TestCodeTreeWritable(t *testing.T) {
+	c := newCodeWriter(t)
+	c.file("w.txt", "0\n", 0o644)
+	c.file("data/db.json", "{}\n", 0o644)
+	tree := func(p auth.Principal, comp string) (int, *bool) {
+		t.Helper()
+		w := codeCall(t, c.b.apiCodeTree, p, "GET", "/code/tree?component="+url.QueryEscape(comp), "")
+		var out struct {
+			Files    []struct{ Path string } `json:"files"`
+			Writable *bool                   `json:"writable"`
+		}
+		if w.Code == http.StatusOK {
+			if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+				t.Fatalf("tree answer is not JSON: %s", w.Body)
+			}
+		}
+		return w.Code, out.Writable
+	}
+	termUser := person("tess", map[string]string{"apps/calendar": users.LevelTerminal})
+	noTerm := person("nora", map[string]string{"apps/calendar": users.LevelTerminal})
+	noTerm.User.NoTerminal = true
+	viewAs := termUser
+	viewAs.Impersonator = "ada"
+	frame := termUser
+	frame.Component, frame.Via, frame.Gen = "apps/calendar", "frame", "s.x"
+	admin := auth.Principal{UserID: "ada", User: &users.User{ID: "ada", Role: users.RoleAdmin}, Via: "session"}
+	for _, tc := range []struct {
+		name string
+		p    auth.Principal
+		comp string
+		want bool
+	}{
+		{"read level", person("rita", map[string]string{"apps/calendar": users.LevelRead}), "apps/calendar", false},
+		{"write level", person("will", map[string]string{"apps/calendar": users.LevelWrite}), "apps/calendar", false},
+		{"a noTerminal account", noTerm, "apps/calendar", false},
+		{"view-as", viewAs, "apps/calendar", false},
+		{"the tile's frame", frame, "apps/calendar", false},
+		{"terminal level", termUser, "apps/calendar", true},
+		{"terminal level, a directory of the tile", termUser, "apps/calendar/data", false},
+		{"an admin", admin, "apps/calendar", true},
+		{"the owner token", codeOwner, "apps/calendar", true},
+	} {
+		code, wr := tree(tc.p, tc.comp)
+		if code != http.StatusOK || wr == nil || *wr != tc.want {
+			got := "absent"
+			if wr != nil {
+				got = strconv.FormatBool(*wr)
+			}
+			t.Errorf("%s: %d writable %s, want %v", tc.name, code, got, tc.want)
+		}
 	}
 }

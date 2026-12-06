@@ -148,13 +148,28 @@ func (b *Broker) codeWriteRefusal(p auth.Principal, comp, clean string) *codeRef
 	}
 	// the file's path in its tile, whichever directory of it comp names
 	// (component=apps/x/data&file=db.json is apps/x's data/db.json); a
-	// tile's own path may hold such a name (apps/data)
-	for _, part := range strings.Split(strings.TrimPrefix(full, t.Tile+"/"), "/") {
+	// tile's own path may hold such a name (apps/data), and the tile itself
+	// (clean "": codeTreeWritable) is no path in it
+	rel := ""
+	if full != t.Tile {
+		rel = strings.TrimPrefix(full, t.Tile+"/")
+	}
+	for _, part := range strings.Split(rel, "/") {
 		if codeNoEdit[part] {
 			return refuseCode(http.StatusForbidden, "path", full+" is under "+part+"/: files there are not edited here (a repository's own, xbind's, installed packages or the tile's data)")
 		}
 	}
 	return nil
+}
+
+// codeTreeWritable is GET /code/tree's writable: whether its caller could
+// write files in comp now — make a new one, change one there (the rule of
+// codeWriteRefusal, for the directory itself: a person with terminal level
+// on its tile, comp not in a directory nothing is edited in). What the
+// tree's New file and the assistant's edits are offered by (D287); each
+// file still answers its own (codeWritable).
+func (b *Broker) codeTreeWritable(p auth.Principal, comp string) bool {
+	return b.codeWriteRefusal(p, comp, "") == nil
 }
 
 // codeWritable is GET /code/file's writable: whether its caller could PUT

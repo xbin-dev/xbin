@@ -264,7 +264,8 @@ func (b *Broker) requireCodeRead(w http.ResponseWriter, r *http.Request, comp st
 // GET /code/tree?component=<path> — the component's files (flat, sorted).
 // Walked inside an os.Root at the component's directory: links are not
 // listed and never followed, and a directory swapped for one while the walk
-// runs lists nothing from outside the tile.
+// runs lists nothing from outside the tile. writable: whether this caller
+// could write files there now (codeTreeWritable).
 func (b *Broker) apiCodeTree(w http.ResponseWriter, r *http.Request) {
 	comp, _, ok := b.component(w, r)
 	if !ok {
@@ -304,7 +305,8 @@ func (b *Broker) apiCodeTree(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
-	server.WriteJSON(w, http.StatusOK, map[string]any{"component": comp, "files": files})
+	server.WriteJSON(w, http.StatusOK, map[string]any{"component": comp, "files": files,
+		"writable": b.codeTreeWritable(auth.PrincipalOf(r), comp)})
 }
 
 // GET /code/file?component=<path>&file=<rel> — one file's current content.

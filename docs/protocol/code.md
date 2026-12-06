@@ -14,7 +14,15 @@ of a row say who may call it.
 
 ```
 GET    /code/tree                  read on the tile, admin OR code[:<component>]. ?component=<path> → {component, files:
-                                   [{path,size}]} — its files.
+                                   [{path,size}], writable} — its files;
+                                   writable: true when this caller could
+                                   write files there now (PUT below: a
+                                   person with terminal on the tile, the
+                                   component in no directory nothing is
+                                   edited in) — the tile window's New file
+                                   and the assistant's edits are offered by
+                                   it; each file's own GET still says its
+                                   writable.
 GET    /code/file                  read on the tile, admin OR code[:<component>]. ?component=<path>&file=<rel> →
                                    {path, content|binary|truncated}; a link out of the tile: 404.
                                    With content also rev — the lowercase
