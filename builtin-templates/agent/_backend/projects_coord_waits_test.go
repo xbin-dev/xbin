@@ -97,6 +97,10 @@ func TestIdleTaskWords(t *testing.T) {
 	if err := fx.ag.db.Tx(func(t *DB) error { return t.setStatus(task.ID, statusIdle, 0, "", "") }); err != nil {
 		t.Fatal(err)
 	}
+	k.Last = "the footer is done" // a turn that ended records its answer (project_events.go)
+	if err := fx.ag.db.setTask(k.ID, map[string]any{"last": k.Last}); err != nil {
+		t.Fatal(err)
+	}
 	if v := fx.ag.db.projTaskView(fx.p, k); v.State != taskNeedsYou || v.Column != colNeedsYou {
 		t.Fatalf("the board moved: %s %s", v.Column, v.State)
 	}
