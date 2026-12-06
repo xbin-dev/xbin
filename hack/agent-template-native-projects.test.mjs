@@ -3,7 +3,7 @@
 // conversations (D209: needs-you first, All projects, the fold kept), the menu's row,
 // the list, a project's board (ext.card's words), #proj and back, a new
 // task, tasks from issues, the settings (status, the policy saved at its
-// version, delete), the coordinator (its small chat), the activity, a new project, a task's
+// version, delete; Recreate sandbox: agent-template-native-resandbox.test.mjs), the coordinator (its small chat), the activity, a new project, a task's
 // conversation (its branch and PR menu, Open PR, the way back, the prep and
 // sign-in cards, Retry), "Make this a project…", and team projects (the
 // team board, its seed, Work on this, the team's changes) — and the model's words

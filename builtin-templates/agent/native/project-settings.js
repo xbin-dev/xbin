@@ -2,11 +2,15 @@
 // (API-projects.md §Projects in the UI), the web's project-settings.js with the
 // app's primitives — the pushed screen 'project-settings' {pid}:
 //
-//   Status     its sandbox, repos (fetched, head, protected), credentials
+//   Status     its sandbox and its settings (manager, image, size,
+//              network), repos (fetched, head, protected), credentials
 //              (whose, until when, why one is blocked — never the token),
-//              jobs and warnings; Warm; Recreate sandbox (a new one when it
-//              is gone — again, with force, when it is still there); your
-//              sign-in to the provider (its
+//              jobs and warnings; Warm; a workspace that could not be made,
+//              with Retry (the same settings) and Change settings…; Recreate
+//              sandbox… — the pushed screen 'project-resandbox' {pid}: those
+//              settings, from the ones it has (the wizard's pickers), what
+//              goes and what stays, one Recreate (model/project-resandbox.js);
+//              your sign-in to the provider (its
 //              device code shown to you only — in your own partition, as the
 //              provider lets you) and Forget
 //   Repos      each one's setup script and checkout, Remove (confirmed; again,
@@ -21,13 +25,15 @@
 // Everyone who may see the project reads it; only its owner changes it.
 import { html, nothing, repeat } from '/vendor/xb-native.js';
 import { ext } from './ext.js';
-import { ctx, ui, when } from './ui.js';
+import { ctx, ui, when, push } from './ui.js';
 import { POLICY, policyGet, fieldValue, fieldText, can, sharable, canSignin, taskClassChoices } from '../model/projects.js';
+import { resandboxForm, sandboxSettingsWords } from '../model/project-resandbox.js';
 import { openUrl } from './project-task.js';
+import { sandboxPickersTpl } from './project-new.js';
 
 const pj = () => ctx.app.projects;
 
-ext.register({ screen: (s) => (s.kind === 'project-settings' ? settingsTpl(s) : null) });
+ext.register({ screen: (s) => (s.kind === 'project-settings' ? settingsTpl(s) : s.kind === 'project-resandbox' ? resandboxTpl(s) : null) });
 
 const until = (ms) => (!ms ? '' : ms < Date.now() ? 'expired' : `until ${new Date(ms).toLocaleTimeString()}`);
 const prot = (b) => (b === true ? 'protected' : b === false ? 'not protected' : 'protection unknown');
@@ -59,12 +65,18 @@ function statusTpl(s, p, pv, c) {
   const prov = p.provider(pv.scm);
   if (!st) return html`<section title="Status"><progress label="loading…"/></section>`;
   const sb = st.sandbox || {};
+  ctx.app.sbx.ensure('', '');
+  const set = sandboxSettingsWords(sb, ctx.app.sbx.listAt('').managers);
+  const failed = !!(st.workspace && st.workspace.failed && !sb.ref);
   return html`<section title="Status" footer=${st.slots ? `${st.slots.used} of ${st.slots.max} at work` : ''}>
     ${(st.warnings || []).map((w) => html`<notice tone="warn" title=${w.repo || nothing} text=${w.text}/>`)}
     <row title="Sandbox" subtitle=${sb.ref ? [sb.name || sb.ref, sb.state, pv.dir || sb.workdir, sb.shared ? 'shared — no credentials go in' : ''].filter(Boolean).join(' · ') : 'none yet'} icon="box" tone=${sb.gone ? 'danger' : nothing}/>
-    ${st.workspace && st.workspace.failed && !sb.ref ? html`<notice tone="danger" title="Workspace" text=${st.workspace.text}/>
-      ${c.settings ? html`<button icon="refresh" role="primary" @tap=${() => p.recreateSandbox(pv.id, false)}>Retry</button>` : html`<text tone="muted">Its owner can retry.</text>`}
+    ${failed ? html`<notice tone="danger" title="Workspace" text=${st.workspace.text}/>
+      ${c.settings ? html`<button icon="refresh" role="primary" @tap=${() => p.recreateSandbox(pv.id, false)}>Retry</button>
+        <button icon="box" @tap=${() => openResandbox(pv.id)}>Change settings…</button>` : html`<text tone="muted">Its owner can retry.</text>`}
       ${st.workspace.detail ? html`<disclosure title="Details"><text tone="muted">${st.workspace.detail}</text></disclosure>` : nothing}` : nothing}
+    ${set.length ? html`<disclosure title="Its settings" ?open=${!!s.setOpen} @toggle=${(e) => { s.setOpen = !!e.open; ctx.paint(); }}>
+      ${set.map((x) => html`<row title=${x.label} subtitle=${x.text}/>`)}</disclosure>` : nothing}
     ${sb.gone ? html`<notice tone="warn" text=${c.settings ? 'The project\'s sandbox is gone at its manager. Recreate it to carry on: the repos are cloned again and open tasks prepared again from their pushed branches.' : 'The project\'s sandbox is gone at its manager. Its owner can recreate it.'}/>` : nothing}
     ${repeat(st.repos || [], (r) => r.slug, (r) => html`<row title=${r.slug} subtitle=${[r.state, r.fetchedMs ? `fetched ${when(r.fetchedMs)}` : 'never fetched', (r.head || '').slice(0, 9), prot(r.protected), r.error].filter(Boolean).join(' · ')}
       icon="folder" tone=${r.error ? 'danger' : r.protected === false ? 'warn' : nothing}/>`)}
@@ -74,25 +86,42 @@ function statusTpl(s, p, pv, c) {
     ${repeat(st.jobs || [], (j) => j.id, (j) => html`<row title=${`${j.kind}${j.repo ? ` · ${j.repo}` : ''}${j.task ? ' · task' : ''}`}
       subtitle=${[j.state + (j.attempts > 1 ? ` (try ${j.attempts})` : ''), j.step, j.error, when(j.updated)].filter(Boolean).join(' · ')} icon="clock" tone=${j.state === 'failed' ? 'danger' : nothing}/>`)}
     ${c.act ? html`<button icon="bolt" @tap=${() => p.warm(pv.id)}>Warm</button>` : nothing}
-    ${c.settings ? recreateTpl(s, p, pv, sb) : nothing}
+    ${c.settings && !failed ? html`<button icon="box" @tap=${() => openResandbox(pv.id)}>Recreate sandbox…</button>` : nothing}
     ${canSignin(prov) ? signinTpl(p, prov) : nothing}
   </section>`;
 }
 
-// recreateTpl: a new sandbox on the same manager — confirmed once; when the
-// old one is still there (or its manager can't say), said again with force.
-function recreateTpl(s, p, pv, sb) {
-  const go = (force) => async () => {
-    const r = await p.recreateSandbox(pv.id, force);
-    s.resbx = r && (r.exists || r.unsure) ? r.exists || r.unsure : '';
+// openResandbox: the Recreate sandbox screen, its form from the sandbox's settings now.
+function openResandbox(pid) {
+  pj().openResandbox(pid).then(() => push({ kind: 'project-resandbox', pid }), () => {});
+}
+
+// resandboxTpl: the pushed 'project-resandbox' {pid} — the new sandbox's
+// manager, image, size and network (the wizard's pickers), from the ones it
+// has; what goes and what stays; then one Recreate in the toolbar (force
+// where the words say the old one stays). Done: back to Settings.
+function resandboxTpl(s) {
+  const p = pj();
+  const pv = p.find(s.pid);
+  const r = p.resbx;
+  if (!pv || !r || r.pid !== pv.id) return html`<screen title="Recreate the sandbox" style="form"><section><empty title="closed"/></section></screen>`;
+  ctx.app.sbx.ensure('', '');
+  const list = ctx.app.sbx.listAt('');
+  const fm = resandboxForm(r.f, r.start, list, p.statusOf.get(pv.id), { force: r.force });
+  const go = async () => {
+    if (!(await p.submitResandbox(list))) return;
+    const i = ui.stack.indexOf(s);
+    if (i >= 0) ui.stack.splice(i);
     ctx.paint();
   };
-  const msg = 'A new one is made on the same manager; the repos are cloned again and open tasks prepared again from their pushed branches.'
-    + (sb.gone ? ' What was never pushed is lost with the old sandbox.' : '');
-  return html`<button icon="box" confirm=${{ title: `Recreate the sandbox of "${pv.name}"?`, message: msg, label: 'Recreate' }} @tap=${go(false)}>Recreate sandbox</button>
-    ${s.resbx ? html`<notice tone="warn" text=${s.resbx}/>
-      <button role="destructive" confirm=${{ title: 'Start over in a new sandbox anyway?', message: 'The old one is left as it is (not deleted) and the project\'s credentials are removed from it; work there that wasn\'t pushed stays only there.', label: 'Recreate anyway', destructive: true }}
-        @tap=${go(true)}>Recreate anyway</button>` : nothing}`;
+  return html`<screen title=${fm.title} subtitle=${pv.name} style="form">
+    <toolbar><button role="primary" ?busy=${r.busy} ?disabled=${!!fm.error} @tap=${go}>${fm.short}</button></toolbar>
+    ${r.err ? html`<section><notice tone="danger" text=${r.err}/></section>` : nothing}
+    <section title="The new sandbox" footer=${fm.notes.length ? fm.notes.join(' ') : nothing}>
+      ${fm.sb.usable.length ? sandboxPickersTpl(fm.sb, (k, v) => p.setResandbox(k, v)) : html`<notice tone="muted" text=${fm.error}/>`}
+    </section>
+    <section><notice tone=${fm.standing === 'none' ? 'info' : 'warn'} title=${fm.standing === 'gone' ? 'The old sandbox is gone' : fm.standing === 'there' ? 'The old sandbox stays' : nothing} text=${fm.lost}/></section>
+  </screen>`;
 }
 
 /**

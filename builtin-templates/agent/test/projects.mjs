@@ -7,7 +7,7 @@
 // task has no CI, ext.card's chips; New task and From issues… (issue text
 // plain and untrusted, the refusals said); the Settings tab — status,
 // repos, the policy (unknown keys kept, a stale version read again),
-// members (what is typed stays its project's), archive, delete; the new-project wizard (its steps, Next saying why, the repo combobox, Review, the starter sent; the shared space's steps); a task's conversation —
+// members (what is typed stays its project's), archive, delete; Recreate sandbox (its settings, from the ones it has; one Recreate saying what stays) and a workspace that could not be made (Retry, Change settings…, Details); the new-project wizard (its steps, Next saying why, the repo combobox, Review, the starter sent; the shared space's steps); a task's conversation —
 // the crumb back, the branch and PR chips, Open PR once the route exists,
 // the prep card with Retry, the sign-in card (polled, then the task looked
 // at again — a person's partition's); a coding agent's sign-in on a card,
@@ -49,7 +49,11 @@ const waitText = (page, sel, want) => page.waitForFunction(([s, w]) => (document
 const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth && document.body.scrollWidth <= window.innerWidth);
 
 // === an unpartitioned agent ============================================================================
-const seed = projSeed();
+// its manager offers two sizes: Recreate sandbox picks the bigger one
+const MGR2 = { provider: 'apps/coding-sandbox', title: 'Coding sandboxes', ok: true, caps: ['exec', 'files', 'tar', 'archive'], egress: ['none', 'internet', 'open'],
+  images: [{ id: 'base', title: 'Debian', default: true }, { id: 'go', title: 'Go' }],
+  sizes: [{ id: 'small', memMiB: 2048, vcpus: 2, diskGiB: 20, default: true }, { id: 'large', memMiB: 8192, vcpus: 8, diskGiB: 80 }], limits: {} };
+const seed = projSeed({ sbxManagers: [MGR2] });
 const { page, errors } = await open(seed);
 await page.waitForSelector('#projentry');
 
@@ -175,17 +179,58 @@ ok('your sign-in: not offered at an unpartitioned agent (its routes answer 409 t
 await page.click('#pset-warm');
 ok('Warm', await waitCall(page, 'POST', '/projects/7/warm$'));
 ok('no gone-sandbox note while it is there', !(await page.$('#pset-sbx-gone')));
+const setWords = async () => page.$$eval('#pset-sbx-settings .psbxs', (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
+ok('the sandbox\'s settings, each on its own', await waitText(page, '#pset-sbx-settings', 'Go')
+  && JSON.stringify(await setWords()) === JSON.stringify(['Manager Coding sandboxes', 'Image Go', 'Size small (2 vCPU, 2 GiB RAM, 20 GiB disk)', 'Network internet'])
+  && !(await page.textContent('#pset-sbx-settings')).includes('·'), JSON.stringify(await setWords()));
 await page.click('#pset-recreate');
-ok('Recreate sandbox: a live one is asked about again', await waitCall(page, 'POST', '/projects/7/sandbox/recreate$', 2));
-const re2 = await calls(page, 'POST', '/projects/7/sandbox/recreate$');
-ok('…first without force, then forced', !re2[0].body.force && re2[1].body.force === true, JSON.stringify(re2.map((c) => c.body)));
-await page.evaluate(() => { const s = window.__proj.status[7]; s.sandbox = { ref: 'apps/coding-sandbox|sb-new', state: 'unknown: sandbox manager apps/coding-sandbox: no such sandbox', gone: true }; });
+await page.waitForSelector('#pset-resbx');
+const resbx = async () => ({ mgr: await page.inputValue('#pset-resbx-mgr'), img: await page.inputValue('#pset-resbx-img'), size: await page.inputValue('#pset-resbx-size'), net: await page.inputValue('#pset-resbx-net') });
+ok('Recreate sandbox: a form of its settings, from the ones it has (never the manager\'s defaults)',
+  JSON.stringify(await resbx()) === '{"mgr":"apps/coding-sandbox","img":"go","size":"small","net":"internet"}', JSON.stringify(await resbx()));
+ok('…the wizard\'s choices: every size, said with what it is', JSON.stringify(await page.$$eval('#pset-resbx-size option', (els) => els.map((e) => e.textContent.trim())))
+  === '["small (2 vCPU, 2 GiB RAM, 20 GiB disk)","large (8 vCPU, 8 GiB RAM, 80 GiB disk)"]');
+const lostW = await page.textContent('#pset-resbx-lost');
+ok('…what stays, said before the one Recreate: the old one is not deleted, what was never pushed stays only there',
+  lostW.includes('left as it is — not deleted') && lostW.includes('never pushed stays only there') && !(await calls(page, 'POST', '/projects/7/sandbox/recreate$')).length, lostW);
+await page.selectOption('#pset-resbx-size', 'large');
+await page.click('#pset-resbx-go');
+ok('…one Recreate: one POST, the settings chosen, force (the form said it stays)', await waitCall(page, 'POST', '/projects/7/sandbox/recreate$'));
+const re1 = await calls(page, 'POST', '/projects/7/sandbox/recreate$');
+ok('…its body', re1.length === 1 && JSON.stringify(re1[0].body) === '{"force":true,"new":{"provider":"apps/coding-sandbox","image":"go","size":"large","egress":"internet"}}', JSON.stringify(re1.map((c) => c.body)));
+ok('…the form closes, and Status shows the new size', await page.waitForFunction(() => !document.querySelector('#pset-resbx')
+  && (document.querySelector('#pset-sbx-settings')?.textContent || '').includes('large (8 vCPU'), null, { timeout: 5000 }).then(() => true, () => false));
+await page.evaluate(() => { const s = window.__proj.status[7]; s.sandbox = { ref: 'apps/coding-sandbox|sb-new', state: 'unknown: sandbox manager apps/coding-sandbox: no such sandbox', gone: true,
+  provider: 'apps/coding-sandbox', image: 'go', size: 'large', egress: 'internet' }; });
 await page.click('#pset-status button:has-text("Refresh")');
 ok('a gone sandbox: the note says so', await page.waitForSelector('#pset-sbx-gone', { timeout: 5000 }).then(() => true, () => false));
-const nRe = (await calls(page, 'POST', '/projects/7/sandbox/recreate$')).length;
 await page.click('#pset-recreate');
+await page.waitForSelector('#pset-resbx');
+ok('…the form says what went with it, and keeps its size', (await page.textContent('#pset-resbx-lost')).includes('what was never pushed went with it') && (await page.inputValue('#pset-resbx-size')) === 'large');
+await page.click('#pset-resbx-go');
 ok('…and Recreate asks once, without force', await page.waitForFunction(() => !document.querySelector('#pset-sbx-gone'), null, { timeout: 5000 }).then(() => true, () => false)
-  && (await calls(page, 'POST', '/projects/7/sandbox/recreate$')).length === nRe + 1 && !(await calls(page, 'POST', '/projects/7/sandbox/recreate$'))[nRe].body.force);
+  && (await calls(page, 'POST', '/projects/7/sandbox/recreate$')).length === 2 && !(await calls(page, 'POST', '/projects/7/sandbox/recreate$'))[1].body.force
+  && (await calls(page, 'POST', '/projects/7/sandbox/recreate$'))[1].body.new.size === 'large');
+// a workspace that could not be made (#67): said plainly, Retry with the same settings, Change settings…, the provider's words behind Details
+const longWords = 'Aurora POST /compute/v1/tenants/acme-production-eu-west/instances?size=large&image=go: 429 Too Many Requests: ' + 'quota_exceeded:'.repeat(30);
+await page.evaluate((detail) => { const s = window.__proj.status[7]; s.sandbox = { ref: '', provider: 'apps/coding-sandbox', image: 'go', size: 'large', egress: 'internet' };
+  s.workspace = { failed: true, text: 'couldn\'t create the project\'s workspace — the sandbox service is at its limit of sandboxes or running commands. Retry to try again', detail }; }, longWords);
+await page.click('#pset-status button:has-text("Refresh")');
+ok('a workspace that could not be made: said in words, with Retry and Change settings…', await page.waitForSelector('#pset-ws-failed', { timeout: 5000 }).then(() => true, () => false)
+  && (await page.textContent('#pset-ws-failed')).includes('Couldn\'t create the project\'s workspace') && !!(await page.$('#pset-ws-retry')) && !!(await page.$('#pset-ws-change'))
+  && !(await page.$('#pset-recreate')), await page.textContent('#pset-status'));
+await page.click('#pset-ws-failed details.pevd summary');
+ok('…the provider\'s words behind Details, wrapped: no horizontal scroll', (await page.textContent('#pset-ws-failed details.pevd pre')).includes('quota_exceeded') && await noHScroll(page)
+  && await page.$eval('#pset-ws-failed details.pevd pre', (el) => el.scrollWidth <= el.clientWidth + 1));
+await page.click('#pset-ws-change');
+await page.waitForSelector('#pset-resbx');
+ok('Change settings…: the form, from the settings it asked for, made — not recreated', (await page.inputValue('#pset-resbx-size')) === 'large'
+  && (await page.textContent('#pset-resbx-go')).trim() === 'Make the sandbox' && (await page.textContent('#pset-resbx-lost')).includes('no sandbox'));
+await page.click('#pset-resbx-cancel');
+await page.click('#pset-ws-retry');
+ok('Retry: the route with nothing new (the same settings, the same clientId)', await waitCall(page, 'POST', '/projects/7/sandbox/recreate$', 3)
+  && JSON.stringify((await calls(page, 'POST', '/projects/7/sandbox/recreate$'))[2].body) === '{}');
+ok('…and the notice goes', await page.waitForFunction(() => !document.querySelector('#pset-ws-failed'), null, { timeout: 5000 }).then(() => true, () => false));
 
 // repos
 await page.fill('.prepo[data-repo="web"] textarea', 'npm ci');
