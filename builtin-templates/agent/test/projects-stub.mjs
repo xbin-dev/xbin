@@ -142,13 +142,24 @@ export function PROJ_STUB(seed) {
   r('GET', new RegExp(`${API}/projects/(\\d+)/overview(\\?.*)?$`), () => plain404());
   r('GET', new RegExp(`${API}/projects/(\\d+)/status$`), (m) => json(P.status[m[1]] || { sandbox: {}, repos: [], creds: [], jobs: [], slots: { used: 0, max: 3 }, warnings: [] }));
   r('POST', new RegExp(`${API}/projects/(\\d+)/warm$`), () => json({ jobs: [] }, 202));
-  // a sandbox still there needs force; a gone one doesn't (it comes back running)
+  // a sandbox still there needs force; a gone one doesn't (it comes back running, with the settings new names —
+  // checked against the managers, window.__sbx — else the old one's); one that could not be made (status.workspace)
+  // is made again with its settings when nothing new is said (the Retry)
   r('POST', new RegExp(`${API}/projects/(\\d+)/sandbox/recreate$`), (m, o) => {
     const st = P.status[m[1]];
-    const gone = !!(st && st.sandbox && st.sandbox.gone);
-    if (!gone && !body(o).force) return json({ error: `the sandbox ${st && st.sandbox.ref} is still there: send force to start over in a new one (the old one is left as it is)`, refusal: 'exists' }, 409);
-    if (st) st.sandbox = { ref: 'apps/coding-sandbox|sb-new', name: 'web', state: 'running', workdir: '/work', shared: false };
-    return json({ project: proj(m[1]), jobs: [{ id: 99, kind: 'sandbox', state: 'queued' }], gone }, 202);
+    const b = body(o);
+    const sb = (st && st.sandbox) || {};
+    const gone = !!sb.gone;
+    if (sb.ref && !gone && !b.force) return json({ error: `the sandbox ${sb.ref} is still there: send force to start over in a new one (the old one is left as it is)`, refusal: 'exists' }, 409);
+    const spec = b.new || { provider: sb.provider, image: sb.image, size: sb.size, egress: sb.egress };
+    const mgr = ((window.__sbx || {}).managers || []).find((x) => x.provider === spec.provider);
+    if (b.new && !mgr) return json({ error: `new.provider: "${spec.provider}" isn't a sandbox manager bound to this agent` }, 400);
+    if (b.new && spec.size && !(mgr.sizes || []).some((z) => z.id === spec.size)) return json({ error: `new.size: ${mgr.title} has no size "${spec.size}"` }, 400);
+    if (st) {
+      st.sandbox = { ref: `${spec.provider}|sb-new`, name: 'web', state: 'running', workdir: '/work', shared: false, provider: spec.provider, image: spec.image, size: spec.size, egress: spec.egress };
+      delete st.workspace;
+    }
+    return json({ project: proj(m[1]), jobs: [{ id: 99, kind: 'sandbox', state: 'queued' }], gone, new: spec }, 202);
   });
   r('GET', new RegExp(`${API}/projects/(\\d+)/issues\\?(.*)$`), (m) => {
     const q = new URLSearchParams(m[2]);
@@ -292,7 +303,8 @@ export function projSeed(extra = {}) {
       { number: 13, title: 'Locked one', body: '', state: 'open', labels: [], locked: true, url: 'https://github.com/acme/web/issues/13', author: { login: 'bob' } },
     ] },
     members: { 7: { owner: 'alice', members: [{ user: 'bob', role: 'participant' }] } },
-    status: { 7: { sandbox: { ref: 'apps/coding-sandbox|sb-web', name: 'web', state: 'running', workdir: '/work', shared: false },
+    status: { 7: { sandbox: { ref: 'apps/coding-sandbox|sb-web', name: 'web', state: 'running', workdir: '/work', shared: false,
+      provider: 'apps/coding-sandbox', image: 'go', size: 'small', egress: 'internet' },
       repos: [{ slug: 'web', state: 'ready', fetchedMs: NOW - 60e3, head: '9fceb02abcdef', protected: true }, { slug: 'api', state: 'ready', fetchedMs: NOW - 60e3, head: '1234567890', protected: false }],
       creds: [{ sandbox: 'apps/coding-sandbox|sb-web', host: 'github.com', identity: 'person', login: 'alice-gh', state: 'live', expiresMs: NOW + 3.6e6 }],
       jobs: [{ id: 3, project: 7, kind: 'fetch', repo: 'web', state: 'done', attempts: 1, created: NOW - 9e4, updated: NOW - 6e4 }],

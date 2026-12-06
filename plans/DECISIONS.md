@@ -4804,3 +4804,51 @@ here: cut from the old end, never reword.
     tasks (its tools' words — `task_settle` `on: "#5"` — and it writes
     nothing to the provider); the person's UI keeps its task numbers;
     pull requests already open are not rewritten.
+- **D284 — Recreate sandbox picks the new sandbox's settings, from the ones
+  it has; the project keeps them (2026-12-06).** The owner: "AgTT - project
+  'Recreate Sandbox' should allow to pick new sandbox settings (provider,
+  instance type etc.) to allow setting different instance size".
+  builtin-templates/agent/_backend/project_resandbox.go, project_steps.go
+  (jobSandbox), project_settings.go (status); model/project-resandbox.js,
+  project-settings.js, native/project-settings.js.
+  - **The project keeps its sandbox's settings** (setting
+    `proj_sbx_spec:<pid>`: manager, image, size, egress), recorded by the
+    sandbox job from the manager's own answer each time it opens the
+    sandbox — not from what was asked: the defaults resolved, a size
+    changed at the manager since, a sandbox named by ref, all come out
+    right, and a project from before this learns them at its next Warm.
+    Precedence wherever they are read: the manager's word while it has the
+    sandbox, else the spec still waiting to be made, else the kept one,
+    else the manager the ref names. A settings key, not a column: the
+    project's other sandbox bookkeeping (spec, generation, twins) lives
+    there, and nothing migrates.
+  - **Without `new`, a recreate makes the same again**, no longer the
+    manager's defaults: the request said "the same manager with its
+    defaults", which silently undid a bigger size on the next recreate or
+    the Retry of a lost sandbox. A kept value the manager no longer offers
+    falls back to its default (the alternative, refusing, leaves a project
+    with a gone sandbox and no way back but the API); a value `new` names
+    is refused with 400 naming the field — the caller chose it.
+  - **One Recreate, saying what stays.** The form starts from the current
+    settings (least manual interaction: a bigger size is one change), and
+    its text says before the button what happens to the old sandbox; where
+    it says the old one is still there and stays, the one Recreate sends
+    `force`. The old two-confirm flow (ask, 409 `exists`, ask again) asked
+    twice about one thing; the backend's rule is unchanged — a sandbox
+    still there is replaced only with `force` and never deleted. A status
+    older than the manager (said gone, there after all): the 409 is said in
+    the form and the next Recreate forces.
+  - **A failed workspace: Retry is not a recreate** (#67's Retry answered
+    409 "being made" until then): the same settings queue the sandbox job
+    again with the same generation and clientId, so a create whose answer
+    was lost is taken up, never a second paid sandbox. Other settings —
+    the likely fix for a refused size — take a new generation, and what
+    the abandoned one may have made is queued as twins and deleted. "Being made" (409) means
+    a live sandbox job, not a waiting spec.
+  - **One picker, the wizard's**: `projectSandbox` (now also dropping an
+    image or size the picked manager doesn't list — a stale pick from
+    another manager reached the job before) and `sandboxChoices` (a size
+    said with its vCPU, memory and disk, no middle dots), drawn by one
+    template per view (`sandboxFieldsTpl`, `sandboxPickersTpl`) in the
+    wizard and in Recreate. On the web the form is a panel in Status; in
+    the app a pushed screen with Recreate in its toolbar.

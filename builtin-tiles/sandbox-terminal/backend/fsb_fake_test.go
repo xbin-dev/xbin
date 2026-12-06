@@ -67,6 +67,9 @@ type fsbManager struct {
 	// true reaches it ("" = this manager can't give one: it offers no llm,
 	// and — a manager from before the capability — refuses the member).
 	LLM string
+	// Sizes are the sizes hello offers, the first its default (nil =
+	// fsbSizes); set them with SetSizes once the manager serves.
+	Sizes []fsbSize
 
 	mu     sync.Mutex
 	boxes  map[string]*fsbBox
@@ -278,6 +281,43 @@ func (m *fsbManager) images() []map[string]any {
 }
 
 var fsbSizes = []fsbSize{{ID: "small", MemMiB: 2048, VCPUs: 2, DiskGiB: 20}}
+
+// SetSizes makes hello offer sizes (the first the default) and create take them.
+func (m *fsbManager) SetSizes(sizes ...fsbSize) {
+	m.mu.Lock()
+	m.Sizes = sizes
+	m.mu.Unlock()
+}
+
+// sizeOf is the size id names ("" = the default); ok is false for one not offered.
+func (m *fsbManager) sizeOf(id string) (fsbSize, bool) {
+	m.mu.Lock()
+	sizes := m.Sizes
+	m.mu.Unlock()
+	if sizes == nil {
+		sizes = fsbSizes
+	}
+	for _, z := range sizes {
+		if z.ID == id || id == "" {
+			return z, true
+		}
+	}
+	return fsbSize{}, false
+}
+
+func (m *fsbManager) helloSizes() []map[string]any {
+	m.mu.Lock()
+	sizes := m.Sizes
+	m.mu.Unlock()
+	if sizes == nil {
+		sizes = fsbSizes
+	}
+	out := []map[string]any{}
+	for i, z := range sizes {
+		out = append(out, map[string]any{"id": z.ID, "memMiB": z.MemMiB, "vcpus": z.VCPUs, "diskGiB": z.DiskGiB, "default": i == 0})
+	}
+	return out
+}
 
 const (
 	fsbFileMax   = 64 << 20
@@ -771,7 +811,7 @@ func (m *fsbManager) hello(w http.ResponseWriter, r *http.Request) {
 		"protocol": 1, "protocols": []int{1},
 		"manager": map[string]string{"name": "fakesandbox", "title": "Fake sandboxes (test fixture)", "version": "1.0.0"},
 		"caps":    m.caps(), "egress": []string{"none", "internet"},
-		"images": m.images(), "sizes": []map[string]any{{"id": "small", "memMiB": 2048, "vcpus": 2, "diskGiB": 20, "default": true}},
+		"images": m.images(), "sizes": m.helloSizes(),
 		"limits": map[string]int{"sandboxes": 0, "runTimeoutMaxMs": fsbRunMaxMs, "runOutputMax": fsbRunOutMax,
 			"execsRunning": 16, "outputRing": m.ringSize(), "stdinMax": m.stdinMax(), "fileMax": int(m.fileMax()),
 			"tarMax": 1 << 30, "waitMaxSec": fsbWaitMax},
@@ -831,6 +871,7 @@ func (m *fsbManager) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q.Name = strings.TrimSpace(q.Name)
+	size, sizeOK := m.sizeOf(q.Size)
 	switch {
 	case q.Name == "" || len(q.Name) > 64:
 		fsbFail(w, http.StatusBadRequest, "invalid", "name is 1–64 characters")
@@ -838,7 +879,7 @@ func (m *fsbManager) create(w http.ResponseWriter, r *http.Request) {
 	case q.Image != "" && q.Image != "base":
 		fsbFail(w, http.StatusBadRequest, "invalid", "no image "+q.Image)
 		return
-	case q.Size != "" && q.Size != "small":
+	case !sizeOK:
 		fsbFail(w, http.StatusBadRequest, "invalid", "no size "+q.Size)
 		return
 	case q.LLM != nil && m.LLM == "":
@@ -916,7 +957,7 @@ func (m *fsbManager) create(w http.ResponseWriter, r *http.Request) {
 	now := fsbNow()
 	b := &fsbBox{dir: dir, execs: map[string]*fsbExec{}, snaps: map[string]*fsbSnap{}}
 	b.fsbSandbox = fsbSandbox{ID: id, Name: q.Name, State: "running",
-		Image: fsbRef{ID: "base", Title: "the host's tools (a test fixture)"}, Size: fsbSizes[0],
+		Image: fsbRef{ID: "base", Title: "the host's tools (a test fixture)"}, Size: size,
 		Isolation: "other", Egress: orFsb(q.Egress, "none"),
 		Owner:      fsbOwner{User: c.user, Via: c.from, PartitionID: c.partID, Partition: c.part, Asserted: !c.verified && c.user != ""},
 		Visibility: orFsb(q.Visibility, "private"), Members: q.Members, Labels: q.Labels,

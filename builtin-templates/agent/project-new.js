@@ -41,7 +41,7 @@ import { upgradeOffer, projectUpgrade } from './model/project-upgrade.js';
 import { partitionState } from './model/partition.js';
 import { safeUrl } from './model/project-task.js';
 import { repoSlug, canSignin } from './model/projects.js';
-import { EGRESS, projectSandbox } from './model/sandboxes.js';
+import { EGRESS, projectSandbox, sandboxChoices } from './model/sandboxes.js';
 import { STEPS, wizardSteps, stepAt, nextStep, prevStep, stepProblem, STARTER } from './model/project-wizard.js';
 import { repoPickerTpl, closeRepoPicker, repoPickerCss } from './project-repos.js';
 
@@ -156,12 +156,28 @@ function sandboxTpl({ p, sb, mine, team }) {
         <option value="" ?selected=${!sb.ref}>pick one…</option>
         ${mine.map((s) => html`<option value=${s.ref} ?selected=${s.ref === sb.ref}>${s.name} · ${s.manager || s.provider} · ${s.state}</option>`)}</select>
         <div class="muted small">${team ? 'Shared with the team, so members\' sandboxes can fork from it; it holds no sign-in. A private sandbox of yours must be shared with the team first.' : 'Its credentials are yours: a project works only in a private sandbox of your own.'}</div></div>`
-      : sb.usable.length ? html`<div class="row2">
-        <div class="field"><label for="pn-sbx-mgr">Manager</label><select id="pn-sbx-mgr" @change=${setSb('provider')}>${sb.usable.map((m) => html`<option value=${m.provider} ?selected=${m.provider === sb.provider}>${m.title || m.provider}</option>`)}</select></div>
-        <div class="field"><label for="pn-sbx-img">Image</label><select id="pn-sbx-img" @change=${setSb('image')}>${((sb.m && sb.m.images) || []).map((i) => html`<option value=${i.id} ?selected=${i.id === sb.image}>${i.title || i.id}</option>`)}</select></div>
-        <div class="field"><label for="pn-sbx-size">Size</label><select id="pn-sbx-size" @change=${setSb('size')}>${((sb.m && sb.m.sizes) || []).map((z) => html`<option value=${z.id} ?selected=${z.id === sb.size}>${z.id}</option>`)}</select></div>
-        <div class="field"><label for="pn-sbx-net">Network</label><select id="pn-sbx-net" @change=${setSb('egress')}>${sb.egressOpts.map((e) => html`<option value=${e} ?selected=${e === sb.egress}>${EGRESS[e] || e}</option>`)}</select></div>
-      </div>` : html`<div class="note">No sandbox manager is bound — bind one to this agent's sandboxes slot.</div>`}`;
+      : sb.usable.length ? sandboxFieldsTpl(sb, (k, v) => p.setFormPart('sandbox', k, v), 'pn-sbx')
+        : html`<div class="note">No sandbox manager is bound — bind one to this agent's sandboxes slot.</div>`}`;
+}
+
+/**
+ * sandboxFieldsTpl(sb, set, id): a project sandbox's pickers — the manager,
+ * its image, size and network (model/sandboxes.js sandboxChoices over
+ * projectSandbox's sb) — the new-project wizard's, and Settings' Recreate
+ * sandbox (project-settings.js). set(key, value): provider | image | size |
+ * egress; id: the selects' ids' prefix (<id>-mgr, -img, -size, -net). A
+ * manager that lists no images or sizes has no picker for them.
+ */
+export function sandboxFieldsTpl(sb, set, id) {
+  const c = sandboxChoices(sb);
+  const pick = (key, field, label, opts, cur) => (opts.length ? html`<div class="field"><label for=${`${id}-${key}`}>${label}</label>
+    <select id=${`${id}-${key}`} @change=${(e) => set(field, e.target.value)}>${opts.map((o) => html`<option value=${o.value} ?selected=${o.value === cur}>${o.label}</option>`)}</select></div>` : nothing);
+  return html`<div class="row2">
+    ${pick('mgr', 'provider', 'Manager', c.managers, sb.provider)}
+    ${pick('img', 'image', 'Image', c.images, sb.image)}
+    ${pick('size', 'size', 'Size', c.sizes, sb.size)}
+    ${pick('net', 'egress', 'Network', c.egress, sb.egress)}
+  </div>`;
 }
 
 function howTpl({ p, f, team, teamDef, state }) {

@@ -1,9 +1,13 @@
 // project-settings.js — a project's Settings tab on the web (API-projects.md
 // §Projects in the UI):
 //
-//   status    its sandbox (Recreate: a new one when it is gone — or, said
-//             twice, in place of one that is still there), repos (fetched,
-//             head, protected), credentials
+//   status    its sandbox and its settings (manager, image, size, network);
+//             Recreate sandbox… — a form of those settings, from the ones it
+//             has, then one Recreate saying what goes and what stays
+//             (model/project-resandbox.js); a workspace that could not be
+//             made, said plainly, with Retry (the same settings), Change
+//             settings… (the form) and the provider's words behind Details;
+//             repos (fetched, head, protected), credentials
 //             (whose, until when, why one is blocked — never the token),
 //             jobs and warnings; Warm; signing in to the provider (your
 //             own sign-in, its device code shown to you only — offered in
@@ -23,7 +27,9 @@ import { html, nothing } from '/vendor/lit-all.min.js';
 import { ctx } from './web-ext.js';
 import { POLICY, policyGet, fieldValue, fieldText, can, sharable, canSignin, taskClassChoices } from './model/projects.js';
 import { ago } from './model/auto.js';
-import { signinTpl } from './project-new.js';
+import { signinTpl, sandboxFieldsTpl } from './project-new.js';
+import { resandboxForm, sandboxSettingsWords } from './model/project-resandbox.js';
+import { sentence } from './model/sandboxes.js';
 
 const seen = new Set(); // projects whose provider and sign-in were read for the tab
 
@@ -51,11 +57,22 @@ const prot = (b) => (b === true ? 'protected' : b === false ? 'not protected' : 
 function statusTpl(p, pv, c) {
   const s = p.statusOf.get(pv.id);
   const prov = p.provider(pv.scm);
+  ctx.app.sbx.ensure('', '');
+  const list = ctx.app.sbx.listAt('');
+  const failed = !!(s && s.workspace && s.workspace.failed && !(s.sandbox && s.sandbox.ref));
+  const formOpen = !!(p.resbx && p.resbx.pid === pv.id);
+  const set = s ? sandboxSettingsWords(s.sandbox, list.managers) : [];
   return html`<section class="pset" id="pset-status"><h5>Status</h5>
     ${!s ? html`<div class="muted small">loading…</div>` : html`
       ${(s.warnings || []).map((w) => html`<div class="note pwarn" data-kind=${w.kind}><bx-icon name="warning"></bx-icon> ${w.repo ? html`<b class="mono">${w.repo}</b>: ` : nothing}${w.text}</div>`)}
       <div class="pkv"><span>Sandbox</span><span>${s.sandbox && s.sandbox.ref ? html`<b>${s.sandbox.name || s.sandbox.ref}</b> · ${s.sandbox.state}
         ${s.sandbox.workdir ? html` · <span class="mono">${pv.dir || s.sandbox.workdir}</span>` : nothing}${s.sandbox.shared ? html` · <span class="err">shared — no credentials go in</span>` : nothing}` : 'none yet'}</span></div>
+      ${set.length ? html`<div class="pkv" id="pset-sbx-settings"><span>Its settings</span><span class="psbxset">${set.map((x) => html`<span class="psbxs" data-key=${x.key}><span class="muted">${x.label}</span> ${x.text}</span>`)}</span></div>` : nothing}
+      ${failed ? html`<div class="note pwarn" id="pset-ws-failed"><bx-icon name="warning"></bx-icon> ${sentence(s.workspace.text)}
+        ${s.workspace.detail ? html`<details class="pevd"><summary class="muted small">Details</summary><pre class="small">${s.workspace.detail}</pre></details>` : nothing}</div>
+        ${c.settings ? html`<div class="pbtns"><button class="btn btnsm" id="pset-ws-retry" title="its sandbox made again with the same settings" @click=${() => p.recreateSandbox(pv.id, false)}>Retry</button>
+          ${formOpen ? nothing : html`<button class="btn ghost btnsm" id="pset-ws-change" title="pick another manager, image, size or network first" @click=${() => p.openResandbox(pv.id)}>Change settings…</button>`}</div>`
+          : html`<div class="muted small">Its owner can retry.</div>`}` : nothing}
       ${s.sandbox && s.sandbox.gone ? html`<div class="note pwarn" id="pset-sbx-gone"><bx-icon name="warning"></bx-icon> The project's sandbox is gone at its manager.${c.settings ? ' Recreate it to carry on: the repos are cloned again and open tasks prepared again from their pushed branches.' : ' Its owner can recreate it.'}</div>` : nothing}
       <div class="pkv"><span>Slots</span><span>${s.slots ? `${s.slots.used} of ${s.slots.max} at work` : ''}</span></div>
       <table class="ptable" id="pstatus-repos"><tr><th>Repo</th><th>State</th><th>Fetched</th><th>Head</th><th>Base branch</th></tr>
@@ -71,23 +88,30 @@ function statusTpl(p, pv, c) {
           : html`<tr><td colspan="4" class="muted">none</td></tr>`}</table>`}
     <div class="pbtns">
       ${c.act ? html`<button class="btn ghost btnsm" id="pset-warm" title="start the sandbox, fetch the repos and refresh the credentials" @click=${() => p.warm(pv.id)}>Warm</button>` : nothing}
-      ${c.settings ? html`<button class="btn ghost btnsm" id="pset-recreate" title="a new sandbox on the same manager: the repos cloned again, open tasks prepared again" @click=${() => recreate(p, pv, s)}>Recreate sandbox…</button>` : nothing}
+      ${c.settings && !failed && !formOpen ? html`<button class="btn ghost btnsm" id="pset-recreate" title="a new sandbox — its manager, image, size and network chosen first, from the ones it has now" @click=${() => p.openResandbox(pv.id)}>Recreate sandbox…</button>` : nothing}
       <button class="btn ghost btnsm" @click=${() => p.status(pv.id).catch((e) => p.fail(e))}>Refresh</button>
     </div>
+    ${c.settings && formOpen ? resandboxTpl(p, pv, list) : nothing}
     ${canSignin(prov) ? html`<div class="pkv"><span>Your sign-in</span><span>${signinTpl(p, pv.scm, prov.title)}</span></div>` : nothing}
   </section>`;
 }
 
-// recreate: a new sandbox for the project — said once when it is gone, a
-// second time (force) when it is still there or its manager can't say.
-async function recreate(p, pv, s) {
-  const lost = 'What was never pushed is lost with the old sandbox.';
-  if (s && s.sandbox && s.sandbox.gone) {
-    if (!confirm(`Recreate the sandbox of "${pv.name}"? A new one is made on the same manager; the repos are cloned again and open tasks prepared again from their pushed branches. ${lost}`)) return;
-  } else if (!confirm(`Recreate the sandbox of "${pv.name}"? A new one is made on the same manager; the repos are cloned again and open tasks prepared again from their pushed branches.`)) return;
-  const r = await p.recreateSandbox(pv.id);
-  const again = r && (r.exists || r.unsure);
-  if (again && confirm(`${again}\n\nStart over in a new sandbox anyway? The old one is left as it is (not deleted) and the project's credentials are removed from it; work there that wasn't pushed stays only there.`)) await p.recreateSandbox(pv.id, true);
+// resandboxTpl: Recreate sandbox — the new sandbox's manager, image, size
+// and network, from the ones it has now (the wizard's pickers), what goes
+// and what stays, then one Recreate (force where it says the old one stays).
+function resandboxTpl(p, pv, list) {
+  const r = p.resbx;
+  const fm = resandboxForm(r.f, r.start, list, p.statusOf.get(pv.id), { force: r.force });
+  const why = r.err || fm.error;
+  return html`<div class="presbx" id="pset-resbx" role="group" aria-labelledby="pset-resbx-h" data-standing=${fm.standing}>
+    <h6 id="pset-resbx-h">${fm.title}</h6>
+    ${fm.sb.usable.length ? sandboxFieldsTpl(fm.sb, (k, v) => p.setResandbox(k, v), 'pset-resbx') : nothing}
+    ${fm.notes.map((n) => html`<div class="muted small pnote">${n}</div>`)}
+    <div class=${fm.standing === 'none' ? 'note' : 'note pwarn'} id="pset-resbx-lost">${fm.standing === 'none' ? nothing : html`<bx-icon name="warning"></bx-icon> `}${fm.lost}</div>
+    ${why ? html`<div class=${r.err ? 'err' : 'muted small'} id="pset-resbx-why">${why}</div>` : nothing}
+    <div class="pbtns"><button class="btn" id="pset-resbx-go" ?disabled=${r.busy || !!fm.error} @click=${() => p.submitResandbox(list)}>${r.busy ? 'Recreating…' : fm.label}</button>
+      <button class="btn ghost" id="pset-resbx-cancel" ?disabled=${r.busy} @click=${() => p.closeResandbox()}>Cancel</button></div>
+  </div>`;
 }
 
 // --- repos ---------------------------------------------------------------------------------
@@ -251,5 +275,12 @@ style.textContent = `
   .psettings .pfields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 4px 12px; padding: 4px 0 6px; }
   .psettings .pwarn { border-color: var(--bx-warn); border-left-color: var(--bx-warn); background: var(--bx-warn-bg); }
   .psettings .pwarn > bx-icon { color: var(--bx-warn); vertical-align: -3px; }
+  .psettings .psbxset { display: flex; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
+  .psettings .psbxs { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 0 6px; background: var(--bx-panel-2); overflow-wrap: anywhere; }
+  .psettings .presbx { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 8px 12px; margin: 8px 0; background: var(--bx-panel); }
+  .psettings .presbx h6 { margin: 0 0 8px; font: var(--bx-font-title); }
+  .psettings .presbx .row2 { margin-bottom: 4px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }
+  .psettings .presbx .pnote { margin: 0 0 6px; }
+  .psettings .pevd pre { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--bx-font-code); max-height: 12em; overflow: auto; }
 `;
 document.head.append(style);

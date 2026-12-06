@@ -234,6 +234,7 @@ func jobSandbox(ctx context.Context, p *Project, _ *ProjectTask, j *ProjectJob) 
 			}
 			_, _ = t.q.Exec(`UPDATE project_tasks SET sandbox_ref=? WHERE project_id=? AND sandbox_ref=''`, ref, p.ID)
 			_, _ = t.q.Exec(`DELETE FROM settings WHERE k=?`, sbxNewKey(p.ID))
+			rememberSpec(t, p.ID, boxSpec(conn.M.Provider, box)) // the settings it was made with, as its manager says them
 			emitProject(t, p.ID, "project", 0)
 			return nil
 		})
@@ -245,6 +246,10 @@ func jobSandbox(ctx context.Context, p *Project, _ *ProjectTask, j *ProjectJob) 
 	s, err := openWsbx(ctx, p, p.SandboxRef)
 	if err != nil {
 		return jobOutcome{}, err
+	}
+	if prov, _, ok := splitSandboxRef(p.SandboxRef); ok {
+		// its settings now (a size changed at its manager too): what a recreate without new makes the next one with
+		rememberSpec(projAg().db, p.ID, boxSpec(prov, s.box))
 	}
 	if s.box.Labels[projectLabel] != p.UID {
 		labels := map[string]string{}
