@@ -76,7 +76,8 @@ func TestRoutingTable(t *testing.T) {
 		fx.pass()
 		k := fx.task(1)
 		evs := fx.events(pevPRReady)
-		if len(evs) != 1 || !evs[0].Wake || k.taskPRs()[0].Checks != "success" || len(fx.inputs()) != 0 {
+		if len(evs) != 1 || !evs[0].Wake || k.taskPRs()[0].Checks != "success" || len(fx.inputs()) != 1 ||
+			!strings.Contains(fx.inputs()[0].Text, "CI is green") {
 			t.Fatalf("pr.ready %+v, checks %q, inputs %d", evs, k.taskPRs()[0].Checks, len(fx.inputs()))
 		}
 		if v := fx.ag.db.projTaskView(fx.p, k); v.State != taskCIPassed || v.WaitingFor != "review" { // its CI passed: in Needs you (ciPassedNeeds)
@@ -295,6 +296,18 @@ func TestCIFailureInputCapped(t *testing.T) {
 		fx.pass()
 		if len(fx.inputs()) != 0 || len(fx.events(pevCIFailed)) != 1 || fx.task(1).taskPRs()[0].Checks != "failure" {
 			t.Fatalf("inputs %+v, ci.failed %+v", fx.inputs(), fx.events(pevCIFailed))
+		}
+	})
+
+	// the switch is the task's CI inputs, both: green is the event and the checks alone
+	t.Run("autoFix off: green tells the task nothing", func(t *testing.T) {
+		fx := newEvFx(t, modeLegacy, `{"ci":{"autoFix":false,"maxPerDay":5,"delaySec":0,"logBytes":8192}}`)
+		fx.addTask(1, evBranch, evSHA, TaskPR{Number: 42, HeadSHA: evSHA})
+		greenChecks(fx, evSHA)
+		fx.mustTake(fx.ev(scmKindChecks, "completed", func(e *scmEvent) { e.Conclusion = "success" }))
+		fx.pass()
+		if len(fx.inputs()) != 0 || len(fx.events(pevPRReady)) != 1 || fx.task(1).taskPRs()[0].Checks != "success" {
+			t.Fatalf("inputs %+v, pr.ready %+v", fx.inputs(), fx.events(pevPRReady))
 		}
 	})
 }

@@ -43,6 +43,7 @@ import { html, nothing, repeat } from '/vendor/lit-all.min.js';
 import { ext, ctx } from './web-ext.js';
 import { can, agentChoices, pinWords, PINNED } from './model/projects.js';
 import { needSplit } from './model/project-pins.js';
+import { workspaceWords } from './model/project-workspace.js';
 import { cardWords, issueWords, settleActions, DELIVERS } from './model/project-task.js';
 import { newProjectTpl } from './project-new.js';
 import { settingsTpl } from './project-settings.js';
@@ -258,12 +259,19 @@ function boardTpl(p, pv, c, it) {
     ${p.taskForm ? taskFormTpl(p, pv) : nothing}
     ${p.picker ? pickerTpl(p, pv) : nothing}
     ${list.err ? html`<div class="err">${list.err}</div>` : nothing}
+    ${workspaceTpl(pv)}
     <div class="pboard">${p.board(pv.id).map((col) => html`<div class="pcol" data-col=${col.key}>
         <div class="pcolh">${col.title} <span class="muted">${col.tasks.length || ''}</span></div>
         ${repeat(col.tasks, (t) => t.n, (t) => taskCardTpl(t, it, c.act ? pv.id : null))}
       </div>`)}</div>
     ${list.next ? html`<button class="btn ghost btnsm" @click=${() => p.tasks(pv.id, p.filter, true)}>more</button>` : nothing}
     ${!list.items.length && !list.loading ? html`<div class="muted small empty-line">No tasks yet${c.act ? ' — New task, or From issues…' : ''}.</div>` : nothing}`;
+}
+
+// the workspace line: what the project's workspace is doing (model/project-workspace.js), kept once tasks exist
+function workspaceTpl(pv) {
+  const w = workspaceWords(pv.workspace);
+  return w ? html`<div class="pws small" id="proj-workspace" data-state=${w.state} data-tone=${w.tone} role="status">${w.text}</div>` : nothing;
 }
 
 // a task's card: opens its conversation; links (its PRs) open on the platform. On the overview (it) its
@@ -273,13 +281,13 @@ function boardTpl(p, pv, c, it) {
 function taskCardTpl(t, it = null, pid = null) {
   const w = cardWords(t);
   const a = it ? cardAgent(it.data, t.n) : null;
-  const open = () => { if (t.run) ctx.app.select(t.run); };
+  const open = () => { if (t.run && !t.placeholder) ctx.app.select(t.run); };
   const stop = (e) => e.stopPropagation();
   const acts = settleActions(t, pid != null);
   const settle = (state) => (e) => { e.stopPropagation(); pj().settleTask(pid, t.run, state); };
   // Back to work: opened again, its conversation shown — or, its workspace gone, New task with its follow-up
   const again = (e) => { e.stopPropagation(); pj().backToWork(pid, t.run).then((r) => { if (r && r.followUp) pj().fillTask(r.followUp); else if (r) open(); }); };
-  return html`<div class="ptask" data-n=${t.n} data-state=${t.state || ''} tabindex="0" title=${it ? nothing : t.run ? 'open its conversation' : 'its conversation was deleted'}
+  return html`<div class="ptask" data-n=${t.n} data-state=${t.state || ''} tabindex="0" title=${it ? nothing : t.placeholder ? 'made once the project workspace is ready' : t.run ? 'open its conversation' : 'its conversation was deleted'}
       data-tip=${it ? cardTip(t, a) : nothing} data-tip-title=${it ? `${w.n} ${w.title}` : nothing}
       @click=${open} @keydown=${(e) => { if (e.key === 'Enter') open(); }}>
     <div class="pth"><span class="ptn">${w.n}</span><span class="ptt">${w.title}</span></div>
@@ -424,6 +432,10 @@ style.textContent = `
   .projs-page .pta { display: flex; gap: 4px; margin-top: 6px; }
   .projs-page .ptb { display: flex; align-items: center; gap: 4px; font-size: var(--bx-mono-size, 12px); color: var(--bx-muted); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .badge.pchip { color: var(--bx-muted); }
+  .pws { margin: 6px 0; color: var(--bx-muted); }
+  .pws[data-tone="run"] { color: var(--bx-info); }
+  .pws[data-tone="ok"] { color: var(--bx-ok); }
+  .pws[data-tone="bad"] { color: var(--bx-danger); }
   .ptst[data-tone="run"], .badge.pchip[data-tone="run"] { color: var(--bx-info); }
   .ptst[data-tone="ok"], .badge.pchip[data-tone="ok"] { color: var(--bx-ok); }
   .ptst[data-tone="bad"], .badge.pchip[data-tone="bad"] { color: var(--bx-danger); }

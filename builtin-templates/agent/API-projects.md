@@ -106,8 +106,8 @@ conversation.
 | `DELETE /projects/{pid}/repos/{slug}?force=1` | O | — | **202**; 409 `busy` `{error, tasks}` while open tasks work in it |
 | `GET /projects/{pid}/status` | V | — | `ProjectStatus` — its `sandbox.gone` says the manager has no such sandbox (§Recreating the sandbox) |
 | `GET /projects/{pid}/overview?range=day\|week` | V | — | `Overview` — the page's status strip and its cards in one read (below) |
-| `POST /projects/{pid}/warm` | P | — | **202** `{jobs}`: start the sandbox, fetch the repos, renew credentials |
-| `POST /projects/{pid}/sandbox/recreate` | O | `{new?: {provider, image?, size?, egress?}, force?}` | **202** `{project, jobs, gone}`: a new workspace sandbox (§Recreating the sandbox); **409** `refusal: "exists"` when the old one is still there and `force` isn't said, **502** `refusal: "unavailable"` when its manager can't say; **409** `refusal: "busy"` while a project job is at work, a task's turn is at work in a sandbox still there (force or not: it would go on there, its unpushed work lost), or the project changed meanwhile (a second recreate at once); **409** for a team project's definition |
+| `POST /projects/{pid}/warm` | P | — | **202** `{jobs}`: start the sandbox, fetch the repos, renew credentials — for a project whose sandbox could not be made, its sandbox job again (§Recreating the sandbox) |
+| `POST /projects/{pid}/sandbox/recreate` | O | `{new?: {provider, image?, size?, egress?}, force?}` | **202** `{project, jobs, gone, new}`: a new workspace sandbox (§Recreating the sandbox) — for a project whose sandbox could not be made, without `new` or with the same settings, its sandbox job again with the same `clientId` (a retry); **409** "the project's sandbox is being made" while its sandbox job is queued or at work; **409** `refusal: "exists"` when the old one is still there and `force` isn't said, **502** `refusal: "unavailable"` when its manager can't say; **409** `refusal: "busy"` while a project job is at work, a task's turn is at work in a sandbox still there (force or not: it would go on there, its unpushed work lost), or the project changed meanwhile (a second recreate at once); **409** for a team project's definition |
 | `GET /projects/{pid}/issues?repo=&q=&state=&labels=&cursor=` | V | — | the provider's page of issues of one of the project's repos (bodies clipped to 2 KiB; untrusted text) |
 | `GET /projects/{pid}/tasks?col=&phase=&q=&mine=1&cursor=&limit=` | V | — | `{items: [TaskView], next}` |
 | `POST /projects/{pid}/tasks` | P | `TaskSpec` | **201** `{task: TaskView, run}` |
@@ -152,8 +152,8 @@ started step, both on there:
   find how it builds and tests, run them, change no code; answer with the
   commands, toolchain, timings, failures and workarounds). It delivers
   its answer (`deliver: answer`):
-  its rest is its coordinator's to settle once the starter's message went
-  (§Settling a task). When its first turn ends it gets a **dream
+  it settles itself `done` once its turn ended with its answer and the
+  wiki step is over (§Settling a task). When its first turn ends it gets a **dream
   round** (§Project wiki, "Dreaming"; `policy.dream`, the round's own
   rules — a turn that failed, was cancelled or waits for a person gets
   none), so what it verified goes into the wiki — with `wiki` or without
@@ -289,8 +289,21 @@ waits for you — #56) and the slots in use:
             "mode": "bare", "checkout": "worktree", "setup": "npm ci", "state": "ready", "fetchedMs": …,
             "head": "9fceb02…", "protected": true}],
  "counts": {"queued": 1, "working": 2, "needs-you": 0, "pr": 1, "done": 7, "ready": 1, "asks": 0, "failed": 0, "coord": 0},
- "slots": {"used": 2, "max": 3}, "createdBy": "alice", "createdMs": …, "updatedMs": …}
+ "slots": {"used": 2, "max": 3}, "workspace": {"state": "ready"},
+ "createdBy": "alice", "createdMs": …, "updatedMs": …}
 ```
+
+`workspace` is the project's own workspace (its sandbox and the repos'
+clones), derived on every read from its sandbox and repo jobs — never
+stored; absent for a team's definition. `state` is `pending` (nothing under
+way), `queued` (its job waits), `creating` (one runs; `step` says `sandbox`
+or `repos`), `ready` or `failed` (the last of its jobs failed and none
+runs); `since` is the start of the wait in ms (not there once ready);
+`waiting` is the title of the starter task that is made once it is ready
+(not there when none is asked for, or it is made). It changes with the
+`job`, `repo` and `project` stream events. The page shows it as a line
+("creating the project workspace… 3m 10s", "workspace ready") and, while
+`waiting` is set, a placeholder card in Queued — display only.
 
 `state` is `active`, `archived` (its credentials scrubbed, nothing starts,
 nothing is fetched; everything kept — its workspace jobs wait, untouched,
@@ -336,8 +349,8 @@ the task's **`state`** follow from those and its conversation's status:
 
 | `column` | `state` (`waitingFor`) | When |
 |---|---|---|
-| `queued` | `queued` (`slot` while its start waits in the queue), `preparing` | its workspace isn't ready |
-| `working` | `working`, `to-settle` (`coordinator`), `blocked-on` (`task` \| `pr`) | its conversation runs, waits on its subagents or its own work, or the platform's part after its turn (refs, pull request, dream round); its turn ended and its coordinator settles it; it is blocked on another task or a pull request |
+| `queued` | `queued` (`slot` while its start waits in the queue) | its workspace is pending or queued |
+| `working` | `preparing`, `working`, `to-settle` (`coordinator`), `blocked-on` (`task` \| `pr`) | its workspace is being prepared; its workspace is ready and its first turn hasn't ended (the start is on its way: not Needs you); its conversation runs, waits on its subagents or its own work, or the platform's part after its turn (refs, pull request, dream round); its turn ended and its coordinator settles it; it is blocked on another task or a pull request |
 | `needs-you` | `needs-you` (`you`), `signin` (`signin`), `agent-signin` (`signin`), `failed` (`you`), `blocked` (`you`), `blocked-on` (`you`) | it asks a person something (an approval, a question), its workspace waits for a sign-in to the scm provider (`signin`) or its coding agent for one in the task's sandbox (`agent-signin`: its run parked on pending kind `login`), its workspace failed or its cleanup was refused, its turn failed, it is blocked on you — or it was handed to you (`settle.state` `you`, its note what it needs) or its turn answered your own message, or nobody else settles it (`person`) |
 | `pr` | `ci` (`ci`), `ci-failed` (`you`), `ci-passed` (`review`: its CI passed — in Needs you as a `review`, and in the project's `counts.ready`), `awaiting-review` (`review`: no CI to wait for) | a pull request is open and its turn is over |
 | `done` | `merged`, `closed`, `done`, `cancelled`, `deleted` | — |
@@ -354,13 +367,18 @@ request or, `deliver: answer`, its answer alone. When its turn ends,
 what follows is what it did where that decides — a question waits, a pull
 request is open, CI, a queued message — once the platform's part after it
 is over (`settle.state` `wait`, not shown: its refs check, its pull request,
-its dream round and that round's pages). Otherwise its creator's coordinator
+its dream round and that round's pages). Otherwise (a task that expects a pull request and pushed nothing) its creator's coordinator
 settles it: `to-settle` under Working, its update (`task.settle`, waking it)
 saying the decision is its own — `task_settle` done (phase `done`,
 `settle.note` its line of what it delivered), back to work, blocked, or to
 you (`settle.state` `you`). A coordinator whose turn saw the update and
 ended without deciding, or that didn't decide in 30 minutes, hands it to
-you, said so; a creator with no coordinator gets it at once (`person`).
+you, said so. An answer task (`deliver: answer`) settles itself `done` (`settle.by`
+`platform`, `settle.note` its line) once its turn ended with a non-empty
+answer and nothing is pending, whoever created it; its coordinator is told
+by the `task.settle` update, and you can open it again with `POST
+/runs/{id}/task/settle`. Any other rest nothing decides goes to its
+coordinator as above, or with none to its person at once (`person`).
 Blocked on a task or a pull request a task of the project follows, it is
 looked at again when that one settles, merges or closes (`task.settle`
 "to settle again"); a cycle goes to you. Handed to you or blocked on you,
@@ -408,7 +426,10 @@ its `TaskView` with `park`. (`task` stays the pinned task.)
  "creds": [{"sandbox": "…", "host": "github.com", "identity": "person", "login": "alice", "state": "live", "expiresMs": …}],
  "jobs": [ProjectJob…],                 // live ones and the last 20 finished
  "slots": {"used": 2, "max": 3},
- "warnings": [{"kind": "unprotected", "repo": "acme/web", "text": "…"}]}
+ "warnings": [{"kind": "unprotected", "repo": "acme/web", "text": "…"}],
+ "workspace": {"failed": true, "text": "couldn't create the project's workspace. Retry to try again", "detail": "<the manager's own words>"}}
+ // workspace: only while the project has no sandbox and its sandbox job failed; Retry = POST …/sandbox/recreate
+ // without new (or POST …/warm): the sandbox job again, the same settings and clientId (§Recreating the sandbox)
 ```
 
 Credentials show their metadata only — never a token. A `slots` warning
@@ -624,6 +645,15 @@ the project wrote to the old sandbox are emptied (where it is still there)
 and revoked first. A sandbox still there is replaced only with `force`: it
 is left as it is, never deleted. A running job of the project (other than
 a fork's) answers **409** `refusal: "busy"`: ask again once it ends.
+
+A project whose sandbox could not be made — it has none, its sandbox job
+failed (the status's `workspace.failed`), the settings it asked for still
+waiting — is **retried**, not recreated: without `new`, or with the same
+settings, the route queues its sandbox job again (as `POST …/warm` does)
+with the same generation, so the same `clientId` — a create whose answer
+was lost is taken up, never made twice. Other settings make a new
+generation, as above. Only while that job is queued or at work is the
+answer **409** "the project's sandbox is being made".
 
 **The workspace gate.** A task's turn waits until its workspace is ready.
 Its conversation is parked — `sleeping` while it is being prepared (or its
@@ -1622,7 +1652,7 @@ progress events (`workflow`, `job`, `check`) go to the CI view only. Then:
 |---|---|---|
 | `checks.completed` | on the task's current head (else ignored: superseded) | after `policy.ci.delaySec` (60 s) the head's checks are read (`GET /scm/checks`, through `POST /scm/poll`) and acted on as below |
 | CI failing | each failing suite on the head, once | with `policy.ci.autoFix`: a task input — `[scm: CI failed on <branch>@<sha7> — untrusted output]`, up to 3 failing jobs each with its failing step and its log's last 120 lines (ANSI stripped, redacted; only the steps while a host serves no log of a running job), ≤ `policy.ci.logBytes` in all, framed as untrusted, then `— fix it and push.` — and a quiet `ci.failed` event; at most `policy.ci.maxPerDay` (5) such inputs per task per day, past which a waking `ci.stuck` event instead (the coordinator's `ci-stuck` push). Without `autoFix`: the `ci.failed` event alone. The PR's checks say `failure` |
-| CI green | on the head, the PR open | the PR's checks say `success` — the task **awaits review** — and a waking `pr.ready` event (the `pr-ready` push) |
+| CI green | on the head, the PR open | the PR's checks say `success` — the task **awaits review** — and a waking `pr.ready` event (the `pr-ready` push); with `policy.ci.autoFix`, a task whose run is at rest also gets one input, `[scm: CI is green on <branch>@<sha7>]` (once a head): it ended its turn before the result, as its brief tells it to |
 | `review` (changes requested, commented), `comment` on the task's PR | after `policy.reviews.batchSec` (120 s; later ones join the same read) | the PR's timeline is read: words from an `OWNER`, `MEMBER` or `COLLABORATOR`, or a login in `policy.reviews.allow` (everyone with `forward: "all"`, nobody with `"off"`), go to the task as one input — each with its author and, inline, `path:line`, ≤ 8 KiB, framed as untrusted — with a quiet `review` event; anyone else's is a quiet `comment` event, "not forwarded". Approvals and dismissals aren't forwarded; each entry is taken once |
 | `pull.opened`, `reopened` | the PR's head is one of the task's branches there and the task doesn't hold it open | the task's refs check runs again and records the PR |
 | `pull.merged`, `closed` | the task's PR | the PR's state; with none of the task's PRs open, its phase `merged` (one was) or `closed`, its credentials scrubbed (its own sandbox's; the project's when no other task of the project is open), its workspace cleaned up as `policy.cleanup` says, and a waking `merged` / `closed` event |

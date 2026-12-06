@@ -509,3 +509,105 @@ func TestSettleWaitsForStarterCoordinator(t *testing.T) {
 		t.Fatalf("after the starter's message: %s %+v", v.State, v.Settle)
 	}
 }
+
+// A task that delivers an answer settles itself done (D282): the starter's
+// task #1 once its wiki step is over, an answer task nobody's coordinator
+// watches; not one a coordinator reads, nor one with no answer, a question,
+// a pull request, or a dream round still pending.
+func TestSettleAnswerTaskSettlesItself(t *testing.T) {
+	fx := newCoordFix(t)
+	d := fx.ag.db
+	fx.p, _ = d.getProject(fx.p.ID)
+	setLast := func(n int64, last string) {
+		k, _ := d.taskByN(fx.p.ID, n)
+		_ = d.setTask(k.ID, map[string]any{"last": last})
+	}
+	// 1: the starter's task, answer recorded, wiki step over → done
+	fx.addTask(t, fx.p, 1, "alice")
+	setDeliver(t, d, fx.p, 1, deliverAnswer)
+	setLast(1, "go test ./... passed")
+	if err := d.putStarter(fx.p.ID, starterRec{By: "alice", Build: stDone, Wiki: stWait, Task: 1, Dream: drOver}); err != nil {
+		t.Fatal(err)
+	}
+	restTask(t, d, fx.p, 1)
+	if v := taskViewN(t, d, fx.p, 1); v.State != taskWorking {
+		t.Fatalf("before the starter's wiki step: %s", v.State)
+	}
+	_ = d.Tx(func(tx *DB) error {
+		r, _ := tx.starterOf(fx.p.ID)
+		r.Wiki = stDone
+		_ = tx.putStarter(fx.p.ID, r)
+		starterSettle(tx, fx.p, r)
+		return nil
+	})
+	k, _ := d.taskByN(fx.p.ID, 1)
+	if k.Phase != phaseDone || k.SettleNote == "" {
+		t.Fatalf("the starter's task: phase %s note %q", k.Phase, k.SettleNote)
+	}
+	// 2: no answer → not done
+	fx.addTask(t, fx.p, 2, "")
+	setDeliver(t, d, fx.p, 2, deliverAnswer)
+	restTask(t, d, fx.p, 2)
+	if k, _ := d.taskByN(fx.p.ID, 2); k.Phase != phaseOpen {
+		t.Fatalf("no answer: %s", k.Phase)
+	}
+	// 3: answer, no coordinator (creator "") → done
+	fx.addTask(t, fx.p, 3, "")
+	setDeliver(t, d, fx.p, 3, deliverAnswer)
+	setLast(3, "the answer")
+	restTask(t, d, fx.p, 3)
+	if k, _ := d.taskByN(fx.p.ID, 3); k.Phase != phaseDone {
+		t.Fatalf("no coordinator: %s", k.Phase)
+	}
+	// 4: a pull-request task with an answer is untouched
+	fx.addTask(t, fx.p, 4, "")
+	setLast(4, "the answer")
+	restTask(t, d, fx.p, 4)
+	if k, _ := d.taskByN(fx.p.ID, 4); k.Phase != phaseOpen {
+		t.Fatalf("a PR task: %s", k.Phase)
+	}
+	// 5: its creator has a coordinator: done all the same, the coordinator told
+	coord := fx.coordinator(t, asAlice, fx.p.ID)
+	holdCoordinator(t, d, coord)
+	fx.addTask(t, fx.p, 5, "alice")
+	setDeliver(t, d, fx.p, 5, deliverAnswer)
+	setLast(5, "the answer")
+	restTask(t, d, fx.p, 5)
+	if k, _ := d.taskByN(fx.p.ID, 5); k.Phase != phaseDone || k.SettleBy != "platform" {
+		t.Fatalf("a coordinated answer task: %s by %q", k.Phase, k.SettleBy)
+	}
+	if ups := eventTexts(d, fx.p.ID, 5, pevTaskSettle); len(ups) != 1 || !strings.HasPrefix(ups[0], "settled done by platform") {
+		t.Fatalf("the coordinator's update: %q", ups)
+	}
+	// 6: waiting on a question: untouched, Needs you
+	fx.addTask(t, fx.p, 6, "alice")
+	setDeliver(t, d, fx.p, 6, deliverAnswer)
+	setLast(6, "which one?")
+	k6, _ := d.taskByN(fx.p.ID, 6)
+	_ = d.Tx(func(tx *DB) error {
+		if err := tx.setStatus(k6.RunID, statusWaiting, 0, "", ""); err != nil {
+			return err
+		}
+		settleCheck(tx, fx.p, k6)
+		return nil
+	})
+	if k, _ := d.taskByN(fx.p.ID, 6); k.Phase != phaseOpen {
+		t.Fatalf("a waiting task: %s", k.Phase)
+	}
+	if v := taskViewN(t, d, fx.p, 6); v.State != taskNeedsYou {
+		t.Fatalf("a waiting task: %s", v.State)
+	}
+	// 7: its dream round is active: Waiting (Working), not done
+	fx.addTask(t, fx.p, 7, "alice")
+	setDeliver(t, d, fx.p, 7, deliverAnswer)
+	setLast(7, "the answer")
+	k7, _ := d.taskByN(fx.p.ID, 7)
+	d.putDream(k7, dreamRow{Active: true})
+	restTask(t, d, fx.p, 7)
+	if k, _ := d.taskByN(fx.p.ID, 7); k.Phase != phaseOpen || k.Settle != settleWait {
+		t.Fatalf("a pending dream round: %s %q", k.Phase, k.Settle)
+	}
+	if v := taskViewN(t, d, fx.p, 7); v.Column != colWorking {
+		t.Fatalf("a pending dream round: %s %s", v.Column, v.State)
+	}
+}

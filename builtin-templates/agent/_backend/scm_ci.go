@@ -11,9 +11,12 @@
 //     ci:<n>:<sha>:<suite>) with a quiet ci.failed event; at most
 //     policy.ci.maxPerDay such inputs per task per day (project_tasks
 //     .ci_fixes), past which a waking ci.stuck event instead. Without
-//     autoFix: the ci.failed event only.
+//     autoFix, or for a PR the task only tracks: the ci.failed event only.
 //   - success, with the task's PR open on that head: the PR's checks are
-//     green — the task awaits review — and a waking pr.ready event.
+//     green — the task awaits review — a waking pr.ready event, and, with
+//     autoFix and the task's run idle, one input telling it so (dedupe
+//     ci:<n>:<sha>:all:success): it ended its turn on that head without
+//     the result (project_prompt.go tells it to).
 //   - pending: the PR's checks say so; the row reads again.
 package main
 
@@ -173,6 +176,14 @@ func scmApplyChecks(ctx context.Context, d *DB, api scmAPI, r *scmPollRow, c *sc
 				return nil
 			}
 			scmSetChecks(t, p, k, r.Repo, sha, "success")
+			if pol.AutoFix && !pr.Tracked {
+				if run, err := t.getRun(k.RunID); err == nil && run.Status == statusIdle {
+					// the task ended its turn on this head: tell it the result, once
+					_, _ = queueTaskInput(t, taskInput{Project: p.ID, N: k.N, Kind: "input", Source: srcEvent, HoldPark: true,
+						Text:   fmt.Sprintf("[scm: CI is green on %s@%s]\nAll checks passed on PR #%d. Report the result and finish; nothing is left to wait for.", taskBranchIn(k, r.Repo), sha7(sha), pr.Number),
+						Dedupe: "ci:" + strconv.FormatInt(k.N, 10) + ":" + sha + ":all:success"})
+				}
+			}
 			addProjectEvent(t, p.ID, k.N, pevPRReady, map[string]any{
 				"text": fmt.Sprintf("CI is green on PR #%d (%s@%s): it awaits review", pr.Number, taskBranchIn(k, r.Repo), sha7(sha)),
 				"repo": r.Repo, "pr": pr.Number, "sha": sha, "url": pr.URL}, true, fmt.Sprintf("pr.ready:%d:%s:%d:%s", k.N, strings.ToLower(r.Repo), pr.Number, sha))
@@ -191,7 +202,8 @@ func scmApplyChecks(ctx context.Context, d *DB, api scmAPI, r *scmPollRow, c *sc
 }
 
 // scmCIFailed is a failing CI on task k's head (in t): the PR's checks,
-// and the task told (autoFix, under the day's cap), or the events alone.
+// and the task told (autoFix, under the day's cap), or the events alone
+// (no autoFix, or a PR the task only tracks).
 func scmCIFailed(t *DB, p *Project, k *ProjectTask, repo, sha string, fails []*scmFail, body string) {
 	pol := policyOf(p.Policy).CI
 	scmSetChecks(t, p, k, repo, sha, "failure")

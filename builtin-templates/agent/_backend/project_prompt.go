@@ -31,7 +31,8 @@ func projectPrompt(d *DB, p *Project, k *ProjectTask, sub bool) string {
 	}
 	if k.answerTask() { // it delivers its answer (D272): no pull request is opened from it
 		fmt.Fprintf(&b, "Branch: %s — stay on it. This task delivers its answer, not a pull request: your final message is its result, and "+
-			"the platform opens no pull request from it. Never run `gh pr create`, never switch to or create another branch, never push the "+
+			"the platform opens no pull request from it. With nothing to push and nothing to wait for, your final message is the result and the task "+
+			"settles itself to done (unless you ask a person a question). Never run `gh pr create`, never switch to or create another branch, never push the "+
 			"default branch, never merge.\n", k.Branch)
 	} else {
 		fmt.Fprintf(&b, "Branch: %s — stay on it: commit to it and push it (`git push`). %s Never run `gh pr create`, never switch to or create "+
@@ -81,6 +82,12 @@ func projectPrompt(d *DB, p *Project, k *ProjectTask, sub bool) string {
 		for _, c := range pol.Checks {
 			fmt.Fprintf(&b, "- `%s`\n", c)
 		}
+	}
+	if !k.answerTask() && pol.CI.AutoFix {
+		// (worded without "fail": the tests' coding agent, sdk/acp/acptest, plays a signed-out turn for a prompt that has it)
+		b.WriteString("\nCI: once your pull request is open, the platform wakes you when the checks on your head commit settle: with the red " +
+			"jobs and their logs to fix, or that all passed. So don't wait for checks and don't poll them: end your turn when your work is " +
+			"pushed, and say that its checks are still running if they are.\n")
 	}
 	if s := strings.TrimSpace(pol.PRConventions); s != "" {
 		fmt.Fprintf(&b, "\nPull request conventions:\n%s\n", s)

@@ -148,6 +148,9 @@ type ProjectView struct {
 	Repos  []ProjectRepo  `json:"repos"`
 	Counts map[string]int `json:"counts"` // per board column
 	Slots  ProjectSlots   `json:"slots"`
+	// Workspace: the project's own workspace, derived (project_workspace.go);
+	// absent for a team's definition.
+	Workspace *ProjectWorkspace `json:"workspace,omitempty"`
 }
 
 // ProjectSlots: tasks holding a slot now, of policy.maxTasks.
@@ -164,6 +167,15 @@ type ProjectStatus struct {
 	Jobs     []ProjectJob     `json:"jobs"` // live ones and the last 20 finished
 	Slots    ProjectSlots     `json:"slots"`
 	Warnings []ProjectWarning `json:"warnings"`
+	// Workspace is set while the project has no sandbox and its sandbox job failed: Text is for a person,
+	// Detail the provider's own words (for the operator); Retry is POST /projects/{pid}/sandbox/recreate.
+	Workspace *StatusWorkspace `json:"workspace,omitempty"`
+}
+
+type StatusWorkspace struct {
+	Failed bool   `json:"failed"`
+	Text   string `json:"text"`
+	Detail string `json:"detail,omitempty"`
 }
 
 type StatusSandbox struct {
@@ -765,7 +777,7 @@ type PolicyPorts struct {
 
 // PolicyCI is what a failing check does.
 type PolicyCI struct {
-	AutoFix   bool `json:"autoFix"`   // true: the task is told to fix it
+	AutoFix   bool `json:"autoFix"`   // true: the task is told its CI result (the failing jobs to fix; that all passed)
 	MaxPerDay int  `json:"maxPerDay"` // 5 per task, then ci.stuck
 	DelaySec  int  `json:"delaySec"`  // 60: let the other checks finish
 	LogBytes  int  `json:"logBytes"`  // 8192

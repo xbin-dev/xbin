@@ -263,7 +263,11 @@ func starterJobFailed(t *DB, pid int64, j *ProjectJob, errText string) {
 	case j.Kind == pjStarter && (r.Build == stWait || r.Wiki == stWait || r.Wiki == stDue || r.Wiki == stDream):
 		text = "starter: its work failed (" + clip(errText, 300) + ") — Warm, or Retry on a task, tries again"
 	case (j.Kind == pjSandbox || j.Kind == pjRepo) && (r.Build == stWait || r.wikiFree()):
-		text = fmt.Sprintf("starter: waits for the project's workspace (its %s job failed) — Warm, or Retry on a task, goes on", j.Kind)
+		what := "its " + j.Kind + " job failed"
+		if j.Kind == pjSandbox {
+			what = "it couldn't be created"
+		}
+		text = fmt.Sprintf("starter: waits for the project's workspace (%s) — Warm, or Retry on a task, goes on", what)
 	default:
 		return
 	}
@@ -587,7 +591,7 @@ func starterWikiText(t *DB, p *Project, r starterRec) string {
 			task = fmt.Sprintf("Task #%d was to run the builds and tests, and ended without an answer: task_status %d and task_result %d say what failed — say it too. ", n, n, n)
 		}
 		verified = fmt.Sprintf(" (as task #%d verified)", n)
-		task += fmt.Sprintf("Task #%d delivers its answer, no pull request: settle it when you have used it (task_settle %d done, a line of what it verified). ", n, n)
+		task += fmt.Sprintf("Task #%d delivers its answer, no pull request, and settles itself to done: nothing for you to settle. ", n)
 	case r.Build == stFailed:
 		task = "The task that was to run the builds and tests couldn't be made (" + strings.TrimSuffix(r.Error, ".") + "): find how through research. "
 	}

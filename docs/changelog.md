@@ -47,6 +47,58 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   decides, the call is never metered to that tile — and the refusal says
   why the tile didn't admit it ([llm.md](/docs/llm.md) §Who may call,
   [protocol/llm.md](/docs/protocol/llm.md)).
+- **Agent template: a project whose sandbox could not be created says so in
+  plain words, with Retry.** The project's note reads "couldn't create the
+  project's workspace — the sandbox service is still starting up…" instead of
+  the manager's raw error and a millisecond retry hint; the provider's own
+  words ride in the event body's `detail` (shown behind a Details toggle on
+  the Activity tab), in the job's `error` and in the server log.
+  `GET /projects/{pid}/status` gains `workspace {failed, text, detail}` while
+  the project has no sandbox and its sandbox job failed; the app's Settings ›
+  Status shows it with Retry. Retry is `POST /projects/{pid}/sandbox/recreate`
+  without `new`: for such a project it now queues the sandbox job again with
+  the same settings and the same `clientId` (a create whose answer was lost is
+  taken up, never made twice; `POST /projects/{pid}/warm` does the same) —
+  before, it answered 409 "the project's sandbox is being made" because the
+  settings it asked for were still waiting. That 409 now means only that the
+  sandbox job is queued or at work. Additive.
+
+- **Agent template: a task whose workspace has just become ready is no longer
+  in Needs you.** Between its workspace turning ready and its first turn
+  starting, a task's run is at rest with nothing to show, and the board put it
+  in Needs you. It now stays in Working (state `working`) until its first turn
+  ends; `preparing` (the workspace being made) is in Working too, not Queued.
+  Real waits (a question, an approval, a sign-in, a failure, a block on a
+  person) still derive `needs-you`.
+
+- **Agent template: a project page says what its workspace is doing.**
+  After a project was created the page showed nothing while its sandbox was
+  made — often minutes — and then a task or a failure. `GET /projects/{pid}`
+  now carries `workspace` (`state` pending / queued / creating / ready /
+  failed, `since`, `step`, `waiting`), derived from the project's sandbox
+  and repo jobs, and the page shows "creating the project workspace…
+  3m 10s", then "workspace ready", with a placeholder card for the starter
+  task in Queued until it is made. A new field: nothing to do.
+
+- **Agent template: a task is woken by its CI result, and waits for it in
+  the open.** A task whose turn ended while its pull request's checks run
+  reads "awaiting CI" in the Pull request column, not Needs you (one its
+  coordinator handed to you stays in Needs you), and the "stopped before
+  finishing" check no longer flags an agent whose only open item is those
+  checks. When they pass, a task at rest gets one input saying so, as it
+  already gets the failing jobs and their logs when they fail; its brief
+  tells it to end its turn once its work is pushed, not to wait for or
+  poll the checks. Both inputs follow the project's `policy.ci.autoFix`
+  ("Tell a task when its CI fails", on by default): off, the task gets
+  neither and the events alone are written, as before.
+
+- **Agent template: a finished task that delivers an answer settles itself
+  to done.** The starter's first task (and any answer task, whoever
+  created it) no longer waits in Needs you for a settle nobody could
+  give: once its turn ends with an answer and its dream round is over it is
+  `done`, with a line of what it delivered. Tasks with a pull request, a
+  question or a block are untouched; `POST /runs/{id}/task/settle` still
+  moves it anywhere. Nothing to do.
 
 ## 2026-12-05
 

@@ -310,6 +310,17 @@ func handleProjectStatus(w http.ResponseWriter, r *http.Request) {
 		(SELECT id FROM project_jobs WHERE project_id=? AND state IN ('done','failed') ORDER BY id DESC LIMIT 20)) ORDER BY id DESC`, p.ID, p.ID) {
 		st.Jobs = append(st.Jobs, *j)
 	}
+	if p.SandboxRef == "" && len(st.Jobs) > 0 {
+		for _, j := range st.Jobs { // newest first
+			if j.Kind != pjSandbox {
+				continue
+			}
+			if j.State == pjFailed {
+				st.Workspace = &StatusWorkspace{Failed: true, Text: sandboxFailedText(""), Detail: j.Error}
+			}
+			break
+		}
+	}
 	pol := policyOf(p.Policy)
 	st.Slots = ProjectSlots{Used: projAg().db.slotsUsed(p.ID), Max: pol.MaxTasks}
 	if pol.Engine != "harness" {

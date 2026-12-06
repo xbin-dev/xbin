@@ -388,7 +388,7 @@ func taskDerived(k *ProjectTask, status string, ci *CISummary, queued bool) (col
 		}
 		return colQueued, taskQueued, ""
 	case wsPreparing:
-		return colQueued, taskPreparing, ""
+		return colWorking, taskPreparing, "" // its workspace is being made: the task is under way, not waiting for a slot
 	case wsSignin:
 		return colNeedsYou, taskSignin, "signin"
 	case wsFailed:
@@ -442,10 +442,20 @@ func taskDerived(k *ProjectTask, status string, ci *CISummary, queued bool) (col
 		}
 		return colWorking, taskBlockedOn, b.On
 	}
+	// its turn ended with its PR's checks running: it waits for them, not for
+	// a person — but for one its coordinator handed to a person (settleYou)
+	if k.Settle != settleYou && taskChecksPending(k, ci) {
+		return colPR, taskCI, "ci"
+	}
 	switch k.Settle {
 	case settleCoord:
 		return colWorking, taskToSettle, "coordinator"
 	case settleWait:
+		return colWorking, taskWorking, ""
+	}
+	// ready, its run at rest, and no turn has ended yet (no settle, no answer):
+	// its start is on its way to the run, not an answer waiting for a person
+	if (status == statusIdle || status == "") && k.Settle == "" && strings.TrimSpace(k.Last) == "" {
 		return colWorking, taskWorking, ""
 	}
 	return colNeedsYou, taskNeedsYou, "you"

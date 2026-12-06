@@ -23,7 +23,7 @@ export const COLUMNS = [
   { key: 'done', title: 'Done' },
 ];
 
-const WS_QUEUED = new Set(['pending', 'queued', 'preparing']);
+const WS_QUEUED = new Set(['pending', 'queued']);
 const WS_NEEDS = new Set(['signin', 'failed', 'blocked']);
 const WORKING = new Set(['running', 'awaiting', 'sleeping']);
 const DONE = new Set(['merged', 'closed', 'done']);
@@ -36,7 +36,7 @@ export function columnOf(t) {
   if (DONE.has(t.phase) || t.phase === 'deleted') return 'done';
   if (t.runStatus === 'waiting_input' || WS_NEEDS.has(t.ws)) return 'needs-you';
   if (WS_QUEUED.has(t.ws)) return 'queued';
-  if (WORKING.has(t.runStatus)) return 'working';
+  if (WORKING.has(t.runStatus) || t.ws === 'preparing') return 'working';
   if (t.phase === 'pr') return 'pr';
   return 'working';
 }
@@ -150,6 +150,7 @@ export function settleBar(t, canAct = true) {
 /** stateWords(task): {text, tone} — tone run | ok | bad | warn | idle. A coding
  * agent's sign-in names it: "sign in to Claude Code". */
 export function stateWords(t) {
+  if (t && t.placeholder) return { text: t.stateText, tone: 'idle' }; // the starter's card before its task exists (project-workspace.js)
   if (t && t.state === 'agent-signin') return { text: `sign in to ${nameOf({ provider: t.harness })}`, tone: 'warn' };
   if (yoursUnasked(t)) return { text: 'yours', tone: 'idle' }; // in Needs you, yet no one asks (D272)
   const [text, tone] = STATES[t && t.state] || [(t && t.state) || (t && t.ws) || '', 'idle'];
@@ -320,7 +321,7 @@ export function taskSection(v) {
 /** cardWords(task): a board card's words — {n, title, state, branch, prs, issue}. */
 export function cardWords(t) {
   return {
-    n: `#${t.n}`, title: plain(t.title, 200) || `task ${t.n}`, state: stateWords(t), branch: t.branch || '',
+    n: t.placeholder ? '' : `#${t.n}`, title: plain(t.title, 200) || `task ${t.n}`, state: stateWords(t), branch: t.branch || '',
     prs: (t.prs || []).map((p) => prChip(p, t.ci || null)),
     issue: t.issue ? `${t.issue.repo}#${t.issue.number}` : '',
     agent: t.engine === 'harness' ? t.harness || 'a coding agent' : '',

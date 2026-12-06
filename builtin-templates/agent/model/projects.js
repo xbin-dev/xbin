@@ -24,6 +24,7 @@ import { listHomes, twoHomes } from './homes.js';
 import { partitionState } from './partition.js';
 import { projectApi, taskApi, scmApi, listProjects, createProject, projectHome, projCall } from './project-api.js';
 import { columns, columnOf } from './project-task.js';
+import { waiting, placeholderTask } from './project-workspace.js';
 import { choices, find, reach } from './classes.js';
 import { policySet } from './project-policy.js';
 import { byActivity, needOf, pinnedOf, readFold, writeFold, PINNED } from './project-pins.js';
@@ -256,6 +257,7 @@ export class Projects {
       const r = await api.get();
       const pv = { ...(r && r.project ? r.project : r), home: api.home };
       this.views.set(pid, pv);
+      if (this.opened === pid) this.syncTick(pv);
       this.err = '';
     } catch (e) {
       if (e.status === 404 && this.opened === pid) { this.opened = null; this.route(null); this.err = 'That project is gone, or not yours to see.'; this.changed(); return; }
@@ -287,7 +289,19 @@ export class Projects {
   }
 
   // board(pid): the columns with their tasks.
-  board(pid = this.opened) { return columns((this.taskRows.get(pid) || {}).items || []); }
+  // While the project's workspace is made, the starter task's placeholder card is in Queued (display only).
+  board(pid = this.opened) {
+    const items = (this.taskRows.get(pid) || {}).items || [];
+    const ph = placeholderTask((this.views.get(pid) || {}).workspace);
+    return columns(ph ? [...items, ph] : items);
+  }
+
+  // tick: while the open project's workspace is made, repaint each second (its line counts the wait).
+  syncTick(pv) {
+    const on = !!pv && waiting(pv.workspace);
+    if (on && !this.ticker) this.ticker = setInterval(() => { if (!waiting((this.views.get(this.opened) || {}).workspace)) this.syncTick(null); else this.changed(); }, 1000);
+    else if (!on && this.ticker) { clearInterval(this.ticker); this.ticker = null; }
+  }
   taskList(pid = this.opened) { return this.taskRows.get(pid) || { items: [], next: '', loading: false, err: '' }; }
 
   setFilter(f) { this.filter = { ...this.filter, ...f }; if (this.opened != null) this.tasks(this.opened); this.changed(); }
@@ -331,7 +345,9 @@ export class Projects {
   // recreateSandbox: a new workspace sandbox on the same manager (its
   // defaults) — for one that is gone; force for one that is still there
   // (left as it is). {exists} when it is still there and force wasn't
-  // said, {unsure} when its manager couldn't say: ask, then force.
+  // said, {unsure} when its manager couldn't say: ask, then force. For a
+  // project whose sandbox could not be made (status.workspace.failed) it is
+  // the Retry: its sandbox job again, the same settings and clientId.
   async recreateSandbox(pid, force = false) {
     try {
       await projectApi(this.app, pid).recreateSandbox(force);
