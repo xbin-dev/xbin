@@ -152,8 +152,8 @@ started step, both on there:
   find how it builds and tests, run them, change no code; answer with the
   commands, toolchain, timings, failures and workarounds). It delivers
   its answer (`deliver: answer`):
-  its rest is its coordinator's to settle once the starter's message went
-  (§Settling a task). When its first turn ends it gets a **dream
+  it settles itself `done` once its turn ended with its answer and the
+  wiki step is over (§Settling a task). When its first turn ends it gets a **dream
   round** (§Project wiki, "Dreaming"; `policy.dream`, the round's own
   rules — a turn that failed, was cancelled or waits for a person gets
   none), so what it verified goes into the wiki — with `wiki` or without
@@ -367,13 +367,18 @@ request or, `deliver: answer`, its answer alone. When its turn ends,
 what follows is what it did where that decides — a question waits, a pull
 request is open, CI, a queued message — once the platform's part after it
 is over (`settle.state` `wait`, not shown: its refs check, its pull request,
-its dream round and that round's pages). Otherwise its creator's coordinator
+its dream round and that round's pages). Otherwise (a task that expects a pull request and pushed nothing) its creator's coordinator
 settles it: `to-settle` under Working, its update (`task.settle`, waking it)
 saying the decision is its own — `task_settle` done (phase `done`,
 `settle.note` its line of what it delivered), back to work, blocked, or to
 you (`settle.state` `you`). A coordinator whose turn saw the update and
 ended without deciding, or that didn't decide in 30 minutes, hands it to
-you, said so; a creator with no coordinator gets it at once (`person`).
+you, said so. An answer task (`deliver: answer`) settles itself `done` (`settle.by`
+`platform`, `settle.note` its line) once its turn ended with a non-empty
+answer and nothing is pending, whoever created it; its coordinator is told
+by the `task.settle` update, and you can open it again with `POST
+/runs/{id}/task/settle`. Any other rest nothing decides goes to its
+coordinator as above, or with none to its person at once (`person`).
 Blocked on a task or a pull request a task of the project follows, it is
 looked at again when that one settles, merges or closes (`task.settle`
 "to settle again"); a cycle goes to you. Handed to you or blocked on you,

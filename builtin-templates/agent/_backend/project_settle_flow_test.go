@@ -22,8 +22,6 @@ func TestSettleStarterFlow(t *testing.T) {
 	f.on(lastUser("what you had to install or work around."), say("web: `make test` passed (2 tests, 3s); go 1.24")).once()
 	f.on(lastUser("[dream round"), callTools(tc("w1", "wiki_write",
 		`{"slug": "build-and-test", "title": "Build and test", "body": "Run `+"`make test`"+` (ran `+"`make test`"+`).", "note": "what task #1 verified"}`))).once()
-	f.on(lastUser("#1 task.settle: to settle"), callTools(tc("s1", "task_settle",
-		`{"task": 1, "state": "done", "note": "builds and tests verified; the recipe is in the wiki"}`))).once()
 	p, _ := newStarterProject(t, fx, map[string]any{"build": true, "wiki": true})
 	var k *ProjectTask
 	hwait(t, "task #1", func() bool { k, _ = d.taskByN(p.ID, 1); return k != nil })
@@ -44,7 +42,7 @@ func TestSettleStarterFlow(t *testing.T) {
 	hwait(t, "task #1 settled done", func() bool { k, _ = d.taskByN(p.ID, 1); return k.Phase == phaseDone })
 	pv, _ := d.getProject(p.ID)
 	v := d.projTaskView(pv, k)
-	if v.Column != colDone || v.State != taskDone || v.Settle == nil || v.Settle.Note != "builds and tests verified; the recipe is in the wiki" || v.Settle.By != srcCoordinator {
+	if v.Column != colDone || v.State != taskDone || v.Settle == nil || !strings.HasPrefix(v.Settle.Note, "ran the builds and tests and kept what it verified in the wiki") || v.Settle.By != "platform" {
 		t.Fatalf("task #1 at the end: %s %s %+v", v.Column, v.State, v.Settle)
 	}
 	if c := d.projectView(pv, lvOwner).Counts; c[colNeedsYou] != 0 || c[countAsks] != 0 || c[colDone] != 1 {
@@ -65,8 +63,7 @@ func TestSettleStarterFlow(t *testing.T) {
 		t.Fatalf("the dream round's note: %s", notes)
 	}
 	ups := eventTexts(d, p.ID, 1, pevTaskSettle)
-	if len(ups) != 2 || !strings.HasPrefix(ups[0], "to settle — its turn ended with its answer ready (it delivers an answer") ||
-		!strings.HasPrefix(ups[1], "settled done by coordinator: builds and tests verified") {
+	if len(ups) != 1 || !strings.HasPrefix(ups[0], "settled done by platform: ran the builds and tests") {
 		t.Fatalf("#1's settle updates: %q", ups)
 	}
 	if pg, err := d.wikiPage(p.ID, "build-and-test"); err != nil || pg.UpdatedBy != "task #1 (dream)" {

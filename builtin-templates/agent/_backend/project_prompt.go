@@ -31,7 +31,8 @@ func projectPrompt(d *DB, p *Project, k *ProjectTask, sub bool) string {
 	}
 	if k.answerTask() { // it delivers its answer (D272): no pull request is opened from it
 		fmt.Fprintf(&b, "Branch: %s — stay on it. This task delivers its answer, not a pull request: your final message is its result, and "+
-			"the platform opens no pull request from it. Never run `gh pr create`, never switch to or create another branch, never push the "+
+			"the platform opens no pull request from it. With nothing to push and nothing to wait for, your final message is the result and the task "+
+			"settles itself to done (unless you ask a person a question). Never run `gh pr create`, never switch to or create another branch, never push the "+
 			"default branch, never merge.\n", k.Branch)
 	} else {
 		fmt.Fprintf(&b, "Branch: %s — stay on it: commit to it and push it (`git push`). %s Never run `gh pr create`, never switch to or create "+

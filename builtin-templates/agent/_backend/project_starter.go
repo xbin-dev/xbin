@@ -591,7 +591,7 @@ func starterWikiText(t *DB, p *Project, r starterRec) string {
 			task = fmt.Sprintf("Task #%d was to run the builds and tests, and ended without an answer: task_status %d and task_result %d say what failed — say it too. ", n, n, n)
 		}
 		verified = fmt.Sprintf(" (as task #%d verified)", n)
-		task += fmt.Sprintf("Task #%d delivers its answer, no pull request: settle it when you have used it (task_settle %d done, a line of what it verified). ", n, n)
+		task += fmt.Sprintf("Task #%d delivers its answer, no pull request, and settles itself to done: nothing for you to settle. ", n)
 	case r.Build == stFailed:
 		task = "The task that was to run the builds and tests couldn't be made (" + strings.TrimSuffix(r.Error, ".") + "): find how through research. "
 	}
