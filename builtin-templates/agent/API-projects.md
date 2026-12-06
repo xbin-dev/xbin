@@ -680,7 +680,11 @@ it: commit to it and push it", that the platform opens its pull request
 from it — when its turn ends with `policy.autoPR`, when a person asks
 without; an answer task: that its final message is its result and no pull
 request is opened — and "never run `gh pr create`, never switch to or create another
-branch, never push the default branch, never merge"), its checkouts and
+branch, never push the default branch, never merge"), that task numbers
+are the project's own — never in a commit message, pull request or
+comment, `#N` there only a real issue or pull request of that repo — and,
+for a task that delivers a pull request, that its commit messages become
+the pull request's description (D283), its checkouts and
 where it starts (a repo whose branch is a linked pull request's head says
 so on its line), "each repo's AGENTS.md / CLAUDE.md governs — read it first", the
 project's instructions, checks and pull request conventions, its ports,
@@ -1166,8 +1170,10 @@ denied unless `policy.coordinator.web` is on; `schedule`, `unschedule` and
 the agent's default. It is never held at a workspace gate and takes the
 model-call gate as any conversation does. Its system prompt has a
 `# Project` section — the project, its repos, its limits and the rules
-below — built from the project's settings alone, so it stays the same from
-turn to turn.
+below (among them: a task's title becomes its pull request's title, a
+plain summary of the change, and task numbers stay out of titles and of
+what tasks write in the repos: D283) — built from the project's settings
+alone, so it stays the same from turn to turn.
 
 **Its tools** — offered to the coordinator itself (never its subagents),
 each call checking again that it is one, that its project is active and
@@ -1175,7 +1181,7 @@ that its person still takes part:
 
 | Tool | Parameters | What it does |
 |---|---|---|
-| `task_create` | `tasks: [{title?, brief, repos?, size?, deliver?}]` (1–10) or `issues: [n]` (1–10) with `repo`; `note?` (added to every brief) | creates tasks as its person (each starts when a slot is free and its workspace is ready) |
+| `task_create` | `tasks: [{title?, brief, repos?, size?, deliver?}]` (1–10) or `issues: [n]` (1–10) with `repo`; `note?` (added to every brief) | creates tasks as its person (each starts when a slot is free and its workspace is ready); a title is its pull request's title too |
 | `task_list` | `state?` (a task state, or `open`), `q?`, `scope?` (`mine`, or `team`: a team project's board, read-only), `cursor?`, `limit?` (≤ 50) | the project's tasks, newest activity first: number, title (a task started from an issue: the issue's number, and the title labelled untrusted), state, branch, pull requests. A state says what waits: "waiting for a person to answer: «‹its question›» (asked 2d ago)" (or to approve, or to sign in), what it is blocked on, why it is to settle; "reconnecting to its coding agent" after a restart |
 | `task_status` | `tasks?` (≤ 10; default every open task), `detail?` | what each is doing now: its phase, whom it waits for, its recent tool calls and latest text, its pull requests and checks |
 | `task_message` | `task`, `text` | a message to a task, through the project's queue. While the task waits for a person the message is held, and the answer quotes what it waits for and its age, and says that only a person may answer it — it is on their Needs you list and the project's page — and that the message goes once they have; the coordinator can neither answer nor decline it |

@@ -70,7 +70,7 @@ func TestWorktreeFlow(t *testing.T) {
 	})
 	call := fakeOf(fx.ag).callsFor(runID)[0]
 	sys := asString(call.Msgs[0].Content)
-	for _, want := range []string{"# Project", "task #1 of the project \"Web\"", tv.Branch, "AGENTS.md", "never merge"} {
+	for _, want := range []string{"# Project", "task 1 of the project \"Web\"", tv.Branch, "AGENTS.md", "never merge", scmNumbersRule} {
 		if !strings.Contains(sys, want) {
 			t.Errorf("the system prompt lacks %q:\n%s", want, sys)
 		}

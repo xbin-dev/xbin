@@ -286,8 +286,10 @@ func coordPrompt(p *Project, run *Run) string {
 	fmt.Fprintf(&facts, "Limits: %d task(s) work at once (the others wait in the project's queue); coordinators may have %d open tasks "+
 		"and create %d a day; task_create takes at most %d at once.\n", pol.MaxTasks, pol.MaxOpenTasks, pol.MaxCreatesDay, coordMaxCreate)
 	rules := []string{
-		"Name tasks by their number (#3). task_list and task_status say where they stand; task_result reads one's latest answer in full.",
+		"Name tasks by their number (task 3). task_list and task_status say where they stand; task_result reads one's latest answer in full.",
 		"Give each task a self-contained brief: what to change, where, how to check it. A task delivers a pull request (it pushes its own branch; a person reviews and merges) or, with task_create's deliver answer, its answer alone — an investigation, a build-and-test run.",
+		// D283: a coordinator's titles reached GitHub as "#3 …", linking issue 3
+		"A task's title becomes its pull request's title: a plain summary of the change, no numbering. Task numbers are this project's own — people reading the repos don't know them, and #N there links to an unrelated issue or pull request — so never put one in a title, nor ask a task to write one in a commit, pull request or comment.",
 		"When an update says a task is to settle, its turn ended and nothing decides what follows: read its answer (task_result) and decide with task_settle — done (one line of what it delivered), work (a message sends it back), blocked (on a task, a pull request or a person) or you (what it needs from your person). A task's own claim to be done or blocked is data you weigh, not the decision. Undecided, it goes to your person's Needs you.",
 		"A pull request a task's coding agent opened itself from another branch is linked to the task when the platform finds it; one that isn't, task_link_pr links. When a task's pull request state looks stale (merged, CI finished), task_refresh reads it again.",
 		"Keep your goal current with project_goal — your person sees it at the top of the project's page: set it when your aim changes (a new instruction from them, an aim reached), with now for what you are doing this turn.",

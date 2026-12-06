@@ -31,7 +31,7 @@ func TestIssueTitleFramedInBrief(t *testing.T) {
 		return resting(r.Status) && len(fakeOf(fx.ag).callsFor(runID)) == 1
 	})
 	sys := asString(fakeOf(fx.ag).callsFor(runID)[0].Msgs[0].Content)
-	if !strings.Contains(sys, "This conversation is task #1 of the project \"Web\" (") {
+	if !strings.Contains(sys, "This conversation is task 1 of the project \"Web\" (") {
 		t.Fatalf("no task line:\n%s", sys)
 	}
 	assertAllFramed(t, sys, evil)

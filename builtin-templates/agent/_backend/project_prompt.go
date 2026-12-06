@@ -24,19 +24,23 @@ func projectPrompt(d *DB, p *Project, k *ProjectTask, sub bool) string {
 	if k.Issue == nil {
 		title = fmt.Sprintf(": %q", k.Title)
 	}
+	// "task 3", never "task #3": an agent copies what it reads, and #3 in a
+	// repo links to its issue 3 (D283)
 	if sub {
-		fmt.Fprintf(&b, "You work for task #%d of the project %q%s.\n", k.N, p.Name, title)
+		fmt.Fprintf(&b, "You work for task %d of the project %q%s.\n", k.N, p.Name, title)
 	} else {
-		fmt.Fprintf(&b, "This conversation is task #%d of the project %q%s (%s).\n", k.N, p.Name, title, orStr(k.Size, sizeSmall))
+		fmt.Fprintf(&b, "This conversation is task %d of the project %q%s (%s).\n", k.N, p.Name, title, orStr(k.Size, sizeSmall))
 	}
 	if k.answerTask() { // it delivers its answer (D272): no pull request is opened from it
 		fmt.Fprintf(&b, "Branch: %s — stay on it. This task delivers its answer, not a pull request: your final message is its result, and "+
 			"the platform opens no pull request from it. With nothing to push and nothing to wait for, your final message is the result and the task "+
 			"settles itself to done (unless you ask a person a question). Never run `gh pr create`, never switch to or create another branch, never push the "+
 			"default branch, never merge.\n", k.Branch)
+		b.WriteString(scmNumbersRule + "\n")
 	} else {
 		fmt.Fprintf(&b, "Branch: %s — stay on it: commit to it and push it (`git push`). %s Never run `gh pr create`, never switch to or create "+
 			"another branch, never push the default branch, never merge: a person reviews and merges.\n", k.Branch, prWho(pol))
+		b.WriteString(scmNumbersRule + " Your commit messages become the pull request's description.\n")
 	}
 	repos, _ := d.projectRepos(p.ID)
 	cos := map[string]ProjectCheckout{}
@@ -97,6 +101,15 @@ func projectPrompt(d *DB, p *Project, k *ProjectTask, sub bool) string {
 	b.WriteString(wikiBrief(d, p, k, sub)) // the wiki's index, as at the task's start (project_wiki_prompt.go)
 	return strings.TrimRight(b.String(), "\n")
 }
+
+// scmNumbersRule is what a task is told about the numbers it writes where
+// the repo's readers see them (D283): once, in its brief. Its words, and
+// the line after it, avoid the fake coding agent's script words (acptest
+// turn: fail, crash, write, env, term, perm…) — a coding agent's first
+// prompt carries the brief.
+const scmNumbersRule = "Task numbers are this project's own: people reading the repos don't know them, and #N there links to an unrelated " +
+	"issue or pull request. Never put a task number in a commit message, pull request or comment — describe the change itself; " +
+	"#N only for a real issue or pull request of that repo."
 
 // prWho is who opens a task's pull request, in the brief's words.
 func prWho(pol ProjectPolicy) string {
