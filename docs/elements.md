@@ -741,8 +741,10 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   keeps its values — `term` the session in view, `code` (and `split`) the
   Files list, `logs` the dock, `prs` the proposals and the newest open one,
   `deployments` the Deployments tab.
-- **The editor** (D286): a file's tab is `<bx-code-view component path>`,
-  CodeMirror 6 on the workspace's theme. A person with terminal level on the
+- **The editor** (D286): a file's tab is `<bx-code-view component path>`
+  (with `assist`, which the window sets, its head has an **Assistant**
+  button that sends `bx-assist-open {component, path}`), CodeMirror 6 on
+  the workspace's theme. A person with terminal level on the
   tile edits it — the server says so per file (`writable`,
   [protocol/code.md](/docs/protocol/code.md)) — and everyone else reads it,
   as before. Edits save themselves about a second after the last keystroke,
