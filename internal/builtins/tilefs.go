@@ -15,7 +15,6 @@ package builtins
 // decide — only while the file is still what it read.
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -183,56 +182,23 @@ func writeTile(root, installPath, rel string, data []byte, want string, exec boo
 			return false, nil
 		}
 	}
-	dir, base := path.Split(full)
-	dir = strings.TrimSuffix(dir, "/")
-	if err := fsutil.MkdirAllIn(root, filepath.FromSlash(dir), 0o755); err != nil {
-		return false, writeErr(full, err)
-	}
-	r, err := fsutil.OpenRootIn(root, dir)
-	if err != nil {
-		return false, writeErr(full, err)
-	}
-	defer r.Close()
 	// the file's mode: an existing regular file keeps its permission bits
 	// (never setuid, setgid or sticky — Perm has none of them); a new one is
-	// 0644, or 0755 where its source is executable (re-review, L4)
+	// 0644, or 0755 where its source is executable (re-review, L4). The
+	// write itself is fsutil.WriteIn's, which the tile window's editor
+	// shares (PUT /code/file, D285).
 	perm := os.FileMode(0o644)
 	if exec {
 		perm = 0o755
 	}
-	if fi, err := r.Lstat(base); err == nil {
-		switch {
-		case fi.IsDir():
-			return false, fmt.Errorf("%s is a directory: not written", full)
-		case fi.Mode().IsRegular():
-			perm = fi.Mode().Perm()
-		}
+	err := fsutil.WriteIn(root, full, data, fsutil.WriteInOpts{Perm: perm, Mkdir: true})
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, syscall.EISDIR):
+		return false, fmt.Errorf("%s is a directory: not written", full)
 	}
-	var rnd [8]byte
-	_, _ = rand.Read(rnd[:])
-	tmp := "." + base + "." + hex.EncodeToString(rnd[:]) + ".tmp"
-	f, err := r.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return false, err
-	}
-	werr := f.Chmod(perm) // the umask doesn't decide it
-	if werr == nil {
-		_, werr = f.Write(data)
-	}
-	if werr == nil {
-		werr = f.Sync()
-	}
-	if cerr := f.Close(); werr == nil {
-		werr = cerr
-	}
-	if werr == nil {
-		werr = r.Rename(tmp, base)
-	}
-	if werr != nil {
-		_ = r.Remove(tmp)
-		return false, fmt.Errorf("%s: %w", full, werr)
-	}
-	return true, nil
+	return false, writeErr(full, err)
 }
 
 // removeTile removes installPath/rel (a link itself, never what it names),
