@@ -4810,3 +4810,33 @@ here: cut from the old end, never reword.
     `norepo`.
   - **Left out:** delete and rename (the terminal's, as before); a per-file
     event; the iOS app (its Code tool stays read-only).
+- **D287 (backend half) — The assistant calls the LLM connector as the
+  person, for the tile: a person's call that names a tile they have a
+  terminal on is that tile's call, as their agent session's would be
+  (2026-12-06; the owner's "cursor-style side llm agent using xbin llm
+  provider").** internal/llm caller.go (TileHeader, identify),
+  llm.go (Options.PersonTile); internal/broker builtin_http.go
+  (LLMPersonTile); internal/boot llm.go (the wiring).
+  - **The rule.** A person's own call (session, app, device, owner token)
+    with `X-XBin-LLM-Tile: <tile>` is admitted when the tile is a registered
+    tile they have terminal level on and agent sessions are offered the
+    connector (`sessions.agents`) — whatever the people switch says — and
+    is then `Caller{User: person, Component: tile}`: the same caller a key
+    minted for their agent session there is, so it goes through the same
+    checks: the Policy (the tile's orgs' model rules, on calls and on the
+    model list), the person's quotas and slots in flight, and the meter's
+    person + tile rows. When the header doesn't admit, the people switch
+    decides as before and the call stays the person's alone (component
+    ""): a header can't move a call onto a tile's meter or under a tile's
+    rules it didn't earn, and naming a tile never helps someone without a
+    terminal there. The refusal says why the tile didn't admit.
+  - **Why this and not a key, a binding or the people switch.** The
+    assistant runs in the browser and must hold no key; a minted key would
+    be one more credential in a page. Binding the shell's slot would make
+    every person's assistant the shell's calls, metered to no tile and
+    held to no tile's rules. The people switch defaults to admins: the
+    assistant would be an admin's toy. Terminal level plus the agents
+    switch is exactly what an agent session on that tile needs, so the
+    assistant gives nobody a model they couldn't reach by opening the
+    Agent tab there — and the org rules that bind that session bind it.
+  - **Not here:** the assistant itself (the assistant track's D287 half).

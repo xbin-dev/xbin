@@ -314,7 +314,14 @@ from a header or the request body:
 
 - **A person** (session, app or device bearer, the owner token) is admitted
   by the workspace's people switch: `admins` (the default), `everyone`,
-  `nobody`. Their calls are metered to them.
+  `nobody`. Their calls are metered to them. A person's call that names a
+  tile (`X-XBin-LLM-Tile`, the tile window's assistant, D287) is admitted
+  instead when they have **terminal** level on that tile and agent
+  sessions are offered the connector — what their agent session there
+  could do — and is then the tile's call for them: metered to both, held
+  to the tile's orgs' model rules. The header is a request xbind answers
+  from the person's own levels, never an identity: one that doesn't
+  admit changes nothing, and the call is never metered to that tile.
 - **An element principal** — a tile's backend, frame, terminal or agent
   session — is default-deny, as everywhere: it is admitted only when one
   of the tile's `openai` slots is **bound to `xbin:llm`**, the connector's
@@ -2028,8 +2035,8 @@ by a workspace admin per account and for everyone at once:
     whatever gave it terminal (ownership, org admin, org level, a share, an
     exact entry, a default): no shells, no agent sessions, no backend logs
     (logs follow terminal level), no editing in the tile window's editor
-    (it follows terminal level, D285). Switching it on ends their open
-    sessions.
+    and no assistant calls for a tile (both follow terminal level, D285,
+    D287). Switching it on ends their open sessions.
 - **Permission and network sets on a user** (`sets`, `netSets` — the same
   sets orgs attach, D28/D54), for the tiles that user owns. The workspace
   **personal defaults** (admin console → organisations → *personal tiles*,

@@ -405,6 +405,16 @@ it.
 - **A person directly** (a browser session, the app, `bx` or `curl` with
   their own sign-in), by the **people switch**: `admins` (the default),
   `everyone` or `nobody` — `bx llm people everyone`.
+- **A person, for a tile** (D287) — the tile window's assistant, which
+  runs in their browser, sends **`X-XBin-LLM-Tile: <tile>`**. With
+  terminal level on that tile, and agent sessions offered the connector
+  (`bx llm sessions agents=on`, the default), the call is admitted
+  whatever the people switch says — it is what the person's agent
+  session on that tile could do — and it is the tile's call for the
+  person: metered to both, held to the tile's orgs' model rules (its model
+  list too), like a key minted for a session there. Without terminal
+  level, or with agent sessions off, the header changes nothing: the
+  people switch decides, and the call is never metered to that tile.
 - **An LLM key** — a narrow credential good for these routes only
   ([auth.md](/docs/auth.md) §LLM keys). xbind gives one to each agent
   session and terminal it points at the connector, and a bound tile asks

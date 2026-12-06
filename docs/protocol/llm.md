@@ -25,8 +25,24 @@ header or the body ([auth.md](/docs/auth.md) §The LLM connector).
 | Caller | Credential | Admitted when | Metered to |
 |---|---|---|---|
 | a person | their session cookie, an app or device bearer, the owner token | the workspace's people switch admits them (`admins` — the default — `everyone`, `nobody`) | that person (`owner` for the owner token) |
+| a person, for a tile | as above, with `X-XBin-LLM-Tile: <tile>` | they have terminal level on that tile and agent sessions are offered the connector (`sessions.agents`, on unless an admin turned it off) — whatever the people switch says (D287) | that person and the tile; the call is held to the tile's orgs' model rules, as a session key minted there is |
 | a component | its instance, frame, terminal or agent-session credential | one of the tile's `openai` slots is bound to `xbin:llm`, asked on every call | the tile, and the person acting: a partition's person, the person driving the frame or session; nobody for a backend that isn't a person's partition |
 | an LLM key | `Authorization: Bearer xbl_…` | the key is live | the person and tile the key was minted for |
+
+**A person's call for a tile** is how the tile window's assistant, which
+runs in the person's browser, calls the connector: the header names the
+tile (its path, as in `/c/<tile>/`), and xbind answers it from the
+person's own levels — a registered tile they have terminal level on,
+never a directory in one or a sealed component — and the `sessions.agents`
+switch, exactly what an agent session there needs. Admitted, the call is
+that tile's for the person: metered to both, refused a model the tile's
+orgs don't allow (`403 xbin_llm_policy`), `GET /llm/v1/models` lists only
+the models they allow, and `GET /llm` answers `component: <tile>`. A
+header that doesn't admit changes nothing: the people switch decides, as
+for a call without it, and the call is the person's alone — never
+metered to the tile it named; the refusal (`403 xbin_llm_people_off`)
+then says why the tile didn't admit it. The header means nothing on a
+component's credential or an LLM key's: those calls are what they were.
 
 An LLM key is accepted on `/llm/v1/…` only; presented anywhere else the
 request is `401`, whatever else it carries. It stands while its person
@@ -203,7 +219,7 @@ configuration has (a name under an upstream, a listed model).
 | 400 | `xbin_llm_no_default`, `xbin_llm_ambiguous_model`, `xbin_llm_alias_loop` | no model named and no default; a bare name two upstreams list; aliases in a circle |
 | 401 | `invalid_api_key` | no valid credential; an LLM key that expired or was revoked |
 | 403 | `xbin_llm_not_bound` | a component whose slot isn't bound to `xbin:llm` |
-| 403 | `xbin_llm_people_off` | a person the people switch doesn't admit |
+| 403 | `xbin_llm_people_off` | a person the people switch doesn't admit (with `X-XBin-LLM-Tile`: and the tile didn't — the message says why) |
 | 403 | `xbin_llm_policy` | the call's upstream or model is not allowed for this caller |
 | 403 | `xbin_llm_edge` | a non-primary deployment under its tile's edge policy: a call under `read`, anything under `block` |
 | 429 | `xbin_llm_busy` | the caller already has `concurrency` calls in flight; `Retry-After: 1` |

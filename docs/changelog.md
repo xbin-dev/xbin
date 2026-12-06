@@ -36,6 +36,18 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   members and answers are unchanged
   ([code.md](/docs/protocol/code.md)).
 
+- **LLM connector: a person's call for a tile** (D287). A person's call
+  with `X-XBin-LLM-Tile: <tile>` — the tile window's assistant sends it —
+  is admitted when they have terminal level on that tile and agent
+  sessions are offered the connector (`sessions.agents`), whatever the
+  people switch says, and is then the tile's call for them: metered to
+  the person and the tile, held to the tile's orgs' model rules (`GET
+  /llm/v1/models` lists only what they allow; `GET /llm` answers
+  `component`). Otherwise the header changes nothing — the people switch
+  decides, the call is never metered to that tile — and the refusal says
+  why the tile didn't admit it ([llm.md](/docs/llm.md) §Who may call,
+  [protocol/llm.md](/docs/protocol/llm.md)).
+
 ## 2026-12-05
 
 - app tunnel: the iroh sidecar is built with `pin-project-lite` 0.2.19 (its

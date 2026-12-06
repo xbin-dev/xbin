@@ -25,8 +25,20 @@ import (
 //   - the holder of an LLM key (tokens.go): admitted by the key, metered to
 //     the person and component it was minted for.
 //
+// A person's call may name a tile it is made for (TileHeader, D287: the
+// tile window's assistant, which runs in the person's browser): with
+// terminal level on that tile — what an agent session there needs — and
+// agent sessions offered the connector (Sessions.Agents), it is admitted
+// as that tile's call for the person, whatever the people switch says,
+// and is then what a session key minted for them there is: metered to the
+// person and the tile, held to the tile's orgs' model rules (the Policy
+// is asked with the tile as Component). Otherwise the header changes
+// nothing: the people switch decides as before, and the call is the
+// person's alone — never metered to a tile it didn't admit.
+//
 // The identity always comes from the credential xbind verified, never from
-// a header or the body.
+// a header or the body: the header only asks, and is answered from the
+// person's own levels.
 
 // Caller is who a call is attributed to.
 type Caller struct {
@@ -156,15 +168,32 @@ func (s *Service) identify(r *http.Request, snap *snapshot) (Caller, *refusal) {
 	if c.User == "" {
 		return Caller{}, refuse(http.StatusForbidden, "xbin_llm_forbidden", "the LLM connector needs a person, a bound component or an LLM key")
 	}
+	// a call for a tile (D287): admitted as an agent session's would be,
+	// or not at all by the header — never metered to a tile it didn't admit
+	tileWhy := ""
+	if tile := strings.Trim(strings.TrimSpace(r.Header.Get(TileHeader)), "/"); tile != "" {
+		switch {
+		case len(tile) > maxTileHeader:
+			tileWhy = "the tile it names is no tile's path"
+		case !snap.sessions.Agents:
+			tileWhy = "this workspace doesn't offer its LLM connector to coding agents (a workspace admin turns it on: bx llm sessions agents=on)"
+		case s.opt.PersonTile == nil || !s.opt.PersonTile(p, tile):
+			tileWhy = "calls for " + tile + " need terminal level on it, as an agent session there does"
+		default:
+			c.Component = tile
+			return c, nil
+		}
+		tileWhy = " — and not as a call for a tile: " + tileWhy
+	}
 	switch snap.people {
 	case PeopleEveryone:
 	case PeopleNobody:
 		return Caller{}, refuse(http.StatusForbidden, "xbin_llm_people_off",
-			"people don't call this workspace's LLM connector directly (its people switch is \"nobody\"): use a tile bound to it")
+			"people don't call this workspace's LLM connector directly (its people switch is \"nobody\"): use a tile bound to it"+tileWhy)
 	default:
 		if !c.Admin {
 			return Caller{}, refuse(http.StatusForbidden, "xbin_llm_people_off",
-				"calling this workspace's LLM connector directly is for workspace admins (its people switch is \"admins\"): an admin opens it to everyone, or you use a tile bound to it")
+				"calling this workspace's LLM connector directly is for workspace admins (its people switch is \"admins\"): an admin opens it to everyone, or you use a tile bound to it"+tileWhy)
 		}
 	}
 	return c, nil
@@ -257,3 +286,11 @@ func (s *Service) BindingChanged(component string) int {
 // AgentSessionHeader names the agent session a delegation holder's model
 // call is for (docs/llm.md §Workspace agents).
 const AgentSessionHeader = "X-XBin-Agent-Session"
+
+// TileHeader names the tile a person's own call is made for (D287,
+// docs/llm.md §Who may call): the tile window's assistant sends its tile.
+const TileHeader = "X-XBin-LLM-Tile"
+
+// maxTileHeader bounds the tile TileHeader names (a tile's path is far
+// shorter).
+const maxTileHeader = 1024
