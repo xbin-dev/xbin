@@ -192,6 +192,8 @@ the close), `/vendor/frame-ide.js` (the pop-up's layout as data — its panes,
 their tabs, the tools, the dock — and the window pref's `ide`, D202),
 `/vendor/frame-ide-view.js` (the pop-up as an IDE: the tool strip, the side
 panel, the panes and their tabs, the sessions' stage, the logs dock),
+`/vendor/frame-assist.js` (what the pop-up hands its Assistant and the
+editor's Ctrl/Cmd+K, D287),
 `/vendor/frame-status.js` (its status bar: the session in view's pickers and
 the tile's controls), `/vendor/term-predict.js`
 (the terminal's prediction engine, D70), `/vendor/term-src.js` (where
@@ -240,8 +242,11 @@ b.active();      // {path, selection: {from, to, text}, cursor: {offset, line, c
 b.open();        // [{path, dirty, pending}]
 await b.read('main.go');                 // {content, rev} | {absent} | {binary} | {truncated}
 await b.read('main.go', { proposed: true });   // with its pending proposal applied
-const { accepted } = await b.propose('main.go', newText, { label: 'Rename x' });
+const p = b.propose('main.go', newText, { label: 'Rename x' });
+await p.staged;  // shown in its editor, or waiting for its tab — or refused, in words
+const { accepted } = await p;
                  // 'all' | 'some' | 'none' once every chunk is decided; its tab opens
+b.openFile('main.go');                   // its tab, opened or brought forward
 const off = b.on('change', () => { /* open files, dirty state or proposals changed */ });
 setInlineProvider(async function* ({ component, path, before, selected, after, instruction, signal }) {
   yield 'the replacement, ';                    // streamed into a pending change
@@ -251,9 +256,14 @@ setInlineProvider(async function* ({ component, path, before, selected, after, i
 
 `read` of a file no editor holds asks the server (`GET /code/file`). A
 path that doesn't exist is proposed as a new file (its tab opens on it;
-Accept creates it). A second `propose` for a file replaces the pending
-one, which resolves `{accepted, replaced: true}`; closing the tab
-resolves `{accepted, closed: true}`. `active()`'s offsets are the
+Accept creates it). `propose`'s promise carries `staged`, which settles
+once the proposal is in the file's editor or waits for its tab, and
+rejects — the decision too — with words for the person (and a model) when
+it can't be taken: the file is read-only for them (the server's
+`writable`; for a new file, the tree's), binary or over 512 KiB, or no
+window is open to show it. A second `propose` for a file replaces the
+pending one, which resolves `{accepted, replaced: true}`; closing the tab
+before every chunk was decided resolves `{accepted, closed: true}`. `active()`'s offsets are the
 editor's: a line break counts one, whatever the file's line ends. Without
 an inline provider, Ctrl/Cmd+K is not offered. The editor dispatches
 `bx-assist-open {component, path, selection}` (bubbling, composed) on
@@ -277,8 +287,16 @@ runs on, pure modules a page could load but never needs to: `stream.js`
 (a chat-completions stream read), `connector.js` (its calls to the LLM
 connector as the person, for a tile), `tools.js`, `prompt.js`, `loop.js`,
 `inline.js` (the editor's Ctrl/Cmd+K), `fold.js` (its conversation as the
-chat kit's blocks), `store.js`, `host.js`. A tile that wants a model calls
-the connector through an `llm` slot of its own ([llm.md](/docs/llm.md)).
+chat kit's blocks), `store.js`, `host.js`. The tile window wires them
+(`/vendor/frame-assist.js`): the panel's host is `hostFor(buffersFor(tile),
+tile)`, one a tile a page, and `inline.js`'s provider is registered with
+`setInlineProvider` once the first file tab opens, asking with the model
+the person picked for that tile. The panel keeps a tile's conversation for
+the page's life, not the element's: a tab moved or closed and opened again
+shows it as it is, proposals still waiting included. A host's `canEdit()`
+false (the tree's `writable`: the person may only read the tile) offers
+the model the reading tools only. A tile that wants a model calls the
+connector through an `llm` slot of its own ([llm.md](/docs/llm.md)).
 
 **The workspace agent's chrome** (D232;
 [workspace-agent.md](/docs/workspace-agent.md) §Using it,

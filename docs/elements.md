@@ -720,8 +720,9 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   shows its recent part; scrolling up loads earlier entries in place (D124).
 - **The window is an IDE** (D202): down its left a tool strip — each tool
   a glyph and one word: **Files** (`folder`), **Changes** (`diff`),
-  **PRs** (`branch`, with the open count), **Deploy** (`deploy`, on an
-  xbind with tile deployments) and, at the bottom, **Logs** (`list`). The
+  **PRs** (`branch`, with the open count), **Assist** (`chat`, the
+  Assistant: below), **Deploy** (`deploy`, on an xbind with tile
+  deployments) and, at the bottom, **Logs** (`list`). The
   rest is **panes**, each with its own tab strip: sessions (shells and
   coding agents), files, changes, change proposals and the Deployments
   page are all tabs. Files, Changes and PRs open their list in a side panel
@@ -775,6 +776,27 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   to the assistant (`bx-assist-open {component, path, selection}`, bubbling
   and composed). Ctrl/Cmd+S in the editor never reaches the shell's own
   Ctrl/Cmd+S. The app's Code tool stays read-only.
+- **The Assistant** (D287): a tab (`assist`) beside the editor — **Assist**
+  in the tool strip, **Assistant** in a file's head, or Ctrl/Cmd+L in the
+  editor (which adds the selection to the next message) opens it split to
+  the right of the pane in focus, and focuses it once it is open; a file
+  it or a list opens goes in the pane beside it, never over it. It is a
+  coding assistant on the workspace's LLM connector, run in your browser as
+  you, for the tile ([llm.md](/docs/llm.md) §The tile window's assistant):
+  it reads the tile's files — what the editor holds, unsaved edits
+  included — and **proposes** changes, which open in the editor as chunks
+  to accept or reject; its **Proposed changes** list follows what you
+  decide there. Nothing is written before you accept. Its model picker
+  preselects the workspace's default; **New chat** starts again (proposals
+  still waiting keep their rows). With the editor's inline provider it
+  also answers Ctrl/Cmd+K. Who may use it: whoever has terminal level on
+  the tile (and anyone the people switch admits; a person who may only
+  read the tile gets explanations and no proposals). When it can't serve,
+  it says why in plain words and what an admin changes. The conversation
+  lasts for the browser tab's life (`sessionStorage`); moving its tab or
+  closing and opening it again keeps it. A deployment's frame (`<bx-frame
+  src="apps/x+dev">`) reads and edits its tile's files in its window, as
+  a window showing a deployment does.
 - **The title bar and the status bar**: the 28 px title bar holds the live
   square, the tile's name and path, and the window's close (`xmark`) in a
   column of its own at the right — it never moves, however narrow the

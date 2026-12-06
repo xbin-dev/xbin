@@ -55,13 +55,19 @@ thing.)
 The window is laid out like an IDE (D202). Down its left is a **tool strip**
 — each tool a glyph and one word: **Files** (the tile's file tree), **Changes**
 (what isn't committed yet, then the history), **PRs** (change proposals from
-other tiles' agents), **Deploy** (the tile's deployments) and **Logs** (the
-backend's output, in a dock along the bottom). Everything else is **panes of
+other tiles' agents), **Assist** (the Assistant, below), **Deploy** (the
+tile's deployments) and **Logs** (the backend's output, in a dock along the
+bottom). Everything else is **panes of
 tabs**: your terminal is a tab, and so is a file, a diff, a proposal or the
 Deployments panel — a file opens in the pane you last clicked, in an editor
 (D286): if you can open a terminal on the tile you can edit it there, and it
 saves itself a second after you stop typing (anyone else reads it). The
-gutter marks the lines you changed since the last commit. Split a pane right or down,
+gutter marks the lines you changed since the last commit. Once an admin has
+set up the workspace's language model, the **Assistant** opens beside the
+file (**Assistant** in its head, or Ctrl/Cmd+L with a selection): ask about
+the code or for a change, and its changes show in the editor for you to
+accept or reject — nothing is saved before you accept. Ctrl/Cmd+K rewrites
+the selection from one instruction. Split a pane right or down,
 or drag a tab onto another pane (its edge splits it), to see a diff beside the
 shell that made it. Along the bottom, the **status bar** holds the settings of
 the session in view.

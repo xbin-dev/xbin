@@ -81,6 +81,12 @@ in the browser (shell right-click → *Create a new tile*, Tile Manager, admin
 tile) or from the host shell. Writing outside your component fails with
 `Read-only file system`.
 
+**Editing in the tile window:** a person with terminal level on a tile can
+also edit its files in the tile window's editor, and its Assistant proposes
+changes they accept there. Those saves land in the same directory, as a
+terminal's do: expect files to change under you, and check `git status`
+before you commit.
+
 **Multi-user:** xbin can have human users with per-tile permissions (admins:
 all tiles + terminals + user mgmt; regular users: only allow-listed tiles, no
 terminal). Manage them with `bx user ls|add|set|rm` or the admin console's

@@ -12,6 +12,39 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-06
 
+- **The tile window has an Assistant** (D287). A coding assistant beside
+  the editor: **Assist** in the window's tool strip, **Assistant** in a
+  file's head, or Ctrl/Cmd+L in the editor (which also adds the selection
+  to the next message) opens it as a tab, split to the right of the pane
+  in focus. It runs in the person's browser on the workspace's LLM
+  connector — no key reaches the page — reads the tile's files (unsaved
+  edits included) and **proposes** changes: each shows in the file's
+  editor as chunks to accept or reject one by one or all at once, and its
+  list in the panel says what the person decided. **Nothing is written
+  before the person accepts**; accepted text is an ordinary, undoable edit
+  that autosave saves. It runs no commands (the Agent tab's coding agents
+  do). Ctrl/Cmd+K in the editor rewrites the selection (or writes at the
+  cursor) from one instruction, streamed in as a pending change.
+  **Who:** a person with terminal level on the tile, when agent sessions
+  are offered the connector (`bx llm sessions agents=on`, the default) —
+  whatever the people switch says; their calls are metered to them and
+  the tile and held to the tile's orgs' model rules. A person who may only
+  read the tile is served only when the people switch admits them
+  directly, and the assistant then explains changes and proposes none.
+  **What an admin sets:** an upstream and the default model on the LLM
+  page (the assistant's model picker preselects the default), the agents
+  switch, quotas. When the connector says no, the panel says why in plain
+  words and what an admin changes. The conversation stays for the tab's
+  life (sessionStorage), with the tab moved, closed and opened again, and
+  with New chat the proposals still waiting keep their rows
+  ([llm.md](/docs/llm.md) §The tile window's assistant,
+  [frontend-kit.md](/docs/frontend-kit.md)). A deployment's frame
+  (`<bx-frame src="apps/x+dev">`) now reads and edits its tile's files in
+  its window, as a window showing a deployment does; before, its code
+  tools found nothing. **Code API:** `GET /code/tree` gains `writable`
+  (this caller could write files there now); additive
+  ([code.md](/docs/protocol/code.md)).
+
 - **The tile window edits files** (D286). A file's tab
   (`<bx-code-view>`, the same element and attributes) is now an editor,
   CodeMirror 6 on the workspace's theme, for a person with terminal level on

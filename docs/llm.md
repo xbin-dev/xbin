@@ -662,6 +662,30 @@ tool that reads the key but not the base URL sends the key to OpenAI. A
 person whose terminals hold no tile API token (no `termApi` grant) gets no
 LLM key in one either; a guided sign-in's shell gets none.
 
+### The tile window's assistant
+
+The tile window's **Assistant** (D287) — **Assist** in its tool strip,
+**Assistant** in a file's head, Ctrl/Cmd+L and Ctrl/Cmd+K in the editor —
+calls the connector from the person's browser, with no key: each call is
+the person's own (their session) and names the tile in `X-XBin-LLM-Tile`
+(§Who may call). So:
+
+- **Who may use it:** a person with terminal level on the tile, while the
+  `agents` switch is on (`bx llm sessions agents=on`, the default) — the
+  people switch doesn't matter then. Their calls are metered to them and
+  the tile and held to the tile's orgs' model rules, as their agent
+  session's on that tile would be. Anyone else only as the people switch
+  admits them (by default: admins); a person who may only read the tile is
+  then served as a reader — the assistant explains and proposes no change.
+- **What an admin sets:** an upstream and a default model (the panel's
+  model picker preselects the default; a person may pick another the
+  tile's rules allow), the `agents` switch, quotas (§Quotas) — nothing
+  else. Off, not set up, refused or over a limit, the panel says why in
+  plain words and what an admin changes.
+- **What it may do:** read the tile's files and propose changes, which the
+  person accepts or rejects in the editor; nothing is written before that.
+  It runs no command: that is the Agent tab's coding agents.
+
 ### The key
 
 Every session has an **LLM key** of its own (`xbl_…`,
