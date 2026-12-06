@@ -15,7 +15,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -551,7 +550,7 @@ func jobFailed(t *DB, p *Project, k *ProjectTask, j *ProjectJob, errText, plain 
 	}
 	if j.Kind == pjSandbox {
 		// the provider's words stay in the job's row (/status) and the log; the note is for a person
-		log.Printf("project %d: the sandbox job failed: %s", p.ID, errText)
+		logf("project %d: the sandbox job failed: %s", p.ID, errText)
 		addProjectEvent(t, p.ID, 0, pevWorkspace, map[string]any{"text": sandboxFailedText(plain), "detail": clip(errText, 4000)}, true, "")
 		return
 	}
