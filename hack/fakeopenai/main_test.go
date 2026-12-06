@@ -152,3 +152,35 @@ func TestWsScriptWait(t *testing.T) {
 		t.Fatalf("the summary: %q", p.Text)
 	}
 }
+
+// The editor assistant's keyword (assist.go, D287) reads main.go, proposes
+// the edit, then says what it proposed — or that the edit didn't apply —
+// and only for a request that offers its tools.
+func TestAssistKeyword(t *testing.T) {
+	user := func(s string) turn { return turn{Role: "user", Text: s} }
+	tool := func(name, s string) turn { return turn{Role: "tool", Tool: name, Text: s} }
+	tools := []string{"list_files", "read_file", "edit_file", "create_file"}
+	msg := "<editor>\nTile: apps/x\n</editor>\n\nSay hi instead of hello"
+	p := pick([]turn{user(msg)}, "", tools)
+	if len(p.Calls) != 1 || p.Calls[0].Name != "read_file" || p.Calls[0].Args["path"] != "main.go" {
+		t.Fatalf("first step: %+v", p)
+	}
+	p = pick([]turn{user(msg), {Role: "assistant"}, tool("read_file", `<file path="main.go">`)}, "", tools)
+	if len(p.Calls) != 1 || p.Calls[0].Name != "edit_file" || p.Calls[0].Args["old_text"] != `println("Hello")` || p.Calls[0].Args["new_text"] != `println("Hi")` {
+		t.Fatalf("second step: %+v", p)
+	}
+	p = pick([]turn{user(msg), {Role: "assistant"}, tool("read_file", "x"), {Role: "assistant"}, tool("edit_file", "Proposed an edit to main.go (+1 −1).")}, "", tools)
+	if !strings.HasPrefix(p.Text, "I proposed the change in `main.go`") || len(p.Calls) != 0 {
+		t.Fatalf("the answer: %+v", p)
+	}
+	p = pick([]turn{user(msg), {Role: "assistant"}, tool("read_file", "x"), {Role: "assistant"}, tool("edit_file", "Error: old_text was not found in main.go.\nmore")}, "", tools)
+	if p.Text != "The edit didn't apply: Error: old_text was not found in main.go." {
+		t.Fatalf("a failed edit's answer: %q", p.Text)
+	}
+	if p = pick([]turn{user(msg)}, "", nil); len(p.Calls) != 0 {
+		t.Fatalf("without the assistant's tools: %+v", p)
+	}
+	if p = pick([]turn{user("ws: list_files {}\nsay hi instead")}, "", tools); len(p.Calls) != 1 || p.Calls[0].Name != "list_files" {
+		t.Fatalf("a ws: line answers first: %+v", p)
+	}
+}

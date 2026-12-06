@@ -216,6 +216,15 @@ test surface for the UI harness), and the shell's own siblings under
 `shell/`. They are served, and they will keep being served, but their
 shapes follow the shell.
 
+The code editor's assistant (D287) is shell-only too: `/vendor/assist/`
+— `panel.js` (`<bx-assist>`, the tile window's Assistant tab) and what it
+runs on, pure modules a page could load but never needs to: `stream.js`
+(a chat-completions stream read), `connector.js` (its calls to the LLM
+connector as the person, for a tile), `tools.js`, `prompt.js`, `loop.js`,
+`inline.js` (the editor's Ctrl/Cmd+K), `fold.js` (its conversation as the
+chat kit's blocks), `store.js`, `host.js`. A tile that wants a model calls
+the connector through an `llm` slot of its own ([llm.md](/docs/llm.md)).
+
 **The workspace agent's chrome** (D232;
 [workspace-agent.md](/docs/workspace-agent.md) §Using it,
 [protocol/delegation.md](/docs/protocol/delegation.md) §The chrome) is

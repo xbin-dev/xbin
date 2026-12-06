@@ -102,6 +102,7 @@ const PASSES = {
     fixture: [/xbin\/probe isn't the workspace agent here: the everyone line/], // @iso drives it, on the real workspace agent
   } },
   agentPolicy: {}, projectWizard: {}, agentEffort: {}, llm: {}, agentStartSend: {},
+  assistPanel: { on: ['plain', 'light'] },
   wsAgentPage: { on: ['iso'] },
   journeyManual: { on: ['own'] },
   journeyAgent: { on: ['own'] },
