@@ -123,6 +123,11 @@ func pick(conv []turn, system string, tools []string) plan {
 			if p, ok := coderScript(conv, tools); ok { // a coding CLI's turn (coder.go)
 				return p
 			}
+			if _, ok := wsScript(conv); !ok { // a "ws:" line answers first
+				if p, ok := assistScript(conv, tools); ok { // the editor assistant's turn (assist.go)
+					return p
+				}
+			}
 		}
 		return script(conv, system)
 	}
