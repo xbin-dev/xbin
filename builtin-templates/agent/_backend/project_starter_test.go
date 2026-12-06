@@ -133,7 +133,7 @@ func TestProjectStarterBuildThenWiki(t *testing.T) {
 		return nil
 	})
 	successor(t, fx.ag)
-	waitJobsDone(t, fx, p.ID)
+	waitWorkDone(t, fx, p.ID)
 	time.Sleep(100 * time.Millisecond)
 	var tasks int
 	_ = d.q.QueryRow(`SELECT count(*) FROM project_tasks WHERE project_id=?`, p.ID).Scan(&tasks)
@@ -175,7 +175,7 @@ func TestProjectStarterWikiOnly(t *testing.T) {
 	if strings.Contains(text, "task_result") || strings.Contains(text, "task #1") || !strings.Contains(text, "Build this project's initial wiki.") {
 		t.Fatalf("the wiki-only message:\n%s", text)
 	}
-	waitJobsDone(t, fx, p.ID)
+	waitWorkDone(t, fx, p.ID)
 	if _, err := d.taskByN(p.ID, 1); err == nil {
 		t.Fatal("a task was made with the wiki alone")
 	}
@@ -277,7 +277,7 @@ func TestProjectStarterOptional(t *testing.T) {
 			t.Fatalf("%d: the answer's starter: %v", i, st)
 		}
 		fx.waitRepoReady(t, p.ID)
-		waitJobsDone(t, fx, p.ID)
+		waitWorkDone(t, fx, p.ID)
 		if _, ok := d.starterOf(p.ID); ok {
 			t.Fatalf("%d: a starter record", i)
 		}
@@ -376,7 +376,7 @@ func TestProjectStarterStoppedTurn(t *testing.T) {
 		t.Fatalf("Stop: %d %s", w.Code, w.Body)
 	}
 	hwait(t, "the stopped turn's end", func() bool { r, _ := d.getRun(k.RunID); return r != nil && resting(r.Status) })
-	waitJobsDone(t, fx, p.ID)
+	waitWorkDone(t, fx, p.ID)
 	if r, _ := d.starterOf(p.ID); r.Wiki != stWait || r.Dream != "" {
 		t.Fatalf("a stopped turn moved the starter: %+v", r)
 	}
@@ -418,7 +418,7 @@ func TestProjectStarterBuildOnlyDreams(t *testing.T) {
 	if len(dreams) != 1 || dreams[0].DeliveredAt == 0 || !strings.Contains(dreams[0].Body.Text, "Your builds and tests are done.") {
 		t.Fatalf("task #1's dream round with the build alone: %+v", dreams)
 	}
-	waitJobsDone(t, fx, p.ID)
+	waitWorkDone(t, fx, p.ID)
 	if r, _ := d.starterOf(p.ID); r.Wiki != "" || d.coordRunOf(p.ID, "alice") != 0 {
 		t.Fatalf("the build alone asked for a wiki: %+v", r)
 	}
@@ -483,7 +483,7 @@ func TestProjectStarterWaitsSaid(t *testing.T) {
 	// (b) archived when its workspace is ready: queued, held, run once active
 	p, _ := newStarterProject(t, fx, nil)
 	fx.waitRepoReady(t, p.ID)
-	waitJobsDone(t, fx, p.ID)
+	waitWorkDone(t, fx, p.ID)
 	pv, _ := d.getProject(p.ID)
 	if w := callAs(t, fx.mux, asAlice, "PATCH", fmt.Sprintf("/projects/%d", p.ID), map[string]any{"state": "archived", "version": pv.Version}); w.Code != 200 {
 		t.Fatalf("archive: %d %s", w.Code, w.Body)
@@ -507,7 +507,7 @@ func TestProjectStarterWaitsSaid(t *testing.T) {
 	// (c) a starter job that gave up: said; Warm queues it again
 	q, _ := newStarterProject(t, fx, nil)
 	fx.waitRepoReady(t, q.ID)
-	waitJobsDone(t, fx, q.ID)
+	waitWorkDone(t, fx, q.ID)
 	_ = d.Tx(func(tx *DB) error {
 		if err := tx.putStarter(q.ID, starterRec{By: "alice", Wiki: stDue}); err != nil {
 			return err
@@ -538,7 +538,7 @@ func TestProjectStarterKickWhileRunning(t *testing.T) {
 	fx := newProjFix(t)
 	d := fx.ag.db
 	p, _ := newStarterProject(t, fx, nil)
-	waitJobsDone(t, fx, p.ID)
+	waitWorkDone(t, fx, p.ID)
 	var id int64
 	_ = d.Tx(func(tx *DB) error {
 		res, err := tx.q.Exec(`INSERT INTO project_jobs (project_id, task_id, repo_slug, kind, state, next_ms, by_user, created_ms, updated_ms)

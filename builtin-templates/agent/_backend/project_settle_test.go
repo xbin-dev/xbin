@@ -509,3 +509,70 @@ func TestSettleWaitsForStarterCoordinator(t *testing.T) {
 		t.Fatalf("after the starter's message: %s %+v", v.State, v.Settle)
 	}
 }
+
+// A task that delivers an answer settles itself done (D282): the starter's
+// task #1 once its wiki step is over, an answer task nobody's coordinator
+// watches; not one a coordinator reads, nor one with no answer, a question,
+// a pull request, or a dream round still pending.
+func TestSettleAnswerTaskSettlesItself(t *testing.T) {
+	fx := newCoordFix(t)
+	d := fx.ag.db
+	fx.p, _ = d.getProject(fx.p.ID)
+	setLast := func(n int64, last string) {
+		k, _ := d.taskByN(fx.p.ID, n)
+		_ = d.setTask(k.ID, map[string]any{"last": last})
+	}
+	// 1: the starter's task, answer recorded, wiki step over → done
+	fx.addTask(t, fx.p, 1, "alice")
+	setDeliver(t, d, fx.p, 1, deliverAnswer)
+	setLast(1, "go test ./... passed")
+	if err := d.putStarter(fx.p.ID, starterRec{By: "alice", Build: stDone, Wiki: stWait, Task: 1, Dream: drOver}); err != nil {
+		t.Fatal(err)
+	}
+	restTask(t, d, fx.p, 1)
+	if v := taskViewN(t, d, fx.p, 1); v.State != taskWorking {
+		t.Fatalf("before the starter's wiki step: %s", v.State)
+	}
+	_ = d.Tx(func(tx *DB) error {
+		r, _ := tx.starterOf(fx.p.ID)
+		r.Wiki = stDone
+		_ = tx.putStarter(fx.p.ID, r)
+		starterSettle(tx, fx.p, r)
+		return nil
+	})
+	k, _ := d.taskByN(fx.p.ID, 1)
+	if k.Phase != phaseDone || k.SettleNote == "" {
+		t.Fatalf("the starter's task: phase %s note %q", k.Phase, k.SettleNote)
+	}
+	// 2: no answer → not done
+	fx.addTask(t, fx.p, 2, "")
+	setDeliver(t, d, fx.p, 2, deliverAnswer)
+	restTask(t, d, fx.p, 2)
+	if k, _ := d.taskByN(fx.p.ID, 2); k.Phase != phaseOpen {
+		t.Fatalf("no answer: %s", k.Phase)
+	}
+	// 3: answer, no coordinator (creator "") → done
+	fx.addTask(t, fx.p, 3, "")
+	setDeliver(t, d, fx.p, 3, deliverAnswer)
+	setLast(3, "the answer")
+	restTask(t, d, fx.p, 3)
+	if k, _ := d.taskByN(fx.p.ID, 3); k.Phase != phaseDone {
+		t.Fatalf("no coordinator: %s", k.Phase)
+	}
+	// 4: a pull-request task with an answer is untouched
+	fx.addTask(t, fx.p, 4, "")
+	setLast(4, "the answer")
+	restTask(t, d, fx.p, 4)
+	if k, _ := d.taskByN(fx.p.ID, 4); k.Phase != phaseOpen {
+		t.Fatalf("a PR task: %s", k.Phase)
+	}
+	// 5: a coordinator reads its creator's answer task
+	holdCoordinator(t, d, fx.coordinator(t, asAlice, fx.p.ID))
+	fx.addTask(t, fx.p, 5, "alice")
+	setDeliver(t, d, fx.p, 5, deliverAnswer)
+	setLast(5, "the answer")
+	restTask(t, d, fx.p, 5)
+	if v := taskViewN(t, d, fx.p, 5); v.State != taskToSettle {
+		t.Fatalf("a coordinated answer task: %s", v.State)
+	}
+}

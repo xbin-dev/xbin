@@ -360,7 +360,11 @@ saying the decision is its own — `task_settle` done (phase `done`,
 `settle.note` its line of what it delivered), back to work, blocked, or to
 you (`settle.state` `you`). A coordinator whose turn saw the update and
 ended without deciding, or that didn't decide in 30 minutes, hands it to
-you, said so; a creator with no coordinator gets it at once (`person`).
+you, said so. An answer task settles itself `done` (`settle.by` `platform`,
+`settle.note` its line) once its turn ended with a non-empty answer and
+nothing is pending, when no coordinator is there to read it — the starter's
+first task (its coordinator is only told) or a creator with none; any other
+task with no coordinator goes to its person at once (`person`).
 Blocked on a task or a pull request a task of the project follows, it is
 looked at again when that one settles, merges or closes (`task.settle`
 "to settle again"); a cycle goes to you. Handed to you or blocked on you,

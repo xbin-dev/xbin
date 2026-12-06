@@ -4726,3 +4726,20 @@ here: cut from the old end, never reword.
   - **Left out:** opening a tile a tile agent's own work creates; focusing
     the new tile's window or its tile agent's session; closing the dock on
     a phone (the person closes it with the agent's button, as ever).
+- **D282 — A finished answer task with no one to read it settles itself done
+  (2026-12-06).** builtin-templates/agent/_backend/project_settle.go
+  (settleAuto, in settleCheck), project_starter.go (starterWikiText).
+  - **The rule.** A task that delivers an answer (`deliver: answer`), whose
+    turn ended with a non-empty answer, nothing pending (no dream round,
+    refs, wiki step), not waiting, blocked or failed, settles itself `done`
+    (by `platform`, one line of what it delivered) when no coordinator
+    reads it: the starter's task #1 (its coordinator is only told), or a
+    task whose creator has none. Pull-request tasks, questions, blocks and
+    failures are untouched; a coordinator's creator's answer task is still
+    the coordinator's to settle. `POST /runs/{id}/task/settle` still moves
+    it anywhere.
+  - **Why.** `done` had one writer per person or coordinator; the starter
+    asked a coordinator that has no settle action to settle task #1, so it
+    sat in Needs you with nothing for a person to answer. Auto-done over
+    coordinator-confirmed: the starter message can't depend on an action the
+    coordinator may not have; a person can still reopen it.

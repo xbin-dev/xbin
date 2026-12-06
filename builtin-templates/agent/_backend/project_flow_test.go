@@ -106,6 +106,15 @@ func waitJobsDone(t *testing.T, fx *projFix, pid int64) {
 	})
 }
 
+// waitWorkDone is waitJobsDone but for the held cleanup of a task that
+// settled itself done (doneCleanHold): that one waits by design.
+func waitWorkDone(t *testing.T, fx *projFix, pid int64) {
+	t.Helper()
+	hwait(t, "the project's jobs but a held cleanup", func() bool {
+		return len(fx.ag.db.jobsWhere(`WHERE project_id=? AND kind<>? AND state IN ('queued','running','waiting')`, pid, pjCleanup)) == 0
+	})
+}
+
 // Preparing a task again changes nothing: the checkout and the work in it
 // stay, the branch is the same.
 func TestPrepareIdempotent(t *testing.T) {

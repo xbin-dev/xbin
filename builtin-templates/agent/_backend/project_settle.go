@@ -210,8 +210,12 @@ func settleCheck(t *DB, p *Project, k *ProjectTask) {
 		}
 		return
 	}
-	why := settleWhy(t, p, k)
 	user := settleCoordOf(t, p, k)
+	if note, ok := settleAuto(t, k, user); ok {
+		settleDoneTx(t, p, k, "platform", note)
+		return
+	}
+	why := settleWhy(t, p, k)
 	if user == "" {
 		setSettle(t, p, k, settlePerson, why+" — no coordinator settles it: yours", "platform")
 		return
@@ -221,6 +225,31 @@ func settleCheck(t *DB, p *Project, k *ProjectTask) {
 	addProjectEvent(t, p.ID, k.N, pevTaskSettle, map[string]any{"text": fmt.Sprintf("to settle — %s; nothing decides what follows: "+
 		"yours, with task_settle (done, work, blocked or you; task_result reads its answer). Unsettled by %s UTC it goes to %s's Needs you",
 		why, due, user), "state": settleCoord}, true, "")
+}
+
+// settleAuto: k's rest settles itself done (D282) — it delivers an answer, no
+// pull request, its turn ended with that answer and nothing waits on it, and
+// no coordinator is there to read it (the starter's task #1, whose coordinator
+// is only told of it; or a task nobody's coordinator watches). note is the
+// line of what it delivered.
+func settleAuto(t *DB, k *ProjectTask, coord string) (note string, ok bool) {
+	if !k.answerTask() || strings.TrimSpace(k.Last) == "" || k.Phase != phaseOpen {
+		return "", false
+	}
+	if r, isStarter := t.starterOf(k.ProjectID); isStarter && r.Task == k.N && r.Build == stDone {
+		note = "ran the builds and tests"
+		if r.Partial {
+			note += " but stopped part-way (its turn hit its limit)"
+		}
+		if r.DreamMs > 0 {
+			note += " and kept what it verified in the wiki"
+		}
+		return note + ": its answer is its result", true
+	}
+	if coord != "" {
+		return "", false
+	}
+	return "delivered its answer: its turn ended with it, no pull request", true
 }
 
 // settleLater is settleCheck for task kid of project pid in a transaction
