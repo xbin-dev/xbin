@@ -150,6 +150,7 @@ export function settleBar(t, canAct = true) {
 /** stateWords(task): {text, tone} — tone run | ok | bad | warn | idle. A coding
  * agent's sign-in names it: "sign in to Claude Code". */
 export function stateWords(t) {
+  if (t && t.placeholder) return { text: t.stateText, tone: 'idle' }; // the starter's card before its task exists (project-workspace.js)
   if (t && t.state === 'agent-signin') return { text: `sign in to ${nameOf({ provider: t.harness })}`, tone: 'warn' };
   if (yoursUnasked(t)) return { text: 'yours', tone: 'idle' }; // in Needs you, yet no one asks (D272)
   const [text, tone] = STATES[t && t.state] || [(t && t.state) || (t && t.ws) || '', 'idle'];
@@ -320,7 +321,7 @@ export function taskSection(v) {
 /** cardWords(task): a board card's words — {n, title, state, branch, prs, issue}. */
 export function cardWords(t) {
   return {
-    n: `#${t.n}`, title: plain(t.title, 200) || `task ${t.n}`, state: stateWords(t), branch: t.branch || '',
+    n: t.placeholder ? '' : `#${t.n}`, title: plain(t.title, 200) || `task ${t.n}`, state: stateWords(t), branch: t.branch || '',
     prs: (t.prs || []).map((p) => prChip(p, t.ci || null)),
     issue: t.issue ? `${t.issue.repo}#${t.issue.number}` : '',
     agent: t.engine === 'harness' ? t.harness || 'a coding agent' : '',

@@ -289,8 +289,21 @@ waits for you — #56) and the slots in use:
             "mode": "bare", "checkout": "worktree", "setup": "npm ci", "state": "ready", "fetchedMs": …,
             "head": "9fceb02…", "protected": true}],
  "counts": {"queued": 1, "working": 2, "needs-you": 0, "pr": 1, "done": 7, "ready": 1, "asks": 0, "failed": 0, "coord": 0},
- "slots": {"used": 2, "max": 3}, "createdBy": "alice", "createdMs": …, "updatedMs": …}
+ "slots": {"used": 2, "max": 3}, "workspace": {"state": "ready"},
+ "createdBy": "alice", "createdMs": …, "updatedMs": …}
 ```
+
+`workspace` is the project's own workspace (its sandbox and the repos'
+clones), derived on every read from its sandbox and repo jobs — never
+stored; absent for a team's definition. `state` is `pending` (nothing under
+way), `queued` (its job waits), `creating` (one runs; `step` says `sandbox`
+or `repos`), `ready` or `failed` (the last of its jobs failed and none
+runs); `since` is the start of the wait in ms (not there once ready);
+`waiting` is the title of the starter task that is made once it is ready
+(not there when none is asked for, or it is made). It changes with the
+`job`, `repo` and `project` stream events. The page shows it as a line
+("creating the project workspace… 3m 10s", "workspace ready") and, while
+`waiting` is set, a placeholder card in Queued — display only.
 
 `state` is `active`, `archived` (its credentials scrubbed, nothing starts,
 nothing is fetched; everything kept — its workspace jobs wait, untouched,

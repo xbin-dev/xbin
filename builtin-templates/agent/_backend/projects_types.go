@@ -148,6 +148,9 @@ type ProjectView struct {
 	Repos  []ProjectRepo  `json:"repos"`
 	Counts map[string]int `json:"counts"` // per board column
 	Slots  ProjectSlots   `json:"slots"`
+	// Workspace: the project's own workspace, derived (project_workspace.go);
+	// absent for a team's definition.
+	Workspace *ProjectWorkspace `json:"workspace,omitempty"`
 }
 
 // ProjectSlots: tasks holding a slot now, of policy.maxTasks.
