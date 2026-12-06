@@ -13,6 +13,10 @@
 // sandbox, not the one it lost. Open tasks are prepared again there: their
 // branches come back from the remote; what was never pushed went with the
 // old sandbox. A big task's own sandbox (a fork) is its own and is left be.
+//
+// A project whose sandbox could not be made (its sandbox job failed, the
+// spec still waiting) is retried instead: the same settings again queue
+// the job again with the same clientId (retrySandboxJob).
 package main
 
 import (
@@ -96,15 +100,17 @@ func handleRecreateSandbox(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &body) {
 		return
 	}
-	// the sandbox's ref and whether one is being made, read together: the making job sets the one and clears the other
-	// in one transaction, and p was read before — a second recreate at once, its p read before that job committed and
-	// the marker after, took the stale empty ref for "no sandbox" and named no manager (400 instead of 409)
-	cur, making := p.SandboxRef, false
+	// the sandbox's ref, the one waiting to be made and whether its sandbox job is at it, read together: the making
+	// job sets the ref and clears the spec in one transaction, and p was read before — a second recreate at once, its
+	// p read before that job committed and the spec after, took the stale empty ref for "no sandbox" and named no
+	// manager (400 instead of 409)
+	cur, waiting, live := p.SandboxRef, "", false
 	if err := projAg().db.Tx(func(t *DB) error {
 		if err := t.q.QueryRow(`SELECT sandbox_ref FROM projects WHERE id=?`, p.ID).Scan(&cur); err != nil {
 			return err
 		}
-		making = t.getSetting(sbxNewKey(p.ID)) != ""
+		waiting = t.getSetting(sbxNewKey(p.ID))
+		live = t.liveJob(p.ID, 0, "", pjSandbox) != nil
 		return nil
 	}); err != nil {
 		writeProjErr(w, err)
@@ -117,12 +123,24 @@ func handleRecreateSandbox(w http.ResponseWriter, r *http.Request) {
 	case p.State != projActive:
 		xbin.WriteError(w, http.StatusConflict, "this project is "+p.State)
 		return
-	case cur == "" && making:
+	case cur == "" && waiting != "" && live:
+		// its sandbox job is queued or at work; one that failed left the spec waiting with no job: a retry, below
 		xbin.WriteError(w, http.StatusConflict, "the project's sandbox is being made")
 		return
 	}
 	if haltBlocks(w, r, 0) {
 		return
+	}
+	if cur == "" && waiting != "" {
+		// the sandbox could not be made (its job failed): the same settings again are a retry — the job queued
+		// again with the same generation, so the same clientId: a create whose answer was lost is taken up,
+		// never made twice (a second sandbox at a paid provider). Other settings make a new one, below.
+		var spec sandboxNew
+		_ = json.Unmarshal([]byte(waiting), &spec)
+		if body.New == nil || *body.New == spec {
+			retrySandboxJob(w, p, c, spec)
+			return
+		}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
@@ -272,6 +290,33 @@ func handleRecreateSandbox(w http.ResponseWriter, r *http.Request) {
 	}
 	p, _ = projAg().db.getProject(p.ID)
 	xbin.WriteJSON(w, http.StatusAccepted, map[string]any{"project": projAg().db.projectView(p, projAg().db.projectLevel(c, p.ID)), "jobs": jobs, "gone": gone})
+}
+
+// retrySandboxJob: the project's sandbox job queued again for the sandbox
+// still waiting to be made (spec) — what POST /projects/{pid}/warm queues
+// too. One already queued or at work (a double click) is answered as it is.
+func retrySandboxJob(w http.ResponseWriter, p *Project, c who, spec sandboxNew) {
+	var jobs []*ProjectJob
+	err := projAg().db.Tx(func(t *DB) error {
+		if j := t.liveJob(p.ID, 0, "", pjSandbox); j != nil {
+			jobs = append(jobs, j)
+			return nil
+		}
+		j, err := t.queueJob(p.ID, 0, "", pjSandbox, c.tag(), 0)
+		if err != nil {
+			return err
+		}
+		jobs = append(jobs, j)
+		addProjectEvent(t, p.ID, 0, pevNote, map[string]any{"text": "the project's workspace is tried again with the same settings", "by": c.tag()}, false, "")
+		emitProject(t, p.ID, "project", 0)
+		return nil
+	})
+	if err != nil {
+		writeProjErr(w, err)
+		return
+	}
+	p, _ = projAg().db.getProject(p.ID)
+	xbin.WriteJSON(w, http.StatusAccepted, map[string]any{"project": projAg().db.projectView(p, projAg().db.projectLevel(c, p.ID)), "jobs": jobs, "gone": false, "new": spec})
 }
 
 // errRecreateBusy: a recreate refused as busy, found inside its transaction.

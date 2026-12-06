@@ -19,8 +19,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   words ride in the event body's `detail` (shown behind a Details toggle on
   the Activity tab), in the job's `error` and in the server log.
   `GET /projects/{pid}/status` gains `workspace {failed, text, detail}` while
-  the project has no sandbox and its sandbox job failed; Settings › Status
-  shows it with Retry (`POST /projects/{pid}/sandbox/recreate`). Additive.
+  the project has no sandbox and its sandbox job failed; the app's Settings ›
+  Status shows it with Retry. Retry is `POST /projects/{pid}/sandbox/recreate`
+  without `new`: for such a project it now queues the sandbox job again with
+  the same settings and the same `clientId` (a create whose answer was lost is
+  taken up, never made twice; `POST /projects/{pid}/warm` does the same) —
+  before, it answered 409 "the project's sandbox is being made" because the
+  settings it asked for were still waiting. That 409 now means only that the
+  sandbox job is queued or at work. Additive.
 
 - **Agent template: a task whose workspace has just become ready is no longer
   in Needs you.** Between its workspace turning ready and its first turn

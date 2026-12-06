@@ -106,8 +106,8 @@ conversation.
 | `DELETE /projects/{pid}/repos/{slug}?force=1` | O | — | **202**; 409 `busy` `{error, tasks}` while open tasks work in it |
 | `GET /projects/{pid}/status` | V | — | `ProjectStatus` — its `sandbox.gone` says the manager has no such sandbox (§Recreating the sandbox) |
 | `GET /projects/{pid}/overview?range=day\|week` | V | — | `Overview` — the page's status strip and its cards in one read (below) |
-| `POST /projects/{pid}/warm` | P | — | **202** `{jobs}`: start the sandbox, fetch the repos, renew credentials |
-| `POST /projects/{pid}/sandbox/recreate` | O | `{new?: {provider, image?, size?, egress?}, force?}` | **202** `{project, jobs, gone}`: a new workspace sandbox (§Recreating the sandbox); **409** `refusal: "exists"` when the old one is still there and `force` isn't said, **502** `refusal: "unavailable"` when its manager can't say; **409** `refusal: "busy"` while a project job is at work, a task's turn is at work in a sandbox still there (force or not: it would go on there, its unpushed work lost), or the project changed meanwhile (a second recreate at once); **409** for a team project's definition |
+| `POST /projects/{pid}/warm` | P | — | **202** `{jobs}`: start the sandbox, fetch the repos, renew credentials — for a project whose sandbox could not be made, its sandbox job again (§Recreating the sandbox) |
+| `POST /projects/{pid}/sandbox/recreate` | O | `{new?: {provider, image?, size?, egress?}, force?}` | **202** `{project, jobs, gone, new}`: a new workspace sandbox (§Recreating the sandbox) — for a project whose sandbox could not be made, without `new` or with the same settings, its sandbox job again with the same `clientId` (a retry); **409** "the project's sandbox is being made" while its sandbox job is queued or at work; **409** `refusal: "exists"` when the old one is still there and `force` isn't said, **502** `refusal: "unavailable"` when its manager can't say; **409** `refusal: "busy"` while a project job is at work, a task's turn is at work in a sandbox still there (force or not: it would go on there, its unpushed work lost), or the project changed meanwhile (a second recreate at once); **409** for a team project's definition |
 | `GET /projects/{pid}/issues?repo=&q=&state=&labels=&cursor=` | V | — | the provider's page of issues of one of the project's repos (bodies clipped to 2 KiB; untrusted text) |
 | `GET /projects/{pid}/tasks?col=&phase=&q=&mine=1&cursor=&limit=` | V | — | `{items: [TaskView], next}` |
 | `POST /projects/{pid}/tasks` | P | `TaskSpec` | **201** `{task: TaskView, run}` |
@@ -429,6 +429,7 @@ its `TaskView` with `park`. (`task` stays the pinned task.)
  "warnings": [{"kind": "unprotected", "repo": "acme/web", "text": "…"}],
  "workspace": {"failed": true, "text": "couldn't create the project's workspace. Retry to try again", "detail": "<the manager's own words>"}}
  // workspace: only while the project has no sandbox and its sandbox job failed; Retry = POST …/sandbox/recreate
+ // without new (or POST …/warm): the sandbox job again, the same settings and clientId (§Recreating the sandbox)
 ```
 
 Credentials show their metadata only — never a token. A `slots` warning
@@ -644,6 +645,15 @@ the project wrote to the old sandbox are emptied (where it is still there)
 and revoked first. A sandbox still there is replaced only with `force`: it
 is left as it is, never deleted. A running job of the project (other than
 a fork's) answers **409** `refusal: "busy"`: ask again once it ends.
+
+A project whose sandbox could not be made — it has none, its sandbox job
+failed (the status's `workspace.failed`), the settings it asked for still
+waiting — is **retried**, not recreated: without `new`, or with the same
+settings, the route queues its sandbox job again (as `POST …/warm` does)
+with the same generation, so the same `clientId` — a create whose answer
+was lost is taken up, never made twice. Other settings make a new
+generation, as above. Only while that job is queued or at work is the
+answer **409** "the project's sandbox is being made".
 
 **The workspace gate.** A task's turn waits until its workspace is ready.
 Its conversation is parked — `sleeping` while it is being prepared (or its

@@ -143,6 +143,86 @@ func TestRecreateLiveSandboxNeedsForce(t *testing.T) {
 	}
 }
 
+// failedWorkspace makes a project whose sandbox the manager refused to
+// create: its sandbox job failed, no sandbox, the spec still waiting.
+func (fx *projFix) failedWorkspace(t *testing.T, newSpec map[string]any) ProjectView {
+	t.Helper()
+	fx.m.FailNext("create", 429, "limit", "at the limit of sandboxes")
+	p := fx.newProject(t, asAlice, map[string]any{"sandbox": map[string]any{"new": newSpec}})
+	hwait(t, "the sandbox job to fail", func() bool {
+		js := fx.ag.db.jobsWhere(`WHERE project_id=? AND kind=?`, p.ID, pjSandbox)
+		return len(js) == 1 && js[0].State == pjFailed
+	})
+	w := callAs(t, fx.mux, asAlice, "GET", fmt.Sprintf("/projects/%d/status", p.ID), nil)
+	var st ProjectStatus
+	if err := json.Unmarshal(w.Body.Bytes(), &st); err != nil || st.Workspace == nil || !st.Workspace.Failed || st.Sandbox.Ref != "" {
+		t.Fatalf("the status should say the workspace failed: %d %s", w.Code, w.Body)
+	}
+	return p
+}
+
+// A project whose sandbox could not be created is retried with the same
+// settings: its sandbox job queued again with the same clientId (a create
+// whose answer was lost is taken up, never made twice) — not 409 "being made".
+func TestRecreateRetriesAFailedWorkspace(t *testing.T) {
+	fx := newProjFix(t)
+	p := fx.failedWorkspace(t, map[string]any{"provider": "apps/cs", "egress": "internet"})
+	recreate := fmt.Sprintf("/projects/%d/sandbox/recreate", p.ID)
+
+	// while its sandbox job is really queued (here: not due for an hour), it is being made: 409, with or without new
+	held, err := fx.ag.db.queueJob(p.ID, 0, "", pjSandbox, "alice", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range []map[string]any{{}, {"new": map[string]any{"provider": "apps/cs", "egress": "none"}}} {
+		if w := callAs(t, fx.mux, asAlice, "POST", recreate, b); w.Code != 409 || !strings.Contains(w.Body.String(), "being made") {
+			t.Fatalf("a live sandbox job, %v: %d %s", b, w.Code, w.Body)
+		}
+	}
+	if _, err := fx.ag.db.q.Exec(`UPDATE project_jobs SET state='failed' WHERE id=?`, held.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	w := callAs(t, fx.mux, asAlice, "POST", recreate, map[string]any{})
+	if w.Code != 202 {
+		t.Fatalf("Retry of a failed workspace: %d %s", w.Code, w.Body)
+	}
+	fx.waitRepoReady(t, p.ID)
+	if g := sbxGen(p.ID, fx.ag.db); g != 0 {
+		t.Fatalf("a plain retry bumped the generation to %d: its clientId changed", g)
+	}
+	q, _ := fx.ag.db.getProject(p.ID)
+	if q.SandboxRef == "" || !q.SandboxMade {
+		t.Fatalf("no sandbox after the retry: %+v", q)
+	}
+	var creates []string
+	for _, c := range fx.m.Calls() {
+		if c.Method == "POST" && strings.HasSuffix(c.Path, "/sandboxes") {
+			creates = append(creates, c.Body)
+		}
+	}
+	// the fixture's own sandbox, the refused create, the retry: one clientId for both of the project's
+	if len(creates) != 3 || !strings.Contains(creates[1], `"clientId":"agent:proj:`) || clientIDOf(creates[1]) != clientIDOf(creates[2]) {
+		t.Fatalf("the creates: %q", creates)
+	}
+	if v := fx.ag.db.getSetting(sbxNewKey(p.ID)); v != "" {
+		t.Fatalf("the spec kept after the sandbox was made: %s", v)
+	}
+	var notes int
+	_ = fx.ag.db.q.QueryRow(`SELECT count(*) FROM project_events WHERE project_id=? AND kind=? AND body LIKE '%tried again with the same settings%'`, p.ID, pevNote).Scan(&notes)
+	if notes != 1 {
+		t.Fatalf("retry notes: %d", notes)
+	}
+}
+
+func clientIDOf(body string) string {
+	var b struct {
+		ClientID string `json:"clientId"`
+	}
+	_ = json.Unmarshal([]byte(body), &b)
+	return b.ClientID
+}
+
 // waitJobsIdle waits for project pid to have no job queued or at work: a
 // recreate refuses while one is (busy), and the project queues its own (a
 // refs fetch after a turn, a prepare after a sandbox).

@@ -345,7 +345,9 @@ export class Projects {
   // recreateSandbox: a new workspace sandbox on the same manager (its
   // defaults) — for one that is gone; force for one that is still there
   // (left as it is). {exists} when it is still there and force wasn't
-  // said, {unsure} when its manager couldn't say: ask, then force.
+  // said, {unsure} when its manager couldn't say: ask, then force. For a
+  // project whose sandbox could not be made (status.workspace.failed) it is
+  // the Retry: its sandbox job again, the same settings and clientId.
   async recreateSandbox(pid, force = false) {
     try {
       await projectApi(this.app, pid).recreateSandbox(force);
