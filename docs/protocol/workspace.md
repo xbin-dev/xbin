@@ -52,6 +52,9 @@ DELETE /prefs/<key>               remove it
                                    dismissed, {grants:{"from|target|role":
                                    at}, bindings:{"component|slot|kind":
                                    at}} (docs/elements.md §bx-grants).
+                                   And `editor` {autosave: false} turns
+                                   the tile window's autosave off for the
+                                   person (D286; absent: on).
                                    Only chrome writes that bucket —
                                    a tile's PUT lands in its own)
 ```

@@ -16,6 +16,7 @@ import { deployTestApi, hasLayout } from '/vendor/frame-deploy.js';
 import { legacyOf } from '/vendor/frame-ide.js';
 import { ideLayout, ideTestApi } from '/vendor/frame-ide-view.js';
 import { aboutHome } from '/vendor/frame-home.js';
+import { buffersFor, setInlineProvider } from '/vendor/code-buffers.js';
 
 // The layouts open(layout) takes (the shell's tile menu): 'deployments'
 // once the tile's deployments state has loaded (frame-deploy.js hasLayout);
@@ -24,6 +25,70 @@ const LAYOUTS = ['term', 'code', 'logs', 'prs'];
 
 // a session tab's element (the stage holds them keyed, in no tab order)
 const elOf = (f, sel, t) => (t ? f.renderRoot.querySelector(`${sel}[data-key="${t.key}"]`) : null);
+
+// The editor (D286): a file tab's buffer — code-editor.js FileBuffer, as
+// the window's buffers (code-buffers.js) list it — read and driven by its
+// own methods; a proposal staged as the assistant would stage one; and a
+// fake inline provider that streams the pieces it is given, so the passes
+// need no model.
+const proposalResults = new Map();
+const inlineCalls = [];
+function editorApi(f, path) {
+  const b = () => buffersFor(f.src).get(path);
+  return {
+    get open() { return !!b(); },
+    get text() { return b()?.text() ?? null; },
+    get save() { const x = b(); return x ? { state: x.machine?.state || '', words: x.words().text, rev: x.rev(), dirty: x.info().dirty, note: x.info().note, autosave: x.autosave } : null; },
+    get writable() { return !!b()?.writable; },
+    get gone() { return !!b()?.gone; },
+    get marks() { return b()?.marks() ?? []; }, // [{line (1-based), kind: add | mod | del}]
+    get conflict() { const c = b()?.conflict; return c ? { absent: c.absent, theirs: c.theirs, patch: c.patch } : null; },
+    get chunks() { return b()?.chunks() ?? []; },
+    get prompt() { return b()?.prompt() ?? null; },
+    get cursor() { return b()?.cursorInfo() ?? null; },
+    focus() { b()?.view?.focus(); },
+    select(from, to = from) { const v = b()?.view; if (v) { v.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true }); v.focus(); } },
+    flush: () => b()?.flush(),
+    refresh: () => b()?.refresh(),
+    readHead: () => b()?.readHead(),
+    keepMine: () => b()?.keepMine(),
+    takeTheirs: () => b()?.takeTheirs(),
+    peek: (line) => b()?.peek(line) ?? false,
+    accept: (id) => b()?.accept(id) ?? false,
+    reject: (id) => b()?.reject(id) ?? false,
+    acceptAll: () => b()?.acceptAll('p') ?? false,
+    rejectAll: () => b()?.rejectAll('p') ?? false,
+    inline: () => b()?.inline() ?? false,
+    get inlineOffered() { return !!b()?.inlineOffered(); },
+  };
+}
+function codeTestApi(f) {
+  return {
+    editor: (path) => editorApi(f, path),
+    get open() { return buffersFor(f.src).open(); },
+    get active() { return buffersFor(f.src).active(); },
+    read: (path, proposed) => buffersFor(f.src).read(path, { proposed: !!proposed }),
+    // buffers.propose(path, content, {label}); its answer, once every chunk is decided, in proposalResult(path)
+    stageProposal(path, content, label = '') {
+      proposalResults.delete(path);
+      buffersFor(f.src).propose(path, content, { label }).then((r) => proposalResults.set(path, r), (e) => proposalResults.set(path, { error: String(e?.message || e) }));
+    },
+    proposalResult: (path) => proposalResults.get(path) ?? null,
+    // setInlineProvider with a fake that yields `pieces` one every `ms` (null: none registered)
+    fakeInline(pieces, ms = 40) {
+      inlineCalls.length = 0;
+      setInlineProvider(pieces ? async function* fake(a) {
+        inlineCalls.push({ component: a.component, path: a.path, before: a.before, selected: a.selected, after: a.after, instruction: a.instruction });
+        for (const p of pieces) {
+          await new Promise((r) => setTimeout(r, ms));
+          if (a.signal.aborted) return;
+          yield p;
+        }
+      } : null);
+    },
+    get inlineCalls() { return inlineCalls.slice(); },
+  };
+}
 
 export function testApi(f) {
   return {
@@ -85,5 +150,7 @@ export function testApi(f) {
     },
     // the panes, tabs, tools, dock and status bar (frame-ide-view.js ideTestApi)
     get ide() { return ideTestApi(f); },
+    // the editor and the window's open files (D286)
+    get code() { return codeTestApi(f); },
   };
 }

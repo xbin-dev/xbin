@@ -7,7 +7,8 @@
 //     marks the open one;
 //   - <bx-code-changes> lists the uncommitted files with their counts
 //     (w:<path>), the history (c:<rev>) and, folded, the activity;
-//   - <bx-code-view> highlights the file and follows it live;
+//   - <bx-code-view> shows the file in the editor (D286), highlighted, the
+//     lines changed since the last commit marked, and follows it live;
 //   - <bx-code-diff> shows the uncommitted change of one file, and a commit
 //     under its subject;
 //   - <bx-pr-list> lists a proposal and counts it (bx-pr-count); a click asks
@@ -147,11 +148,13 @@ async function codePanels(browser) {
     // ---- the file and the diffs ----
     await unmount('bx-code-tree'); await unmount('bx-code-changes');
     await mount('bx-code-view', { component: T, path: 'index.html' });
-    check(!!(await until(() => inEl(page, 'bx-code-view', (el, root) => root?.querySelector('pre.code .hljs-tag, pre.code [class^="hljs-"]') ? true : null), 'the highlighted file').catch(() => false)),
-      'the file is highlighted');
-    check(await inEl(page, 'bx-code-view', (el, root) => root.querySelector('.head').textContent.includes('index.html') && /\d/.test(root.querySelector('.gutter')?.textContent || '')), 'its breadcrumb and line numbers');
+    check(!!(await until(() => inEl(page, 'bx-code-view', (el, root) => root?.querySelector('.code .cm-content [class*="tk-"]') ? true : null), 'the highlighted file').catch(() => false)),
+      'the file is highlighted, in the editor (D286)');
+    check(await inEl(page, 'bx-code-view', (el, root) => root.querySelector('.head').textContent.includes('index.html') && /\d/.test(root.querySelector('.cm-lineNumbers')?.textContent || '')), 'its breadcrumb and line numbers');
+    check(!!(await until(() => inEl(page, 'bx-code-view', (el, root) => (root.querySelector('.cm-chg-gutter .cm-chg.mod, .cm-chg-gutter .cm-chg.add') ? true : null)), 'the marks').catch(() => false)),
+      'the lines changed since the last commit are marked');
     fs.appendFileSync(index, '<!-- a live line -->\n');
-    check(!!(await until(() => inEl(page, 'bx-code-view', (el, root) => root.querySelector('pre.code')?.textContent.includes('a live line') || null), 'the live refresh', 15000).catch(() => false)),
+    check(!!(await until(() => inEl(page, 'bx-code-view', (el, root) => root.querySelector('.cm-content')?.textContent.includes('a live line') || null), 'the live refresh', 15000).catch(() => false)),
       'the view follows the file when it changes');
     await mount('bx-code-diff', { id: 'wdiff', component: T, rev: '', path: 'index.html' });
     check(!!(await until(() => inEl(page, '#wdiff', (el, root) => (root?.querySelector('.diff')?.textContent.includes('changed by the codePanels pass') && root.querySelector('.diff .d') && root.querySelector('.dhead').textContent.includes('not committed')) || null), 'the working-tree diff').catch(() => false)),

@@ -740,6 +740,41 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   keeps its values — `term` the session in view, `code` (and `split`) the
   Files list, `logs` the dock, `prs` the proposals and the newest open one,
   `deployments` the Deployments tab.
+- **The editor** (D286): a file's tab is `<bx-code-view component path>`,
+  CodeMirror 6 on the workspace's theme. A person with terminal level on the
+  tile edits it — the server says so per file (`writable`,
+  [protocol/code.md](/docs/protocol/code.md)) — and everyone else reads it,
+  as before. Edits save themselves about a second after the last keystroke,
+  and at once on Ctrl/Cmd+S, when the editor loses the focus, on a tab
+  switch and when the window or the page closes; the head says how the save
+  stands (Unsaved, Saving…, Saved, Changed on disk, Not saved and why), and
+  so does the tab's word while it needs a look. The head's **Autosave**
+  switch is the person's own pref (`GET`/`PUT /api/xbin/prefs/editor`
+  `{autosave}`); off, Ctrl/Cmd+S saves. A save is a save like a terminal's:
+  live reload does what it does for one. Each write carries the file's rev
+  as the editor read it; a file changed meanwhile (an agent, a terminal) is
+  never overwritten — the editor shows both as a diff with **Keep mine** and
+  **Take theirs**. A file with nothing unsaved follows the disk (the tile's
+  save events and, while its tab is in view, a conditional re-read every
+  few seconds, as nothing is sent while live reload is paused), keeping
+  its cursor and scroll. The gutter marks lines added, changed and deleted
+  since the last commit (a new, untracked file: every line), live as you
+  type and in a read-only view too; a click on a mark shows what was there,
+  with **Revert this change**. Autocomplete offers the language's own
+  completions where it has them, the file's words and the words of the
+  tile's other open files. Files' **+** makes a new file (for who may
+  write). The open files are the window's buffers (`/vendor/code-buffers.js`,
+  [frontend-kit.md](/docs/frontend-kit.md)): a tab switch keeps unsaved
+  text, undo and a pending change; an assistant reads them and **proposes**
+  changes, which the editor shows as chunks with Accept and Reject (and
+  Accept all / Reject all) — nothing of a proposal is written until it is
+  accepted, and an accepted chunk is an ordinary edit (undo takes it back).
+  **Ctrl/Cmd+K** asks the registered inline provider to rewrite the
+  selection (or write at the cursor), streamed as a pending change —
+  Ctrl/Cmd+Enter accepts, Esc rejects; **Ctrl/Cmd+L** sends the selection
+  to the assistant (`bx-assist-open {component, path, selection}`, bubbling
+  and composed). Ctrl/Cmd+S in the editor never reaches the shell's own
+  Ctrl/Cmd+S. The app's Code tool stays read-only.
 - **The title bar and the status bar**: the 28 px title bar holds the live
   square, the tile's name and path, and the window's close (`xmark`) in a
   column of its own at the right — it never moves, however narrow the

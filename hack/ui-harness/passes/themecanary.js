@@ -228,12 +228,28 @@ async function themeCanary(browser) {
       await sleep(800);
       await record('terminal', page);
       await fr(page, host, (f) => { for (let i = f.tabs.length - 1; i >= 0; i--) f.closeTab(i); f.closeTerminal(); }).catch(() => {});
-      // the code window (D202): the Files list and a file's tab, highlighted
+      // the code window (D202): the Files list and a file's tab in the
+      // editor (D286) — its cursor, a selection, the search panel, a
+      // proposal's chunks and bar, the inline prompt (a fake provider):
+      // the library's own chrome as much as ours. Nothing is written.
       await fr(page, host, (f) => { f.open('code'); f.ide.openFile('index.html'); }).catch(() => {});
       await page.locator(`bx-frame[src="${host}"] bx-code-tree`).first().waitFor({ timeout: 15000 }).catch(() => {});
-      await page.locator(`bx-frame[src="${host}"] bx-code-view pre.code`).first().waitFor({ timeout: 15000 }).catch(() => {});
+      await page.locator(`bx-frame[src="${host}"] bx-code-view .cm-content`).first().waitFor({ timeout: 15000 }).catch(() => {});
+      await fr(page, host, async (f) => {
+        const e = f.code.editor('index.html');
+        const text = e.text || '';
+        f.code.stageProposal('index.html', text.replace(/<title>[^<]*<\/title>/, '<title>proposed</title>') + '<!-- proposed -->\n', 'canary');
+        f.code.fakeInline(['x']);
+        e.select(0, Math.min(9, text.length));
+      }).catch(() => {});
+      await page.keyboard.press('Control+f').catch(() => {});
+      await sleep(300);
+      await fr(page, host, (f) => f.code.editor('index.html').select(0, 9)).catch(() => {});
+      await page.keyboard.press('Control+k').catch(() => {});
       await sleep(800);
       await record('code', page);
+      await page.keyboard.press('Escape').catch(() => {});
+      await fr(page, host, (f) => { const e = f.code.editor('index.html'); e.rejectAll(); f.code.fakeInline(null); }).catch(() => {});
       await fr(page, host, (f) => { f.ide.close('f:index.html'); if (f.ide.side) f.ide.openTool(f.ide.side); f.closeTerminal(); }).catch(() => {});
       await closeTile(page, host);
       // the layout save is debounced and the page navigates below: save now,

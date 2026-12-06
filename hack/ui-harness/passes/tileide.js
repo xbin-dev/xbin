@@ -215,7 +215,7 @@ async function desk(A, check, skip, { api, pr1, pr2 }) {
   await settle(page);
   st = await ide(page);
   check(paneOf(st, 'f:index.html')?.id === p1 && paneOf(st, 'f:index.html').active === 'f:index.html', `a file opens in the focused pane (${JSON.stringify(st.panes.map((p) => p.tabs))})`);
-  check(!!(await until(() => page.locator(`${sel} .pane[data-pane="${p1}"] bx-code-view`).evaluate((el) => !!el.shadowRoot.querySelector('pre.code'))), 'the file'), 'the file shows, highlighted');
+  check(!!(await until(() => page.locator(`${sel} .pane[data-pane="${p1}"] bx-code-view`).evaluate((el) => !!el.shadowRoot.querySelector('.code .cm-content [class*="tk-"]'))), 'the file'), 'the file shows in the editor, highlighted (D286)');
   await term.click(); // the shell's pane is the focused one now
   await row(page, 'bx-code-tree', /^xbin\.json$/).click();
   await settle(page);

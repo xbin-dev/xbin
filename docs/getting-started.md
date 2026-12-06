@@ -58,8 +58,10 @@ The window is laid out like an IDE (D202). Down its left is a **tool strip**
 other tiles' agents), **Deploy** (the tile's deployments) and **Logs** (the
 backend's output, in a dock along the bottom). Everything else is **panes of
 tabs**: your terminal is a tab, and so is a file, a diff, a proposal or the
-Deployments panel — a file opens, syntax-highlighted and read-only (editing is
-the terminal's job), in the pane you last clicked. Split a pane right or down,
+Deployments panel — a file opens in the pane you last clicked, in an editor
+(D286): if you can open a terminal on the tile you can edit it there, and it
+saves itself a second after you stop typing (anyone else reads it). The
+gutter marks the lines you changed since the last commit. Split a pane right or down,
 or drag a tab onto another pane (its edge splits it), to see a diff beside the
 shell that made it. Along the bottom, the **status bar** holds the settings of
 the session in view.
