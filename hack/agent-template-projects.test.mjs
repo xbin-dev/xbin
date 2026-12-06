@@ -86,7 +86,7 @@ test('columnOf: the backend\'s column, else derived the same way', () => {
   assert.equal(W.columnOf({ column: 'pr', ws: 'queued' }), 'pr');
   const d = (x) => W.columnOf({ ws: 'ready', phase: 'open', runStatus: 'idle', ...x });
   assert.equal(d({ ws: 'pending' }), 'queued');
-  assert.equal(d({ ws: 'preparing' }), 'queued');
+  assert.equal(d({ ws: 'preparing' }), 'working'); // its workspace is being made: under way, not waiting for a slot
   assert.equal(d({ runStatus: 'running' }), 'working');
   assert.equal(d({ runStatus: 'sleeping' }), 'working');
   assert.equal(d({ runStatus: 'waiting_input' }), 'needs-you');

@@ -336,8 +336,8 @@ the task's **`state`** follow from those and its conversation's status:
 
 | `column` | `state` (`waitingFor`) | When |
 |---|---|---|
-| `queued` | `queued` (`slot` while its start waits in the queue), `preparing` | its workspace isn't ready |
-| `working` | `working`, `to-settle` (`coordinator`), `blocked-on` (`task` \| `pr`) | its conversation runs, waits on its subagents or its own work, or the platform's part after its turn (refs, pull request, dream round); its turn ended and its coordinator settles it; it is blocked on another task or a pull request |
+| `queued` | `queued` (`slot` while its start waits in the queue) | its workspace is pending or queued |
+| `working` | `preparing`, `working`, `to-settle` (`coordinator`), `blocked-on` (`task` \| `pr`) | its workspace is being prepared; its workspace is ready and its first turn hasn't ended (the start is on its way: not Needs you); its conversation runs, waits on its subagents or its own work, or the platform's part after its turn (refs, pull request, dream round); its turn ended and its coordinator settles it; it is blocked on another task or a pull request |
 | `needs-you` | `needs-you` (`you`), `signin` (`signin`), `agent-signin` (`signin`), `failed` (`you`), `blocked` (`you`), `blocked-on` (`you`) | it asks a person something (an approval, a question), its workspace waits for a sign-in to the scm provider (`signin`) or its coding agent for one in the task's sandbox (`agent-signin`: its run parked on pending kind `login`), its workspace failed or its cleanup was refused, its turn failed, it is blocked on you — or it was handed to you (`settle.state` `you`, its note what it needs) or its turn answered your own message, or nobody else settles it (`person`) |
 | `pr` | `ci` (`ci`), `ci-failed` (`you`), `ci-passed` (`review`: its CI passed — in Needs you as a `review`, and in the project's `counts.ready`), `awaiting-review` (`review`: no CI to wait for) | a pull request is open and its turn is over |
 | `done` | `merged`, `closed`, `done`, `cancelled`, `deleted` | — |

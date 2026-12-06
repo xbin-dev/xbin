@@ -23,7 +23,7 @@ export const COLUMNS = [
   { key: 'done', title: 'Done' },
 ];
 
-const WS_QUEUED = new Set(['pending', 'queued', 'preparing']);
+const WS_QUEUED = new Set(['pending', 'queued']);
 const WS_NEEDS = new Set(['signin', 'failed', 'blocked']);
 const WORKING = new Set(['running', 'awaiting', 'sleeping']);
 const DONE = new Set(['merged', 'closed', 'done']);
@@ -36,7 +36,7 @@ export function columnOf(t) {
   if (DONE.has(t.phase) || t.phase === 'deleted') return 'done';
   if (t.runStatus === 'waiting_input' || WS_NEEDS.has(t.ws)) return 'needs-you';
   if (WS_QUEUED.has(t.ws)) return 'queued';
-  if (WORKING.has(t.runStatus)) return 'working';
+  if (WORKING.has(t.runStatus) || t.ws === 'preparing') return 'working';
   if (t.phase === 'pr') return 'pr';
   return 'working';
 }
