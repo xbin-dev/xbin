@@ -97,7 +97,7 @@ const PASSES = {
     /VM sizes and tile sandbox totals: the harness xbind runs no VM backend/, // the harness enforces only the disk quota (D203)
   ] } },
   apptunnel: {}, pairing: { needs: ['zbarimg'] },
-  agentReview: {}, deepLinks: {}, dragShield: {}, projectsNeeds: {}, projectWiki: {},
+  agentReview: {}, deepLinks: {}, dragShield: {}, projectsNeeds: {}, projectWiki: {}, projectResandbox: {},
   systemPage: { on: ['fixture', 'iso'], skips: {
     fixture: [/xbin\/probe isn't the workspace agent here: the everyone line/], // @iso drives it, on the real workspace agent
   } },
