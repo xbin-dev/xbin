@@ -442,7 +442,9 @@ func taskDerived(k *ProjectTask, status string, ci *CISummary, queued bool) (col
 		}
 		return colWorking, taskBlockedOn, b.On
 	}
-	if taskChecksPending(k, ci) { // its turn ended with its PR's checks running: it waits for them, not for a person
+	// its turn ended with its PR's checks running: it waits for them, not for
+	// a person — but for one its coordinator handed to a person (settleYou)
+	if k.Settle != settleYou && taskChecksPending(k, ci) {
 		return colPR, taskCI, "ci"
 	}
 	switch k.Settle {

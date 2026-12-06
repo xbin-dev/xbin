@@ -12,7 +12,13 @@ func TestTaskDerivedChecksPending(t *testing.T) {
 	if col, st, wf := taskDerived(k, statusIdle, nil, false); st != taskCI || wf != "ci" || col != colPR {
 		t.Fatalf("pending: %s %s %s", col, st, wf)
 	}
+	k.Settle = settleYou // its coordinator handed it to a person: theirs, whatever the checks do
+	if col, st, wf := taskDerived(k, statusIdle, nil, false); st != taskNeedsYou || wf != "you" || col != colNeedsYou {
+		t.Fatalf("handed to a person while its checks run: %s %s %s", col, st, wf)
+	}
+	k.Settle = ""
 	k.PRs = []byte(`[{"repo":"acme/web","number":42,"state":"open","checks":"none"}]`)
+	k.Last = "pushed the fix" // its turn ended (a task with nothing said yet is starting: TestTaskDerivedStartWindow)
 	if _, st, _ := taskDerived(k, statusIdle, nil, false); st != taskNeedsYou {
 		t.Fatalf("no checks: %s", st)
 	}

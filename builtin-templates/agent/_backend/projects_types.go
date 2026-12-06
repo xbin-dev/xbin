@@ -777,7 +777,7 @@ type PolicyPorts struct {
 
 // PolicyCI is what a failing check does.
 type PolicyCI struct {
-	AutoFix   bool `json:"autoFix"`   // ignored: the task is always told (kept so stored policies parse)
+	AutoFix   bool `json:"autoFix"`   // true: the task is told its CI result (the failing jobs to fix; that all passed)
 	MaxPerDay int  `json:"maxPerDay"` // 5 per task, then ci.stuck
 	DelaySec  int  `json:"delaySec"`  // 60: let the other checks finish
 	LogBytes  int  `json:"logBytes"`  // 8192
