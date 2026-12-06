@@ -87,10 +87,11 @@ func projectPrompt(d *DB, p *Project, k *ProjectTask, sub bool) string {
 			fmt.Fprintf(&b, "- `%s`\n", c)
 		}
 	}
-	if !k.answerTask() {
-		b.WriteString("\nCI: after you push, the platform wakes you when the checks on your head commit settle (red or green). " +
-			"Don't end a turn with \"checks still pending\": poll your own checks first, bounded (`gh pr checks <n> --watch`, or a few " +
-			"`gh run watch` rounds), and end with the result — green, or what you fixed and pushed. If you must end while they run, say so plainly and stop.\n")
+	if !k.answerTask() && pol.CI.AutoFix {
+		// (worded without "fail": the tests' coding agent, sdk/acp/acptest, plays a signed-out turn for a prompt that has it)
+		b.WriteString("\nCI: once your pull request is open, the platform wakes you when the checks on your head commit settle: with the red " +
+			"jobs and their logs to fix, or that all passed. So don't wait for checks and don't poll them: end your turn when your work is " +
+			"pushed, and say that its checks are still running if they are.\n")
 	}
 	if s := strings.TrimSpace(pol.PRConventions); s != "" {
 		fmt.Fprintf(&b, "\nPull request conventions:\n%s\n", s)

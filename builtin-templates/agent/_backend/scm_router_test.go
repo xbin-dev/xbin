@@ -203,7 +203,7 @@ func TestRoutingTable(t *testing.T) {
 }
 
 // At most policy.ci.maxPerDay CI-fix inputs a task a day; past it ci.stuck
-// (waking); policy.ci.autoFix no longer gates the input.
+// (waking); without autoFix the event alone.
 func TestCIFailureInputCapped(t *testing.T) {
 	fx := newEvFx(t, modeLegacy, `{"ci":{"autoFix":true,"maxPerDay":2,"delaySec":60,"logBytes":8192}}`)
 	fx.addTask(1, evBranch, evSHA, TaskPR{Number: 42, HeadSHA: evSHA})
@@ -288,14 +288,26 @@ func TestCIFailureInputCapped(t *testing.T) {
 		}
 	})
 
-	t.Run("autoFix off still wakes the task", func(t *testing.T) {
+	t.Run("autoFix off", func(t *testing.T) {
 		fx := newEvFx(t, modeLegacy, `{"ci":{"autoFix":false,"maxPerDay":5,"delaySec":0,"logBytes":8192}}`)
 		fx.addTask(1, evBranch, evSHA, TaskPR{Number: 42, HeadSHA: evSHA})
 		failingChecks(fx, evSHA, "77", "88001")
 		fx.mustTake(fx.ev(scmKindChecks, "completed", func(e *scmEvent) { e.Conclusion = "failure" }))
 		fx.pass()
-		if len(fx.inputs()) != 1 || len(fx.events(pevCIFailed)) != 1 || fx.task(1).taskPRs()[0].Checks != "failure" {
+		if len(fx.inputs()) != 0 || len(fx.events(pevCIFailed)) != 1 || fx.task(1).taskPRs()[0].Checks != "failure" {
 			t.Fatalf("inputs %+v, ci.failed %+v", fx.inputs(), fx.events(pevCIFailed))
+		}
+	})
+
+	// the switch is the task's CI inputs, both: green is the event and the checks alone
+	t.Run("autoFix off: green tells the task nothing", func(t *testing.T) {
+		fx := newEvFx(t, modeLegacy, `{"ci":{"autoFix":false,"maxPerDay":5,"delaySec":0,"logBytes":8192}}`)
+		fx.addTask(1, evBranch, evSHA, TaskPR{Number: 42, HeadSHA: evSHA})
+		greenChecks(fx, evSHA)
+		fx.mustTake(fx.ev(scmKindChecks, "completed", func(e *scmEvent) { e.Conclusion = "success" }))
+		fx.pass()
+		if len(fx.inputs()) != 0 || len(fx.events(pevPRReady)) != 1 || fx.task(1).taskPRs()[0].Checks != "success" {
+			t.Fatalf("inputs %+v, pr.ready %+v", fx.inputs(), fx.events(pevPRReady))
 		}
 	})
 }

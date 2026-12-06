@@ -58,16 +58,17 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   3m 10s", then "workspace ready", with a placeholder card for the starter
   task in Queued until it is made. A new field: nothing to do.
 
-- **Agent template: a task is woken by its CI result, not the person.** A
-  failing check on a task's head now always queues the task one input (the
-  failing job, step and log tail), capped by `policy.ci.maxPerDay` (then
-  `ci.stuck`); `policy.ci.autoFix` is ignored. A green settle on an idle
-  task queues one input too. A task whose PR checks are running reads
-  "awaiting CI", not Needs you, and the "stopped before finishing" judge
-  no longer flags an agent that only reports those pending checks. The
-  task brief tells it to poll its own checks and end with a result.
-
-## 2026-12-05
+- **Agent template: a task is woken by its CI result, and waits for it in
+  the open.** A task whose turn ended while its pull request's checks run
+  reads "awaiting CI" in the Pull request column, not Needs you (one its
+  coordinator handed to you stays in Needs you), and the "stopped before
+  finishing" check no longer flags an agent whose only open item is those
+  checks. When they pass, a task at rest gets one input saying so, as it
+  already gets the failing jobs and their logs when they fail; its brief
+  tells it to end its turn once its work is pushed, not to wait for or
+  poll the checks. Both inputs follow the project's `policy.ci.autoFix`
+  ("Tell a task when its CI fails", on by default): off, the task gets
+  neither and the events alone are written, as before.
 
 - **Agent template: a finished task that delivers an answer settles itself
   to done.** The starter's first task (and any answer task, whoever
@@ -76,6 +77,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `done`, with a line of what it delivered. Tasks with a pull request, a
   question or a block are untouched; `POST /runs/{id}/task/settle` still
   moves it anywhere. Nothing to do.
+
+## 2026-12-05
 
 - app tunnel: the iroh sidecar is built with `pin-project-lite` 0.2.19 (its
   author withdrew 0.2.17 from crates.io; no advisory names it). Nothing to

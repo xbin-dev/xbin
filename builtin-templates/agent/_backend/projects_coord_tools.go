@@ -357,7 +357,7 @@ func coordErrWords(err error) string {
 // coordStateWords are the task states in the coordinator's words (the
 // project profile's Words).
 var coordStateWords = coordStates{
-	taskQueued: "queued", taskPreparing: "queued (its workspace is being prepared)", taskSignin: "waiting for a person (to sign in)",
+	taskQueued: "queued", taskPreparing: "preparing (its workspace is being made)", taskSignin: "waiting for a person (to sign in)",
 	taskWorking: "working", taskNeedsYou: "needs a person (a question or approval waits, or its turn ended with its answer ready)", taskCI: "awaiting CI", taskCIFailed: "CI failed",
 	taskAwaitingReview: "awaiting review", taskCIPassed: "CI passed, awaiting review", taskMerged: "merged", taskClosed: "closed", taskDone: "done", taskFailed: "failed",
 	taskCancelled: "cancelled", taskBlocked: "waiting for a person (its cleanup found unpushed work)", taskDeleted: "deleted",
@@ -590,7 +590,7 @@ func (ag *Agent) coordStatus(p *Project, args map[string]any) (string, error) {
 		}
 		v := ag.db.projTaskView(p, k)
 		s := coordTaskLine(v)
-		if v.Step != "" && v.Column == colQueued {
+		if v.Step != "" && (v.Column == colQueued || v.State == taskPreparing) { // preparing is in Working: its step still says where it is
 			s += "\n  workspace: " + v.Step
 		}
 		if run != nil && e != nil {
