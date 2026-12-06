@@ -93,11 +93,11 @@ func TestEventDeliveryAndWakeCoalesced(t *testing.T) {
 		t.Fatal(err)
 	}
 	time.Sleep(time.Duration(coordWakeEvery.Load()))
-	addProjectEventTx(t, fx.ag.db, fx.p.ID, 0, pevWorkspace, "the project's repo job failed", true)
+	addProjectEventTx(t, fx.ag.db, fx.p.ID, 0, pevWorkspace, sandboxFailedText(""), true)
 	waitFor(t, "the wake of a coordinator without the stored field", func() bool { _, n := lastCall(fx.ag, run.ID); return n >= 3 })
 	c3, _ := lastCall(fx.ag, run.ID)
 	texts = userTexts(c3)
-	if got = texts[len(texts)-1]; !strings.Contains(got, "project workspace: the project's repo job failed") {
+	if got = texts[len(texts)-1]; !strings.Contains(got, "project workspace: couldn't create the project's workspace. Retry to try again") {
 		t.Fatalf("the third updates:\n%s", got)
 	}
 	var left int

@@ -15,6 +15,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -436,6 +437,7 @@ func (w *projWorker) finish(p *Project, k *ProjectTask, j *ProjectJob, out jobOu
 		state, next, errText = pjQueued, now+jobBackoff(j.Attempts).Milliseconds(), clip(projRedact(err.Error()), 4000)
 		j.ExecID = "" // the next attempt starts its exec afresh (a new clientId)
 	}
+	plain := plainErr(err) // (before the closure below, whose err is its own)
 	step := orStr(out.Step, j.Step)
 	if state == pjFailed {
 		step = "failed"
@@ -479,7 +481,7 @@ func (w *projWorker) finish(p *Project, k *ProjectTask, j *ProjectJob, out jobOu
 			_, _ = t.q.Exec(`DELETE FROM project_jobs WHERE id=? AND NOT EXISTS (SELECT 1 FROM projects WHERE id=?)`, j.ID, p.ID)
 		}
 		if state == pjFailed {
-			jobFailed(t, p, k, j, errText)
+			jobFailed(t, p, k, j, errText, plain)
 			if j.Task == 0 {
 				starterJobFailed(t, p.ID, j, errText) // the starter says what it waits for (project_starter.go)
 			}
@@ -525,7 +527,7 @@ var rerunMarks = map[string]string{pjRefs: refsReadPulls, pjCleanup: cleanupForc
 // jobFailed tells what a failed job means: a task's workspace fails; the
 // project's own (its sandbox, a repo) is an event the owner's coordinator
 // wakes for (the tasks waiting on it fail at their next look).
-func jobFailed(t *DB, p *Project, k *ProjectTask, j *ProjectJob, errText string) {
+func jobFailed(t *DB, p *Project, k *ProjectTask, j *ProjectJob, errText, plain string) {
 	if k != nil {
 		if cur, err := t.taskByID(k.ID); err == nil {
 			k = cur
@@ -544,7 +546,13 @@ func jobFailed(t *DB, p *Project, k *ProjectTask, j *ProjectJob, errText string)
 		_, _ = t.q.Exec(`UPDATE project_repos SET state='failed', error=? WHERE project_id=? AND slug=?`, errText, p.ID, j.Repo)
 		emitProject(t, p.ID, "repo", 0)
 	}
-	if j.Kind == pjSandbox || j.Kind == pjRepo {
+	if j.Kind == pjSandbox {
+		// the provider's words stay in the job's row (/status) and the log; the note is for a person
+		log.Printf("project %d: the sandbox job failed: %s", p.ID, errText)
+		addProjectEvent(t, p.ID, 0, pevWorkspace, map[string]any{"text": sandboxFailedText(plain), "detail": clip(errText, 4000)}, true, "")
+		return
+	}
+	if j.Kind == pjRepo {
 		addProjectEvent(t, p.ID, 0, pevWorkspace, map[string]any{"text": fmt.Sprintf("the project's %s job failed: %s", j.Kind, clip(errText, 400))}, true, "")
 	}
 }
@@ -616,4 +624,15 @@ func projEng() *Engine {
 		return a.eng
 	}
 	return nil
+}
+
+// sandboxFailedText is the note of a project's sandbox job that failed: what
+// is the matter in words (plain, when the failure was a manager's refusal),
+// and that Retry goes on.
+func sandboxFailedText(plain string) string {
+	s := "couldn't create the project's workspace"
+	if plain != "" {
+		s += " — " + plain
+	}
+	return s + ". Retry to try again"
 }

@@ -116,7 +116,8 @@ export function feedTpl(p, pv) {
           <b>${w.label}</b>${w.by ? html`<span class="muted"> · ${w.by}</span>` : nothing}<span class="muted small"> · ${ago(w.when)}</span>
           ${w.wake ? html`<span class="badge" title="its coordinator was woken for it">coordinator</span>` : nothing}
           ${w.url ? html`<a href=${w.url} target="_blank" rel="noopener noreferrer" title="open it on the platform">↗</a>` : nothing}</span>
-          ${w.text ? html`<span class="pevt">${w.text}</span>` : nothing}</span>
+          ${w.text ? html`<span class="pevt">${w.text}</span>` : nothing}
+          ${w.detail ? html`<details class="pevd"><summary class="muted small">Details</summary><pre class="small">${w.detail}</pre></details>` : nothing}</span>
       </div>`;
     })}
     ${st.more ? html`<div class="small" id="pfeed-more"><span class="muted">The oldest of this project's events are shown — newer ones wait.</span>

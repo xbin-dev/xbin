@@ -10,6 +10,18 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-06
+
+- **Agent template: a project whose sandbox could not be created says so in
+  plain words, with Retry.** The project's note reads "couldn't create the
+  project's workspace — the sandbox service is still starting up…" instead of
+  the manager's raw error and a millisecond retry hint; the provider's own
+  words ride in the event body's `detail` (shown behind a Details toggle on
+  the Activity tab), in the job's `error` and in the server log.
+  `GET /projects/{pid}/status` gains `workspace {failed, text, detail}` while
+  the project has no sandbox and its sandbox job failed; Settings › Status
+  shows it with Retry (`POST /projects/{pid}/sandbox/recreate`). Additive.
+
 ## 2026-12-05
 
 - app tunnel: the iroh sidecar is built with `pin-project-lite` 0.2.19 (its

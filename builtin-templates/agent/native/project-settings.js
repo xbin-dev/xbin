@@ -62,6 +62,9 @@ function statusTpl(s, p, pv, c) {
   return html`<section title="Status" footer=${st.slots ? `${st.slots.used} of ${st.slots.max} at work` : ''}>
     ${(st.warnings || []).map((w) => html`<notice tone="warn" title=${w.repo || nothing} text=${w.text}/>`)}
     <row title="Sandbox" subtitle=${sb.ref ? [sb.name || sb.ref, sb.state, pv.dir || sb.workdir, sb.shared ? 'shared — no credentials go in' : ''].filter(Boolean).join(' · ') : 'none yet'} icon="box" tone=${sb.gone ? 'danger' : nothing}/>
+    ${st.workspace && st.workspace.failed && !sb.ref ? html`<notice tone="danger" title="Workspace" text=${st.workspace.text}/>
+      ${c.settings ? html`<button icon="refresh" role="primary" @tap=${() => p.recreateSandbox(pv.id, false)}>Retry</button>` : html`<text tone="muted">Its owner can retry.</text>`}
+      ${st.workspace.detail ? html`<disclosure title="Details"><text tone="muted">${st.workspace.detail}</text></disclosure>` : nothing}` : nothing}
     ${sb.gone ? html`<notice tone="warn" text=${c.settings ? 'The project\'s sandbox is gone at its manager. Recreate it to carry on: the repos are cloned again and open tasks prepared again from their pushed branches.' : 'The project\'s sandbox is gone at its manager. Its owner can recreate it.'}/>` : nothing}
     ${repeat(st.repos || [], (r) => r.slug, (r) => html`<row title=${r.slug} subtitle=${[r.state, r.fetchedMs ? `fetched ${when(r.fetchedMs)}` : 'never fetched', (r.head || '').slice(0, 9), prot(r.protected), r.error].filter(Boolean).join(' · ')}
       icon="folder" tone=${r.error ? 'danger' : r.protected === false ? 'warn' : nothing}/>`)}
