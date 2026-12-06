@@ -100,7 +100,7 @@ test('Needs you: handed to you and blocked on you; a task conversation\'s settli
   assert.equal(called(r9, 'POST', /\/runs\/109\/task\/settle$/).length, 1, 'the backend names the follow-up');
   const form = topScreen(r9.snapshots.form);
   assert.equal(form.p.title, 'New task', 'its project\'s New task, over it');
-  assert.equal(find(form, { t: 'field', p: { label: 'Title' } }).p.value, 'Follow-up to #9: Find the slow query');
+  assert.equal(find(form, { t: 'field', p: { label: 'Title' } }).p.value, 'Follow-up: Find the slow query');
   assert.match(find(form, { t: 'field', p: { label: 'What to do' } }).p.value, /EXPLAIN shows a seq scan on orders\./);
   assert.equal(find(form, { t: 'picker', p: { label: 'It delivers' } }).p.value, 'answer');
 

@@ -102,10 +102,12 @@ func reopenDoneTx(t *DB, p *Project, k *ProjectTask) {
 // taskFollowUp is a new task's form for the follow-up of done task k whose
 // workspace is gone: a title, and a text with what it delivered and its
 // answer attached (the person writes what to do next) — the same repos,
-// size and deliverable.
+// size and deliverable. Neither says "#N": the title becomes a pull
+// request's, where #N links to an unrelated issue, and the text is the
+// new task's brief, which its agent may quote (D283).
 func taskFollowUp(k *ProjectTask) map[string]any {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Follow-up to #%d (%s), settled done", k.N, clip(k.Title, 120))
+	fmt.Fprintf(&b, "Follow-up to task %d (%s), settled done", k.N, clip(k.Title, 120))
 	if k.SettleNote != "" {
 		b.WriteString(": " + k.SettleNote)
 	}
@@ -115,7 +117,7 @@ func taskFollowUp(k *ProjectTask) map[string]any {
 	if repos == nil {
 		repos = []string{}
 	}
-	return map[string]any{"title": clip("Follow-up to #"+fmt.Sprint(k.N)+": "+k.Title, 120), "text": b.String(),
+	return map[string]any{"title": clip("Follow-up: "+orStr(stripTaskLabel(k.Title), k.Title), 120), "text": b.String(),
 		"deliver": orStr(k.Deliver, deliverPR), "size": orStr(k.Size, sizeSmall), "repos": repos}
 }
 

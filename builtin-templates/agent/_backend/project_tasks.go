@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
 
 	xbin "github.com/xbin-dev/xbin/sdk"
 )
@@ -229,7 +230,7 @@ func (ag *Agent) createTask(ctx context.Context, w who, p *Project, s TaskSpec) 
 	if title == "" {
 		title = firstLine(s.Text)
 	}
-	title = clipRunes(orStr(title, "task"), 80)
+	title = taskTitleOf(orStr(title, "task"))
 	cfg := parseConfig(ag.db.getSetting("config"))
 	cfg.setClass(cls, false)
 	if hreq == nil && s.Model != "" {
@@ -314,6 +315,36 @@ func (ag *Agent) createTask(ctx context.Context, w who, p *Project, s TaskSpec) 
 	}
 	run, err := ag.db.getRun(runID)
 	return k, run, err
+}
+
+// taskTitleMax is the most a task's title holds, in characters.
+const taskTitleMax = 80
+
+// taskTitleOf is s as a task's title: one line, at most taskTitleMax
+// characters, shortened at a word. It is its pull request's title too
+// (prTitle), where a title cut inside a word reads as a typo.
+func taskTitleOf(s string) string { return shortenAt(oneLineTitle(s), taskTitleMax) }
+
+// shortenAt is s in at most n characters: s when it fits, else cut at the
+// last space that keeps more than half of it (inside a word only when one
+// word is that long), without the punctuation it then ends on, and "…".
+func shortenAt(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	keep := max(n-1, 1) // the "…" is the n-th
+	cut := keep
+	for i := keep; i > keep/2; i-- {
+		if unicode.IsSpace(r[i]) {
+			cut = i
+			break
+		}
+	}
+	out := strings.TrimRightFunc(string(r[:cut]), func(c rune) bool {
+		return unicode.IsSpace(c) || strings.ContainsRune(",;:-–—(/", c)
+	})
+	return orStr(out, string(r[:keep])) + "…"
 }
 
 // cwd is where a task works: its checkout for a one-repo task, else its

@@ -213,7 +213,7 @@ being deleted no longer counts).
 
 ```jsonc
 {"text": "Fix the login page's redirect",   // the brief (≤ 64 KiB); its first prompt ends with it
- "title": "…",                              // default: the issue's title, else the brief's first line (≤ 80)
+ "title": "…",                              // default: the issue's title, else the brief's first line; one line, ≤ 80 characters, shortened at a word — its pull request's title
  "size": "small",                           // small | big (its own sandbox, §Big tasks…)
  "issue": {"repo": "acme/web", "number": 12}, // one of the project's repos; its text goes in, framed as untrusted
  "repos": ["web"],                          // repo slugs; default every repo (an issue's: its repo)
@@ -400,7 +400,8 @@ cleanup still queued is dropped; one that was refused leaves the
 workspace `ready`); your message to a done task opens it too. Once its
 workspace is cleaned up (or while it is), open is 409 — refusal `cleaned`
 with `followUp` `{title, text, deliver, size, repos}`, a new task's form
-with what it delivered and its answer attached (`busy` while the cleanup
+with what it delivered and its answer attached — its title `Follow-up:
+‹title›`, no task number, since it becomes a pull request's (`busy` while the cleanup
 runs) — and a message to it is a conversation about it, as a merged
 task's: it stays done. 200 `{task}`. A task from before resting with its
 answer and no pull request is offered to its coordinator once, at the
@@ -1003,10 +1004,18 @@ for each such repo with no open pull request in `prs`, opens one through
 the provider (`POST /scm/pulls` `{repo, head: ‹branch›, base: ‹default›,
 title, body, draft, clientId: "agent:proj:‹pid›:pr:‹n›:‹repo slug›"}`,
 as the project's identity), so asking again opens nothing twice. The
-title is the one given, else the task's; the body the one given (redacted),
-else one line saying which task of which project it is for — and `Closes
-#‹n›` for its issue in that repo; nothing of the conversation goes out.
-`draft` defaults to `policy.autoPR` being `draft`. The pull requests are
+title is the one given, else the task's without the ordinal label it may
+start with (`#3 `, `3. `, `Task 3: `, `[#3] `, a Markdown heading's `## `)
+— a title that is nothing but one: the newest commit's subject, else the
+branch. The body is the one given (redacted), else what the branch's
+commits say (redacted): the only commit's message, or the subjects of
+several (the newest 20), oldest first — then `Closes #‹n›` for its issue
+in that repo (`For ‹owner/name›#‹n›` for one in another). Neither names
+the task (D283): its number means nothing to the repo's readers, and `#3`
+there links to that repo's issue or pull request 3 — `task #‹n›` in them
+is unlinked to `task ‹n›`. Nothing of the conversation goes out, nor the
+task's brief (words for an agent); the commits are on the pushed branch
+already. `draft` defaults to `policy.autoPR` being `draft`. The pull requests are
 recorded in the task's `prs` (`phase` `pr`, a `pr.opened` event each, a
 `note` for each push), and the parts that follow a task's branch (scm
 events, CI) are told. A checkout on another branch is never pushed; it is

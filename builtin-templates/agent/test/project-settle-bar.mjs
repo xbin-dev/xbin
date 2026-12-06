@@ -138,7 +138,7 @@ async function bar(n) {
     && await p9.evaluate(() => /#proj=7/.test(location.hash)));
   const form = await p9.evaluate(() => ({ title: document.querySelector('#ptask-form input[aria-label="Title"]').value,
     text: document.querySelector('#ptask-form textarea').value, deliver: document.querySelector('#ptask-form select[data-f="deliver"]').value }));
-  ok('…the follow-up\'s title, its answer and what it delivered attached, the same deliverable', form.title === 'Follow-up to #9: Find the slow query'
+  ok('…the follow-up\'s title, its answer and what it delivered attached, the same deliverable', form.title === 'Follow-up: Find the slow query'
     && form.text.includes('EXPLAIN shows a seq scan on orders') && form.text.includes('the orders index is missing') && form.deliver === 'answer', JSON.stringify(form));
   ok('…said why', /workspace was cleaned up/.test(await text(p9, '.pflash')));
   if (SHOTS) await p9.screenshot({ path: `${SHOTS}/followup-form.png`, fullPage: true });

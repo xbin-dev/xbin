@@ -479,7 +479,7 @@ func handleUpgrade(w http.ResponseWriter, r *http.Request) {
 		writeProjErr(w, err)
 		return
 	}
-	title := clipRunes(orStr(strings.TrimSpace(run.Title), p.Name), 80)
+	title := taskTitleOf(orStr(strings.TrimSpace(run.Title), p.Name))
 	slug := orStr(slugOf(title, 32), "task")
 	br := orStr(keepBranch, p.branchPrefix(pol)+"/1-"+slug)
 	if err := upgradeGit(ctx, c, ref, cands, repos, body.SwitchHTTPS, branch == "new", br); err != nil {

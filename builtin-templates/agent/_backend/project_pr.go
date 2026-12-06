@@ -5,7 +5,9 @@
 // each such repo that has no open one (the provider's POST /scm/pulls,
 // clientId agent:proj:<pid>:pr:<n>:<slug>, so a repeat answers the same),
 // records them in the task (phase pr) and tells the parts that follow its
-// branch (projectRefsHooks). POST /runs/{id}/task/pr asks for it by hand;
+// branch (projectRefsHooks). Unless a person gave them, its title is the
+// task's and its body what the branch's commits say — never the task's
+// number (prTitle, prBody: D283). POST /runs/{id}/task/pr asks for it by hand;
 // policy.autoPR asks for it when a task comes to rest (projectRested), for
 // the repos that have no pull request yet. A task's branch is per repo
 // (taskBranchIn); a checkout found on another branch has its pull request
@@ -18,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -165,6 +168,12 @@ func projectRestedPR(t *DB, p *Project, k *ProjectTask) {
 // each checkout C_i whose PUSH_i is 1 and that is on BR_i with commits
 // origin/DEF_i lacks, and prints what it found: AHEAD|PUSHED <i> <commits>
 // <head>, or OFF <i> <branch> <head> for a checkout on another branch.
+// Then, for each checkout with such commits, what they say — the pull
+// request's default body (prBody): LOG <i> <subject> for each of the
+// newest 20 (prLogMax), newest first, and BODY <i> <line> for at most 60
+// lines of the only one's body — after every other line, so output
+// clipped in the middle loses only some of these; each line clipped to
+// 200 bytes.
 const prScript = `i=0
 while [ "$i" -lt "$N" ]; do
   eval "C=\${C_$i}; DEF=\${DEF_$i}; PUSH=\${PUSH_$i}; BR=\${BR_$i}"
@@ -175,6 +184,7 @@ while [ "$i" -lt "$N" ]; do
     else
       ahead=$(git -C "$C" rev-list --count "refs/remotes/origin/$DEF..HEAD" 2>/dev/null || echo 0)
       head=$(git -C "$C" rev-parse HEAD)
+      eval "AHEAD_$i=\$ahead"
       if [ "$ahead" -gt 0 ] && [ "$PUSH" = 1 ]; then
         git -C "$C" push -q origin "refs/heads/$BR:refs/heads/$BR"
         printf 'PUSHED %s %s %s\n' "$i" "$ahead" "$head"
@@ -185,7 +195,56 @@ while [ "$i" -lt "$N" ]; do
   fi
   i=$((i+1))
 done
+i=0
+while [ "$i" -lt "$N" ]; do
+  eval "C=\${C_$i}; DEF=\${DEF_$i}; A=\${AHEAD_$i:-0}"
+  if [ "$A" -gt 0 ]; then
+    git -C "$C" log --no-merges --max-count=20 --format=%s "refs/remotes/origin/$DEF..HEAD" 2>/dev/null |
+      while IFS= read -r l; do printf 'LOG %s %.200s\n' "$i" "$l"; done
+    if [ "$A" -eq 1 ]; then
+      git -C "$C" log -1 --format=%b HEAD 2>/dev/null |
+        { n=0; while [ "$n" -lt 60 ] && IFS= read -r l; do printf 'BODY %s %.200s\n' "$i" "$l"; n=$((n+1)); done; }
+    fi
+  fi
+  i=$((i+1))
+done
 `
+
+// prLogMax is how many commit subjects prScript prints per checkout (its
+// --max-count).
+const prLogMax = 20
+
+// prLog is what prScript printed of one checkout's commits: their
+// subjects, newest first, and the only commit's body lines.
+type prLog struct {
+	subjects []string
+	body     []string
+}
+
+// prLogs are prScript's LOG and BODY lines, by checkout.
+func prLogs(out string) map[int]prLog {
+	logs := map[int]prLog{}
+	for _, l := range strings.Split(out, "\n") {
+		kind, rest, _ := strings.Cut(l, " ")
+		if kind != "LOG" && kind != "BODY" {
+			continue
+		}
+		n, text, _ := strings.Cut(rest, " ")
+		i, err := strconv.Atoi(n)
+		if err != nil || i < 0 {
+			continue
+		}
+		text = strings.TrimRight(strings.ToValidUTF8(text, ""), "\r")
+		g := logs[i]
+		if kind == "LOG" {
+			g.subjects = append(g.subjects, text)
+		} else {
+			g.body = append(g.body, text)
+		}
+		logs[i] = g
+	}
+	return logs
+}
 
 // prTransient: a pull request's create failed in a way a later try may
 // not — the provider or its host unreachable, busy or rate-limited — not
@@ -202,19 +261,80 @@ func prTransient(err error) bool {
 	return false
 }
 
-// prBody is a pull request's body when none was given: which task it is
-// for, and the issue it closes when it is in that repo. Nothing of the
-// conversation goes out.
-func prBody(p *Project, k *ProjectTask, repo string) string {
-	b := fmt.Sprintf("Opened for task %d of the project %s: %s.", k.N, p.Name, k.Title)
-	if k.Issue != nil && k.Issue.Number > 0 {
-		if strings.EqualFold(k.Issue.Repo, repo) {
-			b += fmt.Sprintf("\n\nCloses #%d", k.Issue.Number)
-		} else {
-			b += fmt.Sprintf("\n\nFor %s#%d", k.Issue.Repo, k.Issue.Number)
+// What a pull request the platform opens says (D283). People who read the
+// repo know nothing of the project: a task's number means nothing to them,
+// and "#3" there links to that repo's issue or pull request 3. So the
+// default title and body never carry the task's number or the project's
+// own words; "#N" is only the issue the task was made from.
+
+// titleLabel is an ordinal label a title may start with — "#3 ", "3. ",
+// "Task 3: ", "[#3] ", a Markdown heading's "## " — that its pull
+// request's title leaves out. A bare number counts only with punctuation
+// after it and at most three digits ("3D view", "2024: a review" stay).
+var titleLabel = regexp.MustCompile(`^(?:#{1,6}\s+|[\[(]\s*(?i:task)?\s*#?\d+\s*[\])](?:\s*[:.\-–—])?\s*|(?i:task)\s*#?\d+(?:\s*[:.)\-–—])?(?:\s+|$)|#\d+(?:\s*[:.)\-–—])?(?:\s+|$)|\d{1,3}\s*[:.)\-–—](?:\s+|$))`)
+
+// stripTaskLabel is title without the ordinal labels it starts with.
+func stripTaskLabel(title string) string {
+	s := strings.TrimSpace(title)
+	for range 3 { // "## Task 3: Fix it"
+		loc := titleLabel.FindStringIndex(s)
+		if loc == nil || loc[1] == 0 {
+			break
+		}
+		s = strings.TrimSpace(s[loc[1]:])
+	}
+	return s
+}
+
+// taskNumRef is "task #3" in text the platform sends from an agent's words:
+// the number unlinked ("task 3"), so it points at no issue.
+var taskNumRef = regexp.MustCompile(`(?i)\b(task)\s*#(\d+)\b`)
+
+func delinkTasks(s string) string { return taskNumRef.ReplaceAllString(s, "${1} ${2}") }
+
+// prTitle is a pull request's title when none was given: the task's title
+// (taskTitleOf: shortened at a word) without its ordinal label — else, a
+// title that was nothing but one, the newest commit's subject, else the
+// branch.
+func prTitle(k *ProjectTask, lg prLog, branch string) string {
+	t := delinkTasks(stripTaskLabel(k.Title))
+	if t == "" && len(lg.subjects) > 0 {
+		t = delinkTasks(stripTaskLabel(lg.subjects[0]))
+	}
+	return clip(orStr(t, branch), 256)
+}
+
+// prBody is a pull request's body when none was given: what its commits
+// say — the only one's message, or the subjects of several, oldest first
+// — and the issue the task was made from ("Closes #12" in its own repo).
+// The commits are on the branch already, so nothing new goes out; nothing
+// of the conversation does, nor the task's brief (words for an agent, and
+// maybe private). ahead: the commits the branch has.
+func prBody(k *ProjectTask, repo string, lg prLog, ahead int) string {
+	var b strings.Builder
+	switch {
+	case ahead == 1 && len(lg.subjects) == 1:
+		b.WriteString(lg.subjects[0])
+		if body := strings.TrimSpace(strings.Join(lg.body, "\n")); body != "" {
+			b.WriteString("\n\n" + clip(body, 6<<10))
+		}
+	case len(lg.subjects) > 0:
+		for i := len(lg.subjects) - 1; i >= 0; i-- {
+			b.WriteString("- " + lg.subjects[i] + "\n")
+		}
+		if len(lg.subjects) >= prLogMax && ahead > len(lg.subjects) {
+			b.WriteString("- (earlier commits not listed)\n")
 		}
 	}
-	return b
+	text := strings.TrimSpace(delinkTasks(b.String()))
+	if k.Issue != nil && k.Issue.Number > 0 {
+		ref := fmt.Sprintf("Closes #%d", k.Issue.Number)
+		if !strings.EqualFold(k.Issue.Repo, repo) {
+			ref = fmt.Sprintf("For %s#%d", k.Issue.Repo, k.Issue.Number)
+		}
+		return strings.TrimSpace(text + "\n\n" + ref)
+	}
+	return orStr(text, "The commits on this branch describe the change.")
 }
 
 // jobPR pushes the task's branch and opens its pull requests (prScript,
@@ -312,11 +432,11 @@ func jobPR(ctx context.Context, p *Project, k *ProjectTask, j *ProjectJob) (jobO
 			got[i] = found{ahead: n, head: f[3], pushed: f[0] == "PUSHED"}
 		}
 	}
+	logs := prLogs(out) // what each checkout's commits say: the default title's fallback and body
 	api, err := scmFor(p.SCM)
 	if err != nil {
 		return jobOutcome{}, err
 	}
-	title := clip(orStr(ask.Title, k.Title), 256)
 	var made []TaskPR
 	var retry error               // a create that may work if tried again (the push and the create repeat safely)
 	kept := false                 // a create still failing at the last try: the ask stays
@@ -333,7 +453,8 @@ func jobPR(ctx context.Context, p *Project, k *ProjectTask, j *ProjectJob) (jobO
 		if open[strings.ToLower(r.Repo)] {
 			continue // its pull request is open: the push updated it
 		}
-		body := projRedact(orStr(ask.Body, prBody(p, k, r.Repo)))
+		title := clip(orStr(ask.Title, prTitle(k, logs[i], branchOf[c.Repo])), 256) // a person's own words go as given
+		body := projRedact(orStr(ask.Body, prBody(k, r.Repo, logs[i], g.ahead)))
 		cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 		pl, err := api.PullCreate(cctx, scmPullReq{Repo: r.Repo, Head: branchOf[c.Repo], Base: r.DefaultBranch, Title: title, Body: body,
 			Draft: ask.Draft, ClientID: fmt.Sprintf("agent:proj:%d:pr:%d:%s", p.ID, k.N, r.Slug), As: projectAs(p)})

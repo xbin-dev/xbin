@@ -12,6 +12,25 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-06
 
+- **Agent template: pull requests from a project's tasks no longer name the
+  task by its number.** A task's number is the project's own, and `#3` on
+  GitHub (and the other providers) links to that repo's issue or pull request
+  3 — an unrelated one. The pull request the platform opens is now titled with
+  the task's title without a leading label (`#3 `, `3. `, `Task 3: `…), and a
+  task title longer than 80 characters is shortened at a word with "…", no
+  longer cut inside one. Its description, unless a person gives one, is what
+  the branch's commits say — the only commit's message, or the subjects of
+  several — then `Closes #12` for the issue the task was made from, as before;
+  no more "Opened for task 3 of the project …". Task agents (the built-in
+  agent and coding agents) are told that task numbers stay out of commit
+  messages, pull requests and comments, and that their commit messages become
+  the pull request's description; the coordinator, that a task's title becomes
+  its pull request's title, so it is a plain summary of the change. A done
+  task's follow-up form is titled `Follow-up: ‹title›` (was `Follow-up to #N:
+  …`). Branch names are unchanged (`‹prefix›/‹n›-‹slug›`). An agent made from
+  the template gets this when it takes the template's update; pull requests
+  already open keep their title and description.
+
 - **Agent template: a project whose sandbox could not be created says so in
   plain words, with Retry.** The project's note reads "couldn't create the
   project's workspace — the sandbox service is still starting up…" instead of
