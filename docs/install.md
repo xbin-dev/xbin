@@ -142,6 +142,14 @@ order), swaps the binaries, rootfs and SDK, rewrites the unit and starts
 it. The user, the vault and the workspace are untouched, except for a VM
 policy nobody ever set.
 
+The installer hands `bin`, `rootfs` and `sdk` to the `xbin` user, and the
+two directories `/opt/xbin` and the workspace themselves. It never changes
+the owner of a file inside the workspace, so an upgrade takes the same time
+whatever the workspace holds. A file you put there as root (a restored
+backup, say) stays root's: hand it over yourself with
+`chown -R xbin:xbin <that path>`, not the whole workspace, where sandboxes
+keep files of their own users.
+
 Uninstall with `systemctl disable --now xbin && rm
 /etc/systemd/system/xbin.service && userdel -r xbin`.
 
