@@ -36,6 +36,9 @@ export const SYSTEM_PROMPT = [
   '- Answer briefly and in plain words. Put code changes in edits, not in your answer; show code in your answer only when asked to.',
 ].join('\n');
 
+// what the context says when the person may only read the tile
+export const READ_ONLY = 'The person may only read this tile\'s files: edit_file and create_file are not offered, and no change can be applied here. Explain what to change and where, in words or a short snippet, instead of proposing it.';
+
 export const CONTEXT_LIMITS = Object.freeze({
   files: 200,            // paths in the context's file list
   wholeChars: 12000,     // an open file this small goes whole (about 3 000 tokens)…
@@ -90,11 +93,13 @@ function selectionPart(path, content, sel, tag) {
  * editorContext(host, {tile, attached}): the block that goes before the
  * person's words — where they are and what they look at. Every host call is
  * guarded: what can't be read is left out. attached: [{path, selection:
- * {from, to, text}}] the parts added with "Add to chat".
+ * {from, to, text}}] the parts added with "Add to chat". readOnly: the
+ * person may only read the tile (the loop then offers no edit tools).
  */
-export async function editorContext(host, { tile = '', attached = [] } = {}) {
+export async function editorContext(host, { tile = '', attached = [], readOnly = false } = {}) {
   const out = [];
   if (tile) out.push(`Tile: ${tile}`);
+  if (readOnly) out.push(READ_ONLY);
   try {
     const all = ((await host.list()) || []).map((f) => (typeof f === 'string' ? f : f && f.path)).filter(Boolean).sort();
     if (all.length) {
@@ -178,7 +183,7 @@ export function wireMessages(history, { budget = BUDGET.unknown, model = '', sys
   // 4. still over: the latest message's own context
   const kept = msgs.slice(from);
   if (tokens > budget && kept.length && kept[0].role === 'user' && kept[0].ctx) {
-    const keep = kept[0].ctx.split('\n').filter((l) => /^(Tile|Open file): /.test(l));
+    const keep = kept[0].ctx.split('\n').filter((l) => /^(Tile|Open file): /.test(l) || l === READ_ONLY);
     kept[0] = { ...kept[0], ctx: ['<editor>', ...keep, '(the rest of the editor context was left out to fit the model)', '</editor>'].join('\n') };
     cut.contexts++;
   }

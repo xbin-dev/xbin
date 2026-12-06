@@ -8,8 +8,14 @@
  *   host.read(path, {proposed})        → {content, rev} | {absent} | {binary, size} | {truncated, size}
  *                                        proposed: with the pending proposal applied
  *   host.propose(path, text, {label})  → Promise<{accepted: 'all'|'some'|'none'}> once the person
- *                                        decided every chunk; nothing is written before. Throws
- *                                        (or rejects at once) when the file can't take one
+ *                                        decided every chunk; nothing is written before. Its
+ *                                        `staged` (the editor's buffers carry one, code-buffers.js)
+ *                                        settles once the proposal is shown or waits for its tab,
+ *                                        rejecting with why the file can't take one; a host
+ *                                        without it throws or rejects within one macrotask
+ *   host.canEdit()                     → Promise<boolean> (optional): false when this person may
+ *                                        not change the tile's files — the edit tools are then
+ *                                        not offered (READ_DEFS)
  *   host.active()                      → {path, selection: {from, to, text}, cursor: {offset, line, col}} | null
  *
  * The tools: list_files, read_file (a line range, numbered, capped),
@@ -57,6 +63,9 @@ export const TOOL_DEFS = Object.freeze([
 ]);
 
 export const TOOL_NAMES = TOOL_DEFS.map((t) => t.function.name);
+
+/** READ_DEFS: the tools offered to a person who may only read the tile (host.canEdit() false). */
+export const READ_DEFS = Object.freeze(TOOL_DEFS.filter((t) => t.function.name === 'list_files' || t.function.name === 'read_file'));
 
 // a card's glyph and its words while the call is written, by tool
 export const TOOL_WORDS = Object.freeze({
@@ -221,18 +230,27 @@ export function makeTools(host, opts = {}) {
       summary: `${path}: lines ${from}–${to} of ${total}`, outcome: { text: from === 1 && to === total ? `${total} line${total === 1 ? '' : 's'}` : `${to - from + 1} of ${total} lines`, tone: '' } };
   }
 
-  // stage text as the file's proposal; the host's refusal (a throw, a rejection at once) is the tool's error
+  // stage text as the file's proposal; the host's refusal (its `staged` rejecting, or a throw or a
+  // rejection at once) is the tool's error
   async function propose(path, before, text, base, extra) {
-    let decided;
-    try { decided = Promise.resolve(host.propose(path, text, { label })); } catch (e) { return { error: (e && e.message) || String(e) }; }
-    const early = await Promise.race([decided.then(() => null, (e) => e || new Error('refused')), new Promise((r) => setTimeout(r, 0, null))]);
-    if (early) return { error: early.message || String(early) };
+    let ret;
+    try { ret = host.propose(path, text, { label }); } catch (e) { return { error: (e && e.message) || String(e) }; }
+    const decided = Promise.resolve(ret);
+    decided.catch(() => {});
+    const ready = ret && ret.staged && typeof ret.staged.then === 'function' ? ret.staged : null;
+    if (ready) {
+      try { await ready; } catch (e) { return { error: (e && e.message) || String(e || 'refused') }; }
+    } else {
+      const early = await Promise.race([decided.then(() => null, (e) => e || new Error('refused')), new Promise((r) => setTimeout(r, 0, null))]);
+      if (early) return { error: early.message || String(early) };
+    }
     const prev = staged.get(path);
     // the text the pending proposal of this file is measured against: the file before the first edit still waiting
     const from = prev && !prev.decided ? prev.from : before;
     const st = { text, before, from, decided: false, result: null, seq: ++seq };
     staged.set(path, st);
-    const done = decided.then((res) => { st.decided = true; st.result = res; return res || { accepted: 'none' }; }, (e) => { st.decided = true; throw e; });
+    // a proposal the next one replaced is not decided: its change lives on in the next, measured from the same text
+    const done = decided.then((res) => { if (!(res && res.replaced)) { st.decided = true; st.result = res; } return res || { accepted: 'none' }; }, (e) => { st.decided = true; throw e; });
     done.catch(() => {});
     const total = counts(from ?? '', text);
     return { proposal: { path, label, seq: st.seq, created: from == null, add: total.add, del: total.del, decided: done, ...extra } };
@@ -305,6 +323,7 @@ export function makeTools(host, opts = {}) {
 
   return {
     defs: TOOL_DEFS,
+    readDefs: READ_DEFS,
     staged,
     /** run(name, args): one call's result; args is its JSON text (or an object). */
     async run(name, args) {

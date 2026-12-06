@@ -144,7 +144,11 @@ export function refusal(err) {
     case 'assist_dropped': return r('The answer broke off before it was complete. Send again to retry.', { retry: true });
     case 'assist_unreachable': return r('xbind can’t be reached. Check the connection, then send again.', { retry: true });
     case 'assist_bad_answer': return r('The model’s answer could not be read.', { retry: true, pick: true });
-    case 'xbin_llm_people_off': return admin('You can’t use the workspace’s language model from here.', 'An admin can let coding agents use it, or let people call it, on the LLM page.');
+    case 'xbin_llm_people_off':
+      // the tile didn't admit the call (D287): why, from the connector's words
+      if (/need terminal level on it/.test(e.detail)) return admin('The assistant needs terminal access to this tile, and you don’t have it.', 'An admin can give you terminal access to the tile, or let everyone use the model on the LLM page.');
+      if (/doesn't offer its LLM connector to coding agents/.test(e.detail)) return admin('The workspace’s language model is off for coding agents, and so for the assistant.', 'An admin turns it on (bx llm sessions agents=on), or lets everyone use the model on the LLM page.');
+      return admin('You can’t use the workspace’s language model from here.', 'An admin can let coding agents use it, or let people call it, on the LLM page.');
     case 'xbin_llm_disabled': return admin('The workspace’s language model is switched off.', 'An admin turns it on on the LLM page.');
     case 'xbin_llm_not_configured': return admin('No language model is set up in this workspace.', 'An admin adds a provider on the LLM page.');
     case 'xbin_llm_no_default': return admin('No default model is set. Pick a model.', 'An admin can set a default on the LLM page.', { pick: true });

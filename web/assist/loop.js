@@ -10,7 +10,8 @@
  *
  * chat(body, {signal, onEvent}) is connector.js's (or a test's): one
  * streamed call, resolving to stream.js's ChatAnswer or throwing its
- * LLMError. Bounds: LOOP_LIMITS.steps model calls a turn; tools.js's calls
+ * LLMError. A host whose canEdit() says false (the person may only read the
+ * tile) is offered the reading tools only. Bounds: LOOP_LIMITS.steps model calls a turn; tools.js's calls
  * per answer; prompt.js's context budget (old contexts and tool results are
  * cut before the conversation is). One tool's error is a result the model
  * reads, never the end of the turn; a refused or broken call ends it.
@@ -102,8 +103,11 @@ export class Assistant {
     const end = (how) => { emit({ type: 'done', usage, ...how }); return { usage, ...how }; };
     try {
       emit({ type: 'turn', text, attached });
+      // a person who may only read the tile: the edit tools aren't offered, and the context says why
+      let readOnly = false;
+      try { readOnly = !!this.host && typeof this.host.canEdit === 'function' && (await this.host.canEdit()) === false; } catch { readOnly = false; }
       let ctx = '';
-      try { ctx = await editorContext(this.host, { tile: this.tile, attached }); } catch { ctx = ''; }
+      try { ctx = await editorContext(this.host, { tile: this.tile, attached, readOnly }); } catch { ctx = ''; }
       this.history.push({ role: 'user', text: String(text ?? ''), ctx });
       for (let step = 1; ; step++) {
         if (ac.signal.aborted) return end({ stopped: true });
@@ -112,7 +116,7 @@ export class Assistant {
           return end({ limit: true });
         }
         const { messages } = wireMessages(this.history, { budget: budgetFor(this.window), model: this.model });
-        const body = { messages, tools: this.tools.defs };
+        const body = { messages, tools: readOnly ? this.tools.readDefs : this.tools.defs };
         if (this.model) body.model = this.model;
         const keys = new Map(); // the answer's call index → the call's key in the view
         const keyOf = (i) => { if (!keys.has(i)) keys.set(i, `c${++this.seq}`); return keys.get(i); };

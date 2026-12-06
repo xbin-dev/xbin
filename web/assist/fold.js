@@ -162,13 +162,21 @@ export class AssistView {
     return false;
   }
 
-  /** decide(path, seq, result): the person's decision ({accepted} or an Error: the editor dropped it); a newer proposal's row isn't touched. */
+  /**
+   * decide(path, seq, result): the person's decision ({accepted} or an
+   * Error: the editor dropped it); a newer proposal's row isn't touched. A
+   * proposal a newer one replaced ({replaced}) leaves the row to the newer;
+   * one whose tab closed before anything of it was taken ({closed}) is "Not
+   * decided", as one the page lost.
+   */
   decide(path, seq, result) {
     const f = this.files.find((x) => x.path === path);
     if (!f || (seq && f.seq && f.seq !== seq)) return false;
+    if (result && result.replaced) return false;
     if (result instanceof Error) { f.state = 'failed'; f.note = result.message || ''; } else {
       const a = result && result.accepted;
       f.state = a === 'all' || a === 'some' || a === 'none' ? a : 'none';
+      if (result && result.closed && f.state === 'none') { f.state = 'lost'; f.note = 'its tab closed before you decided'; }
     }
     return true;
   }

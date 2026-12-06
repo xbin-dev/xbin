@@ -3,7 +3,8 @@
 // host (tool calls run and fed back until it answers without one; several
 // calls in one answer; a tool's error is not the turn's end; the step
 // limit; a stop that cancels the call and leaves the conversation whole; a
-// refusal in words), web/assist/prompt.js (the editor context; the budget
+// refusal in words; a reader offered the reading tools only),
+// web/assist/prompt.js (the editor context; the budget
 // cuts old contexts, then old tool results, then old exchanges, never the
 // latest; reasoning back only to its model), web/assist/fold.js (the
 // events as the chat kit's blocks, the proposed files and their
@@ -12,7 +13,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Assistant, LOOP_LIMITS } from '../web/assist/loop.js';
-import { SYSTEM_PROMPT, editorContext, wireMessages, budgetFor, BUDGET, CONTEXT_LIMITS, estimate } from '../web/assist/prompt.js';
+import { SYSTEM_PROMPT, editorContext, wireMessages, budgetFor, BUDGET, CONTEXT_LIMITS, estimate, READ_ONLY } from '../web/assist/prompt.js';
 import { AssistView, FILE_WORDS } from '../web/assist/fold.js';
 import { load, save, drop, shrink, KEEP, PREFIX } from '../web/assist/store.js';
 import { LLMError } from '../web/assist/stream.js';
@@ -248,6 +249,35 @@ test('the view: the events as the kit’s blocks — the message, a tool card wi
   assert.deepEqual(back.blocks.map((b) => b.k), v.blocks.map((b) => b.k));
   assert.equal(back.files[0].state, 'lost');
   assert.ok(back.blocks[2].v > 0);
+});
+
+test('a person who may only read the tile: the reading tools only, and the context says why', async () => {
+  const host = fakeHost({ 'main.go': GO });
+  host.canEdit = async () => false;
+  const chat = scriptedChat([{ text: 'It prints a greeting.' }]);
+  const { a } = run({ host, chat });
+  await a.send('explain main.go');
+  assert.deepEqual(chat.bodies[0].tools.map((t) => t.function.name), ['list_files', 'read_file']);
+  assert.ok(chat.bodies[0].messages[1].content.includes(READ_ONLY));
+  host.canEdit = async () => true;
+  const chat2 = scriptedChat([{ text: 'ok' }]);
+  a.chat = chat2;
+  await a.send('and now?');
+  assert.equal(chat2.bodies[0].tools.length, 4, 'may write again: every tool');
+});
+
+test('the view: a replaced proposal leaves its row to the newer; one whose tab closed undecided is "Not decided"', () => {
+  const v = new AssistView();
+  v.apply({ type: 'proposal', path: 'a.go', seq: 1, add: 1, del: 1 });
+  v.apply({ type: 'proposal', path: 'a.go', seq: 2, add: 2, del: 2 });
+  assert.equal(v.decide('a.go', 1, { accepted: 'none', replaced: true }), false);
+  assert.equal(v.decide('a.go', 2, { accepted: 'none', replaced: true }), false, 'replaced: the next proposal\'s row takes over');
+  assert.equal(v.files[0].state, 'pending');
+  v.decide('a.go', 2, { accepted: 'none', closed: true });
+  assert.deepEqual([v.files[0].state, FILE_WORDS[v.files[0].state]], ['lost', 'Not decided']);
+  v.apply({ type: 'proposal', path: 'b.go', seq: 3, add: 1, del: 0 });
+  v.decide('b.go', 3, { accepted: 'some', closed: true });
+  assert.equal(v.files[0].state, 'some', 'part of it taken before it closed: partly accepted');
 });
 
 test('the view: a failed tool says why; a stop marks what ran as stopped; an error is a notice in words', () => {

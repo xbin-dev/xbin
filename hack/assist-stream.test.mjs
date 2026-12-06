@@ -212,6 +212,12 @@ test('refusal: plain words for every code the connector answers, and what an adm
     assert.ok(!/\bxbin_llm/.test(w.text + w.admin), 'no codes in the words');
   }
   assert.match(words('xbin_llm_people_off').admin, /coding agents/);
+  // the connector's own words say why a tile didn't admit the call (D287): said plainly
+  const tile = (why) => refusal(new LLMError('xbin_llm_people_off', `calling this workspace's LLM connector directly is for workspace admins (its people switch is "admins"): an admin opens it to everyone, or you use a tile bound to it — and not as a call for a tile: ${why}`, { status: 403 }));
+  const noTerm = tile('calls for apps/x need terminal level on it, as an agent session there does');
+  assert.equal(noTerm.text, 'The assistant needs terminal access to this tile, and you don’t have it.');
+  assert.match(noTerm.admin, /give you terminal access to the tile, or let everyone use the model on the LLM page/);
+  assert.match(tile("this workspace doesn't offer its LLM connector to coding agents (a workspace admin turns it on: bx llm sessions agents=on)").text, /off for coding agents, and so for the assistant/);
   assert.match(words('xbin_llm_busy').text, /Wait/);
   assert.equal(words('xbin_llm_busy').retry, true);
   const q = refusal(new LLMError('xbin_llm_quota_exceeded', 'x', { status: 429, quota: { quota: 'user.tokensPerDay', resets: '2026-12-07T00:00:00Z' } }));

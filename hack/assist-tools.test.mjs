@@ -4,11 +4,12 @@
 // absent, a pending proposal), edit_file (exactly one match in the
 // proposed text; no match, several, line numbers, whitespace — each error
 // saying what to do; CRLF kept; edits of one file building on each other;
-// a rejected proposal not brought back; the writable paths), create_file,
-// and bad arguments: a tool never throws.
+// a rejected proposal not brought back; the writable paths; the editor's
+// refusal, at once or through `staged` however late), create_file, the
+// read-only set, and bad arguments: a tool never throws.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeTools, TOOL_DEFS, TOOL_LIMITS, cleanPath, writeProblem, numbered, callLabel } from '../web/assist/tools.js';
+import { makeTools, TOOL_DEFS, READ_DEFS, TOOL_LIMITS, cleanPath, writeProblem, numbered, callLabel } from '../web/assist/tools.js';
 import { fakeHost } from './assist-fake.mjs';
 
 const GO = 'package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println("Hello")\n\tfmt.Println("Hello")\n}\n';
@@ -170,6 +171,53 @@ test('the editor refusing a proposal is the tool’s error, not a throw', async 
   rejecting.propose = () => Promise.reject(new Error('not writable'));
   const r2 = await makeTools(rejecting).run('create_file', { path: 'n.go', content: 'x' });
   assert.match(r2.content, /the editor did not take the new file: not writable/);
+});
+
+test('the editor\'s buffers say a refusal through `staged`, however late: the tool\'s error; staged taken, the proposal waits', async () => {
+  const late = fakeHost({ 'main.go': GO });
+  late.propose = () => {
+    const p = new Promise(() => {});
+    p.staged = new Promise((_, reject) => setTimeout(() => reject(new Error('main.go is read-only for you: changing this tile\'s files needs terminal level on the tile')), 30));
+    return p;
+  };
+  const r = await makeTools(late).run('edit_file', { path: 'main.go', old_text: 'package main', new_text: 'package x' });
+  assert.equal(r.ok, false);
+  assert.match(r.content, /^Error: the editor did not take the change: main\.go is read-only for you: changing this tile's files needs terminal level on the tile/);
+  let decide;
+  const taken = fakeHost({ 'main.go': GO });
+  taken.propose = () => {
+    const p = new Promise((res) => { decide = res; });
+    p.staged = new Promise((res) => setTimeout(res, 30));
+    return p;
+  };
+  const t = makeTools(taken);
+  const ok = await t.run('edit_file', { path: 'main.go', old_text: 'package main', new_text: 'package x' });
+  assert.equal(ok.ok, true, ok.content);
+  decide({ accepted: 'all' });
+  assert.deepEqual(await ok.proposal.decided, { accepted: 'all' });
+  assert.deepEqual(READ_DEFS.map((d) => d.function.name), ['list_files', 'read_file'], 'a reader is offered the reading tools only');
+  assert.equal(t.readDefs, READ_DEFS);
+});
+
+test('the editor replacing a waiting proposal with the next: the next is measured from the text before both', async () => {
+  // as code-buffers.js does: the next proposal of a file resolves the waiting one {replaced} at once
+  const files = { 'main.go': 'a\nb\nc\nd\ne\n' };
+  const host = fakeHost(files);
+  let waiting = null;
+  host.propose = (p, text) => {
+    if (waiting) waiting({ accepted: 'none', replaced: true });
+    const d = new Promise((res) => { waiting = res; });
+    d.staged = Promise.resolve();
+    host.shown = text;
+    return d;
+  };
+  host.read = async (p, o = {}) => ({ content: o.proposed && host.shown ? host.shown : files[p], rev: 'r' });
+  const t = makeTools(host);
+  const one = await t.run('edit_file', { path: 'main.go', old_text: 'a\n', new_text: 'A\n' });
+  const two = await t.run('edit_file', { path: 'main.go', old_text: 'e\n', new_text: 'E\n' });
+  assert.deepEqual([one.proposal.add, one.proposal.del], [1, 1]);
+  assert.deepEqual([two.proposal.add, two.proposal.del], [2, 2], 'both changes, from the file before the first');
+  assert.equal(host.shown, 'A\nb\nc\nd\nE\n');
 });
 
 test('writable paths: never under .git, .xbin, node_modules or a data directory; no ..', () => {
