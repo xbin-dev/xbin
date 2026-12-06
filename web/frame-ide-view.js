@@ -4,8 +4,12 @@
  * and f._sessions) and sets it.
  *
  * Down the left, the tool strip: Files, Changes and PRs open their list in
- * the side panel beside the panes (one at a time; again closes it); Deploy
- * opens the tile's Deployments as a tab (on an xbind with tile
+ * the side panel beside the panes (one at a time; again closes it); Assist
+ * opens the tile's Assistant (D287) as a tab, split to the right of the pane
+ * in focus the first time (openAssist; also a file's head and Ctrl/Cmd+L in
+ * the editor, which adds the selection to the next message), and a tab a
+ * list or the assistant opens goes beside it, never over it (openAway);
+ * Deploy opens the tile's Deployments as a tab (on an xbind with tile
  * deployments); Logs, at the bottom, opens the logs dock along the bottom.
  * Each tool is its glyph and one word under it (the glyph alone in a narrow
  * window, where the side panel opens over the panes).
@@ -31,7 +35,10 @@
  * tools open are their own modules, loaded when first wanted:
  * code-tree.js (<bx-code-tree>, <bx-code-changes>), code-view.js
  * (<bx-code-view>, <bx-code-diff>), pr-panels.js (<bx-pr-list>,
- * <bx-pr-view>); a list asks for a tab with `bx-open-tab` {ref}.
+ * <bx-pr-view>), assist/panel.js (<bx-assist>); a list asks for a tab with
+ * `bx-open-tab` {ref}. The code tools read the tile's files (codeTileOf):
+ * a deployment's frame (src "apps/x+dev") reads its tile's work tree, as a
+ * window showing a deployment does.
  */
 import { html, css, nothing, repeat } from 'lit';
 import '/vendor/bx-icons.js';
@@ -44,19 +51,41 @@ import * as M from '/vendor/frame-ide.js';
 import { statusBar, sessionLabel } from '/vendor/frame-status.js';
 import { homeRefused } from '/vendor/frame-home.js';
 import { buffersFor } from '/vendor/code-buffers.js';
+import { assistHost, registerInline } from '/vendor/frame-assist.js';
+import { infoFor } from '/vendor/frame-info.js';
 
 const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)') : { matches: false };
 const TAB_H = 29; // a pane's tab strip: 28 px and its edge
 
 // ---- the panels' modules, loaded when first wanted ----
-const MODS = { tree: '/vendor/code-tree.js', view: '/vendor/code-view.js', prs: '/vendor/pr-panels.js' };
+const MODS = { tree: '/vendor/code-tree.js', view: '/vendor/code-view.js', prs: '/vendor/pr-panels.js', assist: '/vendor/assist/panel.js' };
 const loaded = new Set();
 function need(f, m) {
+  if (m === 'view') registerInline(); // the editor's Ctrl/Cmd+K, once a page (frame-assist.js)
   if (loaded.has(m)) return;
   loaded.add(m);
   import(MODS[m]).then(() => f.requestUpdate(), () => setTimeout(() => loaded.delete(m), 30000)); // failed: asked again later, not on every render
 }
-const modOf = (ref) => (ref.startsWith('pr:') ? 'prs' : /^[fwc]:/.test(ref) ? 'view' : null);
+const modOf = (ref) => (ref === 'assist' ? 'assist' : ref.startsWith('pr:') ? 'prs' : /^[fwc]:/.test(ref) ? 'view' : null);
+const ASSIST = 'assist';
+
+// codeTileOf(f): the tile the window's code tools read — f.src, or for a
+// deployment's frame (<bx-frame src="apps/x+dev">) its tile, whose work tree
+// the window's code is (docs/tile-deployments.md: a window showing a
+// deployment keeps the tile's terminal, code, logs and proposals); null
+// while a src with a '+' is still being resolved.
+export function codeTileOf(f) {
+  const src = f.src || '';
+  if (!src.includes('+')) return src;
+  if (f._codeFor !== src) {
+    f._codeFor = src;
+    f._codeTile = null;
+    infoFor(src).then((i) => (i?.deployment ? i.path : src), () => src).then((t) => {
+      if (f._codeFor === src) { f._codeTile = t; f.requestUpdate(); }
+    });
+  }
+  return f._codeTile;
+}
 
 // ---- the layout's state on the frame ----
 const set = (f, ide) => { if (ide !== f._ide) f._ide = ide; };
@@ -115,13 +144,34 @@ export function activateTab(f, id, ref) {
   set(f, M.activate(f._ide, id, ref));
   if (M.isSession(ref)) choose(f, ref);
 }
-// openRef(f, ref, pane?): a tab opens (or shows where it is).
+// openRef(f, ref, pane?): a tab opens (or shows where it is) — in `pane`, or
+// the one in focus unless that shows the Assistant: then beside it.
 export function openRef(f, ref, pane) {
   const m = modOf(ref);
   if (m) need(f, m);
-  set(f, M.openTab(f._ide, ref, pane));
+  set(f, pane || M.isSession(ref) || ref === ASSIST ? M.openTab(f._ide, ref, pane) : M.openAway(f._ide, ref, ASSIST));
   if (M.isSession(ref)) choose(f, ref);
 }
+
+// openAssist(f, {path, selection}): the Assistant (D287) — split to the
+// right of the pane in focus the first time, shown and focused after; a
+// selection (Ctrl/Cmd+L in the editor) goes with the next message.
+export function openAssist(f, detail = {}) {
+  unveil(f);
+  need(f, 'assist');
+  set(f, M.openBeside(f._ide, ASSIST));
+  const sel = detail?.selection, path = detail?.path, t0 = Date.now();
+  customElements.whenDefined('bx-assist').then(() => f.updateComplete).then(() => {
+    const el = f.renderRoot?.querySelector('bx-assist');
+    if (!el) return;
+    // the message box takes the keyboard — unless the panel took long to load
+    // the first time, and the person has typed on meanwhile
+    const focus = Date.now() - t0 < FOCUS_WITHIN;
+    if (path && sel && String(sel.text || '').trim()) el.addContext({ path, selection: sel }, { focus });
+    else if (focus) el.focus();
+  });
+}
+const FOCUS_WITHIN = 1500;
 function closeRef(f, ref) {
   if (M.isSession(ref)) { const i = sessionAt(f, ref); if (i >= 0) f._closeTerm(i); return; }
   set(f, M.closeTab(f._ide, ref));
@@ -148,7 +198,8 @@ export function dock(f, open) {
   set(f, M.setDock(f._ide, open));
 }
 function tool(f, id) {
-  if (id === 'deploy') openRef(f, 'deploy');
+  if (id === ASSIST) openAssist(f);
+  else if (id === 'deploy') openRef(f, 'deploy');
   else if (id === 'logs') dock(f, !f._ide.dock.open);
   else sideTool(f, id);
 }
@@ -164,7 +215,7 @@ export function openLayout(f, layout) {
   else if (l === 'deployments') openRef(f, 'deploy');
   else if (l === 'prs') {
     sideTool(f, 'prs', true);
-    fetch(`/api/xbin/code/prs?target=${encodeURIComponent(f.src)}&state=open`).then((r) => (r.ok ? r.json() : {}))
+    fetch(`/api/xbin/code/prs?target=${encodeURIComponent(codeTileOf(f) || f.src)}&state=open`).then((r) => (r.ok ? r.json() : {}))
       .then((d) => { const n = Math.max(0, ...(d.prs || []).filter((p) => !p.state || p.state === 'open').map((p) => p.number | 0)); if (n) openRef(f, `pr:${n}`); }).catch(() => { });
   } else if (l === 'term') {
     const cur = f._sessions[f._active], r = cur && refOf(cur), at = r && M.paneOf(f._ide, r);
@@ -203,10 +254,13 @@ function tabInfo(f, ref) {
       title: `${name}${t?.ended ? ' (ended)' : ''}${byAgent ? ' — started by your agent' : ''} — double-click to rename · drag to another pane, or to a pane's edge to split` };
   }
   if (ref.startsWith('f:')) {
-    // the editor's word for a file that needs a look: unsaved, saving, conflict, not saved, proposed (D286)
-    const note = buffersFor(f.src).get(ref.slice(2))?.info().note || undefined;
-    return { label: base(ref.slice(2)), icon: 'file', note, title: note ? `${ref.slice(2)} — ${note}` : ref.slice(2) };
+    // the editor's word for a file that needs a look: unsaved, saving, conflict, not saved, proposed (D286);
+    // a proposal still waiting for its editor to open is proposed too
+    const reg = buffersFor(codeTileOf(f) || f.src), p = ref.slice(2);
+    const note = reg.get(p)?.info().note || (reg.waiting(p) ? 'proposed' : undefined);
+    return { label: base(p), icon: 'file', note, title: note ? `${p} — ${note}` : p };
   }
+  if (ref === ASSIST) return { label: 'Assistant', icon: 'chat', title: 'Assistant: ask about this tile\'s code, or for a change you accept in the editor' };
   if (ref.startsWith('w:')) return { label: base(ref.slice(2)), icon: 'diff', note: 'changes', title: `${ref.slice(2)} — changes not yet committed` };
   if (ref.startsWith('c:')) return { label: ref.slice(2, 9), icon: 'diff', title: `commit ${ref.slice(2)}` };
   if (ref.startsWith('pr:')) return { label: `#${ref.slice(3)}`, icon: 'branch', title: `change proposal #${ref.slice(3)}` };
@@ -215,13 +269,15 @@ function tabInfo(f, ref) {
 
 // a non-session tab's view
 function view(f, ref) {
-  const src = f.src;
-  if (ref.startsWith('f:')) return html`<bx-code-view component=${src} path=${ref.slice(2)}></bx-code-view>`;
+  // the active session's target as a property, so the panel's Dev API tag follows it
+  if (ref === 'deploy') return html`<bx-deployments component=${f.src} .frame=${f} .target=${sessionTarget(f._sessions[f._active])}></bx-deployments>`;
+  const src = codeTileOf(f);
+  if (!src) return nothing; // a deployment's frame, its tile not known yet
+  if (ref.startsWith('f:')) return html`<bx-code-view component=${src} path=${ref.slice(2)} assist></bx-code-view>`;
   if (ref.startsWith('w:')) return html`<bx-code-diff component=${src} rev="" path=${ref.slice(2)}></bx-code-diff>`;
   if (ref.startsWith('c:')) return html`<bx-code-diff component=${src} rev=${ref.slice(2)}></bx-code-diff>`;
   if (ref.startsWith('pr:')) return html`<bx-pr-view target=${src} n=${ref.slice(3)} .ask=${(spec) => f._ask(spec)}></bx-pr-view>`;
-  // the active session's target as a property, so the panel's Dev API tag follows it
-  if (ref === 'deploy') return html`<bx-deployments component=${src} .frame=${f} .target=${sessionTarget(f._sessions[f._active])}></bx-deployments>`;
+  if (ref === ASSIST) return html`<bx-assist component=${src} .host=${assistHost(src)}></bx-assist>`;
   return nothing;
 }
 
@@ -413,6 +469,7 @@ function toolsTpl(f) {
     ${t('files', 'Files', 'folder', "Files — the tile's code; a file opens in the focused pane", ide.side === 'files')}
     ${t('changes', 'Changes', 'diff', 'Changes — not yet committed, and the history', ide.side === 'changes')}
     ${t('prs', 'PRs', 'branch', "Change proposals — patches other tiles' agents suggested for this one", ide.side === 'prs', f._prCount || 0)}
+    ${t(ASSIST, 'Assist', 'chat', 'Assistant — ask about the code, or for a change you accept in the editor', focusA === ASSIST)}
     ${hasLayout(f) ? t('deploy', 'Deploy', 'deploy', "Deployments — this tile's", focusA === 'deploy') : nothing}
     <span class="grow"></span>
     ${t('logs', 'Logs', 'list', "Logs — the backend's output, along the bottom", ide.dock.open)}
@@ -432,9 +489,9 @@ function sideTpl(f) {
       @bx-pr-count=${(e) => { f._prCount = e.detail?.n | 0; }}>
     <div class="shead"><span>${SIDE_TITLE[s]}</span><span class="grow"></span>
       <button class="ib" title="hide the panel" aria-label="hide the panel" @click=${() => sideTool(f, null, true)}><bx-icon name="chevron-left"></bx-icon></button></div>
-    <div class="sbody">${s === 'files' ? html`<bx-code-tree component=${f.src}></bx-code-tree>`
-      : s === 'changes' ? html`<bx-code-changes component=${f.src}></bx-code-changes>`
-      : html`<bx-pr-list target=${f.src}></bx-pr-list>`}</div>
+    <div class="sbody">${!codeTileOf(f) ? nothing : s === 'files' ? html`<bx-code-tree component=${codeTileOf(f)}></bx-code-tree>`
+      : s === 'changes' ? html`<bx-code-changes component=${codeTileOf(f)}></bx-code-changes>`
+      : html`<bx-pr-list target=${codeTileOf(f)}></bx-pr-list>`}</div>
   </aside>`;
 }
 
@@ -466,11 +523,18 @@ const scrollStrip = (e) => {
 // opens its tab here, the tabs' words follow the editor's, and a file whose
 // tab closed is written out and let go once no view shows it.
 function bindBuffers(f) {
-  const reg = buffersFor(f.src);
+  const tile = codeTileOf(f);
+  if (!tile) return;
+  const reg = buffersFor(tile);
   if (f._bufReg !== reg) {
     f._bufOff?.();
     f._bufReg = reg;
-    reg.setOpener((path) => { if (f.isConnected && f._bufReg === reg) openRef(f, `f:${path}`); });
+    // a proposal's file opens beside the Assistant (openRef); false: it couldn't (the window has no room)
+    reg.setOpener((path) => {
+      if (!f.isConnected || f._bufReg !== reg) return false;
+      openRef(f, `f:${path}`);
+      return !!M.paneOf(f._ide, `f:${path}`);
+    });
     const off = reg.on('change', () => { if (!f.isConnected || f._bufReg !== reg) off(); else f.requestUpdate(); });
     f._bufOff = off;
   }
@@ -490,7 +554,8 @@ export function ideBody(f) {
   const placed = new Map();
   for (const r of panes) { const a = ide.panes[r.id]?.active; if (a && M.isSession(a)) placed.set(a, r); }
   const ordered = [...panes].sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1))); // a stable DOM order: a pane's view never moves
-  return html`<div class=${`ide${f._narrow ? ' narrow' : ''}`}>
+  // the editor's Ctrl/Cmd+L and a file's Assistant button (bx-assist-open)
+  return html`<div class=${`ide${f._narrow ? ' narrow' : ''}`} @bx-assist-open=${(e) => openAssist(f, e.detail || {})}>
       ${toolsTpl(f)}${sideTpl(f)}
       <div class="center">
         <div class="panes">
@@ -520,6 +585,7 @@ export function ideTestApi(f) {
     get tree() { return JSON.parse(JSON.stringify(f._ide.tree)); },
     openTool: (id) => tool(f, id),
     openFile: (path) => openRef(f, `f:${path}`),
+    openAssist: (detail) => openAssist(f, detail || {}),
     open: (ref, pane) => openRef(f, ref, pane),
     close: (ref) => closeRef(f, ref),
     split: (dir = 'row', pane = f._ide.focus) => splitPane(f, pane, dir),

@@ -15,7 +15,9 @@
  *     Ctrl/Cmd+S saves now (and never reaches the shell's own Ctrl/Cmd+S);
  *     Ctrl/Cmd+K edits the selection with the assistant, where one is
  *     registered (code-buffers.js setInlineProvider); Ctrl/Cmd+L sends the
- *     selection to it (`bx-assist-open`). The text lives in a buffer of the
+ *     selection to it (`bx-assist-open`). With `assist` (the tile window
+ *     sets it), the head has an Assistant button that asks for the
+ *     Assistant beside the file (`bx-assist-open` {component, path}). The text lives in a buffer of the
  *     window (code-buffers.js) while its tab is open, so a tab switch keeps
  *     unsaved text, undo and a pending proposal. Without the editor's
  *     modules (they load with the first file) it shows the file read-only,
@@ -79,6 +81,10 @@ const editCss = css`
   .head .auto { flex: none; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: var(--bx-muted, #A3A6B6);
     font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
   .head .auto input { margin: 0; font: inherit; color: inherit; accent-color: var(--bx-accent, #8C9BFF); }
+  .head .ask { flex: none; display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; height: 22px; padding: 0 6px; margin-right: -6px;
+    border: 0; border-radius: var(--bx-radius, 2px); background: transparent; color: var(--bx-muted, #A3A6B6); cursor: pointer;
+    font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+  .head .ask:hover { color: var(--bx-text, #E9EAF0); background: var(--bx-hover, #2A2B34); }
   .ed { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .ed > .cm-editor { flex: 1; min-height: 0; }
   .ed[hidden] { display: none; }
@@ -104,6 +110,7 @@ export class BxCodeView extends LitElement {
   static properties = {
     component: { type: String },
     path: { type: String },
+    assist: { type: Boolean }, // the head offers the Assistant (bx-assist-open): the tile window, which answers it
     _file: { state: true },   // the plain view's file (no editor modules): {content|binary|truncated|size}
     _err: { state: true },
     _gone: { state: true },   // the file isn't in the work tree (deleted, renamed, never there)
@@ -236,6 +243,11 @@ export class BxCodeView extends LitElement {
       </div>`;
   }
 
+  // the head's Assistant button: the window opens the Assistant beside this file
+  _askAssist() {
+    this.dispatchEvent(new CustomEvent('bx-assist-open', { bubbles: true, composed: true, detail: { component: this.component, path: this.path } }));
+  }
+
   _conflict() {
     const c = this._buf?.conflict;
     if (!c) return nothing;
@@ -263,6 +275,8 @@ export class BxCodeView extends LitElement {
         <span class=${`stat ${w.tone}`} data-save=${b?.machine?.state || ''}>${w.text}</span>
         ${b?.writable ? html`<label class="auto" title="Save about a second after you stop typing; off: ${IS_MAC ? 'Cmd' : 'Ctrl'}+S saves">
           <input type="checkbox" .checked=${b.autosave} @change=${(e) => this._ed.setAutosave(e.target.checked)}>Autosave</label>` : nothing}
+        ${this.assist ? html`<button class="ask" data-act="assist" title=${`Ask the Assistant about this file (${IS_MAC ? 'Cmd' : 'Ctrl'}+L sends the selection)`}
+          @click=${() => this._askAssist()}><bx-icon name="chat"></bx-icon>Assistant</button>` : nothing}
       </div>
       ${this._conflict()}
       ${this._err ? html`<div class="main"><span class="err"><bx-icon name="error"></bx-icon>${this._err}</span></div>`

@@ -14,9 +14,10 @@
 import { launcherItems, openHistory, resumeHistory, notOffered } from '/vendor/frame-launcher.js';
 import { deployTestApi, hasLayout } from '/vendor/frame-deploy.js';
 import { legacyOf } from '/vendor/frame-ide.js';
-import { ideLayout, ideTestApi } from '/vendor/frame-ide-view.js';
+import { ideLayout, ideTestApi, codeTileOf } from '/vendor/frame-ide-view.js';
 import { aboutHome } from '/vendor/frame-home.js';
-import { buffersFor, setInlineProvider } from '/vendor/code-buffers.js';
+import { buffersFor, setInlineProvider, inlineProvider } from '/vendor/code-buffers.js';
+import { realInline, registerInline } from '/vendor/frame-assist.js';
 
 // The layouts open(layout) takes (the shell's tile menu): 'deployments'
 // once the tile's deployments state has loaded (frame-deploy.js hasLayout);
@@ -30,11 +31,13 @@ const elOf = (f, sel, t) => (t ? f.renderRoot.querySelector(`${sel}[data-key="${
 // the window's buffers (code-buffers.js) list it — read and driven by its
 // own methods; a proposal staged as the assistant would stage one; and a
 // fake inline provider that streams the pieces it is given, so the passes
-// need no model.
+// need no model — or the real one (D287: the connector's, frame-assist.js),
+// which the window registers with its first file.
 const proposalResults = new Map();
 const inlineCalls = [];
+const regOf = (f) => buffersFor(codeTileOf(f) || f.src);
 function editorApi(f, path) {
-  const b = () => buffersFor(f.src).get(path);
+  const b = () => regOf(f).get(path);
   return {
     get open() { return !!b(); },
     get text() { return b()?.text() ?? null; },
@@ -65,16 +68,21 @@ function editorApi(f, path) {
 function codeTestApi(f) {
   return {
     editor: (path) => editorApi(f, path),
-    get open() { return buffersFor(f.src).open(); },
-    get active() { return buffersFor(f.src).active(); },
-    read: (path, proposed) => buffersFor(f.src).read(path, { proposed: !!proposed }),
+    get open() { return regOf(f).open(); },
+    get active() { return regOf(f).active(); },
+    get tile() { return codeTileOf(f); }, // the tile the code tools read (a deployment's frame: its tile)
+    read: (path, proposed) => regOf(f).read(path, { proposed: !!proposed }),
     // buffers.propose(path, content, {label}); its answer, once every chunk is decided, in proposalResult(path)
     stageProposal(path, content, label = '') {
       proposalResults.delete(path);
-      buffersFor(f.src).propose(path, content, { label }).then((r) => proposalResults.set(path, r), (e) => proposalResults.set(path, { error: String(e?.message || e) }));
+      regOf(f).propose(path, content, { label }).then((r) => proposalResults.set(path, r), (e) => proposalResults.set(path, { error: String(e?.message || e) }));
     },
     proposalResult: (path) => proposalResults.get(path) ?? null,
-    // setInlineProvider with a fake that yields `pieces` one every `ms` (null: none registered)
+    // which inline provider the editor asks: 'real' (the connector's), 'fake', or 'none'
+    get inline() { const p = inlineProvider(); return !p ? 'none' : p === realInline() ? 'real' : 'fake'; },
+    // the connector's provider back in place (after fakeInline); resolves once it is
+    realInline: () => registerInline().then(() => { if (realInline()) setInlineProvider(realInline()); return !!realInline(); }),
+    // setInlineProvider with a fake that yields `pieces` one every `ms` (null: none registered; realInline puts the real one back)
     fakeInline(pieces, ms = 40) {
       inlineCalls.length = 0;
       setInlineProvider(pieces ? async function* fake(a) {

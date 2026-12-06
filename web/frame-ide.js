@@ -12,11 +12,14 @@
 // A tab is a ref:
 //   s:<ref>   a session (a shell or an agent; <ref> is the session's stable
 //             `ref`, which outlives a restart's new key)
-//   f:<path>  a file, read-only
+//   f:<path>  a file, in the editor (read-only for whoever may not write it)
 //   w:<path>  a file's changes not yet committed
 //   c:<rev>   a commit's changes
 //   pr:<n>    a change proposal
 //   deploy    the tile's Deployments
+//   assist    the tile's Assistant (D287): opened beside the pane in focus
+//             (openBeside), and the tabs it or a list opens go beside it
+//             rather than over it (openAway)
 // Every edit returns a new layout (lit sees the change); none touches the
 // sessions themselves — sync() fits the layout to them.
 //
@@ -28,13 +31,14 @@ export const SIDE_TOOLS = ['files', 'changes', 'prs'];
 export const DOCK_H = 200;
 const MAX_PANES = 12, MAX_TABS = 48, MAX_DEPTH = 12;
 const R_MIN = 0.1, R_MAX = 0.9;
+const BESIDE_R = 0.58; // a pane opened beside another (openBeside, openAway): the file's side a little wider than the Assistant's
 
 const clampR = (r) => (Number.isFinite(Number(r)) && r !== null && r !== '' ? Math.min(R_MAX, Math.max(R_MIN, Number(r))) : 0.5);
 const isPane = (n) => !!n && typeof n.pane === 'string';
 
 export const isSession = (ref) => typeof ref === 'string' && ref.startsWith('s:');
 export const sessionRef = (t) => (t?.ref ? `s:${t.ref}` : null);
-const REF_RE = /^(s:[\w-]{1,64}|f:.{1,1024}|w:.{1,1024}|c:[0-9a-fA-F]{4,64}|pr:\d{1,9}|deploy)$/;
+const REF_RE = /^(s:[\w-]{1,64}|f:.{1,1024}|w:.{1,1024}|c:[0-9a-fA-F]{4,64}|pr:\d{1,9}|deploy|assist)$/;
 
 export function emptyIde() {
   return { tree: { pane: 'p1' }, panes: { p1: { tabs: [], active: null } }, focus: 'p1', side: null, dock: { open: false, h: DOCK_H }, n: 2 };
@@ -109,6 +113,39 @@ export function openTab(ide, ref, id = ide.focus) {
   p.tabs.splice(i < 0 ? p.tabs.length : i + 1, 0, ref);
   p.active = ref;
   out.focus = pid;
+  return out;
+}
+
+// openBeside(ide, ref, id?): a tab already open is shown where it is;
+// otherwise it opens in a new pane to the right of pane `id` (default: the
+// focused one), which gets the focus — or in that pane itself when it has
+// no tab (or the window holds as many panes as it may). The Assistant opens
+// so, beside the file it is asked about.
+export function openBeside(ide, ref, id = ide.focus) {
+  if (paneOf(ide, ref)) return openTab(ide, ref);
+  const pid = ide.panes[id] ? id : ide.focus;
+  if (!ide.panes[pid].tabs.length || leaves(ide.tree).length >= MAX_PANES || depthOf(ide.tree, pid) >= MAX_DEPTH) return openTab(ide, ref, pid);
+  const out = clone(ide), { id: nid, n } = freshId(out);
+  out.panes[nid] = { tabs: [ref], active: ref };
+  out.tree = swapLeaf(out.tree, pid, (leaf) => ({ dir: 'row', r: BESIDE_R, a: leaf, b: { pane: nid } }));
+  out.focus = nid; out.n = n;
+  return out;
+}
+
+// openAway(ide, ref, keep): openTab, except that a tab is never opened over
+// `keep` (the Assistant) while the focused pane shows it: it opens in the
+// pane beside instead (its neighbour in the split, else any other), or — the
+// window holding that pane alone — in a new pane to its left.
+export function openAway(ide, ref, keep) {
+  const kp = paneOf(ide, keep);
+  if (paneOf(ide, ref) || !kp || ide.focus !== kp || ide.panes[kp].active !== keep) return openTab(ide, ref);
+  const other = sibling(ide.tree, kp) ?? leaves(ide.tree).find((id) => id !== kp);
+  if (other) return openTab(ide, ref, other);
+  if (depthOf(ide.tree, kp) >= MAX_DEPTH) return openTab(ide, ref);
+  const out = clone(ide), { id: nid, n } = freshId(out);
+  out.panes[nid] = { tabs: [ref], active: ref };
+  out.tree = swapLeaf(out.tree, kp, (leaf) => ({ dir: 'row', r: BESIDE_R, a: { pane: nid }, b: leaf }));
+  out.focus = nid; out.n = n;
   return out;
 }
 

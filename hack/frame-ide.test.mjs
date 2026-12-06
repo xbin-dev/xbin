@@ -4,11 +4,13 @@
 // splits), panes close into their neighbour, dividers clamp, the layout
 // follows the sessions, the rects cover the area, and the window pref round
 // trips — sessions by server id, never a Deployments tab or a session still
-// starting — read from an older frame's fields and written for them.
+// starting — read from an older frame's fields and written for them; the
+// Assistant opens beside the pane in focus, and tabs open beside it rather
+// than over it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyIde, leaves, paneOf, allTabs, openTab, activate, focusPane, closeTab, split, drop, closePane, setRatio,
-  setSide, setDock, sync, rects, toPref, fromPref, fromLegacy, legacyOf, isSession } from '../web/frame-ide.js';
+  setSide, setDock, sync, rects, toPref, fromPref, fromLegacy, legacyOf, isSession, openBeside, openAway } from '../web/frame-ide.js';
 
 const shape = (ide) => leaves(ide.tree).map((id) => `${id}${ide.focus === id ? '*' : ''}[${ide.panes[id].tabs.map((t) => (t === ide.panes[id].active ? `(${t})` : t)).join(' ')}]`).join(' ');
 const two = () => sync(emptyIde(), ['s:a', 's:b']);
@@ -146,4 +148,36 @@ test('an older frame\'s fields: read into the layout, and written from it', () =
   assert.deepEqual(legacyOf(setSide(emptyIde(), 'files')), { layout: 'code', beside: true, paneW: 55 });
   assert.deepEqual(legacyOf(setDock(emptyIde(), true)), { layout: 'logs', beside: true, paneW: 55 });
   assert.deepEqual(allTabs(two()), ['s:a', 's:b']);
+});
+
+test('the Assistant opens beside the pane in focus, once; then it is shown where it is', () => {
+  let ide = openTab(activate(two(), 'p1', 's:a'), 'f:main.go');
+  ide = openBeside(ide, 'assist');
+  assert.equal(shape(ide), 'p1[s:a (f:main.go) s:b] p2*[(assist)]', 'a new pane on the right, focused');
+  assert.equal(ide.tree.dir, 'row');
+  assert.ok(ide.tree.r > 0.5 && ide.tree.r < 0.7, 'the file\'s side a little wider');
+  const again = openBeside(focusPane(ide, 'p1'), 'assist');
+  assert.equal(shape(again), 'p1[s:a (f:main.go) s:b] p2*[(assist)]', 'open already: focused, no second pane');
+  assert.equal(shape(openBeside(emptyIde(), 'assist')), 'p1*[(assist)]', 'an empty pane takes it');
+  // from the pane of a split: beside that pane, the split kept
+  ide = openBeside(split(openTab(two(), 'f:a.go'), 'p1', 'col'), 'assist', 'p1');
+  assert.equal(shape(ide), 'p1[s:a (s:b)] p3*[(assist)] p2[(f:a.go)]');
+  assert.equal(JSON.stringify(toPref(ide, () => null).panes.p3), '{"tabs":["assist"],"active":"assist"}', 'kept in the pref');
+  assert.equal(shape(fromPref(toPref(ide, () => null), () => null)), 'p3*[(assist)] p2[(f:a.go)]', 'and read back (the sessions\' pane, empty, goes)');
+});
+
+test('a tab never opens over the Assistant while its pane is in focus: beside it instead', () => {
+  let ide = openBeside(openTab(two(), 'f:main.go'), 'assist');
+  ide = openAway(ide, 'f:util.go', 'assist');
+  assert.equal(shape(ide), 'p1*[s:a f:main.go (f:util.go) s:b] p2[(assist)]', 'in the pane beside, which gets the focus');
+  ide = openAway(ide, 'w:x.go', 'assist');
+  assert.equal(shape(ide), 'p1*[s:a f:main.go f:util.go (w:x.go) s:b] p2[(assist)]', 'focus elsewhere: as openTab');
+  ide = openAway(activate(ide, 'p2', 'assist'), 'f:main.go', 'assist');
+  assert.equal(shape(ide), 'p1*[s:a (f:main.go) f:util.go w:x.go s:b] p2[(assist)]', 'open already: shown where it is');
+  // the Assistant alone in the window: the file opens in a new pane on its left
+  const alone = openAway(openTab(emptyIde(), 'assist'), 'f:a.go', 'assist');
+  assert.equal(shape(alone), 'p2*[(f:a.go)] p1[(assist)]');
+  // the Assistant in a pane with other tabs, not shown: as openTab
+  const behind = openAway(activate(openTab(openTab(emptyIde(), 'assist'), 'f:b.go'), 'p1', 'f:b.go'), 'f:c.go', 'assist');
+  assert.equal(shape(behind), 'p1*[assist f:b.go (f:c.go)]');
 });
