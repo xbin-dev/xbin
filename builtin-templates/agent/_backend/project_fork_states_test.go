@@ -154,7 +154,7 @@ func TestForkStillCreatingWaits(t *testing.T) {
 	if w := callAs(t, fx.mux, asAlice, "GET", fmt.Sprintf("/runs/%d/task", run), nil); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &tw) != nil {
 		t.Fatalf("GET task: %d %s", w.Code, w.Body)
 	}
-	if tw.WS != wsPreparing || tw.State != taskPreparing || tw.Column != colQueued || tw.Step != forkMaking || tw.Fork {
+	if tw.WS != wsPreparing || tw.State != taskPreparing || tw.Column != colWorking || tw.Step != forkMaking || tw.Fork {
 		t.Fatalf("the task while its sandbox is made: ws %s state %s column %s step %q fork %v", tw.WS, tw.State, tw.Column, tw.Step, tw.Fork)
 	}
 

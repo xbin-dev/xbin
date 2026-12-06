@@ -10,6 +10,16 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-06
+
+- **Agent template: a task whose workspace has just become ready is no longer
+  in Needs you.** Between its workspace turning ready and its first turn
+  starting, a task's run is at rest with nothing to show, and the board put it
+  in Needs you. It now stays in Working (state `working`) until its first turn
+  ends; `preparing` (the workspace being made) is in Working too, not Queued.
+  Real waits (a question, an approval, a sign-in, a failure, a block on a
+  person) still derive `needs-you`.
+
 ## 2026-12-05
 
 - app tunnel: the iroh sidecar is built with `pin-project-lite` 0.2.19 (its
