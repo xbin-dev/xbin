@@ -255,6 +255,42 @@ async function codeEdit(browser) {
     const act = await fr(page, T, (f) => f.code.active);
     check(act?.path === 'main.go' && act.selection.text === 'compute()' && act.cursor.line === 4, `buffers.active(): the focused file, its selection and cursor (${JSON.stringify(act)})`);
 
+    // ---- autocomplete: the language's own, and the words of the other open files ----
+    const items = async () => view(page).evaluate((el) => [...el.shadowRoot.querySelectorAll('.cm-tooltip-autocomplete li')].map((li) => li.textContent));
+    const m2 = (await ed(page, 'main.go')).text;
+    await edDo(page, 'main.go', 'select', [m2.length]);
+    await page.keyboard.type('fun');
+    const fromGo = await until(async () => { const l = await items(); return l.length ? l : null; }, 'Go\'s completions', 5000);
+    check(!!fromGo && fromGo.some((x) => x.startsWith('func')), `Go's own completions (${JSON.stringify(fromGo)})`);
+    await page.keyboard.press('Escape');
+    await page.keyboard.type(' termi');
+    const fromNotes = await until(async () => { const l = await items(); return l.length ? l : null; }, 'other files\' words', 5000);
+    check(!!fromNotes && fromNotes.some((x) => x.startsWith('terminal')), `a word of another open file, notes.md (${JSON.stringify(fromNotes)})`);
+    await page.keyboard.press('Enter');
+    const m3 = (await ed(page, 'main.go')).text;
+    check(m3.endsWith('fun terminal'), 'Enter takes it');
+    await edDo(page, 'main.go', 'select', [m2.length, m3.length]);
+    await page.keyboard.press('Backspace');
+    check((await ed(page, 'main.go')).text === m2, 'and the pass takes it out again');
+    await edDo(page, 'main.go', 'flush');
+
+    // ---- unsaved text is not lost: closing its tab, leaving the page (autosave off) ----
+    await view(page).locator('.head .auto input').click();
+    await toEnd(page, 'main.go');
+    await page.keyboard.type('// before closing the tab\n');
+    await sleep(1300);
+    check(!onDisk('main.go').includes('before closing the tab'), 'autosave off: not written yet');
+    await fr(page, T, (f) => f.ide.close('f:main.go'));
+    check(!!(await until(async () => (onDisk('main.go').includes('// before closing the tab') ? true : null), 'written on close', 8000)), 'closing the tab writes what wasn\'t saved');
+    await openFile(page, 'main.go');
+    await toEnd(page, 'main.go');
+    await page.keyboard.type('// before leaving the page\n');
+    await sleep(300);
+    await page.goto(`${URL}/api/xbin/whoami`);
+    check(!!(await until(async () => (onDisk('main.go').includes('// before leaving the page') ? true : null), 'written on leaving', 8000)), 'leaving the page writes what wasn\'t saved (a keepalive request), with no question asked for a small file');
+    await openShell(page);
+    await page.request.fetch(`${URL}/api/xbin/prefs/editor`, { method: 'PUT', data: { autosave: true } });
+
     // ---- the phone's width ----
     await closeTile(page, T);
   } finally {

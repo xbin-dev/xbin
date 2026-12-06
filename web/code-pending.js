@@ -26,6 +26,7 @@
  */
 import { StateField, StateEffect, Facet, Prec, EditorState } from '/vendor/cm/state.js';
 import { EditorView, Decoration, WidgetType, showPanel, keymap } from '/vendor/cm/view.js';
+import { highlightInto } from '/vendor/code-cm.js';
 
 export const stage = StateEffect.define();
 export const restream = StateEffect.define();
@@ -137,7 +138,7 @@ class ChunkWidget extends WidgetType {
     const c = this.c, box = el('div', `cm-pend ${c.group === 'i' ? 'inline' : 'proposal'}`);
     box.dataset.chunk = String(c.id);
     const text = shownText(c, this.sep);
-    if (text || c.kind === 'inline') box.append(el('pre', 'cm-pend-new', text || ' '));
+    if (text || c.kind === 'inline') { const pre = el('pre', 'cm-pend-new'); highlightInto(pre, text || ' ', view.state); box.append(pre); }
     const bar = el('div', 'cm-pend-bar');
     const what = c.error ? `The edit stopped: ${c.error}` : c.streaming ? 'Writing…'
       : c.group === 'i' ? `The assistant's edit: ${this.mod}+Enter accepts, Esc rejects` : !text ? 'Proposed: delete these lines' : c.from === c.to ? 'Proposed: add these lines' : 'Proposed change';
@@ -155,7 +156,7 @@ class ChunkWidget extends WidgetType {
     // streaming: only the text grows, so keep the box (no flicker)
     const pre = dom.querySelector('pre.cm-pend-new');
     if (!pre || !this.c.streaming || !dom.querySelector('[data-act="stop"]')) return false;
-    pre.textContent = shownText(this.c, this.sep) || ' ';
+    highlightInto(pre, shownText(this.c, this.sep) || ' ', view.state);
     dom.dataset.chunk = String(this.c.id);
     return true;
   }

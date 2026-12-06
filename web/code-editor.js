@@ -98,6 +98,7 @@ export class FileBuffer {
     if (had instanceof FileBuffer && !had.dead) return Promise.resolve(had);
     const k = `${component}\n${path}`;
     if (!opening.has(k)) {
+      if (!file) return Promise.resolve(null); // let go meanwhile: the caller reads the file again
       const p = (async () => {
         const b = new FileBuffer(component, path, reg);
         await b._init(file);

@@ -17,11 +17,11 @@ import {
   EditorView, keymap, lineNumbers, highlightActiveLineGutter, highlightSpecialChars, drawSelection, dropCursor,
   rectangularSelection, crosshairCursor, highlightActiveLine, gutter, GutterMarker, Decoration, WidgetType, ViewPlugin,
 } from '/vendor/cm/view.js';
-import { indentOnInput, bracketMatching, syntaxHighlighting, StreamLanguage, indentUnit, HighlightStyle } from '/vendor/cm/language.js';
+import { indentOnInput, bracketMatching, syntaxHighlighting, StreamLanguage, indentUnit, HighlightStyle, language } from '/vendor/cm/language.js';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '/vendor/cm/commands.js';
 import { searchKeymap, highlightSelectionMatches, search } from '/vendor/cm/search.js';
 import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, completeAnyWord } from '/vendor/cm/autocomplete.js';
-import { tags as t } from '/vendor/cm/lezer-highlight.js';
+import { tags as t, highlightTree } from '/vendor/cm/lezer-highlight.js';
 import { diffLines, lineMarks, hunkAt, editOf } from '/vendor/code-lines.js';
 
 const UI = 'var(--bx-font-ui, 400 13px/18px "Instrument Sans", system-ui, sans-serif)';
@@ -126,6 +126,29 @@ export const highlighter = HighlightStyle.define([
   { tag: t.invalid, class: 'tk-bad' },
 ]);
 
+/**
+ * highlightInto(el, text, state): text that isn't in the document — a
+ * proposal's lines, what HEAD had — into el, highlighted in the file's
+ * language as the document is (plain past 20 000 characters, or without one).
+ */
+export function highlightInto(el, text, state) {
+  el.textContent = '';
+  const lang = state.facet(language);
+  let tree = null;
+  if (lang && text.length <= 20000) { try { tree = lang.parser.parse(text); } catch { tree = null; } }
+  if (!tree) { el.textContent = text; return; }
+  let at = 0;
+  highlightTree(tree, highlighter, (from, to, cls) => {
+    if (from > at) el.append(text.slice(at, from));
+    const span = document.createElement('span');
+    span.className = cls;
+    span.textContent = text.slice(from, to);
+    el.append(span);
+    at = to;
+  });
+  if (at < text.length) el.append(text.slice(at));
+}
+
 // ---- languages: lezer packs for the common ones, stream modes for the rest ----
 const lang = (url, fn, ...args) => async () => (await import(url))[fn](...args);
 const legacy = (file, name) => async () => StreamLanguage.define((await import(`/vendor/cm/legacy/${file}.js`))[name]);
@@ -222,13 +245,15 @@ const PHRASES = {
 
 /** setup({readOnly, others, indent}): the editing setup every file tab has. */
 export function setup({ readOnly = false, others = () => [], indent = null } = {}) {
+  // one source for the editor's life: autocomplete matches a running query to its source by identity
+  const words = otherWords(others);
   return [
     lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), history(), drawSelection(), dropCursor(),
     EditorState.allowMultipleSelections.of(true), indentOnInput(), syntaxHighlighting(highlighter), bracketMatching(),
     closeBrackets(), rectangularSelection(), crosshairCursor(), highlightActiveLine(), highlightSelectionMatches(),
     search({ top: true }),
     autocompletion({ icons: false, activateOnTypingDelay: 150 }),
-    EditorState.languageData.of(() => [{ autocomplete: completeAnyWord }, { autocomplete: otherWords(others) }]),
+    EditorState.languageData.of(() => [{ autocomplete: completeAnyWord }, { autocomplete: words }]),
     keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...completionKeymap, indentWithTab]),
     EditorState.tabSize.of(4),
     EditorState.phrases.of(PHRASES),
@@ -307,7 +332,7 @@ class PeekWidget extends WidgetType {
     if (this.old != null) {
       const pre = document.createElement('pre');
       pre.className = 'cm-peek-old';
-      if (/^\s*$/.test(this.old) && !this.old.includes('\n')) { pre.classList.add('blank'); pre.textContent = 'an empty line'; } else pre.textContent = this.old;
+      if (/^\s*$/.test(this.old) && !this.old.includes('\n')) { pre.classList.add('blank'); pre.textContent = 'an empty line'; } else highlightInto(pre, this.old, view.state);
       box.append(pre);
     }
     const bar = document.createElement('div');

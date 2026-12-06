@@ -78,7 +78,7 @@ const editCss = css`
   .head .stat.danger { color: var(--bx-danger, #FF7A7A); white-space: normal; }
   .head .auto { flex: none; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: var(--bx-muted, #A3A6B6);
     font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
-  .head .auto input { margin: 0; accent-color: var(--bx-accent, #8C9BFF); }
+  .head .auto input { margin: 0; font: inherit; color: inherit; accent-color: var(--bx-accent, #8C9BFF); }
   .ed { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .ed > .cm-editor { flex: 1; min-height: 0; }
   .ed[hidden] { display: none; }
@@ -173,6 +173,7 @@ export class BxCodeView extends LitElement {
     if (!ed) { this._loadPlain(false); return; }
     const buf = await ed.FileBuffer.open(c, p, file);
     if (gen !== this._gen) return;
+    if (!buf) { this._open(); return; } // its buffer went between the look and the open: read it again
     this._ed = ed;
     this._buf = buf;
     this._bufOff = buf.onChange(() => this._bufChanged());
