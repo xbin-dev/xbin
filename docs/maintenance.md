@@ -364,7 +364,8 @@ would follow wherever the tree's writer points it (and an open blocks on a
 FIFO). In the packages and files that open those trees
 (`internal/checkpoint`, `internal/deployments`, the deployment files of
 the registry, server, broker and runner, and the broker's code API,
-`code.go` — its `nofollowScope`) every such
+`code.go`, with the editor's write, `codewrite.go` — its
+`nofollowScope`) every such
 call carries `// walk-ok: <why>` on its line or the two above (an
 xbind-owned file under `data/deployments`, say); `fsutil.OpenBeneath`/
 `OpenIn`, `os.Lstat` and `os.RemoveAll` need none. Its behavioural half
