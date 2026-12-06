@@ -92,6 +92,7 @@ const PASSES = {
   tilePrompts: {}, grantDismiss: {}, deviceTheme: {}, focusAnchor: {}, blocks: {},
   termHome: { on: ['plain', 'iso'] },
   richCopy: {}, tiled: {}, ideMove: {}, agentDocs: {}, codePanels: {}, tileIde: {},
+  codeEdit: { on: ['plain', 'light'] },
   limitsCaps: { needs: ['bigdisk'], skips: { plain: [
     /a real cap hit \(an OOM needs cgroup delegation/, // never here: test/limits drives the real OOM and quota path
     /VM sizes and tile sandbox totals: the harness xbind runs no VM backend/, // the harness enforces only the disk quota (D203)
