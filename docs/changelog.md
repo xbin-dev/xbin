@@ -39,6 +39,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   3m 10s", then "workspace ready", with a placeholder card for the starter
   task in Queued until it is made. A new field: nothing to do.
 
+- **Agent template: a task is woken by its CI result, not the person.** A
+  failing check on a task's head now always queues the task one input (the
+  failing job, step and log tail), capped by `policy.ci.maxPerDay` (then
+  `ci.stuck`); `policy.ci.autoFix` is ignored. A green settle on an idle
+  task queues one input too. A task whose PR checks are running reads
+  "awaiting CI", not Needs you, and the "stopped before finishing" judge
+  no longer flags an agent that only reports those pending checks. The
+  task brief tells it to poll its own checks and end with a result.
+
 ## 2026-12-05
 
 - app tunnel: the iroh sidecar is built with `pin-project-lite` 0.2.19 (its

@@ -442,6 +442,9 @@ func taskDerived(k *ProjectTask, status string, ci *CISummary, queued bool) (col
 		}
 		return colWorking, taskBlockedOn, b.On
 	}
+	if taskChecksPending(k, ci) { // its turn ended with its PR's checks running: it waits for them, not for a person
+		return colPR, taskCI, "ci"
+	}
 	switch k.Settle {
 	case settleCoord:
 		return colWorking, taskToSettle, "coordinator"
