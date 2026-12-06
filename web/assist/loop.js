@@ -36,6 +36,12 @@ import { makeTools, callLabel, TOOL_LIMITS } from './tools.js';
 import { editorContext, wireMessages, budgetFor } from './prompt.js';
 import { refusal } from './connector.js';
 
+/** proposedWords(paths): the turn's closing line when the model gave none — where its changes wait. */
+export function proposedWords(paths) {
+  const names = paths.length > 3 ? `${paths.length} files` : paths.join(paths.length === 2 ? ' and ' : ', ');
+  return `Proposed changes to ${names}. Accept or reject them in the editor.`;
+}
+
 export const LOOP_LIMITS = Object.freeze({
   steps: 20, // model calls in one turn: a read-edit task takes 5 to 12; past 20 it is looping or the task wants splitting
 });
@@ -101,6 +107,7 @@ export class Assistant {
     const emit = (e) => { try { this.onEvent({ turn, ...e }); } catch { /* a view's error is not the turn's */ } };
     const usage = { prompt: 0, completion: 0, total: 0, last: null, steps: 0 };
     const end = (how) => { emit({ type: 'done', usage, ...how }); return { usage, ...how }; };
+    const proposed = new Set(); // the files this turn proposed changes to
     try {
       emit({ type: 'turn', text, attached });
       // a person who may only read the tile: the edit tools aren't offered, and the context says why
@@ -161,7 +168,8 @@ export class Assistant {
         if (ans.finish === 'length') emit({ type: 'notice', step, text: 'The answer reached the model’s length limit and was cut.' });
         if (ans.finish === 'content_filter') emit({ type: 'notice', step, text: 'The provider’s content filter stopped the answer.' });
         if (!calls.length) {
-          if (!ans.text && step === 1) emit({ type: 'notice', step, text: 'The model answered nothing.' });
+          // a model may end a turn of edits without a word (seen with real ones): the turn says where its changes are
+          if (!String(ans.text || '').trim()) emit({ type: 'notice', step, text: proposed.size ? proposedWords([...proposed]) : 'The model answered nothing.' });
           return end({});
         }
         for (let i = 0; i < calls.length; i++) {
@@ -177,7 +185,7 @@ export class Assistant {
           }
           this.history.push({ role: 'tool', id: c.id, name: c.name, content: result.content, summary: result.summary });
           emit({ type: 'tool-done', step, key: c.key, name: c.name, result });
-          if (result.proposal) emit({ type: 'proposal', step, key: c.key, ...result.proposal });
+          if (result.proposal) { proposed.add(result.proposal.path); emit({ type: 'proposal', step, key: c.key, ...result.proposal }); }
         }
         if (ac.signal.aborted) return end({ stopped: true });
       }

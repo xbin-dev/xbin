@@ -6,7 +6,7 @@
 // (pieces as they stream, a refusal in words, a stop).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FenceStripper, inlineMessages, inlineProvider, INLINE_LIMITS, INLINE_PROMPT } from '../web/assist/inline.js';
+import { FenceStripper, firstIndent, inlineMessages, inlineProvider, INLINE_LIMITS, INLINE_PROMPT } from '../web/assist/inline.js';
 import { TILE_HEADER } from '../web/assist/connector.js';
 
 const strip = (answer, opts, cut) => {
@@ -81,6 +81,22 @@ test('the provider: pieces as they stream, the fence off, the tile named, the ta
   assert.ok(!('tools' in body));
   assert.equal(seen[0].init.headers[TILE_HEADER], 'apps/x');
   assert.equal(body.messages.length, 2);
+});
+
+test('the answer’s first line keeps the selection’s indentation when the model dropped it', async () => {
+  // seen with a real model: "\tfoo()\n" selected, the answer "if x {\n\t\tfoo()\n\t}\n" — its later lines indented, its first at the margin
+  const run = (sel, pieces) => { const f = firstIndent(sel); return pieces.map(f).join(''); };
+  assert.equal(run('\tx := 1\n', ['if a {\n', '\t\tx := 1\n\t}\n']), '\tif a {\n\t\tx := 1\n\t}\n');
+  assert.equal(run('    x = 1\n', ['    y = 2\n']), '    y = 2\n', 'kept by the model: as it is');
+  assert.equal(run('x := 1\n', ['y := 2\n']), 'y := 2\n', 'a selection at the margin has none to keep');
+  assert.equal(run('', ['func f() {}\n']), 'func f() {}\n', 'an insertion: as the model wrote it');
+  assert.equal(run('\tx\n', ['', 'y\n', 'z\n']), '\ty\nz\n', 'the first piece that has text, once');
+  assert.equal(run('   \n\tx\n', ['y\n']), 'y\n', 'a selection that starts with a blank line carries none');
+  // through the provider, behind the fence filter
+  const fetch = async () => respond(sseOf(['```go\n', 'if err := run(); err != nil {\n', '\t\tlog.Fatal(err)\n\t}\n', '```']));
+  let out = '';
+  for await (const piece of inlineProvider({ fetch })({ component: 'apps/x', path: 'main.go', before: 'func main() {\n', selected: '\trun()\n', after: '}\n', instruction: 'check the error' })) out += piece;
+  assert.equal(out, '\tif err := run(); err != nil {\n\t\tlog.Fatal(err)\n\t}\n');
 });
 
 test('the provider: a refusal throws the person’s words; too long a selection is refused before any call; a stop is an AbortError', async () => {

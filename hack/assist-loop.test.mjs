@@ -12,7 +12,7 @@
 // its cap, a full storage).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Assistant, LOOP_LIMITS } from '../web/assist/loop.js';
+import { Assistant, LOOP_LIMITS, proposedWords } from '../web/assist/loop.js';
 import { SYSTEM_PROMPT, editorContext, wireMessages, budgetFor, BUDGET, CONTEXT_LIMITS, estimate, READ_ONLY } from '../web/assist/prompt.js';
 import { AssistView, FILE_WORDS } from '../web/assist/fold.js';
 import { load, save, drop, shrink, KEEP, PREFIX } from '../web/assist/store.js';
@@ -63,6 +63,27 @@ test('a turn: read, edit, then an answer — each result goes back with its call
   host.decide('main.go', 'all');
   assert.deepEqual(await prop.decided, { accepted: 'all' });
   assert.equal(a.running, false);
+});
+
+test('a turn that ends without a word says where its changes are; one with nothing to show says so', async () => {
+  // seen with a real model: the edits, then an answer of blank lines only
+  const notices = async (host, script) => {
+    const events = [];
+    await new Assistant({ tile: 'apps/x', host, chat: scriptedChat(script), onEvent: (e) => events.push(e) }).send('go');
+    return events.filter((e) => e.type === 'notice').map((e) => e.text);
+  };
+  assert.deepEqual(await notices(fakeHost({ 'main.go': GO, 'b.go': 'package main\n\nvar b = 1\n' }), [
+    { calls: [['edit_file', { path: 'main.go', old_text: 'println("Hello")', new_text: 'println("Hi")' }], ['edit_file', { path: 'b.go', old_text: 'var b = 1', new_text: 'var b = 2' }]] },
+    { text: '\n\n\n' },
+  ]), ['Proposed changes to main.go and b.go. Accept or reject them in the editor.']);
+  assert.equal(proposedWords(['a.go']), 'Proposed changes to a.go. Accept or reject them in the editor.');
+  assert.equal(proposedWords(['a', 'b', 'c', 'd']), 'Proposed changes to 4 files. Accept or reject them in the editor.');
+  // reading only, then silence: nothing was proposed, and that is said too (it was said only for a first answer)
+  assert.deepEqual(await notices(fakeHost({ 'a.txt': 'one\n' }), [{ calls: [['read_file', { path: 'a.txt' }]] }, { text: '' }]), ['The model answered nothing.']);
+  // words after the edits: no notice
+  assert.deepEqual(await notices(fakeHost({ 'main.go': GO }), [
+    { calls: [['edit_file', { path: 'main.go', old_text: 'println("Hello")', new_text: 'println("Hi")' }]] }, { text: 'Proposed.' },
+  ]), []);
 });
 
 test('several calls in one answer run in order; one tool’s error goes back as a result and the turn goes on', async () => {

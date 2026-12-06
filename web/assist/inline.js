@@ -14,7 +14,9 @@
  * A model that wraps its answer in a code fence, or says a sentence before
  * or after one, has the fence and the sentences taken off as the answer
  * streams (FenceStripper); the line ending at the selection's end follows
- * the selection's. Pure apart from fetch: hack/assist-inline.test.mjs.
+ * the selection's, and the answer's first line starts with the selection's
+ * indentation (a model often drops just that: firstIndent). Pure apart
+ * from fetch: hack/assist-inline.test.mjs.
  */
 import { connector, refusal } from './connector.js';
 
@@ -156,6 +158,25 @@ export class FenceStripper {
  * (setInlineProvider). model(component, path) → the model id to ask ('' the
  * workspace's default): the Assistant tab's pick for the tile.
  */
+/**
+ * firstIndent(selected): a filter for the answer's pieces — the first one
+ * starts with the indentation the selection's first line has, when the
+ * answer came without any. A selection that starts at the line's first
+ * character carries its indentation; a model keeps the later lines' and
+ * often drops the first's, which would move that line to the margin.
+ * Nothing selected, or a selection that starts past its line's
+ * indentation: no change.
+ */
+export function firstIndent(selected) {
+  const lead = /^[ \t]+(?=\S)/.exec(String(selected || ''));
+  let done = !lead;
+  return (piece) => {
+    if (done || !piece) return piece;
+    done = true;
+    return /^\s/.test(piece) ? piece : lead[0] + piece;
+  };
+}
+
 export function inlineProvider({ model = () => '', fetch = null } = {}) {
   return function provide({ component = '', path = '', before = '', selected = '', after = '', instruction = '', signal = null } = {}) {
     return stream({ component, path, before, selected, after, instruction, signal, model, fetch });
@@ -172,6 +193,7 @@ async function* stream({ component, path, before, selected, after, instruction, 
   if (signal) { if (signal.aborted) ac.abort(); else signal.addEventListener('abort', onAbort, { once: true }); }
   const sel = String(selected || '');
   const strip = new FenceStripper({ endNL: sel ? /\n*$/.exec(sel)[0].length : null, keepFences: FENCE.test(sel.split('\n')[0] || '') });
+  const indent = firstIndent(sel);
   const queue = [];
   let done = false, failed = null, wake = null, any = false;
   const poke = () => { const w = wake; wake = null; if (w) w(); };
@@ -180,9 +202,9 @@ async function* stream({ component, path, before, selected, after, instruction, 
   if (m) body.model = m;
   connector({ tile: component, fetch }).chat(body, {
     signal: ac.signal,
-    onEvent: (e) => { if (e.type === 'text') { const out = strip.push(e.delta); if (out) { queue.push(out); any = true; poke(); } } },
+    onEvent: (e) => { if (e.type === 'text') { const out = indent(strip.push(e.delta)); if (out) { queue.push(out); any = true; poke(); } } },
   }).then(() => {
-    const tail = strip.end();
+    const tail = indent(strip.end());
     if (tail) { queue.push(tail); any = true; }
     done = true;
     poke();
