@@ -374,6 +374,7 @@ var delegateClasses = map[string]delegateRow{
 	"POST /code/prs":        dNever(neverCode),
 	"POST /code/pr/comment": dNever(neverCode),
 	"POST /code/pr/state":   dNever(neverCode),
+	"PUT /code/file":        dNever(neverCode), // the tile window's editor: the person's own (D285)
 
 	// ---- never: the person's account, devices, sign-in ----
 	"POST /login":                        dNever(neverAccount),

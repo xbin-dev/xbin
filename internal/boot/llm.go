@@ -46,6 +46,10 @@ func (st *State) setupLLM(srv *server.Server) error {
 			return llmCallPolicy(brk)(c, u, model)
 		},
 		Edge: brk.LLMEdge, // …and a non-primary deployment uses it by the tile's edge policy
+		// a person's call for a tile they have a terminal on (the tile
+		// window's assistant, D287): attributed to the tile, its orgs'
+		// model rules asked by the Policy above, as a session key's are
+		PersonTile: brk.LLMPersonTile,
 		// an LLM key stands while its person exists, is enabled and can
 		// still open the tile it was minted for
 		KeyOwner: func(user, component string) bool {

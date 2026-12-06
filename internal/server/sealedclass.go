@@ -339,6 +339,7 @@ var sealedRules = map[string]SealedRule{
 	"DELETE /sandboxes/{name}":             {Class: SealedRefused, Query: []string{"tile"}, What: "it runs no tile sandboxes"},
 	"GET /checkpoints/{rest...}":           {Class: SealedRefused, Rest: true, What: "it has no checkpoints: its code is the xbin release's"},
 	"GET /code/file":                       {Class: SealedRefused, Query: []string{"component"}, What: "it has no source to read: its code is the xbin release's"},
+	"PUT /code/file":                       {Class: SealedRefused, Query: []string{"component"}, What: "it has no source to edit: its code is the xbin release's"},
 	"GET /code/pr":                         {Class: SealedRefused, Query: []string{"target"}, What: "it takes no change proposals: its code is the xbin release's"},
 	"GET /code/pr/series":                  {Class: SealedRefused, Query: []string{"target"}, What: "it takes no change proposals: its code is the xbin release's"},
 	"GET /code/prs":                        {Class: SealedRefused, Query: []string{"target", "from"}, What: "it takes no change proposals: its code is the xbin release's"},

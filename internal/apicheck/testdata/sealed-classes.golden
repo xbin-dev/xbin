@@ -373,6 +373,7 @@ PUT /blob/{rest...}	self	path
 PUT /branding	no-tile
 PUT /bus/subscriptions	self	body.component body.resource
 PUT /chrome	refused	body.path
+PUT /code/file	refused	?component
 PUT /cron/jobs	self	body.component body.resource
 PUT /defaults	handled
 PUT /delegate/state	no-tile

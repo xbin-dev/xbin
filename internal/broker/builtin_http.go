@@ -6,6 +6,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // builtin_http.go — xbind's own providers of http interface slots (D226). A
@@ -98,6 +99,27 @@ func (b *Broker) LLMBound(comp string) bool {
 		}
 	}
 	return false
+}
+
+// LLMPersonTile reports whether person p's own call to the LLM connector
+// may be made for tile (internal/llm's TileHeader, D287: the tile window's
+// assistant, in the person's browser): p is a person acting as themselves
+// (codeEditor: their session, app or device, or the owner token — never a
+// tile's credential, view-as, a workspace agent or an LLM key), tile is a
+// registered tile itself (not a directory in one, nor in an inert entry;
+// never a sealed component), and p has terminal level on it — what an
+// agent session there needs, and what editing its files in the tile
+// window needs (D285). The connector then holds the call to the tile's
+// org model rules and meters it to the person and the tile, as it does a
+// session key minted for them there.
+func (b *Broker) LLMPersonTile(p auth.Principal, tile string) bool {
+	if !codeEditor(p) || !util.ComponentPathOK(tile) {
+		return false
+	}
+	if t := b.Reg.TreeOf(tile); t.Tile != tile || t.Inert != nil {
+		return false
+	}
+	return p.CanTerminalTile(tile)
 }
 
 // The modes LLMEdge answers (internal/llm's EdgeFull, EdgeRead, EdgeBlock).

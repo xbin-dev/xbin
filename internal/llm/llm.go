@@ -64,6 +64,11 @@ type Options struct {
 	// text) for a non-primary deployment, by the tile's edge policy (the
 	// broker's LLMEdge). nil = every bound principal is full.
 	Edge func(p auth.Principal) (mode, why string)
+	// PersonTile reports whether person p's own call may be made for tile
+	// (TileHeader, D287): a registered tile p has terminal level on — the
+	// level an agent session there needs (the broker's LLMPersonTile). nil
+	// = none is.
+	PersonTile func(p auth.Principal, tile string) bool
 	// KeyOwner reports whether the person an LLM key is metered to still
 	// holds what it was minted under: they exist, are enabled, and (when
 	// component is not "") can still open that tile. nil = not asked.

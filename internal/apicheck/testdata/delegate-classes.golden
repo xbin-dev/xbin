@@ -374,6 +374,7 @@ PUT /blob/{rest...}	never
 PUT /branding	never
 PUT /bus/subscriptions	never
 PUT /chrome	never
+PUT /code/file	never
 PUT /cron/jobs	never
 PUT /defaults	never
 PUT /delegate/state	never

@@ -441,7 +441,7 @@ func TestDelegateNeverList(t *testing.T) {
 		"POST /term/sessions/{id}/permissions/{pid}", "POST /term/sessions/{id}/elicitations/{eid}", // answering a tile agent
 		"POST /term/sessions/{id}/options", "POST /term/sessions/{id}/restart", "PATCH /term/sessions/{id}", // …or deciding what it asks
 		"POST /lifecycle", "DELETE /agent/history/{id}", // deleting
-		"POST /create", "POST /clone", "POST /git/import", "POST /code/prs", "POST /code/pr/comment", "POST /code/pr/state", // code writes
+		"POST /create", "POST /clone", "POST /git/import", "POST /code/prs", "POST /code/pr/comment", "POST /code/pr/state", "PUT /code/file", // code writes
 		"POST /account/password", "POST /devices/enroll", "POST /devices/enroll-code", "DELETE /devices/{id}", "POST /web-ticket", // the account
 		"GET /frame-token", "POST /path-tickets", "POST /impersonate", // other identities
 		"POST /partitions/consents", "DELETE /partitions/consents", "POST /partitions/binds", // the person's own consents

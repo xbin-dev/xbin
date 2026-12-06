@@ -80,8 +80,9 @@ resources, code lives in the (read-only) source, everything else is scratch.
 ### Your source is read-only
 
 The component's own directory is bind-mounted **read-only**. A backend
-therefore **cannot modify its own code** — editing is the terminal's job (the
-editing plane, [09-terminals.md](09-terminals.md)), and at tier 2+ this is
+therefore **cannot modify its own code** — editing is the editing plane's job
+(a terminal, [09-terminals.md](09-terminals.md), or the tile window's editor,
+which a person with terminal level uses), and at tier 2+ this is
 enforced by the mount, not by convention. A self-rewriting workspace still
 self-rewrites; it just does so through the terminal/agent plane, never by a
 running backend scribbling on itself.

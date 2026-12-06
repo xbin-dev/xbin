@@ -39,6 +39,7 @@ const maxFileBytes = 512 << 10
 func (b *Broker) registerCode(srv *server.Server) {
 	srv.RegisterAPI("GET /code/tree", b.apiCodeTree)
 	srv.RegisterAPI("GET /code/file", b.apiCodeFile)
+	srv.RegisterAPI("PUT /code/file", b.apiCodeFileWrite) // the tile window's editor (codewrite.go, D285)
 	srv.RegisterAPI("GET /git/log", b.apiGitLog)
 	srv.RegisterAPI("GET /git/diff", b.apiGitDiff)
 	srv.RegisterAPI("GET /git/activity", b.apiGitActivity)
@@ -317,6 +318,11 @@ func (b *Broker) apiCodeTree(w http.ResponseWriter, r *http.Request) {
 // whoever could write the tile's directory chose any file xbind can read,
 // and whoever may read the tile's code was handed it. A link that stays
 // inside the tile (CLAUDE.md -> AGENTS.md) still reads.
+//
+// Beside content: rev (the bytes' SHA-256, also the answer's strong ETag:
+// If-None-Match answers 304) and writable (whether this caller could PUT
+// the file now, codewrite.go). at=head: the file as committed at HEAD
+// (codeFileAtHead).
 func (b *Broker) apiCodeFile(w http.ResponseWriter, r *http.Request) {
 	comp, dir, ok := b.component(w, r)
 	if !ok {
@@ -326,6 +332,15 @@ func (b *Broker) apiCodeFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rel := r.URL.Query().Get("file")
+	switch at := r.URL.Query().Get("at"); at {
+	case "":
+	case "head":
+		b.codeFileAtHead(w, r, rel, dir)
+		return
+	default:
+		server.WriteError(w, http.StatusBadRequest, "at: only head (the file as committed at HEAD), or none for the file now")
+		return
+	}
 	_, clean, err := util.SafeJoin(dir, rel)
 	if err != nil {
 		server.WriteError(w, http.StatusBadRequest, "bad file path")
@@ -359,7 +374,16 @@ func (b *Broker) apiCodeFile(w http.ResponseWriter, r *http.Request) {
 		server.WriteJSON(w, http.StatusOK, map[string]any{"path": rel, "binary": true, "size": fi.Size()})
 		return
 	}
-	server.WriteJSON(w, http.StatusOK, map[string]any{"path": rel, "content": string(data)})
+	rev := codeRev(data)
+	h := w.Header()
+	h.Set("ETag", `"`+rev+`"`)
+	h.Set("Cache-Control", "private, no-cache") // asked again every time; unchanged, it is a 304
+	if etagMatches(r.Header.Get("If-None-Match"), rev) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	server.WriteJSON(w, http.StatusOK, map[string]any{"path": rel, "content": string(data), "rev": rev,
+		"writable": b.codeWritable(auth.PrincipalOf(r), comp, clean, fi, data)})
 }
 
 // GET /git/log?component=<path>&limit=N — commits touching the component.

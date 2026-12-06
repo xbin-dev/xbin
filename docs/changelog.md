@@ -10,6 +10,44 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-06
+
+- **Code API: a tile's files are written from the tile window's editor**
+  (D285). New: `PUT /api/xbin/code/file?component=<path>&file=<rel>`
+  `{content, base}` → `{path, rev, size}`, for a person (their own
+  session, app or device, or the owner token) with **terminal** level on
+  the tile the file lies in — whoever can change the tile's code in its
+  terminal, and nobody else: never a tile's credential, a terminal's or
+  agent session's token, view-as or a workspace agent. `base` is the rev
+  last read: a file that changed since is `409 {refusal: "changed", rev}`;
+  `base: ""` creates the file and its directories (`409 {refusal:
+  "exists", rev}` over one). Written as sent (line endings kept), through
+  a temporary file renamed over it, following no link; mode bits kept, a
+  new file 0644. Refused: over 512 KiB (413), a NUL byte, a path under
+  `.git`, `.xbin`, `node_modules` or `data`, a link, FIFO or directory at
+  or on the way to the target, a tile deployment's checkpoint. A write is
+  a save like any other: the tile reloads and its backend rebuilds (a
+  failed build leaves the running backend serving), or, live reload
+  paused, it counts as drift. `GET /code/file` gains, beside `content`,
+  `rev` (the bytes' SHA-256; also the answer's strong ETag, and
+  `If-None-Match` answers 304) and `writable` (this caller could write it
+  now), and `&at=head` answers the file as committed at HEAD (`{path, at,
+  content, rev}`, or `absent` / `norepo`), read by confined git. Existing
+  members and answers are unchanged
+  ([code.md](/docs/protocol/code.md)).
+
+- **LLM connector: a person's call for a tile** (D287). A person's call
+  with `X-XBin-LLM-Tile: <tile>` — the tile window's assistant sends it —
+  is admitted when they have terminal level on that tile and agent
+  sessions are offered the connector (`sessions.agents`), whatever the
+  people switch says, and is then the tile's call for them: metered to
+  the person and the tile, held to the tile's orgs' model rules (`GET
+  /llm/v1/models` lists only what they allow; `GET /llm` answers
+  `component`). Otherwise the header changes nothing — the people switch
+  decides, the call is never metered to that tile — and the refusal says
+  why the tile didn't admit it ([llm.md](/docs/llm.md) §Who may call,
+  [protocol/llm.md](/docs/protocol/llm.md)).
+
 ## 2026-12-05
 
 - app tunnel: the iroh sidecar is built with `pin-project-lite` 0.2.19 (its

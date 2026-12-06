@@ -23,7 +23,8 @@ package broker
 //     allows (validateBinding); an owner (users.Store.SetOwner); a
 //     deployment, a checkpoint or a record (deployments.Plane.judge and
 //     its record writer); its source (component, prTarget,
-//     requireCodeRead, codeGrantAllows); a partition switch, review or
+//     requireCodeRead, codeGrantAllows, and the editor's write:
+//     apiCodeFileWrite, codeWriteRefusal); a partition switch, review or
 //     consent; a clone, a template instance, an import; an interface
 //     instance, an ingress host, a chrome flag; a single file out of its
 //     backup; a restore from an archive xbind can't authenticate.
@@ -192,6 +193,7 @@ const (
 	sealedNoGrant  = "its grants are fixed by the xbin release, and nothing is granted a call into it or its resources"
 	sealedNoOwner  = "it has no owner: workspace admins manage it"
 	sealedNoSource = "it has no source to read: its code is the xbin release's"
+	sealedNoEdit   = "it has no source to edit: its code is the xbin release's"
 	sealedNoPRs    = "it takes no change proposals: its code is the xbin release's"
 	sealedNoMode   = "its partition mode and its code are the xbin release's"
 	sealedNoReach  = "no tile reaches people's partitions of it"

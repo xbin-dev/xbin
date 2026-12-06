@@ -112,6 +112,7 @@ func boundaryReqs() map[string][]boundaryReq {
 		"POST /go-build-versions/dismiss": {{body: map[string]any{"tile": P}}},
 		"GET /code/tree":                  {{path: "/code/tree?component=" + P}},
 		"GET /code/file":                  {{path: "/code/file?component=" + P + "&path=index.html"}},
+		"PUT /code/file":                  {{path: "/code/file?component=" + P + "&file=index.html", body: map[string]any{"content": "x", "base": ""}}},
 		"GET /git/log":                    {{path: "/git/log?component=" + P}},
 		"GET /git/diff":                   {{path: "/git/diff?component=" + P}},
 		"GET /git/activity":               {{path: "/git/activity?component=" + P}},

@@ -810,7 +810,8 @@ Each backend runs in its own sandbox (namespaces + an overlay rootfs; `make dev`
 and production isolate). **Design for this — it's default-deny:**
 
 - **Filesystem:** you see the base rootfs (toolchains), your own component dir
-  (read-only at runtime — editing is the terminal's job), and your granted
+  (read-only at runtime — editing is the terminal's job, or a person's in
+  the tile window's editor), and your granted
   resource files (rw). **Not** other components' source, other vaults,
   `homes/`, or the host — they aren't mounted. Persist state in resources, not
   scattered files.
