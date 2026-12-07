@@ -21,25 +21,47 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   marker: "private-host", host}` with the sentence that names the setting,
   until a workspace admin allows the host; under `--isolate` a host that
   isn't allowed is reached through the relay (public addresses alone).
-  They still take `http://` and `git://`.
+  They still take `http://` and `git://`, ports and a credential in an
+  https address; an address whose host xbind can't read (a stray `%`, more
+  than one `@`, a host that ends in a number but isn't an IPv4 address
+  written in full) is `400` with a sentence.
 - **Imports from hosts a workspace admin allows, one by one; encrypted
   transports otherwise** (D295; [imported-tiles.md §Which
   hosts](/docs/imported-tiles.md#which-hosts)).
   - The workspace setting **`imports.allowHosts`**: host names
     (`git.corp.example`, that name alone), wildcards (`*.corp.example`),
-    addresses and ranges (`10.0.0.0/8`), at most 64. An allowed host is
-    fetched on the server's own network whatever its addresses, over http
-    and git:// too. A write replaces the list; `GET /workspace-settings`
-    shows it to admins alone. `imports.privateHosts` stays: every private
-    host.
+    addresses and ranges (`10.0.0.0/8`: an address typed inside it, never a
+    name by what it resolves to), at most 64. An allowed host is fetched on
+    the server's own network whatever its addresses, over http and git://
+    too. A write replaces the list, and is an admin's in their own session
+    or the admin tile's (never a terminal's, a coding agent's or a tile's
+    code: 403); `GET /workspace-settings` shows it to admins alone.
+    `imports.privateHosts` stays: every private host.
+  - **One strict reader of every address**: a `%` not followed by two
+    hexadecimal digits, more than one `@` before the host, a host that ends
+    in a number but isn't an IPv4 address written in full (`127.1`,
+    `2130706433`, `0x7f000001`), a non-ASCII host — refused with a
+    sentence, never dialed. A host xbind's resolver finds no address for is
+    refused where git would run on the server's own network (every ssh
+    source; https without `--isolate`) unless an admin allowed it by name.
+    ssh never reaches the server itself: loopback and the unspecified
+    addresses (`0.0.0.0`, `::`). A run on the server's network for a host
+    no admin named dials the addresses xbind checked (https and http
+    pinned for the run; an ssh run with a key xbind made connects to the
+    checked address).
   - **`http://` and `git://` sources are refused** unless the host is
     allowed (or private while every private host is): `502 unreachable`,
     `marker: "insecure"`, with the https address to use — anyone on the way
     could swap the code xbind runs.
   - A refusal of a host carries **`marker`** (`private-host`, `insecure`)
-    and **`host`** beside the sentence, on the look-ups and the acts. The
+    and **`host`** beside the sentence, on the look-ups and the acts, and a
+    check's or a fetch's recorded refusal keeps them as fields
+    (`state.check.marker`/`host`, `state.fetch.marker`/`host`), which the
+    one click reads — never a host read out of a sentence. The
     private-host sentence now ends `a workspace admin can allow imports
-    from <host> (the workspace setting imports.allowHosts).`
+    from <host> (the workspace setting imports.allowHosts).` Over ssh a
+    failure shows only what git and the ssh client say themselves, never a
+    server's banner or the far end's words.
   - Where a dialog refuses a repository on the server's own network, a
     workspace admin gets one button, **Allow imports from &lt;host&gt;**: the
     host goes on the list and the dialog looks again. The admin console's
@@ -59,15 +81,26 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   a host and path prefix), one imported tile, or a draft of yours before
   the tile exists. Secrets are sealed in the workspace vault and never
   answered, published or logged; every making, removal and use is audited.
-  - New routes: `GET /imports/signins`, `POST /imports/signins`, `DELETE
-    /imports/signins/{id}`, `POST /imports/signins/{id}/hostkey`.
+  - New routes: `GET /imports/signins` (`?all=1`: every sign-in, for
+    admins), `POST /imports/signins`, `DELETE /imports/signins/{id}` (an
+    admin removes any), `POST /imports/signins/{id}/hostkey`. A sign-in
+    whose secret was lost when the vault was set up again, or whose kept
+    record isn't one xbind wrote, is listed `lost` or `broken` with the
+    sentence in `error`, and never used; making a new one after the vault
+    was set up again works. At most 500 sign-ins in all.
   - `GET /imports/resolve`, `POST /imports`, `POST /imports/attach` and
     `POST /imports/settings` take `signin` (a draft of yours; it becomes
-    the tile's). A refusal of a host carries `needsSignIn: {host, prefix,
+    the tile's) — from your own session or the admin tile's, never a tile's
+    credential; two requests can't make tiles with one draft (`409
+    signin`). `GET /imports/resolve?tile=<path>` is a tile's own look-up
+    (its Source section's Change… form), with its own sign-in. A tile's
+    sign-in goes when the tile is deleted. A refusal of a host carries `needsSignIn: {host, prefix,
     kinds}` when a sign-in could open the repository, and `signin` when one
     was sent and refused; a changed host key answers `refusal: "host-key"`,
     a sealed vault `503 signin-unavailable`. `GET /imports` items carry
-    `signin` (metadata). The `imports` event has the op `signin`.
+    `signin` (metadata; `{kind, scope}` alone for who can't change the
+    tile's import settings). The `imports` event has the op `signin`
+    (`{kind, scope}`).
   - A tile whose sign-in the sealed vault holds back isn't failing: no
     alert, nothing backs off; `state.fetch.error` says why.
   - `bx import signin`, `key`, `signins`, `signout`, `hostkey` ([bx.md](/docs/bx.md));

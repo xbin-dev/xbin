@@ -252,7 +252,15 @@ GET    /workspace-settings        authenticated; the partitioned tiles'
                                    see a `workspace-settings` alert until
                                    the file is fixed by hand (for a switch;
                                    imports' own problem is in errors only)
-PUT    /workspace-settings        admin. {baseAutoUpdate?, partitionConsent?,
+PUT    /workspace-settings        admin; imports.allowHosts only from an
+                                   admin's own session (a cookie, a device,
+                                   the root token — not viewing as someone)
+                                   or the admin tile's frame for its person:
+                                   a tile's credential (a terminal, a coding
+                                   agent, a frame or backend of a tile with
+                                   the xbin admin grant) or a workspace agent
+                                   writing it is 403 with a sentence (the
+                                   review of 2026-12-07). {baseAutoUpdate?, partitionConsent?,
                                    credentialResetConfirm?: bool, imports?:
                                    {mode?, wait?, every?, privateHosts?:
                                    bool, allowHosts?: [host]}}: each present key

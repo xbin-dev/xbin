@@ -348,7 +348,11 @@ routes that look and on the acts alike.
 
 ### Routes that dial
 
-`GET /imports/resolve`, `POST /imports`, `POST /imports/attach` and the
+`GET /imports/resolve` (`?tile=<path>`: the look-up of that imported
+tile's Change… form, which runs with the tile's own sign-in — for someone
+who may change the tile's import settings, in their own session or through
+the admin tile's frame; never a tile's credential: 403), `POST /imports`,
+`POST /imports/attach` and the
 older `GET /git/remote-info` ([code.md](/docs/protocol/code.md)) make xbind
 talk to a git host for the caller, against an address the caller chose; so
 do `POST /imports/signins` for an ssh key and `POST
@@ -366,14 +370,34 @@ hosts](/docs/imported-tiles.md#which-hosts)):
 - any other host over https or ssh, and only where every address it has is
   public. Under `--isolate` its git runs through xbind's relay, which
   connects to public addresses alone. An ssh host that isn't allowed is
-  refused only when it is the server itself.
+  refused only when it is the server itself: a loopback address
+  (`127.0.0.0/8`, `::1`) or an unspecified one (`0.0.0.0`, `::`, which
+  Linux connects to this host), IPv4-mapped forms included.
 
 A name entry matches the source's host as typed (any case, without its port
 or a trailing dot) and no other name; `*.x` matches the names under `x`; an
-address or a range matches an address typed inside it, and a name all of
-whose addresses are inside such entries (checked when xbind looks, before
-git runs). A refused source answers `502 {refusal: "unreachable", marker,
-host}` before anything is dialed:
+address or a range matches an **address typed** inside it, never a name by
+what it resolves to (git would resolve that name again; since the review
+of 2026-12-07 a name is allowed by a name or `*.` entry alone). A run on
+the server's own network for a host no name entry names dials the
+addresses xbind checked, not what the name resolves to a moment later:
+https and http are given them for the run (`http.curloptResolve`), and an
+ssh run with a key xbind made connects to the checked address and checks
+the sign-in's host keys under the host's name.
+
+Every address is read by one strict reader before any rule judges it. An
+address it can't read whole — a `%` not followed by two hexadecimal
+digits, more than one `@` before the host (or before an scp address's
+path), a host that ends in a number but isn't an IPv4 address written in
+full (`127.1`, `2130706433`, `0x7f000001`, `0177.0.0.1`, `0`), a `%` or a
+letter outside a–z in the host — is refused with a sentence (`400
+{refusal: "address"}` on `resolve`; `400 {error}` on `GET /git/remote-info`
+and `POST /git/import`), never dialed. A run on the server's own network
+whose host xbind's resolver finds no address for is refused, `502
+{refusal: "unreachable"}`, `xbind can't find <host>: check the address. …`
+(no marker), unless a name entry names it; under `--isolate` an https run
+to such a host goes through the relay as before. A refused source answers
+`502 {refusal: "unreachable", marker, host}` before anything is dialed:
 
 | `marker` | When | `error` |
 |---|---|---|
@@ -382,7 +406,10 @@ host}` before anything is dialed:
 
 `host` is the host as an admin allows it: lower case, without its port. The
 acts (`/imports/update`, `/imports/settings`, `/imports/fetch`) answer the
-same marker when it is why; a check records the sentence alone.
+same marker when it is why; a check or a fetch records the sentence with
+the marker and the host beside it (`state.check.marker`/`host`,
+`state.fetch.marker`/`host`, cleared with the error), and a client reads the
+host to allow from those fields alone, never out of a sentence.
 
 git follows no redirect: xbind follows a moved repository's itself, hop by
 hop (D297) — the status and `Location` of its own `GET
@@ -394,11 +421,21 @@ look-up of a path that doesn't say where its repository ends may first read
 the host's `?go-get=1` page (at most 1 MiB, 10 s, its redirects under the
 same rule); a page that names a repository on a host imports may not reach
 answers `502 unreachable`. xbind's own requests carry no sign-in. No
-`error` carries text the far end wrote. `GET /git/remote-info` and `POST
+`error` carries text the far end wrote: over https git's own lines, never a
+`remote:` one; over ssh — where nothing marks the far end's lines (a
+server's banner, what the command on the far end writes) — only a line git
+or the ssh client say themselves (permission denied, host key
+verification failed, could not resolve hostname, a connection refused,
+timed out, reset or closed, no route, "Could not read from remote
+repository", a key-exchange or algorithm negotiation failure cut before the
+far end's offer), else `the repository's server answered with an error (its
+own words aren't shown)`. `GET /git/remote-info` and `POST
 /git/import` follow the host rule since D295 — the same 502 with `marker:
 "private-host"`, before anything is dialed or made, and the relay under
 `--isolate` for a host that isn't allowed — and still take `http://` and
-`git://` addresses ([code.md](/docs/protocol/code.md)).
+`git://` addresses, ports and a credential in an https address
+([code.md](/docs/protocol/code.md)); an address the strict reader can't
+read is their `400`.
 
 Each of the four is also held to this, after its own authority and before
 anything dials (D293):
@@ -442,7 +479,15 @@ path segments, uses it — the longest prefix wins), a **tile** (that
 imported tile's runs alone, for its host) or a **draft** (made by whoever
 may import a tile, before the tile exists; usable by its maker alone, by
 id, on `resolve`, `POST /imports`, `attach` and `settings`, which make it
-the tile's; it goes an hour after it was made otherwise). The run decides
+the tile's; it goes an hour after it was made otherwise). `signin=` is
+taken from the callers the sign-in routes take — a person in their own
+session, or the admin tile's frame for its person — and refused (403, the
+routes' own sentence) for a tile's credential or a workspace agent,
+whatever grant its tile holds. The request that makes a tile with a draft
+claims it at its start: a second one naming it meanwhile is `409 {refusal:
+"signin"}`, before anything is made. A tile's sign-in goes when the tile is
+deleted (at the next rescan, and whenever the store reads its file), stops
+following, or a tile is made at its path. The run decides
 from the address it dials: the draft or tile sign-in it is for when host
 and kind fit, else the workspace's longest prefix, else none (https
 anonymous; ssh with the account's own `~/.ssh` as before). Never over
@@ -450,7 +495,10 @@ anonymous; ssh with the account's own `~/.ssh` as before). Never over
 
 ```
 GET    /imports/signins            the workspace's: admins; ?tile=: who may change the tile's import settings;
-                                   drafts: their maker. [?tile=<path>] →
+                                   drafts: their maker; ?all=1: admins (every
+                                   sign-in of every scope, a deleted tile's
+                                   among them; 403 for anyone else).
+                                   [?tile=<path> | ?all=1] →
                                    {vault: "open"|"sealed"|"locked"|"plaintext",
                                    signins: [sign-in]} — with tile, that
                                    tile's; without, the workspace's (for an
@@ -493,12 +541,18 @@ POST   /imports/signins            by scope: workspace an admin, tile who may ch
                                    one takes the old one's place. 503
                                    vault-sealed / vault-locked while no secret
                                    can be kept; 409 too-many past 200
-                                   workspace sign-ins or 20 drafts of one
-                                   person; 409 not-imported for a tile that
-                                   follows no repository.
-DELETE /imports/signins/{id}       as listing it. → {signin} — remove it, whatever the vault's state. One
-                                   the caller may not act on is 404, as one
-                                   that isn't there.
+                                   workspace sign-ins, 20 drafts of one
+                                   person or 500 sign-ins in all; 400
+                                   too-large for an ssh host that presents
+                                   more or larger keys than a sign-in keeps
+                                   (32 KiB in all); 409 not-imported for a
+                                   tile that follows no repository. A sign-in
+                                   whose secrets were sealed under a vault set
+                                   up again since: making a new one replaces
+                                   the file that can't be opened.
+DELETE /imports/signins/{id}       as listing it; an admin any tile's. → {signin} — remove it, whatever the
+                                   vault's state. One the caller may not act
+                                   on is 404, as one that isn't there.
 POST   /imports/signins/{id}/hostkey  as listing it. body {fingerprints?} — an ssh sign-in's host keys:
                                    xbind scans them (it dials) and answers
                                    {signin, trusted: [host key], now: [host
@@ -525,9 +579,19 @@ A sign-in, as every answer shows it — never its secret:
   "canBePostQuantum": true,          // the host has since begun to accept the type (asked at most once a day)
   "createdAt": 1765100000000, "lastUsedAt": 1765100000000,     // Unix milliseconds
   "expiresAt": 1765103600000,        // a draft's
-  "checkedAt": 1765100000000         // when its host was last asked about post-quantum keys
+  "checkedAt": 1765100000000,        // when its host was last asked about post-quantum keys
+  "lost": true,                      // a list's finding: its secret is gone (the vault was set up again since)
+  "broken": true,                    // a list's finding: its record isn't one xbind wrote (edited by hand, damaged)
+  "error": "its secret was lost when the workspace vault was set up again: remove it and make it again"
 }
 ```
+
+`lost` and `broken` are a list's findings, never kept: such a sign-in is
+never used, and a run that would use it fails saying so (`… was lost when
+the workspace vault was set up again: make it again`, `… is broken: …`).
+Everything the store reads back is held to the bounds it was made under
+before any use (a user name, host, prefix, the host keys' known_hosts
+lines, the secret itself).
 
 **What a failed look-up says.** A refusal of a host (`resolve`, `POST
 /imports`, `attach`) gains, when they apply: `needsSignIn: {host, prefix,
@@ -545,8 +609,13 @@ it is no failure of the source: no failed check is counted, nothing backs
 off, and `state.fetch.error` says why until an admin unseals.
 
 **The `imports` event** of a tile whose sign-in changed: `signin {signin:
-{id, kind, scope, host, username?, keyType?, fingerprint?} | null, by}`, to
-the tile's write audience; never a secret.
+{kind, scope} | null, by}`, to the tile's write audience — never a secret,
+and since the review of 2026-12-07 nothing that names the sign-in or a
+person: who may change the tile's import settings reads the rest with `GET
+/imports`. **`GET /imports`' item** names `signin` in full (`{id, kind,
+scope, host, username?, keyType?, fingerprint?, canBePostQuantum?}`) to
+someone who may change the tile's import settings, `{kind, scope}` to
+every other caller its item reaches.
 
 ## The import object
 

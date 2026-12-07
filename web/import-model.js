@@ -789,7 +789,7 @@ export const PRIVATE_HOSTS = Object.freeze({
 // gets under a refusal of a private host.
 export const ALLOW_HOSTS = Object.freeze({
   title: 'Private hosts imports may reach',
-  says: 'Anyone who may import a tile can import from the hosts listed here, even when one is this server or inside its network, and over http or git:// too.',
+  says: 'Anyone who may import a tile can import from the hosts listed here, even when one is this server or inside its network, and over http or git:// too. An address or a range allows repositories typed with an address in it, never a name that resolves there: list a name by its name.',
   empty: 'None. Imports reach public hosts alone, over https or ssh.',
   field: 'Host to allow',
   placeholder: 'git.corp.example, *.corp.example, 10.0.0.0/8',

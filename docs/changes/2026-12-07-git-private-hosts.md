@@ -27,9 +27,26 @@ imported tiles, before anything is dialed or made:
   is cloned through xbind's relay, which connects to public addresses alone
   — whatever the name resolves to, and wherever the host redirects.
 
+- the host the rule judges is read by the imports' own strict reader: an
+  address it can't read whole — a `%` that isn't followed by two
+  hexadecimal digits, more than one `@` before the host (or before an scp
+  address's path), a host that ends in a number but isn't an IPv4 address
+  written in full (`127.1`, `2130706433`), a host with a `%` or a letter
+  outside a–z — is `400 {error}` with a sentence, before anything is
+  dialed or made (the review of 2026-12-07: such an address was dialed
+  past the rule). An address entry of the list (`10.0.0.0/8`) allows an
+  address typed inside it, not a name that resolves into it; and an ssh
+  address of the unspecified address (`0.0.0.0`, `::`) is the server
+  itself, as loopback is. A host xbind's resolver finds no address for is
+  refused where git would run on the server's own network — an ssh
+  address, or any address without `--isolate` — with `xbind can't find
+  <host>: …`, unless an admin allowed it by name (a `.local` or a
+  container's name only the server's own name service knows).
+
 Unchanged: they still take `http://` and `git://` addresses (imported
-tiles take those only from an allowed host), they still follow a redirect
-as git does, and a public host or an allowed one works as before.
+tiles take those only from an allowed host), ports and a credential in an
+https address, they still follow a redirect as git does, and a public host
+or an allowed one works as before.
 
 ## Who's affected
 

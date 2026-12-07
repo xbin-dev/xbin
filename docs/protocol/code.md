@@ -157,7 +157,13 @@ GET    /git/remote-info            xbin:writer. ?url=<git-url> → {defaultBranc
                                    --isolate a host that isn't allowed is
                                    reached through the relay (public
                                    addresses alone). It still takes http://
-                                   and git:// addresses.
+                                   and git:// addresses, ports and a
+                                   credential in an https address; one
+                                   whose host xbind can't read (a stray %,
+                                   more than one @, a host that ends in a
+                                   number but isn't an IPv4 address
+                                   written in full) is 400 with a sentence,
+                                   never dialed.
 POST   /git/import                 same authority as /create on the
                                    resolved path. body {url, path?, ref?,
                                    owner?} — clone a
