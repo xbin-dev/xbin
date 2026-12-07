@@ -84,6 +84,10 @@ const (
 const (
 	OpImportManage Op = "import/manage" // installing a version, rolling back, holding, settings, stop following
 	OpImportCheck  Op = "import/check"  // asking the source what it publishes now
+	// OpImportAttach makes an existing tile follow a repository (D292,
+	// import_attach.go): POST /imports/attach asks MayAttachImport, and its
+	// deploy carries the act to the swap.
+	OpImportAttach Op = "import/attach"
 )
 
 // rule is a row of the authority table: who may do an act.
@@ -176,6 +180,10 @@ var acts = map[Op]act{
 
 	OpImportManage: {what: "managing an imported tile's updates", rule: ruleManager, grows: true, frame: true, imp: impFree},
 	OpImportCheck:  {what: "checking an imported tile for updates", rule: ruleWrite, imp: impFree},
+	// A person's own session only: the admin tile's frame doesn't make a tile
+	// follow a repository. Open on a tile without a record (the act opts it
+	// in), and refused by the lock on a tile that already follows one.
+	OpImportAttach: {what: "following a git repository", rule: ruleManager, grows: true, optIn: true, imp: impTile},
 }
 
 // refinements lists the Ops a route may be judged as instead of its own,

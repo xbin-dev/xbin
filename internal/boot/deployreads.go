@@ -334,7 +334,11 @@ func (a *deploymentsAPI) getLog(w http.ResponseWriter, r *http.Request) {
 	if e == nil {
 		e = a.readGate(pr, t, deployments.OpLog)
 	}
-	if e == nil && !t.active() {
+	id, idErr := queryInt(q.Get("id"), 0)
+	// A tile without a record has no log — but the deploy that makes it
+	// follow a repository is asked for by its id while it runs, and after it
+	// failed and left the tile without one (deployments.AttachDeploy, D292).
+	if e == nil && !t.active() && !(idErr == nil && id > 0 && a.dp.AttachDeploy(t.c.Path, int64(id))) {
 		e = noRecord(t.c.Path, http.StatusConflict)
 	}
 	own := "" // a non-primary deployment's own principals read its entries only
@@ -349,7 +353,6 @@ func (a *deploymentsAPI) getLog(w http.ResponseWriter, r *http.Request) {
 	if e == nil && dep != "" && !a.dp.HasDeployment(t.c.Path, dep) {
 		e = noDeployment(t.c.Path, dep)
 	}
-	id, idErr := queryInt(q.Get("id"), 0)
 	wait, waitErr := queryInt(q.Get("wait"), 0)
 	limit, limitErr := queryInt(q.Get("limit"), 50)
 	before, beforeErr := queryInt(q.Get("before"), 0)

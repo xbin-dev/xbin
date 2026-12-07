@@ -384,6 +384,8 @@ func TestDeployAuthzMatrix(t *testing.T) {
 			cells: []azCell{
 				{op: deployments.OpEdge}, {op: deployments.OpLimits, dep: "dev"}, {op: deployments.OpSeed, dep: "dev"},
 				{op: deployments.OpVaultCopy, dep: "dev"}, {op: deployments.OpPurge}, {op: deployments.OpPurge, protected: true},
+				// following a repository (D292): a protected primary doesn't stop it, the admin tile's frame doesn't do it
+				{op: deployments.OpImportAttach, dep: "main"}, {op: deployments.OpImportAttach, dep: "main", protected: true},
 			},
 			want: plus(map[string]string{azGAdminWS: azOK, azGManager: azOK, azGTerm: azManager, azGToken: azSession,
 				azGPerson: azManager, azGOwnLow: azSession, azGCred: azSession, azGViewAs: azReadOnly}, azFrameReasons(azSession)),

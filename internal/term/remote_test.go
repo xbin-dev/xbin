@@ -58,10 +58,11 @@ func gitConfigEnv(env []string) []string {
 }
 
 // covers D119c D119g T20 SC-WORKTREE — a session opened while its tile has a
-// deployment record gets the fetch-only `xbin-deploy` remote as two more
-// GIT_CONFIG_* pairs after today's two (GIT_CONFIG_COUNT=4, the fetch
-// refspec +refs/heads/deploy/*:refs/deploy/*, the URL on the gateway host
-// naming the session's own tile), and its env is otherwise its zero-state
+// deployment record gets the fetch-only `xbin-deploy` remote as three more
+// GIT_CONFIG_* pairs after today's two (GIT_CONFIG_COUNT=5, the fetch
+// refspecs +refs/heads/deploy/*:refs/deploy/* and, for an imported tile's
+// import/main (D292), +refs/heads/import/*:refs/import/*, the URL on the
+// gateway host naming the session's own tile), and its env is otherwise its zero-state
 // twin's. A zero-state tile, a tile that opted out, a tile whose record is
 // gone while its store stays on disk, a session on another tile, and a
 // session with no API token or no URL keep exactly today's pairs (none
@@ -87,16 +88,17 @@ func TestFetchRemoteInjection(t *testing.T) {
 	}
 	withRemote := func(url, remoteURL string) []string {
 		return []string{
-			"GIT_CONFIG_COUNT=4",
+			"GIT_CONFIG_COUNT=5",
 			"GIT_CONFIG_KEY_0=url." + url + "/.insteadOf", "GIT_CONFIG_VALUE_0=http://xbin/",
 			"GIT_CONFIG_KEY_1=http." + url + "/.extraHeader", "GIT_CONFIG_VALUE_1=Authorization: Bearer TERMTOKEN",
 			"GIT_CONFIG_KEY_2=remote.xbin-deploy.url", "GIT_CONFIG_VALUE_2=" + remoteURL,
 			"GIT_CONFIG_KEY_3=remote.xbin-deploy.fetch", "GIT_CONFIG_VALUE_3=+refs/heads/deploy/*:refs/deploy/*",
+			"GIT_CONFIG_KEY_4=remote.xbin-deploy.fetch", "GIT_CONFIG_VALUE_4=+refs/heads/import/*:refs/import/*",
 		}
 	}
 
-	// Record-bearing tiles: four pairs; everything else is the twin's env,
-	// with the count raised and the two pairs appended last.
+	// Record-bearing tiles: five pairs; everything else is the twin's env,
+	// with the count raised and the three pairs appended last.
 	for _, c := range []struct {
 		tile      string
 		relay     bool
@@ -121,7 +123,7 @@ func TestFetchRemoteInjection(t *testing.T) {
 		want := append([]string(nil), base...)
 		for i, e := range want {
 			if e == "GIT_CONFIG_COUNT=2" {
-				want[i] = "GIT_CONFIG_COUNT=4"
+				want[i] = "GIT_CONFIG_COUNT=5"
 			}
 		}
 		want = append(want, withRemote(c.effURL, c.remoteURL)[5:]...)

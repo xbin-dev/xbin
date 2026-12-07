@@ -578,12 +578,11 @@ func TestImportLockedTile(t *testing.T) {
 	check("reassign the primary", OpPrimary, &PrimaryRequest{Tile: calTile, Deployment: "staging", Confirm: ConfirmDataStays})
 
 	// nothing follows, or is captured from, a work tree that was never filled
+	// (an add that reads it fills it first: import_seed_test.go)
 	for name, r := range map[string]struct {
 		op  Op
 		req any
 	}{
-		"add from the work tree":     {OpAdd, &AddRequest{Tile: calTile, Deployment: "dev"}},
-		"add, attached":              {OpAdd, &AddRequest{Tile: calTile, Deployment: "dev", Attach: true}},
 		"resume onto a non-primary":  {OpResume, &ResumeRequest{Tile: calTile, Deployment: "staging"}},
 		"deploy the work tree to it": {OpDeploy, &DeployRequest{Tile: calTile, Deployment: "staging"}},
 	} {
@@ -717,9 +716,14 @@ func TestDetachImport(t *testing.T) {
 			t.Errorf("%s is still there", p)
 		}
 	}
+	// the directory was never filled: stop following filled it, so the tile
+	// it leaves is one with files (D292, import_seed_test.go has the rest)
 	comp := mustComp(t, f, calTile)
-	if comp.Imported || comp.Unfilled || !comp.Kept || !strings.Contains(comp.ManifestErr, "serving the pinned primary") {
-		t.Errorf("the registry's component after detaching: imported %v kept %v error %q — a tile whose main is pinned and whose work tree is empty", comp.Imported, comp.Kept, comp.ManifestErr)
+	if comp.Imported || comp.Unfilled || comp.Kept || comp.ManifestErr != "" {
+		t.Errorf("the registry's component after detaching: imported %v kept %v error %q — a tile whose main is pinned and whose work tree holds what it runs", comp.Imported, comp.Kept, comp.ManifestErr)
+	}
+	if b, err := os.ReadFile(filepath.Join(f.root, calTile, "index.html")); err != nil || string(b) != "<h1>v1</h1>\n" {
+		t.Errorf("the tile's directory after detaching: index.html %q, %v", b, err)
 	}
 	if _, ok := f.p.ImportOf(calTile); ok || len(f.p.Imports()) != 0 {
 		t.Error("the tile still lists as imported")

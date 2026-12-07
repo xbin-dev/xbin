@@ -371,11 +371,12 @@ var delegateClasses = map[string]delegateRow{
 	"DELETE /agent/history/{id}":                  dNever(neverDelete),
 
 	// ---- never: a tile's life, code writes ----
-	"POST /lifecycle":  dNever(neverDelete),
-	"POST /create":     dNever(neverCode),
-	"POST /clone":      dNever(neverCode),
-	"POST /git/import": dNever(neverCode),
-	"POST /imports":    dNever(neverCode), // an imported tile is made by a plan line a person approves, never by a call (D288)
+	"POST /lifecycle":      dNever(neverDelete),
+	"POST /create":         dNever(neverCode),
+	"POST /clone":          dNever(neverCode),
+	"POST /git/import":     dNever(neverCode),
+	"POST /imports/attach": dNever(neverCode), // nor does a tile that exists start following a repository by a call (D292)
+	"POST /imports":        dNever(neverCode), // an imported tile is made by a plan line a person approves, never by a call (D288)
 	// an imported tile's update, roll back, settings, stop following and a
 	// version fetched for its diff: plan lines a person approves (D291)
 	"POST /imports/update":   dNever(neverCode),

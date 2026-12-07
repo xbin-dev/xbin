@@ -465,6 +465,8 @@ func (b *Broker) Register(srv *server.Server) {
 	b.registerTileLimits(srv) // GET/POST/DELETE /limits, POST /limits/dismiss (D203; tilelimits_api.go)
 	b.registerTileNames(srv)  // GET /tile-names, POST /tile-names/assign|release (tilenames.go)
 	b.registerImports(srv)    // GET /imports/resolve, POST /imports, GET /imports (imports.go)
+	// POST /imports/attach (imports_attach.go, D292)
+	b.registerImportAttach(srv)
 	b.delegateHides = srv.DelegateHides
 	// the notice that names the workspace agent's page (agentpagealert.go; server.AgentPageDismissRoute)
 	b.agentPage = srv

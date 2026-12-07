@@ -46,12 +46,21 @@ type importSwap struct {
 	by        string
 	hold      *ImportHold
 	clearHold bool
+	// attach is the import a tile that wasn't imported gets with this swap
+	// (import_attach.go), nil for an install of an import that exists; was is
+	// what main's pointer held when that attach was asked for (nil: it
+	// followed the work tree), which the swap finds unchanged or refuses.
+	attach *ImportRecord
+	was    *string
 }
 
 // apply moves r's import to the installed version. It refuses a tile that
 // stopped following meanwhile, or follows another source now: the version
 // isn't that import's.
 func (s *importSwap) apply(p *Plane, r *Record) error {
+	if s.attach != nil {
+		return s.applyAttach(p, r)
+	}
 	im := r.Import
 	switch {
 	case im == nil:
@@ -68,6 +77,40 @@ func (s *importSwap) apply(p *Plane, r *Record) error {
 	case s.clearHold:
 		im.Hold = nil
 	}
+	return nil
+}
+
+// applyAttach gives r the import of an attach, in the commit that puts its
+// version on main: live reload leaves main when it followed it (the work
+// tree keeps its files, and stays where another deployment follows it), and
+// main's entry is stamped as a first opt-in stamps it. It refuses a record
+// that isn't as the attach found it: a tile that follows a repository by
+// now, a primary that moved, a main whose code moved.
+func (s *importSwap) applyAttach(p *Plane, r *Record) error {
+	main := util.MainDeployment
+	d := r.Deployments[main]
+	switch {
+	case r.Import != nil:
+		return &Error{Status: http.StatusConflict, Kind: KindState, Refusal: RefusalImported,
+			Msg: r.Tile + " started following " + r.Import.Spec + " meanwhile: nothing was installed"}
+	case d == nil || r.Primary != main:
+		return moved(r.Tile)
+	case (d.Checkpoint == nil) != (s.was == nil), d.Checkpoint != nil && *d.Checkpoint != *s.was:
+		return moved(r.Tile)
+	}
+	at := p.stamp()
+	if d.Checkpoint == nil {
+		if r.LiveReload != main { // a record that validates never says so
+			return moved(r.Tile)
+		}
+		r.LiveReload, r.LastLiveReload, r.LiveReloadSince = "", main, &Stamp{At: at, By: s.by}
+	}
+	if d.Created == "" {
+		d.Created, d.By = at, s.by
+	}
+	im := s.attach.clone()
+	im.Current.At, im.Seeded.At = at, at
+	r.Import = im
 	return nil
 }
 
@@ -159,6 +202,7 @@ func (p *Plane) InstallImport(ctx context.Context, tile string, f gitsrc.Fetched
 			return 0, opError(tile, err)
 		}
 		p.publishRecord(tile, rec, by, []string{"import"})
+		p.syncView(ctx, tile, rec) // import/main moves to the version, though no file did (import_chain.go)
 		return 0, nil
 	}
 	if tail := p.tail(tile, main); tail != nil {

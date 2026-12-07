@@ -174,6 +174,59 @@ POST   /imports/detach             a tile manager, in their own session. body {t
                                    tile whose main is pinned, and the usual
                                    rules apply from then. 409 busy while an
                                    update is being installed.
+POST   /imports/attach             a tile manager, in their own session. body {tile, source, follow?:
+                                   {kind, name?}, policy?: {mode?, wait?},
+                                   dryRun?, expect?, seq?} — make an existing
+                                   tile follow a repository, in place: its main
+                                   runs the source's version from then on and
+                                   updates with it; its path, data, secrets,
+                                   grants, deployments and files stay (D292).
+                                   source, follow and policy are POST
+                                   /imports'. dryRun: true answers {dryRun,
+                                   source, version, checkpoint, same, changed?,
+                                   impact, seq, note?, notes}: checkpoint is
+                                   the version's (recorded, so GET
+                                   /deployments/diff shows what differs — only
+                                   named for a tile without deployments); same
+                                   is true when its files are exactly what
+                                   main runs now, false when they differ
+                                   (changed: how many files), and null with a
+                                   note for a tile without deployments, which
+                                   has no checkpoint to compare and gets none
+                                   from a dry run; impact is a deploy's
+                                   (code, pausesLiveReload, reloads,
+                                   partition); seq is the record's. The act
+                                   answers {deploy, item, notes}: deploy is the
+                                   id of the deploy that puts the version on
+                                   main (how import; 0 when main already ran
+                                   that very checkpoint, pinned), item the
+                                   tile's GET /imports item once it follows —
+                                   at once for a tile without a backend, null
+                                   while a backend's deploy runs: follow it
+                                   with GET /deployments/log?tile=&id=&wait=.
+                                   The record changes once, where the deploy's
+                                   swap commits: main pinned, live reload off
+                                   main when it followed it (it stays on
+                                   another deployment), and import with
+                                   seeded: {commit: "", at, by} — the tile's
+                                   own files, adopted. A deploy that doesn't go
+                                   through leaves the tile as it was, a tile
+                                   without deployments included. expect (the
+                                   dry run's checkpoint) and seq refuse an act
+                                   on anything else (409); on a protected
+                                   primary both are required (400). Refusals
+                                   {error, refusal?}: resolve's own; 403 for
+                                   anyone but a tile manager in their own
+                                   session, judged before anything dials out;
+                                   409 imported (it follows a repository
+                                   already); 409 for a tile whose primary isn't
+                                   main, workspace chrome, a holder of an xbin
+                                   grant and a name with '+' (none could have
+                                   an editable deployment); 400 not-a-tile; 409
+                                   isolation; 400 uses with missing; 409 while
+                                   tile deployments are switched off. 403 for a
+                                   read-only session. 501 on an xbind without a
+                                   git source. Never a workspace agent's call.
 ```
 
 Every act answers 404 `not-imported` for a tile that isn't imported — to
@@ -203,8 +256,60 @@ other fields):
 ```
 
 Times are RFC 3339. `current` is the commit main runs; it moves only when a
-deploy of another commit of the source has swapped in. Fields a later xbind
-adds are kept by this one through every rewrite.
+deploy of another commit of the source has swapped in. `seeded` says the
+tile's directory holds files: `commit` is the version xbind filled it from,
+or `""` for a tile that existed before it followed a repository, whose own
+files were kept (adopted). Fields a later xbind adds are kept by this one
+through every rewrite.
+
+## Changing an imported tile
+
+For people: [imported-tiles.md §Changing an imported
+tile](/docs/imported-tiles.md#changing-an-imported-tile).
+
+- **The editable deployment fills the directory.** `POST /deployments/add`
+  that reads the work tree (no `from`, `from: "work-tree"`, `attach: true`
+  or `newBranch`) on an imported tile without `seeded` first writes the
+  files of the version main runs into the tile's directory, as a git
+  repository on branch `main` whose tip is that version's import commit,
+  commits `import.seeded`, and then adds the deployment
+  ([deployments.md](/docs/protocol/deployments.md)). A dry run carries
+  `impact.fills: "<spec>@<version>"` and writes nothing. A directory that
+  holds anything answers **409** `{error, refusal: "not-empty"}`, naming
+  up to five entries. Nothing dials out.
+- **`import/main`.** The tile's checkpoint remote (`GET
+  /checkpoints/<tile>.git/…`, the sessions' `xbin-deploy`) serves
+  `refs/heads/import/main`: the import commit of the version main runs. An
+  import commit is the commit a fetch of the source writes for a version —
+  author and committer `xbin import <import@xbin.invalid>` at the upstream
+  commit's date, message `Import <spec>@<short>`, the upstream subject, and
+  the trailers `Xbin-Import-Source`, `Xbin-Import-Commit` and
+  `Xbin-Import-Folder` — with one parent: the import commit of the version
+  main ran before it (none for the first). The same versions in the same
+  order make the same commit ids everywhere. A roll back moves
+  `import/main` back to the older version's commit.
+- **`GET /imports` items gain `workTree`** for a caller who may write the
+  tile: `{seeded, adopted?}` in the listing of every import — the record's
+  word, nothing computed — and with `?tile=` the standing, computed on
+  request: `{seeded, adopted?, linked, base?: {commit, tag?, subject?,
+  committed?}, ahead, behind, dirty, error?}`. `linked`: an import commit
+  is an ancestor of the work tree's HEAD, so `git merge import/main` is an
+  ordinary merge (false for an adopted tree until it is linked once with
+  `git merge --allow-unrelated-histories import/main`); `base`: the
+  version of the newest import commit behind HEAD; `ahead`: commits HEAD
+  has that the import doesn't; `behind`: versions the import installed
+  since `base` (each count stops at 100); `dirty`: files git tracks hold
+  changes that aren't committed, which is what `bx import upstream` stops
+  for (files git doesn't track don't count). `error` says why the rest
+  couldn't be read
+  (the directory is no repository, git took too long). Without `seeded`
+  the object is `{seeded: false}`.
+- **`POST /imports/attach`** publishes the `imports` event `imported` when
+  the tile follows (`data: {op, by, deploy, version}`), as an import does.
+- **Stop following** an import whose directory was never filled fills it
+  first, as the editable deployment does; a directory that holds anything
+  refuses it with the same **409** `not-empty`, and the tile keeps
+  following.
 
 ## What the rest of the API answers for an imported tile
 
@@ -222,11 +327,12 @@ adds are kept by this one through every rewrite.
   removing and operating the tile's other deployments, its data and
   settings, and a partition mode's switch.
 - **Nothing is deployed from its directory while that was never filled.**
-  `POST /deployments/add` with no `from` (or `from: "work-tree"`, or
-  `attach: true`), a deploy, a reload now, a resume or an attach that
-  would run or capture the directory answer **409** `{error, refusal:
-  "imported"}`; `add` with `from: "primary"` gives the tile a second
-  deployment of the commit main runs.
+  A deploy, a reload now, a resume or an attach that would run or capture
+  the directory answer **409** `{error, refusal: "imported"}`. `POST
+  /deployments/add` is how it is filled: with no `from` (or `from:
+  "work-tree"`, `attach: true`, `newBranch`) it fills the directory first
+  (above); with `from: "primary"` it gives the tile a second deployment of
+  the commit main runs and fills nothing.
 - **`GET /deployments?tile=`** carries the record's `import` for the write
   audience; a reader gets `{spec, url, folder, follow, current: {commit,
   tag?, subject, committed}}`. A deploy of a commit of the source is in the
