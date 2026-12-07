@@ -111,6 +111,7 @@ type captured struct {
 	mu   sync.Mutex
 	argv [][]string
 	env  [][]string
+	net  []confine.Net
 }
 
 func capture(r *Remote) *captured {
@@ -119,6 +120,7 @@ func capture(r *Remote) *captured {
 		c.mu.Lock()
 		c.argv = append(c.argv, append([]string(nil), cmd.Argv...))
 		c.env = append(c.env, append([]string(nil), cmd.Env...))
+		c.net = append(c.net, cmd.Net)
 		c.mu.Unlock()
 		return confine.Run(ctx, cmd)
 	}
@@ -287,6 +289,21 @@ func TestTokenSignInNeverLeaks(t *testing.T) { // not parallel: it captures the 
 	}
 	if !attached {
 		t.Error("no run had the host's credential helper")
+	}
+	// a run that dials nothing (reading the stage) never has one
+	local := 0
+	for i, n := range runs.net {
+		if n != confine.NetNone {
+			continue
+		}
+		local++
+		all := strings.Join(runs.argv[i], "\x00") + strings.Join(runs.env[i], "\x00")
+		if strings.Contains(all, "credential.https") || strings.Contains(all, envSecret) || len(leaks(all, forms)) > 0 {
+			t.Errorf("a run that dials nothing has the sign-in: %q", runs.argv[i])
+		}
+	}
+	if local == 0 {
+		t.Error("the test saw no run that dials nothing")
 	}
 	if l := leaks(logs.String(), forms); len(l) > 0 {
 		t.Errorf("a log line carries the secret: %s", logs.String())
