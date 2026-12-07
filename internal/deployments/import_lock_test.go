@@ -34,6 +34,8 @@ var lockTable = map[Op]lockWant{
 	OpRunNow: {}, OpPurge: {}, OpBranch: {}, OpBranchClear: {},
 	// the import's own acts
 	OpImportManage: {}, OpImportCheck: {},
+	// following a repository: a tile that follows one already is refused
+	OpImportAttach: {onMain: true, onOther: true},
 }
 
 // covers D288 — the lock, walked over every act of the package. On a tile

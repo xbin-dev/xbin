@@ -258,7 +258,8 @@ func TestShipDarkClosesOnlyGrowth(t *testing.T) {
 func TestZeroStateAcceptsOnlyOptIns(t *testing.T) {
 	pl := azPlane()
 	// purging a checkpoint too: the store outlives an opt-out (05-model §2)
-	optIn := map[Op]bool{OpPause: true, OpAdd: true, OpProtect: true, OpUnprotect: true, OpPurge: true}
+	// following a repository, the opt-in of a tile that starts to (D292)
+	optIn := map[Op]bool{OpPause: true, OpAdd: true, OpProtect: true, OpUnprotect: true, OpPurge: true, OpImportAttach: true}
 	zero := Subject{Tile: "apps/crm", Deployment: "main"}
 	for _, op := range MutatingActs() {
 		_, err := pl.Authorize(azAda, op, zero)
