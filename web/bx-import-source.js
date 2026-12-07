@@ -517,6 +517,11 @@ export class BxImportSource extends LitElement {
       <span class="btns">${close}</span></span>`;
   }
 
+  // a failed check whose sentence the Sign-in row says already, with its act: no second box of the same words
+  _saidBySignIn(v) {
+    return v?.kind === 'checkFailed' && ['needed', 'refused', 'hostkey', 'sealed'].includes(this._siRow?.state);
+  }
+
   _siRowHtml(r) {
     if (!r) return nothing;
     return html`<span class="k">${r.label}</span>
@@ -611,7 +616,7 @@ export class BxImportSource extends LitElement {
         ${v.more.length ? html`<button class="btn quiet" data-act="more" aria-haspopup="menu" ?disabled=${this._busy}
           @click=${(e) => this._more(e)}>${M.WORDS.more}<bx-icon class="caret" name="caret-down"></bx-icon></button>` : nothing}</div>
       <div class="kv">${v.rows.map((r) => html`${this._row(r)}${r.id === (v.rows.some((x) => x.id === 'folder') ? 'folder' : 'repo') ? this._siRowHtml(this._siRow) : nothing}`)}</div>
-      ${this._box(v.box, v.kind)}
+      ${this._saidBySignIn(v) ? nothing : this._box(v.box, v.kind)}
       ${v.note ? html`<p class="note">${v.note}</p>` : nothing}
       ${this._err ? html`<div class="err" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>${this._hint(M.adminLine(this._err, this._admin), M.hostToAllow({ ...(this._errAt || {}), error: this._err }, this._admin))}` : nothing}
       <div class="said" aria-live="polite">${this._said}</div>
@@ -624,7 +629,7 @@ export class BxImportSource extends LitElement {
       get view() {
         const v = el._view;
         if (!v) return null;
-        return { kind: v.kind, rows: v.rows.map((r) => ({ id: r.id, label: r.label, text: M.plain(r.parts), subject: r.subject || '', sub: M.plain(r.sub), hint: r.hint || '', action: r.action?.label || '' })),
+        return { kind: v.kind, boxShown: !!v.box && !el._saidBySignIn(v), rows: v.rows.map((r) => ({ id: r.id, label: r.label, text: M.plain(r.parts), subject: r.subject || '', sub: M.plain(r.sub), hint: r.hint || '', action: r.action?.label || '' })),
           box: v.box ? { title: v.box.title || '', text: M.plain(v.box.parts), sub: v.box.sub ? M.plain(v.box.sub) : '', hint: v.box.hint || '', allow: v.box.allow || '', actions: v.box.actions.map((a) => a.label) } : null,
           more: v.more.map((m) => m.label), note: v.note };
       },

@@ -270,6 +270,8 @@ async function importSignIn(browser) {
     await src(person.page, TILE, (s) => s.act('check'));
     r = await until(async () => { const x = await siRow(person.page, TILE); return x?.state === 'needed' ? x : null; }, 60000);
     check(!!r && /can't be read/.test(r.text) && JSON.stringify(r.actions) === '["Sign in…"]', `a check that needs a sign-in: the row says why, Sign in… (${JSON.stringify(r)})`);
+    const nv = await src(person.page, TILE, (s) => s.view);
+    check(nv?.kind === 'checkFailed' && nv.boxShown === false, `…said once: no box below repeating the sentence (${nv?.kind}, box ${nv?.boxShown})`);
     await ishot(person.page, `r2-signin-needed-${THEME}`, { fullPage: false });
     priv.requireSignIn('ana', T.three);
     await person.page.locator(`${SRC(TILE)} [data-act="signin-new"]`).click();
