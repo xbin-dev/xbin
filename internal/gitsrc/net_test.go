@@ -56,6 +56,13 @@ func TestRemoteTextIsNeverShown(t *testing.T) {
 	if !errors.Is(err, ErrUnreachable) || !strings.Contains(err.Error(), "answers with a redirect") {
 		t.Errorf("a repository that redirects: %v", err)
 	}
+	// an http address that redirects is nearly always one served over https: the sentence says what to type
+	if want := "try https://" + strings.TrimPrefix(public.URL, "http://") + "/moved/x.git."; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("an http address that redirects doesn't say %q: %v", want, err)
+	}
+	if h := httpsHint("https://example.com/acme/x"); h != "" {
+		t.Errorf("an https address got the hint: %q", h)
+	}
 	if inner.Load() != 0 {
 		t.Errorf("the redirect was followed: %d requests reached the address it named", inner.Load())
 	}

@@ -450,7 +450,9 @@ the tile which repository it comes from.
 **Stop following.** The tile keeps running the version it runs and stops
 updating: it becomes a tile like any other whose `main` is pinned, and the
 lock is gone. Resume live reload on `main` to make it a plain tile again.
-To follow the repository again, import it again.
+To follow the repository again later, make the tile follow it (**Follow a
+git repository…** in its Deploy panel, or `bx import attach <source>
+<tile>`): it keeps its path, data and grants.
 
 ## Credentials
 
