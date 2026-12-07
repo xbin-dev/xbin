@@ -160,8 +160,10 @@ POST   /imports/check              write on the tile. body {tile, install?} → 
                                    second within 30 s gets the first one's
                                    answer, unless the import was changed in
                                    between (an update or a roll back, a hold,
-                                   a resume, its settings): then it is a
-                                   check of its own.
+                                   a resume, its settings) or the hosts
+                                   imports may reach changed (D295:
+                                   imports.allowHosts, imports.privateHosts):
+                                   then it is a check of its own.
 POST   /imports/update             a tile manager, in their own session. body {tile, to?, expect?} →
                                    {deploy, item} — install a version now,
                                    whatever the wait, the mode, a failure or a

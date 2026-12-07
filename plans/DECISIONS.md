@@ -6379,6 +6379,10 @@ here: cut from the old end, never reword.
     may reach**: rows with Remove, a field with Add, xbind's sentence under
     it when it refuses one) and **Allow every private host** under it; `bx
     import hosts [add|remove <host>]` (admins; prints the list after).
+    The Source section's click checks again at once, and a check within 30
+    s of another got that one's answer (D289's sharing): a check now serves
+    later requests only while `privateHosts` and the list are what they were
+    when it ran — the harness's click got the refusal back before.
   - **The older routes follow the host rule** (point 4, BREAKING with a
     migration note). `GET /git/remote-info` and `POST /git/import` ask the
     source's `Reach` — rule 2, not rule 3 — after their authority and the
