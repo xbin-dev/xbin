@@ -1,0 +1,345 @@
+package imports
+
+// check.go — a check, the policy's decision after it, and an install: the
+// work the loop does for one import, and the person's "Check for updates".
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/xbin-dev/xbin/internal/deployments"
+	"github.com/xbin-dev/xbin/internal/gitsrc"
+)
+
+// Check asks the import's source what it publishes now (spec §4.1) and,
+// with install, applies the policy — the import's wait still counts. One
+// check per tile runs at a time: a request while one runs, or within 30 s
+// of its end, gets its answer (an install request only an install
+// check's). → the item after it, and the deploy an update started (0:
+// none). A check that couldn't reach the source is no error: the item's
+// check.error says why.
+func (s *Service) Check(ctx context.Context, tile string, install bool) (Item, int64, error) {
+	return s.check(ctx, tile, install, By)
+}
+
+func (s *Service) check(ctx context.Context, tile string, install bool, by string) (Item, int64, error) {
+	s.mu.Lock()
+	tr := s.runLocked(tile)
+	for {
+		if f := tr.checking; f != nil {
+			s.mu.Unlock()
+			select {
+			case <-f.done:
+			case <-ctx.Done():
+				return Item{}, 0, ctx.Err()
+			}
+			if f.install || !install {
+				return f.item, f.deploy, f.err
+			}
+			s.mu.Lock()
+			continue
+		}
+		if f := tr.last; f != nil && (f.install || !install) {
+			if age := s.clock.Now().Sub(f.ended); age >= 0 && age < shareFor {
+				s.mu.Unlock()
+				return f.item, f.deploy, f.err
+			}
+		}
+		break
+	}
+	f := &flight{install: install, done: make(chan struct{})}
+	tr.checking = f
+	s.jobs++
+	s.wg.Add(1)
+	s.mu.Unlock()
+	defer s.jobDone(tile, func(tr *tileRun) {
+		f.ended = s.clock.Now()
+		tr.checking, tr.last = nil, f
+		close(f.done)
+	})
+	f.item, f.deploy, f.err = s.runCheck(ctx, tile, install, by)
+	return f.item, f.deploy, f.err
+}
+
+func (s *Service) runCheck(ctx context.Context, tile string, install bool, by string) (Item, int64, error) {
+	it, ok := s.cfg.Plane.ImportOf(tile)
+	if !ok {
+		return Item{}, 0, notImported(tile)
+	}
+	src := it.Import.Source
+	heads, herr := s.heads(ctx, src)
+	now := s.clock.Now()
+	p := s.policy(it)
+	if !install { // a look changes nothing
+		st := s.snapshot(it)
+		if herr != nil {
+			st.Check.Error = remoteSentence(src, herr)
+		} else {
+			st, _ = Observe(it.Import, st, heads, now)
+		}
+		return s.itemOf(it, st, now), 0, nil
+	}
+	if herr != nil && ctx.Err() != nil {
+		return Item{}, 0, ctx.Err() // stopping: not a failure of the source
+	}
+	var ob Observation
+	it, _, fresh := s.mutate(tile, &it.Import, func(cur deployments.ImportedTile, st *State) bool {
+		st.Check.Last = stamp(now)
+		if herr != nil {
+			st.Check.Failures++
+			st.Check.Error = remoteSentence(src, herr)
+			st.Check.Next = RetryAt(now, st.Check.Failures, p.Every, s.ws, tile)
+			return true
+		}
+		*st, ob = Observe(cur.Import, *st, heads, now)
+		st.Check.Failures, st.Check.Error = 0, ""
+		if cur.Import.Follow.Kind == gitsrc.FollowPin {
+			st.Check.Next = time.Time{} // a pin is checked only by a person
+		} else {
+			st.Check.Next = NextCheck(now, p.Every, s.ws, tile)
+		}
+		return true
+	})
+	if !fresh { // what it follows changed meanwhile: this answer is of the old one
+		return s.item(tile), 0, nil
+	}
+	s.publishChecked(it, ob)
+	var deploy int64
+	var err error
+	if herr == nil {
+		deploy, err = s.decide(ctx, it, &heads, by)
+	}
+	s.retell(tile)
+	return s.item(tile), deploy, err
+}
+
+func (s *Service) publishChecked(it deployments.ImportedTile, ob Observation) {
+	st := s.snapshot(it)
+	data := map[string]any{"next": st.Check.Next}
+	if st.Check.Error != "" {
+		data["error"] = st.Check.Error
+	}
+	s.publish(it.Tile, OpChecked, data)
+	for _, e := range ob.Added {
+		s.publish(it.Tile, OpAvailable, versionData(e.Commit, e.Tag, nil))
+	}
+}
+
+// decide applies the policy to the import now: fresh is a check's answer
+// (nil after a wait's end). → the deploy an update started.
+func (s *Service) decide(ctx context.Context, it deployments.ImportedTile, fresh *gitsrc.Heads, by string) (int64, error) {
+	now := s.clock.Now()
+	p := s.policy(it)
+	st := s.snapshot(it)
+	cand, after, err := Candidate(it.Import, st, p, now, fresh, func(e Seen) (bool, error) {
+		return s.publishes(ctx, it.Tile, it.Import.Source, e.Commit)
+	})
+	if gone := dropped(st, after); len(gone) > 0 { // retracted: never installed
+		_, _, _ = s.mutate(it.Tile, &it.Import, func(_ deployments.ImportedTile, st *State) bool {
+			st.Seen = withoutCommits(st.Seen, gone)
+			return true
+		})
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
+		s.setRetry(it.Tile, now.Add(retryWait))
+		why := "couldn't make sure the newest version is still published: " + remoteSentence(it.Import.Source, err)
+		_, _, _ = s.mutate(it.Tile, &it.Import, func(_ deployments.ImportedTile, st *State) bool {
+			st.Check.Error = why
+			return true
+		})
+		return 0, nil
+	}
+	s.setRetry(it.Tile, time.Time{})
+	pl := Decide(it.Import, s.snapshot(it), p, now, cand)
+	if pl.Install == "" {
+		return 0, nil
+	}
+	return s.install(ctx, it, *cand, deployments.ImportInstall{By: by})
+}
+
+// dropped is the commits of before that after doesn't hold.
+func dropped(before, after State) map[string]bool {
+	out := map[string]bool{}
+	for _, e := range before.Seen {
+		if indexOf(after.Seen, e.Commit) < 0 {
+			out[e.Commit] = true
+		}
+	}
+	return out
+}
+
+func withoutCommits(seen []Seen, gone map[string]bool) []Seen {
+	var out []Seen
+	for _, e := range seen {
+		if !gone[e.Commit] {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// install fetches version e into the tile's stage and has the plane deploy
+// it to main (spec §4.4). It returns once the plane queued the deploy; a
+// goroutine waits for its end and records it: ok, the record's current
+// moved and seen loses it and every older version; not, failed is set and
+// the managers told. A version only a person may install becomes review
+// (the *deployments.ImportReview is returned). One install per tile at a
+// time.
+func (s *Service) install(ctx context.Context, it deployments.ImportedTile, e Seen, o deployments.ImportInstall) (int64, error) {
+	tile := it.Tile
+	s.mu.Lock()
+	tr := s.runLocked(tile)
+	if in := tr.installing; in != nil {
+		s.mu.Unlock()
+		return 0, refuse("busy", "An update of %s to %s is being installed; wait for it to finish.", tile, Version(in.Commit, in.Tag))
+	}
+	in := &Installing{Commit: e.Commit, Tag: e.Tag, By: o.By}
+	tr.installing = in
+	s.jobs++
+	s.wg.Add(1)
+	s.mu.Unlock()
+	waiting := false
+	defer func() {
+		if !waiting {
+			s.jobDone(tile, func(tr *tileRun) { tr.installing = nil })
+		}
+	}()
+	now := s.clock.Now()
+	stage, f, err := s.fetch(ctx, tile, it.Import.Source, e.Commit)
+	if err != nil {
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
+		why := remoteSentence(it.Import.Source, err)
+		if errors.Is(err, gitsrc.ErrNoFolder) { // that version isn't this tile any more: a person decides
+			s.failed(it, e, why, 0)
+			return 0, refuse("failed", "%s couldn't be installed: %s.", Version(e.Commit, e.Tag), trimStop(why))
+		}
+		s.setRetry(tile, now.Add(retryWait))
+		_, _, _ = s.mutate(tile, &it.Import, func(_ deployments.ImportedTile, st *State) bool {
+			st.Check.Error = "couldn't fetch " + Version(e.Commit, e.Tag) + ": " + why
+			return true
+		})
+		return 0, refuse("unreachable", "%s couldn't be fetched: %s. It is tried again in an hour.", Version(e.Commit, e.Tag), trimStop(why))
+	}
+	if f.Tag == "" {
+		f.Tag = e.Tag
+	}
+	s.noteSubject(it, f.Version)
+	s.publish(tile, OpInstalling, versionData(e.Commit, f.Tag, map[string]any{"by": o.By}))
+	deploy, err := s.cfg.Plane.InstallImport(ctx, tile, f, stage, o)
+	if err != nil {
+		var rv *deployments.ImportReview
+		switch {
+		case errors.As(err, &rv):
+			s.reviewed(it, Seen{Commit: e.Commit, Tag: f.Tag}, rv.Why)
+			return 0, err
+		case ctx.Err() != nil:
+			return 0, ctx.Err()
+		}
+		why := planeSentence(err)
+		s.failed(it, Seen{Commit: e.Commit, Tag: f.Tag}, why, 0)
+		return 0, refuse("failed", "%s couldn't be installed: %s.", Version(e.Commit, f.Tag), trimStop(why))
+	}
+	s.mu.Lock()
+	in.Deploy = deploy
+	s.mu.Unlock()
+	waiting = true
+	go func() {
+		defer s.jobDone(tile, func(tr *tileRun) { tr.installing = nil })
+		ok, text, err := s.cfg.Plane.WaitImport(s.ctx, tile, deploy)
+		switch {
+		case err != nil:
+			if s.ctx.Err() == nil {
+				s.log.Warn("imports: can't learn how a deploy ended; the record says it at the next look", "tile", tile, "deploy", deploy, "err", err)
+			}
+		case !ok:
+			s.failed(it, Seen{Commit: e.Commit, Tag: f.Tag}, firstLine(text), deploy)
+		default:
+			s.updated(tile, Seen{Commit: e.Commit, Tag: f.Tag}, o.By, deploy)
+		}
+	}()
+	return deploy, nil
+}
+
+// noteSubject keeps a fetched version's subject in seen (a check knows
+// commits, not their messages).
+func (s *Service) noteSubject(it deployments.ImportedTile, v gitsrc.Version) {
+	if v.Subject == "" {
+		return
+	}
+	_, _, _ = s.mutate(it.Tile, &it.Import, func(_ deployments.ImportedTile, st *State) bool {
+		i := indexOf(st.Seen, v.Commit)
+		if i < 0 || st.Seen[i].Subject == v.Subject {
+			return false
+		}
+		st.Seen[i].Subject = v.Subject
+		return true
+	})
+}
+
+func (s *Service) failed(it deployments.ImportedTile, e Seen, why string, deploy int64) {
+	now := s.clock.Now()
+	_, _, _ = s.mutate(it.Tile, &it.Import, func(_ deployments.ImportedTile, st *State) bool {
+		st.Failed = &Failed{Commit: e.Commit, Tag: e.Tag, Error: why, At: stamp(now), Deploy: deploy}
+		if st.Review != nil && st.Review.Commit == e.Commit {
+			st.Review = nil
+		}
+		return true
+	})
+	data := map[string]any{"error": why}
+	if deploy != 0 {
+		data["deploy"] = deploy
+	}
+	s.publish(it.Tile, OpFailed, versionData(e.Commit, e.Tag, data))
+	s.retell(it.Tile)
+}
+
+func (s *Service) reviewed(it deployments.ImportedTile, e Seen, why string) {
+	now := s.clock.Now()
+	_, _, _ = s.mutate(it.Tile, &it.Import, func(_ deployments.ImportedTile, st *State) bool {
+		st.Review = &Review{Commit: e.Commit, Tag: e.Tag, Why: why, At: stamp(now)}
+		if st.Failed != nil && st.Failed.Commit == e.Commit {
+			st.Failed = nil
+		}
+		return true
+	})
+	s.publish(it.Tile, OpReview, versionData(e.Commit, e.Tag, map[string]any{"why": why}))
+	s.retell(it.Tile)
+}
+
+// updated records an ok install: the plane moved the record's current, so
+// fitting the state to it drops the version and every older one; a failure
+// or review of a version no longer ahead is over.
+func (s *Service) updated(tile string, e Seen, by string, deploy int64) {
+	_, _, _ = s.mutate(tile, nil, func(_ deployments.ImportedTile, st *State) bool {
+		if st.Failed != nil && (st.Failed.Commit == e.Commit || indexOf(st.Seen, st.Failed.Commit) < 0) {
+			st.Failed = nil
+		}
+		if st.Review != nil && (st.Review.Commit == e.Commit || indexOf(st.Seen, st.Review.Commit) < 0) {
+			st.Review = nil
+		}
+		return true
+	})
+	s.publish(tile, OpUpdated, versionData(e.Commit, e.Tag, map[string]any{"by": by, "deploy": deploy}))
+	s.retell(tile)
+}
+
+func versionData(commit, tag string, more map[string]any) map[string]any {
+	d := map[string]any{"commit": commit}
+	if tag != "" {
+		d["tag"] = tag
+	}
+	for k, v := range more {
+		d[k] = v
+	}
+	return d
+}
+
+func notImported(tile string) error {
+	return refuse("not-imported", "%s isn't an imported tile.", tile)
+}
