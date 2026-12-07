@@ -219,8 +219,10 @@ tile](/docs/imported-tiles.md#changing-an-imported-tile).
   `git merge --allow-unrelated-histories import/main`); `base`: the
   version of the newest import commit behind HEAD; `ahead`: commits HEAD
   has that the import doesn't; `behind`: versions the import installed
-  since `base` (each count stops at 100); `dirty`: uncommitted changes or
-  files git doesn't ignore. `error` says why the rest couldn't be read
+  since `base` (each count stops at 100); `dirty`: files git tracks hold
+  changes that aren't committed, which is what `bx import upstream` stops
+  for (files git doesn't track don't count). `error` says why the rest
+  couldn't be read
   (the directory is no repository, git took too long). Without `seeded`
   the object is `{seeded: false}`.
 - **`POST /imports/attach`** publishes the `imports` event `imported` when

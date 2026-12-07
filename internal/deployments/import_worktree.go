@@ -4,8 +4,8 @@ package deployments
 // (D292), for the Deploy panel and `bx import status`: whether it holds
 // files, whether its history is linked to the import's, the version it was
 // last brought up to, how many commits it has that the import doesn't, how
-// many versions the import has that it doesn't, and whether it holds
-// changes nobody committed.
+// many versions the import has that it doesn't, and whether its tracked
+// files hold changes nobody committed.
 //
 // Computed when asked, never on a timer and never kept: one read of the
 // import's chain in the store (xbind's own), then three confined git runs in
@@ -55,8 +55,9 @@ type ImportWorkTree struct {
 	// MaxStandingCount.
 	Ahead  *int `json:"ahead,omitempty"`
 	Behind *int `json:"behind,omitempty"`
-	// Dirty: the work tree holds changes, or files git doesn't ignore, that
-	// aren't committed.
+	// Dirty: files git tracks hold changes that aren't committed — what `bx
+	// import upstream` stops for. Files git doesn't track don't count: a
+	// tile's folder holds xbind's own (its deps/ links) and build output.
 	Dirty *bool `json:"dirty,omitempty"`
 	// Error says why the rest couldn't be computed, in a sentence.
 	Error string `json:"error,omitempty"`
@@ -95,7 +96,7 @@ func (p *Plane) ImportWorkTree(ctx context.Context, tile string, standing bool) 
 		out.Error = "xbind couldn't read the tile's repository: " + firstLine(strings.TrimSpace(err.Error()))
 		return out, true
 	}
-	if status, err := git(4096, nil, "status", "--porcelain=v1", "--untracked-files=normal"); err == nil {
+	if status, err := git(4096, nil, "status", "--porcelain=v1", "--untracked-files=no"); err == nil {
 		dirty := strings.TrimSpace(status) != ""
 		out.Dirty = &dirty
 	} else {

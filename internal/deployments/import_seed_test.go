@@ -346,18 +346,24 @@ func TestImportMainFollowsUpdates(t *testing.T) {
 		t.Errorf("up to date: %+v (base %+v)", wt, wt.Base)
 	}
 
-	// the person commits twice and leaves a file uncommitted; a fourth version arrives
+	// the person commits twice; a file git doesn't track counts for nothing,
+	// an edit to one it tracks does; a fourth version arrives
 	f.write(calTile+"/mine.js", "export const mine = 1\n")
 	f.tileGit(calTile, "add", "mine.js")
 	f.tileGit(calTile, "commit", "-q", "-m", "Mine")
 	f.write(calTile+"/mine.js", "export const mine = 2\n")
 	f.tileGit(calTile, "commit", "-q", "-am", "Mine again")
-	f.write(calTile+"/draft.txt", "not committed\n")
+	f.write(calTile+"/build.out", "not tracked\n")
+	if wt := standing(); *wt.Dirty {
+		t.Errorf("a file git doesn't track makes the work tree dirty: %+v", wt)
+	}
+	f.write(calTile+"/mine.js", "export const mine = 3\n")
 	v4 := f.update(4, map[string]string{"index.html": "<h1>v4</h1>\n"})
 	if wt := standing(); *wt.Behind != 1 || *wt.Ahead != 2 || wt.Base.Commit != v3.Commit || !*wt.Dirty {
-		t.Errorf("two commits ahead, one version behind, a draft: %+v", wt)
+		t.Errorf("two commits ahead, one version behind, an edit not committed: %+v", wt)
 	}
-	if err := os.Remove(filepath.Join(f.root, calTile, "draft.txt")); err != nil {
+	f.tileGit(calTile, "checkout", "-q", "--", "mine.js")
+	if err := os.Remove(filepath.Join(f.root, calTile, "build.out")); err != nil {
 		t.Fatal(err)
 	}
 	f.fetchImport(calTile)
