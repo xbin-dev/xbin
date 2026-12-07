@@ -62,7 +62,9 @@ func ImportStatePath(root, tile string) string {
 	return filepath.Join(root, "data", "imports", util.TileKey(tile)+".json")
 }
 
-// Imports lists every tile an active record says is imported, by path. An
+// Imports lists every tile an active record says is imported, by path: the
+// registered ones. A record whose tile is gone (its directory was removed)
+// is a leftover of the path, and nothing is checked or installed for it. An
 // in-memory read: nothing of the workspace is walked.
 func (p *Plane) Imports() []ImportedTile {
 	var out []ImportedTile
@@ -79,6 +81,9 @@ func (p *Plane) Imports() []ImportedTile {
 func (p *Plane) ImportOf(tile string) (ImportedTile, bool) {
 	rec, _ := p.record(tile)
 	if rec == nil || rec.Import == nil {
+		return ImportedTile{}, false
+	}
+	if _, registered := p.component(tile); !registered && p.Reg != nil {
 		return ImportedTile{}, false
 	}
 	return importedTile(rec), true
@@ -104,14 +109,6 @@ func (p *Plane) ImportSummary(tile string) (ImportBrief, bool) {
 	}
 	im := rec.Import
 	return ImportBrief{Spec: im.Spec, Version: VersionName(im.Current.Version), Held: im.Hold != nil}, true
-}
-
-// Unfilled reports an imported tile whose work tree was never filled: its
-// directory holds no code, and what reads a tile's files reads the version
-// main runs instead (UnfilledRoot).
-func (p *Plane) Unfilled(tile string) bool {
-	rec, _ := p.record(tile)
-	return rec != nil && rec.Import != nil && !rec.Import.filled()
 }
 
 // UnfilledRoot is the materialized tree of the version main runs, for an

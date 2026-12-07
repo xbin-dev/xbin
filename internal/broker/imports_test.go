@@ -576,8 +576,11 @@ func TestImportOverARemovedImport(t *testing.T) {
 	if d := snapshotDiff(before, wsSnapshot(t, b.Reg.Root)); len(d) > 0 {
 		t.Errorf("a refused import over a removed one changed:\n  %s", strings.Join(d, "\n  "))
 	}
-	if it, ok := dp.ImportOf(path); !ok || it.Import.Spec != srcStatic {
-		t.Errorf("the removed tile's record isn't back: %+v %v", it, ok)
+	if rec := dp.Lookup(path).Record; rec == nil || rec.Import == nil || rec.Import.Spec != srcStatic {
+		t.Errorf("the removed tile's record isn't back: %+v", rec)
+	}
+	if _, ok := dp.ImportOf(path); ok || len(dp.Imports()) != 0 {
+		t.Error("a removed tile's leftover record lists as an imported tile")
 	}
 
 	src.unreachable = false

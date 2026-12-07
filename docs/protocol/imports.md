@@ -59,8 +59,8 @@ POST   /imports                    same authority as /create on the resolved pat
                                    primary, is pinned to a checkpoint of the
                                    source's commit (checkpoint: its id; deploy:
                                    the id of its first deploy, followed with GET
-                                   /deployments/log?id=). import is the object
-                                   below. follow chooses what it follows when
+                                   /deployments/log?tile=&id=). import is the
+                                   object below. follow chooses what it follows when
                                    the source's text doesn't (400 ref when the
                                    repository has no such branch or tag);
                                    policy is the tile's own update policy: mode

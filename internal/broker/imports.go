@@ -597,8 +597,16 @@ func (b *Broker) apiImportsCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	created, err := b.ImportPlane.CreateImport(ctx, deployments.NewImport{Tile: path, Source: src, Policy: policy, Fetched: fetched,
 		Stage: stage, By: by, Via: p.Via})
+	answered := false
+	defer func() {
+		if !answered && created != nil { // a panic before the tile started: as a refusal (tc.finish removes the rest)
+			created.Undo()
+			unown()
+		}
+	}()
 	if err != nil {
 		unown()
+		answered = true
 		var de *deployments.Error
 		switch {
 		case errors.As(err, &de) && de.Status == http.StatusBadRequest:
@@ -616,31 +624,35 @@ func (b *Broker) apiImportsCreate(w http.ResponseWriter, r *http.Request) {
 	if c, ok := b.Reg.Component(path); !ok {
 		created.Undo()
 		unown()
+		answered = true
 		refuse(http.StatusInternalServerError, "", path+" didn't register as a tile", nil)
 		return
 	} else if missing := b.missingTargets(path, c.Manifest.Uses, nil); len(missing) > 0 {
 		created.Undo()
 		unown()
+		answered = true
 		refuse(http.StatusBadRequest, "uses", missingUsesMsg(missing), map[string]any{"missing": missing})
 		return
 	}
 
-	settled = true            // the stage is the tile's from here on
 	b.forgetRemovedTile(path) // a removed tile's cron jobs, bus subscriptions, personal binds
 	if b.OnStructureChange != nil {
 		b.OnStructureChange()
 	}
 	b.Provision()
-	created.Start()
-	if b.ImportChecker != nil {
-		b.ImportChecker.Kick()
-	}
 	out := map[string]any{"path": path, "import": created.Import, "pendingGrants": b.pendingOf(path),
 		"notes": emptyIfNil(append(slices.Clone(fetched.Notes), found.notes...)), "checkpoint": created.Checkpoint, "deploy": created.Deploy}
 	if owner != "" {
 		out["owner"] = owner
 	}
+	// The tile stands from here: its stage is its own, its first deploy
+	// runs, and nothing after this takes it back.
+	settled, answered = true, true
 	tc.answer(out) // what a removed tile left there, moved aside (tilenames.go)
+	created.Start()
+	if b.ImportChecker != nil {
+		b.ImportChecker.Kick()
+	}
 	server.WriteJSON(w, http.StatusOK, out)
 }
 
