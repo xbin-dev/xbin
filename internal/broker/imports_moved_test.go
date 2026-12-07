@@ -1,9 +1,13 @@
 package broker
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/xbin-dev/xbin/internal/deployments"
+	"github.com/xbin-dev/xbin/internal/gitsrc"
 
 	"github.com/xbin-dev/xbin/internal/gitsrc/gittest"
 	"github.com/xbin-dev/xbin/internal/imports"
@@ -207,5 +211,62 @@ func TestAgentImportLineRefusedWhereTheRepositoryMoved(t *testing.T) {
 	code, body := w.do("POST", "/delegate/changesets/"+cs.ID+"/approve", `{"items":[1],"knows":["tile.import"]}`, alice)
 	if code != 409 || !strings.Contains(body, `"notes"`) {
 		t.Errorf("an approve that doesn't show notes: %d %s", code, body)
+	}
+}
+
+// movedService is an update service whose Follow it there points the
+// record at to (as the real one does once the chain checks out).
+type movedService struct {
+	ImportActs
+	b  *Broker
+	to gitsrc.Source
+}
+
+func (m movedService) FollowMoved(ctx context.Context, tile, by, to string) (imports.Item, error) {
+	it, _ := m.b.ImportPlane.ImportOf(tile)
+	moved, err := m.b.ImportPlane.(*deployments.Plane).MoveImport(ctx, tile, by, it.Import.URL, m.to)
+	return imports.Item{Tile: tile, Import: moved.Import}, err
+}
+
+func (m movedService) StayMoved(ctx context.Context, tile, by string) (imports.Item, error) {
+	it, _ := m.b.ImportPlane.ImportOf(tile)
+	return imports.Item{Tile: tile, Import: it.Import}, nil
+}
+
+// The review of 2026-12-07: a tile's own sign-in is made for one host and
+// never sent to another — following the repository to another host drops
+// it, and the answer says so; a move on the same host keeps it.
+func TestImportMovedDropsTheSignInForTheOldHost(t *testing.T) {
+	x := newSignInFx(t)
+	mallory := principalFor(t, x.st, "mallory")
+	if code, out, _ := x.do(t, x.b.apiImportsCreate, mallory, "POST", "/imports", `{"source":"`+srcStatic+`"}`, nil); code != 200 {
+		t.Fatalf("%d %v", code, out)
+	}
+	mallory = principalFor(t, x.st, "mallory")
+	code, out, _ := x.do(t, x.b.apiSignInsMake, mallory, "POST", "/imports/signins", `{"kind":"token","scope":"tile","tile":"apps/cal","secret":"x"}`, nil)
+	if code != 201 {
+		t.Fatalf("%d %v", code, out)
+	}
+	id := out["signin"].(map[string]any)["id"].(string)
+	it, _ := x.b.ImportPlane.ImportOf("apps/cal")
+	same := it.Import.Source
+	same.Spec, same.URL = "example.com/acme/cal-2", "https://example.com/acme/cal-2"
+	x.b.ImportActs = movedService{b: x.b, to: same}
+	if code, out, _ = x.do(t, x.b.apiImportsMoved, mallory, "POST", "/imports/moved", `{"tile":"apps/cal","to":"example.com/acme/cal-2"}`, nil); code != 200 || out["note"] != nil {
+		t.Fatalf("a move on the same host: %d %v", code, out)
+	}
+	if _, ok := x.store.Get(id); !ok {
+		t.Fatal("the sign-in went with a move on its own host")
+	}
+	other := same
+	other.Spec, other.URL = "git.elsewhere.example/acme/cal", "https://git.elsewhere.example/acme/cal"
+	x.b.ImportActs = movedService{b: x.b, to: other}
+	code, out, _ = x.do(t, x.b.apiImportsMoved, mallory, "POST", "/imports/moved", `{"tile":"apps/cal","to":"git.elsewhere.example/acme/cal"}`, nil)
+	note, _ := out["note"].(string)
+	if code != 200 || !strings.Contains(note, "The tile's own sign-in for example.com was removed: a sign-in is never sent to another host.") {
+		t.Fatalf("a move to another host: %d %v", code, out)
+	}
+	if _, ok := x.store.Get(id); ok {
+		t.Error("the sign-in for the old host stayed")
 	}
 }

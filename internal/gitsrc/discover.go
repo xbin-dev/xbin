@@ -60,7 +60,7 @@ func parseMetaGoImports(r io.Reader) ([]metaImport, error) {
 		case "utf-8", "ascii":
 			return input, nil
 		}
-		return nil, fmt.Errorf("can't decode XML document using charset %q", charset)
+		return nil, errors.New("can't decode an XML document in a charset other than UTF-8") // (the page's word for it is never repeated)
 	}
 	d.Strict = false
 	var all []metaImport
