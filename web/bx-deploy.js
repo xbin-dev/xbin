@@ -61,7 +61,7 @@ import * as dsPanel from '/vendor/deploy-panel.js';
 import * as branch from '/vendor/deploy-branch.js';
 import * as DI from '/vendor/deploy-import.js';
 import '/vendor/bx-import-source.js';
-import { importItem, ensureImport, watchImport } from '/vendor/import-store.js';
+import { importItem, ensureImport, watchImport, loadImport } from '/vendor/import-store.js';
 import { WORDS as IW, editableName, editableParts, versionText } from '/vendor/import-model.js';
 
 const ds = { ...dsState, ...dsPanel };
@@ -546,7 +546,9 @@ export class BxDeployments extends LitElement {
     const s = this._state;
     if (!s || !this.frame?._ask) return null;
     const name = editableName((s.deployments || []).map((d) => d.name));
-    return this._run('add', { deployment: name, add: { from: 'work-tree', data: 'empty', attach: true } });
+    const done = await this._run('add', { deployment: name, add: { from: 'work-tree', data: 'empty', attach: true } });
+    if (done) loadImport(s.tile, { force: true }); // the work tree is filled now (`seeded`): the window's chips and code tools follow
+    return done;
   }
 
   async _reassign() {

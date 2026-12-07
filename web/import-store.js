@@ -106,6 +106,12 @@ function follow() {
   if (following || typeof document === 'undefined') return;
   following = true;
   onEvent((e) => {
+    // a deployment added beside an import whose work tree was never filled may have filled it (`seeded`)
+    if (e?.type === 'deployments' && e.data?.op === 'record' && items.get(e.component)?.import && !items.get(e.component).import.seeded) {
+      clearTimeout(timers.get(e.component));
+      timers.set(e.component, setTimeout(() => { timers.delete(e.component); loadImport(e.component, { force: true }); }, 250));
+      return;
+    }
     if (e?.type !== 'imports' || !e.component) return;
     const tile = e.component, d = e.data || {};
     if (d.op === 'installing') installing.set(tile, { commit: d.commit || '', tag: d.tag || '', phase: d.phase || '' });

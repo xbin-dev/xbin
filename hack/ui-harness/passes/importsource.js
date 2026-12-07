@@ -183,6 +183,8 @@ async function importSource(browser) {
   const sent = fake.calls.filter(([, p, b]) => p === '/deployments/add' && !b.dryRun).pop();
   check(sent && sent[2].from === 'work-tree' && sent[2].attach === true && sent[2].deployment === 'dev', `the add route: the work tree, live reload attached (${JSON.stringify(sent?.[2])})`);
   check(!(await pn(page, (p) => p.text())).includes('Create an editable deployment'), 'with one, the list\'s action is gone');
+  await waitFor(page, (t, s) => t.frameFor(s)?.testApi()?.deploy.importChip?.hidesLive === false, TILE, { label: 'the live reload chip back' });
+  check(true, 'the work tree filled: the import item reloads, and the live reload chip is back beside the import\'s');
   await shotWin(page, `import-source-with-editable-${THEME}`);
   await closeCtx(ctx, page);
 
