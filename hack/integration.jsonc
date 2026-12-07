@@ -95,6 +95,9 @@
     { "name": "agentcore", "pkg": "./internal/sandbox/agentcore/", "overhead": 3, "inputs": ["./cmd/bx"] },
     { "name": "relay", "pkg": "./internal/sandbox/relay/", "overhead": 3 },
     { "name": "checkpoint", "pkg": "./internal/checkpoint/", "overhead": 3 },
+    // imported tiles' source (D288): every remote operation with each git run
+    // sandboxed over the rootfs, and the rootfs's git making the same carrier
+    { "name": "gitsrc", "pkg": "./internal/gitsrc/", "overhead": 3 },
     { "name": "broker", "pkg": "./internal/broker/", "overhead": 6, "inputs": ["builtin-templates/"] },
 
     // the cgroup leaves on the real cgroupfs, in a delegated scope where
