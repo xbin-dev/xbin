@@ -79,7 +79,7 @@ func (r *Remote) git(ctx context.Context, o run, args ...string) ([]byte, error)
 	if o.stage != "" {
 		// the stage is xbind's own, named from .xbin/imports (Cmd.Root): a
 		// link in its place is never followed
-		c.Root, c.Dir, c.ReadOnlyDir = imports, o.stage, o.readOnly
+		c.Root, c.Dir, c.ReadOnlyDir = imports, o.stage, o.readOnly // bind-ok: Root is .xbin/imports, xbind's own; the stage in it is walked from there, never through a link
 		c.Env = append(c.Env, "GIT_DIR="+o.stage)
 	} else {
 		// no repository: an empty directory of xbind's, and git looks no
@@ -89,7 +89,7 @@ func (r *Remote) git(ctx context.Context, o run, args ...string) ([]byte, error)
 		if err != nil {
 			return nil, err
 		}
-		c.Root, c.Dir, c.ReadOnlyDir = imports, empty, true
+		c.Root, c.Dir, c.ReadOnlyDir = imports, empty, true // bind-ok: Root is .xbin/imports, xbind's own, and .none an empty directory xbind made in it
 		c.Env = append(c.Env, "GIT_CEILING_DIRECTORIES="+imports)
 	}
 	if o.net {

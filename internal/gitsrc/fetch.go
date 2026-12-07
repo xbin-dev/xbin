@@ -184,8 +184,12 @@ func (f *fetcher) deepened(ctx context.Context) error {
 			}
 		}
 	}
+	of := strings.TrimPrefix(strings.TrimPrefix(ref, "refs/heads/"), "refs/tags/")
+	if ref == "HEAD" {
+		of = "the default branch"
+	}
 	return noRef(f.src.Spec + " has no commit " + f.commit[:7] + " that xbind can fetch: its server hands out no commit by its id that no branch or tag names, and " +
-		f.commit[:7] + " is not in the last " + strconv.Itoa(depth) + " commits of " + strings.TrimPrefix(strings.TrimPrefix(ref, "refs/heads/"), "refs/tags/") + ".")
+		f.commit[:7] + " is not in the last " + strconv.Itoa(depth) + " commits of " + of + ".")
 }
 
 // whole fetches the commit with its whole history: a host that serves
