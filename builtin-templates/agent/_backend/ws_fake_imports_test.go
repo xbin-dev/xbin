@@ -126,6 +126,27 @@ func (f *fakeXbin) importLine(item *xbin.ChangeSetItem, args map[string]any) {
 		if item.Blocked != "" || item.Admin {
 			item.Line = "Change how " + tile + " is updated"
 		}
+	case "import.attach":
+		tile, src := str(args["tile"]), str(args["source"])
+		item.Line, item.Warnings = tile+" follows "+src+" from now on: main runs that repository's code, and updates with it", []string{"CODE: it runs that repository's code, and its later versions as they are published"}
+		if _, ok := f.imports.items[tile]; ok {
+			item.Blocked = "it follows a repository already: an import.settings line changes what it follows"
+		}
+		item.Admin = !f.imports.manager
+		if item.Blocked != "" || item.Admin {
+			item.Line, item.Warnings = "Make "+tile+" follow "+src, nil
+		}
+	case "import.detach":
+		tile := str(args["tile"])
+		it, ok := f.imports.items[tile]
+		item.Line = tile + " stops following " + it.Import.Spec + "; it keeps running " + wsImpVersion(it.Import.Current.Commit, it.Import.Current.Tag)
+		if !ok {
+			item.Blocked = "it is not an imported tile"
+		}
+		item.Admin = !f.imports.manager
+		if item.Blocked != "" || item.Admin {
+			item.Line = "Make " + tile + " stop following its repository"
+		}
 	}
 }
 
@@ -143,6 +164,8 @@ func (f *fakeXbin) importOut(kind string, args map[string]any) json.RawMessage {
 	case "import.update":
 		tile := str(args["tile"])
 		out = map[string]any{"tile": tile, "deploy": 12, "version": orStr(str(args["to"]), f.imports.items[tile].newest())}
+	case "import.attach":
+		out = map[string]any{"tile": str(args["tile"]), "deploy": 7}
 	default:
 		out = map[string]any{"tile": str(args["tile"])}
 	}

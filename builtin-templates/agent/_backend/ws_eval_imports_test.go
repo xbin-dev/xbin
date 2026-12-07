@@ -398,3 +398,55 @@ func TestWsImportsOnAnOlderXbin(t *testing.T) {
 		t.Fatalf("the dry run: %s", got)
 	}
 }
+
+// (h) "Make my notes tile follow its repository" — the tile's code went
+// into a monorepo; one import.attach line, which xbind warns (CODE:) and so
+// starts unticked; applied, the agent reads that the repository's version
+// is deploying to main and checks it before it says so. And stopping it
+// later is one import.detach line.
+func TestWsEvalMakeATileFollowItsRepository(t *testing.T) {
+	fx := newWsFix(t)
+	s := fx.main(t)
+	impFix(t, fx)
+	fx.x.mu.Lock()
+	fx.x.addTile(wsTile{Path: "apps/notes", Title: "Notes", Status: "running", Agent: "full", Level: "terminal"})
+	fx.x.mu.Unlock()
+	f := fakeOf(fx.ag)
+	f.on(forRun(s.Run, lastUser("follow its repository")), callTools(tc("p1", "plan_propose",
+		`{"title":"Notes follows the monorepo","changes":[{"kind":"import.attach","args":{"tile":"Notes","source":"github.com/acme/mono/tiles/notes@notes-v*"},"why":"Its code lives in the monorepo now"}]}`))).once()
+	f.on(forRun(s.Run, lastTool("plan_propose")), say("I've proposed it: one line for you to tick — it runs the repository's code from then on.")).once()
+	fx.say(t, s, "make my notes tile follow its repository, github.com/acme/mono/tiles/notes, releases only")
+	fx.idle(t, s)
+	kind, args := fx.planLine(t, 1)
+	if raw, _ := json.Marshal(args); kind != "import.attach" || string(raw) != `{"source":"github.com/acme/mono/tiles/notes@notes-v*","tile":"apps/notes"}` {
+		t.Fatalf("the line: %s %s", kind, raw)
+	}
+	got := fx.toolResult(t, s, "plan_propose")
+	for _, want := range []string{"[import.attach] apps/notes follows github.com/acme/mono/tiles/notes@notes-v* from now on", "WARNING: CODE:",
+		"imports a repository's code: it starts unticked on the review"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the proposal lacks %q:\n%s", want, got)
+		}
+	}
+	f.on(forRun(s.Run, lastUser("follows the repository now")), callTools(tc("v1", "tile_status", `{"tile":"apps/notes"}`))).once()
+	f.on(forRun(s.Run, lastTool("tile_status")), say("Done: notes runs the monorepo's release now.")).once()
+	fx.x.applyPlan(planOf(t, fx).ID, []int{1}, 0)
+	fx.notify(t)
+	waitFor(t, "the check", func() bool { return strings.HasPrefix(fx.lastAssistant(t, s), "Done:") })
+	fx.idle(t, s)
+	if up := fx.updates(t, s); len(up) != 1 || !strings.Contains(up[0], "apps/notes follows the repository now: xbin is deploying its version to main (deploy 7)") {
+		t.Fatalf("the decision's update: %q", up)
+	}
+	// stopping the calendar's import: one line, no warning
+	f.on(forRun(s.Run, lastUser("stop following")), callTools(tc("p2", "plan_propose",
+		`{"title":"Calendar stops following","changes":[{"kind":"import.detach","args":{"tile":"apps/calendar"},"why":"You keep it as it is"}]}`))).once()
+	f.on(forRun(s.Run, lastTool("plan_propose")), say("Proposed: the calendar keeps v1.2.0 and stops following its repository.")).once()
+	fx.say(t, s, "the calendar should stop following its repository")
+	fx.idle(t, s)
+	if kind, args := fx.planLine(t, 1); kind != "import.detach" || str(args["tile"]) != "apps/calendar" {
+		t.Fatalf("the detach: %s %v", kind, args)
+	}
+	if got := fx.toolResult(t, s, "plan_propose"); !strings.Contains(got, "[import.detach] apps/calendar stops following "+impSource+"; it keeps running v1.2.0") || strings.Contains(got, "WARNING") {
+		t.Errorf("the detach's proposal: %s", got)
+	}
+}

@@ -127,6 +127,9 @@ func pick(conv []turn, system string, tools []string) plan {
 				if p, ok := assistScript(conv, system, tools); ok { // the editor assistant's turn or inline edit (assist.go)
 					return p
 				}
+				if p, ok := wsPhrasebookWith(conv, system, tools); ok { // a workspace agent's natural turn, knowing what it may call (wsphrases.go)
+					return p
+				}
 			}
 		}
 		return script(conv, system)

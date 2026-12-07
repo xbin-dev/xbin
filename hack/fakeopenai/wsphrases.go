@@ -17,9 +17,12 @@ package main
 //	What tiles do I have?                workspace_map, then one sentence naming them
 //	Ask me which <a> or <b>              ask_user {question, kind: choices, choices: [a, b]}; the answer is thanked
 //	Let <a> and <b> use <tile>           admin_propose: two grants on <tile> — <a> as reader, <b> as writer — under that title
-//	Import <source> [for me]             plan_propose: one tile.import {source} line (D291) — xbind words it, warns it (CODE:) and it starts unticked
+//	Import <source> [for me]             repo_look {source} when the session offers it (the web read is on), then
+//	                                     plan_propose: one tile.import {source} line (D291) — xbind words it, warns it (CODE:) and it starts unticked
+//	What needs updating?                 updates, then a sentence naming the imported tiles with a newer version waiting
+//	Update it                            plan_propose: one import.update {tile} line for the tile the last updates read named
 //
-// A harness pass that wants a look first, or a name, says it as a script
+// A harness pass that wants a name, or another order, says it as a script
 // instead: "ws: repo_look {"source":"github.com/acme/tiles/calendar"} ;;
 // plan_propose {"title":"Import the calendar","changes":[{"kind":"tile.import","args":{"source":"github.com/acme/tiles/calendar","name":"Calendar"},"why":"asked"}]}".
 //
@@ -50,14 +53,30 @@ const wsPendingWords = "That needs your approval. Nothing has run yet."
 type wsPhrase struct {
 	asks   bool // its call is the agent's question: the person's next message answers it
 	re     *regexp.Regexp
-	calls  func(m []string) []call
+	calls  func(m []string, x wsCtx) []call
 	answer func(m []string, results []string) string
+}
+
+// wsCtx is what a phrase's calls may look at: the conversation before the
+// person's message, and the tools the request offered (nil: not known).
+type wsCtx struct {
+	before []turn
+	tools  []string
+}
+
+func (x wsCtx) offers(tool string) bool {
+	for _, t := range x.tools {
+		if t == tool {
+			return true
+		}
+	}
+	return false
 }
 
 var wsPhrases = []wsPhrase{
 	{
 		re: regexp.MustCompile(`(?i)^set the note in (.+?) to ["“](.*)["”]\.?$`),
-		calls: func(m []string) []call {
+		calls: func(m []string, _ wsCtx) []call {
 			body, _ := json.Marshal(m[2])
 			return []call{{Name: "tile_call", Args: map[string]any{"tile": m[1], "method": "PUT", "path": "/note", "body": string(body), "why": "Update the note"}}}
 		},
@@ -73,7 +92,7 @@ var wsPhrases = []wsPhrase{
 	},
 	{
 		re: regexp.MustCompile(`(?i)^start a tile agent in (.+?) to (.+?)\.?$`),
-		calls: func(m []string) []call {
+		calls: func(m []string, _ wsCtx) []call {
 			return []call{{Name: "tile_agent_brief", Args: map[string]any{"tile": m[1], "goal": wsSentence(m[2]),
 				"done_when": fmt.Sprintf("Anyone who opens %s can see it: %s", m[1], m[2])}}}
 		},
@@ -86,14 +105,14 @@ var wsPhrases = []wsPhrase{
 	},
 	{
 		re:    regexp.MustCompile(`(?i)^what tiles do i have\??$`),
-		calls: func([]string) []call { return []call{{Name: "workspace_map", Args: map[string]any{}}} },
+		calls: func([]string, wsCtx) []call { return []call{{Name: "workspace_map", Args: map[string]any{}}} },
 		answer: func(_ []string, r []string) string {
 			return wsMapWords(r[0])
 		},
 	},
 	{
 		re: regexp.MustCompile(`(?i)^let (.+?) and (.+?) use (.+?)\.?$`),
-		calls: func(m []string) []call {
+		calls: func(m []string, _ wsCtx) []call {
 			return []call{{Name: "admin_propose", Args: map[string]any{"title": fmt.Sprintf("Let %s and %s use %s", m[1], m[2], m[3]), "changes": []map[string]any{
 				{"kind": "grant.add", "args": map[string]any{"from": m[1], "target": m[3], "role": "reader"}, "why": fmt.Sprintf("%s shows what is in %s", m[1], m[3])},
 				{"kind": "grant.add", "args": map[string]any{"from": m[2], "target": m[3], "role": "writer"}, "why": fmt.Sprintf("%s writes to %s", m[2], m[3])},
@@ -108,22 +127,54 @@ var wsPhrases = []wsPhrase{
 	},
 	{
 		re: regexp.MustCompile(`(?i)^import (\S+?)(?: for me)?\.?$`),
-		calls: func(m []string) []call {
-			return []call{{Name: "plan_propose", Args: map[string]any{"title": "Import " + m[1], "changes": []map[string]any{
+		calls: func(m []string, x wsCtx) []call {
+			propose := call{Name: "plan_propose", Args: map[string]any{"title": "Import " + m[1], "changes": []map[string]any{
 				{"kind": "tile.import", "args": map[string]any{"source": m[1]}, "why": "You asked to import it"},
-			}}}}
+			}}}
+			if x.offers("repo_look") { // a look first, through the web read, when the session may read the web
+				return []call{{Name: "repo_look", Args: map[string]any{"source": m[1], "why": "To see what the repository holds before proposing it"}}, propose}
+			}
+			return []call{propose}
 		},
 		answer: func(m []string, r []string) string {
-			if strings.HasPrefix(r[0], "Change set ") {
+			if strings.HasPrefix(r[len(r)-1], "Change set ") {
 				return fmt.Sprintf("I’ve proposed importing %s as a plan of one line. It starts unticked: xbin fetches the repository only when you tick it and apply it.", m[1])
 			}
 			return fmt.Sprintf("I couldn’t propose importing %s: xbin didn’t take the plan.", m[1])
 		},
 	},
 	{
+		re:    regexp.MustCompile(`(?i)^what needs updating\??$`),
+		calls: func([]string, wsCtx) []call { return []call{{Name: "updates", Args: map[string]any{}}} },
+		answer: func(_ []string, r []string) string {
+			return wsUpdatesWords(r[0])
+		},
+	},
+	{
+		re: regexp.MustCompile(`(?i)^update it\.?$`),
+		calls: func(_ []string, x wsCtx) []call {
+			tile := wsUpdateTile(x.before)
+			if tile == "" {
+				return nil
+			}
+			return []call{{Name: "plan_propose", Args: map[string]any{"title": "Update " + tile, "changes": []map[string]any{
+				{"kind": "import.update", "args": map[string]any{"tile": tile}, "why": "You asked to update it"},
+			}}}}
+		},
+		answer: func(_ []string, r []string) string {
+			switch {
+			case len(r) == 0:
+				return "Which tile? Ask me what needs updating first, and I’ll name the ones with a newer version."
+			case strings.HasPrefix(r[0], "Change set "):
+				return "I’ve proposed the update as a plan of one line. Apply it on the review and xbin installs the new version; the tile stays as it is if that doesn’t go through."
+			}
+			return "I couldn’t propose the update: xbin didn’t take the plan."
+		},
+	},
+	{
 		asks: true,
 		re:   regexp.MustCompile(`(?i)^ask me which (.+?) or (.+?)\??$`),
-		calls: func(m []string) []call {
+		calls: func(m []string, _ wsCtx) []call {
 			return []call{{Name: "ask_user", Args: map[string]any{"question": fmt.Sprintf("Which do you mean: %s or %s?", m[1], m[2]),
 				"kind": "choices", "choices": []string{wsSentence(m[1]), wsSentence(m[2])}}}}
 		},
@@ -159,6 +210,11 @@ func wsPerson(t turn) bool {
 // they all answered; xbin's updates after a phrase's turn, and the answer to
 // a phrase's question, in a sentence. ok false: not a phrase's.
 func wsPhrasebook(conv []turn, system string) (plan, bool) {
+	return wsPhrasebookWith(conv, system, nil)
+}
+
+// wsPhrasebookWith is wsPhrasebook knowing the tools the request offered.
+func wsPhrasebookWith(conv []turn, system string, tools []string) (plan, bool) {
 	if !strings.Contains(system, wsPromptMark) {
 		return plan{}, false
 	}
@@ -186,7 +242,7 @@ func wsPhrasebook(conv []turn, system string) (plan, bool) {
 			return wsAfter(conv, at) // answered already: what came after is xbin's
 		}
 	}
-	calls := ph.calls(m)
+	calls := ph.calls(m, wsCtx{before: conv[:at], tools: tools})
 	if len(results) < len(calls) {
 		return plan{Fast: true, Calls: []call{calls[len(results)]}}, true
 	}
@@ -240,6 +296,12 @@ func wsUpdateWords(s string) string {
 		return "You approved it, but the tile answered with an error — the change may not have happened."
 	case strings.Contains(l, "xbin imported it as"):
 		return "It’s imported. Anything it asks for beyond that waits for an approval of its own."
+	case strings.Contains(l, "xbin is deploying"):
+		return "It’s installing now: main moves to the new version once it is healthy."
+	case strings.Contains(l, "follows the repository now"):
+		return "It follows the repository now, and its version is being deployed."
+	case strings.Contains(l, "stopped following its repository"):
+		return "It no longer follows its repository, and keeps the version it runs."
 	case strings.Contains(l, "change set") && strings.Contains(l, "applied"):
 		return "The admin changes you chose were applied."
 	case strings.Contains(l, "change set") && strings.Contains(l, "rejected"):
@@ -309,4 +371,45 @@ func wsPossessive(name string) string {
 		return name + "’"
 	}
 	return name + "’s"
+}
+
+// wsImportRow is an imported tile's row of the updates read: its path, and
+// the newer version waiting.
+var wsImportRow = regexp.MustCompile(`^- (\S+) — imported from .*?: (\S+) is newer`)
+
+// wsUpdatesWords sums up the updates read for the person: the imported
+// tiles with a newer version waiting.
+func wsUpdatesWords(r string) string {
+	if wsFailed(r) {
+		return "I couldn’t read what needs updating just now."
+	}
+	var rows []string
+	for _, line := range strings.Split(r, "\n") {
+		if m := wsImportRow.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
+			rows = append(rows, fmt.Sprintf("%s (%s is newer)", m[1], m[2]))
+		}
+	}
+	switch len(rows) {
+	case 0:
+		return "Nothing needs updating right now."
+	case 1:
+		return fmt.Sprintf("One tile has an update waiting: %s. Say “update it” and I’ll propose it for you to review.", rows[0])
+	}
+	return fmt.Sprintf("%d tiles have an update waiting: %s.", len(rows), strings.Join(rows, ", "))
+}
+
+// wsUpdateLine finds the tile of an import.update line an updates read
+// proposed.
+var wsUpdateLine = regexp.MustCompile(`propose import\.update \{"tile": ?"([^"]+)"`)
+
+// wsUpdateTile is the tile the latest updates read named an update for ("" none).
+func wsUpdateTile(before []turn) string {
+	for i := len(before) - 1; i >= 0; i-- {
+		if before[i].Role == "tool" {
+			if m := wsUpdateLine.FindStringSubmatch(before[i].Text); m != nil {
+				return m[1]
+			}
+		}
+	}
+	return ""
 }

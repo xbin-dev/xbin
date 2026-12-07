@@ -1051,7 +1051,7 @@ func (f *fakeXbin) plan(ctx context.Context, sid, title string, items []xbin.Cha
 			f.accessLine(&item, args) // as an agent reads it (ws_fake_access_test.go)
 		case "builtin.update":
 			f.builtinLine(&item, args) // as an agent reads it (ws_fake_updates_test.go)
-		case "tile.import", "import.update", "import.settings":
+		case "tile.import", "import.update", "import.settings", "import.attach", "import.detach":
 			f.importLine(&item, args) // as an agent reads it (ws_fake_imports_test.go)
 			if it.Kind == "tile.import" {
 				made[str(args["name"])] = item.N
@@ -1164,7 +1164,7 @@ func (f *fakeXbin) applyPlan(id string, ticks []int, failAt int) {
 				it.Out, _ = json.Marshal(map[string]string{"path": str(args["path"])})
 			case "builtin.update":
 				it.Out = f.builtinOut(str(args["id"]))
-			case "tile.import", "import.update", "import.settings":
+			case "tile.import", "import.update", "import.settings", "import.attach", "import.detach":
 				it.Out = f.importOut(it.Kind, args)
 			case "agent.start":
 				a := &wsAgent{ID: f.id("s"), Tile: str(args["tile"]), Provider: "claude", Name: "Claude Code", Mode: "default", Asks: true, Status: "running", Origin: "agent", Mine: true, Turn: 1}

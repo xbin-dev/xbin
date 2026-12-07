@@ -116,7 +116,9 @@ type wsImportSeen struct {
 
 // wsImportUpdate is one imports row of GET /delegate/updates (xbind adds
 // them with imported tiles): what waits, and xbind's next step — propose
-// (an import.update line) or by-hand (Why says who can).
+// (Line: an import.update, or an import.settings that resumes held
+// updates; Why when the line needs an admin), check (import_check says why)
+// or by-hand (Why says who can).
 type wsImportUpdate struct {
 	Tile        string         `json:"tile"`
 	Title       string         `json:"title,omitempty"`
@@ -129,8 +131,15 @@ type wsImportUpdate struct {
 	Review      string         `json:"review,omitempty"`
 	Unreachable bool           `json:"unreachable,omitempty"`
 	Level       string         `json:"level,omitempty"`
-	Next        string         `json:"next"` // propose | by-hand
-	Why         string         `json:"why,omitempty"`
+	Next        string         `json:"next"` // propose | check | by-hand
+	// Line is xbind's next line, with next propose: {kind, args} — an
+	// import.update, or an import.settings that resumes held updates.
+	// Absent from an xbind before it: an update.
+	Line *struct {
+		Kind string          `json:"kind"`
+		Args json.RawMessage `json:"args"`
+	} `json:"line,omitempty"`
+	Why string `json:"why,omitempty"`
 }
 
 // wsTileImport is GET /delegate/tile's import: where an imported tile's

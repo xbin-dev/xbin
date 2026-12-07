@@ -47,7 +47,7 @@ func wsPlanTools() []coordTool {
 							"agent.start {tile, goal, done_when, leave_alone?, check_by?, known?} or {tile, template: \"mcp-tool\", tool: {name, arguments, result}} — a tile agent with that brief (tile: an existing tile, or the path of one this plan creates; harness or mode only when your person named one: theirs to choose); " +
 							"binding.set {component, slot, provider} — provider a tile's path, or xbin:llm for the workspace's LLM connector; a slot the tile's agent is still to add (a tile this plan creates, or one it starts a tile agent in) is bound in this same plan after that start — xbin adds its declaration to the brief, and a second plan is only for what the tile turned out to need beyond what was approved; access.set {tile, user, level} — one person's own level on a tile (user: their account id — account_lookup — or the name your person gave; level none, read, write or terminal: terminal starts unticked); builtin.update {id} — a builtin's update as updates lists it, only the id (an admin's line; xbin applies it only where it merges cleanly, else files it as a proposal on the tile); agent.start {tile, template: \"update\"} — a tile's agent on xbin's brief for its update; " +
 							"tile.import {source, name?, follow?} — a new tile whose code is a git repository's, kept up to date by xbin (source as your person gave it: github.com/acme/tiles/calendar, @v1.2.0 pins a tag; repo_look first when you can read the web): always unticked, with xbin's CODE: warning, and a line of its own — what uses the new tile is planned once it is there; " +
-							"import.update {tile, to?} — an imported tile's update (updates and import_check say what waits); import.settings {tile, mode?: \"auto\"|\"notify\", wait?: \"24h\", follow?, hold?: true|false} — how it is updated; and admin_propose's other kinds. " +
+							"import.update {tile, to?} — an imported tile's update (updates and import_check say what waits); import.settings {tile, mode?: \"auto\"|\"notify\", wait?: \"24h\", follow?, hold?: true|false} — how it is updated; import.attach {tile, source, follow?} — a tile that exists follows a repository from then on (its code moved into one; unticked, CODE: warning); import.detach {tile} — it stops following, keeping what it runs; and admin_propose's other kinds. " +
 							"A tile you have built that must call another tile's http interface gets it through a slot: ask its tile agent for an http interface slot and bind it to that tile (binding.set) in the same plan — the binding is the call grant. grant.add {from, target, role} only for a target that provides no interface: an admin's line of a later plan (tile_status says when a use is pending)"},
 					"args": map[string]any{"type": "object", "description": "the kind's arguments"},
 					"why":  strProp("the reason for this one line, in plain words (shown as yours)"),
@@ -315,7 +315,7 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 			made[strings.ToLower(path)], imported[path] = path, n
 			meta.Creates = append(meta.Creates, path)
 			args = line
-		case "import.update", "import.settings":
+		case "import.update", "import.settings", "import.attach", "import.detach":
 			line, err := wsImportChangeArgs(ctx, ag, s, ch.Kind, ch.Args)
 			if err != nil {
 				return "", fmt.Errorf("line %d: %w", n, err)
@@ -482,7 +482,7 @@ func wsPlanNotes(cs wsChangeSet) string {
 	out := waiting
 	var imports []string
 	for _, it := range cs.Items {
-		if it.Kind == "tile.import" && it.Blocked == "" {
+		if (it.Kind == "tile.import" || it.Kind == "import.attach") && it.Blocked == "" {
 			imports = append(imports, fmt.Sprint(it.N))
 		}
 	}

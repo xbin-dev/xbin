@@ -199,3 +199,61 @@ func TestWsPhraseAdminPropose(t *testing.T) {
 		t.Fatalf("before the opt-in: %+v", p)
 	}
 }
+
+// "Import <source>" where the session may read the web: a look first
+// (repo_look), then the one plan; the answer reads the plan's result.
+func TestWsPhraseImportLooksFirst(t *testing.T) {
+	conv := []turn{{Role: "user", Text: "Import github.com/acme/tiles/calendar for me."}}
+	tools := []string{"workspace_map", "repo_look", "plan_propose"}
+	p, ok := wsPhrasebookWith(conv, wsSystem, tools)
+	if !ok || len(p.Calls) != 1 || p.Calls[0].Name != "repo_look" || p.Calls[0].Args["source"] != "github.com/acme/tiles/calendar" || p.Calls[0].Args["why"] == "" {
+		t.Fatalf("the look: %+v", p)
+	}
+	looked := append(conv, turn{Role: "assistant"}, turn{Role: "tool", Tool: "repo_look", Text: "What is at the folder calendar …"})
+	if p, _ := wsPhrasebookWith(looked, wsSystem, tools); len(p.Calls) != 1 || p.Calls[0].Name != "plan_propose" {
+		t.Fatalf("after the look: %+v", p)
+	}
+	proposed := append(looked, turn{Role: "assistant"}, turn{Role: "tool", Tool: "plan_propose", Text: "Change set cs-1 — \"Import github.com/acme/tiles/calendar\": proposed."})
+	if p, _ := wsPhrasebookWith(proposed, wsSystem, tools); len(p.Calls) != 0 || !strings.HasPrefix(p.Text, "I’ve proposed importing github.com/acme/tiles/calendar") {
+		t.Fatalf("the answer: %+v", p)
+	}
+	// through pick, as a request reaches it
+	if p := pick(conv, wsSystem+"\nThis session", tools); len(p.Calls) != 1 || p.Calls[0].Name != "repo_look" {
+		t.Fatalf("pick: %+v", p)
+	}
+}
+
+// "What needs updating?" then "Update it": the updates read, a sentence that
+// names the imported tile with a newer version, and one import.update line
+// for the tile the read named.
+func TestWsPhraseUpdateAnImport(t *testing.T) {
+	conv := []turn{{Role: "user", Text: "What needs updating?"}}
+	if p := script(conv, wsSystem); len(p.Calls) != 1 || p.Calls[0].Name != "updates" {
+		t.Fatalf("the read: %+v", p)
+	}
+	read := "Imported tiles (each one's code is a git repository's …):\n- apps/calendar — imported from github.com/acme/tiles/calendar, runs 3f2a1c9, follows branch main: 8c1d2aa is newer. NEXT: propose import.update {\"tile\":\"apps/calendar\"} — your person reviews it"
+	conv = append(conv, turn{Role: "assistant"}, turn{Role: "tool", Tool: "updates", Text: read})
+	want := "One tile has an update waiting: apps/calendar (8c1d2aa is newer). Say “update it” and I’ll propose it for you to review."
+	if p := script(conv, wsSystem); p.Text != want {
+		t.Fatalf("the answer: %+v", p)
+	}
+	conv = append(conv, turn{Role: "assistant", Text: want}, turn{Role: "user", Text: "Update it"})
+	p := script(conv, wsSystem)
+	if len(p.Calls) != 1 || p.Calls[0].Name != "plan_propose" {
+		t.Fatalf("the update: %+v", p)
+	}
+	if ch, _ := p.Calls[0].Args["changes"].([]map[string]any); len(ch) != 1 || ch[0]["kind"] != "import.update" || ch[0]["args"].(map[string]any)["tile"] != "apps/calendar" {
+		t.Fatalf("its line: %+v", p.Calls[0].Args)
+	}
+	conv = append(conv, turn{Role: "assistant"}, turn{Role: "tool", Tool: "plan_propose", Text: "Change set cs-2 — \"Update apps/calendar\": proposed."})
+	if p := script(conv, wsSystem); !strings.HasPrefix(p.Text, "I’ve proposed the update as a plan of one line.") {
+		t.Fatalf("its answer: %+v", p)
+	}
+	// with no read to name a tile, it asks
+	if p := script([]turn{{Role: "user", Text: "update it"}}, wsSystem); len(p.Calls) != 0 || !strings.HasPrefix(p.Text, "Which tile?") {
+		t.Fatalf("nothing named: %+v", p)
+	}
+	if got := wsUpdatesWords("Nothing waits."); got != "Nothing needs updating right now." {
+		t.Errorf("nothing waits: %s", got)
+	}
+}

@@ -9,10 +9,11 @@
 //   - An import is outside code the agent chose: always a plan line its
 //     person approves (tile.import), which starts unticked with xbind's
 //     CODE: warning. The agent's credential can't call the routes that
-//     create or change an import; an update (import.update) and a change of
-//     how it updates (import.settings) are lines too, applied as the
-//     approver. The one import route it calls is the check, which only
-//     looks (import_check).
+//     create or change an import; an update (import.update), a change of
+//     how it updates (import.settings), a tile that exists following a
+//     repository (import.attach) or stopping (import.detach) are lines too,
+//     applied as the approver. The one import route it calls is the check,
+//     which only looks (import_check).
 //
 // What the model reads of an import is xbind's (paths, versions, the next
 // step); a commit's subject, a build's error, a check's error and a hold's
@@ -329,11 +330,46 @@ func wsImportRowWords(r wsImportUpdate) string {
 		facts = append(facts, "xbin lists it")
 	}
 	next := "NEXT: by hand — " + strings.TrimSuffix(wsPlain(orStr(r.Why, "the row doesn't say who can")), ".") + "."
-	if r.Next == "propose" {
-		tile, _ := json.Marshal(r.Tile)
-		next = fmt.Sprintf("NEXT: propose import.update {\"tile\": %s} — your person reviews it; xbin fetches that version from the repository and deploys it, and the tile stays as it is if the deploy fails.", tile)
+	tile, _ := json.Marshal(r.Tile)
+	switch {
+	case r.Next == "propose" && r.Line != nil && r.Line.Kind == "import.settings":
+		next = fmt.Sprintf("NEXT: propose import.settings %s — resuming its updates; your person reviews it, and a newer version xbin has seen may install at once.", wsImportLineArgs(r.Line.Args, r.Tile))
+	case r.Next == "propose":
+		args := fmt.Sprintf("{\"tile\": %s}", tile)
+		if r.Line != nil && r.Line.Kind == "import.update" {
+			args = wsImportLineArgs(r.Line.Args, r.Tile)
+		}
+		next = fmt.Sprintf("NEXT: propose import.update %s — your person reviews it; xbin fetches that version from the repository and deploys it, and the tile stays as it is if the deploy fails.", args)
+	case r.Next == "check":
+		next = fmt.Sprintf("NEXT: import_check {\"tile\": %s} asks the repository now and says why; it only looks.", tile)
+	}
+	if r.Next == "propose" && r.Why != "" {
+		next += " " + strings.TrimSuffix(wsPlain(clip(r.Why, 300)), ".") + "."
 	}
 	return fmt.Sprintf("- %s — imported from %s, runs %s, follows %s: %s. %s", r.Tile, wsImpName(r.Spec), wsImpVersion("", r.Version), wsImpFollow(r.Follow), strings.Join(facts, "; "), next)
+}
+
+// wsImportLineArgs is the arguments of xbind's next line, as the row names
+// them: only an object of short names and booleans is repeated, its tile
+// the row's (anything else is said as {"tile": …}).
+func wsImportLineArgs(raw json.RawMessage, tile string) string {
+	var m map[string]any
+	plain := json.Unmarshal(raw, &m) == nil && m["tile"] == tile && len(m) <= 4
+	for k, v := range m {
+		switch v := v.(type) {
+		case bool:
+		case string:
+			plain = plain && wsRefName.MatchString(v)
+		default:
+			plain = false
+		}
+		plain = plain && wsRefName.MatchString(k)
+	}
+	if !plain {
+		m = map[string]any{"tile": tile}
+	}
+	b, _ := json.Marshal(m)
+	return string(b)
 }
 
 // wsImportsRule is what an updates answer with imported tiles adds.
@@ -384,6 +420,8 @@ var wsImportKeys = map[string][]string{
 	"tile.import":     {"source", "name", "owner", "follow"},
 	"import.update":   {"tile", "to"},
 	"import.settings": {"tile", "mode", "wait", "follow", "hold"},
+	"import.attach":   {"tile", "source", "follow"},
+	"import.detach":   {"tile"},
 }
 
 func wsImportStrict(kind string, args map[string]any) error {
@@ -395,9 +433,10 @@ func wsImportStrict(kind string, args map[string]any) error {
 	return nil
 }
 
-// wsFollowArg is a follow argument as xbind takes it.
+// wsFollowArg is a follow argument as xbind takes it: a tags follow may
+// name the tags' prefix (calendar- for calendar-v1.2.0).
 func wsFollowArg(v any) (map[string]any, error) {
-	bad := errors.New(`follow: {"kind": "branch", "name": "main"}, {"kind": "tags"} (the highest version tag) or {"kind": "pin", "name": "v1.2.0"}`)
+	bad := errors.New(`follow: {"kind": "branch", "name": "main"}, {"kind": "tags"} (the highest version tag; "name": "calendar-" for tags like calendar-v1.2.0) or {"kind": "pin", "name": "v1.2.0"}`)
 	m, ok := v.(map[string]any)
 	if !ok {
 		return nil, bad
@@ -411,6 +450,8 @@ func wsFollowArg(v any) (map[string]any, error) {
 	switch {
 	case kind == "tags" && name == "":
 		return map[string]any{"kind": "tags"}, nil
+	case kind == "tags" && wsRefName.MatchString(name) && !strings.Contains(name, "*"):
+		return map[string]any{"kind": "tags", "name": name}, nil
 	case (kind == "branch" || kind == "pin") && name != "" && wsRefName.MatchString(name):
 		return map[string]any{"kind": kind, "name": name}, nil
 	}
@@ -467,9 +508,10 @@ func wsTileImportArgs(in map[string]any) (map[string]any, string, error) {
 	return line, path, nil
 }
 
-// wsImportChangeArgs checks an import.update or import.settings line's
-// arguments: the tile by its path (the map's name works too), and only
-// the contract's keys.
+// wsImportChangeArgs checks the arguments of a line about an existing
+// tile (import.update, import.settings, import.attach, import.detach): the
+// tile by its path (the map's name works too), and only the contract's
+// keys.
 func wsImportChangeArgs(ctx context.Context, ag *Agent, s *wsSession, kind string, args map[string]any) (map[string]any, error) {
 	if err := wsImportStrict(kind, args); err != nil {
 		return nil, err
@@ -482,6 +524,27 @@ func wsImportChangeArgs(ctx context.Context, ag *Agent, s *wsSession, kind strin
 		return nil, err
 	}
 	line := map[string]any{"tile": t.Path}
+	switch kind {
+	case "import.detach":
+		return line, nil
+	case "import.attach":
+		src, err := wsParseRepoSource(str(args["source"]))
+		if err != nil {
+			return nil, fmt.Errorf("import.attach: %w", err)
+		}
+		line["source"] = src.Given
+		if f, ok := args["follow"]; ok && f != nil {
+			if src.Ref != "" {
+				return nil, fmt.Errorf("import.attach: the source names @%s and follow says what it follows too — give one of them", clip(src.Ref, 60))
+			}
+			fa, err := wsFollowArg(f)
+			if err != nil {
+				return nil, fmt.Errorf("import.attach: %w", err)
+			}
+			line["follow"] = fa
+		}
+		return line, nil
+	}
 	if kind == "import.update" {
 		if to, ok := args["to"]; ok {
 			v := strings.TrimSpace(str(to))
@@ -612,6 +675,14 @@ func wsImportOutcome(it xbin.ChangeSetItem) string {
 			return fmt.Sprintf(" — xbin is rolling %s back to %s (deploy %d) and holds its updates there: an import.settings line with hold false resumes them. Check it with tile_status once it is healthy before you say it works", tile, wsImpVersion("", orStr(o.Version, "that version")), o.Deploy)
 		}
 		return fmt.Sprintf(" — xbin is deploying %s to %s (deploy %d). Check it with tile_status once it is healthy before you say it works; if the deploy fails the tile stays on its old version", wsImpVersion("", orStr(o.Version, "the new version")), tile, o.Deploy)
+	case "import.attach":
+		tile := orStr(o.Tile, "the tile")
+		if o.Deploy > 0 {
+			return fmt.Sprintf(" — %s follows the repository now: xbin is deploying its version to main (deploy %d), and the tile stays as it was if that deploy doesn't go through. Check it with tile_status once it is healthy before you say it works", tile, o.Deploy)
+		}
+		return fmt.Sprintf(" — %s follows the repository now. Check it with tile_status before you say it works", tile)
+	case "import.detach":
+		return fmt.Sprintf(" — %s stopped following its repository: it keeps running the version it ran, and its code changes as any tile's from now on", orStr(o.Tile, "the tile"))
 	}
 	return " — xbin changed how it is updated"
 }
