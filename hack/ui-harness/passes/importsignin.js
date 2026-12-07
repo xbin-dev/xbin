@@ -339,7 +339,13 @@ async function importSignIn(browser) {
     const says = (await C('[data-imports-signins] > .sub').first().innerText()).trim();
     check(says === 'Imports from these places sign in with them. Anyone who may import a tile can import from what a sign-in reaches.', `its sentence (${says})`);
     const tilesList = await C('[data-tile-signins]').count();
-    if (tilesList) check(/apps\//.test(await C('[data-tile-signins]').innerText()), 'the tiles\' own sign-ins, collapsed below');
+    if (tilesList) {
+      // collapsed: a closed <details> renders its summary alone, so its rows are read from the DOM, then seen once it is opened
+      const tl = await C('[data-tile-signins]').evaluate((d) => ({ open: d.open, text: d.textContent }));
+      check(!tl.open && /apps\//.test(tl.text), `the tiles' own sign-ins, collapsed below (open ${tl.open})`);
+      await C('[data-tile-signins] summary').click();
+      check(/apps\//.test(await C('[data-tile-signins] tr[data-tile-signin]').first().innerText()), 'opened: a row names the tile');
+    }
     else skip('the tiles\' own sign-ins list: this xbind answers GET /imports/signins?all=1 with the workspace\'s alone (the list is drawn once it names tiles\' own)');
     await C('[data-act="add-signin"]').click();
     await C('[data-signin-where]').fill('git.lan.example/tools');

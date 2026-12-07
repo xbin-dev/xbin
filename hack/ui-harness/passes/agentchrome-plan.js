@@ -35,7 +35,7 @@
 
 const review = (page, id) => page.evaluate((i) => { document.querySelector('bx-agent-dock').review('changeset', i); }, id);
 // what an Apply names as the kinds it draws for what they are (D246, D248, D291): the wire, written out
-const KNOWS = JSON.stringify(['access.set', 'builtin.update', 'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach']);
+const KNOWS = JSON.stringify(['access.set', 'builtin.update', 'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach', 'notes']); // 'notes': the review shows a line's notes (D294; an apply of a line that carries them needs it)
 
 const BRIEF = 'Goal: an MCP tool roll_dice.\nDone when: tools/list names it.\nLeave alone: the manifest\'s provides.';
 const start = (asks) => ({ tile: 'apps/dice', provider: 'codex', providerName: 'Codex', mode: asks ? 'default' : 'full-auto', asks, net: 'none', api: true, prompt: BRIEF });

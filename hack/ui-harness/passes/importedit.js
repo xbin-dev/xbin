@@ -61,6 +61,9 @@ async function importEdit(browser) {
     const made = await api('POST', 'imports', { source: `${repo.url}/planner`, path: TILE });
     const mb = await made.json().catch(() => ({}));
     check(made.ok(), `${TILE} imported through POST /imports (${made.status()} ${mb.error || ''})`);
+    // this pass is about editing, not the wait: its releases install at once (the default waits a day, D294)
+    const own = await api('POST', 'imports/settings', { tile: TILE, policy: { mode: 'auto', wait: '0s' } });
+    check(own.ok(), `the tile's own policy: at once (${own.status()})`);
     const spec = mb.import?.spec || '';
     const served = async (suffix = '') => { const r = await ctx.request.get(`${URL}/c/${TILE}${suffix}/`); return r.ok() ? r.text() : ''; };
     check(!!(await until(async () => /From the repository, v1\.0\.0/.test(await served()), 60000)), 'main serves the imported version');
