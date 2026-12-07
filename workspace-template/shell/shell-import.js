@@ -22,7 +22,10 @@
  * person ask, and asks again by itself after a 429), and shows what it found —
  * title, repository, folder, what it follows (a choice: the default branch,
  * version tags, a tag pinned), the version, backend, what it asks for — or
- * why not, under the field — xbind's sentence whole; under a refusal of a
+ * why not, under the field — xbind's sentence whole. A pasted https:// or
+ * git:// address shows in the field the short way xbind records it
+ * (github.com/acme/tiles; D297, import-model.js canonicalSource), the hint
+ * line saying so; under a refusal of a
  * private host a workspace admin also reads where they allow them, with a
  * button that opens the admin console there (D293). Name and owner follow
  * the blank tab's rules.
@@ -120,6 +123,7 @@ class BxImportTile extends LitElement {
     _busy: { state: true },       // the import's start (ms), 0 while none runs
     _err: { state: true },        // the import's refusal
     _ready: { state: true },      // the model module loaded
+    _short: { state: true },      // the field showed the short way (D297): {from, to, parts, keep?}; null none
   };
 
   // <bx-dialog>'s look (the same box, fields and buttons), with the tabs,
@@ -148,6 +152,9 @@ class BxImportTile extends LitElement {
     /* what follows a refusal: when xbind looks again, where an admin allows a private host */
     .after { margin: 4px 0 0; padding-left: 22px; color: var(--bx-muted, #A3A6B6); overflow-wrap: anywhere; }
     .after button { margin: 6px 0 0; }
+    /* the field showed the short way: Keep git:// puts back what was typed */
+    .hint button.link { min-height: 0; margin: 0 0 0 8px; padding: 0; border: 0; background: none; color: var(--bx-link, #8C9BFF); font: inherit; text-decoration: underline; cursor: pointer; }
+    .hint button.link:hover { background: none; color: var(--bx-text, #E9EAF0); }
     .card { margin: 12px 0 0; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); }
     .card.stale { opacity: .6; }
     .card .ct { padding: 6px 12px; font: var(--bx-font-title, 600 16px/22px "Instrument Sans", system-ui, sans-serif); border-bottom: 1px solid var(--bx-border, #33353F); overflow-wrap: anywhere; }
@@ -169,6 +176,7 @@ class BxImportTile extends LitElement {
     super();
     this._text = ''; this._look = { state: 'idle' }; this._answer = null; this._follow = ''; this._name = ''; this._owner = null;
     this._busy = 0; this._err = ''; this._ready = false; this._defaults = undefined; this._lookup = null; this._tick = 0;
+    this._short = null; this._asTyped = false;
     this._onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); this._close(); } };
   }
 
@@ -177,7 +185,7 @@ class BxImportTile extends LitElement {
     document.addEventListener('keydown', this._onKey, true);
     loadModel().then((M) => {
       this._M = M;
-      this._lookup = new M.Lookup({ get: (t, ref, signal) => this._resolve(t, ref, signal), onState: (st) => this._state(st) });
+      this._lookup = new M.Lookup({ get: (t, ref, signal) => this._resolve(t, ref, signal), onState: (st) => this._state(st), shape: (t) => this._shape(t) });
       this._ready = true;
       if (this._text) this._lookup.input(this._text);
     }, () => { this._err = 'This xbind\'s import words didn\'t load. Reload the page and try again.'; });
@@ -212,10 +220,41 @@ class BxImportTile extends LitElement {
   _input(e) {
     this._text = e.target.value;
     this._err = '';
+    if (!this._text.trim()) this._asTyped = false;
     if (this._answer && this._answer.text !== this._text.trim()) this._answer = null;
     if (this._look.state === 'error') this._look = { state: 'idle' }; // what was said of the old text goes with it
     // a paste (or a drop) asks at once; typing after a pause
     this._lookup?.input(this._text, { paste: e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop' });
+  }
+
+  // the field shows the short form of what was pasted, or typed once typing
+  // pauses (D297; an older xbind's model has no such rule: the text stays),
+  // the caret where it was, and the hint line says so; after Keep git:// it
+  // shows what is typed
+  _shape(t) {
+    const M = this._M;
+    if (this._asTyped || !M?.canonicalSource || this._text.trim() !== t) return t;
+    const to = M.canonicalSource(t);
+    if (to === t) return t;
+    const el = this.renderRoot?.querySelector('#src');
+    const caret = M.caretAfter(this._text, to, el?.selectionStart ?? undefined);
+    this._short = { from: t, to, ...M.shortLine(t, to) };
+    this._text = to;
+    if (el) { el.value = to; try { el.setSelectionRange(caret, caret); } catch { /* not focused */ } }
+    return to;
+  }
+  _keepTyped() {
+    const s = this._short;
+    if (!s) return;
+    this._asTyped = true; this._short = null;
+    this._input({ target: { value: s.from } });
+    this._lookup?.now(s.from);
+    this.updateComplete.then(() => this.renderRoot.querySelector('#src')?.focus());
+  }
+  _hint() {
+    const s = this._short;
+    if (!s || this._text.trim() !== s.to) return HINT;
+    return html`<span data-short>${parts(s.parts)}</span>${s.keep ? html`<button type="button" class="link" data-act="keep-typed" @click=${() => this._keepTyped()}>${s.keep}</button>` : nothing}`;
   }
 
   _fieldKeys(e) {
@@ -328,7 +367,7 @@ class BxImportTile extends LitElement {
               .value=${this._text} ?readonly=${busy} @input=${(e) => this._input(e)} @keydown=${(e) => this._fieldKeys(e)}>
             ${look.state === 'busy' ? html`<span class="look" role="status"><bx-icon name="wait"></bx-icon><span class="sr">${M?.WORDS.lookup || 'Looking it up'}</span></span>` : nothing}
           </div>
-          <p class="hint" id="src-hint">${HINT}</p>
+          <p class="hint" id="src-hint">${this._hint()}</p>
           ${lines.length ? html`<p class="err" role="alert" data-lookup-error>${lines.map((l) => html`<span class="l"><bx-icon name="error"></bx-icon><span>${l}</span></span>`)}</p>
             ${look.retryIn ? html`<p class="after" data-retry>${M.retryLine(look.retryIn)}</p>` : nothing}${this._privateHost(look.error)}` : this._card()}
           ${shown ? html`

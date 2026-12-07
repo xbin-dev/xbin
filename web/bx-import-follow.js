@@ -74,6 +74,7 @@ export class BxImportFollow extends LitElement {
     _moved: { state: true },   // the version shown before the repository moved on (409 moved): '' none
     _admin: { state: true },   // the viewer is a workspace admin
     _canOpen: { state: true }, // this shell opens the admin console at a place (bx-open-tile)
+    _short: { state: true },   // the field showed the short way (D297): {from, to, parts, keep?}; null none
   };
 
   static styles = [BxDialog.styles, codeCss, css`
@@ -92,6 +93,9 @@ export class BxImportFollow extends LitElement {
     .err bx-icon { margin-right: 0; flex: none; }
     .after { margin: 4px 0 0; padding-left: 22px; color: var(--bx-muted, #A3A6B6); overflow-wrap: anywhere; }
     .after button { margin: 6px 0 0; }
+    /* the field showed the short way: Keep git:// puts back what was typed */
+    .hint button.link { min-height: 0; margin: 0 0 0 8px; padding: 0; border: 0; background: none; color: var(--bx-link, #8C9BFF); font: inherit; text-decoration: underline; cursor: pointer; }
+    .hint button.link:hover { background: none; color: var(--bx-text, #E9EAF0); }
     .what .moved { color: var(--bx-warn, #F2994A); overflow-wrap: anywhere; }
     .card { margin: 12px 0 0; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); }
     .card.stale { opacity: .6; }
@@ -123,7 +127,8 @@ export class BxImportFollow extends LitElement {
     this._text = ''; this._look = { state: 'idle' }; this._answer = null; this._follow = ''; this._dry = null; this._dryErr = '';
     this._diff = null; this._busy = 0; this._err = ''; this._gen = 0; this._defaults = undefined;
     this._again = 0; this._moved = ''; this._admin = false; this._canOpen = false; this._dryCtl = null; this._dryTimer = 0;
-    this._lookup = new M.Lookup({ get: (t, ref, signal) => this._resolve(t, ref, signal), onState: (st) => this._state(st) });
+    this._short = null; this._asTyped = false;
+    this._lookup = new M.Lookup({ get: (t, ref, signal) => this._resolve(t, ref, signal), onState: (st) => this._state(st), shape: (t) => this._shape(t) });
     this._onKey = (e) => { if (e.key === 'Escape' && this.open) { e.stopPropagation(); this._close(); } };
   }
 
@@ -203,10 +208,39 @@ export class BxImportFollow extends LitElement {
   _input(e) {
     this._text = e.target.value;
     this._err = '';
+    if (!this._text.trim()) this._asTyped = false;
     if (this._answer && this._answer.text !== this._text.trim()) { this._answer = null; this._dry = null; this._dryErr = ''; this._diff = null; this._moved = ''; this._stopDry(); this._gen++; }
     if (this._look.state === 'error') this._look = { state: 'idle' };
     // a paste (or a drop) asks at once; typing after a pause
     this._lookup.input(this._text, { paste: e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop' });
+  }
+
+  // the field shows the short form of what was pasted, or typed once typing
+  // pauses (D297: import-model.js canonicalSource), the caret where it was,
+  // and the hint line says so; after Keep git:// it shows what is typed
+  _shape(t) {
+    if (this._asTyped || this._text.trim() !== t) return t;
+    const to = M.canonicalSource(t);
+    if (to === t) return t;
+    const el = this.renderRoot?.querySelector('#src');
+    const caret = M.caretAfter(this._text, to, el?.selectionStart ?? undefined);
+    this._short = { from: t, to, ...M.shortLine(t, to) };
+    this._text = to;
+    if (el) { el.value = to; try { el.setSelectionRange(caret, caret); } catch { /* not focused */ } }
+    return to;
+  }
+  _keepTyped() {
+    const s = this._short;
+    if (!s) return;
+    this._asTyped = true; this._short = null;
+    this._input({ target: { value: s.from } });
+    this._lookup.now(s.from);
+    this.updateComplete.then(() => this.renderRoot.querySelector('#src')?.focus());
+  }
+  _hint() {
+    const s = this._short;
+    if (!s || this._text.trim() !== s.to) return HINT;
+    return html`<span data-short>${parts(s.parts)}</span>${s.keep ? html`<button type="button" class="link" data-act="keep-typed" @click=${() => this._keepTyped()}>${s.keep}</button>` : nothing}`;
   }
 
   _fieldKeys(e) {
@@ -334,7 +368,7 @@ export class BxImportFollow extends LitElement {
             .value=${this._text} ?readonly=${busy} @input=${(e) => this._input(e)} @keydown=${(e) => this._fieldKeys(e)}>
           ${look.state === 'busy' ? html`<span class="look" role="status"><bx-icon name="wait"></bx-icon><span class="sr">${M.WORDS.lookup}</span></span>` : nothing}
         </div>
-        <p class="hint" id="src-hint">${HINT}</p>
+        <p class="hint" id="src-hint">${this._hint()}</p>
         ${lines.length ? html`<p class="err" role="alert" data-lookup-error>${lines.map((l) => html`<span class="l"><bx-icon name="error"></bx-icon><span>${l}</span></span>`)}</p>
           ${look.retryIn ? html`<p class="after" data-retry>${M.retryLine(look.retryIn)}</p>` : nothing}${this._privateHost(look.error)}` : this._card()}
         ${this._what()}
@@ -351,10 +385,12 @@ export class BxImportFollow extends LitElement {
     const el = this;
     return {
       fill(text) { el._text = text; el._input({ target: { value: text } }); },
+      paste(text) { el._text = text; el._input({ target: { value: text }, inputType: 'insertFromPaste' }); },
+      keepTyped: () => el._keepTyped(),
       now: () => el._lookup.now(el._text),
       get state() {
         const a = el._answer, v = a ? M.foundView(a) : null, d = el._dry && el._dry !== 'busy' ? el._dry : null;
-        return { look: el._look.state, lines: el._look.lines || [], title: v?.title || '', rows: v ? v.rows.filter((r) => !r.select).map((r) => [r.label, M.plain(r.parts)]) : [],
+        return { text: el._text, short: el._short && el._text.trim() === el._short.to ? M.plain(el._short.parts) : '', look: el._look.state, lines: el._look.lines || [], title: v?.title || '', rows: v ? v.rows.filter((r) => !r.select).map((r) => [r.label, M.plain(r.parts)]) : [],
           follow: el._follow, options: a ? M.followOptions(a).options.map((o) => o.label) : [], ready: !!el._ready, dryError: el._dryErr || '',
           changes: d ? M.attachChanges(d).lines : [], same: d ? d.same : undefined, changed: d?.changed ?? null,
           version: a ? M.versionText(a.version) : '', moved: el._moved ? M.movedLine(el._moved, M.versionText(a?.version)) : '',

@@ -27,6 +27,12 @@ type Candidate struct {
 	// one when the address says where the repository ends — ".git", "//",
 	// a known host, a browser address.
 	Splits []Split
+
+	// discover is the path to ask the host about, as `go get` asks
+	// (discover.go): host[:port]/path, for an https address of a host that
+	// isn't a known one whose path doesn't say where its repository ends.
+	// "" for every other.
+	discover string
 }
 
 // Split is one repository/folder reading of a Candidate.
@@ -150,6 +156,11 @@ func (a *address) base(p string) string {
 // is known); elsewhere the path stays as git was given it, and the split
 // keeps its marker — ".git/", or "//" where the path has no ".git" — so the
 // spec reads back as exactly this repository and folder, without probing.
+// Wherever the shorter form would read as something else — a folder that
+// starts like a page of the host (tree/…, -/…), one that holds a ".git"
+// of its own, a known host's path that isn't owner/repo — the "//" stays
+// (TestSpecReadsBack). web/import-model.js canonicalSource writes the same
+// text in a source field (D297; testdata/canonical.json).
 func (a *address) specFunc(p string) func(string) string {
 	https := a.form == "go" || a.form == "url" && a.scheme == "https" && a.user == ""
 	return func(folder string) string {
@@ -160,20 +171,65 @@ func (a *address) specFunc(p string) func(string) string {
 			return a.base(p) + "//" + folder
 		}
 		host := strings.TrimPrefix(a.host, "www.")
-		switch {
-		case knownHosts[host]:
-			s := host + "/" + strings.TrimSuffix(p, ".git")
-			if folder != "" {
-				s += "/" + folder
+		h := a.host
+		if knownHosts[host] {
+			h = host
+			if repo := strings.TrimSuffix(p, ".git"); ownerRepo(repo) {
+				switch {
+				case folder == "":
+					return host + "/" + repo
+				case gitSegment(folder) < 0 && !readsAsPage(host, folder):
+					return host + "/" + repo + "/" + folder
+				}
+				return host + "/" + repo + "//" + folder
 			}
-			return s
-		case folder == "":
-			return a.host + "/" + p
-		case strings.HasSuffix(p, ".git"):
-			return a.host + "/" + p + "/" + folder
 		}
-		return a.host + "/" + p + "//" + folder
+		switch {
+		case folder == "":
+			return h + "/" + p
+		case gitSegment(p) == strings.Count(p, "/") && !readsAsPage("", folder):
+			return h + "/" + p + "/" + folder // the first segment ending in .git is the repository's last
+		}
+		return h + "/" + p + "//" + folder
 	}
+}
+
+// ownerRepo: two segments, neither ending in ".git" — a known host's
+// repository as Parse reads it there.
+func ownerRepo(p string) bool {
+	return strings.Count(p, "/") == 1 && gitSegment(p) < 0
+}
+
+// gitSegment is the index of the first segment of p that ends in ".git"
+// (and is more than that), -1 for none: where Parse ends a repository.
+func gitSegment(p string) int {
+	for i, sg := range strings.Split(p, "/") {
+		if len(sg) > len(".git") && strings.HasSuffix(sg, ".git") {
+			return i
+		}
+	}
+	return -1
+}
+
+// readsAsPage: a folder that, written after a repository on host ("" for
+// any host that isn't a known one), Parse would read as a page of it — a
+// browser address (address.browser).
+func readsAsPage(host, folder string) bool {
+	segs := strings.Split(folder, "/")
+	for i, sg := range segs {
+		if sg == "-" && i+1 < len(segs) {
+			return true
+		}
+	}
+	switch host {
+	case "github.com":
+		return segs[0] == "tree" || segs[0] == "blob" || segs[0] == "commit"
+	case "codeberg.org":
+		return segs[0] == "src" && len(segs) > 1 && (segs[1] == "branch" || segs[1] == "tag" || segs[1] == "commit")
+	case "bitbucket.org":
+		return segs[0] == "src"
+	}
+	return false
 }
 
 func (a *address) split(repoPath, folder string) Split {
@@ -241,6 +297,9 @@ func (a *address) candidate(c Candidate) (Candidate, error) {
 		}
 	}
 	ks := []int{len(segs)} // one segment: the repository alone
+	if !knownHosts[host] && (a.form == "go" || a.form == "url" && a.scheme == "https" && a.user == "") {
+		c.discover = a.host + "/" + p // where it ends is the host's to say, as go get asks (discover.go)
+	}
 	switch {
 	case knownHosts[host]:
 		if len(segs) < 2 {

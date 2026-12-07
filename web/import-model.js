@@ -518,6 +518,11 @@ export function editableName(names = []) {
 
 // ---- the create dialog ----
 
+// canonicalSource(text): the short form a source field shows for an address
+// (D297; web/import-canonical.js) — shortLine(from, to) says so under the
+// field, caretAfter(before, after, caret) keeps the caret where it was
+export { canonicalSource, shortLine, caretAfter } from './import-canonical.js';
+
 // addressProblem(text): the sentence for a text that can't be a repository
 // address, without asking xbind ('' when it may be one: xbind decides)
 export function addressProblem(text) {
@@ -657,9 +662,13 @@ const TYPED_BURST = 6, TYPED_EVERY = 5000;
 // onState({state: 'idle'|'busy'|'found'|'error', text, answer?, error?, lines?, retryIn?}).
 // get(text, ref, signal) → {status, body, retryAfter?} (retryAfter: the
 // Retry-After header's value).
+// shape(text) → text (optional): what the field shows instead, asked on a
+// paste at once and when typing pauses, before the look-up (the dialogs
+// show the short form there, canonicalSource, D297); the look-up asks
+// for what it answers.
 export class Lookup {
-  constructor({ get, onState, delay = 700, timers = globalThis, now = () => Date.now() }) {
-    this.get = get; this.onState = onState; this.delay = delay; this.timers = timers; this.clock = now;
+  constructor({ get, onState, shape = null, delay = 700, timers = globalThis, now = () => Date.now() }) {
+    this.get = get; this.onState = onState; this.shape = shape; this.delay = delay; this.timers = timers; this.clock = now;
     this.gen = 0; this.timer = null; this.ctl = null; this.text = ''; this.quietUntil = 0;
     this.tokens = TYPED_BURST; this.tokensAt = now();
   }
@@ -680,9 +689,20 @@ export class Lookup {
     this._cancel();
     this.text = String(text || '').trim();
     if (!this.text) { this.onState({ state: 'idle', text: '' }); return; }
+    if (paste) this.text = this._shaped(this.text);
     const g = this.gen, quiet = Math.max(0, this.quietUntil - this.clock());
     const wait = paste ? quiet : Math.max(this.delay, quiet, this._typedWait());
-    this.timer = this.timers.setTimeout(() => { this.timer = null; if (g === this.gen) this._ask(this.text, '', !paste); }, wait);
+    this.timer = this.timers.setTimeout(() => {
+      this.timer = null;
+      if (g !== this.gen) return;
+      if (!paste) this.text = this._shaped(this.text);
+      this._ask(this.text, '', !paste);
+    }, wait);
+  }
+  _shaped(t) {
+    if (typeof this.shape !== 'function') return t;
+    const s = String(this.shape(t) ?? '').trim();
+    return s || t;
   }
   now(text, ref = '') { return this._ask(text, ref, false); }
   async _ask(text, ref, typed) {
