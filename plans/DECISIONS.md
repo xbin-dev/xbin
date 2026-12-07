@@ -5357,5 +5357,5 @@ here: cut from the old end, never reword.
     check.
   - **Left out:** how an editable deployment stands to the import ("2
     commits not in the repository", "the import is 1 version ahead", the
-    git commands) — it needs facts track F (D292) defines; the iOS app;
+    git commands) — it needs facts the editable-deployment track defines; the iOS app;
     the changelog entry, which lands with the backend.
