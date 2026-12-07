@@ -6351,11 +6351,10 @@ here: cut from the old end, never reword.
     that worked before). The exception is a page that names a repository
     on a host imports may not reach: that is the answer, `The page at X
     names its repository at Y, which is not a host imports may reach. …`
-    (`ErrPrivateHost` kept, so the dialogs' admin line and the allow list's
-    marker
-    find it). A discovered repository git then can't read is reported as
-    git's failure, not probed around: the page was the host's word. It
-    counts as part of the one dial its look-up already is.
+    (`ErrPrivateHost` kept, so the dialogs' admin line and the allow
+    list's marker find it). A discovered repository git then can't read is
+    reported as git's failure, not probed around: the page was the host's
+    word. It counts as part of the one dial its look-up already is.
   - **xbind's own requests** (`internal/gitsrc/web.go`): the page and a
     move's hops are not git's, so they get a client of their own — no
     proxy from the environment, no cookie jar, no credential, no redirect
@@ -6365,9 +6364,9 @@ here: cut from the old end, never reword.
     anything is dialed, then the address the socket actually connects to
     in the dialer's `Control`. The judge is one seam, `Remote.mayDial(host,
     addrs)` — today "private hosts allowed, or every address public" —
-    whose body the allow list's `hostAllowed` (built beside this, round 2)
-    replaces at the merge. Rejected:
-    `internal/webfetch`'s `Fetcher` — its `Fetch` turns a body into text
+    whose body the allow list's `hostAllowed` (built beside this, round
+    2) replaces at the merge. Rejected: `internal/webfetch`'s `Fetcher` —
+    its `Fetch` turns a body into text
     and its address rule is the workspace agent's (public addresses only,
     the host's own refused, no notion of an allowed name), and its `Dial`
     judges an address without the name an allow list is about.
@@ -6402,12 +6401,13 @@ here: cut from the old end, never reword.
     a hop over http or another scheme; a hop into this server's network,
     in the host rule's own words; a circle; a `Location` of another
     shape; a host that doesn't redirect xbind's own request). The final
-    address is what the run is handed (`run.net`), so the sign-ins' rule (round 2) that a
-    sign-in goes only to the host it was made for is judged where git is
-    started, against the address actually dialed; xbind's own hop
-    requests carry no credential at all. Rejected: `followRedirects=initial`
-    (git would follow where the far end says, unjudged); following in
-    Resolve alone (the daily check of a renamed repository would fail).
+    address is what the run is handed (`run.net`), so the sign-ins' rule
+    (round 2) that a sign-in goes only to the host it was made for is
+    judged where git is started, against the address actually dialed;
+    xbind's own hop requests carry no credential at all. Rejected:
+    `followRedirects=initial` (git would follow where the far end says,
+    unjudged); following in Resolve alone (the daily check of a renamed
+    repository would fail).
   - **Hosts that serve plain files stay refused — unlike Go.** `go get`
     fetches from a "dumb" HTTP git host; xbind doesn't, because git
     checks nothing of what such a host sends (no `fsck`), which is how a
@@ -6416,5 +6416,5 @@ here: cut from the old end, never reword.
     server admin's to give — but to import from an address a git server
     answers for, or to ask whoever runs the host. Other things Go does
     that xbind doesn't: insecure schemes on request (`GOINSECURE`) are
-    the allow list of hosts instead (round 2); `mod` (a module proxy isn't a repository);
-    vcs other than git.
+    the allow list of hosts instead (round 2); `mod` (a module proxy isn't
+    a repository); vcs other than git.
