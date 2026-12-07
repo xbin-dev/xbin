@@ -854,6 +854,9 @@ func (st *State) stepServer() error {
 		Settings:       st.settings,                                                 // workspace settings (D175)
 		AgentPrefs:     st.agentPrefs(),                                             // people's agent preferences (D229)
 	}
+	if st.Broker != nil {
+		srv.AdminFrameDriver = st.Broker.AdminFrameDriver // who writes imports.allowHosts through the admin tile (wssettings.go)
+	}
 	if st.Broker != nil && srv.AgentPrefs != nil {
 		// a person's saved credential choice for a harness: one of the
 		// inputs of Broker.AgentSessionLLM (D229)

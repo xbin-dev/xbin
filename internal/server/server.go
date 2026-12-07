@@ -54,6 +54,9 @@ type Server struct {
 	Brand *branding.Store
 	// Settings is the workspace settings file (D175, wssettings.go); nil = none.
 	Settings *wssettings.Store
+	// AdminFrameDriver is the person the admin tile's frame stands in for
+	// (the broker's); nil: none does. imports.allowHosts is written by them.
+	AdminFrameDriver func(auth.Principal) (auth.Principal, bool)
 	// Delegation is what xbind keeps for people's workspace agents — the
 	// switches, approvals, change sets and the audit log (delegate.go;
 	// internal/delegation); nil = the closed state: nothing is approved.

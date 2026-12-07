@@ -43,6 +43,26 @@ func (s *Server) settingsAdmin(r *http.Request) bool {
 	return s.admin(r) || auth.PrincipalOf(r).IsAdmin()
 }
 
+// personAdmin: r is a workspace admin in their own session — a cookie, a
+// device or the root token: no tile credential, no workspace agent, not
+// viewing as someone — or the admin tile's frame standing in for such a
+// person (AdminFrameDriver). imports.allowHosts lets every member's imports
+// reach the hosts it names, this server's network included; a tile's code,
+// or a coding agent in an admin's terminal, doesn't widen it (the review of
+// 2026-12-07). The other settings keep settingsAdmin.
+func (s *Server) personAdmin(r *http.Request) bool {
+	p := auth.PrincipalOf(r)
+	if p.Component == "" && p.Agent == "" && !p.ReadOnly() {
+		return p.IsAdmin()
+	}
+	if s.AdminFrameDriver != nil {
+		if d, ok := s.AdminFrameDriver(p); ok {
+			return d.IsAdmin()
+		}
+	}
+	return false
+}
+
 // ReadsPartitionSettings: the partitioned tiles' switches are for admins
 // and a person through their own session or device, or a terminal or agent
 // session they drive (both carry a terminal token: Via "terminal", the
@@ -112,7 +132,8 @@ func (s *Server) apiWorkspaceSettingsGet(w http.ResponseWriter, r *http.Request)
 
 // apiWorkspaceSettingsPut: admin. {baseAutoUpdate?, partitionConsent?,
 // credentialResetConfirm?: bool, imports?: {mode?, wait?, every?,
-// privateHosts?: bool, allowHosts?: [host]}} — each
+// privateHosts?: bool, allowHosts?: [host]}} — imports.allowHosts from an
+// admin's own session or the admin tile's frame alone (personAdmin) — each
 // present key replaces its setting (imports: each field it names; a list
 // replaces the list), an
 // absent one is left alone, an unknown one or a value out of its bounds is
@@ -134,6 +155,10 @@ func (s *Server) apiWorkspaceSettingsPut(w http.ResponseWriter, r *http.Request)
 	}
 	if err := p.Validate(); err != nil {
 		apiErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if p.Imports != nil && p.Imports.AllowHosts != nil && !s.personAdmin(r) {
+		WriteError(w, http.StatusForbidden, "the hosts imports may reach (imports.allowHosts) are changed by a workspace admin in their own session — the admin console, or bx signed in as them — never with a tile's credential: a terminal, a coding agent, a tile's frame or backend, a workspace agent", "/docs/protocol/imports.md")
 		return
 	}
 	cur, ok := s.applySettings(w, r, p)
