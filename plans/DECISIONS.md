@@ -4174,9 +4174,10 @@ here: cut from the old end, never reword.
     90 s, discovery, hops and their git runs together; POST /imports
     binds the commit the look-up showed (409 `moved`, the dialog and `bx
     import` look again); a named sign-in is judged by the address the
-    look-up ended at; a host without a dot keeps its `https://` address as
-    its spec (Go's and the JS rule alike, never suggesting
-    `github.com/<host>`), an `@` that names nothing is refused, and a
+    look-up ended at; a host the Go-style form can't carry (no dot and no
+    port, or a bracketed address) keeps its `https://` address as its spec
+    (Go's and the JS rule alike, never suggesting `github.com/<host>`; the
+    review's fuzz, rerun over 600k texts, reports no class), an `@` that names nothing is refused, and a
     known host's deeper path whose third segment is a page word keeps its
     `//`; an agent's import and follow lines are applied `exact` — the
     look-up must end on the repository the line showed, else 409
