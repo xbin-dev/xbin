@@ -382,6 +382,7 @@ type Impact struct {
 	Placeholders     []string      `json:"placeholders,omitempty"` // a new primary's vault keys with no value (D127i)
 	Branch           *BranchImpact `json:"branch,omitempty"`       // the target's assigned branch and the work tree's (D131)
 	Partition        string        `json:"partition,omitempty"`    // code onto the primary asking for another partition mode (partition.go)
+	Fills            string        `json:"fills,omitempty"`        // add on an imported tile never filled: its folder is filled from this first, "<spec>@<version>" (import_seed.go)
 	PausesLiveReload bool          `json:"pausesLiveReload"`
 	Stops            []string      `json:"stops"`
 	Affects          string        `json:"affects"`
@@ -583,6 +584,9 @@ func (p *Plane) findAttempt(ctx context.Context, tile string, id int64) (*attemp
 		if a.ID == id {
 			return a, nil
 		}
+	}
+	if a := p.attaching.attempt(tile, id); a != nil {
+		return a, nil // a tile without a record following a repository: its one deploy (import_attach.go)
 	}
 	return nil, fmt.Errorf("%s has no deploy %d: %w", tile, id, ErrNoAttempt)
 }

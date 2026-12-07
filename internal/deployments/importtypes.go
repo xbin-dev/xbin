@@ -26,7 +26,7 @@ type ImportRecord struct {
 	Policy        ImportPolicy   `json:"policy"`
 	Current       ImportVersion  `json:"current"`
 	Hold          *ImportHold    `json:"hold,omitempty"`   // updates are held at a version
-	Seeded        *ImportSeeding `json:"seeded,omitempty"` // the work tree was filled from the import, for an editable deployment; absent: never
+	Seeded        *ImportSeeding `json:"seeded,omitempty"` // the work tree holds files: filled from the import, or adopted; absent: never
 
 	extra map[string]json.RawMessage // fields of `import` this xbind doesn't know, kept verbatim (importrecord.go)
 }
@@ -53,9 +53,12 @@ type ImportHold struct {
 	Why    string `json:"why,omitempty"` // "rolled back", or the person's own words
 }
 
-// ImportSeeding is the filling of the work tree from the import.
+// ImportSeeding says the tile's directory holds files: it was filled from
+// the import for an editable deployment (import_seed.go), or it is the
+// directory of a tile that existed before it followed a repository, adopted
+// as it stood (import_attach.go).
 type ImportSeeding struct {
-	Commit string `json:"commit"` // the version whose files were written
+	Commit string `json:"commit"` // the version whose files were written; "" for an adopted directory
 	At     string `json:"at,omitempty"`
 	By     string `json:"by,omitempty"`
 }

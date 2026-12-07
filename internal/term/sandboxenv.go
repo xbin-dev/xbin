@@ -156,14 +156,19 @@ func gitLocalPart(id string) string {
 	return b.String()
 }
 
-// deployRemote is the checkpoint fetch remote, `xbin-deploy`, as the two
+// deployRemote is the checkpoint fetch remote, `xbin-deploy`, as the three
 // GIT_CONFIG_* pairs that follow today's two (D119g): only for a session on a
 // tile that has a deployment record when the session spawns. The remote
 // lives in the session's env and never in the tile's .git/config, so a clone
 // of the tile, an opt-out or a downgrade leaves nothing behind. Its URL is on
 // the SDK's gateway host, so the insteadOf rewrite and the session's bearer
 // above carry the fetch; after `git fetch xbin-deploy`, `deploy/<name>`
-// resolves in the tile's repository. Nil for a root session, for a tile
+// resolves in the tile's repository, and for an imported tile `import/main`
+// too: the version its main runs, as history to merge (D292). That second
+// refspec is every record-bearing tile's, imported or not — it matches
+// nothing where the remote serves no import — so a session opened before
+// its tile started following a repository still fetches it. Nil for a root
+// session, for a tile
 // without a record (a store kept after an opt-out included: only the record
 // counts) and when no hook is wired, so a zero-state session keeps exactly
 // today's two pairs (D119c).
@@ -174,6 +179,7 @@ func (m *Manager) deployRemote(tile string) []string {
 	return []string{
 		"GIT_CONFIG_KEY_2=remote.xbin-deploy.url", "GIT_CONFIG_VALUE_2=" + checkpointRemoteURL(tile),
 		"GIT_CONFIG_KEY_3=remote.xbin-deploy.fetch", "GIT_CONFIG_VALUE_3=+refs/heads/deploy/*:refs/deploy/*",
+		"GIT_CONFIG_KEY_4=remote.xbin-deploy.fetch", "GIT_CONFIG_VALUE_4=+refs/heads/import/*:refs/import/*",
 	}
 }
 

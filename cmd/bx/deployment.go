@@ -362,6 +362,9 @@ func depAdd(cmd string, a dcArgs) error {
 			data = "seeded from " + st.primary() + ": its data, which may be personal"
 			r.why = "this copies " + st.primary() + "'s data, which may be personal, into " + x
 		}
+		if imp.Fills != "" { // an imported tile whose folder was never filled (docs/imported-tiles.md)
+			r.add("Files", "the tile's folder is filled from "+imp.Fills+" first: a git repository of what "+st.primary()+" runs, yours to change")
+		}
 		r.add("Code", code)
 		if nb := a.val("--new-branch"); nb != "" {
 			r.add("Branch", "branch "+nb+" is created from the work tree's HEAD and checked out (no file changes), and "+x+" requires it")

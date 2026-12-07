@@ -86,6 +86,10 @@ type attempt struct {
 	// other attempt. In memory only: an install xbind restarted under is
 	// logged as interrupted, and the import stays where it was.
 	imp *importSwap
+	// same marks an attempt whose checkpoint holds exactly the files its
+	// deployment served from the work tree: an attach of a repository whose
+	// version is what the tile already ran (import_attach.go).
+	same bool
 }
 
 // restarter is the runner's Restart where the runner has one: a new
@@ -105,7 +109,7 @@ func (a *attempt) finished() bool {
 // capture of the work tree the deployment followed. A forced protect
 // rebuild restarts the code already running.
 func (a *attempt) identical() bool {
-	return a.How == "pause" || a.How == "attach" || a.How == "protect"
+	return a.How == "pause" || a.How == "attach" || a.How == "protect" || a.same
 }
 
 // queue is the plane's deploys. The zero value is ready.
@@ -564,10 +568,14 @@ func (p *Plane) commitSwap(a *attempt) error {
 			return err
 		}
 		d := r.Deployments[a.Deployment]
+		// An attach of a repository is the one move off the work tree whose
+		// pointer the swap writes (import_attach.go): its own apply judges
+		// the record it lands on.
+		attaches := a.imp != nil && a.imp.attach != nil
 		switch {
 		case d == nil:
 			return util.NoDeployment(a.tile, a.Deployment)
-		case d.Checkpoint == nil:
+		case d.Checkpoint == nil && !attaches:
 			return moved(a.tile)
 		case a.Pointer == pointerRequest && *d.Checkpoint != a.Tree:
 			return moved(a.tile)
@@ -592,6 +600,9 @@ func (p *Plane) commitSwap(a *attempt) error {
 		what := []string{"deployments"}
 		if a.imp != nil {
 			what = append(what, "import")
+			if a.imp.attach != nil && a.imp.was == nil {
+				what = append(what, "liveReload") // it left main with this commit
+			}
 		}
 		p.publishRecord(a.tile, rec, a.By, what)
 		if primary {

@@ -8,8 +8,11 @@ package checkpoint
 // repository holding only refs/heads/deploy/<name> for each pinned
 // deployment, pointing at the git view of the checkpoint it runs, and HEAD
 // naming refs/heads/deploy/<primary> (dangling while the primary follows the
-// work tree). It holds no other object, so no refs/xbin/* ref, no deploy-log
-// entry, no full checkpoint tree and no ignored file is ever fetchable.
+// work tree). For an imported tile it also holds refs/heads/import/main, the
+// import commit of the version main runs, with the chain of versions behind
+// it (importchain.go, D292). It holds no other object, so no other
+// refs/xbin/* ref, no deploy-log entry, no full checkpoint tree of the work
+// tree and no ignored file is ever fetchable.
 //
 // RefreshView rebuilds it after every change to the pinned set, a pin, or the
 // primary: one confined run (L6) fetches the pinned views from the store into
@@ -50,6 +53,10 @@ type Pins struct {
 	// checkpoint it runs. A deployment that follows the work tree is absent:
 	// a stale ref would mislead someone branching from it.
 	Trees map[string]string
+	// Import is the import commit of the version an imported tile's main
+	// runs, as ImportHead answered it: served as refs/heads/import/main, with
+	// the chain behind it. "" for every other tile: no such ref.
+	Import string
 }
 
 func (p Pins) check() error {
@@ -60,6 +67,9 @@ func (p Pins) check() error {
 		if !util.DeploymentNameOK(name) || !fullID(tree) {
 			return fmt.Errorf("view repository: bad pin %q → %q", name, tree)
 		}
+	}
+	if p.Import != "" && !fullID(p.Import) {
+		return fmt.Errorf("view repository: bad import commit %q", p.Import)
 	}
 	return nil
 }
@@ -90,13 +100,19 @@ func (s *Store) viewOld(tile string) string {
 // pinned git views, each refspec +refs/xbin/views/<tree>:refs/heads/deploy/
 // <name> built by xbind from validated names and ids; update-server-info.
 // Only this run fetches, and only over the file transport (06-security T1.3);
-// the fetched objects stay one pack.
-const refreshScript = `V=$1 S=$2 P=$3
-shift 3
+// the fetched objects stay one pack. $I, when set, is the import commit the
+// store's import head must name: it is fetched with its chain as
+// refs/heads/import/main, and a head that moved meanwhile fails the refresh.
+const refreshScript = `V=$1 S=$2 P=$3 I=$4
+shift 4
 hg init -q --bare --template= -b "deploy/$P" "$V" || exit 70
+if [ -n "$I" ]; then set -- "$@" "+` + importMain + `:refs/heads/` + ImportMainBranch + `"; fi
 if [ $# -gt 0 ]; then
 	hg -c protocol.file.allow=always -c transfer.unpackLimit=1 -c fetch.unpackLimit=1 --git-dir="$V" \
 		fetch -q --no-tags --no-write-fetch-head --no-recurse-submodules --no-auto-gc "$S" "$@" || exit 71
+fi
+if [ -n "$I" ]; then
+	[ "$(hg --git-dir="$V" rev-parse -q --verify "refs/heads/` + ImportMainBranch + `^{commit}")" = "$I" ] || exit 73
 fi
 hg --git-dir="$V" update-server-info || exit 72
 `
@@ -105,6 +121,7 @@ var refreshStages = map[int]string{
 	70: "creating the view repository",
 	71: "fetching the pinned git views",
 	72: "update-server-info",
+	73: "the import's head isn't the commit the view was asked to show",
 }
 
 // RefreshView rebuilds tile's view repository to show p (L6): the store
@@ -153,7 +170,7 @@ func (s *Store) RefreshView(ctx context.Context, tile string, p Pins) error {
 		return fmt.Errorf("view repository of %s: %w", tile, err)
 	}
 	store := s.Dir(tile)
-	args := append([]string{tmp, store, p.Primary}, refspecs...)
+	args := append([]string{tmp, store, p.Primary, p.Import}, refspecs...)
 	// bind-ok: tmp is data/checkpoints/<key>.view.tmp, removed and made again by xbind just above; store is the tile's store beside it — data/checkpoints is in no sandbox
 	if _, err := s.script(ctx, confine.Cmd{Dir: tmp, Binds: []sandbox.Bind{confine.RO(store)}}, refreshScript, args...); err != nil {
 		return fmt.Errorf("view repository of %s: %w", tile, stageError(err, refreshStages))

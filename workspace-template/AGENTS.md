@@ -268,6 +268,15 @@ bx deployment ls      # names, primary ("(protected)"), code, status; "← this 
   fix, commit, and `bx deploy --to main` once the user says ship. If
   `git fetch xbin-deploy` fails, the terminal predates the tile's
   deployments: open a new one.
+- **An imported tile** runs a git repository's code on `main`, and nobody
+  deploys other code there (bx exits 3, `refusal: imported`). Work in its
+  editable deployment: `bx deployment add dev --attach` fills the tile's
+  folder with the files `main` runs, as a git repository, and `dev` follows
+  it — ask the user before creating one. Commit there, and send the commits
+  to the repository with `bx import upstream` (it asks first; `--yes` says
+  the user asked): the change reaches `main` once it is merged there and
+  xbind installs it. `git fetch xbin-deploy && git merge import/main` brings
+  a newer import into the work tree. Details: `/docs/imported-tiles.md`.
 - "3 fast crashes ⇒ failed" and "status resets on restart" hold per
   deployment. A pinned deployment recovers through a deploy or a restart, not
   a save.

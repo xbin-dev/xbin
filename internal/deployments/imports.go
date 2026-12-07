@@ -189,14 +189,26 @@ func sameJSON(a, b any) bool {
 // `import` field and nothing else, so main stays pinned to the checkpoint it
 // runs and the tile is, from then on, a tile like any other whose main is
 // pinned — the lock is gone with the field. An install in flight no longer
-// lands. What was kept beside the record goes (dropImportLeft), and the
+// lands. What was kept beside the record goes (dropImportLeft), with the
+// import's head in the store (import/main is an imported tile's), and the
 // registry composes the tile as it now stands. The caller judged who asks
 // (MayManageImport).
+//
+// A tile needs files to be one anybody edits: an import whose directory was
+// never filled is filled first, from the version main runs (import_seed.go),
+// and a directory that holds somebody's files refuses the detach, naming
+// them (409, refusal not-empty), with the import as it was.
 func (p *Plane) DetachImport(ctx context.Context, tile, by string) error {
 	if p.idx == nil {
 		return &Error{Status: http.StatusInternalServerError, Msg: "deployments: the plane isn't booted"}
 	}
 	unlock := p.locks.lock(tile)
+	if cur, _ := p.record(tile); cur != nil && cur.Import != nil && !cur.Import.filled() {
+		if _, err := p.fillForDetach(ctx, tile, cur, by); err != nil {
+			unlock()
+			return err
+		}
+	}
 	rec, err := p.idx.commit(tile, -1, func(r *Record) error {
 		if r.Import == nil {
 			return notImported(tile)
@@ -209,6 +221,8 @@ func (p *Plane) DetachImport(ctx context.Context, tile, by string) error {
 		return opError(tile, err)
 	}
 	p.cancelWaiting(tile, rec.Primary, "cancelled: "+tile+" stopped following its source")
+	p.dropImportHead(ctx, tile)
+	p.syncView(ctx, tile, rec) // without import/main from here on
 	unlock()
 	p.publishRecord(tile, rec, by, []string{"import"})
 	p.PublishImport(tile, "detached", map[string]any{"by": by})

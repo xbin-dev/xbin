@@ -273,7 +273,7 @@ func (p *Plane) discardAll(as []*attempt) {
 // commits (D119i, D127i). With attach, y follows the work tree and the former
 // live reload target is pinned where it stands. On a tile without a record
 // it is an opt-in: the store and the record are made by the commit.
-func runAdd(ctx context.Context, p *Plane, g Grant, r *AddRequest) (any, error) {
+func runAdd(ctx context.Context, p *Plane, g Grant, r *AddRequest) (ans any, err error) {
 	switch {
 	case r.From != "" && r.From != FromWorkTree && r.From != FromPrimary && !strings.HasPrefix(r.From, "c:"):
 		return nil, badRequest(`bad request body: from takes "work-tree", "primary" or a checkpoint id`)
@@ -296,6 +296,7 @@ func runAdd(ctx context.Context, p *Plane, g Grant, r *AddRequest) (any, error) 
 		return nil, err
 	}
 	defer o.done()
+	defer func() { err = filledErr(o, err) }() // an add that failed after it filled an imported tile's folder says so
 	if err := o.checkSeq(r.Seq); err != nil {
 		return nil, err
 	}
@@ -317,6 +318,11 @@ func runAdd(ctx context.Context, p *Plane, g Grant, r *AddRequest) (any, error) 
 	joins, err := p.joining(o, g.P, y)
 	if err != nil {
 		return nil, err
+	}
+	// An imported tile's empty folder is filled from the version main runs
+	// before anything reads it (import_seed.go, D292).
+	if dry, handled, err := p.fillForAdd(ctx, o, r, y, joins); err != nil || handled {
+		return dry, err
 	}
 	b, bc, err := p.addBranch(ctx, o, r, y)
 	if err != nil {

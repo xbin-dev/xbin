@@ -96,7 +96,12 @@ GET    /deployments/log?tile=<tile>&deployment=<name>&limit=<n>&before=<id>
                                    {entry}. A non-primary deployment's own
                                    credentials see its entries only;
                                    readers and the primary's frame and
-                                   backend tokens are refused
+                                   backend tokens are refused. A tile
+                                   without deployments has no log (409),
+                                   except ?id= of the deploy that makes it
+                                   follow a repository (POST
+                                   /imports/attach), answered while it runs
+                                   and after it failed
 GET    /deployments/diff?tile=<tile>&from=<spec>&to=<spec>&path=<file>&stat=1
                                    write on the tile, or its terminal/agent
                                    sessions; a work-tree side captures a
@@ -174,7 +179,20 @@ POST   /deployments/add            terminal-level on the tile.
                                    tile already claims, with its state and
                                    who seeded or restored it. A dry run on a
                                    tile without deployments captures nothing
-                                   (impact.code null). An opt-in. A name is
+                                   (impact.code null). On an imported tile
+                                   whose folder was never filled, an add that
+                                   reads the work tree (no from, from
+                                   work-tree, attach, newBranch) first fills
+                                   the folder with the files main runs, as a
+                                   git repository, sets the record's
+                                   import.seeded, and then adds: a dry run
+                                   carries impact.fills "<spec>@<commit or
+                                   tag>" and writes nothing; 409 {refusal:
+                                   "not-empty"} names up to five entries of
+                                   a folder that holds any, with nothing
+                                   written; an add that fails after the fill
+                                   leaves the files and says so
+                                   (protocol/imports.md). An opt-in. A name is
                                    lowercase letters, digits and -, a letter
                                    first, at most 24; not main. 409 "<tile>
                                    already has a deployment "<name>"", "a
@@ -474,8 +492,10 @@ GET    /checkpoints/<tile>.git/<path>
                                    git (git fetch xbin-deploy): the tile's
                                    view repository —
                                    refs/heads/deploy/<name> per pinned
-                                   deployment and HEAD naming the primary's,
-                                   nothing else. path: HEAD, info/refs,
+                                   deployment, HEAD naming the primary's,
+                                   and for an imported tile
+                                   refs/heads/import/main; nothing else.
+                                   path: HEAD, info/refs,
                                    objects/info/packs, a pack or a loose
                                    object; anything else 404
 ```
@@ -1059,7 +1079,13 @@ exists only while `<name>` is pinned, and `HEAD` names `deploy/<primary>` —
 dangling while the primary follows the work tree. View commits are
 parentless and carry `Xbin-Checkpoint` and `Xbin-Work-Tree-Head` trailers
 (the latter the base for `git rebase --onto`). A fetch racing a refresh can
-fail once and succeeds on retry. Terminal and agent sessions opened while
-the tile has a record carry it as the `xbin-deploy` remote, in two more
-`GIT_CONFIG_*` pairs (`GIT_CONFIG_COUNT` 4); sessions without a record keep
-the two they always had.
+fail once and succeeds on retry. For an imported tile the view repository
+also holds `import/main`: the import commit of what `main` runs, whose
+parents are the import commits before it — a history, where `deploy/<name>`
+has none ([imports.md](/docs/protocol/imports.md)). Terminal and agent
+sessions opened while the tile has a record carry the remote as
+`xbin-deploy`, in three more `GIT_CONFIG_*` pairs (`GIT_CONFIG_COUNT` 5): its
+URL and two fetch refspecs, `+refs/heads/deploy/*:refs/deploy/*` and
+`+refs/heads/import/*:refs/import/*` (the second matches nothing on a tile
+that isn't imported); sessions without a record keep the two they always
+had.

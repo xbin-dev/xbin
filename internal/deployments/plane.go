@@ -165,6 +165,9 @@ type Plane struct {
 	prep    preparations // pinned primaries' prepared code (PinnedPrimary)
 	q       queue        // deploys, the journal, finished attempts (queue.go)
 	guard   branchGuard  // saves reaching a target with an assigned branch (branch.go)
+	// attaching is the attach of a repository of each tile that had no
+	// record when it was asked for (import_attach.go).
+	attaching attaches
 }
 
 // Boot runs once, from boot's registry step, after the registry hooks are
@@ -537,7 +540,7 @@ func (p *Plane) Materialize(tile, tree string) (string, error) {
 	switch {
 	case err != nil:
 		return "", err
-	case rec == nil:
+	case rec == nil && !p.attaching.is(tile, tree): // (the checkpoint an attach is deploying is the one exception, until its swap writes the record)
 		return "", fmt.Errorf("%s: checkpoint %s can't be materialized: the tile has no deployment record", tile, tree)
 	case !fullTreeID(tree):
 		return "", fmt.Errorf("%s: %q isn't a full checkpoint tree id", tile, tree)

@@ -200,6 +200,9 @@ type op struct {
 	// captured is each tree this op captured → the work tree's branch then,
 	// which its attempts' deploy-log entries name (D131).
 	captured map[string]string
+	// filled is what this op filled an imported tile's folder from, once it
+	// did ("<spec>@<version>", import_seed.go).
+	filled string
 }
 
 // begin starts an operation the grant authorizes: a held record, or one
@@ -353,8 +356,13 @@ func (p *Plane) primaryCodeMoved() {
 	}
 }
 
-// syncView refreshes tile's view repository after its pinned set moved.
+// syncView refreshes tile's view repository after its pinned set moved; an
+// imported tile's also shows the version main runs as import/main
+// (import_chain.go).
 func (p *Plane) syncView(ctx context.Context, tile string, rec *Record) {
+	if p.syncImportView(ctx, tile, rec) {
+		return
+	}
 	if err := p.store().SyncView(ctx, tile, pinnedSet(rec), rec.Primary); err != nil && !isNotBuilt(err) {
 		warn("refreshing the view repository", tile, err)
 	}

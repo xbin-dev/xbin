@@ -364,6 +364,7 @@ var partitionClasses = map[string]PartitionClass{
 	"POST /create":           GlobalOnlyRefused,
 	"POST /clone":            GlobalOnlyRefused,
 	"POST /git/import":       GlobalOnlyRefused,
+	"POST /imports/attach":   GlobalOnlyRefused,
 	"POST /imports":          GlobalOnlyRefused,
 	"POST /imports/check":    GlobalOnlyRefused, // an imported tile's acts (D289): its code is one for every partition
 	"POST /imports/update":   GlobalOnlyRefused,

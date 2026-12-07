@@ -66,22 +66,24 @@ func sessionGit(t *testing.T, dir string, env []string, script string) (string, 
 	return string(res.Stdout) + string(res.Stderr), err
 }
 
-// sessionEnv is the terminal's four GIT_CONFIG_* pairs for tile (the
-// terminal manager's sandboxenv: today's two, then the xbin-deploy remote).
+// sessionEnv is the terminal's five GIT_CONFIG_* pairs for tile (the
+// terminal manager's sandboxenv: today's two, then the xbin-deploy remote
+// with its two refspecs).
 func sessionEnv(srv, token, tile string) []string {
 	return []string{
-		"GIT_CONFIG_COUNT=4",
+		"GIT_CONFIG_COUNT=5",
 		"GIT_CONFIG_KEY_0=url." + srv + "/.insteadOf", "GIT_CONFIG_VALUE_0=http://xbin/",
 		"GIT_CONFIG_KEY_1=http." + srv + "/.extraHeader", "GIT_CONFIG_VALUE_1=Authorization: Bearer " + token,
 		"GIT_CONFIG_KEY_2=remote.xbin-deploy.url", "GIT_CONFIG_VALUE_2=http://xbin/api/xbin/checkpoints/" + tile + ".git",
 		"GIT_CONFIG_KEY_3=remote.xbin-deploy.fetch", "GIT_CONFIG_VALUE_3=+refs/heads/deploy/*:refs/deploy/*",
+		"GIT_CONFIG_KEY_4=remote.xbin-deploy.fetch", "GIT_CONFIG_VALUE_4=+refs/heads/import/*:refs/import/*",
 	}
 }
 
 // covers D119g T15, flow H — flow H literally, confined: main is pinned (its
 // checkpoint taken from a clean work tree with gitignored files), exp is
 // pinned to a later checkpoint, dev follows the work tree. A confined git
-// client with the terminal's four GIT_CONFIG_* pairs runs `git fetch
+// client with the terminal's five GIT_CONFIG_* pairs runs `git fetch
 // xbin-deploy` and gets only refs/deploy/main and refs/deploy/exp; puts the
 // unfinished work on a branch; `git checkout -b hotfix deploy/main` gives
 // main's git view — the branch carries no ignored file, which stays in the
@@ -299,5 +301,71 @@ func TestViewRepoPrivateConfined(t *testing.T) {
 	sameSnapshot(t, "the store after a confined drift count", storeBefore, snapshot(t, s.Dir("apps/hostile")))
 	if _, err := os.Stat(marker); err == nil || exists(filepath.Join(s.Dir("apps/hostile"), "PWNED")) || exists(filepath.Join(view, "PWNED")) {
 		t.Fatal("a command ran")
+	}
+}
+
+// covers D292 — an imported tile's history over the remote, confined. Its
+// versions are recorded and its work tree filled inside the sandbox (the
+// rootfs's own git and tools); a session's `git fetch xbin-deploy` then
+// brings import/main beside deploy/main over dumb HTTP, with the versions
+// behind it; `git merge import/main` is a fast-forward in a work tree nobody
+// changed, and a tile's own repository, which shares no history with the
+// import, is linked by one merge that allows it.
+func TestImportMainOverTheRemote(t *testing.T) {
+	needGit(t) // host git builds the fixture
+	s, _ := testStore(t)
+	ctx := context.Background()
+	const tilePath = "apps/cal"
+	v1 := carried(t, s, "cal", 1, map[string]string{"index.html": "<h1>v1</h1>\n", "xbin.json": "{}\n"})
+	v2 := carried(t, s, "cal", 2, map[string]string{"index.html": "<h1>v2</h1>\n"})
+	own := tile(t, s, "apps/own", map[string]string{"index.html": "<h1>mine</h1>\n", "xbin.json": "{}\n"})
+	repo(t, own.WorkTree)
+
+	confined(t)
+	dir, i1 := seededTile(t, s, tilePath, v1)
+	if i1 != v1.carrier {
+		t.Fatalf("the first import commit, made in the sandbox, is %s, want the carrier %s", i1, v1.carrier)
+	}
+	i2 := install(t, s, tilePath, v2)
+	if err := s.RefreshView(ctx, tilePath, Pins{Primary: "main", Trees: map[string]string{"main": v2.tree}, Import: i2}); err != nil {
+		t.Fatal(err)
+	}
+	// the tile that existed before follows the same repository: its own store
+	// and view, with the import's head
+	o1 := install(t, s, "apps/own", v2)
+	if err := s.RefreshView(ctx, "apps/own", Pins{Primary: "main", Trees: map[string]string{"main": v2.tree}, Import: o1}); err != nil {
+		t.Fatal(err)
+	}
+
+	const token = "tok-session"
+	srv := fetchServer(t, s, token, tilePath, "apps/own")
+	out, err := sessionGit(t, dir, sessionEnv(srv.URL, token, tilePath), `git fetch -q xbin-deploy
+git for-each-ref --format='%(refname) %(objectname)' refs/deploy/ refs/import/
+git merge -q --ff-only import/main
+git rev-list HEAD
+git status --porcelain
+cat index.html
+`)
+	if err != nil {
+		t.Fatalf("fetching and merging import/main: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "refs/import/main "+i2) || !strings.Contains(out, "refs/deploy/main ") {
+		t.Errorf("the fetch brought:\n%s", out)
+	}
+	if !strings.Contains(out, i2+"\n"+i1+"\n") || !strings.HasSuffix(out, "<h1>v2</h1>\n") {
+		t.Errorf("after the fast-forward:\n%s", out)
+	}
+
+	out, err = sessionGit(t, own.WorkTree, sessionEnv(srv.URL, token, "apps/own"), `git fetch -q xbin-deploy
+if git merge -q import/main 2>/dev/null; then echo merged-unrelated; fi
+git merge -q --no-edit --allow-unrelated-histories -X ours import/main
+git merge-base --is-ancestor import/main HEAD && echo linked
+cat index.html
+`)
+	if err != nil {
+		t.Fatalf("linking a tile's own repository to the import: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "merged-unrelated") || !strings.Contains(out, "linked\n") || !strings.HasSuffix(out, "<h1>mine</h1>\n") {
+		t.Errorf("linking:\n%s", out)
 	}
 }

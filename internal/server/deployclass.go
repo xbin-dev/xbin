@@ -225,6 +225,7 @@ var routeClasses = map[string]RouteClass{
 	"POST /create":           PrimaryOnly,
 	"POST /clone":            PrimaryOnly,
 	"POST /git/import":       PrimaryOnly,
+	"POST /imports/attach":   PrimaryOnly, // a tile manager's own session, never a tile's credential (D292)
 	"POST /imports":          PrimaryOnly,
 	"POST /imports/check":    PrimaryOnly, // an imported tile's acts (D289): a person's, from the primary
 	"POST /imports/update":   PrimaryOnly,

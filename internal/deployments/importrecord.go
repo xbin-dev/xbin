@@ -121,7 +121,7 @@ func (r *ImportRecord) checkImport() error {
 		return fmt.Errorf("%q isn't a full commit id", r.Current.Commit)
 	case r.Hold != nil && !fullTreeID(r.Hold.Commit):
 		return fmt.Errorf("the hold's commit %q isn't a full commit id", r.Hold.Commit)
-	case r.Seeded != nil && !fullTreeID(r.Seeded.Commit):
+	case r.Seeded != nil && r.Seeded.Commit != "" && !fullTreeID(r.Seeded.Commit): // "": the tile's own files, adopted (import_attach.go)
 		return fmt.Errorf("the seeding's commit %q isn't a full commit id", r.Seeded.Commit)
 	}
 	switch f := r.Follow; {
