@@ -375,6 +375,26 @@ test('the look-up: a newer look-up replaces an older one\'s answer', async () =>
   assert.deepEqual(shown, ['github.com/acme/tiles/calendar']);
 });
 
+test('the look-up: a 429 is said, and typing asks again only after the time xbind names', async () => {
+  const timers = clock(), asked = [], states = [];
+  let t = 1000;
+  const L = new M.Lookup({ timers, now: () => t, get: async (x) => { asked.push(x); return asked.length === 1
+    ? { status: 429, retryAfter: '30', body: { error: 'Too many look-ups of repositories: try again in 30 seconds.' } } : { status: 200, body: resolveFolder() }; },
+    onState: (s) => states.push(s) });
+  await L.now('github.com/acme/tiles/calendar');
+  assert.equal(states.at(-1).state, 'error');
+  assert.equal(states.at(-1).error, 'Too many look-ups of repositories: try again in 30 seconds.');
+  L.input('github.com/acme/tiles/calendar2');
+  timers.tick(400); t += 400;
+  await new Promise((r) => setImmediate(r));
+  assert.equal(asked.length, 1, 'typing doesn\'t ask before the time xbind named');
+  timers.tick(29600); t += 29600;
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(asked, ['github.com/acme/tiles/calendar', 'github.com/acme/tiles/calendar2'], 'then it asks');
+  await L.now('github.com/acme/notes');
+  assert.equal(asked.at(-1), 'github.com/acme/notes', 'Enter is a person\'s own ask');
+});
+
 test('the look-up: no address, no request; an empty field is idle', async () => {
   const timers = clock(), asked = [], states = [];
   const L = new M.Lookup({ timers, get: async (t) => { asked.push(t); return { status: 200, body: {} }; }, onState: (s) => states.push(s) });

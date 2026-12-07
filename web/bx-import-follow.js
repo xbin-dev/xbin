@@ -125,7 +125,7 @@ export class BxImportFollow extends LitElement {
   async _resolve(text, ref, signal) {
     const q = new URLSearchParams({ source: text, ...(ref ? { ref } : {}) });
     const r = await fetch(`/api/xbin/imports/resolve?${q}`, { cache: 'no-store', signal });
-    return { status: r.status, body: await r.json().catch(() => null) };
+    return { status: r.status, body: await r.json().catch(() => null), retryAfter: r.headers.get('Retry-After') };
   }
 
   // a look-up's state: a found tile fills the card, then xbind is asked what following it changes
@@ -199,8 +199,10 @@ export class BxImportFollow extends LitElement {
     this._busy = Date.now(); this._err = '';
     this._tick = setInterval(() => this.requestUpdate(), 1000);
     const body = { tile: this.tile, source: a.source.spec, follow: M.followOf(this._follow) };
+    // what was reviewed, all of it: the act follows exactly that version (its checkpoint, the record's seq, the commit)
     if (d.checkpoint) body.expect = d.checkpoint;
     if (Number.isInteger(d.seq)) body.seq = d.seq;
+    if (d.version?.commit) body.commit = d.version.commit;
     const r = await call('imports/attach', body);
     clearInterval(this._tick);
     this._busy = 0;

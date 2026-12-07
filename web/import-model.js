@@ -611,10 +611,15 @@ export function answerOf(r) {
 // then never shown. A text that can't be an address is answered without a
 // request. onState({state: 'idle'|'busy'|'found'|'error', text, answer?, error?, lines?}).
 // get(text, ref, signal) → {status, body}.
+// A 429 (xbind asks people to look repositories up less often) is said as
+// xbind words it, and the look-up as one types waits until the time its
+// Retry-After names (else a minute) before it asks by itself again; Enter
+// and a Follows change are a person's own asks, and go at once.
+// get(...) may answer retryAfter (seconds, the header's value).
 export class Lookup {
-  constructor({ get, onState, delay = 400, timers = globalThis }) {
-    this.get = get; this.onState = onState; this.delay = delay; this.timers = timers;
-    this.gen = 0; this.timer = null; this.ctl = null; this.text = '';
+  constructor({ get, onState, delay = 400, timers = globalThis, now = () => Date.now() }) {
+    this.get = get; this.onState = onState; this.delay = delay; this.timers = timers; this.clock = now;
+    this.gen = 0; this.timer = null; this.ctl = null; this.text = ''; this.quietUntil = 0;
   }
   _cancel() {
     this.gen++;
@@ -626,8 +631,8 @@ export class Lookup {
     this._cancel();
     this.text = String(text || '').trim();
     if (!this.text) { this.onState({ state: 'idle', text: '' }); return; }
-    const g = this.gen;
-    this.timer = this.timers.setTimeout(() => { this.timer = null; if (g === this.gen) this.now(this.text); }, this.delay);
+    const g = this.gen, wait = Math.max(this.delay, this.quietUntil - this.clock());
+    this.timer = this.timers.setTimeout(() => { this.timer = null; if (g === this.gen) this.now(this.text); }, wait);
   }
   async now(text, ref = '') {
     this._cancel();
@@ -644,6 +649,7 @@ export class Lookup {
     }
     if (g !== this.gen) return null; // a newer look-up replaced this one
     this.ctl = null;
+    if (r?.status === 429) { const sec = Number(r.retryAfter); this.quietUntil = this.clock() + (Number.isFinite(sec) && sec > 0 ? sec : 60) * 1000; }
     const s = { ...answerOf(r), text: t };
     this.onState(s);
     return s;

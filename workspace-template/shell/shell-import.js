@@ -185,7 +185,7 @@ class BxImportTile extends LitElement {
   async _resolve(text, ref, signal) {
     const q = new URLSearchParams({ source: text, ...(ref ? { ref } : {}) });
     const r = await fetch(`/api/xbin/imports/resolve?${q}`, { cache: 'no-store', signal });
-    return { status: r.status, body: await r.json().catch(() => null) };
+    return { status: r.status, body: await r.json().catch(() => null), retryAfter: r.headers.get('Retry-After') };
   }
 
   // a look-up's state: a found tile fills the card, the name and Follows
