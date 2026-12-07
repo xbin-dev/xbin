@@ -255,8 +255,11 @@ Commit in the work tree and run `bx import upstream` in the tile's
 terminal: it replays your commits onto the repository's own commit your
 work started from, pushes them as a branch with your git credentials, and
 prints where to open the pull request ([bx.md](/docs/bx.md#notes-per-command)).
-xbind is not involved, and nothing reaches `main` until the change is in
-what the import follows and an update installs it.
+xbind does none of it — it is asked only what the tile follows, so that a
+commit in the shared work tree can't send your work to a repository of its
+own choosing: when the two differ, name the destination with `--to`. Nothing
+reaches `main` until the change is in what the import follows and an update
+installs it.
 
 ### Stop following
 
@@ -270,7 +273,9 @@ main** makes it a plain tile again.
   the same way, and the tile keeps following.
 - A folder that was filled, or was the tile's own, is left as it is.
 - `import/main` is no longer served. The import commits in your work tree
-  stay, and `bx import upstream` still finds the repository from them.
+  stay, and `bx import upstream --to <address>` still sends your commits
+  on top of the version they name (the tile follows no repository now, so
+  the destination is yours to name).
 
 ## Making an existing tile follow a repository
 

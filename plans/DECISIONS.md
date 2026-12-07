@@ -6101,3 +6101,30 @@ here: cut from the old end, never reword.
     (D78). And the sweep of temporary stages at a start took only those
     an hour old; it now runs where the source is made, before any route
     is served, and takes them all.
+  - **`bx import upstream` trusts xbind's record, not a commit's
+    trailers.** It took the newest commit with the import trailers for
+    the import commit and pushed, with the person's credentials, to the
+    address that commit named: any writer of the shared work tree could
+    write such a commit. Three rules now. An import commit is one as
+    `chainScript` makes them — the trailers, at most one parent, that
+    parent an import commit, down to a commit without parents — and
+    anything else carrying the trailers is one of the commits to send,
+    named in the output; not "on HEAD's first-parent line", which the
+    documented `git merge import/main` (the import commit is a merge's
+    second parent) would break. A whole chain can still be forged (a
+    parentless commit is anyone's to write, and it is exactly what a
+    tile attached to a repository merges in), so the destination is held
+    against `GET /imports?tile=`: when xbind answers and says another
+    repository, or none, nothing is dialed and nothing pushed without an
+    explicit `--to`, `--yes` or not, and with `--to` the unconfirmed
+    address is never dialed. When xbind doesn't answer, the commit's
+    word stands, as before — bx works without a daemon — and the
+    destination is printed before the push either way. Third, every git
+    run in the work tree has `core.fsmonitor=false` and
+    `core.hooksPath=/dev/null`, and `git status` (the one run that reads
+    the files) has the content filters the repository's own
+    configuration defines switched off: all three ran as the person
+    (verified: a planted monitor and a planted clean filter both ran).
+    `templatemerge.go`'s three git runs were checked and left: none reads
+    the index or runs a hook, and they run inside the person's own `git
+    merge`, which has read that configuration already.

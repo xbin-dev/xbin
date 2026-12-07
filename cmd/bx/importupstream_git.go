@@ -10,6 +10,8 @@ package main
 // this runs in a terminal for the person, never in the daemon, so the
 // confine rule (D78) is not this file's. Nothing from a commit reaches a
 // shell: git is given argv and stdin, and every address comes after "--".
+// The work tree's own .git/config is another writer's to change, so what
+// it names is not run (importupstream_trust.go).
 //
 // The replay rebuilds each commit with git commit-tree rather than through
 // format-patch and git am: the tree is the repository's at the imported
@@ -91,9 +93,10 @@ func (g *upGit) exec(dir string, env []string, stdin []byte, args ...string) ([]
 }
 
 // wt runs git in the work tree (dir), reading only: no optional locks, so
-// not even git status refreshes the index.
+// not even git status refreshes the index, and nothing the work tree's
+// .git/config names as a monitor or as hooks runs (upSafe).
 func (g *upGit) wt(dir string, args ...string) ([]byte, error) {
-	return g.exec(dir, g.env, nil, append([]string{"--no-optional-locks"}, args...)...)
+	return g.exec(dir, g.env, nil, append(append([]string{}, upSafe...), args...)...)
 }
 
 // tmp runs git in the temporary repository.
@@ -160,29 +163,43 @@ type upImport struct {
 
 // findImport walks HEAD's history, newest first in topological order (a
 // commit before its ancestors, so a newer import merged in comes before
-// the one it follows), for the first commit whose trailers name a version.
-// ok is false when none does.
-func (g *upGit) findImport(dir string) (upImport, bool, error) {
-	format := "%H%x1f%T%x1f" +
+// the one it follows), for the first import commit: one whose trailers name
+// a version and whose own history is import commits alone, as xbind makes
+// them (upChainOf) — the trailers by themselves are anyone's to write. ok
+// is false when there is none. passed are the commits that name a version
+// in their trailers and were passed over, newest first: they come after the
+// import commit found, so they are among the commits to send.
+func (g *upGit) findImport(dir string) (found upImport, passed []upCand, ok bool, err error) {
+	format := "%H%x1f%T%x1f%P%x1f" +
 		"%(trailers:key=" + upTrailerSource + ",valueonly,separator=%x1e)%x1f" +
 		"%(trailers:key=" + upTrailerCommit + ",valueonly,separator=%x1e)%x1f" +
 		"%(trailers:key=" + upTrailerFolder + ",valueonly,separator=%x1e)%x1f%s"
 	out, err := g.wt(dir, "log", "--topo-order", "-z", "--no-show-signature", "--grep=^"+upTrailerCommit+": ", "--format="+format, "HEAD", "--")
 	if err != nil {
-		return upImport{}, false, err
+		return upImport{}, nil, false, err
 	}
+	var order []*upCand
+	set := map[string]*upCand{}
 	for _, rec := range strings.Split(string(out), "\x00") {
-		f := strings.SplitN(rec, "\x1f", 6)
-		if len(f) != 6 {
+		f := strings.SplitN(rec, "\x1f", 7)
+		if len(f) != 7 {
 			continue
 		}
-		c := upImport{id: f[0], tree: f[1], source: strings.TrimSpace(f[2]), commit: strings.TrimSpace(f[3]),
-			folder: strings.TrimSpace(f[4]), subject: f[5]}
-		if upObjectID(c.commit) && upValidFolder(c.folder) && c.source != "" && !strings.ContainsAny(c.source, "\x1e\n") {
-			return c, true, nil
+		c := &upCand{parents: strings.Fields(f[2]), upImport: upImport{id: f[0], tree: f[1], source: strings.TrimSpace(f[3]),
+			commit: strings.TrimSpace(f[4]), folder: strings.TrimSpace(f[5]), subject: f[6]}}
+		c.named = upObjectID(c.commit) && upValidFolder(c.folder) && c.source != "" && !strings.ContainsAny(c.source, "\x1e\n")
+		order, set[c.id] = append(order, c), c
+	}
+	for _, c := range order {
+		switch {
+		case !c.named:
+		case upChainOf(c, set):
+			return c.upImport, passed, true, nil
+		default:
+			passed = append(passed, *c)
 		}
 	}
-	return upImport{}, false, nil
+	return upImport{}, passed, false, nil
 }
 
 // upObjectID: a full commit id, SHA-1 or SHA-256, lowercase.
@@ -254,7 +271,10 @@ func (g *upGit) since(dir, base string) ([]upCommit, error) {
 type upState struct{ changed, untracked, ignored []string }
 
 func (g *upGit) state(dir string) (upState, error) {
-	out, err := g.wt(dir, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching", "--ignore-submodules=none")
+	// the one run that reads the work tree's files: without the content
+	// filters its own configuration defines (localFilters)
+	args := append(append([]string{}, upSafe...), "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching", "--ignore-submodules=none")
+	out, err := g.exec(dir, append(append([]string{}, g.env...), g.localFilters(dir)...), nil, args...)
 	if err != nil {
 		return upState{}, err
 	}

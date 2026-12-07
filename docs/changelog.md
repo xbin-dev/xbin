@@ -120,6 +120,20 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     `.git` is tried once), and a server's own error text (git's `remote:`
     lines) is never shown or recorded. `POST /git/import` and `GET
     /git/remote-info` reach what they reached.
+  - **`bx import upstream` checks where it pushes** ([bx.md](/docs/bx.md#notes-per-command)).
+    It asks xbind what the tile follows (`GET /imports?tile=`; skipped
+    when xbind isn't in reach) and, **when the work tree's import commit
+    names another repository — or the tile follows none any more —
+    refuses with exit 3 until the destination is named with `--to`, even
+    with `--yes`**. The destination is printed before every push
+    (`Destination: <address>, branch <name>`). A commit that only carries
+    the import trailers is no longer taken for an import commit (it must
+    have at most one parent and lead back through import commits alone),
+    and nothing a shared work tree's `.git/config` names — a file-system
+    monitor, hooks, content filters — runs as the person sending.
+  - Smaller: an import's stage is removed under its lock; a direct tool
+    run ended at its output bound ends what it started; every temporary
+    stage is swept when xbind starts.
 - **Imported tiles: a tile whose code comes from a git repository**
   (D288, [imported-tiles.md](/docs/imported-tiles.md)). `POST
   /api/xbin/imports {source, path?, owner?, follow?, policy?, dryRun?}`
