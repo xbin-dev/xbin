@@ -58,6 +58,8 @@ func (s *Service) check(ctx context.Context, tile string, install bool, by strin
 		tr.checking, tr.last = nil, f
 		close(f.done)
 	})
+	ctx, stop := s.bound(ctx)
+	defer stop()
 	f.item, f.deploy, f.err = s.runCheck(ctx, tile, install, by)
 	return f.item, f.deploy, f.err
 }
@@ -106,12 +108,16 @@ func (s *Service) runCheck(ctx context.Context, tile string, install bool, by st
 	}
 	s.publishChecked(it, ob)
 	var deploy int64
-	var err error
 	if herr == nil {
-		deploy, err = s.decide(ctx, it, &heads, by)
+		var err error
+		// an install that met a review or failed is in the item's state:
+		// the check itself answered
+		if deploy, err = s.decide(ctx, it, &heads, by); err != nil && ctx.Err() != nil {
+			return Item{}, 0, ctx.Err()
+		}
 	}
 	s.retell(tile)
-	return s.item(tile), deploy, err
+	return s.item(tile), deploy, nil
 }
 
 func (s *Service) publishChecked(it deployments.ImportedTile, ob Observation) {

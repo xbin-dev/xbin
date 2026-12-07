@@ -7,6 +7,7 @@ package imports
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -35,6 +36,8 @@ type UpdateRequest struct {
 // holds at the version it installs. → the deploy (the build goes on after
 // it returns; the item's state records its end).
 func (s *Service) Update(ctx context.Context, tile string, r UpdateRequest) (int64, Item, error) {
+	ctx, stop := s.bound(ctx)
+	defer stop()
 	it, ok := s.cfg.Plane.ImportOf(tile)
 	if !ok {
 		return 0, Item{}, notImported(tile)
@@ -62,6 +65,7 @@ func (s *Service) Update(ctx context.Context, tile string, r UpdateRequest) (int
 		}
 		return changed
 	})
+	s.retell(tile) // what was told is over: this install's own end is told afresh
 	deploy, err := s.install(ctx, it, target, o)
 	s.retell(tile)
 	return deploy, s.item(tile), err
@@ -215,6 +219,8 @@ func (s *Service) Settings(ctx context.Context, tile, by string, policy *deploym
 			return s.item(tile), 0, refuse("invalid", "%s", sentence(err.Error()))
 		}
 	}
+	ctx, stop := s.bound(ctx)
+	defer stop()
 	it, ok := s.cfg.Plane.ImportOf(tile)
 	if !ok {
 		return Item{}, 0, notImported(tile)
@@ -226,6 +232,9 @@ func (s *Service) Settings(ctx context.Context, tile, by string, policy *deploym
 		src.Follow = *follow
 		var err error
 		if h, err = s.heads(ctx, src); err != nil {
+			if errors.Is(err, gitsrc.ErrNoRef) {
+				return s.item(tile), 0, refuse("unknown-version", "%s publishes no %s.", it.Import.Spec, followWords(*follow))
+			}
 			return s.item(tile), 0, refuse("unreachable", "%s can't follow %s: %s.", tile, followWords(*follow), trimStop(remoteSentence(src, err)))
 		}
 		if len(h.Versions) == 0 {
@@ -277,6 +286,8 @@ func (s *Service) Settings(ctx context.Context, tile, by string, policy *deploym
 // checkpoint without deploying it — for the diff of what an update
 // changes. → the checkpoint ("c:…").
 func (s *Service) Fetch(ctx context.Context, tile, version string) (string, error) {
+	ctx, stop := s.bound(ctx)
+	defer stop()
 	it, ok := s.cfg.Plane.ImportOf(tile)
 	if !ok {
 		return "", notImported(tile)

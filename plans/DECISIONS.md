@@ -5254,3 +5254,101 @@ here: cut from the old end, never reword.
     or one kept across tabs or devices; images; the iOS app; the logs dock
     and a terminal's directory of a deployment's frame (`apps/x+dev`), which
     still take its src.
+- **D289 — An imported tile is kept up to date by xbind: checked once a
+  day at a time that is its own, a version installed once this workspace
+  has seen it for the wait and only while the repository still publishes
+  it, or the tile's managers told (2026-12-07; the owner: "poll updates
+  every day, with shuffled time for each imported tile … only auto-update
+  to versions published more than X time ago (eg 1 day ago, to have time
+  to react to malicious published releases) + have a 'notify on update
+  only' where update is a manual click").** internal/imports (imports.go
+  the interfaces; state.go data/imports/<TileKey>.json; policy.go;
+  schedule.go; decide.go, tell.go the decisions, pure; service.go the
+  loop; check.go a check and an install; acts.go people's acts and the
+  items of GET /imports; importstest the fakes); internal/wssettings
+  imports.go (the key `imports`) and its PUT/GET in
+  internal/server/wssettings.go. The routes, and the plane and remote
+  behind the interfaces, are D288's and the integration step's.
+  - **Policy.** Mode `auto` (installs by itself once its wait is over) or
+    `notify` (the managers are told; a person installs it), wait 0 to
+    30 days, both per tile over the workspace's defaults
+    (`workspace-settings` key `imports`, `{auto, 0s, 24h}` when absent);
+    the period of checks (`every`, 1 h to 30 days) is the workspace's
+    alone. Notify ignores the wait: a person decides when, and the
+    console's form offers a wait only with auto. A value out of bounds —
+    the tile's or the workspace's, hand-edited or a newer xbind's — reads
+    as notify with the reason shown: nothing is installed on a guess.
+  - **When: once per period at the import's own instant.** `next` = the
+    first instant after now with `(instant − offset) mod every = 0`,
+    `offset = sha256(workspace id, tile) mod every`: a workspace's imports
+    spread over the day, and the many workspaces that import one popular
+    repository don't ask it at the same second. Strictly after now (the
+    spec's "≥ now" would check again at the instant it just checked). The
+    workspace id is the caller's, else a random seed kept in
+    data/imports/.workspace-seed. After a failed check: 1 h, then 4 h,
+    then the period, never later than the next regular instant; the third
+    failure in a row is told. A next check further away than a period (a
+    clock that went back, a shorter period) is replaced. A pin is never
+    checked by the timer; a person's check of one keeps the version tags
+    above it, for reading.
+  - **Why first-seen, not the commit's date.** A version's age counts
+    from when this workspace first saw it (the check's own clock), never
+    from the commit's committer date. That date is written by whoever
+    made the commit: a malicious release can carry any date it likes,
+    "published a week ago" included, and the wait exists to give people
+    time to notice a bad release, which they can do only from when it
+    could first be seen. First-seen times never move once written — not
+    forward when the same commit is seen again, not back when the clock
+    is. With a daily check and a one-day wait, a version installs between
+    one and two days after it was published.
+  - **Which version: the newest whose wait is over, if still published;
+    a retracted one never.** `seen` holds what is newer than the version
+    the tile runs (oldest first: by first sight for a branch, by version
+    for version tags; at most 32). The candidate is the newest entry
+    whose wait is over; it must still be published — still the branch's
+    head or an ancestor of it, still what a version tag names. A check's
+    own answer settles that where it can (a branch's head; every version
+    tag, so a tag deleted or moved drops its old commit at the check that
+    sees it, and a moved tag's new commit waits from then); otherwise the
+    remote is asked, and only of the entry about to be chosen, never of
+    every entry at every check. An entry that isn't published leaves
+    `seen` and the next newest is tried: a retracted version is never
+    installed, and an older one that is still published goes in its
+    place. Seen again later (a tag put back), it is a new sighting and
+    waits again. The newest is not skipped for an older one when it
+    failed or waits for a review: neither installs until a newer version
+    or a person comes.
+  - **Who is told, and how often.** An alert for the tile's managers
+    while an update waits for them (notify), needs a review, failed, or
+    the last three checks failed — in that order, a newer version waiting
+    in notify told instead of an older failure; a push once per such
+    state and version (`told` in the state file, so a restart doesn't
+    repeat it; the adapter rate-limits as the partition-switch notices
+    are). Nothing for an automatic update: the deploy log has it. Alerts
+    are a function of the state file, set again at every start.
+  - **Installing.** Fetch the one commit into the tile's stage, the plane
+    records and judges it and queues the deploy to main. A deploy's build
+    is awaited by a goroutine of its own and never under a lock; the loop
+    serves the other tiles meanwhile. The plane's `*ImportReview` makes
+    the state `review` (a person installs it, `Reviewed`); a failed deploy
+    sets `failed` and isn't retried for the same commit but by a person; a
+    fetch that can't reach the host is tried again in an hour, a version
+    whose folder is gone fails. After an ok install the record's
+    `current` moved, and `seen` loses that version and every older one.
+  - **The loop.** One goroutine, one one-shot timer to the earliest
+    deadline (a check, the end of a wait that would install), a kick, and
+    at least an hour's look at the records; the first pass runs what fell
+    due while xbind was down. It iterates the plane's import records and
+    their state files, never the workspace. Remote calls at most four at
+    once; one check per tile, a request within 30 s of one getting its
+    answer. Every reading of the time goes through a Clock (a test forbids
+    tickers and the host's clock in the package), and the tests drive a
+    week of it.
+  - **People's acts.** Update now (the newest seen, or one named; clears
+    `failed` and a hold), roll back (a version not newer than the one it
+    runs — any the source has, by full commit id or a version tag, the
+    deploy log's included — installed and held there), hold and resume,
+    settings (a changed follow is checked first, a name the source
+    doesn't publish changes nothing; then `seen` is forgotten and the new
+    head installs at once unless held), fetch a version for the diff,
+    detach. Authorisation is the routes'.

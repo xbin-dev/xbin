@@ -513,6 +513,14 @@ func (s *Service) publish(tile, op string, data map[string]any) {
 	s.cfg.Plane.PublishImport(tile, op, data)
 }
 
+// bound is ctx, ended also when the service stops: a person's act under
+// way doesn't hold Close for a remote call's whole bound.
+func (s *Service) bound(ctx context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(s.ctx, cancel)
+	return ctx, func() { stop(); cancel() }
+}
+
 // --- remote calls, at most maxRemote at once ----------------------------------
 
 func (s *Service) remote(ctx context.Context, f func() error) error {

@@ -62,12 +62,10 @@ func remoteSentence(src gitsrc.Source, err error) string {
 		return fmt.Sprintf("%s has no %s any more: %s", src.Spec, followWords(src.Follow), firstLine(err.Error()))
 	case errors.Is(err, gitsrc.ErrNoFolder):
 		return firstLine(err.Error())
-	case errors.Is(err, gitsrc.ErrUnreachable):
-		if line := firstLine(err.Error()); strings.Contains(line, host) {
-			return line
-		} else {
-			return fmt.Sprintf("couldn't reach %s: %s", host, line)
-		}
+	}
+	// gitsrc's own sentences lead with what happened; git's lines don't
+	if line := firstLine(err.Error()); strings.HasPrefix(line, "couldn't ") {
+		return line
 	}
 	return fmt.Sprintf("couldn't reach %s: %s", host, firstLine(err.Error()))
 }
