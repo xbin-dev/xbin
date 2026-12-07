@@ -12,8 +12,10 @@ import (
 // repositories it may name — with the folder in each — and the ref.
 type Candidate struct {
 	Text string // as typed, white space trimmed
-	// Ref is the @ref, or the commit a browser address names; "" for the
-	// repository's default branch. "latest" follows the version tags.
+	// Ref is the @ref, or the commit a browser address names. "" and
+	// "latest": the source's version tags, their prefix detected (with none,
+	// "" is the default branch); "<prefix>*": the version tags of that
+	// prefix (calendar-v* is read as calendar-*).
 	Ref string
 	// TreePath is a browser address's "<ref>/<folder>", whose ref may hold
 	// "/" (a branch feature/x): Resolve matches it against the repository's
@@ -185,10 +187,11 @@ func (a *address) split(repoPath, folder string) Split {
 func (a *address) candidate(c Candidate) (Candidate, error) {
 	p := a.path
 	if a.ref != "" {
-		if err := checkRef(a.ref); err != nil {
+		r, err := normRef(a.ref)
+		if err != nil {
 			return c, err
 		}
-		c.Ref = a.ref
+		c.Ref = r
 	}
 	host := strings.TrimPrefix(a.host, "www.")
 	if a.form != "scp" {
@@ -432,8 +435,17 @@ func parseGoStyle(s string) (*address, error) {
 }
 
 // cutRef splits path@ref at the last "@" that doesn't start a segment (a
-// folder may be named "@scope", as npm's are).
+// folder may be named "@scope", as npm's are) — or, for a tag prefix
+// (@<prefix>*, which may hold "@" itself: changesets' calendar@v*), at the
+// first.
 func cutRef(p string) (string, string) {
+	if strings.HasSuffix(p, "*") {
+		for i := 1; i < len(p); i++ {
+			if p[i] == '@' && p[i-1] != '/' {
+				return p[:i], p[i+1:]
+			}
+		}
+	}
 	for i := len(p) - 1; i > 0; i-- {
 		if p[i] == '@' && p[i-1] != '/' {
 			if i == len(p)-1 {
@@ -558,6 +570,15 @@ func cleanFolder(f string, decoded bool) (string, error) {
 		}
 	}
 	return f, nil
+}
+
+// normRef checks a ref a person typed and answers its normal form: a tag
+// prefix as "<prefix>*" (prefixRef), anything else as typed (checkRef).
+func normRef(r string) (string, error) {
+	if p, isPrefix, err := prefixRef(r); isPrefix {
+		return p, err
+	}
+	return r, checkRef(r)
 }
 
 // checkRef refuses a ref that isn't a branch or tag name git accepts

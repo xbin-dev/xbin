@@ -309,36 +309,6 @@ func TestCheckRefAndVersions(t *testing.T) {
 			t.Errorf("%q accepted", bad)
 		}
 	}
-	ids := map[string]string{}
-	id := func(n int) string { return strings.Repeat(string(rune('a'+n)), 40) }
-	for i, tag := range []string{"v1.0.0", "v1.10.0", "v1.9.0", "v2", "1.5", "v1.2.3-rc1", "release", "cal/v3.0.0", "cal/v0.1", "other/v9"} {
-		ids["refs/tags/"+tag] = id(i)
-	}
-	ids["refs/heads/v4.0.0"] = id(20)
-	var got []string
-	for _, v := range versionTags(ids, "") {
-		got = append(got, v.Tag)
-	}
-	if strings.Join(got, " ") != "v2 v1.10.0 v1.9.0 1.5 v1.0.0" {
-		t.Errorf("repository tags: %v", got)
-	}
-	got = nil
-	for _, v := range versionTags(ids, "cal") {
-		got = append(got, v.Tag)
-	}
-	if strings.Join(got, " ") != "cal/v3.0.0 cal/v0.1" {
-		t.Errorf("folder tags: %v", got)
-	}
-	got = nil
-	for _, v := range versionTags(ids, "nothere") {
-		got = append(got, v.Tag)
-	}
-	if len(got) != 5 {
-		t.Errorf("a folder with no tags of its own uses the repository's: %v", got)
-	}
-	if n := newerTags(versionTags(ids, ""), "v1.9.0"); strings.Join(n, " ") != "v2 v1.10.0" {
-		t.Errorf("newer than v1.9.0: %v", n)
-	}
 }
 
 func TestCommitFacts(t *testing.T) {

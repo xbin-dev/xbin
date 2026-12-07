@@ -14,7 +14,8 @@ import (
 // is never installed. For a branch: the commit is its head, or an ancestor
 // of it at most 1000 commits behind (which fetches the branch's history,
 // commits only where the host allows a filter, into the stage); for the
-// version tags: a version tag names it; for a pin on a tag: the tag still
+// version tags: a version tag of the follow's prefix names it; for a pin on
+// a tag: the tag still
 // names it; for a pin on a commit: it is that commit. A branch or a pinned
 // tag that is gone is ErrNoRef (false).
 func (r *Remote) Publishes(ctx context.Context, st Stage, src Source, commit string) (bool, error) {
@@ -26,11 +27,11 @@ func (r *Remote) Publishes(ctx context.Context, st Stage, src Source, commit str
 	}
 	switch src.Follow.Kind {
 	case FollowTags:
-		rf, err := r.lsRemote(ctx, src.URL, false, "refs/tags/*")
+		rf, err := r.lsRemote(ctx, src.URL, false, "refs/tags/"+src.Follow.Name+"*")
 		if err != nil {
 			return false, err
 		}
-		return tagOf(versionTags(rf.ids, src.Folder), commit) != "", nil
+		return tagOf(versionTags(rf.ids, src.Follow.Name), commit) != "", nil
 	case FollowPin:
 		if fullID(src.Follow.Name) {
 			return src.Follow.Name == commit, nil

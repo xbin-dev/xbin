@@ -3,11 +3,9 @@ package gitsrc
 import (
 	"context"
 	"errors"
-	"sort"
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/confine"
-	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // refs is what one ls-remote said: the branch HEAD names, and each ref
@@ -102,86 +100,4 @@ func tagOf(vt []Version, commit string) string {
 		}
 	}
 	return ""
-}
-
-// versionNumber is a version tag's number ("1.2.3": the "v" and a folder
-// prefix taken off), when name is one: v1, v1.2, v1.2.3 (the "v"
-// optional, numbers of at most 9 digits, no pre-release suffix).
-func versionNumber(name, prefix string) (string, bool) {
-	if prefix != "" {
-		var ok bool
-		if name, ok = strings.CutPrefix(name, prefix+"/"); !ok {
-			return "", false
-		}
-	}
-	n := strings.TrimPrefix(name, "v")
-	parts := strings.Split(n, ".")
-	if len(parts) > 3 {
-		return "", false
-	}
-	for _, p := range parts {
-		if p == "" || len(p) > 9 || !digits(p) {
-			return "", false
-		}
-	}
-	return n, true
-}
-
-// versionTags are the source's version tags, newest first: for a folder
-// import the tags named <folder>/v… when there are any (Go's convention for
-// a module in a folder), else the repository's own.
-func versionTags(ids map[string]string, folder string) []Version {
-	collect := func(prefix string) []Version {
-		var vs []Version
-		for ref, id := range ids {
-			name, ok := strings.CutPrefix(ref, "refs/tags/")
-			if !ok {
-				continue
-			}
-			if _, ok := versionNumber(name, prefix); ok {
-				vs = append(vs, Version{Commit: id, Tag: name})
-			}
-		}
-		return vs
-	}
-	var vs []Version
-	if folder != "" {
-		vs = collect(folder)
-	}
-	prefix := folder
-	if len(vs) == 0 {
-		vs, prefix = collect(""), ""
-	}
-	num := func(t string) string { n, _ := versionNumber(t, prefix); return n }
-	sort.Slice(vs, func(i, j int) bool {
-		a, b := num(vs[i].Tag), num(vs[j].Tag)
-		if util.VersionLess(b, a) {
-			return true
-		}
-		if util.VersionLess(a, b) {
-			return false
-		}
-		return vs[i].Tag > vs[j].Tag // v1.2 and 1.2: one order, always
-	})
-	return vs
-}
-
-// newerTags are the version tags above tag, newest first; nil when tag is
-// not a version tag of the source.
-func newerTags(vt []Version, tag string) []string {
-	at := -1
-	for i, v := range vt {
-		if v.Tag == tag {
-			at = i
-			break
-		}
-	}
-	if at < 0 {
-		return nil
-	}
-	var out []string
-	for _, v := range vt[:at] {
-		out = append(out, v.Tag)
-	}
-	return out
 }

@@ -29,7 +29,8 @@ func TestResolveForms(t *testing.T) {
 		commit     string
 		tag        string
 	}{
-		{text: tr.URL, spec: tr.URL, follow: branch("main"), commit: tr.c3},
+		{text: tr.URL, spec: tr.URL, follow: Follow{Kind: FollowTags}, commit: tr.c2, tag: "v1.1.0"}, // releases first
+		{text: tr.URL + "@main", spec: tr.URL, follow: branch("main"), commit: tr.c3},
 		{text: tr.URL + "//tiles/cal@v1.0.0", spec: tr.URL + "//tiles/cal", fold: "tiles/cal",
 			follow: Follow{Kind: FollowPin, Name: "v1.0.0"}, commit: tr.c1, tag: "v1.0.0"},
 		{text: tr.URL + "@latest", spec: tr.URL, follow: Follow{Kind: FollowTags}, commit: tr.c2, tag: "v1.1.0"},
@@ -184,7 +185,7 @@ func TestLsRemoteIgnoresTheWorkspaceRepository(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(r.Root, ".git", "config"), []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	res, err := r.Resolve(ctx(t), tr.URL, "")
+	res, err := r.Resolve(ctx(t), tr.URL+"@main", "")
 	if err != nil || res.Version.Commit != tr.c3 {
 		t.Fatalf("%+v %v", res, err)
 	}
@@ -209,7 +210,7 @@ func TestHeads(t *testing.T) {
 	if err != nil || len(h.Versions) != 2 || h.Versions[0] != (Version{Commit: tr.c2, Tag: "v1.1.0"}) || h.Versions[1] != (Version{Commit: tr.c1, Tag: "v1.0.0"}) {
 		t.Errorf("tags: %+v %v", h, err)
 	}
-	h, err = r.Heads(ctx(t), src(tr.URL, "tiles/cal", Follow{Kind: FollowTags}))
+	h, err = r.Heads(ctx(t), src(tr.URL, "tiles/cal", Follow{Kind: FollowTags, Name: "tiles/cal/"}))
 	if err != nil || len(h.Versions) != 2 || h.Versions[0].Tag != "tiles/cal/v0.10.0" || h.Versions[0].Commit != tr.c3 {
 		t.Errorf("folder tags: %+v %v", h, err)
 	}
@@ -241,7 +242,7 @@ func TestHeads(t *testing.T) {
 		src(tr.URL, "../x", branch("main")),
 		src(tr.URL, "", branch("-x")),
 		src(tr.URL, "", Follow{Kind: "mirror"}),
-		src(tr.URL, "", Follow{Kind: FollowTags, Name: "v1"}),
+		src(tr.URL, "", Follow{Kind: FollowTags, Name: "v*"}),
 	} {
 		if _, err := r.Heads(ctx(t), s); !errors.Is(err, ErrAddress) {
 			t.Errorf("%+v: %v", s, err)
