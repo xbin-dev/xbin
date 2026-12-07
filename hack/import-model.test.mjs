@@ -344,13 +344,13 @@ function clock() {
   };
 }
 
-test('the look-up: 400 ms of quiet, then one request; Enter asks at once', async () => {
+test('the look-up: 700 ms of quiet, then one request; Enter asks at once', async () => {
   const timers = clock(), asked = [], states = [];
   const L = new M.Lookup({ timers, get: async (t) => { asked.push(t); return { status: 200, body: resolveFolder() }; }, onState: (s) => states.push(s.state) });
   L.input('github.com/acme/t');
   timers.tick(200);
   L.input('github.com/acme/tiles/calendar');
-  timers.tick(399);
+  timers.tick(699);
   assert.deepEqual(asked, []);
   timers.tick(1);
   await new Promise((r) => setImmediate(r));
@@ -385,10 +385,10 @@ test('the look-up: a 429 is said, and typing asks again only after the time xbin
   assert.equal(states.at(-1).state, 'error');
   assert.equal(states.at(-1).error, 'Too many look-ups of repositories: try again in 30 seconds.');
   L.input('github.com/acme/tiles/calendar2');
-  timers.tick(400); t += 400;
+  timers.tick(700); t += 700;
   await new Promise((r) => setImmediate(r));
   assert.equal(asked.length, 1, 'typing doesn\'t ask before the time xbind named');
-  timers.tick(29600); t += 29600;
+  timers.tick(29300); t += 29300;
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(asked, ['github.com/acme/tiles/calendar', 'github.com/acme/tiles/calendar2'], 'then it asks');
   await L.now('github.com/acme/notes');
