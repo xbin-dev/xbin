@@ -8,12 +8,15 @@
  *    version must have been seen first (the wait), and how often each
  *    import is checked — saved as each control changes (PUT
  *    /workspace-settings {imports}, the whole object);
- *  - whether imports may come from private hosts — this server itself, its
- *    own network (imports.privateHosts, D293; off by default): a switch of
- *    its own, drawn when xbind's import-model.js has its words (an xbind
- *    from before it has neither words nor key), saved alone (PUT {imports:
- *    {privateHosts}}) — never with the defaults, which an xbind from before
- *    it would refuse;
+ *  - which private hosts imports may reach (D295): the hosts a workspace
+ *    admin lists — a name, *.name, an address, a range — each with Remove,
+ *    a field with Add, saved as the whole list (PUT {imports: {allowHosts}});
+ *    and under it "Allow every private host" (imports.privateHosts, D293;
+ *    off by default), saved alone (PUT {imports: {privateHosts}}). Neither
+ *    goes with the defaults, which an xbind from before them would refuse.
+ *    Drawn when xbind's import-model.js has their words (ALLOW_HOSTS; an
+ *    xbind of D293 has the switch's words alone: the switch, in the
+ *    defaults, as it drew it);
  *  - every imported tile the admin can see (GET /imports): its source, the
  *    version it runs and its state in a word or two, with Check (POST
  *    /imports/check) and, where the item says this admin may, Update now
@@ -42,6 +45,8 @@ export class BxAdminImports extends LitElement {
     _busy: { state: true },       // '' or what is being done ('defaults', 'check:<tile>', 'update:<tile>')
     _err: { state: true },
     _said: { state: true },
+    _host: { state: true },       // the Add field
+    _hostErr: { state: true },    // why xbind refused the list
   };
   static styles = [base, css`
     section { max-width: 760px; margin-bottom: 18px; }
@@ -66,6 +71,18 @@ export class BxAdminImports extends LitElement {
     .st.ok bx-icon { color: var(--bx-ok); } .st.info bx-icon { color: var(--bx-info); } .st.warn bx-icon { color: var(--bx-warn); } .st.danger bx-icon { color: var(--bx-danger); }
     td.acts { white-space: nowrap; text-align: right; }
     .empty { color: var(--bx-muted); padding: 8px 0; }
+    .card > h4 { margin: 0 0 2px; font: inherit; font-weight: 600; }
+    .card > .sub, .ph .sub { display: block; color: var(--bx-muted); font: var(--bx-font-meta); }
+    ul.hosts { list-style: none; margin: 8px 0; padding: 0; border-top: 1px solid var(--bx-border); }
+    ul.hosts li { display: flex; gap: 8px; align-items: center; justify-content: space-between; min-height: var(--bx-control-h); padding: 2px 0;
+      border-bottom: 1px solid var(--bx-border); }
+    ul.hosts li .mono { min-width: 0; overflow-wrap: anywhere; }
+    form.addhost { display: flex; gap: 8px; margin: 8px 0 0; }
+    form.addhost input { flex: 1; min-width: 0; box-sizing: border-box; min-height: var(--bx-control-h); padding: 0 6px; color: var(--bx-text);
+      background: var(--bx-panel); border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); }
+    .ph { margin: 12px 0 0; padding: 10px 0 0; border-top: 1px solid var(--bx-border); }
+    .ph label.sw { display: inline-flex; gap: 8px; align-items: baseline; cursor: pointer; }
+    .ph label.sw input { margin: 0; accent-color: var(--bx-accent); }
     /* a phone: each tile a block of labelled lines */
     @media (max-width: 600px) {
       .form { grid-template-columns: 1fr; gap: 4px; }
@@ -80,7 +97,7 @@ export class BxAdminImports extends LitElement {
     }
   `];
 
-  constructor() { super(); this._M = null; this._items = null; this._busy = ''; this._err = ''; this._said = ''; }
+  constructor() { super(); this._M = null; this._items = null; this._busy = ''; this._err = ''; this._said = ''; this._host = ''; this._hostErr = ''; }
 
   connectedCallback() {
     super.connectedCallback();
@@ -118,6 +135,25 @@ export class BxAdminImports extends LitElement {
       this.dispatchEvent(new CustomEvent('bx-admin-imports-saved', { bubbles: true, composed: true }));
     } catch (e) { this._err = String(e?.message || e); }
     this._busy = '';
+  }
+
+  // _saveHosts({add} | {remove}): the list written whole, with one host
+  // added or taken off; xbind answers what it keeps, each host in its one
+  // form, or why it refuses one (said under the field)
+  async _saveHosts(change) {
+    this._busy = 'hosts'; this._hostErr = '';
+    try {
+      await api('/workspace-settings', jbody(this._M.hostsBody(this.state?.imports?.allowHosts, change), 'PUT'));
+      if (change.add) this._host = '';
+      this.dispatchEvent(new CustomEvent('bx-admin-notice', { bubbles: true, composed: true,
+        detail: change.add ? `imports from ${change.add} are allowed` : `imports from ${change.remove} are no longer allowed` }));
+      this.dispatchEvent(new CustomEvent('bx-admin-imports-saved', { bubbles: true, composed: true }));
+    } catch (e) { this._hostErr = String(e?.message || e); }
+    this._busy = '';
+  }
+  _addHost() {
+    const h = this._host.trim();
+    if (h && !this._busy) this._saveHosts({ add: h });
   }
 
   // focusPrivateHosts(): the switch in view and focused (the console opened
@@ -160,10 +196,36 @@ export class BxAdminImports extends LitElement {
         <span><select id="every" ?disabled=${busy} @change=${(e) => this._saveDefaults({ every: e.target.value })}>
           ${M.choices(M.EVERY, d.every).map((o) => html`<option value=${o.value} ?selected=${o.selected}>${o.label}</option>`)}</select></span>
         <span class="sub">Each import is checked once in that time, at a moment of its own. A tile manager can give a tile its own setting.</span>
-        ${M.PRIVATE_HOSTS ? html`<span class="k" id="ph">Private hosts</span>
+        ${M.PRIVATE_HOSTS && !M.ALLOW_HOSTS ? html`<span class="k" id="ph">Private hosts</span>
           <label class="sw"><input type="checkbox" data-private-hosts aria-describedby="ph-says" .checked=${!!this.state?.imports?.privateHosts} ?disabled=${busy}
             @change=${(e) => this._savePrivateHosts(e.target.checked)}><span>${M.PRIVATE_HOSTS.switch}</span></label>
           <span class="sub" id="ph-says">${M.PRIVATE_HOSTS.says}</span>` : nothing}
+      </div>
+    </div>`;
+  }
+
+  // the private hosts imports may reach (D295): the list, Add, and the switch under it
+  _hosts() {
+    const M = this._M;
+    if (!M?.ALLOW_HOSTS) return nothing;
+    const A = M.ALLOW_HOSTS, list = this.state?.imports?.allowHosts || [], busy = !!this._busy;
+    return html`<div class="card" data-imports-hosts>
+      <h4 id="ah">${A.title}</h4>
+      <span class="sub" id="ah-says">${A.says}</span>
+      ${list.length ? html`<ul class="hosts" aria-labelledby="ah">${list.map((h) => html`<li data-host=${h}><span class="mono">${h}</span>
+          <button class="act quiet" data-act="remove-host" aria-label=${`${A.remove} ${h}`} ?disabled=${busy}
+            @click=${() => this._saveHosts({ remove: h })}>${A.remove}</button></li>`)}</ul>`
+        : html`<p class="empty" data-hosts-empty>${A.empty}</p>`}
+      <form class="addhost" @submit=${(e) => { e.preventDefault(); this._addHost(); }}>
+        <input class="mono" data-host-field aria-label=${A.field} aria-describedby="ah-says" placeholder=${A.placeholder} autocomplete="off" spellcheck="false"
+          .value=${this._host} ?disabled=${busy} @input=${(e) => { this._host = e.target.value; this._hostErr = ''; }}>
+        <button class="act" type="submit" data-act="add-host" ?disabled=${busy || !this._host.trim()}>${A.add}</button>
+      </form>
+      ${this._hostErr ? html`<div class="bad" role="alert" data-host-error><bx-icon name="error"></bx-icon><span>${this._hostErr}</span></div>` : nothing}
+      <div class="ph">
+        <label class="sw"><input type="checkbox" data-private-hosts aria-describedby="ph-says" .checked=${!!this.state?.imports?.privateHosts} ?disabled=${busy}
+          @change=${(e) => this._savePrivateHosts(e.target.checked)}><span>${M.PRIVATE_HOSTS.switch}</span></label>
+        <span class="sub" id="ph-says">${M.PRIVATE_HOSTS.says}</span>
       </div>
     </div>`;
   }
@@ -198,6 +260,7 @@ export class BxAdminImports extends LitElement {
       <h3>Imported tiles</h3>
       <p class="hint">Tiles whose code comes from a git repository, or a folder of one. xbind checks each for a newer version and installs it as set here.</p>
       ${this._defaults()}
+      ${this._hosts()}
       ${this._err ? html`<div class="bad" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}
       <div class="said" aria-live="polite">${this._said}</div>
       ${this._table()}

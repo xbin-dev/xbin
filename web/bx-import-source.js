@@ -8,9 +8,11 @@
  * updates, Update now, What changes, Try again, Hold and Resume updates,
  * Roll back, the settings forms in place, Stop following. While fetching
  * the repository fails (state.fetch, D293) a row says why and when xbind
- * tries again; under a refusal of a private host a workspace admin reads
- * where they allow them. Resume says that xbind looks at the repository now
- * (it checks at once, and installs what it finds as the policy says).
+ * tries again; under a refusal of a private host a workspace admin gets one
+ * button, Allow imports from <host>, which adds the host to the workspace's
+ * list and looks again (D295: a check, or the form's look-up). Resume says
+ * that xbind looks at the repository now (it checks at once, and installs
+ * what it finds as the policy says).
  *
  * The words and which buttons a viewer gets are web/import-model.js's
  * (sourceView): a button the viewer may not use is absent, and someone who
@@ -65,6 +67,8 @@ export class BxImportSource extends LitElement {
     _err: { state: true },
     _said: { state: true },
     _admin: { state: true },         // the viewer is a workspace admin (a refusal of a private host says where they allow them)
+    _allowing: { state: true },      // the host the admin's one click is allowing ('' none)
+    _allowErr: { state: true },      // why it wasn't allowed
   };
 
   static styles = css`
@@ -139,7 +143,7 @@ export class BxImportSource extends LitElement {
   constructor() {
     super();
     this._item = null; this._form = null; this._busy = false; this._err = ''; this._said = '';
-    this._prev = undefined; this._admin = false; this._canOpen = false;
+    this._prev = undefined; this._admin = false; this._canOpen = false; this._errAt = null; this._allowing = ''; this._allowErr = '';
   }
 
   connectedCallback() {
@@ -175,10 +179,10 @@ export class BxImportSource extends LitElement {
 
   async _post(route, body) {
     if (this._busy) return null;
-    this._busy = true; this._err = ''; this._said = '';
+    this._busy = true; this._err = ''; this._errAt = null; this._said = '';
     try {
       const r = await call(`imports/${route}`, { tile: this.tile, ...body });
-      if (r.error) { this._err = r.error; return null; }
+      if (r.error) { this._err = r.error; this._errAt = r.body || null; return null; }
       const it = itemIn(r.body);
       if (it) setImportItem(this.tile, it);
       // the panel's review of a version is stale once an act went through (fetch is the review's own)
@@ -304,7 +308,7 @@ export class BxImportSource extends LitElement {
     const f = this._form;
     if (r.error || !r.body?.source) {
       const wait = M.waitOf(r);
-      this._form = { ...f, loading: false, error: r.error || '', again: wait };
+      this._form = { ...f, loading: false, error: r.error || '', marker: r.body?.marker || '', host: r.body?.host || '', again: wait };
       if (wait) {
         const tick = () => {
           const cur = this._form;
@@ -318,7 +322,7 @@ export class BxImportSource extends LitElement {
       return true;
     }
     const o = M.followOptions({ ...r.body, source: { ...r.body.source, follow: rec.follow } });
-    this._form = { ...f, loading: false, error: '', again: 0, value: f.value || o.value, options: o.options };
+    this._form = { ...f, loading: false, error: '', marker: '', host: '', again: 0, value: f.value || o.value, options: o.options };
     return true;
   }
 
@@ -364,7 +368,8 @@ export class BxImportSource extends LitElement {
       ${f.loading ? html`<span class="sub"><bx-icon name="wait"></bx-icon> ${M.WORDS.lookup}…</span>` : nothing}
       ${f.error ? html`<span class="sub" data-form-error>${f.error}</span>` : nothing}
       ${f.again ? html`<span class="sub" data-retry>${M.retryLine(f.again)}</span>` : nothing}
-      ${this._hint(M.adminLine(f.error, this._admin))}
+      ${this._hint(M.adminLine(f.error, this._admin), M.hostToAllow(f, this._admin),
+        () => { this._form = { ...this._form, loading: true, error: '', marker: '', host: '' }; return this._lookFollow(this._item?.import); })}
       <span class="sub">Saving checks the repository at once, and installs what it then follows.</span>
       <div class="fb"><button class="btn" @click=${() => this._closeForm('follow')}>Cancel</button>
         <button class="btn primary" ?disabled=${this._busy} @click=${() => this._save()}>Save</button></div>
@@ -377,12 +382,35 @@ export class BxImportSource extends LitElement {
     return html`<button class=${'btn' + (primary || a.primary ? ' primary' : '')} data-act=${a.id} ?disabled=${this._busy} @click=${() => this._act(a.id)}>${a.label}</button>`;
   }
 
-  // _hint(line): a workspace admin's line under a refusal of a private host, with
-  // the admin console opened at its setting when this shell does that
-  _hint(line) {
+  // _hint(line, host, again): under a refusal of a private host, for a
+  // workspace admin, the one button that allows host and then looks again
+  // (again: a check, or the form's look-up; D295); without a host — a
+  // sentence of an xbind before D295 — line, with the admin console opened
+  // at its setting when this shell does that
+  _hint(line, host, again) {
+    if (host) {
+      const busy = this._allowing === host;
+      return html`<span class="hint" data-allow-host=${host}><span><button class="btn" data-act="allow-host" ?disabled=${busy || this._busy}
+          @click=${() => this._allow(host, again)}>${busy ? M.ALLOW_HOSTS.allowing(host) : M.ALLOW_HOSTS.button(host)}</button></span>
+        ${this._allowErr ? html`<span role="alert" data-allow-error>${this._allowErr}</span>` : nothing}</span>`;
+    }
     if (!line) return nothing;
     return html`<span class="hint" data-admin-line>${line}
       ${this._canOpen ? html`<span><button class="btn" data-act="open-admin" @click=${() => this._openAdmin()}>${M.PRIVATE_HOSTS.open}</button></span>` : nothing}</span>`;
+  }
+  // the one click: the host on the workspace's list, then a look again
+  async _allow(host, again) {
+    if (this._allowing) return;
+    this._allowing = host; this._allowErr = '';
+    const r = await M.allowHost(host);
+    this._allowing = '';
+    if (!r.ok) { this._allowErr = M.ALLOW_HOSTS.failed(r.error); return; }
+    this._err = ''; this._errAt = null;
+    await (again || (() => this._checkAgain()))();
+  }
+  // a check, when this viewer has it; else the item read again
+  async _checkAgain() {
+    if (!(await this._act('check'))) await loadImport(this.tile, { force: true });
   }
   _openAdmin() {
     window.dispatchEvent(new CustomEvent('bx-open-tile', { cancelable: true, detail: { tile: M.PRIVATE_HOSTS.tile, at: M.PRIVATE_HOSTS.at } }));
@@ -397,7 +425,7 @@ export class BxImportSource extends LitElement {
       <span class=${'v' + (r.tone ? ' ' + r.tone : '')} data-row=${r.id} title=${r.title || nothing}>
         <span class="line"><span>${text}</span>${r.subject ? html`<span class="subj">${r.subject}</span>` : nothing}</span>
         ${r.sub ? html`<span class="sub">${r.sub}</span>` : nothing}
-        ${this._hint(r.hint)}
+        ${this._hint(r.hint, r.allow)}
         ${form ? (this._form.kind === 'policy' ? this._policyForm() : this._followForm()) : nothing}
       </span>
       <span class="a">${r.action && !form ? html`<button class="btn" data-act=${r.action.id} ?disabled=${this._busy}
@@ -415,7 +443,7 @@ export class BxImportSource extends LitElement {
         <div title=${b.title2 || nothing}>${parts(b.parts)}</div>
         ${b.sub ? html`<div>${parts(b.sub)}</div>` : nothing}
         ${b.phase ? html`<div class="muted">${b.phase}</div>` : nothing}
-        ${this._hint(b.hint)}
+        ${this._hint(b.hint, b.allow)}
         ${b.actions.length ? html`<div class="btns">${b.actions.map((a) => this._btn(a))}</div>` : nothing}
       </div>
     </div>`;
@@ -431,7 +459,7 @@ export class BxImportSource extends LitElement {
       <div class="kv">${v.rows.map((r) => this._row(r))}</div>
       ${this._box(v.box, v.kind)}
       ${v.note ? html`<p class="note">${v.note}</p>` : nothing}
-      ${this._err ? html`<div class="err" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>${this._hint(M.adminLine(this._err, this._admin))}` : nothing}
+      ${this._err ? html`<div class="err" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>${this._hint(M.adminLine(this._err, this._admin), M.hostToAllow({ ...(this._errAt || {}), error: this._err }, this._admin))}` : nothing}
       <div class="said" aria-live="polite">${this._said}</div>
     </section>`;
   }
@@ -443,7 +471,7 @@ export class BxImportSource extends LitElement {
         const v = el._view;
         if (!v) return null;
         return { kind: v.kind, rows: v.rows.map((r) => ({ id: r.id, label: r.label, text: M.plain(r.parts), subject: r.subject || '', sub: r.sub || '', hint: r.hint || '', action: r.action?.label || '' })),
-          box: v.box ? { title: v.box.title || '', text: M.plain(v.box.parts), sub: v.box.sub ? M.plain(v.box.sub) : '', hint: v.box.hint || '', actions: v.box.actions.map((a) => a.label) } : null,
+          box: v.box ? { title: v.box.title || '', text: M.plain(v.box.parts), sub: v.box.sub ? M.plain(v.box.sub) : '', hint: v.box.hint || '', allow: v.box.allow || '', actions: v.box.actions.map((a) => a.label) } : null,
           more: v.more.map((m) => m.label), note: v.note };
       },
       act: (id) => el._act(id),

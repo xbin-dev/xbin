@@ -17,7 +17,7 @@ const xbind = (routes) => async (path) => {
 
 test('an xbind with imported tiles: the defaults are read', async () => {
   const s = await loadSettings(xbind({ '/workspace-settings': { baseAutoUpdate: true, partitionConsent: false, credentialResetConfirm: false, imports: { mode: 'notify', wait: '72h', every: '12h' } } }));
-  assert.deepEqual(s.imports, { mode: 'notify', wait: '72h', every: '12h', privateHosts: false });
+  assert.deepEqual(s.imports, { mode: 'notify', wait: '72h', every: '12h', privateHosts: false, allowHosts: [] });
   assert.equal(s.groups.partitions.state, 'ok', 'the rest is read as before');
 });
 
@@ -29,7 +29,7 @@ test('imports from private hosts: off unless GET says true; the switch saves tha
   assert.deepEqual(privateHostsRequest(false), { path: '/workspace-settings', body: { imports: { privateHosts: false } } });
   // a change of the defaults never carries it: an xbind from before D293 refuses a key it doesn't know
   assert.deepEqual(importsRequest(on, { mode: 'notify' }), { path: '/workspace-settings', body: { imports: { mode: 'notify', wait: '0s', every: '24h' } } });
-  assert.equal(PRIVATE_HOSTS.switch, 'Allow imports from private hosts');
+  assert.equal(PRIVATE_HOSTS.switch, 'Allow every private host'); // under the list of hosts (D295)
   assert.ok(/off by default/.test(PRIVATE_HOSTS.says) && !PRIVATE_HOSTS.says.includes('·'));
 });
 

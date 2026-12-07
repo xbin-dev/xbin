@@ -295,11 +295,12 @@ function checkedText(item, now) {
 }
 
 // sourceView(item, opts) → what the Source section draws:
-//   {rows: [{id, label, parts, href?, subject?, sub?, title?, action?, tone?, hint?}],
-//    box: null | {kind, tone, title?, version?: {text, subject}, parts, sub?, phase?, hint?, actions: [{id, label, primary?, to?, commit?}]},
+//   {rows: [{id, label, parts, href?, subject?, sub?, title?, action?, tone?, hint?, allow?}],
+//    box: null | {kind, tone, title?, version?: {text, subject}, parts, sub?, phase?, hint?, allow?, actions: [{id, label, primary?, to?, commit?}]},
 //    more: [{id, label, to?}], note, said?}
 // opts: {now, installing, prev (the version the import ran before: {commit, tag?}), defaults,
-// admin (the viewer is a workspace admin: a refusal of a private host says where they allow them)}.
+// admin (the viewer is a workspace admin: under a refusal of a private host, `allow` is the host
+// their one button allows — or, for a sentence of an xbind before D295, `hint` where they allow it)}.
 // A button the viewer may not use is absent; a viewer who manages nothing
 // reads `note` once instead.
 export function sourceView(item, opts = {}) {
@@ -618,7 +619,9 @@ export function answerOf(r) {
     return { state: 'error', error: e, lines: String(e).split('\n').filter(Boolean) };
   }
   const e = (typeof b.error === 'string' && b.error) || (r?.status ? `The look-up failed (error ${r.status}).` : 'No connection to xbind. Try again.');
-  return { state: 'error', error: e, lines: String(e).split('\n').filter(Boolean) };
+  // a host refused (D295): its marker and the host, for the admin's one click (hostToAllow)
+  const host = typeof b.marker === 'string' && b.marker ? { marker: b.marker, host: String(b.host || '') } : {};
+  return { state: 'error', error: e, lines: String(e).split('\n').filter(Boolean), ...host };
 }
 
 // waitOf(r): the seconds a refusal asks a look-up to wait before it asks
@@ -725,25 +728,93 @@ export class Lookup {
   stop() { this._cancel(); }
 }
 
-// ---- refusals a dialog says more about (D293) ----
+// ---- refusals a dialog says more about (D293, D295) ----
 
-// privateHost(text): a refusal of a source whose host isn't public — this
-// server itself, its own network — which a workspace admin may allow: its
-// sentence names the workspace setting (imports.privateHosts)
-export const privateHost = (text) => /\bimports\.privateHosts\b/.test(String(text || ''));
-// where a workspace admin allows them: the line under such a refusal, and
-// the admin console's place (its tile, the fragment of its Imported tiles section)
+// privateHost(text): a refusal of a source whose host is this server itself
+// or inside its own network, which a workspace admin may allow — told by
+// its words, for a sentence xbind recorded (a check's, a fetch's); a
+// route's answer says it with its marker (hostToAllow)
+export function privateHost(text) {
+  const t = String(text || '');
+  return /\bimports\.(?:allowHosts|privateHosts)\b/.test(t) && /(?:is this server itself|inside this server's own network)/.test(t);
+}
+// where a workspace admin allows every private host: the line under such a
+// refusal xbind recorded before D295 (it names no host), and the admin
+// console's place (its tile, the fragment of its Imported tiles section)
 export const PRIVATE_HOSTS = Object.freeze({
   line: 'You can allow private hosts in the admin console, under workspace → settings → Imported tiles.',
   open: 'Open the admin console there',
   tile: 'tiles/admin',
   at: 'settings/imports',
-  switch: 'Allow imports from private hosts',
+  switch: 'Allow every private host',
   says: 'When on, anyone who may import a tile can reach repositories on this server\'s own network (loopback, 10.x, 192.168.x and the like); it is off by default.',
 });
-// hintFor(text, opts): {hint} for a workspace admin under a refusal of a private host, else {}
-const hintFor = (text, opts) => (opts?.admin && privateHost(text) ? { hint: PRIVATE_HOSTS.line } : {});
-// adminLine(text, admin): the line itself, '' for anyone else or any other refusal
+// The hosts imports may reach whatever their addresses (imports.allowHosts,
+// D295): the admin console's list, and the one button a workspace admin
+// gets under a refusal of a private host.
+export const ALLOW_HOSTS = Object.freeze({
+  title: 'Private hosts imports may reach',
+  says: 'Anyone who may import a tile can import from the hosts listed here, even when one is this server or inside its network, and over http or git:// too.',
+  empty: 'None. Imports reach public hosts alone, over https or ssh.',
+  field: 'Host to allow',
+  placeholder: 'git.corp.example, *.corp.example, 10.0.0.0/8',
+  add: 'Add',
+  remove: 'Remove',
+  button: (host) => `Allow imports from ${host}`,
+  allowing: (host) => `Allowing imports from ${host}…`,
+  failed: (why) => `The host wasn't allowed: ${why}`,
+});
+// hostToAllow(s, admin): the host a workspace admin allows with one click
+// under a refusal of a private host — a route's answer says it, {marker:
+// 'private-host', host}; a sentence xbind recorded names it — '' for anyone
+// else and any other refusal (http to a host that isn't allowed is
+// answered with its https address, not a button). s: a look-up's state, an
+// answer's body, or a sentence.
+export function hostToAllow(s, admin) {
+  if (!admin || !s) return '';
+  if (typeof s === 'object') {
+    if (s.marker) return s.marker === 'private-host' && s.host ? String(s.host) : '';
+    s = s.error;
+  }
+  if (!privateHost(s)) return '';
+  return /can allow imports from (\S+) \(the workspace setting imports\.allowHosts\)/.exec(String(s))?.[1] || '';
+}
+// hostKey(h): a host as the list keeps it, to tell two spellings apart: lower case, no brackets, no trailing dot
+export const hostKey = (h) => String(h || '').trim().replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase();
+// hostsBody(list, {add, remove}): PUT /workspace-settings's body for the
+// list — all of it, as the setting is written — each host once
+export function hostsBody(list, { add = '', remove = '' } = {}) {
+  const out = [], seen = new Set();
+  for (const h of [...(Array.isArray(list) ? list : []), ...(add ? [add] : [])]) {
+    const k = hostKey(h);
+    if (!k || seen.has(k) || (remove && k === hostKey(remove))) continue;
+    seen.add(k);
+    out.push(String(h).trim());
+  }
+  return { imports: { allowHosts: out } };
+}
+// allowHost(host, f): the one click — the list read (GET /workspace-settings:
+// an admin reads it) and written with host added (PUT) → {ok, error?}
+export async function allowHost(host, f = globalThis.fetch) {
+  const url = '/api/xbin/workspace-settings';
+  try {
+    const g = await f(url, { cache: 'no-store' });
+    const cur = await g.json().catch(() => null);
+    if (!g.ok) return { ok: false, error: cur?.error || `error ${g.status}` };
+    const r = await f(url, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(hostsBody(cur?.imports?.allowHosts, { add: host })) });
+    const b = await r.json().catch(() => null);
+    return r.ok ? { ok: true } : { ok: false, error: b?.error || `error ${r.status}` };
+  } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+}
+// hintFor(text, opts): under a refusal of a private host xbind recorded, for
+// a workspace admin: {hint} (the line of an xbind before D295, which named no
+// host) and {allow} (the host the one button allows); else {}
+const hintFor = (text, opts) => {
+  if (!opts?.admin || !privateHost(text)) return {};
+  const allow = hostToAllow(text, true);
+  return allow ? { hint: '', allow } : { hint: PRIVATE_HOSTS.line };
+};
+// adminLine(text, admin): the line itself, '' for anyone else, any other refusal, or one the button answers
 export const adminLine = (text, admin) => hintFor(text, { admin }).hint || '';
 
 // ---- the work tree beside the import (D292: GET /imports?tile='s workTree) ----
