@@ -97,8 +97,11 @@ func importActErr(w http.ResponseWriter, err error) {
 		importRefusal(w, http.StatusConflict, "review", "This version needs a tile manager's review before it is installed: it "+strings.TrimSuffix(rv.Why, ".")+".")
 	case errors.As(err, &de):
 		out := map[string]any{"error": de.Msg, "docs": de.Docs()}
-		if de.Refusal != "" {
+		switch {
+		case de.Refusal != "":
 			out["refusal"] = de.Refusal
+		case de.Status == http.StatusNotFound: // the plane's word for a tile that has no import
+			out["refusal"] = "not-imported"
 		}
 		server.WriteJSON(w, de.Status, out)
 	case errors.Is(err, context.Canceled):

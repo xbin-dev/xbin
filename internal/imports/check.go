@@ -35,7 +35,7 @@ func (s *Service) check(ctx context.Context, tile string, install bool, by strin
 				return Item{}, 0, ctx.Err()
 			}
 			if f.install || !install {
-				return f.item, f.deploy, f.err
+				return s.shared(tile, f)
 			}
 			s.mu.Lock()
 			continue
@@ -43,7 +43,7 @@ func (s *Service) check(ctx context.Context, tile string, install bool, by strin
 		if f := tr.last; f != nil && (f.install || !install) {
 			if age := s.clock.Now().Sub(f.ended); age >= 0 && age < shareFor {
 				s.mu.Unlock()
-				return f.item, f.deploy, f.err
+				return s.shared(tile, f)
 			}
 		}
 		break
@@ -61,6 +61,19 @@ func (s *Service) check(ctx context.Context, tile string, install bool, by strin
 	ctx, stop := s.bound(ctx)
 	defer stop()
 	f.item, f.deploy, f.err = s.runCheck(ctx, tile, install, by)
+	return f.item, f.deploy, f.err
+}
+
+// shared is another check's answer for a request that came while it ran or
+// soon after: what the repository said is that check's, the item is as the
+// import stands now — an act since (a roll back, a hold, the install it
+// started ending) shows. A look's item is its own: it recorded nothing.
+func (s *Service) shared(tile string, f *flight) (Item, int64, error) {
+	if f.err == nil && f.install {
+		if it, ok := s.Item(tile); ok {
+			return it, f.deploy, nil
+		}
+	}
 	return f.item, f.deploy, f.err
 }
 
