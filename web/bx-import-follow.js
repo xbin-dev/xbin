@@ -1,0 +1,296 @@
+/**
+ * <bx-import-follow open tile="apps/calendar"> — Follow a git repository
+ * (D292, ui.md §B5): an existing tile's main starts running a repository's
+ * code, or a folder of one's, and updates with it (POST
+ * /api/xbin/imports/attach, docs/protocol/imports.md). The Deployments
+ * panel (web/bx-deploy.js) opens it for a tile manager from the tile-wide
+ * page, or from the zero state.
+ *
+ * The create dialog's Import from git form (workspace-template/shell/
+ * shell-import.js) without the Name field: the Repository field looks the
+ * source up after 400 ms of quiet and at once on Enter (GET
+ * /imports/resolve), and shows the card — repository, folder, what it
+ * follows (version tags first, a branch, a tag pinned), the version,
+ * backend, what it asks for. Once found, xbind's dry run of the attach says
+ * What changes: main runs the repository's code from now on; whether that
+ * version is identical to what main runs now, or how many files differ
+ * (Show the difference: GET /deployments/diff, main against the version's
+ * checkpoint); the tile's own files stay. Follow sends the act with the dry
+ * run's checkpoint (`expect`) and the record's `seq`, so it follows exactly
+ * what was shown. Refusals are xbind's sentences, under the field.
+ *
+ * Events (bubbling, composed): `bx-import-followed` {deploy, item} once
+ * xbind took the act (item null while a backend's deploy runs: its
+ * `imports` event says when it follows); `bx-import-follow-close` when the
+ * dialog goes, followed or not.
+ *
+ * Harness: testApi() — fill(text), now(), state ({look, title, rows,
+ * follow, options, changes, diff, error, busy}), setFollow(value),
+ * showDiff(), follow(), close().
+ */
+import { LitElement, html, css, nothing } from 'lit';
+import { unsafeHTML } from 'lit';
+import { BxDialog } from '/vendor/bx-dialog.js';
+import { diffHTML, diffStats, codeCss } from '/vendor/bx-code.js';
+import '/vendor/bx-icons.js';
+import * as M from '/vendor/import-model.js';
+
+const HINT = 'A repository, or a folder in one. Add @branch or @v1.2.0 to choose what it follows.';
+const parts = (list) => (list || []).map((p) => (typeof p === 'string' ? p : html`<span class="mono">${p.mono}</span>`));
+const clock = (ms) => { const t = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+
+async function call(path, body) {
+  try {
+    const r = await fetch(`/api/xbin/${path}`, body === undefined ? { cache: 'no-store' }
+      : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    return r.ok ? { status: r.status, body: j } : { status: r.status, error: j?.error || `${r.status} ${r.statusText}` };
+  } catch (e) { return { status: 0, error: `No answer from xbind (${e?.message || e}). Try again.` }; }
+}
+
+export class BxImportFollow extends LitElement {
+  static properties = {
+    tile: { type: String },
+    open: { type: Boolean, reflect: true },
+    _text: { state: true },
+    _look: { state: true },    // the look-up's last state (import-model.js Lookup)
+    _answer: { state: true },  // the last answer that found a tile
+    _follow: { state: true },  // the Follows select's value
+    _dry: { state: true },     // the attach's dry run: null, 'busy', its answer
+    _dryErr: { state: true },
+    _diff: { state: true },    // null, 'busy', {patch, stats} or {error}
+    _busy: { state: true },    // the act's start (ms)
+    _err: { state: true },
+  };
+
+  static styles = [BxDialog.styles, codeCss, css`
+    .box { width: min(560px, 94vw); top: max(16px, calc(40% - 160px)); transform: translateX(-50%); max-height: calc(100% - max(16px, calc(40% - 160px)) - 16px); }
+    @media (max-height: 640px) { .box { top: 16px; max-height: calc(100% - 32px); } }
+    label:first-of-type { margin-top: 0; }
+    .field { position: relative; }
+    .field input { padding-right: 32px; }
+    .field .look { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: inline-flex; color: var(--bx-muted, #A3A6B6); }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .hint { margin: 4px 0 0; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    .mono { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); font-size: var(--bx-mono-size, 12px); }
+    .err { display: flex; flex-direction: column; gap: 4px; }
+    .err .l { display: flex; gap: 6px; align-items: baseline; }
+    .err bx-icon { margin-right: 0; flex: none; }
+    .card { margin: 12px 0 0; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); }
+    .card.stale { opacity: .6; }
+    .card .ct { padding: 6px 12px; font: var(--bx-font-title, 600 16px/22px "Instrument Sans", system-ui, sans-serif); border-bottom: 1px solid var(--bx-border, #33353F); overflow-wrap: anywhere; }
+    .card .kv { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 0 12px; padding: 4px 12px 8px; align-items: baseline; }
+    .card .k { color: var(--bx-muted, #A3A6B6); padding: 4px 0; }
+    .card .v { padding: 4px 0; min-width: 0; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; gap: 0 12px; align-items: baseline; }
+    .card .v select { margin: -2px 0; }
+    .card label.k { display: block; margin: 0; font: inherit; text-transform: none; letter-spacing: 0; }
+    .notes { margin: 0; padding: 0 12px 8px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    .what { margin: 12px 0 0; display: flex; flex-direction: column; gap: 4px; }
+    .what h4 { margin: 0; font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.06em);
+      text-transform: uppercase; color: var(--bx-muted, #A3A6B6); }
+    .what .muted { color: var(--bx-muted, #A3A6B6); }
+    .what button.link { align-self: flex-start; min-height: var(--bx-control-h, 28px); }
+    pre.diff { margin: 6px 0 0; max-height: 260px; overflow: auto; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); }
+    .msg.upd { margin: 12px 0 0; color: var(--bx-muted, #A3A6B6); }
+    /* the acts stay in view while the card, What changes and a difference scroll above them */
+    .box > .btns { position: sticky; bottom: -16px; margin: 12px -16px -16px; padding: 12px 16px 16px; background: var(--bx-panel, #1F2028);
+      border-top: 1px solid var(--bx-border, #33353F); }
+    button[disabled] { opacity: .55; cursor: default; }
+    button.primary[disabled]:hover { background: var(--bx-accent, #8C9BFF); }
+    input[readonly], select:disabled { opacity: .7; }
+    @media (max-width: 820px) { button, select, input { min-height: 44px; } }
+  `];
+
+  constructor() {
+    super();
+    this._text = ''; this._look = { state: 'idle' }; this._answer = null; this._follow = ''; this._dry = null; this._dryErr = '';
+    this._diff = null; this._busy = 0; this._err = ''; this._gen = 0; this._defaults = undefined;
+    this._lookup = new M.Lookup({ get: (t, ref, signal) => this._resolve(t, ref, signal), onState: (st) => this._state(st) });
+    this._onKey = (e) => { if (e.key === 'Escape' && this.open) { e.stopPropagation(); this._close(); } };
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    document.addEventListener('keydown', this._onKey, true);
+    call('imports').then((r) => { this._defaults = r.body?.defaults || null; this.requestUpdate(); });
+    this.updateComplete.then(() => this.renderRoot.querySelector('#src')?.focus());
+  }
+  disconnectedCallback() {
+    document.removeEventListener('keydown', this._onKey, true);
+    this._lookup.stop();
+    clearInterval(this._tick);
+    super.disconnectedCallback();
+  }
+
+  async _resolve(text, ref, signal) {
+    const q = new URLSearchParams({ source: text, ...(ref ? { ref } : {}) });
+    const r = await fetch(`/api/xbin/imports/resolve?${q}`, { cache: 'no-store', signal });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  }
+
+  // a look-up's state: a found tile fills the card, then xbind is asked what following it changes
+  _state(st) {
+    this._look = st;
+    if (st.state !== 'found') {
+      if (st.state !== 'busy') { this._answer = null; this._dry = null; this._diff = null; }
+      return;
+    }
+    const a = st.answer, same = this._answer && this._answer.source?.spec === a.source?.spec;
+    const chosen = same && this._follow;
+    this._answer = { ...a, text: st.text };
+    const o = M.followOptions(a);
+    this._follow = chosen && o.options.some((x) => x.value === chosen) ? chosen : o.value;
+    this._err = '';
+    this._dryRun();
+  }
+
+  async _dryRun() {
+    const a = this._answer, gen = ++this._gen;
+    if (!a) return;
+    this._dry = 'busy'; this._dryErr = ''; this._diff = null;
+    const r = await call('imports/attach', { tile: this.tile, source: a.source.spec, follow: M.followOf(this._follow), dryRun: true });
+    if (gen !== this._gen) return;
+    if (r.error) { this._dry = null; this._dryErr = r.error; return; }
+    this._dry = r.body;
+  }
+
+  _input(e) {
+    this._text = e.target.value;
+    this._err = '';
+    if (this._answer && this._answer.text !== this._text.trim()) { this._answer = null; this._dry = null; this._dryErr = ''; this._diff = null; this._gen++; }
+    if (this._look.state === 'error') this._look = { state: 'idle' };
+    this._lookup.input(this._text);
+  }
+
+  _fieldKeys(e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const t = this._text.trim();
+    if (this._ready && this._answer.text === t) this._go();
+    else this._lookup.now(t);
+  }
+
+  _followChanged(v) {
+    this._follow = v;
+    this._dry = null; this._diff = null; this._gen++;
+    if (this._answer) this._lookup.now(this._answer.text, M.refOf(v));
+  }
+
+  get _found() { return !!this._answer && this._look.state === 'found'; }
+  get _ready() { return this._found && this._dry && this._dry !== 'busy' && !this._dryErr; }
+
+  async _showDiff() {
+    const d = this._dry;
+    if (this._diff && this._diff !== 'busy') { this._diff = null; return; }
+    if (!d?.checkpoint) return;
+    this._diff = 'busy';
+    try {
+      const r = await fetch(`/api/xbin/deployments/diff?${new URLSearchParams({ tile: this.tile, from: 'deployment:main', to: d.checkpoint })}`, { cache: 'no-store' });
+      const text = await r.text();
+      if (this._dry !== d) return;
+      if (!r.ok) { let msg = ''; try { msg = JSON.parse(text).error; } catch { /* not JSON */ } this._diff = { error: msg || `${r.status} ${r.statusText}` }; return; }
+      this._diff = { patch: text, stats: diffStats(text) };
+    } catch (e) { this._diff = { error: String(e?.message || e) }; }
+  }
+
+  async _go() {
+    const a = this._answer, d = this._dry;
+    if (!this._ready || this._busy) return;
+    this._busy = Date.now(); this._err = '';
+    this._tick = setInterval(() => this.requestUpdate(), 1000);
+    const body = { tile: this.tile, source: a.source.spec, follow: M.followOf(this._follow) };
+    if (d.checkpoint) body.expect = d.checkpoint;
+    if (Number.isInteger(d.seq)) body.seq = d.seq;
+    const r = await call('imports/attach', body);
+    clearInterval(this._tick);
+    this._busy = 0;
+    if (r.error) {
+      this._err = r.error;
+      // what main runs moved since the dry run: ask again, so what is shown is what follows
+      if (r.status === 409 && /moved|seq|expect|changed since/i.test(r.error)) this._dryRun();
+      return;
+    }
+    this.dispatchEvent(new CustomEvent('bx-import-followed', { bubbles: true, composed: true, detail: { deploy: r.body?.deploy ?? null, item: r.body?.item || null } }));
+    this._close();
+  }
+
+  _close() {
+    this.open = false;
+    this._lookup.stop();
+    this.dispatchEvent(new CustomEvent('bx-import-follow-close', { bubbles: true, composed: true }));
+  }
+
+  _card() {
+    const a = this._answer;
+    if (!a) return nothing;
+    const v = M.foundView(a), f = M.followOptions(a), stale = this._look.state === 'busy';
+    return html`<div class=${'card' + (stale ? ' stale' : '')} data-found>
+      <div class="ct">${v.title}</div>
+      <div class="kv">${v.rows.map((r) => r.select
+        ? html`<label class="k" for="follow">${r.label}</label><span class="v"><select id="follow" ?disabled=${!!this._busy}
+            @change=${(e) => this._followChanged(e.target.value)}>${f.options.map((o) => html`<option value=${o.value} ?selected=${o.value === this._follow}>${o.label}</option>`)}</select></span>`
+        : html`<span class="k">${r.label}</span><span class="v"><span>${parts(r.parts)}</span>${r.subject ? html`<span>${r.subject}</span>` : nothing}</span>`)}</div>
+      ${v.notes.length ? html`<div class="notes">${v.notes.map((n) => html`<div>${n}</div>`)}</div>` : nothing}
+    </div>`;
+  }
+
+  _what() {
+    if (!this._found) return nothing;
+    if (this._dryErr) return html`<p class="err" role="alert" data-attach-error>${this._dryErr.split('\n').filter(Boolean).map((l) => html`<span class="l"><bx-icon name="error"></bx-icon><span>${l}</span></span>`)}</p>`;
+    if (this._dry === 'busy' || !this._dry) return html`<div class="what"><h4>${M.FOLLOW.heading}</h4><span class="muted"><bx-icon name="wait"></bx-icon> ${M.FOLLOW.checking}</span></div>`;
+    const c = M.attachChanges(this._dry), dv = this._diff;
+    return html`<div class="what" data-what-changes>
+      <h4>${M.FOLLOW.heading}</h4>
+      ${c.lines.map((l, i) => html`<div>${i === 0 ? html`<span class="mono">main</span>${l.slice(4)}` : l}</div>`)}
+      ${c.diff ? html`<button type="button" class="link" data-act="diff" @click=${() => this._showDiff()}>${dv && dv !== 'busy' ? M.FOLLOW.hideDiff : M.FOLLOW.showDiff}</button>` : nothing}
+      ${dv === 'busy' ? html`<span class="muted">…</span>` : dv?.error ? html`<span class="err"><span class="l"><bx-icon name="error"></bx-icon><span>${dv.error}</span></span></span>`
+        : dv?.patch != null ? html`<pre class="diff" data-diff>${unsafeHTML(diffHTML(dv.patch))}</pre>` : nothing}
+    </div>`;
+  }
+
+  render() {
+    const look = this._look, busy = !!this._busy;
+    const lines = look.state === 'error' ? look.lines || [look.error] : [];
+    const label = busy ? `Following… ${clock(Date.now() - this._busy)}` : M.FOLLOW.act;
+    return html`
+      <div class="backdrop" @click=${() => { if (!busy) this._close(); }}></div>
+      <div class="box" role="dialog" aria-modal="true" aria-labelledby="fl-title">
+        <h3 id="fl-title">${M.FOLLOW.title}</h3>
+        <label for="src">Repository</label>
+        <div class="field">
+          <input id="src" name="source" autocomplete="off" spellcheck="false" placeholder="github.com/owner/repo/folder" aria-describedby="src-hint"
+            .value=${this._text} ?readonly=${busy} @input=${(e) => this._input(e)} @keydown=${(e) => this._fieldKeys(e)}>
+          ${look.state === 'busy' ? html`<span class="look" role="status"><bx-icon name="wait"></bx-icon><span class="sr">${M.WORDS.lookup}</span></span>` : nothing}
+        </div>
+        <p class="hint" id="src-hint">${HINT}</p>
+        ${lines.length ? html`<p class="err" role="alert" data-lookup-error>${lines.map((l) => html`<span class="l"><bx-icon name="error"></bx-icon><span>${l}</span></span>`)}</p>` : this._card()}
+        ${this._what()}
+        ${this._found ? html`<p class="msg upd">${M.createSentence(this._defaults === undefined ? null : this._defaults, M.followOf(this._follow))}</p>` : nothing}
+        ${this._err ? html`<p class="err" role="alert" data-follow-error><span class="l"><bx-icon name="error"></bx-icon><span>${this._err}</span></span></p>` : nothing}
+        <div class="btns">
+          <button type="button" ?disabled=${busy} @click=${() => this._close()}>Cancel</button>
+          <button type="button" class="primary" data-act="follow" ?disabled=${!this._ready || busy} @click=${() => this._go()}>${label}</button>
+        </div>
+      </div>`;
+  }
+
+  testApi() {
+    const el = this;
+    return {
+      fill(text) { el._text = text; el._input({ target: { value: text } }); },
+      now: () => el._lookup.now(el._text),
+      get state() {
+        const a = el._answer, v = a ? M.foundView(a) : null, d = el._dry && el._dry !== 'busy' ? el._dry : null;
+        return { look: el._look.state, lines: el._look.lines || [], title: v?.title || '', rows: v ? v.rows.filter((r) => !r.select).map((r) => [r.label, M.plain(r.parts)]) : [],
+          follow: el._follow, options: a ? M.followOptions(a).options.map((o) => o.label) : [], ready: !!el._ready, dryError: el._dryErr || '',
+          changes: d ? M.attachChanges(d).lines : [], same: d ? d.same : undefined, changed: d?.changed ?? null,
+          diff: el._diff && el._diff !== 'busy' ? { files: el._diff.stats?.files ?? null, error: el._diff.error || '' } : null, error: el._err || '', busy: !!el._busy };
+      },
+      setFollow: (v) => el._followChanged(v),
+      showDiff: () => el._showDiff(),
+      follow: () => el._go(),
+      close: () => el._close(),
+    };
+  }
+}
+if (!customElements.get('bx-import-follow')) customElements.define('bx-import-follow', BxImportFollow);
