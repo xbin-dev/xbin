@@ -68,12 +68,23 @@ func newE2E(t *testing.T) *e2e {
 	t.Helper()
 	gittest.HTTPBackend(t) // skips, saying why, without git or its http-backend
 	b, st, dp, _ := importFx(t)
+	return newE2EOn(t, b, st, dp)
+}
+
+// newE2EOn wires imported tiles into b as boot does, with a repository on a
+// smart-HTTP host of the test's.
+func newE2EOn(t *testing.T, b *Broker, st *users.Store, dp *deployments.Plane) *e2e {
+	t.Helper()
+	gittest.HTTPBackend(t)
 	x := &e2e{t: t, b: b, st: st, dp: dp, clk: importstest.NewClock(e2eStart), pushes: &pushTape{}}
 	x.src = gitsrc.New(b.Reg.Root)
 	b.ImportSource = x.src
 	x.set = wssettings.New(filepath.Join(b.Reg.Root, "data", "workspace-settings.json"))
 	b.SetPartitionPush(x.pushes.push)
-	for _, u := range []string{"wendy", "rita", "olly"} {
+	for _, u := range []string{"mallory", "wendy", "rita", "olly"} {
+		if _, ok := st.Get(u); ok {
+			continue
+		}
 		if _, err := st.Upsert(users.User{ID: u, Role: users.RoleUser}, "password"); err != nil {
 			t.Fatal(err)
 		}
