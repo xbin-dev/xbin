@@ -12,9 +12,8 @@ import XbinRenderer
 // are quoted as the agent's. Before sits above after (a phone is narrow),
 // in fixed places, never told apart by colour alone. An item with a warning
 // starts unticked (a note leaves it ticked, D294); one xbind would refuse is
-// shown with the reason and
-// can't be ticked. Applying asks Face ID here, and still shows xbind's own
-// recent-sign-in step when the server asks for it.
+// shown with the reason and can't be ticked. Applying asks Face ID here, and
+// still shows xbind's own recent-sign-in step when the server asks for it.
 //
 // A PLAN (set.plan; §Plans) is reviewed in the same sheet, by the rules the
 // web's dialog follows (XbinCore PlanWords, held to agent-plan-words.js by

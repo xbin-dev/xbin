@@ -10,11 +10,11 @@
  * notes are xbind's own (written from the change itself); the agent's title
  * and its reason for an item are quoted, labelled as unchecked. An item
  * with a warning starts unticked (a note leaves it ticked: D294); one xbind
- * blocked is shown with its reason and
- * cannot be ticked. Nothing is applied until the person presses Apply —
- * their own click, on a button armed like the approval sheet's — and xbind
- * may first ask for a recent sign-in (the password, or signing in again:
- * the ticks are kept either way).
+ * blocked is shown with its reason and cannot be ticked. Nothing is
+ * applied until the person presses Apply — their own click, on a button
+ * armed like the approval sheet's — and xbind may first ask for a recent
+ * sign-in (the password, or signing in again: the ticks are kept either
+ * way).
  *
  *   properties  set      the change set, as GET /delegate/changesets/<id> answered
  *               person   who is asked
