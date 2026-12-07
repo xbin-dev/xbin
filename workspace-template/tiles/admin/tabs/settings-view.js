@@ -70,8 +70,14 @@ export function importDefaults(v) {
   return { mode: o.mode === 'notify' ? 'notify' : 'auto', wait: String(o.wait || IMPORT_DEFAULTS.wait), every: String(o.every || IMPORT_DEFAULTS.every) };
 }
 // importsRequest(state, patch): the PUT that sets the defaults — the whole
-// object, the patch over what was read
+// object, the patch over what was read (never privateHosts: an xbind from
+// before D293 refuses a key it doesn't know, so it is sent only by the
+// switch below)
 export const importsRequest = (state, patch) => ({ path: '/workspace-settings', body: { imports: { ...importDefaults(state?.imports), ...patch } } });
+// Imports from private hosts (D293): imports.privateHosts, which GET shows
+// only when true. privateHostsRequest(on): the PUT of the switch, that key alone.
+export const privateHostsOf = (v) => !!(v && typeof v === 'object' && v.privateHosts === true);
+export const privateHostsRequest = (on) => ({ path: '/workspace-settings', body: { imports: { privateHosts: !!on } } });
 
 /**
  * loadSettings(call) — call(path) answers {status, ok, body} for GET
@@ -83,7 +89,7 @@ export const importsRequest = (state, patch) => ({ path: '/workspace-settings', 
 export async function loadSettings(call) {
   const out = { values: {}, errors: {}, groups: {}, legacy: false, imports: null };
   const s = await call('/workspace-settings');
-  if (s.ok && s.body && typeof s.body.imports === 'object' && s.body.imports) out.imports = importDefaults(s.body.imports);
+  if (s.ok && s.body && typeof s.body.imports === 'object' && s.body.imports) out.imports = { ...importDefaults(s.body.imports), privateHosts: privateHostsOf(s.body.imports) };
   if (s.ok) {
     out.groups.terminals = { state: 'ok' };
     out.values.baseAutoUpdate = !!s.body?.baseAutoUpdate;
