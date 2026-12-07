@@ -162,9 +162,19 @@ func (p *Plane) AttachDeploy(tile string, id int64) bool {
 // anything dials out: a tile manager in their own session, on a tile that
 // isn't imported yet, whose primary is main, and that could have the
 // editable deployment an imported tile is changed through. nil when pr may;
-// the errors are *Error.
+// the errors are *Error. Who asks is judged before whether the tile is
+// there: someone who couldn't manage a tile at that path is told so, and
+// nothing of whether one exists (D293).
 func (p *Plane) MayAttachImport(pr auth.Principal, tile string) error {
-	if _, ok := p.component(tile); !ok || tile == "" {
+	if tile == "" {
+		return &Error{Status: http.StatusNotFound, Msg: "no such tile: " + tile}
+	}
+	_, exists := p.component(tile)
+	if !exists {
+		// judged as a tile without deployments is: the authority alone
+		if e := p.authority(pr, acts[OpImportAttach], Subject{Tile: tile, Deployment: util.MainDeployment}); e != nil {
+			return e
+		}
 		return &Error{Status: http.StatusNotFound, Msg: "no such tile: " + tile}
 	}
 	if _, err := p.Authorize(pr, OpImportAttach, p.subjectOf(tile, util.MainDeployment)); err != nil {

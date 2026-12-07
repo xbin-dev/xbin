@@ -132,9 +132,16 @@ POST   /imports/check              write on the tile. body {tile, install?} → 
                                    policy: a version whose wait is over
                                    installs (mode auto), its managers are told
                                    (notify). install false only looks: nothing
-                                   is recorded, nothing installs. A person's
-                                   workspace agent only looks, whatever it
-                                   sends. A check that can't reach the
+                                   is recorded, nothing installs. Only a
+                                   person's own session's check (and the
+                                   admin tile's frame under their login)
+                                   applies the policy: a person's workspace
+                                   agent only looks, whatever it sends, and so
+                                   does a tile's own session — a terminal's or
+                                   a coding agent's token, which lives in the
+                                   tile's sandbox — whose answer then carries
+                                   note, the sentence that says so (D293). A
+                                   check that can't reach the
                                    repository is no error: state.check.error
                                    says why. One check per tile at a time; a
                                    second within 30 s gets the first one's
@@ -250,7 +257,12 @@ POST   /imports/attach             a tile manager, in their own session. body {t
                                    (D293). Refusals
                                    {error, refusal?}: resolve's own; 403 for
                                    anyone but a tile manager in their own
-                                   session, judged before anything dials out;
+                                   session, judged before anything dials out
+                                   and before whether the tile exists (404
+                                   "no such tile" is a manager's answer: a
+                                   caller who couldn't manage a tile at that
+                                   path gets the 403 whether one is there or
+                                   not);
                                    409 imported (it follows a repository
                                    already); 409 for a tile whose primary isn't
                                    main, workspace chrome, a holder of an xbin

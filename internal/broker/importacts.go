@@ -190,8 +190,10 @@ func isDelegate(p auth.Principal) bool { return p.Agent != "" || p.Via == "deleg
 // publishes now (one ls-remote), then, unless install is false, apply the
 // policy: a version whose wait is over installs (mode auto), managers are
 // told (notify). → the item after it, and deploy when an update started.
-// Write access on the tile. A person's workspace agent only looks: its
-// install is false whatever it sends, and a look changes nothing at all.
+// Write access on the tile. Only a person's own session's check applies the
+// policy (checkInstalls): a person's workspace agent and a tile's own
+// sessions only look — their install is false whatever they send, and a
+// look changes nothing at all.
 func (b *Broker) apiImportsCheck(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Tile    string `json:"tile"`
@@ -209,10 +211,8 @@ func (b *Broker) apiImportsCheck(w http.ResponseWriter, r *http.Request) {
 	if !importGate(w, b.ImportPlane.MayCheckImport(p, body.Tile)) {
 		return
 	}
-	install := body.Install == nil || *body.Install
-	if isDelegate(p) {
-		install = false
-	}
+	asked := body.Install == nil || *body.Install
+	install := asked && b.checkInstalls(p)
 	item, deploy, err := b.ImportActs.Check(r.Context(), body.Tile, install)
 	if err != nil {
 		importActErr(w, err)
@@ -222,7 +222,36 @@ func (b *Broker) apiImportsCheck(w http.ResponseWriter, r *http.Request) {
 	if deploy != 0 {
 		out["deploy"] = deploy
 	}
+	if asked && !install && !isDelegate(p) {
+		out["note"] = checkLooksNote // a tile's own session asked for more than a look
+	}
 	server.WriteJSON(w, http.StatusOK, out)
+}
+
+// checkLooksNote is said to a tile's own session whose check asked to apply
+// the policy: it looked, and why that is all.
+const checkLooksNote = "This check only looked: a check from a tile's own session (its terminal, a coding agent) records nothing and installs nothing. An update that is due installs at xbind's next check, or when a person checks for updates in their own session."
+
+// checkInstalls reports whether p's check may apply the policy — record what
+// it saw and install what is due — or only looks. A person's own session
+// does, and the admin tile's frame standing in for its person
+// (AdminFrameDriver), as for the acts it may do there. Nothing else: not a
+// person's workspace agent, and not a tile's own credential — a terminal's
+// or a coding agent's session token lives in the tile's sandbox, where the
+// tile's own code and an agent run, and on an imported tile nothing in that
+// sandbox makes main change. A check there would not choose the version, but
+// it would choose the moment: the wait counts from the first sight of a
+// version, and with no wait the sight is the install. The daily check, and a
+// person's own, apply the policy.
+func (b *Broker) checkInstalls(p auth.Principal) bool {
+	if isDelegate(p) {
+		return false
+	}
+	if p.Component == "" {
+		return true
+	}
+	_, ok := b.AdminFrameDriver(p)
+	return ok
 }
 
 // POST /imports/update {tile, to?, expect?} — install a version now,

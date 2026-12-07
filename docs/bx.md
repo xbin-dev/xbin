@@ -592,7 +592,10 @@ tag, else its 7-digit commit). The calls are
   import status`** says the same in full, each state with what to do.
 - **`bx import check`** asks the repository now (one `git ls-remote` on
   xbind's side) and applies the policy, so an update that is due may start;
-  bx then waits on it. A check that fails exits 1 with the reason.
+  bx then waits on it. A check that fails exits 1 with the reason. **In a
+  tile's own terminal the check only looks**, and says so: nothing in a
+  tile's sandbox makes its `main` change. Run it with your own credential,
+  or press Check for updates in the tile's window.
 - **`bx import update`** reads the import first and asks `Update apps/cal
   from 3f2a1c9 to 8c1d2aa? [y/N]`, naming the newest version seen (or
   `--to`'s); with nothing newer it says so and sends nothing. It sends the

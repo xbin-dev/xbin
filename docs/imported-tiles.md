@@ -329,7 +329,9 @@ it publishes now — one short question, nothing is downloaded. Each tile is
 asked at a time of day of its own, so a workspace's tiles, and the
 workspaces that import from one repository, don't all ask at once. A
 person with write access can ask at once: **Check for updates** in the
-tile's Deploy panel, or `bx import check`. A pinned tile is never checked
+tile's Deploy panel, or `bx import check` (in their own session: from a
+tile's own terminal, or by a coding agent there, a check only looks and
+installs nothing). A pinned tile is never checked
 by itself (it never updates); a person's check tells what newer version
 tags exist. When the repository can't be reached, xbind tries again in an
 hour, then in four, then at the usual time, and says why on the tile.

@@ -5963,3 +5963,32 @@ here: cut from the old end, never reword.
     answer is the not-empty refusal naming it. A run killed in that step
     leaves its marks, and the next run (and the look before it) reads
     them: what they name is the seeding's, not a stranger's.
+  - **A check applies the policy only for a person's own session.** The
+    check's rule is write access, which a tile's own terminal and
+    coding-agent tokens pass while their person holds it; with install
+    (the default) that check installed what was due. It could not choose
+    the version, but it chose the moment — the wait counts from the first
+    sight of a version, and with no wait the sight is the install — from
+    inside the tile's sandbox, where the tile's own code and an agent run.
+    Every other act that changes what an imported tile's `main` runs is a
+    manager's in their own session; a check from a tile credential now
+    only looks, as the workspace agent's does (`checkInstalls`), and its
+    answer says so. The admin tile's frame under a person's login stands
+    in for them, as for the acts it may do there. Nothing is lost: the
+    daily check and a person's own apply the policy.
+  - **Following a repository is judged before the tile is looked up.**
+    `MayAttachImport` answered 404 for a path where nothing is before it
+    judged the caller, so a stranger learned from it which paths hold a
+    tile; every other imports route already answered a non-reader the
+    same for an imported tile, a plain one and a path where nothing is.
+    The authorisation test (`TestImportRoutesWhoMay`) now runs every route
+    as seventeen kinds of caller, compares those three kinds of tile for
+    each caller who may not read them, tries thirteen spellings of the
+    path, lists with and without `?tile=`, imports for real, and holds
+    every refusal to a snapshot of the records, the checker's state, the
+    deploy logs, the stages, the alerts, the pushes, the events and the
+    owners. What it found beyond those two: nothing; what it records as
+    the platform's rule, unchanged: a tile's frame reads what the person
+    driving it reads, so another tile's frame driven by a reader of an
+    imported tile reads its source and version, as `GET /components`
+    gives it.

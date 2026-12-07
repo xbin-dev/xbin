@@ -231,9 +231,9 @@ func TestAttachRouteRefusals(t *testing.T) {
 		status  int
 		refusal string
 	}{
-		"a system component":          {`{"tile":"xbin/agent","source":"` + srcSame + `"}`, 400, ""},
-		"no source":                   {`{"tile":"` + attachTile + `"}`, 400, ""},
-		"a tile that doesn't exist":   {`{"tile":"apps/none","source":"` + srcSame + `"}`, 404, ""},
+		"a system component": {`{"tile":"xbin/agent","source":"` + srcSame + `"}`, 400, ""},
+		"no source":          {`{"tile":"` + attachTile + `"}`, 400, ""},
+		"a path where nothing is, for someone who couldn't manage a tile there": {`{"tile":"apps/none","source":"` + srcSame + `"}`, 403, ""}, // (an admin: 404 no such tile)
 		"an address that isn't one":   {`{"tile":"` + attachTile + `","source":"example.com/acme/nowhere"}`, 400, "address"},
 		"a repository with no tile":   {`{"tile":"` + attachTile + `","source":"` + srcNoTile + `"}`, 400, "not-a-tile"},
 		"a manifest that won't parse": {`{"tile":"` + attachTile + `","source":"` + srcBroken + `"}`, 400, "not-a-tile"},
@@ -257,6 +257,9 @@ func TestAttachRouteRefusals(t *testing.T) {
 		t.Error("a refused attach left a checkpoint store")
 	}
 
+	if code, out := attachCall(t, b, auth.Principal{Owner: true}, `{"tile":"apps/none","source":"`+srcSame+`"}`); code != http.StatusNotFound {
+		t.Errorf("an admin's attach of a tile that doesn't exist: %d %v", code, out)
+	}
 	// a source that went away between the look and the fetch
 	src.unreachable = true
 	if code, out := attachCall(t, b, mallory, body); code != http.StatusBadGateway || out["refusal"] != "unreachable" {

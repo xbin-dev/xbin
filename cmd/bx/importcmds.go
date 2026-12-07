@@ -397,6 +397,9 @@ func importCheck(a imArgs) error {
 	for _, l := range lines {
 		fmt.Fprintln(info, "  "+l)
 	}
+	if ans.Note != "" { // from a tile's terminal the check only looks: xbind says so
+		fmt.Fprintln(info, upClean(ans.Note))
+	}
 	return imInstalled(a, tile, ans.Deploy, it)
 }
 

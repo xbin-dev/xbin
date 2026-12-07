@@ -70,6 +70,16 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     back what it had written and answers `409` `not-empty` naming what is
     there; before, it left half the files and a `.xbin-seed-…` directory
     behind, and every later fill and stop-following was refused.
+  - **A check from a tile's own session only looks.** `POST
+    /imports/check` applied the update policy for the tile's own terminal
+    and coding-agent tokens too, so a session inside the tile's sandbox
+    could make `main` install an update at a moment of its choosing. It now
+    looks only, as a person's workspace agent's does, and its answer
+    carries `note` saying so; `bx import check` in a tile's terminal prints
+    it. A person's own session, and the admin tile under their login, apply
+    the policy as before. `POST /imports/attach` answers `403` before `404`:
+    someone who couldn't manage a tile at a path no longer learns from it
+    whether one exists.
 - **Imported tiles: a tile whose code comes from a git repository**
   (D288, [imported-tiles.md](/docs/imported-tiles.md)). `POST
   /api/xbin/imports {source, path?, owner?, follow?, policy?, dryRun?}`
