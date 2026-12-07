@@ -119,12 +119,36 @@ func TestImportRequests(t *testing.T) {
 			"An update is available: 8c1d2aa   Add recurring events. First seen 5 hours ago. It installs by itself in 19 hours; bx import update apps/cal installs it now.\n"}},
 		{"status of a repository that moved", []string{"status", "apps/cal"}, func(f *dlFake) {
 			it := imFixItem()
-			it["movedTo"] = "https://github.com/acme/tiles-new"
+			imSub(it, "state")["moved"] = map[string]any{"to": "github.com/acme/tiles-new/calendar", "url": "https://github.com/acme/tiles-new", "since": "2026-12-06T09:00:00Z"}
 			f.on("GET /api/xbin/imports", 200, imList(it))
 		}, []string{imGetCal}, []string{
 			"  Folder      calendar\n  Follows     branch main\n",
-			"  Version     3f2a1c9   Fix the week view\n",
-			"  Repository  https://github.com/acme/tiles\n              The repository answers at https://github.com/acme/tiles-new now.\n"}},
+			"  The repository moved: github.com/acme/tiles/calendar answers at github.com/acme/tiles-new/calendar now. Updates wait until you follow it there.\n",
+			"  Follow it there: bx import moved apps/cal.\n"}},
+		{"status of an old name that answers again", []string{"status", "apps/cal"}, func(f *dlFake) {
+			it := imFixItem()
+			imSub(it, "state")["moved"] = map[string]any{"to": "github.com/acme/tiles-new/calendar", "url": "https://github.com/acme/tiles-new", "since": "2026-12-06T09:00:00Z", "again": true}
+			f.on("GET /api/xbin/imports", 200, imList(it))
+		}, []string{imGetCal}, []string{
+			"  github.com/acme/tiles/calendar redirected to github.com/acme/tiles-new/calendar since 6 December 2026 and now answers by itself again: someone else may hold that name now. Look at the repository before updates resume.\n",
+			"  Follow github.com/acme/tiles-new/calendar: bx import moved apps/cal. Stay with github.com/acme/tiles/calendar: bx import moved apps/cal --stay.\n"}},
+		{"moved", []string{"moved", "apps/cal", "--yes"}, func(f *dlFake) {
+			it := imFixItem()
+			imSub(it, "state")["moved"] = map[string]any{"to": "github.com/acme/tiles-new/calendar", "url": "https://github.com/acme/tiles-new", "since": "2026-12-06T09:00:00Z"}
+			after := imFixItem()
+			imSub(after, "import")["spec"] = "github.com/acme/tiles-new/calendar"
+			f.on("GET /api/xbin/imports", 200, imList(it)).on("POST /api/xbin/imports/moved", 200, imJSON(after))
+		}, []string{imGetCal, `POST /api/xbin/imports/moved {"tile":"apps/cal","to":"github.com/acme/tiles-new/calendar"}`},
+			[]string{"apps/cal follows github.com/acme/tiles-new/calendar now.\n"}},
+		{"moved --stay", []string{"moved", "apps/cal", "--stay", "--yes"}, func(f *dlFake) {
+			it := imFixItem()
+			imSub(it, "state")["moved"] = map[string]any{"to": "github.com/acme/tiles-new/calendar", "url": "https://github.com/acme/tiles-new", "since": "2026-12-06T09:00:00Z", "again": true}
+			f.on("GET /api/xbin/imports", 200, imList(it)).on("POST /api/xbin/imports/moved", 200, imJSON(imFixItem()))
+		}, []string{imGetCal, `POST /api/xbin/imports/moved {"stay":true,"tile":"apps/cal"}`},
+			[]string{"apps/cal stays with github.com/acme/tiles/calendar: its updates go on.\n"}},
+		{"moved, not moved", []string{"moved", "apps/cal", "--yes"}, func(f *dlFake) {
+			f.on("GET /api/xbin/imports", 200, imList(imFixItem()))
+		}, []string{imGetCal}, []string{"apps/cal's repository hasn't moved: there is nothing to follow."}},
 		{"check", []string{"check", "apps/cal"}, func(f *dlFake) {
 			f.on("POST /api/xbin/imports/check", 200, imJSON(imFixItem()))
 		}, []string{`POST /api/xbin/imports/check {"install":true,"tile":"apps/cal"}`}, []string{"Checked apps/cal.\n  An update is available"}},
@@ -225,12 +249,24 @@ func TestImportRequests(t *testing.T) {
 				"notes": []any{}, "checkpoint": "c:abc1234", "deploy": 7})).on("GET /api/xbin/deployments/log", 200, imLogOK(7, "ok", ""))
 		}, []string{
 			`POST /api/xbin/imports {"dryRun":true,"follow":{"kind":"pin","name":"v1.2.0"},"owner":"org:acme","policy":{"mode":"notify","wait":"24h"},"source":"github.com/acme/tiles/calendar"}`,
-			`POST /api/xbin/imports {"follow":{"kind":"pin","name":"v1.2.0"},"owner":"org:acme","path":"apps/calendar","policy":{"mode":"notify","wait":"24h"},"source":"github.com/acme/tiles/calendar"}`,
+			`POST /api/xbin/imports {"commit":"` + imCur + `","follow":{"kind":"pin","name":"v1.2.0"},"owner":"org:acme","path":"apps/calendar","policy":{"mode":"notify","wait":"24h"},"source":"github.com/acme/tiles/calendar"}`,
 			"GET /api/xbin/deployments/log?tile=apps%2Fcalendar&id=7&wait=25"}, []string{
 			"Import github.com/acme/tiles/calendar as apps/calendar\n", "  Follows     only v1.2.0 (pinned)\n",
 			"  Updates     Wait for a tile manager to install them.\n", "  Asks for    1 grant. You approve them after the import:\n              res:apps/mail/bus:reader\n",
 			"  Its backend is Go.\n", "Imported github.com/acme/tiles/calendar as apps/calendar: main runs v1.2.0.\n",
 			"It asks for 1 grant: bx grants lists them, and bx grant approves one.\n"}},
+		{"import, the repository changed since the look", []string{"github.com/acme/tiles/calendar", "--yes"}, func(f *dlFake) {
+			rec := imSub(imFixItem(), "import")
+			f.on("POST /api/xbin/imports dry", 200, imJSON(map[string]any{"dryRun": true, "path": "apps/calendar", "import": rec}))
+			f.on("POST /api/xbin/imports", 409, imJSON(map[string]any{"refusal": "moved", "commit": imNext,
+				"error": "github.com/acme/tiles/calendar names 8c1d2aa now, not 3f2a1c9, which you looked at: the repository changed since. Look at it again before importing it."}))
+			f.on("POST /api/xbin/imports", 200, imJSON(map[string]any{"path": "apps/calendar", "import": rec, "deploy": 0}))
+		}, []string{
+			`POST /api/xbin/imports {"dryRun":true,"source":"github.com/acme/tiles/calendar"}`,
+			`POST /api/xbin/imports {"commit":"` + imCur + `","path":"apps/calendar","source":"github.com/acme/tiles/calendar"}`,
+			`POST /api/xbin/imports {"commit":"` + imNext + `","path":"apps/calendar","source":"github.com/acme/tiles/calendar"}`}, []string{
+			"github.com/acme/tiles/calendar names 8c1d2aa now, not 3f2a1c9, which you looked at: the repository changed since.",
+			"Imported github.com/acme/tiles/calendar as apps/calendar"}},
 		{"import as", []string{"github.com/acme/tiles/calendar@main", "as", "/apps/cal/", "--dry-run"}, func(f *dlFake) {
 			f.on("POST /api/xbin/imports dry", 200, imJSON(map[string]any{"dryRun": true, "path": "apps/cal", "import": imSub(imFixItem(), "import")}))
 		}, []string{`POST /api/xbin/imports {"dryRun":true,"path":"apps/cal","source":"github.com/acme/tiles/calendar@main"}`},

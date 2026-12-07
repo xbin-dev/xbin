@@ -54,6 +54,7 @@ func importSource(a imArgs) error {
 		Import        imRecord  `json:"import"`
 		PendingGrants []imGrant `json:"pendingGrants"`
 		Notes         []string  `json:"notes"`
+		MovedFrom     string    `json:"movedFrom"`
 	}
 	if err := decodeAnswer(b, &d); err != nil {
 		return err
@@ -66,7 +67,10 @@ func importSource(a imArgs) error {
 		where = " as " + path
 	}
 	fmt.Fprintf(info, "Import %s%s\n", spec, where)
-	imSourceRows(info, d.Import, "")
+	imSourceRows(info, d.Import)
+	if d.MovedFrom != "" { // what was typed redirects: it imports where the repository is
+		imRow(info, "", upClean(d.MovedFrom)+" answers at "+upClean(d.Import.Spec)+" now.")
+	}
 	own := d.Import.Policy
 	if p := a.policy(); p != nil && own.Mode == "" && own.Wait == "" {
 		own.Mode, own.Wait = p["mode"], p["wait"]
@@ -85,7 +89,19 @@ func importSource(a imArgs) error {
 	if path != "" {
 		body["path"] = path // where the dry run said it goes
 	}
+	if c := d.Import.Current.Commit; c != "" {
+		body["commit"] = c // the version shown, or nothing: 409 moved when the repository names another now
+	}
 	b, err = imCall("POST", "/api/xbin/imports", body, imOldMsg)
+	if again := imMovedOn(err); again != "" {
+		// the repository changed since the look: say so, show what it names now, ask again
+		fmt.Fprintln(info, again)
+		body["commit"] = imCommitOf(err)
+		if err := imConfirm(a, fmt.Sprintf("Import %s%s at what it names now?", spec, where)); err != nil {
+			return err
+		}
+		b, err = imCall("POST", "/api/xbin/imports", body, imOldMsg)
+	}
 	if err != nil {
 		return err
 	}
@@ -225,7 +241,7 @@ func importStatus(a imArgs) error {
 	}
 	w := dcOut
 	fmt.Fprintln(w, it.Tile)
-	imSourceRows(w, it.Import, it.MovedTo)
+	imSourceRows(w, it.Import)
 	if c := it.Import.Current; c.At != "" {
 		imRow(w, "", "Installed "+imAgo(c.At)+imBy(c.By)+".")
 	}
@@ -250,7 +266,7 @@ func importStatus(a imArgs) error {
 		}
 		imRow(w, "Checked", line)
 	}
-	if lines := imStateLines(it); len(lines) > 0 {
+	if lines := append(imMovedLines(it.Tile, it.Import.Spec, imMovedOf(it)), imStateLines(it)...); len(lines) > 0 {
 		fmt.Fprintln(w)
 		for _, l := range lines {
 			fmt.Fprintln(w, "  "+l)
@@ -263,15 +279,11 @@ func importStatus(a imArgs) error {
 }
 
 // imSourceRows are the source's rows: what it is, what it follows, the
-// version main runs — and under the repository, where it answers now when
-// its address redirects there (movedTo, D297: xbind follows the redirect).
-func imSourceRows(w io.Writer, r imRecord, movedTo string) {
+// version main runs.
+func imSourceRows(w io.Writer, r imRecord) {
 	imRow(w, "Source", upClean(r.Spec))
 	if r.URL != "" {
 		imRow(w, "Repository", upClean(r.URL))
-	}
-	if movedTo != "" {
-		imRow(w, "", "The repository answers at "+upClean(movedTo)+" now.")
 	}
 	if r.Folder != "" {
 		imRow(w, "Folder", upClean(r.Folder))
@@ -760,6 +772,7 @@ func importAttach(a imArgs) error {
 		Impact     *deployImpact `json:"impact"`
 		Seq        *int64        `json:"seq"`  // the record's, sent back with the act (a protected primary requires it)
 		Note       string        `json:"note"` // why same is null: a tile without deployments has no checkpoint to compare
+		MovedFrom  string        `json:"movedFrom"`
 	}
 	if err := decodeAnswer(b, &d); err != nil {
 		return err
@@ -767,7 +780,10 @@ func importAttach(a imArgs) error {
 	spec, info := firstOf(upClean(d.Source.Spec), src), a.info()
 	d.Source.Current = d.Version
 	fmt.Fprintf(info, "%s follows %s\n", tile, spec)
-	imSourceRows(info, d.Source, "")
+	imSourceRows(info, d.Source)
+	if d.MovedFrom != "" { // what was typed redirects: it follows where the repository is
+		imRow(info, "", upClean(d.MovedFrom)+" answers at "+spec+" now.")
+	}
 	fmt.Fprintln(info, "main runs the repository's code from now on, and updates with it.")
 	switch {
 	case d.Same != nil && *d.Same:
