@@ -30,6 +30,9 @@ func (st *State) stepCgroup() error {
 		st.Deployments.TileLimits = tile // every deployment's ceiling (D127n)
 		st.Run.Cgroup = cg
 		st.Term.Cgroup = cg // restricted (non-admin) terminals get the same caps (D17d)
+		if st.importSrc != nil {
+			st.importSrc.Cgroup = cg // a git that talks to an import's repository: a leaf of its own (gitsrc, D293)
+		}
 		slog.Info("cgroup v2 limits enabled", "memMax", memMax, "pidsMax", max(512, goruntime.NumCPU()*8))
 	}
 	return nil

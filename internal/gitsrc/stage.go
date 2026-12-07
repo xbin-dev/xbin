@@ -206,7 +206,7 @@ func (r *Remote) held(st Stage, f *os.File) (func(), error) {
 	}
 	busy := filepath.Join(st.Dir, busyName)
 	if _, err := os.Lstat(busy); err == nil {
-		clearGitLocks(st.Dir)
+		clearLeftovers(st.Dir) // a holder that died: its lock files, and what it was receiving
 	}
 	if err := os.WriteFile(busy, []byte(strconv.Itoa(os.Getpid())+"\n"), 0o644); err != nil {
 		release()
@@ -237,12 +237,26 @@ func clearGitLocks(dir string) {
 
 // open takes the stage's lock and makes sure it is a stage: a bare
 // repository, its config xbind's, nothing in it that runs or redirects
-// (hooks, alternates).
+// (hooks, alternates) — and not larger than a cache of one tile's versions
+// may be: one that is, is emptied first (budget.go). The operation's budget
+// starts here and ends with release.
 func (r *Remote) open(ctx context.Context, st Stage) (release func(), err error) {
-	release, err = r.lock(ctx, st)
+	unlock, err := r.lock(ctx, st)
 	if err != nil {
 		return nil, err
 	}
+	release = func() { r.end(st); unlock() }
+	if packBytes(st.Dir) > r.maxBytes() {
+		if err := emptyStage(st.Dir); err != nil {
+			release()
+			return nil, fmt.Errorf("gitsrc: emptying a stage that outgrew what a tile may be: %w", err)
+		}
+	}
+	defer func() {
+		if err == nil {
+			r.begin(st)
+		}
+	}()
 	if _, err := os.Lstat(filepath.Join(st.Dir, "HEAD")); err != nil {
 		if _, err := r.git(ctx, run{stage: st.Dir, timeout: time.Minute}, "init", "-q", "--bare", "--template=", st.Dir); err != nil {
 			release()
@@ -254,6 +268,44 @@ func (r *Remote) open(ctx context.Context, st Stage) (release func(), err error)
 		return nil, err
 	}
 	return release, nil
+}
+
+// emptyStage removes everything a stage holds but its lock and its busy
+// mark, which the operation emptying it holds: the stage is made again by
+// open.
+func emptyStage(dir string) error {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range ents {
+		if e.Name() == lockName || e.Name() == busyName {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// discard removes the stage an operation holds, for one that failed: what a
+// failed fetch left is nothing anyone asked for (budget.go). The stage is
+// moved aside under the operation's own lock — a waiter then finds the lock
+// file gone from the stage's path and starts on a new stage — and removed.
+// The operation's release, which follows, finds nothing at the path.
+func (r *Remote) discard(st Stage) {
+	if r.checkStage(st) != nil {
+		return
+	}
+	var b [6]byte
+	_, _ = rand.Read(b[:])
+	gone := filepath.Join(r.importsDir(), ".removing-"+hex.EncodeToString(b[:]))
+	if err := os.Rename(st.Dir, gone); err != nil {
+		_ = emptyStage(st.Dir) // can't be moved: at least nothing stays in it
+		return
+	}
+	_ = os.RemoveAll(gone)
 }
 
 // pinStage writes the stage's config from stageConfig when it differs (a

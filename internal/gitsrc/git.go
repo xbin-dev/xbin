@@ -3,13 +3,17 @@ package gitsrc
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/cgroup"
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/sandbox"
+	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // Remote runs the network side of imports: what a source publishes, and a
@@ -26,11 +30,48 @@ type Remote struct {
 	// and known_hosts); "" is the daemon's own ~/.ssh, when there is one.
 	SSHDir string
 
+	// MaxBytes is how much one operation may add to a stage (budget.go);
+	// 0 is DefaultMaxBytes. Whoever makes the Remote sets it from the
+	// checkpoint store's caps, which this package doesn't know.
+	MaxBytes int64
+	// Cgroup, when set and enabled, gives every run that talks to a remote
+	// a cgroup leaf of its own, started straight into it, with a memory
+	// ceiling and a process cap (netMemMax, netPidsMax): what the remote
+	// sends is unpacked and checked by git, and how much memory that takes
+	// is the remote's to drive. nil, a manager that isn't enabled, or no
+	// isolation (a direct run is xbind's own child): no limit.
+	Cgroup Leaves
+
+	opMu sync.Mutex
+	ops  map[string]*meter // the budget of the operation that holds each stage
+
 	// test seams
-	env          []string // more environment for every run (GIT_SSL_NO_VERIFY for a TLS test server)
-	lsRemoteMax  int      // ls-remote's output bound; 0 = lsRemoteMax
-	publishDepth int      // how far back Publishes looks; 0 = publishDepth
+	run          func(context.Context, confine.Cmd) (confine.Result, error) // every tool run; nil = confine.Run
+	env          []string                                                   // more environment for every run (GIT_SSL_NO_VERIFY for a TLS test server)
+	lsRemoteMax  int                                                        // ls-remote's output bound; 0 = lsRemoteMax
+	publishDepth int                                                        // how far back Publishes looks; 0 = publishDepth
+	watchEvery   time.Duration                                              // how often a running fetch's stage is measured; 0 = watchEvery
 }
+
+// Leaves is the cgroup manager as a network run uses it (*cgroup.Manager,
+// as the preview's renders use it).
+type Leaves interface {
+	Enabled() bool
+	Prepare(name string, l cgroup.Limits) (*os.File, string, error)
+	OOMKills(name string) int64
+	Kill(name string) error
+	Remove(name string)
+}
+
+// What a run that talks to a remote may use (Remote.Cgroup). Memory: git
+// holds a pack's index and the objects it is resolving, which for a tile's
+// worth of files (the budget, budget.go) stays well under this; a remote
+// that drives it past is ended there. Processes and threads: git, its
+// remote helper or ssh, and index-pack's threads.
+const (
+	netMemMax  = 2 << 30
+	netPidsMax = 256
+)
 
 // New is a Remote for the workspace at root.
 func New(root string) *Remote { return &Remote{Root: root} }
@@ -92,14 +133,35 @@ func (r *Remote) git(ctx context.Context, o run, args ...string) ([]byte, error)
 		c.Root, c.Dir, c.ReadOnlyDir = imports, empty, true // bind-ok: Root is .xbin/imports, xbind's own, and .none an empty directory xbind made in it
 		c.Env = append(c.Env, "GIT_CEILING_DIRECTORIES="+imports)
 	}
+	leaf := ""
 	if o.net {
 		c.Net = confine.NetHost
 		if dir := r.sshDir(); dir != "" {
 			c.Binds = append(c.Binds, sandbox.Bind{Src: dir, Dst: "/root/.ssh", RO: true}) // bind-ok: the daemon's own ~/.ssh (or the one its caller named), as /git/import binds it
 		}
+		if r.Cgroup != nil && r.Cgroup.Enabled() {
+			dir, name, err := r.Cgroup.Prepare("import-git-"+util.RandomToken(6), cgroup.Limits{MemMax: netMemMax, MemHigh: -1, PidsMax: netPidsMax, NoSwap: true})
+			if err != nil {
+				return nil, fmt.Errorf("%w: the memory cap of a run that talks to a repository: %v", confine.ErrUnavailable, err)
+			}
+			c.Cgroup, leaf = dir, name
+			defer func() {
+				_ = dir.Close()
+				_ = r.Cgroup.Kill(name)
+				r.Cgroup.Remove(name)
+			}()
+		}
 	}
-	res, err := confine.Run(ctx, c)
+	runCmd := r.run
+	if runCmd == nil {
+		runCmd = confine.Run
+	}
+	res, err := runCmd(ctx, c)
 	if err != nil {
+		if leaf != "" && r.Cgroup.OOMKills(leaf) > 0 {
+			return res.Stdout, &Error{Kind: ErrUnreachable, err: ErrTooLarge,
+				Msg: "git needed more memory than a fetch gets (" + confine.SizeWords(netMemMax) + ") for what the repository sent: it can't be imported."}
+		}
 		if ee, ok := err.(*confine.ExitError); ok && ee.Stderr == "" {
 			ee.Stderr = strings.TrimSpace(string(res.Stdout))
 		}

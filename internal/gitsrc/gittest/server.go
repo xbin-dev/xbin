@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -30,7 +31,9 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // Options are what the server allows. The zero value allows everything a
@@ -53,6 +56,15 @@ type Options struct {
 	// upstream`). Off, the server refuses every push, as before; Dumb
 	// serves no push either way.
 	Push bool
+	// StallAfter, when positive, makes the server a hostile one for fetches
+	// (smart HTTP): it sends that many bytes of a fetch's answer and then
+	// holds the connection, sending nothing more, until the client goes
+	// away. What it lists (the refs) it answers as ever.
+	StallAfter int64
+	// FetchError, when set, makes every fetch (smart HTTP) fail with that
+	// text, as the remote's own error (git prints "remote error: <text>"):
+	// the words a remote chooses for a fetch it refuses.
+	FetchError string
 }
 
 // Request is one request the server answered.
@@ -303,9 +315,26 @@ func (s *Server) serveSmart(w http.ResponseWriter, r *http.Request, body []byte,
 	if p := r.Header.Get("Git-Protocol"); p != "" && !opt.NoByID {
 		env = append(env, "HTTP_GIT_PROTOCOL="+p) // NoByID: v0, where wants are checked
 	}
+	if isFetch(r, body, opt) {
+		switch {
+		case opt.FetchError != "":
+			line := "ERR " + opt.FetchError + "\n"
+			w.Header().Set("Content-Type", "application/x-git-upload-pack-result")
+			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, fmt.Sprintf("%04x%s", len(line)+4, line))
+			return
+		case opt.StallAfter > 0:
+			w = &stalling{ResponseWriter: w, left: opt.StallAfter, gone: r.Context().Done()}
+		}
+	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	cmd := exec.CommandContext(ctx, s.backend) // exec-ok: test helper: git http-backend on repositories a test made, never daemon code
+	// the backend and what it starts (upload-pack, pack-objects) end together
+	// when the request does, and an answer nobody reads holds no Wait
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 2 * time.Second
 	cmd.Env = env
 	cmd.Stdin = bytes.NewReader(body)
 	var stderr bytes.Buffer
@@ -339,6 +368,52 @@ func (s *Server) serveSmart(w http.ResponseWriter, r *http.Request, body []byte,
 		}
 	}
 	w.WriteHeader(status)
-	_, _ = io.Copy(w, br)
+	if _, err := io.Copy(w, br); err != nil {
+		cancel() // the client is gone, or the answer was cut off: nothing more is read
+	}
 	_ = cmd.Wait()
+}
+
+// isFetch: r asks for objects (not for the list of refs): a POST to
+// git-upload-pack that, in protocol v2, carries the fetch command.
+func isFetch(r *http.Request, body []byte, opt Options) bool {
+	if r.Method != http.MethodPost || !strings.HasSuffix(r.URL.Path, "/git-upload-pack") {
+		return false
+	}
+	if strings.EqualFold(r.Header.Get("Content-Encoding"), "gzip") {
+		if zr, err := gzip.NewReader(bytes.NewReader(body)); err == nil {
+			body, _ = io.ReadAll(io.LimitReader(zr, 4<<20))
+		}
+	}
+	v2 := r.Header.Get("Git-Protocol") != "" && !opt.NoByID
+	return !v2 || bytes.Contains(body, []byte("command=fetch"))
+}
+
+// stalling sends the first left bytes of an answer and then holds it: every
+// later write waits until the client is gone.
+type stalling struct {
+	http.ResponseWriter
+	left int64
+	gone <-chan struct{}
+}
+
+func (s *stalling) Write(p []byte) (int, error) {
+	if s.left <= 0 {
+		<-s.gone
+		return 0, io.ErrClosedPipe
+	}
+	n := len(p)
+	if int64(n) > s.left {
+		n = int(s.left)
+	}
+	n, err := s.ResponseWriter.Write(p[:n])
+	s.left -= int64(n)
+	if f, ok := s.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+	if err == nil && n < len(p) {
+		<-s.gone
+		return n, io.ErrClosedPipe
+	}
+	return n, err
 }

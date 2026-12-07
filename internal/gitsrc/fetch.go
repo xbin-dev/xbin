@@ -57,6 +57,15 @@ func (r *Remote) Fetch(ctx context.Context, st Stage, src Source, commit string)
 		return Fetched{}, err
 	}
 	defer release()
+	out, err := r.fetchHeld(ctx, st, src, commit)
+	if err != nil {
+		r.discard(st) // a fetch that didn't make it leaves no stage (budget.go)
+	}
+	return out, err
+}
+
+// fetchHeld is Fetch with the stage open.
+func (r *Remote) fetchHeld(ctx context.Context, st Stage, src Source, commit string) (Fetched, error) {
 	if src.Follow.Kind == FollowPin && fullID(src.Follow.Name) {
 		// a pin on a commit: that commit alone, and only while the
 		// repository publishes it (pinned.go) — a host hands out commits by
@@ -97,13 +106,15 @@ func (f *fetcher) bring(ctx context.Context) error {
 	} else if len(missing) == 0 {
 		return f.keep(ctx) // fetched before: nothing to ask the remote
 	}
+	// The ways, each only for what it is for. The remote chooses what git
+	// says of a failed fetch, so its words pick no more than they must: the
+	// shallow fetch follows a partial one that didn't do (a host without
+	// filters, objects left out); the deepened one, which downloads a
+	// branch's history with every file in it, follows only "this host hands
+	// out no commit by its id". Any other failure is the answer.
 	var err error
-	ways := []func(context.Context) error{f.shallow, f.deepened}
 	if f.src.Folder != "" {
-		ways = append([]func(context.Context) error{f.partial}, ways...)
-	}
-	for _, way := range ways {
-		if err = way(ctx); err == nil {
+		if err = f.partial(ctx); err == nil {
 			return nil
 		}
 		if stop(err) {
@@ -113,7 +124,27 @@ func (f *fetcher) bring(ctx context.Context) error {
 			return f.whole(ctx)
 		}
 	}
-	return f.fail(err)
+	if err == nil || !refusedByID(err) { // (refused by id: the shallow fetch would be refused the same)
+		if err = f.shallow(ctx); err == nil {
+			return nil
+		}
+		if stop(err) {
+			return f.fail(err)
+		}
+		if dumbHTTP(err) {
+			return f.whole(ctx)
+		}
+	}
+	if !refusedByID(err) {
+		return f.fail(err)
+	}
+	if err = f.deepened(ctx); err != nil && dumbHTTP(err) {
+		return f.whole(ctx)
+	}
+	if err != nil {
+		return f.fail(err)
+	}
+	return nil
 }
 
 // partial fetches the commit and its trees without their blobs, then the
@@ -269,14 +300,17 @@ func (r *Remote) fetch(ctx context.Context, st Stage, url string, stdin []byte, 
 		argv[3] = "fetch.negotiationAlgorithm=noop"
 	}
 	// (origin before the refspecs: --stdin's are read after them)
-	out, err := r.git(ctx, run{stage: st.Dir, net: true, max: 1 << 20, stdin: stdin}, argv...)
+	out, err := r.watched(ctx, st, url, func(ctx context.Context) ([]byte, error) {
+		return r.git(ctx, run{stage: st.Dir, net: true, max: 1 << 20, stdin: stdin}, argv...)
+	})
 	if err != nil {
 		// A git that dies of a BUG() aborts without removing its lock
 		// files: git 2.56's `fetch --refetch --depth=1 <id>` in a shallow
 		// partial stage does (shallow.c:339) and leaves shallow.lock, on
-		// which every later fetch fails. The stage is this operation's
-		// alone (its lock), so whatever lock file git left is stale.
-		clearGitLocks(st.Dir)
+		// which every later fetch fails; one that is killed — its time or
+		// its budget over — leaves the pack it was receiving. The stage is
+		// this operation's alone (its lock), so whatever git left is stale.
+		clearLeftovers(st.Dir)
 	}
 	return string(out), err
 }
@@ -395,7 +429,7 @@ func (r *Remote) treeOf(ctx context.Context, st Stage, commit string) (string, e
 func stop(err error) bool {
 	if errors.Is(err, ErrNoFolder) || errors.Is(err, ErrNoRef) || errors.Is(err, context.DeadlineExceeded) ||
 		errors.Is(err, context.Canceled) || errors.Is(err, confine.ErrUnavailable) || errors.Is(err, confine.ErrOutputCap) ||
-		fsckRefused(err) {
+		errors.Is(err, ErrTooLarge) || fsckRefused(err) {
 		return true
 	}
 	if dumbHTTP(err) || refusedByID(err) || errors.Is(err, errIncomplete) {

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/broker"
+	"github.com/xbin-dev/xbin/internal/checkpoint"
 	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/gitsrc"
 	"github.com/xbin-dev/xbin/internal/imports"
@@ -38,6 +39,11 @@ import (
 // own beside the state files, made the first time an import needs one.
 func (st *State) wireImportService(dp *deployments.Plane, brk *broker.Broker) error {
 	remote := gitsrc.New(st.WS)
+	// A fetch brings no more than a tile may be, twice over (gitsrc
+	// budget.go). The git that receives it runs under a memory and a process
+	// cap where cgroups are on: the cgroup step, which comes after this one
+	// and before anything is served, hands the source its manager (D293).
+	remote.MaxBytes = 2 * checkpoint.DefaultCaps().Bytes
 	svc, err := imports.New(imports.Config{Root: st.WS, Plane: dp, Remote: imports.GitRemote(remote),
 		Notifier: brk.ImportNotifier(), Settings: st.settings})
 	if err != nil {

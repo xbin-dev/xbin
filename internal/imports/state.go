@@ -41,7 +41,8 @@ type State struct {
 	Failed *Failed `json:"failed,omitempty"` // the last install that didn't go through
 	Review *Review `json:"review,omitempty"` // a version only a person may install
 	Check  Check   `json:"check"`
-	Told   *Told   `json:"told,omitempty"` // the last thing the managers were pushed
+	Fetch  *Fetch  `json:"fetch,omitempty"` // fetching its versions fails: when it is tried again
+	Told   *Told   `json:"told,omitempty"`  // the last thing the managers were pushed
 
 	extra map[string]json.RawMessage // keys this xbind doesn't know, kept
 }
@@ -81,6 +82,20 @@ type Check struct {
 	// NewerTags: for an import pinned to a version tag, the version tags
 	// above it, newest first, as a person's check last saw them.
 	NewerTags []string `json:"newerTags,omitempty"`
+}
+
+// Fetch is fetching the import's versions gone wrong (D293): a version
+// couldn't be fetched, couldn't be confirmed as still published, or was
+// fetched and refused by the checkpoint store. Until Next xbind fetches
+// nothing for this tile by itself — whatever the repository publishes
+// meanwhile — and each failure in a row moves Next further: an hour, four
+// more, then the tile's regular instant, as after a failed check (RetryAt).
+// A check is one ls-remote and goes on; a fetch is a download the remote
+// sizes. A fetch that goes through ends it.
+type Fetch struct {
+	Failures int       `json:"failures"`
+	Next     time.Time `json:"next,omitzero"`
+	Error    string    `json:"error,omitempty"` // a sentence: why the last one failed
 }
 
 // Told is the last thing the managers were pushed: once per state and
@@ -177,6 +192,10 @@ func (s State) clone() State {
 		t := *s.Told
 		c.Told = &t
 	}
+	if s.Fetch != nil {
+		f := *s.Fetch
+		c.Fetch = &f
+	}
 	if s.extra != nil {
 		c.extra = make(map[string]json.RawMessage, len(s.extra))
 		for k, v := range s.extra {
@@ -198,6 +217,9 @@ func (s *State) utc() {
 		s.Review.At = stamp(s.Review.At)
 	}
 	s.Check.Last, s.Check.Next = stamp(s.Check.Last), stamp(s.Check.Next)
+	if s.Fetch != nil {
+		s.Fetch.Next = stamp(s.Fetch.Next)
+	}
 }
 
 // bound cuts what s holds to the file's bounds.
@@ -215,6 +237,9 @@ func (s *State) bound() {
 		s.Review.Why = cut(s.Review.Why, maxText)
 	}
 	s.Check.Error = cut(s.Check.Error, maxText)
+	if s.Fetch != nil {
+		s.Fetch.Error = cut(s.Fetch.Error, maxText)
+	}
 	if len(s.Check.NewerTags) > maxNewerTags {
 		s.Check.NewerTags = s.Check.NewerTags[:maxNewerTags]
 	}

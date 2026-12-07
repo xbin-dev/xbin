@@ -124,6 +124,7 @@ type Remote struct {
 	clock  *Clock
 	repos  map[string]*repo
 	fails  map[string]error // by URL: every call fails
+	opFail map[string]error // by URL and op: that call fails (FailOp)
 	calls  []Call
 	stages map[string]bool
 	// Gate, when set, is called at the start of every remote call (Heads,
@@ -206,6 +207,22 @@ func (r *Remote) Fail(url string, err error) {
 	r.fails[url] = err
 }
 
+// FailOp makes url's calls of one kind ("heads", "publishes", "fetch") fail
+// with err (nil: answer again): a repository that lists what it publishes
+// and can't be fetched from.
+func (r *Remote) FailOp(url, op string, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.opFail == nil {
+		r.opFail = map[string]error{}
+	}
+	if err == nil {
+		delete(r.opFail, url+"\x00"+op)
+		return
+	}
+	r.opFail[url+"\x00"+op] = err
+}
+
 // Calls is every call made (op "" for all), in order.
 func (r *Remote) Calls(op string) []Call {
 	r.mu.Lock()
@@ -233,6 +250,9 @@ func (r *Remote) begin(op string, src gitsrc.Source, commit string) (*repo, erro
 	r.mu.Lock()
 	r.calls = append(r.calls, Call{Op: op, URL: src.URL, Folder: src.Folder, Follow: src.Follow, Commit: commit, At: r.clock.Now()})
 	err := r.fails[src.URL]
+	if err == nil {
+		err = r.opFail[src.URL+"\x00"+op]
+	}
 	rp := r.repos[src.URL]
 	r.mu.Unlock()
 	if err != nil {
@@ -374,6 +394,9 @@ type Plane struct {
 	// Hold, when set, is called at WaitImport's start without the fake's
 	// lock (a test holds a build there).
 	Hold func(tile string, deploy int64)
+	// refuse is, by tile, the error InstallImport answers before anything is
+	// deployed (RefuseInstall): what the checkpoint store's admission says.
+	refuse map[string]error
 
 	installs []Install
 	events   []Event
@@ -487,11 +510,29 @@ func (p *Plane) ImportOf(tile string) (deployments.ImportedTile, bool) {
 	return *it, true
 }
 
+// RefuseInstall makes every InstallImport of tile answer err, having
+// deployed nothing (nil: install again).
+func (p *Plane) RefuseInstall(tile string, err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.refuse == nil {
+		p.refuse = map[string]error{}
+	}
+	if err == nil {
+		delete(p.refuse, tile)
+		return
+	}
+	p.refuse[tile] = err
+}
+
 func (p *Plane) InstallImport(ctx context.Context, tile string, f gitsrc.Fetched, st gitsrc.Stage, o deployments.ImportInstall) (int64, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if _, ok := p.recs[tile]; !ok {
 		return 0, fmt.Errorf("%s isn't an imported tile", tile)
+	}
+	if err := p.refuse[tile]; err != nil {
+		return 0, err
 	}
 	if p.Review != nil && !o.Reviewed {
 		if why := p.Review(tile, f.Version); why != "" {

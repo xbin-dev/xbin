@@ -80,6 +80,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     the policy as before. `POST /imports/attach` answers `403` before `404`:
     someone who couldn't manage a tile at a path no longer learns from it
     whether one exists.
+  - **A repository can't fill the disk.** One fetch brings at most 4 GiB
+    (twice what a tile may hold) and is cut off there (`… is larger than a
+    tile may be (4 GiB)`); a fetch that fails, is killed at its time
+    limit, or whose version the checkpoint store refuses leaves nothing in
+    `.xbin/imports` (it left the half-received pack, for ever); and a tile
+    whose versions can't be fetched backs off — an hour, four more, then
+    once a day (`state.fetch: {failures, next, error}` in `GET /imports`)
+    — instead of fetching every hour. Where cgroups are on, the git that
+    talks to a repository runs under a 2 GiB memory and a 256-process cap.
 - **Imported tiles: a tile whose code comes from a git repository**
   (D288, [imported-tiles.md](/docs/imported-tiles.md)). `POST
   /api/xbin/imports {source, path?, owner?, follow?, policy?, dryRun?}`

@@ -71,6 +71,10 @@ func gitLine(err error) string {
 // (a host answers "not found", or asks for a password nobody gives): the
 // sentence says both.
 func unreachable(url string, err error) error {
+	var own *Error
+	if errors.As(err, &own) {
+		return err // a sentence already: a fetch past its budget, a commit that isn't published
+	}
 	if errors.Is(err, confine.ErrUnavailable) || errors.Is(err, confine.ErrNeedsIsolation) {
 		return &Error{Kind: ErrUnreachable, Msg: "xbind couldn't start the sandbox git runs in: " + err.Error(), err: err}
 	}

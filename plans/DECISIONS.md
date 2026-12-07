@@ -5992,3 +5992,35 @@ here: cut from the old end, never reword.
     driving it reads, so another tile's frame driven by a reader of an
     imported tile reads its source and version, as `GET /components`
     gives it.
+  - **What a remote can make xbind keep is bounded, and a failed fetch
+    leaves nothing.** A stage (`.xbin/imports/<key>.git`) is on the
+    workspace's disk and the remote chooses how many bytes a fetch
+    receives; time was the only bound (five minutes of a fast link), a git
+    killed at it left the pack it was writing, nothing ever pruned a stage,
+    and the service tried again every hour. Now: (1) one operation on a
+    stage may add `2 × Caps.Bytes` (4 GiB) — the stage's `objects/pack` is
+    listed once a second while a fetch runs (`fetch.unpackLimit=1` keeps
+    everything received there) and the fetch is ended past it,
+    `ErrTooLarge`; a stage that already holds more than that is emptied
+    before use. (2) After a failed run what git left is removed
+    (`tmp_*`, `incoming-*`, lock files), and an operation that fails
+    removes its stage under its own lock. Removing was chosen over
+    cleaning: a failed operation can leave whole packs of objects nobody
+    asked for, a stage is only a cache, and "a Fetch returns a version or
+    leaves no stage" is a rule one can check; the cost is one full fetch
+    of a version after a failure. A version the checkpoint store then
+    refuses removes the stage too. (3) The fallbacks are each for one
+    thing: the shallow fetch after a partial one that didn't do, the
+    deepened branch fetch only after "this host hands out no commit by
+    its id", so the remote's error text selects the history download for
+    that and nothing else; the unfiltered history Publishes falls back to
+    stays (git 2.56's own server trips on a filtered shallow fetch), under
+    the same budget. (4) A failed fetch — or a version the store refuses —
+    climbs a ladder kept in the state file (`fetch`: 1 h, 4 h, then the
+    tile's daily instant) for the tile, not the version, and a check that
+    succeeds doesn't reset it: a repository that publishes an oversized
+    version every hour gets one fetch a day. (5) A run that talks to a
+    remote gets a cgroup leaf of its own (2 GiB memory, no swap, 256
+    pids) where cgroups are enabled and tools run sandboxed. Left open:
+    a direct run (no `--isolate`) has no leaf; index-pack's real memory
+    use was reasoned, not measured.

@@ -82,6 +82,13 @@ func TestIsolated(t *testing.T) {
 		{"serialises", TestStageSerialises},
 		{"after a crash", TestStageAfterCrash},
 		{"remove", TestRemoveStage},
+		{"releases", TestResolveReleases},
+		{"pinned commits", TestPinCommitMustBePublished},
+		{"pinned commits, no commit by id", TestPinCommitNoByID},
+		{"cut off", TestFetchCutOffLeavesNothing},
+		{"a dead holder's leftovers", TestStageLeftoversOfADeadHolder},
+		{"budget", TestFetchBudget},
+		{"the remote's words", TestFetchFallbackIsNotTheRemotesChoice},
 	} {
 		t.Run(tc.name, tc.fn)
 	}

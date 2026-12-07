@@ -94,4 +94,7 @@ var (
 	// in the default branch's recent history (pinned.go). The host may well
 	// hand it out; it is still nobody's version.
 	ErrUnpublished = errors.New("the repository doesn't publish that commit")
+	// ErrTooLarge comes with ErrUnreachable for a fetch that was ended
+	// because it brought more than a tile may be (budget.go).
+	ErrTooLarge = errors.New("the repository sends more than a tile may be")
 )

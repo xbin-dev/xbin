@@ -156,6 +156,9 @@ func (s *Service) decide(ctx context.Context, it deployments.ImportedTile, fresh
 	now := s.clock.Now()
 	p := s.policy(it)
 	st := s.snapshot(it)
+	if f := st.Fetch; f != nil && now.Before(f.Next) {
+		return 0, nil // fetching for this tile failed: nothing more is fetched before its time (State.Fetch)
+	}
 	cand, after, err := Candidate(it.Import, st, p, now, fresh, func(e Seen) (bool, error) {
 		return s.publishes(ctx, it.Tile, it.Import.Source, e.Commit)
 	})
@@ -169,15 +172,14 @@ func (s *Service) decide(ctx context.Context, it deployments.ImportedTile, fresh
 		if ctx.Err() != nil {
 			return 0, ctx.Err()
 		}
-		s.setRetry(it.Tile, now.Add(retryWait))
 		why := "couldn't make sure the newest version is still published: " + remoteSentence(it.Import.Source, err)
+		s.fetchFailed(it, why) // (confirming fetches the branch's history: it backs off as a fetch does)
 		_, _, _ = s.mutate(it.Tile, &it.Import, func(_ deployments.ImportedTile, st *State) bool {
 			st.Check.Error = why
 			return true
 		})
 		return 0, nil
 	}
-	s.setRetry(it.Tile, time.Time{})
 	pl := Decide(it.Import, s.snapshot(it), p, now, cand)
 	if pl.Install == "" {
 		return 0, nil
@@ -290,16 +292,20 @@ func (s *Service) installClaimed(ctx context.Context, it deployments.ImportedTil
 			return 0, ctx.Err()
 		}
 		why := remoteSentence(it.Import.Source, err)
+		// A fetch that didn't make it leaves no stage (the source removes its
+		// own; whatever a Remote keeps, nothing will read it), and the tile
+		// backs off: the remote sizes a fetch, and may fail every one.
+		s.dropStage(tile)
+		next := s.fetchFailed(it, why)
 		if errors.Is(err, gitsrc.ErrNoFolder) { // that version isn't this tile any more: a person decides
 			s.failed(it, e, why, 0)
 			return 0, refuse("failed", "%s couldn't be installed: %s.", Version(e.Commit, e.Tag), trimStop(why))
 		}
-		s.setRetry(tile, now.Add(retryWait))
 		_, _, _ = s.mutate(tile, &it.Import, func(_ deployments.ImportedTile, st *State) bool {
 			st.Check.Error = "couldn't fetch " + Version(e.Commit, e.Tag) + ": " + why
 			return true
 		})
-		return 0, refuse("unreachable", "%s couldn't be fetched: %s. It is tried again in an hour.", Version(e.Commit, e.Tag), trimStop(why))
+		return 0, refuse("unreachable", "%s couldn't be fetched: %s. It is tried again %s.", Version(e.Commit, e.Tag), trimStop(why), inWords(now, next))
 	}
 	if f.Tag == "" {
 		f.Tag = e.Tag
@@ -316,10 +322,17 @@ func (s *Service) installClaimed(ctx context.Context, it deployments.ImportedTil
 		case ctx.Err() != nil:
 			return 0, ctx.Err()
 		}
+		// Fetched, and the plane won't have it (the store's caps, a tree it
+		// refuses): nothing reads that version from the stage, and a
+		// repository that publishes such versions is fetched from no more
+		// often than one that can't be fetched from at all.
 		why := planeSentence(err)
+		s.dropStage(tile)
+		s.fetchFailed(it, why)
 		s.failed(it, Seen{Commit: e.Commit, Tag: f.Tag}, why, 0)
 		return 0, refuse("failed", "%s couldn't be installed: %s.", Version(e.Commit, f.Tag), trimStop(why))
 	}
+	s.fetchOK(it)
 	s.mu.Lock()
 	run.Deploy = deploy
 	run.settleLocked()

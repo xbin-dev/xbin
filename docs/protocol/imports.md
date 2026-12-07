@@ -100,7 +100,15 @@ GET    /imports                    read on the tile. [?tile=<path>] → {default
                                    update policy; effective the one in force
                                    for the tile (its own, where set). state is
                                    what xbind last saw of the source: an empty
-                                   object until it has looked. can says what
+                                   object until it has looked; its fetch:
+                                   {failures, next, error} is there while
+                                   fetching the source's versions fails —
+                                   xbind fetches nothing for the tile by
+                                   itself before next (an hour after the
+                                   first failure, four more after the
+                                   second, then the tile's daily instant),
+                                   whatever is published meanwhile; a fetch
+                                   that goes through ends it. can says what
                                    the caller could do: check (ask the source
                                    what it publishes: write on the tile),
                                    update and settings (a tile manager, in

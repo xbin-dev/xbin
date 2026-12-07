@@ -44,6 +44,10 @@ const (
 // group-writable file modes) are ignored: they say nothing about what the
 // tree writes, and refusing them would refuse real repositories.
 //
+// What a fetch receives is kept as the pack it came in, never unpacked into
+// loose objects (fetch.unpackLimit=1): the stage's objects/pack is then all
+// that grows, and one listing of it measures a fetch while it runs.
+//
 // No background or automatic maintenance, no commit-graph writes.
 var gitConfig = []string{
 	"protocol.allow=never",
@@ -73,6 +77,7 @@ var gitConfig = []string{
 	"fetch.recurseSubmodules=false",
 	"fetch.writeCommitGraph=false",
 	"fetch.showForcedUpdates=false",
+	"fetch.unpackLimit=1", // every object fetched stays in a pack: one directory says how much came (budget.go)
 	"fetch.fsckObjects=true",
 	"fetch.fsck.badDate=ignore",
 	"fetch.fsck.badDateOverflow=ignore",

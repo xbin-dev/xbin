@@ -409,6 +409,9 @@ func (s *Service) Fetch(ctx context.Context, tile, version string) (string, erro
 	s.noteSubject(it, f.Version)
 	cp, err := s.cfg.Plane.RecordImportVersion(ctx, tile, f, stage)
 	if err != nil {
+		if ctx.Err() == nil {
+			s.dropStage(tile) // fetched, and no checkpoint: nothing will read it from the stage
+		}
 		return "", err
 	}
 	return cp, nil
@@ -443,7 +446,7 @@ func (s *Service) Reset(tile string) {
 		s.log.Warn("imports: can't remove a stage", "tile", tile, "err", err)
 	}
 	s.mu.Lock()
-	tr.st, tr.last, tr.retryAt, tr.alert, tr.synced = nil, nil, time.Time{}, "", true
+	tr.st, tr.last, tr.alert, tr.synced = nil, nil, "", true
 	s.mu.Unlock()
 	s.cfg.Notifier.Alert(tile, nil)
 	tr.stMu.Unlock()

@@ -51,7 +51,11 @@ func (r *Remote) Publishes(ctx context.Context, st Stage, src Source, commit str
 				return false, err
 			}
 			defer release()
-			return r.pinPublished(ctx, &st, src, rf, commit)
+			ok, err := r.pinPublished(ctx, &st, src, rf, commit)
+			if err != nil {
+				r.discard(st) // (budget.go)
+			}
+			return ok, err
 		}
 		rf, err := r.lsRemote(ctx, src.URL, false, "refs/tags/"+src.Follow.Name)
 		if err != nil {
@@ -82,7 +86,11 @@ func (r *Remote) Publishes(ctx context.Context, st Stage, src Source, commit str
 		return false, err
 	}
 	defer release()
-	return r.within(ctx, st, src, ref, commit)
+	ok, err := r.within(ctx, st, src, ref, commit)
+	if err != nil {
+		r.discard(st) // a history that didn't come leaves no stage (budget.go)
+	}
+	return ok, err
 }
 
 // within: is commit at most depth commits behind ref's tip? The branch's
@@ -126,6 +134,9 @@ func (r *Remote) history(ctx context.Context, st Stage, url, ref string, d int) 
 	depth := "--depth=" + strconv.Itoa(d)
 	_, err := r.fetch(ctx, st, url, nil, depth, "--filter=tree:0", "+"+ref+":"+refPublishes)
 	if err != nil && !dumbHTTP(err) && !stop(err) {
+		// (without any filter: a filter that keeps the trees trips the same
+		// server bug. What this brings is the operation's budget's to bound,
+		// budget.go: the remote's words choose the way, never how much.)
 		_, err = r.fetch(ctx, st, url, nil, depth, "--no-filter", "+"+ref+":"+refPublishes)
 	}
 	return err

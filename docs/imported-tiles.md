@@ -134,6 +134,12 @@ apps/calendar` ([bx.md](/docs/bx.md)).
 - The checkpoint caps apply to the folder: 200 000 entries, 2 GiB of
   content, 256 MiB for one file. Only the folder you name counts, not the
   rest of the repository.
+- A fetch may bring 4 GiB at most (twice what a tile may hold: the folder,
+  the commit's other directory listings, a short history where the host
+  needs one). A repository that sends more is cut off there, with `What
+  <address> sends for this version is larger than a tile may be (4 GiB):
+  it can't be imported.` Nothing of a fetch that fails, times out or is
+  refused stays on disk.
 - Git submodules are not brought: a folder that has one is refused, naming
   it. The repository must hold those files itself.
 
@@ -334,7 +340,12 @@ tile's own terminal, or by a coding agent there, a check only looks and
 installs nothing). A pinned tile is never checked
 by itself (it never updates); a person's check tells what newer version
 tags exist. When the repository can't be reached, xbind tries again in an
-hour, then in four, then at the usual time, and says why on the tile.
+hour, then in four, then at the usual time, and says why on the tile. The
+same when a version can't be **fetched** (the host stops answering half
+way, it sends more than a tile may be, the checkpoint store refuses what
+came): xbind then fetches nothing for that tile by itself until that time,
+whatever the repository publishes meanwhile; a manager's **Update now**
+still tries at once.
 
 **The wait, and its clock.** A newer version is installed once this
 workspace has known of it for the tile's **wait** — none by default, or
