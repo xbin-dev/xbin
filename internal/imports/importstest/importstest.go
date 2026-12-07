@@ -378,6 +378,7 @@ type Plane struct {
 	installs []Install
 	events   []Event
 	recorded []string
+	lists    int
 }
 
 // Install is one InstallImport.
@@ -454,9 +455,18 @@ func (p *Plane) Recorded() []string {
 	return slices.Clone(p.recorded)
 }
 
+// Lists is how many times Imports was called: the service's loop calls
+// it at the start of each pass.
+func (p *Plane) Lists() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.lists
+}
+
 func (p *Plane) Imports() []deployments.ImportedTile {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.lists++
 	var out []deployments.ImportedTile
 	for _, it := range p.recs {
 		out = append(out, *it)
