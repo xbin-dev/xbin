@@ -66,13 +66,13 @@ func newBasicServer(t *testing.T, backend string, user, token string) *basicServ
 		if h != "" {
 			b.seen = append(b.seen, h)
 		}
-		redirect := b.redirectTo
+		redirect, status := b.redirectTo, b.status
 		b.mu.Unlock()
 		u, p, ok := r.BasicAuth()
 		if !ok || u != user || p != token {
 			w.Header().Set("WWW-Authenticate", `Basic realm="git"`)
 			w.Header().Set("Content-Type", "text/plain")
-			w.WriteHeader(b.status)
+			w.WriteHeader(status)
 			// the echo: the header as sent, and the password it carries
 			fmt.Fprintf(w, "denied: Authorization: %s\ndenied: password=%s user=%s\n", h, p, u)
 			return
@@ -250,7 +250,9 @@ func TestTokenSignInNeverLeaks(t *testing.T) { // not parallel: it captures the 
 	// a wrong token: the sentence says the sign-in was refused, by its kind
 	// and user name — with the server echoing what it got into its errors
 	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		front.mu.Lock()
 		front.status = status
+		front.mu.Unlock()
 		bad := tlsRemote(t)
 		bad.SignIns = hostToken(host, testUser, testToken+"-wrong")
 		badRuns := capture(bad)
@@ -270,7 +272,9 @@ func TestTokenSignInNeverLeaks(t *testing.T) { // not parallel: it captures the 
 			}
 		}
 	}
+	front.mu.Lock()
 	front.status = http.StatusUnauthorized
+	front.mu.Unlock()
 
 	// no argv of any run carried it; the helper names variables only
 	attached := false
@@ -318,7 +322,9 @@ func TestTokenSignInStaysWithItsHost(t *testing.T) {
 	newTileRepo(t, backend, "acme/tiles")
 	other := newBasicServer(t, backend.URL, "nobody", "nothing") // host B: records every Authorization it gets
 	front := newBasicServer(t, backend.URL, testUser, testToken)
+	front.mu.Lock()
 	front.redirectTo = other.URL
+	front.mu.Unlock()
 	host := strings.TrimPrefix(front.URL, "https://")
 	otherHost := strings.TrimPrefix(other.URL, "https://")
 
