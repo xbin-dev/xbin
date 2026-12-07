@@ -23,6 +23,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/deps"
 	"github.com/xbin-dev/xbin/internal/events"
+	"github.com/xbin-dev/xbin/internal/gitauth"
 	"github.com/xbin-dev/xbin/internal/gitsrc"
 	"github.com/xbin-dev/xbin/internal/homestore"
 	"github.com/xbin-dev/xbin/internal/imports"
@@ -131,6 +132,9 @@ type State struct {
 	// first at shutdown.
 	importSvc *imports.Service
 	importSrc *gitsrc.Remote
+	// importSignIns are the sign-ins imports use (imports.go): a rescan
+	// that finds a tile deleted drops its sign-in (SweepTiles).
+	importSignIns *gitauth.Store
 }
 
 // Step is one named stage of a boot. Steps run in list order; the order is
@@ -854,6 +858,9 @@ func (st *State) stepServer() error {
 		Settings:       st.settings,                                                 // workspace settings (D175)
 		AgentPrefs:     st.agentPrefs(),                                             // people's agent preferences (D229)
 	}
+	if st.Broker != nil {
+		srv.AdminFrameDriver = st.Broker.AdminFrameDriver // who writes imports.allowHosts through the admin tile (wssettings.go)
+	}
 	if st.Broker != nil && srv.AgentPrefs != nil {
 		// a person's saved credential choice for a harness: one of the
 		// inputs of Broker.AgentSessionLLM (D229)
@@ -940,6 +947,9 @@ func (st *State) stepWatch() error {
 			}
 			if st.signinTiles != nil {
 				st.signinTiles() // a tile moved, gone or made again: the sign-in trusts in it are void (signins.go)
+			}
+			if st.importSignIns != nil {
+				st.importSignIns.SweepTiles() // a tile deleted: its sign-in for private repositories goes with it (D296)
 			}
 		}, refreshViews)
 	}()

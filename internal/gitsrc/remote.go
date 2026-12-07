@@ -242,8 +242,8 @@ func (r *Remote) probe(ctx context.Context, c Candidate, patterns []string) (Spl
 // probeOn: after this failure, is a longer path on the same host worth a
 // try? Not when the host itself didn't answer.
 func probeOn(err error) bool {
-	if errors.Is(err, confine.ErrOutputCap) || errors.Is(err, confine.ErrUnavailable) {
-		return false
+	if errors.Is(err, confine.ErrOutputCap) || errors.Is(err, confine.ErrUnavailable) || errors.Is(err, ErrNoAddress) || errors.Is(err, ErrAddress) {
+		return false // (the host, or the address itself, is refused: no longer path fares better)
 	}
 	low := strings.ToLower(err.Error())
 	for _, s := range []string{"timed out", "didn't answer", "could not resolve", "failed to connect", "connection refused",

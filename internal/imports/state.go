@@ -97,10 +97,16 @@ type Review struct {
 
 // Check is when the source was asked and what it answered.
 type Check struct {
-	Last     time.Time `json:"last,omitzero"`
-	Next     time.Time `json:"next,omitzero"`
-	Error    string    `json:"error,omitempty"` // a sentence: why the last check failed
-	Failures int       `json:"failures"`        // checks failed in a row
+	Last  time.Time `json:"last,omitzero"`
+	Next  time.Time `json:"next,omitzero"`
+	Error string    `json:"error,omitempty"` // a sentence: why the last check failed
+	// Marker and Host: the last check was refused for its host (D295) —
+	// the refusal's word (gitsrc.MarkerPrivateHost, MarkerInsecure) and the
+	// host an admin allows; set and cleared with Error. A client reads the
+	// host here, never out of the sentence (the review of 2026-12-07).
+	Marker   string `json:"marker,omitempty"`
+	Host     string `json:"host,omitempty"`
+	Failures int    `json:"failures"` // checks failed in a row
 	// NewerTags: for an import pinned to a version tag, the version tags
 	// above it, newest first, as a person's check last saw them.
 	NewerTags []string `json:"newerTags,omitempty"`
@@ -149,7 +155,9 @@ func signInSaid(err error) *SignInSaid {
 type Fetch struct {
 	Failures int       `json:"failures"`
 	Next     time.Time `json:"next,omitzero"`
-	Error    string    `json:"error,omitempty"` // a sentence: why the last one failed
+	Error    string    `json:"error,omitempty"`  // a sentence: why the last one failed
+	Marker   string    `json:"marker,omitempty"` // as Check's: the last one was refused for its host
+	Host     string    `json:"host,omitempty"`
 }
 
 // Told is the last thing the managers were pushed: once per state and
@@ -300,8 +308,10 @@ func (s *State) bound() {
 		s.Review.Why = cut(s.Review.Why, maxText)
 	}
 	s.Check.Error = cut(s.Check.Error, maxText)
+	s.Check.Marker, s.Check.Host = boundRefusal(s.Check.Error, s.Check.Marker, s.Check.Host)
 	if s.Fetch != nil {
 		s.Fetch.Error = cut(s.Fetch.Error, maxText)
+		s.Fetch.Marker, s.Fetch.Host = boundRefusal(s.Fetch.Error, s.Fetch.Marker, s.Fetch.Host)
 	}
 	if len(s.Check.NewerTags) > maxNewerTags {
 		s.Check.NewerTags = s.Check.NewerTags[:maxNewerTags]

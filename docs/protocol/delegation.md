@@ -403,9 +403,9 @@ replaces, so it reaches nothing those don't (D246):
  import?: {spec, version, follow: {kind, name?}, policy?: {mode, wait},
            effective?: {mode, wait, every}, held?, newer?: {version,
            installsAt?}, failed?, review?, checked?, checkError?,
-           signin?: {kind, scope, host, username?, keyType?},
+           signin?: {kind, scope, host, keyType?},
            checkSignIn?: {needs?: {host, prefix, kinds}, refused?: {kind,
-           scope, host, username?, keyType?}, hostKey?, unavailable?}}}
+           scope, host, keyType?}, hostKey?, unavailable?}}}
 ```
 
 | Part | As | Its gate |

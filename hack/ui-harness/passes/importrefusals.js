@@ -231,7 +231,7 @@ async function importRefusals(browser) {
     check(JSON.stringify(await rows()) === '["127.0.0.1"]', `the list: 127.0.0.1, added by the dialog's button (${JSON.stringify(await rows())})`);
     check(await H('li[data-host="127.0.0.1"] [data-act="remove-host"]').isVisible(), '…with Remove');
     const hostSays = (await H('#ah-says').innerText()).trim();
-    check(hostSays === 'Anyone who may import a tile can import from the hosts listed here, even when one is this server or inside its network, and over http or git:// too.', `its sentence (${hostSays})`);
+    check(hostSays === 'Anyone who may import a tile can import from the hosts listed here, even when one is this server or inside its network, and over http or git:// too. An address or a range allows repositories typed with an address in it, never a name that resolves there: list a name by its name.', `its sentence (${hostSays})`);
     const sw = H('[data-private-hosts]');
     check((await H('label.sw').innerText()).trim() === 'Allow every private host' && !(await sw.isChecked()), 'under it, "Allow every private host", off');
     const swSays = (await H('#ph-says').innerText()).trim();

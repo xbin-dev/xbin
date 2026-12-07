@@ -590,7 +590,7 @@ func (s *Service) policy(it deployments.ImportedTile) Policy {
 // couldn't be fetched or confirmed, or the store refused what was fetched —
 // and sets when xbind next fetches for the tile by itself (State.Fetch): an
 // hour on, four more, then the tile's regular instant. → that time.
-func (s *Service) fetchFailed(it deployments.ImportedTile, why string) time.Time {
+func (s *Service) fetchFailed(it deployments.ImportedTile, why string, err error) time.Time {
 	now := s.clock.Now()
 	p := s.policy(it)
 	var next time.Time
@@ -603,6 +603,7 @@ func (s *Service) fetchFailed(it deployments.ImportedTile, why string) time.Time
 		f.Failures++
 		f.Next = RetryAt(now, f.Failures, p.Every, s.WorkspaceID(), it.Tile)
 		f.Error = why
+		f.Marker, f.Host = refusedHost(err)
 		next = f.Next
 		return true
 	})
@@ -729,7 +730,7 @@ func (s *Service) signInWaits(it deployments.ImportedTile, why string) time.Time
 			f = &Fetch{}
 			st.Fetch = f
 		}
-		f.Next, f.Error = next, why
+		f.Next, f.Error, f.Marker, f.Host = next, why, "", ""
 		st.Check.SignIn = &SignInSaid{Unavailable: true} // the Source section's sentence (D296), whichever run met it
 		return true
 	})

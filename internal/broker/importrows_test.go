@@ -68,7 +68,7 @@ func TestAgentReadsOfAnImportsSignIn(t *testing.T) {
 		t.Fatalf("rows with nothing waiting: %+v", rows)
 	}
 	si := x.b.standingImport(mallory, tile)
-	if si == nil || si.SignIn == nil || *si.SignIn != (server.ImportSignInView{Kind: "token", Scope: "tile", Host: "example.com", Username: "deploy-bot"}) || si.CheckSignIn != nil {
+	if si == nil || si.SignIn == nil || *si.SignIn != (server.ImportSignInView{Kind: "token", Scope: "tile", Host: "example.com"}) || si.CheckSignIn != nil {
 		t.Fatalf("the tile's import: %+v", si)
 	}
 
@@ -77,7 +77,7 @@ func TestAgentReadsOfAnImportsSignIn(t *testing.T) {
 		Refused: &gitsrc.Ref{ID: id, Kind: "token", Scope: "tile", Host: "example.com", Username: "deploy-bot"}}}}
 	rows := x.b.ImportUpdateRows(mallory, all)
 	if len(rows) != 1 || rows[0].Tile != tile || rows[0].Unreachable || !rows[0].Manages || rows[0].SignIn == nil || rows[0].CheckSignIn == nil ||
-		rows[0].CheckSignIn.Refused == nil || rows[0].CheckSignIn.Refused.Username != "deploy-bot" || rows[0].CheckSignIn.Refused.Scope != "tile" {
+		rows[0].CheckSignIn.Refused == nil || rows[0].CheckSignIn.Refused.Kind != "token" || rows[0].CheckSignIn.Refused.Host != "example.com" || rows[0].CheckSignIn.Refused.Scope != "tile" {
 		t.Fatalf("a refused sign-in's row: %+v", rows)
 	}
 	si = x.b.standingImport(mallory, tile)

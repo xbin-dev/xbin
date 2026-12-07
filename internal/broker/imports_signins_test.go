@@ -3,9 +3,13 @@ package broker
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -59,8 +63,28 @@ func (k *fakeKeys) NewKey(_ context.Context, sshURL, typ string) (*gitsrc.MadeKe
 	k.made = append(k.made, sshURL)
 	d, _ := gitsrc.Dialed(sshURL)
 	return &gitsrc.MadeKey{Type: gitsrc.KeyRSA, Why: d.Host + " does not accept post-quantum keys yet", Private: []byte(fakePrivate),
-		Public: "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQ xbin-import", Fingerprint: "SHA256:key",
-		Host: gitsrc.HostKeys{Keys: []gitsrc.HostKey{{Type: "ssh-ed25519", Fingerprint: "SHA256:host1"}}, KnownHosts: []byte(d.Host + " ssh-ed25519 AAAA1\n")}}, nil
+		Public: "ssh-rsa " + sshBlob("ssh-rsa", 64, 3) + " xbin-import", Fingerprint: "SHA256:key",
+		Host: gitsrc.HostKeys{Keys: []gitsrc.HostKey{{Type: "ssh-ed25519", Fingerprint: "SHA256:host1"}}, KnownHosts: []byte(knownName(d.Host) + " ssh-ed25519 " + sshBlob("ssh-ed25519", 32, 1) + "\n")}}, nil
+}
+
+// sshBlob is a well-formed ssh public key blob of type typ, base64: n bytes
+// of b after the type.
+func sshBlob(typ string, n int, b byte) string {
+	blob := binary.BigEndian.AppendUint32(nil, uint32(len(typ)))
+	blob = append(blob, typ...)
+	blob = binary.BigEndian.AppendUint32(blob, uint32(n))
+	for i := 0; i < n; i++ {
+		blob = append(blob, b)
+	}
+	return base64.StdEncoding.EncodeToString(blob)
+}
+
+// knownName is how known_hosts names host[:port].
+func knownName(host string) string {
+	if h, p, err := net.SplitHostPort(host); err == nil {
+		return "[" + h + "]:" + p
+	}
+	return host
 }
 
 func (k *fakeKeys) ScanHostKeys(_ context.Context, sshURL string) (gitsrc.HostKeys, error) {
@@ -126,7 +150,9 @@ func newSignInFx(t *testing.T) *signInFx {
 		t.Fatal(err)
 	}
 	v := &signInSealer{}
-	store := gitauth.New(gitauth.Options{Dir: b.Reg.Root + "/data/imports", Vault: v})
+	// a tile's sign-in lives while its tile has an import, as boot wires it
+	store := gitauth.New(gitauth.Options{Dir: b.Reg.Root + "/data/imports", Vault: v,
+		Imported: func(tile string) bool { _, ok := dp.ImportOf(tile); return ok || b.ImportAttaching(tile) }})
 	keys := &fakeKeys{}
 	b.ImportSignIns, b.ImportKeys = store, keys
 	src := &scopedSource{ImportSource: b.ImportSource, store: store}
@@ -243,6 +269,24 @@ func TestSignInRoutesWhoMay(t *testing.T) {
 	}
 	if code, _, _ := x.do(t, x.b.apiSignInsMake, viewAs, "POST", "/imports/signins", draft, nil); code != 403 {
 		t.Errorf("a read-only session made one: %d", code)
+	}
+	// an admin viewing as someone: the read-only refusal is the one gate
+	// in the way of a workspace sign-in made or removed (the review of
+	// 2026-12-07: a draft's case is refused earlier by mayImport, so it
+	// proved nothing of this one)
+	if _, err := x.st.Upsert(users.User{ID: "ada", Role: users.RoleAdmin}, "password"); err != nil {
+		t.Fatal(err)
+	}
+	adminViewing := principalFor(t, x.st, "ada")
+	adminViewing.Impersonator = "user:mallory"
+	if code, out, _ := x.do(t, x.b.apiSignInsMake, adminViewing, "POST", "/imports/signins", token, nil); code != 403 || !strings.Contains(fmt.Sprint(out["error"]), "read-only") {
+		t.Errorf("a read-only admin session made a workspace sign-in: %d %v", code, out)
+	}
+	if code, out, _ := x.do(t, x.b.apiSignInsRemove, adminViewing, "DELETE", "/imports/signins/"+ws["id"].(string), "", map[string]string{"id": ws["id"].(string)}); code != 403 || !strings.Contains(fmt.Sprint(out["error"]), "read-only") {
+		t.Errorf("a read-only admin session removed a workspace sign-in: %d %v", code, out)
+	}
+	if got := list(admin, ""); len(got) != 1 || got[0] != ws["id"] {
+		t.Errorf("the workspace sign-in after a read-only session's removal: %v", got)
 	}
 
 	// the body's shape
@@ -379,8 +423,11 @@ func TestSignInDraftBecomesTheTiles(t *testing.T) {
 	if !ok || sg.Scope != gitauth.ScopeTile || sg.Tile != "apps/cal" {
 		t.Fatalf("after the import: %+v %v", sg, ok)
 	}
-	if ev := x.drained(); !strings.Contains(ev, `"op":"signin"`) || !strings.Contains(ev, id) {
-		t.Errorf("no imports event for the tile's sign-in: %s", ev)
+	// the event reaches the tile's writers: the sign-in's kind and scope,
+	// never its id or user name (the review of 2026-12-07)
+	if ev := x.drained(); !strings.Contains(ev, `"op":"signin"`) || !strings.Contains(ev, `"signin":{"kind":"token","scope":"tile"}`) ||
+		strings.Contains(ev, id) || strings.Contains(ev, `"ana"`) {
+		t.Errorf("the imports event for the tile's sign-in: %s", ev)
 	}
 	code, out, body := x.do(t, x.b.apiImportsList, mallory, "GET", "/imports?tile=apps/cal", "", nil)
 	items, _ := out["items"].([]any)
@@ -435,7 +482,8 @@ func TestSignInKeyAndHostKey(t *testing.T) {
 		t.Errorf("answer: %s (made %v)", body, x.keys.made)
 	}
 	id := sg["id"].(string)
-	x.keys.now = gitsrc.HostKeys{Keys: []gitsrc.HostKey{{Type: "ssh-ed25519", Fingerprint: "SHA256:host2"}}, KnownHosts: []byte("git.example ssh-ed25519 AAAA2\n")}
+	now := "git.example ssh-ed25519 " + sshBlob("ssh-ed25519", 32, 2) + "\n"
+	x.keys.now = gitsrc.HostKeys{Keys: []gitsrc.HostKey{{Type: "ssh-ed25519", Fingerprint: "SHA256:host2"}}, KnownHosts: []byte(now)}
 	hk := func(body string) (int, map[string]any) {
 		code, out, _ := x.do(t, x.b.apiSignInsHostKey, mallory, "POST", "/imports/signins/"+id+"/hostkey", body, map[string]string{"id": id})
 		return code, out
@@ -450,7 +498,7 @@ func TestSignInKeyAndHostKey(t *testing.T) {
 	if code, out = hk(`{"fingerprints":["SHA256:host2"]}`); code != 200 {
 		t.Fatalf("trust: %d %v", code, out)
 	}
-	if string(x.store.KnownHosts(id)) != "git.example ssh-ed25519 AAAA2\n" {
+	if string(x.store.KnownHosts(id)) != now {
 		t.Errorf("trusted now: %q", x.store.KnownHosts(id))
 	}
 }

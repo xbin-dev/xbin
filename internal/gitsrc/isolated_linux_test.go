@@ -98,6 +98,13 @@ func TestIsolated(t *testing.T) {
 		{"ssh key sign-in", TestSSHKeySignInRSA},
 		{"ssh host key changed", TestSSHHostKeyChanged},
 		{"ssh key left nowhere", TestSSHKeyLeftNowhere},
+		// the review of 2026-12-07: the image's git, curl and ssh dial what
+		// the rule judged — an address it can't read, or a numeric spelling,
+		// reaches nothing; a run is pinned to the addresses checked
+		{"an address xbind can't read", TestNothingIsDialedThroughAnAddressItCantRead},
+		{"numeric spellings", TestNumericSpellingsReachNothing},
+		{"pinned http run", TestPinnedRunDialsTheCheckedAddress},
+		{"pinned ssh run", TestSSHSignInRunDialsTheCheckedAddress},
 	} {
 		t.Run(tc.name, tc.fn)
 	}

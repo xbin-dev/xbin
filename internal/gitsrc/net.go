@@ -89,47 +89,97 @@ func hostRefused(err error) bool {
 // reach decides the network of a run that talks to rawURL, or refuses the
 // address: the host rule, and encrypted transports only (rule 3).
 func (r *Remote) reach(ctx context.Context, rawURL string) (confine.Net, error) {
-	return r.netFor(ctx, rawURL, true)
+	p, err := r.place(ctx, rawURL, true)
+	return p.net, err
 }
 
 // Reach is reach for the broker's older routes (POST /git/import, GET
 // /git/remote-info; D295 point 4): the host rule alone — they keep the
 // schemes they took, http:// and git:// included.
 func (r *Remote) Reach(ctx context.Context, rawURL string) (confine.Net, error) {
-	return r.netFor(ctx, rawURL, false)
+	p, err := r.place(ctx, rawURL, false)
+	return p.net, err
 }
 
-func (r *Remote) netFor(ctx context.Context, rawURL string, encrypted bool) (confine.Net, error) {
-	host, ssh := hostOfURL(rawURL)
-	if host == "" {
-		return confine.NetHost, nil // not an address Parse made: the run says so
+// dialPlan is what the rule decided for a run: its network, the host as
+// ReadHost read it, the addresses xbind's resolver found for it then (each
+// judged), and whether a workspace admin named the host itself
+// (imports.allowHosts: a name or *. entry over it, or an address entry
+// holding an address typed as the host) — a host so named is trusted
+// whatever it resolves to; any other run on the host's network dials the
+// addresses judged here and no others (pins.go).
+type dialPlan struct {
+	net    confine.Net
+	host   Host
+	addrs  []netip.Addr
+	byName bool
+}
+
+// place is the rule (reach, Reach). Fail closed: an address whose host
+// ReadHost can't read is refused, and so is a run on the host's network
+// to a host xbind's resolver finds no address for — unless an admin named
+// it (a name only this server's own name service knows: an mDNS or a
+// container's name). Under isolation an https run to such a host goes
+// through the relay, which resolves and judges it itself.
+func (r *Remote) place(ctx context.Context, rawURL string, encrypted bool) (dialPlan, error) {
+	h, err := ReadHost(rawURL)
+	if err != nil {
+		return dialPlan{}, err
 	}
+	host := h.Name
 	addrs := r.addrsOf(ctx, host)
-	if r.allowed(host, addrs) {
-		return confine.NetHost, nil
+	p := dialPlan{host: h, addrs: addrs, byName: r.AllowHosts != nil && listed(r.AllowHosts(), host)}
+	if r.allowed(host, addrs) { // (named, or privateHosts and an address that isn't public: never no address)
+		p.net = confine.NetHost
+		return p, nil
 	}
-	if ssh {
+	if h.SSH() {
+		if len(addrs) == 0 {
+			return p, cantFind(host)
+		}
 		for _, a := range addrs {
-			if a.Unmap().IsLoopback() {
-				return 0, privateHost(host, a, true)
+			if thisServer(a) {
+				return p, privateHost(host, a, true)
 			}
 		}
-		return confine.NetHost, nil
+		p.net = confine.NetHost
+		return p, nil
 	}
 	if !r.hostAllowed(host, addrs) {
-		return 0, privateHost(host, r.refusedAddr(addrs), false)
+		return p, privateHost(host, r.refusedAddr(addrs), false)
 	}
-	if encrypted && insecureScheme(rawURL) {
-		return 0, insecure(rawURL, host)
+	if encrypted && (h.Scheme == "http" || h.Scheme == "git") {
+		return p, insecure(rawURL, host)
 	}
-	isolated := confine.Isolated()
-	if r.isolated != nil {
-		isolated = r.isolated()
+	if r.isIsolated() {
+		p.net = confine.NetInternet
+		return p, nil
 	}
-	if isolated {
-		return confine.NetInternet, nil
+	if len(addrs) == 0 {
+		return p, cantFind(host)
 	}
-	return confine.NetHost, nil
+	p.net = confine.NetHost
+	return p, nil
+}
+
+// thisServer is what "this server" means to every rule here: an address
+// that reaches the machine xbind runs on whatever network it is on — a
+// loopback address (127.0.0.0/8, ::1), or an unspecified one (0.0.0.0,
+// ::), which Linux connects to this host — IPv4-mapped forms included.
+// (Its LAN and public addresses reach it too: those are private, or are
+// the admin's to know; the ssh rule is about the daemon's own key.)
+func thisServer(a netip.Addr) bool {
+	a = a.Unmap()
+	return a.IsLoopback() || a.IsUnspecified()
+}
+
+// cantFind refuses a run on the host's network to a host xbind's resolver
+// has no address for: whatever git's resolver finds instead was never
+// judged.
+func cantFind(host string) error {
+	name := hostName(host)
+	return &Error{Kind: ErrUnreachable, err: ErrNoAddress,
+		Msg: "xbind can't find " + name + ": check the address. If it is a name only this server's own name service knows (a .local or a container's name), a workspace admin can allow imports from " + name + " by name (the workspace setting imports.allowHosts)."}
 }
 
 // hostAllowed is the host rule (D295 rule 2) every connection of an import
@@ -137,10 +187,11 @@ func (r *Remote) netFor(ctx context.Context, rawURL string, encrypted bool) (con
 // may a connection over https, http or git reach host, as typed, at addrs
 // — what it resolves to now, or the one address a dialer is about to
 // connect to? Yes when a workspace admin allowed the host (allowed), or
-// when every address is public (D293). No addresses counts as public:
-// what is dialed then finds nothing, or is judged by the relay. Whether
-// the transport may be http or git is reach's (rule 3), and ssh's own
-// rule is netFor's.
+// when every address is public (D293). No address at all is no answer
+// here: place refuses a run on the host's network to such a host unless
+// an admin named it, the relay judges one under isolation, and mayDial
+// asks allowed alone. Whether the transport may be http or git is
+// place's (rule 3), and so is ssh's own rule.
 func (r *Remote) hostAllowed(host string, addrs []netip.Addr) bool {
 	return r.allowed(host, addrs) || everyPublic(addrs)
 }
@@ -155,17 +206,19 @@ func (r *Remote) allowed(host string, addrs []netip.Addr) bool {
 	if r.AllowHosts == nil {
 		return false
 	}
-	return listed(r.AllowHosts(), host, addrs)
+	return listed(r.AllowHosts(), host)
 }
 
 // listed: entries (imports.allowHosts, in wssettings.ParseAllowHost's
-// form) allow host at addrs. A name entry matches the name as typed (any
-// case, a trailing dot) and nothing else — not a name under it, not
-// another name that resolves to the same address; "*.x" matches the names
-// under x, not x. An address or a range matches an address typed inside
-// it (an IPv4-mapped one as the IPv4 address), and a name all of whose
-// addresses (at least one) are inside such entries.
-func listed(entries []string, host string, addrs []netip.Addr) bool {
+// form) name host. A name entry matches the name as typed (any case, a
+// trailing dot) and nothing else — not a name under it, not another name
+// that resolves to the same address; "*.x" matches the names under x, not
+// x. An address or a range matches an address TYPED as the host inside it
+// (an IPv4-mapped one as the IPv4 address), never a name by what it
+// resolves to: git would resolve that name again, and may find another
+// address then (the review of 2026-12-07). A name is allowed by a name or
+// a *. entry alone.
+func listed(entries []string, host string) bool {
 	name := hostName(host)
 	ip, err := netip.ParseAddr(name)
 	isIP := err == nil
@@ -179,18 +232,7 @@ func listed(entries []string, host string, addrs []netip.Addr) bool {
 			return true
 		}
 	}
-	if isIP {
-		return inside(nets, ip)
-	}
-	if len(addrs) == 0 || len(nets) == 0 {
-		return false
-	}
-	for _, a := range addrs {
-		if !inside(nets, a) {
-			return false
-		}
-	}
-	return true
+	return isIP && inside(nets, ip)
 }
 
 // hostName is a host as entries are matched against it: lower case, ASCII,
@@ -247,32 +289,18 @@ func everyPublic(addrs []netip.Addr) bool {
 	return true
 }
 
-// refusedAddr is the address a refusal names: one that isn't public and
-// that no address entry holds — this server's own first.
+// refusedAddr is the address a refusal names: one that isn't public — this
+// server's own first.
 func (r *Remote) refusedAddr(addrs []netip.Addr) netip.Addr {
-	var nets []netip.Prefix
-	if r.AllowHosts != nil {
-		for _, e := range r.AllowHosts() {
-			if p, ok := entryPrefix(e); ok {
-				nets = append(nets, p)
-			}
-		}
-	}
-	var out, first netip.Addr
+	var out netip.Addr
 	for _, a := range addrs {
-		if !publicAddr(a) && !first.IsValid() {
-			first = a
-		}
 		switch {
-		case publicAddr(a) || inside(nets, a):
-		case a.Unmap().IsLoopback():
+		case publicAddr(a):
+		case thisServer(a):
 			return a
 		case !out.IsValid():
 			out = a
 		}
-	}
-	if !out.IsValid() { // every private one is listed, and a public one isn't: the first private one
-		return first
 	}
 	return out
 }
@@ -310,38 +338,10 @@ func (r *Remote) addrsOf(ctx context.Context, host string) []netip.Addr {
 // than what a sandbox may.
 func publicAddr(a netip.Addr) bool { return webfetch.PublicAddr(a.WithZone("")) }
 
-// hostOfURL is the host of an address as Parse makes them — a URL
-// (https://host/…, ssh://user@host:port/…) or the scp form (user@host:path)
-// — and whether it is an ssh one.
-func hostOfURL(raw string) (host string, ssh bool) {
-	if i := strings.Index(raw, "://"); i > 0 {
-		u, err := url.Parse(raw)
-		if err != nil {
-			return "", false
-		}
-		return u.Hostname(), strings.EqualFold(u.Scheme, "ssh")
-	}
-	// scp form: [user@]host:path
-	rest := raw
-	if at := strings.IndexByte(rest, '@'); at >= 0 {
-		rest = rest[at+1:]
-	}
-	if strings.HasPrefix(rest, "[") { // [v6]:path
-		if end := strings.IndexByte(rest, ']'); end > 0 {
-			return rest[1:end], true
-		}
-		return "", true
-	}
-	if c := strings.IndexByte(rest, ':'); c > 0 {
-		return rest[:c], true
-	}
-	return "", true
-}
-
 // privateHost refuses a source for where its host is.
 func privateHost(host string, a netip.Addr, ssh bool) error {
 	where := "inside this server's own network"
-	if a.Unmap().IsLoopback() {
+	if thisServer(a) {
 		where = "this server itself"
 	}
 	at := ""
@@ -355,13 +355,6 @@ func privateHost(host string, a netip.Addr, ssh bool) error {
 	name := hostName(host)
 	return &Error{Kind: ErrUnreachable, err: &HostRefusal{Marker: MarkerPrivateHost, Host: name, is: ErrPrivateHost},
 		Msg: host + at + " is " + where + ". " + what + ": a workspace admin can allow imports from " + name + " (the workspace setting imports.allowHosts)."}
-}
-
-// insecureScheme: rawURL is an http:// or git:// address.
-func insecureScheme(rawURL string) bool {
-	scheme, _, ok := strings.Cut(rawURL, "://")
-	scheme = strings.ToLower(scheme)
-	return ok && (scheme == "http" || scheme == "git")
 }
 
 // insecure refuses an http:// or git:// source whose host isn't allowed,

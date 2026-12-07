@@ -124,15 +124,21 @@ func importStandingOf(it deployments.ImportedTile, item imports.Item, writer boo
 }
 
 // agentSignInOf is the sign-in its runs use as a person's agent reads it
-// (D296): GET /imports' item's signin without its id and its key's
-// fingerprint — metadata the agent can't act on. nil: none.
+// (D296): its kind, scope, host and key type — what the agent needs to say
+// how the tile signs in. Never its id or fingerprint (nothing the agent can
+// act on), and never a token's user name: that is often a person's login,
+// which GET /imports shows only to who may change the tile's import
+// settings (the review of 2026-12-07), and an agent's reader may not be
+// one. nil: none.
 func (b *Broker) agentSignInOf(it deployments.ImportedTile) *server.ImportSignInView {
-	m, _ := b.importSignInOf(it.Tile, it.Import.URL).(map[string]any)
-	if m == nil {
+	if b.ImportSignIns == nil {
 		return nil
 	}
-	s := func(k string) string { v, _ := m[k].(string); return v }
-	return &server.ImportSignInView{Kind: s("kind"), Scope: s("scope"), Host: s("host"), Username: s("username"), KeyType: s("keyType")}
+	sg, ok := b.ImportSignIns.For(gitsrc.Scope{Tile: it.Tile}, it.Import.URL)
+	if !ok {
+		return nil
+	}
+	return &server.ImportSignInView{Kind: sg.Kind, Scope: sg.Scope, Host: sg.Host, KeyType: sg.KeyType}
 }
 
 // checkSignInOf is a failed check's word on sign-ins as the agent's reads
@@ -147,7 +153,7 @@ func checkSignInOf(s *imports.SignInSaid) *server.ImportCheckSignIn {
 		out.Needs = &server.ImportNeedsSignIn{Host: n.Host, Prefix: n.Prefix, Kinds: slices.Clone(n.Kinds)}
 	}
 	if r := s.Refused; r != nil {
-		out.Refused = &server.ImportSignInView{Kind: r.Kind, Scope: r.Scope, Host: r.Host, Username: r.Username, KeyType: r.KeyType}
+		out.Refused = &server.ImportSignInView{Kind: r.Kind, Scope: r.Scope, Host: r.Host, KeyType: r.KeyType} // no user name: agentSignInOf says why
 	}
 	return out
 }

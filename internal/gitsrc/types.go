@@ -109,4 +109,8 @@ var (
 	// ErrMoved is an import's own address that redirects now (moved.go): xbind
 	// looked where it leads (Error.MovedTo, MovedTo) and ran nothing there.
 	ErrMoved = errors.New("the repository answers at another address now")
+	// ErrNoAddress comes with ErrUnreachable for a run on the host's
+	// network to a host xbind's resolver finds no address for, which no
+	// workspace admin named (net.go place): never dialed.
+	ErrNoAddress = errors.New("xbind finds no address for the repository's host")
 )

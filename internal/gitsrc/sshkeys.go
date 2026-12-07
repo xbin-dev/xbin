@@ -289,6 +289,31 @@ func parseKeyscan(out []byte, name string) HostKeys {
 	return hk
 }
 
+// TrustedKnownHosts reports whether knownHosts is exactly what xbind
+// writes for an ssh sign-in of host (an ssh Dial's Host): one line per
+// key, the host's own known_hosts name, a type xbind knows and a key of
+// that type, at most maxHostKeys — no marker line (@cert-authority,
+// @revoked), no pattern, no other host's. What a store reads back is
+// checked so before ssh is given it (the review of 2026-12-07).
+func TrustedKnownHosts(knownHosts []byte, host string) bool {
+	if len(knownHosts) == 0 {
+		return false
+	}
+	return bytes.Equal(parseKeyscan(knownHosts, Dial{Host: host}.knownHostsName()).KnownHosts, knownHosts)
+}
+
+// PublicKeyOK reports whether public is a public key line as xbind makes
+// one: "<type> <base64> xbin-import", its type keyType's (KeyPQ, KeyRSA)
+// and its blob of that type.
+func PublicKeyOK(public, keyType string) bool {
+	f := strings.Fields(public)
+	if len(f) != 3 || f[2] != keyComment || public != strings.Join(f, " ") || len(public) > 8<<10 || KeyTypeOf(public) != keyType {
+		return false
+	}
+	blob, err := base64.StdEncoding.DecodeString(f[1])
+	return err == nil && wireType(blob) == f[0]
+}
+
 // HostKeysOf is the keys known_hosts lines trust, as a person compares them.
 func HostKeysOf(knownHosts []byte) []HostKey {
 	var out []HostKey
@@ -358,25 +383,36 @@ func (r *Remote) hostAcceptsPQ(ctx context.Context, d Dial, network confine.Net,
 	return slices.Contains(SigAlgs(said), pqAlg), nil
 }
 
-// SigAlgs reads every "server-sig-algs=<a,b,…>" ssh -v printed (a host may
-// send it twice in one handshake) into one list: exact names, so neither a
-// longer name nor a shorter one that starts alike is mistaken for another.
+// sigAlgsLine starts the line ssh -v prints of the server-sig-algs
+// extension itself.
+const sigAlgsLine = "debug1: kex_ext_info_client_parse: server-sig-algs=<"
+
+// SigAlgs reads the list of the first server-sig-algs extension ssh -v
+// printed: exact names, so neither a longer name nor a shorter one that
+// starts alike is mistaken for another. Only a line that starts as ssh
+// prints the extension counts, and only the first: the extension arrives
+// with the key exchange, before anything the far end may print as text of
+// its own — and its version string and the lines it may send before it are
+// printed too, after other words, where "server-sig-algs=<…>" is no list
+// (the review of 2026-12-07). (A host may send the extension again after
+// authentication; that one adds nothing.)
 func SigAlgs(said []byte) []string {
 	var out []string
 	for _, line := range bytes.Split(said, []byte("\n")) {
-		_, rest, ok := bytes.Cut(line, []byte("server-sig-algs=<"))
+		rest, ok := bytes.CutPrefix(bytes.TrimRight(line, "\r"), []byte(sigAlgsLine))
 		if !ok {
 			continue
 		}
 		list, _, ok := bytes.Cut(rest, []byte(">"))
 		if !ok {
-			continue
+			return nil
 		}
 		for _, a := range strings.Split(string(list), ",") {
 			if a = strings.TrimSpace(a); a != "" && !slices.Contains(out, a) {
 				out = append(out, a)
 			}
 		}
+		return out
 	}
 	return out
 }

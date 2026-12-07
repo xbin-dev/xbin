@@ -98,6 +98,9 @@ func Parse(text string) (Candidate, error) {
 	if strings.HasPrefix(s, "-") {
 		return c, addrErr("An address can't start with \"-\": git would read it as an option.")
 	}
+	if strayPercent(s) {
+		return c, addrErr("The address holds a \"%\" that isn't followed by two hexadecimal digits: write a % as %25, or leave it out.")
+	}
 	if h, _, ok := strings.Cut(s, "::"); ok && helperName(h) {
 		switch strings.ToLower(h) {
 		case "ext":
@@ -121,8 +124,49 @@ func Parse(text string) (Candidate, error) {
 	if err != nil {
 		return c, err
 	}
-	return a.candidate(c)
+	if c, err = a.candidate(c); err != nil {
+		return c, err
+	}
+	return c, a.readsBack(c)
 }
+
+// readsBack holds Parse to what every rule reads (the review of
+// 2026-12-07): each address it hands out is read by ReadHost — the one
+// reader of a host the rule, the older routes and the sign-ins use — as
+// naming the host Parse read. An address that would read otherwise is
+// refused, never handed on (FuzzParseReadsBack).
+func (a *address) readsBack(c Candidate) error {
+	want := a.host
+	if strings.HasPrefix(want, "[") {
+		want = strings.TrimPrefix(want[:strings.IndexByte(want, ']')], "[")
+	} else if h, _, ok := strings.Cut(want, ":"); ok {
+		want = h
+	}
+	for _, sp := range c.Splits {
+		h, err := ReadHost(sp.URL)
+		if err != nil {
+			return err
+		}
+		if h.Name != strings.ToLower(want) {
+			return addrErr("xbind reads two hosts in " + strconv.Quote(clipAddr(c.Text)) + " (" + h.Name + " and " + want + "): write the address plainly.")
+		}
+	}
+	return nil
+}
+
+// strayPercent: s holds a "%" that isn't followed by two hexadecimal
+// digits — what url.Parse refuses, and what the readers after it read
+// each their own way.
+func strayPercent(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] == '%' && (i+2 >= len(s) || !isHex(s[i+1]) || !isHex(s[i+2])) {
+			return true
+		}
+	}
+	return false
+}
+
+func isHex(c byte) bool { return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' }
 
 // address is a parsed address before it is split.
 type address struct {
@@ -633,6 +677,9 @@ func hostPort(s string, v6 bool) (string, error) {
 		}
 		if strings.Contains(host, "..") {
 			return "", bad
+		}
+		if _, err := checkHostName(host); err != nil {
+			return "", err // a host that ends in a number but isn't an IPv4 address written in full (host.go)
 		}
 	}
 	if port != "" {

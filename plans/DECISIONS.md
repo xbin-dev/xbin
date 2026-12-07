@@ -3809,10 +3809,10 @@ here: cut from the old end, never reword.
     a **name** matches the source's host as typed — any case, a trailing
     dot, any port — and nothing else: not the names under it (`*.x` says
     that, and only that), not another name that resolves to the same
-    address. An **address or range** matches an address typed inside it,
-    and a name **all** of whose addresses (at least one) are inside address
-    or range entries — never "any": a name with one address outside is not
-    the host the admin named. `localhost` is a name (and 127.0.0.1 by
+    address. An **address or range** matches an address **typed** inside
+    it, never a name by what it resolves to (so since the review of
+    2026-12-07; before, a name all of whose addresses were inside matched,
+    and git resolved it again on the host's network). `localhost` is a name (and 127.0.0.1 by
     address). `webfetch.ParsePattern` checks a name's syntax;
     `webfetch.Pattern.Match` was not reused, because there a plain name
     also matches every name under it: the dialog's button says "Allow
@@ -3852,8 +3852,9 @@ here: cut from the old end, never reword.
     (`private-host`, `insecure`) and `host` beside the sentence — the
     look-ups, an import, attach, and the acts (`imports.ActError.Host`) —
     so the dialogs stop telling it by its words (W3's open point). A
-    check's recorded sentence carries none: the Source section reads the
-    host from the sentence there, the one place words are still read. The
+    check's recorded sentence carried none, and the Source section read the
+    host from the sentence there — until the review of 2026-12-07 (below):
+    a recorded refusal now keeps the marker and the host as fields. The
     private-host sentence names the host and `imports.allowHosts`.
   - **One click for an admin.** Where a dialog — Create a new tile →
     Import from git, Follow a git repository…, the Source section — meets
@@ -3880,7 +3881,8 @@ here: cut from the old end, never reword.
     run takes a network like any other: no larger change was needed). They
     keep `http://`, `git://` and git's own redirects. An xbind without the
     imports' source keeps the host's network.
-  - **What stays weak, said rather than fixed.** Without `--isolate` a name
+  - **What stays weak, said rather than fixed** (as built; the review of
+    2026-12-07 below closed most of it). Without `--isolate` a name
     is resolved once by xbind and again by git (D293's weaker mode). A name
     allowed for its **addresses** (a range entry) is likewise checked
     before git runs, and git — on the host's network, under `--isolate`
@@ -3896,6 +3898,68 @@ here: cut from the old end, never reword.
     take http from public hosts; a button for the insecure refusal; a
     per-tile list (a host is the workspace's network, not a tile's);
     showing the list to every reader of the settings.
+  - **2026-12-07, after the review (V1).** The review found that an
+    address Go's URL parser can't read (a stray `%`) had no host for the
+    rule, which then answered the host's network: loopback, private ranges
+    and a cloud's metadata address were dialed, under `--isolate` too, by
+    the imports' routes and the older ones alike; that numeric spellings
+    libc reads as this server (`127.1`, `2130706433`, `0x7f000001`) and the
+    unspecified address passed ssh's "never this server", and "no address"
+    counted as public; that a name allowed through a range was resolved
+    twice; and that over ssh a server's banner reached sentences and
+    records, and could plant the admin's one-click button through a
+    recorded sentence. Now:
+    - **One strict reader of a host** (`gitsrc.ReadHost`, `host.go`) for
+      every rule — a run's, the older routes', the sign-ins' (`Dialed`),
+      and the page and redirect checks of xbind's own requests. Fail
+      closed: what it can't read whole is refused with a sentence, never
+      dialed — a `%` not followed by two hex digits, more than one `@`
+      before the host (ssh takes the host after the last), a `%` or a
+      non-ASCII letter in the host, and a host whose last label is a
+      number (all digits, or `0x…`) that isn't an IPv4 address netip prints
+      back the same (the URL standard's rule). `Parse` refuses the same and
+      holds itself to it: every address it hands out must read back through
+      ReadHost as the host it read (`readsBack`; `TestParseReadsBack` over
+      the shared vectors, `FuzzParseReadsBack`). The older routes answer
+      400 with the sentence; what they took otherwise (a credential in an
+      https address, schemes, ports) they take.
+    - **"This server", in one place** (`thisServer`): loopback or
+      unspecified, IPv4-mapped forms included — what ssh never reaches
+      unless allowed.
+    - **No address is no answer.** A run on the host's network (ssh always;
+      https, http and git without isolation) whose host xbind's resolver
+      finds no address for is refused, `xbind can't find <host>` (no
+      marker), unless a name entry names it (an mDNS or container name);
+      under isolation an https run goes through the relay as before. The
+      older routes are held to it too.
+    - **An address or range entry matches typed addresses only**; a name
+      is allowed by a name or `*.` entry alone (the button adds the name).
+      A run on the host's network for a host no name entry names dials
+      what was checked: https and http get `-c
+      http.curloptResolve=<host>:<port>:<addrs>` (verified with the sandbox
+      image's git 2.53 and this machine's 2.56: a name this machine can't
+      resolve reaches the checked address, and xbind resolves it once); an
+      ssh run with a key xbind manages gets `-o HostName=<address> -o
+      HostKeyAlias=<known_hosts name> -o CheckHostIP=no`. A run with the
+      account's own `~/.ssh` is left alone (its config may alias the
+      host); git:// is not pinned (its request names the host) and runs on
+      the host's network only for an allowed host.
+    - **The far end's words over ssh**: a line of an ssh run is shown only
+      when it is one git or the ssh client say themselves (a short list,
+      its variable parts constrained: the authentication methods ssh knows;
+      a negotiation failure cut before the far end's offer); every ssh
+      command line xbind builds for git has `-o LogLevel=ERROR` (not the
+      parsed `-v` handshake). A check's and a fetch's refusal of a host is
+      recorded with `marker` and `host` as fields of the state, and the one
+      click reads those alone: the sentence parsing is gone.
+    - **Defence in depth at the write**: `imports.allowHosts` is written
+      by an admin in their own session or through the admin tile's frame
+      for its person (the broker's `AdminFrameDriver`, handed to the
+      server); a terminal, a coding agent, a frame or backend of a tile
+      with the xbin admin grant and a view-as session — all of which the
+      admin gate took — get 403. The other settings keep their gate. `bx
+      import hosts add` works from bx signed in as the admin, not from a
+      terminal.
 
 - **D296 — Sign-ins for private repositories: a token over https or an ssh
   key xbind makes, post-quantum where both ends take it, kept sealed and
@@ -3972,7 +4036,7 @@ here: cut from the old end, never reword.
     hour). Every make, remove, attach, drop and use is in the audit log
     without the secret. Bounds: a token 4096 bytes, one line, no control
     character; a user name 256, no ":"; 200 workspace sign-ins, 20 drafts
-    a person.
+    a person, 500 in all of at most 32 KiB each (below).
   - **Rejected.** A per-person token in the source's address (it would sit
     in records, logs and every reader's view, and D288 refuses a credential
     in an address already). A credential in argv (`-c http.extraHeader`,
@@ -3989,7 +4053,8 @@ here: cut from the old end, never reword.
     its path — and a deleted tile's waits for that, unused. A creation at
     a removed import's path that is then refused puts the record back
     without the sign-in. A source can't change host today (attach refuses
-    an imported tile), so `TileHost` has no caller yet.
+    an imported tile), so `TileHost` has no caller yet. (A deleted tile's
+    sign-in no longer waits: below.)
   - **What people meet of it** (the UI round, ui-2.md). One element,
     `web/bx-import-signin.js`, over pure words (`web/import-signin.js`):
     the import dialogs open it under a refusal that carries `needsSignIn`
@@ -4009,6 +4074,65 @@ here: cut from the old end, never reword.
     harness's `xbin_harness_gitca` build alone trusts (`GIT_SSL_CAINFO`
     from `XBIN_HARNESS_GIT_CAINFO`; a release has no such switch); the ssh
     flow against an sshd of the pass's own.
+  - **2026-12-07, after the review (V1).** The review found that a tile's
+    own credential (its terminal, a coding agent, its frame, in a tile with
+    the xbin writer grant) could name its person's draft by `signin=`; that
+    a vault set up again left every sign-in unusable for good, behind a
+    secrets file nothing could replace; that a deleted tile's sign-in
+    outlived it, listed and removable by nobody; that what the store reads
+    back was never checked again (a hand-edited token with a newline
+    reached git's credential helper); that every reader of a tile saw its
+    sign-in's user name and fingerprint; that `server-sig-algs` was read
+    from any line of `ssh -v`, the server's version string included; that
+    two creates naming one draft left the second tile without it; and
+    that the metadata file could outgrow its own read bound. Now:
+    - `signin=` (resolve, create, attach, settings) is judged by the rule
+      the sign-in routes judge by (`signInPerson`): a person's own session
+      or the admin tile's frame for its person, else 403 with the routes'
+      own sentence.
+    - A secrets file that can't be opened (`vault.ErrMapUnreadable`): a
+      list marks each sign-in `lost` with its sentence in `error`, a run
+      says "make it again", removing works, and a make replaces the file
+      (`SealedMap.Reset`). The LLM key store has the same wall and was left
+      as it is (not this round's).
+    - A tile sign-in lives while its tile has an import: the store drops
+      it whenever it reads its file (`Options.Imported` — the plane's
+      record, or an attach whose backend deploy hasn't committed yet; one
+      in-memory lookup per entry, never a walk) and at every rescan
+      (`SweepTiles`, which reads nothing while every tile it knows is
+      there). `GET /imports/signins?all=1` lists every sign-in for admins,
+      who remove any.
+    - Everything read back is held to the bounds it was made under (id,
+      kind, scope, maker, the host in `NormHost`'s form, prefix, user name;
+      an ssh key's public half; known_hosts lines in xbind's own form alone
+      — no marker, pattern or other host; the secret as `CleanToken` leaves
+      it, or an OpenSSH private key file); an entry that fails is listed
+      `broken` and never handed out.
+    - `GET /imports`' item names the sign-in in full to who may change the
+      tile's import settings, `{kind, scope}` to other callers; the
+      `imports` event carries `{kind, scope}`.
+    - `SigAlgs` reads the first line that starts as ssh prints the
+      extension (`debug1: kex_ext_info_client_parse: server-sig-algs=<`).
+    - The request that makes a tile with a draft claims it at its start
+      (`Store.Claim`, in memory): a second is 409 `signin` before anything
+      is made; a claimed draft doesn't expire under it.
+    - The file holds at most 500 sign-ins of at most 32 KiB each (as
+      written, indentation included) under a 16 MiB read bound (500 × 32
+      KiB = 16 000 KiB): a make past either is refused with a sentence.
+    - **The token under isolation stays in the launch file**, said where
+      it is: `<runtime dir>/xbin-<id>/sbx/bx-spec-*.json`, 0600 in a 0700
+      directory of xbind's account (systemd's RuntimeDirectory, else
+      XDG_RUNTIME_DIR, else the temp directory), from the run's start to
+      its end (25 s for a look-up, 5 minutes for a fetch), swept at the
+      next start after a crash; in the system temp directory, unswept,
+      only while the launch directory has gone missing. An inherited pipe
+      was not built: the sandbox's environment travels through that file
+      for every run, and the account that can read it can read xbind's
+      memory too.
+    - Asked of this round besides (the UI's Change… form): `GET
+      /imports/resolve?tile=<path>` runs a look-up with that tile's scope,
+      so its own sign-in applies; for who may change the tile's import
+      settings, never a tile's credential.
 
 - **D297 — Imported tiles' sources follow Go's module semantics: one
   short form in the field, the host asked where its repository ends, a

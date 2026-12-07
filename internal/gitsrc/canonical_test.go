@@ -17,7 +17,7 @@ type canonicalVector struct {
 	HTTPS bool   `json:"https"`
 }
 
-func canonicalVectors(t *testing.T) []canonicalVector {
+func canonicalVectors(t testing.TB) []canonicalVector {
 	t.Helper()
 	b, err := os.ReadFile("testdata/canonical.json")
 	if err != nil {

@@ -137,50 +137,19 @@ type Dial struct {
 var defaultPorts = map[string]string{"https": "443", "http": "80", "ssh": "22", "git": "9418"}
 
 // Dialed reads an address as Parse makes them (a URL, or ssh's
-// user@host:path).
+// user@host:path) with ReadHost, the one reader of a host every rule uses:
+// the sign-in a run gets is chosen by the host its rule judged.
 func Dialed(raw string) (Dial, bool) {
-	var d Dial
-	if i := strings.Index(raw, "://"); i > 0 {
-		u, err := url.Parse(raw)
-		if err != nil || u.Host == "" || u.Opaque != "" {
-			return Dial{}, false
-		}
-		d.Scheme = strings.ToLower(u.Scheme)
-		if u.User != nil {
-			d.User = u.User.Username()
-		}
-		d.Host = strings.ToLower(u.Hostname())
-		if strings.Contains(d.Host, ":") {
-			d.Host = "[" + d.Host + "]"
-		}
-		if p := u.Port(); p != "" && p != defaultPorts[d.Scheme] {
-			d.Host += ":" + p
-		}
-		d.Path = u.Path
-	} else {
-		at := strings.IndexByte(raw, '@')
-		if at <= 0 {
-			return Dial{}, false
-		}
-		d.Scheme, d.User = "ssh", raw[:at]
-		rest := raw[at+1:]
-		var host string
-		if strings.HasPrefix(rest, "[") {
-			end := strings.Index(rest, "]:")
-			if end < 0 {
-				return Dial{}, false
-			}
-			host, d.Path = rest[:end+1], rest[end+2:]
-		} else {
-			var ok bool
-			if host, d.Path, ok = strings.Cut(rest, ":"); !ok {
-				return Dial{}, false
-			}
-		}
-		d.Host = strings.ToLower(host)
-	}
-	if _, ok := defaultPorts[d.Scheme]; !ok || d.Host == "" || d.Host == "[]" {
+	h, err := ReadHost(raw)
+	if err != nil {
 		return Dial{}, false
+	}
+	d := Dial{Scheme: h.Scheme, User: h.User, Host: h.Name, Path: h.Path}
+	if strings.Contains(d.Host, ":") {
+		d.Host = "[" + d.Host + "]"
+	}
+	if h.Port != "" && h.Port != defaultPorts[d.Scheme] {
+		d.Host += ":" + h.Port
 	}
 	d.Path = strings.TrimSuffix(strings.Trim(d.Path, "/"), ".git")
 	return d, true
@@ -283,7 +252,8 @@ func (r *Remote) signIn(ctx context.Context, rawURL string) (*Auth, error) {
 // attach gives c (whose argv's -c pairs end at at) the credential of a. →
 // what to do once the run is over: remove the key directory, zero the
 // secret.
-func (r *Remote) attach(c *confine.Cmd, at int, a *Auth, network confine.Net) (done func(), err error) {
+func (r *Remote) attach(c *confine.Cmd, at int, a *Auth, plan dialPlan, rawURL string) (done func(), err error) {
+	network := plan.net
 	var extra []string
 	done = a.wipe
 	switch a.Kind {
@@ -305,7 +275,8 @@ func (r *Remote) attach(c *confine.Cmd, at int, a *Auth, network confine.Net) (d
 			c.Binds = append(c.Binds, sandbox.Bind{Src: dir, Dst: keyMount, RO: true}) // bind-ok: a directory this run made under KeyDir, xbind's private 0700 scratch (SetKeyDir) — no sandbox can rename an entry on its path
 			in = keyMount
 		}
-		extra = []string{"-c", "core.sshCommand=" + sshCommand(filepath.Join(in, "key"), filepath.Join(in, "known_hosts"))}
+		pinAddr, alias, _ := plan.sshPin(rawURL) // the address judged, the host keys under the host's name (pins.go)
+		extra = []string{"-c", "core.sshCommand=" + sshCommand(filepath.Join(in, "key"), filepath.Join(in, "known_hosts"), pinAddr, alias)}
 	default:
 		a.wipe()
 		return nil, fmt.Errorf("gitsrc: a sign-in of kind %q", a.Kind)
@@ -319,15 +290,24 @@ func (r *Remote) attach(c *confine.Cmd, at int, a *Auth, network confine.Net) (d
 // sshCommand is the ssh of a run with a key of the workspace's: no
 // configuration read (no Host alias, no ProxyCommand, no other key), that
 // key alone offered, those host keys alone trusted and never added to, no
-// agent, no password or keyboard prompt, a bounded connect. The paths are
+// agent, no password or keyboard prompt, a bounded connect, errors alone
+// printed (no server banner: errors.go sshLine). The paths are
 // xbind's own and hold nothing but [A-Za-z0-9/._-] (SetKeyDir): the shell
-// git hands this to reads them as they are.
-func sshCommand(key, knownHosts string) string {
-	return "ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes" +
+// git hands this to reads them as they are. addr, when set, is the address
+// the rule judged for the host, which ssh connects to instead of
+// resolving the name again; alias the name the host keys are checked
+// under (pins.go) — single-quoted, since [name]:port is a pattern to the
+// shell.
+func sshCommand(key, knownHosts, addr, alias string) string {
+	cmd := "ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes" +
 		" -o UserKnownHostsFile=" + knownHosts + " -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no" +
 		" -o IdentitiesOnly=yes -o IdentityFile=" + key + " -o IdentityAgent=none -o CertificateFile=none" +
 		" -o PreferredAuthentications=publickey -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no" +
-		" -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=20"
+		" -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=20 -o LogLevel=ERROR"
+	if addr != "" && alias != "" && !strings.ContainsAny(addr+alias, "'\\ ") {
+		cmd += " -o HostName=" + addr + " -o 'HostKeyAlias=" + alias + "' -o CheckHostIP=no"
+	}
+	return cmd
 }
 
 // scrub replaces every spelling of a's secret that a run could print — the

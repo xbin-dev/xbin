@@ -59,7 +59,7 @@ func remoteSentence(src gitsrc.Source, err error) string {
 	case errors.Is(err, context.Canceled):
 		return "the check was stopped (xbind is stopping)"
 	case errors.Is(err, gitsrc.ErrUnpublished), errors.Is(err, gitsrc.ErrPrivateHost), errors.Is(err, gitsrc.ErrInsecure), errors.Is(err, gitsrc.ErrTooLarge),
-		errors.Is(err, gitsrc.ErrSignInUnavailable), errors.Is(err, gitsrc.ErrMoved):
+		errors.Is(err, gitsrc.ErrSignInUnavailable), errors.Is(err, gitsrc.ErrMoved), errors.Is(err, gitsrc.ErrNoAddress), errors.Is(err, gitsrc.ErrAddress):
 		// gitsrc's own sentence says what happened and what to do: a commit
 		// that isn't published, a host that isn't public or an address that
 		// isn't encrypted (and the setting that allows it), a version larger
@@ -157,6 +157,26 @@ func (e *ActError) Error() string { return e.Text }
 
 func refuse(refusal, format string, args ...any) error {
 	return &ActError{Refusal: refusal, Text: fmt.Sprintf(format, args...)}
+}
+
+// refusedHost is the marker and the host of err when it refuses a source
+// for its host before anything was dialed (D295); "" "" otherwise.
+func refusedHost(err error) (marker, host string) {
+	var h *gitsrc.HostRefusal
+	if errors.As(err, &h) {
+		return h.Marker, h.Host
+	}
+	return "", ""
+}
+
+// boundRefusal keeps a recorded refusal's marker and host only beside an
+// error, and only as one of the markers and a host's length: what a file
+// holds is read again.
+func boundRefusal(errText, marker, host string) (string, string) {
+	if errText == "" || (marker != gitsrc.MarkerPrivateHost && marker != gitsrc.MarkerInsecure) || host == "" || len(host) > 260 {
+		return "", ""
+	}
+	return marker, host
 }
 
 // refuseUnreachable refuses an act whose source couldn't be talked to (err the

@@ -344,7 +344,12 @@ func (b *Broker) apiImportsSettings(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
+		release, ok := b.claimSignIn(w, r, body.SignIn)
+		if !ok {
+			return
+		}
 		b.keepSignIn(r, body.SignIn, body.Tile)
+		release()
 	}
 	by, ctx := b.importActor(p), r.Context()
 	var item imports.Item

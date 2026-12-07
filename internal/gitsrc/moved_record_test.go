@@ -214,9 +214,6 @@ func TestFarEndAddressesPassTheSameReader(t *testing.T) {
 			_, _ = r.Resolve(ctx(t), "page.test:"+port+"/acme/tiles", "")
 			for _, a := range *asked {
 				if !strings.HasPrefix(a, "https://page.test:") {
-					if !strictHostsYet() {
-						t.Skip("closed by F1: the strict host reader (numeric spellings like 127.1) isn't on this branch; git was given " + a)
-					}
 					t.Errorf("git was given %s", a)
 				}
 			}
@@ -230,18 +227,7 @@ func TestFarEndAddressesPassTheSameReader(t *testing.T) {
 		seamWeb(t, r, map[string][]string{"pub.test": {"93.184.216.7"}}, 0)
 		to, err := r.follow(ctx(t), "https://pub.test:"+port+"/x")
 		if err == nil {
-			if !strictHostsYet() {
-				t.Skip("closed by F1: the strict host reader (numeric spellings like 2130706433) isn't on this branch; the hop was followed to " + to)
-			}
 			t.Errorf("followed to %s", to)
 		}
 	})
-}
-
-// strictHostsYet says whether Parse refuses inet_aton's numeric spellings
-// yet (the sibling track F1's strict reader): the skips above end once it
-// does; the merge removes them, and this, together.
-func strictHostsYet() bool {
-	_, err := Parse("https://127.1/acme/tiles.git")
-	return err != nil
 }

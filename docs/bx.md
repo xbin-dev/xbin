@@ -666,8 +666,13 @@ tag, else its 7-digit commit). The calls are
   `bx import hosts remove <host>` send the whole list with one host added or
   taken off, and print the list xbind keeps. A host is a name
   (`git.corp.example`), `*.corp.example`, an address or a range
-  (`10.0.0.0/8`); xbind's sentence says why it refuses one (exit 1). Anyone
-  else: exit 3. They don't ask first: one host is the whole change.
+  (`10.0.0.0/8`: an address typed in it, never a name that resolves
+  there); xbind's sentence says why it refuses one (exit 1). Anyone
+  else: exit 3. They don't ask first: one host is the whole change. `add`
+  and `remove` change the list only as the admin themselves — bx signed in
+  with the admin's own session or device, or the root token — never from
+  a terminal's or a coding agent's credential: there xbind answers 403
+  with a sentence that says so (the review of 2026-12-07).
 - **Sign-ins for private repositories** (D296; [imported-tiles.md
   §Private repositories](/docs/imported-tiles.md#private-repositories)).
   `bx import signin <tile>` keeps a user name (`--user`, default `git`)

@@ -363,7 +363,8 @@ export class BxImportSource extends LitElement {
   // a 429 or a 503 is asked again by itself once its time has passed, while the form is open
   async _lookFollow(rec) {
     clearTimeout(this._formTimer);
-    const r = await call(`imports/resolve?${new URLSearchParams({ source: rec.spec })}`);
+    // tile: the look-up runs with this tile's own sign-in (D296; an xbind from before it ignores the parameter)
+    const r = await call(`imports/resolve?${new URLSearchParams({ source: rec.spec, tile: this.tile })}`);
     if (this._form?.kind !== 'follow') return true; // closed meanwhile
     const f = this._form;
     if (r.error || !r.body?.source) {

@@ -57,11 +57,10 @@ type ImportNewer struct {
 // or the key's type. No secret is in metadata, and nothing here could carry
 // one; no id either — a workspace agent can't act on a sign-in.
 type ImportSignInView struct {
-	Kind     string `json:"kind"`  // token | ssh
-	Scope    string `json:"scope"` // tile | workspace | draft
-	Host     string `json:"host"`
-	Username string `json:"username,omitempty"` // a token's user name
-	KeyType  string `json:"keyType,omitempty"`  // an ssh key's type
+	Kind    string `json:"kind"`  // token | ssh
+	Scope   string `json:"scope"` // tile | workspace | draft
+	Host    string `json:"host"`
+	KeyType string `json:"keyType,omitempty"` // an ssh key's type
 }
 
 // ImportNeedsSignIn is the place a sign-in would open: the host, the

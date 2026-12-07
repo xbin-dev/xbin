@@ -23,6 +23,7 @@ package broker
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -76,23 +77,37 @@ func (b *Broker) signInCaller(w http.ResponseWriter, r *http.Request, write bool
 		importRefusal(w, http.StatusNotImplemented, "", "sign-ins for imports aren't available on this xbind")
 		return p, "", false
 	}
-	if isDelegate(p) {
-		server.WriteError(w, http.StatusForbidden, "sign-ins for imports hold secrets xbind sends to git hosts: a person makes, reads and removes them in their own session, never their workspace agent", importsDocs)
+	p, ok := b.signInPerson(w, p)
+	if !ok {
 		return p, "", false
-	}
-	if p.Component != "" {
-		d, ok := b.AdminFrameDriver(p)
-		if !ok {
-			server.WriteError(w, http.StatusForbidden, "sign-ins for imports are a person's to make, read and remove, in their own session: not a tile's credential (its terminal, a coding agent, its frame)", importsDocs)
-			return p, "", false
-		}
-		p = d
 	}
 	if write && p.ReadOnly() {
 		server.WriteError(w, http.StatusForbidden, "read-only: a sign-in isn't made or removed in a read-only session", "/docs/auth.md")
 		return p, "", false
 	}
 	return p, dialer(p), true
+}
+
+// signInPerson is the person p is to the sign-ins — p itself in their
+// own session, or the person the admin tile's frame stands in for — or
+// the refusal (403) of anyone else: a person's workspace agent, or a
+// tile's own credential (its terminal, a coding agent in it, its frame,
+// its backend). The sign-in routes and signin= on the routes that dial
+// (namedSignIn) judge by it alike.
+func (b *Broker) signInPerson(w http.ResponseWriter, p auth.Principal) (auth.Principal, bool) {
+	if isDelegate(p) {
+		server.WriteError(w, http.StatusForbidden, "sign-ins for imports hold secrets xbind sends to git hosts: a person makes, reads and removes them in their own session, never their workspace agent", importsDocs)
+		return p, false
+	}
+	if p.Component != "" {
+		d, ok := b.AdminFrameDriver(p)
+		if !ok {
+			server.WriteError(w, http.StatusForbidden, "sign-ins for imports are a person's to make, read and remove, in their own session: not a tile's credential (its terminal, a coding agent, its frame)", importsDocs)
+			return p, false
+		}
+		p = d
+	}
+	return p, true
 }
 
 // mayChangeImport judges p (the principal r carries) on tile's import
@@ -109,7 +124,7 @@ func (b *Broker) signInVisible(r *http.Request, p auth.Principal, maker string, 
 	case gitauth.ScopeWorkspace:
 		return b.IsAdmin(p)
 	case gitauth.ScopeTile:
-		return b.mayChangeImport(r, sg.Tile) == nil
+		return b.IsAdmin(p) || b.mayChangeImport(r, sg.Tile) == nil // an admin removes any, a deleted tile's too
 	case gitauth.ScopeDraft:
 		return sg.Maker == maker || b.IsAdmin(p)
 	}
@@ -130,6 +145,21 @@ func (b *Broker) apiSignInsList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var all []gitauth.SignIn
+	if every := r.URL.Query().Get("all"); every == "1" || every == "true" {
+		// every sign-in of every scope — a deleted tile's that lingers among
+		// them — for an admin to see and remove (the review of 2026-12-07)
+		if !b.IsAdmin(p) {
+			server.WriteError(w, http.StatusForbidden, "every tile's sign-ins are a workspace admin's to list: list yours, or a tile's whose import settings you may change (?tile=)", importsDocs)
+			return
+		}
+		got, err := b.ImportSignIns.List(gitauth.Filter{})
+		if err != nil {
+			signInRefusal(w, err)
+			return
+		}
+		server.WriteJSON(w, http.StatusOK, map[string]any{"vault": b.ImportSignIns.VaultState(), "signins": got})
+		return
+	}
 	if tile != "" {
 		if err := b.mayChangeImport(r, tile); err != nil {
 			importActErr(w, err)
@@ -479,7 +509,10 @@ func (b *Broker) apiSignInsHostKey(w http.ResponseWriter, r *http.Request) {
 }
 
 // publishSignIn is the imports event of a tile whose sign-in changed: op
-// "signin", the sign-in's metadata (nil: it has none now) and who.
+// "signin", the sign-in's kind and scope (nil: it has none now) and who.
+// The event reaches the tile's writers, not only who may change its
+// import settings: its names (an id, a user name, a fingerprint) are read
+// again with GET /imports, by those who may.
 func (b *Broker) publishSignIn(tile string, sg *gitauth.SignIn, by string) {
 	b.signInChanged(tile)
 	pub, ok := b.ImportPlane.(interface {
@@ -490,7 +523,7 @@ func (b *Broker) publishSignIn(tile string, sg *gitauth.SignIn, by string) {
 	}
 	data := map[string]any{"by": by, "signin": nil}
 	if sg != nil {
-		data["signin"] = signInBrief(*sg)
+		data["signin"] = signInKind(*sg)
 	}
 	pub.PublishImport(tile, "signin", data)
 }
@@ -519,22 +552,77 @@ func signInBrief(sg gitauth.SignIn) map[string]any {
 	return out
 }
 
+// signInKind is a sign-in as anyone who reads a tile may see it: its kind
+// and scope, nothing that names a person, a key or the sign-in itself.
+func signInKind(sg gitauth.SignIn) map[string]any {
+	return map[string]any{"kind": sg.Kind, "scope": sg.Scope}
+}
+
 // importSignInOf is GET /imports' item's signin: the sign-in tile's runs use
-// for its source (its own, else the workspace's), metadata only.
-func (b *Broker) importSignInOf(tile, url string) any {
+// for its source (its own, else the workspace's), metadata only — in full
+// (signInBrief) to someone who may change the tile's import settings
+// (manage), its kind and scope alone to every other reader: a token's user
+// name is often a person's login, an admin's bot's for a workspace
+// sign-in (the review of 2026-12-07).
+func (b *Broker) importSignInOf(tile, url string, manage bool) any {
 	if b.ImportSignIns == nil {
 		return nil
 	}
 	if sg, ok := b.ImportSignIns.For(gitsrc.Scope{Tile: tile}, url); ok {
+		if !manage {
+			return signInKind(sg)
+		}
 		return signInBrief(sg)
 	}
 	return nil
 }
 
+// ImportAttaching reports whether POST /imports/attach gave tile a sign-in
+// whose deploy hasn't committed the import yet: the store keeps a tile's
+// sign-in while this or the plane's record says it is imported (boot's
+// gitauth.Options.Imported).
+func (b *Broker) ImportAttaching(tile string) bool {
+	_, ok := b.importAttaching.Load(tile)
+	return ok
+}
+
+// claimSignIn claims the draft id names for this request, which makes a
+// tile with it (create, attach, settings), at its start: a second request
+// naming the draft while this one runs is refused (409, refusal "signin")
+// before it makes anything. A tile's own sign-in, or none, needs no claim.
+// → release, for when the request ends (a no-op once the draft is the
+// tile's); false: answered.
+func (b *Broker) claimSignIn(w http.ResponseWriter, r *http.Request, id string) (func(), bool) {
+	if id == "" || b.ImportSignIns == nil {
+		return func() {}, true
+	}
+	if sg, ok := b.ImportSignIns.Get(id); !ok || sg.Scope != gitauth.ScopeDraft {
+		return func() {}, true // (namedSignIn judged it: the tile's own)
+	}
+	p, ok := b.signInPerson(w, auth.PrincipalOf(r))
+	if !ok {
+		return nil, false
+	}
+	release, err := b.ImportSignIns.Claim(id, dialer(p))
+	if err != nil {
+		var ge *gitauth.Error
+		if errors.As(err, &ge) && ge.Refusal == "not-found" {
+			importRefusal(w, http.StatusNotFound, "signin", "no such sign-in of yours: "+clipText(id, 40)+" (a draft you made in the last hour, or the tile's own)")
+			return nil, false
+		}
+		signInRefusal(w, err)
+		return nil, false
+	}
+	return release, true
+}
+
 // namedSignIn reads the sign-in a request named for its runs (resolve,
 // create, attach: a draft of the caller's; settings: also the tile's own)
-// and answers ctx for those runs. "" names none: ctx with tile alone.
-// false: answered (404 for one that isn't the caller's to name).
+// and answers ctx for those runs. "" names none: ctx with tile alone. A
+// sign-in is named only by the callers the sign-in routes take
+// (signInPerson): never a tile's credential or a workspace agent, whatever
+// grant its tile holds. false: answered (403 for such a caller, 404 for a
+// sign-in that isn't the caller's to name).
 func (b *Broker) namedSignIn(w http.ResponseWriter, r *http.Request, id, tile string) (context.Context, bool) {
 	ctx := gitsrc.WithScope(r.Context(), gitsrc.Scope{Tile: tile})
 	if id == "" {
@@ -544,9 +632,9 @@ func (b *Broker) namedSignIn(w http.ResponseWriter, r *http.Request, id, tile st
 		importRefusal(w, http.StatusNotImplemented, "", "sign-ins for imports aren't available on this xbind")
 		return ctx, false
 	}
-	p := auth.PrincipalOf(r)
-	if d, ok := b.AdminFrameDriver(p); ok {
-		p = d
+	p, ok := b.signInPerson(w, auth.PrincipalOf(r)) // only the callers the sign-in routes take (the review of 2026-12-07)
+	if !ok {
+		return ctx, false
 	}
 	sg, found := b.ImportSignIns.Get(id)
 	switch {
@@ -576,6 +664,7 @@ func (b *Broker) keepSignIn(r *http.Request, id, tile string) {
 	}
 	sg, err := b.ImportSignIns.Attach(id, tile, maker)
 	if err != nil {
+		slog.Warn("imports: a draft sign-in couldn't become its tile's", "signin", id, "tile", tile, "err", err)
 		return
 	}
 	b.publishSignIn(tile, &sg, maker)

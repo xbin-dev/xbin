@@ -172,6 +172,13 @@ func (b *Broker) apiImportsAttach(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !body.DryRun { // the draft is this request's from its start (gitauth Claim)
+		release, ok := b.claimSignIn(w, r, strings.TrimSpace(body.SignIn))
+		if !ok {
+			return
+		}
+		defer release()
+	}
 	done, ok := b.dialFor(w, r) // counted and bounded, as every dial a person makes (dialgate.go)
 	if !ok {
 		return
@@ -265,7 +272,12 @@ func (b *Broker) apiImportsAttach(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	keep = true // the plane's from here: it removes the stage if the deploy fails
-	// the draft its runs used is the tile's now (D296)
+	// the draft its runs used is the tile's now (D296); while a backend's
+	// deploy hasn't committed the import, the tile has none on record, and
+	// the store must not take it for a deleted tile's (ImportAttaching)
+	if !ans.Imported && strings.TrimSpace(body.SignIn) != "" {
+		b.importAttaching.Store(tile, true)
+	}
 	b.keepSignIn(r, strings.TrimSpace(body.SignIn), tile)
 	// The tile's files stay, and its manager links them to the repository's
 	// history from the tile's terminal next: that needs a repository there.
@@ -286,6 +298,7 @@ func (b *Broker) apiImportsAttach(w http.ResponseWriter, r *http.Request) {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 			defer cancel()
+			defer b.importAttaching.Delete(tile)
 			if ok, _, _ := plane.WaitImport(ctx, tile, ans.Deploy); ok {
 				b.kickImports()
 			} else if _, follows := b.ImportPlane.ImportOf(tile); !follows && b.ImportSignIns != nil && body.SignIn != "" {

@@ -56,7 +56,6 @@ const (
 	MaxWorkspace  = 200 // workspace sign-ins
 	MaxDrafts     = 20  // one maker's drafts at once
 	DraftLife     = time.Hour
-	maxFile       = 4 << 20
 	pqCheckEvery  = 24 * time.Hour // a host is asked again about post-quantum keys at most this often
 	useNoteEvery  = time.Minute    // lastUsedAt is written at most this often per sign-in
 	secretsLabel  = "imports/signins"
@@ -90,6 +89,13 @@ type SignIn struct {
 	LastUsedAt int64 `json:"lastUsedAt,omitempty"`
 	ExpiresAt  int64 `json:"expiresAt,omitempty"` // a draft's
 	CheckedAt  int64 `json:"checkedAt,omitempty"` // when its host was last asked about post-quantum keys
+	// what a list finds of it now (never kept in the file): Lost, its
+	// secret is gone (the vault was set up again since it was made);
+	// Broken, its record isn't one xbind wrote (check.go). Either way it
+	// isn't used, and Error says so in a sentence.
+	Lost   bool   `json:"lost,omitempty"`
+	Broken bool   `json:"broken,omitempty"`
+	Error  string `json:"error,omitempty"`
 }
 
 // Ref is the sign-in as gitsrc names it.
@@ -146,13 +152,20 @@ type Options struct {
 	Plaintext func() bool
 	// Now is the clock (nil: time.Now).
 	Now func() time.Time
+	// Imported reports whether tile has an import now (the plane's record
+	// of a registered tile): a tile sign-in whose tile hasn't is dropped
+	// whenever the store reads its file — one lookup per entry, never a
+	// walk — and by SweepTiles. nil: none is dropped so.
+	Imported func(tile string) bool
 }
 
 // Store is the workspace's sign-ins for imports.
 type Store struct {
 	o       Options
-	mu      sync.Mutex // every read and write of both files
+	mu      sync.Mutex // every read and write of both files, and what follows
 	secrets *vault.SealedMap
+	claims  map[string]bool // drafts a request is making a tile with now (Claim)
+	tiles   map[string]bool // the tiles with a sign-in, as the file was last read or written; nil: not yet
 }
 
 // New opens the store over o.Dir (made on the first write).
@@ -191,9 +204,17 @@ func words(err error) error {
 
 func (s *Store) path() string { return filepath.Join(s.o.Dir, metaName) }
 
-// read loads the file (s.mu held), drafts past their hour dropped: expired
-// reports whether any was, for the caller's next write.
-func (s *Store) read() (f file, expired []entry, err error) {
+// dropped is an entry read() dropped, and why.
+type dropped struct {
+	entry
+	why string
+}
+
+// read loads the file (s.mu held), dropped what is gone: drafts past their
+// hour (but one a request is making a tile with), and tile sign-ins whose
+// tile has no import any more (Options.Imported) — for the caller's next
+// write.
+func (s *Store) read() (f file, gone []dropped, err error) {
 	f = file{V: 1}
 	b, err := readBounded(s.path(), maxFile)
 	if os.IsNotExist(err) {
@@ -207,15 +228,23 @@ func (s *Store) read() (f file, expired []entry, err error) {
 	}
 	now := s.o.Now().UnixMilli()
 	kept := f.SignIns[:0]
+	s.tiles = map[string]bool{}
 	for _, e := range f.SignIns {
-		if e.Scope == ScopeDraft && e.ExpiresAt > 0 && now >= e.ExpiresAt {
-			expired = append(expired, e)
+		e.Lost, e.Broken, e.Error = false, false, "" // a list's findings, never the file's
+		switch {
+		case e.Scope == ScopeDraft && e.ExpiresAt > 0 && now >= e.ExpiresAt && !s.claims[e.ID]:
+			gone = append(gone, dropped{e, "expired"})
 			continue
+		case e.Scope == ScopeTile && s.o.Imported != nil && !s.o.Imported(e.Tile):
+			gone = append(gone, dropped{e, "its tile is gone, or follows no repository any more"})
+			continue
+		case e.Scope == ScopeTile:
+			s.tiles[e.Tile] = true
 		}
 		kept = append(kept, e)
 	}
 	f.SignIns = kept
-	return f, expired, nil
+	return f, gone, nil
 }
 
 // write saves the metadata (s.mu held), and drops from the secrets the
@@ -234,8 +263,12 @@ func (s *Store) write(f file) error {
 		return err
 	}
 	live := map[string]bool{}
+	s.tiles = map[string]bool{}
 	for _, e := range f.SignIns {
 		live[e.ID] = true
+		if e.Scope == ScopeTile {
+			s.tiles[e.Tile] = true
+		}
 	}
 	_ = s.sealed().Update(func(m map[string]string) {
 		for id := range m {
@@ -247,21 +280,35 @@ func (s *Store) write(f file) error {
 	return nil
 }
 
-// load is read, with expired drafts written away (s.mu held).
+// load is read, with what is gone written away (s.mu held).
 func (s *Store) load() (file, error) {
-	f, expired, err := s.read()
+	f, _, err := s.loadDropped()
+	return f, err
+}
+
+// loadDropped is load, and what it dropped.
+func (s *Store) loadDropped() (file, []SignIn, error) {
+	f, gone, err := s.read()
 	if err != nil {
-		return f, err
+		return f, nil, err
 	}
-	if len(expired) > 0 {
-		for _, e := range expired {
-			audit("expire", e.SignIn, "xbind")
-		}
-		if err := s.write(f); err != nil {
-			slog.Warn("imports: expired draft sign-ins couldn't be dropped", "err", err)
-		}
+	if len(gone) == 0 {
+		return f, nil, nil
 	}
-	return f, nil
+	out := make([]SignIn, 0, len(gone))
+	for _, g := range gone {
+		if g.why == "expired" {
+			audit("expire", g.SignIn, "xbind")
+		} else {
+			audit("drop", g.SignIn, "xbind", "why", g.why)
+		}
+		out = append(out, g.SignIn)
+	}
+	if err := s.write(f); err != nil {
+		slog.Warn("imports: sign-ins that are gone couldn't be dropped", "err", err)
+		return f, nil, nil
+	}
+	return f, out, nil
 }
 
 func newID() string {
@@ -483,21 +530,44 @@ func (s *Store) make(n NewSignIn, sg SignIn, knownHosts, secret string) (SignIn,
 		}
 		kept = append(kept, e)
 	}
+	if len(kept) >= MaxEntries {
+		return SignIn{}, refuse(409, "too-many", "this workspace keeps at most %d sign-ins for imports, and has as many: remove one first (an admin sees them all)", MaxEntries)
+	}
 	switch {
 	case n.Scope == ScopeWorkspace && count >= MaxWorkspace:
 		return SignIn{}, refuse(409, "too-many", "this workspace keeps at most %d sign-ins for imports: remove one first", MaxWorkspace)
 	case n.Scope == ScopeDraft && count >= MaxDrafts:
 		return SignIn{}, refuse(409, "too-many", "you keep at most %d sign-ins for imports that aren't a tile's yet: they go an hour after they are made, or remove one", MaxDrafts)
 	}
-	if err := words(s.sealed().Update(func(m map[string]string) {
+	ne := entry{SignIn: sg, KnownHosts: knownHosts}
+	if why := ne.broken(); why != "" {
+		if entryBytes(ne) > maxEntryBytes {
+			return SignIn{}, refuse(400, "too-large", "%s presented more host keys, or larger ones, than a sign-in keeps (%d KiB in all): it can't be kept", sg.Host, maxEntryBytes>>10)
+		}
+		return SignIn{}, refuse(400, "invalid", "the sign-in isn't one xbind keeps: %s", why)
+	}
+	update := func(m map[string]string) {
 		m[sg.ID] = secret
 		for _, e := range replaced {
 			delete(m, e.ID)
 		}
-	})); err != nil {
+	}
+	err = s.sealed().Update(update)
+	if errors.Is(err, vault.ErrMapUnreadable) {
+		// sealed under a vault set up again since (or damaged): its secrets
+		// are lost whatever is done, and the file is replaced rather than
+		// kept as a wall in front of every new sign-in (the review of
+		// 2026-12-07); the sign-ins that named them are listed as lost
+		slog.Warn("imports: the sign-ins' secrets can't be opened with this vault (it was set up again since they were kept): they are lost, and the file is replaced", "file", "data/imports/"+secretsName)
+		audit("secrets-lost", SignIn{}, n.Maker)
+		if err = s.sealed().Reset(); err == nil {
+			err = s.sealed().Update(update)
+		}
+	}
+	if err := words(err); err != nil {
 		return SignIn{}, err
 	}
-	f.SignIns = append(kept, entry{SignIn: sg, KnownHosts: knownHosts})
+	f.SignIns = append(kept, ne)
 	if err := s.write(f); err != nil {
 		return SignIn{}, err
 	}
@@ -538,10 +608,38 @@ func (s *Store) List(fl Filter) ([]SignIn, error) {
 		return nil, err
 	}
 	out := []SignIn{}
+	var held map[string]bool // the ids the secrets hold, when they can be read now
+	lostAll := false
 	for _, e := range f.SignIns {
-		if fl.match(e.SignIn) {
-			out = append(out, e.SignIn)
+		if !fl.match(e.SignIn) {
+			continue
 		}
+		sg := e.SignIn
+		if why := e.broken(); why != "" {
+			sg.Broken, sg.Error = true, why
+		} else {
+			if held == nil && !lostAll {
+				names, err := s.sealed().Names()
+				switch {
+				case errors.Is(err, vault.ErrMapUnreadable):
+					lostAll = true
+				case err == nil:
+					held = make(map[string]bool, len(names))
+					for _, n := range names {
+						held[n] = true
+					}
+				default:
+					held = map[string]bool{} // sealed, locked: nothing is known of the secrets, none is lost
+					for _, x := range f.SignIns {
+						held[x.ID] = true
+					}
+				}
+			}
+			if lostAll || !held[sg.ID] {
+				sg.Lost, sg.Error = true, lostWords
+			}
+		}
+		out = append(out, sg)
 	}
 	slices.SortStableFunc(out, func(a, b SignIn) int { return int(b.CreatedAt - a.CreatedAt) })
 	return out, nil
@@ -611,11 +709,73 @@ func (s *Store) Attach(id, tile, maker string) (SignIn, error) {
 	if err := s.write(f); err != nil {
 		return SignIn{}, err
 	}
+	delete(s.claims, id) // the tile's now: the request that claimed it is done with it
 	for _, o := range replaced {
 		audit("replace", o.SignIn, maker, "with", e.ID)
 	}
 	audit("attach", e.SignIn, maker)
 	return e.SignIn, nil
+}
+
+// Claim reserves the draft id for the one request that makes a tile with
+// it now (create, attach, settings), at that request's start: a second
+// request naming it while the first runs is refused (409, refusal
+// "signin") before it makes anything, and a claimed draft doesn't expire
+// under the request. → release, for a request that ends without the
+// draft becoming its tile's (Attach ends the claim itself). Only its maker
+// claims it.
+func (s *Store) Claim(id, maker string) (release func(), err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f, err := s.load()
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(f.SignIns, func(e entry) bool { return e.ID == id })
+	if i < 0 || f.SignIns[i].Scope != ScopeDraft || f.SignIns[i].Maker != maker {
+		return nil, ErrNotFound
+	}
+	if s.claims[id] {
+		return nil, refuse(409, "signin", "the sign-in %s is being used by another import being made right now: wait for it to end, or make another sign-in", id)
+	}
+	if s.claims == nil {
+		s.claims = map[string]bool{}
+	}
+	s.claims[id] = true
+	return func() {
+		s.mu.Lock()
+		delete(s.claims, id)
+		s.mu.Unlock()
+	}, nil
+}
+
+// SweepTiles drops the sign-ins of tiles that have no import any more
+// (Options.Imported): xbind saw a tile deleted, or a tile stop following.
+// It asks Imported once per tile the store knows has a sign-in and reads
+// nothing more while every one still has its import. → what went.
+func (s *Store) SweepTiles() []SignIn {
+	if s.o.Imported == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.tiles != nil {
+		all := true
+		for t := range s.tiles {
+			if !s.o.Imported(t) {
+				all = false
+				break
+			}
+		}
+		if all {
+			return nil
+		}
+	}
+	_, gone, err := s.loadDropped()
+	if err != nil {
+		slog.Warn("imports: the sign-ins of tiles that are gone couldn't be dropped", "err", err)
+	}
+	return gone
 }
 
 // TileGone drops tile's sign-ins: it stopped following its repository, or

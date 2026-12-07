@@ -1,7 +1,9 @@
 package broker
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -91,5 +93,53 @@ func TestOlderGitRoutesFollowTheHostRule(t *testing.T) {
 	}
 	if code, out := x.do(x.b.apiGitImport, "admin", "POST", "/git/import", `{"url":"`+url+`","path":"apps/site"}`); code != 200 || out["path"] != "apps/site" {
 		t.Errorf("a clone, allowed: %d %v", code, out)
+	}
+}
+
+// covers the review of 2026-12-07, finding 1 (c) — the older routes read
+// the host their rule judges with gitsrc.ReadHost, the imports' own reader:
+// an address it can't read (a stray "%", a host that ends in a number but
+// isn't an address written in full, more than one "@") is a 400 with its
+// sentence, before anything is dialed or made — the address dialed is the
+// one judged. What they took before stays: a credential in an https
+// address, http and git:// schemes, ports.
+func TestOlderGitRoutesRefuseWhatTheyCantRead(t *testing.T) {
+	x := newE2E(t)
+	x.src.PrivateHosts = nil
+	x.src.AllowHosts = func() []string { return nil }
+	site := x.git.Repo(t, "acme/site")
+	site.Commit(t, map[string]string{"index.html": "<h1>site</h1>\n"}, gittest.Msg("First"))
+	port := site.URL[strings.LastIndex(site.URL, ":")+1:]
+	port = port[:strings.IndexByte(port, '/')]
+	for _, u := range []string{
+		site.URL + "%zz",
+		"http://127.0.0.1:" + port + "/acme%zz/site.git",
+		"http://127.1:" + port + "/acme/site.git",
+		"http://2130706433:" + port + "/acme/site.git",
+		"git://0x7f000001/acme/site.git",
+		"a@b@127.0.0.1:acme/site.git",
+		"ssh://git@127.0.0.1/%zz",
+	} {
+		code, out := x.do(x.b.apiGitRemoteInfo, "admin", "GET", "/git/remote-info?url="+url.QueryEscape(u), "")
+		if code != 400 || !strings.Contains(fmt.Sprint(out["error"]), "xbind can't read the host") && !strings.Contains(fmt.Sprint(out["error"]), "write the address in full") {
+			t.Errorf("remote-info of %q: %d %v", u, code, out)
+		}
+		body, _ := json.Marshal(map[string]string{"url": u, "path": "apps/site"})
+		code, out = x.do(x.b.apiGitImport, "admin", "POST", "/git/import", string(body))
+		if code != 400 || !strings.Contains(fmt.Sprint(out["error"]), "xbind can't read the host") && !strings.Contains(fmt.Sprint(out["error"]), "write the address in full") {
+			t.Errorf("a clone of %q: %d %v", u, code, out)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(x.b.Reg.Root, "apps", "site")); !os.IsNotExist(err) {
+		t.Errorf("a refused clone made its path: %v", err)
+	}
+	if n := len(x.git.Requests()); n != 0 {
+		t.Fatalf("%d requests reached the repository's host", n)
+	}
+	// what they took before is read as before: a credential in an https
+	// address is no reason to refuse (the host rule answers for the host)
+	code, out := x.do(x.b.apiGitRemoteInfo, "admin", "GET", "/git/remote-info?url="+url.QueryEscape("https://user:tok@git.example.invalid:8443/acme/site.git"), "")
+	if code == 400 {
+		t.Errorf("a credential in an https address: %d %v", code, out)
 	}
 }

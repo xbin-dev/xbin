@@ -623,13 +623,22 @@ account xbind runs as has:
   from what it reaches**, so make it as narrow as the repositories people
   should import from.
 - **A tile's** (whoever may change that tile's import settings makes it) is
-  used for that tile's own look-ups, checks and installs alone, and only for
-  its repository's host. It goes when the tile stops following its
-  repository or a new tile is made at its path, and a newer one of the same
-  kind takes its place.
+  used for that tile's own look-ups, checks and installs alone — and the
+  look-up of its Source section's Change… form — and only for its
+  repository's host. It goes when the tile is deleted, stops following its
+  repository, or a new tile is made at its path, and a newer one of the
+  same kind takes its place.
 - **A draft** is yours, made in the import dialog (or `bx`) before the tile
-  exists: only you can name it, on the look-up and the import, and the
-  import makes it the tile's. One that no import took goes after an hour.
+  exists: only you can name it, on the look-up and the import, in your own
+  session (never from a tile's terminal, a coding agent or a tile's code),
+  and the import makes it the tile's. Two imports can't share one: the
+  second is refused while the first runs. One that no import took goes
+  after an hour.
+
+A workspace admin sees every sign-in of every scope (`GET
+/api/xbin/imports/signins?all=1`) and removes any. Who may read an imported
+tile and not change its import settings sees only that it has one, and of
+which kind — never the user name, the key or the sign-in's id.
 
 Which one a fetch uses is decided where git starts, from the address it
 dials: the tile's (or the draft named) when it is for that host and that
@@ -746,6 +755,30 @@ key is a file in a directory only xbind can read, in its runtime directory
 (memory-backed), removed when the fetch ends; whatever a crash left there
 is removed at the next start.
 
+**Where a token is while git runs.** git gets it in two environment
+variables of that one run, which its credential helper prints for the
+host: never in an argument, never in a file of git's. Without `--isolate`
+that is the environment of git's process, which the account xbind runs as
+(and root) can read while it runs. With `--isolate`, xbind hands a
+sandboxed run its environment through the run's launch file,
+`<runtime directory>/xbin-<id>/sbx/bx-spec-*.json`: mode 0600 in a 0700
+directory of the account xbind runs as, in its runtime directory (systemd's
+`RuntimeDirectory`, else `XDG_RUNTIME_DIR` — memory-backed — else the
+system's temporary directory), there from the run's start until it ends —
+at most 25 seconds for a look-up, 5 minutes for a fetch — and removed then;
+what a crash left there is removed at the next start. Should that directory
+go missing while xbind runs, the file is made in the system's temporary
+directory instead, with the same mode, and isn't swept there. Nothing but
+xbind's account (and root) can read it.
+
+**When the vault is set up again** (a new barrier: what it sealed before
+can't be opened any more), every sign-in's secret is lost: lists still show
+them, each marked `lost` with a sentence, a fetch that needs one says to
+make it again, and making a new one replaces the file the old secrets were
+in. A sign-in whose kept record isn't one xbind wrote — edited by hand, or
+damaged — is listed as `broken` and never used: xbind checks everything it
+reads back against the bounds it was made under.
+
 An address with a password in it is still refused: a token goes in a
 sign-in, never in the address.
 
@@ -772,7 +805,25 @@ host:
   git.example.com as it is (the workspace setting imports.allowHosts).`
 - an `ssh` source is fetched with the daemon's own key from the hosts that
   key was given to — an admin's provisioning — and is refused only when its
-  host is the server itself.
+  host is the server itself: a loopback address (`127.…`, `::1`, and
+  `localhost`) or an unspecified one (`0.0.0.0`, `::`, which Linux connects
+  to the server itself).
+- an address xbind can't read whole is refused with a sentence, never
+  dialed: a `%` that isn't followed by two hexadecimal digits (write `%25`),
+  more than one `@` before the host or an scp address's path (ssh takes the
+  host after the last one), a host that ends in a number but isn't an IPv4
+  address written in full — `127.1 is not a host name or an address: write
+  the address in full (as 127.0.0.1), or the host's name.` (`127.1`,
+  `2130706433`, `0x7f000001`, `0177.0.0.1` and `0` are what the system's
+  resolver reads as this server; the URL standard says the same of them) —
+  or a host with a `%` or a letter outside a–z (write a name's ASCII
+  `xn--…` form). One reader decides this for every rule: the dialogs, `bx`,
+  the daily checks and the Tile Manager's "from git" alike.
+- a host xbind's resolver finds no address for is refused where its git
+  would run on the server's own network — every ssh source, and https
+  without `--isolate`: `xbind can't find printer.local: check the address.
+  …`. A name only the server's own name service knows (an mDNS `.local`
+  name, a container's) is fetched once an admin allows it **by name**.
 - git follows no redirect. xbind follows a moved repository's itself, each
   hop under the same rule — a hop into this server's network is refused,
   saying the redirect named it (`<address> redirects to 10.0.0.5, which is
@@ -787,7 +838,12 @@ host:
   site-local range, and the reserved, benchmarking and documentation ranges
   are not public.
 - what the far end says is not shown: a server's own message (git prints
-  it as `remote: …`) is left out of every sentence and every record.
+  it as `remote: …`) is left out of every sentence and every record. Over
+  ssh nothing marks the far end's lines (a server's banner, what the
+  command on the far end writes), so there a line is shown only when it is
+  one git or the ssh client says itself — `Permission denied (publickey).`,
+  `Host key verification failed.`, a connection refused or timed out, and
+  the like — and ssh is told to print errors alone (no banner).
 
 **To import from a host on your own network**, a workspace admin allows
 that host:
@@ -815,8 +871,13 @@ An entry is one of, at most 64:
 |---|---|
 | `git.corp.example` | a source whose host is typed so (any case, any port) — not the names under it, and not another name that has the same address |
 | `*.corp.example` | the names under `corp.example`, not `corp.example` itself |
-| `10.0.0.5`, `fd00::5` | a source typed with that address, and a name whose every address is one listed |
-| `10.0.0.0/8`, `fd00::/8` | a source typed with an address in the range, and a name whose every address is in a listed range or address |
+| `10.0.0.5`, `fd00::5` | a source typed with that address — never a name that resolves to it |
+| `10.0.0.0/8`, `fd00::/8` | a source typed with an address in the range — never a name that resolves into it |
+
+A name is allowed by a name or `*.` entry alone: a name allowed because of
+what it resolved to when xbind looked would be resolved again by git a
+moment later, and could answer otherwise then. The one button of a refusal
+adds the name.
 
 An allowed host is fetched on the server's own network, whatever its
 addresses, and over http and git:// too: listing it is the admin's word that
@@ -841,10 +902,15 @@ connects to public addresses alone, whatever a name resolves to at that
 moment. Without `--isolate` there is no sandbox: xbind resolves the host
 first and refuses it when any of its addresses isn't public, and that is
 all — a name that answers differently a moment later gets through. Run
-xbind isolated where this matters. A name allowed for its addresses (an
-address or range entry) is checked the same way, when xbind looks, with or
-without `--isolate`: its git runs on the server's network and resolves the
-name again. An allowed name is trusted whatever it resolves to.
+xbind isolated where this matters. Either way, a run on the server's own
+network for a host no admin named — every one without `--isolate`, an
+allowed private host's under it — dials the addresses xbind checked, not
+what the name resolves to a moment later: git's https and http are given
+those addresses for the run, and an ssh run with a key xbind made connects
+to the checked address (with the account's own `~/.ssh` its configuration
+is left to name the host). git:// isn't pinned: it runs on the server's
+network only for a host an admin allowed. An allowed name is trusted
+whatever it resolves to.
 
 ## Backups, removal and other xbinds
 
