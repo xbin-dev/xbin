@@ -15,12 +15,17 @@
  * never its version), and someone who may not look a repository up a 401 or
  * 403; then the dialog is today's, byte for byte.
  *
- * Import from git: the Repository field looks the source up after 400 ms
- * of quiet and at once on Enter (a newer look-up replaces an older one's
- * answer; the field keeps the focus throughout), and shows what it found —
+ * Import from git: the Repository field looks the source up at once on a
+ * paste or Enter, and after 700 ms of quiet while a person types (a newer
+ * look-up replaces an older one's answer; the field keeps the focus
+ * throughout; import-model.js Lookup keeps it well inside what xbind lets a
+ * person ask, and asks again by itself after a 429), and shows what it found —
  * title, repository, folder, what it follows (a choice: the default branch,
  * version tags, a tag pinned), the version, backend, what it asks for — or
- * why not, under the field. Name and owner follow the blank tab's rules.
+ * why not, under the field — xbind's sentence whole; under a refusal of a
+ * private host a workspace admin also reads where they allow them, with a
+ * button that opens the admin console there (D293). Name and owner follow
+ * the blank tab's rules.
  * Enter with a tile found and a name imports (one act from paste to tile);
  * the dialog stays open, the Import button counting the seconds, until
  * xbind answers; then the tile is placed on the screen as a blank tile is
@@ -138,7 +143,11 @@ class BxImportTile extends LitElement {
     .mono { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); font-size: var(--bx-mono-size, 12px); }
     .err { display: flex; flex-direction: column; gap: 4px; }
     .err .l { display: flex; gap: 6px; align-items: baseline; }
+    .err .l > span { min-width: 0; overflow-wrap: anywhere; }
     .err bx-icon { margin-right: 0; flex: none; }
+    /* what follows a refusal: when xbind looks again, where an admin allows a private host */
+    .after { margin: 4px 0 0; padding-left: 22px; color: var(--bx-muted, #A3A6B6); overflow-wrap: anywhere; }
+    .after button { margin: 6px 0 0; }
     .card { margin: 12px 0 0; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); }
     .card.stale { opacity: .6; }
     .card .ct { padding: 6px 12px; font: var(--bx-font-title, 600 16px/22px "Instrument Sans", system-ui, sans-serif); border-bottom: 1px solid var(--bx-border, #33353F); overflow-wrap: anywhere; }
@@ -205,7 +214,8 @@ class BxImportTile extends LitElement {
     this._err = '';
     if (this._answer && this._answer.text !== this._text.trim()) this._answer = null;
     if (this._look.state === 'error') this._look = { state: 'idle' }; // what was said of the old text goes with it
-    this._lookup?.input(this._text);
+    // a paste (or a drop) asks at once; typing after a pause
+    this._lookup?.input(this._text, { paste: e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop' });
   }
 
   _fieldKeys(e) {
@@ -270,6 +280,23 @@ class BxImportTile extends LitElement {
     if (s?._create && s._create.tab === 'import') s._create = null;
   }
 
+  // under a refusal of a private host, for a workspace admin: where they
+  // allow them, and the admin console opened there (shell-route.js takes
+  // bx-open-tile); nothing for anyone else
+  _privateHost(text) {
+    const M = this._M, s = this.shell;
+    const line = M?.adminLine?.(text, !!s?._isAdmin);
+    if (!line) return nothing;
+    const P = M.PRIVATE_HOSTS, there = (s._components || []).some((c) => c.path === P.tile);
+    return html`<div class="after" data-admin-line>${line}
+      ${there ? html`<div><button type="button" data-act="open-admin" @click=${() => this._openAdmin()}>${P.open}</button></div>` : nothing}</div>`;
+  }
+  _openAdmin() {
+    const P = this._M.PRIVATE_HOSTS;
+    const ev = new CustomEvent('bx-open-tile', { cancelable: true, detail: { tile: P.tile, at: P.at } });
+    if (!window.dispatchEvent(ev)) this._close();
+  }
+
   _card() {
     const M = this._M, a = this._answer;
     if (!M || !a) return nothing;
@@ -302,7 +329,8 @@ class BxImportTile extends LitElement {
             ${look.state === 'busy' ? html`<span class="look" role="status"><bx-icon name="wait"></bx-icon><span class="sr">${M?.WORDS.lookup || 'Looking it up'}</span></span>` : nothing}
           </div>
           <p class="hint" id="src-hint">${HINT}</p>
-          ${lines.length ? html`<p class="err" role="alert" data-lookup-error>${lines.map((l) => html`<span class="l"><bx-icon name="error"></bx-icon><span>${l}</span></span>`)}</p>` : this._card()}
+          ${lines.length ? html`<p class="err" role="alert" data-lookup-error>${lines.map((l) => html`<span class="l"><bx-icon name="error"></bx-icon><span>${l}</span></span>`)}</p>
+            ${look.retryIn ? html`<p class="after" data-retry>${M.retryLine(look.retryIn)}</p>` : nothing}${this._privateHost(look.error)}` : this._card()}
           ${shown ? html`
             <label for="nm">Name</label>
             <input id="nm" name="name" .value=${this._name} ?readonly=${busy} @input=${(e) => { this._name = e.target.value; this._err = ''; }}
@@ -311,7 +339,7 @@ class BxImportTile extends LitElement {
                 ${o.opts.map((x) => html`<option value=${x.value} ?selected=${x.value === o.value}>${x.label}</option>`)}</select>`
               : o.fixed ? html`<p class="owner">Owner: ${o.label}.</p>` : nothing}
             <p class="msg upd">${M ? M.createSentence(this._defaults === undefined ? null : this._defaults, M.followOf(this._follow)) : ''}</p>` : nothing}
-          ${this._err ? html`<p class="err" role="alert" data-import-error><span class="l"><bx-icon name="error"></bx-icon><span>${this._err}</span></span></p>` : nothing}
+          ${this._err ? html`<p class="err" role="alert" data-import-error><span class="l"><bx-icon name="error"></bx-icon><span>${this._err}</span></span></p>${this._privateHost(this._err)}` : nothing}
           <div class="btns">
             <button type="button" title=${busy ? 'The import goes on: the tile appears in the sidebar when it is done.' : nothing} @click=${() => this._close()}>${busy ? 'Close' : 'Cancel'}</button>
             <button type="button" class="primary" data-act="import" ?disabled=${!found || busy || !this._name.trim()} @click=${() => this._import()}>${label}</button>

@@ -141,6 +141,18 @@ export function control(s, op, name, opts = {}) {
   return { enabled: true, why: '', kind: '' };
 }
 
+// resumeControl(s, Y, opts): resuming live reload onto Y. The caller's
+// resume is judged for the deployment live reload goes back to by default —
+// on an imported tile that never had live reload elsewhere, main, which the
+// import lock keeps (refusal "imported"); onto another deployment that is
+// that deployment's own question, its attach, as the daemon judges it and bx
+// asks it (D292). Every other answer stands for every deployment, as before.
+function resumeControl(s, Y, opts = {}) {
+  const rs = control(s, 'resume', null, opts);
+  if (rs.enabled || !Y || s?.caller?.can?.resume?.refusal !== 'imported') return rs;
+  return control(s, 'attach', Y, opts);
+}
+
 // Reload now adds the one reason that isn't a refusal: nothing changed since
 // the last target's checkpoint (unless its last deploy failed: then it retries).
 function reloadNowControl(s, f, opts) {
@@ -266,8 +278,9 @@ export function chipItems(s, opts = {}) {
       const rc = reloadNowControl(s, f, opts);
       items.push({ label: f.changed > 0 ? `${LABEL.reloadNow} · ${f.changed}` : LABEL.reloadNow, enabled: rc.enabled, hint: rc.why, op: 'reloadNow', title: reloadNowTip(f), icon: GLYPH.reloadNow });
       const rs = control(s, 'resume', null, opts);
-      const sub = resumeCandidates(s, f).map((Y) => ({ label: Y, enabled: rs.enabled, hint: rs.why, op: 'resume', deployment: Y, title: resumeTip(f, Y) }));
-      items.push({ label: LABEL.resume, enabled: sub.some((it) => it.enabled), hint: sub.length ? rs.why : (rs.why || `${f.primary} is protected: live reload can't attach to it.`), items: sub });
+      const sub = resumeCandidates(s, f).map((Y) => { const c = resumeControl(s, Y, opts); return { label: Y, enabled: c.enabled, hint: c.why, op: 'resume', deployment: Y, title: resumeTip(f, Y) }; });
+      const any = sub.some((it) => it.enabled);
+      items.push({ label: LABEL.resume, enabled: any, hint: sub.length ? (any ? '' : rs.why) : (rs.why || `${f.primary} is protected: live reload can't attach to it.`), items: sub });
     } else {
       const pc = control(s, 'pause', null, opts);
       items.push({ label: LABEL.pause, enabled: pc.enabled, hint: pc.why, op: 'pause', title: pauseTip(f.attached) });
@@ -290,7 +303,7 @@ export function chipItems(s, opts = {}) {
 // each judged as the operation it starts would be.
 export function branchOffers(s, opts = {}) {
   const f = facts(s);
-  return branch.offers(s, f, f.b, (op, name) => control(s, op, name, opts));
+  return branch.offers(s, f, f.b, (op, name) => (op === 'resume' ? resumeControl(s, name, opts) : control(s, op, name, opts)));
 }
 
 // resume onto: the last target first, then every other deployment, never a

@@ -3,7 +3,9 @@
 // HTTP server on 127.0.0.1 (an ephemeral port), serving the bare
 // repositories a pass builds with plain git under its own directory. xbind
 // reaches it as any smart-HTTP host — `http://127.0.0.1:<port>/acme/tiles`,
-// or a folder of it, `…/acme/tiles/calendar` — and a pass changes what it
+// or a folder of it, `…/acme/tiles/calendar` — once an admin allows imports
+// from private hosts (127.0.0.1 is this server itself: lib.js privateHosts,
+// D293) — and a pass changes what it
 // publishes (a commit, a release tag) with git on the machine, between its
 // steps, as a maintainer's CI would.
 //
@@ -15,6 +17,8 @@
 //   const repo = remote.repo('acme/tiles')     // a bare repository, HEAD main, and a work clone
 //   repo.commit({'calendar/xbin.json': '{…}'}, 'Add the calendar')   → the commit id
 //   repo.tag('calendar-v1.0.0')                // on the last commit, pushed
+//   const back = repo.breakFetch(commit)       // its root tree out of the bare repository: refs list, a fetch of it fails
+//   back()                                     // and in again
 //   repo.url  /  remote.url                    // http://127.0.0.1:<port>/acme/tiles  /  …:<port>
 //   remote.requests                            // [method, path] of each request
 //   await remote.close()                       // and its directory removed
@@ -69,6 +73,17 @@ class Repo {
   tag(name, commit) {
     git(this.work, 'tag', name, commit || 'HEAD');
     git(this.work, 'push', '-q', this.bare, `refs/tags/${name}`);
+  }
+  // breakFetch(commit) → put back: the commit's root tree moved out of the
+  // bare repository (a push of a few objects keeps them loose), so its refs
+  // still list and a fetch of it fails — a host whose fetches fail (D293's
+  // state.fetch); put back() moves it in again
+  breakFetch(commit) {
+    const tree = git(this.work, 'rev-parse', `${commit}^{tree}`);
+    const obj = path.join(this.bare, 'objects', tree.slice(0, 2), tree.slice(2));
+    if (!fs.existsSync(obj)) throw new Error(`breakFetch: ${tree} isn't a loose object of ${this.bare}`);
+    fs.renameSync(obj, `${obj}.away`);
+    return () => fs.renameSync(`${obj}.away`, obj);
   }
 }
 

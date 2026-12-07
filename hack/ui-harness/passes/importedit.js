@@ -13,11 +13,16 @@
 //      would): dev's row and page say "1 commit not in the repository" and
 //      name bx import upstream;
 //   5. a newer release installed on main: "the import is 1 version ahead",
-//      with the two commands to bring it in.
+//      with the two commands to bring it in;
+//   6. another imported tile given a deployment without live reload (qa):
+//      the live reload chip's Resume live reload on offers qa, enabled, and
+//      main disabled with the import lock's sentence (the caller's resume is
+//      judged for main; qa answers for itself, D292); resumed onto qa, qa
+//      follows a save and main doesn't.
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { URL, fs, login, closeCtx, settle, fr, waitFor, waitSel, openShell, usePersonalScreen, openTile, closeTile, checker, sleep, THEME } = require('../lib');
+const { URL, fs, login, privateHosts, closeCtx, settle, fr, waitFor, waitSel, openShell, usePersonalScreen, openTile, closeTile, checker, sleep, THEME } = require('../lib');
 const { ishot } = require('../import-fake');
 const { gitRemote } = require('../gitremote');
 
@@ -44,12 +49,14 @@ async function importEdit(browser) {
   const pn = (page, fn, arg) => fr(page, TILE, (f, t, a) => new Function('p', 'arg', `return (${a.fn})(p, arg)`)(f.deploy.panel(), a.arg), { fn: fn.toString(), arg: arg ?? null });
   const ed = (page, file) => fr(page, TILE, (f, t, p) => { const e = f.code.editor(p); return { open: e.open, text: e.text, save: e.save, writable: e.writable }; }, file);
   const shotWin = (page, name) => ishot(page.locator(`${sel} .pop`).first(), name);
+  const shotWin2 = (page, tile, name) => ishot(page.locator(`bx-frame[src="${tile}"] .pop`).first(), name);
   const git = (...a) => execFileSync('git', ['-C', path.join(WS, TILE), ...a], { env: { ...process.env, GIT_AUTHOR_NAME: 'Harness', GIT_AUTHOR_EMAIL: 'h@example.org', GIT_COMMITTER_NAME: 'Harness', GIT_COMMITTER_EMAIL: 'h@example.org' } }).toString();
   try {
     const repo = remote.repo('acme/tiles');
     repo.commit({ 'planner/xbin.json': '{\n  "title": "Planner"\n}\n', 'planner/index.html': INDEX('v1.0.0'), 'planner/notes.md': NOTES('v1.0.0') }, 'Planner 1.0.0');
     repo.tag('planner-v1.0.0');
     const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: 1440, height: 1000 } });
+    await privateHosts(ctx.request); // the repository is on 127.0.0.1 (D293)
     const api = (method, p, data) => ctx.request.fetch(`${URL}/api/xbin/${p}`, { method, ...(data ? { data } : {}) });
     const made = await api('POST', 'imports', { source: `${repo.url}/planner`, path: TILE });
     const mb = await made.json().catch(() => ({}));
@@ -141,6 +148,38 @@ async function importEdit(browser) {
 
     await fr(page, TILE, (f) => f.closeTerminal());
     await closeTile(page, TILE);
+
+    // 6. a deployment added without live reload: Resume live reload onto it, never onto main
+    const T2 = `${TILE}-qa`;
+    const made2 = await api('POST', 'imports', { source: `${repo.url}/planner`, path: T2 });
+    check(made2.ok(), `${T2} imported (${made2.status()})`);
+    const add = await api('POST', 'deployments/add', { tile: T2, deployment: 'qa' });
+    const ab = await add.json().catch(() => ({}));
+    check(add.ok() && !ab.state?.liveReload, `qa added without live reload (${add.status()} ${ab.error || ''} liveReload=${JSON.stringify(ab.state?.liveReload)})`);
+    const served2 = async (suffix = '') => { const r = await ctx.request.get(`${URL}/c/${T2}${suffix}/`); return r.ok() ? r.text() : ''; };
+    await openTile(page, T2);
+    await fr(page, T2, (f) => f.open('deployments'));
+    await fr(page, T2, (f) => { if (f.pop) f.setPop({ x: 40, y: 64, w: 1180, h: 780 }); });
+    const menu = await until(async () => {
+      const items = await fr(page, T2, (f) => f.deploy.chipItems());
+      return (items || []).find((it) => it.label === 'Resume live reload on' && (it.items || []).length) || null;
+    }, 20000);
+    const sub = Object.fromEntries((menu?.items || []).map((it) => [it.label, it]));
+    check(sub.qa?.enabled === true && sub.main?.enabled === false && /follows|repository/.test(sub.main?.hint || ''),
+      `the chip's Resume live reload on: qa enabled, main disabled with the lock's sentence (${JSON.stringify(menu?.items)})`);
+    const head = await until(async () => (await fr(page, T2, (f) => f.deploy.panel()?.header))?.menus?.resume || null, 10000);
+    check(head?.enabled === true && JSON.stringify(head.items) === JSON.stringify([['resume/qa', true]]), `the panel's header offers qa alone, enabled (${JSON.stringify(head)})`);
+    check(await fr(page, T2, (f) => f.deploy.chipAction('Resume live reload on/qa')), 'Resume live reload on qa is clicked');
+    if (await until(async () => ((await fr(page, T2, (f) => !!f.dialog)) ? 1 : null), 5000)) await fr(page, T2, (f) => { f.answerDialog('ok', {}); return true; });
+    const on = await until(async () => ((await fr(page, T2, (f) => f.deploy.state))?.liveReload === 'qa' ? 1 : null), 30000);
+    check(!!on, 'live reload is on qa');
+    fs.writeFileSync(path.join(WS, T2, 'index.html'), INDEX('v1.0.0').replace('From the repository', 'Saved for qa. From the repository'));
+    const qaShows = await until(async () => ((await served2('+qa')).includes('Saved for qa.') ? 1 : null), 30000);
+    check(!!qaShows, 'qa follows the save');
+    check(!(await served2()).includes('Saved for qa.'), 'main doesn\'t: it runs the import');
+    await shotWin2(page, T2, `sec-edit-resume-qa-${THEME}`);
+    await fr(page, T2, (f) => f.closeTerminal());
+    await closeTile(page, T2);
     await closeCtx(ctx, page);
 
     // a phone: dev's page, how the files stand, nothing wider than the screen

@@ -8,6 +8,12 @@
  *    version must have been seen first (the wait), and how often each
  *    import is checked — saved as each control changes (PUT
  *    /workspace-settings {imports}, the whole object);
+ *  - whether imports may come from private hosts — this server itself, its
+ *    own network (imports.privateHosts, D293; off by default): a switch of
+ *    its own, drawn when xbind's import-model.js has its words (an xbind
+ *    from before it has neither words nor key), saved alone (PUT {imports:
+ *    {privateHosts}}) — never with the defaults, which an xbind from before
+ *    it would refuse;
  *  - every imported tile the admin can see (GET /imports): its source, the
  *    version it runs and its state in a word or two, with Check (POST
  *    /imports/check) and, where the item says this admin may, Update now
@@ -19,7 +25,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { xbinApi as api, jbody, sandboxed } from '/vendor/bx-kit.js';
 import { base } from '../admin-css.js';
-import { importDefaults, importsRequest } from './settings-view.js';
+import { importDefaults, importsRequest, privateHostsRequest } from './settings-view.js';
 
 async function call(path) {
   const f = sandboxed() && window.xbin?.fetch ? window.xbin.fetch : fetch;
@@ -50,6 +56,8 @@ export class BxAdminImports extends LitElement {
     select { box-sizing: border-box; min-height: var(--bx-control-h); padding: 0 6px; font: inherit; color: var(--bx-text);
       background: var(--bx-panel); border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); }
     .form .sub { grid-column: 2; color: var(--bx-muted); font: var(--bx-font-meta); }
+    .form label.sw { display: inline-flex; gap: 8px; align-items: baseline; cursor: pointer; }
+    .form label.sw input { margin: 0; accent-color: var(--bx-accent); }
     .bad { display: flex; gap: 6px; align-items: baseline; color: var(--bx-danger); margin: 8px 0; }
     .said { color: var(--bx-muted); font: var(--bx-font-meta); min-height: 16px; }
     td .src { overflow-wrap: anywhere; }
@@ -100,6 +108,29 @@ export class BxAdminImports extends LitElement {
     this._busy = '';
   }
 
+  async _savePrivateHosts(on) {
+    const { path, body } = privateHostsRequest(on);
+    this._busy = 'defaults'; this._err = '';
+    try {
+      await api(path, jbody(body, 'PUT'));
+      this.dispatchEvent(new CustomEvent('bx-admin-notice', { bubbles: true, composed: true,
+        detail: on ? 'imports from private hosts are allowed' : 'imports come from public hosts only' }));
+      this.dispatchEvent(new CustomEvent('bx-admin-imports-saved', { bubbles: true, composed: true }));
+    } catch (e) { this._err = String(e?.message || e); }
+    this._busy = '';
+  }
+
+  // focusPrivateHosts(): the switch in view and focused (the console opened
+  // at #settings/imports) — once it is drawn: the words load first
+  focusPrivateHosts() { this._wantFocus = true; this.requestUpdate(); }
+  updated() {
+    const el = this._wantFocus && this.renderRoot.querySelector('[data-private-hosts]');
+    if (!el) return;
+    this._wantFocus = false;
+    el.scrollIntoView?.({ block: 'center' });
+    el.focus?.();
+  }
+
   async _post(what, tile, body) {
     this._busy = `${what}:${tile}`; this._err = ''; this._said = '';
     try {
@@ -129,6 +160,10 @@ export class BxAdminImports extends LitElement {
         <span><select id="every" ?disabled=${busy} @change=${(e) => this._saveDefaults({ every: e.target.value })}>
           ${M.choices(M.EVERY, d.every).map((o) => html`<option value=${o.value} ?selected=${o.selected}>${o.label}</option>`)}</select></span>
         <span class="sub">Each import is checked once in that time, at a moment of its own. A tile manager can give a tile its own setting.</span>
+        ${M.PRIVATE_HOSTS ? html`<span class="k" id="ph">Private hosts</span>
+          <label class="sw"><input type="checkbox" data-private-hosts aria-describedby="ph-says" .checked=${!!this.state?.imports?.privateHosts} ?disabled=${busy}
+            @change=${(e) => this._savePrivateHosts(e.target.checked)}><span>${M.PRIVATE_HOSTS.switch}</span></label>
+          <span class="sub" id="ph-says">${M.PRIVATE_HOSTS.says}</span>` : nothing}
       </div>
     </div>`;
   }

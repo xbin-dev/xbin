@@ -64,9 +64,9 @@ export function offers(s, base, f, ctl) {
   // nothing to offer: no branch in play, or the target takes this one this time (the user chose it)
   if (!speaks(s) || f.wtb === null || (!f.need && !f.related) || (f.other && f.wtb === f.other)) return [];
   const out = [], C = base.attached || base.last, w = f.wtb;
-  // attach is judged on its deployment; resume on the tile; an add for the branch as add
+  // attach is judged on its deployment; resume on the tile (on an imported tile, onto its deployment: deploy-state.js resumeControl); an add for the branch as add
   const item = (label, op, name, title, x = {}) => {
-    const c = op === 'attach' ? ctl('attach', name) : ctl(op === 'addFor' ? 'add' : op, null);
+    const c = op === 'attach' || op === 'resume' ? ctl(op, name) : ctl(op === 'addFor' ? 'add' : op, null);
     out.push({ label, enabled: c.enabled, hint: c.why, op, deployment: name, title, offer: true, ...x });
   };
   if (f.related && f.related !== base.attached) {

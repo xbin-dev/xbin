@@ -10,7 +10,10 @@
 //      changes — the repository's version identical to what main runs;
 //      Cancel changes nothing;
 //   3. a newer release whose files differ: "1 file differs", Show the
-//      difference (main against the version), Follow: the Source section,
+//      difference (main against the version); the repository moves on to
+//      another release before Follow is clicked: Follow is refused (409
+//      moved), nothing followed, the dialog looks again by itself and says
+//      so above What changes for the release named now (D293); Follow: the Source section,
 //      the chip, main runs the import, the work tree's row says it is not
 //      linked to the repository's history yet, with the two commands;
 //   4. Stop following: its question; the panel offers Resume live reload on
@@ -18,7 +21,7 @@
 //      ordinary tile again (no Source section, no chip).
 const os = require('os');
 const path = require('path');
-const { URL, fs, login, closeCtx, settle, fr, waitFor, openShell, usePersonalScreen, openTile, closeTile, checker, sleep, THEME } = require('../lib');
+const { URL, fs, login, privateHosts, closeCtx, settle, fr, waitFor, openShell, usePersonalScreen, openTile, closeTile, checker, sleep, THEME } = require('../lib');
 const { ishot } = require('../import-fake');
 const { gitRemote } = require('../gitremote');
 
@@ -55,6 +58,7 @@ async function importAttach(browser) {
   const shotWin = (page, name) => ishot(page.locator(`${sel} .pop`).first(), name);
   try {
     const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: 1440, height: 1000 } });
+    await privateHosts(ctx.request); // the repository is on 127.0.0.1 (D293)
     const made = await ctx.request.post(`${URL}/api/xbin/create`, { data: { path: TILE, title: 'Board' } });
     check(made.ok(), `${TILE} made, an ordinary tile (${made.status()})`);
     const own = filesOf(path.join(WS, TILE));
@@ -113,13 +117,24 @@ async function importAttach(browser) {
     check((await page.locator(`${sel} bx-import-follow pre.diff`).innerText()).includes('Released from the monorepo.'), 'the diff shows the line the release adds');
     await settle(page);
     await ishot(page, `real-attach-differs-${THEME}`, { fullPage: false });
+    // the repository moves on while the person reads: Follow is refused, the dialog looks again, they follow what they now see
+    repo.commit({ 'board/index.html': (own['index.html'] || '<h1>Board</h1>\n').replace(/<\/body>/i, '  <p>Released from the monorepo.</p>\n  <p>Now with columns.</p>\n</body>') }, 'Board 1.2.0: columns');
+    repo.tag('board-v1.2.0');
+    await fl(page, (d) => d.follow());
+    const moved = await until(async () => { const s = await fl(page, (d) => d.state); return s.moved && s.ready && s.version === 'board-v1.2.0' ? s : null; }, 60000);
+    check(moved?.moved === 'The repository moved on since you looked: it names board-v1.2.0 now, not board-v1.1.0. What changes below is for board-v1.2.0.',
+      `the repository moved on: Follow refused, the dialog looked again by itself and says so (${moved?.moved || JSON.stringify(await fl(page, (d) => d.state))})`);
+    check(!(await pn(page, (p) => p.imported)), 'nothing was followed: not a version the person saw');
+    check(moved?.changes[1] === '1 file differs from what main runs now.' && !moved.error, `What changes for the version named now (${moved?.changes[1]})`);
+    await settle(page);
+    await ishot(page, `sec-attach-moved-${THEME}`, { fullPage: false });
     await fl(page, (d) => d.follow());
     await waitFor(page, (t, s) => !!t.frameFor(s)?.testApi()?.deploy.panel()?.source()?.view, TILE, { timeout: 60000, label: 'the Source section' });
     check(!(await pn(page, (p) => p.follow())), 'the dialog is gone');
     const v = await pn(page, (p) => p.source().view);
-    check(v.rows.find((r) => r.id === 'version')?.text === 'board-v1.1.0' && v.rows.find((r) => r.id === 'follows')?.text === 'version tags board-v…', `the Source section: board-v1.1.0, following the release tags (${JSON.stringify(v.rows.map((r) => r.text))})`);
+    check(v.rows.find((r) => r.id === 'version')?.text === 'board-v1.2.0' && v.rows.find((r) => r.id === 'follows')?.text === 'version tags board-v…', `the Source section: board-v1.2.0, the version the person saw last, following the release tags (${JSON.stringify(v.rows.map((r) => r.text))})`);
     const chip = await until(async () => { const c = await fr(page, TILE, (f) => f.deploy.importChip); return c?.text === 'Imported' ? c : null; }, 15000);
-    check(chip?.version === 'board-v1.1.0', `the chip appears without a reload (${JSON.stringify(chip)})`);
+    check(chip?.version === 'board-v1.2.0', `the chip appears without a reload (${JSON.stringify(chip)})`);
     const served = await (await ctx.request.get(`${URL}/c/${TILE}/`)).text();
     check(served.includes('Released from the monorepo.'), 'main serves the repository\'s version');
     check(fs.readFileSync(path.join(WS, TILE, 'index.html'), 'utf8') === own['index.html'], 'the files here stay as they were');
@@ -151,7 +166,7 @@ async function importAttach(browser) {
     await fr(page, TILE, (f) => { f.answerDialog('ok', {}); return true; });
     await waitFor(page, (t, s) => !t.frameFor(s)?.testApi()?.deploy.panel()?.imported, TILE, { timeout: 30000, label: 'not imported any more' });
     const line = await until(async () => (await pn(page, (p) => p.detached)) || null, 10000);
-    check(line === 'main keeps running board-v1.1.0. Resume live reload to make this an ordinary tile again.', `the line beside Resume live reload (${line})`);
+    check(line === 'main keeps running board-v1.2.0. Resume live reload to make this an ordinary tile again.', `the line beside Resume live reload (${line})`);
     const head = await pn(page, (p) => p.header);
     const resume = (head?.actions || []).find((a) => /^resume/.test(a));
     check(!!resume, `the header offers Resume live reload (${JSON.stringify(head?.actions)})`);

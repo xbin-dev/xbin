@@ -31,7 +31,7 @@ export const short = (c) => String(c || '').slice(0, 7);
 export const versionText = (v) => (v?.tag ? String(v.tag) : short(v?.commit));
 const may = (c) => c === true || c?.ok === true;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-const ms = (at) => { const t = Date.parse(at); return Number.isFinite(t) ? t : NaN; };
+const ms = (at) => { const t = typeof at === 'number' ? at : Date.parse(at); return Number.isFinite(t) ? t : NaN; };
 
 // who(by): "user:ana" → "ana"; "xbind" stays; "owner" → "the owner"
 export function who(by) {
@@ -254,6 +254,14 @@ function versionOf(item, commit, tag) {
   return { commit, tag: tag || s?.tag || (f?.commit === commit ? f.tag : '') || '', subject: s?.subject || '' };
 }
 
+// installsAt(item) → ms: when the version waiting installs by itself — its
+// `next.installsAt`, or, while fetching for the tile fails (state.fetch,
+// D293), not before xbind fetches again; NaN when it doesn't by itself
+export function installsAt(item) {
+  const a = ms(item?.next?.installsAt), f = ms(item?.state?.fetch?.next);
+  return Number.isFinite(a) && Number.isFinite(f) ? Math.max(a, f) : a;
+}
+
 // stateOf(item, opts) → 'pinned' | 'held' | 'installing' | 'failed' | 'review' | 'available' | 'waiting' | 'checkFailed' | 'upToDate'.
 // opts.installing: an update being installed now ({commit?, phase?}: the
 // panel knows from the `imports` event and the primary's deploy); opts.now.
@@ -269,7 +277,7 @@ export function stateOf(item, opts = {}) {
   if (st.review?.commit && st.review.commit !== rec.current?.commit) return 'review';
   if (next?.commit && next.commit !== rec.current?.commit) {
     if (item.effective?.mode === 'notify') return 'waiting';
-    const t = ms(next.installsAt);
+    const t = installsAt(item);
     return Number.isFinite(t) && t > now ? 'available' : 'installing';
   }
   if (st.check?.error) return 'checkFailed';
@@ -287,10 +295,11 @@ function checkedText(item, now) {
 }
 
 // sourceView(item, opts) → what the Source section draws:
-//   {rows: [{id, label, parts, href?, subject?, sub?, title?, action?}],
-//    box: null | {kind, tone, title?, version?: {text, subject}, parts, sub?, phase?, actions: [{id, label, primary?, to?, commit?}]},
+//   {rows: [{id, label, parts, href?, subject?, sub?, title?, action?, tone?, hint?}],
+//    box: null | {kind, tone, title?, version?: {text, subject}, parts, sub?, phase?, hint?, actions: [{id, label, primary?, to?, commit?}]},
 //    more: [{id, label, to?}], note, said?}
-// opts: {now, installing, prev (the version the import ran before: {commit, tag?}), defaults}.
+// opts: {now, installing, prev (the version the import ran before: {commit, tag?}), defaults,
+// admin (the viewer is a workspace admin: a refusal of a private host says where they allow them)}.
 // A button the viewer may not use is absent; a viewer who manages nothing
 // reads `note` once instead.
 export function sourceView(item, opts = {}) {
@@ -315,6 +324,12 @@ export function sourceView(item, opts = {}) {
   const c = item.state?.check || {};
   rows.push({ id: 'checked', label: 'Checked', parts: [checkedText(item, now)], title: c.last ? exact(c.last) : '',
     ...(chk ? { action: { id: 'check', label: WORDS.check } } : {}) });
+  // fetching its versions fails (D293): xbind backs off until `next`; a fetch that goes through ends it
+  const f = item.state?.fetch;
+  if (f && (f.error || f.failures)) {
+    rows.push({ id: 'fetch', label: 'Fetching', tone: 'warn', parts: [`xbind couldn't fetch this repository: ${clause(f.error) || 'it didn\'t answer'}.`],
+      sub: f.next ? `It tries again ${inTime(f.next, now)}.` : '', title: f.next ? exact(f.next) : '', ...hintFor(f.error, opts) });
+  }
 
   const box = boxOf(item, kind, { now, upd, set, chk, opts });
   const more = [];
@@ -333,7 +348,7 @@ function boxOf(item, kind, { now, upd, set, chk, opts }) {
     case 'available': case 'waiting': {
       const v = versionOf(item, next.commit, next.tag), s = seenOf(item, next.commit);
       const first = s?.seen ? `First seen ${ago(s.seen, now)}.` : '';
-      const then = kind === 'waiting' ? 'It waits for you.' : `It installs by itself ${inTime(next.installsAt, now)}.`;
+      const then = kind === 'waiting' ? 'It waits for you.' : `It installs by itself ${inTime(installsAt(item), now)}.`;
       return { kind, tone: kind === 'waiting' ? 'warn' : 'info', title: WORDS.available, version: { text: versionText(v), subject: v.subject || '' },
         parts: [[first, then].filter(Boolean).join(' ')], title2: s?.seen ? exact(s.seen) : '',
         actions: [...(upd ? [{ id: 'update', label: WORDS.updateNow, primary: true, to: next.commit }] : []),
@@ -372,7 +387,8 @@ function boxOf(item, kind, { now, upd, set, chk, opts }) {
     }
     case 'checkFailed': {
       const c = st.check;
-      return { kind, tone: 'warn', parts: [`The last check failed ${ago(c.last, now) || 'just now'}: ${clause(c.error)}.${c.next ? ` Next try ${inTime(c.next, now)}.` : ''}`], actions: [] };
+      return { kind, tone: 'warn', parts: [`The last check failed ${ago(c.last, now) || 'just now'}: ${clause(c.error)}.${c.next ? ` Next try ${inTime(c.next, now)}.` : ''}`], actions: [],
+        ...hintFor(c.error, opts) };
     }
     default: return null;
   }
@@ -420,7 +436,7 @@ export function rollbackDialog(item, prev) {
 export function detachDialog(item) {
   const v = versionText(item?.import?.current);
   return { title: 'Stop following this repository',
-    message: `${item?.tile || 'The tile'} keeps running ${v} and stops updating. It becomes a tile you edit here. This can't be undone; import it again to follow the repository again.`,
+    message: `${item?.tile || 'The tile'} keeps running ${v} and stops updating. It becomes a tile you edit here. You can make it follow the repository again later with Follow a git repository in its Deploy panel.`,
     buttons: [{ label: 'Cancel', value: null }, { label: 'Stop following', value: 'ok', danger: true }] };
 }
 
@@ -476,7 +492,7 @@ export function adminState(item, now = Date.now()) {
     case 'held': return { text: 'Held', tone: '' };
     case 'failed': return { text: 'Failed', tone: 'danger' };
     case 'review': case 'waiting': return { text: 'Waiting for a person', tone: 'warn' };
-    case 'available': return { text: `Installs ${inTime(item.next.installsAt, now)}`, tone: 'info' };
+    case 'available': return { text: `Installs ${inTime(installsAt(item), now)}`, tone: 'info' };
     case 'installing': return { text: 'Installing', tone: 'info' };
     case 'checkFailed': return { text: 'Can\'t reach the repository', tone: 'warn' };
     default: return { text: 'Up to date', tone: 'ok' };
@@ -605,21 +621,47 @@ export function answerOf(r) {
   return { state: 'error', error: e, lines: String(e).split('\n').filter(Boolean) };
 }
 
-// Lookup: the create dialog's look-up as a person types. input(text) asks
-// after `delay` ms of quiet, now(text, ref) at once (Enter, a Follows
-// change); each newer look-up cancels the one before it, whose answer is
-// then never shown. A text that can't be an address is answered without a
-// request. onState({state: 'idle'|'busy'|'found'|'error', text, answer?, error?, lines?}).
-// get(text, ref, signal) → {status, body}.
-// A 429 (xbind asks people to look repositories up less often) is said as
-// xbind words it, and the look-up as one types waits until the time its
-// Retry-After names (else a minute) before it asks by itself again; Enter
-// and a Follows change are a person's own asks, and go at once.
-// get(...) may answer retryAfter (seconds, the header's value).
+// waitOf(r): the seconds a refusal asks a look-up to wait before it asks
+// again — a 429 (xbind counts a person's look-ups) or a 503 (it talks to as
+// many repositories as it does at once): its Retry-After, else its body's
+// retryAfter, else a minute (a 503: ten seconds); 0 for any other answer
+export function waitOf(r) {
+  if (r?.status !== 429 && r?.status !== 503) return 0;
+  const sec = Number(r.retryAfter ?? r.body?.retryAfter);
+  return Number.isFinite(sec) && sec > 0 ? Math.ceil(sec) : r.status === 429 ? 60 : 10;
+}
+// retryLine(n): what a dialog says under such a refusal while it waits to ask again by itself
+export const retryLine = (n) => `xbind looks again in ${Math.max(1, Math.ceil(n))} s.`;
+
+// What typing may ask by itself (D293): half of what xbind lets a person
+// ask (a burst of 12, one more every 5 s; docs/protocol/imports.md) — the
+// rest stays for a person's own asks: Enter, a paste, a Follows change, the
+// act itself.
+const TYPED_BURST = 6, TYPED_EVERY = 5000;
+
+// Lookup: a dialog's look-up of its Repository field (the create dialog,
+// Follow a git repository). xbind counts the look-ups a person makes, so
+// the field asks well inside that:
+//  - input(text, {paste}) — a paste (or a drop) asks at once; typing asks
+//    after `delay` ms of quiet, never per keystroke, and spends no more
+//    than TYPED_BURST look-ups at once and one more every TYPED_EVERY ms:
+//    past that typing waits its turn;
+//  - now(text, ref) asks at once (Enter, a Follows change);
+//  - each newer look-up cancels the one before it — its request aborted,
+//    which ends it in xbind too — and that one's answer is never shown;
+//  - a 429 or a 503 is said as xbind words it, and the field asks again by
+//    itself once the time the answer names has passed, unless something
+//    newer was asked meanwhile: the error's state carries retryIn
+//    (seconds), sent again each second as it counts down.
+// A text that can't be an address is answered without a request.
+// onState({state: 'idle'|'busy'|'found'|'error', text, answer?, error?, lines?, retryIn?}).
+// get(text, ref, signal) → {status, body, retryAfter?} (retryAfter: the
+// Retry-After header's value).
 export class Lookup {
-  constructor({ get, onState, delay = 400, timers = globalThis, now = () => Date.now() }) {
+  constructor({ get, onState, delay = 700, timers = globalThis, now = () => Date.now() }) {
     this.get = get; this.onState = onState; this.delay = delay; this.timers = timers; this.clock = now;
     this.gen = 0; this.timer = null; this.ctl = null; this.text = ''; this.quietUntil = 0;
+    this.tokens = TYPED_BURST; this.tokensAt = now();
   }
   _cancel() {
     this.gen++;
@@ -627,19 +669,29 @@ export class Lookup {
     try { this.ctl?.abort(); } catch { /* gone */ }
     this.ctl = null;
   }
-  input(text) {
+  // how long until typing may ask again: 0 while it has a look-up to spend
+  _typedWait() {
+    const t = this.clock();
+    this.tokens = Math.min(TYPED_BURST, this.tokens + (t - this.tokensAt) / TYPED_EVERY);
+    this.tokensAt = t;
+    return this.tokens >= 1 ? 0 : Math.ceil((1 - this.tokens) * TYPED_EVERY);
+  }
+  input(text, { paste = false } = {}) {
     this._cancel();
     this.text = String(text || '').trim();
     if (!this.text) { this.onState({ state: 'idle', text: '' }); return; }
-    const g = this.gen, wait = Math.max(this.delay, this.quietUntil - this.clock());
-    this.timer = this.timers.setTimeout(() => { this.timer = null; if (g === this.gen) this.now(this.text); }, wait);
+    const g = this.gen, quiet = Math.max(0, this.quietUntil - this.clock());
+    const wait = paste ? quiet : Math.max(this.delay, quiet, this._typedWait());
+    this.timer = this.timers.setTimeout(() => { this.timer = null; if (g === this.gen) this._ask(this.text, '', !paste); }, wait);
   }
-  async now(text, ref = '') {
+  now(text, ref = '') { return this._ask(text, ref, false); }
+  async _ask(text, ref, typed) {
     this._cancel();
     const t = this.text = String(text || '').trim(), g = this.gen;
     if (!t) { this.onState({ state: 'idle', text: '' }); return null; }
     const bad = addressProblem(t);
     if (bad) { const s = { state: 'error', text: t, error: bad, lines: [bad] }; this.onState(s); return s; }
+    if (typed) { this._typedWait(); this.tokens--; }
     this.ctl = typeof AbortController === 'function' ? new AbortController() : null;
     this.onState({ state: 'busy', text: t });
     let r;
@@ -649,13 +701,50 @@ export class Lookup {
     }
     if (g !== this.gen) return null; // a newer look-up replaced this one
     this.ctl = null;
-    if (r?.status === 429) { const sec = Number(r.retryAfter); this.quietUntil = this.clock() + (Number.isFinite(sec) && sec > 0 ? sec : 60) * 1000; }
-    const s = { ...answerOf(r), text: t };
+    const s = { ...answerOf(r), text: t }, wait = waitOf(r);
+    if (wait) {
+      this.quietUntil = this.clock() + wait * 1000;
+      s.retryIn = wait;
+      this._again(s, ref, wait);
+    }
     this.onState(s);
     return s;
   }
+  // _again(s, ref, n): the refused look-up asks again by itself in n s, the state counted down each second
+  _again(s, ref, n) {
+    const g = this.gen;
+    const tick = () => {
+      this.timer = null;
+      if (g !== this.gen) return;
+      if (--n <= 0) { this._ask(s.text, ref, false); return; }
+      this.onState({ ...s, retryIn: n });
+      this.timer = this.timers.setTimeout(tick, 1000);
+    };
+    this.timer = this.timers.setTimeout(tick, 1000);
+  }
   stop() { this._cancel(); }
 }
+
+// ---- refusals a dialog says more about (D293) ----
+
+// privateHost(text): a refusal of a source whose host isn't public — this
+// server itself, its own network — which a workspace admin may allow: its
+// sentence names the workspace setting (imports.privateHosts)
+export const privateHost = (text) => /\bimports\.privateHosts\b/.test(String(text || ''));
+// where a workspace admin allows them: the line under such a refusal, and
+// the admin console's place (its tile, the fragment of its Imported tiles section)
+export const PRIVATE_HOSTS = Object.freeze({
+  line: 'You can allow private hosts in the admin console, under workspace → settings → Imported tiles.',
+  open: 'Open the admin console there',
+  tile: 'tiles/admin',
+  at: 'settings/imports',
+  switch: 'Allow imports from private hosts',
+  says: 'When on, anyone who may import a tile can reach repositories on this server\'s own network (loopback, 10.x, 192.168.x and the like); it is off by default.',
+});
+// hintFor(text, opts): {hint} for a workspace admin under a refusal of a private host, else {}
+const hintFor = (text, opts) => (opts?.admin && privateHost(text) ? { hint: PRIVATE_HOSTS.line } : {});
+// adminLine(text, admin): the line itself, '' for anyone else or any other refusal
+export const adminLine = (text, admin) => hintFor(text, { admin }).hint || '';
 
 // ---- the work tree beside the import (D292: GET /imports?tile='s workTree) ----
 
@@ -710,6 +799,12 @@ export const FOLLOW = Object.freeze({
   // the act answered while a backend's deploy runs on (item null)
   deploying: 'xbind is deploying the repository\'s version to main. The tile follows the repository once that deploy goes through.',
 });
+
+// movedLine(was, now): Follow a git repository's line once the act was
+// refused because the repository names another version than the one shown
+// (409 moved, D293): the dialog looked again by itself, and says so above
+// What changes for the version it names now
+export const movedLine = (was, now) => `The repository moved on since you looked: it names ${now || 'another version'} now, not ${was || 'the one you saw'}. What changes below is for ${now || 'that version'}.`;
 
 // attachChanges(dry) → {lines: [string], diff: bool}: the "What changes"
 // block from the attach's dry run — what main runs from now on, whether the

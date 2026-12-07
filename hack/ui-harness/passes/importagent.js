@@ -27,7 +27,7 @@ const os = require('os');
 const path = require('path');
 const net = require('net');
 const { spawn, execFileSync } = require('child_process');
-const { fs, login, shot, checker, log, openShell, waitFor, tileFrame, sh } = require('../lib');
+const { fs, login, privateHosts, shot, checker, log, openShell, waitFor, tileFrame, sh } = require('../lib');
 const W = require('./wsagentpage');
 
 const DLG = 'bx-agent-changes';
@@ -75,6 +75,7 @@ async function importAgent(browser) {
   const folder = `agenda-${Date.now().toString(36).slice(-5)}`;
   const R = await serveRepo(folder);
   const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: 1280, height: 900 } });
+  await privateHosts(ctx.request); // the repository is on 127.0.0.1 (D293): an admin allows that first
   const call = W.caller(ctx);
   try {
     const ships = await W.shipped(call);

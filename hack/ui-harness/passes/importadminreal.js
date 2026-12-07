@@ -15,7 +15,7 @@
 // and the workspace's defaults put back as they were.
 const os = require('os');
 const path = require('path');
-const { URL, login, closeCtx, settle, fr, waitFor, waitSel, gotoTab, openShell, usePersonalScreen, openTile, closeTile, checker, sleep, THEME } = require('../lib');
+const { URL, login, privateHosts, closeCtx, settle, fr, waitFor, waitSel, gotoTab, openShell, usePersonalScreen, openTile, closeTile, checker, sleep, THEME } = require('../lib');
 const { ishot } = require('../import-fake');
 const { gitRemote } = require('../gitremote');
 
@@ -44,6 +44,7 @@ async function importAdminReal(browser) {
     repo.commit({ 'wiki/index.html': '<h1>Wiki</h1>\n', 'wiki/xbin.json': '{\n  "title": "Wiki"\n}\n' }, 'Wiki 1.0.0');
     repo.tag('wiki-v1.0.0');
     ({ ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: 1280, height: 1000 } }));
+    await privateHosts(ctx.request); // the repository is on 127.0.0.1 (D293)
     before = (await (await api('GET', 'workspace-settings')).json()).imports || null;
     check(!!before, `this xbind's settings carry the imports key (${JSON.stringify(before)})`);
     const made = await api('POST', 'imports', { source: `${repo.url}/wiki`, path: TILE });

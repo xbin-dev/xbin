@@ -67,6 +67,19 @@ async function login(browser, user, pass, ctxOpts = {}) {
   return { ctx, page };
 }
 
+// privateHosts(request, on): the workspace setting imports.privateHosts
+// (D293), as an admin sets it — request is a signed-in admin's
+// (ctx.request). Imports are fetched from public hosts unless it is on, and
+// the passes import from repositories of their own on 127.0.0.1 (gitremote.js,
+// a git daemon): each turns it on first, as an admin whose repositories live
+// on the server's own network does. → the value it had.
+async function privateHosts(request, on = true) {
+  const was = !!(await (await request.get(`${URL}/api/xbin/workspace-settings`)).json().catch(() => null))?.imports?.privateHosts;
+  const r = await request.put(`${URL}/api/xbin/workspace-settings`, { data: { imports: { privateHosts: !!on } } });
+  if (!r.ok()) throw new Error(`PUT /workspace-settings imports.privateHosts=${!!on}: ${r.status()} ${await r.text()}`);
+  return was;
+}
+
 // settle: two animation frames — lit has rendered whatever the last state
 // change queued. Use after a state mutation, before reading the DOM.
 const settle = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
@@ -220,4 +233,4 @@ const PICKERS = '.status';
 // those tiles skip on it rather than time out.
 const noGocryptfs = () => process.env.HARNESS_NO_GOCRYPTFS || '';
 
-module.exports = { pw, launch, URL, OUT, fs, sleep, log, THEME, themed, login, closeCtx, settle, sh, fr, waitFor, waitSel, openShell, usePersonalScreen, openTile, foldPrompts, closeTile, tileFrame, gotoTab, shot, shotEl, dumpSelects, checker, showPickers, PICKERS, noGocryptfs };
+module.exports = { pw, launch, URL, OUT, fs, sleep, log, THEME, themed, login, privateHosts, closeCtx, settle, sh, fr, waitFor, waitSel, openShell, usePersonalScreen, openTile, foldPrompts, closeTile, tileFrame, gotoTab, shot, shotEl, dumpSelects, checker, showPickers, PICKERS, noGocryptfs };

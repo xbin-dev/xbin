@@ -44,6 +44,7 @@ async function call(path) {
 export class BxAdminSettings extends WithRouter(LitElement) {
   static properties = {
     only: { type: String },     // one group's id ('' every group)
+    sub: { type: String },      // the hash's drill-in: 'imports' (#settings/imports) brings the Imported tiles section's private-hosts switch into view
     _state: { state: true },    // loadSettings() (null until loaded)
     _asking: { state: true },   // the key whose turn-on awaits confirmation
     _edges: { state: true },    // GET /partitions/edges' rows: null loading, undefined unavailable
@@ -80,6 +81,16 @@ export class BxAdminSettings extends WithRouter(LitElement) {
   }
   disconnectedCallback() { super.disconnectedCallback(); this._off?.(); }
   refresh() { this._load(); }
+  // #settings/imports (an import dialog's line under a refusal of a private
+  // host, D293): once drawn, the Imported tiles section's switch in view, once per arrival
+  updated(ch) {
+    if (ch.has('sub')) this._shown = false;
+    if (this.sub !== 'imports' || this._shown || !this._state?.imports) return;
+    const el = this.renderRoot.querySelector('bx-admin-imports');
+    if (!el?.focusPrivateHosts) return;
+    this._shown = true;
+    el.focusPrivateHosts();
+  }
 
   async _load() {
     try { this._state = await loadSettings(call); } catch (e) { this._fail(e); }

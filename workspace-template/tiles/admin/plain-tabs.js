@@ -23,7 +23,7 @@ export const PLAIN_TABS = {
   deployments: () => html`<bx-admin-deployments></bx-admin-deployments>`,
   branding: () => html`<bx-admin-branding></bx-admin-branding>`,
   nativeapp: () => html`<bx-admin-nativeapp></bx-admin-nativeapp>`,
-  settings: () => html`<bx-admin-settings></bx-admin-settings>`,
+  settings: (sub) => html`<bx-admin-settings .sub=${sub}></bx-admin-settings>`,
   terminals: () => html`<bx-admin-terminals></bx-admin-terminals>`,
   policies: () => html`<bx-admin-policies></bx-admin-policies>`,
   partitions: () => html`<bx-admin-partitions></bx-admin-partitions>`,

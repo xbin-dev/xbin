@@ -87,3 +87,29 @@ test('how the work tree stands to the import: on an editable deployment only', (
   assert.equal(DI.standing(onDev(), 'dev', false, view), null, 'not imported');
   assert.equal(DI.standing(onDev(), 'dev', true, null), null);
 });
+
+// D292: on an imported tile the caller's resume is judged for main, which the
+// import lock keeps; onto another deployment it is that deployment's attach
+test('Resume live reload on an imported tile: each deployment answers for itself, main stays locked', async () => {
+  const { chipItems } = await import('../web/deploy-state.js');
+  const LOCK = 'apps/crm follows github.com/acme/tiles/crm: its main runs what the repository publishes.';
+  const locked = { ok: false, why: LOCK, kind: 'policy', refusal: 'imported' };
+  const s = paused({
+    lastLiveReload: '', workTree: undefined,
+    caller: { level: 'admin', manager: true, humanSession: true, readOnly: false, can: { pause: { ok: true }, resume: locked, reloadNow: locked, add: { ok: true } } },
+    deployments: [mainPinned({ can: { open: { ok: true }, attach: locked } }), devLive({ liveReload: false, can: { open: { ok: true }, attach: { ok: true } } })],
+  });
+  const menu = chipItems(s, opts).find((it) => it.label === 'Resume live reload on');
+  assert.deepEqual(menu.items.map((it) => [it.deployment, it.enabled, it.hint]), [['main', false, LOCK], ['dev', true, '']]);
+  assert.equal(menu.enabled, true);
+  assert.equal(menu.hint, '');
+  // the panel's header offers dev alone (deploy-import.js leaves main out), enabled
+  const h = DI.header(panelHeader(s, opts), s, true);
+  const resume = h.actions.find((a) => a.id === 'resume');
+  assert.deepEqual(resume.items.map((x) => [x.id, x.enabled]), [['resume/dev', true]]);
+  assert.equal(resume.enabled, true);
+  // every other refusal stands for every deployment, as before
+  const other = { ...s, caller: { ...s.caller, can: { ...s.caller.can, resume: { ok: false, why: 'needs terminal-level access on apps/crm', kind: 'authority' } } } };
+  const m2 = chipItems(other, opts).find((it) => it.label === 'Resume live reload on');
+  assert.ok(m2.items.every((it) => !it.enabled && it.hint === 'needs terminal-level access on apps/crm') && !m2.enabled && m2.hint === 'needs terminal-level access on apps/crm');
+});

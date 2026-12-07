@@ -15,12 +15,13 @@
 //      the Source section and the chip follow from xbind's answers and
 //      `imports` events, and the page is the new version's;
 //   4. More → Roll back to the version before: its question, main back on
-//      it, Updates held (by admin); Resume updates; a check installs the
-//      release again;
+//      it, Updates held (by admin); Resume updates: xbind checks the
+//      repository at once by itself and installs the release again (no
+//      Check pressed); a Check after it finds nothing newer;
 //   5. a phone (390 px): the Source section in the window's sheet.
 const os = require('os');
 const path = require('path');
-const { URL, login, closeCtx, settle, sh, fr, waitFor, waitSel, openShell, usePersonalScreen, closeTile, tileFrame, checker, sleep, THEME } = require('../lib');
+const { URL, login, privateHosts, closeCtx, settle, sh, fr, waitFor, waitSel, openShell, usePersonalScreen, closeTile, tileFrame, checker, sleep, THEME } = require('../lib');
 const { ishot } = require('../import-fake');
 const { gitRemote } = require('../gitremote');
 
@@ -68,6 +69,7 @@ async function importJourney(browser) {
     const SOURCE = `${repo.url}/calendar`;
 
     const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: 1440, height: 1000 } });
+    await privateHosts(ctx.request); // the repository is on 127.0.0.1 (D293; the refusal before it is importRefusals')
     await openShell(page);
     await usePersonalScreen(page);
     const saved = await sh(page, (t) => t.openTiles.map((o) => ({ ...o })));
@@ -137,7 +139,6 @@ async function importJourney(browser) {
     const v2 = repo.commit({ 'calendar/index.html': PAGE('1.1.0') }, 'Calendar 1.1.0: weeks start on Monday');
     repo.tag('calendar-v1.1.0');
     await src(page, TILE, (s) => s.act('check'));
-    const checkedAt = Date.now();
     const said = await src(page, TILE, (s) => s.said);
     check(/^Checked: calendar-v1\.1\.0 is newer(\. Installing it\.|, and installed\.)$/.test(said), `the line after the check says what it started (${said})`);
     let sawInstalling = false;
@@ -176,11 +177,16 @@ async function importJourney(browser) {
     await src(page, TILE, (s) => s.act('resume'));
     const resumed = await until(async () => { const x = await view(page, TILE); return x && x.kind !== 'held' ? x : null; }, 30000);
     check(!!resumed && !(resumed.more || []).includes('Resume updates'), `Resume updates: no longer held (${resumed?.kind})`);
-    // a person's check within 30 s of the last one gets that one's answer (spec §4.1): past it, the repository is asked again
-    await sleep(Math.max(0, checkedAt + 31000 - Date.now()));
+    const resumedSaid = await src(page, TILE, (s) => s.said);
+    check(resumedSaid === 'Updates resumed. xbind is checking the repository now.', `the line after Resume (${resumedSaid})`);
+    // a resume checks the repository at once (D289): the newest release installs by itself, nobody presses Check
+    const again = await until(async () => { const x = await view(page, TILE); return row(x, 'version')?.text === 'calendar-v1.1.0' && x.kind === 'upToDate' ? x : null; }, 90000);
+    check(!!again && /by xbind\.$/.test(row(again, 'version')?.sub || ''), `after resuming, xbind installs the newest release again by itself (${row(again, 'version')?.sub})`);
+    check((await fr(page, TILE, (f) => f.deploy.importChip))?.version === 'calendar-v1.1.0', 'the chip follows');
+    // a Check right after it: the repository asked again (an act ends the shared answer), nothing newer
     await src(page, TILE, (s) => s.act('check'));
-    const again = await until(async () => { const x = await view(page, TILE); return row(x, 'version')?.text === 'calendar-v1.1.0' ? x : null; }, 90000);
-    check(!!again, 'after resuming, a check installs the newest release again');
+    const upToDate = await src(page, TILE, (s) => s.said);
+    check(upToDate === 'Checked: no newer version.', `a Check after it: up to date (${upToDate})`);
     check(v1 !== v2, 'two versions');
 
     // what another session does reaches this window through the imports events: held, then resumed, nothing reloaded by hand

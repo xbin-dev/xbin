@@ -33,6 +33,12 @@
  * words for its composer, unsent (bx-frame open({session: "new", draft})).
  * A link's session=new, or a tile page's, opens no session.
  *
+ * The shell's own pieces ask for a place as a link names one with the
+ * window event bx-open-tile {tile, at} (cancelable: taking it tells the
+ * asker this shell has it; {probe: true} only asks whether it would): the
+ * import dialogs' line under a refusal of a private host opens the admin
+ * console at its setting (D293). A tile the viewer doesn't list isn't taken.
+ *
  * The URL's grammar is route.js (pure: hack/shell-route.test.mjs); this is
  * the shell's ends of it: followRoute, routeUpdated and routeBar.
  */
@@ -64,10 +70,22 @@ export function followRoute(s) {
     s._routeWant = { screen: '', tile: d.tile, at: null, session: d.session, ...(fresh ? { fresh: true, draft: typeof d.draft === 'string' ? d.draft : '' } : {}) };
     s.requestUpdate();
   };
+  const onOpen = (e) => {
+    const d = e.detail ?? {};
+    if (!validTile(d.tile) || !s._components.some((c) => c.path === d.tile)) return;
+    e.preventDefault();
+    if (d.probe) return;
+    s._routeWant = { screen: '', tile: d.tile, at: d.at == null ? null : cleanAt(d.at) };
+    s.requestUpdate();
+  };
   addEventListener('popstate', onPop);
   addEventListener('bx-open-session', onSession);
+  addEventListener('bx-open-tile', onOpen);
   s.addEventListener('bx-location', onLoc);
-  return () => { removeEventListener('popstate', onPop); removeEventListener('bx-open-session', onSession); s.removeEventListener('bx-location', onLoc); };
+  return () => {
+    removeEventListener('popstate', onPop); removeEventListener('bx-open-session', onSession); removeEventListener('bx-open-tile', onOpen);
+    s.removeEventListener('bx-location', onLoc);
+  };
 }
 
 const ready = (s) => s._layoutLoaded && s._compsLoaded;

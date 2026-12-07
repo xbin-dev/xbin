@@ -6220,3 +6220,36 @@ here: cut from the old end, never reword.
     `templatemerge.go`'s three git runs were checked and left: none reads
     the index or runs a hook, and they run inside the person's own `git
     merge`, which has read that configuration already.
+  - **What people meet of it, in the shell, the window and the console.**
+    The routes now refuse what the UI used to send unasked, so the UI was
+    made to stay inside them rather than to explain more refusals. (1) A
+    dialog's look-up (`web/import-model.js` `Lookup`) asks at once on a
+    paste or Enter, after 700 ms of quiet while a person types (400 ms
+    let a slow typist make a look-up per key), and spends at most half of
+    the person's budget by itself — 6 at once, one more every 5 s, against
+    xbind's 12 and 5 s — so what they ask themselves still goes; a look-up
+    or a dry run superseded is aborted, which ends it in xbind and keeps
+    them under its two at a time. After a 429 or a 503 the dialog says
+    xbind's sentence and asks again by itself once `retryAfter` has
+    passed, the field unchanged — the act itself (Import, Follow) never
+    repeats on its own. (2) Follow's `409 moved` looks again — the card
+    and What changes for the version named now, a line saying the
+    repository moved on — and waits for the person: following what they
+    didn't see is what the binding was for. (3) A refusal of a private
+    host gets one line more for a workspace admin, where the switch is,
+    and a button to it: the shell takes a new window event,
+    `bx-open-tile {tile, at}` (cancelable; `{probe}` asks only), and
+    lands on `tiles/admin` at `#settings/imports` as a link does; an older
+    shell doesn't take it and the line stays words. Told apart by the
+    sentence naming `imports.privateHosts` — the routes answer
+    `refusal: "unreachable"` for it as for any host they can't reach.
+    (4) The console's switch is saved alone, `{imports: {privateHosts}}`:
+    an xbind from before it refuses a key it doesn't know, so the
+    defaults' PUT never carries it, and the switch is drawn only when
+    xbind's `import-model.js` has its words. (5) `state.fetch` is a
+    Fetching row, and a version waiting installs, as the item's state
+    reads, no sooner than `state.fetch.next` — `next.installsAt` alone
+    said "Installing…" for an hour. (6) Resume live reload on an imported
+    tile is judged per deployment when the caller-level refusal is the
+    lock's (`refusal: "imported"`, judged for `main`): that deployment's
+    own `attach`, as the daemon and `bx` (510212f80) judge it.
