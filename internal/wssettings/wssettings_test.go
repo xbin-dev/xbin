@@ -10,6 +10,14 @@ import (
 
 func ptr(b bool) *bool { return &b }
 
+// sw is the settings with these switches and the imports defaults.
+func sw(base, consent, confirm bool) Settings {
+	return Settings{BaseAutoUpdate: base, PartitionConsent: consent, CredentialResetConfirm: confirm, Imports: DefaultImports()}
+}
+
+// failSafe is s with imports as a file that can't be read leaves them.
+func failSafe(s Settings) Settings { s.Imports = importsFailSafe(); return s }
+
 // put writes a file the way an editor's save or an older xbind does —
 // atomically, so its stamp changes whatever its size and mtime.
 func put(t *testing.T, path, body string) {
@@ -91,7 +99,7 @@ func TestApplyPersists(t *testing.T) {
 	if _, st, err = s.Apply(Patch{CredentialResetConfirm: ptr(true)}); err != nil || !st.PartitionConsent || !st.CredentialResetConfirm {
 		t.Fatalf("a partial patch: %+v %v", st, err)
 	}
-	if st, _ = New(p).Load(); st != (Settings{true, true, true}) {
+	if st, _ = New(p).Load(); st != sw(true, true, true) {
 		t.Fatalf("didn't persist: %+v", st)
 	}
 	if got := (Patch{BaseAutoUpdate: ptr(false), CredentialResetConfirm: ptr(true)}).Keys(); strings.Join(got, ",") != "baseAutoUpdate,credentialResetConfirm" {
@@ -129,7 +137,7 @@ func TestUnreadableFile(t *testing.T) {
 		s, p, _ := newStore(t)
 		put(t, p, doc)
 		st, probs := s.Load()
-		if len(probs) != 3 || st != (Settings{false, true, true}) || !strings.Contains(probs.Of().Error(), "data/workspace-settings.json isn't a JSON object") {
+		if len(probs) != 4 || st != failSafe(sw(false, true, true)) || probs.Of(KeyImports) == nil || !strings.Contains(probs.Of().Error(), "data/workspace-settings.json isn't a JSON object") {
 			t.Fatalf("%q: %+v %v", doc, st, probs)
 		}
 		if s.BaseAutoUpdate() {
@@ -146,7 +154,7 @@ func TestUnreadableFile(t *testing.T) {
 	s, p, _ := newStore(t)
 	put(t, p, `{"baseAutoUpdate": "yes", "partitionConsent": true}`)
 	st, probs := s.Load()
-	if st != (Settings{false, true, false}) || len(probs) != 1 || probs.Of(KeyBaseAutoUpdate) == nil {
+	if st != sw(false, true, false) || len(probs) != 1 || probs.Of(KeyBaseAutoUpdate) == nil {
 		t.Fatalf("a bad baseAutoUpdate: %+v %v", st, probs)
 	}
 	if _, _, err := s.Apply(Patch{PartitionConsent: ptr(false)}); err == nil {
@@ -224,7 +232,7 @@ func TestImportPolicies(t *testing.T) {
 	old := `{"schema":1,"partitionConsent":true,"credentialResetConfirm":false}`
 	put(t, legacy, old)
 	st, probs := s.Load()
-	if st != (Settings{false, true, false}) || len(probs) != 0 {
+	if st != sw(false, true, false) || len(probs) != 0 {
 		t.Fatalf("after the import: %+v %v", st, probs)
 	}
 	k := keys(t, p)
@@ -254,7 +262,7 @@ func TestImportPolicies(t *testing.T) {
 	if err := os.Remove(legacy); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.Load(); got != (Settings{false, false, false}) {
+	if got, _ := s.Load(); got != sw(false, false, false) {
 		t.Fatalf("after the policies file went: %+v", got)
 	}
 }
@@ -295,7 +303,7 @@ func TestPoliciesFileForDowngrade(t *testing.T) {
 	if string(k["schema"]) != "2" || strings.Join(strings.Fields(string(k["futureSwitch"])), "") != `{"x":1}` || string(k["partitionConsent"]) != "true" || string(k["credentialResetConfirm"]) != "true" {
 		t.Fatalf("the policies file after a write: %s", read(t, legacy))
 	}
-	if st, probs := New(p).Load(); st != (Settings{false, true, true}) || len(probs) != 0 {
+	if st, probs := New(p).Load(); st != sw(false, true, true) || len(probs) != 0 {
 		t.Fatalf("a restarted store: %+v %v", st, probs)
 	}
 }
@@ -315,7 +323,7 @@ func TestDowngradeAndBack(t *testing.T) {
 }
 `)
 	up := New(p) // the upgrade back
-	if st, probs := up.Load(); st != (Settings{true, false, true}) || len(probs) != 0 {
+	if st, probs := up.Load(); st != sw(true, false, true) || len(probs) != 0 {
 		t.Fatalf("after the upgrade back: %+v %v", st, probs)
 	}
 	if string(keys(t, p)["credentialResetConfirm"]) != "true" {
@@ -326,7 +334,7 @@ func TestDowngradeAndBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	after := read(t, p)
-	if st, _ := New(p).Load(); st != (Settings{true, true, true}) || read(t, p) != after {
+	if st, _ := New(p).Load(); st != sw(true, true, true) || read(t, p) != after {
 		t.Fatalf("after a write: %+v; the settings file %s", st, read(t, p))
 	}
 }
@@ -341,7 +349,7 @@ func TestBrokenPoliciesFile(t *testing.T) {
 		put(t, p, `{"baseAutoUpdate": false}`)
 		put(t, legacy, doc)
 		st, probs := s.Load()
-		if st != (Settings{false, true, true}) || probs.Of(KeyBaseAutoUpdate) != nil ||
+		if st != sw(false, true, true) || probs.Of(KeyBaseAutoUpdate) != nil ||
 			!strings.Contains(probs.Of(KeyPartitionConsent, KeyCredentialResetConfirm).Error(), "data/"+PoliciesFile) {
 			t.Fatalf("%q: %+v %v", doc, st, probs)
 		}
@@ -352,7 +360,7 @@ func TestBrokenPoliciesFile(t *testing.T) {
 			t.Fatalf("%q: a file changed", doc)
 		}
 		put(t, legacy, `{"partitionConsent":true}`)
-		if st, probs := s.Load(); st != (Settings{false, true, false}) || len(probs) != 0 {
+		if st, probs := s.Load(); st != sw(false, true, false) || len(probs) != 0 {
 			t.Fatalf("%q fixed: %+v %v", doc, st, probs)
 		}
 	}
@@ -361,11 +369,11 @@ func TestBrokenPoliciesFile(t *testing.T) {
 	s, p, legacy := newStore(t)
 	put(t, p, `{broken`)
 	put(t, legacy, `{"partitionConsent":false,"credentialResetConfirm":false}`)
-	if st, _ := s.Load(); st != (Settings{false, true, true}) || read(t, p) != `{broken` {
+	if st, _ := s.Load(); st != failSafe(sw(false, true, true)) || read(t, p) != `{broken` {
 		t.Fatalf("a broken settings file: %+v %s", st, read(t, p))
 	}
 	put(t, p, `{}`)
-	if st, probs := s.Load(); st != (Settings{true, false, false}) || len(probs) != 0 || keys(t, p)[keyPoliciesSum] == nil {
+	if st, probs := s.Load(); st != sw(true, false, false) || len(probs) != 0 || keys(t, p)[keyPoliciesSum] == nil {
 		t.Fatalf("fixed: %+v %v %s", st, probs, read(t, p))
 	}
 }

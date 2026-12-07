@@ -10,6 +10,8 @@
 //     tile reaches a person's data only with their consent;
 //     credentialResetConfirm — an admin-set credential for someone who
 //     holds partitions waits for them. Both off by default.
+//   - imported tiles (D289): imports — {mode, wait, every}, the update
+//     policy of every imported tile that doesn't set its own (imports.go).
 //
 // Each setting has a default for when its key is absent, so a missing (or
 // empty) file is every default. A write replaces only the keys it sets and
@@ -89,20 +91,23 @@ const (
 
 // Settings is the effective settings: the file's, defaults filled in.
 type Settings struct {
-	BaseAutoUpdate         bool `json:"baseAutoUpdate"`
-	PartitionConsent       bool `json:"partitionConsent"`
-	CredentialResetConfirm bool `json:"credentialResetConfirm"`
+	BaseAutoUpdate         bool           `json:"baseAutoUpdate"`
+	PartitionConsent       bool           `json:"partitionConsent"`
+	CredentialResetConfirm bool           `json:"credentialResetConfirm"`
+	Imports                ImportDefaults `json:"imports"`
 }
 
 // Defaults is what a missing key means.
-func Defaults() Settings { return Settings{BaseAutoUpdate: true} }
+func Defaults() Settings { return Settings{BaseAutoUpdate: true, Imports: DefaultImports()} }
 
 // Patch is a partial update: each present key replaces its setting, an
-// absent one leaves it alone.
+// absent one leaves it alone. Imports is merged field by field: each
+// non-empty field replaces its value (Validate first).
 type Patch struct {
-	BaseAutoUpdate         *bool `json:"baseAutoUpdate"`
-	PartitionConsent       *bool `json:"partitionConsent"`
-	CredentialResetConfirm *bool `json:"credentialResetConfirm"`
+	BaseAutoUpdate         *bool           `json:"baseAutoUpdate"`
+	PartitionConsent       *bool           `json:"partitionConsent"`
+	CredentialResetConfirm *bool           `json:"credentialResetConfirm"`
+	Imports                *ImportDefaults `json:"imports"`
 }
 
 // Setting describes one setting.
@@ -150,13 +155,16 @@ func Keys(group string) []string {
 // Empty reports a patch that sets nothing.
 func (p Patch) Empty() bool { return len(p.Keys()) == 0 }
 
-// Keys is the keys p sets, in settings order.
+// Keys is the keys p sets, in settings order (imports last).
 func (p Patch) Keys() []string {
 	var out []string
 	for _, st := range all {
 		if st.In(p) != nil {
 			out = append(out, st.Key)
 		}
+	}
+	if p.Imports != nil {
+		out = append(out, KeyImports)
 	}
 	return out
 }
@@ -165,13 +173,18 @@ func (p Patch) Keys() []string {
 // named (never the host's path). Empty when every setting reads.
 type Problems map[string]string
 
-// Of is the first problem among keys (in settings order; any setting when
-// none is named), or nil.
+// Of is the first problem among keys (in settings order; any switch when
+// none is named), or nil. KeyImports counts only when named: a guard over
+// "any setting" (Apply's, the admins' alert) is about the switches, and a
+// write that sets imports drops only its fields that can't be read.
 func (p Problems) Of(keys ...string) error {
 	for _, st := range all {
 		if why, bad := p[st.Key]; bad && (len(keys) == 0 || contains(keys, st.Key)) {
 			return errors.New(why)
 		}
+	}
+	if why, bad := p[KeyImports]; bad && contains(keys, KeyImports) {
+		return errors.New(why)
 	}
 	return nil
 }
@@ -247,9 +260,10 @@ func (s *Store) Load() (Settings, Problems) {
 	}
 	cur := s.resolveLocked(d)
 	if msg := fmt.Sprint(d.probs); len(d.probs) > 0 && msg != s.logged {
-		slog.Warn("workspace settings: a setting can't be read; it takes its fail-safe value (base auto-update off, a partitioned tiles' switch its last value or on)",
+		slog.Warn("workspace settings: a setting can't be read; it takes its fail-safe value (base auto-update off, a partitioned tiles' switch its last value or on, imported tiles' updates wait for a person)",
 			"file", s.path, "problems", msg, KeyBaseAutoUpdate, cur.BaseAutoUpdate,
-			KeyPartitionConsent, cur.PartitionConsent, KeyCredentialResetConfirm, cur.CredentialResetConfirm)
+			KeyPartitionConsent, cur.PartitionConsent, KeyCredentialResetConfirm, cur.CredentialResetConfirm,
+			KeyImports, cur.Imports.Mode)
 		s.logged = msg
 	} else if len(d.probs) == 0 {
 		s.logged = ""
@@ -282,6 +296,13 @@ func (s *Store) Apply(p Patch) (old, cur Settings, err error) {
 		return d.vals, d.vals, fmt.Errorf("%w — not overwritten; fix or remove it by hand", err)
 	}
 	old, cur = d.vals, d.vals
+	if p.Imports != nil {
+		raw, imp, err := mergeImports(d.raw[KeyImports], *p.Imports)
+		if err != nil {
+			return old, old, err
+		}
+		d.raw[KeyImports], cur.Imports = raw, imp
+	}
 	mirror := false
 	for _, st := range all {
 		if v := st.In(p); v != nil {
@@ -327,6 +348,10 @@ func (d *doc) fail(group, why string) {
 			d.probs[st.Key] = why
 		}
 	}
+	if group == "" {
+		d.probs[KeyImports] = why
+		d.vals.Imports = importsFailSafe()
+	}
 }
 
 // readLocked reads the settings file and, when it reads cleanly, imports a
@@ -344,7 +369,13 @@ func (s *Store) readLocked() doc {
 			d.probs[st.Key] = fmt.Sprintf("%s: %s", rel(s.path), why)
 		}
 	}
-	if len(d.probs) == 0 {
+	// imports' problem stays its own: it doesn't hold back the import of the
+	// switches below, which reads only theirs
+	var impWhy string
+	if d.vals.Imports, impWhy = readImports(raw); impWhy != "" {
+		d.probs[KeyImports] = fmt.Sprintf("%s: %s", rel(s.path), impWhy)
+	}
+	if len(d.probs) == 0 || len(d.probs) == 1 && impWhy != "" {
 		s.importLocked(&d)
 	}
 	return d

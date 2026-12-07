@@ -3,8 +3,9 @@ package server
 // The workspace settings (D175, D180): the workspace-wide switches an admin
 // sets from the admin console's workspace → settings tab or `bx settings`,
 // held by internal/wssettings in data/workspace-settings.json, grouped by
-// topic — terminals (baseAutoUpdate) and partitioned tiles
-// (partitionConsent, credentialResetConfirm; PD-55).
+// topic — terminals (baseAutoUpdate), partitioned tiles
+// (partitionConsent, credentialResetConfirm; PD-55) and imported tiles'
+// update defaults (imports: {mode, wait, every}; D289).
 //
 //   - GET /workspace-settings: any signed-in principal reads the terminals'
 //     settings; the partitioned tiles' switches only admins and people
@@ -74,6 +75,13 @@ func settingsView(cur wssettings.Settings, probs wssettings.Problems, partitions
 			errs[st.Key] = why
 		}
 	}
+	v[wssettings.KeyImports] = cur.Imports
+	if why, bad := probs[wssettings.KeyImports]; bad {
+		if !admin {
+			why = "can't be read; an admin must fix it (the admins' alerts say how)"
+		}
+		errs[wssettings.KeyImports] = why
+	}
 	if why, bad := probs[wssettings.KeyBaseAutoUpdate]; bad {
 		v["error"] = why
 	}
@@ -96,9 +104,10 @@ func (s *Server) apiWorkspaceSettingsGet(w http.ResponseWriter, r *http.Request)
 }
 
 // apiWorkspaceSettingsPut: admin. {baseAutoUpdate?, partitionConsent?,
-// credentialResetConfirm?: bool} — each present key replaces its setting,
-// an absent one is left alone, an unknown one is refused; the file's other
-// keys are kept. → the full view.
+// credentialResetConfirm?: bool, imports?: {mode?, wait?, every?}} — each
+// present key replaces its setting (imports: each field it names), an
+// absent one is left alone, an unknown one or a value out of its bounds is
+// refused; the file's other keys are kept. → the full view.
 func (s *Server) apiWorkspaceSettingsPut(w http.ResponseWriter, r *http.Request) {
 	if !s.settingsAdmin(r) {
 		apiErr(w, http.StatusForbidden, "admin only — needs the xbin:admin capability (docs/auth.md)")
@@ -111,7 +120,11 @@ func (s *Server) apiWorkspaceSettingsPut(w http.ResponseWriter, r *http.Request)
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 	var p wssettings.Patch
 	if err := DecodeJSON(r, &p); err != nil || p.Empty() {
-		apiErr(w, http.StatusBadRequest, "need {baseAutoUpdate?, partitionConsent?, credentialResetConfirm?: bool} with at least one key")
+		apiErr(w, http.StatusBadRequest, "need {baseAutoUpdate?, partitionConsent?, credentialResetConfirm?: bool, imports?: {mode?, wait?, every?}} with at least one key")
+		return
+	}
+	if err := p.Validate(); err != nil {
+		apiErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	cur, ok := s.applySettings(w, r, p)
@@ -139,6 +152,9 @@ func (s *Server) applySettings(w http.ResponseWriter, r *http.Request, p wssetti
 		args = append(args, st.Key, fmt.Sprintf("%t→%t", st.Of(old), st.Of(cur)))
 		partitions = partitions || (st.Group == wssettings.GroupPartitions && st.In(p) != nil)
 	}
+	if p.Imports != nil {
+		args = append(args, wssettings.KeyImports, fmt.Sprintf("%+v→%+v", old.Imports, cur.Imports))
+	}
 	slog.Info("audit", args...)
 	if s.Hub != nil {
 		// Every socket hears it (tile frames too), so it carries what every
@@ -146,6 +162,7 @@ func (s *Server) applySettings(w http.ResponseWriter, r *http.Request, p wssetti
 		// client re-reads GET for the rest. Open terminal windows re-read
 		// /ws/term/env on it.
 		ev := settingsView(cur, nil, false, false)
+		delete(ev, wssettings.KeyImports) // the event keeps its shape; changed names it, GET has it
 		ev["changed"] = p.Keys()
 		s.Hub.Publish(events.Event{Type: "workspace-settings", Data: ev})
 		if partitions { // what clients older than D180 follow (PD-55)

@@ -35,7 +35,7 @@ func TestWorkspaceSettingsRoutes(t *testing.T) {
 	}
 	const api = "/api/xbin/workspace-settings"
 
-	if c, b := do(bob, "GET", api, ""); c != 200 || b != `{"baseAutoUpdate":true,"credentialResetConfirm":false,"partitionConsent":false}` {
+	if c, b := do(bob, "GET", api, ""); c != 200 || b != `{"baseAutoUpdate":true,"credentialResetConfirm":false,"imports":{"mode":"auto","wait":"0s","every":"24h"},"partitionConsent":false}` {
 		t.Fatalf("a fresh workspace: %d %s", c, b)
 	}
 	if c, b := do(alice, "GET", "/ws/term/env?cwd=apps/x", ""); c != 200 || !strings.Contains(b, `"baseAutoUpdate":true`) {
@@ -49,14 +49,15 @@ func TestWorkspaceSettingsRoutes(t *testing.T) {
 	if err := os.WriteFile(file, []byte(`{"newerKey":{"x":1}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range []string{`{}`, `{"baseAutoUpdate":"no"}`, `{"newerKey":1}`, `{"schema":1}`, `nope`} {
+	for _, bad := range []string{`{}`, `{"baseAutoUpdate":"no"}`, `{"newerKey":1}`, `{"schema":1}`, `nope`,
+		`{"imports":{}}`, `{"imports":{"mode":"sometimes"}}`, `{"imports":{"wait":"-1h"}}`, `{"imports":{"every":"10m"}}`, `{"imports":{"later":1}}`, `{"imports":"auto"}`} {
 		if c, b := do(alice, "PUT", api, bad); c != 400 {
 			t.Fatalf("PUT %s: %d %s", bad, c, b)
 		}
 	}
 	ch, cancel := s.Hub.Subscribe(func(e events.Event) bool { return e.Type == "workspace-settings" || e.Type == "policies" })
 	defer cancel()
-	if c, b := do(alice, "PUT", api, `{"baseAutoUpdate":false}`); c != 200 || b != `{"baseAutoUpdate":false,"credentialResetConfirm":false,"partitionConsent":false}` {
+	if c, b := do(alice, "PUT", api, `{"baseAutoUpdate":false}`); c != 200 || b != `{"baseAutoUpdate":false,"credentialResetConfirm":false,"imports":{"mode":"auto","wait":"0s","every":"24h"},"partitionConsent":false}` {
 		t.Fatalf("PUT off: %d %s", c, b)
 	}
 	// published before the answer: open terminal windows re-read /ws/term/env
@@ -71,6 +72,20 @@ func TestWorkspaceSettingsRoutes(t *testing.T) {
 	}
 	if c, b := do(alice, "GET", "/ws/term/env?cwd=apps/x", ""); c != 200 || !strings.Contains(b, `"baseAutoUpdate":false`) {
 		t.Fatalf("/ws/term/env after off: %d %s", c, b)
+	}
+	// the imported tiles' defaults (D289): the fields named, the rest kept;
+	// the event names the key without its value
+	if c, b := do(alice, "PUT", api, `{"imports":{"mode":"notify","wait":"72h0m0s"}}`); c != 200 || !strings.Contains(b, `"imports":{"mode":"notify","wait":"72h","every":"24h"}`) {
+		t.Fatalf("PUT imports: %d %s", c, b)
+	}
+	if got := drain(ch); len(got) != 1 || mustJSONString(got[0].Data) != `{"baseAutoUpdate":false,"changed":["imports"]}` {
+		t.Fatalf("the events of an imports write: %+v", got)
+	}
+	if c, b := do(alice, "PUT", api, `{"imports":{"wait":"1d"}}`); c != 400 || !strings.Contains(b, "wait must be a duration from 0s to 720h") {
+		t.Fatalf("PUT a bad wait: %d %s", c, b)
+	}
+	if c, b := do(bob, "GET", api, ""); c != 200 || !strings.Contains(b, `"imports":{"mode":"notify","wait":"72h","every":"24h"}`) {
+		t.Fatalf("GET after imports: %d %s", c, b)
 	}
 	// a partitioned tiles' switch: the same route, and the `policies` event
 	// clients older than D180 follow; the event carries no switch's value
@@ -95,7 +110,7 @@ func TestWorkspaceSettingsRoutes(t *testing.T) {
 	_ = json.Unmarshal([]byte(b), &view)
 	errs, _ := view["errors"].(map[string]any)
 	if c != 200 || view["baseAutoUpdate"] != false || view["partitionConsent"] != true || view["credentialResetConfirm"] != false ||
-		!strings.Contains(view["error"].(string), "data/workspace-settings.json") || len(errs) != 3 ||
+		!strings.Contains(view["error"].(string), "data/workspace-settings.json") || len(errs) != 4 ||
 		!strings.Contains(errs["partitionConsent"].(string), "an admin must fix") {
 		t.Fatalf("GET of a broken file as a person: %d %s", c, b)
 	}
@@ -205,7 +220,7 @@ func TestWorkspacePoliciesAlias(t *testing.T) {
 	}
 	// partial: an absent key is left alone; the unified GET reads it
 	callAs(s.apiWorkspacePoliciesPut, owner, "PUT", "/workspace-policies", `{"credentialResetConfirm":true}`)
-	if w := callAs(s.apiWorkspaceSettingsGet, bob, "GET", "/workspace-settings", ""); strings.TrimSpace(w.Body.String()) != `{"baseAutoUpdate":true,"credentialResetConfirm":true,"partitionConsent":true}` {
+	if w := callAs(s.apiWorkspaceSettingsGet, bob, "GET", "/workspace-settings", ""); strings.TrimSpace(w.Body.String()) != `{"baseAutoUpdate":true,"credentialResetConfirm":true,"imports":{"mode":"auto","wait":"0s","every":"24h"},"partitionConsent":true}` {
 		t.Fatalf("the unified GET after two alias PUTs: %s", w.Body)
 	}
 	for _, body := range []string{`{}`, `{"partitionConsent":"yes"}`, `{"partitionConsent":true,"other":1}`, `{"schema":1}`, `{"baseAutoUpdate":false}`, `nope`} {
@@ -213,7 +228,7 @@ func TestWorkspacePoliciesAlias(t *testing.T) {
 			t.Errorf("PUT %s = %d, want 400", body, w.Code)
 		}
 	}
-	if st, _ := s.Settings.Load(); st != (wssettings.Settings{BaseAutoUpdate: true, PartitionConsent: true, CredentialResetConfirm: true}) {
+	if st, _ := s.Settings.Load(); st != (wssettings.Settings{BaseAutoUpdate: true, PartitionConsent: true, CredentialResetConfirm: true, Imports: wssettings.DefaultImports()}) {
 		t.Fatalf("a refused PUT changed the settings: %+v", st)
 	}
 	// a switch that can't be read: the alias answers 500 — the reason for
