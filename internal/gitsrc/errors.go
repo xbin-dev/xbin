@@ -129,6 +129,10 @@ func unreachable(url string, err error) error {
 		strings.Contains(low, "does not appear to be a git repository"), strings.Contains(low, "access denied"),
 		strings.Contains(low, "repository not exported"), strings.Contains(low, "no such repository"):
 		e.Msg = url + " can't be read: there is no repository there, or it is private and this workspace has no access to it." + said
+	case brokeOff(low):
+		// the host answered and the transfer didn't end well: "can't be
+		// reached" would send a person to check an address that is right
+		e.Msg = "couldn't read what " + url + " sent for this version: the transfer broke off, or the repository there is damaged." + said
 	default:
 		e.Msg = url + " can't be reached." + said
 	}
@@ -148,6 +152,19 @@ func sshHost(u string) string {
 		h = h[:i]
 	}
 	return h
+}
+
+// brokeOff: git's own words for a transfer that began and didn't end as a
+// pack it could read — the far end stopped in the middle, or holds a
+// repository it can't serve whole.
+func brokeOff(low string) bool {
+	for _, mark := range []string{"early eof", "index-pack failed", "unpack-objects failed", "invalid index-pack output",
+		"did not send all necessary objects", "possible repository corruption"} {
+		if strings.Contains(low, mark) {
+			return true
+		}
+	}
+	return false
 }
 
 // httpsHint is what to try for an http address that redirects: nearly
