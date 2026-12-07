@@ -6090,3 +6090,14 @@ here: cut from the old end, never reword.
     points at the server itself isn't seen (xbind resolves the name it is
     given); without isolation curl still reads the daemon's `~/.netrc`
     and the ssh agent's socket passes through, as for every direct run.
+  - **Three smaller ones.** The plane and the broker removed a stage with
+    `os.RemoveAll`, under no lock, while a fetch could be writing into it:
+    both now go through `gitsrc.Remote.RemoveStage` (the stage's lock,
+    moved aside, then removed), waiting a bounded time for a holder and
+    leaving a stage that stays held, which is only a cache. A direct
+    (non-isolated) run ended at its output bound killed the tool alone,
+    so what the tool had started held its pipes for five more seconds and
+    lived on: the bound's end is the process group's, as a cancel's is
+    (D78). And the sweep of temporary stages at a start took only those
+    an hour old; it now runs where the source is made, before any route
+    is served, and takes them all.

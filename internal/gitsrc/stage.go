@@ -92,9 +92,10 @@ func (r *Remote) RemoveStage(ctx context.Context, st Stage) error {
 	return os.RemoveAll(gone)
 }
 
-// SweepTemp removes temporary stages older than age, and what a removal a
-// crash cut short left: one listing of .xbin/imports, xbind's own
-// directory (never a walk of the workspace).
+// SweepTemp removes temporary stages older than age — every one for an age
+// of zero, as at a start, when no look at a source can be under way — and
+// what a removal a crash cut short left: one listing of .xbin/imports,
+// xbind's own directory (never a walk of the workspace).
 func (r *Remote) SweepTemp(ctx context.Context, age time.Duration) error {
 	ents, err := os.ReadDir(r.importsDir())
 	if errors.Is(err, fs.ErrNotExist) {
@@ -112,7 +113,7 @@ func (r *Remote) SweepTemp(ctx context.Context, age time.Duration) error {
 		case strings.HasPrefix(name, "tmp-") && strings.HasSuffix(name, ".git"):
 			f := strings.SplitN(strings.TrimPrefix(name, "tmp-"), "-", 2)
 			sec, err := strconv.ParseInt(f[0], 10, 64)
-			if err != nil || time.Since(time.Unix(sec, 0)) > age {
+			if err != nil || age <= 0 || time.Since(time.Unix(sec, 0)) > age {
 				errs = append(errs, r.RemoveStage(ctx, Stage{Dir: filepath.Join(r.importsDir(), name)}))
 			}
 		}

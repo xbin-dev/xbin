@@ -49,6 +49,15 @@ func (st *State) wireImportService(dp *deployments.Plane, brk *broker.Broker) er
 	if set := st.settings; set != nil {
 		remote.PrivateHosts = func() bool { return set.ImportDefaults().AllowsPrivateHosts() }
 	}
+	// Temporary stages are a look's own, removed when it ends: at a start,
+	// before any route is served, every one is a crash's leftover — swept
+	// here, all of them (one listing of .xbin/imports, xbind's own
+	// directory), not only those an hour old (D293).
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	if err := remote.SweepTemp(ctx, 0); err != nil {
+		slog.Warn("imports: a temporary stage couldn't be removed", "err", err)
+	}
+	cancel()
 	svc, err := imports.New(imports.Config{Root: st.WS, Plane: dp, Remote: imports.GitRemote(remote),
 		Notifier: brk.ImportNotifier(), Settings: st.settings})
 	if err != nil {
@@ -63,18 +72,11 @@ func (st *State) wireImportService(dp *deployments.Plane, brk *broker.Broker) er
 
 // stepImports starts the update service's loop: its first pass runs what
 // fell due while xbind was down, over the import records (nothing walks the
-// workspace). Temporary stages a crash left are swept first — one listing
-// of .xbin/imports, xbind's own directory.
+// workspace). (Temporary stages a crash left were swept when the source was
+// made, before anything was served: wireImportService.)
 func (st *State) stepImports() error {
 	if st.importSvc == nil {
 		return nil
-	}
-	if st.importSrc != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		if err := st.importSrc.SweepTemp(ctx, time.Hour); err != nil {
-			slog.Warn("imports: a temporary stage couldn't be removed", "err", err)
-		}
-		cancel()
 	}
 	st.importSvc.Start()
 	return nil
