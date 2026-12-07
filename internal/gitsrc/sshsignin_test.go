@@ -126,7 +126,8 @@ func TestSSHKeySignInRSA(t *testing.T) {
 			t.Errorf("the private key is in an argv: %q", argv)
 		}
 		if strings.Contains(joined, "core.sshCommand=ssh -F /dev/null") && strings.Contains(joined, "IdentitiesOnly=yes") &&
-			strings.Contains(joined, "IdentityAgent=none") && strings.Contains(joined, "IdentityFile="+r.KeyDir+"/run-") {
+			strings.Contains(joined, "IdentityAgent=none") && (strings.Contains(joined, "IdentityFile="+r.KeyDir+"/run-") ||
+			isolatedTest && strings.Contains(joined, "IdentityFile="+keyMount+"/key")) {
 			sawCommand = true
 		}
 	}
@@ -255,6 +256,11 @@ func TestSSHKeyLeftNowhere(t *testing.T) {
 		for _, a := range cmd.Argv {
 			if i := strings.Index(a, "IdentityFile="); i >= 0 {
 				keyFile = strings.Fields(a[i+len("IdentityFile="):])[0]
+			}
+		}
+		for _, b := range cmd.Binds { // under isolation the run sees the directory at keyMount
+			if b.Dst == keyMount {
+				keyFile = filepath.Join(b.Src, "key")
 			}
 		}
 		if _, err := os.Stat(keyFile); keyFile == "" || err != nil {
