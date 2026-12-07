@@ -40,29 +40,12 @@ const importUpstreamUsage = `  bx import upstream [--to <address>] [--branch <na
                                         (mbox, stdout or <file>) instead of pushing
 `
 
-// importCmdUsage is `bx import`'s usage while upstream is its only
-// subcommand.
+// importCmdUsage is bx import upstream's usage line (import.go dispatches
+// bx import, and hands upstream its arguments).
 const importCmdUsage = "bx import upstream [--to <address>] [--branch <name>] [--patch [<file>]] [--dry-run] [--yes]"
 
 func init() {
-	// The `import` command of its own, until the one that holds the other
-	// import subcommands registers (it then calls runImportUpstream for
-	// "upstream"; a file sorted before this one registers first).
-	if _, ok := moreCmds["import"]; !ok {
-		moreCmds["import"] = cmdImportUpstreamOnly
-	}
 	dcUsage["import upstream"] = importCmdUsage
-}
-
-func cmdImportUpstreamOnly(args []string) error {
-	if len(args) == 0 || args[0] != "upstream" {
-		fmt.Fprintln(os.Stderr, "usage: "+importCmdUsage)
-		os.Exit(exitUsage)
-	}
-	if code := runImportUpstream(args[1:]); code != 0 {
-		os.Exit(code)
-	}
-	return nil
 }
 
 // runImportUpstream runs `bx import upstream <args>` in the current

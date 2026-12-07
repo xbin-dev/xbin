@@ -75,6 +75,12 @@ func (x *zsXbind) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"allowed":true}`)
 	case "POST /api/xbin/term/sessions":
 		fmt.Fprint(w, `{"id":"s9","provider":"claude","mode":"plan","cwd":"apps/x"}`)
+	case "GET /api/xbin/imports": // apps/x is an imported tile with a newer version seen (D288)
+		fmt.Fprint(w, `{"defaults":{"mode":"auto","wait":"0s","every":"24h"},"items":[{"tile":"apps/x",`+
+			`"import":{"spec":"github.com/acme/tiles/x","url":"https://github.com/acme/tiles","folder":"x","follow":{"kind":"branch","name":"main"},"policy":{},`+
+			`"current":{"commit":"3f2a1c9e0b7d4a5f8c6e1d2b3a4f5e6d7c8b9a01"}},"state":{"seen":[{"commit":"8c1d2aa0f3e4d5c6b7a8091a2b3c4d5e6f708192",`+
+			`"seen":"2026-12-07T02:40:00Z"}],"check":{"failures":0}},"effective":{"mode":"auto","wait":"0s","every":"24h"},`+
+			`"next":{"commit":"8c1d2aa0f3e4d5c6b7a8091a2b3c4d5e6f708192","seen":"2026-12-07T02:40:00Z"},"can":{"check":true,"update":true,"settings":true}}]}`)
 	default:
 		fmt.Fprint(w, `{}`)
 	}
@@ -600,6 +606,75 @@ func TestBxTodayInvocationsUnchanged(t *testing.T) {
 		}},
 		{"", []string{"fix", "assets", "apps/x"}, []string{
 			"exit 0",
+		}},
+		// bx import (D290): each subcommand's requests. A changing act asks
+		// first: without a terminal and --yes it sends only what it reads.
+		{"", []string{"import", "ls"}, []string{
+			"GET /api/xbin/imports",
+			"exit 0",
+		}},
+		{"apps/x", []string{"import", "status"}, []string{
+			"GET /api/xbin/imports?tile=apps%2Fx",
+			"exit 0",
+		}},
+		{"", []string{"import", "check", "apps/x"}, []string{
+			`POST /api/xbin/imports/check {"install":true,"tile":"apps/x"}`,
+			"exit 0",
+		}},
+		{"", []string{"import", "update", "apps/x", "--yes"}, []string{
+			"GET /api/xbin/imports?tile=apps%2Fx",
+			`POST /api/xbin/imports/update {"expect":"3f2a1c9e0b7d4a5f8c6e1d2b3a4f5e6d7c8b9a01","tile":"apps/x","to":"8c1d2aa0f3e4d5c6b7a8091a2b3c4d5e6f708192"}`,
+			"exit 0",
+		}},
+		{"", []string{"import", "update", "apps/x", "--to", "v1.0.0", "--yes"}, []string{
+			"GET /api/xbin/imports?tile=apps%2Fx",
+			`POST /api/xbin/imports/update {"expect":"3f2a1c9e0b7d4a5f8c6e1d2b3a4f5e6d7c8b9a01","tile":"apps/x","to":"v1.0.0"}`,
+			"exit 0",
+		}},
+		{"", []string{"import", "update", "apps/x"}, []string{
+			"GET /api/xbin/imports?tile=apps%2Fx",
+			"exit 4",
+		}},
+		{"", []string{"import", "hold", "apps/x", "--yes"}, []string{
+			"GET /api/xbin/imports?tile=apps%2Fx",
+			`POST /api/xbin/imports/settings {"hold":true,"tile":"apps/x"}`,
+			"exit 0",
+		}},
+		{"", []string{"import", "resume", "apps/x", "--yes"}, []string{
+			"GET /api/xbin/imports?tile=apps%2Fx", // not held: nothing to resume
+			"exit 0",
+		}},
+		{"", []string{"import", "set", "apps/x", "--notify", "--wait", "24h", "--yes"}, []string{
+			"GET /api/xbin/imports?tile=apps%2Fx",
+			`POST /api/xbin/imports/settings {"policy":{"mode":"notify","wait":"24h"},"tile":"apps/x"}`,
+			"exit 0",
+		}},
+		{"", []string{"import", "set", "apps/x", "--follow", "tags", "--yes"}, []string{
+			"GET /api/xbin/imports?tile=apps%2Fx",
+			`POST /api/xbin/imports/settings {"follow":{"kind":"tags"},"tile":"apps/x"}`,
+			"exit 0",
+		}},
+		{"", []string{"import", "detach", "apps/x", "--yes"}, []string{
+			"GET /api/xbin/imports?tile=apps%2Fx",
+			`POST /api/xbin/imports/detach {"tile":"apps/x"}`,
+			"exit 0",
+		}},
+		{"", []string{"import", "attach", "github.com/acme/tiles/x", "apps/x", "--yes"}, []string{
+			`POST /api/xbin/imports/attach {"dryRun":true,"source":"github.com/acme/tiles/x","tile":"apps/x"}`,
+			`POST /api/xbin/imports/attach {"source":"github.com/acme/tiles/x","tile":"apps/x"}`,
+			"exit 0",
+		}},
+		{"", []string{"import", "github.com/acme/tiles/calendar", "as", "apps/cal", "--follow", "branch:main", "--auto", "--wait", "24h", "--owner", "org:acme", "--yes"}, []string{
+			`POST /api/xbin/imports {"dryRun":true,"follow":{"kind":"branch","name":"main"},"owner":"org:acme","path":"apps/cal","policy":{"mode":"auto","wait":"24h"},"source":"github.com/acme/tiles/calendar"}`,
+			`POST /api/xbin/imports {"follow":{"kind":"branch","name":"main"},"owner":"org:acme","path":"apps/cal","policy":{"mode":"auto","wait":"24h"},"source":"github.com/acme/tiles/calendar"}`,
+			"exit 0",
+		}},
+		{"", []string{"import", "github.com/acme/tiles/calendar"}, []string{
+			`POST /api/xbin/imports {"dryRun":true,"source":"github.com/acme/tiles/calendar"}`,
+			"exit 4",
+		}},
+		{"", []string{"import", "nope"}, []string{
+			"exit 2",
 		}},
 	}
 	for _, r := range rows {

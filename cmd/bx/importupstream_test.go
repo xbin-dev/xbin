@@ -749,8 +749,8 @@ func TestImportUpstreamCommand(t *testing.T) {
 		code int
 		want string
 	}{
-		{[]string{"import"}, exitUsage, "usage: bx import upstream"},
-		{[]string{"import", "nope"}, exitUsage, "usage: bx import upstream"},
+		{[]string{"import"}, exitUsage, "usage: bx import"},
+		{[]string{"import", "nope"}, exitUsage, "usage: bx import"},
 		{[]string{"import", "upstream", "--help"}, 0, "send the commits"},
 		{[]string{"import", "upstream", "--frob"}, exitUsage, "unknown flag --frob"},
 		{[]string{"import", "upstream"}, exitNotConfirmed, "without a terminal, add --yes"},
