@@ -96,6 +96,24 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   publishes with `import_check`, which never installs
   ([protocol/delegation.md §An imported tile's lines](/docs/protocol/delegation.md),
   [workspace-agent.md](/docs/workspace-agent.md#imported-tiles)).
+- **Workspace agent: following a repository, stopping, and what needs
+  updating** (D291). Two more line kinds: `import.attach {tile, source,
+  follow?}` makes a tile that exists follow a repository (warned `CODE:`,
+  starts unticked; applied as `POST /imports/attach`'s dry run and then
+  the act naming the `checkpoint` and `seq` it answered, both as the
+  approver, so a protected `main` takes it and a repository that moved in
+  between changes nothing) and `import.detach {tile}` makes an imported
+  tile stop following (`POST /imports/detach`); both are a tile manager's
+  and newer kinds an approve names in `knows`. `GET /delegate/updates`
+  gains `imports` rows — the person's imported tiles they may write whose
+  updates need someone, each with the line xbind names (`line`: an
+  `import.update`, or an `import.settings` that resumes held updates) or a
+  `check` — and `GET /delegate/tile` gains `import`. A line's source is
+  now read as xbind reads it everywhere (canonical spec, its refusals);
+  with no `@ref` it says "it follows the repository's version tags, or
+  its default branch when it has none". Additive: an older client reads
+  the rows as unknown fields and the kinds as lines it can't tick
+  ([protocol/delegation.md §Updates](/docs/protocol/delegation.md)).
 - **`bx import upstream`** (D292). In an imported tile's work tree, it
   sends the commits made since the imported version to the tile's
   repository as a branch (`xbin/<tile>`, or `--branch`; to `--to` another

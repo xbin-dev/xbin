@@ -3777,7 +3777,10 @@ builtin's update is a `builtin.update {id}` line, anything else that
 tile's own agent's, started with xbind's brief; its description and every
 answer say so, and that it never merges or edits code itself; on an xbind
 before the read it says it can't tell; an imported tile's row ends with
-`propose import.update {"tile": …}` or who updates it by hand);
+the line xbind names — `propose import.update {"tile": …}`, or
+`import.settings {"tile": …, "hold": false}` for held updates, with why it
+needs an admin when it does — an `import_check` when nothing can be
+proposed, or who updates it by hand);
 `pending_requests` (what this conversation filed that still waits for its
 person, with the numbers) and `request_withdraw` (takes one back, D265);
 `repo_look` (what is at a git repository or a folder of one, offered with
@@ -3804,10 +3807,15 @@ agent sends the new tile's path as `name` — a name becomes
 anything is sent, a later line of the same plan that names that path or
 one under it: "import it first; plan the rest once it is there"). xbind
 words and warns it (`CODE:`), so it starts unticked. `import.update {tile,
-to?}` and `import.settings {tile, mode?, wait?, follow?, hold?}` are lines
-of plans and `admin_propose` sets. Each kind takes only those keys. What an
-applied line made is read from its `out`: the new tile's path and the
-grants it still waits for, a deploy and its version, a roll back held. The
+to?}`, `import.settings {tile, mode?, wait?, follow?, hold?}` (a `follow`
+of `{"kind": "tags", "name": "calendar-"}` names the tags' prefix),
+`import.attach {tile, source, follow?}` (a tile that exists follows a
+repository from then on: warned `CODE:` too) and `import.detach {tile}`
+(it stops following, keeping what it runs) are lines of plans and
+`admin_propose` sets. Each kind takes only those keys. What an applied
+line made is read from its `out`: the new tile's path and the grants it
+still waits for, a deploy and its version, a roll back held, an attach's
+deploy. The
 agent's own credential can call no route that creates or changes an
 import; `updates` and `tile_status` show xbind's `imports` rows and
 `import` facts when xbind sends them, and read as before when it doesn't.

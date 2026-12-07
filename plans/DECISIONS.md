@@ -5686,12 +5686,55 @@ here: cut from the old end, never reword.
     and any other name as a branch: the line can't ask which it is, so the
     call names `follow` explicitly, and the route refuses a tag that isn't
     one rather than following something the person didn't see.
-  - **Left to the integration:** `gitsrc.Parse` behind
-    `parseImportSource`; `ImportFacts` from the deployment records, the
-    checker's state and the workspace settings; the rows of `GET
-    /delegate/updates` and `GET /delegate/tile` the agent template already
-    reads when sent; the delegate class of `POST /imports/check`; an
-    end-to-end test against the real routes.
+  - **Wired to the real backend** (track W2, 2026-12-07): the source is
+    `gitsrc.Parse`'s reading (importsource.go): the canonical spec of the
+    one repository and folder the text names — for an address whose split
+    only the host can tell (probes), the whole path as gitsrc writes it,
+    which probes the same way; more than five segments without `//` is
+    refused with how to write it. A refusal is gitsrc's sentence with what
+    it quotes of the text left out (an address may carry a credential).
+    With no `@ref` the line says "it follows the repository's version
+    tags, or its default branch when it has none" (spec §2.1's default,
+    D289): which one is known only by dialing, so the line names both and
+    sends no `follow`; `@main` a branch, `@latest` and `@<prefix>*` version
+    tags, a tag-shaped ref (`v1.2.0`, `calendar-v1.2.0`) or 7–40 hex digits
+    a pin — each sent as `follow`, so the route refuses what the repository
+    doesn't bear out instead of following something else; `@v*` (the
+    repository's own tags) is sent as the text's `@v*`, since a tags
+    follow without a prefix asks the route to detect one. A browser
+    address's ref is its first segment after `tree/`. `ImportFacts`
+    (importfacts.go, wired in boot): the plane's record and judgement of
+    the person (`MayManageImport`, `MayAttachImport`), the update
+    service's state, the deploy log's versions, the workspace defaults.
+  - **The rows.** `GET /delegate/updates` gains `imports`: the person's own
+    `GET /imports` items of tiles they may write (a reader gets no row: its
+    item says nothing of updates) whose updates need someone — a newer
+    version, held, failed, waiting for a person, or three checks in a row
+    that couldn't reach the repository (the alert's rule) — held to the
+    agent's gates as every row, each with xbind's next line (`line`):
+    `import.update {tile}`, or `import.settings {tile, hold: false}` for
+    held updates with nothing newer, `why` when the line needs an admin;
+    `check` when nothing can be proposed. `GET /delegate/tile` gains
+    `import`: the source and version for any reader, the updates' state
+    for the write audience.
+  - **Two more kinds: `import.attach {tile, source, follow?}` and
+    `import.detach {tile}`** (spec §1a). Attach is outside code the agent
+    chose, like an import: warned `CODE:`, never pre-ticked, a tile
+    manager's. Written without dialing, its line can't say whether the
+    repository's version is what `main` runs (only a fetch can), so it
+    doesn't. It is applied as two calls as the approver: `POST
+    /imports/attach`'s dry run, then the act naming the `checkpoint` and
+    `seq` the dry run answered — what a protected `main` requires (an
+    attach there names what was reviewed), and everywhere what keeps a
+    repository that moved between the two from putting other code on
+    `main`. The dry run is the approver's own look, made as they apply.
+    Detach brings no code: no warning, a manager's, its line says what the
+    tile keeps running and that a never-filled folder is filled first.
+    Both are newer kinds; `out` `{tile, deploy}` and `{tile}`.
+  - **The agent's check** (`POST /imports/check`) is an act — audited,
+    counted in the agent's rate limit — that only looks whatever it sends;
+    every other `/imports` write, attach included, is never delegated, and
+    `GET /imports/resolve` is refused to it (tested end to end).
 - **D292 — An imported tile is changed in an editable deployment whose
   work tree is a git repository of the import's own commits; an existing
   tile becomes an imported one in place, in one record commit**

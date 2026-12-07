@@ -399,7 +399,10 @@ replaces, so it reaches nothing those don't (D246):
  cron?: [{name, schedule, path, next?, lastRun?, lastStatus?, dormant?}],
  log: {shown, lines?, why?},
  sessions: [{id, by: person | "this agent" | "another agent", status, mode?,
-             provider?, model?, asks, started?, since?, waits?, turn?, last?}]}
+             provider?, model?, asks, started?, since?, waits?, turn?, last?}],
+ import?: {spec, version, follow: {kind, name?}, policy?: {mode, wait},
+           effective?: {mode, wait, every}, held?, newer?: {version,
+           installsAt?}, failed?, review?, checked?, checkError?}}
 ```
 
 | Part | As | Its gate |
@@ -413,6 +416,7 @@ replaces, so it reaches nothing those don't (D246):
 | slots declared, provides, exposes | the manifest (`GET /code/file?file=xbin.json`) | read |
 | `cron` | `GET /cron/jobs` as the person's terminal on the tile lists its own — the one part no delegate read gives (`GET /cron/jobs` is never delegated), said at `GET /logs`' gate, whose lines tell of the same runs; a name past 64 characters cut short | a workspace admin, or terminal level (on a partitioned tile, whose terminals list their partition's: an admin) |
 | `log` | `GET /logs` (its last 30 lines, 4 KiB) | terminal level, on a tile that isn't partitioned (each partition keeps its own); else `shown: false` and why |
+| `import` | an imported tile's `GET /imports?tile=` item as the person reads it (D291): `spec`, `version` (its tag, else its 7-digit commit) and `follow` for any reader; for the tile's write audience also its own `policy`, the one in `effect`, the version it is `held` at, the `newer` version seen and when it installs by itself, a `failed` install's version, one that waits for a person's `review` (the version and why, the update checker's words), when it was last `checked` and why that check didn't reach the repository (`checkError`). A commit subject, an error and a reason are the repository's, a build's or a person's words | read; the updates part, write |
 | `sessions` | the person's `GET /term/sessions?compact=1`, with each one's model, whether its mode asks before acting (`asks`), when it started and when it last did something (`since`) — what the agent needs to follow up in the session that is there (D250) | their own sessions |
 
 The request is held as any read that names a tile: one answer for a tile
@@ -436,8 +440,11 @@ gates, with its next step (D248):
              proposal?, next, why?, brief?}],
  instances: [{tile, title?, template, behind, local, legacy?, level,
               agent?, next, why?, brief?}],
+ imports: [{tile, title?, spec, version, follow: {kind, name?},
+            newer?: {version, installsAt?}, held?, failed?, review?,
+            unreachable?, level, agent?, next, line?: {kind, args}, why?}],
  leftOut: {hiddenByYou, blocked}}
-next:  "propose" | "tile-agent" | "by-hand"
+next:  "propose" | "tile-agent" | "check" | "by-hand"
 brief: {goal, doneWhen, leaveAlone, checkBy, known, commands: [string]}
 ```
 
@@ -450,7 +457,18 @@ brief: {goal, doneWhen, leaveAlone, checkBy, known, commands: [string]}
 | `behind`, `local` | the instance's git history and its template's: the template's commits it lacks; its own non-merge commits that are neither the template's nor xbind's instantiate commit (`-1`: not counted, a history past 20 000 commits) | as above |
 | `title`, `agent` | the map's row | as above |
 | `level` | the person's level on the tile | as above |
+| an imports row (D291) | the person's own `GET /imports` item of an imported tile they may write (its write audience: a reader gets no row) whose updates need someone — a `newer` version waits, they are `held`, an install `failed`, a version waits for a person's `review`, or the last three checks couldn't reach the repository (`unreachable`); versions are a tag, else a 7-digit commit | as above |
 
+- **An imports row's `next`** is `propose`, with `line` — the line to
+  propose, as xbind takes it: `import.update {tile}` when a newer version
+  waits (it also clears a hold, and retries a version that failed),
+  `import.settings {tile, hold: false}` when updates are held and nothing
+  newer waits — and, when the person doesn't manage the tile, `why`: the
+  line needs an admin; `check` when nothing can be proposed (a failure or
+  a review with nothing newer, a repository that can't be reached):
+  `import_check` asks the repository now and says why; `by-hand` for a tile
+  whose agent level is `off`. An xbind with imported tiles always sends
+  `imports`, empty when nothing waits; an older one sends none.
 - **`next`** is xbind's: `propose` — a `builtin.update` line (below);
   `tile-agent` — the tile's own coding agent, with `brief`: a template
   instance's merge, or a builtin update that was filed as a proposal
@@ -1894,7 +1912,8 @@ POST   /delegate/changesets/<id>/approve
                                  knows: the line kinds newer than the
                                  eight every client knows — access.set,
                                  builtin.update, tile.import,
-                                 import.update, import.settings — that
+                                 import.update, import.settings,
+                                 import.attach, import.detach — that
                                  this client shows
                                  for what they are: a chosen line of one
                                  not named is 409 {error, kinds}, nothing
@@ -1936,7 +1955,9 @@ Kinds — a closed list; there is no kind that names a route:
 | `access.set` | `{tile, user, level}` — a person's own level on one tile: `user` their account id or display name, `level` `none` \| `read` \| `write` \| `terminal`, or `""` to remove their own entry (§A person's access) | `PUT /access {kind: "user"}` |
 | `builtin.update` | `{id}` — a builtin with an update (`GET /delegate/updates`' `id`: `tile:<name>`, `scaffold:<path>`, or the bare name), and nothing else (§A builtin's update) | `POST /builtins/update {id, mode: "safe"}` |
 | `import.update` | `{tile, to?}` — an imported tile; `to` a tag or 7–40 hex digits of a commit it has seen or ran before, absent the newest it has seen (§An imported tile's lines) | `POST /imports/update {tile, to, expect}` |
-| `import.settings` | `{tile, mode?, wait?, follow?, hold?}` — `mode` `auto` \| `notify` \| `""` (the workspace's default), `wait` a duration `0s`…`720h` or `""`, `follow` `{kind: "branch", name}` \| `{kind: "tags"}` \| `{kind: "pin", name}`, `hold` `true` \| `false` (§An imported tile's lines) | `POST /imports/settings {tile, policy?, follow?, hold?}` |
+| `import.settings` | `{tile, mode?, wait?, follow?, hold?}` — `mode` `auto` \| `notify` \| `""` (the workspace's default), `wait` a duration `0s`…`720h` or `""`, `follow` `{kind: "branch", name}` \| `{kind: "tags", name?}` (`name` the tags' prefix: `calendar-` for `calendar-v1.2.0`) \| `{kind: "pin", name}`, `hold` `true` \| `false` (§An imported tile's lines) | `POST /imports/settings {tile, policy?, follow?, hold?}` |
+| `import.attach` | `{tile, source, follow?}` — a tile that exists, not imported, follows a repository from now on; `source` and `follow` as `tile.import`'s (§An imported tile's lines) | `POST /imports/attach`: its dry run, then the act with `expect` and `seq` |
+| `import.detach` | `{tile}` — an imported tile stops following its repository (§An imported tile's lines) | `POST /imports/detach {tile}` |
 
 What a kind can't express — refused as no change at all (`400` at the
 proposal, and again if it became true by the time the set is applied):
@@ -2179,13 +2200,16 @@ being written for more than 30 s answers 503.
 An imported tile's code comes from a git repository, or a folder of one,
 and xbind keeps it up to date.
 A person's agent proposes importing one, installing one of its versions,
-or changing how it is updated, as lines its person approves (D291):
+changing how it is updated, making a tile that exists follow a repository
+or stopping it, as lines its person approves (D291):
 
 | `kind` | `args` | Applies as |
 |---|---|---|
 | `tile.import` (a plan's line only) | `{source, name?, owner?, follow?}` — `source` as a person types it (`github.com/acme/tiles/calendar`, `…@v1.2.0`, `…@latest`, an `https://`, `ssh://` or `git@` address, a GitHub or GitLab page's address); `name` the new tile's path, or a bare name for one under `apps/` (absent: `apps/` and the source's last segment); `owner` as `tile.create`'s; `follow` as `import.settings`' — or an `@ref` in the source, not both | `POST /imports {source, path, owner, follow?}` |
 | `import.update` | as above | `POST /imports/update` |
 | `import.settings` | as above | `POST /imports/settings` |
+| `import.attach` | as above | `POST /imports/attach` (dry run, then the act) |
+| `import.detach` | as above | `POST /imports/detach` |
 
 Two rules shape them:
 
@@ -2196,20 +2220,34 @@ Two rules shape them:
   session, or applying a line they approved, as them, through the route
   they would use by hand. The agent looks at repositories only through
   the web read (§Web and MCP).
-- **An import is outside code the agent chose.** A `tile.import` line is
-  always warned — `CODE: it runs that repository's code, and its later
-  versions as they are published` (a pinned import: `CODE: it runs that
-  repository's code`) — so it starts unticked on every review, and it is
-  personal or an admin's by the person's own creation rule, as a
-  `tile.create` line is. The agent's own credential creates and changes
-  no import.
+- **An import is outside code the agent chose.** A `tile.import` line,
+  and an `import.attach` one, is always warned — `CODE: it runs that
+  repository's code, and its later versions as they are published` (a
+  pinned one: `CODE: it runs that repository's code`) — so it starts
+  unticked on every review. A `tile.import` line is personal or an admin's
+  by the person's own creation rule, as a `tile.create` line is. The
+  agent's own credential creates and changes no import: every route that
+  does (`POST /imports`, `…/update`, `…/settings`, `…/fetch`, `…/detach`,
+  `…/attach`) is never delegated, and `GET /imports/resolve`, which dials
+  out, is refused to it.
 
 The lines:
 
 - `tile.import`: "Import the tile apps/calendar from
-  github.com/acme/tiles/calendar — it follows the repository's default
-  branch" (or "— it follows branch main", "— it follows the repository's
-  version tags", "— it is pinned to v1.2.0 and never updates"); before
+  github.com/acme/tiles/calendar — it follows the repository's version
+  tags, or its default branch when it has none" (no `@ref`: which of the
+  two is known only by asking the repository, which xbind does when the
+  line is applied); with `@main` "— it follows branch main", with
+  `@latest` "— it follows version tags", with `@calendar-v*` "— it
+  follows version tags like calendar-v1.2.3", with a tag or a commit "— it
+  is pinned to v1.2.0 and never updates". The source is shown in its
+  canonical form (`github.com/acme/tiles/calendar`, an address's
+  `…/repo.git//folder`); a browser address's ref is its first segment
+  after `tree/`. A version-tag-shaped ref (`v1.2.0`, `calendar-v1.2.0`) or
+  7–40 hex digits reads as a pin, any other name as a branch: the call
+  names the follow, and the route refuses one the repository doesn't
+  bear out (a branch that is a tag there), rather than follow something
+  else than the line said. Before
   "nothing at apps/calendar", after "a new tile, yours". Its effects say
   that xbind fetches it when the line is applied and makes nothing if it
   can't be reached or holds no tile, that what its code asks for waits for
@@ -2240,7 +2278,34 @@ The lines:
   doesn't run now is warned (`CODE: …`), so it starts unticked. Blocked:
   nothing changes; a resume of updates that aren't held; a hold of held
   ones. Applied, `out` is `{tile}`.
-- **A tile manager's.** An update and a settings change are personal lines
+- `import.attach`: "apps/crm follows github.com/acme/mono/tiles/crm from
+  now on: main runs that repository's code, and updates with it" (pinned:
+  "…, pinned to v1.2.0"), warned `CODE:`, before "runs its own code",
+  after "runs github.com/acme/mono/tiles/crm's code: follows …". Its
+  effects say that the version is fetched and deployed to `main` when the
+  line is applied — a deploy that doesn't go through leaves the tile as it
+  was — that the tile's path, data, grants, bindings, other deployments
+  and files stay, and that `main` then changes only by an update. Written
+  without fetching anything, the line can't say whether the repository's
+  version is what `main` runs now (the tile window's dry run does).
+  **Applied as two calls, both as the approver**: `POST /imports/attach`'s
+  dry run, then the act naming the `checkpoint` and `seq` it answered
+  (`expect`, `seq`) — what a protected `main` requires, and on any tile
+  what keeps a repository that moved in between from putting anything
+  else on `main`. Blocked: a tile that follows a repository already
+  ("…: an import.settings line changes what it follows"), one that can't
+  (its primary isn't `main`, workspace chrome, …), a tile the same plan
+  makes. Applied, `out` is `{tile, deploy}` (`deploy` 0: `main` ran that
+  version already).
+- `import.detach`: "apps/wiki stops following github.com/acme/wiki; it
+  keeps running v2.0.0", before "follows github.com/acme/wiki, runs
+  v2.0.0", after "an ordinary tile, runs v2.0.0"; no warning (no code
+  comes in). Its effects say that nothing updates it any more, that a
+  folder that was never filled is filled with that version's files first
+  (the route answers 409 `not-empty` if somebody put files there), and
+  how to make it a plain tile again. Applied, `out` is `{tile}`.
+- **A tile manager's.** An update, a settings change, an attach and a
+  detach are personal lines
   for a person who manages the tile (its owner, an admin — the tile's
   managers by hand); anyone else reads the line and "needs an admin", with
   Ask an admin. Judged again as the approver at Apply, as every line is.
@@ -2252,7 +2317,9 @@ The lines:
   `n`, `kind`, `args`, `why`, the flags, `needs`, `result`, `out`, a line
   written from its arguments ("Import a tile from github.com/acme/tiles",
   "Update the imported tile apps/calendar", "Change how apps/calendar is
-  updated") and the import's own refusals; anything else one fixed
+  updated", "Make apps/crm follow github.com/acme/mono/tiles/crm", "Make
+  apps/wiki stop following its repository") and the import's own
+  refusals; anything else one fixed
   sentence — never xbind's line, the effects, the warnings or a route's
   error, which may carry the repository's or a build's words. Of a line it
   could apply, xbind's line.
