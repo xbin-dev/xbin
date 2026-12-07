@@ -16,7 +16,7 @@ of a row say who may call it.
 GET    /imports/resolve            whoever may create a tile. ?source=<text>[&ref=<branch|tag|commit|latest>]
                                    → {source: {spec, url, folder, follow: {kind, name?}},
                                    defaultBranch, tags: [version tags, newest
-                                   first, at most 50], version: {commit, tag?,
+                                   first, at most 50], tagPrefix, version: {commit, tag?,
                                    subject, committed}, tile: {title?, runtime,
                                    hasIndex, uses: [{target, role}], partition?,
                                    native?} | null, notATile?: "<sentence>",
@@ -29,7 +29,12 @@ GET    /imports/resolve            whoever may create a tile. ?source=<text>[&re
                                    address of a known host (…/tree/<ref>/<folder>).
                                    follow.kind is branch (name: the branch),
                                    tags (the highest version tag) or pin (name:
-                                   one tag or commit). version is the commit
+                                   one tag or commit). tags are the source's
+                                   version tags whatever it follows, and
+                                   tagPrefix their prefix ("calendar-" of
+                                   calendar-v1.2.0; "" for the repository's own
+                                   v1.2.0, or none), so a look-up of a branch
+                                   can offer them too. version is the commit
                                    that names now. tile is what the folder
                                    declares (its xbin.json, and whether an
                                    index.html is there); null with notATile when

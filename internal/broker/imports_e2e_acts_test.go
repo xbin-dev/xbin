@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -400,6 +401,14 @@ func TestImportE2EFollowsReleaseTags(t *testing.T) {
 	first := x.repo.Head(t, "main")
 	x.repo.Tag(t, "calendar-v1.0.0", first)
 	x.repo.Tag(t, "mail-v3.0.0", first)
+	// the look-up names the releases' prefix, also when the text asks for the branch (D290's Follows offers both)
+	for _, at := range []string{"", "@main"} {
+		code, r := x.do(x.b.apiImportsResolve, "mallory", "GET", "/imports/resolve?source="+url.QueryEscape(x.source("calendar")+at), "")
+		tags, _ := r["tags"].([]any)
+		if code != 200 || r["tagPrefix"] != "calendar-" || len(tags) != 1 || tags[0] != "calendar-v1.0.0" {
+			t.Fatalf("resolve%s of a folder with releases: %d %v", at, code, r)
+		}
+	}
 	out := x.importAs("mallory", "calendar", "apps/cal", "")
 	im := out["import"].(map[string]any)
 	if f := im["follow"].(map[string]any); f["kind"] != "tags" || f["name"] != "calendar-" || im["current"].(map[string]any)["tag"] != "calendar-v1.0.0" {

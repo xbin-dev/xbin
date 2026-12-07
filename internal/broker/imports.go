@@ -421,7 +421,10 @@ func (b *Broker) apiImportsResolve(w http.ResponseWriter, r *http.Request) {
 	if len(tags) > 50 {
 		tags = tags[:50]
 	}
-	out := map[string]any{"source": res.Source, "defaultBranch": res.DefaultBranch, "tags": emptyIfNil(tags),
+	// tagPrefix names the release tags' prefix (calendar- of calendar-v1.2.0)
+	// whatever the source follows, so a branch's look-up can offer them too
+	// (the create dialog's Follows, D290)
+	out := map[string]any{"source": res.Source, "defaultBranch": res.DefaultBranch, "tags": emptyIfNil(tags), "tagPrefix": res.TagPrefix,
 		"version": fetched.Version, "tile": nil, "suggestedPath": b.suggestPath(res.Source),
 		"notes": emptyIfNil(append(slices.Clone(fetched.Notes), found.notes...))}
 	// what an import of it would be refused for, said before anyone tries
