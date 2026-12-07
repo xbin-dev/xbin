@@ -18,6 +18,9 @@
  * /workspace-policies and its `policies` event; a group the xbind lacks says
  * so. `only` limits the tab to one group: <bx-admin-terminals> and
  * <bx-admin-policies> (an admin.js from before this tab) are that.
+ *  - Imported tiles (D290): their update defaults and the table of imports,
+ *    <bx-admin-imports> (tabs/settings-imports.js), drawn only when the
+ *    GET carries the `imports` key.
  * docs/overview/09-terminals.md, docs/partitions.md.
  */
 import { LitElement, html, css, nothing } from 'lit';
@@ -25,6 +28,7 @@ import { xbinApi as api, jbody, sandboxed } from '/vendor/bx-kit.js';
 import { base } from '../admin-css.js';
 import { WithRouter } from '../shared.js';
 import { GROUPS, settingsOf, loadSettings, saveRequest, reloadOn } from './settings-view.js';
+import './settings-imports.js';
 
 // call(path): GET /api/xbin<path> → {status, ok, body}, never throwing on a
 // status (the tab tells an older xbind by its 404s).
@@ -171,6 +175,7 @@ export class BxAdminSettings extends WithRouter(LitElement) {
     if (!this._state) return html`<div class="hint">loading…</div>`;
     return html`<div data-settings>
       ${GROUPS.filter((g) => !this.only || g.id === this.only).map((g) => this._group(g))}
+      ${this._state.imports && !this.only ? html`<bx-admin-imports .state=${this._state} @bx-admin-imports-saved=${() => this._load()}></bx-admin-imports>` : nothing}
     </div>`;
   }
 }

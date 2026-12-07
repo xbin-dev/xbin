@@ -60,15 +60,30 @@ export const missingRoute = (r) => (r?.status === 404 || r?.status === 405) && !
 
 const errText = (r) => (r?.body && typeof r.body === 'object' && r.body.error) || `error ${r?.status}`;
 
+// Imported tiles (D290): the workspace's defaults for updating them, key
+// `imports` of GET /workspace-settings — {mode: 'auto'|'notify', wait, every}
+// (Go durations). An xbind without imports has no such key: the section
+// isn't drawn. importDefaults(v) fills what an answer leaves out.
+export const IMPORT_DEFAULTS = Object.freeze({ mode: 'auto', wait: '0s', every: '24h' });
+export function importDefaults(v) {
+  const o = v && typeof v === 'object' ? v : {};
+  return { mode: o.mode === 'notify' ? 'notify' : 'auto', wait: String(o.wait || IMPORT_DEFAULTS.wait), every: String(o.every || IMPORT_DEFAULTS.every) };
+}
+// importsRequest(state, patch): the PUT that sets the defaults — the whole
+// object, the patch over what was read
+export const importsRequest = (state, patch) => ({ path: '/workspace-settings', body: { imports: { ...importDefaults(state?.imports), ...patch } } });
+
 /**
  * loadSettings(call) — call(path) answers {status, ok, body} for GET
  * /api/xbin<path>. → {values: {key: bool}, errors: {key: why},
  * groups: {terminals|partitions: {state: 'ok'|'absent'|'error', why?}},
- * legacy: the partitioned tiles' switches are v0.3.66's /workspace-policies}.
+ * legacy: the partitioned tiles' switches are v0.3.66's /workspace-policies,
+ * imports: the imported tiles' defaults, or null on an xbind without them}.
  */
 export async function loadSettings(call) {
-  const out = { values: {}, errors: {}, groups: {}, legacy: false };
+  const out = { values: {}, errors: {}, groups: {}, legacy: false, imports: null };
   const s = await call('/workspace-settings');
+  if (s.ok && s.body && typeof s.body.imports === 'object' && s.body.imports) out.imports = importDefaults(s.body.imports);
   if (s.ok) {
     out.groups.terminals = { state: 'ok' };
     out.values.baseAutoUpdate = !!s.body?.baseAutoUpdate;
