@@ -5951,3 +5951,15 @@ here: cut from the old end, never reword.
     second one's host may hand out (a fork shares its parent's commits).
     Each install's checkpoint keeps the source it was recorded from; only
     those whose spec and folder are the record's now are offered.
+  - **A fill that can't finish takes back what it wrote, and only that.**
+    The seeding moved its files into the tile's directory one by one with
+    `mv -n`; a name that somebody wrote there meanwhile (a terminal on the
+    tile or on the folder above) stopped it half way, with part of the
+    files in place and its own directory left, and every later fill or
+    detach then found the directory "not empty". Each entry is now moved
+    only where nothing is and marked first (`.xbin-seed-<id>.m/<name>`);
+    when one can't be moved, the entries already moved are removed by
+    their marks — what the other one wrote is theirs and stays — and the
+    answer is the not-empty refusal naming it. A run killed in that step
+    leaves its marks, and the next run (and the look before it) reads
+    them: what they name is the seeding's, not a stranger's.

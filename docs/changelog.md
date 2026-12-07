@@ -65,6 +65,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     follows now.** A tile that stopped following one repository and follows
     another could be rolled back to the first one's commits (`400
     unknown-version` now).
+  - **Filling an imported tile's folder is all or nothing.** When someone
+    writes a name into the folder while it is being filled, the fill takes
+    back what it had written and answers `409` `not-empty` naming what is
+    there; before, it left half the files and a `.xbin-seed-…` directory
+    behind, and every later fill and stop-following was refused.
 - **Imported tiles: a tile whose code comes from a git repository**
   (D288, [imported-tiles.md](/docs/imported-tiles.md)). `POST
   /api/xbin/imports {source, path?, owner?, follow?, policy?, dryRun?}`
