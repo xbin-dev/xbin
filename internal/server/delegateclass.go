@@ -182,6 +182,7 @@ const (
 	noLLM         = "a component calls the LLM connector as itself, through its llm binding: never as a person"
 	neverLLMKey   = "an LLM key is asked for by a tile's backend with its own credential: never in a person's name"
 	noSignins     = "saved coding-agent sign-ins are listed for their person only: what a session would run on is in GET /delegate/start-defaults"
+	noDialsOut    = "looking a repository up dials out from xbind's own network with its SSH key: an agent looks at a repository through the web read (POST /delegate/web/fetch)"
 )
 
 // DelegateClassOf is the class of the route RegisterAPI mounted as pattern.
@@ -247,6 +248,7 @@ var delegateClasses = map[string]delegateRow{
 	"POST /preview":             dAct().judged(dryPreview), // as its person: one tile, in the session's scope and the orgs' rules; rate-limited as an act, no ticket (preview.go previewDelegate)
 	"GET /preview":              dRead(),                   // whether previews are available, and the limits
 	"GET /components":           dRead(),                   // the tiles the person can read
+	"GET /imports":              dRead(),                   // the imported tiles the person can read, less those the orgs keep the agent out of (D291)
 	"GET /components/{path...}": dRead().on(byComponentPath),
 	"GET /screens":              dRead(), // its tiles and folder items, filtered (the broker's delegatelist.go)
 	"GET /tile-status":          dRead().on(byComponent),
@@ -308,6 +310,10 @@ var delegateClasses = map[string]delegateRow{
 	// person's setting; a conversation holding any org's data needs a
 	// ticket for each URL — the handler asks, as the web's reach decides
 	"POST /delegate/web/fetch": dAct().judged(dryWeb),
+	// asks an imported tile's repository what it publishes now: a look,
+	// never an install (the handler makes install false for an agent); the
+	// tile is the body's, judged by the handler and the dry run (D291)
+	"POST /imports/check": dAct().judged(dryImportCheck),
 	// MCP tiles (D239, delegatemcp.go): one tool's call, xbind the client,
 	// as the person; a ticket per call unless a standing approval of that
 	// tool, or the person's "read-only tools don't ask" for a tool the
@@ -365,17 +371,23 @@ var delegateClasses = map[string]delegateRow{
 	"DELETE /agent/history/{id}":                  dNever(neverDelete),
 
 	// ---- never: a tile's life, code writes ----
-	"POST /lifecycle":       dNever(neverDelete),
-	"POST /create":          dNever(neverCode),
-	"POST /clone":           dNever(neverCode),
-	"POST /git/import":      dNever(neverCode),
-	"POST /imports":         dNever(neverCode), // an imported tile is made by a plan line a person approves, never by a call (D288)
-	"POST /builtins/import": dNever(neverCode),
-	"POST /builtins/update": dNever(neverCode),
-	"POST /code/prs":        dNever(neverCode),
-	"POST /code/pr/comment": dNever(neverCode),
-	"POST /code/pr/state":   dNever(neverCode),
-	"PUT /code/file":        dNever(neverCode), // the tile window's editor: the person's own (D285)
+	"POST /lifecycle":  dNever(neverDelete),
+	"POST /create":     dNever(neverCode),
+	"POST /clone":      dNever(neverCode),
+	"POST /git/import": dNever(neverCode),
+	"POST /imports":    dNever(neverCode), // an imported tile is made by a plan line a person approves, never by a call (D288)
+	// an imported tile's update, roll back, settings, stop following and a
+	// version fetched for its diff: plan lines a person approves (D291)
+	"POST /imports/update":   dNever(neverCode),
+	"POST /imports/fetch":    dNever(neverCode),
+	"POST /imports/settings": dNever(neverCode),
+	"POST /imports/detach":   dNever(neverCode),
+	"POST /builtins/import":  dNever(neverCode),
+	"POST /builtins/update":  dNever(neverCode),
+	"POST /code/prs":         dNever(neverCode),
+	"POST /code/pr/comment":  dNever(neverCode),
+	"POST /code/pr/state":    dNever(neverCode),
+	"PUT /code/file":         dNever(neverCode), // the tile window's editor: the person's own (D285)
 
 	// ---- never: the person's account, devices, sign-in ----
 	"POST /login":                        dNever(neverAccount),
@@ -546,8 +558,7 @@ var delegateClasses = map[string]delegateRow{
 	"GET /git/diff":                   dNo(noNotYet),
 	"GET /git/activity":               dNo(noNotYet),
 	"GET /git/remote-info":            dNo(noNotYet),
-	"GET /imports/resolve":            dNo(noNotYet), // it dials out (D288)
-	"GET /imports":                    dNo(noNotYet),
+	"GET /imports/resolve":            dNo(noDialsOut), // (D288)
 	"GET /code/prs":                   dNo(noNotYet),
 	"GET /code/prs/summary":           dNo(noNotYet),
 	"GET /code/pr":                    dNo(noNotYet),

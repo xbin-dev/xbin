@@ -95,12 +95,14 @@ type ImportHooks struct {
 	ImportPlane   ImportPlane
 	ImportSource  ImportSource
 	ImportChecker ImportChecker
+	ImportActs    ImportActs // the acts on an import (importacts.go); SetImportService installs it with ImportChecker
 }
 
 func (b *Broker) registerImports(srv *server.Server) {
 	srv.RegisterAPI("GET /imports/resolve", b.apiImportsResolve)
 	srv.RegisterAPI("POST /imports", b.apiImportsCreate)
 	srv.RegisterAPI("GET /imports", b.apiImportsList)
+	b.registerImportActs(srv)
 }
 
 // The built-in update policy, when no checker says the workspace's.
@@ -315,9 +317,11 @@ func missingUsesMsg(targets []string) string {
 }
 
 // tempStage is a stage for one look at a source, under the workspace's
-// .xbin/imports like every stage, removed by done.
+// .xbin/imports like every stage, removed by done. Its name is a temporary
+// stage's (gitsrc.Remote.TempStage's form), so the sweep at boot removes
+// one a crash left behind.
 func (b *Broker) tempStage() (gitsrc.Stage, func()) {
-	dir := filepath.Join(b.Reg.Root, ".xbin", "imports", "look-"+util.RandomToken(8)+".git")
+	dir := filepath.Join(b.Reg.Root, ".xbin", "imports", fmt.Sprintf("tmp-%d-%s.git", time.Now().Unix(), util.RandomToken(8)))
 	return gitsrc.Stage{Dir: dir}, func() { removeStage(dir) }
 }
 
@@ -771,14 +775,14 @@ func (b *Broker) apiImportsList(w http.ResponseWriter, r *http.Request) {
 	}
 	if tile := strings.Trim(r.URL.Query().Get("tile"), "/"); tile != "" {
 		it, ok := b.ImportPlane.ImportOf(tile)
-		if !ok || !reads(tile) || b.importHidden(tile) {
+		if !ok || !reads(tile) || b.importHidden(tile) || b.agentHides(p, tile) {
 			importRefusal(w, http.StatusNotFound, "", tile+" isn't an imported tile")
 			return
 		}
 		add(it)
 	} else {
 		for _, it := range b.ImportPlane.Imports() {
-			if reads(it.Tile) && !b.importHidden(it.Tile) {
+			if reads(it.Tile) && !b.importHidden(it.Tile) && !b.agentHides(p, it.Tile) {
 				add(it)
 			}
 		}

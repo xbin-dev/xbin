@@ -99,8 +99,85 @@ GET    /imports                    read on the tile. [?tile=<path>] → {default
                                    url, folder, follow, current: {commit, tag?,
                                    subject, committed}} and every can false:
                                    the source and what runs, nothing of how
-                                   its updates stand.
+                                   its updates stand. For the write audience
+                                   an item also carries next: {commit, tag?,
+                                   subject?, seen, installsAt?} — the newest
+                                   version seen, and when it installs by
+                                   itself (mode auto, not held, not failed or
+                                   waiting for a review; in the past: as soon
+                                   as it can) — and installing: {commit, tag?,
+                                   by, deploy?} while an install runs.
+                                   effective.error says why the policy reads
+                                   notify when a setting can't be read. A
+                                   person's workspace agent reads the person's
+                                   rows less the tiles their orgs keep it out
+                                   of.
+POST   /imports/check              write on the tile. body {tile, install?} → the item (as GET /imports
+                                   answers it), and deploy when an update
+                                   started — ask the repository what it
+                                   publishes now (one git ls-remote) and,
+                                   unless install is false, apply the tile's
+                                   policy: a version whose wait is over
+                                   installs (mode auto), its managers are told
+                                   (notify). install false only looks: nothing
+                                   is recorded, nothing installs. A person's
+                                   workspace agent only looks, whatever it
+                                   sends. A check that can't reach the
+                                   repository is no error: state.check.error
+                                   says why. One check per tile at a time; a
+                                   second within 30 s gets the first one's
+                                   answer.
+POST   /imports/update             a tile manager, in their own session. body {tile, to?, expect?} →
+                                   {deploy, item} — install a version now,
+                                   whatever the wait, the mode, a failure or a
+                                   review: the newest version seen, or to — a
+                                   version seen (its tag, its commit or 7+ of
+                                   its hex digits), or one the tile ran before
+                                   (a roll back: updates are then held at it;
+                                   the deploy log's import field names them).
+                                   Any other commit is refused: 400
+                                   unknown-version. expect is the commit main
+                                   runs as the caller saw it: 409 moved when it
+                                   runs another now. deploy is the deploy's id
+                                   (0: the version's files are the ones main
+                                   runs, and current moved at once); the build
+                                   goes on after the answer, and the item and
+                                   the imports event say how it ended. 409
+                                   up-to-date, pinned, busy (another version
+                                   is being installed); 502 unreachable.
+POST   /imports/fetch              a tile manager, in their own session. body {tile, commit} → {checkpoint}
+                                   — bring a version seen into the tile's stage
+                                   and record its checkpoint, deploying
+                                   nothing: what GET /deployments/diff?to=
+                                   compares main with. 400 unknown-version for
+                                   a version not seen.
+POST   /imports/settings           a tile manager, in their own session. body {tile, policy?: {mode, wait},
+                                   follow?: {kind, name?}, hold?} → the item,
+                                   and deploy when a changed follow started an
+                                   install — at least one of them. policy is
+                                   the tile's own (an empty field takes the
+                                   workspace's); a changed follow is checked
+                                   first (400 unknown-version when the
+                                   repository publishes no such branch or
+                                   tag; nothing changes), then what was seen of
+                                   the old one is forgotten and the new head
+                                   installs unless updates are held. hold true
+                                   holds updates at the version main runs,
+                                   false resumes them (what waited may install
+                                   at once). 400 invalid for a mode or wait
+                                   that is no setting.
+POST   /imports/detach             a tile manager, in their own session. body {tile} → {tile} — stop
+                                   following the repository: the tile keeps
+                                   running the version it runs, as an ordinary
+                                   tile whose main is pinned, and the usual
+                                   rules apply from then. 409 busy while an
+                                   update is being installed.
 ```
+
+Every act answers 404 `not-imported` for a tile that isn't imported — to
+someone who could have done the act; 403 for anyone else — and 501 on an
+xbind without imported tiles. Errors are `{error, refusal?, docs}`: `error`
+is a sentence for people, `refusal` a word for clients.
 
 ## The import object
 

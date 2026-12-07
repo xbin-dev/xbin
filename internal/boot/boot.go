@@ -23,7 +23,9 @@ import (
 	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/deps"
 	"github.com/xbin-dev/xbin/internal/events"
+	"github.com/xbin-dev/xbin/internal/gitsrc"
 	"github.com/xbin-dev/xbin/internal/homestore"
+	"github.com/xbin-dev/xbin/internal/imports"
 	ingressPkg "github.com/xbin-dev/xbin/internal/ingress"
 	"github.com/xbin-dev/xbin/internal/llm"
 	"github.com/xbin-dev/xbin/internal/proxy"
@@ -124,6 +126,11 @@ type State struct {
 	// (XBIN_LIMIT_MEM): the cgroup step's where xbind's cgroup is
 	// delegated, else what the tile limits report, not enforced (D203).
 	memDefault int64
+	// importSvc and importSrc are imported tiles' update service and source
+	// (imports.go): built with the broker, started by stepImports, stopped
+	// first at shutdown.
+	importSvc *imports.Service
+	importSrc *gitsrc.Remote
 }
 
 // Step is one named stage of a boot. Steps run in list order; the order is
@@ -155,6 +162,8 @@ type Step struct {
 //   - go-build-versions after server: the D166 upgrade check (decided in
 //     the registry step, before any build) starts its first pass in the
 //     background once everything else runs; its routes are mounted.
+//   - imported-tiles last: the update service's first pass may install a
+//     version (the runner, the server and the push plane must be there).
 var Steps = []Step{
 	{"workspace", (*State).stepWorkspace},
 	{"privileges", (*State).stepPrivileges},
@@ -179,6 +188,7 @@ var Steps = []Step{
 	{"watch", (*State).stepWatch},
 	{"always-on", (*State).stepAlwaysOn},
 	{"go-build-versions", (*State).stepGoVersions},
+	{"imported-tiles", (*State).stepImports},
 }
 
 // Run boots the workspace described by cfg and serves it until ctx is done
@@ -573,7 +583,10 @@ func (st *State) stepBroker() error {
 	dp.VaultCopy, dp.VaultPlaceholders = brk.VaultCopy, brk.VaultPlaceholders // a vault per deployment
 	// The data acts beyond main: seed, backup, quota (deploywire.go).
 	wireDeploymentData(dp, brk)
-	wireImports(dp, brk) // imported tiles (D288): the plane into the broker
+	wireImports(dp, brk)                                  // imported tiles (D288): the plane into the broker
+	if err := st.wireImportService(dp, brk); err != nil { // …the source and the update service (imports.go, D289)
+		return err
+	}
 	// Embedded optional tile catalog (plans/tile-sharing.md).
 	if set, err := builtins.Load(xbin.BuiltinTilesFS()); err != nil {
 		slog.Warn("builtin tiles", "err", err)

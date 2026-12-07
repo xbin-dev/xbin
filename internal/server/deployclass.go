@@ -222,15 +222,20 @@ var routeClasses = map[string]RouteClass{
 	"GET /builtins/updates":           Neutral,
 
 	// ---- tile creation and a tile's life ----
-	"POST /create":          PrimaryOnly,
-	"POST /clone":           PrimaryOnly,
-	"POST /git/import":      PrimaryOnly,
-	"POST /imports":         PrimaryOnly,
-	"POST /templates/new":   PrimaryOnly,
-	"POST /builtins/import": PrimaryOnly,
-	"POST /builtins/update": PrimaryOnly,
-	"POST /lifecycle":       PrimaryOnly,
-	"POST /partitions/mode": PrimaryOnly, // a tile manager's keep/switch, a person's act (plans/partitions/01 §2.5)
+	"POST /create":           PrimaryOnly,
+	"POST /clone":            PrimaryOnly,
+	"POST /git/import":       PrimaryOnly,
+	"POST /imports":          PrimaryOnly,
+	"POST /imports/check":    PrimaryOnly, // an imported tile's acts (D289): a person's, from the primary
+	"POST /imports/update":   PrimaryOnly,
+	"POST /imports/fetch":    PrimaryOnly,
+	"POST /imports/settings": PrimaryOnly,
+	"POST /imports/detach":   PrimaryOnly,
+	"POST /templates/new":    PrimaryOnly,
+	"POST /builtins/import":  PrimaryOnly,
+	"POST /builtins/update":  PrimaryOnly,
+	"POST /lifecycle":        PrimaryOnly,
+	"POST /partitions/mode":  PrimaryOnly, // a tile manager's keep/switch, a person's act (plans/partitions/01 §2.5)
 
 	// ---- grants, bindings, ownership and access ----
 	"GET /grants":                   Neutral,
