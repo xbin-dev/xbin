@@ -94,6 +94,14 @@ async function importAdmin(browser) {
   // an older xbind: no key, no route
   const old = await login(browser, 'admin', 'admin', { viewport: { width: 1280, height: 900 } });
   await old.page.route('**/api/xbin/imports**', (r) => r.fulfill({ status: 404, contentType: 'text/plain', body: '404 page not found\n' }));
+  // and its settings without the key (this xbind's own carry it)
+  await old.page.route('**/api/xbin/workspace-settings', async (r) => {
+    if (r.request().method() !== 'GET') return r.continue();
+    const res = await r.fetch();
+    const d = await res.json().catch(() => ({}));
+    delete d.imports;
+    return r.fulfill({ response: res, json: d });
+  });
   await gotoTab(old.page, 'settings', 'Terminals');
   await settle(old.page);
   await old.page.waitForTimeout(500);

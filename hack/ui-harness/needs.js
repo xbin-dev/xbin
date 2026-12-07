@@ -120,8 +120,12 @@ const PASSES = {
   approvalsUx: { on: ['own'] },
   agentSigninWait: { on: ['own'] },
   welcome: {}, // D278: the welcome tile's tour, notes and xbin:open-agent — every word of its plans the product's (D279, D280)
-  // D290: imported tiles, the imports API answered in the browser (import-fake.js) until xbind serves it
+  // D290: imported tiles. Faked (import-fake.js): the states hard to reach
+  // for real — a day's wait, a failed build, a review, a check that can't
+  // reach the host, an older xbind; the rest on the real backend against a
+  // git http-backend remote (gitremote.js)
   importCreate: { on: ['plain', 'light'] }, importSource: { on: ['plain', 'light'] }, importReadonly: { on: ['plain', 'light'] }, importAdmin: { on: ['plain', 'light'] },
+  importJourney: { on: ['plain', 'light'] }, importEdit: { on: ['plain', 'light'] }, importAttach: { on: ['plain', 'light'] }, importAdminReal: { on: ['plain', 'light'] },
   // three runs on three instances (HARNESS_PART): the faked matrix at each
   // width unisolated (the scripted coding agent is a host path), the real
   // holder isolated
