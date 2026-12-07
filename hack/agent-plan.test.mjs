@@ -272,37 +272,41 @@ test('the tiles an Apply created: its applied tile.create lines among those chos
 // ---- imported tiles (D291): the five kinds as xbind words them (docs/protocol/delegation.md §Change sets) ----
 const imports = (o = {}) => ({ id: 'pi', plan: true, state: 'proposed', title: 't', items: [
   { n: 1, kind: 'tile.import', args: { source: 'github.com/acme/tiles/calendar' }, line: "Import the tile apps/calendar from github.com/acme/tiles/calendar — it follows the repository's version tags, or its default branch when it has none",
-    beforeText: 'nothing at apps/calendar', afterText: 'a new tile, yours', warnings: ["CODE: it runs that repository's code, and its later versions as they are published"] },
+    beforeText: 'nothing at apps/calendar', afterText: 'a new tile, yours', notes: ["CODE: it runs that repository's code, and its later versions as they are published"] },
   { n: 2, kind: 'import.update', args: { tile: 'apps/crm' }, line: 'Update apps/crm to v1.3.0', beforeText: 'runs v1.2.0', afterText: 'runs v1.3.0' },
   { n: 3, kind: 'import.settings', args: { tile: 'apps/crm', mode: 'notify' }, line: 'apps/crm: tell me about updates instead of installing them' },
   { n: 4, kind: 'import.attach', args: { tile: 'apps/notes', source: 'github.com/acme/mono/tiles/notes' }, line: "apps/notes follows github.com/acme/mono/tiles/notes from now on: main runs that repository's code, and updates with it",
-    beforeText: 'runs its own code', warnings: ["CODE: it runs that repository's code, and its later versions as they are published"] },
+    beforeText: 'runs its own code', notes: ["CODE: it runs that repository's code, and its later versions as they are published"] },
   { n: 5, kind: 'import.detach', args: { tile: 'apps/wiki' }, line: 'apps/wiki stops following github.com/acme/wiki; it keeps running v2.0.0', beforeText: 'follows github.com/acme/wiki, runs v2.0.0', afterText: 'an ordinary tile, runs v2.0.0' },
 ], ...o });
 
-test('imported tiles (D291): known kinds, their tags — and an import or a follow never starts ticked, warned or not', () => {
+test('imported tiles (D291, D294): known kinds, their tags — and every line starts ticked: an import\'s CODE: is a note, not a warning', () => {
   const cs = imports();
   for (const it of cs.items) assert.equal(W.lineState(it), 'ok', it.kind);
   assert.deepEqual(cs.items.map((it) => C.kindTag(it.kind)), ['import', 'update', 'settings', 'follow', 'stop following']);
-  assert.deepEqual(W.planTicks(cs), [2, 3, 5], 'the import and the follow are the person\'s own tick: their CODE: warning unticks them; a stop brings no code');
-  // …and a line whose warning a client failed to read (or an xbind that sent none) still starts unticked
+  assert.deepEqual(W.planTicks(cs), [1, 2, 3, 4, 5], 'preselected, one click is sacred: the import and the follow start ticked, their CODE: note shown');
+  assert.equal(W.NEVER_TICKED, undefined, 'no kind is kept unticked for what it is');
+  assert.deepEqual(W.planTicks({ ...cs, from: 'bob' }), [1, 2, 3, 4, 5], 'an admin\'s copy of another person\'s request: the same');
+  // a client older than the notes, or an xbind that sends none: the line shows, ticked, without the note
   const bare = imports();
-  bare.items[0] = { ...bare.items[0], warnings: undefined };
-  bare.items[3] = { ...bare.items[3], warnings: undefined };
-  assert.deepEqual(W.planTicks(bare), [2, 3, 5]);
-  assert.deepEqual([...W.NEVER_TICKED], ['tile.import', 'import.attach']);
-  assert.equal(W.canTick(bare, [], bare.items[0]), true, 'the person may tick it');
-  assert.equal(W.canTick(bare, [], bare.items[3]), true, 'the person may tick it');
-  assert.deepEqual(W.planTicks({ ...bare, from: 'bob' }), [2, 3, 5], 'not even on an admin\'s copy of another person\'s request');
-  // a line the person can't apply is never ticked either; an import's own refusal is said as xbind says it
+  bare.items[0] = { ...bare.items[0], notes: undefined };
+  assert.deepEqual(W.planTicks(bare), [1, 2, 3, 4, 5]);
+  // a warning still unticks — whatever the kind (an xbind's REVIEW: on an update, say)
+  const warned = imports();
+  warned.items[0] = { ...warned.items[0], warnings: ["CODE: it runs that repository's code"] };
+  warned.items[1] = { ...warned.items[1], warnings: ['REVIEW: v1.3.0 asks for another partition mode — xbin didn\'t install it by itself for that reason'] };
+  assert.deepEqual(W.planTicks(warned), [3, 4, 5]);
+  // the person unticks one: the others stay, and only those are applied
+  assert.deepEqual(W.setTick(cs, W.planTicks(cs), 1, false), [2, 3, 4, 5]);
+  // a line the person can't apply is never ticked; an import's own refusal is said as xbind says it
   const st = imports();
   st.items[1] = { ...st.items[1], blocked: 'it is pinned: it never updates — change what it follows first' };
   st.items[2] = { ...st.items[2], admin: true, needsAdmin: true };
   st.items[4] = { ...st.items[4], admin: true, needsAdmin: true };
   assert.deepEqual([W.lineState(st.items[1]), W.lineState(st.items[2]), W.lineState(st.items[4])], ['blocked', 'needs-admin', 'needs-admin']);
-  assert.deepEqual(W.planTicks(st), []);
-  // their warnings: caps tags with icons of the chrome's set
-  assert.deepEqual(C.warning(cs.items[0].warnings[0]), { tag: 'CODE', icon: 'code', text: "it runs that repository's code, and its later versions as they are published" });
+  assert.deepEqual(W.planTicks(st), [1, 4], 'only the lines the person can apply');
+  // their notes and warnings: caps tags with icons of the chrome's set
+  assert.deepEqual(C.warning(cs.items[0].notes[0]), { tag: 'CODE', icon: 'code', text: "it runs that repository's code, and its later versions as they are published" });
   assert.deepEqual(C.warning('REVIEW: v1.3.0 asks for another partition mode — xbin didn\'t install it by itself for that reason'),
     { tag: 'REVIEW', icon: 'eye', text: 'v1.3.0 asks for another partition mode — xbin didn\'t install it by itself for that reason' });
 });

@@ -240,8 +240,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   follow?, hold?}` — applied as the approving person through `POST
   /imports`, `/imports/update` and `/imports/settings`. xbind writes each
   line from its arguments and its own records, **without contacting the
-  repository**; an import line is always warned (`CODE: …`) and starts
-  unticked; a later line of the same plan may not name the imported tile
+  repository**; an import line always says it runs outside code (`CODE:
+  …`) in the item's new `notes` and **starts ticked** like any line (D294:
+  a change set item's `notes` are xbind's words in a warning's form that
+  leave the line ticked; `warnings` still untick; the Go SDK's
+  `ChangeSetItem` gains `Notes`; a client that doesn't read `notes` shows
+  the line without them); a later line of the same plan may not name the imported tile
   ("import it first; plan the rest once it is there"); updates and
   settings are a tile manager's. They are newer kinds: an approve applies
   them only when its `knows` names them (`tile.import`, `import.update`,
@@ -252,8 +256,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   [workspace-agent.md](/docs/workspace-agent.md#imported-tiles)).
 - **Workspace agent: following a repository, stopping, and what needs
   updating** (D291). Two more line kinds: `import.attach {tile, source,
-  follow?}` makes a tile that exists follow a repository (warned `CODE:`,
-  starts unticked; applied as `POST /imports/attach`'s dry run and then
+  follow?}` makes a tile that exists follow a repository (noted `CODE:`,
+  starts ticked; applied as `POST /imports/attach`'s dry run and then
   the act naming the `checkpoint` and `seq` it answered, both as the
   approver, so a protected `main` takes it and a repository that moved in
   between changes nothing) and `import.detach {tile}` makes an imported
@@ -269,8 +273,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   still holding an `@` blocked; with no `@ref` it says "it follows the
   repository's version tags, or its default branch when it has none". A
   settings line that may install a version at once (resuming, `notify` to
-  `auto`, a shorter wait) is warned `CODE:` with that version, and starts
-  unticked. Additive: an older client reads
+  `auto`, a shorter wait) is noted `CODE:` with that version, and starts
+  ticked (D294). Additive: an older client reads
   the rows as unknown fields and the kinds as lines it can't tick
   ([protocol/delegation.md §Updates](/docs/protocol/delegation.md)).
 - **`bx import upstream`** (D292). In an imported tile's work tree, it

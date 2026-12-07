@@ -443,9 +443,9 @@ type ChangeSet struct {
 }
 
 // ChangeSetItem is one operation as xbind described it — Line, Effects,
-// Warnings and Blocked are xbind's words — and, once decided, its Result:
-// applied | failed | stale | skipped | rejected | blocked — and, for a
-// plan's line an admin was asked to apply, asked.
+// Warnings, Notes and Blocked are xbind's words — and, once decided, its
+// Result: applied | failed | stale | skipped | rejected | blocked — and,
+// for a plan's line an admin was asked to apply, asked.
 type ChangeSetItem struct {
 	N        int      `json:"n"`
 	Kind     string   `json:"kind"`
@@ -455,6 +455,10 @@ type ChangeSetItem struct {
 	Blocked  string   `json:"blocked,omitempty"`
 	Result   string   `json:"result,omitempty"`
 	Error    string   `json:"error,omitempty"`
+	// Notes: what xbind says of the line that its person reads and that
+	// leaves it ticked, as a warning doesn't — an import's "CODE: it runs
+	// that repository's code…" (D294). An older xbind sends none.
+	Notes []string `json:"notes,omitempty"`
 	// A plan's line: Admin — applying it takes an admin's rights;
 	// NeedsAdmin — and its person is no admin (they can ask one); Needs —
 	// the earlier lines whose tiles it names; Out — what applying it made

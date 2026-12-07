@@ -9,10 +9,11 @@ package broker
 //
 // Both are a tile manager's, applied as the approver through the route
 // people use by hand, as every import line is (importline.go). Attach is
-// outside code the agent chose, like an import: always warned (CODE:), so
-// it starts unticked, and written without dialing — so it can't say whether
-// the repository's version is what main runs now (the tile window's dry run
-// does; a line has nothing fetched to compare), and it doesn't pretend to.
+// outside code the agent chose, like an import: it always says so (CODE:,
+// a note — it starts ticked, D294), and it is written without dialing — so
+// it can't say whether the repository's version is what main runs now (the
+// tile window's dry run does; a line has nothing fetched to compare), and
+// it doesn't pretend to.
 // Applied, it is the route's dry run and then its act, both as the
 // approver (the server's changeset_import.go): the act names what the dry
 // run fetched (commit, expect, seq), as a protected main requires, so a repository
@@ -86,10 +87,10 @@ func (b *Broker) previewImportAttach(p auth.Principal, op delegation.ChangeOp, p
 	pv.Pin = delegation.BodyHash(pv.Call.Body)
 	if pinned {
 		pv.Line = fmt.Sprintf("%s follows %s from now on: main runs that repository's code, pinned to %s", a.Tile, src.Shown, followPinWords(follow.Name))
-		pv.Warnings = []string{"CODE: it runs that repository's code"}
+		pv.Notes = []string{"CODE: it runs that repository's code"}
 	} else {
 		pv.Line = fmt.Sprintf("%s follows %s from now on: main runs that repository's code, and updates with it", a.Tile, src.Shown)
-		pv.Warnings = []string{"CODE: it runs that repository's code, and its later versions as they are published"}
+		pv.Notes = []string{"CODE: it runs that repository's code, and its later versions as they are published"}
 	}
 	pv.Before, pv.BeforeText = mustJSON(map[string]any{"import": nil}), "runs its own code"
 	pv.After = mustJSON(map[string]any{"import": map[string]any{"source": src.Spec, "follow": follow}})

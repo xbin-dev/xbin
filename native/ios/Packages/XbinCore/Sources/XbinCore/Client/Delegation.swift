@@ -329,6 +329,9 @@ public struct AdminChangeSet: Sendable, Equatable, Identifiable {
         public var after: String?
         public var effects: [String]
         public var warnings: [String]
+        /// xbind's notes (D294): read as a warning is ("CODE: …" of an
+        /// import line), shown as a note — they leave the line ticked.
+        public var notes: [String]
         /// xbind's refusal: the item can't be applied.
         public var blocked: String
         public var hasInverse: Bool
@@ -389,6 +392,7 @@ public struct AdminChangeSet: Sendable, Equatable, Identifiable {
             after = AdminChangeSet.shown(json["after"], said: json["afterText"])
             effects = (json["effects"]?.arrayValue ?? []).compactMap(\.stringValue)
             warnings = (json["warnings"]?.arrayValue ?? []).compactMap(\.stringValue)
+            notes = (json["notes"]?.arrayValue ?? []).compactMap(\.stringValue)
             blocked = json["blocked"]?.stringValue ?? ""
             hasInverse = !(json["inverse"]?.isNull ?? true)
             result = json["result"]?.stringValue ?? ""

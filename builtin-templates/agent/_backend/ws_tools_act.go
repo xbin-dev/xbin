@@ -85,7 +85,7 @@ func wsOtherTools() []coordTool {
 				"changes": map[string]any{"type": "array", "minItems": 1, "maxItems": 20, "items": obj([]string{"kind", "args", "why"}, map[string]any{
 					"kind": map[string]any{"type": "string", "enum": wsChangeKinds,
 						"description": "grant.add / grant.revoke {from, target, role}; binding.set {component, slot, provider}; binding.remove {component, slot}; org.share {org, tile, level}; limits.set {tile, kind, value}; access.set {tile, user, level} — one person's own level on a tile (user: their account id, or the name your person gave; level none, read, write or terminal); builtin.update {id} — a builtin's update, as updates lists it (only the id); " +
-							"import.update {tile, to?} — an imported tile's update (updates and import_check say what waits); import.settings {tile, mode?: \"auto\"|\"notify\", wait?: \"24h\", follow?, hold?: true|false} — how an imported tile is updated; import.attach {tile, source, follow?} — a tile that exists follows a repository from then on (outside code: unticked, with xbin's CODE: warning); import.detach {tile} — an imported tile stops following its repository and keeps what it runs"},
+							"import.update {tile, to?} — an imported tile's update (updates and import_check say what waits); import.settings {tile, mode?: \"auto\"|\"notify\", wait?: \"24h\", follow?, hold?: true|false} — how an imported tile is updated; import.attach {tile, source, follow?} — a tile that exists follows a repository from then on (outside code: xbin's line says CODE:); import.detach {tile} — an imported tile stops following its repository and keeps what it runs"},
 					"args": map[string]any{"type": "object", "description": "the kind's arguments"},
 					"why":  strProp("the reason for this one change, in plain words (shown as yours)"),
 				})},
@@ -429,6 +429,9 @@ func wsChangeSetText(cs wsChangeSet) string {
 		fmt.Fprintf(&b, "%d. [%s] %s", it.N, it.Kind, wsPlain(it.Line))
 		for _, w := range it.Warnings {
 			fmt.Fprintf(&b, " — WARNING: %s", wsPlain(w))
+		}
+		for _, w := range it.Notes { // xbind's notes (D294): said on the line like a warning, they leave it ticked
+			fmt.Fprintf(&b, " — NOTE: %s", wsPlain(w))
 		}
 		if it.Blocked != "" {
 			fmt.Fprintf(&b, " — can't be applied: %s", wsPlain(it.Blocked))

@@ -138,6 +138,20 @@ import Testing
         #expect(PlanWords.closeAfter >= 1)
     }
 
+    /// An import and a follow of a repository start ticked like any line
+    /// (D294, "preselect, one click is sacred"): their CODE: is a note,
+    /// read as a warning is and shown, that unticks nothing; a warning
+    /// still does, and the person can untick the line.
+    @Test func importLinesStartTicked() throws {
+        let cs = try #require(AdminChangeSet(json: try JSONValue(parsing: """
+        {"id":"x","plan":true,"state":"proposed","items":[{"n":1,"kind":"tile.import","line":"a","notes":["CODE: it runs that repository's code"]},{"n":2,"kind":"import.attach","line":"b","notes":["CODE: it runs that repository's code"]},{"n":3,"kind":"import.update","line":"c","warnings":["REVIEW: v2 asks for another partition mode"]},{"n":4,"kind":"import.detach","line":"d"}]}
+        """)))
+        #expect(PlanWords.planTicks(cs) == [1, 2, 4])
+        #expect(cs.items[0].notes == ["CODE: it runs that repository's code"] && cs.items[0].warnings.isEmpty)
+        #expect(DelegationWords.warning(cs.items[0].notes[0]).tag == "CODE")
+        #expect(PlanWords.setTick(cs, ticks: [1, 2, 4], 1, on: false) == [2, 4])
+    }
+
     /// A kind this app doesn't know (a newer xbind's): shown, never ticked —
     /// whatever the person's rights, alone or with every other line.
     @Test func unknownKindsAreNeverActionable() throws {

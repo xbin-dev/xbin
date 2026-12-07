@@ -44,9 +44,10 @@ func TestImportLineFollowWords(t *testing.T) {
 	}
 }
 
-// covers D291 — the lines that switch a tile that exists (spec §1a): an
-// attach says the tile follows the repository from now on, is always
-// warned (CODE:) and so starts unticked, says nothing it could only know by
+// covers D291 D294 — the lines that switch a tile that exists (spec §1a):
+// an attach says the tile follows the repository from now on, always says
+// it runs outside code (CODE:, a note: it starts ticked), says nothing it
+// could only know by
 // fetching (whether the code is the same), and is a tile manager's; one for
 // a tile that follows a repository already is blocked. A detach says what
 // the tile keeps running, brings in no code (no warning), says the folder
@@ -61,12 +62,12 @@ func TestImportAttachDetachWords(t *testing.T) {
 		{"kind":"import.detach","args":{"tile":"apps/x"}},
 		{"kind":"import.detach","args":{"tile":"apps/pu"}},
 		{"kind":"import.detach","args":{"tile":"users/alice/mcp"}}]`)
-	if got := flags(cs); got != "W[] BW[] AB[] [] AN[] B[]" {
+	if got := flags(cs); got != "n[] Bn[] AB[] [] AN[] B[]" {
 		t.Fatalf("flags: %s %+v", got, cs.Items)
 	}
 	at := cs.Items[0]
 	if at.Line != "users/alice/mcp follows github.com/acme/mono/tiles/crm from now on: main runs that repository's code, and updates with it" ||
-		len(at.Warnings) != 1 || at.Warnings[0] != "CODE: it runs that repository's code, and its later versions as they are published" ||
+		len(at.Warnings) != 0 || len(at.Notes) != 1 || at.Notes[0] != "CODE: it runs that repository's code, and its later versions as they are published" ||
 		at.BeforeText != "runs its own code" || !strings.HasPrefix(at.AfterText, "runs the code of github.com/acme/mono/tiles/crm: follows the repository's version tags") {
 		t.Errorf("an attach: %+v", at)
 	}
@@ -82,7 +83,7 @@ func TestImportAttachDetachWords(t *testing.T) {
 	if cs.Items[1].Blocked != delegation.ImportAlreadyFollows {
 		t.Errorf("an attach of an imported tile: %q", cs.Items[1].Blocked)
 	}
-	if it := cs.Items[2]; it.Blocked == "" || it.Line != "Make apps/pg follow github.com/acme/mono/tiles/crm@v1.2.0" || len(it.Effects)+len(it.Warnings) != 0 {
+	if it := cs.Items[2]; it.Blocked == "" || it.Line != "Make apps/pg follow github.com/acme/mono/tiles/crm@v1.2.0" || len(it.Effects)+len(it.Warnings)+len(it.Notes) != 0 {
 		t.Errorf("an attach of a tile the conversation can't see: its arguments and the refusal, nothing else: %+v", it)
 	}
 	// one an admin manages: theirs to ask for
@@ -91,7 +92,7 @@ func TestImportAttachDetachWords(t *testing.T) {
 		t.Errorf("an attach by someone who doesn't manage it: %s %+v", flags(cs), cs.Items[0])
 	}
 	dt := cs.Items[3]
-	if dt.Line != "apps/x stops following github.com/acme/tiles/x; it keeps running v1.2.0" || len(dt.Warnings) != 0 ||
+	if dt.Line != "apps/x stops following github.com/acme/tiles/x; it keeps running v1.2.0" || len(dt.Warnings)+len(dt.Notes) != 0 ||
 		dt.BeforeText != "follows github.com/acme/tiles/x, runs v1.2.0" || dt.AfterText != "an ordinary tile, runs v1.2.0" ||
 		!strings.Contains(strings.Join(dt.Effects, "|"), "first filled with v1.2.0's files") {
 		t.Errorf("a detach: %+v", dt)
@@ -103,7 +104,7 @@ func TestImportAttachDetachWords(t *testing.T) {
 	cs = w.planOnce(t, "alice", `[{"kind":"import.attach","args":{"tile":"users/alice/mcp","source":"github.com/acme/mono/tiles/crm@v1.2.0"}},
 		{"kind":"import.attach","args":{"tile":"users/alice/mcp","source":"https://ann:hunter2@github.com/a/b"}}]`)
 	if it := cs.Items[0]; it.Line != "users/alice/mcp follows github.com/acme/mono/tiles/crm from now on: main runs that repository's code, pinned to v1.2.0" ||
-		len(it.Warnings) != 1 || it.Warnings[0] != "CODE: it runs that repository's code" {
+		len(it.Warnings) != 0 || len(it.Notes) != 1 || it.Notes[0] != "CODE: it runs that repository's code" {
 		t.Errorf("a pinned attach: %+v", it)
 	}
 	if it := cs.Items[1]; it.Line != "Make users/alice/mcp follow a source xbin refuses" || it.Blocked == "" || strings.Contains(it.Blocked, "hunter2") {
@@ -159,11 +160,12 @@ func TestImportAttachDetachForAgentAndApply(t *testing.T) {
 	}
 }
 
-// covers D291 — a settings line that can install code at once says which
-// version (the newest xbind has seen) and is warned, so it starts unticked
-// as an import does: resuming held updates, notify becoming auto, a shorter
-// wait. One that can't install anything — auto to notify, a hold, a longer
-// wait, a resume where nothing waits or updates only tell — carries none.
+// covers D291 D294 — a settings line that can install code at once says
+// which version (the newest xbind has seen), as an import says it runs
+// outside code: a CODE: note, which leaves it ticked — resuming held
+// updates, notify becoming auto, a shorter wait. One that can't install
+// anything — auto to notify, a hold, a longer wait, a resume where nothing
+// waits or updates only tell — carries none.
 func TestImportSettingsThatInstallSaySo(t *testing.T) {
 	w, f, _ := importWorld(t)
 	held := func(on bool, mode, wait string) {
@@ -196,15 +198,15 @@ func TestImportSettingsThatInstallSaySo(t *testing.T) {
 		held(c.hold, c.mode, c.wait)
 		cs := w.planOnce(t, "alice", `[{"kind":"import.settings","args":`+c.args+`}]`)
 		it := cs.Items[0]
-		got := len(it.Warnings) == 1 && it.Warnings[0] == warn
-		if got != c.warned || !c.warned && len(it.Warnings) != 0 || it.Blocked != "" {
-			t.Errorf("held %v, %q/%q, %s: warnings %v (blocked %q)", c.hold, c.mode, c.wait, c.args, it.Warnings, it.Blocked)
+		got := len(it.Notes) == 1 && it.Notes[0] == warn
+		if got != c.warned || !c.warned && len(it.Notes) != 0 || len(it.Warnings) != 0 || it.Blocked != "" {
+			t.Errorf("held %v, %q/%q, %s: notes %v, warnings %v (blocked %q)", c.hold, c.mode, c.wait, c.args, it.Notes, it.Warnings, it.Blocked)
 		}
 	}
 	// nothing seen: nothing to install
 	held(true, "", "")
 	f.set(func(f *fakeImports) { f.vers["apps/x"] = ImportVersions{} })
-	if cs := w.planOnce(t, "alice", `[{"kind":"import.settings","args":{"tile":"apps/x","hold":false}}]`); len(cs.Items[0].Warnings) != 0 {
-		t.Errorf("a resume with nothing seen: %v", cs.Items[0].Warnings)
+	if cs := w.planOnce(t, "alice", `[{"kind":"import.settings","args":{"tile":"apps/x","hold":false}}]`); len(cs.Items[0].Warnings)+len(cs.Items[0].Notes) != 0 {
+		t.Errorf("a resume with nothing seen: %v %v", cs.Items[0].Warnings, cs.Items[0].Notes)
 	}
 }

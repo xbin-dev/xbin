@@ -1982,7 +1982,7 @@ A change set:
  state: "proposed" | "applying" | "applied" | "partial" | "rejected" | "expired" | "withdrawn",
  created, decided?, expires, withdrawnBy?, replaces?: {id, created, line}, replacedBy?,
  items: [{n, kind, args, why?, line, before?, after?, effects?, warnings?,
-          blocked?, power?, inverse?, result?, error?}]}
+          notes?, blocked?, power?, inverse?, result?, error?}]}
 ```
 
 - `line`, `before`, `after`, `effects` and `warnings` are **xbind's**: the
@@ -1993,10 +1993,15 @@ A change set:
   or zone (with the endpoint's paths), `OPEN PORT: …` for a listen
   address, `EGRESS: …` for what a network slot will reach. Show warnings
   as prominently as the line.
+- `notes` (D294) are xbind's too, in a warning's form (`TAG: text`) — an
+  import line's `CODE: …`: show them on the line, where a warning goes,
+  as a note. **A warning starts its line unticked; a note doesn't.** A
+  client that doesn't read `notes` shows the line without them (ticked,
+  as a line with no warning is).
 - `blocked` is the handler's refusal: that item can't be applied.
 - At approve, each chosen item is checked again. `result`: `applied`;
   `failed` (`error`: the handler's words); `stale` — the state, or
-  xbind's line, effects or warnings for it, changed since the proposal:
+  xbind's line, effects, warnings or notes for it, changed since the proposal:
   nothing applied; `skipped` — an earlier item failed;
   `rejected` — the person left it out; `blocked`.
 - The set is not atomic: what was applied stays. `applied` when every
@@ -2221,10 +2226,13 @@ Two rules shape them:
   they would use by hand. The agent looks at repositories only through
   the web read (§Web and MCP).
 - **An import is outside code the agent chose.** A `tile.import` line,
-  and an `import.attach` one, is always warned — `CODE: it runs that
-  repository's code, and its later versions as they are published` (a
-  pinned one: `CODE: it runs that repository's code`) — so it starts
-  unticked on every review. A `tile.import` line is personal or an admin's
+  and an `import.attach` one, always says so in a note — `CODE: it runs
+  that repository's code, and its later versions as they are published`
+  (a pinned one: `CODE: it runs that repository's code`) — shown on the
+  line. It starts ticked like any line (D294; the owner: "preselect, one
+  click is sacred"): the person's Apply is the import, and they can
+  untick it. (Until D294 it was a warning, which unticked it on every
+  review.) A `tile.import` line is personal or an admin's
   by the person's own creation rule, as a `tile.create` line is. The
   agent's own credential creates and changes no import: every route that
   does (`POST /imports`, `…/update`, `…/settings`, `…/fetch`, `…/detach`,
@@ -2279,7 +2287,8 @@ The lines:
   updates there". The call names the exact commit and the one `main` runs
   now (`expect`), so the line is applied as shown or not at all: a newer
   version seen, or `main` moved, before Apply makes it `stale`. A version
-  xbind held for a person carries `REVIEW: …` with why. Blocked, with the
+  xbind held for a person carries `REVIEW: …` with why — a warning: that
+  line starts unticked. Blocked, with the
   import's own reason: not an imported tile; pinned; nothing newer; a
   version xbind doesn't know; the one it runs. Applied, `out` is `{tile,
   deploy, version, held?}`.
@@ -2287,8 +2296,8 @@ The lines:
   tell me about updates instead of installing them; install updates one
   day after they are first seen", "…: hold updates", "…: resume updates",
   "…: follow version tags instead of branch main". Following something it
-  doesn't run now is warned (`CODE: …`), so it starts unticked. So is a
-  change that lets an update install at once — resuming held updates,
+  doesn't run now carries a note (`CODE: …`; the line starts ticked). So
+  does a change that lets an update install at once — resuming held updates,
   `notify` becoming `auto`, a shorter wait, while updates install by
   themselves after it and xbin has seen a newer version: `CODE: v1.3.0,
   the newest version xbin has seen of it, may install as soon as this is
@@ -2298,7 +2307,7 @@ The lines:
   ones. Applied, `out` is `{tile}`.
 - `import.attach`: "apps/crm follows github.com/acme/mono/tiles/crm from
   now on: main runs that repository's code, and updates with it" (pinned:
-  "…, pinned to v1.2.0"), warned `CODE:`, before "runs its own code",
+  "…, pinned to v1.2.0"), noted `CODE:` (ticked, D294), before "runs its own code",
   after "runs github.com/acme/mono/tiles/crm's code: follows …". Its
   effects say that the version is fetched and deployed to `main` when the
   line is applied — a deploy that doesn't go through leaves the tile as it
@@ -2339,8 +2348,8 @@ The lines:
   updated", "Make apps/crm follow github.com/acme/mono/tiles/crm", "Make
   apps/wiki stop following its repository") and the import's own
   refusals; anything else one fixed
-  sentence — never xbind's line, the effects, the warnings or a route's
-  error, which may carry the repository's or a build's words. Of a line it
+  sentence — never xbind's line, the effects, the warnings, the notes or
+  a route's error, which may carry the repository's or a build's words. Of a line it
   could apply, xbind's line.
 - A client applies them only when its approve names them in `knows`.
 
@@ -2468,7 +2477,7 @@ and its items carry, beside a change set's:
   `blocked`, only `n`, `kind`, `args`, `why`, `line`, the flags, `needs`,
   `result` and `out`; `blocked` is one fixed sentence. Nothing of what is
   there now (`before`, `after`, `inverse`), of what it would open
-  (`effects`, `warnings`) or of why it is refused or failed (`error`) —
+  (`effects`, `warnings`, `notes`) or of why it is refused or failed (`error`) —
   unless the person is an admin with `adminChanges` on, which is what lets
   an agent read admin state. This holds for the proposal's answer, both
   GETs and a withdrawal's answer, and for change sets proposed the old

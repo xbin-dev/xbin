@@ -153,7 +153,7 @@ func TestWsPhraseImport(t *testing.T) {
 		t.Fatalf("the source's case: %+v", ch)
 	}
 	proposed := append(conv, turn{Role: "assistant"}, turn{Role: "tool", Tool: "plan_propose", Text: "Change set cs-1 — \"Import github.com/acme/tiles/calendar\": proposed.\n1. [tile.import] Import the tile apps/calendar from github.com/acme/tiles/calendar — it follows the repository's default branch — WARNING: CODE: it runs that repository's code"})
-	want := "I’ve proposed importing github.com/acme/tiles/calendar as a plan of one line. It starts unticked: xbin fetches the repository only when you tick it and apply it."
+	want := "I’ve proposed importing github.com/acme/tiles/calendar as a plan of one line. It runs that repository’s code: xbin fetches it only when you apply the plan."
 	if p := script(proposed, wsSystem); len(p.Calls) != 0 || p.Text != want {
 		t.Fatalf("the answer: %+v", p)
 	}

@@ -5376,7 +5376,8 @@ here: cut from the old end, never reword.
   - **Policy.** Mode `auto` (installs by itself once its wait is over) or
     `notify` (the managers are told; a person installs it), wait 0 to
     30 days, both per tile over the workspace's defaults
-    (`workspace-settings` key `imports`, `{auto, 0s, 24h}` when absent);
+    (`workspace-settings` key `imports`, `{auto, 24h, 24h}` when absent —
+    `{auto, 0s, 24h}` until D294);
     the period of checks (`every`, 1 h to 30 days) is the workspace's
     alone. Notify ignores the wait: a person decides when, and the
     console's form offers a wait only with auto. A value out of bounds —
@@ -5820,6 +5821,25 @@ here: cut from the old end, never reword.
     counted in the agent's rate limit — that only looks whatever it sends;
     every other `/imports` write, attach included, is never delegated, and
     `GET /imports/resolve` is refused to it (tested end to end).
+  - **The lines start ticked (2026-12-07, D294; the owner, of "the agent's
+    import line starts unticked": "preselect, one click is sacred").** An
+    import, a follow of a repository and a settings line that may install
+    say what they bring in as before (`CODE: …`), but as a **note** — the
+    item's new `notes`, xbind's words in a warning's form that the review
+    shows on the line in a note's quiet tag — and no longer as a warning,
+    which unticks: every one of them starts ticked, the person's Apply is
+    the import, they can untick it, and the agent reads "left out by your
+    person" of a line they did. The clients' second rule (`NEVER_TICKED`
+    on the web, `neverTicked` in the app: the import and the follow never
+    pre-ticked whatever they carried) is gone with it. Warnings and their
+    rule are unchanged: an update xbind held for a person still carries
+    `REVIEW:` and starts unticked, and access lines untick as before. A
+    client that doesn't read `notes` shows such a line ticked without the
+    sentence; none released knows these kinds (they are newer kinds an
+    Apply names in `knows`). The tests that asserted "starts unticked"
+    assert the note and the tick (broker, web, app, the agent template's
+    evals, the harness's importAgent, which now applies with one click and
+    then leaves a line of a second plan out and reads its card).
 - **D292 — An imported tile is changed in an editable deployment whose
   work tree is a git repository of the import's own commits; an existing
   tile becomes an imported one in place, in one record commit**
@@ -6289,3 +6309,40 @@ here: cut from the old end, never reword.
     tile is judged per deployment when the caller-level refusal is the
     lock's (`refusal: "imported"`, judged for `main`): that deployment's
     own `attach`, as the daemon and `bx` (510212f80) judge it.
+- **D294 — Imported tiles' defaults, as the owner set them: updates wait a
+  day, and the agent's import lines start ticked** (2026-12-07; the owner,
+  of the two open choices of D288–D293: "'The default for new
+  workspaces: install at once, or wait a day?' -> default to 1 day behind;
+  'The agent's import line starts unticked' -> preselect, one click is
+  sacred"; spec-2 of the gitimport plan).
+  - **A day's wait.** `wssettings.DefaultImports` and
+    `imports.DefaultPolicy` are `{auto, 24h, 24h}`: a version installs by
+    itself a day after this workspace first saw it (D289's clock), time to
+    notice a bad release. `importsFailSafe` is unchanged (notify). What is
+    immediate stays so: an import's first version, a follow of a
+    repository and a change of what an import follows install at once (they
+    are a person's act and never went through the wait), and so do a
+    person's Update now and a roll back; a tile's or the workspace's `wait:
+    0s` means at once. Every place that said the default follows — the
+    broker's lines (`importDefaults`), the admin console's fallback, the
+    docs — and the web's words no longer read a wait xbind didn't give as
+    "at once" (`updatesSentence`, `defaultWords`, `createSentence` say
+    nothing of the wait then; `policyForm` starts a tile's own wait on the
+    workspace's, else `DEFAULT_WAIT`). The tests about installing set `0s`
+    and say why; the ones about the default assert the day, and one drives
+    a fresh workspace's import on the fake clock: seen at its daily check,
+    `next.installsAt` that sight + 24 h, nothing a second before, installed
+    then (`TestServiceDefaultWaitsADay`). The harness's importJourney sees
+    the release wait its day ("It installs by itself in 1 day"), then gives
+    the tile a wait of none and watches it install.
+  - **The agent's lines start ticked** — D291's dated paragraph says how:
+    a change set item's `notes` (`ChangePreview.Notes`, the SDK's
+    `ChangeSetItem.Notes`) carry what xbind says of a line that must not
+    untick it. The smallest honest mechanism: the warning's form, so every
+    client parses it with the code it has, and a field of its own, so the
+    rule "a warning unticks" stays one rule. Notes are part of what the
+    person was shown (`changeBasis`, only when there are any, so no other
+    line's basis moved) and are redacted from the agent wherever warnings
+    are. The review draws them where warnings go, a neutral tag and muted
+    text (web `bx-agent-changes.js`, the app's `AgentChangeSet.swift`);
+    the agent tile's backend reads them into its text as `NOTE:`.

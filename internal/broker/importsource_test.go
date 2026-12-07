@@ -171,8 +171,8 @@ func TestImportLineShowsWhatTheRouteDials(t *testing.T) {
 		if got := followWords(f, own); !strings.Contains(got, c.follows) {
 			t.Errorf("%s: the route resolves with %q (%s), the line said %q", c.source, ref, got, c.follows)
 		}
-		if strings.Contains(c.follows, "pinned") && (len(pv.Warnings) != 1 || pv.Warnings[0] != "CODE: it runs that repository's code") {
-			t.Errorf("%s: a pin's warning: %v", c.source, pv.Warnings)
+		if strings.Contains(c.follows, "pinned") && (len(pv.Notes) != 1 || pv.Notes[0] != "CODE: it runs that repository's code" || len(pv.Warnings) != 0) {
+			t.Errorf("%s: a pin's note: %v (warnings %v)", c.source, pv.Notes, pv.Warnings)
 		}
 	}
 	if n := len(routes.taken()); n != 0 {

@@ -18,7 +18,7 @@ package main
 //	Ask me which <a> or <b>              ask_user {question, kind: choices, choices: [a, b]}; the answer is thanked
 //	Let <a> and <b> use <tile>           admin_propose: two grants on <tile> — <a> as reader, <b> as writer — under that title
 //	Import <source> [for me]             repo_look {source} when the session offers it (the web read is on), then
-//	                                     plan_propose: one tile.import {source} line (D291) — xbind words it, warns it (CODE:) and it starts unticked
+//	                                     plan_propose: one tile.import {source} line (D291) — xbind words it, notes it (CODE:) and it starts ticked (D294)
 //	What needs updating?                 updates, then a sentence naming the imported tiles with a newer version waiting
 //	Update it                            plan_propose: one import.update {tile} line for the tile the last updates read named
 //
@@ -138,7 +138,7 @@ var wsPhrases = []wsPhrase{
 		},
 		answer: func(m []string, r []string) string {
 			if strings.HasPrefix(r[len(r)-1], "Change set ") {
-				return fmt.Sprintf("I’ve proposed importing %s as a plan of one line. It starts unticked: xbin fetches the repository only when you tick it and apply it.", m[1])
+				return fmt.Sprintf("I’ve proposed importing %s as a plan of one line. It runs that repository’s code: xbin fetches it only when you apply the plan.", m[1])
 			}
 			return fmt.Sprintf("I couldn’t propose importing %s: xbin didn’t take the plan.", m[1])
 		},

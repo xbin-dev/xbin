@@ -74,7 +74,7 @@ func (f *fakeXbin) importLine(item *xbin.ChangeSetItem, args map[string]any) {
 				follows = "it follows branch " + ref
 			}
 		}
-		item.Line, item.Warnings = "Import the tile "+name+" from "+src+" — "+follows, []string{warn}
+		item.Line, item.Notes = "Import the tile "+name+" from "+src+" — "+follows, []string{warn} // a note: it leaves the line ticked (D294)
 		item.Admin = f.imports.importAdmin
 		if f.tiles[name] != nil {
 			item.Blocked = "xbin can't apply this line as proposed: your person sees why on xbin's review"
@@ -128,7 +128,7 @@ func (f *fakeXbin) importLine(item *xbin.ChangeSetItem, args map[string]any) {
 		}
 	case "import.attach":
 		tile, src := str(args["tile"]), str(args["source"])
-		item.Line, item.Warnings = tile+" follows "+src+" from now on: main runs that repository's code, and updates with it", []string{"CODE: it runs that repository's code, and its later versions as they are published"}
+		item.Line, item.Notes = tile+" follows "+src+" from now on: main runs that repository's code, and updates with it", []string{"CODE: it runs that repository's code, and its later versions as they are published"}
 		if _, ok := f.imports.items[tile]; ok {
 			item.Blocked = "it follows a repository already: an import.settings line changes what it follows"
 		}

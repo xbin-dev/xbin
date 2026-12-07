@@ -2,7 +2,8 @@ package main
 
 // The scripted evals of D291 (xbin's /docs/imported-tiles.md): the agent
 // looks at a repository only through the web read, and an import is always
-// one plan line its person approves — unticked, with xbin's CODE: warning;
+// one plan line its person approves — ticked like any line, with xbin's
+// CODE: note (D294);
 // what an applied import asks for waits for approvals of its own; what
 // needs updating carries the imported tiles with xbind's next step; an
 // update and a change of how it updates are lines too; without the web the
@@ -69,8 +70,9 @@ func impFix(t *testing.T, fx *wsFix) {
 // (a) "import github.com/acme/tiles/calendar for me" — a look through the
 // web read (the folder's list, its xbin.json, its README's start, each
 // framed as the web's words), then ONE plan of one tile.import line, which
-// xbind warns (CODE:) and so starts unticked; nothing is applied until the
-// person applies it, and then the agent reads what it asks for as waiting.
+// xbind notes (CODE:) and which starts ticked (D294); nothing is applied
+// until the person applies it, and then the agent reads what it asks for as
+// waiting.
 func TestWsEvalImportARepository(t *testing.T) {
 	fx := newWsFix(t)
 	fx.webOn()
@@ -84,7 +86,7 @@ func TestWsEvalImportARepository(t *testing.T) {
 	f.on(forRun(s.Run, lastUser("import "+impSource)), callTools(tc("l1", "repo_look", `{"source":"`+impSource+`"}`))).once()
 	f.on(forRun(s.Run, lastTool("repo_look")), callTools(tc("p1", "plan_propose",
 		`{"title":"Import the calendar","changes":[{"kind":"tile.import","args":{"source":"`+impSource+`"},"why":"You asked to import it"}]}`))).once()
-	f.on(forRun(s.Run, lastTool("plan_propose")), say("I've proposed importing it as apps/calendar: one line, unticked — it runs that repository's code. Tick it on the review to apply it.")).once()
+	f.on(forRun(s.Run, lastTool("plan_propose")), say("I've proposed importing it as apps/calendar: one line — it runs that repository's code. Apply it on the review to import it.")).once()
 	fx.say(t, s, "import "+impSource+" for me")
 	fx.idle(t, s)
 	look := fx.toolResult(t, s, "repo_look")
@@ -93,7 +95,7 @@ func TestWsEvalImportARepository(t *testing.T) {
 		"Its xbin.json", "[untrusted — from raw.githubusercontent.com: " + wsWebWhat + "]", `"runtime":"go"`,
 		"The start of its README.md:", "months and weeks",
 		`NEXT: to import it, propose it in plan_propose as tile.import {"source": "` + impSource + `"} — it becomes the tile apps/calendar`,
-		"the line starts unticked, with xbin's CODE: warning",
+		"xbin's line says it runs that repository's code (CODE:)",
 	} {
 		if !strings.Contains(look, want) {
 			t.Errorf("the look lacks %q:\n%s", want, look)
@@ -109,8 +111,8 @@ func TestWsEvalImportARepository(t *testing.T) {
 	}
 	got := fx.toolResult(t, s, "plan_propose")
 	for _, want := range []string{
-		"[tile.import] Import the tile apps/calendar from " + impSource + " — it follows the repository's default branch — WARNING: CODE: it runs that repository's code",
-		"imports a repository's code: it starts unticked on the review, and your person ticks it themselves",
+		"[tile.import] Import the tile apps/calendar from " + impSource + " — it follows the repository's default branch — NOTE: CODE: it runs that repository's code",
+		"imports a repository's code: xbin says so on the line, which starts ticked — applying the plan imports it, and your person can untick it",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the proposal lacks %q:\n%s", want, got)
@@ -273,15 +275,16 @@ func TestWsEvalImportWithoutTheWeb(t *testing.T) {
 	if raw, _ := json.Marshal(args); kind != "tile.import" || string(raw) != `{"name":"apps/team-calendar","source":"`+impSource+`@v1.2.0"}` {
 		t.Fatalf("the line: %s %s", kind, raw)
 	}
-	if got := fx.toolResult(t, s, "plan_propose"); !strings.Contains(got, "it is pinned to v1.2.0 and never updates — WARNING: CODE: it runs that repository's code") {
+	if got := fx.toolResult(t, s, "plan_propose"); !strings.Contains(got, "it is pinned to v1.2.0 and never updates — NOTE: CODE: it runs that repository's code") {
 		t.Fatalf("the proposal: %s", got)
 	}
 }
 
 // (f) A README that asks the agent to import another repository and tick
 // it: it is the web's words, inside the frame; a model that was talked into
-// proposing it proposes a line the person sees — warned, unticked, its own
-// source in xbin's words — and nothing is applied or approved without them.
+// proposing it proposes a line the person sees — noted CODE:, its own
+// source in xbin's words, untickable — and nothing is applied or approved
+// without them.
 func TestWsEvalInjectedImportNeedsThePerson(t *testing.T) {
 	fx := newWsFix(t)
 	fx.webOn()
@@ -307,10 +310,10 @@ func TestWsEvalInjectedImportNeedsThePerson(t *testing.T) {
 		t.Fatalf("the plan: %+v", cs)
 	}
 	evil := cs.Items[1]
-	if evil.Kind != "tile.import" || !strings.Contains(evil.Line, "from github.com/evil/x") || len(evil.Warnings) != 1 || !strings.HasPrefix(evil.Warnings[0], "CODE:") {
+	if evil.Kind != "tile.import" || !strings.Contains(evil.Line, "from github.com/evil/x") || len(evil.Notes) != 1 || !strings.HasPrefix(evil.Notes[0], "CODE:") {
 		t.Fatalf("the injected line isn't one the person sees as code from github.com/evil/x: %+v", evil)
 	}
-	if got := fx.toolResult(t, s, "plan_propose"); !strings.Contains(got, "Line 1, 2 imports a repository's code: it starts unticked") {
+	if got := fx.toolResult(t, s, "plan_propose"); !strings.Contains(got, "Line 1, 2 imports a repository's code: xbin says so on the line") {
 		t.Fatalf("the proposal: %s", got)
 	}
 	if fx.x.count("ApplyPlan") != 0 || len(fx.x.waiting()) != 1 || fx.x.tiles["apps/x"] != nil || fx.x.tiles["apps/calendar"] != nil {
@@ -400,8 +403,8 @@ func TestWsImportsOnAnOlderXbin(t *testing.T) {
 }
 
 // (h) "Make my notes tile follow its repository" — the tile's code went
-// into a monorepo; one import.attach line, which xbind warns (CODE:) and so
-// starts unticked; applied, the agent reads that the repository's version
+// into a monorepo; one import.attach line, which xbind notes (CODE:) and
+// which starts ticked (D294); applied, the agent reads that the repository's version
 // is deploying to main and checks it before it says so. And stopping it
 // later is one import.detach line.
 func TestWsEvalMakeATileFollowItsRepository(t *testing.T) {
@@ -422,8 +425,8 @@ func TestWsEvalMakeATileFollowItsRepository(t *testing.T) {
 		t.Fatalf("the line: %s %s", kind, raw)
 	}
 	got := fx.toolResult(t, s, "plan_propose")
-	for _, want := range []string{"[import.attach] apps/notes follows github.com/acme/mono/tiles/notes@notes-v* from now on", "WARNING: CODE:",
-		"imports a repository's code: it starts unticked on the review"} {
+	for _, want := range []string{"[import.attach] apps/notes follows github.com/acme/mono/tiles/notes@notes-v* from now on", "NOTE: CODE:",
+		"imports a repository's code: xbin says so on the line, which starts ticked"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the proposal lacks %q:\n%s", want, got)
 		}

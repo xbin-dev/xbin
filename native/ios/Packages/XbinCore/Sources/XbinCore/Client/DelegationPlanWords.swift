@@ -72,13 +72,13 @@ public enum PlanWords {
     /// plan when they carry no warning (D279; agent-plan-words.js
     /// ADMIN_TICKED).
     public static let adminTicked = ["binding.set", "binding.remove"]
-    /// The kinds that never start ticked, whatever they carry: an import,
-    /// and a tile made to follow a repository, run code from outside that
-    /// the agent chose (D291; agent-plan-words.js NEVER_TICKED).
-    public static let neverTicked = ["tile.import", "import.attach"]
+    // (An import and a follow of a repository start ticked like any line —
+    // "preselect, one click is sacred" (D294): that they run outside code
+    // is xbind's note on the line, `notes`, which leaves it ticked.)
 
     /// The lines ticked when the review opens: never one with a warning,
-    /// one that can't be ticked, or one whose needed line isn't ticked —
+    /// one that can't be ticked, or one whose needed line isn't ticked (a
+    /// line's notes untick nothing) —
     /// and never an admin's line of the person's own plan but a binding:
     /// ticking a grant, a share, a limit, an access or a builtin's update
     /// is how an admin consents to it, while a binding without a warning
@@ -94,7 +94,6 @@ public enum PlanWords {
         let asked = !c.from.isEmpty
         for it in c.items {
             if AgentChoices.warnedStartUnticked, !it.warnings.isEmpty { continue }
-            if neverTicked.contains(it.kind) { continue }
             if namesSignin(it), StartWords.truthy(it.start?["signInTrust"]) { continue } // trusting the tile is its own lasting answer
             if it.admin, !asked, !adminTicked.contains(it.kind) { continue }
             if canTick(c, ticks: ticks, item: it) { ticks.append(it.n) }

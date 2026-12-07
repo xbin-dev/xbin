@@ -1070,7 +1070,8 @@ cs, err := xbin.ProposeChanges(ctx, "let the report read the calendar", []xbin.C
 	{Kind: "grant.add", Args: map[string]string{"from": "apps/report", "target": "apps/calendar", "role": "reader"},
 		Why: "the weekly report lists meetings"},
 })
-// cs.Items[i].Line, .Effects, .Warnings, .Blocked are xbind's description;
+// cs.Items[i].Line, .Effects, .Warnings, .Notes, .Blocked are xbind's description
+// (a warning starts the line unticked on the review, a note doesn't: D294);
 // later: xbin.ChangeSetOf(ctx, cs.ID) → State and each item's Result
 ```
 

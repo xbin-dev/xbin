@@ -102,10 +102,10 @@ func TestAgentImportLinesEndToEnd(t *testing.T) {
 		return w.approve(t, cs.ID, `{"items":[`+strings.Join(ns, ",")+`],`+knowsAll+`}`, alice)
 	}
 
-	// the import: one warned line, the person's own
+	// the import: one line with its CODE: note (no warning: it starts ticked, D294), the person's own
 	cs := w.plan(t, "alice", `[{"kind":"tile.import","args":{"source":"`+x.source("agenda")+`","name":"`+tile+`"},"why":"your agenda"}]`)
 	it := cs.Items[0]
-	if flags(cs) != "W[]" || it.Line != "Import the tile "+tile+" from "+shown("agenda")+" — it follows the repository's version tags, or its default branch when it has none" {
+	if flags(cs) != "n[]" || it.Line != "Import the tile "+tile+" from "+shown("agenda")+" — it follows the repository's version tags, or its default branch when it has none" {
 		t.Fatalf("the import's line: %s %+v", flags(cs), it)
 	}
 	done := approve(cs)
@@ -257,7 +257,7 @@ func TestAgentImportLinesEndToEnd(t *testing.T) {
 		t.Fatalf("premise: an attach that names nothing it saw is refused on a protected main: %d %s", code, body)
 	}
 	cs = w.plan(t, "alice", `[{"kind":"import.attach","args":{"tile":"`+tile+`","source":"`+x.source("mail")+`"},"why":"the mail tile's code"}]`)
-	if it := cs.Items[0]; flags(cs) != "W[]" || it.Line != tile+" follows "+shown("mail")+" from now on: main runs that repository's code, and updates with it" {
+	if it := cs.Items[0]; flags(cs) != "n[]" || it.Line != tile+" follows "+shown("mail")+" from now on: main runs that repository's code, and updates with it" {
 		t.Fatalf("the attach's line: %s %+v", flags(cs), it)
 	}
 	done = approve(cs)

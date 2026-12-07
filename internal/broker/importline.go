@@ -20,12 +20,14 @@ package broker
 //     form and what it will follow, never what is at it; an update names a
 //     version xbind has seen or ran.
 //   - AN IMPORT IS OUTSIDE CODE THE AGENT CHOSE (unlike a template or a
-//     builtin's update, xbin's own content): a tile.import line is always
-//     warned (CODE:), so it starts unticked on every review, and it is
-//     personal or an admin's by the person's own creation rule, as
-//     tile.create. It stands alone in its plan: a later line naming its
-//     tile is refused (the server's plan.go) — what the tile is is known
-//     only once it is fetched.
+//     builtin's update, xbin's own content): a tile.import line always says
+//     so (CODE:), on the line, as a note — it starts ticked like any line,
+//     the person's Apply is the import (D294: "preselect, one click is
+//     sacred"); a warning would untick it — and it is personal or an
+//     admin's by the person's own creation rule, as tile.create. It stands
+//     alone in its plan: a later line naming its tile is refused (the
+//     server's plan.go) — what the tile is is known only once it is
+//     fetched.
 //   - UPDATES, SETTINGS, FOLLOWING AND STOPPING ARE A TILE MANAGER'S. A
 //     person who manages the tile applies them themselves (a personal
 //     line); anyone else reads the line and the refusal (an admin's line:
@@ -375,9 +377,9 @@ func (b *Broker) previewTileImport(p auth.Principal, op delegation.ChangeOp, pla
 		UndoByHand: "xbin doesn't delete tiles: deleting " + target + " is yours to do, from the tile's own menu"}
 	pinned := follow != nil && follow.Kind == gitsrc.FollowPin
 	if pinned {
-		pv.Warnings = []string{"CODE: it runs that repository's code"}
+		pv.Notes = []string{"CODE: it runs that repository's code"}
 	} else {
-		pv.Warnings = []string{"CODE: it runs that repository's code, and its later versions as they are published"}
+		pv.Notes = []string{"CODE: it runs that repository's code, and its later versions as they are published"}
 	}
 	pv.Effects = []string{
 		"xbin fetches it from " + src.Host + " when you apply this, as you, and makes nothing if it can't be reached or holds no tile there (an xbin.json or index.html)",
@@ -686,13 +688,13 @@ func (b *Broker) previewImportSettings(p auth.Principal, op delegation.ChangeOp,
 		}
 		if !(f.Kind == gitsrc.FollowPin && versionIs(cur, f.Name)) {
 			if f.Kind == gitsrc.FollowPin {
-				pv.Warnings = append(pv.Warnings, "CODE: it runs that repository's code at "+f.Name)
+				pv.Notes = append(pv.Notes, "CODE: it runs that repository's code at "+f.Name)
 			} else {
 				holds := "branch " + f.Name + " holds"
 				if f.Kind == gitsrc.FollowTags {
 					holds = "the version tags hold"
 				}
-				pv.Warnings = append(pv.Warnings, "CODE: it runs what "+holds+" now, and its later versions as they are published")
+				pv.Notes = append(pv.Notes, "CODE: it runs what "+holds+" now, and its later versions as they are published")
 			}
 			pv.Effects = append(pv.Effects, "xbin checks "+specWords(rec)+" at once when you apply this, and installs the version it then follows")
 		}
@@ -753,8 +755,8 @@ func (b *Broker) previewImportSettings(p auth.Principal, op delegation.ChangeOp,
 		pv.Effects = append(pv.Effects, policyEffect(cmpStr(pol.Mode, d.Mode), cmpStr(pol.Wait, d.Wait), d.Every))
 	}
 	if v := installsNow(rec, follow, nextFollow, pol, held, nextHeld, d, b.importFacts.ImportVersions(a.Tile)); v != "" && pv.Blocked == "" {
-		// a code change the agent chose, as an import is: said, and so the line starts unticked (D291, the 2026-12-07 review's 8)
-		pv.Warnings = append(pv.Warnings, "CODE: "+v+", the newest version xbin has seen of it, may install as soon as this is applied")
+		// a code change the agent chose, as an import is: said on the line (D291, the 2026-12-07 review's 8), as a note that leaves it ticked (D294)
+		pv.Notes = append(pv.Notes, "CODE: "+v+", the newest version xbin has seen of it, may install as soon as this is applied")
 	}
 	pv.Before = mustJSON(map[string]any{"follow": follow, "policy": rec.Policy, "held": held})
 	pv.After = mustJSON(map[string]any{"follow": nextFollow, "policy": pol, "held": nextHeld})

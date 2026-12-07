@@ -173,6 +173,13 @@ import Testing
                     #expect(got.tag == s(ww, "tag") && got.text == s(ww, "text"), "\(cs.id) \(it.n)")
                     #expect(got.icon == s(ww, "icon"), "\(cs.id) \(it.n)")
                 }
+                // xbind's notes (D294): read as warnings are, and they untick nothing (the ticks above)
+                let wantNotes = want["notes"]?.arrayValue ?? []
+                #expect(it.notes.count == wantNotes.count, "\(cs.id) \(it.n): notes")
+                for (w, ww) in zip(it.notes, wantNotes) {
+                    let got = DelegationWords.warning(w)
+                    #expect(got.tag == s(ww, "tag") && got.text == s(ww, "text") && got.icon == s(ww, "icon"), "\(cs.id) \(it.n): a note")
+                }
                 let r = DelegationWords.resultOf(it)
                 #expect(r.word == s(want["result"], "word") && r.text == s(want["result"], "text"), "\(cs.id) \(it.n)")
             }
