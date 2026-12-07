@@ -303,6 +303,21 @@ bx import detach [<tile>]              stop following the repository: main
 bx import attach <source> [<tile>] [--follow …] [--notify|--auto] [--wait <duration>]
                                        make an existing tile follow a
                                        repository; says what changes first
+bx import signin <tile> | --workspace <host>[/<prefix>] [--user <name>]
+                                       a user name and a token (or password)
+                                       for a private repository over https:
+                                       the tile's own, or (admins) every
+                                       import under host/prefix; the token
+                                       from stdin, or a prompt that doesn't
+                                       show it — never the command line
+bx import key <tile> | --workspace <host>[/<prefix>] [--type auto|mldsa44-ed25519|rsa4096]
+                                       an ssh key xbind makes: prints its
+                                       public half to add at the host and the
+                                       host's keys it trusts
+bx import signins [<tile>]             the sign-ins you can see
+bx import signout <id>                 remove a sign-in
+bx import hostkey <id> [--trust]       an ssh sign-in's host keys now, beside
+                                       the ones it trusts; --trust trusts them
 bx import upstream [--to <address>] [--branch <name>] [--squash] [--patch [<file>]] [--dry-run] [--yes]
                                        in an imported tile's work tree: send the
                                        commits made since its version to the
@@ -618,6 +633,25 @@ tag, else its 7-digit commit). The calls are
   version and updates with it. Your files are not linked to the
   repository's history until you run, once, in the tile's terminal: `git
   fetch xbin-deploy && git merge --allow-unrelated-histories import/main`.
+- **Sign-ins for private repositories** (D296; [imported-tiles.md
+  §Private repositories](/docs/imported-tiles.md#private-repositories)).
+  `bx import signin <tile>` keeps a user name (`--user`, default `git`)
+  and a token for the tile's own runs; `--workspace github.com/acme` (an
+  admin's) for every import under that host and path. The token is read
+  from stdin when that isn't a terminal (its first line), else at a prompt
+  that doesn't show it; a `--token`, `--password` or `--secret` flag is
+  refused (exit 2) with why — a command line is seen by every process on
+  the machine and kept in shell history — and nothing is sent. `bx import
+  key` asks xbind to make an ssh key and prints its public half to add at
+  the host (a deploy key, or a key of a user who can read the repository),
+  its fingerprint, and the host's keys it trusts; the key is post-quantum
+  (`ssh-mldsa44-ed25519`) when this server's ssh and the host both take
+  it, otherwise RSA 4096 and the line says why. `bx import signins` lists
+  them (a tile's, or the workspace's and your own drafts); `bx import
+  signout <id>` removes one (asks, or `--yes`). `bx import hostkey <id>`
+  shows the keys the host presents now beside the trusted ones (exit 3 when
+  they differ); `--trust` trusts the ones it has now, after you compared
+  them with what the host publishes. Nothing bx prints carries a token.
 - Changing commands (an import, `update`, `hold`, `resume`, `set`,
   `detach`, `attach`) ask on a terminal, or need `--yes` (without either:
   exit 4, and only what they read was sent); `--dry-run` says what would
