@@ -130,3 +130,40 @@ func TestServiceCheckSaysSignIn(t *testing.T) {
 		t.Fatalf("a check that went through: %+v", it.State.Check)
 	}
 }
+
+// covers D296 — a sign-in made, replaced or removed ends the sharing of the
+// last check: a person who signs in after a check said one was needed, and
+// checks again at once, gets a check of their own; without the change the
+// answer within the window is shared, as before.
+func TestServiceSignInChangedEndsSharing(t *testing.T) {
+	r := newRig(t)
+	r.addBranch("apps/a", calURL, deployments.ImportPolicy{}, 0)
+	r.addBranch("apps/b", calURL+"-b", deployments.ImportPolicy{}, 0)
+	r.remote.Commit(calURL, "main", "c1")
+	r.remote.Commit(calURL+"-b", "main", "c1")
+	r.start()
+	heads := func() int { return len(r.remote.Calls("heads")) }
+	ctx := context.Background()
+	if _, _, err := r.svc.Check(ctx, "apps/a", true); err != nil {
+		t.Fatal(err)
+	}
+	n := heads()
+	r.svc.Check(ctx, "apps/a", true)
+	if heads() != n {
+		t.Fatalf("a check within the window wasn't shared: %d → %d heads", n, heads())
+	}
+	r.svc.SignInChanged("apps/a")
+	r.svc.Check(ctx, "apps/a", true)
+	if heads() != n+1 {
+		t.Fatalf("after its sign-in changed, a check of its own: %d → %d heads", n, heads())
+	}
+	// a workspace's sign-in: every tile's sharing ends
+	r.svc.Check(ctx, "apps/b", true)
+	n = heads()
+	r.svc.SignInChanged("")
+	r.svc.Check(ctx, "apps/a", true)
+	r.svc.Check(ctx, "apps/b", true)
+	if heads() != n+2 {
+		t.Fatalf("after a workspace's sign-in changed, each tile's check its own: %d → %d heads", n, heads())
+	}
+}

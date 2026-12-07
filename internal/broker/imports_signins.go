@@ -330,6 +330,8 @@ func (b *Broker) apiSignInsMake(w http.ResponseWriter, r *http.Request) {
 	}
 	if sg.Scope == gitauth.ScopeTile {
 		b.publishSignIn(sg.Tile, &sg, maker)
+	} else if sg.Scope == gitauth.ScopeWorkspace {
+		b.signInChanged("")
 	}
 	server.WriteJSON(w, http.StatusCreated, map[string]any{"signin": sg})
 }
@@ -394,6 +396,8 @@ func (b *Broker) apiSignInsRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	if gone.Scope == gitauth.ScopeTile {
 		b.publishSignIn(gone.Tile, nil, maker)
+	} else if gone.Scope == gitauth.ScopeWorkspace {
+		b.signInChanged("")
 	}
 	server.WriteJSON(w, http.StatusOK, map[string]any{"signin": gone})
 }
@@ -468,6 +472,8 @@ func (b *Broker) apiSignInsHostKey(w http.ResponseWriter, r *http.Request) {
 	}
 	if got.Scope == gitauth.ScopeTile {
 		b.publishSignIn(got.Tile, &got, maker)
+	} else if got.Scope == gitauth.ScopeWorkspace {
+		b.signInChanged("")
 	}
 	server.WriteJSON(w, http.StatusOK, map[string]any{"signin": got})
 }
@@ -475,6 +481,7 @@ func (b *Broker) apiSignInsHostKey(w http.ResponseWriter, r *http.Request) {
 // publishSignIn is the imports event of a tile whose sign-in changed: op
 // "signin", the sign-in's metadata (nil: it has none now) and who.
 func (b *Broker) publishSignIn(tile string, sg *gitauth.SignIn, by string) {
+	b.signInChanged(tile)
 	pub, ok := b.ImportPlane.(interface {
 		PublishImport(tile, op string, data map[string]any)
 	})
@@ -486,6 +493,15 @@ func (b *Broker) publishSignIn(tile string, sg *gitauth.SignIn, by string) {
 		data["signin"] = signInBrief(*sg)
 	}
 	pub.PublishImport(tile, "signin", data)
+}
+
+// signInChanged ends the sharing of tile's last check (every tile's for
+// ""): the next check signs in with what there is now (imports.Service
+// SignInChanged).
+func (b *Broker) signInChanged(tile string) {
+	if s, ok := b.ImportActs.(interface{ SignInChanged(string) }); ok {
+		s.SignInChanged(tile)
+	}
 }
 
 // signInBrief is a sign-in as an import's item and its event name it.
