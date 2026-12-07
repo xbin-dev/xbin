@@ -164,20 +164,30 @@ export const plain = (parts) => (Array.isArray(parts) ? parts.map((p) => (typeof
 
 // ---- policy words ----
 
+// DEFAULT_WAIT: xbind's own wait, where neither the tile nor the workspace
+// sets one (D294): a version installs a day after xbind first saw it — time
+// to notice a bad release. An import's first version never waits.
+export const DEFAULT_WAIT = '24h';
+// The words below say a wait only as xbind gave it: none is said for a
+// wait that is missing or unreadable (an older xbind's answer), rather than
+// guessing "at once".
+
 // updatesSentence(eff): how updates install, as the Source section says it
 export function updatesSentence(eff) {
   if (eff?.mode === 'notify') return 'A tile manager is told and installs them.';
   const h = hours(eff?.wait);
-  if (!(h > 0)) return 'Install by themselves when the repository changes.';
+  if (h === 0) return 'Install by themselves when the repository changes.';
+  if (!(h > 0)) return 'Install by themselves.';
   return `Install by themselves, ${span(h)} after a version is first seen.`;
 }
 // defaultWords(defaults): the workspace's setting, lower case, for the form's first choice
 export function defaultWords(d) {
   if (d?.mode === 'notify') return 'tile managers are told and install them';
   const h = hours(d?.wait);
-  return h > 0 ? `install by themselves, ${span(h)} after a version is first seen` : 'install by themselves, no wait';
+  return h > 0 ? `install by themselves, ${span(h)} after a version is first seen` : h === 0 ? 'install by themselves, no wait' : 'install by themselves';
 }
 // createSentence(defaults, follow): the create dialog's line about updates
+// (the version it imports now installs at once, whatever the wait)
 export function createSentence(d, follow) {
   const tail = ' Change this in the tile\'s Deploy panel.';
   if (follow?.kind === 'pin') return `It is pinned to ${pinText(follow.name)}: it doesn't update.${tail}`;
@@ -185,7 +195,7 @@ export function createSentence(d, follow) {
   if (d.mode === 'notify') return `You are told about updates and install them yourself.${tail}`;
   const h = hours(d.wait);
   return h > 0 ? `Updates install by themselves, ${span(h)} after a version is first seen.${tail}`
-    : `Updates install by themselves when the repository changes.${tail}`;
+    : h === 0 ? `Updates install by themselves when the repository changes.${tail}` : `Updates install by themselves.${tail}`;
 }
 
 // the waits a person picks from, and the check periods an admin picks from
@@ -205,7 +215,8 @@ export function choices(list, value) {
 export function policyForm(item, defaults) {
   const p = item?.import?.policy || {}, d = defaults || item?.effective || {};
   const choice = !p.mode ? 'default' : p.mode === 'notify' ? 'notify' : 'auto';
-  const wait = p.mode === 'auto' && p.wait ? p.wait : '0s';
+  // a tile's own wait, else the workspace's as the place to start from, else xbind's
+  const wait = p.mode === 'auto' && p.wait ? p.wait : Number.isFinite(hours(d.wait)) ? String(d.wait) : DEFAULT_WAIT;
   return {
     choice, wait,
     options: [
@@ -218,7 +229,7 @@ export function policyForm(item, defaults) {
   };
 }
 // policyBody(choice, wait): the settings request's policy
-export const policyBody = (choice, wait) => (choice === 'default' ? { mode: '', wait: '' } : choice === 'notify' ? { mode: 'notify', wait: '' } : { mode: 'auto', wait: wait || '0s' });
+export const policyBody = (choice, wait) => (choice === 'default' ? { mode: '', wait: '' } : choice === 'notify' ? { mode: 'notify', wait: '' } : { mode: 'auto', wait: wait || DEFAULT_WAIT });
 
 // ---- the Source section ----
 

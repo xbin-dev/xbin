@@ -58,10 +58,12 @@ type ImportDefaults struct {
 // that aren't public.
 func (i ImportDefaults) AllowsPrivateHosts() bool { return i.PrivateHosts != nil && *i.PrivateHosts }
 
-// DefaultImports is what an absent key means: installed by themselves, at
-// once, checked daily.
+// DefaultImports is what an absent key means: installed by themselves a day
+// after xbind first saw them, checked daily. The day is the time to notice
+// a bad release before it runs here (D294); a tile or the workspace sets
+// wait 0s for at once. An import's first install never waits.
 func DefaultImports() ImportDefaults {
-	return ImportDefaults{Mode: ImportModeAuto, Wait: "0s", Every: "24h"}
+	return ImportDefaults{Mode: ImportModeAuto, Wait: "24h", Every: "24h"}
 }
 
 // importsFailSafe is what a value that can't be read means: nothing

@@ -22,7 +22,7 @@ import (
 // are one ls-remote), say why, and a fetch that goes through ends it.
 func TestServiceFetchFailuresBackOff(t *testing.T) {
 	r := newRig(t)
-	r.addBranch("apps/a", calURL, deployments.ImportPolicy{}, 0)
+	r.addBranch("apps/a", calURL, atOnce, 0)
 	tooLarge := fmt.Errorf("What %s sends for this version is larger than a tile may be (4 GiB): it can't be imported.%w", calURL, hidden{gitsrc.ErrUnreachable})
 	r.remote.FailOp(calURL, "fetch", tooLarge)
 	r.remote.Commit(calURL, "main", "c1")
@@ -87,7 +87,7 @@ func (h hidden) Unwrap() error { return h.err }
 // after a fetch that failed.
 func TestServiceRefusedVersionLeavesNoStage(t *testing.T) {
 	r := newRig(t)
-	r.addBranch("apps/a", calURL, deployments.ImportPolicy{}, 0)
+	r.addBranch("apps/a", calURL, atOnce, 0)
 	r.plane.RefuseInstall("apps/a", &deployments.Error{Status: 409, Msg: "apps/a: big.bin is 300 MiB, and a file in a checkpoint may be 256 MiB"})
 	r.remote.Commit(calURL, "main", "c1")
 	r.start()

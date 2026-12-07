@@ -8,22 +8,24 @@ import (
 	"time"
 )
 
-// D289 — the imported tiles' defaults: absent is auto, no wait, daily; a
-// value is read field by field, durations kept in one form; a value that
-// can't be read is the fail-safe one (managers told, nothing installed by
-// itself) with its own problem, which holds back no switch and no write.
+// D289 — the imported tiles' defaults: absent is auto, a day's wait (D294),
+// daily; a value is read field by field, durations kept in one form; a
+// value that can't be read is the fail-safe one (managers told, nothing
+// installed by itself) with its own problem, which holds back no switch and
+// no write.
 func TestImportDefaultsRead(t *testing.T) {
 	s, p, _ := newStore(t)
-	if got := s.ImportDefaults(); got != (ImportDefaults{Mode: "auto", Wait: "0s", Every: "24h"}) {
+	if got := s.ImportDefaults(); got != (ImportDefaults{Mode: "auto", Wait: "24h", Every: "24h"}) {
 		t.Fatalf("no file: %+v", got)
 	}
 	for doc, want := range map[string]ImportDefaults{
 		`{}`:                                  DefaultImports(),
 		`{"imports": null}`:                   DefaultImports(),
 		`{"imports": {}}`:                     DefaultImports(),
-		`{"imports": {"mode": "notify"}}`:     {Mode: "notify", Wait: "0s", Every: "24h"},
-		`{"imports": {"wait": "24h0m0s"}}`:    {Mode: "auto", Wait: "24h", Every: "24h"},
-		`{"imports": {"every": "90m"}}`:       {Mode: "auto", Wait: "0s", Every: "90m"},
+		`{"imports": {"mode": "notify"}}`:     {Mode: "notify", Wait: "24h", Every: "24h"},
+		`{"imports": {"wait": "0h"}}`:         {Mode: "auto", Wait: "0s", Every: "24h"},
+		`{"imports": {"every": "90m"}}`:       {Mode: "auto", Wait: "24h", Every: "90m"},
+		`{"imports": {"wait": "72h0m0s"}}`:    {Mode: "auto", Wait: "72h", Every: "24h"},
 		`{"imports": {"wait": "", "x": [1]}}`: DefaultImports(),
 		`{"imports": {"mode": "auto", "wait": "720h", "every": "720h"}}`: {Mode: "auto", Wait: "720h", Every: "720h"},
 	} {
@@ -87,7 +89,7 @@ func TestImportDefaultsApply(t *testing.T) {
 	s, p, _ := newStore(t)
 	put(t, p, `{"newerKey": 1, "imports": {"wait": "banana", "every": "72h", "later": true}}`)
 	old, cur, err := s.Apply(Patch{Imports: &ImportDefaults{Mode: "notify"}})
-	if err != nil || old.Imports != importsFailSafe() || cur.Imports != (ImportDefaults{Mode: "notify", Wait: "0s", Every: "72h"}) {
+	if err != nil || old.Imports != importsFailSafe() || cur.Imports != (ImportDefaults{Mode: "notify", Wait: "24h", Every: "72h"}) {
 		t.Fatalf("a merge over a bad wait: %+v → %+v, %v", old.Imports, cur.Imports, err)
 	}
 	k := keys(t, p)
@@ -168,14 +170,14 @@ func TestImportPrivateHosts(t *testing.T) {
 	if err != nil || !cur.Imports.AllowsPrivateHosts() || cur.Imports.Every != "72h" || compact(keys(t, p)[KeyImports]) != `{"every":"72h","later":true,"privateHosts":true}` {
 		t.Fatalf("allowing: %+v %v %s", cur.Imports, err, read(t, p))
 	}
-	if b, _ := json.Marshal(cur.Imports); string(b) != `{"mode":"auto","wait":"0s","every":"72h","privateHosts":true}` {
+	if b, _ := json.Marshal(cur.Imports); string(b) != `{"mode":"auto","wait":"24h","every":"72h","privateHosts":true}` {
 		t.Errorf("as the API shows it: %s", b)
 	}
 	_, cur, err = s.Apply(Patch{Imports: &ImportDefaults{PrivateHosts: ptr(false), Mode: "notify"}})
 	if err != nil || cur.Imports.AllowsPrivateHosts() || cur.Imports.Mode != "notify" || compact(keys(t, p)[KeyImports]) != `{"every":"72h","later":true,"mode":"notify","privateHosts":false}` {
 		t.Fatalf("refusing again: %+v %v %s", cur.Imports, err, read(t, p))
 	}
-	if b, _ := json.Marshal(cur.Imports); string(b) != `{"mode":"notify","wait":"0s","every":"72h"}` {
+	if b, _ := json.Marshal(cur.Imports); string(b) != `{"mode":"notify","wait":"24h","every":"72h"}` {
 		t.Errorf("off, as the API shows it: %s", b)
 	}
 	if (Patch{Imports: &ImportDefaults{PrivateHosts: ptr(false)}}).Validate() != nil {

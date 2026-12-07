@@ -396,13 +396,17 @@ it tries again; a version waiting says it installs no sooner. The row goes
 with the first fetch that comes through.
 
 **The wait, and its clock.** A newer version is installed once this
-workspace has known of it for the tile's **wait** — none by default, or
-one day, three days, a week. The wait counts from when xbind first saw the
-version, never from the date written in the commit (whoever made the
-commit wrote that date). With a daily check and a one-day wait, a version
-is installed between one and two days after it was published: time for
-someone to notice a bad release and take it back first. Restarting xbind
-doesn't restart the wait.
+workspace has known of it for the tile's **wait** — **one day by
+default**, or none, three days, a week. The wait counts from when xbind
+first saw the version, never from the date written in the commit (whoever
+made the commit wrote that date). With a daily check and a one-day wait, a
+version is installed between one and two days after it was published: time
+for someone to notice a bad release and take it back first. Restarting
+xbind doesn't restart the wait. Only later versions wait: the version an
+import brings in, a tile made to follow a repository, or a change of what
+it follows installs at once, and so does whatever a person installs (Update
+now, Roll back). A wait of none (`0s`) — a tile's own or the workspace's —
+installs each version as soon as xbind sees it.
 
 **What is never installed by itself:**
 

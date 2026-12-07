@@ -102,8 +102,11 @@ GET    /imports                    read on the tile. [?tile=<path>] → {default
                                    settings}}]} — the imported tiles the caller
                                    may read, or one (404 when it isn't
                                    imported). defaults is the workspace's
-                                   update policy; effective the one in force
-                                   for the tile (its own, where set). state is
+                                   update policy ({auto, 24h, 24h} where it
+                                   sets none: a version installs a day after
+                                   xbind first saw it, D294); effective the
+                                   one in force for the tile (its own, where
+                                   set). state is
                                    what xbind last saw of the source: an empty
                                    object until it has looked; its fetch:
                                    {failures, next, error} is there while

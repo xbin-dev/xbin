@@ -235,14 +235,14 @@ func (b *Broker) importCreateCheck(p auth.Principal, path, owner string, quiet b
 }
 
 // importDefaults are the workspace's defaults with the built-in ones
-// filled in (spec §3: auto, 0s, 24h).
+// filled in (wssettings.DefaultImports: auto, a day's wait, daily; D294).
 func (b *Broker) importDefaults() ImportDefaults {
 	d := b.importFacts.ImportDefaults()
 	if d.Mode == "" {
 		d.Mode = deployments.ImportAuto
 	}
 	if d.Wait == "" {
-		d.Wait = "0s"
+		d.Wait = "24h"
 	}
 	if d.Every == "" {
 		d.Every = "24h"

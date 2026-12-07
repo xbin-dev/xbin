@@ -37,9 +37,10 @@ func (p Policy) Wire() PolicyWire {
 	return PolicyWire{Mode: p.Mode, Wait: wssettings.FormatImportDuration(p.Wait), Every: wssettings.FormatImportDuration(p.Every)}
 }
 
-// DefaultPolicy is the built-in policy: auto, no wait, daily.
+// DefaultPolicy is the built-in policy: auto, a day's wait, daily
+// (wssettings.DefaultImports, D294).
 func DefaultPolicy() Policy {
-	return Policy{Mode: deployments.ImportAuto, Wait: 0, Every: 24 * time.Hour}
+	return Policy{Mode: deployments.ImportAuto, Wait: 24 * time.Hour, Every: 24 * time.Hour}
 }
 
 // failSafe is what a value that can't be read leaves: told, never

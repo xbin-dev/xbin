@@ -198,9 +198,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   §Updates](/docs/imported-tiles.md#updates)). xbind asks each imported
   tile's repository once a day — at a time of the tile's own — what it
   publishes, and installs a newer version once this workspace has seen it
-  for the tile's **wait** (none by default; counted from the first sight,
-  never from the commit's own date), and only while the repository still
-  publishes it. A version that fails, or would switch the partition mode,
+  for the tile's **wait** (one day by default, D294 — a tile or the
+  workspace sets `0s` for at once; counted from the first sight, never from
+  the commit's own date; the version an import or a follow brings in never
+  waits), and only while the repository still publishes it. A version that fails, or would switch the partition mode,
   or uses what doesn't exist here, waits for a tile manager; mode
   **notify** tells the managers and installs nothing. An import with no
   `@ref` now follows the repository's **release tags** when it has any for

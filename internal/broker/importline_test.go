@@ -304,12 +304,12 @@ func TestImportLineWords(t *testing.T) {
 			t.Errorf("%s: flags %s %+v", c.args, flags(cs), it)
 		}
 	}
-	// a pin says it never updates; a branch says the workspace's default
+	// a pin says it never updates; a branch says the workspace's default: a day's wait (D294)
 	cs := w.planOnce(t, "alice", `[{"kind":"tile.import","args":{"source":"github.com/acme/calendar@v1.2.0"}},{"kind":"tile.import","args":{"source":"github.com/acme/other"}}]`)
 	if eff := strings.Join(cs.Items[0].Effects, "|"); !strings.Contains(eff, "it never updates by itself") {
 		t.Errorf("a pinned import's effects: %s", eff)
 	}
-	if eff := strings.Join(cs.Items[1].Effects, "|"); !strings.Contains(eff, "xbin checks it for new versions every day and installs each one by itself as soon as it is seen") {
+	if eff := strings.Join(cs.Items[1].Effects, "|"); !strings.Contains(eff, "xbin checks it for new versions every day and installs each one by itself one day after it is first seen (the workspace's default") {
 		t.Errorf("a followed import's effects: %s", eff)
 	}
 	// only an admin's right creates under tiles/: bob's line is an admin's, alice's blocked
@@ -543,7 +543,7 @@ func TestImportSettingsWords(t *testing.T) {
 	if len(cs.Items[2].Warnings) != 0 || len(cs.Items[1].Warnings) != 0 {
 		t.Errorf("a pin to what it runs, a hold: %v %v", cs.Items[2].Warnings, cs.Items[1].Warnings)
 	}
-	if it := cs.Items[1]; it.BeforeText != "follows branch main; installs updates by itself as soon as it is seen" || it.AfterText != "follows branch main; installs updates by itself as soon as it is seen; held at v1.2.0" {
+	if it := cs.Items[1]; it.BeforeText != "follows branch main; installs updates by itself one day after it is first seen" || it.AfterText != "follows branch main; installs updates by itself one day after it is first seen; held at v1.2.0" {
 		t.Errorf("a hold's before and after: %q → %q", it.BeforeText, it.AfterText)
 	}
 }

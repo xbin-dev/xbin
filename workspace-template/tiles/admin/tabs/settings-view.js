@@ -63,8 +63,9 @@ const errText = (r) => (r?.body && typeof r.body === 'object' && r.body.error) |
 // Imported tiles (D290): the workspace's defaults for updating them, key
 // `imports` of GET /workspace-settings — {mode: 'auto'|'notify', wait, every}
 // (Go durations). An xbind without imports has no such key: the section
-// isn't drawn. importDefaults(v) fills what an answer leaves out.
-export const IMPORT_DEFAULTS = Object.freeze({ mode: 'auto', wait: '0s', every: '24h' });
+// isn't drawn. importDefaults(v) fills what an answer leaves out — with
+// xbind's own defaults: a day's wait (D294).
+export const IMPORT_DEFAULTS = Object.freeze({ mode: 'auto', wait: '24h', every: '24h' });
 export function importDefaults(v) {
   const o = v && typeof v === 'object' ? v : {};
   return { mode: o.mode === 'notify' ? 'notify' : 'auto', wait: String(o.wait || IMPORT_DEFAULTS.wait), every: String(o.every || IMPORT_DEFAULTS.every) };

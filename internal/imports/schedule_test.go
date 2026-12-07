@@ -84,6 +84,8 @@ func TestRetryAt(t *testing.T) {
 
 // D289 — the effective policy: the tile's mode and wait over the
 // workspace's, every the workspace's; a value out of bounds reads notify.
+// Nothing set is a day's wait (D294); a tile's or a workspace's 0s is at
+// once.
 func TestEffective(t *testing.T) {
 	for _, c := range []struct {
 		d    wssettings.ImportDefaults
@@ -91,14 +93,15 @@ func TestEffective(t *testing.T) {
 		want Policy
 		bad  string
 	}{
-		{want: Policy{"auto", 0, day}},
-		{d: wssettings.DefaultImports(), want: Policy{"auto", 0, day}},
+		{want: Policy{"auto", day, day}},
+		{d: wssettings.DefaultImports(), want: Policy{"auto", day, day}},
+		{d: wssettings.ImportDefaults{Wait: "0s"}, want: Policy{"auto", 0, day}},
 		{d: wssettings.ImportDefaults{Mode: "notify", Wait: "72h", Every: "6h"}, want: Policy{"notify", 72 * time.Hour, 6 * time.Hour}},
 		{d: wssettings.ImportDefaults{Mode: "notify", Wait: "72h"}, own: deployments.ImportPolicy{Mode: "auto"}, want: Policy{"auto", 72 * time.Hour, day}},
 		{d: wssettings.ImportDefaults{Wait: "72h"}, own: deployments.ImportPolicy{Wait: "0s"}, want: Policy{"auto", 0, day}},
-		{own: deployments.ImportPolicy{Mode: "always"}, want: Policy{"notify", 0, day}, bad: `the tile's mode must be "auto" or "notify"`},
-		{own: deployments.ImportPolicy{Wait: "31d"}, want: Policy{"notify", 0, day}, bad: "the tile's wait must be"},
-		{d: wssettings.ImportDefaults{Every: "1m"}, want: Policy{"notify", 0, day}, bad: "the workspace's every must be"},
+		{own: deployments.ImportPolicy{Mode: "always"}, want: Policy{"notify", day, day}, bad: `the tile's mode must be "auto" or "notify"`},
+		{own: deployments.ImportPolicy{Wait: "31d"}, want: Policy{"notify", day, day}, bad: "the tile's wait must be"},
+		{d: wssettings.ImportDefaults{Every: "1m"}, want: Policy{"notify", day, day}, bad: "the workspace's every must be"},
 		{d: wssettings.ImportDefaults{Wait: "999h"}, own: deployments.ImportPolicy{Wait: "1h"}, want: Policy{"notify", time.Hour, day}, bad: "the workspace's wait"},
 	} {
 		got, err := Effective(c.d, c.own)

@@ -189,6 +189,12 @@ test('the Updates form and what it sends', () => {
   assert.equal(M.policyForm(STATES.waiting(), defaults).choice, 'notify');
   const own = M.policyForm(item({ import: { policy: { mode: 'auto', wait: '48h' } } }), defaults);
   assert.deepEqual([own.choice, own.waits.find((w) => w.selected).label], ['auto', '2 days']);
+  // a tile without a wait of its own starts the form on the workspace's, else xbind's day (D294)
+  assert.equal(M.DEFAULT_WAIT, '24h');
+  assert.deepEqual([f.wait, f.waits.find((w) => w.selected).label], ['24h', '1 day']);
+  assert.equal(M.policyForm(STATES.upToDate(), { mode: 'auto', wait: '0s' }).waits.find((w) => w.selected).label, 'none');
+  assert.equal(M.policyForm(STATES.upToDate(), { mode: 'auto' }).wait, '24h', 'an answer without a wait: xbind\'s own');
+  assert.deepEqual(M.policyBody('auto'), { mode: 'auto', wait: '24h' });
   assert.deepEqual(M.policyBody('default'), { mode: '', wait: '' });
   assert.deepEqual(M.policyBody('auto', '72h'), { mode: 'auto', wait: '72h' });
   assert.deepEqual(M.policyBody('notify', '72h'), { mode: 'notify', wait: '' });
@@ -216,6 +222,10 @@ test('the create dialog: a folder of a repository', () => {
   assert.equal(M.pathFor(a, 'My Calendar'), 'apps/my-calendar');
   assert.equal(M.createSentence(defaults, a.source.follow), 'Updates install by themselves, one day after a version is first seen. Change this in the tile\'s Deploy panel.');
   assert.equal(M.createSentence({ mode: 'auto', wait: '0s' }), 'Updates install by themselves when the repository changes. Change this in the tile\'s Deploy panel.');
+  assert.equal(M.createSentence({ mode: 'auto' }), 'Updates install by themselves. Change this in the tile\'s Deploy panel.', 'a wait xbind didn\'t say is not guessed');
+  assert.equal(M.updatesSentence({ mode: 'auto' }), 'Install by themselves.');
+  assert.equal(M.updatesSentence({ mode: 'auto', wait: '0s' }), 'Install by themselves when the repository changes.');
+  assert.equal(M.defaultWords({ mode: 'auto' }), 'install by themselves');
   assert.equal(M.createSentence({ mode: 'notify' }), 'You are told about updates and install them yourself. Change this in the tile\'s Deploy panel.');
   assert.equal(M.createSentence(defaults, { kind: 'pin', name: 'v1.2.0' }), 'It is pinned to v1.2.0: it doesn\'t update. Change this in the tile\'s Deploy panel.');
 });

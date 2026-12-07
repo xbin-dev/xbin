@@ -35,7 +35,7 @@ func TestWorkspaceSettingsRoutes(t *testing.T) {
 	}
 	const api = "/api/xbin/workspace-settings"
 
-	if c, b := do(bob, "GET", api, ""); c != 200 || b != `{"baseAutoUpdate":true,"credentialResetConfirm":false,"imports":{"mode":"auto","wait":"0s","every":"24h"},"partitionConsent":false}` {
+	if c, b := do(bob, "GET", api, ""); c != 200 || b != `{"baseAutoUpdate":true,"credentialResetConfirm":false,"imports":{"mode":"auto","wait":"24h","every":"24h"},"partitionConsent":false}` {
 		t.Fatalf("a fresh workspace: %d %s", c, b)
 	}
 	if c, b := do(alice, "GET", "/ws/term/env?cwd=apps/x", ""); c != 200 || !strings.Contains(b, `"baseAutoUpdate":true`) {
@@ -57,7 +57,7 @@ func TestWorkspaceSettingsRoutes(t *testing.T) {
 	}
 	ch, cancel := s.Hub.Subscribe(func(e events.Event) bool { return e.Type == "workspace-settings" || e.Type == "policies" })
 	defer cancel()
-	if c, b := do(alice, "PUT", api, `{"baseAutoUpdate":false}`); c != 200 || b != `{"baseAutoUpdate":false,"credentialResetConfirm":false,"imports":{"mode":"auto","wait":"0s","every":"24h"},"partitionConsent":false}` {
+	if c, b := do(alice, "PUT", api, `{"baseAutoUpdate":false}`); c != 200 || b != `{"baseAutoUpdate":false,"credentialResetConfirm":false,"imports":{"mode":"auto","wait":"24h","every":"24h"},"partitionConsent":false}` {
 		t.Fatalf("PUT off: %d %s", c, b)
 	}
 	// published before the answer: open terminal windows re-read /ws/term/env
@@ -220,7 +220,7 @@ func TestWorkspacePoliciesAlias(t *testing.T) {
 	}
 	// partial: an absent key is left alone; the unified GET reads it
 	callAs(s.apiWorkspacePoliciesPut, owner, "PUT", "/workspace-policies", `{"credentialResetConfirm":true}`)
-	if w := callAs(s.apiWorkspaceSettingsGet, bob, "GET", "/workspace-settings", ""); strings.TrimSpace(w.Body.String()) != `{"baseAutoUpdate":true,"credentialResetConfirm":true,"imports":{"mode":"auto","wait":"0s","every":"24h"},"partitionConsent":true}` {
+	if w := callAs(s.apiWorkspaceSettingsGet, bob, "GET", "/workspace-settings", ""); strings.TrimSpace(w.Body.String()) != `{"baseAutoUpdate":true,"credentialResetConfirm":true,"imports":{"mode":"auto","wait":"24h","every":"24h"},"partitionConsent":true}` {
 		t.Fatalf("the unified GET after two alias PUTs: %s", w.Body)
 	}
 	for _, body := range []string{`{}`, `{"partitionConsent":"yes"}`, `{"partitionConsent":true,"other":1}`, `{"schema":1}`, `{"baseAutoUpdate":false}`, `nope`} {
