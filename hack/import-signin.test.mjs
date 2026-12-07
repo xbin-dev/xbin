@@ -269,3 +269,9 @@ test('Source section: a reader\'s item names the sign-in by kind and scope alone
   assert.deepEqual(rows.map((x) => [x.lost, x.ssh]), [['Its secret is gone: remove it and make it again.', false], ['Its secret is gone: remove it and make it again.', false]]);
   assert.equal(S.tileRows([{ ...tokenSg, tile: 'apps/cal', lost: true }], NOW)[0].lost, S.LOST);
 });
+
+test('a look-up whose sign-in the sealed vault holds back isn\'t asked again by itself (503 signin-unavailable)', () => {
+  assert.equal(M.waitOf({ status: 503, body: { refusal: 'signin-unavailable', error: 'sealed' } }), 0);
+  assert.equal(M.waitOf({ status: 503, body: { refusal: 'busy' } }), 10);
+  assert.equal(M.waitOf({ status: 429, retryAfter: '3', body: {} }), 3);
+});

@@ -117,8 +117,10 @@ export class BxImportSignin extends LitElement {
       border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); }
     :host([mode="show"]) .si { padding: 8px 12px; }
     .h { font-weight: 600; overflow-wrap: anywhere; }
-    .grid { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 6px 12px; align-items: center; }
-    .grid > label, .grid > .lbl { color: var(--bx-muted, #A3A6B6); }
+    /* each field under its label, as the dialog's Repository: the whole width for a hint */
+    .grid { display: flex; flex-direction: column; gap: 4px; }
+    .grid > label, .grid > .lbl { margin-top: 4px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-micro, 600 11px/14px "Instrument Sans", system-ui, sans-serif);
+      letter-spacing: var(--bx-tracking-micro, 0.06em); text-transform: uppercase; }
     input[type="text"], input[type="password"] { width: 100%; box-sizing: border-box; min-height: var(--bx-control-h, 28px); font: inherit; padding: 4px 8px;
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); }
     input::placeholder { color: var(--bx-subtle, #8E91A2); opacity: 1; }
@@ -138,7 +140,6 @@ export class BxImportSignin extends LitElement {
     button.primary:hover:not([disabled]) { background: var(--bx-accent-hover, #A9B4FF); border-color: var(--bx-accent-hover, #A9B4FF); }
     button[disabled] { opacity: .55; cursor: default; }
     :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px); box-shadow: var(--bx-focus-halo, 0 0 0 2px #0B0C12); }
-    @media (max-width: 600px) { .grid { grid-template-columns: 1fr; gap: 2px; } .grid > label { margin-top: 4px; } }
     @media (max-width: 820px) { button, input[type="text"], input[type="password"] { min-height: 44px; } }
   `];
 
@@ -245,7 +246,7 @@ export class BxImportSignin extends LitElement {
     return html`<span class="lbl" id=${`${this._id}-use`}>${W.useFor}</span>
       <div class="scopes" role="radiogroup" aria-labelledby=${`${this._id}-use`}>${c.map((x) => html`<label><input type="radio" name=${`${this._id}-scope`} value=${x.value}
         .checked=${x.value === this._chosen} ?disabled=${this._busy} @change=${() => { this._scope = x.value; }}><span>${x.label}</span></label>`)}</div>
-      ${chosen?.says ? html`<span></span><p class="sub warn" data-workspace-says>${chosen.says}</p>` : nothing}`;
+      ${chosen?.says ? html`<p class="sub warn" data-workspace-says>${chosen.says}</p>` : nothing}`;
   }
 
   _tokenForm() {

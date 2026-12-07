@@ -426,6 +426,8 @@ class BxImportTile extends LitElement {
     this._signin = sg;
     if (was?.scope === 'draft' && was.id !== sg.id) this._remove(was.id);
     if (sg.kind === 'token') this._again();
+    // a key made: the refusal before it is said by the key box now (add it, then look again)
+    else if (this._look.state === 'error') this._offer = this._look = { ...this._look, lines: [], error: '' };
   }
   _again() {
     const t = this._text.trim();

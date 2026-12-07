@@ -154,8 +154,8 @@ export class BxImportSource extends LitElement {
     .a .btns { justify-content: flex-end; }
     .si-form { display: block; margin-top: 4px; }
     .si-form bx-import-signin { margin: 0; }
-    .hk { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; margin: 4px 0; }
-    .hk .mono { overflow-wrap: anywhere; }
+    .hk { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 6px; }
+    .hk > span { overflow-wrap: anywhere; }
     @container src (max-width: 520px) { .a .btns { justify-content: flex-start; } }
   `;
 
@@ -500,7 +500,7 @@ export class BxImportSource extends LitElement {
       return html`<span class="si-form" data-signin-show><bx-import-signin mode="show" .signin=${f.signin}></bx-import-signin></span>`;
     }
     if (f.kind === 'hostkey') {
-      const v = f.view, list = (l) => l.map((k) => html`<span class="mono">${k.fingerprint}</span><span class="muted">${k.type}</span>`);
+      const v = f.view, list = (l) => l.map((k) => html`<span><span class="mono">${k.fingerprint}</span> <span class="muted">${k.type}</span></span>`);
       return html`<span class="si-form" data-signin-hostkeys>
         <span class="sub">${SI.SIGNIN.trusted}</span><span class="hk" data-trusted>${list(v.trusted)}</span>
         <span class="sub">${SI.SIGNIN.presents}</span><span class="hk" data-now>${list(v.now)}</span>

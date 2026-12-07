@@ -490,3 +490,39 @@ func (f failingSource) Resolve(context.Context, string, string) (gitsrc.Resolved
 func (f failingSource) Fetch(context.Context, gitsrc.Stage, gitsrc.Source, string) (gitsrc.Fetched, error) {
 	return gitsrc.Fetched{}, f.err
 }
+
+// changedActs records which tiles' check sharing a sign-in change ended.
+type changedActs struct {
+	ImportActs
+	got *[]string
+}
+
+func (c changedActs) SignInChanged(tile string) { *c.got = append(*c.got, tile) }
+
+// covers D296 — a sign-in made, replaced or removed, and the vault sealed
+// or unsealed, end the sharing of the last check (imports.Service
+// SignInChanged): the tile's own for a tile's sign-in, every tile's ("")
+// for a workspace's and for the vault.
+func TestSignInChangeEndsCheckSharing(t *testing.T) {
+	x := newSignInFx(t)
+	var got []string
+	x.b.ImportActs = changedActs{ImportActs: x.b.ImportActs, got: &got}
+	admin := auth.Principal{Owner: true}
+	code, out, _ := x.do(t, x.b.apiSignInsMake, admin, "POST", "/imports/signins",
+		`{"kind":"token","scope":"workspace","host":"github.com","prefix":"acme","secret":"`+routeSecret+`"}`, nil)
+	if code != 201 {
+		t.Fatalf("an admin's workspace sign-in: %d %v", code, out)
+	}
+	id := out["signin"].(map[string]any)["id"].(string)
+	if code, _, _ := x.do(t, x.b.apiSignInsRemove, admin, "DELETE", "/imports/signins/"+id, "", map[string]string{"id": id}); code != 200 {
+		t.Fatalf("remove: %d", code)
+	}
+	if strings.Join(got, ",") != "," {
+		t.Errorf("a workspace's sign-in made and removed ended %q, want every tile's twice", got)
+	}
+	got = nil
+	x.b.publishSignIn("apps/cal", nil, "user:mallory") // a tile's: made, replaced, removed or re-trusted
+	if len(got) != 1 || got[0] != "apps/cal" {
+		t.Errorf("a tile's sign-in changed ended %q, want apps/cal's", got)
+	}
+}

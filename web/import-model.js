@@ -654,6 +654,7 @@ export function answerOf(r) {
 // retryAfter, else a minute (a 503: ten seconds); 0 for any other answer
 export function waitOf(r) {
   if (r?.status !== 429 && r?.status !== 503) return 0;
+  if (r.body?.refusal === 'signin-unavailable') return 0; // the vault holds a sign-in back: no look-up opens it, an admin does (D296)
   const sec = Number(r.retryAfter ?? r.body?.retryAfter);
   return Number.isFinite(sec) && sec > 0 ? Math.ceil(sec) : r.status === 429 ? 60 : 10;
 }

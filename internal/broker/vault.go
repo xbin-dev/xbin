@@ -367,6 +367,7 @@ func (b *Broker) apiVaultUnseal(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, code, err.Error())
 		return
 	}
+	b.signInChanged("") // what imports' checks can sign in with changed: none shares the sealed one's answer (D296)
 	server.WriteJSON(w, http.StatusOK, map[string]any{
 		"sealed": false, "initialized": true, "created": !inited,
 	})
@@ -377,6 +378,7 @@ func (b *Broker) apiVaultSeal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.barrier.Seal()
+	b.signInChanged("") // (D296: as at an unseal)
 	out := map[string]any{"sealed": true}
 	if b.SealHomes != nil {
 		// the sessions on encrypted homes end, then the homes' holds — the
