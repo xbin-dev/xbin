@@ -175,6 +175,26 @@ async function importAttach(browser) {
     await fr(page, TILE, (f) => f.closeTerminal());
     await closeTile(page, TILE);
     await closeCtx(ctx, page);
+
+    // 5. a phone: the dialog inside the screen, its acts in reach
+    const phone = await login(browser, 'admin', 'admin', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await openShell(phone.page);
+    await usePersonalScreen(phone.page);
+    await openTile(phone.page, TILE);
+    await fr(phone.page, TILE, (f) => f.open('deployments'));
+    await waitFor(phone.page, (t, s) => !!t.frameFor(s)?.testApi()?.deploy.panel()?.state, TILE, { timeout: 15000, label: 'the panel on a phone' });
+    await pn(phone.page, (p) => p.select('')); // tile-wide, as a person taps it
+    await settle(phone.page);
+    await pn(phone.page, (p) => p.act('followRepo'));
+    await waitFor(phone.page, (t, s) => !!t.frameFor(s)?.testApi()?.deploy.panel()?.follow(), TILE, { label: 'the dialog on a phone' });
+    await phone.page.locator(`${sel} bx-import-follow #src`).fill(SOURCE);
+    check(!!(await until(async () => ((await fl(phone.page, (d) => d.state)).ready ? 1 : null), 60000)), 'found on a phone');
+    const box = await phone.page.locator(`${sel} bx-import-follow .box`).boundingBox();
+    const btn = await phone.page.locator(`${sel} bx-import-follow [data-act="follow"]`).boundingBox();
+    check(box && box.x >= 0 && box.x + box.width <= 390 && btn && btn.y + btn.height <= 844, `390 px: the dialog inside the screen, Follow in reach (${JSON.stringify(box)} ${JSON.stringify(btn)})`);
+    await ishot(phone.page, `real-attach-dialog-phone-390-${THEME}`, { fullPage: false });
+    await fl(phone.page, (d) => d.close());
+    await closeCtx(phone.ctx, phone.page);
   } finally {
     await remote.close();
   }

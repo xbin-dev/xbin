@@ -674,7 +674,9 @@ export function workTreeView(wt) {
   const ahead = Number(wt.ahead) || 0, behind = Number(wt.behind) || 0;
   if (wt.linked !== false && ahead > 0) {
     facts.push(`${atLeast(ahead)} ${ahead === 1 ? 'commit' : 'commits'} not in the repository`);
-    blocks.push({ text: `${ahead === 1 ? 'One commit here is' : `${atLeast(ahead)} commits here are`} not in the repository. Send ${ahead === 1 ? 'it' : 'them'} as a branch with`, code: UPSTREAM, after: ' in the tile\'s terminal; main gets them with the next update.' });
+    const it = ahead === 1 ? 'it' : 'them';
+    blocks.push({ text: `${ahead === 1 ? 'One commit here is' : `${atLeast(ahead)} commits here are`} not in the repository. Send ${it} as a branch with`, code: UPSTREAM,
+      after: ` in the tile's terminal. Once the repository has ${it}, main gets ${it} with an update.` });
   }
   if (wt.linked !== false && behind > 0) {
     facts.push(`the import is ${atLeast(behind)} ${behind === 1 ? 'version' : 'versions'} ahead`);

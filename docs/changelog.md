@@ -146,6 +146,17 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-06
 
+- **Imported tiles in the shell and the tile window** (D290, D292,
+  [imported-tiles.md](/docs/imported-tiles.md)). Create a new tile →
+  Import from git imports a repository or a folder of one in one act; the
+  Deploy panel's Source section, its acts and the status bar's chip follow
+  the tile's `imports` events; **Follow a git repository…** (Deploy →
+  tile-wide, tile managers) makes an existing tile follow one; an editable
+  deployment's row says how its files stand to the import, with the git
+  commands to copy. `GET /api/xbin/imports/resolve` now also answers
+  `tagPrefix`, the release tags' prefix (`calendar-` of `calendar-v1.2.0`;
+  `""` for the repository's own or none), whatever the source follows.
+  Additive ([protocol/imports.md](/docs/protocol/imports.md)).
 - **The tile window has an Assistant** (D287). A coding assistant beside
   the editor: **Assist** in the window's tool strip, **Assistant** in a
   file's head, or Ctrl/Cmd+L in the editor (which also adds the selection

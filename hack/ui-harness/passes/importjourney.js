@@ -122,6 +122,17 @@ async function importJourney(browser) {
     await bigWin(page, TILE);
     await ishot(page, `real-journey-imported-${THEME}`, { fullPage: false });
 
+    // Change… on Follows: what the repository offers now, from the real look-up
+    await src(page, TILE, (s) => s.act('follow'));
+    await waitFor(page, (t, s) => t.frameFor(s)?.testApi()?.deploy.panel()?.source()?.form?.loading === false, TILE, { timeout: 30000, label: 'the Follows form' });
+    const form = await src(page, TILE, (s) => s.form);
+    const fopts = await page.locator(`bx-frame[src="${TILE}"] bx-import-source .form select option`).allTextContents();
+    check(form.value === 'tags:calendar-' && fopts[0] === 'version tags calendar-v… (newest calendar-v1.0.0)' && fopts.includes('branch main') && !form.error,
+      `the Follows form: on the version tags, the branch offered (${form.value}: ${fopts.join(' | ')})`);
+    await ishot(page.locator(`bx-frame[src="${TILE}"] .pop`).first(), `real-journey-follows-form-${THEME}`);
+    await src(page, TILE, (s) => s.cancel());
+    await settle(page);
+
     // 3. a new release; Check for updates installs it
     const v2 = repo.commit({ 'calendar/index.html': PAGE('1.1.0') }, 'Calendar 1.1.0: weeks start on Monday');
     repo.tag('calendar-v1.1.0');
@@ -171,6 +182,16 @@ async function importJourney(browser) {
     const again = await until(async () => { const x = await view(page, TILE); return row(x, 'version')?.text === 'calendar-v1.1.0' ? x : null; }, 90000);
     check(!!again, 'after resuming, a check installs the newest release again');
     check(v1 !== v2, 'two versions');
+
+    // what another session does reaches this window through the imports events: held, then resumed, nothing reloaded by hand
+    const other = await login(browser, 'admin', 'admin');
+    const act = (body) => other.ctx.request.post(`${URL}/api/xbin/imports/settings`, { data: { tile: TILE, ...body } });
+    check((await act({ hold: true })).ok(), 'another session holds the updates');
+    check(!!(await until(async () => ((await view(page, TILE))?.kind === 'held' ? 1 : null), 15000)), 'this window says Updates held by itself (the imports event)');
+    check((await fr(page, TILE, (f) => f.deploy.importChip))?.text === 'Updates held', 'and its chip');
+    check((await act({ hold: false })).ok(), 'the other session resumes them');
+    check(!!(await until(async () => ((await view(page, TILE))?.kind === 'upToDate' ? 1 : null), 15000)), 'this window follows again');
+    await closeCtx(other.ctx, other.page);
 
     await fr(page, TILE, (f) => f.closeTerminal());
     await closeTile(page, TILE);

@@ -5610,6 +5610,32 @@ here: cut from the old end, never reword.
     commits not in the repository", "the import is 1 version ahead", the
     git commands) — it needs facts the editable-deployment track defines; the iOS app;
     the changelog entry, which lands with the backend.
+  - **Wired to the real backend (2026-12-07).** The UI reads the routes as
+    built; where the two differed the UI changed, and the one thing a route
+    lacked was added to it: resolve's `tagPrefix`, so Follows can offer a
+    folder's release tags first and show their form (`version tags
+    calendar-v… (newest calendar-v1.3.0)`) whatever the typed address
+    named. A look-up xbind would refuse (`refused`: a backend without
+    isolation, `uses` that name nothing) is said in place of the card; the
+    item's own `installing` counts, and an install of the version `main`
+    already runs is over (the item names it a moment past the swap); the
+    line after a check says the install it started. The faked passes stay
+    for what is slow or hard to reach for real (a day's wait, a failed
+    build, a review, an older xbind); the rest run against a real
+    repository host in the harness (`git http-backend` on 127.0.0.1,
+    gitremote.js), as a person would: paste to tile, a release installed,
+    roll back and resume, the defaults from the admin console.
+  - **What D292 left to the window.** Follow a git repository… is the
+    import form without the Name field plus What changes, from the attach's
+    dry run, and Follow sends that dry run's `checkpoint` and `seq`, so the
+    tile follows exactly what was shown. An editable deployment's row says
+    how its files stand to the import in a few words (each its own element),
+    its page the sentences with the git commands to copy; the add's
+    question starts with the fill. After Stop following one line names what
+    `main` keeps running beside the act that makes it plain again (Resume,
+    or Attach when live reload is on another deployment). An editor tab
+    opened read-only reads its file whole again once the folder is filled:
+    the same bytes answer a conditional read with "unchanged".
 - **D291 — A person's workspace agent proposes imports of tiles from git
   repositories, and their updates, as plan lines its person approves; it
   looks at repositories only through the web read (2026-12-07; the

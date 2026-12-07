@@ -118,7 +118,7 @@ async function importEdit(browser) {
     await pn(page, (p) => p.select('dev'));
     const ahead = await until(async () => { const s = await pn(page, (p) => p.standing('dev')); return s?.facts.includes('1 commit not in the repository') ? s : null; }, 20000);
     check(!!ahead, `dev's row: 1 commit not in the repository (${JSON.stringify(ahead?.facts)})`);
-    check(/One commit here is not in the repository\. Send it as a branch with bx import upstream in the tile's terminal/.test(ahead?.blocks.join(' ') || ''), `its page names bx import upstream (${ahead?.blocks[0]})`);
+    check(/One commit here is not in the repository\. Send it as a branch with bx import upstream in the tile's terminal\. Once the repository has it, main gets it with an update\./.test(ahead?.blocks.join(' ') || ''), `its page names bx import upstream (${ahead?.blocks[0]})`);
     check((await page.locator(`${sel} [data-standing]`).first().innerText()).includes('1 commit not in the repository'), 'the side list\'s row says it');
     await page.locator(`${sel} [data-standing-block]`).scrollIntoViewIfNeeded().catch(() => { });
     await shotWin(page, `real-edit-ahead-${THEME}`);
@@ -142,6 +142,23 @@ async function importEdit(browser) {
     await fr(page, TILE, (f) => f.closeTerminal());
     await closeTile(page, TILE);
     await closeCtx(ctx, page);
+
+    // a phone: dev's page, how the files stand, nothing wider than the screen
+    const phone = await login(browser, 'admin', 'admin', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await openShell(phone.page);
+    await usePersonalScreen(phone.page);
+    await openTile(phone.page, TILE);
+    await fr(phone.page, TILE, (f) => f.open('deployments'));
+    await waitFor(phone.page, (t, s) => !!t.frameFor(s)?.testApi()?.deploy.panel()?.source()?.view, TILE, { timeout: 20000, label: 'the panel on a phone' });
+    await pn(phone.page, (p) => p.select('dev'));
+    await until(async () => ((await pn(phone.page, (p) => p.standing('dev'))) ? 1 : null), 15000);
+    await settle(phone.page);
+    const blk = phone.page.locator(`${sel} [data-standing-block]`);
+    await blk.scrollIntoViewIfNeeded().catch(() => { });
+    const bb = await blk.boundingBox();
+    check(bb && bb.x >= 0 && bb.x + bb.width <= 391, `390 px: the commands' block inside the screen (${JSON.stringify(bb)})`);
+    await ishot(blk, `real-edit-standing-phone-390-${THEME}`);
+    await closeCtx(phone.ctx, phone.page);
   } finally {
     await remote.close();
   }
