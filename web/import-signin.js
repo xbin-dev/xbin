@@ -44,6 +44,20 @@ export function kindText(sg) {
 }
 // placeText(x): where a sign-in serves, or a refusal asks for one — "github.com/acme"
 export const placeText = (x) => [x?.host, x?.prefix].filter(Boolean).join('/');
+// workspaceText(sg): "The workspace's for github.com/acme" — or, to someone
+// who may not change the tile's import settings (the item names its kind
+// and scope alone), "The workspace's sign-in"
+export const workspaceText = (sg) => (placeText(sg) ? `The workspace's for ${placeText(sg)}` : 'The workspace\'s sign-in');
+// lostText(sg): a sign-in whose secret is gone (the vault was set up again:
+// `lost`) or whose kept entry can't be read (`broken`) — the server's
+// sentence when it gives one, else ours; '' for one that is whole
+export function lostText(sg) {
+  if (!sg?.lost && !sg?.broken) return '';
+  // (not `why`: an ssh key's says why it isn't post-quantum)
+  const said = [sg.error, sg.problem].find((x) => typeof x === 'string' && x.trim());
+  return said ? sentence(said) : LOST;
+}
+export const LOST = 'Its secret is gone: remove it and make it again.';
 // ownerPlace(offer): the place a workspace sign-in made from a refusal
 // covers — the host and the repository's owner ("github.com/acme" for
 // github.com/acme/private): the narrowest that still serves its other
@@ -245,7 +259,10 @@ export const foundRow = (sg) => (sg ? { label: SIGNIN.row, text: kindText(sg), r
 
 // signInRow(item, opts) → null | {id: 'signin', state, label, parts, title?,
 // tone?, actions: [{id, label}], pq?: {line, action}, offer?, signin?}.
-// state: 'token' | 'key' | 'workspace' | 'needed' | 'refused' | 'sealed' | 'hostkey'.
+// state: 'token' | 'key' | 'workspace' | 'needed' | 'refused' | 'sealed' | 'hostkey' | 'lost'.
+// An item read by someone who may not change the tile's import settings
+// names its sign-in by {kind, scope} alone: the row says "Token", "SSH key"
+// or "The workspace's sign-in", and nothing else is assumed of it.
 // opts: {admin (the viewer is a workspace admin), vault (GET
 // /imports/signins?tile='s vault, when the viewer may read it), full (the
 // sign-in's whole metadata from that list: its prefix)}. The row is there
@@ -267,6 +284,11 @@ export function signInRow(item, opts = {}) {
       : [{ id: 'signin-replace', label: SIGNIN.replace }, { id: 'signin-remove', label: SIGNIN.remove }];
   };
   if ((c?.unavailable || (opts.vault === 'sealed' && sg))) return row('sealed', [VAULT.row], [], { tone: 'warn', signin: sg });
+  // its secret gone, or its entry unreadable: Remove alone (made again after)
+  if (sg && (sg.lost || sg.broken)) {
+    const rm = sg.scope === 'workspace' ? (admin ? [{ id: 'signin-manage', label: SIGNIN.manage }] : []) : set && sg.id ? [{ id: 'signin-remove', label: SIGNIN.remove }] : [];
+    return row('lost', [sg.scope === 'workspace' ? workspaceText(sg) : kindText(sg)], rm, { tone: 'warn', signin: sg, sub: lostText(sg) });
+  }
   if (c?.hostKey) {
     const s = c.refused || sg;
     return row('hostkey', [sentence(err) || 'The ssh host key changed since the sign-in was made.'], [set && s?.id ? { id: 'signin-hostkey', label: SIGNIN.lookNewKey } : null], { tone: 'warn', signin: s });
@@ -278,7 +300,7 @@ export function signInRow(item, opts = {}) {
   if (sg) {
     if (sg.scope === 'workspace') {
       const full = opts.full?.id === sg.id ? opts.full : null;
-      return row('workspace', [`The workspace's for ${placeText(full || sg)}`], acts(sg), { title: kindText(sg), signin: sg });
+      return row('workspace', [workspaceText(full || sg)], acts(sg), { title: kindText(sg), signin: sg });
     }
     const pq = sg.kind === 'ssh' && sg.canBePostQuantum && !postQuantum(sg.keyType) && set ? { line: pqLine(sg.host), action: { id: 'signin-newkey', label: SIGNIN.newKey } } : null;
     return row(sg.kind === 'ssh' ? 'key' : 'token', [kindText(sg)], acts(sg), { signin: sg, ...(pq ? { pq } : {}) });
@@ -312,12 +334,12 @@ export const ADMIN = Object.freeze({
 // adminRows(list, now) → the workspace's sign-ins as the table shows them
 export function adminRows(list, now = Date.now()) {
   return (list || []).filter((s) => s.scope === 'workspace').map((s) => ({ id: s.id, where: placeText(s), kind: kindText(s), made: madeText(s, now),
-    ssh: s.kind === 'ssh', pq: s.kind === 'ssh' && s.canBePostQuantum && !postQuantum(s.keyType) ? pqLine(s.host) : '' }))
+    ssh: s.kind === 'ssh' && !s.lost && !s.broken, lost: lostText(s), pq: s.kind === 'ssh' && s.canBePostQuantum && !postQuantum(s.keyType) ? pqLine(s.host) : '' }))
     .sort((a, b) => a.where.localeCompare(b.where));
 }
 // tileRows(list, now) → the tiles' own, for the collapsed list
 export const tileRows = (list, now = Date.now()) => (list || []).filter((s) => s.scope === 'tile')
-  .map((s) => ({ id: s.id, tile: String(s.tile || ''), kind: kindText(s), made: madeText(s, now), ssh: s.kind === 'ssh' }))
+  .map((s) => ({ id: s.id, tile: String(s.tile || ''), kind: kindText(s), made: madeText(s, now), ssh: s.kind === 'ssh', lost: lostText(s) }))
   .sort((a, b) => a.tile.localeCompare(b.tile));
 // addDisabled(vault): why Add is off (its title), '' when it is on
 export const addDisabled = (vault) => vaultSaid(vault);

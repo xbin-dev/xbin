@@ -14,7 +14,13 @@
  * that xbind looks at the repository now (it checks at once, and installs
  * what it finds as the policy says). A
  * repository whose address redirects (it moved; xbind follows, D297) reads
- * where it answers now, quietly, under Repository.
+ * where it answers now, quietly, under Repository. A Sign-in row (D296,
+ * web/import-signin.js signInRow) says what the tile's runs sign in with —
+ * its own token or key, or the workspace's — or that its last check needed
+ * one, was refused, met a host key it doesn't trust or a sealed vault; its
+ * acts open the sign-in form in place (<bx-import-signin>, mode tile: the
+ * tile's own, then a check), show the key, remove it, look at and trust a
+ * new host key, or make a post-quantum key once the host takes one.
  *
  * The words and which buttons a viewer gets are web/import-model.js's
  * (sourceView): a button the viewer may not use is absent, and someone who
@@ -40,6 +46,8 @@ import '/vendor/bx-icons.js';
 import * as M from '/vendor/import-model.js';
 import { importItem, ensureImport, watchImport, setImportItem, loadImport, importInstalling, setInstalling, importDefaults, viewerAdmin } from '/vendor/import-store.js';
 import { refreshFrameInfo } from '/vendor/frame-info.js';
+import * as SI from '/vendor/import-signin.js';
+import '/vendor/bx-import-signin.js';
 
 const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)') : { matches: false };
 const GLYPH = { info: 'info', warn: 'warning', danger: 'error' };
@@ -71,6 +79,8 @@ export class BxImportSource extends LitElement {
     _admin: { state: true },         // the viewer is a workspace admin (a refusal of a private host says where they allow them)
     _allowing: { state: true },      // the host the admin's one click is allowing ('' none)
     _allowErr: { state: true },      // why it wasn't allowed
+    _si: { state: true },            // the Sign-in row's form in place: {kind: 'token'|'key'|'show'|'hostkey'|'newkey', …} | null
+    _signins: { state: true },       // GET /imports/signins?tile= (and the workspace's, for an admin): {vault, list} | null
   };
 
   static styles = css`
@@ -140,12 +150,20 @@ export class BxImportSource extends LitElement {
       .a:empty { display: none; }
     }
     @media (max-width: 820px) { :host { max-height: 75%; } .btn, select { min-height: 44px; } }
+    /* the Sign-in row: its acts side by side, the form in place under it */
+    .a .btns { justify-content: flex-end; }
+    .si-form { display: block; margin-top: 4px; }
+    .si-form bx-import-signin { margin: 0; }
+    .hk { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; margin: 4px 0; }
+    .hk .mono { overflow-wrap: anywhere; }
+    @container src (max-width: 520px) { .a .btns { justify-content: flex-start; } }
   `;
 
   constructor() {
     super();
     this._item = null; this._form = null; this._busy = false; this._err = ''; this._said = '';
     this._prev = undefined; this._admin = false; this._canOpen = false; this._errAt = null; this._allowing = ''; this._allowErr = '';
+    this._si = null; this._signins = null; this._siFor = '';
   }
 
   connectedCallback() {
@@ -158,14 +176,17 @@ export class BxImportSource extends LitElement {
     });
   }
   disconnectedCallback() { this._off?.(); this._off = null; this._for = ''; clearTimeout(this._formTimer); super.disconnectedCallback(); }
-  updated(ch) { if (ch.has('tile')) this._watch(); }
+  updated(ch) {
+    if (ch.has('tile')) this._watch();
+    if (ch.has('_item') || ch.has('_admin')) this._loadSignIns();
+  }
 
   _watch() {
     const t = this.tile;
     if (!t || t === this._for) return;
     this._off?.();
     this._for = t;
-    Object.assign(this, { _item: importItem(t), _form: null, _err: '', _said: '', _prev: undefined });
+    Object.assign(this, { _item: importItem(t), _form: null, _err: '', _said: '', _prev: undefined, _si: null, _signins: null, _siFor: '' });
     this._off = watchImport(t, (it) => { if (this.tile === t) { this._item = it; this.requestUpdate(); } });
     ensureImport(t).then((it) => { if (this.tile === t && it) this._item = it; });
   }
@@ -186,7 +207,12 @@ export class BxImportSource extends LitElement {
       const r = await call(`imports/${route}`, { tile: this.tile, ...body });
       if (r.error) { this._err = r.error; this._errAt = r.body || null; return null; }
       const it = itemIn(r.body);
-      if (it) setImportItem(this.tile, it);
+      if (it && !('signin' in it)) {
+        // an act's item lacks the sign-in GET /imports adds (D296): the one
+        // before stays until the item is read again, at once
+        setImportItem(this.tile, this._item?.signin ? { ...it, signin: this._item.signin } : it);
+        loadImport(this.tile, { force: true });
+      } else if (it) setImportItem(this.tile, it);
       // the panel's review of a version is stale once an act went through (fetch is the review's own)
       if (route !== 'fetch') this.dispatchEvent(new CustomEvent('bx-import-acted', { bubbles: true, composed: true, detail: { route } }));
       return r.body || {};
@@ -378,6 +404,132 @@ export class BxImportSource extends LitElement {
     </div>`;
   }
 
+  // ---- the Sign-in row (D296) ----
+
+  get _siRow() { return SI.signInRow(this._item, { admin: this._admin, vault: this._signins?.vault, full: this._signinFull() }); }
+  // the row's sign-in in full (its public key, host keys, prefix), from the lists this viewer may read
+  _signinFull(id = this._item?.signin?.id) { return (this._signins?.list || []).find((s) => s.id === id) || null; }
+  // the tile's sign-ins and the vault (who may change its import settings), and the workspace's (an admin):
+  // asked when the item says something of sign-ins, once per state of it
+  async _loadSignIns() {
+    const it = this._item, sg = it?.signin, c = it?.state?.check?.signin;
+    if (!it?.import || (!sg && !c)) { this._signins = null; this._siFor = ''; return; }
+    const key = JSON.stringify([it.tile, sg, c, this._admin]);
+    if (key === this._siFor) return;
+    this._siFor = key;
+    const set = it.can?.settings === true || it.can?.settings?.ok === true, t = this.tile;
+    const [own, ws] = await Promise.all([set ? call(`imports/signins?${new URLSearchParams({ tile: t })}`) : null,
+      this._admin && sg?.scope === 'workspace' ? call('imports/signins') : null]);
+    if (this.tile !== t || this._siFor !== key) return;
+    this._signins = { vault: own?.body?.vault || ws?.body?.vault || '', list: [...(own?.body?.signins || []), ...(ws?.body?.signins || [])] };
+  }
+
+  async _siAct(id) {
+    const r = this._siRow;
+    if (!r || this._busy) return false;
+    const sg = r.signin || this._item?.signin;
+    switch (id) {
+      case 'signin-replace': case 'signin-new':
+        if ((r.offer?.kind || sg?.kind) === 'ssh') { this._si = { kind: 'key', offer: r.offer || { kind: 'ssh', host: sg.host, prefix: '' } }; return true; }
+        this._si = { kind: 'token', offer: r.offer || { kind: 'token', host: sg?.host || '', prefix: '' } };
+        return true;
+      case 'signin-show': {
+        if (this._si?.kind === 'show') { this._si = null; return true; }
+        if (!this._signinFull(sg?.id)) { this._siFor = ''; await this._loadSignIns(); }
+        this._si = { kind: 'show', signin: this._signinFull(sg?.id) || sg };
+        return true;
+      }
+      case 'signin-remove': {
+        this._busy = true; this._err = ''; this._said = '';
+        const b = await fetch(`/api/xbin/imports/signins/${encodeURIComponent(sg.id)}`, { method: 'DELETE' }).then(async (x) => (x.ok ? null : (await x.json().catch(() => ({}))).error || `error ${x.status}`), (e) => String(e?.message || e));
+        this._busy = false;
+        if (b) { this._err = b; return false; }
+        this._si = null;
+        this._said = 'The sign-in is removed.';
+        await loadImport(this.tile, { force: true });
+        return true;
+      }
+      case 'signin-hostkey': return this._hostKeys(sg);
+      case 'signin-newkey': this._si = { kind: 'newkey', offer: { kind: 'ssh', host: sg.host, prefix: '' } }; return true;
+      case 'signin-manage': window.dispatchEvent(new CustomEvent('bx-open-tile', { cancelable: true, detail: { tile: M.PRIVATE_HOSTS.tile, at: 'settings/signins' } })); return true;
+      default: return false;
+    }
+  }
+  // Look at the new key: the keys the host presents now beside those the sign-in trusts
+  async _hostKeys(sg) {
+    this._busy = true; this._err = '';
+    const r = await call(`imports/signins/${encodeURIComponent(sg.id)}/hostkey`, {});
+    this._busy = false;
+    if (r.error) { this._err = r.error; return false; }
+    this._si = { kind: 'hostkey', signin: sg, view: SI.hostKeysView(r.body) };
+    return true;
+  }
+  // Trust the new key: exactly the keys shown, then a check
+  async _trust() {
+    const f = this._si;
+    if (f?.kind !== 'hostkey' || this._busy) return false;
+    this._busy = true; this._err = '';
+    const r = await call(`imports/signins/${encodeURIComponent(f.signin.id)}/hostkey`, { fingerprints: f.view.fingerprints });
+    this._busy = false;
+    if (r.error) { this._err = r.error; if (r.status === 409) await this._hostKeys(f.signin); return false; }
+    this._si = null;
+    return this._act('check');
+  }
+  // Make the new key: the tile's key made again (post-quantum, the host takes it now) and shown, Check again under it
+  async _newKey() {
+    const f = this._si;
+    if (f?.kind !== 'newkey' || this._busy) return false;
+    this._busy = true; this._err = '';
+    const r = await call('imports/signins', SI.keyBody('tile', { tile: this.tile }));
+    this._busy = false;
+    if (r.error) { this._err = r.error; return false; }
+    this._si = { kind: 'key', offer: f.offer, signin: r.body?.signin || null };
+    return true;
+  }
+  // a sign-in made in place: a token's is checked at once; a key's once the person added it (Check again)
+  async _siMade(sg) {
+    if (sg?.kind === 'token') { this._si = null; await this._act('check'); }
+  }
+  async _siAgain() { this._si = null; await this._act('check'); }
+
+  _siForm(r) {
+    const f = this._si;
+    if (!f) return nothing;
+    const close = html`<button class="btn quiet" data-act="signin-cancel" @click=${() => { this._si = null; }}>${SI.SIGNIN.cancel}</button>`;
+    if (f.kind === 'show') {
+      return html`<span class="si-form" data-signin-show><bx-import-signin mode="show" .signin=${f.signin}></bx-import-signin></span>`;
+    }
+    if (f.kind === 'hostkey') {
+      const v = f.view, list = (l) => l.map((k) => html`<span class="mono">${k.fingerprint}</span><span class="muted">${k.type}</span>`);
+      return html`<span class="si-form" data-signin-hostkeys>
+        <span class="sub">${SI.SIGNIN.trusted}</span><span class="hk" data-trusted>${list(v.trusted)}</span>
+        <span class="sub">${SI.SIGNIN.presents}</span><span class="hk" data-now>${list(v.now)}</span>
+        <span class="sub">${v.says}</span>
+        <span class="btns">${v.same ? nothing : html`<button class="btn primary" data-act="signin-trust" ?disabled=${this._busy} @click=${() => this._trust()}>${SI.SIGNIN.trustNewKey}</button>`}${close}</span></span>`;
+    }
+    if (f.kind === 'newkey' && !f.go) {
+      return html`<span class="si-form" data-signin-newkey><span class="sub">${SI.newKeyLine(f.offer.host)}</span>
+        <span class="btns"><button class="btn primary" data-act="signin-newkey-go" ?disabled=${this._busy} @click=${() => this._newKey()}>${this._busy ? SI.SIGNIN.making : SI.SIGNIN.makeNewKey}</button>${close}</span></span>`;
+    }
+    return html`<span class="si-form" data-signin-form-in-place><bx-import-signin mode="tile" .tile=${this.tile} .offer=${f.offer} .signin=${f.signin || null}
+        .refused=${r?.state === 'refused' && f.kind === 'token' ? r.signin : null}
+        @bx-signin-made=${(e) => this._siMade(e.detail?.signin)} @bx-signin-again=${() => this._siAgain()}></bx-import-signin>
+      <span class="btns">${close}</span></span>`;
+  }
+
+  _siRowHtml(r) {
+    if (!r) return nothing;
+    return html`<span class="k">${r.label}</span>
+      <span class=${'v' + (r.tone ? ' ' + r.tone : '')} data-row="signin" data-signin-state=${r.state} title=${r.title || nothing}>
+        <span class="line"><span>${parts(r.parts)}</span></span>
+        ${r.sub ? html`<span class="sub" data-signin-sub>${r.sub}</span>` : nothing}
+        ${r.pq ? html`<span class="sub" data-signin-pq>${r.pq.line} <button class="btn quiet" data-act=${r.pq.action.id} ?disabled=${this._busy} @click=${() => this._siAct(r.pq.action.id)}>${r.pq.action.label}</button></span>` : nothing}
+        ${this._siForm(r)}
+      </span>
+      <span class="a">${r.actions.length ? html`<span class="btns">${r.actions.map((a) => html`<button class="btn" data-act=${a.id} ?disabled=${this._busy}
+        aria-pressed=${a.id === 'signin-show' ? String(this._si?.kind === 'show') : nothing} @click=${() => this._siAct(a.id)}>${a.id === 'signin-show' && this._si?.kind === 'show' ? SI.SIGNIN.hideKey : a.label}</button>`)}</span>` : nothing}</span>`;
+  }
+
   // ---- rendering ----
 
   _btn(a, primary = false) {
@@ -458,7 +610,7 @@ export class BxImportSource extends LitElement {
       <div class="sh"><span class="h">${M.WORDS.title}</span><span class="grow"></span>
         ${v.more.length ? html`<button class="btn quiet" data-act="more" aria-haspopup="menu" ?disabled=${this._busy}
           @click=${(e) => this._more(e)}>${M.WORDS.more}<bx-icon class="caret" name="caret-down"></bx-icon></button>` : nothing}</div>
-      <div class="kv">${v.rows.map((r) => this._row(r))}</div>
+      <div class="kv">${v.rows.map((r) => html`${this._row(r)}${r.id === (v.rows.some((x) => x.id === 'folder') ? 'folder' : 'repo') ? this._siRowHtml(this._siRow) : nothing}`)}</div>
       ${this._box(v.box, v.kind)}
       ${v.note ? html`<p class="note">${v.note}</p>` : nothing}
       ${this._err ? html`<div class="err" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>${this._hint(M.adminLine(this._err, this._admin), M.hostToAllow({ ...(this._errAt || {}), error: this._err }, this._admin))}` : nothing}
@@ -476,6 +628,12 @@ export class BxImportSource extends LitElement {
           box: v.box ? { title: v.box.title || '', text: M.plain(v.box.parts), sub: v.box.sub ? M.plain(v.box.sub) : '', hint: v.box.hint || '', allow: v.box.allow || '', actions: v.box.actions.map((a) => a.label) } : null,
           more: v.more.map((m) => m.label), note: v.note };
       },
+      get signin() {
+        const r = el._siRow, f = el._si;
+        return r ? { state: r.state, text: M.plain(r.parts), actions: r.actions.map((a) => a.label), pq: r.pq?.line || '', vault: el._signins?.vault ?? null,
+          form: f ? f.kind : '', key: f?.kind === 'show' ? SI.keyView(f.signin) : null, hostKeys: f?.kind === 'hostkey' ? f.view : null } : null;
+      },
+      signinAct: (id) => el._siAct(id),
       act: (id) => el._act(id),
       refresh: () => loadImport(el.tile, { force: true }), // the item again, as an imports event does
       openMore: () => el.renderRoot.querySelector('[data-act="more"]')?.click(),

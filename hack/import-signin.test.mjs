@@ -247,3 +247,25 @@ test('no middle dot in any word of the sign-ins', () => {
   const all = JSON.stringify([S.SIGNIN, S.VAULT, S.ADMIN].map((o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'function' ? v('x') : v]))));
   assert.ok(!all.includes('·'));
 });
+
+test('Source section: a reader\'s item names the sign-in by kind and scope alone; a lost one offers Remove alone', () => {
+  const reader = { check: true, update: false, settings: false };
+  assert.equal(M.plain(S.signInRow(item({ signin: { kind: 'token', scope: 'tile' } }, reader)).parts), 'Token');
+  assert.equal(M.plain(S.signInRow(item({ signin: { kind: 'ssh', scope: 'tile' } }, reader)).parts), 'SSH key');
+  const ws = S.signInRow(item({ signin: { kind: 'token', scope: 'workspace' } }, reader));
+  assert.equal(M.plain(ws.parts), 'The workspace\'s sign-in');
+  assert.deepEqual(ids(ws), []);
+  // its secret gone: our sentence, or the server's; Remove alone
+  let r = S.signInRow(item({ signin: { ...tokenSg, lost: true } }));
+  assert.equal(r.state, 'lost');
+  assert.equal(r.sub, 'Its secret is gone: remove it and make it again.');
+  assert.deepEqual(r.actions.map((a) => a.label), ['Remove']);
+  r = S.signInRow(item({ signin: { ...rsaSg, broken: true, error: 'its kept entry can\'t be read' } }));
+  assert.equal(r.sub, 'Its kept entry can\'t be read.');
+  assert.deepEqual(ids(r), ['signin-remove']);
+  assert.equal(S.lostText({ ...rsaSg, lost: true, why: 'github.com does not accept post-quantum keys yet' }), S.LOST); // (an ssh key's why isn't the lost sentence)
+  assert.deepEqual(ids(S.signInRow(item({ signin: { ...tokenSg, lost: true } }, reader))), []);
+  const rows = S.adminRows([{ ...wsSg, prefix: 'acme', lost: true }, { id: 'x', kind: 'ssh', scope: 'workspace', host: 'h.example', keyType: 'rsa4096', lost: true }], NOW);
+  assert.deepEqual(rows.map((x) => [x.lost, x.ssh]), [['Its secret is gone: remove it and make it again.', false], ['Its secret is gone: remove it and make it again.', false]]);
+  assert.equal(S.tileRows([{ ...tokenSg, tile: 'apps/cal', lost: true }], NOW)[0].lost, S.LOST);
+});

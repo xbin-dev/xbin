@@ -37,16 +37,21 @@
 import { LitElement, html, css, nothing } from 'lit';
 import '/vendor/bx-icons.js';
 import * as S from '/vendor/import-signin.js';
+import { sandboxed } from '/vendor/bx-kit.js';
 
 const W = S.SIGNIN;
+// a page's own fetch; in a sandboxed tile (the admin console) the in-frame
+// client's, which attaches the frame's credential and fetches directly
+const xfetch = (url, opts) => (sandboxed() && window.xbin?.fetch ? window.xbin.fetch : fetch)(url, opts);
 let seq = 0;
 
-// whether this xbind keeps sign-ins, and its vault: one look per page,
-// asked again after a refusal that names the vault
-let vaultLook = null;
+// whether this xbind keeps sign-ins, and its vault: one look per page for
+// half a minute, asked again after a refusal that names the vault
+let vaultLook = null, vaultAt = 0;
 export function signInVault({ again = false } = {}) {
-  if (again || !vaultLook) {
-    vaultLook = fetch('/api/xbin/imports/signins', { cache: 'no-store' }).then(async (r) => {
+  if (again || !vaultLook || Date.now() - vaultAt > 30000) {
+    vaultAt = Date.now();
+    vaultLook = xfetch('/api/xbin/imports/signins', { cache: 'no-store' }).then(async (r) => {
       if (r.status === 404 || r.status === 405 || r.status === 501) return { absent: true };
       const b = await r.json().catch(() => null);
       return { vault: String(b?.vault || '') };
@@ -172,7 +177,7 @@ export class BxImportSignin extends LitElement {
   }
 
   // _send(body) → the request, under way: POST /imports/signins (the caller empties its field as it leaves)
-  _send(body) { return fetch('/api/xbin/imports/signins', { method: 'POST', headers: { 'content-type': 'application/json' }, body }); }
+  _send(body) { return xfetch('/api/xbin/imports/signins', { method: 'POST', headers: { 'content-type': 'application/json' }, body }); }
 
   async _token() {
     const el = this._secretEl();
