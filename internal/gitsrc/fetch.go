@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"strconv"
 	"strings"
 
@@ -79,23 +80,20 @@ func (f *fetcher) bring(ctx context.Context) error {
 		return f.keep(ctx) // fetched before: nothing to ask the remote
 	}
 	var err error
+	ways := []func(context.Context) error{f.shallow, f.deepened}
 	if f.src.Folder != "" {
-		if err = f.partial(ctx); err == nil || stop(err) {
-			return err
-		}
+		ways = append([]func(context.Context) error{f.partial}, ways...)
 	}
-	if !dumbHTTP(err) {
-		if err = f.shallow(ctx); err == nil || stop(err) {
-			return err
+	for _, way := range ways {
+		if err = way(ctx); err == nil {
+			return nil
 		}
-	}
-	if !dumbHTTP(err) {
-		if err = f.deepened(ctx); err == nil || stop(err) {
-			return err
+		if stop(err) {
+			return f.fail(err)
 		}
-	}
-	if dumbHTTP(err) {
-		return f.whole(ctx)
+		if dumbHTTP(err) {
+			return f.whole(ctx)
+		}
 	}
 	return f.fail(err)
 }
@@ -173,7 +171,7 @@ func (f *fetcher) deepened(ctx context.Context) error {
 		}
 	}
 	depth := f.r.depth() + 1
-	for _, d := range []int{16, depth} {
+	for _, d := range []int{min(16, depth), depth} {
 		if _, err := f.fetch(ctx, nil, "--depth="+strconv.Itoa(d), "--no-filter", "--refetch", "+"+ref+":"+refBranch); err != nil {
 			return err
 		}
@@ -186,9 +184,8 @@ func (f *fetcher) deepened(ctx context.Context) error {
 			}
 		}
 	}
-	short := f.commit[:7]
-	return noRef(f.src.Spec + "'s server hands out no commit by its id, and " + short + " is not in the last " +
-		strconv.Itoa(depth) + " commits of " + strings.TrimPrefix(strings.TrimPrefix(ref, "refs/heads/"), "refs/tags/") + ".")
+	return noRef(f.src.Spec + " has no commit " + f.commit[:7] + " that xbind can fetch: its server hands out no commit by its id that no branch or tag names, and " +
+		f.commit[:7] + " is not in the last " + strconv.Itoa(depth) + " commits of " + strings.TrimPrefix(strings.TrimPrefix(ref, "refs/heads/"), "refs/tags/") + ".")
 }
 
 // whole fetches the commit with its whole history: a host that serves
@@ -217,6 +214,10 @@ func (f *fetcher) fail(err error) error {
 	}
 	if errors.Is(err, errIncomplete) {
 		return &Error{Kind: ErrUnreachable, err: err, Msg: f.src.URL + " answered, but left objects of the folder out: try again later."}
+	}
+	if fsckRefused(err) {
+		return &Error{Kind: ErrUnreachable, err: err, Git: gitLine(err),
+			Msg: "git refuses what " + f.src.URL + " sent: it holds a path no tile may have (\".git\", \"..\") or an object that isn't well formed, so it can't be imported. (git said: " + gitLine(err) + ")"}
 	}
 	if refusedByID(err) {
 		return noRef(f.src.Spec + " has no commit " + f.commit[:7] + ", or its server doesn't hand it out.")
@@ -298,27 +299,48 @@ func missingIDs(out []byte) []string {
 // folderTree is the id of src's folder at commit, its trees in the stage.
 // The path is read through trees alone: a symbolic link on the way is an
 // entry like any other, never followed, so a folder reached through one is
-// no folder.
+// no folder. (The entry's mode says what it is: after a partial fetch a
+// file's own object isn't there to ask.)
 func (r *Remote) folderTree(ctx context.Context, st Stage, commit string, src Source) (string, error) {
+	ro := run{stage: st.Dir, readOnly: true}
 	name := commit + "^{tree}"
-	if src.Folder != "" {
-		name = commit + ":" + src.Folder
+	if src.Folder == "" {
+		out, err := r.git(ctx, ro, "rev-parse", "--verify", "--quiet", name)
+		if id := strings.TrimSpace(string(out)); err == nil && fullID(id) {
+			return id, nil
+		}
+		return "", fmt.Errorf("gitsrc: %s's tree: %v", commit, err)
 	}
-	out, err := r.git(ctx, run{stage: st.Dir, readOnly: true, stdin: []byte(name + "\n")}, "cat-file", "--batch-check=%(objectname) %(objecttype)")
+	at := " at " + shortName(commit)
+	none := noFolder(src.Spec + " has no folder " + src.Folder + at + ": check the folder's name, or the version.")
+	parent, base := path.Split(src.Folder)
+	if parent = strings.TrimSuffix(parent, "/"); parent != "" {
+		name = commit + ":" + parent
+	}
+	ro.stdin = []byte(name + "\n")
+	out, err := r.git(ctx, ro, "cat-file", "--batch-check=%(objectname) %(objecttype)")
 	if err != nil {
 		return "", fmt.Errorf("gitsrc: finding the folder: %w", err)
 	}
-	fields := strings.Fields(string(out))
-	at := " at " + commit[:7]
-	switch {
-	case len(fields) == 2 && fields[1] == "tree" && fullID(fields[0]):
-		return fields[0], nil
-	case len(fields) == 2 && fields[1] == "missing":
-		return "", noFolder(src.Spec + " has no folder " + src.Folder + at + ": check the folder's name, or the version.")
-	case len(fields) == 2:
-		return "", noFolder(src.Folder + " is a file or a link in " + src.Spec + at + ", not a folder.")
+	f := strings.Fields(string(out))
+	if len(f) != 2 || f[1] != "tree" || !fullID(f[0]) {
+		return "", none // missing, or a file or a link on the way
 	}
-	return "", fmt.Errorf("gitsrc: finding the folder: git said %q", strings.TrimSpace(string(out)))
+	ro.stdin = nil
+	out, err = r.git(ctx, ro, "ls-tree", "-z", f[0])
+	if err != nil {
+		return "", fmt.Errorf("gitsrc: finding the folder: %w", err)
+	}
+	for _, rec := range strings.Split(string(out), "\x00") {
+		meta, entry, ok := strings.Cut(rec, "\t")
+		if f := strings.Fields(meta); ok && entry == base && len(f) == 3 {
+			if f[0] == "040000" && fullID(f[2]) {
+				return f[2], nil
+			}
+			return "", noFolder(src.Folder + " is a file, a link or a submodule in " + src.Spec + at + ", not a folder.")
+		}
+	}
+	return "", none
 }
 
 // stop: no other way of fetching will fare better — the host can't be
@@ -326,7 +348,8 @@ func (r *Remote) folderTree(ctx context.Context, st Stage, commit string, src So
 // the commit isn't there.
 func stop(err error) bool {
 	if errors.Is(err, ErrNoFolder) || errors.Is(err, ErrNoRef) || errors.Is(err, context.DeadlineExceeded) ||
-		errors.Is(err, context.Canceled) || errors.Is(err, confine.ErrUnavailable) || errors.Is(err, confine.ErrOutputCap) {
+		errors.Is(err, context.Canceled) || errors.Is(err, confine.ErrUnavailable) || errors.Is(err, confine.ErrOutputCap) ||
+		fsckRefused(err) {
 		return true
 	}
 	if dumbHTTP(err) || refusedByID(err) || errors.Is(err, errIncomplete) {
@@ -349,6 +372,16 @@ func stop(err error) bool {
 	return false
 }
 
+// fsckRefused: git's checks of the objects fetched (fetch.fsckObjects)
+// refused them — another way of fetching would fetch the same objects.
+func fsckRefused(err error) bool {
+	if err == nil {
+		return false
+	}
+	low := strings.ToLower(err.Error())
+	return strings.Contains(low, "fsck error") || strings.Contains(low, "fsck: ")
+}
+
 // dumbHTTP: the host serves files only (no depth, no filter).
 func dumbHTTP(err error) bool {
 	return err != nil && strings.Contains(strings.ToLower(err.Error()), "dumb http transport")
@@ -360,7 +393,8 @@ func refusedByID(err error) bool {
 		return false
 	}
 	low := strings.ToLower(err.Error())
-	for _, s := range []string{"not our ref", "unadvertised object", "couldn't find remote ref", "no such remote ref", "upload-pack: not our"} {
+	for _, s := range []string{"not our ref", "unadvertised object", "couldn't find remote ref", "no such remote ref",
+		"upload-pack: not our", "did not receive expected object"} {
 		if strings.Contains(low, s) {
 			return true
 		}
