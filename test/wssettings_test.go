@@ -47,7 +47,7 @@ func TestWorkspaceSettingsFromPolicies(t *testing.T) {
 	}
 	serveOnce(t, w, func(a dlAPI) {
 		base := a.url
-		if c, b := call(base, "GET", "/api/xbin/workspace-settings", ""); c != 200 || b != `{"baseAutoUpdate":false,"credentialResetConfirm":false,"partitionConsent":true}` {
+		if c, b := call(base, "GET", "/api/xbin/workspace-settings", ""); c != 200 || b != `{"baseAutoUpdate":false,"credentialResetConfirm":false,"imports":{"mode":"auto","wait":"0s","every":"24h"},"partitionConsent":true}` { // imports: the imported tiles' defaults (D289), shown when unset
 			t.Fatalf("after the upgrade: %d %s", c, b)
 		}
 		if c, b := call(base, "GET", "/api/xbin/workspace-policies", ""); c != 200 || b != `{"credentialResetConfirm":false,"partitionConsent":true,"schema":1}` {
@@ -68,7 +68,7 @@ func TestWorkspaceSettingsFromPolicies(t *testing.T) {
 	}
 	serveOnce(t, w, func(a dlAPI) {
 		base := a.url
-		if c, b := call(base, "GET", "/api/xbin/workspace-settings", ""); c != 200 || b != `{"baseAutoUpdate":false,"credentialResetConfirm":true,"partitionConsent":true}` {
+		if c, b := call(base, "GET", "/api/xbin/workspace-settings", ""); c != 200 || b != `{"baseAutoUpdate":false,"credentialResetConfirm":true,"imports":{"mode":"auto","wait":"0s","every":"24h"},"partitionConsent":true}` {
 			t.Fatalf("a second xbind: %d %s", c, b)
 		}
 	})
