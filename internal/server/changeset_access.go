@@ -86,6 +86,7 @@ const knowsNotes = "notes"
 // carries notes it didn't say it shows (none: it may apply them).
 func knowsRefusal(cs delegation.ChangeSet, chosen []int, knows []string) []string {
 	var out []string
+	notes := false
 	for _, n := range chosen {
 		if n < 1 || n > len(cs.Items) {
 			continue
@@ -94,9 +95,10 @@ func knowsRefusal(cs delegation.ChangeSet, chosen []int, knows []string) []strin
 		if k := it.Kind; slices.Contains(newerKinds, k) && !slices.Contains(knows, k) && !slices.Contains(out, k) {
 			out = append(out, k)
 		}
-		if len(it.Notes) > 0 && !slices.Contains(knows, knowsNotes) && !slices.Contains(out, knowsNotes) {
-			out = append(out, knowsNotes)
-		}
+		notes = notes || len(it.Notes) > 0 && !slices.Contains(knows, knowsNotes)
+	}
+	if notes { // (after the kinds)
+		out = append(out, knowsNotes)
 	}
 	return out
 }

@@ -617,7 +617,7 @@ func TestImportLineNotAutoApprovable(t *testing.T) {
 	_, alice := w.session("alice")
 	cs := w.plan(t, "alice", `[{"kind":"tile.import","args":{"source":"github.com/acme/tiles/calendar"}},{"kind":"import.update","args":{"tile":"apps/x"}}]`)
 	code, body := w.do("POST", "/delegate/changesets/"+cs.ID+"/approve", `{"items":[1,2],"knows":["access.set","builtin.update"]}`, alice)
-	if code != 409 || !strings.Contains(body, `"kinds":["tile.import","import.update"]`) {
+	if code != 409 || !strings.Contains(body, `"kinds":["tile.import","import.update","notes"]`) { // (the import line carries its CODE: note)
 		t.Errorf("a client that doesn't know the kinds: %d %s", code, body)
 	}
 	if code, body := w.do("POST", "/delegate/changesets/"+cs.ID+"/approve", `{"items":[1,2],`+knowsAll+`}`, agentOf("alice")); code != 403 {
