@@ -304,6 +304,7 @@ POST /imports/attach	never
 POST /imports/check	act
 POST /imports/detach	never
 POST /imports/fetch	never
+POST /imports/moved	never
 POST /imports/settings	never
 POST /imports/signins	refused
 POST /imports/signins/{id}/hostkey	refused
