@@ -290,7 +290,8 @@ func (r *Remote) attach(c *confine.Cmd, at int, a *Auth, plan dialPlan, rawURL s
 // sshCommand is the ssh of a run with a key of the workspace's: no
 // configuration read (no Host alias, no ProxyCommand, no other key), that
 // key alone offered, those host keys alone trusted and never added to, no
-// agent, no password or keyboard prompt, a bounded connect. The paths are
+// agent, no password or keyboard prompt, a bounded connect, errors alone
+// printed (no server banner: errors.go sshLine). The paths are
 // xbind's own and hold nothing but [A-Za-z0-9/._-] (SetKeyDir): the shell
 // git hands this to reads them as they are. addr, when set, is the address
 // the rule judged for the host, which ssh connects to instead of
@@ -302,7 +303,7 @@ func sshCommand(key, knownHosts, addr, alias string) string {
 		" -o UserKnownHostsFile=" + knownHosts + " -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no" +
 		" -o IdentitiesOnly=yes -o IdentityFile=" + key + " -o IdentityAgent=none -o CertificateFile=none" +
 		" -o PreferredAuthentications=publickey -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no" +
-		" -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=20"
+		" -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=20 -o LogLevel=ERROR"
 	if addr != "" && alias != "" && !strings.ContainsAny(addr+alias, "'\\ ") {
 		cmd += " -o HostName=" + addr + " -o 'HostKeyAlias=" + alias + "' -o CheckHostIP=no"
 	}

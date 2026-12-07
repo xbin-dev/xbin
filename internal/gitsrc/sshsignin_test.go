@@ -328,7 +328,7 @@ func TestSetKeyDir(t *testing.T) {
 
 // covers D296 — server-sig-algs as ssh -v prints it, from the lists hosts
 // sent on 2026-12-07 (as the round's facts describe them): only the exact
-// name counts, every occurrence in a handshake is read.
+// name counts, in the first list a handshake prints.
 func TestSigAlgs(t *testing.T) {
 	t.Parallel()
 	line := func(list string) string {
@@ -351,7 +351,7 @@ func TestSigAlgs(t *testing.T) {
 		"bitbucket.org":            {line(bitbucket), false},
 		"gitlab.com":               {line(gitlab), false}, // plain ML-DSA, another draft: not the hybrid
 		"codeberg.org":             {line(codeberg) + "debug1: SSH2_MSG_SERVICE_ACCEPT received\n" + line(codeberg), true},
-		"twice, the second has it": {line(bitbucket) + line(bitbucket+","+pqAlg), true},
+		"twice, the second has it": {line(bitbucket) + line(bitbucket+","+pqAlg), false}, // the first list alone (the review of 2026-12-07)
 		"a cert alone":             {line("ssh-ed25519," + pqAlg + "-cert"), false},
 		"a longer name":            {line("x" + pqAlg + ",ssh-ed25519"), false},
 		"no such line":             {"debug1: Connection established.\nConnection closed by 127.0.0.1 port 22\n", false},

@@ -66,7 +66,7 @@ var gitConfig = []string{
 	"core.quotePath=false",
 	"core.protectNTFS=true",
 	"core.protectHFS=true",
-	"core.sshCommand=ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20",
+	"core.sshCommand=ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o LogLevel=ERROR", // errors alone: no server banner (errors.go sshLine)
 	"credential.helper=",
 	"credential.interactive=never",
 	"safe.directory=*",

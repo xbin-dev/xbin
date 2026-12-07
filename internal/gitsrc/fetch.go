@@ -248,8 +248,8 @@ func (f *fetcher) fail(err error) error {
 		return &Error{Kind: ErrUnreachable, err: err, Msg: f.src.URL + " answered, but left objects of the folder out: try again later."}
 	}
 	if fsckRefused(err) {
-		return &Error{Kind: ErrUnreachable, err: err, Git: gitLine(err),
-			Msg: "git refuses what " + f.src.URL + " sent: it holds a path no tile may have (\".git\", \"..\") or an object that isn't well formed, so it can't be imported. (git said: " + gitLine(err) + ")"}
+		return &Error{Kind: ErrUnreachable, err: err, Git: gitLineOf(f.src.URL, err),
+			Msg: "git refuses what " + f.src.URL + " sent: it holds a path no tile may have (\".git\", \"..\") or an object that isn't well formed, so it can't be imported. (git said: " + gitLineOf(f.src.URL, err) + ")"}
 	}
 	if refusedByID(err) {
 		return noRef(f.src.Spec + " has no commit " + f.commit[:7] + ", or its server doesn't hand it out.")

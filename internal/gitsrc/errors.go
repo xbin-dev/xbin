@@ -2,6 +2,7 @@ package gitsrc
 
 import (
 	"errors"
+	"regexp"
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/confine"
@@ -55,7 +56,18 @@ func noFolder(msg string) error { return &Error{Kind: ErrNoFolder, Msg: msg} }
 // such text can be a page of the server's own network: it is never shown,
 // and never kept in a record (D293). What git itself says of the
 // conversation — the status of an answer, a host it couldn't find — is.
-func gitLine(err error) string {
+func gitLine(err error) string { return gitLineOf("", err) }
+
+// gitLineOf is gitLine for a run that dialed url. Over ssh nothing marks
+// the far end's words: the server's banner and what the command on the
+// far end writes to stderr come as lines of their own. So for an ssh
+// address a line is shown only when it is one git or the ssh client says
+// itself (sshSays), cut before anything of the far end's in it; every other
+// is the far end's, and never shown (the review of 2026-12-07).
+func gitLineOf(url string, err error) string {
+	if h, rerr := ReadHost(url); rerr == nil && h.SSH() {
+		return sshLine(err)
+	}
 	said := err.Error()
 	var ee *confine.ExitError
 	if errors.As(err, &ee) {
@@ -96,6 +108,55 @@ func gitLine(err error) string {
 	return strings.ToValidUTF8(aside, "?")
 }
 
+// sshSays are the lines git and the ssh client write themselves when an
+// ssh run fails, matched whole (lower case). Where one carries a list the
+// far end sent — the authentication methods it names — only the methods
+// ssh knows of pass; a negotiation failure is cut before the far end's
+// offer (sshCut). Anything else of an ssh run is the far end's.
+var sshSays = []*regexp.Regexp{
+	regexp.MustCompile(`^(?:\S+: )?permission denied \((?:` + sshMethods + `)(?:,(?:` + sshMethods + `))*\)\.?$`),
+	regexp.MustCompile(`^host key verification failed\.?$`),
+	regexp.MustCompile(`^ssh: could not resolve hostname [a-z0-9._:\[\]-]+: [a-z ]+$`),
+	regexp.MustCompile(`^ssh: connect to host [a-z0-9._:\[\]-]+ port [0-9]+: (?:connection refused|connection timed out|operation timed out|no route to host|network is unreachable|connection reset by peer)$`),
+	regexp.MustCompile(`^(?:kex_exchange_identification: )?(?:read: )?connection reset by peer$`),
+	regexp.MustCompile(`^kex_exchange_identification: connection closed by remote host$`),
+	regexp.MustCompile(`^connection (?:closed|reset) by [0-9a-f.:]+ port [0-9]+$`),
+	regexp.MustCompile(`^connection timed out during banner exchange$`),
+	regexp.MustCompile(`^fatal: could not read from remote repository\.?$`),
+}
+
+// sshMethods are the authentication methods ssh knows.
+const sshMethods = `publickey|password|keyboard-interactive|hostbased|gssapi-with-mic|gssapi-keyex`
+
+// sshCut is a negotiation failure: shown up to its end, never the far
+// end's offer after it.
+var sshCut = regexp.MustCompile(`^unable to negotiate with [0-9a-f.:]+ port [0-9]+: no matching (?:host key type|key exchange method|cipher|mac) found\.`)
+
+// sshLine is gitLineOf for an ssh run.
+func sshLine(err error) string {
+	said := err.Error()
+	var ee *confine.ExitError
+	if errors.As(err, &ee) {
+		said = ee.Stderr
+	}
+	for _, l := range strings.Split(said, "\n") {
+		l = strings.TrimSpace(l)
+		low := strings.ToLower(l)
+		if len(l) > 300 || l == "" {
+			continue
+		}
+		for _, re := range sshSays {
+			if re.MatchString(low) {
+				return l
+			}
+		}
+		if m := sshCut.FindStringIndex(low); m != nil {
+			return l[:m[1]]
+		}
+	}
+	return "the repository's server answered with an error (its own words aren't shown)"
+}
+
 // farEndQuoted are the complaints of git that quote what the far end sent.
 var farEndQuoted = []string{"bad line length character", "invalid server response", "protocol error", "unexpected line", " got '",
 	"received '", "expected '", "unexpected '", "unknown response", "bad band"}
@@ -115,7 +176,7 @@ func unreachable(url string, err error) error {
 	if dumbHTTP(err) {
 		return servesFiles(url, err)
 	}
-	line := gitLine(err)
+	line := gitLineOf(url, err)
 	low := strings.ToLower(line + "\n" + err.Error())
 	e := &Error{Kind: ErrUnreachable, Git: line, err: err}
 	said := " (git said: " + line + ")"
