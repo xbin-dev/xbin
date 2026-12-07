@@ -35,7 +35,7 @@
 
 const review = (page, id) => page.evaluate((i) => { document.querySelector('bx-agent-dock').review('changeset', i); }, id);
 // what an Apply names as the kinds it draws for what they are (D246, D248, D291): the wire, written out
-const KNOWS = JSON.stringify(['access.set', 'builtin.update', 'tile.import', 'import.update', 'import.settings']);
+const KNOWS = JSON.stringify(['access.set', 'builtin.update', 'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach']);
 
 const BRIEF = 'Goal: an MCP tool roll_dice.\nDone when: tools/list names it.\nLeave alone: the manifest\'s provides.';
 const start = (asks) => ({ tile: 'apps/dice', provider: 'codex', providerName: 'Codex', mode: asks ? 'default' : 'full-auto', asks, net: 'none', api: true, prompt: BRIEF });
@@ -219,45 +219,54 @@ async function planChecks({ page, S, check, refresh, sentTo, armed, text, shot, 
   await planPickChecks({ page, S, check, refresh, sentTo, armed, text, shot, width, tag, iso, DLG, ticks, close });
 }
 
-// ---- imported tiles (D291): the three kinds as xbind words them (docs/protocol/delegation.md §Change sets) ----
+// ---- imported tiles (D291): the five kinds as xbind words them (docs/protocol/delegation.md §Change sets) ----
 const importPlan = (id, iso) => ({ ...plan(id, iso), title: 'A calendar from GitHub', items: [
-  { n: 1, kind: 'tile.import', args: { source: 'github.com/acme/tiles/calendar' }, line: "Import the tile apps/calendar from github.com/acme/tiles/calendar — it follows the repository's default branch",
+  { n: 1, kind: 'tile.import', args: { source: 'github.com/acme/tiles/calendar' }, line: "Import the tile apps/calendar from github.com/acme/tiles/calendar — it follows the repository's version tags, or its default branch when it has none",
     before: { tile: null }, after: { tile: 'apps/calendar' }, beforeText: 'nothing at apps/calendar', afterText: 'a new tile, yours', why: 'You asked for a calendar',
     warnings: ["CODE: it runs that repository's code, and its later versions as they are published"],
     applyOut: { path: 'apps/calendar', pendingGrants: [{ from: 'apps/calendar', target: 'apps/contacts', role: 'reader' }] } },
   { n: 2, kind: 'import.update', args: { tile: 'apps/crm' }, line: 'Update apps/crm to v1.3.0', before: { version: 'v1.2.0' }, after: { version: 'v1.3.0' }, beforeText: 'runs v1.2.0', afterText: 'runs v1.3.0',
     why: 'It fixes the export', applyOut: { tile: 'apps/crm', deploy: 12, version: 'v1.3.0' } },
   { n: 3, kind: 'import.settings', args: { tile: 'apps/crm', mode: 'notify' }, line: 'apps/crm: tell me about updates instead of installing them', why: 'You want to look at each one first',
-    applyOut: { tile: 'apps/crm' } }] });
+    applyOut: { tile: 'apps/crm' } },
+  { n: 4, kind: 'import.attach', args: { tile: 'apps/notes', source: 'github.com/acme/mono/tiles/notes' }, line: "apps/notes follows github.com/acme/mono/tiles/notes from now on: main runs that repository's code, and updates with it",
+    before: { import: null }, after: { import: { source: 'github.com/acme/mono/tiles/notes' } }, beforeText: 'runs its own code', afterText: "runs the code of github.com/acme/mono/tiles/notes: follows the repository's version tags, or its default branch when it has none",
+    why: 'Its code lives in the monorepo now', warnings: ["CODE: it runs that repository's code, and its later versions as they are published"], applyOut: { tile: 'apps/notes', deploy: 7 } },
+  { n: 5, kind: 'import.detach', args: { tile: 'apps/wiki' }, line: 'apps/wiki stops following github.com/acme/wiki; it keeps running v2.0.0', before: { follows: 'github.com/acme/wiki' }, after: { follows: null },
+    beforeText: 'follows github.com/acme/wiki, runs v2.0.0', afterText: 'an ordinary tile, runs v2.0.0', why: 'You keep it as it is', applyOut: { tile: 'apps/wiki' } }] });
 
-// an import starts unticked with its CODE: warning, the person's own tick; an update and a settings change start ticked; Apply
-// names the five newer kinds; applied, what xbind made of each, and the imported tile handed to the shell as a created one (D281)
+// an import and a follow start unticked with their CODE: warning, the person's own tick; an update, a settings change and a stop
+// start ticked; Apply names the seven newer kinds; applied, what xbind made of each, and the imported tile handed to the shell as a
+// created one (D281)
 async function importChecks({ page, S, check, refresh, sentTo, armed, text, shot, width, tag, iso, DLG, ticks }) {
   const L1 = `${DLG} .item[data-n="1"]`;
   S.changesets.push(importPlan('pl7', iso));
   await refresh();
   await review(page, 'pl7');
-  await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"] .item[data-n="3"]`);
+  await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"] .item[data-n="5"]`);
   const tags = await page.$$eval(`${DLG} .item .line .tag:not(.adm)`, (els) => els.map((e) => e.textContent.trim()).join(' '));
   const icon = await page.$eval(`${L1} [data-warning] bx-icon`, (e) => e.getAttribute('name')).catch(() => '');
   const l1 = await text(L1);
-  check((await ticks()) === '1- 2+ 3+' && (await page.getAttribute(L1, 'data-line')) === 'ok' && !(await page.$eval(`${L1} input`, (e) => e.disabled)) && tags === 'import update settings'
+  check((await ticks()) === '1- 2+ 3+ 4- 5+' && (await page.getAttribute(L1, 'data-line')) === 'ok' && !(await page.$eval(`${L1} input`, (e) => e.disabled)) && tags === 'import update settings follow stop following'
     && (await page.getAttribute(`${L1} [data-warning]`, 'data-warning')) === 'CODE' && icon === 'code' && l1.includes("it runs that repository's code, and its later versions as they are published")
     && /Before\s*nothing at apps\/calendar/.test(l1) && /After\s*a new tile, yours/.test(l1) && !l1.includes('·'),
-  `[${width}] an import: unticked with its CODE warning, the person's to tick; an update and a settings change ticked (${await ticks()}; ${tags}; ${icon})`);
+  `[${width}] an import and a follow: unticked with their CODE warning, the person's to tick; an update, a settings change and a stop ticked (${await ticks()}; ${tags}; ${icon})`);
   await page.$eval(L1, (e) => e.scrollIntoView({ block: 'start' }));
   await shot(page, `agent-plan-import${tag}`, { fullPage: false });
   // the dock hands what an Apply here created to the shell (bx-agent-created): listened for on this page, which has no shell
   await page.evaluate(() => { window.importMade = []; window.addEventListener('bx-agent-created', (e) => window.importMade.push(...e.detail.tiles)); });
   await page.check(`${L1} input`);
+  await page.check(`${DLG} .item[data-n="4"] input`);
   await armed(['bx-agent-changes', 'button[data-apply]']);
   await page.click(`${DLG} button[data-apply]`);
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="results"]`);
   const said = await page.$$eval(`${DLG} .item`, (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ')));
   const sent = JSON.stringify(sentTo(/pl7\/approve$/).map((c) => [c.body.items, c.body.knows]));
   check(said[0].includes('Imported as apps/calendar. What its code asks for waits for an approval: apps/contacts as reader.')
-    && said[1].includes('Installing v1.3.0 in apps/crm (deploy 12): main moves to it once it is healthy.') && said[2].includes('Changed how apps/crm is updated.') && sent === `[[[1,2,3],${KNOWS}]]`,
-  `[${width}] applied: what xbind made of each, and the apply named the five newer kinds (${sent})`);
+    && said[1].includes('Installing v1.3.0 in apps/crm (deploy 12): main moves to it once it is healthy.') && said[2].includes('Changed how apps/crm is updated.')
+    && said[3].includes("apps/notes follows the repository now: its version is deploying to main (deploy 7), and apps/notes stays as it was if that deploy doesn't go through.")
+    && said[4].includes('apps/wiki stopped following its repository: it keeps running the version it ran.') && sent === `[[[1,2,3,4,5],${KNOWS}]]`,
+  `[${width}] applied: what xbind made of each, and the apply named the seven newer kinds (${sent})`);
   await shot(page, `agent-plan-import-results${tag}`, { fullPage: false });
   await page.waitForFunction(() => !document.querySelector('bx-agent-changes'), null, { timeout: 6000 }).catch(async () => { await page.click(`${DLG} button[data-done]`); });
   const made = await page.evaluate(() => window.importMade);

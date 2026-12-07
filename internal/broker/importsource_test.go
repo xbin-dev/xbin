@@ -97,6 +97,7 @@ func TestImportLineShowsWhatTheRouteDials(t *testing.T) {
 		{source: "git@github.com:acme/repo.git//tiles/../x", blocked: true},
 		{source: "https://ann:hunter2@github.com/acme/x", blocked: true},
 		{source: "github.com@evil.example:acme/x", host: "evil.example", user: "github.com", follows: "version tags, or its default branch"},
+		{source: "git@example.com:/srv/git/tiles.git//cal", host: "example.com", user: "git", folder: "cal", follows: "version tags, or its default branch"},
 		{source: "ssh://github.com@evil.example/acme/x.git//cal", host: "evil.example", user: "github.com", folder: "cal", follows: "version tags, or its default branch"},
 		{source: "https://github.com.evil.example/acme/x", host: "github.com.evil.example", follows: "version tags, or its default branch"},
 		{source: "https://github.com/acme/x#@evil.example", host: "github.com", follows: "branch evil.example"},
@@ -139,7 +140,7 @@ func TestImportLineShowsWhatTheRouteDials(t *testing.T) {
 			ref = cand.Ref
 		}
 		from := strings.TrimPrefix(pv.Line, "Import the tile apps/hostile from ")
-		if from == pv.Line || !strings.HasPrefix(from, c.host+"/") {
+		if from == pv.Line || !strings.HasPrefix(from, c.host+"/") && !(c.user != "" && strings.HasPrefix(from, c.host+":")) {
 			t.Errorf("%s: the line doesn't name %s first: %q", c.source, c.host, pv.Line)
 		}
 		if !strings.Contains(pv.Line, "— it ") || !strings.Contains(strings.SplitN(pv.Line, "— it ", 2)[1], c.follows) {
@@ -147,6 +148,9 @@ func TestImportLineShowsWhatTheRouteDials(t *testing.T) {
 		}
 		if strings.Contains(from, "@") || c.user != "" && !strings.Contains(from, "as user "+c.user+")") {
 			t.Errorf("%s: the user: %q", c.source, from)
+		}
+		if strings.HasPrefix(c.source, "git@example.com:/") && !strings.HasPrefix(from, "example.com:/srv/git/tiles.git//cal ") {
+			t.Errorf("%s: an absolute path read as a relative one: %q", c.source, from)
 		}
 		for _, sp := range cand.Splits {
 			host, user := urlHostUser(sp.URL)

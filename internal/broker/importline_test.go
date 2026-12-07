@@ -292,7 +292,7 @@ func TestImportLineWords(t *testing.T) {
 		{`{"source":"github.com/acme/calendar@v1.2.0"}`, "Import the tile apps/calendar from github.com/acme/calendar — it is pinned to v1.2.0 and never updates", "CODE: it runs that repository's code"},
 		{`{"source":"github.com/acme/calendar@latest","name":"apps/team-cal"}`, "Import the tile apps/team-cal from github.com/acme/calendar — it follows version tags", "and its later versions"},
 		{`{"source":"github.com/acme/calendar@8c1d2aa"}`, "Import the tile apps/calendar from github.com/acme/calendar — it is pinned to commit 8c1d2aa and never updates", "CODE:"},
-		{`{"source":"git@example.com:acme/repo.git//tiles/calendar","follow":{"kind":"tags"}}`, "Import the tile apps/calendar from example.com/acme/repo.git//tiles/calendar (over ssh, as user git) — it follows version tags", "CODE:"},
+		{`{"source":"git@example.com:acme/repo.git//tiles/calendar","follow":{"kind":"tags"}}`, "Import the tile apps/calendar from example.com:acme/repo.git//tiles/calendar (over ssh, as user git) — it follows version tags", "CODE:"},
 	}
 	for _, c := range cases {
 		cs := w.planOnce(t, "alice", `[{"kind":"tile.import","args":`+c.args+`,"why":"a calendar"}]`)

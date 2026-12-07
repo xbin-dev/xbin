@@ -111,7 +111,7 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `check` — and `GET /delegate/tile` gains `import`. A line's source is
   now read as xbind reads it everywhere (canonical spec, its refusals),
   and the line and the call come from that one reading: the host first and
-  in full (`evil.example/acme/x (over ssh, as user github.com)`), a source
+  in full (`evil.example:acme/x (over ssh, as user github.com)`), a source
   still holding an `@` blocked; with no `@ref` it says "it follows the
   repository's version tags, or its default branch when it has none". A
   settings line that may install a version at once (resuming, `notify` to

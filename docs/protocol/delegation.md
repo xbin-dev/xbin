@@ -2246,8 +2246,9 @@ The lines:
   call carries the canonical spec and the follow, never the agent's text.
   The line names the host first and in full: an `https` source as its
   canonical spec (`github.com/acme/tiles/calendar`), any other as host,
-  path and `//folder` with how git reaches it after —
-  `evil.example/acme/x (over ssh, as user github.com)`, `127.0.0.1:8080/
+  path (after `:` for git's `user@host:path` form, whose path may be
+  absolute) and `//folder` with how git reaches it after —
+  `evil.example:acme/x (over ssh, as user github.com)`, `127.0.0.1:8080/
   acme/tiles.git//calendar (over http)` — so an ssh user is never read as
   the host. A source that still holds an `@` after the reading (a second
   ref, `…@main@x`; a name inside the path) is blocked. Where only the host

@@ -84,6 +84,7 @@ func shownSource(sp gitsrc.Split, ref string, probed bool) (importSource, error)
 	src := importSource{Spec: sp.Spec, Ref: ref, Probed: probed}
 	u := sp.URL
 	var over, repo string
+	sep := "/" // between the host and the path: git's ssh short form keeps its ':' (its path may be absolute)
 	if scheme, rest, ok := strings.Cut(u, "://"); ok {
 		auth, p, _ := strings.Cut(rest, "/")
 		if at := strings.LastIndex(auth, "@"); at >= 0 {
@@ -93,7 +94,7 @@ func shownSource(sp gitsrc.Split, ref string, probed bool) (importSource, error)
 	} else { // git's ssh short form, user@host:path
 		user, rest, _ := strings.Cut(u, "@")
 		host, p, _ := strings.Cut(rest, ":")
-		src.User, src.Host, repo, over = user, host, strings.TrimLeft(p, "/"), "ssh"
+		src.User, src.Host, repo, over, sep = user, host, p, "ssh", ":"
 	}
 	rest := sp.Spec
 	if src.User != "" {
@@ -107,7 +108,7 @@ func shownSource(sp gitsrc.Split, ref string, probed bool) (importSource, error)
 	}
 	src.Shown = sp.Spec
 	if over != "https" || src.User != "" {
-		src.Shown = src.Host + "/" + repo
+		src.Shown = src.Host + sep + repo
 		if sp.Folder != "" {
 			src.Shown += "//" + sp.Folder
 		}

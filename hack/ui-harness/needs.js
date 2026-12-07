@@ -106,6 +106,7 @@ const PASSES = {
   assistPanel: { on: ['plain', 'light'] },
   codeAssist: { on: ['plain', 'light'] },
   wsAgentPage: { on: ['iso'] },
+  importAgent: { on: ['iso'] },
   journeyManual: { on: ['own'] },
   journeyAgent: { on: ['own'] },
   journeyReal: { all: false, why: 'a real model and a real coding agent (JOURNEY_REAL_*; hack/wsagent-real-run.sh): never scripted' },
