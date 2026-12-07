@@ -60,6 +60,8 @@ func init() {
 			// what it has waiting for its person, and taking it back (ws_tools_waiting.go; D265)
 			"pending_requests", "request_withdraw",
 			"research_tiles", // one research question over a list of tiles (ws_research_group.go; D270)
+			// imported tiles (D291): a look at a repository through the web read, and a check of an import (ws_tools_imports.go)
+			"repo_look", "import_check",
 		},
 		Limits: coordBounds{Research: wsResearchMax, ResearchTimeout: wsResearchTimeout, Wakes: wsWakeBurst},
 		Is: func(d *DB, run *Run) bool {
@@ -84,6 +86,7 @@ func init() {
 	coordWorkspace.mustRegister(wsUpdateTools()...)
 	coordWorkspace.mustRegister(wsWaitingTools()...)
 	coordWorkspace.mustRegister(wsResearchGroupTools()...)
+	coordWorkspace.mustRegister(wsImportTools()...)
 }
 
 // wsResearchQueueMax is how many research subagents of a session may wait

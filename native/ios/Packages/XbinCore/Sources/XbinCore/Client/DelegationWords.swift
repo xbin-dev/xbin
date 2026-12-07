@@ -817,6 +817,9 @@ public enum DelegationWords {
         case "tile.create": return "new tile"
         case "agent.start": return "tile agent"
         case "builtin.update": return "update"
+        case "tile.import": return "import"
+        case "import.update": return "update"
+        case "import.settings": return "settings"
         default: return kind.split(separator: ".").first.map(String.init) ?? ""
         }
     }
@@ -835,7 +838,7 @@ public enum DelegationWords {
                 text = String(w[w.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
             }
         }
-        let icons = ["PUBLIC": "globe", "OPEN PORT": "network", "EGRESS": "external"]
+        let icons = ["PUBLIC": "globe", "OPEN PORT": "network", "EGRESS": "external", "CODE": "code", "REVIEW": "eye"] // (CODE, REVIEW: an imported tile's, D291)
         return (tag, icons[tag] ?? "warning", text)
     }
 

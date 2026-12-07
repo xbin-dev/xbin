@@ -7,6 +7,7 @@ package broker
 //
 //	tile.create {template, path, owner?}        POST /templates/new
 //	agent.start {tile, brief, harness?, mode?}  POST /term/sessions (the server's: it knows sessions)
+//	tile.import {source, name?, owner?, follow?} POST /imports (importline.go, D291: no later line names its tile)
 //
 // and a later line may name a tile an earlier tile.create line of the same
 // set makes. Such a line can't be judged against a tile that isn't there
@@ -60,7 +61,7 @@ const (
 // PlanKinds lists the kinds a plan may hold: the admin kinds, a tile's
 // creation and a tile agent's start.
 func PlanKinds() []string {
-	return append([]string{ChangeTileCreate, ChangeAgentStart}, ChangeKinds()...)
+	return append([]string{ChangeTileCreate, ChangeAgentStart, ChangeTileImport}, ChangeKinds()...)
 }
 
 // planClamp stands for the workspace agent in a principal a line is judged

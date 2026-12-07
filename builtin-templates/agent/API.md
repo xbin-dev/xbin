@@ -3776,11 +3776,41 @@ xbind's `GET /delegate/updates` — each row's next step is xbind's: a
 builtin's update is a `builtin.update {id}` line, anything else that
 tile's own agent's, started with xbind's brief; its description and every
 answer say so, and that it never merges or edits code itself; on an xbind
-before the read it says it can't tell); `pending_requests` (what this
-conversation filed that still waits for its person, with the numbers) and
-`request_withdraw` (takes one back, D265) —
+before the read it says it can't tell; an imported tile's row ends with
+`propose import.update {"tile": …}` or who updates it by hand);
+`pending_requests` (what this conversation filed that still waits for its
+person, with the numbers) and `request_withdraw` (takes one back, D265);
+`repo_look` (what is at a git repository or a folder of one, offered with
+`web_read`; below) and `import_check` (an imported tile's repository asked
+what it publishes now, and where the tile's updates stand: xbind's `POST
+/imports/check {tile, install: false}`, which only looks; on an xbind
+before imported tiles it says so) —
 with the core `ask_user` (here it takes `choices`, a `kind` and a `tile`),
 notes and `recall`.
+
+**Imported tiles** (D291; xbin's /docs/imported-tiles.md). The agent
+looks at a repository only through the web read: `repo_look {source,
+file?, why}` reads GitHub's contents API and raw files, GitLab's API v4
+or a Gitea or Forgejo host's `/api/v1` (codeberg.org) through `POST
+/delegate/web/fetch` — each page an ordinary web read, framed as
+`web_read` frames one, and one its person approves while the conversation
+holds an org's data (the look files it and answers pending; called again,
+it goes on from the pages they allowed); for any other host it says to
+read the repository's page with `web_read`. It never makes xbind dial a
+git host. An import is always a plan line its person approves:
+`tile.import {source, name?, owner?, follow?}` (plan_propose only; the
+agent sends the new tile's path as `name` — a name becomes
+`apps/<slug>`, none the source's last segment — and refuses, before
+anything is sent, a later line of the same plan that names that path or
+one under it: "import it first; plan the rest once it is there"). xbind
+words and warns it (`CODE:`), so it starts unticked. `import.update {tile,
+to?}` and `import.settings {tile, mode?, wait?, follow?, hold?}` are lines
+of plans and `admin_propose` sets. Each kind takes only those keys. What an
+applied line made is read from its `out`: the new tile's path and the
+grants it still waits for, a deploy and its version, a roll back held. The
+agent's own credential can call no route that creates or changes an
+import; `updates` and `tile_status` show xbind's `imports` rows and
+`import` facts when xbind sends them, and read as before when it doesn't.
 
 **What waits is changed by replacing it** (D265; xbind's
 /docs/protocol/delegation.md §Withdrawing and replacing). Every tool that

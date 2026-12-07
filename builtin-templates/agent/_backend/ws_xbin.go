@@ -65,6 +65,12 @@ type wsXbin interface {
 	// and xbind's brief (D248; GET /delegate/updates[?tile=]).
 	// errWsUnavailable from an xbind before it.
 	Updates(ctx context.Context, sid, tile string) (wsUpdates, error)
+	// ImportCheck asks an imported tile's repository what it publishes now
+	// and answers the import's item (D291; POST /imports/check {tile,
+	// install: false}: it only looks); with dry, xbind's description of the
+	// call instead. errWsUnavailable or a 404 from an xbind before imported
+	// tiles (wsMissing).
+	ImportCheck(ctx context.Context, sid, tile string, dry bool) (wsImportItem, *wsDry, error)
 	Logs(ctx context.Context, sid, tile string, lines int) (string, error)
 	DocsSearch(ctx context.Context, sid, q string, limit int) ([]wsDocHit, error)
 	DocsPage(ctx context.Context, sid, path, section string) (wsDocPage, error)

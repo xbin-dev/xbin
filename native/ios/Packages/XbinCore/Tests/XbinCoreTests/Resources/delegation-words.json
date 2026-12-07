@@ -13303,6 +13303,108 @@
      }
     }
    ]
+  },
+  {
+   "json": {
+    "id": "cs_import",
+    "title": "A calendar from GitHub",
+    "state": "proposed",
+    "created": "2026-11-16T09:20:00Z",
+    "expires": "2026-11-23T09:20:00Z",
+    "items": [
+     {
+      "n": 1,
+      "kind": "tile.import",
+      "args": {
+       "source": "github.com/acme/tiles/calendar"
+      },
+      "line": "Import the tile apps/calendar from github.com/acme/tiles/calendar — it follows the repository's default branch",
+      "warnings": [
+       "CODE: it runs that repository's code, and its later versions as they are published"
+      ]
+     },
+     {
+      "n": 2,
+      "kind": "import.settings",
+      "args": {
+       "tile": "apps/wiki",
+       "follow": {
+        "kind": "tags"
+       }
+      },
+      "line": "apps/wiki: follow version tags instead of branch main",
+      "warnings": [
+       "CODE: it runs what the version tags hold now, and its later versions as they are published"
+      ]
+     }
+    ]
+   },
+   "ticks": [],
+   "review": {
+    "heading": "Your agent proposes 2 admin changes",
+    "intro": "Each line, its before and after and its warnings are written by xbin from the change itself. Nothing has been applied.",
+    "footer": "0 of 2 ticked · applied in order as you. If one fails, later ones are skipped and earlier ones stay.",
+    "apply": "Apply none",
+    "counts": [
+     2,
+     0
+    ]
+   },
+   "need": {
+    "title": "2 admin changes proposed",
+    "note": "2 have a warning"
+   },
+   "results": {
+    "title": "Nothing was applied",
+    "banner": "",
+    "undo": ""
+   },
+   "ended": "",
+   "card": {
+    "head": "2 admin changes proposed",
+    "what": "",
+    "line": "2 have a warning · expires in 6 days",
+    "glyph": "shield",
+    "tone": "warn",
+    "waits": true,
+    "button": "Review…"
+   },
+   "items": [
+    {
+     "tag": "import",
+     "tickable": true,
+     "warnings": [
+      {
+       "tag": "CODE",
+       "icon": "code",
+       "text": "it runs that repository's code, and its later versions as they are published"
+      }
+     ],
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     }
+    },
+    {
+     "tag": "settings",
+     "tickable": true,
+     "warnings": [
+      {
+       "tag": "CODE",
+       "icon": "code",
+       "text": "it runs what the version tags hold now, and its later versions as they are published"
+      }
+     ],
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     }
+    }
+   ]
   }
  ],
  "approvals": [
@@ -15032,6 +15134,12 @@
     "id": "cs_replaces",
     "title": "1 admin change proposed",
     "note": "expires in 6 days"
+   },
+   {
+    "kind": "changeset",
+    "id": "cs_import",
+    "title": "2 admin changes proposed",
+    "note": "2 have a warning · expires in 6 days"
    },
    {
     "kind": "request",

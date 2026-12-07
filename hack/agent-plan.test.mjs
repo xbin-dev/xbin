@@ -268,3 +268,68 @@ test('the tiles an Apply created: its applied tile.create lines among those chos
   assert.deepEqual(W.createdTiles(cs, [1, 2, 4]), ['apps/dice']);
   assert.deepEqual(W.createdTiles(cs, []), []);
 });
+
+// ---- imported tiles (D291): the three kinds as xbind words them (docs/protocol/delegation.md §Change sets) ----
+const imports = (o = {}) => ({ id: 'pi', plan: true, state: 'proposed', title: 't', items: [
+  { n: 1, kind: 'tile.import', args: { source: 'github.com/acme/tiles/calendar' }, line: "Import the tile apps/calendar from github.com/acme/tiles/calendar — it follows the repository's default branch",
+    beforeText: 'nothing at apps/calendar', afterText: 'a new tile, yours', warnings: ["CODE: it runs that repository's code, and its later versions as they are published"] },
+  { n: 2, kind: 'import.update', args: { tile: 'apps/crm' }, line: 'Update apps/crm to v1.3.0', beforeText: 'runs v1.2.0', afterText: 'runs v1.3.0' },
+  { n: 3, kind: 'import.settings', args: { tile: 'apps/crm', mode: 'notify' }, line: 'apps/crm: tell me about updates instead of installing them' },
+], ...o });
+
+test('imported tiles (D291): known kinds, their tags — and an import never starts ticked, warned or not', () => {
+  const cs = imports();
+  for (const it of cs.items) assert.equal(W.lineState(it), 'ok', it.kind);
+  assert.deepEqual(cs.items.map((it) => C.kindTag(it.kind)), ['import', 'update', 'settings']);
+  assert.deepEqual(W.planTicks(cs), [2, 3], 'the import is the person\'s own tick: its CODE: warning unticks it');
+  // …and a line whose warning a client failed to read (or an xbind that sent none) still starts unticked
+  const bare = imports();
+  bare.items[0] = { ...bare.items[0], warnings: undefined };
+  assert.deepEqual(W.planTicks(bare), [2, 3]);
+  assert.deepEqual([...W.NEVER_TICKED], ['tile.import']);
+  assert.equal(W.canTick(bare, [], bare.items[0]), true, 'the person may tick it');
+  assert.deepEqual(W.planTicks({ ...bare, from: 'bob' }), [2, 3], 'not even on an admin\'s copy of another person\'s request');
+  // a line the person can't apply is never ticked either; an import's own refusal is said as xbind says it
+  const st = imports();
+  st.items[1] = { ...st.items[1], blocked: 'it is pinned: it never updates — change what it follows first' };
+  st.items[2] = { ...st.items[2], admin: true, needsAdmin: true };
+  assert.deepEqual([W.lineState(st.items[1]), W.lineState(st.items[2])], ['blocked', 'needs-admin']);
+  assert.deepEqual(W.planTicks(st), []);
+  // their warnings: caps tags with icons of the chrome's set
+  assert.deepEqual(C.warning(cs.items[0].warnings[0]), { tag: 'CODE', icon: 'code', text: "it runs that repository's code, and its later versions as they are published" });
+  assert.deepEqual(C.warning('REVIEW: v1.3.0 asks for another partition mode — xbin didn\'t install it by itself for that reason'),
+    { tag: 'REVIEW', icon: 'eye', text: 'v1.3.0 asks for another partition mode — xbin didn\'t install it by itself for that reason' });
+});
+
+test('imported tiles (D291): an Apply names the five newer kinds — one constant, the store sends it', async () => {
+  assert.deepEqual([...W.NEWER_KINDS], ['access.set', 'builtin.update', 'tile.import', 'import.update', 'import.settings']);
+  for (const k of W.NEWER_KINDS) assert.ok(W.PLAN_KINDS.includes(k), `${k} is a kind this chrome draws`);
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../web/agent-chrome-store.js', import.meta.url), 'utf8');
+  assert.match(src, /import \{ NEWER_KINDS \} from '\/vendor\/agent-plan-words\.js';/);
+  assert.match(src, /knows: \[\.\.\.NEWER_KINDS\]/, 'the approve body takes the constant, never a list of its own');
+  assert.doesNotMatch(src, /knows: \['access\.set'/);
+});
+
+test('imported tiles (D291): what an applied line made, from xbind\'s out — and the imported tile opens as a created one does', () => {
+  const done = (it, out) => ({ ...it, result: 'applied', out });
+  const cs = imports();
+  const imp = done(cs.items[0], { path: 'apps/calendar' });
+  assert.equal(C.resultOf(imp).text, 'Imported as apps/calendar.');
+  assert.equal(C.resultOf(done(cs.items[0], { path: 'apps/calendar', pendingGrants: [{ from: 'apps/calendar', target: 'apps/contacts', role: 'reader' }] })).text,
+    'Imported as apps/calendar. What its code asks for waits for an approval: apps/contacts as reader.');
+  assert.equal(C.importText(done(cs.items[0], { path: 'apps/calendar', pendingGrants: [{ from: 'apps/calendar', target: 'apps/contacts', role: 'reader' },
+    { from: 'apps/calendar', target: 'apps/mail', role: 'writer' }, { from: 'apps/calendar', target: 'apps/files', role: 'reader' }] })),
+  'Imported as apps/calendar. What its code asks for waits for 3 approvals: apps/contacts as reader, apps/mail as writer and apps/files as reader.');
+  assert.equal(C.resultOf(done(cs.items[1], { tile: 'apps/crm', deploy: 12, version: 'v1.3.0' })).text, 'Installing v1.3.0 in apps/crm (deploy 12): main moves to it once it is healthy.');
+  assert.equal(C.resultOf(done(cs.items[1], { tile: 'apps/crm', deploy: 12, version: '3f2a1c9', held: true })).text, 'Rolling apps/crm back to 3f2a1c9 (deploy 12); updates are held there.');
+  assert.equal(C.resultOf(done(cs.items[2], { tile: 'apps/crm' })).text, 'Changed how apps/crm is updated.');
+  assert.equal(C.resultOf(done(cs.items[2], { tile: 'apps/crm' })).word, 'applied');
+  // nothing said that xbind didn't: no out, not applied, another kind, or an out that names nothing
+  for (const it of [cs.items[0], { ...cs.items[1], result: 'failed', error: 'x', out: { tile: 'apps/crm', version: 'v1.3.0' } }, done(cs.items[2], null), done(cs.items[0], {}),
+    done(cs.items[1], { tile: 'apps/crm' }), done({ n: 9, kind: 'tile.create' }, { path: 'apps/x' })]) assert.equal(C.importText(it), '', JSON.stringify(it));
+  // the review hands the imported tile to the shell, as it does a created one (D281)
+  const ap = imports({ items: [imp, { ...done(cs.items[1], { tile: 'apps/crm', deploy: 12, version: 'v1.3.0' }) }, { n: 3, kind: 'tile.create', result: 'applied', out: { path: 'apps/dice' } }] });
+  assert.deepEqual(W.createdTiles(ap, [1, 2, 3]), ['apps/calendar', 'apps/dice']);
+  assert.deepEqual(W.createdTiles(ap, [2]), [], 'an update opens nothing');
+});

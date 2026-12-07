@@ -46,6 +46,14 @@ func (f *fakeXbin) Updates(_ context.Context, sid, tile string) (wsUpdates, erro
 			out.Instances = append(out.Instances, r)
 		}
 	}
+	if f.updates.u.Imports != nil { // an xbind with imported tiles sends the list, empty or not
+		out.Imports = []wsImportUpdate{}
+	}
+	for _, r := range f.updates.u.Imports {
+		if r.Tile == tile {
+			out.Imports = append(out.Imports, r)
+		}
+	}
 	return out, nil
 }
 

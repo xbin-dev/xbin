@@ -18,8 +18,15 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const items = (cs) => (cs && cs.items) || [];
 
 /** PLAN_KINDS: the kinds this chrome knows how to show. A line of any other kind is shown, and can't be ticked. */
-export const PLAN_KINDS = Object.freeze(['grant.add', 'grant.revoke', 'binding.set', 'binding.remove', 'org.share', 'limits.set', 'tile.create', 'agent.start', 'access.set', 'builtin.update']);
+export const PLAN_KINDS = Object.freeze(['grant.add', 'grant.revoke', 'binding.set', 'binding.remove', 'org.share', 'limits.set', 'tile.create', 'agent.start', 'access.set', 'builtin.update',
+  'tile.import', 'import.update', 'import.settings']);
 export const knownKind = (kind) => PLAN_KINDS.includes(kind);
+/**
+ * NEWER_KINDS: the kinds newer than the eight every client knows that this
+ * chrome draws for what they are — an Apply names them (`knows`), and xbind
+ * applies a line of one only then (D246, D248; imported tiles D291).
+ */
+export const NEWER_KINDS = Object.freeze(['access.set', 'builtin.update', 'tile.import', 'import.update', 'import.settings']);
 
 /**
  * lineState(item): what stands between a line and its tick — 'ok'
@@ -75,10 +82,18 @@ export function canTick(cs, ticks, item) {
  */
 /** ADMIN_TICKED: the kinds of an admin's line that start ticked on the person's own plan when they carry no warning (D279). */
 export const ADMIN_TICKED = Object.freeze(['binding.set', 'binding.remove']);
+/**
+ * NEVER_TICKED: the kinds that never start ticked, whatever they carry — an
+ * import runs code from outside that the agent chose (D291): xbind always
+ * warns it, and a client that failed to read the warning still leaves the
+ * tick to the person.
+ */
+export const NEVER_TICKED = Object.freeze(['tile.import']);
 export function planTicks(cs) {
   const ticks = [], asked = !!(cs && cs.from);
   for (const it of items(cs)) {
     if (CHOICES.warnedStartUnticked && it.warnings && it.warnings.length) continue;
+    if (NEVER_TICKED.includes(it.kind)) continue;
     if (namesSignin(it) && it.start.signInTrust) continue; // trusting the tile is its own lasting answer: theirs to give
     if (it.admin && !asked && !ADMIN_TICKED.includes(it.kind)) continue;
     if (canTick(cs, ticks, it)) ticks.push(it.n);
@@ -351,11 +366,13 @@ export function appPickFoot(cs) {
 
 /**
  * createdTiles(cs, chosen): the tiles an Apply made in this page created —
- * the paths (xbind's `out.path`) of its applied tile.create lines among
- * those chosen. The review hands them to the shell when it closes, which
- * opens each on the screen in view (D281).
+ * the paths (xbind's `out.path`) of its applied tile.create and tile.import
+ * lines among those chosen. The review hands them to the shell when it
+ * closes, which opens each on the screen in view (D281; an imported tile is
+ * a new tile too, D291).
  */
+const CREATES = ['tile.create', 'tile.import'];
 export function createdTiles(cs, chosen) {
-  return items(cs).filter((it) => it.kind === 'tile.create' && it.result === 'applied' && (chosen || []).includes(it.n))
+  return items(cs).filter((it) => CREATES.includes(it.kind) && it.result === 'applied' && (chosen || []).includes(it.n))
     .map((it) => it.out && typeof it.out.path === 'string' ? it.out.path : '').filter(Boolean);
 }

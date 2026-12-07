@@ -603,7 +603,7 @@ func (s *Server) applyChangeSet(ctx context.Context, approver auth.Principal, cs
 		if err == nil && cs.Plan {
 			why = cmpOr(s.lineAgentRefusal(agent, pv.Tiles), s.createScopeRefusal(agent, pv.Creates))
 		}
-		if err == nil && why == "" && (it.Kind == delegation.KindAccessSet || it.Kind == delegation.KindBuiltinUpdate) { // whatever the set: what the agent may touch, and never its person's own access (changeset_access.go)
+		if err == nil && why == "" && heldInAnySet(it.Kind) { // whatever the set: what the agent may touch, and never its person's own access (changeset_access.go, changeset_import.go)
 			if !cs.Plan {
 				why = s.lineAgentRefusal(s.agentOf(*cs, approver), pv.Tiles)
 			}
@@ -655,6 +655,8 @@ func (s *Server) applyChangeSet(ctx context.Context, approver auth.Principal, cs
 				switch {
 				case it.Kind == delegation.KindBuiltinUpdate && status < 300: // updated, installed, or filed as a proposal (changeset_builtin.go)
 					out = builtinOut(builtinTileOf(it.ChangeOp, pv), out)
+				case delegation.ImportKind(it.Kind) && status < 300: // the tile made, the deploy started (changeset_import.go)
+					out = importOut(it.ChangeOp, pv, out)
 				case it.Kind != delegation.KindTileCreate:
 					out = nil
 				default:

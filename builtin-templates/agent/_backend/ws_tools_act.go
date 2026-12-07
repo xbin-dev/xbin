@@ -84,7 +84,8 @@ func wsOtherTools() []coordTool {
 				"title": strProp("what the batch is for, in a few words (shown as yours)"),
 				"changes": map[string]any{"type": "array", "minItems": 1, "maxItems": 20, "items": obj([]string{"kind", "args", "why"}, map[string]any{
 					"kind": map[string]any{"type": "string", "enum": wsChangeKinds,
-						"description": "grant.add / grant.revoke {from, target, role}; binding.set {component, slot, provider}; binding.remove {component, slot}; org.share {org, tile, level}; limits.set {tile, kind, value}; access.set {tile, user, level} — one person's own level on a tile (user: their account id, or the name your person gave; level none, read, write or terminal); builtin.update {id} — a builtin's update, as updates lists it (only the id)"},
+						"description": "grant.add / grant.revoke {from, target, role}; binding.set {component, slot, provider}; binding.remove {component, slot}; org.share {org, tile, level}; limits.set {tile, kind, value}; access.set {tile, user, level} — one person's own level on a tile (user: their account id, or the name your person gave; level none, read, write or terminal); builtin.update {id} — a builtin's update, as updates lists it (only the id); " +
+							"import.update {tile, to?} — an imported tile's update (updates and import_check say what waits); import.settings {tile, mode?: \"auto\"|\"notify\", wait?: \"24h\", follow?, hold?: true|false} — how an imported tile is updated"},
 					"args": map[string]any{"type": "object", "description": "the kind's arguments"},
 					"why":  strProp("the reason for this one change, in plain words (shown as yours)"),
 				})},
@@ -108,7 +109,7 @@ func wsOtherTools() []coordTool {
 	}
 }
 
-var wsChangeKinds = []string{"grant.add", "grant.revoke", "binding.set", "binding.remove", "org.share", "limits.set", "access.set", "builtin.update"}
+var wsChangeKinds = []string{"grant.add", "grant.revoke", "binding.set", "binding.remove", "org.share", "limits.set", "access.set", "builtin.update", "import.update", "import.settings"}
 
 // --- filing a request ---------------------------------------------------------------
 
@@ -443,6 +444,7 @@ func wsChangeSetText(cs wsChangeSet) string {
 				fmt.Fprintf(&b, " (xbin said: %s)", wsPlain(it.Error))
 			}
 			b.WriteString(wsBuiltinOutcome(it)) // what a builtin's update made, and the next step (ws_tools_updates.go)
+			b.WriteString(wsImportOutcome(it))  // what an import line made, and the next step (ws_tools_imports.go)
 		}
 		b.WriteString("\n")
 	}
@@ -493,6 +495,8 @@ func wsProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (s
 	items := make([]xbin.Change, 0, len(a.Changes))
 	for i, ch := range a.Changes {
 		switch {
+		case hasStr(wsPlanKinds, ch.Kind) && !hasStr(wsChangeKinds, ch.Kind):
+			return "", fmt.Errorf("change %d: %s is a plan's line, not an admin change — propose it with plan_propose", i+1, ch.Kind)
 		case !hasStr(wsChangeKinds, ch.Kind):
 			return "", fmt.Errorf("change %d: no kind %q — a change is one of %s; anything else is your person's to do in the admin console", i+1, clip(ch.Kind, 40), strings.Join(wsChangeKinds, ", "))
 		case strings.TrimSpace(ch.Why) == "":
@@ -508,6 +512,12 @@ func wsProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (s
 			args = line
 		case "builtin.update":
 			line, err := wsBuiltinArgs(ch.Args)
+			if err != nil {
+				return "", fmt.Errorf("change %d: %w", i+1, err)
+			}
+			args = line
+		case "import.update", "import.settings":
+			line, err := wsImportChangeArgs(ctx, ag, s, ch.Kind, ch.Args)
 			if err != nil {
 				return "", fmt.Errorf("change %d: %w", i+1, err)
 			}

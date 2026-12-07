@@ -45,10 +45,37 @@ export function builtinText(item) {
   }
   return '';
 }
+const andList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+/**
+ * importText(item): what an applied imported tile's line made (D291), from
+ * xbind's out — tile.import {path, pendingGrants?}: the new tile, and what
+ * its code asks for that waits for an approval; import.update {tile,
+ * deploy, version, held?}: the version installing, or the roll back that
+ * holds updates there; import.settings {tile}. '' for any other line.
+ */
+export function importText(item) {
+  const o = (item && item.result === 'applied' && item.out) || null;
+  if (!o || typeof o !== 'object') return '';
+  const dep = Number(o.deploy) > 0 ? ` (deploy ${Number(o.deploy)})` : '';
+  switch (item.kind) {
+    case 'tile.import': {
+      if (!o.path) return '';
+      const gs = (Array.isArray(o.pendingGrants) ? o.pendingGrants : []).filter((g) => g && g.target).map((g) => (g.role ? `${g.target} as ${g.role}` : String(g.target)));
+      const waits = gs.length ? ` What its code asks for waits for ${gs.length === 1 ? 'an approval' : `${gs.length} approvals`}: ${andList(gs)}.` : '';
+      return `Imported as ${o.path}.${waits}`;
+    }
+    case 'import.update':
+      if (!o.tile || !o.version) return '';
+      return o.held ? `Rolling ${o.tile} back to ${o.version}${dep}; updates are held there.` : `Installing ${o.version} in ${o.tile}${dep}: main moves to it once it is healthy.`;
+    case 'import.settings':
+      return o.tile ? `Changed how ${o.tile} is updated.` : '';
+  }
+  return '';
+}
 /** resultOf(item): an item's result as {word, icon, tone, text} ("xbin said: …" for a failure). */
 export function resultOf(item) {
   const r = RESULT[item.result] || (item.needsAdmin && !item.result ? { word: 'needs an admin', icon: 'lock', tone: '' } : { word: item.result || '', icon: '', tone: '' });
   const text = item.result === 'failed' ? `xbin said: “${item.error || 'it failed'}”` : item.result === 'blocked' ? String(item.blocked || item.error || '')
-    : item.result === 'waiting' ? waitText(item) : ['lapsed', 'cancelled'].includes(item.result) ? String(item.error || '') : builtinText(item) || r.text || '';
+    : item.result === 'waiting' ? waitText(item) : ['lapsed', 'cancelled'].includes(item.result) ? String(item.error || '') : builtinText(item) || importText(item) || r.text || '';
   return { ...r, text };
 }

@@ -9,7 +9,10 @@
 // — "needs an admin", Ask an admin; the admin's review of that request; a
 // kind this page doesn't know; hidden characters in a brief as escapes; a
 // builtin's update (D248) — an admin's line, a scaffold page's warned, and
-// what xbind made of it. And (planSigninChecks, D268 as amended: "accepting
+// what xbind made of it; (importChecks, D291) an imported tile's lines — the
+// import unticked with its CODE warning, an update and a settings change
+// ticked, Apply naming the five newer kinds, what xbind made of each, the
+// imported tile handed to the shell. And (planSigninChecks, D268 as amended: "accepting
 // 6 times is not great") a plan of starts on the person's saved sign-in:
 // each line warned — YOUR SIGN-IN, its fact, the sign-in's name, the risk —
 // with no tick of its own, all ticked; the footer says "3 of the ticked
@@ -31,6 +34,8 @@
 // Screenshots: out/agent-plan-*.png (both widths; run it in both themes).
 
 const review = (page, id) => page.evaluate((i) => { document.querySelector('bx-agent-dock').review('changeset', i); }, id);
+// what an Apply names as the kinds it draws for what they are (D246, D248, D291): the wire, written out
+const KNOWS = JSON.stringify(['access.set', 'builtin.update', 'tile.import', 'import.update', 'import.settings']);
 
 const BRIEF = 'Goal: an MCP tool roll_dice.\nDone when: tools/list names it.\nLeave alone: the manifest\'s provides.';
 const start = (asks) => ({ tile: 'apps/dice', provider: 'codex', providerName: 'Codex', mode: asks ? 'default' : 'full-auto', asks, net: 'none', api: true, prompt: BRIEF });
@@ -158,12 +163,13 @@ async function planChecks({ page, S, check, refresh, sentTo, armed, text, shot, 
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="results"]`);
   check(/Updated apps\/gw: 1 file, keeping its own changes\./.test(await text(`${DLG} .item[data-n="1"]`))
     && /so xbin filed it there as change proposal #3 instead: nothing in the tile changed/.test(await text(`${DLG} .item[data-n="2"]`))
-    && JSON.stringify(sentTo(/pl6\/approve$/).map((c) => c.body.knows)) === '[["access.set","builtin.update"]]',
+    && JSON.stringify(sentTo(/pl6\/approve$/).map((c) => c.body.knows)) === `[${KNOWS}]`,
   `[${width}] applied: what xbind made of each — updated, or filed as a proposal on its tile — and the apply named the kind it shows`);
   await shot(page, `agent-plan-builtin-results${tag}`, { fullPage: false });
   if (await page.$(`${DLG} button[data-done]`)) await page.click(`${DLG} button[data-done]`);
   await page.waitForFunction(() => !document.querySelector('bx-agent-changes'), null, { timeout: 6000 });
   S.changesets = S.changesets.filter((c) => c.id !== 'pl6');
+  await importChecks({ page, S, check, refresh, sentTo, armed, text, shot, width, tag, iso, DLG, ticks });
 
   // ---- a person who is no admin: "needs an admin", and Ask an admin once what it needs is applied ----
   S.state.adminChanges = false; S.state.canAdminChanges = false;
@@ -213,8 +219,54 @@ async function planChecks({ page, S, check, refresh, sentTo, armed, text, shot, 
   await planPickChecks({ page, S, check, refresh, sentTo, armed, text, shot, width, tag, iso, DLG, ticks, close });
 }
 
+// ---- imported tiles (D291): the three kinds as xbind words them (docs/protocol/delegation.md §Change sets) ----
+const importPlan = (id, iso) => ({ ...plan(id, iso), title: 'A calendar from GitHub', items: [
+  { n: 1, kind: 'tile.import', args: { source: 'github.com/acme/tiles/calendar' }, line: "Import the tile apps/calendar from github.com/acme/tiles/calendar — it follows the repository's default branch",
+    before: { tile: null }, after: { tile: 'apps/calendar' }, beforeText: 'nothing at apps/calendar', afterText: 'a new tile, yours', why: 'You asked for a calendar',
+    warnings: ["CODE: it runs that repository's code, and its later versions as they are published"],
+    applyOut: { path: 'apps/calendar', pendingGrants: [{ from: 'apps/calendar', target: 'apps/contacts', role: 'reader' }] } },
+  { n: 2, kind: 'import.update', args: { tile: 'apps/crm' }, line: 'Update apps/crm to v1.3.0', before: { version: 'v1.2.0' }, after: { version: 'v1.3.0' }, beforeText: 'runs v1.2.0', afterText: 'runs v1.3.0',
+    why: 'It fixes the export', applyOut: { tile: 'apps/crm', deploy: 12, version: 'v1.3.0' } },
+  { n: 3, kind: 'import.settings', args: { tile: 'apps/crm', mode: 'notify' }, line: 'apps/crm: tell me about updates instead of installing them', why: 'You want to look at each one first',
+    applyOut: { tile: 'apps/crm' } }] });
+
+// an import starts unticked with its CODE: warning, the person's own tick; an update and a settings change start ticked; Apply
+// names the five newer kinds; applied, what xbind made of each, and the imported tile handed to the shell as a created one (D281)
+async function importChecks({ page, S, check, refresh, sentTo, armed, text, shot, width, tag, iso, DLG, ticks }) {
+  const L1 = `${DLG} .item[data-n="1"]`;
+  S.changesets.push(importPlan('pl7', iso));
+  await refresh();
+  await review(page, 'pl7');
+  await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"] .item[data-n="3"]`);
+  const tags = await page.$$eval(`${DLG} .item .line .tag:not(.adm)`, (els) => els.map((e) => e.textContent.trim()).join(' '));
+  const icon = await page.$eval(`${L1} [data-warning] bx-icon`, (e) => e.getAttribute('name')).catch(() => '');
+  const l1 = await text(L1);
+  check((await ticks()) === '1- 2+ 3+' && (await page.getAttribute(L1, 'data-line')) === 'ok' && !(await page.$eval(`${L1} input`, (e) => e.disabled)) && tags === 'import update settings'
+    && (await page.getAttribute(`${L1} [data-warning]`, 'data-warning')) === 'CODE' && icon === 'code' && l1.includes("it runs that repository's code, and its later versions as they are published")
+    && /Before\s*nothing at apps\/calendar/.test(l1) && /After\s*a new tile, yours/.test(l1) && !l1.includes('·'),
+  `[${width}] an import: unticked with its CODE warning, the person's to tick; an update and a settings change ticked (${await ticks()}; ${tags}; ${icon})`);
+  await page.$eval(L1, (e) => e.scrollIntoView({ block: 'start' }));
+  await shot(page, `agent-plan-import${tag}`, { fullPage: false });
+  // the dock hands what an Apply here created to the shell (bx-agent-created): listened for on this page, which has no shell
+  await page.evaluate(() => { window.importMade = []; window.addEventListener('bx-agent-created', (e) => window.importMade.push(...e.detail.tiles)); });
+  await page.check(`${L1} input`);
+  await armed(['bx-agent-changes', 'button[data-apply]']);
+  await page.click(`${DLG} button[data-apply]`);
+  await page.waitForSelector(`${DLG} [role="dialog"][data-view="results"]`);
+  const said = await page.$$eval(`${DLG} .item`, (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ')));
+  const sent = JSON.stringify(sentTo(/pl7\/approve$/).map((c) => [c.body.items, c.body.knows]));
+  check(said[0].includes('Imported as apps/calendar. What its code asks for waits for an approval: apps/contacts as reader.')
+    && said[1].includes('Installing v1.3.0 in apps/crm (deploy 12): main moves to it once it is healthy.') && said[2].includes('Changed how apps/crm is updated.') && sent === `[[[1,2,3],${KNOWS}]]`,
+  `[${width}] applied: what xbind made of each, and the apply named the five newer kinds (${sent})`);
+  await shot(page, `agent-plan-import-results${tag}`, { fullPage: false });
+  await page.waitForFunction(() => !document.querySelector('bx-agent-changes'), null, { timeout: 6000 }).catch(async () => { await page.click(`${DLG} button[data-done]`); });
+  const made = await page.evaluate(() => window.importMade);
+  check(JSON.stringify(made) === '["apps/calendar"]', `[${width}] the review closed itself and handed the imported tile to the shell, as a created one (${JSON.stringify(made)})`);
+  S.changesets = S.changesets.filter((c) => c.id !== 'pl7');
+}
+
 // ---- the person's pick of a binding's provider (D280) ----
-const bind = (to, o = {}) => ({ n: 4, kind: 'binding.set', args: { component: 'apps/assistant', slot: 'mcp', provider: to }, line: `Bind apps/assistant's mcp to ${to}`, deferred: true, needs: [1, 2], pickable: true,
+const bind =(to, o = {}) => ({ n: 4, kind: 'binding.set', args: { component: 'apps/assistant', slot: 'mcp', provider: to }, line: `Bind apps/assistant's mcp to ${to}`, deferred: true, needs: [1, 2], pickable: true,
   before: { binding: [] }, after: { binding: [{ provider: to }] }, beforeText: 'not bound', afterText: to, effects: ['apps/assistant\'s backend restarts'], why: 'The tool', ...o });
 const pickPlan = (id, iso) => {
   const p = plan(id, iso);
