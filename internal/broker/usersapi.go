@@ -463,8 +463,8 @@ func (b *Broker) apiUsersDelete(srv *server.Server, w http.ResponseWriter, r *ht
 	if st == nil {
 		return
 	}
-	uid := b.storedPartitionUID(r.PathValue("id")) // their incarnation, gone with the record
-	orphaned, err := st.Delete(r.PathValue("id"))
+	uid := b.storedPartitionUID(r.PathValue("id"))          // their incarnation, gone with the record
+	orphaned, err := b.deleteAccount(st, r.PathValue("id")) // the store's Delete, each orphan's deployment record with it (transfer.go)
 	if err != nil {
 		server.WriteError(w, http.StatusInternalServerError, err.Error())
 		return

@@ -34,6 +34,7 @@ func newRealImport(t *testing.T, f *upFixture, tile, folder string) *realImport 
 		t.Fatal(err)
 	}
 	ri := &realImport{t: t, root: root, tile: tile, remote: gitsrc.New(root), store: checkpoint.New(root)}
+	ri.remote.PrivateHosts = func() bool { return true } // the test's repository is served from this machine
 	res, err := ri.remote.Resolve(context.Background(), f.repo.URL+"//"+folder, "")
 	if err != nil {
 		t.Fatalf("resolving the source: %v", err)

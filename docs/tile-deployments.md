@@ -1004,6 +1004,11 @@ The rules for an agent working on a tile, beyond the workspace `AGENTS.md`:
 - **Transfer** (`bx owner --transfer`) moves the tile's deployments with it,
   their settings and edge policies included, and restarts each running one
   under the new owner's ceilings.
+- **Deleting the owner's account** makes the tile the workspace's, and its
+  deployments stay as they were: a pinned or protected primary keeps
+  running its checkpoint. (Before 2026-12-07 the tile's deployment record
+  was left naming the deleted owner and was ignored from then on, so the
+  primary followed the work tree again.)
 - **Clone, templates and imports** copy the work tree only: the new tile
   starts in the zero state.
 - **An imported tile** ([imported-tiles.md](/docs/imported-tiles.md)) is the

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -35,12 +36,14 @@ var errIncomplete = errors.New("the fetch left objects of the folder out")
 // files where the host allows a partial fetch; failing that, a shallow
 // fetch of everything; failing that (a host that hands out no commit by
 // its id), the branch the import follows, deepened until the commit is in
-// it; a host that serves only files (dumb HTTP) gets the commit with its
-// whole history. Nothing else is ever fetched: no tags, no submodules.
+// it. A host that serves only files (dumb HTTP) is refused: git checks
+// nothing of what such a host hands out. Nothing else is ever fetched: no
+// tags, no submodules.
 //
 // commit is a full id (from Heads or Resolve). A folder that isn't there
 // at that commit is ErrNoFolder; a commit the remote doesn't have is
-// ErrNoRef. Fetched.Tag is set for a pin on a tag; for a version of the
+// ErrNoRef, and so is the commit of a pin that the repository doesn't
+// publish (pinned.go). Fetched.Tag is set for a pin on a tag; for a version of the
 // version tags the caller knows the tag (from Heads) and sets it.
 func (r *Remote) Fetch(ctx context.Context, st Stage, src Source, commit string) (Fetched, error) {
 	if err := checkSource(src); err != nil {
@@ -56,6 +59,32 @@ func (r *Remote) Fetch(ctx context.Context, st Stage, src Source, commit string)
 		return Fetched{}, err
 	}
 	defer release()
+	out, err := r.fetchHeld(ctx, st, src, commit)
+	if err != nil {
+		r.discard(st) // a fetch that didn't make it leaves no stage (budget.go)
+	}
+	return out, err
+}
+
+// fetchHeld is Fetch with the stage open.
+func (r *Remote) fetchHeld(ctx context.Context, st Stage, src Source, commit string) (Fetched, error) {
+	if src.Follow.Kind == FollowPin && fullID(src.Follow.Name) {
+		// a pin on a commit: that commit alone, and only while the
+		// repository publishes it (pinned.go) — a host hands out commits by
+		// id that are nobody's version
+		if commit != src.Follow.Name {
+			return Fetched{}, noRef(src.Spec + " is pinned to commit " + src.Follow.Name[:7] + ": " + commit[:7] + " is another commit.")
+		}
+		rf, err := r.tips(ctx, src.URL)
+		if err != nil {
+			return Fetched{}, err
+		}
+		if ok, err := r.pinPublished(ctx, &st, src, rf, commit); err != nil {
+			return Fetched{}, err
+		} else if !ok {
+			return Fetched{}, r.unpublished(src.Spec, commit, rf.head)
+		}
+	}
 	f := &fetcher{r: r, st: st, src: src, commit: commit}
 	if err := f.bring(ctx); err != nil {
 		return Fetched{}, err
@@ -79,23 +108,36 @@ func (f *fetcher) bring(ctx context.Context) error {
 	} else if len(missing) == 0 {
 		return f.keep(ctx) // fetched before: nothing to ask the remote
 	}
+	// The ways, each only for what it is for. The remote chooses what git
+	// says of a failed fetch, so its words pick no more than they must: the
+	// shallow fetch follows a partial one that didn't do (a host without
+	// filters, objects left out); the deepened one, which downloads a
+	// branch's history with every file in it, follows only "this host hands
+	// out no commit by its id". Any other failure is the answer.
 	var err error
-	ways := []func(context.Context) error{f.shallow, f.deepened}
 	if f.src.Folder != "" {
-		ways = append([]func(context.Context) error{f.partial}, ways...)
-	}
-	for _, way := range ways {
-		if err = way(ctx); err == nil {
+		if err = f.partial(ctx); err == nil {
 			return nil
 		}
 		if stop(err) {
 			return f.fail(err)
 		}
-		if dumbHTTP(err) {
-			return f.whole(ctx)
+	}
+	if err == nil || !refusedByID(err) { // (refused by id: the shallow fetch would be refused the same)
+		if err = f.shallow(ctx); err == nil {
+			return nil
+		}
+		if stop(err) {
+			return f.fail(err)
 		}
 	}
-	return f.fail(err)
+	if !refusedByID(err) {
+		return f.fail(err)
+	}
+	if err = f.deepened(ctx); err != nil {
+		return f.fail(err)
+	}
+	return nil
 }
 
 // partial fetches the commit and its trees without their blobs, then the
@@ -116,7 +158,7 @@ func (f *fetcher) partial(ctx context.Context) error {
 			}
 			return err
 		}
-		if _, err := f.fetch(ctx, []byte(strings.Join(missing, "\n")+"\n"), "--filter=blob:none", "--stdin"); err != nil {
+		if _, err := f.fetch(ctx, []byte(strings.Join(missing, "\n")+"\n"), "--depth=1", "--filter=blob:none", "--stdin"); err != nil {
 			return err
 		}
 	}
@@ -192,29 +234,14 @@ func (f *fetcher) deepened(ctx context.Context) error {
 		f.commit[:7] + " is not in the last " + strconv.Itoa(depth) + " commits of " + of + ".")
 }
 
-// whole fetches the commit with its whole history: a host that serves
-// only files (dumb HTTP) knows no depth and no filter.
-func (f *fetcher) whole(ctx context.Context) error {
-	if _, err := f.fetch(ctx, nil, "--no-filter", "+"+f.commit+":"+refUpstream); err != nil {
-		low := strings.ToLower(err.Error())
-		if strings.Contains(low, "unable to find") || strings.Contains(low, "cannot obtain needed object") {
-			return noRef(f.src.Spec + " has no commit " + f.commit[:7] + ".")
-		}
-		return f.fail(err)
-	}
-	if _, missing, err := f.missing(ctx); err != nil {
-		return err
-	} else if len(missing) > 0 {
-		return f.fail(errIncomplete)
-	}
-	return f.keep(ctx)
-}
-
 // fail is the error a person reads when no way brought the commit.
 func (f *fetcher) fail(err error) error {
 	var e *Error
 	if errors.As(err, &e) {
 		return err
+	}
+	if dumbHTTP(err) {
+		return servesFiles(f.src.URL, err)
 	}
 	if errors.Is(err, errIncomplete) {
 		return &Error{Kind: ErrUnreachable, err: err, Msg: f.src.URL + " answered, but left objects of the folder out: try again later."}
@@ -244,6 +271,15 @@ func (f *fetcher) fetch(ctx context.Context, stdin []byte, args ...string) (stri
 }
 
 func (r *Remote) fetch(ctx context.Context, st Stage, url string, stdin []byte, args ...string) (string, error) {
+	// Every fetch is a shallow one. A host that serves a repository as
+	// plain files (git's "dumb" HTTP transport) can't answer a shallow
+	// fetch, and git says so before it asks for an object; any other fetch
+	// it would answer file by file, with nothing checked on the way in
+	// (fetch.fsckObjects is the smart transports'). So no fetch here may be
+	// one it could answer.
+	if !slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "--depth=") }) {
+		return "", errors.New("gitsrc: a fetch that isn't shallow")
+	}
 	argv := append([]string{"-c", "remote.origin.url=" + url, "-c", "fetch.negotiationAlgorithm=consecutive",
 		"fetch", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no", "--no-auto-gc", "origin"}, args...)
 	if stdin != nil {
@@ -251,14 +287,17 @@ func (r *Remote) fetch(ctx context.Context, st Stage, url string, stdin []byte, 
 		argv[3] = "fetch.negotiationAlgorithm=noop"
 	}
 	// (origin before the refspecs: --stdin's are read after them)
-	out, err := r.git(ctx, run{stage: st.Dir, net: true, max: 1 << 20, stdin: stdin}, argv...)
+	out, err := r.watched(ctx, st, url, func(ctx context.Context) ([]byte, error) {
+		return r.git(ctx, run{stage: st.Dir, net: url, max: 1 << 20, stdin: stdin}, argv...)
+	})
 	if err != nil {
 		// A git that dies of a BUG() aborts without removing its lock
 		// files: git 2.56's `fetch --refetch --depth=1 <id>` in a shallow
 		// partial stage does (shallow.c:339) and leaves shallow.lock, on
-		// which every later fetch fails. The stage is this operation's
-		// alone (its lock), so whatever lock file git left is stale.
-		clearGitLocks(st.Dir)
+		// which every later fetch fails; one that is killed — its time or
+		// its budget over — leaves the pack it was receiving. The stage is
+		// this operation's alone (its lock), so whatever git left is stale.
+		clearLeftovers(st.Dir)
 	}
 	return string(out), err
 }
@@ -377,10 +416,10 @@ func (r *Remote) treeOf(ctx context.Context, st Stage, commit string) (string, e
 func stop(err error) bool {
 	if errors.Is(err, ErrNoFolder) || errors.Is(err, ErrNoRef) || errors.Is(err, context.DeadlineExceeded) ||
 		errors.Is(err, context.Canceled) || errors.Is(err, confine.ErrUnavailable) || errors.Is(err, confine.ErrOutputCap) ||
-		fsckRefused(err) {
+		errors.Is(err, ErrTooLarge) || fsckRefused(err) || dumbHTTP(err) {
 		return true
 	}
-	if dumbHTTP(err) || refusedByID(err) || errors.Is(err, errIncomplete) {
+	if refusedByID(err) || errors.Is(err, errIncomplete) {
 		return false
 	}
 	var ee *confine.ExitError
@@ -410,9 +449,15 @@ func fsckRefused(err error) bool {
 	return strings.Contains(low, "fsck error") || strings.Contains(low, "fsck: ")
 }
 
-// dumbHTTP: the host serves files only (no depth, no filter).
+// dumbHTTP: the host serves files only, which git says when it is asked for
+// a shallow fetch — as every fetch here is.
 func dumbHTTP(err error) bool {
 	return err != nil && strings.Contains(strings.ToLower(err.Error()), "dumb http transport")
+}
+
+// servesFiles refuses a host that serves its repository as plain files.
+func servesFiles(url string, err error) error {
+	return &Error{Kind: ErrUnreachable, err: err, Msg: url + " serves its repository as plain files, not through a git server: xbind doesn't import from such an address, because nothing there checks what is sent. Use the address of a git server for the repository (https or ssh)."}
 }
 
 // refusedByID: the host won't hand out an object by its id.

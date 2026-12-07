@@ -104,7 +104,8 @@ func (s *Server) apiWorkspaceSettingsGet(w http.ResponseWriter, r *http.Request)
 }
 
 // apiWorkspaceSettingsPut: admin. {baseAutoUpdate?, partitionConsent?,
-// credentialResetConfirm?: bool, imports?: {mode?, wait?, every?}} — each
+// credentialResetConfirm?: bool, imports?: {mode?, wait?, every?,
+// privateHosts?: bool}} — each
 // present key replaces its setting (imports: each field it names), an
 // absent one is left alone, an unknown one or a value out of its bounds is
 // refused; the file's other keys are kept. → the full view.
@@ -120,7 +121,7 @@ func (s *Server) apiWorkspaceSettingsPut(w http.ResponseWriter, r *http.Request)
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 	var p wssettings.Patch
 	if err := DecodeJSON(r, &p); err != nil || p.Empty() {
-		apiErr(w, http.StatusBadRequest, "need {baseAutoUpdate?, partitionConsent?, credentialResetConfirm?: bool, imports?: {mode?, wait?, every?}} with at least one key")
+		apiErr(w, http.StatusBadRequest, "need {baseAutoUpdate?, partitionConsent?, credentialResetConfirm?: bool, imports?: {mode?, wait?, every?, privateHosts?: bool}} with at least one key")
 		return
 	}
 	if err := p.Validate(); err != nil {

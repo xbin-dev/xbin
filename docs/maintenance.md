@@ -702,7 +702,14 @@ stay byte for byte what it was.
   its backend doesn't start and it serves nothing until the record is fixed
   or removed, and xbind logs why at startup. A record made for another owner
   (a transfer under an older xbind, say) is ignored until an admin removes
-  it. Creating a tile removes any record left at its path.
+  it — unless the tile is an **imported** one: ignoring its record would run
+  whatever is in the tile's folder in place of the repository's code, so it
+  holds the tile instead, and the hold's sentence says how it ends: a
+  workspace admin sets the tile's owner again (`bx owner <tile> --transfer
+  <owner>`; the owner it has now will do), in their own session or the
+  admin tile, and the record is the tile's again. Transfers and deleting an
+  account keep every record with its tile, so neither state arises on an
+  xbind of today. Creating a tile removes any record left at its path.
 - **The checkpoint store,** `data/checkpoints/<key>.git` (and its
   `.view.git`, the only thing the fetch remote serves), is written and read
   only by confined git. Extracted checkpoints live under

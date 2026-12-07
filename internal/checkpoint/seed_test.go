@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/xbin-dev/xbin/internal/confine"
 )
 
 // seeded installs versions of the fixture's import as tilePath, refreshes
@@ -249,4 +251,138 @@ func TestSeedRefusals(t *testing.T) {
 	if _, _, err := s.Strangers("apps/none", 5); err == nil {
 		t.Error("Strangers of a directory that doesn't exist passed")
 	}
+}
+
+// racing makes the store's next filling of dir meet what a racer does at the
+// one moment that matters: after the folder was found empty and the files
+// were made, before they are moved into place. racer is shell, run in the
+// tile's folder.
+func racing(t *testing.T, s *Store, dir, racer string) {
+	t.Helper()
+	inner := s.run
+	s.run = func(ctx context.Context, c confine.Cmd) (confine.Result, error) {
+		if c.Dir == dir && len(c.Argv) > 2 && strings.Contains(c.Argv[2], seedPlaceMark) {
+			c.Argv = append([]string(nil), c.Argv...)
+			c.Argv[2] = strings.Replace(c.Argv[2], seedPlaceMark, racer+"\n"+seedPlaceMark, 1)
+		}
+		return inner(ctx, c)
+	}
+	t.Cleanup(func() { s.run = inner })
+}
+
+// covers D292 D293 — a filling that can't finish takes back what it wrote,
+// and only that. Someone writes into the folder while it is being filled (a
+// terminal on the tile, or on the folder above it): a name the version has
+// too is theirs and stays, every file the filling had already put in place
+// goes again, and so does its own directory — so the folder holds what the
+// other one put there and nothing else, the next attempt names it, and once
+// it is moved away the folder fills. A name the version doesn't have is no
+// conflict: the filling completes beside it. A filling killed while it moved
+// files is cleaned up the same way by the next one.
+func TestSeedRacedName(t *testing.T) {
+	needGit(t)
+	seedRacedName(t)
+}
+
+func seedRacedName(t *testing.T) {
+	const tilePath = "apps/cal"
+	ctx := context.Background()
+	files := map[string]string{"index.html": "<h1>v1</h1>\n", "lib/a.js": "export {}\n", "xbin.json": "{}\n", ".env.example": "X=1\n"}
+	fresh := func(t *testing.T) (*Store, string, SeedRequest) {
+		s, _ := testStore(t)
+		v1 := carried(t, s, "cal", 1, files)
+		head := install(t, s, tilePath, v1)
+		if err := s.RefreshView(ctx, tilePath, Pins{Primary: "main", Trees: map[string]string{"main": v1.tree}, Import: head}); err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(s.Root, filepath.FromSlash(tilePath))
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return s, dir, SeedRequest{Tile: tilePath, WorkTree: dir, Commit: head}
+	}
+	const filled = ".env.example .git index.html lib xbin.json"
+
+	for _, tc := range []struct {
+		name, racer, left string
+	}{
+		{"a folder the version has too, after files were already in place", `mkdir lib && printf 'theirs\n' >lib/their.txt`, "lib"},
+		{"the first name", `printf 'theirs\n' >index.html`, "index.html"},
+		{"a dot name", `printf 'theirs\n' >.env.example`, ".env.example"},
+		{"a repository of their own", `mkdir .git && printf 'theirs\n' >.git/HEAD`, ".git"},
+		{"a link where a file goes", `ln -s /etc/passwd xbin.json`, "xbin.json"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, dir, req := fresh(t)
+			racing(t, s, dir, tc.racer)
+			err := s.Seed(ctx, req)
+			if !errors.Is(err, ErrNotEmpty) || !strings.Contains(err.Error(), "something else wrote into the folder meanwhile") {
+				t.Fatalf("a raced filling: %v", err)
+			}
+			if got := dirNamesOf(t, dir); got != tc.left {
+				t.Fatalf("after the raced filling the folder holds %q, want what the other one put there: %q", got, tc.left)
+			}
+			if tc.left == "lib" {
+				if b, _ := os.ReadFile(filepath.Join(dir, "lib", "their.txt")); string(b) != "theirs\n" {
+					t.Errorf("the other one's file: %q", b)
+				}
+				if _, err := os.Lstat(filepath.Join(dir, "lib", "a.js")); err == nil {
+					t.Error("the filling wrote into the other one's folder")
+				}
+			}
+			// the next attempt starts clean: it names what is there, and fills once that is gone
+			s.run = (&recorder{}).run
+			if err := s.Seed(ctx, req); !errors.Is(err, ErrNotEmpty) {
+				t.Fatalf("the next attempt: %v", err)
+			}
+			if names, _, err := s.Strangers(tilePath, 5); err != nil || strings.Join(names, " ") != tc.left {
+				t.Errorf("Strangers: %v, %v", names, err)
+			}
+			if err := os.RemoveAll(filepath.Join(dir, tc.left)); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Seed(ctx, req); err != nil {
+				t.Fatalf("filling the folder once it is empty again: %v", err)
+			}
+			if got := dirNamesOf(t, dir); got != filled {
+				t.Errorf("the filled folder holds %q", got)
+			}
+		})
+	}
+
+	t.Run("a name the version doesn't have", func(t *testing.T) {
+		s, dir, req := fresh(t)
+		racing(t, s, dir, `printf 'mine\n' >notes.md`)
+		if err := s.Seed(ctx, req); err != nil {
+			t.Fatal(err)
+		}
+		if got := dirNamesOf(t, dir); got != ".env.example .git index.html lib notes.md xbin.json" {
+			t.Errorf("the folder holds %q", got)
+		}
+	})
+
+	t.Run("killed while it moved files", func(t *testing.T) {
+		s, dir, req := fresh(t)
+		// what such a run leaves: one file in place, its mark, the rest in its own directory
+		work := filepath.Join(dir, seedPrefix+"killed")
+		for rel, body := range map[string]string{"index.html": "<h1>v1</h1>\n", seedPrefix + "killed/xbin.json": "{}\n", seedPrefix + "killed.m/index.html": ""} {
+			p := filepath.Join(dir, filepath.FromSlash(rel))
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_ = work
+		if names, more, err := s.Strangers(tilePath, 5); err != nil || len(names) != 0 || more {
+			t.Fatalf("what a killed filling moved into place reads as a stranger's: %v, %v, %v", names, more, err)
+		}
+		if err := s.Seed(ctx, req); err != nil {
+			t.Fatal(err)
+		}
+		if got := dirNamesOf(t, dir); got != filled {
+			t.Errorf("after filling over a killed one the folder holds %q", got)
+		}
+	})
 }

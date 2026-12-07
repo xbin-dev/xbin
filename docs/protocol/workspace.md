@@ -215,7 +215,14 @@ GET    /workspace-settings        authenticated; the partitioned tiles'
                                    often each import is checked (one
                                    ls-remote at a time of the day that is
                                    the import's own). Durations are Go's,
-                                   written "0s", "24h", "168h".
+                                   written "0s", "24h", "168h". imports
+                                   also holds privateHosts (D293), shown
+                                   only when true: imported tiles are
+                                   fetched from public hosts unless an
+                                   admin sets it — a source whose host is
+                                   this server or inside its network is
+                                   then refused, naming this setting
+                                   (imported-tiles.md §Which hosts).
                                    errors: {key: why} for each setting xbind
                                    can't read (the file not a JSON object, a
                                    value not true or false, a partitioned
@@ -233,10 +240,12 @@ GET    /workspace-settings        authenticated; the partitioned tiles'
                                    imports' own problem is in errors only)
 PUT    /workspace-settings        admin. {baseAutoUpdate?, partitionConsent?,
                                    credentialResetConfirm?: bool, imports?:
-                                   {mode?, wait?, every?}}: each present key
+                                   {mode?, wait?, every?, privateHosts?:
+                                   bool}}: each present key
                                    replaces its setting (imports: each field
                                    it names; mode "auto" or "notify", wait
-                                   0s to 720h, every 1h to 720h), an absent
+                                   0s to 720h, every 1h to 720h,
+                                   privateHosts true or false), an absent
                                    one is left alone; an unknown key, a
                                    value out of its bounds (the error says
                                    which) or no key is 400 → the full view;

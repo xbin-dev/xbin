@@ -5,6 +5,8 @@ package test
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -76,6 +78,7 @@ func startImported(t *testing.T) *impFx {
 	d := startIsolatedDaemon(t, isoOpts{})
 	srv := gittest.NewServer(t, gittest.Options{})
 	x := &impFx{d: d, a: d.dl(), repo: srv.Repo(t, "acme/tiles")}
+	allowPrivateHosts(t, x.a)
 	x.c1 = x.repo.Commit(t, impFiles("v1"), gittest.Msg("First release"))
 	code, body := x.a.do("POST", "/api/xbin/imports", `{"source":"`+x.repo.URL+`/calendar","path":"`+impTile+`"}`)
 	var out struct {
@@ -452,4 +455,42 @@ func (x *impFx) mismatch(t *testing.T, marker map[string]string) string {
 		return fmt.Sprintf("main runs %s (%s) and its backend answers %d %.200s", cur, marker[cur], code, v)
 	}
 	return ""
+}
+
+// allowPrivateHosts sets the workspace's imports.privateHosts, as an admin
+// does for a repository on the server's own network: the tests' repository
+// is served from this machine, and imports reach public hosts only until
+// then (D293).
+func allowPrivateHosts(t *testing.T, a dlAPI) {
+	t.Helper()
+	if code, body := a.do("PUT", "/api/xbin/workspace-settings", `{"imports":{"privateHosts":true}}`); code != 200 {
+		t.Fatalf("allowing imports from private hosts: %d %s", code, body)
+	}
+}
+
+// covers D293 — on a real, isolated xbind an import from this machine is
+// refused until an admin allows private hosts, with the sentence that names
+// the setting, and nothing is made.
+func TestImportFromThisServerNeedsTheSetting(t *testing.T) {
+	t.Parallel()
+	d := startIsolatedDaemon(t, isoOpts{})
+	a := d.dl()
+	srv := gittest.NewServer(t, gittest.Options{})
+	repo := srv.Repo(t, "acme/tiles")
+	repo.Commit(t, impFiles("v1"), gittest.Msg("First release"))
+	body := `{"source":"` + repo.URL + `/calendar","path":"apps/local"}`
+	code, out := a.do("POST", "/api/xbin/imports", body)
+	if code != 502 || !strings.Contains(out, "imports.privateHosts") || !strings.Contains(out, "this server itself") {
+		t.Fatalf("an import from this machine, private hosts not allowed: %d %s", code, out)
+	}
+	if n := len(srv.Requests()); n != 0 {
+		t.Errorf("%d requests reached the repository", n)
+	}
+	if _, err := os.Lstat(filepath.Join(d.WS, "apps", "local")); err == nil {
+		t.Error("the refused import left its directory")
+	}
+	allowPrivateHosts(t, a)
+	if code, out := a.do("POST", "/api/xbin/imports", body); code != 200 {
+		t.Fatalf("the same import once private hosts are allowed: %d %s", code, out)
+	}
 }

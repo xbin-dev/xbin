@@ -89,4 +89,16 @@ var (
 	ErrUnreachable = errors.New("the repository can't be reached")
 	ErrNoRef       = errors.New("no such branch, tag or commit")
 	ErrNoFolder    = errors.New("no such folder at that version")
+	// ErrUnpublished comes with ErrNoRef for a commit named by its id that
+	// the repository doesn't publish: no branch or tag names it and it isn't
+	// in the default branch's recent history (pinned.go). The host may well
+	// hand it out; it is still nobody's version.
+	ErrUnpublished = errors.New("the repository doesn't publish that commit")
+	// ErrTooLarge comes with ErrUnreachable for a fetch that was ended
+	// because it brought more than a tile may be (budget.go).
+	ErrTooLarge = errors.New("the repository sends more than a tile may be")
+	// ErrPrivateHost comes with ErrUnreachable for a source whose host is
+	// this server or inside its network, while the workspace allows imports
+	// from public hosts only (net.go).
+	ErrPrivateHost = errors.New("the repository's host isn't a public one")
 )

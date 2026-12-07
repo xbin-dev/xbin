@@ -240,9 +240,9 @@ func TestAttachRouteRefusals(t *testing.T) {
 		status  int
 		refusal string
 	}{
-		"a system component":          {`{"tile":"xbin/agent","source":"` + srcSame + `"}`, 400, ""},
-		"no source":                   {`{"tile":"` + attachTile + `"}`, 400, ""},
-		"a tile that doesn't exist":   {`{"tile":"apps/none","source":"` + srcSame + `"}`, 404, ""},
+		"a system component": {`{"tile":"xbin/agent","source":"` + srcSame + `"}`, 400, ""},
+		"no source":          {`{"tile":"` + attachTile + `"}`, 400, ""},
+		"a path where nothing is, for someone who couldn't manage a tile there": {`{"tile":"apps/none","source":"` + srcSame + `"}`, 403, ""}, // (an admin: 404 no such tile)
 		"an address that isn't one":   {`{"tile":"` + attachTile + `","source":"example.com/acme/nowhere"}`, 400, "address"},
 		"a repository with no tile":   {`{"tile":"` + attachTile + `","source":"` + srcNoTile + `"}`, 400, "not-a-tile"},
 		"a manifest that won't parse": {`{"tile":"` + attachTile + `","source":"` + srcBroken + `"}`, 400, "not-a-tile"},
@@ -266,6 +266,9 @@ func TestAttachRouteRefusals(t *testing.T) {
 		t.Error("a refused attach left a checkpoint store")
 	}
 
+	if code, out := attachCall(t, b, auth.Principal{Owner: true}, `{"tile":"apps/none","source":"`+srcSame+`"}`); code != http.StatusNotFound {
+		t.Errorf("an admin's attach of a tile that doesn't exist: %d %v", code, out)
+	}
 	// a source that went away between the look and the fetch
 	src.unreachable = true
 	if code, out := attachCall(t, b, mallory, body); code != http.StatusBadGateway || out["refusal"] != "unreachable" {
@@ -280,4 +283,78 @@ func TestAttachRouteRefusals(t *testing.T) {
 		t.Errorf("a plane without attach: %d %v", code, out)
 	}
 	b.ImportPlane = plane
+}
+
+// covers D292 D293 — the act installs exactly what the dry run showed: it
+// names the dry run's commit, whole (version.commit), and is refused when
+// the repository names another one by then — whatever the short checkpoint
+// id in expect says, which a hostile host can match. On a protected primary
+// the commit is required: expect and seq alone don't bind the review.
+func TestAttachBindsTheReviewedCommit(t *testing.T) {
+	b, st, dp, src := attachFx(t)
+	mallory := principalFor(t, st, "mallory")
+	if _, err := dp.Do(t.Context(), mallory, deployments.OpPause, &deployments.PauseRequest{Tile: attachTile}); err != nil {
+		t.Fatal(err)
+	}
+	on := true
+	if _, err := dp.Do(t.Context(), mallory, deployments.OpProtect, &deployments.ProtectRequest{Tile: attachTile, On: &on}); err != nil {
+		t.Fatal(err)
+	}
+	dry := func() (commit, cp string, seq int64) {
+		t.Helper()
+		code, out := attachCall(t, b, mallory, `{"tile":"`+attachTile+`","source":"`+srcOther+`","dryRun":true}`)
+		if code != 200 {
+			t.Fatalf("the dry run: %d %v", code, out)
+		}
+		commit, _ = out["version"].(map[string]any)["commit"].(string)
+		if len(commit) != 40 || out["commit"] != commit {
+			t.Fatalf("the dry run names its commit as %v (version %v)", out["commit"], out["version"])
+		}
+		return commit, fmt.Sprint(out["checkpoint"]), int64(out["seq"].(float64))
+	}
+	reviewed, cp, seq := dry()
+	untouched := func(what string) {
+		t.Helper()
+		if rec := dp.Lookup(attachTile).Record; rec.Import != nil || rec.Seq != seq {
+			t.Fatalf("%s changed the record: %+v", what, rec)
+		}
+		if left := stagesLeft(t, b); len(left) != 0 {
+			t.Errorf("%s left stages: %v", what, left)
+		}
+	}
+
+	// a protected primary: the review is named by its commit
+	code, out := attachCall(t, b, mallory, fmt.Sprintf(`{"tile":%q,"source":%q,"expect":%q,"seq":%d}`, attachTile, srcOther, cp, seq))
+	if code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(out["error"]), "send commit and seq") {
+		t.Errorf("an act on a protected primary that names no commit: %d %v", code, out)
+	}
+	untouched("an act without the commit")
+	for _, bad := range []string{reviewed[:12], "main", strings.Repeat("g", 40)} {
+		code, out = attachCall(t, b, mallory, fmt.Sprintf(`{"tile":%q,"source":%q,"commit":%q,"seq":%d}`, attachTile, srcOther, bad, seq))
+		if code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(out["error"]), "full commit id") {
+			t.Errorf("commit %q: %d %v", bad, code, out)
+		}
+	}
+
+	// the repository moves between the look and the act
+	src.add(srcOther, "", map[string]string{"index.html": "<h1>not what was reviewed</h1>\n"})
+	fetches := len(src.fetched)
+	code, out = attachCall(t, b, mallory, fmt.Sprintf(`{"tile":%q,"source":%q,"commit":%q,"expect":%q,"seq":%d}`, attachTile, srcOther, reviewed, cp, seq))
+	if code != http.StatusConflict || out["refusal"] != "moved" || !strings.Contains(fmt.Sprint(out["error"]), reviewed[:7]) {
+		t.Errorf("an act after the repository moved: %d %v", code, out)
+	}
+	if len(src.fetched) != fetches {
+		t.Error("the moved version was fetched before the act was refused")
+	}
+	untouched("an act after the repository moved")
+
+	// looked at again: the act goes through, on that commit
+	reviewed, cp, seq = dry()
+	code, out = attachCall(t, b, mallory, fmt.Sprintf(`{"tile":%q,"source":%q,"commit":%q,"expect":%q,"seq":%d}`, attachTile, srcOther, strings.ToUpper(reviewed), cp, seq))
+	if code != 200 || out["item"] == nil {
+		t.Fatalf("the act: %d %v", code, out)
+	}
+	if rec := dp.Lookup(attachTile).Record; rec.Import == nil || rec.Import.Current.Commit != reviewed {
+		t.Errorf("the tile follows %+v, want it at the reviewed commit %s", rec.Import, reviewed)
+	}
 }

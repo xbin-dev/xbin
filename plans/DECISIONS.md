@@ -5914,3 +5914,299 @@ here: cut from the old end, never reword.
     for a tile without a record the store it made, as inert leftovers of
     the path; the standing's `ahead` counts an import commit of a version
     main was rolled back from.
+- **D293 — Imported tiles after their two security reviews: the lock
+  survives its owner, a pin names a published version, a review binds a
+  commit, and a hostile repository is bounded** (2026-12-07; two
+  independent reviews of D288–D292 before release — who may do what, and
+  what a hostile git remote can do; builder page `docs/imported-tiles.md`,
+  wire `docs/protocol/imports.md`).
+  - **Deleting an account carries its tiles' deployment records with it.**
+    A record belongs to the tile whose owner it names (D119i), and a
+    transfer rewrites it before the owner store moves; deleting the
+    owner's account moved the store alone, so every record of theirs read
+    as another owner's and was ignored: a pinned or protected primary
+    followed its work tree again, and an imported tile lost its lock and
+    ran whatever was in its folder (the review's reproduction). `DELETE
+    /users/<id>` now rewrites each orphaned tile's record to the
+    workspace's, under the transfers' mutex, before the store's delete — for
+    every tile with a record, imported or not — and stops with nothing
+    deleted when one can't be rewritten. No other path moves a tile's owner
+    without it: the owner store has two writers of its owner table
+    (`SetOwner`, `Delete`); creation resets the path's record first, an
+    organisation is not deleted while it owns tiles, a restore installs no
+    record.
+  - **An imported tile's record made for another owner holds the tile.**
+    The defence behind that, for an owner store that moved while this
+    xbind wasn't the one moving it (an older xbind, a `users.json` put
+    back): such a record used to be ignored — the zero state, the work
+    tree — which for an imported tile is exactly the code the lock keeps
+    off `main`. The index answers it as held instead, with the machinery a
+    record of a newer schema already uses: nothing starts, `/c/` and
+    `/api/` answer 503 with the sentence, every write answers 409, the
+    registry composes no surface. A record that isn't an import's is
+    ignored as before: a tile in the wild whose owner was deleted long ago
+    runs its work tree today, and holding it at an upgrade would take a
+    working tile down (the compatibility rule); a protected primary is
+    therefore not held either — the root cause is fixed for both, the
+    hold is the import's alone. Recovery had no route (the plans' "an
+    admin adopts or clears it" was never built; the docs said "until an
+    admin removes it"): a **workspace admin's transfer** of the tile — to
+    any owner, the one it has too; in their own session or the admin
+    tile's frame — now binds such a record to the tile before the move
+    (`AdoptDeploymentRecord`). Nobody else's transfer does: for the tile's
+    own owner a record another owner left at the path is someone else's.
+    Rejected: a new adopt/clear route (surface, tables and UI for a state
+    no path reaches any more); adopting on any transfer.
+  - **A commit named by its id is a version only while the repository
+    publishes it.** A pin on a full commit id was installed as typed
+    (the review's second reproduction: a commit only `refs/pull/1/head`
+    names, fetched by id through the repository's own address and shown as
+    "pinned at <sha>" of it — on the large hosts any commit of the fork
+    network works). `internal/gitsrc` now asks, wherever such a commit is
+    named — Resolve (whole or abbreviated), Heads, Publishes and the fetch
+    itself, so no caller installs one by forgetting to ask: HEAD, a branch
+    or a tag names it (one ls-remote of `HEAD refs/heads/* refs/tags/*`;
+    other namespaces are never asked for), or it is at most 1000 commits
+    behind the default branch's head (the bound Publishes had for a
+    branch; a fetch of commits alone into a stage). Else `ErrNoRef` with
+    `ErrUnpublished` and a sentence that says what to pin. A commit behind
+    the tip of a branch that isn't the default is refused too: a pin
+    records one name, so there is nowhere to say which branch it is of —
+    the sentence says to follow that branch. A fetch for a pin brings the
+    pinned commit and no other. A pinned commit that a force-push took
+    away is no longer published: the tile keeps running it (a pin never
+    moves, and the timer never checks one), and a person's check records
+    the sentence in `state.check.error` instead of passing.
+  - **A review binds a whole commit id.** `POST /imports/attach`'s act
+    resolved and fetched again and compared only `expect`, the dry run's
+    checkpoint id cut to seven hex digits: a host that serves another
+    tree whose id starts the same (28 bits) would have had it deployed,
+    onto a protected primary too. The dry run now answers `commit`, and
+    the act takes it: the repository must name that very commit when the
+    act runs (409 `moved` otherwise — the person looks again; installing
+    an older commit than the source names now would need the tag that
+    named it and be overtaken by the next check anyway), and the plane
+    refuses a fetched version that is another commit. On a protected
+    primary `commit` and `seq` are required; `expect` stays accepted and
+    compared, for what `bx` and the panel send, and is no longer what the
+    review rests on. The same look at the other reviewed acts: `POST
+    /imports/update {to}` and `/imports/fetch {commit}` read seven or more
+    hex digits as "the newest version seen that starts so", so a second
+    version made to start like the reviewed one would have been installed
+    in its place; digits that name two of the versions an act could mean
+    (seen, or ran) are now refused — a whole id, which is what `GET
+    /imports`, `bx` and the panel carry, always names one. `expect` on
+    update names the version main runs, which xbind installed itself.
+  - **A GET that dials answers only a request a browser wasn't made to
+    send; every dial a person makes is counted and takes a shared slot.**
+    `GET /imports/resolve` (and `GET /git/remote-info` before it) runs git
+    on the host's network with the daemon's ssh key against an address in
+    its query. A cross-site top-level navigation carries the SameSite=Lax
+    session cookie, and `auth.TileContext` lets navigations through, so any
+    page could make a signed-in person's xbind dial where it chose (a blind
+    SSRF). The route stays a GET (the dialog and `bx` call it), and the
+    rule is on the credential (`dialgate.go`): a navigation is refused for
+    everyone; a request whose only credential is the browser's cookie must
+    carry `Sec-Fetch-Site: same-origin` — absent metadata is refused too,
+    since a browser that sends none gives a forged navigation and the
+    page's own fetch the same shape (the cost: such a browser, pre-2023,
+    loses the two look-ups with its cookie; `auth.TileContext` fails open
+    there, and a dial was judged not worth the guess); a bearer or a frame
+    token is no ambient credential and is judged by its authority alone
+    (a sandboxed tile's frame is cross-site by construction); `--no-auth`
+    refuses only metadata that says another origin. Rejected: making it a
+    POST (the UI and `bx` already call the GET; a POST from a form
+    navigation needs the same judgement). The empty-source question dials
+    nothing and answers before the rule, so a page's probe for the route
+    reads the same on every browser. Then the bound, for resolve, `POST
+    /imports`, attach and remote-info: a per-person token bucket (12, one
+    more every 5 s — a dialog that looks up as one types stays under it —
+    and 2 at a time; 429 with `Retry-After` and when to try again), and one
+    of the update service's four remote slots per dial
+    (`imports.Service.DialSlot`), so the routes and the daily checks
+    together never hold more than four git conversations; 503 `busy` when
+    none frees in 20 s. `POST /git/import`'s clone is left as it was.
+  - **A roll back's versions are those of the source the tile follows
+    now.** `ImportRan` read the deploy log's installs whatever they were
+    installed from, so after stop following and following another
+    repository a roll back could name the first one's commit, which the
+    second one's host may hand out (a fork shares its parent's commits).
+    Each install's checkpoint keeps the source it was recorded from; only
+    those whose spec and folder are the record's now are offered.
+  - **A fill that can't finish takes back what it wrote, and only that.**
+    The seeding moved its files into the tile's directory one by one with
+    `mv -n`; a name that somebody wrote there meanwhile (a terminal on the
+    tile or on the folder above) stopped it half way, with part of the
+    files in place and its own directory left, and every later fill or
+    detach then found the directory "not empty". Each entry is now moved
+    only where nothing is and marked first (`.xbin-seed-<id>.m/<name>`);
+    when one can't be moved, the entries already moved are removed by
+    their marks — what the other one wrote is theirs and stays — and the
+    answer is the not-empty refusal naming it. A run killed in that step
+    leaves its marks, and the next run (and the look before it) reads
+    them: what they name is the seeding's, not a stranger's.
+  - **A check applies the policy only for a person's own session.** The
+    check's rule is write access, which a tile's own terminal and
+    coding-agent tokens pass while their person holds it; with install
+    (the default) that check installed what was due. It could not choose
+    the version, but it chose the moment — the wait counts from the first
+    sight of a version, and with no wait the sight is the install — from
+    inside the tile's sandbox, where the tile's own code and an agent run.
+    Every other act that changes what an imported tile's `main` runs is a
+    manager's in their own session; a check from a tile credential now
+    only looks, as the workspace agent's does (`checkInstalls`), and its
+    answer says so. The admin tile's frame under a person's login stands
+    in for them, as for the acts it may do there. Nothing is lost: the
+    daily check and a person's own apply the policy.
+  - **Following a repository is judged before the tile is looked up.**
+    `MayAttachImport` answered 404 for a path where nothing is before it
+    judged the caller, so a stranger learned from it which paths hold a
+    tile; every other imports route already answered a non-reader the
+    same for an imported tile, a plain one and a path where nothing is.
+    The authorisation test (`TestImportRoutesWhoMay`) now runs every route
+    as seventeen kinds of caller, compares those three kinds of tile for
+    each caller who may not read them, tries thirteen spellings of the
+    path, lists with and without `?tile=`, imports for real, and holds
+    every refusal to a snapshot of the records, the checker's state, the
+    deploy logs, the stages, the alerts, the pushes, the events and the
+    owners. What it found beyond those two: nothing; what it records as
+    the platform's rule, unchanged: a tile's frame reads what the person
+    driving it reads, so another tile's frame driven by a reader of an
+    imported tile reads its source and version, as `GET /components`
+    gives it.
+  - **What a remote can make xbind keep is bounded, and a failed fetch
+    leaves nothing.** A stage (`.xbin/imports/<key>.git`) is on the
+    workspace's disk and the remote chooses how many bytes a fetch
+    receives; time was the only bound (five minutes of a fast link), a git
+    killed at it left the pack it was writing, nothing ever pruned a stage,
+    and the service tried again every hour. Now: (1) one operation on a
+    stage may add `2 × Caps.Bytes` (4 GiB) — the stage's `objects/pack` is
+    listed once a second while a fetch runs (`fetch.unpackLimit=1` keeps
+    everything received there) and the fetch is ended past it,
+    `ErrTooLarge`; a stage that already holds more than that is emptied
+    before use. (2) After a failed run what git left is removed
+    (`tmp_*`, `incoming-*`, lock files), and an operation that fails
+    removes its stage under its own lock. Removing was chosen over
+    cleaning: a failed operation can leave whole packs of objects nobody
+    asked for, a stage is only a cache, and "a Fetch returns a version or
+    leaves no stage" is a rule one can check; the cost is one full fetch
+    of a version after a failure. A version the checkpoint store then
+    refuses removes the stage too. (3) The fallbacks are each for one
+    thing: the shallow fetch after a partial one that didn't do, the
+    deepened branch fetch only after "this host hands out no commit by
+    its id", so the remote's error text selects the history download for
+    that and nothing else; the unfiltered history Publishes falls back to
+    stays (git 2.56's own server trips on a filtered shallow fetch), under
+    the same budget. (4) A failed fetch — or a version the store refuses —
+    climbs a ladder kept in the state file (`fetch`: 1 h, 4 h, then the
+    tile's daily instant) for the tile, not the version, and a check that
+    succeeds doesn't reset it: a repository that publishes an oversized
+    version every hour gets one fetch a day. (5) A run that talks to a
+    remote gets a cgroup leaf of its own (2 GiB memory, no swap, 256
+    pids) where cgroups are enabled and tools run sandboxed. Left open:
+    a direct run (no `--isolate`) has no leaf; index-pack's real memory
+    use was reasoned, not measured.
+  - **What is shown before an import is what runs: admission reads an
+    imported version's trees as their bytes are, and a host that serves
+    files is refused.** Resolve and the plan read `xbin.json` with `git
+    cat-file <tree>:xbin.json`; a checkpoint is written out with
+    `read-tree` and `checkout-index`. For a tree with two entries of one
+    name the first takes the first and the second writes the last (the
+    review's probe p3): the runtime, backend and partition mode that run
+    need not be the ones shown. Such a tree can't come through a smart
+    transport (`fetch.fsckObjects`), but git's dumb-HTTP walker checks
+    nothing (probe p1: a tree holding `.git/config` arrived), and
+    admission judged a listing, which shows a repeated or misplaced name
+    as an ordinary path. So (1) `RecordImport`'s first run also prints
+    every tree object of the version (`rev-list --filter=blob:none` into
+    `cat-file --batch`) and `admitTrees` refuses, per tree, a name twice
+    (a file and a folder too), entries out of git's order, an empty name
+    or one holding `/`, `.`/`..`, every spelling of `.git` (case, HFS+'s
+    ignored code points, NTFS's `git~1` and trailing dots, spaces and
+    streams — git's own `is_hfs_dotgit`/`is_ntfs_dotgit`), a mode a
+    checkpoint never holds, two names that differ only in case, and at
+    the tile's top an `xbin.json`, `scope.json` or `native.js` that is a
+    symbolic link — the registry follows a link that stays in the tree
+    (`OpenBeneath`), the broker's look reads none, so the two would
+    describe different tiles; the look now says "no tile" for it. The
+    capture path is untouched: its trees are git's own. (2) Every fetch is
+    a shallow one — the by-id fetch of a folder's objects gained
+    `--depth=1`, and `fetch` refuses to run without it — which a host that
+    serves files can't answer, and git says so before it asks for an
+    object; the whole-history fallback and Publishes' unbounded history
+    are gone, and the refusal is a sentence. Checked and found the same
+    either way: a gitlink at `xbin.json` (no blob: "no tile", and admission
+    refuses submodules), in-tree `.gitattributes` (silenced for the
+    checkout), a manifest over 1 MiB (refused by the look).
+  - **Imports reach public hosts unless an admin says otherwise; no
+    redirect is followed; the far end's words are never shown.** xbind's
+    git ran on the host's network for any host a person typed, followed
+    the first redirect, and quoted git's first line — which for an error
+    page is the page's own text, printed by git as `remote: …` (the
+    review's probe p4: a public host redirected to an internal page whose
+    body came back in the refusal) — and a recorded source is dialed again
+    daily, unattended. Now: (1) `gitLine` skips `remote:` lines and git's
+    `remote error:`, and answers a fixed phrase for the complaints of git
+    that quote what it received; nothing the far end wrote reaches a
+    sentence or a record. (2) `http.followRedirects=false` for every run:
+    a repository that moved is typed again; the one retry is xbind's own
+    guess of the same address with `.git` (GitLab redirects there), never
+    the redirect's target. (3) A source whose host is not public —
+    loopback, private, link-local, CGNAT, unspecified — is refused before
+    anything is dialed, with a sentence naming the setting that allows it,
+    the new workspace setting `imports.privateHosts` (default off; read at
+    every run). Under `--isolate` the git of an https, http or git source
+    runs on `confine.NetInternet`: an empty network namespace behind
+    xbind's relay, which resolves names itself and connects to public
+    addresses only, so neither a name that changes its answer nor
+    anything else gets it inside (verified once, by hand, against a
+    public host: ls-remote and fetch through the relay). Without
+    isolation there is no sandbox to enforce it: the host is resolved
+    first and refused when any address isn't public — weaker (a name can
+    answer differently a moment later), said so in the docs. An ssh source
+    stays on the host's network with the daemon's own key and
+    known_hosts, the admin's provisioning, and is refused only for
+    loopback. `POST /git/import` and `GET /git/remote-info` keep the reach
+    they had: narrowing a released route is not this change's to decide.
+    Left open: an ssh `Host` alias in the daemon's `~/.ssh/config` that
+    points at the server itself isn't seen (xbind resolves the name it is
+    given); without isolation curl still reads the daemon's `~/.netrc`
+    and the ssh agent's socket passes through, as for every direct run.
+  - **Three smaller ones.** The plane and the broker removed a stage with
+    `os.RemoveAll`, under no lock, while a fetch could be writing into it:
+    both now go through `gitsrc.Remote.RemoveStage` (the stage's lock,
+    moved aside, then removed), waiting a bounded time for a holder and
+    leaving a stage that stays held, which is only a cache. A direct
+    (non-isolated) run ended at its output bound killed the tool alone,
+    so what the tool had started held its pipes for five more seconds and
+    lived on: the bound's end is the process group's, as a cancel's is
+    (D78). And the sweep of temporary stages at a start took only those
+    an hour old; it now runs where the source is made, before any route
+    is served, and takes them all.
+  - **`bx import upstream` trusts xbind's record, not a commit's
+    trailers.** It took the newest commit with the import trailers for
+    the import commit and pushed, with the person's credentials, to the
+    address that commit named: any writer of the shared work tree could
+    write such a commit. Three rules now. An import commit is one as
+    `chainScript` makes them — the trailers, at most one parent, that
+    parent an import commit, down to a commit without parents — and
+    anything else carrying the trailers is one of the commits to send,
+    named in the output; not "on HEAD's first-parent line", which the
+    documented `git merge import/main` (the import commit is a merge's
+    second parent) would break. A whole chain can still be forged (a
+    parentless commit is anyone's to write, and it is exactly what a
+    tile attached to a repository merges in), so the destination is held
+    against `GET /imports?tile=`: when xbind answers and says another
+    repository, or none, nothing is dialed and nothing pushed without an
+    explicit `--to`, `--yes` or not, and with `--to` the unconfirmed
+    address is never dialed. When xbind doesn't answer, the commit's
+    word stands, as before — bx works without a daemon — and the
+    destination is printed before the push either way. Third, every git
+    run in the work tree has `core.fsmonitor=false` and
+    `core.hooksPath=/dev/null`, and `git status` (the one run that reads
+    the files) has the content filters the repository's own
+    configuration defines switched off: all three ran as the person
+    (verified: a planted monitor and a planted clean filter both ran).
+    `templatemerge.go`'s three git runs were checked and left: none reads
+    the index or runs a hook, and they run inside the person's own `git
+    merge`, which has read that configuration already.

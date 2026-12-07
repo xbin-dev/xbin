@@ -86,7 +86,7 @@ func TestResolveForms(t *testing.T) {
 			says string
 		}{
 			{tr.URL + "@nope", ErrNoRef, "has no branch or tag named \"nope\""},
-			{tr.URL + "@" + strings.Repeat("e", 12), ErrNoRef, "no commit \"eeeeeeeeeeee\""},
+			{tr.URL + "@" + strings.Repeat("e", 12), ErrNoRef, "doesn't publish commit eeeeeeeeeeee"},
 			{srv.URL + "/acme/tiles/-/tree/nope/x", ErrNoRef, "has no branch or tag named \"nope\""},
 			{srv.URL + "/acme/nothere.git", ErrUnreachable, "there is no repository there, or it is private"},
 			{"file:///etc", ErrAddress, "file://"},
@@ -155,6 +155,7 @@ func TestResolveGoStyle(t *testing.T) {
 	srv := gittest.NewTLSServer(t, gittest.Options{})
 	r := New(t.TempDir())
 	r.SSHDir = filepath.Join(t.TempDir(), "no-ssh")
+	r.PrivateHosts = func() bool { return true }
 	r.env = []string{"GIT_SSL_NO_VERIFY=true"}
 	repo := srv.Repo(t, "acme/tiles")
 	c := repo.Commit(t, map[string]string{"cal/xbin.json": "{}\n"})

@@ -194,7 +194,8 @@ func importFx(t *testing.T) (*Broker, *users.Store, *deployments.Plane, *fakeSou
 	src := ensureImports(t, b)
 	dp := b.ImportPlane.(*deployments.Plane)
 	b.DeploymentHooks = DeploymentHooks{ResetDeploymentState: dp.ResetDeploymentState, SetAsideDeploymentState: dp.SetAsideDeploymentState,
-		DeploymentLeftovers: dp.DeploymentLeftovers, RewriteDeploymentOwner: dp.RewriteDeploymentOwner, DeploymentSummary: dp.PrimarySummary}
+		DeploymentLeftovers: dp.DeploymentLeftovers, RewriteDeploymentOwner: dp.RewriteDeploymentOwner, AdoptDeploymentRecord: dp.AdoptDeploymentRecord,
+		DeploymentSummary: dp.PrimarySummary}
 	return b, st, dp, src
 }
 

@@ -509,7 +509,7 @@ func (b *Broker) apiOwnerTransfer(w http.ResponseWriter, r *http.Request) {
 	// needs the pre-state); the new ceiling is owner-parameterized, so it is
 	// identical either side of SetOwner.
 	rep := b.transferPreview(p, st, body.Tile, body.To)
-	if code, err := b.moveOwner(st, body.Tile, body.To); err != nil { // SetOwner, the deployment record with it
+	if code, err := b.moveOwner(st, body.Tile, body.To, b.adopts(p)); err != nil { // SetOwner, the deployment record with it
 		server.WriteError(w, code, err.Error())
 		return
 	}

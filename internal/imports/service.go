@@ -32,7 +32,6 @@ const (
 	maxRemote = 4                // remote calls (ls-remote, fetch) at once
 	shareFor  = 30 * time.Second // a check's answer serves the requests this soon after it
 	maxSleep  = time.Hour        // the loop looks at the records at least this often
-	retryWait = time.Hour        // after a remote error confirming or fetching a version
 )
 
 // Config is what a Service is made of.
@@ -95,7 +94,6 @@ type tileRun struct {
 	checking   *flight     // a check under way
 	last       *flight     // the check that ended last
 	installing *installRun // an install under way
-	retryAt    time.Time   // a remote error: a waiting version is tried again then
 	alert      string      // the alert last set, "" none
 	synced     bool        // the alert was set since the service started
 }
@@ -297,8 +295,12 @@ func (s *Service) pass() time.Time {
 		st := s.scheduled(it, pol, now)
 		s.mu.Lock()
 		tr := s.runLocked(it.Tile)
-		busy, retry, synced := tr.busy(), tr.retryAt, tr.synced
+		busy, synced := tr.busy(), tr.synced
 		s.mu.Unlock()
+		var retry time.Time // fetching failed: nothing is fetched for the tile before (State.Fetch)
+		if st.Fetch != nil {
+			retry = st.Fetch.Next
+		}
 		if !synced { // the alerts live in memory: set them again after a start
 			s.retell(it.Tile)
 		}
@@ -540,12 +542,59 @@ func (s *Service) policy(it deployments.ImportedTile) Policy {
 	return p
 }
 
-// setRetry marks when a waiting version of tile is tried again after a
-// remote error (zero: clear).
-func (s *Service) setRetry(tile string, at time.Time) {
-	s.mu.Lock()
-	s.runLocked(tile).retryAt = at
-	s.mu.Unlock()
+// fetchFailed counts a fetch for it that didn't go through — the version
+// couldn't be fetched or confirmed, or the store refused what was fetched —
+// and sets when xbind next fetches for the tile by itself (State.Fetch): an
+// hour on, four more, then the tile's regular instant. → that time.
+func (s *Service) fetchFailed(it deployments.ImportedTile, why string) time.Time {
+	now := s.clock.Now()
+	p := s.policy(it)
+	var next time.Time
+	_, _, _ = s.mutate(it.Tile, &it.Import, func(_ deployments.ImportedTile, st *State) bool {
+		f := st.Fetch
+		if f == nil {
+			f = &Fetch{}
+			st.Fetch = f
+		}
+		f.Failures++
+		f.Next = RetryAt(now, f.Failures, p.Every, s.WorkspaceID(), it.Tile)
+		f.Error = why
+		next = f.Next
+		return true
+	})
+	return next
+}
+
+// fetchOK ends the tile's backing off: a fetch went through.
+func (s *Service) fetchOK(it deployments.ImportedTile) {
+	_, _, _ = s.mutate(it.Tile, &it.Import, func(_ deployments.ImportedTile, st *State) bool {
+		if st.Fetch == nil {
+			return false
+		}
+		st.Fetch = nil
+		return true
+	})
+}
+
+// dropStage removes tile's stage after a fetch whose result nothing will
+// use: a stage is a cache of versions that were installed or wait for a
+// person, and a version the store refuses is neither.
+func (s *Service) dropStage(tile string) {
+	if err := s.cfg.Remote.RemoveStage(util.TileKey(tile)); err != nil {
+		s.log.Warn("imports: can't remove a stage", "tile", tile, "err", err)
+	}
+}
+
+// inWords is how long until at, as a sentence ends: "in an hour", "in 4
+// hours", "at its next check, in 19 hours".
+func inWords(now, at time.Time) string {
+	h := int(at.Sub(now).Round(time.Hour) / time.Hour)
+	switch {
+	case h <= 1:
+		return "in an hour"
+	default:
+		return fmt.Sprintf("in %d hours", h)
+	}
 }
 
 func (s *Service) publish(tile, op string, data map[string]any) {
@@ -570,6 +619,21 @@ func (s *Service) remote(ctx context.Context, f func() error) error {
 	}
 	defer func() { <-s.sem }()
 	return f()
+}
+
+// DialSlot takes one of the service's remote slots for a git conversation
+// the service doesn't make itself — a person's look at a source, an import's
+// first fetch — so that xbind as a whole talks to at most maxRemote
+// repositories at once, the checks and installs included. release gives it
+// back; an error is ctx's.
+func (s *Service) DialSlot(ctx context.Context) (release func(), err error) {
+	select {
+	case s.sem <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	var once sync.Once
+	return func() { once.Do(func() { <-s.sem }) }, nil
 }
 
 func (s *Service) heads(ctx context.Context, src gitsrc.Source) (h gitsrc.Heads, err error) {

@@ -131,6 +131,16 @@ func (b *Broker) apiGitRemoteInfo(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, "provide a git URL (https://…, git@…:…, ssh://…)")
 		return
 	}
+	// A GET that dials: never one a browser was made to send, and counted
+	// and bounded as every dial a person makes (dialgate.go, D293).
+	if !ownRequest(w, r) {
+		return
+	}
+	done, ok := b.dialFor(w, r)
+	if !ok {
+		return
+	}
+	defer done()
 	defaultBranch, tags, err := remoteInfo(r.Context(), url)
 	if errors.Is(err, confine.ErrOutputCap) {
 		server.WriteError(w, http.StatusBadGateway, "the repo lists more tags than can be shown: "+firstLine(err.Error()))

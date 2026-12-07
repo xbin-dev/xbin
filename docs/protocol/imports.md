@@ -49,10 +49,19 @@ GET    /imports/resolve            whoever may create a tile. ?source=<text>[&re
                                    view-as session or a preview. Refusals
                                    {error, refusal}: 400 address (not a
                                    repository address), 404 ref (no such branch,
-                                   tag or commit), 404 folder (no such folder at
+                                   tag or commit — and a commit named by its
+                                   id, whole or abbreviated, that the
+                                   repository doesn't publish: no branch or
+                                   tag names it and it isn't among the default
+                                   branch's last 1000 commits, whether or not
+                                   the host would hand it out), 404 folder (no such folder at
                                    that commit), 502 unreachable, 504
                                    unreachable (no answer in time). 501 on an
-                                   xbind without a git source.
+                                   xbind without a git source. A GET that
+                                   dials: see *Routes that dial* below (403
+                                   not-a-page-request, 429 rate-limited, 503
+                                   busy). An empty source dials nothing and
+                                   answers 400 address to anyone who may ask.
 POST   /imports                    same authority as /create on the resolved path. body {source, path?,
                                    owner?, follow?: {kind, name?}, policy?:
                                    {mode?, wait?}, dryRun?} → {path, import,
@@ -85,7 +94,8 @@ POST   /imports                    same authority as /create on the resolved pat
                                    while tile deployments are switched off; the
                                    checkpoint caps' 409; /create's 403s. 403 for
                                    a read-only session. 501 on an xbind without
-                                   a git source.
+                                   a git source. 429 rate-limited and 503 busy
+                                   as every route that dials (below).
 GET    /imports                    read on the tile. [?tile=<path>] → {defaults: {mode, wait, every},
                                    items: [{tile, import, state, effective:
                                    {mode, wait, every}, can: {check, update,
@@ -95,7 +105,15 @@ GET    /imports                    read on the tile. [?tile=<path>] → {default
                                    update policy; effective the one in force
                                    for the tile (its own, where set). state is
                                    what xbind last saw of the source: an empty
-                                   object until it has looked. can says what
+                                   object until it has looked; its fetch:
+                                   {failures, next, error} is there while
+                                   fetching the source's versions fails —
+                                   xbind fetches nothing for the tile by
+                                   itself before next (an hour after the
+                                   first failure, four more after the
+                                   second, then the tile's daily instant),
+                                   whatever is published meanwhile; a fetch
+                                   that goes through ends it. can says what
                                    the caller could do: check (ask the source
                                    what it publishes: write on the tile),
                                    update and settings (a tile manager, in
@@ -127,9 +145,16 @@ POST   /imports/check              write on the tile. body {tile, install?} → 
                                    policy: a version whose wait is over
                                    installs (mode auto), its managers are told
                                    (notify). install false only looks: nothing
-                                   is recorded, nothing installs. A person's
-                                   workspace agent only looks, whatever it
-                                   sends. A check that can't reach the
+                                   is recorded, nothing installs. Only a
+                                   person's own session's check (and the
+                                   admin tile's frame under their login)
+                                   applies the policy: a person's workspace
+                                   agent only looks, whatever it sends, and so
+                                   does a tile's own session — a terminal's or
+                                   a coding agent's token, which lives in the
+                                   tile's sandbox — whose answer then carries
+                                   note, the sentence that says so (D293). A
+                                   check that can't reach the
                                    repository is no error: state.check.error
                                    says why. One check per tile at a time; a
                                    second within 30 s gets the first one's
@@ -140,10 +165,19 @@ POST   /imports/update             a tile manager, in their own session. body {t
                                    review: the newest version seen, or to — a
                                    version seen (its tag, its commit or 7+ of
                                    its hex digits), or one the tile ran before
-                                   (a roll back: updates are then held at it;
-                                   the deploy log's import field names them).
+                                   from the source it follows now (a roll
+                                   back: updates are then held at it; the
+                                   deploy log's import field names them — a
+                                   tile that followed another repository
+                                   before can't be rolled back to that one's
+                                   versions).
                                    Any other commit is refused: 400
-                                   unknown-version. expect is the commit main
+                                   unknown-version — and so are hex digits
+                                   that name more than one of those versions:
+                                   send the whole commit id (what GET /imports
+                                   answers) to install the version that was
+                                   looked at; seven digits are no more than a
+                                   convenience. expect is the commit main
                                    runs as the caller saw it: 409 moved when it
                                    runs another now. deploy is the deploy's id
                                    (0: the version's files are the ones main
@@ -157,7 +191,8 @@ POST   /imports/fetch              a tile manager, in their own session. body {t
                                    and record its checkpoint, deploying
                                    nothing: what GET /deployments/diff?to=
                                    compares main with. 400 unknown-version for
-                                   a version not seen.
+                                   a version not seen, and for digits that
+                                   name two of them.
 POST   /imports/settings           a tile manager, in their own session. body {tile, policy?: {mode, wait},
                                    follow?: {kind, name?}, hold?} → the item,
                                    and deploy when a changed follow started an
@@ -166,7 +201,9 @@ POST   /imports/settings           a tile manager, in their own session. body {t
                                    workspace's); a changed follow is checked
                                    first (400 unknown-version when the
                                    repository publishes no such branch or
-                                   tag; nothing changes), then what was seen of
+                                   tag, or — for a pin on a commit id — doesn't
+                                   publish that commit, with what to pin
+                                   instead; nothing changes), then what was seen of
                                    the old one is forgotten and the new head
                                    installs unless updates are held. hold true
                                    holds updates at the version main runs,
@@ -181,15 +218,18 @@ POST   /imports/detach             a tile manager, in their own session. body {t
                                    update is being installed.
 POST   /imports/attach             a tile manager, in their own session. body {tile, source, follow?:
                                    {kind, name?}, policy?: {mode?, wait?},
-                                   dryRun?, expect?, seq?, commit?} — make an existing
+                                   dryRun?, commit?, expect?, seq?} — make an existing
                                    tile follow a repository, in place: its main
                                    runs the source's version from then on and
                                    updates with it; its path, data, secrets,
                                    grants, deployments and files stay (D292).
                                    source, follow and policy are POST
                                    /imports'. dryRun: true answers {dryRun,
-                                   source, version, checkpoint, same, changed?,
-                                   impact, seq, note?, notes}: checkpoint is
+                                   source, version, commit, checkpoint, same,
+                                   changed?, impact, seq, note?, notes}: commit
+                                   is the version's commit id, whole (also
+                                   version.commit) — what the act sends back;
+                                   checkpoint is
                                    the version's (recorded, so GET
                                    /deployments/diff shows what differs — only
                                    named for a tile without deployments); same
@@ -216,16 +256,26 @@ POST   /imports/attach             a tile manager, in their own session. body {t
                                    seeded: {commit: "", at, by} — the tile's
                                    own files, adopted. A deploy that doesn't go
                                    through leaves the tile as it was, a tile
-                                   without deployments included. expect (the
-                                   dry run's checkpoint) and seq refuse an act
-                                   on anything else (409); on a protected
-                                   primary both are required (400). commit
-                                   (the dry run's version.commit) refuses it
-                                   with 409 moved when the source names
-                                   another version now. Refusals
+                                   without deployments included. commit (the
+                                   dry run's, all 40 digits; 400 otherwise) and
+                                   seq bind the act to what was looked at: the
+                                   act installs that commit or nothing — 409
+                                   moved when the repository names another
+                                   version by then (look again), 409 when the
+                                   record's seq moved — and on a protected
+                                   primary both are required (400). expect, the
+                                   dry run's checkpoint id, is still compared
+                                   when sent (409), and is not required: a
+                                   short id, it can't bind a review by itself
+                                   (D293). Refusals
                                    {error, refusal?}: resolve's own; 403 for
                                    anyone but a tile manager in their own
-                                   session, judged before anything dials out;
+                                   session, judged before anything dials out
+                                   and before whether the tile exists (404
+                                   "no such tile" is a manager's answer: a
+                                   caller who couldn't manage a tile at that
+                                   path gets the 403 whether one is there or
+                                   not);
                                    409 imported (it follows a repository
                                    already); 409 for a tile whose primary isn't
                                    main, workspace chrome, a holder of an xbin
@@ -241,6 +291,53 @@ Every act answers 404 `not-imported` for a tile that isn't imported — to
 someone who could have done the act; 403 for anyone else — and 501 on an
 xbind without imported tiles. Errors are `{error, refusal?, docs}`: `error`
 is a sentence for people, `refusal` a word for clients.
+
+### Routes that dial
+
+`GET /imports/resolve`, `POST /imports`, `POST /imports/attach` and the
+older `GET /git/remote-info` ([code.md](/docs/protocol/code.md)) make xbind
+talk to a git host for the caller, against an address the caller chose.
+
+The three imports routes, and every check and install the update service
+makes, reach **public hosts only** unless the workspace setting
+`imports.privateHosts` is true ([workspace.md](/docs/protocol/workspace.md),
+[imported-tiles.md §Which hosts](/docs/imported-tiles.md#which-hosts)): a
+source whose host is the server itself or inside its network answers `502
+{refusal: "unreachable"}` with a sentence that names the host, its address
+and the setting, before anything is dialed. They follow no redirect (`502
+unreachable`, `<address> answers with a redirect: …`), and no `error`
+carries text the far end wrote. `GET /git/remote-info` and `POST
+/git/import` keep the reach they had: whatever the server reaches.
+
+Each of the four is also held to this, after its own authority and before
+anything dials (D293):
+
+- **Whose request it is** (the two GETs). A browser sends a GET by itself —
+  a link on any page, a redirect, a typed address — and that carries the
+  session cookie. So:
+  - a **navigation** is refused, whoever asks (`Sec-Fetch-Mode: navigate`, or
+    `Sec-Fetch-Dest` a document or frame);
+  - a request whose only credential is the **browser's cookie** (a
+    person's session, the root token's cookie) must be this workspace's own
+    page's fetch: `Sec-Fetch-Site: same-origin`. Another site, a sibling
+    host (`same-site`), `none`, and a browser that sends no
+    `Sec-Fetch-Site` at all are refused;
+  - a request with a **credential of its own** — `Authorization: Bearer …`
+    (`bx`, a terminal, the app), a tile frame's token — is judged by its
+    authority alone, with or without Fetch Metadata;
+  - with `--no-auth`, Fetch Metadata that is there must be `same-origin`.
+
+  The refusal is `403 {error, refusal: "not-a-page-request"}`; the sentence
+  says to use the import dialog or `bx import`.
+- **How often.** Per person (their session, their agent's line, a tile's
+  frame they drive — one count; a tile with no person behind it counts as
+  the tile): 12 dials at once, then one more every 5 seconds, and 2 under
+  way together. Past it: `429 {error, refusal: "rate-limited", retryAfter:
+  <seconds>}` with `Retry-After`; the sentence says when to try again.
+- **How many at once, in all.** Every dial takes one of the four slots
+  xbind has for git conversations, shared with the daily checks and the
+  installs. When none comes free in 20 seconds: `503 {error, refusal:
+  "busy", retryAfter: 10}` with `Retry-After`.
 
 ## The import object
 

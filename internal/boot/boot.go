@@ -564,6 +564,7 @@ func (st *State) stepBroker() error {
 	dp := st.Deployments
 	brk.DeploymentHooks = broker.DeploymentHooks{
 		RewriteDeploymentOwner: dp.RewriteDeploymentOwner, ResetDeploymentState: dp.ResetDeploymentState,
+		AdoptDeploymentRecord:   dp.AdoptDeploymentRecord,
 		SetAsideDeploymentState: dp.SetAsideDeploymentState,
 		DeploymentLeftovers:     dp.DeploymentLeftovers, DeploymentCodeRoot: dp.CodeRoot,
 		DeploymentExists: dp.HasDeployment, AddressableDeployments: dp.Addressable,

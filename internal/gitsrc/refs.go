@@ -29,7 +29,7 @@ func (r *Remote) lsRemote(ctx context.Context, url string, symref bool, patterns
 		args = append(args, "--symref")
 	}
 	args = append(append(args, "--", url), patterns...)
-	out, err := r.git(ctx, run{net: true, timeout: lsRemoteTimeout, max: max}, args...)
+	out, err := r.git(ctx, run{net: url, timeout: lsRemoteTimeout, max: max}, args...)
 	if errors.Is(err, confine.ErrOutputCap) {
 		return refs{}, &Error{Kind: ErrUnreachable, err: err,
 			Msg: url + " lists more branches and tags than xbind reads (over " + confine.SizeWords(max) + " from git ls-remote): it can't be imported as it is."}

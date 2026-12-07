@@ -109,8 +109,6 @@ func TestFetchFallbacks(t *testing.T) {
 		{"no commit by id, a tag's commit", gittest.Options{NoByID: true}, tr.c1, "tiles/cal", ""},
 		{"no commit by id, root", gittest.Options{NoByID: true}, behind, "", refBranch},
 		{"no commit by id nor filter", gittest.Options{NoByID: true, NoFilter: true}, behind, "tiles/cal", refBranch},
-		{"dumb", gittest.Options{Dumb: true}, behind, "tiles/cal", ""},
-		{"dumb, root", gittest.Options{Dumb: true}, behind, "", ""},
 	}
 	carriers := map[string]string{}
 	for i, m := range modes {
@@ -375,5 +373,49 @@ func TestReadFileAndList(t *testing.T) {
 	}
 	if _, err := r.List(ctx(t), st, c, "tiles/../..", 10); err == nil {
 		t.Error("a climbing folder was listed")
+	}
+}
+
+// covers D293 — a host that serves a repository as plain files (git's
+// "dumb" HTTP transport) is refused, with a sentence: git checks nothing of
+// what such a host hands out — a tree with a .git folder in it arrives as
+// it is (the hostile-remote review's probe p1) — so nothing is fetched from
+// one, by any of the ways, and nothing is left behind.
+func TestFetchRefusesAHostThatServesFiles(t *testing.T) {
+	t.Parallel()
+	r, srv := newRemote(t, gittest.Options{})
+	tr := newTileRepo(t, srv, "acme/tiles")
+	old := tr.Commit(t, map[string]string{"tiles/cal/index.html": "<h1>four</h1>\n"}) // no branch or tag names it
+	head := tr.Commit(t, map[string]string{"tiles/cal/index.html": "<h1>five</h1>\n"})
+	srv.Set(gittest.Options{Dumb: true})
+	refused := func(what string, err error) {
+		t.Helper()
+		if !errors.Is(err, ErrUnreachable) || !strings.Contains(err.Error(), "serves its repository as plain files") || !strings.Contains(err.Error(), tr.URL) {
+			t.Errorf("%s from a host that serves files: %v", what, err)
+		}
+		if left := stageLeft(t, r); len(left) != 0 {
+			t.Errorf("%s left %v", what, left)
+		}
+	}
+	for _, folder := range []string{"tiles/cal", ""} {
+		srv.ResetRequests()
+		_, err := r.Fetch(ctx(t), stage(t, r, key1), src(tr.URL, folder, branch("main")), head)
+		refused("a fetch of "+folder, err)
+		for _, q := range srv.Requests() {
+			if strings.Contains(q.Path, "/objects/") {
+				t.Errorf("an object was asked of the host that serves files: %s", q.Path)
+			}
+		}
+	}
+	ok, err := r.Publishes(ctx(t), stage(t, r, key1), src(tr.URL, "tiles/cal", branch("main")), old)
+	if ok {
+		t.Error("Publishes answered yes from a host that serves files")
+	}
+	refused("Publishes", err)
+	_, err = r.Resolve(ctx(t), tr.URL+"@"+old[:9], "")
+	refused("looking a short commit id up", err)
+	// what it lists is still read (one request for a file): the head is the head
+	if ok, err := r.Publishes(ctx(t), stage(t, r, key1), src(tr.URL, "tiles/cal", branch("main")), head); !ok || err != nil {
+		t.Errorf("the head, from the list of refs alone: %v %v", ok, err)
 	}
 }

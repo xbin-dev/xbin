@@ -138,7 +138,13 @@ GET    /git/remote-info            xbin:writer. ?url=<git-url> → {defaultBranc
                                    preview versions before install. 502
                                    "cannot reach the repo: …"; 502 "the repo
                                    lists more tags than can be shown: git
-                                   said more than 64 MiB: stopped".
+                                   said more than 64 MiB: stopped". It dials
+                                   out, so it is held as GET /imports/resolve
+                                   is (protocol/imports.md, *Routes that
+                                   dial*): 403 not-a-page-request for a
+                                   navigation, and for a cookie session
+                                   whose request isn't this workspace's own
+                                   page's fetch; 429 rate-limited; 503 busy.
 POST   /git/import                 same authority as /create on the
                                    resolved path. body {url, path?, ref?,
                                    owner?} — clone a

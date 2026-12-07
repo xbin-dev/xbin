@@ -484,6 +484,7 @@ type imActAnswer struct {
 	imItem
 	Item   *imItem `json:"item"`
 	Deploy int64   `json:"deploy"`
+	Note   string  `json:"note"` // a check that only looked says why (a tile's own session's)
 }
 
 func (ans *imActAnswer) item() imItem {

@@ -26,6 +26,7 @@ func newRemote(t *testing.T, opt gittest.Options) (*Remote, *gittest.Server) {
 	}
 	r := New(t.TempDir())
 	r.SSHDir = filepath.Join(t.TempDir(), "no-ssh")
+	r.PrivateHosts = func() bool { return true } // the test's server is on this machine (net.go)
 	return r, srv
 }
 

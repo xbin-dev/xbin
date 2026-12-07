@@ -17,26 +17,43 @@ import (
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
-// ImportRan is the versions tile's main ran by an install of its import,
-// newest first, each once: the deploy log's ok entries of how import whose
-// checkpoint is still kept (the log keeps 50 entries a deployment, the
-// store the checkpoints of the last 20 ok ones). The version main runs now
-// is among them. Nothing of an inert store is read; nil for a tile that
-// isn't imported.
+// ImportRan is the versions tile's main ran by an install of its import
+// from the source it follows now, newest first, each once: the deploy log's
+// ok entries of how import whose checkpoint is still kept (the log keeps 50
+// entries a deployment, the store the checkpoints of the last 20 ok ones)
+// and was recorded from that source — its spec and folder, as the
+// checkpoint keeps them. A tile that stopped following one repository and
+// follows another has the first one's installs in its log still; they are
+// no versions of the second (D293), whatever its host would hand out. The
+// version main runs now is among them. Nothing of an inert store is read;
+// nil for a tile that isn't imported.
 func (p *Plane) ImportRan(ctx context.Context, tile string) []gitsrc.Version {
 	rec, _ := p.record(tile)
 	if rec == nil || rec.Import == nil {
 		return nil
 	}
-	entries, _ := p.Log(ctx, tile, util.MainDeployment, 200, 0)
 	var out []gitsrc.Version
 	seen := map[string]bool{}
-	for _, e := range entries {
-		if e.How != checkpoint.HowImport || e.Result != checkpoint.LogOK || e.Import == nil || seen[e.Import.Commit] {
+	for i, a := range p.attempts(ctx, tile, util.MainDeployment) {
+		if i == 200 {
+			break
+		}
+		p.q.mu.Lock()
+		how, result, tree := a.How, a.Result, a.Tree
+		p.q.mu.Unlock()
+		if how != checkpoint.HowImport || result != checkpoint.LogOK || tree == "" {
 			continue
 		}
-		seen[e.Import.Commit] = true
-		out = append(out, *e.Import)
+		cp, err := p.store().Get(ctx, tile, tree)
+		if err != nil || cp.Import == nil {
+			continue
+		}
+		f := cp.Import
+		if f.Source != rec.Import.Spec || f.Folder != rec.Import.Folder || seen[f.Commit] {
+			continue
+		}
+		seen[f.Commit] = true
+		out = append(out, gitsrc.Version{Commit: f.Commit, Tag: f.Tag, Subject: f.Subject})
 	}
 	return out
 }

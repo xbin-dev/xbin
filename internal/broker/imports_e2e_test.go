@@ -78,6 +78,7 @@ func newE2EOn(t *testing.T, b *Broker, st *users.Store, dp *deployments.Plane) *
 	gittest.HTTPBackend(t)
 	x := &e2e{t: t, b: b, st: st, dp: dp, clk: importstest.NewClock(e2eStart), pushes: &pushTape{}}
 	x.src = gitsrc.New(b.Reg.Root)
+	x.src.PrivateHosts = func() bool { return true } // the test's repository is served from this machine (gitsrc net.go)
 	b.ImportSource = x.src
 	x.set = wssettings.New(filepath.Join(b.Reg.Root, "data", "workspace-settings.json"))
 	b.SetPartitionPush(x.pushes.push)

@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/events"
@@ -254,17 +255,28 @@ func (p *Plane) importGone(tile string) {
 	}
 }
 
+// importStageWait is how long removing a stage waits for the operation
+// that holds it (a fetch under way). A var for the tests.
+var importStageWait = time.Minute
+
 // dropImportStage removes tile's stage: with the import, and after a purge,
-// whose checkpoint's content must not stay fetchable from it.
+// whose checkpoint's content must not stay fetchable from it. As the source
+// removes one (gitsrc.Remote.RemoveStage): under the stage's lock, moved
+// aside and then removed, never from under an operation that is fetching
+// into it (D293). One that stays held past importStageWait is left, with a
+// warning: it is a cache, removed by the next operation on it that fails or
+// the next removal.
 func (p *Plane) dropImportStage(tile string) {
 	if p.Root == "" {
 		return
 	}
-	stage := ImportStage(p.Root, tile).Dir
-	if err := os.RemoveAll(stage); err != nil {
+	st := ImportStage(p.Root, tile)
+	ctx, cancel := context.WithTimeout(context.Background(), importStageWait)
+	defer cancel()
+	if err := gitsrc.New(p.Root).RemoveStage(ctx, st); err != nil {
 		warn("removing an import's stage", tile, err)
 	}
-	_ = os.Remove(filepath.Dir(stage)) // .xbin/imports, only when empty
+	_ = os.Remove(filepath.Dir(st.Dir)) // .xbin/imports, only when empty
 }
 
 // importLeftovers lists what is kept for an import at path that a new tile

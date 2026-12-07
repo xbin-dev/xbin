@@ -12,9 +12,11 @@ package main
 // folder, for a folder import) and pushes the result with the person's own
 // git and credentials. With --new-folder it does the same for a tile that
 // isn't imported: its whole history becomes a new folder of a repository
-// (importupstream_newfolder.go). The daemon is not involved: no API call,
-// nothing read from xbind (importupstream_git.go has the git side,
-// importupstream_pr.go the addresses).
+// (importupstream_newfolder.go). The daemon does none of it; it is asked one
+// thing when it is in reach — what the tile follows — because where the
+// commits go is otherwise a commit's word (importupstream_trust.go has what
+// is trusted, importupstream_git.go the git side, importupstream_pr.go the
+// addresses).
 
 import (
 	"bufio"
@@ -70,7 +72,7 @@ func runImportUpstream(args []string) int {
 		return exitFailed
 	}
 	e := upstreamEnv{dir: dir, tile: os.Getenv("XBIN_COMPONENT"), out: os.Stdout, err: os.Stderr, in: os.Stdin,
-		terminal: term.IsTerminal(int(os.Stdin.Fd()))}
+		terminal: term.IsTerminal(int(os.Stdin.Fd())), record: upAskRecord}
 	if !e.terminal {
 		// no one to answer a prompt: git fails at once where it would ask
 		e.env = append(e.env, "GIT_TERMINAL_PROMPT=0")
@@ -87,6 +89,9 @@ type upstreamEnv struct {
 	out, err io.Writer
 	in       io.Reader
 	terminal bool // stdin is a terminal: a person can answer [y/N]
+	// record asks xbind what tile follows; ok is false when xbind can't be
+	// asked or doesn't say. nil: nobody to ask.
+	record func(tile string) (rec upRecord, ok bool)
 }
 
 func (e upstreamEnv) exit(err error) int {
@@ -226,7 +231,7 @@ func importUpstream(ctx context.Context, e upstreamEnv, args []string) error {
 		}
 		return upFail(exitFailed, "this work tree has no commits, so it wasn't made from an import: bx import upstream sends the commits made in an imported tile's work tree since its version")
 	}
-	base, imported, err := g.findImport(e.dir)
+	base, passed, imported, err := g.findImport(e.dir)
 	if err != nil {
 		return err
 	}
@@ -234,7 +239,11 @@ func importUpstream(ctx context.Context, e upstreamEnv, args []string) error {
 		return upNewFolder(ctx, e, o, g, info, base, imported)
 	}
 	if !imported {
-		return upFail(exitFailed, "this work tree wasn't made from an import: none of its commits is an import commit (xbind writes one, with an %s trailer, when it fills an imported tile's work tree). To put this tile's code into a repository as a new folder, run bx import upstream --new-folder <folder> --to <address>", upTrailerCommit)
+		also := ""
+		if len(passed) > 0 {
+			also = fmt.Sprintf(" (%s carries an import's trailers, but its history doesn't lead back through import commits alone: it isn't one xbind made)", upShort(passed[0].id))
+		}
+		return upFail(exitFailed, "this work tree wasn't made from an import: none of its commits is an import commit (xbind writes one, with an %s trailer, when it fills an imported tile's work tree)%s. To put this tile's code into a repository as a new folder, run bx import upstream --new-folder <folder> --to <address>", upTrailerCommit, also)
 	}
 	src, srcShow, err := sourceAddress(base.source, base.folder)
 	if err != nil {
@@ -259,11 +268,24 @@ func importUpstream(ctx context.Context, e upstreamEnv, args []string) error {
 		return upFail(exitFailed, "the work tree has uncommitted changes (%s): commit them first, or stash them — they would be left out (--dry-run shows what would be sent without them)", upNames(ws.changed))
 	}
 
-	// Where it goes.
+	// Where it goes: the repository the import commit names, or --to. A
+	// source xbind's record of the tile doesn't confirm is a commit's word
+	// only: it is refused as a destination, and never dialed — the person's
+	// --to is then where the version is read from too.
 	to := src
 	if o.toSet {
 		if to, err = checkPushAddress(o.to, e.dir); err != nil {
 			return usageError("import upstream", "%v", err)
+		}
+	}
+	if !o.patch {
+		confirmed, err := upCheckDestination(e, o, src, srcShow)
+		if err != nil {
+			return err
+		}
+		if !confirmed {
+			fmt.Fprintf(info, "xbind doesn't say this tile follows %s: nothing is read from there, only from %s.\n", upClean(srcShow), upShowAddress(to))
+			src = to
 		}
 	}
 	branch := o.branch
@@ -280,8 +302,12 @@ func importUpstream(ctx context.Context, e upstreamEnv, args []string) error {
 		where = "the folder " + base.folder
 	}
 	fmt.Fprintf(info, "Imported version: %s of %s, %s (import commit %s)\n", upShort(base.commit), srcShow, where, upShort(base.id))
+	upPassedOver(info, passed)
 	plan.print(info, false)
 	upLeftOut(info, ws, false)
+	if !o.patch {
+		fmt.Fprintf(info, "Destination: %s, branch %s\n", upShowAddress(to), branch)
+	}
 
 	// The replay, in a temporary repository that every exit removes.
 	tmp, err := upTempRepo(g, e)
@@ -684,7 +710,7 @@ func upCheckBranch(g *upGit, dir, branch string) error {
 	if err := upCheckBranchName(branch); err != nil {
 		return err
 	}
-	if _, err := g.exec(dir, g.env, nil, "check-ref-format", "refs/heads/"+branch); err != nil {
+	if _, err := g.wt(dir, "check-ref-format", "refs/heads/"+branch); err != nil {
 		if err == upInterrupted {
 			return err
 		}

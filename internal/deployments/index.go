@@ -14,7 +14,9 @@ package deployments
 // can't be read, doesn't parse, breaks an invariant, names a checkpoint the
 // store doesn't hold, or has a newer schema — holds its tile: it fails
 // closed (06-security C7), never onto the work tree, and alone: every other
-// tile boots.
+// tile boots. So does an imported tile's record made for another owner
+// (D288): the record is what keeps other code off its main, and the zero
+// state would run whatever is in the tile's folder.
 
 import (
 	"encoding/json"
@@ -335,6 +337,12 @@ func (x *index) get(tile string) Found {
 		}
 	case s.former != nil && *s.former == cur:
 		// A transfer rewrote the record and the owner store hasn't moved yet.
+	case s.rec.Import != nil:
+		// An imported tile's record is the lock on what its main runs (D288):
+		// ignored, it would hand main to whatever is in the tile's folder. It
+		// holds the tile instead, as a record that can't be used does, until
+		// a workspace admin says whose the tile is (adoptOwner).
+		return Found{State: RecordHeld, Err: &HeldError{Tile: tile, Why: orphanedImportWhy(tile, s.rec, cur)}}
 	default:
 		return Found{State: RecordInert, Err: &InertError{Tile: tile, Why: fmt.Sprintf("it was made for owner %q, and the tile's owner is %q", s.rec.Owner, cur)}}
 	}
@@ -487,9 +495,9 @@ func (x *index) remove(tile string, expect int64) error {
 // then keeps answering to the former owner until the store reports the new
 // one, so no lookup in between finds it inert. Only a record bound to the
 // tile now follows it: none, one held without a trustworthy owner (it
-// doesn't parse, a newer schema), and an inert one stay as they are. A held
-// record that parses keeps its fault and is only re-owned, so the transfer
-// doesn't turn it into the zero state.
+// doesn't parse, a newer schema), and one made for another owner stay as
+// they are. A held record that parses keeps its fault and is only re-owned,
+// so the transfer doesn't turn it into the zero state.
 func (x *index) rewriteOwner(tile, owner string) error {
 	unlock := x.lock(tile)
 	defer unlock()
@@ -499,15 +507,52 @@ func (x *index) rewriteOwner(tile, owner string) error {
 	if s == nil || s.rec == nil || s.schema > 0 {
 		return nil
 	}
-	if f := x.get(tile); f.State == RecordInert || f.State == RecordNone {
-		if f.State == RecordInert && x.owner(tile) == owner {
-			// Already inert, or the owner store moved first: either way the
-			// record isn't adopted (that is an admin's act).
+	cur := x.owner(tile)
+	if !s.boundTo(cur) {
+		if cur == owner {
+			// Already another owner's, or the owner store moved first: either
+			// way the record isn't adopted (that is an admin's act).
 			slog.Warn("deployments: a transfer left the record inert; it must be rewritten before the owner store moves",
 				"tile", tile, "record owner", s.rec.Owner, "owner", owner)
 		}
 		return nil
 	}
+	return x.reown(tile, s, owner, cur)
+}
+
+// adoptOwner binds an imported tile's record that was made for another
+// owner (get holds its tile) to the owner the tile has now: a workspace
+// admin's word that the record is this tile's (D288). It reports whether it
+// adopted one. Every other record stays as it is: one that already binds,
+// and one that isn't an import's — ignored, as ever, until an admin removes
+// it (D119i).
+func (x *index) adoptOwner(tile string) (bool, error) {
+	unlock := x.lock(tile)
+	defer unlock()
+	x.mu.RLock()
+	s := x.tiles[tile]
+	x.mu.RUnlock()
+	if s == nil || s.rec == nil || s.schema > 0 || s.rec.Import == nil {
+		return false, nil
+	}
+	cur := x.owner(tile)
+	if s.boundTo(cur) {
+		return false, nil
+	}
+	slog.Warn("deployments: an admin's transfer adopts an imported tile's record made for another owner",
+		"tile", tile, "record owner", s.rec.Owner, "owner", cur)
+	return true, x.reown(tile, s, cur, cur)
+}
+
+// boundTo reports whether the slot's record is the tile's while the owner
+// store says cur: it names that owner, or a rewrite's former one.
+func (s *slot) boundTo(cur string) bool {
+	return s.rec.Owner == cur || (s.former != nil && *s.former == cur)
+}
+
+// reown writes s's record with owner ref owner; former is the owner the
+// store reports now, accepted until it moves. The caller holds tile's lock.
+func (x *index) reown(tile string, s *slot, owner, former string) error {
 	if s.rec.Owner == owner {
 		return nil
 	}
@@ -519,9 +564,20 @@ func (x *index) rewriteOwner(tile, owner string) error {
 	if err := x.write(tile, next); err != nil {
 		return err
 	}
-	former := x.owner(tile)
 	x.put(tile, &slot{rec: next, held: s.held, former: &former})
 	return nil
+}
+
+// orphanedImportWhy is why an imported tile's record made for another owner
+// holds its tile, and what ends it.
+func orphanedImportWhy(tile string, r *Record, cur string) string {
+	now := "the workspace"
+	if cur != "" {
+		now = fmt.Sprintf("%q", cur)
+	}
+	return fmt.Sprintf("it was made for owner %q, and the tile's owner is %s. %s follows %s, so it is held rather than run from the files in its folder: "+
+		"a workspace admin sets its owner again (bx owner %s --transfer <owner>; the owner it has now will do), and it runs what it followed as before",
+		r.Owner, now, tile, r.Import.Spec, tile)
 }
 
 // fileExists reports whether a record file sits at tile's key.

@@ -4,7 +4,9 @@ package wssettings
 // `imports`, {mode, wait, every}. A tile's own policy (import.policy in its
 // deployment record) overrides mode and wait; every is the workspace's
 // alone. internal/imports applies them, and checks a tile's own values with
-// the same rules (CheckImportMode, ParseImportWait).
+// the same rules (CheckImportMode, ParseImportWait). The key also holds
+// privateHosts (D293), a boolean: whether imported tiles may be fetched
+// from hosts that aren't public (internal/gitsrc net.go). Off unless true.
 //
 // Unlike the switches it is an object. An absent key, or an absent or empty
 // field, is the default. A value that can't be read makes the whole key
@@ -46,7 +48,15 @@ type ImportDefaults struct {
 	Mode  string `json:"mode,omitempty"`
 	Wait  string `json:"wait,omitempty"`
 	Every string `json:"every,omitempty"`
+	// PrivateHosts allows imports from hosts that aren't public: this
+	// server, its own network. As read it is set only when true (absent is
+	// off); in a patch nil leaves it as it is.
+	PrivateHosts *bool `json:"privateHosts,omitempty"`
 }
+
+// AllowsPrivateHosts reports whether imports may be fetched from hosts
+// that aren't public.
+func (i ImportDefaults) AllowsPrivateHosts() bool { return i.PrivateHosts != nil && *i.PrivateHosts }
 
 // DefaultImports is what an absent key means: installed by themselves, at
 // once, checked daily.
@@ -110,7 +120,7 @@ func (p Patch) Validate() error {
 	}
 	i := *p.Imports
 	if i == (ImportDefaults{}) {
-		return errors.New("imports needs at least one of mode, wait and every")
+		return errors.New("imports needs at least one of mode, wait, every and privateHosts")
 	}
 	return i.check(true)
 }
@@ -218,6 +228,15 @@ func readImports(raw map[string]json.RawMessage) (ImportDefaults, string) {
 			*f.dst = v
 		}
 	}
+	if v, ok := obj["privateHosts"]; ok && string(bytes.TrimSpace(v)) != "null" {
+		var allow bool
+		if err := json.Unmarshal(v, &allow); err != nil {
+			return importsFailSafe(), fmt.Sprintf("imports.privateHosts is %s, not true or false", clip(string(v)))
+		}
+		if allow {
+			out.PrivateHosts = &allow
+		}
+	}
 	return out.normalize(), ""
 }
 
@@ -238,6 +257,14 @@ func mergeImports(cur json.RawMessage, p ImportDefaults) (json.RawMessage, Impor
 			obj[key], _ = json.Marshal(v)
 		} else if _, why := importField(obj, key); why != "" {
 			delete(obj, key)
+		}
+	}
+	if p.PrivateHosts != nil {
+		obj["privateHosts"], _ = json.Marshal(*p.PrivateHosts)
+	} else if v, ok := obj["privateHosts"]; ok {
+		var allow bool
+		if json.Unmarshal(v, &allow) != nil && string(bytes.TrimSpace(v)) != "null" {
+			delete(obj, "privateHosts") // a value that can't be read goes, as the other fields' do
 		}
 	}
 	b, err := json.Marshal(obj)

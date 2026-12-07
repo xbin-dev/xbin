@@ -61,7 +61,15 @@ What you type is the **source**, in one of these forms:
 What follows the `@` decides what the import follows: a branch follows that
 branch; a tag, or a commit, pins it there; `@latest` follows the
 repository's version tags, and `@calendar-v*` the version tags with that
-prefix. **Without an `@` it follows the version tags when the repository
+prefix. **A commit you pin must be one the repository publishes**: a branch
+or a tag names it, or it is among the last 1000 commits of the default
+branch. A host hands out more commits by id than that — on GitHub every
+commit of a repository's forks and every pull request's head can be fetched
+through the repository's own address — and those are nobody's release, so
+they are refused: `<source> doesn't publish commit 3f2a1c9: no branch or tag
+names it, and it isn't in the last 1000 commits of main. Pin a tag or a
+commit of main, or follow the branch it is on.` A pinned commit that is
+later force-pushed away keeps running; a check then says the same sentence. **Without an `@` it follows the version tags when the repository
 has any for that folder, else its default branch** — a release is a tag,
 so a CI pipeline can run on the branch and nothing is installed until a
 release is tagged.
@@ -124,6 +132,16 @@ how it updates.
 - An `xbin.json`, or an `index.html`, at the folder you name (the
   repository's root when you name none). Nothing is required at the
   repository's root, so one repository can hold many tiles.
+- The folder is one git itself could have written, and its `xbin.json`,
+  `scope.json` and `native.js` are files, not symbolic links: the tile you
+  are shown before importing must be the tile that runs. A folder that
+  names something twice, lists its entries out of order, holds two names
+  that differ only in case, or a name some file system reads as `.git`
+  (`.GIT`, `git~1`, `.git.`), is refused, saying which.
+- The repository is served by a git server (https, ssh or git). An address
+  that only serves the repository's files (git's "dumb" HTTP — a plain web
+  server, or another xbind's checkpoint address) is refused: nothing checks
+  what such a host hands out.
 - Everything its `uses` name must exist in this workspace: a tile or a
   resource that doesn't is a refusal that says which, not a warning.
 - A folder that holds another tile further down (a nested `xbin.json`) is
@@ -136,6 +154,12 @@ how it updates.
 - The checkpoint caps apply to the folder: 200 000 entries, 2 GiB of
   content, 256 MiB for one file. Only the folder you name counts, not the
   rest of the repository.
+- A fetch may bring 4 GiB at most (twice what a tile may hold: the folder,
+  the commit's other directory listings, a short history where the host
+  needs one). A repository that sends more is cut off there, with `What
+  <address> sends for this version is larger than a tile may be (4 GiB):
+  it can't be imported.` Nothing of a fetch that fails, times out or is
+  refused stays on disk.
 - Git submodules are not brought: a folder that has one is refused, naming
   it. The repository must hold those files itself.
 
@@ -241,8 +265,11 @@ Commit in the work tree and run `bx import upstream` in the tile's
 terminal: it replays your commits onto the repository's own commit your
 work started from, pushes them as a branch with your git credentials, and
 prints where to open the pull request ([bx.md](/docs/bx.md#notes-per-command)).
-xbind is not involved, and nothing reaches `main` until the change is in
-what the import follows and an update installs it.
+xbind does none of it — it is asked only what the tile follows, so that a
+commit in the shared work tree can't send your work to a repository of its
+own choosing: when the two differ, name the destination with `--to`. Nothing
+reaches `main` until the change is in what the import follows and an update
+installs it.
 
 ### Stop following
 
@@ -256,7 +283,9 @@ main** makes it a plain tile again.
   the same way, and the tile keeps following.
 - A folder that was filled, or was the tile's own, is left as it is.
 - `import/main` is no longer served. The import commits in your work tree
-  stay, and `bx import upstream` still finds the repository from them.
+  stay, and `bx import upstream --to <address>` still sends your commits
+  on top of the version they name (the tile follows no repository now, so
+  the destination is yours to name).
 
 ## Making an existing tile follow a repository
 
@@ -270,7 +299,7 @@ curl -s -H "Authorization: Bearer $XBIN_TOKEN" -X POST "$XBIN_URL/api/xbin/impor
      -d '{"tile":"apps/calendar","source":"github.com/acme/tiles/calendar","dryRun":true}'
 # → what main would run instead, and whether it is what main runs now
 curl -s -H "Authorization: Bearer $XBIN_TOKEN" -X POST "$XBIN_URL/api/xbin/imports/attach" \
-     -d '{"tile":"apps/calendar","source":"github.com/acme/tiles/calendar","expect":"c:8c1d2aa","seq":7}'
+     -d '{"tile":"apps/calendar","source":"github.com/acme/tiles/calendar","commit":"8c1d2aa…<all 40 digits>","seq":7}'
 ```
 
 - **Who:** a tile manager (the tile's owner, its organisation's admins, a
@@ -307,9 +336,13 @@ curl -s -H "Authorization: Bearer $XBIN_TOKEN" -X POST "$XBIN_URL/api/xbin/impor
   primary isn't `main`; and what importing refuses (not a tile at the
   folder, a backend on a host that doesn't run tiles isolated, `uses` that
   name nothing here).
-- `expect` (the dry run's `checkpoint`) and `seq` (its `seq`) make the act
-  refuse anything else than what you looked at; on a protected primary
-  they are required.
+- `commit` (the dry run's `commit`, all 40 digits) and `seq` (its `seq`)
+  make the act install exactly what you looked at, or nothing: when the
+  repository names another version by then the answer is `409` `moved`,
+  and you look again. On a protected primary they are required. (`expect`,
+  the dry run's `checkpoint`, is still compared when you send it; it is a
+  short id and doesn't bind the review by itself.) `bx import attach`
+  sends all three.
 
 In the tile window: **Deploy** → *tile-wide* → **Follow a git
 repository…** (offered to tile managers, in their own session). Paste the
@@ -333,10 +366,17 @@ it publishes now — one short question, nothing is downloaded. Each tile is
 asked at a time of day of its own, so a workspace's tiles, and the
 workspaces that import from one repository, don't all ask at once. A
 person with write access can ask at once: **Check for updates** in the
-tile's Deploy panel, or `bx import check`. A pinned tile is never checked
+tile's Deploy panel, or `bx import check` (in their own session: from a
+tile's own terminal, or by a coding agent there, a check only looks and
+installs nothing). A pinned tile is never checked
 by itself (it never updates); a person's check tells what newer version
 tags exist. When the repository can't be reached, xbind tries again in an
-hour, then in four, then at the usual time, and says why on the tile.
+hour, then in four, then at the usual time, and says why on the tile. The
+same when a version can't be **fetched** (the host stops answering half
+way, it sends more than a tile may be, the checkpoint store refuses what
+came): xbind then fetches nothing for that tile by itself until that time,
+whatever the repository publishes meanwhile; a manager's **Update now**
+still tries at once.
 
 **The wait, and its clock.** A newer version is installed once this
 workspace has known of it for the tile's **wait** — none by default, or
@@ -379,9 +419,10 @@ admins and workspace admins, in their own session:
   person;
 - **Roll back** to a version the tile ran before (its deploy log lists
   them). Updates are then **held** there until someone resumes them. A
-  roll back can name only a version this tile ran: a commit the repository
-  never published as a version, even one its host would hand out, is
-  refused;
+  roll back can name only a version this tile ran from the repository it
+  follows now: a commit the repository never published as a version, even
+  one its host would hand out, is refused, and so is a version the tile
+  ran while it followed another repository;
 - **Hold** and **Resume** updates;
 - change the tile's **mode**, **wait** and what it **follows** (a branch,
   the version tags, or a pin). A new choice is checked with the repository
@@ -420,6 +461,52 @@ Nothing is stored in the workspace, and an address with a password in it is
 refused: put the credential in the host's git configuration, never in the
 address.
 
+## Which hosts
+
+**Imported tiles are fetched from public hosts.** xbind dials a source for
+whoever may own a tile, and again every day by itself, from where the
+daemon runs. So, unless a workspace admin says otherwise:
+
+- an `https://`, `http://` or `git://` source whose host is the server
+  itself or inside its network — `localhost`, `10.…`, `172.16–31.…`,
+  `192.168.…`, `169.254.…` (a cloud's metadata address), their IPv6 kin —
+  is refused before anything is dialed: `gitlab.internal (10.1.2.3) is
+  inside this server's own network. Imports are fetched from public hosts:
+  a workspace admin can allow private hosts for imports (the workspace
+  setting imports.privateHosts).`
+- an `ssh` source is fetched with the daemon's own key from the hosts that
+  key was given to — an admin's provisioning — and is refused only when its
+  host is the server itself.
+- a redirect is never followed: a repository that moved is typed again at
+  its new address (`<address> answers with a redirect: …`). The one
+  exception is xbind's own second try of the same address with `.git`,
+  which GitLab redirects to.
+- what the far end says is not shown: a server's own message (git prints
+  it as `remote: …`) is left out of every sentence and every record.
+
+**To import from a host on your own network**, an admin sets the workspace
+setting `imports.privateHosts`:
+
+```sh
+curl -s -H "Authorization: Bearer $XBIN_TOKEN" -X PUT "$XBIN_URL/api/xbin/workspace-settings" \
+     -d '{"imports":{"privateHosts":true}}'
+```
+
+It applies to every import of the workspace, at once; turning it off again
+makes the daily check of an import from such a host fail with the sentence
+above (the tile keeps running what it runs).
+
+How strong the default is depends on how xbind runs. With `--isolate`, the
+git that talks to an https, http or git source runs in a sandbox whose only
+way out is xbind's relay, which connects to public addresses alone,
+whatever a name resolves to at that moment. Without `--isolate` there is no
+sandbox: xbind resolves the host first and refuses it when any of its
+addresses isn't public, and that is all — a name that answers differently a
+moment later gets through. Run xbind isolated where this matters.
+
+The Tile Manager's older one-time clone (`POST /git/import`, `GET
+/git/remote-info`) is unchanged: it reaches whatever the server reaches.
+
 ## Backups, removal and other xbinds
 
 - **A backup** of an imported tile carries its deployment record, the
@@ -436,7 +523,22 @@ address.
 - **Removing** it is removing its (empty) directory, as for any tile. Its
   record and stored code stay as leftovers of the path, which an admin
   creates over.
-- **A transfer** (`bx owner --transfer`) keeps the import.
+- **A transfer** (`bx owner --transfer`) keeps the import, and so does
+  deleting the account that owns the tile: it becomes the workspace's and
+  keeps following its repository.
+- **A record that names another owner than the tile has** — the owner
+  store changed while xbind wasn't the one changing it (an older xbind
+  deleted the account, a `users.json` put back from a copy) — **holds the
+  tile**: it serves nothing and takes no change, and its pages answer `503`
+  with `<tile>'s deployment record can't be used: it was made for owner
+  "user:ana", and the tile's owner is the workspace. <tile> follows
+  <source>, so it is held rather than run from the files in its folder: …`.
+  It is never run from its folder instead: the record is what keeps other
+  code off `main`. A workspace admin ends the hold by setting the tile's
+  owner again — `bx owner <tile> --transfer workspace` (or any owner; the
+  one it has now will do), in their own session or the admin tile — and
+  the tile runs what it followed, as before. A transfer by anyone else
+  leaves it held.
 - **An xbind that predates imported tiles** (it has tile deployments, and
   doesn't know `import`) keeps the record as it is and treats the tile as
   any tile whose `main` is pinned: it keeps serving the version it ran. It

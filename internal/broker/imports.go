@@ -170,6 +170,13 @@ func sourceErr(w http.ResponseWriter, err error) {
 
 func sourceRefusal(err error) (status int, refusal, msg string) {
 	msg = firstLine(err.Error())
+	var se *gitsrc.Error
+	if errors.As(err, &se) { // a sentence written for people: whole, never cut mid-way
+		msg, _, _ = strings.Cut(se.Msg, "\n")
+		if len(msg) > 800 {
+			msg = strings.ToValidUTF8(msg[:800], "") + "…"
+		}
+	}
 	switch {
 	case errors.Is(err, gitsrc.ErrAddress):
 		return http.StatusBadRequest, "address", msg
@@ -255,7 +262,15 @@ func (b *Broker) readStage(ctx context.Context, st gitsrc.Stage) (stageTile, err
 			out.manifest = registry.Manifest{}
 		}
 	case out.hasManifest:
-		out.notes = append(out.notes, "Its xbin.json is a link: it is read when the tile is imported.")
+		// what runs a tile follows the link to another file of the tree: the
+		// tile shown here must be the one that runs, so it is no tile to
+		// import (the checkpoint store refuses it too, admit_trees.go)
+		out.manifestErr = "xbin.json is a symbolic link, and a tile's xbin.json must be a file"
+	}
+	for _, name := range []string{"scope.json", "native.js"} {
+		if mode[name] != "" && !regular(name) && out.manifestErr == "" {
+			out.manifestErr = name + " is a symbolic link, and a tile's " + name + " must be a file"
+		}
 	}
 	if regular("scope.json") {
 		sm := &registry.ScopeManifest{}
@@ -329,9 +344,16 @@ func (b *Broker) tempStage() (gitsrc.Stage, func()) {
 
 // removeStage removes a stage this broker's own fetch made — xbind's own
 // directory, under .xbin/imports — and the directories above it that it
-// leaves empty.
+// leaves empty. Under the stage's lock, as the source removes one: another
+// request's fetch into the same tile's stage is never cut from under it
+// (D293). A stage that isn't one of the workspace's, or stays held, is left.
 func removeStage(dir string) {
-	_ = os.RemoveAll(dir)
+	root := filepath.Dir(filepath.Dir(filepath.Dir(dir))) // <root>/.xbin/imports/<name>.git
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := gitsrc.New(root).RemoveStage(ctx, gitsrc.Stage{Dir: dir}); err != nil {
+		slog.Warn("imports: a stage couldn't be removed", "err", firstLine(err.Error()))
+	}
 	_ = os.Remove(filepath.Dir(dir))               // .xbin/imports, only when empty
 	_ = os.Remove(filepath.Dir(filepath.Dir(dir))) // .xbin, only when empty: never in a workspace that ran
 }
@@ -392,10 +414,18 @@ func (b *Broker) apiImportsResolve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	text := strings.TrimSpace(r.URL.Query().Get("source"))
-	if text == "" {
+	if text == "" { // nothing to dial: answered for anyone who may ask (a page asks this to learn the route is there)
 		importRefusal(w, http.StatusBadRequest, "address", "Type a repository: github.com/owner/repo, or github.com/owner/repo/folder.")
 		return
 	}
+	if !ownRequest(w, r) { // a GET that dials: never one a browser was made to send (dialgate.go)
+		return
+	}
+	done, ok := b.dialFor(w, r)
+	if !ok {
+		return
+	}
+	defer done()
 	ctx := r.Context()
 	res, err := b.ImportSource.Resolve(ctx, text, strings.TrimSpace(r.URL.Query().Get("ref")))
 	if err != nil {
@@ -509,6 +539,11 @@ func (b *Broker) apiImportsCreate(w http.ResponseWriter, r *http.Request) {
 		}
 		defer release()
 	}
+	done, ok := b.dialFor(w, r) // counted and bounded, as every dial a person makes (dialgate.go)
+	if !ok {
+		return
+	}
+	defer done()
 	ctx := r.Context()
 	res, err := b.ImportSource.Resolve(ctx, body.Source, ref)
 	if err != nil {

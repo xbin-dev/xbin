@@ -178,4 +178,12 @@ func TestRemoveStage(t *testing.T) {
 	if strings.Join(left, " ") != key1+".git "+filepath.Base(fresh.Dir) {
 		t.Errorf("left: %v", left)
 	}
+	// at a start nothing runs yet: every temporary stage is a crash's, however
+	// recent (age 0), and a tile's stage is none
+	if err := r.SweepTemp(ctx(t), 0); err != nil {
+		t.Fatal(err)
+	}
+	if left := stageLeft(t, r); len(left) != 1 || left[0] != key1+".git" {
+		t.Errorf("after the sweep of a start: %v", left)
+	}
 }

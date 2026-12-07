@@ -12,6 +12,128 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-07
 
+- **Imported tiles, and every tile with deployments: what two security
+  reviews changed** (D293; [imported-tiles.md](/docs/imported-tiles.md),
+  [protocol/imports.md](/docs/protocol/imports.md)).
+  - **Deleting an account keeps its tiles' deployments.** `DELETE
+    /users/<id>` now carries each orphaned tile's deployment record with
+    it, as a transfer does. Before, the record kept naming the deleted
+    owner and was ignored from then on: a pinned or protected primary went
+    back to following its work tree, and an imported tile lost its lock.
+    An imported tile whose record names another owner than the tile has
+    (an owner store changed outside this xbind) is now **held** — `503`
+    with a sentence, never run from its folder — until a workspace admin
+    sets its owner again (`bx owner <tile> --transfer <owner>`).
+  - **A pinned commit must be one the repository publishes.** A commit
+    named by its id (`…@3f2a1c9`, `follow: {"kind": "pin", "name":
+    "<commit>"}`) is accepted only when a branch or a tag names it or it is
+    among the default branch's last 1000 commits; any other is refused
+    (`404 ref` from resolve, `POST /imports` and attach; `400
+    unknown-version` from `POST /imports/settings`) with `<source> doesn't
+    publish commit <7 digits>: … Pin a tag or a commit of <branch>, or
+    follow the branch it is on.` Hosts hand out commits by id that the
+    repository never published (a fork's, a pull request's head): those
+    could be installed and shown as the repository's. A pinned commit that
+    is force-pushed away keeps running, and a person's check says so in
+    `state.check.error`.
+  - **Following a repository installs exactly what its dry run showed.**
+    `POST /imports/attach`'s dry run answers `commit` (the version's whole
+    commit id), and the act takes it back as `commit`: it installs that
+    commit or answers `409` `moved` when the repository names another
+    version by then. **On a protected primary `commit` and `seq` are now
+    what the act requires** (`expect`, the short checkpoint id, is still
+    compared when sent, and no longer enough: `400 … name the commit you
+    reviewed (send commit and seq)`). `bx import attach` sends it.
+    `POST /imports/update` and `/imports/fetch` refuse hex digits that
+    name two versions (`400 unknown-version`): send the whole commit id.
+  - **The routes that make xbind dial a git host answer only their own
+    callers, and are bounded** ([protocol/imports.md §Routes that
+    dial](/docs/protocol/imports.md#routes-that-dial)). `GET
+    /imports/resolve` and **the existing `GET /git/remote-info`** refuse a
+    navigation, and a cookie session whose request isn't this workspace's
+    own page's fetch (`Sec-Fetch-Site: same-origin`): `403`, `refusal:
+    "not-a-page-request"`. A link on any web page could otherwise make a
+    signed-in person's xbind dial a host of its choosing. **A browser
+    that sends no Fetch Metadata (before 2023) can no longer use these two
+    look-ups with its cookie**; `bx`, the app, terminals and tile frames
+    (a credential of their own) are unaffected. Those two, `POST /imports`
+    and `POST /imports/attach` are counted per person (12 at once, one more
+    every 5 s, 2 at a time: `429` + `Retry-After`, `refusal:
+    "rate-limited"`, `retryAfter`) and share the update service's four git
+    conversations (`503`, `refusal: "busy"`, when none is free in 20 s).
+  - **A roll back names a version the tile ran from the repository it
+    follows now.** A tile that stopped following one repository and follows
+    another could be rolled back to the first one's commits (`400
+    unknown-version` now).
+  - **Filling an imported tile's folder is all or nothing.** When someone
+    writes a name into the folder while it is being filled, the fill takes
+    back what it had written and answers `409` `not-empty` naming what is
+    there; before, it left half the files and a `.xbin-seed-…` directory
+    behind, and every later fill and stop-following was refused.
+  - **A check from a tile's own session only looks.** `POST
+    /imports/check` applied the update policy for the tile's own terminal
+    and coding-agent tokens too, so a session inside the tile's sandbox
+    could make `main` install an update at a moment of its choosing. It now
+    looks only, as a person's workspace agent's does, and its answer
+    carries `note` saying so; `bx import check` in a tile's terminal prints
+    it. A person's own session, and the admin tile under their login, apply
+    the policy as before. `POST /imports/attach` answers `403` before `404`:
+    someone who couldn't manage a tile at a path no longer learns from it
+    whether one exists.
+  - **A repository can't fill the disk.** One fetch brings at most 4 GiB
+    (twice what a tile may hold) and is cut off there (`… is larger than a
+    tile may be (4 GiB)`); a fetch that fails, is killed at its time
+    limit, or whose version the checkpoint store refuses leaves nothing in
+    `.xbin/imports` (it left the half-received pack, for ever); and a tile
+    whose versions can't be fetched backs off — an hour, four more, then
+    once a day (`state.fetch: {failures, next, error}` in `GET /imports`)
+    — instead of fetching every hour. Where cgroups are on, the git that
+    talks to a repository runs under a 2 GiB memory and a 256-process cap.
+  - **The tile you are shown is the tile that runs.** An imported version
+    is refused (checkpoint refusal `tree-hygiene`, `400 not-a-tile` from
+    resolve's `notATile`, `POST /imports` and attach) when its folder is
+    one git's own tools never write — a name twice, entries out of order,
+    a name holding `/`, names that differ only in case, a name a file
+    system reads as `.git` — or when its `xbin.json`, `scope.json` or
+    `native.js` is a symbolic link: the manifest read to show a tile and
+    the one read to run it could be different files. **A repository
+    served as plain files ("dumb" HTTP) is no longer imported**: `502
+    unreachable`, `<address> serves its repository as plain files, not
+    through a git server: …`.
+  - **BEHAVIOUR CHANGE (imported tiles, unreleased until today): imports
+    are fetched from public hosts only, unless an admin allows private
+    ones** ([imported-tiles.md §Which
+    hosts](/docs/imported-tiles.md#which-hosts)). A source whose host is
+    the server itself or inside its network (loopback, private and
+    link-local ranges) is refused with `502 unreachable` and `<host> is
+    inside this server's own network. Imports are fetched from public
+    hosts: a workspace admin can allow private hosts for imports (the
+    workspace setting imports.privateHosts).` — by `GET /imports/resolve`,
+    `POST /imports`, attach, and at an import's daily check. **New
+    workspace setting** `imports.privateHosts` (`PUT /workspace-settings
+    {"imports": {"privateHosts": true}}`, admin; shown in `GET` only when
+    true). With `--isolate` the default is enforced by the network (the
+    sandbox's relay reaches public addresses alone); without it, by
+    resolving the host first, which is weaker. An ssh source is refused
+    only when it names the server itself. No redirect is followed any
+    more (`<address> answers with a redirect: …`; the same address with
+    `.git` is tried once), and a server's own error text (git's `remote:`
+    lines) is never shown or recorded. `POST /git/import` and `GET
+    /git/remote-info` reach what they reached.
+  - **`bx import upstream` checks where it pushes** ([bx.md](/docs/bx.md#notes-per-command)).
+    It asks xbind what the tile follows (`GET /imports?tile=`; skipped
+    when xbind isn't in reach) and, **when the work tree's import commit
+    names another repository — or the tile follows none any more —
+    refuses with exit 3 until the destination is named with `--to`, even
+    with `--yes`**. The destination is printed before every push
+    (`Destination: <address>, branch <name>`). A commit that only carries
+    the import trailers is no longer taken for an import commit (it must
+    have at most one parent and lead back through import commits alone),
+    and nothing a shared work tree's `.git/config` names — a file-system
+    monitor, hooks, content filters — runs as the person sending.
+  - Smaller: an import's stage is removed under its lock; a direct tool
+    run ended at its output bound ends what it started; every temporary
+    stage is swept when xbind starts.
 - **Imported tiles: a tile whose code comes from a git repository**
   (D288, [imported-tiles.md](/docs/imported-tiles.md)). `POST
   /api/xbin/imports {source, path?, owner?, follow?, policy?, dryRun?}`

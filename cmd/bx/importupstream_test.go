@@ -226,9 +226,16 @@ type upResult struct {
 // repository is gone afterwards.
 func runUp(t *testing.T, dir string, answer *string, args ...string) upResult {
 	t.Helper()
+	return runUpAs(t, dir, answer, nil, args...)
+}
+
+// runUpAs is runUp where xbind answers for the tile's record: follows is
+// what record says the tile follows (nil: xbind isn't reachable).
+func runUpAs(t *testing.T, dir string, answer *string, follows func(tile string) (upRecord, bool), args ...string) upResult {
+	t.Helper()
 	var out, errb bytes.Buffer
 	tmp := t.TempDir()
-	e := upstreamEnv{dir: dir, tmp: tmp, tile: "apps/calendar", out: &out, err: &errb, in: strings.NewReader("")}
+	e := upstreamEnv{dir: dir, tmp: tmp, tile: "apps/calendar", out: &out, err: &errb, in: strings.NewReader(""), record: follows}
 	if answer != nil {
 		e.terminal, e.in = true, strings.NewReader(*answer)
 	}
@@ -713,9 +720,9 @@ func TestSourceAddress(t *testing.T) {
 	}
 }
 
-// covers D292 — `bx import upstream` through bx's own dispatch (moreCmds),
-// with its exit codes, asking xbind nothing: a full run against a recording
-// xbind sends it no request.
+// covers D292 D293 — `bx import upstream` through bx's own dispatch
+// (moreCmds), with its exit codes. xbind is asked one thing, and only by a
+// run that would dial a repository: what the tile follows (a read).
 func TestImportUpstreamCommand(t *testing.T) {
 	f := newUpFixture(t, gittest.Options{})
 	wt, _ := f.seed(t, f.v2, "tiles/calendar")
@@ -761,7 +768,13 @@ func TestImportUpstreamCommand(t *testing.T) {
 			t.Errorf("bx %v: exit %d\n%s", c.args, code, out)
 		}
 	}
-	if reqs := x.take(); len(reqs) > 0 {
-		t.Errorf("bx import upstream asked xbind: %v", reqs)
+	reqs := x.take()
+	for _, q := range reqs {
+		if q != "GET /api/xbin/imports?tile=apps%2Fcalendar" {
+			t.Errorf("bx import upstream asked xbind: %s", q)
+		}
+	}
+	if len(reqs) != 2 { // the run that wasn't confirmed, and the one that pushed
+		t.Errorf("bx import upstream asked xbind %d times: %v", len(reqs), reqs)
 	}
 }

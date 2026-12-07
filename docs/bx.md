@@ -592,7 +592,10 @@ tag, else its 7-digit commit). The calls are
   import status`** says the same in full, each state with what to do.
 - **`bx import check`** asks the repository now (one `git ls-remote` on
   xbind's side) and applies the policy, so an update that is due may start;
-  bx then waits on it. A check that fails exits 1 with the reason.
+  bx then waits on it. A check that fails exits 1 with the reason. **In a
+  tile's own terminal the check only looks**, and says so: nothing in a
+  tile's sandbox makes its `main` change. Run it with your own credential,
+  or press Check for updates in the tile's window.
 - **`bx import update`** reads the import first and asks `Update apps/cal
   from 3f2a1c9 to 8c1d2aa? [y/N]`, naming the newest version seen (or
   `--to`'s); with nothing newer it says so and sends nothing. It sends the
@@ -686,8 +689,31 @@ your change there and run `bx import upstream` in the tile's terminal:
 - Credentials are your git's — ssh agent, credential helper. bx never
   asks for one, keeps one or puts one on a command line, and refuses an
   address with one in it; without a terminal, git is told not to prompt.
-  It all runs as plain git in your environment: xbind is not asked
-  anything.
+  It all runs as plain git in your environment.
+- **What it takes on trust** (D293). The work tree is shared with the
+  tile's other writers and its agents, and the commits go out with *your*
+  credentials, so:
+  - an import commit is one **as xbind makes them**: it carries the
+    trailers, has at most one parent, and that parent is an import commit
+    too, down to a commit without parents. A commit that merely carries
+    the trailers is one of the commits to send, and the output says so
+    (`Note: 1a2b3c4 … carries an import's trailers … but is not an import
+    commit xbind made`);
+  - the destination is printed before anything is pushed (`Destination:
+    github.com/acme/tiles, branch xbin/calendar`), and checked against
+    what xbind says the tile follows — the one thing xbind is asked (`GET
+    /imports?tile=`, a read). **When the import commit names another
+    repository than the tile follows, or the tile follows none now (after
+    Stop following), nothing is dialed or pushed until you name the
+    destination with `--to`, `--yes` or not** (exit 3; the message gives
+    both addresses). With `--to`, the version is read from there too.
+    When xbind can't be asked — no daemon in reach, an older one — the
+    import commit's word is taken; `--patch`, which dials nothing, never
+    asks;
+  - nothing the work tree's `.git/config` names runs: every git run there
+    has the file-system monitor and hooks off, and `git status` runs
+    without the content filters that file defines (yours, from your own
+    git configuration — git-lfs — stay).
 
 **`bx import upstream --new-folder <folder> --to <address>`** — putting a
 tile that isn't imported into a repository as a new folder (a monorepo's

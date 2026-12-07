@@ -1049,6 +1049,7 @@ that also names `--isolate`), and it never runs the work tree instead.
 | 409 | `checkpoint id <id> is ambiguous in <tile>; use more digits` |
 | 409 | `pinning a backend to a checkpoint needs isolation (--isolate)` |
 | 409 | `<tile>'s deployment record was written by a newer xbind (schema <n>)` — the tile is held: its backends don't start, `/c/` and `/api/` answer 503 with this text, and every write here answers 409 |
+| 409 | `<tile>'s deployment record can't be used: it was made for owner "<ref>", and the tile's owner is <ref or "the workspace">. <tile> follows <source>, so it is held rather than run from the files in its folder: a workspace admin sets its owner again (bx owner <tile> --transfer <owner>; the owner it has now will do), and it runs what it followed as before` — an imported tile whose record names another owner than the tile has: held, as above, until a workspace admin's `POST /owner` for the tile (their own session, or the admin tile's frame under their login), which binds the record to the tile again; anyone else's transfer leaves it held |
 | 409 | `<act> is turned off on this xbind (--tile-deployments=off): it would create or extend deployment state; resuming live reload onto main, removing a deployment, resetting its data and unprotecting still work` |
 | 429 | `<tile> already has a diff running and one waiting; retry shortly` |
 | 504 | `the diff of <tile> took longer than 30 s (narrow it with path or stat)` |

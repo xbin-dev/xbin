@@ -52,6 +52,7 @@ func TestIsolated(t *testing.T) {
 
 	r1 := New(t.TempDir())
 	r1.SSHDir = filepath.Join(t.TempDir(), "no-ssh")
+	r1.PrivateHosts = func() bool { return true } // the test's server is on this machine
 	st := stage(t, r1, key1)
 	got, err := r1.Fetch(ctx(t), st, s, tr.c3)
 	if err != nil {
@@ -82,6 +83,14 @@ func TestIsolated(t *testing.T) {
 		{"serialises", TestStageSerialises},
 		{"after a crash", TestStageAfterCrash},
 		{"remove", TestRemoveStage},
+		{"releases", TestResolveReleases},
+		{"pinned commits", TestPinCommitMustBePublished},
+		{"pinned commits, no commit by id", TestPinCommitNoByID},
+		{"cut off", TestFetchCutOffLeavesNothing},
+		{"a dead holder's leftovers", TestStageLeftoversOfADeadHolder},
+		{"budget", TestFetchBudget},
+		{"the remote's words", TestFetchFallbackIsNotTheRemotesChoice},
+		{"a host that serves files", TestFetchRefusesAHostThatServesFiles},
 	} {
 		t.Run(tc.name, tc.fn)
 	}

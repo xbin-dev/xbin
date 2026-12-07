@@ -11,7 +11,7 @@ package deployments
 // A tile manager's act in their own session, reviewed as a deploy onto a
 // protected primary is: a dry run says what main will run instead and
 // whether the repository's version is identical to what it runs now; the act
-// may name what was reviewed (expect, seq), and on a protected primary must.
+// may name what was reviewed (commit, seq), and on a protected primary must.
 //
 // The act is all or nothing. The version's checkpoint is deployed to main
 // through the usual build, health check and swap (how import), and the
@@ -57,9 +57,13 @@ type ImportAttach struct {
 	// one exists, and needs this only for the dry run of a tile without
 	// deployments, which records nothing to read.
 	Declares *registry.Manifest
-	// Expect is the checkpoint a dry run answered (c:…) and Seq the record's
-	// seq it answered: the act is refused when either moved since (409). On a
-	// protected primary both are required (400).
+	// Commit is the commit a dry run answered, whole, and Seq the record's
+	// seq it answered: the act is refused when the fetched version is another
+	// commit or the record moved since (409). On a protected primary both are
+	// required (400): the commit's id is what binds the act to what was
+	// reviewed. Expect, the checkpoint the dry run answered (c:…), is compared
+	// too when sent; a short id, it binds nothing by itself.
+	Commit string
 	Expect string
 	Seq    *int64
 	DryRun bool
@@ -158,9 +162,19 @@ func (p *Plane) AttachDeploy(tile string, id int64) bool {
 // anything dials out: a tile manager in their own session, on a tile that
 // isn't imported yet, whose primary is main, and that could have the
 // editable deployment an imported tile is changed through. nil when pr may;
-// the errors are *Error.
+// the errors are *Error. Who asks is judged before whether the tile is
+// there: someone who couldn't manage a tile at that path is told so, and
+// nothing of whether one exists (D293).
 func (p *Plane) MayAttachImport(pr auth.Principal, tile string) error {
-	if _, ok := p.component(tile); !ok || tile == "" {
+	if tile == "" {
+		return &Error{Status: http.StatusNotFound, Msg: "no such tile: " + tile}
+	}
+	_, exists := p.component(tile)
+	if !exists {
+		// judged as a tile without deployments is: the authority alone
+		if e := p.authority(pr, acts[OpImportAttach], Subject{Tile: tile, Deployment: util.MainDeployment}); e != nil {
+			return e
+		}
 		return &Error{Status: http.StatusNotFound, Msg: "no such tile: " + tile}
 	}
 	if _, err := p.Authorize(pr, OpImportAttach, p.subjectOf(tile, util.MainDeployment)); err != nil {
@@ -195,7 +209,7 @@ func (p *Plane) attachable(tile string, rec *Record) error {
 // version that can't run here, a record that moved since the dry run, a
 // full queue, and while tile deployments are switched off; 400 for code that
 // isn't a tile, and on a protected primary for an act that doesn't name what
-// was reviewed.
+// was reviewed (the dry run's commit, and its seq).
 func (p *Plane) AttachImport(ctx context.Context, pr auth.Principal, n ImportAttach) (*AttachAnswer, error) {
 	tile, main := n.Tile, util.MainDeployment
 	if p.idx == nil {
@@ -233,8 +247,10 @@ func (p *Plane) AttachImport(ctx context.Context, pr auth.Principal, n ImportAtt
 		return nil, err
 	case !fullTreeID(tree) || !fullTreeID(n.Fetched.Commit):
 		return nil, badRequest(fmt.Sprintf("%s: the fetched version names no full commit and tree (%q, %q)", tile, n.Fetched.Commit, tree))
-	case !n.DryRun && o.rec.ProtectedPrimary && (n.Expect == "" || n.Seq == nil):
-		return nil, unreviewed(tile, "expect")
+	case !n.DryRun && o.rec.ProtectedPrimary && (n.Commit == "" || n.Seq == nil):
+		return nil, badRequest("the primary of " + tile + " is protected: name the commit you reviewed (send commit and seq)")
+	case n.Commit != "" && n.Commit != n.Fetched.Commit:
+		return nil, &Error{Status: http.StatusConflict, Kind: KindState, Msg: fmt.Sprintf("the version changed since you reviewed %s (now %s)", shortCommit(n.Commit), shortCommit(n.Fetched.Commit))}
 	case prefix != "" && !strings.HasPrefix(tree, prefix):
 		return nil, expectMismatch(n.Expect, shortTree(tree))
 	}
@@ -345,6 +361,13 @@ func (p *Plane) AttachImport(ctx context.Context, pr auth.Principal, n ImportAtt
 		p.publishReload(tile, main)
 	}
 	return &AttachAnswer{Deploy: a.ID, Imported: finished()}, nil
+}
+
+func shortCommit(c string) string {
+	if len(c) > 7 {
+		return c[:7]
+	}
+	return c
 }
 
 // attachCode reads the version's checkpoint and judges it as an import is

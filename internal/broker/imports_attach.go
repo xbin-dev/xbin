@@ -4,7 +4,7 @@ package broker
 // broker (D292; docs/imported-tiles.md "Changing an imported tile",
 // docs/protocol/imports.md):
 //
-//	POST /imports/attach {tile, source, follow?, policy?, dryRun?, expect?, seq?}
+//	POST /imports/attach {tile, source, follow?, policy?, dryRun?, commit?, expect?, seq?}
 //	    an existing tile starts following a repository, in place
 //	GET  /imports' workTree
 //	    how a tile's work tree stands to its import
@@ -70,15 +70,15 @@ type attachBody struct {
 	Follow *gitsrc.Follow            `json:"follow"`
 	Policy *deployments.ImportPolicy `json:"policy"`
 	DryRun bool                      `json:"dryRun"`
-	// Expect is the checkpoint the dry run answered and Seq the seq it
-	// answered: the act is refused when either moved since. Required on a
-	// protected primary.
+	// Commit is the commit the dry run answered, whole (its version.commit),
+	// and Seq the seq it answered: the act installs that commit or nothing —
+	// it is refused when the repository names another one by then, or the
+	// record moved. Both are required on a protected primary. Expect, the
+	// dry run's checkpoint id, is still compared when sent; being a short
+	// id, it isn't what the review rests on.
+	Commit string `json:"commit"`
 	Expect string `json:"expect"`
 	Seq    *int64 `json:"seq"`
-	// Commit is the version the dry run answered (its full commit): the act
-	// is refused when the source names another now — a release retagged, a
-	// branch moved — so the tile follows what its manager looked at (D292).
-	Commit string `json:"commit"`
 }
 
 // planeRefusal answers an error of the plane on an imports route: its
@@ -96,13 +96,15 @@ func planeRefusal(w http.ResponseWriter, err error) {
 	importRefusal(w, de.Status, refusal, de.Msg)
 }
 
-// POST /imports/attach {tile, source, follow?, policy?, dryRun?, expect?,
-// seq?, commit?} — make the tile at tile follow a repository, or a folder of one: its
+// POST /imports/attach {tile, source, follow?, policy?, dryRun?, commit?,
+// expect?, seq?} — make the tile at tile follow a repository, or a folder of one: its
 // main runs that code from then on, and updates with it; its path, data,
 // grants, deployments and files stay. Tile managers, in their own session.
 //
-// A dry run answers {dryRun, source, version, checkpoint, same, changed?,
-// impact, seq, note?, notes}: same says whether the version's files are
+// A dry run answers {dryRun, source, version, commit, checkpoint, same,
+// changed?, impact, seq, note?, notes}: commit is the version's commit, whole
+// — what the act sends back to install exactly what was shown; same says
+// whether the version's files are
 // exactly what main runs now (null when that can't be told: a tile without
 // deployments), changed how many files differ. The act answers {deploy,
 // item, notes}: the deploy that puts the version on main (0 when main ran
@@ -120,9 +122,13 @@ func (b *Broker) apiImportsAttach(w http.ResponseWriter, r *http.Request) {
 	body.Source = strings.TrimSpace(body.Source)
 	ref, ferr := followRef(body.Follow)
 	policy, perr := attachPolicy(body.Policy)
+	reviewed := strings.ToLower(strings.TrimSpace(body.Commit))
 	switch {
 	case err != nil || tile == "" || body.Source == "":
-		server.WriteError(w, http.StatusBadRequest, "need {tile, source, follow?, policy?, dryRun?, expect?, seq?}: tile is the tile that follows, source a repository, or a folder in one", importsDocs)
+		server.WriteError(w, http.StatusBadRequest, "need {tile, source, follow?, policy?, dryRun?, commit?, expect?, seq?}: tile is the tile that follows, source a repository, or a folder in one", importsDocs)
+		return
+	case reviewed != "" && !fullCommitID(reviewed):
+		server.WriteError(w, http.StatusBadRequest, "commit is the full commit id the dry run answered (its version.commit, 40 hex digits)", importsDocs)
 		return
 	case ferr != nil:
 		server.WriteError(w, http.StatusBadRequest, ferr.Error(), importsDocs)
@@ -154,6 +160,11 @@ func (b *Broker) apiImportsAttach(w http.ResponseWriter, r *http.Request) {
 	if !b.importsWired(w, true) {
 		return
 	}
+	done, ok := b.dialFor(w, r) // counted and bounded, as every dial a person makes (dialgate.go)
+	if !ok {
+		return
+	}
+	defer done()
 	ctx := r.Context()
 	res, err := b.ImportSource.Resolve(ctx, body.Source, ref)
 	if err != nil {
@@ -166,9 +177,13 @@ func (b *Broker) apiImportsAttach(w http.ResponseWriter, r *http.Request) {
 			map[string]string{gitsrc.FollowBranch: "branch", gitsrc.FollowPin: "tag or commit", gitsrc.FollowTags: "version tags"}[f.Kind], f.Name))
 		return
 	}
-	if c := strings.TrimSpace(body.Commit); c != "" && !body.DryRun && c != res.Version.Commit {
-		importRefusal(w, http.StatusConflict, "moved", fmt.Sprintf("%s names %s now, not the %s you looked at: look at what changes again, then follow it.",
-			src.Spec, shortCommit(res.Version.Commit), shortCommit(c)))
+	// The act installs the commit that was reviewed, or nothing: when the
+	// repository names another one by now, it is looked at again. (The fetch
+	// below then brings exactly that commit; a commit's id covers every byte
+	// of its files, which a short checkpoint id doesn't.)
+	if reviewed != "" && reviewed != res.Version.Commit {
+		importRefusal(w, http.StatusConflict, "moved", fmt.Sprintf("%s names %s now, not %s, which you looked at: look at it again before %s follows it.",
+			src.Spec, deployments.VersionName(res.Version), reviewed[:7], tile))
 		return
 	}
 	// A dry run's version lands in a stage of its own, removed again; the
@@ -212,13 +227,13 @@ func (b *Broker) apiImportsAttach(w http.ResponseWriter, r *http.Request) {
 	}
 	notes := emptyIfNil(append(slices.Clone(fetched.Notes), found.notes...))
 	ans, err := plane.AttachImport(ctx, p, deployments.ImportAttach{Tile: tile, Source: src, Policy: policy, Fetched: fetched, Stage: stage,
-		Declares: &found.manifest, Expect: strings.TrimSpace(body.Expect), Seq: body.Seq, DryRun: body.DryRun})
+		Declares: &found.manifest, Commit: reviewed, Expect: strings.TrimSpace(body.Expect), Seq: body.Seq, DryRun: body.DryRun})
 	if err != nil {
 		planeRefusal(w, err)
 		return
 	}
 	if pv := ans.Preview; pv != nil {
-		out := map[string]any{"dryRun": true, "source": src, "version": fetched.Version, "checkpoint": pv.Checkpoint,
+		out := map[string]any{"dryRun": true, "source": src, "version": fetched.Version, "commit": fetched.Commit, "checkpoint": pv.Checkpoint,
 			"same": pv.Same, "impact": pv.Impact, "seq": pv.Seq, "notes": notes}
 		if pv.Changed != nil {
 			out["changed"] = *pv.Changed
@@ -252,6 +267,11 @@ func (b *Broker) kickImports() {
 	if b.ImportChecker != nil {
 		b.ImportChecker.Kick()
 	}
+}
+
+// fullCommitID: 40 lower-case hex digits.
+func fullCommitID(s string) bool {
+	return len(s) == 40 && strings.Trim(s, "0123456789abcdef") == ""
 }
 
 // attachPolicy checks a requested update policy as POST /imports does.
