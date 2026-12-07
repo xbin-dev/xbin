@@ -9,6 +9,45 @@
 # Build + unpack with hack/build-rootfs.sh (docker build → docker export → dir).
 # Customize by FROM-ing this image and adding layers, then point --rootfs at the
 # unpacked result — there is no -slim/-fat split to maintain (we only overlay).
+
+# OpenSSH's client tools, newer than Ubuntu's (D296): 10.6 is the first with
+# the post-quantum hybrid key type ssh-mldsa44-ed25519 that xbind makes ssh
+# keys of, and no Ubuntu series packages it (2026-12-07: 26.04 has 10.2p1 in
+# -updates, nothing in -backports; the development series has 10.5p1). Built
+# from the release tarball, pinned by the SHA-256 its release notes give
+# (https://www.openssh.com/txt/release-<version>, in base64: `base64 -d |
+# xxd -p -c 64` makes it the hex below; make pins checks the pin is there),
+# in a stage of its own: no compiler or -dev package reaches the image, only
+# the programs under /out. Configured as Ubuntu's own client is where a
+# client cares — /etc/ssh/ssh_config, GSSAPI (the distro's ssh_config turns
+# it on: without it every ssh would warn), libedit for sftp, FIDO security
+# keys — so a config that worked keeps working. Not built: sshd (nothing
+# here serves ssh) and ssh-keysign (host-based login; setuid). The same base
+# as the image's, so the libraries it links are the image's. To bump: both
+# ARGs, from the new release's notes (the final stage checks the version).
+ARG OPENSSH_VERSION=10.6p2
+ARG OPENSSH_SHA256=9ae44872090cf2f06b3cf9ff147e7f16f309671340763ed2f99248398ae29d5b
+FROM docker.io/library/ubuntu:26.04 AS openssh
+ARG OPENSSH_VERSION
+ARG OPENSSH_SHA256
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl build-essential pkg-config \
+      libssl-dev zlib1g-dev libedit-dev libfido2-dev libkrb5-dev
+RUN f="openssh-${OPENSSH_VERSION}.tar.gz" \
+    && { curl -fsSL "https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/$f" -o "/tmp/$f" \
+         || curl -fsSL "https://ftp.openbsd.org/pub/OpenBSD/OpenSSH/portable/$f" -o "/tmp/$f"; } \
+    && echo "${OPENSSH_SHA256}  /tmp/$f" | sha256sum -c - \
+    && tar -C /tmp -xzf "/tmp/$f" \
+    && cd "/tmp/openssh-${OPENSSH_VERSION}" \
+    && ./configure --prefix=/usr/local --sysconfdir=/etc/ssh \
+         --with-kerberos5=/usr --with-libedit --with-security-key-builtin \
+         --with-xauth=/usr/bin/xauth \
+    && make -j"$(nproc)" ssh scp sftp ssh-add ssh-agent ssh-keygen ssh-keyscan ssh-sk-helper ssh-pkcs11-helper \
+    && install -d /out/usr/local/bin /out/usr/local/libexec \
+    && install -s -m 755 ssh scp sftp ssh-add ssh-agent ssh-keygen ssh-keyscan /out/usr/local/bin/ \
+    && install -s -m 755 ssh-sk-helper ssh-pkcs11-helper /out/usr/local/libexec/
+
 FROM docker.io/library/ubuntu:26.04
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -174,6 +213,33 @@ RUN npm install -g playwright@${PLAYWRIGHT_VERSION} @playwright/test@${PLAYWRIGH
 # Ship no build-time .debs or package index lists (the terminal tmpfs mounts
 # start these dirs empty at runtime anyway; keep the image lean).
 RUN apt-get clean && rm -rf /var/cache/apt/archives/* /var/lib/apt/lists/*
+
+# OpenSSH 10.6 (the openssh stage above) is THE ssh here, whatever a PATH
+# says. Ubuntu's openssh-client stays installed: its /etc/ssh/ssh_config and
+# the libraries 10.6 links (GSSAPI, libedit, libfido2) stay as Ubuntu has
+# them, and dpkg keeps knowing who owns /usr/bin/ssh — removed, the next
+# `apt install` in a terminal that pulls it in (git recommends it) would
+# silently put 10.2 back over an unowned file. dpkg diverts its seven client
+# programs to /usr/lib/openssh/distrib/ (on no PATH) and /usr/bin/<tool>
+# links to /usr/local/bin/<tool>: git, terminals, a script that names
+# /usr/bin/ssh and a PATH without /usr/local all reach 10.6, never a 10.2
+# beside it, and an `apt upgrade` in a terminal updates the diverted copies,
+# never the links. Unlike the best-effort steps, this one fails the build:
+# an image whose ssh cannot make the keys xbind chooses must not ship.
+COPY --from=openssh /out/ /
+ARG OPENSSH_VERSION
+RUN mkdir -p /usr/lib/openssh/distrib \
+    && for t in ssh scp sftp ssh-add ssh-agent ssh-keygen ssh-keyscan; do \
+         dpkg-divert --quiet --local --rename --divert "/usr/lib/openssh/distrib/$t" --add "/usr/bin/$t" \
+         && ln -s "/usr/local/bin/$t" "/usr/bin/$t" || exit 1; \
+       done \
+    && { ssh -V 2>&1 | grep -q "^OpenSSH_${OPENSSH_VERSION}," \
+         && /usr/bin/ssh -Q key | grep -qx ssh-mldsa44-ed25519 \
+         && ! ldd /usr/local/bin/ssh /usr/local/bin/scp /usr/local/bin/sftp /usr/local/bin/ssh-add \
+                  /usr/local/bin/ssh-agent /usr/local/bin/ssh-keygen /usr/local/bin/ssh-keyscan \
+                  /usr/local/libexec/ssh-sk-helper /usr/local/libexec/ssh-pkcs11-helper | grep 'not found'; } \
+    || { echo "!! the image's ssh is not a working OpenSSH ${OPENSSH_VERSION} that knows ssh-mldsa44-ed25519: $(ssh -V 2>&1)" >&2; exit 1; } \
+    && echo ">> ssh: $(ssh -V 2>&1)"
 
 # The xbin CLI (built by hack/build-rootfs.sh into the build context).
 COPY bx /usr/local/bin/bx

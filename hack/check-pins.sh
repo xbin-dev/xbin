@@ -20,6 +20,8 @@
 #      `go` directive, since terminals build tiles with it, and is no newer
 #      than install.sh's GO_MIN, since hosts build what terminals made
 #   3. alpine pins agree across hack/build-*.sh and deploy/install.sh
+#   3b. the rootfs's pinned builds: Playwright (the preview browser) and
+#      OpenSSH (version + a SHA-256 the build checks, D296)
 #   4. prebuilt helpers: hack/helpers.sha256 is well-formed, and each helper
 #      group's current key is published for amd64 (the CI arch) — WARN when
 #      not: CI and `make helpers` build that group from source until a
@@ -30,7 +32,8 @@
 #   6. reachability — Alpine APKINDEX (both arches), the pinned Go tarballs,
 #      the Firecracker release + guest kernel tarball + its guest config (D89),
 #      the QEMU tarball + vhost-device-vsock crate of emulated VMs
-#      (installer + rootfs-baked toolchain), the traefik release tarball the
+#      (installer + rootfs-baked toolchain), the rootfs's OpenSSH tarball,
+#      the traefik release tarball the
 #      builtin tile's setup script downloads, and each published helper
 #      set's object in the helpers bucket
 #   4b. gocryptfs's build (it handles the keys of people's homes, D254):
@@ -219,6 +222,18 @@ if [ -n "$pw" ] && grep -q 'playwright@${PLAYWRIGHT_VERSION}' "$repo/docker/root
 else
   fail "docker/rootfs.Dockerfile installs Playwright unpinned — previews render tiles in its Chromium: keep ARG PLAYWRIGHT_VERSION and install playwright@\${PLAYWRIGHT_VERSION}"
 fi
+# The rootfs's ssh (D296): OpenSSH compiled from its release tarball, pinned
+# by version and by the SHA-256 the build checks before it compiles — every
+# sandbox's git and ssh run it, so a tarball that is not the release's never
+# gets built.
+ossh=$(sed -n 's/^ARG OPENSSH_VERSION=\([0-9.]*p[0-9]*\)$/\1/p' "$repo/docker/rootfs.Dockerfile" | head -1)
+# shellcheck disable=SC2016 # the Dockerfile's own ${…}, literally
+if [ -n "$ossh" ] && grep -qE '^ARG OPENSSH_SHA256=[0-9a-f]{64}$' "$repo/docker/rootfs.Dockerfile" \
+   && grep -qF 'echo "${OPENSSH_SHA256}  /tmp/$f" | sha256sum -c -' "$repo/docker/rootfs.Dockerfile"; then
+  ok "rootfs OpenSSH is pinned by version and SHA-256: $ossh"
+else
+  fail "docker/rootfs.Dockerfile builds OpenSSH without a pinned version and a checked SHA-256: keep ARG OPENSSH_VERSION, ARG OPENSSH_SHA256 (64 hex digits, from the release notes) and the sha256sum -c before the build"
+fi
 alp="${pins##*:}"
 ub=$(sed -n 's|^FROM docker.io/library/ubuntu:\([0-9.]*\).*|\1|p' "$repo/docker/rootfs.Dockerfile" | head -1)
 traefik=$(grep -oE 'V=[0-9]+\.[0-9]+\.[0-9]+' "$repo/builtin-tiles/traefik/xbin.json" | head -1 | cut -d= -f2)
@@ -245,6 +260,10 @@ else
       if head_ok "$url"; then ok "Go tarball served: $v ($a)"; else fail "Go tarball unreachable: $url"; fi
     done
   done
+  if [ -n "$ossh" ]; then
+    url="https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-${ossh}.tar.gz"
+    if head_ok "$url"; then ok "OpenSSH tarball served: $ossh"; else fail "OpenSSH tarball unreachable (docker/rootfs.Dockerfile): $url"; fi
+  fi
   if [ -n "$traefik" ]; then
     for a in amd64 arm64; do
       url="https://github.com/traefik/traefik/releases/download/v${traefik}/traefik_v${traefik}_linux_${a}.tar.gz"
