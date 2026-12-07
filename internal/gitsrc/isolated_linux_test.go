@@ -91,6 +91,13 @@ func TestIsolated(t *testing.T) {
 		{"budget", TestFetchBudget},
 		{"the remote's words", TestFetchFallbackIsNotTheRemotesChoice},
 		{"a host that serves files", TestFetchRefusesAHostThatServesFiles},
+		// sign-ins (D296): the key directory bound into the sandbox, the
+		// image's ssh and git
+		{"token sign-in", TestTokenSignInNeverLeaks},
+		{"token stays with its host", TestTokenSignInStaysWithItsHost},
+		{"ssh key sign-in", TestSSHKeySignInRSA},
+		{"ssh host key changed", TestSSHHostKeyChanged},
+		{"ssh key left nowhere", TestSSHKeyLeftNowhere},
 	} {
 		t.Run(tc.name, tc.fn)
 	}

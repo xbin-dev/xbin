@@ -13,7 +13,7 @@ of a row say who may call it.
 ## Imported tiles
 
 ```
-GET    /imports/resolve            whoever may create a tile. ?source=<text>[&ref=<branch|tag|commit|latest>]
+GET    /imports/resolve            whoever may create a tile. ?source=<text>[&ref=<branch|tag|commit|latest>][&signin=<id>]
                                    → {source: {spec, url, folder, follow: {kind, name?}},
                                    defaultBranch, tags: [version tags, newest
                                    first, at most 50], tagPrefix, version: {commit, tag?,
@@ -46,7 +46,11 @@ GET    /imports/resolve            whoever may create a tile. ?source=<text>[&re
                                    dials out (git ls-remote of the source, then
                                    a fetch of that one commit into a directory
                                    of xbind's own, removed again): 403 for a
-                                   view-as session or a preview. Refusals
+                                   view-as session or a preview. signin names
+                                   a draft sign-in of the caller's its runs
+                                   use (*Sign-ins* below; 404 signin for one
+                                   that isn't theirs, 400 signin for one made
+                                   for another host). Refusals
                                    {error, refusal}: 400 address (not a
                                    repository address), 404 ref (no such branch,
                                    tag or commit — and a commit named by its
@@ -56,7 +60,11 @@ GET    /imports/resolve            whoever may create a tile. ?source=<text>[&re
                                    branch's last 1000 commits, whether or not
                                    the host would hand it out), 404 folder (no such folder at
                                    that commit), 502 unreachable, 504
-                                   unreachable (no answer in time). 501 on an
+                                   unreachable (no answer in time), 502
+                                   host-key and 503 signin-unavailable (*Sign-ins*
+                                   below). A refusal of a host carries
+                                   needsSignIn and signin when they apply
+                                   (below). 501 on an
                                    xbind without a git source. A GET that
                                    dials: see *Routes that dial* below (403
                                    not-a-page-request, 429 rate-limited, 503
@@ -64,7 +72,7 @@ GET    /imports/resolve            whoever may create a tile. ?source=<text>[&re
                                    answers 400 address to anyone who may ask.
 POST   /imports                    same authority as /create on the resolved path. body {source, path?,
                                    owner?, follow?: {kind, name?}, policy?:
-                                   {mode?, wait?}, dryRun?} → {path, import,
+                                   {mode?, wait?}, dryRun?, signin?} → {path, import,
                                    pendingGrants: [{from, target, role}], notes,
                                    checkpoint, deploy, owner?} — import the
                                    source as a tile at path (default: resolve's
@@ -80,7 +88,10 @@ POST   /imports                    same authority as /create on the resolved pat
                                    policy is the tile's own update policy: mode
                                    "auto" | "notify" | "" and wait, a duration
                                    ("0s", "24h") or "" — empty takes the
-                                   workspace's. dryRun: true answers {dryRun,
+                                   workspace's. signin: a draft sign-in of the
+                                   caller's, which its runs use and which
+                                   becomes the tile's once it stands
+                                   (*Sign-ins*). dryRun: true answers {dryRun,
                                    path, import, pendingGrants, notes} — what
                                    it would create, every refusal that can be
                                    known without making the tile judged — and
@@ -131,7 +142,11 @@ GET    /imports                    read on the tile. [?tile=<path>] → {default
                                    as it can) — and installing: {commit, tag?,
                                    by, deploy?} while an install runs, and
                                    a pinned import newerTags: [the version
-                                   tags above it a person's check saw].
+                                   tags above it a person's check saw], and
+                                   signin: {id, kind, scope, host, username?,
+                                   keyType?, fingerprint?, canBePostQuantum?}
+                                   when its runs use a sign-in (its own, or
+                                   the workspace's for its address; D296).
                                    effective.error says why the policy reads
                                    notify when a setting can't be read. A
                                    person's workspace agent reads the person's
@@ -202,7 +217,7 @@ POST   /imports/fetch              a tile manager, in their own session. body {t
                                    a version not seen, and for digits that
                                    name two of them.
 POST   /imports/settings           a tile manager, in their own session. body {tile, policy?: {mode, wait},
-                                   follow?: {kind, name?}, hold?} → the item,
+                                   follow?: {kind, name?}, hold?, signin?} → the item,
                                    and deploy when a changed follow started an
                                    install — at least one of them. policy is
                                    the tile's own (an empty field takes the
@@ -219,8 +234,11 @@ POST   /imports/settings           a tile manager, in their own session. body {t
                                    repository at once instead of at the
                                    tile's daily time (a pin isn't checked),
                                    and what waited, or what it finds, may
-                                   install at once. 400 invalid for a mode or wait
-                                   that is no setting.
+                                   install at once. signin: a draft sign-in of
+                                   the caller's for the tile's host becomes the
+                                   tile's (in place of its own of that kind),
+                                   before the rest is done. 400 invalid for a
+                                   mode or wait that is no setting.
 POST   /imports/detach             a tile manager, in their own session. body {tile} → {tile} — stop
                                    following the repository: the tile keeps
                                    running the version it runs, as an ordinary
@@ -229,13 +247,14 @@ POST   /imports/detach             a tile manager, in their own session. body {t
                                    update is being installed.
 POST   /imports/attach             a tile manager, in their own session. body {tile, source, follow?:
                                    {kind, name?}, policy?: {mode?, wait?},
-                                   dryRun?, commit?, expect?, seq?} — make an existing
+                                   dryRun?, commit?, expect?, seq?, signin?} — make an existing
                                    tile follow a repository, in place: its main
                                    runs the source's version from then on and
                                    updates with it; its path, data, secrets,
                                    grants, deployments and files stay (D292).
-                                   source, follow and policy are POST
-                                   /imports'. dryRun: true answers {dryRun,
+                                   source, follow, policy and signin are POST
+                                   /imports' (the act makes the draft the
+                                   tile's). dryRun: true answers {dryRun,
                                    source, version, commit, checkpoint, same,
                                    changed?, impact, seq, note?, notes}: commit
                                    is the version's commit id, whole (also
@@ -312,7 +331,9 @@ routes that look and on the acts alike.
 
 `GET /imports/resolve`, `POST /imports`, `POST /imports/attach` and the
 older `GET /git/remote-info` ([code.md](/docs/protocol/code.md)) make xbind
-talk to a git host for the caller, against an address the caller chose.
+talk to a git host for the caller, against an address the caller chose; so
+do `POST /imports/signins` for an ssh key and `POST
+/imports/signins/{id}/hostkey` (*Sign-ins* below), under the same gate.
 
 The three imports routes, and every check and install the update service
 makes, reach (D293, D295; [imported-tiles.md §Which
@@ -379,6 +400,124 @@ anything dials (D293):
   xbind has for git conversations, shared with the daily checks and the
   installs. When none comes free in 20 seconds: `503 {error, refusal:
   "busy", retryAfter: 10}` with `Retry-After`.
+
+## Sign-ins for private repositories
+
+How xbind proves who it is to a git host for imports (D296; for people:
+[imported-tiles.md §Private repositories](/docs/imported-tiles.md#private-repositories)).
+A sign-in is a **token** (a user name and a token or password, sent over
+https to the host it was made for, nowhere else) or an **ssh** key xbind
+makes. Its scope is the **workspace** (an admin's, for a host and an
+optional path prefix: every import whose repository is under it, by whole
+path segments, uses it — the longest prefix wins), a **tile** (that
+imported tile's runs alone, for its host) or a **draft** (made by whoever
+may import a tile, before the tile exists; usable by its maker alone, by
+id, on `resolve`, `POST /imports`, `attach` and `settings`, which make it
+the tile's; it goes an hour after it was made otherwise). The run decides
+from the address it dials: the draft or tile sign-in it is for when host
+and kind fit, else the workspace's longest prefix, else none (https
+anonymous; ssh with the account's own `~/.ssh` as before). Never over
+`http://` or `git://`, never to another host, never after a redirect.
+
+```
+GET    /imports/signins            the workspace's: admins; ?tile=: who may change the tile's import settings;
+                                   drafts: their maker. [?tile=<path>] →
+                                   {vault: "open"|"sealed"|"locked"|"plaintext",
+                                   signins: [sign-in]} — with tile, that
+                                   tile's; without, the workspace's (for an
+                                   admin) and the caller's own drafts.
+                                   Metadata only; it works while the vault is
+                                   sealed. 403 for a tile's own credential (its
+                                   terminal, a coding agent, its frame — the
+                                   admin tile's frame stands in for its
+                                   person) and a person's workspace agent.
+POST   /imports/signins            by scope: workspace an admin, tile who may change its import settings,
+                                   draft whoever may import a tile. body {kind:
+                                   "token"|"ssh", scope: "workspace"|"tile"|"draft",
+                                   tile?, source? | host?+prefix?, username?,
+                                   secret?, type?} → 201 {signin} — make one. A
+                                   workspace sign-in names a source, or a host
+                                   (host[:port]) and an optional prefix; a
+                                   tile's names its imported tile (its host is
+                                   its source's); a draft names the source it
+                                   is for. kind token: secret is the token or
+                                   password (one line, at most 4096 bytes, no
+                                   control characters), username "" is sent as
+                                   git; the source must be https (400 insecure
+                                   for http:// or git://, 400 kind for ssh).
+                                   kind ssh: send no secret; type is "auto"
+                                   (default), "mldsa44-ed25519" or "rsa4096".
+                                   xbind scans the host's keys and asks which
+                                   key types it accepts (it dials: the gate of
+                                   *Routes that dial*), then makes the key with
+                                   ssh-keygen: post-quantum when this server's
+                                   ssh and the host both take it, else RSA
+                                   4096 with why. The answer carries the
+                                   public key to add at the host, its
+                                   fingerprint and the host keys it trusts.
+                                   The secret travels in this JSON body alone
+                                   (≤ 16 KiB: 413 too-large), is never
+                                   answered, logged or published; a secret,
+                                   token or password in the address is 400
+                                   secret-in-address, and nothing is kept. A
+                                   tile keeps one sign-in of each kind: a new
+                                   one takes the old one's place. 503
+                                   vault-sealed / vault-locked while no secret
+                                   can be kept; 409 too-many past 200
+                                   workspace sign-ins or 20 drafts of one
+                                   person; 409 not-imported for a tile that
+                                   follows no repository.
+DELETE /imports/signins/{id}       as listing it. → {signin} — remove it, whatever the vault's state. One
+                                   the caller may not act on is 404, as one
+                                   that isn't there.
+POST   /imports/signins/{id}/hostkey  as listing it. body {fingerprints?} — an ssh sign-in's host keys:
+                                   xbind scans them (it dials) and answers
+                                   {signin, trusted: [host key], now: [host
+                                   key], same}. With fingerprints — exactly
+                                   the ones of now, which the person compared
+                                   with what the host publishes — the sign-in
+                                   trusts those from then on: {signin}; 409
+                                   moved when the host presents others.
+```
+
+A sign-in, as every answer shows it — never its secret:
+
+```jsonc
+{
+  "id": "sg_0123456789ab", "kind": "ssh",            // | "token"
+  "scope": "tile", "tile": "apps/calendar",          // | "workspace" | "draft"
+  "maker": "user:ana", "host": "codeberg.org", "prefix": "acme/tiles",
+  "username": "ana",                                  // a token's
+  "keyType": "mldsa44-ed25519",                       // an ssh key's: | "rsa4096"
+  "publicKey": "ssh-mldsa44-ed25519 AAAA… xbin-import",
+  "fingerprint": "SHA256:…",
+  "why": "github.com does not accept post-quantum keys yet",   // an RSA key's reason
+  "hostKeys": [{"type": "ssh-ed25519", "fingerprint": "SHA256:…"}],
+  "canBePostQuantum": true,          // the host has since begun to accept the type (asked at most once a day)
+  "createdAt": 1765100000000, "lastUsedAt": 1765100000000,     // Unix milliseconds
+  "expiresAt": 1765103600000,        // a draft's
+  "checkedAt": 1765100000000         // when its host was last asked about post-quantum keys
+}
+```
+
+**What a failed look-up says.** A refusal of a host (`resolve`, `POST
+/imports`, `attach`) gains, when they apply: `needsSignIn: {host, prefix,
+kinds: ["token"] | ["ssh"]}` — git was refused, or found nothing, at a
+host a sign-in could open (a missing and a private repository look the
+same; none for http:// or git://), with the repository's path as `prefix`
+— and `signin: {id, kind, scope, host, username?, keyType?}` when a
+sign-in was sent and refused (an expired or revoked token, a key not added
+at the host yet); the sentence names it by kind and user name or id. A
+host key the sign-in doesn't trust answers `502 {refusal: "host-key"}`: look
+and trust again with `POST /imports/signins/{id}/hostkey`. A sign-in the
+vault holds back (sealed) answers `503 {refusal: "signin-unavailable"}`
+before anything is dialed; for an imported tile's own checks and installs
+it is no failure of the source: no failed check is counted, nothing backs
+off, and `state.fetch.error` says why until an admin unseals.
+
+**The `imports` event** of a tile whose sign-in changed: `signin {signin:
+{id, kind, scope, host, username?, keyType?, fingerprint?} | null, by}`, to
+the tile's write audience; never a secret.
 
 ## The import object
 

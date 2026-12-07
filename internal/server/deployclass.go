@@ -197,6 +197,12 @@ var routeClasses = map[string]RouteClass{
 	"POST /deployments/branch":             DeploymentScoped,
 	"GET /checkpoints/{rest...}":           Neutral, // the fetch remote: refused for instance and frame principals by its handler
 
+	// sign-ins for imports (D296): a person's, from the primary
+	"GET /imports/signins":               PrimaryOnly,
+	"POST /imports/signins":              PrimaryOnly,
+	"DELETE /imports/signins/{id}":       PrimaryOnly,
+	"POST /imports/signins/{id}/hostkey": PrimaryOnly,
+
 	// ---- code: the work tree has no deployment dimension; another tile's
 	// code is reached through the edge policy ----
 	"GET /code/tree":                  Neutral,

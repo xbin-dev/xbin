@@ -103,7 +103,7 @@ func (s *Service) resolve(ctx context.Context, it deployments.ImportedTile, to s
 	rec := it.Import
 	cur := rec.Current
 	if rec.Follow.Kind == gitsrc.FollowPin {
-		h, err := s.heads(ctx, rec.Source)
+		h, err := s.heads(ctx, it.Tile, rec.Source)
 		if err != nil {
 			return Seen{}, false, refuseUnreachable(err, "%s", sentence(remoteSentence(rec.Source, err)))
 		}
@@ -130,7 +130,7 @@ func (s *Service) resolve(ctx context.Context, it deployments.ImportedTile, to s
 		return Seen{}, false, refuse("up-to-date", "%s already runs %s.", it.Tile, Version(cur.Commit, cur.Tag))
 	}
 	// not among what was seen: look now
-	h, herr := s.heads(ctx, rec.Source)
+	h, herr := s.heads(ctx, it.Tile, rec.Source)
 	if herr == nil {
 		now := s.clock.Now()
 		var ob Observation
@@ -334,7 +334,7 @@ func (s *Service) SettingsAs(ctx context.Context, tile, by string, who *auth.Pri
 		src := it.Import.Source
 		src.Follow = *follow
 		var err error
-		if h, err = s.heads(ctx, src); err != nil {
+		if h, err = s.heads(ctx, tile, src); err != nil {
 			if errors.Is(err, gitsrc.ErrUnpublished) { // a commit the host hands out and the repository doesn't publish: what to pin instead
 				return s.item(tile), 0, refuse("unknown-version", "%s", sentence(firstLine(err.Error())))
 			}

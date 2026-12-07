@@ -45,7 +45,7 @@ const importUsage = `  bx import <source> [as <path>] [--follow branch:<name>|ta
                                         (shows what changes first)
                                         Changing commands ask first (--yes without a
                                         terminal) and take --dry-run; all take --json
-` + importHostsUsage + importUpstreamUsage
+` + importHostsUsage + importSignInUsage + importUpstreamUsage
 
 // importSubUsage is each subcommand's usage line ("" is the import itself).
 var importSubUsage = map[string]string{
@@ -153,6 +153,8 @@ func runImport(args []string) error {
 		return importAttach(a)
 	case "hosts":
 		return importHosts(a)
+	case "signin", "key", "signins", "signout", "hostkey": // importsignin.go (D296)
+		return importSignInCmd(a)
 	}
 	return importSource(a)
 }
@@ -170,6 +172,7 @@ type imArgs struct {
 	mode                      string            // notify | auto | default
 	yes, dryRun, json, noWait bool
 	help                      bool
+	trust                     bool // hostkey --trust (D296)
 }
 
 var (
@@ -193,6 +196,9 @@ func (a imArgs) info() io.Writer {
 
 func parseImportArgs(args []string) (imArgs, error) {
 	a := imArgs{vals: map[string]string{}}
+	if err := imSecretFlagRefusal(args); err != nil { // a token never on the command line (D296)
+		return a, err
+	}
 	var given, unknown []string
 	modes := map[string]bool{}
 	for i := 0; i < len(args); i++ {
@@ -237,6 +243,8 @@ func parseImportArgs(args []string) (imArgs, error) {
 				a.json = on
 			case "--no-wait":
 				a.noWait = true
+			case "--trust":
+				a.trust = on
 			default:
 				modes[strings.TrimPrefix(base, "--")] = on
 			}

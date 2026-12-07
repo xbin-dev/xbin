@@ -48,6 +48,33 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     it.
   - **`bx import hosts`**, `bx import hosts add <host>`, `bx import hosts
     remove <host>` (admins).
+
+- **Imports from private repositories: sign-ins the workspace keeps**
+  (D296; [imported-tiles.md §Private repositories](/docs/imported-tiles.md#private-repositories),
+  [protocol](/docs/protocol/imports.md#sign-ins-for-private-repositories)).
+  A sign-in is a user name and a token or password, sent over https to the
+  host it was made for alone, or an ssh key xbind makes — post-quantum
+  (`ssh-mldsa44-ed25519`) when this server's ssh and the host both take it,
+  else RSA 4096 with the reason. Its scope is the workspace (an admin's, for
+  a host and path prefix), one imported tile, or a draft of yours before
+  the tile exists. Secrets are sealed in the workspace vault and never
+  answered, published or logged; every making, removal and use is audited.
+  - New routes: `GET /imports/signins`, `POST /imports/signins`, `DELETE
+    /imports/signins/{id}`, `POST /imports/signins/{id}/hostkey`.
+  - `GET /imports/resolve`, `POST /imports`, `POST /imports/attach` and
+    `POST /imports/settings` take `signin` (a draft of yours; it becomes
+    the tile's). A refusal of a host carries `needsSignIn: {host, prefix,
+    kinds}` when a sign-in could open the repository, and `signin` when one
+    was sent and refused; a changed host key answers `refusal: "host-key"`,
+    a sealed vault `503 signin-unavailable`. `GET /imports` items carry
+    `signin` (metadata). The `imports` event has the op `signin`.
+  - A tile whose sign-in the sealed vault holds back isn't failing: no
+    alert, nothing backs off; `state.fetch.error` says why.
+  - `bx import signin`, `key`, `signins`, `signout`, `hostkey` ([bx.md](/docs/bx.md));
+    `bx` never takes a token on its command line.
+  - The sentences that said to edit `~/.ssh` of the account xbind runs as
+    now offer both ways: a sign-in made here, or that account's own key.
+
 - **Imported tiles in the shell, the tile window and the admin console,
   after the security reviews** (D293; [imported-tiles.md](/docs/imported-tiles.md)).
   - **Allow imports from private hosts** is a switch in the admin console,

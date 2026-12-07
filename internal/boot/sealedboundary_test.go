@@ -114,6 +114,8 @@ func boundaryReqs() map[string][]boundaryReq {
 		"POST /imports/fetch":             {{body: map[string]any{"tile": P, "commit": "8c1d2aa"}}},
 		"POST /imports/settings":          {{body: map[string]any{"tile": P, "hold": true}}},
 		"POST /imports/detach":            {{body: map[string]any{"tile": P}}},
+		"GET /imports/signins":            {{path: "/imports/signins?tile=" + P}},                                               // (D296)
+		"POST /imports/signins":           {{body: map[string]any{"kind": "token", "scope": "tile", "tile": P, "secret": "x"}}}, // (D296)
 		"PUT /iface-instances":            {{body: map[string]any{"component": P, "instances": map[string]string{"a": "/a"}}}},
 		"PUT /ingress-hosts":              {{body: map[string]any{"component": P, "hosts": []string{"a.example.com"}}}},
 		"PUT /chrome":                     {{body: map[string]any{"path": P, "approved": true}}},

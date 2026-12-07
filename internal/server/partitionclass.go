@@ -337,6 +337,12 @@ var partitionClasses = map[string]PartitionClass{
 	"POST /deployments/branch":             PartitionNeutral,
 	"GET /checkpoints/{rest...}":           PartitionNeutral,
 
+	// sign-ins for imports (D296): a workspace matter, made outside a partition
+	"GET /imports/signins":               PartitionNeutral,
+	"POST /imports/signins":              GlobalOnlyRefused,
+	"DELETE /imports/signins/{id}":       GlobalOnlyRefused,
+	"POST /imports/signins/{id}/hostkey": GlobalOnlyRefused,
+
 	// ---- code: one tree for every partition ----
 	"GET /code/tree":                  PartitionNeutral,
 	"GET /code/file":                  PartitionNeutral,

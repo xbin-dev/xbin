@@ -18,13 +18,16 @@ package boot
 import (
 	"context"
 	"log/slog"
+	"path/filepath"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/broker"
 	"github.com/xbin-dev/xbin/internal/checkpoint"
 	"github.com/xbin-dev/xbin/internal/deployments"
+	"github.com/xbin-dev/xbin/internal/gitauth"
 	"github.com/xbin-dev/xbin/internal/gitsrc"
 	"github.com/xbin-dev/xbin/internal/imports"
+	"github.com/xbin-dev/xbin/internal/runner"
 )
 
 // wireImportService builds the source and the update service and installs
@@ -61,17 +64,55 @@ func (st *State) wireImportService(dp *deployments.Plane, brk *broker.Broker) er
 		slog.Warn("imports: a temporary stage couldn't be removed", "err", err)
 	}
 	cancel()
+	signIns := st.wireImportSignIns(remote, brk)
 	svc, err := imports.New(imports.Config{Root: st.WS, Plane: dp, Remote: imports.GitRemote(remote),
-		Notifier: brk.ImportNotifier(), Settings: st.settings})
+		Notifier: brk.ImportNotifier(), Settings: st.settings,
+		// a tile's daily check asks whether its ssh sign-in's host takes
+		// post-quantum keys now (at most once a day per host; D296)
+		PostQuantum: func(ctx context.Context, tile, url string) {
+			signIns.RecheckPostQuantum(ctx, gitsrc.Scope{Tile: tile}, url, remote.AcceptsPQ)
+		}})
 	if err != nil {
 		return err
 	}
 	brk.ImportSource = remote
 	brk.SetImportService(svc)
 	brk.SetImportFacts(broker.ImportFactsOf(dp, svc)) // the workspace agent's import lines (D291)
-	dp.ImportGone = svc.Reset
+	// An import that is gone — it stopped following, or a tile is made at
+	// its path — takes the tile's sign-ins with it (D296).
+	dp.ImportGone = func(tile string) {
+		svc.Reset(tile)
+		signIns.TileGone(tile, "the tile's import ended")
+	}
 	st.importSvc, st.importSrc = svc, remote
 	return nil
+}
+
+// wireImportSignIns opens the workspace's sign-ins for private repositories
+// (D296, internal/gitauth): data/imports/signins.json and its secrets,
+// sealed under the vault barrier — in the clear only in the plaintext vault
+// mode (--insecure-vault, --no-auth), as every vault file then. Every run
+// that talks to a repository asks it (gitsrc.Remote.SignIns). An ssh
+// sign-in's key is written, for the one run that uses it, into a directory
+// of xbind's private scratch beside the sandboxes' launch directory — in
+// the runtime directory, memory-backed — and whatever a crash left there is
+// removed here, before anything is served: one removal of that directory.
+func (st *State) wireImportSignIns(remote *gitsrc.Remote, brk *broker.Broker) *gitauth.Store {
+	o := gitauth.Options{Dir: filepath.Join(st.WS, "data", "imports"), Plaintext: func() bool { return brk.AllowInsecureVault }}
+	if b := brk.Barrier(); b != nil {
+		o.Vault = b
+	}
+	signIns := gitauth.New(o)
+	remote.SignIns = signIns
+	var dirs []string
+	for _, d := range runner.LaunchDirs(st.WS) {
+		dirs = append(dirs, filepath.Join(filepath.Dir(d), "gitkeys"))
+	}
+	if err := remote.SetKeyDir(dirs...); err != nil {
+		slog.Warn("imports: no private directory for an ssh sign-in's key while git uses it — imports with an ssh sign-in fail until there is one (a runtime directory: RuntimeDirectory=xbin in the unit, or XDG_RUNTIME_DIR)", "err", err)
+	}
+	brk.ImportSignIns, brk.ImportKeys = signIns, remote
+	return signIns
 }
 
 // stepImports starts the update service's loop: its first pass runs what

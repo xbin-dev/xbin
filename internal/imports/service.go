@@ -46,6 +46,11 @@ type Config struct {
 	Settings    Settings
 	Clock       Clock // nil: RealClock
 	Log         *slog.Logger
+	// PostQuantum, when set, is asked after a tile's own daily check went
+	// through: whether the host of the ssh sign-in its runs use has since
+	// begun to accept post-quantum keys (D296; the store keeps it to once a
+	// day per host). Never on a timer of its own.
+	PostQuantum func(ctx context.Context, tile, url string)
 }
 
 // Service keeps a workspace's imported tiles up to date.
@@ -654,7 +659,11 @@ func (s *Service) DialSlot(ctx context.Context) (release func(), err error) {
 	return func() { once.Do(func() { <-s.sem }) }, nil
 }
 
-func (s *Service) heads(ctx context.Context, src gitsrc.Source) (h gitsrc.Heads, err error) {
+// Every run for a tile is that tile's (gitsrc.WithScope): the sign-in it
+// gets, if any, is the one the tile's import uses (D296).
+
+func (s *Service) heads(ctx context.Context, tile string, src gitsrc.Source) (h gitsrc.Heads, err error) {
+	ctx = gitsrc.WithScope(ctx, gitsrc.Scope{Tile: tile})
 	err = s.remote(ctx, func() (e error) { h, e = s.cfg.Remote.Heads(ctx, src); return })
 	return h, err
 }
@@ -663,6 +672,7 @@ func (s *Service) fetch(ctx context.Context, tile string, src gitsrc.Source, com
 	if st, err = s.cfg.Remote.NewStage(util.TileKey(tile)); err != nil {
 		return st, f, err
 	}
+	ctx = gitsrc.WithScope(ctx, gitsrc.Scope{Tile: tile})
 	err = s.remote(ctx, func() (e error) { f, e = s.cfg.Remote.Fetch(ctx, st, src, commit); return })
 	return st, f, err
 }
@@ -672,8 +682,50 @@ func (s *Service) publishes(ctx context.Context, tile string, src gitsrc.Source,
 	if err != nil {
 		return false, err
 	}
+	ctx = gitsrc.WithScope(ctx, gitsrc.Scope{Tile: tile})
 	err = s.remote(ctx, func() (e error) { ok, e = s.cfg.Remote.Publishes(ctx, st, src, commit); return })
 	return ok, err
+}
+
+// signInWait is how soon xbind looks again for a tile whose sign-in it
+// couldn't use (the vault sealed): not a failure of the source, so nothing
+// backs off for it.
+const signInWait = time.Hour
+
+// signInUnavailable: the run had a sign-in it couldn't use now (the vault
+// sealed) — the source is as it was.
+func signInUnavailable(err error) bool { return errors.Is(err, gitsrc.ErrSignInUnavailable) }
+
+// signInWaits records that tile's fetching waits for its sign-in (the vault
+// sealed): state.fetch.error says so, and xbind fetches for the tile again
+// in signInWait — whatever the failures before, which it doesn't count. →
+// that time.
+func (s *Service) signInWaits(it deployments.ImportedTile, why string) time.Time {
+	next := stamp(s.clock.Now().Add(signInWait))
+	_, _, _ = s.mutate(it.Tile, &it.Import, func(_ deployments.ImportedTile, st *State) bool {
+		f := st.Fetch
+		if f == nil {
+			f = &Fetch{}
+			st.Fetch = f
+		}
+		f.Next, f.Error = next, why
+		return true
+	})
+	return next
+}
+
+// recheckSignIn asks, after a tile's own daily check went through, whether
+// the host of its ssh sign-in has since begun to accept post-quantum keys
+// (Config.PostQuantum decides whether it is due: at most once a day per
+// host), in one of the remote slots.
+func (s *Service) recheckSignIn(ctx context.Context, tile string, src gitsrc.Source) {
+	if s.cfg.PostQuantum == nil {
+		return
+	}
+	_ = s.remote(ctx, func() error {
+		s.cfg.PostQuantum(ctx, tile, src.URL)
+		return nil
+	})
 }
 
 // --- the workspace's own seed ------------------------------------------------

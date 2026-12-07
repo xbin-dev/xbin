@@ -183,6 +183,8 @@ const (
 	neverLLMKey   = "an LLM key is asked for by a tile's backend with its own credential: never in a person's name"
 	noSignins     = "saved coding-agent sign-ins are listed for their person only: what a session would run on is in GET /delegate/start-defaults"
 	noDialsOut    = "looking a repository up dials out from xbind's own network with its SSH key: an agent looks at a repository through the web read (POST /delegate/web/fetch)"
+
+	noImportSignIns = "sign-ins for imports hold secrets xbind sends to git hosts: a person makes, reads and removes them in their own session, never their agent"
 )
 
 // DelegateClassOf is the class of the route RegisterAPI mounted as pattern.
@@ -554,6 +556,12 @@ var delegateClasses = map[string]delegateRow{
 	"POST /deployments/purge":              dNo(noDeployments),
 	"POST /deployments/branch":             dNo(noDeployments),
 	"GET /checkpoints/{rest...}":           dNo(noDeployments),
+
+	// sign-ins for imports (D296)
+	"GET /imports/signins":               dNo(noImportSignIns),
+	"POST /imports/signins":              dNo(noImportSignIns),
+	"DELETE /imports/signins/{id}":       dNo(noImportSignIns),
+	"POST /imports/signins/{id}/hostkey": dNo(noImportSignIns),
 
 	"GET /git/log":                    dNo(noNotYet),
 	"GET /git/diff":                   dNo(noNotYet),

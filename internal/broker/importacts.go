@@ -320,22 +320,39 @@ func (b *Broker) apiImportsSettings(w http.ResponseWriter, r *http.Request) {
 		Policy *deployments.ImportPolicy `json:"policy"`
 		Follow *gitsrc.Follow            `json:"follow"`
 		Hold   *bool                     `json:"hold"`
+		SignIn string                    `json:"signin"` // a draft sign-in of the caller's, which becomes the tile's (D296)
 	}
-	if !b.decodeImportAct(w, r, &body, &body.Tile, "{tile, policy?, follow?, hold?}") {
+	if !b.decodeImportAct(w, r, &body, &body.Tile, "{tile, policy?, follow?, hold?, signin?}") {
 		return
 	}
-	if body.Policy == nil && body.Follow == nil && body.Hold == nil {
-		server.WriteError(w, http.StatusBadRequest, "need {tile, policy?, follow?, hold?}: name at least one setting to change", importsDocs)
+	body.SignIn = strings.TrimSpace(body.SignIn)
+	if body.Policy == nil && body.Follow == nil && body.Hold == nil && body.SignIn == "" {
+		server.WriteError(w, http.StatusBadRequest, "need {tile, policy?, follow?, hold?, signin?}: name at least one setting to change", importsDocs)
 		return
 	}
 	p := auth.PrincipalOf(r)
 	if !importGate(w, b.ImportPlane.MayManageImport(p, body.Tile)) {
 		return
 	}
+	if body.SignIn != "" { // a draft named: the tile's from now, before the act's runs (D296)
+		if _, ok := b.namedSignIn(w, r, body.SignIn, body.Tile); !ok {
+			return
+		}
+		if it, ok := b.ImportPlane.ImportOf(body.Tile); !ok || !b.signInFits(w, body.SignIn, it.Import.URL) {
+			if !ok {
+				importRefusal(w, http.StatusNotFound, "not-imported", body.Tile+" isn't an imported tile.")
+			}
+			return
+		}
+		b.keepSignIn(r, body.SignIn, body.Tile)
+	}
 	by, ctx := b.importActor(p), r.Context()
 	var item imports.Item
 	var deploy int64
 	var err error
+	if body.Policy == nil && body.Follow == nil && body.Hold == nil { // the sign-in alone
+		item, _ = b.ImportActs.Item(body.Tile)
+	}
 	if body.Policy != nil || body.Follow != nil {
 		if item, deploy, err = b.ImportActs.SettingsAs(ctx, body.Tile, by, &p, body.Policy, body.Follow); err != nil {
 			importActErr(w, err)
