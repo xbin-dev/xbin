@@ -402,7 +402,10 @@ replaces, so it reaches nothing those don't (D246):
              provider?, model?, asks, started?, since?, waits?, turn?, last?}],
  import?: {spec, version, follow: {kind, name?}, policy?: {mode, wait},
            effective?: {mode, wait, every}, held?, newer?: {version,
-           installsAt?}, failed?, review?, checked?, checkError?}}
+           installsAt?}, failed?, review?, checked?, checkError?,
+           signin?: {kind, scope, host, username?, keyType?},
+           checkSignIn?: {needs?: {host, prefix, kinds}, refused?: {kind,
+           scope, host, username?, keyType?}, hostKey?, unavailable?}}}
 ```
 
 | Part | As | Its gate |
@@ -416,7 +419,7 @@ replaces, so it reaches nothing those don't (D246):
 | slots declared, provides, exposes | the manifest (`GET /code/file?file=xbin.json`) | read |
 | `cron` | `GET /cron/jobs` as the person's terminal on the tile lists its own — the one part no delegate read gives (`GET /cron/jobs` is never delegated), said at `GET /logs`' gate, whose lines tell of the same runs; a name past 64 characters cut short | a workspace admin, or terminal level (on a partitioned tile, whose terminals list their partition's: an admin) |
 | `log` | `GET /logs` (its last 30 lines, 4 KiB) | terminal level, on a tile that isn't partitioned (each partition keeps its own); else `shown: false` and why |
-| `import` | an imported tile's `GET /imports?tile=` item as the person reads it (D291): `spec`, `version` (its tag, else its 7-digit commit) and `follow` for any reader; for the tile's write audience also its own `policy`, the one in `effect`, the version it is `held` at, the `newer` version seen and when it installs by itself, a `failed` install's version, one that waits for a person's `review` (the version and why, the update checker's words), when it was last `checked` and why that check didn't reach the repository (`checkError`). A commit subject, an error and a reason are the repository's, a build's or a person's words | read; the updates part, write |
+| `import` | an imported tile's `GET /imports?tile=` item as the person reads it (D291): `spec`, `version` (its tag, else its 7-digit commit) and `follow` for any reader; for the tile's write audience also its own `policy`, the one in `effect`, the version it is `held` at, the `newer` version seen and when it installs by itself, a `failed` install's version, one that waits for a person's `review` (the version and why, the update checker's words), when it was last `checked` and why that check didn't reach the repository (`checkError`); and (D296) the sign-in its runs use (`signin`: its kind, `token` or `ssh`, whose it is, `tile` or `workspace`, its host, a token's user name, a key's type — metadata alone: never its id, a key's fingerprint or a secret) and what the last check said of sign-ins (`checkSignIn`, `GET /imports`' `state.check.signin`: one would open the repository — where, and the kinds its address takes; the host refused the one sent, named the same way; the ssh host's key isn't the one trusted; the vault is sealed). A commit subject, an error and a reason are the repository's, a build's or a person's words | read; the updates part, write |
 | `sessions` | the person's `GET /term/sessions?compact=1`, with each one's model, whether its mode asks before acting (`asks`), when it started and when it last did something (`since`) — what the agent needs to follow up in the session that is there (D250) | their own sessions |
 
 The request is held as any read that names a tile: one answer for a tile
@@ -442,7 +445,8 @@ gates, with its next step (D248):
               agent?, next, why?, brief?}],
  imports: [{tile, title?, spec, version, follow: {kind, name?},
             newer?: {version, installsAt?}, held?, failed?, review?,
-            unreachable?, level, agent?, next, line?: {kind, args}, why?}],
+            unreachable?, signin?, checkSignIn?, level, agent?, next,
+            line?: {kind, args}, why?}],
  leftOut: {hiddenByYou, blocked}}
 next:  "propose" | "tile-agent" | "check" | "by-hand"
 brief: {goal, doneWhen, leaveAlone, checkBy, known, commands: [string]}
@@ -457,7 +461,7 @@ brief: {goal, doneWhen, leaveAlone, checkBy, known, commands: [string]}
 | `behind`, `local` | the instance's git history and its template's: the template's commits it lacks; its own non-merge commits that are neither the template's nor xbind's instantiate commit (`-1`: not counted, a history past 20 000 commits) | as above |
 | `title`, `agent` | the map's row | as above |
 | `level` | the person's level on the tile | as above |
-| an imports row (D291) | the person's own `GET /imports` item of an imported tile they may write (its write audience: a reader gets no row) whose updates need someone — a `newer` version waits, they are `held`, an install `failed`, a version waits for a person's `review`, or the last three checks couldn't reach the repository (`unreachable`); versions are a tag, else a 7-digit commit | as above |
+| an imports row (D291) | the person's own `GET /imports` item of an imported tile they may write (its write audience: a reader gets no row) whose updates need someone — a `newer` version waits, they are `held`, an install `failed`, a version waits for a person's `review`, or the last three checks couldn't reach the repository (`unreachable`), or the last check says a sign-in would mend it (`checkSignIn`, D296: from the first such check); `signin` and `checkSignIn` as `GET /delegate/tile`'s import has them; versions are a tag, else a 7-digit commit | as above |
 
 - **An imports row's `next`** is `propose`, with `line` — the line to
   propose, as xbind takes it: `import.update {tile}` when a newer version
@@ -467,7 +471,13 @@ brief: {goal, doneWhen, leaveAlone, checkBy, known, commands: [string]}
   line needs an admin; `check` when nothing can be proposed (a failure or
   a review with nothing newer, a repository that can't be reached):
   `import_check` asks the repository now and says why; `by-hand` for a tile
-  whose agent level is `off`. An xbind with imported tiles always sends
+  whose agent level is `off`, and for one whose last check says a sign-in
+  would mend it (D296), whatever else waits — nothing reaches the
+  repository until a person mends it: `why` says who makes or mends one
+  and where (the tile's Deploy panel, Source section, Sign-in row; for
+  every import from the host's owner a workspace admin's admin console;
+  the vault's unsealing an admin's), and that a workspace agent makes none
+  and takes no token. An xbind with imported tiles always sends
   `imports`, empty when nothing waits; an older one sends none.
 - **`next`** is xbind's: `propose` — a `builtin.update` line (below);
   `tile-agent` — the tile's own coding agent, with `brief`: a template

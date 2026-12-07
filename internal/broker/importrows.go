@@ -6,9 +6,12 @@ package broker
 // the person's own GET /imports item, in short: what a tile's write
 // audience reads (its updates' state) only for a tile the person may
 // write, and the source and the version to its readers — never more than
-// the listing gives the person by hand.
+// the listing gives the person by hand. The write audience's part names the
+// import's sign-in and what the last check says of sign-ins (D296) by
+// metadata alone: a secret never leaves internal/gitauth.
 
 import (
+	"slices"
 	"sort"
 	"time"
 
@@ -42,13 +45,16 @@ func (b *Broker) ImportUpdateRows(person auth.Principal, keep func(tile string) 
 		item, _ := b.ImportActs.Item(it.Tile)
 		si := importStandingOf(it, item, true)
 		row := server.ImportUpdateRow{Tile: it.Tile, Spec: si.Spec, Version: si.Version, Follow: si.Follow, Newer: si.Newer, Held: si.Held,
-			Failed: si.Failed, Review: si.Review, Unreachable: item.State.Check.Failures >= importUnreachableAfter, Manages: manage}
-		if row.Newer == nil && row.Held == "" && row.Failed == "" && row.Review == "" && !row.Unreachable {
+			Failed: si.Failed, Review: si.Review, Unreachable: item.State.Check.Failures >= importUnreachableAfter, Manages: manage,
+			CheckSignIn: si.CheckSignIn}
+		// a sign-in to mend needs someone too: nothing reaches the repository until a person does (D296)
+		if row.Newer == nil && row.Held == "" && row.Failed == "" && row.Review == "" && !row.Unreachable && row.CheckSignIn == nil {
 			continue
 		}
 		if !keep(it.Tile) {
 			continue
 		}
+		row.SignIn = b.agentSignInOf(it)
 		out = append(out, row)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Tile < out[j].Tile })
@@ -71,6 +77,9 @@ func (b *Broker) standingImport(person auth.Principal, tile string) *server.Stan
 		item, _ = b.ImportActs.Item(tile)
 	}
 	si := importStandingOf(it, item, check)
+	if check {
+		si.SignIn = b.agentSignInOf(it)
+	}
 	return &si
 }
 
@@ -110,6 +119,36 @@ func importStandingOf(it deployments.ImportedTile, item imports.Item, writer boo
 		out.Checked = st.Check.Last.UTC().Format(time.RFC3339)
 	}
 	out.CheckError = st.Check.Error
+	out.CheckSignIn = checkSignInOf(st.Check.SignIn)
+	return out
+}
+
+// agentSignInOf is the sign-in its runs use as a person's agent reads it
+// (D296): GET /imports' item's signin without its id and its key's
+// fingerprint — metadata the agent can't act on. nil: none.
+func (b *Broker) agentSignInOf(it deployments.ImportedTile) *server.ImportSignInView {
+	m, _ := b.importSignInOf(it.Tile, it.Import.URL).(map[string]any)
+	if m == nil {
+		return nil
+	}
+	s := func(k string) string { v, _ := m[k].(string); return v }
+	return &server.ImportSignInView{Kind: s("kind"), Scope: s("scope"), Host: s("host"), Username: s("username"), KeyType: s("keyType")}
+}
+
+// checkSignInOf is a failed check's word on sign-ins as the agent's reads
+// give it (state.check.signin, D296): the refused sign-in by its metadata
+// alone. nil: it says nothing of them.
+func checkSignInOf(s *imports.SignInSaid) *server.ImportCheckSignIn {
+	if s == nil || s.Needs == nil && s.Refused == nil && !s.HostKey && !s.Unavailable {
+		return nil
+	}
+	out := &server.ImportCheckSignIn{HostKey: s.HostKey, Unavailable: s.Unavailable}
+	if n := s.Needs; n != nil {
+		out.Needs = &server.ImportNeedsSignIn{Host: n.Host, Prefix: n.Prefix, Kinds: slices.Clone(n.Kinds)}
+	}
+	if r := s.Refused; r != nil {
+		out.Refused = &server.ImportSignInView{Kind: r.Kind, Scope: r.Scope, Host: r.Host, Username: r.Username, KeyType: r.KeyType}
+	}
 	return out
 }
 
