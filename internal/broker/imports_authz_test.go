@@ -13,6 +13,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/gitsrc/gittest"
+	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/users"
 )
 
@@ -151,6 +152,19 @@ func TestImportRoutesWhoMay(t *testing.T) {
 	// a view-as session reads as the person and can do nothing
 	if code, body := w.do("POST", "/imports/settings", `{"tile":"`+tile+`","hold":true}`, who["view-as"]); code != 403 {
 		t.Errorf("view-as holds updates: %d %s", code, body)
+	}
+	// the agent's dry run says what its check would be, and refuses what the handler would
+	dry := func(tile string) (int, string) {
+		return w.do("POST", "/imports/check", `{"tile":"`+tile+`"}`, func(r *http.Request) {
+			agentOf("alice")(r)
+			r.Header.Set(server.HeaderDryRun, "1")
+		})
+	}
+	if code, body := dry(tile); code != 200 || !strings.Contains(body, `"allowed":true`) || !strings.Contains(body, `"install":false`) {
+		t.Errorf("the agent's dry run of its check: %d %s", code, body)
+	}
+	if code, body := dry("apps/pu"); code != 200 || !strings.Contains(body, `"allowed":false`) {
+		t.Errorf("the agent's dry run of a check of a tile alice doesn't import: %d %s", code, body)
 	}
 	// last: the owner stops following
 	if code, body := w.do("POST", "/imports/detach", `{"tile":"`+tile+`"}`, alice); code != 200 {
