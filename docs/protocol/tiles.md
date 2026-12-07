@@ -60,6 +60,19 @@ GET    /components                 any. [{path, scope, runtime, hasIndex,
                                    uses, deps and manifestError the work
                                    tree, and origin is the primary's.
                                    Deployments are never rows.
+                                   The entry of an imported tile
+                                   (docs/imported-tiles.md) gains import:
+                                   {spec, version, update?, held?} — the
+                                   source as people read it, the tag its
+                                   main runs or the commit's first seven
+                                   digits, update: true when a newer one is
+                                   known, held: true when updates are held
+                                   — the same for every caller who sees it;
+                                   its roles, uses and deps are then the
+                                   import's (what the code its main runs
+                                   declares, with what a filled directory
+                                   adds), and its empty directory is no
+                                   manifestError.
                                    The entry of a tile whose primary's code
                                    asks for a "partition", or whose
                                    recorded partition mode has one, gains

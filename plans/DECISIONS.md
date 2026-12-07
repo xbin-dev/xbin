@@ -5254,3 +5254,107 @@ here: cut from the old end, never reword.
     or one kept across tabs or devices; images; the iOS app; the logs dock
     and a terminal's directory of a deployment's frame (`apps/x+dev`), which
     still take its src.
+- **D288 — Imported tiles: a tile whose code is a git repository's, pinned
+  by a record's `import` and locked by it** (2026-12-07; the owner's
+  request: "tiles that have their source of truth in a git repo, not in a
+  tile code folder"; builder page `docs/imported-tiles.md`, wire
+  `docs/protocol/imports.md`). The existing one-time clone (`POST
+  /git/import`) is unchanged: it makes a local, editable tile.
+  - **The model reuses tile deployments whole (D119, D127).** An imported
+    tile's `main`, the primary, is pinned to a checkpoint xbind made from
+    the repository's tree at one commit; its directory starts empty.
+    Chosen over keeping a clone in the tile's directory and pulling into
+    it: a pinned checkpoint already gives what an import needs — restarts
+    never compile, a failed deploy changes nothing anyone uses, roll back
+    is a deploy of an earlier checkpoint — and an empty directory is the
+    plain statement that nothing here is edited. A folder of a repository
+    is a tile (the Go-module convention: no manifest at the repository's
+    root); the folder's tree is the checkpoint, so its id is the tree id
+    git already gave it.
+  - **Recorded in the deployment record, as a field, with no schema
+    bump.** `import` holds the source (spec, address, folder, what it
+    follows), the tile's update policy, the version main runs (`current`),
+    a hold, and whether the directory was ever filled. A new file beside
+    the record was rejected: the lock must be read where authority is
+    judged and written under the same compare-and-set as the pointer it
+    guards. A schema bump was rejected: an xbind that predates the field
+    would hold the tile (fail closed) though it can serve it exactly as it
+    ran — it keeps the field verbatim (the record's codec already keeps
+    what it doesn't know; `import`'s own does too) and treats the tile as
+    one with a pinned `main`. What it loses is the lock, which is the
+    owner's to weigh on a downgrade. A load checks only what the lock
+    rests on (main is the primary, pinned; a source; a commit), so a
+    follow kind or a mode a later xbind writes doesn't hold the tile;
+    what this xbind writes it must understand in full.
+  - **The lock is a rule of the one authorize function, not of each
+    operation.** Every act of the authority table says what it is to an
+    imported tile — free, refused when it names the primary (deploy,
+    promote, roll back, reload now, resume, attach, pause), or refused on
+    the tile (reassigning, protecting, unprotecting the primary) — and
+    `judge` refuses after authority, for anyone, tile managers and
+    workspace admins included: 409, kind policy, refusal `imported`, one
+    sentence that says what to do. `protected` (D127m) was not reused: its
+    managers still deploy. An act nobody classified is refused on an
+    imported tile, and a test that walks the table fails until it is: a
+    future operation can't forget the lock. Main's code moves only through
+    `InstallImport`: xbind's own act (the `system` grant of D131's branch
+    pause), or a manager's, judged at the request and again at the swap.
+    `current` and a hold are written in the swap's commit, so a failed
+    deploy leaves the import where it was, with main.
+  - **An empty directory feeds nothing.** Until an editable deployment
+    fills it (a later decision), no deployment follows the work tree and
+    nothing is captured from it: one refusal where every operation
+    captures. The registry reads such a directory as nothing — no
+    manifest, no error (an empty directory is how the tile stands), no
+    repository made in it, no `deps/` links — whatever lies in it
+    meanwhile; the drift count isn't taken against it; the code API reads
+    the version main runs, read-only.
+  - **Tile-level manifest fields are the import's.** Uses, interfaces,
+    deps and limits come from the checkpoint main runs (every other tile's
+    come from its work tree); a filled work tree's own asks are added and
+    never replace one — its extra uses are filed as pending grants like
+    any tile's. Roles offered by the grants UI are the import's.
+  - **The checkpoint is recorded from a stage, not from files.** The
+    source's fetch leaves the tile's folder as a parentless commit in a
+    bare repository xbind owns (`.xbin/imports/<TileKey>.git`); the store
+    lists that tree through the stage's objects as an alternate, admits
+    it with the capture's own admission (same caps; a submodule is
+    refused, naming it), and only then packs the objects it lacks into
+    its quarantine. Chosen over checking the commit out and capturing the
+    directory: that would thrash the store's persistent work-tree index,
+    spend the tile's capture rate and record the wrong feed. The git view
+    is the tree itself. The stage's commit is kept per version
+    (`refs/xbin/import/versions/<commit>`), so two versions with one tree
+    are both known and the chain of import commits can be built from
+    them; GC drops it with its checkpoint, and a version recorded for a
+    diff and never deployed has no rule of its own (24 hours).
+  - **Creating one is a creation like the others.** `POST /imports`
+    shares `/git/import`'s front (owner, the create authority at the
+    path, one creation at a time, the directory made, the names claimed,
+    a removed tile's deployment state set aside) and keeps its rule: after
+    any refusal the workspace is as it was. The order is boot's — store
+    and checkpoint, code read (a backend on a host without isolation is
+    refused from the checkpoint's own manifest: no registry component
+    exists yet), record over the zero state, rescan — with the owner entry
+    written before the record, since a record names its tile's owner.
+    Uses that name nothing in the workspace are refused once the tile is
+    registered (its own scope's resources resolve then), before anything
+    is provisioned or started.
+  - **What a version must not do by itself.** Installing is refused for a
+    person's decision (`ImportReview`) when the version would switch the
+    tile's partition mode, isn't a tile any more, has a manifest that
+    doesn't parse, or uses something that exists nowhere; a use that is
+    merely not granted yet stops nothing.
+  - **The source** is what a person types — a Go-style path
+    (`host/owner/repo[/folder][@ref]`), a git address, or a browser
+    address of a known host — resolved to an address, a folder and what
+    it follows (a branch, version tags, or a pin), fetched confined on
+    the host's network with the daemon's own `~/.ssh`, one commit, never
+    submodules or hooks (`internal/gitsrc`). Nothing new is stored as a
+    credential.
+  - **Left to later decisions:** keeping imports up to date (the check,
+    the wait, notify-only), the UI, the workspace agent's tools, the
+    editable deployment and upstreaming. A restore still can't
+    rebuild a checkpoint store (as for every tile), so an imported tile
+    restored where none stood must be imported again; xbind logs its
+    source and commit.

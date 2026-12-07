@@ -315,6 +315,7 @@ func (p *Plane) RestoreDeploymentState(ctx context.Context, tile string, record 
 		sr, ok := p.store().(storeRestorer)
 		if !ok {
 			slog.Warn("restore: this xbind can't rebuild a checkpoint store; the tile's deployment state is left out", "tile", tile)
+			importNotRestored(tile, rec)
 			return nil
 		}
 		if err := sr.Restore(ctx, tile, objects, refs); err != nil {
@@ -326,6 +327,7 @@ func (p *Plane) RestoreDeploymentState(ctx context.Context, tile string, record 
 	}
 	if missing := p.missingFromStore(ctx, tile, rec); missing != "" {
 		slog.Warn("restore: the archived deployment record isn't installed: "+missing, "tile", tile)
+		importNotRestored(tile, rec)
 		return nil
 	}
 	installed, err := p.installRecord(tile, rec)
@@ -344,6 +346,19 @@ func (p *Plane) RestoreDeploymentState(ctx context.Context, tile string, record 
 		p.syncView(ctx, tile, f.Record)
 	}
 	return nil
+}
+
+// importNotRestored says, for an archived record of an imported tile (D288)
+// that wasn't put back, what was lost and how it is got back: the import
+// itself. The tile's data and whatever its directory held are restored as
+// any tile's; without its record and the checkpoint its main ran, it runs
+// nothing until it is imported again from its source.
+func importNotRestored(tile string, rec *Record) {
+	if rec == nil || rec.Import == nil {
+		return
+	}
+	slog.Warn("restore: the archive's tile was imported, and its import isn't put back: import it again from its source to run it",
+		"tile", tile, "source", rec.Import.Spec, "commit", rec.Import.Current.Commit)
 }
 
 // checkRestored checks a restore's staged repository and refs before

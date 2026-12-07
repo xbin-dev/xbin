@@ -331,6 +331,14 @@ func TestImportStaticTile(t *testing.T) {
 	if log := answerOf(t, call(t, b.apiGitLog, mallory, "GET", "/git/log?component="+path, "", nil)); log["repo"] != false {
 		t.Errorf("/git/log: %v", log)
 	}
+	// nothing in the workspace to copy: a clone of it is refused, and makes nothing
+	if w := call(t, b.apiClone, mallory, "POST", "/clone", `{"from":"`+path+`","to":"apps/cal-copy"}`, nil); w.Code != http.StatusConflict ||
+		!strings.Contains(w.Body.String(), "import its source again") {
+		t.Errorf("POST /clone of an imported tile: %d %s", w.Code, w.Body)
+	}
+	if _, err := os.Lstat(filepath.Join(b.Reg.Root, "apps", "cal-copy")); err == nil {
+		t.Error("a refused clone left its directory")
+	}
 	// another tile's answers gain the word for why, and nothing else moved
 	if err := st.GrantTile("rita", keyVictim, users.LevelRead); err != nil {
 		t.Fatal(err)

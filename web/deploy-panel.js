@@ -18,7 +18,7 @@ import * as branch from './deploy-branch.js';
 const { facts, zeroSentence, cp, pausedSentence, serving, dep, CODE_MOVES, howPhrase, files, MINUS, others, plural, dataText, edgeLabel } = shared;
 
 // the deploy log's `how`, in words
-const HOW = { deploy: 'deploy', promote: 'promote', rollback: 'roll back', 'reload-now': 'reload now', resume: 'resume live reload', pause: 'live reload paused', attach: 'live reload attached', add: 'added', protect: 'protected', reassign: 'primary reassigned', restart: 'restart' };
+const HOW = { deploy: 'deploy', promote: 'promote', rollback: 'roll back', 'reload-now': 'reload now', resume: 'resume live reload', pause: 'live reload paused', attach: 'live reload attached', add: 'added', protect: 'protected', reassign: 'primary reassigned', restart: 'restart', import: 'update from the repository' };
 const same = (a, b) => !!a && !!b && (a.startsWith(b) || b.startsWith(a)); // two prefixes of one checkpoint id
 // what a deployment runs, in words, and its glyph (D184): pinned to a
 // checkpoint, or following the work tree

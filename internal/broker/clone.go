@@ -85,6 +85,10 @@ func (b *Broker) apiClone(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, server.SealedRefusal(from, "it can't be cloned, and nothing is created under xbin/"), server.SealedDocs)
 		return
 	}
+	if src.Unfilled { // an imported tile has no files in the workspace to copy (D288)
+		server.WriteError(w, http.StatusConflict, noFilesToCopy(from), "/docs/imported-tiles.md")
+		return
+	}
 	if !util.ComponentPathOK(to) || util.ReservedTop[strings.Split(to, "/")[0]] {
 		server.WriteError(w, http.StatusBadRequest, "bad or reserved clone path: "+to)
 		return

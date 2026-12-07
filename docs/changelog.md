@@ -10,6 +10,41 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-07
+
+- **Imported tiles: a tile whose code comes from a git repository**
+  (D288, [imported-tiles.md](/docs/imported-tiles.md)). `POST
+  /api/xbin/imports {source, path?, owner?, follow?, policy?, dryRun?}`
+  imports a repository, or one folder of it (`github.com/acme/tiles/calendar`,
+  `…@v1.2.0`, a git address, a browser address), as a tile whose `main` is
+  pinned to a checkpoint xbind made from one commit; the tile's directory
+  stays empty, and the repository stays the source of truth. `GET
+  /api/xbin/imports/resolve?source=` says what a source is before anything
+  is made; `GET /api/xbin/imports[?tile=]` lists the imported tiles a
+  caller may read ([protocol/imports.md](/docs/protocol/imports.md)). An
+  `xbin.json` or `index.html` must be at the folder, not at the
+  repository's root; a tile with a backend needs `--isolate`; a refused
+  import leaves nothing behind. The existing one-time clone (`POST
+  /git/import`, the Tile Manager's "from git") is unchanged.
+  **The lock:** on an imported tile nobody — tile managers and workspace
+  admins included — deploys other code onto `main` or moves the primary:
+  `deploy`, `promote`, `rollback`, reload now, live reload onto `main`,
+  `primary` and `protect` answer 409 with the new `refusal: "imported"`
+  (also on their `can` entries in `GET /deployments`). Restart, the tile's
+  other deployments, its data and settings are as before.
+  **Additive, for every tile:** the deployment record takes an `import`
+  field (no schema change: an xbind that predates it keeps the field and
+  treats the tile as one with a pinned `main`); the deploy log a `how` and
+  a `feed` of `import`; `GET /components` entries an `import` object;
+  `GET /deployments` an `import` field and `refusal` beside a `can`'s
+  `why`; `/ws/events` an `imports` event type. **Code API:** `GET
+  /code/tree` and `GET /code/file` gain `readonly` beside `writable:
+  false` — the word for why (`access`, `path`, `sealed`, `binary`,
+  `notfile`, `imported`); on an imported tile whose directory was never
+  filled they read the commit `main` runs, and `PUT /code/file` there is
+  409 `imported`. A clone of such a tile is refused (there is nothing in
+  the workspace to copy).
+
 ## 2026-12-06
 
 - **The tile window has an Assistant** (D287). A coding assistant beside

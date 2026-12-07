@@ -22,7 +22,16 @@ GET    /code/tree                  read on the tile, admin OR code[:<component>]
                                    edited in) — the tile window's New file
                                    and the assistant's edits are offered by
                                    it; each file's own GET still says its
-                                   writable.
+                                   writable. With writable: false also
+                                   readonly, the word for why: access (not
+                                   a person with terminal on the tile),
+                                   path (a directory nothing is edited in),
+                                   sealed, or imported — an imported tile
+                                   whose directory was never filled
+                                   (docs/imported-tiles.md): files then
+                                   lists the commit its main runs, read
+                                   from that checkpoint, since the
+                                   directory holds nothing.
 GET    /code/file                  read on the tile, admin OR code[:<component>]. ?component=<path>&file=<rel> →
                                    {path, content|binary|truncated}; a link out of the tile: 404.
                                    With content also rev — the lowercase
@@ -35,7 +44,15 @@ GET    /code/file                  read on the tile, admin OR code[:<component>]
                                    file is valid UTF-8, a regular file at
                                    its own path). The ETag names the bytes
                                    only: a 304 keeps the writable the
-                                   client read with them.
+                                   client read with them. With writable:
+                                   false also readonly, the word for why: a
+                                   PUT's refusal word (access, path,
+                                   sealed, imported), binary (not valid
+                                   UTF-8) or notfile (a link on the way).
+                                   On an imported tile whose directory was
+                                   never filled the file is read from the
+                                   commit its main runs, readonly:
+                                   "imported"; at=head answers norepo.
                                    &at=head: the file as committed at the
                                    component's HEAD, read by git confined —
                                    {path, at: "head", content, rev}, or
@@ -79,7 +96,10 @@ PUT    /code/file                  a person with terminal on the tile (D285). ?c
                                    a link or a file on the way to it, 409
                                    "notfile"; a tile deployment's
                                    checkpoint (component=<tile>+<name>)
-                                   400 "checkpoint"; a body that isn't
+                                   400 "checkpoint"; an imported tile whose
+                                   directory was never filled 409
+                                   "imported" (it has no files of its own);
+                                   a body that isn't
                                    {content, base} 400 "body"; an inert
                                    entry or a path in no tile 404; a
                                    sealed component 400. A write is a save

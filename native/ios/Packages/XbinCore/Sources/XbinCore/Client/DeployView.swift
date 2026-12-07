@@ -493,14 +493,16 @@ public enum DeployView {
 
     static let howWords: [String: String] = ["deploy": "deploy", "promote": "promote", "rollback": "roll back", "reload-now": "reload now",
                                              "resume": "resume live reload", "pause": "live reload paused", "attach": "live reload attached",
-                                             "add": "added", "protect": "protected", "reassign": "primary reassigned", "restart": "restart"]
-    static let codeMoves: Set<String> = ["deploy", "promote", "rollback", "reload-now"]
+                                             "add": "added", "protect": "protected", "reassign": "primary reassigned", "restart": "restart",
+                                             "import": "update from the repository"]
+    static let codeMoves: Set<String> = ["deploy", "promote", "rollback", "reload-now", "import"]
 
     static func howPhrase(_ e: DeployEntry) -> String {
         switch e.how {
         case "promote": return e.from.isEmpty ? "promoted" : "promoted from \(e.from)"
         case "rollback": return "rolled back"
         case "reload-now": return "Reload now"
+        case "import": return "updated from the repository"
         default: return "deployed"
         }
     }

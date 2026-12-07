@@ -832,3 +832,10 @@ func (b *Broker) unfilledTile(tile string) (spec string, ok bool) {
 func importedNoEdit(tile, spec string) string {
 	return tile + " runs " + spec + " and has no files of its own to edit: create an editable deployment to change it here, or get your change into the repository."
 }
+
+// noFilesToCopy refuses a copy of an imported tile whose directory was never
+// filled — a clone, a template's instantiation: there is nothing in the
+// workspace to copy, and a tile like it is made by importing its source.
+func noFilesToCopy(tile string) string {
+	return tile + " is imported and has no files of its own to copy: import its source again at the new path instead"
+}

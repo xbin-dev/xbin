@@ -514,6 +514,29 @@ many deployments exist. `view` is:
   `can`, and the deploy entries' `id`, `how`, `from` and `session` are left
   out too.
 
+**An imported tile** ([imported-tiles.md](/docs/imported-tiles.md);
+[protocol/imports.md](/docs/protocol/imports.md)) is a tile whose record has
+`import`: its code is a git repository's, `main` is its primary, pinned to a
+checkpoint of one commit of it, and never the live reload target. The state
+carries the record's `import` in the full and deployment views, and `{spec,
+url, folder, follow, current: {commit, tag?, subject, committed}}` in the
+reader view. No operation puts other code on its `main` or moves its
+primary, whoever asks, a tile manager and a workspace admin included:
+`deploy`, `promote`, `rollback`, `live-reload/now`, `live-reload/resume`,
+`live-reload/attach` and `live-reload/pause` onto `main`, and `primary` and
+`protect` (on or off), answer 409 `{error, docs, refusal: "imported"}`, a
+dry run too, and their `can` entries read `{ok: false, why, kind: "policy",
+refusal: "imported"}`. A restart, the tile's other deployments, its data
+and its settings stay as on any tile. While its directory was never filled,
+nothing is deployed from the work tree either: an `add` that would capture
+it (no `from`, `from: "work-tree"`, `attach: true`), and a deploy, reload
+now, resume or attach that would run it, answer 409 with the same `refusal`;
+`workTree.changed` is absent. A deploy that puts a commit of the repository
+on `main` is in the deploy log with `how: "import"` and `feed: "import"`,
+`by` the person who asked for it or `xbind`. An xbind that predates
+imported tiles keeps `import` as a field it doesn't know and treats the
+tile as any tile whose `main` is pinned.
+
 A zero-state answer (`record: false`) is the same for every view but for
 `workTree.branch`, which only the write audience gets, and reading it writes
 nothing. `features` lists what this xbind speaks (`live-reload/1`,
@@ -994,6 +1017,8 @@ that also names `--isolate`), and it never runs the work tree instead.
 | 403 | `<scope>'s "<name>" data was <seeded\|restored> by <by> <when>: joining it is a tile manager's act` |
 | 404 | `no such tile: <tile>` · `<tile> has no deploy <id>` · `<tile> has no deployment "<name>"` · `<tile> has no checkpoint <id>` |
 | 409 | `<tile> has no deployments yet: pause live reload or add a deployment first` — a tile without a record, for any operation but an opt-in and purge, and for the log; the checkpoint remote answers it as a 404 |
+| 409 | `<tile> runs <source>: its code changes by updating the import. To change it, get your change into the repository, or stop following it.` — an imported tile, for every operation that would put other code on `main` or move the primary; with `refusal: "imported"` |
+| 409 | `<tile> runs <source> and has no files of its own yet, so nothing can be deployed from its directory. Add a deployment from the primary's code, or create an editable deployment first.` — an imported tile whose directory was never filled; with `refusal: "imported"` |
 | 409 | `<tile> has no deployments: its work tree is what runs, so there is nothing to diff` |
 | 409 | `the deployments of <tile> changed (seq <n>); reload and retry` |
 | 409 | `live reload is attached to <name>; <act> works while it is paused` |
