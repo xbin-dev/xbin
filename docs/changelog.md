@@ -44,6 +44,42 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   filled they read the commit `main` runs, and `PUT /code/file` there is
   409 `imported`. A clone of such a tile is refused (there is nothing in
   the workspace to copy).
+- **Imported tiles stay up to date** (D289, [imported-tiles.md
+  §Updates](/docs/imported-tiles.md#updates)). xbind asks each imported
+  tile's repository once a day — at a time of the tile's own — what it
+  publishes, and installs a newer version once this workspace has seen it
+  for the tile's **wait** (none by default; counted from the first sight,
+  never from the commit's own date), and only while the repository still
+  publishes it. A version that fails, or would switch the partition mode,
+  or uses what doesn't exist here, waits for a tile manager; mode
+  **notify** tells the managers and installs nothing. An import with no
+  `@ref` now follows the repository's **release tags** when it has any for
+  that folder (`calendar-v1.2.0`, `tiles/calendar/v1.2.0`, `calendar@1.2.0`
+  or the repository's own `v1.2.0`), else its default branch; `@calendar-v*`
+  names a prefix. **New routes** ([protocol/imports.md](/docs/protocol/imports.md)):
+  `POST /api/xbin/imports/check {tile, install?}` (write access; a person's
+  workspace agent may call it, and it only looks), `/imports/update {tile,
+  to?, expect?}` (Update now, or roll back to a version the tile ran, which
+  holds updates there; any other commit is refused), `/imports/fetch {tile,
+  commit}` (a version's checkpoint, for the diff), `/imports/settings
+  {tile, policy?, follow?, hold?}` and `/imports/detach {tile}` (stop
+  following) — the last four a tile manager's, in their own session. The
+  workspace's defaults are `imports: {mode, wait, every}` of `GET/PUT
+  /workspace-settings`. **Additive:** `GET /imports` items gain `next` and
+  `installing`; the deploy log's import entries `import: {commit, tag?,
+  subject?}`; `GET /alerts` the kinds `import-update`, `import-review`,
+  `import-failed`, `import-unreachable` for the tile's managers (and one
+  push notice each, kinds `tile.import-…`); the `imports` event the ops
+  `checked`, `available`, `installing`, `updated`, `failed`, `review`,
+  `held`, `resumed`, `settings`, `detached`; `GET /tile-status` an `import`
+  object. `GET /components/<path>` and `GET /components` now give an
+  imported tile's `import` only to whoever may read the tile, and its
+  `update`/`held` only to its writers. **`bx import`** imports a source
+  (`bx import github.com/acme/tiles/calendar`, asking first), and `ls`,
+  `status`, `check`, `update [--to]`, `hold`, `resume`, `set`, `detach` and
+  `attach` act on an imported tile; `bx ls` and `bx status` say what an
+  imported tile runs ([bx.md](/docs/bx.md)). Without isolation, a tool xbind
+  runs on a cancel or deadline is now ended with everything it started.
 - **Workspace agent: imported tiles as plan lines** (D291). Three new line
   kinds — `tile.import {source, name?, owner?, follow?}` (a plan's line),
   `import.update {tile, to?}` and `import.settings {tile, mode?, wait?,

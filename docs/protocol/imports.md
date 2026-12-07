@@ -232,20 +232,40 @@ adds are kept by this one through every rewrite.
   asked or `xbind`. `workTree` reports no `changed` while the directory was
   never filled.
 - **`GET /components`** entries gain `import: {spec, version, update?,
-  held?}`: `version` is the tag main runs, or the commit's first seven
-  digits; `update` is true when a newer one is known; `held` when updates
-  are held. Its `uses`, `deps` and `roles` are the import's — what the
-  code main runs declares — and it reports no `manifestError` for its empty
-  directory.
+  held?}` for whoever may read the tile (`GET /components/<path>` too):
+  `version` is the tag main runs, or the commit's first seven digits;
+  `update` is true when a newer one is known and `held` when updates are
+  held — both for the tile's write audience only. Its `uses`, `deps` and
+  `roles` are the import's — what the code main runs declares — and it
+  reports no `manifestError` for its empty directory. **`GET
+  /tile-status`** carries the same `import: {spec, version, held?}`.
+- **The deploy log** (`GET /deployments/log`): an entry of `how: "import"`
+  carries `import: {commit, tag?, subject?}`, the version it installed
+  (while its checkpoint is kept) — what `POST /imports/update {to}` accepts
+  as a roll back.
+- **`GET /alerts`** carries, for the tile's managers in their own session
+  and nobody else, `{level: "warn", kind, tile, message}` while an update
+  waits for them: `import-update` (mode notify), `import-review` (a
+  version only a person may install), `import-failed`, `import-unreachable`
+  (the last three checks failed). The same goes to their devices once per
+  state and version (push kinds `tile.import-update`, …), at most once per
+  tile every 15 minutes.
 - **`GET /code/tree` and `/code/file`** on a tile whose directory was never
   filled read the commit main runs, with `writable: false` and `readonly:
   "imported"`. **`PUT /code/file`** there answers **409** `{error, refusal:
   "imported"}`. `/git/log`, `/git/diff` and `/git/activity` answer `repo:
   false`: the directory is no repository.
 - **The `imports` event** (`/ws/events`): `{type: "imports", component:
-  "<tile>", data: {op: "imported", by, deploy, version: {commit, tag?,
-  subject, committed}}}` to the tile's write audience when a tile is
-  imported; the rest of its readers get `data: {op: "imported", source:
-  {spec, url, folder, follow}, version}`.
+  "<tile>", data: {op, …}}` to the tile's write audience. The ops:
+  `imported {by, deploy, version}`; `checked {next, error?}` (a check
+  ended; next is when the next one is due); `available {commit, tag?}` (a
+  newer version was seen); `installing {commit, tag?, by}`; `updated
+  {commit, tag?, by, deploy}`; `failed {commit, tag?, error, deploy?}`;
+  `review {commit, tag?, why}`; `held {commit, by, why}`; `resumed {by}`;
+  `settings {policy, follow, by}`; `detached {by}`. For `imported`,
+  `updated`, `settings` and `detached` the rest of its readers get `data:
+  {op, source: {spec, url, folder, follow}, version}` — the source and the
+  version main runs, nothing of how its updates stand; for the others,
+  nothing.
 - **A system (sealed) component** is never imported: `POST /imports` with a
   `path` under `xbin/`, and `GET /imports?tile=xbin/…`, answer 400.
