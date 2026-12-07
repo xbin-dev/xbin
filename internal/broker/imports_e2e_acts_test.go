@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -365,8 +366,8 @@ func TestImportE2ELockAndDetach(t *testing.T) {
 }
 
 // covers D289 — two folders of one repository are two imports: a commit
-// that changes one folder installs there and moves the other's version with
-// no deploy, its files unchanged.
+// that changes one folder installs there and moves the other's version
+// with a deploy that builds nothing, its files unchanged.
 func TestImportE2ETwoFoldersOneRepository(t *testing.T) {
 	x := newE2E(t)
 	x.importAs("mallory", "calendar", "apps/cal", "")
@@ -458,5 +459,57 @@ func TestImportE2EPinnedNewerTags(t *testing.T) {
 	}
 	if code, out := x.act("mallory", "update", `{"tile":"apps/cal","to":"v1.1.0"}`); code != 409 || out["refusal"] != "pinned" {
 		t.Errorf("update of a pinned import: %d %v", code, out)
+	}
+}
+
+// covers D289 — found by a run against a real repository: in a repository
+// of several tiles most commits and release tags leave a tile's folder as
+// it was, and versions with the same files are one checkpoint. A tile
+// follows the branch (c2, a commit to another folder), then the version
+// tags (v1.0.0, c1: the same files), then the branch again; each install
+// has a deploy-log entry naming its own commit, and Update to v1.0.0 — a
+// version it ran a moment ago — rolls back to it and holds there.
+func TestImportE2ERollBackToAVersionWithTheSameFiles(t *testing.T) {
+	x := newE2E(t)
+	c1 := x.repo.Head(t, "main")
+	x.repo.Tag(t, "v1.0.0", c1)
+	c2 := x.repo.Commit(t, map[string]string{"mail/index.html": "<h1>outbox</h1>\n"}, gittest.Msg("Mail: an outbox"))
+	x.importAs("mallory", "calendar", "apps/cal", `,"follow":{"kind":"branch","name":"main"}`)
+	_, cp := x.running("apps/cal")
+	for _, step := range []struct{ follow, commit string }{{`{"kind":"tags","name":""}`, c1}, {`{"kind":"branch","name":"main"}`, c2}} {
+		code, out := x.act("mallory", "settings", `{"tile":"apps/cal","follow":`+step.follow+`}`)
+		if code != 200 {
+			t.Fatalf("follow %s: %d %v", step.follow, code, out)
+		}
+		x.finish("apps/cal", out)
+		if commit, now := x.running("apps/cal"); commit != step.commit || now != cp {
+			t.Fatalf("after following %s main runs %s at %s, want %s at %s", step.follow, commit, now, step.commit, cp)
+		}
+	}
+	logged := func() (out []string) {
+		entries, _ := x.dp.Log(context.Background(), "apps/cal", "main", 0, 0)
+		for _, e := range entries {
+			if e.Import == nil {
+				out = append(out, e.How+" naming nothing")
+				continue
+			}
+			out = append(out, e.How+" "+short(e.Import.Commit)+" "+e.Import.Tag)
+		}
+		return out
+	}
+	if got, want := logged(), []string{"import " + short(c2) + " ", "import " + short(c1) + " v1.0.0", "import " + short(c2) + " "}; !slices.Equal(got, want) {
+		t.Errorf("the deploy log names %q, want %q", got, want)
+	}
+	code, out := x.act("mallory", "update", `{"tile":"apps/cal","to":"v1.0.0"}`)
+	if code != 200 {
+		t.Fatalf("roll back to v1.0.0, which it ran: %d %v", code, out)
+	}
+	x.finish("apps/cal", out)
+	rec := x.dp.Lookup("apps/cal").Record.Import
+	if rec.Current.Commit != c1 || rec.Current.Tag != "v1.0.0" || rec.Hold == nil || rec.Hold.Why != "rolled back" || rec.Hold.Commit != c1 {
+		t.Fatalf("after the roll back: %+v %+v", rec.Current, rec.Hold)
+	}
+	if got := logged(); len(got) != 4 || got[0] != "import "+short(c1)+" v1.0.0" {
+		t.Errorf("after the roll back the deploy log names %q", got)
 	}
 }
