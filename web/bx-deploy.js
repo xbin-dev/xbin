@@ -863,7 +863,11 @@ export class BxDeployments extends LitElement {
       select(name) { el._select(name); },
       get selected() { return el._sel ?? null; },
       tab(name) { el._tab = name; el._review = null; },
-      get header() { const h = s() && el._head(s(), o()); return h ? { text: h.text, actions: h.actions.map((a) => a.id), offers: (h.offers || []).map(plain) } : null; },
+      get header() {
+        const h = s() && el._head(s(), o());
+        return h ? { text: h.text, actions: h.actions.map((a) => a.id), offers: (h.offers || []).map(plain),
+          menus: Object.fromEntries(h.actions.filter((a) => a.items).map((a) => [a.id, { enabled: !!a.enabled, items: a.items.map((x) => [x.id, !!x.enabled]) }])) } : null;
+      },
       actions() {
         if (el._review) return [plain({ id: 'confirm', label: el._review.op === 'promote' ? `Promote ${el._review.from} → ${el._review.to}…` : el._review.op === DI.IMPORT_OP ? `Update to ${el._review.imp?.label || ''}` : `Deploy to ${el._review.to}`, ...el._reviewOk() })];
         return el._acts(s(), el._sel || '', o()).map(plain);
