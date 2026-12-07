@@ -6336,8 +6336,8 @@ here: cut from the old end, never reword.
     allows). `hostAllowed(host, addrs)`: allowed, or every address public
     (none counts as public: the dial finds nothing, or the relay judges) —
     the question every connection over https, http or git asks: a run's
-    `reach`, the older routes' `Reach`, and (D297) each hop xbind follows
-    itself. An allowed host runs on the **host's network** whatever its
+    `reach`, the older routes' `Reach`, and each hop of a redirect xbind
+    follows itself (the source-syntax track's, built beside this one). An allowed host runs on the **host's network** whatever its
     addresses and over any transport; one that isn't keeps D293's rule —
     refused before anything is dialed when an address isn't public, and
     under `--isolate` the relay. That now holds for a public host while
@@ -6401,7 +6401,7 @@ here: cut from the old end, never reword.
     to: that is the admin's word and the point of the list. Pinning git's
     connection to the checked addresses (curl's `http.curloptResolve`) was
     not done: it covers https and http only, not git:// or ssh, and the
-    run's argv is where the sign-ins (D296) land at the merge.
+    run's argv is where the sign-ins (built beside this) land at the merge.
   - Rejected: entries with a port (more to explain; a port says nothing
     about whose host it is); a name matching the names under it; a CIDR
     entry matching a name with any address inside; letting `privateHosts`
