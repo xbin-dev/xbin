@@ -28,6 +28,17 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   publishes with `import_check`, which never installs
   ([protocol/delegation.md §An imported tile's lines](/docs/protocol/delegation.md),
   [workspace-agent.md](/docs/workspace-agent.md#imported-tiles)).
+- **`bx import upstream`** (D292). In an imported tile's work tree, it
+  sends the commits made since the imported version to the tile's
+  repository as a branch (`xbin/<tile>`, or `--branch`; to `--to` another
+  address, such as your ssh address or a fork), with your own git and
+  credentials, and prints where to open the pull request on github.com,
+  GitLab and Gitea/Forgejo hosts. The commits are replayed onto the
+  repository's commit the import names, under its folder, with authors,
+  dates and messages kept; a history with merges goes as one commit.
+  `--patch` writes the series instead, `--dry-run` changes nothing; it
+  never forces a push, and asks before pushing (or needs `--yes`). xbind is
+  not involved ([bx.md](/docs/bx.md#notes-per-command)).
 
 ## 2026-12-06
 

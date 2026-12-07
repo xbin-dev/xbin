@@ -276,6 +276,15 @@ bx code pr <target> --title <t> [-m <msg>] [--base <rev>] <patch.mbox>…
 bx code pr show|fetch|comment|close <n> [<component>] [flags]
                                        review · fetch the series · discuss ·
                                        close (--merged|--rejected|--withdrawn)
+bx import upstream [--to <address>] [--branch <name>] [--patch [<file>]] [--dry-run] [--yes]
+                                       in an imported tile's work tree: send the
+                                       commits made since its version to the
+                                       tile's repository as a branch (default
+                                       xbin/<tile>) with your own git and
+                                       credentials, and print where to open the
+                                       pull request; --to: another address (ssh,
+                                       a fork); --patch: write them as a patch
+                                       series instead. Asks xbind nothing
 bx api <component> [API-<part>.md]    roles + API.md — how to integrate with it;
                                        with a part an API.md names (split out
                                        beside it), that file
@@ -513,6 +522,59 @@ bx code pr close 3 --rejected -m "why"       # or push back
 
 `--merged`/`--rejected` are the target side's call, `--withdrawn` the
 author's; comments go both ways and both agents should read them.
+
+**`bx import upstream`** — getting a change to an imported tile into its
+repository (D292). An imported tile's code is a git repository's (or a
+folder of one), and nobody changes it in the workspace; once an editable
+deployment has filled the tile's work tree, that work tree is a small git
+repository whose first commit is the version the tile runs — the *import
+commit* xbind writes (message `Import <source>@<version>`, trailers
+`Xbin-Import-Source`, `Xbin-Import-Commit`, `Xbin-Import-Folder`). Commit
+your change there and run `bx import upstream` in the tile's terminal:
+
+- It takes the commits since the newest import commit HEAD descends from
+  (a newer version merged in with `git fetch xbin-deploy && git merge
+  import/main` is the one it starts from) and replays them onto the
+  repository's own commit that import commit names — under the folder, for
+  a folder import — in a temporary repository under `$TMPDIR` that it
+  removes however it ends. Each commit keeps its author, committer, dates
+  and message byte for byte, so the same commits replay to the same
+  commits: a second run after more work extends the branch the first one
+  pushed. When the history since holds a merge, they go as **one** commit
+  of their combined change, whose message lists their subjects; the output
+  says so.
+- It reads that one commit from the repository (shallow, by its id; from a
+  host that refuses that, the default branch, deepened up to 1000
+  commits), checks the import commit holds exactly the folder's files
+  there, and pushes: to `--to` (default the repository's address —
+  `https://github.com/acme/tiles` for a `github.com/acme/tiles/calendar`
+  source; give your ssh address, `git@github.com:acme/tiles.git`, to push
+  over ssh, or your fork's when you can't push to the repository), as
+  `--branch` (default `xbin/<tile>`). It never forces: a branch of that
+  name these commits don't extend is refused (exit 3) — name another with
+  `--branch`. A fork that doesn't have the version yet is refused too (sync
+  it at the host first). It asks `Push 2 commits to github.com/acme/tiles
+  as xbin/calendar? [y/N]` on a terminal, and needs `--yes` without one
+  (exit 4).
+- It prints the page to open the pull request at: github.com
+  (`…/compare/<default branch>...<branch>?expand=1`, with `owner:branch`
+  from a fork), GitLab hosts (`…/-/merge_requests/new?…`), Gitea and
+  Forgejo hosts such as codeberg.org (`…/compare/<default>...<branch>`);
+  for any other host, the branch to open it from.
+- `--patch [<file>]` writes the series instead — an mbox, on stdout
+  without a file — with the repository's paths, so plain `git am` applies
+  it in a clone of the repository; it reads nothing from the network and
+  pushes nothing. `--dry-run` reads the repository, says what it would
+  send and where, and changes nothing.
+- Refused, with what to do: a directory whose history has no import
+  commit; nothing since the import; uncommitted changes (they would be
+  left out — `--dry-run` goes on and names them, and files git doesn't
+  track are named either way).
+- Credentials are your git's — ssh agent, credential helper. bx never
+  asks for one, keeps one or puts one on a command line, and refuses an
+  address with one in it; without a terminal, git is told not to prompt.
+  It all runs as plain git in your environment: xbind is not asked
+  anything.
 
 **`bx vault set`** — with no value argument, reads the secret from stdin
 (so it stays out of shell history):
