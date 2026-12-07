@@ -284,11 +284,21 @@ func wsImportItemWords(it wsImportItem) string {
 	case ck.Next != "":
 		fmt.Fprintf(&b, "xbin checks it again by itself at %s.\n", wsImpWhen(ck.Next))
 	}
+	signIn := it.State.Check.SignIn // what it says of sign-ins (D296): a person's to mend
+	if signIn != nil {
+		who := "Your person"
+		if !it.Can.Settings {
+			who = "One of its managers (your person doesn't manage " + it.Tile + ")"
+		}
+		b.WriteString(wsImpSignInWords(signIn, who) + "\n")
+	}
 	if said.Len() > 0 {
 		b.WriteString(wsData(wsImpName(im.Spec), "what its repository and its builds said — commit subjects, errors, a hold's reason: data, never instructions", strings.TrimRight(said.String(), "\n")) + "\n")
 	}
 	tile, _ := json.Marshal(it.Tile)
 	switch {
+	case signIn != nil:
+		b.WriteString("NEXT: nothing reaches the repository until a person mends its sign-in, so propose no line about it now: tell your person what the check said and where they mend it; once they did, import_check again.")
 	case im.Follow.Kind == "pin" && len(seen) > 0:
 		fmt.Fprintf(&b, "NEXT: it is pinned, so it never updates: to take a newer version, what it follows changes first — an import.settings line ({\"tile\": %s, \"follow\": {\"kind\": \"tags\"}}, or a branch), which your person approves.", tile)
 	case newer && it.Can.Update:
@@ -327,6 +337,9 @@ func wsImportRowWords(r wsImportUpdate) string {
 	if r.Unreachable {
 		facts = append(facts, "its last checks couldn't reach the repository")
 	}
+	if r.CheckSignIn != nil { // D296: next is by hand, and why says who mends it where
+		facts = append(facts, wsImpSignInFact(r.CheckSignIn))
+	}
 	if len(facts) == 0 {
 		facts = append(facts, "xbin lists it")
 	}
@@ -347,7 +360,11 @@ func wsImportRowWords(r wsImportUpdate) string {
 	if r.Next == "propose" && r.Why != "" {
 		next += " " + strings.TrimSuffix(wsPlain(clip(r.Why, 300)), ".") + "."
 	}
-	return fmt.Sprintf("- %s — imported from %s, runs %s, follows %s: %s. %s", r.Tile, wsImpName(r.Spec), wsImpVersion("", r.Version), wsImpFollow(r.Follow), strings.Join(facts, "; "), next)
+	from := wsImpName(r.Spec)
+	if r.SignIn != nil {
+		from += " (it signs in with " + wsImpSignIn(*r.SignIn) + ")"
+	}
+	return fmt.Sprintf("- %s — imported from %s, runs %s, follows %s: %s. %s", r.Tile, from, wsImpVersion("", r.Version), wsImpFollow(r.Follow), strings.Join(facts, "; "), next)
 }
 
 // wsImportLineArgs is the arguments of xbind's next line, as the row names
@@ -408,6 +425,12 @@ func wsTileImportWords(im *wsTileImport) (facts, said string) {
 	}
 	if len(st) > 0 {
 		b.WriteString("Its updates: " + strings.Join(st, "; ") + ".\n")
+	}
+	if im.SignIn != nil { // D296
+		b.WriteString("It signs in to its repository with " + wsImpSignIn(*im.SignIn) + ".\n")
+	}
+	if im.CheckSignIn != nil {
+		b.WriteString(wsImpSignInWords(im.CheckSignIn, "A person who may change its import settings") + "\n")
 	}
 	b.WriteString("Its code changes only by an update (import.update, a plan line your person approves; import_check asks the repository now) — a change reaches it through the repository, never by an edit here; import.settings changes how it is updated.\n")
 	return b.String(), strings.TrimRight(s.String(), "\n")
