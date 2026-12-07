@@ -112,6 +112,14 @@ function follow() {
       timers.set(e.component, setTimeout(() => { timers.delete(e.component); loadImport(e.component, { force: true }); }, 250));
       return;
     }
+    // a filled work tree moved (a save, a deploy, a record change): how it
+    // stands to the import (workTree: ahead, behind, dirty) is asked again,
+    // once the saves of a burst are over
+    if (e?.type === 'deployments' && items.get(e.component)?.import?.seeded) {
+      clearTimeout(timers.get(e.component));
+      timers.set(e.component, setTimeout(() => { timers.delete(e.component); loadImport(e.component, { force: true }); }, 1000));
+      return;
+    }
     if (e?.type !== 'imports' || !e.component) return;
     const tile = e.component, d = e.data || {};
     if (d.op === 'installing') installing.set(tile, { commit: d.commit || '', tag: d.tag || '', phase: d.phase || '' });

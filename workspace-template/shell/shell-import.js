@@ -44,7 +44,8 @@ let present = null, probing = null;
 function probe(s) {
   probing ??= fetch('/api/xbin/imports/resolve?source=', { cache: 'no-store' }).then(async (r) => {
     const b = await r.json().catch(() => null);
-    present = !((r.status === 404 || r.status === 405) && !b?.error) && r.status !== 401 && r.status !== 403;
+    // 501: an xbind built without a git source answers every look-up so
+    present = !((r.status === 404 || r.status === 405) && !b?.error) && r.status !== 401 && r.status !== 403 && r.status !== 501;
   }, () => { probing = null; }).then(() => s.requestUpdate());
   return probing;
 }

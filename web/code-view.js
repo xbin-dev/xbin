@@ -45,7 +45,7 @@ import { codeGet, watchCode } from '/vendor/code-tree.js';
 import { fileDiffs, relTime, commitOf } from '/vendor/code-shared.js';
 import { buffersFor } from '/vendor/code-buffers.js';
 import { readonlyParts, WORDS as IW } from '/vendor/import-model.js';
-import { importRow } from '/vendor/import-store.js';
+import { importRow, watchImport } from '/vendor/import-store.js';
 import '/vendor/bx-icons.js';
 
 const viewCss = css`
@@ -159,6 +159,7 @@ export class BxCodeView extends LitElement {
   disconnectedCallback() {
     this.removeEventListener('keydown', this._onKey);
     this._off?.();
+    this._impOff?.(); this._impOff = null; this._impFor = '';
     this._release();
     super.disconnectedCallback();
   }
@@ -270,7 +271,18 @@ export class BxCodeView extends LitElement {
     const why = this._mode === 'edit' ? this._buf?.readonly : this._file?.readonly;
     if (why !== 'imported') return nothing;
     const c = this.component;
-    if (this._impFor !== c) { this._impFor = c; importRow(c).then((r) => { if (this.component === c) this._imp = r; }); }
+    if (this._impFor !== c) {
+      this._impFor = c;
+      importRow(c).then((r) => { if (this.component === c) this._imp = r; });
+      // once an editable deployment fills the tile's folder (D292), the file is the work tree's and writable:
+      // read again whole (its bytes may be the same, so a conditional read would say nothing changed)
+      this._impOff?.();
+      this._impOff = watchImport(c, (it) => {
+        if (!it?.import?.seeded || this.component !== c) return;
+        if (this._buf?.readonly === 'imported') this._buf.recheck?.();
+        else if (this._mode === 'plain' && this._file?.readonly === 'imported') this._loadPlain(true);
+      });
+    }
     return html`<div class="roline" data-readonly="imported"><bx-icon name="lock"></bx-icon>
       <span class="t">${readonlyParts(this._imp).map((p) => (typeof p === 'string' ? p : html`<span class="mono">${p.mono}</span>`))}</span>
       ${this.assist ? html`<button data-act="editable" @click=${() => this.dispatchEvent(new CustomEvent('bx-import-editable', { bubbles: true, composed: true, detail: { component: c } }))}>${IW.editable}</button>` : nothing}

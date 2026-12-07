@@ -216,8 +216,14 @@ export class BxImportSource extends LitElement {
     if (!a) return false;
     switch (id) {
       case 'check': {
+        const before = this._item?.import?.current?.commit;
         const b = await this._post('check', {});
-        if (b) { const it = itemIn(b) || this._item; this._said = M.checkedSaid(it, this._opts()); if (b.deploy != null && it?.next?.commit) setInstalling(this.tile, { commit: it.next.commit }); }
+        if (b) {
+          const it = itemIn(b) || this._item;
+          this._said = M.checkedSaid(it, { ...this._opts(), before });
+          const go = it?.installing?.commit || it?.next?.commit;
+          if (b.deploy && go && go !== it?.import?.current?.commit) setInstalling(this.tile, { commit: go, tag: it.installing?.tag || it.next?.tag || '' });
+        }
         return !!b;
       }
       case 'update': case 'retry': return !!(await this._update(a.to));
@@ -235,11 +241,12 @@ export class BxImportSource extends LitElement {
       case 'detach': {
         const ans = await this._ask(M.detachDialog(this._item));
         if (ans?.button !== 'ok') return false;
+        const version = M.versionText(this._item?.import?.current); // what main keeps running, said beside Resume live reload
         const b = await this._post('detach', {});
         if (!b) return false;
         await refreshFrameInfo(this.tile).catch(() => { });
         setImportItem(this.tile, null);
-        this.dispatchEvent(new CustomEvent('bx-import-detached', { bubbles: true, composed: true }));
+        this.dispatchEvent(new CustomEvent('bx-import-detached', { bubbles: true, composed: true, detail: { version } }));
         return true;
       }
       default: return false;

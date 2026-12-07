@@ -36,17 +36,20 @@ const per = new WeakMap(); // f → {tile, row}: the /components row's import
 const own = (f) => !!f.src && !String(f.src).includes('+');
 
 export function importMount(f) {
-  if (!own(f)) return;
-  const tile = f.src;
+  if (!own(f) || per.get(f)?.tile === f.src) return;
+  const tile = f.src, r = { tile, row: null };
+  per.set(f, r);
+  // followed from the start: a tile that starts following a repository
+  // while its window is open (Follow a git repository…, D292) gets its chip
+  // when its item loads, one that stops loses it, an update moves its version
+  const off = watchImport(tile, async () => {
+    if (!f.isConnected || f.src !== tile) { off(); return; }
+    r.row = (await infoFor(tile).catch(() => null))?.import || null;
+    f.requestUpdate();
+  });
   importRow(tile).then((row) => {
-    if (!row || !f.isConnected || per.get(f)?.tile === tile) return;
-    const r = { tile, row };
-    per.set(f, r);
-    const off = watchImport(tile, async () => {
-      if (!f.isConnected || f.src !== tile) { off(); return; }
-      r.row = (await infoFor(tile).catch(() => null))?.import || null; // a detach drops it, an update moves its version
-      f.requestUpdate();
-    });
+    if (!row || !f.isConnected || f.src !== tile) return;
+    r.row = row;
     loadImport(tile);
     f.requestUpdate();
   }).catch(() => { });
