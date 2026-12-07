@@ -641,7 +641,11 @@ export function answerOf(r) {
   const e = (typeof b.error === 'string' && b.error) || (r?.status ? `The look-up failed (error ${r.status}).` : 'No connection to xbind. Try again.');
   // a host refused (D295): its marker and the host, for the admin's one click (hostToAllow)
   const host = typeof b.marker === 'string' && b.marker ? { marker: b.marker, host: String(b.host || '') } : {};
-  return { state: 'error', error: e, lines: String(e).split('\n').filter(Boolean), ...host };
+  // what a sign-in would mend (D296, web/import-signin.js): one could open
+  // it, the one sent was refused, the host key changed, the vault is sealed
+  const sg = { ...(b.needsSignIn && typeof b.needsSignIn === 'object' ? { needsSignIn: b.needsSignIn } : {}),
+    ...(b.signin && typeof b.signin === 'object' ? { signin: b.signin } : {}), ...(typeof b.refusal === 'string' && b.refusal ? { refusal: b.refusal } : {}) };
+  return { state: 'error', error: e, lines: String(e).split('\n').filter(Boolean), ...host, ...sg };
 }
 
 // waitOf(r): the seconds a refusal asks a look-up to wait before it asks
