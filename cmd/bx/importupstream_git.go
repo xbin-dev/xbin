@@ -226,9 +226,14 @@ type upCommit struct {
 	parents           []string
 }
 
-// since lists base..HEAD, oldest first (parents before children).
+// since lists base..HEAD, oldest first (parents before children); base ""
+// for HEAD's whole history.
 func (g *upGit) since(dir, base string) ([]upCommit, error) {
-	out, err := g.wt(dir, "log", "--topo-order", "--reverse", "-z", "--no-show-signature", "--format=%H%x1f%T%x1f%P%x1f%s", base+"..HEAD", "--")
+	rev := "HEAD"
+	if base != "" {
+		rev = base + "..HEAD"
+	}
+	out, err := g.wt(dir, "log", "--topo-order", "--reverse", "-z", "--no-show-signature", "--format=%H%x1f%T%x1f%P%x1f%s", rev, "--")
 	if err != nil {
 		return nil, err
 	}
@@ -244,11 +249,12 @@ func (g *upGit) since(dir, base string) ([]upCommit, error) {
 }
 
 // upState is what `git status` says of the work tree: tracked files with
-// changes not committed (staged or not), and files git doesn't track.
-type upState struct{ changed, untracked []string }
+// changes not committed (staged or not), files git doesn't track, and what
+// it ignores (a directory it ignores as one entry, never walked).
+type upState struct{ changed, untracked, ignored []string }
 
 func (g *upGit) state(dir string) (upState, error) {
-	out, err := g.wt(dir, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=none")
+	out, err := g.wt(dir, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching", "--ignore-submodules=none")
 	if err != nil {
 		return upState{}, err
 	}
@@ -264,6 +270,7 @@ func (g *upGit) state(dir string) (upState, error) {
 		case xy == "??":
 			st.untracked = append(st.untracked, path)
 		case xy == "!!":
+			st.ignored = append(st.ignored, path)
 		default:
 			st.changed = append(st.changed, path)
 			if xy[0] == 'R' || xy[0] == 'C' {
@@ -474,31 +481,54 @@ func (g *upGit) commitTree(tree, parent string, author, committer upIdent, encod
 	return id, nil
 }
 
-// upRefs is what ls-remote says of an address: its default branch and
-// the tip of one branch ("" when it has none of that name).
-type upRefs struct{ defaultBranch, tip string }
+// upRefs is what ls-remote says of an address: its default branch, and
+// the tips of the refs asked for that it has (full names).
+type upRefs struct {
+	defaultBranch string
+	tips          map[string]string
+}
 
-func (g *upGit) lsRemote(addr, branch string) (upRefs, error) {
-	args := []string{"ls-remote", "--symref", "--", addr, "HEAD"}
-	if branch != "" {
-		args = append(args, "refs/heads/"+branch)
-	}
-	out, err := g.tmp(nil, nil, args...)
+func (g *upGit) lsRemote(addr string, refs ...string) (upRefs, error) {
+	out, err := g.tmp(nil, nil, append([]string{"ls-remote", "--symref", "--", addr, "HEAD"}, refs...)...)
 	if err != nil {
 		return upRefs{}, err
 	}
-	var r upRefs
+	r := upRefs{tips: map[string]string{}}
 	for _, l := range strings.Split(string(out), "\n") {
 		a, ref, ok := strings.Cut(l, "\t")
 		switch {
 		case !ok:
 		case ref == "HEAD" && strings.HasPrefix(a, "ref: refs/heads/"):
 			r.defaultBranch = strings.TrimPrefix(a, "ref: refs/heads/")
-		case branch != "" && ref == "refs/heads/"+branch && upObjectID(a):
-			r.tip = a
+		case upObjectID(a):
+			r.tips[ref] = a
 		}
 	}
 	return r, nil
+}
+
+// fetchBranch brings a branch's head from addr, shallow, and answers it.
+func (g *upGit) fetchBranch(addr, branch string) (string, error) {
+	const ref = "refs/xbin/onto"
+	if _, err := g.tmp(nil, nil, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no",
+		"--depth=1", "--", addr, "+refs/heads/"+branch+":"+ref); err != nil {
+		return "", err
+	}
+	out, err := g.tmp(nil, nil, "rev-parse", "--verify", "-q", ref+"^{commit}")
+	if err != nil {
+		return "", err
+	}
+	return upTrim(out), nil
+}
+
+// emptyCommit is a commit of the empty tree, by who: what a patch series
+// for a new folder is made on.
+func (g *upGit) emptyCommit(who upIdent) (string, error) {
+	tree, err := g.tmp([]byte{}, nil, "mktree")
+	if err != nil {
+		return "", err
+	}
+	return g.commitTree(upTrim(tree), "", who, who, "", []byte("empty\n"))
 }
 
 // push sends head to addr as branch: never forced, no hooks (the temporary

@@ -276,15 +276,23 @@ bx code pr <target> --title <t> [-m <msg>] [--base <rev>] <patch.mbox>…
 bx code pr show|fetch|comment|close <n> [<component>] [flags]
                                        review · fetch the series · discuss ·
                                        close (--merged|--rejected|--withdrawn)
-bx import upstream [--to <address>] [--branch <name>] [--patch [<file>]] [--dry-run] [--yes]
+bx import upstream [--to <address>] [--branch <name>] [--squash] [--patch [<file>]] [--dry-run] [--yes]
                                        in an imported tile's work tree: send the
                                        commits made since its version to the
                                        tile's repository as a branch (default
                                        xbin/<tile>) with your own git and
                                        credentials, and print where to open the
                                        pull request; --to: another address (ssh,
-                                       a fork); --patch: write them as a patch
-                                       series instead. Asks xbind nothing
+                                       a fork); --squash: as one commit;
+                                       --patch: write them as a patch series
+                                       instead. Asks xbind nothing
+bx import upstream --new-folder <folder> --to <address> [--onto <branch>] [--branch <name>]
+                   [--squash] [--patch [<file>]] [--dry-run] [--yes]
+                                       in a tile that isn't imported: send its
+                                       history as a new folder of that
+                                       repository, on top of --onto (default its
+                                       default branch); then merge it, tag a
+                                       release and make the tile follow it
 bx api <component> [API-<part>.md]    roles + API.md — how to integrate with it;
                                        with a part an API.md names (split out
                                        beside it), that file
@@ -542,7 +550,7 @@ your change there and run `bx import upstream` in the tile's terminal:
   commits: a second run after more work extends the branch the first one
   pushed. When the history since holds a merge, they go as **one** commit
   of their combined change, whose message lists their subjects; the output
-  says so.
+  says so. `--squash` sends one commit anyway.
 - It reads that one commit from the repository (shallow, by its id; from a
   host that refuses that, the default branch, deepened up to 1000
   commits), checks the import commit holds exactly the folder's files
@@ -575,6 +583,38 @@ your change there and run `bx import upstream` in the tile's terminal:
   address with one in it; without a terminal, git is told not to prompt.
   It all runs as plain git in your environment: xbind is not asked
   anything.
+
+**`bx import upstream --new-folder <folder> --to <address>`** — putting a
+tile that isn't imported into a repository as a new folder (a monorepo's
+`tiles/calendar`, say), so the tile can then follow that repository
+(D292). Run it in the tile's terminal; the work tree is the tile's own
+git repository, with no import commit behind HEAD.
+
+- It reads the head of `--onto` (default the repository's default branch)
+  shallowly and replays the tile's **whole history** on top of it: each
+  commit's tree is that head's tree with `<folder>` set to the commit's own
+  files, so the first commit adds the folder and nothing else of the
+  repository changes. A linear history goes one commit per commit, authors,
+  dates and messages kept; a history with merges (a template's, say) goes
+  as one commit holding HEAD's files, whose message lists the subjects, and
+  the output says so; `--squash` asks for one commit anyway (a long or
+  messy history). A repository with no commits at all gets the tile's
+  history as its first.
+- Pushing, `--branch` (default `xbin/<tile>`), never forcing, the
+  question or `--yes`, the pull-request page, `--patch` (a series that adds
+  the folder, made without reaching the repository) and `--dry-run` are
+  as above, with the same exit codes.
+- After the push it prints the next steps: merge the branch, tag a release
+  (`<folder>/v1.0.0`, or `v1.0.0`: an import follows the repository's
+  version tags), then make the tile follow the repository with
+  `bx import attach <host/owner/repo/folder>`.
+- Refused, each with a sentence: no `--to` (unless `--patch`); a folder
+  that isn't a clean relative path (`..`, `.`, `.git`, a leading `/`, an
+  empty part); a folder the branch already has (to send changes to it, the
+  tile must follow that repository first); a work tree that *was* made
+  from an import (plain `bx import upstream` sends its changes); no
+  commits; uncommitted changes. Files git doesn't track and what it
+  ignores are not sent, and the output names them.
 
 **`bx vault set`** — with no value argument, reads the secret from stdin
 (so it stays out of shell history):
