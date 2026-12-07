@@ -36,6 +36,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
@@ -101,6 +102,9 @@ type ImportHooks struct {
 	// ImportKeys what makes their ssh keys (imports_signins.go, D296).
 	ImportSignIns *gitauth.Store
 	ImportKeys    ImportKeys
+	// importAttaching are the tiles POST /imports/attach gave a sign-in
+	// whose deploy hasn't committed the import yet (ImportAttaching).
+	importAttaching sync.Map
 }
 
 func (b *Broker) registerImports(srv *server.Server) {
@@ -427,9 +431,33 @@ func briefOf(t stageTile) *tileBrief {
 // it names now, and the tile found there. It dials out (the probes and
 // ls-remote of the source, then a fetch of that one commit into a stage
 // that is removed again), so it is refused for a read-only session.
+//
+// With tile=<path> the look-up is that tile's — the Source section's
+// Change… form looking up the source it would follow next — and its runs
+// have the tile's scope, so its own sign-in applies as in its checks; the
+// caller is then someone who may change that tile's import settings (the
+// check POST /imports/settings makes), in their own session or through
+// the admin tile's frame (signInPerson): never a tile's credential.
 func (b *Broker) apiImportsResolve(w http.ResponseWriter, r *http.Request) {
-	if !b.importsWired(w, true) || !b.mayImport(w, r, "") {
-		return
+	tile := strings.Trim(strings.TrimSpace(r.URL.Query().Get("tile")), "/")
+	if tile == "" {
+		if !b.importsWired(w, true) || !b.mayImport(w, r, "") {
+			return
+		}
+	} else {
+		if !b.importsWired(w, true) || sealedRefused(w, sealedNone(tile, sealedNoImport)) {
+			return
+		}
+		if _, ok := b.signInPerson(w, auth.PrincipalOf(r)); !ok {
+			return
+		}
+		if !importGate(w, b.ImportPlane.MayManageImport(auth.PrincipalOf(r), tile)) {
+			return
+		}
+		if auth.PrincipalOf(r).ReadOnly() { // a GET that dials out: not from a view-as session or a preview (D234)
+			server.WriteError(w, http.StatusForbidden, "read-only: looking a repository up dials out, which a read-only session doesn't do", "/docs/auth.md")
+			return
+		}
 	}
 	text := strings.TrimSpace(r.URL.Query().Get("source"))
 	if text == "" { // nothing to dial: answered for anyone who may ask (a page asks this to learn the route is there)
@@ -439,7 +467,7 @@ func (b *Broker) apiImportsResolve(w http.ResponseWriter, r *http.Request) {
 	if !ownRequest(w, r) { // a GET that dials: never one a browser was made to send (dialgate.go)
 		return
 	}
-	ctx, ok := b.namedSignIn(w, r, strings.TrimSpace(r.URL.Query().Get("signin")), "") // a draft of the caller's (D296)
+	ctx, ok := b.namedSignIn(w, r, strings.TrimSpace(r.URL.Query().Get("signin")), tile) // a draft of the caller's, or the tile's own (D296)
 	if !ok {
 		return
 	}
@@ -552,6 +580,13 @@ func (b *Broker) apiImportsCreate(w http.ResponseWriter, r *http.Request) {
 	sctx, ok := b.namedSignIn(w, r, strings.TrimSpace(body.SignIn), "") // (D296)
 	if !ok {
 		return
+	}
+	if !body.DryRun { // the draft is this request's from its start (gitauth Claim)
+		release, ok := b.claimSignIn(w, r, strings.TrimSpace(body.SignIn))
+		if !ok {
+			return
+		}
+		defer release()
 	}
 	r = r.WithContext(sctx)
 	// A path that was given is judged before anything is asked of the
@@ -860,7 +895,7 @@ func (b *Broker) apiImportsList(w http.ResponseWriter, r *http.Request) {
 		if wt := b.importWorkTree(r, it.Tile); wt != nil { // how its work tree stands to the import (imports_attach.go, D292)
 			item["workTree"] = wt
 		}
-		if sg := b.importSignInOf(it.Tile, it.Import.URL); sg != nil { // the sign-in its runs use (D296)
+		if sg := b.importSignInOf(it.Tile, it.Import.URL, manage); sg != nil { // the sign-in its runs use (D296)
 			item["signin"] = sg
 		}
 		items = append(items, item)

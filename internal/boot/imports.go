@@ -64,7 +64,7 @@ func (st *State) wireImportService(dp *deployments.Plane, brk *broker.Broker) er
 		slog.Warn("imports: a temporary stage couldn't be removed", "err", err)
 	}
 	cancel()
-	signIns := st.wireImportSignIns(remote, brk)
+	signIns := st.wireImportSignIns(remote, brk, dp)
 	svc, err := imports.New(imports.Config{Root: st.WS, Plane: dp, Remote: imports.GitRemote(remote),
 		Notifier: brk.ImportNotifier(), Settings: st.settings,
 		// a tile's daily check asks whether its ssh sign-in's host takes
@@ -97,8 +97,15 @@ func (st *State) wireImportService(dp *deployments.Plane, brk *broker.Broker) er
 // of xbind's private scratch beside the sandboxes' launch directory — in
 // the runtime directory, memory-backed — and whatever a crash left there is
 // removed here, before anything is served: one removal of that directory.
-func (st *State) wireImportSignIns(remote *gitsrc.Remote, brk *broker.Broker) *gitauth.Store {
-	o := gitauth.Options{Dir: filepath.Join(st.WS, "data", "imports"), Plaintext: func() bool { return brk.AllowInsecureVault }}
+func (st *State) wireImportSignIns(remote *gitsrc.Remote, brk *broker.Broker, dp *deployments.Plane) *gitauth.Store {
+	o := gitauth.Options{Dir: filepath.Join(st.WS, "data", "imports"), Plaintext: func() bool { return brk.AllowInsecureVault },
+		// a tile's sign-in lives while its tile has an import: a deleted
+		// tile's goes at the next rescan (stepWatch, SweepTiles), and
+		// whenever the store reads its file — one lookup of the plane's
+		// in-memory record per tile sign-in, never a walk
+		// (or one POST /imports/attach gave a sign-in whose backend's deploy
+		// hasn't committed the import yet)
+		Imported: func(tile string) bool { _, ok := dp.ImportOf(tile); return ok || brk.ImportAttaching(tile) }}
 	if b := brk.Barrier(); b != nil {
 		o.Vault = b
 	}
@@ -112,6 +119,7 @@ func (st *State) wireImportSignIns(remote *gitsrc.Remote, brk *broker.Broker) *g
 		slog.Warn("imports: no private directory for an ssh sign-in's key while git uses it — imports with an ssh sign-in fail until there is one (a runtime directory: RuntimeDirectory=xbin in the unit, or XDG_RUNTIME_DIR)", "err", err)
 	}
 	brk.ImportSignIns, brk.ImportKeys = signIns, remote
+	st.importSignIns = signIns
 	return signIns
 }
 
