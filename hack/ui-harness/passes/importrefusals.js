@@ -1,18 +1,27 @@
 // hack/ui-harness/passes/importrefusals.js — what the imports routes refuse
-// since D293, as people meet it, on the real backend (a repository served by
-// ../gitremote.js on 127.0.0.1, which is this server itself):
+// since D293 and D295, as people meet it, on the real backend (a repository
+// served by ../gitremote.js on 127.0.0.1, which is this server itself; no
+// host is allowed when the pass starts):
 //   1. the routes that dial answer only a page's own request: a navigation
 //      to GET /imports/resolve, and a cookie request that doesn't say it is
 //      same-origin, are refused with their sentence; the Tile Manager's
-//      "from git" look-up (GET /git/remote-info from a tile's frame) still
-//      answers;
-//   2. before an admin allows private hosts, a paste of that repository in
-//      Create a new tile → Import from git says why, whole — for a person
-//      that is all (desktop and 390 px); a workspace admin also reads where
-//      the switch is, with a button that opens the admin console there;
-//   3. the admin console opened at workspace → settings → Imported tiles:
-//      the switch "Allow imports from private hosts" in view, off; turned on
-//      (GET /workspace-settings says so); the same paste finds the tile;
+//      "from git" look-up (GET /git/remote-info from a tile's frame) of that
+//      repository is refused too (D295: the older routes follow the host
+//      rule), its sentence whole in the tile, nothing dialed;
+//   2. a paste of that repository in Create a new tile → Import from git
+//      says why, whole — for a person that is all (desktop and 390 px); a
+//      workspace admin also gets one button, Allow imports from 127.0.0.1;
+//   3. the button: the host on the workspace's list (GET /workspace-settings
+//      says so) and the dialog looks again by itself and finds the tile, one
+//      click; the Tile Manager's look-up answers now;
+//   3b. the admin console's Imported tiles: the list (127.0.0.1, Remove),
+//      the Add field (a name added and taken off again; a host with a port
+//      refused with xbind's sentence under the field) and "Allow every
+//      private host" under it, off, each with its sentence; at 390 px
+//      nothing is wider than the window;
+//   3c. http:// to a public-looking name (git.example.invalid, a reserved
+//      name nothing resolves: no host is contacted) is refused with the
+//      https address to use, and no button, an admin's or anyone's;
 //   4. a person who has asked xbind to look at repositories too often
 //      (429): the dialog says xbind's sentence, that it looks again in N s,
 //      and then finds the tile by itself, nothing typed;
@@ -20,8 +29,9 @@
 //      can't send it): the Source section's Fetching row says why and when
 //      xbind tries again, the version waits no matter its policy; the host
 //      mended, Update now installs it and the row goes.
-// Screenshots sec-*: the refusal for a person, at 390 px, for an admin, the
-// console's switch off and on, the 429, the failing fetch.
+// Screenshots r2-reach-*: the refusal for a person, at 390 px, for an admin
+// with the button, the tile found after it, the Tile Manager's refusal, the
+// console's list (and at 390 px), the http refusal, the 429, the failing fetch.
 const os = require('os');
 const path = require('path');
 const { URL, login, privateHosts, closeCtx, settle, sh, fr, waitFor, waitSel, openShell, usePersonalScreen, openTile, closeTile, tileFrame, checker, sleep, THEME } = require('../lib');
@@ -30,8 +40,9 @@ const { gitRemote } = require('../gitremote');
 
 const DLG = 'bx-dialog[open]', IMP = 'bx-import-tile[open]';
 const PAGE = (v) => `<!doctype html>\n<html lang="en" data-bx-theme="auto">\n<head>\n  <meta charset="utf-8">\n  <title>Tasks</title>\n  <link rel="stylesheet" href="/vendor/theme.css">\n</head>\n<body class="bx">\n  <h1>Tasks ${v}</h1>\n</body>\n</html>\n`;
-const LOOPBACK = /^127\.0\.0\.1 is this server itself\. Imports are fetched from public hosts: a workspace admin can allow private hosts for imports \(the workspace setting imports\.privateHosts\)\.$/;
-const ADMIN_LINE = 'You can allow private hosts in the admin console, under workspace → settings → Imported tiles.';
+const LOOPBACK = /^127\.0\.0\.1 is this server itself\. Imports are fetched from public hosts: a workspace admin can allow imports from 127\.0\.0\.1 \(the workspace setting imports\.allowHosts\)\.$/;
+const HTTP_NAME = 'http://git.example.invalid/acme/tiles'; // reserved: never resolves, so nothing is contacted (no test resolver in xbind)
+const HTTP_SAYS = 'http://git.example.invalid/acme/tiles isn\'t encrypted: anyone on the way to git.example.invalid could swap the code xbind then runs. Use https://git.example.invalid/acme/tiles, or a workspace admin can allow git.example.invalid as it is (the workspace setting imports.allowHosts).';
 
 async function until(fn, timeout = 30000) {
   const end = Date.now() + timeout;
@@ -64,8 +75,24 @@ const paste = (page, sel, text) => page.locator(sel).evaluate((el, t) => {
 // what the dialog says under the field: the refusal's lines, then the lines after them
 const saidUnder = (page) => page.locator(IMP).evaluate((el) => {
   const r = el.shadowRoot, t = (s) => (r.querySelector(s)?.textContent || '').replace(/\s+/g, ' ').trim();
-  return { error: t('[data-lookup-error]'), retry: t('[data-retry]'), admin: t('[data-admin-line]').replace(/\s*Open the admin console there$/, ''),
-    button: !!r.querySelector('[data-act="open-admin"]'), found: !!r.querySelector('[data-found]') };
+  return { error: t('[data-lookup-error]'), retry: t('[data-retry]'), admin: t('[data-admin-line]'), allow: t('[data-act="allow-host"]'),
+    allowHost: r.querySelector('[data-allow-host]')?.getAttribute('data-allow-host') || '', found: !!r.querySelector('[data-found]') };
+});
+// the hosts imports may reach, as an admin reads them; set (an admin's request) → the list it had
+const hostsOf = async (request) => (await (await request.get(`${URL}/api/xbin/workspace-settings`)).json().catch(() => null))?.imports?.allowHosts || [];
+async function setHosts(request, list) {
+  const was = await hostsOf(request);
+  const r = await request.put(`${URL}/api/xbin/workspace-settings`, { data: { imports: { allowHosts: list } } });
+  if (!r.ok()) throw new Error(`PUT /workspace-settings imports.allowHosts: ${r.status()} ${await r.text()}`);
+  return was;
+}
+// in the admin console's frame: the elements of its Imported tiles section wider than the window
+const widerIn = (frame) => frame.evaluate(() => {
+  const out = [], walk = (root) => { for (const el of root.querySelectorAll('*')) { const b = el.getBoundingClientRect(); if (b.width && b.right > innerWidth + 1) out.push(el.tagName + '.' + el.className); if (el.shadowRoot) walk(el.shadowRoot); } };
+  const find = (root) => { const hit = root.querySelector('bx-admin-imports'); if (hit) return hit; for (const el of root.querySelectorAll('*')) { const f = el.shadowRoot && find(el.shadowRoot); if (f) return f; } return null; };
+  const sec = find(document);
+  if (sec?.shadowRoot) walk(sec.shadowRoot);
+  return { out, width: innerWidth, found: !!sec };
 });
 // nothing in the dialog wider than the screen
 const wider = (page) => page.evaluate(() => {
@@ -79,7 +106,7 @@ async function importRefusals(browser) {
   const { check, done } = checker(`import-refusals-${THEME}`);
   const remote = await gitRemote(path.join(process.env.TMPDIR || os.tmpdir(), `gitremote-refusals-${THEME}-${process.pid}`));
   const TILE = `apps/imp-ref-${Date.now().toString(36)}`;
-  let admin, person, was = null;
+  let admin, person, was = null, wasHosts = null;
   try {
     const repo = remote.repo('acme/tiles');
     repo.commit({ 'tasks/xbin.json': '{\n  "title": "Tasks"\n}\n', 'tasks/index.html': PAGE('1.0.0') }, 'Tasks 1.0.0');
@@ -89,8 +116,10 @@ async function importRefusals(browser) {
 
     admin = await login(browser, 'admin', 'admin', { viewport: { width: 1440, height: 1000 } });
     was = await privateHosts(admin.ctx.request, false);
+    wasHosts = await setHosts(admin.ctx.request, []);
     const settings = async () => (await (await admin.ctx.request.get(`${URL}/api/xbin/workspace-settings`)).json()).imports || {};
-    check(!('privateHosts' in await settings()), 'GET /workspace-settings shows no privateHosts while it is off');
+    const none = await settings();
+    check(!('privateHosts' in none) && !('allowHosts' in none), `GET /workspace-settings shows neither privateHosts nor allowHosts while no host is allowed (${JSON.stringify(none)})`);
 
     // 1. a page's own request, and nothing else
     const nav = await admin.page.goto(RESOLVE);
@@ -106,16 +135,28 @@ async function importRefusals(browser) {
     const saved = await sh(admin.page, (t) => t.openTiles.map((o) => ({ ...o })));
     await sh(admin.page, (t) => { t.setGeom(() => []); return t.flushSave(); });
     await settle(admin.page);
-    // the Tile Manager's from-git look-up: GET /git/remote-info from a tile's frame (a route kept as it was: no private-host rule)
+    // the Tile Manager's from-git look-up: GET /git/remote-info from a tile's frame — the host rule too (D295)
     await openTile(admin.page, 'tiles/manager');
     const mgr = await tileFrame(admin.page, 'tiles/manager');
+    await mgr.waitForLoadState('load'); // its module script wires the tabs: a click before it is lost
     await mgr.locator('.tabs button[data-tab="git"]').click();
-    await mgr.locator('#git-url').fill(repo.url);
-    await mgr.locator('#git-check').click();
-    const opts = await until(async () => { const o = await mgr.locator('#git-ref option').allTextContents(); return o.length ? o : null; }, 30000);
-    check(!!opts && opts[0] === 'main (default branch)' && opts.includes('tasks-v1.0.0'), `the Tile Manager's look-up from its frame answers (${JSON.stringify(opts) || await mgr.locator('#git-info').innerText().catch(() => '')})`);
+    const mgrLook = async () => {
+      await mgr.locator('#git-url').fill(repo.url);
+      await mgr.locator('#git-check').click();
+      return until(async () => {
+        const o = await mgr.locator('#git-ref option').allTextContents();
+        if (o.length) return { opts: o };
+        const e = (await mgr.locator('#git-info .msg.err').innerText().catch(() => '')).trim();
+        return e ? { error: e } : null;
+      }, 30000);
+    };
+    const refused = await mgrLook();
+    check(LOOPBACK.test(refused?.error || ''), `the Tile Manager's look-up says why, the sentence whole (${refused?.error || JSON.stringify(refused)})`);
+    await settle(admin.page);
+    await ishot(admin.page, `r2-reach-manager-refused-${THEME}`, { fullPage: false });
     await closeTile(admin.page, 'tiles/manager');
-    const dialed = remote.requests.length; // the Tile Manager's look-up reached it; nothing after this may
+    check(remote.requests.length === 0, `nothing reached the repository (${remote.requests.length} requests)`);
+    const dialed = remote.requests.length;
 
     // 2. a person pastes a repository on this server: why not, whole, and nothing more
     person = await login(browser, 'dev1', 'devpass123', { viewport: { width: 1400, height: 1000 } });
@@ -125,9 +166,9 @@ async function importRefusals(browser) {
     await paste(person.page, `${IMP} #src`, SOURCE);
     let u = await until(async () => { const x = await saidUnder(person.page); return x.error ? x : null; }, 20000);
     check(LOOPBACK.test(u?.error || ''), `a person reads xbind's sentence, whole (${u?.error})`);
-    check(u && !u.admin && !u.button, 'and nothing about a switch: they can\'t turn it on');
+    check(u && !u.admin && !u.allow, `and no button, no line: they can't allow it (${JSON.stringify(u)})`);
     check(await person.page.locator(`${IMP} button[data-act="import"]`).isDisabled(), 'Import is not offered');
-    await ishot(person.page, `sec-private-host-person-${THEME}`, { fullPage: false });
+    await ishot(person.page, `r2-reach-private-host-person-${THEME}`, { fullPage: false });
     await person.page.keyboard.press('Escape');
     const phone = await login(browser, 'dev1', 'devpass123', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await openShell(phone.page);
@@ -138,46 +179,94 @@ async function importRefusals(browser) {
     check(LOOPBACK.test(u?.error || ''), 'at 390 px: the whole sentence');
     const wide = await wider(phone.page);
     check(wide.length === 0, `at 390 px nothing of the dialog is wider than the screen (${wide.slice(0, 4).join(', ')})`);
-    await ishot(phone.page, `sec-private-host-phone-390-${THEME}`, { fullPage: false });
+    await ishot(phone.page, `r2-reach-private-host-phone-390-${THEME}`, { fullPage: false });
     await closeCtx(phone.ctx, phone.page);
     check(remote.requests.length === dialed, `nothing reached the repository: refused before anything is dialed (${remote.requests.length - dialed} requests)`);
 
-    // 2b. a workspace admin: the same sentence, where the switch is, and a button to it
+    // 2b. a workspace admin: the same sentence, and one button that allows the host
     await importTab(admin.page);
     await paste(admin.page, `${IMP} #src`, SOURCE);
     u = await until(async () => { const x = await saidUnder(admin.page); return x.error ? x : null; }, 20000);
     check(LOOPBACK.test(u?.error || ''), `an admin reads the same sentence (${u?.error})`);
-    check(u?.admin === ADMIN_LINE && u.button, `…and one line more, where the switch is, with a button to it (${u?.admin})`);
-    await ishot(admin.page, `sec-private-host-admin-${THEME}`, { fullPage: false });
+    check(u?.allow === 'Allow imports from 127.0.0.1' && u.allowHost === '127.0.0.1' && !u.admin, `…and one button, Allow imports from 127.0.0.1, nothing else (${JSON.stringify(u)})`);
+    await ishot(admin.page, `r2-reach-private-host-admin-${THEME}`, { fullPage: false });
 
-    // 3. the button: the admin console at Imported tiles, the switch in view; on
-    await admin.page.locator(`${IMP} [data-act="open-admin"]`).click();
-    await waitFor(admin.page, (t) => !document.querySelector('bx-shell').shadowRoot.querySelector('bx-import-tile') && t.isOpen('tiles/admin'), null, { timeout: 15000, label: 'the dialog gone, the admin console open' });
-    // the console's window large enough to look at
-    await sh(admin.page, (t) => { t.setGeom((tiles) => tiles.map((o) => (o.path === 'tiles/admin' ? { ...o, x: 0, y: 0, w: 960, h: 720 } : o))); });
+    // 3. the button: the host on the list, and the dialog looks again by itself and finds the tile
+    await admin.page.locator(`${IMP} [data-act="allow-host"]`).click();
+    const listed = await until(async () => { const h = (await settings()).allowHosts; return h?.includes('127.0.0.1') ? h : null; }, 10000);
+    check(JSON.stringify(listed) === '["127.0.0.1"]', `one click: GET /workspace-settings lists 127.0.0.1 (${JSON.stringify(listed)})`);
+    check(!(await settings()).privateHosts, '…and nothing else: every private host stays off');
+    const foundAfter = await until(async () => ((await saidUnder(admin.page)).found ? 1 : null), 60000);
+    check(!!foundAfter, 'the dialog looked again by itself and found the tile: nothing typed, nothing pasted again');
+    await ishot(admin.page, `r2-reach-allowed-found-${THEME}`, { fullPage: false });
+    await admin.page.keyboard.press('Escape');
+    await openTile(admin.page, 'tiles/manager');
+    const mgr2 = await tileFrame(admin.page, 'tiles/manager');
+    await mgr2.waitForLoadState('load');
+    await mgr2.locator('.tabs button[data-tab="git"]').click();
+    await mgr2.locator('#git-url').fill(repo.url);
+    await mgr2.locator('#git-check').click();
+    const opts = await until(async () => { const o = await mgr2.locator('#git-ref option').allTextContents(); return o.length ? o : null; }, 30000);
+    check(!!opts && opts[0] === 'main (default branch)' && opts.includes('tasks-v1.0.0'), `the Tile Manager's look-up answers now (${JSON.stringify(opts)})`);
+    await closeTile(admin.page, 'tiles/manager');
+
+    // 3b. the admin console's list, Add and Remove, and the switch under it
+    const openConsole = async (page, w) => {
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent('bx-open-tile', { cancelable: true, detail: { tile: 'tiles/admin', at: 'settings/imports' } })));
+      await waitFor(page, (t) => t.isOpen('tiles/admin'), null, { timeout: 15000, label: 'the admin console open' });
+      await sh(page, (t, wd) => { t.setGeom((tiles) => tiles.map((o) => (o.path === 'tiles/admin' ? { ...o, x: 0, y: 0, w: wd, h: 760 } : o))); }, w);
+      await settle(page);
+      const f = await tileFrame(page, 'tiles/admin');
+      await f.locator('bx-admin-imports [data-imports-hosts]').waitFor({ timeout: 20000 });
+      return f;
+    };
+    const con = await openConsole(admin.page, 960);
+    const H = (sel) => con.locator(`bx-admin-imports [data-imports-hosts] ${sel}`);
+    const rows = async () => (await H('li[data-host] .mono').allTextContents()).map((x) => x.trim());
+    const title = (await H('h4').textContent()).trim();
+    check(title === 'Private hosts imports may reach', `the list's title (${title})`);
+    check(JSON.stringify(await rows()) === '["127.0.0.1"]', `the list: 127.0.0.1, added by the dialog's button (${JSON.stringify(await rows())})`);
+    check(await H('li[data-host="127.0.0.1"] [data-act="remove-host"]').isVisible(), '…with Remove');
+    const hostSays = (await H('#ah-says').innerText()).trim();
+    check(hostSays === 'Anyone who may import a tile can import from the hosts listed here, even when one is this server or inside its network, and over http or git:// too.', `its sentence (${hostSays})`);
+    const sw = H('[data-private-hosts]');
+    check((await H('label.sw').innerText()).trim() === 'Allow every private host' && !(await sw.isChecked()), 'under it, "Allow every private host", off');
+    const swSays = (await H('#ph-says').innerText()).trim();
+    check(swSays === 'When on, anyone who may import a tile can reach repositories on this server\'s own network (loopback, 10.x, 192.168.x and the like); it is off by default.', `its sentence (${swSays})`);
+    const dots = await con.locator('bx-admin-imports [data-imports-hosts]').evaluate((el) => (el.textContent || '').includes('·'));
+    check(!dots, 'no middle dot in the list\'s card');
+    await H('[data-host-field]').fill('git.lan.example');
+    await H('[data-act="add-host"]').click();
+    const two = await until(async () => { const r = await rows(); return r.length === 2 ? r : null; }, 10000);
+    check(JSON.stringify(two) === '["127.0.0.1","git.lan.example"]', `Add: git.lan.example on the list (${JSON.stringify(two)})`);
+    check(JSON.stringify((await settings()).allowHosts) === '["127.0.0.1","git.lan.example"]', '…and on the workspace\'s');
+    await H('[data-host-field]').fill('git.lan.example:22');
+    await H('[data-act="add-host"]').click();
+    const bad = await until(async () => (await H('[data-host-error]').innerText().catch(() => '')).trim() || null, 10000);
+    check(/^"git\.lan\.example:22" names a port: name the host alone \(git\.lan\.example\); it is allowed on every port$/.test(bad || ''), `a host with a port: xbind's sentence under the field (${bad})`);
     await settle(admin.page);
-    const con = await tileFrame(admin.page, 'tiles/admin');
-    const sw = con.locator('bx-admin-imports [data-private-hosts]');
-    await sw.waitFor({ timeout: 20000 });
-    check(/#settings\/imports$/.test(con.url()), `the console opened at workspace → settings → Imported tiles (${con.url().replace(/^.*\/c\//, '/c/')})`);
-    check(!(await sw.isChecked()), 'the switch: off');
-    const placed = await until(async () => (await sw.evaluate((el) => { const b = el.getBoundingClientRect(); return el.getRootNode().activeElement === el && b.top >= 0 && b.bottom <= innerHeight; })) || null, 10000);
-    check(!!placed, 'the switch is in view, and has the focus');
-    const says = (await con.locator('bx-admin-imports #ph-says').innerText()).trim();
-    check(says === 'When on, anyone who may import a tile can reach repositories on this server\'s own network (loopback, 10.x, 192.168.x and the like); it is off by default.', `its sentence (${says})`);
-    check((await con.locator('bx-admin-imports label.sw').innerText()).trim() === 'Allow imports from private hosts', 'its label');
-    await settle(admin.page);
-    await ishot(admin.page, `sec-admin-private-hosts-off-${THEME}`, { fullPage: false });
-    await sw.check();
-    const on = await until(async () => ((await settings()).privateHosts === true ? 1 : null), 10000);
-    check(!!on, 'turned on: GET /workspace-settings says privateHosts true');
-    await until(async () => ((await sw.isChecked()) && !(await sw.isDisabled()) ? 1 : null), 10000);
-    check(await sw.isChecked(), 'the switch reads on after the console read the settings again');
-    await ishot(admin.page, `sec-admin-private-hosts-on-${THEME}`, { fullPage: false });
+    await ishot(admin.page, `r2-reach-console-hosts-${THEME}`, { fullPage: false });
+    await H('li[data-host="git.lan.example"] [data-act="remove-host"]').click();
+    const one = await until(async () => { const r = await rows(); return r.length === 1 ? r : null; }, 10000);
+    check(JSON.stringify(one) === '["127.0.0.1"]', `Remove: git.lan.example gone (${JSON.stringify(one)})`);
     await closeTile(admin.page, 'tiles/admin');
+    // 390 px wide: the list, its field and the switch inside the window
+    const con390 = await openConsole(admin.page, 390);
+    await settle(admin.page);
+    const wideCon = await widerIn(con390);
+    check(wideCon.found && wideCon.width <= 400 && wideCon.out.length === 0, `the console about 390 px wide (${wideCon.width}): nothing of Imported tiles wider than its window (${wideCon.out.slice(0, 4).join(', ')})`);
+    await con390.locator('bx-admin-imports [data-imports-hosts]').scrollIntoViewIfNeeded();
+    await settle(admin.page);
+    await ishot(admin.page, `r2-reach-console-hosts-390-${THEME}`, { fullPage: false });
+    await closeTile(admin.page, 'tiles/admin');
+
+    // 3c. http to a public-looking name: refused for the transport, with the https address; no button, even an admin's
     await importTab(admin.page);
-    await paste(admin.page, `${IMP} #src`, SOURCE);
-    check(!!(await until(async () => ((await saidUnder(admin.page)).found ? 1 : null), 60000)), 'the same paste now finds the tile');
+    await paste(admin.page, `${IMP} #src`, HTTP_NAME);
+    u = await until(async () => { const x = await saidUnder(admin.page); return x.error ? x : null; }, 20000);
+    check(u?.error === HTTP_SAYS, `http:// to a host that isn't allowed: why, and the https address to use (${u?.error})`);
+    check(u && !u.allow && !u.admin, 'no button for it: an admin allows such a host in the console, not with one click');
+    await ishot(admin.page, `r2-reach-http-refused-${THEME}`, { fullPage: false });
     await admin.page.keyboard.press('Escape');
 
     // 4. a person who asked too often: xbind's sentence, when it looks again, and then the tile, nothing typed
@@ -196,7 +285,7 @@ async function importRefusals(browser) {
     await paste(person.page, `${IMP} #src`, SOURCE);
     u = await until(async () => { const x = await saidUnder(person.page); return x.error ? x : null; }, 10000);
     check(/^You have asked xbind to look at repositories 12 times in a row/.test(u?.error || '') && /^xbind looks again in \d s\.$/.test(u?.retry || ''), `the dialog says so, and when it looks again (${u?.error} / ${u?.retry})`);
-    await ishot(person.page, `sec-rate-limited-${THEME}`, { fullPage: false });
+    await ishot(person.page, `r2-reach-rate-limited-${THEME}`, { fullPage: false });
     const back = await until(async () => ((await saidUnder(person.page)).found ? 1 : null), 30000);
     check(!!back, 'then it looks again by itself and finds the tile');
     await person.page.keyboard.press('Escape');
@@ -224,11 +313,23 @@ async function importRefusals(browser) {
     check(failing?.kind === 'available' && /It installs by itself in (1 hour|60 minutes|59 minutes)\.$/.test(failing.box?.text || ''), `the version waits for that, not "Installing" (${failing?.kind}: ${failing?.box?.text})`);
     check(row(failing, 'version')?.text === 'tasks-v1.0.0', 'main still runs tasks-v1.0.0');
     await settle(admin.page);
-    await ishot(admin.page.locator(`${sel} .pop`).first(), `sec-fetch-failing-${THEME}`);
+    await ishot(admin.page.locator(`${sel} .pop`).first(), `r2-reach-fetch-failing-${THEME}`);
     mend();
     await src((s) => s.act('update'));
     const mended = await until(async () => { const v = await src((s) => s.view); return row(v, 'version')?.text === 'tasks-v1.1.0' && !row(v, 'fetch') ? v : null; }, 90000);
     check(!!mended, 'the host mended, Update now installs it, and the Fetching row is gone');
+
+    // 6. the host taken off the list: a check fails, and the Source section gives the admin the same one click
+    await setHosts(admin.ctx.request, []);
+    await src((s) => s.act('check'));
+    const off = await until(async () => { const v = await src((s) => s.view); return v?.box?.allow ? v : null; }, 30000);
+    check(off?.kind === 'checkFailed' && off.box.allow === '127.0.0.1' && LOOPBACK.test((off.box.text.match(/: (127\.0\.0\.1 is .*)\. Next try/) || [])[1] + '.'),
+      `the failed check says why, and the admin gets Allow imports from 127.0.0.1 (${off?.kind}: ${off?.box?.text} / ${off?.box?.allow})`);
+    await settle(admin.page);
+    await ishot(admin.page.locator(`${sel} .pop`).first(), `r2-reach-source-allow-${THEME}`);
+    await admin.page.locator(`${sel} bx-import-source [data-act="allow-host"]`).click();
+    const back2 = await until(async () => { const v = await src((s) => s.view); return v && v.kind !== 'checkFailed' ? v : null; }, 30000);
+    check(!!back2 && JSON.stringify((await settings()).allowHosts) === '["127.0.0.1"]', `one click: the host on the list again, and the check that followed went through (${back2?.kind})`);
     await fr(admin.page, TILE, (f) => f.closeTerminal());
     await closeTile(admin.page, TILE);
     await sh(admin.page, (t, tiles) => { t.setGeom(() => tiles); return t.flushSave(); }, saved);
@@ -236,6 +337,7 @@ async function importRefusals(browser) {
     if (person) await closeCtx(person.ctx, person.page).catch(() => { });
     if (admin) {
       await privateHosts(admin.ctx.request, was ?? false).catch(() => { });
+      if (wasHosts) await setHosts(admin.ctx.request, wasHosts).catch(() => { });
       await closeCtx(admin.ctx, admin.page).catch(() => { });
     }
     await remote.close();

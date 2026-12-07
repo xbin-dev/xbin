@@ -106,7 +106,8 @@ func (tr *tileRun) busy() bool { return tr.loop || tr.checking != nil || tr.inst
 // isn't an answer after it.
 type flight struct {
 	install bool
-	stale   bool // an act came while it ran: its answer serves nobody else (Service.mu)
+	stale   bool   // an act came while it ran: its answer serves nobody else (Service.mu)
+	reach   string // the hosts imports could reach when it started (reachKey): it serves only while they are the same
 	done    chan struct{}
 	ended   time.Time
 	item    Item
