@@ -5254,3 +5254,108 @@ here: cut from the old end, never reword.
     or one kept across tabs or devices; images; the iOS app; the logs dock
     and a terminal's directory of a deployment's frame (`apps/x+dev`), which
     still take its src.
+- **D290 — An imported tile is drawn from the imports API alone: a Source
+  section heads its Deploy panel, its window says what it runs and how to
+  change it, and the shell's create dialog imports in one act (2026-12-07;
+  the owner: a tile whose code comes from a git repository, or a folder of
+  one, kept up to date by xbind; ui.md of the gitimport plan).** web/
+  import-model.js (every word, pure), import-store.js (one item a tile a
+  page, followed by the tile's `imports` events), bx-import-source.js (the
+  Source section), deploy-import.js (the panel of an imported tile, pure),
+  frame-import.js (the chip, Deploy first, an editable deployment from the
+  code), bx-deploy.js, frame-status.js, frame-deploy.js, bx-frame.js,
+  frame-ide-view.js, frame-testapi.js, frame-info.js (a /components row's
+  `import` kept), code-view.js, code-editor.js, code-buffers.js,
+  code-tree.js, pr-panels.js, assist/host.js and panel.js, bx-dialog.js (a
+  head slot); workspace-template/shell/shell-import.js;
+  tiles/admin/tabs/settings-imports.js and settings-view.js;
+  hack/import-model, deploy-import and admin-imports tests over
+  hack/import-fixtures.mjs; the importCreate, importSource, importReadonly
+  and importAdmin harness passes over hack/ui-harness/import-fake.js.
+  - **The words are one pure module.** Every sentence a person reads about
+    an import — the Source section's rows, the one box its state calls for
+    (an update waiting its turn or waiting for a person, installing,
+    review, failed, held, pinned, a failed check), the chip, the admin
+    table's states, the create dialog's card, Follows choices and sentence
+    — comes from import-model.js, from one item of `GET /imports`, so node
+    checks every state for a tile manager and for a person with write
+    access, and the iOS app can port the same table. A version is its tag,
+    else the 7-digit commit, always a mono part; facts are parts of their
+    own, never joined by a middle dot; times are relative with the exact
+    time as the title. The deployments modules keep their words and their
+    wording guard (no "version" there): what an imported tile changes in
+    the panel is deploy-import.js's, which hands a tile that isn't imported
+    the panel's own view models back untouched.
+  - **A button the viewer can't use is absent, with one line saying who
+    can** ("A tile manager installs updates and changes these settings."),
+    where the deployments panel disables a control with the server's
+    reason: an import's acts are a manager's or nobody's, and a row of
+    greyed buttons said less than the sentence. Check for updates stays for
+    anyone with write access.
+  - **Nothing that would put other code on main is offered.** xbind refuses
+    it with `imported` (deploy, promote onto main, roll back by the
+    deployments route, reload now, live reload onto main, reassigning or
+    protecting the primary); the panel leaves those controls out, main's
+    row "runs the import", its deploy log has no Roll back (the Source
+    section's More rolls back, and holds there), and with no editable
+    deployment the list ends with Create an editable deployment: the add
+    route from the work tree with live reload attached, confirmed from its
+    dry run like any add — one act, xbind seeds the work tree first.
+    What changes and Review and update fetch the version (nothing deployed)
+    and open the panel's own diff from what main runs, whose act is then
+    the import's Update rather than a deploy.
+  - **The window says what it runs.** A status bar chip — the import glyph,
+    "Imported" and the version, or Update available, Update waiting for
+    you, Update failed, Updates held — opens the Deploy panel; the live
+    reload chip stands aside while the work tree was never filled (main
+    only ever runs the import). The window opens on Deploy when it has
+    nothing to restore and the tile has no editable deployment: the deploy
+    tab is never saved in the window pref, so this is decided on each open,
+    in the frame's window-state load. The code of such a tile reads the
+    version main runs (`writable: false`, `readonly: "imported"`): one line
+    over the code says so with the source and the version and offers
+    Create an editable deployment; the Assistant's empty state says the
+    same; Changes and PRs say the code lives in its repository. A code
+    answer without `readonly` changes nothing.
+  - **The create dialog's second tab is a sibling of the shell**
+    (shell/shell-import.js, compat rule 4): `<bx-dialog>`'s spec is the
+    tiles' `xbin.dialog` contract, so it gains only a head slot a spec
+    can't fill, where the blank tab's tablist goes; the import tab is an
+    element of its own with the dialog's look. The tab exists only when
+    `GET /imports/resolve` answers (a plain 404 or 405, a 401 or 403: no
+    tabs, today's dialog), and the sibling imports nothing new at load —
+    the words come from `/vendor/import-model.js` once the route answered —
+    so a current shell on an older xbind loads as before, and an older
+    shell on this xbind never sees the route. The menu line keeps its
+    words (the welcome tour holds them); the choice of tab isn't
+    remembered.
+  - **One act from paste to tile.** The look-up runs after 400 ms of quiet
+    and at once on Enter; a newer look-up cancels an older one, whose
+    answer never shows; the field keeps the focus throughout; a text that
+    can't be an address is answered without a request. The name is
+    prefilled clear of taken paths, Follows preselected (the address's
+    ref, else the default branch, else version tags), the owner as the
+    blank tab's. Enter with a tile found imports, and unlike the blank tab
+    (which closes before its request) the dialog stays, its button counting
+    the seconds, until xbind answers: a fetch can take minutes, and a
+    refusal belongs where the person typed. Closing it meanwhile leaves the
+    import going. On success the tile is placed as a blank tile is and its
+    window opens on Deploy.
+  - **A static mark, not a spinner,** sits in the field's right edge while
+    a look-up runs (design.md rule 10: nothing loops).
+  - **The admin console's first settings that aren't switches.** Imported
+    tiles' defaults (install by themselves or tell tile managers, the wait,
+    how often each import is checked) are key `imports` of
+    `/workspace-settings`, sent whole on each change; the section exists
+    only when the GET carries the key. Its table lists every import with
+    Check and, where the item says so, Update now. A new file: admin.js is
+    at its budget.
+  - **Built before the backend.** The harness passes answer the imports
+    API in the browser from one helper (hack/ui-harness/import-fake.js);
+    the integrator swaps its routes for the real ones. What the UI sends
+    and reads, field by field, is listed in the track's notes for that
+    check.
+  - **Left out:** how an editable deployment stands to the import ("2
+    commits not in the repository", "the import is 1 version ahead", the
+    git commands) — it needs facts track F (D292) defines; the iOS app;
+    the changelog entry, which lands with the backend.

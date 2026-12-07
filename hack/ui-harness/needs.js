@@ -120,6 +120,8 @@ const PASSES = {
   approvalsUx: { on: ['own'] },
   agentSigninWait: { on: ['own'] },
   welcome: {}, // D278: the welcome tile's tour, notes and xbin:open-agent — every word of its plans the product's (D279, D280)
+  // D290: imported tiles, the imports API answered in the browser (import-fake.js) until xbind serves it
+  importCreate: { on: ['plain', 'light'] }, importSource: { on: ['plain', 'light'] }, importReadonly: { on: ['plain', 'light'] }, importAdmin: { on: ['plain', 'light'] },
   // three runs on three instances (HARNESS_PART): the faked matrix at each
   // width unisolated (the scripted coding agent is a host path), the real
   // holder isolated
