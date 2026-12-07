@@ -148,7 +148,7 @@ export class BxAdminImports extends LitElement {
       this.dispatchEvent(new CustomEvent('bx-admin-notice', { bubbles: true, composed: true,
         detail: change.add ? `imports from ${change.add} are allowed` : `imports from ${change.remove} are no longer allowed` }));
       this.dispatchEvent(new CustomEvent('bx-admin-imports-saved', { bubbles: true, composed: true }));
-    } catch (e) { this._hostErr = String(e?.message || e); }
+    } catch (e) { this._hostErr = String(e?.message || e).replace(/^imports\.allowHosts: /, ''); } // (the field says which setting)
     this._busy = '';
   }
   _addHost() {
