@@ -146,6 +146,7 @@ type Call struct {
 	Follow gitsrc.Follow
 	Commit string
 	At     time.Time
+	Scope  gitsrc.Scope // who the call was for (gitsrc.WithScope)
 }
 
 // NewRemote is a remote with no repositories.
@@ -243,12 +244,12 @@ func (r *Remote) Stages() []string {
 	return slices.Sorted(maps.Keys(r.stages))
 }
 
-func (r *Remote) begin(op string, src gitsrc.Source, commit string) (*repo, error) {
+func (r *Remote) begin(ctx context.Context, op string, src gitsrc.Source, commit string) (*repo, error) {
 	if g := r.Gate; g != nil {
 		g(op, src)
 	}
 	r.mu.Lock()
-	r.calls = append(r.calls, Call{Op: op, URL: src.URL, Folder: src.Folder, Follow: src.Follow, Commit: commit, At: r.clock.Now()})
+	r.calls = append(r.calls, Call{Op: op, URL: src.URL, Folder: src.Folder, Follow: src.Follow, Commit: commit, At: r.clock.Now(), Scope: gitsrc.ScopeOf(ctx)})
 	err := r.fails[src.URL]
 	if err == nil {
 		err = r.opFail[src.URL+"\x00"+op]
@@ -285,7 +286,7 @@ func (r *Remote) versionTagsLocked(rp *repo) []gitsrc.Version {
 }
 
 func (r *Remote) Heads(ctx context.Context, src gitsrc.Source) (gitsrc.Heads, error) {
-	rp, err := r.begin("heads", src, "")
+	rp, err := r.begin(ctx, "heads", src, "")
 	if err != nil {
 		return gitsrc.Heads{}, err
 	}
@@ -321,7 +322,7 @@ func (r *Remote) Heads(ctx context.Context, src gitsrc.Source) (gitsrc.Heads, er
 }
 
 func (r *Remote) Publishes(ctx context.Context, st gitsrc.Stage, src gitsrc.Source, commit string) (bool, error) {
-	rp, err := r.begin("publishes", src, commit)
+	rp, err := r.begin(ctx, "publishes", src, commit)
 	if err != nil {
 		return false, err
 	}
@@ -348,7 +349,7 @@ func (r *Remote) Publishes(ctx context.Context, st gitsrc.Stage, src gitsrc.Sour
 }
 
 func (r *Remote) Fetch(ctx context.Context, st gitsrc.Stage, src gitsrc.Source, commit string) (gitsrc.Fetched, error) {
-	rp, err := r.begin("fetch", src, commit)
+	rp, err := r.begin(ctx, "fetch", src, commit)
 	if err != nil {
 		return gitsrc.Fetched{}, err
 	}

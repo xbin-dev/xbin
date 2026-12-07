@@ -31,6 +31,8 @@ type rig struct {
 	trace  []string
 	// before, when set, runs between New and Start (test hooks)
 	before func(*imports.Service)
+	// config, when set, changes the service's Config before New
+	config func(*imports.Config)
 }
 
 func newRig(t *testing.T) *rig {
@@ -41,8 +43,12 @@ func newRig(t *testing.T) *rig {
 
 func (r *rig) start() {
 	r.t.Helper()
-	svc, err := imports.New(imports.Config{Root: r.root, WorkspaceID: "ws-e2e", Plane: r.plane, Remote: r.remote,
-		Notifier: r.note, Settings: r.set, Clock: r.clk})
+	cfg := imports.Config{Root: r.root, WorkspaceID: "ws-e2e", Plane: r.plane, Remote: r.remote,
+		Notifier: r.note, Settings: r.set, Clock: r.clk}
+	if r.config != nil {
+		r.config(&cfg)
+	}
+	svc, err := imports.New(cfg)
 	if err != nil {
 		r.t.Fatal(err)
 	}

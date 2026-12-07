@@ -93,7 +93,7 @@ func (s *Service) runCheck(ctx context.Context, tile string, install bool, by st
 		return Item{}, 0, notImported(tile)
 	}
 	src := it.Import.Source
-	heads, herr := s.heads(ctx, src)
+	heads, herr := s.heads(ctx, tile, src)
 	now := s.clock.Now()
 	p := s.policy(it)
 	if !install { // a look changes nothing
@@ -107,6 +107,26 @@ func (s *Service) runCheck(ctx context.Context, tile string, install bool, by st
 	}
 	if herr != nil && ctx.Err() != nil {
 		return Item{}, 0, ctx.Err() // stopping: not a failure of the source
+	}
+	if herr != nil && signInUnavailable(herr) {
+		// the import's sign-in can't be used now (the vault sealed): not a
+		// failure of the source — no failure counted, no alert, nothing
+		// backs off; state.fetch.error says why, and xbind looks again soon
+		why := remoteSentence(src, herr)
+		next := s.signInWaits(it, why)
+		_, _, _ = s.mutate(tile, &it.Import, func(_ deployments.ImportedTile, st *State) bool {
+			st.Check.Last, st.Check.Next = stamp(now), time.Time{} // a pin is checked only by a person
+			if reg := NextCheck(now, p.Every, s.WorkspaceID(), tile); it.Import.Follow.Kind != gitsrc.FollowPin {
+				st.Check.Next = reg
+				if next.Before(reg) {
+					st.Check.Next = next
+				}
+			}
+			return true
+		})
+		s.publish(tile, OpChecked, map[string]any{"next": next, "error": why})
+		s.retell(tile)
+		return s.item(tile), 0, nil
 	}
 	var ob Observation
 	it, _, fresh := s.mutate(tile, &it.Import, func(cur deployments.ImportedTile, st *State) bool {
@@ -130,6 +150,9 @@ func (s *Service) runCheck(ctx context.Context, tile string, install bool, by st
 		return s.item(tile), 0, nil
 	}
 	s.publishChecked(it, ob)
+	if herr == nil && by == By {
+		s.recheckSignIn(ctx, tile, src) // xbind's own daily check (D296)
+	}
 	var deploy int64
 	if herr == nil {
 		var err error
@@ -178,7 +201,11 @@ func (s *Service) decide(ctx context.Context, it deployments.ImportedTile, fresh
 			return 0, ctx.Err()
 		}
 		why := "couldn't make sure the newest version is still published: " + remoteSentence(it.Import.Source, err)
-		s.fetchFailed(it, why) // (confirming fetches the branch's history: it backs off as a fetch does)
+		if signInUnavailable(err) {
+			s.signInWaits(it, why) // the vault sealed: no failure of the source
+		} else {
+			s.fetchFailed(it, why) // (confirming fetches the branch's history: it backs off as a fetch does)
+		}
 		_, _, _ = s.mutate(it.Tile, &it.Import, func(_ deployments.ImportedTile, st *State) bool {
 			st.Check.Error = why
 			return true
@@ -297,6 +324,10 @@ func (s *Service) installClaimed(ctx context.Context, it deployments.ImportedTil
 			return 0, ctx.Err()
 		}
 		why := remoteSentence(it.Import.Source, err)
+		if signInUnavailable(err) { // the vault sealed: nothing was dialed, and nothing backs off (D296)
+			next := s.signInWaits(it, why)
+			return 0, refuse("unreachable", "%s couldn't be fetched: %s. It is tried again %s.", Version(e.Commit, e.Tag), trimStop(why), inWords(now, next))
+		}
 		// A fetch that didn't make it leaves no stage (the source removes its
 		// own; whatever a Remote keeps, nothing will read it), and the tile
 		// backs off: the remote sizes a fetch, and may fail every one.

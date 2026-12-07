@@ -1,0 +1,85 @@
+package imports_test
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/xbin-dev/xbin/internal/deployments"
+	"github.com/xbin-dev/xbin/internal/gitsrc"
+	"github.com/xbin-dev/xbin/internal/imports"
+)
+
+// covers D296 — every run the service makes for a tile is that tile's (its
+// sign-in is the tile's, or the workspace's for its address); a sign-in that
+// can't be used because the vault is sealed is no failure of the source: no
+// check counted as failed, no alert, nothing backs off — state.fetch.error
+// says why, xbind looks again within the hour, and installs once the vault
+// is open again.
+func TestServiceSignInVaultSealed(t *testing.T) {
+	r := newRig(t)
+	r.addBranch("apps/a", calURL, deployments.ImportPolicy{}, 0)
+	var pq []string
+	var mu sync.Mutex
+	r.config = func(c *imports.Config) {
+		c.PostQuantum = func(_ context.Context, tile, url string) {
+			mu.Lock()
+			pq = append(pq, tile+" "+url)
+			mu.Unlock()
+		}
+	}
+	sealed := fmt.Errorf("the sign-in this import uses for example.com (sg_0123456789ab) is kept in the workspace vault, which is sealed: an admin unseals it (bx vault unseal, or the admin console), and the import is fetched again then%w",
+		hidden{fmt.Errorf("%w%w", hidden{gitsrc.ErrUnreachable}, hidden{gitsrc.ErrSignInUnavailable})})
+	r.remote.Fail(calURL, sealed)
+	r.remote.Commit(calURL, "main", "c1")
+	r.start()
+	slot := imports.NextCheck(start, day, "ws-e2e", "apps/a")
+	r.runUntil(slot.Add(3*day + 30*time.Minute))
+
+	it, _ := r.svc.Item("apps/a")
+	if f := it.State.Fetch; f == nil || f.Failures != 0 || !strings.Contains(f.Error, "vault, which is sealed") {
+		t.Fatalf("the state's fetch: %+v", f)
+	}
+	if it.State.Check.Failures != 0 {
+		t.Errorf("a sealed vault counted as checks that failed: %+v", it.State.Check)
+	}
+	if a, ok := r.note.AlertOf("apps/a"); ok {
+		t.Errorf("an alert for a sealed vault: %+v", a)
+	}
+	heads := r.remote.Calls("heads")
+	if n := len(heads); n < 70 || n > 76 { // hourly for three days, never further apart
+		t.Errorf("%d checks in three days while the vault was sealed: it backed off, or ran wild", n)
+	}
+	for _, c := range r.remote.Calls("") {
+		if c.Scope.Tile != "apps/a" {
+			t.Errorf("a %s run for apps/a went out as %+v", c.Op, c.Scope)
+		}
+	}
+	mu.Lock()
+	if len(pq) != 0 {
+		t.Errorf("asked about post-quantum keys after checks that didn't go through: %v", pq)
+	}
+	mu.Unlock()
+
+	// unsealed: the next look goes through and installs
+	r.remote.Fail(calURL, nil)
+	r.runUntil(slot.Add(3*day + 2*time.Hour))
+	r.settle()
+	it, _ = r.svc.Item("apps/a")
+	if it.State.Fetch != nil || len(installed(r.plane, true)) != 1 {
+		t.Fatalf("after the vault opened: fetch %+v, %d installs", it.State.Fetch, len(installed(r.plane, true)))
+	}
+	for _, c := range r.remote.Calls("") {
+		if c.Scope.Tile != "apps/a" {
+			t.Errorf("a %s run for apps/a went out as %+v", c.Op, c.Scope)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(pq) == 0 || pq[0] != "apps/a "+calURL {
+		t.Errorf("the daily check didn't ask about the sign-in's host: %v", pq)
+	}
+}
