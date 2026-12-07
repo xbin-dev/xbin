@@ -34,14 +34,14 @@ func TestImportDefaultsRead(t *testing.T) {
 		}
 	}
 	for doc, why := range map[string]string{
-		`{"imports": 5}`:                                                        "not an object",
-		`{"imports": {"mode": "always"}}`:                                       `mode must be "auto" or "notify"`,
-		`{"imports": {"mode": 1}}`:                                              "imports.mode is 1, not a string",
-		`{"imports": {"wait": "-1h"}}`:                                          "wait must be a duration from 0s to 720h",
-		`{"imports": {"wait": "721h"}}`:                                         "wait must be a duration",
-		`{"imports": {"wait": "1d"}}`:                                           `"1d" isn't`,
-		`{"imports": {"every": "59m"}}`:                                         "every must be a duration from 1h to 720h",
-		`{"imports": {"every": "31 days"}}`:                                     "every must be",
+		`{"imports": 5}`:                    "not an object",
+		`{"imports": {"mode": "always"}}`:   `mode must be "auto" or "notify"`,
+		`{"imports": {"mode": 1}}`:          "imports.mode is 1, not a string",
+		`{"imports": {"wait": "-1h"}}`:      "wait must be a duration from 0s to 720h",
+		`{"imports": {"wait": "721h"}}`:     "wait must be a duration",
+		`{"imports": {"wait": "1d"}}`:       `"1d" isn't`,
+		`{"imports": {"every": "59m"}}`:     "every must be a duration from 1h to 720h",
+		`{"imports": {"every": "31 days"}}`: "every must be",
 		`{"imports": {"mode": "auto"}, "baseAutoUpdate": false, "imports2": 1}`: "",
 	} {
 		put(t, p, doc)
