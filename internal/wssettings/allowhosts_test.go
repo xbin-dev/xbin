@@ -153,7 +153,7 @@ func TestImportAllowHosts(t *testing.T) {
 		compact(keys(t, p)[KeyImports]) != `{"allowHosts":["git.corp.example","10.0.0.0/8"],"every":"72h","later":true,"privateHosts":true}` {
 		t.Fatalf("allowing two: %+v %v %s", cur.Imports, err, read(t, p))
 	}
-	if b, _ := json.Marshal(cur.Imports); string(b) != `{"mode":"auto","wait":"0s","every":"72h","privateHosts":true,"allowHosts":["git.corp.example","10.0.0.0/8"]}` {
+	if b, _ := json.Marshal(cur.Imports); string(b) != `{"mode":"auto","wait":"24h","every":"72h","privateHosts":true,"allowHosts":["git.corp.example","10.0.0.0/8"]}` {
 		t.Errorf("as the API shows it: %s", b)
 	}
 	_, cur, err = s.Apply(Patch{Imports: &ImportDefaults{Mode: "notify"}})

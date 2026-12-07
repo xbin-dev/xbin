@@ -21,7 +21,7 @@ into archives:
 | [decisions/D100-D149.md](decisions/D100-D149.md) | D100–D149 |
 | [decisions/D150-D179.md](decisions/D150-D179.md) | D150–D179 |
 | [decisions/D180-D229.md](decisions/D180-D229.md) | D180–D229 |
-| [decisions/D230-D259.md](decisions/D230-D259.md) | D230–D259 |
+| [decisions/D230-D258.md](decisions/D230-D258.md) | D230–D258 |
 
 An archived entry stands until a later entry supersedes it; nothing is added
 to an archive. A new entry goes at the end of this file, in number order.

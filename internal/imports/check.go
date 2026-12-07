@@ -151,6 +151,13 @@ func (s *Service) runCheck(ctx context.Context, tile string, install bool, by st
 		}
 		*st, ob = Observe(cur.Import, *st, heads, now)
 		st.Check.Failures, st.Check.Error, st.Check.SignIn = 0, "", nil
+		if f := st.Fetch; f != nil && f.Failures == 0 {
+			// a wait for the tile's sign-in alone (signInWaits counts no
+			// failure): this look went through with it, so the wait is over —
+			// whether or not a version is fetched now (one that waits out its
+			// day fetches nothing yet)
+			st.Fetch = nil
+		}
 		if cur.Import.Follow.Kind == gitsrc.FollowPin {
 			st.Check.Next = time.Time{} // a pin is checked only by a person
 		} else {
