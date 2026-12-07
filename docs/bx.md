@@ -303,6 +303,9 @@ bx import detach [<tile>]              stop following the repository: main
 bx import attach <source> [<tile>] [--follow …] [--notify|--auto] [--wait <duration>]
                                        make an existing tile follow a
                                        repository; says what changes first
+bx import hosts [add|remove <host>]    the hosts imports may reach whatever
+                                       their addresses, over http and git://
+                                       too (admins); add or remove one
 bx import upstream [--to <address>] [--branch <name>] [--squash] [--patch [<file>]] [--dry-run] [--yes]
                                        in an imported tile's work tree: send the
                                        commits made since its version to the
@@ -618,6 +621,15 @@ tag, else its 7-digit commit). The calls are
   version and updates with it. Your files are not linked to the
   repository's history until you run, once, in the tile's terminal: `git
   fetch xbin-deploy && git merge --allow-unrelated-histories import/main`.
+- **`bx import hosts`** (workspace admins) lists the hosts imports may
+  reach whatever their addresses — the workspace setting
+  `imports.allowHosts` (docs/imported-tiles.md §Which hosts) — and says
+  when every private host is allowed too; `bx import hosts add <host>` and
+  `bx import hosts remove <host>` send the whole list with one host added or
+  taken off, and print the list xbind keeps. A host is a name
+  (`git.corp.example`), `*.corp.example`, an address or a range
+  (`10.0.0.0/8`); xbind's sentence says why it refuses one (exit 1). Anyone
+  else: exit 3. They don't ask first: one host is the whole change.
 - Changing commands (an import, `update`, `hold`, `resume`, `set`,
   `detach`, `attach`) ask on a terminal, or need `--yes` (without either:
   exit 4, and only what they read was sent); `--dry-run` says what would

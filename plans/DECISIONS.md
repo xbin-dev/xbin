@@ -6289,3 +6289,118 @@ here: cut from the old end, never reword.
     tile is judged per deployment when the caller-level refusal is the
     lock's (`refusal: "imported"`, judged for `main`): that deployment's
     own `attach`, as the daemon and `bx` (510212f80) judge it.
+- **D295 — Where an import may be fetched from: the hosts an admin allows,
+  one by one; encrypted transports otherwise; and the same host rule on the
+  older git routes** (2026-12-07; the owner's answers to D293's open
+  points; builder page `docs/imported-tiles.md` §Which hosts, wire
+  `docs/protocol/imports.md` §Routes that dial, settings
+  `docs/protocol/workspace.md`, migration note
+  `docs/changes/2026-12-07-git-private-hosts.md`). The owner's words:
+  *"'Private hosts are refused unless an admin allows them' -> seems right,
+  make sure it's possible to allow individual hosts"*; *"I'd follow go-mod
+  semantics"*; *"'A browser rule on one released route' -> not entirely sure
+  what that means but whatever is secure"*.
+  - **The list: `imports.allowHosts`.** A workspace setting beside
+    `imports.privateHosts` (which stays, and means every private host): at
+    most 64 entries, each a host name, `*.name`, an IP address or a CIDR
+    range, kept in one form (`wssettings.ParseAllowHost`: lower case,
+    ASCII, no trailing dot; an address as netip writes it, an IPv4-mapped
+    one as the IPv4 address; a range masked). Refused with a sentence
+    naming what to write: an address with a scheme, a path or a user, a
+    port ("it is allowed on every port"), a zone, a range of every address
+    (`/0`), a numeric name a resolver would read as an address. A write
+    replaces the list (the console and `bx` send it whole; `[]` clears
+    it); a list that can't be read makes `imports` read as its fail-safe —
+    no host allowed, private hosts off, updates told rather than installed
+    — with the reason in Problems, as every field of the key. `GET
+    /workspace-settings` shows it to **admins alone**: it names hosts of
+    the server's own network, and every principal, an imported tile's own
+    code included, reads that route. The PUT body's bound went from 4 KiB to
+    32 KiB for 64 names of 253 bytes.
+  - **What an entry allows** (`gitsrc` `listed`, tested before the rule):
+    a **name** matches the source's host as typed — any case, a trailing
+    dot, any port — and nothing else: not the names under it (`*.x` says
+    that, and only that), not another name that resolves to the same
+    address. An **address or range** matches an address typed inside it,
+    and a name **all** of whose addresses (at least one) are inside address
+    or range entries — never "any": a name with one address outside is not
+    the host the admin named. `localhost` is a name (and 127.0.0.1 by
+    address). `webfetch.ParsePattern` checks a name's syntax;
+    `webfetch.Pattern.Match` was not reused, because there a plain name
+    also matches every name under it: the dialog's button says "Allow
+    imports from git.lan" and must allow that host, not a tree of names —
+    as Go's `GOINSECURE`/`GOPRIVATE` patterns name what they name.
+  - **One rule, one function** (`internal/gitsrc/net.go`). `allowed(host,
+    addrs)`: the list lists it, or `privateHosts` is on and it has an
+    address that isn't public (what D293 refused is what that switch
+    allows). `hostAllowed(host, addrs)`: allowed, or every address public
+    (none counts as public: the dial finds nothing, or the relay judges) —
+    the question every connection over https, http or git asks: a run's
+    `reach`, the older routes' `Reach`, and (D297) each hop xbind follows
+    itself. An allowed host runs on the **host's network** whatever its
+    addresses and over any transport; one that isn't keeps D293's rule —
+    refused before anything is dialed when an address isn't public, and
+    under `--isolate` the relay. That now holds for a public host while
+    `privateHosts` is on too (D293 ran everything on the host's network
+    then): the switch is about private hosts. ssh keeps its rule — refused
+    for the server itself unless allowed, else the daemon's key on the
+    host's network. `Remote.PrivateHosts` keeps its shape (other tracks'
+    tests set it) and `Remote.AllowHosts func() []string` is beside it,
+    both read at every run.
+  - **Encrypted transports only, as Go does** (rule 3). An `http://` or
+    `git://` source is taken only for an allowed host — a private one while
+    `privateHosts` is on is allowed — and otherwise refused before any dial:
+    `502 unreachable`, marker `insecure`, `<address> isn't encrypted:
+    anyone on the way to <host> could swap the code xbind then runs. Use
+    https://…, or a workspace admin can allow <host> as it is (the
+    workspace setting imports.allowHosts).` The list is what Go calls
+    `GOINSECURE`. The UI harness's own git server (`http://127.0.0.1`, with
+    `privateHosts` on) is the case that proves a private host goes
+    through. A name that resolves to nothing is not private: its http is
+    refused too.
+  - **A marker of its own.** A source refused for its host is a
+    `gitsrc.HostRefusal` (`Marker`, `Host`; it unwraps to `ErrPrivateHost`
+    or `ErrInsecure`), and every route answers it with `marker`
+    (`private-host`, `insecure`) and `host` beside the sentence — the
+    look-ups, an import, attach, and the acts (`imports.ActError.Host`) —
+    so the dialogs stop telling it by its words (W3's open point). A
+    check's recorded sentence carries none: the Source section reads the
+    host from the sentence there, the one place words are still read. The
+    private-host sentence names the host and `imports.allowHosts`.
+  - **One click for an admin.** Where a dialog — Create a new tile →
+    Import from git, Follow a git repository…, the Source section — meets
+    the private-host refusal, a workspace admin gets one button, **Allow
+    imports from <host>**: it reads the list, writes it with the host added
+    and looks again (a look-up, a dry run, or a check). Anyone else reads
+    the sentence, which says who can. No button for `insecure`: the answer
+    there is the https address, and allowing a public host in the clear is
+    a decision for the console, not a click past an error. The admin
+    console's Imported tiles section has the list (**Private hosts imports
+    may reach**: rows with Remove, a field with Add, xbind's sentence under
+    it when it refuses one) and **Allow every private host** under it; `bx
+    import hosts [add|remove <host>]` (admins; prints the list after).
+  - **The older routes follow the host rule** (point 4, BREAKING with a
+    migration note). `GET /git/remote-info` and `POST /git/import` ask the
+    source's `Reach` — rule 2, not rule 3 — after their authority and the
+    dial gate, before anything is dialed or a path made: the same 502 and
+    marker; under `--isolate` an https, http or git address whose host
+    isn't allowed is cloned on `confine.NetInternet` (the clone's confined
+    run takes a network like any other: no larger change was needed). They
+    keep `http://`, `git://` and git's own redirects. An xbind without the
+    imports' source keeps the host's network.
+  - **What stays weak, said rather than fixed.** Without `--isolate` a name
+    is resolved once by xbind and again by git (D293's weaker mode). A name
+    allowed for its **addresses** (a range entry) is likewise checked
+    before git runs, and git — on the host's network, under `--isolate`
+    too — resolves it again: a name whose answer changes in between reaches
+    what it then names. An allowed **name** is trusted whatever it resolves
+    to: that is the admin's word and the point of the list. Pinning git's
+    connection to the checked addresses (curl's `http.curloptResolve`) was
+    not done: it covers https and http only, not git:// or ssh, and the
+    run's argv is where the sign-ins (D296) land at the merge.
+  - Rejected: entries with a port (more to explain; a port says nothing
+    about whose host it is); a name matching the names under it; a CIDR
+    entry matching a name with any address inside; letting `privateHosts`
+    take http from public hosts; a button for the insecure refusal; a
+    per-tile list (a host is the workspace's network, not a tile's);
+    showing the list to every reader of the settings.

@@ -302,7 +302,9 @@ POST   /imports/attach             a tile manager, in their own session. body {t
 Every act answers 404 `not-imported` for a tile that isn't imported — to
 someone who could have done the act; 403 for anyone else — and 501 on an
 xbind without imported tiles. Errors are `{error, refusal?, docs}`: `error`
-is a sentence for people, `refusal` a word for clients.
+is a sentence for people, `refusal` a word for clients. A source refused for
+its host (below, *Routes that dial*) adds `marker` and `host`, on the
+routes that look and on the acts alike.
 
 ### Routes that dial
 
@@ -311,15 +313,40 @@ older `GET /git/remote-info` ([code.md](/docs/protocol/code.md)) make xbind
 talk to a git host for the caller, against an address the caller chose.
 
 The three imports routes, and every check and install the update service
-makes, reach **public hosts only** unless the workspace setting
-`imports.privateHosts` is true ([workspace.md](/docs/protocol/workspace.md),
-[imported-tiles.md §Which hosts](/docs/imported-tiles.md#which-hosts)): a
-source whose host is the server itself or inside its network answers `502
-{refusal: "unreachable"}` with a sentence that names the host, its address
-and the setting, before anything is dialed. They follow no redirect (`502
-unreachable`, `<address> answers with a redirect: …`), and no `error`
-carries text the far end wrote. `GET /git/remote-info` and `POST
-/git/import` keep the reach they had: whatever the server reaches.
+makes, reach (D293, D295; [imported-tiles.md §Which
+hosts](/docs/imported-tiles.md#which-hosts)):
+
+- a host a workspace admin **allowed** — the workspace setting
+  `imports.allowHosts` lists it ([workspace.md](/docs/protocol/workspace.md)),
+  or `imports.privateHosts` is true and it has an address inside the
+  server's network — on the server's own network, whatever its addresses,
+  over https, ssh, http or git;
+- any other host over https or ssh, and only where every address it has is
+  public. Under `--isolate` its git runs through xbind's relay, which
+  connects to public addresses alone. An ssh host that isn't allowed is
+  refused only when it is the server itself.
+
+A name entry matches the source's host as typed (any case, without its port
+or a trailing dot) and no other name; `*.x` matches the names under `x`; an
+address or a range matches an address typed inside it, and a name all of
+whose addresses are inside such entries (checked when xbind looks, before
+git runs). A refused source answers `502 {refusal: "unreachable", marker,
+host}` before anything is dialed:
+
+| `marker` | When | `error` |
+|---|---|---|
+| `private-host` | the host is this server or inside its network, and isn't allowed | `git.lan (10.0.0.4) is inside this server's own network. Imports are fetched from public hosts: a workspace admin can allow imports from git.lan (the workspace setting imports.allowHosts).` (`… is this server itself. …` for loopback; `An import over ssh isn't fetched from the server xbind runs on: …` for ssh) |
+| `insecure` | an `http://` or `git://` source whose host isn't allowed | `http://git.example.com/acme/tiles isn't encrypted: anyone on the way to git.example.com could swap the code xbind then runs. Use https://git.example.com/acme/tiles, or a workspace admin can allow git.example.com as it is (the workspace setting imports.allowHosts).` |
+
+`host` is the host as an admin allows it: lower case, without its port. The
+acts (`/imports/update`, `/imports/settings`, `/imports/fetch`) answer the
+same marker when it is why; a check records the sentence alone. They follow
+no redirect (`502 unreachable`, `<address> answers with a redirect: …`), and
+no `error` carries text the far end wrote. `GET /git/remote-info` and `POST
+/git/import` follow the host rule since D295 — the same 502 with `marker:
+"private-host"`, before anything is dialed or made, and the relay under
+`--isolate` for a host that isn't allowed — and still take `http://` and
+`git://` addresses ([code.md](/docs/protocol/code.md)).
 
 Each of the four is also held to this, after its own authority and before
 anything dials (D293):

@@ -12,6 +12,42 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-07
 
+- **BREAKING — the Tile Manager's "from git" reaches this server's own
+  network only when an admin allows the host** (D295;
+  [migration note](/docs/changes/2026-12-07-git-private-hosts.md)). `GET
+  /git/remote-info` and `POST /git/import` now follow the imports' host
+  rule before anything is dialed or made: a repository on the server
+  itself or inside its network answers `502 {refusal: "unreachable",
+  marker: "private-host", host}` with the sentence that names the setting,
+  until a workspace admin allows the host; under `--isolate` a host that
+  isn't allowed is reached through the relay (public addresses alone).
+  They still take `http://` and `git://`.
+- **Imports from hosts a workspace admin allows, one by one; encrypted
+  transports otherwise** (D295; [imported-tiles.md §Which
+  hosts](/docs/imported-tiles.md#which-hosts)).
+  - The workspace setting **`imports.allowHosts`**: host names
+    (`git.corp.example`, that name alone), wildcards (`*.corp.example`),
+    addresses and ranges (`10.0.0.0/8`), at most 64. An allowed host is
+    fetched on the server's own network whatever its addresses, over http
+    and git:// too. A write replaces the list; `GET /workspace-settings`
+    shows it to admins alone. `imports.privateHosts` stays: every private
+    host.
+  - **`http://` and `git://` sources are refused** unless the host is
+    allowed (or private while every private host is): `502 unreachable`,
+    `marker: "insecure"`, with the https address to use — anyone on the way
+    could swap the code xbind runs.
+  - A refusal of a host carries **`marker`** (`private-host`, `insecure`)
+    and **`host`** beside the sentence, on the look-ups and the acts. The
+    private-host sentence now ends `a workspace admin can allow imports
+    from <host> (the workspace setting imports.allowHosts).`
+  - Where a dialog refuses a repository on the server's own network, a
+    workspace admin gets one button, **Allow imports from &lt;host&gt;**: the
+    host goes on the list and the dialog looks again. The admin console's
+    Imported tiles section has the list (**Private hosts imports may
+    reach**, with Add and Remove) and **Allow every private host** under
+    it.
+  - **`bx import hosts`**, `bx import hosts add <host>`, `bx import hosts
+    remove <host>` (admins).
 - **Imported tiles in the shell, the tile window and the admin console,
   after the security reviews** (D293; [imported-tiles.md](/docs/imported-tiles.md)).
   - **Allow imports from private hosts** is a switch in the admin console,
@@ -19,7 +55,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     `imports.privateHosts`; off by default). Where a dialog refuses a
     repository on the server's own network, a workspace admin also reads
     where the switch is, with a button that opens the console there
-    (`#settings/imports`); anyone else reads xbind's sentence alone.
+    (`#settings/imports`); anyone else reads xbind's sentence alone. (Since
+    D295, above: the switch is **Allow every private host**, under the list
+    of hosts, and the dialogs' button allows the one host.)
   - **The import dialogs ask xbind sparingly.** Create a new tile → Import
     from git and Follow a git repository… look a source up at once on a
     paste or Enter and after 700 ms of quiet while you type (it was 400
