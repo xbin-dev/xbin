@@ -35,6 +35,11 @@ type Candidate struct {
 	discover string
 }
 
+// Discovers reports whether a look-up asks the host where the repository
+// ends (as go get asks: discover.go) — a host that may name a repository at
+// another address, on another host.
+func (c Candidate) Discovers() bool { return c.discover != "" }
+
 // Split is one repository/folder reading of a Candidate.
 type Split struct {
 	URL    string // the address git is given
@@ -162,7 +167,12 @@ func (a *address) base(p string) string {
 // (TestSpecReadsBack). web/import-model.js canonicalSource writes the same
 // text in a source field (D297; testdata/canonical.json).
 func (a *address) specFunc(p string) func(string) string {
-	https := a.form == "go" || a.form == "url" && a.scheme == "https" && a.user == ""
+	// A host the Go-style form can't carry — a name without a dot and
+	// without a port (gitserver, localhost), or a bracketed IPv6 address —
+	// keeps its https:// address (the review of 2026-12-07):
+	// "gitserver/team/tiles" reads as no host. (gitserver:8443/team/tiles
+	// does: parseGoStyle takes a port's word for it.)
+	https := (a.form == "go" || a.form == "url" && a.scheme == "https" && a.user == "") && goStyleHost(a.host)
 	return func(folder string) string {
 		if !https {
 			if folder == "" {
@@ -174,7 +184,7 @@ func (a *address) specFunc(p string) func(string) string {
 		h := a.host
 		if knownHosts[host] {
 			h = host
-			if repo := strings.TrimSuffix(p, ".git"); ownerRepo(repo) {
+			if repo := specRepo(p); ownerRepo(repo) {
 				switch {
 				case folder == "":
 					return host + "/" + repo
@@ -187,11 +197,57 @@ func (a *address) specFunc(p string) func(string) string {
 		switch {
 		case folder == "":
 			return h + "/" + p
-		case gitSegment(p) == strings.Count(p, "/") && !readsAsPage("", folder):
-			return h + "/" + p + "/" + folder // the first segment ending in .git is the repository's last
+		case gitSegment(p) == strings.Count(p, "/") && !readsAsPage("", folder) && !browserPath(host, p+"/"+folder):
+			// the first segment ending in .git is the repository's last — unless
+			// the whole path reads as a page of a known host (github.com/a/b/
+			// tree/c.git/cal is a/b's tree: the review of 2026-12-07)
+			return h + "/" + p + "/" + folder
 		}
 		return h + "/" + p + "//" + folder
 	}
+}
+
+// goStyleHost: a host[:port] the Go-style form host/path carries — its name
+// holds a dot, or it has a port, and it isn't a bracketed address
+// (parseGoStyle's rule).
+func goStyleHost(hostPort string) bool {
+	if strings.HasPrefix(hostPort, "[") {
+		return false
+	}
+	name, _, hasPort := strings.Cut(hostPort, ":")
+	return strings.Contains(name, ".") || hasPort
+}
+
+// specRepo is the repository path a known host's spec names: p without
+// ".git", unless that leaves no repository Parse would read (".." of
+// "...git"): then p itself.
+func specRepo(p string) string {
+	repo := strings.TrimSuffix(p, ".git")
+	if repo != p && checkRepoPath(repo) != nil {
+		return p
+	}
+	return repo
+}
+
+// browserPath: path (after host) is one Parse reads as a browser address
+// of the repository it starts with (address.browser's triggers).
+func browserPath(host, path string) bool {
+	segs := strings.Split(path, "/")
+	if i := indexOf(segs, "-"); i > 0 && i+1 < len(segs) {
+		return true
+	}
+	if !knownHosts[host] || len(segs) < 3 {
+		return false
+	}
+	switch host {
+	case "github.com":
+		return segs[2] == "tree" || segs[2] == "blob" || segs[2] == "commit"
+	case "codeberg.org":
+		return segs[2] == "src" && len(segs) >= 4 && (segs[3] == "branch" || segs[3] == "tag" || segs[3] == "commit")
+	case "bitbucket.org":
+		return segs[2] == "src"
+	}
+	return false
 }
 
 // ownerRepo: two segments, neither ending in ".git" — a known host's
@@ -433,7 +489,9 @@ func parseURL(scheme, rest string) (*address, error) {
 		return nil, err
 	}
 	a.host = host
-	a.path, a.ref = cutRef(p)
+	if a.path, a.ref, err = cutRefOf(p); err != nil {
+		return nil, err
+	}
 	return a, nil
 }
 
@@ -466,7 +524,9 @@ func parseSCP(s string) (*address, error) {
 		a.abs = true
 		p = strings.TrimLeft(p, "/")
 	}
-	a.path, a.ref = cutRef(p)
+	if a.path, a.ref, err = cutRefOf(p); err != nil {
+		return nil, err
+	}
 	return a, nil
 }
 
@@ -482,15 +542,30 @@ func parseGoStyle(s string) (*address, error) {
 		return nil, addrErr("\"" + s + "\" is not an address git can reach: write it as host/owner/repo, https://host/owner/repo or git@host:owner/repo.git.")
 	}
 	if !strings.Contains(host, ".") && !hasPort {
-		return nil, addrErr("\"" + s + "\" doesn't name a host: write it as host/owner/repo, as github.com/" + strings.TrimPrefix(s, "/") + ".")
+		// (never "github.com/<what was typed>": that names an account anyone
+		// can register — the review of 2026-12-07)
+		return nil, addrErr("\"" + s + "\" doesn't name a host: write it as host/owner/repo (github.com/owner/repo), or as https://" + s + " for a server whose name has no dot.")
 	}
 	h, err := hostPort(first, false)
 	if err != nil {
 		return nil, err
 	}
 	a := &address{form: "go", scheme: "https", host: h}
-	a.path, a.ref = cutRef(p)
+	if a.path, a.ref, err = cutRefOf(p); err != nil {
+		return nil, err
+	}
 	return a, nil
+}
+
+// cutRefOf is cutRef, and the refusal of an "@" that ends the text and
+// names nothing (the review of 2026-12-07: "a@b@" would read as the
+// repository a at ref b).
+func cutRefOf(p string) (string, string, error) {
+	path, ref := cutRef(p)
+	if ref == "" && len(path) < len(p) {
+		return "", "", addrErr("The address ends with \"@\" that names nothing: name a branch, tag or commit after it, or leave it out.")
+	}
+	return path, ref, nil
 }
 
 // cutRef splits path@ref at the last "@" that doesn't start a segment (a

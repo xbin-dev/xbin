@@ -43,7 +43,12 @@
  * the dialog stays open, the Import button counting the seconds, until
  * xbind answers; then the tile is placed on the screen as a blank tile is
  * and its window opens on the Deploy panel. Closing it while the import
- * runs leaves the import going: the tile appears in the sidebar.
+ * runs leaves the import going: the tile appears in the sidebar. The act
+ * imports the commit the card showed (`commit`, D297): when the repository
+ * names another by then (409 moved) the dialog looks again by itself and
+ * says the repository changed since; the person imports once more. A typed
+ * address that redirects is looked up where it leads (the card says from
+ * where, under Repository), and that address is what the import records.
  *
  * Its words and the look-up are xbind's /vendor/import-model.js, imported
  * only once the route answered (an older xbind has no such module); this
@@ -143,6 +148,7 @@ class BxImportTile extends LitElement {
     _SI: { state: true },         // /vendor/import-signin.js, once a refusal offered a sign-in (D296)
     _offer: { state: true },      // the look-up's state that offered the sign-in form: it stays while the look-up runs again
     _signin: { state: true },     // the sign-in made here (metadata): a draft the look-up and the import send, or the workspace's
+    _changed: { state: true },    // the import was refused, the repository changed since the look-up (409 moved): its line; '' none
   };
 
   // <bx-dialog>'s look (the same box, fields and buttons), with the tabs,
@@ -190,6 +196,7 @@ class BxImportTile extends LitElement {
     .notes div + div { margin-top: 2px; }
     .owner { margin: 8px 0 0; color: var(--bx-muted, #A3A6B6); }
     .msg.upd { margin: 12px 0 0; color: var(--bx-muted, #A3A6B6); }
+    .msg.changed { margin: 8px 0 0; color: var(--bx-warn, #F2994A); overflow-wrap: anywhere; }
     button[disabled] { opacity: .55; cursor: default; }
     button.primary[disabled]:hover { background: var(--bx-accent, #8C9BFF); }
     input[readonly], select:disabled { opacity: .7; }
@@ -200,7 +207,7 @@ class BxImportTile extends LitElement {
     this._text = ''; this._look = { state: 'idle' }; this._answer = null; this._follow = ''; this._name = ''; this._owner = null;
     this._busy = 0; this._err = ''; this._errAt = null; this._ready = false; this._defaults = undefined; this._lookup = null; this._tick = 0;
     this._allowing = ''; this._allowErr = '';
-    this._short = null; this._asTyped = false;
+    this._short = null; this._asTyped = false; this._changed = '';
     this._SI = null; this._offer = null; this._signin = null; this._imported = false;
     this._onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); this._close(); } };
   }
@@ -250,7 +257,7 @@ class BxImportTile extends LitElement {
     this._text = e.target.value;
     this._err = ''; this._allowErr = ''; this._offer = null;
     if (!this._text.trim()) this._asTyped = false;
-    if (this._answer && this._answer.text !== this._text.trim()) this._answer = null;
+    if (this._answer && this._answer.text !== this._text.trim()) { this._answer = null; this._changed = ''; }
     if (this._look.state === 'error') this._look = { state: 'idle' }; // what was said of the old text goes with it
     // a paste (or a drop) asks at once; typing after a pause
     this._lookup?.input(this._text, { paste: e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop' });
@@ -318,7 +325,10 @@ class BxImportTile extends LitElement {
     const o = this._ownerFacts(), body = { source: a.source.spec, path, follow: M.followOf(this._follow) };
     if (a.signin?.scope === 'draft') body.signin = a.signin.id; // the draft the look-up went through with: the tile's from now (D296)
     if (o.value) body.owner = o.value; // "" (workspace) = the admin default, omit
-    this._err = '';
+    // the commit the card showed: imported, or nothing (D297). Sent only to an
+    // xbind whose model knows it (createMovedLine): an older one refuses a field it doesn't know
+    if (M.createMovedLine && /^[0-9a-f]{40}$/i.test(a.version?.commit || '')) body.commit = a.version.commit;
+    this._err = ''; this._changed = '';
     this._busy = Date.now();
     this._tick = setInterval(() => this.requestUpdate(), 1000);
     let r, d = {};
@@ -330,6 +340,13 @@ class BxImportTile extends LitElement {
     clearInterval(this._tick);
     this._busy = 0;
     if (r?.status === 409 && d.refusal === 'signin' && a.signin && !this._closed) { this._signInAgain(a, d.error); return; }
+    if (r?.status === 409 && d.refusal === 'moved' && body.commit && !this._closed) {
+      // the repository names another commit than the card showed: look again (the card then
+      // shows what it names now), say so, and the person imports once more
+      this._changed = M.createMovedLine();
+      this._lookup?.now(a.text, M.refOf(this._follow));
+      return;
+    }
     if (!r?.ok) { if (!this._closed) { this._err = d.error || `The import failed (error ${r?.status}).`; this._errAt = d; } return; }
     this._imported = true;
     this._done(d.path || path);
@@ -499,6 +516,7 @@ class BxImportTile extends LitElement {
           <p class="hint" id="src-hint">${this._hint()}</p>
           ${lines.length ? html`<p class="err" role="alert" data-lookup-error>${lines.map((l) => html`<span class="l"><bx-icon name="error"></bx-icon><span>${l}</span></span>`)}</p>
             ${look.retryIn ? html`<p class="after" data-retry>${M.retryLine(look.retryIn)}</p>` : nothing}${this._refused(look)}` : this._card()}
+          ${this._changed && shown ? html`<p class="msg changed" role="status" data-changed>${this._changed}</p>` : nothing}
           ${this._signInForm()}
           ${shown ? html`
             <label for="nm">Name</label>

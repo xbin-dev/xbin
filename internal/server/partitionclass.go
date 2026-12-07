@@ -377,6 +377,7 @@ var partitionClasses = map[string]PartitionClass{
 	"POST /imports/fetch":    GlobalOnlyRefused,
 	"POST /imports/settings": GlobalOnlyRefused,
 	"POST /imports/detach":   GlobalOnlyRefused,
+	"POST /imports/moved":    GlobalOnlyRefused,
 	"POST /templates/new":    GlobalOnlyRefused,
 	"POST /builtins/import":  GlobalOnlyRefused,
 	"POST /builtins/update":  GlobalOnlyRefused,

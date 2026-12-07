@@ -238,7 +238,7 @@ func TestRedirectToDotGit(t *testing.T) {
 		t.Fatal(err)
 	}
 	// (two redirects: git's ls-remote, then xbind's own request, which follows it: moved.go)
-	if res.Source.URL != front.URL+"/acme/tiles.git" || res.Source.Folder != "tiles/cal" || res.Version.Commit != tr.c3 || res.MovedTo != "" || redirects.Load() != 2 {
+	if res.Source.URL != front.URL+"/acme/tiles.git" || res.Source.Folder != "tiles/cal" || res.Version.Commit != tr.c3 || res.MovedFrom != "" || redirects.Load() != 2 {
 		t.Errorf("%+v (%d redirects answered)", res, redirects.Load())
 	}
 	// the recorded source reads back as itself, and fetches

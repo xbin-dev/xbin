@@ -11,6 +11,7 @@ import (
 	"golang.org/x/net/idna"
 
 	"github.com/xbin-dev/xbin/internal/confine"
+	"github.com/xbin-dev/xbin/internal/webfetch"
 )
 
 // net.go — which hosts a source may name, and the network its git runs on
@@ -298,27 +299,16 @@ func (r *Remote) addrsOf(ctx context.Context, host string) []netip.Addr {
 	return addrs
 }
 
-// publicAddr is the relay's "internet" test (sandbox.isPublic), and no
-// carrier-grade NAT or "this network" address either: an address on the
-// public internet.
-func publicAddr(a netip.Addr) bool {
-	a = a.Unmap()
-	if !a.IsValid() || a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() || a.IsLinkLocalMulticast() ||
-		a.IsMulticast() || a.IsUnspecified() {
-		return false
-	}
-	for _, p := range notPublic {
-		if p.Contains(a) {
-			return false
-		}
-	}
-	return true
-}
-
-var notPublic = []netip.Prefix{
-	netip.MustParsePrefix("100.64.0.0/10"), // carrier-grade NAT (and overlay networks that borrow it)
-	netip.MustParsePrefix("0.0.0.0/8"),     // "this network"
-}
+// publicAddr is one "is this address public" for xbind's own requests and
+// every run's host (the review of 2026-12-07): webfetch.PublicAddr, the
+// strictest xbind has — loopback, private, link-local, multicast,
+// unspecified, carrier-grade NAT, "this network", benchmarking, reserved,
+// documentation, and the IPv6 forms that carry or route to an IPv4 address
+// (NAT64, 6to4, Teredo, IPv4-compatible, IPv4-translated) and the old
+// site-local range are not. At least as strict as the sandbox relay's
+// isPublicStrict: what xbind dials itself is never judged more loosely
+// than what a sandbox may.
+func publicAddr(a netip.Addr) bool { return webfetch.PublicAddr(a.WithZone("")) }
 
 // hostOfURL is the host of an address as Parse makes them — a URL
 // (https://host/…, ssh://user@host:port/…) or the scp form (user@host:path)

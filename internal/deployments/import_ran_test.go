@@ -233,3 +233,41 @@ func TestImportRanIsOfTheSourceItsEntryNames(t *testing.T) {
 		t.Errorf("following %s again, the versions it ran are %v, want %s and v1 %s", calSpec, got, back.Fetched.Commit[:7], v1.Commit[:7])
 	}
 }
+
+// The review of 2026-12-07: a tile whose repository moved, followed there
+// by a manager (MoveImport), keeps the versions it ran at the old address
+// as its own — a roll back still reaches them — and nothing else: the
+// record keeps its folder, what it follows, its policy and its hold, the
+// old spec in movedFrom. A record that changed meanwhile isn't moved.
+func TestMoveImportKeepsWhatItRanThere(t *testing.T) {
+	ctx := context.Background()
+	f := newImportFx(t, false)
+	a1 := f.imported(map[string]string{"xbin.json": `{}`, "index.html": "<h1>a1</h1>\n"})
+	a2 := f.update(2, map[string]string{"index.html": "<h1>a2</h1>\n"})
+	before := f.rec(calTile).Import
+	to := before.Source
+	to.Spec, to.URL = "example.com/acme/renamed/calendar", "https://example.com/acme/renamed"
+	if _, err := f.p.MoveImport(ctx, calTile, "user:ana", "https://example.com/elsewhere", to); err == nil {
+		t.Fatal("moved a record that is at another address")
+	}
+	it, err := f.p.MoveImport(ctx, calTile, "user:ana", before.URL, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	im := it.Import
+	if im.Spec != to.Spec || im.URL != to.URL || im.Folder != before.Folder || im.Follow != before.Follow || im.Current != before.Current ||
+		!reflect.DeepEqual(im.MovedFrom, []string{before.Spec}) {
+		t.Fatalf("%+v", im)
+	}
+	if got := ranCommits(f.p.ImportRan(ctx, calTile)); len(got) != 2 || got[0] != a2.Commit || got[1] != a1.Commit {
+		t.Errorf("the versions it ran at the old address: %v", got)
+	}
+	// a settings change can't move it: only MoveImport does
+	if _, err := f.p.SetImport(ctx, calTile, "user:ana", func(r *ImportRecord) error { r.URL = before.URL; return nil }); err == nil {
+		t.Error("SetImport moved the source")
+	}
+	// a spec it was never at is no version of it (the record's movedFrom, nothing else)
+	if _, err := f.p.SetImport(ctx, calTile, "user:ana", func(r *ImportRecord) error { r.MovedFrom = append(r.MovedFrom, "example.com/fork/tiles"); return nil }); err == nil {
+		t.Error("SetImport wrote movedFrom: MoveImport alone does")
+	}
+}

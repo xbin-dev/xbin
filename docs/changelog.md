@@ -124,14 +124,40 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     vanity domains answer it — then probed as before. The source reads as
     typed; its `url` is the repository the page names. A page that names a
     repository on a host imports may not reach is `502 unreachable`.
-  - **A repository that moved is followed**: xbind follows the redirect
-    git meets itself, hop by hop (at most 5, https only, each host under
-    the rule of every source), and runs git where it ends. The import
-    keeps the address typed; `GET /imports/resolve` and the import's item
-    (`GET /imports`) gain **`movedTo`**, the Source section and `bx import
-    status` say `The repository answers at … now.` One that can't be
-    followed says why: `<address> answers with a redirect xbind doesn't
-    follow: <why>. …`.
+  - **A repository that moved is followed to look, never to install
+    unseen** ([imported-tiles.md §A repository that
+    moved](/docs/imported-tiles.md#importing-one)): xbind follows the
+    redirect git meets itself, hop by hop (at most 5, https only, each host
+    under the rule of every source). A look-up answers where the
+    repository is — `source` that address, **`movedFrom`** what was typed;
+    the dialogs say `<typed> answers at <new> now.` — and the import
+    records that address. An imported tile whose address starts to
+    redirect installs nothing: its item's **`state.moved`** `{to, url,
+    since, again?}` says where it answers, its managers are told once
+    (alert `import-moved`), and the Source section's **Follow it there**
+    (`POST /imports/moved {tile, to}`, `bx import moved <tile>`) makes the
+    tile follow the new address — a roll back still reaches what it ran
+    at the old one (`import.movedFrom`). When the old address answers by
+    itself again (someone else may hold that name), it stays held:
+    Follow the new address, or **Stay** with the old (`{tile, stay:
+    true}`, `--stay`). One look-up makes at most 12 requests of xbind's own
+    and takes at most 90 s. One that can't be followed says why:
+    `<address> answers with a redirect xbind doesn't follow: <why>. …`.
+  - **A host a page or a redirect named** — not the one you typed — is
+    refused with `marker: "named-host"` and a sentence that says who named
+    it; no dialog offers "Allow imports from …" for it.
+  - **`POST /imports` takes `commit`** — the version the look-up showed —
+    and answers `409 moved` when the repository names another by then: the
+    create dialog and `bx import` look again and say the repository
+    changed since. **`exact`** (POST /imports and /imports/attach) holds
+    the look-up to the repository the source names — `409 elsewhere` when
+    it followed a move or a page named another host: how a person's
+    agent's import and follow lines are applied.
+  - "Public" (xbind's own requests and every source's host) also leaves
+    out NAT64, 6to4, Teredo, IPv4-compatible, site-local, reserved,
+    benchmarking and documentation addresses. An `https://` address of a
+    host without a dot (`https://gitserver/team/tiles.git`) keeps that
+    address as its spec; an `@` that names nothing is refused.
   - A host that serves its repository as plain files stays refused; its
     sentence now says to import from an address a git server answers for,
     or to ask whoever runs the host.
@@ -369,8 +395,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   …`) in the item's new `notes` and **starts ticked** like any line (D294:
   a change set item's `notes` are xbind's words in a warning's form that
   leave the line ticked; `warnings` still untick; the Go SDK's
-  `ChangeSetItem` gains `Notes`; a client that doesn't read `notes` shows
-  the line without them); a later line of the same plan may not name the imported tile
+  `ChangeSetItem` gains `Notes`; a chosen line that carries notes is
+  applied only when the approve's `knows` names `"notes"` — the web's
+  review and the app send it — so a client that doesn't show them never
+  applies it); applied, an import or follow line must end on the
+  repository it showed (`exact`: a repository that moved since, or a host
+  that names one on another host, fails the line and nothing is made); a later line of the same plan may not name the imported tile
   ("import it first; plan the rest once it is there"); updates and
   settings are a tile manager's. They are newer kinds: an approve applies
   them only when its `knows` names them (`tile.import`, `import.update`,

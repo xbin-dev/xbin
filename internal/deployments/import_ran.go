@@ -14,6 +14,7 @@ package deployments
 
 import (
 	"context"
+	"slices"
 
 	"github.com/xbin-dev/xbin/internal/checkpoint"
 	"github.com/xbin-dev/xbin/internal/gitsrc"
@@ -56,7 +57,10 @@ func (p *Plane) ImportRan(ctx context.Context, tile string) []gitsrc.Version {
 		if f == nil {
 			f = cp.Import
 		}
-		if f == nil || f.Source != rec.Import.Spec || f.Folder != rec.Import.Folder || seen[f.Commit] {
+		// (the source it follows now, or one it was at before its repository
+		// moved and a tile manager followed it there: the same repository —
+		// nothing else)
+		if f == nil || f.Source != rec.Import.Spec && !slices.Contains(rec.Import.MovedFrom, f.Source) || f.Folder != rec.Import.Folder || seen[f.Commit] {
 			continue
 		}
 		seen[f.Commit] = true

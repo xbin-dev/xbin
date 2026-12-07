@@ -4139,3 +4139,70 @@ here: cut from the old end, never reword.
     that xbind doesn't: insecure schemes on request (`GOINSECURE`) are
     the allow list of hosts instead (round 2); `mod` (a module proxy isn't
     a repository); vcs other than git.
+  - **2026-12-07, after the second review of round 2** (V2,
+    `review-r2-v2.md`, 14 findings; track F2). The review found that a
+    moved repository was followed silently while the record kept the old
+    name: GitHub frees an account's old name on a rename, and whoever
+    registers it then feeds the tile code nobody looked at — installed
+    unattended after the wait, with nothing said (and a workspace sign-in
+    chosen by the final address could be steered at a private repository
+    of the workspace's org). **Point 3 is now: xbind follows a redirect to
+    look, never to install unseen, and a record never keeps an address
+    that redirects** (this supersedes spec-2.md's point 3 and the
+    paragraph above where they differ). A look-up (`Resolve`: the dry
+    runs and acts of create and attach) follows the chain as built and
+    answers where it ends — `source` that address in its canonical form,
+    `movedFrom` what was typed — and that is what create and attach
+    record. Every other operation on an import's own address (`Heads`,
+    `Fetch`, `Publishes`; `talk` outside a look-up) follows the chain only
+    to say where it leads and ends with `ErrMoved`: no git run, no
+    sign-in, no fetch there. The service holds such an import
+    (`state.moved {to, url, since, from}`): nothing installs (Candidate,
+    Pending, Decide, and every act that would — Update, a changed follow,
+    a fetch for the diff — refuse `repository-moved`), checks go on
+    observing nothing as installable and starting no wait, and the
+    managers are told once through the review's channel (alert and push
+    `import-moved`). **Follow it there** is one act, `POST /imports/moved
+    {tile, to}` under the dial gate, for who may change the tile's import
+    settings: the chain resolved again must end at `to` (else 409 `moved`
+    naming where it ends now, as attach's look-again), the new address
+    must answer, and `deployments.MoveImport` rewrites the record's spec
+    and URL alone — what it follows, the policy, a hold, the history
+    kept — and keeps the old spec in `import.movedFrom` (at most 8, only
+    MoveImport writes it), which `ImportRan` counts as the import's own so
+    a roll back reaches what it ran there, and nothing else does; a tile
+    sign-in for the old host is dropped when the host changes
+    (`gitauth.TileHost`, with a note). The old address answering by
+    itself again while the move was never followed stays held (`again`)
+    with its own sentence — someone else may hold that name now — and two
+    acts: Follow the new address, or **Stay** (`{tile, stay: true}`, 409
+    while it still redirects). A redirect that only puts `.git` on the same
+    address is no move. `bx import status` says it, `bx import moved
+    <tile> [--stay]` acts. Rejected: following and recording the move
+    automatically on the first check (the record would follow whatever a
+    redirect says from then on, the same hole one hop later); a "trust
+    redirects" switch.
+    The other findings, as decided: a host a page or a redirect named is
+    refused with marker `named-host` and a sentence that says who named
+    it, and no client offers the one-click allow for it (only for a host
+    the person typed); "public" is one test, `webfetch.PublicAddr` (NAT64,
+    6to4, Teredo, IPv4-compatible, site-local, reserved, benchmarking,
+    documentation refused), at least as strict as the relay's; a far
+    end's host reaches a sentence only when it reads as a host name; one
+    look-up makes at most 12 requests of xbind's own and takes at most
+    90 s, discovery, hops and their git runs together; POST /imports
+    binds the commit the look-up showed (409 `moved`, the dialog and `bx
+    import` look again); a named sign-in is judged by the address the
+    look-up ended at; a host the Go-style form can't carry (no dot and no
+    port, or a bracketed address) keeps its `https://` address as its spec
+    (Go's and the JS rule alike, never suggesting `github.com/<host>`; the
+    review's fuzz, rerun over 600k texts, reports no class), an `@` that names nothing is refused, and a
+    known host's deeper path whose third segment is a page word keeps its
+    `//`; an agent's import and follow lines are applied `exact` — the
+    look-up must end on the repository the line showed, else 409
+    `elsewhere` and the person goes to the create dialog — and the line
+    says when the host may hand the repository elsewhere; a chosen line
+    carrying notes needs the client's `knows: "notes"`. The numeric
+    spellings of an address (`127.1`, `2130706433`) a page or a hop may
+    name are the first review's strict host reader's (track F1); F2's
+    tests for the far-end part skip on them until it lands.

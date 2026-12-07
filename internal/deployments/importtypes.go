@@ -27,6 +27,11 @@ type ImportRecord struct {
 	Current       ImportVersion  `json:"current"`
 	Hold          *ImportHold    `json:"hold,omitempty"`   // updates are held at a version
 	Seeded        *ImportSeeding `json:"seeded,omitempty"` // the work tree holds files: filled from the import, or adopted; absent: never
+	// MovedFrom are the specs the import was at before its repository
+	// moved and a tile manager followed it (the review of 2026-12-07;
+	// MoveImport), oldest first, at most maxMovedFrom: the versions the
+	// tile ran there are still its versions (ImportRan).
+	MovedFrom []string `json:"movedFrom,omitempty"`
 
 	extra map[string]json.RawMessage // fields of `import` this xbind doesn't know, kept verbatim (importrecord.go)
 }

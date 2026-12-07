@@ -15,6 +15,7 @@ package deployments
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,6 +33,7 @@ func (r *ImportRecord) fields() []field {
 		{"current", &r.Current, false},
 		{"hold", &r.Hold, r.Hold == nil},
 		{"seeded", &r.Seeded, r.Seeded == nil},
+		{"movedFrom", &r.MovedFrom, r.MovedFrom == nil},
 	}
 }
 
@@ -65,6 +67,7 @@ func (r *ImportRecord) clone() *ImportRecord {
 		s := *r.Seeded
 		c.Seeded = &s
 	}
+	c.MovedFrom = slices.Clone(r.MovedFrom)
 	c.extra = cloneMap(r.extra)
 	return &c
 }
@@ -123,6 +126,10 @@ func (r *ImportRecord) checkImport() error {
 		return fmt.Errorf("the hold's commit %q isn't a full commit id", r.Hold.Commit)
 	case r.Seeded != nil && r.Seeded.Commit != "" && !fullTreeID(r.Seeded.Commit): // "": the tile's own files, adopted (import_attach.go)
 		return fmt.Errorf("the seeding's commit %q isn't a full commit id", r.Seeded.Commit)
+	case len(r.MovedFrom) > maxMovedFrom:
+		return fmt.Errorf("an import remembers at most %d addresses it moved from", maxMovedFrom)
+	case slices.ContainsFunc(r.MovedFrom, func(m string) bool { return m == "" || !oneLine(m, 2048) }):
+		return errors.New("an address the import moved from must be one line")
 	}
 	switch f := r.Follow; {
 	case f.Kind == gitsrc.FollowBranch && f.Name == "":

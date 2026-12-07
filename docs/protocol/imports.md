@@ -21,7 +21,7 @@ GET    /imports/resolve            whoever may create a tile. ?source=<text>[&re
                                    hasIndex, uses: [{target, role}], partition?,
                                    native?} | null, notATile?: "<sentence>",
                                    refused?: {refusal, error}, suggestedPath,
-                                   notes: ["<sentence>"], movedTo?} — what a source is,
+                                   notes: ["<sentence>"], movedFrom?} — what a source is,
                                    before anything is made. source is what a
                                    person types: host/path[/folder][@ref] (Go's
                                    form for a module; source.spec answers it
@@ -34,10 +34,14 @@ GET    /imports/resolve            whoever may create a tile. ?source=<text>[&re
                                    and a path without .git or //, is asked of
                                    the host as go get asks (its go-import tag;
                                    imported-tiles.md §Importing one), then
-                                   probed. movedTo: the address the repository
-                                   answers at now, when the one typed redirects
-                                   there (xbind followed it; source keeps the
-                                   address typed).
+                                   probed. A source whose address redirects is
+                                   followed to look: source is where the chain
+                                   ends, in its own canonical form — what an
+                                   import of it records: a record never keeps
+                                   an address that redirects — and movedFrom
+                                   the source as typed (its canonical spec).
+                                   One look-up makes at most 12 requests of
+                                   xbind's own and takes at most 90 s.
                                    follow.kind is branch (name: the branch),
                                    tags (the highest version tag) or pin (name:
                                    one tag or commit). tags are the source's
@@ -83,7 +87,7 @@ GET    /imports/resolve            whoever may create a tile. ?source=<text>[&re
                                    answers 400 address to anyone who may ask.
 POST   /imports                    same authority as /create on the resolved path. body {source, path?,
                                    owner?, follow?: {kind, name?}, policy?:
-                                   {mode?, wait?}, dryRun?, signin?} → {path, import,
+                                   {mode?, wait?}, dryRun?, signin?, commit?, exact?} → {path, import,
                                    pendingGrants: [{from, target, role}], notes,
                                    checkpoint, deploy, owner?} — import the
                                    source as a tile at path (default: resolve's
@@ -102,8 +106,20 @@ POST   /imports                    same authority as /create on the resolved pat
                                    workspace's. signin: a draft sign-in of the
                                    caller's, which its runs use and which
                                    becomes the tile's once it stands
-                                   (*Sign-ins*). dryRun: true answers {dryRun,
-                                   path, import, pendingGrants, notes} — what
+                                   (*Sign-ins*). commit: the version the
+                                   look-up showed (its version.commit, whole):
+                                   the import is of that commit or nothing —
+                                   409 moved with commit (the one the source
+                                   names now) and a sentence when it names
+                                   another by then; look again. exact: the
+                                   look-up must end on the repository the
+                                   source names — 409 elsewhere with source
+                                   (where it ended) when it followed a move,
+                                   or the host's go-import page named a
+                                   repository on another host (an agent's
+                                   line is applied so: delegation.md).
+                                   dryRun: true answers {dryRun,
+                                   path, import, pendingGrants, notes, movedFrom?} — what
                                    it would create, every refusal that can be
                                    known without making the tile judged — and
                                    makes nothing. Refusals, each leaving the
@@ -147,12 +163,17 @@ GET    /imports                    read on the tile. [?tile=<path>] → {default
                                    url, folder, follow, current: {commit, tag?,
                                    subject, committed}} and every can false:
                                    the source and what runs, nothing of how
-                                   its updates stand. movedTo (and
-                                   state.movedTo): the address the repository
-                                   answered the last check at, when the
-                                   source's redirects there (D297: xbind
-                                   follows it; the record keeps the address
-                                   typed); absent when it didn't move. For the write audience
+                                   its updates stand. state.moved: {to, url,
+                                   since, from, again?} while the import's
+                                   address redirects: nothing installs from
+                                   it, checks observe nothing as installable
+                                   and keep to (the canonical spec it answers
+                                   at now; url that address) current, and
+                                   the managers are told once (alert
+                                   import-moved). again: the old address
+                                   answers by itself again and the move was
+                                   never followed — held until POST
+                                   /imports/moved. For the write audience
                                    an item also carries next: {commit, tag?,
                                    subject?, seen, installsAt?} — the newest
                                    version seen, and when it installs by
@@ -268,18 +289,48 @@ POST   /imports/detach             a tile manager, in their own session. body {t
                                    tile whose main is pinned, and the usual
                                    rules apply from then. 409 busy while an
                                    update is being installed.
+POST   /imports/moved              who may change the tile's import settings, in their own session. body {tile, to} | {tile,
+                                   stay: true} → the item, note? — the tile's
+                                   repository moved (state.moved). With to
+                                   (state.moved.to): Follow it there — xbind
+                                   follows the chain again and it must end at
+                                   to (else 409 moved with to, where it ends
+                                   now: look again), the new address must
+                                   answer (502 unreachable), the record's
+                                   spec and url become it (import.movedFrom
+                                   keeps the old spec: a roll back still
+                                   reaches the versions it ran there; what it
+                                   follows, its policy and a hold stay), and
+                                   it is checked at once; where the old
+                                   address answers by itself again, the
+                                   address the move led to is followed. A
+                                   tile sign-in for the old host is removed
+                                   when the host changes (note says so). With
+                                   stay: the old address, which answers by
+                                   itself again, is kept — the move is
+                                   forgotten and updates resume (409 moved
+                                   with to while it still redirects). 409
+                                   not-moved when there is nothing to follow.
+                                   Under the dial gate (*Routes that dial*).
+                                   Every other act on a moved import that
+                                   would install or fetch (update, a changed
+                                   follow, fetch) is 409 repository-moved,
+                                   with to.
 POST   /imports/attach             a tile manager, in their own session. body {tile, source, follow?:
                                    {kind, name?}, policy?: {mode?, wait?},
-                                   dryRun?, commit?, expect?, seq?, signin?} — make an existing
+                                   dryRun?, commit?, expect?, seq?, signin?, exact?} — make an existing
                                    tile follow a repository, in place: its main
                                    runs the source's version from then on and
                                    updates with it; its path, data, secrets,
                                    grants, deployments and files stay (D292).
-                                   source, follow, policy and signin are POST
-                                   /imports' (the act makes the draft the
-                                   tile's). dryRun: true answers {dryRun,
+                                   source, follow, policy, signin and exact
+                                   are POST /imports' (the act makes the
+                                   draft the tile's; a source that redirects
+                                   is followed to where it is, and that is
+                                   recorded). dryRun: true answers {dryRun,
                                    source, version, commit, checkpoint, same,
-                                   changed?, impact, seq, note?, notes}: commit
+                                   changed?, impact, seq, note?, notes,
+                                   movedFrom?}: commit
                                    is the version's commit id, whole (also
                                    version.commit) — what the act sends back;
                                    checkpoint is
@@ -382,6 +433,7 @@ host}` before anything is dialed:
 | `marker` | When | `error` |
 |---|---|---|
 | `private-host` | the host is this server or inside its network, and isn't allowed | `git.lan (10.0.0.4) is inside this server's own network. Imports are fetched from public hosts: a workspace admin can allow imports from git.lan (the workspace setting imports.allowHosts).` (`… is this server itself. …` for loopback; `An import over ssh isn't fetched from the server xbind runs on: …` for ssh) |
+| `named-host` | a host a far end named — a go-import page's repository, a redirect's hop — is this server or inside its network, and isn't allowed. No client offers a one-click allow for it: the person never typed it | `The page at https://go.acme.dev/cal names its repository at https://10.0.0.5/cal.git, which is inside this server's network: xbind doesn't go there. A workspace admin who trusts 10.0.0.5 can add it to the hosts imports may reach, in the admin console, and look again.` (`<address> redirects to <host>, which is …` for a hop) |
 | `insecure` | an `http://` or `git://` source whose host isn't allowed | `http://git.example.com/acme/tiles isn't encrypted: anyone on the way to git.example.com could swap the code xbind then runs. Use https://git.example.com/acme/tiles, or a workspace admin can allow git.example.com as it is (the workspace setting imports.allowHosts).` |
 
 `host` is the host as an admin allows it: lower case, without its port. The
@@ -391,9 +443,15 @@ same marker when it is why; a check records the sentence alone.
 git follows no redirect: xbind follows a moved repository's itself, hop by
 hop (D297) — the status and `Location` of its own `GET
 <address>/info/refs?service=git-upload-pack`, never the body; at most 5
-hops, https only, each host under the same rule — and runs git again where
-it ends (`movedTo` says where); one it can't follow is `502 unreachable`,
-`<address> answers with a redirect xbind doesn't follow: <why>. …`. A
+hops, https only, each host under the same rule — to look, never to install
+unseen: a look-up runs git where it ends and answers that address (source,
+with movedFrom); an import's own address that redirects is never asked
+further (state.moved, POST /imports/moved). One it can't follow is `502
+unreachable`, `<address> answers with a redirect xbind doesn't follow:
+<why>. …`; a host a redirect names is said only when it reads as a host
+name. One look-up makes at most 12 requests of xbind's own (pages, hops)
+and takes at most 90 s: past either, `502 unreachable`, `<host> answers
+with too many redirects or too slowly: …`. A
 look-up of a path that doesn't say where its repository ends may first read
 the host's `?go-get=1` page (at most 1 MiB, 10 s, its redirects under the
 same rule); a page that names a repository on a host imports may not reach
@@ -579,7 +637,8 @@ other fields):
               "committed": "2026-12-05T10:00:00Z",   // the commit's own date: its author's word
               "at": "2026-12-07T09:30:00Z", "by": "user:ana"},   // installed here, by whom ("xbind": by itself)
   "hold": {"commit": "<40 hex>", "by": "user:ana", "at": "…", "why": "rolled back"},   // absent: not held
-  "seeded": {"commit": "<40 hex>", "at": "…", "by": "user:ana"}                         // absent: the directory was never filled
+  "seeded": {"commit": "<40 hex>", "at": "…", "by": "user:ana"},                        // absent: the directory was never filled
+  "movedFrom": ["github.com/acme/old-tiles/calendar"]                                    // absent: never moved (POST /imports/moved)
 }
 ```
 
@@ -587,7 +646,10 @@ Times are RFC 3339. `current` is the commit main runs; it moves only when a
 deploy of another commit of the source has swapped in. `seeded` says the
 tile's directory holds files: `commit` is the version xbind filled it from,
 or `""` for a tile that existed before it followed a repository, whose own
-files were kept (adopted). Fields a later xbind adds are kept by this one
+files were kept (adopted). `movedFrom` are the specs the import was at
+before its repository moved and a tile manager followed it there, oldest
+first, at most 8: the versions it ran there are still its own (a roll back
+names them); only POST /imports/moved writes it. Fields a later xbind adds are kept by this one
 through every rewrite.
 
 ## Changing an imported tile
@@ -685,7 +747,9 @@ tile](/docs/imported-tiles.md#changing-an-imported-tile).
   and nobody else, `{level: "warn", kind, tile, message}` while an update
   waits for them: `import-update` (mode notify), `import-review` (a
   version only a person may install), `import-failed`, `import-unreachable`
-  (the last three checks failed). The same goes to their devices once per
+  (the last three checks failed), `import-moved` (the import's address
+  redirects: nothing installs until they follow it there; again once the
+  old address answers by itself again). The same goes to their devices once per
   state and version (push kinds `tile.import-update`, …), at most once per
   tile every 15 minutes.
 - **`GET /code/tree` and `/code/file`** on a tile whose directory was never
@@ -700,7 +764,10 @@ tile](/docs/imported-tiles.md#changing-an-imported-tile).
   newer version was seen); `installing {commit, tag?, by}`; `updated
   {commit, tag?, by, deploy}`; `failed {commit, tag?, error, deploy?}`;
   `review {commit, tag?, why}`; `held {commit, by, why}`; `resumed {by}`;
-  `settings {policy, follow, by}`; `detached {by}`. For `imported`,
+  `settings {policy, follow, by}`; `detached {by}`; `moved {to, url}` (a
+  check found the address redirects), `moved {from, to, by}` (a manager
+  followed it there) and `moved {stay, by}` (stayed with the old address).
+  For `imported`,
   `updated`, `settings` and `detached` the rest of its readers get `data:
   {op, source: {spec, url, folder, follow}, version}` — the source and the
   version main runs, nothing of how its updates stand; for the others,

@@ -86,9 +86,10 @@ type Server struct {
 	backend string
 	srv     *httptest.Server
 
-	mu   sync.Mutex
-	opt  Options
-	reqs []Request
+	mu    sync.Mutex
+	opt   Options
+	reqs  []Request
+	moved map[string]string // a path prefix ("/acme/tiles.git") → the one it redirects to (Rename)
 }
 
 // NewServer starts a server for t, stopped when t ends. It skips t when git
@@ -213,6 +214,17 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	c := &counter{ResponseWriter: w}
 	opt := s.Options()
+	if to, ok := s.movedTo(r.URL.Path); ok { // a renamed repository: GitHub's answer
+		if r.URL.RawQuery != "" {
+			to += "?" + r.URL.RawQuery
+		}
+		c.Header().Set("Location", to)
+		c.WriteHeader(http.StatusMovedPermanently)
+		s.mu.Lock()
+		s.reqs = append(s.reqs, Request{Method: r.Method, Path: r.URL.Path, Query: r.URL.RawQuery, Protocol: r.Header.Get("Git-Protocol"), Status: c.status})
+		s.mu.Unlock()
+		return
+	}
 	repo, rest, ok := s.locate(r.URL.Path)
 	switch {
 	case !ok:
@@ -226,6 +238,59 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	s.reqs = append(s.reqs, Request{Method: r.Method, Path: r.URL.Path, Query: r.URL.RawQuery,
 		Protocol: r.Header.Get("Git-Protocol"), Body: logged, Status: c.status, Bytes: c.n})
 	s.mu.Unlock()
+}
+
+// Rename moves the repository named from to to, its history with it, and
+// answers every request under from's addresses (with and without .git)
+// with a redirect to the same request under to's, as GitHub answers for a
+// renamed repository while nobody takes the old name. → the repository at
+// its new name.
+func (s *Server) Rename(t testing.TB, from, to string) *Repo {
+	t.Helper()
+	from, to = strings.TrimSuffix(strings.Trim(from, "/"), ".git"), strings.TrimSuffix(strings.Trim(to, "/"), ".git")
+	dst := filepath.Join(s.Root, filepath.FromSlash(to)+".git")
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(s.Root, filepath.FromSlash(from)+".git"), dst); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	if s.moved == nil {
+		s.moved = map[string]string{}
+	}
+	s.moved["/"+from+".git"], s.moved["/"+from] = "/"+to+".git", "/"+to
+	s.mu.Unlock()
+	return &Repo{Path: to, Dir: dst, URL: s.URL + "/" + to + ".git"}
+}
+
+// Take makes from a repository of its own again, empty, and ends its
+// redirect: someone took the name a renamed repository left behind.
+func (s *Server) Take(t testing.TB, from string) *Repo {
+	t.Helper()
+	from = strings.TrimSuffix(strings.Trim(from, "/"), ".git")
+	s.mu.Lock()
+	delete(s.moved, "/"+from+".git")
+	delete(s.moved, "/"+from)
+	s.mu.Unlock()
+	return s.Repo(t, from)
+}
+
+// movedTo is where a request for p redirects (Rename): the same request
+// under the new name.
+func (s *Server) movedTo(p string) (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	best := ""
+	for from := range s.moved {
+		if (p == from || strings.HasPrefix(p, from+"/")) && len(from) > len(best) {
+			best = from
+		}
+	}
+	if best == "" {
+		return "", false
+	}
+	return s.moved[best] + strings.TrimPrefix(p, best), true
 }
 
 // locate splits a URL path into the repository it names, relative to Root,

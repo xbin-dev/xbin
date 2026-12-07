@@ -10,8 +10,9 @@
 // left as typed, for xbind to read or refuse with its own sentence: ssh
 // and scp addresses, http:// (a transport the field doesn't change),
 // browser addresses (xbind finds their branch and folder), an address
-// with a query, a credential or a bracketed IPv6 host, a git:// port (the
-// git daemon's, not https's), anything Parse refuses.
+// with a query, a credential, a bracketed IPv6 host or a host without a dot
+// (gitserver: the short form can't carry it), a git:// port (the git
+// daemon's, not https's), an "@" that names nothing, anything Parse refuses.
 //
 // The rule is Parse's, line for line where it matters, and both are held
 // to one table: internal/gitsrc/testdata/canonical.json, read by the Go
@@ -106,14 +107,16 @@ function spec(hostPortText, p, folder) {
   let h = hostPortText;
   if (KNOWN.has(bare)) {
     h = bare;
-    const repo = p.endsWith('.git') ? p.slice(0, -4) : p;
+    const repo = p.endsWith('.git') && repoOK(p.slice(0, -4)) ? p.slice(0, -4) : p; // ("...git" keeps its .git: ".." is no repository)
     if (repo.split('/').length === 2 && gitSegment(repo) < 0) {
       if (!folder) return `${bare}/${repo}`;
       return gitSegment(folder) < 0 && !readsAsPage(bare, folder) ? `${bare}/${repo}/${folder}` : `${bare}/${repo}//${folder}`;
     }
   }
   if (!folder) return `${h}/${p}`;
-  if (gitSegment(p) === p.split('/').length - 1 && !readsAsPage('', folder)) return `${h}/${p}/${folder}`;
+  // (a known host's deeper path whose third segment is a page word keeps the
+  // // too: github.com/a/b/tree/c.git/cal would read as a/b's tree)
+  if (gitSegment(p) === p.split('/').length - 1 && !readsAsPage('', folder) && !browserLike(bare, `${p}/${folder}`.split('/'))) return `${h}/${p}/${folder}`;
   return `${h}/${p}//${folder}`;
 }
 
@@ -144,6 +147,7 @@ export function canonicalSource(text) {
     if (auth.includes('@')) return raw; // a credential (Parse refuses it)
     host = hostPort(auth);
     if (!host || (scheme === 'git' && host.includes(':'))) return raw; // a git:// port is the daemon's
+    if (!host.split(':')[0].includes('.') && !host.includes(':')) return raw; // a host without a dot or a port: the short form can't carry it (gitserver/team/tiles names no host)
   } else {
     if (/^[/.~\\]/.test(s) || /^[A-Za-z]:([\\/]|$)/.test(s)) return raw; // a local path
     const at = s.indexOf('@'), slash = s.indexOf('/');
@@ -157,6 +161,7 @@ export function canonicalSource(text) {
     if (!host) return raw;
   }
   const [path0, ref] = cutRef(rest);
+  if (!ref && path0.length < rest.length) return raw; // an "@" that names nothing: xbind refuses it, in its own words
   if (ref && !refOK(ref)) return raw;
   if (/[?#]/.test(path0)) return raw; // a page's query or fragment: xbind reads it, or refuses it
   const p = path0.replace(/\/+$/, '');

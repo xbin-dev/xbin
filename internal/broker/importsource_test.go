@@ -164,8 +164,14 @@ func TestImportLineShowsWhatTheRouteDials(t *testing.T) {
 		if c.folder != "" && !strings.Contains(strings.SplitN(from, " — ", 2)[0], c.folder) {
 			t.Errorf("%s: the line doesn't show the folder %s: %q", c.source, c.folder, from)
 		}
-		if len(cand.Splits) > 1 && !strings.Contains(strings.Join(pv.Effects, "|"), "where the repository ends in "+c.host+"/") {
+		effects := strings.Join(pv.Effects, "|")
+		if len(cand.Splits) > 1 && !strings.Contains(effects, "where the repository ends in "+c.host+"/") && !strings.Contains(effects, "xbin asks "+c.host+" where the repository of "+c.host+"/") {
 			t.Errorf("%s: a probed source's line doesn't say the host tells where the repository ends: %v", c.source, pv.Effects)
+		}
+		// a host asked as go get asks it may hand the repository elsewhere:
+		// the line says so (the review of 2026-12-07)
+		if cand.Discovers() != strings.Contains(effects, c.host+" may hand it to another address, and then nothing is made") {
+			t.Errorf("%s: asked %v, the line says %v", c.source, cand.Discovers(), pv.Effects)
 		}
 		f, own := followOf(ref)
 		if got := followWords(f, own); !strings.Contains(got, c.follows) {

@@ -13,7 +13,8 @@ package server
 //     that person is a workspace admin — also when an admin describes or
 //     applies it for them (Ask an admin): accessSelfRefusal;
 //   - a client that doesn't know the kind never applies it (knowsRefusal):
-//     an older app ticks any unblocked line of a change set.
+//     an older app ticks any unblocked line of a change set; nor one that
+//     doesn't show a line's notes (knows "notes") a line that carries them.
 
 import (
 	"encoding/json"
@@ -74,18 +75,30 @@ func (s *Server) userIsAdmin(id string) bool {
 	return ok && !u.Disabled && u.IsAdmin()
 }
 
+// knowsNotes is what a client says (approve's knows) when it shows a line's
+// notes (D294): a chosen line that carries notes is applied only from such
+// a client — one that knows the kinds and not the notes would show it
+// ticked with no CODE sentence at all (the review of 2026-12-07).
+const knowsNotes = "notes"
+
 // knowsRefusal lists the newer kinds among the chosen lines of cs that the
-// approving client didn't say it knows (none: it may apply them).
+// approving client didn't say it knows, and knowsNotes when a chosen line
+// carries notes it didn't say it shows (none: it may apply them).
 func knowsRefusal(cs delegation.ChangeSet, chosen []int, knows []string) []string {
 	var out []string
+	notes := false
 	for _, n := range chosen {
 		if n < 1 || n > len(cs.Items) {
 			continue
 		}
-		k := cs.Items[n-1].Kind
-		if slices.Contains(newerKinds, k) && !slices.Contains(knows, k) && !slices.Contains(out, k) {
+		it := cs.Items[n-1]
+		if k := it.Kind; slices.Contains(newerKinds, k) && !slices.Contains(knows, k) && !slices.Contains(out, k) {
 			out = append(out, k)
 		}
+		notes = notes || len(it.Notes) > 0 && !slices.Contains(knows, knowsNotes)
+	}
+	if notes { // (after the kinds)
+		out = append(out, knowsNotes)
 	}
 	return out
 }

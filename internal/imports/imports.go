@@ -61,6 +61,11 @@ type Plane interface {
 	// ImportRan is the versions main ran by an install of the import,
 	// newest first (the deploy log's): what a roll back may name.
 	ImportRan(ctx context.Context, tile string) []gitsrc.Version
+	// MoveImport points the import at the address its repository moved to
+	// — spec and URL, nothing else of the record — when it is still at
+	// from, and keeps from's spec in the record's movedFrom (the review of
+	// 2026-12-07).
+	MoveImport(ctx context.Context, tile, by, from string, to gitsrc.Source) (deployments.ImportedTile, error)
 }
 
 // Remote is the repository side (*gitsrc.Remote plus the stages; spec §2.2).
@@ -88,7 +93,7 @@ type Notifier interface {
 // Alert is a tile's imports alert for its managers.
 type Alert struct {
 	Level   string `json:"level"` // "warn"
-	Kind    string `json:"kind"`  // AlertUpdate, AlertReview, AlertFailed, AlertUnreachable
+	Kind    string `json:"kind"`  // AlertUpdate, AlertReview, AlertFailed, AlertUnreachable, AlertMoved
 	Message string `json:"message"`
 }
 
@@ -98,6 +103,7 @@ const (
 	AlertReview      = "import-review"      // a version only a person may install
 	AlertFailed      = "import-failed"      // an update didn't go through
 	AlertUnreachable = "import-unreachable" // the last three checks failed
+	AlertMoved       = "import-moved"       // the import's address redirects: nothing installs until a manager follows it there (or stays)
 )
 
 // Settings reads the workspace's defaults (*wssettings.Store implements it).
@@ -132,6 +138,7 @@ const (
 	OpResumed    = "resumed"    // {by}
 	OpSettings   = "settings"   // {policy, follow, by}
 	OpDetached   = "detached"   // {by}
+	OpMoved      = "moved"      // {to, url, again?}: a check found the address redirects (State.Moved); {from, to, by} once a manager followed it; {stay, by} once they stayed
 )
 
 // By is who an act is xbind's own.

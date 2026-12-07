@@ -91,17 +91,21 @@ test('the look-up shapes the field: at once on a paste, after the pause when typ
   assert.equal(asked.at(-1), 'github.com/a/b');
 });
 
-test('a repository that moved: one quiet line under Repository, in the Source section and the found card', () => {
-  const moved = item({ movedTo: 'https://github.com/acme/tiles-2' });
-  const repo = M.sourceView(moved, { now: NOW }).rows.find((r) => r.id === 'repo');
-  assert.equal(M.plain(repo.sub), 'The repository answers at https://github.com/acme/tiles-2 now.');
-  assert.deepEqual(repo.sub[1], { mono: 'https://github.com/acme/tiles-2' });
-  assert.equal(M.sourceView(item(), { now: NOW }).rows.find((r) => r.id === 'repo').sub, undefined, 'none when it didn\'t move');
-  // the same address as the record's: nothing to say
-  const same = item({ movedTo: item().import.url });
-  assert.equal(M.sourceView(same, { now: NOW }).rows.find((r) => r.id === 'repo').sub, undefined);
-  const card = M.foundView(resolveFolder({ movedTo: 'https://github.com/acme/tiles-2' }));
-  assert.equal(M.plain(card.rows[0].sub), 'The repository answers at https://github.com/acme/tiles-2 now.');
+test('a repository that moved: one line under the found card\'s Repository, the Source section\'s box (hack/import-moved.test.mjs)', () => {
+  // a look-up whose typed address redirects answers where the repository is, and what was typed
+  const src = { ...resolveFolder().source, spec: 'github.com/acme/tiles-2/calendar', url: 'https://github.com/acme/tiles-2' };
+  const card = M.foundView(resolveFolder({ source: src, movedFrom: 'github.com/acme/tiles/calendar' }));
+  assert.equal(M.plain(card.rows[0].parts), 'github.com/acme/tiles-2');
+  assert.equal(M.plain(card.rows[0].sub), 'github.com/acme/tiles/calendar answers at github.com/acme/tiles-2/calendar now.');
+  assert.deepEqual(card.rows[0].sub[2], { mono: 'github.com/acme/tiles-2/calendar' });
   assert.equal(M.foundView(resolveFolder()).rows[0].sub, undefined);
-  for (const p of [repo.sub, card.rows[0].sub]) assert.ok(!/·/.test(M.plain(p)));
+  // an imported tile's address that redirects: the box, and nothing under Repository
+  const moved = item({ state: { moved: { to: 'github.com/acme/tiles-2/calendar', url: 'https://github.com/acme/tiles-2', since: '2026-12-07T10:00:00Z', from: 'https://github.com/acme/tiles' } } });
+  const v = M.sourceView(moved, { now: NOW });
+  assert.equal(v.kind, 'moved');
+  assert.equal(v.rows.find((r) => r.id === 'repo').sub, undefined);
+  assert.equal(M.plain(v.box.parts), 'github.com/acme/tiles/calendar answers at github.com/acme/tiles-2/calendar now. Updates wait until you follow it there.');
+  // the old fields are gone: an answer that still carries one says nothing of it
+  assert.equal(M.sourceView(item({ movedTo: 'https://github.com/acme/tiles-2' }), { now: NOW }).rows.find((r) => r.id === 'repo').sub, undefined);
+  for (const p of [card.rows[0].sub, v.box.parts]) assert.ok(!/·/.test(M.plain(p)));
 });

@@ -110,15 +110,24 @@ func (s *Service) runCheck(ctx context.Context, tile string, install bool, by st
 	p := s.policy(it)
 	if !install { // a look changes nothing
 		st := s.snapshot(it)
-		if herr != nil {
+		switch {
+		case gitsrc.MovedTo(herr) != "":
+			st.Moved = movedOf(it.Import, st, herr, now)
+		case herr != nil:
 			st.Check.Error, st.Check.SignIn = remoteSentence(src, herr), signInSaid(herr)
-		} else {
+		default:
 			st, _ = Observe(it.Import, st, heads, now)
 		}
 		return s.itemOf(it, st, now), 0, nil
 	}
 	if herr != nil && ctx.Err() != nil {
 		return Item{}, 0, ctx.Err() // stopping: not a failure of the source
+	}
+	if gitsrc.MovedTo(herr) != "" {
+		// the address redirects (the review of 2026-12-07): looked at, never
+		// installed from — held, its managers told, until one follows it there
+		s.movedFound(it, herr, true)
+		return s.item(tile), 0, nil
 	}
 	if herr != nil && signInUnavailable(herr) {
 		// the import's sign-in can't be used now (the vault sealed): not a
@@ -218,6 +227,10 @@ func (s *Service) decide(ctx context.Context, it deployments.ImportedTile, fresh
 	if err != nil {
 		if ctx.Err() != nil {
 			return 0, ctx.Err()
+		}
+		if gitsrc.MovedTo(err) != "" { // the address redirects now: nothing installs from it
+			s.movedFound(it, err, false)
+			return 0, nil
 		}
 		why := "couldn't make sure the newest version is still published: " + remoteSentence(it.Import.Source, err)
 		if signInUnavailable(err) {
@@ -341,6 +354,10 @@ func (s *Service) installClaimed(ctx context.Context, it deployments.ImportedTil
 	if err != nil {
 		if ctx.Err() != nil {
 			return 0, ctx.Err()
+		}
+		if gitsrc.MovedTo(err) != "" { // the address redirects now: nothing installs from it
+			m := s.movedFound(it, err, false)
+			return 0, movedRefusal(it.Import, m)
 		}
 		why := remoteSentence(it.Import.Source, err)
 		if signInUnavailable(err) { // the vault sealed: nothing was dialed, and nothing backs off (D296)

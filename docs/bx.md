@@ -307,6 +307,9 @@ bx import detach [<tile>]              stop following the repository: main
 bx import attach <source> [<tile>] [--follow …] [--notify|--auto] [--wait <duration>]
                                        make an existing tile follow a
                                        repository; says what changes first
+bx import moved [<tile>] [--stay]      its repository moved: follow it there,
+                                       or stay with the old address once it
+                                       answers by itself again
 bx import hosts [add|remove <host>]    the hosts imports may reach whatever
                                        their addresses, over http and git://
                                        too (admins); add or remove one
@@ -640,6 +643,22 @@ tag, else its 7-digit commit). The calls are
   version and updates with it. Your files are not linked to the
   repository's history until you run, once, in the tile's terminal: `git
   fetch xbin-deploy && git merge --allow-unrelated-histories import/main`.
+- **A repository that moved** (docs/imported-tiles.md §A repository that
+  moved): `bx import` and `bx import attach` follow a source that redirects
+  to where it is, say `<typed> answers at <new> now.`, and record the new
+  address. An imported tile whose address starts to redirect installs
+  nothing; `bx import status` says `The repository moved: <old> answers at
+  <new> now. Updates wait until you follow it there.` and **`bx import
+  moved <tile>`** follows it there (asking first, `--yes` without a
+  terminal): the record's address becomes the new one, and it is checked
+  at once. When the old address answers by itself again, status says so —
+  someone else may hold that name now — and `bx import moved <tile>`
+  follows the new address while `--stay` keeps the old one and lets
+  updates resume. `bx import update` is refused (exit 3) while it is held
+  so.
+- **`bx import <source>`** sends the version its dry run showed: when the
+  repository names another one by then, xbind refuses, bx prints why and
+  asks once more for what it names now.
 - **`bx import hosts`** (workspace admins) lists the hosts imports may
   reach whatever their addresses — the workspace setting
   `imports.allowHosts` (docs/imported-tiles.md §Which hosts) — and says

@@ -13,8 +13,12 @@
  * list and looks again (D295: a check, or the form's look-up). Resume says
  * that xbind looks at the repository now (it checks at once, and installs
  * what it finds as the policy says). A
- * repository whose address redirects (it moved; xbind follows, D297) reads
- * where it answers now, quietly, under Repository. A Sign-in row (D296,
+ * repository whose address redirects (it moved, D297) installs nothing: its
+ * box says where it answers now, and Follow it there (POST /imports/moved
+ * {tile, to}) makes the import that address; once the old address answers
+ * by itself again, Follow <new> or Stay with <old> ({tile, stay}). Either
+ * refused because it answers somewhere else again (409 moved): the item is
+ * read again and the line says so. A Sign-in row (D296,
  * web/import-signin.js signInRow) says what the tile's runs sign in with —
  * its own token or key, or the workspace's — or that its last check needed
  * one, was refused, met a host key it doesn't trust or a sealed vault; its
@@ -126,6 +130,8 @@ export class BxImportSource extends LitElement {
     .bv { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: baseline; }
     .muted { color: var(--bx-muted, #A3A6B6); }
     .box .btns { margin-top: 4px; }
+    /* a moved repository's buttons name addresses: they wrap rather than run past a phone's edge */
+    .box[data-state="moved"] .btn { white-space: normal; overflow-wrap: anywhere; text-align: start; max-width: 100%; padding-block: 4px; }
     .note { margin: 12px 0 0; color: var(--bx-muted, #A3A6B6); }
     .err { margin-top: 8px; color: var(--bx-danger, #FF7A7A); white-space: pre-wrap; display: flex; gap: 6px; align-items: baseline; }
     .err > span { min-width: 0; overflow-wrap: anywhere; }
@@ -205,7 +211,12 @@ export class BxImportSource extends LitElement {
     this._busy = true; this._err = ''; this._errAt = null; this._said = '';
     try {
       const r = await call(`imports/${route}`, { tile: this.tile, ...body });
-      if (r.error) { this._err = r.error; this._errAt = r.body || null; return null; }
+      if (r.error) {
+        this._err = r.error; this._errAt = r.body || null;
+        // refused because the repository moved meanwhile: the item says so (its box), read again
+        if (r.body?.refusal === 'repository-moved') loadImport(this.tile, { force: true });
+        return null;
+      }
       const it = itemIn(r.body);
       if (it && !('signin' in it)) {
         // an act's item lacks the sign-in GET /imports adds (D296): the one
@@ -286,6 +297,7 @@ export class BxImportSource extends LitElement {
         return !!b;
       }
       case 'tags': return !!(await this._post('settings', { follow: { kind: 'tags' } }));
+      case 'followMoved': case 'stayMoved': return this._moved(a);
       case 'policy': return this._openPolicy();
       case 'follow': return this._openFollow();
       case 'rollback': {
@@ -306,6 +318,26 @@ export class BxImportSource extends LitElement {
       }
       default: return false;
     }
+  }
+
+  // Follow it there ({to}: what the box showed), or Stay with the old address
+  // ({stay}); a note of xbind's (a sign-in for the old host dropped) after the
+  // line. 409 moved — it answers somewhere else again: the item read again,
+  // its box naming where, and the person looks before following
+  async _moved(a) {
+    const stay = a.id === 'stayMoved', old = this._item?.import?.spec || '';
+    const b = await this._post('moved', stay ? { stay: true } : { to: a.to });
+    if (b) {
+      this._said = [stay ? M.stayedLine(old) : M.followedLine(a.to), typeof b.note === 'string' ? b.note : ''].filter(Boolean).join(' ');
+      return true;
+    }
+    const at = this._errAt;
+    if (at?.refusal === 'moved') {
+      this._err = ''; this._errAt = null;
+      await loadImport(this.tile, { force: true });
+      this._said = M.movedAgainLine(at.to);
+    }
+    return false;
   }
 
   // ---- the forms in place ----

@@ -55,6 +55,7 @@ type webSeams struct {
 	dial    func(ctx context.Context, network, addr string) (net.Conn, error) // connects to a judged ip:port; nil = a net.Dialer
 	tls     *tls.Config                                                       // nil = the system's roots
 	timeout time.Duration                                                     // 0 = webTimeout
+	lookup  time.Duration                                                     // 0 = lookupTimeout
 }
 
 var webSeamsOf sync.Map // *Remote → *webSeams
@@ -102,7 +103,7 @@ func (r *Remote) webDial(ctx context.Context, network, addr string) (net.Conn, e
 	}
 	addrs := r.addrsOf(ctx, host)
 	if len(addrs) == 0 {
-		return nil, errors.New("gitsrc: " + host + " has no address")
+		return nil, errors.New("gitsrc: " + shownHost(host) + " has no address") // (a hop's host is a far end's: judged before it is said)
 	}
 	if !r.mayDial(host, addrs) {
 		return nil, errNotDialed

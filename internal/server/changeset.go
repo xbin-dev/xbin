@@ -431,7 +431,7 @@ func (s *Server) apiChangeSetApprove(w http.ResponseWriter, r *http.Request) {
 	if kinds := knowsRefusal(cs, chosen, body.Knows); len(kinds) > 0 {
 		// an older app ticks any line it doesn't block: one of a kind it
 		// can't show for what it is is never applied from it
-		WriteJSON(w, http.StatusConflict, map[string]any{"error": "this app or page is older than this xbin and doesn't know a chosen line's kind (" + strings.Join(kinds, ", ") + "): update it, or review the set on the web — nothing was applied",
+		WriteJSON(w, http.StatusConflict, map[string]any{"error": "this app or page is older than this xbin and doesn't know a chosen line's kind or the notes it carries (" + strings.Join(kinds, ", ") + "): update it, or review the set on the web — nothing was applied",
 			"kinds": kinds, "docs": delegationDocs})
 		return
 	}
@@ -656,6 +656,8 @@ func (s *Server) applyChangeSet(ctx context.Context, approver auth.Principal, cs
 			} else {
 				if it.Kind == delegation.KindImportAttach { // its dry run first, then the act naming what it fetched (changeset_import.go)
 					status, msg, out = s.attachCallOut(ctx, approver, pv.Call)
+				} else if it.Kind == delegation.KindTileImport { // exact: where the line showed (changeset_import.go)
+					status, msg, out = s.importCallOut(ctx, approver, pv.Call)
 				} else {
 					status, msg, out = s.adminCallOut(ctx, approver, pv.Call)
 				}

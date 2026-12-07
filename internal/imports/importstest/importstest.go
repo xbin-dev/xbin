@@ -198,8 +198,9 @@ func (r *Remote) Untag(url, tag string) {
 	delete(r.repoLocked(url).tags, tag)
 }
 
-// Move makes url's checks say the repository answers at to now (gitsrc
-// followed its redirect, D297); "" undoes it.
+// Move makes url redirect to to ("" undoes it): every call on url ends as
+// gitsrc's does on an import's address that redirects — ErrMoved naming
+// to, nothing asked there (the review of 2026-12-07).
 func (r *Remote) Move(url, to string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -207,6 +208,26 @@ func (r *Remote) Move(url, to string) {
 		r.moved = map[string]string{}
 	}
 	r.moved[url] = to
+}
+
+// Rename moves the repository at url to to, its history with it, and url
+// redirects there (Move): a repository renamed on its host.
+func (r *Remote) Rename(url, to string) {
+	r.mu.Lock()
+	r.repos[to] = r.repoLocked(url)
+	delete(r.repos, url)
+	r.mu.Unlock()
+	r.Move(url, to)
+}
+
+// Take makes url a repository of its own again, empty, redirecting
+// nowhere: someone took a name a renamed repository left behind.
+func (r *Remote) Take(url string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.moved, url)
+	delete(r.repos, url)
+	r.repoLocked(url)
 }
 
 // Fail makes every call to url fail with err (nil: answer again).
@@ -266,6 +287,9 @@ func (r *Remote) begin(ctx context.Context, op string, src gitsrc.Source, commit
 	if err == nil {
 		err = r.opFail[src.URL+"\x00"+op]
 	}
+	if to := r.moved[src.URL]; err == nil && to != "" {
+		err = &gitsrc.Error{Kind: gitsrc.ErrMoved, MovedTo: to, Msg: src.URL + " answers at " + to + " now: the repository moved."}
+	}
 	rp := r.repos[src.URL]
 	r.mu.Unlock()
 	if err != nil {
@@ -304,11 +328,6 @@ func (r *Remote) Heads(ctx context.Context, src gitsrc.Source) (h gitsrc.Heads, 
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	defer func() {
-		if err == nil {
-			h.MovedTo = r.moved[src.URL]
-		}
-	}()
 	switch src.Follow.Kind {
 	case gitsrc.FollowBranch:
 		h := rp.branches[src.Follow.Name]
@@ -639,6 +658,27 @@ func (p *Plane) SetImport(ctx context.Context, tile, by string, change func(*dep
 	}
 	it.Import = rec
 	it.Seq++
+	return *it, nil
+}
+
+// MoveImport points tile's import at to while it is at from, keeping the
+// old spec in movedFrom (as the real plane does).
+func (p *Plane) MoveImport(ctx context.Context, tile, by, from string, to gitsrc.Source) (deployments.ImportedTile, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	it, ok := p.recs[tile]
+	if !ok {
+		return deployments.ImportedTile{}, fmt.Errorf("%s isn't an imported tile", tile)
+	}
+	if it.Import.URL != from {
+		return *it, fmt.Errorf("%s's source changed meanwhile", tile)
+	}
+	rec := it.Import
+	rec.MovedFrom = append(slices.Clone(rec.MovedFrom), rec.Spec)
+	rec.Spec, rec.URL = to.Spec, to.URL
+	it.Import = rec
+	it.Seq++
+	p.events = append(p.events, Event{Tile: tile, Op: "record", Data: map[string]any{"by": by, "moved": to.Spec}, At: p.clock.Now()})
 	return *it, nil
 }
 

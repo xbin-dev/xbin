@@ -59,7 +59,7 @@ func remoteSentence(src gitsrc.Source, err error) string {
 	case errors.Is(err, context.Canceled):
 		return "the check was stopped (xbind is stopping)"
 	case errors.Is(err, gitsrc.ErrUnpublished), errors.Is(err, gitsrc.ErrPrivateHost), errors.Is(err, gitsrc.ErrInsecure), errors.Is(err, gitsrc.ErrTooLarge),
-		errors.Is(err, gitsrc.ErrSignInUnavailable):
+		errors.Is(err, gitsrc.ErrSignInUnavailable), errors.Is(err, gitsrc.ErrMoved):
 		// gitsrc's own sentence says what happened and what to do: a commit
 		// that isn't published, a host that isn't public or an address that
 		// isn't encrypted (and the setting that allows it), a version larger
@@ -141,12 +141,16 @@ func hostless(err error) error {
 // ActError is an act refused, with the sentence that says why and a word
 // the route answers with (spec §5's refusal).
 type ActError struct {
-	Refusal string // "not-imported", "pinned", "held", "busy", "moved", "unknown-version", "up-to-date", "invalid", "review"
+	Refusal string // "not-imported", "pinned", "held", "busy", "moved", "repository-moved", "not-moved", "unknown-version", "up-to-date", "invalid", "review"
 	Text    string
 	// Host is set when the source was refused for its host before anything
 	// was dialed (D295): its marker and the host, which the route answers
 	// beside the sentence.
 	Host *gitsrc.HostRefusal
+	// To is where the repository answers now, for a refusal that is about
+	// a move ("moved" from POST /imports/moved, "repository-moved"): the
+	// spec Follow it there names.
+	To string
 }
 
 func (e *ActError) Error() string { return e.Text }

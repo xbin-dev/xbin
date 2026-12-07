@@ -1,7 +1,7 @@
 {
   "about": [
     "What a source field shows for what a person types or pastes (D297): web/import-model.js canonicalSource(in) must answer out, and internal/gitsrc's Parse must read out exactly as it reads in (canonical_test.go; hack/import-model-canonical.test.mjs).",
-    "out equal to in: the field leaves the text alone. why says why when that isn't because the text is canonical already: refused (Parse refuses it, with its own sentence), ssh, http (a transport the field doesn't change), browser (a page's address: the server finds the branch and the folder), query, port (a git:// port is the git daemon's, not https's), v6 (a bracketed address has no short form).",
+    "out equal to in: the field leaves the text alone. why says why when that isn't because the text is canonical already: refused (Parse refuses it, with its own sentence), ssh, http (a transport the field doesn't change), browser (a page's address: the server finds the branch and the folder), query, port (a git:// port is the git daemon's, not https's), v6 (a bracketed address has no short form), dotless (a host without a dot or a port: the Go-style form can't carry it, so its https:// address is its spec).",
     "https: the text names git://, which the short form fetches over https instead; Parse reads out as it reads in with https:// in place of git://."
   ],
   "vectors": [
@@ -18,7 +18,6 @@
     {"in": "https://github.com/acme/tiles.git@v1.2.0", "out": "github.com/acme/tiles@v1.2.0"},
     {"in": "https://github.com/acme/tiles.git/calendar@main", "out": "github.com/acme/tiles/calendar@main"},
     {"in": "https://github.com/acme/tiles.git@calendar-v*", "out": "github.com/acme/tiles@calendar-v*"},
-    {"in": "https://github.com/acme/tiles.git@", "out": "github.com/acme/tiles"},
     {"in": "https://github.com/acme/tiles//calendar", "out": "github.com/acme/tiles/calendar"},
     {"in": "https://github.com/acme/tiles//tree/x", "out": "github.com/acme/tiles//tree/x"},
     {"in": "https://codeberg.org/acme/tiles.git", "out": "codeberg.org/acme/tiles"},
@@ -62,6 +61,22 @@
     {"in": "https://codeberg.org/acme/tiles/src/branch/main/cal", "out": "https://codeberg.org/acme/tiles/src/branch/main/cal", "why": "browser"},
     {"in": "https://github.com/acme/tiles?tab=readme", "out": "https://github.com/acme/tiles?tab=readme", "why": "query"},
     {"in": "https://github.com/acme/tiles#readme", "out": "https://github.com/acme/tiles#readme", "why": "query"},
-    {"in": "https://[2001:db8::1]/x/repo.git", "out": "https://[2001:db8::1]/x/repo.git", "why": "v6"}
+    {"in": "https://[2001:db8::1]/x/repo.git", "out": "https://[2001:db8::1]/x/repo.git", "why": "v6"},
+    {"in": "https://gitserver/team/tiles.git", "out": "https://gitserver/team/tiles.git", "why": "dotless"},
+    {"in": "https://gitserver/team/tiles.git/cal", "out": "https://gitserver/team/tiles.git/cal", "why": "dotless"},
+    {"in": "https://gitserver/team/tiles//cal", "out": "https://gitserver/team/tiles//cal", "why": "dotless"},
+    {"in": "https://localhost/x/repo.git", "out": "https://localhost/x/repo.git", "why": "dotless"},
+    {"in": "https://localhost:8443/x/repo.git", "out": "localhost:8443/x/repo.git"},
+    {"in": "https://github.com/deadbeef/...git", "out": "github.com/deadbeef/...git"},
+    {"in": "https://codeberg.org/git/..git", "out": "codeberg.org/git/..git"},
+    {"in": "https://GITSERVER/team/tiles", "out": "https://GITSERVER/team/tiles", "why": "dotless"},
+    {"in": "https://github.com/acme/tiles.git@", "out": "https://github.com/acme/tiles.git@", "why": "refused"},
+    {"in": "github.com:8080/a@b@", "out": "github.com:8080/a@b@", "why": "refused"},
+    {"in": "example.org/x/repo.git//cal@", "out": "example.org/x/repo.git//cal@", "why": "refused"},
+    {"in": "https://github.com/a/b/tree/c.git//cal", "out": "github.com/a/b/tree/c.git//cal"},
+    {"in": "https://github.com/a/b/blob/c.git//cal", "out": "github.com/a/b/blob/c.git//cal"},
+    {"in": "https://codeberg.org/a/b/src/branch/c.git//cal", "out": "codeberg.org/a/b/src/branch/c.git//cal"},
+    {"in": "https://bitbucket.org/a/b/src/c.git//cal", "out": "bitbucket.org/a/b/src/c.git//cal"},
+    {"in": "https://github.com/a/b/x.git//cal", "out": "github.com/a/b/x.git/cal"}
   ]
 }

@@ -43,6 +43,8 @@ const importUsage = `  bx import <source> [as <path>] [--follow branch:<name>|ta
   bx import attach <source> [<tile>] [--follow …] [--notify|--auto] [--wait <duration>]
                                         make an existing tile follow a repository
                                         (shows what changes first)
+  bx import moved [<tile>] [--stay]     its repository moved: follow it there, or stay
+                                        with the old address once it answers again
                                         Changing commands ask first (--yes without a
                                         terminal) and take --dry-run; all take --json
 ` + importHostsUsage + importSignInUsage + importUpstreamUsage
@@ -155,6 +157,8 @@ func runImport(args []string) error {
 		return importHosts(a)
 	case "signin", "key", "signins", "signout", "hostkey": // importsignin.go (D296)
 		return importSignInCmd(a)
+	case "moved": // importmoved.go
+		return importMoved(a)
 	}
 	return importSource(a)
 }
@@ -173,6 +177,7 @@ type imArgs struct {
 	yes, dryRun, json, noWait bool
 	help                      bool
 	trust                     bool // hostkey --trust (D296)
+	stay                      bool // moved --stay (importmoved.go)
 }
 
 var (
@@ -245,6 +250,8 @@ func parseImportArgs(args []string) (imArgs, error) {
 				a.noWait = true
 			case "--trust":
 				a.trust = on
+			case "--stay": // bx import moved (importmoved.go)
+				a.stay = on
 			default:
 				modes[strings.TrimPrefix(base, "--")] = on
 			}
@@ -475,10 +482,10 @@ type imItem struct {
 			Failures  int      `json:"failures"`
 			NewerTags []string `json:"newerTags"`
 		} `json:"check"`
+		Moved *imMoved `json:"moved"` // its address redirects: nothing installs until a manager follows it there (importmoved.go)
 	} `json:"state"`
 	Effective  *imPolicy `json:"effective"`
 	Next       *imSeen   `json:"next"`
-	MovedTo    string    `json:"movedTo"` // where the repository answers now, when its address redirects there (D297)
 	Installing *struct {
 		Commit string `json:"commit"`
 		Tag    string `json:"tag"`
@@ -556,7 +563,7 @@ func imCall(method, path string, body any, old string) ([]byte, error) {
 		switch r.Refusal {
 		case "up-to-date":
 			e.code = 0
-		case "moved", "busy", "pinned", "unknown-version", "review", "imported", "held":
+		case "moved", "busy", "pinned", "unknown-version", "review", "imported", "held", "repository-moved", "not-moved", "elsewhere":
 			e.code = exitRefused
 		}
 	}

@@ -36,8 +36,25 @@ func AlertFor(tile string, rec deployments.ImportRecord, st State, t Told) *Aler
 		return &Alert{Level: "warn", Kind: AlertUnreachable, Message: fmt.Sprintf(
 			"%s hasn't been able to check %s for updates %d times in a row: %s. It keeps running %s and tries again later.",
 			tile, rec.Spec, st.Check.Failures, trimStop(st.Check.Error), runs)}
+	case TellMoved, TellMovedBack:
+		if st.Moved == nil {
+			return nil
+		}
+		return &Alert{Level: "warn", Kind: AlertMoved, Message: MovedSentence(rec.Spec, *st.Moved) + " " + tile + " keeps running " + runs + "; follow it there, or stay, in the tile's Deploy panel."}
 	}
 	return nil
+}
+
+// MovedSentence is what a moved import's managers read (the Source
+// section's box, the alert, bx import status): the repository moved and
+// updates wait until they follow it there — or, when the old address
+// answers by itself again, that someone else may hold that name now.
+func MovedSentence(spec string, m Moved) string {
+	if m.Again {
+		return fmt.Sprintf("%s redirected to %s since %s and now answers by itself again: someone else may hold that name now. Look at the repository before updates resume.",
+			spec, m.To, m.Since.UTC().Format("2 January 2006"))
+	}
+	return fmt.Sprintf("The repository moved: %s answers at %s now. Updates wait until you follow it there.", spec, m.To)
 }
 
 // PushFor is the push notice of t: its kind, title and body.
@@ -55,6 +72,10 @@ func PushFor(tile string, rec deployments.ImportRecord, st State, t Told) (kind,
 		title = "An update of " + tile + " is waiting for you"
 	case TellUnreachable:
 		title = tile + " can't check for updates"
+	case TellMoved:
+		title = "The repository of " + tile + " moved"
+	case TellMovedBack:
+		title = "The old address of " + tile + "'s repository answers again"
 	}
 	return "tile." + a.Kind, title, a.Message
 }

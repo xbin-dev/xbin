@@ -5,7 +5,7 @@ package broker
 // (docs/imported-tiles.md, docs/protocol/imports.md).
 //
 //	GET  /imports/resolve?source=<text>[&ref=]   what a source is, before importing it
-//	POST /imports {source, path?, owner?, follow?, policy?, dryRun?}   import it as a tile
+//	POST /imports {source, path?, owner?, follow?, policy?, dryRun?, commit?, exact?}   import it as a tile
 //	GET  /imports[?tile=]                         the imported tiles the caller may read
 //
 // The existing one-time clone (POST /git/import, gitimport.go) is unchanged:
@@ -109,6 +109,7 @@ func (b *Broker) registerImports(srv *server.Server) {
 	srv.RegisterAPI("GET /imports", b.apiImportsList)
 	b.registerImportActs(srv)
 	b.registerImportSignIns(srv) // (D296)
+	b.registerImportMoved(srv)   // a repository that moved (imports_moved.go)
 }
 
 // The built-in update policy, when no checker says the workspace's.
@@ -202,6 +203,8 @@ func sourceRefusal(err error) (status int, refusal, msg string) {
 		return http.StatusGatewayTimeout, "unreachable", "the repository didn't answer in time: " + msg
 	case errors.Is(err, gitsrc.ErrSignInUnavailable): // the vault sealed: nothing was dialed (D296)
 		return http.StatusServiceUnavailable, "signin-unavailable", msg
+	case errors.Is(err, gitsrc.ErrMoved): // moved again since the look-up answered: look again (imports_moved.go)
+		return http.StatusConflict, "moved", msg
 	case se != nil && se.HostKey:
 		return http.StatusBadGateway, "host-key", msg
 	}
@@ -491,8 +494,8 @@ func (b *Broker) apiImportsResolve(w http.ResponseWriter, r *http.Request) {
 	if refusal != "" {
 		out["refused"] = map[string]string{"refusal": refusal, "error": msg}
 	}
-	if res.MovedTo != "" { // the address typed redirects there: xbind followed it (D297)
-		out["movedTo"] = res.MovedTo
+	if res.MovedFrom != "" { // what was typed redirects: source is where it is (imports_moved.go)
+		out["movedFrom"] = res.MovedFrom
 	}
 	server.WriteJSON(w, http.StatusOK, out)
 }
@@ -506,6 +509,14 @@ type importBody struct {
 	Policy *deployments.ImportPolicy `json:"policy"`
 	DryRun bool                      `json:"dryRun"`
 	SignIn string                    `json:"signin"` // a draft sign-in of the caller's: its runs use it, and it becomes the tile's (D296)
+	// Commit is the version the look-up showed (its version.commit, whole):
+	// the act imports that commit or nothing — 409 moved when the source
+	// names another now (imports_moved.go). "" asks nothing.
+	Commit string `json:"commit"`
+	// Exact holds the look-up to the repository the source names: refused
+	// (409 elsewhere) when it followed a move, or a page named a repository
+	// on another host — a line a person's agent wrote showed one host.
+	Exact bool `json:"exact"`
 }
 
 // POST /imports {source, path?, owner?, follow?, policy?, dryRun?, signin?} — import
@@ -580,7 +591,10 @@ func (b *Broker) apiImportsCreate(w http.ResponseWriter, r *http.Request) {
 		sourceErr(w, err)
 		return
 	}
-	src := res.Source
+	src := res.Source // (where the repository is: a move followed, never recorded)
+	if !resolvedAsShown(w, body.Source, res, body.Exact, "import it from Create a new tile, Import from git") || !commitAsLooked(w, body.Commit, res, "importing it") {
+		return
+	}
 	if !b.signInFits(w, strings.TrimSpace(body.SignIn), src.URL) { // (D296)
 		return
 	}
@@ -603,7 +617,7 @@ func (b *Broker) apiImportsCreate(w http.ResponseWriter, r *http.Request) {
 		by = "user:" + p.UserID
 	}
 	if body.DryRun {
-		b.importDryRun(w, r, path, src, policy, res.Version, by)
+		b.importDryRun(w, r, path, src, policy, res.Version, by, res.MovedFrom)
 		return
 	}
 
@@ -763,7 +777,7 @@ func (b *Broker) pendingOf(path string) []registryGrantLite {
 // tile, a backend without isolation, uses that exist nowhere — and then the
 // record it would write and the grants its code asks for. The version is
 // fetched into a stage of its own, removed again.
-func (b *Broker) importDryRun(w http.ResponseWriter, r *http.Request, path string, src gitsrc.Source, policy deployments.ImportPolicy, v gitsrc.Version, by string) {
+func (b *Broker) importDryRun(w http.ResponseWriter, r *http.Request, path string, src gitsrc.Source, policy deployments.ImportPolicy, v gitsrc.Version, by, movedFrom string) {
 	if _, err := os.Lstat(filepath.Join(b.Reg.Root, filepath.FromSlash(path))); err == nil {
 		server.WriteError(w, http.StatusConflict, path+" already exists")
 		return
@@ -803,8 +817,12 @@ func (b *Broker) importDryRun(w http.ResponseWriter, r *http.Request, path strin
 	}
 	rec := deployments.ImportRecord{Source: src, Policy: policy,
 		Current: deployments.ImportVersion{Version: fetched.Version, By: by}}
-	server.WriteJSON(w, http.StatusOK, map[string]any{"dryRun": true, "path": path, "import": rec, "pendingGrants": asks,
-		"notes": emptyIfNil(append(slices.Clone(fetched.Notes), found.notes...))})
+	out := map[string]any{"dryRun": true, "path": path, "import": rec, "pendingGrants": asks,
+		"notes": emptyIfNil(append(slices.Clone(fetched.Notes), found.notes...))}
+	if movedFrom != "" {
+		out["movedFrom"] = movedFrom
+	}
+	server.WriteJSON(w, http.StatusOK, out)
 }
 
 // GET /imports[?tile=] — the imported tiles the caller may read, each with
