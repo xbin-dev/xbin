@@ -303,11 +303,21 @@ public enum DeployView {
             out.append(Action(id: "reloadNow", op: "reloadNow", label: (f.changed ?? 0) > 0 ? "\(labelReloadNow) · \(f.changed!)" : labelReloadNow,
                               enabled: rc.enabled, why: rc.why, title: reloadNowTip(f)))
             let rs = control(s, "resume")
-            let sub = resumeCandidates(s, f).map {
-                Action(id: "resume/\($0)", op: "resume", label: $0, enabled: rs.enabled, why: rs.why, title: resumeTip(f, $0), deployment: $0)
+            // The caller's resume is judged for the deployment live reload
+            // returns to by default. On a tile that follows a git
+            // repository that is main while live reload was never
+            // elsewhere, and the import lock keeps main: live reload onto
+            // another deployment is that deployment's own attach, as on
+            // every tile (D292).
+            let locked = s.caller.can["resume"]?.refusal == "imported"
+            let sub = resumeCandidates(s, f).map { y -> Action in
+                let c = locked ? control(s, "attach", y) : rs
+                return Action(id: "resume/\(y)", op: "resume", label: y, enabled: c.enabled, why: c.why, title: resumeTip(f, y), deployment: y)
             }
-            out.append(Action(id: "resume", op: "resume", label: labelResume, enabled: sub.contains { $0.enabled },
-                              why: sub.isEmpty ? (rs.why.isEmpty ? "\(f.primary) is protected: live reload can't attach to it." : rs.why) : rs.why,
+            let any = sub.contains { $0.enabled }
+            out.append(Action(id: "resume", op: "resume", label: labelResume, enabled: any,
+                              why: sub.isEmpty ? (rs.why.isEmpty ? "\(f.primary) is protected: live reload can't attach to it." : rs.why)
+                                  : (locked && any ? "" : rs.why),
                               items: sub))
         } else {
             let pc = control(s, "pause")

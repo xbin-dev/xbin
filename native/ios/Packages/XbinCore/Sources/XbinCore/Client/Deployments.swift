@@ -8,14 +8,17 @@ import Foundation
 // into what the Deployments tool shows, ported from web/deploy-state.js,
 // web/deploy-branch.js and web/deploy-panel.js.
 
-/// A `{ok, why?, kind?}` judgement of one operation by the server.
+/// A `{ok, why?, kind?, refusal?}` judgement of one operation by the
+/// server. `refusal` is the refusal's word where it has one: "imported"
+/// for the lock of a tile that follows a git repository (D288).
 public struct DeployCan: Equatable, Sendable {
     public var ok: Bool
     public var why: String
     public var kind: String
+    public var refusal: String
 
-    public init(ok: Bool, why: String = "", kind: String = "") {
-        self.ok = ok; self.why = why; self.kind = kind
+    public init(ok: Bool, why: String = "", kind: String = "", refusal: String = "") {
+        self.ok = ok; self.why = why; self.kind = kind; self.refusal = refusal
     }
 
     init?(_ j: JSONValue?) {
@@ -23,6 +26,7 @@ public struct DeployCan: Equatable, Sendable {
         ok = o["ok"]?.boolValue == true
         why = o["why"]?.stringValue ?? ""
         kind = o["kind"]?.stringValue ?? ""
+        refusal = o["refusal"]?.stringValue ?? ""
     }
 
     static func map(_ j: JSONValue?) -> [String: DeployCan] {

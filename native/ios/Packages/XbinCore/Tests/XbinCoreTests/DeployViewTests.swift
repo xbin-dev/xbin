@@ -121,6 +121,29 @@ import Testing
         #expect(c.send.isEmpty)
     }
 
+    // D292 — a tile that follows a git repository: main is the import's and
+    // never takes live reload; another deployment does, as on every tile.
+    // The caller's resume is judged for main while live reload was never
+    // elsewhere, so each candidate is judged by its own attach.
+    @Test func resumeOnAnImportedTileIsPerDeployment() {
+        let lock = DeployCan(ok: false, why: "apps/crm runs github.com/acme/mono/tiles/crm: its code changes by updating the import. To change it, get your change into the repository, or stop following it.",
+                             kind: "policy", refusal: "imported")
+        var main = Self.mainPinned(how: "import")
+        main.can = Self.depCan(["deploy": lock, "rollback": lock, "attach": lock])
+        let s = Self.paused(lastLiveReload: "", deployments: [main, Self.pinned("dev", "c:5e5e5e5")],
+                            caller: Self.terminalCaller(["pause": lock, "resume": lock, "reloadNow": lock, "add": Self.yes]))
+        let resume = DeployView.actions(s).first { $0.id == "resume" }
+        #expect(resume?.enabled == true && resume?.why == "")
+        #expect(resume?.items.map { "\($0.label) \($0.enabled)" } == ["main false", "dev true"])
+        #expect(resume?.items.first?.why == lock.why)
+
+        // every other refusal of the caller's resume stays the whole menu's
+        let denied = Self.paused(deployments: [Self.mainPinned(), Self.pinned("dev", "c:5e5e5e5")],
+                                 caller: Self.terminalCaller(["pause": Self.yes, "resume": Self.no("resuming live reload needs terminal-level access on apps/crm"), "reloadNow": Self.yes]))
+        let off = DeployView.actions(denied).first { $0.id == "resume" }
+        #expect(off?.enabled == false && off?.items.allSatisfy { !$0.enabled } == true)
+    }
+
     @Test func pausedWithChanges() {
         let s = Self.paused()
         let c = DeployView.chip(s, now: Self.now)
