@@ -241,13 +241,30 @@ func TestAttachWithDeployments(t *testing.T) {
 			t.Fatal("a refused act moved the record")
 		}
 		n.Commit = n.Fetched.Commit
+		deploys, changed := f.run.counts()
 		ans, err = f.attach(ownerP, n)
-		if err != nil || ans.Deploy != 0 || !ans.Imported {
+		if err != nil || ans.Deploy == 0 || !ans.Imported {
 			t.Fatalf("the act: %+v, %v", ans, err)
 		}
 		rec := f.rec(opSite)
 		if rec.Seq != before.Seq+1 || rec.Import == nil || !rec.ProtectedPrimary || f.mainTree(opSite) != n.Fetched.Tree || rec.LastLiveReload != before.LastLiveReload {
 			t.Fatalf("the record: %+v", rec)
+		}
+		// D289 — nothing was built or restarted, and the deploy log names the
+		// version all the same: the first version a tile followed is one it
+		// ran, so a later roll back may name it
+		if d, ch := f.run.counts(); d != deploys || ch != changed {
+			t.Errorf("an identical version went through the runner: %d deploys and %d restarts, were %d and %d", d, ch, deploys, changed)
+		}
+		if e := f.wait(opSite, ans.Deploy); e.How != "import" || e.Result != resultOK || e.Import == nil || e.Import.Commit != n.Fetched.Commit {
+			t.Errorf("the follow's entry in the deploy log: %+v import %+v", e, e.Import)
+		}
+		if got := ranCommits(f.p.ImportRan(context.Background(), opSite)); len(got) != 1 || got[0] != n.Fetched.Commit {
+			t.Errorf("the versions the tile ran: %v, want the one it follows (%s)", got, n.Fetched.Commit)
+		}
+		f.bootReal() // read back from the log, as after a restart
+		if got := ranCommits(f.p.ImportRan(context.Background(), opSite)); len(got) != 1 || got[0] != n.Fetched.Commit {
+			t.Errorf("the versions the tile ran, after a restart: %v", got)
 		}
 	})
 

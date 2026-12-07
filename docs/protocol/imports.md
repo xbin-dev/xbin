@@ -252,8 +252,11 @@ POST   /imports/attach             a tile manager, in their own session. body {t
                                    partition); seq is the record's. The act
                                    answers {deploy, item, notes}: deploy is the
                                    id of the deploy that puts the version on
-                                   main (how import; 0 when main already ran
-                                   that very checkpoint, pinned), item the
+                                   main (how import; when main already ran
+                                   that very checkpoint, pinned, nothing is
+                                   built or restarted and the deploy has
+                                   ended by the answer: its log entry names
+                                   the version, as every install's), item the
                                    tile's GET /imports item once it follows —
                                    at once for a tile without a backend, null
                                    while a backend's deploy runs: follow it

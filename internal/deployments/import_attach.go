@@ -280,17 +280,40 @@ func (p *Plane) AttachImport(ctx context.Context, pr auth.Principal, n ImportAtt
 	swap := &importSwap{spec: im.Spec, version: im.Current.Version, by: o.by, attach: im, was: d.Checkpoint}
 
 	if d.Checkpoint != nil && *d.Checkpoint == tree && d.State != "failed" && p.tail(tile, main) == nil && !p.down(o.c, main) {
-		// main runs this very checkpoint already, pinned: the record alone moves.
-		rec, err := p.commit(o, n.Seq, func(r *Record) error { return swap.apply(p, r) })
-		if err != nil {
+		// main runs this very checkpoint already, pinned: nothing is built or
+		// restarted and the record alone moves — by a deploy all the same,
+		// whose log entry names the version as every install's does
+		// (InstallImport's own such path, D289): the first version a tile
+		// followed is one it ran, and a later roll back may name it.
+		a := o.newAttempt(checkpoint.HowImport, main, tree)
+		a.Feed, a.imp, a.Ran, a.same = checkpoint.FeedImport, swap, ranOf(n.Source, n.Fetched), true
+		if err := p.accept(ctx, tile, o.rec, a); err != nil {
 			undo()
 			return nil, opError(tile, err)
 		}
+		rec, err := p.commit(o, n.Seq, func(r *Record) error {
+			r.NextDeploy = max(r.NextDeploy, a.ID+1)
+			return swap.apply(p, r)
+		})
+		if err != nil {
+			p.discard(a) // nothing moved: as an operation that didn't commit
+			undo()
+			return nil, opError(tile, err)
+		}
+		p.q.mu.Lock()
+		a.Swapped, a.Phase = true, "swap"
+		if t := p.q.tiles[tile]; t != nil {
+			if werr := p.writeJournalLocked(tile, t); werr != nil {
+				warn("journaling a swap", tile, werr)
+			}
+		}
+		p.q.mu.Unlock()
 		p.publishRecord(tile, rec, o.by, []string{"import"})
 		p.primaryCodeMoved() // the registry composes an imported tile from here on
 		p.syncView(ctx, tile, rec)
-		p.PublishImport(tile, ImportOpImported, map[string]any{"by": o.by, "deploy": 0, "version": rec.Import.Current.Version})
-		return &AttachAnswer{Imported: true}, nil
+		p.PublishImport(tile, ImportOpImported, map[string]any{"by": o.by, "deploy": a.ID, "version": rec.Import.Current.Version})
+		p.finish(a, resultOK, nil)
+		return &AttachAnswer{Imported: true, Deploy: a.ID}, nil
 	}
 
 	a := o.newAttempt(checkpoint.HowImport, main, tree)

@@ -5505,8 +5505,18 @@ here: cut from the old end, never reword.
       checkpoint must still be kept, as before. An install whose files
       main runs is a deploy like any other, committed at once without the
       runner, as a static tile's is: nothing is built or restarted, and it
-      has its id, its answer and its entry. Nothing a request names
-      reaches the list: a person's `to` only picks among the entries.
+      has its id, its answer and its entry. A follow of a repository
+      whose version is the checkpoint main is pinned to does the same
+      (D292's attach): the first version a tile follows is one it ran.
+      Nothing a request names reaches the list: a person's `to` only picks
+      among the entries.
+      Known limit: such entries count toward the log's 50 entries and the
+      20 successful ones whose checkpoints are kept for a roll back. A
+      tile that follows a branch of a busy repository on auto gets one a
+      day at most (its daily check installs the head); after 20 of them
+      the code it ran before those is no roll-back target any more. The
+      code right before a bad update always is. Counting distinct trees
+      in the store's retention would lift it; not built.
     - *Tags are read as gitsrc reads them.* The policy orders version
       tags with `gitsrc.TagLess` and the follow's prefix (`follow.name` of
       a tags follow: `calendar-`, `tiles/calendar/`, "" the repository's
