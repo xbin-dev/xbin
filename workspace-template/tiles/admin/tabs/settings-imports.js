@@ -17,6 +17,8 @@
  *    Drawn when xbind's import-model.js has their words (ALLOW_HOSTS; an
  *    xbind of D293 has the switch's words alone: the switch, in the
  *    defaults, as it drew it);
+ *  - under them, the sign-ins for private repositories (D296,
+ *    settings-signins.js): the workspace's, Add a sign-in, the tiles' own;
  *  - every imported tile the admin can see (GET /imports): its source, the
  *    version it runs and its state in a word or two, with Check (POST
  *    /imports/check) and, where the item says this admin may, Update now
@@ -29,6 +31,7 @@ import { LitElement, html, css, nothing } from 'lit';
 import { xbinApi as api, jbody, sandboxed } from '/vendor/bx-kit.js';
 import { base } from '../admin-css.js';
 import { importDefaults, importsRequest, privateHostsRequest } from './settings-view.js';
+import './settings-signins.js';
 
 async function call(path) {
   const f = sandboxed() && window.xbin?.fetch ? window.xbin.fetch : fetch;
@@ -159,6 +162,8 @@ export class BxAdminImports extends LitElement {
   // focusPrivateHosts(): the switch in view and focused (the console opened
   // at #settings/imports) — once it is drawn: the words load first
   focusPrivateHosts() { this._wantFocus = true; this.requestUpdate(); }
+  // focusSignIns(): the sign-ins for private repositories in view (#settings/signins)
+  focusSignIns() { this.updateComplete.then(() => this.renderRoot.querySelector('bx-admin-signins')?.focusSignIns?.()); }
   updated() {
     const el = this._wantFocus && this.renderRoot.querySelector('[data-private-hosts]');
     if (!el) return;
@@ -261,6 +266,7 @@ export class BxAdminImports extends LitElement {
       <p class="hint">Tiles whose code comes from a git repository, or a folder of one. xbind checks each for a newer version and installs it as set here.</p>
       ${this._defaults()}
       ${this._hosts()}
+      ${this._M?.ALLOW_HOSTS ? html`<bx-admin-signins></bx-admin-signins>` : nothing}
       ${this._err ? html`<div class="bad" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}
       <div class="said" aria-live="polite">${this._said}</div>
       ${this._table()}

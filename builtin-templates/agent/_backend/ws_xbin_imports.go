@@ -91,6 +91,9 @@ type wsImportItem struct {
 			Next     string `json:"next"`
 			Error    string `json:"error"`
 			Failures int    `json:"failures"`
+			// SignIn: what a check that didn't go through says of sign-ins
+			// (D296); absent from an xbind before it.
+			SignIn *wsImportSignInSaid `json:"signin,omitempty"`
 		} `json:"check"`
 	} `json:"state"`
 	Effective wsImportPolicy `json:"effective"`
@@ -130,8 +133,12 @@ type wsImportUpdate struct {
 	Failed      string         `json:"failed,omitempty"`
 	Review      string         `json:"review,omitempty"`
 	Unreachable bool           `json:"unreachable,omitempty"`
-	Level       string         `json:"level,omitempty"`
-	Next        string         `json:"next"` // propose | check | by-hand
+	// D296: the sign-in its runs use, and what its last check says of
+	// sign-ins (with it, next is by-hand: a person mends it)
+	SignIn      *wsImportSignIn     `json:"signin,omitempty"`
+	CheckSignIn *wsImportSignInSaid `json:"checkSignIn,omitempty"`
+	Level       string              `json:"level,omitempty"`
+	Next        string              `json:"next"` // propose | check | by-hand
 	// Line is xbind's next line, with next propose: {kind, args} — an
 	// import.update, or an import.settings that resumes held updates.
 	// Absent from an xbind before it: an update.
@@ -156,6 +163,35 @@ type wsTileImport struct {
 	Review     string          `json:"review,omitempty"`
 	Checked    string          `json:"checked,omitempty"`
 	CheckError string          `json:"checkError,omitempty"`
+	// D296, for the tile's write audience: as wsImportUpdate's
+	SignIn      *wsImportSignIn     `json:"signin,omitempty"`
+	CheckSignIn *wsImportSignInSaid `json:"checkSignIn,omitempty"`
+}
+
+// wsImportSignIn is a sign-in for a private repository as xbind names it to
+// an agent (D296): metadata alone. xbind sends no secret, and this type
+// keeps no id even where an answer has one: the agent acts on no sign-in.
+type wsImportSignIn struct {
+	Kind     string `json:"kind"`  // token | ssh
+	Scope    string `json:"scope"` // tile | workspace | draft
+	Host     string `json:"host"`
+	Username string `json:"username,omitempty"` // a token's user name
+	KeyType  string `json:"keyType,omitempty"`  // an ssh key's type
+}
+
+// wsImportSignInSaid is what a check that didn't go through says of
+// sign-ins: one would open the repository (Needs: where, and the kinds its
+// address takes), the host refused the one sent (Refused), the ssh host's
+// key isn't the one trusted (HostKey), the vault is sealed (Unavailable).
+type wsImportSignInSaid struct {
+	Needs *struct {
+		Host   string   `json:"host"`
+		Prefix string   `json:"prefix"`
+		Kinds  []string `json:"kinds"`
+	} `json:"needs,omitempty"`
+	Refused     *wsImportSignIn `json:"refused,omitempty"`
+	HostKey     bool            `json:"hostKey,omitempty"`
+	Unavailable bool            `json:"unavailable,omitempty"`
 }
 
 // wsImportCheckBody is the check as it is sent: it only looks.

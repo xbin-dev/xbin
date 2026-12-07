@@ -587,11 +587,15 @@ func wsRepoLookTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (
 	case api == wsAPIGitea && page.Status == 404 && !strings.HasPrefix(strings.TrimSpace(text), "{"), api == wsAPIGitea && page.Status < 400 && file == "" && !listed:
 		return wsRepoNoAPI(src, true), nil // no Gitea's API there
 	case page.Status == 404:
-		return fmt.Sprintf("%sNothing is at %s (GET %s → 404)%s: the address may be wrong, or the repository private — repo_look reads public repositories only, and so does xbin's import without a credential on its host. Ask your person for the right address.",
-			head, cand.where(), page.FinalURL, map[bool]string{true: ", " + file + " included", false: ""}[file != ""]), nil
+		return fmt.Sprintf("%sNothing is at %s (GET %s → 404)%s: the address may be wrong — ask your person for the right one — or the repository private, and repo_look reads public repositories only. %s",
+			head, cand.where(), page.FinalURL, map[bool]string{true: ", " + file + " included", false: ""}[file != ""], wsRepoPrivate(src)), nil
 	case page.Status >= 400:
-		return fmt.Sprintf("%s%s answered %d for %s — what it said:\n%s\nIt may limit how often it is read from xbin's address, or want a sign-in: try once more later at most, or read the repository's page with web_read.",
-			head, wsWebHost(page.FinalURL), page.Status, cand.where(), wsRepoPage(page, text, 600)), nil
+		private := ""
+		if page.Status == 401 || page.Status == 403 { // a host that wants a sign-in for it (D296)
+			private = " " + wsRepoPrivate(src)
+		}
+		return fmt.Sprintf("%s%s answered %d for %s — what it said:\n%s\nIt may limit how often it is read from xbin's address, or want a sign-in: try once more later at most, or read the repository's page with web_read.%s",
+			head, wsWebHost(page.FinalURL), page.Status, cand.where(), wsRepoPage(page, text, 600), private), nil
 	}
 	b.WriteString(head)
 	if file != "" {

@@ -22,11 +22,23 @@
 //   repo.url  /  remote.url                    // http://127.0.0.1:<port>/acme/tiles  /  …:<port>
 //   remote.requests                            // [method, path] of each request
 //   await remote.close()                       // and its directory removed
+//
+// Private repositories (D296, the importSignIn pass):
+//   const remote = await gitRemote(dir, { https: true })   // over TLS: a certificate made here (openssl), remote.ca its PEM file
+//   repo.requireSignIn('ana', token)           // Basic auth for this repository alone: 401 without it, 401 for another
+//   remote.signIns                             // [{repo, sent, ok}] of each request to such a repository — never what was sent
+//   const sshd = await sshServer(dir)          // an sshd of the pass's own on a free high port (null, with sshd.why, where there is none)
+//   sshd.url(repo)                             // ssh://<user>@127.0.0.1:<port>/<bare repository>
+//   sshd.authorize(publicKeyLine)              // lets in that key alone; sshd.newHostKey() then sshd.restart(): another host key
+//   await sshd.stop()
 'use strict';
 const http = require('http');
+const https = require('https');
+const net = require('net');
+const os = require('os');
 const fs = require('fs');
 const path = require('path');
-const { spawn, execFileSync } = require('child_process');
+const { spawn, spawnSync, execFileSync } = require('child_process');
 
 // one identity and no configuration of this machine's in the pass's git
 const GIT_ENV = {
@@ -74,6 +86,8 @@ class Repo {
     git(this.work, 'tag', name, commit || 'HEAD');
     git(this.work, 'push', '-q', this.bare, `refs/tags/${name}`);
   }
+  // requireSignIn(user, secret): fetches of this repository need Basic auth with exactly these
+  requireSignIn(user, secret) { this.remote.auth.set(this.name, { user, secret }); }
   // breakFetch(commit) → put back: the commit's root tree moved out of the
   // bare repository (a push of a few objects keeps them loose), so its refs
   // still list and a fetch of it fails — a host whose fetches fail (D293's
@@ -88,12 +102,34 @@ class Repo {
 }
 
 class GitRemote {
-  constructor(dir) {
+  constructor(dir, { https: tls = false } = {}) {
     this.dir = dir;
     this.root = path.join(dir, 'srv');
     fs.mkdirSync(this.root, { recursive: true });
     this.requests = [];
     this.repos = new Map();
+    this.tls = tls;
+    this.auth = new Map();   // repository → {user, secret}: Basic auth required
+    this.signIns = [];       // what each request to such a repository carried: {repo, sent, ok} (never the secret)
+  }
+  // the repository a request's path is under, when it requires a sign-in
+  guarded(p) {
+    for (const [name, a] of this.auth) if (p === `/${name}` || p.startsWith(`/${name}/`) || p.startsWith(`/${name}.git/`) || p === `/${name}.git`) return { name, ...a };
+    return null;
+  }
+  // false: answered 401 (no credentials, or the wrong ones)
+  signedIn(req, res, p) {
+    const g = this.guarded(p);
+    if (!g) return true;
+    const m = /^Basic\s+(\S+)$/i.exec(req.headers.authorization || '');
+    const got = m ? Buffer.from(m[1], 'base64').toString() : null;
+    const i = got === null ? -1 : got.indexOf(':');
+    const ok = i >= 0 && got.slice(0, i) === g.user && got.slice(i + 1) === g.secret;
+    this.signIns.push({ repo: g.name, sent: got !== null, ok });
+    if (ok) return true;
+    res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="git"', 'Content-Type': 'text/plain' });
+    res.end('sign in\n');
+    return false;
   }
   repo(name) {
     if (!this.repos.has(name)) this.repos.set(name, new Repo(this, name));
@@ -105,6 +141,7 @@ class GitRemote {
   handle(req, res) {
     const u = new URL(req.url, 'http://x');
     this.requests.push([req.method, u.pathname]);
+    if (!this.signedIn(req, res, decodeURIComponent(u.pathname))) { req.resume(); return; }
     const cgi = spawn('git', ['http-backend'], { env: {
       ...env(), GIT_PROJECT_ROOT: this.root, GIT_HTTP_EXPORT_ALL: '1',
       REQUEST_METHOD: req.method, PATH_INFO: decodeURIComponent(u.pathname), QUERY_STRING: u.search.slice(1),
@@ -139,12 +176,20 @@ class GitRemote {
   }
 
   listen() {
-    this.server = http.createServer((req, res) => this.handle(req, res));
+    const h = (req, res) => this.handle(req, res);
+    if (this.tls) {
+      // a certificate of its own for 127.0.0.1, which the gitca xbind's git trusts (XBIN_HARNESS_GIT_CAINFO)
+      const key = path.join(this.dir, 'tls-key.pem');
+      this.ca = path.join(this.dir, 'tls-cert.pem');
+      execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', this.ca, '-days', '2',
+        '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1,DNS:localhost'], { stdio: 'ignore' });
+      this.server = https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(this.ca) }, h);
+    } else this.server = http.createServer(h);
     return new Promise((resolve, reject) => {
       this.server.once('error', reject);
       this.server.listen(0, '127.0.0.1', () => {
         this.port = this.server.address().port;
-        this.url = `http://127.0.0.1:${this.port}`;
+        this.url = `${this.tls ? 'https' : 'http'}://127.0.0.1:${this.port}`;
         resolve(this);
       });
     });
@@ -156,13 +201,85 @@ class GitRemote {
   }
 }
 
-// gitRemote(dir) → a started remote: its repositories under dir/srv, their work clones under dir/work
-async function gitRemote(dir) {
+// gitRemote(dir, {https}) → a started remote: its repositories under dir/srv, their work clones under dir/work
+async function gitRemote(dir, opts = {}) {
   // a pass's own scratch directory, emptied: never a short or relative path
   if (!path.isAbsolute(dir) || path.resolve(dir).split('/').filter(Boolean).length < 3 || !/gitremote/.test(path.basename(dir))) throw new Error(`gitRemote: ${dir} isn't a pass's gitremote scratch directory`);
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
-  return new GitRemote(dir).listen();
+  return new GitRemote(dir, opts).listen();
 }
 
-module.exports = { gitRemote };
+// ---- an sshd of the pass's own (D296's ssh sign-ins) ----
+
+// The ports this machine keeps for other work: never one of ours.
+const RESERVED = new Set([2222, 8697, 8891, 8893, 9874]);
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const tryOne = (n) => {
+      const srv = net.createServer();
+      srv.once('error', reject);
+      srv.listen(0, '127.0.0.1', () => {
+        const p = srv.address().port;
+        srv.close(() => (p >= 10000 && !RESERVED.has(p) ? resolve(p) : n > 0 ? tryOne(n - 1) : reject(new Error('no free high port'))));
+      });
+    };
+    tryOne(50);
+  });
+}
+const SSHD = ['/usr/bin/sshd', '/usr/sbin/sshd'].find((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } }) || '';
+
+class SSHServer {
+  constructor(dir) { this.dir = dir; this.user = os.userInfo().username; this.proc = null; }
+  newHostKey() {
+    const hk = path.join(this.dir, 'host_key');
+    fs.rmSync(hk, { force: true }); fs.rmSync(`${hk}.pub`, { force: true });
+    execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', hk], { stdio: 'ignore' });
+  }
+  async start() {
+    const conf = path.join(this.dir, 'sshd_config');
+    fs.writeFileSync(conf, [`Port ${this.port}`, 'ListenAddress 127.0.0.1', `HostKey ${path.join(this.dir, 'host_key')}`,
+      `AuthorizedKeysFile ${path.join(this.dir, 'authorized_keys')}`, `PidFile ${path.join(this.dir, 'sshd.pid')}`, 'StrictModes no',
+      'PasswordAuthentication no', 'KbdInteractiveAuthentication no', 'UsePAM no', 'LogLevel ERROR', ''].join('\n'), { mode: 0o600 });
+    // (its words into a file: a pipe would keep this process alive after a stop, held by a session's child)
+    const log = path.join(this.dir, 'sshd.log');
+    const fd = fs.openSync(log, 'a');
+    this.proc = spawn(SSHD, ['-D', '-e', '-f', conf], { stdio: ['ignore', 'ignore', fd] });
+    fs.closeSync(fd);
+    const err = () => { try { return fs.readFileSync(log, 'utf8'); } catch { return ''; } };
+    for (let i = 0; i < 100; i++) {
+      const up = await new Promise((r) => { const c = net.connect(this.port, '127.0.0.1', () => { c.destroy(); r(true); }); c.on('error', () => r(false)); });
+      if (up) return '';
+      if (this.proc.exitCode !== null) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    await this.stop();
+    return `sshd didn't listen: ${err().trim().split('\n').slice(-2).join(' ') || 'no word from it'}`;
+  }
+  async stop() {
+    const p = this.proc;
+    this.proc = null;
+    if (!p || p.exitCode !== null) return;
+    await new Promise((r) => { p.once('exit', r); p.kill('SIGKILL'); });
+  }
+  async restart() { await this.stop(); return this.start(); }
+  authorize(line) { fs.writeFileSync(path.join(this.dir, 'authorized_keys'), `${String(line).trim()}\n`, { mode: 0o600 }); }
+  url(repo) { return `ssh://${this.user}@127.0.0.1:${this.port}${repo.bare}`; }
+}
+
+// sshServer(dir) → a started sshd as this user (a non-root sshd lets in its
+// own user alone), its host key and authorized_keys in dir; or {why} where
+// this machine can't run one
+async function sshServer(dir) {
+  if (!SSHD) return { why: 'no sshd on this machine (/usr/bin/sshd, /usr/sbin/sshd)' };
+  for (const tool of ['ssh-keygen', 'ssh']) if (spawnSync('sh', ['-c', `command -v ${tool}`], { stdio: 'ignore' }).status !== 0) return { why: `no ${tool} on this machine` };
+  fs.mkdirSync(dir, { recursive: true });
+  const s = new SSHServer(dir);
+  s.newHostKey();
+  fs.writeFileSync(path.join(dir, 'authorized_keys'), '', { mode: 0o600 });
+  s.port = await freePort();
+  const why = await s.start();
+  return why ? { why } : s;
+}
+
+module.exports = { gitRemote, sshServer };

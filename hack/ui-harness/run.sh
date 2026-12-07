@@ -55,6 +55,10 @@
 #                       system components (internal/sealed/table_fixture.go),
 #                       which the systemPage pass lists and the oldScaffold
 #                       pass checks an old shell never shows
+#   HARNESS_GO_TAGS=xbin_harness_gitca ./run.sh --keep importSignIn   an
+#                       xbind whose git trusts the certificate the pass's
+#                       https git server writes to $HARNESS_DIR/gitca.pem
+#                       (XBIN_HARNESS_GIT_CAINFO; that build alone reads it)
 #   HARNESS_SEED=demo ./run.sh --keep [pass…]   seed the demo film set
 #                       (hack/demo/seed.sh: Larkspan, a fictional company's
 #                       workspace — hack/demo/README.md) instead of the test
@@ -271,7 +275,7 @@ start() {
   local goflags=()
   [[ -n "${HARNESS_GOCACHE:-}" ]] && goflags=(GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath -buildvcs=false")
   (cd "$REPO" && { env ${fake_env[@]+"${fake_env[@]}"} ${goflags[@]+"${goflags[@]}"} XBIN_BIN="$REPO/bin" XBIN_SDK_PATH="$REPO/sdk" \
-      XBIN_IROH="$HARNESS_IROH" XBIN_IROH_RELAY=disabled XBIN_LLM_CONFIG="$LLM_HOST_FILE" \
+      XBIN_IROH="$HARNESS_IROH" XBIN_IROH_RELAY=disabled XBIN_LLM_CONFIG="$LLM_HOST_FILE" XBIN_HARNESS_GIT_CAINFO="$HARNESS_DIR/gitca.pem" \
       nohup "$XBIND" --dev "${overlay_flags[@]}" --workspace "$WS" --listen "127.0.0.1:$PORT" \
       --ingress-listen "$INGRESS_ADDR" --external-url "$URL" "${asset_flags[@]}" "${iso_flags[@]}" > "$HARNESS_DIR/xbind.log" 2>&1 < /dev/null &
     echo $! > "$HARNESS_DIR/xbind.pid"; })

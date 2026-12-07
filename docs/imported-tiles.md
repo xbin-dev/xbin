@@ -585,9 +585,68 @@ kind of address, else the workspace's, else none — https anonymous, and
 ssh with the `~/.ssh` of the account xbind runs as, as before D296 (an
 admin's own provisioning: its key and `known_hosts`).
 
-**Making one.** In the import dialog, a look-up that a host refused — a
-private repository and a missing one look the same to git — offers the
-form. With `bx`:
+**Making one in the browser.** A look-up a host refused — a private
+repository and a missing one look the same to git — opens the sign-in form
+under xbind's sentence, in **Create a new tile → Import from git** and in
+**Follow a git repository…**:
+
+- **An https address** asks for a **User name** (any name works with a
+  GitHub or GitLab token) and a **Token or password**. Enter in the token
+  field (or **Sign in and look again**) makes the sign-in and looks the
+  repository up again with it, by itself. The token field is a password
+  field; it is emptied as the request leaves, whatever the answer, and the
+  page keeps the token nowhere — not in its address, storage, or anything
+  it shows. A token the host refuses: its sentence ("… refused the token
+  sign-in of ana …"), the form still there, the token field empty and
+  focused for the right one. Found: the card says **Sign-in  Token, as
+  ana**, with **Remove** (the look-up runs again without it); the import
+  makes it the tile's own.
+- **An ssh address** has one button, **Make a key for this tile**: xbind
+  asks the host which key types it takes and makes the key. The key box
+  shows the public key with **Copy**, its **Key type** (`Post-quantum
+  (ML-DSA-44 with Ed25519)`, or `RSA 4096` with why — "github.com does not
+  accept post-quantum keys yet"), and the **Host key** fingerprints to
+  compare with the ones the host publishes. Add the key where the
+  repository's access is set (on GitHub: Settings, Deploy keys; on GitLab:
+  Settings, Repository, Deploy keys; on Codeberg: Settings, Deploy keys; on
+  Bitbucket: Repository settings, Access keys), then **Look again**. Before
+  it is added the host's refusal is said and the box stays.
+- **Use it for**: *this tile* (a draft of yours until the import, the
+  tile's after). A workspace admin also gets *every import from
+  github.com/acme* (the host and the repository's owner) and the line
+  "Anyone who may import a tile here can then import from github.com/acme."
+- The vault sealed (or not set up): the form's place says who unseals it,
+  and there are no fields.
+
+**The tile's Source section** (its window's Deploy panel) has a
+**Sign-in** row while the tile's fetches use one or its last check needed
+one:
+
+| The row says | It means | What you can do (if you may change the tile's import settings) |
+|---|---|---|
+| `Token, as ana` | the tile's own token | **Replace…** (the form in place; a check follows), **Remove** |
+| `SSH key, RSA 4096` / `SSH key, post-quantum` | the tile's own key | **Show key** (the key box), **Remove** |
+| `The workspace's for github.com/acme` | a workspace sign-in reaches it | a workspace admin: **Manage** (the admin console, there) |
+| xbind's sentence that it can't be read | a check needs a sign-in, and the tile has none | **Sign in…** (the form in place, then a check) |
+| the host's refusal of the sign-in | the token was revoked or expired, or the key isn't added | the acts of its kind: **Replace…**, or **Show key** |
+| `The vault is sealed: updates can't sign in until an admin unseals it.` | the vault holds the secret back | nothing: an admin unseals |
+| xbind's sentence that the host key changed | the host presents a key the sign-in doesn't trust | **Look at the new key** (the keys trusted and the keys now), **Trust the new key** (then a check) |
+| `<host> accepts post-quantum keys now.` under an RSA key | the host has begun to take them | **Make a new key** (said first: updates can't sign in until the new key is added) |
+| `Its secret is gone: remove it and make it again.` | the vault was set up again since it was made | **Remove** |
+
+Someone who may not change the tile's import settings reads the row's
+words alone (`Token`, `SSH key`, `The workspace's sign-in`).
+
+**The admin console** (workspace → settings → Imported tiles), under the
+hosts imports may reach: **Sign-ins for private repositories** lists the
+workspace's — where each serves, its kind, who made it and when — with
+**Remove** (and **Show key** for a key). **Add a sign-in** asks **Where**
+(`github.com`, `github.com/acme`, or `git.corp.example`) and the **Kind**
+(Token, SSH key), then the form's fields; one act. Below, collapsed, the
+**Tiles' own sign-ins**, so an admin sees and removes them. While the vault
+is sealed the list stays and Add is off, its title saying why.
+
+**Making one with `bx`:**
 
 ```sh
 bx import signin apps/calendar --user ana            # the token: piped in, or typed at a prompt that doesn't show it

@@ -74,6 +74,35 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     `bx` never takes a token on its command line.
   - The sentences that said to edit `~/.ssh` of the account xbind runs as
     now offer both ways: a sign-in made here, or that account's own key.
+  - **In the browser**: a look-up a host refused opens the sign-in form
+    under the sentence in Create a new tile → Import from git and in Follow
+    a git repository… — a user name and a token for https (the look-up
+    runs again with it by itself), or **Make a key for this tile** for ssh
+    (the key box: the public key with Copy, its type and why, the host's
+    keys; **Look again**). A workspace admin can make it for every import
+    from the repository's owner instead. The tile's Source section has a
+    **Sign-in** row (Replace…, Remove, Show key, Sign in…, Look at the new
+    key and Trust the new key, Make a new key); the admin console's
+    Imported tiles section lists the workspace's sign-ins, adds and removes
+    them, and shows the tiles' own
+    ([imported-tiles.md §Private repositories](/docs/imported-tiles.md#private-repositories)).
+  - An imported tile's failed check carries `state.check.signin: {needs?,
+    refused?, hostKey?, unavailable?}` beside its sentence; a sign-in made,
+    replaced or removed ends the 30 s sharing of the last check's answer.
+  - **The workspace agent and private repositories.** What your agent reads
+    of an imported tile now names the sign-in its updates use (whose it is,
+    its kind and host, a token's user name, a key's type; never the secret)
+    and what the last check said of sign-ins: one is needed, the host
+    refused the one sent, the host's SSH key changed, or the vault is
+    sealed. **What needs updating?** lists such a tile from its first such
+    check, saying who makes or mends the sign-in and where: Create a new
+    tile, then Import from git, for a new import; the tile's Deploy panel
+    (Source section, Sign-in row) for one already imported; a workspace
+    admin's console for every import from a host or an owner. The agent
+    never asks for a token in the chat; if you paste one it won't use it
+    and tells you to make the sign-in there instead. `GET /delegate/updates`'
+    imports rows and `GET /delegate/tile`'s import gain `signin` and
+    `checkSignIn` ([delegation](/docs/protocol/delegation.md)).
 
 
 - **Imported tiles' sources follow Go's module semantics** (D297;

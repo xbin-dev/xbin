@@ -26,7 +26,10 @@
  * 503 is asked again by itself once its time has passed (the look-up and
  * the dry run alike); under a refusal of a private host a workspace admin
  * gets one button, Allow imports from <host>, which adds the host to the
- * workspace's list and looks again (D295).
+ * workspace's list and looks again (D295). A look-up a host refused because
+ * the repository is private opens the sign-in form under the sentence
+ * (D296, <bx-import-signin>): the draft made looks again by itself, the dry
+ * run and the act send it, and following makes it the tile's.
  *
  * Events (bubbling, composed): `bx-import-followed` {deploy, item} once
  * xbind took the act (item null while a backend's deploy runs: its
@@ -44,6 +47,8 @@ import { diffHTML, diffStats, codeCss } from '/vendor/bx-code.js';
 import '/vendor/bx-icons.js';
 import * as M from '/vendor/import-model.js';
 import { viewerAdmin } from '/vendor/import-store.js';
+import * as SI from '/vendor/import-signin.js';
+import '/vendor/bx-import-signin.js';
 
 const HINT = 'A repository, or a folder in one. Add @branch or @v1.2.0 to choose what it follows.';
 const parts = (list) => (list || []).map((p) => (typeof p === 'string' ? p : html`<span class="mono">${p.mono}</span>`));
@@ -78,6 +83,8 @@ export class BxImportFollow extends LitElement {
     _allowing: { state: true }, // the host the admin's one click is allowing ('' none)
     _allowErr: { state: true }, // why it wasn't allowed
     _short: { state: true },   // the field showed the short way (D297): {from, to, parts, keep?}; null none
+    _offer: { state: true },   // the look-up's state that offered the sign-in form (D296): it stays while the look-up runs again
+    _signin: { state: true },  // the sign-in made here (metadata): a draft the look-up, the dry run and the act send, or the workspace's
   };
 
   static styles = [BxDialog.styles, codeCss, css`
@@ -100,6 +107,9 @@ export class BxImportFollow extends LitElement {
     .hint button.link { min-height: 0; margin: 0 0 0 8px; padding: 0; border: 0; background: none; color: var(--bx-link, #8C9BFF); font: inherit; text-decoration: underline; cursor: pointer; }
     .hint button.link:hover { background: none; color: var(--bx-text, #E9EAF0); }
     .what .moved { color: var(--bx-warn, #F2994A); overflow-wrap: anywhere; }
+    .card .v button.link { min-height: 0; margin: 0; padding: 0; border: 0; background: none; color: var(--bx-link, #8C9BFF); font: inherit; font-weight: 400; text-decoration: underline; cursor: pointer; }
+    .card .v button.link:hover { background: none; color: var(--bx-text, #E9EAF0); }
+    .err.stale { opacity: .6; }
     .card { margin: 12px 0 0; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); }
     .card.stale { opacity: .6; }
     .card .ct { padding: 6px 12px; font: var(--bx-font-title, 600 16px/22px "Instrument Sans", system-ui, sans-serif); border-bottom: 1px solid var(--bx-border, #33353F); overflow-wrap: anywhere; }
@@ -133,6 +143,7 @@ export class BxImportFollow extends LitElement {
     this._again = 0; this._moved = ''; this._admin = false; this._canOpen = false; this._dryCtl = null; this._dryTimer = 0;
     this._dryAt = null; this._errAt = null; this._allowing = ''; this._allowErr = '';
     this._short = null; this._asTyped = false;
+    this._offer = null; this._signin = null; this._followed = false;
     this._lookup = new M.Lookup({ get: (t, ref, signal) => this._resolve(t, ref, signal), onState: (st) => this._state(st), shape: (t) => this._shape(t) });
     this._onKey = (e) => { if (e.key === 'Escape' && this.open) { e.stopPropagation(); this._close(); } };
   }
@@ -150,6 +161,7 @@ export class BxImportFollow extends LitElement {
   }
   disconnectedCallback() {
     document.removeEventListener('keydown', this._onKey, true);
+    if (!this._busy) this._dropDraft(); // (an act under way takes it)
     this._lookup.stop();
     this._stopDry();
     clearInterval(this._tick);
@@ -157,7 +169,8 @@ export class BxImportFollow extends LitElement {
   }
 
   async _resolve(text, ref, signal) {
-    const q = new URLSearchParams({ source: text, ...(ref ? { ref } : {}) });
+    const sg = this._draftFor(text);
+    const q = new URLSearchParams({ source: text, ...(ref ? { ref } : {}), ...(sg ? { signin: sg.id } : {}) });
     const r = await fetch(`/api/xbin/imports/resolve?${q}`, { cache: 'no-store', signal });
     return { status: r.status, body: await r.json().catch(() => null), retryAfter: r.headers.get('Retry-After') };
   }
@@ -165,13 +178,15 @@ export class BxImportFollow extends LitElement {
   // a look-up's state: a found tile fills the card, then xbind is asked what following it changes
   _state(st) {
     this._look = st;
+    if (st.state === 'error') this._offer = st.needsSignIn ? st : null;
     if (st.state !== 'found') {
       if (st.state !== 'busy') { this._answer = null; this._dry = null; this._diff = null; }
       return;
     }
+    this._offer = null;
     const a = st.answer, same = this._answer && this._answer.source?.spec === a.source?.spec;
     const chosen = same && this._follow;
-    this._answer = { ...a, text: st.text };
+    this._answer = { ...a, text: st.text, signin: this._usedFor(st.text) };
     const o = M.followOptions(a);
     this._follow = chosen && o.options.some((x) => x.value === chosen) ? chosen : o.value;
     this._err = '';
@@ -193,7 +208,7 @@ export class BxImportFollow extends LitElement {
     if (!a) return;
     this._dry = 'busy'; this._dryErr = ''; this._diff = null;
     const ctl = this._dryCtl = typeof AbortController === 'function' ? new AbortController() : null;
-    const r = await call('imports/attach', { tile: this.tile, source: a.source.spec, follow: M.followOf(this._follow), dryRun: true }, ctl?.signal);
+    const r = await call('imports/attach', { tile: this.tile, source: a.source.spec, follow: M.followOf(this._follow), dryRun: true, ...this._signinBody(a) }, ctl?.signal);
     if (gen !== this._gen) return;
     this._dryCtl = null;
     if (r.error) {
@@ -212,7 +227,7 @@ export class BxImportFollow extends LitElement {
 
   _input(e) {
     this._text = e.target.value;
-    this._err = ''; this._allowErr = '';
+    this._err = ''; this._allowErr = ''; this._offer = null;
     if (!this._text.trim()) this._asTyped = false;
     if (this._answer && this._answer.text !== this._text.trim()) { this._answer = null; this._dry = null; this._dryErr = ''; this._diff = null; this._moved = ''; this._stopDry(); this._gen++; }
     if (this._look.state === 'error') this._look = { state: 'idle' };
@@ -284,7 +299,7 @@ export class BxImportFollow extends LitElement {
     if (!this._ready || this._busy) return;
     this._busy = Date.now(); this._err = '';
     this._tick = setInterval(() => this.requestUpdate(), 1000);
-    const body = { tile: this.tile, source: a.source.spec, follow: M.followOf(this._follow) };
+    const body = { tile: this.tile, source: a.source.spec, follow: M.followOf(this._follow), ...this._signinBody(a) };
     // what was reviewed, all of it: the act follows exactly that version (its checkpoint, the record's seq, the commit)
     if (d.checkpoint) body.expect = d.checkpoint;
     if (Number.isInteger(d.seq)) body.seq = d.seq;
@@ -300,11 +315,19 @@ export class BxImportFollow extends LitElement {
         this._lookup.now(a.text, M.refOf(this._follow));
         return;
       }
+      if (r.status === 409 && r.body?.refusal === 'signin' && a.signin) { // the draft it named is used, or gone: the form again (D296)
+        const sg = a.signin;
+        this._signin = null; this._answer = null; this._dry = null; this._stopDry(); this._gen++;
+        this._look = { state: 'error', text: a.text, error: r.error, lines: [r.error], needsSignIn: { host: sg.host, prefix: sg.prefix || '', kinds: [sg.kind] } };
+        this._offer = this._look;
+        return;
+      }
       this._err = r.error; this._errAt = r.body || null;
       // what main runs moved since the dry run: ask again, so what is shown is what follows
       if (r.status === 409 && /seq|expect|changed since/i.test(r.error)) this._dryRun();
       return;
     }
+    this._followed = true; // its draft is the tile's now
     this.dispatchEvent(new CustomEvent('bx-import-followed', { bubbles: true, composed: true, detail: { deploy: r.body?.deploy ?? null, item: r.body?.item || null } }));
     this._close();
   }
@@ -344,9 +367,52 @@ export class BxImportFollow extends LitElement {
 
   _close() {
     this.open = false;
+    if (!this._busy) this._dropDraft();
     this._lookup.stop();
     this._stopDry();
     this.dispatchEvent(new CustomEvent('bx-import-follow-close', { bubbles: true, composed: true }));
+  }
+
+  // ---- sign-ins (D296) ----
+
+  // _draftFor(text): the draft made here, when the text dials its host; _usedFor: or the workspace's made here
+  _draftFor(text) { const sg = this._signin; return sg?.scope === 'draft' && SI.hostOf(text) === sg.host ? sg : null; }
+  _usedFor(text) { const sg = this._signin; return this._draftFor(text) || (sg?.scope === 'workspace' && SI.hostOf(text) === sg.host ? sg : null); }
+  _signinBody(a) { return a?.signin?.scope === 'draft' ? { signin: a.signin.id } : {}; }
+  _signInForm() {
+    const st = this._offer, look = this._look, offer = st && look.state !== 'found' ? SI.offerOf(st) : null;
+    if (!offer) return nothing;
+    const key = this._signin?.kind === 'ssh' && this._signin.host === offer.host ? this._signin : null;
+    return html`${look.state === 'busy' ? html`<p class="err stale" data-lookup-error-stale>${(st.lines || []).map((l) => html`<span class="l"><bx-icon name="error"></bx-icon><span>${l}</span></span>`)}</p>` : nothing}
+      <bx-import-signin mode="draft" .offer=${offer} .source=${st.text || this._text.trim()} ?admin=${this._admin}
+        .refused=${look.state === 'error' ? SI.refusedOf(look) : null} .signin=${key}
+        @bx-signin-made=${(e) => this._made(e.detail?.signin)} @bx-signin-again=${() => this._again()}></bx-import-signin>`;
+  }
+  _made(sg) {
+    if (!sg?.id) return;
+    const was = this._signin;
+    this._signin = sg;
+    if (was?.scope === 'draft' && was.id !== sg.id) this._remove(was.id);
+    if (sg.kind === 'token') this._again();
+    // a key made: the refusal before it is said by the key box now (add it, then look again)
+    else if (this._look.state === 'error') this._offer = this._look = { ...this._look, lines: [], error: '' };
+  }
+  _again() { const t = this._text.trim(); if (t) this._lookup.now(t, this._answer ? M.refOf(this._follow) : ''); }
+  _remove(id) { return fetch(`/api/xbin/imports/signins/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null); }
+  async _removeSignIn() {
+    const sg = this._signin;
+    if (!sg) return;
+    this._signin = null;
+    if (sg.scope === 'draft') await this._remove(sg.id);
+    this._again();
+  }
+  _dropDraft() { const sg = this._signin; if (sg?.scope === 'draft' && !this._followed) { this._signin = null; this._remove(sg.id); } }
+  _signInRow(a) {
+    const sg = a?.signin;
+    if (!sg) return nothing;
+    const ws = sg.scope === 'workspace';
+    return html`<div class="kv" data-found-signin><span class="k">${SI.SIGNIN.row}</span><span class="v"><span>${ws ? `The workspace's for ${SI.placeText(sg)}` : SI.kindText(sg)}</span>
+      ${ws ? nothing : html`<button type="button" class="link" data-act="remove-signin" ?disabled=${!!this._busy} @click=${() => this._removeSignIn()}>${SI.SIGNIN.remove}</button>`}</span></div>`;
   }
 
   _card() {
@@ -359,6 +425,7 @@ export class BxImportFollow extends LitElement {
         ? html`<label class="k" for="follow">${r.label}</label><span class="v"><select id="follow" ?disabled=${!!this._busy}
             @change=${(e) => this._followChanged(e.target.value)}>${f.options.map((o) => html`<option value=${o.value} ?selected=${o.value === this._follow}>${o.label}</option>`)}</select></span>`
         : html`<span class="k">${r.label}</span><span class="v"><span>${parts(r.parts)}</span>${r.subject ? html`<span>${r.subject}</span>` : nothing}${r.sub ? html`<span class="sub" data-sub>${parts(r.sub)}</span>` : nothing}</span>`)}</div>
+      ${this._signInRow(a)}
       ${v.notes.length ? html`<div class="notes">${v.notes.map((n) => html`<div>${n}</div>`)}</div>` : nothing}
     </div>`;
   }
@@ -396,6 +463,7 @@ export class BxImportFollow extends LitElement {
         <p class="hint" id="src-hint">${this._hint()}</p>
         ${lines.length ? html`<p class="err" role="alert" data-lookup-error>${lines.map((l) => html`<span class="l"><bx-icon name="error"></bx-icon><span>${l}</span></span>`)}</p>
           ${look.retryIn ? html`<p class="after" data-retry>${M.retryLine(look.retryIn)}</p>` : nothing}${this._refused(look)}` : this._card()}
+        ${this._signInForm()}
         ${this._what()}
         ${this._found ? html`<p class="msg upd">${M.createSentence(this._defaults === undefined ? null : this._defaults, M.followOf(this._follow))}</p>` : nothing}
         ${this._err ? html`<p class="err" role="alert" data-follow-error><span class="l"><bx-icon name="error"></bx-icon><span>${this._err}</span></span></p>${this._refused({ ...(this._errAt || {}), error: this._err })}` : nothing}
@@ -421,7 +489,8 @@ export class BxImportFollow extends LitElement {
           version: a ? M.versionText(a.version) : '', moved: el._moved ? M.movedLine(el._moved, M.versionText(a?.version)) : '',
           retry: el._look.retryIn || el._again || 0, adminLine: M.adminLine(el._look.error || el._dryErr || el._err, el._admin),
           allowHost: M.hostToAllow(el._look, el._admin) || M.hostToAllow({ ...(el._dryAt || {}), error: el._dryErr }, el._admin) || M.hostToAllow({ ...(el._errAt || {}), error: el._err }, el._admin),
-          diff: el._diff && el._diff !== 'busy' ? { files: el._diff.stats?.files ?? null, error: el._diff.error || '' } : null, error: el._err || '', busy: !!el._busy };
+          diff: el._diff && el._diff !== 'busy' ? { files: el._diff.stats?.files ?? null, error: el._diff.error || '' } : null, error: el._err || '', busy: !!el._busy,
+          offer: el._offer ? SI.offerOf(el._offer) : null, signin: el._answer?.signin ? SI.kindText(el._answer.signin) : '' };
       },
       setFollow: (v) => el._followChanged(v),
       showDiff: () => el._showDiff(),

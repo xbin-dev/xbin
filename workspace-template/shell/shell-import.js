@@ -31,6 +31,14 @@
  * (D295; an xbind from before it: where they allow private hosts, with a
  * button that opens the admin console there, D293). Name and owner follow
  * the blank tab's rules.
+ * A look-up a host refused because the repository is private (or isn't
+ * there: git can't tell) opens the sign-in form under the sentence (D296,
+ * /vendor/bx-import-signin.js): a user name and a token for an https
+ * address, an ssh key xbind makes for an ssh one; the sign-in made is a
+ * draft of the person's (or, for a workspace admin who picks it, the
+ * workspace's), the look-up runs again with it by itself, and the import
+ * takes it — the card says which, with Remove. An xbind without sign-ins
+ * (no such module, or 404 for /imports/signins) leaves the sentence alone.
  * Enter with a tile found and a name imports (one act from paste to tile);
  * the dialog stays open, the Import button counting the seconds, until
  * xbind answers; then the tile is placed on the screen as a blank tile is
@@ -62,6 +70,10 @@ function probe(s) {
 
 let model = null; // /vendor/import-model.js, once the route answered
 const loadModel = () => (model ??= import('/vendor/import-model.js').catch((e) => { model = null; throw e; }));
+// /vendor/import-signin.js (the words) with <bx-import-signin> defined, once a
+// refusal offers a sign-in (D296): null when this xbind has none
+let signInMod = null;
+const loadSignIn = () => (signInMod ??= Promise.all([import('/vendor/import-signin.js'), import('/vendor/bx-import-signin.js')]).then(([w]) => w, () => null));
 
 // the tabs: a tablist, the selected one in the tab order, arrows choose
 function tabs(s, cur, slot) {
@@ -128,6 +140,9 @@ class BxImportTile extends LitElement {
     _allowing: { state: true },   // the host the admin's one click is allowing ('' none)
     _allowErr: { state: true },   // why it wasn't allowed
     _short: { state: true },      // the field showed the short way (D297): {from, to, parts, keep?}; null none
+    _SI: { state: true },         // /vendor/import-signin.js, once a refusal offered a sign-in (D296)
+    _offer: { state: true },      // the look-up's state that offered the sign-in form: it stays while the look-up runs again
+    _signin: { state: true },     // the sign-in made here (metadata): a draft the look-up and the import send, or the workspace's
   };
 
   // <bx-dialog>'s look (the same box, fields and buttons), with the tabs,
@@ -167,6 +182,9 @@ class BxImportTile extends LitElement {
     .card .v { padding: 4px 0; min-width: 0; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; gap: 0 12px; align-items: baseline; }
     .card .v select { margin: -2px 0; }
     .card .v .sub { flex-basis: 100%; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    .card .v button.link, .after button.link { min-height: 0; margin: 0; padding: 0; border: 0; background: none; color: var(--bx-link, #8C9BFF); font: inherit; font-weight: 400; text-decoration: underline; cursor: pointer; }
+    .card .v button.link:hover { background: none; color: var(--bx-text, #E9EAF0); }
+    .stale { opacity: .6; }
     .card label.k { display: block; margin: 0; font: inherit; text-transform: none; letter-spacing: 0; }
     .notes { margin: 0; padding: 0 12px 8px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
     .notes div + div { margin-top: 2px; }
@@ -183,6 +201,7 @@ class BxImportTile extends LitElement {
     this._busy = 0; this._err = ''; this._errAt = null; this._ready = false; this._defaults = undefined; this._lookup = null; this._tick = 0;
     this._allowing = ''; this._allowErr = '';
     this._short = null; this._asTyped = false;
+    this._SI = null; this._offer = null; this._signin = null; this._imported = false;
     this._onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); this._close(); } };
   }
 
@@ -200,13 +219,15 @@ class BxImportTile extends LitElement {
   }
   disconnectedCallback() {
     document.removeEventListener('keydown', this._onKey, true);
+    if (!this._busy) this._dropDraft(); // (an import under way takes it)
     this._lookup?.stop();
     clearInterval(this._tick);
     super.disconnectedCallback();
   }
 
   async _resolve(text, ref, signal) {
-    const q = new URLSearchParams({ source: text, ...(ref ? { ref } : {}) });
+    const sg = this._draftFor(text);
+    const q = new URLSearchParams({ source: text, ...(ref ? { ref } : {}), ...(sg ? { signin: sg.id } : {}) });
     const r = await fetch(`/api/xbin/imports/resolve?${q}`, { cache: 'no-store', signal });
     return { status: r.status, body: await r.json().catch(() => null), retryAfter: r.headers.get('Retry-After') };
   }
@@ -214,10 +235,12 @@ class BxImportTile extends LitElement {
   // a look-up's state: a found tile fills the card, the name and Follows
   _state(st) {
     this._look = st;
+    if (st.state === 'error') this._offerFrom(st);
     if (st.state !== 'found') { if (st.state !== 'busy') this._answer = null; return; }
+    this._offer = null;
     const M = this._M, a = st.answer, keepName = this._answer && this._name && this._answer.source?.spec === a.source?.spec;
     const chosen = keepName && this._follow; // the same source looked up again for a Follows change: the person's choice stands
-    this._answer = { ...a, text: st.text };
+    this._answer = { ...a, text: st.text, signin: this._usedFor(st.text) };
     this._follow = chosen && M.followOptions(a).options.some((o) => o.value === chosen) ? chosen : M.followOptions(a).value;
     if (!keepName) this._name = M.tileName(a, (this.shell?._components || []).map((c) => c.path));
     this._err = '';
@@ -225,7 +248,7 @@ class BxImportTile extends LitElement {
 
   _input(e) {
     this._text = e.target.value;
-    this._err = ''; this._allowErr = '';
+    this._err = ''; this._allowErr = ''; this._offer = null;
     if (!this._text.trim()) this._asTyped = false;
     if (this._answer && this._answer.text !== this._text.trim()) this._answer = null;
     if (this._look.state === 'error') this._look = { state: 'idle' }; // what was said of the old text goes with it
@@ -293,6 +316,7 @@ class BxImportTile extends LitElement {
     const path = M.pathFor(a, this._name);
     if (!path) { this._err = 'Enter a name with letters or digits.'; return; }
     const o = this._ownerFacts(), body = { source: a.source.spec, path, follow: M.followOf(this._follow) };
+    if (a.signin?.scope === 'draft') body.signin = a.signin.id; // the draft the look-up went through with: the tile's from now (D296)
     if (o.value) body.owner = o.value; // "" (workspace) = the admin default, omit
     this._err = '';
     this._busy = Date.now();
@@ -305,7 +329,9 @@ class BxImportTile extends LitElement {
     } catch (e) { d = { error: `No answer from xbind (${e?.message || e}). Try again.` }; }
     clearInterval(this._tick);
     this._busy = 0;
+    if (r?.status === 409 && d.refusal === 'signin' && a.signin && !this._closed) { this._signInAgain(a, d.error); return; }
     if (!r?.ok) { if (!this._closed) { this._err = d.error || `The import failed (error ${r?.status}).`; this._errAt = d; } return; }
+    this._imported = true;
     this._done(d.path || path);
   }
 
@@ -322,6 +348,7 @@ class BxImportTile extends LitElement {
   _close() {
     const s = this.shell;
     this._closed = true;
+    if (!this._busy) this._dropDraft();
     if (s?._create && s._create.tab === 'import') s._create = null;
   }
 
@@ -362,6 +389,73 @@ class BxImportTile extends LitElement {
     if (!window.dispatchEvent(ev)) this._close();
   }
 
+  // ---- sign-ins (D296) ----
+
+  // _draftFor(text): the draft made here, when the text dials its host — sent with the look-up and the import
+  _draftFor(text) {
+    const sg = this._signin, SI = this._SI;
+    return sg?.scope === 'draft' && SI && SI.hostOf(text) === sg.host ? sg : null;
+  }
+  // _usedFor(text): the sign-in made here that a look-up of text went through with — the draft it sent, or the workspace's for its host
+  _usedFor(text) {
+    const sg = this._signin, SI = this._SI;
+    return this._draftFor(text) || (sg?.scope === 'workspace' && SI && SI.hostOf(text) === sg.host ? sg : null);
+  }
+  // a refusal that offers a sign-in: the form opens (the words loaded first)
+  _offerFrom(st) {
+    if (!st.needsSignIn) { this._offer = null; return; }
+    this._offer = st;
+    if (!this._SI) loadSignIn().then((SI) => { this._SI = SI; });
+  }
+  _signInForm() {
+    const SI = this._SI, st = this._offer, look = this._look;
+    const offer = SI && st && look.state !== 'found' ? SI.offerOf(st) : null;
+    if (!offer) return nothing;
+    const busy = look.state === 'busy';
+    // a key made for this host stays in view while the host refuses it (not added yet)
+    const key = this._signin?.kind === 'ssh' && this._signin.host === offer.host ? this._signin : null;
+    return html`${busy ? html`<p class="err stale" data-lookup-error-stale>${(st.lines || []).map((l) => html`<span class="l"><bx-icon name="error"></bx-icon><span>${l}</span></span>`)}</p>` : nothing}
+      <bx-import-signin mode="draft" .offer=${offer} .source=${st.text || this._text.trim()} ?admin=${!!this.shell?._isAdmin}
+        .refused=${look.state === 'error' ? SI.refusedOf(look) : null} .signin=${key}
+        @bx-signin-made=${(e) => this._made(e.detail?.signin)} @bx-signin-again=${() => this._again()}></bx-import-signin>`;
+  }
+  // a sign-in made: kept (a draft replaces the one made before, which goes); a token's looks again at once
+  _made(sg) {
+    if (!sg?.id) return;
+    const was = this._signin;
+    this._signin = sg;
+    if (was?.scope === 'draft' && was.id !== sg.id) this._remove(was.id);
+    if (sg.kind === 'token') this._again();
+    // a key made: the refusal before it is said by the key box now (add it, then look again)
+    else if (this._look.state === 'error') this._offer = this._look = { ...this._look, lines: [], error: '' };
+  }
+  _again() {
+    const t = this._text.trim();
+    if (t) this._lookup?.now(t, this._answer ? this._M.refOf(this._follow) : '');
+  }
+  _remove(id) { return fetch(`/api/xbin/imports/signins/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null); }
+  // the import refused the draft it named (409 signin: used already, or gone):
+  // xbind's sentence, and the form open again for a new one
+  _signInAgain(a, error) {
+    const sg = a.signin, e = error || 'That sign-in can\'t be used any more: make it again.';
+    this._signin = null; this._answer = null;
+    this._look = { state: 'error', text: a.text, error: e, lines: [e], needsSignIn: { host: sg.host, prefix: sg.prefix || '', kinds: [sg.kind] } };
+    this._offer = this._look;
+  }
+  // Remove on the card: the draft goes, and the look-up runs without it
+  async _removeSignIn() {
+    const sg = this._signin;
+    if (!sg) return;
+    this._signin = null;
+    if (sg.scope === 'draft') await this._remove(sg.id);
+    this._again();
+  }
+  // the dialog closed without an import: its draft goes now rather than in an hour
+  _dropDraft() {
+    const sg = this._signin;
+    if (sg?.scope === 'draft' && !this._imported) { this._signin = null; this._remove(sg.id); }
+  }
+
   _card() {
     const M = this._M, a = this._answer;
     if (!M || !a) return nothing;
@@ -372,8 +466,17 @@ class BxImportTile extends LitElement {
         ? html`<label class="k" for="follow">${r.label}</label><span class="v"><select id="follow" ?disabled=${!!this._busy}
             @change=${(e) => this._followChanged(e.target.value)}>${f.options.map((o) => html`<option value=${o.value} ?selected=${o.value === this._follow}>${o.label}</option>`)}</select></span>`
         : html`<span class="k">${r.label}</span><span class="v"><span>${parts(r.parts)}</span>${r.subject ? html`<span>${r.subject}</span>` : nothing}${r.sub ? html`<span class="sub" data-sub>${parts(r.sub)}</span>` : nothing}</span>`)}</div>
+      ${this._signInRow(a)}
       ${v.notes.length ? html`<div class="notes">${v.notes.map((n) => html`<div>${n}</div>`)}</div>` : nothing}
     </div>`;
+  }
+  // the card's quiet row: which sign-in the look-up went through with, and Remove (a draft's)
+  _signInRow(a) {
+    const SI = this._SI, sg = a?.signin;
+    if (!SI || !sg) return nothing;
+    const ws = sg.scope === 'workspace';
+    return html`<div class="kv" data-found-signin><span class="k">${SI.SIGNIN.row}</span><span class="v"><span>${ws ? `The workspace's for ${SI.placeText(sg)}` : SI.kindText(sg)}</span>
+      ${ws ? nothing : html`<button type="button" class="link" data-act="remove-signin" ?disabled=${!!this._busy} @click=${() => this._removeSignIn()}>${SI.SIGNIN.remove}</button>`}</span></div>`;
   }
 
   render() {
@@ -396,6 +499,7 @@ class BxImportTile extends LitElement {
           <p class="hint" id="src-hint">${this._hint()}</p>
           ${lines.length ? html`<p class="err" role="alert" data-lookup-error>${lines.map((l) => html`<span class="l"><bx-icon name="error"></bx-icon><span>${l}</span></span>`)}</p>
             ${look.retryIn ? html`<p class="after" data-retry>${M.retryLine(look.retryIn)}</p>` : nothing}${this._refused(look)}` : this._card()}
+          ${this._signInForm()}
           ${shown ? html`
             <label for="nm">Name</label>
             <input id="nm" name="name" .value=${this._name} ?readonly=${busy} @input=${(e) => { this._name = e.target.value; this._err = ''; }}

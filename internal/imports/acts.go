@@ -382,7 +382,7 @@ func (s *Service) SettingsAs(ctx context.Context, tile, by string, who *auth.Pri
 	var ob Observation
 	it, _, _ = s.mutate(tile, &it.Import, func(cur deployments.ImportedTile, st *State) bool {
 		*st, ob = Observe(cur.Import, *st, h, now) // Fit forgot the old follow's
-		st.Check.Last, st.Check.Error, st.Check.Failures = stamp(now), "", 0
+		st.Check.Last, st.Check.Error, st.Check.Failures, st.Check.SignIn = stamp(now), "", 0, nil
 		st.Check.Next = time.Time{}
 		if cur.Import.Follow.Kind != gitsrc.FollowPin {
 			st.Check.Next = NextCheck(now, p.Every, s.WorkspaceID(), tile)

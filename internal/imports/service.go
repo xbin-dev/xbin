@@ -440,6 +440,27 @@ func (s *Service) acted(tile string) {
 	s.mu.Unlock()
 }
 
+// SignInChanged ends the sharing of tile's last check — every tile's for
+// "" (a workspace's sign-in serves many): a sign-in made, replaced, removed
+// or trusting another host key changes what a check signs in with, so the
+// next request is answered by a check of its own, however soon (D296; as
+// D295's hosts end it). A person who signs in after a check said one was
+// needed checks again and gets the new answer.
+func (s *Service) SignInChanged(tile string) {
+	if tile != "" {
+		s.acted(tile)
+		return
+	}
+	s.mu.Lock()
+	for _, tr := range s.tiles {
+		tr.last = nil
+		if tr.checking != nil {
+			tr.checking.stale = true
+		}
+	}
+	s.mu.Unlock()
+}
+
 func (s *Service) runLocked(tile string) *tileRun {
 	tr := s.tiles[tile]
 	if tr == nil {
@@ -709,6 +730,7 @@ func (s *Service) signInWaits(it deployments.ImportedTile, why string) time.Time
 			st.Fetch = f
 		}
 		f.Next, f.Error = next, why
+		st.Check.SignIn = &SignInSaid{Unavailable: true} // the Source section's sentence (D296), whichever run met it
 		return true
 	})
 	return next

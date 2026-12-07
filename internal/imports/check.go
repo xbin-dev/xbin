@@ -111,7 +111,7 @@ func (s *Service) runCheck(ctx context.Context, tile string, install bool, by st
 	if !install { // a look changes nothing
 		st := s.snapshot(it)
 		if herr != nil {
-			st.Check.Error = remoteSentence(src, herr)
+			st.Check.Error, st.Check.SignIn = remoteSentence(src, herr), signInSaid(herr)
 		} else {
 			st, _ = Observe(it.Import, st, heads, now)
 		}
@@ -145,12 +145,12 @@ func (s *Service) runCheck(ctx context.Context, tile string, install bool, by st
 		st.Check.Last = stamp(now)
 		if herr != nil {
 			st.Check.Failures++
-			st.Check.Error = remoteSentence(src, herr)
+			st.Check.Error, st.Check.SignIn = remoteSentence(src, herr), signInSaid(herr)
 			st.Check.Next = RetryAt(now, st.Check.Failures, p.Every, s.WorkspaceID(), tile)
 			return true
 		}
 		*st, ob = Observe(cur.Import, *st, heads, now)
-		st.Check.Failures, st.Check.Error = 0, ""
+		st.Check.Failures, st.Check.Error, st.Check.SignIn = 0, "", nil
 		if f := st.Fetch; f != nil && f.Failures == 0 {
 			// a wait for the tile's sign-in alone (signInWaits counts no
 			// failure): this look went through with it, so the wait is over —
@@ -226,7 +226,7 @@ func (s *Service) decide(ctx context.Context, it deployments.ImportedTile, fresh
 			s.fetchFailed(it, why) // (confirming fetches the branch's history: it backs off as a fetch does)
 		}
 		_, _, _ = s.mutate(it.Tile, &it.Import, func(_ deployments.ImportedTile, st *State) bool {
-			st.Check.Error = why
+			st.Check.Error, st.Check.SignIn = why, signInSaid(err)
 			return true
 		})
 		return 0, nil
@@ -357,7 +357,7 @@ func (s *Service) installClaimed(ctx context.Context, it deployments.ImportedTil
 			return 0, refuse("failed", "%s couldn't be installed: %s.", Version(e.Commit, e.Tag), trimStop(why))
 		}
 		_, _, _ = s.mutate(tile, &it.Import, func(_ deployments.ImportedTile, st *State) bool {
-			st.Check.Error = "couldn't fetch " + Version(e.Commit, e.Tag) + ": " + why
+			st.Check.Error, st.Check.SignIn = "couldn't fetch "+Version(e.Commit, e.Tag)+": "+why, signInSaid(err)
 			return true
 		})
 		return 0, refuseUnreachable(err, "%s couldn't be fetched: %s. It is tried again %s.", Version(e.Commit, e.Tag), trimStop(why), inWords(now, next))

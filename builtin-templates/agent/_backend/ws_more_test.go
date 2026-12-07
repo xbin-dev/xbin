@@ -561,7 +561,8 @@ func wsRunOf(t *testing.T, ag *Agent, id int64) *Run {
 // a normal conversation's carry nothing.
 func TestWsPromptAndModelCalls(t *testing.T) {
 	sys := wsSystem()
-	if len(sys) > 16<<10 || len(wsMapText()) > 6<<10 || len(wsMapText()) < 2<<10 {
+	// 17 KiB since the rule on sign-ins for private repositories (D296): a token pasted unasked meets no tool first
+	if len(sys) > 17<<10 || len(wsMapText()) > 6<<10 || len(wsMapText()) < 2<<10 {
 		t.Fatalf("the prompt is %d bytes (the map %d)", len(sys), len(wsMapText()))
 	}
 	if sys != wsSystem() || strings.Contains(sys, "Generated from") || !strings.Contains(sys, "# How xbin works\n") || !strings.Contains(sys, "- Tile agents: An agent session is") {
