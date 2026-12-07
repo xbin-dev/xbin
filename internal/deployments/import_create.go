@@ -176,7 +176,7 @@ func (p *Plane) CreateImport(ctx context.Context, n NewImport) (*CreatedImport, 
 
 	g := Grant{P: auth.Principal{Owner: true, Via: "xbind"}, Op: OpImportManage, system: true}
 	a := &attempt{Deployment: util.MainDeployment, How: checkpoint.HowImport, Tree: tree, Feed: checkpoint.FeedImport,
-		By: by, Via: n.Via, Pointer: pointerRequest}
+		By: by, Via: n.Via, Pointer: pointerRequest, Ran: ranOf(n.Source, n.Fetched)}
 	if err := p.accept(ctx, tile, ZeroRecord(tile), a); err != nil {
 		return fail(opError(tile, err))
 	}
@@ -265,9 +265,17 @@ func (p *Plane) recordVersion(ctx context.Context, tile string, src gitsrc.Sourc
 		return checkpoint.Result{}, badRequest(fmt.Sprintf("%s: the fetched version names no full commit and tree (%q, %q)", tile, f.Commit, f.Tree))
 	}
 	req := checkpoint.ImportRequest{Tile: tile, Stage: st.Dir, Ref: cmp.Or(f.Ref, gitsrc.RefNext), Tree: f.Tree, By: by, Create: create,
-		ImportFacts: checkpoint.ImportFacts{Source: src.Spec, Commit: f.Commit, Folder: src.Folder, Tag: f.Tag, Subject: f.Subject}}
-	if t, err := time.Parse(time.RFC3339, f.Committed); err == nil {
-		req.Committed = t
-	}
+		ImportFacts: *ranOf(src, f)}
 	return im.RecordImport(ctx, req)
+}
+
+// ranOf is the version f, fetched from src, as its checkpoint keeps it and
+// as the deploy-log entry of the attempt that installs it names it
+// (attempt.Ran).
+func ranOf(src gitsrc.Source, f gitsrc.Fetched) *checkpoint.ImportFacts {
+	out := &checkpoint.ImportFacts{Source: src.Spec, Commit: f.Commit, Folder: src.Folder, Tag: f.Tag, Subject: f.Subject}
+	if t, err := time.Parse(time.RFC3339, f.Committed); err == nil {
+		out.Committed = t
+	}
+	return out
 }

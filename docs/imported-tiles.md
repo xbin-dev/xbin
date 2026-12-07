@@ -435,7 +435,9 @@ admins and workspace admins, in their own session:
   whatever the wait and the mode — also a version that failed or needs a
   person;
 - **Roll back** to a version the tile ran before (its deploy log lists
-  them). Updates are then **held** there until someone resumes them. A
+  them, each install its own version: one that changed none of the tile's
+  files is a version it ran too, though the same files make one
+  checkpoint). Updates are then **held** there until someone resumes them. A
   roll back can name only a version this tile ran from the repository it
   follows now: a commit the repository never published as a version, even
   one its host would hand out, is refused, and so is a version the tile

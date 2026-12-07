@@ -287,7 +287,8 @@ func TestCreateImportRefusalsLeaveNothing(t *testing.T) {
 // covers D288 — an update through InstallImport. It deploys the new
 // version to main (how import, by xbind) and moves `current` with the swap;
 // a hold is set or cleared in the same commit; a commit that leaves the
-// tile's files as they are moves `current` with no deploy; and a failed
+// tile's files as they are moves `current` with a deploy that builds
+// nothing, logged as every install is (D289); and a failed
 // build leaves main, and the import, exactly as they were.
 func TestInstallImport(t *testing.T) {
 	ctx := context.Background()
@@ -333,19 +334,25 @@ func TestInstallImport(t *testing.T) {
 			t.Error("the summary doesn't say held")
 		}
 
-		// a commit that changes nothing of the tile: no deploy, current moves,
-		// and Update now clears the hold
+		// a commit that changes nothing of the tile: a deploy that has
+		// committed when the install answers, current moves, Update now
+		// clears the hold, and its log entry names the commit (D289)
 		deploys := len(importLog(f, calTile))
 		v4, id, err := f.install(calTile, nil, ImportInstall{By: "user:ana", Reviewed: true, ClearHold: true})
-		if err != nil || id != 0 || v4.Tree != v3.Tree || v4.Commit == v3.Commit {
+		if err != nil || id == 0 || v4.Tree != v3.Tree || v4.Commit == v3.Commit {
 			t.Fatalf("the same tree at a new commit: deploy %d, %v", id, err)
 		}
-		if ok, _, err := f.p.WaitImport(ctx, calTile, 0); !ok || err != nil {
-			t.Errorf("WaitImport(0) = %v, %v", ok, err)
+		if ok, _, err := f.p.WaitImport(ctx, calTile, id); !ok || err != nil {
+			t.Errorf("WaitImport = %v, %v", ok, err)
 		}
 		im = f.rec(calTile).Import
-		if im.Current.Commit != v4.Commit || im.Hold != nil || len(importLog(f, calTile)) != deploys {
-			t.Errorf("after it: current %s hold %+v, %d log entries (were %d)", im.Current.Commit, im.Hold, len(importLog(f, calTile)), deploys)
+		log = importLog(f, calTile)
+		if im.Current.Commit != v4.Commit || im.Hold != nil || len(log) != deploys+1 {
+			t.Fatalf("after it: current %s hold %+v, %d log entries (were %d)", im.Current.Commit, im.Hold, len(log), deploys)
+		}
+		if e := log[0]; e.ID != id || e.How != checkpoint.HowImport || e.Result != checkpoint.LogOK || e.By != "user:ana" ||
+			e.Checkpoint != v3.Tree || e.Previous != v3.Tree || e.Ran == nil || e.Ran.Commit != v4.Commit || e.Ran.Source != calSpec {
+			t.Errorf("its deploy-log entry: %+v ran %+v", e, e.Ran)
 		}
 	})
 

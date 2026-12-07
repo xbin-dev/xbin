@@ -86,7 +86,9 @@ type DeployEntry struct {
 	Branch string `json:"branch,omitempty"`
 	// Import is the version of an imported tile's source the attempt
 	// installed (feed import, D288): what a roll back names. Absent for
-	// every other attempt, and when the checkpoint is no longer kept.
+	// every other attempt, and for one logged before attempts named their
+	// version when its checkpoint is no longer kept (its checkpoint's
+	// facts, the first version recorded with that tree, stand in).
 	Import *gitsrc.Version `json:"import,omitempty"`
 }
 
@@ -170,8 +172,13 @@ func (p *Plane) entryOf(ctx context.Context, a *attempt) DeployEntry {
 	if c.Branch != "" {
 		branch = c.Branch // this attempt's own capture's; the checkpoint's first capture's otherwise
 	}
-	if c.How != checkpoint.HowImport {
+	switch {
+	case c.How != checkpoint.HowImport:
 		imp = nil // the same tree, deployed by another act, is no install of the import
+	case c.Ran != nil:
+		// this install's own version; the checkpoint's is the first one
+		// recorded with that tree (an entry from before D289's fix)
+		imp = &gitsrc.Version{Commit: c.Ran.Commit, Tag: c.Ran.Tag, Subject: c.Ran.Subject}
 	}
 	return DeployEntry{ID: c.ID, Deployment: c.Deployment, How: c.How, From: c.From,
 		Checkpoint: id, Previous: p.shortOf(ctx, c.tile, c.Previous),

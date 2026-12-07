@@ -294,7 +294,7 @@ func (p *Plane) AttachImport(ctx context.Context, pr auth.Principal, n ImportAtt
 	}
 
 	a := o.newAttempt(checkpoint.HowImport, main, tree)
-	a.Feed, a.imp = checkpoint.FeedImport, swap
+	a.Feed, a.imp, a.Ran = checkpoint.FeedImport, swap, ranOf(n.Source, n.Fetched)
 	follows := d.Checkpoint == nil
 	if follows {
 		// What main runs is the work tree: its capture is what the deploy log

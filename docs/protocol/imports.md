@@ -182,11 +182,14 @@ POST   /imports/update             a tile manager, in their own session. body {t
                                    looked at; seven digits are no more than a
                                    convenience. expect is the commit main
                                    runs as the caller saw it: 409 moved when it
-                                   runs another now. deploy is the deploy's id
-                                   (0: the version's files are the ones main
-                                   runs, and current moved at once); the build
-                                   goes on after the answer, and the item and
-                                   the imports event say how it ended. 409
+                                   runs another now. deploy is the deploy's id;
+                                   the build goes on after the answer, and the
+                                   item and the imports event say how it
+                                   ended. A version whose files are the ones
+                                   main runs (a commit or a tag that left the
+                                   tile's folder as it was) builds and
+                                   restarts nothing: its deploy has ended by
+                                   the answer, current with it. 409
                                    up-to-date, pinned, busy (another version
                                    is being installed); 502 unreachable.
 POST   /imports/fetch              a tile manager, in their own session. body {tile, commit} → {checkpoint}
@@ -459,9 +462,11 @@ tile](/docs/imported-tiles.md#changing-an-imported-tile).
   reports no `manifestError` for its empty directory. **`GET
   /tile-status`** carries the same `import: {spec, version, held?}`.
 - **The deploy log** (`GET /deployments/log`): an entry of `how: "import"`
-  carries `import: {commit, tag?, subject?}`, the version it installed
-  (while its checkpoint is kept) — what `POST /imports/update {to}` accepts
-  as a roll back.
+  carries `import: {commit, tag?, subject?}`, the version that install
+  installed — what `POST /imports/update {to}` accepts as a roll back while
+  the entry's checkpoint is kept. Every install has its entry, one of a
+  version whose files main already ran included, and two versions with the
+  same files — one checkpoint — are each named by their own entries.
 - **`GET /alerts`** carries, for the tile's managers in their own session
   and nobody else, `{level: "warn", kind, tile, message}` while an update
   waits for them: `import-update` (mode notify), `import-review` (a

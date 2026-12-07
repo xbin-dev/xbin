@@ -55,6 +55,10 @@ func (a storeAdapter) AppendLog(ctx context.Context, tile string, e attempt) err
 	if le.Checkpoint == "" {
 		le.Feed = "" // no checkpoint was made: the entry names no feed
 	}
+	if e.Ran != nil {
+		ran := e.Ran.Kept() // a subject the log can keep, as the checkpoint keeps it
+		le.Ran = &ran
+	}
 	return a.s.AppendLog(ctx, tile, le)
 }
 
@@ -70,7 +74,7 @@ func (a storeAdapter) ReadLog(ctx context.Context, tile, dep string) ([]attempt,
 	for _, le := range les {
 		at := attempt{ID: le.ID, Deployment: le.Deployment, How: le.How, From: le.From,
 			Tree: le.Checkpoint, Previous: le.Previous, Feed: le.Feed, FollowsWorkTree: le.FollowsWorkTree,
-			By: le.By, Via: le.Via, Agent: le.Agent, Session: le.Session, Result: le.Result, Error: le.Error, Branch: le.Branch}
+			By: le.By, Via: le.Via, Agent: le.Agent, Session: le.Session, Result: le.Result, Error: le.Error, Branch: le.Branch, Ran: le.Ran}
 		if !le.RequestedAt.IsZero() {
 			at.RequestedAt = le.RequestedAt.UTC().Format(time.RFC3339)
 		}
