@@ -20,6 +20,7 @@ documented in exactly one of them:
 | [protocol/workspace.md](/docs/protocol/workspace.md) | `/prefs`, `/screens`, `/branding`, `/native-runtime`, `/workspace-settings`, `/workspace-policies`, `/chrome`, `/defaults` |
 | [protocol/tiles.md](/docs/protocol/tiles.md) | `/components`, `/tile-assets`, `/create`, `/clone`, `/builtins`, `/templates`, `/lifecycle`, `/tile-report` |
 | [protocol/code.md](/docs/protocol/code.md) | `/code/…`, `/git/…`, change proposals (`/code/prs`, `/code/pr`) |
+| [protocol/imports.md](/docs/protocol/imports.md) | `/imports…`: a tile imported from a git repository; what the API answers for one |
 | [protocol/runtime.md](/docs/protocol/runtime.md) | `/status`, `/backends`, `/runtime`, `/gpus`, `/go-build-versions`, `/vm`, `/sandboxes?tile=`, `/tile-status`, `/term-net`, `/logs`, `/alerts` |
 | [protocol/agents.md](/docs/protocol/agents.md) | `/term/sessions…`, `/agent/providers`, `/agent/history`, `/agent/prefs`, `/agents/connection`; agent session events |
 | [protocol/signins.md](/docs/protocol/signins.md) | `/agent/signins…`: the coding-agent sign-ins xbind holds for each person — the list, the guided sign-in, the admins' view, the workspace's switch |

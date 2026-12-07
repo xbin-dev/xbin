@@ -1035,6 +1035,12 @@ func TestDeploymentRoutesDispatchTheirOps(t *testing.T) {
 			if slices.ContainsFunc(m.patterns, func(p string) bool { return strings.HasSuffix(p, "/"+string(o)) }) {
 				t.Errorf("the refinement %s is a route", o)
 			}
+		case o == deployments.OpImportManage || o == deployments.OpImportCheck:
+			// an imported tile's acts (D288): the /imports routes judge them,
+			// and no route of this family does them
+			if slices.ContainsFunc(m.patterns, func(p string) bool { return strings.HasSuffix(p, "/"+string(o)) }) {
+				t.Errorf("the import act %s is a /deployments route", o)
+			}
 		case isRead && !slices.Contains(m.patterns, r):
 			t.Errorf("the read %s has no route %s", o, r)
 		case !isRead && !slices.Contains(want, string(o)):

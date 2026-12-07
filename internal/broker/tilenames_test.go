@@ -192,7 +192,9 @@ func TestEveryCreationRouteRefusesTakenNames(t *testing.T) {
 		{"template instantiate", b.apiTemplatesNew, "/templates/new", func(p string) string { return `{"source":"templates/tpl","path":"` + p + `"}` }},
 		{"builtin import", b.apiBuiltinsImport, "/builtins/import", func(p string) string { return `{"name":"hello","path":"` + p + `"}` }},
 		{"git import", b.apiGitImport, "/git/import", func(p string) string { return `{"url":"https://example.invalid/x.git","path":"` + p + `"}` }},
+		{"import", b.apiImportsCreate, "/imports", func(p string) string { return `{"source":"` + srcStatic + `","path":"` + p + `"}` }},
 	}
+	ensureImports(t, b)
 	for _, rt := range routes {
 		for _, p := range []auth.Principal{mallory, {Owner: true}} {
 			for _, path := range []string{"apps/new~x", "tools~y/lint"} {

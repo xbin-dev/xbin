@@ -96,8 +96,8 @@ func TestImportedTileScan(t *testing.T) {
 			!reflect.DeepEqual(m.Deps, []string{"apps/mail"}) || m.Limits == nil || m.Runtime != "go" || m.Title != "Calendar" {
 			t.Errorf("%s: the manifest isn't the import's: %+v", what, m)
 		}
-		if !reflect.DeepEqual(c.OfferedRoles(), map[string]string{"reader": "reads events"}) {
-			t.Errorf("%s: offered roles %v, want the import's", what, c.OfferedRoles())
+		if !reflect.DeepEqual(offered(c), map[string]string{"reader": "reads events"}) {
+			t.Errorf("%s: offered roles %v, want the import's", what, offered(c))
 		}
 	}
 
@@ -153,8 +153,8 @@ func TestImportedTileScan(t *testing.T) {
 	if m.Runtime != "go" || m.Title != "Calendar" || m.Chrome || c.Unfilled || c.Kept || !c.Imported {
 		t.Errorf("filled: runtime %q title %q chrome %v unfilled %v kept %v — the primary's code stays the import's", m.Runtime, m.Title, m.Chrome, c.Unfilled, c.Kept)
 	}
-	if !reflect.DeepEqual(c.OfferedRoles(), map[string]string{"reader": "reads events"}) {
-		t.Errorf("filled: offered roles %v, want the import's still", c.OfferedRoles())
+	if !reflect.DeepEqual(offered(c), map[string]string{"reader": "reads events"}) {
+		t.Errorf("filled: offered roles %v, want the import's still", offered(c))
 	}
 	if wt := c.WorkTreeManifest(); wt.Runtime != "static" || wt.Title != "Mine" {
 		t.Errorf("filled: the work tree's own scan %+v", wt)
@@ -182,4 +182,9 @@ func TestImportedTileScan(t *testing.T) {
 			t.Errorf("%s: %+v, want today's %+v", rel, got, want)
 		}
 	}
+}
+
+func offered(c *Component) map[string]string {
+	roles, _ := c.OfferedRoles()
+	return roles
 }

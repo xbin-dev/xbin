@@ -85,14 +85,15 @@ func composeImported(wt *Component, pc *PinnedCode, valid bool) *Component {
 
 // OfferedRoles are the roles the grants UI offers for the tile: those its
 // authors are writing — the work tree's — and for an imported tile the
-// import's, whose authors write in its repository. nil when it declares none.
-func (c *Component) OfferedRoles() map[string]string {
+// import's, whose authors write in its repository. declared is false when
+// that manifest has no "expose" at all.
+func (c *Component) OfferedRoles() (roles map[string]string, declared bool) {
 	m := c.WorkTreeManifest()
 	if c.Imported {
 		m = c.Manifest // the inbound surface is the primary's code: the import
 	}
 	if m.Expose == nil {
-		return nil
+		return nil, false
 	}
-	return m.Expose.Roles
+	return m.Expose.Roles, true
 }

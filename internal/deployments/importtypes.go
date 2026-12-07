@@ -26,7 +26,7 @@ type ImportRecord struct {
 	Policy        ImportPolicy   `json:"policy"`
 	Current       ImportVersion  `json:"current"`
 	Hold          *ImportHold    `json:"hold,omitempty"`   // updates are held at a version
-	Seeded        *ImportSeeding `json:"seeded,omitempty"` // the work tree was filled from the import (D292); absent: never
+	Seeded        *ImportSeeding `json:"seeded,omitempty"` // the work tree was filled from the import, for an editable deployment; absent: never
 
 	extra map[string]json.RawMessage // fields of `import` this xbind doesn't know, kept verbatim (importrecord.go)
 }

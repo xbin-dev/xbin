@@ -127,6 +127,8 @@ GET /go-build-versions	no-tile
 GET /gpus	no-tile
 GET /grants	handled
 GET /homes	no-tile
+GET /imports	refused	?tile
+GET /imports/resolve	no-tile
 GET /ingress	no-tile
 GET /ingress-routes	no-tile
 GET /kv/{rest...}	self	path
@@ -294,6 +296,7 @@ POST /go-build-versions/dismiss	refused	body.tile
 POST /grants	refused	body.from body.target
 POST /impersonate	no-tile
 POST /impersonate/stop	no-tile
+POST /imports	refused	body.path
 POST /invite/check	no-tile
 POST /invite/redeem	no-tile
 POST /lifecycle	handled

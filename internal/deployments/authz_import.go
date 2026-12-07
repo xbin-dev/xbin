@@ -18,7 +18,7 @@ package deployments
 // TestImportLockEveryAct fails until it is.
 //
 // An imported tile's directory starts empty and stays so until an editable
-// deployment fills it (D292), so until then nothing is fed from the work
+// deployment fills it, so until then nothing is fed from the work
 // tree either (unfilled): no capture of it, no deployment following it.
 
 import (
@@ -129,4 +129,16 @@ func (p *Plane) mayImport(pr auth.Principal, op Op, tile string) error {
 		return e
 	}
 	return nil
+}
+
+// ImportCans answers what pr could do with tile's import — ask its source
+// (check), manage it — as the state's permissions are answered (Can): a
+// view-as session gets the viewed person's answers, which the caller shows
+// beside its read-only flag. Both false for a tile that isn't imported.
+func (p *Plane) ImportCans(pr auth.Principal, tile string) (check, manage bool) {
+	s := p.importSubject(tile)
+	if s.Imported == "" {
+		return false, false
+	}
+	return p.judge(pr, OpImportCheck, s, false) == nil, p.judge(pr, OpImportManage, s, false) == nil
 }

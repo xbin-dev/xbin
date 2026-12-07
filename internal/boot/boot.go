@@ -573,6 +573,7 @@ func (st *State) stepBroker() error {
 	dp.VaultCopy, dp.VaultPlaceholders = brk.VaultCopy, brk.VaultPlaceholders // a vault per deployment
 	// The data acts beyond main: seed, backup, quota (deploywire.go).
 	wireDeploymentData(dp, brk)
+	wireImports(dp, brk) // imported tiles (D288): the plane into the broker
 	// Embedded optional tile catalog (plans/tile-sharing.md).
 	if set, err := builtins.Load(xbin.BuiltinTilesFS()); err != nil {
 		slog.Warn("builtin tiles", "err", err)

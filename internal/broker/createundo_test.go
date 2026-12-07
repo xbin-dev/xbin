@@ -37,6 +37,7 @@ func lateFx(t *testing.T, path string, admin bool) (*Broker, *deployments.Plane,
 		}
 		b.DeploymentHooks = DeploymentHooks{ResetDeploymentState: dp.ResetDeploymentState,
 			SetAsideDeploymentState: dp.SetAsideDeploymentState, DeploymentLeftovers: dp.DeploymentLeftovers}
+		b.ImportPlane = dp // POST /imports goes through the same plane (imports_test.go)
 	}
 	_ = b.Reg.Rescan()
 	return b, dp, who

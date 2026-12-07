@@ -54,8 +54,8 @@ func TestCreateImport(t *testing.T) {
 		t.Errorf("component: imported %v unfilled %v kept %v index %v, error %q", comp.Imported, comp.Unfilled, comp.Kept, comp.HasIndex, comp.ManifestErr)
 	}
 	if !reflect.DeepEqual(comp.Manifest.Uses, []registry.Use{{Target: "apps/site", Role: "reader"}}) || comp.Manifest.Title != "Calendar" ||
-		!reflect.DeepEqual(comp.OfferedRoles(), map[string]string{"reader": "reads events"}) {
-		t.Errorf("composed from the import: uses %v title %q roles %v", comp.Manifest.Uses, comp.Manifest.Title, comp.OfferedRoles())
+		!reflect.DeepEqual(offered(comp), map[string]string{"reader": "reads events"}) {
+		t.Errorf("composed from the import: uses %v title %q roles %v", comp.Manifest.Uses, comp.Manifest.Title, offered(comp))
 	}
 	if ents, err := os.ReadDir(comp.Dir); err != nil || len(ents) != 0 {
 		t.Errorf("the tile's directory holds %v (%v), want nothing", ents, err)
@@ -284,7 +284,7 @@ func TestCreateImportRefusalsLeaveNothing(t *testing.T) {
 	})
 }
 
-// covers D288 D289 — an update through InstallImport. It deploys the new
+// covers D288 — an update through InstallImport. It deploys the new
 // version to main (how import, by xbind) and moves `current` with the swap;
 // a hold is set or cleared in the same commit; a commit that leaves the
 // tile's files as they are moves `current` with no deploy; and a failed
@@ -403,7 +403,7 @@ func TestInstallImport(t *testing.T) {
 	})
 }
 
-// covers D289 — a version a person must decide on is answered as an
+// covers D288 — a version a person must decide on is answered as an
 // *ImportReview and nothing is installed: it would switch the partition
 // mode, it isn't a tile any more, its manifest doesn't parse, or it uses
 // what exists nowhere in the workspace. A person who decided (Reviewed)
@@ -601,7 +601,7 @@ func TestImportLockedTile(t *testing.T) {
 	}
 }
 
-// covers D288 D289 — SetImport: an import's policy, what it follows and a
+// covers D288 — SetImport: an import's policy, what it follows and a
 // hold change under the record's compare-and-set, so an operation that
 // reviewed the record before the change is refused and retried; it can't
 // move the source, the version or the seeding, and takes only what this
@@ -869,4 +869,9 @@ func TestImportStateGoesWithTheRecord(t *testing.T) {
 	if got := f.p.DeploymentLeftovers(calTile); slices.Contains(got, "import state") || slices.Contains(got, "import stage") || slices.Contains(got, "deployment record") {
 		t.Errorf("leftovers after the creation: %v", got)
 	}
+}
+
+func offered(c *registry.Component) map[string]string {
+	roles, _ := c.OfferedRoles()
+	return roles
 }

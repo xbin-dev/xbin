@@ -51,3 +51,18 @@ func wireDeploymentSessions(dp *deployments.Plane, tm *term.Manager) {
 		h.SessionsProtected, h.SessionsReassigned = tm.PrimaryProtected, tm.PrimaryReassigned
 	})
 }
+
+// wireImports installs the deployments plane's side of imported tiles (D288)
+// into the broker — creating one, listing them, who manages one, where an
+// unfilled one's files are read — and the broker's answer the plane asks
+// before it installs a version by itself (what its uses name exists).
+//
+// The other two halves are installed where they are built: the source
+// (brk.ImportSource, internal/gitsrc) and the update checker
+// (brk.ImportChecker and dp.ImportGone, internal/imports). Until then
+// nothing can be resolved or imported — those routes answer 501 — and the
+// listing carries the records alone.
+func wireImports(dp *deployments.Plane, brk *broker.Broker) {
+	brk.ImportPlane = dp
+	dp.MissingUses = brk.MissingImportUses
+}

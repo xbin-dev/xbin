@@ -128,6 +128,8 @@ GET /go-build-versions	never
 GET /gpus	never
 GET /grants	admin-read	audit
 GET /homes	refused
+GET /imports	refused
+GET /imports/resolve	refused
 GET /ingress	never
 GET /ingress-routes	never
 GET /kv/{rest...}	never
@@ -295,6 +297,7 @@ POST /go-build-versions/dismiss	never
 POST /grants	never
 POST /impersonate	never
 POST /impersonate/stop	never
+POST /imports	never
 POST /invite/check	never
 POST /invite/redeem	never
 POST /lifecycle	never

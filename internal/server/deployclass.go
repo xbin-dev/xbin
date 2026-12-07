@@ -206,6 +206,8 @@ var routeClasses = map[string]RouteClass{
 	"GET /git/diff":                   Neutral,
 	"GET /git/activity":               Neutral,
 	"GET /git/remote-info":            Neutral,
+	"GET /imports/resolve":            PrimaryOnly, // imported tiles (D288): made and listed from the primary, as every creation
+	"GET /imports":                    PrimaryOnly,
 	"POST /code/prs":                  Neutral,
 	"GET /code/prs":                   Neutral,
 	"GET /code/prs/summary":           Neutral,
@@ -223,6 +225,7 @@ var routeClasses = map[string]RouteClass{
 	"POST /create":          PrimaryOnly,
 	"POST /clone":           PrimaryOnly,
 	"POST /git/import":      PrimaryOnly,
+	"POST /imports":         PrimaryOnly,
 	"POST /templates/new":   PrimaryOnly,
 	"POST /builtins/import": PrimaryOnly,
 	"POST /builtins/update": PrimaryOnly,

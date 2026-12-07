@@ -1,7 +1,7 @@
 package deployments
 
 // import_install.go — installing a version of an imported tile's source
-// (D288, D289): the one way main's code changes on an imported tile.
+// (D288): the one way main's code changes on an imported tile.
 //
 // InstallImport is the deploy of ops.go's moveCode with three differences.
 // The code comes from the import's stage, not the work tree or a named

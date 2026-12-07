@@ -39,10 +39,13 @@ type ImportHooks struct {
 	// the broker's. A version that uses one waits for a person (ImportReview).
 	// nil: none is checked.
 	MissingUses func(tile string, uses []registry.Use, scope *registry.ScopeManifest) []string
-	// ImportGone tells the update checker that tile has no import any more
-	// (its record was reset, or it stopped following): it forgets what it
-	// holds for the tile before the plane removes the state file and the
-	// stage. nil: nothing to tell.
+	// ImportGone tells the update checker that the import at tile is gone —
+	// it stopped following, or a tile is being created at its path — so it
+	// forgets what it holds for the tile (its alert, its timers). The state
+	// file and the stage are the plane's to remove, or to set aside while
+	// the creation can still be refused: a refused one puts them back with
+	// the record, without a call, and the checker finds the record again at
+	// its next pass. nil: nothing to tell.
 	ImportGone func(tile string)
 }
 
@@ -219,19 +222,25 @@ func (p *Plane) DetachImport(ctx context.Context, tile, by string) error {
 
 // dropImportLeft removes what is kept beside tile's record for its import:
 // the update checker's state (told first, so it forgets its own) and the
-// stage. Both are xbind's own files, under data/ and .xbin/.
+// stage. Both are xbind's own files, under data/ and .xbin/. For a path
+// whose record is already gone this still tells the checker and removes
+// what is there: a state file or a stage nothing governs.
 func (p *Plane) dropImportLeft(tile string) {
 	if p.Root == "" {
 		return
 	}
-	if p.ImportGone != nil {
-		p.ImportGone(tile)
-	}
+	p.importGone(tile)
 	if err := os.Remove(ImportStatePath(p.Root, tile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		warn("removing an import's state", tile, err)
 	}
 	_ = os.Remove(filepath.Dir(ImportStatePath(p.Root, tile))) // data/imports, only when empty
 	p.dropImportStage(tile)
+}
+
+func (p *Plane) importGone(tile string) {
+	if p.ImportGone != nil {
+		p.ImportGone(tile)
+	}
 }
 
 // dropImportStage removes tile's stage: with the import, and after a purge,

@@ -198,6 +198,7 @@ const (
 	sealedNoMode   = "its partition mode and its code are the xbin release's"
 	sealedNoReach  = "no tile reaches people's partitions of it"
 	sealedNoCreate = "nothing is created under xbin/"
+	sealedNoImport = "it isn't imported: its code is the xbin release's"
 	sealedNoClone  = "it can't be cloned, and nothing is created under xbin/"
 	sealedNoIface  = "it provides no interface and publishes no endpoint"
 	sealedNoAgent  = "a person's agent does nothing in it: nothing calls it but its own page"
