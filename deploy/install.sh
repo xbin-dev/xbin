@@ -1012,6 +1012,16 @@ stop_running() {
   fi
   sc stop xbin
 }
+# own_tree <dir>: in system mode, hand a tree this run just wrote to xbind's
+# user (user mode writes everything as the user it runs as). Only such a
+# tree, never $PREFIX as a whole: by default the workspace is inside it, and
+# a walk of it is one metadata write per file (millions, on a network
+# filesystem) that also sets every file a sandbox's own users hold — a
+# database's directory in a terminal's layer, owned by a sub-uid — to
+# xbind's user and drops its setuid and setgid bits. The rootfs is such a
+# tree and stays one: its walk is what leaves the install without a
+# setuid-root file (D182).
+own_tree() { [ "$MODE" != system ] || chown -R "$XBIN_USER:$XBIN_USER" "$1"; }
 install_files() {
   stop_running
   install -d -m 0755 "$PREFIX" "$PREFIX/bin"
@@ -1044,6 +1054,7 @@ install_files() {
   info "installing base rootfs (this copies a few GB)"
   rm -rf "$PREFIX/rootfs.new"
   cp -a "$XBIN_ROOTFS_DIR" "$PREFIX/rootfs.new"
+  own_tree "$PREFIX/rootfs.new" # before it is in place: a base at its name is always xbind's
   # Preserve the current base as rootfs-<version> when the version changes, so
   # terminals still pinned to it keep resolving — xbind refuses to stack a
   # terminal's overlay on a different base (plans/component-env.md). Unreferenced
@@ -1065,17 +1076,26 @@ install_files() {
   if [ -n "${XBIN_SDK_SRC:-}" ] && [ -d "$XBIN_SDK_SRC" ]; then
     rm -rf "$PREFIX/sdk.new"
     cp -a "$XBIN_SDK_SRC" "$PREFIX/sdk.new"
+    own_tree "$PREFIX/sdk.new"
     rm -rf "$PREFIX/sdk"; mv "$PREFIX/sdk.new" "$PREFIX/sdk"
   elif [ ! -d "$PREFIX/sdk" ]; then
     warn "no SDK source staged — Go component builds will try the network for the sdk module"
   fi
+  local ws_made=0; [ -d "$WORKSPACE" ] || ws_made=1
   install -d -m 0755 "$WORKSPACE"
   mkdir -p "$(dirname "$BX_LINK")"
   ln -sf "$PREFIX/bin/bx" "$BX_LINK"
+  own_tree "$PREFIX/bin"
   if [ "$MODE" = user ]; then
     case ":$PATH:" in *":$(dirname "$BX_LINK"):"*) ;; *) warn "$(dirname "$BX_LINK") is not on your PATH — add it to use bx" ;; esac
   else
-    chown -R "$XBIN_USER:$XBIN_USER" "$PREFIX"
+    # The two directories themselves, never what is in them (own_tree): the
+    # prefix is xbind's home, and the workspace's directory is xbind's where
+    # this run made it or it is inside the prefix, as every install left it.
+    chown "$XBIN_USER:$XBIN_USER" "$PREFIX"
+    case "$ws_made:$WORKSPACE/" in
+      1:*|0:"$PREFIX"/*) chown "$XBIN_USER:$XBIN_USER" "$WORKSPACE" ;;
+    esac
   fi
   ok "binaries in $PREFIX/bin, rootfs in $PREFIX/rootfs, sdk in $PREFIX/sdk, workspace $WORKSPACE"
 }
@@ -1214,15 +1234,22 @@ UNIT
     info "previous unit differed — saved to $UNIT_PATH.bak"
   fi
   mv "$tmp" "$UNIT_PATH"; chmod 644 "$UNIT_PATH"
-  # SELinux (Fedora/RHEL): mv from /tmp keeps tmp_t on the unit, and the rootfs
-  # cp -a preserved /var/tmp contexts — restore proper labels where enforcing.
-  if have getenforce && [ "$(getenforce 2>/dev/null)" = "Enforcing" ]; then
-    info "SELinux enforcing — restoring file contexts (can take a moment on the rootfs)"
-    restorecon "$UNIT_PATH" 2>/dev/null || true
-    restorecon -R "$PREFIX" 2>/dev/null || true
-  fi
+  selinux_relabel
   sc daemon-reload
   ok "unit written to $UNIT_PATH"
+}
+# selinux_relabel — SELinux (Fedora/RHEL), where enforcing: mv from /tmp keeps
+# tmp_t on the unit, and the rootfs cp -a preserved /var/tmp contexts —
+# restore the proper labels of what the installer wrote, and of nothing else
+# under $PREFIX: like own_tree, never a walk of the workspace.
+selinux_relabel() {
+  have getenforce && [ "$(getenforce 2>/dev/null)" = "Enforcing" ] || return 0
+  info "SELinux enforcing — restoring file contexts (can take a moment on the rootfs)"
+  restorecon "$UNIT_PATH" 2>/dev/null || true
+  restorecon "$PREFIX" 2>/dev/null || true
+  local t; for t in bin rootfs sdk; do
+    [ ! -e "$PREFIX/$t" ] || restorecon -R "$PREFIX/$t" 2>/dev/null || true
+  done
 }
 enable_linger() { # user mode: keep the user manager (and xbind) alive after logout
   if loginctl show-user "$RUN_USER" 2>/dev/null | grep -q '^Linger=yes'; then

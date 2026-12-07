@@ -194,6 +194,19 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `done`, with a line of what it delivered. Tasks with a pull request, a
   question or a block are untouched; `POST /runs/{id}/task/settle` still
   moves it anywhere. Nothing to do.
+- **install.sh: an upgrade no longer walks the workspace.** In system mode
+  the installer ran `chown -R xbin:xbin /opt/xbin` on every run, and the
+  workspace is inside `/opt/xbin` by default: one metadata write per file,
+  so an upgrade of a workspace with millions of files on a network
+  filesystem took as long as the walk. The same walk gave every file a
+  sandbox's own user held (a sub-uid's, in a terminal's layer) to the
+  `xbin` user and dropped its setuid and setgid bits. The installer now
+  hands over only what it wrote: `bin`, `rootfs` and `sdk`, and the prefix
+  and workspace directories themselves. Under SELinux it relabels the same
+  trees instead of the whole prefix. To do: nothing, unless you relied on
+  an upgrade to take back files you had put in the workspace as root; hand
+  those over yourself ([install.md](/docs/install.md)). Owners the old walk
+  already changed are not restored.
 
 ## 2026-12-05
 

@@ -9,7 +9,10 @@
 //     other lines kept, a hand-broken file left alone, paths escaped;
 //   - the VM policy it writes for a never-configured workspace (D110):
 //     xbind's JSON field names, never an existing file, backends and tile
-//     sandboxes only on KVM.
+//     sandboxes only on KVM;
+//   - what it hands to xbind's user and relabels: the trees it wrote (bin,
+//     rootfs, sdk) and the two directories themselves, never a walk of the
+//     prefix or of the workspace inside it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -260,4 +263,111 @@ test('KVM usability is an open of /dev/kvm, never `test -r/-w`', () => {
   const f = fn('vm_kvm_ok');
   assert.match(f, /<>\/dev\/kvm/);
   assert.doesNotMatch(f, /\btest -[rw]\b/);
+});
+
+// ---- what the installer hands to xbind's user --------------------------------
+// install_files, run for real in a temp prefix. chown (root's, in system
+// mode) is a function that records its arguments, and fails for a path that
+// isn't there, so a tree is known to be handed over where the test names it.
+const filesLib = ['info', 'die', 'own_tree', 'install_files', 'selinux_relabel'].map(fn).join('\n');
+const put = (p, text = '') => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, text); };
+const lines = (p) => (existsSync(p) ? readFileSync(p, 'utf8').split('\n').filter(Boolean) : []);
+let nf = 0;
+function installFiles({ mode = 'system', upgrade = true, sdk = true, wsOutside = false, wsExists = upgrade } = {}) {
+  const d = join(dir, `files${nf++}`);
+  const prefix = join(d, 'opt'), stage = join(d, 'stage'), log = join(d, 'chown.log');
+  const ws = wsOutside ? join(d, 'data/ws') : join(prefix, 'workspace');
+  for (const b of ['xbind', 'bx', 'fuse-overlayfs', 'gocryptfs', 'sealed/agent-0abc']) put(join(stage, 'bin', b), b);
+  put(join(stage, 'rootfs/etc/xbin-base-version'), 'v2');
+  put(join(stage, 'rootfs/usr/bin/sudo'));
+  put(join(stage, 'sdk/go.mod'));
+  if (upgrade) {
+    put(join(prefix, 'bin/xbind'), 'old');
+    put(join(prefix, 'rootfs/etc/xbin-base-version'), 'v1');
+    put(join(prefix, 'sdk/go.mod'), 'old');
+    put(join(prefix, '.cache/go-build/x'));
+  }
+  if (wsExists) {
+    put(join(ws, 'apps/notes/data/n.db'), 'kept');
+    put(join(ws, '.xbin/term/t1/upper/var/lib/postgresql/PG_VERSION')); // a sandbox user's own
+  }
+  const r = sh(`${filesLib}
+stop_running() { :; }
+chown() { [ -e "\${@: -1}" ] || { echo "chown of a missing path: $*" >&2; return 1; }; printf '%s\\n' "$*" >>"$LOG"; }
+install_files`, {
+    MODE: mode, XBIN_USER: 'xbin', PREFIX: prefix, WORKSPACE: ws, LOG: log, BX_LINK: join(d, 'link/bx'),
+    XBIN_PREBUILT_BIN: join(stage, 'bin'), XBIN_ROOTFS_DIR: join(stage, 'rootfs'), XBIN_SDK_SRC: sdk ? join(stage, 'sdk') : '',
+  });
+  assert.equal(r.code, 0, r.out);
+  const calls = lines(log);
+  return {
+    prefix, ws,
+    walked: calls.filter((c) => c.startsWith('-R ')).map((c) => c.slice(3)).sort(),
+    single: calls.filter((c) => !c.startsWith('-R ')),
+  };
+}
+const own = (...paths) => paths.map((p) => `xbin:xbin ${p}`);
+
+test('an upgrade hands over the trees it wrote and never walks the prefix or the workspace', () => {
+  const r = installFiles();
+  // each new tree under its staging name: handed over before it is in place
+  assert.deepEqual(r.walked, own(`${r.prefix}/bin`, `${r.prefix}/rootfs.new`, `${r.prefix}/sdk.new`));
+  assert.deepEqual(r.single, own(r.prefix, r.ws), 'the two directories themselves');
+  assert.equal(readFileSync(join(r.prefix, 'rootfs/etc/xbin-base-version'), 'utf8'), 'v2');
+  assert.equal(readFileSync(join(r.prefix, 'rootfs-v1/etc/xbin-base-version'), 'utf8'), 'v1', 'the old base is preserved');
+  assert.equal(readFileSync(join(r.prefix, 'bin/sealed/agent-0abc'), 'utf8'), 'sealed/agent-0abc');
+  assert.equal(readFileSync(join(r.ws, 'apps/notes/data/n.db'), 'utf8'), 'kept');
+});
+
+test('a fresh install hands over the same trees and the workspace directory it made', () => {
+  const r = installFiles({ upgrade: false });
+  assert.deepEqual(r.walked, own(`${r.prefix}/bin`, `${r.prefix}/rootfs.new`, `${r.prefix}/sdk.new`));
+  assert.deepEqual(r.single, own(r.prefix, r.ws));
+  assert.ok(existsSync(r.ws));
+});
+
+test('a kept SDK is not walked again', () => {
+  const r = installFiles({ sdk: false });
+  assert.deepEqual(r.walked, own(`${r.prefix}/bin`, `${r.prefix}/rootfs.new`));
+  assert.equal(readFileSync(join(r.prefix, 'sdk/go.mod'), 'utf8'), 'old');
+});
+
+test('a workspace outside the prefix: its directory is handed over only when this run made it', () => {
+  const kept = installFiles({ wsOutside: true });
+  assert.deepEqual(kept.single, own(kept.prefix), 'an admin\'s own directory keeps its owner, as before');
+  const made = installFiles({ wsOutside: true, wsExists: false });
+  assert.deepEqual(made.single, own(made.prefix, made.ws));
+  for (const r of [kept, made]) assert.deepEqual(r.walked, own(`${r.prefix}/bin`, `${r.prefix}/rootfs.new`, `${r.prefix}/sdk.new`));
+});
+
+test('user mode changes no owner', () => {
+  const r = installFiles({ mode: 'user' });
+  assert.deepEqual([r.walked, r.single], [[], []]);
+  assert.equal(readFileSync(join(r.prefix, 'rootfs/etc/xbin-base-version'), 'utf8'), 'v2');
+});
+
+test('SELinux: the installed trees are relabelled, never the whole prefix', () => {
+  const d = join(dir, 'selinux'), prefix = join(d, 'opt'), log = join(d, 'restorecon.log');
+  for (const p of ['bin/xbind', 'rootfs/etc/hosts', 'workspace/apps/notes/data/n.db', 'rootfs-v1/etc/hosts']) put(join(prefix, p));
+  const run = (state) => {
+    rmSync(log, { force: true });
+    const r = sh(`${filesLib}
+getenforce() { echo "$SE"; }
+restorecon() { printf '%s\\n' "$*" >>"$LOG"; }
+selinux_relabel`, { SE: state, PREFIX: prefix, WORKSPACE: join(prefix, 'workspace'), UNIT_PATH: join(d, 'xbin.service'), LOG: log });
+    assert.equal(r.code, 0, r.out);
+    return lines(log);
+  };
+  // (no sdk in this prefix: a tree that isn't there is skipped)
+  assert.deepEqual(run('Enforcing'), [join(d, 'xbin.service'), prefix, `-R ${prefix}/bin`, `-R ${prefix}/rootfs`]);
+  assert.deepEqual(run('Permissive'), []);
+});
+
+test('no step of the installer walks the prefix or the workspace', () => {
+  // `chown -R "$PREFIX"` re-owned a workspace of millions of files on every
+  // upgrade, sandbox users' files included; `restorecon -R "$PREFIX"` walked
+  // the same. Trees are named: "$PREFIX/bin", never the prefix itself.
+  const walks = src.filter((l) => !/^\s*#/.test(l) && /\b(chown|chgrp|chmod|restorecon|chcon|setfacl)\b.*\s-[A-Za-z]*R\b/.test(l));
+  assert.ok(walks.length > 0, 'the installer still hands its trees over');
+  for (const l of walks) assert.doesNotMatch(l, /"\$(PREFIX|WORKSPACE)"/, l.trim());
 });
