@@ -16,6 +16,7 @@ func TestImportSourceStandIn(t *testing.T) {
 		{"https://github.com/acme/tiles/tree/main/calendar", "github.com/acme/tiles/calendar", "main", "calendar"},
 		{"https://github.com/acme/tiles/blob/v2/apps/calendar/xbin.json", "github.com/acme/tiles/apps/calendar", "v2", "calendar"},
 		{"https://gitlab.com/group/repo/-/tree/main/tiles/calendar", "gitlab.com/group/repo/tiles/calendar", "main", "calendar"},
+		{"https://gitlab.com/group/sub/repo/-/blob/main/tiles/calendar/index.html", "gitlab.com/group/sub/repo/tiles/calendar", "main", "calendar"},
 		{"https://codeberg.org/acme/tiles/src/branch/main/calendar", "codeberg.org/acme/tiles/calendar", "main", "calendar"},
 		{"https://example.com/x/repo.git//tiles/calendar", "https://example.com/x/repo.git//tiles/calendar", "", "calendar"},
 		{"ssh://git@example.com/acme/repo.git@3f2a1c9", "ssh://git@example.com/acme/repo.git", "3f2a1c9", "repo"},

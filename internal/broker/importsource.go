@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -34,8 +35,9 @@ type importSource struct {
 // swaps in gitsrc.Parse here.
 var parseImportSource = standInImportSource
 
-// knownForge are the hosts whose repository is the first two segments of
-// a path and whose browser addresses name a ref and a folder (§2.1).
+// knownForge are the hosts whose browser addresses name a ref and a
+// folder (§2.1); on all but gitlab.com (whose groups nest) the repository
+// is a path's first two segments.
 var knownForge = map[string]bool{"github.com": true, "codeberg.org": true, "bitbucket.org": true, "gitlab.com": true}
 
 func standInImportSource(text string) (importSource, error) {
@@ -140,8 +142,8 @@ func forgeBrowser(host, p string) (spec, ref string, ok bool, err error) {
 		return "", "", false, nil
 	}
 	repo, rest := segs[:2], segs[2:]
-	if rest[0] == "-" { // gitlab's /-/tree/
-		rest = rest[1:]
+	if i := slices.Index(segs, "-"); host == "gitlab.com" && i >= 2 {
+		repo, rest = segs[:i], segs[i+1:] // gitlab's groups nest: the repository is what comes before /-/
 	}
 	if host == "codeberg.org" && len(rest) >= 3 && rest[0] == "src" {
 		rest = rest[1:] // src/branch/<ref>, src/tag/<ref>, src/commit/<ref>
