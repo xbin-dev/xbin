@@ -27,9 +27,11 @@ an ordinary tile you edit here. An imported tile stays the repository's.
   checkpoint; a restart runs it again and compiles nothing new. This is the
   machinery of [tile-deployments.md](/docs/tile-deployments.md), and `main`
   is the tile's primary.
-- The tile's directory in the workspace is **empty**. A terminal opened on
-  the tile starts in an empty directory; the tile window's Files lists the
-  version `main` runs, and every file opens read-only.
+- The tile's directory in the workspace is **empty** until you create an
+  editable deployment ([Changing an imported tile](#changing-an-imported-tile)).
+  Until then a terminal opened on the tile starts in an empty directory; the
+  tile window's Files lists the version `main` runs, and every file opens
+  read-only.
 - The grants its code asks for (`uses` in its `xbin.json`) are filed as
   pending, as for any tile: someone approves them after the import. Its
   roles, interfaces, deps and limits are the ones the repository declares.
@@ -129,9 +131,158 @@ The answer is a `409` whose `refusal` is `imported`, for a dry run too, and
 - **Data, secrets, limits, grants, lifecycle** (disable, enable), backups of
   its data, and a partition mode's switch.
 
-Nothing can be deployed from the tile's own directory while it is empty:
-adding a deployment from the work tree, or pointing live reload at one,
-answers `409`.
+While the tile's directory is empty nothing is deployed from it: a deploy
+of the work tree, a reload now, or live reload pointed at a deployment that
+exists answers `409`. Adding a deployment that follows the work tree is how
+the directory gets its files (next).
+
+## Changing an imported tile
+
+You don't change `main`. You change a copy of the code in an **editable
+deployment** that runs beside it, and you get your change into the
+repository; the next update brings it to `main`.
+
+### The editable deployment
+
+```sh
+bx deployment add dev --attach          # in the tile's terminal; or Create an editable deployment in the tile window
+```
+
+The first deployment that follows the work tree **fills the tile's folder**
+first:
+
+- with the files of the version `main` runs, byte for byte;
+- as a git repository on branch `main`, whose newest commit is that
+  version's **import commit** (author `xbin import`, message `Import
+  <source>@<version>`, trailers `Xbin-Import-Source`, `Xbin-Import-Commit`,
+  `Xbin-Import-Folder`). When the import had earlier versions, their import
+  commits are behind it, oldest first: the history of what `main` ran.
+
+Then the deployment is added as on any tile: it follows the work tree with
+live reload, at `/c/<tile>+dev/`, with its own empty data. From here the
+folder is yours: edit, commit, branch, run a coding agent, as on any tile.
+`main` keeps running the repository's version whatever you do there.
+
+- **Nothing is fetched** for it: the files come from what xbind already
+  holds.
+- **A dry run** (`bx deployment add dev --attach --dry-run`, or `dryRun:
+  true`) says `the tile's folder is filled from <source>@<version> first`
+  and writes nothing.
+- **The folder must be empty.** If somebody put files there, the answer is
+  a `409` that names up to five of them (`apps/calendar's folder must be
+  empty to be filled with the files it runs, and it holds notes.md. Move
+  that out of the folder, then try again.`). Nothing is written around
+  them.
+- **If the add fails after the folder was filled**, the files stay — they
+  are yours now — and the answer says so. Add the deployment again.
+- A deployment added `--from primary` reads nothing from the folder and
+  doesn't fill it.
+- What your `xbin.json` in the work tree **adds** — a `uses` entry, an
+  interface, a dep — is added to what the repository's version declares
+  and asks for approval like any tile's; it never replaces or removes an
+  entry the repository's version has.
+
+### Bringing a newer version into your work
+
+When `main` is updated, your work tree is not touched. The version `main`
+runs is on the tile's fetch-only remote as `import/main`:
+
+```sh
+git fetch xbin-deploy
+git merge import/main
+```
+
+It is a fast-forward when you changed nothing, an ordinary merge when you
+did: the import commits are the same commits in your repository and on the
+remote. The tile window says how the two stand (`2 commits not in the
+repository`, `the import is 1 version ahead`), and `GET
+/api/xbin/imports?tile=<tile>` carries it as `workTree`. After a roll back
+`import/main` names the older version again; a merge then has nothing to
+bring.
+
+A terminal opened before the tile had deployments has no `xbin-deploy`
+remote: open a new one.
+
+### Sending your change to the repository
+
+Commit in the work tree and run `bx import upstream` in the tile's
+terminal: it replays your commits onto the repository's own commit your
+work started from, pushes them as a branch with your git credentials, and
+prints where to open the pull request ([bx.md](/docs/bx.md#notes-per-command)).
+xbind is not involved, and nothing reaches `main` until the change is in
+what the import follows and an update installs it.
+
+### Stop following
+
+**Stop following** ends the import: the tile keeps running the code it
+ran, and from then on it is an ordinary tile whose `main` is pinned
+([tile-deployments.md](/docs/tile-deployments.md)); **Resume live reload on
+main** makes it a plain tile again.
+
+- A tile whose folder was never filled is filled first, as above, so that
+  it has files to edit. A folder that holds somebody's files refuses it
+  the same way, and the tile keeps following.
+- A folder that was filled, or was the tile's own, is left as it is.
+- `import/main` is no longer served. The import commits in your work tree
+  stay, and `bx import upstream` still finds the repository from them.
+
+## Making an existing tile follow a repository
+
+A tile that was made here can become an imported one **in place**: for
+instance once its code has been put into a repository as a folder, and it
+should run that repository's releases from now on. Its path, data,
+secrets, grants, bindings, deployments and files all stay.
+
+```sh
+curl -s -H "Authorization: Bearer $XBIN_TOKEN" -X POST "$XBIN_URL/api/xbin/imports/attach" \
+     -d '{"tile":"apps/calendar","source":"github.com/acme/tiles/calendar","dryRun":true}'
+# → what main would run instead, and whether it is what main runs now
+curl -s -H "Authorization: Bearer $XBIN_TOKEN" -X POST "$XBIN_URL/api/xbin/imports/attach" \
+     -d '{"tile":"apps/calendar","source":"github.com/acme/tiles/calendar","expect":"c:8c1d2aa","seq":7}'
+```
+
+- **Who:** a tile manager (the tile's owner, its organisation's admins, a
+  workspace admin), in their own session.
+- **The dry run** fetches the version, and says `same: true` when its
+  files are exactly what `main` runs now, or how many files differ
+  (`changed`), with the checkpoint to look at in the deployment diff. For
+  a tile that has no deployments yet it says `same: null`: xbind has no
+  checkpoint of what `main` runs to compare with, and a dry run makes
+  none. Pause live reload first if you want the comparison.
+- **The act** deploys that version to `main` like any update. The tile
+  becomes an imported one only when that deploy has gone through: **a
+  deploy that fails leaves the tile exactly as it was** — still not
+  imported, running what it ran, live reload where it was.
+- **Live reload** leaves `main` (your files stay as they are); if it
+  followed another deployment, it stays there.
+- **Your files are kept as your own.** Nothing fills or rewrites the
+  folder, and an editable deployment needs no filling. Their history is
+  not connected to the repository's until you connect it once, in the
+  tile's terminal:
+
+  ```sh
+  git fetch xbin-deploy
+  git merge --allow-unrelated-histories import/main
+  ```
+
+  After that `git merge import/main` and `bx import upstream` work as in a
+  folder xbind filled. Where your files differ from the repository's, that
+  first merge asks you to settle the differences, as any merge does.
+- **Refused:** a tile that already follows a repository; workspace chrome
+  (root, shell, a tile whose code asks for `chrome`), a tile holding an
+  `xbin` grant and a tile whose name holds `+` — they can't have the
+  editable deployment an imported tile is changed through; a tile whose
+  primary isn't `main`; and what importing refuses (not a tile at the
+  folder, a backend on a host that doesn't run tiles isolated, `uses` that
+  name nothing here).
+- `expect` (the dry run's `checkpoint`) and `seq` (its `seq`) make the act
+  refuse anything else than what you looked at; on a protected primary
+  they are required.
+
+Putting the tile's code into the repository in the first place is your own
+git's work: copy the tile's files into a folder of the repository, commit,
+and release it as that repository does. Then make the tile follow that
+folder.
 
 ## Credentials
 

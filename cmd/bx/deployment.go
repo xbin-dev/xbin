@@ -363,7 +363,7 @@ func depAdd(cmd string, a dcArgs) error {
 			r.why = "this copies " + st.primary() + "'s data, which may be personal, into " + x
 		}
 		if imp.Fills != "" { // an imported tile whose folder was never filled (docs/imported-tiles.md)
-			r.add("Files", "the tile's folder is filled from "+imp.Fills+" first: a git repository of the version "+st.primary()+" runs, yours to change")
+			r.add("Files", "the tile's folder is filled from "+imp.Fills+" first: a git repository of what "+st.primary()+" runs, yours to change")
 		}
 		r.add("Code", code)
 		if nb := a.val("--new-branch"); nb != "" {

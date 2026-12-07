@@ -71,6 +71,38 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `--patch` writes the series instead, `--dry-run` changes nothing; it
   never forces a push, and asks before pushing (or needs `--yes`). xbind is
   not involved ([bx.md](/docs/bx.md#notes-per-command)).
+- **Changing an imported tile, and making an existing tile one** (D292,
+  [imported-tiles.md](/docs/imported-tiles.md#changing-an-imported-tile)).
+  **The editable deployment:** `POST /deployments/add` that reads the work
+  tree (`bx deployment add dev --attach`) on an imported tile whose folder
+  was never filled now fills it first — the files of the version `main`
+  runs, as a git repository whose newest commit is that version's import
+  commit — records `import.seeded`, and then adds the deployment; before,
+  it answered 409. A dry run carries the new `impact.fills` and writes
+  nothing; a folder that holds somebody's files answers 409 with the new
+  `refusal: "not-empty"`, naming them. **`import/main`:** an imported
+  tile's checkpoint remote also serves the version `main` runs as
+  `refs/heads/import/main`, with the import's earlier versions behind it,
+  so `git fetch xbin-deploy && git merge import/main` brings a newer
+  version into the work tree. Sessions of a tile with a deployment record
+  now get a second fetch refspec for it
+  (`+refs/heads/import/*:refs/import/*`, `GIT_CONFIG_COUNT` 5 instead of
+  4); on a tile that isn't imported it matches nothing. **`POST
+  /api/xbin/imports/attach {tile, source, follow?, policy?, dryRun?,
+  expect?, seq?}`** makes an existing tile follow a repository in place
+  (tile managers, in their own session): the dry run says whether the
+  repository's version is identical to what `main` runs (`same`, `changed`);
+  the act deploys it, and the tile becomes an imported one only when that
+  deploy goes through — a deploy that fails leaves it exactly as it was.
+  The tile's own files are kept (`import.seeded` with an empty `commit`).
+  **`GET /api/xbin/imports`** items gain `workTree` for a caller who may
+  write the tile (`{seeded, adopted?}`; with `?tile=` also `linked`,
+  `base`, `ahead`, `behind`, `dirty`, computed on request). **Stop
+  following** fills a never-filled folder first, so the tile it leaves has
+  files. `GET /deployments/log?id=` answers for the deploy of an attach on
+  a tile without deployments. Additive, except the 409 that became a fill
+  ([protocol/imports.md](/docs/protocol/imports.md),
+  [protocol/deployments.md](/docs/protocol/deployments.md)).
 
 ## 2026-12-06
 

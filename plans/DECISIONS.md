@@ -5643,3 +5643,143 @@ here: cut from the old end, never reword.
     /delegate/updates` and `GET /delegate/tile` the agent template already
     reads when sent; the delegate class of `POST /imports/check`; an
     end-to-end test against the real routes.
+- **D292 — An imported tile is changed in an editable deployment whose
+  work tree is a git repository of the import's own commits; an existing
+  tile becomes an imported one in place, in one record commit**
+  (2026-12-07; the owner: "It should be in scope to allow switching an
+  existing tile into imported tile and imported into non-imported";
+  builder page `docs/imported-tiles.md` §Changing an imported tile, wire
+  `docs/protocol/imports.md`).
+  - **The import's versions are a chain of commits in the checkpoint
+    store.** Each version an import records keeps its carrier commit
+    (D288). The chain is those commits in the order main ran them: the
+    first is the carrier itself; every later one is its carrier with one
+    line more, `parent <the import commit of the version main ran
+    before>`, and not a byte else — so the same versions installed in the
+    same order make the same commit ids in any workspace, and a work tree
+    made in one merges cleanly with the history of another. One ref,
+    `refs/xbin/import/main`, names the import commit of the version main
+    runs; GC deletes only the refs it lists, so the chain stays.
+    Rejected: commits made at install time with xbind's clock and name
+    (ids would differ per workspace and per reinstall), and a ref per
+    version (unbounded refs, and nothing says which one main runs).
+  - **The head converges; no operation moves it by hand.** Every refresh
+    of an imported tile's view repository first asks the store to make the
+    head name the record's current version: nothing to do when it does; a
+    version the chain already holds behind the head — main was rolled
+    back — moves the head back to that commit, and the next version's
+    parent is that one; any other version is a new commit on the head. So
+    an install's swap, a version whose tree main already ran, a creation
+    and an attach need no hook each, a refresh that failed is made up by
+    the next, and an import made before the chain existed gets one when
+    it is first needed. A roll back therefore rewinds `import/main` (a
+    session's refspec forces it); a work tree that merged the version main
+    left keeps it, which is git's truth.
+  - **The chain is not bounded, and a purge cuts it.** It holds every
+    version's tree, as a clone of the repository's folder would; the
+    store's retention (20 roll-back targets, 24 hours) doesn't apply to
+    it. Accepted for source-sized folders; a cut (a shallow boundary in
+    the store) is where a bound would go if a tile's versions carry large
+    binaries. A purge of a checkpoint the chain holds deletes the head —
+    its commits would keep the purged tree's objects — and the next
+    refresh starts a chain at the version main runs; a work tree made
+    from the old chain is then linked as an adopted one is. Stop
+    following deletes the head too: nothing is served as `import/main`
+    for a tile that isn't imported.
+  - **`import/main` is a second branch of the xbin-deploy remote.** The
+    view repository serves the head, with the chain behind it, as
+    `refs/heads/import/main`, only when the plane names it (a store left
+    by a removed tile never lends its head to a new one). A session's git
+    configuration maps it to `refs/import/main` with a second fetch
+    refspec, given to every session of a tile with a deployment record,
+    imported or not: it matches nothing where no import is served, and a
+    terminal opened before its tile followed a repository still fetches
+    it. Who may fetch is the remote's rule (D119g), unchanged.
+  - **Filling the work tree reads the view repository, never the store.**
+    The first deployment that reads the work tree of a never-filled
+    import fills the tile's directory: the files of the version main
+    runs, byte for byte (in-tree `.gitattributes` say nothing during that
+    one checkout, as where main's files are extracted), in a git
+    repository on branch `main` whose tip is the import commit the remote
+    serves. The run has the tile's directory read-write and the view
+    repository read-only. The store was rejected as its source: it holds
+    every checkpoint of the tile, ignored files included, and a run that
+    writes where the tile's writers write must be given nothing they
+    couldn't fetch. The run works in a directory of its own inside the
+    tile's and moves the result into place at the end, so a run that
+    fails leaves the directory empty and a killed one leaves only that
+    directory, which the next removes. Nothing dials out.
+  - **The repository holds the import's whole chain, not one commit.**
+    The spec asked for a repository "whose only commit is that version's
+    import commit"; that is what a tile filled at its first version gets.
+    One filled later has the earlier versions behind its tip, because the
+    tip must be the commit the remote serves and that commit has parents.
+    A shallow repository was rejected: git's dumb-HTTP fetch and `bx
+    import upstream`'s replay (the work tree's objects as an alternate)
+    both read past a shallow boundary.
+  - **The directory must hold nothing.** xbind puts nothing into a
+    never-filled import's directory (D288), so anything there is
+    somebody's: the fill is refused, naming up to five entries (409,
+    refusal `not-empty`), rather than written around. `import.seeded` is
+    committed once the files are there; then the add runs as on any tile.
+    An add that fails after the fill leaves the files — they are the
+    person's — and its answer says so. A dry run fills nothing and says it
+    would (`impact.fills`).
+  - **Stop following fills a never-filled import first**, the same way,
+    so the tile it leaves is one with files; a directory with somebody's
+    files refuses the detach, with the import as it was.
+  - **How a work tree stands to its import is computed when asked.**
+    `GET /imports?tile=` answers `workTree: {seeded, adopted?, linked,
+    base?, ahead, behind, dirty}` from one read of the chain in the store
+    and three confined, read-only git runs in the tile's repository; the
+    store is never shown to a git that reads the tile's own
+    configuration (the chain's commit ids travel as plain ids). The
+    counts stop at 100. The listing of every import carries only the
+    record's word (`seeded`, `adopted`): nothing is computed per tile on a
+    listing, and nothing on a timer.
+  - **An existing tile follows a repository in one record commit, where
+    the deploy's swap commits.** `POST /imports/attach` deploys the
+    version's checkpoint to main through the usual build, health check
+    and swap, and the record changes once: main's pointer, live reload
+    leaving main when it followed it, and `import`, with `seeded: {commit:
+    ""}` — the tile's own files, adopted, never rewritten. Every other
+    move off the work tree writes its pointer at the request (D119e), and
+    marks it failed when the deploy fails; here that would leave a tile
+    half converted, so until the swap the record is untouched and saves
+    are held off by the mark those moves use, released with the attempt —
+    a deploy that fails catches the work tree up. For a tile without a
+    record this needs two exceptions, both in memory and both ended with
+    the attempt: the checkpoint being deployed may be materialized though
+    no record governs the tile, and the attempt is found by its id though
+    the tile has no deploy log (`GET /deployments/log?id=`). What a failed
+    attach made is taken back: the stage, and the store it created.
+  - **Who, and how it is reviewed.** A tile manager in their own session;
+    never the admin tile's frame, a terminal or agent token, or a
+    person's agent (the route is on the never-list: it runs a
+    repository's code). Judged before anything dials out. The lock
+    refuses a tile that already follows a repository. A tile that must
+    keep one deployment (workspace chrome, a holder of an xbin grant, a
+    name with `+`) is refused: it could never have the editable
+    deployment an imported tile is changed through. The dry run answers
+    whether the repository's version is exactly what main runs — tree ids
+    where main is pinned, a capture of the work tree where a record
+    exists, and `same: null` for a tile without deployments, which a dry
+    run never opts in (D119c). `expect` and `seq` name what was reviewed;
+    they are required only on a protected primary, as for any code move
+    onto one — an attach is a manager's act already, and the body names
+    its source.
+  - **`bx import upstream` is git's act, not xbind's** (the earlier part
+    of this decision): the commits since the newest import commit HEAD
+    descends from are rebuilt with `commit-tree` onto the repository's
+    commit that import commit names — under the folder, with authors,
+    dates and messages kept, so a rerun extends the branch it pushed —
+    and pushed as a branch with the person's own git and credentials,
+    never forced; a history with merges goes as one commit; `--patch`
+    writes the series offline. It reads the source and the base from the
+    import commit's trailers and calls no API, so it works for a tile
+    that stopped following too.
+  - **Left open.** A bound on the chain; a restore that rebuilds a store
+    (D288); an attach interrupted by xbind stopping leaves the stage, and
+    for a tile without a record the store it made, as inert leftovers of
+    the path; the standing's `ahead` counts an import commit of a version
+    main was rolled back from.

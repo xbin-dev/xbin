@@ -241,6 +241,12 @@ bx deployment add dev --attach --new-branch feature   # dev requires a new branc
   already taken, a tile existing at `<tile>+<name>`, and a tile whose own name
   holds `+` (one created before `+` was refused in tile names) are refused
   too.
+- **On an imported tile** whose folder was never filled, an add that reads
+  the work tree (the default, `--attach`, `--new-branch`) first fills the
+  folder with the files `main` runs, as a git repository, and then adds the
+  deployment; `--dry-run` says so. `--from primary` reads nothing there and
+  fills nothing. A folder that holds somebody's files is refused, naming
+  them ([imported-tiles.md](/docs/imported-tiles.md#changing-an-imported-tile)).
 
 ### Its URL
 
@@ -541,6 +547,12 @@ checkpoints.
   branch made from it never tracks `node_modules` or `.env`.
 - `deploy/<name>` exists only while `<name>` is pinned: a deployment that
   follows the work tree has none.
+- On an **imported tile** the same fetch also brings `import/main`: the
+  import commit of what `main` runs, with the import's earlier commits
+  behind it. Unlike `deploy/<name>` it has a history, and it is the history
+  a filled work tree starts from, so `git merge import/main` brings a newer
+  import into your work
+  ([imported-tiles.md](/docs/imported-tiles.md#changing-an-imported-tile)).
 - Its commits are parentless — they share no history with your own — and
   carry `Xbin-Checkpoint` and `Xbin-Work-Tree-Head` trailers, the latter
   naming the commit the checkpoint was taken on: once the fix is in,
@@ -551,8 +563,9 @@ checkpoints.
 - A session opened before the record existed (the usual case: you paused
   from a window with a shell already open) has no `xbin-deploy`; open a new
   terminal, or fetch by URL, which any session's git can:
-  `git fetch http://xbin/api/xbin/checkpoints/<tile>.git '+refs/heads/deploy/*:refs/deploy/*'`.
-  A fetch that races a refresh can fail once; fetch again.
+  `git fetch http://xbin/api/xbin/checkpoints/<tile>.git '+refs/heads/deploy/*:refs/deploy/*'`
+  (and `'+refs/heads/import/*:refs/import/*'` for an imported tile's
+  `import/main`). A fetch that races a refresh can fail once; fetch again.
 - Who can fetch: the tile's terminal and agent sessions while their user has
   write access, and people with write access.
 
@@ -917,6 +930,32 @@ The rules for an agent working on a tile, beyond the workspace `AGENTS.md`:
 - "3 fast crashes ⇒ failed" and "status resets on restart" hold per
   deployment; a pinned backend recovers through a deploy or a restart, not a
   save.
+- **An imported tile** (`bx import status` says what it follows; in the
+  tile window its `main` reads `runs the import`;
+  [imported-tiles.md](/docs/imported-tiles.md)):
+  - **Edit in the editable deployment, never `main`.** `main` runs a git
+    repository's code and nobody deploys other code onto it: `bx deploy
+    --to main`, `bx promote … main`, `bx rollback --to main` and live
+    reload onto `main` are refused for everyone (`refusal: imported`).
+    That refusal is not yours to work around either.
+  - **No editable deployment yet, and the folder is empty?** `bx
+    deployment add dev --attach` fills the folder with the files `main`
+    runs, as a git repository, and adds `dev` following it. Ask before you
+    create one.
+  - **`main` changes only through the repository.** To ship a change:
+    commit it in the work tree, then `bx import upstream` sends your
+    commits to the repository as a branch and prints where to open the
+    pull request (it asks first; `--yes` says the user asked, `--dry-run`
+    and `--patch` push nothing). The change reaches `main` when it is
+    merged there and an update installs it. Say so to the user: "it runs
+    on dev; it reaches main once the pull request is merged".
+  - **A newer import:** `git fetch xbin-deploy && git merge import/main`
+    in the work tree. Do it before `bx import upstream` when `main` moved,
+    and resolve conflicts as in any merge.
+  - **A tile that was made here and follows a repository since** keeps its
+    own history: link it once with `git fetch xbin-deploy && git merge
+    --allow-unrelated-histories import/main` (the tile window says when
+    this is needed), then work as above.
 
 ## What a checkpoint holds, and retention
 

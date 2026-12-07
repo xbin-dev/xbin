@@ -248,12 +248,15 @@ the session dies. `bx`/`curl`/`git` inside the terminal use it: xbind rewrites
 that URL, so a template instance's `template` git remote can fetch. Those are
 two `GIT_CONFIG_*` pairs in the session's env, never the tile's `.git/config`.
 While a tile has a deployment record (its live reload is paused, or it has
-tile deployments), a session opened on it gets two more, `GIT_CONFIG_COUNT`
-becoming 4: a fetch-only `xbin-deploy` remote. `git fetch xbin-deploy`
-brings `deploy/<name>` for every pinned deployment — the git view of the
-checkpoint it runs, ignored files left out — so `git checkout --no-track -b
-hotfix deploy/main` branches from exactly what `main` runs
-([/docs/tile-deployments.md](/docs/tile-deployments.md)).
+tile deployments), a session opened on it gets three more, `GIT_CONFIG_COUNT`
+becoming 5: a fetch-only `xbin-deploy` remote with two fetch refspecs.
+`git fetch xbin-deploy` brings `deploy/<name>` for every pinned deployment —
+the git view of the checkpoint it runs, ignored files left out — so `git
+checkout --no-track -b hotfix deploy/main` branches from exactly what `main`
+runs ([/docs/tile-deployments.md](/docs/tile-deployments.md)); and, on an
+imported tile, `import/main`, the import's own history, which `git merge
+import/main` brings into the work tree
+([/docs/imported-tiles.md](/docs/imported-tiles.md)).
 A session opened before the record existed doesn't have it (a session's env
 is fixed at spawn): open a new one, or fetch by URL
 (`git fetch http://xbin/api/xbin/checkpoints/<tile>.git '+refs/heads/deploy/*:refs/deploy/*'`).

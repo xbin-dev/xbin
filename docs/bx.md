@@ -570,6 +570,11 @@ your change there and run `bx import upstream` in the tile's terminal:
   commit; nothing since the import; uncommitted changes (they would be
   left out — `--dry-run` goes on and names them, and files git doesn't
   track are named either way).
+- A tile that was made here and follows a repository since kept its own
+  files and history, so it has no import commit behind it until you link
+  it once: `git fetch xbin-deploy && git merge --allow-unrelated-histories
+  import/main`. From then on the command works as in a folder xbind
+  filled ([imported-tiles.md](/docs/imported-tiles.md#making-an-existing-tile-follow-a-repository)).
 - Credentials are your git's — ssh agent, credential helper. bx never
   asks for one, keeps one or puts one on a command line, and refuses an
   address with one in it; without a terminal, git is told not to prompt.
@@ -1111,6 +1116,13 @@ bx agent run --deployment <name> …  an agent session whose calls reach that de
   reload moves or the branch changes again. `bx live-reload` and `bx
   deployment ls` show each deployment's branch and the work tree's
   ([tile-deployments.md](/docs/tile-deployments.md) §Assigned branches).
+- **Imported tiles** ([imported-tiles.md](/docs/imported-tiles.md)). `bx
+  deployment add <name> --attach` on a tile whose code is a git
+  repository's fills the tile's folder first when it was never filled: the
+  report's `Files` line says what it is filled from, `--dry-run` fills
+  nothing, and a folder that holds somebody's files is refused (exit 3),
+  naming them. Every command that would put other code on such a tile's
+  `main` exits 3 with the server's sentence.
 - **Tile managers' acts** (`primary`, `protect`, `seed`, `vault-copy`,
   `set`, `edge`) run from the host with the root token, or in a human
   session; never from a tile terminal. The root token is a person's

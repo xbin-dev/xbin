@@ -177,8 +177,58 @@ other fields):
 ```
 
 Times are RFC 3339. `current` is the commit main runs; it moves only when a
-deploy of another commit of the source has swapped in. Fields a later xbind
-adds are kept by this one through every rewrite.
+deploy of another commit of the source has swapped in. `seeded` says the
+tile's directory holds files: `commit` is the version xbind filled it from,
+or `""` for a tile that existed before it followed a repository, whose own
+files were kept (adopted). Fields a later xbind adds are kept by this one
+through every rewrite.
+
+## Changing an imported tile
+
+For people: [imported-tiles.md §Changing an imported
+tile](/docs/imported-tiles.md#changing-an-imported-tile).
+
+- **The editable deployment fills the directory.** `POST /deployments/add`
+  that reads the work tree (no `from`, `from: "work-tree"`, `attach: true`
+  or `newBranch`) on an imported tile without `seeded` first writes the
+  files of the version main runs into the tile's directory, as a git
+  repository on branch `main` whose tip is that version's import commit,
+  commits `import.seeded`, and then adds the deployment
+  ([deployments.md](/docs/protocol/deployments.md)). A dry run carries
+  `impact.fills: "<spec>@<version>"` and writes nothing. A directory that
+  holds anything answers **409** `{error, refusal: "not-empty"}`, naming
+  up to five entries. Nothing dials out.
+- **`import/main`.** The tile's checkpoint remote (`GET
+  /checkpoints/<tile>.git/…`, the sessions' `xbin-deploy`) serves
+  `refs/heads/import/main`: the import commit of the version main runs. An
+  import commit is the commit a fetch of the source writes for a version —
+  author and committer `xbin import <import@xbin.invalid>` at the upstream
+  commit's date, message `Import <spec>@<short>`, the upstream subject, and
+  the trailers `Xbin-Import-Source`, `Xbin-Import-Commit` and
+  `Xbin-Import-Folder` — with one parent: the import commit of the version
+  main ran before it (none for the first). The same versions in the same
+  order make the same commit ids everywhere. A roll back moves
+  `import/main` back to the older version's commit.
+- **`GET /imports` items gain `workTree`** for a caller who may write the
+  tile: `{seeded, adopted?}` in the listing of every import — the record's
+  word, nothing computed — and with `?tile=` the standing, computed on
+  request: `{seeded, adopted?, linked, base?: {commit, tag?, subject?,
+  committed?}, ahead, behind, dirty, error?}`. `linked`: an import commit
+  is an ancestor of the work tree's HEAD, so `git merge import/main` is an
+  ordinary merge (false for an adopted tree until it is linked once with
+  `git merge --allow-unrelated-histories import/main`); `base`: the
+  version of the newest import commit behind HEAD; `ahead`: commits HEAD
+  has that the import doesn't; `behind`: versions the import installed
+  since `base` (each count stops at 100); `dirty`: uncommitted changes or
+  files git doesn't ignore. `error` says why the rest couldn't be read
+  (the directory is no repository, git took too long). Without `seeded`
+  the object is `{seeded: false}`.
+- **`POST /imports/attach`** publishes the `imports` event `imported` when
+  the tile follows (`data: {op, by, deploy, version}`), as an import does.
+- **Stop following** an import whose directory was never filled fills it
+  first, as the editable deployment does; a directory that holds anything
+  refuses it with the same **409** `not-empty`, and the tile keeps
+  following.
 
 ## What the rest of the API answers for an imported tile
 
@@ -196,11 +246,12 @@ adds are kept by this one through every rewrite.
   removing and operating the tile's other deployments, its data and
   settings, and a partition mode's switch.
 - **Nothing is deployed from its directory while that was never filled.**
-  `POST /deployments/add` with no `from` (or `from: "work-tree"`, or
-  `attach: true`), a deploy, a reload now, a resume or an attach that
-  would run or capture the directory answer **409** `{error, refusal:
-  "imported"}`; `add` with `from: "primary"` gives the tile a second
-  deployment of the commit main runs.
+  A deploy, a reload now, a resume or an attach that would run or capture
+  the directory answer **409** `{error, refusal: "imported"}`. `POST
+  /deployments/add` is how it is filled: with no `from` (or `from:
+  "work-tree"`, `attach: true`, `newBranch`) it fills the directory first
+  (above); with `from: "primary"` it gives the tile a second deployment of
+  the commit main runs and fills nothing.
 - **`GET /deployments?tile=`** carries the record's `import` for the write
   audience; a reader gets `{spec, url, folder, follow, current: {commit,
   tag?, subject, committed}}`. A deploy of a commit of the source is in the
