@@ -647,8 +647,9 @@ public enum DelegateRoute {
     /// nil for an xbind that doesn't take it.
     public static func apply(_ id: String, items: [Int], password: String = "", signin: [Int] = [], seen: [Int: String]? = nil) -> APIRequest {
         // knows: the line kinds newer than every client's that this app shows for what they are —
-        // xbind applies a line of one only then, so an older app never applies one (D246)
-        var o: [String: JSONValue] = ["items": .array(items.map { .int(Int64($0)) }), "knows": .array(PlanWords.newerKinds.map { .string($0) })]
+        // xbind applies a line of one only then, so an older app never applies one (D246) — and
+        // "notes": this app shows a line's notes (D294), without which a line carrying them isn't applied
+        var o: [String: JSONValue] = ["items": .array(items.map { .int(Int64($0)) }), "knows": .array((PlanWords.newerKinds + ["notes"]).map { .string($0) })]
         if !password.isEmpty { o["password"] = .string(password) }
         if !signin.isEmpty {
             o["signin"] = .array(signin.map { .int(Int64($0)) })
