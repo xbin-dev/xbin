@@ -298,6 +298,7 @@ POST /grants	never
 POST /impersonate	never
 POST /impersonate/stop	never
 POST /imports	never
+POST /imports/attach	never
 POST /invite/check	never
 POST /invite/redeem	never
 POST /lifecycle	never

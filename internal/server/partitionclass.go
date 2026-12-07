@@ -364,6 +364,7 @@ var partitionClasses = map[string]PartitionClass{
 	"POST /create":          GlobalOnlyRefused,
 	"POST /clone":           GlobalOnlyRefused,
 	"POST /git/import":      GlobalOnlyRefused,
+	"POST /imports/attach":  GlobalOnlyRefused,
 	"POST /imports":         GlobalOnlyRefused,
 	"POST /templates/new":   GlobalOnlyRefused,
 	"POST /builtins/import": GlobalOnlyRefused,

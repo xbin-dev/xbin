@@ -369,6 +369,7 @@ var delegateClasses = map[string]delegateRow{
 	"POST /create":          dNever(neverCode),
 	"POST /clone":           dNever(neverCode),
 	"POST /git/import":      dNever(neverCode),
+	"POST /imports/attach":  dNever(neverCode), // nor does a tile that exists start following a repository by a call (D292)
 	"POST /imports":         dNever(neverCode), // an imported tile is made by a plan line a person approves, never by a call (D288)
 	"POST /builtins/import": dNever(neverCode),
 	"POST /builtins/update": dNever(neverCode),

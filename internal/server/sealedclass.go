@@ -386,6 +386,7 @@ var sealedRules = map[string]SealedRule{
 	"POST /deployments/seed":               {Class: SealedRefused, Query: []string{"tile"}, Body: []string{"tile"}, What: "it has no deployments: it always runs the xbin release's code"},
 	"POST /deployments/vault-copy":         {Class: SealedRefused, Query: []string{"tile"}, Body: []string{"tile"}, What: "it has no deployments: it always runs the xbin release's code"},
 	"POST /git/import":                     {Class: SealedRefused, Body: []string{"path"}, What: "nothing is created under xbin/"},
+	"POST /imports/attach":                 {Class: SealedRefused, Body: []string{"tile"}, What: "it isn't imported: its code is the xbin release's"},
 	"POST /imports":                        {Class: SealedRefused, Body: []string{"path"}, What: "nothing is created under xbin/"},
 	"GET /imports":                         {Class: SealedRefused, Query: []string{"tile"}, What: "it isn't imported: its code is the xbin release's"},
 	"POST /go-build-versions/dismiss":      {Class: SealedRefused, Body: []string{"tile"}, What: "it is built by the xbin release"},

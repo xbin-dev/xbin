@@ -100,6 +100,59 @@ GET    /imports                    read on the tile. [?tile=<path>] → {default
                                    subject, committed}} and every can false:
                                    the source and what runs, nothing of how
                                    its updates stand.
+POST   /imports/attach             a tile manager, in their own session. body {tile, source, follow?:
+                                   {kind, name?}, policy?: {mode?, wait?},
+                                   dryRun?, expect?, seq?} — make an existing
+                                   tile follow a repository, in place: its main
+                                   runs the source's version from then on and
+                                   updates with it; its path, data, secrets,
+                                   grants, deployments and files stay (D292).
+                                   source, follow and policy are POST
+                                   /imports'. dryRun: true answers {dryRun,
+                                   source, version, checkpoint, same, changed?,
+                                   impact, seq, note?, notes}: checkpoint is
+                                   the version's (recorded, so GET
+                                   /deployments/diff shows what differs — only
+                                   named for a tile without deployments); same
+                                   is true when its files are exactly what
+                                   main runs now, false when they differ
+                                   (changed: how many files), and null with a
+                                   note for a tile without deployments, which
+                                   has no checkpoint to compare and gets none
+                                   from a dry run; impact is a deploy's
+                                   (code, pausesLiveReload, reloads,
+                                   partition); seq is the record's. The act
+                                   answers {deploy, item, notes}: deploy is the
+                                   id of the deploy that puts the version on
+                                   main (how import; 0 when main already ran
+                                   that very checkpoint, pinned), item the
+                                   tile's GET /imports item once it follows —
+                                   at once for a tile without a backend, null
+                                   while a backend's deploy runs: follow it
+                                   with GET /deployments/log?tile=&id=&wait=.
+                                   The record changes once, where the deploy's
+                                   swap commits: main pinned, live reload off
+                                   main when it followed it (it stays on
+                                   another deployment), and import with
+                                   seeded: {commit: "", at, by} — the tile's
+                                   own files, adopted. A deploy that doesn't go
+                                   through leaves the tile as it was, a tile
+                                   without deployments included. expect (the
+                                   dry run's checkpoint) and seq refuse an act
+                                   on anything else (409); on a protected
+                                   primary both are required (400). Refusals
+                                   {error, refusal?}: resolve's own; 403 for
+                                   anyone but a tile manager in their own
+                                   session, judged before anything dials out;
+                                   409 imported (it follows a repository
+                                   already); 409 for a tile whose primary isn't
+                                   main, workspace chrome, a holder of an xbin
+                                   grant and a name with '+' (none could have
+                                   an editable deployment); 400 not-a-tile; 409
+                                   isolation; 400 uses with missing; 409 while
+                                   tile deployments are switched off. 403 for a
+                                   read-only session. 501 on an xbind without a
+                                   git source. Never a workspace agent's call.
 ```
 
 ## The import object

@@ -763,6 +763,9 @@ func (b *Broker) apiImportsList(w http.ResponseWriter, r *http.Request) {
 		}
 		item["tile"], item["import"] = it.Tile, it.Import
 		item["can"] = map[string]bool{"check": check, "update": manage, "settings": manage}
+		if wt := b.importWorkTree(r, it.Tile); wt != nil { // how its work tree stands to the import (imports_attach.go, D292)
+			item["workTree"] = wt
+		}
 		items = append(items, item)
 	}
 	reads := func(tile string) bool {
