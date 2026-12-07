@@ -176,8 +176,8 @@ import Testing
         #expect(StartWords.currentTakes.isSuperset(of: [StartWords.denyNote, StartWords.planSeen, StartWords.signinStart]))
         // a plan's apply: the lines whose sign-in goes in, and what each showed (plan-seen)
         #expect(body(DelegateRoute.apply("cs1", items: [1, 2], signin: [1], seen: [1: "si_9"]))
-            == ["items": [1, 2], "knows": ["access.set", "builtin.update", "tile.import", "import.update", "import.settings"], "signin": [1], "seen": ["1": ["signInId": "si_9"]]])
-        #expect(body(DelegateRoute.apply("cs1", items: [1], signin: [1])) == ["items": [1], "knows": ["access.set", "builtin.update", "tile.import", "import.update", "import.settings"], "signin": [1]], "an xbind without plan-seen")
+            == ["items": [1, 2], "knows": ["access.set", "builtin.update", "tile.import", "import.update", "import.settings", "import.attach", "import.detach"], "signin": [1], "seen": ["1": ["signInId": "si_9"]]])
+        #expect(body(DelegateRoute.apply("cs1", items: [1], signin: [1])) == ["items": [1], "knows": ["access.set", "builtin.update", "tile.import", "import.update", "import.settings", "import.attach", "import.detach"], "signin": [1]], "an xbind without plan-seen")
         // 409 {changed: "signin", reload}: nothing applied, the review reads it again — and xbind's {changed: true} of a sign-in line too
         let r409 = APIResponse(status: 409, headers: ["Content-Type": "application/json"], body: JSONValue.object(["error": "line 1 names another saved sign-in", "changed": "signin", "reload": true]).jsonData)
         #expect(DelegateOutcome.read(r409) == .changed(what: "signin", message: "line 1 names another saved sign-in"))

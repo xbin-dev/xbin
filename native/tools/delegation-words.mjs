@@ -192,12 +192,14 @@ export const changesets = [
   // a proposal that replaced an earlier one (D265)
   { id: 'cs_replaces', title: 'Wire up the export, again', state: 'proposed', created: t('09:10:00'), expires: '2026-11-23T09:10:00Z', replaces: { id: 'cs_1', created: t('09:00:00'), line: REPLACES_SET_LINE },
     items: [item(1)] },
-  // imported tiles (D291): their tags and warnings' icons (CODE:) — kept to two lines: the vectors sit just under the
+  // imported tiles (D291): their tags and warnings' icons (CODE:) — kept to four short lines: the vectors sit just under the
   // 1 MiB guard, and the plan rules (NEVER_TICKED) are pinned by hack/agent-plan.test.mjs; not applied (the app has no
   // port of their result words yet)
   { id: 'cs_import', title: 'A calendar from GitHub', state: 'proposed', created: t('09:20:00'), expires: '2026-11-23T09:20:00Z', items: [
     { n: 1, kind: 'tile.import', args: { source: 'github.com/acme/tiles/calendar' }, line: "Import the tile apps/calendar from github.com/acme/tiles/calendar — it follows the repository's default branch", warnings: [IMPORT_CODE] },
-    { n: 2, kind: 'import.settings', args: { tile: 'apps/wiki', follow: { kind: 'tags' } }, line: 'apps/wiki: follow version tags instead of branch main', warnings: [IMPORT_CODE_TAGS] }] },
+    { n: 2, kind: 'import.settings', args: { tile: 'apps/wiki', follow: { kind: 'tags' } }, line: 'apps/wiki: follow version tags instead of branch main', warnings: [IMPORT_CODE_TAGS] },
+    { n: 3, kind: 'import.attach', args: { tile: 'apps/crm', source: 'github.com/acme/crm' }, line: 'apps/crm follows github.com/acme/crm from now on', warnings: [IMPORT_CODE] },
+    { n: 4, kind: 'import.detach', args: { tile: 'apps/wiki' }, line: 'apps/wiki stops following its repository' }] },
 ];
 
 export const approvals = [

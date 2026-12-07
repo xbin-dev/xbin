@@ -51,7 +51,9 @@ const andList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join('
  * xbind's out — tile.import {path, pendingGrants?}: the new tile, and what
  * its code asks for that waits for an approval; import.update {tile,
  * deploy, version, held?}: the version installing, or the roll back that
- * holds updates there; import.settings {tile}. '' for any other line.
+ * holds updates there; import.settings {tile}; import.attach {tile, deploy}:
+ * the repository's version deploying to main; import.detach {tile}. '' for
+ * any other line.
  */
 export function importText(item) {
   const o = (item && item.result === 'applied' && item.out) || null;
@@ -69,6 +71,11 @@ export function importText(item) {
       return o.held ? `Rolling ${o.tile} back to ${o.version}${dep}; updates are held there.` : `Installing ${o.version} in ${o.tile}${dep}: main moves to it once it is healthy.`;
     case 'import.settings':
       return o.tile ? `Changed how ${o.tile} is updated.` : '';
+    case 'import.attach':
+      if (!o.tile) return '';
+      return dep ? `${o.tile} follows the repository now: its version is deploying to main${dep}, and ${o.tile} stays as it was if that deploy doesn't go through.` : `${o.tile} follows the repository now.`;
+    case 'import.detach':
+      return o.tile ? `${o.tile} stopped following its repository: it keeps running the version it ran.` : '';
   }
   return '';
 }

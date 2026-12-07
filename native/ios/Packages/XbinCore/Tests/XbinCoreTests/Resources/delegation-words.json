@@ -13336,23 +13336,45 @@
       "warnings": [
        "CODE: it runs what the version tags hold now, and its later versions as they are published"
       ]
+     },
+     {
+      "n": 3,
+      "kind": "import.attach",
+      "args": {
+       "tile": "apps/crm",
+       "source": "github.com/acme/crm"
+      },
+      "line": "apps/crm follows github.com/acme/crm from now on",
+      "warnings": [
+       "CODE: it runs that repository's code, and its later versions as they are published"
+      ]
+     },
+     {
+      "n": 4,
+      "kind": "import.detach",
+      "args": {
+       "tile": "apps/wiki"
+      },
+      "line": "apps/wiki stops following its repository"
      }
     ]
    },
-   "ticks": [],
+   "ticks": [
+    4
+   ],
    "review": {
-    "heading": "Your agent proposes 2 admin changes",
+    "heading": "Your agent proposes 4 admin changes",
     "intro": "Each line, its before and after and its warnings are written by xbin from the change itself. Nothing has been applied.",
-    "footer": "0 of 2 ticked · applied in order as you. If one fails, later ones are skipped and earlier ones stay.",
-    "apply": "Apply none",
+    "footer": "1 of 4 ticked · applied in order as you. If one fails, later ones are skipped and earlier ones stay.",
+    "apply": "Apply 1 change…",
     "counts": [
-     2,
+     3,
      0
     ]
    },
    "need": {
-    "title": "2 admin changes proposed",
-    "note": "2 have a warning"
+    "title": "4 admin changes proposed",
+    "note": "3 have a warning"
    },
    "results": {
     "title": "Nothing was applied",
@@ -13361,9 +13383,9 @@
    },
    "ended": "",
    "card": {
-    "head": "2 admin changes proposed",
+    "head": "4 admin changes proposed",
     "what": "",
-    "line": "2 have a warning · expires in 6 days",
+    "line": "3 have a warning · expires in 6 days",
     "glyph": "shield",
     "tone": "warn",
     "waits": true,
@@ -13397,6 +13419,34 @@
        "text": "it runs what the version tags hold now, and its later versions as they are published"
       }
      ],
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     }
+    },
+    {
+     "tag": "follow",
+     "tickable": true,
+     "warnings": [
+      {
+       "tag": "CODE",
+       "icon": "code",
+       "text": "it runs that repository's code, and its later versions as they are published"
+      }
+     ],
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     }
+    },
+    {
+     "tag": "stop following",
+     "tickable": true,
+     "warnings": [],
      "result": {
       "word": "",
       "icon": "",
@@ -15138,8 +15188,8 @@
    {
     "kind": "changeset",
     "id": "cs_import",
-    "title": "2 admin changes proposed",
-    "note": "2 have a warning · expires in 6 days"
+    "title": "4 admin changes proposed",
+    "note": "3 have a warning · expires in 6 days"
    },
    {
     "kind": "request",

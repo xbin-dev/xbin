@@ -438,7 +438,7 @@ export const STANDING_NOTE = 'Starting a tile agent, creating a tile and reading
 // ---- change sets -------------------------------------------------------------------------
 
 const KIND_TAG = { 'grant.add': 'grant', 'grant.revoke': 'grant', 'binding.set': 'binding', 'binding.remove': 'binding', 'org.share': 'org share', 'limits.set': 'limit',
-  'tile.create': 'new tile', 'agent.start': 'tile agent', 'builtin.update': 'update', 'tile.import': 'import', 'import.update': 'update', 'import.settings': 'settings' };
+  'tile.create': 'new tile', 'agent.start': 'tile agent', 'builtin.update': 'update', 'tile.import': 'import', 'import.update': 'update', 'import.settings': 'settings', 'import.attach': 'follow', 'import.detach': 'stop following' };
 /** kindTag(kind): "grant" · "binding" · "org share" · "limit". */
 export const kindTag = (kind) => KIND_TAG[kind] || String(kind || '').split('.')[0];
 

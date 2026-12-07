@@ -13,11 +13,11 @@ import Foundation
 public enum PlanWords {
     /// The kinds this app knows how to show.
     public static let kinds = ["grant.add", "grant.revoke", "binding.set", "binding.remove", "org.share", "limits.set", "tile.create", "agent.start", "access.set", "builtin.update",
-                               "tile.import", "import.update", "import.settings"]
+                               "tile.import", "import.update", "import.settings", "import.attach", "import.detach"]
     /// The kinds newer than the eight every app knows: an apply names the
     /// ones it shows for what they are (`knows`), and xbind applies a line
     /// of such a kind only then (D246; imported tiles D291).
-    public static let newerKinds = ["access.set", "builtin.update", "tile.import", "import.update", "import.settings"]
+    public static let newerKinds = ["access.set", "builtin.update", "tile.import", "import.update", "import.settings", "import.attach", "import.detach"]
     public static func knownKind(_ kind: String) -> Bool { kinds.contains(kind) }
 
     /// What stands between a line and its tick.
@@ -72,10 +72,10 @@ public enum PlanWords {
     /// plan when they carry no warning (D279; agent-plan-words.js
     /// ADMIN_TICKED).
     public static let adminTicked = ["binding.set", "binding.remove"]
-    /// The kinds that never start ticked, whatever they carry: an import
-    /// runs code from outside that the agent chose (D291; agent-plan-words.js
-    /// NEVER_TICKED).
-    public static let neverTicked = ["tile.import"]
+    /// The kinds that never start ticked, whatever they carry: an import,
+    /// and a tile made to follow a repository, run code from outside that
+    /// the agent chose (D291; agent-plan-words.js NEVER_TICKED).
+    public static let neverTicked = ["tile.import", "import.attach"]
 
     /// The lines ticked when the review opens: never one with a warning,
     /// one that can't be ticked, or one whose needed line isn't ticked —

@@ -19,14 +19,14 @@ const items = (cs) => (cs && cs.items) || [];
 
 /** PLAN_KINDS: the kinds this chrome knows how to show. A line of any other kind is shown, and can't be ticked. */
 export const PLAN_KINDS = Object.freeze(['grant.add', 'grant.revoke', 'binding.set', 'binding.remove', 'org.share', 'limits.set', 'tile.create', 'agent.start', 'access.set', 'builtin.update',
-  'tile.import', 'import.update', 'import.settings']);
+  'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach']);
 export const knownKind = (kind) => PLAN_KINDS.includes(kind);
 /**
  * NEWER_KINDS: the kinds newer than the eight every client knows that this
  * chrome draws for what they are — an Apply names them (`knows`), and xbind
  * applies a line of one only then (D246, D248; imported tiles D291).
  */
-export const NEWER_KINDS = Object.freeze(['access.set', 'builtin.update', 'tile.import', 'import.update', 'import.settings']);
+export const NEWER_KINDS = Object.freeze(['access.set', 'builtin.update', 'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach']);
 
 /**
  * lineState(item): what stands between a line and its tick — 'ok'
@@ -84,11 +84,11 @@ export function canTick(cs, ticks, item) {
 export const ADMIN_TICKED = Object.freeze(['binding.set', 'binding.remove']);
 /**
  * NEVER_TICKED: the kinds that never start ticked, whatever they carry — an
- * import runs code from outside that the agent chose (D291): xbind always
- * warns it, and a client that failed to read the warning still leaves the
- * tick to the person.
+ * import, and a tile made to follow a repository, run code from outside
+ * that the agent chose (D291): xbind always warns them, and a client that
+ * failed to read the warning still leaves the tick to the person.
  */
-export const NEVER_TICKED = Object.freeze(['tile.import']);
+export const NEVER_TICKED = Object.freeze(['tile.import', 'import.attach']);
 export function planTicks(cs) {
   const ticks = [], asked = !!(cs && cs.from);
   for (const it of items(cs)) {

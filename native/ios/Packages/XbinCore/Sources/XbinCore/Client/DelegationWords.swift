@@ -820,6 +820,8 @@ public enum DelegationWords {
         case "tile.import": return "import"
         case "import.update": return "update"
         case "import.settings": return "settings"
+        case "import.attach": return "follow"
+        case "import.detach": return "stop following"
         default: return kind.split(separator: ".").first.map(String.init) ?? ""
         }
     }
