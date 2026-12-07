@@ -25,7 +25,8 @@
  * didn't see. Refusals are xbind's sentences, under the field; a 429 or a
  * 503 is asked again by itself once its time has passed (the look-up and
  * the dry run alike); under a refusal of a private host a workspace admin
- * reads where they allow them.
+ * gets one button, Allow imports from <host>, which adds the host to the
+ * workspace's list and looks again (D295).
  *
  * Events (bubbling, composed): `bx-import-followed` {deploy, item} once
  * xbind took the act (item null while a backend's deploy runs: its
@@ -74,6 +75,8 @@ export class BxImportFollow extends LitElement {
     _moved: { state: true },   // the version shown before the repository moved on (409 moved): '' none
     _admin: { state: true },   // the viewer is a workspace admin
     _canOpen: { state: true }, // this shell opens the admin console at a place (bx-open-tile)
+    _allowing: { state: true }, // the host the admin's one click is allowing ('' none)
+    _allowErr: { state: true }, // why it wasn't allowed
   };
 
   static styles = [BxDialog.styles, codeCss, css`
@@ -123,6 +126,7 @@ export class BxImportFollow extends LitElement {
     this._text = ''; this._look = { state: 'idle' }; this._answer = null; this._follow = ''; this._dry = null; this._dryErr = '';
     this._diff = null; this._busy = 0; this._err = ''; this._gen = 0; this._defaults = undefined;
     this._again = 0; this._moved = ''; this._admin = false; this._canOpen = false; this._dryCtl = null; this._dryTimer = 0;
+    this._dryAt = null; this._errAt = null; this._allowing = ''; this._allowErr = '';
     this._lookup = new M.Lookup({ get: (t, ref, signal) => this._resolve(t, ref, signal), onState: (st) => this._state(st) });
     this._onKey = (e) => { if (e.key === 'Escape' && this.open) { e.stopPropagation(); this._close(); } };
   }
@@ -187,7 +191,7 @@ export class BxImportFollow extends LitElement {
     if (gen !== this._gen) return;
     this._dryCtl = null;
     if (r.error) {
-      this._dry = null; this._dryErr = r.error;
+      this._dry = null; this._dryErr = r.error; this._dryAt = r.body || null;
       // xbind asks for fewer look-ups, or is busy: asked again by itself once its time has passed
       const wait = M.waitOf(r);
       if (wait) {
@@ -202,7 +206,7 @@ export class BxImportFollow extends LitElement {
 
   _input(e) {
     this._text = e.target.value;
-    this._err = '';
+    this._err = ''; this._allowErr = '';
     if (this._answer && this._answer.text !== this._text.trim()) { this._answer = null; this._dry = null; this._dryErr = ''; this._diff = null; this._moved = ''; this._stopDry(); this._gen++; }
     if (this._look.state === 'error') this._look = { state: 'idle' };
     // a paste (or a drop) asks at once; typing after a pause
@@ -261,7 +265,7 @@ export class BxImportFollow extends LitElement {
         this._lookup.now(a.text, M.refOf(this._follow));
         return;
       }
-      this._err = r.error;
+      this._err = r.error; this._errAt = r.body || null;
       // what main runs moved since the dry run: ask again, so what is shown is what follows
       if (r.status === 409 && /seq|expect|changed since/i.test(r.error)) this._dryRun();
       return;
@@ -270,13 +274,33 @@ export class BxImportFollow extends LitElement {
     this._close();
   }
 
-  // under a refusal of a private host, for a workspace admin: where they allow them
-  // (and the admin console opened there, when this shell does that)
-  _privateHost(text) {
-    const line = M.adminLine(text, this._admin);
+  // under a refusal of a private host, for a workspace admin: one button
+  // that allows the host and looks again (D295); under a sentence of an
+  // xbind before it, where they allow private hosts (and the admin console
+  // opened there, when this shell does that). s: the look-up's state, or a
+  // refusal's sentence and its answer.
+  _refused(s) {
+    const host = M.hostToAllow(s, this._admin);
+    if (host) {
+      const busy = this._allowing === host;
+      return html`<div class="after" data-allow-host=${host}><button type="button" data-act="allow-host" ?disabled=${busy || !!this._busy}
+          @click=${() => this._allow(host)}>${busy ? M.ALLOW_HOSTS.allowing(host) : M.ALLOW_HOSTS.button(host)}</button>
+        ${this._allowErr ? html`<div role="alert" data-allow-error>${this._allowErr}</div>` : nothing}</div>`;
+    }
+    const line = M.adminLine(s?.error, this._admin);
     if (!line) return nothing;
     return html`<div class="after" data-admin-line>${line}
       ${this._canOpen ? html`<div><button type="button" data-act="open-admin" @click=${() => this._openAdmin()}>${M.PRIVATE_HOSTS.open}</button></div>` : nothing}</div>`;
+  }
+  // the one click: the host on the workspace's list, then the look-up (and its dry run) again
+  async _allow(host) {
+    if (this._allowing) return;
+    this._allowing = host; this._allowErr = '';
+    const r = await M.allowHost(host);
+    this._allowing = '';
+    if (!r.ok) { this._allowErr = M.ALLOW_HOSTS.failed(r.error); return; }
+    this._err = ''; this._errAt = null; this._dryErr = ''; this._dryAt = null;
+    this._lookup.now(this._text.trim(), this._answer ? M.refOf(this._follow) : '');
   }
   _openAdmin() {
     const ev = new CustomEvent('bx-open-tile', { cancelable: true, detail: { tile: M.PRIVATE_HOSTS.tile, at: M.PRIVATE_HOSTS.at } });
@@ -307,7 +331,7 @@ export class BxImportFollow extends LitElement {
   _what() {
     if (!this._found) return nothing;
     if (this._dryErr) return html`<p class="err" role="alert" data-attach-error>${this._dryErr.split('\n').filter(Boolean).map((l) => html`<span class="l"><bx-icon name="error"></bx-icon><span>${l}</span></span>`)}</p>
-      ${this._again ? html`<p class="after" data-retry>${M.retryLine(this._again)}</p>` : nothing}${this._privateHost(this._dryErr)}`;
+      ${this._again ? html`<p class="after" data-retry>${M.retryLine(this._again)}</p>` : nothing}${this._refused({ ...(this._dryAt || {}), error: this._dryErr })}`;
     if (this._dry === 'busy' || !this._dry) return html`<div class="what"><h4>${M.FOLLOW.heading}</h4><span class="muted"><bx-icon name="wait"></bx-icon> ${M.FOLLOW.checking}</span></div>`;
     const c = M.attachChanges(this._dry), dv = this._diff;
     return html`<div class="what" data-what-changes>
@@ -336,10 +360,10 @@ export class BxImportFollow extends LitElement {
         </div>
         <p class="hint" id="src-hint">${HINT}</p>
         ${lines.length ? html`<p class="err" role="alert" data-lookup-error>${lines.map((l) => html`<span class="l"><bx-icon name="error"></bx-icon><span>${l}</span></span>`)}</p>
-          ${look.retryIn ? html`<p class="after" data-retry>${M.retryLine(look.retryIn)}</p>` : nothing}${this._privateHost(look.error)}` : this._card()}
+          ${look.retryIn ? html`<p class="after" data-retry>${M.retryLine(look.retryIn)}</p>` : nothing}${this._refused(look)}` : this._card()}
         ${this._what()}
         ${this._found ? html`<p class="msg upd">${M.createSentence(this._defaults === undefined ? null : this._defaults, M.followOf(this._follow))}</p>` : nothing}
-        ${this._err ? html`<p class="err" role="alert" data-follow-error><span class="l"><bx-icon name="error"></bx-icon><span>${this._err}</span></span></p>${this._privateHost(this._err)}` : nothing}
+        ${this._err ? html`<p class="err" role="alert" data-follow-error><span class="l"><bx-icon name="error"></bx-icon><span>${this._err}</span></span></p>${this._refused({ ...(this._errAt || {}), error: this._err })}` : nothing}
         <div class="btns">
           <button type="button" ?disabled=${busy} @click=${() => this._close()}>Cancel</button>
           <button type="button" class="primary" data-act="follow" ?disabled=${!this._ready || busy} @click=${() => this._go()}>${label}</button>
@@ -359,6 +383,7 @@ export class BxImportFollow extends LitElement {
           changes: d ? M.attachChanges(d).lines : [], same: d ? d.same : undefined, changed: d?.changed ?? null,
           version: a ? M.versionText(a.version) : '', moved: el._moved ? M.movedLine(el._moved, M.versionText(a?.version)) : '',
           retry: el._look.retryIn || el._again || 0, adminLine: M.adminLine(el._look.error || el._dryErr || el._err, el._admin),
+          allowHost: M.hostToAllow(el._look, el._admin) || M.hostToAllow({ ...(el._dryAt || {}), error: el._dryErr }, el._admin) || M.hostToAllow({ ...(el._errAt || {}), error: el._err }, el._admin),
           diff: el._diff && el._diff !== 'busy' ? { files: el._diff.stats?.files ?? null, error: el._diff.error || '' } : null, error: el._err || '', busy: !!el._busy };
       },
       setFollow: (v) => el._followChanged(v),

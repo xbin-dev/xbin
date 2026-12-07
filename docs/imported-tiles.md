@@ -486,17 +486,25 @@ address.
 
 ## Which hosts
 
-**Imported tiles are fetched from public hosts.** xbind dials a source for
-whoever may own a tile, and again every day by itself, from where the
-daemon runs. So, unless a workspace admin says otherwise:
+**Imported tiles are fetched from public hosts, over encrypted transports.**
+xbind dials a source for whoever may own a tile, and again every day by
+itself, from where the daemon runs. So, unless a workspace admin allows the
+host:
 
 - an `https://`, `http://` or `git://` source whose host is the server
   itself or inside its network — `localhost`, `10.…`, `172.16–31.…`,
   `192.168.…`, `169.254.…` (a cloud's metadata address), their IPv6 kin —
   is refused before anything is dialed: `gitlab.internal (10.1.2.3) is
   inside this server's own network. Imports are fetched from public hosts:
-  a workspace admin can allow private hosts for imports (the workspace
-  setting imports.privateHosts).`
+  a workspace admin can allow imports from gitlab.internal (the workspace
+  setting imports.allowHosts).`
+- an `http://` or `git://` source is refused on a public host too: nothing
+  is encrypted on the way, so anyone on the path could swap the code xbind
+  then runs. As Go does (the list below is what Go calls `GOINSECURE`):
+  `http://git.example.com/acme/tiles isn't encrypted: anyone on the way to
+  git.example.com could swap the code xbind then runs. Use
+  https://git.example.com/acme/tiles, or a workspace admin can allow
+  git.example.com as it is (the workspace setting imports.allowHosts).`
 - an `ssh` source is fetched with the daemon's own key from the hosts that
   key was given to — an admin's provisioning — and is refused only when its
   host is the server itself.
@@ -507,34 +515,62 @@ daemon runs. So, unless a workspace admin says otherwise:
 - what the far end says is not shown: a server's own message (git prints
   it as `remote: …`) is left out of every sentence and every record.
 
-**To import from a host on your own network**, an admin turns on **Allow
-imports from private hosts** in the admin console, under workspace →
-settings → **Imported tiles** — or sets the workspace setting
-`imports.privateHosts` (`GET /api/xbin/workspace-settings` shows it only
-while it is on):
+**To import from a host on your own network**, a workspace admin allows
+that host:
+
+- in the dialog that refused it: an admin sees one button, **Allow imports
+  from &lt;host&gt;**, which puts the host on the list and looks again;
+  anyone else reads the sentence, which says who can;
+- in the admin console, under workspace → settings → **Imported tiles** →
+  **Private hosts imports may reach**: the list, each host with Remove, and
+  a field with Add;
+- with `bx import hosts add <host>` (`bx import hosts` lists them, `bx
+  import hosts remove <host>` takes one off);
+- or with the workspace setting `imports.allowHosts`, which a write
+  replaces whole (`[]` clears it) and `GET /api/xbin/workspace-settings`
+  shows to admins while it has entries:
 
 ```sh
 curl -s -H "Authorization: Bearer $XBIN_TOKEN" -X PUT "$XBIN_URL/api/xbin/workspace-settings" \
-     -d '{"imports":{"privateHosts":true}}'
+     -d '{"imports":{"allowHosts":["git.corp.example","*.lan.example","10.0.0.0/8"]}}'
 ```
 
-It applies to every import of the workspace, at once; turning it off again
-makes the daily check of an import from such a host fail with the sentence
-above (the tile keeps running what it runs). Where the shell or a tile's
-window shows that sentence to a workspace admin, it adds where the switch
-is, with a button that opens the admin console there; anyone else reads
-the sentence alone.
+An entry is one of, at most 64:
+
+| Entry | Allows |
+|---|---|
+| `git.corp.example` | a source whose host is typed so (any case, any port) — not the names under it, and not another name that has the same address |
+| `*.corp.example` | the names under `corp.example`, not `corp.example` itself |
+| `10.0.0.5`, `fd00::5` | a source typed with that address, and a name whose every address is one listed |
+| `10.0.0.0/8`, `fd00::/8` | a source typed with an address in the range, and a name whose every address is in a listed range or address |
+
+An allowed host is fetched on the server's own network, whatever its
+addresses, and over http and git:// too: listing it is the admin's word that
+the host is theirs. Under the list, **Allow every private host** (the
+setting `imports.privateHosts`) allows, at once, every host that has an
+address inside the server's network, over http and git:// too — and
+nothing else: a public host is still fetched over https or ssh only. Both
+apply at once to every import of the workspace, and so does taking a host
+off: the daily check of an import from it then fails with the sentence
+above (the tile keeps running what it runs).
+
+**The Tile Manager's "from git"** (`GET /git/remote-info`, `POST
+/git/import`) follows the same host rule since 2026-12-07: a repository on
+the server's own network is refused there too, with the same sentence,
+until an admin allows its host. It still takes `http://` and `git://`
+addresses ([the migration note](/docs/changes/2026-12-07-git-private-hosts.md)).
 
 How strong the default is depends on how xbind runs. With `--isolate`, the
-git that talks to an https, http or git source runs in a sandbox whose only
-way out is xbind's relay, which connects to public addresses alone,
-whatever a name resolves to at that moment. Without `--isolate` there is no
-sandbox: xbind resolves the host first and refuses it when any of its
-addresses isn't public, and that is all — a name that answers differently a
-moment later gets through. Run xbind isolated where this matters.
-
-The Tile Manager's older one-time clone (`POST /git/import`, `GET
-/git/remote-info`) is unchanged: it reaches whatever the server reaches.
+git that talks to an https, http or git source of a host that isn't
+allowed runs in a sandbox whose only way out is xbind's relay, which
+connects to public addresses alone, whatever a name resolves to at that
+moment. Without `--isolate` there is no sandbox: xbind resolves the host
+first and refuses it when any of its addresses isn't public, and that is
+all — a name that answers differently a moment later gets through. Run
+xbind isolated where this matters. A name allowed for its addresses (an
+address or range entry) is checked the same way, when xbind looks, with or
+without `--isolate`: its git runs on the server's network and resolves the
+name again. An allowed name is trusted whatever it resolves to.
 
 ## Backups, removal and other xbinds
 

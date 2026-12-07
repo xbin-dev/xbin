@@ -45,12 +45,12 @@ func TestRemoteInfoBound(t *testing.T) {
 	}
 	defer func(n int) { remoteInfoMax = n }(remoteInfoMax)
 	remoteInfoMax = 4 << 10 // HEAD and two tags fit; the 2000 other refs (100 KiB) never would
-	branch, tags, err := remoteInfo(context.Background(), repo)
+	branch, tags, err := remoteInfo(context.Background(), repo, confine.NetHost)
 	if err != nil || branch != "trunk" || !slices.Equal(tags, []string{"v1.10.0", "v1.0.0"}) {
 		t.Fatalf("remote info: %q %q %v; want trunk, [v1.10.0 v1.0.0]", branch, tags, err)
 	}
 	remoteInfoMax = 100
-	if _, tags, err := remoteInfo(context.Background(), repo); !errors.Is(err, confine.ErrOutputCap) || tags != nil {
+	if _, tags, err := remoteInfo(context.Background(), repo, confine.NetHost); !errors.Is(err, confine.ErrOutputCap) || tags != nil {
 		t.Fatalf("tags over the bound: %q %v; want the bound's error and no list", tags, err)
 	}
 }

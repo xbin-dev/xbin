@@ -78,6 +78,10 @@ export const importsRequest = (state, patch) => ({ path: '/workspace-settings', 
 // only when true. privateHostsRequest(on): the PUT of the switch, that key alone.
 export const privateHostsOf = (v) => !!(v && typeof v === 'object' && v.privateHosts === true);
 export const privateHostsRequest = (on) => ({ path: '/workspace-settings', body: { imports: { privateHosts: !!on } } });
+// The hosts imports may reach whatever their addresses (D295):
+// imports.allowHosts, which GET shows an admin while it has entries — the
+// list written whole by import-model.js hostsBody, that key alone.
+export const allowHostsOf = (v) => (v && typeof v === 'object' && Array.isArray(v.allowHosts) ? v.allowHosts.filter((h) => typeof h === 'string') : []);
 
 /**
  * loadSettings(call) — call(path) answers {status, ok, body} for GET
@@ -89,7 +93,9 @@ export const privateHostsRequest = (on) => ({ path: '/workspace-settings', body:
 export async function loadSettings(call) {
   const out = { values: {}, errors: {}, groups: {}, legacy: false, imports: null };
   const s = await call('/workspace-settings');
-  if (s.ok && s.body && typeof s.body.imports === 'object' && s.body.imports) out.imports = { ...importDefaults(s.body.imports), privateHosts: privateHostsOf(s.body.imports) };
+  if (s.ok && s.body && typeof s.body.imports === 'object' && s.body.imports) {
+    out.imports = { ...importDefaults(s.body.imports), privateHosts: privateHostsOf(s.body.imports), allowHosts: allowHostsOf(s.body.imports) };
+  }
   if (s.ok) {
     out.groups.terminals = { state: 'ok' };
     out.values.baseAutoUpdate = !!s.body?.baseAutoUpdate;

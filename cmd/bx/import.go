@@ -45,7 +45,7 @@ const importUsage = `  bx import <source> [as <path>] [--follow branch:<name>|ta
                                         (shows what changes first)
                                         Changing commands ask first (--yes without a
                                         terminal) and take --dry-run; all take --json
-` + importUpstreamUsage
+` + importHostsUsage + importUpstreamUsage
 
 // importSubUsage is each subcommand's usage line ("" is the import itself).
 var importSubUsage = map[string]string{
@@ -59,6 +59,7 @@ var importSubUsage = map[string]string{
 	"set":    "bx import set [<tile>] [--follow branch:<name>|tags|pin:<ref>] [--notify|--auto|--default] [--wait <duration>] [--dry-run] [--yes] [--json] [--no-wait]",
 	"detach": "bx import detach [<tile>] [--dry-run] [--yes] [--json]",
 	"attach": "bx import attach <source> [<tile>] [--follow branch:<name>|tags|pin:<ref>] [--notify|--auto] [--wait <duration>] [--dry-run] [--yes] [--json] [--no-wait]",
+	"hosts":  "bx import hosts [add|remove <host>] [--json]",
 }
 
 // importFlags are the flags each subcommand takes.
@@ -73,6 +74,7 @@ var importFlags = map[string][]string{
 	"set":    {"--follow", "--notify", "--auto", "--default", "--wait", "--yes", "--dry-run", "--json", "--no-wait"},
 	"detach": {"--yes", "--dry-run", "--json"},
 	"attach": {"--follow", "--notify", "--auto", "--wait", "--yes", "--dry-run", "--json", "--no-wait"},
+	"hosts":  {"--json"},
 }
 
 func init() {
@@ -149,6 +151,8 @@ func runImport(args []string) error {
 		return importDetach(a)
 	case "attach":
 		return importAttach(a)
+	case "hosts":
+		return importHosts(a)
 	}
 	return importSource(a)
 }
@@ -173,7 +177,7 @@ var (
 	imBoolFlags  = map[string]bool{"--notify": true, "--auto": true, "--default": true, "--yes": true,
 		"--dry-run": true, "--json": true, "--no-wait": true}
 	imSubs = map[string]bool{"ls": true, "status": true, "check": true, "update": true, "hold": true,
-		"resume": true, "set": true, "detach": true, "attach": true}
+		"resume": true, "set": true, "detach": true, "attach": true, "hosts": true}
 )
 
 func (a imArgs) cmd() string { return strings.TrimSpace("import " + a.sub) }

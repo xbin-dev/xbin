@@ -221,8 +221,22 @@ GET    /workspace-settings        authenticated; the partitioned tiles'
                                    fetched from public hosts unless an
                                    admin sets it — a source whose host is
                                    this server or inside its network is
-                                   then refused, naming this setting
-                                   (imported-tiles.md §Which hosts).
+                                   then refused, naming the setting below
+                                   (imported-tiles.md §Which hosts). And
+                                   allowHosts (D295): the hosts imports may
+                                   reach whatever their addresses, and over
+                                   http or git:// too — each a host name
+                                   ("git.corp.example", that name alone), a
+                                   wildcard ("*.corp.example", the names
+                                   under it), an IP address or a CIDR range
+                                   ("10.0.0.0/8"), at most 64, in one form
+                                   (lower case, ASCII, a range masked);
+                                   shown to admins alone, while it has
+                                   entries (it names hosts of the server's
+                                   own network). A list that can't be read
+                                   reads as empty, with its reason in
+                                   errors.imports (imports takes its
+                                   fail-safe value).
                                    errors: {key: why} for each setting xbind
                                    can't read (the file not a JSON object, a
                                    value not true or false, a partitioned
@@ -241,11 +255,16 @@ GET    /workspace-settings        authenticated; the partitioned tiles'
 PUT    /workspace-settings        admin. {baseAutoUpdate?, partitionConsent?,
                                    credentialResetConfirm?: bool, imports?:
                                    {mode?, wait?, every?, privateHosts?:
-                                   bool}}: each present key
+                                   bool, allowHosts?: [host]}}: each present key
                                    replaces its setting (imports: each field
                                    it names; mode "auto" or "notify", wait
                                    0s to 720h, every 1h to 720h,
-                                   privateHosts true or false), an absent
+                                   privateHosts true or false, allowHosts
+                                   the whole list — [] clears it; an entry
+                                   that isn't a host, a wildcard, an
+                                   address or a range is 400 with a
+                                   sentence naming it, "git.corp.example:22"
+                                   names a port: name the host alone…), an absent
                                    one is left alone; an unknown key, a
                                    value out of its bounds (the error says
                                    which) or no key is 400 → the full view;

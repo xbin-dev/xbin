@@ -145,6 +145,19 @@ GET    /git/remote-info            xbin:writer. ?url=<git-url> → {defaultBranc
                                    navigation, and for a cookie session
                                    whose request isn't this workspace's own
                                    page's fetch; 429 rate-limited; 503 busy.
+                                   Since D295 it reaches the hosts imports
+                                   reach (imports.md, *Routes that dial*):
+                                   a host that is this server or inside its
+                                   network, and that a workspace admin
+                                   didn't allow (imports.allowHosts,
+                                   imports.privateHosts), is refused before
+                                   anything is dialed — 502 {error, refusal:
+                                   "unreachable", marker: "private-host",
+                                   host}, the imports' sentence; under
+                                   --isolate a host that isn't allowed is
+                                   reached through the relay (public
+                                   addresses alone). It still takes http://
+                                   and git:// addresses.
 POST   /git/import                 same authority as /create on the
                                    resolved path. body {url, path?, ref?,
                                    owner?} — clone a
@@ -161,7 +174,14 @@ POST   /git/import                 same authority as /create on the
                                    exists" for anything there, 409 "can't
                                    import to <path>: a symbolic link or a
                                    file is on the way to it …" before any
-                                   git runs.
+                                   git runs. The host rule of GET
+                                   /git/remote-info (D295) holds before the
+                                   path is made: 502 {error, refusal:
+                                   "unreachable", marker: "private-host",
+                                   host} and nothing made; the clone runs
+                                   through the relay under --isolate for a
+                                   host that isn't allowed. http:// and
+                                   git:// are still taken.
 
 Cross-tile change proposals ("code PRs", docs/bx.md §code pr). READ visibility
 on the target is the whole gate (read = suggest, D48): admins; the target's

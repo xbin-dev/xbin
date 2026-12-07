@@ -6,6 +6,7 @@ package imports
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/deployments"
@@ -19,12 +20,15 @@ import (
 // check's) — unless an act changed the import since (acted): then the
 // request is a check of its own. → the item after it, and the deploy an update started (0:
 // none). A check that couldn't reach the source is no error: the item's
-// check.error says why.
+// check.error says why. Nor is an answer shared once the hosts imports may
+// reach changed (D295): allowing the host a check was refused for is what
+// makes the next one different.
 func (s *Service) Check(ctx context.Context, tile string, install bool) (Item, int64, error) {
 	return s.check(ctx, tile, install, By)
 }
 
 func (s *Service) check(ctx context.Context, tile string, install bool, by string) (Item, int64, error) {
+	reach := s.reachKey()
 	s.mu.Lock()
 	tr := s.runLocked(tile)
 	for {
@@ -36,13 +40,13 @@ func (s *Service) check(ctx context.Context, tile string, install bool, by strin
 				return Item{}, 0, ctx.Err()
 			}
 			s.mu.Lock()
-			if !f.stale && (f.install || !install) {
+			if !f.stale && (f.install || !install) && f.reach == reach {
 				s.mu.Unlock()
 				return s.shared(tile, f)
 			}
 			continue
 		}
-		if f := tr.last; f != nil && (f.install || !install) {
+		if f := tr.last; f != nil && (f.install || !install) && f.reach == reach {
 			if age := s.clock.Now().Sub(f.ended); age >= 0 && age < shareFor {
 				s.mu.Unlock()
 				return s.shared(tile, f)
@@ -50,7 +54,7 @@ func (s *Service) check(ctx context.Context, tile string, install bool, by strin
 		}
 		break
 	}
-	f := &flight{install: install, done: make(chan struct{})}
+	f := &flight{install: install, reach: reach, done: make(chan struct{})}
 	tr.checking = f
 	s.jobs++
 	s.wg.Add(1)
@@ -67,6 +71,14 @@ func (s *Service) check(ctx context.Context, tile string, install bool, by strin
 	defer stop()
 	f.item, f.deploy, f.err = s.runCheck(ctx, tile, install, by)
 	return f.item, f.deploy, f.err
+}
+
+// reachKey is the hosts imports may reach now, as the workspace settings
+// say (imports.privateHosts, imports.allowHosts): what a check's answer
+// depends on beside the repository.
+func (s *Service) reachKey() string {
+	d := s.cfg.Settings.ImportDefaults()
+	return fmt.Sprint(d.AllowsPrivateHosts(), d.AllowedHosts())
 }
 
 // shared is another check's answer for a request that came while it ran or
@@ -310,7 +322,7 @@ func (s *Service) installClaimed(ctx context.Context, it deployments.ImportedTil
 			st.Check.Error = "couldn't fetch " + Version(e.Commit, e.Tag) + ": " + why
 			return true
 		})
-		return 0, refuse("unreachable", "%s couldn't be fetched: %s. It is tried again %s.", Version(e.Commit, e.Tag), trimStop(why), inWords(now, next))
+		return 0, refuseUnreachable(err, "%s couldn't be fetched: %s. It is tried again %s.", Version(e.Commit, e.Tag), trimStop(why), inWords(now, next))
 	}
 	if f.Tag == "" {
 		f.Tag = e.Tag

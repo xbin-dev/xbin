@@ -58,10 +58,11 @@ func remoteSentence(src gitsrc.Source, err error) string {
 		return fmt.Sprintf("couldn't reach %s: it didn't answer in time", host)
 	case errors.Is(err, context.Canceled):
 		return "the check was stopped (xbind is stopping)"
-	case errors.Is(err, gitsrc.ErrUnpublished), errors.Is(err, gitsrc.ErrPrivateHost), errors.Is(err, gitsrc.ErrTooLarge):
+	case errors.Is(err, gitsrc.ErrUnpublished), errors.Is(err, gitsrc.ErrPrivateHost), errors.Is(err, gitsrc.ErrInsecure), errors.Is(err, gitsrc.ErrTooLarge):
 		// gitsrc's own sentence says what happened and what to do: a commit
-		// that isn't published, a host that isn't public (and the setting
-		// that allows it), a version larger than a tile may be
+		// that isn't published, a host that isn't public or an address that
+		// isn't encrypted (and the setting that allows it), a version larger
+		// than a tile may be
 		return firstLine(err.Error())
 	case errors.Is(err, gitsrc.ErrNoRef):
 		return fmt.Sprintf("%s has no %s any more: %s", src.Spec, followWords(src.Follow), firstLine(err.Error()))
@@ -141,10 +142,25 @@ func hostless(err error) error {
 type ActError struct {
 	Refusal string // "not-imported", "pinned", "held", "busy", "moved", "unknown-version", "up-to-date", "invalid", "review"
 	Text    string
+	// Host is set when the source was refused for its host before anything
+	// was dialed (D295): its marker and the host, which the route answers
+	// beside the sentence.
+	Host *gitsrc.HostRefusal
 }
 
 func (e *ActError) Error() string { return e.Text }
 
 func refuse(refusal, format string, args ...any) error {
 	return &ActError{Refusal: refusal, Text: fmt.Sprintf(format, args...)}
+}
+
+// refuseUnreachable refuses an act whose source couldn't be talked to (err the
+// source's): the sentence, and the host's refusal when that is why.
+func refuseUnreachable(err error, format string, args ...any) error {
+	e := &ActError{Refusal: "unreachable", Text: fmt.Sprintf(format, args...)}
+	var h *gitsrc.HostRefusal
+	if errors.As(err, &h) {
+		e.Host = h
+	}
+	return e
 }

@@ -108,12 +108,18 @@ func (b *Broker) registerImports(srv *server.Server) {
 // The built-in update policy, when no checker says the workspace's.
 var builtinImportDefaults = map[string]string{"mode": deployments.ImportAuto, "wait": "0s", "every": "24h"}
 
-// importRefusal answers a refusal of the imports routes: the sentence, and
-// the word a client acts on.
-func importRefusal(w http.ResponseWriter, status int, refusal, msg string) {
+// importRefusal answers a refusal of the imports routes: the sentence, the
+// word a client acts on, and what more says of it (a refused host's marker,
+// gitreach.go).
+func importRefusal(w http.ResponseWriter, status int, refusal, msg string, more ...map[string]any) {
 	out := map[string]any{"error": msg, "docs": importsDocs}
 	if refusal != "" {
 		out["refusal"] = refusal
+	}
+	for _, m := range more {
+		for k, v := range m {
+			out[k] = v
+		}
 	}
 	server.WriteJSON(w, status, out)
 }
@@ -165,7 +171,7 @@ func (b *Broker) mayImport(w http.ResponseWriter, r *http.Request, ownerAsk stri
 // wraps each with one for people) and the status its kind has.
 func sourceErr(w http.ResponseWriter, err error) {
 	status, refusal, msg := sourceRefusal(err)
-	importRefusal(w, status, refusal, msg)
+	importRefusal(w, status, refusal, msg, reachMore(err))
 }
 
 func sourceRefusal(err error) (status int, refusal, msg string) {
@@ -607,7 +613,7 @@ func (b *Broker) apiImportsCreate(w http.ResponseWriter, r *http.Request) {
 	fetched, err := b.ImportSource.Fetch(ctx, stage, src, res.Version.Commit)
 	if err != nil {
 		status, refusal, msg := sourceRefusal(err)
-		refuse(status, refusal, msg, nil)
+		refuse(status, refusal, msg, reachMore(err))
 		return
 	}
 	if fetched.Tag == "" {

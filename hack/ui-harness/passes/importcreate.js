@@ -41,7 +41,9 @@ const SEC = [
   ['files.example.org/acme/tiles', 'plain-files', 502, { refusal: 'unreachable', error: 'https://files.example.org/acme/tiles serves its repository as plain files, not through a git server: xbind doesn\'t import from such an address, because nothing there checks what is sent. Use the address of a git server for the repository (https or ssh).' }],
   ['github.com/acme/huge', 'too-large', 502, { refusal: 'unreachable', error: 'What https://github.com/acme/huge sends for this version is larger than a tile may be (4 GiB): it can\'t be imported.' }],
   ['github.com/acme/no-fetch-metadata', 'not-a-page-request', 403, { refusal: 'not-a-page-request', error: 'This look-up makes xbind dial a repository, so it answers only this workspace\'s own pages and tools with a credential of their own: this browser doesn\'t say where its requests come from (it sends no Sec-Fetch-Site). Use a current browser, or bx import.' }],
-  ['git.lan.example/acme/tiles', 'private-host', 502, { refusal: 'unreachable', error: 'git.lan.example (10.0.0.4) is inside this server\'s own network. Imports are fetched from public hosts: a workspace admin can allow private hosts for imports (the workspace setting imports.privateHosts).' }],
+  ['git.lan.example/acme/tiles', 'private-host', 502, { refusal: 'unreachable', marker: 'private-host', host: 'git.lan.example', error: 'git.lan.example (10.0.0.4) is inside this server\'s own network. Imports are fetched from public hosts: a workspace admin can allow imports from git.lan.example (the workspace setting imports.allowHosts).' }],
+  // D295: http to a host that isn't allowed, with the https address to use
+  ['http://git.example.invalid/acme/tiles', 'insecure', 502, { refusal: 'unreachable', marker: 'insecure', host: 'git.example.invalid', error: 'http://git.example.invalid/acme/tiles isn\'t encrypted: anyone on the way to git.example.invalid could swap the code xbind then runs. Use https://git.example.invalid/acme/tiles, or a workspace admin can allow git.example.invalid as it is (the workspace setting imports.allowHosts).' }],
 ];
 
 // the canvas menu's Create a new tile (▸ me when it has a submenu), from the shell's own item list
@@ -173,12 +175,13 @@ async function importCreate(browser) {
   }
   // D293: the routes' newer refusals, each sentence whole; a person reads nothing about an admin's switch
   const under = () => page.locator(IMP).evaluate((el) => { const r = el.shadowRoot, t = (s) => (r.querySelector(s)?.textContent || '').replace(/\s+/g, ' ').trim();
-    return { error: t('[data-lookup-error]'), retry: t('[data-retry]'), admin: t('[data-admin-line]'), found: !!r.querySelector('[data-found]') }; });
+    return { error: t('[data-lookup-error]'), retry: t('[data-retry]'), admin: t('[data-admin-line]'), allow: !!r.querySelector('[data-allow-host]'), found: !!r.querySelector('[data-found]') }; });
   for (const [text, name, , body] of SEC) {
     await paste(page, `${IMP} #src`, text);
     const e = await errorFor(new RegExp(body.error.slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     check(e.replace(/\s+/g, ' ').trim() === body.error, `${name}: the route's sentence, whole ("${e}")`);
-    check(!(await under()).admin, `${name}: no line about the admin's switch for a person`);
+    const u = await under();
+    check(!u.admin && !u.allow, `${name}: no line and no button about allowing the host for a person`);
     if (name === 'private-host' || name === 'plain-files') await ishot(page, `sec-create-${name}-${THEME}`, { fullPage: false });
   }
   await paste(page, `${IMP} #src`, 'github.com/acme/busy');

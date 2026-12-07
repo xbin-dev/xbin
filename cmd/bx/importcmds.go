@@ -15,7 +15,7 @@ import (
 // then the act names the path the dry run reported.
 func importSource(a imArgs) error {
 	if len(a.pos) == 0 {
-		return usageError("import", "name the repository to import, or a command: ls, status, check, update, hold, resume, set, detach, attach, upstream")
+		return usageError("import", "name the repository to import, or a command: ls, status, check, update, hold, resume, set, detach, attach, hosts, upstream")
 	}
 	src, err := a.source(a.pos[0])
 	if err != nil {

@@ -101,8 +101,10 @@ func TestGitLineDropsWhatTheFarEndWrote(t *testing.T) {
 // is this server itself, or inside its network — loopback, a private or
 // link-local range (a cloud's metadata address is one), the unspecified
 // address — is refused before anything is dialed, with a sentence that
-// names the workspace setting an admin flips to allow it; an ssh source
-// only when its host is the server itself. With the setting on, as before.
+// names the workspace setting an admin allows it with (imports.allowHosts
+// since D295); an ssh source only when its host is the server itself. With
+// imports.privateHosts on, as before. (git:// to a public host is D295's
+// rule 3: allow_test.go.)
 func TestPrivateHostsAreRefused(t *testing.T) {
 	t.Parallel()
 	var dialed atomic.Int32
@@ -165,7 +167,7 @@ func TestPrivateHostsAreRefused(t *testing.T) {
 			continue
 		}
 		if refused {
-			if len(nets) != 0 || !strings.Contains(err.Error(), "imports.privateHosts") || !errors.Is(err, ErrUnreachable) {
+			if len(nets) != 0 || !strings.Contains(err.Error(), "imports.allowHosts") || !errors.Is(err, ErrUnreachable) {
 				t.Errorf("%s: dialed %v times; %v", source, len(nets), err)
 			}
 		} else if len(nets) == 0 {
@@ -182,7 +184,6 @@ func TestPrivateHostsAreRefused(t *testing.T) {
 	r.isolated = func() bool { return true }
 	for source, want := range map[string]confine.Net{
 		"https://public.example/acme/x.git": confine.NetInternet,
-		"git://public.example/acme/x.git":   confine.NetInternet,
 		"git@public.example:acme/x.git":     confine.NetHost,
 	} {
 		nets = nil
