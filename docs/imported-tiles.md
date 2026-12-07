@@ -469,20 +469,99 @@ To follow the repository again later, make the tile follow it (**Follow a
 git repository…** in its Deploy panel, or `bx import attach <source>
 <tile>`): it keeps its path, data and grants.
 
-## Credentials
+## Private repositories
 
-xbind fetches with what the host has, as the Tile Manager's "from git" does:
+A public repository needs nothing. For a private one, xbind signs in with
+a **sign-in** the workspace keeps (D296) — or, as before, with what the
+account xbind runs as has:
 
-- an `https://` source is fetched without credentials: the repository must
-  be public, or readable from this host without a password;
-- an `ssh://` or `git@host:…` source is fetched with the SSH key of the
-  account xbind runs as (its `~/.ssh`, read-only, with its `known_hosts`).
-  For a private repository, add that host key to the repository as a
-  read-only deploy key.
+- **A token** — a user name and a token or password: a GitHub or GitLab
+  personal access token, a GitLab deploy token, a Bitbucket app password, a
+  Gitea or Forgejo token. git sends it as a password; an empty user name is
+  sent as `git`. It goes **over https only**, to the host it was made for
+  and nowhere else: never over `http://` or `git://` (anyone on the path
+  could read it), never to another host, never after a redirect.
+- **An ssh key xbind makes.** You add its public half at the host — as a
+  read-only deploy key of the repository, or as a key of a user (a machine
+  user) that can read it. xbind shows the host's own keys when it makes the
+  sign-in, so you can compare them with the ones the host publishes, and
+  trusts those from then on.
 
-Nothing is stored in the workspace, and an address with a password in it is
-refused: put the credential in the host's git configuration, never in the
-address.
+**Who can use one — three scopes.**
+
+- **The workspace's** (an admin makes it) is for a host and, optionally, a
+  path under it — `github.com`, `github.com/acme`, `github.com/acme/tiles` —
+  matched by whole path parts, the longest one winning. Every import whose
+  repository is under it uses it: **anyone who may import a tile can import
+  from what it reaches**, so make it as narrow as the repositories people
+  should import from.
+- **A tile's** (whoever may change that tile's import settings makes it) is
+  used for that tile's own look-ups, checks and installs alone, and only for
+  its repository's host. It goes when the tile stops following its
+  repository or a new tile is made at its path, and a newer one of the same
+  kind takes its place.
+- **A draft** is yours, made in the import dialog (or `bx`) before the tile
+  exists: only you can name it, on the look-up and the import, and the
+  import makes it the tile's. One that no import took goes after an hour.
+
+Which one a fetch uses is decided where git starts, from the address it
+dials: the tile's (or the draft named) when it is for that host and that
+kind of address, else the workspace's, else none — https anonymous, and
+ssh with the `~/.ssh` of the account xbind runs as, as before D296 (an
+admin's own provisioning: its key and `known_hosts`).
+
+**Making one.** In the import dialog, a look-up that a host refused — a
+private repository and a missing one look the same to git — offers the
+form. With `bx`:
+
+```sh
+bx import signin apps/calendar --user ana            # the token: piped in, or typed at a prompt that doesn't show it
+bx import signin --workspace github.com/acme         # an admin's: every import under github.com/acme
+bx import key apps/calendar                          # an ssh key: prints the public half to add at the host
+bx import signins [apps/calendar]                    # what there is
+bx import signout sg_0123456789ab                    # remove one
+```
+
+`bx` never takes a token on its command line (`--token` is refused, with
+why): a command line is seen by every process on the machine and kept in
+shell history.
+
+**Post-quantum ssh keys.** The NSA's 2026 advisory no longer approves
+Ed25519 or elliptic curves other than P-384 and P-521; its target is ML-DSA.
+OpenSSH 10.6 has a hybrid key type, `ssh-mldsa44-ed25519`. When xbind makes
+a key it asks two things: does this server's ssh know that type (`ssh -Q
+key`; under `--isolate`, the sandbox image's ssh), and does the host list
+it among the key types it accepts (one ssh handshake that offers no key).
+Both yes: the key is post-quantum. Otherwise it is **RSA 4096** — on the
+NSA's interim list, accepted by every host, no elliptic curve — and the
+sign-in says why (`github.com does not accept post-quantum keys yet`, or
+`this server's ssh is older than 10.6`). A key of a type the host doesn't
+list is never offered to it: some hosts stop answering instead of refusing.
+When the host of an RSA key begins to accept the post-quantum type, the
+list says it can be replaced by one (asked at most once a day, at the
+tile's daily check). You can also ask for a type: `--type rsa4096` or
+`--type mldsa44-ed25519` (refused for a host that doesn't take it).
+
+**Host keys.** A sign-in trusts the host keys it saw when it was made. When
+the host later presents another one, its fetches stop with a sentence that
+says so (refusal `host-key`): compare the keys it has now (`bx import
+hostkey <id>`) with the ones the host publishes, then trust them (`bx
+import hostkey <id> --trust`).
+
+**The vault.** The token or private key is kept sealed in the workspace
+vault (`data/imports/signin-secrets.json`, beside the metadata in
+`data/imports/signins.json`); no answer, event, log line or error ever
+carries it, and the audit log records every making, removal and use
+without it. While the vault is sealed, lists work, making a sign-in is
+refused, and a fetch that needs one fails saying an admin must unseal —
+which for an imported tile is no failure of its repository: no alert, no
+backing off, and xbind looks again within the hour. During one fetch an ssh
+key is a file in a directory only xbind can read, in its runtime directory
+(memory-backed), removed when the fetch ends; whatever a crash left there
+is removed at the next start.
+
+An address with a password in it is still refused: a token goes in a
+sign-in, never in the address.
 
 ## Which hosts
 

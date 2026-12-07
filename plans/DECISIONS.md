@@ -6289,3 +6289,96 @@ here: cut from the old end, never reword.
     tile is judged per deployment when the caller-level refusal is the
     lock's (`refusal: "imported"`, judged for `main`): that deployment's
     own `attach`, as the daemon and `bx` (510212f80) judge it.
+- **D296 — Sign-ins for private repositories: a token over https or an ssh
+  key xbind makes, post-quantum where both ends take it, kept sealed and
+  handed to git at the one place a run starts** (2026-12-07; the owner's
+  answers to the round's questions, spec-2.md; builder page
+  `docs/imported-tiles.md` §Private repositories, wire
+  `docs/protocol/imports.md` §Sign-ins).
+  - **The owner's words.** "'Private repositories use the server's own SSH
+    key' -> also seems right, but allowing GH PATs (and/or similar
+    mechanisms, but I think let's allow user/pass where PAT can be
+    supplied should be supported) somehow, per workspace/tile would be
+    nice; For workspace ssh keys default to some PQ keys, NSA recently
+    released guidance that EC keys should no longer be supported secure."
+  - **The facts it rests on** (checked 2026-12-07). The NSA's December 2026
+    advisory no longer approves EdDSA or curves other than P-384/P-521; its
+    interim list is RSA ≥ 3072 and ECDSA P-384, its target ML-DSA. OpenSSH
+    10.6 has `ssh-mldsa44-ed25519`, on by default; this machine's ssh is
+    10.6p1, the sandbox image's 10.2p1 (T4 raises it). A host says which
+    key types it accepts in `server-sig-algs`; codeberg.org lists the hybrid
+    (twice in one handshake), github.com and bitbucket.org list no
+    post-quantum type, gitlab.com lists plain `ssh-mldsa-44/65/87` (another
+    draft, not the hybrid). github.com, offered a key of a type it doesn't
+    list, stops answering — so such a key is never offered.
+  - **Two kinds, three scopes.** `token` (user name + token or password;
+    "" is sent as `git`) and `ssh` (a key pair xbind makes). Workspace (an
+    admin's: host and optional path prefix, whole segments, longest wins —
+    so anyone who may import a tile imports from what it reaches, which the
+    docs and the UI say), tile (whoever may change its import settings: its
+    own runs, its host only; one per kind, the newest takes the place) and
+    draft (whoever may import a tile, before it exists; its maker's alone,
+    by id; `create`/`attach`/`settings` make it the tile's; an hour
+    otherwise, swept when the store is touched). Authorisation reuses
+    `mayImport`, `MayManageImport` and `IsAdmin`; a tile's credential, a
+    workspace agent (`dNo`) and a read-only session never make, read or
+    remove one; the admin tile's frame stands in for its person.
+  - **One place decides, from the address dialed.** Who a run is for
+    travels in its context (`gitsrc.WithScope`), never the secret;
+    `Remote.git` asks `Remote.SignIns.Use(scope, url)` once, where a run
+    that talks to a remote starts, and checks the answer again (kind fits
+    the scheme, host equals the host dialed). The rule: the draft or tile
+    sign-in named when host and kind fit, else the workspace's longest
+    prefix, else none — https anonymous, ssh with the account's `~/.ssh`
+    exactly as before. Never over http or git://, never to another host,
+    never after a redirect (the helper is scoped to the host; verified by
+    a test that forces git to follow one).
+  - **How git gets it.** A token: `credential.https://<host>.helper` (after
+    the `credential.helper=` reset) printing two environment variables of
+    that run with printf; argv names the variables only. What git prints
+    is scrubbed of the token, %-encoded and base64 forms (an echoed
+    Authorization header) before anything reads it. A key: written with
+    the trusted host keys into a 0700 directory of its own under xbind's
+    runtime scratch (beside the sandboxes' launch directory, memory-backed;
+    0600 files, O_EXCL, no link followed), bound read-only into the
+    sandbox under `--isolate`, removed after the run; the directory's
+    parent is emptied at boot by one removal. ssh reads no config (`-F
+    /dev/null`), offers that key alone, trusts those host keys alone, asks
+    no agent. Under isolation the run's environment, the token in it,
+    reaches the sandbox's init through the launch's spec file (0600, in
+    xbind's private launch directory, removed when the run ends) — the
+    same path every sandboxed run's environment takes.
+  - **Post-quantum by default.** Making a key asks, confined, `ssh -Q key`
+    and one handshake that offers no authentication (`server-sig-algs`,
+    every occurrence, the exact name between commas), after scanning the
+    host's keys (`ssh-keyscan`, every type, each line checked and written
+    again). Both yes: `mldsa44-ed25519`; else RSA 4096 with why. The
+    tile's own daily check asks an RSA key's host again, at most once a
+    day per host, and the list says when it can be replaced.
+  - **Storage and the vault.** Metadata in `data/imports/signins.json`
+    (0600), secrets in a `vault.SealedMap` beside it (label
+    `imports/signins`). Sealed or locked: lists work, making is refused, a
+    run that needs one fails before it dials with the store's sentence —
+    for an imported tile no failure of the source (no failed check, no
+    alert, no growing back-off; `state.fetch.error`, a look within the
+    hour). Every make, remove, attach, drop and use is in the audit log
+    without the secret. Bounds: a token 4096 bytes, one line, no control
+    character; a user name 256, no ":"; 200 workspace sign-ins, 20 drafts
+    a person.
+  - **Rejected.** A per-person token in the source's address (it would sit
+    in records, logs and every reader's view, and D288 refuses a credential
+    in an address already). A credential in argv (`-c http.extraHeader`,
+    a URL with userinfo: every process on the host reads argv). Pinned
+    host keys for the large hosts shipped with xbind (they rotate; the scan
+    plus a person's comparison, and re-trust by naming the fingerprints, is
+    what a host's own page asks of anyone). Hand-rolled key generation or
+    signing in Go (ssh-keygen, confined, is what the host's own ssh
+    accepts; xbind computes fingerprints only, a SHA-256 of the blob).
+  - **Left open.** xbind has no move of a tile (a renamed directory is a
+    new tile), so a tile's sign-in, keyed by path like its record and its
+    state, has nothing to follow (`TileMoved` exists for one); a tile's
+    sign-in goes when its import ends — stop following, or a tile made at
+    its path — and a deleted tile's waits for that, unused. A creation at
+    a removed import's path that is then refused puts the record back
+    without the sign-in. A source can't change host today (attach refuses
+    an imported tile), so `TileHost` has no caller yet.
