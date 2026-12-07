@@ -440,6 +440,52 @@ Nothing is stored in the workspace, and an address with a password in it is
 refused: put the credential in the host's git configuration, never in the
 address.
 
+## Which hosts
+
+**Imported tiles are fetched from public hosts.** xbind dials a source for
+whoever may own a tile, and again every day by itself, from where the
+daemon runs. So, unless a workspace admin says otherwise:
+
+- an `https://`, `http://` or `git://` source whose host is the server
+  itself or inside its network — `localhost`, `10.…`, `172.16–31.…`,
+  `192.168.…`, `169.254.…` (a cloud's metadata address), their IPv6 kin —
+  is refused before anything is dialed: `gitlab.internal (10.1.2.3) is
+  inside this server's own network. Imports are fetched from public hosts:
+  a workspace admin can allow private hosts for imports (the workspace
+  setting imports.privateHosts).`
+- an `ssh` source is fetched with the daemon's own key from the hosts that
+  key was given to — an admin's provisioning — and is refused only when its
+  host is the server itself.
+- a redirect is never followed: a repository that moved is typed again at
+  its new address (`<address> answers with a redirect: …`). The one
+  exception is xbind's own second try of the same address with `.git`,
+  which GitLab redirects to.
+- what the far end says is not shown: a server's own message (git prints
+  it as `remote: …`) is left out of every sentence and every record.
+
+**To import from a host on your own network**, an admin sets the workspace
+setting `imports.privateHosts`:
+
+```sh
+curl -s -H "Authorization: Bearer $XBIN_TOKEN" -X PUT "$XBIN_URL/api/xbin/workspace-settings" \
+     -d '{"imports":{"privateHosts":true}}'
+```
+
+It applies to every import of the workspace, at once; turning it off again
+makes the daily check of an import from such a host fail with the sentence
+above (the tile keeps running what it runs).
+
+How strong the default is depends on how xbind runs. With `--isolate`, the
+git that talks to an https, http or git source runs in a sandbox whose only
+way out is xbind's relay, which connects to public addresses alone,
+whatever a name resolves to at that moment. Without `--isolate` there is no
+sandbox: xbind resolves the host first and refuses it when any of its
+addresses isn't public, and that is all — a name that answers differently a
+moment later gets through. Run xbind isolated where this matters.
+
+The Tile Manager's older one-time clone (`POST /git/import`, `GET
+/git/remote-info`) is unchanged: it reaches whatever the server reaches.
+
 ## Backups, removal and other xbinds
 
 - **A backup** of an imported tile carries its deployment record, the

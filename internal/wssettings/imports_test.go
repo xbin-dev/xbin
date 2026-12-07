@@ -135,3 +135,50 @@ func TestImportDurations(t *testing.T) {
 		t.Fatalf("a spaced wait: %v %v", d, err)
 	}
 }
+
+// covers D293 — imports.privateHosts: whether imported tiles may be fetched
+// from hosts that aren't public. Off unless the file says true; a value
+// that isn't a boolean makes the whole key read as the fail-safe (which is
+// off); a write sets it and can clear it, and leaves the other fields.
+func TestImportPrivateHosts(t *testing.T) {
+	s, p, _ := newStore(t)
+	if s.ImportDefaults().AllowsPrivateHosts() {
+		t.Fatal("private hosts are allowed with no file")
+	}
+	for body, want := range map[string]bool{
+		`{"imports": {"privateHosts": true}}`:                    true,
+		`{"imports": {"privateHosts": false, "mode": "notify"}}`: false,
+		`{"imports": {"privateHosts": null}}`:                    false,
+		`{"imports": {"mode": "auto"}}`:                          false,
+	} {
+		put(t, p, body)
+		st, probs := New(p).Load()
+		if st.Imports.AllowsPrivateHosts() != want || len(probs) != 0 {
+			t.Errorf("%s: allows %v, problems %v", body, st.Imports.AllowsPrivateHosts(), probs)
+		}
+	}
+	put(t, p, `{"imports": {"privateHosts": "yes", "mode": "auto"}}`)
+	if st, probs := New(p).Load(); st.Imports.AllowsPrivateHosts() || st.Imports.Mode != ImportModeNotify || !strings.Contains(probs[KeyImports], "privateHosts") {
+		t.Errorf("a value that isn't a boolean: %+v %v", st.Imports, probs)
+	}
+
+	put(t, p, `{"imports": {"every": "72h", "later": true}}`)
+	s = New(p)
+	_, cur, err := s.Apply(Patch{Imports: &ImportDefaults{PrivateHosts: ptr(true)}})
+	if err != nil || !cur.Imports.AllowsPrivateHosts() || cur.Imports.Every != "72h" || compact(keys(t, p)[KeyImports]) != `{"every":"72h","later":true,"privateHosts":true}` {
+		t.Fatalf("allowing: %+v %v %s", cur.Imports, err, read(t, p))
+	}
+	if b, _ := json.Marshal(cur.Imports); string(b) != `{"mode":"auto","wait":"0s","every":"72h","privateHosts":true}` {
+		t.Errorf("as the API shows it: %s", b)
+	}
+	_, cur, err = s.Apply(Patch{Imports: &ImportDefaults{PrivateHosts: ptr(false), Mode: "notify"}})
+	if err != nil || cur.Imports.AllowsPrivateHosts() || cur.Imports.Mode != "notify" || compact(keys(t, p)[KeyImports]) != `{"every":"72h","later":true,"mode":"notify","privateHosts":false}` {
+		t.Fatalf("refusing again: %+v %v %s", cur.Imports, err, read(t, p))
+	}
+	if b, _ := json.Marshal(cur.Imports); string(b) != `{"mode":"notify","wait":"0s","every":"72h"}` {
+		t.Errorf("off, as the API shows it: %s", b)
+	}
+	if (Patch{Imports: &ImportDefaults{PrivateHosts: ptr(false)}}).Validate() != nil {
+		t.Error("a patch that names privateHosts alone was refused")
+	}
+}

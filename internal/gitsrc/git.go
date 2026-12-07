@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,6 +35,10 @@ type Remote struct {
 	// 0 is DefaultMaxBytes. Whoever makes the Remote sets it from the
 	// checkpoint store's caps, which this package doesn't know.
 	MaxBytes int64
+	// PrivateHosts reports whether imports may be fetched from hosts that
+	// aren't public (the workspace setting imports.privateHosts), asked at
+	// every run; nil is no (net.go).
+	PrivateHosts func() bool
 	// Cgroup, when set and enabled, gives every run that talks to a remote
 	// a cgroup leaf of its own, started straight into it, with a memory
 	// ceiling and a process cap (netMemMax, netPidsMax): what the remote
@@ -46,11 +51,13 @@ type Remote struct {
 	ops  map[string]*meter // the budget of the operation that holds each stage
 
 	// test seams
-	run          func(context.Context, confine.Cmd) (confine.Result, error) // every tool run; nil = confine.Run
-	env          []string                                                   // more environment for every run (GIT_SSL_NO_VERIFY for a TLS test server)
-	lsRemoteMax  int                                                        // ls-remote's output bound; 0 = lsRemoteMax
-	publishDepth int                                                        // how far back Publishes looks; 0 = publishDepth
-	watchEvery   time.Duration                                              // how often a running fetch's stage is measured; 0 = watchEvery
+	lookup       func(ctx context.Context, host string) ([]netip.Addr, error) // a host's addresses; nil = the resolver
+	isolated     func() bool                                                  // tools run sandboxed; nil = confine.Isolated
+	run          func(context.Context, confine.Cmd) (confine.Result, error)   // every tool run; nil = confine.Run
+	env          []string                                                     // more environment for every run (GIT_SSL_NO_VERIFY for a TLS test server)
+	lsRemoteMax  int                                                          // ls-remote's output bound; 0 = lsRemoteMax
+	publishDepth int                                                          // how far back Publishes looks; 0 = publishDepth
+	watchEvery   time.Duration                                                // how often a running fetch's stage is measured; 0 = watchEvery
 }
 
 // Leaves is the cgroup manager as a network run uses it (*cgroup.Manager,
@@ -80,7 +87,7 @@ func New(root string) *Remote { return &Remote{Root: root} }
 type run struct {
 	stage    string        // the stage it works in (GIT_DIR, bound read-write); "" for none
 	readOnly bool          // the stage bound read-only
-	net      bool          // the host's network and ~/.ssh
+	net      string        // the address it talks to ("" none): its network is reach's to choose (net.go)
 	timeout  time.Duration // 0: what ctx has left
 	max      int           // stdout bound; 0 = listMax
 	truncate bool          // keep the first max bytes, no error
@@ -134,9 +141,15 @@ func (r *Remote) git(ctx context.Context, o run, args ...string) ([]byte, error)
 		c.Env = append(c.Env, "GIT_CEILING_DIRECTORIES="+imports)
 	}
 	leaf := ""
-	if o.net {
-		c.Net = confine.NetHost
-		if dir := r.sshDir(); dir != "" {
+	if o.net != "" {
+		network, err := r.reach(ctx, o.net)
+		if err != nil {
+			return nil, err
+		}
+		c.Net = network
+		// the daemon's ssh key and known_hosts are for the host's network:
+		// a run through the relay talks https or git, and sees none of them
+		if dir := r.sshDir(); dir != "" && network == confine.NetHost {
 			c.Binds = append(c.Binds, sandbox.Bind{Src: dir, Dst: "/root/.ssh", RO: true}) // bind-ok: the daemon's own ~/.ssh (or the one its caller named), as /git/import binds it
 		}
 		if r.Cgroup != nil && r.Cgroup.Enabled() {

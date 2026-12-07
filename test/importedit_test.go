@@ -90,6 +90,7 @@ func TestExistingTileFollowsARepository(t *testing.T) {
 	waitProbe(t, d, tile, "m1")
 
 	srv := gittest.NewServer(t, gittest.Options{})
+	allowPrivateHosts(t, a)
 	repo := srv.Repo(t, "acme/tiles")
 	bad := probeFiles(t, tile, "follow", "m2")
 	bad["follow/backend/main.go"] += "\nthis doesn't compile\n"
@@ -190,6 +191,7 @@ func TestImportedTileGetsAnEditableDeployment(t *testing.T) {
 	a := d.dl()
 	const tile = "apps/seeded"
 	srv := gittest.NewServer(t, gittest.Options{})
+	allowPrivateHosts(t, a)
 	repo := srv.Repo(t, "acme/tiles")
 	repo.Commit(t, probeFiles(t, tile, "seeded", "s1"), gittest.Msg("seeded: s1"))
 

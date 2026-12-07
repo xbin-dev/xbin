@@ -97,4 +97,8 @@ var (
 	// ErrTooLarge comes with ErrUnreachable for a fetch that was ended
 	// because it brought more than a tile may be (budget.go).
 	ErrTooLarge = errors.New("the repository sends more than a tile may be")
+	// ErrPrivateHost comes with ErrUnreachable for a source whose host is
+	// this server or inside its network, while the workspace allows imports
+	// from public hosts only (net.go).
+	ErrPrivateHost = errors.New("the repository's host isn't a public one")
 )

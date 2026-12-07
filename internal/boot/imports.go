@@ -44,6 +44,11 @@ func (st *State) wireImportService(dp *deployments.Plane, brk *broker.Broker) er
 	// cap where cgroups are on: the cgroup step, which comes after this one
 	// and before anything is served, hands the source its manager (D293).
 	remote.MaxBytes = 2 * checkpoint.DefaultCaps().Bytes
+	// Imports are fetched from public hosts unless the workspace's admin
+	// says otherwise (imports.privateHosts), asked at every run.
+	if set := st.settings; set != nil {
+		remote.PrivateHosts = func() bool { return set.ImportDefaults().AllowsPrivateHosts() }
+	}
 	svc, err := imports.New(imports.Config{Root: st.WS, Plane: dp, Remote: imports.GitRemote(remote),
 		Notifier: brk.ImportNotifier(), Settings: st.settings})
 	if err != nil {

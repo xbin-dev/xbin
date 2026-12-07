@@ -155,6 +155,7 @@ func TestResolveGoStyle(t *testing.T) {
 	srv := gittest.NewTLSServer(t, gittest.Options{})
 	r := New(t.TempDir())
 	r.SSHDir = filepath.Join(t.TempDir(), "no-ssh")
+	r.PrivateHosts = func() bool { return true }
 	r.env = []string{"GIT_SSL_NO_VERIFY=true"}
 	repo := srv.Repo(t, "acme/tiles")
 	c := repo.Commit(t, map[string]string{"cal/xbin.json": "{}\n"})

@@ -139,6 +139,19 @@ func (r *Remote) probe(ctx context.Context, c Candidate, patterns []string) (Spl
 		if err == nil {
 			return sp, rf, nil
 		}
+		if errors.Is(err, ErrPrivateHost) {
+			return Split{}, refs{}, err // the host itself is refused: no longer path fares better
+		}
+		// A host that answers a repository's address with a redirect to
+		// the same address with ".git" (GitLab does) names the repository
+		// all the same. No redirect is followed — where a redirect leads is
+		// the far end's choice — but that one address is xbind's own guess,
+		// on the same host: it is asked once.
+		if alt, ok := withDotGit(sp, err); ok {
+			if rf, err := r.lsRemote(ctx, alt.URL, true, patterns...); err == nil {
+				return alt, rf, nil
+			}
+		}
 		tried = append(tried, sp.URL)
 		last = err
 		if !probeOn(err) {
@@ -306,4 +319,18 @@ func mapValues(m map[string]string) []string {
 		out = append(out, v)
 	}
 	return out
+}
+
+// withDotGit is sp with ".git" at the end of its repository, when err is a
+// redirect and the address has none.
+func withDotGit(sp Split, err error) (Split, bool) {
+	var e *Error
+	if !errors.As(err, &e) || !e.moved || strings.HasSuffix(sp.URL, ".git") || !strings.Contains(sp.URL, "://") {
+		return Split{}, false
+	}
+	c, perr := Parse(sp.URL + ".git//x")
+	if perr != nil || len(c.Splits) != 1 {
+		return Split{}, false
+	}
+	return c.Splits[0].WithFolder(sp.Folder), true
 }

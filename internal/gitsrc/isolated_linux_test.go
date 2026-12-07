@@ -52,6 +52,7 @@ func TestIsolated(t *testing.T) {
 
 	r1 := New(t.TempDir())
 	r1.SSHDir = filepath.Join(t.TempDir(), "no-ssh")
+	r1.PrivateHosts = func() bool { return true } // the test's server is on this machine
 	st := stage(t, r1, key1)
 	got, err := r1.Fetch(ctx(t), st, s, tr.c3)
 	if err != nil {

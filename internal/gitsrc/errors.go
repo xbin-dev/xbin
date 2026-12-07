@@ -15,6 +15,8 @@ type Error struct {
 	Msg  string
 	Git  string // git's own first line, when git said one
 	err  error
+	// moved: the host answered with a redirect, which no run follows.
+	moved bool
 }
 
 func (e *Error) Error() string { return e.Msg }
@@ -37,34 +39,59 @@ func noRef(msg string) error    { return &Error{Kind: ErrNoRef, Msg: msg} }
 func noFolder(msg string) error { return &Error{Kind: ErrNoFolder, Msg: msg} }
 
 // gitLine is the first line of what git said that a person can act on:
-// the first that isn't a hint, a warning or a progress line.
+// the first that isn't a hint, a warning or a progress line — and that
+// isn't the far end's own words. git passes those on: a line a server
+// sends beside its answer, or the body of an error page, is printed as
+// "remote: …"; a refusal in git's protocol as "remote error: …"; and a few
+// of git's complaints quote what it received. xbind dials where a person
+// pointed it, with whatever a redirect or a name leads to behind that, so
+// such text can be a page of the server's own network: it is never shown,
+// and never kept in a record (D293). What git itself says of the
+// conversation — the status of an answer, a host it couldn't find — is.
 func gitLine(err error) string {
 	said := err.Error()
 	var ee *confine.ExitError
 	if errors.As(err, &ee) {
 		said = ee.Stderr
 	}
-	first := ""
+	aside, theirs := "", false // a hint or a warning, when git said nothing else; the far end said something
 	for _, l := range strings.Split(said, "\n") {
 		l = strings.TrimSpace(l)
-		if l == "" {
-			continue
-		}
-		if first == "" {
-			first = l
-		}
 		low := strings.ToLower(l)
-		if strings.HasPrefix(low, "hint:") || strings.HasPrefix(low, "warning:") {
+		switch {
+		case l == "":
+			continue
+		case strings.HasPrefix(low, "remote:"), strings.Contains(low, "remote error:"):
+			theirs = true
+			continue
+		case strings.HasPrefix(low, "hint:"), strings.HasPrefix(low, "warning:"):
+			if aside == "" {
+				aside = l
+			}
 			continue
 		}
-		first = l
-		break
+		for _, quotes := range farEndQuoted {
+			if strings.Contains(low, quotes) {
+				return "the repository's server didn't answer as a git server does"
+			}
+		}
+		if len(l) > 300 {
+			l = l[:300]
+		}
+		return strings.ToValidUTF8(l, "?")
 	}
-	if len(first) > 300 {
-		first = first[:300]
+	if theirs {
+		return "the repository's server answered with an error (its own words aren't shown)"
 	}
-	return strings.ToValidUTF8(first, "?")
+	if len(aside) > 300 {
+		aside = aside[:300]
+	}
+	return strings.ToValidUTF8(aside, "?")
 }
+
+// farEndQuoted are the complaints of git that quote what the far end sent.
+var farEndQuoted = []string{"bad line length character", "invalid server response", "protocol error", "unexpected line", " got '",
+	"received '", "expected '", "unexpected '", "unknown response", "bad band"}
 
 // unreachable is a failed conversation with the repository at url, in a
 // sentence. A missing repository and a private one look the same to git
@@ -86,6 +113,9 @@ func unreachable(url string, err error) error {
 	e := &Error{Kind: ErrUnreachable, Git: line, err: err}
 	said := " (git said: " + line + ")"
 	switch {
+	case redirected(low):
+		e.moved = true
+		e.Msg = url + " answers with a redirect: the repository has moved, or this isn't its git address. xbind follows no redirect: type the address it has now." + said
 	case strings.Contains(low, "timed out after"):
 		e.Msg = url + " didn't answer in time: check the address, or try again later."
 	case strings.Contains(low, "host key verification failed"):
@@ -118,4 +148,15 @@ func sshHost(u string) string {
 		h = h[:i]
 	}
 	return h
+}
+
+// redirected: the host answered a request with a redirect (which no run
+// follows, hardening.go).
+func redirected(low string) bool {
+	for _, code := range []string{"301", "302", "303", "307", "308"} {
+		if strings.Contains(low, "returned error: "+code) {
+			return true
+		}
+	}
+	return false
 }

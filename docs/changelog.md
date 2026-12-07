@@ -100,6 +100,26 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     served as plain files ("dumb" HTTP) is no longer imported**: `502
     unreachable`, `<address> serves its repository as plain files, not
     through a git server: …`.
+  - **BEHAVIOUR CHANGE (imported tiles, unreleased until today): imports
+    are fetched from public hosts only, unless an admin allows private
+    ones** ([imported-tiles.md §Which
+    hosts](/docs/imported-tiles.md#which-hosts)). A source whose host is
+    the server itself or inside its network (loopback, private and
+    link-local ranges) is refused with `502 unreachable` and `<host> is
+    inside this server's own network. Imports are fetched from public
+    hosts: a workspace admin can allow private hosts for imports (the
+    workspace setting imports.privateHosts).` — by `GET /imports/resolve`,
+    `POST /imports`, attach, and at an import's daily check. **New
+    workspace setting** `imports.privateHosts` (`PUT /workspace-settings
+    {"imports": {"privateHosts": true}}`, admin; shown in `GET` only when
+    true). With `--isolate` the default is enforced by the network (the
+    sandbox's relay reaches public addresses alone); without it, by
+    resolving the host first, which is weaker. An ssh source is refused
+    only when it names the server itself. No redirect is followed any
+    more (`<address> answers with a redirect: …`; the same address with
+    `.git` is tried once), and a server's own error text (git's `remote:`
+    lines) is never shown or recorded. `POST /git/import` and `GET
+    /git/remote-info` reach what they reached.
 - **Imported tiles: a tile whose code comes from a git repository**
   (D288, [imported-tiles.md](/docs/imported-tiles.md)). `POST
   /api/xbin/imports {source, path?, owner?, follow?, policy?, dryRun?}`

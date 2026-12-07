@@ -6056,3 +6056,37 @@ here: cut from the old end, never reword.
     either way: a gitlink at `xbin.json` (no blob: "no tile", and admission
     refuses submodules), in-tree `.gitattributes` (silenced for the
     checkout), a manifest over 1 MiB (refused by the look).
+  - **Imports reach public hosts unless an admin says otherwise; no
+    redirect is followed; the far end's words are never shown.** xbind's
+    git ran on the host's network for any host a person typed, followed
+    the first redirect, and quoted git's first line — which for an error
+    page is the page's own text, printed by git as `remote: …` (the
+    review's probe p4: a public host redirected to an internal page whose
+    body came back in the refusal) — and a recorded source is dialed again
+    daily, unattended. Now: (1) `gitLine` skips `remote:` lines and git's
+    `remote error:`, and answers a fixed phrase for the complaints of git
+    that quote what it received; nothing the far end wrote reaches a
+    sentence or a record. (2) `http.followRedirects=false` for every run:
+    a repository that moved is typed again; the one retry is xbind's own
+    guess of the same address with `.git` (GitLab redirects there), never
+    the redirect's target. (3) A source whose host is not public —
+    loopback, private, link-local, CGNAT, unspecified — is refused before
+    anything is dialed, with a sentence naming the setting that allows it,
+    the new workspace setting `imports.privateHosts` (default off; read at
+    every run). Under `--isolate` the git of an https, http or git source
+    runs on `confine.NetInternet`: an empty network namespace behind
+    xbind's relay, which resolves names itself and connects to public
+    addresses only, so neither a name that changes its answer nor
+    anything else gets it inside (verified once, by hand, against a
+    public host: ls-remote and fetch through the relay). Without
+    isolation there is no sandbox to enforce it: the host is resolved
+    first and refused when any address isn't public — weaker (a name can
+    answer differently a moment later), said so in the docs. An ssh source
+    stays on the host's network with the daemon's own key and
+    known_hosts, the admin's provisioning, and is refused only for
+    loopback. `POST /git/import` and `GET /git/remote-info` keep the reach
+    they had: narrowing a released route is not this change's to decide.
+    Left open: an ssh `Host` alias in the daemon's `~/.ssh/config` that
+    points at the server itself isn't seen (xbind resolves the name it is
+    given); without isolation curl still reads the daemon's `~/.netrc`
+    and the ssh agent's socket passes through, as for every direct run.

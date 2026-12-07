@@ -288,7 +288,7 @@ func (r *Remote) fetch(ctx context.Context, st Stage, url string, stdin []byte, 
 	}
 	// (origin before the refspecs: --stdin's are read after them)
 	out, err := r.watched(ctx, st, url, func(ctx context.Context) ([]byte, error) {
-		return r.git(ctx, run{stage: st.Dir, net: true, max: 1 << 20, stdin: stdin}, argv...)
+		return r.git(ctx, run{stage: st.Dir, net: url, max: 1 << 20, stdin: stdin}, argv...)
 	})
 	if err != nil {
 		// A git that dies of a BUG() aborts without removing its lock
