@@ -137,6 +137,9 @@ func TestSigAlgsReadsTheExtensionAlone(t *testing.T) {
 			t.Errorf("%s: %v, want post-quantum %v", name, got, tc.pq)
 		}
 	}
+	if got := SigAlgs([]byte(line("ssh-ed25519,ssh-ed25519, " + pqAlg))); len(got) != 2 {
+		t.Errorf("a name twice in a list: %v", got)
+	}
 }
 
 // edKey is an ssh-ed25519 public key blob, base64, whose key is 32 bytes of
