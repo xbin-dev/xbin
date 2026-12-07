@@ -139,6 +139,19 @@ public enum DeployView {
         return Control(enabled: true)
     }
 
+    /// Resuming live reload onto `y` (deploy-state.js `resumeControl`). The
+    /// caller's resume is judged for the deployment live reload returns to
+    /// by default: on a tile that follows a git repository and never had
+    /// live reload elsewhere that is main, which the import lock keeps
+    /// (refusal "imported"). Onto another deployment it is that
+    /// deployment's own attach, as the daemon judges it (D292). Every
+    /// other answer stands for every deployment.
+    static func resumeControl(_ s: DeploymentsState, _ y: String?) -> Control {
+        let rs = control(s, "resume")
+        guard !rs.enabled, let y, s.caller.can["resume"]?.refusal == "imported" else { return rs }
+        return control(s, "attach", y)
+    }
+
     static func reloadNowControl(_ s: DeploymentsState, _ f: Facts) -> Control {
         let c = control(s, "reloadNow")
         if c.enabled, f.changed == 0, f.failed != f.last {
@@ -303,21 +316,14 @@ public enum DeployView {
             out.append(Action(id: "reloadNow", op: "reloadNow", label: (f.changed ?? 0) > 0 ? "\(labelReloadNow) · \(f.changed!)" : labelReloadNow,
                               enabled: rc.enabled, why: rc.why, title: reloadNowTip(f)))
             let rs = control(s, "resume")
-            // The caller's resume is judged for the deployment live reload
-            // returns to by default. On a tile that follows a git
-            // repository that is main while live reload was never
-            // elsewhere, and the import lock keeps main: live reload onto
-            // another deployment is that deployment's own attach, as on
-            // every tile (D292).
-            let locked = s.caller.can["resume"]?.refusal == "imported"
             let sub = resumeCandidates(s, f).map { y -> Action in
-                let c = locked ? control(s, "attach", y) : rs
+                let c = resumeControl(s, y)
                 return Action(id: "resume/\(y)", op: "resume", label: y, enabled: c.enabled, why: c.why, title: resumeTip(f, y), deployment: y)
             }
             let any = sub.contains { $0.enabled }
             out.append(Action(id: "resume", op: "resume", label: labelResume, enabled: any,
                               why: sub.isEmpty ? (rs.why.isEmpty ? "\(f.primary) is protected: live reload can't attach to it." : rs.why)
-                                  : (locked && any ? "" : rs.why),
+                                  : (any ? "" : rs.why),
                               items: sub))
         } else {
             let pc = control(s, "pause")
@@ -345,7 +351,7 @@ public enum DeployView {
     /// operation it starts would be.
     public static func offers(_ s: DeploymentsState) -> [Action] {
         let f = facts(s)
-        return Branch.offers(s, f) { op, name in control(s, op, name) }
+        return Branch.offers(s, f) { op, name in op == "resume" ? resumeControl(s, name) : control(s, op, name) }
     }
 
     /// The header sentence (deploy-panel.js `panelHeader`'s text).

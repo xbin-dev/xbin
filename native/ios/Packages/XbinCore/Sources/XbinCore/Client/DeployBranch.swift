@@ -76,7 +76,9 @@ extension DeployView {
             var out: [Action] = []
             let C = base.attached.isEmpty ? base.last : base.attached
             func item(_ label: String, _ op: String, _ name: String, _ title: String, other: Bool = false, branch: String = "") {
-                let c = op == "attach" ? ctl("attach", name) : ctl(op == "addFor" ? "add" : op, nil)
+                // attach is judged on its deployment; resume on the tile (on an imported tile, onto its deployment:
+                // DeployView.resumeControl); an add for the branch as add
+                let c = op == "attach" || op == "resume" ? ctl(op, name) : ctl(op == "addFor" ? "add" : op, nil)
                 let id = op == "addFor" ? "addFor/\(branch)" : "\(other ? "keep" : "follow")/\(name)"
                 out.append(Action(id: id, op: op, label: label, enabled: c.enabled, why: c.why, title: title, deployment: name, other: other, branch: branch))
             }
