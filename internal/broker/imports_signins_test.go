@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -243,6 +244,24 @@ func TestSignInRoutesWhoMay(t *testing.T) {
 	}
 	if code, _, _ := x.do(t, x.b.apiSignInsMake, viewAs, "POST", "/imports/signins", draft, nil); code != 403 {
 		t.Errorf("a read-only session made one: %d", code)
+	}
+	// an admin viewing as someone: the read-only refusal is the one gate
+	// in the way of a workspace sign-in made or removed (the review of
+	// 2026-12-07: a draft's case is refused earlier by mayImport, so it
+	// proved nothing of this one)
+	if _, err := x.st.Upsert(users.User{ID: "ada", Role: users.RoleAdmin}, "password"); err != nil {
+		t.Fatal(err)
+	}
+	adminViewing := principalFor(t, x.st, "ada")
+	adminViewing.Impersonator = "user:mallory"
+	if code, out, _ := x.do(t, x.b.apiSignInsMake, adminViewing, "POST", "/imports/signins", token, nil); code != 403 || !strings.Contains(fmt.Sprint(out["error"]), "read-only") {
+		t.Errorf("a read-only admin session made a workspace sign-in: %d %v", code, out)
+	}
+	if code, out, _ := x.do(t, x.b.apiSignInsRemove, adminViewing, "DELETE", "/imports/signins/"+ws["id"].(string), "", map[string]string{"id": ws["id"].(string)}); code != 403 || !strings.Contains(fmt.Sprint(out["error"]), "read-only") {
+		t.Errorf("a read-only admin session removed a workspace sign-in: %d %v", code, out)
+	}
+	if got := list(admin, ""); len(got) != 1 || got[0] != ws["id"] {
+		t.Errorf("the workspace sign-in after a read-only session's removal: %v", got)
 	}
 
 	// the body's shape
