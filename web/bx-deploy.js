@@ -566,7 +566,11 @@ export class BxDeployments extends LitElement {
     this._detached = '';
     await refreshFrameInfo(tile).catch(() => { });
     if (d?.item?.import) setImportItem(tile, d.item);
-    else loadImport(tile, { force: true });
+    else {
+      loadImport(tile, { force: true });
+      // a backend's deploy runs on: said here until its imports event brings the Source section
+      if (d?.deploy) this._said = 'xbind is deploying the repository\'s version to main. The tile follows the repository once that deploy goes through.';
+    }
     this._load();
   }
 
