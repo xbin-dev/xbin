@@ -155,6 +155,7 @@ func TestPrefixRefs(t *testing.T) {
 		{"github.com/acme/tiles/tools/calendar@tools/calendar/v*", "tools/calendar/*", "tools/calendar"},
 		{"github.com/acme/tiles/calendar@calendar@v*", "calendar@*", "calendar"}, // changesets: an "@" in the prefix
 		{"github.com/acme/tiles/calendar@calendar@*", "calendar@*", "calendar"},
+		{"github.com/acme/tiles/calendar@@acme/calendar@*", "@acme/calendar@*", "calendar"}, // a scoped package's changesets tags
 		{"github.com/acme/tiles/packages/@acme/ui@ui-v*", "ui-*", "packages/@acme/ui"},
 		{"github.com/acme/tiles@v*", "*", ""},
 		{"github.com/acme/tiles@*", "*", ""},
