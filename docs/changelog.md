@@ -10,6 +10,25 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-07
+
+- **Workspace agent: imported tiles as plan lines** (D291). Three new line
+  kinds — `tile.import {source, name?, owner?, follow?}` (a plan's line),
+  `import.update {tile, to?}` and `import.settings {tile, mode?, wait?,
+  follow?, hold?}` — applied as the approving person through `POST
+  /imports`, `/imports/update` and `/imports/settings`. xbind writes each
+  line from its arguments and its own records, **without contacting the
+  repository**; an import line is always warned (`CODE: …`) and starts
+  unticked; a later line of the same plan may not name the imported tile
+  ("import it first; plan the rest once it is there"); updates and
+  settings are a tile manager's. They are newer kinds: an approve applies
+  them only when its `knows` names them (`tile.import`, `import.update`,
+  `import.settings`). The agent looks at a repository only through the web
+  read (`repo_look`, offered where the web is on) and asks what it
+  publishes with `import_check`, which never installs
+  ([protocol/delegation.md §An imported tile's lines](/docs/protocol/delegation.md),
+  [workspace-agent.md](/docs/workspace-agent.md#imported-tiles)).
+
 ## 2026-12-06
 
 - **The tile window has an Assistant** (D287). A coding assistant beside

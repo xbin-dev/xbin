@@ -1893,7 +1893,9 @@ POST   /delegate/changesets/<id>/approve
                                  its signInId, is 400;
                                  knows: the line kinds newer than the
                                  eight every client knows — access.set,
-                                 builtin.update — that this client shows
+                                 builtin.update, tile.import,
+                                 import.update, import.settings — that
+                                 this client shows
                                  for what they are: a chosen line of one
                                  not named is 409 {error, kinds}, nothing
                                  applied) →
@@ -1933,6 +1935,8 @@ Kinds — a closed list; there is no kind that names a route:
 | `limits.set` | `{tile, kind, value}` — a raise | `POST /limits` |
 | `access.set` | `{tile, user, level}` — a person's own level on one tile: `user` their account id or display name, `level` `none` \| `read` \| `write` \| `terminal`, or `""` to remove their own entry (§A person's access) | `PUT /access {kind: "user"}` |
 | `builtin.update` | `{id}` — a builtin with an update (`GET /delegate/updates`' `id`: `tile:<name>`, `scaffold:<path>`, or the bare name), and nothing else (§A builtin's update) | `POST /builtins/update {id, mode: "safe"}` |
+| `import.update` | `{tile, to?}` — an imported tile; `to` a tag or 7–40 hex digits of a commit it has seen or ran before, absent the newest it has seen (§An imported tile's lines) | `POST /imports/update {tile, to, expect}` |
+| `import.settings` | `{tile, mode?, wait?, follow?, hold?}` — `mode` `auto` \| `notify` \| `""` (the workspace's default), `wait` a duration `0s`…`720h` or `""`, `follow` `{kind: "branch", name}` \| `{kind: "tags"}` \| `{kind: "pin", name}`, `hold` `true` \| `false` (§An imported tile's lines) | `POST /imports/settings {tile, policy?, follow?, hold?}` |
 
 What a kind can't express — refused as no change at all (`400` at the
 proposal, and again if it became true by the time the set is applied):
@@ -1981,7 +1985,8 @@ A change set:
   carries at most 4 KiB of arguments and a set 256 KiB (`413`).
 - Every name an operation carries (`from`, `target`, `role`, `component`,
   `slot`, `provider`, `host`, `zone`, `listen`, `org`, `tile`, `level`,
-  `kind`) is at most 200 bytes of letters, digits and `._~:@#/*+=,[]-`
+  `kind`, `source`, `name`, `to`, `mode`, `wait`, a `follow`'s `kind` and
+  `name`) is at most 200 bytes of letters, digits and `._~:@#/*+=,[]-`
   (`400` otherwise): they are written into xbind's line.
 
 ### A person's access
@@ -2169,6 +2174,90 @@ being written for more than 30 s answers 503.
   else one fixed sentence. Never xbind's line, the effects, the warnings,
   `basis`, `pin` or `before`/`after`.
 
+### An imported tile's lines
+
+An imported tile's code comes from a git repository, or a folder of one,
+and xbind keeps it up to date.
+A person's agent proposes importing one, installing one of its versions,
+or changing how it is updated, as lines its person approves (D291):
+
+| `kind` | `args` | Applies as |
+|---|---|---|
+| `tile.import` (a plan's line only) | `{source, name?, owner?, follow?}` — `source` as a person types it (`github.com/acme/tiles/calendar`, `…@v1.2.0`, `…@latest`, an `https://`, `ssh://` or `git@` address, a GitHub or GitLab page's address); `name` the new tile's path, or a bare name for one under `apps/` (absent: `apps/` and the source's last segment); `owner` as `tile.create`'s; `follow` as `import.settings`' — or an `@ref` in the source, not both | `POST /imports {source, path, owner, follow?}` |
+| `import.update` | as above | `POST /imports/update` |
+| `import.settings` | as above | `POST /imports/settings` |
+
+Two rules shape them:
+
+- **xbind writes every line without dialing.** The line is made from the
+  kind, its arguments and xbind's own records of the tile — what it runs,
+  the versions its checks have seen, the versions it ran — never by asking
+  a repository. xbind reaches a git host for a person only: in their own
+  session, or applying a line they approved, as them, through the route
+  they would use by hand. The agent looks at repositories only through
+  the web read (§Web and MCP).
+- **An import is outside code the agent chose.** A `tile.import` line is
+  always warned — `CODE: it runs that repository's code, and its later
+  versions as they are published` (a pinned import: `CODE: it runs that
+  repository's code`) — so it starts unticked on every review, and it is
+  personal or an admin's by the person's own creation rule, as a
+  `tile.create` line is. The agent's own credential creates and changes
+  no import.
+
+The lines:
+
+- `tile.import`: "Import the tile apps/calendar from
+  github.com/acme/tiles/calendar — it follows the repository's default
+  branch" (or "— it follows branch main", "— it follows the repository's
+  version tags", "— it is pinned to v1.2.0 and never updates"); before
+  "nothing at apps/calendar", after "a new tile, yours". Its effects say
+  that xbind fetches it when the line is applied and makes nothing if it
+  can't be reached or holds no tile, that what its code asks for waits for
+  approvals of its own, and how it will be updated (the workspace's
+  default). A source the reading refuses (a local path, `file://`, an
+  `ext::` transport, an address with a password in it, a folder with
+  `..`) blocks the line with its sentence, and the line says nothing of
+  what was typed. **It stands alone in its plan**: a later line that names
+  its tile, or a path under it, is refused at the proposal (400, "import
+  it first; plan the rest once it is there") — what the tile is, its
+  manifest and slots, is known only once xbind has fetched it. Applied,
+  its `out` is `{path, pendingGrants?: [{from, target, role}]}`, and the
+  new tile opens on the person's screen as a created one does.
+- `import.update`: "Update apps/calendar to v1.3.0" (a version is its tag,
+  else its 7-digit commit), before "runs v1.2.0", after "runs v1.3.0"; a
+  version it ran before: "Roll apps/calendar back to 3f2a1c9 and hold
+  updates there". The call names the exact commit and the one `main` runs
+  now (`expect`), so the line is applied as shown or not at all: a newer
+  version seen, or `main` moved, before Apply makes it `stale`. A version
+  xbind held for a person carries `REVIEW: …` with why. Blocked, with the
+  import's own reason: not an imported tile; pinned; nothing newer; a
+  version xbind doesn't know; the one it runs. Applied, `out` is `{tile,
+  deploy, version, held?}`.
+- `import.settings`: the tile, then one phrase per change — "apps/calendar:
+  tell me about updates instead of installing them; install updates one
+  day after they are first seen", "…: hold updates", "…: resume updates",
+  "…: follow version tags instead of branch main". Following something it
+  doesn't run now is warned (`CODE: …`), so it starts unticked. Blocked:
+  nothing changes; a resume of updates that aren't held; a hold of held
+  ones. Applied, `out` is `{tile}`.
+- **A tile manager's.** An update and a settings change are personal lines
+  for a person who manages the tile (its owner, an admin — the tile's
+  managers by hand); anyone else reads the line and "needs an admin", with
+  Ask an admin. Judged again as the approver at Apply, as every line is.
+- **Held to the conversation** as a plan's lines are — the tile readable,
+  in scope, not `"off"`, its orgs letting the agent in — in `admin_propose`
+  sets too; a new tile, to the conversation's scope.
+- **What the agent reads** of a line it could not apply — an admin's, one
+  that needs an admin, a blocked or a failed one — whoever the person is:
+  `n`, `kind`, `args`, `why`, the flags, `needs`, `result`, `out`, a line
+  written from its arguments ("Import a tile from github.com/acme/tiles",
+  "Update the imported tile apps/calendar", "Change how apps/calendar is
+  updated") and the import's own refusals; anything else one fixed
+  sentence — never xbind's line, the effects, the warnings or a route's
+  error, which may carry the repository's or a build's words. Of a line it
+  could apply, xbind's line.
+- A client applies them only when its approve names them in `knows`.
+
 ### Plans
 
 Multi-step work is **one** change set. A person's agent proposes the whole
@@ -2225,11 +2314,12 @@ POST   /delegate/changesets/<id>/describe
                                  is stored
 ```
 
-A plan may hold the kinds above and two more:
+A plan may hold the kinds above and three more:
 
 | `kind` | `args` | Applies as |
 |---|---|---|
 | `tile.create` | `{template, path, owner?}` — `owner` absent: the person's (an admin's too); or `"org:<id>"` | `POST /templates/new` |
+| `tile.import` | `{source, name?, owner?, follow?}` — a tile from a git repository; no later line names it (§An imported tile's lines) | `POST /imports` |
 | `agent.start` | `{tile, brief, harness?, mode?}` — the brief is the session's first prompt, sent exactly as written; or `{"template": "update"}`, xbind's update brief for the tile, which xbind writes (§Updates) — the review labels it xbin's, and any text the agent's | `POST /term/sessions`, as the conversation that proposed the plan |
 
 and its items carry, beside a change set's:

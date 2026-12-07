@@ -5254,3 +5254,85 @@ here: cut from the old end, never reword.
     or one kept across tabs or devices; images; the iOS app; the logs dock
     and a terminal's directory of a deployment's frame (`apps/x+dev`), which
     still take its src.
+- **D291 — A person's workspace agent proposes imports of tiles from git
+  repositories, and their updates, as plan lines its person approves; it
+  looks at repositories only through the web read (2026-12-07; the
+  imported-tiles programme, spec §7).** internal/delegation importline.go
+  (the kinds, their arguments, the lines an agent reads, the import's own
+  refusals, `out`); internal/broker importline.go (the previews, the
+  `ImportFacts` seam the integration fills), importsource.go (a stand-in
+  reading of the source until `gitsrc.Parse` is wired); internal/server
+  changeset_import.go (redaction, the stand-alone rule, holds, `out`), and
+  the closed lists of plan.go, changeset.go, changeset_access.go; web
+  `PLAN_KINDS`, `KIND_TAG`, `knows`, result words, `createdTiles`; the app's
+  kind tables; the agent template's `repo_look`, `import_check` and the
+  kinds in `plan_propose` / `admin_propose`.
+  - **Three line kinds, no route.** `tile.import {source, name?, owner?,
+    follow?}` (a plan's line, as `tile.create`), `import.update {tile,
+    to?}`, `import.settings {tile, mode?, wait?, follow?, hold?}` — applied
+    as the approving person through `POST /imports`, `/imports/update`,
+    `/imports/settings`, the routes people use by hand, with their rights
+    at Apply. They are "newer kinds": a client applies one only when its
+    approve names it in `knows`, so an older app, which ticks any unblocked
+    line, can't.
+  - **xbind writes each line without dialing.** xbind's git runs on the
+    host's network with the daemon's SSH key: a line that asked a
+    repository would let an agent's text aim xbind at any host it can
+    reach. So a line is written from its arguments and xbind's own records
+    (what the tile runs, the versions its checks saw, the versions it ran,
+    who manages it); xbind dials only for a person — their own session, or
+    a line they approved, as them. The agent looks through `POST
+    /delegate/web/fetch` (the workspace's web policy, public addresses
+    only): `repo_look` reads GitHub's contents API and raw files, GitLab's
+    and Gitea/Forgejo's APIs, framed as untrusted as `web_read` frames a
+    page, and is offered only where the web is on. Without the web the
+    agent still proposes an import of a source its person named.
+  - **An import is outside code the agent chose** — unlike a template or a
+    builtin's update, which are xbin's own content. So a `tile.import` line
+    always carries `CODE: it runs that repository's code, and its later
+    versions as they are published` (a pin: without the second clause —
+    a warning must be true) and starts unticked on every review, and the
+    clients also never pre-tick the kind whatever its warnings. It is
+    personal or an admin's by the person's own creation rule, exactly as
+    `tile.create` (`importCreateCheck` is /create's rule, clamped first).
+    The agent's own credential stays refused on every route that creates or
+    changes an import, as on `/git/import`; of the import routes only `POST
+    /imports/check {install: false}` is the agent's (an act).
+  - **It stands alone in its plan.** A later line naming the tile it makes
+    — any string of its arguments that is the path, a path under it or a
+    ref to it — is refused at the proposal: "import it first; plan the rest
+    once it is there". The tile's manifest is known only after a fetch, and
+    no line is written by dialing; describing bindings from a guess would
+    put words in xbind's mouth.
+  - **Updates and settings are a tile manager's**, personal for a person
+    who manages the tile, "needs an admin" for anyone else, re-judged as
+    the approver at Apply. An update names the exact commit and the one
+    `main` runs (`expect`): a newer version seen, or `main` moved, makes the
+    line stale, and the route refuses a call whose `expect` no longer
+    holds. A version xbind held for a person carries `REVIEW:`; following
+    something new carries `CODE:`.
+  - **What the agent reads.** Of a line it could not apply (an admin's,
+    needs an admin, blocked, failed), whoever the person is: its arguments'
+    line, the flags, the result, `out`, and the import's own refusals —
+    never xbind's line (versions a repository published), effects,
+    warnings or a route's error, which may carry a repository's or a
+    build's words. Of a line it could apply, xbind's line. `out`: `{path,
+    pendingGrants}` for an import, `{tile, deploy, version, held?}` for an
+    update, `{tile}` for settings.
+  - **Departures from the spec, and why.** `tile.import` takes `owner?` as
+    `tile.create` does (under the org-only policy a member with Create in
+    several orgs could otherwise import nowhere). The import line ends "it
+    follows the repository's default branch" where the spec's example says
+    "branch main": the default branch's name is known only by dialing. The
+    pin's warning drops "and its later versions as they are published"
+    (untrue of a pin). `tile.import` is refused in an `admin_propose` set
+    (a creation is a plan's line). A bare `@v1.2.3`-style ref reads as a pin
+    and any other name as a branch: the line can't ask which it is, so the
+    call names `follow` explicitly, and the route refuses a tag that isn't
+    one rather than following something the person didn't see.
+  - **Left to the integration:** `gitsrc.Parse` behind
+    `parseImportSource`; `ImportFacts` from the deployment records, the
+    checker's state and the workspace settings; the rows of `GET
+    /delegate/updates` and `GET /delegate/tile` the agent template already
+    reads when sent; the delegate class of `POST /imports/check`; an
+    end-to-end test against the real routes.
