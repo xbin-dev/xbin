@@ -107,7 +107,7 @@ conversation.
 | `GET /projects/{pid}/status` | V | — | `ProjectStatus` — its `sandbox.gone` says the manager has no such sandbox (§Recreating the sandbox) |
 | `GET /projects/{pid}/overview?range=day\|week` | V | — | `Overview` — the page's status strip and its cards in one read (below) |
 | `POST /projects/{pid}/warm` | P | — | **202** `{jobs}`: start the sandbox, fetch the repos, renew credentials — for a project whose sandbox could not be made, its sandbox job again (§Recreating the sandbox) |
-| `POST /projects/{pid}/sandbox/recreate` | O | `{new?: {provider, image?, size?, egress?}, force?}` | **202** `{project, jobs, gone, new}`: a new workspace sandbox (§Recreating the sandbox) — for a project whose sandbox could not be made, without `new` or with the same settings, its sandbox job again with the same `clientId` (a retry); **409** "the project's sandbox is being made" while its sandbox job is queued or at work; **409** `refusal: "exists"` when the old one is still there and `force` isn't said, **502** `refusal: "unavailable"` when its manager can't say; **409** `refusal: "busy"` while a project job is at work, a task's turn is at work in a sandbox still there (force or not: it would go on there, its unpushed work lost), or the project changed meanwhile (a second recreate at once); **409** for a team project's definition |
+| `POST /projects/{pid}/sandbox/recreate` | O | `{new?: {provider, image?, size?, egress?}, force?}` | **202** `{project, jobs, gone, new}`: a new workspace sandbox (§Recreating the sandbox), with the old one's settings or as `new` says — **400** for a `new` its manager doesn't offer — for a project whose sandbox could not be made, without `new` or with the same settings, its sandbox job again with the same `clientId` (a retry); **409** "the project's sandbox is being made" while its sandbox job is queued or at work; **409** `refusal: "exists"` when the old one is still there and `force` isn't said, **502** `refusal: "unavailable"` when its manager can't say; **409** `refusal: "busy"` while a project job is at work, a task's turn is at work in a sandbox still there (force or not: it would go on there, its unpushed work lost), or the project changed meanwhile (a second recreate at once); **409** for a team project's definition |
 | `GET /projects/{pid}/issues?repo=&q=&state=&labels=&cursor=` | V | — | the provider's page of issues of one of the project's repos (bodies clipped to 2 KiB; untrusted text) |
 | `GET /projects/{pid}/tasks?col=&phase=&q=&mine=1&cursor=&limit=` | V | — | `{items: [TaskView], next}` |
 | `POST /projects/{pid}/tasks` | P | `TaskSpec` | **201** `{task: TaskView, run}` |
@@ -213,7 +213,7 @@ being deleted no longer counts).
 
 ```jsonc
 {"text": "Fix the login page's redirect",   // the brief (≤ 64 KiB); its first prompt ends with it
- "title": "…",                              // default: the issue's title, else the brief's first line (≤ 80)
+ "title": "…",                              // default: the issue's title, else the brief's first line; one line, ≤ 80 characters, shortened at a word — its pull request's title
  "size": "small",                           // small | big (its own sandbox, §Big tasks…)
  "issue": {"repo": "acme/web", "number": 12}, // one of the project's repos; its text goes in, framed as untrusted
  "repos": ["web"],                          // repo slugs; default every repo (an issue's: its repo)
@@ -400,7 +400,8 @@ cleanup still queued is dropped; one that was refused leaves the
 workspace `ready`); your message to a done task opens it too. Once its
 workspace is cleaned up (or while it is), open is 409 — refusal `cleaned`
 with `followUp` `{title, text, deliver, size, repos}`, a new task's form
-with what it delivered and its answer attached (`busy` while the cleanup
+with what it delivered and its answer attached — its title `Follow-up:
+‹title›`, no task number, since it becomes a pull request's (`busy` while the cleanup
 runs) — and a message to it is a conversation about it, as a merged
 task's: it stays done. 200 `{task}`. A task from before resting with its
 answer and no pull request is offered to its coordinator once, at the
@@ -421,7 +422,9 @@ its `TaskView` with `park`. (`task` stays the pinned task.)
 **Status** (`GET /projects/{pid}/status`):
 
 ```jsonc
-{"sandbox": {"ref": "…", "name": "web", "state": "running", "workdir": "/work", "shared": false},
+{"sandbox": {"ref": "…", "name": "web", "state": "running", "workdir": "/work", "shared": false,
+             "provider": "apps/coding-sandbox", "image": "base", "size": "small", "egress": "internet"},
+ // provider, image, size, egress: its settings (§Recreating the sandbox) — absent when not known
  "repos": [{"slug": "web", "state": "ready", "fetchedMs": …, "head": "…", "protected": false, "error": ""}],
  "creds": [{"sandbox": "…", "host": "github.com", "identity": "person", "login": "alice", "state": "live", "expiresMs": …}],
  "jobs": [ProjectJob…],                 // live ones and the last 20 finished
@@ -631,8 +634,15 @@ lost it, or it was deleted outside the agent; the status says `sandbox.gone`
 and its jobs fail "no such sandbox" — never comes back by itself: the
 sandbox job only opens the one the project names. Its owner recreates it
 (`POST /projects/{pid}/sandbox/recreate`; Settings → Recreate sandbox): a
-new sandbox on the same manager with its defaults (internet egress where it
-offers it), or as `new` says. The project forgets what lived in the old
+new sandbox with the settings of the one it replaces — the old sandbox's
+own while its manager still has it, else the ones the project kept (below)
+— or as `new` says: a manager bound to the agent, and an image, a size and
+an egress that manager offers (checked against its hello when it answers:
+**400** naming the field, `new.size: … has no size "xl" — it has small,
+large`; omitted ones are its defaults, internet egress where it offers
+it). A kept setting the manager no longer offers falls back to its
+default. The answer's `new` is what the new sandbox is asked for; the
+project's note says it too. The project forgets what lived in the old
 one — `P`, its repos' bases (an adopted repo becomes a base of the
 project's own), its fork base, its tasks' checkouts — and the jobs that
 waited to act there fail "superseded"; the sandbox job makes the new one
@@ -652,8 +662,20 @@ waiting — is **retried**, not recreated: without `new`, or with the same
 settings, the route queues its sandbox job again (as `POST …/warm` does)
 with the same generation, so the same `clientId` — a create whose answer
 was lost is taken up, never made twice. Other settings make a new
-generation, as above. Only while that job is queued or at work is the
-answer **409** "the project's sandbox is being made".
+generation, as above (and what the failed generation may have made — a
+create whose answer was lost — is deleted, never left at the manager).
+Only while that job is queued or at work is the answer **409** "the
+project's sandbox is being made".
+
+**The sandbox's settings** — its manager, image, size and egress — are
+kept by the project: its sandbox job records them as the manager says them
+each time it opens the sandbox (a size changed at the manager too), and the
+settings a sandbox still to be made waits with are the ones asked for. The
+status's `sandbox` says them (`provider`, `image`, `size`, `egress`: the
+manager's word while it has the sandbox, else the kept ones); Settings
+shows them and its Recreate form starts from them. A project from before
+this was kept knows its manager only (from its ref) until its sandbox job
+next runs — Warm, or a recreate. A project deleted forgets them.
 
 **The workspace gate.** A task's turn waits until its workspace is ready.
 Its conversation is parked — `sleeping` while it is being prepared (or its
@@ -690,7 +712,11 @@ it: commit to it and push it", that the platform opens its pull request
 from it — when its turn ends with `policy.autoPR`, when a person asks
 without; an answer task: that its final message is its result and no pull
 request is opened — and "never run `gh pr create`, never switch to or create another
-branch, never push the default branch, never merge"), its checkouts and
+branch, never push the default branch, never merge"), that task numbers
+are the project's own — never in a commit message, pull request or
+comment, `#N` there only a real issue or pull request of that repo — and,
+for a task that delivers a pull request, that its commit messages become
+the pull request's description (D283), its checkouts and
 where it starts (a repo whose branch is a linked pull request's head says
 so on its line), "each repo's AGENTS.md / CLAUDE.md governs — read it first", the
 project's instructions, checks and pull request conventions, its ports,
@@ -1009,10 +1035,18 @@ for each such repo with no open pull request in `prs`, opens one through
 the provider (`POST /scm/pulls` `{repo, head: ‹branch›, base: ‹default›,
 title, body, draft, clientId: "agent:proj:‹pid›:pr:‹n›:‹repo slug›"}`,
 as the project's identity), so asking again opens nothing twice. The
-title is the one given, else the task's; the body the one given (redacted),
-else one line saying which task of which project it is for — and `Closes
-#‹n›` for its issue in that repo; nothing of the conversation goes out.
-`draft` defaults to `policy.autoPR` being `draft`. The pull requests are
+title is the one given, else the task's without the ordinal label it may
+start with (`#3 `, `3. `, `Task 3: `, `[#3] `, a Markdown heading's `## `)
+— a title that is nothing but one: the newest commit's subject, else the
+branch. The body is the one given (redacted), else what the branch's
+commits say (redacted): the only commit's message, or the subjects of
+several (the newest 20), oldest first — then `Closes #‹n›` for its issue
+in that repo (`For ‹owner/name›#‹n›` for one in another). Neither names
+the task (D283): its number means nothing to the repo's readers, and `#3`
+there links to that repo's issue or pull request 3 — `task #‹n›` in them
+is unlinked to `task ‹n›`. Nothing of the conversation goes out, nor the
+task's brief (words for an agent); the commits are on the pushed branch
+already. `draft` defaults to `policy.autoPR` being `draft`. The pull requests are
 recorded in the task's `prs` (`phase` `pr`, a `pr.opened` event each, a
 `note` for each push), and the parts that follow a task's branch (scm
 events, CI) are told. A checkout on another branch is never pushed; it is
@@ -1176,8 +1210,10 @@ denied unless `policy.coordinator.web` is on; `schedule`, `unschedule` and
 the agent's default. It is never held at a workspace gate and takes the
 model-call gate as any conversation does. Its system prompt has a
 `# Project` section — the project, its repos, its limits and the rules
-below — built from the project's settings alone, so it stays the same from
-turn to turn.
+below (among them: a task's title becomes its pull request's title, a
+plain summary of the change, and task numbers stay out of titles and of
+what tasks write in the repos: D283) — built from the project's settings
+alone, so it stays the same from turn to turn.
 
 **Its tools** — offered to the coordinator itself (never its subagents),
 each call checking again that it is one, that its project is active and
@@ -1185,7 +1221,7 @@ that its person still takes part:
 
 | Tool | Parameters | What it does |
 |---|---|---|
-| `task_create` | `tasks: [{title?, brief, repos?, size?, deliver?}]` (1–10) or `issues: [n]` (1–10) with `repo`; `note?` (added to every brief) | creates tasks as its person (each starts when a slot is free and its workspace is ready) |
+| `task_create` | `tasks: [{title?, brief, repos?, size?, deliver?}]` (1–10) or `issues: [n]` (1–10) with `repo`; `note?` (added to every brief) | creates tasks as its person (each starts when a slot is free and its workspace is ready); a title is its pull request's title too |
 | `task_list` | `state?` (a task state, or `open`), `q?`, `scope?` (`mine`, or `team`: a team project's board, read-only), `cursor?`, `limit?` (≤ 50) | the project's tasks, newest activity first: number, title (a task started from an issue: the issue's number, and the title labelled untrusted), state, branch, pull requests. A state says what waits: "waiting for a person to answer: «‹its question›» (asked 2d ago)" (or to approve, or to sign in), what it is blocked on, why it is to settle; "reconnecting to its coding agent" after a restart |
 | `task_status` | `tasks?` (≤ 10; default every open task), `detail?` | what each is doing now: its phase, whom it waits for, its recent tool calls and latest text, its pull requests and checks |
 | `task_message` | `task`, `text` | a message to a task, through the project's queue. While the task waits for a person the message is held, and the answer quotes what it waits for and its age, and says that only a person may answer it — it is on their Needs you list and the project's page — and that the message goes once they have; the coordinator can neither answer nor decline it |
@@ -2168,10 +2204,25 @@ bar beside Status.
   merge. The footer says the wiki's measures: pages, size, reads (a page),
   versions, dream rounds and their tokens.
 - **Settings** — everyone who sees the project reads it; its owner changes
-  it. **Status**: the sandbox, each repo (fetched, head, whether its base
+  it. **Status**: the sandbox and its settings (the manager, the image, the
+  size with what it is — "large (8 vCPU, 8 GiB RAM, 80 GiB disk)" — and
+  the network, each on its own), each repo (fetched, head, whether its base
   branch is protected), each credential's metadata (whose, its state, until
   when, why it is blocked — never a token), the jobs, warnings; Warm; your
-  sign-in to the provider (below). **Repos**: add one by `owner/name`,
+  sign-in to the provider (below). **Recreate sandbox…** (the owner) opens
+  a form of the new sandbox's manager, image, size and network — the
+  wizard's pickers, their choices the managers' (`GET /sandboxes`) — set
+  to the settings the sandbox has now (the status's), so a bigger size is:
+  open, pick the size, Recreate. Above its one **Recreate sandbox** it says
+  what goes and what stays: a sandbox still there is left as it is (not
+  deleted, the project's credentials removed from it) and what was never
+  pushed stays only there — sent with `force`, as said; a gone one took
+  what was never pushed with it. A setting the form changed by itself (a
+  manager not available now, a size no longer offered) is said. A
+  workspace that could not be made says so in words, with **Retry** (the
+  same settings; `POST …/sandbox/recreate` without `new`), **Change
+  settings…** (the form, its button **Make the sandbox**) and the
+  provider's own words behind **Details**. **Repos**: add one by `owner/name`,
   remove one (confirmed; again, with `force`, when open tasks use it), each
   one's setup script and checkout. **Policy**: every key, grouped (tasks;
   branches and pull requests; CI and reviews; workspace, ports and setup;
@@ -2262,9 +2313,12 @@ space no Sandbox either.
    each removable, its setup script a folded "setup script (optional)".
 2. **Name** — the first repo's name until you type one; in a person's own
    space, who it is for: just you, or a team project's definition (below).
-3. **Sandbox** — a new one (manager, image, size, network — the manager's
-   default image and size and internet by default, in both views) or one of
-   your own private sandboxes; at the shared space its seed (below).
+3. **Sandbox** — a new one (manager, image, size — each said with what it
+   is — and network; the manager's default image and size and internet by
+   default, in both views; an image or size picked at another manager is
+   the picked one's default) or one of your own private sandboxes; at the
+   shared space its seed (below). Settings' Recreate sandbox… has the same
+   pickers (`model/sandboxes.js` `projectSandbox`, `sandboxChoices`).
 4. **How it works** — tasks at once, who answers tasks, pull requests
    opened by hand or as a draft or ready when a task rests, whose identity
    it works as when the provider offers both, the wiki's dream rounds
@@ -2359,7 +2413,8 @@ events coalesced for 250 ms into one read each.
 
 | Module | What it holds |
 |---|---|
-| `model/projects.js` | `createProjects(app)` → `app.projects`: `list`, `load()`, `open(pid, tab)` (`opens` counts them), `opened`, `pinned(n)` (atop the conversations: `{items, total, need, asks, ready, split, shown, none}`), `folded`/`setFolded(on)` (prefs/projects-folded) — both from `model/project-pins.js` (`pinnedOf`, `readFold`, `writeFold`, `pinWords`, `needSplit`, `PINNED`), `board(pid)`, `tasks(pid, filter)`, `take(ev)`, `create(body)`, `createTask(pid, spec)`, `batch(pid, issues)`, `patch(pid, body)`, `remove(pid, sandbox)`, `status(pid)`, `warm(pid)`, `issues(pid, q)`, `signin(scm)`, `forget(scm)`, `pending(pid)`, `accept(pid, hash)`, `settleTask(pid, run, state)`, `backToWork(pid, run)` (`{opened}`, or `{followUp}` once its workspace is gone), the forms (`newProject`, `newTask`, `fillTask(followUp)`, `openPicker`, `editPolicy`) and `POLICY` (the policy's keys, grouped); it emits `projects` |
+| `model/projects.js` | `createProjects(app)` → `app.projects`: `list`, `load()`, `open(pid, tab)` (`opens` counts them), `opened`, `pinned(n)` (atop the conversations: `{items, total, need, asks, ready, split, shown, none}`), `folded`/`setFolded(on)` (prefs/projects-folded) — both from `model/project-pins.js` (`pinnedOf`, `readFold`, `writeFold`, `pinWords`, `needSplit`, `PINNED`), `board(pid)`, `tasks(pid, filter)`, `take(ev)`, `create(body)`, `createTask(pid, spec)`, `batch(pid, issues)`, `patch(pid, body)`, `remove(pid, sandbox)`, `status(pid)`, `warm(pid)`, `issues(pid, q)`, `signin(scm)`, `forget(scm)`, `pending(pid)`, `accept(pid, hash)`, `settleTask(pid, run, state)`, `backToWork(pid, run)` (`{opened}`, or `{followUp}` once its workspace is gone), `recreateSandbox(pid, force)` (a failed workspace's Retry), the forms (`newProject`, `newTask`, `fillTask(followUp)`, `openPicker`, `editPolicy`, Recreate sandbox's `resbx`: `openResandbox(pid)`, `setResandbox(key, value)`, `submitResandbox(list)`, `closeResandbox()`) and `POLICY` (the policy's keys, grouped); it emits `projects` |
+| `model/project-resandbox.js` | Settings' Recreate sandbox: `resandboxStart(status)` (the form's first values: the sandbox's settings), `resandboxForm(f, start, list, status, {force})` (`{sb, choices, changed, notes, standing, force, title, lost, label, short, error}` — the choice resolved as the wizard's, what the one Recreate says and sends), `sandboxSettingsWords(spec, managers)` (the settings as Status shows them, `[{key, label, text}]`) |
 | `model/project-policy.js` | `POLICY` (the policy's keys as the settings show them), `policyGet(policy, path)`, `policySet(policy, path, value)`, `fieldValue(field, raw)`, `fieldText(field, value)` — re-exported by `model/projects.js` |
 | `model/project-task.js` | a task's words: `columns`, `columnOf`, `cardWords`, `stateWords`, `taskChips(view, project)`, `settleBar(task, canAct)` (its settling in its top bar: `{chips, line, actions}`), `settleActions` (`done`, `open`, `followUp`), `prChip`, `setupOutcome`, `prepCard(view, me)`, `prButton(view, route)`, `crumb(view)`, `taskSection(view)` |
 | `model/project-api.js` | `projectApi(app, pid)` (`needs()` among its calls), `taskApi(runId)`, `scmApi(home)`, `listProjects`, `createProject` — each call at its home, a refusal kept whole (`e.status`, `e.refusal`, `e.data`) |
@@ -2395,7 +2450,12 @@ a section per column (each task a row: number, title, state, branch, pull
 requests, the words other modules add through `ext.card(task)`; a tap
 opens its conversation, a swipe cancels it), search and Mine, the latest
 activity (once the Activity screen has read it) and all of it, New task, From issues…, Warm, Fork base now; a
-new project. `native/project-settings.js`: status and your sign-in,
+new project. `native/project-settings.js`: status (the sandbox's settings
+in a disclosure; a workspace that could not be made with Retry and Change
+settings…) and your sign-in, Recreate sandbox… — a pushed screen of the
+new sandbox's settings (the wizard's pickers, from the ones it has), what
+goes and what stays, its one Recreate (Create where it has none) in the
+toolbar —
 repos, the policy in foldable groups (saved at the version the edit began
 at), members, archive and delete. `native/project-task.js` on a task's
 conversation: a toolbar menu titled with its branch or pull request (each

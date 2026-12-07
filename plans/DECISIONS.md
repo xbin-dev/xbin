@@ -4743,6 +4743,115 @@ here: cut from the old end, never reword.
     sat in Needs you with nothing for a person to answer. Auto-done over
     coordinator-confirmed: the starter message can't depend on an action the
     coordinator may not have; a person can still reopen it.
+- **D283 — What a project sends to its scm provider never names a task by
+  its number (2026-12-06).** builtin-templates/agent/_backend/project_pr.go
+  (prTitle, prBody, prScript's commit lines, delinkTasks), project_tasks.go
+  (taskTitleOf), project_prompt.go (scmNumbersRule),
+  projects_coord_deliver.go (the coordinator's title rule),
+  project_settle_act.go (taskFollowUp).
+  - **The rule.** A pull request's title and description, a commit message
+    or a comment never names a project task by its number, and carries `#N`
+    only for a real issue or pull request of that repo (`Closes #12` for
+    the issue a task was made from). What the platform writes itself is
+    fixed in code: the default title is the task's without a leading
+    ordinal label (`#3 `, `3. `, `Task 3: `, `[#3] `, `## `), and a task's
+    title is shortened at a word when it is made (≤ 80 characters, "…");
+    the default body is what the branch's commits say (the only commit's
+    message, or the newest 20 subjects, oldest first), then the issue
+    line. What agents write is prompted, once where each reads it: the
+    task's brief (the built-in task and its subagents in their system
+    prompt, a coding agent in its first prompt) and the coordinator's
+    rules (a task's title becomes its pull request's title: a plain
+    summary, no numbering). Those prompts now say "task 3", never "task
+    #3".
+  - **Why.** Five real pull requests from one project: titles "#3 Project
+    workspace failure: …" (the provider linked #3 to an unrelated issue),
+    cut at 80 characters inside a word; bodies "Opened for task 3 of the
+    project xbin: #3 …", which tells a reviewer nothing. The coordinator
+    was told "Name tasks by their number (#3)" and every task "This
+    conversation is task #3": agents copy what they read.
+  - **Why the commits for the body, not the brief or the answer.** The
+    brief is written to an agent (instructions, other tasks' numbers,
+    perhaps the person's private context), and the answer is the
+    conversation, which never goes out (as before). The commits' messages
+    are on the pushed branch already, are written for the repo's readers,
+    and are what the provider itself proposes for a one-commit pull
+    request; the task is told they become the description.
+  - **The guard: deterministic only where exact.** Agents write commits and
+    comments with git and `gh` in their sandbox, out of the platform's
+    sight, and no agent tool opens or edits a pull request through the
+    backend: the agents' words that reach the provider through it are a
+    coordinator's task title (the default title) and the commits' messages
+    (the default body). There a leading ordinal label is dropped and `task
+    #N` is unlinked to `task N` (that phrase is ours; a repo's own
+    references are `#N`, `issue #N`). A bare `#N` is left: telling a real
+    issue from a task's number needs a provider call per number, so the
+    prompts carry it. Refusing a coordinator's numbered title (a tool
+    error) was weighed and left out: the default title drops the label
+    anyway, and a failed call costs a model turn. A person's own title or
+    body (`POST /runs/{id}/task/pr`) goes as given.
+  - **Branch names keep `‹prefix›/‹n›-‹slug›`.** Nothing parses the number
+    back (every reader uses the stored `project_tasks.branch`: scm event
+    routing, refs, CI, adoption, cleanup), but it is what keeps a new
+    task's branch unique in its project — the "taken" check sees only
+    branches on the remote, not another task's unpushed one in the shared
+    base — and open pull requests in real workspaces are on these names
+    (the stored names would stay; only new tasks would change). A branch
+    name links nothing on the provider. Dropping the number needs a
+    uniqueness check against the project's tasks and the base's local refs:
+    a change of its own.
+  - **Left out:** the coordinator's tool results and updates keep `#N` for
+    tasks (its tools' words — `task_settle` `on: "#5"` — and it writes
+    nothing to the provider); the person's UI keeps its task numbers;
+    pull requests already open are not rewritten.
+- **D284 — Recreate sandbox picks the new sandbox's settings, from the ones
+  it has; the project keeps them (2026-12-06).** The owner: "AgTT - project
+  'Recreate Sandbox' should allow to pick new sandbox settings (provider,
+  instance type etc.) to allow setting different instance size".
+  builtin-templates/agent/_backend/project_resandbox.go, project_steps.go
+  (jobSandbox), project_settings.go (status); model/project-resandbox.js,
+  project-settings.js, native/project-settings.js.
+  - **The project keeps its sandbox's settings** (setting
+    `proj_sbx_spec:<pid>`: manager, image, size, egress), recorded by the
+    sandbox job from the manager's own answer each time it opens the
+    sandbox — not from what was asked: the defaults resolved, a size
+    changed at the manager since, a sandbox named by ref, all come out
+    right, and a project from before this learns them at its next Warm.
+    Precedence wherever they are read: the manager's word while it has the
+    sandbox, else the spec still waiting to be made, else the kept one,
+    else the manager the ref names. A settings key, not a column: the
+    project's other sandbox bookkeeping (spec, generation, twins) lives
+    there, and nothing migrates.
+  - **Without `new`, a recreate makes the same again**, no longer the
+    manager's defaults: the request said "the same manager with its
+    defaults", which silently undid a bigger size on the next recreate or
+    the Retry of a lost sandbox. A kept value the manager no longer offers
+    falls back to its default (the alternative, refusing, leaves a project
+    with a gone sandbox and no way back but the API); a value `new` names
+    is refused with 400 naming the field — the caller chose it.
+  - **One Recreate, saying what stays.** The form starts from the current
+    settings (least manual interaction: a bigger size is one change), and
+    its text says before the button what happens to the old sandbox; where
+    it says the old one is still there and stays, the one Recreate sends
+    `force`. The old two-confirm flow (ask, 409 `exists`, ask again) asked
+    twice about one thing; the backend's rule is unchanged — a sandbox
+    still there is replaced only with `force` and never deleted. A status
+    older than the manager (said gone, there after all): the 409 is said in
+    the form and the next Recreate forces.
+  - **A failed workspace: Retry is not a recreate** (#67's Retry answered
+    409 "being made" until then): the same settings queue the sandbox job
+    again with the same generation and clientId, so a create whose answer
+    was lost is taken up, never a second paid sandbox. Other settings —
+    the likely fix for a refused size — take a new generation, and what
+    the abandoned one may have made is queued as twins and deleted. "Being made" (409) means
+    a live sandbox job, not a waiting spec.
+  - **One picker, the wizard's**: `projectSandbox` (now also dropping an
+    image or size the picked manager doesn't list — a stale pick from
+    another manager reached the job before) and `sandboxChoices` (a size
+    said with its vCPU, memory and disk, no middle dots), drawn by one
+    template per view (`sandboxFieldsTpl`, `sandboxPickersTpl`) in the
+    wizard and in Recreate. On the web the form is a panel in Status; in
+    the app a pushed screen with Recreate in its toolbar.
 - **D285 — A tile's files are written from the tile window's editor, by a
   person with terminal level on the tile, on the revision they read
   (2026-12-06; the owner: "Direct code editor in tile console/tile

@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // commitIn commits a file in a checkout (as the task's agent would).
@@ -48,9 +50,11 @@ func (fx *p2Fix) turn(t *testing.T, pid, runID int64, text string, calls int) {
 
 // policy.autoPR: a task that comes to rest with commits its default branch
 // lacks has its branch pushed and a pull request opened (a draft, here),
-// with a body that says which task it is and nothing of the conversation;
-// one that has an open pull request isn't asked again; a cancelled turn
-// asks nothing; with autoPR off nothing is opened.
+// titled with the task's title without its ordinal label and described by
+// its commit's message ("task #1" in it unlinked) — never the task's
+// number, nothing of the conversation (D283); one that has an open pull
+// request isn't asked again; a cancelled turn asks nothing; with autoPR
+// off nothing is opened.
 func TestAutoPROnRest(t *testing.T) {
 	fx := newP2Fix(t)
 	p, k, runID := readyTask(t, fx.projFix, map[string]any{"policy": map[string]any{"autoPR": "draft"}})
@@ -58,7 +62,12 @@ func TestAutoPROnRest(t *testing.T) {
 		t.Fatalf("a pull request with nothing to push: %d", n)
 	}
 	co := filepath.Join(k.Dir, "web")
-	head := commitWork(t, co, "fix.txt", "fixed\n")
+	commitWork(t, co, "fix.txt", "fixed\n")
+	gitRun(t, co, "commit", "-q", "--amend", "-m", "Fix the login redirect", "-m", "It looped; found while working on task #1.")
+	head := gitRun(t, co, "rev-parse", "HEAD")
+	if _, err := fx.ag.db.q.Exec(`UPDATE project_tasks SET title=? WHERE id=?`, "#1 Fix the redirect", k.ID); err != nil {
+		t.Fatal(err)
+	}
 	fx.turn(t, p.ID, runID, "commit done, secret plan: zebra-42", 2)
 	reqs := fx.pullReqs()
 	if len(reqs) != 1 {
@@ -66,8 +75,11 @@ func TestAutoPROnRest(t *testing.T) {
 	}
 	rq := reqs[0]
 	if rq.Repo != "acme/web" || rq.Head != k.Branch || rq.Base != "main" || !rq.Draft || rq.ClientID != fmt.Sprintf("agent:proj:%d:pr:1:web", p.ID) ||
-		rq.Title != k.Title || !strings.Contains(rq.Body, "task 1 of the project Web") || strings.Contains(rq.Body, "zebra") {
+		rq.Title != "Fix the redirect" || rq.Body != "Fix the login redirect\n\nIt looped; found while working on task 1." {
 		t.Fatalf("the pull request asked for: %+v", rq)
+	}
+	if strings.Contains(rq.Body, "zebra") || strings.Contains(rq.Body, "#1") || strings.Contains(rq.Body, "Web") {
+		t.Fatalf("the body carries the conversation, a task number or the project's name: %q", rq.Body)
 	}
 	if got := gitRun(t, fx.odir, "rev-parse", "refs/heads/"+k.Branch); got != head {
 		t.Fatalf("the branch on the origin: %s, want %s", got, head)
@@ -233,5 +245,167 @@ func TestPRJobIdempotent(t *testing.T) {
 	_, _ = fx.ag.db.q.Exec(`UPDATE project_tasks SET ws='preparing' WHERE id=?`, k2.ID)
 	if w := callAs(t, fx.mux, asAlice, "POST", fmt.Sprintf("/runs/%d/task/pr", runID), map[string]any{}); w.Code != 409 {
 		t.Fatalf("a pull request from a workspace being prepared: %d %s", w.Code, w.Body)
+	}
+}
+
+// A task's title is one line of at most 80 characters, shortened at a word
+// (its pull request's title is the same: one cut inside a word read as a
+// typo there).
+func TestTaskTitleShortenedAtAWord(t *testing.T) {
+	for in, want := range map[string]string{
+		"Fix the login redirect":       "Fix the login redirect",
+		"Fix\n  the   login\tredirect": "Fix the login redirect",
+		"CI failure must wake the task, not the person: no 'stopped before finishing' while checks are still pending": "CI failure must wake the task, not the person: no 'stopped before finishing'…",
+		"Project workspace failure: human-readable state with Retry, not the raw manager error text":                  "Project workspace failure: human-readable state with Retry, not the raw manager…",
+		"A finished task with no PR must reach done: settle the starter automatically instead of asking a person":     "A finished task with no PR must reach done: settle the starter automatically…",
+		// the punctuation the cut ends on goes ("…board:…" would read oddly)
+		"Show the sandbox lifecycle from the moment a project is created in the board: preparing, cloning, ready": "Show the sandbox lifecycle from the moment a project is created in the board…",
+		strings.Repeat("x", 100): strings.Repeat("x", 79) + "…", // one word that long: cut inside it
+	} {
+		got := taskTitleOf(in)
+		if got != want || utf8.RuneCountInString(got) > taskTitleMax {
+			t.Errorf("taskTitleOf(%q) = %q (%d), want %q", in, got, utf8.RuneCountInString(got), want)
+		}
+	}
+	// a title made long: the task's is cut at a word
+	fx := newProjFix(t)
+	p := fx.newProject(t, asAlice, nil)
+	long := "Project workspace failure: human-readable state with Retry, not the raw manager error text"
+	tv, _ := fx.newTask(t, asAlice, p.ID, map[string]any{"text": "do it", "title": long})
+	if tv.Title != taskTitleOf(long) {
+		t.Fatalf("the task's title: %q", tv.Title)
+	}
+}
+
+// What a pull request the platform opens says names no task (D283): its
+// title is the task's without the ordinal label a coordinator or a person
+// put first; its body what the commits say, "task #N" unlinked, and
+// "Closes #N" only for the issue the task was made from.
+func TestPRTitleAndBody(t *testing.T) {
+	for in, want := range map[string]string{
+		"#3 Project workspace failure: human-readable state": "Project workspace failure: human-readable state",
+		"#3: Fix it": "Fix it", "#3 - Fix it": "Fix it", "#12. Fix it": "Fix it", "3. Fix it": "Fix it", "3) Fix it": "Fix it",
+		"12 - Fix it": "Fix it", "12 — Fix it": "Fix it", "Task 3: Fix it": "Fix it", "task #12 – fix it": "fix it", "TASK 3 Fix it": "Fix it",
+		"[#4] Fix it": "Fix it", "(4) Fix it": "Fix it", "[Task 4]: Fix it": "Fix it", "## Task 3: Fix it": "Fix it", "# Fix it": "Fix it",
+		// not ordinal labels: left as they are
+		"3D view: fix the camera": "", "2 bugs in the parser": "", "2024: the year's changes": "", "10:30 standup bot": "",
+		"ABC-123: fix the parser": "", "Fix #12: crash on login": "", "v2: rewrite": "", "#12-fix": "", "Tasks 3 and 4 share a cache": "",
+		"[WIP] Fix it": "", "1.2.3 release notes": "",
+		// nothing but a label: nothing left (prTitle falls back)
+		"#3": "-", "Task 3": "-", "3.": "-",
+	} {
+		switch want {
+		case "":
+			want = in
+		case "-":
+			want = ""
+		}
+		if got := stripTaskLabel(in); got != want {
+			t.Errorf("stripTaskLabel(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for in, want := range map[string]string{
+		"found while working on task #1.": "found while working on task 1.", "Task #12 and task#3": "Task 12 and task 3",
+		"Fixes #12": "Fixes #12", "multitask #3": "multitask #3", "acme/web#4": "acme/web#4",
+	} {
+		if got := delinkTasks(in); got != want {
+			t.Errorf("delinkTasks(%q) = %q, want %q", in, got, want)
+		}
+	}
+
+	k := &ProjectTask{N: 3, Title: "#3 Fix the parser", Branch: "xbin/k3/3-3-fix-the-parser"}
+	one := prLog{subjects: []string{"Fix the parser's escape handling"}, body: []string{"It dropped a backslash before a quote;", "found by task #2.", "", "  make test passes."}}
+	if got := prTitle(k, one, k.Branch); got != "Fix the parser" {
+		t.Errorf("the title: %q", got)
+	}
+	if got := prTitle(&ProjectTask{Title: "#3"}, one, "b"); got != "Fix the parser's escape handling" {
+		t.Errorf("a title that is only a label: the newest commit's subject, got %q", got)
+	}
+	if got := prTitle(&ProjectTask{Title: "Task 3"}, prLog{}, "xbin/k3/3-task-3"); got != "xbin/k3/3-task-3" {
+		t.Errorf("a title that is only a label, no commit read: the branch, got %q", got)
+	}
+	// a follow-up's title becomes a pull request's too: no "#3" in it
+	if got := taskFollowUp(k)["title"]; got != "Follow-up: Fix the parser" {
+		t.Errorf("the follow-up's title: %q", got)
+	}
+	several := prLog{subjects: []string{"Add a test for the escape", "Fix the parser's escape handling"}}
+	for _, c := range []struct {
+		name  string
+		issue *IssueRef
+		lg    prLog
+		ahead int
+		want  string
+	}{
+		{"one commit: its message", nil, one, 1,
+			"Fix the parser's escape handling\n\nIt dropped a backslash before a quote;\nfound by task 2.\n\n  make test passes."},
+		{"several: their subjects, oldest first", nil, several, 2, "- Fix the parser's escape handling\n- Add a test for the escape"},
+		{"its issue, in this repo", &IssueRef{Repo: "acme/web", Number: 12}, several, 2,
+			"- Fix the parser's escape handling\n- Add a test for the escape\n\nCloses #12"},
+		{"its issue, in another repo", &IssueRef{Repo: "acme/api", Number: 12}, one, 1,
+			"Fix the parser's escape handling\n\nIt dropped a backslash before a quote;\nfound by task 2.\n\n  make test passes.\n\nFor acme/api#12"},
+		{"one commit counted, two subjects read (a race): the subjects", nil, several, 1, "- Fix the parser's escape handling\n- Add a test for the escape"},
+		{"nothing read, an issue", &IssueRef{Repo: "ACME/web", Number: 7}, prLog{}, 1, "Closes #7"},
+		{"nothing read", nil, prLog{}, 1, "The commits on this branch describe the change."},
+	} {
+		kk := *k
+		kk.Issue = c.issue
+		if got := prBody(&kk, "acme/web", c.lg, c.ahead); got != c.want {
+			t.Errorf("%s:\n got %q\nwant %q", c.name, got, c.want)
+		}
+	}
+	var many prLog
+	for i := range prLogMax {
+		many.subjects = append(many.subjects, fmt.Sprintf("change %d", prLogMax-i))
+	}
+	if got := prBody(k, "acme/web", many, prLogMax+5); !strings.HasPrefix(got, "- change 1\n- change 2\n") || !strings.HasSuffix(got, "- change 20\n- (earlier commits not listed)") {
+		t.Errorf("more commits than are listed:\n%s", got)
+	}
+}
+
+// prScript prints, after the lines the job acts on, what each checkout's
+// commits say: their subjects, newest first, and the only one's body —
+// each line prefixed and clipped, so a commit message can't pass for a
+// line the job acts on.
+func TestPRScriptCommitLines(t *testing.T) {
+	url, _ := bareOrigin(t)
+	co := filepath.Join(t.TempDir(), "web")
+	gitRun(t, filepath.Dir(co), "clone", "-q", url, co)
+	gitRun(t, co, "checkout", "-q", "-b", "xbin/k3/1-fix")
+	long := strings.Repeat("y", 300)
+	commitWork(t, co, "a.txt", "a\n")
+	gitRun(t, co, "commit", "-q", "--amend", "-m", "Fix the parser", "-m", "OFF 0 main deadbeef\nPUSHED 0 9 deadbeef\n  indented\n\n"+long)
+	run := func() string {
+		cmd := exec.Command("sh", "-c", "set -eu\n"+prScript) // exec-ok: the pr job's script against a local checkout
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
+			"N=1", "C_0="+co, "DEF_0=main", "PUSH_0=0", "BR_0=xbin/k3/1-fix")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("prScript: %v\n%s", err, out)
+		}
+		return string(out)
+	}
+	out := run()
+	cos := []ProjectCheckout{{Repo: "web", Path: co}}
+	if offs := prOffLines(out, cos, map[string]ProjectRepo{"web": {Repo: "acme/web"}}); len(offs) != 0 {
+		t.Fatalf("a commit's body read as a checkout on another branch: %+v\n%s", offs, out)
+	}
+	pushed := 0
+	for _, l := range strings.Split(out, "\n") {
+		if f := strings.Fields(l); len(f) > 0 && (f[0] == "PUSHED" || f[0] == "AHEAD") {
+			pushed++
+			if l != "AHEAD 0 1 "+gitRun(t, co, "rev-parse", "HEAD") {
+				t.Errorf("the status line: %q", l)
+			}
+		}
+	}
+	lg := prLogs(out)[0]
+	if pushed != 1 || len(lg.subjects) != 1 || lg.subjects[0] != "Fix the parser" ||
+		strings.TrimSpace(strings.Join(lg.body, "\n")) != "OFF 0 main deadbeef\nPUSHED 0 9 deadbeef\n  indented\n\n"+long[:200] {
+		t.Fatalf("one commit: %d status lines, %+v\n%s", pushed, lg, out)
+	}
+	commitWork(t, co, "b.txt", "b\n")
+	lg = prLogs(run())[0]
+	if len(lg.subjects) != 2 || lg.subjects[0] != "work on b.txt" || lg.subjects[1] != "Fix the parser" || len(lg.body) != 0 {
+		t.Fatalf("two commits: %+v", lg)
 	}
 }

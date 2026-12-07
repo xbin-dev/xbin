@@ -21,7 +21,7 @@ import { ctx, ui, push } from './ui.js';
 import { repoSlug } from '../model/projects.js';
 import { projectTeam } from '../model/project-team.js';
 import { partitionState } from '../model/partition.js';
-import { projectSandbox, EGRESS } from '../model/sandboxes.js';
+import { projectSandbox, sandboxChoices, EGRESS } from '../model/sandboxes.js';
 import { wizardSteps, stepAt, nextStep, stepProblem, STARTER } from '../model/project-wizard.js';
 import { signinTpl } from './project-settings.js';
 import { openProject } from './projects.js';
@@ -126,11 +126,22 @@ function sandboxTpl({ p, f, sb, mine, team }) {
     <picker style="segmented" value=${f.sandbox.mode} options=${sbModes} @change=${(e) => p.setFormPart('sandbox', 'mode', e.value)}/>
     ${f.sandbox.mode === 'pick' ? html`<picker label="Sandbox" value=${f.sandbox.ref} options=${[{ value: '', label: 'pick one…' }, ...mine.map((x) => ({ value: x.ref, label: `${x.name} · ${x.state}` }))]}
       @change=${(e) => p.setFormPart('sandbox', 'ref', e.value)}/>`
-      : f.sandbox.mode === 'new' ? (sb.usable.length ? html`<picker label="Manager" value=${sb.provider} options=${sb.usable.map((m) => ({ value: m.provider, label: m.title || m.provider }))}
-        @change=${(e) => p.setFormPart('sandbox', 'provider', e.value)}/>
-        <picker label="Network" value=${sb.egress} options=${sb.egressOpts.map((e) => ({ value: e, label: EGRESS[e] || e }))} @change=${(e) => p.setFormPart('sandbox', 'egress', e.value)}/>`
+      : f.sandbox.mode === 'new' ? (sb.usable.length ? sandboxPickersTpl(sb, (k, v) => p.setFormPart('sandbox', k, v))
         : html`<notice tone="warn" text="No sandbox manager is bound — bind one to this agent's sandboxes slot."/>`) : nothing}
   </section>`;
+}
+
+/**
+ * sandboxPickersTpl(sb, set): a project sandbox's pickers — the manager, its
+ * image, size and network (model/sandboxes.js sandboxChoices over
+ * projectSandbox's sb): the wizard's, and Settings' Recreate sandbox
+ * (native/project-settings.js). set(key, value): provider | image | size |
+ * egress. A manager that lists no images or sizes has no picker for them.
+ */
+export function sandboxPickersTpl(sb, set) {
+  const c = sandboxChoices(sb);
+  const pick = (label, field, opts, cur) => (opts.length ? html`<picker label=${label} value=${cur} options=${opts} @change=${(e) => set(field, e.value)}/>` : nothing);
+  return html`${pick('Manager', 'provider', c.managers, sb.provider)}${pick('Image', 'image', c.images, sb.image)}${pick('Size', 'size', c.sizes, sb.size)}${pick('Network', 'egress', c.egress, sb.egress)}`;
 }
 
 function howTpl({ p, f, team, teamDef, state }) {

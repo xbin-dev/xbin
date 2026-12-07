@@ -154,5 +154,6 @@ style.textContent = `
   .projs-page .pfeed .pevb { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
   .projs-page .pfeed .pevh { display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; }
   .projs-page .pfeed .pevt { color: var(--bx-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .projs-page .pfeed .pevd pre { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--bx-font-code); max-height: 12em; overflow: auto; }
 `;
 document.head.append(style);

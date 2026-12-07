@@ -244,6 +244,7 @@ type projFix struct {
 	ag     *Agent
 	mux    *http.ServeMux
 	m      *sbxTestManager
+	ms     map[string]*sbxTestManager // every manager bound: apps/cs (m) and the ones newProjFixWith was given
 	scm    *p1SCM
 	box    *sbxSandbox
 	origin string
@@ -256,11 +257,13 @@ func newProjFix(t *testing.T) *projFix {
 }
 
 // newProjFixWith is newProjFix with the manager's handler wrapped (a
-// fault the reference manager can't inject).
-func newProjFixWith(t *testing.T, wrap func(http.Handler) http.Handler) *projFix {
+// fault the reference manager can't inject) and more managers bound beside
+// apps/cs.
+func newProjFixWith(t *testing.T, wrap func(http.Handler) http.Handler, more ...string) *projFix {
 	t.Helper()
 	ag, mux := accessFixture(t)
-	m := bindSbxWith(t, wrap, "apps/cs")["apps/cs"]
+	ms := bindSbxWith(t, wrap, append([]string{"apps/cs"}, more...)...)
+	m := ms["apps/cs"]
 	box := mkSandbox(t, "apps/cs", "alice", sbxCreate{Egress: "internet"})
 	f := newP1SCM(t)
 	url, dir := bareOrigin(t)
@@ -271,7 +274,7 @@ func newProjFixWith(t *testing.T, wrap func(http.Handler) http.Handler) *projFix
 	projStreamDelay.Store(int64(5 * time.Millisecond))
 	t.Cleanup(func() { scmBotAllowed = oldBot; projStreamDelay.Store(oldDelay) })
 	stopEngineFirst(t, ag)
-	return &projFix{ag: ag, mux: mux, m: m, scm: f, box: box, origin: url, odir: dir}
+	return &projFix{ag: ag, mux: mux, m: m, ms: ms, scm: f, box: box, origin: url, odir: dir}
 }
 
 // stopEngineFirst stops ag's engine — its actors, project worker, jobs and

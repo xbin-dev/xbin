@@ -283,11 +283,13 @@ func handleProjectStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	st := ProjectStatus{Repos: []StatusRepo{}, Creds: []StatusCred{}, Warnings: []ProjectWarning{}}
 	st.Sandbox.Ref = p.SandboxRef
+	spec := projAg().db.projectSpec(p)
 	if p.SandboxRef != "" {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		if conn, id, err := sbxDialRef(p.SandboxRef, sbxUserOf(binderWho(p.Owner))); err == nil {
 			if box, err := conn.Get(ctx, id); err == nil {
 				st.Sandbox = StatusSandbox{Ref: p.SandboxRef, Name: box.Name, State: box.State, Workdir: box.Workdir, Shared: !sandboxPrivate(box)}
+				spec = boxSpec(conn.M.Provider, box)
 			} else {
 				st.Sandbox.State = "unknown: " + err.Error()
 				st.Sandbox.Gone = sbxRefusal(err) == "not-found"
@@ -295,6 +297,7 @@ func handleProjectStatus(w http.ResponseWriter, r *http.Request) {
 		}
 		cancel()
 	}
+	st.Sandbox.Provider, st.Sandbox.Image, st.Sandbox.Size, st.Sandbox.Egress = spec.Provider, spec.Image, spec.Size, spec.Egress
 	repos, _ := projAg().db.projectRepos(p.ID)
 	for _, rp := range repos {
 		st.Repos = append(st.Repos, StatusRepo{Slug: rp.Slug, State: rp.State, FetchedMs: rp.FetchedMs, Head: rp.Head, Protected: rp.Protected, Error: rp.Error})

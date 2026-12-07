@@ -29,6 +29,7 @@ import { choices, find, reach } from './classes.js';
 import { policySet } from './project-policy.js';
 import { byActivity, needOf, pinnedOf, readFold, writeFold, PINNED } from './project-pins.js';
 import { stepAt, starterOffer, starterBody } from './project-wizard.js';
+import { openResandbox, setResandbox, submitResandbox } from './project-resandbox.js';
 
 const clone = (v) => JSON.parse(JSON.stringify(v ?? {}));
 const samePolicy = (a, b) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
@@ -138,6 +139,7 @@ export class Projects {
     this.taskForm = null;    // the open project's new-task form
     this.picker = null;      // the open project's issue picker
     this.draft = null;       // the open project's policy as being edited ({pid, policy, dirty})
+    this.resbx = null;       // Settings' Recreate sandbox form, open for one project (openResandbox)
     this.scm = null;         // GET /projects/scm: {providers, error}
     this.wikiRoute = null;   // has this backend the project wiki (and the starter work)? null until probed (probeWiki)
     this.signins = new Map(); // scm → scmSigninState (+ err)
@@ -242,6 +244,7 @@ export class Projects {
     this.taskForm = null;
     this.picker = null;
     this.draft = null;
+    this.resbx = null;
     this.err = '';
     this.flash = '';
     this.route(this.opened);
@@ -361,6 +364,13 @@ export class Projects {
       return { ok: false };
     }
   }
+
+  // Recreate sandbox (Settings): one project's form at a time, resbx {pid, f, start, force, busy, err}
+  // (model/project-resandbox.js; the views draw it with resandboxForm)
+  openResandbox(pid) { return openResandbox(this, pid); }
+  closeResandbox() { this.resbx = null; this.changed(); }
+  setResandbox(k, v) { setResandbox(this, k, v); }
+  submitResandbox(list) { return submitResandbox(this, list); }
 
   // patch: the owner's PATCH with the version the change was made at
   // (opts.version: a draft's or an input's, taken when the editing began;

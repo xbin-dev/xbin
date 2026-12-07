@@ -104,6 +104,44 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   decides, the call is never metered to that tile — and the refusal says
   why the tile didn't admit it ([llm.md](/docs/llm.md) §Who may call,
   [protocol/llm.md](/docs/protocol/llm.md)).
+- **Agent template: Settings › Recreate sandbox lets the project's owner
+  pick the new sandbox's manager, image, size and network** — say, a bigger
+  instance size. The form starts from the settings the sandbox has now and
+  offers what the new-project wizard offers (each size said with its CPUs,
+  memory and disk); change what you want and press Recreate sandbox once.
+  It says first what happens to the old one: still there, it is left as it
+  is (not deleted) and what was never pushed stays only there; gone, what
+  was never pushed went with it. Settings › Status now shows the sandbox's
+  settings, and a project keeps them: a later recreate without new settings
+  (the API without `new`) makes the same again instead of the manager's
+  defaults (a project from before this whose sandbox is already gone knows
+  only its manager: pick the rest in the form). `GET /projects/{pid}/status`'s `sandbox`
+  gains `provider`, `image`, `size`, `egress`; `POST
+  /projects/{pid}/sandbox/recreate` refuses (400) a `new` image, size or
+  egress its manager doesn't offer and answers `new`. A workspace that
+  could not be made now shows on the web's Settings too, with Retry,
+  Change settings… (the same form) and the provider's words behind
+  Details (on the Activity tab too, those words now wrap instead of running
+  off the side); the new-project wizard's sandbox step on the app gains the
+  image and size pickers. Additive.
+- **Agent template: pull requests from a project's tasks no longer name the
+  task by its number.** A task's number is the project's own, and `#3` on
+  GitHub (and the other providers) links to that repo's issue or pull request
+  3 — an unrelated one. The pull request the platform opens is now titled with
+  the task's title without a leading label (`#3 `, `3. `, `Task 3: `…), and a
+  task title longer than 80 characters is shortened at a word with "…", no
+  longer cut inside one. Its description, unless a person gives one, is what
+  the branch's commits say — the only commit's message, or the subjects of
+  several — then `Closes #12` for the issue the task was made from, as before;
+  no more "Opened for task 3 of the project …". Task agents (the built-in
+  agent and coding agents) are told that task numbers stay out of commit
+  messages, pull requests and comments, and that their commit messages become
+  the pull request's description; the coordinator, that a task's title becomes
+  its pull request's title, so it is a plain summary of the change. A done
+  task's follow-up form is titled `Follow-up: ‹title›` (was `Follow-up to #N:
+  …`). Branch names are unchanged (`‹prefix›/‹n›-‹slug›`). An agent made from
+  the template gets this when it takes the template's update; pull requests
+  already open keep their title and description.
 - **Agent template: a project whose sandbox could not be created says so in
   plain words, with Retry.** The project's note reads "couldn't create the
   project's workspace — the sandbox service is still starting up…" instead of
@@ -111,8 +149,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   words ride in the event body's `detail` (shown behind a Details toggle on
   the Activity tab), in the job's `error` and in the server log.
   `GET /projects/{pid}/status` gains `workspace {failed, text, detail}` while
-  the project has no sandbox and its sandbox job failed; the app's Settings ›
-  Status shows it with Retry. Retry is `POST /projects/{pid}/sandbox/recreate`
+  the project has no sandbox and its sandbox job failed; Settings › Status
+  shows it with Retry (on the app; on the web too, see above). Retry is `POST /projects/{pid}/sandbox/recreate`
   without `new`: for such a project it now queues the sandbox job again with
   the same settings and the same `clientId` (a create whose answer was lost is
   taken up, never made twice; `POST /projects/{pid}/warm` does the same) —

@@ -49,7 +49,7 @@ func coordToolSpecs() []toolSpec {
 			Parameters: obj(nil, map[string]any{
 				"tasks": map[string]any{"type": "array", "minItems": 1, "maxItems": coordMaxCreate, "description": "new tasks (1–10)",
 					"items": obj([]string{"brief"}, map[string]any{
-						"title": strProp("a short title (default: the brief's first line)"),
+						"title": strProp("its pull request's title too: a plain summary of the change, at most 80 characters (default: the brief's first line)"),
 						"brief": strProp("everything the task needs to know: it starts from this alone"),
 						"repos": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
 							"description": "the repos it works in, owner/name or slug (default: all of the project's)"},

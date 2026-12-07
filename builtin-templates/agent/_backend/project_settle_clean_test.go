@@ -63,7 +63,8 @@ func TestSettleDoneCleansUp(t *testing.T) {
 	}
 	_ = json.Unmarshal(w.Body.Bytes(), &refused)
 	if w.Code != 409 || refused.Refusal != "cleaned" || !strings.Contains(refused.Error, "#1's workspace was cleaned up") ||
-		refused.FollowUp.Title != "Follow-up to #1: Task 1" || !strings.Contains(refused.FollowUp.Text, "The cache's lock is taken twice; see cache.go:88.") ||
+		refused.FollowUp.Title != "Follow-up: Task 1" || !strings.HasPrefix(refused.FollowUp.Text, "Follow-up to task 1 (Task 1)") ||
+		!strings.Contains(refused.FollowUp.Text, "The cache's lock is taken twice; see cache.go:88.") ||
 		!strings.Contains(refused.FollowUp.Text, "the flake is a race in the cache") || refused.FollowUp.Deliver != deliverPR ||
 		len(refused.FollowUp.Repos) != 1 || refused.FollowUp.Repos[0] != "web" {
 		t.Fatalf("Back to work on a cleaned task: %d %s", w.Code, w.Body)

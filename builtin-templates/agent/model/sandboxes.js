@@ -86,20 +86,48 @@ export function egressWords(s) {
 // fetches, and a sandbox created without an egress has no network
 // (docs/sandbox-manager.md). `new` is the body's sandbox.new; m, usable and
 // egressOpts are for a form to draw.
+// An image or size the picked manager doesn't list (one picked at another
+// manager before the manager changed, or one it no longer offers) is its
+// default instead; a manager that lists none keeps what was said.
 export function projectSandbox(sb, managers) {
   const usable = (managers || []).filter((m) => m.ok !== false);
   const m = usable.find((x) => x.provider === (sb && sb.provider)) || usable[0] || null;
   const egressOpts = m && m.egress && m.egress.length ? m.egress : ['none'];
+  const offered = (list, v) => !!v && (!list.length || list.some((x) => x.id === v));
+  const images = (m && m.images) || [];
+  const sizes = (m && m.sizes) || [];
   const out = {
     ...sb,
     provider: m ? m.provider : '',
-    image: (sb && sb.image) || ((m && m.images) || []).find((i) => i.default)?.id || '',
-    size: (sb && sb.size) || ((m && m.sizes) || []).find((z) => z.default)?.id || '',
+    image: offered(images, sb && sb.image) ? sb.image : images.find((i) => i.default)?.id || '',
+    size: offered(sizes, sb && sb.size) ? sb.size : sizes.find((z) => z.default)?.id || '',
     egress: sb && sb.egress && egressOpts.includes(sb.egress) ? sb.egress : egressOpts.includes('internet') ? 'internet' : egressOpts[0],
     m, usable, egressOpts,
   };
   out.new = out.provider ? { provider: out.provider, ...(out.image ? { image: out.image } : {}), ...(out.size ? { size: out.size } : {}), egress: out.egress } : null;
   return out;
+}
+
+// sizeChoice: a manager's size as a picker says it — "large (8 vCPU, 8 GiB
+// RAM, 80 GiB disk)", what it says of it.
+export function sizeChoice(z) {
+  if (!z) return '';
+  const what = [z.vcpus && `${z.vcpus} vCPU`, z.memMiB && `${+(z.memMiB / 1024).toFixed(1)} GiB RAM`, z.diskGiB && `${z.diskGiB} GiB disk`].filter(Boolean);
+  return what.length ? `${z.id} (${what.join(', ')})` : z.id;
+}
+
+// sandboxChoices(sb): a project sandbox's pickers, as projectSandbox(…)
+// resolved it — the managers, the picked one's images, sizes and egress —
+// each [{value, label}], for the new-project wizard and Settings' Recreate
+// sandbox in both views.
+export function sandboxChoices(sb) {
+  const m = (sb && sb.m) || null;
+  return {
+    managers: ((sb && sb.usable) || []).map((x) => ({ value: x.provider, label: x.title || x.provider })),
+    images: ((m && m.images) || []).map((i) => ({ value: i.id, label: i.title || i.id })),
+    sizes: ((m && m.sizes) || []).map((z) => ({ value: z.id, label: sizeChoice(z) })),
+    egress: ((sb && sb.egressOpts) || []).map((e) => ({ value: e, label: EGRESS[e] || e })),
+  };
 }
 
 // A sandbox a conversation with internal reach has worked in carries this

@@ -185,6 +185,13 @@ type StatusSandbox struct {
 	Workdir string `json:"workdir"`
 	Shared  bool   `json:"shared"`
 	Gone    bool   `json:"gone,omitempty"` // its manager has no such sandbox: POST /projects/{pid}/sandbox/recreate
+	// Provider, Image, Size and Egress are its settings: its manager's word
+	// while it has it, else what the project kept (projectSpec) — the ones a
+	// sandbox still to be made waits with. One not known is absent.
+	Provider string `json:"provider,omitempty"`
+	Image    string `json:"image,omitempty"`
+	Size     string `json:"size,omitempty"`
+	Egress   string `json:"egress,omitempty"`
 }
 
 type StatusRepo struct {

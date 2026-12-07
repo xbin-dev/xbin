@@ -15,7 +15,8 @@
 // offered, the class of new tasks without internal reach, a sign-in
 // followed by its pollId — a pending one read too, an earlier poll's late
 // answer dropped, the later of two overlapping starts kept — the "Open PR" probe, the `project` event
-// coalesced). Run by `make js-test`.
+// coalesced; Settings' Recreate sandbox: its form from the sandbox's settings with the wizard's
+// choices, what its one Recreate says and sends, a refusal kept in it). Run by `make js-test`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installHooks } from './xbn/hooks.mjs';
@@ -826,4 +827,107 @@ test('the project workspace line and the starter placeholder', async () => {
   assert.deepEqual(cols[0].tasks.map((t) => t.placeholder), [true], 'in Queued');
   assert.equal(P.placeholderTask({ state: 'failed', waiting: 'x' }), null);
   assert.equal(P.placeholderTask({ state: 'creating' }), null, 'no starter wanted: nothing to show');
+});
+
+// --- Settings → Recreate sandbox: its settings chosen first ----------------------------------------------
+
+const RS_MGR = { provider: 'apps/cs', title: 'Coding sandboxes', ok: true, egress: ['none', 'internet'],
+  images: [{ id: 'base', title: 'Debian', default: true }, { id: 'go', title: 'Go' }],
+  sizes: [{ id: 'small', memMiB: 2048, vcpus: 2, diskGiB: 20, default: true }, { id: 'large', memMiB: 8192, vcpus: 8, diskGiB: 80 }] };
+const RS_VM = { provider: 'apps/vm', title: 'VMs', ok: true, egress: ['internet'], images: [{ id: 'ubuntu', default: true }], sizes: [{ id: 'm1', default: true }] };
+const RS_LIST = { managers: [RS_MGR, RS_VM], loaded: true };
+const rsStatus = (sandbox, extra = {}) => ({ sandbox, repos: [], creds: [], jobs: [], slots: { used: 0, max: 3 }, warnings: [], ...extra });
+const RS_THERE = { ref: 'apps/cs|sb-1', name: 'web', state: 'running', workdir: '/work', provider: 'apps/cs', image: 'go', size: 'small', egress: 'none' };
+
+test('Recreate sandbox: the form starts from the sandbox\'s settings, with the new-project wizard\'s choices and rules', async () => {
+  const S = await import(new URL('model/sandboxes.js', TPL));
+  const RS = await import(new URL('model/project-resandbox.js', TPL));
+  // the wizard's rule, both forms': an image or size another manager offered is the picked one's default
+  assert.deepEqual(S.projectSandbox({ provider: 'apps/vm', image: 'go', size: 'large' }, RS_LIST.managers).new,
+    { provider: 'apps/vm', image: 'ubuntu', size: 'm1', egress: 'internet' });
+  assert.deepEqual(S.projectSandbox({ provider: 'apps/cs', size: 'large' }, RS_LIST.managers).new,
+    { provider: 'apps/cs', image: 'base', size: 'large', egress: 'internet' }, 'what is offered stays; the rest the defaults, internet where offered');
+  const ch = S.sandboxChoices(S.projectSandbox({ provider: 'apps/cs' }, RS_LIST.managers));
+  assert.deepEqual(ch.managers, [{ value: 'apps/cs', label: 'Coding sandboxes' }, { value: 'apps/vm', label: 'VMs' }]);
+  assert.deepEqual(ch.images, [{ value: 'base', label: 'Debian' }, { value: 'go', label: 'Go' }]);
+  assert.deepEqual(ch.sizes, [{ value: 'small', label: 'small (2 vCPU, 2 GiB RAM, 20 GiB disk)' }, { value: 'large', label: 'large (8 vCPU, 8 GiB RAM, 80 GiB disk)' }]);
+  assert.deepEqual(ch.egress, [{ value: 'none', label: 'no network' }, { value: 'internet', label: 'internet' }]);
+  assert.ok(!JSON.stringify(ch).includes('·'), 'no middle dots in the choices');
+
+  const st = rsStatus(RS_THERE);
+  const start = RS.resandboxStart(st);
+  assert.deepEqual(start, { provider: 'apps/cs', image: 'go', size: 'small', egress: 'none' });
+  let fm = RS.resandboxForm(start, start, RS_LIST, st);
+  assert.deepEqual(fm.sb.new, { provider: 'apps/cs', image: 'go', size: 'small', egress: 'none' }, 'the sandbox\'s own settings, never the manager\'s defaults (base, internet)');
+  assert.deepEqual([fm.changed, fm.notes, fm.error], [[], [], '']);
+  assert.deepEqual([fm.standing, fm.force, fm.label], ['there', true, 'Recreate sandbox']);
+  assert.match(fm.lost, /The current sandbox, web, is left as it is — not deleted — and the project's credentials are removed from it\. What was never pushed stays only there, not in the new one\./);
+  fm = RS.resandboxForm({ ...start, size: 'large' }, start, RS_LIST, st);
+  assert.deepEqual([fm.changed, fm.sb.new.size], [['size'], 'large'], 'a bigger size: open, change the size, Recreate');
+  fm = RS.resandboxForm({ ...start, provider: 'apps/vm' }, start, RS_LIST, st);
+  assert.deepEqual(fm.sb.new, { provider: 'apps/vm', image: 'ubuntu', size: 'm1', egress: 'internet' }, 'another manager: its own image and size');
+  // where the old one stands
+  const gone = rsStatus({ ...RS_THERE, state: 'unknown: no such sandbox', gone: true });
+  fm = RS.resandboxForm(start, start, RS_LIST, gone);
+  assert.deepEqual([fm.standing, fm.force], ['gone', false]);
+  assert.match(fm.lost, /gone at its manager: what was never pushed went with it/);
+  fm = RS.resandboxForm(start, start, RS_LIST, gone, { force: true });
+  assert.equal(fm.force, true, 'said to start over (it was there after all)');
+  const none = rsStatus({ ref: '', provider: 'apps/cs', size: 'large', egress: 'internet' }, { workspace: { failed: true, text: 'couldn\'t create the project\'s workspace' } });
+  fm = RS.resandboxForm(RS.resandboxStart(none), RS.resandboxStart(none), RS_LIST, none);
+  assert.deepEqual([fm.standing, fm.force, fm.label, fm.sb.new.size], ['none', false, 'Make the sandbox', 'large']);
+  // what the form changed by itself, said
+  const lone = { managers: [{ ...RS_MGR, ok: false }, RS_VM], loaded: true };
+  fm = RS.resandboxForm(start, start, lone, st);
+  assert.equal(fm.sb.provider, 'apps/vm');
+  assert.match(fm.notes[0], /Its manager, apps\/cs, isn't available now: another one is picked/);
+  fm = RS.resandboxForm({ ...start, size: 'xl' }, { ...start, size: 'xl' }, RS_LIST, st);
+  assert.equal(fm.sb.size, 'small');
+  assert.match(fm.notes[0], /Its size, xl, isn't offered any more: the manager's default is picked/);
+  assert.equal(RS.resandboxForm(start, start, { managers: [], loaded: false }, st).error, 'Reading the sandbox managers…');
+  assert.match(RS.resandboxForm(start, start, { managers: [], loaded: true }, st).error, /No sandbox manager is bound/);
+  // the settings as Status shows them: separate words, what a size is
+  assert.deepEqual(RS.sandboxSettingsWords(RS_THERE, RS_LIST.managers).map((w) => [w.label, w.text]),
+    [['Manager', 'Coding sandboxes'], ['Image', 'Go'], ['Size', 'small (2 vCPU, 2 GiB RAM, 20 GiB disk)'], ['Network', 'no network']]);
+  assert.deepEqual(RS.sandboxSettingsWords({ provider: 'apps/old' }, []).map((w) => w.text), ['apps/old'], 'only what is known');
+});
+
+test('Recreate sandbox: the store — opened from the status, one POST with new (force where it said the old one stays), a refusal kept in the form; Retry sends nothing new', async () => {
+  let st = rsStatus({ ...RS_THERE });
+  const posts = [];
+  let answer = () => json({ project: { id: 7 }, jobs: [], gone: false }, 202);
+  backend([
+    ['GET', /^\/projects\/7\/status$/, () => json(st)],
+    ['POST', /^\/projects\/7\/sandbox\/recreate$/, (m, o) => { posts.push(JSON.parse(o.body)); return answer(); }],
+    ['GET', /^\/projects\/7$/, () => json({ project: { id: 7, kind: 'personal', state: 'active', version: 2 } })],
+    ['GET', /^\/projects\/7\/tasks/, () => json({ items: [] })],
+  ], 'legacy');
+  const pj = M.createProjects(fakeApp());
+  await pj.openResandbox(7);
+  assert.deepEqual(pj.resbx.f, { provider: 'apps/cs', image: 'go', size: 'small', egress: 'none' }, 'the status read first, its settings the form\'s');
+  pj.setResandbox('size', 'large');
+  assert.equal(await pj.submitResandbox(RS_LIST), true);
+  assert.deepEqual(posts.pop(), { force: true, new: { provider: 'apps/cs', image: 'go', size: 'large', egress: 'none' } }, 'one POST: the settings chosen, force — the words said it stays');
+  assert.equal(pj.resbx, null, 'accepted: the form closes');
+  assert.match(pj.flash, /recreated/);
+
+  // the status said gone; the manager has it after all: said in the form, the next Recreate starts over
+  st = rsStatus({ ...RS_THERE, gone: true, state: 'unknown' });
+  pj.statusOf.set(7, st);
+  await pj.openResandbox(7);
+  answer = () => json({ error: 'the sandbox apps/cs|sb-1 is still there: send force to start over in a new one (the old one is left as it is)', refusal: 'exists' }, 409);
+  assert.equal(await pj.submitResandbox(RS_LIST), false);
+  assert.equal(posts.pop().force, undefined, 'gone: no force');
+  assert.match(pj.resbx.err, /still there after all: Recreate again starts over in a new one and leaves it as it is/);
+  answer = () => json({ error: 'new.size: Coding sandboxes has no size "xl" — it has small, large' }, 400);
+  assert.equal(await pj.submitResandbox(RS_LIST), false);
+  assert.equal(posts.pop().force, true, 'then forced');
+  assert.match(pj.resbx.err, /has no size "xl"/, 'a refusal stays in the form, open');
+  pj.closeResandbox();
+  assert.equal(pj.resbx, null);
+
+  // a workspace that could not be made: Retry is the route with nothing new (the same settings, the same clientId)
+  answer = () => json({ project: { id: 7 }, jobs: [], gone: false }, 202);
+  await pj.recreateSandbox(7, false);
+  assert.deepEqual(posts.pop(), {});
 });
