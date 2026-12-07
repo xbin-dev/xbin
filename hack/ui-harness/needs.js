@@ -44,6 +44,11 @@ const PROFILES = {
   // strict tile asset gating (docs/auth.md §Tile asset gating)
   tokens: { env: { TILE_ASSETS: 'tokens' } },
   origins: { env: { TILE_ASSETS: 'origins' } },
+  // the plain harness on an xbind whose git trusts the importSignIn pass's
+  // own https git server (a self-signed certificate it writes to
+  // $HARNESS_DIR/gitca.pem: internal/gitsrc/harness_gitca.go, tag
+  // xbin_harness_gitca — never a release's): a token sign-in over https
+  gitca: { env: { HARNESS_GO_TAGS: 'xbin_harness_gitca' }, needs: ['xbind-gitca', 'openssl'] },
   // no harness xbind: the pass boots its own, as an install runs one
   // (--isolate, no --dev, the release's build of the workspace agent)
   own: { env: { HARNESS_ISOLATE: '1' }, boot: false, needs: ['rootfs', 'userns', 'sealed'] },
@@ -128,6 +133,14 @@ const PASSES = {
   importCreate: { on: ['plain', 'light'] }, importSource: { on: ['plain', 'light'] }, importReadonly: { on: ['plain', 'light'] }, importAdmin: { on: ['plain', 'light'] },
   importJourney: { on: ['plain', 'light'] }, importEdit: { on: ['plain', 'light'] }, importAttach: { on: ['plain', 'light'] }, importAdminReal: { on: ['plain', 'light'] },
   importRefusals: { on: ['plain', 'light'] }, // D293: the routes' refusals as people meet them, real backend
+  // D296: sign-ins for private repositories, real backend — a token over
+  // https (its own git server, trusted by the gitca build), an ssh key
+  // against an sshd of the pass's own (its steps SKIP, said why, where the
+  // machine has none), the Source section's row, the admin console's
+  importSignIn: { on: ['gitca', 'gitcalight'], needs: ['ssh'], skips: Object.fromEntries(['gitca', 'gitcalight'].map((p) => [p, [
+    /the ssh flow: no (sshd|ssh-keygen|ssh) on this machine|the ssh flow: sshd didn't listen/, // a machine without an sshd: the token flows still run
+    /the tiles' own sign-ins list: this xbind answers GET \/imports\/signins\?all=1 with the workspace's alone/, // until the daemon names every tile's to an admin (F1)
+  ]])) },
   // three runs on three instances (HARNESS_PART): the faked matrix at each
   // width unisolated (the scripted coding agent is a host path), the real
   // holder isolated
@@ -141,5 +154,6 @@ const PASSES = {
 
 // `light` is the plain instance with the browser's system light
 PROFILES.light = { ...PROFILES.plain, passEnv: { HARNESS_THEME: 'light' } };
+PROFILES.gitcalight = { ...PROFILES.gitca, passEnv: { HARNESS_THEME: 'light' } };
 
 module.exports = { PROFILES, PASSES, ISO_ONLY };
