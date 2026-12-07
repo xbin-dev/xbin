@@ -23,6 +23,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/checkpoint"
 	"github.com/xbin-dev/xbin/internal/events"
+	"github.com/xbin-dev/xbin/internal/gitsrc"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -83,6 +84,10 @@ type DeployEntry struct {
 	// Xbin-Work-Tree-Branch trailer, D131); absent when unknown, detached, or
 	// for a checkpoint older than the trailer.
 	Branch string `json:"branch,omitempty"`
+	// Import is the version of an imported tile's source the attempt
+	// installed (feed import, D288): what a roll back names. Absent for
+	// every other attempt, and when the checkpoint is no longer kept.
+	Import *gitsrc.Version `json:"import,omitempty"`
 }
 
 // Deploys answers dep's deploy facts. A tile a record doesn't govern has
@@ -161,30 +166,37 @@ func (p *Plane) entryOf(ctx context.Context, a *attempt) DeployEntry {
 	p.q.mu.Lock()
 	c := *a
 	p.q.mu.Unlock()
-	id, branch := p.checkpointFacts(ctx, c.tile, c.Tree)
+	id, branch, imp := p.checkpointFacts(ctx, c.tile, c.Tree)
 	if c.Branch != "" {
 		branch = c.Branch // this attempt's own capture's; the checkpoint's first capture's otherwise
+	}
+	if c.How != checkpoint.HowImport {
+		imp = nil // the same tree, deployed by another act, is no install of the import
 	}
 	return DeployEntry{ID: c.ID, Deployment: c.Deployment, How: c.How, From: c.From,
 		Checkpoint: id, Previous: p.shortOf(ctx, c.tile, c.Previous),
 		FollowsWorkTree: c.FollowsWorkTree, Feed: c.Feed, By: c.By, Via: c.Via, Agent: c.Agent, Session: c.Session,
 		RequestedAt: c.RequestedAt, FinishedAt: c.FinishedAt, Result: c.Result, Phase: c.Phase, Error: c.Error,
-		Branch: branch}
+		Branch: branch, Import: imp}
 }
 
-// checkpointFacts is tree's short id and the branch its first capture was
-// taken on, as shortOf reads them: nothing of an inert store.
-func (p *Plane) checkpointFacts(ctx context.Context, tile, tree string) (id, branch string) {
+// checkpointFacts is tree's short id, the branch its first capture was
+// taken on, and the version of an import it was recorded from, as shortOf
+// reads them: nothing of an inert store.
+func (p *Plane) checkpointFacts(ctx context.Context, tile, tree string) (id, branch string, imp *gitsrc.Version) {
 	if tree == "" {
-		return "", ""
+		return "", "", nil
 	}
 	if rec, _ := p.record(tile); rec == nil {
-		return shortTree(tree), ""
+		return shortTree(tree), "", nil
 	}
 	if cp, err := p.store().Get(ctx, tile, tree); err == nil {
-		return cp.ID, cp.WorkTreeBranch
+		if f := cp.Import; f != nil {
+			imp = &gitsrc.Version{Commit: f.Commit, Tag: f.Tag, Subject: f.Subject}
+		}
+		return cp.ID, cp.WorkTreeBranch, imp
 	}
-	return shortTree(tree), ""
+	return shortTree(tree), "", nil
 }
 
 // ---- the deployments event ----

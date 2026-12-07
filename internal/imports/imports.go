@@ -58,6 +58,9 @@ type Plane interface {
 	DetachImport(ctx context.Context, tile, by string) error
 	// PublishImport is the `imports` event, filtered per reader.
 	PublishImport(tile, op string, data map[string]any)
+	// ImportRan is the versions main ran by an install of the import,
+	// newest first (the deploy log's): what a roll back may name.
+	ImportRan(ctx context.Context, tile string) []gitsrc.Version
 }
 
 // Remote is the repository side (*gitsrc.Remote plus the stages; spec §2.2).

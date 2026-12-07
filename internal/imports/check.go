@@ -91,7 +91,7 @@ func (s *Service) runCheck(ctx context.Context, tile string, install bool, by st
 		if herr != nil {
 			st.Check.Failures++
 			st.Check.Error = remoteSentence(src, herr)
-			st.Check.Next = RetryAt(now, st.Check.Failures, p.Every, s.ws, tile)
+			st.Check.Next = RetryAt(now, st.Check.Failures, p.Every, s.WorkspaceID(), tile)
 			return true
 		}
 		*st, ob = Observe(cur.Import, *st, heads, now)
@@ -99,7 +99,7 @@ func (s *Service) runCheck(ctx context.Context, tile string, install bool, by st
 		if cur.Import.Follow.Kind == gitsrc.FollowPin {
 			st.Check.Next = time.Time{} // a pin is checked only by a person
 		} else {
-			st.Check.Next = NextCheck(now, p.Every, s.ws, tile)
+			st.Check.Next = NextCheck(now, p.Every, s.WorkspaceID(), tile)
 		}
 		return true
 	})
