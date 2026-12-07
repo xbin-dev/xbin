@@ -127,6 +127,16 @@ Enter imports it; the tile appears on the screen with its window on the
 Deploy panel, whose **Source** section says where its code comes from and
 how it updates.
 
+Each look-up makes xbind talk to the repository, and xbind counts them
+([Which hosts](#which-hosts)), so the dialog asks sparingly: at once for a
+paste or Enter, after a pause while you type (never per key), and never
+more than half of what xbind would let you ask in a row — the rest stays
+for what you ask yourself. When xbind says you asked too often, or that it
+talks to as many repositories as it does at once, the dialog shows its
+sentence and looks again by itself once the time it names has passed
+("xbind looks again in 4 s"), unless you changed the field meanwhile.
+**Follow a git repository…** asks the same way.
+
 ## What must be at the folder
 
 - An `xbin.json`, or an `index.html`, at the folder you name (the
@@ -380,7 +390,10 @@ same when a version can't be **fetched** (the host stops answering half
 way, it sends more than a tile may be, the checkpoint store refuses what
 came): xbind then fetches nothing for that tile by itself until that time,
 whatever the repository publishes meanwhile; a manager's **Update now**
-still tries at once.
+still tries at once. While that lasts the Source section has a
+**Fetching** row: `xbind couldn't fetch this repository: <why>.` and when
+it tries again; a version waiting says it installs no sooner. The row goes
+with the first fetch that comes through.
 
 **The wait, and its clock.** A newer version is installed once this
 workspace has known of it for the tile's **wait** — none by default, or
@@ -490,8 +503,11 @@ daemon runs. So, unless a workspace admin says otherwise:
 - what the far end says is not shown: a server's own message (git prints
   it as `remote: …`) is left out of every sentence and every record.
 
-**To import from a host on your own network**, an admin sets the workspace
-setting `imports.privateHosts`:
+**To import from a host on your own network**, an admin turns on **Allow
+imports from private hosts** in the admin console, under workspace →
+settings → **Imported tiles** — or sets the workspace setting
+`imports.privateHosts` (`GET /api/xbin/workspace-settings` shows it only
+while it is on):
 
 ```sh
 curl -s -H "Authorization: Bearer $XBIN_TOKEN" -X PUT "$XBIN_URL/api/xbin/workspace-settings" \
@@ -500,7 +516,10 @@ curl -s -H "Authorization: Bearer $XBIN_TOKEN" -X PUT "$XBIN_URL/api/xbin/worksp
 
 It applies to every import of the workspace, at once; turning it off again
 makes the daily check of an import from such a host fail with the sentence
-above (the tile keeps running what it runs).
+above (the tile keeps running what it runs). Where the shell or a tile's
+window shows that sentence to a workspace admin, it adds where the switch
+is, with a button that opens the admin console there; anyone else reads
+the sentence alone.
 
 How strong the default is depends on how xbind runs. With `--isolate`, the
 git that talks to an https, http or git source runs in a sandbox whose only

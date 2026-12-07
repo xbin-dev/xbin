@@ -1956,7 +1956,7 @@ Kinds — a closed list; there is no kind that names a route:
 | `builtin.update` | `{id}` — a builtin with an update (`GET /delegate/updates`' `id`: `tile:<name>`, `scaffold:<path>`, or the bare name), and nothing else (§A builtin's update) | `POST /builtins/update {id, mode: "safe"}` |
 | `import.update` | `{tile, to?}` — an imported tile; `to` a tag or 7–40 hex digits of a commit it has seen or ran before, absent the newest it has seen (§An imported tile's lines) | `POST /imports/update {tile, to, expect}` |
 | `import.settings` | `{tile, mode?, wait?, follow?, hold?}` — `mode` `auto` \| `notify` \| `""` (the workspace's default), `wait` a duration `0s`…`720h` or `""`, `follow` `{kind: "branch", name}` \| `{kind: "tags", name?}` (`name` the tags' prefix: `calendar-` for `calendar-v1.2.0`) \| `{kind: "pin", name}`, `hold` `true` \| `false` (§An imported tile's lines) | `POST /imports/settings {tile, policy?, follow?, hold?}` |
-| `import.attach` | `{tile, source, follow?}` — a tile that exists, not imported, follows a repository from now on; `source` and `follow` as `tile.import`'s (§An imported tile's lines) | `POST /imports/attach`: its dry run, then the act with `expect` and `seq` |
+| `import.attach` | `{tile, source, follow?}` — a tile that exists, not imported, follows a repository from now on; `source` and `follow` as `tile.import`'s (§An imported tile's lines) | `POST /imports/attach`: its dry run, then the act with `commit`, `expect` and `seq` |
 | `import.detach` | `{tile}` — an imported tile stops following its repository (§An imported tile's lines) | `POST /imports/detach {tile}` |
 
 What a kind can't express — refused as no change at all (`400` at the
@@ -2307,10 +2307,11 @@ The lines:
   without fetching anything, the line can't say whether the repository's
   version is what `main` runs now (the tile window's dry run does).
   **Applied as two calls, both as the approver**: `POST /imports/attach`'s
-  dry run, then the act naming the `checkpoint` and `seq` it answered
-  (`expect`, `seq`) — what a protected `main` requires, and on any tile
-  what keeps a repository that moved in between from putting anything
-  else on `main`. Blocked: a tile that follows a repository already
+  dry run, then the act naming the commit, `checkpoint` and `seq` it
+  answered (`commit`, `expect`, `seq`) — what a protected `main` requires,
+  and on any tile what keeps a repository that moved in between from
+  putting anything else on `main` (the act is refused, 409 `moved`, and
+  nothing changes). Blocked: a tile that follows a repository already
   ("…: an import.settings line changes what it follows"), one that can't
   (its primary isn't `main`, workspace chrome, …), a tile the same plan
   makes. Applied, `out` is `{tile, deploy}` (`deploy` 0: `main` ran that

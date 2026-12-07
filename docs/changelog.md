@@ -12,6 +12,34 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-07
 
+- **Imported tiles in the shell, the tile window and the admin console,
+  after the security reviews** (D293; [imported-tiles.md](/docs/imported-tiles.md)).
+  - **Allow imports from private hosts** is a switch in the admin console,
+    workspace → settings → Imported tiles (the workspace setting
+    `imports.privateHosts`; off by default). Where a dialog refuses a
+    repository on the server's own network, a workspace admin also reads
+    where the switch is, with a button that opens the console there
+    (`#settings/imports`); anyone else reads xbind's sentence alone.
+  - **The import dialogs ask xbind sparingly.** Create a new tile → Import
+    from git and Follow a git repository… look a source up at once on a
+    paste or Enter and after 700 ms of quiet while you type (it was 400
+    ms), spending at most half of the look-ups xbind lets a person make in
+    a row; after a `429` or a `503` they say xbind's sentence and look
+    again by themselves once its time has passed. A look-up superseded by
+    a newer one is cancelled, its dry run too.
+  - **Follow a git repository… after the repository moved on**: the act is
+    refused (`409 moved`) and the dialog looks again by itself, showing
+    What changes for the version the repository names now with a line
+    saying so; you follow again. Nothing you didn't see is followed.
+  - **A Fetching row** in an imported tile's Source section while fetching
+    its versions fails (`state.fetch`): why, and when xbind tries again;
+    a version waiting says it installs no sooner.
+  - **Resume updates** now says xbind is checking the repository: it does
+    so at once (D289), and installs what it finds as the tile's policy says.
+  - **Resume live reload on an imported tile**: the live reload chip's
+    menu and the Deployments panel offered no deployment while live reload
+    had never been on one but `main`; each deployment now answers for
+    itself (`main` stays locked), as the daemon and `bx` judge it (D292).
 - **Imported tiles, and every tile with deployments: what two security
   reviews changed** (D293; [imported-tiles.md](/docs/imported-tiles.md),
   [protocol/imports.md](/docs/protocol/imports.md)).
