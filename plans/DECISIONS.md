@@ -6289,3 +6289,132 @@ here: cut from the old end, never reword.
     tile is judged per deployment when the caller-level refusal is the
     lock's (`refusal: "imported"`, judged for `main`): that deployment's
     own `attach`, as the daemon and `bx` (510212f80) judge it.
+- **D297 — Imported tiles' sources follow Go's module semantics: one
+  short form in the field, the host asked where its repository ends, a
+  repository that moved followed hop by hop** (2026-12-07; the owner's
+  answers to round 1, spec-2 §D297; builder page `docs/imported-tiles.md`
+  §Importing one and §Which hosts, wire `docs/protocol/imports.md`). The
+  owner, on "two kinds of host are no longer imported from": *"I'd follow
+  go-mod semantics and allow git/https .. .git paste on frontend that is
+  normalised into gomod-ish path on frontend"*.
+  - **One canonical form, `host/path[/folder][@ref]`, in the field.**
+    `web/import-canonical.js` `canonicalSource` (re-exported by
+    `import-model.js`) is Parse's canonical spec written in JS: a pasted
+    `https://` or `git://` address, with or without `.git`, a trailing
+    slash, `www.` on a known host, an upper-case host, becomes the text
+    xbind records; known hosts drop `.git`, elsewhere `.git` or `//` stays
+    where the repository ends. The create dialog and Follow a git
+    repository… shape their field on a paste at once and when typing
+    pauses (`Lookup`'s `shape` hook — never per key), the caret kept, the
+    hint line saying `Shown the short way: …`, and the look-up asks for
+    the short form. Left as typed: ssh and scp addresses, `http://`,
+    browser addresses (xbind finds their branch and folder), anything with
+    a query, a credential, a bracketed IPv6 host or a `git://` port (the
+    daemon's, not https's), anything Parse refuses — xbind answers those
+    with its own sentence. Go and JS are held to one table
+    (`internal/gitsrc/testdata/canonical.json`): the Go test proves Parse
+    reads every short form exactly as it reads what was typed (same
+    repositories, folders, specs, ref), the JS test that the function
+    answers the table and that a short form is a fixed point. Writing the
+    table found a latent fault of D288's spec rule: a folder that starts
+    like a page of its host (`github.com/acme/tiles//tree/x`), one holding
+    a `.git` of its own, or a known host's path that isn't owner/repo was
+    written without its `//` and read back as something else; the rule
+    now keeps `//` there (`TestSpecReadsBack`). Two calls beyond the brief:
+    an unmarked https path on an unknown host is shortened too — only its
+    scheme, trailing slash and host case go, which Parse reads the same
+    way (the table proves it) — rather than left alone; and a `git://`
+    address becomes the https one (as spec-2 says) with a **Keep git://**
+    button on the line, because the field would otherwise make a git://
+    source on a host an admin allows impossible to type; the line
+    is shown on every rewrite, not only the first, since it carries that
+    way back. There was no third source field ("Change…" of the Source
+    section changes what an import follows, by a select).
+  - **Where the repository ends is asked as `go get` asks**
+    (`internal/gitsrc/discover.go`). For a path on a host that isn't a
+    known one, typed without `.git` or `//` (`Candidate.discover`),
+    Resolve first reads `https://<path>?go-get=1` by Go's own rules,
+    ported from `cmd/go/internal/vcs`: the tags before `</head>`/`<body>`,
+    read leniently; 3 or 4 fields (Go 1.25's subdirectory); one tag whose
+    prefix is the path or its leading whole segments; a shorter prefix
+    confirmed by its own page (Go's guard against `uni.edu/bob` speaking
+    for `uni.edu`); a subdirectory without a leading `/` or `-`; XML
+    prologs in UTF-8 or ASCII only, as Go. Then xbind's own: `mod` is
+    ignored, the vcs must be git, the repository an `https://` address
+    Parse reads as one repository, on a host `reach` lets imports reach.
+    The source's spec is the path as typed (a vanity path stays what
+    people read), its `url` the repository's, its folder the
+    subdirectory and the rest. Any failure — no page, no tag, another
+    path's tag, a slow or huge page, a hop of its redirects that isn't
+    https or isn't a host xbind may dial — is no answer: the probes run
+    as before (discovery widens and shortens, it never fails a look-up
+    that worked before). The exception is a page that names a repository
+    on a host imports may not reach: that is the answer, `The page at X
+    names its repository at Y, which is not a host imports may reach. …`
+    (`ErrPrivateHost` kept, so the dialogs' admin line and the allow list's
+    marker
+    find it). A discovered repository git then can't read is reported as
+    git's failure, not probed around: the page was the host's word. It
+    counts as part of the one dial its look-up already is.
+  - **xbind's own requests** (`internal/gitsrc/web.go`): the page and a
+    move's hops are not git's, so they get a client of their own — no
+    proxy from the environment, no cookie jar, no credential, no redirect
+    followed by the client (each hop is judged by its caller), at most
+    1 MiB read, 10 s, 64 KiB of headers. Every connection is judged
+    twice: the host's name and every address it resolves to before
+    anything is dialed, then the address the socket actually connects to
+    in the dialer's `Control`. The judge is one seam, `Remote.mayDial(host,
+    addrs)` — today "private hosts allowed, or every address public" —
+    whose body the allow list's `hostAllowed` (built beside this, round 2)
+    replaces at the merge. Rejected:
+    `internal/webfetch`'s `Fetcher` — its `Fetch` turns a body into text
+    and its address rule is the workspace agent's (public addresses only,
+    the host's own refused, no notion of an allowed name), and its `Dial`
+    judges an address without the name an allow list is about.
+  - **A repository that moved is followed by xbind, hop by hop**
+    (`internal/gitsrc/moved.go`). git's `http.followRedirects` stays
+    false: D293 turned it off because a far end could aim the daemon at
+    an internal host and git would print its error page. When a run
+    reports a redirect, xbind asks what git asked, `GET
+    <url>/info/refs?service=git-upload-pack`, itself, reads the status
+    and `Location` and never the body, and takes the address in front of
+    `/info/refs?service=git-upload-pack` (git's own rule for a redirect it
+    follows; any other shape is "isn't a git repository's"), which Parse
+    must read as one repository. At most 5 hops; each over https — an
+    `http://` address may stay `http://` on its own host, which is no less
+    safe than what was typed (round 2 admits such a source only on an
+    allowed host); each host through `reach`; none twice. Then git runs
+    again on the final address, redirects still off. `talk` is the one
+    place every run that talks to a remote goes through (`lsRemote` and
+    `fetch`: the probes, Resolve, Heads — the daily check of a renamed
+    repository works — Fetch, Publishes, pins), and an operation
+    (`withMoves`) follows once for all its runs. Not a cache across
+    operations: the next operation asks again, so a redirect that changes,
+    or a host rule an admin changes, is seen at once. The record keeps the
+    address typed; `Resolved.MovedTo`/`Heads.MovedTo` say where it answers
+    now, which the resolve answer and the import's item (`movedTo`, from
+    `state.movedTo`, the last check's word) carry, and the Source section
+    (a quiet line under Repository), the dialogs' card and `bx import
+    status` say. D293's one retry with `.git` is a case of this: a move
+    that only puts `.git` on the address on the same host records the
+    source by that name, as before, and is not called a move. What can't
+    be followed keeps the redirect's sentence with why (more than 5 hops;
+    a hop over http or another scheme; a hop into this server's network,
+    in the host rule's own words; a circle; a `Location` of another
+    shape; a host that doesn't redirect xbind's own request). The final
+    address is what the run is handed (`run.net`), so the sign-ins' rule (round 2) that a
+    sign-in goes only to the host it was made for is judged where git is
+    started, against the address actually dialed; xbind's own hop
+    requests carry no credential at all. Rejected: `followRedirects=initial`
+    (git would follow where the far end says, unjudged); following in
+    Resolve alone (the daily check of a renamed repository would fail).
+  - **Hosts that serve plain files stay refused — unlike Go.** `go get`
+    fetches from a "dumb" HTTP git host; xbind doesn't, because git
+    checks nothing of what such a host sends (no `fsck`), which is how a
+    tree other than the one the dialog showed got in during the review
+    (D293). Its sentence no longer says "https or ssh" — an ssh key is the
+    server admin's to give — but to import from an address a git server
+    answers for, or to ask whoever runs the host. Other things Go does
+    that xbind doesn't: insecure schemes on request (`GOINSECURE`) are
+    the allow list of hosts instead (round 2); `mod` (a module proxy isn't a repository);
+    vcs other than git.

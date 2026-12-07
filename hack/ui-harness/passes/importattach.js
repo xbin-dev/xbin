@@ -6,9 +6,10 @@
 // subdirectory, then track the latest release"):
 //   1. its main paused (pinned to its own files); the Deployments panel's
 //      tile-wide page offers Follow a git repository…;
-//   2. the dialog: the folder pasted, the card (no Name field), What
-//      changes — the repository's version identical to what main runs;
-//      Cancel changes nothing;
+//   2. the dialog: a pasted https address shown the short way (D297); the
+//      folder pasted, the card (no Name field), What changes — the
+//      repository's version identical to what main runs; Cancel changes
+//      nothing;
 //   3. a newer release whose files differ: "1 file differs", Show the
 //      difference (main against the version); the repository moves on to
 //      another release before Follow is clicked: Follow is refused (409
@@ -89,6 +90,11 @@ async function importAttach(browser) {
     // 2. the dialog; identical
     await pn(page, (p) => p.act('followRepo'));
     await waitFor(page, (t, s) => !!t.frameFor(s)?.testApi()?.deploy.panel()?.follow(), TILE, { label: 'the dialog' });
+    // D297: a pasted https address shows the short way here too (port 1: nothing answers there)
+    await fl(page, (d) => d.paste('https://127.0.0.1:1/acme/x.git//cal'));
+    const short = await until(async () => { const s = await fl(page, (d) => d.state); return s.short ? s : null; }, 5000);
+    check(short?.text === '127.0.0.1:1/acme/x.git/cal' && short.short === 'Shown the short way: 127.0.0.1:1/acme/x.git/cal',
+      `the Follow dialog shows a pasted address the short way (${short?.text} / ${short?.short})`);
     await page.locator(`${sel} bx-import-follow #src`).fill(SOURCE);
     const same = await until(async () => { const s = await fl(page, (d) => d.state); return s.ready ? s : (s.dryError ? s : null); }, 60000);
     check(!!same && same.ready, `found, and xbind said what following changes (${JSON.stringify(same && { look: same.look, err: same.dryError })})`);

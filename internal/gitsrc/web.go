@@ -35,9 +35,9 @@ const (
 // rule is net.go's: anything once a workspace admin allows private hosts,
 // else only a host all of whose addresses are public.
 //
-// This is the one seam the host rule of D295 (track T2, net.go
-// hostAllowed) replaces at the merge: the same question its runs ask, for
-// each hop of a page's redirects and of a moved repository's.
+// This is the one seam the allow list of hosts (net.go's hostAllowed,
+// built beside this) replaces at the merge: the same question its runs
+// ask, for each hop of a page's redirects and of a moved repository's.
 func (r *Remote) mayDial(host string, addrs []netip.Addr) bool {
 	if r.PrivateHosts != nil && r.PrivateHosts() {
 		return true

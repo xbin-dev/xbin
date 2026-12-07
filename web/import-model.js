@@ -125,6 +125,10 @@ export function repoText(rec) {
   if (!folder && spec && !spec.includes('//')) return spec;
   return String(rec?.url || spec).replace(/^[a-z+]+:\/\//, '').replace(/^[^@/]+@/, '').replace(':', '/').replace(/\.git$/, '');
 }
+// movedToParts(to): the quiet line under a repository that answers at
+// another address now (D297: its address redirects there, xbind follows
+// it; the import keeps the address typed) — [] when to is none
+export const movedToParts = (to) => (to ? ['The repository answers at ', { mono: String(to) }, ' now.'] : []);
 // repoLink(rec): the repository's web page where there is one — an https
 // address, or an ssh one of a host whose pages are known; else ''
 export function repoLink(rec) {
@@ -295,7 +299,7 @@ function checkedText(item, now) {
 }
 
 // sourceView(item, opts) → what the Source section draws:
-//   {rows: [{id, label, parts, href?, subject?, sub?, title?, action?, tone?, hint?}],
+//   {rows: [{id, label, parts, href?, subject?, sub? (a string, or parts), title?, action?, tone?, hint?}],
 //    box: null | {kind, tone, title?, version?: {text, subject}, parts, sub?, phase?, hint?, actions: [{id, label, primary?, to?, commit?}]},
 //    more: [{id, label, to?}], note, said?}
 // opts: {now, installing, prev (the version the import ran before: {commit, tag?}), defaults,
@@ -309,8 +313,8 @@ export function sourceView(item, opts = {}) {
   const manage = may(can.update) || may(can.settings), set = may(can.settings), upd = may(can.update), chk = may(can.check);
   const cur = rec.current || {}, kind = stateOf(item, { ...opts, now });
   const rows = [];
-  const href = repoLink(rec);
-  rows.push({ id: 'repo', label: 'Repository', parts: [{ mono: repoText(rec) }], ...(href ? { href } : {}) });
+  const href = repoLink(rec), moved = typeof item.movedTo === 'string' && item.movedTo !== rec.url ? item.movedTo : '';
+  rows.push({ id: 'repo', label: 'Repository', parts: [{ mono: repoText(rec) }], ...(href ? { href } : {}), ...(moved ? { sub: movedToParts(moved) } : {}) });
   if (rec.folder) rows.push({ id: 'folder', label: 'Folder', parts: [{ mono: rec.folder }] });
   rows.push({ id: 'follows', label: 'Follows', parts: followParts(rec.follow, { sample: rec.current?.tag }), ...(set ? { action: { id: 'follow', label: WORDS.change } } : {}) });
   const by = who(cur.by);
@@ -597,12 +601,12 @@ const parentOf = (p) => { const s = String(p || ''); const i = s.lastIndexOf('/'
 // pathFor(answer, name): where the tile goes — the suggested path's folder (apps/), and the name's slug
 export const pathFor = (a, name) => (slug(name) ? `${parentOf(a?.suggestedPath)}/${slug(name)}` : '');
 
-// foundView(answer) → the card: {title, rows: [{label, parts, subject?}], notes}; the
+// foundView(answer) → the card: {title, rows: [{label, parts, subject?, sub?}], notes}; the
 // Follows select is followOptions'; null when the answer names no tile
 export function foundView(a) {
   if (!a?.tile) return null;
   const src = a.source || {}, t = a.tile, v = a.version || {};
-  const rows = [{ label: 'Repository', parts: [{ mono: repoText(src) }] }];
+  const rows = [{ label: 'Repository', parts: [{ mono: repoText(src) }], ...(typeof a.movedTo === 'string' && a.movedTo ? { sub: movedToParts(a.movedTo) } : {}) }];
   if (src.folder) rows.push({ label: 'Folder', parts: [{ mono: src.folder }] });
   rows.push({ label: 'Follows', select: true },
     { label: 'Version', parts: [{ mono: versionText(v) }], subject: v.subject || '' },

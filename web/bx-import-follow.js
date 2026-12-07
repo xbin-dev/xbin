@@ -104,6 +104,7 @@ export class BxImportFollow extends LitElement {
     .card .k { color: var(--bx-muted, #A3A6B6); padding: 4px 0; }
     .card .v { padding: 4px 0; min-width: 0; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; gap: 0 12px; align-items: baseline; }
     .card .v select { margin: -2px 0; }
+    .card .v .sub { flex-basis: 100%; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
     .card label.k { display: block; margin: 0; font: inherit; text-transform: none; letter-spacing: 0; }
     .notes { margin: 0; padding: 0 12px 8px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
     .what { margin: 12px 0 0; display: flex; flex-direction: column; gap: 4px; }
@@ -333,7 +334,7 @@ export class BxImportFollow extends LitElement {
       <div class="kv">${v.rows.map((r) => r.select
         ? html`<label class="k" for="follow">${r.label}</label><span class="v"><select id="follow" ?disabled=${!!this._busy}
             @change=${(e) => this._followChanged(e.target.value)}>${f.options.map((o) => html`<option value=${o.value} ?selected=${o.value === this._follow}>${o.label}</option>`)}</select></span>`
-        : html`<span class="k">${r.label}</span><span class="v"><span>${parts(r.parts)}</span>${r.subject ? html`<span>${r.subject}</span>` : nothing}</span>`)}</div>
+        : html`<span class="k">${r.label}</span><span class="v"><span>${parts(r.parts)}</span>${r.subject ? html`<span>${r.subject}</span>` : nothing}${r.sub ? html`<span class="sub" data-sub>${parts(r.sub)}</span>` : nothing}</span>`)}</div>
       ${v.notes.length ? html`<div class="notes">${v.notes.map((n) => html`<div>${n}</div>`)}</div>` : nothing}
     </div>`;
   }

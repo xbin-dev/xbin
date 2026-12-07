@@ -12,6 +12,36 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-07
 
+- **Imported tiles' sources follow Go's module semantics** (D297;
+  [imported-tiles.md §Importing one](/docs/imported-tiles.md#importing-one),
+  [protocol/imports.md](/docs/protocol/imports.md)).
+  - **One form, `host/path[/folder][@ref]`.** Create a new tile → Import
+    from git and Follow a git repository… show a pasted `https://` or
+    `git://` address the short way at once (and a typed one once typing
+    pauses): `https://github.com/acme/tiles.git` reads
+    `github.com/acme/tiles`, with `Shown the short way: …` under the field
+    — the text xbind records for it. A `git://` address becomes the https
+    one, with **Keep git://** to put back what was typed. ssh, `http://`
+    and browser addresses stay as typed. A spec whose folder would read as
+    a page of its host (`github.com/acme/tiles//tree/x`) keeps its `//`.
+  - **Where a repository ends is asked as `go get` asks**: on a host that
+    isn't github.com, codeberg.org or bitbucket.org, a path without `.git`
+    or `//` is first looked up on the host's `?go-get=1` page (its
+    `go-import` tag) — GitLab subgroups, Gitea, Forgejo, sourcehut and
+    vanity domains answer it — then probed as before. The source reads as
+    typed; its `url` is the repository the page names. A page that names a
+    repository on a host imports may not reach is `502 unreachable`.
+  - **A repository that moved is followed**: xbind follows the redirect
+    git meets itself, hop by hop (at most 5, https only, each host under
+    the rule of every source), and runs git where it ends. The import
+    keeps the address typed; `GET /imports/resolve` and the import's item
+    (`GET /imports`) gain **`movedTo`**, the Source section and `bx import
+    status` say `The repository answers at … now.` One that can't be
+    followed says why: `<address> answers with a redirect xbind doesn't
+    follow: <why>. …`.
+  - A host that serves its repository as plain files stays refused; its
+    sentence now says to import from an address a git server answers for,
+    or to ask whoever runs the host.
 - **Imported tiles in the shell, the tile window and the admin console,
   after the security reviews** (D293; [imported-tiles.md](/docs/imported-tiles.md)).
   - **Allow imports from private hosts** is a switch in the admin console,

@@ -12,6 +12,11 @@
 //      "none, pages only", a note);
 //   3. a newer look-up replaces an older one's answer (the slow one never
 //      shows); a Follows change looks the source up again with its ref;
+//      D297: a pasted https or git address shows the short way at once
+//      (the hint line says so; xbind is asked for the short form), a typed
+//      one once typing pauses; a git:// one says it is fetched over https,
+//      and Keep git:// puts back what was typed; a repository that moved
+//      reads where it answers now under Repository;
 //   4. every error of the table, under the field in place of the card —
 //      and D293's: a commit the repository doesn't publish, a redirect, a
 //      plain-file host, a version too large, a request that isn't a page's
@@ -37,7 +42,7 @@ const paste = (page, sel, text) => page.locator(sel).evaluate((el, t) => {
 // D293's refusals, as the routes word them (docs/protocol/imports.md): [text typed, name, status, body]
 const SEC = [
   ['github.com/acme/tiles@3f2a1c9', 'unpublished-commit', 404, { refusal: 'ref', error: 'github.com/acme/tiles doesn\'t publish commit 3f2a1c9: no branch or tag names it, and it isn\'t in the last 1000 commits of main. Pin a tag or a commit of main, or follow the branch it is on.' }],
-  ['github.com/acme/moved', 'redirect', 502, { refusal: 'unreachable', error: 'https://github.com/acme/moved answers with a redirect: the repository has moved, or this isn\'t its git address. xbind follows no redirect: type the address it has now.' }],
+  ['github.com/acme/moved', 'redirect', 502, { refusal: 'unreachable', error: 'https://github.com/acme/moved answers with a redirect xbind doesn\'t follow: it leads on more than 5 times. The repository has moved, or this isn\'t its git address: type the address it has now.' }],
   ['files.example.org/acme/tiles', 'plain-files', 502, { refusal: 'unreachable', error: 'https://files.example.org/acme/tiles serves its repository as plain files, not through a git server: xbind doesn\'t import from such an address, because nothing there checks what is sent. Import it from an address where a git server answers for it (GitHub, GitLab, Gitea and the like), or ask whoever runs files.example.org to serve it through git.' }],
   ['github.com/acme/huge', 'too-large', 502, { refusal: 'unreachable', error: 'What https://github.com/acme/huge sends for this version is larger than a tile may be (4 GiB): it can\'t be imported.' }],
   ['github.com/acme/no-fetch-metadata', 'not-a-page-request', 403, { refusal: 'not-a-page-request', error: 'This look-up makes xbind dial a repository, so it answers only this workspace\'s own pages and tools with a credential of their own: this browser doesn\'t say where its requests come from (it sends no Sec-Fetch-Site). Use a current browser, or bx import.' }],
@@ -60,6 +65,7 @@ async function importCreate(browser) {
   const answers = {
     'github.com/acme/tiles/calendar': { status: 200, body: F.resolveFolder() },
     'github.com/acme/notes': { status: 200, body: F.resolveRepo() },
+    'github.com/acme/renamed': { status: 200, body: F.resolveRepo({ movedTo: 'https://github.com/acme/renamed-2' }) },
     [`github.com/acme/tiles/${fresh}`]: { status: 200, body: F.resolveFolder({ suggestedPath: `apps/${fresh}`, source: { ...F.resolveFolder().source, spec: `github.com/acme/tiles/${fresh}`, folder: fresh } }) },
     'github.com/acme/slow': { status: 200, body: F.resolveRepo({ tile: { title: 'Slow', runtime: 'static', uses: [] } }), delay: 1500 },
     'github.com/acme/private': { status: 502, body: { error: 'Couldn\'t reach github.com/acme/private: fatal: could not read Username for \'https://github.com\'. A private repository needs this host\'s SSH key added to it.' } },
@@ -146,6 +152,40 @@ async function importCreate(browser) {
   check(/^It is pinned to v1\.2\.0: it doesn't update\./.test(await page.locator(`${IMP} p.upd`).textContent()), 'pinned: the sentence says it doesn\'t update');
   await page.locator(`${IMP} #follow`).selectOption('branch:main');
   await found();
+
+  // D297: the short way, in the field
+  const hint = () => page.locator(`${IMP} #src-hint`).evaluate((p) => p.textContent.replace(/\s+/g, ' ').trim());
+  const since = (n) => fake.calls.slice(n).filter(([, p]) => p === '/imports/resolve').map(([, , b]) => b.source);
+  let n0 = fake.calls.length;
+  await paste(page, `${IMP} #src`, 'https://GitHub.com/acme/tiles.git/calendar');
+  await found();
+  check((await field.inputValue()) === 'github.com/acme/tiles/calendar', `a pasted https address shows the short way at once (${await field.inputValue()})`);
+  check((await hint()) === 'Shown the short way: github.com/acme/tiles/calendar', `the hint line says so (${await hint()})`);
+  check(JSON.stringify(since(n0)) === JSON.stringify(['github.com/acme/tiles/calendar']), `xbind is asked for the short form, once, never the long one (${since(n0)})`);
+  check(await inField(), 'the field kept the focus');
+  check(await page.locator(`${IMP} #src`).evaluate((el) => el.selectionStart === el.value.length), 'the caret at the end, where the paste left it');
+  check(!/·/.test(await hint()), 'no middle dot in the line');
+  await ishot(page, `r2-gomod-create-short-${THEME}`, { fullPage: false });
+  await paste(page, `${IMP} #src`, 'git://github.com/acme/notes.git');
+  await found();
+  check((await field.inputValue()) === 'github.com/acme/notes' && (await hint()) === 'Shown the short way, fetched over https: github.com/acme/notesKeep git://',
+    `a git:// address: fetched over https, said so, and the way back (${await hint()})`);
+  await ishot(page, `r2-gomod-create-git-${THEME}`, { fullPage: false });
+  n0 = fake.calls.length;
+  await page.locator(`${IMP} [data-act="keep-typed"]`).click();
+  await page.waitForTimeout(300);
+  check((await field.inputValue()) === 'git://github.com/acme/notes.git' && since(n0).includes('git://github.com/acme/notes.git'), `Keep git:// puts back what was typed, and looks that up (${await field.inputValue()}: ${since(n0)})`);
+  check(/^A repository, or a folder in one\./.test(await hint()), 'the hint is back');
+  await field.fill('');
+  await field.pressSequentially('https://github.com/acme/notes/', { delay: 10 });
+  check((await field.inputValue()) === 'https://github.com/acme/notes/', 'typing isn\'t rewritten under the fingers');
+  await found();
+  check((await field.inputValue()) === 'github.com/acme/notes', `once typing pauses, the short way (${await field.inputValue()})`);
+  await paste(page, `${IMP} #src`, 'github.com/acme/renamed');
+  await found();
+  const moved = (await card()).rows.find((r) => r[0] === 'Repository')?.[1];
+  check(moved === 'github.com/acme/renamed The repository answers at https://github.com/acme/renamed-2 now.', `a repository that moved: where it answers now, under Repository (${moved})`);
+  await ishot(page, `r2-gomod-create-moved-${THEME}`, { fullPage: false });
 
   // 4. every error, under the field in place of the card
   const errs = [['calendar', 'not-an-address', /^That isn't a repository address\. Try github\.com\/owner\/repo, or github\.com\/owner\/repo\/folder\.$/],

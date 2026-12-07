@@ -1,13 +1,15 @@
-// hack/import-model-canonical.test.mjs — a source field's short form (D297):
+// hack/import-model-canonical.test.mjs — sources as Go names modules (D297):
 // web/import-canonical.js canonicalSource against the table the Go rule is
 // held to (internal/gitsrc/testdata/canonical.json; canonical_test.go
 // proves Parse reads every short form as it reads what was typed), the line
-// the field says it with, the caret, and the look-up that shapes the field
-// on a paste at once and when typing pauses.
+// the field says it with, the caret, the look-up that shapes the field on a
+// paste at once and when typing pauses; and the quiet line of a repository
+// that moved.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as M from '../web/import-model.js';
+import { NOW, item, resolveFolder } from './import-fixtures.mjs';
 
 const { vectors } = JSON.parse(readFileSync(new URL('../internal/gitsrc/testdata/canonical.json', import.meta.url), 'utf8'));
 
@@ -87,4 +89,19 @@ test('the look-up shapes the field: at once on a paste, after the pause when typ
   lk2.input('github.com/a/b', { paste: true });
   await c.run(0);
   assert.equal(asked.at(-1), 'github.com/a/b');
+});
+
+test('a repository that moved: one quiet line under Repository, in the Source section and the found card', () => {
+  const moved = item({ movedTo: 'https://github.com/acme/tiles-2' });
+  const repo = M.sourceView(moved, { now: NOW }).rows.find((r) => r.id === 'repo');
+  assert.equal(M.plain(repo.sub), 'The repository answers at https://github.com/acme/tiles-2 now.');
+  assert.deepEqual(repo.sub[1], { mono: 'https://github.com/acme/tiles-2' });
+  assert.equal(M.sourceView(item(), { now: NOW }).rows.find((r) => r.id === 'repo').sub, undefined, 'none when it didn\'t move');
+  // the same address as the record's: nothing to say
+  const same = item({ movedTo: item().import.url });
+  assert.equal(M.sourceView(same, { now: NOW }).rows.find((r) => r.id === 'repo').sub, undefined);
+  const card = M.foundView(resolveFolder({ movedTo: 'https://github.com/acme/tiles-2' }));
+  assert.equal(M.plain(card.rows[0].sub), 'The repository answers at https://github.com/acme/tiles-2 now.');
+  assert.equal(M.foundView(resolveFolder()).rows[0].sub, undefined);
+  for (const p of [repo.sub, card.rows[0].sub]) assert.ok(!/·/.test(M.plain(p)));
 });

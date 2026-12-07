@@ -41,7 +41,8 @@ import (
 // The final address is known in talk, and it is the address handed to the
 // run (run.net, which every git run dials and reach judges): a rule that
 // looks at the address a run dials — a sign-in sent only to the host it was
-// made for (D296) — sees the final one, never the one typed.
+// made for (the sign-ins built beside this) — sees the final one, never
+// the one typed.
 
 // gitRefsTail is what git asks a smart HTTP server first, after the
 // repository's address; a redirect of it names the new address before it.

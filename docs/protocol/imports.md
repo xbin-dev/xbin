@@ -21,12 +21,23 @@ GET    /imports/resolve            whoever may create a tile. ?source=<text>[&re
                                    hasIndex, uses: [{target, role}], partition?,
                                    native?} | null, notATile?: "<sentence>",
                                    refused?: {refusal, error}, suggestedPath,
-                                   notes: ["<sentence>"]} — what a source is,
+                                   notes: ["<sentence>"], movedTo?} — what a source is,
                                    before anything is made. source is what a
-                                   person types: github.com/owner/repo[/folder][@ref],
-                                   a git address (https://…, ssh://…, git@host:…;
-                                   the folder after .git/ or //), or a browser
-                                   address of a known host (…/tree/<ref>/<folder>).
+                                   person types: host/path[/folder][@ref] (Go's
+                                   form for a module; source.spec answers it
+                                   so), a git address (https://…, git://…,
+                                   ssh://…, git@host:…; the folder after .git/
+                                   or //), or a browser address of a known
+                                   host (…/tree/<ref>/<folder>). Where the
+                                   repository ends, on a host that isn't
+                                   github.com, codeberg.org or bitbucket.org
+                                   and a path without .git or //, is asked of
+                                   the host as go get asks (its go-import tag;
+                                   imported-tiles.md §Importing one), then
+                                   probed. movedTo: the address the repository
+                                   answers at now, when the one typed redirects
+                                   there (xbind followed it; source keeps the
+                                   address typed).
                                    follow.kind is branch (name: the branch),
                                    tags (the highest version tag) or pin (name:
                                    one tag or commit). tags are the source's
@@ -122,7 +133,12 @@ GET    /imports                    read on the tile. [?tile=<path>] → {default
                                    url, folder, follow, current: {commit, tag?,
                                    subject, committed}} and every can false:
                                    the source and what runs, nothing of how
-                                   its updates stand. For the write audience
+                                   its updates stand. movedTo (and
+                                   state.movedTo): the address the repository
+                                   answered the last check at, when the
+                                   source's redirects there (D297: xbind
+                                   follows it; the record keeps the address
+                                   typed); absent when it didn't move. For the write audience
                                    an item also carries next: {commit, tag?,
                                    subject?, seen, installsAt?} — the newest
                                    version seen, and when it installs by
@@ -316,9 +332,17 @@ makes, reach **public hosts only** unless the workspace setting
 [imported-tiles.md §Which hosts](/docs/imported-tiles.md#which-hosts)): a
 source whose host is the server itself or inside its network answers `502
 {refusal: "unreachable"}` with a sentence that names the host, its address
-and the setting, before anything is dialed. They follow no redirect (`502
-unreachable`, `<address> answers with a redirect: …`), and no `error`
-carries text the far end wrote. `GET /git/remote-info` and `POST
+and the setting, before anything is dialed. git follows no redirect: xbind
+follows a moved repository's itself, hop by hop — the status and
+`Location` of its own `GET <address>/info/refs?service=git-upload-pack`,
+never the body; at most 5 hops, https only, each host under the same
+rule — and runs git again where it ends (`movedTo` says where); one it
+can't follow is `502 unreachable`, `<address> answers with a redirect
+xbind doesn't follow: <why>. …`. A look-up of a path that doesn't say where
+its repository ends may first read the host's `?go-get=1` page (at most
+1 MiB, 10 s, its redirects under the same rule); a page that names a
+repository on a host imports may not reach answers `502 unreachable`. No
+`error` carries text the far end wrote. `GET /git/remote-info` and `POST
 /git/import` keep the reach they had: whatever the server reaches.
 
 Each of the four is also held to this, after its own authority and before
