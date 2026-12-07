@@ -45,7 +45,7 @@ required). JSON text frames:
 {"type":"partitions","component":"apps/x",                         // to the person's own session, app or device only:
  "data":{"op":"notice","notice":{"id":"…","at":"…","kind":"partition-deleted|partition-reset|credential","tile":"apps/x","text":"…","hold":"…"}}}
 {"type":"app-tunnel"}                                // the app tunnel's settings, its sidecar's state or a pairing changed (D204): an admin console re-reads GET /app-tunnel, a pairing dialog its GET /devices/pairing/<id>
-{"type":"workspace-settings","data":{"baseAutoUpdate":false,"changed":["baseAutoUpdate"]}} // an admin changed workspace settings (D175, D180): base auto-update as it applies and the keys the write set (every socket hears it: no partitioned tiles' switch rides it — re-read GET /workspace-settings); a terminal window re-reads GET /ws/term/env
+{"type":"workspace-settings","data":{"baseAutoUpdate":false,"changed":["baseAutoUpdate"]}} // an admin changed workspace settings (D175, D180): base auto-update as it applies and the keys the write set (every socket hears it: no partitioned tiles' switch and no imports value rides it — re-read GET /workspace-settings); a terminal window re-reads GET /ws/term/env
 {"type":"bus","topic":"res:<scope>/<name>/<topic>","data":…}
 {"type":"status","component":"apps/thing",           // a tile reported its condition
  "data":{"level":"error","message":"…","ts":1785…,"transient":false}}

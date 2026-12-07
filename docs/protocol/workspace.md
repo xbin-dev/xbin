@@ -183,8 +183,8 @@ GET    /workspace-settings        authenticated; the partitioned tiles'
                                    drive) or admin — other tile principals
                                    get the rest. {baseAutoUpdate,
                                    partitionConsent?, credentialResetConfirm?,
-                                   errors?, error?} — the workspace settings
-                                   (D175, D180), by topic.
+                                   imports, errors?, error?} — the workspace
+                                   settings (D175, D180, D289), by topic.
                                    Terminals: baseAutoUpdate (default true):
                                    a tile's terminal layer built on an older
                                    base image moves to the current base at
@@ -204,6 +204,18 @@ GET    /workspace-settings        authenticated; the partitioned tiles'
                                    email for someone holding partitions
                                    waits for them to confirm, or 24 h after
                                    they are notified.
+                                   Imported tiles (D289): imports {mode,
+                                   wait, every}, default {"auto", "0s",
+                                   "24h"} — the update policy of every
+                                   imported tile that doesn't set its own
+                                   mode or wait: auto installs a version
+                                   once this workspace has seen it for
+                                   wait, notify tells the tile's managers
+                                   and a person installs it; every is how
+                                   often each import is checked (one
+                                   ls-remote at a time of the day that is
+                                   the import's own). Durations are Go's,
+                                   written "0s", "24h", "168h".
                                    errors: {key: why} for each setting xbind
                                    can't read (the file not a JSON object, a
                                    value not true or false, a partitioned
@@ -212,17 +224,27 @@ GET    /workspace-settings        authenticated; the partitioned tiles'
                                    file's; such a setting takes its
                                    fail-safe value: base auto-update off, a
                                    partitioned tiles' switch the last value
-                                   xbind read, or on. error: base
+                                   xbind read, or on, imports {"notify",
+                                   "0s", "24h"} (nothing installs by
+                                   itself on a guess). error: base
                                    auto-update's, as D175 gave it. Admins
                                    see a `workspace-settings` alert until
-                                   the file is fixed by hand
+                                   the file is fixed by hand (for a switch;
+                                   imports' own problem is in errors only)
 PUT    /workspace-settings        admin. {baseAutoUpdate?, partitionConsent?,
-                                   credentialResetConfirm?: bool}: each
-                                   present key replaces its setting, an
-                                   absent one is left alone; an unknown key
-                                   or no key is 400 → the full view; 500
-                                   without writing while a setting can't be
-                                   read. Publishes `workspace-settings`
+                                   credentialResetConfirm?: bool, imports?:
+                                   {mode?, wait?, every?}}: each present key
+                                   replaces its setting (imports: each field
+                                   it names; mode "auto" or "notify", wait
+                                   0s to 720h, every 1h to 720h), an absent
+                                   one is left alone; an unknown key, a
+                                   value out of its bounds (the error says
+                                   which) or no key is 400 → the full view;
+                                   500 without writing while a switch can't
+                                   be read (an imports value that can't be
+                                   read doesn't stop a write: one that sets
+                                   imports drops its unreadable fields).
+                                   Publishes `workspace-settings`
                                    {baseAutoUpdate, changed: [keys]} (open
                                    terminal windows re-read GET /ws/term/env
                                    on it; a console re-reads GET) and, when
