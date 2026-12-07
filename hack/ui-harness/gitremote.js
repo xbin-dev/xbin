@@ -19,6 +19,9 @@
 //   repo.tag('calendar-v1.0.0')                // on the last commit, pushed
 //   const back = repo.breakFetch(commit)       // its root tree out of the bare repository: refs list, a fetch of it fails
 //   back()                                     // and in again
+//   remote.rename('acme/tiles', 'acme/tiles-new')  // the repository renamed, as GitHub does: every request under the
+//                                              // old name (with .git or without) answers 301 to the same one under the new
+//   remote.take('acme/tiles')                  // someone took the old name: the redirect ends, a fresh empty repository there
 //   repo.url  /  remote.url                    // http://127.0.0.1:<port>/acme/tiles  /  …:<port>
 //   remote.requests                            // [method, path] of each request
 //   await remote.close()                       // and its directory removed
@@ -94,10 +97,40 @@ class GitRemote {
     fs.mkdirSync(this.root, { recursive: true });
     this.requests = [];
     this.repos = new Map();
+    this.moved = new Map(); // a renamed repository's old path ("/acme/tiles", "/acme/tiles.git") → its new one
   }
   repo(name) {
     if (!this.repos.has(name)) this.repos.set(name, new Repo(this, name));
     return this.repos.get(name);
+  }
+  // rename(from, to) → the repository at its new name: its bare repository
+  // and work clone moved, and every request under from's paths redirected
+  // (301, an absolute Location) to the same request under to's, as GitHub
+  // answers for a renamed repository while nobody takes the old name
+  rename(from, to) {
+    const r = this.repos.get(from);
+    if (!r || this.repos.has(to)) throw new Error(`rename: ${from} isn't a repository here, or ${to} is one`);
+    const bare = path.join(this.root, `${to}.git`), work = path.join(this.dir, 'work', to);
+    for (const d of [bare, work]) fs.mkdirSync(path.dirname(d), { recursive: true });
+    fs.renameSync(r.bare, bare);
+    fs.renameSync(r.work, work);
+    Object.assign(r, { name: to, bare, work });
+    this.repos.delete(from);
+    this.repos.set(to, r);
+    this.moved.set(`/${from}`, `/${to}`).set(`/${from}.git`, `/${to}.git`);
+    return r;
+  }
+  // take(name) → a fresh empty repository under a name a rename left: its redirect ends
+  take(name) {
+    this.moved.delete(`/${name}`);
+    this.moved.delete(`/${name}.git`);
+    return this.repo(name);
+  }
+  // movedTo(p): where a request for path p redirects ('' none) — under the longest old path it is under
+  movedTo(p) {
+    let best = '';
+    for (const from of this.moved.keys()) if ((p === from || p.startsWith(`${from}/`)) && from.length > best.length) best = from;
+    return best ? this.moved.get(best) + p.slice(best.length) : '';
   }
 
   // the CGI bridge: the request as git http-backend's environment and stdin,
@@ -105,6 +138,8 @@ class GitRemote {
   handle(req, res) {
     const u = new URL(req.url, 'http://x');
     this.requests.push([req.method, u.pathname]);
+    const to = this.movedTo(decodeURIComponent(u.pathname));
+    if (to) { req.resume(); res.writeHead(301, { Location: `${this.url}${to}${u.search}` }); res.end(); return; }
     const cgi = spawn('git', ['http-backend'], { env: {
       ...env(), GIT_PROJECT_ROOT: this.root, GIT_HTTP_EXPORT_ALL: '1',
       REQUEST_METHOD: req.method, PATH_INFO: decodeURIComponent(u.pathname), QUERY_STRING: u.search.slice(1),

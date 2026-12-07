@@ -128,6 +128,7 @@ const PASSES = {
   importCreate: { on: ['plain', 'light'] }, importSource: { on: ['plain', 'light'] }, importReadonly: { on: ['plain', 'light'] }, importAdmin: { on: ['plain', 'light'] },
   importJourney: { on: ['plain', 'light'] }, importEdit: { on: ['plain', 'light'] }, importAttach: { on: ['plain', 'light'] }, importAdminReal: { on: ['plain', 'light'] },
   importRefusals: { on: ['plain', 'light'] }, // D293: the routes' refusals as people meet them, real backend
+  importMoved: { on: ['plain', 'light'] }, // D297: a repository that moved, real backend (gitremote.js rename/take)
   // three runs on three instances (HARNESS_PART): the faked matrix at each
   // width unisolated (the scripted coding agent is a host path), the real
   // holder isolated

@@ -125,10 +125,9 @@ export function repoText(rec) {
   if (!folder && spec && !spec.includes('//')) return spec;
   return String(rec?.url || spec).replace(/^[a-z+]+:\/\//, '').replace(/^[^@/]+@/, '').replace(':', '/').replace(/\.git$/, '');
 }
-// movedToParts(to): the quiet line under a repository that answers at
-// another address now (D297: its address redirects there, xbind follows
-// it; the import keeps the address typed) — [] when to is none
-export const movedToParts = (to) => (to ? ['The repository answers at ', { mono: String(to) }, ' now.'] : []);
+// a repository that moved (D297): its words are web/import-moved.js's
+import { movedOf, movedBox, movedFromParts, movedChip, movedSaid, MOVED } from './import-moved.js';
+export * from './import-moved.js';
 // repoLink(rec): the repository's web page where there is one — an https
 // address, or an ssh one of a host whose pages are known; else ''
 export function repoLink(rec) {
@@ -277,12 +276,13 @@ export function installsAt(item) {
   return Number.isFinite(a) && Number.isFinite(f) ? Math.max(a, f) : a;
 }
 
-// stateOf(item, opts) → 'pinned' | 'held' | 'installing' | 'failed' | 'review' | 'available' | 'waiting' | 'checkFailed' | 'upToDate'.
+// stateOf(item, opts) → 'moved' | 'pinned' | 'held' | 'installing' | 'failed' | 'review' | 'available' | 'waiting' | 'checkFailed' | 'upToDate'.
 // opts.installing: an update being installed now ({commit?, phase?}: the
 // panel knows from the `imports` event and the primary's deploy); opts.now.
 export function stateOf(item, opts = {}) {
   const rec = item?.import, st = item?.state || {}, next = item?.next, now = opts.now ?? Date.now();
   if (!rec) return 'upToDate';
+  if (movedOf(item)) return 'moved'; // first: nothing installs from an address that redirects
   if (rec.follow?.kind === 'pin') return 'pinned';
   if (rec.hold) return 'held';
   // an install of the version main runs now is over (the item may say so a moment after its swap)
@@ -325,8 +325,8 @@ export function sourceView(item, opts = {}) {
   const manage = may(can.update) || may(can.settings), set = may(can.settings), upd = may(can.update), chk = may(can.check);
   const cur = rec.current || {}, kind = stateOf(item, { ...opts, now });
   const rows = [];
-  const href = repoLink(rec), moved = typeof item.movedTo === 'string' && item.movedTo !== rec.url ? item.movedTo : '';
-  rows.push({ id: 'repo', label: 'Repository', parts: [{ mono: repoText(rec) }], ...(href ? { href } : {}), ...(moved ? { sub: movedToParts(moved) } : {}) });
+  const href = repoLink(rec);
+  rows.push({ id: 'repo', label: 'Repository', parts: [{ mono: repoText(rec) }], ...(href ? { href } : {}) });
   if (rec.folder) rows.push({ id: 'folder', label: 'Folder', parts: [{ mono: rec.folder }] });
   rows.push({ id: 'follows', label: 'Follows', parts: followParts(rec.follow, { sample: rec.current?.tag }), ...(set ? { action: { id: 'follow', label: WORDS.change } } : {}) });
   const by = who(cur.by);
@@ -361,6 +361,7 @@ function boxOf(item, kind, { now, upd, set, chk, opts }) {
   const rec = item.import, st = item.state || {}, next = item.next || {}, cur = rec.current || {};
   const curV = { mono: versionText(cur) };
   switch (kind) {
+    case 'moved': return movedBox(item, { set, now });
     case 'available': case 'waiting': {
       const v = versionOf(item, next.commit, next.tag), s = seenOf(item, next.commit);
       const first = s?.seen ? `First seen ${ago(s.seen, now)}.` : '';
@@ -433,6 +434,7 @@ export function prevVersion(entries, current, item) {
 export function checkedSaid(item, opts = {}) {
   const kind = stateOf(item, opts);
   if (kind === 'checkFailed') return '';
+  if (kind === 'moved') return movedSaid(item);
   if (kind === 'pinned') return newerTags(item).length ? 'Checked: newer tags exist.' : 'Checked: no newer tags.';
   const cur = item?.import?.current, inst = item?.installing || opts.installing;
   if (inst?.commit && inst.commit !== cur?.commit) return `Checked: ${versionText(versionOf(item, inst.commit, inst.tag))} is newer. Installing it.`;
@@ -479,6 +481,7 @@ export function chipView(item, row, opts = {}) {
   const nv = ic ? versionText(versionOf(item, ic, inst.tag)) : next?.commit ? versionText(versionOf(item, next.commit, next.tag)) : '';
   const spec = rec.spec;
   switch (kind) {
+    case 'moved': return movedChip(item, cur);
     case 'available': case 'installing':
       return { icon: 'clock', text: 'Update available', version: nv || cur, tone: 'info', title: `${spec}: ${nv || 'a newer version'} is available. Open the Deploy panel.` };
     case 'waiting':
@@ -504,6 +507,7 @@ export function chipView(item, row, opts = {}) {
 export function adminState(item, now = Date.now()) {
   const kind = stateOf(item, { now });
   switch (kind) {
+    case 'moved': return { text: MOVED.admin, tone: 'warn' };
     case 'pinned': return { text: 'Pinned', tone: '' };
     case 'held': return { text: 'Held', tone: '' };
     case 'failed': return { text: 'Failed', tone: 'danger' };
@@ -618,7 +622,8 @@ export const pathFor = (a, name) => (slug(name) ? `${parentOf(a?.suggestedPath)}
 export function foundView(a) {
   if (!a?.tile) return null;
   const src = a.source || {}, t = a.tile, v = a.version || {};
-  const rows = [{ label: 'Repository', parts: [{ mono: repoText(src) }], ...(typeof a.movedTo === 'string' && a.movedTo ? { sub: movedToParts(a.movedTo) } : {}) }];
+  // what was typed redirects: the source is where the repository is now, and the line says from where
+  const rows = [{ label: 'Repository', parts: [{ mono: repoText(src) }], ...(typeof a.movedFrom === 'string' && a.movedFrom ? { sub: movedFromParts(a.movedFrom, src.spec) } : {}) }];
   if (src.folder) rows.push({ label: 'Folder', parts: [{ mono: src.folder }] });
   rows.push({ label: 'Follows', select: true },
     { label: 'Version', parts: [{ mono: versionText(v) }], subject: v.subject || '' },
@@ -799,6 +804,11 @@ export const ALLOW_HOSTS = Object.freeze({
   allowing: (host) => `Allowing imports from ${host}…`,
   failed: (why) => `The host wasn't allowed: ${why}`,
 });
+// allowsOneClick(marker): whether a refusal's marker gets the one button —
+// only a private host the person typed ('private-host'); a host a far end
+// named (a go-import page, a redirect: 'named-host') is allowed in the
+// admin console by an admin who trusts it, never in one click
+export const allowsOneClick = (marker) => marker === 'private-host';
 // hostToAllow(s, admin): the host a workspace admin allows with one click
 // under a refusal of a private host — a route's answer says it, {marker:
 // 'private-host', host}; a sentence xbind recorded names it — '' for anyone
@@ -808,7 +818,7 @@ export const ALLOW_HOSTS = Object.freeze({
 export function hostToAllow(s, admin) {
   if (!admin || !s) return '';
   if (typeof s === 'object') {
-    if (s.marker) return s.marker === 'private-host' && s.host ? String(s.host) : '';
+    if (s.marker) return allowsOneClick(s.marker) && s.host ? String(s.host) : '';
     s = s.error;
   }
   if (!privateHost(s)) return '';

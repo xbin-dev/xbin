@@ -19,8 +19,9 @@
 //      confirmation, accepted: dev added, the list's action gone);
 //   5. a phone (390 px): the section in the window's sheet, nothing wider
 //      than the screen;
-//   D297: a repository that moved — one quiet line under Repository, where
-//      it answers now (desktop and phone).
+//   D297: a repository that moved — its box, Follow it there, the chip
+//      (desktop); the old address answering again, its two buttons inside
+//      the screen (phone). The acts on the real backend: importMoved.
 // No xbind serves imports yet: every request the section makes is the
 // fake's (fake.calls), the panel's own deployments state included.
 const { URL, login, closeCtx, settle, sh, fr, waitFor, openShell, usePersonalScreen, openTile, checker, THEME } = require('../lib');
@@ -46,6 +47,13 @@ async function show(page, fake, item) {
   await settle(page);
 }
 const shotWin = (page, name) => ishot(page.locator(`${sel} .pop`).first(), name);
+// an up-to-date item whose address redirects (state.moved, D297), found three days before the fixtures' now
+const MOVED_TO = 'github.com/acme/tiles-renamed/calendar';
+function movedItem(F, again) {
+  const it = F.STATES.upToDate();
+  it.state.moved = { to: MOVED_TO, url: 'https://github.com/acme/tiles-renamed', since: F.at(-3 * 1440), from: it.import.url, ...(again ? { again: true } : {}) };
+  return it;
+}
 
 async function importSource(browser) {
   const { check, done } = checker('import-source');
@@ -94,11 +102,14 @@ async function importSource(browser) {
     await shotWin(page, `import-source-${name}-manager-${THEME}`);
   }
 
-  // D297: a repository that moved: one quiet line under Repository
-  const MOVED = 'https://github.com/acme/tiles-renamed';
-  await show(page, fake, shift({ ...F.STATES.upToDate(), movedTo: MOVED }));
+  // D297: a repository that moved: its box and Follow it there, nothing under Repository
+  // (on the real backend, with the acts: importMoved)
+  await show(page, fake, shift(movedItem(F, false)));
   const mv = await src(page, (s) => s.view);
-  check(mv.rows.find((r) => r.id === 'repo')?.sub === `The repository answers at ${MOVED} now.`, `moved: the line under Repository (${mv.rows.find((r) => r.id === 'repo')?.sub})`);
+  check(mv.kind === 'moved' && mv.rows.find((r) => r.id === 'repo')?.sub === '', `moved: nothing under Repository, the box says it (${mv.kind})`);
+  check(mv.box?.text === `github.com/acme/tiles/calendar answers at ${MOVED_TO} now. Updates wait until you follow it there.` &&
+    JSON.stringify(mv.box?.actions) === JSON.stringify(['Follow it there']), `moved: the box and its one button (${mv.box?.text} / ${mv.box?.actions})`);
+  check((await fr(page, TILE, (f) => f.deploy.importChip))?.text === 'Repository moved', 'moved: the chip asks for a person');
   check(!/·/.test(await src(page, (s) => s.text())), 'moved: no middle dot in the section');
   await shotWin(page, `r2-gomod-source-moved-manager-${THEME}`);
 
@@ -217,15 +228,17 @@ async function importSource(browser) {
   });
   check(wide.length === 0, `390 px: nothing of the section wider than the screen (${wide.slice(0, 4).join(', ')})`);
   await ishot(phone.page, `import-source-available-phone-390-${THEME}`, { fullPage: false });
-  pf.set(TILE, shift({ ...F.STATES.upToDate(), movedTo: 'https://github.com/acme/tiles-renamed' }));
+  // the moved box whose old address answers again: two buttons naming addresses, inside the screen
+  pf.set(TILE, shift(movedItem(F, true)));
   await src(phone.page, (s) => s.refresh());
   await settle(phone.page);
   const wideMoved = await phone.page.evaluate(() => {
     const src = document.querySelector('bx-shell').testApi().frameFor('apps/imp-src')?.shadowRoot?.querySelector('bx-deployments')?.shadowRoot?.querySelector('bx-import-source');
-    const sub = src?.shadowRoot?.querySelector('[data-row="repo"] [data-sub]');
-    return sub ? Math.round(sub.getBoundingClientRect().right) - innerWidth : 999;
+    const box = src?.shadowRoot?.querySelector('[data-state="moved"]');
+    if (!box) return ['no box'];
+    return [box, ...box.querySelectorAll('*')].filter((el) => { const r = el.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }).map((el) => el.tagName + '.' + el.className);
   });
-  check(wideMoved <= 1, `390 px: the moved line inside the screen (${wideMoved})`);
+  check(wideMoved.length === 0, `390 px: the moved box and its two buttons inside the screen (${wideMoved.slice(0, 4).join(', ')})`);
   await ishot(phone.page, `r2-gomod-source-moved-phone-390-${THEME}`, { fullPage: false });
   pf.set(TILE, F.asWriter(shift(F.STATES.failed())));
   await src(phone.page, (s) => s.refresh());

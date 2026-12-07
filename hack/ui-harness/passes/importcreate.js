@@ -67,7 +67,8 @@ async function importCreate(browser) {
   const answers = {
     'github.com/acme/tiles/calendar': { status: 200, body: F.resolveFolder() },
     'github.com/acme/notes': { status: 200, body: F.resolveRepo() },
-    'github.com/acme/renamed': { status: 200, body: F.resolveRepo({ movedTo: 'https://github.com/acme/renamed-2' }) },
+    // a typed address that redirects: the answer's source is where it is now, movedFrom what was typed (D297)
+    'github.com/acme/renamed': { status: 200, body: F.resolveRepo({ source: { ...F.resolveRepo().source, spec: 'github.com/acme/renamed-2', url: 'https://github.com/acme/renamed-2' }, movedFrom: 'github.com/acme/renamed' }) },
     [`github.com/acme/tiles/${fresh}`]: { status: 200, body: F.resolveFolder({ suggestedPath: `apps/${fresh}`, source: { ...F.resolveFolder().source, spec: `github.com/acme/tiles/${fresh}`, folder: fresh } }) },
     'github.com/acme/slow': { status: 200, body: F.resolveRepo({ tile: { title: 'Slow', runtime: 'static', uses: [] } }), delay: 1500 },
     'github.com/acme/private': { status: 502, body: { error: 'Couldn\'t reach github.com/acme/private: fatal: could not read Username for \'https://github.com\'. A private repository needs this host\'s SSH key added to it.' } },
@@ -186,8 +187,8 @@ async function importCreate(browser) {
   await paste(page, `${IMP} #src`, 'github.com/acme/renamed');
   await found();
   const moved = await page.locator(`${IMP} [data-found] [data-sub]`).evaluateAll((els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
-  check(JSON.stringify(moved) === JSON.stringify(['The repository answers at https://github.com/acme/renamed-2 now.']) && (await card()).rows[0][0] === 'Repository',
-    `a repository that moved: where it answers now, one line under Repository (${moved})`);
+  check(JSON.stringify(moved) === JSON.stringify(['github.com/acme/renamed answers at github.com/acme/renamed-2 now.']) && (await card()).rows[0][0] === 'Repository',
+    `a repository that moved: the card is where it answers now, one line under Repository from what was typed (${moved})`);
   await ishot(page, `r2-gomod-create-moved-${THEME}`, { fullPage: false });
 
   // 4. every error, under the field in place of the card
@@ -245,8 +246,8 @@ async function importCreate(browser) {
   await waitFor(page, (t, p) => t.isOpen(p), `apps/${fresh}`, { timeout: 15000, label: 'the imported tile on the screen' });
   check(!(await page.locator(IMP).count()) && !(await page.locator(DLG).count()), 'then the dialog is gone');
   const post = fake.calls.find(([m, p]) => m === 'POST' && p === '/imports');
-  check(post && post[2].path === `apps/${fresh}` && post[2].source === `github.com/acme/tiles/${fresh}` && post[2].follow?.kind === 'branch' && post[2].owner === 'user:dev1',
-    `POST /imports {source, path, follow, owner} (${JSON.stringify(post?.[2])})`);
+  check(post && post[2].path === `apps/${fresh}` && post[2].source === `github.com/acme/tiles/${fresh}` && post[2].follow?.kind === 'branch' && post[2].owner === 'user:dev1' && post[2].commit === F.C.cur,
+    `POST /imports {source, path, follow, owner, commit: the card's} (${JSON.stringify(post?.[2])})`);
   await waitFor(page, (t, p) => t.frameFor(p)?.testApi()?.layout === 'deployments', `apps/${fresh}`, { timeout: 15000, label: 'its window on the Deploy panel' });
   await waitFor(page, (t, p) => !!t.frameFor(p)?.testApi()?.deploy.panel()?.source()?.view, `apps/${fresh}`, { timeout: 15000, label: 'the Source section' });
   await settle(page);
