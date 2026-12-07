@@ -48,6 +48,11 @@ type Options struct {
 	// web server or xbind's own checkpoint remote does: no shallow fetch,
 	// no filter, no git-upload-pack.
 	Dumb bool
+	// Push accepts pushes over smart HTTP (http.receivepack on), from anyone,
+	// as a test of a client that pushes a branch needs (`bx import
+	// upstream`). Off, the server refuses every push, as before; Dumb
+	// serves no push either way.
+	Push bool
 }
 
 // Request is one request the server answered.
@@ -265,7 +270,7 @@ func (s *Server) serveSmart(w http.ResponseWriter, r *http.Request, body []byte,
 	yes := func(b bool) string { return strconv.FormatBool(b) }
 	cfg := [][2]string{
 		{"safe.directory", "*"},
-		{"http.receivepack", "false"},
+		{"http.receivepack", yes(opt.Push)},
 		{"uploadpack.allowFilter", yes(!opt.NoFilter)},
 		{"uploadpack.allowAnySHA1InWant", yes(!opt.NoByID)},
 		{"uploadpack.allowReachableSHA1InWant", yes(!opt.NoByID)},

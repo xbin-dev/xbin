@@ -94,6 +94,35 @@ func TestServerModes(t *testing.T) {
 	}
 }
 
+// Pushing is off unless Push says so; on, a pushed branch lands in the
+// repository, and the other switches still apply to fetches.
+func TestServerPush(t *testing.T) {
+	s := NewServer(t, Options{})
+	r := s.Repo(t, "acme/tiles")
+	c1 := r.Commit(t, map[string]string{"a.txt": "one\n"})
+	c2 := r.Commit(t, map[string]string{"a.txt": "two\n"})
+	work := t.TempDir()
+	if out, err := client(t, work, "clone", "-q", r.URL, "."); err != nil {
+		t.Fatalf("clone: %v\n%s", err, out)
+	}
+	if out, err := client(t, work, "commit", "-q", "--allow-empty", "-m", "two"); err != nil {
+		t.Fatalf("commit: %v\n%s", err, out)
+	}
+	if out, err := client(t, work, "push", "-q", "origin", "HEAD:refs/heads/topic"); err == nil {
+		t.Fatalf("a push was accepted with Push off:\n%s", out)
+	}
+	s.Set(Options{Push: true, NoByID: true})
+	if out, err := client(t, work, "push", "-q", "origin", "HEAD:refs/heads/topic"); err != nil {
+		t.Fatalf("Push on: %v\n%s", err, out)
+	}
+	if got := r.Head(t, "topic"); got == c2 || got == "" {
+		t.Fatalf("topic is %q after the push", got)
+	}
+	if out, err := client(t, bare(t), "fetch", "--depth=1", r.URL, c1); err == nil {
+		t.Fatalf("NoByID with Push served an unadvertised commit:\n%s", out)
+	}
+}
+
 func TestTLSServer(t *testing.T) {
 	s := NewTLSServer(t, Options{})
 	r := s.Repo(t, "acme/tiles")
