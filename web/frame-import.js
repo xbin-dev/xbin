@@ -27,7 +27,7 @@
 import { html, nothing } from 'lit';
 import '/vendor/bx-icons.js';
 import { chipView } from '/vendor/import-model.js';
-import { importItem, loadImport, watchImport, importInstalling } from '/vendor/import-store.js';
+import { importItem, importRow, loadImport, watchImport, importInstalling } from '/vendor/import-store.js';
 import { infoFor } from '/vendor/frame-info.js';
 import { allTabs } from '/vendor/frame-ide.js';
 
@@ -38,9 +38,9 @@ const own = (f) => !!f.src && !String(f.src).includes('+');
 export function importMount(f) {
   if (!own(f)) return;
   const tile = f.src;
-  infoFor(tile).then((i) => {
-    if (i?.path !== tile || !i.import || !f.isConnected || per.get(f)?.tile === tile) return;
-    const r = { tile, row: i.import };
+  importRow(tile).then((row) => {
+    if (!row || !f.isConnected || per.get(f)?.tile === tile) return;
+    const r = { tile, row };
     per.set(f, r);
     const off = watchImport(tile, async () => {
       if (!f.isConnected || f.src !== tile) { off(); return; }
@@ -73,8 +73,7 @@ export async function importOpen(f) {
   if (!own(f)) return;
   const tile = f.src, empty = () => f._termOpen && f.src === tile && !f._sessions.length && !allTabs(f._ide).length;
   if (!empty()) return;
-  const i = await infoFor(tile).catch(() => null);
-  if (!i?.import) return;
+  if (!(await importRow(tile))) return;
   const it = importItem(tile) || await loadImport(tile);
   if (it?.import?.seeded || !empty()) return;
   f.open('deployments');

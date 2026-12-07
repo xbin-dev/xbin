@@ -143,7 +143,8 @@ export class BxAdminImports extends LitElement {
       <thead><tr><th>Tile</th><th>Source</th><th>Version</th><th>State</th><th></th></tr></thead>
       <tbody>${items.map((it) => {
         const st = M.adminState(it), can = it.can || {}, may = (c) => c === true || c?.ok === true;
-        const next = it.next?.commit && it.next.commit !== it.import?.current?.commit ? it.next.commit : '';
+        // what Update now installs: the version waiting, else the one that failed or waits for a person
+        const cur = it.import?.current?.commit, next = [it.next?.commit, it.state?.failed?.commit, it.state?.review?.commit].find((c) => c && c !== cur) || '';
         return html`<tr data-import=${it.tile}>
           <td data-l="Tile"><span class="mono">${it.tile}</span></td>
           <td data-l="Source"><span class="mono src">${it.import?.spec || ''}</span></td>

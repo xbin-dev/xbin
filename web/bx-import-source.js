@@ -19,11 +19,12 @@
  * What changes and Review and update fetch the version (POST
  * /imports/fetch, nothing deployed) and ask the panel for its diff with
  * `bx-import-diff` {checkpoint, commit, version, update}; Show the log asks
- * for the primary's deploy log with `bx-import-log`. Both bubble and are
- * composed.
+ * for the primary's deploy log with `bx-import-log`; `bx-import-acted`
+ * {route} says an act went through (the panel drops a review it made
+ * stale). All bubble and are composed.
  *
  * Harness: testApi() — view (the rows, the box, More, the note, in words),
- * act(id), form, setPolicy(choice, wait), setFollow(value), save(),
+ * act(id), refresh(), openMore(), form, setPolicy(choice, wait), setFollow(value), save(),
  * cancel(), text(), error, said, busy.
  */
 import { LitElement, html, css, nothing } from 'lit';
@@ -79,7 +80,6 @@ export class BxImportSource extends LitElement {
     .subj { color: var(--bx-text, #E9EAF0); }
     .sub { display: block; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
     .a { justify-self: end; }
-    .a:empty { display: none; }
     a.repo { color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
     a.repo:hover { text-decoration: underline; }
     a.repo bx-icon { color: var(--bx-muted, #A3A6B6); --bx-icon-size: 12px; }
@@ -122,8 +122,9 @@ export class BxImportSource extends LitElement {
     @container src (max-width: 520px) {
       .kv { grid-template-columns: 80px minmax(0, 1fr); }
       .a { grid-column: 2; justify-self: start; }
+      .a:empty { display: none; }
     }
-    @media (max-width: 820px) { .btn, select { min-height: 44px; } }
+    @media (max-width: 820px) { :host { max-height: 75%; } .btn, select { min-height: 44px; } }
   `;
 
   constructor() {
@@ -163,6 +164,8 @@ export class BxImportSource extends LitElement {
       if (r.error) { this._err = r.error; return null; }
       const it = itemIn(r.body);
       if (it) setImportItem(this.tile, it);
+      // the panel's review of a version is stale once an act went through (fetch is the review's own)
+      if (route !== 'fetch') this.dispatchEvent(new CustomEvent('bx-import-acted', { bubbles: true, composed: true, detail: { route } }));
       return r.body || {};
     } finally { this._busy = false; }
   }
@@ -180,8 +183,9 @@ export class BxImportSource extends LitElement {
     if (!itemIn(b)) loadImport(this.tile, { force: true });
     return b;
   }
-  // update(commit): the panel's review confirmed (Review and update, or Update from What changes)
-  update(commit) { return this._update(commit); }
+  // updateTo(commit): the panel's review confirmed (Review and update, or Update from What
+  // changes). Not `update`: that is Lit's own render step, which a method of that name replaces.
+  updateTo(commit) { return this._update(commit); }
 
   async _diff(a) {
     const b = await this._post('fetch', { commit: a.commit });
@@ -338,7 +342,7 @@ export class BxImportSource extends LitElement {
 
   _box(b, kind) {
     if (!b) return nothing;
-    const icon = GLYPH[b.tone] || KIND_GLYPH[kind] || 'info';
+    const icon = KIND_GLYPH[kind] || GLYPH[b.tone] || 'info';
     return html`<div class=${'box' + (b.tone ? ' ' + b.tone : '')} data-state=${kind} role=${b.tone === 'danger' ? 'alert' : 'status'}>
       <bx-icon name=${icon}></bx-icon>
       <div class="bb">
@@ -378,6 +382,7 @@ export class BxImportSource extends LitElement {
           more: v.more.map((m) => m.label), note: v.note };
       },
       act: (id) => el._act(id),
+      refresh: () => loadImport(el.tile, { force: true }), // the item again, as an imports event does
       openMore: () => el.renderRoot.querySelector('[data-act="more"]')?.click(),
       get form() { return el._form ? { ...el._form } : null; },
       setPolicy(choice, wait) { if (el._form?.kind === 'policy') el._form = { ...el._form, choice, ...(wait ? { wait } : {}) }; },

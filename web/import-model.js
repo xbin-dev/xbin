@@ -420,7 +420,8 @@ export function chipView(item, row, opts = {}) {
     return { icon: 'download', text: 'Imported', version: v, tone: '', title: `Imported from ${row.spec}, at ${v}.` };
   }
   const rec = item.import, kind = stateOf(item, opts), cur = versionText(rec.current), next = item.next;
-  const nv = next?.commit ? versionText(versionOf(item, next.commit, next.tag)) : '';
+  const ic = opts.installing?.commit && typeof opts.installing.commit === 'string' ? opts.installing.commit : '';
+  const nv = ic ? versionText(versionOf(item, ic, opts.installing.tag)) : next?.commit ? versionText(versionOf(item, next.commit, next.tag)) : '';
   const spec = rec.spec;
   switch (kind) {
     case 'available': case 'installing':

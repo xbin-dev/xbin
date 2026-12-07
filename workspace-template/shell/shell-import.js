@@ -120,7 +120,7 @@ class BxImportTile extends LitElement {
   // the field's look-up mark, the found card and the elapsed import
   static styles = [BxDialog.styles, css`
     /* anchored by its top: the card appearing below the field never moves the field */
-    .box { top: max(16px, calc(42% - 140px)); transform: translateX(-50%); max-height: calc(100% - max(16px, calc(42% - 140px)) - 16px); }
+    .box { top: max(16px, calc(42% - 120px)); transform: translateX(-50%); max-height: calc(100% - max(16px, calc(42% - 120px)) - 16px); }
     @media (max-height: 640px) { .box { top: 16px; max-height: calc(100% - 32px); } }
     .ntabs { display: flex; margin: 0 0 12px; border-bottom: 1px solid var(--bx-border, #33353F); }
     button.ntab { padding: 0 12px; min-height: var(--bx-row, 28px); border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; border-radius: 0;
@@ -192,8 +192,9 @@ class BxImportTile extends LitElement {
     this._look = st;
     if (st.state !== 'found') { if (st.state !== 'busy') this._answer = null; return; }
     const M = this._M, a = st.answer, keepName = this._answer && this._name && this._answer.source?.spec === a.source?.spec;
+    const chosen = keepName && this._follow; // the same source looked up again for a Follows change: the person's choice stands
     this._answer = { ...a, text: st.text };
-    this._follow = M.followOptions(a).value;
+    this._follow = chosen && M.followOptions(a).options.some((o) => o.value === chosen) ? chosen : M.followOptions(a).value;
     if (!keepName) this._name = M.tileName(a, (this.shell?._components || []).map((c) => c.path));
     this._err = '';
   }
@@ -202,6 +203,7 @@ class BxImportTile extends LitElement {
     this._text = e.target.value;
     this._err = '';
     if (this._answer && this._answer.text !== this._text.trim()) this._answer = null;
+    if (this._look.state === 'error') this._look = { state: 'idle' }; // what was said of the old text goes with it
     this._lookup?.input(this._text);
   }
 

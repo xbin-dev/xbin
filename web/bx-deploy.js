@@ -522,7 +522,7 @@ export class BxDeployments extends LitElement {
   _confirmReview() {
     const r = this._review;
     if (!this._reviewOk().enabled) return false;
-    if (r.op === DI.IMPORT_OP) { this._review = null; return this.renderRoot.querySelector('bx-import-source')?.update(r.imp.commit) ?? false; }
+    if (r.op === DI.IMPORT_OP) { this._review = null; return this.renderRoot.querySelector('bx-import-source')?.updateTo(r.imp.commit) ?? false; }
     return r.op === 'promote' ? this._run('promote', { from: r.from, to: r.to, reviewed: r.cpTo }) : this._run('deploy', { deployment: r.to, reviewed: r.cpTo });
   }
 
@@ -688,7 +688,7 @@ export class BxDeployments extends LitElement {
         <span class="t"><span class="nm">${r.name}</span>${r.primary ? html`<span class="pill primary">primary</span>` : nothing}${r.protected ? html`<bx-icon name="shield" label="protected"></bx-icon>` : nothing}
           ${r.target ? html`<span class="pill target" title=${ds.TAG.devApiTitle(s, r.name)}>${ds.TAG.devApi}</span>` : nothing}
           ${r.liveReload ? html`<span class="pill lr" title=${ds.TAG.liveReloadTitle(s, r.name)}>${glyphed(ds.TAG.liveReload, ds.TAG.liveReloadIcon)}</span>` : nothing}</span>
-        <span class="m"><span class="mono">${glyphed(r.code, r.icon)}</span> · ${this._status(r.status)}${r.lastDeployFailed ? html` · <span class="bad">last deploy failed</span>` : nothing}</span>
+        <span class="m"><span class=${r.code === DI.WORDS.runsImport ? '' : 'mono'}>${glyphed(r.code, r.icon)}</span> · ${this._status(r.status)}${r.lastDeployFailed ? html` · <span class="bad">last deploy failed</span>` : nothing}</span>
         ${r.data || r.deliveries || r.branch ? html`<span class="m">${r.branch ? html`<bx-icon name="branch"></bx-icon> <span class="mono">${r.branch}</span>${r.data || r.deliveries ? ' · ' : ''}` : nothing}${[r.data, r.deliveries].filter(Boolean).join(' · ')}</span>` : nothing}
       </button>`)}
       ${this._imported && !DI.editables(s).length ? this._editableRow(s, add) : html`<button class="row add" ?disabled=${!add.enabled || this._busy} title=${add.why || nothing}
@@ -805,7 +805,8 @@ export class BxDeployments extends LitElement {
     const s = this._state, o = this._opts();
     if (!s) return html`<div class="pane muted">${this._loaded ? this._loadError : '…'}</div>`;
     const src = this._imported ? html`<bx-import-source tile=${s.tile} .frame=${this.frame} .deploying=${dep(s, s.primary || 'main')?.status?.deploying || null}
-      @bx-import-diff=${(e) => this._importDiff(e.detail)} @bx-import-log=${() => this._importLog()} @bx-import-detached=${() => this._load()}></bx-import-source>` : nothing;
+      @bx-import-diff=${(e) => this._importDiff(e.detail)} @bx-import-log=${() => this._importLog()} @bx-import-detached=${() => this._load()}
+      @bx-import-acted=${() => { if (this._review?.op === DI.IMPORT_OP) this._review = null; }}></bx-import-source>` : nothing;
     if (!s.record) return html`${src}${this._header(s, o)}${this._zero(s, o)}`;
     const drill = this._drill; // the drill-down applies only while the panel is narrow (@container dbody)
     return html`${src}${this._header(s, o)}

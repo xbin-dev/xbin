@@ -26,10 +26,15 @@ export const importDefaults = () => defaults;
 export const importInstalling = (tile) => installing.get(tile) ?? null;
 export const importsMissing = () => missing;
 
-// importRow(tile): the /components row's `import` ({spec, version, update?, held?}) or null
+// importRow(tile): the /components row's `import` ({spec, version, update?, held?}) or null.
+// A tile the page's list predates (one just imported) is asked for once by itself.
 export async function importRow(tile) {
   if (!tile || String(tile).includes('+')) return null;
-  const i = await infoFor(tile).catch(() => null);
+  let i = await infoFor(tile).catch(() => null);
+  if (i?.path !== tile) {
+    await refreshFrameInfo(tile).catch(() => { });
+    i = await infoFor(tile).catch(() => null);
+  }
   return i?.path === tile ? i.import || null : null;
 }
 
@@ -42,7 +47,9 @@ function notify(tile) {
 export function setImportItem(tile, it) {
   if (!tile) return;
   items.set(tile, it && it.import ? it : null);
-  if (it?.import && installing.has(tile) && installing.get(tile).commit === it.import.current?.commit) installing.delete(tile);
+  // an install is over once the item no longer waits on that version: it runs now, it failed, or another replaced it
+  const inst = installing.get(tile);
+  if (inst && (!it?.import || it.import.current?.commit === inst.commit || it.state?.failed?.commit === inst.commit || (it.next?.commit || '') !== inst.commit)) installing.delete(tile);
   notify(tile);
 }
 export function setInstalling(tile, v) { if (v) installing.set(tile, v); else installing.delete(tile); notify(tile); }
