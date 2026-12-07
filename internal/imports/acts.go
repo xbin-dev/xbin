@@ -91,6 +91,7 @@ func (s *Service) Update(ctx context.Context, tile string, r UpdateRequest) (int
 		h(tile)
 	}
 	s.retell(tile) // what was told is over: this install's own end is told afresh
+	s.acted(tile)
 	deploy, err := s.installClaimed(ctx, it, target, o, run)
 	s.retell(tile)
 	return deploy, s.item(tile), err
@@ -261,13 +262,19 @@ func (s *Service) Hold(ctx context.Context, tile, by, why string) (Item, error) 
 		return s.item(tile), err
 	}
 	h := it.Import.Hold
+	s.acted(tile)
 	s.publish(tile, OpHeld, map[string]any{"commit": h.Commit, "by": h.By, "why": h.Why})
 	s.retell(tile)
 	s.Kick()
 	return s.item(tile), nil
 }
 
-// Resume lets updates install again: what waited may install at once.
+// Resume lets updates install again, and xbind looks at the source at
+// once (the import's check is due now) instead of at its daily instant:
+// what waited may install at once, and a version published while updates
+// were held — or the one a roll back a moment ago left — is found without
+// anyone checking by hand. A pinned import is never checked by the timer,
+// so not here either.
 func (s *Service) Resume(ctx context.Context, tile, by string) (Item, error) {
 	if _, err := s.cfg.Plane.SetImport(ctx, tile, by, func(r *deployments.ImportRecord) error {
 		r.Hold = nil
@@ -275,6 +282,15 @@ func (s *Service) Resume(ctx context.Context, tile, by string) (Item, error) {
 	}); err != nil {
 		return s.item(tile), err
 	}
+	s.acted(tile)
+	now := s.clock.Now()
+	_, _, _ = s.mutate(tile, nil, func(cur deployments.ImportedTile, st *State) bool {
+		if cur.Import.Follow.Kind == gitsrc.FollowPin {
+			return false
+		}
+		st.Check.Next = stamp(now)
+		return true
+	})
 	s.publish(tile, OpResumed, map[string]any{"by": by})
 	s.retell(tile)
 	s.Kick()
@@ -343,6 +359,7 @@ func (s *Service) SettingsAs(ctx context.Context, tile, by string, who *auth.Pri
 	if err != nil {
 		return s.item(tile), 0, err
 	}
+	s.acted(tile)
 	s.publish(tile, OpSettings, map[string]any{"policy": it.Import.Policy, "follow": it.Import.Follow, "by": by})
 	if !changed {
 		s.retell(tile)

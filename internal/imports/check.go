@@ -16,7 +16,8 @@ import (
 // with install, applies the policy — the import's wait still counts. One
 // check per tile runs at a time: a request while one runs, or within 30 s
 // of its end, gets its answer (an install request only an install
-// check's). → the item after it, and the deploy an update started (0:
+// check's) — unless an act changed the import since (acted): then the
+// request is a check of its own. → the item after it, and the deploy an update started (0:
 // none). A check that couldn't reach the source is no error: the item's
 // check.error says why.
 func (s *Service) Check(ctx context.Context, tile string, install bool) (Item, int64, error) {
@@ -34,10 +35,11 @@ func (s *Service) check(ctx context.Context, tile string, install bool, by strin
 			case <-ctx.Done():
 				return Item{}, 0, ctx.Err()
 			}
-			if f.install || !install {
+			s.mu.Lock()
+			if !f.stale && (f.install || !install) {
+				s.mu.Unlock()
 				return s.shared(tile, f)
 			}
-			s.mu.Lock()
 			continue
 		}
 		if f := tr.last; f != nil && (f.install || !install) {
@@ -55,7 +57,10 @@ func (s *Service) check(ctx context.Context, tile string, install bool, by strin
 	s.mu.Unlock()
 	defer s.jobDone(tile, func(tr *tileRun) {
 		f.ended = s.clock.Now()
-		tr.checking, tr.last = nil, f
+		tr.checking = nil
+		if !f.stale {
+			tr.last = f
+		}
 		close(f.done)
 	})
 	ctx, stop := s.bound(ctx)

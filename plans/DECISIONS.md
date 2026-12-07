@@ -5445,7 +5445,9 @@ here: cut from the old end, never reword.
     due while xbind was down. It iterates the plane's import records and
     their state files, never the workspace. Remote calls at most four at
     once; one check per tile, a request within 30 s of one getting its
-    answer. Every reading of the time goes through a Clock (a test forbids
+    answer — until an act changes the import (an update or a roll back, a
+    hold, a resume, its settings): a request after that is a check of its
+    own, however soon. Every reading of the time goes through a Clock (a test forbids
     tickers and the host's clock in the package), and the tests drive a
     week of it.
   - **People's acts.** Update now (the newest seen, or one named; clears
@@ -5496,8 +5498,16 @@ here: cut from the old end, never reword.
       `import` only to whoever may read the tile, `update`/`held` only to
       its writers.
     - *A check shared* with a request within 30 s answers the item as it
-      stands now (a roll back or a hold since shows), what the repository
-      said being that check's.
+      stands now (the install it started ending shows), what the repository
+      said being that check's. An act on the import ends the sharing: after
+      a roll back and a resume, the check that installed the version the
+      person just left would otherwise answer "nothing newer" for half a
+      minute (found by the browser journey, which had to wait 31 s).
+    - *A resume checks at once.* Resuming makes the import's check due
+      now, so the loop looks at the repository then and not at the tile's
+      daily instant: a version published during the hold, or the one a
+      roll back a moment ago left, is found without a person's check. A
+      version found this way starts its wait like any other newly seen one.
     - *Stopping.* The service is built with the broker, started last
       (its first pass may install) and stopped first at shutdown. Without
       isolation a confined tool was a plain child, and a cancel killed it

@@ -158,7 +158,10 @@ POST   /imports/check              write on the tile. body {tile, install?} → 
                                    repository is no error: state.check.error
                                    says why. One check per tile at a time; a
                                    second within 30 s gets the first one's
-                                   answer.
+                                   answer, unless the import was changed in
+                                   between (an update or a roll back, a hold,
+                                   a resume, its settings): then it is a
+                                   check of its own.
 POST   /imports/update             a tile manager, in their own session. body {tile, to?, expect?} →
                                    {deploy, item} — install a version now,
                                    whatever the wait, the mode, a failure or a
@@ -207,8 +210,11 @@ POST   /imports/settings           a tile manager, in their own session. body {t
                                    the old one is forgotten and the new head
                                    installs unless updates are held. hold true
                                    holds updates at the version main runs,
-                                   false resumes them (what waited may install
-                                   at once). 400 invalid for a mode or wait
+                                   false resumes them: xbind checks the
+                                   repository at once instead of at the
+                                   tile's daily time (a pin isn't checked),
+                                   and what waited, or what it finds, may
+                                   install at once. 400 invalid for a mode or wait
                                    that is no setting.
 POST   /imports/detach             a tile manager, in their own session. body {tile} → {tile} — stop
                                    following the repository: the tile keeps

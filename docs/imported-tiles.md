@@ -423,7 +423,9 @@ admins and workspace admins, in their own session:
   follows now: a commit the repository never published as a version, even
   one its host would hand out, is refused, and so is a version the tile
   ran while it followed another repository;
-- **Hold** and **Resume** updates;
+- **Hold** and **Resume** updates. When updates are resumed, xbin checks
+  the repository right away instead of waiting for the tile's daily
+  check;
 - change the tile's **mode**, **wait** and what it **follows** (a branch,
   the version tags, or a pin). A new choice is checked with the repository
   at once, and its version installs at once unless updates are held;

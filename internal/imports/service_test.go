@@ -518,3 +518,86 @@ func TestServiceSettingsFetchDetach(t *testing.T) {
 	}
 	r.settle()
 }
+
+// D289 — an act on an import drops what its last check answered: a check
+// soon after a hold, a roll back or a resume asks the repository again
+// instead of answering from before the act. And a resume looks at the
+// repository at once, so a tile rolled back a moment ago is brought to what
+// its source publishes without anyone checking by hand.
+func TestServiceActsDropTheSharedCheck(t *testing.T) {
+	r := newRig(t)
+	vs := r.addBranch("apps/a", calURL, deployments.ImportPolicy{Mode: "auto"}, 1)
+	if off := imports.Offset("ws-e2e", "apps/a", day); off < time.Hour {
+		t.Fatalf("pick a tile whose instant isn't in the test's first hour (%v)", off)
+	}
+	r.start()
+	heads := func() int { return len(r.remote.Calls("heads")) }
+
+	if _, deploy, err := r.check("apps/a", true); err != nil || deploy == 0 {
+		t.Fatalf("the first check installs c1: %d %v", deploy, err)
+	}
+	r.settle()
+	if rec, _ := r.plane.Record("apps/a"); rec.Current.Commit != vs[1].Commit {
+		t.Fatalf("after the first check: %+v", rec.Current)
+	}
+	n := heads()
+	if _, _, _ = r.check("apps/a", true); heads() != n {
+		t.Fatalf("premise: a check within 30 s is served by the last one (%d calls, was %d)", heads(), n)
+	}
+
+	// hold: the next check is its own, within the 30 s
+	r.settle()
+	if _, err := r.svc.Hold(r.ctx(), "apps/a", "user:ana", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _ = r.check("apps/a", true); heads() != n+1 {
+		t.Fatalf("a check after a hold was answered from before it: %d calls, want %d", heads(), n+1)
+	}
+	if _, err := r.resume("apps/a"); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+
+	// roll back to c0, then resume, with no time in between: the resume's own
+	// look finds c1 again and installs it, by xbind
+	if _, _, err := r.update("apps/a", imports.UpdateRequest{To: vs[0].Commit, By: "user:ana"}); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	if rec, _ := r.plane.Record("apps/a"); rec.Current.Commit != vs[0].Commit || rec.Hold == nil {
+		t.Fatalf("after the roll back: %+v %+v", rec.Current, rec.Hold)
+	}
+	n = heads()
+	if _, err := r.resume("apps/a"); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	rec, _ := r.plane.Record("apps/a")
+	if rec.Current.Commit != vs[1].Commit || rec.Hold != nil || rec.Current.By != imports.By {
+		t.Fatalf("after the resume: %+v %+v (%d calls since)", rec.Current, rec.Hold, heads()-n)
+	}
+	if heads() != n+1 {
+		t.Fatalf("the resume looked %d times, want once", heads()-n)
+	}
+	// and a person's check right after is served by that look
+	if _, _, _ = r.check("apps/a", true); heads() != n+1 {
+		t.Fatalf("a check right after the resume's own look asked again: %d calls", heads()-n)
+	}
+
+	// a pinned import is never checked by the timer: a resume doesn't either
+	p0 := r.remote.Commit(calURL, "rel", "p0")
+	r.plane.Add("apps/pin", deployments.ImportRecord{Source: source(calURL, gitsrc.Follow{Kind: gitsrc.FollowPin, Name: p0.Commit}),
+		Current: deployments.ImportVersion{Version: p0}})
+	r.settle()
+	if _, err := r.svc.Hold(r.ctx(), "apps/pin", "user:ana", ""); err != nil {
+		t.Fatal(err)
+	}
+	n = heads()
+	if _, err := r.resume("apps/pin"); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	if it, _ := r.svc.Item("apps/pin"); heads() != n || !it.State.Check.Next.IsZero() {
+		t.Fatalf("a pinned import's resume looked (%d calls) or scheduled a check (%v)", heads()-n, it.State.Check.Next)
+	}
+}

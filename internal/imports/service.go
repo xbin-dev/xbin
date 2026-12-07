@@ -101,9 +101,12 @@ type tileRun struct {
 func (tr *tileRun) busy() bool { return tr.loop || tr.checking != nil || tr.installing != nil }
 
 // flight is one check; requests that come while it runs, or within
-// shareFor of its end, get its answer.
+// shareFor of its end, get its answer — until an act changes the import
+// (acted): what a check answered before a roll back, a hold or a resume
+// isn't an answer after it.
 type flight struct {
 	install bool
+	stale   bool // an act came while it ran: its answer serves nobody else (Service.mu)
 	done    chan struct{}
 	ended   time.Time
 	item    Item
@@ -415,6 +418,20 @@ func (s *Service) jobDone(tile string, f func(*tileRun)) {
 	default:
 	}
 	s.wg.Done()
+}
+
+// acted drops what tile's last check answered, and marks one under way: an
+// act changed the import, so a request that comes after it is answered by
+// a check of its own, however soon.
+func (s *Service) acted(tile string) {
+	s.mu.Lock()
+	if tr := s.tiles[tile]; tr != nil {
+		tr.last = nil
+		if tr.checking != nil {
+			tr.checking.stale = true
+		}
+	}
+	s.mu.Unlock()
 }
 
 func (s *Service) runLocked(tile string) *tileRun {
