@@ -61,7 +61,10 @@ type wsInstanceUpdate struct {
 type wsUpdates struct {
 	Builtins  []wsBuiltinUpdate  `json:"builtins"`
 	Instances []wsInstanceUpdate `json:"instances"`
-	LeftOut   struct {
+	// Imports: the imported tiles with something waiting (D291; nil from an
+	// xbind that sends none — the answer then reads as before).
+	Imports []wsImportUpdate `json:"imports"`
+	LeftOut struct {
 		HiddenByYou int `json:"hiddenByYou"`
 		Blocked     int `json:"blocked"`
 	} `json:"leftOut"`

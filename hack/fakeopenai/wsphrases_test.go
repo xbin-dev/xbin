@@ -131,6 +131,46 @@ func TestWsPhraseScope(t *testing.T) {
 	}
 }
 
+// "Import <source>": one plan of one tile.import line (D291), and an answer
+// for the person; the plan's applied update in a sentence.
+func TestWsPhraseImport(t *testing.T) {
+	conv := []turn{{Role: "user", Text: "Import github.com/acme/tiles/calendar for me."}}
+	p := script(conv, wsSystem)
+	if len(p.Calls) != 1 || p.Calls[0].Name != "plan_propose" {
+		t.Fatalf("the call: %+v", p)
+	}
+	changes, _ := p.Calls[0].Args["changes"].([]map[string]any)
+	if p.Calls[0].Args["title"] != "Import github.com/acme/tiles/calendar" || len(changes) != 1 || changes[0]["kind"] != "tile.import" {
+		t.Fatalf("its arguments: %+v", p.Calls[0].Args)
+	}
+	if a, _ := changes[0]["args"].(map[string]any); len(a) != 1 || a["source"] != "github.com/acme/tiles/calendar" || changes[0]["why"] == "" {
+		t.Fatalf("the line: %+v", changes[0])
+	}
+	// the source's own case is kept; a plain "import <source>" too
+	if p := script([]turn{{Role: "user", Text: "import gitlab.com/Group/Repo@v1.2.0"}}, wsSystem); len(p.Calls) != 1 {
+		t.Fatalf("a plain import: %+v", p)
+	} else if ch, _ := p.Calls[0].Args["changes"].([]map[string]any); ch[0]["args"].(map[string]any)["source"] != "gitlab.com/Group/Repo@v1.2.0" {
+		t.Fatalf("the source's case: %+v", ch)
+	}
+	proposed := append(conv, turn{Role: "assistant"}, turn{Role: "tool", Tool: "plan_propose", Text: "Change set cs-1 — \"Import github.com/acme/tiles/calendar\": proposed.\n1. [tile.import] Import the tile apps/calendar from github.com/acme/tiles/calendar — it follows the repository's default branch — WARNING: CODE: it runs that repository's code"})
+	want := "I’ve proposed importing github.com/acme/tiles/calendar as a plan of one line. It starts unticked: xbin fetches the repository only when you tick it and apply it."
+	if p := script(proposed, wsSystem); len(p.Calls) != 0 || p.Text != want {
+		t.Fatalf("the answer: %+v", p)
+	}
+	refused := append(conv, turn{Role: "assistant"}, turn{Role: "tool", Tool: "plan_propose", Text: "error: source: a repository on the web"})
+	if p := script(refused, wsSystem); !strings.HasPrefix(p.Text, "I couldn’t propose importing") {
+		t.Fatalf("a refusal: %+v", p)
+	}
+	applied := append(proposed, turn{Role: "assistant", Text: want}, turn{Role: "user", Text: "[workspace updates — xbin and tile agents reporting, not your person]\nrequest 1 (a plan of 1 change(s): Import …): your person decided — Change set cs-1: applied.\n1. [tile.import] Import the tile apps/calendar … — applied — xbin imported it as apps/calendar, a new tile of your person's"})
+	if p := script(applied, wsSystem); !strings.HasPrefix(p.Text, "It’s imported.") {
+		t.Fatalf("the update: %+v", p)
+	}
+	// a sentence that only starts with the word is no import
+	if p := script([]turn{{Role: "user", Text: "import my calendar from the other workspace"}}, wsSystem); len(p.Calls) != 0 && p.Calls[0].Name == "plan_propose" {
+		t.Fatalf("not a phrase: %+v", p)
+	}
+}
+
 // "Let <a> and <b> use <tile>": one admin_propose of two grants, and an
 // answer for the person — not the tool's words for the model.
 func TestWsPhraseAdminPropose(t *testing.T) {

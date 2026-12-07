@@ -25,7 +25,10 @@ import (
 	xbin "github.com/xbin-dev/xbin/sdk"
 )
 
-var wsPlanKinds = append([]string{"tile.create", "agent.start"}, wsChangeKinds...)
+// wsPlanKinds are a plan's line kinds: a tile made from a template or
+// imported from a repository (D291: a plan's alone, like tile.create), a
+// tile agent's start, and every admin change kind.
+var wsPlanKinds = append([]string{"tile.create", "tile.import", "agent.start"}, wsChangeKinds...)
 
 func wsPlanTools() []coordTool {
 	return []coordTool{
@@ -42,7 +45,9 @@ func wsPlanTools() []coordTool {
 					"kind": map[string]any{"type": "string", "enum": wsPlanKinds,
 						"description": "tile.create {template, name} — a new tile, your person's (name: \"Dice\" or a path, apps/dice); " +
 							"agent.start {tile, goal, done_when, leave_alone?, check_by?, known?} or {tile, template: \"mcp-tool\", tool: {name, arguments, result}} — a tile agent with that brief (tile: an existing tile, or the path of one this plan creates; harness or mode only when your person named one: theirs to choose); " +
-							"binding.set {component, slot, provider} — provider a tile's path, or xbin:llm for the workspace's LLM connector; a slot the tile's agent is still to add (a tile this plan creates, or one it starts a tile agent in) is bound in this same plan after that start — xbin adds its declaration to the brief, and a second plan is only for what the tile turned out to need beyond what was approved; access.set {tile, user, level} — one person's own level on a tile (user: their account id — account_lookup — or the name your person gave; level none, read, write or terminal: terminal starts unticked); builtin.update {id} — a builtin's update as updates lists it, only the id (an admin's line; xbin applies it only where it merges cleanly, else files it as a proposal on the tile); agent.start {tile, template: \"update\"} — a tile's agent on xbin's brief for its update; and admin_propose's other kinds. " +
+							"binding.set {component, slot, provider} — provider a tile's path, or xbin:llm for the workspace's LLM connector; a slot the tile's agent is still to add (a tile this plan creates, or one it starts a tile agent in) is bound in this same plan after that start — xbin adds its declaration to the brief, and a second plan is only for what the tile turned out to need beyond what was approved; access.set {tile, user, level} — one person's own level on a tile (user: their account id — account_lookup — or the name your person gave; level none, read, write or terminal: terminal starts unticked); builtin.update {id} — a builtin's update as updates lists it, only the id (an admin's line; xbin applies it only where it merges cleanly, else files it as a proposal on the tile); agent.start {tile, template: \"update\"} — a tile's agent on xbin's brief for its update; " +
+							"tile.import {source, name?, follow?} — a new tile whose code is a git repository's, kept up to date by xbin (source as your person gave it: github.com/acme/tiles/calendar, @v1.2.0 pins a tag; repo_look first when you can read the web): always unticked, with xbin's CODE: warning, and a line of its own — what uses the new tile is planned once it is there; " +
+							"import.update {tile, to?} — an imported tile's update (updates and import_check say what waits); import.settings {tile, mode?: \"auto\"|\"notify\", wait?: \"24h\", follow?, hold?: true|false} — how it is updated; and admin_propose's other kinds. " +
 							"A tile you have built that must call another tile's http interface gets it through a slot: ask its tile agent for an http interface slot and bind it to that tile (binding.set) in the same plan — the binding is the call grant. grant.add {from, target, role} only for a target that provides no interface: an admin's line of a later plan (tile_status says when a use is pending)"},
 					"args": map[string]any{"type": "object", "description": "the kind's arguments"},
 					"why":  strProp("the reason for this one line, in plain words (shown as yours)"),
@@ -281,7 +286,8 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 		return "", errors.New("changes: one to twenty")
 	}
 	var tpls []wsTemplate
-	made := map[string]string{} // a created tile's name and path (lower case) → its path
+	made := map[string]string{}  // a created tile's name and path (lower case) → its path
+	imported := map[string]int{} // an imported tile's path → its line: no later line may name it (wsImportFirst)
 	meta := wsPlanMeta{Plan: true, Starts: map[int]string{}}
 	items := make([]xbin.Change, 0, len(a.Changes))
 	briefs := map[int]string{} // the briefs a template (or this backend, D279) wrote, as the tile agents will be told them
@@ -293,8 +299,28 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 		case strings.TrimSpace(ch.Why) == "":
 			return "", fmt.Errorf("line %d has no \"why\": add the reason for this change, in plain words (your person reads it on the review)", n)
 		}
+		if err := wsImportFirst(n, ch.Kind, ch.Args, made, imported); err != nil {
+			return "", err
+		}
 		args := any(ch.Args)
 		switch ch.Kind {
+		case "tile.import":
+			line, path, err := wsTileImportArgs(ch.Args)
+			if err != nil {
+				return "", fmt.Errorf("line %d: %w", n, err)
+			}
+			if name := strings.TrimSpace(orStr(str(ch.Args["name"]), str(ch.Args["path"]))); name != "" {
+				made[strings.ToLower(strings.Trim(name, "/"))] = path
+			}
+			made[strings.ToLower(path)], imported[path] = path, n
+			meta.Creates = append(meta.Creates, path)
+			args = line
+		case "import.update", "import.settings":
+			line, err := wsImportChangeArgs(ctx, ag, s, ch.Kind, ch.Args)
+			if err != nil {
+				return "", fmt.Errorf("line %d: %w", n, err)
+			}
+			args = line
 		case "tile.create":
 			if tpls == nil {
 				if err := ag.wsWith(ctx, s, func(sid string) (err error) { tpls, err = wsX.Templates(ctx, sid); return }); err != nil {
@@ -454,6 +480,15 @@ func wsPlanNotes(cs wsChangeSet) string {
 		}
 	}
 	out := waiting
+	var imports []string
+	for _, it := range cs.Items {
+		if it.Kind == "tile.import" && it.Blocked == "" {
+			imports = append(imports, fmt.Sprint(it.N))
+		}
+	}
+	if len(imports) > 0 { // D291: outside code the agent chose — never preselected, whatever else the line says
+		out += "Line " + strings.Join(imports, ", ") + " imports a repository's code: it starts unticked on the review, and your person ticks it themselves. Tell them in one line which repository it is, and that the tile runs its code — and its later versions, unless it is pinned. "
+	}
 	for _, it := range cs.Items {
 		if it.Kind == "agent.start" && it.Blocked == "" {
 			// (two real-model conversations read Codex's mode "read-only" as "it can't write", and warned their

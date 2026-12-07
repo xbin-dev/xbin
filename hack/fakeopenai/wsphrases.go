@@ -17,6 +17,11 @@ package main
 //	What tiles do I have?                workspace_map, then one sentence naming them
 //	Ask me which <a> or <b>              ask_user {question, kind: choices, choices: [a, b]}; the answer is thanked
 //	Let <a> and <b> use <tile>           admin_propose: two grants on <tile> — <a> as reader, <b> as writer — under that title
+//	Import <source> [for me]             plan_propose: one tile.import {source} line (D291) — xbind words it, warns it (CODE:) and it starts unticked
+//
+// A harness pass that wants a look first, or a name, says it as a script
+// instead: "ws: repo_look {"source":"github.com/acme/tiles/calendar"} ;;
+// plan_propose {"title":"Import the calendar","changes":[{"kind":"tile.import","args":{"source":"github.com/acme/tiles/calendar","name":"Calendar"},"why":"asked"}]}".
 //
 // After a phrase's turn, xbin's "[workspace updates — …]" message is
 // answered in a sentence too (wsUpdateWords).
@@ -99,6 +104,20 @@ var wsPhrases = []wsPhrase{
 				return "I’ve proposed two admin changes. Nothing is applied until you review them and choose which to apply."
 			}
 			return "I can’t propose admin changes for you yet: that is yours to turn on, in the agent’s Preferences."
+		},
+	},
+	{
+		re: regexp.MustCompile(`(?i)^import (\S+?)(?: for me)?\.?$`),
+		calls: func(m []string) []call {
+			return []call{{Name: "plan_propose", Args: map[string]any{"title": "Import " + m[1], "changes": []map[string]any{
+				{"kind": "tile.import", "args": map[string]any{"source": m[1]}, "why": "You asked to import it"},
+			}}}}
+		},
+		answer: func(m []string, r []string) string {
+			if strings.HasPrefix(r[0], "Change set ") {
+				return fmt.Sprintf("I’ve proposed importing %s as a plan of one line. It starts unticked: xbin fetches the repository only when you tick it and apply it.", m[1])
+			}
+			return fmt.Sprintf("I couldn’t propose importing %s: xbin didn’t take the plan.", m[1])
 		},
 	},
 	{
@@ -219,6 +238,8 @@ func wsUpdateWords(s string) string {
 		return "The tile agent has started. I’ll tell you when it has something for you."
 	case strings.Contains(l, "answered with an error"):
 		return "You approved it, but the tile answered with an error — the change may not have happened."
+	case strings.Contains(l, "xbin imported it as"):
+		return "It’s imported. Anything it asks for beyond that waits for an approval of its own."
 	case strings.Contains(l, "change set") && strings.Contains(l, "applied"):
 		return "The admin changes you chose were applied."
 	case strings.Contains(l, "change set") && strings.Contains(l, "rejected"):
