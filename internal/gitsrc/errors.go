@@ -115,7 +115,7 @@ func unreachable(url string, err error) error {
 	switch {
 	case redirected(low):
 		e.moved = true
-		e.Msg = url + " answers with a redirect: the repository has moved, or this isn't its git address. xbind follows no redirect: type the address it has now." + said
+		e.Msg = url + " answers with a redirect: the repository has moved, or this isn't its git address. xbind follows no redirect: type the address it has now." + httpsHint(url) + said
 	case strings.Contains(low, "timed out after"):
 		e.Msg = url + " didn't answer in time: check the address, or try again later."
 	case strings.Contains(low, "host key verification failed"):
@@ -148,6 +148,17 @@ func sshHost(u string) string {
 		h = h[:i]
 	}
 	return h
+}
+
+// httpsHint is what to try for an http address that redirects: nearly
+// always the host serves the repository over https and sends plain http
+// there.
+func httpsHint(url string) string {
+	rest, ok := strings.CutPrefix(url, "http://")
+	if !ok || rest == "" {
+		return ""
+	}
+	return " Most hosts serve git over https: try https://" + rest + "."
 }
 
 // redirected: the host answered a request with a redirect (which no run

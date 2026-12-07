@@ -700,7 +700,7 @@ func importDetach(a imArgs) error {
 	}
 	tile, info := firstOf(it.Tile, tile), a.info()
 	ver, spec := firstOf(it.Import.Current.label(), "the version it runs"), upClean(it.Import.Spec)
-	fmt.Fprintf(info, "%s keeps running %s and stops updating. It becomes a tile you edit here. This can't be undone; import it again to follow the repository again.\n", tile, ver)
+	fmt.Fprintf(info, "%s keeps running %s and stops updating. It becomes a tile you edit here. To follow the repository again later: bx import attach %s %s.\n", tile, ver, spec, tile)
 	if a.dryRun {
 		return imDry(a, b)
 	}

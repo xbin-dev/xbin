@@ -186,7 +186,7 @@ func TestImportRequests(t *testing.T) {
 		{"detach", []string{"detach", "apps/cal", "--yes"}, func(f *dlFake) {
 			f.on("GET /api/xbin/imports", 200, imList(imFixItem())).on("POST /api/xbin/imports/detach", 200, `{"tile":"apps/cal"}`)
 		}, []string{imGetCal, `POST /api/xbin/imports/detach {"tile":"apps/cal"}`}, []string{
-			"apps/cal keeps running 3f2a1c9 and stops updating. It becomes a tile you edit here. This can't be undone; import it again to follow the repository again.\n",
+			"apps/cal keeps running 3f2a1c9 and stops updating. It becomes a tile you edit here. To follow the repository again later: bx import attach github.com/acme/tiles/calendar apps/cal.\n",
 			"apps/cal no longer follows github.com/acme/tiles/calendar. main keeps running 3f2a1c9: bx live-reload resume apps/cal makes it an ordinary tile again.\n"}},
 		{"attach", []string{"attach", "github.com/acme/tiles/calendar", "apps/x", "--follow", "tags", "--yes"}, func(f *dlFake) {
 			f.on("POST /api/xbin/imports/attach dry", 200, imJSON(map[string]any{
