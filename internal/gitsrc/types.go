@@ -13,7 +13,7 @@ import "errors"
 // What an import follows.
 const (
 	FollowBranch = "branch" // Name is the branch
-	FollowTags   = "tags"   // the repository's highest version tag; Name is ""
+	FollowTags   = "tags"   // the highest version tag; Name is the tags' prefix ("calendar-", "tiles/calendar/"; "" = the repository's own v1.2.3)
 	FollowPin    = "pin"    // Name is a tag or a full commit id: it never updates
 )
 
@@ -66,8 +66,8 @@ type Heads struct {
 	// Versions: for a branch, its head alone; for version tags, every version
 	// tag, newest first; for a pin, the pinned version alone.
 	Versions []Version
-	// NewerTags: for a pin on a version tag, the version tags above it,
-	// newest first (for information; a pin never moves).
+	// NewerTags: for a pin on a version tag, the version tags of the same
+	// prefix above it, newest first (for information; a pin never moves).
 	NewerTags []string
 }
 
@@ -75,8 +75,12 @@ type Heads struct {
 type Resolved struct {
 	Source        Source
 	DefaultBranch string
-	Tags          []string // version tags, newest first, at most 50
+	Tags          []string // version tags of TagPrefix (full names), newest first, at most 50
 	Version       Version  // what Source.Follow names now
+	// TagPrefix is the prefix of the source's version tags: the follow's
+	// when it follows tags, else the one detected; "" = none, or the
+	// repository's own (added by track A).
+	TagPrefix string
 }
 
 // The errors callers tell apart. Each is wrapped with a sentence for people.

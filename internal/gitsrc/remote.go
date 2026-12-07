@@ -20,28 +20,28 @@ const maxTreeRefs = 12
 // Resolve makes text exact: the repository it names (probing, when only
 // the remote can tell where the repository ends and the folder starts),
 // the folder, what the import follows — ref, when not empty, in place of
-// the text's own @ref — the default branch, the version tags (newest
-// first, at most 50) and the commit the follow names now. It asks the
-// remote with ls-remote alone, except that a short commit id no ref names
-// is looked for in the default branch's last 1000 commits (a fetch of
-// commits only, into a stage of its own). Version holds Commit and Tag;
-// Subject and Committed come with Fetch.
+// the text's own @ref — the default branch, the version tags (their
+// prefix, and the tags newest first, at most 50) and the commit the follow
+// names now. With no ref, or "latest", the import follows the source's
+// version tags — their prefix detected (prefixes) — when it has any; with
+// no ref and none, the default branch. It asks the remote with ls-remote
+// alone, except that a short commit id no ref names is looked for in the
+// default branch's last 1000 commits (a fetch of commits only, into a
+// stage of its own). Version holds Commit and Tag; Subject and Committed
+// come with Fetch.
 func (r *Remote) Resolve(ctx context.Context, text, ref string) (Resolved, error) {
 	c, err := Parse(text)
 	if err != nil {
 		return Resolved{}, err
 	}
+	name := c.Ref
 	if ref = strings.TrimSpace(ref); ref != "" {
-		if err := checkRef(ref); err != nil {
+		if name, err = normRef(ref); err != nil {
 			return Resolved{}, err
 		}
 	}
-	name := c.Ref
-	if ref != "" {
-		name = ref
-	}
 	patterns := []string{"HEAD", "refs/tags/*"}
-	if name != "" && name != "latest" {
+	if name != "" && name != "latest" && !strings.HasSuffix(name, "*") {
 		patterns = append(patterns, "refs/heads/"+name)
 	}
 	var treeSegs []string
@@ -67,8 +67,11 @@ func (r *Remote) Resolve(ctx context.Context, text, ref string) (Resolved, error
 		folder = tfolder
 		sp = sp.WithFolder(folder)
 	}
-	vt := versionTags(rf.ids, folder)
-	res := Resolved{Source: Source{Spec: sp.Spec, URL: sp.URL, Folder: folder}, DefaultBranch: rf.head}
+	prefix, vt, found := detectPrefix(rf.ids, folder)
+	if p, ok := strings.CutSuffix(name, "*"); ok {
+		prefix, vt, found = p, versionTags(rf.ids, p), true
+	}
+	res := Resolved{Source: Source{Spec: sp.Spec, URL: sp.URL, Folder: folder}, DefaultBranch: rf.head, TagPrefix: prefix}
 	for _, v := range vt {
 		if len(res.Tags) == maxTags {
 			break
@@ -76,21 +79,22 @@ func (r *Remote) Resolve(ctx context.Context, text, ref string) (Resolved, error
 		res.Tags = append(res.Tags, v.Tag)
 	}
 	switch {
+	case (name == "" || name == "latest" || strings.HasSuffix(name, "*")) && len(vt) > 0:
+		res.Source.Follow = Follow{Kind: FollowTags, Name: prefix}
+		res.Version = vt[0]
+	case strings.HasSuffix(name, "*"):
+		return Resolved{}, noRef(sp.Spec + " has no version tags " + prefix + "v1, " + prefix + "v1.2 or " + prefix + "v1.2.3 to follow: check the prefix, or name a branch instead.")
+	case name == "latest":
+		return Resolved{}, noRef(sp.Spec + " has no version tags (" + strings.Join(tagForms(folder), ", ") + ") to follow: name a branch instead.")
 	case name == "":
 		if rf.head == "" || rf.headID == "" {
 			if len(rf.ids) == 0 && rf.headID == "" {
 				return Resolved{}, noRef(sp.Spec + " has no commits yet: there is nothing to import.")
 			}
-			return Resolved{}, noRef(sp.Spec + " names no default branch: add @<branch> to name the one to follow.")
+			return Resolved{}, noRef(sp.Spec + " has no version tags and names no default branch: add @<branch> to name the one to follow.")
 		}
 		res.Source.Follow = Follow{Kind: FollowBranch, Name: rf.head}
 		res.Version = Version{Commit: rf.headID}
-	case name == "latest":
-		if len(vt) == 0 {
-			return Resolved{}, noRef(sp.Spec + " has no version tags (v1, v1.2, v1.2.3) to follow: name a branch instead.")
-		}
-		res.Source.Follow = Follow{Kind: FollowTags}
-		res.Version = vt[0]
 	case rf.ids["refs/heads/"+name] != "": // a branch and a tag of one name: the branch
 		res.Source.Follow = Follow{Kind: FollowBranch, Name: name}
 		res.Version = Version{Commit: rf.ids["refs/heads/"+name]}
@@ -107,10 +111,21 @@ func (r *Remote) Resolve(ctx context.Context, text, ref string) (Resolved, error
 	default:
 		return Resolved{}, noRef(sp.Spec + " has no branch or tag named \"" + name + "\".")
 	}
-	if res.Version.Tag == "" {
+	if res.Version.Tag == "" && found {
 		res.Version.Tag = tagOf(vt, res.Version.Commit)
 	}
 	return res, nil
+}
+
+// tagForms are examples of the version tags a source's prefixes allow, for
+// a sentence: v1.2.3 for a whole repository; tiles/calendar/v1.2.3,
+// calendar-v1.2.3, … for a folder.
+func tagForms(folder string) []string {
+	var out []string
+	for _, p := range prefixes(folder) {
+		out = append(out, p+"v1.2.3")
+	}
+	return out
 }
 
 // probe asks each split of c, shortest repository first, until one
@@ -225,8 +240,9 @@ func (r *Remote) commitID(ctx context.Context, sp Split, rf refs, hex string) (s
 }
 
 // Heads is a check (§4.1): one ls-remote of what src follows. For a branch,
-// its head; for version tags, every one with its commit, newest first; for
-// a pin, the pinned version, and the version tags above it (for
+// its head; for version tags, every one of the follow's prefix with its
+// commit, newest first; for a pin, the pinned version, and the version tags
+// of the same prefix above it (for
 // information: a pin never moves). A branch or tag that is gone is
 // ErrNoRef.
 func (r *Remote) Heads(ctx context.Context, src Source) (Heads, error) {
@@ -244,26 +260,28 @@ func (r *Remote) Heads(ctx context.Context, src Source) (Heads, error) {
 		if id == "" {
 			return Heads{}, noRef("The branch " + src.Follow.Name + " is gone from " + src.Spec + ": follow another branch, or stop following.")
 		}
-		h.Versions = []Version{{Commit: id, Tag: tagOf(versionTags(rf.ids, src.Folder), id)}}
+		_, vt, _ := detectPrefix(rf.ids, src.Folder)
+		h.Versions = []Version{{Commit: id, Tag: tagOf(vt, id)}}
 	case FollowTags:
-		rf, err := r.lsRemote(ctx, src.URL, false, "refs/tags/*")
+		rf, err := r.lsRemote(ctx, src.URL, false, "refs/tags/"+src.Follow.Name+"*")
 		if err != nil {
 			return Heads{}, err
 		}
-		h.Versions = versionTags(rf.ids, src.Folder)
+		h.Versions = versionTags(rf.ids, src.Follow.Name)
 		if len(h.Versions) == 0 {
-			return Heads{}, noRef(src.Spec + " has no version tags (v1, v1.2, v1.2.3) any more: follow a branch instead.")
+			p := src.Follow.Name
+			return Heads{}, noRef(src.Spec + " has no version tags " + p + "v1, " + p + "v1.2 or " + p + "v1.2.3 any more: follow a branch instead.")
 		}
 	case FollowPin:
 		rf, err := r.lsRemote(ctx, src.URL, false, "refs/tags/*")
 		if err != nil {
 			return Heads{}, err
 		}
-		vt := versionTags(rf.ids, src.Folder)
 		if fullID(src.Follow.Name) {
+			prefix, vt, _ := detectPrefix(rf.ids, src.Folder)
 			tag := tagOf(vt, src.Follow.Name)
 			h.Versions = []Version{{Commit: src.Follow.Name, Tag: tag}}
-			h.NewerTags = newerTags(vt, tag)
+			h.NewerTags = newerTags(vt, prefix, tag)
 			break
 		}
 		id := rf.ids["refs/tags/"+src.Follow.Name]
@@ -271,7 +289,9 @@ func (r *Remote) Heads(ctx context.Context, src Source) (Heads, error) {
 			return Heads{}, noRef("The tag " + src.Follow.Name + " is gone from " + src.Spec + ".")
 		}
 		h.Versions = []Version{{Commit: id, Tag: src.Follow.Name}}
-		h.NewerTags = newerTags(vt, src.Follow.Name)
+		if prefix, ok := tagPrefix(src.Follow.Name); ok { // the pin's own prefix: calendar-v1.0.0's is calendar-
+			h.NewerTags = newerTags(versionTags(rf.ids, prefix), prefix, src.Follow.Name)
+		}
 	}
 	return h, nil
 }
@@ -293,8 +313,8 @@ func checkSource(src Source) error {
 	}
 	switch src.Follow.Kind {
 	case FollowTags:
-		if src.Follow.Name != "" {
-			return addrErr("An import that follows version tags names no tag.")
+		if err := checkPrefix(src.Follow.Name); err != nil {
+			return err
 		}
 	case FollowBranch, FollowPin:
 		// (a pin's name is a full commit id, or a tag: hex digits that are
