@@ -27,6 +27,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -245,6 +246,15 @@ func (b *Broker) apiImportsAttach(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	keep = true // the plane's from here: it removes the stage if the deploy fails
+	// The tile's files stay, and its manager links them to the repository's
+	// history from the tile's terminal next: that needs a repository there.
+	// Every tile is one from xbind's start or its making on (EnsureComponentRepos);
+	// a folder put there by hand since isn't yet.
+	if c, ok := b.Reg.Component(tile); ok && !c.Sealed {
+		if err := gitInitComponent(b.Reg.Root, c.Dir); err != nil {
+			slog.Debug("git init component", "path", c.Path, "err", err)
+		}
+	}
 	out := map[string]any{"deploy": ans.Deploy, "item": nil, "notes": notes}
 	if ans.Imported {
 		out["item"] = b.importItemOf(r, tile)

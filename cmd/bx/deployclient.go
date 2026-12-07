@@ -366,11 +366,15 @@ type deployAnswer struct {
 }
 
 type dcCan struct {
-	OK   bool   `json:"ok"`
-	Why  string `json:"why"`
-	Kind string `json:"kind"`
-	raw  []byte
+	OK      bool   `json:"ok"`
+	Why     string `json:"why"`
+	Kind    string `json:"kind"`
+	Refusal string `json:"refusal"`
+	raw     []byte
 }
+
+// refusalImported is the import lock's refusal word (deployments.RefusalImported).
+const refusalImported = "imported"
 
 func (st *deployState) primary() string {
 	if st.Primary == "" {
@@ -560,7 +564,18 @@ func runDeployOp(op deployOp, a dcArgs) error {
 	if op.how == "attach" && st.Record && st.View != "reader" && st.LiveReload == "" {
 		return &dcError{code: exitFailed, msg: fmt.Sprintf("live reload is paused: resume it onto %s instead — bx live-reload resume %s --to %s", target, st.Tile, target)}
 	}
-	if c := st.can(op.can, target, op.perDep); c != nil && !c.OK {
+	c := st.can(op.can, target, op.perDep)
+	if op.how == "resume" && c != nil && !c.OK && c.Refusal == refusalImported {
+		// The caller's resume is judged for the deployment live reload goes
+		// back to by default: on an imported tile that never had live reload
+		// elsewhere, main — which the import lock keeps. Live reload onto
+		// another deployment is that deployment's own question (its attach),
+		// as on every tile (D292).
+		if own := st.can("attach", target, true); own != nil {
+			c = own
+		}
+	}
+	if c != nil && !c.OK {
 		return c.refusal()
 	}
 	named, err := reviewedCode(op, a, st, target) // deploy.go: onto a protected primary
