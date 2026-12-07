@@ -96,7 +96,7 @@ func TestParseAccepts(t *testing.T) {
 		}},
 		{in: "gitlab.example.com/a/b", splits: []string{"https://gitlab.example.com/a/b |  | gitlab.example.com/a/b"}},
 		{in: "git.example.com/repo", splits: []string{"https://git.example.com/repo |  | git.example.com/repo"}},
-		{in: "localhost:8080/acme/tiles", splits: []string{"https://localhost:8080/acme/tiles |  | localhost:8080/acme/tiles"}},
+		{in: "localhost:8080/acme/tiles", splits: []string{"https://localhost:8080/acme/tiles |  | https://localhost:8080/acme/tiles"}}, // a host without a dot keeps its https:// address (the review of 2026-12-07)
 		{in: "127.0.0.1:38211/acme/tiles.git//cal", splits: []string{"https://127.0.0.1:38211/acme/tiles.git | cal | 127.0.0.1:38211/acme/tiles.git/cal"}},
 		{in: "github.com/acme/tiles@latest", ref: "latest", splits: []string{"https://github.com/acme/tiles |  | github.com/acme/tiles"}},
 		{in: "github.com/acme/tiles@0123abc", ref: "0123abc", splits: []string{"https://github.com/acme/tiles |  | github.com/acme/tiles"}},

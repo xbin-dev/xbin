@@ -94,6 +94,19 @@ func TestCanonicalVectors(t *testing.T) {
 				if err != nil || !strings.Contains(c.Splits[0].URL, "://[") {
 					t.Errorf("%q: %+v %v", v.In, c, err)
 				}
+			case "dotless":
+				// the review of 2026-12-07: its spec keeps the https:// address,
+				// and reads back as itself
+				if err != nil || goStyleHost(strings.SplitN(c.Splits[0].URL, "/", 4)[2]) {
+					t.Errorf("%q: %+v %v", v.In, c, err)
+					continue
+				}
+				for _, sp := range c.Splits {
+					back, err := Parse(sp.Spec)
+					if !strings.HasPrefix(sp.Spec, "https://") || err != nil || len(back.Splits) != 1 || back.Splits[0].URL != sp.URL || back.Splits[0].Folder != sp.Folder {
+						t.Errorf("%q: its spec %q reads back as %+v (%v)", v.In, sp.Spec, back, err)
+					}
+				}
 			default:
 				t.Errorf("%q: no such reason %q", v.In, v.Why)
 			}
@@ -157,6 +170,16 @@ func TestSpecReadsBack(t *testing.T) {
 		"https://example.org/x/repo//tree/a",
 		"https://www.github.com/acme/tiles//tree/x",
 		"git://example.org/x/repo.git//-/a",
+		// the review of 2026-12-07: a known host's deeper path whose third
+		// segment is one of its browser words, and hosts without a dot
+		"https://github.com/a/b/tree/c.git//cal",
+		"https://github.com/a/b/commit/c.git//cal",
+		"https://codeberg.org/a/b/src/branch/c.git//cal",
+		"https://bitbucket.org/a/b/src/c.git//cal",
+		"https://gitserver/team/tiles.git//cal",
+		"https://gitserver/team/tiles//tree/x",
+		"https://localhost:8443/x/repo.git",
+		"gitserver:8443/team/tiles.git//cal",
 	} {
 		c, err := Parse(in)
 		if err != nil {
@@ -169,5 +192,48 @@ func TestSpecReadsBack(t *testing.T) {
 			back.Splits[0].Folder != sp.Folder || back.Splits[0].Spec != sp.Spec {
 			t.Errorf("%s: its spec %q reads back as %+v (%v)", in, sp.Spec, back, err)
 		}
+	}
+}
+
+// The review of 2026-12-07 (findings 6, 11, 12) swept: over hosts with and
+// without a dot, known ones, repository paths whose deeper segments are a
+// known host's browser words or end in .git, and folders that read as a
+// page — every address Parse takes names a spec that reads back as the
+// same repository and folder; an "@" that names nothing is refused.
+func TestSpecReadsBackOverTheReviewsClasses(t *testing.T) {
+	t.Parallel()
+	hosts := []string{"github.com", "www.github.com", "codeberg.org", "bitbucket.org", "example.org", "gitserver", "localhost:8443", "10.0.0.5"}
+	repos := []string{"a/b", "a/b.git", "a/b/tree/c.git", "a/b/blob/c.git", "a/b/commit/c.git", "a/b/src/c.git", "a/b/src/branch/c.git", "a/b/src/tag/c.git",
+		"a/-/b.git", "x.git", "a/b/c/d.git"}
+	folders := []string{"", "cal", "tree/x", "blob", "commit/abc", "src/x", "src/branch/x", "x/-/tree/y", "lib/x.git/y", "@scope/x"}
+	n := 0
+	for _, h := range hosts {
+		for _, r := range repos {
+			for _, f := range folders {
+				in := "https://" + h + "/" + r
+				if f != "" {
+					in += "//" + f
+				}
+				c, err := Parse(in)
+				if err != nil || len(c.Splits) != 1 || c.TreePath != "" {
+					continue
+				}
+				n++
+				sp := c.Splits[0]
+				back, err := Parse(sp.Spec)
+				if err != nil || len(back.Splits) != 1 || back.TreePath != "" || !sameRepo(back.Splits[0].URL, sp.URL) || back.Splits[0].Folder != sp.Folder {
+					if f == "" && browserPath(strings.TrimPrefix(h, "www."), r) {
+						continue // no spec can say it: a known host reads any form of it as its page (no such repository exists there)
+					}
+					t.Errorf("%s: its spec %q reads back as %+v (%v)", in, sp.Spec, back, err)
+				}
+				if _, err := Parse(sp.Spec + "@"); err == nil {
+					t.Errorf("%s: %q with a trailing @ was taken", in, sp.Spec)
+				}
+			}
+		}
+	}
+	if n < 300 {
+		t.Errorf("only %d addresses swept", n)
 	}
 }
