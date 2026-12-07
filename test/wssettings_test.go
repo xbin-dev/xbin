@@ -68,7 +68,7 @@ func TestWorkspaceSettingsFromPolicies(t *testing.T) {
 	}
 	serveOnce(t, w, func(a dlAPI) {
 		base := a.url
-		if c, b := call(base, "GET", "/api/xbin/workspace-settings", ""); c != 200 || b != `{"baseAutoUpdate":false,"credentialResetConfirm":true,"imports":{"mode":"auto","wait":"0s","every":"24h"},"partitionConsent":true}` {
+		if c, b := call(base, "GET", "/api/xbin/workspace-settings", ""); c != 200 || b != `{"baseAutoUpdate":false,"credentialResetConfirm":true,"imports":{"mode":"auto","wait":"24h","every":"24h"},"partitionConsent":true}` {
 			t.Fatalf("a second xbind: %d %s", c, b)
 		}
 	})
