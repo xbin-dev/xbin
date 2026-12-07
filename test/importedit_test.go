@@ -46,13 +46,13 @@ func probeFiles(t *testing.T, tile, folder, marker string) map[string]string {
 	return out
 }
 
-// importsOrSkip posts body to an imports route and skips the test on an
-// xbind that has no git source wired (501).
+// importsOrSkip posts body to an imports route. An xbind without a git
+// source (501) fails the test: boot wires one (the name is from before it did).
 func importsOrSkip(t *testing.T, a dlAPI, route, body string) (int, map[string]any) {
 	t.Helper()
 	code, raw := a.do("POST", "/api/xbin/"+route, body)
 	if code == 501 {
-		t.Skip("this xbind has no git source: " + raw)
+		t.Fatalf("POST /%s: this xbind has no git source: %s", route, raw)
 	}
 	var out map[string]any
 	if err := json.Unmarshal([]byte(raw), &out); err != nil {

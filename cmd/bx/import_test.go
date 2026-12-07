@@ -192,7 +192,7 @@ func TestImportRequests(t *testing.T) {
 			f.on("POST /api/xbin/imports/attach dry", 200, imJSON(map[string]any{
 				"source":  map[string]any{"spec": "github.com/acme/tiles/calendar", "url": "https://github.com/acme/tiles", "folder": "calendar", "follow": map[string]any{"kind": "tags"}},
 				"version": map[string]any{"commit": imCur, "tag": "v1.3.0", "subject": "Fix the week view"},
-				"same":    false, "changed": 3, "checkpoint": "c:abc1234", "impact": map[string]any{"pausesLiveReload": true}}))
+				"same":    false, "changed": 3, "checkpoint": "c:abc1234", "seq": 7, "impact": map[string]any{"pausesLiveReload": true}}))
 			it := imFixItem()
 			it["tile"] = "apps/x"
 			imSub(it, "import")["current"] = map[string]any{"commit": imCur, "tag": "v1.3.0"}
@@ -200,7 +200,7 @@ func TestImportRequests(t *testing.T) {
 				on("GET /api/xbin/deployments/log", 200, imLogOK(4, "ok", ""))
 		}, []string{
 			`POST /api/xbin/imports/attach {"dryRun":true,"follow":{"kind":"tags"},"source":"github.com/acme/tiles/calendar","tile":"apps/x"}`,
-			`POST /api/xbin/imports/attach {"expect":"c:abc1234","follow":{"kind":"tags"},"source":"github.com/acme/tiles/calendar","tile":"apps/x"}`,
+			`POST /api/xbin/imports/attach {"expect":"c:abc1234","follow":{"kind":"tags"},"seq":7,"source":"github.com/acme/tiles/calendar","tile":"apps/x"}`,
 			"GET /api/xbin/deployments/log?tile=apps%2Fx&id=4&wait=25"}, []string{
 			"apps/x follows github.com/acme/tiles/calendar\n", "  Version     v1.3.0   Fix the week view\n",
 			"3 files differ from what main runs now: bx deployment diff apps/x main c:abc1234 shows how.\n", "Live reload leaves main.\n",

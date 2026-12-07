@@ -97,8 +97,8 @@ func TestAgentHarnessGate(t *testing.T) {
 // covers D229 — a session says who started it: nothing for its person,
 // origin "agent" for one their workspace agent opened — on the directory
 // row and on the history entry, which also keeps the component. Only
-// xbind marks a session (the delegation package, at open); here the mark
-// is put on a live session directly.
+// xbind marks a session (the delegation package, at open); here the open
+// carries the mark.
 func TestAgentSessionOrigin(t *testing.T) {
 	r := newAgentRig(t)
 	m := r.m
@@ -114,14 +114,14 @@ func TestAgentSessionOrigin(t *testing.T) {
 		t.Fatalf("a person's own session: %+v %v", mine, err)
 	}
 	idle(mine.ID)
-	theirs, _, err := m.OpenAgent(owner, "apps/x", "", "fake", "", "", "", nil)
+	// as an open by the person's workspace agent leaves it: the mark is the
+	// open's (a session's origin never changes after — its pump reads it
+	// unlocked, so writing it on a live session is a data race)
+	theirs, _, err := m.OpenAgentWith(owner, AgentOpen{Cwd: "apps/x", Provider: "fake", Signin: SigninNone, origin: "xbin/agent"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	idle(theirs.ID)
-	m.mu.Lock()
-	m.sessions[theirs.ID].origin = "xbin/agent" // as an open by the person's workspace agent leaves it
-	m.mu.Unlock()
 	for _, row := range m.ListFor("owner", "apps/x", nil) {
 		if want := map[string]string{mine.ID: "", theirs.ID: OriginAgent}[row.ID]; row.Origin != want {
 			t.Errorf("the directory row of %s: origin %q, want %q", row.ID, row.Origin, want)

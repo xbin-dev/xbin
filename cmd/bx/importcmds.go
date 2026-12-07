@@ -751,6 +751,8 @@ func importAttach(a imArgs) error {
 		Changed    *int          `json:"changed"`
 		Checkpoint string        `json:"checkpoint"`
 		Impact     *deployImpact `json:"impact"`
+		Seq        *int64        `json:"seq"`  // the record's, sent back with the act (a protected primary requires it)
+		Note       string        `json:"note"` // why same is null: a tile without deployments has no checkpoint to compare
 	}
 	if err := decodeAnswer(b, &d); err != nil {
 		return err
@@ -767,6 +769,8 @@ func importAttach(a imArgs) error {
 		fmt.Fprintf(info, "%s from what main runs now: bx deployment diff %s main %s shows how.\n", imDiffer(*d.Changed), tile, d.Checkpoint)
 	case d.Changed != nil:
 		fmt.Fprintf(info, "%s from what main runs now.\n", imDiffer(*d.Changed))
+	case d.Note != "":
+		fmt.Fprintln(info, upClean(d.Note))
 	default:
 		fmt.Fprintln(info, "bx can't tell how the repository's version differs from what main runs now.")
 	}
@@ -787,6 +791,9 @@ func importAttach(a imArgs) error {
 	}
 	if d.Checkpoint != "" {
 		body["expect"] = d.Checkpoint // the version the dry run showed
+	}
+	if d.Seq != nil {
+		body["seq"] = *d.Seq // and the record it was judged against
 	}
 	b, err = imCall("POST", "/api/xbin/imports/attach", body, imOldAttachMsg)
 	if err != nil {
