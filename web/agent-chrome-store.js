@@ -13,6 +13,7 @@
  * resume, setAdminChanges), and xbind refuses them from anything else.
  */
 import { onEvent, onReconnect } from '/vendor/events-socket.js';
+import { NEWER_KINDS } from '/vendor/agent-plan-words.js';
 
 const BASE = '/api/xbin';
 
@@ -196,10 +197,10 @@ class AgentStore {
     const signin = ticks.signin || [], trust = ticks.trust || [], seen = ticks.seen || {};
     const picked = picks && Object.keys(picks).length ? { picks } : {}; // {"<n>": {provider, pin}}: the binding lines whose tile the person changed (D280)
     const r = await call(`/delegate/changesets/${encodeURIComponent(id)}/approve`, { method: 'POST',
-      // knows: the line kinds newer than every client's that this chrome draws for what they are — xbind applies a line of one only then (D246, D248);
+      // knows: the line kinds newer than every client's that this chrome draws for what they are (NEWER_KINDS) — xbind applies a line of one only then (D246, D248, D291);
       // shown: what the trust line said trusting means (agent-chrome-words.js approveBody; signins.TrustShown); seen: the sign-in each line in
       // signin named on the review — refused as changed where a line names another now (D268, plan-seen)
-      body: { items, knows: ['access.set', 'builtin.update'], ...(password ? { password } : {}), ...(signin.length ? { signin, seen } : {}), ...(trust.length ? { trust, shown: 'signin+home' } : {}), ...picked } });
+      body: { items, knows: [...NEWER_KINDS], ...(password ? { password } : {}), ...(signin.length ? { signin, seen } : {}), ...(trust.length ? { trust, shown: 'signin+home' } : {}), ...picked } });
     this.readState(); this.readChangesets();
     if (r.ok) return { ok: true, set: r.data };
     if (r.status === 403 && r.data && r.data.stepUp) return { ok: false, stepUp: r.data.stepUp, error: password ? say(r, 'That password was not accepted') : '' };

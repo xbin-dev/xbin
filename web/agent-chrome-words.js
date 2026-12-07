@@ -438,11 +438,11 @@ export const STANDING_NOTE = 'Starting a tile agent, creating a tile and reading
 // ---- change sets -------------------------------------------------------------------------
 
 const KIND_TAG = { 'grant.add': 'grant', 'grant.revoke': 'grant', 'binding.set': 'binding', 'binding.remove': 'binding', 'org.share': 'org share', 'limits.set': 'limit',
-  'tile.create': 'new tile', 'agent.start': 'tile agent', 'builtin.update': 'update' };
+  'tile.create': 'new tile', 'agent.start': 'tile agent', 'builtin.update': 'update', 'tile.import': 'import', 'import.update': 'update', 'import.settings': 'settings' };
 /** kindTag(kind): "grant" · "binding" · "org share" · "limit". */
 export const kindTag = (kind) => KIND_TAG[kind] || String(kind || '').split('.')[0];
 
-const WARN_ICON = { PUBLIC: 'globe', 'OPEN PORT': 'network', EGRESS: 'external' };
+const WARN_ICON = { PUBLIC: 'globe', 'OPEN PORT': 'network', EGRESS: 'external', CODE: 'code', REVIEW: 'eye' }; // (CODE, REVIEW: an imported tile's, D291)
 /** warning(w): xbind's warning as {tag, icon, text} — "PUBLIC: anyone on the internet…" → the caps tag and its sentence. */
 export function warning(w) {
   const s = String(w || '');
@@ -512,8 +512,8 @@ export function needChangeTitle(cs) {
   return { title, note: [w ? `${w} ${w === 1 ? 'has' : 'have'} a warning` : '', b ? `${b} can't be applied` : '', na ? `${na} ${na === 1 ? 'needs' : 'need'} an admin` : ''].filter(Boolean).join(' · ') };
 }
 
-// an item's outcome in words — RESULT, waitText, builtinText (D248), resultOf — lives in its sibling (the size budget, D219)
-export { waitText, waitWhat, builtinText, resultOf } from './agent-result-words.js';
+// an item's outcome in words — RESULT, waitText, builtinText (D248), importText (D291), resultOf — lives in its sibling (the size budget, D219)
+export { waitText, waitWhat, builtinText, importText, resultOf } from './agent-result-words.js';
 
 const NUM = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const num = (n) => NUM[n] || String(n);

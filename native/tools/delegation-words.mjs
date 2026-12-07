@@ -166,6 +166,9 @@ export const requests = [
 ];
 
 const item = (n, o = {}) => ({ n, kind: 'grant.add', args: {}, line: `Give Invoices read access to Orders (${n})`, before: 'no access', after: 'read', ...o });
+// an imported tile's warnings (D291; internal/broker importline.go): its code, a change of what it follows
+const IMPORT_CODE = "CODE: it runs that repository's code, and its later versions as they are published";
+const IMPORT_CODE_TAGS = 'CODE: it runs what the version tags hold now, and its later versions as they are published';
 export const changesets = [
   { id: 'cs_1', user: 'ana', agent: 'xbin/wsagent', title: 'Wire up the export', state: 'proposed', created: t('09:00:00'), expires: '2026-11-23T09:00:00Z', items: [
     item(1, { why: 'The export needs it.', effects: ['Invoices restarts (about 3 s).'] }),
@@ -189,6 +192,12 @@ export const changesets = [
   // a proposal that replaced an earlier one (D265)
   { id: 'cs_replaces', title: 'Wire up the export, again', state: 'proposed', created: t('09:10:00'), expires: '2026-11-23T09:10:00Z', replaces: { id: 'cs_1', created: t('09:00:00'), line: REPLACES_SET_LINE },
     items: [item(1)] },
+  // imported tiles (D291): their tags and warnings' icons (CODE:) — kept to two lines: the vectors sit just under the
+  // 1 MiB guard, and the plan rules (NEVER_TICKED) are pinned by hack/agent-plan.test.mjs; not applied (the app has no
+  // port of their result words yet)
+  { id: 'cs_import', title: 'A calendar from GitHub', state: 'proposed', created: t('09:20:00'), expires: '2026-11-23T09:20:00Z', items: [
+    { n: 1, kind: 'tile.import', args: { source: 'github.com/acme/tiles/calendar' }, line: "Import the tile apps/calendar from github.com/acme/tiles/calendar — it follows the repository's default branch", warnings: [IMPORT_CODE] },
+    { n: 2, kind: 'import.settings', args: { tile: 'apps/wiki', follow: { kind: 'tags' } }, line: 'apps/wiki: follow version tags instead of branch main', warnings: [IMPORT_CODE_TAGS] }] },
 ];
 
 export const approvals = [
