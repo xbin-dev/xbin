@@ -89,6 +89,7 @@ import { mutateItems, addBlock, blockTestApi } from './shell-blocks.js';
 import { followRoute, routeUpdated, routeBar } from './shell-route.js'; // the place shown, in the page's URL (#7)
 import { followAgent, agentChip, agentDock, agentTileItems, shownAlert } from './shell-agent.js'; // the workspace agent: its chip, and xbind's dock beside the canvas (D232)
 import { firstRun, afterFirstRun } from './shell-first-run.js'; // the first-run sheet: xbind's, over the shell (D237)
+import { newTileDialog } from './shell-import.js'; // the create dialog's tabs: a blank tile, or Import from git (D290)
 
 // Convert a legacy column-based tile ({col, height}) to a fixed-grid tile
 // ({x,y,w,h}); tiles already in grid form pass through. Old columns become grid
@@ -1807,9 +1808,7 @@ export class BxShell extends LitElement {
         <bx-dialog open .spec=${this._conflict.spec}
           @bx-dialog-resolve=${(e) => this._onConflict(e.detail)}></bx-dialog>` : nothing}
 
-      ${this._create ? html`
-        <bx-dialog open .spec=${this._create}
-          @bx-dialog-resolve=${(e) => this._onNewTile(e.detail)}></bx-dialog>` : nothing}
+      ${this._create ? newTileDialog(this) : nothing}
 
       ${this._folderEdit ? html`
         <bx-dialog open .spec=${this._folderEdit.spec}
