@@ -1,0 +1,376 @@
+package gitsrc
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/xbin-dev/xbin/internal/confine"
+)
+
+// The stage's refs besides RefNext. Each keeps what it names, and is what
+// the next fetch tells the remote it has (so that fetch is incremental).
+const (
+	refUpstream  = "refs/xbin/import/upstream"  // the last version fetched
+	refBranch    = "refs/xbin/import/branch"    // a deepened branch fetch's tip (a host that refuses a commit by id)
+	refPublishes = "refs/xbin/import/publishes" // Publishes' history, while it looks (removed after)
+)
+
+// errIncomplete: a fetch answered, and the stage still lacks objects of
+// the folder — the next way is tried.
+var errIncomplete = errors.New("the fetch left objects of the folder out")
+
+// Fetch brings one commit of src into the stage and leaves at RefNext the
+// carrier commit (§2.2): tree the folder's tree, no parent, author and
+// committer "xbin import <import@xbin.invalid>" at the upstream commit's
+// committer date, message "Import <spec>@<short>", the upstream subject,
+// and the trailers Xbin-Import-Source, Xbin-Import-Commit and
+// Xbin-Import-Folder ("." for the repository's root). Every blob of that
+// tree is in the stage, so a local fetch of RefNext from it is complete.
+//
+// The commit comes shallow, and for a folder import only that folder's
+// files where the host allows a partial fetch; failing that, a shallow
+// fetch of everything; failing that (a host that hands out no commit by
+// its id), the branch the import follows, deepened until the commit is in
+// it; a host that serves only files (dumb HTTP) gets the commit with its
+// whole history. Nothing else is ever fetched: no tags, no submodules.
+//
+// commit is a full id (from Heads or Resolve). A folder that isn't there
+// at that commit is ErrNoFolder; a commit the remote doesn't have is
+// ErrNoRef. Fetched.Tag is set for a pin on a tag; for a version of the
+// version tags the caller knows the tag (from Heads) and sets it.
+func (r *Remote) Fetch(ctx context.Context, st Stage, src Source, commit string) (Fetched, error) {
+	if err := checkSource(src); err != nil {
+		return Fetched{}, err
+	}
+	if !fullID(commit) {
+		return Fetched{}, noRef("\"" + commit + "\" is not a full commit id.")
+	}
+	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
+	defer cancel()
+	release, err := r.open(ctx, st)
+	if err != nil {
+		return Fetched{}, err
+	}
+	defer release()
+	f := &fetcher{r: r, st: st, src: src, commit: commit}
+	if err := f.bring(ctx); err != nil {
+		return Fetched{}, err
+	}
+	return f.carry(ctx)
+}
+
+// fetcher is one Fetch's state.
+type fetcher struct {
+	r      *Remote
+	st     Stage
+	src    Source
+	commit string
+}
+
+// bring makes the stage hold the commit and every object of its folder,
+// trying each way in turn.
+func (f *fetcher) bring(ctx context.Context) error {
+	if _, missing, err := f.missing(ctx); err != nil {
+		return err
+	} else if len(missing) == 0 {
+		return f.keep(ctx) // fetched before: nothing to ask the remote
+	}
+	var err error
+	if f.src.Folder != "" {
+		if err = f.partial(ctx); err == nil || stop(err) {
+			return err
+		}
+	}
+	if !dumbHTTP(err) {
+		if err = f.shallow(ctx); err == nil || stop(err) {
+			return err
+		}
+	}
+	if !dumbHTTP(err) {
+		if err = f.deepened(ctx); err == nil || stop(err) {
+			return err
+		}
+	}
+	if dumbHTTP(err) {
+		return f.whole(ctx)
+	}
+	return f.fail(err)
+}
+
+// partial fetches the commit and its trees without their blobs, then the
+// blobs of the folder alone, by id. A host that doesn't allow the filter
+// sends everything instead (git warns and carries on); one that refuses
+// objects by id fails here, and the next way is tried.
+func (f *fetcher) partial(ctx context.Context) error {
+	if !f.present(ctx, f.commit) {
+		if _, err := f.fetch(ctx, nil, "--depth=1", "--filter=blob:none", "+"+f.commit+":"+refUpstream); err != nil {
+			return err
+		}
+	}
+	for range 4 { // the commit's trees, then the folder's blobs: two rounds unless the host sends less than asked
+		_, missing, err := f.missing(ctx)
+		if err != nil || len(missing) == 0 {
+			if err == nil {
+				err = f.keep(ctx)
+			}
+			return err
+		}
+		if _, err := f.fetch(ctx, []byte(strings.Join(missing, "\n")+"\n"), "--filter=blob:none", "--stdin"); err != nil {
+			return err
+		}
+	}
+	return errIncomplete
+}
+
+// shallow fetches the commit and everything in it at depth 1. A commit
+// the stage holds already in part (history Publishes fetched without
+// trees) is fetched again whole: a plain fetch would find it there and
+// ask for nothing.
+func (f *fetcher) shallow(ctx context.Context) error {
+	for _, again := range []bool{f.present(ctx, f.commit), true} {
+		args := []string{"--depth=1", "--no-filter"}
+		if again {
+			args = append(args, "--refetch")
+		}
+		if _, err := f.fetch(ctx, nil, append(args, "+"+f.commit+":"+refUpstream)...); err != nil {
+			return err
+		}
+		if _, missing, err := f.missing(ctx); err != nil || len(missing) == 0 {
+			if err == nil {
+				err = f.keep(ctx)
+			}
+			return err
+		}
+		if again {
+			break
+		}
+	}
+	return errIncomplete
+}
+
+// deepened fetches the ref the import follows — its branch, its tag, or
+// the ref that names the commit (else the default branch) — deeper until
+// the commit is in it: for a host that refuses a commit by its id (a
+// protocol v0 server; a commit no ref names).
+func (f *fetcher) deepened(ctx context.Context) error {
+	ref := "HEAD"
+	switch {
+	case f.src.Follow.Kind == FollowBranch:
+		ref = "refs/heads/" + f.src.Follow.Name
+	case f.src.Follow.Kind == FollowPin && !fullID(f.src.Follow.Name):
+		ref = "refs/tags/" + f.src.Follow.Name
+	default:
+		if rf, err := f.r.lsRemote(ctx, f.src.URL, false, "refs/heads/*", "refs/tags/*"); err == nil {
+			for name, id := range rf.ids {
+				if id == f.commit {
+					ref = name
+					break
+				}
+			}
+		}
+	}
+	depth := f.r.depth() + 1
+	for _, d := range []int{16, depth} {
+		if _, err := f.fetch(ctx, nil, "--depth="+strconv.Itoa(d), "--no-filter", "--refetch", "+"+ref+":"+refBranch); err != nil {
+			return err
+		}
+		if f.present(ctx, f.commit) {
+			if _, missing, err := f.missing(ctx); err != nil || len(missing) == 0 {
+				if err == nil {
+					err = f.keep(ctx)
+				}
+				return err
+			}
+		}
+	}
+	short := f.commit[:7]
+	return noRef(f.src.Spec + "'s server hands out no commit by its id, and " + short + " is not in the last " +
+		strconv.Itoa(depth) + " commits of " + strings.TrimPrefix(strings.TrimPrefix(ref, "refs/heads/"), "refs/tags/") + ".")
+}
+
+// whole fetches the commit with its whole history: a host that serves
+// only files (dumb HTTP) knows no depth and no filter.
+func (f *fetcher) whole(ctx context.Context) error {
+	if _, err := f.fetch(ctx, nil, "--no-filter", "+"+f.commit+":"+refUpstream); err != nil {
+		low := strings.ToLower(err.Error())
+		if strings.Contains(low, "unable to find") || strings.Contains(low, "cannot obtain needed object") {
+			return noRef(f.src.Spec + " has no commit " + f.commit[:7] + ".")
+		}
+		return f.fail(err)
+	}
+	if _, missing, err := f.missing(ctx); err != nil {
+		return err
+	} else if len(missing) > 0 {
+		return f.fail(errIncomplete)
+	}
+	return f.keep(ctx)
+}
+
+// fail is the error a person reads when no way brought the commit.
+func (f *fetcher) fail(err error) error {
+	var e *Error
+	if errors.As(err, &e) {
+		return err
+	}
+	if errors.Is(err, errIncomplete) {
+		return &Error{Kind: ErrUnreachable, err: err, Msg: f.src.URL + " answered, but left objects of the folder out: try again later."}
+	}
+	if refusedByID(err) {
+		return noRef(f.src.Spec + " has no commit " + f.commit[:7] + ", or its server doesn't hand it out.")
+	}
+	return unreachable(f.src.URL, err)
+}
+
+// keep points refUpstream at the commit: the stage keeps its objects, and
+// the next fetch tells the remote it has them.
+func (f *fetcher) keep(ctx context.Context) error {
+	_, err := f.r.git(ctx, run{stage: f.st.Dir}, "update-ref", refUpstream, f.commit)
+	return err
+}
+
+// fetch runs one git fetch from the source into the stage. The address is
+// the stage's "origin" (its partial clone's promisor), given as config:
+// never an argv word git could read as an option.
+func (f *fetcher) fetch(ctx context.Context, stdin []byte, args ...string) (string, error) {
+	return f.r.fetch(ctx, f.st, f.src.URL, stdin, args...)
+}
+
+func (r *Remote) fetch(ctx context.Context, st Stage, url string, stdin []byte, args ...string) (string, error) {
+	argv := append([]string{"-c", "remote.origin.url=" + url, "-c", "fetch.negotiationAlgorithm=consecutive",
+		"fetch", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no", "--no-auto-gc", "origin"}, args...)
+	if stdin != nil {
+		// objects by id: tell the remote nothing it could leave out
+		argv[3] = "fetch.negotiationAlgorithm=noop"
+	}
+	// (origin before the refspecs: --stdin's are read after them)
+	out, err := r.git(ctx, run{stage: st.Dir, net: true, max: 1 << 20, stdin: stdin}, argv...)
+	return string(out), err
+}
+
+// present: the stage holds the object (never fetched for the asking).
+func (f *fetcher) present(ctx context.Context, id string) bool {
+	_, err := f.r.git(ctx, run{stage: f.st.Dir, readOnly: true}, "cat-file", "-e", id)
+	return err == nil
+}
+
+// missing is what the stage lacks of the commit's folder: the commit
+// itself; else the trees (the folder found through them); else the
+// folder's blobs. tree is the folder's tree once the trees are there. A
+// folder that isn't there, with every tree present, is ErrNoFolder.
+func (f *fetcher) missing(ctx context.Context) (tree string, ids []string, err error) {
+	if !f.present(ctx, f.commit) {
+		return "", []string{f.commit}, nil
+	}
+	out, err := f.r.git(ctx, run{stage: f.st.Dir, readOnly: true}, "rev-list", "--objects", "--no-object-names",
+		"--missing=print", "--filter=blob:none", f.commit+"^{tree}", "--")
+	if err != nil {
+		return "", nil, fmt.Errorf("gitsrc: listing the commit's trees: %w", err)
+	}
+	if ids = missingIDs(out); len(ids) > 0 {
+		return "", ids, nil
+	}
+	tree, err = f.r.folderTree(ctx, f.st, f.commit, f.src)
+	if err != nil {
+		return "", nil, err
+	}
+	out, err = f.r.git(ctx, run{stage: f.st.Dir, readOnly: true}, "rev-list", "--objects", "--no-object-names",
+		"--missing=print", tree, "--")
+	if err != nil {
+		return "", nil, fmt.Errorf("gitsrc: listing the folder: %w", err)
+	}
+	return tree, missingIDs(out), nil
+}
+
+// missingIDs reads rev-list --missing=print's "?<id>" lines.
+func missingIDs(out []byte) []string {
+	var ids []string
+	for _, l := range strings.Split(string(out), "\n") {
+		if id, ok := strings.CutPrefix(l, "?"); ok && fullID(id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// folderTree is the id of src's folder at commit, its trees in the stage.
+// The path is read through trees alone: a symbolic link on the way is an
+// entry like any other, never followed, so a folder reached through one is
+// no folder.
+func (r *Remote) folderTree(ctx context.Context, st Stage, commit string, src Source) (string, error) {
+	name := commit + "^{tree}"
+	if src.Folder != "" {
+		name = commit + ":" + src.Folder
+	}
+	out, err := r.git(ctx, run{stage: st.Dir, readOnly: true, stdin: []byte(name + "\n")}, "cat-file", "--batch-check=%(objectname) %(objecttype)")
+	if err != nil {
+		return "", fmt.Errorf("gitsrc: finding the folder: %w", err)
+	}
+	fields := strings.Fields(string(out))
+	at := " at " + commit[:7]
+	switch {
+	case len(fields) == 2 && fields[1] == "tree" && fullID(fields[0]):
+		return fields[0], nil
+	case len(fields) == 2 && fields[1] == "missing":
+		return "", noFolder(src.Spec + " has no folder " + src.Folder + at + ": check the folder's name, or the version.")
+	case len(fields) == 2:
+		return "", noFolder(src.Folder + " is a file or a link in " + src.Spec + at + ", not a folder.")
+	}
+	return "", fmt.Errorf("gitsrc: finding the folder: git said %q", strings.TrimSpace(string(out)))
+}
+
+// stop: no other way of fetching will fare better — the host can't be
+// reached at all, the run ran out of time or couldn't start, the folder or
+// the commit isn't there.
+func stop(err error) bool {
+	if errors.Is(err, ErrNoFolder) || errors.Is(err, ErrNoRef) || errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, context.Canceled) || errors.Is(err, confine.ErrUnavailable) || errors.Is(err, confine.ErrOutputCap) {
+		return true
+	}
+	if dumbHTTP(err) || refusedByID(err) || errors.Is(err, errIncomplete) {
+		return false
+	}
+	var ee *confine.ExitError
+	if !errors.As(err, &ee) {
+		return true // not git's word: xbind's own (a stage it couldn't write)
+	}
+	if !probeOn(err) {
+		return true
+	}
+	low := strings.ToLower(ee.Stderr)
+	for _, s := range []string{"not found", "could not read username", "authentication failed", "error: 401", "error: 403",
+		"does not appear to be a git repository", "access denied"} {
+		if strings.Contains(low, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// dumbHTTP: the host serves files only (no depth, no filter).
+func dumbHTTP(err error) bool {
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), "dumb http transport")
+}
+
+// refusedByID: the host won't hand out an object by its id.
+func refusedByID(err error) bool {
+	if err == nil {
+		return false
+	}
+	low := strings.ToLower(err.Error())
+	for _, s := range []string{"not our ref", "unadvertised object", "couldn't find remote ref", "no such remote ref", "upload-pack: not our"} {
+		if strings.Contains(low, s) {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *Remote) depth() int {
+	if r.publishDepth > 0 {
+		return r.publishDepth
+	}
+	return publishDepth
+}

@@ -56,6 +56,9 @@ type Fetched struct {
 	Tree  string   // the folder's tree id: what the checkpoint will be
 	Ref   string   // the stage ref whose commit holds Tree (RefNext)
 	Notes []string // what was left out, in sentences: submodules, LFS objects
+	// Carrier is the commit Ref points at (§2.2): parentless, its tree Tree,
+	// the same id for the same version fetched again (added by track A).
+	Carrier string
 }
 
 // Heads is what a source publishes now.

@@ -1,0 +1,137 @@
+package gitsrc
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/xbin-dev/xbin/internal/confine"
+	"github.com/xbin-dev/xbin/internal/sandbox"
+)
+
+// Remote runs the network side of imports: what a source publishes, and a
+// version of it fetched into a stage. Every git run is confined (D78) as
+// POST /git/import's clone is: on the host's network, in a sandbox that
+// sees the stage it works in and, read-only, the daemon's ~/.ssh — nothing
+// else of the host. The remote is hostile: it chooses every byte git reads
+// from it, so git is given nothing that would make it act on them beyond
+// storing objects (hardening.go).
+type Remote struct {
+	// Root is the workspace root: stages live in Root/.xbin/imports.
+	Root string
+	// SSHDir is bound read-only at /root/.ssh for ssh addresses (its keys
+	// and known_hosts); "" is the daemon's own ~/.ssh, when there is one.
+	SSHDir string
+
+	// test seams
+	env          []string // more environment for every run (GIT_SSL_NO_VERIFY for a TLS test server)
+	lsRemoteMax  int      // ls-remote's output bound; 0 = lsRemoteMax
+	publishDepth int      // how far back Publishes looks; 0 = publishDepth
+}
+
+// New is a Remote for the workspace at root.
+func New(root string) *Remote { return &Remote{Root: root} }
+
+// run is one git run's shape.
+type run struct {
+	stage    string        // the stage it works in (GIT_DIR, bound read-write); "" for none
+	readOnly bool          // the stage bound read-only
+	net      bool          // the host's network and ~/.ssh
+	timeout  time.Duration // 0: what ctx has left
+	max      int           // stdout bound; 0 = listMax
+	truncate bool          // keep the first max bytes, no error
+	stdin    []byte
+	env      []string
+}
+
+// git runs git confined and answers its stdout; a failure's error is
+// confine's (*confine.ExitError carrying git's stderr).
+func (r *Remote) git(ctx context.Context, o run, args ...string) ([]byte, error) {
+	argv := make([]string, 0, 1+2*len(gitConfig)+len(args))
+	argv = append(argv, "git")
+	for _, kv := range gitConfig {
+		argv = append(argv, "-c", kv)
+	}
+	argv = append(argv, args...)
+	c := confine.Cmd{
+		Argv:      argv,
+		Env:       append(append(append([]string(nil), gitEnv...), r.env...), o.env...),
+		MaxOutput: o.max,
+		Truncate:  o.truncate,
+		Timeout:   o.timeout,
+	}
+	if c.MaxOutput == 0 {
+		c.MaxOutput = listMax
+	}
+	if dl, ok := ctx.Deadline(); ok && (c.Timeout == 0 || time.Until(dl) < c.Timeout) {
+		c.Timeout = time.Until(dl)
+		if c.Timeout <= 0 {
+			return nil, context.DeadlineExceeded
+		}
+	}
+	if o.stdin != nil {
+		c.Stdin = bytes.NewReader(o.stdin)
+	}
+	imports := r.importsDir()
+	if o.stage != "" {
+		// the stage is xbind's own, named from .xbin/imports (Cmd.Root): a
+		// link in its place is never followed
+		c.Root, c.Dir, c.ReadOnlyDir = imports, o.stage, o.readOnly
+		c.Env = append(c.Env, "GIT_DIR="+o.stage)
+	} else {
+		// no repository: an empty directory of xbind's, and git looks no
+		// further up for one (a workspace root that is a repository would
+		// lend its config to the run)
+		empty, err := r.emptyDir()
+		if err != nil {
+			return nil, err
+		}
+		c.Root, c.Dir, c.ReadOnlyDir = imports, empty, true
+		c.Env = append(c.Env, "GIT_CEILING_DIRECTORIES="+imports)
+	}
+	if o.net {
+		c.Net = confine.NetHost
+		if dir := r.sshDir(); dir != "" {
+			c.Binds = append(c.Binds, sandbox.Bind{Src: dir, Dst: "/root/.ssh", RO: true}) // bind-ok: the daemon's own ~/.ssh (or the one its caller named), as /git/import binds it
+		}
+	}
+	res, err := confine.Run(ctx, c)
+	if err != nil {
+		if ee, ok := err.(*confine.ExitError); ok && ee.Stderr == "" {
+			ee.Stderr = strings.TrimSpace(string(res.Stdout))
+		}
+		return res.Stdout, err
+	}
+	return res.Stdout, nil
+}
+
+// importsDir holds every stage: Root/.xbin/imports.
+func (r *Remote) importsDir() string { return filepath.Join(r.Root, ".xbin", "imports") }
+
+// emptyDir is an empty directory of xbind's for runs that need no
+// repository (ls-remote).
+func (r *Remote) emptyDir() (string, error) {
+	d := filepath.Join(r.importsDir(), ".none")
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		return "", err
+	}
+	return d, nil
+}
+
+func (r *Remote) sshDir() string {
+	d := r.SSHDir
+	if d == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
+		d = filepath.Join(home, ".ssh")
+	}
+	if fi, err := os.Stat(d); err != nil || !fi.IsDir() {
+		return ""
+	}
+	return d
+}
