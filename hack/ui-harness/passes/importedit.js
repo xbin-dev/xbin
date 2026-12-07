@@ -17,7 +17,7 @@
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { URL, fs, login, closeCtx, settle, fr, waitFor, waitSel, openShell, usePersonalScreen, openTile, closeTile, checker, sleep, THEME } = require('../lib');
+const { URL, fs, login, privateHosts, closeCtx, settle, fr, waitFor, waitSel, openShell, usePersonalScreen, openTile, closeTile, checker, sleep, THEME } = require('../lib');
 const { ishot } = require('../import-fake');
 const { gitRemote } = require('../gitremote');
 
@@ -50,6 +50,7 @@ async function importEdit(browser) {
     repo.commit({ 'planner/xbin.json': '{\n  "title": "Planner"\n}\n', 'planner/index.html': INDEX('v1.0.0'), 'planner/notes.md': NOTES('v1.0.0') }, 'Planner 1.0.0');
     repo.tag('planner-v1.0.0');
     const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: 1440, height: 1000 } });
+    await privateHosts(ctx.request); // the repository is on 127.0.0.1 (D293)
     const api = (method, p, data) => ctx.request.fetch(`${URL}/api/xbin/${p}`, { method, ...(data ? { data } : {}) });
     const made = await api('POST', 'imports', { source: `${repo.url}/planner`, path: TILE });
     const mb = await made.json().catch(() => ({}));

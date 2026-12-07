@@ -12,17 +12,37 @@
 //      "none, pages only", a note);
 //   3. a newer look-up replaces an older one's answer (the slow one never
 //      shows); a Follows change looks the source up again with its ref;
-//   4. every error of the table, under the field in place of the card;
+//   4. every error of the table, under the field in place of the card —
+//      and D293's: a commit the repository doesn't publish, a redirect, a
+//      plain-file host, a version too large, a request that isn't a page's
+//      own, a private host (a person: no line about the admin's switch),
+//      each sentence whole; a 429 says when xbind looks again, and does;
 //   5. Enter with a tile found imports: the dialog stays, busy, until the
 //      answer; then the tile is on the screen and its window open on the
 //      Deploy panel; a taken name's refusal comes back in the dialog;
 //   6. Escape closes; an older xbind (the route a plain 404): no tabs, the
 //      blank dialog exactly as before;
-//   7. a phone (390 px): the found card inside the screen.
+//   7. a phone (390 px): the found card inside the screen; D293's long
+//      sentences wrapped inside it.
 const { URL, login, closeCtx, settle, sh, fr, waitFor, waitSel, openShell, usePersonalScreen, closeTile, checker, THEME } = require('../lib');
 const { importFake, fixtures, ishot } = require('../import-fake');
 
 const DLG = 'bx-dialog[open]', IMP = 'bx-import-tile[open]';
+// paste(page, sel, text): the text into the field as a paste puts it (an input event of inputType insertFromPaste): asked at once
+const paste = (page, sel, text) => page.locator(sel).evaluate((el, t) => {
+  el.focus();
+  el.value = t;
+  el.dispatchEvent(new InputEvent('input', { inputType: 'insertFromPaste', data: t, bubbles: true, composed: true }));
+}, text);
+// D293's refusals, as the routes word them (docs/protocol/imports.md): [text typed, name, status, body]
+const SEC = [
+  ['github.com/acme/tiles@3f2a1c9', 'unpublished-commit', 404, { refusal: 'ref', error: 'github.com/acme/tiles doesn\'t publish commit 3f2a1c9: no branch or tag names it, and it isn\'t in the last 1000 commits of main. Pin a tag or a commit of main, or follow the branch it is on.' }],
+  ['github.com/acme/moved', 'redirect', 502, { refusal: 'unreachable', error: 'https://github.com/acme/moved answers with a redirect: the repository has moved, or this isn\'t its git address. xbind follows no redirect: type the address it has now.' }],
+  ['files.example.org/acme/tiles', 'plain-files', 502, { refusal: 'unreachable', error: 'https://files.example.org/acme/tiles serves its repository as plain files, not through a git server: xbind doesn\'t import from such an address, because nothing there checks what is sent. Use the address of a git server for the repository (https or ssh).' }],
+  ['github.com/acme/huge', 'too-large', 502, { refusal: 'unreachable', error: 'What https://github.com/acme/huge sends for this version is larger than a tile may be (4 GiB): it can\'t be imported.' }],
+  ['github.com/acme/no-fetch-metadata', 'not-a-page-request', 403, { refusal: 'not-a-page-request', error: 'This look-up makes xbind dial a repository, so it answers only this workspace\'s own pages and tools with a credential of their own: this browser doesn\'t say where its requests come from (it sends no Sec-Fetch-Site). Use a current browser, or bx import.' }],
+  ['git.lan.example/acme/tiles', 'private-host', 502, { refusal: 'unreachable', error: 'git.lan.example (10.0.0.4) is inside this server\'s own network. Imports are fetched from public hosts: a workspace admin can allow private hosts for imports (the workspace setting imports.privateHosts).' }],
+];
 
 // the canvas menu's Create a new tile (▸ me when it has a submenu), from the shell's own item list
 const openCreate = (page) => sh(page, (t) => {
@@ -48,7 +68,11 @@ async function importCreate(browser) {
     'github.com/acme/tiles/docs': { status: 200, body: { ...F.resolveFolder(), tile: null, notATile: 'docs in github.com/acme/tiles isn\'t a tile: it has no xbin.json or index.html.' } },
     'github.com/acme/tiles/server': { status: 422, body: { error: 'This tile has a backend, and this host doesn\'t run tiles isolated, so it can\'t be imported here. Its pages alone could be; ask the host\'s admin to start xbind with --isolate.' } },
     'github.com/acme/tiles/needs': { status: 422, body: { error: 'It can\'t be imported: it uses apps/contacts, which doesn\'t exist in this workspace.\nIt can\'t be imported: it uses svc:mail, which doesn\'t exist in this workspace.' } },
+    ...Object.fromEntries(SEC.map(([text, , status, body]) => [text, { status, body }])),
   };
+  // github.com/acme/busy: a 429 the first time, found once its time has passed
+  let asked429 = 0;
+  answers['github.com/acme/busy'] = { get status() { return asked429++ ? 200 : 429; }, get body() { return asked429 > 1 ? F.resolveRepo() : { refusal: 'rate-limited', retryAfter: 2, error: 'You have asked xbind to look at repositories 12 times in a row, and it looks at one more every 5 seconds: try again in 2 s.' }; } };
   const { ctx, page } = await login(browser, 'dev1', 'devpass123', { viewport: { width: 1400, height: 1000 } });
   const fake = await importFake(page, { resolve: async (text, ref) => {
     const a = answers[text];
@@ -110,7 +134,7 @@ async function importCreate(browser) {
 
   // 3. a newer look-up replaces an older one's answer; Follows looks again with its ref
   await field.fill('github.com/acme/slow');
-  await page.waitForTimeout(600); // the slow one is asked
+  await page.waitForTimeout(1000); // the slow one is asked (700 ms after the last key)
   await field.fill('github.com/acme/tiles/calendar');
   await found();
   await page.waitForTimeout(1600); // past the slow one's answer
@@ -140,17 +164,34 @@ async function importCreate(browser) {
     return (await page.locator(`${IMP} [data-lookup-error]`).count()) ? page.locator(`${IMP} [data-lookup-error]`).innerText() : '(none)';
   };
   for (const [text, name, re] of errs) {
-    await field.fill(text);
+    await paste(page, `${IMP} #src`, text);
     const e = await errorFor(re);
     check(re.test(e) && !(await page.locator(`${IMP} [data-found]`).count()), `${name}: "${e.replace(/\n/g, ' | ')}"`);
     if (name === 'uses-missing') check((await page.locator(`${IMP} [data-lookup-error] .l`).count()) === 2, 'one line per target');
     check(await page.locator(`${IMP} button[data-act="import"]`).isDisabled(), `${name}: Import is not offered`);
     await ishot(page, `import-create-error-${name}-${THEME}`, { fullPage: false });
   }
+  // D293: the routes' newer refusals, each sentence whole; a person reads nothing about an admin's switch
+  const under = () => page.locator(IMP).evaluate((el) => { const r = el.shadowRoot, t = (s) => (r.querySelector(s)?.textContent || '').replace(/\s+/g, ' ').trim();
+    return { error: t('[data-lookup-error]'), retry: t('[data-retry]'), admin: t('[data-admin-line]'), found: !!r.querySelector('[data-found]') }; });
+  for (const [text, name, , body] of SEC) {
+    await paste(page, `${IMP} #src`, text);
+    const e = await errorFor(new RegExp(body.error.slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    check(e.replace(/\s+/g, ' ').trim() === body.error, `${name}: the route's sentence, whole ("${e}")`);
+    check(!(await under()).admin, `${name}: no line about the admin's switch for a person`);
+    if (name === 'private-host' || name === 'plain-files') await ishot(page, `sec-create-${name}-${THEME}`, { fullPage: false });
+  }
+  await paste(page, `${IMP} #src`, 'github.com/acme/busy');
+  const said429 = await errorFor(/12 times in a row/);
+  const retry = (await under()).retry;
+  check(/try again in 2 s\.$/.test(said429) && /^xbind looks again in [12] s\.$/.test(retry), `a 429: xbind's sentence, and when it looks again (${said429} / ${retry})`);
+  await ishot(page, `sec-create-rate-limited-${THEME}`, { fullPage: false });
+  await found();
+  check(fake.calls.filter(([, p, b]) => p === '/imports/resolve' && b.source === 'github.com/acme/busy').length === 2, 'then it looked again by itself, once, and found the tile');
 
   // 5. one act from paste to tile: Enter, busy, the tile placed, its window on Deploy
   fake.createDelay = 2500;
-  await field.fill(`github.com/acme/tiles/${fresh}`);
+  await paste(page, `${IMP} #src`, `github.com/acme/tiles/${fresh}`);
   await found();
   await field.press('Enter');
   await page.waitForTimeout(1200);
@@ -218,6 +259,18 @@ async function importCreate(browser) {
   const box = await phone.page.locator(`${IMP} .box`).boundingBox();
   check(box && box.x >= 0 && box.x + box.width <= 390, `390 px: the dialog inside the screen (${JSON.stringify(box)})`);
   await ishot(phone.page, `import-create-found-phone-390-${THEME}`, { fullPage: false });
+  // D293's long sentences at 390 px: wrapped inside the screen
+  for (const [text, name, , body] of SEC.filter(([, n]) => ['plain-files', 'unpublished-commit', 'not-a-page-request'].includes(n))) {
+    await paste(phone.page, `${IMP} #src`, text);
+    await phone.page.waitForFunction((want) => document.querySelector('bx-shell').shadowRoot.querySelector('bx-import-tile')?.shadowRoot.querySelector('[data-lookup-error]')?.textContent.includes(want.slice(0, 30)), body.error, { timeout: 10000 });
+    const wide = await phone.page.evaluate(() => {
+      const out = [], walk = (root) => { for (const el of root.querySelectorAll('*')) { const b = el.getBoundingClientRect(); if (b.width && b.right > innerWidth + 1) out.push(el.tagName + '.' + el.className); if (el.shadowRoot) walk(el.shadowRoot); } };
+      walk(document.querySelector('bx-shell').shadowRoot.querySelector('bx-import-tile').shadowRoot);
+      return out;
+    });
+    check(wide.length === 0, `390 px, ${name}: the sentence wraps inside the screen (${wide.slice(0, 3).join(', ')})`);
+    if (name === 'plain-files') await ishot(phone.page, `sec-create-${name}-phone-390-${THEME}`, { fullPage: false });
+  }
   await phone.page.keyboard.press('Escape');
   await closeCtx(phone.ctx, phone.page);
   done();
