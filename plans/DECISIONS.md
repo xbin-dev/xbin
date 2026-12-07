@@ -5915,3 +5915,32 @@ here: cut from the old end, never reword.
     (seen, or ran) are now refused — a whole id, which is what `GET
     /imports`, `bx` and the panel carry, always names one. `expect` on
     update names the version main runs, which xbind installed itself.
+  - **A GET that dials answers only a request a browser wasn't made to
+    send; every dial a person makes is counted and takes a shared slot.**
+    `GET /imports/resolve` (and `GET /git/remote-info` before it) runs git
+    on the host's network with the daemon's ssh key against an address in
+    its query. A cross-site top-level navigation carries the SameSite=Lax
+    session cookie, and `auth.TileContext` lets navigations through, so any
+    page could make a signed-in person's xbind dial where it chose (a blind
+    SSRF). The route stays a GET (the dialog and `bx` call it), and the
+    rule is on the credential (`dialgate.go`): a navigation is refused for
+    everyone; a request whose only credential is the browser's cookie must
+    carry `Sec-Fetch-Site: same-origin` — absent metadata is refused too,
+    since a browser that sends none gives a forged navigation and the
+    page's own fetch the same shape (the cost: such a browser, pre-2023,
+    loses the two look-ups with its cookie; `auth.TileContext` fails open
+    there, and a dial was judged not worth the guess); a bearer or a frame
+    token is no ambient credential and is judged by its authority alone
+    (a sandboxed tile's frame is cross-site by construction); `--no-auth`
+    refuses only metadata that says another origin. Rejected: making it a
+    POST (the UI and `bx` already call the GET; a POST from a form
+    navigation needs the same judgement). The empty-source question dials
+    nothing and answers before the rule, so a page's probe for the route
+    reads the same on every browser. Then the bound, for resolve, `POST
+    /imports`, attach and remote-info: a per-person token bucket (12, one
+    more every 5 s — a dialog that looks up as one types stays under it —
+    and 2 at a time; 429 with `Retry-After` and when to try again), and one
+    of the update service's four remote slots per dial
+    (`imports.Service.DialSlot`), so the routes and the daily checks
+    together never hold more than four git conversations; 503 `busy` when
+    none frees in 20 s. `POST /git/import`'s clone is left as it was.

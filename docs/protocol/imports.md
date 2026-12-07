@@ -52,7 +52,11 @@ GET    /imports/resolve            whoever may create a tile. ?source=<text>[&re
                                    the host would hand it out), 404 folder (no such folder at
                                    that commit), 502 unreachable, 504
                                    unreachable (no answer in time). 501 on an
-                                   xbind without a git source.
+                                   xbind without a git source. A GET that
+                                   dials: see *Routes that dial* below (403
+                                   not-a-page-request, 429 rate-limited, 503
+                                   busy). An empty source dials nothing and
+                                   answers 400 address to anyone who may ask.
 POST   /imports                    same authority as /create on the resolved path. body {source, path?,
                                    owner?, follow?: {kind, name?}, policy?:
                                    {mode?, wait?}, dryRun?} → {path, import,
@@ -85,7 +89,8 @@ POST   /imports                    same authority as /create on the resolved pat
                                    while tile deployments are switched off; the
                                    checkpoint caps' 409; /create's 403s. 403 for
                                    a read-only session. 501 on an xbind without
-                                   a git source.
+                                   a git source. 429 rate-limited and 503 busy
+                                   as every route that dials (below).
 GET    /imports                    read on the tile. [?tile=<path>] → {defaults: {mode, wait, every},
                                    items: [{tile, import, state, effective:
                                    {mode, wait, every}, can: {check, update,
@@ -257,6 +262,41 @@ Every act answers 404 `not-imported` for a tile that isn't imported — to
 someone who could have done the act; 403 for anyone else — and 501 on an
 xbind without imported tiles. Errors are `{error, refusal?, docs}`: `error`
 is a sentence for people, `refusal` a word for clients.
+
+### Routes that dial
+
+`GET /imports/resolve`, `POST /imports`, `POST /imports/attach` and the
+older `GET /git/remote-info` ([code.md](/docs/protocol/code.md)) make xbind
+talk to a git host for the caller: git runs on the host's network, with the
+daemon's own ssh key, against an address the caller chose. Each is held to
+this, after its own authority and before anything dials (D293):
+
+- **Whose request it is** (the two GETs). A browser sends a GET by itself —
+  a link on any page, a redirect, a typed address — and that carries the
+  session cookie. So:
+  - a **navigation** is refused, whoever asks (`Sec-Fetch-Mode: navigate`, or
+    `Sec-Fetch-Dest` a document or frame);
+  - a request whose only credential is the **browser's cookie** (a
+    person's session, the root token's cookie) must be this workspace's own
+    page's fetch: `Sec-Fetch-Site: same-origin`. Another site, a sibling
+    host (`same-site`), `none`, and a browser that sends no
+    `Sec-Fetch-Site` at all are refused;
+  - a request with a **credential of its own** — `Authorization: Bearer …`
+    (`bx`, a terminal, the app), a tile frame's token — is judged by its
+    authority alone, with or without Fetch Metadata;
+  - with `--no-auth`, Fetch Metadata that is there must be `same-origin`.
+
+  The refusal is `403 {error, refusal: "not-a-page-request"}`; the sentence
+  says to use the import dialog or `bx import`.
+- **How often.** Per person (their session, their agent's line, a tile's
+  frame they drive — one count; a tile with no person behind it counts as
+  the tile): 12 dials at once, then one more every 5 seconds, and 2 under
+  way together. Past it: `429 {error, refusal: "rate-limited", retryAfter:
+  <seconds>}` with `Retry-After`; the sentence says when to try again.
+- **How many at once, in all.** Every dial takes one of the four slots
+  xbind has for git conversations, shared with the daily checks and the
+  installs. When none comes free in 20 seconds: `503 {error, refusal:
+  "busy", retryAfter: 10}` with `Retry-After`.
 
 ## The import object
 

@@ -399,10 +399,18 @@ func (b *Broker) apiImportsResolve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	text := strings.TrimSpace(r.URL.Query().Get("source"))
-	if text == "" {
+	if text == "" { // nothing to dial: answered for anyone who may ask (a page asks this to learn the route is there)
 		importRefusal(w, http.StatusBadRequest, "address", "Type a repository: github.com/owner/repo, or github.com/owner/repo/folder.")
 		return
 	}
+	if !ownRequest(w, r) { // a GET that dials: never one a browser was made to send (dialgate.go)
+		return
+	}
+	done, ok := b.dialFor(w, r)
+	if !ok {
+		return
+	}
+	defer done()
 	ctx := r.Context()
 	res, err := b.ImportSource.Resolve(ctx, text, strings.TrimSpace(r.URL.Query().Get("ref")))
 	if err != nil {
@@ -513,6 +521,11 @@ func (b *Broker) apiImportsCreate(w http.ResponseWriter, r *http.Request) {
 		}
 		defer release()
 	}
+	done, ok := b.dialFor(w, r) // counted and bounded, as every dial a person makes (dialgate.go)
+	if !ok {
+		return
+	}
+	defer done()
 	ctx := r.Context()
 	res, err := b.ImportSource.Resolve(ctx, body.Source, ref)
 	if err != nil {

@@ -160,6 +160,11 @@ func (b *Broker) apiImportsAttach(w http.ResponseWriter, r *http.Request) {
 	if !b.importsWired(w, true) {
 		return
 	}
+	done, ok := b.dialFor(w, r) // counted and bounded, as every dial a person makes (dialgate.go)
+	if !ok {
+		return
+	}
+	defer done()
 	ctx := r.Context()
 	res, err := b.ImportSource.Resolve(ctx, body.Source, ref)
 	if err != nil {

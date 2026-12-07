@@ -69,17 +69,27 @@ func TestImportRoutesWhoMay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// page is a browser session as the workspace's own pages use it: the
+	// cookie, and the Fetch Metadata of a same-origin fetch (a GET that dials
+	// out answers no cookie without it, dialgate.go)
+	page := func(cred func(*http.Request)) func(*http.Request) {
+		return func(r *http.Request) {
+			cred(r)
+			r.Header.Set("Sec-Fetch-Site", "same-origin")
+			r.Header.Set("Sec-Fetch-Mode", "cors")
+		}
+	}
 	who := map[string]func(*http.Request){
-		"admin":    bob,
-		"owner":    alice,
-		"terminal": func(r *http.Request) { _, c := w.session("tom"); c(r) },
-		"writer":   func(r *http.Request) { _, c := w.session("wes"); c(r) },
-		"reader":   func(r *http.Request) { _, c := w.session("rob"); c(r) },
-		"stranger": func(r *http.Request) { _, c := w.session("sam"); c(r) },
+		"admin":    page(bob),
+		"owner":    page(alice),
+		"terminal": page(func(r *http.Request) { _, c := w.session("tom"); c(r) }),
+		"writer":   page(func(r *http.Request) { _, c := w.session("wes"); c(r) }),
+		"reader":   page(func(r *http.Request) { _, c := w.session("rob"); c(r) }),
+		"stranger": page(func(r *http.Request) { _, c := w.session("sam"); c(r) }),
 		"backend":  func(r *http.Request) { r.Header.Set("Authorization", "Bearer inst-imp") },
 		"frame":    func(r *http.Request) { r.Header.Set(auth.FrameTokenHeader, frame) },
 		"delegate": agentOf("alice"),
-		"view-as":  func(r *http.Request) { r.AddCookie(&http.Cookie{Name: auth.CookieName, Value: viewSID}) },
+		"view-as":  page(func(r *http.Request) { r.AddCookie(&http.Cookie{Name: auth.CookieName, Value: viewSID}) }),
 	}
 	// the agent's check only looks, whatever it asks: the version it saw
 	// isn't recorded, and nothing installs (a person's would, mode auto)

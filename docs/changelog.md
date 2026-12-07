@@ -46,6 +46,21 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     reviewed (send commit and seq)`). `bx import attach` sends it.
     `POST /imports/update` and `/imports/fetch` refuse hex digits that
     name two versions (`400 unknown-version`): send the whole commit id.
+  - **The routes that make xbind dial a git host answer only their own
+    callers, and are bounded** ([protocol/imports.md §Routes that
+    dial](/docs/protocol/imports.md#routes-that-dial)). `GET
+    /imports/resolve` and **the existing `GET /git/remote-info`** refuse a
+    navigation, and a cookie session whose request isn't this workspace's
+    own page's fetch (`Sec-Fetch-Site: same-origin`): `403`, `refusal:
+    "not-a-page-request"`. A link on any web page could otherwise make a
+    signed-in person's xbind dial a host of its choosing. **A browser
+    that sends no Fetch Metadata (before 2023) can no longer use these two
+    look-ups with its cookie**; `bx`, the app, terminals and tile frames
+    (a credential of their own) are unaffected. Those two, `POST /imports`
+    and `POST /imports/attach` are counted per person (12 at once, one more
+    every 5 s, 2 at a time: `429` + `Retry-After`, `refusal:
+    "rate-limited"`, `retryAfter`) and share the update service's four git
+    conversations (`503`, `refusal: "busy"`, when none is free in 20 s).
 - **Imported tiles: a tile whose code comes from a git repository**
   (D288, [imported-tiles.md](/docs/imported-tiles.md)). `POST
   /api/xbin/imports {source, path?, owner?, follow?, policy?, dryRun?}`

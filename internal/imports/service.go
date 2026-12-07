@@ -572,6 +572,21 @@ func (s *Service) remote(ctx context.Context, f func() error) error {
 	return f()
 }
 
+// DialSlot takes one of the service's remote slots for a git conversation
+// the service doesn't make itself — a person's look at a source, an import's
+// first fetch — so that xbind as a whole talks to at most maxRemote
+// repositories at once, the checks and installs included. release gives it
+// back; an error is ctx's.
+func (s *Service) DialSlot(ctx context.Context) (release func(), err error) {
+	select {
+	case s.sem <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	var once sync.Once
+	return func() { once.Do(func() { <-s.sem }) }, nil
+}
+
 func (s *Service) heads(ctx context.Context, src gitsrc.Source) (h gitsrc.Heads, err error) {
 	err = s.remote(ctx, func() (e error) { h, e = s.cfg.Remote.Heads(ctx, src); return })
 	return h, err
