@@ -129,8 +129,8 @@ func (r *ImportRecord) checkImport() error {
 		return errors.New("following a branch needs its name")
 	case f.Kind == gitsrc.FollowPin && f.Name == "":
 		return errors.New("a pinned import needs the tag or commit it is pinned to")
-	case f.Kind == gitsrc.FollowTags && f.Name != "":
-		return errors.New("following version tags takes no name")
+	case f.Kind == gitsrc.FollowTags && (strings.Contains(f.Name, "*") || strings.HasPrefix(f.Name, "-")):
+		return fmt.Errorf("%q can't begin a version tag's name", f.Name) // (Name: the tags' prefix, "" the repository's own)
 	case f.Kind != gitsrc.FollowBranch && f.Kind != gitsrc.FollowPin && f.Kind != gitsrc.FollowTags:
 		return fmt.Errorf("an import follows a branch, version tags or a pin, not %q", f.Kind)
 	case !oneLine(f.Name, 1024):

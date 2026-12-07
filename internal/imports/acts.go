@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/gitsrc"
 	"github.com/xbin-dev/xbin/internal/util"
@@ -29,6 +30,10 @@ type UpdateRequest struct {
 	Expect   string
 	By       string
 	Reviewed bool // a person reviewed it: installed even where a person must decide
+	// Principal is the person who decided, when one did (deployments.
+	// ImportInstall.Principal): their right to manage the import is judged
+	// again where the swap commits. nil: xbind's own.
+	Principal *auth.Principal
 }
 
 // Update installs a version now, whatever the wait, the mode, a failure
@@ -51,7 +56,7 @@ func (s *Service) Update(ctx context.Context, tile string, r UpdateRequest) (int
 		return 0, s.item(tile), err
 	}
 	now := s.clock.Now()
-	o := deployments.ImportInstall{By: r.By, Reviewed: r.Reviewed}
+	o := deployments.ImportInstall{By: r.By, Reviewed: r.Reviewed, Principal: r.Principal}
 	if rollback {
 		o.Hold = &deployments.ImportHold{Commit: target.Commit, At: stamp(now).Format(time.RFC3339), By: r.By, Why: "rolled back"}
 	} else if it.Import.Hold != nil {
@@ -121,34 +126,44 @@ func (s *Service) resolve(ctx context.Context, it deployments.ImportedTile, to s
 		return Seen{}, false, refuse("up-to-date", "%s already runs %s.", it.Tile, Version(cur.Commit, cur.Tag))
 	}
 	// not among what was seen: look now
-	h, err := s.heads(ctx, rec.Source)
-	if err != nil {
-		return Seen{}, false, refuse("unreachable", "%s", sentence(remoteSentence(rec.Source, err)))
+	h, herr := s.heads(ctx, rec.Source)
+	if herr == nil {
+		now := s.clock.Now()
+		var ob Observation
+		_, st, _ = s.mutate(it.Tile, &rec, func(cur deployments.ImportedTile, st *State) bool {
+			*st, ob = Observe(cur.Import, *st, h, now)
+			return len(ob.Added) > 0 || len(ob.Dropped) > 0
+		})
+		for _, e := range ob.Added {
+			s.publish(it.Tile, OpAvailable, versionData(e.Commit, e.Tag, nil))
+		}
+		if e := find(st, to); e != nil {
+			return *e, false, nil
+		}
 	}
-	now := s.clock.Now()
-	var ob Observation
-	_, st, _ = s.mutate(it.Tile, &rec, func(cur deployments.ImportedTile, st *State) bool {
-		*st, ob = Observe(cur.Import, *st, h, now)
-		return len(ob.Added) > 0 || len(ob.Dropped) > 0
-	})
-	for _, e := range ob.Added {
-		s.publish(it.Tile, OpAvailable, versionData(e.Commit, e.Tag, nil))
-	}
-	if e := find(st, to); e != nil {
-		return *e, false, nil
+	unreachable := func() error {
+		return refuse("unreachable", "%s", sentence(remoteSentence(rec.Source, herr)))
 	}
 	if to == "" {
+		if herr != nil {
+			return Seen{}, false, unreachable()
+		}
 		return Seen{}, false, refuse("up-to-date", "%s already runs the newest version %s publishes (%s).", it.Tile, rec.Spec, Version(cur.Commit, cur.Tag))
 	}
-	for _, v := range h.Versions { // a version tag below the one it runs
-		if names(v.Commit, v.Tag, to) {
+	// A roll back names a version the tile ran before, and only one: the
+	// deploy log's. A commit the host would hand out by its id is no
+	// version — on some hosts a fork's commits are fetchable through the
+	// parent repository — and a version tag the tile never ran is installed
+	// by pinning it, which the repository is asked about first.
+	for _, v := range s.cfg.Plane.ImportRan(ctx, it.Tile) {
+		if v.Commit != cur.Commit && names(v.Commit, v.Tag, to) {
 			return Seen{Commit: v.Commit, Tag: v.Tag, Subject: v.Subject}, true, nil
 		}
 	}
-	if isCommit(to) {
-		return Seen{Commit: strings.ToLower(to)}, true, nil
+	if herr != nil {
+		return Seen{}, false, unreachable()
 	}
-	return Seen{}, false, refuse("unknown-version", "%s publishes no version %q this tile could run. Name a version tag, or a commit by its full id (the deploy log has them).", rec.Spec, cut(to, 60))
+	return Seen{}, false, refuse("unknown-version", "%s publishes no version %q that %s has seen or ran before. An update installs a version xbind saw it publish, a roll back one the tile ran (its deploy log lists them); to run another version, pin the tile to it.", rec.Spec, cut(to, 60), it.Tile)
 }
 
 // find is the entry of seen to names ("": the newest), or nil.
@@ -174,8 +189,6 @@ func names(commit, tag, to string) bool {
 	}
 	return len(to) >= 7 && isHex(to) && strings.HasPrefix(commit, strings.ToLower(to))
 }
-
-func isCommit(s string) bool { return (len(s) == 40 || len(s) == 64) && isHex(s) }
 
 func isHex(s string) bool {
 	for _, r := range strings.ToLower(s) {
@@ -227,6 +240,12 @@ func (s *Service) Resume(ctx context.Context, tile, by string) (Item, error) {
 // head installs at once, unless updates are held (spec §4.5). → the item,
 // and that install's deploy.
 func (s *Service) Settings(ctx context.Context, tile, by string, policy *deployments.ImportPolicy, follow *gitsrc.Follow) (Item, int64, error) {
+	return s.SettingsAs(ctx, tile, by, nil, policy, follow)
+}
+
+// SettingsAs is Settings by the person p (nil: xbind's own): the install a
+// changed follow starts is theirs, judged again where its swap commits.
+func (s *Service) SettingsAs(ctx context.Context, tile, by string, who *auth.Principal, policy *deployments.ImportPolicy, follow *gitsrc.Follow) (Item, int64, error) {
 	var pol deployments.ImportPolicy
 	if policy != nil {
 		var err error
@@ -298,13 +317,13 @@ func (s *Service) Settings(ctx context.Context, tile, by string, policy *deploym
 		st.Check.Last, st.Check.Error, st.Check.Failures = stamp(now), "", 0
 		st.Check.Next = time.Time{}
 		if cur.Import.Follow.Kind != gitsrc.FollowPin {
-			st.Check.Next = NextCheck(now, p.Every, s.ws, tile)
+			st.Check.Next = NextCheck(now, p.Every, s.WorkspaceID(), tile)
 		}
 		return true
 	})
 	s.publishChecked(it, ob)
 	if run != nil {
-		deploy, err = s.installClaimed(ctx, it, head, deployments.ImportInstall{By: by}, run)
+		deploy, err = s.installClaimed(ctx, it, head, deployments.ImportInstall{By: by, Principal: who}, run)
 	}
 	s.retell(tile)
 	s.Kick()
@@ -352,8 +371,7 @@ func (s *Service) Detach(ctx context.Context, tile, by string) error {
 	if err := s.cfg.Plane.DetachImport(ctx, tile, by); err != nil {
 		return err
 	}
-	s.Reset(tile)
-	s.publish(tile, OpDetached, map[string]any{"by": by})
+	s.Reset(tile) // the plane told us too (ImportGone), and published detached itself
 	return nil
 }
 

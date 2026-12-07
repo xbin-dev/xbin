@@ -53,7 +53,8 @@ type Config struct {
 type Service struct {
 	cfg   Config
 	store *Store
-	ws    string
+	wsMu  sync.Mutex
+	ws    string // WorkspaceID's; "" until it is first needed
 	clock Clock
 	log   *slog.Logger
 
@@ -154,13 +155,6 @@ func New(cfg Config) (*Service, error) {
 	s.cond = sync.NewCond(&s.mu)
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	s.ws = cfg.WorkspaceID
-	if s.ws == "" {
-		ws, err := s.store.workspaceSeed()
-		if err != nil {
-			return nil, err
-		}
-		s.ws = ws
-	}
 	return s, nil
 }
 
@@ -168,8 +162,24 @@ func New(cfg Config) (*Service, error) {
 // leftovers, backups).
 func (s *Service) Store() *Store { return s.store }
 
-// WorkspaceID is what spreads this workspace's checks (Offset).
-func (s *Service) WorkspaceID() string { return s.ws }
+// WorkspaceID is what spreads this workspace's checks (Offset): the id
+// the caller gave, else the seed kept beside the state files — made the
+// first time an import needs it, so a workspace that imports nothing gains
+// no file. A seed that can't be kept is tried again next time; meanwhile
+// the workspace's root spreads its checks.
+func (s *Service) WorkspaceID() string {
+	s.wsMu.Lock()
+	defer s.wsMu.Unlock()
+	if s.ws == "" {
+		ws, err := s.store.workspaceSeed()
+		if err != nil {
+			s.log.Warn("imports: the workspace's seed can't be kept; checks are spread by its path meanwhile", "err", err)
+			return s.cfg.Root
+		}
+		s.ws = ws
+	}
+	return s.ws
+}
 
 // Start runs the loop until Close.
 func (s *Service) Start() {
@@ -351,14 +361,14 @@ func (s *Service) scheduled(it deployments.ImportedTile, p Policy, now time.Time
 	if it.Import.Follow.Kind == gitsrc.FollowPin {
 		return st
 	}
-	if _, ok := saneNext(st, now, p.Every, s.ws, it.Tile); ok {
+	if _, ok := saneNext(st, now, p.Every, s.WorkspaceID(), it.Tile); ok {
 		return st
 	}
 	_, st, _ = s.mutate(it.Tile, &it.Import, func(_ deployments.ImportedTile, st *State) bool {
-		if _, ok := saneNext(*st, now, p.Every, s.ws, it.Tile); ok {
+		if _, ok := saneNext(*st, now, p.Every, s.WorkspaceID(), it.Tile); ok {
 			return false
 		}
-		st.Check.Next = NextCheck(now, p.Every, s.ws, it.Tile)
+		st.Check.Next = NextCheck(now, p.Every, s.WorkspaceID(), it.Tile)
 		return true
 	})
 	return st

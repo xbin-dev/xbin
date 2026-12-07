@@ -267,7 +267,7 @@ func (s *Server) apiComponents(w http.ResponseWriter, r *http.Request) {
 		if len(c.Manifest.Uses) > 0 {
 			ci.Uses = c.Manifest.Uses
 		}
-		ci.Deployments, ci.Import = s.primarySummary(c.Path), s.importSummary(c.Path)
+		ci.Deployments, ci.Import = s.primarySummary(c.Path), s.importSummary(p, c.Path)
 		ci.Backend = s.backendOf(c.Path)
 		partitionOf(&ci, c)
 		out = append(out, ci)
@@ -314,7 +314,7 @@ func (s *Server) apiComponent(w http.ResponseWriter, r *http.Request) {
 	if len(c.Manifest.Uses) > 0 {
 		ci.Uses = c.Manifest.Uses
 	}
-	ci.Deployments, ci.Import = s.primarySummary(c.Path), s.importSummary(c.Path)
+	ci.Deployments, ci.Import = s.primarySummary(c.Path), s.importSummary(auth.PrincipalOf(r), c.Path)
 	partitionOf(&ci, c)
 	WriteJSON(w, http.StatusOK, map[string]any{"component": ci, "apiDoc": s.apiDocOf(c.Path)})
 }

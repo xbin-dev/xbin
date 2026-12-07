@@ -417,6 +417,9 @@ func (b *Broker) restoreTileConfirmed(comp, version, confirm string) (restored, 
 		return restored{Manifest: m}, nil, err
 	}
 	r := restored{Manifest: m, SandboxesSkipped: b.restoreSandboxes(m)}
+	if b.ImportChecker != nil {
+		b.ImportChecker.Kick() // a record the restore put back may hold an import: its checks are scheduled now
+	}
 	if gone != nil {
 		why := gone.Error() + ": its source and terminal layer were restored, its data wasn't"
 		if errors.As(gone, new(erasedError)) {

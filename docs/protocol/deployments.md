@@ -533,7 +533,9 @@ it (no `from`, `from: "work-tree"`, `attach: true`), and a deploy, reload
 now, resume or attach that would run it, answer 409 with the same `refusal`;
 `workTree.changed` is absent. A deploy that puts a commit of the repository
 on `main` is in the deploy log with `how: "import"` and `feed: "import"`,
-`by` the person who asked for it or `xbind`. An xbind that predates
+`by` the person who asked for it or `xbind`, and `import: {commit, tag?,
+subject?}` — the repository's commit it installed, while its checkpoint is
+kept: what a roll back names ([protocol/imports.md](/docs/protocol/imports.md)). An xbind that predates
 imported tiles keeps `import` as a field it doesn't know and treats the
 tile as any tile whose `main` is pinned.
 

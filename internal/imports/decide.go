@@ -18,7 +18,6 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/gitsrc"
-	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // sourceKey names what an import's observations are of.
@@ -49,7 +48,7 @@ func newer(rec deployments.ImportRecord, seen []Seen) []Seen {
 	var out []Seen
 	if rec.Follow.Kind == gitsrc.FollowTags && cur.Tag != "" {
 		for _, e := range seen {
-			if e.Commit != cur.Commit && e.Tag != "" && tagLess(cur.Tag, e.Tag) {
+			if e.Commit != cur.Commit && e.Tag != "" && gitsrc.TagLess(rec.Follow.Name, cur.Tag, e.Tag) {
 				out = append(out, e)
 			}
 		}
@@ -68,21 +67,6 @@ func newer(rec deployments.ImportRecord, seen []Seen) []Seen {
 		}
 	}
 	return out
-}
-
-// tagLess orders version tags; a folder's own tags ("calendar/v1.2") by
-// their version.
-func tagLess(a, b string) bool {
-	return util.VersionLess(tagVersion(a), tagVersion(b))
-}
-
-func tagVersion(tag string) string {
-	for i := len(tag) - 1; i >= 0; i-- {
-		if tag[i] == '/' {
-			return tag[i+1:]
-		}
-	}
-	return tag
 }
 
 // Observation is what a check changed in seen.
@@ -120,6 +104,10 @@ func Observe(rec deployments.ImportRecord, st State, h gitsrc.Heads, now time.Ti
 		st.Seen = append(st.Seen, e)
 		ob.Added = append(ob.Added, e)
 	case gitsrc.FollowTags:
+		// tags are read as gitsrc reads them, of the follow's prefix
+		// ("calendar-v1.2.0", "tiles/calendar/v1.3.0"; "" the repository's own)
+		prefix := rec.Follow.Name
+		tagLess := func(a, b string) bool { return gitsrc.TagLess(prefix, a, b) }
 		best := map[string]gitsrc.Version{} // commit → the highest version tag naming it
 		for _, v := range h.Versions {
 			if b, ok := best[v.Commit]; v.Commit != "" && (!ok || tagLess(b.Tag, v.Tag)) {
@@ -141,7 +129,7 @@ func Observe(rec deployments.ImportRecord, st State, h gitsrc.Heads, now time.Ti
 		}
 		st.Seen = kept
 		for _, v := range h.Versions {
-			if v = best[v.Commit]; v.Commit == "" || !tagNewer(rec.Current, v) || indexOf(st.Seen, v.Commit) >= 0 {
+			if v = best[v.Commit]; v.Commit == "" || !tagNewer(prefix, rec.Current, v) || indexOf(st.Seen, v.Commit) >= 0 {
 				continue
 			}
 			e := Seen{Commit: v.Commit, Tag: v.Tag, Seen: now, Subject: v.Subject}
@@ -162,13 +150,13 @@ func Observe(rec deployments.ImportRecord, st State, h gitsrc.Heads, now time.Ti
 	return st, ob
 }
 
-// tagNewer: v is a version tag above the one the tile runs (any other
-// commit when the tile runs no tag).
-func tagNewer(cur deployments.ImportVersion, v gitsrc.Version) bool {
+// tagNewer: v is a version tag of prefix above the one the tile runs (any
+// other commit when the tile runs no tag).
+func tagNewer(prefix string, cur deployments.ImportVersion, v gitsrc.Version) bool {
 	if v.Commit == cur.Commit || v.Tag == "" {
 		return false
 	}
-	return cur.Tag == "" || tagLess(cur.Tag, v.Tag)
+	return cur.Tag == "" || gitsrc.TagLess(prefix, cur.Tag, v.Tag)
 }
 
 func indexOf(seen []Seen, commit string) int {

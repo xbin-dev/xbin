@@ -61,7 +61,11 @@ required). JSON text frames:
          "what":["liveReload","deployments"]}}       //   ("import": an imported tile's import moved)
 {"type":"imports","component":"apps/thing",          // an imported tile (protocol/imports.md): to its
  "data":{"op":"imported","by":"user:ana","deploy":1, //   write audience; the rest of its readers get
-         "version":{"commit":"…","subject":"…"}}}    //   {op, source, version} alone
+         "version":{"commit":"…","subject":"…"}}}    //   {op, source, version} alone, for imported,
+                                                      //   updated, settings, detached; ops: imported,
+                                                      //   checked, available, installing, updated,
+                                                      //   failed, review, held, resumed, settings,
+                                                      //   detached
 {"type":"deployments","component":"apps/thing",      // a deploy attempt's result or phase
  "data":{"op":"deploy","id":43,"deployment":"main","how":"reload-now","checkpoint":"c:3f2a1c9",
          "result":"running","phase":"build","by":"user:ana","session":"<id>"}}

@@ -1,9 +1,9 @@
 package broker
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -13,14 +13,17 @@ import (
 	"github.com/xbin-dev/xbin/internal/delegation"
 	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/gitsrc"
+	"github.com/xbin-dev/xbin/internal/imports"
 )
 
-// The import plane is built beside this (the records, the checker, the
-// routes): fakeImports stands for its records, and importWorld registers
-// stand-ins for POST /imports, …/update and …/settings that keep each call
-// — who made it, what it sent — and answer as the routes will. The
-// end-to-end test against the real routes is the integration's
-// (notes-E.md): there, these stubs give way to them.
+// The import lines are applied through the real routes (POST /imports,
+// /imports/update, /imports/settings), each judged by the plane's gate:
+// importLinePlane is the real plane for creating a tile and stands in for
+// apps/x and apps/pu, the imports fakeImports describes (their records,
+// who manages them); the update service is lineActs, which keeps each act
+// it is asked — who asked, what for — and answers as the service does. A
+// tile the import line creates is made by the real plane from a source of
+// local repositories (fakeSource), and that creation is kept as a call too.
 
 const (
 	impC0 = "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a" // v1.1.0, ran before
@@ -59,7 +62,7 @@ func (f *fakeImports) MayManageImport(p auth.Principal, tile string) error {
 	if f.managers[p.UserID+" "+tile] {
 		return nil
 	}
-	return errors.New("only " + tile + "'s managers change its import: its owner and the workspace's admins")
+	return &deployments.Error{Status: http.StatusForbidden, Kind: deployments.KindAuthority, Msg: "only " + tile + "'s managers change its import: its owner and the workspace's admins"}
 }
 
 func (f *fakeImports) set(fn func(f *fakeImports)) {
@@ -68,7 +71,8 @@ func (f *fakeImports) set(fn func(f *fakeImports)) {
 	fn(f)
 }
 
-// importCall is one call a stand-in route took.
+// importCall is one act a route made: the route, who asked, what for (as
+// the route's body names it).
 type importCall struct {
 	Path string
 	P    auth.Principal
@@ -78,7 +82,7 @@ type importCall struct {
 type importRoutes struct {
 	mu    sync.Mutex
 	calls []importCall
-	fail  string // the next call answers 502 with this error
+	fail  string // the next act fails with this, as a repository that can't be reached
 }
 
 func (r *importRoutes) taken() []importCall {
@@ -87,9 +91,130 @@ func (r *importRoutes) taken() []importCall {
 	return append([]importCall(nil), r.calls...)
 }
 
+// took keeps one act and answers the error it must fail with ("" none).
+func (r *importRoutes) took(path string, p auth.Principal, body map[string]any) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.calls = append(r.calls, importCall{Path: path, P: p, Body: body})
+	fail := r.fail
+	r.fail = ""
+	return fail
+}
+
+// importLinePlane is the real plane, standing in for the imports f knows.
+type importLinePlane struct {
+	ImportPlane
+	f      *fakeImports
+	routes *importRoutes
+	users  func(tile string) string // the owner store's word
+}
+
+func (pl importLinePlane) known(tile string) bool { _, ok := pl.f.ImportOf(tile); return ok }
+
+func (pl importLinePlane) ImportOf(tile string) (deployments.ImportedTile, bool) {
+	if it, ok := pl.f.ImportOf(tile); ok {
+		return it, true
+	}
+	return pl.ImportPlane.ImportOf(tile)
+}
+
+func (pl importLinePlane) MayManageImport(p auth.Principal, tile string) error {
+	if pl.known(tile) {
+		return pl.f.MayManageImport(p, tile)
+	}
+	return pl.ImportPlane.MayManageImport(p, tile)
+}
+
+func (pl importLinePlane) ImportCans(p auth.Principal, tile string) (bool, bool) {
+	if pl.known(tile) {
+		ok := pl.f.MayManageImport(p, tile) == nil
+		return ok, ok
+	}
+	return pl.ImportPlane.ImportCans(p, tile)
+}
+
+// CreateImport is the real one's, kept as the call POST /imports made.
+func (pl importLinePlane) CreateImport(ctx context.Context, n deployments.NewImport) (*deployments.CreatedImport, error) {
+	c, err := pl.ImportPlane.CreateImport(ctx, n)
+	if err == nil {
+		pl.routes.took("/imports", auth.Principal{UserID: strings.TrimPrefix(n.By, "user:"), Via: n.Via},
+			map[string]any{"source": n.Source.Spec, "path": n.Tile, "owner": pl.users(n.Tile),
+				"follow": map[string]any{"kind": n.Source.Follow.Kind, "name": n.Source.Follow.Name}})
+	}
+	return c, err
+}
+
+// lineActs is the update service as the routes ask it.
+type lineActs struct {
+	f      *fakeImports
+	routes *importRoutes
+}
+
+func (a lineActs) fail(text string) error {
+	if text == "" {
+		return nil
+	}
+	return &imports.ActError{Refusal: "unreachable", Text: text}
+}
+
+func (a lineActs) item(tile string) imports.Item {
+	it, _ := a.f.ImportOf(tile)
+	return imports.Item{Tile: tile, Import: it.Import}
+}
+
+func (a lineActs) Update(_ context.Context, tile string, r imports.UpdateRequest) (int64, imports.Item, error) {
+	p := auth.Principal{}
+	if r.Principal != nil {
+		p = *r.Principal
+	}
+	if err := a.fail(a.routes.took("/imports/update", p, map[string]any{"tile": tile, "to": r.To, "expect": r.Expect})); err != nil {
+		return 0, a.item(tile), err
+	}
+	return 12, a.item(tile), nil
+}
+
+func (a lineActs) SettingsAs(_ context.Context, tile, _ string, who *auth.Principal, policy *deployments.ImportPolicy, follow *gitsrc.Follow) (imports.Item, int64, error) {
+	body := map[string]any{"tile": tile}
+	if policy != nil {
+		body["policy"] = map[string]any{"mode": policy.Mode, "wait": policy.Wait}
+	}
+	if follow != nil {
+		body["follow"] = map[string]any{"kind": follow.Kind, "name": follow.Name}
+	}
+	return a.item(tile), 0, a.fail(a.routes.took("/imports/settings", *who, body))
+}
+
+func (a lineActs) Hold(ctx context.Context, tile, by, _ string) (imports.Item, error) {
+	return a.item(tile), a.fail(a.routes.took("/imports/settings", byPrincipal(ctx, by), map[string]any{"tile": tile, "hold": true}))
+}
+
+func (a lineActs) Resume(ctx context.Context, tile, by string) (imports.Item, error) {
+	return a.item(tile), a.fail(a.routes.took("/imports/settings", byPrincipal(ctx, by), map[string]any{"tile": tile, "hold": false}))
+}
+
+// byPrincipal is who asked for a hold: the request's principal, whose ref
+// the route passed as by.
+func byPrincipal(ctx context.Context, by string) auth.Principal {
+	if p := auth.PrincipalOf((&http.Request{}).WithContext(ctx)); p.UserID != "" || p.Owner {
+		return p
+	}
+	return auth.Principal{UserID: strings.TrimPrefix(by, "user:")}
+}
+
+func (a lineActs) Check(_ context.Context, tile string, _ bool) (imports.Item, int64, error) {
+	return a.item(tile), 0, nil
+}
+func (a lineActs) Fetch(context.Context, string, string) (string, error) { return "", nil }
+func (a lineActs) Detach(context.Context, string, string) error          { return nil }
+func (a lineActs) Item(tile string) (imports.Item, bool)                 { return a.item(tile), true }
+func (a lineActs) Defaults() imports.PolicyWire                          { return imports.PolicyWire{} }
+func (a lineActs) Kick()                                                 {}
+
 // importWorld is accessWorld with apps/x (alice's) imported, following
 // branch main at v1.2.0 with v1.3.0 seen, and apps/pu (the workspace's)
-// imported pinned to v2.0.0; alice and bob manage apps/x, bob apps/pu.
+// imported pinned to v2.0.0; alice and bob manage apps/x, bob apps/pu. The
+// repository github.com/acme/tiles holds a calendar tile in its folder
+// calendar, which uses apps/pg.
 func importWorld(t *testing.T) (*csWorld, *fakeImports, *importRoutes) {
 	t.Helper()
 	w := accessWorld(t)
@@ -109,34 +234,14 @@ func importWorld(t *testing.T) (*csWorld, *fakeImports, *importRoutes) {
 	}
 	w.b.SetImportFacts(f)
 	routes := &importRoutes{}
-	stub := func(answer func(body map[string]any) any) http.HandlerFunc {
-		return func(rw http.ResponseWriter, r *http.Request) {
-			raw, _ := io.ReadAll(r.Body)
-			var body map[string]any
-			_ = json.Unmarshal(raw, &body)
-			routes.mu.Lock()
-			routes.calls = append(routes.calls, importCall{Path: r.URL.Path, P: auth.PrincipalOf(r), Body: body})
-			fail := routes.fail
-			routes.fail = ""
-			routes.mu.Unlock()
-			if fail != "" {
-				rw.Header().Set("Content-Type", "application/json")
-				rw.WriteHeader(http.StatusBadGateway)
-				_ = json.NewEncoder(rw).Encode(map[string]string{"error": fail})
-				return
-			}
-			rw.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(rw).Encode(answer(body))
-		}
-	}
-	w.srv.RegisterAPI("POST /imports", stub(func(b map[string]any) any {
-		return map[string]any{"path": b["path"], "import": map[string]any{"spec": b["source"]}, "notes": []string{},
-			"pendingGrants": []map[string]string{{"from": b["path"].(string), "target": "apps/pg", "role": "reader"}}}
-	}))
-	w.srv.RegisterAPI("POST /imports/update", stub(func(b map[string]any) any {
-		return map[string]any{"deploy": 12, "item": map[string]any{"tile": b["tile"]}}
-	}))
-	w.srv.RegisterAPI("POST /imports/settings", stub(func(b map[string]any) any { return map[string]any{"tile": b["tile"]} }))
+	src := ensureImports(t, w.b)
+	src.add("github.com/acme/tiles/calendar", "calendar", map[string]string{
+		"calendar/xbin.json": `{"title":"Calendar","uses":[{"target":"apps/pg","role":"reader"}]}`, "calendar/index.html": "<h1>cal</h1>\n"})
+	dp := w.b.ImportPlane.(*deployments.Plane)
+	w.b.DeploymentHooks = DeploymentHooks{ResetDeploymentState: dp.ResetDeploymentState, SetAsideDeploymentState: dp.SetAsideDeploymentState,
+		DeploymentLeftovers: dp.DeploymentLeftovers, RewriteDeploymentOwner: dp.RewriteDeploymentOwner, DeploymentSummary: dp.PrimarySummary}
+	w.b.ImportPlane = importLinePlane{ImportPlane: dp, f: f, routes: routes, users: w.b.Users.Owner}
+	w.b.SetImportService(lineActs{f: f, routes: routes})
 	return w, f, routes
 }
 

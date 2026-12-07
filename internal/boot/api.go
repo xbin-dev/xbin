@@ -340,8 +340,25 @@ func (rd runtimeReads) tileStatus(w http.ResponseWriter, r *http.Request) {
 	if record && rd.audience(p, comp) == deployments.AudienceWrite {
 		out["deployments"] = rd.statusSummary(r.Context(), comp)
 	}
+	if brief, ok := rd.importBrief(p, comp); ok { // an imported tile (D288): its source and the version main runs
+		out["import"] = brief
+	}
 	rd.parts.status(p, comp, out) // a person's partition reads its own (partitionstatus.go)
 	server.WriteJSON(w, http.StatusOK, out)
+}
+
+// importBrief is /tile-status's word on an imported tile, as /components
+// says it: the source and the version main runs, and whether updates are
+// held for its write audience alone.
+func (rd runtimeReads) importBrief(p auth.Principal, tile string) (deployments.ImportBrief, bool) {
+	if rd.dp == nil {
+		return deployments.ImportBrief{}, false
+	}
+	brief, ok := rd.dp.ImportSummary(tile)
+	if ok && rd.audience(p, tile) != deployments.AudienceWrite {
+		brief.Held = false
+	}
+	return brief, ok
 }
 
 // statusTarget is the deployment /tile-status reports on tile (11-contract

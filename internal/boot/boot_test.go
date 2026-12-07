@@ -79,6 +79,8 @@ func TestStepsOrder(t *testing.T) {
 		{"workspace", "isolation"},         // the definitions pin their bases before isolation's GC
 		{"server", "go-build-versions"},    // the upgrade check's routes are mounted before it runs
 		{"always-on", "go-build-versions"}, // and the boot's own builds go first
+		{"server", "imported-tiles"},       // the update service's first pass may install: the runner, the routes and the push plane are there
+		{"broker", "imported-tiles"},
 	} {
 		if idx(e[0]) >= idx(e[1]) {
 			t.Errorf("step %q must run before %q", e[0], e[1])

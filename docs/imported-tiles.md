@@ -19,6 +19,10 @@ an ordinary tile you edit here. An imported tile stays the repository's.
 | **source** | the repository's address, the folder in it, and what the import follows |
 | **follows** | a branch, the repository's **version tags** (the highest `v1.2.3`-style tag), or one **pinned** tag or commit |
 | **version** | one commit of the source; shown as its tag when it has one, else the commit's first seven digits |
+| **update** | moving `main` to a newer version |
+| **check** | asking the repository what it publishes now |
+| **wait** | how long a version must have been seen before it is installed by itself |
+| **held** | updates are stopped at a version until someone resumes them |
 
 ## What you get
 
@@ -54,8 +58,19 @@ What you type is the **source**, in one of these forms:
 
 What follows the `@` decides what the import follows: a branch follows that
 branch; a tag, or a commit, pins it there; `@latest` follows the
-repository's version tags. Without an `@` it follows the repository's
-default branch.
+repository's version tags, and `@calendar-v*` the version tags with that
+prefix. **Without an `@` it follows the version tags when the repository
+has any for that folder, else its default branch** — a release is a tag,
+so a CI pipeline can run on the branch and nothing is installed until a
+release is tagged.
+
+A version tag is a prefix followed by `v1`, `v1.2` or `v1.2.3` (the `v`
+may be left out; no `-rc1` or other suffix). For a folder, xbind looks for
+the tile's own releases first, in the forms the common release tools write
+them — for the folder `tiles/calendar`: `tiles/calendar/v1.2.0` (Go's),
+`calendar/v1.2.0`, `calendar-v1.2.0` (release-please), `calendar@1.2.0`
+(changesets) — and then the repository's own `v1.2.0`. Another tile's
+releases in the same repository are never versions of this one.
 
 Look first, then import:
 
@@ -76,14 +91,21 @@ curl -s -H "Authorization: Bearer $XBIN_TOKEN" -X POST "$XBIN_URL/api/xbin/impor
 - **`path`** is where the tile goes; left out, it is `apps/<the folder's or
   the repository's name>`, numbered when that is taken.
 - **`follow`** chooses what it follows when the source's text doesn't:
-  `{"kind":"branch","name":"main"}`, `{"kind":"tags"}` or
-  `{"kind":"pin","name":"v1.2.0"}`.
+  `{"kind":"branch","name":"main"}`, `{"kind":"tags"}` (the version tags,
+  their prefix found as above), `{"kind":"tags","name":"calendar-"}` (those
+  with that prefix) or `{"kind":"pin","name":"v1.2.0"}`.
+- **`policy`** sets the tile's own updates (below); left out, the
+  workspace's apply.
 - The answer names the tile's `path`, its `import`, the grants waiting for
   approval, and the id of its first deploy. A tile with a backend is built
   and started by that deploy; watch it in the deploy log (`GET
   /api/xbin/deployments/log?tile=<tile>`, where it reads `how: "import"`).
 - An import that is refused leaves nothing behind: no directory, no record,
   no stored code.
+
+With `bx`, in a terminal: `bx import github.com/acme/tiles/calendar` (it
+shows what it would create and asks), `bx import ls`, `bx import status
+apps/calendar` ([bx.md](/docs/bx.md)).
 
 ## What must be at the folder
 
@@ -132,6 +154,89 @@ The answer is a `409` whose `refusal` is `imported`, for a dry run too, and
 Nothing can be deployed from the tile's own directory while it is empty:
 adding a deployment from the work tree, or pointing live reload at one,
 answers `409`.
+
+## Updates
+
+xbind keeps an imported tile up to date with its repository. This section
+is for the people who run the workspace and the tile; the routes are in
+[protocol/imports.md](/docs/protocol/imports.md).
+
+**Checking.** Once a day, xbind asks each imported tile's repository what
+it publishes now — one short question, nothing is downloaded. Each tile is
+asked at a time of day of its own, so a workspace's tiles, and the
+workspaces that import from one repository, don't all ask at once. A
+person with write access can ask at once: **Check for updates** in the
+tile's Deploy panel, or `bx import check`. A pinned tile is never checked
+by itself (it never updates); a person's check tells what newer version
+tags exist. When the repository can't be reached, xbind tries again in an
+hour, then in four, then at the usual time, and says why on the tile.
+
+**The wait, and its clock.** A newer version is installed once this
+workspace has known of it for the tile's **wait** — none by default, or
+one day, three days, a week. The wait counts from when xbind first saw the
+version, never from the date written in the commit (whoever made the
+commit wrote that date). With a daily check and a one-day wait, a version
+is installed between one and two days after it was published: time for
+someone to notice a bad release and take it back first. Restarting xbind
+doesn't restart the wait.
+
+**What is never installed by itself:**
+
+- a version the repository no longer publishes: a branch reset past it, a
+  tag deleted or moved. It is dropped, and the next newer one is tried;
+- a version whose install failed (its backend didn't build, or it didn't
+  start): `main` keeps running what it ran, and nothing is tried again for
+  that version until a person does, or a newer version comes;
+- a version that needs a person: it would switch the tile's partition
+  mode, it isn't a tile any more, its `xbin.json` doesn't parse, or it
+  uses something that doesn't exist in this workspace. New uses that are
+  merely not granted yet don't stop an update: they wait for approval as
+  for any tile;
+- anything, while updates are **held**, or in mode **notify**.
+
+**Modes.** **Install by themselves** (`auto`, the default): xbind installs
+a version once its wait is over. **Tell tile managers** (`notify`): they
+are told of each new version and install it themselves. Each tile can
+have its own mode and wait; the workspace's apply otherwise, and a
+workspace admin sets those, with how often tiles are checked (every 24
+hours by default, at least every hour; at most every 30 days), in the
+admin console's Imported tiles section or `PUT
+/api/xbin/workspace-settings {"imports": {"mode": "auto", "wait": "24h",
+"every": "24h"}}`.
+
+**What tile managers can do** — the tile's owner, its organisation's
+admins and workspace admins, in their own session:
+
+- **Update now**: install the newest version seen (or one they name),
+  whatever the wait and the mode — also a version that failed or needs a
+  person;
+- **Roll back** to a version the tile ran before (its deploy log lists
+  them). Updates are then **held** there until someone resumes them. A
+  roll back can name only a version this tile ran: a commit the repository
+  never published as a version, even one its host would hand out, is
+  refused;
+- **Hold** and **Resume** updates;
+- change the tile's **mode**, **wait** and what it **follows** (a branch,
+  the version tags, or a pin). A new choice is checked with the repository
+  at once, and its version installs at once unless updates are held;
+- **Stop following** the repository (below).
+
+Someone with write access sees all of this and can check; someone who can
+only read the tile sees where its code comes from and the version it runs.
+
+**What people are told.** Nothing, for an update that goes through by
+itself: the deploy log has it (`how: "import"`, by `xbind`). The tile's
+managers get an alert — in every shell, beside the tile — and one push
+notice to their devices when an update waits for them (mode notify, or a
+version that needs a person), when an update failed, or when the last
+three checks couldn't reach the repository. The alert goes when the
+reason does. Nobody else is told, and nothing tells someone who can't read
+the tile which repository it comes from.
+
+**Stop following.** The tile keeps running the version it runs and stops
+updating: it becomes a tile like any other whose `main` is pinned, and the
+lock is gone. Resume live reload on `main` to make it a plain tile again.
+To follow the repository again, import it again.
 
 ## Credentials
 

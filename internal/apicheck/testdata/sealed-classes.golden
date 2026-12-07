@@ -297,6 +297,11 @@ POST /grants	refused	body.from body.target
 POST /impersonate	no-tile
 POST /impersonate/stop	no-tile
 POST /imports	refused	body.path
+POST /imports/check	refused	body.tile
+POST /imports/detach	refused	body.tile
+POST /imports/fetch	refused	body.tile
+POST /imports/settings	refused	body.tile
+POST /imports/update	refused	body.tile
 POST /invite/check	no-tile
 POST /invite/redeem	no-tile
 POST /lifecycle	handled

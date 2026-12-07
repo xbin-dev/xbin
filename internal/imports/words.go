@@ -83,6 +83,18 @@ func followWords(f gitsrc.Follow) string {
 	return f.Kind
 }
 
+// deploySentence is a failed deploy's text as it completes "didn't go
+// through: …": the deploy log keeps an error's first line, and a build's is
+// only its heading ("build failed:", the compiler's output below it), so it
+// is said in words; any other first line as it is, a dangling colon off.
+func deploySentence(text string) string {
+	line := firstLine(text)
+	if strings.HasPrefix(line, "build failed") {
+		return "the backend didn't build"
+	}
+	return strings.TrimSuffix(strings.TrimSpace(line), ":")
+}
+
 // planeSentence is the plane's error as people read it: its first line.
 func planeSentence(err error) string {
 	return firstLine(hostless(err).Error())

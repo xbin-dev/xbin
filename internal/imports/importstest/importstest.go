@@ -379,6 +379,7 @@ type Plane struct {
 	events   []Event
 	recorded []string
 	lists    int
+	ran      map[string][]gitsrc.Version // newest first: what ImportRan answers
 }
 
 // Install is one InstallImport.
@@ -401,7 +402,7 @@ type Event struct {
 
 // NewPlane is a plane with no imports.
 func NewPlane(c *Clock) *Plane {
-	return &Plane{clock: c, recs: map[string]*deployments.ImportedTile{}, deploys: map[int64]Install{}}
+	return &Plane{clock: c, recs: map[string]*deployments.ImportedTile{}, deploys: map[int64]Install{}, ran: map[string][]gitsrc.Version{}}
 }
 
 // Add makes tile an imported tile with rec.
@@ -409,6 +410,7 @@ func (p *Plane) Add(tile string, rec deployments.ImportRecord) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.recs[tile] = &deployments.ImportedTile{Tile: tile, Seq: 1, Import: rec}
+	p.ran[tile] = []gitsrc.Version{rec.Current.Version}
 }
 
 // Record is tile's import record.
@@ -533,6 +535,7 @@ func (p *Plane) WaitImport(ctx context.Context, tile string, deploy int64) (bool
 		return false, "the tile is gone", nil
 	}
 	it.Import.Current = deployments.ImportVersion{Version: in.Version, At: p.clock.Now().UTC().Format(time.RFC3339), By: in.Opts.By}
+	p.ran[tile] = append([]gitsrc.Version{in.Version}, p.ran[tile]...)
 	if in.Opts.Hold != nil {
 		h := *in.Opts.Hold
 		it.Import.Hold = &h
@@ -541,6 +544,15 @@ func (p *Plane) WaitImport(ctx context.Context, tile string, deploy int64) (bool
 	}
 	it.Seq++
 	return true, "", nil
+}
+
+// ImportRan is every version installed on tile, newest first, the one it
+// was added with last (a version may be there twice; the real plane's
+// deploy log names each once).
+func (p *Plane) ImportRan(ctx context.Context, tile string) []gitsrc.Version {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.ran[tile])
 }
 
 func (p *Plane) RecordImportVersion(ctx context.Context, tile string, f gitsrc.Fetched, st gitsrc.Stage) (string, error) {
@@ -578,6 +590,8 @@ func (p *Plane) DetachImport(ctx context.Context, tile, by string) error {
 		return fmt.Errorf("%s isn't an imported tile", tile)
 	}
 	delete(p.recs, tile)
+	// as the real plane does: it publishes detached itself
+	p.events = append(p.events, Event{Tile: tile, Op: "detached", Data: map[string]any{"by": by}, At: p.clock.Now()})
 	return nil
 }
 

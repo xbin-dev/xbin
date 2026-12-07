@@ -361,14 +361,19 @@ var partitionClasses = map[string]PartitionClass{
 	"GET /builtins/updates":           PartitionNeutral,
 
 	// ---- tile creation and a tile's life ----
-	"POST /create":          GlobalOnlyRefused,
-	"POST /clone":           GlobalOnlyRefused,
-	"POST /git/import":      GlobalOnlyRefused,
-	"POST /imports":         GlobalOnlyRefused,
-	"POST /templates/new":   GlobalOnlyRefused,
-	"POST /builtins/import": GlobalOnlyRefused,
-	"POST /builtins/update": GlobalOnlyRefused,
-	"POST /lifecycle":       GlobalOnlyRefused,
+	"POST /create":           GlobalOnlyRefused,
+	"POST /clone":            GlobalOnlyRefused,
+	"POST /git/import":       GlobalOnlyRefused,
+	"POST /imports":          GlobalOnlyRefused,
+	"POST /imports/check":    GlobalOnlyRefused, // an imported tile's acts (D289): its code is one for every partition
+	"POST /imports/update":   GlobalOnlyRefused,
+	"POST /imports/fetch":    GlobalOnlyRefused,
+	"POST /imports/settings": GlobalOnlyRefused,
+	"POST /imports/detach":   GlobalOnlyRefused,
+	"POST /templates/new":    GlobalOnlyRefused,
+	"POST /builtins/import":  GlobalOnlyRefused,
+	"POST /builtins/update":  GlobalOnlyRefused,
+	"POST /lifecycle":        GlobalOnlyRefused,
 
 	// ---- grants, bindings, ownership and access ----
 	"GET /grants":                   PartitionNeutral,

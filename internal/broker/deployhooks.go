@@ -167,6 +167,13 @@ var _ server.ImportSummaryPolicy = brokerPolicy{}
 
 func (p brokerPolicy) ImportSummary(tile string) *server.ImportInfo { return p.b.importInfo(tile) }
 
+// brokerPolicy judges a person's agent's dry run of POST /imports/check (D291, importacts.go).
+var _ server.ImportCheckJudge = brokerPolicy{}
+
+func (p brokerPolicy) JudgeImportCheck(pr auth.Principal, tile string) error {
+	return p.b.JudgeImportCheck(pr, tile)
+}
+
 // brokerPolicy names every deployment of a tile, so origins mode maps each
 // deployment's origin label back to (tile, deployment) (WP-38).
 var _ server.DeploymentNamesPolicy = brokerPolicy{}

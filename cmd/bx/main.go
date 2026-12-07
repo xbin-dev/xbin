@@ -185,7 +185,7 @@ func usage() {
                                         drive a coding agent in a tile's sandbox
   bx cron ls                            scheduled jobs
   bx doctor | bx fix assets <tile> [--write]   workspace problems | absolute /c/ URLs → relative
-`+nativeUsage+previewUsage+chromeUsage+policiesUsage+partitionUsage+settingsUsage+deployUsage+limitsUsage+tileNamesUsage+appUsage+llmUsage)
+`+nativeUsage+previewUsage+chromeUsage+policiesUsage+partitionUsage+settingsUsage+deployUsage+limitsUsage+tileNamesUsage+appUsage+llmUsage+importUsage)
 	os.Exit(2)
 }
 
@@ -330,6 +330,7 @@ type compInfo struct {
 	Roles       map[string]string `json:"roles"`
 	Deps        []string          `json:"deps"`
 	ManifestErr string            `json:"manifestError"`
+	Import      *importBrief      `json:"import"` // an imported tile's source and version (import.go)
 }
 
 func components() ([]compInfo, error) {
@@ -362,6 +363,7 @@ func cmdLs() error {
 		if c.ManifestErr != "" {
 			flags += " MANIFEST-ERROR"
 		}
+		flags += c.Import.words() // "" for a tile that isn't imported
 		fmt.Printf("%-40s %-8s%s\n", c.Path, rt, flags)
 	}
 	return nil

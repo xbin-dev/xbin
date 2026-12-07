@@ -176,7 +176,8 @@ func (st *State) serve(ctx context.Context) error {
 		// SIGKILL has kept them; with no entry, a session that was cut off is one nothing can resume (D271)
 		st.Term.FlushAgents()
 	}
-	st.stopWatch() // then: a save's batch would otherwise rebuild what StopAll stops, or write after it
+	st.stopImports() // imported tiles' checks and fetches end, before anything an install uses stops (imports.go)
+	st.stopWatch()   // then: a save's batch would otherwise rebuild what StopAll stops, or write after it
 
 	run.GoVersions.Stop() // the D166 check's lists end with xbind; a first pass resumes on the next boot
 	run.StopAll()

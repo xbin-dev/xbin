@@ -95,12 +95,14 @@ type ImportHooks struct {
 	ImportPlane   ImportPlane
 	ImportSource  ImportSource
 	ImportChecker ImportChecker
+	ImportActs    ImportActs // the acts on an import (importacts.go); SetImportService installs it with ImportChecker
 }
 
 func (b *Broker) registerImports(srv *server.Server) {
 	srv.RegisterAPI("GET /imports/resolve", b.apiImportsResolve)
 	srv.RegisterAPI("POST /imports", b.apiImportsCreate)
 	srv.RegisterAPI("GET /imports", b.apiImportsList)
+	b.registerImportActs(srv)
 }
 
 // The built-in update policy, when no checker says the workspace's.
@@ -188,11 +190,13 @@ func followRef(f *gitsrc.Follow) (string, error) {
 	case f == nil || f.Kind == "" && f.Name == "":
 		return "", nil
 	case f.Kind == gitsrc.FollowTags && f.Name == "":
-		return "latest", nil
+		return "latest", nil // the version tags, their prefix detected
+	case f.Kind == gitsrc.FollowTags:
+		return f.Name + "*", nil // the version tags of that prefix: calendar-v1.2.0 for "calendar-"
 	case (f.Kind == gitsrc.FollowBranch || f.Kind == gitsrc.FollowPin) && f.Name != "":
 		return f.Name, nil
 	}
-	return "", errors.New(`follow is {"kind":"branch","name":"<branch>"}, {"kind":"tags"} or {"kind":"pin","name":"<tag or commit>"}`)
+	return "", errors.New(`follow is {"kind":"branch","name":"<branch>"}, {"kind":"tags","name"?:"<tags' prefix>"} or {"kind":"pin","name":"<tag or commit>"}`)
 }
 
 // stageTile is what the folder a fetch left in a stage declares, read with
@@ -315,9 +319,11 @@ func missingUsesMsg(targets []string) string {
 }
 
 // tempStage is a stage for one look at a source, under the workspace's
-// .xbin/imports like every stage, removed by done.
+// .xbin/imports like every stage, removed by done. Its name is a temporary
+// stage's (gitsrc.Remote.TempStage's form), so the sweep at boot removes
+// one a crash left behind.
 func (b *Broker) tempStage() (gitsrc.Stage, func()) {
-	dir := filepath.Join(b.Reg.Root, ".xbin", "imports", "look-"+util.RandomToken(8)+".git")
+	dir := filepath.Join(b.Reg.Root, ".xbin", "imports", fmt.Sprintf("tmp-%d-%s.git", time.Now().Unix(), util.RandomToken(8)))
 	return gitsrc.Stage{Dir: dir}, func() { removeStage(dir) }
 }
 
@@ -402,6 +408,9 @@ func (b *Broker) apiImportsResolve(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		sourceErr(w, err)
 		return
+	}
+	if fetched.Tag == "" {
+		fetched.Tag = res.Version.Tag
 	}
 	found, err := b.readStage(ctx, stage)
 	if err != nil {
@@ -563,6 +572,9 @@ func (b *Broker) apiImportsCreate(w http.ResponseWriter, r *http.Request) {
 		refuse(status, refusal, msg, nil)
 		return
 	}
+	if fetched.Tag == "" {
+		fetched.Tag = res.Version.Tag // a fetch names a pin's tag only: the version tag the follow found is the resolve's
+	}
 	found, err := b.readStage(ctx, stage)
 	if err == nil {
 		err = tc.wrote(nil) // the tests' late refusal
@@ -690,6 +702,9 @@ func (b *Broker) importDryRun(w http.ResponseWriter, r *http.Request, path strin
 		sourceErr(w, err)
 		return
 	}
+	if fetched.Tag == "" {
+		fetched.Tag = v.Tag
+	}
 	found, err := b.readStage(ctx, stage)
 	if err != nil {
 		importRefusal(w, http.StatusBadGateway, "", err.Error())
@@ -757,6 +772,7 @@ func (b *Broker) apiImportsList(w http.ResponseWriter, r *http.Request) {
 		if _, ok := item["state"]; !ok {
 			item["state"] = map[string]any{}
 		}
+		withNewerTags(item)
 		if _, ok := item["effective"]; !ok {
 			item["effective"] = map[string]string{"mode": cmp.Or(it.Import.Policy.Mode, builtinImportDefaults["mode"]),
 				"wait": cmp.Or(it.Import.Policy.Wait, builtinImportDefaults["wait"]), "every": builtinImportDefaults["every"]}
@@ -771,14 +787,14 @@ func (b *Broker) apiImportsList(w http.ResponseWriter, r *http.Request) {
 	}
 	if tile := strings.Trim(r.URL.Query().Get("tile"), "/"); tile != "" {
 		it, ok := b.ImportPlane.ImportOf(tile)
-		if !ok || !reads(tile) || b.importHidden(tile) {
+		if !ok || !reads(tile) || b.importHidden(tile) || b.agentHides(p, tile) {
 			importRefusal(w, http.StatusNotFound, "", tile+" isn't an imported tile")
 			return
 		}
 		add(it)
 	} else {
 		for _, it := range b.ImportPlane.Imports() {
-			if reads(it.Tile) && !b.importHidden(it.Tile) {
+			if reads(it.Tile) && !b.importHidden(it.Tile) && !b.agentHides(p, it.Tile) {
 				add(it)
 			}
 		}

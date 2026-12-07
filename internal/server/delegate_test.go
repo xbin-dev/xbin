@@ -442,6 +442,7 @@ func TestDelegateNeverList(t *testing.T) {
 		"POST /term/sessions/{id}/options", "POST /term/sessions/{id}/restart", "PATCH /term/sessions/{id}", // …or deciding what it asks
 		"POST /lifecycle", "DELETE /agent/history/{id}", // deleting
 		"POST /create", "POST /clone", "POST /git/import", "POST /code/prs", "POST /code/pr/comment", "POST /code/pr/state", "PUT /code/file", // code writes
+		"POST /imports", "POST /imports/update", "POST /imports/fetch", "POST /imports/settings", "POST /imports/detach", // an imported tile's code and its changes: plan lines (D291)
 		"POST /account/password", "POST /devices/enroll", "POST /devices/enroll-code", "DELETE /devices/{id}", "POST /web-ticket", // the account
 		"GET /frame-token", "POST /path-tickets", "POST /impersonate", // other identities
 		"POST /partitions/consents", "DELETE /partitions/consents", "POST /partitions/binds", // the person's own consents
@@ -477,7 +478,7 @@ func TestDelegateNeverList(t *testing.T) {
 	}{
 		{"acts that need the person's approval", tickets, "POST /templates/new\nPOST /term/sessions"},
 		{"acts that need none (driving its own sessions, asking)", acts, "DELETE /delegate/changesets/{id}\nDELETE /delegate/requests/{id}\nDELETE /delegate/sessions/{id}\nDELETE /term/sessions/{id}\n" +
-			"DELETE /term/sessions/{id}/queue\nDELETE /term/sessions/{id}/queue/{qid}\nPATCH /delegate/sessions/{id}\nPOST /delegate/accounts/lookup\nPOST /delegate/changesets\nPOST /delegate/mcp/call\nPOST /delegate/mcp/tools\nPOST /delegate/plans\nPOST /delegate/requests\nPOST /delegate/sessions\nPOST /delegate/sessions/{id}/allows\nPOST /delegate/sessions/{id}/taint\nPOST /delegate/web/fetch\nPOST /preview\n" +
+			"DELETE /term/sessions/{id}/queue\nDELETE /term/sessions/{id}/queue/{qid}\nPATCH /delegate/sessions/{id}\nPOST /delegate/accounts/lookup\nPOST /delegate/changesets\nPOST /delegate/mcp/call\nPOST /delegate/mcp/tools\nPOST /delegate/plans\nPOST /delegate/requests\nPOST /delegate/sessions\nPOST /delegate/sessions/{id}/allows\nPOST /delegate/sessions/{id}/taint\nPOST /delegate/web/fetch\nPOST /imports/check\nPOST /preview\n" +
 			"POST /term/sessions/{id}/cancel\nPOST /term/sessions/{id}/prompt\nPOST /term/sessions/{id}/queue"},
 		{"admin reads", admin, "GET /bindings\nGET /grants\nGET /limits\nGET /orgs"},
 	} {

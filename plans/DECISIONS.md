@@ -5449,13 +5449,62 @@ here: cut from the old end, never reword.
     tickers and the host's clock in the package), and the tests drive a
     week of it.
   - **People's acts.** Update now (the newest seen, or one named; clears
-    `failed` and a hold), roll back (a version not newer than the one it
-    runs — any the source has, by full commit id or a version tag, the
-    deploy log's included — installed and held there), hold and resume,
+    `failed` and a hold), roll back (a version the tile ran before —
+    see *Integration* — installed and held there), hold and resume,
     settings (a changed follow is checked first, a name the source
     doesn't publish changes nothing; then `seen` is forgotten and the new
     head installs at once unless held), fetch a version for the diff,
     detach. Authorisation is the routes'.
+  - **Integration (the routes and the wiring, 2026-12-07).**
+    - *Who.* `POST /imports/check` is write access on the tile (the
+      plane's `MayCheckImport`); `update`, `fetch`, `settings`, `detach`
+      are a tile manager's in their own session (`MayManageImport`, and a
+      person's install is judged again where its swap commits:
+      `ImportInstall.Principal`). A person's workspace agent reaches only
+      `check` (an act, judged by a dry run), and xbind makes its `install`
+      false: an agent's question never installs and, a look recording
+      nothing, never brings an install sooner. Every other import route
+      that creates or changes one is on its never-list; `GET /imports` is
+      a read at the person's level less the tiles the orgs keep it out
+      of; `GET /imports/resolve` is refused to it — it dials out from
+      xbind's network with xbind's key. A table test calls every route as
+      ten kinds of caller and asserts a refusal changes nothing.
+    - *A roll back names only a version the tile ran.* `to` is the
+      version main runs, an entry of `seen`, or a version the deploy log
+      says an import installed (its entries of how `import` carry the
+      version from their checkpoint's facts; `Plane.ImportRan`). Any other
+      commit is refused (`unknown-version`), even one the host hands out:
+      on some hosts a fork's commit is fetchable by its id through the
+      parent repository, so "a commit the repository will give us" is no
+      version it published. A version tag the tile never ran is installed
+      by pinning the tile to it (a settings change, which asks the
+      repository first).
+    - *Tags are read as gitsrc reads them.* The policy orders version
+      tags with `gitsrc.TagLess` and the follow's prefix (`follow.name` of
+      a tags follow: `calendar-`, `tiles/calendar/`, "" the repository's
+      own), so a tile's releases in a repository of several are its own
+      and another tile's are no versions of it.
+    - *The workspace id is the seed,* made the first time an import needs
+      one (a workspace that imports nothing gains no file): xbind has no
+      other stable, workspace-unique id — the push relay's exists only
+      while push is on, an external URL changes with a domain.
+    - *Telling.* The alert lives in the broker's memory, set by the
+      service and shown by `GET /alerts` to the tile's managers in their
+      own session alone (it names the repository and versions, and asks
+      for a manager's act); the push goes to the same people, at most once
+      per tile per 15 minutes. `GET /components` gives an imported tile's
+      `import` only to whoever may read the tile, `update`/`held` only to
+      its writers.
+    - *A check shared* with a request within 30 s answers the item as it
+      stands now (a roll back or a hold since shows), what the repository
+      said being that check's.
+    - *Stopping.* The service is built with the broker, started last
+      (its first pass may install) and stopped first at shutdown. Without
+      isolation a confined tool was a plain child, and a cancel killed it
+      alone: git's remote helper, holding its pipes while a host doesn't
+      answer, kept the stop waiting past any deadline. A direct run now
+      leads a process group that the cancel ends (confine), and a stop in
+      the middle of a fetch returns at once, recording no failure.
 - **D290 — An imported tile is drawn from the imports API alone: a Source
   section heads its Deploy panel, its window says what it runs and how to
   change it, and the shell's create dialog imports in one act (2026-12-07;

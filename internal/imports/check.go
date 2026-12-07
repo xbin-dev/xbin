@@ -35,7 +35,7 @@ func (s *Service) check(ctx context.Context, tile string, install bool, by strin
 				return Item{}, 0, ctx.Err()
 			}
 			if f.install || !install {
-				return f.item, f.deploy, f.err
+				return s.shared(tile, f)
 			}
 			s.mu.Lock()
 			continue
@@ -43,7 +43,7 @@ func (s *Service) check(ctx context.Context, tile string, install bool, by strin
 		if f := tr.last; f != nil && (f.install || !install) {
 			if age := s.clock.Now().Sub(f.ended); age >= 0 && age < shareFor {
 				s.mu.Unlock()
-				return f.item, f.deploy, f.err
+				return s.shared(tile, f)
 			}
 		}
 		break
@@ -61,6 +61,24 @@ func (s *Service) check(ctx context.Context, tile string, install bool, by strin
 	ctx, stop := s.bound(ctx)
 	defer stop()
 	f.item, f.deploy, f.err = s.runCheck(ctx, tile, install, by)
+	return f.item, f.deploy, f.err
+}
+
+// shared is another check's answer for a request that came while it ran or
+// soon after: what the repository said is that check's, the item is as the
+// import stands now — an act since (a roll back, a hold, the install it
+// started ending) shows — and the deploy it started is named while it is
+// under way. A look's item is its own: it recorded nothing.
+func (s *Service) shared(tile string, f *flight) (Item, int64, error) {
+	if f.err == nil && f.install {
+		if it, ok := s.Item(tile); ok {
+			deploy := f.deploy // the update that check started: while it is under way
+			if it.Installing == nil || it.Installing.Deploy != deploy {
+				deploy = 0
+			}
+			return it, deploy, nil
+		}
+	}
 	return f.item, f.deploy, f.err
 }
 
@@ -91,7 +109,7 @@ func (s *Service) runCheck(ctx context.Context, tile string, install bool, by st
 		if herr != nil {
 			st.Check.Failures++
 			st.Check.Error = remoteSentence(src, herr)
-			st.Check.Next = RetryAt(now, st.Check.Failures, p.Every, s.ws, tile)
+			st.Check.Next = RetryAt(now, st.Check.Failures, p.Every, s.WorkspaceID(), tile)
 			return true
 		}
 		*st, ob = Observe(cur.Import, *st, heads, now)
@@ -99,7 +117,7 @@ func (s *Service) runCheck(ctx context.Context, tile string, install bool, by st
 		if cur.Import.Follow.Kind == gitsrc.FollowPin {
 			st.Check.Next = time.Time{} // a pin is checked only by a person
 		} else {
-			st.Check.Next = NextCheck(now, p.Every, s.ws, tile)
+			st.Check.Next = NextCheck(now, p.Every, s.WorkspaceID(), tile)
 		}
 		return true
 	})
@@ -316,7 +334,7 @@ func (s *Service) installClaimed(ctx context.Context, it deployments.ImportedTil
 				s.log.Warn("imports: can't learn how a deploy ended; the record says it at the next look", "tile", tile, "deploy", deploy, "err", err)
 			}
 		case !ok:
-			s.failed(it, Seen{Commit: e.Commit, Tag: f.Tag}, firstLine(text), deploy)
+			s.failed(it, Seen{Commit: e.Commit, Tag: f.Tag}, deploySentence(text), deploy)
 		default:
 			s.updated(tile, Seen{Commit: e.Commit, Tag: f.Tag}, o.By, deploy)
 		}

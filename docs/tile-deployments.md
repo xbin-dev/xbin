@@ -975,7 +975,13 @@ The rules for an agent working on a tile, beyond the workspace `AGENTS.md`:
   workspace admin included: those requests answer 409 with `refusal:
   "imported"`. Its other deployments, a restart, its data and its settings
   are as on any tile. It has no work tree to clone: a clone of it is
-  refused.
+  refused. Its `main` moves only when xbind **updates** the import to a
+  newer commit of the repository — by itself, once that commit has waited
+  the tile's wait, or when a tile manager presses Update now — or when a
+  manager **rolls back** to a commit it ran (updates are then held). Each
+  such deploy is in the log with `how: "import"` and the commit it
+  installed; a failed one leaves `main` as it was. The updates, their
+  clock and who is told: [imported-tiles.md](/docs/imported-tiles.md#updates).
 - **Removing and re-creating.** A tile created at a path never inherits a
   removed tile's deployments: creation drops the path's deployment record, so
   the new tile starts in the zero state. The old checkpoint store, and a

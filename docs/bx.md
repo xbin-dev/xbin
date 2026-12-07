@@ -8,7 +8,8 @@ scaffolding. Anything bx does, you can also do with curl
 not magic.
 
 ```
-bx ls                                  list components (runtime, exposed roles, manifest errors)
+bx ls                                  list components (runtime, exposed roles, manifest errors;
+                                       an imported tile: its source and version)
 bx system [<name>]                     xbin's system components (docs/sealed.md): each
                                        one's state (ready, running, held and why, off),
                                        and with <name> its version, data format,
@@ -276,6 +277,32 @@ bx code pr <target> --title <t> [-m <msg>] [--base <rev>] <patch.mbox>…
 bx code pr show|fetch|comment|close <n> [<component>] [flags]
                                        review · fetch the series · discuss ·
                                        close (--merged|--rejected|--withdrawn)
+bx import <source> [as <path>] [--follow branch:<name>|tags|pin:<ref>] [--notify|--auto] [--wait 24h] [--owner org:<id>]
+                                       import a git repository, or a folder of
+                                       one, as a tile whose code stays the
+                                       repository's (docs/imported-tiles.md);
+                                       says what it would make, then asks
+bx import ls                           every imported tile you can see: its
+                                       source, version and state
+bx import status [<tile>]              one import in full: what it follows,
+                                       the version main runs, how updates
+                                       install, the last check, what waits
+bx import check [<tile>]               ask the repository for a newer version
+                                       now; the update policy then applies
+bx import update [<tile>] [--to <version>]
+                                       install the newest version seen, or
+                                       <version>; one it ran before is a roll
+                                       back, and holds updates there
+bx import hold|resume [<tile>]         stop updates at the version main runs,
+                                       or let them go on
+bx import set [<tile>] [--follow …] [--notify|--auto|--default] [--wait <duration>]
+                                       what it follows, and how its updates
+                                       install (--default: the workspace's)
+bx import detach [<tile>]              stop following the repository: main
+                                       keeps its version, as an ordinary tile
+bx import attach <source> [<tile>] [--follow …] [--notify|--auto] [--wait <duration>]
+                                       make an existing tile follow a
+                                       repository; says what changes first
 bx import upstream [--to <address>] [--branch <name>] [--squash] [--patch [<file>]] [--dry-run] [--yes]
                                        in an imported tile's work tree: send the
                                        commits made since its version to the
@@ -530,6 +557,79 @@ bx code pr close 3 --rejected -m "why"       # or push back
 
 `--merged`/`--rejected` are the target side's call, `--withdrawn` the
 author's; comments go both ways and both agents should read them.
+
+**`bx import`** — imported tiles (D288–D290,
+[imported-tiles.md](/docs/imported-tiles.md)): a tile whose code is a git
+repository's, or a folder of one, and whose `main` changes only by an
+**update** to a newer **version** of that **source** (a version shows as its
+tag, else its 7-digit commit). The calls are
+[protocol/imports.md](/docs/protocol/imports.md)'s.
+
+- **The source** is what you'd type in the shell's Import from git field:
+  `github.com/owner/repo[/folder…][@ref]`, a git address (`https://…`,
+  `ssh://…`, `git@host:owner/repo.git`, the folder after `.git/` or `//`),
+  or a browser address of the folder. Without `@ref` it follows the
+  repository's version tags when it has any, else its default branch;
+  `--follow branch:<name>`, `tags` or `pin:<tag or commit>` chooses. Text
+  with neither `/` nor `:` is no address: bx refuses it (exit 2) without
+  asking xbind, so a mistyped command never reaches a repository's host.
+- **`bx import <source> [as <path>]`** asks xbind what it would make (a dry
+  run: the path, the version, the grants it asks for, notes), prints it,
+  asks `Import github.com/acme/tiles/calendar as apps/calendar? [y/N]`,
+  then imports it at the path the dry run named and waits on its first
+  deploy. `--notify` (you install updates yourself) or `--auto` (they
+  install by themselves) and `--wait <duration>` (`0s`, `24h`, `3d`: how
+  long a version must have been seen before it installs by itself) set the
+  tile's own policy; without them it takes the workspace's. `--owner`
+  is `bx new`'s.
+- **`[<tile>]`** defaults to the terminal's tile (`$XBIN_COMPONENT`), as
+  `bx deploy [<tile>]` does; on the host, name it.
+- **`bx import ls`** has the columns Tile, Source, Version and State: `Up to
+  date`, `Installs in 19 hours`, `Waiting for a person` (the tile's mode is
+  notify, or the version needs a review), `Held`, `Failed`, `Can't reach the
+  repository`, `Pinned`, `Installing`. Someone who reads a tile without
+  writing it sees its source and version, and `-` for its state. **`bx
+  import status`** says the same in full, each state with what to do.
+- **`bx import check`** asks the repository now (one `git ls-remote` on
+  xbind's side) and applies the policy, so an update that is due may start;
+  bx then waits on it. A check that fails exits 1 with the reason.
+- **`bx import update`** reads the import first and asks `Update apps/cal
+  from 3f2a1c9 to 8c1d2aa? [y/N]`, naming the newest version seen (or
+  `--to`'s); with nothing newer it says so and sends nothing. It sends the
+  commit main ran when it asked, so if main moved meanwhile xbind refuses
+  (exit 3) instead of installing over it. `--to` a version the import ran
+  before — neither the newest seen, nor one seen, nor the one running — is a
+  **roll back**: it asks `Roll apps/cal back to 1e9d0aa and hold updates
+  there? [y/N]`, and updates stay **held** there until `bx import resume`.
+- **`bx import set`** changes what the import follows and its policy; a
+  policy goes whole, so the one of mode and wait you don't give stays the
+  tile's own. `--default` puts both back to the workspace's. A new
+  `--follow` checks at once, and its head installs. **`bx import detach`**
+  stops following: main keeps running its version as an ordinary pinned
+  deployment (`bx live-reload resume` makes the tile plain again); it can't
+  be undone, only imported again.
+- **`bx import attach <source> [<tile>]`** makes an existing tile follow a
+  repository, in place: its path, data, grants and files stay. The dry run
+  says what main will run instead and whether that is identical to what it
+  runs now or how many files differ; after it, main runs the repository's
+  version and updates with it. Your files are not linked to the
+  repository's history until you run, once, in the tile's terminal: `git
+  fetch xbin-deploy && git merge --allow-unrelated-histories import/main`.
+- Changing commands (an import, `update`, `hold`, `resume`, `set`,
+  `detach`, `attach`) ask on a terminal, or need `--yes` (without either:
+  exit 4, and only what they read was sent); `--dry-run` says what would
+  happen and changes nothing. An act that starts a deploy waits on it as
+  `bx deploy` does (its phases on stderr); `--no-wait` returns at once.
+  `--json` prints the answer of the last call as xbind sent it; the words
+  go to stderr.
+- Exit codes are `bx deploy`'s: 1 failed (a deploy that didn't go through:
+  main keeps what it ran), 2 usage, 3 refused (403; a tile manager's act
+  from someone who isn't one, or from a tile's terminal, which is not a
+  person's own session; the refusals `moved`, `busy`, `pinned`,
+  `unknown-version`, `review`, `imported`, `held`), 4 not confirmed. A
+  refusal `up-to-date` exits 0, saying so. An xbind without imported tiles
+  says `this xbind doesn't import tiles from git repositories; upgrade
+  xbind` (exit 1); one without `attach` says so for it alone.
 
 **`bx import upstream`** — getting a change to an imported tile into its
 repository (D292). An imported tile's code is a git repository's (or a

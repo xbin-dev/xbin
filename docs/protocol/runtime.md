@@ -363,7 +363,10 @@ GET    /tile-status?component=<p>  self or admin; a person's workspace agent
                                    terminal/agent tokens whose user writes it
                                    deployments: {primary, liveReload,
                                    items:[{name, state, gen, checkpoint?}]}
-                                   (checkpoint: the pinned id). A person's
+                                   (checkpoint: the pinned id). An imported
+                                   tile's answer gains import: {spec,
+                                   version, held?} (held: the write
+                                   audience's only; protocol/imports.md). A person's
                                    partition's own credential (its backend,
                                    the person's frames, terminals, agent
                                    sessions) gets its partition's: backend

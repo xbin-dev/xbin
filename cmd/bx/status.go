@@ -207,6 +207,9 @@ func printStatusDeployments(s *tileStatus, tile string, st *deployState) {
 type tileStatus struct {
 	Component string `json:"component"`
 	Partition string `json:"partition"` // a person's partition's own answer (user:<id>)
+	// Import is an imported tile's source and version, as a /components row
+	// carries it, where the answer carries it too (import.go).
+	Import *importBrief `json:"import"`
 	// A tile with a record (11-contract §8): the deployment reported, and
 	// for admins and terminal tokens the summary of every deployment.
 	Deployment  string `json:"deployment"`
@@ -260,6 +263,9 @@ func printTileStatus(s *tileStatus) {
 	fmt.Println(s.Component)
 	if s.Partition != "" { // the person's partition this terminal acts in (docs/partitions.md)
 		fmt.Printf("  partition  %s\n", s.Partition)
+	}
+	if w := s.Import.words(); w != "" { // absent for a tile that isn't imported: as before
+		fmt.Printf("  code      %s\n", w)
 	}
 	if b := s.Backend; b != nil {
 		up := ""
