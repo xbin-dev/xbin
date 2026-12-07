@@ -17,6 +17,15 @@ type Error struct {
 	err  error
 	// moved: the host answered with a redirect, which no run follows.
 	moved bool
+	// NeedsSignIn: git was refused, or found nothing, at a host a sign-in
+	// of the workspace's could open (D296); nil otherwise.
+	NeedsSignIn *NeedsSignIn
+	// SignIn is the workspace's sign-in the run sent, when the host refused
+	// it (or the run couldn't use it): named, never its secret.
+	SignIn *Ref
+	// HostKey: the ssh host presented a key the sign-in doesn't trust (it
+	// changed since the sign-in was made, or the host was replaced).
+	HostKey bool
 }
 
 func (e *Error) Error() string { return e.Msg }
@@ -119,16 +128,19 @@ func unreachable(url string, err error) error {
 	case strings.Contains(low, "timed out after"):
 		e.Msg = url + " didn't answer in time: check the address, or try again later."
 	case strings.Contains(low, "host key verification failed"):
-		e.Msg = "The ssh host key of " + sshHost(url) + " isn't one this server knows: add it to the known_hosts of the account xbind runs as (ssh-keyscan " + sshHost(url) + ")." + said
+		hostKeyWords(e, url, err, said)
 	case strings.Contains(low, "permission denied (publickey"):
-		e.Msg = sshHost(url) + " refused xbind's ssh key: give the account xbind runs as access to the repository, or import a public repository by its https address." + said
+		keyRefusedWords(e, url, err, said)
+	case signInRefused(e, url, err, low, said):
 	case strings.Contains(low, "not found"), strings.Contains(low, "could not read username"),
+		strings.Contains(low, "unable to get password"), strings.Contains(low, "unable to get username"), // (git 2.56, prompts off)
 		strings.Contains(low, "could not read password"), strings.Contains(low, "terminal prompts disabled"),
 		strings.Contains(low, "authentication failed"), strings.Contains(low, "error: 401"),
 		strings.Contains(low, "error: 403"), strings.Contains(low, "error: 404"),
 		strings.Contains(low, "does not appear to be a git repository"), strings.Contains(low, "access denied"),
 		strings.Contains(low, "repository not exported"), strings.Contains(low, "no such repository"):
-		e.Msg = url + " can't be read: there is no repository there, or it is private and this workspace has no access to it." + said
+		e.NeedsSignIn = needsSignIn(url)
+		e.Msg = url + " can't be read: there is no repository there, or it is private and this workspace has no access to it." + signInOffer(e.NeedsSignIn) + said
 	case brokeOff(low):
 		// the host answered and the transfer didn't end well: "can't be
 		// reached" would send a person to check an address that is right

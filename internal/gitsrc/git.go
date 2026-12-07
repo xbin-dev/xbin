@@ -3,6 +3,7 @@ package gitsrc
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net/netip"
 	"os"
@@ -46,6 +47,13 @@ type Remote struct {
 	// is the remote's to drive. nil, a manager that isn't enabled, or no
 	// isolation (a direct run is xbind's own child): no limit.
 	Cgroup Leaves
+	// SignIns is the workspace's store of sign-ins (D296, signin.go): asked
+	// at every run that talks to a remote, for the address it dials. nil:
+	// no run has one (https anonymous; ssh with SSHDir, as before).
+	SignIns SignIns
+	// KeyDir is where a run keeps an ssh sign-in's key while it runs
+	// (keydir.go, SetKeyDir); "" refuses runs that need one.
+	KeyDir string
 
 	opMu sync.Mutex
 	ops  map[string]*meter // the budget of the operation that holds each stage
@@ -141,15 +149,26 @@ func (r *Remote) git(ctx context.Context, o run, args ...string) ([]byte, error)
 		c.Env = append(c.Env, "GIT_CEILING_DIRECTORIES="+imports)
 	}
 	leaf := ""
+	var auth *Auth // the workspace's sign-in this run has (signin.go), nil for none
 	if o.net != "" {
 		network, err := r.reach(ctx, o.net)
 		if err != nil {
 			return nil, err
 		}
 		c.Net = network
-		// the daemon's ssh key and known_hosts are for the host's network:
-		// a run through the relay talks https or git, and sees none of them
-		if dir := r.sshDir(); dir != "" && network == confine.NetHost {
+		if auth, err = r.signIn(ctx, o.net); err != nil {
+			return nil, err
+		}
+		if auth != nil {
+			done, err := r.attach(&c, 1+2*len(gitConfig), auth, network)
+			if err != nil {
+				return nil, err
+			}
+			defer done()
+		} else if dir := r.sshDir(); dir != "" && network == confine.NetHost {
+			// the daemon's ssh key and known_hosts are for the host's network:
+			// a run through the relay talks https or git, and sees none of
+			// them; nor does a run with a key of the workspace's
 			c.Binds = append(c.Binds, sandbox.Bind{Src: dir, Dst: "/root/.ssh", RO: true}) // bind-ok: the daemon's own ~/.ssh (or the one its caller named), as /git/import binds it
 		}
 		if r.Cgroup != nil && r.Cgroup.Enabled() {
@@ -170,12 +189,20 @@ func (r *Remote) git(ctx context.Context, o run, args ...string) ([]byte, error)
 		runCmd = confine.Run
 	}
 	res, err := runCmd(ctx, c)
+	if auth != nil {
+		// nothing git printed reaches a reader with the secret in it
+		res.Stdout, res.Stderr = auth.scrub(res.Stdout), auth.scrub(res.Stderr)
+		auth.scrubErr(err)
+		if err != nil {
+			err = &signInRun{err: err, ref: auth.Ref}
+		}
+	}
 	if err != nil {
 		if leaf != "" && r.Cgroup.OOMKills(leaf) > 0 {
 			return res.Stdout, &Error{Kind: ErrUnreachable, err: ErrTooLarge,
 				Msg: "git needed more memory than a fetch gets (" + confine.SizeWords(netMemMax) + ") for what the repository sent: it can't be imported."}
 		}
-		if ee, ok := err.(*confine.ExitError); ok && ee.Stderr == "" {
+		if ee := (*confine.ExitError)(nil); errors.As(err, &ee) && ee.Stderr == "" {
 			ee.Stderr = strings.TrimSpace(string(res.Stdout))
 		}
 		return res.Stdout, err

@@ -165,8 +165,12 @@ func (r *Remote) probe(ctx context.Context, c Candidate, patterns []string) (Spl
 	var ge *Error
 	if errors.As(last, &ge) {
 		e.Git = ge.Git
+		e.SignIn, e.HostKey = ge.SignIn, ge.HostKey // (D296)
+		if ge.NeedsSignIn != nil {
+			e.NeedsSignIn = needsSignIn(tried[0]) // the shortest: a sign-in there covers every longer one
+		}
 	}
-	e.Msg = "No repository answered at " + strings.Join(tried, ", ") + ": there is none there, or it is private and this workspace has no access to it. Add .git or // where the repository's address ends to name it exactly."
+	e.Msg = "No repository answered at " + strings.Join(tried, ", ") + ": there is none there, or it is private and this workspace has no access to it. Add .git or // where the repository's address ends to name it exactly." + signInOffer(e.NeedsSignIn)
 	if e.Git != "" {
 		e.Msg += " (git said: " + e.Git + ")"
 	}
