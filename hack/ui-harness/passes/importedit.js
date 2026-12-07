@@ -157,7 +157,12 @@ async function importEdit(browser) {
     await blk.scrollIntoViewIfNeeded().catch(() => { });
     const bb = await blk.boundingBox();
     check(bb && bb.x >= 0 && bb.x + bb.width <= 391, `390 px: the commands' block inside the screen (${JSON.stringify(bb)})`);
-    await ishot(blk, `real-edit-standing-phone-390-${THEME}`);
+    // the list's row says it too: back from dev's page (on a phone its page has little room under the Source section)
+    await phone.page.locator(`${sel} bx-deployments .btn.back`).click().catch(() => { });
+    await settle(phone.page);
+    check((await phone.page.locator(`${sel} [data-standing]`).first().innerText().catch(() => '')).includes('the import is 1 version ahead'), '390 px: dev\'s row in the list says how its files stand');
+    await phone.page.locator(`${sel} [data-standing]`).first().scrollIntoViewIfNeeded().catch(() => { });
+    await ishot(phone.page, `real-edit-standing-phone-390-${THEME}`, { fullPage: false });
     await closeCtx(phone.ctx, phone.page);
   } finally {
     await remote.close();
