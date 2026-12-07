@@ -707,6 +707,8 @@ export const FOLLOW = Object.freeze({
   hideDiff: 'Hide the difference',
   heading: 'What changes',
   checking: 'Comparing it with what main runs…',
+  // the act answered while a backend's deploy runs on (item null)
+  deploying: 'xbind is deploying the repository\'s version to main. The tile follows the repository once that deploy goes through.',
 });
 
 // attachChanges(dry) → {lines: [string], diff: bool}: the "What changes"

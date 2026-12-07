@@ -63,7 +63,7 @@ import * as DI from '/vendor/deploy-import.js';
 import '/vendor/bx-import-source.js';
 import '/vendor/bx-import-follow.js';
 import { importItem, ensureImport, watchImport, loadImport, setImportItem } from '/vendor/import-store.js';
-import { WORDS as IW, editableName, editableParts, versionText, workTreeView, fillsSentence, detachedLine } from '/vendor/import-model.js';
+import { WORDS as IW, FOLLOW, editableName, editableParts, versionText, workTreeView, fillsSentence, detachedLine } from '/vendor/import-model.js';
 import { standingCss, standingLine, standingBlock } from '/vendor/deploy-import-view.js';
 import { refreshFrameInfo } from '/vendor/frame-info.js';
 
@@ -569,7 +569,7 @@ export class BxDeployments extends LitElement {
     else {
       loadImport(tile, { force: true });
       // a backend's deploy runs on: said here until its imports event brings the Source section
-      if (d?.deploy) this._said = 'xbind is deploying the repository\'s version to main. The tile follows the repository once that deploy goes through.';
+      if (d?.deploy) this._said = FOLLOW.deploying;
     }
     this._load();
   }
