@@ -156,16 +156,21 @@ func (r *Remote) git(ctx context.Context, o run, args ...string) ([]byte, error)
 	leaf := ""
 	var auth *Auth // the workspace's sign-in this run has (signin.go), nil for none
 	if o.net != "" {
-		network, err := r.reach(ctx, o.net)
+		plan, err := r.place(ctx, o.net, true)
 		if err != nil {
 			return nil, err
 		}
+		network := plan.net
 		c.Net = network
+		if pins := plan.httpPins(); pins != nil { // the addresses judged, and no others (pins.go)
+			at := 1 + 2*len(gitConfig)
+			c.Argv = append(append(append([]string(nil), c.Argv[:at]...), pins...), c.Argv[at:]...)
+		}
 		if auth, err = r.signIn(ctx, o.net); err != nil {
 			return nil, err
 		}
 		if auth != nil {
-			done, err := r.attach(&c, 1+2*len(gitConfig), auth, network)
+			done, err := r.attach(&c, 1+2*len(gitConfig), auth, plan, o.net)
 			if err != nil {
 				return nil, err
 			}

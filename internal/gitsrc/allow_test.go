@@ -24,10 +24,10 @@ func addrs(ss ...string) []netip.Addr {
 // matches the name as typed — any case, a trailing dot, never a name that
 // merely resolves to the same address, nor a name under it; a wildcard the
 // names under it; an address or a range an address typed inside it (an
-// IPv4-mapped one as its IPv4 address), and a name ALL of whose addresses
-// are inside such entries. imports.privateHosts allows every host that has
-// an address that isn't public. hostAllowed is that, or every address
-// public (D293's rule).
+// IPv4-mapped one as its IPv4 address) — never a name by what it resolves
+// to (the review of 2026-12-07: git resolves it again). imports.privateHosts
+// allows every host that has an address that isn't public. hostAllowed is
+// that, or every address public (D293's rule).
 func TestHostAllowed(t *testing.T) {
 	r := New(t.TempDir())
 	r.AllowHosts = func() []string {
@@ -53,15 +53,15 @@ func TestHostAllowed(t *testing.T) {
 		{"[fd00::9]", addrs("fd00::9"), true, true},
 		{"fd00::9", addrs("fd00::9"), true, true},
 		{"fe80::1", addrs("fe80::1"), false, false},
-		{"nas.example", addrs("192.168.1.2"), true, true},
-		{"nas.example", addrs("192.168.1.2", "10.0.0.5"), true, true},
-		{"nas.example", addrs("192.168.1.2", "10.0.0.9"), false, false},      // not all of them inside
+		{"nas.example", addrs("192.168.1.2"), false, false}, // a name inside a range: not by what it resolves to
+		{"nas.example", addrs("192.168.1.2", "10.0.0.5"), false, false},
+		{"nas.example", addrs("192.168.1.2", "10.0.0.9"), false, false},
 		{"nas.example", addrs("192.168.1.2", "93.184.216.34"), false, false}, // a public one too: neither rule
-		{"nas.example", nil, false, true},                                    // nothing resolved: what git finds, the relay or git says
+		{"nas.example", nil, false, true},                                    // nothing resolved: no answer here (place refuses it on the host's network)
 		{"public.example", addrs("93.184.216.34"), false, true},
 		{"public.example", addrs("93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946"), false, true},
 		{"localhost", addrs("127.0.0.1"), true, true},
-		{"10.0.0.5.nip.example", addrs("10.0.0.5"), true, true}, // by its address: every one inside an address entry
+		{"10.0.0.5.nip.example", addrs("10.0.0.5"), false, false}, // an address entry holds typed addresses alone
 		{"evil.example", addrs("10.0.0.5", "127.0.0.1"), false, false},
 	} {
 		if got := r.allowed(c.host, c.addrs); got != c.allowed {
@@ -173,7 +173,7 @@ func TestReachAllowList(t *testing.T) {
 		"https://git.corp.example:8443/acme/x.git": {net: confine.NetHost},
 		"http://git.corp.example/acme/x.git":       {net: confine.NetHost},
 		"git://git.corp.example/acme/x.git":        {net: confine.NetHost},
-		"https://other.example/acme/x.git":         {net: confine.NetHost}, // by its address, inside 10/8
+		"https://other.example/acme/x.git":         {marker: MarkerPrivateHost}, // a name inside 10/8 by what it resolves to: not allowed (the review of 2026-12-07)
 		"git://10.1.2.3/acme/x.git":                {net: confine.NetHost},
 		"https://[::ffff:10.1.2.3]/acme/x.git":     {net: confine.NetHost},
 		"https://public.example/acme/x.git":        {net: confine.NetInternet},

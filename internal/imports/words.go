@@ -59,7 +59,7 @@ func remoteSentence(src gitsrc.Source, err error) string {
 	case errors.Is(err, context.Canceled):
 		return "the check was stopped (xbind is stopping)"
 	case errors.Is(err, gitsrc.ErrUnpublished), errors.Is(err, gitsrc.ErrPrivateHost), errors.Is(err, gitsrc.ErrInsecure), errors.Is(err, gitsrc.ErrTooLarge),
-		errors.Is(err, gitsrc.ErrSignInUnavailable):
+		errors.Is(err, gitsrc.ErrSignInUnavailable), errors.Is(err, gitsrc.ErrNoAddress), errors.Is(err, gitsrc.ErrAddress):
 		// gitsrc's own sentence says what happened and what to do: a commit
 		// that isn't published, a host that isn't public or an address that
 		// isn't encrypted (and the setting that allows it), a version larger

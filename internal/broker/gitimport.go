@@ -13,6 +13,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/confine"
+	"github.com/xbin-dev/xbin/internal/gitsrc"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/server"
@@ -45,6 +46,21 @@ func validGitURL(u string) bool {
 		}
 	}
 	return false
+}
+
+// readsHost refuses (400, with its sentence) an address whose host the
+// host rule can't read: the rule judges the host gitsrc.ReadHost reads —
+// the imports' own reader — and an address it can't read whole (a stray
+// "%", more than one "@", a host that ends in a number but isn't an
+// address written in full) would be dialed wherever git, curl or ssh make
+// of it (the review of 2026-12-07). What validGitURL takes is otherwise
+// taken as before: a credential in an https address, the schemes, ports.
+func readsHost(w http.ResponseWriter, url string) bool {
+	if _, err := gitsrc.ReadHost(url); err != nil {
+		server.WriteError(w, http.StatusBadRequest, err.Error(), "/docs/protocol/imports.md")
+		return false
+	}
+	return true
 }
 
 // repoNameFromURL derives a default component slug from a git URL's last segment.
@@ -136,6 +152,9 @@ func (b *Broker) apiGitRemoteInfo(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, "provide a git URL (https://…, git@…:…, ssh://…)")
 		return
 	}
+	if !readsHost(w, url) {
+		return
+	}
 	// A GET that dials: never one a browser was made to send, and counted
 	// and bounded as every dial a person makes (dialgate.go, D293).
 	if !ownRequest(w, r) {
@@ -190,6 +209,9 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	url := strings.TrimSpace(body.URL)
+	if !readsHost(w, url) {
+		return
+	}
 	path, normal := util.NewTilePath(body.Path) // the one form every check and the clone use
 	if !normal {
 		server.WriteError(w, http.StatusBadRequest, util.NewTilePathRefusal(body.Path))

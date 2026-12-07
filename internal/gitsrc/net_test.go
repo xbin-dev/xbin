@@ -151,7 +151,6 @@ func TestPrivateHostsAreRefused(t *testing.T) {
 		"https://0.0.0.0/acme/x.git":           true,
 		"git://10.0.0.8/acme/x.git":            true,
 		"https://public.example/acme/x.git":    false,
-		"https://unknown.example/acme/x.git":   false, // a name that doesn't resolve here: git says so itself
 		"ssh://git@127.0.0.1/srv/x.git":        true,
 		"git@localhost:srv/x.git":              true,
 		"git@self.example:srv/x.git":           true,
@@ -173,6 +172,13 @@ func TestPrivateHostsAreRefused(t *testing.T) {
 		} else if len(nets) == 0 {
 			t.Errorf("%s was not dialed: %v", source, err)
 		}
+	}
+	// a name xbind's resolver finds no address for is never taken as public
+	// on the host's network (the review of 2026-12-07): refused, undialed
+	nets = nil
+	if _, err := r.Resolve(ctx(t), "https://unknown.example/acme/x.git", ""); !errors.Is(err, ErrNoAddress) || len(nets) != 0 ||
+		!strings.Contains(err.Error(), "xbind can't find unknown.example") {
+		t.Errorf("a name with no address: %v (dialed %d times)", err, len(nets))
 	}
 	if dialed.Load() != 0 {
 		t.Errorf("%d requests reached this machine's own server", dialed.Load())

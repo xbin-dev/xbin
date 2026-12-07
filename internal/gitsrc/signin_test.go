@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
+	"net/netip"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -402,6 +403,9 @@ func TestTokenSignInStaysWithItsHost(t *testing.T) {
 func TestSignInUnavailable(t *testing.T) {
 	t.Parallel()
 	r := tlsRemote(t)
+	r.lookup = func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("93.184.216.34")}, nil
+	}
 	r.SignIns = fakeSignIns(func(Scope, string) (*Auth, string, error) {
 		return nil, "", errors.New("the workspace vault is sealed: an admin unseals it before the sign-in of this import can be used")
 	})

@@ -109,4 +109,8 @@ var (
 	// this server or inside its network, while the workspace allows imports
 	// from public hosts only (net.go).
 	ErrPrivateHost = errors.New("the repository's host isn't a public one")
+	// ErrNoAddress comes with ErrUnreachable for a run on the host's
+	// network to a host xbind's resolver finds no address for, which no
+	// workspace admin named (net.go place): never dialed.
+	ErrNoAddress = errors.New("xbind finds no address for the repository's host")
 )
