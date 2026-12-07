@@ -3990,6 +3990,25 @@ here: cut from the old end, never reword.
     a removed import's path that is then refused puts the record back
     without the sign-in. A source can't change host today (attach refuses
     an imported tile), so `TileHost` has no caller yet.
+  - **What people meet of it** (the UI round, ui-2.md). One element,
+    `web/bx-import-signin.js`, over pure words (`web/import-signin.js`):
+    the import dialogs open it under a refusal that carries `needsSignIn`
+    (its first kind decides the form), the Source section's Sign-in row
+    opens it in place, the admin console adds a workspace's with it. The
+    secret is read once into the request's body and its field emptied as
+    the request leaves; the harness pass `importSignIn` checks it is in one
+    request body and nowhere else in the page, its frames or xbind's log.
+    The row reads structured fields, never the sentence: a failed check
+    keeps `state.check.signin {needs?, refused?, hostKey?, unavailable?}`
+    beside its words. A sign-in made, replaced or removed ends the 30 s
+    sharing of the last check (`imports.Service.SignInChanged`): without
+    it "Sign in…, then check" answered the check that had just said one
+    was needed. An act's answer carries no `signin` (GET /imports adds it):
+    the Source section keeps the one it had and reads the item again. The
+    https flow is driven against the pass's own TLS git server, which the
+    harness's `xbin_harness_gitca` build alone trusts (`GIT_SSL_CAINFO`
+    from `XBIN_HARNESS_GIT_CAINFO`; a release has no such switch); the ssh
+    flow against an sshd of the pass's own.
 
 - **D297 — Imported tiles' sources follow Go's module semantics: one
   short form in the field, the host asked where its repository ends, a

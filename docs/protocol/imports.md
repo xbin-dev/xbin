@@ -196,8 +196,12 @@ POST   /imports/check              write on the tile. body {tile, install?} → 
                                    between (an update or a roll back, a hold,
                                    a resume, its settings) or the hosts
                                    imports may reach changed (D295:
-                                   imports.allowHosts, imports.privateHosts):
-                                   then it is a check of its own.
+                                   imports.allowHosts, imports.privateHosts),
+                                   or a sign-in it would use was made,
+                                   replaced, removed or trusts another host
+                                   key (D296: the tile's, or a workspace's
+                                   for any tile): then it is a check of its
+                                   own.
 POST   /imports/update             a tile manager, in their own session. body {tile, to?, expect?} →
                                    {deploy, item} — install a version now,
                                    whatever the wait, the mode, a failure or a
@@ -543,6 +547,16 @@ vault holds back (sealed) answers `503 {refusal: "signin-unavailable"}`
 before anything is dialed; for an imported tile's own checks and installs
 it is no failure of the source: no failed check is counted, nothing backs
 off, and `state.fetch.error` says why until an admin unseals.
+
+An imported tile's last failed check says the same beside its sentence:
+`state.check.signin: {needs?: {host, prefix, kinds}, refused?: {id, kind,
+scope, host, username?, keyType?}, hostKey?: true, unavailable?: true}` —
+a sign-in could open the repository, the host refused the one sent, the
+host's ssh key isn't one it trusts, or the vault holds it back. Metadata
+alone; absent when the check said nothing of sign-ins, and gone with the
+next check that goes through. The tile's Source section and the workspace
+agent offer the act that mends it from these fields, never from the
+sentence.
 
 **The `imports` event** of a tile whose sign-in changed: `signin {signin:
 {id, kind, scope, host, username?, keyType?, fingerprint?} | null, by}`, to
