@@ -63,7 +63,11 @@ func parseRefs(out string) refs {
 			rf.headID = id
 			continue
 		}
-		if t, ok := strings.CutSuffix(name, "^{}"); ok {
+		t, isPeeled := strings.CutSuffix(name, "^{}")
+		if !refName(t) {
+			continue // what a branch or tag can't be named: never reaches a refspec
+		}
+		if isPeeled {
 			peeled[t] = id
 			continue
 		}
@@ -78,6 +82,16 @@ func parseRefs(out string) refs {
 		rf.headID = rf.ids["refs/heads/"+rf.head]
 	}
 	return rf
+}
+
+// refName: a branch or a tag whose name git would accept (checkRef).
+func refName(full string) bool {
+	for _, p := range []string{"refs/heads/", "refs/tags/"} {
+		if s, ok := strings.CutPrefix(full, p); ok {
+			return checkRef(s) == nil
+		}
+	}
+	return false
 }
 
 // tagOf is the newest version tag that names commit, or "".

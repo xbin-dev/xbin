@@ -79,12 +79,12 @@ func (r *Remote) within(ctx context.Context, st Stage, src Source, ref, commit s
 	}()
 	depth := r.depth()
 	for _, d := range []int{min(64, depth+1), depth + 1} {
-		_, err := r.fetch(ctx, st, src.URL, nil, "--depth="+strconv.Itoa(d), "--filter=tree:0", "+"+ref+":"+refPublishes)
-		if dumbHTTP(err) {
-			_, err = r.fetch(ctx, st, src.URL, nil, "--no-filter", "+"+ref+":"+refPublishes)
+		if err := r.history(ctx, st, src.URL, ref, d); dumbHTTP(err) {
+			if err := r.history(ctx, st, src.URL, ref, 0); err != nil {
+				return false, unreachable(src.URL, err)
+			}
 			d = 0
-		}
-		if err != nil {
+		} else if err != nil {
 			return false, unreachable(src.URL, err)
 		}
 		ok, whole, err := r.behind(ctx, st, commit, depth, d)
@@ -93,6 +93,24 @@ func (r *Remote) within(ctx context.Context, st Stage, src Source, ref, commit s
 		}
 	}
 	return false, nil
+}
+
+// history fetches ref's last d commits (0: all of them, for a host that
+// serves only files) into refPublishes: commits alone where the host
+// allows the filter; with their trees where the filter fails (a server's
+// pack-objects can trip over it: git 2.56's does, BUG at
+// pack-objects.c:5098, for a shallow protocol v0 fetch).
+func (r *Remote) history(ctx context.Context, st Stage, url, ref string, d int) error {
+	if d == 0 {
+		_, err := r.fetch(ctx, st, url, nil, "--no-filter", "+"+ref+":"+refPublishes)
+		return err
+	}
+	depth := "--depth=" + strconv.Itoa(d)
+	_, err := r.fetch(ctx, st, url, nil, depth, "--filter=tree:0", "+"+ref+":"+refPublishes)
+	if err != nil && !dumbHTTP(err) && !stop(err) {
+		_, err = r.fetch(ctx, st, url, nil, depth, "--no-filter", "+"+ref+":"+refPublishes)
+	}
+	return err
 }
 
 // behind: is commit an ancestor of refPublishes at most depth commits
@@ -138,9 +156,9 @@ func (r *Remote) expandInHistory(ctx context.Context, st Stage, src Source, hex 
 	}
 	defer release()
 	ref := "refs/heads/" + src.Follow.Name
-	_, err = r.fetch(ctx, st, src.URL, nil, "--depth="+strconv.Itoa(r.depth()+1), "--filter=tree:0", "+"+ref+":"+refPublishes)
+	err = r.history(ctx, st, src.URL, ref, r.depth()+1)
 	if dumbHTTP(err) {
-		_, err = r.fetch(ctx, st, src.URL, nil, "--no-filter", "+"+ref+":"+refPublishes)
+		err = r.history(ctx, st, src.URL, ref, 0)
 	}
 	if err != nil {
 		return "", unreachable(src.URL, err)

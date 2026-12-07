@@ -40,6 +40,7 @@ func complete(t *testing.T, st Stage) string {
 }
 
 func TestFetchFolder(t *testing.T) {
+	t.Parallel()
 	r, srv := newRemote(t, gittest.Options{})
 	tr := newTileRepo(t, srv, "acme/tiles")
 	s := src(tr.URL, "tiles/cal", branch("main"))
@@ -87,6 +88,7 @@ func TestFetchFolder(t *testing.T) {
 // Every way of fetching gives the same tree and the same carrier commit:
 // what a fallback fetched is never visible in the result.
 func TestFetchFallbacks(t *testing.T) {
+	t.Parallel()
 	r, srv := newRemote(t, gittest.Options{})
 	tr := newTileRepo(t, srv, "acme/tiles")
 	behind := tr.Commit(t, map[string]string{"tiles/cal/index.html": "<h1>four</h1>\n"}, gittest.Msg("fourth: no ref names it"))
@@ -141,6 +143,7 @@ func TestFetchFallbacks(t *testing.T) {
 }
 
 func TestFetchErrors(t *testing.T) {
+	t.Parallel()
 	r, srv := newRemote(t, gittest.Options{})
 	tr := newTileRepo(t, srv, "acme/tiles")
 	linked := tr.Commit(t, map[string]string{"link": gittest.Link("tiles")})
@@ -194,6 +197,7 @@ func TestFetchErrors(t *testing.T) {
 // fsck refuses a tree git would write outside the tile: an entry named
 // ".git" or "..", anywhere in what was fetched.
 func TestFetchHostileTree(t *testing.T) {
+	t.Parallel()
 	r, srv := newRemote(t, gittest.Options{})
 	for i, name := range []string{".git", "..", ".GIT"} {
 		repo := srv.Repo(t, "acme/hostile"+string(rune('a'+i)))
@@ -215,6 +219,7 @@ func TestFetchHostileTree(t *testing.T) {
 }
 
 func TestCarrierDeterministic(t *testing.T) {
+	t.Parallel()
 	r, srv := newRemote(t, gittest.Options{})
 	tr := newTileRepo(t, srv, "acme/tiles")
 	s := src(tr.URL, "", Follow{Kind: FollowPin, Name: "v1.0.0"})
@@ -247,6 +252,7 @@ func TestCarrierDeterministic(t *testing.T) {
 // A stage kept between updates makes the next fetch incremental: what is
 // unchanged isn't downloaded again.
 func TestFetchIncremental(t *testing.T) {
+	t.Parallel()
 	for _, folder := range []string{"tile", ""} {
 		t.Run("folder="+folder, func(t *testing.T) {
 			r, srv := newRemote(t, gittest.Options{})
@@ -277,6 +283,7 @@ func TestFetchIncremental(t *testing.T) {
 }
 
 func TestFetchNotes(t *testing.T) {
+	t.Parallel()
 	r, srv := newRemote(t, gittest.Options{})
 	tr := newTileRepo(t, srv, "acme/tiles")
 	pointer := "version https://git-lfs.github.com/spec/v1\noid sha256:" + strings.Repeat("ab", 32) + "\nsize 123456\n"
@@ -297,6 +304,7 @@ func TestFetchNotes(t *testing.T) {
 }
 
 func TestReadFileAndList(t *testing.T) {
+	t.Parallel()
 	r, srv := newRemote(t, gittest.Options{})
 	tr := newTileRepo(t, srv, "acme/tiles")
 	c := tr.Commit(t, map[string]string{"tiles/cal/up": gittest.Link("../../README.md"), "tiles/cal/run.sh": gittest.Exec("#!/bin/sh\n")})

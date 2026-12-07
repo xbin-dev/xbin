@@ -279,15 +279,10 @@ func (r *Remote) Heads(ctx context.Context, src Source) (Heads, error) {
 // checkSource refuses a Source that Parse would not have made: whatever a
 // record says, nothing else reaches an argv.
 func checkSource(src Source) error {
-	ok := false
-	if c, err := Parse(src.URL); err == nil && c.Ref == "" && c.TreePath == "" {
-		for _, sp := range c.Splits {
-			if sp.URL == src.URL {
-				ok = true
-			}
-		}
-	}
-	if !ok {
+	// read as Parse reads a repository whose end "//" marks: one split,
+	// its address URL itself
+	c, err := Parse(src.URL + "//x")
+	if err != nil || c.Ref != "" || c.TreePath != "" || len(c.Splits) != 1 || c.Splits[0].URL != src.URL {
 		return addrErr("\"" + src.URL + "\" is not a repository address xbind would have recorded.")
 	}
 	if f, err := cleanFolder(src.Folder, true); err != nil || f != src.Folder {

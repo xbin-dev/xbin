@@ -248,6 +248,14 @@ func (r *Remote) fetch(ctx context.Context, st Stage, url string, stdin []byte, 
 	}
 	// (origin before the refspecs: --stdin's are read after them)
 	out, err := r.git(ctx, run{stage: st.Dir, net: true, max: 1 << 20, stdin: stdin}, argv...)
+	if err != nil {
+		// A git that dies of a BUG() aborts without removing its lock
+		// files: git 2.56's `fetch --refetch --depth=1 <id>` in a shallow
+		// partial stage does (shallow.c:339) and leaves shallow.lock, on
+		// which every later fetch fails. The stage is this operation's
+		// alone (its lock), so whatever lock file git left is stale.
+		clearGitLocks(st.Dir)
+	}
 	return string(out), err
 }
 
@@ -265,8 +273,12 @@ func (f *fetcher) missing(ctx context.Context) (tree string, ids []string, err e
 	if !f.present(ctx, f.commit) {
 		return "", []string{f.commit}, nil
 	}
+	root, err := f.r.treeOf(ctx, f.st, f.commit)
+	if err != nil {
+		return "", nil, err
+	}
 	out, err := f.r.git(ctx, run{stage: f.st.Dir, readOnly: true}, "rev-list", "--objects", "--no-object-names",
-		"--missing=print", "--filter=blob:none", f.commit+"^{tree}", "--")
+		"--missing=print", "--filter=blob:none", root, "--")
 	if err != nil {
 		return "", nil, fmt.Errorf("gitsrc: listing the commit's trees: %w", err)
 	}
@@ -305,11 +317,7 @@ func (r *Remote) folderTree(ctx context.Context, st Stage, commit string, src So
 	ro := run{stage: st.Dir, readOnly: true}
 	name := commit + "^{tree}"
 	if src.Folder == "" {
-		out, err := r.git(ctx, ro, "rev-parse", "--verify", "--quiet", name)
-		if id := strings.TrimSpace(string(out)); err == nil && fullID(id) {
-			return id, nil
-		}
-		return "", fmt.Errorf("gitsrc: %s's tree: %v", commit, err)
+		return r.treeOf(ctx, st, commit)
 	}
 	at := " at " + shortName(commit)
 	none := noFolder(src.Spec + " has no folder " + src.Folder + at + ": check the folder's name, or the version.")
@@ -341,6 +349,22 @@ func (r *Remote) folderTree(ctx context.Context, st Stage, commit string, src So
 		}
 	}
 	return "", none
+}
+
+// treeOf is a commit's tree id, read from the commit object alone: the
+// tree itself may not be in the stage yet (history Publishes fetched
+// without trees), and git's ^{tree} would want it.
+func (r *Remote) treeOf(ctx context.Context, st Stage, commit string) (string, error) {
+	out, err := r.git(ctx, run{stage: st.Dir, readOnly: true, max: 4 << 10, truncate: true}, "cat-file", "commit", commit)
+	if err != nil {
+		return "", fmt.Errorf("gitsrc: reading %s: %w", shortName(commit), err)
+	}
+	if id, ok := strings.CutPrefix(string(out), "tree "); ok && len(id) > 40 {
+		if id, _, _ = strings.Cut(id, "\n"); fullID(id) {
+			return id, nil
+		}
+	}
+	return "", fmt.Errorf("gitsrc: %s is not a commit git wrote", shortName(commit))
 }
 
 // stop: no other way of fetching will fare better — the host can't be

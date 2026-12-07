@@ -14,6 +14,7 @@ import (
 )
 
 func TestResolveForms(t *testing.T) {
+	t.Parallel()
 	r, srv := newRemote(t, gittest.Options{})
 	tr := newTileRepo(t, srv, "acme/tiles")
 	fx := tr.Commit(t, map[string]string{"cal2/xbin.json": "{}\n"}, gittest.On("feature/x"), gittest.Parents(tr.c2))
@@ -107,6 +108,7 @@ func TestResolveForms(t *testing.T) {
 // GitLab's nested groups: only the remote can tell where the repository
 // ends, so the splits are probed, shortest first.
 func TestResolveProbes(t *testing.T) {
+	t.Parallel()
 	r, srv := newRemote(t, gittest.Options{})
 	repo := srv.Repo(t, "group/sub/repo")
 	c := repo.Commit(t, map[string]string{"tiles/cal/xbin.json": "{}\n"})
@@ -148,6 +150,7 @@ func TestResolveProbes(t *testing.T) {
 
 // The Go-style path means https://: against a TLS server.
 func TestResolveGoStyle(t *testing.T) {
+	t.Parallel()
 	srv := gittest.NewTLSServer(t, gittest.Options{})
 	r := New(t.TempDir())
 	r.SSHDir = filepath.Join(t.TempDir(), "no-ssh")
@@ -169,6 +172,7 @@ func TestResolveGoStyle(t *testing.T) {
 // further up: a workspace root that is itself a repository lends it no
 // configuration (an insteadOf here would send it elsewhere).
 func TestLsRemoteIgnoresTheWorkspaceRepository(t *testing.T) {
+	t.Parallel()
 	r, srv := newRemote(t, gittest.Options{})
 	tr := newTileRepo(t, srv, "acme/tiles")
 	cmd := exec.Command("git", "init", "-q", r.Root)
@@ -191,6 +195,7 @@ func TestLsRemoteIgnoresTheWorkspaceRepository(t *testing.T) {
 }
 
 func TestHeads(t *testing.T) {
+	t.Parallel()
 	r, srv := newRemote(t, gittest.Options{})
 	tr := newTileRepo(t, srv, "acme/tiles")
 	tr.Tag(t, "tiles/cal/v0.9.0", tr.c1) // a folder's own tags: used for that folder alone
@@ -247,6 +252,7 @@ func TestHeads(t *testing.T) {
 // A repository with more tags than ls-remote's bound is refused with a
 // sentence, never read cut short.
 func TestHugeTagList(t *testing.T) {
+	t.Parallel()
 	r, srv := newRemote(t, gittest.Options{})
 	tr := newTileRepo(t, srv, "acme/tiles")
 	var refs strings.Builder

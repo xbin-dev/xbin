@@ -31,6 +31,7 @@ func wantSplit(s string) Split {
 }
 
 func TestParseAccepts(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		in, ref, tree string
 		splits        []string
@@ -144,6 +145,7 @@ func TestParseAccepts(t *testing.T) {
 }
 
 func TestParseRefuses(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ in, says string }{
 		{"", "Type a repository"},
 		{"   ", "Type a repository"},
@@ -251,6 +253,48 @@ func TestParseRefuses(t *testing.T) {
 		if n < 60 {
 			t.Errorf("only %d refusals", n)
 		}
+	}
+}
+
+// A Source read back from a record: what Parse would have made passes,
+// nothing else reaches git.
+func TestCheckSource(t *testing.T) {
+	ok := []string{"https://github.com/acme/tiles", "https://github.com/acme/tiles.git", "https://example.com/a/b/c/d/e/f/g",
+		"http://127.0.0.1:8080/acme/tiles", "ssh://git@example.com:2200/x.git", "git@github.com:acme/tiles.git", "git@example.com:/srv/r.git",
+		"git://example.com/x"}
+	for _, u := range ok {
+		if err := checkSource(Source{URL: u, Spec: u, Follow: branch("main")}); err != nil {
+			t.Errorf("%s: %v", u, err)
+		}
+	}
+	bad := []string{"", "file:///etc", "/etc", "https://github.com/acme/tiles@v1", "https://github.com/acme/tiles//cal",
+		"https://u:p@github.com/a/b", "ext::sh", "-x", "https://github.com/acme/tiles/", "https://github.com/acme/tiles\n"}
+	for _, u := range bad {
+		if err := checkSource(Source{URL: u, Spec: u, Follow: branch("main")}); !errors.Is(err, ErrAddress) {
+			t.Errorf("%q: %v", u, err)
+		}
+	}
+	for _, s := range []Source{
+		{URL: ok[0], Spec: ok[0], Folder: "/x", Follow: branch("main")},
+		{URL: ok[0], Spec: ok[0], Folder: "x/", Follow: branch("main")},
+		{URL: ok[0], Spec: "a\nb", Follow: branch("main")},
+		{URL: ok[0], Spec: ok[0], Follow: Follow{Kind: FollowPin}},
+		{URL: ok[0], Spec: ok[0], Follow: Follow{Kind: FollowBranch, Name: "a b"}},
+	} {
+		if err := checkSource(s); !errors.Is(err, ErrAddress) {
+			t.Errorf("%+v: %v", s, err)
+		}
+	}
+	rf := parseRefs(strings.Join([]string{
+		strings.Repeat("a", 40) + "\trefs/heads/main",
+		strings.Repeat("b", 40) + "\trefs/heads/a:refs/heads/evil",
+		strings.Repeat("c", 40) + "\trefs/tags/--upload-pack=x",
+		strings.Repeat("d", 40) + "\trefs/changes/01/1/1",
+		"zzzz\trefs/heads/bad-id",
+		"ref: refs/heads/-x\tHEAD",
+	}, "\n"))
+	if len(rf.ids) != 1 || rf.ids["refs/heads/main"] == "" || rf.head != "" {
+		t.Errorf("%+v", rf)
 	}
 }
 
