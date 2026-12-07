@@ -344,9 +344,16 @@ func (b *Broker) tempStage() (gitsrc.Stage, func()) {
 
 // removeStage removes a stage this broker's own fetch made — xbind's own
 // directory, under .xbin/imports — and the directories above it that it
-// leaves empty.
+// leaves empty. Under the stage's lock, as the source removes one: another
+// request's fetch into the same tile's stage is never cut from under it
+// (D293). A stage that isn't one of the workspace's, or stays held, is left.
 func removeStage(dir string) {
-	_ = os.RemoveAll(dir)
+	root := filepath.Dir(filepath.Dir(filepath.Dir(dir))) // <root>/.xbin/imports/<name>.git
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := gitsrc.New(root).RemoveStage(ctx, gitsrc.Stage{Dir: dir}); err != nil {
+		slog.Warn("imports: a stage couldn't be removed", "err", firstLine(err.Error()))
+	}
 	_ = os.Remove(filepath.Dir(dir))               // .xbin/imports, only when empty
 	_ = os.Remove(filepath.Dir(filepath.Dir(dir))) // .xbin, only when empty: never in a workspace that ran
 }
