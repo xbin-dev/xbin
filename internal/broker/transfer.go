@@ -254,7 +254,13 @@ var ownerMoves sync.Mutex
 // moves; when SetOwner fails, the record follows whatever the store then
 // says. A tile without a record: SetOwner alone, as before tile deployments.
 // On an error, the status is the one to answer with.
-func (b *Broker) moveOwner(st *users.Store, tile, to string) (int, error) {
+//
+// adopt is a workspace admin's transfer (adopts): it also takes back an
+// imported tile's record that was made for another owner and so holds the
+// tile (D288) — the record is bound to the owner the tile has, then moves
+// with it. The target is checked first, so a transfer the store would refuse
+// adopts nothing.
+func (b *Broker) moveOwner(st *users.Store, tile, to string, adopt bool) (int, error) {
 	kind, id, err := users.ParseOwner(to)
 	if err != nil {
 		return http.StatusBadRequest, err
@@ -265,6 +271,14 @@ func (b *Broker) moveOwner(st *users.Store, tile, to string) (int, error) {
 	}
 	ownerMoves.Lock()
 	defer ownerMoves.Unlock()
+	if adopt {
+		if err := st.ValidateNewTile(to); err != nil {
+			return http.StatusBadRequest, err
+		}
+		if _, err := b.adoptDeploymentRecord(tile); err != nil {
+			return http.StatusInternalServerError, fmt.Errorf("the tile's deployment record can't be taken back, so nothing moved: %w", err)
+		}
+	}
 	if err := b.rewriteDeploymentOwner(tile, ref); err != nil {
 		return http.StatusInternalServerError, fmt.Errorf("the tile's deployment record can't follow the transfer, so nothing moved: %w", err)
 	}
@@ -278,6 +292,56 @@ func (b *Broker) moveOwner(st *users.Store, tile, to string) (int, error) {
 		return http.StatusBadRequest, err
 	}
 	return 0, nil
+}
+
+// adopts reports whether p's transfer may take back a deployment record made
+// for another owner (moveOwner): a workspace admin in their own session, or
+// driving the admin tile's frame under their own login (AdminFrameDriver) —
+// never a tile's credential, whatever grants the tile holds, and never the
+// tile's own owner, for whom a record another owner left at the path is
+// someone else's (D119i).
+func (b *Broker) adopts(p auth.Principal) bool {
+	if p.Component == "" {
+		return b.IsAdmin(p)
+	}
+	driver, ok := b.AdminFrameDriver(p)
+	return ok && b.IsAdmin(driver)
+}
+
+// deleteAccount is DELETE /users/{id}'s store step: the account goes, and
+// each tile it owned becomes the workspace's with its deployment record
+// following in the same step, as a transfer's does (moveOwner) — rewritten
+// before the owner store moves. Without it the records would read as made
+// for another owner: a pinned primary would fall back to its work tree, and
+// an imported tile would be held. A record that can't be rewritten stops the
+// deletion before anything moves; when the store fails, each record follows
+// whatever the store then says.
+func (b *Broker) deleteAccount(st *users.Store, id string) (orphaned []string, err error) {
+	ownerMoves.Lock()
+	defer ownerMoves.Unlock()
+	var owned []string
+	if _, uid, perr := users.ParseOwner(users.OwnerKindUser + ":" + id); perr == nil && uid != "" {
+		owned = st.OwnedBy(users.OwnerKindUser + ":" + uid)
+	}
+	follow := func(tiles []string) {
+		for _, tile := range tiles {
+			if rerr := b.rewriteDeploymentOwner(tile, st.Owner(tile)); rerr != nil {
+				slog.Error("deleting an account failed, and a deployment record couldn't follow its tile's owner back",
+					"tile", tile, "owner", st.Owner(tile), "err", rerr)
+			}
+		}
+	}
+	for i, tile := range owned {
+		if err := b.rewriteDeploymentOwner(tile, ""); err != nil {
+			follow(owned[:i])
+			return nil, fmt.Errorf("the deployment record of %s can't follow its tile to the workspace, so nothing was deleted: %w", tile, err)
+		}
+	}
+	orphaned, err = st.Delete(id)
+	if err != nil {
+		follow(owned)
+	}
+	return orphaned, err
 }
 
 // executeTransferEffects runs the §3 side effects after a successful

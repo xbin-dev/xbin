@@ -12,6 +12,18 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-07
 
+- **Imported tiles, and every tile with deployments: what two security
+  reviews changed** (D293; [imported-tiles.md](/docs/imported-tiles.md),
+  [protocol/imports.md](/docs/protocol/imports.md)).
+  - **Deleting an account keeps its tiles' deployments.** `DELETE
+    /users/<id>` now carries each orphaned tile's deployment record with
+    it, as a transfer does. Before, the record kept naming the deleted
+    owner and was ignored from then on: a pinned or protected primary went
+    back to following its work tree, and an imported tile lost its lock.
+    An imported tile whose record names another owner than the tile has
+    (an owner store changed outside this xbind) is now **held** — `503`
+    with a sentence, never run from its folder — until a workspace admin
+    sets its owner again (`bx owner <tile> --transfer <owner>`).
 - **Imported tiles: a tile whose code comes from a git repository**
   (D288, [imported-tiles.md](/docs/imported-tiles.md)). `POST
   /api/xbin/imports {source, path?, owner?, follow?, policy?, dryRun?}`

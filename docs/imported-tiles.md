@@ -420,7 +420,22 @@ address.
 - **Removing** it is removing its (empty) directory, as for any tile. Its
   record and stored code stay as leftovers of the path, which an admin
   creates over.
-- **A transfer** (`bx owner --transfer`) keeps the import.
+- **A transfer** (`bx owner --transfer`) keeps the import, and so does
+  deleting the account that owns the tile: it becomes the workspace's and
+  keeps following its repository.
+- **A record that names another owner than the tile has** — the owner
+  store changed while xbind wasn't the one changing it (an older xbind
+  deleted the account, a `users.json` put back from a copy) — **holds the
+  tile**: it serves nothing and takes no change, and its pages answer `503`
+  with `<tile>'s deployment record can't be used: it was made for owner
+  "user:ana", and the tile's owner is the workspace. <tile> follows
+  <source>, so it is held rather than run from the files in its folder: …`.
+  It is never run from its folder instead: the record is what keeps other
+  code off `main`. A workspace admin ends the hold by setting the tile's
+  owner again — `bx owner <tile> --transfer workspace` (or any owner; the
+  one it has now will do), in their own session or the admin tile — and
+  the tile runs what it followed, as before. A transfer by anyone else
+  leaves it held.
 - **An xbind that predates imported tiles** (it has tile deployments, and
   doesn't know `import`) keeps the record as it is and treats the tile as
   any tile whose `main` is pinned: it keeps serving the version it ran. It

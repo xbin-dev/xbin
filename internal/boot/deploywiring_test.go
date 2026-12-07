@@ -56,6 +56,7 @@ func TestDeploymentsWiring(t *testing.T) {
 		"runner.EnvFor":                    st.Run.EnvFor != nil,
 		"runner.EnvForComponent":           st.Run.EnvForComponent != nil,
 		"broker.RewriteDeploymentOwner":    st.Broker.RewriteDeploymentOwner != nil,
+		"broker.AdoptDeploymentRecord":     st.Broker.AdoptDeploymentRecord != nil,
 		"broker.ResetDeploymentState":      st.Broker.ResetDeploymentState != nil,
 		"broker.DeploymentLeftovers":       st.Broker.DeploymentLeftovers != nil,
 		"broker.DeploymentCodeRoot":        st.Broker.DeploymentCodeRoot != nil,

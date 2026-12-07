@@ -25,6 +25,11 @@ type DeploymentHooks struct {
 	// so a pinned primary stays pinned (a record whose owner ref doesn't
 	// match is ignored). nil, or a tile without a record: nothing to do.
 	RewriteDeploymentOwner func(tile, ownerRef string) error
+	// AdoptDeploymentRecord binds an imported tile's record that was made
+	// for another owner, and so holds the tile, to the owner the tile has
+	// now, and reports whether it did (D288): a workspace admin's transfer
+	// says whose the tile is. nil, or any other record: nothing.
+	AdoptDeploymentRecord func(tile string) (bool, error)
 	// ResetDeploymentState drops path's deployment state (its record and
 	// view repository) before a creation path assigns the new tile's owner,
 	// so a tile created at a path starts in the zero state, whoever creates
@@ -103,6 +108,15 @@ func (b *Broker) rewriteDeploymentOwner(tile, ownerRef string) error {
 		return f(tile, ownerRef)
 	}
 	return nil
+}
+
+// adoptDeploymentRecord is an admin's transfer's seam: AdoptDeploymentRecord,
+// or nothing.
+func (b *Broker) adoptDeploymentRecord(tile string) (bool, error) {
+	if f := b.AdoptDeploymentRecord; f != nil {
+		return f(tile)
+	}
+	return false, nil
 }
 
 // resetDeploymentState is the creation paths' seam: ResetDeploymentState,

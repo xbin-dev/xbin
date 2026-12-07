@@ -5832,3 +5832,46 @@ here: cut from the old end, never reword.
     for a tile without a record the store it made, as inert leftovers of
     the path; the standing's `ahead` counts an import commit of a version
     main was rolled back from.
+- **D293 — Imported tiles after their two security reviews: the lock
+  survives its owner, a pin names a published version, a review binds a
+  commit, and a hostile repository is bounded** (2026-12-07; two
+  independent reviews of D288–D292 before release — who may do what, and
+  what a hostile git remote can do; builder page `docs/imported-tiles.md`,
+  wire `docs/protocol/imports.md`).
+  - **Deleting an account carries its tiles' deployment records with it.**
+    A record belongs to the tile whose owner it names (D119i), and a
+    transfer rewrites it before the owner store moves; deleting the
+    owner's account moved the store alone, so every record of theirs read
+    as another owner's and was ignored: a pinned or protected primary
+    followed its work tree again, and an imported tile lost its lock and
+    ran whatever was in its folder (the review's reproduction). `DELETE
+    /users/<id>` now rewrites each orphaned tile's record to the
+    workspace's, under the transfers' mutex, before the store's delete — for
+    every tile with a record, imported or not — and stops with nothing
+    deleted when one can't be rewritten. No other path moves a tile's owner
+    without it: the owner store has two writers of its owner table
+    (`SetOwner`, `Delete`); creation resets the path's record first, an
+    organisation is not deleted while it owns tiles, a restore installs no
+    record.
+  - **An imported tile's record made for another owner holds the tile.**
+    The defence behind that, for an owner store that moved while this
+    xbind wasn't the one moving it (an older xbind, a `users.json` put
+    back): such a record used to be ignored — the zero state, the work
+    tree — which for an imported tile is exactly the code the lock keeps
+    off `main`. The index answers it as held instead, with the machinery a
+    record of a newer schema already uses: nothing starts, `/c/` and
+    `/api/` answer 503 with the sentence, every write answers 409, the
+    registry composes no surface. A record that isn't an import's is
+    ignored as before: a tile in the wild whose owner was deleted long ago
+    runs its work tree today, and holding it at an upgrade would take a
+    working tile down (the compatibility rule); a protected primary is
+    therefore not held either — the root cause is fixed for both, the
+    hold is the import's alone. Recovery had no route (the plans' "an
+    admin adopts or clears it" was never built; the docs said "until an
+    admin removes it"): a **workspace admin's transfer** of the tile — to
+    any owner, the one it has too; in their own session or the admin
+    tile's frame — now binds such a record to the tile before the move
+    (`AdoptDeploymentRecord`). Nobody else's transfer does: for the tile's
+    own owner a record another owner left at the path is someone else's.
+    Rejected: a new adopt/clear route (surface, tables and UI for a state
+    no path reaches any more); adopting on any transfer.

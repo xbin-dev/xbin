@@ -613,6 +613,28 @@ func (p *Plane) RewriteDeploymentOwner(tile, ownerRef string) error {
 	return p.idx.rewriteOwner(tile, ownerRef)
 }
 
+// AdoptDeploymentRecord binds an imported tile's record that was made for
+// another owner — it holds the tile (index.get) — to the owner the tile has
+// now, and reports whether it did: a workspace admin's transfer calls it
+// before the move (D288). The tile is then composed from what its record
+// pins, as at boot. It touches no other record.
+func (p *Plane) AdoptDeploymentRecord(tile string) (bool, error) {
+	if p.idx == nil {
+		return false, nil
+	}
+	adopted, err := p.idx.adoptOwner(tile)
+	if !adopted || err != nil {
+		return adopted, err
+	}
+	if f := p.idx.get(tile); f.State == RecordActive {
+		if d := f.Record.Deployments[f.Record.Primary]; d != nil && d.Checkpoint != nil {
+			_, _ = p.prepare(tile, *d.Checkpoint) // a failure is the tile's alone, answered by PinnedPrimary
+		}
+	}
+	p.primaryCodeMoved()
+	return true, nil
+}
+
 // ResetDeploymentState drops path's record, whatever it holds, its journal
 // and its view repository before a creation path assigns the new tile's
 // owner (D119i), so the new tile starts in the zero state; what an import

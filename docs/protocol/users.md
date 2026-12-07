@@ -283,7 +283,10 @@ PATCH  /users/<id>                admin/xbin:users. update — present fields
 DELETE /users/<id>                admin/xbin:users. remove (revokes
                                    sessions) → {ok, orphanedTiles: […]} —
                                    tiles that fell to workspace-owned, so
-                                   the handover is explicit. A partition
+                                   the handover is explicit; each keeps its
+                                   deployments (its record follows it, as
+                                   in a transfer; 500, nothing deleted,
+                                   when one can't be rewritten). A partition
                                    holder's instances stop and their
                                    partitions are orphaned (swept after 30
                                    days, or purged); their personal binds,
