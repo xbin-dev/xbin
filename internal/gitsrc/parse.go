@@ -167,9 +167,11 @@ func (a *address) base(p string) string {
 // (TestSpecReadsBack). web/import-model.js canonicalSource writes the same
 // text in a source field (D297; testdata/canonical.json).
 func (a *address) specFunc(p string) func(string) string {
-	// A host the Go-style form can't carry — one without a dot (gitserver,
-	// localhost) or a bracketed IPv6 address — keeps its https:// address
-	// (the review of 2026-12-07): "gitserver/team/tiles" reads as no host.
+	// A host the Go-style form can't carry — a name without a dot and
+	// without a port (gitserver, localhost), or a bracketed IPv6 address —
+	// keeps its https:// address (the review of 2026-12-07):
+	// "gitserver/team/tiles" reads as no host. (gitserver:8443/team/tiles
+	// does: parseGoStyle takes a port's word for it.)
 	https := (a.form == "go" || a.form == "url" && a.scheme == "https" && a.user == "") && goStyleHost(a.host)
 	return func(folder string) string {
 		if !https {
@@ -182,7 +184,7 @@ func (a *address) specFunc(p string) func(string) string {
 		h := a.host
 		if knownHosts[host] {
 			h = host
-			if repo := strings.TrimSuffix(p, ".git"); ownerRepo(repo) {
+			if repo := specRepo(p); ownerRepo(repo) {
 				switch {
 				case folder == "":
 					return host + "/" + repo
@@ -206,13 +208,25 @@ func (a *address) specFunc(p string) func(string) string {
 }
 
 // goStyleHost: a host[:port] the Go-style form host/path carries — its name
-// holds a dot and isn't a bracketed address (parseGoStyle's rule).
+// holds a dot, or it has a port, and it isn't a bracketed address
+// (parseGoStyle's rule).
 func goStyleHost(hostPort string) bool {
 	if strings.HasPrefix(hostPort, "[") {
 		return false
 	}
-	name, _, _ := strings.Cut(hostPort, ":")
-	return strings.Contains(name, ".")
+	name, _, hasPort := strings.Cut(hostPort, ":")
+	return strings.Contains(name, ".") || hasPort
+}
+
+// specRepo is the repository path a known host's spec names: p without
+// ".git", unless that leaves no repository Parse would read (".." of
+// "...git"): then p itself.
+func specRepo(p string) string {
+	repo := strings.TrimSuffix(p, ".git")
+	if repo != p && checkRepoPath(repo) != nil {
+		return p
+	}
+	return repo
 }
 
 // browserPath: path (after host) is one Parse reads as a browser address

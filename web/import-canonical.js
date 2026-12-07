@@ -107,7 +107,7 @@ function spec(hostPortText, p, folder) {
   let h = hostPortText;
   if (KNOWN.has(bare)) {
     h = bare;
-    const repo = p.endsWith('.git') ? p.slice(0, -4) : p;
+    const repo = p.endsWith('.git') && repoOK(p.slice(0, -4)) ? p.slice(0, -4) : p; // ("...git" keeps its .git: ".." is no repository)
     if (repo.split('/').length === 2 && gitSegment(repo) < 0) {
       if (!folder) return `${bare}/${repo}`;
       return gitSegment(folder) < 0 && !readsAsPage(bare, folder) ? `${bare}/${repo}/${folder}` : `${bare}/${repo}//${folder}`;
@@ -147,7 +147,7 @@ export function canonicalSource(text) {
     if (auth.includes('@')) return raw; // a credential (Parse refuses it)
     host = hostPort(auth);
     if (!host || (scheme === 'git' && host.includes(':'))) return raw; // a git:// port is the daemon's
-    if (!host.split(':')[0].includes('.')) return raw; // a host without a dot: the short form can't carry it (gitserver/team/tiles names no host)
+    if (!host.split(':')[0].includes('.') && !host.includes(':')) return raw; // a host without a dot or a port: the short form can't carry it (gitserver/team/tiles names no host)
   } else {
     if (/^[/.~\\]/.test(s) || /^[A-Za-z]:([\\/]|$)/.test(s)) return raw; // a local path
     const at = s.indexOf('@'), slash = s.indexOf('/');

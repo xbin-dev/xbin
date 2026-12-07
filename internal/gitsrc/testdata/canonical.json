@@ -1,7 +1,7 @@
 {
   "about": [
     "What a source field shows for what a person types or pastes (D297): web/import-model.js canonicalSource(in) must answer out, and internal/gitsrc's Parse must read out exactly as it reads in (canonical_test.go; hack/import-model-canonical.test.mjs).",
-    "out equal to in: the field leaves the text alone. why says why when that isn't because the text is canonical already: refused (Parse refuses it, with its own sentence), ssh, http (a transport the field doesn't change), browser (a page's address: the server finds the branch and the folder), query, port (a git:// port is the git daemon's, not https's), v6 (a bracketed address has no short form), dotless (a host without a dot: the Go-style form can't carry it, so its https:// address is its spec).",
+    "out equal to in: the field leaves the text alone. why says why when that isn't because the text is canonical already: refused (Parse refuses it, with its own sentence), ssh, http (a transport the field doesn't change), browser (a page's address: the server finds the branch and the folder), query, port (a git:// port is the git daemon's, not https's), v6 (a bracketed address has no short form), dotless (a host without a dot or a port: the Go-style form can't carry it, so its https:// address is its spec).",
     "https: the text names git://, which the short form fetches over https instead; Parse reads out as it reads in with https:// in place of git://."
   ],
   "vectors": [
@@ -65,7 +65,10 @@
     {"in": "https://gitserver/team/tiles.git", "out": "https://gitserver/team/tiles.git", "why": "dotless"},
     {"in": "https://gitserver/team/tiles.git/cal", "out": "https://gitserver/team/tiles.git/cal", "why": "dotless"},
     {"in": "https://gitserver/team/tiles//cal", "out": "https://gitserver/team/tiles//cal", "why": "dotless"},
-    {"in": "https://localhost:8443/x/repo.git", "out": "https://localhost:8443/x/repo.git", "why": "dotless"},
+    {"in": "https://localhost/x/repo.git", "out": "https://localhost/x/repo.git", "why": "dotless"},
+    {"in": "https://localhost:8443/x/repo.git", "out": "localhost:8443/x/repo.git"},
+    {"in": "https://github.com/deadbeef/...git", "out": "github.com/deadbeef/...git"},
+    {"in": "https://codeberg.org/git/..git", "out": "codeberg.org/git/..git"},
     {"in": "https://GITSERVER/team/tiles", "out": "https://GITSERVER/team/tiles", "why": "dotless"},
     {"in": "https://github.com/acme/tiles.git@", "out": "https://github.com/acme/tiles.git@", "why": "refused"},
     {"in": "github.com:8080/a@b@", "out": "github.com:8080/a@b@", "why": "refused"},
