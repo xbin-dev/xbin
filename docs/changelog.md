@@ -173,9 +173,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     true). With `--isolate` the default is enforced by the network (the
     sandbox's relay reaches public addresses alone); without it, by
     resolving the host first, which is weaker. An ssh source is refused
-    only when it names the server itself. No redirect is followed any
-    more (`<address> answers with a redirect: …`; the same address with
-    `.git` is tried once), and a server's own error text (git's `remote:`
+    only when it names the server itself. git follows no redirect any
+    more (xbind follows a moved repository's itself, hop by hop, each
+    hop judged: D297 above), and a server's own error text (git's `remote:`
     lines) is never shown or recorded. `POST /git/import` and `GET
     /git/remote-info` reach what they reached.
   - **`bx import upstream` checks where it pushes** ([bx.md](/docs/bx.md#notes-per-command)).

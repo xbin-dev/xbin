@@ -281,12 +281,16 @@ bx import <source> [as <path>] [--follow branch:<name>|tags|pin:<ref>] [--notify
                                        import a git repository, or a folder of
                                        one, as a tile whose code stays the
                                        repository's (docs/imported-tiles.md);
-                                       says what it would make, then asks
+                                       says what it would make (the source
+                                       the short way xbind records it), then
+                                       asks
 bx import ls                           every imported tile you can see: its
                                        source, version and state
 bx import status [<tile>]              one import in full: what it follows,
                                        the version main runs, how updates
-                                       install, the last check, what waits
+                                       install, the last check, what waits;
+                                       where the repository answers now when
+                                       it moved
 bx import check [<tile>]               ask the repository for a newer version
                                        now; the update policy then applies
 bx import update [<tile>] [--to <version>]
