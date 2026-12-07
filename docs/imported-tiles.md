@@ -113,12 +113,22 @@ no one-click "Allow imports from …" under it: that button is offered only
 for a host you typed, never one a page or a redirect named (the answer's
 marker is `named-host`).
 
-**A repository that moved.** A host answers git with a redirect for a
-renamed repository (GitHub does, as long as nobody takes the old name), or
-to put `.git` on its address (GitLab does). git follows none. xbind
+**A repository that moved.** A host may answer git with a redirect: a
+server that changed its address or its name, `www.` to the bare name, or
+to put `.git` on an address (GitLab does). git follows none. xbind
 follows a redirect to look, never to install unseen, and an import never
-keeps an address that redirects: the old name of a renamed repository can
-be registered by anyone, and whoever does would feed the tile their code.
+keeps an address that redirects: an address somebody left can be taken by
+anyone, and whoever does would feed the tile their code.
+
+GitHub and GitLab do **not** redirect git for a repository that was
+renamed or handed to another owner: they keep answering at its old address
+themselves, for as long as nobody registers the old name again (checked on
+2026-12-07). xbind cannot see such a rename, so nothing here holds for it:
+when you rename a repository that tiles follow, make them follow its new
+name (Stop following, then Follow a git repository… with the new address;
+the tile keeps its data and grants). The day's wait before an update
+installs, and "tell me, I install" (notify), are what stand between a tile
+and whoever takes an old name.
 
 - **Looking a source up** — the create dialog, Follow a git repository…,
   `bx import`, `bx import attach`: xbind follows the redirect itself, hop by

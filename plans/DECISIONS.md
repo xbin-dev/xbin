@@ -4266,7 +4266,7 @@ here: cut from the old end, never reword.
   - **2026-12-07, after the second review of round 2** (V2,
     `review-r2-v2.md`, 14 findings; track F2). The review found that a
     moved repository was followed silently while the record kept the old
-    name: GitHub frees an account's old name on a rename, and whoever
+    name: an address somebody left can be registered again, and whoever
     registers it then feeds the tile code nobody looked at — installed
     unattended after the wait, with nothing said (and a workspace sign-in
     chosen by the final address could be steered at a private repository
@@ -4330,3 +4330,19 @@ here: cut from the old end, never reword.
     spellings of an address (`127.1`, `2130706433`) a page or a hop may
     name are the first review's strict host reader's (track F1); F2's
     tests for the far-end part skip on them until it lands.
+  - **2026-12-07, the run against real hosts (`smoke-real-3.md`).** Asked
+    directly, github.com and gitlab.com do not redirect git for a renamed
+    repository: the old address answers 200 by itself (GitHub: two
+    repositories renamed years ago; GitLab: one), and only the bare
+    address without `.git` (GitLab) or `www.` (GitHub) redirects. So the
+    rule above is for hosts that do redirect — a server that moved, a
+    name that changed — and xbind does not see a rename on the two
+    largest hosts at all; an old name taken later answers there with
+    whatever its new holder publishes, as for every tool that names a
+    repository by its address. What stands in the way is the day's wait
+    and notify. Asking a host's own API whether a name still means the
+    same repository is not built. docs/imported-tiles.md says this to the
+    person who renames a repository. Also from that run: a look-up whose
+    redirect ends on the same canonical name (`www.github.com` to
+    `github.com`) records the address that answers and says nothing of a
+    move.

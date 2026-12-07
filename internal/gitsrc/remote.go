@@ -135,6 +135,12 @@ func (r *Remote) resolve(ctx context.Context, c Candidate, ref string) (Resolved
 			return Resolved{}, &Error{Kind: ErrUnreachable, Msg: sp.Spec + " answers at an address xbind can't record: type the address it has now."}
 		}
 		movedFrom, sp = sp.Spec, c2.Splits[0].WithFolder(folder)
+		if movedFrom == sp.Spec {
+			// the same repository by its canonical name (a www. host, a path
+			// the host only adds ".git" to): the record takes the address
+			// that answers, and there is no move to tell a person about
+			movedFrom = ""
+		}
 	}
 	prefix, vt, found := detectPrefix(rf.ids, folder)
 	if p, ok := strings.CutSuffix(name, "*"); ok {
