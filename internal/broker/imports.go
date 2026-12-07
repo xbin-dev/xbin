@@ -772,6 +772,7 @@ func (b *Broker) apiImportsList(w http.ResponseWriter, r *http.Request) {
 		if _, ok := item["state"]; !ok {
 			item["state"] = map[string]any{}
 		}
+		withNewerTags(item)
 		if _, ok := item["effective"]; !ok {
 			item["effective"] = map[string]string{"mode": cmp.Or(it.Import.Policy.Mode, builtinImportDefaults["mode"]),
 				"wait": cmp.Or(it.Import.Policy.Wait, builtinImportDefaults["wait"]), "every": builtinImportDefaults["every"]}

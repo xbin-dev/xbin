@@ -428,3 +428,26 @@ func TestImportE2EFollowsReleaseTags(t *testing.T) {
 		t.Errorf("/components' import: %+v", info)
 	}
 }
+
+// covers D289 — a pinned import never updates and is never checked by the
+// timer; a person's check tells which newer version tags exist (newerTags,
+// where the Source section reads them), and Update now is refused.
+func TestImportE2EPinnedNewerTags(t *testing.T) {
+	x := newE2E(t)
+	first := x.repo.Head(t, "main")
+	x.repo.Tag(t, "v1.0.0", first)
+	x.importAs("mallory", "calendar", "apps/cal", `,"follow":{"kind":"pin","name":"v1.0.0"}`)
+	c2 := x.repo.Commit(t, map[string]string{"calendar/index.html": "<h1>week 2</h1>\n"})
+	x.repo.Tag(t, "v1.1.0", c2)
+	x.advance(72 * time.Hour)
+	if commit, _ := x.running("apps/cal"); commit != first {
+		t.Fatalf("a pinned import moved: %s", commit)
+	}
+	_, it := x.check("mallory", "apps/cal", true)
+	if tags, _ := it["newerTags"].([]any); len(tags) != 1 || tags[0] != "v1.1.0" {
+		t.Errorf("a pin's newer tags: %v", it)
+	}
+	if code, out := x.act("mallory", "update", `{"tile":"apps/cal","to":"v1.1.0"}`); code != 409 || out["refusal"] != "pinned" {
+		t.Errorf("update of a pinned import: %d %v", code, out)
+	}
+}

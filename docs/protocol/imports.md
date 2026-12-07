@@ -106,7 +106,9 @@ GET    /imports                    read on the tile. [?tile=<path>] → {default
                                    itself (mode auto, not held, not failed or
                                    waiting for a review; in the past: as soon
                                    as it can) — and installing: {commit, tag?,
-                                   by, deploy?} while an install runs.
+                                   by, deploy?} while an install runs, and
+                                   a pinned import newerTags: [the version
+                                   tags above it a person's check saw].
                                    effective.error says why the policy reads
                                    notify when a setting can't be read. A
                                    person's workspace agent reads the person's

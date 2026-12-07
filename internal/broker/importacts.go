@@ -144,9 +144,21 @@ func (b *Broker) importItem(p auth.Principal, it imports.Item) map[string]any {
 	if raw, err := json.Marshal(it); err == nil {
 		_ = json.Unmarshal(raw, &out)
 	}
+	withNewerTags(out)
 	check, manage := b.ImportPlane.ImportCans(p, it.Tile)
 	out["can"] = map[string]bool{"check": check, "update": manage, "settings": manage}
 	return out
+}
+
+// withNewerTags lifts a pinned import's newer version tags (state.check.
+// newerTags, a person's check's) to the item's top, where the Source
+// section reads them.
+func withNewerTags(item map[string]any) {
+	st, _ := item["state"].(map[string]any)
+	ck, _ := st["check"].(map[string]any)
+	if tags, ok := ck["newerTags"].([]any); ok && len(tags) > 0 {
+		item["newerTags"] = tags
+	}
 }
 
 // decodeImportAct reads an act's body and its tile: the tile's path made
