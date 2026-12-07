@@ -7,6 +7,8 @@ package wssettings
 // the same rules (CheckImportMode, ParseImportWait). The key also holds
 // privateHosts (D293), a boolean: whether imported tiles may be fetched
 // from hosts that aren't public (internal/gitsrc net.go). Off unless true.
+// And allowHosts (D295), a list: the hosts they may be fetched from
+// whatever their addresses, and over http or git:// too (allowhosts.go).
 //
 // Unlike the switches it is an object. An absent key, or an absent or empty
 // field, is the default. A value that can't be read makes the whole key
@@ -52,6 +54,12 @@ type ImportDefaults struct {
 	// server, its own network. As read it is set only when true (absent is
 	// off); in a patch nil leaves it as it is.
 	PrivateHosts *bool `json:"privateHosts,omitempty"`
+	// AllowHosts are the hosts imports may reach whatever their addresses
+	// (allowhosts.go), each in its one form. As read it is set only when
+	// the list has entries; in a patch nil leaves the list as it is, and a
+	// list — an empty one too — replaces it. (A pointer keeps the struct
+	// comparable.)
+	AllowHosts *[]string `json:"allowHosts,omitempty"`
 }
 
 // AllowsPrivateHosts reports whether imports may be fetched from hosts
@@ -120,7 +128,7 @@ func (p Patch) Validate() error {
 	}
 	i := *p.Imports
 	if i == (ImportDefaults{}) {
-		return errors.New("imports needs at least one of mode, wait, every and privateHosts")
+		return errors.New("imports needs at least one of mode, wait, every, privateHosts and allowHosts")
 	}
 	return i.check(true)
 }
@@ -143,6 +151,11 @@ func (i ImportDefaults) check(partial bool) error {
 			return fmt.Errorf("imports: %w", err)
 		}
 	}
+	if i.AllowHosts != nil {
+		if _, err := CheckAllowHosts(*i.AllowHosts); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -153,6 +166,11 @@ func (i ImportDefaults) normalize() ImportDefaults {
 	}
 	if d, err := ParseImportEvery(i.Every); err == nil {
 		i.Every = FormatImportDuration(d)
+	}
+	if i.AllowHosts != nil {
+		if l, err := CheckAllowHosts(*i.AllowHosts); err == nil {
+			i.AllowHosts = &l
+		}
 	}
 	return i
 }
@@ -237,7 +255,32 @@ func readImports(raw map[string]json.RawMessage) (ImportDefaults, string) {
 			out.PrivateHosts = &allow
 		}
 	}
+	hosts, why := allowHostsField(obj)
+	if why != "" {
+		return importsFailSafe(), why
+	}
+	if len(hosts) > 0 {
+		out.AllowHosts = &hosts
+	}
 	return out.normalize(), ""
+}
+
+// allowHostsField reads imports.allowHosts: nil when absent or null; why
+// when it isn't a list of hosts xbind can read.
+func allowHostsField(obj map[string]json.RawMessage) (hosts []string, why string) {
+	v, ok := obj["allowHosts"]
+	if !ok || string(bytes.TrimSpace(v)) == "null" {
+		return nil, ""
+	}
+	var list []string
+	if err := json.Unmarshal(v, &list); err != nil {
+		return nil, fmt.Sprintf("imports.allowHosts is %s, not a list of hosts", clip(string(v)))
+	}
+	hosts, err := CheckAllowHosts(list)
+	if err != nil {
+		return nil, err.Error()
+	}
+	return hosts, ""
 }
 
 // mergeImports is cur (the file's imports value) with p's fields set:
@@ -266,6 +309,12 @@ func mergeImports(cur json.RawMessage, p ImportDefaults) (json.RawMessage, Impor
 		if json.Unmarshal(v, &allow) != nil && string(bytes.TrimSpace(v)) != "null" {
 			delete(obj, "privateHosts") // a value that can't be read goes, as the other fields' do
 		}
+	}
+	switch _, why := allowHostsField(obj); {
+	case p.AllowHosts != nil && len(*p.AllowHosts) > 0:
+		obj["allowHosts"], _ = json.Marshal(*p.AllowHosts)
+	case p.AllowHosts != nil, why != "":
+		delete(obj, "allowHosts") // [] clears the list; a list that can't be read goes
 	}
 	b, err := json.Marshal(obj)
 	if err != nil {

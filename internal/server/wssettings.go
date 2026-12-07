@@ -5,7 +5,8 @@ package server
 // held by internal/wssettings in data/workspace-settings.json, grouped by
 // topic — terminals (baseAutoUpdate), partitioned tiles
 // (partitionConsent, credentialResetConfirm; PD-55) and imported tiles'
-// update defaults (imports: {mode, wait, every}; D289).
+// update defaults and reach (imports: {mode, wait, every; privateHosts,
+// D293; allowHosts, D295}).
 //
 //   - GET /workspace-settings: any signed-in principal reads the terminals'
 //     settings; the partitioned tiles' switches only admins and people
@@ -75,7 +76,13 @@ func settingsView(cur wssettings.Settings, probs wssettings.Problems, partitions
 			errs[st.Key] = why
 		}
 	}
-	v[wssettings.KeyImports] = cur.Imports
+	imp := cur.Imports
+	if !admin {
+		// the hosts imports may reach name this server's own network: the
+		// admins' to read, as they are theirs to set (D295)
+		imp.AllowHosts = nil
+	}
+	v[wssettings.KeyImports] = imp
 	if why, bad := probs[wssettings.KeyImports]; bad {
 		if !admin {
 			why = "can't be read; an admin must fix it (the admins' alerts say how)"
@@ -105,8 +112,9 @@ func (s *Server) apiWorkspaceSettingsGet(w http.ResponseWriter, r *http.Request)
 
 // apiWorkspaceSettingsPut: admin. {baseAutoUpdate?, partitionConsent?,
 // credentialResetConfirm?: bool, imports?: {mode?, wait?, every?,
-// privateHosts?: bool}} — each
-// present key replaces its setting (imports: each field it names), an
+// privateHosts?: bool, allowHosts?: [host]}} — each
+// present key replaces its setting (imports: each field it names; a list
+// replaces the list), an
 // absent one is left alone, an unknown one or a value out of its bounds is
 // refused; the file's other keys are kept. → the full view.
 func (s *Server) apiWorkspaceSettingsPut(w http.ResponseWriter, r *http.Request) {
@@ -118,10 +126,10 @@ func (s *Server) apiWorkspaceSettingsPut(w http.ResponseWriter, r *http.Request)
 		apiErr(w, http.StatusNotImplemented, "this xbind keeps no workspace settings")
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+	r.Body = http.MaxBytesReader(w, r.Body, 32<<10) // (imports.allowHosts: 64 names of up to 253 bytes)
 	var p wssettings.Patch
 	if err := DecodeJSON(r, &p); err != nil || p.Empty() {
-		apiErr(w, http.StatusBadRequest, "need {baseAutoUpdate?, partitionConsent?, credentialResetConfirm?: bool, imports?: {mode?, wait?, every?, privateHosts?: bool}} with at least one key")
+		apiErr(w, http.StatusBadRequest, "need {baseAutoUpdate?, partitionConsent?, credentialResetConfirm?: bool, imports?: {mode?, wait?, every?, privateHosts?: bool, allowHosts?: [host]}} with at least one key")
 		return
 	}
 	if err := p.Validate(); err != nil {
@@ -154,7 +162,7 @@ func (s *Server) applySettings(w http.ResponseWriter, r *http.Request, p wssetti
 		partitions = partitions || (st.Group == wssettings.GroupPartitions && st.In(p) != nil)
 	}
 	if p.Imports != nil {
-		args = append(args, wssettings.KeyImports, fmt.Sprintf("%+v→%+v", old.Imports, cur.Imports))
+		args = append(args, wssettings.KeyImports, old.Imports.String()+"→"+cur.Imports.String())
 	}
 	slog.Info("audit", args...)
 	if s.Hub != nil {
