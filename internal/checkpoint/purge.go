@@ -19,6 +19,10 @@ package checkpoint
 //     from the head it had;
 //   - its retention root and its git view are deleted, and the versions an
 //     import recorded with its tree (import.go), which would keep its objects;
+//     an import's chain of commits that holds the tree loses its head, for
+//     the same reason (importchain.go): the plane starts it again from the
+//     version main runs, and a work tree made from the old chain is linked to
+//     the new one as an adopted one is;
 //   - the store's persistent index goes: git keeps the objects an index names,
 //     and it may name the checkpoint's blobs (the next capture re-hashes the
 //     work tree, as after a refused one);
@@ -112,6 +116,12 @@ for line in $(g for-each-ref --format='%(refname):%(tree)' ` + importVersions + 
 	if [ "${line#*:}" = "$T" ]; then TX="${TX}delete ${line%%:*}
 "; fi
 done
+if H=$(g rev-parse -q --verify "` + importMain + `^{commit}"); then
+	for tr in $(g log --format=%T "$H"); do
+		if [ "$tr" = "$T" ]; then TX="${TX}delete ` + importMain + `
+"; break; fi
+	done
+fi
 printf '%s' "$TX" | g update-ref --stdin || exit 83
 rm -f -- "$S/index" || exit 84
 g reflog expire --expire=now --all || exit 85
