@@ -1563,8 +1563,11 @@ func TestOptOutReturnsToZeroState(t *testing.T) {
 			return regexp.MustCompile(`Bearer \S+`).ReplaceAllString(out, "Bearer <token>")
 		}
 		ia.op(t, "live-reload/pause", tile)
-		if env := gitEnv(tile); !strings.Contains(env, "GIT_CONFIG_COUNT=4") ||
-			!strings.Contains(env, "remote.xbin-deploy.url") || !strings.Contains(env, "/api/xbin/checkpoints/"+tile+".git") {
+		// the remote's URL and its two fetch refspecs: deploy/* and, for an
+		// imported tile's history, import/* (D292)
+		if env := gitEnv(tile); !strings.Contains(env, "GIT_CONFIG_COUNT=5") ||
+			!strings.Contains(env, "remote.xbin-deploy.url") || !strings.Contains(env, "/api/xbin/checkpoints/"+tile+".git") ||
+			!strings.Contains(env, "+refs/heads/deploy/*:refs/deploy/*") || !strings.Contains(env, "+refs/heads/import/*:refs/import/*") {
 			t.Errorf("a session opened while the tile has a record lacks the xbin-deploy remote:\n%s", env)
 		}
 		mustRT(t, d.WS, tile, "static", "v2", "")
