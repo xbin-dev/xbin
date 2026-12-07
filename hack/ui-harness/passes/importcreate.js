@@ -183,8 +183,9 @@ async function importCreate(browser) {
   check((await field.inputValue()) === 'github.com/acme/notes', `once typing pauses, the short way (${await field.inputValue()})`);
   await paste(page, `${IMP} #src`, 'github.com/acme/renamed');
   await found();
-  const moved = (await card()).rows.find((r) => r[0] === 'Repository')?.[1];
-  check(moved === 'github.com/acme/renamed The repository answers at https://github.com/acme/renamed-2 now.', `a repository that moved: where it answers now, under Repository (${moved})`);
+  const moved = await page.locator(`${IMP} [data-found] [data-sub]`).evaluateAll((els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
+  check(JSON.stringify(moved) === JSON.stringify(['The repository answers at https://github.com/acme/renamed-2 now.']) && (await card()).rows[0][0] === 'Repository',
+    `a repository that moved: where it answers now, one line under Repository (${moved})`);
   await ishot(page, `r2-gomod-create-moved-${THEME}`, { fullPage: false });
 
   // 4. every error, under the field in place of the card
