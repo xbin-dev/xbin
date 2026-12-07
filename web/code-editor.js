@@ -34,6 +34,7 @@ import { lineEdits, patchOf, lineSep, lineMarks } from '/vendor/code-lines.js';
 import { buffersFor, inlineProvider } from '/vendor/code-buffers.js';
 import { onEvent } from '/vendor/events-socket.js';
 import { savedEvent } from '/vendor/code-shared.js';
+import { importedRefusal } from '/vendor/import-model.js';
 
 const POLL_MS = 4000;          // the visible tab's conditional re-read
 const KEEPALIVE_MAX = 60000;   // a write's body small enough to outlive the page (the browser's 64 KiB)
@@ -132,6 +133,7 @@ export class FileBuffer {
   async _init(file) {
     const text = String(file.content ?? '');
     this.writable = file.writable === true;
+    this.readonly = typeof file.readonly === 'string' ? file.readonly : ''; // why not, in a word: "imported" (D290)
     this.created = !!file.create; // nothing on disk yet: the first write creates it (base '')
     this.sep = lineSep(text);
     await editorPrefs();
@@ -220,7 +222,7 @@ export class FileBuffer {
     return { selection: { from: r.from, to: r.to, text: s.sliceDoc(r.from, r.to) }, cursor: { offset: r.head, line: line.number, col: r.head - line.from + 1 } };
   }
   propose(content, label = '') {
-    if (!this.writable) return Promise.reject(new Error(`${this.path} is read-only for you: changing this tile's files needs terminal level on the tile`));
+    if (!this.writable) return Promise.reject(new Error(this.readonly === 'imported' ? importedRefusal(this.path) : `${this.path} is read-only for you: changing this tile's files needs terminal level on the tile`));
     const target = String(content).split(/\r?\n/);
     const es = lineEdits(this.state.doc.toJSON(), target, this.sep, 1);
     const prev = this._proposal;
@@ -396,6 +398,7 @@ export class FileBuffer {
     if (!d || r.status !== 200) return;
     if (d.binary || d.truncated) { if (clean) { this.gone = true; this._changed(); } return; }
     if (typeof d.writable === 'boolean' && d.writable !== this.writable) this._setWritable(d.writable);
+    if ((typeof d.readonly === 'string' ? d.readonly : '') !== this.readonly) { this.readonly = typeof d.readonly === 'string' ? d.readonly : ''; this._changed(); }
     if (this.gone) { this.gone = false; this._changed(); }
     const text = String(d.content ?? ''), rev = typeof d.rev === 'string' ? d.rev : '';
     if (text === this.text()) { m.loaded(rev); this.stale = ''; return; }

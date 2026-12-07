@@ -53,6 +53,7 @@
  * cursorInfo() → {selection, cursor}, propose(content, label) → Promise,
  * proposedText(), release()}.
  */
+import { importedRefusal } from './import-model.js'; // an imported tile's words (D290): pure, as this module is
 
 const ALL = new Map();
 const MAX_BYTES = 512 * 1024; // what the editor opens and saves (PUT /code/file)
@@ -164,7 +165,7 @@ export class Buffers {
     if (r.status === 404) {
       r = await this._fetch(`/api/xbin/code/tree?${q}`, { cache: 'no-store' });
       const t = r.ok ? await r.json().catch(() => null) : null;
-      if (t && t.writable === false) throw new Error(`${path} can't be made: you may not change this tile's files (that needs terminal level on the tile)`);
+      if (t && t.writable === false) throw new Error(t.readonly === 'imported' ? importedRefusal(path, true) : `${path} can't be made: you may not change this tile's files (that needs terminal level on the tile)`);
       return;
     }
     let d = null;
@@ -172,7 +173,7 @@ export class Buffers {
     if (!r.ok) throw new Error((d && d.error) || (r.status === 403 ? `no code access for ${this.component}` : `error ${r.status}`));
     if (d?.binary) throw new Error(`${path} is a binary file: the editor can't change it`);
     if (d?.truncated) throw new Error(`${path} is over ${MAX_BYTES / 1024} KiB: the editor can't open it`);
-    if (d?.writable === false) throw new Error(`${path} is read-only for you: changing this tile's files needs terminal level on the tile`);
+    if (d?.writable === false) throw new Error(d.readonly === 'imported' ? importedRefusal(path) : `${path} is read-only for you: changing this tile's files needs terminal level on the tile`);
   }
 
   openFile(path) {

@@ -28,6 +28,7 @@ export const assistCss = css`
   .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; overflow-anchor: none; }
   .empty { color: var(--bx-muted, #A3A6B6); max-width: 46ch; margin: 24px auto; display: grid; gap: 8px; }
   .empty .lead { font: var(--bx-font-title, 600 16px/22px "Instrument Sans", system-ui, sans-serif); color: var(--bx-text, #E9EAF0); }
+  .empty code { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); font-size: var(--bx-mono-size, 12px); color: var(--bx-text, #E9EAF0); }
   .empty kbd { font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace);
     border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); padding: 0 4px; color: var(--bx-text, #E9EAF0); }
   .foot { flex: none; border-top: 1px solid var(--bx-border, #33353F); padding: 8px 12px; display: grid; gap: 8px; }

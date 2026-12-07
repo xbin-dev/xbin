@@ -28,6 +28,11 @@
  *     "not committed", or the commit's subject, id, author and time; and
  *     the +/- counts.
  *
+ * An imported tile whose work tree was never filled (D290: the code API
+ * answers `readonly: "imported"`) reads the version main runs: one line over
+ * the code says so — the source and the version — with Create an editable
+ * deployment, which the tile window answers (`bx-import-editable`).
+ *
  * Both scroll themselves (they fill the tab), draw code and diffs through
  * bx-code's pipeline (codeCss, hl, diffHTML) so every code surface reads
  * the same, and read the endpoints as the signed-in user (codeGet).
@@ -39,6 +44,8 @@ import { codeCss, hl, langFor, diffHTML } from '/vendor/bx-code.js';
 import { codeGet, watchCode } from '/vendor/code-tree.js';
 import { fileDiffs, relTime, commitOf } from '/vendor/code-shared.js';
 import { buffersFor } from '/vendor/code-buffers.js';
+import { readonlyParts, WORDS as IW } from '/vendor/import-model.js';
+import { importRow } from '/vendor/import-store.js';
 import '/vendor/bx-icons.js';
 
 const viewCss = css`
@@ -103,6 +110,15 @@ const editCss = css`
   .conflict button:hover { background: var(--bx-hover, #2A2B34); }
   .conflict button.primary:hover { background: var(--bx-accent-hover, #A9B4FF); }
   :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px); }
+  /* an imported tile's code (D290): what it is, and the way to an editable copy */
+  .roline { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 4px 12px; box-sizing: border-box;
+    border-bottom: 1px solid var(--bx-border, #33353F); background: var(--bx-info-bg, #30323B); color: var(--bx-text, #E9EAF0); }
+  .roline > bx-icon { color: var(--bx-info, #A9B4C6); }
+  .roline .t { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+  .roline .mono { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); font-size: var(--bx-mono-size, 12px); }
+  .roline button { box-sizing: border-box; height: var(--bx-control-h, 28px); padding: 0 12px; border-radius: var(--bx-radius, 2px); cursor: pointer; flex: none;
+    font: inherit; font-weight: 600; color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); border: 1px solid var(--bx-border-strong, #666A7E); }
+  .roline button:hover { background: var(--bx-hover, #2A2B34); }
 `;
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
 
@@ -115,6 +131,7 @@ export class BxCodeView extends LitElement {
     _err: { state: true },
     _gone: { state: true },   // the file isn't in the work tree (deleted, renamed, never there)
     _mode: { state: true },   // '' loading | 'edit' the editor | 'plain' the highlighted read-only view
+    _imp: { state: true },    // an imported tile's /components import ({spec, version}), for the read-only line
   };
   static styles = [scrollCss, codeCss, viewCss, editCss];
 
@@ -195,7 +212,7 @@ export class BxCodeView extends LitElement {
     const b = this._buf;
     if (!b) return '';
     const w = b.words();
-    return `${w.text}|${w.tone}|${!!b.conflict}|${b.gone}|${b.writable}|${b.autosave}`;
+    return `${w.text}|${w.tone}|${!!b.conflict}|${b.gone}|${b.writable}|${b.autosave}|${b.readonly || ''}`;
   }
   _bufChanged() {
     const k = this._bufKey();
@@ -248,6 +265,18 @@ export class BxCodeView extends LitElement {
     this.dispatchEvent(new CustomEvent('bx-assist-open', { bubbles: true, composed: true, detail: { component: this.component, path: this.path } }));
   }
 
+  // the read-only line of an imported tile's code (D290)
+  _roLine() {
+    const why = this._mode === 'edit' ? this._buf?.readonly : this._file?.readonly;
+    if (why !== 'imported') return nothing;
+    const c = this.component;
+    if (this._impFor !== c) { this._impFor = c; importRow(c).then((r) => { if (this.component === c) this._imp = r; }); }
+    return html`<div class="roline" data-readonly="imported"><bx-icon name="lock"></bx-icon>
+      <span class="t">${readonlyParts(this._imp).map((p) => (typeof p === 'string' ? p : html`<span class="mono">${p.mono}</span>`))}</span>
+      ${this.assist ? html`<button data-act="editable" @click=${() => this.dispatchEvent(new CustomEvent('bx-import-editable', { bubbles: true, composed: true, detail: { component: c } }))}>${IW.editable}</button>` : nothing}
+    </div>`;
+  }
+
   _conflict() {
     const c = this._buf?.conflict;
     if (!c) return nothing;
@@ -278,6 +307,7 @@ export class BxCodeView extends LitElement {
         ${this.assist ? html`<button class="ask" data-act="assist" title=${`Ask the Assistant about this file (${IS_MAC ? 'Cmd' : 'Ctrl'}+L sends the selection)`}
           @click=${() => this._askAssist()}><bx-icon name="chat"></bx-icon>Assistant</button>` : nothing}
       </div>
+      ${this._roLine()}
       ${this._conflict()}
       ${this._err ? html`<div class="main"><span class="err"><bx-icon name="error"></bx-icon>${this._err}</span></div>`
         : this._gone ? html`<div class="main">${gone}</div>${this._mode === 'edit' ? html`<div hidden>${this._host}</div>` : nothing}`

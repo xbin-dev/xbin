@@ -84,6 +84,7 @@ import '/vendor/bx-menu.js';
 import { infoFor, refreshFrameInfo, sandboxAttr, frameSource } from '/vendor/frame-info.js';
 import { testApi } from '/vendor/frame-testapi.js';
 import { deployCss, deployMount, onDeployEvent, keepTargets, setTarget, sessionEcho } from '/vendor/frame-deploy.js';
+import { importOpen } from '/vendor/frame-import.js';
 import { frameBaseCss, frameCss } from '/vendor/frame-css.js';
 import { resizeCorner, resizeCss } from '/vendor/win-resize.js'; // the window's corner (D217)
 
@@ -306,6 +307,7 @@ export class BxFrame extends LitElement {
     if (!this._providers) agentProviders(this.src).then((p) => { this._providers = p; });
     loadTileState(this);
     this._loadPRCount();
+    importOpen(this); // an imported tile with nothing to restore opens on Deploy (D290)
   }
 
   // A ResizeObserver on the pop: under 640 px (and on the phone's sheet) the

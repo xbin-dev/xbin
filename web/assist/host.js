@@ -25,6 +25,7 @@ export async function codeTree(component, { fetch: f = null } = {}) {
   if (!r.ok) throw new Error((d && typeof d.error === 'string' && d.error) || (r.status === 403 ? 'no code access for this tile' : `the file list: HTTP ${r.status}`));
   const files = ((d && d.files) || []).filter((x) => x && typeof x.path === 'string').map((x) => ({ path: x.path, size: x.size }));
   if (d && typeof d.writable === 'boolean') files.writable = d.writable;
+  if (d && typeof d.readonly === 'string') files.readonly = d.readonly; // why, in a word: "imported" (D290)
   return files;
 }
 
@@ -39,6 +40,10 @@ export function hostFor(buffers, component, { fetch: f = null } = {}) {
     // false only when the server said so: an unread tree offers the edits (the editor refuses them then)
     async canEdit() {
       try { return (await host.list()).writable !== false; } catch { return true; }
+    },
+    // readonlyWhy(): the tree's word for why it can't be changed ('' when it says none)
+    async readonlyWhy() {
+      try { return (await host.list()).readonly || ''; } catch { return ''; }
     },
     read: (path, opts) => buffers.read(path, opts),
     propose: (path, text, opts) => buffers.propose(path, text, opts),

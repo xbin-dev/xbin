@@ -28,6 +28,8 @@ import { diffHTML, diffStats, codeCss } from '/vendor/bx-code.js';
 import { panelCss, listKeys, openTab } from '/vendor/code-tree.js';
 import { onEvent } from '/vendor/events-socket.js';
 import '/vendor/bx-icons.js';
+import { codeLivesUpstream } from '/vendor/import-store.js';
+import { WORDS as IW } from '/vendor/import-model.js';
 
 // a proposal's state as a status badge: its icon, its word (D184: icon + word + colour)
 const STATE_ICON = { open: 'info', merged: 'ok', rejected: 'error' };
@@ -73,6 +75,7 @@ export class BxPrList extends LitElement {
     _prs: { state: true },      // every proposal (all states), or null
     _all: { state: true },      // the filter: open only ↔ everything
     _err: { state: true },
+    _upstream: { state: true }, // an imported tile, its work tree never filled (D290)
   };
   static styles = [scrollCss, panelCss, badgeCss, css`
     .tabs { display: flex; flex: none; border-bottom: 1px solid var(--bx-border, #33353F); }
@@ -101,8 +104,9 @@ export class BxPrList extends LitElement {
   async _load() {
     const t = this.target;
     if (!t) return;
-    const r = await prApi(`code/prs?target=${encodeURIComponent(t)}`);
+    const [r, up] = await Promise.all([prApi(`code/prs?target=${encodeURIComponent(t)}`), codeLivesUpstream(t).catch(() => false)]);
     if (t !== this.target) return;
+    this._upstream = up;
     if (r.err) { this._err = r.err; return; }
     this._err = '';
     this._prs = r.data.prs || [];
@@ -124,8 +128,8 @@ export class BxPrList extends LitElement {
             <span class="t">#${p.number} ${p.title}</span>
             <span class="m"><span>${prFrom(p.from)}</span><span>${relTimeISO(p.updated)}</span>${stateBadge(p.state)}</span>
           </button>`)}
-        ${prs.length === 0 && !this._err ? html`<span class="muted">${this._prs === null ? 'loading…'
-          : this._all ? 'no proposals' : 'no open proposals'}</span>` : nothing}
+        ${prs.length === 0 && !this._err ? html`<span class="muted" ?data-upstream=${this._upstream}>${this._prs === null ? 'loading…'
+          : this._upstream ? IW.nothingHere : this._all ? 'no proposals' : 'no open proposals'}</span>` : nothing}
       </div>`;
   }
 }
