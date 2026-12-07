@@ -37,8 +37,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   repository's commit the import names, under its folder, with authors,
   dates and messages kept; a history with merges goes as one commit.
   `--patch` writes the series instead, `--dry-run` changes nothing; it
-  never forces a push, and asks before pushing (or needs `--yes`). xbind is
-  not involved ([bx.md](/docs/bx.md#notes-per-command)).
+  never forces a push, and asks before pushing (or needs `--yes`); `--squash`
+  sends one commit. With `--new-folder <folder> --to <address> [--onto
+  <branch>]`, a tile that isn't imported sends its whole history as a new
+  folder of that repository (a monorepo's `tiles/calendar`), and is told the
+  next steps: merge, tag a release, `bx import attach`. xbind is not involved
+  ([bx.md](/docs/bx.md#notes-per-command)).
 
 ## 2026-12-06
 
