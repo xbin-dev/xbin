@@ -17,7 +17,7 @@
 //   repo.tag('calendar-v1.0.0')                // on the last commit, pushed
 //   repo.url  /  remote.url                    // http://127.0.0.1:<port>/acme/tiles  /  …:<port>
 //   remote.requests                            // [method, path] of each request
-//   await remote.close()
+//   await remote.close()                       // and its directory removed
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -134,7 +134,11 @@ class GitRemote {
       });
     });
   }
-  close() { return new Promise((r) => (this.server ? this.server.close(() => r()) : r())); }
+  // close(): the server stops and the repositories go (the directory gitRemote made, checked there)
+  async close() {
+    await new Promise((r) => (this.server ? this.server.close(() => r()) : r()));
+    fs.rmSync(this.dir, { recursive: true, force: true });
+  }
 }
 
 // gitRemote(dir) → a started remote: its repositories under dir/srv, their work clones under dir/work
