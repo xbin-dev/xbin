@@ -26,6 +26,13 @@ export const importDefaults = () => defaults;
 export const importInstalling = (tile) => installing.get(tile) ?? null;
 export const importsMissing = () => missing;
 
+// viewerAdmin() → Promise<bool>: whether the person on this page is a
+// workspace admin (GET /whoami, asked once): a refusal of a private host
+// tells an admin where they allow them (D293)
+let admin = null;
+export const viewerAdmin = () => (admin ??= fetch('/api/xbin/whoami', { cache: 'no-store' })
+  .then((r) => (r.ok ? r.json() : null)).then((w) => !!(w && (w.admin || w.owner)) && !w.readOnly, () => { admin = null; return false; }));
+
 // importRow(tile): the /components row's `import` ({spec, version, update?, held?}) or null.
 // A tile the page's list predates (one just imported) is asked for once by itself.
 export async function importRow(tile) {

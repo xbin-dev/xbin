@@ -8,16 +8,24 @@
  *
  * The create dialog's Import from git form (workspace-template/shell/
  * shell-import.js) without the Name field: the Repository field looks the
- * source up after 400 ms of quiet and at once on Enter (GET
- * /imports/resolve), and shows the card — repository, folder, what it
+ * source up at once on a paste or Enter and after 700 ms of quiet while a
+ * person types (GET /imports/resolve; import-model.js Lookup keeps it well
+ * inside what xbind lets a person ask), and shows the card — repository, folder, what it
  * follows (version tags first, a branch, a tag pinned), the version,
  * backend, what it asks for. Once found, xbind's dry run of the attach says
  * What changes: main runs the repository's code from now on; whether that
  * version is identical to what main runs now, or how many files differ
  * (Show the difference: GET /deployments/diff, main against the version's
  * checkpoint); the tile's own files stay. Follow sends the act with the dry
- * run's checkpoint (`expect`) and the record's `seq`, so it follows exactly
- * what was shown. Refusals are xbind's sentences, under the field.
+ * run's checkpoint (`expect`), the record's `seq` and the version's
+ * `commit`, so it follows exactly what was shown. When the repository names
+ * another version by then (409 moved, D293) the dialog looks again by
+ * itself, shows What changes for that version with a line saying the
+ * repository moved on, and the person follows again — never a version they
+ * didn't see. Refusals are xbind's sentences, under the field; a 429 or a
+ * 503 is asked again by itself once its time has passed (the look-up and
+ * the dry run alike); under a refusal of a private host a workspace admin
+ * reads where they allow them.
  *
  * Events (bubbling, composed): `bx-import-followed` {deploy, item} once
  * xbind took the act (item null while a backend's deploy runs: its
@@ -34,18 +42,19 @@ import { BxDialog } from '/vendor/bx-dialog.js';
 import { diffHTML, diffStats, codeCss } from '/vendor/bx-code.js';
 import '/vendor/bx-icons.js';
 import * as M from '/vendor/import-model.js';
+import { viewerAdmin } from '/vendor/import-store.js';
 
 const HINT = 'A repository, or a folder in one. Add @branch or @v1.2.0 to choose what it follows.';
 const parts = (list) => (list || []).map((p) => (typeof p === 'string' ? p : html`<span class="mono">${p.mono}</span>`));
 const clock = (ms) => { const t = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
-async function call(path, body) {
+async function call(path, body, signal) {
   try {
-    const r = await fetch(`/api/xbin/${path}`, body === undefined ? { cache: 'no-store' }
-      : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await fetch(`/api/xbin/${path}`, body === undefined ? { cache: 'no-store', signal }
+      : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal });
     const j = await r.json().catch(() => ({}));
-    return r.ok ? { status: r.status, body: j } : { status: r.status, error: j?.error || `${r.status} ${r.statusText}` };
-  } catch (e) { return { status: 0, error: `No answer from xbind (${e?.message || e}). Try again.` }; }
+    return r.ok ? { status: r.status, body: j } : { status: r.status, body: j, error: j?.error || `${r.status} ${r.statusText}`, retryAfter: r.headers.get('Retry-After') };
+  } catch (e) { return { status: 0, aborted: e?.name === 'AbortError', error: `No answer from xbind (${e?.message || e}). Try again.` }; }
 }
 
 export class BxImportFollow extends LitElement {
@@ -61,6 +70,10 @@ export class BxImportFollow extends LitElement {
     _diff: { state: true },    // null, 'busy', {patch, stats} or {error}
     _busy: { state: true },    // the act's start (ms)
     _err: { state: true },
+    _again: { state: true },   // seconds until the dry run asks again by itself (after a 429 or a 503)
+    _moved: { state: true },   // the version shown before the repository moved on (409 moved): '' none
+    _admin: { state: true },   // the viewer is a workspace admin
+    _canOpen: { state: true }, // this shell opens the admin console at a place (bx-open-tile)
   };
 
   static styles = [BxDialog.styles, codeCss, css`
@@ -75,7 +88,11 @@ export class BxImportFollow extends LitElement {
     .mono { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); font-size: var(--bx-mono-size, 12px); }
     .err { display: flex; flex-direction: column; gap: 4px; }
     .err .l { display: flex; gap: 6px; align-items: baseline; }
+    .err .l > span { min-width: 0; overflow-wrap: anywhere; }
     .err bx-icon { margin-right: 0; flex: none; }
+    .after { margin: 4px 0 0; padding-left: 22px; color: var(--bx-muted, #A3A6B6); overflow-wrap: anywhere; }
+    .after button { margin: 6px 0 0; }
+    .what .moved { color: var(--bx-warn, #F2994A); overflow-wrap: anywhere; }
     .card { margin: 12px 0 0; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); }
     .card.stale { opacity: .6; }
     .card .ct { padding: 6px 12px; font: var(--bx-font-title, 600 16px/22px "Instrument Sans", system-ui, sans-serif); border-bottom: 1px solid var(--bx-border, #33353F); overflow-wrap: anywhere; }
@@ -105,6 +122,7 @@ export class BxImportFollow extends LitElement {
     super();
     this._text = ''; this._look = { state: 'idle' }; this._answer = null; this._follow = ''; this._dry = null; this._dryErr = '';
     this._diff = null; this._busy = 0; this._err = ''; this._gen = 0; this._defaults = undefined;
+    this._again = 0; this._moved = ''; this._admin = false; this._canOpen = false; this._dryCtl = null; this._dryTimer = 0;
     this._lookup = new M.Lookup({ get: (t, ref, signal) => this._resolve(t, ref, signal), onState: (st) => this._state(st) });
     this._onKey = (e) => { if (e.key === 'Escape' && this.open) { e.stopPropagation(); this._close(); } };
   }
@@ -113,11 +131,17 @@ export class BxImportFollow extends LitElement {
     super.connectedCallback();
     document.addEventListener('keydown', this._onKey, true);
     call('imports').then((r) => { this._defaults = r.body?.defaults || null; this.requestUpdate(); });
+    viewerAdmin().then((a) => {
+      this._admin = a;
+      // whether this shell opens a tile at a place (an older one doesn't take the event: words only)
+      this._canOpen = a && !window.dispatchEvent(new CustomEvent('bx-open-tile', { cancelable: true, detail: { tile: M.PRIVATE_HOSTS.tile, probe: true } }));
+    });
     this.updateComplete.then(() => this.renderRoot.querySelector('#src')?.focus());
   }
   disconnectedCallback() {
     document.removeEventListener('keydown', this._onKey, true);
     this._lookup.stop();
+    this._stopDry();
     clearInterval(this._tick);
     super.disconnectedCallback();
   }
@@ -144,22 +168,45 @@ export class BxImportFollow extends LitElement {
     this._dryRun();
   }
 
+  // the dry run in flight, and its wait to ask again, end with whatever superseded them
+  _stopDry() {
+    try { this._dryCtl?.abort(); } catch { /* gone */ }
+    this._dryCtl = null;
+    clearTimeout(this._dryTimer);
+    this._again = 0;
+  }
+
   async _dryRun() {
-    const a = this._answer, gen = ++this._gen;
+    const a = this._answer;
+    this._stopDry();
+    const gen = ++this._gen;
     if (!a) return;
     this._dry = 'busy'; this._dryErr = ''; this._diff = null;
-    const r = await call('imports/attach', { tile: this.tile, source: a.source.spec, follow: M.followOf(this._follow), dryRun: true });
+    const ctl = this._dryCtl = typeof AbortController === 'function' ? new AbortController() : null;
+    const r = await call('imports/attach', { tile: this.tile, source: a.source.spec, follow: M.followOf(this._follow), dryRun: true }, ctl?.signal);
     if (gen !== this._gen) return;
-    if (r.error) { this._dry = null; this._dryErr = r.error; return; }
+    this._dryCtl = null;
+    if (r.error) {
+      this._dry = null; this._dryErr = r.error;
+      // xbind asks for fewer look-ups, or is busy: asked again by itself once its time has passed
+      const wait = M.waitOf(r);
+      if (wait) {
+        this._again = wait;
+        const tick = () => { if (gen !== this._gen) return; if (--this._again <= 0) this._dryRun(); else this._dryTimer = setTimeout(tick, 1000); };
+        this._dryTimer = setTimeout(tick, 1000);
+      }
+      return;
+    }
     this._dry = r.body;
   }
 
   _input(e) {
     this._text = e.target.value;
     this._err = '';
-    if (this._answer && this._answer.text !== this._text.trim()) { this._answer = null; this._dry = null; this._dryErr = ''; this._diff = null; this._gen++; }
+    if (this._answer && this._answer.text !== this._text.trim()) { this._answer = null; this._dry = null; this._dryErr = ''; this._diff = null; this._moved = ''; this._stopDry(); this._gen++; }
     if (this._look.state === 'error') this._look = { state: 'idle' };
-    this._lookup.input(this._text);
+    // a paste (or a drop) asks at once; typing after a pause
+    this._lookup.input(this._text, { paste: e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop' });
   }
 
   _fieldKeys(e) {
@@ -172,7 +219,7 @@ export class BxImportFollow extends LitElement {
 
   _followChanged(v) {
     this._follow = v;
-    this._dry = null; this._diff = null; this._gen++;
+    this._dry = null; this._diff = null; this._moved = ''; this._stopDry(); this._gen++;
     if (this._answer) this._lookup.now(this._answer.text, M.refOf(v));
   }
 
@@ -207,18 +254,39 @@ export class BxImportFollow extends LitElement {
     clearInterval(this._tick);
     this._busy = 0;
     if (r.error) {
+      if (r.status === 409 && r.body?.refusal === 'moved') {
+        // the repository names another version than the one shown: look again
+        // (the card and What changes for the version it names now), and say so; the person follows again
+        this._moved = M.versionText(a.version) || M.short(d.version?.commit);
+        this._lookup.now(a.text, M.refOf(this._follow));
+        return;
+      }
       this._err = r.error;
       // what main runs moved since the dry run: ask again, so what is shown is what follows
-      if (r.status === 409 && /moved|seq|expect|changed since/i.test(r.error)) this._dryRun();
+      if (r.status === 409 && /seq|expect|changed since/i.test(r.error)) this._dryRun();
       return;
     }
     this.dispatchEvent(new CustomEvent('bx-import-followed', { bubbles: true, composed: true, detail: { deploy: r.body?.deploy ?? null, item: r.body?.item || null } }));
     this._close();
   }
 
+  // under a refusal of a private host, for a workspace admin: where they allow them
+  // (and the admin console opened there, when this shell does that)
+  _privateHost(text) {
+    const line = M.adminLine(text, this._admin);
+    if (!line) return nothing;
+    return html`<div class="after" data-admin-line>${line}
+      ${this._canOpen ? html`<div><button type="button" data-act="open-admin" @click=${() => this._openAdmin()}>${M.PRIVATE_HOSTS.open}</button></div>` : nothing}</div>`;
+  }
+  _openAdmin() {
+    const ev = new CustomEvent('bx-open-tile', { cancelable: true, detail: { tile: M.PRIVATE_HOSTS.tile, at: M.PRIVATE_HOSTS.at } });
+    if (!window.dispatchEvent(ev)) this._close();
+  }
+
   _close() {
     this.open = false;
     this._lookup.stop();
+    this._stopDry();
     this.dispatchEvent(new CustomEvent('bx-import-follow-close', { bubbles: true, composed: true }));
   }
 
@@ -238,11 +306,13 @@ export class BxImportFollow extends LitElement {
 
   _what() {
     if (!this._found) return nothing;
-    if (this._dryErr) return html`<p class="err" role="alert" data-attach-error>${this._dryErr.split('\n').filter(Boolean).map((l) => html`<span class="l"><bx-icon name="error"></bx-icon><span>${l}</span></span>`)}</p>`;
+    if (this._dryErr) return html`<p class="err" role="alert" data-attach-error>${this._dryErr.split('\n').filter(Boolean).map((l) => html`<span class="l"><bx-icon name="error"></bx-icon><span>${l}</span></span>`)}</p>
+      ${this._again ? html`<p class="after" data-retry>${M.retryLine(this._again)}</p>` : nothing}${this._privateHost(this._dryErr)}`;
     if (this._dry === 'busy' || !this._dry) return html`<div class="what"><h4>${M.FOLLOW.heading}</h4><span class="muted"><bx-icon name="wait"></bx-icon> ${M.FOLLOW.checking}</span></div>`;
     const c = M.attachChanges(this._dry), dv = this._diff;
     return html`<div class="what" data-what-changes>
       <h4>${M.FOLLOW.heading}</h4>
+      ${this._moved ? html`<div class="moved" data-moved>${M.movedLine(this._moved, M.versionText(this._answer?.version))}</div>` : nothing}
       ${c.lines.map((l, i) => html`<div>${i === 0 ? html`<span class="mono">main</span>${l.slice(4)}` : l}</div>`)}
       ${c.diff ? html`<button type="button" class="link" data-act="diff" @click=${() => this._showDiff()}>${dv && dv !== 'busy' ? M.FOLLOW.hideDiff : M.FOLLOW.showDiff}</button>` : nothing}
       ${dv === 'busy' ? html`<span class="muted">…</span>` : dv?.error ? html`<span class="err"><span class="l"><bx-icon name="error"></bx-icon><span>${dv.error}</span></span></span>`
@@ -265,10 +335,11 @@ export class BxImportFollow extends LitElement {
           ${look.state === 'busy' ? html`<span class="look" role="status"><bx-icon name="wait"></bx-icon><span class="sr">${M.WORDS.lookup}</span></span>` : nothing}
         </div>
         <p class="hint" id="src-hint">${HINT}</p>
-        ${lines.length ? html`<p class="err" role="alert" data-lookup-error>${lines.map((l) => html`<span class="l"><bx-icon name="error"></bx-icon><span>${l}</span></span>`)}</p>` : this._card()}
+        ${lines.length ? html`<p class="err" role="alert" data-lookup-error>${lines.map((l) => html`<span class="l"><bx-icon name="error"></bx-icon><span>${l}</span></span>`)}</p>
+          ${look.retryIn ? html`<p class="after" data-retry>${M.retryLine(look.retryIn)}</p>` : nothing}${this._privateHost(look.error)}` : this._card()}
         ${this._what()}
         ${this._found ? html`<p class="msg upd">${M.createSentence(this._defaults === undefined ? null : this._defaults, M.followOf(this._follow))}</p>` : nothing}
-        ${this._err ? html`<p class="err" role="alert" data-follow-error><span class="l"><bx-icon name="error"></bx-icon><span>${this._err}</span></span></p>` : nothing}
+        ${this._err ? html`<p class="err" role="alert" data-follow-error><span class="l"><bx-icon name="error"></bx-icon><span>${this._err}</span></span></p>${this._privateHost(this._err)}` : nothing}
         <div class="btns">
           <button type="button" ?disabled=${busy} @click=${() => this._close()}>Cancel</button>
           <button type="button" class="primary" data-act="follow" ?disabled=${!this._ready || busy} @click=${() => this._go()}>${label}</button>
@@ -286,6 +357,8 @@ export class BxImportFollow extends LitElement {
         return { look: el._look.state, lines: el._look.lines || [], title: v?.title || '', rows: v ? v.rows.filter((r) => !r.select).map((r) => [r.label, M.plain(r.parts)]) : [],
           follow: el._follow, options: a ? M.followOptions(a).options.map((o) => o.label) : [], ready: !!el._ready, dryError: el._dryErr || '',
           changes: d ? M.attachChanges(d).lines : [], same: d ? d.same : undefined, changed: d?.changed ?? null,
+          version: a ? M.versionText(a.version) : '', moved: el._moved ? M.movedLine(el._moved, M.versionText(a?.version)) : '',
+          retry: el._look.retryIn || el._again || 0, adminLine: M.adminLine(el._look.error || el._dryErr || el._err, el._admin),
           diff: el._diff && el._diff !== 'busy' ? { files: el._diff.stats?.files ?? null, error: el._diff.error || '' } : null, error: el._err || '', busy: !!el._busy };
       },
       setFollow: (v) => el._followChanged(v),

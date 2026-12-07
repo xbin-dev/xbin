@@ -6,7 +6,11 @@
  * import's state calls for (an update waiting, installing, needing a
  * person, failed, held, pinned, a failed check); and its acts — Check for
  * updates, Update now, What changes, Try again, Hold and Resume updates,
- * Roll back, the settings forms in place, Stop following.
+ * Roll back, the settings forms in place, Stop following. While fetching
+ * the repository fails (state.fetch, D293) a row says why and when xbind
+ * tries again; under a refusal of a private host a workspace admin reads
+ * where they allow them. Resume says that xbind looks at the repository now
+ * (it checks at once, and installs what it finds as the policy says).
  *
  * The words and which buttons a viewer gets are web/import-model.js's
  * (sourceView): a button the viewer may not use is absent, and someone who
@@ -30,7 +34,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import '/vendor/bx-icons.js';
 import * as M from '/vendor/import-model.js';
-import { importItem, ensureImport, watchImport, setImportItem, loadImport, importInstalling, setInstalling, importDefaults } from '/vendor/import-store.js';
+import { importItem, ensureImport, watchImport, setImportItem, loadImport, importInstalling, setInstalling, importDefaults, viewerAdmin } from '/vendor/import-store.js';
 import { refreshFrameInfo } from '/vendor/frame-info.js';
 
 const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)') : { matches: false };
@@ -44,7 +48,7 @@ async function call(path, body) {
     const r = await fetch(`/api/xbin/${path}`, body === undefined ? { cache: 'no-store' }
       : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
-    return r.ok ? { status: r.status, body: j } : { status: r.status, error: j?.error || `${r.status} ${r.statusText}` };
+    return r.ok ? { status: r.status, body: j } : { status: r.status, body: j, error: j?.error || `${r.status} ${r.statusText}`, retryAfter: r.headers.get('Retry-After') };
   } catch (e) { return { status: 0, error: String(e?.message || e) }; }
 }
 // the item an answer carries: {item} (update), or the item itself (check, settings)
@@ -60,6 +64,7 @@ export class BxImportSource extends LitElement {
     _busy: { state: true },
     _err: { state: true },
     _said: { state: true },
+    _admin: { state: true },         // the viewer is a workspace admin (a refusal of a private host says where they allow them)
   };
 
   static styles = css`
@@ -107,6 +112,10 @@ export class BxImportSource extends LitElement {
     .box .btns { margin-top: 4px; }
     .note { margin: 12px 0 0; color: var(--bx-muted, #A3A6B6); }
     .err { margin-top: 8px; color: var(--bx-danger, #FF7A7A); white-space: pre-wrap; display: flex; gap: 6px; align-items: baseline; }
+    .err > span { min-width: 0; overflow-wrap: anywhere; }
+    .v.warn .line > span:first-child { color: var(--bx-warn, #F2994A); }
+    .hint { display: block; margin-top: 4px; color: var(--bx-muted, #A3A6B6); overflow-wrap: anywhere; }
+    .hint .btn { margin-top: 4px; }
     .said { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
     .said:empty { display: none; }
     /* a form in place of a row's value */
@@ -130,11 +139,19 @@ export class BxImportSource extends LitElement {
   constructor() {
     super();
     this._item = null; this._form = null; this._busy = false; this._err = ''; this._said = '';
-    this._prev = undefined;
+    this._prev = undefined; this._admin = false; this._canOpen = false;
   }
 
-  connectedCallback() { super.connectedCallback(); this._watch(); }
-  disconnectedCallback() { this._off?.(); this._off = null; this._for = ''; super.disconnectedCallback(); }
+  connectedCallback() {
+    super.connectedCallback();
+    this._watch();
+    viewerAdmin().then((a) => {
+      this._admin = a;
+      // whether this shell opens a tile at a place (an older one doesn't take the event: words only)
+      this._canOpen = a && !window.dispatchEvent(new CustomEvent('bx-open-tile', { cancelable: true, detail: { tile: M.PRIVATE_HOSTS.tile, probe: true } }));
+    });
+  }
+  disconnectedCallback() { this._off?.(); this._off = null; this._for = ''; clearTimeout(this._formTimer); super.disconnectedCallback(); }
   updated(ch) { if (ch.has('tile')) this._watch(); }
 
   _watch() {
@@ -150,7 +167,7 @@ export class BxImportSource extends LitElement {
   _opts() {
     const d = this.deploying, mine = importInstalling(this.tile);
     const installing = mine || (d && this._item?.next?.commit ? { commit: this._item.next.commit, phase: d.phase || '' } : null);
-    return { now: Date.now(), installing: installing ? { ...installing, phase: installing.phase || d?.phase || '' } : null, prev: this._prev || null };
+    return { now: Date.now(), installing: installing ? { ...installing, phase: installing.phase || d?.phase || '' } : null, prev: this._prev || null, admin: this._admin };
   }
   get _view() { return M.sourceView(this._item, this._opts()); }
 
@@ -229,7 +246,13 @@ export class BxImportSource extends LitElement {
       case 'update': case 'retry': return !!(await this._update(a.to));
       case 'diff': case 'review': await this._diff(a); return true;
       case 'log': this.dispatchEvent(new CustomEvent('bx-import-log', { bubbles: true, composed: true })); return true;
-      case 'hold': case 'resume': return !!(await this._post('settings', { hold: id === 'hold' }));
+      case 'hold': return !!(await this._post('settings', { hold: true }));
+      case 'resume': {
+        // updates install again, and xbind checks the repository at once by itself (D289)
+        const b = await this._post('settings', { hold: false });
+        if (b) this._said = 'Updates resumed. xbind is checking the repository now.';
+        return !!b;
+      }
       case 'tags': return !!(await this._post('settings', { follow: { kind: 'tags' } }));
       case 'policy': return this._openPolicy();
       case 'follow': return this._openFollow();
@@ -270,12 +293,32 @@ export class BxImportSource extends LitElement {
     const here = M.followOptions({ source: { ...rec, follow: rec.follow }, tags: [] });
     this._form = { kind: 'follow', value: here.value, options: here.options, loading: true, error: '' };
     this._focusForm();
-    // what the repository offers now: its branches and version tags (one look, as the create dialog's)
+    return this._lookFollow(rec);
+  }
+  // what the repository offers now: its branches and version tags (one look, as the create dialog's);
+  // a 429 or a 503 is asked again by itself once its time has passed, while the form is open
+  async _lookFollow(rec) {
+    clearTimeout(this._formTimer);
     const r = await call(`imports/resolve?${new URLSearchParams({ source: rec.spec })}`);
-    if (this._form?.kind !== 'follow') return true;
-    if (r.error || !r.body?.source) { this._form = { ...this._form, loading: false, error: r.error || '' }; return true; }
+    if (this._form?.kind !== 'follow') return true; // closed meanwhile
+    const f = this._form;
+    if (r.error || !r.body?.source) {
+      const wait = M.waitOf(r);
+      this._form = { ...f, loading: false, error: r.error || '', again: wait };
+      if (wait) {
+        const tick = () => {
+          const cur = this._form;
+          if (cur?.kind !== 'follow' || !cur.again) return;
+          if (cur.again <= 1) { this._form = { ...cur, again: 0, loading: true, error: '' }; this._lookFollow(rec); return; }
+          this._form = { ...cur, again: cur.again - 1 };
+          this._formTimer = setTimeout(tick, 1000);
+        };
+        this._formTimer = setTimeout(tick, 1000);
+      }
+      return true;
+    }
     const o = M.followOptions({ ...r.body, source: { ...r.body.source, follow: rec.follow } });
-    this._form = { ...this._form, loading: false, value: this._form.value || o.value, options: o.options };
+    this._form = { ...f, loading: false, error: '', again: 0, value: f.value || o.value, options: o.options };
     return true;
   }
 
@@ -319,7 +362,9 @@ export class BxImportSource extends LitElement {
       <select aria-label="What it follows" @change=${(e) => { this._form = { ...this._form, value: e.target.value }; }}>
         ${f.options.map((o) => html`<option value=${o.value} ?selected=${o.value === f.value}>${o.label}</option>`)}</select>
       ${f.loading ? html`<span class="sub"><bx-icon name="wait"></bx-icon> ${M.WORDS.lookup}…</span>` : nothing}
-      ${f.error ? html`<span class="sub">${f.error}</span>` : nothing}
+      ${f.error ? html`<span class="sub" data-form-error>${f.error}</span>` : nothing}
+      ${f.again ? html`<span class="sub" data-retry>${M.retryLine(f.again)}</span>` : nothing}
+      ${this._hint(M.adminLine(f.error, this._admin))}
       <span class="sub">Saving checks the repository at once, and installs what it then follows.</span>
       <div class="fb"><button class="btn" @click=${() => this._closeForm('follow')}>Cancel</button>
         <button class="btn primary" ?disabled=${this._busy} @click=${() => this._save()}>Save</button></div>
@@ -332,15 +377,27 @@ export class BxImportSource extends LitElement {
     return html`<button class=${'btn' + (primary || a.primary ? ' primary' : '')} data-act=${a.id} ?disabled=${this._busy} @click=${() => this._act(a.id)}>${a.label}</button>`;
   }
 
+  // _hint(line): a workspace admin's line under a refusal of a private host, with
+  // the admin console opened at its setting when this shell does that
+  _hint(line) {
+    if (!line) return nothing;
+    return html`<span class="hint" data-admin-line>${line}
+      ${this._canOpen ? html`<span><button class="btn" data-act="open-admin" @click=${() => this._openAdmin()}>${M.PRIVATE_HOSTS.open}</button></span>` : nothing}</span>`;
+  }
+  _openAdmin() {
+    window.dispatchEvent(new CustomEvent('bx-open-tile', { cancelable: true, detail: { tile: M.PRIVATE_HOSTS.tile, at: M.PRIVATE_HOSTS.at } }));
+  }
+
   _row(r) {
     const form = this._form && ((this._form.kind === 'policy' && r.id === 'updates') || (this._form.kind === 'follow' && r.id === 'follows'));
     const text = r.href
       ? html`<a class="repo mono" href=${r.href} target="_blank" rel="noopener" title="Open the repository">${r.parts[0]?.mono}<bx-icon name="popout"></bx-icon></a>`
       : parts(r.parts);
     return html`<span class="k">${r.label}</span>
-      <span class="v" data-row=${r.id} title=${r.title || nothing}>
+      <span class=${'v' + (r.tone ? ' ' + r.tone : '')} data-row=${r.id} title=${r.title || nothing}>
         <span class="line"><span>${text}</span>${r.subject ? html`<span class="subj">${r.subject}</span>` : nothing}</span>
         ${r.sub ? html`<span class="sub">${r.sub}</span>` : nothing}
+        ${this._hint(r.hint)}
         ${form ? (this._form.kind === 'policy' ? this._policyForm() : this._followForm()) : nothing}
       </span>
       <span class="a">${r.action && !form ? html`<button class="btn" data-act=${r.action.id} ?disabled=${this._busy}
@@ -358,6 +415,7 @@ export class BxImportSource extends LitElement {
         <div title=${b.title2 || nothing}>${parts(b.parts)}</div>
         ${b.sub ? html`<div>${parts(b.sub)}</div>` : nothing}
         ${b.phase ? html`<div class="muted">${b.phase}</div>` : nothing}
+        ${this._hint(b.hint)}
         ${b.actions.length ? html`<div class="btns">${b.actions.map((a) => this._btn(a))}</div>` : nothing}
       </div>
     </div>`;
@@ -373,7 +431,7 @@ export class BxImportSource extends LitElement {
       <div class="kv">${v.rows.map((r) => this._row(r))}</div>
       ${this._box(v.box, v.kind)}
       ${v.note ? html`<p class="note">${v.note}</p>` : nothing}
-      ${this._err ? html`<div class="err" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}
+      ${this._err ? html`<div class="err" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>${this._hint(M.adminLine(this._err, this._admin))}` : nothing}
       <div class="said" aria-live="polite">${this._said}</div>
     </section>`;
   }
@@ -384,8 +442,8 @@ export class BxImportSource extends LitElement {
       get view() {
         const v = el._view;
         if (!v) return null;
-        return { kind: v.kind, rows: v.rows.map((r) => ({ id: r.id, label: r.label, text: M.plain(r.parts), subject: r.subject || '', sub: r.sub || '', action: r.action?.label || '' })),
-          box: v.box ? { title: v.box.title || '', text: M.plain(v.box.parts), sub: v.box.sub ? M.plain(v.box.sub) : '', actions: v.box.actions.map((a) => a.label) } : null,
+        return { kind: v.kind, rows: v.rows.map((r) => ({ id: r.id, label: r.label, text: M.plain(r.parts), subject: r.subject || '', sub: r.sub || '', hint: r.hint || '', action: r.action?.label || '' })),
+          box: v.box ? { title: v.box.title || '', text: M.plain(v.box.parts), sub: v.box.sub ? M.plain(v.box.sub) : '', hint: v.box.hint || '', actions: v.box.actions.map((a) => a.label) } : null,
           more: v.more.map((m) => m.label), note: v.note };
       },
       act: (id) => el._act(id),
