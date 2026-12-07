@@ -3,7 +3,9 @@ package gitsrc
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/confine"
 )
@@ -32,14 +34,47 @@ const maxTreeRefs = 12
 // Where the text doesn't say where its repository ends (a path on a host
 // that isn't a known one, without ".git" or "//"), the host is asked first
 // as `go get` asks it (discover.go), then the probes. A repository that
-// moved is followed (moved.go): the source keeps the address as typed, and
-// MovedTo says where it answers now — but for a host that only puts ".git"
-// on the address, whose address with ".git" is the source's.
+// moved is followed (moved.go) and the answer is where it ends: Source is
+// that address in its canonical form, MovedFrom the source as typed — but
+// for a host that only puts ".git" on the address, whose address with
+// ".git" is the source's, with no MovedFrom.
+//
+// One look-up is bounded as a whole: lookupTimeout, and maxAsks requests
+// of xbind's own, shared by discovery, every hop and the git runs they
+// lead to; past either, the sentence says the host answers with too many
+// redirects or too slowly.
 func (r *Remote) Resolve(ctx context.Context, text, ref string) (Resolved, error) {
 	c, err := Parse(text)
 	if err != nil {
 		return Resolved{}, err
 	}
+	look, cancel := context.WithTimeout(asLook(ctx), r.lookupTimeout())
+	defer cancel()
+	res, err := r.resolve(look, c, ref)
+	if err != nil && ctx.Err() == nil && (errors.Is(err, errTooMany) || look.Err() != nil) {
+		host := c.Text
+		if len(c.Splits) > 0 {
+			host = hostOf(c.Splits[0].URL)
+		}
+		return Resolved{}, &Error{Kind: ErrUnreachable, err: err,
+			Msg: host + " answers with too many redirects or too slowly: xbind stopped looking after " + strconv.Itoa(maxAsks) +
+				" requests of its own, or " + strconv.Itoa(int(r.lookupTimeout()/time.Second)) + " s. Check the address, or try again later."}
+	}
+	return res, err
+}
+
+// lookupTimeout is one look-up's time, whatever it asks (Resolve).
+const lookupTimeout = 90 * time.Second
+
+func (r *Remote) lookupTimeout() time.Duration {
+	if s := r.webSeams(); s != nil && s.lookup > 0 {
+		return s.lookup
+	}
+	return lookupTimeout
+}
+
+func (r *Remote) resolve(ctx context.Context, c Candidate, ref string) (Resolved, error) {
+	var err error
 	ctx, mv := withMoves(ctx)
 	name := c.Ref
 	if ref = strings.TrimSpace(ref); ref != "" {
@@ -71,13 +106,13 @@ func (r *Remote) Resolve(ctx context.Context, text, ref string) (Resolved, error
 	if err != nil {
 		return Resolved{}, err
 	}
-	var moved string
+	var movedTo string
 	if to := mv.of(sp.URL); to == sp.URL+".git" {
 		// the host puts ".git" on the address (GitLab does): the source is
 		// the repository by that name, read back without a redirect
 		sp = withDotGit(sp, found)
 	} else {
-		moved = to
+		movedTo = to
 	}
 	folder := sp.Folder
 	if treeSegs != nil {
@@ -91,11 +126,21 @@ func (r *Remote) Resolve(ctx context.Context, text, ref string) (Resolved, error
 		folder = tfolder
 		sp = sp.WithFolder(folder)
 	}
+	var movedFrom string
+	if movedTo != "" {
+		// it moved: the answer is where it is — the record an import makes
+		// never keeps an address that redirects (moved.go)
+		c2, err := Parse(movedTo + "//x")
+		if err != nil || len(c2.Splits) != 1 {
+			return Resolved{}, &Error{Kind: ErrUnreachable, Msg: sp.Spec + " answers at an address xbind can't record: type the address it has now."}
+		}
+		movedFrom, sp = sp.Spec, c2.Splits[0].WithFolder(folder)
+	}
 	prefix, vt, found := detectPrefix(rf.ids, folder)
 	if p, ok := strings.CutSuffix(name, "*"); ok {
 		prefix, vt, found = p, versionTags(rf.ids, p), true
 	}
-	res := Resolved{Source: Source{Spec: sp.Spec, URL: sp.URL, Folder: folder}, DefaultBranch: rf.head, TagPrefix: prefix, MovedTo: moved}
+	res := Resolved{Source: Source{Spec: sp.Spec, URL: sp.URL, Folder: folder}, DefaultBranch: rf.head, TagPrefix: prefix, MovedFrom: movedFrom}
 	for _, v := range vt {
 		if len(res.Tags) == maxTags {
 			break
@@ -164,8 +209,8 @@ func (r *Remote) probe(ctx context.Context, c Candidate, patterns []string) (Spl
 		if err == nil {
 			return sp, rf, nil
 		}
-		if hostRefused(err) {
-			return Split{}, refs{}, err // the host itself is refused: no longer path fares better
+		if hostRefused(err) || errors.Is(err, errTooMany) {
+			return Split{}, refs{}, err // the host itself is refused, or the look-up spent its requests: no longer path fares better
 		}
 		// (a redirect — a host that puts ".git" on the address, a repository
 		// that moved — was followed in lsRemote, each hop judged: moved.go)
@@ -246,12 +291,9 @@ func (r *Remote) Heads(ctx context.Context, src Source) (h Heads, err error) {
 	if err := checkSource(src); err != nil {
 		return Heads{}, err
 	}
-	ctx, mv := withMoves(ctx)
-	defer func() {
-		if err == nil {
-			h.MovedTo = movedTo(mv, src.URL)
-		}
-	}()
+	// an address that redirects ends the check with ErrMoved (moved.go):
+	// looked at, nothing asked there
+	ctx, _ = withMoves(ctx)
 	switch src.Follow.Kind {
 	case FollowBranch:
 		rf, err := r.lsRemote(ctx, src.URL, false, "refs/heads/"+src.Follow.Name, "refs/tags/*")

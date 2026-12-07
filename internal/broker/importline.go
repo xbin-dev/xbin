@@ -185,9 +185,18 @@ func checkFollow(f *delegation.ImportFollow) error {
 	return nil
 }
 
-// probedEffect says that where the repository ends is the host's to tell.
+// probedEffect says that where the repository ends is the host's to tell —
+// and, where the host is asked as go get asks (Asks), that it may hand the
+// repository to another address: the line is applied exact (the review of
+// 2026-12-07), so then nothing is made and the person looks at it in the
+// create dialog.
 func probedEffect(src importSource) string {
-	return "where the repository ends in " + strings.SplitN(src.Shown, " (", 2)[0] + " is found when you apply this, by asking " + src.Host + ": the repository at that path, or the folder of a shorter one"
+	where := strings.SplitN(src.Shown, " (", 2)[0]
+	if src.Asks {
+		return "xbin asks " + src.Host + " where the repository of " + where + " is when you apply this: " + src.Host +
+			" may hand it to another address, and then nothing is made — you import it from Create a new tile, Import from git, where you see where it comes from"
+	}
+	return "where the repository ends in " + where + " is found when you apply this, by asking " + src.Host + ": the repository at that path, or the folder of a shorter one"
 }
 
 // importPath is the new tile's path: name as a path, a bare name under
@@ -392,7 +401,7 @@ func (b *Broker) previewTileImport(p auth.Principal, op delegation.ChangeOp, pla
 		d := b.importDefaults()
 		pv.Effects = append(pv.Effects, policyEffect(d.Mode, d.Wait, d.Every)+" (the workspace's default, which its managers can change for it)")
 	}
-	if src.Probed {
+	if src.Probed || src.Asks {
 		pv.Effects = append(pv.Effects, probedEffect(src))
 	}
 	for _, t := range planned {

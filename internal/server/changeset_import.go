@@ -25,6 +25,9 @@ package server
 //     between from putting anything else on main (the act is refused, and
 //     nothing changes). The line was written without fetching anything; the
 //     dry run is the approver's own look, made as they apply it;
+//   - a tile.import and an import.attach line are applied exact
+//     (exactCall): the look-up must end on the repository the line showed,
+//     or nothing is applied;
 //   - applied, the route's answer is the line's out: {path, pendingGrants}
 //     for an import, {tile, deploy, version, held?} for an update, {tile,
 //     deploy} for an attach, {tile} for settings and a detach.
@@ -161,13 +164,39 @@ func importOut(op delegation.ChangeOp, pv delegation.ChangePreview, answer json.
 	return raw
 }
 
+// exactCall is a line's call with exact set: the route's look-up must end
+// on the repository the line showed — a move followed, or a go-import page
+// naming a repository on another host, is refused (409 elsewhere) and
+// nothing is applied; the person sees where it comes from in the create
+// dialog, or Follow a git repository… (the review of 2026-12-07, finding 4:
+// the line was written without dialing, and named one host).
+func exactCall(c delegation.AdminCall) (delegation.AdminCall, map[string]any, error) {
+	var body map[string]any
+	if err := json.Unmarshal(c.Body, &body); err != nil {
+		return c, nil, err
+	}
+	body["exact"] = true
+	c.Body, _ = json.Marshal(body)
+	return c, body, nil
+}
+
+// importCallOut applies a tile.import line's call as p: POST /imports,
+// exact (exactCall).
+func (s *Server) importCallOut(ctx context.Context, p auth.Principal, c delegation.AdminCall) (int, string, json.RawMessage) {
+	c, _, err := exactCall(c)
+	if err != nil {
+		return http.StatusBadRequest, "the line's call doesn't parse: " + err.Error(), nil
+	}
+	return s.adminCallOut(ctx, p, c)
+}
+
 // attachCallOut applies an import.attach line's call as p (the file
 // comment): POST /imports/attach's dry run, then the act with the commit,
 // the checkpoint and the seq it answered — the act installs that commit or
-// nothing (D293).
+// nothing (D293). Both are exact (exactCall).
 func (s *Server) attachCallOut(ctx context.Context, p auth.Principal, c delegation.AdminCall) (int, string, json.RawMessage) {
-	var body map[string]any
-	if err := json.Unmarshal(c.Body, &body); err != nil {
+	c, body, err := exactCall(c)
+	if err != nil {
 		return http.StatusBadRequest, "the line's call doesn't parse: " + err.Error(), nil
 	}
 	body["dryRun"] = true

@@ -51,6 +51,9 @@ func (s *Service) Update(ctx context.Context, tile string, r UpdateRequest) (int
 	if r.Expect != "" && !names(cur.Commit, cur.Tag, r.Expect) {
 		return 0, s.item(tile), refuse("moved", "%s now runs %s: look at it again before updating.", tile, Version(cur.Commit, cur.Tag))
 	}
+	if m := s.snapshot(it).Moved; m != nil { // nothing installs from an address that redirects, a roll back neither
+		return 0, s.item(tile), movedRefusal(it.Import, m)
+	}
 	target, rollback, err := s.resolve(ctx, it, r.To)
 	if err != nil {
 		return 0, s.item(tile), err
@@ -104,6 +107,9 @@ func (s *Service) resolve(ctx context.Context, it deployments.ImportedTile, to s
 	cur := rec.Current
 	if rec.Follow.Kind == gitsrc.FollowPin {
 		h, err := s.heads(ctx, it.Tile, rec.Source)
+		if gitsrc.MovedTo(err) != "" {
+			return Seen{}, false, movedRefusal(rec, s.movedFound(it, err, false))
+		}
 		if err != nil {
 			return Seen{}, false, refuseUnreachable(err, "%s", sentence(remoteSentence(rec.Source, err)))
 		}
@@ -131,6 +137,9 @@ func (s *Service) resolve(ctx context.Context, it deployments.ImportedTile, to s
 	}
 	// not among what was seen: look now
 	h, herr := s.heads(ctx, it.Tile, rec.Source)
+	if gitsrc.MovedTo(herr) != "" {
+		return Seen{}, false, movedRefusal(rec, s.movedFound(it, herr, false))
+	}
 	if herr == nil {
 		now := s.clock.Now()
 		var ob Observation
@@ -330,11 +339,16 @@ func (s *Service) SettingsAs(ctx context.Context, tile, by string, who *auth.Pri
 	}
 	changed := follow != nil && *follow != it.Import.Follow
 	var h gitsrc.Heads
+	if m := s.snapshot(it).Moved; changed && m != nil { // a new follow installs at once: not from an address that redirects
+		return s.item(tile), 0, movedRefusal(it.Import, m)
+	}
 	if changed {
 		src := it.Import.Source
 		src.Follow = *follow
 		var err error
-		if h, err = s.heads(ctx, tile, src); err != nil {
+		if h, err = s.heads(ctx, tile, src); gitsrc.MovedTo(err) != "" {
+			return s.item(tile), 0, movedRefusal(it.Import, s.movedFound(it, err, false))
+		} else if err != nil {
 			if errors.Is(err, gitsrc.ErrUnpublished) { // a commit the host hands out and the repository doesn't publish: what to pin instead
 				return s.item(tile), 0, refuse("unknown-version", "%s", sentence(firstLine(err.Error())))
 			}
@@ -409,6 +423,9 @@ func (s *Service) Fetch(ctx context.Context, tile, version string) (string, erro
 		return "", notImported(tile)
 	}
 	st := s.snapshot(it)
+	if st.Moved != nil {
+		return "", movedRefusal(it.Import, st.Moved)
+	}
 	if err := oneVersion(it.Import.Spec, version, st.Seen, nil); err != nil {
 		return "", err
 	}
@@ -417,6 +434,9 @@ func (s *Service) Fetch(ctx context.Context, tile, version string) (string, erro
 		return "", refuse("unknown-version", "%s hasn't seen a version %q: check for updates first.", tile, cut(version, 60))
 	}
 	stage, f, err := s.fetch(ctx, tile, it.Import.Source, e.Commit)
+	if gitsrc.MovedTo(err) != "" {
+		return "", movedRefusal(it.Import, s.movedFound(it, err, false))
+	}
 	if err != nil {
 		return "", refuseUnreachable(err, "%s couldn't be fetched: %s.", Version(e.Commit, e.Tag), trimStop(remoteSentence(it.Import.Source, err)))
 	}
@@ -479,10 +499,6 @@ type Item struct {
 	Effective  PolicyWire               `json:"effective"`
 	Next       *Next                    `json:"next,omitempty"`
 	Installing *Installing              `json:"installing,omitempty"`
-	// MovedTo is the address the repository answers at now, when the
-	// source's redirects there (state.movedTo, the last check's word;
-	// D297): the record keeps the address typed.
-	MovedTo string `json:"movedTo,omitempty"`
 }
 
 // Next is the newest version seen: what an update would install.
@@ -535,13 +551,13 @@ func (s *Service) item(tile string) Item {
 
 func (s *Service) itemOf(it deployments.ImportedTile, st State, now time.Time) Item {
 	p, perr := Effective(s.cfg.Settings.ImportDefaults(), it.Import.Policy)
-	out := Item{Tile: it.Tile, Import: it.Import, State: st, Effective: p.Wire(), MovedTo: st.MovedTo}
+	out := Item{Tile: it.Tile, Import: it.Import, State: st, Effective: p.Wire()}
 	if perr != nil {
 		out.Effective.Error = perr.Error()
 	}
 	if n := newest(st); n != nil {
 		out.Next = &Next{Commit: n.Commit, Tag: n.Tag, Subject: n.Subject, Seen: n.Seen}
-		if p.Mode == deployments.ImportAuto && it.Import.Hold == nil && it.Import.Follow.Kind != gitsrc.FollowPin && !blocked(st, n.Commit) {
+		if p.Mode == deployments.ImportAuto && it.Import.Hold == nil && st.Moved == nil && it.Import.Follow.Kind != gitsrc.FollowPin && !blocked(st, n.Commit) {
 			out.Next.InstallsAt = n.Seen.Add(p.Wait)
 		}
 	}

@@ -80,6 +80,10 @@ type attachBody struct {
 	Commit string `json:"commit"`
 	Expect string `json:"expect"`
 	Seq    *int64 `json:"seq"`
+	// Exact holds the look-up to the repository the source names (POST
+	// /imports' exact): refused, 409 elsewhere, when it followed a move or a
+	// page named another host — a line a person's agent wrote showed one.
+	Exact bool `json:"exact"`
 	// SignIn is a draft sign-in of the caller's: the look's and the act's
 	// runs use it, and the act makes it the tile's (D296).
 	SignIn string `json:"signin"`
@@ -178,7 +182,10 @@ func (b *Broker) apiImportsAttach(w http.ResponseWriter, r *http.Request) {
 		sourceErr(w, err)
 		return
 	}
-	src := res.Source
+	src := res.Source // (where the repository is: a move followed, never recorded)
+	if !resolvedAsShown(w, body.Source, res, body.Exact, "follow it from the tile's Follow a git repository…, where you see where it comes from") {
+		return
+	}
 	if !b.signInFits(w, strings.TrimSpace(body.SignIn), src.URL) { // (D296)
 		return
 	}
@@ -245,6 +252,9 @@ func (b *Broker) apiImportsAttach(w http.ResponseWriter, r *http.Request) {
 	if pv := ans.Preview; pv != nil {
 		out := map[string]any{"dryRun": true, "source": src, "version": fetched.Version, "commit": fetched.Commit, "checkpoint": pv.Checkpoint,
 			"same": pv.Same, "impact": pv.Impact, "seq": pv.Seq, "notes": notes}
+		if res.MovedFrom != "" { // what was typed redirects: source is where it is
+			out["movedFrom"] = res.MovedFrom
+		}
 		if pv.Changed != nil {
 			out["changed"] = *pv.Changed
 		}

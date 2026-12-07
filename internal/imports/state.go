@@ -43,12 +43,29 @@ type State struct {
 	Check  Check   `json:"check"`
 	Fetch  *Fetch  `json:"fetch,omitempty"` // fetching its versions fails: when it is tried again
 	Told   *Told   `json:"told,omitempty"`  // the last thing the managers were pushed
-	// MovedTo is where the repository answered the last check that went
-	// through, when its address redirects there (D297: xbind followed the
-	// redirect, the record keeps the address typed); "" when it didn't move.
-	MovedTo string `json:"movedTo,omitempty"`
+	// Moved: the import's address redirects to another now, or did (the
+	// review of 2026-12-07): nothing installs from it until a tile manager
+	// follows it there — or, once the old address answers by itself again,
+	// stays with it. Absent when it doesn't.
+	Moved *Moved `json:"moved,omitempty"`
 
 	extra map[string]json.RawMessage // keys this xbind doesn't know, kept
+}
+
+// Moved is an import whose address redirects (State.Moved). Checks go on
+// and keep To current; they observe nothing as installable, and the
+// first-seen clock never starts for what is behind the redirect.
+type Moved struct {
+	To    string    `json:"to"`    // where it answers now: the canonical spec (gitsrc.SpecAt), what Follow it there names
+	URL   string    `json:"url"`   // that address
+	Since time.Time `json:"since"` // when a check first found the move
+	// From is the record's address the move was found for: a state of
+	// another address (the record followed it, or changed) forgets it.
+	From string `json:"from"`
+	// Again: the old address answers by itself again, the move never
+	// followed — someone else may hold that name now. Held until a tile
+	// manager follows the new address or stays with the old one.
+	Again bool `json:"again,omitempty"`
 }
 
 // Seen is one version a check saw.
@@ -106,7 +123,7 @@ type Fetch struct {
 // version. Absent when nothing waits for them.
 type Told struct {
 	Commit string `json:"commit,omitempty"`
-	What   string `json:"what"` // TellUpdate, TellReview, TellFailed, TellUnreachable
+	What   string `json:"what"` // TellUpdate, TellReview, TellFailed, TellUnreachable, TellMoved, TellMovedBack
 }
 
 // What managers are told of.
@@ -115,6 +132,8 @@ const (
 	TellReview      = "review"
 	TellFailed      = "failed"
 	TellUnreachable = "unreachable"
+	TellMoved       = "moved"      // the import's address redirects: updates wait for a manager to follow it there
+	TellMovedBack   = "moved-back" // …and the old address answers by itself again
 )
 
 // stateFields is State without its methods (the codec's).
@@ -200,6 +219,10 @@ func (s State) clone() State {
 		f := *s.Fetch
 		c.Fetch = &f
 	}
+	if s.Moved != nil {
+		m := *s.Moved
+		c.Moved = &m
+	}
 	if s.extra != nil {
 		c.extra = make(map[string]json.RawMessage, len(s.extra))
 		for k, v := range s.extra {
@@ -223,6 +246,9 @@ func (s *State) utc() {
 	s.Check.Last, s.Check.Next = stamp(s.Check.Last), stamp(s.Check.Next)
 	if s.Fetch != nil {
 		s.Fetch.Next = stamp(s.Fetch.Next)
+	}
+	if s.Moved != nil {
+		s.Moved.Since = stamp(s.Moved.Since)
 	}
 }
 

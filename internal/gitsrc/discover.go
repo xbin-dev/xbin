@@ -189,13 +189,12 @@ func (r *Remote) discover(ctx context.Context, c Candidate) (sp Split, ok bool, 
 		return Split{}, false, nil
 	}
 	if _, err := r.reach(ctx, repo); err != nil {
-		var e *Error
-		msg := err.Error()
-		if errors.As(err, &e) {
-			msg = e.Msg
+		// a host the page named, not the person: refused as such (named.go),
+		// with no one-click allow
+		if hostRefused(err) {
+			return Split{}, false, namedBy(err, "The page at https://"+importPath+" names its repository at "+repo)
 		}
-		return Split{}, false, &Error{Kind: ErrUnreachable, err: err,
-			Msg: "The page at https://" + importPath + " names its repository at " + repo + ", which is not a host imports may reach. " + msg}
+		return Split{}, false, err
 	}
 	folder := strings.Trim(strings.TrimPrefix(importPath, mi.Prefix), "/")
 	if mi.SubDir != "" {
@@ -235,9 +234,13 @@ func (r *Remote) goImports(ctx context.Context, page string) ([]metaImport, erro
 		return nil, err
 	}
 	client := r.webClient()
+	m := movesOf(ctx)
 	for hop := 0; ; hop++ {
 		if u.Scheme != "https" || u.User != nil {
 			return nil, errors.New("gitsrc: a page's hop that isn't https")
+		}
+		if err := m.spend(); err != nil {
+			return nil, err // the look-up's requests are spent (maxAsks)
 		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 		if err != nil {
@@ -261,7 +264,7 @@ func (r *Remote) goImports(ctx context.Context, page string) ([]metaImport, erro
 		imports, err := metaOf(resp.Body)
 		resp.Body.Close()
 		if len(imports) == 0 && resp.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("gitsrc: %s answered %d", u.Redacted(), resp.StatusCode)
+			return nil, fmt.Errorf("gitsrc: %s answered %d", shownHost(u.Host), resp.StatusCode) // (a far end's address: judged before it is said)
 		}
 		return imports, err
 	}

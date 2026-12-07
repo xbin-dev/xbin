@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
@@ -154,7 +155,7 @@ func (p *Plane) SetImport(ctx context.Context, tile, by string, change func(*Imp
 			return badRequest("a change of settings can't end the import: stop following does")
 		}
 		if im.Spec != before.Spec || im.URL != before.URL || im.Folder != before.Folder || im.Current != before.Current ||
-			!sameSeeding(im.Seeded, before.Seeded) {
+			!sameSeeding(im.Seeded, before.Seeded) || !slices.Equal(im.MovedFrom, before.MovedFrom) { // (movedFrom: MoveImport's alone)
 			return badRequest("a change of settings can't move the import's source, the version it runs or its work tree's seeding")
 		}
 		if err := im.checkImport(); err != nil {

@@ -35,6 +35,11 @@ type Candidate struct {
 	discover string
 }
 
+// Discovers reports whether a look-up asks the host where the repository
+// ends (as go get asks: discover.go) — a host that may name a repository at
+// another address, on another host.
+func (c Candidate) Discovers() bool { return c.discover != "" }
+
 // Split is one repository/folder reading of a Candidate.
 type Split struct {
 	URL    string // the address git is given

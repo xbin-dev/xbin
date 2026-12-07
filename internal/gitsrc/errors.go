@@ -24,6 +24,8 @@ type Error struct {
 	// HostKey: the ssh host presented a key the sign-in doesn't trust (it
 	// changed since the sign-in was made, or the host was replaced).
 	HostKey bool
+	// MovedTo is where the address answers now, for ErrMoved (moved.go).
+	MovedTo string
 }
 
 func (e *Error) Error() string { return e.Msg }

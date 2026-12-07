@@ -267,7 +267,7 @@ func (w *csWorld) planOnce(t *testing.T, user, items string) delegation.ChangeSe
 	return cs
 }
 
-const knowsAll = `"knows":["access.set","builtin.update","tile.import","import.update","import.settings","import.attach","import.detach"]`
+const knowsAll = `"knows":["access.set","builtin.update","tile.import","import.update","import.settings","import.attach","import.detach","notes"]`
 
 func importOutOf(t *testing.T, it delegation.ChangeItem) delegation.ImportOut {
 	t.Helper()

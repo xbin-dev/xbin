@@ -151,7 +151,7 @@ func TestDiscoverSubgroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Source{Spec: base() + "/group/sub/repo/tiles/cal", URL: "https://" + base() + "/group/sub/repo.git", Folder: "tiles/cal", Follow: branch("main")}
-	if res.Source != want || res.Version.Commit != tr.c3 || res.MovedTo != "" {
+	if res.Source != want || res.Version.Commit != tr.c3 || res.MovedFrom != "" {
 		t.Errorf("%+v\nwant %+v", res, want)
 	}
 	if asked.Load() != 2 {
@@ -184,7 +184,7 @@ func TestDiscoverVanity(t *testing.T) {
 		"/tiles":     "<head>" + goImport("go.acme.test:{port}/tiles git "+front.URL+"/acme/mono tiles") + "</head>",
 	}, nil)
 	port := base()[strings.LastIndex(base(), ":")+1:]
-	seamWeb(t, r, map[string][]string{"go.acme.test": {"198.51.100.7"}}, 0)
+	seamWeb(t, r, map[string][]string{"go.acme.test": {"93.184.216.7"}}, 0)
 	r.env = []string{"GIT_SSL_NO_VERIFY=true"}
 	typed := "go.acme.test:" + port + "/tiles/cal"
 	res, err := r.Resolve(ctx(t), typed+"@main", "")
@@ -280,8 +280,8 @@ func TestDiscoverFallsThrough(t *testing.T) {
 				timeout = 300 * time.Millisecond
 			}
 			w := seamWeb(t, r, map[string][]string{
-				"page.test": {"198.51.100.7"}, "other.test": {"198.51.100.8"}, "repo.test": {"198.51.100.9"},
-				"intranet.test": {"10.1.2.3"}, "elsewhere.test": {"198.51.100.10"},
+				"page.test": {"93.184.216.7"}, "other.test": {"93.184.216.8"}, "repo.test": {"93.184.216.9"},
+				"intranet.test": {"10.1.2.3"}, "elsewhere.test": {"93.184.216.10"},
 			}, timeout)
 			asked := noGit(r)
 			start := time.Now()
@@ -321,16 +321,20 @@ func TestDiscoverNamesAPrivateHost(t *testing.T) {
 		r.SSHDir = t.TempDir() + "/no-ssh"
 		_, base := pageServer(t, "127.0.0.1", map[string]string{"/acme/tiles": "<head>" + goImport("page.test:{port}/acme/tiles git "+named) + "</head>"}, nil)
 		port := base()[strings.LastIndex(base(), ":")+1:]
-		w := seamWeb(t, r, map[string][]string{"page.test": {"198.51.100.7"}, "intranet.test": {"10.1.2.3"}}, 0)
+		w := seamWeb(t, r, map[string][]string{"page.test": {"93.184.216.7"}, "intranet.test": {"10.1.2.3"}}, 0)
 		asked := noGit(r)
 		_, err := r.Resolve(ctx(t), "page.test:"+port+"/acme/tiles", "")
-		if !errors.Is(err, ErrPrivateHost) || !errors.Is(err, ErrUnreachable) || len(*asked) != 0 ||
-			!strings.Contains(err.Error(), "The page at https://page.test:"+port+"/acme/tiles names its repository at "+named) ||
-			!strings.Contains(err.Error(), "imports.allowHosts") {
+		// a host the page named, not the person: refused as such, with no
+		// words a one-click allow is offered for (the review of 2026-12-07)
+		var hr *HostRefusal
+		if !errors.Is(err, ErrPrivateHost) || !errors.Is(err, ErrUnreachable) || len(*asked) != 0 || !errors.As(err, &hr) || hr.Marker != MarkerNamedHost ||
+			!strings.HasPrefix(err.Error(), "The page at https://page.test:"+port+"/acme/tiles names its repository at "+named+", which is ") ||
+			!strings.Contains(err.Error(), "can add it to the hosts imports may reach, in the admin console") ||
+			strings.Contains(err.Error(), "imports.allowHosts") || strings.Contains(err.Error(), "can allow imports from") {
 			t.Errorf("%s: %v (git given %v)", named, err, *asked)
 		}
 		for _, d := range w.dials() {
-			if !strings.HasPrefix(d, "198.51.100.7:") {
+			if !strings.HasPrefix(d, "93.184.216.7:") {
 				t.Errorf("%s: dialed %s", named, d)
 			}
 		}
@@ -346,7 +350,7 @@ func TestDiscoverOnlyWhereThePathDoesntSay(t *testing.T) {
 		"https://gitlab.com/acme/tiles/-/tree/main/cal"} {
 		r := New(t.TempDir())
 		r.SSHDir = t.TempDir() + "/no-ssh"
-		w := seamWeb(t, r, map[string][]string{"page.test": {"198.51.100.7"}, "github.com": {"198.51.100.1"}, "codeberg.org": {"198.51.100.2"}, "gitlab.com": {"198.51.100.3"}}, 0)
+		w := seamWeb(t, r, map[string][]string{"page.test": {"93.184.216.7"}, "github.com": {"93.184.216.1"}, "codeberg.org": {"93.184.216.2"}, "gitlab.com": {"93.184.216.3"}}, 0)
 		noGit(r)
 		_, _ = r.Resolve(ctx(t), typed, "")
 		if d := w.dials(); len(d) != 0 {

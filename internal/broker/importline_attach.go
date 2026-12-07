@@ -107,7 +107,7 @@ func (b *Broker) previewImportAttach(p auth.Principal, op delegation.ChangeOp, p
 		d := b.importDefaults()
 		pv.Effects = append(pv.Effects, policyEffect(d.Mode, d.Wait, d.Every)+" (the workspace's default, which its managers can change for it)")
 	}
-	if src.Probed {
+	if src.Probed || src.Asks {
 		pv.Effects = append(pv.Effects, probedEffect(src))
 	}
 	pv.UndoByHand = "an import.detach line, or Stop following in " + a.Tile + "'s window, ends it: main keeps the version it runs then"

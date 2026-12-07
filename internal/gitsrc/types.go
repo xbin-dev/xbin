@@ -69,10 +69,6 @@ type Heads struct {
 	// NewerTags: for a pin on a version tag, the version tags of the same
 	// prefix above it, newest first (for information; a pin never moves).
 	NewerTags []string
-	// MovedTo is the address the repository answers at now when the
-	// source's redirects to it (moved.go): the check asked it there. ""
-	// when it didn't move.
-	MovedTo string
 }
 
 // Resolved is a source as typed, made exact.
@@ -85,10 +81,11 @@ type Resolved struct {
 	// when it follows tags, else the one detected; "" = none, or the
 	// repository's own (added by track A).
 	TagPrefix string
-	// MovedTo is the address the repository answers at now, when the
-	// address typed redirects to it (moved.go); Source keeps the address
-	// typed. "" when it didn't move.
-	MovedTo string
+	// MovedFrom is the source as typed (its canonical spec), when its
+	// address redirects (moved.go): Source is then where the chain ends,
+	// in its own canonical form, and that is what an import records — a
+	// record never keeps an address that redirects. "" when it didn't move.
+	MovedFrom string
 }
 
 // The errors callers tell apart. Each is wrapped with a sentence for people.
@@ -109,4 +106,7 @@ var (
 	// this server or inside its network, while the workspace allows imports
 	// from public hosts only (net.go).
 	ErrPrivateHost = errors.New("the repository's host isn't a public one")
+	// ErrMoved is an import's own address that redirects now (moved.go): xbind
+	// looked where it leads (Error.MovedTo, MovedTo) and ran nothing there.
+	ErrMoved = errors.New("the repository answers at another address now")
 )

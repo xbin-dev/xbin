@@ -42,6 +42,10 @@ type importSource struct {
 	// Probed: where the repository ends in the path is found by the route,
 	// asking the host (shortest first); the line can't know.
 	Probed bool
+	// Asks: the route asks the host where the repository is, as go get
+	// does — a host that may name one at another address (another host);
+	// the line, applied exact, is then refused (the review of 2026-12-07).
+	Asks bool
 }
 
 // parseImportSource reads a source (the file comment). The error is a
@@ -63,13 +67,17 @@ func parseImportSource(text string) (importSource, error) {
 		ref, folder, _ := strings.Cut(c.TreePath, "/")
 		return shownSource(c.Splits[0].WithFolder(folder), ref, false)
 	case len(c.Splits) == 1:
-		return shownSource(c.Splits[0], c.Ref, false)
+		src, err := shownSource(c.Splits[0], c.Ref, false)
+		src.Asks = c.Discovers()
+		return src, err
 	}
 	// Several splits to probe: the one that takes the whole path as the
 	// repository is written as the text's own path, and probes the same way.
 	for _, sp := range c.Splits {
 		if sp.Folder == "" && sameProbes(sp.Spec, c.Splits) {
-			return shownSource(sp, c.Ref, true)
+			src, err := shownSource(sp, c.Ref, true)
+			src.Asks = c.Discovers()
+			return src, err
 		}
 	}
 	return importSource{}, errors.New("Say where the repository ends: put // between the repository and the folder (example.com/group/repo//tiles/calendar).")

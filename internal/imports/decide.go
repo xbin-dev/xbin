@@ -31,12 +31,16 @@ func sourceKey(src gitsrc.Source) string {
 // rec runs — after an install, the one installed and every older one.
 func Fit(rec deployments.ImportRecord, st State) State {
 	st = st.clone()
+	if st.Moved != nil && st.Moved.From != rec.URL {
+		st.Moved = nil // found for another address: the record followed it, or changed
+	}
 	if k := sourceKey(rec.Source); st.For != k {
 		check := Check{Last: st.Check.Last, Next: st.Check.Next}
 		if st.For == "" { // nothing observed yet: a corrupt file's reason stays
 			check = st.Check
 		}
-		st = State{For: k, Check: check, extra: st.extra}
+		// a move is the address's, whatever it follows: it stays
+		st = State{For: k, Check: check, Moved: st.Moved, extra: st.extra}
 	}
 	st.Seen = newer(rec, st.Seen)
 	return st
@@ -82,10 +86,18 @@ type Observation struct {
 // newer tags are kept for people to read. First-seen times are now for a
 // version new to seen and never change for one in it; at most maxSeen
 // entries, the oldest dropped.
+//
+// While the import's address moved (State.Moved) nothing is observed: an
+// answer at the old address now — a check that went through without a
+// redirect — says the old address answers by itself again (Moved.Again),
+// and stays held.
 func Observe(rec deployments.ImportRecord, st State, h gitsrc.Heads, now time.Time) (State, Observation) {
 	st = Fit(rec, st)
 	now = stamp(now)
-	st.MovedTo = h.MovedTo // where it answered this check (D297)
+	if st.Moved != nil {
+		st.Moved.Again = true
+		return st, Observation{}
+	}
 	var ob Observation
 	switch rec.Follow.Kind {
 	case gitsrc.FollowPin:
@@ -188,7 +200,7 @@ func waitOf(p Policy) time.Duration {
 // tried. published's error stops the choice: nothing is chosen.
 func Candidate(rec deployments.ImportRecord, st State, p Policy, now time.Time, fresh *gitsrc.Heads, published func(Seen) (bool, error)) (*Seen, State, error) {
 	st = Fit(rec, st)
-	if rec.Follow.Kind == gitsrc.FollowPin || rec.Hold != nil {
+	if rec.Follow.Kind == gitsrc.FollowPin || rec.Hold != nil || st.Moved != nil {
 		return nil, st, nil
 	}
 	wait := waitOf(p)
@@ -255,7 +267,7 @@ type Plan struct {
 // and wake when the next version's wait ends.
 func Decide(rec deployments.ImportRecord, st State, p Policy, now time.Time, cand *Seen) Plan {
 	var pl Plan
-	pinned, held := rec.Follow.Kind == gitsrc.FollowPin, rec.Hold != nil
+	pinned, held := rec.Follow.Kind == gitsrc.FollowPin, rec.Hold != nil || st.Moved != nil
 	if cand != nil && p.Mode == deployments.ImportAuto && !pinned && !held && cand.Commit != rec.Current.Commit && !blocked(st, cand.Commit) {
 		pl.Install = cand.Commit
 		return pl
@@ -273,7 +285,7 @@ func Decide(rec deployments.ImportRecord, st State, p Policy, now time.Time, can
 // neither held nor pinned, has either; a version that failed or waits for
 // a review has neither.
 func Pending(rec deployments.ImportRecord, st State, p Policy, now time.Time) (due *Seen, next time.Time) {
-	if p.Mode != deployments.ImportAuto || rec.Follow.Kind == gitsrc.FollowPin || rec.Hold != nil {
+	if p.Mode != deployments.ImportAuto || rec.Follow.Kind == gitsrc.FollowPin || rec.Hold != nil || st.Moved != nil {
 		return nil, time.Time{}
 	}
 	idx := -1
@@ -305,9 +317,13 @@ func Pending(rec deployments.ImportRecord, st State, p Policy, now time.Time) (d
 // that failed or waits for a review is told as an update instead (mode
 // notify). Nothing for an automatic update: the deploy log has it.
 func Situation(rec deployments.ImportRecord, st State, p Policy, cand *Seen) Told {
-	waiting := p.Mode == deployments.ImportNotify && rec.Follow.Kind != gitsrc.FollowPin && rec.Hold == nil &&
+	waiting := p.Mode == deployments.ImportNotify && rec.Follow.Kind != gitsrc.FollowPin && rec.Hold == nil && st.Moved == nil &&
 		cand != nil && cand.Commit != rec.Current.Commit
 	switch {
+	case st.Moved != nil && st.Moved.Again: // first: nothing installs, and the name may be someone else's
+		return Told{What: TellMovedBack}
+	case st.Moved != nil:
+		return Told{What: TellMoved}
 	case st.Failed != nil && !(waiting && cand.Commit != st.Failed.Commit):
 		return Told{Commit: st.Failed.Commit, What: TellFailed}
 	case st.Review != nil && !(waiting && cand.Commit != st.Review.Commit):
