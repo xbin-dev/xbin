@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-const imTestToken = "glpat-BX-SECRET-0123456789"
+const imTestToken = "bx-test-secret-0123456789-not-a-real-token"
 
 // imSignInAnswer is a sign-in as xbind answers it: never a secret.
 func imSignInAnswer(kind string) string {

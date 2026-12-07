@@ -163,7 +163,7 @@ func newSignInFx(t *testing.T) *signInFx {
 	return &signInFx{b: b, st: st, store: store, vault: v, keys: keys, src: src, dp: dp, events: ch}
 }
 
-const routeSecret = "glpat-ROUTE-SECRET-0123456789"
+const routeSecret = "route-test-secret-0123456789-not-a-real-token"
 
 func (x *signInFx) do(t *testing.T, h http.HandlerFunc, p auth.Principal, method, target, body string, path map[string]string) (int, map[string]any, string) {
 	t.Helper()

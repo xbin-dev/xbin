@@ -40,7 +40,7 @@ func (f *fakeSealer) DecryptFor(label string, blob []byte) ([]byte, error) {
 	return out, nil
 }
 
-const secret = "glpat-SECRET-token-0123456789"
+const secret = "store-test-secret-0123456789-not-a-real-token"
 
 type clock struct {
 	mu sync.Mutex
