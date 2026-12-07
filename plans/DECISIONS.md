@@ -5944,3 +5944,10 @@ here: cut from the old end, never reword.
     (`imports.Service.DialSlot`), so the routes and the daily checks
     together never hold more than four git conversations; 503 `busy` when
     none frees in 20 s. `POST /git/import`'s clone is left as it was.
+  - **A roll back's versions are those of the source the tile follows
+    now.** `ImportRan` read the deploy log's installs whatever they were
+    installed from, so after stop following and following another
+    repository a roll back could name the first one's commit, which the
+    second one's host may hand out (a fork shares its parent's commits).
+    Each install's checkpoint keeps the source it was recorded from; only
+    those whose spec and folder are the record's now are offered.

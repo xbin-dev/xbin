@@ -145,8 +145,12 @@ POST   /imports/update             a tile manager, in their own session. body {t
                                    review: the newest version seen, or to — a
                                    version seen (its tag, its commit or 7+ of
                                    its hex digits), or one the tile ran before
-                                   (a roll back: updates are then held at it;
-                                   the deploy log's import field names them).
+                                   from the source it follows now (a roll
+                                   back: updates are then held at it; the
+                                   deploy log's import field names them — a
+                                   tile that followed another repository
+                                   before can't be rolled back to that one's
+                                   versions).
                                    Any other commit is refused: 400
                                    unknown-version — and so are hex digits
                                    that name more than one of those versions:

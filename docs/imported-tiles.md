@@ -375,9 +375,10 @@ admins and workspace admins, in their own session:
   person;
 - **Roll back** to a version the tile ran before (its deploy log lists
   them). Updates are then **held** there until someone resumes them. A
-  roll back can name only a version this tile ran: a commit the repository
-  never published as a version, even one its host would hand out, is
-  refused;
+  roll back can name only a version this tile ran from the repository it
+  follows now: a commit the repository never published as a version, even
+  one its host would hand out, is refused, and so is a version the tile
+  ran while it followed another repository;
 - **Hold** and **Resume** updates;
 - change the tile's **mode**, **wait** and what it **follows** (a branch,
   the version tags, or a pin). A new choice is checked with the repository

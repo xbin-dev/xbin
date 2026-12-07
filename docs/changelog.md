@@ -61,6 +61,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     every 5 s, 2 at a time: `429` + `Retry-After`, `refusal:
     "rate-limited"`, `retryAfter`) and share the update service's four git
     conversations (`503`, `refusal: "busy"`, when none is free in 20 s).
+  - **A roll back names a version the tile ran from the repository it
+    follows now.** A tile that stopped following one repository and follows
+    another could be rolled back to the first one's commits (`400
+    unknown-version` now).
 - **Imported tiles: a tile whose code comes from a git repository**
   (D288, [imported-tiles.md](/docs/imported-tiles.md)). `POST
   /api/xbin/imports {source, path?, owner?, follow?, policy?, dryRun?}`
