@@ -7,3 +7,6 @@ package imports
 func SetTestHooks(s *Service, afterClear func(tile string), passDone func(), joining func(tile string)) {
 	s.hooks = testHooks{afterClear: afterClear, passDone: passDone, joining: joining}
 }
+
+// ShareFor is how long a check's answer serves the requests after it.
+const ShareFor = shareFor

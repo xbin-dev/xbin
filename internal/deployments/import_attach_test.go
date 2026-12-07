@@ -224,10 +224,23 @@ func TestAttachWithDeployments(t *testing.T) {
 			t.Fatal("the dry run moved the record")
 		}
 		// a protected primary: the act names what was reviewed
-		if _, err := f.attach(ownerP, n); errStatusOf(err) != http.StatusBadRequest || !strings.Contains(err.Error(), "name the checkpoint you reviewed") {
+		if _, err := f.attach(ownerP, n); errStatusOf(err) != http.StatusBadRequest || !strings.Contains(err.Error(), "name the commit you reviewed") {
 			t.Fatalf("an unreviewed act on a protected primary: %v", err)
 		}
+		// the dry run's short checkpoint id and its seq don't bind the review
+		// (D293): a host can serve another tree whose id starts the same
 		n.Expect, n.Seq = pv.Checkpoint, &pv.Seq
+		if _, err := f.attach(ownerP, n); errStatusOf(err) != http.StatusBadRequest || !strings.Contains(err.Error(), "send commit and seq") {
+			t.Fatalf("an act on a protected primary that names only the checkpoint: %v", err)
+		}
+		n.Commit = strings.Repeat("d", 40) // another commit than the one fetched
+		if _, err := f.attach(ownerP, n); errStatusOf(err) != http.StatusConflict || !strings.Contains(err.Error(), "changed since you reviewed ddddddd") {
+			t.Fatalf("an act naming another commit than the one fetched: %v", err)
+		}
+		if f.rec(opSite).Seq != before.Seq || f.rec(opSite).Import != nil {
+			t.Fatal("a refused act moved the record")
+		}
+		n.Commit = n.Fetched.Commit
 		ans, err = f.attach(ownerP, n)
 		if err != nil || ans.Deploy != 0 || !ans.Imported {
 			t.Fatalf("the act: %+v, %v", ans, err)

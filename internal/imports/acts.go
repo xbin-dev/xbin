@@ -119,6 +119,9 @@ func (s *Service) resolve(ctx context.Context, it deployments.ImportedTile, to s
 		return Seen{Commit: v.Commit, Tag: v.Tag, Subject: v.Subject}, false, nil
 	}
 	st := s.snapshot(it)
+	if err := oneVersion(rec.Spec, to, st.Seen, s.ran(ctx, it.Tile, to)); err != nil {
+		return Seen{}, false, err
+	}
 	if e := find(st, to); e != nil {
 		return *e, false, nil
 	}
@@ -164,6 +167,51 @@ func (s *Service) resolve(ctx context.Context, it deployments.ImportedTile, to s
 		return Seen{}, false, unreachable()
 	}
 	return Seen{}, false, refuse("unknown-version", "%s publishes no version %q that %s has seen or ran before. An update installs a version xbind saw it publish, a roll back one the tile ran (its deploy log lists them); to run another version, pin the tile to it.", rec.Spec, cut(to, 60), it.Tile)
+}
+
+// ran is the versions tile ran, when to could be one of several: the
+// first digits of a commit id. (A whole id, or a tag, needs no second look:
+// the roll back reads them when it comes to it.)
+func (s *Service) ran(ctx context.Context, tile, to string) []gitsrc.Version {
+	if len(to) < 7 || len(to) >= 40 || !isHex(to) {
+		return nil
+	}
+	return s.cfg.Plane.ImportRan(ctx, tile)
+}
+
+// oneVersion refuses a name that means more than one of the versions an
+// act could install: the first digits of a commit id that two of them share.
+// Seven digits are 28 bits — whoever can push to a repository can make a
+// commit whose id starts like another's — so an abbreviation is a
+// convenience while it names one version, and no more: read as "the newest
+// one that matches", it would install a version other than the one a person
+// looked at. A whole commit id always names one.
+func oneVersion(spec, to string, seen []Seen, ran []gitsrc.Version) error {
+	if to == "" {
+		return nil
+	}
+	var first string
+	two := func(commit, tag string) bool {
+		if !names(commit, tag, to) || commit == first {
+			return false
+		}
+		if first == "" {
+			first = commit
+			return false
+		}
+		return true
+	}
+	for _, e := range seen {
+		if two(e.Commit, e.Tag) {
+			return refuse("unknown-version", "%q names more than one version of %s (%s and %s): name the one you mean by its whole commit id.", cut(to, 60), spec, first, e.Commit)
+		}
+	}
+	for _, v := range ran {
+		if two(v.Commit, v.Tag) {
+			return refuse("unknown-version", "%q names more than one version of %s (%s and %s): name the one you mean by its whole commit id.", cut(to, 60), spec, first, v.Commit)
+		}
+	}
+	return nil
 }
 
 // find is the entry of seen to names ("": the newest), or nil.
@@ -343,7 +391,11 @@ func (s *Service) Fetch(ctx context.Context, tile, version string) (string, erro
 	if !ok {
 		return "", notImported(tile)
 	}
-	e := find(s.snapshot(it), version)
+	st := s.snapshot(it)
+	if err := oneVersion(it.Import.Spec, version, st.Seen, nil); err != nil {
+		return "", err
+	}
+	e := find(st, version)
 	if e == nil || version == "" {
 		return "", refuse("unknown-version", "%s hasn't seen a version %q: check for updates first.", tile, cut(version, 60))
 	}

@@ -5895,3 +5895,23 @@ here: cut from the old end, never reword.
     away is no longer published: the tile keeps running it (a pin never
     moves, and the timer never checks one), and a person's check records
     the sentence in `state.check.error` instead of passing.
+  - **A review binds a whole commit id.** `POST /imports/attach`'s act
+    resolved and fetched again and compared only `expect`, the dry run's
+    checkpoint id cut to seven hex digits: a host that serves another
+    tree whose id starts the same (28 bits) would have had it deployed,
+    onto a protected primary too. The dry run now answers `commit`, and
+    the act takes it: the repository must name that very commit when the
+    act runs (409 `moved` otherwise — the person looks again; installing
+    an older commit than the source names now would need the tag that
+    named it and be overtaken by the next check anyway), and the plane
+    refuses a fetched version that is another commit. On a protected
+    primary `commit` and `seq` are required; `expect` stays accepted and
+    compared, for what `bx` and the panel send, and is no longer what the
+    review rests on. The same look at the other reviewed acts: `POST
+    /imports/update {to}` and `/imports/fetch {commit}` read seven or more
+    hex digits as "the newest version seen that starts so", so a second
+    version made to start like the reviewed one would have been installed
+    in its place; digits that name two of the versions an act could mean
+    (seen, or ran) are now refused — a whole id, which is what `GET
+    /imports`, `bx` and the panel carry, always names one. `expect` on
+    update names the version main runs, which xbind installed itself.

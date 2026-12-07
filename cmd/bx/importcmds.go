@@ -716,7 +716,7 @@ func importDetach(a imArgs) error {
 }
 
 // importAttach makes an existing tile follow a repository: the dry run says
-// what main will run instead, the act names the checkpoint it reported.
+// what main will run instead, the act names the commit it reported.
 func importAttach(a imArgs) error {
 	if len(a.pos) == 0 {
 		return usageError(a.cmd(), "name the repository the tile should follow")
@@ -789,8 +789,14 @@ func importAttach(a imArgs) error {
 	if err := imConfirm(a, fmt.Sprintf("Make %s follow %s?", tile, spec)); err != nil {
 		return err
 	}
+	// The act installs the commit the dry run showed, or nothing: its full id
+	// is what binds the two (the checkpoint's short id is sent as before, and
+	// is no more than a second look).
+	if c := strings.ToLower(d.Version.Commit); len(c) == 40 && strings.Trim(c, "0123456789abcdef") == "" {
+		body["commit"] = c
+	}
 	if d.Checkpoint != "" {
-		body["expect"] = d.Checkpoint // the version the dry run showed
+		body["expect"] = d.Checkpoint
 	}
 	if d.Seq != nil {
 		body["seq"] = *d.Seq // and the record it was judged against

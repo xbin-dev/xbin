@@ -36,6 +36,16 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     could be installed and shown as the repository's. A pinned commit that
     is force-pushed away keeps running, and a person's check says so in
     `state.check.error`.
+  - **Following a repository installs exactly what its dry run showed.**
+    `POST /imports/attach`'s dry run answers `commit` (the version's whole
+    commit id), and the act takes it back as `commit`: it installs that
+    commit or answers `409` `moved` when the repository names another
+    version by then. **On a protected primary `commit` and `seq` are now
+    what the act requires** (`expect`, the short checkpoint id, is still
+    compared when sent, and no longer enough: `400 … name the commit you
+    reviewed (send commit and seq)`). `bx import attach` sends it.
+    `POST /imports/update` and `/imports/fetch` refuse hex digits that
+    name two versions (`400 unknown-version`): send the whole commit id.
 - **Imported tiles: a tile whose code comes from a git repository**
   (D288, [imported-tiles.md](/docs/imported-tiles.md)). `POST
   /api/xbin/imports {source, path?, owner?, follow?, policy?, dryRun?}`

@@ -143,7 +143,12 @@ POST   /imports/update             a tile manager, in their own session. body {t
                                    (a roll back: updates are then held at it;
                                    the deploy log's import field names them).
                                    Any other commit is refused: 400
-                                   unknown-version. expect is the commit main
+                                   unknown-version — and so are hex digits
+                                   that name more than one of those versions:
+                                   send the whole commit id (what GET /imports
+                                   answers) to install the version that was
+                                   looked at; seven digits are no more than a
+                                   convenience. expect is the commit main
                                    runs as the caller saw it: 409 moved when it
                                    runs another now. deploy is the deploy's id
                                    (0: the version's files are the ones main
@@ -157,7 +162,8 @@ POST   /imports/fetch              a tile manager, in their own session. body {t
                                    and record its checkpoint, deploying
                                    nothing: what GET /deployments/diff?to=
                                    compares main with. 400 unknown-version for
-                                   a version not seen.
+                                   a version not seen, and for digits that
+                                   name two of them.
 POST   /imports/settings           a tile manager, in their own session. body {tile, policy?: {mode, wait},
                                    follow?: {kind, name?}, hold?} → the item,
                                    and deploy when a changed follow started an
@@ -183,15 +189,18 @@ POST   /imports/detach             a tile manager, in their own session. body {t
                                    update is being installed.
 POST   /imports/attach             a tile manager, in their own session. body {tile, source, follow?:
                                    {kind, name?}, policy?: {mode?, wait?},
-                                   dryRun?, expect?, seq?} — make an existing
+                                   dryRun?, commit?, expect?, seq?} — make an existing
                                    tile follow a repository, in place: its main
                                    runs the source's version from then on and
                                    updates with it; its path, data, secrets,
                                    grants, deployments and files stay (D292).
                                    source, follow and policy are POST
                                    /imports'. dryRun: true answers {dryRun,
-                                   source, version, checkpoint, same, changed?,
-                                   impact, seq, note?, notes}: checkpoint is
+                                   source, version, commit, checkpoint, same,
+                                   changed?, impact, seq, note?, notes}: commit
+                                   is the version's commit id, whole (also
+                                   version.commit) — what the act sends back;
+                                   checkpoint is
                                    the version's (recorded, so GET
                                    /deployments/diff shows what differs — only
                                    named for a tile without deployments); same
@@ -218,10 +227,18 @@ POST   /imports/attach             a tile manager, in their own session. body {t
                                    seeded: {commit: "", at, by} — the tile's
                                    own files, adopted. A deploy that doesn't go
                                    through leaves the tile as it was, a tile
-                                   without deployments included. expect (the
-                                   dry run's checkpoint) and seq refuse an act
-                                   on anything else (409); on a protected
-                                   primary both are required (400). Refusals
+                                   without deployments included. commit (the
+                                   dry run's, all 40 digits; 400 otherwise) and
+                                   seq bind the act to what was looked at: the
+                                   act installs that commit or nothing — 409
+                                   moved when the repository names another
+                                   version by then (look again), 409 when the
+                                   record's seq moved — and on a protected
+                                   primary both are required (400). expect, the
+                                   dry run's checkpoint id, is still compared
+                                   when sent (409), and is not required: a
+                                   short id, it can't bind a review by itself
+                                   (D293). Refusals
                                    {error, refusal?}: resolve's own; 403 for
                                    anyone but a tile manager in their own
                                    session, judged before anything dials out;

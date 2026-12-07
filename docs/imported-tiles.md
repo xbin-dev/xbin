@@ -268,7 +268,7 @@ curl -s -H "Authorization: Bearer $XBIN_TOKEN" -X POST "$XBIN_URL/api/xbin/impor
      -d '{"tile":"apps/calendar","source":"github.com/acme/tiles/calendar","dryRun":true}'
 # → what main would run instead, and whether it is what main runs now
 curl -s -H "Authorization: Bearer $XBIN_TOKEN" -X POST "$XBIN_URL/api/xbin/imports/attach" \
-     -d '{"tile":"apps/calendar","source":"github.com/acme/tiles/calendar","expect":"c:8c1d2aa","seq":7}'
+     -d '{"tile":"apps/calendar","source":"github.com/acme/tiles/calendar","commit":"8c1d2aa…<all 40 digits>","seq":7}'
 ```
 
 - **Who:** a tile manager (the tile's owner, its organisation's admins, a
@@ -305,9 +305,13 @@ curl -s -H "Authorization: Bearer $XBIN_TOKEN" -X POST "$XBIN_URL/api/xbin/impor
   primary isn't `main`; and what importing refuses (not a tile at the
   folder, a backend on a host that doesn't run tiles isolated, `uses` that
   name nothing here).
-- `expect` (the dry run's `checkpoint`) and `seq` (its `seq`) make the act
-  refuse anything else than what you looked at; on a protected primary
-  they are required.
+- `commit` (the dry run's `commit`, all 40 digits) and `seq` (its `seq`)
+  make the act install exactly what you looked at, or nothing: when the
+  repository names another version by then the answer is `409` `moved`,
+  and you look again. On a protected primary they are required. (`expect`,
+  the dry run's `checkpoint`, is still compared when you send it; it is a
+  short id and doesn't bind the review by itself.) `bx import attach`
+  sends all three.
 
 Putting the tile's code into the repository in the first place is your own
 git's work: copy the tile's files into a folder of the repository, commit,
