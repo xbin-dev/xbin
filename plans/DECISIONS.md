@@ -3852,8 +3852,9 @@ here: cut from the old end, never reword.
     (`private-host`, `insecure`) and `host` beside the sentence — the
     look-ups, an import, attach, and the acts (`imports.ActError.Host`) —
     so the dialogs stop telling it by its words (W3's open point). A
-    check's recorded sentence carries none: the Source section reads the
-    host from the sentence there, the one place words are still read. The
+    check's recorded sentence carried none, and the Source section read the
+    host from the sentence there — until the review of 2026-12-07 (below):
+    a recorded refusal now keeps the marker and the host as fields. The
     private-host sentence names the host and `imports.allowHosts`.
   - **One click for an admin.** Where a dialog — Create a new tile →
     Import from git, Follow a git repository…, the Source section — meets

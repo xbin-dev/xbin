@@ -88,6 +88,18 @@ func TestDeletedTilesSignInGoes(t *testing.T) {
 	if code, out, _ := x.do(t, x.b.apiSignInsRemove, admin, "DELETE", "/imports/signins/"+three, "", map[string]string{"id": three}); code != 200 {
 		t.Errorf("an admin removing a tile's sign-in: %d %v", code, out)
 	}
+	// even one whose tile has no import settings anybody may change: a
+	// tile an attach gave a sign-in while its backend's deploy hasn't
+	// committed the import (the store keeps it; nobody manages it yet)
+	x.b.importAttaching.Store("apps/four", true)
+	four, err := x.store.MakeToken(gitauth.NewSignIn{Scope: gitauth.ScopeTile, Tile: "apps/four", Maker: "user:mallory", Host: "example.com"}, []byte(routeSecret))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := x.do(t, x.b.apiSignInsRemove, admin, "DELETE", "/imports/signins/"+four.ID, "", map[string]string{"id": four.ID}); code != 200 {
+		t.Errorf("an admin removing a sign-in of a tile nobody manages yet: %d %v", code, out)
+	}
+	x.b.importAttaching.Delete("apps/four")
 }
 
 func asList(v any) []any { l, _ := v.([]any); return l }
