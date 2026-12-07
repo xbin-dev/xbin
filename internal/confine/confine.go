@@ -254,6 +254,10 @@ var ErrUnavailable = errors.New("confined run: the sandbox could not start")
 // refused before anything starts: D78 never degrades to the host (D119h).
 var ErrNeedsIsolation = errors.New("confined run: this job shows another path at its destination and needs --isolate")
 
+// directWaitDelay is how long a direct run's Wait waits for the tool's
+// pipes once it was killed (exec.Cmd.WaitDelay).
+const directWaitDelay = 5 * time.Second
+
 const sandboxPATH = "/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 // Run executes c: in a sandbox when isolation is on, else directly.
@@ -305,6 +309,15 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 		}
 		defer release()
 		cmd = exec.CommandContext(ctx, c.Argv[0], c.Argv[1:]...) // exec-ok: isolation off — no sandbox exists, tiles already run as xbind
+		// The tool leads a process group of its own, and the deadline or the
+		// caller's cancel ends the group: what it started goes with it. A
+		// tool's child holds the tool's pipes — git's remote helper, still
+		// talking to a host that doesn't answer — and Wait would wait for it
+		// past any deadline; one that left the group is cut off after
+		// directWaitDelay.
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+		cmd.WaitDelay = directWaitDelay
 		cmd.Dir = dir
 		cmd.Env = append(hostEnv(), c.Env...)
 		if dir != c.Dir {
