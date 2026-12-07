@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/gitsrc"
+	"github.com/xbin-dev/xbin/internal/vault"
 )
 
 // pick is the sign-in a run for scope that dials d gets (s.mu held; f
@@ -84,8 +85,11 @@ func (s *Store) Use(scope gitsrc.Scope, url string) (*gitsrc.Auth, string, error
 		return nil, "", nil
 	}
 	sg := e.SignIn
+	if why := e.broken(); why != "" { // checked again before any use (check.go)
+		return nil, sg.ID, fmt.Errorf("the sign-in this import uses for %s (%s) is broken: %s", clip(sg.Host, 80), sg.ID, why)
+	}
 	secret, err := s.sealed().Get(sg.ID)
-	if err != nil {
+	if err != nil && !errors.Is(err, vault.ErrMapUnreadable) {
 		err = words(err)
 		switch {
 		case errors.Is(err, ErrSealed):
@@ -95,8 +99,11 @@ func (s *Store) Use(scope gitsrc.Scope, url string) (*gitsrc.Auth, string, error
 		}
 		return nil, sg.ID, fmt.Errorf("the sign-in this import uses for %s (%s) can't be read: %s", sg.Host, sg.ID, err.Error())
 	}
-	if secret == "" {
-		return nil, sg.ID, fmt.Errorf("the sign-in this import uses for %s (%s) holds no secret any more (the vault was set up again since it was made): remove it and make it again", sg.Host, sg.ID)
+	if err != nil || secret == "" { // the secrets can't be opened with this vault, or hold none for it
+		return nil, sg.ID, fmt.Errorf("the sign-in this import uses for %s (%s) was lost when the workspace vault was set up again: make it again", sg.Host, sg.ID)
+	}
+	if !secretOK(sg.Kind, secret) {
+		return nil, sg.ID, fmt.Errorf("the sign-in this import uses for %s (%s) is broken: its secret isn't one xbind keeps (it was changed outside xbind, or is damaged). Remove it and make it again", sg.Host, sg.ID)
 	}
 	now := s.o.Now()
 	if now.UnixMilli()-e.LastUsedAt > useNoteEvery.Milliseconds() {

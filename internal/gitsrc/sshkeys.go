@@ -289,6 +289,31 @@ func parseKeyscan(out []byte, name string) HostKeys {
 	return hk
 }
 
+// TrustedKnownHosts reports whether knownHosts is exactly what xbind
+// writes for an ssh sign-in of host (an ssh Dial's Host): one line per
+// key, the host's own known_hosts name, a type xbind knows and a key of
+// that type, at most maxHostKeys — no marker line (@cert-authority,
+// @revoked), no pattern, no other host's. What a store reads back is
+// checked so before ssh is given it (the review of 2026-12-07).
+func TrustedKnownHosts(knownHosts []byte, host string) bool {
+	if len(knownHosts) == 0 {
+		return false
+	}
+	return bytes.Equal(parseKeyscan(knownHosts, Dial{Host: host}.knownHostsName()).KnownHosts, knownHosts)
+}
+
+// PublicKeyOK reports whether public is a public key line as xbind makes
+// one: "<type> <base64> xbin-import", its type keyType's (KeyPQ, KeyRSA)
+// and its blob of that type.
+func PublicKeyOK(public, keyType string) bool {
+	f := strings.Fields(public)
+	if len(f) != 3 || f[2] != keyComment || public != strings.Join(f, " ") || len(public) > 8<<10 || KeyTypeOf(public) != keyType {
+		return false
+	}
+	blob, err := base64.StdEncoding.DecodeString(f[1])
+	return err == nil && wireType(blob) == f[0]
+}
+
 // HostKeysOf is the keys known_hosts lines trust, as a person compares them.
 func HostKeysOf(knownHosts []byte) []HostKey {
 	var out []HostKey

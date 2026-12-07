@@ -52,7 +52,18 @@ var (
 	ErrMapSealed = errors.New("the workspace vault is sealed")
 	// ErrMapLocked: no vault is set up, and secrets are never kept in the clear.
 	ErrMapLocked = errors.New("the workspace vault isn't set up yet")
+	// ErrMapUnreadable: the file can't be opened with this vault — it was
+	// sealed under a vault set up again since, or it is damaged. Its
+	// secrets are lost; Reset replaces it.
+	ErrMapUnreadable = errors.New("the file can't be opened with this vault")
 )
+
+// unreadableMap is a map that can't be opened, in its own words, which
+// errors.Is reads as ErrMapUnreadable.
+type unreadableMap string
+
+func (e unreadableMap) Error() string { return string(e) }
+func (e unreadableMap) Unwrap() error { return ErrMapUnreadable }
 
 // mapEnvelope is the file: sealed (enc 1) or, in the plaintext mode, the map.
 type mapEnvelope struct {
@@ -116,7 +127,7 @@ func (k *SealedMap) load() (map[string]string, error) {
 	}
 	var env mapEnvelope
 	if err := json.Unmarshal(b, &env); err != nil {
-		return nil, errors.New(k.name() + " is unreadable")
+		return nil, unreadableMap(k.name() + " is unreadable")
 	}
 	m := env.Keys
 	if env.Enc > 0 {
@@ -125,11 +136,11 @@ func (k *SealedMap) load() (map[string]string, error) {
 		}
 		pt, err := k.Vault.DecryptFor(k.Label, env.Data)
 		if err != nil {
-			return nil, errors.New(k.name() + " can't be opened with this vault")
+			return nil, unreadableMap(k.name() + " can't be opened with this vault")
 		}
 		m = map[string]string{}
 		if err := json.Unmarshal(pt, &m); err != nil {
-			return nil, errors.New(k.name() + " is unreadable")
+			return nil, unreadableMap(k.name() + " is unreadable")
 		}
 	}
 	if m == nil {
@@ -175,6 +186,17 @@ func (k *SealedMap) save(m map[string]string) error {
 	}
 	k.cache, k.cached = m, true
 	return nil
+}
+
+// Reset replaces the file with an empty map, whatever it held — for a map
+// that can't be opened any more (ErrMapUnreadable), whose secrets are lost
+// either way, so it isn't kept as a wall in front of every new one. It
+// writes as save does: refused while the vault is sealed or locked.
+func (k *SealedMap) Reset() error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.cache, k.cached = nil, false
+	return k.save(map[string]string{})
 }
 
 // Get is name's secret ("" when none is stored).

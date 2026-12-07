@@ -143,8 +143,8 @@ func TestNoSecretOutsideTheVault(t *testing.T) {
 	s, _, _ := newStore(t)
 	sg := mustToken(t, s, NewSignIn{Scope: ScopeWorkspace, Maker: "owner", Host: "github.com", Username: "ana"})
 	key := &gitsrc.MadeKey{Type: gitsrc.KeyRSA, Private: []byte("-----BEGIN OPENSSH PRIVATE KEY-----\nKEYSECRETKEYSECRET\n-----END OPENSSH PRIVATE KEY-----\n"),
-		Public: "ssh-rsa AAAA xbin-import", Fingerprint: "SHA256:x", Why: "github.com does not accept post-quantum keys yet",
-		Host: gitsrc.HostKeys{Keys: []gitsrc.HostKey{{Type: "ssh-ed25519", Fingerprint: "SHA256:h"}}, KnownHosts: []byte("github.com ssh-ed25519 AAAA\n")}}
+		Public: "ssh-rsa " + keyBlob("ssh-rsa", 64, 3) + " xbin-import", Fingerprint: "SHA256:x", Why: "github.com does not accept post-quantum keys yet",
+		Host: gitsrc.HostKeys{Keys: []gitsrc.HostKey{{Type: "ssh-ed25519", Fingerprint: "SHA256:h"}}, KnownHosts: []byte("github.com ssh-ed25519 " + keyBlob("ssh-ed25519", 32, 1) + "\n")}}
 	ks, err := s.MakeKey(NewSignIn{Scope: ScopeTile, Tile: "apps/x", Maker: "user:ana", Host: "github.com"}, key)
 	if err != nil {
 		t.Fatal(err)
@@ -336,17 +336,18 @@ func TestBounds(t *testing.T) {
 func TestRecheckPostQuantum(t *testing.T) {
 	t.Parallel()
 	s, _, c := newStore(t)
-	key := &gitsrc.MadeKey{Type: gitsrc.KeyRSA, Private: []byte("k"), Public: "ssh-rsa AAAA xbin-import",
-		Host: gitsrc.HostKeys{KnownHosts: []byte("codeberg.org ssh-ed25519 AAAA\n")}}
+	kh := "codeberg.org ssh-ed25519 " + keyBlob("ssh-ed25519", 32, 1) + "\n"
+	key := &gitsrc.MadeKey{Type: gitsrc.KeyRSA, Private: []byte("k"), Public: "ssh-rsa " + keyBlob("ssh-rsa", 64, 3) + " xbin-import",
+		Host: gitsrc.HostKeys{KnownHosts: []byte(kh)}}
 	sg, err := s.MakeKey(NewSignIn{Scope: ScopeTile, Tile: "apps/x", Maker: "user:ana", Host: "codeberg.org"}, key)
 	if err != nil {
 		t.Fatal(err)
 	}
 	asked := 0
-	ask := func(_ context.Context, _ string, kh []byte) (bool, error) {
+	ask := func(_ context.Context, _ string, known []byte) (bool, error) {
 		asked++
-		if string(kh) != "codeberg.org ssh-ed25519 AAAA\n" {
-			t.Errorf("asked with %q", kh)
+		if string(known) != kh {
+			t.Errorf("asked with %q", known)
 		}
 		return true, nil
 	}
