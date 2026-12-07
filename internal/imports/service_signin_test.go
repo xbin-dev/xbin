@@ -20,8 +20,15 @@ import (
 // says why, xbind looks again within the hour, and installs once the vault
 // is open again.
 func TestServiceSignInVaultSealed(t *testing.T) {
+	t.Run("installs at once", func(t *testing.T) { signInVaultSealed(t, atOnce, 1) })
+	// the default policy waits a day (D294): the look that goes through ends
+	// the wait for the sign-in though it fetches nothing yet
+	t.Run("waits its day", func(t *testing.T) { signInVaultSealed(t, deployments.ImportPolicy{}, 0) })
+}
+
+func signInVaultSealed(t *testing.T, pol deployments.ImportPolicy, installs int) {
 	r := newRig(t)
-	r.addBranch("apps/a", calURL, deployments.ImportPolicy{}, 0)
+	r.addBranch("apps/a", calURL, pol, 0)
 	var pq []string
 	var mu sync.Mutex
 	r.config = func(c *imports.Config) {
@@ -69,8 +76,8 @@ func TestServiceSignInVaultSealed(t *testing.T) {
 	r.runUntil(slot.Add(3*day + 2*time.Hour))
 	r.settle()
 	it, _ = r.svc.Item("apps/a")
-	if it.State.Fetch != nil || len(installed(r.plane, true)) != 1 {
-		t.Fatalf("after the vault opened: fetch %+v, %d installs", it.State.Fetch, len(installed(r.plane, true)))
+	if it.State.Fetch != nil || len(installed(r.plane, true)) != installs {
+		t.Fatalf("after the vault opened: fetch %+v, %d installs (want %d)", it.State.Fetch, len(installed(r.plane, true)), installs)
 	}
 	for _, c := range r.remote.Calls("") {
 		if c.Scope.Tile != "apps/a" {
