@@ -17,19 +17,22 @@ type refs struct {
 }
 
 // lsRemote asks url for the refs patterns name, once, bounded in time and
-// output. The answer is the remote's word: ids and names that aren't what
-// git writes are dropped, never passed on.
+// output — at the address it answers at now, when it moved (talk). The
+// answer is the remote's word: ids and names that aren't what git writes
+// are dropped, never passed on.
 func (r *Remote) lsRemote(ctx context.Context, url string, symref bool, patterns ...string) (refs, error) {
 	max := r.lsRemoteMax
 	if max == 0 {
 		max = lsRemoteMax
 	}
-	args := []string{"ls-remote"}
-	if symref {
-		args = append(args, "--symref")
-	}
-	args = append(append(args, "--", url), patterns...)
-	out, err := r.git(ctx, run{net: url, timeout: lsRemoteTimeout, max: max}, args...)
+	out, url, err := r.talk(ctx, url, func(ctx context.Context, at string) ([]byte, error) {
+		args := []string{"ls-remote"}
+		if symref {
+			args = append(args, "--symref")
+		}
+		args = append(append(args, "--", at), patterns...)
+		return r.git(ctx, run{net: at, timeout: lsRemoteTimeout, max: max}, args...)
+	})
 	if errors.Is(err, confine.ErrOutputCap) {
 		return refs{}, &Error{Kind: ErrUnreachable, err: err,
 			Msg: url + " lists more branches and tags than xbind reads (over " + confine.SizeWords(max) + " from git ls-remote): it can't be imported as it is."}

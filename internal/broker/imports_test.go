@@ -31,6 +31,7 @@ type fakeSource struct {
 	repos       map[string]fakeRepo
 	unreachable bool // every fetch fails, as a host that went away between the look and the fetch
 	fetched     []string
+	movedTo     map[string]string // by spec: where the repository answers now (D297)
 }
 
 type fakeRepo struct{ dir, folder string }
@@ -88,6 +89,7 @@ func (s *fakeSource) Resolve(_ context.Context, text, ref string) (gitsrc.Resolv
 		return gitsrc.Resolved{}, fmt.Errorf("%s has no branch or tag %q.%w", repo, ref, wrapNothing(gitsrc.ErrNoRef))
 	}
 	out.Version = gitsrc.Version{Commit: tgit(s.t, r.dir, "rev-parse", "HEAD"), Subject: "Fix the week view", Committed: "2026-12-05T10:00:00Z"}
+	out.MovedTo = s.movedTo[text]
 	return out, nil
 }
 
@@ -520,9 +522,16 @@ func TestImportDryRunAndResolve(t *testing.T) {
 		t.Errorf("resolve of what isn't a tile: %v", r)
 	}
 	r = answerOf(t, call(t, b.apiImportsResolve, mallory, "GET", "/imports/resolve?source="+srcFolder, "", nil))
-	if r["suggestedPath"] != "apps/calendar" || r["source"].(map[string]any)["folder"] != "calendar" || r["tile"] == nil {
+	if r["suggestedPath"] != "apps/calendar" || r["source"].(map[string]any)["folder"] != "calendar" || r["tile"] == nil || r["movedTo"] != nil {
 		t.Errorf("resolve of a folder: %v", r)
 	}
+	// a repository that moved: the source as typed, and where it answers now (D297)
+	b.ImportSource.(*fakeSource).movedTo = map[string]string{srcFolder: "https://example.com/acme/tiles-2"}
+	r = answerOf(t, call(t, b.apiImportsResolve, mallory, "GET", "/imports/resolve?source="+srcFolder, "", nil))
+	if r["movedTo"] != "https://example.com/acme/tiles-2" || r["source"].(map[string]any)["url"] != "https://example.com/acme/tiles" {
+		t.Errorf("resolve of a repository that moved: %v", r)
+	}
+	b.ImportSource.(*fakeSource).movedTo = nil
 	r = answerOf(t, call(t, b.apiImportsResolve, mallory, "GET", "/imports/resolve?source="+srcGo, "", nil))
 	if rf, _ := r["refused"].(map[string]any); rf == nil || rf["refusal"] != "isolation" || r["tile"].(map[string]any)["runtime"] != "go" {
 		t.Errorf("resolve of a backend tile on a host without isolation: %v", r)

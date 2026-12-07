@@ -212,8 +212,10 @@ func TestPublicAddr(t *testing.T) {
 }
 
 // A host that redirects a repository's address to the same address with
-// ".git" (as GitLab does) is still that repository: no redirect is
-// followed, and xbind asks for the ".git" address itself, once.
+// ".git" (as GitLab does) is still that repository: git follows no
+// redirect, xbind follows it (moved.go) — here an http address's, on its
+// own host — and the source is the ".git" address, which reads back
+// without one.
 func TestRedirectToDotGit(t *testing.T) {
 	t.Parallel()
 	r, srv := newRemote(t, gittest.Options{})
@@ -234,7 +236,8 @@ func TestRedirectToDotGit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Source.URL != front.URL+"/acme/tiles.git" || res.Source.Folder != "tiles/cal" || res.Version.Commit != tr.c3 || redirects.Load() != 1 {
+	// (two redirects: git's ls-remote, then xbind's own request, which follows it: moved.go)
+	if res.Source.URL != front.URL+"/acme/tiles.git" || res.Source.Folder != "tiles/cal" || res.Version.Commit != tr.c3 || res.MovedTo != "" || redirects.Load() != 2 {
 		t.Errorf("%+v (%d redirects answered)", res, redirects.Load())
 	}
 	// the recorded source reads back as itself, and fetches

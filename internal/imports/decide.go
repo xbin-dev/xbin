@@ -85,6 +85,7 @@ type Observation struct {
 func Observe(rec deployments.ImportRecord, st State, h gitsrc.Heads, now time.Time) (State, Observation) {
 	st = Fit(rec, st)
 	now = stamp(now)
+	st.MovedTo = h.MovedTo // where it answered this check (D297)
 	var ob Observation
 	switch rec.Follow.Kind {
 	case gitsrc.FollowPin:

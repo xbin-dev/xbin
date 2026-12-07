@@ -390,7 +390,9 @@ func TestFetchRefusesAHostThatServesFiles(t *testing.T) {
 	srv.Set(gittest.Options{Dumb: true})
 	refused := func(what string, err error) {
 		t.Helper()
-		if !errors.Is(err, ErrUnreachable) || !strings.Contains(err.Error(), "serves its repository as plain files") || !strings.Contains(err.Error(), tr.URL) {
+		// (and names no transport a person may not have: D297)
+		if !errors.Is(err, ErrUnreachable) || !strings.Contains(err.Error(), "serves its repository as plain files") || !strings.Contains(err.Error(), tr.URL) ||
+			strings.Contains(err.Error(), "ssh") || !strings.Contains(err.Error(), "ask whoever runs 127.0.0.1:") {
 			t.Errorf("%s from a host that serves files: %v", what, err)
 		}
 		if left := stageLeft(t, r); len(left) != 0 {

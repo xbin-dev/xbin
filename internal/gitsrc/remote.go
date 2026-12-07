@@ -28,11 +28,19 @@ const maxTreeRefs = 12
 // default branch's last 1000 commits (a fetch of commits only, into a
 // stage of its own). Version holds Commit and Tag; Subject and Committed
 // come with Fetch.
+//
+// Where the text doesn't say where its repository ends (a path on a host
+// that isn't a known one, without ".git" or "//"), the host is asked first
+// as `go get` asks it (discover.go), then the probes. A repository that
+// moved is followed (moved.go): the source keeps the address as typed, and
+// MovedTo says where it answers now — but for a host that only puts ".git"
+// on the address, whose address with ".git" is the source's.
 func (r *Remote) Resolve(ctx context.Context, text, ref string) (Resolved, error) {
 	c, err := Parse(text)
 	if err != nil {
 		return Resolved{}, err
 	}
+	ctx, mv := withMoves(ctx)
 	name := c.Ref
 	if ref = strings.TrimSpace(ref); ref != "" {
 		if name, err = normRef(ref); err != nil {
@@ -50,9 +58,26 @@ func (r *Remote) Resolve(ctx context.Context, text, ref string) (Resolved, error
 			patterns = append(patterns, "refs/heads/"+strings.Join(treeSegs[:k], "/"))
 		}
 	}
-	sp, rf, err := r.probe(ctx, c, patterns)
+	sp, found, err := r.discover(ctx, c)
+	if err != nil {
+		return Resolved{}, err // the page names a repository imports may not reach: that is the answer
+	}
+	var rf refs
+	if found {
+		rf, err = r.lsRemote(ctx, sp.URL, true, patterns...)
+	} else {
+		sp, rf, err = r.probe(ctx, c, patterns)
+	}
 	if err != nil {
 		return Resolved{}, err
+	}
+	var moved string
+	if to := mv.of(sp.URL); to == sp.URL+".git" {
+		// the host puts ".git" on the address (GitLab does): the source is
+		// the repository by that name, read back without a redirect
+		sp = withDotGit(sp, found)
+	} else {
+		moved = to
 	}
 	folder := sp.Folder
 	if treeSegs != nil {
@@ -70,7 +95,7 @@ func (r *Remote) Resolve(ctx context.Context, text, ref string) (Resolved, error
 	if p, ok := strings.CutSuffix(name, "*"); ok {
 		prefix, vt, found = p, versionTags(rf.ids, p), true
 	}
-	res := Resolved{Source: Source{Spec: sp.Spec, URL: sp.URL, Folder: folder}, DefaultBranch: rf.head, TagPrefix: prefix}
+	res := Resolved{Source: Source{Spec: sp.Spec, URL: sp.URL, Folder: folder}, DefaultBranch: rf.head, TagPrefix: prefix, MovedTo: moved}
 	for _, v := range vt {
 		if len(res.Tags) == maxTags {
 			break
@@ -142,16 +167,8 @@ func (r *Remote) probe(ctx context.Context, c Candidate, patterns []string) (Spl
 		if errors.Is(err, ErrPrivateHost) {
 			return Split{}, refs{}, err // the host itself is refused: no longer path fares better
 		}
-		// A host that answers a repository's address with a redirect to
-		// the same address with ".git" (GitLab does) names the repository
-		// all the same. No redirect is followed — where a redirect leads is
-		// the far end's choice — but that one address is xbind's own guess,
-		// on the same host: it is asked once.
-		if alt, ok := withDotGit(sp, err); ok {
-			if rf, err := r.lsRemote(ctx, alt.URL, true, patterns...); err == nil {
-				return alt, rf, nil
-			}
-		}
+		// (a redirect — a host that puts ".git" on the address, a repository
+		// that moved — was followed in lsRemote, each hop judged: moved.go)
 		tried = append(tried, sp.URL)
 		last = err
 		if !probeOn(err) {
@@ -221,11 +238,16 @@ func matchTree(sp Split, rf refs, segs []string) (name, folder string, err error
 // ErrNoRef; so is a pinned commit the repository no longer publishes
 // (pinned.go) — one no branch or tag names is looked for in the default
 // branch's history, which is a fetch of commits into a stage of its own.
-func (r *Remote) Heads(ctx context.Context, src Source) (Heads, error) {
+func (r *Remote) Heads(ctx context.Context, src Source) (h Heads, err error) {
 	if err := checkSource(src); err != nil {
 		return Heads{}, err
 	}
-	var h Heads
+	ctx, mv := withMoves(ctx)
+	defer func() {
+		if err == nil {
+			h.MovedTo = movedTo(mv, src.URL)
+		}
+	}()
 	switch src.Follow.Kind {
 	case FollowBranch:
 		rf, err := r.lsRemote(ctx, src.URL, false, "refs/heads/"+src.Follow.Name, "refs/tags/*")
@@ -321,16 +343,18 @@ func mapValues(m map[string]string) []string {
 	return out
 }
 
-// withDotGit is sp with ".git" at the end of its repository, when err is a
-// redirect and the address has none.
-func withDotGit(sp Split, err error) (Split, bool) {
-	var e *Error
-	if !errors.As(err, &e) || !e.moved || strings.HasSuffix(sp.URL, ".git") || !strings.Contains(sp.URL, "://") {
-		return Split{}, false
+// withDotGit is sp at its address with ".git", which the host redirected
+// it to: the split Parse makes of that address (its spec with the marker),
+// or — for a source the host's page named (discovered) — the same spec, as
+// typed.
+func withDotGit(sp Split, discovered bool) Split {
+	c, err := Parse(sp.URL + ".git//x")
+	if err != nil || len(c.Splits) != 1 {
+		return sp
 	}
-	c, perr := Parse(sp.URL + ".git//x")
-	if perr != nil || len(c.Splits) != 1 {
-		return Split{}, false
+	if discovered {
+		sp.URL = c.Splits[0].URL
+		return sp
 	}
-	return c.Splits[0].WithFolder(sp.Folder), true
+	return c.Splits[0].WithFolder(sp.Folder)
 }

@@ -123,8 +123,9 @@ type Remote struct {
 	mu     sync.Mutex
 	clock  *Clock
 	repos  map[string]*repo
-	fails  map[string]error // by URL: every call fails
-	opFail map[string]error // by URL and op: that call fails (FailOp)
+	fails  map[string]error  // by URL: every call fails
+	opFail map[string]error  // by URL and op: that call fails (FailOp)
+	moved  map[string]string // by URL: where a check says it answers now (Move)
 	calls  []Call
 	stages map[string]bool
 	// Gate, when set, is called at the start of every remote call (Heads,
@@ -194,6 +195,17 @@ func (r *Remote) Untag(url, tag string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.repoLocked(url).tags, tag)
+}
+
+// Move makes url's checks say the repository answers at to now (gitsrc
+// followed its redirect, D297); "" undoes it.
+func (r *Remote) Move(url, to string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.moved == nil {
+		r.moved = map[string]string{}
+	}
+	r.moved[url] = to
 }
 
 // Fail makes every call to url fail with err (nil: answer again).
@@ -284,13 +296,18 @@ func (r *Remote) versionTagsLocked(rp *repo) []gitsrc.Version {
 	return out
 }
 
-func (r *Remote) Heads(ctx context.Context, src gitsrc.Source) (gitsrc.Heads, error) {
+func (r *Remote) Heads(ctx context.Context, src gitsrc.Source) (h gitsrc.Heads, err error) {
 	rp, err := r.begin("heads", src, "")
 	if err != nil {
 		return gitsrc.Heads{}, err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	defer func() {
+		if err == nil {
+			h.MovedTo = r.moved[src.URL]
+		}
+	}()
 	switch src.Follow.Kind {
 	case gitsrc.FollowBranch:
 		h := rp.branches[src.Follow.Name]

@@ -66,7 +66,7 @@ func importSource(a imArgs) error {
 		where = " as " + path
 	}
 	fmt.Fprintf(info, "Import %s%s\n", spec, where)
-	imSourceRows(info, d.Import)
+	imSourceRows(info, d.Import, "")
 	own := d.Import.Policy
 	if p := a.policy(); p != nil && own.Mode == "" && own.Wait == "" {
 		own.Mode, own.Wait = p["mode"], p["wait"]
@@ -225,7 +225,7 @@ func importStatus(a imArgs) error {
 	}
 	w := dcOut
 	fmt.Fprintln(w, it.Tile)
-	imSourceRows(w, it.Import)
+	imSourceRows(w, it.Import, it.MovedTo)
 	if c := it.Import.Current; c.At != "" {
 		imRow(w, "", "Installed "+imAgo(c.At)+imBy(c.By)+".")
 	}
@@ -263,11 +263,15 @@ func importStatus(a imArgs) error {
 }
 
 // imSourceRows are the source's rows: what it is, what it follows, the
-// version main runs.
-func imSourceRows(w io.Writer, r imRecord) {
+// version main runs — and under the repository, where it answers now when
+// its address redirects there (movedTo, D297: xbind follows the redirect).
+func imSourceRows(w io.Writer, r imRecord, movedTo string) {
 	imRow(w, "Source", upClean(r.Spec))
 	if r.URL != "" {
 		imRow(w, "Repository", upClean(r.URL))
+	}
+	if movedTo != "" {
+		imRow(w, "", "The repository answers at "+upClean(movedTo)+" now.")
 	}
 	if r.Folder != "" {
 		imRow(w, "Folder", upClean(r.Folder))
@@ -763,7 +767,7 @@ func importAttach(a imArgs) error {
 	spec, info := firstOf(upClean(d.Source.Spec), src), a.info()
 	d.Source.Current = d.Version
 	fmt.Fprintf(info, "%s follows %s\n", tile, spec)
-	imSourceRows(info, d.Source)
+	imSourceRows(info, d.Source, "")
 	fmt.Fprintln(info, "main runs the repository's code from now on, and updates with it.")
 	switch {
 	case d.Same != nil && *d.Same:

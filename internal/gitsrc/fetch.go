@@ -52,6 +52,7 @@ func (r *Remote) Fetch(ctx context.Context, st Stage, src Source, commit string)
 	if !fullID(commit) {
 		return Fetched{}, noRef("\"" + commit + "\" is not a full commit id.")
 	}
+	ctx, _ = withMoves(ctx) // a moved repository is followed once for all of the fetch's runs
 	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
 	release, err := r.open(ctx, st)
@@ -271,6 +272,7 @@ func (f *fetcher) fetch(ctx context.Context, stdin []byte, args ...string) (stri
 }
 
 func (r *Remote) fetch(ctx context.Context, st Stage, url string, stdin []byte, args ...string) (string, error) {
+	// (at the address the repository answers at now, when it moved: talk)
 	// Every fetch is a shallow one. A host that serves a repository as
 	// plain files (git's "dumb" HTTP transport) can't answer a shallow
 	// fetch, and git says so before it asks for an object; any other fetch
@@ -280,25 +282,28 @@ func (r *Remote) fetch(ctx context.Context, st Stage, url string, stdin []byte, 
 	if !slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "--depth=") }) {
 		return "", errors.New("gitsrc: a fetch that isn't shallow")
 	}
-	argv := append([]string{"-c", "remote.origin.url=" + url, "-c", "fetch.negotiationAlgorithm=consecutive",
-		"fetch", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no", "--no-auto-gc", "origin"}, args...)
-	if stdin != nil {
-		// objects by id: tell the remote nothing it could leave out
-		argv[3] = "fetch.negotiationAlgorithm=noop"
-	}
-	// (origin before the refspecs: --stdin's are read after them)
-	out, err := r.watched(ctx, st, url, func(ctx context.Context) ([]byte, error) {
-		return r.git(ctx, run{stage: st.Dir, net: url, max: 1 << 20, stdin: stdin}, argv...)
+	out, _, err := r.talk(ctx, url, func(ctx context.Context, at string) ([]byte, error) {
+		argv := append([]string{"-c", "remote.origin.url=" + at, "-c", "fetch.negotiationAlgorithm=consecutive",
+			"fetch", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no", "--no-auto-gc", "origin"}, args...)
+		if stdin != nil {
+			// objects by id: tell the remote nothing it could leave out
+			argv[3] = "fetch.negotiationAlgorithm=noop"
+		}
+		// (origin before the refspecs: --stdin's are read after them)
+		out, err := r.watched(ctx, st, at, func(ctx context.Context) ([]byte, error) {
+			return r.git(ctx, run{stage: st.Dir, net: at, max: 1 << 20, stdin: stdin}, argv...)
+		})
+		if err != nil {
+			// A git that dies of a BUG() aborts without removing its lock
+			// files: git 2.56's `fetch --refetch --depth=1 <id>` in a shallow
+			// partial stage does (shallow.c:339) and leaves shallow.lock, on
+			// which every later fetch fails; one that is killed — its time or
+			// its budget over — leaves the pack it was receiving. The stage is
+			// this operation's alone (its lock), so whatever git left is stale.
+			clearLeftovers(st.Dir)
+		}
+		return out, err
 	})
-	if err != nil {
-		// A git that dies of a BUG() aborts without removing its lock
-		// files: git 2.56's `fetch --refetch --depth=1 <id>` in a shallow
-		// partial stage does (shallow.c:339) and leaves shallow.lock, on
-		// which every later fetch fails; one that is killed — its time or
-		// its budget over — leaves the pack it was receiving. The stage is
-		// this operation's alone (its lock), so whatever git left is stale.
-		clearLeftovers(st.Dir)
-	}
 	return string(out), err
 }
 
@@ -455,9 +460,13 @@ func dumbHTTP(err error) bool {
 	return err != nil && strings.Contains(strings.ToLower(err.Error()), "dumb http transport")
 }
 
-// servesFiles refuses a host that serves its repository as plain files.
+// servesFiles refuses a host that serves its repository as plain files. Go
+// fetches from such a host; xbind doesn't (D297): git checks nothing of
+// what it sends. What to do instead names no transport the person may not
+// have (an ssh key is the server's admin's to give).
 func servesFiles(url string, err error) error {
-	return &Error{Kind: ErrUnreachable, err: err, Msg: url + " serves its repository as plain files, not through a git server: xbind doesn't import from such an address, because nothing there checks what is sent. Use the address of a git server for the repository (https or ssh)."}
+	return &Error{Kind: ErrUnreachable, err: err, Msg: url + " serves its repository as plain files, not through a git server: xbind doesn't import from such an address, because nothing there checks what is sent. " +
+		"Import it from an address where a git server answers for it (GitHub, GitLab, Gitea and the like), or ask whoever runs " + hostOf(url) + " to serve it through git."}
 }
 
 // refusedByID: the host won't hand out an object by its id.

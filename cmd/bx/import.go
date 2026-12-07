@@ -466,6 +466,7 @@ type imItem struct {
 	} `json:"state"`
 	Effective  *imPolicy `json:"effective"`
 	Next       *imSeen   `json:"next"`
+	MovedTo    string    `json:"movedTo"` // where the repository answers now, when its address redirects there (D297)
 	Installing *struct {
 		Commit string `json:"commit"`
 		Tag    string `json:"tag"`
