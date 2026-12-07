@@ -4,17 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
-	"net"
 	"os"
 	"os/exec"
-	"os/user"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/gitsrc/gittest"
@@ -24,129 +19,25 @@ import (
 // started as the test's own user on a free high port, with its own host key
 // and authorized_keys — and skips, saying so, where there is none.
 
-// testSSHD is one sshd the test started.
-type testSSHD struct {
-	dir, port, user string
-	cmd             *exec.Cmd
-	extra           []string // more sshd_config lines
-	hostKeyType     string
-}
-
-func sshdPath(t *testing.T) string {
-	t.Helper()
-	for _, p := range []string{"/usr/bin/sshd", "/usr/sbin/sshd"} {
-		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
-			return p
-		}
-	}
-	t.Skip("no sshd on this machine (/usr/bin/sshd, /usr/sbin/sshd): the ssh sign-in tests need one to dial")
-	return ""
-}
-
-// startSSHD starts an sshd that lets in the keys of authorized (the test's
-// user only, as a non-root sshd does) and serves the repositories on disk.
+// startSSHD is gittest's sshd for the test.
 func startSSHD(t *testing.T, extra ...string) *testSSHD {
 	t.Helper()
-	sshdPath(t)
-	for _, tool := range []string{"ssh", "ssh-keygen", "ssh-keyscan"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			t.Skipf("no %s on this machine", tool)
-		}
-	}
-	u, err := user.Current()
-	if err != nil {
-		t.Skip(err)
-	}
-	s := &testSSHD{dir: t.TempDir(), user: u.Username, extra: extra, hostKeyType: "ed25519"}
-	s.newHostKey(t)
-	if err := os.WriteFile(filepath.Join(s.dir, "authorized_keys"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	s.port = freePort(t)
-	s.start(t)
-	t.Cleanup(s.stop)
-	return s
+	return &testSSHD{gittest.NewSSHD(t, extra...)}
 }
 
-func freePort(t *testing.T) string {
-	t.Helper()
-	for range 20 {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, port, _ := net.SplitHostPort(l.Addr().String())
-		_ = l.Close()
-		if n, _ := strconv.Atoi(port); n >= 10000 && port != "2222" && port != "8697" && port != "8891" && port != "8893" && port != "9874" {
-			return port
-		}
-	}
-	t.Fatal("no free high port")
-	return ""
-}
+type testSSHD struct{ *gittest.SSHD }
 
-func (s *testSSHD) newHostKey(t *testing.T) {
-	t.Helper()
-	hk := filepath.Join(s.dir, "host_key")
-	_ = os.Remove(hk)
-	_ = os.Remove(hk + ".pub")
-	if out, err := exec.Command("ssh-keygen", "-q", "-t", s.hostKeyType, "-N", "", "-f", hk).CombinedOutput(); err != nil { // exec-ok: test helper: the test sshd's own host key
-		t.Fatalf("ssh-keygen: %v: %s", err, out)
-	}
-}
-
-func (s *testSSHD) start(t *testing.T) {
-	t.Helper()
-	cfg := fmt.Sprintf("Port %s\nListenAddress 127.0.0.1\nHostKey %s\nAuthorizedKeysFile %s\nPidFile %s\nStrictModes no\n"+
-		"PasswordAuthentication no\nKbdInteractiveAuthentication no\nUsePAM no\nLogLevel ERROR\n%s\n",
-		s.port, filepath.Join(s.dir, "host_key"), filepath.Join(s.dir, "authorized_keys"), filepath.Join(s.dir, "sshd.pid"), strings.Join(s.extra, "\n"))
-	conf := filepath.Join(s.dir, "sshd_config")
-	if err := os.WriteFile(conf, []byte(cfg), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	s.cmd = exec.Command(sshdPath(t), "-D", "-e", "-f", conf) // exec-ok: test helper: an sshd for the test, as its own user
-	var errb bytes.Buffer
-	s.cmd.Stderr = &errb
-	if err := s.cmd.Start(); err != nil {
-		t.Skipf("sshd won't start here: %v", err)
-	}
-	for range 100 {
-		if c, err := net.DialTimeout("tcp", "127.0.0.1:"+s.port, 100*time.Millisecond); err == nil {
-			_ = c.Close()
-			return
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	s.stop()
-	t.Skipf("sshd didn't listen: %s", errb.String())
-}
-
-func (s *testSSHD) stop() {
-	if s.cmd != nil && s.cmd.Process != nil {
-		_ = s.cmd.Process.Kill()
-		_ = s.cmd.Wait()
-		s.cmd = nil
-	}
-}
-
-func (s *testSSHD) authorize(t *testing.T, public string) {
-	t.Helper()
-	if err := os.WriteFile(filepath.Join(s.dir, "authorized_keys"), []byte(public+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
+func (s *testSSHD) authorize(t *testing.T, public string) { s.Authorize(t, public) }
+func (s *testSSHD) stop()                                 { s.Stop() }
+func (s *testSSHD) start(t *testing.T)                    { s.Start(t) }
+func (s *testSSHD) newHostKey(t *testing.T)               { s.NewHostKey(t) }
 
 // repo is a bare repository on disk with a tile in it, and its ssh address.
 func (s *testSSHD) repo(t *testing.T) (string, string) {
 	t.Helper()
-	dir := filepath.Join(t.TempDir(), "acme", "tiles.git")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	srv := &gittest.Server{Root: filepath.Dir(filepath.Dir(dir))}
-	r := srv.Repo(t, "acme/tiles")
+	r, addr := s.Repo(t, "acme/tiles")
 	c := r.Commit(t, map[string]string{"xbin.json": `{"title":"x"}` + "\n", "index.html": "<h1>x</h1>\n"})
-	return "ssh://" + s.user + "@127.0.0.1:" + s.port + dir, c
+	return addr, c
 }
 
 // sshRemote is a Remote for the test's sshd: private hosts allowed (it is
@@ -203,7 +94,7 @@ func TestSSHKeySignInRSA(t *testing.T) {
 		t.Fatalf("%+v", k)
 	}
 	keyDirEmpty(t, r, "after making the key")
-	host := "127.0.0.1:" + s.port
+	host := "127.0.0.1:" + s.Port
 
 	// not added at the host yet: refused, the sign-in named
 	r.SignIns = keyStore(host, k, k.Host.KnownHosts)
@@ -262,7 +153,7 @@ func TestSSHKeySignInPostQuantum(t *testing.T) {
 		t.Fatalf("auto made %s (%q): %s", k.Type, k.Why, k.Public)
 	}
 	s.authorize(t, k.Public)
-	r.SignIns = keyStore("127.0.0.1:"+s.port, k, k.Host.KnownHosts)
+	r.SignIns = keyStore("127.0.0.1:"+s.Port, k, k.Host.KnownHosts)
 	res, err := r.Resolve(ctx(t), addr, "")
 	if err != nil || res.Version.Commit != commit {
 		t.Fatalf("%+v %v", res, err)
@@ -283,7 +174,7 @@ func TestSSHKeyHostWithoutPostQuantum(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	host := "127.0.0.1:" + s.port
+	host := "127.0.0.1:" + s.Port
 	local, _ := r.sshKnowsPQ(ctx(t))
 	wantWhy := host + " does not accept post-quantum keys yet"
 	if !local {
@@ -317,7 +208,7 @@ func TestSSHHostKeyChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.authorize(t, k.Public)
-	host := "127.0.0.1:" + s.port
+	host := "127.0.0.1:" + s.Port
 	r.SignIns = keyStore(host, k, k.Host.KnownHosts)
 	if _, err := r.Resolve(ctx(t), addr, ""); err != nil {
 		t.Fatal(err)
@@ -357,7 +248,7 @@ func TestSSHKeyLeftNowhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.authorize(t, k.Public)
-	r.SignIns = keyStore("127.0.0.1:"+s.port, k, k.Host.KnownHosts)
+	r.SignIns = keyStore("127.0.0.1:"+s.Port, k, k.Host.KnownHosts)
 	c, cancel := context.WithCancel(ctx(t))
 	var keyFile string
 	r.run = func(ctx context.Context, cmd confine.Cmd) (confine.Result, error) {
