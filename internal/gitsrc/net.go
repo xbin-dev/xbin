@@ -257,8 +257,11 @@ func (r *Remote) refusedAddr(addrs []netip.Addr) netip.Addr {
 			}
 		}
 	}
-	var out netip.Addr
+	var out, first netip.Addr
 	for _, a := range addrs {
+		if !publicAddr(a) && !first.IsValid() {
+			first = a
+		}
 		switch {
 		case publicAddr(a) || inside(nets, a):
 		case a.Unmap().IsLoopback():
@@ -266,6 +269,9 @@ func (r *Remote) refusedAddr(addrs []netip.Addr) netip.Addr {
 		case !out.IsValid():
 			out = a
 		}
+	}
+	if !out.IsValid() { // every private one is listed, and a public one isn't: the first private one
+		return first
 	}
 	return out
 }

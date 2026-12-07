@@ -137,6 +137,7 @@ func TestReachAllowList(t *testing.T) {
 		"git.corp.example": {"10.1.2.3"},
 		"other.example":    {"10.200.0.1"},
 		"rebind.example":   {"10.1.2.3", "127.0.0.1"},
+		"half.example":     {"10.1.2.3", "93.184.216.34"},
 		"public.example":   {"93.184.216.34"},
 		"self.example":     {"127.0.0.1"},
 		"intranet.example": {"192.168.4.4"},
@@ -180,6 +181,7 @@ func TestReachAllowList(t *testing.T) {
 		"ssh://git@10.1.2.3/srv/x.git":             {net: confine.NetHost},
 		"ssh://git@intranet.example/srv/x.git":     {net: confine.NetHost}, // an ssh host is the admin's key's (D293)
 		"https://rebind.example/acme/x.git":        {marker: MarkerPrivateHost, says: "rebind.example (127.0.0.1) is this server itself."},
+		"https://half.example/acme/x.git":          {marker: MarkerPrivateHost, says: "half.example (10.1.2.3) is inside this server's own network."}, // not all inside 10/8, and not all public
 		"https://intranet.example/acme/x.git": {marker: MarkerPrivateHost,
 			says: "intranet.example (192.168.4.4) is inside this server's own network. Imports are fetched from public hosts: a workspace admin can allow imports from intranet.example (the workspace setting imports.allowHosts)."},
 		"ssh://git@127.0.0.1/srv/x.git": {marker: MarkerPrivateHost, says: "a workspace admin can allow imports from 127.0.0.1"},
