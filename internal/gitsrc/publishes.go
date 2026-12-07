@@ -16,8 +16,11 @@ import (
 // commits only where the host allows a filter, into the stage); for the
 // version tags: a version tag of the follow's prefix names it; for a pin on
 // a tag: the tag still
-// names it; for a pin on a commit: it is that commit. A branch or a pinned
-// tag that is gone is ErrNoRef (false).
+// names it; for a pin on a commit: it is that commit, and the repository
+// still publishes it — a branch or a tag names it, or it is in the default
+// branch's last 1000 commits (pinned.go): a force-push takes a pinned commit
+// away as it does a branch's. A branch or a pinned tag that is gone is
+// ErrNoRef (false).
 func (r *Remote) Publishes(ctx context.Context, st Stage, src Source, commit string) (bool, error) {
 	if err := checkSource(src); err != nil {
 		return false, err
@@ -34,7 +37,21 @@ func (r *Remote) Publishes(ctx context.Context, st Stage, src Source, commit str
 		return tagOf(versionTags(rf.ids, src.Follow.Name), commit) != "", nil
 	case FollowPin:
 		if fullID(src.Follow.Name) {
-			return src.Follow.Name == commit, nil
+			if src.Follow.Name != commit {
+				return false, nil
+			}
+			rf, err := r.tips(ctx, src.URL)
+			if err != nil || named(rf, commit) || rf.head == "" {
+				return err == nil && named(rf, commit), err
+			}
+			ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
+			defer cancel()
+			release, err := r.open(ctx, st)
+			if err != nil {
+				return false, err
+			}
+			defer release()
+			return r.pinPublished(ctx, &st, src, rf, commit)
 		}
 		rf, err := r.lsRemote(ctx, src.URL, false, "refs/tags/"+src.Follow.Name)
 		if err != nil {
@@ -146,18 +163,10 @@ func (r *Remote) behind(ctx context.Context, st Stage, commit string, depth, d i
 }
 
 // expandInHistory is the full id of the commit that hex abbreviates among
-// the last depth commits of src's branch ("" when none does), fetched —
-// commits only where the host allows — into st.
-func (r *Remote) expandInHistory(ctx context.Context, st Stage, src Source, hex string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
-	defer cancel()
-	release, err := r.open(ctx, st)
-	if err != nil {
-		return "", err
-	}
-	defer release()
-	ref := "refs/heads/" + src.Follow.Name
-	err = r.history(ctx, st, src.URL, ref, r.depth()+1)
+// the last depth commits of ref ("" when none does), fetched — commits only
+// where the host allows — into st, which the caller holds open.
+func (r *Remote) expandInHistory(ctx context.Context, st Stage, src Source, ref, hex string) (string, error) {
+	err := r.history(ctx, st, src.URL, ref, r.depth()+1)
 	if dumbHTTP(err) {
 		err = r.history(ctx, st, src.URL, ref, 0)
 	}

@@ -40,7 +40,8 @@ var errIncomplete = errors.New("the fetch left objects of the folder out")
 //
 // commit is a full id (from Heads or Resolve). A folder that isn't there
 // at that commit is ErrNoFolder; a commit the remote doesn't have is
-// ErrNoRef. Fetched.Tag is set for a pin on a tag; for a version of the
+// ErrNoRef, and so is the commit of a pin that the repository doesn't
+// publish (pinned.go). Fetched.Tag is set for a pin on a tag; for a version of the
 // version tags the caller knows the tag (from Heads) and sets it.
 func (r *Remote) Fetch(ctx context.Context, st Stage, src Source, commit string) (Fetched, error) {
 	if err := checkSource(src); err != nil {
@@ -56,6 +57,23 @@ func (r *Remote) Fetch(ctx context.Context, st Stage, src Source, commit string)
 		return Fetched{}, err
 	}
 	defer release()
+	if src.Follow.Kind == FollowPin && fullID(src.Follow.Name) {
+		// a pin on a commit: that commit alone, and only while the
+		// repository publishes it (pinned.go) — a host hands out commits by
+		// id that are nobody's version
+		if commit != src.Follow.Name {
+			return Fetched{}, noRef(src.Spec + " is pinned to commit " + src.Follow.Name[:7] + ": " + commit[:7] + " is another commit.")
+		}
+		rf, err := r.tips(ctx, src.URL)
+		if err != nil {
+			return Fetched{}, err
+		}
+		if ok, err := r.pinPublished(ctx, &st, src, rf, commit); err != nil {
+			return Fetched{}, err
+		} else if !ok {
+			return Fetched{}, r.unpublished(src.Spec, commit, rf.head)
+		}
+	}
 	f := &fetcher{r: r, st: st, src: src, commit: commit}
 	if err := f.bring(ctx); err != nil {
 		return Fetched{}, err

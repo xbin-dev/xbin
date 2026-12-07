@@ -170,6 +170,13 @@ func sourceErr(w http.ResponseWriter, err error) {
 
 func sourceRefusal(err error) (status int, refusal, msg string) {
 	msg = firstLine(err.Error())
+	var se *gitsrc.Error
+	if errors.As(err, &se) { // a sentence written for people: whole, never cut mid-way
+		msg, _, _ = strings.Cut(se.Msg, "\n")
+		if len(msg) > 800 {
+			msg = strings.ToValidUTF8(msg[:800], "") + "…"
+		}
+	}
 	switch {
 	case errors.Is(err, gitsrc.ErrAddress):
 		return http.StatusBadRequest, "address", msg

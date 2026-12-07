@@ -61,7 +61,15 @@ What you type is the **source**, in one of these forms:
 What follows the `@` decides what the import follows: a branch follows that
 branch; a tag, or a commit, pins it there; `@latest` follows the
 repository's version tags, and `@calendar-v*` the version tags with that
-prefix. **Without an `@` it follows the version tags when the repository
+prefix. **A commit you pin must be one the repository publishes**: a branch
+or a tag names it, or it is among the last 1000 commits of the default
+branch. A host hands out more commits by id than that — on GitHub every
+commit of a repository's forks and every pull request's head can be fetched
+through the repository's own address — and those are nobody's release, so
+they are refused: `<source> doesn't publish commit 3f2a1c9: no branch or tag
+names it, and it isn't in the last 1000 commits of main. Pin a tag or a
+commit of main, or follow the branch it is on.` A pinned commit that is
+later force-pushed away keeps running; a check then says the same sentence. **Without an `@` it follows the version tags when the repository
 has any for that folder, else its default branch** — a release is a tag,
 so a CI pipeline can run on the branch and nothing is installed until a
 release is tagged.

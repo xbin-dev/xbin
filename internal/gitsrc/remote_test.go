@@ -86,7 +86,7 @@ func TestResolveForms(t *testing.T) {
 			says string
 		}{
 			{tr.URL + "@nope", ErrNoRef, "has no branch or tag named \"nope\""},
-			{tr.URL + "@" + strings.Repeat("e", 12), ErrNoRef, "no commit \"eeeeeeeeeeee\""},
+			{tr.URL + "@" + strings.Repeat("e", 12), ErrNoRef, "doesn't publish commit eeeeeeeeeeee"},
 			{srv.URL + "/acme/tiles/-/tree/nope/x", ErrNoRef, "has no branch or tag named \"nope\""},
 			{srv.URL + "/acme/nothere.git", ErrUnreachable, "there is no repository there, or it is private"},
 			{"file:///etc", ErrAddress, "file://"},

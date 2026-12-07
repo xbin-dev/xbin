@@ -58,6 +58,8 @@ func remoteSentence(src gitsrc.Source, err error) string {
 		return fmt.Sprintf("couldn't reach %s: it didn't answer in time", host)
 	case errors.Is(err, context.Canceled):
 		return "the check was stopped (xbind is stopping)"
+	case errors.Is(err, gitsrc.ErrUnpublished): // a commit pin: gitsrc's sentence says what and what to do
+		return firstLine(err.Error())
 	case errors.Is(err, gitsrc.ErrNoRef):
 		return fmt.Sprintf("%s has no %s any more: %s", src.Spec, followWords(src.Follow), firstLine(err.Error()))
 	case errors.Is(err, gitsrc.ErrNoFolder):

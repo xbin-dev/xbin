@@ -3,7 +3,6 @@ package gitsrc
 import (
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/confine"
@@ -102,7 +101,7 @@ func (r *Remote) Resolve(ctx context.Context, text, ref string) (Resolved, error
 		res.Source.Follow = Follow{Kind: FollowPin, Name: name}
 		res.Version = Version{Commit: rf.ids["refs/tags/"+name], Tag: name}
 	case hexRef(name):
-		id, err := r.commitID(ctx, sp, rf, strings.ToLower(name))
+		id, err := r.pinCommit(ctx, sp, strings.ToLower(name))
 		if err != nil {
 			return Resolved{}, err
 		}
@@ -201,50 +200,14 @@ func matchTree(sp Split, rf refs, segs []string) (name, folder string, err error
 	return name, f, err
 }
 
-// commitID is the full id of a commit named by hex digits that name no
-// ref: itself when it is whole; else the one ref tip it abbreviates, or
-// the one commit in the default branch's last 1000 it abbreviates.
-func (r *Remote) commitID(ctx context.Context, sp Split, rf refs, hex string) (string, error) {
-	if fullID(hex) {
-		return hex, nil
-	}
-	found := ""
-	for _, id := range append(mapValues(rf.ids), rf.headID) {
-		if strings.HasPrefix(id, hex) {
-			if found != "" && found != id {
-				return "", noRef("\"" + hex + "\" is the start of more than one commit of " + sp.Spec + ": give more of its digits.")
-			}
-			found = id
-		}
-	}
-	if found != "" {
-		return found, nil
-	}
-	if rf.head == "" {
-		return "", noRef(sp.Spec + " has no commit \"" + hex + "\" that xbind can find: give all its digits.")
-	}
-	st, err := r.TempStage()
-	if err != nil {
-		return "", err
-	}
-	defer r.RemoveStage(context.WithoutCancel(ctx), st)
-	src := Source{Spec: sp.Spec, URL: sp.URL, Folder: sp.Folder, Follow: Follow{Kind: FollowBranch, Name: rf.head}}
-	id, err := r.expandInHistory(ctx, st, src, hex)
-	if err != nil {
-		return "", err
-	}
-	if id == "" {
-		return "", noRef(sp.Spec + " has no commit \"" + hex + "\" in the last " + strconv.Itoa(publishDepth) + " commits of " + rf.head + ": give all its digits for an older one.")
-	}
-	return id, nil
-}
-
 // Heads is a check (§4.1): one ls-remote of what src follows. For a branch,
 // its head; for version tags, every one of the follow's prefix with its
 // commit, newest first; for a pin, the pinned version, and the version tags
 // of the same prefix above it (for
 // information: a pin never moves). A branch or tag that is gone is
-// ErrNoRef.
+// ErrNoRef; so is a pinned commit the repository no longer publishes
+// (pinned.go) — one no branch or tag names is looked for in the default
+// branch's history, which is a fetch of commits into a stage of its own.
 func (r *Remote) Heads(ctx context.Context, src Source) (Heads, error) {
 	if err := checkSource(src); err != nil {
 		return Heads{}, err
@@ -273,16 +236,25 @@ func (r *Remote) Heads(ctx context.Context, src Source) (Heads, error) {
 			return Heads{}, noRef(src.Spec + " has no version tags " + p + "v1, " + p + "v1.2 or " + p + "v1.2.3 any more: follow a branch instead.")
 		}
 	case FollowPin:
-		rf, err := r.lsRemote(ctx, src.URL, false, "refs/tags/*")
-		if err != nil {
-			return Heads{}, err
-		}
 		if fullID(src.Follow.Name) {
+			rf, err := r.tips(ctx, src.URL)
+			if err != nil {
+				return Heads{}, err
+			}
+			if ok, err := r.pinPublished(ctx, nil, src, rf, src.Follow.Name); err != nil {
+				return Heads{}, err
+			} else if !ok {
+				return Heads{}, r.unpublished(src.Spec, src.Follow.Name, rf.head)
+			}
 			prefix, vt, _ := detectPrefix(rf.ids, src.Folder)
 			tag := tagOf(vt, src.Follow.Name)
 			h.Versions = []Version{{Commit: src.Follow.Name, Tag: tag}}
 			h.NewerTags = newerTags(vt, prefix, tag)
 			break
+		}
+		rf, err := r.lsRemote(ctx, src.URL, false, "refs/tags/*")
+		if err != nil {
+			return Heads{}, err
 		}
 		id := rf.ids["refs/tags/"+src.Follow.Name]
 		if id == "" {

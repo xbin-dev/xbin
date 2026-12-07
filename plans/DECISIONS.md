@@ -5875,3 +5875,23 @@ here: cut from the old end, never reword.
     own owner a record another owner left at the path is someone else's.
     Rejected: a new adopt/clear route (surface, tables and UI for a state
     no path reaches any more); adopting on any transfer.
+  - **A commit named by its id is a version only while the repository
+    publishes it.** A pin on a full commit id was installed as typed
+    (the review's second reproduction: a commit only `refs/pull/1/head`
+    names, fetched by id through the repository's own address and shown as
+    "pinned at <sha>" of it — on the large hosts any commit of the fork
+    network works). `internal/gitsrc` now asks, wherever such a commit is
+    named — Resolve (whole or abbreviated), Heads, Publishes and the fetch
+    itself, so no caller installs one by forgetting to ask: HEAD, a branch
+    or a tag names it (one ls-remote of `HEAD refs/heads/* refs/tags/*`;
+    other namespaces are never asked for), or it is at most 1000 commits
+    behind the default branch's head (the bound Publishes had for a
+    branch; a fetch of commits alone into a stage). Else `ErrNoRef` with
+    `ErrUnpublished` and a sentence that says what to pin. A commit behind
+    the tip of a branch that isn't the default is refused too: a pin
+    records one name, so there is nowhere to say which branch it is of —
+    the sentence says to follow that branch. A fetch for a pin brings the
+    pinned commit and no other. A pinned commit that a force-push took
+    away is no longer published: the tile keeps running it (a pin never
+    moves, and the timer never checks one), and a person's check records
+    the sentence in `state.check.error` instead of passing.

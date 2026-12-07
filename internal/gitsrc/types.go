@@ -89,4 +89,9 @@ var (
 	ErrUnreachable = errors.New("the repository can't be reached")
 	ErrNoRef       = errors.New("no such branch, tag or commit")
 	ErrNoFolder    = errors.New("no such folder at that version")
+	// ErrUnpublished comes with ErrNoRef for a commit named by its id that
+	// the repository doesn't publish: no branch or tag names it and it isn't
+	// in the default branch's recent history (pinned.go). The host may well
+	// hand it out; it is still nobody's version.
+	ErrUnpublished = errors.New("the repository doesn't publish that commit")
 )

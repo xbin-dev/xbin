@@ -44,7 +44,12 @@ GET    /imports/resolve            whoever may create a tile. ?source=<text>[&re
                                    view-as session or a preview. Refusals
                                    {error, refusal}: 400 address (not a
                                    repository address), 404 ref (no such branch,
-                                   tag or commit), 404 folder (no such folder at
+                                   tag or commit — and a commit named by its
+                                   id, whole or abbreviated, that the
+                                   repository doesn't publish: no branch or
+                                   tag names it and it isn't among the default
+                                   branch's last 1000 commits, whether or not
+                                   the host would hand it out), 404 folder (no such folder at
                                    that commit), 502 unreachable, 504
                                    unreachable (no answer in time). 501 on an
                                    xbind without a git source.
@@ -161,7 +166,9 @@ POST   /imports/settings           a tile manager, in their own session. body {t
                                    workspace's); a changed follow is checked
                                    first (400 unknown-version when the
                                    repository publishes no such branch or
-                                   tag; nothing changes), then what was seen of
+                                   tag, or — for a pin on a commit id — doesn't
+                                   publish that commit, with what to pin
+                                   instead; nothing changes), then what was seen of
                                    the old one is forgotten and the new head
                                    installs unless updates are held. hold true
                                    holds updates at the version main runs,

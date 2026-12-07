@@ -271,6 +271,9 @@ func (s *Service) SettingsAs(ctx context.Context, tile, by string, who *auth.Pri
 		src.Follow = *follow
 		var err error
 		if h, err = s.heads(ctx, src); err != nil {
+			if errors.Is(err, gitsrc.ErrUnpublished) { // a commit the host hands out and the repository doesn't publish: what to pin instead
+				return s.item(tile), 0, refuse("unknown-version", "%s", sentence(firstLine(err.Error())))
+			}
 			if errors.Is(err, gitsrc.ErrNoRef) {
 				return s.item(tile), 0, refuse("unknown-version", "%s publishes no %s.", it.Import.Spec, followWords(*follow))
 			}

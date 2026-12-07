@@ -24,6 +24,18 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     (an owner store changed outside this xbind) is now **held** — `503`
     with a sentence, never run from its folder — until a workspace admin
     sets its owner again (`bx owner <tile> --transfer <owner>`).
+  - **A pinned commit must be one the repository publishes.** A commit
+    named by its id (`…@3f2a1c9`, `follow: {"kind": "pin", "name":
+    "<commit>"}`) is accepted only when a branch or a tag names it or it is
+    among the default branch's last 1000 commits; any other is refused
+    (`404 ref` from resolve, `POST /imports` and attach; `400
+    unknown-version` from `POST /imports/settings`) with `<source> doesn't
+    publish commit <7 digits>: … Pin a tag or a commit of <branch>, or
+    follow the branch it is on.` Hosts hand out commits by id that the
+    repository never published (a fork's, a pull request's head): those
+    could be installed and shown as the repository's. A pinned commit that
+    is force-pushed away keeps running, and a person's check says so in
+    `state.check.error`.
 - **Imported tiles: a tile whose code comes from a git repository**
   (D288, [imported-tiles.md](/docs/imported-tiles.md)). `POST
   /api/xbin/imports {source, path?, owner?, follow?, policy?, dryRun?}`
