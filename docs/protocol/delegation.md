@@ -2239,11 +2239,22 @@ The lines:
   two is known only by asking the repository, which xbind does when the
   line is applied); with `@main` "— it follows branch main", with
   `@latest` "— it follows version tags", with `@calendar-v*` "— it
-  follows version tags like calendar-v1.2.3", with a tag or a commit "— it
-  is pinned to v1.2.0 and never updates". The source is shown in its
-  canonical form (`github.com/acme/tiles/calendar`, an address's
-  `…/repo.git//folder`); a browser address's ref is its first segment
-  after `tree/`. A version-tag-shaped ref (`v1.2.0`, `calendar-v1.2.0`) or
+  follows version tags like calendar-v1.2.3", with a tag "— it is pinned
+  to v1.2.0 and never updates", with a commit "— it is pinned to commit
+  3f2a1c9 and never updates". **What the line shows is what the call
+  sends:** both come from one reading of the source (gitsrc's), and the
+  call carries the canonical spec and the follow, never the agent's text.
+  The line names the host first and in full: an `https` source as its
+  canonical spec (`github.com/acme/tiles/calendar`), any other as host,
+  path and `//folder` with how git reaches it after —
+  `evil.example/acme/x (over ssh, as user github.com)`, `127.0.0.1:8080/
+  acme/tiles.git//calendar (over http)` — so an ssh user is never read as
+  the host. A source that still holds an `@` after the reading (a second
+  ref, `…@main@x`; a name inside the path) is blocked. Where only the host
+  can tell where the repository ends (more path than owner/repo on an
+  unknown host, no `.git` or `//`), the line shows the whole path and its
+  effects say that xbin finds it when the line is applied, asking that
+  host. A browser address's ref is its first segment after `tree/`. A version-tag-shaped ref (`v1.2.0`, `calendar-v1.2.0`) or
   7–40 hex digits reads as a pin, any other name as a branch: the call
   names the follow, and the route refuses one the repository doesn't
   bear out (a branch that is a tag there), rather than follow something
@@ -2275,7 +2286,13 @@ The lines:
   tell me about updates instead of installing them; install updates one
   day after they are first seen", "…: hold updates", "…: resume updates",
   "…: follow version tags instead of branch main". Following something it
-  doesn't run now is warned (`CODE: …`), so it starts unticked. Blocked:
+  doesn't run now is warned (`CODE: …`), so it starts unticked. So is a
+  change that lets an update install at once — resuming held updates,
+  `notify` becoming `auto`, a shorter wait, while updates install by
+  themselves after it and xbin has seen a newer version: `CODE: v1.3.0,
+  the newest version xbin has seen of it, may install as soon as this is
+  applied`. A change that can't install anything (to `notify`, a hold, a
+  longer wait) carries none. Blocked:
   nothing changes; a resume of updates that aren't held; a hold of held
   ones. Applied, `out` is `{tile}`.
 - `import.attach`: "apps/crm follows github.com/acme/mono/tiles/crm from

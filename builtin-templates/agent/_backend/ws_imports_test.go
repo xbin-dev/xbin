@@ -224,15 +224,18 @@ func TestWsImportChangeArgs(t *testing.T) {
 		t.Fatalf("the line: %s %s", kind, raw)
 	}
 	// a tile that exists follows a repository, an imported one stops: the tile by its path, the source as given
-	propose("import.attach", `{"tile":"Team calendar","source":"github.com/acme/mono/tiles/calendar","follow":{"kind":"tags","name":"calendar-"}}`)
+	fx.x.mu.Lock()
+	fx.x.addTile(wsTile{Path: "apps/notes", Title: "Notes", Status: "running", Agent: "full", Level: "terminal"})
+	fx.x.mu.Unlock()
+	got := propose("import.attach", `{"tile":"Notes","source":"github.com/acme/mono/tiles/notes","follow":{"kind":"tags","name":"notes-"}}`)
 	kind, args = fx.planLine(t, 1)
-	if raw, _ := json.Marshal(args); kind != "import.attach" || string(raw) != `{"follow":{"kind":"tags","name":"calendar-"},"source":"github.com/acme/mono/tiles/calendar","tile":"apps/calendar"}` {
-		t.Fatalf("the attach: %s %s", kind, raw)
+	if raw, _ := json.Marshal(args); kind != "import.attach" || string(raw) != `{"follow":{"kind":"tags","name":"notes-"},"source":"github.com/acme/mono/tiles/notes","tile":"apps/notes"}` {
+		t.Fatalf("the attach: %s %s (%s)", kind, raw, got)
 	}
-	propose("import.detach", `{"tile":"Team calendar"}`)
+	got = propose("import.detach", `{"tile":"Team calendar"}`)
 	kind, args = fx.planLine(t, 1)
 	if raw, _ := json.Marshal(args); kind != "import.detach" || string(raw) != `{"tile":"apps/calendar"}` {
-		t.Fatalf("the detach: %s %s", kind, raw)
+		t.Fatalf("the detach: %s %s (%s)", kind, raw, got)
 	}
 }
 

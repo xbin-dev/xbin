@@ -135,7 +135,7 @@ func followWords(f *delegation.ImportFollow, own bool) string {
 	case f.Kind == gitsrc.FollowTags:
 		return "it follows version tags"
 	case f.Kind == gitsrc.FollowPin && commitRe.MatchString(f.Name):
-		return "it is pinned to the commit " + shortCommit(f.Name) + " and never updates"
+		return "it is pinned to commit " + shortCommit(f.Name) + " and never updates"
 	case f.Kind == gitsrc.FollowPin:
 		return "it is pinned to " + f.Name + " and never updates"
 	}
@@ -181,6 +181,11 @@ func checkFollow(f *delegation.ImportFollow) error {
 		return errors.New(`follow is {"kind": "branch", "name": …}, {"kind": "tags"} or {"kind": "pin", "name": …}`)
 	}
 	return nil
+}
+
+// probedEffect says that where the repository ends is the host's to tell.
+func probedEffect(src importSource) string {
+	return "where the repository ends in " + strings.SplitN(src.Shown, " (", 2)[0] + " is found when you apply this, by asking " + src.Host + ": the repository at that path, or the folder of a shorter one"
 }
 
 // importPath is the new tile's path: name as a path, a bare name under
@@ -364,7 +369,7 @@ func (b *Broker) previewTileImport(p auth.Principal, op delegation.ChangeOp, pla
 		whose = "the workspace's"
 	}
 	pv := delegation.ChangePreview{Call: delegation.AdminCall{Method: http.MethodPost, Path: "/imports", Body: mustJSON(body)},
-		Line:   fmt.Sprintf("Import the tile %s from %s — %s", target, src.Spec, followWords(follow, own)),
+		Line:   fmt.Sprintf("Import the tile %s from %s — %s", target, src.Shown, followWords(follow, own)),
 		Before: mustJSON(map[string]any{"tile": nil}), BeforeText: "nothing at " + target,
 		After: mustJSON(map[string]any{"tile": target, "owner": owner, "source": src.Spec, "follow": follow}), AfterText: "a new tile, " + whose,
 		UndoByHand: "xbin doesn't delete tiles: deleting " + target + " is yours to do, from the tile's own menu"}
@@ -375,7 +380,7 @@ func (b *Broker) previewTileImport(p auth.Principal, op delegation.ChangeOp, pla
 		pv.Warnings = []string{"CODE: it runs that repository's code, and its later versions as they are published"}
 	}
 	pv.Effects = []string{
-		"xbin fetches it from " + src.Spec + " when you apply this, and makes nothing if it can't be reached or holds no tile there (an xbin.json or index.html)",
+		"xbin fetches it from " + src.Host + " when you apply this, as you, and makes nothing if it can't be reached or holds no tile there (an xbin.json or index.html)",
 		"what its code asks for — other tiles, resources — waits for an approval of its own, as for any new tile",
 		"its code changes only by an update from the repository: nobody edits it here",
 	}
@@ -384,6 +389,9 @@ func (b *Broker) previewTileImport(p auth.Principal, op delegation.ChangeOp, pla
 	} else {
 		d := b.importDefaults()
 		pv.Effects = append(pv.Effects, policyEffect(d.Mode, d.Wait, d.Every)+" (the workspace's default, which its managers can change for it)")
+	}
+	if src.Probed {
+		pv.Effects = append(pv.Effects, probedEffect(src))
 	}
 	for _, t := range planned {
 		if t.Path == target || strings.HasPrefix(t.Path, target+"/") || strings.HasPrefix(target, t.Path+"/") {
@@ -744,6 +752,10 @@ func (b *Broker) previewImportSettings(p auth.Principal, op delegation.ChangeOp,
 	if nextFollow.Kind != gitsrc.FollowPin && (a.Mode != nil || a.Wait != nil) {
 		pv.Effects = append(pv.Effects, policyEffect(cmpStr(pol.Mode, d.Mode), cmpStr(pol.Wait, d.Wait), d.Every))
 	}
+	if v := installsNow(rec, follow, nextFollow, pol, held, nextHeld, d, b.importFacts.ImportVersions(a.Tile)); v != "" && pv.Blocked == "" {
+		// a code change the agent chose, as an import is: said, and so the line starts unticked (D291, the 2026-12-07 review's 8)
+		pv.Warnings = append(pv.Warnings, "CODE: "+v+", the newest version xbin has seen of it, may install as soon as this is applied")
+	}
 	pv.Before = mustJSON(map[string]any{"follow": follow, "policy": rec.Policy, "held": held})
 	pv.After = mustJSON(map[string]any{"follow": nextFollow, "policy": pol, "held": nextHeld})
 	pv.BeforeText, pv.AfterText = importPolicyWords(follow, rec.Policy, held, d), importPolicyWords(nextFollow, pol, nextHeld, d)
@@ -754,6 +766,28 @@ func (b *Broker) previewImportSettings(p auth.Principal, op delegation.ChangeOp,
 	}
 	b.manages(p, a.Tile, &pv)
 	return pv, nil
+}
+
+// installsNow is the version a settings change may install at once, from
+// xbind's own records ("" none): the newest version seen, when the change
+// lets updates install where they didn't — resuming held updates, notify
+// becoming auto, a shorter wait — and updates install by themselves after
+// it (auto, not held). A change of what it follows is warned on its own.
+func installsNow(rec deployments.ImportRecord, follow, next delegation.ImportFollow, pol deployments.ImportPolicy, held, nextHeld string, d ImportDefaults, vs ImportVersions) string {
+	if len(vs.Seen) == 0 || next != follow || next.Kind == gitsrc.FollowPin || nextHeld != "" || cmpStr(pol.Mode, d.Mode) != deployments.ImportAuto {
+		return ""
+	}
+	wasAuto := cmpStr(rec.Policy.Mode, d.Mode) == deployments.ImportAuto
+	shorter := false
+	if was, err := time.ParseDuration(cmpStr(rec.Policy.Wait, d.Wait)); err == nil {
+		if now, err := time.ParseDuration(cmpStr(pol.Wait, d.Wait)); err == nil {
+			shorter = now < was
+		}
+	}
+	if held == "" && wasAuto && !shorter {
+		return ""
+	}
+	return versionWords(vs.Seen[len(vs.Seen)-1])
 }
 
 // sameWait: two waits that are the same duration ("" only equals "").

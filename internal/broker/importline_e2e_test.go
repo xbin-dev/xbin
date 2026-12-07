@@ -84,13 +84,15 @@ func TestAgentImportLinesEndToEnd(t *testing.T) {
 	w, x := agentImportWorld(t)
 	_, alice := w.session("alice")
 	const tile = "apps/agenda"
-	spec := func(folder string) string { // the canonical spec a line shows and the record keeps
+	read := func(folder string) importSource {
 		src, err := parseImportSource(x.source(folder))
 		if err != nil {
 			t.Fatal(err)
 		}
-		return src.Spec
+		return src
 	}
+	spec := func(folder string) string { return read(folder).Spec }   // the canonical spec the line sends and the record keeps
+	shown := func(folder string) string { return read(folder).Shown } // …as an import or attach line shows it: the host first
 	approve := func(cs delegation.ChangeSet) delegation.ChangeSet {
 		t.Helper()
 		ns := make([]string, len(cs.Items))
@@ -103,7 +105,7 @@ func TestAgentImportLinesEndToEnd(t *testing.T) {
 	// the import: one warned line, the person's own
 	cs := w.plan(t, "alice", `[{"kind":"tile.import","args":{"source":"`+x.source("agenda")+`","name":"`+tile+`"},"why":"your agenda"}]`)
 	it := cs.Items[0]
-	if flags(cs) != "W[]" || it.Line != "Import the tile "+tile+" from "+spec("agenda")+" — it follows the repository's version tags, or its default branch when it has none" {
+	if flags(cs) != "W[]" || it.Line != "Import the tile "+tile+" from "+shown("agenda")+" — it follows the repository's version tags, or its default branch when it has none" {
 		t.Fatalf("the import's line: %s %+v", flags(cs), it)
 	}
 	done := approve(cs)
@@ -255,7 +257,7 @@ func TestAgentImportLinesEndToEnd(t *testing.T) {
 		t.Fatalf("premise: an attach that names nothing it saw is refused on a protected main: %d %s", code, body)
 	}
 	cs = w.plan(t, "alice", `[{"kind":"import.attach","args":{"tile":"`+tile+`","source":"`+x.source("mail")+`"},"why":"the mail tile's code"}]`)
-	if it := cs.Items[0]; flags(cs) != "W[]" || it.Line != tile+" follows "+spec("mail")+" from now on: main runs that repository's code, and updates with it" {
+	if it := cs.Items[0]; flags(cs) != "W[]" || it.Line != tile+" follows "+shown("mail")+" from now on: main runs that repository's code, and updates with it" {
 		t.Fatalf("the attach's line: %s %+v", flags(cs), it)
 	}
 	done = approve(cs)

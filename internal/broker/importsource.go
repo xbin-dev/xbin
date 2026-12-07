@@ -31,6 +31,17 @@ type importSource struct {
 	// ref is the first segment after tree/ (no dial tells a branch holding
 	// '/' from a folder).
 	Ref string
+	// Shown is the source as a line says it, read from the same parse as
+	// Spec: the host first and in full, then the repository's path and
+	// "//" and the folder; how git reaches it after, in brackets, for any
+	// address but https — "(over ssh, as user git)", "(over http)". An ssh
+	// address's user is never read as part of the host.
+	Shown string
+	// Host is the host git dials (with its port), User the ssh user ("" none).
+	Host, User string
+	// Probed: where the repository ends in the path is found by the route,
+	// asking the host (shortest first); the line can't know.
+	Probed bool
 }
 
 // parseImportSource reads a source (the file comment). The error is a
@@ -50,18 +61,64 @@ func parseImportSource(text string) (importSource, error) {
 		// the first segment; the route refuses a reading the repository
 		// doesn't bear out (no such branch, no such folder).
 		ref, folder, _ := strings.Cut(c.TreePath, "/")
-		return importSource{Spec: c.Splits[0].WithFolder(folder).Spec, Ref: ref}, nil
+		return shownSource(c.Splits[0].WithFolder(folder), ref, false)
 	case len(c.Splits) == 1:
-		return importSource{Spec: c.Splits[0].Spec, Ref: c.Ref}, nil
+		return shownSource(c.Splits[0], c.Ref, false)
 	}
 	// Several splits to probe: the one that takes the whole path as the
 	// repository is written as the text's own path, and probes the same way.
 	for _, sp := range c.Splits {
 		if sp.Folder == "" && sameProbes(sp.Spec, c.Splits) {
-			return importSource{Spec: sp.Spec, Ref: c.Ref}, nil
+			return shownSource(sp, c.Ref, true)
 		}
 	}
 	return importSource{}, errors.New("Say where the repository ends: put // between the repository and the folder (example.com/group/repo//tiles/calendar).")
+}
+
+// shownSource is the source a line names from one split of gitsrc's
+// reading: the spec it sends and the words it shows, both from that one
+// value. It refuses an address whose path still holds an '@' — a second
+// ref, or a user name inside the path — so what the line shows is all the
+// route reads.
+func shownSource(sp gitsrc.Split, ref string, probed bool) (importSource, error) {
+	src := importSource{Spec: sp.Spec, Ref: ref, Probed: probed}
+	u := sp.URL
+	var over, repo string
+	if scheme, rest, ok := strings.Cut(u, "://"); ok {
+		auth, p, _ := strings.Cut(rest, "/")
+		if at := strings.LastIndex(auth, "@"); at >= 0 {
+			src.User, auth = auth[:at], auth[at+1:]
+		}
+		src.Host, repo, over = auth, p, scheme
+	} else { // git's ssh short form, user@host:path
+		user, rest, _ := strings.Cut(u, "@")
+		host, p, _ := strings.Cut(rest, ":")
+		src.User, src.Host, repo, over = user, host, strings.TrimLeft(p, "/"), "ssh"
+	}
+	rest := sp.Spec
+	if src.User != "" {
+		rest = strings.Replace(rest, src.User+"@", "", 1)
+	}
+	switch {
+	case src.Host == "" || repo == "":
+		return importSource{}, errors.New("That names no repository: write it as github.com/owner/repo, or by its https:// or ssh:// address.")
+	case strings.Contains(rest, "@") || strings.Contains(src.User, "@"):
+		return importSource{}, errors.New("The address holds a second '@': name one branch, tag or commit, once, at its end (github.com/owner/repo@v1.2.0).")
+	}
+	src.Shown = sp.Spec
+	if over != "https" || src.User != "" {
+		src.Shown = src.Host + "/" + repo
+		if sp.Folder != "" {
+			src.Shown += "//" + sp.Folder
+		}
+		switch {
+		case src.User != "":
+			src.Shown += " (over " + over + ", as user " + src.User + ")"
+		default:
+			src.Shown += " (over " + over + ")"
+		}
+	}
+	return src, nil
 }
 
 // sameProbes: spec, read again, names exactly the repositories and folders

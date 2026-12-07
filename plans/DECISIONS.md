@@ -5702,7 +5702,20 @@ here: cut from the old end, never reword.
     doesn't bear out instead of following something else; `@v*` (the
     repository's own tags) is sent as the text's `@v*`, since a tags
     follow without a prefix asks the route to detect one. A browser
-    address's ref is its first segment after `tree/`. `ImportFacts`
+    address's ref is its first segment after `tree/`. **The line and the
+    call come from one parsed value** (the security review of 2026-12-07,
+    its 4): the call carries the canonical spec and the follow, never the
+    agent's text; the line names the host first and in full — any source
+    but plain https as `host/path//folder (over ssh, as user u)` — so an
+    ssh user (`github.com@evil.example:acme/x`) never reads as the host; a
+    source that still holds an `@` after the reading is blocked; a commit
+    pin reads "pinned to commit 3f2a1c9", warned `CODE:` as any import. A
+    table of hostile sources holds what the line shows to what gitsrc
+    reads from the call (TestImportLineShowsWhatTheRouteDials). A settings
+    line that may install at once (resume, notify to auto, a shorter wait,
+    with a newer version seen) is warned `CODE:` with that version and so
+    starts unticked (its 8). Boot's wiring is tested through the boot steps
+    (TestBootWiresTheImportLines; its 9). `ImportFacts`
     (importfacts.go, wired in boot): the plane's record and judgement of
     the person (`MayManageImport`, `MayAttachImport`), the update
     service's state, the deploy log's versions, the workspace defaults.

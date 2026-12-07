@@ -85,17 +85,17 @@ func (b *Broker) previewImportAttach(p auth.Principal, op delegation.ChangeOp, p
 	pv.Call.Body = mustJSON(body)
 	pv.Pin = delegation.BodyHash(pv.Call.Body)
 	if pinned {
-		pv.Line = fmt.Sprintf("%s follows %s from now on: main runs that repository's code, pinned to %s", a.Tile, src.Spec, followPinWords(follow.Name))
+		pv.Line = fmt.Sprintf("%s follows %s from now on: main runs that repository's code, pinned to %s", a.Tile, src.Shown, followPinWords(follow.Name))
 		pv.Warnings = []string{"CODE: it runs that repository's code"}
 	} else {
-		pv.Line = fmt.Sprintf("%s follows %s from now on: main runs that repository's code, and updates with it", a.Tile, src.Spec)
+		pv.Line = fmt.Sprintf("%s follows %s from now on: main runs that repository's code, and updates with it", a.Tile, src.Shown)
 		pv.Warnings = []string{"CODE: it runs that repository's code, and its later versions as they are published"}
 	}
 	pv.Before, pv.BeforeText = mustJSON(map[string]any{"import": nil}), "runs its own code"
 	pv.After = mustJSON(map[string]any{"import": map[string]any{"source": src.Spec, "follow": follow}})
-	pv.AfterText = "runs " + src.Spec + "'s code: " + strings.TrimPrefix(followWords(follow, own), "it ")
+	pv.AfterText = "runs the code of " + src.Shown + ": " + strings.TrimPrefix(followWords(follow, own), "it ")
 	pv.Effects = []string{
-		"xbin fetches the version it follows from " + src.Spec + " when you apply this and deploys it to " + a.Tile + "'s main: if that deploy doesn't go through, " + a.Tile + " stays exactly as it was",
+		"xbin fetches the version it follows from " + src.Host + " when you apply this, as you, and deploys it to " + a.Tile + "'s main: if that deploy doesn't go through, " + a.Tile + " stays exactly as it was",
 		"its path, data, secrets, grants, bindings and other deployments stay; its files stay too, as your own to change on an editable deployment",
 		"main changes only by an update from the repository from then on: live reload leaves it, and nobody deploys other code to it",
 		"what the repository's code asks for that isn't granted yet waits for an approval of its own",
@@ -105,6 +105,9 @@ func (b *Broker) previewImportAttach(p auth.Principal, op delegation.ChangeOp, p
 	} else {
 		d := b.importDefaults()
 		pv.Effects = append(pv.Effects, policyEffect(d.Mode, d.Wait, d.Every)+" (the workspace's default, which its managers can change for it)")
+	}
+	if src.Probed {
+		pv.Effects = append(pv.Effects, probedEffect(src))
 	}
 	pv.UndoByHand = "an import.detach line, or Stop following in " + a.Tile + "'s window, ends it: main keeps the version it runs then"
 	if _, ok := b.importFacts.ImportOf(a.Tile); ok {
@@ -122,7 +125,7 @@ func (b *Broker) previewImportAttach(p auth.Principal, op delegation.ChangeOp, p
 // followPinWords names a pin in a line: a commit by its 7 digits.
 func followPinWords(name string) string {
 	if commitRe.MatchString(name) {
-		return "the commit " + shortCommit(name)
+		return "commit " + shortCommit(name)
 	}
 	return name
 }

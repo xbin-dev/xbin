@@ -109,9 +109,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   updates need someone, each with the line xbind names (`line`: an
   `import.update`, or an `import.settings` that resumes held updates) or a
   `check` — and `GET /delegate/tile` gains `import`. A line's source is
-  now read as xbind reads it everywhere (canonical spec, its refusals);
-  with no `@ref` it says "it follows the repository's version tags, or
-  its default branch when it has none". Additive: an older client reads
+  now read as xbind reads it everywhere (canonical spec, its refusals),
+  and the line and the call come from that one reading: the host first and
+  in full (`evil.example/acme/x (over ssh, as user github.com)`), a source
+  still holding an `@` blocked; with no `@ref` it says "it follows the
+  repository's version tags, or its default branch when it has none". A
+  settings line that may install a version at once (resuming, `notify` to
+  `auto`, a shorter wait) is warned `CODE:` with that version, and starts
+  unticked. Additive: an older client reads
   the rows as unknown fields and the kinds as lines it can't tick
   ([protocol/delegation.md §Updates](/docs/protocol/delegation.md)).
 - **`bx import upstream`** (D292). In an imported tile's work tree, it

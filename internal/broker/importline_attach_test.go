@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/xbin-dev/xbin/internal/delegation"
+	"github.com/xbin-dev/xbin/internal/deployments"
 )
 
 // covers D291 — what a tile.import line follows, as gitsrc reads the @ref
@@ -66,7 +67,7 @@ func TestImportAttachDetachWords(t *testing.T) {
 	at := cs.Items[0]
 	if at.Line != "users/alice/mcp follows github.com/acme/mono/tiles/crm from now on: main runs that repository's code, and updates with it" ||
 		len(at.Warnings) != 1 || at.Warnings[0] != "CODE: it runs that repository's code, and its later versions as they are published" ||
-		at.BeforeText != "runs its own code" || !strings.HasPrefix(at.AfterText, "runs github.com/acme/mono/tiles/crm's code: follows the repository's version tags") {
+		at.BeforeText != "runs its own code" || !strings.HasPrefix(at.AfterText, "runs the code of github.com/acme/mono/tiles/crm: follows the repository's version tags") {
 		t.Errorf("an attach: %+v", at)
 	}
 	eff := strings.Join(at.Effects, "|")
@@ -155,5 +156,55 @@ func TestImportAttachDetachForAgentAndApply(t *testing.T) {
 	}
 	if o := importOutOf(t, done.Items[2]); o.Tile != "apps/x" {
 		t.Errorf("the detach's out: %+v", o)
+	}
+}
+
+// covers D291 — a settings line that can install code at once says which
+// version (the newest xbind has seen) and is warned, so it starts unticked
+// as an import does: resuming held updates, notify becoming auto, a shorter
+// wait. One that can't install anything — auto to notify, a hold, a longer
+// wait, a resume where nothing waits or updates only tell — carries none.
+func TestImportSettingsThatInstallSaySo(t *testing.T) {
+	w, f, _ := importWorld(t)
+	held := func(on bool, mode, wait string) {
+		f.set(func(f *fakeImports) {
+			it := f.tiles["apps/x"]
+			it.Import.Hold, it.Import.Policy = nil, deployments.ImportPolicy{Mode: mode, Wait: wait}
+			if on {
+				it.Import.Hold = &deployments.ImportHold{Commit: impC1, By: "user:alice", Why: "rolled back"}
+			}
+			f.tiles["apps/x"] = it
+		})
+	}
+	const warn = "CODE: v1.3.0, the newest version xbin has seen of it, may install as soon as this is applied"
+	for _, c := range []struct {
+		hold       bool
+		mode, wait string
+		args       string
+		warned     bool
+	}{
+		{true, "", "", `{"tile":"apps/x","hold":false}`, true},
+		{true, "notify", "", `{"tile":"apps/x","hold":false}`, false},
+		{false, "notify", "", `{"tile":"apps/x","mode":"auto"}`, true},
+		{false, "notify", "", `{"tile":"apps/x","mode":""}`, true}, // the workspace's default is auto
+		{false, "auto", "72h", `{"tile":"apps/x","wait":"0s"}`, true},
+		{false, "auto", "0s", `{"tile":"apps/x","wait":"72h"}`, false},
+		{false, "auto", "", `{"tile":"apps/x","mode":"notify"}`, false},
+		{false, "", "", `{"tile":"apps/x","hold":true}`, false},
+		{true, "notify", "", `{"tile":"apps/x","mode":"auto"}`, false}, // still held
+	} {
+		held(c.hold, c.mode, c.wait)
+		cs := w.planOnce(t, "alice", `[{"kind":"import.settings","args":`+c.args+`}]`)
+		it := cs.Items[0]
+		got := len(it.Warnings) == 1 && it.Warnings[0] == warn
+		if got != c.warned || !c.warned && len(it.Warnings) != 0 || it.Blocked != "" {
+			t.Errorf("held %v, %q/%q, %s: warnings %v (blocked %q)", c.hold, c.mode, c.wait, c.args, it.Warnings, it.Blocked)
+		}
+	}
+	// nothing seen: nothing to install
+	held(true, "", "")
+	f.set(func(f *fakeImports) { f.vers["apps/x"] = ImportVersions{} })
+	if cs := w.planOnce(t, "alice", `[{"kind":"import.settings","args":{"tile":"apps/x","hold":false}}]`); len(cs.Items[0].Warnings) != 0 {
+		t.Errorf("a resume with nothing seen: %v", cs.Items[0].Warnings)
 	}
 }

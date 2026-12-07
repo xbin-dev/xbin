@@ -1,8 +1,12 @@
 package broker
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/xbin-dev/xbin/internal/delegation"
+	"github.com/xbin-dev/xbin/internal/gitsrc"
 )
 
 // covers D291 — a line's source is gitsrc's reading of it (spec §2.1), with
@@ -64,4 +68,127 @@ func TestImportSourceIsGitsrcs(t *testing.T) {
 			t.Errorf("@%s follows %s, want %s", ref, got, want)
 		}
 	}
+}
+
+// covers D291 — what an import line shows is what the route is sent and
+// dials: for hostile sources, the line is written from the same parsed
+// value the call carries (the canonical spec and an explicit follow, never
+// the agent's text), so the host the line names first, in full, is the
+// host gitsrc reads from the call — an ssh user never passes for a host —
+// the folder it shows is the folder, and what it says it follows is the
+// ref the route resolves with. A source that still holds an '@' after the
+// reading (a second ref, a user inside the path) is blocked.
+func TestImportLineShowsWhatTheRouteDials(t *testing.T) {
+	w, _, routes := importWorld(t)
+	alice := principalFor(t, w.b.Users, "alice")
+	long := "github.com/acme/" + strings.Repeat("a", 60) + "/" + strings.Repeat("b", 60) + "/calendar"
+	for _, c := range []struct {
+		source  string
+		blocked bool
+		host    string // the host the line names first, and the route dials
+		user    string // the ssh user the line names ("" none)
+		folder  string // the folder (single split)
+		follows string // the line's words for it
+	}{
+		{source: "github.com/acme/trusted@3f2a1c9b3f2a1c9b3f2a1c9b3f2a1c9b3f2a1c9b@", blocked: true},
+		{source: "github.com/acme/x@evil@", blocked: true},
+		{source: "github.com/acme/x@@evil", blocked: true},
+		{source: "github.com/acme/x@main:evil", blocked: true},
+		{source: "git@github.com:acme/repo.git//tiles/../x", blocked: true},
+		{source: "https://ann:hunter2@github.com/acme/x", blocked: true},
+		{source: "github.com@evil.example:acme/x", host: "evil.example", user: "github.com", follows: "version tags, or its default branch"},
+		{source: "ssh://github.com@evil.example/acme/x.git//cal", host: "evil.example", user: "github.com", folder: "cal", follows: "version tags, or its default branch"},
+		{source: "https://github.com.evil.example/acme/x", host: "github.com.evil.example", follows: "version tags, or its default branch"},
+		{source: "https://github.com/acme/x#@evil.example", host: "github.com", follows: "branch evil.example"},
+		{source: "github.com/acme/tiles/calendar@3f2a1c9b3f2a1c9b3f2a1c9b3f2a1c9b3f2a1c9b", host: "github.com", folder: "calendar", follows: "pinned to commit 3f2a1c9"},
+		{source: "github.com/acme/tiles/calendar@v1.2.0", host: "github.com", folder: "calendar", follows: "pinned to v1.2.0"},
+		{source: "github.com/acme/tiles/tree/release/calendar", host: "github.com", folder: "calendar", follows: "branch release"},
+		{source: "github.com/acme/mono/tiles/crm@crm-v*", host: "github.com", folder: "tiles/crm", follows: "version tags like crm-v1.2.3"},
+		{source: "github.com/acme/tiles@v*", host: "github.com", follows: "version tags like v1.2.3"},
+		{source: "https://evil.example/x/y/z/w", host: "evil.example", follows: "version tags, or its default branch"},
+		{source: "http://127.0.0.1:8080/acme/tiles.git/calendar", host: "127.0.0.1:8080", folder: "calendar", follows: "version tags, or its default branch"},
+		{source: long, host: "github.com", folder: strings.Repeat("b", 60) + "/calendar", follows: "version tags, or its default branch"},
+	} {
+		pv, err := w.b.PreviewPlanned(alice, delegation.ChangeOp{Kind: ChangeTileImport, Args: mustJSON(map[string]string{"source": c.source, "name": "apps/hostile"})}, nil)
+		if err != nil {
+			t.Errorf("%s: %v", c.source, err)
+			continue
+		}
+		if c.blocked {
+			if pv.Blocked == "" || pv.Line != "Import a tile from a source xbin refuses" || len(pv.Call.Body) != 0 || strings.Contains(pv.Blocked, "hunter2") {
+				t.Errorf("%s: not blocked: %q %q %s", c.source, pv.Line, pv.Blocked, pv.Call.Body)
+			}
+			continue
+		}
+		var body struct {
+			Source string         `json:"source"`
+			Follow *gitsrc.Follow `json:"follow"`
+		}
+		if err := json.Unmarshal(pv.Call.Body, &body); err != nil || pv.Blocked != "" {
+			t.Errorf("%s: %s %q", c.source, pv.Call.Body, pv.Blocked)
+			continue
+		}
+		// what the route reads of the call: gitsrc's reading of the source, the follow as its ref
+		cand, err := gitsrc.Parse(body.Source)
+		if err != nil {
+			t.Errorf("%s: the route can't read what it is sent (%s): %v", c.source, body.Source, err)
+			continue
+		}
+		ref, _ := followRef(body.Follow)
+		if ref == "" {
+			ref = cand.Ref
+		}
+		from := strings.TrimPrefix(pv.Line, "Import the tile apps/hostile from ")
+		if from == pv.Line || !strings.HasPrefix(from, c.host+"/") {
+			t.Errorf("%s: the line doesn't name %s first: %q", c.source, c.host, pv.Line)
+		}
+		if !strings.Contains(pv.Line, "— it ") || !strings.Contains(strings.SplitN(pv.Line, "— it ", 2)[1], c.follows) {
+			t.Errorf("%s: the line says it follows %q, want %q", c.source, pv.Line, c.follows)
+		}
+		if strings.Contains(from, "@") || c.user != "" && !strings.Contains(from, "as user "+c.user+")") {
+			t.Errorf("%s: the user: %q", c.source, from)
+		}
+		for _, sp := range cand.Splits {
+			host, user := urlHostUser(sp.URL)
+			if host != c.host || user != c.user {
+				t.Errorf("%s: the route dials %s as %q (%s), the line says %s as %q", c.source, host, user, sp.URL, c.host, c.user)
+			}
+		}
+		if len(cand.Splits) == 1 && cand.TreePath == "" && cand.Splits[0].Folder != c.folder {
+			t.Errorf("%s: the route's folder %q, want %q", c.source, cand.Splits[0].Folder, c.folder)
+		}
+		if c.folder != "" && !strings.Contains(strings.SplitN(from, " — ", 2)[0], c.folder) {
+			t.Errorf("%s: the line doesn't show the folder %s: %q", c.source, c.folder, from)
+		}
+		if len(cand.Splits) > 1 && !strings.Contains(strings.Join(pv.Effects, "|"), "where the repository ends in "+c.host+"/") {
+			t.Errorf("%s: a probed source's line doesn't say the host tells where the repository ends: %v", c.source, pv.Effects)
+		}
+		f, own := followOf(ref)
+		if got := followWords(f, own); !strings.Contains(got, c.follows) {
+			t.Errorf("%s: the route resolves with %q (%s), the line said %q", c.source, ref, got, c.follows)
+		}
+		if strings.Contains(c.follows, "pinned") && (len(pv.Warnings) != 1 || pv.Warnings[0] != "CODE: it runs that repository's code") {
+			t.Errorf("%s: a pin's warning: %v", c.source, pv.Warnings)
+		}
+	}
+	if n := len(routes.taken()); n != 0 {
+		t.Fatalf("describing the lines called the routes %d times", n)
+	}
+}
+
+// urlHostUser is the host and the ssh user of an address gitsrc gives git.
+func urlHostUser(u string) (host, user string) {
+	if _, rest, ok := strings.Cut(u, "://"); ok {
+		host, _, _ = strings.Cut(rest, "/")
+	} else {
+		host, _, _ = strings.Cut(u, ":")
+	}
+	if at := strings.LastIndex(host, "@"); at >= 0 {
+		user, host = host[:at], host[at+1:]
+	}
+	if _, _, scp := strings.Cut(u, "://"); !scp {
+		// git@host:path: the port, if any, isn't in an scp address
+		host, _, _ = strings.Cut(host, ":")
+	}
+	return host, user
 }

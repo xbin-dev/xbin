@@ -67,7 +67,7 @@ func (f *fakeXbin) importLine(item *xbin.ChangeSetItem, args map[string]any) {
 			case ref == "latest":
 				follows = "it follows the repository's version tags"
 			case fakeHex.MatchString(ref):
-				follows, warn = "it is pinned to the commit "+ref[:7]+" and never updates", "CODE: it runs that repository's code"
+				follows, warn = "it is pinned to commit "+ref[:7]+" and never updates", "CODE: it runs that repository's code"
 			case strings.HasPrefix(ref, "v"):
 				follows, warn = "it is pinned to "+ref+" and never updates", "CODE: it runs that repository's code"
 			default:
