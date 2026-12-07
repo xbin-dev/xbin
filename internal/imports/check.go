@@ -67,11 +67,16 @@ func (s *Service) check(ctx context.Context, tile string, install bool, by strin
 // shared is another check's answer for a request that came while it ran or
 // soon after: what the repository said is that check's, the item is as the
 // import stands now — an act since (a roll back, a hold, the install it
-// started ending) shows. A look's item is its own: it recorded nothing.
+// started ending) shows — and the deploy it started is named while it is
+// under way. A look's item is its own: it recorded nothing.
 func (s *Service) shared(tile string, f *flight) (Item, int64, error) {
 	if f.err == nil && f.install {
 		if it, ok := s.Item(tile); ok {
-			return it, f.deploy, nil
+			deploy := f.deploy // the update that check started: while it is under way
+			if it.Installing == nil || it.Installing.Deploy != deploy {
+				deploy = 0
+			}
+			return it, deploy, nil
 		}
 	}
 	return f.item, f.deploy, f.err
@@ -329,7 +334,7 @@ func (s *Service) installClaimed(ctx context.Context, it deployments.ImportedTil
 				s.log.Warn("imports: can't learn how a deploy ended; the record says it at the next look", "tile", tile, "deploy", deploy, "err", err)
 			}
 		case !ok:
-			s.failed(it, Seen{Commit: e.Commit, Tag: f.Tag}, firstLine(text), deploy)
+			s.failed(it, Seen{Commit: e.Commit, Tag: f.Tag}, deploySentence(text), deploy)
 		default:
 			s.updated(tile, Seen{Commit: e.Commit, Tag: f.Tag}, o.By, deploy)
 		}

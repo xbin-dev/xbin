@@ -508,3 +508,18 @@ func TestObservePrefixedTags(t *testing.T) {
 		}
 	}
 }
+
+// D289 — what a failed deploy's text reads as in the alert: a build's
+// heading is said in words, any other first line kept, a dangling colon off.
+func TestDeploySentence(t *testing.T) {
+	for in, want := range map[string]string{
+		"build failed:":                         "the backend didn't build",
+		"build failed:\n./main.go:3:1: syntax":  "the backend didn't build",
+		"health check failed: no answer in 30s": "health check failed: no answer in 30s",
+		"interrupted: xbind restarted:":         "interrupted: xbind restarted",
+	} {
+		if got := deploySentence(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}
