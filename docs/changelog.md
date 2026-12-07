@@ -75,6 +75,37 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   - The sentences that said to edit `~/.ssh` of the account xbind runs as
     now offer both ways: a sign-in made here, or that account's own key.
 
+
+- **Imported tiles' sources follow Go's module semantics** (D297;
+  [imported-tiles.md §Importing one](/docs/imported-tiles.md#importing-one),
+  [protocol/imports.md](/docs/protocol/imports.md)).
+  - **One form, `host/path[/folder][@ref]`.** Create a new tile → Import
+    from git and Follow a git repository… show a pasted `https://` or
+    `git://` address the short way at once (and a typed one once typing
+    pauses): `https://github.com/acme/tiles.git` reads
+    `github.com/acme/tiles`, with `Shown the short way: …` under the field
+    — the text xbind records for it. A `git://` address becomes the https
+    one, with **Keep git://** to put back what was typed. ssh, `http://`
+    and browser addresses stay as typed. A spec whose folder would read as
+    a page of its host (`github.com/acme/tiles//tree/x`) keeps its `//`.
+  - **Where a repository ends is asked as `go get` asks**: on a host that
+    isn't github.com, codeberg.org or bitbucket.org, a path without `.git`
+    or `//` is first looked up on the host's `?go-get=1` page (its
+    `go-import` tag) — GitLab subgroups, Gitea, Forgejo, sourcehut and
+    vanity domains answer it — then probed as before. The source reads as
+    typed; its `url` is the repository the page names. A page that names a
+    repository on a host imports may not reach is `502 unreachable`.
+  - **A repository that moved is followed**: xbind follows the redirect
+    git meets itself, hop by hop (at most 5, https only, each host under
+    the rule of every source), and runs git where it ends. The import
+    keeps the address typed; `GET /imports/resolve` and the import's item
+    (`GET /imports`) gain **`movedTo`**, the Source section and `bx import
+    status` say `The repository answers at … now.` One that can't be
+    followed says why: `<address> answers with a redirect xbind doesn't
+    follow: <why>. …`.
+  - A host that serves its repository as plain files stays refused; its
+    sentence now says to import from an address a git server answers for,
+    or to ask whoever runs the host.
 - **Imported tiles in the shell, the tile window and the admin console,
   after the security reviews** (D293; [imported-tiles.md](/docs/imported-tiles.md)).
   - **Allow imports from private hosts** is a switch in the admin console,
@@ -208,9 +239,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     true). With `--isolate` the default is enforced by the network (the
     sandbox's relay reaches public addresses alone); without it, by
     resolving the host first, which is weaker. An ssh source is refused
-    only when it names the server itself. No redirect is followed any
-    more (`<address> answers with a redirect: …`; the same address with
-    `.git` is tried once), and a server's own error text (git's `remote:`
+    only when it names the server itself. git follows no redirect any
+    more (xbind follows a moved repository's itself, hop by hop, each
+    hop judged: D297 above), and a server's own error text (git's `remote:`
     lines) is never shown or recorded. `POST /git/import` and `GET
     /git/remote-info` reach what they reached.
   - **`bx import upstream` checks where it pushes** ([bx.md](/docs/bx.md#notes-per-command)).

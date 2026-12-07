@@ -491,6 +491,9 @@ func (b *Broker) apiImportsResolve(w http.ResponseWriter, r *http.Request) {
 	if refusal != "" {
 		out["refused"] = map[string]string{"refusal": refusal, "error": msg}
 	}
+	if res.MovedTo != "" { // the address typed redirects there: xbind followed it (D297)
+		out["movedTo"] = res.MovedTo
+	}
 	server.WriteJSON(w, http.StatusOK, out)
 }
 

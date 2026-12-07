@@ -117,6 +117,14 @@ func TestImportRequests(t *testing.T) {
 			"  Updates     Install by themselves, one day after a version is first seen.\n              This tile's own setting.\n",
 			"  Checked     3 hours ago. Next check in 21 hours.\n",
 			"An update is available: 8c1d2aa   Add recurring events. First seen 5 hours ago. It installs by itself in 19 hours; bx import update apps/cal installs it now.\n"}},
+		{"status of a repository that moved", []string{"status", "apps/cal"}, func(f *dlFake) {
+			it := imFixItem()
+			it["movedTo"] = "https://github.com/acme/tiles-new"
+			f.on("GET /api/xbin/imports", 200, imList(it))
+		}, []string{imGetCal}, []string{
+			"  Folder      calendar\n  Follows     branch main\n",
+			"  Version     3f2a1c9   Fix the week view\n",
+			"  Repository  https://github.com/acme/tiles\n              The repository answers at https://github.com/acme/tiles-new now.\n"}},
 		{"check", []string{"check", "apps/cal"}, func(f *dlFake) {
 			f.on("POST /api/xbin/imports/check", 200, imJSON(imFixItem()))
 		}, []string{`POST /api/xbin/imports/check {"install":true,"tile":"apps/cal"}`}, []string{"Checked apps/cal.\n  An update is available"}},

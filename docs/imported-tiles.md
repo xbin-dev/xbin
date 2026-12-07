@@ -46,17 +46,88 @@ an ordinary tile you edit here. An imported tile stays the repository's.
 
 ## Importing one
 
-What you type is the **source**, in one of these forms:
+What you type is the **source**. It has one form, the one Go gives a
+module: **`host/path[/folder][@ref]`**.
 
 - `github.com/acme/calendar` — a repository, by host and path;
 - `github.com/acme/tiles/calendar` — a folder of a repository;
 - `github.com/acme/calendar@v1.2.0` — with `@` and a branch, a tag, a commit
   or `latest`;
-- a git address: `https://example.com/x/repo.git`, `ssh://…`,
-  `git@host:owner/repo.git`, with the folder after `.git/` or after `//`
-  (`https://example.com/x/repo.git//tiles/calendar`);
+- `git.example.org/group/sub/repo.git/tiles/calendar` — `.git` (or `//`)
+  where the repository ends, on a host that doesn't say it itself (below).
+
+Other addresses are read too:
+
+- an `https://` or `git://` address, with or without `.git`
+  (`https://github.com/acme/tiles.git`): the dialogs show it the short way
+  as soon as it is pasted, or once typing pauses — `Shown the short way:
+  github.com/acme/tiles` under the field — by the rule xbind records it
+  with, so the field shows what the tile will say it follows. Known hosts
+  drop `.git`; elsewhere `.git` stays where it ends the repository, or `//`
+  marks it. A `git://` address becomes the https one (git's own protocol
+  isn't encrypted: anyone on the way could swap the code); **Keep git://**
+  under the field puts back what was typed, for a host an admin allows
+  that way. `bx import` and the API take every form as typed and print the
+  short one xbind answers.
+- `ssh://…`, `git@host:owner/repo.git` and `http://…` stay as typed, the
+  folder after `.git/` or after `//`
+  (`git@example.com:x/repo.git//tiles/calendar`);
 - the address of a folder as a browser shows it on a known host:
-  `https://github.com/acme/tiles/tree/main/calendar`.
+  `https://github.com/acme/tiles/tree/main/calendar` — xbind finds the
+  branch and the folder in it.
+
+**Where the repository ends.** On github.com, codeberg.org and
+bitbucket.org a repository is always `owner/repo`, and the rest of the path
+is the folder. A `.git` or `//` in the path ends it. On any other host —
+GitLab with its subgroups, Gitea, Forgejo, sourcehut, a domain of your own —
+xbind first asks the host the way `go get` does: `GET
+https://<host>/<path>?go-get=1`, and reads `<meta name="go-import"
+content="<prefix> git <repository> [<subdirectory>]">` by Go's own rules
+(the prefix is the path or its leading whole segments, one tag matches, a
+shorter prefix's own page must say the same; only `git`, only an
+`https://` repository). The folder is the rest of the path, under the
+subdirectory when the tag names one. The source keeps the path as you typed
+it (`go.acme.dev/tiles/calendar`), and git is given the repository the page
+names, which may be on another host. When the host has no such page, or
+its answer isn't one xbind takes, xbind probes as before: the path's first
+2, 3, 4 and 5 segments, shortest first, until one answers. The page is
+xbind's own request: at most 1 MiB of it is read, for at most 10 seconds,
+with no cookie and no credential; its redirects (at most 5) are followed
+over https only and to hosts imports may reach ([Which
+hosts](#which-hosts)). A page that names a repository on a host imports
+may not reach is refused for that: `The page at
+https://go.acme.dev/tiles/calendar names its repository at
+https://10.0.0.5/tiles.git, which is not a host imports may reach. …`
+
+**A repository that moved.** A host answers git with a redirect for a
+renamed repository (GitHub does, as long as nobody takes the old name), or
+to put `.git` on its address (GitLab does). git follows none; xbind
+follows it itself, hop by hop: it asks what git asked
+(`<address>/info/refs?service=git-upload-pack`), reads the answer's status
+and `Location` alone — never its body — and goes on to the address in
+front of `/info/refs`. At most 5 hops, each over https (an `http://`
+address of a host an admin allows may stay `http://` on that host), each
+to a host imports may reach, none twice. Then git runs on the address it
+ends at, its own redirects still off. The import keeps the address you
+typed, its daily check goes on working, and the tile's Source section, `bx
+import status` and the look-up say where it answers now: `The repository
+answers at https://github.com/acme/tiles-2 now.` (type that address to
+follow it there for good). A redirect that only puts `.git` on the address,
+on the same host, is the same repository: the source is recorded with
+`.git`, and nothing is said. One that can't be followed says why:
+`https://github.com/acme/old answers with a redirect xbind doesn't follow:
+it leads on more than 5 times. The repository has moved, or this isn't its
+git address: type the address it has now.`
+
+**Refused**, each with its own sentence: an address with a password or a
+token in it; a path on this machine, `file://`, `ext::`, `fd::`; a folder
+that climbs out (`..`) or names `.git`; and a host that serves its
+repository as plain files (git's "dumb" HTTP). Go fetches from such a host;
+xbind doesn't, because git checks nothing of what it sends (no `fsck`) — a
+tree other than the one the dialog showed could be what runs: `<address>
+serves its repository as plain files, not through a git server: … Import it
+from an address where a git server answers for it (GitHub, GitLab, Gitea
+and the like), or ask whoever runs <host> to serve it through git.`
 
 What follows the `@` decides what the import follows: a branch follows that
 branch; a tag, or a commit, pins it there; `@latest` follows the
@@ -587,10 +658,14 @@ host:
 - an `ssh` source is fetched with the daemon's own key from the hosts that
   key was given to — an admin's provisioning — and is refused only when its
   host is the server itself.
-- a redirect is never followed: a repository that moved is typed again at
-  its new address (`<address> answers with a redirect: …`). The one
-  exception is xbind's own second try of the same address with `.git`,
-  which GitLab redirects to.
+- git follows no redirect. xbind follows a moved repository's itself, each
+  hop under the same rule — a hop into this server's network is refused
+  as a source there is (`<address> answers with a redirect to another
+  address, and xbind doesn't follow it there. 10.0.0.5 is inside this
+  server's own network. …`) — and so does a `go-get` page's
+  ([Importing one](#importing-one)). Both are xbind's own requests: every
+  connection is judged before it is made and again at the address the
+  socket connects to.
 - what the far end says is not shown: a server's own message (git prints
   it as `remote: …`) is left out of every sentence and every record.
 

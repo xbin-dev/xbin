@@ -138,7 +138,10 @@ async function importRefusals(browser) {
     // the Tile Manager's from-git look-up: GET /git/remote-info from a tile's frame — the host rule too (D295)
     await openTile(admin.page, 'tiles/manager');
     const mgr = await tileFrame(admin.page, 'tiles/manager');
-    await mgr.waitForLoadState('load'); // its module script wires the tabs: a click before it is lost
+    // (the tabs are wired by the page's module script, which runs after its
+    // buttons are there: a click before it lands on nothing)
+    await mgr.waitForLoadState('load');
+    await mgr.waitForFunction(() => typeof document.querySelector('.tabs button[data-tab="git"]')?.onclick === 'function');
     await mgr.locator('.tabs button[data-tab="git"]').click();
     const mgrLook = async () => {
       await mgr.locator('#git-url').fill(repo.url);

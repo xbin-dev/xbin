@@ -77,6 +77,7 @@ export class BxImportFollow extends LitElement {
     _canOpen: { state: true }, // this shell opens the admin console at a place (bx-open-tile)
     _allowing: { state: true }, // the host the admin's one click is allowing ('' none)
     _allowErr: { state: true }, // why it wasn't allowed
+    _short: { state: true },   // the field showed the short way (D297): {from, to, parts, keep?}; null none
   };
 
   static styles = [BxDialog.styles, codeCss, css`
@@ -95,6 +96,9 @@ export class BxImportFollow extends LitElement {
     .err bx-icon { margin-right: 0; flex: none; }
     .after { margin: 4px 0 0; padding-left: 22px; color: var(--bx-muted, #A3A6B6); overflow-wrap: anywhere; }
     .after button { margin: 6px 0 0; }
+    /* the field showed the short way: Keep git:// puts back what was typed */
+    .hint button.link { min-height: 0; margin: 0 0 0 8px; padding: 0; border: 0; background: none; color: var(--bx-link, #8C9BFF); font: inherit; text-decoration: underline; cursor: pointer; }
+    .hint button.link:hover { background: none; color: var(--bx-text, #E9EAF0); }
     .what .moved { color: var(--bx-warn, #F2994A); overflow-wrap: anywhere; }
     .card { margin: 12px 0 0; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); }
     .card.stale { opacity: .6; }
@@ -103,6 +107,7 @@ export class BxImportFollow extends LitElement {
     .card .k { color: var(--bx-muted, #A3A6B6); padding: 4px 0; }
     .card .v { padding: 4px 0; min-width: 0; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; gap: 0 12px; align-items: baseline; }
     .card .v select { margin: -2px 0; }
+    .card .v .sub { flex-basis: 100%; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
     .card label.k { display: block; margin: 0; font: inherit; text-transform: none; letter-spacing: 0; }
     .notes { margin: 0; padding: 0 12px 8px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
     .what { margin: 12px 0 0; display: flex; flex-direction: column; gap: 4px; }
@@ -127,7 +132,8 @@ export class BxImportFollow extends LitElement {
     this._diff = null; this._busy = 0; this._err = ''; this._gen = 0; this._defaults = undefined;
     this._again = 0; this._moved = ''; this._admin = false; this._canOpen = false; this._dryCtl = null; this._dryTimer = 0;
     this._dryAt = null; this._errAt = null; this._allowing = ''; this._allowErr = '';
-    this._lookup = new M.Lookup({ get: (t, ref, signal) => this._resolve(t, ref, signal), onState: (st) => this._state(st) });
+    this._short = null; this._asTyped = false;
+    this._lookup = new M.Lookup({ get: (t, ref, signal) => this._resolve(t, ref, signal), onState: (st) => this._state(st), shape: (t) => this._shape(t) });
     this._onKey = (e) => { if (e.key === 'Escape' && this.open) { e.stopPropagation(); this._close(); } };
   }
 
@@ -207,10 +213,39 @@ export class BxImportFollow extends LitElement {
   _input(e) {
     this._text = e.target.value;
     this._err = ''; this._allowErr = '';
+    if (!this._text.trim()) this._asTyped = false;
     if (this._answer && this._answer.text !== this._text.trim()) { this._answer = null; this._dry = null; this._dryErr = ''; this._diff = null; this._moved = ''; this._stopDry(); this._gen++; }
     if (this._look.state === 'error') this._look = { state: 'idle' };
     // a paste (or a drop) asks at once; typing after a pause
     this._lookup.input(this._text, { paste: e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop' });
+  }
+
+  // the field shows the short form of what was pasted, or typed once typing
+  // pauses (D297: import-model.js canonicalSource), the caret where it was,
+  // and the hint line says so; after Keep git:// it shows what is typed
+  _shape(t) {
+    if (this._asTyped || this._text.trim() !== t) return t;
+    const to = M.canonicalSource(t);
+    if (to === t) return t;
+    const el = this.renderRoot?.querySelector('#src');
+    const caret = M.caretAfter(this._text, to, el?.selectionStart ?? undefined);
+    this._short = { from: t, to, ...M.shortLine(t, to) };
+    this._text = to;
+    if (el) { el.value = to; try { el.setSelectionRange(caret, caret); } catch { /* not focused */ } }
+    return to;
+  }
+  _keepTyped() {
+    const s = this._short;
+    if (!s) return;
+    this._asTyped = true; this._short = null;
+    this._input({ target: { value: s.from } });
+    this._lookup.now(s.from);
+    this.updateComplete.then(() => this.renderRoot.querySelector('#src')?.focus());
+  }
+  _hint() {
+    const s = this._short;
+    if (!s || this._text.trim() !== s.to) return HINT;
+    return html`<span data-short>${parts(s.parts)}</span>${s.keep ? html`<button type="button" class="link" data-act="keep-typed" @click=${() => this._keepTyped()}>${s.keep}</button>` : nothing}`;
   }
 
   _fieldKeys(e) {
@@ -323,7 +358,7 @@ export class BxImportFollow extends LitElement {
       <div class="kv">${v.rows.map((r) => r.select
         ? html`<label class="k" for="follow">${r.label}</label><span class="v"><select id="follow" ?disabled=${!!this._busy}
             @change=${(e) => this._followChanged(e.target.value)}>${f.options.map((o) => html`<option value=${o.value} ?selected=${o.value === this._follow}>${o.label}</option>`)}</select></span>`
-        : html`<span class="k">${r.label}</span><span class="v"><span>${parts(r.parts)}</span>${r.subject ? html`<span>${r.subject}</span>` : nothing}</span>`)}</div>
+        : html`<span class="k">${r.label}</span><span class="v"><span>${parts(r.parts)}</span>${r.subject ? html`<span>${r.subject}</span>` : nothing}${r.sub ? html`<span class="sub" data-sub>${parts(r.sub)}</span>` : nothing}</span>`)}</div>
       ${v.notes.length ? html`<div class="notes">${v.notes.map((n) => html`<div>${n}</div>`)}</div>` : nothing}
     </div>`;
   }
@@ -358,7 +393,7 @@ export class BxImportFollow extends LitElement {
             .value=${this._text} ?readonly=${busy} @input=${(e) => this._input(e)} @keydown=${(e) => this._fieldKeys(e)}>
           ${look.state === 'busy' ? html`<span class="look" role="status"><bx-icon name="wait"></bx-icon><span class="sr">${M.WORDS.lookup}</span></span>` : nothing}
         </div>
-        <p class="hint" id="src-hint">${HINT}</p>
+        <p class="hint" id="src-hint">${this._hint()}</p>
         ${lines.length ? html`<p class="err" role="alert" data-lookup-error>${lines.map((l) => html`<span class="l"><bx-icon name="error"></bx-icon><span>${l}</span></span>`)}</p>
           ${look.retryIn ? html`<p class="after" data-retry>${M.retryLine(look.retryIn)}</p>` : nothing}${this._refused(look)}` : this._card()}
         ${this._what()}
@@ -375,10 +410,12 @@ export class BxImportFollow extends LitElement {
     const el = this;
     return {
       fill(text) { el._text = text; el._input({ target: { value: text } }); },
+      paste(text) { el._text = text; el._input({ target: { value: text }, inputType: 'insertFromPaste' }); },
+      keepTyped: () => el._keepTyped(),
       now: () => el._lookup.now(el._text),
       get state() {
         const a = el._answer, v = a ? M.foundView(a) : null, d = el._dry && el._dry !== 'busy' ? el._dry : null;
-        return { look: el._look.state, lines: el._look.lines || [], title: v?.title || '', rows: v ? v.rows.filter((r) => !r.select).map((r) => [r.label, M.plain(r.parts)]) : [],
+        return { text: el._text, short: el._short && el._text.trim() === el._short.to ? M.plain(el._short.parts) : '', look: el._look.state, lines: el._look.lines || [], title: v?.title || '', rows: v ? v.rows.filter((r) => !r.select).map((r) => [r.label, M.plain(r.parts)]) : [],
           follow: el._follow, options: a ? M.followOptions(a).options.map((o) => o.label) : [], ready: !!el._ready, dryError: el._dryErr || '',
           changes: d ? M.attachChanges(d).lines : [], same: d ? d.same : undefined, changed: d?.changed ?? null,
           version: a ? M.versionText(a.version) : '', moved: el._moved ? M.movedLine(el._moved, M.versionText(a?.version)) : '',

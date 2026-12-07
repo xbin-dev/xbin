@@ -18,7 +18,9 @@
 //      confirmation, cancelled), Create an editable deployment (its
 //      confirmation, accepted: dev added, the list's action gone);
 //   5. a phone (390 px): the section in the window's sheet, nothing wider
-//      than the screen.
+//      than the screen;
+//   D297: a repository that moved — one quiet line under Repository, where
+//      it answers now (desktop and phone).
 // No xbind serves imports yet: every request the section makes is the
 // fake's (fake.calls), the panel's own deployments state included.
 const { URL, login, closeCtx, settle, sh, fr, waitFor, openShell, usePersonalScreen, openTile, checker, THEME } = require('../lib');
@@ -91,6 +93,14 @@ async function importSource(browser) {
     if (name === 'pinned') check(JSON.stringify(v.rows.map((r) => r.label)) === JSON.stringify(['Repository', 'Folder', 'Follows', 'Version', 'Checked']), `pinned: the rows ${v.rows.map((r) => r.label)} (no Updates row: a pin never updates)`);
     await shotWin(page, `import-source-${name}-manager-${THEME}`);
   }
+
+  // D297: a repository that moved: one quiet line under Repository
+  const MOVED = 'https://github.com/acme/tiles-renamed';
+  await show(page, fake, shift({ ...F.STATES.upToDate(), movedTo: MOVED }));
+  const mv = await src(page, (s) => s.view);
+  check(mv.rows.find((r) => r.id === 'repo')?.sub === `The repository answers at ${MOVED} now.`, `moved: the line under Repository (${mv.rows.find((r) => r.id === 'repo')?.sub})`);
+  check(!/·/.test(await src(page, (s) => s.text())), 'moved: no middle dot in the section');
+  await shotWin(page, `r2-gomod-source-moved-manager-${THEME}`);
 
   // 2. as a person with write access only
   for (const name of ['available', 'failed', 'held']) {
@@ -207,6 +217,16 @@ async function importSource(browser) {
   });
   check(wide.length === 0, `390 px: nothing of the section wider than the screen (${wide.slice(0, 4).join(', ')})`);
   await ishot(phone.page, `import-source-available-phone-390-${THEME}`, { fullPage: false });
+  pf.set(TILE, shift({ ...F.STATES.upToDate(), movedTo: 'https://github.com/acme/tiles-renamed' }));
+  await src(phone.page, (s) => s.refresh());
+  await settle(phone.page);
+  const wideMoved = await phone.page.evaluate(() => {
+    const src = document.querySelector('bx-shell').testApi().frameFor('apps/imp-src')?.shadowRoot?.querySelector('bx-deployments')?.shadowRoot?.querySelector('bx-import-source');
+    const sub = src?.shadowRoot?.querySelector('[data-row="repo"] [data-sub]');
+    return sub ? Math.round(sub.getBoundingClientRect().right) - innerWidth : 999;
+  });
+  check(wideMoved <= 1, `390 px: the moved line inside the screen (${wideMoved})`);
+  await ishot(phone.page, `r2-gomod-source-moved-phone-390-${THEME}`, { fullPage: false });
   pf.set(TILE, F.asWriter(shift(F.STATES.failed())));
   await src(phone.page, (s) => s.refresh());
   await settle(phone.page);

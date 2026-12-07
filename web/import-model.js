@@ -125,6 +125,10 @@ export function repoText(rec) {
   if (!folder && spec && !spec.includes('//')) return spec;
   return String(rec?.url || spec).replace(/^[a-z+]+:\/\//, '').replace(/^[^@/]+@/, '').replace(':', '/').replace(/\.git$/, '');
 }
+// movedToParts(to): the quiet line under a repository that answers at
+// another address now (D297: its address redirects there, xbind follows
+// it; the import keeps the address typed) — [] when to is none
+export const movedToParts = (to) => (to ? ['The repository answers at ', { mono: String(to) }, ' now.'] : []);
 // repoLink(rec): the repository's web page where there is one — an https
 // address, or an ssh one of a host whose pages are known; else ''
 export function repoLink(rec) {
@@ -295,7 +299,7 @@ function checkedText(item, now) {
 }
 
 // sourceView(item, opts) → what the Source section draws:
-//   {rows: [{id, label, parts, href?, subject?, sub?, title?, action?, tone?, hint?, allow?}],
+//   {rows: [{id, label, parts, href?, subject?, sub? (a string, or parts), title?, action?, tone?, hint?, allow?}],
 //    box: null | {kind, tone, title?, version?: {text, subject}, parts, sub?, phase?, hint?, allow?, actions: [{id, label, primary?, to?, commit?}]},
 //    more: [{id, label, to?}], note, said?}
 // opts: {now, installing, prev (the version the import ran before: {commit, tag?}), defaults,
@@ -310,8 +314,8 @@ export function sourceView(item, opts = {}) {
   const manage = may(can.update) || may(can.settings), set = may(can.settings), upd = may(can.update), chk = may(can.check);
   const cur = rec.current || {}, kind = stateOf(item, { ...opts, now });
   const rows = [];
-  const href = repoLink(rec);
-  rows.push({ id: 'repo', label: 'Repository', parts: [{ mono: repoText(rec) }], ...(href ? { href } : {}) });
+  const href = repoLink(rec), moved = typeof item.movedTo === 'string' && item.movedTo !== rec.url ? item.movedTo : '';
+  rows.push({ id: 'repo', label: 'Repository', parts: [{ mono: repoText(rec) }], ...(href ? { href } : {}), ...(moved ? { sub: movedToParts(moved) } : {}) });
   if (rec.folder) rows.push({ id: 'folder', label: 'Folder', parts: [{ mono: rec.folder }] });
   rows.push({ id: 'follows', label: 'Follows', parts: followParts(rec.follow, { sample: rec.current?.tag }), ...(set ? { action: { id: 'follow', label: WORDS.change } } : {}) });
   const by = who(cur.by);
@@ -519,6 +523,11 @@ export function editableName(names = []) {
 
 // ---- the create dialog ----
 
+// canonicalSource(text): the short form a source field shows for an address
+// (D297; web/import-canonical.js) — shortLine(from, to) says so under the
+// field, caretAfter(before, after, caret) keeps the caret where it was
+export { canonicalSource, shortLine, caretAfter } from './import-canonical.js';
+
 // addressProblem(text): the sentence for a text that can't be a repository
 // address, without asking xbind ('' when it may be one: xbind decides)
 export function addressProblem(text) {
@@ -593,12 +602,12 @@ const parentOf = (p) => { const s = String(p || ''); const i = s.lastIndexOf('/'
 // pathFor(answer, name): where the tile goes — the suggested path's folder (apps/), and the name's slug
 export const pathFor = (a, name) => (slug(name) ? `${parentOf(a?.suggestedPath)}/${slug(name)}` : '');
 
-// foundView(answer) → the card: {title, rows: [{label, parts, subject?}], notes}; the
+// foundView(answer) → the card: {title, rows: [{label, parts, subject?, sub?}], notes}; the
 // Follows select is followOptions'; null when the answer names no tile
 export function foundView(a) {
   if (!a?.tile) return null;
   const src = a.source || {}, t = a.tile, v = a.version || {};
-  const rows = [{ label: 'Repository', parts: [{ mono: repoText(src) }] }];
+  const rows = [{ label: 'Repository', parts: [{ mono: repoText(src) }], ...(typeof a.movedTo === 'string' && a.movedTo ? { sub: movedToParts(a.movedTo) } : {}) }];
   if (src.folder) rows.push({ label: 'Folder', parts: [{ mono: src.folder }] });
   rows.push({ label: 'Follows', select: true },
     { label: 'Version', parts: [{ mono: versionText(v) }], subject: v.subject || '' },
@@ -660,9 +669,13 @@ const TYPED_BURST = 6, TYPED_EVERY = 5000;
 // onState({state: 'idle'|'busy'|'found'|'error', text, answer?, error?, lines?, retryIn?}).
 // get(text, ref, signal) → {status, body, retryAfter?} (retryAfter: the
 // Retry-After header's value).
+// shape(text) → text (optional): what the field shows instead, asked on a
+// paste at once and when typing pauses, before the look-up (the dialogs
+// show the short form there, canonicalSource, D297); the look-up asks
+// for what it answers.
 export class Lookup {
-  constructor({ get, onState, delay = 700, timers = globalThis, now = () => Date.now() }) {
-    this.get = get; this.onState = onState; this.delay = delay; this.timers = timers; this.clock = now;
+  constructor({ get, onState, shape = null, delay = 700, timers = globalThis, now = () => Date.now() }) {
+    this.get = get; this.onState = onState; this.shape = shape; this.delay = delay; this.timers = timers; this.clock = now;
     this.gen = 0; this.timer = null; this.ctl = null; this.text = ''; this.quietUntil = 0;
     this.tokens = TYPED_BURST; this.tokensAt = now();
   }
@@ -683,9 +696,20 @@ export class Lookup {
     this._cancel();
     this.text = String(text || '').trim();
     if (!this.text) { this.onState({ state: 'idle', text: '' }); return; }
+    if (paste) this.text = this._shaped(this.text);
     const g = this.gen, quiet = Math.max(0, this.quietUntil - this.clock());
     const wait = paste ? quiet : Math.max(this.delay, quiet, this._typedWait());
-    this.timer = this.timers.setTimeout(() => { this.timer = null; if (g === this.gen) this._ask(this.text, '', !paste); }, wait);
+    this.timer = this.timers.setTimeout(() => {
+      this.timer = null;
+      if (g !== this.gen) return;
+      if (!paste) this.text = this._shaped(this.text);
+      this._ask(this.text, '', !paste);
+    }, wait);
+  }
+  _shaped(t) {
+    if (typeof this.shape !== 'function') return t;
+    const s = String(this.shape(t) ?? '').trim();
+    return s || t;
   }
   now(text, ref = '') { return this._ask(text, ref, false); }
   async _ask(text, ref, typed) {

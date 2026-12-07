@@ -12,7 +12,9 @@
  * button, Allow imports from <host>, which adds the host to the workspace's
  * list and looks again (D295: a check, or the form's look-up). Resume says
  * that xbind looks at the repository now (it checks at once, and installs
- * what it finds as the policy says).
+ * what it finds as the policy says). A
+ * repository whose address redirects (it moved; xbind follows, D297) reads
+ * where it answers now, quietly, under Repository.
  *
  * The words and which buttons a viewer gets are web/import-model.js's
  * (sourceView): a button the viewer may not use is absent, and someone who
@@ -424,7 +426,7 @@ export class BxImportSource extends LitElement {
     return html`<span class="k">${r.label}</span>
       <span class=${'v' + (r.tone ? ' ' + r.tone : '')} data-row=${r.id} title=${r.title || nothing}>
         <span class="line"><span>${text}</span>${r.subject ? html`<span class="subj">${r.subject}</span>` : nothing}</span>
-        ${r.sub ? html`<span class="sub">${r.sub}</span>` : nothing}
+        ${r.sub ? html`<span class="sub" data-sub>${Array.isArray(r.sub) ? parts(r.sub) : r.sub}</span>` : nothing}
         ${this._hint(r.hint, r.allow)}
         ${form ? (this._form.kind === 'policy' ? this._policyForm() : this._followForm()) : nothing}
       </span>
@@ -470,7 +472,7 @@ export class BxImportSource extends LitElement {
       get view() {
         const v = el._view;
         if (!v) return null;
-        return { kind: v.kind, rows: v.rows.map((r) => ({ id: r.id, label: r.label, text: M.plain(r.parts), subject: r.subject || '', sub: r.sub || '', hint: r.hint || '', action: r.action?.label || '' })),
+        return { kind: v.kind, rows: v.rows.map((r) => ({ id: r.id, label: r.label, text: M.plain(r.parts), subject: r.subject || '', sub: M.plain(r.sub), hint: r.hint || '', action: r.action?.label || '' })),
           box: v.box ? { title: v.box.title || '', text: M.plain(v.box.parts), sub: v.box.sub ? M.plain(v.box.sub) : '', hint: v.box.hint || '', allow: v.box.allow || '', actions: v.box.actions.map((a) => a.label) } : null,
           more: v.more.map((m) => m.label), note: v.note };
       },

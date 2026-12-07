@@ -43,6 +43,10 @@ type State struct {
 	Check  Check   `json:"check"`
 	Fetch  *Fetch  `json:"fetch,omitempty"` // fetching its versions fails: when it is tried again
 	Told   *Told   `json:"told,omitempty"`  // the last thing the managers were pushed
+	// MovedTo is where the repository answered the last check that went
+	// through, when its address redirects there (D297: xbind followed the
+	// redirect, the record keeps the address typed); "" when it didn't move.
+	MovedTo string `json:"movedTo,omitempty"`
 
 	extra map[string]json.RawMessage // keys this xbind doesn't know, kept
 }

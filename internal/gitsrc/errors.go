@@ -15,8 +15,6 @@ type Error struct {
 	Msg  string
 	Git  string // git's own first line, when git said one
 	err  error
-	// moved: the host answered with a redirect, which no run follows.
-	moved bool
 	// NeedsSignIn: git was refused, or found nothing, at a host a sign-in
 	// of the workspace's could open (D296); nil otherwise.
 	NeedsSignIn *NeedsSignIn
@@ -123,8 +121,7 @@ func unreachable(url string, err error) error {
 	said := " (git said: " + line + ")"
 	switch {
 	case redirected(low):
-		e.moved = true
-		e.Msg = url + " answers with a redirect: the repository has moved, or this isn't its git address. xbind follows no redirect: type the address it has now." + httpsHint(url) + said
+		e.Msg = url + " answers with a redirect xbind doesn't follow: the repository has moved, or this isn't its git address. Type the address it has now." + httpsHint(url) + said
 	case strings.Contains(low, "timed out after"):
 		e.Msg = url + " didn't answer in time: check the address, or try again later."
 	case strings.Contains(low, "host key verification failed"):
@@ -190,8 +187,8 @@ func httpsHint(url string) string {
 	return " Most hosts serve git over https: try https://" + rest + "."
 }
 
-// redirected: the host answered a request with a redirect (which no run
-// follows, hardening.go).
+// redirected: the host answered a request with a redirect (which no git
+// run follows, hardening.go; xbind does, moved.go).
 func redirected(low string) bool {
 	for _, code := range []string{"301", "302", "303", "307", "308"} {
 		if strings.Contains(low, "returned error: "+code) {

@@ -479,6 +479,10 @@ type Item struct {
 	Effective  PolicyWire               `json:"effective"`
 	Next       *Next                    `json:"next,omitempty"`
 	Installing *Installing              `json:"installing,omitempty"`
+	// MovedTo is the address the repository answers at now, when the
+	// source's redirects there (state.movedTo, the last check's word;
+	// D297): the record keeps the address typed.
+	MovedTo string `json:"movedTo,omitempty"`
 }
 
 // Next is the newest version seen: what an update would install.
@@ -531,7 +535,7 @@ func (s *Service) item(tile string) Item {
 
 func (s *Service) itemOf(it deployments.ImportedTile, st State, now time.Time) Item {
 	p, perr := Effective(s.cfg.Settings.ImportDefaults(), it.Import.Policy)
-	out := Item{Tile: it.Tile, Import: it.Import, State: st, Effective: p.Wire()}
+	out := Item{Tile: it.Tile, Import: it.Import, State: st, Effective: p.Wire(), MovedTo: st.MovedTo}
 	if perr != nil {
 		out.Effective.Error = perr.Error()
 	}

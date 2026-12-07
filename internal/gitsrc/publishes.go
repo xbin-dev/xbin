@@ -28,6 +28,7 @@ func (r *Remote) Publishes(ctx context.Context, st Stage, src Source, commit str
 	if !fullID(commit) {
 		return false, noRef("\"" + commit + "\" is not a full commit id.")
 	}
+	ctx, _ = withMoves(ctx) // a moved repository is followed once for all of its runs
 	switch src.Follow.Kind {
 	case FollowTags:
 		rf, err := r.lsRemote(ctx, src.URL, false, "refs/tags/"+src.Follow.Name+"*")
