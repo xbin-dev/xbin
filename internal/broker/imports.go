@@ -262,7 +262,15 @@ func (b *Broker) readStage(ctx context.Context, st gitsrc.Stage) (stageTile, err
 			out.manifest = registry.Manifest{}
 		}
 	case out.hasManifest:
-		out.notes = append(out.notes, "Its xbin.json is a link: it is read when the tile is imported.")
+		// what runs a tile follows the link to another file of the tree: the
+		// tile shown here must be the one that runs, so it is no tile to
+		// import (the checkpoint store refuses it too, admit_trees.go)
+		out.manifestErr = "xbin.json is a symbolic link, and a tile's xbin.json must be a file"
+	}
+	for _, name := range []string{"scope.json", "native.js"} {
+		if mode[name] != "" && !regular(name) && out.manifestErr == "" {
+			out.manifestErr = name + " is a symbolic link, and a tile's " + name + " must be a file"
+		}
 	}
 	if regular("scope.json") {
 		sm := &registry.ScopeManifest{}

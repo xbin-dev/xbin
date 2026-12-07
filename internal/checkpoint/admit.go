@@ -215,7 +215,9 @@ func admit(tile string, listing []byte, c Caps) (Stats, *Refusal) {
 }
 
 // badPath says what is wrong with a tree path, or "" when nothing is: an
-// empty, "." or ".." component, or a component that is .git in any case.
+// empty, "." or ".." component, or a component that is .git in any case, or
+// as NTFS or HFS+ would read it (dotGit: git's own add refuses those names,
+// so a capture never meets them).
 func badPath(p string) string {
 	if p == "" {
 		return "an empty path"
@@ -228,6 +230,8 @@ func badPath(p string) string {
 			return "a path component " + part
 		case strings.EqualFold(part, ".git"):
 			return "a path component " + part
+		case dotGit(part):
+			return "a path component that a file system reads as .git (" + printable(part) + ")"
 		}
 	}
 	return ""

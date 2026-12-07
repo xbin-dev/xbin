@@ -96,7 +96,7 @@ func (r *Remote) Publishes(ctx context.Context, st Stage, src Source, commit str
 // within: is commit at most depth commits behind ref's tip? The branch's
 // history is fetched, shallow — 64 commits first, then depth+1 (the tip
 // and depth behind it) — of commits alone where the host allows the
-// filter; a host that serves only files sends it whole. The ref it lands
+// filter. The ref it lands
 // in is removed after: what it fetched holds no trees, and must not be
 // what a later fetch tells the remote it has.
 func (r *Remote) within(ctx context.Context, st Stage, src Source, ref, commit string) (bool, error) {
@@ -105,12 +105,7 @@ func (r *Remote) within(ctx context.Context, st Stage, src Source, ref, commit s
 	}()
 	depth := r.depth()
 	for _, d := range []int{min(64, depth+1), depth + 1} {
-		if err := r.history(ctx, st, src.URL, ref, d); dumbHTTP(err) {
-			if err := r.history(ctx, st, src.URL, ref, 0); err != nil {
-				return false, unreachable(src.URL, err)
-			}
-			d = 0
-		} else if err != nil {
+		if err := r.history(ctx, st, src.URL, ref, d); err != nil {
 			return false, unreachable(src.URL, err)
 		}
 		ok, whole, err := r.behind(ctx, st, commit, depth, d)
@@ -121,16 +116,12 @@ func (r *Remote) within(ctx context.Context, st Stage, src Source, ref, commit s
 	return false, nil
 }
 
-// history fetches ref's last d commits (0: all of them, for a host that
-// serves only files) into refPublishes: commits alone where the host
-// allows the filter; with their trees where the filter fails (a server's
-// pack-objects can trip over it: git 2.56's does, BUG at
-// pack-objects.c:5098, for a shallow protocol v0 fetch).
+// history fetches ref's last d commits into refPublishes: commits alone
+// where the host allows the filter; with their trees where the filter
+// fails (a server's pack-objects can trip over it: git 2.56's does, BUG at
+// pack-objects.c:5098, for a shallow protocol v0 fetch). Always shallow: a
+// host that serves only files is refused (fetch.go).
 func (r *Remote) history(ctx context.Context, st Stage, url, ref string, d int) error {
-	if d == 0 {
-		_, err := r.fetch(ctx, st, url, nil, "--no-filter", "+"+ref+":"+refPublishes)
-		return err
-	}
 	depth := "--depth=" + strconv.Itoa(d)
 	_, err := r.fetch(ctx, st, url, nil, depth, "--filter=tree:0", "+"+ref+":"+refPublishes)
 	if err != nil && !dumbHTTP(err) && !stop(err) {
@@ -143,8 +134,8 @@ func (r *Remote) history(ctx context.Context, st Stage, url, ref string, d int) 
 }
 
 // behind: is commit an ancestor of refPublishes at most depth commits
-// behind it? whole: the history fetched (d commits deep; 0 for all of
-// it) is all there is, so a deeper fetch would find nothing more.
+// behind it? whole: the history fetched (d commits deep) is all there is,
+// so a deeper fetch would find nothing more.
 func (r *Remote) behind(ctx context.Context, st Stage, commit string, depth, d int) (ok, whole bool, err error) {
 	ro := run{stage: st.Dir, readOnly: true}
 	out, err := r.git(ctx, ro, "rev-list", "--count", refPublishes, "--")
@@ -152,7 +143,7 @@ func (r *Remote) behind(ctx context.Context, st Stage, commit string, depth, d i
 		return false, false, err
 	}
 	n, _ := strconv.Atoi(strings.TrimSpace(string(out)))
-	whole = d == 0 || n < d
+	whole = n < d
 	if _, err := r.git(ctx, ro, "cat-file", "-e", commit); err != nil {
 		return false, whole, nil
 	}
@@ -178,9 +169,6 @@ func (r *Remote) behind(ctx context.Context, st Stage, commit string, depth, d i
 // where the host allows — into st, which the caller holds open.
 func (r *Remote) expandInHistory(ctx context.Context, st Stage, src Source, ref, hex string) (string, error) {
 	err := r.history(ctx, st, src.URL, ref, r.depth()+1)
-	if dumbHTTP(err) {
-		err = r.history(ctx, st, src.URL, ref, 0)
-	}
 	if err != nil {
 		return "", unreachable(src.URL, err)
 	}

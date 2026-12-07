@@ -18,7 +18,6 @@ func TestPublishes(t *testing.T) {
 		{"filters", gittest.Options{}},
 		{"no filter", gittest.Options{NoFilter: true}},
 		{"no commit by id", gittest.Options{NoByID: true}},
-		{"dumb", gittest.Options{Dumb: true}},
 	} {
 		t.Run(mode.name, func(t *testing.T) {
 			t.Parallel()

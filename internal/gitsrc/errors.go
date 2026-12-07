@@ -78,6 +78,9 @@ func unreachable(url string, err error) error {
 	if errors.Is(err, confine.ErrUnavailable) || errors.Is(err, confine.ErrNeedsIsolation) {
 		return &Error{Kind: ErrUnreachable, Msg: "xbind couldn't start the sandbox git runs in: " + err.Error(), err: err}
 	}
+	if dumbHTTP(err) {
+		return servesFiles(url, err)
+	}
 	line := gitLine(err)
 	low := strings.ToLower(line + "\n" + err.Error())
 	e := &Error{Kind: ErrUnreachable, Git: line, err: err}

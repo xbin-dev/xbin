@@ -89,6 +89,7 @@ func TestIsolated(t *testing.T) {
 		{"a dead holder's leftovers", TestStageLeftoversOfADeadHolder},
 		{"budget", TestFetchBudget},
 		{"the remote's words", TestFetchFallbackIsNotTheRemotesChoice},
+		{"a host that serves files", TestFetchRefusesAHostThatServesFiles},
 	} {
 		t.Run(tc.name, tc.fn)
 	}

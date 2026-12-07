@@ -6024,3 +6024,35 @@ here: cut from the old end, never reword.
     pids) where cgroups are enabled and tools run sandboxed. Left open:
     a direct run (no `--isolate`) has no leaf; index-pack's real memory
     use was reasoned, not measured.
+  - **What is shown before an import is what runs: admission reads an
+    imported version's trees as their bytes are, and a host that serves
+    files is refused.** Resolve and the plan read `xbin.json` with `git
+    cat-file <tree>:xbin.json`; a checkpoint is written out with
+    `read-tree` and `checkout-index`. For a tree with two entries of one
+    name the first takes the first and the second writes the last (the
+    review's probe p3): the runtime, backend and partition mode that run
+    need not be the ones shown. Such a tree can't come through a smart
+    transport (`fetch.fsckObjects`), but git's dumb-HTTP walker checks
+    nothing (probe p1: a tree holding `.git/config` arrived), and
+    admission judged a listing, which shows a repeated or misplaced name
+    as an ordinary path. So (1) `RecordImport`'s first run also prints
+    every tree object of the version (`rev-list --filter=blob:none` into
+    `cat-file --batch`) and `admitTrees` refuses, per tree, a name twice
+    (a file and a folder too), entries out of git's order, an empty name
+    or one holding `/`, `.`/`..`, every spelling of `.git` (case, HFS+'s
+    ignored code points, NTFS's `git~1` and trailing dots, spaces and
+    streams — git's own `is_hfs_dotgit`/`is_ntfs_dotgit`), a mode a
+    checkpoint never holds, two names that differ only in case, and at
+    the tile's top an `xbin.json`, `scope.json` or `native.js` that is a
+    symbolic link — the registry follows a link that stays in the tree
+    (`OpenBeneath`), the broker's look reads none, so the two would
+    describe different tiles; the look now says "no tile" for it. The
+    capture path is untouched: its trees are git's own. (2) Every fetch is
+    a shallow one — the by-id fetch of a folder's objects gained
+    `--depth=1`, and `fetch` refuses to run without it — which a host that
+    serves files can't answer, and git says so before it asks for an
+    object; the whole-history fallback and Publishes' unbounded history
+    are gone, and the refusal is a sentence. Checked and found the same
+    either way: a gitlink at `xbin.json` (no blob: "no tile", and admission
+    refuses submodules), in-tree `.gitattributes` (silenced for the
+    checkout), a manifest over 1 MiB (refused by the look).

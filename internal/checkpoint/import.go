@@ -202,7 +202,7 @@ if g cat-file commit "$C" | sed '/^$/q' | grep -q '^parent '; then exit 72; fi
 g for-each-ref --format='` + knownFormat + `' refs/xbin/checkpoints/ >"$Q/known" || exit 73
 if g show-ref -q --verify "refs/xbin/checkpoints/$T"; then echo "$C held"; exit 0; fi
 g ls-tree -r -t -l -z "$T" >"$Q/listing" || exit 74
-echo "$C new"
+` + treesScript + `echo "$C new"
 `
 
 // importRecordScript is run 2. The objects of the carrier commit that the
@@ -351,6 +351,19 @@ func (s *Store) recordImport(ctx context.Context, dir, q string, req ImportReque
 		if links := (&pass{listing: listing}).gitlinks(); len(links) > 0 {
 			return Result{}, &Refusal{Tile: req.Tile, Rule: RuleEmbedded, Detail: "git submodules, which an import doesn't bring",
 				Paths: firstPaths(links), Hint: "the repository must hold those files itself"}
+		}
+		// The trees as their bytes are, before the listing is believed: a
+		// tree git never writes lists one thing and checks out another
+		// (admit_trees.go).
+		trees, err := readQuarantine(q, "trees", 256<<20)
+		if err != nil {
+			if errors.Is(err, errTooLarge) {
+				return Result{}, &Refusal{Tile: req.Tile, Rule: RuleEntries, Detail: "the tree's folders are over 256 MiB", Hint: sizeHint}
+			}
+			return fail(err)
+		}
+		if r := admitTrees(req.Tile, req.Tree, trees); r != nil {
+			return Result{}, r
 		}
 		if _, r := admit(req.Tile, listing, c); r != nil {
 			return Result{}, r

@@ -122,6 +122,16 @@ apps/calendar` ([bx.md](/docs/bx.md)).
 - An `xbin.json`, or an `index.html`, at the folder you name (the
   repository's root when you name none). Nothing is required at the
   repository's root, so one repository can hold many tiles.
+- The folder is one git itself could have written, and its `xbin.json`,
+  `scope.json` and `native.js` are files, not symbolic links: the tile you
+  are shown before importing must be the tile that runs. A folder that
+  names something twice, lists its entries out of order, holds two names
+  that differ only in case, or a name some file system reads as `.git`
+  (`.GIT`, `git~1`, `.git.`), is refused, saying which.
+- The repository is served by a git server (https, ssh or git). An address
+  that only serves the repository's files (git's "dumb" HTTP — a plain web
+  server, or another xbind's checkpoint address) is refused: nothing checks
+  what such a host hands out.
 - Everything its `uses` name must exist in this workspace: a tile or a
   resource that doesn't is a refusal that says which, not a warning.
 - A folder that holds another tile further down (a nested `xbin.json`) is

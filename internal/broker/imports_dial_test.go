@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -267,4 +269,34 @@ func TestDialRoutesShareTheServicesSlots(t *testing.T) {
 		release()
 	}
 	x.importAs("mallory", "calendar", "apps/cal", "")
+}
+
+// covers D288 D293 — the tile that is shown is the tile that runs. What
+// runs a tile follows a symbolic link at xbin.json to another file of the
+// tree; what shows a tile before it is imported reads no link. So a tile
+// whose xbin.json is a link is no tile to import: resolve says so, and an
+// import of it is refused with nothing made.
+func TestImportLinkedManifestIsNoTile(t *testing.T) {
+	b, st, _, src := importFx(t)
+	const spec = "example.com/acme/linked"
+	src.add(spec, "", map[string]string{"real.json": `{"runtime":"go","uses":[{"target":"xbin","role":"writer"}]}`, "index.html": "<h1>x</h1>\n"})
+	if err := os.Symlink("real.json", filepath.Join(src.repos[spec].dir, "xbin.json")); err != nil {
+		t.Fatal(err)
+	}
+	src.add(spec, "", nil)
+	mallory := principalFor(t, st, "mallory")
+	code, out, _ := callFrom(t, b.apiImportsResolve, mallory, "/imports/resolve?source="+spec, nil)
+	if code != 200 || out["tile"] != nil || !strings.Contains(fmt.Sprint(out["notATile"]), "xbin.json is a symbolic link") {
+		t.Fatalf("resolve of a tile whose xbin.json is a link: %d %v", code, out)
+	}
+	w := call(t, b.apiImportsCreate, mallory, "POST", "/imports", `{"source":"`+spec+`","path":"apps/linked"}`, nil)
+	if w.Code != 400 || !strings.Contains(w.Body.String(), `"refusal":"not-a-tile"`) {
+		t.Errorf("POST /imports of it: %d %s", w.Code, w.Body)
+	}
+	if _, ok := b.Reg.Component("apps/linked"); ok {
+		t.Error("a refused import made a tile")
+	}
+	if _, err := os.Lstat(filepath.Join(b.Reg.Root, "apps", "linked")); err == nil {
+		t.Error("a refused import left its directory")
+	}
 }

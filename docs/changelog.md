@@ -89,6 +89,17 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     once a day (`state.fetch: {failures, next, error}` in `GET /imports`)
     — instead of fetching every hour. Where cgroups are on, the git that
     talks to a repository runs under a 2 GiB memory and a 256-process cap.
+  - **The tile you are shown is the tile that runs.** An imported version
+    is refused (checkpoint refusal `tree-hygiene`, `400 not-a-tile` from
+    resolve's `notATile`, `POST /imports` and attach) when its folder is
+    one git's own tools never write — a name twice, entries out of order,
+    a name holding `/`, names that differ only in case, a name a file
+    system reads as `.git` — or when its `xbin.json`, `scope.json` or
+    `native.js` is a symbolic link: the manifest read to show a tile and
+    the one read to run it could be different files. **A repository
+    served as plain files ("dumb" HTTP) is no longer imported**: `502
+    unreachable`, `<address> serves its repository as plain files, not
+    through a git server: …`.
 - **Imported tiles: a tile whose code comes from a git repository**
   (D288, [imported-tiles.md](/docs/imported-tiles.md)). `POST
   /api/xbin/imports {source, path?, owner?, follow?, policy?, dryRun?}`
