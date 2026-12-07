@@ -1,0 +1,322 @@
+/**
+ * shell-import.js — the shell's "Create a new tile" dialog with its second
+ * tab, Import from git (D290): a tile whose code is a git repository's, or
+ * a folder of one, kept up to date by xbind (docs/protocol/imports.md).
+ *
+ *   newTileDialog(s)  what bx-shell.js renders while s._create is set: the
+ *                     blank tile's <bx-dialog> exactly as before, its two
+ *                     tabs in the dialog's head; or, on the second tab,
+ *                     <bx-import-tile>
+ *
+ * The tabs are a tablist (←/→, Home and End choose as they move); the
+ * choice is not remembered — every open starts on New blank tile. The tab
+ * is there only when this xbind answers GET /api/xbin/imports/resolve: an
+ * older one answers a plain 404 or 405 (compat.md: detected by its answer,
+ * never its version), and someone who may not look a repository up a 401 or
+ * 403; then the dialog is today's, byte for byte.
+ *
+ * Import from git: the Repository field looks the source up after 400 ms
+ * of quiet and at once on Enter (a newer look-up replaces an older one's
+ * answer; the field keeps the focus throughout), and shows what it found —
+ * title, repository, folder, what it follows (a choice: the default branch,
+ * version tags, a tag pinned), the version, backend, what it asks for — or
+ * why not, under the field. Name and owner follow the blank tab's rules.
+ * Enter with a tile found and a name imports (one act from paste to tile);
+ * the dialog stays open, the Import button counting the seconds, until
+ * xbind answers; then the tile is placed on the screen as a blank tile is
+ * and its window opens on the Deploy panel. Closing it while the import
+ * runs leaves the import going: the tile appears in the sidebar.
+ *
+ * Its words and the look-up are xbind's /vendor/import-model.js, imported
+ * only once the route answered (an older xbind has no such module); this
+ * file imports nothing new at load, so a current shell on an older xbind
+ * loads as before.
+ */
+import { LitElement, html, css, nothing } from 'lit';
+import { BxDialog } from '/vendor/bx-dialog.js';
+import '/vendor/bx-icons.js';
+
+const TABS = [['blank', 'New blank tile'], ['import', 'Import from git']];
+const HINT = 'A repository, or a folder in one. Add @branch or @v1.2.0 to choose what it follows.';
+
+// whether this xbind imports from git: null until its answer
+let present = null, probing = null;
+function probe(s) {
+  probing ??= fetch('/api/xbin/imports/resolve?source=', { cache: 'no-store' }).then(async (r) => {
+    const b = await r.json().catch(() => null);
+    present = !((r.status === 404 || r.status === 405) && !b?.error) && r.status !== 401 && r.status !== 403;
+  }, () => { probing = null; }).then(() => s.requestUpdate());
+  return probing;
+}
+
+let model = null; // /vendor/import-model.js, once the route answered
+const loadModel = () => (model ??= import('/vendor/import-model.js').catch((e) => { model = null; throw e; }));
+
+// the tabs: a tablist, the selected one in the tab order, arrows choose
+function tabs(s, cur, slot) {
+  return html`<div class="ntabs" role="tablist" aria-label="What to create" slot=${slot || nothing}>
+    ${TABS.map(([id, label]) => html`<button type="button" role="tab" class="ntab" data-tab=${id} aria-selected=${String(cur === id)} tabindex=${cur === id ? '0' : '-1'}
+      @click=${() => choose(s, id, false)} @keydown=${(e) => tabKeys(s, e, cur)}>${label}</button>`)}
+  </div>`;
+}
+function tabKeys(s, e, cur) {
+  const i = TABS.findIndex(([id]) => id === cur);
+  const to = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: TABS.length - 1 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  choose(s, TABS[(to + TABS.length) % TABS.length][0], true);
+}
+// choose(s, tab, keys): the other tab; from the keyboard the focus stays on the tabs,
+// from a click it goes where the tab starts (the name, the repository)
+function choose(s, tab, keys) {
+  if (!s._create || (s._create.tab || 'blank') === tab || s.renderRoot.querySelector('bx-import-tile')?.importing) return; // an import running keeps its tab
+  s._create = { ...s._create, tab };
+  if (!keys) return;
+  s.updateComplete.then(() => requestAnimationFrame(() => {
+    const el = tab === 'import' ? s.renderRoot.querySelector('bx-import-tile')?.renderRoot : s.renderRoot.querySelector('bx-dialog');
+    el?.querySelector('[role="tab"][aria-selected="true"]')?.focus();
+  }));
+}
+
+// The blank tab's tabs live in the shell's own tree (slotted into the
+// dialog's head), so their rules are here, beside them.
+const BLANK_TABS_CSS = html`<style>
+  .ntabs { display: flex; gap: 0; margin: 0 0 12px; border-bottom: 1px solid var(--bx-border, #33353F); }
+  .ntabs button.ntab { padding: 0 12px; min-height: var(--bx-row, 28px); border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px;
+    border-radius: 0; background: none; color: var(--bx-muted, #A3A6B6); font: var(--bx-font, 13px/18px "Instrument Sans", system-ui, sans-serif); cursor: pointer; }
+  .ntabs button.ntab:hover { color: var(--bx-text, #E9EAF0); }
+  .ntabs button.ntab[aria-selected="true"] { color: var(--bx-text, #E9EAF0); border-bottom-color: var(--bx-accent, #8C9BFF); font-weight: 600; }
+  .ntabs button.ntab:focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: -3px; }
+</style>`;
+
+export function newTileDialog(s) {
+  const c = s._create;
+  if (present === null) probe(s);
+  if (present && c.tab === 'import') return html`<bx-import-tile open .shell=${s} .spec=${c}></bx-import-tile>`;
+  return html`<bx-dialog open .spec=${c} @bx-dialog-resolve=${(e) => s._onNewTile(e.detail)}>${present
+    ? html`<div slot="head">${BLANK_TABS_CSS}${tabs(s, 'blank')}</div>` : nothing}</bx-dialog>`;
+}
+
+const parts = (list) => (list || []).map((p) => (typeof p === 'string' ? p : html`<span class="mono">${p.mono}</span>`));
+const clock = (ms) => { const t = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+
+class BxImportTile extends LitElement {
+  static properties = {
+    shell: { attribute: false },
+    spec: { attribute: false },   // the dialog's spec (s._create): owner, fixed, at, near
+    open: { type: Boolean, reflect: true },
+    _text: { state: true },       // the Repository field
+    _look: { state: true },       // the look-up's last state: {state: 'idle'|'busy'|'found'|'error', answer?, lines?}
+    _answer: { state: true },     // the last answer that found a tile, for the field's text
+    _follow: { state: true },     // the Follows select's value
+    _name: { state: true },
+    _owner: { state: true },
+    _busy: { state: true },       // the import's start (ms), 0 while none runs
+    _err: { state: true },        // the import's refusal
+    _ready: { state: true },      // the model module loaded
+  };
+
+  // <bx-dialog>'s look (the same box, fields and buttons), with the tabs,
+  // the field's look-up mark, the found card and the elapsed import
+  static styles = [BxDialog.styles, css`
+    /* anchored by its top: the card appearing below the field never moves the field */
+    .box { top: max(16px, calc(42% - 120px)); transform: translateX(-50%); max-height: calc(100% - max(16px, calc(42% - 120px)) - 16px); }
+    @media (max-height: 640px) { .box { top: 16px; max-height: calc(100% - 32px); } }
+    .ntabs { display: flex; margin: 0 0 12px; border-bottom: 1px solid var(--bx-border, #33353F); }
+    button.ntab { padding: 0 12px; min-height: var(--bx-row, 28px); border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; border-radius: 0;
+      background: none; color: var(--bx-muted, #A3A6B6); font-weight: 400; }
+    button.ntab:hover { background: none; color: var(--bx-text, #E9EAF0); }
+    button.ntab[aria-selected="true"] { color: var(--bx-text, #E9EAF0); border-bottom-color: var(--bx-accent, #8C9BFF); font-weight: 600; }
+    button.ntab:focus-visible { outline-offset: -3px; box-shadow: none; }
+    label:first-of-type { margin-top: 0; }
+    .field { position: relative; }
+    .field input { padding-right: 32px; }
+    .field .look { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: inline-flex; color: var(--bx-muted, #A3A6B6); }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .hint { margin: 4px 0 0; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    .mono { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); font-size: var(--bx-mono-size, 12px); }
+    .err { display: flex; flex-direction: column; gap: 4px; }
+    .err .l { display: flex; gap: 6px; align-items: baseline; }
+    .err bx-icon { margin-right: 0; flex: none; }
+    .card { margin: 12px 0 0; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); }
+    .card.stale { opacity: .6; }
+    .card .ct { padding: 6px 12px; font: var(--bx-font-title, 600 16px/22px "Instrument Sans", system-ui, sans-serif); border-bottom: 1px solid var(--bx-border, #33353F); overflow-wrap: anywhere; }
+    .card .kv { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 0 12px; padding: 4px 12px 8px; align-items: baseline; }
+    .card .k { color: var(--bx-muted, #A3A6B6); padding: 4px 0; }
+    .card .v { padding: 4px 0; min-width: 0; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; gap: 0 12px; align-items: baseline; }
+    .card .v select { margin: -2px 0; }
+    .card label.k { display: block; margin: 0; font: inherit; text-transform: none; letter-spacing: 0; }
+    .notes { margin: 0; padding: 0 12px 8px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    .notes div + div { margin-top: 2px; }
+    .owner { margin: 8px 0 0; color: var(--bx-muted, #A3A6B6); }
+    .msg.upd { margin: 12px 0 0; color: var(--bx-muted, #A3A6B6); }
+    button[disabled] { opacity: .55; cursor: default; }
+    button.primary[disabled]:hover { background: var(--bx-accent, #8C9BFF); }
+    input[readonly], select:disabled { opacity: .7; }
+  `];
+
+  constructor() {
+    super();
+    this._text = ''; this._look = { state: 'idle' }; this._answer = null; this._follow = ''; this._name = ''; this._owner = null;
+    this._busy = 0; this._err = ''; this._ready = false; this._defaults = undefined; this._lookup = null; this._tick = 0;
+    this._onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); this._close(); } };
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    document.addEventListener('keydown', this._onKey, true);
+    loadModel().then((M) => {
+      this._M = M;
+      this._lookup = new M.Lookup({ get: (t, ref, signal) => this._resolve(t, ref, signal), onState: (st) => this._state(st) });
+      this._ready = true;
+      if (this._text) this._lookup.input(this._text);
+    }, () => { this._err = 'This xbind\'s import words didn\'t load. Reload the page and try again.'; });
+    fetch('/api/xbin/imports', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => { this._defaults = d?.defaults || null; }, () => { this._defaults = null; });
+    this.updateComplete.then(() => this.renderRoot.querySelector('#src')?.focus());
+  }
+  disconnectedCallback() {
+    document.removeEventListener('keydown', this._onKey, true);
+    this._lookup?.stop();
+    clearInterval(this._tick);
+    super.disconnectedCallback();
+  }
+
+  async _resolve(text, ref, signal) {
+    const q = new URLSearchParams({ source: text, ...(ref ? { ref } : {}) });
+    const r = await fetch(`/api/xbin/imports/resolve?${q}`, { cache: 'no-store', signal });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  }
+
+  // a look-up's state: a found tile fills the card, the name and Follows
+  _state(st) {
+    this._look = st;
+    if (st.state !== 'found') { if (st.state !== 'busy') this._answer = null; return; }
+    const M = this._M, a = st.answer, keepName = this._answer && this._name && this._answer.source?.spec === a.source?.spec;
+    const chosen = keepName && this._follow; // the same source looked up again for a Follows change: the person's choice stands
+    this._answer = { ...a, text: st.text };
+    this._follow = chosen && M.followOptions(a).options.some((o) => o.value === chosen) ? chosen : M.followOptions(a).value;
+    if (!keepName) this._name = M.tileName(a, (this.shell?._components || []).map((c) => c.path));
+    this._err = '';
+  }
+
+  _input(e) {
+    this._text = e.target.value;
+    this._err = '';
+    if (this._answer && this._answer.text !== this._text.trim()) this._answer = null;
+    if (this._look.state === 'error') this._look = { state: 'idle' }; // what was said of the old text goes with it
+    this._lookup?.input(this._text);
+  }
+
+  _fieldKeys(e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const t = this._text.trim();
+    if (this._found && this._answer.text === t) this._import();
+    else this._lookup?.now(t);
+  }
+
+  _followChanged(v) {
+    this._follow = v;
+    if (this._answer) this._lookup?.now(this._answer.text, this._M.refOf(v));
+  }
+
+  get _found() { return !!this._answer && this._look.state === 'found'; }
+  get importing() { return !!this._busy; }
+
+  _ownerFacts() {
+    const s = this.shell, opts = s?._ownerOptions?.() ?? [], c = this.spec || {};
+    const def = c.owner ?? (s?._isAdmin ? '' : (s?._myId ? 'user:' + s._myId : ''));
+    const value = this._owner ?? def;
+    const label = (opts.find((o) => o.value === value)?.label ?? (value || 'workspace')).replace(/^— | —$/g, '');
+    return { opts, value, label, fixed: !!c.fixed, pick: opts.length > 1 && !c.fixed };
+  }
+
+  async _import() {
+    const M = this._M, a = this._answer;
+    if (!M || !a || this._busy || !this._found) return;
+    const path = M.pathFor(a, this._name);
+    if (!path) { this._err = 'Enter a name with letters or digits.'; return; }
+    const o = this._ownerFacts(), body = { source: a.source.spec, path, follow: M.followOf(this._follow) };
+    if (o.value) body.owner = o.value; // "" (workspace) = the admin default, omit
+    this._err = '';
+    this._busy = Date.now();
+    this._tick = setInterval(() => this.requestUpdate(), 1000);
+    let r, d = {};
+    try {
+      // the shell runs as the person's cookie: a raw fetch, as the blank tab's /create
+      r = await fetch('/api/xbin/imports', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      d = await r.json().catch(() => ({}));
+    } catch (e) { d = { error: `No answer from xbind (${e?.message || e}). Try again.` }; }
+    clearInterval(this._tick);
+    this._busy = 0;
+    if (!r?.ok) { if (!this._closed) this._err = d.error || `The import failed (error ${r?.status}).`; return; }
+    this._done(d.path || path);
+  }
+
+  // placed as a blank tile is (beside the tile whose menu asked), its window on the Deploy panel
+  async _done(path) {
+    const s = this.shell, c = this.spec || {};
+    if (this._closed) { s?._load?.(); return; }
+    if (s._create === c || s._create?.tab === 'import') s._create = null;
+    await s._load();
+    if (!s._isOpen(path)) s._toggle(path, c.at ?? null, c.near ?? null);
+    s._frameOpen(path, 'deployments');
+  }
+
+  _close() {
+    const s = this.shell;
+    this._closed = true;
+    if (s?._create && s._create.tab === 'import') s._create = null;
+  }
+
+  _card() {
+    const M = this._M, a = this._answer;
+    if (!M || !a) return nothing;
+    const v = M.foundView(a), f = M.followOptions(a), stale = this._look.state === 'busy';
+    return html`<div class=${'card' + (stale ? ' stale' : '')} data-found>
+      <div class="ct">${v.title}</div>
+      <div class="kv">${v.rows.map((r) => r.select
+        ? html`<label class="k" for="follow">${r.label}</label><span class="v"><select id="follow" ?disabled=${!!this._busy}
+            @change=${(e) => this._followChanged(e.target.value)}>${f.options.map((o) => html`<option value=${o.value} ?selected=${o.value === this._follow}>${o.label}</option>`)}</select></span>`
+        : html`<span class="k">${r.label}</span><span class="v"><span>${parts(r.parts)}</span>${r.subject ? html`<span>${r.subject}</span>` : nothing}</span>`)}</div>
+      ${v.notes.length ? html`<div class="notes">${v.notes.map((n) => html`<div>${n}</div>`)}</div>` : nothing}
+    </div>`;
+  }
+
+  render() {
+    const M = this._M, look = this._look, busy = !!this._busy, found = this._found, shown = !!this._answer;
+    const o = this._ownerFacts();
+    const lines = look.state === 'error' ? look.lines || [look.error] : [];
+    const label = busy ? `Importing… ${clock(Date.now() - this._busy)}` : 'Import';
+    return html`
+      <div class="backdrop" @click=${() => this._close()}></div>
+      <div class="box" role="dialog" aria-modal="true" aria-labelledby="nt-title">
+        <h3 id="nt-title">${this.spec?.title || 'Create a new tile'}</h3>
+        ${tabs(this.shell, 'import')}
+        <div role="tabpanel" aria-label="Import from git">
+          <label for="src">Repository</label>
+          <div class="field">
+            <input id="src" name="source" autocomplete="off" spellcheck="false" placeholder="github.com/owner/repo/folder" aria-describedby="src-hint"
+              .value=${this._text} ?readonly=${busy} @input=${(e) => this._input(e)} @keydown=${(e) => this._fieldKeys(e)}>
+            ${look.state === 'busy' ? html`<span class="look" role="status"><bx-icon name="wait"></bx-icon><span class="sr">${M?.WORDS.lookup || 'Looking it up'}</span></span>` : nothing}
+          </div>
+          <p class="hint" id="src-hint">${HINT}</p>
+          ${lines.length ? html`<p class="err" role="alert" data-lookup-error>${lines.map((l) => html`<span class="l"><bx-icon name="error"></bx-icon><span>${l}</span></span>`)}</p>` : this._card()}
+          ${shown ? html`
+            <label for="nm">Name</label>
+            <input id="nm" name="name" .value=${this._name} ?readonly=${busy} @input=${(e) => { this._name = e.target.value; this._err = ''; }}
+              @keydown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); this._import(); } }}>
+            ${o.pick ? html`<label for="ow">Owner</label><select id="ow" ?disabled=${busy} @change=${(e) => { this._owner = e.target.value; }}>
+                ${o.opts.map((x) => html`<option value=${x.value} ?selected=${x.value === o.value}>${x.label}</option>`)}</select>`
+              : o.fixed ? html`<p class="owner">Owner: ${o.label}.</p>` : nothing}
+            <p class="msg upd">${M ? M.createSentence(this._defaults === undefined ? null : this._defaults, M.followOf(this._follow)) : ''}</p>` : nothing}
+          ${this._err ? html`<p class="err" role="alert" data-import-error><span class="l"><bx-icon name="error"></bx-icon><span>${this._err}</span></span></p>` : nothing}
+          <div class="btns">
+            <button type="button" title=${busy ? 'The import goes on: the tile appears in the sidebar when it is done.' : nothing} @click=${() => this._close()}>${busy ? 'Close' : 'Cancel'}</button>
+            <button type="button" class="primary" data-act="import" ?disabled=${!found || busy || !this._name.trim()} @click=${() => this._import()}>${label}</button>
+          </div>
+        </div>
+      </div>`;
+  }
+}
+if (!customElements.get('bx-import-tile')) customElements.define('bx-import-tile', BxImportTile);

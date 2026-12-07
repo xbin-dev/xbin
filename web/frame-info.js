@@ -48,7 +48,8 @@ export const SANDBOX = 'allow-scripts allow-forms allow-modals allow-downloads';
 // credential context — no ambient cookie even on the document navigation.
 export const CREDENTIALLESS = typeof HTMLIFrameElement !== 'undefined' && 'credentialless' in HTMLIFrameElement.prototype;
 
-const facts = (c) => ({ chrome: !!c.chrome, sandbox: c.sandbox || [], origin: c.origin || '', deployments: c.deployments || null });
+// import: an imported tile's {spec, version, update?, held?} (D290; absent on an older xbind)
+const facts = (c) => ({ chrome: !!c.chrome, sandbox: c.sandbox || [], origin: c.origin || '', deployments: c.deployments || null, import: c.import || null });
 
 // Per-component frame facts from /api/xbin/components: chrome (runs
 // UNsandboxed — the shell itself and trusted chrome (shipped or admin-approved) like

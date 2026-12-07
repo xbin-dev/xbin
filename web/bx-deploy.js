@@ -40,6 +40,14 @@
  * log, and the header's offers to follow a branch switch — follow/<name>,
  * keep/<name> (this time) and addFor/<branch>. A 409 because the work tree
  * is on another branch asks to use it this time instead of a bare refusal.
+ *
+ * Imported tiles (D290, web/deploy-import.js): the Source section
+ * (<bx-import-source>) heads the panel; nothing that would put other code
+ * on the primary is offered (its row runs the import); with no editable
+ * deployment the list ends with Create an editable deployment
+ * (createEditable(): the add route from the work tree, live reload
+ * attached); What changes and Review and update open the diff here (review
+ * op `import`, whose confirm is the import's Update).
  */
 import { LitElement, html, css, nothing } from 'lit';
 import { scrollCss } from '/vendor/scroll-css.js';
@@ -51,6 +59,10 @@ import { qualifiedSrc } from '/vendor/frame-info.js';
 import * as dsState from '/vendor/deploy-state.js';
 import * as dsPanel from '/vendor/deploy-panel.js';
 import * as branch from '/vendor/deploy-branch.js';
+import * as DI from '/vendor/deploy-import.js';
+import '/vendor/bx-import-source.js';
+import { importItem, ensureImport, watchImport, loadImport } from '/vendor/import-store.js';
+import { WORDS as IW, editableName, editableParts, versionText } from '/vendor/import-model.js';
 
 const ds = { ...dsState, ...dsPanel };
 
@@ -123,6 +135,7 @@ export class BxDeployments extends LitElement {
     _error: { state: true },  // the inline refusal
     _said: { state: true },   // the last result, in the polite live region
     _drill: { state: true },  // narrow: the main pane is shown instead of the side list
+    _imp: { state: true },    // the tile's import (GET /imports item, import-store.js), or null
   };
 
   static styles = [scrollCss, codeCss, css`
@@ -211,6 +224,9 @@ export class BxDeployments extends LitElement {
     pre, code { font: var(--bx-font-code, 400 12px/18px "JetBrains Mono", ui-monospace, monospace); }
     pre.diff { margin: 0; padding: 8px 0; white-space: pre; tab-size: 4; overflow: auto; background: var(--bx-code-bg, #16171D); }
     .back { display: none; }
+    /* an imported tile's list ends with the way to an editable deployment, and what it is */
+    .edl { padding: 4px 12px 8px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 400 12px/16px "Instrument Sans", system-ui, sans-serif); }
+    .edl .mono { color: var(--bx-text, #E9EAF0); }
     /* narrow (a phone, a pane beside the terminal): the side list, or the
        selected row's page with a way back */
     @container dbody (max-width: 720px) {
@@ -233,7 +249,7 @@ export class BxDeployments extends LitElement {
     super();
     this._state = null; this._loaded = false; this._loadError = ''; this._sel = undefined; this._tab = 'overview';
     this._log = null; this._undo = null; this._review = null; this._busy = false; this._error = ''; this._said = ''; this._drill = false;
-    this._gen = 0; this._rgen = 0; this._viewing = undefined;
+    this._gen = 0; this._rgen = 0; this._viewing = undefined; this._imp = null;
   }
 
   connectedCallback() {
@@ -244,8 +260,24 @@ export class BxDeployments extends LitElement {
   }
   disconnectedCallback() {
     this._offEvents?.(); this._offReconnect?.(); clearTimeout(this._timer);
+    this._offImp?.(); this._offImp = null; this._impFor = '';
     super.disconnectedCallback();
   }
+
+  // the tile's import (D290): followed while the panel shows the tile
+  _watchImport(tile) {
+    if (tile === this._impFor) return;
+    this._offImp?.();
+    this._impFor = tile;
+    this._imp = importItem(tile);
+    this._offImp = watchImport(tile, (it) => { if (this.component === tile) this._imp = it; });
+    ensureImport(tile).then((it) => { if (this.component === tile) this._imp = it; });
+  }
+  get _imported() { return !!this._imp?.import; }
+  // the view models, as an imported tile's panel draws them (deploy-import.js)
+  _acts(s, name, o) { return DI.actions(ds.panelActions(s, name, o), s, name, this._imported); }
+  _head(s, o) { return DI.header(ds.panelHeader(s, o), s, this._imported); }
+  _logRows(s, name, o) { return DI.logRows(ds.logRows(s, name, this._log, o), s, name, this._imported); }
   updated(ch) {
     if (ch.has('component') && this.component && this.component !== this._for) {
       Object.assign(this, { _state: null, _sel: undefined, _log: null, _undo: null, _review: null, _error: '', _said: '' });
@@ -272,6 +304,7 @@ export class BxDeployments extends LitElement {
     if (gen !== this._gen || tile !== this.component) return this._state;
     const s = r.body?.tile === tile ? r.body : null;
     this._state = s; this._loaded = true; this._loadError = s ? '' : r.error || '';
+    if (s) this._watchImport(tile);
     if (s?.caller?.readOnly && this._viewing === undefined) this._learnViewing();
     const names = (s?.record ? s.deployments : []).map((d) => d.name);
     if (this._sel === undefined || (this._sel && !names.includes(this._sel))) {
@@ -444,7 +477,7 @@ export class BxDeployments extends LitElement {
   // live reload to it (resumes on it while paused), keep/<name> resumes on it
   // this time, addFor/<branch> opens the add form for that branch.
   _offer(id) {
-    const s = this._state, it = ds.panelHeader(s, this._opts())?.offers.find((o) => o.id === id);
+    const s = this._state, it = this._head(s, this._opts())?.offers.find((o) => o.id === id);
     if (!it?.enabled) return false;
     const [kind, arg] = id.split(/\/(.*)/s);
     if (kind === 'addFor') return this._add(undefined, { branch: arg, attach: true, name: branch.suggestName(arg) });
@@ -460,7 +493,7 @@ export class BxDeployments extends LitElement {
   async _openReview(r) {
     const base = `deployment:${r.to}`, head = r.op === 'promote' ? `deployment:${r.from}` : r.op === 'deploy' ? 'work-tree' : r.checkpoint;
     const gen = ++this._rgen;
-    this._review = { op: r.op, from: r.from, to: r.to, checkpoint: r.checkpoint, base, head, patch: null, stale: false, note: r.note || '' };
+    this._review = { op: r.op, from: r.from, to: r.to, checkpoint: r.checkpoint, base, head, patch: null, stale: false, note: r.note || '', imp: r.imp || null };
     try {
       const res = await fetch(`/api/xbin/deployments/diff?${new URLSearchParams({ tile: this.component, from: base, to: head })}`);
       const text = await res.text();
@@ -481,6 +514,7 @@ export class BxDeployments extends LitElement {
   _reviewOk() {
     const r = this._review;
     if (!r || r.op === 'diff' || r.patch == null) return { enabled: false, why: '' };
+    if (r.op === DI.IMPORT_OP) return r.imp?.update ? { enabled: true, why: '' } : { enabled: false, why: IW.notManager }; // an update needs no files to differ
     if (!r.stats.files) return { enabled: false, why: ds.REASON.emptyDiff(r.to) };
     return r.op === 'promote' ? ds.control(this._state, 'promoteTo', r.to, this._opts()) : ds.control(this._state, 'deploy', r.to, this._opts());
   }
@@ -488,7 +522,33 @@ export class BxDeployments extends LitElement {
   _confirmReview() {
     const r = this._review;
     if (!this._reviewOk().enabled) return false;
+    if (r.op === DI.IMPORT_OP) { this._review = null; return this.renderRoot.querySelector('bx-import-source')?.updateTo(r.imp.commit) ?? false; }
     return r.op === 'promote' ? this._run('promote', { from: r.from, to: r.to, reviewed: r.cpTo }) : this._run('deploy', { deployment: r.to, reviewed: r.cpTo });
+  }
+
+  // What changes / Review and update (bx-import-source): the primary's page,
+  // the diff from what it runs to the fetched version's checkpoint
+  _importDiff(d) {
+    const P = this._state?.primary || 'main';
+    if (!d?.checkpoint || !dep(this._state, P)) return false;
+    this._select(P);
+    this._tab = 'overview';
+    return this._openReview({ op: DI.IMPORT_OP, to: P, checkpoint: d.checkpoint, imp: { commit: d.commit, label: d.version, update: !!d.update } });
+  }
+  _importLog() { this._select(this._state?.primary || 'main'); this._tab = 'log'; }
+
+  // createEditable(): an imported tile's editable deployment — the add
+  // route from the work tree (xbind fills the work tree from the version
+  // main runs first), its data empty, live reload attached; confirmed from
+  // the dry run like any add
+  async createEditable() {
+    if (!this._state) await this._load();
+    const s = this._state;
+    if (!s || !this.frame?._ask) return null;
+    const name = editableName((s.deployments || []).map((d) => d.name));
+    const done = await this._run('add', { deployment: name, add: { from: 'work-tree', data: 'empty', attach: true } });
+    if (done) loadImport(s.tile, { force: true }); // the work tree is filled now (`seeded`): the window's chips and code tools follow
+    return done;
   }
 
   async _reassign() {
@@ -535,22 +595,22 @@ export class BxDeployments extends LitElement {
     const s = this._state, o = this._opts(), [op, arg] = String(id).split(/\/(.*)/s), X = this._sel || '';
     if (!s) return false;
     if (HEADER_OPS.has(op)) {
-      const acts = ds.panelHeader(s, o)?.actions || [], a = acts.find((x) => x.id === id) || acts.flatMap((x) => x.items || []).find((x) => x.id === id);
+      const acts = this._head(s, o)?.actions || [], a = acts.find((x) => x.id === id) || acts.flatMap((x) => x.items || []).find((x) => x.id === id);
       const it = a?.items ? a.items[0] : a;
       if (!it?.enabled) return false;
       if (op === 'undo') return this._run('undo', { deployment: this._undo.deployment, checkpoint: this._undo.previous, entry: this._undo });
       return this._run(op, { deployment: it.id.split('/')[1] });
     }
-    if (op === 'add') return ds.control(s, 'add', null, o).enabled ? this._add() : false;
+    if (op === 'add') return !ds.control(s, 'add', null, o).enabled ? false : this._imported && !DI.editables(s).length ? this.createEditable() : this._add();
     if (op === 'follow' || op === 'keep' || op === 'addFor') return this._offer(id);
     if (op === 'confirm') return this._confirmReview();
     if (op === 'rollback' || op === 'diff') {
-      const e = (this._log || []).find((x) => x.checkpoint === arg), row = ds.logRows(s, X, this._log, o).find((x) => x.checkpoint === arg);
+      const e = (this._log || []).find((x) => x.checkpoint === arg), row = this._logRows(s, X, o).find((x) => x.checkpoint === arg);
       if (!e) return false;
       if (op === 'diff') return this._openReview({ op: 'diff', to: X, checkpoint: arg });
       return row?.rollback?.enabled ? this._run('rollback', { deployment: X, checkpoint: arg, entry: e }) : false;
     }
-    const a = ds.panelActions(s, X, o).find((x) => x.id === op);
+    const a = this._acts(s, X, o).find((x) => x.id === op);
     if (!a?.enabled) return false;
     switch (op) {
       case 'deploy': return dep(s, X)?.primary ? this._openReview({ op: 'deploy', to: X }) : this._run('deploy', { deployment: X });
@@ -604,7 +664,8 @@ export class BxDeployments extends LitElement {
   }
 
   _header(s, o) {
-    const h = ds.panelHeader(s, o);
+    const h = this._head(s, o);
+    if (this._imported && !h.text && !h.actions.length && !h.offers?.length && !this._error && !this._said) return nothing;
     return html`<div class="head">
       ${s.record ? html`<div class="sentence">${h.text}</div>` : nothing}
       ${!s.record || !h.actions.length ? nothing : html`<div class="btns">${h.actions.map((a) => this._button(a))}</div>${this._whys(h.actions)}`}
@@ -625,21 +686,29 @@ export class BxDeployments extends LitElement {
     const add = ds.control(s, 'add', null, o);
     return html`<nav class="side" aria-label="Deployments">
       <button class=${'row' + (this._sel === '' ? ' on' : '')} @click=${() => this._select('')}><span class="t">tile-wide</span></button>
-      ${ds.panelRows(s, o).map((r) => html`<button class=${'row' + (this._sel === r.name ? ' on' : '')} @click=${() => this._select(r.name)}>
+      ${DI.rows(ds.panelRows(s, o), this._imported).map((r) => html`<button class=${'row' + (this._sel === r.name ? ' on' : '')} @click=${() => this._select(r.name)}>
         <span class="t"><span class="nm">${r.name}</span>${r.primary ? html`<span class="pill primary">primary</span>` : nothing}${r.protected ? html`<bx-icon name="shield" label="protected"></bx-icon>` : nothing}
           ${r.target ? html`<span class="pill target" title=${ds.TAG.devApiTitle(s, r.name)}>${ds.TAG.devApi}</span>` : nothing}
           ${r.liveReload ? html`<span class="pill lr" title=${ds.TAG.liveReloadTitle(s, r.name)}>${glyphed(ds.TAG.liveReload, ds.TAG.liveReloadIcon)}</span>` : nothing}</span>
-        <span class="m"><span class="mono">${glyphed(r.code, r.icon)}</span> · ${this._status(r.status)}${r.lastDeployFailed ? html` · <span class="bad">last deploy failed</span>` : nothing}</span>
+        <span class="m"><span class=${r.code === DI.WORDS.runsImport ? '' : 'mono'}>${glyphed(r.code, r.icon)}</span> · ${this._status(r.status)}${r.lastDeployFailed ? html` · <span class="bad">last deploy failed</span>` : nothing}</span>
         ${r.data || r.deliveries || r.branch ? html`<span class="m">${r.branch ? html`<bx-icon name="branch"></bx-icon> <span class="mono">${r.branch}</span>${r.data || r.deliveries ? ' · ' : ''}` : nothing}${[r.data, r.deliveries].filter(Boolean).join(' · ')}</span>` : nothing}
       </button>`)}
-      <button class="row add" ?disabled=${!add.enabled || this._busy} title=${add.why || nothing}
-        @click=${() => this._act('add')}><bx-icon name="plus"></bx-icon> Add deployment…</button>
+      ${this._imported && !DI.editables(s).length ? this._editableRow(s, add) : html`<button class="row add" ?disabled=${!add.enabled || this._busy} title=${add.why || nothing}
+        @click=${() => this._act('add')}><bx-icon name="plus"></bx-icon> Add deployment…</button>`}
       ${add.enabled || !add.why ? nothing : html`<div class="why" style="padding:0 8px">${add.why}</div>`}
     </nav>`;
   }
 
+  // an imported tile with no editable deployment: the one way to get one, and what it is
+  _editableRow(s, add) {
+    const v = versionText(this._imp?.import?.current);
+    return html`<button class="row add" data-act="editable" ?disabled=${!add.enabled || this._busy} title=${add.why || nothing}
+        @click=${() => this.createEditable()}><bx-icon name="plus"></bx-icon> ${IW.editable}</button>
+      <div class="edl">${editableParts(v).map((p) => (typeof p === 'string' ? p : html`<span class="mono">${p.mono}</span>`))}</div>`;
+  }
+
   _tileWide(s, o) {
-    const acts = ds.panelActions(s, '', o), rows = ds.edgeRows(s, o), P = s.primary || 'main', c = s.caps;
+    const acts = this._acts(s, '', o), rows = ds.edgeRows(s, o), P = s.primary || 'main', c = s.caps;
     return html`<div class="title">Primary: <span class="mono">${P}</span>${s.protectedPrimary ? html` · <bx-icon name="shield"></bx-icon> protected` : nothing}</div>
       <div class="pane">
         ${c ? html`<div class="muted">${ds.REASON.caps(c, s.tile)}</div>` : nothing}
@@ -674,7 +743,7 @@ export class BxDeployments extends LitElement {
     if (!this._log) return html`<div class="muted">…</div>`;
     return html`<div class="tbl" style="--cols: 110px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 70px 270px">
       <div class="tr hd"><span>code</span><span>how</span><span>result</span><span>who</span><span>feed</span><span></span></div>
-      ${ds.logRows(s, name, this._log, o).map((r) => html`<div class="tr">
+      ${this._logRows(s, name, o).map((r) => html`<div class="tr">
         <span class="mono">${glyphed(r.code, r.icon)}${r.branch ? html`<span class="lbr" title=${`taken on branch ${r.branch}`}><bx-icon name="branch"></bx-icon> ${r.branch}</span>` : nothing}</span><span>${r.how}</span><span class=${r.result.startsWith('failed') ? 'bad' : ''}>${r.result}</span><span>${r.who}</span><span>${r.feed}</span>
         <span class="btns">${r.state ? html`<span class="pill target">${r.state}</span>` : nothing}${r.rollback ? html`
           ${this._button({ id: `rollback/${r.checkpoint}`, ...r.rollback })}${this._button({ id: `diff/${r.checkpoint}`, label: 'diff', enabled: true })}` : nothing}</span>
@@ -706,7 +775,7 @@ export class BxDeployments extends LitElement {
     const r = this._review, names = (s.deployments || []).map((d) => d.name), ok = this._reviewOk();
     const pick = (key) => html`<select aria-label=${key} @change=${(e) => this._openReview({ ...r, [key]: e.target.value, note: '' })}>
       ${names.map((n) => html`<option value=${n} ?selected=${r[key] === n}>${n}</option>`)}</select>`;
-    const label = r.op === 'promote' ? `Promote ${r.from} → ${r.to}…` : `Deploy to ${r.to}`;
+    const label = r.op === 'promote' ? `Promote ${r.from} → ${r.to}…` : r.op === DI.IMPORT_OP ? `Update to ${r.imp?.label || ''}` : `Deploy to ${r.to}`;
     return html`<div class="pane">
         <div class="btns">${r.op === 'promote' ? html`From ${pick('from')} To ${pick('to')}` : nothing}
           <button class="btn" @click=${() => { this._review = null; }}><bx-icon name="chevron-left"></bx-icon>${this._sel}</button></div>
@@ -716,13 +785,13 @@ export class BxDeployments extends LitElement {
           <div class="muted">${ds.diffLine(r.cpFrom, r.cpTo, r.stats)}</div>
           <pre class="diff">${unsafeHTML(diffHTML(r.patch))}</pre>`}
       </div>
-      ${r.op === 'diff' ? nothing : html`<div class="actions"><div class="btns">${this._button({ id: 'confirm', label, ...ok }, () => this._confirmReview())}</div>${this._whys([ok])}</div>`}`;
+      ${r.op === 'diff' || (r.op === DI.IMPORT_OP && !r.imp?.update) ? nothing : html`<div class="actions"><div class="btns">${this._button({ id: 'confirm', label, ...ok }, () => this._confirmReview())}</div>${this._whys([ok])}</div>`}`;
   }
 
   _deployment(s, o) {
     const name = this._sel, d = dep(s, name);
     if (!d) return html`<div class="pane muted">…</div>`;
-    const tabs = TABS.filter(([id]) => id !== 'view' || !d.primary), acts = ds.panelActions(s, name, o);
+    const tabs = TABS.filter(([id]) => id !== 'view' || !d.primary), acts = this._acts(s, name, o);
     const body = this._review ? this._reviewPane(s, o)
       : this._tab === 'logs' ? this._logsTab(s, name)
         : this._tab === 'view' ? this._view(s, name)
@@ -737,9 +806,12 @@ export class BxDeployments extends LitElement {
   render() {
     const s = this._state, o = this._opts();
     if (!s) return html`<div class="pane muted">${this._loaded ? this._loadError : '…'}</div>`;
-    if (!s.record) return html`${this._header(s, o)}${this._zero(s, o)}`;
+    const src = this._imported ? html`<bx-import-source tile=${s.tile} .frame=${this.frame} .deploying=${dep(s, s.primary || 'main')?.status?.deploying || null}
+      @bx-import-diff=${(e) => this._importDiff(e.detail)} @bx-import-log=${() => this._importLog()} @bx-import-detached=${() => this._load()}
+      @bx-import-acted=${() => { if (this._review?.op === DI.IMPORT_OP) this._review = null; }}></bx-import-source>` : nothing;
+    if (!s.record) return html`${src}${this._header(s, o)}${this._zero(s, o)}`;
     const drill = this._drill; // the drill-down applies only while the panel is narrow (@container dbody)
-    return html`${this._header(s, o)}
+    return html`${src}${this._header(s, o)}
       <div class=${'body' + (drill ? ' drill' : '')}>
         ${this._side(s, o)}
         <section class="main">
@@ -757,21 +829,21 @@ export class BxDeployments extends LitElement {
     return {
       get state() { return s(); },
       refresh: () => el._load(),
-      get rows() { return ds.panelRows(s(), o()); },
+      get rows() { return DI.rows(ds.panelRows(s(), o()), el._imported); },
       select(name) { el._select(name); },
       get selected() { return el._sel ?? null; },
       tab(name) { el._tab = name; el._review = null; },
-      get header() { const h = s() && ds.panelHeader(s(), o()); return h ? { text: h.text, actions: h.actions.map((a) => a.id), offers: (h.offers || []).map(plain) } : null; },
+      get header() { const h = s() && el._head(s(), o()); return h ? { text: h.text, actions: h.actions.map((a) => a.id), offers: (h.offers || []).map(plain) } : null; },
       actions() {
-        if (el._review) return [plain({ id: 'confirm', label: el._review.op === 'promote' ? `Promote ${el._review.from} → ${el._review.to}…` : `Deploy to ${el._review.to}`, ...el._reviewOk() })];
-        return ds.panelActions(s(), el._sel || '', o()).map(plain);
+        if (el._review) return [plain({ id: 'confirm', label: el._review.op === 'promote' ? `Promote ${el._review.from} → ${el._review.to}…` : el._review.op === DI.IMPORT_OP ? `Update to ${el._review.imp?.label || ''}` : `Deploy to ${el._review.to}`, ...el._reviewOk() })];
+        return el._acts(s(), el._sel || '', o()).map(plain);
       },
       act: (id) => el._act(id),
       get diff() {
         const r = el._review;
         return r ? { from: r.from ?? null, to: r.to, checkpoint: r.cpTo || null, files: r.stats?.files ?? null, add: r.stats?.add ?? null, del: r.stats?.del ?? null, stale: !!r.stale } : null;
       },
-      get log() { return el._log ? ds.logRows(s(), el._sel, el._log, o()) : null; },
+      get log() { return el._log ? el._logRows(s(), el._sel, o()) : null; },
       get edges() { return ds.edgeRows(s(), o()).map((e) => ({ ...e, values: e.values.map((v) => v.value) })); },
       setEdge: (edge, value) => el._setEdge(edge, value),
       get registrations() { return ds.registrationRows(s(), el._sel, o()).map((r) => ({ ...r, runNow: r.runNow ? { ...r.runNow } : null })); },
@@ -783,6 +855,9 @@ export class BxDeployments extends LitElement {
       text() { return (el.renderRoot?.textContent || '').replace(/\s+/g, ' ').trim(); },
       get error() { return el._error || null; },
       get busy() { return !!el._busy; },
+      get imported() { return el._imported; },
+      createEditable: () => el.createEditable(),
+      source() { return el.renderRoot?.querySelector('bx-import-source')?.testApi?.() ?? null; }, // the Source section (D290)
     };
   }
 }

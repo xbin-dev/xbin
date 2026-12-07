@@ -53,6 +53,7 @@ import { homeRefused } from '/vendor/frame-home.js';
 import { buffersFor } from '/vendor/code-buffers.js';
 import { assistHost, registerInline } from '/vendor/frame-assist.js';
 import { infoFor } from '/vendor/frame-info.js';
+import { importEditable } from '/vendor/frame-import.js';
 
 const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)') : { matches: false };
 const TAB_H = 29; // a pane's tab strip: 28 px and its edge
@@ -330,7 +331,7 @@ function paneTpl(f, r, n) {
       ${n > 1 ? html`<button class="ib" title="close this pane (its tabs move to the pane beside it)" aria-label="close this pane"
         @click=${() => closePane(f, id)}><bx-icon name="minus"></bx-icon></button>` : nothing}
     </div>
-    <div class="pbody">${!a ? launcher(f) : M.isSession(a) ? nothing : view(f, a)}</div>
+    <div class="pbody" @bx-import-editable=${(e) => { e.stopPropagation(); importEditable(f); }}>${!a ? launcher(f) : M.isSession(a) ? nothing : view(f, a)}</div>
   </section>`;
 }
 

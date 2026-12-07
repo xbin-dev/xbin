@@ -26,6 +26,10 @@
  *   { button, values }  — button = the clicked button's value, or null if
  *   dismissed (Escape / backdrop / Cancel). values = { <field name>: value }.
  * The host (shell or tile) removes the element on resolve.
+ *
+ * Children with slot="head" are drawn under the title — the shell's create
+ * dialog puts its tabs there (D290). A spec is all a tile can pass, so a
+ * tile's dialog has none and draws as it always did.
  */
 import { LitElement, html, css, nothing } from 'lit';
 import { scrollCss } from '/vendor/scroll-css.js';
@@ -154,6 +158,7 @@ export class BxDialog extends LitElement {
       <div class="box" role="dialog" aria-modal="true">
         ${this.from ? html`<div class="attrib"><bx-icon name="window"></bx-icon><span class="from">${this.from}</span></div>` : nothing}
         ${s.title ? html`<h3>${s.title}</h3>` : nothing}
+        <slot name="head"></slot>
         ${s.message ? html`<p class="msg">${s.message}</p>` : nothing}
         ${s.error ? html`<p class="err" role="alert"><bx-icon name="error"></bx-icon>${s.error}</p>` : nothing}
         <form @submit=${submit}>

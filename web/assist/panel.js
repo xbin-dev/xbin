@@ -27,7 +27,10 @@
  * what the person decided meanwhile (a closed tab's turn stops after 5 s).
  * New chat keeps the rows of the proposals still waiting. A person the
  * tree says may only read the tile is told so, and the assistant is offered
- * no edit tools (loop.js).
+ * no edit tools (loop.js). An imported tile whose work tree was never
+ * filled (D290: the tree says `readonly: "imported"`) says what its code
+ * is — the source and the version — and offers Create an editable
+ * deployment, which the tile window answers (`bx-import-editable`).
  *
  *   el.focus()                                          // the message box
  *
@@ -49,6 +52,8 @@ import { LLMError } from './stream.js';
 import { AssistView, FILE_WORDS } from './fold.js';
 import { load, save, drop, modelFor, rememberModel } from './store.js';
 import { assistCss } from './panel-css.js';
+import { readonlyParts, WORDS as IW } from '/vendor/import-model.js';
+import { importRow } from '/vendor/import-store.js';
 
 useDiffHighlighter(diffHTML, langFor); // the code panels' highlighter is here already: edits' diffs are coloured at once
 
@@ -86,6 +91,8 @@ class Session {
     this.models = null;   // modelChoices(): {options, value, windowOf}
     this.blocked = null;  // the connector can't serve: refusal() words; hard: nothing can be sent
     this.readOnly = false; // the person may only read the tile: the assistant explains, proposes nothing
+    this.readonlyWhy = ''; // why, in the tree's word: "imported" (D290)
+    this.imp = null;       // an imported tile's {spec, version} (its /components row)
     this.parts = [];      // added with "Add to chat": [{path, selection, lines}]
     this.draft = '';
     this.open = new Map(); // a fold's state: "<k>:<slot>" → open
@@ -97,13 +104,16 @@ class Session {
 
   async loadModels() {
     const conn = this.conn, want = this.asst.model, host = this.asst.host;
-    const [st, ms, canEdit] = await Promise.all([conn.status(), conn.models(),
-      host && typeof host.canEdit === 'function' ? host.canEdit().catch(() => true) : true]);
+    const [st, ms, canEdit, why] = await Promise.all([conn.status(), conn.models(),
+      host && typeof host.canEdit === 'function' ? host.canEdit().catch(() => true) : true,
+      host && typeof host.readonlyWhy === 'function' ? host.readonlyWhy().catch(() => '') : '']);
     const s = st.ok ? st.data || {} : {};
     if (s.configured === false) this.blocked = { ...refusal(new LLMError('xbin_llm_not_configured', '')), hard: true };
     else if (s.enabled === false) this.blocked = { ...refusal(new LLMError('xbin_llm_disabled', '')), hard: true };
     else if (!ms.ok) this.blocked = refusal(ms.error); // a call may still be admitted for this tile: the box stays open
     this.readOnly = canEdit === false;
+    this.readonlyWhy = this.readOnly ? why : '';
+    if (this.readonlyWhy === 'imported') this.imp = await importRow(this.tile).catch(() => null);
     this.unlisted = !ms.ok; // the models' list was refused: read again once a call goes through
     this.models = modelChoices(ms.ok && ms.data && Array.isArray(ms.data.data) ? ms.data.data : [], want);
     this.pick(this.models.value, false);
@@ -333,7 +343,9 @@ export class BxAssist extends LitElement {
       <div class="foot">
         ${this._files()}
         ${this._blockedView()}
-        ${this._s && this._s.readOnly && !this._blocked ? html`<div class="ro" data-readonly><bx-icon name="lock"></bx-icon><span>You can read this tile’s files but not change them, so the assistant explains changes and proposes none.</span></div>` : nothing}
+        ${this._s && this._s.readOnly && !this._blocked ? html`<div class="ro" data-readonly><bx-icon name="lock"></bx-icon><span>${this._s.readonlyWhy === 'imported'
+          ? 'This tile’s code lives in its repository, so the assistant explains changes and proposes none.'
+          : 'You can read this tile’s files but not change them, so the assistant explains changes and proposes none.'}</span></div>` : nothing}
         ${this._partsView()}
         <bx-chat-composer .draft=${this._draft} .fit=${this} ?busy=${running} ?sending=${running} ?disabled=${hard}
           placeholder=${running ? 'The assistant is answering' : 'Ask about this tile’s code, or for a change'} label="Message the assistant"
@@ -347,6 +359,13 @@ export class BxAssist extends LitElement {
 
   _empty() {
     const mac = /Mac|iPhone|iPad/.test((globalThis.navigator && navigator.platform) || '');
+    if (this._s && this._s.readOnly && this._s.readonlyWhy === 'imported') {
+      const words = readonlyParts(this._s.imp).map((p) => (typeof p === 'string' ? p : html`<code>${p.mono}</code>`));
+      return html`<div class="empty" data-readonly="imported"><div class="lead">Ask about this tile’s code.</div>
+        <div>${words}</div>
+        <div>The assistant reads the files and explains them. To change them, make an editable deployment: a copy you change and run beside main.</div>
+        <div><button class="quiet edit" data-act="editable" @click=${() => this.dispatchEvent(new CustomEvent('bx-import-editable', { bubbles: true, composed: true, detail: { component: this.component } }))}>${IW.editable}</button></div></div>`;
+    }
     if (this._s && this._s.readOnly) {
       return html`<div class="empty"><div class="lead">Ask about this tile’s code.</div>
         <div>The assistant reads the tile’s files and explains them.</div></div>`;

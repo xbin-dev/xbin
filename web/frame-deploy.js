@@ -43,6 +43,7 @@ import {
   apiOptions, apiTitle, sessionTarget, targetChange, noTarget, deploymentFrame, keepTargets, shared,
 } from '/vendor/deploy-state.js';
 import * as branch from '/vendor/deploy-branch.js';
+import { importMount, importChipView } from '/vendor/frame-import.js';
 
 export { keepTargets }; // bx-frame's listings keep each tab's target (deploy-state.js)
 
@@ -129,6 +130,7 @@ export function loadDeployIfShown(f) {
 // deployMount(f): a frame connected. The /components summary (the tile's
 // primary is pinned) is what starts a load while the window is closed.
 export function deployMount(f) {
+  importMount(f); // an imported tile's item (D290)
   infoFor(f.src).then((info) => {
     if (info?.path !== f.src || !info.deployments?.pinned || !f.isConnected) return;
     rec(f).pinned = true;
@@ -475,6 +477,7 @@ export function deployTestApi(f) {
     setTarget(i, value) { return f._setApi(i | 0, value); },
     // the Deployments layout's <bx-deployments> test surface, or null while it isn't mounted
     panel() { return f.renderRoot?.querySelector('bx-deployments')?.testApi?.() ?? null; },
+    get importChip() { return importChipView(f); }, // an imported tile's chip (frame-import.js, D290)
     refresh: () => loadDeploy(f),
   };
 }

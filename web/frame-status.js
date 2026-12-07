@@ -26,6 +26,7 @@ import { rememberVM } from '/vendor/frame-launcher.js';
 import { barDeploy, titleChip, targetSelect, targetChoices } from '/vendor/frame-deploy.js';
 import { encryptionWords } from '/vendor/agent-signins.js';
 import { homeChip } from '/vendor/frame-home.js';
+import { importChip, importHidesLive } from '/vendor/frame-import.js';
 
 const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)') : { matches: false };
 
@@ -50,7 +51,7 @@ export function statusBar(f) {
       : html`<span class="who none">no session</span>`}
     ${live ? homeChip(f, cur) : nothing}${live ? encChip(f, cur) : nothing}
     ${f._narrow
-      ? html`${titleChip(f)}<span class="grow"></span>${live ? html`<button class="fold" title="this session's network, tile API, VM and GPU"
+      ? html`${importHidesLive(f) ? nothing : titleChip(f)}<span class="grow"></span>${live ? html`<button class="fold" title="this session's network, tile API, VM and GPU"
           aria-label="session settings" @click=${(e) => openFolded(f, e)}><bx-icon name="settings"></bx-icon><span class="lbl">${summary(f, cur)}</span><bx-icon name="chevron-down"></bx-icon></button>` : nothing}${layerButtons(f, true)}`
       : html`${live ? pickers(f, cur) : nothing}<span class="grow"></span>${layerButtons(f, false)}`}
   </div>`;
@@ -129,10 +130,11 @@ function vmToggle(f, cur, restarts) {
 
 // The tile's persistent terminal layer, shared by its shells and agents:
 // rebuild it on a newer base image (offered when it is outdated), or reset
-// it. The live reload controls come first.
+// it. The import's chip (D290) and the live reload controls come first; an
+// imported tile with no editable deployment has no live reload to show.
 function layerButtons(f, narrow) {
   const cur = f._sessions[f._active];
-  return html`${barDeploy(f)}
+  return html`${importChip(f)}${importHidesLive(f) ? nothing : barDeploy(f)}
     ${cur?.baseOutdated || f._envOld ? html`
       <button class="upgrade" title="a newer base image is installed — rebuild this tile's terminals on it (installed packages are wiped; your files & $HOME are kept)"
               aria-label="base update" @click=${() => f._resetEnv(true)}><bx-icon name="upload"></bx-icon>${narrow ? nothing : html`<span class="lbl">base update</span>`}</button>` : nothing}
@@ -210,6 +212,14 @@ export const statusCss = css`
   .status button.lr, .status button.dentry { color: var(--bx-text, #E9EAF0); }
   .status button.lr.compact { max-width: 12ch; overflow: hidden; text-overflow: ellipsis; }
   .status button:focus-visible { outline-offset: calc(-1 * var(--bx-focus-width, 3px)); box-shadow: none; }
+  /* an imported tile's chip (D290): its glyph, its words, the version in the code face; a state in its status colour */
+  .status button.imp { color: var(--bx-text, #E9EAF0); min-width: 0; flex: 0 1 auto; }
+  .status button.imp .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .status button.imp .ver { font-family: var(--bx-mono, "JetBrains Mono", ui-monospace, monospace); color: var(--bx-muted, #A3A6B6); }
+  .status button.imp bx-icon { color: var(--bx-muted, #A3A6B6); }
+  .status button.imp.info bx-icon { color: var(--bx-info, #A9B4C6); }
+  .status button.imp.warn bx-icon { color: var(--bx-warn, #F2994A); }
+  .status button.imp.danger bx-icon { color: var(--bx-danger, #FF7A7A); }
   /* the session's home (D255): a quiet link when it is the person's own; a chip to change it on a fresh home or a trusted tile */
   .status a.home {
     display: inline-flex; align-items: center; gap: 4px; flex: none; height: 24px; padding: 0 6px;

@@ -136,6 +136,9 @@ export function testApi(f) {
     launcherItems() { return launcherItems(f).map((it) => it.label || it.kind || (it.kind === 'sep' ? '—' : '')); },
     closeTab(i) { f._closeTerm(i | 0); },
     get dialog() { return f._dialog?.spec ?? null; },
+    // the window's open menu (a panel's More, a chip's): its items' words, or null; closeMenu() shuts it
+    get menu() { return f._menu ? { items: (f._menu.items || []).map((i) => ({ label: i.label, disabled: !!i.disabled })) } : null; },
+    closeMenu() { f._menu = null; },
     answerDialog(button, values = {}) { f._dialogDone({ detail: { button, values } }); },
     aboutHome() { return aboutHome(f); }, // the status bar's home chip, clicked (D255)
     // the home question before a session starts (D255): what its sheet says, or null; answerHomeChoice('fresh' | null) —

@@ -321,8 +321,9 @@ async function builds(runs, o, runDir) {
   if (sealed) list.push(['sealed', ['run', './cmd/xbind', 'sealed-build', '--out', 'bin/sealed', '--sdk', 'sdk', '--os', '', '--arch', ''], cg0]);
   // one build at a time per checkout: a second run beside this one waits
   // here rather than writing bin/ under this one's feet
-  const lock = spawn('flock', [path.join(REPO, 'bin', '.ui-harness-build.lock'), '-c', 'echo held; exec cat >/dev/null'], { stdio: ['pipe', 'pipe', 'ignore'] });
+  // (bin/ first: a fresh checkout has none, and flock can't open its lock file there — it exited and the run with it, silently)
   fs.mkdirSync(path.join(REPO, 'bin'), { recursive: true });
+  const lock = spawn('flock', [path.join(REPO, 'bin', '.ui-harness-build.lock'), '-c', 'echo held; exec cat >/dev/null'], { stdio: ['pipe', 'pipe', 'ignore'] });
   await new Promise((res) => lock.stdout.once('data', res));
   const t = Date.now();
   const env = { ...process.env };

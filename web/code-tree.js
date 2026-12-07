@@ -28,6 +28,8 @@ import { buildTree } from '/vendor/bx-code.js';
 import { onEvent } from '/vendor/events-socket.js';
 import { savedEvent, fileDiffs, statusMap, relTime, fmtDate, activitySummary } from '/vendor/code-shared.js';
 import '/vendor/bx-icons.js';
+import { codeLivesUpstream } from '/vendor/import-store.js';
+import { WORDS as IW } from '/vendor/import-model.js';
 
 // codeGet(path): GET /api/xbin/<path> as the signed-in user → {data} or {err}.
 // A raw fetch on purpose: xbin.fetch's frame token would downgrade to an
@@ -281,6 +283,7 @@ export class BxCodeChanges extends LitElement {
     _act: { state: true },      // git/activity, once the section opened
     _actOpen: { state: true },
     _err: { state: true },
+    _upstream: { state: true }, // an imported tile, its work tree never filled: nothing of its own to show (D290)
   };
   static styles = [scrollCss, panelCss, css`
     .commit { display: block; box-sizing: border-box; width: 100%; padding: 6px 8px 6px 10px; border: 0; margin: 0; background: none; text-align: left;
@@ -327,8 +330,10 @@ export class BxCodeChanges extends LitElement {
     const c = this.component;
     if (!c) return;
     const q = encodeURIComponent(c);
-    const [d, l] = await Promise.all([codeGet(`git/diff?component=${q}`), codeGet(`git/log?component=${q}&limit=50`)]);
+    const [d, l, up] = await Promise.all([codeGet(`git/diff?component=${q}`), codeGet(`git/log?component=${q}&limit=50`), codeLivesUpstream(c).catch(() => false)]);
     if (c !== this.component) return;
+    this._upstream = up;
+    if (up) { this._err = ''; this._files = []; return; }
     if (d.err) { this._err = d.err; return; }
     this._err = '';
     this._repo = d.data.repo !== false;
@@ -368,6 +373,7 @@ export class BxCodeChanges extends LitElement {
   }
 
   render() {
+    if (this._upstream) return html`<span class="muted" data-upstream>${IW.nothingHere}</span>`;
     if (this._err) return html`<span class="err"><bx-icon name="error"></bx-icon>${this._err}</span>`;
     if (this._files == null) return html`<span class="muted">loading…</span>`;
     if (!this._repo) return html`<span class="muted">not a git repo</span>`;
