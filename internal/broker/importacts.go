@@ -92,7 +92,7 @@ func importActErr(w http.ResponseWriter, err error) {
 		if !ok {
 			status = http.StatusConflict // pinned, busy, moved, up-to-date, failed, held
 		}
-		importRefusal(w, status, ae.Refusal, ae.Text)
+		importRefusal(w, status, ae.Refusal, ae.Text, actReachMore(ae))
 	case errors.As(err, &rv):
 		importRefusal(w, http.StatusConflict, "review", "This version needs a tile manager's review before it is installed: it "+strings.TrimSuffix(rv.Why, ".")+".")
 	case errors.As(err, &de):

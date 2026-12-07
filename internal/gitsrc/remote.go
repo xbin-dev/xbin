@@ -139,7 +139,7 @@ func (r *Remote) probe(ctx context.Context, c Candidate, patterns []string) (Spl
 		if err == nil {
 			return sp, rf, nil
 		}
-		if errors.Is(err, ErrPrivateHost) {
+		if hostRefused(err) {
 			return Split{}, refs{}, err // the host itself is refused: no longer path fares better
 		}
 		// A host that answers a repository's address with a redirect to

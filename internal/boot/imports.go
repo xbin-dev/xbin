@@ -44,10 +44,13 @@ func (st *State) wireImportService(dp *deployments.Plane, brk *broker.Broker) er
 	// cap where cgroups are on: the cgroup step, which comes after this one
 	// and before anything is served, hands the source its manager (D293).
 	remote.MaxBytes = 2 * checkpoint.DefaultCaps().Bytes
-	// Imports are fetched from public hosts unless the workspace's admin
-	// says otherwise (imports.privateHosts), asked at every run.
+	// Imports are fetched from public hosts, over encrypted transports,
+	// unless the workspace's admin says otherwise (imports.privateHosts,
+	// imports.allowHosts), asked at every run. The broker's older routes
+	// ask the same rule (its ImportSource's Reach, D295).
 	if set := st.settings; set != nil {
 		remote.PrivateHosts = func() bool { return set.ImportDefaults().AllowsPrivateHosts() }
+		remote.AllowHosts = func() []string { return set.ImportDefaults().AllowedHosts() }
 	}
 	// Temporary stages are a look's own, removed when it ends: at a start,
 	// before any route is served, every one is a crash's leftover — swept

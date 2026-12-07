@@ -310,7 +310,7 @@ func (s *Service) installClaimed(ctx context.Context, it deployments.ImportedTil
 			st.Check.Error = "couldn't fetch " + Version(e.Commit, e.Tag) + ": " + why
 			return true
 		})
-		return 0, refuse("unreachable", "%s couldn't be fetched: %s. It is tried again %s.", Version(e.Commit, e.Tag), trimStop(why), inWords(now, next))
+		return 0, refuseUnreachable(err, "%s couldn't be fetched: %s. It is tried again %s.", Version(e.Commit, e.Tag), trimStop(why), inWords(now, next))
 	}
 	if f.Tag == "" {
 		f.Tag = e.Tag

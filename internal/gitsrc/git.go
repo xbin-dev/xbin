@@ -39,6 +39,11 @@ type Remote struct {
 	// aren't public (the workspace setting imports.privateHosts), asked at
 	// every run; nil is no (net.go).
 	PrivateHosts func() bool
+	// AllowHosts is the hosts imports may be fetched from whatever their
+	// addresses, and over http or git:// (the workspace setting
+	// imports.allowHosts, its entries as wssettings.ParseAllowHost writes
+	// them), asked at every run; nil is none (net.go).
+	AllowHosts func() []string
 	// Cgroup, when set and enabled, gives every run that talks to a remote
 	// a cgroup leaf of its own, started straight into it, with a memory
 	// ceiling and a process cap (netMemMax, netPidsMax): what the remote

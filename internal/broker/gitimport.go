@@ -58,21 +58,26 @@ func repoNameFromURL(u string) string {
 }
 
 // remoteGit runs a network git command (ls-remote, clone) confined (D78):
-// on the host network — an import reaches whatever the host can, as before —
-// but in a sandbox that sees only dir (the clone target) and, read-only, the
-// daemon's ~/.ssh (where an ssh import's key lives; ssh reads it from uid
-// 0's home inside). A hostile remote gets no further than the sandbox. dir
-// is the new tile's directory, in root (the workspace root): it may lie in
-// a tile, whose writers replace what is on its path, and is bound without
-// following a link (D257). "" for a command that needs no directory.
-func remoteGit(ctx context.Context, root, dir string, timeout time.Duration, args ...string) (string, error) {
-	return remoteGitCmd(ctx, confine.Cmd{Root: root, Dir: dir, Timeout: timeout}, args...)
+// on the network gitNet chose for the address (D295: the host's network
+// for an allowed host or an ssh one, the relay to public addresses under
+// isolation otherwise) in a sandbox that sees only dir (the clone target)
+// and, on the host's network, read-only, the daemon's ~/.ssh (where an ssh
+// import's key lives; ssh reads it from uid 0's home inside). A hostile
+// remote gets no further than the sandbox. dir is the new tile's directory,
+// in root (the workspace root): it may lie in a tile, whose writers replace
+// what is on its path, and is bound without following a link (D257). ""
+// for a command that needs no directory.
+func remoteGit(ctx context.Context, root, dir string, network confine.Net, timeout time.Duration, args ...string) (string, error) {
+	return remoteGitCmd(ctx, confine.Cmd{Root: root, Dir: dir, Net: network, Timeout: timeout}, args...)
 }
 
-// remoteGitCmd is remoteGit for a run c says more of (its bound).
+// remoteGitCmd is remoteGit for a run c says more of (its bound, its
+// network: none named is the host's).
 func remoteGitCmd(ctx context.Context, c confine.Cmd, args ...string) (string, error) {
-	c.Net = confine.NetHost
-	if home, err := os.UserHomeDir(); err == nil && pathIsDir(filepath.Join(home, ".ssh")) {
+	if c.Net == confine.NetNone {
+		c.Net = confine.NetHost
+	}
+	if home, err := os.UserHomeDir(); err == nil && c.Net == confine.NetHost && pathIsDir(filepath.Join(home, ".ssh")) {
 		c.Binds = append(c.Binds, sandbox.Bind{Src: filepath.Join(home, ".ssh"), Dst: "/root/.ssh", RO: true}) // bind-ok: the daemon's own ~/.ssh
 	}
 	return confine.GitCmd(ctx, c, args...)
@@ -88,8 +93,8 @@ var remoteInfoMax = confine.DefaultMaxOutput
 // them — is never asked for (protocol v2 filters it at the remote), so the
 // answer stays the size of what is shown; past remoteInfoMax all the same,
 // the error (confine.ErrOutputCap).
-func remoteInfo(ctx context.Context, url string) (string, []string, error) {
-	out, err := remoteGitCmd(ctx, confine.Cmd{Timeout: 25 * time.Second, MaxOutput: remoteInfoMax},
+func remoteInfo(ctx context.Context, url string, network confine.Net) (string, []string, error) {
+	out, err := remoteGitCmd(ctx, confine.Cmd{Net: network, Timeout: 25 * time.Second, MaxOutput: remoteInfoMax},
 		"ls-remote", "--symref", "--", url, "HEAD", "refs/tags/*")
 	if err != nil {
 		return "", nil, err
@@ -141,7 +146,12 @@ func (b *Broker) apiGitRemoteInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	defaultBranch, tags, err := remoteInfo(r.Context(), url)
+	network, err := b.gitNet(r.Context(), url) // before anything is dialed (D295)
+	if err != nil {
+		gitHostRefused(w, err)
+		return
+	}
+	defaultBranch, tags, err := remoteInfo(r.Context(), url, network)
 	if errors.Is(err, confine.ErrOutputCap) {
 		server.WriteError(w, http.StatusBadGateway, "the repo lists more tags than can be shown: "+firstLine(err.Error()))
 		return
@@ -193,6 +203,11 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
+	network, err := b.gitNet(r.Context(), url) // before anything is made or dialed (D295)
+	if err != nil {
+		gitHostRefused(w, err)
+		return
+	}
 	dst, tc, ok := b.makeTileAt(w, r, path)
 	if !ok {
 		return
@@ -200,7 +215,7 @@ func (b *Broker) apiGitImport(w http.ResponseWriter, r *http.Request) {
 	defer dst.Close()
 	defer tc.finish()
 	target := filepath.Join(b.Reg.Root, filepath.FromSlash(path)) // git's directory, bound from the workspace root (remoteGit, tileGit: D257)
-	if _, err := remoteGit(r.Context(), b.Reg.Root, target, 5*time.Minute, "clone", "--", url, target); err != nil {
+	if _, err := remoteGit(r.Context(), b.Reg.Root, target, network, 5*time.Minute, "clone", "--", url, target); err != nil {
 		tc.refuse(w, http.StatusBadGateway, "clone failed: "+firstLine(err.Error()))
 		return
 	}

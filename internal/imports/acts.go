@@ -105,7 +105,7 @@ func (s *Service) resolve(ctx context.Context, it deployments.ImportedTile, to s
 	if rec.Follow.Kind == gitsrc.FollowPin {
 		h, err := s.heads(ctx, rec.Source)
 		if err != nil {
-			return Seen{}, false, refuse("unreachable", "%s", sentence(remoteSentence(rec.Source, err)))
+			return Seen{}, false, refuseUnreachable(err, "%s", sentence(remoteSentence(rec.Source, err)))
 		}
 		if len(h.Versions) == 0 {
 			return Seen{}, false, refuse("unknown-version", "%s doesn't publish %s.", rec.Spec, followWords(rec.Follow))
@@ -146,7 +146,7 @@ func (s *Service) resolve(ctx context.Context, it deployments.ImportedTile, to s
 		}
 	}
 	unreachable := func() error {
-		return refuse("unreachable", "%s", sentence(remoteSentence(rec.Source, herr)))
+		return refuseUnreachable(herr, "%s", sentence(remoteSentence(rec.Source, herr)))
 	}
 	if to == "" {
 		if herr != nil {
@@ -341,7 +341,7 @@ func (s *Service) SettingsAs(ctx context.Context, tile, by string, who *auth.Pri
 			if errors.Is(err, gitsrc.ErrNoRef) {
 				return s.item(tile), 0, refuse("unknown-version", "%s publishes no %s.", it.Import.Spec, followWords(*follow))
 			}
-			return s.item(tile), 0, refuse("unreachable", "%s can't follow %s: %s.", tile, followWords(*follow), trimStop(remoteSentence(src, err)))
+			return s.item(tile), 0, refuseUnreachable(err, "%s can't follow %s: %s.", tile, followWords(*follow), trimStop(remoteSentence(src, err)))
 		}
 		if len(h.Versions) == 0 {
 			return s.item(tile), 0, refuse("unknown-version", "%s publishes no %s.", it.Import.Spec, followWords(*follow))
@@ -418,7 +418,7 @@ func (s *Service) Fetch(ctx context.Context, tile, version string) (string, erro
 	}
 	stage, f, err := s.fetch(ctx, tile, it.Import.Source, e.Commit)
 	if err != nil {
-		return "", refuse("unreachable", "%s couldn't be fetched: %s.", Version(e.Commit, e.Tag), trimStop(remoteSentence(it.Import.Source, err)))
+		return "", refuseUnreachable(err, "%s couldn't be fetched: %s.", Version(e.Commit, e.Tag), trimStop(remoteSentence(it.Import.Source, err)))
 	}
 	if f.Tag == "" {
 		f.Tag = e.Tag

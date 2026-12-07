@@ -468,9 +468,10 @@ func allowPrivateHosts(t *testing.T, a dlAPI) {
 	}
 }
 
-// covers D293 — on a real, isolated xbind an import from this machine is
-// refused until an admin allows private hosts, with the sentence that names
-// the setting, and nothing is made.
+// covers D293, D295 — on a real, isolated xbind an import from this machine
+// is refused until an admin allows the host, with the sentence that names
+// the setting and the marker a dialog acts on, and nothing is made; once
+// the admin lists 127.0.0.1 (the one click of the dialog), it goes through.
 func TestImportFromThisServerNeedsTheSetting(t *testing.T) {
 	t.Parallel()
 	d := startIsolatedDaemon(t, isoOpts{})
@@ -480,7 +481,8 @@ func TestImportFromThisServerNeedsTheSetting(t *testing.T) {
 	repo.Commit(t, impFiles("v1"), gittest.Msg("First release"))
 	body := `{"source":"` + repo.URL + `/calendar","path":"apps/local"}`
 	code, out := a.do("POST", "/api/xbin/imports", body)
-	if code != 502 || !strings.Contains(out, "imports.privateHosts") || !strings.Contains(out, "this server itself") {
+	if code != 502 || !strings.Contains(out, "imports.allowHosts") || !strings.Contains(out, "this server itself") ||
+		!strings.Contains(out, `"marker":"private-host"`) || !strings.Contains(out, `"host":"127.0.0.1"`) {
 		t.Fatalf("an import from this machine, private hosts not allowed: %d %s", code, out)
 	}
 	if n := len(srv.Requests()); n != 0 {
@@ -489,8 +491,10 @@ func TestImportFromThisServerNeedsTheSetting(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(d.WS, "apps", "local")); err == nil {
 		t.Error("the refused import left its directory")
 	}
-	allowPrivateHosts(t, a)
+	if code, out := a.do("PUT", "/api/xbin/workspace-settings", `{"imports":{"allowHosts":["127.0.0.1"]}}`); code != 200 {
+		t.Fatalf("allowing imports from 127.0.0.1: %d %s", code, out)
+	}
 	if code, out := a.do("POST", "/api/xbin/imports", body); code != 200 {
-		t.Fatalf("the same import once private hosts are allowed: %d %s", code, out)
+		t.Fatalf("the same import once the host is allowed: %d %s", code, out)
 	}
 }
