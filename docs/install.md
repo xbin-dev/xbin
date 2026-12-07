@@ -29,8 +29,8 @@ No root is needed, but the host must provide:
 | **cgroup v2** (optional) | Per-component memory, pids and CPU **limits**, plus accounting. Under systemd, `Delegate=yes`. |
 | **NVIDIA driver** (optional) | Enables `gpu:*` grants. Components and terminals get GPUs by binding the world-readable `/dev/nvidia*` and the host's driver libraries (rootless, no container toolkit). |
 
-The base rootfs (Go, Node, Python, the agent CLIs and `bx`) is mounted
-read-only under every sandbox and terminal. Release bundles ship it; from
+The base rootfs (Go, Node, Python, git, OpenSSH 10.6, the agent CLIs and
+`bx`) is mounted read-only under every sandbox and terminal. Release bundles ship it; from
 source it is `make rootfs`, built from `docker/rootfs.Dockerfile`.
 
 ## Install

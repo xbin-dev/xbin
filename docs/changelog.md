@@ -319,6 +319,23 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   a tile without deployments. Additive, except the 409 that became a fill
   ([protocol/imports.md](/docs/protocol/imports.md),
   [protocol/deployments.md](/docs/protocol/deployments.md)).
+- **Base image: OpenSSH 10.6p2, for post-quantum ssh keys** (D296). `ssh`,
+  `scp`, `sftp`, `ssh-add`, `ssh-agent`, `ssh-keygen` and `ssh-keyscan` in
+  terminals, agent sessions, backends and the sandboxes xbind runs git in
+  are OpenSSH 10.6p2 (Ubuntu 26.04's own is 10.2p1, and no Ubuntu package
+  has 10.6 yet). It knows the hybrid post-quantum key type
+  `ssh-mldsa44-ed25519` (`ssh-keygen -t mldsa44-ed25519`), which a host
+  accepts only once its own ssh server knows it (none of the big git hosts
+  does yet). It reads the same
+  `/etc/ssh/ssh_config`, and `/usr/bin/ssh` and its siblings lead to the
+  new programs, so git and every `PATH` find 10.6; Ubuntu's copies are
+  kept in `/usr/lib/openssh/distrib/`. Two things Ubuntu's patched build
+  allowed are refused, as upstream OpenSSH refuses them: Debian's own
+  options (`GSSAPIKeyExchange` and its kin: "Bad configuration option"),
+  and a `~/.ssh/config` its group may write ("Bad owner or permissions":
+  `chmod 600 ~/.ssh/config`). Host-based login (`ssh-keysign`) is not
+  included. Terminals and agent sessions pick it up on their next base
+  update.
 
 ## 2026-12-06
 
