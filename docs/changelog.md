@@ -12,6 +12,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-07
 
+- app tunnel: the iroh sidecar is built with `serde_json` 1.0.157
+  (RUSTSEC-2026-0649, a `RawValue` read from a map skipped JSON
+  validation, and RUSTSEC-2026-0650, a deeply nested value could overflow
+  the stack while it was parsed). Nothing else in its lock moved.
+
 - **BREAKING — the Tile Manager's "from git" reaches this server's own
   network only when an admin allows the host** (D295;
   [migration note](/docs/changes/2026-12-07-git-private-hosts.md)). `GET
