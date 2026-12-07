@@ -145,13 +145,15 @@ func (s *Server) setFor(a delegateActor, cs delegation.ChangeSet) delegation.Cha
 			cs.Items[i] = accessForAgent(it)
 		case delegation.KindBuiltinUpdate: // applied, proposed or failed — nothing of the files (D248; changeset_builtin.go)
 			cs.Items[i] = builtinForAgent(it)
+		case delegation.KindTileImport, delegation.KindImportUpdate, delegation.KindImportSettings: // its arguments, unless it could apply it (D291; changeset_import.go)
+			cs.Items[i] = importForAgent(it)
 		}
 	}
 	if s.optedIn(a.user) {
 		return cs
 	}
 	for i, it := range cs.Items {
-		if !it.Admin && !it.NeedsAdmin && it.Blocked == "" || it.Kind == delegation.KindBuiltinUpdate { // (a builtin's update: builtinForAgent said all of it, above)
+		if !it.Admin && !it.NeedsAdmin && it.Blocked == "" || it.Kind == delegation.KindBuiltinUpdate || delegation.ImportKind(it.Kind) { // (a builtin's update, an import's line: said above)
 			continue
 		}
 		red := delegation.ChangeItem{N: it.N, ChangeOp: it.ChangeOp, Why: it.Why, Line: it.Line, Admin: it.Admin, NeedsAdmin: it.NeedsAdmin,
@@ -342,6 +344,7 @@ type planLines struct {
 	plain   bool // no admin of anything: an admin's line is never theirs to apply
 	started []delegation.PlannedStart
 	planned []delegation.PlannedTile
+	imports []string // the tiles earlier tile.import lines make: no later line names them (changeset_import.go)
 	items   []delegation.ChangeItem
 }
 
@@ -357,6 +360,9 @@ func (d *planLines) add(op delegation.ChangeOp, why string) error {
 	}
 	if made != nil {
 		d.planned = append(d.planned, *made)
+		if op.Kind == delegation.KindTileImport {
+			d.imports = append(d.imports, made.Path)
+		}
 	}
 	d.items = append(d.items, it)
 	return nil
@@ -367,6 +373,9 @@ func (d *planLines) add(op delegation.ChangeOp, why string) error {
 func (d *planLines) line(op delegation.ChangeOp, why string) (delegation.ChangeItem, *delegation.PlannedTile, error) {
 	s, person, a, items, plain := d.s, d.person, d.a, d.items, d.plain
 	n := len(items) + 1
+	if importNamed(op, d.imports) != "" {
+		return delegation.ChangeItem{}, nil, fmt.Errorf("line %d (%s): %s", n, op.Kind, delegation.ImportStandsAlone)
+	}
 	pv, err := s.previewLine(person, a, op, d.planned, append(slices.Clone(d.started), startsOf(items, n, false)...)...)
 	if err != nil {
 		return delegation.ChangeItem{}, nil, fmt.Errorf("line %d (%s): %w", n, op.Kind, err)
@@ -390,6 +399,8 @@ func (d *planLines) line(op delegation.ChangeOp, why string) (delegation.ChangeI
 	argsLine := pv.Line
 	if op.Kind == delegation.KindBuiltinUpdate {
 		argsLine = delegation.BuiltinArgsLine(op.Args)
+	} else if delegation.ImportKind(op.Kind) { // (versions a repository published)
+		argsLine = delegation.ImportArgsLine(op.Kind, op.Args)
 	}
 	refused := false
 	if why := cmpOr(s.lineAgentRefusal(a, pv.Tiles), s.createScopeRefusal(a, pv.Creates), s.accessSelfRefusal(person, a, pv, op)); why != "" {

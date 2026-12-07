@@ -28,7 +28,7 @@ import (
 // newerKinds are the line kinds a client must say it knows (approve's
 // knows) before a line of one is applied: those added after the eight
 // every chrome and app since plans knows.
-var newerKinds = []string{delegation.KindAccessSet, delegation.KindBuiltinUpdate}
+var newerKinds = []string{delegation.KindAccessSet, delegation.KindBuiltinUpdate, delegation.KindTileImport, delegation.KindImportUpdate, delegation.KindImportSettings}
 
 // accessForAgent is an access.set line as a person's agent reads it.
 func accessForAgent(it delegation.ChangeItem) delegation.ChangeItem {
@@ -110,6 +110,9 @@ func (s *Server) holdAccessLines(a planAgent, items []delegation.ChangeItem, til
 		line := delegation.AccessArgsLine(it.Args)
 		if it.Kind == delegation.KindBuiltinUpdate && i < len(tiles) && len(tiles[i]) > 0 {
 			t, line = tiles[i][0], delegation.BuiltinArgsLine(it.Args)
+		}
+		if tile := importTileOf(it.ChangeOp); tile != "" { // an imported tile's update or settings (changeset_import.go)
+			t, line = tile, delegation.ImportArgsLine(it.Kind, it.Args)
 		}
 		if t == "" {
 			continue

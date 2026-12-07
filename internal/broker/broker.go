@@ -61,7 +61,9 @@ type Broker struct {
 	tiles      *builtins.Set         // embedded optional tile catalog (nil = none)
 	templates  *builtins.TemplateSet // embedded builtin template catalog (nil = none)
 	updater    *builtins.Updater     // builtin update tracking (nil = none)
-	Users      *users.Store          // human users (nil = single-user/root-only)
+	// importFacts: what an import line reads of imported tiles (importline.go, D291); nil: no import lines
+	importFacts ImportFacts
+	Users       *users.Store // human users (nil = single-user/root-only)
 	// OnPeopleChanged, if set, is called after people, their access or
 	// their orgs changed (usersEvent): boot wires the server's
 	// SweepDelegation.
