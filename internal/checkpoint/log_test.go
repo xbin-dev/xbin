@@ -159,6 +159,99 @@ func TestDeployLog(t *testing.T) {
 	}
 }
 
+// covers D289 — an entry of how import names the version it installed
+// (Ran), in trailers of its own, and reads it back field for field: two
+// versions with the same files are one checkpoint, whose facts name the
+// first of them. An entry without one (an earlier xbind's) reads as none.
+// Only an import entry carries one: AppendLog refuses it on another, with a
+// value it can't keep (a short commit, a line break, a subject past
+// MaxImportSubject); Log drops one written on another how, or one that
+// names no full commit, and keeps the entry.
+func TestDeployLogRan(t *testing.T) {
+	needGit(t)
+	s, _ := testStore(t)
+	ctx := context.Background()
+	src := tile(t, s, "apps/cal", map[string]string{"index.html": "<h1>week</h1>\n"})
+	c := capture(t, s, src, true)
+	commit := func(b byte) string { return strings.Repeat(string(b), 40) }
+
+	v2 := &ImportFacts{Source: "example.com/acme/tiles/calendar", Commit: commit('b'), Folder: "calendar", Tag: "v2.0.0",
+		Subject: "fix: the week view: Xbin-How: deploy", Committed: time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)}
+	v3 := &ImportFacts{Source: "example.com/acme/tiles/calendar", Commit: commit('c')}
+	entries := []LogEntry{
+		{ID: 1, Deployment: "main", How: HowImport, Checkpoint: c.Hash, Feed: FeedImport, By: "user:ana", Result: LogOK}, // an earlier xbind's
+		{ID: 2, Deployment: "main", How: HowImport, Checkpoint: c.Hash, Previous: c.Hash, Feed: FeedImport, By: "xbind", Via: "xbind", Result: LogOK, Ran: v2},
+		{ID: 3, Deployment: "main", How: HowImport, Checkpoint: c.Hash, Previous: c.Hash, Feed: FeedImport, By: "xbind", Result: LogFailed, Error: "swap refused", Ran: v3},
+	}
+	for i := range entries {
+		entries[i].RequestedAt, entries[i].FinishedAt = logAt, logAt.Add(time.Duration(i)*time.Minute)
+		if err := s.AppendLog(ctx, "apps/cal", entries[i]); err != nil {
+			t.Fatalf("append %d: %v", entries[i].ID, err)
+		}
+	}
+	got, _, err := s.Log(ctx, "apps/cal", LogQuery{})
+	if err != nil || len(got) != 3 {
+		t.Fatalf("Log: %+v, %v", got, err)
+	}
+	for i, g := range got {
+		want := entries[len(entries)-1-i]
+		switch {
+		case (g.Ran == nil) != (want.Ran == nil):
+			t.Errorf("entry %d reads back Ran %+v, want %+v", g.ID, g.Ran, want.Ran)
+		case g.Ran != nil && *g.Ran != *want.Ran:
+			t.Errorf("entry %d reads back Ran\n%+v\nwant\n%+v", g.ID, *g.Ran, *want.Ran)
+		}
+	}
+	msg := storeGit(t, s, "apps/cal", "log", "-1", "--format=%B", "refs/xbin/log/main~1")
+	for _, want := range []string{"Xbin-Ran-Source: example.com/acme/tiles/calendar\n", "Xbin-Ran-Commit: " + commit('b') + "\n", "Xbin-Ran-Folder: calendar\n",
+		"Xbin-Ran-Tag: v2.0.0\n", "Xbin-Ran-Subject: fix: the week view: Xbin-How: deploy\n", "Xbin-Ran-Committed: 2026-12-05T10:00:00Z\n", "Xbin-How: import\n"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("the entry lacks %q:\n%s", want, msg)
+		}
+	}
+	if strings.Contains(msg, "Xbin-Import-") {
+		t.Errorf("a log entry carries an import commit's trailers:\n%s", msg)
+	}
+
+	// refusals: nothing reaches git
+	ok := LogEntry{ID: 4, Deployment: "main", How: HowImport, Checkpoint: c.Hash, Feed: FeedImport, By: "xbind", Result: LogOK, FinishedAt: logAt}
+	for name, ran := range map[string]func(e *LogEntry){
+		"another how":      func(e *LogEntry) { e.How, e.Feed = "deploy", FeedWorkTree },
+		"a short commit":   func(e *LogEntry) { e.Ran.Commit = commit('b')[:7] },
+		"no source":        func(e *LogEntry) { e.Ran.Source = "" },
+		"a two-line tag":   func(e *LogEntry) { e.Ran.Tag = "v2\nXbin-Result: ok" },
+		"a folder outside": func(e *LogEntry) { e.Ran.Folder = "../calendar" },
+		"a long subject":   func(e *LogEntry) { e.Ran.Subject = strings.Repeat("a", MaxImportSubject+1) },
+		"a padded subject": func(e *LogEntry) { e.Ran.Subject = " fix" },
+	} {
+		e, f := ok, *v2
+		e.Ran = &f
+		ran(&e)
+		if err := s.AppendLog(ctx, "apps/cal", e); !errors.Is(err, ErrBadLogEntry) {
+			t.Errorf("%s: AppendLog = %v, want ErrBadLogEntry", name, err)
+		}
+	}
+	if got, _, _ := s.Log(ctx, "apps/cal", LogQuery{}); len(got) != 3 {
+		t.Errorf("refused appends changed the log: %d entries", len(got))
+	}
+
+	// what an entry of another how, or a broken one, says is read as nothing
+	head := strings.TrimSpace(storeGit(t, s, "apps/cal", "rev-parse", "refs/xbin/log/main"))
+	for i, m := range []string{
+		"deploy → main: ok\n\nXbin-Deploy-Id: 4\nXbin-Deployment: main\nXbin-How: deploy\nXbin-Checkpoint: " + c.Hash +
+			"\nXbin-Ran-Source: example.com/acme/tiles/calendar\nXbin-Ran-Commit: " + commit('d') + "\nXbin-By: user:ana\nXbin-Result: ok\n",
+		"import → main: ok\n\nXbin-Deploy-Id: 5\nXbin-Deployment: main\nXbin-How: import\nXbin-Checkpoint: " + c.Hash +
+			"\nXbin-Ran-Source: example.com/acme/tiles/calendar\nXbin-Ran-Commit: dddd\nXbin-By: user:ana\nXbin-Result: ok\n",
+	} {
+		head = strings.TrimSpace(storeGit(t, s, "apps/cal", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit-tree", "-p", head, "-m", m, c.Hash))
+		storeGit(t, s, "apps/cal", "update-ref", "refs/xbin/log/main", head)
+		got, _, err := s.Log(ctx, "apps/cal", LogQuery{ID: int64(4 + i)})
+		if err != nil || len(got) != 1 || got[0].Ran != nil {
+			t.Errorf("entry %d reads as %+v (%v), want it with no version", 4+i, got, err)
+		}
+	}
+}
+
 // covers T1 D119g — the deploy log's writes and reads are confined store runs
 // (L17): every run goes through the Store's run hook as a store script, git
 // only through the hardened prefix with the store as its repository and the

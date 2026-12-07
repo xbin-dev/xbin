@@ -52,6 +52,14 @@ type LogEntry struct {
 	// checkpoint (D131); "" when it captured none, or on no branch. An older
 	// xbind leaves the Xbin-Branch trailer unread.
 	Branch string
+	// Ran is the version of an imported tile's source that this entry of how
+	// import installed (D289), in Xbin-Ran-* trailers: the attempt's own.
+	// The checkpoint's facts are the first version recorded with its tree,
+	// which every version with the same files shares. nil on an entry of any
+	// other how — AppendLog refuses one, Log drops one — and on one an
+	// earlier xbind wrote. An xbind that predates it leaves the trailers
+	// unread: parseLog skips a key it doesn't know.
+	Ran *ImportFacts
 }
 
 // The results a finished attempt has.
@@ -130,7 +138,33 @@ func (e *LogEntry) check() error {
 			return bad(fmt.Sprintf("%s %q is not a single-line value", name, v))
 		}
 	}
+	if e.Ran != nil {
+		if why := ranProblem(e.How, e.Ran); why != "" {
+			return bad(why)
+		}
+	}
 	return nil
+}
+
+// ranProblem says why f can't be the version an entry of how installed;
+// "" when it can. A checkpoint's facts are bounded the same way
+// (ImportRequest.check).
+func ranProblem(how string, f *ImportFacts) string {
+	switch {
+	case how != HowImport:
+		return fmt.Sprintf("an entry of how %s installs no version of an import", how)
+	case !fullID(f.Commit):
+		return fmt.Sprintf("the version's commit %q is not a full commit id", f.Commit)
+	case f.Source == "" || len(f.Source) > 2048 || !trailerValueOK(f.Source):
+		return "the version's source isn't a single line of at most 2048 bytes"
+	case f.Folder != "" && (!cleanRel(f.Folder) || !trailerValueOK(f.Folder)):
+		return fmt.Sprintf("the version's folder %q", f.Folder)
+	case len(f.Tag) > 256 || !trailerValueOK(f.Tag):
+		return fmt.Sprintf("the version's tag %q", f.Tag)
+	case len(f.Subject) > MaxImportSubject || !trailerValueOK(f.Subject):
+		return fmt.Sprintf("the version's subject isn't a single line of at most %d bytes", MaxImportSubject)
+	}
+	return ""
 }
 
 // trailerValueOK reports whether v can be a trailer value that reads back
@@ -180,6 +214,16 @@ func logMessage(e LogEntry) string {
 	opt("Previous", e.Previous)
 	opt("Feed", e.Feed)
 	opt("Branch", e.Branch)
+	if f := e.Ran; f != nil { // names of their own: Xbin-Import-* mark import commits, which bx import upstream looks for
+		tr("Ran-Source", f.Source)
+		tr("Ran-Commit", f.Commit)
+		opt("Ran-Folder", f.Folder)
+		opt("Ran-Tag", f.Tag)
+		opt("Ran-Subject", f.Subject)
+		if !f.Committed.IsZero() {
+			tr("Ran-Committed", f.Committed.UTC().Format(time.RFC3339))
+		}
+	}
 	tr("Follows-Work-Tree", strconv.FormatBool(e.FollowsWorkTree))
 	tr("By", e.By)
 	opt("Via", e.Via)
@@ -347,7 +391,7 @@ func parseLog(out []byte) []LogEntry {
 		if !ok {
 			continue
 		}
-		e := LogEntry{}
+		e, ran := LogEntry{}, ImportFacts{}
 		if sec, err := strconv.ParseInt(f[1], 10, 64); err == nil {
 			e.FinishedAt = time.Unix(sec, 0).UTC()
 		}
@@ -396,11 +440,28 @@ func parseLog(out []byte) []LogEntry {
 				e.Result = v
 			case "Error":
 				e.Error = v
+			case "Ran-Source":
+				ran.Source = v
+			case "Ran-Commit":
+				ran.Commit = v
+			case "Ran-Folder":
+				ran.Folder = v
+			case "Ran-Tag":
+				ran.Tag = v
+			case "Ran-Subject":
+				ran.Subject = v
+			case "Ran-Committed":
+				if t, err := time.Parse(time.RFC3339, v); err == nil {
+					ran.Committed = t.UTC()
+				}
 			}
 		}
 		if e.ID <= 0 || e.Deployment != ref || !howOK(e.How) || e.Result == "" ||
 			e.Checkpoint != "" && (!fullID(e.Checkpoint) || e.Checkpoint != f[2]) || e.Previous != "" && !fullID(e.Previous) {
 			continue
+		}
+		if ran != (ImportFacts{}) && ranProblem(e.How, &ran) == "" { // an entry of another how, or a version it can't name, keeps none
+			e.Ran = &ran
 		}
 		entries = append(entries, e)
 	}

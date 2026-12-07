@@ -61,14 +61,24 @@ func ImportVersionRef(commit string) string { return importVersions + commit }
 // MaxImportSubject bounds the subject kept with an import checkpoint, in bytes.
 const MaxImportSubject = 200
 
-// ImportFacts are what an import checkpoint was recorded from.
+// ImportFacts are what an import checkpoint was recorded from, and the
+// version a deploy-log entry of how import installed (LogEntry.Ran). The
+// deployments plane's journal keeps them as JSON.
 type ImportFacts struct {
-	Source    string    // the source's canonical spec, as people read it: github.com/acme/tiles/calendar
-	Commit    string    // the upstream commit, its full id
-	Folder    string    // the tile's folder in the repository, slash-separated; "" is its root
-	Tag       string    // the version tag that names the commit, when one does
-	Subject   string    // the first line of the commit's message, at most MaxImportSubject bytes
-	Committed time.Time // the commit's own committer date, its author's word; zero when unknown
+	Source    string    `json:"source"`             // the source's canonical spec, as people read it: github.com/acme/tiles/calendar
+	Commit    string    `json:"commit"`             // the upstream commit, its full id
+	Folder    string    `json:"folder,omitempty"`   // the tile's folder in the repository, slash-separated; "" is its root
+	Tag       string    `json:"tag,omitempty"`      // the version tag that names the commit, when one does
+	Subject   string    `json:"subject,omitempty"`  // the first line of the commit's message, at most MaxImportSubject bytes
+	Committed time.Time `json:"committed,omitzero"` // the commit's own committer date, its author's word; zero when unknown
+}
+
+// Kept is f as a checkpoint and a deploy-log entry keep it: the subject's
+// first line, bounded (subjectLine), the date to the second in UTC.
+func (f ImportFacts) Kept() ImportFacts {
+	f.Subject = subjectLine(f.Subject)
+	f.Committed = f.Committed.UTC().Truncate(time.Second)
+	return f
 }
 
 func (f *ImportFacts) clone() *ImportFacts {
@@ -161,8 +171,7 @@ func (r *ImportRequest) check(root string) error {
 	if fi, err := os.Lstat(stage); err != nil || !fi.IsDir() {
 		return bad("the stage is not a directory")
 	}
-	r.Subject = subjectLine(r.Subject)
-	r.Committed = r.Committed.UTC().Truncate(time.Second)
+	r.ImportFacts = r.ImportFacts.Kept()
 	return nil
 }
 
