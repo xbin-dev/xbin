@@ -46,6 +46,9 @@ func TestServiceSignInVaultSealed(t *testing.T) {
 	if it.State.Check.Failures != 0 {
 		t.Errorf("a sealed vault counted as checks that failed: %+v", it.State.Check)
 	}
+	if sg := it.State.Check.SignIn; sg == nil || !sg.Unavailable {
+		t.Errorf("the check's sign-in word while the vault is sealed: %+v (want unavailable)", sg)
+	}
 	if a, ok := r.note.AlertOf("apps/a"); ok {
 		t.Errorf("an alert for a sealed vault: %+v", a)
 	}
@@ -72,6 +75,9 @@ func TestServiceSignInVaultSealed(t *testing.T) {
 	if it.State.Fetch != nil || len(installed(r.plane, true)) != 1 {
 		t.Fatalf("after the vault opened: fetch %+v, %d installs", it.State.Fetch, len(installed(r.plane, true)))
 	}
+	if it.State.Check.SignIn != nil {
+		t.Errorf("a check that went through kept the sign-in word: %+v", it.State.Check.SignIn)
+	}
 	for _, c := range r.remote.Calls("") {
 		if c.Scope.Tile != "apps/a" {
 			t.Errorf("a %s run for apps/a went out as %+v", c.Op, c.Scope)
@@ -81,5 +87,39 @@ func TestServiceSignInVaultSealed(t *testing.T) {
 	defer mu.Unlock()
 	if len(pq) == 0 || pq[0] != "apps/a "+calURL {
 		t.Errorf("the daily check didn't ask about the sign-in's host: %v", pq)
+	}
+}
+
+// covers D296 — a failed check says, beside its sentence, what a sign-in
+// would mend (state.check.signin): one could open the repository, or the
+// host refused the one sent (named by its metadata, never a secret); a
+// check that goes through drops it.
+func TestServiceCheckSaysSignIn(t *testing.T) {
+	r := newRig(t)
+	r.addBranch("apps/a", calURL, deployments.ImportPolicy{}, 0)
+	r.remote.Commit(calURL, "main", "c1")
+	need := &gitsrc.NeedsSignIn{Host: "example.com", Prefix: "acme/cal", Kinds: []string{"token"}}
+	r.remote.Fail(calURL, &gitsrc.Error{Kind: gitsrc.ErrUnreachable, Msg: "https://example.com/acme/cal can't be read.", NeedsSignIn: need})
+	r.start()
+	it, _, err := r.svc.Check(context.Background(), "apps/a", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sg := it.State.Check.SignIn
+	if sg == nil || sg.Needs == nil || sg.Needs.Host != "example.com" || sg.Needs.Kinds[0] != "token" || sg.Refused != nil || sg.HostKey || sg.Unavailable {
+		t.Fatalf("a check a sign-in would open: %+v", sg)
+	}
+	ref := &gitsrc.Ref{ID: "sg_0123456789ab", Kind: "token", Scope: "tile", Host: "example.com", Username: "ana"}
+	r.remote.Fail(calURL, &gitsrc.Error{Kind: gitsrc.ErrUnreachable, Msg: "example.com refused the token sign-in of ana.", NeedsSignIn: need, SignIn: ref})
+	r.clk.Advance(time.Minute) // (past the window a check's answer is shared in)
+	it, _, _ = r.svc.Check(context.Background(), "apps/a", true)
+	if sg := it.State.Check.SignIn; sg == nil || sg.Refused == nil || *sg.Refused != *ref {
+		t.Fatalf("a check whose sign-in the host refused: %+v", sg)
+	}
+	r.remote.Fail(calURL, nil)
+	r.clk.Advance(time.Minute)
+	it, _, _ = r.svc.Check(context.Background(), "apps/a", true)
+	if it.State.Check.SignIn != nil || it.State.Check.Error != "" {
+		t.Fatalf("a check that went through: %+v", it.State.Check)
 	}
 }

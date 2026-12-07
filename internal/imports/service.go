@@ -709,6 +709,7 @@ func (s *Service) signInWaits(it deployments.ImportedTile, why string) time.Time
 			st.Fetch = f
 		}
 		f.Next, f.Error = next, why
+		st.Check.SignIn = &SignInSaid{Unavailable: true} // the Source section's sentence (D296), whichever run met it
 		return true
 	})
 	return next

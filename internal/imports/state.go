@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/fsutil"
+	"github.com/xbin-dev/xbin/internal/gitsrc"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -86,6 +87,38 @@ type Check struct {
 	// NewerTags: for an import pinned to a version tag, the version tags
 	// above it, newest first, as a person's check last saw them.
 	NewerTags []string `json:"newerTags,omitempty"`
+	// SignIn is what the last failed check says of sign-ins (D296), so the
+	// tile's Source section and the workspace agent offer the act that
+	// mends it without reading Error: nil when it says nothing of them.
+	SignIn *SignInSaid `json:"signin,omitempty"`
+}
+
+// SignInSaid is a failed check's word on sign-ins: a sign-in could open
+// the repository (Needs), the host refused the one sent (Refused, named by
+// its metadata, never its secret), the ssh host's key isn't one it trusts
+// (HostKey), or the one it has can't be used now — the vault is sealed
+// (Unavailable).
+type SignInSaid struct {
+	Needs       *gitsrc.NeedsSignIn `json:"needs,omitempty"`
+	Refused     *gitsrc.Ref         `json:"refused,omitempty"`
+	HostKey     bool                `json:"hostKey,omitempty"`
+	Unavailable bool                `json:"unavailable,omitempty"`
+}
+
+// signInSaid is err's word on sign-ins; nil when it says nothing of them.
+func signInSaid(err error) *SignInSaid {
+	if err == nil {
+		return nil
+	}
+	out := &SignInSaid{Unavailable: errors.Is(err, gitsrc.ErrSignInUnavailable)}
+	var ge *gitsrc.Error
+	if errors.As(err, &ge) {
+		out.Needs, out.Refused, out.HostKey = ge.NeedsSignIn, ge.SignIn, ge.HostKey
+	}
+	if out.Needs == nil && out.Refused == nil && !out.HostKey && !out.Unavailable {
+		return nil
+	}
+	return out
 }
 
 // Fetch is fetching the import's versions gone wrong (D293): a version
