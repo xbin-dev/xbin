@@ -1915,9 +1915,11 @@ POST   /delegate/changesets/<id>/approve
                                  import.update, import.settings,
                                  import.attach, import.detach — that
                                  this client shows
-                                 for what they are: a chosen line of one
-                                 not named is 409 {error, kinds}, nothing
-                                 applied) →
+                                 for what they are, and "notes" when it
+                                 shows a line's notes: a chosen line of
+                                 a kind not named, or one that carries
+                                 notes without "notes", is 409 {error,
+                                 kinds}, nothing applied) →
                                  the set with each
                                  item's result. items is required and
                                  not empty: no body, null and [] apply
@@ -1996,8 +1998,12 @@ A change set:
 - `notes` (D294) are xbind's too, in a warning's form (`TAG: text`) — an
   import line's `CODE: …`: show them on the line, where a warning goes,
   as a note. **A warning starts its line unticked; a note doesn't.** A
-  client that doesn't read `notes` shows the line without them (ticked,
-  as a line with no warning is).
+  client applies a chosen line that carries notes only when its approve
+  says `knows: ["notes", …]` (the review of 2026-12-07): one that knows
+  the kinds and not the notes would show it ticked with no sentence at
+  all, so its Apply is 409 and nothing is applied. A client that knows
+  neither (an older one) shows the line as a kind it doesn't know, and
+  never applies it.
 - `blocked` is the handler's refusal: that item can't be applied.
 - At approve, each chosen item is checked again. `result`: `applied`;
   `failed` (`error`: the handler's words); `stale` — the state, or
@@ -2262,8 +2268,16 @@ The lines:
   ref, `…@main@x`; a name inside the path) is blocked. Where only the host
   can tell where the repository ends (more path than owner/repo on an
   unknown host, no `.git` or `//`), the line shows the whole path and its
-  effects say that xbin finds it when the line is applied, asking that
-  host. A browser address's ref is its first segment after `tree/`. A version-tag-shaped ref (`v1.2.0`, `calendar-v1.2.0`) or
+  effects say that xbin asks that host where the repository is when the
+  line is applied — and that the host may hand it to another address, and
+  then nothing is made: the person imports it from Create a new tile,
+  Import from git, where they see where it comes from. **Applied exact**
+  (`POST /imports {…, exact: true}`, and `/imports/attach`'s dry run and
+  act alike for an `import.attach` line): the look-up must end on the
+  repository the line showed — a repository that moved since (a
+  redirect), or a host's go-import page naming a repository on another
+  host, fails the line (409 `elsewhere`, nothing made) with a sentence
+  that sends the person to that dialog. A browser address's ref is its first segment after `tree/`. A version-tag-shaped ref (`v1.2.0`, `calendar-v1.2.0`) or
   7–40 hex digits reads as a pin, any other name as a branch: the call
   names the follow, and the route refuses one the repository doesn't
   bear out (a branch that is a tag there), rather than follow something

@@ -563,7 +563,7 @@ func imCall(method, path string, body any, old string) ([]byte, error) {
 		switch r.Refusal {
 		case "up-to-date":
 			e.code = 0
-		case "moved", "busy", "pinned", "unknown-version", "review", "imported", "held":
+		case "moved", "busy", "pinned", "unknown-version", "review", "imported", "held", "repository-moved", "not-moved", "elsewhere":
 			e.code = exitRefused
 		}
 	}

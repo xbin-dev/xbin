@@ -71,10 +71,19 @@ Other addresses are read too:
   short one xbind answers.
 - `ssh://…`, `git@host:owner/repo.git` and `http://…` stay as typed, the
   folder after `.git/` or after `//`
-  (`git@example.com:x/repo.git//tiles/calendar`);
+  (`git@example.com:x/repo.git//tiles/calendar`); so does an `https://`
+  address of a host whose name has no dot (`https://gitserver/team/tiles.git`:
+  `gitserver/team/tiles` would name no host), and that address is its
+  source. An `@` that names nothing (a trailing `@`) is refused;
 - the address of a folder as a browser shows it on a known host:
   `https://github.com/acme/tiles/tree/main/calendar` — xbind finds the
   branch and the folder in it.
+
+**Import imports what the card shows.** The dialog sends the version its
+look-up showed; if the repository names another one by the time you click
+Import (a release in between), nothing is made: the dialog looks again by
+itself, says the repository changed since, and shows what it names now —
+click Import once more. `bx import` does the same, asking again.
 
 **Where the repository ends.** On github.com, codeberg.org and
 bitbucket.org a repository is always `owner/repo`, and the rest of the path
@@ -95,29 +104,72 @@ xbind's own request: at most 1 MiB of it is read, for at most 10 seconds,
 with no cookie and no credential; its redirects (at most 5) are followed
 over https only and to hosts imports may reach ([Which
 hosts](#which-hosts)). A page that names a repository on a host imports
-may not reach is refused for that: `The page at
-https://go.acme.dev/tiles/calendar names its repository at
-https://10.0.0.5/tiles.git, which is not a host imports may reach. …`
+may not reach is refused for that, and the sentence says the page named
+it: `The page at https://go.acme.dev/tiles/calendar names its repository at
+https://10.0.0.5/tiles.git, which is inside this server's network: xbind
+doesn't go there. A workspace admin who trusts 10.0.0.5 can add it to the
+hosts imports may reach, in the admin console, and look again.` There is
+no one-click "Allow imports from …" under it: that button is offered only
+for a host you typed, never one a page or a redirect named (the answer's
+marker is `named-host`).
 
 **A repository that moved.** A host answers git with a redirect for a
 renamed repository (GitHub does, as long as nobody takes the old name), or
-to put `.git` on its address (GitLab does). git follows none; xbind
-follows it itself, hop by hop: it asks what git asked
-(`<address>/info/refs?service=git-upload-pack`), reads the answer's status
-and `Location` alone — never its body — and goes on to the address in
-front of `/info/refs`. At most 5 hops, each over https (an `http://`
-address of a host an admin allows may stay `http://` on that host), each
-to a host imports may reach, none twice. Then git runs on the address it
-ends at, its own redirects still off. The import keeps the address you
-typed, its daily check goes on working, and the tile's Source section, `bx
-import status` and the look-up say where it answers now: `The repository
-answers at https://github.com/acme/tiles-2 now.` (type that address to
-follow it there for good). A redirect that only puts `.git` on the address,
-on the same host, is the same repository: the source is recorded with
-`.git`, and nothing is said. One that can't be followed says why:
+to put `.git` on its address (GitLab does). git follows none. xbind
+follows a redirect to look, never to install unseen, and an import never
+keeps an address that redirects: the old name of a renamed repository can
+be registered by anyone, and whoever does would feed the tile their code.
+
+- **Looking a source up** — the create dialog, Follow a git repository…,
+  `bx import`, `bx import attach`: xbind follows the redirect itself, hop by
+  hop. It asks what git asked (`<address>/info/refs?service=git-upload-pack`),
+  reads the answer's status and `Location` alone — never its body — and
+  goes on to the address in front of `/info/refs`: at most 5 hops, each over
+  https (an `http://` address of a host an admin allows may stay `http://`
+  on that host), each to a host imports may reach, none twice. The look-up
+  shows where the repository is — under Repository: `github.com/acme/tiles
+  answers at github.com/acme/tiles-2 now.` — and the import records that
+  address, not the one you typed. One look-up makes at most 12 requests of
+  xbind's own and takes at most 90 seconds, whatever the host redirects:
+  past that, `<host> answers with too many redirects or too slowly: …`.
+- **An imported tile whose address starts to redirect** (found by a daily
+  check, Check for updates, an update or a change of what it follows):
+  nothing is installed from it, and nothing is fetched or asked at the
+  address it leads to. Its managers are told once (an alert and a push, as
+  for an update that waits for a review), and its Source section shows: `The
+  repository moved: github.com/acme/tiles answers at github.com/acme/tiles-2
+  now. Updates wait until you follow it there.` with one button, **Follow it
+  there**. Checks go on and keep that address current; they see no version
+  as one to install, and no version's wait starts. Update now is refused
+  until then.
+- **Follow it there** (`bx import moved <tile>`): xbind follows the chain
+  again — it must end where you looked, or it says where it ends now and
+  you look again — checks that the new address answers, and the tile
+  follows it: its source is the new address; what it follows, its update
+  settings, a hold and its history stay, and a roll back still reaches the
+  versions it ran at the old address. It is checked at once, and a newer
+  version installs as its settings say. A sign-in the tile had for the old
+  host is removed when the new address is on another host (a sign-in is
+  never sent to another host); make one for the new host if the repository
+  is private.
+- **The old address answers by itself again** while nobody followed the
+  move: someone else may hold that name now. It stays held, with its own
+  sentence — `github.com/acme/tiles redirected to github.com/acme/tiles-2
+  since 4 December 2026 and now answers by itself again: someone else may
+  hold that name now. Look at the repository before updates resume.` — and
+  two buttons: **Follow github.com/acme/tiles-2**, and **Stay with
+  github.com/acme/tiles** (`bx import moved <tile> --stay`), which keeps the
+  old address and lets updates resume from what it publishes now (their
+  waits start then).
+
+A redirect that only puts `.git` on the address, on the same host, is the
+same repository by its other name: it is followed, the source is recorded
+with `.git`, and nothing is said. One that can't be followed says why:
 `https://github.com/acme/old answers with a redirect xbind doesn't follow:
 it leads on more than 5 times. The repository has moved, or this isn't its
-git address: type the address it has now.`
+git address: type the address it has now.` A host named by a redirect is
+said only when it reads as a host name; anything else is "an address that
+isn't a host name".
 
 **Refused**, each with its own sentence: an address with a password or a
 token in it; a path on this machine, `file://`, `ext::`, `fd::`; a folder
@@ -663,13 +715,18 @@ host:
   key was given to — an admin's provisioning — and is refused only when its
   host is the server itself.
 - git follows no redirect. xbind follows a moved repository's itself, each
-  hop under the same rule — a hop into this server's network is refused
-  as a source there is (`<address> answers with a redirect to another
-  address, and xbind doesn't follow it there. 10.0.0.5 is inside this
-  server's own network. …`) — and so does a `go-get` page's
+  hop under the same rule — a hop into this server's network is refused,
+  saying the redirect named it (`<address> redirects to 10.0.0.5, which is
+  inside this server's network: xbind doesn't go there. …`, marker
+  `named-host`: no one-click allow) — and so does a `go-get` page's
   ([Importing one](#importing-one)). Both are xbind's own requests: every
   connection is judged before it is made and again at the address the
-  socket connects to.
+  socket connects to. "Public" is one test for xbind's own requests and
+  every run's host, the strictest xbind has: besides loopback, private,
+  link-local and carrier-grade NAT ranges, the forms that carry or route to
+  an IPv4 address (NAT64, 6to4, Teredo, IPv4-compatible), the old
+  site-local range, and the reserved, benchmarking and documentation ranges
+  are not public.
 - what the far end says is not shown: a server's own message (git prints
   it as `remote: …`) is left out of every sentence and every record.
 

@@ -385,6 +385,7 @@ var delegateClasses = map[string]delegateRow{
 	"POST /imports/fetch":    dNever(neverCode),
 	"POST /imports/settings": dNever(neverCode),
 	"POST /imports/detach":   dNever(neverCode),
+	"POST /imports/moved":    dNever(neverCode), // a moved repository is followed by a person, having looked (the review of 2026-12-07)
 	"POST /builtins/import":  dNever(neverCode),
 	"POST /builtins/update":  dNever(neverCode),
 	"POST /code/prs":         dNever(neverCode),

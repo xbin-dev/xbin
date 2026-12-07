@@ -238,6 +238,7 @@ var routeClasses = map[string]RouteClass{
 	"POST /imports/fetch":    PrimaryOnly,
 	"POST /imports/settings": PrimaryOnly,
 	"POST /imports/detach":   PrimaryOnly,
+	"POST /imports/moved":    PrimaryOnly, // Follow it there, or stay (the review of 2026-12-07)
 	"POST /templates/new":    PrimaryOnly,
 	"POST /builtins/import":  PrimaryOnly,
 	"POST /builtins/update":  PrimaryOnly,

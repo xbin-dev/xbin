@@ -396,6 +396,7 @@ var sealedRules = map[string]SealedRule{
 	"POST /imports/fetch":                  {Class: SealedRefused, Body: []string{"tile"}, What: "it isn't imported: its code is the xbin release's"},
 	"POST /imports/settings":               {Class: SealedRefused, Body: []string{"tile"}, What: "it isn't imported: its code is the xbin release's"},
 	"POST /imports/detach":                 {Class: SealedRefused, Body: []string{"tile"}, What: "it isn't imported: its code is the xbin release's"},
+	"POST /imports/moved":                  {Class: SealedRefused, Body: []string{"tile"}, What: "it isn't imported: its code is the xbin release's"},
 	"POST /go-build-versions/dismiss":      {Class: SealedRefused, Body: []string{"tile"}, What: "it is built by the xbin release"},
 	"POST /grants":                         {Class: SealedRefused, Body: []string{"from", "target"}, What: "its grants are fixed by the xbin release, and nothing is granted a call into it or its resources"},
 	"POST /owner":                          {Class: SealedRefused, Body: []string{"tile"}, What: "it has no owner: workspace admins manage it"},

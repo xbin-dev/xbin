@@ -240,6 +240,7 @@ func TestImportRoutesWhoMay(t *testing.T) {
 		"fetch":    {"POST", "/imports/fetch", `{"tile":"` + tile + `","commit":"0123456"}`},
 		"settings": {"POST", "/imports/settings", `{"tile":"` + tile + `","policy":{"mode":"","wait":""}}`},
 		"detach":   {"POST", "/imports/detach", `{"tile":"` + tile + `"}`},
+		"moved":    {"POST", "/imports/moved", `{"tile":"` + tile + `","to":"example.com/elsewhere"}`}, // (it didn't move: 409 not-moved past the gate)
 		"resolve":  {"GET", "/imports/resolve?source=" + x.source("mail"), ""},
 		"import":   {"POST", "/imports", `{"source":"` + x.source("mail") + `","path":"apps/imp2","dryRun":true}`},
 		"attach":   {"POST", "/imports/attach", `{"tile":"` + plain + `","source":"` + x.source("mail") + `","dryRun":true}`},
@@ -256,6 +257,7 @@ func TestImportRoutesWhoMay(t *testing.T) {
 		"fetch":    "admin owner admin-frame",
 		"settings": "admin owner admin-frame",
 		"detach":   "admin owner admin-frame",
+		"moved":    "admin owner admin-frame",
 		// whoever may create a tile: a person who can own one, an admin, a tile that manages the workspace's tiles
 		"resolve": everyone + " admin-frame writer-frame",
 		"import":  everyone + " admin-frame writer-frame",
@@ -345,6 +347,7 @@ func TestImportRoutesWhoMay(t *testing.T) {
 		{"POST", "/imports/fetch", `{"tile":"%s","commit":"0123456"}`},
 		{"POST", "/imports/settings", `{"tile":"%s","hold":true}`},
 		{"POST", "/imports/detach", `{"tile":"%s"}`},
+		{"POST", "/imports/moved", `{"tile":"%s","to":"example.com/elsewhere"}`},
 		{"POST", "/imports/attach", `{"tile":"%s","source":"` + x.source("mail") + `"}`},
 	}
 	for _, id := range []string{"stranger", "org-admin", "other-tile", "writer-frame"} {
@@ -378,6 +381,7 @@ func TestImportRoutesWhoMay(t *testing.T) {
 			{"POST", "/imports/update", `{"tile":` + string(q) + `}`},
 			{"POST", "/imports/check", `{"tile":` + string(q) + `}`},
 			{"POST", "/imports/detach", `{"tile":` + string(q) + `}`},
+			{"POST", "/imports/moved", `{"tile":` + string(q) + `,"stay":true}`},
 		} {
 			before := snapshot()
 			if code, body := call("stranger", a.method, a.path, a.body); code < 400 || code >= 500 || snapshot() != before {
