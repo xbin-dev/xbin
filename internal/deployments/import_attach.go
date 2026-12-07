@@ -147,6 +147,13 @@ func (x *attaches) attempt(tile string, id int64) *attempt {
 	return nil
 }
 
+// AttachDeploy reports whether id is the deploy of tile's attach, asked for
+// while tile had no record: the one deploy such a tile's log route answers
+// for (Entry finds it), running or ended.
+func (p *Plane) AttachDeploy(tile string, id int64) bool {
+	return p.attaching.attempt(tile, id) != nil
+}
+
 // MayAttachImport judges pr making tile follow a repository, before
 // anything dials out: a tile manager in their own session, on a tile that
 // isn't imported yet, whose primary is main, and that could have the

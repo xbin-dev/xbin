@@ -370,6 +370,13 @@ func TestAttachThatFails(t *testing.T) {
 		if _, err := f.p.Materialize(opAPI, n.Fetched.Tree); err == nil {
 			t.Error("a tile without a record materializes a checkpoint after the attach ended")
 		}
+		// whoever asked still learns how it ended, by the deploy's id
+		if ent, err := f.p.Entry(context.Background(), opAPI, ans.Deploy, 0); err != nil || ent.Result != "failed" || !f.p.AttachDeploy(opAPI, ans.Deploy) {
+			t.Errorf("the failed attach's deploy, asked for by id: %+v, %v", ent, err)
+		}
+		if f.p.AttachDeploy(opAPI, ans.Deploy+1) || f.p.AttachDeploy(opSite, ans.Deploy) {
+			t.Error("AttachDeploy answers for a deploy that isn't the tile's attach")
+		}
 		// and it can be tried again
 		f.run.set(func(r *fakeRunner) { r.fail = nil })
 		n = f.repoFor(opAPI, 2, apiRepo)

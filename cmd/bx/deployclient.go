@@ -350,6 +350,7 @@ type deployImpact struct {
 	Placeholders     []string      `json:"placeholders"`
 	Branch           *branchImpact `json:"branch"`    // deploybranch.go
 	Partition        string        `json:"partition"` // code asking for another partition mode (docs/partitions.md)
+	Fills            string        `json:"fills"`     // add on an imported tile never filled: "<spec>@<version>" its folder is filled from first
 	PausesLiveReload bool          `json:"pausesLiveReload"`
 	Stops            []string      `json:"stops"`
 	Affects          string        `json:"affects"`
