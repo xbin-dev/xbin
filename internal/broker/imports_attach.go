@@ -128,7 +128,7 @@ func (b *Broker) apiImportsAttach(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	plane, ok := b.importEditPlane()
-	if !b.importsWired(w, true) {
+	if !b.importsWired(w, false) {
 		return
 	}
 	if !ok {
@@ -141,9 +141,13 @@ func (b *Broker) apiImportsAttach(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Who asks, and whether this tile can follow a repository at all, before
-	// xbind dials anywhere for them.
+	// xbind dials anywhere for them — and before it says whether it could:
+	// a name that is no tile is a 404 on every xbind.
 	if err := plane.MayAttachImport(p, tile); err != nil {
 		planeRefusal(w, err)
+		return
+	}
+	if !b.importsWired(w, true) {
 		return
 	}
 	ctx := r.Context()

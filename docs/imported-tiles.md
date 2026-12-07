@@ -156,7 +156,7 @@ first:
   version's **import commit** (author `xbin import`, message `Import
   <source>@<version>`, trailers `Xbin-Import-Source`, `Xbin-Import-Commit`,
   `Xbin-Import-Folder`). When the import had earlier versions, their import
-  commits are behind it, oldest first: the history of what `main` ran.
+  commits are its ancestors: the history of what `main` ran.
 
 Then the deployment is added as on any tile: it follows the work tree with
 live reload, at `/c/<tile>+dev/`, with its own empty data. From here the
