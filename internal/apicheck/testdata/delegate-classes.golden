@@ -24,6 +24,7 @@ DELETE /devices/push/{deviceId}	never
 DELETE /devices/push/{deviceId}/activities/{session}	never
 DELETE /devices/{id}	never
 DELETE /grants	never
+DELETE /imports/signins/{id}	refused
 DELETE /kv/{rest...}	never
 DELETE /limits	never
 DELETE /llm/keys	never
@@ -130,6 +131,7 @@ GET /grants	admin-read	audit
 GET /homes	refused
 GET /imports	read
 GET /imports/resolve	refused
+GET /imports/signins	refused
 GET /ingress	never
 GET /ingress-routes	never
 GET /kv/{rest...}	never
@@ -303,6 +305,8 @@ POST /imports/check	act
 POST /imports/detach	never
 POST /imports/fetch	never
 POST /imports/settings	never
+POST /imports/signins	refused
+POST /imports/signins/{id}/hostkey	refused
 POST /imports/update	never
 POST /invite/check	never
 POST /invite/redeem	never

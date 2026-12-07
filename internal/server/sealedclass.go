@@ -389,6 +389,8 @@ var sealedRules = map[string]SealedRule{
 	"POST /imports/attach":                 {Class: SealedRefused, Body: []string{"tile"}, What: "it isn't imported: its code is the xbin release's"},
 	"POST /imports":                        {Class: SealedRefused, Body: []string{"path"}, What: "nothing is created under xbin/"},
 	"GET /imports":                         {Class: SealedRefused, Query: []string{"tile"}, What: "it isn't imported: its code is the xbin release's"},
+	"GET /imports/signins":                 {Class: SealedRefused, Query: []string{"tile"}, What: "it isn't imported: its code is the xbin release's"},
+	"POST /imports/signins":                {Class: SealedRefused, Body: []string{"tile"}, What: "it isn't imported: its code is the xbin release's"},
 	"POST /imports/check":                  {Class: SealedRefused, Body: []string{"tile"}, What: "it isn't imported: its code is the xbin release's"},
 	"POST /imports/update":                 {Class: SealedRefused, Body: []string{"tile"}, What: "it isn't imported: its code is the xbin release's"},
 	"POST /imports/fetch":                  {Class: SealedRefused, Body: []string{"tile"}, What: "it isn't imported: its code is the xbin release's"},
@@ -526,6 +528,8 @@ var sealedRules = map[string]SealedRule{
 	"GET /devices/push":                                    {Class: SealedNoTile},
 	"GET /git/remote-info":                                 {Class: SealedNoTile},
 	"GET /imports/resolve":                                 {Class: SealedNoTile},
+	"DELETE /imports/signins/{id}":                         {Class: SealedNoTile}, // (a sign-in's id names no tile)
+	"POST /imports/signins/{id}/hostkey":                   {Class: SealedNoTile},
 	"GET /go-build-versions":                               {Class: SealedNoTile},
 	"GET /gpus":                                            {Class: SealedNoTile},
 	"GET /ingress":                                         {Class: SealedNoTile},

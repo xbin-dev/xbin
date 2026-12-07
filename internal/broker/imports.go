@@ -41,6 +41,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/deployments"
+	"github.com/xbin-dev/xbin/internal/gitauth"
 	"github.com/xbin-dev/xbin/internal/gitsrc"
 	"github.com/xbin-dev/xbin/internal/jsonc"
 	"github.com/xbin-dev/xbin/internal/registry"
@@ -96,6 +97,10 @@ type ImportHooks struct {
 	ImportSource  ImportSource
 	ImportChecker ImportChecker
 	ImportActs    ImportActs // the acts on an import (importacts.go); SetImportService installs it with ImportChecker
+	// ImportSignIns is the workspace's sign-ins for private repositories, and
+	// ImportKeys what makes their ssh keys (imports_signins.go, D296).
+	ImportSignIns *gitauth.Store
+	ImportKeys    ImportKeys
 }
 
 func (b *Broker) registerImports(srv *server.Server) {
@@ -103,6 +108,7 @@ func (b *Broker) registerImports(srv *server.Server) {
 	srv.RegisterAPI("POST /imports", b.apiImportsCreate)
 	srv.RegisterAPI("GET /imports", b.apiImportsList)
 	b.registerImportActs(srv)
+	b.registerImportSignIns(srv) // (D296)
 }
 
 // The built-in update policy, when no checker says the workspace's.
@@ -165,7 +171,9 @@ func (b *Broker) mayImport(w http.ResponseWriter, r *http.Request, ownerAsk stri
 // wraps each with one for people) and the status its kind has.
 func sourceErr(w http.ResponseWriter, err error) {
 	status, refusal, msg := sourceRefusal(err)
-	importRefusal(w, status, refusal, msg)
+	out := map[string]any{"error": msg, "docs": importsDocs, "refusal": refusal}
+	signInFields(out, err) // whether a sign-in could open it, or which was refused (D296)
+	server.WriteJSON(w, status, out)
 }
 
 func sourceRefusal(err error) (status int, refusal, msg string) {
@@ -186,6 +194,10 @@ func sourceRefusal(err error) (status int, refusal, msg string) {
 		return http.StatusNotFound, "folder", msg
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
 		return http.StatusGatewayTimeout, "unreachable", "the repository didn't answer in time: " + msg
+	case errors.Is(err, gitsrc.ErrSignInUnavailable): // the vault sealed: nothing was dialed (D296)
+		return http.StatusServiceUnavailable, "signin-unavailable", msg
+	case se != nil && se.HostKey:
+		return http.StatusBadGateway, "host-key", msg
 	}
 	return http.StatusBadGateway, "unreachable", msg // gitsrc.ErrUnreachable, and whatever else a fetch met
 }
@@ -421,12 +433,15 @@ func (b *Broker) apiImportsResolve(w http.ResponseWriter, r *http.Request) {
 	if !ownRequest(w, r) { // a GET that dials: never one a browser was made to send (dialgate.go)
 		return
 	}
+	ctx, ok := b.namedSignIn(w, r, strings.TrimSpace(r.URL.Query().Get("signin")), "") // a draft of the caller's (D296)
+	if !ok {
+		return
+	}
 	done, ok := b.dialFor(w, r)
 	if !ok {
 		return
 	}
 	defer done()
-	ctx := r.Context()
 	res, err := b.ImportSource.Resolve(ctx, text, strings.TrimSpace(r.URL.Query().Get("ref")))
 	if err != nil {
 		sourceErr(w, err)
@@ -481,9 +496,10 @@ type importBody struct {
 	Follow *gitsrc.Follow            `json:"follow"`
 	Policy *deployments.ImportPolicy `json:"policy"`
 	DryRun bool                      `json:"dryRun"`
+	SignIn string                    `json:"signin"` // a draft sign-in of the caller's: its runs use it, and it becomes the tile's (D296)
 }
 
-// POST /imports {source, path?, owner?, follow?, policy?, dryRun?} — import
+// POST /imports {source, path?, owner?, follow?, policy?, dryRun?, signin?} — import
 // a repository, or a folder of one, as a tile at path (default: resolve's
 // suggestedPath). The authority is POST /create's at the path. The answer:
 // {path, import, pendingGrants, notes, checkpoint, deploy}; a dry run
@@ -524,6 +540,11 @@ func (b *Broker) apiImportsCreate(w http.ResponseWriter, r *http.Request) {
 	if !b.importsWired(w, true) || !b.mayImport(w, r, body.Owner) {
 		return
 	}
+	sctx, ok := b.namedSignIn(w, r, strings.TrimSpace(body.SignIn), "") // (D296)
+	if !ok {
+		return
+	}
+	r = r.WithContext(sctx)
 	// A path that was given is judged before anything is asked of the
 	// repository; one that wasn't follows from what the repository is.
 	var owner string
@@ -551,6 +572,9 @@ func (b *Broker) apiImportsCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	src := res.Source
+	if !b.signInFits(w, strings.TrimSpace(body.SignIn), src.URL) { // (D296)
+		return
+	}
 	if f := body.Follow; f != nil && f.Kind != "" && f.Kind != src.Follow.Kind {
 		importRefusal(w, http.StatusBadRequest, "ref", fmt.Sprintf("%s has no %s %q to follow: it is a %s there.", src.Spec,
 			map[string]string{gitsrc.FollowBranch: "branch", gitsrc.FollowPin: "tag or commit", gitsrc.FollowTags: "version tags"}[f.Kind], f.Name,
@@ -607,7 +631,9 @@ func (b *Broker) apiImportsCreate(w http.ResponseWriter, r *http.Request) {
 	fetched, err := b.ImportSource.Fetch(ctx, stage, src, res.Version.Commit)
 	if err != nil {
 		status, refusal, msg := sourceRefusal(err)
-		refuse(status, refusal, msg, nil)
+		more := map[string]any{}
+		signInFields(more, err)
+		refuse(status, refusal, msg, more)
 		return
 	}
 	if fetched.Tag == "" {
@@ -699,6 +725,8 @@ func (b *Broker) apiImportsCreate(w http.ResponseWriter, r *http.Request) {
 	// runs, and nothing after this takes it back.
 	settled, answered = true, true
 	tc.answer(out) // what a removed tile left there, moved aside (tilenames.go)
+	// the draft its runs used is the tile's now (D296)
+	b.keepSignIn(r, strings.TrimSpace(body.SignIn), path)
 	created.Start()
 	if b.ImportChecker != nil {
 		b.ImportChecker.Kick()
@@ -819,6 +847,9 @@ func (b *Broker) apiImportsList(w http.ResponseWriter, r *http.Request) {
 		item["can"] = map[string]bool{"check": check, "update": manage, "settings": manage}
 		if wt := b.importWorkTree(r, it.Tile); wt != nil { // how its work tree stands to the import (imports_attach.go, D292)
 			item["workTree"] = wt
+		}
+		if sg := b.importSignInOf(it.Tile, it.Import.URL); sg != nil { // the sign-in its runs use (D296)
+			item["signin"] = sg
 		}
 		items = append(items, item)
 	}

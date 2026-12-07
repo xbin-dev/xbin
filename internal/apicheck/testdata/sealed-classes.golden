@@ -23,6 +23,7 @@ DELETE /devices/push/{deviceId}	no-tile
 DELETE /devices/push/{deviceId}/activities/{session}	no-tile
 DELETE /devices/{id}	no-tile
 DELETE /grants	refused	body.from body.target
+DELETE /imports/signins/{id}	no-tile
 DELETE /kv/{rest...}	self	path
 DELETE /limits	handled
 DELETE /llm/keys	no-tile
@@ -129,6 +130,7 @@ GET /grants	handled
 GET /homes	no-tile
 GET /imports	refused	?tile
 GET /imports/resolve	no-tile
+GET /imports/signins	refused	?tile
 GET /ingress	no-tile
 GET /ingress-routes	no-tile
 GET /kv/{rest...}	self	path
@@ -302,6 +304,8 @@ POST /imports/check	refused	body.tile
 POST /imports/detach	refused	body.tile
 POST /imports/fetch	refused	body.tile
 POST /imports/settings	refused	body.tile
+POST /imports/signins	refused	body.tile
+POST /imports/signins/{id}/hostkey	no-tile
 POST /imports/update	refused	body.tile
 POST /invite/check	no-tile
 POST /invite/redeem	no-tile

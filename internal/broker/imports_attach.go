@@ -80,6 +80,9 @@ type attachBody struct {
 	Commit string `json:"commit"`
 	Expect string `json:"expect"`
 	Seq    *int64 `json:"seq"`
+	// SignIn is a draft sign-in of the caller's: the look's and the act's
+	// runs use it, and the act makes it the tile's (D296).
+	SignIn string `json:"signin"`
 }
 
 // planeRefusal answers an error of the plane on an imports route: its
@@ -161,18 +164,24 @@ func (b *Broker) apiImportsAttach(w http.ResponseWriter, r *http.Request) {
 	if !b.importsWired(w, true) {
 		return
 	}
+	ctx, ok := b.namedSignIn(w, r, strings.TrimSpace(body.SignIn), "") // (D296)
+	if !ok {
+		return
+	}
 	done, ok := b.dialFor(w, r) // counted and bounded, as every dial a person makes (dialgate.go)
 	if !ok {
 		return
 	}
 	defer done()
-	ctx := r.Context()
 	res, err := b.ImportSource.Resolve(ctx, body.Source, ref)
 	if err != nil {
 		sourceErr(w, err)
 		return
 	}
 	src := res.Source
+	if !b.signInFits(w, strings.TrimSpace(body.SignIn), src.URL) { // (D296)
+		return
+	}
 	if f := body.Follow; f != nil && f.Kind != "" && f.Kind != src.Follow.Kind {
 		importRefusal(w, http.StatusBadRequest, "ref", fmt.Sprintf("%s has no %s %q to follow.", src.Spec,
 			map[string]string{gitsrc.FollowBranch: "branch", gitsrc.FollowPin: "tag or commit", gitsrc.FollowTags: "version tags"}[f.Kind], f.Name))
@@ -246,6 +255,8 @@ func (b *Broker) apiImportsAttach(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	keep = true // the plane's from here: it removes the stage if the deploy fails
+	// the draft its runs used is the tile's now (D296)
+	b.keepSignIn(r, strings.TrimSpace(body.SignIn), tile)
 	// The tile's files stay, and its manager links them to the repository's
 	// history from the tile's terminal next: that needs a repository there.
 	// Every tile is one from xbind's start or its making on (EnsureComponentRepos);
@@ -267,6 +278,8 @@ func (b *Broker) apiImportsAttach(w http.ResponseWriter, r *http.Request) {
 			defer cancel()
 			if ok, _, _ := plane.WaitImport(ctx, tile, ans.Deploy); ok {
 				b.kickImports()
+			} else if _, follows := b.ImportPlane.ImportOf(tile); !follows && b.ImportSignIns != nil && body.SignIn != "" {
+				b.ImportSignIns.TileGone(tile, "the tile didn't start following its repository") // what the act gave it goes with it
 			}
 		}()
 	}
