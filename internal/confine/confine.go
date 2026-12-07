@@ -280,10 +280,13 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 	}
 	var cmd *exec.Cmd
 	// stdout past the bound ends the tool — the sandbox's init, which takes
-	// everything in it along, or the direct child — unless Truncate; its
-	// copy has stopped reading, so whatever the tool still writes meets a
-	// closed pipe. (cmd.Process is set before the copy starts.)
-	out := &capped{max: limit, drop: c.Truncate, over: func() { _ = cmd.Process.Kill() }}
+	// everything in it along, or the direct child with the process group it
+	// leads (what it started holds its pipes, and would keep Wait waiting:
+	// as for a cancelled run) — unless Truncate; its copy has stopped
+	// reading, so whatever the tool still writes meets a closed pipe.
+	// (cmd.Process is set before the copy starts.)
+	kill := func() { _ = cmd.Process.Kill() }
+	out := &capped{max: limit, drop: c.Truncate, over: func() { kill() }}
 	errb := &capped{max: min(limit, maxStderr), drop: true}
 	// what the two kept counts against every run's total until this one
 	// returns (no return below leaves a copy into them running: each is
@@ -317,6 +320,7 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 		// directWaitDelay.
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+		kill = func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) } // the output bound's end is the group's too
 		cmd.WaitDelay = directWaitDelay
 		cmd.Dir = dir
 		cmd.Env = append(hostEnv(), c.Env...)
