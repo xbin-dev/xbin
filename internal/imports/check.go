@@ -112,6 +112,7 @@ func (s *Service) runCheck(ctx context.Context, tile string, install bool, by st
 		st := s.snapshot(it)
 		if herr != nil {
 			st.Check.Error = remoteSentence(src, herr)
+			st.Check.Marker, st.Check.Host = refusedHost(herr)
 		} else {
 			st, _ = Observe(it.Import, st, heads, now)
 		}
@@ -146,11 +147,12 @@ func (s *Service) runCheck(ctx context.Context, tile string, install bool, by st
 		if herr != nil {
 			st.Check.Failures++
 			st.Check.Error = remoteSentence(src, herr)
+			st.Check.Marker, st.Check.Host = refusedHost(herr)
 			st.Check.Next = RetryAt(now, st.Check.Failures, p.Every, s.WorkspaceID(), tile)
 			return true
 		}
 		*st, ob = Observe(cur.Import, *st, heads, now)
-		st.Check.Failures, st.Check.Error = 0, ""
+		st.Check.Failures, st.Check.Error, st.Check.Marker, st.Check.Host = 0, "", "", ""
 		if f := st.Fetch; f != nil && f.Failures == 0 {
 			// a wait for the tile's sign-in alone (signInWaits counts no
 			// failure): this look went through with it, so the wait is over —
@@ -223,10 +225,11 @@ func (s *Service) decide(ctx context.Context, it deployments.ImportedTile, fresh
 		if signInUnavailable(err) {
 			s.signInWaits(it, why) // the vault sealed: no failure of the source
 		} else {
-			s.fetchFailed(it, why) // (confirming fetches the branch's history: it backs off as a fetch does)
+			s.fetchFailed(it, why, err) // (confirming fetches the branch's history: it backs off as a fetch does)
 		}
 		_, _, _ = s.mutate(it.Tile, &it.Import, func(_ deployments.ImportedTile, st *State) bool {
 			st.Check.Error = why
+			st.Check.Marker, st.Check.Host = refusedHost(err)
 			return true
 		})
 		return 0, nil
@@ -351,13 +354,14 @@ func (s *Service) installClaimed(ctx context.Context, it deployments.ImportedTil
 		// own; whatever a Remote keeps, nothing will read it), and the tile
 		// backs off: the remote sizes a fetch, and may fail every one.
 		s.dropStage(tile)
-		next := s.fetchFailed(it, why)
+		next := s.fetchFailed(it, why, err)
 		if errors.Is(err, gitsrc.ErrNoFolder) { // that version isn't this tile any more: a person decides
 			s.failed(it, e, why, 0)
 			return 0, refuse("failed", "%s couldn't be installed: %s.", Version(e.Commit, e.Tag), trimStop(why))
 		}
 		_, _, _ = s.mutate(tile, &it.Import, func(_ deployments.ImportedTile, st *State) bool {
 			st.Check.Error = "couldn't fetch " + Version(e.Commit, e.Tag) + ": " + why
+			st.Check.Marker, st.Check.Host = refusedHost(err)
 			return true
 		})
 		return 0, refuseUnreachable(err, "%s couldn't be fetched: %s. It is tried again %s.", Version(e.Commit, e.Tag), trimStop(why), inWords(now, next))
@@ -383,7 +387,7 @@ func (s *Service) installClaimed(ctx context.Context, it deployments.ImportedTil
 		// often than one that can't be fetched from at all.
 		why := planeSentence(err)
 		s.dropStage(tile)
-		s.fetchFailed(it, why)
+		s.fetchFailed(it, why, nil)
 		s.failed(it, Seen{Commit: e.Commit, Tag: f.Tag}, why, 0)
 		return 0, refuse("failed", "%s couldn't be installed: %s.", Version(e.Commit, f.Tag), trimStop(why))
 	}

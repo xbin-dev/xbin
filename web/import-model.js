@@ -344,7 +344,7 @@ export function sourceView(item, opts = {}) {
   const f = item.state?.fetch;
   if (f && (f.error || f.failures)) {
     rows.push({ id: 'fetch', label: 'Fetching', tone: 'warn', parts: [`xbind couldn't fetch this repository: ${clause(f.error) || 'it didn\'t answer'}.`],
-      sub: f.next ? `It tries again ${inTime(f.next, now)}.` : '', title: f.next ? exact(f.next) : '', ...hintFor(f.error, opts) });
+      sub: f.next ? `It tries again ${inTime(f.next, now)}.` : '', title: f.next ? exact(f.next) : '', ...hintFor(f, opts) });
   }
 
   const box = boxOf(item, kind, { now, upd, set, chk, opts });
@@ -404,7 +404,7 @@ function boxOf(item, kind, { now, upd, set, chk, opts }) {
     case 'checkFailed': {
       const c = st.check;
       return { kind, tone: 'warn', parts: [`The last check failed ${ago(c.last, now) || 'just now'}: ${clause(c.error)}.${c.next ? ` Next try ${inTime(c.next, now)}.` : ''}`], actions: [],
-        ...hintFor(c.error, opts) };
+        ...hintFor(c, opts) };
     }
     default: return null;
   }
@@ -800,19 +800,16 @@ export const ALLOW_HOSTS = Object.freeze({
   failed: (why) => `The host wasn't allowed: ${why}`,
 });
 // hostToAllow(s, admin): the host a workspace admin allows with one click
-// under a refusal of a private host — a route's answer says it, {marker:
-// 'private-host', host}; a sentence xbind recorded names it — '' for anyone
-// else and any other refusal (http to a host that isn't allowed is
-// answered with its https address, not a button). s: a look-up's state, an
-// answer's body, or a sentence.
+// under a refusal of a private host — read from the fields xbind answers
+// and records beside the sentence ({marker: 'private-host', host}: a
+// route's answer, a look-up's state, a recorded state.check / state.fetch)
+// and from nothing else: never out of a sentence, whose quoted words a far
+// end may have written (the review of 2026-12-07). '' for anyone else, any
+// other refusal (http to a host that isn't allowed is answered with its
+// https address, not a button), and a sentence alone.
 export function hostToAllow(s, admin) {
-  if (!admin || !s) return '';
-  if (typeof s === 'object') {
-    if (s.marker) return s.marker === 'private-host' && s.host ? String(s.host) : '';
-    s = s.error;
-  }
-  if (!privateHost(s)) return '';
-  return /can allow imports from (\S+) \(the workspace setting imports\.allowHosts\)/.exec(String(s))?.[1] || '';
+  if (!admin || !s || typeof s !== 'object') return '';
+  return s.marker === 'private-host' && typeof s.host === 'string' && s.host ? s.host : '';
 }
 // hostKey(h): a host as the list keeps it, to tell two spellings apart: lower case, no brackets, no trailing dot
 export const hostKey = (h) => String(h || '').trim().replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase();
@@ -841,16 +838,21 @@ export async function allowHost(host, f = globalThis.fetch) {
     return r.ok ? { ok: true } : { ok: false, error: b?.error || `error ${r.status}` };
   } catch (e) { return { ok: false, error: String(e?.message || e) }; }
 }
-// hintFor(text, opts): under a refusal of a private host xbind recorded, for
-// a workspace admin: {hint} (the line of an xbind before D295, which named no
-// host) and {allow} (the host the one button allows); else {}
-const hintFor = (text, opts) => {
-  if (!opts?.admin || !privateHost(text)) return {};
-  const allow = hostToAllow(text, true);
-  return allow ? { hint: '', allow } : { hint: PRIVATE_HOSTS.line };
+// hintFor(rec, opts): under a refusal of a private host xbind recorded
+// (rec: {error, marker?, host?}, or the sentence alone), for a workspace
+// admin: {allow} (the host the one button allows, from the fields), or
+// {hint} (the line of an xbind before D295, whose sentence named the
+// setting imports.privateHosts and no host); else {}
+const D293_REFUSAL = /\bimports\.privateHosts\b/;
+const hintFor = (rec, opts) => {
+  if (!opts?.admin || !rec) return {};
+  const allow = hostToAllow(rec, true);
+  if (allow) return { hint: '', allow };
+  const text = typeof rec === 'string' ? rec : rec.error;
+  return privateHost(text) && D293_REFUSAL.test(String(text)) ? { hint: PRIVATE_HOSTS.line } : {};
 };
-// adminLine(text, admin): the line itself, '' for anyone else, any other refusal, or one the button answers
-export const adminLine = (text, admin) => hintFor(text, { admin }).hint || '';
+// adminLine(rec, admin): the line itself, '' for anyone else, any other refusal, or one the button answers
+export const adminLine = (rec, admin) => hintFor(rec, { admin }).hint || '';
 
 // ---- the work tree beside the import (D292: GET /imports?tile='s workTree) ----
 

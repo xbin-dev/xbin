@@ -155,6 +155,26 @@ func refuse(refusal, format string, args ...any) error {
 	return &ActError{Refusal: refusal, Text: fmt.Sprintf(format, args...)}
 }
 
+// refusedHost is the marker and the host of err when it refuses a source
+// for its host before anything was dialed (D295); "" "" otherwise.
+func refusedHost(err error) (marker, host string) {
+	var h *gitsrc.HostRefusal
+	if errors.As(err, &h) {
+		return h.Marker, h.Host
+	}
+	return "", ""
+}
+
+// boundRefusal keeps a recorded refusal's marker and host only beside an
+// error, and only as one of the markers and a host's length: what a file
+// holds is read again.
+func boundRefusal(errText, marker, host string) (string, string) {
+	if errText == "" || (marker != gitsrc.MarkerPrivateHost && marker != gitsrc.MarkerInsecure) || host == "" || len(host) > 260 {
+		return "", ""
+	}
+	return marker, host
+}
+
 // refuseUnreachable refuses an act whose source couldn't be talked to (err the
 // source's): the sentence, and the host's refusal when that is why.
 func refuseUnreachable(err error, format string, args ...any) error {
