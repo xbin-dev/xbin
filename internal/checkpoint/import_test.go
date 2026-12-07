@@ -366,3 +366,35 @@ func TestImportRetention(t *testing.T) {
 		t.Error("the purged version's blob is still in the store")
 	}
 }
+
+// covers D288 D78 — the stage's own configuration is never obeyed, in
+// direct mode too (no sandbox: git runs as xbind): the one run that names
+// the stage as a repository carries the hardened flags over its config, and
+// every other reads its objects alone. A fsmonitor, a hooks directory, a
+// pack hook and an ssh command named there run nothing.
+func TestRecordImportIgnoresStageConfig(t *testing.T) {
+	needGit(t)
+	s, _ := testStore(t)
+	st := stage(t, s, "cal", map[string]string{"index.html": "<h1>v1</h1>\n"}, "")
+	marker := filepath.Join(t.TempDir(), "ran")
+	evil := filepath.Join(st.dir, "evil.sh")
+	if err := os.WriteFile(evil, []byte("#!/bin/sh\ntouch "+shellQuote(marker)+"\ncat >/dev/null\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, hook := range []string{"post-checkout", "reference-transaction", "pre-auto-gc"} {
+		if err := os.WriteFile(filepath.Join(st.dir, hook), []byte("#!/bin/sh\ntouch "+shellQuote(marker)+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, kv := range [][2]string{{"core.fsmonitor", evil}, {"core.hooksPath", st.dir}, {"uploadpack.packObjectsHook", evil},
+		{"core.sshCommand", evil}, {"core.alternateRefsCommand", evil}, {"core.pager", evil}} {
+		hostGit(t, st.dir, "config", kv[0], kv[1])
+	}
+	_ = os.Remove(marker) // the test's own git obeys that configuration
+	if _, err := s.RecordImport(context.Background(), st.request("apps/cal")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(marker); err == nil {
+		t.Error("recording an import ran a command the stage's configuration names")
+	}
+}
