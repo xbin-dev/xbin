@@ -19,9 +19,9 @@ package server
 //     held to the conversation in an admin_propose set too, as a plan's
 //     lines are (holdAccessLines, applyChangeSet);
 //   - an import.attach line is applied as the route's dry run and then its
-//     act, both as the approver, the act naming the checkpoint and the
-//     record's seq the dry run answered (expect, seq): what a protected
-//     main requires, and on any tile what keeps a repository that moved in
+//     act, both as the approver, the act naming the commit, the checkpoint
+//     and the record's seq the dry run answered (commit, expect, seq): what
+//     a protected main requires, and on any tile what keeps a repository that moved in
 //     between from putting anything else on main (the act is refused, and
 //     nothing changes). The line was written without fetching anything; the
 //     dry run is the approver's own look, made as they apply it;
@@ -162,8 +162,9 @@ func importOut(op delegation.ChangeOp, pv delegation.ChangePreview, answer json.
 }
 
 // attachCallOut applies an import.attach line's call as p (the file
-// comment): POST /imports/attach's dry run, then the act with the
-// checkpoint and seq it answered.
+// comment): POST /imports/attach's dry run, then the act with the commit,
+// the checkpoint and the seq it answered — the act installs that commit or
+// nothing (D293).
 func (s *Server) attachCallOut(ctx context.Context, p auth.Principal, c delegation.AdminCall) (int, string, json.RawMessage) {
 	var body map[string]any
 	if err := json.Unmarshal(c.Body, &body); err != nil {
@@ -177,14 +178,15 @@ func (s *Server) attachCallOut(ctx context.Context, p auth.Principal, c delegati
 		return status, msg, answer
 	}
 	var looked struct {
+		Commit     string `json:"commit"`
 		Checkpoint string `json:"checkpoint"`
 		Seq        *int64 `json:"seq"`
 	}
-	if err := json.Unmarshal(answer, &looked); err != nil || looked.Checkpoint == "" || looked.Seq == nil {
+	if err := json.Unmarshal(answer, &looked); err != nil || looked.Commit == "" || looked.Checkpoint == "" || looked.Seq == nil {
 		return http.StatusBadGateway, "xbin's look at the repository answered no version to deploy: nothing was changed", nil
 	}
 	delete(body, "dryRun")
-	body["expect"], body["seq"] = looked.Checkpoint, *looked.Seq
+	body["commit"], body["expect"], body["seq"] = looked.Commit, looked.Checkpoint, *looked.Seq
 	act := c
 	act.Body, _ = json.Marshal(body)
 	return s.adminCallOut(ctx, p, act)

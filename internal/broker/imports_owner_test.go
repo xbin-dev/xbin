@@ -33,10 +33,10 @@ func (x *e2e) plant(tile string, files map[string]string) {
 	}
 }
 
-// mainFile is file as tile's main serves it — the checkpoint it is pinned
+// mainServes is file as tile's main serves it — the checkpoint it is pinned
 // to, or the tile's folder while it follows the work tree — and whether main
 // is pinned. A record that holds the tile serves nothing: the error.
-func (x *e2e) mainFile(tile, file string) (content string, pinned bool, err error) {
+func (x *e2e) mainServes(tile, file string) (content string, pinned bool, err error) {
 	x.t.Helper()
 	c, ok := x.b.Reg.Component(tile)
 	if !ok {
@@ -78,7 +78,7 @@ func (x *e2e) stillImported(tile, wantIndex string) {
 	if f.State != deployments.RecordActive || f.Record.Owner != "" || f.Record.Import == nil {
 		x.t.Fatalf("%s's record after its owner was deleted: state %v, %+v (%v)", tile, f.State, f.Record, f.Err)
 	}
-	if got, pinned, err := x.mainFile(tile, "index.html"); err != nil || !pinned || got != wantIndex {
+	if got, pinned, err := x.mainServes(tile, "index.html"); err != nil || !pinned || got != wantIndex {
 		x.t.Errorf("%s's main serves %q (pinned %v, %v), want the import's %q", tile, got, pinned, err, wantIndex)
 	}
 	c, _ := x.b.Reg.Component(tile)
@@ -166,7 +166,7 @@ func TestOwnerDeletedKeepsDeployments(t *testing.T) {
 	if f.State != deployments.RecordActive || f.Record.Owner != "" || f.Record.LiveReload != "" {
 		t.Fatalf("apps/plain's record after its owner was deleted: state %v, %+v (%v)", f.State, f.Record, f.Err)
 	}
-	if got, pinned, err := x.mainFile("apps/plain", "index.html"); err != nil || !pinned || got != "<h1>v1</h1>\n" {
+	if got, pinned, err := x.mainServes("apps/plain", "index.html"); err != nil || !pinned || got != "<h1>v1</h1>\n" {
 		t.Errorf("apps/plain's main serves %q (pinned %v, %v), want its checkpoint's", got, pinned, err)
 	}
 	if f := x.dp.Lookup("apps/zero"); f.State != deployments.RecordNone {
@@ -175,7 +175,7 @@ func TestOwnerDeletedKeepsDeployments(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(x.b.Reg.Root, "data", "deployments", "apps")); err == nil {
 		t.Error("a record directory by path appeared")
 	}
-	if got, pinned, _ := x.mainFile("apps/zero", "index.html"); pinned || got != "<h1>zero</h1>\n" {
+	if got, pinned, _ := x.mainServes("apps/zero", "index.html"); pinned || got != "<h1>zero</h1>\n" {
 		t.Errorf("apps/zero serves %q (pinned %v)", got, pinned)
 	}
 }
@@ -208,7 +208,7 @@ func TestImportRecordLeftBehindHoldsTheTile(t *testing.T) {
 			t.Errorf("the hold's sentence %q doesn't say %q", f.Err, want)
 		}
 	}
-	if got, _, err := x.mainFile(tile, "index.html"); err == nil {
+	if got, _, err := x.mainServes(tile, "index.html"); err == nil {
 		t.Errorf("a held tile serves %q", got)
 	}
 	c, _ := x.b.Reg.Component(tile)

@@ -92,7 +92,7 @@ func TestAttachRoute(t *testing.T) {
 	// the act names the commit the dry run answered (D292, the tile window sends it): another is refused before anything changes
 	reviewed, checkpoint := fmt.Sprint(out["version"].(map[string]any)["commit"]), fmt.Sprint(out["checkpoint"])
 	code, moved := attachCall(t, b, mallory, `{"tile":"`+attachTile+`","source":"`+srcSame+`","expect":"`+checkpoint+`","seq":0,"commit":"`+strings.Repeat("0", 40)+`"}`)
-	if code != http.StatusConflict || moved["refusal"] != "moved" || !strings.Contains(fmt.Sprint(moved["error"]), "not the 0000000 you looked at") {
+	if code != http.StatusConflict || moved["refusal"] != "moved" || !strings.Contains(fmt.Sprint(moved["error"]), "not 0000000, which you looked at") {
 		t.Fatalf("an act naming another commit: %d %v", code, moved)
 	}
 	if dp.Lookup(attachTile).State != deployments.RecordNone {

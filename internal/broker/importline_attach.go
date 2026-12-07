@@ -15,7 +15,7 @@ package broker
 // does; a line has nothing fetched to compare), and it doesn't pretend to.
 // Applied, it is the route's dry run and then its act, both as the
 // approver (the server's changeset_import.go): the act names what the dry
-// run fetched (expect, seq), as a protected main requires, so a repository
+// run fetched (commit, expect, seq), as a protected main requires, so a repository
 // that moved in between changes nothing. Detach brings in no code: the
 // tile keeps the version it runs.
 
